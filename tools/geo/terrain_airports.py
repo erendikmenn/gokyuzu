@@ -162,7 +162,7 @@ def build():
                 else:
                     w = _width(t, 45.0)
                 runways.append({'ref': t.get('ref', ''), 'line': ln, 'width': w})
-            elif kind == 'taxiway':
+            elif kind in ('taxiway', 'taxilane'):   # (the airports pipeline draws both)
                 ln = _line_of(e)
                 if ln is not None and near.intersects(ln):
                     taxi.append(ln.buffer(_width(t, TAXI_W) / 2 + SHOULDER_TAXI, cap_style='flat'))

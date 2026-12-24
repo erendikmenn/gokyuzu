@@ -121,14 +121,14 @@ function crewPatch() {
     + rect(x + 6, y + 6, w - 12, h - 12, 'none', 'stroke="#ad8661" stroke-dasharray="8 4" stroke-width="4" rx="12"')
     + `<path transform="translate(${x + w / 2} ${y + 43})" fill="#e1aa68" d="M0 0l59 68 -59 -34 -59 34ZM-25 39l-110 10 91 16ZM25 39l110 10 -91 16Z"/>`
     + text(x + w/2, y + 177, 'A Y A Z', 55, '#c9d5dc', 700)
-    + text(x + w/2, y + 212, 'GÖKYÜZÜ   /   035', 24, PAL.sand, 600);
+    + text(x + w/2, y + 212, 'İRTİFA   /   035', 24, PAL.sand, 600);
 }
 
 function stripSvg() {
   const [x, y, w, h] = REG.strip;
   let s = rect(x, y, w, h, PAL.shade);
   for (let i = 0; i <= 64; i++) s += rect(x + 16 + i * 10, y + (i % 8 ? 28 : 25), 2, i % 8 ? 4 : 7, PAL.steel);
-  return s + text(x + w / 2, y + 20, 'G Ö K Y Ü Z Ü    /    A Y A Z    0 3 5', 16, PAL.silver, 600);
+  return s + text(x + w / 2, y + 20, 'İ R T İ F A    /    A Y A Z    0 3 5', 16, PAL.silver, 600);
 }
 
 function plateSvg([x, y, w, h], title, sub) {

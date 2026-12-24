@@ -144,13 +144,19 @@ export function createLnav() {
         // final leg: descend on a straight path toward the hover point, then hover there
         const Af = route.legFrom();
         const a0 = Number.isFinite(route.altFor(Af)) ? route.altFor(Af) : legStartAlt;
+        const past = out.along > out.legLength;   // flown past the point
         if (B.kind === 'hov' && Number.isFinite(a0)) {
-          const f = out.legLength > 1 ? clamp((out.legLength - out.along) / out.legLength, 0, 1) : 0;
+          const f = out.legLength > 1 ? clamp((past ? out.dist : out.legLength - out.along) / out.legLength, 0, 1) : 0;
           out.alt = B.alt + (a0 - B.alt) * f;
         }
         out.hover = out.dist < P.hoverRange || (out.dist < 400 && gs < 12);
         out.hx = B.x; out.hz = B.z; out.hAlt = route.altFor(B) ?? NaN;   // NaN: hover at the present altitude
         if (out.hover) out.phase = 'hover';
+        else if (past) {
+          // the leg's course leads away from the point: straight back to it, slow when near (at route speed the turn can circle it)
+          out.trackCmd = courseTo(S.x, S.z, B.x, B.z);
+          if (out.dist < 400) out.speed = Math.min(out.speed, 10);
+        }
       }
     } else if (onApp && (B.kind === 'faf' || B.kind === 'thr')) {
       // final: the ILS logic of the selected runway may capture now (its deceleration has priority)

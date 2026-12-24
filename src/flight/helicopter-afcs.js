@@ -257,6 +257,9 @@ export class AFCS {
     this.uDot += ((uh - this.uPrev) / Math.max(h, 1e-4) - this.uDot) * Math.min(1, h / 0.4);
     this.uPrev = uh;
     const wF = smoothstep(15, 28, s.V);               // forward-flight blend (≈ 30…55 kt)
+    // the bank levels and keeps the heading: in forward flight, and in the cruise hold down to where the hover hold takes over (the hold kept
+    // whatever bank it had below ≈ 41 kt: slowed down and turned, the helicopter went on turning after the key was let go)
+    const holdsHdg = wF > 0.5 || (ap.on && ap.mode === 'cruise');
     const gs = Math.hypot(s.gsF, s.gsR);
     const wAug = this.hoverAugment && wow < 0.5 ? 1 - smoothstep(K.augLow, K.augHigh, gs) : 0;
     const rateScale = lerp(K.lowSpeedRate, 1, wF);    // gentler attitude rates in the hover (keyboard taps)
@@ -360,13 +363,14 @@ export class AFCS {
         this.phRef = moveToward(this.phRef, target, 10 * DEG * h);
         this.hdgRef = s.psi; this.hdgCaptured = true; this.bankByPilot = false;
         ap.heading = this.nav.trackCmd;
-      } else if (wF > 0.5 && (Math.abs(this.phRef - this.phTrimF) < 5 * DEG || !this.bankByPilot || ap.on)) {
+      } else if (holdsHdg && (Math.abs(this.phRef - this.phTrimF) < 5 * DEG || !this.bankByPilot || ap.on)) {
         const psiDot = Math.abs(s.r);
         if (!this.hdgCaptured && psiDot < 2 * DEG && Math.abs(s.phi - this.phTrimF) < 6 * DEG) { this.hdgCaptured = true; this.hdgRef = s.psi; if (ap.on) ap.heading = s.psi; }
         let target = this.phTrimF;
         if (this.hdgCaptured) {
+          this.bankByPilot = false;   // levelled: from here on the bank is the hold's own (over 5° it would be taken for the pilot's and kept: a turn without end)
           const eh = wrapPi(this.hdgRef - s.psi);
-          this.phTrimF = clamp(this.phTrimF + K.hdgTrimI * eh * h * wF, -12 * DEG, 12 * DEG);
+          if (Math.abs(eh) < 6 * DEG) this.phTrimF = clamp(this.phTrimF + K.hdgTrimI * eh * h * wF, -12 * DEG, 12 * DEG);   // (not on the way back from a pedal turn: the bank gathered there carried the nose past the heading)
           target += clamp(K.hdgBank * eh, -K.maxHdgBank, K.maxHdgBank);
         }
         this.phRef = moveToward(this.phRef, target, 10 * DEG * h);
@@ -381,7 +385,12 @@ export class AFCS {
     // Blended on the speed over the ground (Vg = V without wind): hovering over a point in a cross wind keeps the heading.
     const wB = ap.on && ap.mode === 'hover' ? 0 : smoothstep(8, 12, Math.min(s.V, s.Vg ?? s.V));
     let psiDotH;
-    if (sy) { psiDotH = sy * K.yawRate; this.psiRef = s.psi; this.yawCaptured = false; }
+    if (sy) {
+      psiDotH = sy * K.yawRate; this.psiRef = s.psi; this.yawCaptured = false;
+      // the heading kept through the bank follows the pedals too, and below ≈ 42 kt it is dropped: it is taken again at speed
+      // (after a take-off and a pedal turn in the hover the helicopter turned back to the heading of the take-off by itself)
+      this.hdgRef = s.psi; if (wF <= 0.5) this.hdgCaptured = false;
+    }
     else if (wB > 0.05 || wF > 0.95) { psiDotH = 0; this.psiRef = s.psi; this.yawCaptured = true; }
     else if (!this.yawCaptured) {
       psiDotH = 0;
@@ -452,7 +461,7 @@ export class AFCS {
       if ((s.torque > 1.0 || s.nr < 0.97) && col > s.collective) { col = s.collective; if (dI > 0) dI = 0; }
       this.colI = clamp(this.colI + dI, 0, 1);
       out.collective = clamp(col, 0, 1);
-      if (ap.mode !== 'nav') ap.heading = this.hdgCaptured && wF > 0.5 ? this.hdgRef : this.psiRef;
+      if (ap.mode !== 'nav') ap.heading = this.hdgCaptured && holdsHdg ? this.hdgRef : this.psiRef;
     }
     return out;
   }

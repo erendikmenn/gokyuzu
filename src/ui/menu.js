@@ -2,6 +2,7 @@
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
 import { assetUrl, assetData } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { lookedAt } from '../core/flight-log.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
@@ -38,7 +39,7 @@ const bindingRows = new Map();          // category → [[keys, label], …] | n
 /** Promise<[keys, label][] | null> built from createInput(null).bindings for the category (null → use the static list). */
 function controlRows(category) {
   if (bindingRows.has(category)) return Promise.resolve(bindingRows.get(category));
-  if (!inputModPromise) inputModPromise = import(new URL('../flight/input.js', import.meta.url).href).catch(() => null);
+  if (!inputModPromise) inputModPromise = loadCode(() => import(new URL('../flight/input.js', import.meta.url).href)).catch(() => null);
   return inputModPromise.then((mod) => {
     let rows = null;
     try {
@@ -51,7 +52,7 @@ function controlRows(category) {
         const hit = SHORT.find(([re]) => re.test(label));
         if (!hit || found.has(hit[1])) continue;
         let keys = String(b.keys || '').split('·')[0].trim();
-        if (hit[1] === 'Art yakıcı') keys = '2× Shift';
+        if (hit[1] === 'Art yakıcı') keys = MENU_CONTROLS.fighter.find((r) => r[1] === hit[1])[0];   // (the throttle key of the platform)
         if (hit[1] === 'Tüm kontroller') keys = keys.split('/')[0].trim();
         found.set(hit[1], [keys, hit[1]]);
       }
@@ -80,12 +81,12 @@ export function loadThumbnail(id, livery = '') {
   const key = livery ? `${id}|${livery}` : id;
   if (!thumbCache.has(key)) {
     const p = livery && /^[a-z0-9_-]+$/i.test(livery)
-      ? import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+      ? loadCode(() => import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail.replace(/thumb\.jpg$/, `thumb_${livery}.jpg`))) : null))
         .then(probeImage)
         .catch(() => null)
         .then((url) => url || loadThumbnail(id))
-      : import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+      : loadCode(() => import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail)) : null))   // §9: ?v=<hash>
         .then(probeImage)
         .catch(() => null);
@@ -554,7 +555,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function fetchLiveries(a) {
       if (!a || liveryLists.has(a.id)) return;
       liveryLists.set(a.id, null);
-      import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href)
+      loadCode(() => import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.liveriesUrl ? assetData(m.model.liveriesUrl, 'json') : {}))
         .catch(() => ({}))
         .then((j) => {
@@ -610,13 +611,19 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const duelBtn = el('button', 'gkm-duel', topR);
     duelBtn.type = 'button';
     duelBtn.setAttribute('aria-haspopup', 'dialog');
-    duelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18Q11 18 13 10T21 4M16 2l5 2-1 5M3 6q4 0 7 4m4 6 7 5m-1-6 1 6-6 0"/></svg>Dogfight';
+    duelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18Q11 18 13 10T21 4M16 2l5 2-1 5M3 6q4 0 7 4m4 6 7 5m-1-6 1 6-6 0"/></svg>';
+    const duelText = el('span', null, duelBtn, 'Dogfight');
+    let duelComing = false;
     duelBtn.addEventListener('click', async () => {
-      if (closed || shared.modalOpen) return;
-      shared.modalOpen = true;
+      if (closed || shared.modalOpen || duelComing) return;
+      // (its code may take seconds on a bad connection: the menu goes on meanwhile, and whatever window is open by then stays alone)
+      duelComing = true; let opened = false, failed = false;
+      const wait = setTimeout(() => { duelText.textContent = 'Yükleniyor…'; }, 300);
       try {
-        const { chooseMatch } = await import('../duel/lobby.js');
-        if (closed) return;
+        const { chooseMatch } = await loadCode(() => import('../duel/lobby.js'));
+        clearTimeout(wait); duelText.textContent = 'Dogfight';
+        if (closed || shared.modalOpen) return;
+        shared.modalOpen = opened = true;
         const selection = await chooseMatch({ map:mapId, city:currentSpawn()?.city, aircraft:currentAircraft()?.id, night, touch });
         if (!selection || closed) return;
         const jet = list.find(a => a.id === selection.aircraftId);
@@ -630,8 +637,11 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         resolve(result);
       } catch (e) {
         console.warn('[duel] menu',e);
-        duelBtn.textContent = 'Tekrar dene';
-      } finally { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
+        failed = true; duelText.textContent = 'Tekrar dene';
+      } finally {
+        clearTimeout(wait); duelComing = false; if (!failed) duelText.textContent = 'Dogfight';
+        if (opened) { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
+      }
     });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
     ctrlBtn.type = 'button';
@@ -1226,14 +1236,16 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       setTimeout(() => root.remove(), 600);
       resolve(result);
     }
+    let mounting = 0;
     function mountMissionsFor(id) {
+      const n = ++mounting;
       if (shared.missionsMenu && shared.missionsMenu.destroy) shared.missionsMenu.destroy();
       shared.missionsMenu = null;
-      import(new URL('./missions-menu.js', import.meta.url).href)
+      loadCode(() => import(new URL('./missions-menu.js', import.meta.url).href))
         .then(async (m) => {
           const runways = await mapRunways();
           const catalog = await m.loadMenuMissions(id, runways);   // (a map without missions yet: no entry)
-          if (!closed && id === mapId && catalog) {
+          if (!closed && n === mounting && catalog) {   // (the last one asked for: a lost file may come late, after another map and back)
             shared.missionsMenu = m.mountMissions({ root, brand: strip, foot, container, touch, catalog, runways,
               start: (sel) => (sel && sel.free ? startFree(sel) : startMission(sel)) });   // (free: retention's free-flight challenges)
           }
@@ -1327,7 +1339,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // retention hook: "Yenilikler" on a return visit (src/data/changelog.json); the quality hint waits for a visit without it
     setTimeout(() => {
       if (closed || shared.modalOpen) return;
-      import(new URL('../retention/whatsnew.js', import.meta.url).href).then((m) => { if (!closed) m.showWhatsNew(root, { touch }); }).catch((e) => console.warn('[menu] news', e));
+      loadCode(() => import(new URL('../retention/whatsnew.js', import.meta.url).href)).then((m) => { if (!closed) m.showWhatsNew(root, { touch }); }).catch((e) => console.warn('[menu] news', e));
     }, 500);
     if (touch) showInAppHint(root);   // social-app webviews: "Tarayıcıda aç"
     else setTimeout(() => { if (!closed && !shared.modalOpen && !root.querySelector('.gkr-news')) hintBox = showQualityHint(root, () => openSettings(container), 'gkm-hint'); }, 1600);

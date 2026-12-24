@@ -65,5 +65,21 @@ for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {
   }
   check(`${A.id}: seven cameras, six flights each`, !wrong.size, [...wrong].map(([k, [w, times]]) => `\n      ${k}  (${times} pictures; first: ${w})`).join(''));
 }
+// the mouse takes the chase view round the aircraft and lets go: the camera takes the short way back behind it (after a whole turn it is there already)
+if (!only) for (const turns of [0.25, 0.9, 1, 1.1, -2]) {
+  const hear = {}, dom = { clientWidth: 1600, clientHeight: 900, parentElement: document.createElement('div'), addEventListener(t, f) { hear[t] = f; }, setPointerCapture() {}, releasePointerCapture() {} };
+  const cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 2e5), rig = createCameraRig(cam, dom, { getGroundHeight: () => 0, runways: { airports: [] } }), dt = 1 / 60;
+  const f = { position: new THREE.Vector3(0, 1000, 0), quaternion: new THREE.Quaternion(), velocity: new THREE.Vector3(0, 0, -100), onGround: false, agl: 1000 };
+  rig.setAircraft({ object: f, bounds: { length: 15, span: 10, height: 5, radius: 8 }, eye: { pilot: new THREE.Vector3(0, 1, -5) } }, { id: 'f16', category: 'fighter' });
+  let was = 0, turned = 0, x = 800;
+  const step = () => { f.position.z -= 100 * dt; clock += 1000 * dt; rig.update(dt, f); const a = Math.atan2(cam.position.x - f.position.x, cam.position.z - f.position.z); turned += Math.abs(Math.atan2(Math.sin(a - was), Math.cos(a - was))); was = a; };
+  for (let i = 0; i < 60; i++) step();
+  hear.pointerdown({ button: 0, pointerId: 1, clientX: x, clientY: 450 });
+  for (let i = 0; i < 180; i++) { x += turns * 2 * Math.PI / (1.9 / 900 * 1.6) / 180; hear.pointermove({ pointerId: 1, clientX: x, clientY: 450 }); step(); }
+  hear.pointerup({ pointerId: 1 }); for (let i = 0; i < 60; i++) step();
+  turned = 0; for (let i = 0; i < 600; i++) step();
+  const least = 360 * Math.abs(turns - Math.round(turns)), deg = turned * 57.2958;
+  check(`${turns} turns round the aircraft: the way back is the short one`, Math.abs(was) < 0.03 && deg < least + 12, `${deg.toFixed(0)}° for ${least.toFixed(0)}°, ends ${(was * 57.2958).toFixed(1)}° from behind`);
+}
 console.log(`\n${count - failed}/${count} passed  (${n.pictures} pictures)`);
 process.exit(failed ? 1 : 0);

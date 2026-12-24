@@ -196,6 +196,8 @@ impl Powerplant {
         let st = &mut self.st;
         st.x = clamp(x, 0.0, 1.0); st.ab = ab; st.ab_timer = if ab > 0.0 { 1.0 } else { 0.0 };
         st.rev = 0.0; st.rev_cmd = false; st.flameout = false;
+        for e in self.engines.iter_mut() { e.xs = -1.0; }   // (see fixedwing-engine.js)
+        self.refresh();
     }
 
     #[inline]

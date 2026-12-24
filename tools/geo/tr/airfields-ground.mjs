@@ -2,6 +2,7 @@
 // The ground under the airfields: which even ground they need, and whether the baked terrain gives it.
 //   node tools/geo/tr/airfields-ground.mjs --pads [ltai …]    planes for the outlines of airfields_build.py -> data/tr/airfield_pads.json
 //   node tools/geo/tr/airfields-ground.mjs --fit [ltai …]     smaller pavement triangles where the ground bends -> assets/tr/airports/<icao>.{json,bin}
+//   node tools/geo/tr/airfields-ground.mjs --fence [ltai …]   only the fence of finished fields: posts where the ground bends (--fit does it too)
 //   node tools/geo/tr/airfields-ground.mjs --check [ltai …]   ground above pavement, slopes; exit code 1 when a field fails
 //   node tools/geo/tr/airfields-ground.mjs --steep [ltai …]   car parks on a hillside -> data/tr/steep_lots.json, which the next build leaves out
 //     [--terrain <root of a checkout whose terrain to read>] [--dry: --fit and --check as if the pads were already in the terrain]
@@ -11,7 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, renameSync, copyFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { refine } from './airfields-refine.mjs';
+import { bendLine, refine } from './airfields-refine.mjs';
 import { LAYERS } from '../../../src/world-sf/airports_ground.js';
 
 const args = process.argv.slice(2), has = f => args.includes(f);
@@ -163,11 +164,23 @@ if (has('--fit')) {
     const bin = Buffer.alloc(size);
     for (const k in arrays) Buffer.from(arrays[k].buffer, arrays[k].byteOffset, arrays[k].byteLength).copy(bin, meta.arrays[k][0]);
     meta.fitted = true;
+    if (meta.fence) meta.fence = meta.fence.map(line => bendLine(line, height));
     writeFileSync(base+'.bin.new', bin); writeFileSync(base+'.json.new', JSON.stringify(meta));
     renameSync(base+'.bin.new', base+'.bin'); renameSync(base+'.json.new', base+'.json');
     count++;
   }
   console.log(count, 'meydan zemine uyduruldu,', from, '→', to, 'üçgen');
+}
+
+if (has('--fence')) {
+  for (const { icao } of fields) {
+    const file = DIR+icao.toLowerCase()+'.json'; if (!existsSync(file)) continue;
+    const meta = read(file); if (!meta.fence) continue;
+    const [ox, oz] = meta.origin, bent = meta.fence.map(line => bendLine(line, (x, z) => fly(x+ox, z+oz))), more = bent.flat().length-meta.fence.flat().length;
+    if (!more) continue;
+    writeFileSync(file+'.new', JSON.stringify({ ...meta, fence: bent })); renameSync(file+'.new', file);
+    console.log(icao, 'çit:', more, 'direk daha');
+  }
 }
 
 if (has('--steep')) {

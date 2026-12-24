@@ -42,6 +42,7 @@ const setup = (material, setView = () => {}) => {
   s.rig.setView('chase'); s.glass.warm((o) => { seen.push(o.material.isShaderMaterial); });
   check('compiled ahead with the simple material, put back at once', seen[0] === true && s.pane.material === own);
   s.want(false); check('not where it is not used', s.glass.warm(() => 1) === null);
+  for (const [name, has] of [['cockpit_glass', true], ['glass', true], ['glass_cockpit', false]]) check(`the A320's and the UH-60's windows, not the 737's: ${name}`, !!setup(glass({ name })).glass === has);
   check('no canopy: nothing to do', installInnerGlass({ object: new THREE.Group(), setView() {} }, () => true, () => light) === null);
 }
 {

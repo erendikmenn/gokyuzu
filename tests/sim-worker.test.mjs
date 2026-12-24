@@ -377,23 +377,28 @@ const RECORDED = RECORDED_HERE ? 'recorded' : '(not compared here) recorded';
 const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
 // the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
-// rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's are unchanged
+// rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's in the air with the heading that follows the pedals
 const BASE_HASHES = {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
   // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM), the 737's with the published rate of climb.
   // Fixed wing in the air: re-recorded with the right pedal turning the nose right (tests/pedals.test.mjs); with the pedals left alone
-  // the 18 flights are the ones before.
-  'a320neo ground': 'd3d8c7117db3', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
-  'f16 ground': '41c7bc1ff8ce', 'f16 air': 'ce0846810ede', 'f22 ground': '5d9228918963', 'f22 air': '6b6a8493c7f8',
-  'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
+  // the 18 flights are the ones before. 'a320neo ground' and 'f35 ground' (and the A320's Assist-on run) changed with them: they take off, and the
+  // pedals act from the lift-off on; the run along the ground is the same.
+  // On the ground (all but the 737's then): re-recorded with the pedal that fades before it rolls the aircraft over (tests/wing-tip.test.mjs); with the pedals
+  // left alone, with the flight assist on and in the air 120 flights of the eight types are the ones before to the last bit.
+  // The F-16's, the A320's and the 737's on the ground (and the A320's Assist-on run) with the wheels of their models, as the game flies them.
+  // The 737's on the ground once more: with its thrust still on the pedal's limit lets go from 3° of sideslip on, not from 1.5° (wing-tip).
+  'a320neo ground': '11968b62b7d9', 'a320neo air': '5a611152fe60', 'b737 ground': 'f0e43f956e47', 'b737 air': '32ac9b815970',
+  'f16 ground': '6b97d5afe9a9', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
+  'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
-  // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
-  'nf5 ground': 'f726b3ed6589', 'nf5 air': 'bbddef29282d',
-  'kaan ground': '07f6177363c0', 'kaan air': '5c25b5488780',
+  // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs), and with its pedal fading on the ground as the other fighters' does
+  'nf5 ground': 'e5f857f9a6e8', 'nf5 air': 'bbddef29282d',
+  'kaan ground': 'd112921e3bad', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
-  'f35 ground': '737d43fdec15', 'f35 air': 'f352188a2900',
+  'f35 ground': '92613a9a2eb8', 'f35 air': 'f352188a2900',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
   'f4 ground': '6fe3432b92a2', 'f4 air': 'ae333dbe986d',
 };
@@ -401,7 +406,9 @@ const BASE_HASHES = {
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': 'b66d825d99d0', 'f16 air': 'a812b8fac996', 'uh60 air': 'c1fba260d142' };
+// 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
+// lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
+const ASSIST_ON_HASHES = { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

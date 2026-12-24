@@ -15,6 +15,7 @@ import { CAMERA_NAMES } from './camera.js';
 import { createCameraBar } from './camera-bar.js';   // camera selector hook (src/ui/camera-bar.js)
 import { openSettings, openCredits, qualityHintSeen, markQualityHintSeen, qualityHintText } from './panels.js';
 import { explainCrash } from './hints.js';
+import { reducedFlash } from './display-prefs.js';   // settings.alerts.reduceFlash: nothing blinks
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { goToMenu } from '../core/leave.js';
 import { activeMap } from '../maps/index.js';
@@ -55,6 +56,7 @@ const WARNINGS = [
 
 // A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
 const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
+const BLADES = 0.5, BLADES_SAID = 1;   // s: a pull of a moment overloads them and is over before anyone has read it; once said it can be read. Not said near the ground (SINK RATE, PULL UP), where the lever must stay up.
 
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -375,7 +377,7 @@ export function createHUD(container) {
   const camBar = createCameraBar(root);
   const toast = el('div', 'gkh-toast', root);
   toast.addEventListener('transitionend', () => {
-    if (!toast.classList.contains('show')) positionTopStack();
+    if (!toast.classList.contains('show')) { toastAt = 0; positionTopStack(true); }   // (a warning being read stays where it is)
   });
   const chip = el('div', 'gkh-chip', root);
   const help = el('div', 'gkh-help', root);
@@ -408,6 +410,11 @@ export function createHUD(container) {
   let pauseCode = 'KeyP', helpCode = 'F1';
   resumeBtn.addEventListener('click', () => pressKey(pauseCode));
   helpBtn.addEventListener('click', () => pressKey(helpCode));
+  // Esc and a click beside the card close the help, as every other window: over the pause screen ("Kontroller") Esc went on with the flight and
+  // left the card in front of it (the first listener of the page on this key: not for the pause, a duel's way out or the map; a settings window over the card goes first, not one on its way out)
+  const helpShown = () => help.classList.contains('show');
+  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !helpShown() || root.querySelector('.gkp:not(.gkp-out)')) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) pressKey(helpCode); }, true);
+  help.addEventListener('click', (e) => { if (e.target === help && helpShown()) pressKey(helpCode); });
   menuBtn.addEventListener('click', goToMenu);
   setBtn.addEventListener('click', () => openSettings(root));
   credLink.addEventListener('click', () => openCredits(root, activeMap()));
@@ -581,7 +588,7 @@ export function createHUD(container) {
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
   // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
-  let toastAt = 0;
+  let toastAt = 0, warnAt = 0, warned = false, warnedAt = 0;   // (warnedAt: ms; one that is up for minutes goes back to its own place once it has been read)
   function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
@@ -607,11 +614,13 @@ export function createHUD(container) {
     }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
-    if (!ti && !cinematic) {   // (with the displays off as well: the assist's line stays)
+    const rows = [];
+    if (!ti) {   // (with the displays off as well: the assist's line stays)
       const y0 = root.getBoundingClientRect().top, room = Math.max(70, toast.classList.contains('show') ? toast.offsetHeight + 8 : 0);   // (a long hint takes two or three lines)
       for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
-        const r = e.getBoundingClientRect();
-        if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+        const r = e.getBoundingClientRect(); if (!(r.height > 0 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4)) continue;
+        rows.push([r.top - y0, r.bottom - y0]);
+        if (!cinematic && r.top - y0 < toastTop + room) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
     if (hold) toastTop = Math.max(toastTop, toastAt);
@@ -622,6 +631,11 @@ export function createHUD(container) {
     // On short phones, use the empty slot below the strip rather than
     // covering the horizon with an alert.
     else if (ti && vh <= 440 && vw > vh && (view === 'cockpit' || touchFma)) warnTop = toastTop;
+    // a warning is the text that must be read: it stands below what the assist shows, never under it (nor on its button)
+    const tall = warned ? Math.max(62 * s, warnBox.offsetHeight) : 62 * s;
+    for (const [top, bottom] of rows) if (top < warnTop + tall && bottom > warnTop) warnTop = bottom + 8;
+    if (hold && warned && performance.now() - warnedAt < 4000) warnTop = Math.max(warnTop, warnAt);
+    warnAt = warnTop;
     warnBox.style.top = `${Math.round(warnTop)}px`;
   }
   function layoutSys() {
@@ -1152,7 +1166,7 @@ export function createHUD(container) {
       const cx = bx + i * 15, cy = y + (i === 1 ? 2 : 8);
       c.beginPath(); c.moveTo(cx - 5.5, cy - 4); c.lineTo(cx + 5.5, cy - 4); c.lineTo(cx, cy + 5); c.closePath();
       if (state === 'down') { c.fillStyle = C.green; c.fill(); }
-      else if (state === 'transit') { c.fillStyle = (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
+      else if (state === 'transit') { c.fillStyle = reducedFlash() || (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
       else { c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,0.22)'; c.stroke(); }
     }
     c.fillStyle = handle ? C.fg : C.dim;
@@ -1430,6 +1444,14 @@ export function createHUD(container) {
     shared.terrainAdvisory = false;
     setCls(terrainCue, 'on', false);
   }
+  let blades = 0, saidFor = 0, bladesAt = 0;   // s overloaded so far · s the words have been up · when last asked (the pause does not count)
+  function bladesSaid(over, hush, now) {
+    const dt = paused ? 0 : clamp(now - bladesAt, 0, 0.1); bladesAt = now;
+    if (hush) { blades = saidFor = 0; return false; }
+    blades = over ? blades + dt : 0;
+    if (blades > BLADES || (saidFor > 0 && saidFor < BLADES_SAID)) { saidFor += dt || 1e-6; return true; }
+    saidFor = 0; return false;
+  }
   function updateWarnings(f, world, now) {
     const w = f.warnings || {};
     const air = !f.onGround && !f.crashed;
@@ -1440,6 +1462,7 @@ export function createHUD(container) {
       if (key === 'stall' && f.warnings === undefined) on = air && !!f.stalled;
       if (f.crashed) on = false;
       const e = warnEls[key];
+      if (key === 'stall' && category === 'helicopter') on = bladesSaid(on, w.sinkRate || w.pullUp || f.crashed || f.onGround, now);
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
       if (on) busy = true;
@@ -1447,6 +1470,7 @@ export function createHUD(container) {
     const blocked = busy || paused || !!globalThis.__game?.mission;
     shared.terrainAdvisory = terrainAdvisory.update(now, def?.id, f, world, blocked);
     setCls(terrainCue, 'on', shared.terrainAdvisory);
+    if ((busy || shared.terrainAdvisory) !== warned) { warned = !warned; warnAt = 0; if (warned) { tipDue = 0; warnedAt = performance.now(); } }   // (its place is looked up in this frame, then with the message's: tipDue)
   }
 
   // ---------- transitions → chips ----------
@@ -1536,7 +1560,7 @@ export function createHUD(container) {
     keyChips(mouse, touchInsets ? 'Dokunmatik' : 'Fare');
     el('span', 'gkh-hl', mouse, touchInsets ? 'Ekranın ortasında sürükle: etrafa bak / döndür · İki parmak: yakınlaştır · Çift dokun: ortala'
       : 'Sürükle: kokpitte etrafa bak, dış kamerada döndür · Tekerlek: yakınlaştır · Çift tık: ortala');
-    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için F1 veya ?');
+    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için Esc veya F1');
     // mirror keys for the pause buttons
     const find = (re) => list.find((b) => re.test(String(b.label || '')));
     const pb = find(/duraklat/i), hb = find(/yardım|kontrol/i);
@@ -1613,7 +1637,7 @@ export function createHUD(container) {
       resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
-      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); }
+      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); blades = saidFor = 0; }
       maxG = 1;
       Object.assign(prev, { gear: null, flaps: null, ap: null, sb: null, rev: null });
       setText(iName, (d && ((AIRCRAFT_INFO[d.id] && AIRCRAFT_INFO[d.id].short) || d.name)) || '');
@@ -1654,7 +1678,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
-      if (now >= tipDue && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message)
+      if (now >= tipDue && (warned || toast.classList.contains('show'))) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message or the warning)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
@@ -1801,7 +1825,6 @@ export function createHUD(container) {
       root.classList.toggle('gkh-touch', !!touchInsets);
       if (first && touchInsets) {
         pbtns.insertBefore(restartBtn, menuBtn);
-        help.addEventListener('click', (e) => { if (e.target === help && help.classList.contains('show')) pressKey(helpCode); });
         helpBindings = null;
       }
       layout();

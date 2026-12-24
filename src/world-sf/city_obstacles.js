@@ -5,12 +5,13 @@
 
 import { createObstacleRaster, exportTile } from './obstacle-raster.js';
 import { assetData, reportLoadFailure, retryIn, releaseArrayBuffer } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 
 const HEADER = 4 + 4 + 4 + 4 + 4 + 2 + 2;
 
 async function gunzip(buf) {
   if (typeof DecompressionStream === 'undefined') {   // Safari before 16.4: no buildings to hit otherwise
-    const { gunzipSync } = await import('three/addons/libs/fflate.module.js');
+    const { gunzipSync } = await loadCode(() => import('three/addons/libs/fflate.module.js'));
     const u = gunzipSync(new Uint8Array(buf));
     return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
   }

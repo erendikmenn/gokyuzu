@@ -19,7 +19,8 @@ export default {
       flapMotorDb: -21, gearMotorRate: 1, refuel: true, canopy: { rate: 0.66, intDb: -17 }, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f35/ab_lightoff', abOut: 'f35/ab_out' },
-  // no public word list for its voice messages: the F-16's set stands in
-  alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16')] },
+  // no public word list for its voice messages: the F-16's set stands in (fuel thresholds: BINGO at the NF-5's and the F-4's share
+  // of the fuel the flight starts with, 4,970 kg; CAUTION at the tenth of the tanks where the display says YAKIT AZ)
+  alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16', { bingoKg: 1200, fuelLowKg: 828 })] },
   mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.17, lock: 0.93, bay: 0.9, shut: true } },
 };

@@ -8,6 +8,7 @@ import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
 import { createWash } from './wash.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs resolved against this module so they work from index.html and from dev/ pages alike
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -174,7 +175,7 @@ function searchBeam() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   const c = document.createElement('canvas');
   c.width = 64; c.height = 128;
-  const x = c.getContext('2d');
+  const x = uploadContext(c);
   for (let row = 0; row < 128; row++) {                          // across: soft edges; along: thins out with the widening, ends softly
     const z = row / 127, f = (1 / (1 + 7 * z)) * Math.min(1, z / 0.02) * Math.min(1, (1 - z) / 0.10), l = x.createLinearGradient(0, 0, 64, 0);
     for (let k = 0; k <= 8; k++) l.addColorStop(k / 8, `rgba(255,246,226,${(f * Math.max(0, Math.exp(-(((k / 4) - 1) ** 2) * 5) - 0.0067)).toFixed(4)})`);
@@ -197,7 +198,7 @@ function searchBeam() {
 function glowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.2, 'rgba(255,255,255,0.55)');

@@ -145,7 +145,7 @@ export const LANDMARK_NAMES = {
 
 // Rotating loading-screen tips (controls + a little local colour).
 export const TIPS = [
-  'Kalkış: gazı tam aç (Shift veya X), kalkış hızına ulaşınca burnu yavaşça kaldır (S).',
+  'Kalkış: gazı tam aç (Shift veya X), kalkış hızına ulaşınca burnu yavaşça kaldır.',
   'C tuşu kamera açıları arasında geçiş yapar: Takip, Kanat, Serbest, Geçiş, Kule, Kuşbakışı ve Kokpit.',
   `Kameralara doğrudan geçmek için ${CAMERA_KEY_MOD} + 1 … 7 kullan; ${CAMERA_KEY_MOD} + 7 kuşbakışı görünümdür, tekrar basınca kuzey ya da uçuş yönü yukarı gelir.`,
   'Kuşbakışı görünümde tekerlekle yüksekliği değiştir, sürükleyerek görüntüyü kaydır; sağ üstteki kamera düğmeleriyle de geçebilirsin.',
@@ -174,7 +174,7 @@ export const TIPS = [
 
 // Loading-screen tips on phones / tablets (touch controls, src/ui/touch.js).
 export const TOUCH_TIPS = [
-  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubuğu yavaşça geri çek.',
+  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubukla burnu yavaşça kaldır.',
   'Sol çubuk parmağını koyduğun yerde belirir; bırakınca ortalanır. Küçük hareketler yeter.',
   'F-16 ve F-22’de gaz sürgüsü MIL çizgisinde durur; biraz daha yukarı itince art yakıcı yanar.',
   'Yolcu uçaklarında yerdeyken gaz sürgüsünü IDLE çizgisinin altına çekmek ters itkiyi açar.',

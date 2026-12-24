@@ -296,7 +296,8 @@ class Orbit extends Objective {
   reset() {
     this.swept = 0; this.prevA = NaN; this.outT = 0; this.exits = 0; this.sumR = 0; this.sumY = 0; this.n = 0;
     this.inside = false; this.began = false; this.wrongT = 0; this.lastDeg = -1; this.lastIdx = -1; this.warnT = 0;
-    this.settled = !this.def.settle;                 // (settle: it begins beside the centre; radius and height count from the first time on the circle)
+    this.settled = !this.def.settle;                 // (settle: it begins beside the centre; radius and height count from the first time on the circle; until then as below)
+    this.near = this.settled;
   }
   start() { super.start(); this.reset(); this.progress = `0° / ${this.deg}°`; this.aim(); }
   /** Checkpoint rings on the ideal circle, starting `step` beyond bearing a0 (deg) in the flight direction. */
@@ -341,8 +342,11 @@ class Orbit extends Objective {
         } else this.wrongT = 0;
       }
       this.outT = 0;
-      if (!this.settled && Math.abs(r - this.rMid) < (d.rTol ?? 0) / 4) this.settled = true;
-      if (this.settled) { this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt; }
+      // (one who turns inside the circle and never comes on it is measured from where the radius begins to count: he was told "32,808 ft off" at the right height)
+      const e = Math.abs(r - this.rMid);
+      if (!this.near && e < (d.rTol ?? 0)) { this.near = true; this.sumR = this.sumY = this.n = 0; }
+      if (!this.settled && e < (d.rTol ?? 0) / 4) { this.settled = true; this.sumR = this.sumY = this.n = 0; }
+      this.sumR += e * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
     } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
       this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
       this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
@@ -365,7 +369,6 @@ class Orbit extends Objective {
     if (idx !== this.lastIdx) { this.lastIdx = idx; this.aim(); }
     if (this.swept >= this.deg) {
       const t = this.n || 1;
-      if (!this.n) this.sumR = this.sumY = 1e4;        // (never on the circle)
       const rAcc = 1 - clamp((this.sumR / t) / (d.rTol ?? (d.rmax - d.rmin) / 2), 0, 1);
       const yAcc = 1 - clamp((this.sumY / t) / ((d.ymax - d.ymin) / 2), 0, 1);
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;
@@ -408,14 +411,25 @@ const wrap180d = (v) => ((v % 360) + 540) % 360 - 180;
 
 // ------------------------------------------------------------------------------------------------------------- pad
 class Pad extends Objective {
-  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 2, z: def.z }; }
+  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 2, z: def.z }; this.out = null; this.still = 0; }
+  start() { super.start(); this.out = null; this.still = 0; }
+  /** Touched outside the ring and slid or taxied into it, or hopped in too low for a landing: after four seconds at rest there the touchdown outside is the landing. */
+  update(s) {
+    const d = this.def; if (!this.out) return;
+    this.still = s.onGround && s.gs < 1.5 && Math.hypot(s.x - d.x, s.z - d.z) < d.r ? this.still + s.dt : 0;
+    if (this.still > 4) this.landed(this.out.card, this.out.dist);
+  }
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) {
       if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`, 'padout');   // e.g. an autorotation: no second try
-      else this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`);
+      else { this.out = card.stars < 1 ? null : { card, dist }; this.still = 0; this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`); }
       return;
     }
+    this.landed(card, dist);
+  }
+  landed(card, dist) {
+    const d = this.def;
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     const pAcc = Math.round(400 * band(dist, 1.5, d.r));

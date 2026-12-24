@@ -43,6 +43,7 @@ export const PROFILES = {
  *   profile  (file name) → 'hero' | 'world'
  *   share    textures used by several GLBs of the family are written once to <dir>/shared/<name>.ktx2 and referenced
  *            by URI (one download, one GPU copy through the loader's KTX2 cache, src/core/assets.js)
+ *            (files that are already encoded, without their _orig/: tools/assets/share-images.mjs)
  */
 const BASE_FAMILIES = [
   { id: 'aircraft', dir: 'assets/aircraft', depth: 2, profile: (f) => (/_lod\.glb$/.test(f) ? 'world' : 'hero') },
@@ -54,7 +55,8 @@ export const POLICY_FAMILIES = BASE_FAMILIES;
 /** Every other map's airports and landmarks (src/maps/index.js, CONTRACTS-IST.md §3): San Francisco's settings. */
 export const MAP_FAMILIES = ['ist', 'tr'].flatMap((m) => [
   { id: `airports-${m}`, dir: `assets/${m}/airports`, depth: 1, profile: () => 'world', share: true },
-  { id: `landmarks-${m}`, dir: `assets/${m}/landmarks`, depth: 1, profile: () => 'world' },
+  // Istanbul's mosques, palaces and bridges are built from one set of stone, lead and window images (up to 42 files each)
+  { id: `landmarks-${m}`, dir: `assets/${m}/landmarks`, depth: 1, profile: () => 'world', share: m === 'ist' },
 ]);
 export const FAMILIES = [...BASE_FAMILIES, ...MAP_FAMILIES];
 

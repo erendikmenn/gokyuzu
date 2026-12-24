@@ -15,6 +15,39 @@ async function swatch(size, paint) {
   return sharp(pixels, { raw: { width: size, height: size, channels: 1 } }).png().toBuffer();
 }
 
+// Cuts what lies across x = 0 there. Used where the weave is mirrored: a triangle from one half to the other had the same u
+// at both ends, so a single column of the weave was drawn out over the whole width of a cushion.
+function cutAtCentre(group) {
+  const { p, n, c } = group, made = new Map();
+  const side = k => (Math.abs(p[3 * k]) < 1e-6 ? 0 : Math.sign(p[3 * k]));
+  const middle = (a, b) => {
+    const key = Math.min(a, b) + ' ' + Math.max(a, b);
+    if (!made.has(key)) {
+      const t = p[3 * a] / (p[3 * a] - p[3 * b]);
+      const at = from => [0, 1, 2].map(q => from[3 * a + q] + t * (from[3 * b + q] - from[3 * a + q]));
+      const [, y, z] = at(p), normal = at(n), l = Math.hypot(...normal);
+      made.set(key, p.length / 3);
+      p.push(0, y, z); n.push(...normal.map(v => v / l)); c.push(...at(c));
+    }
+    return made.get(key);
+  };
+  const across = t => { const s = group.i.slice(t, t + 3).map(side); return s.includes(1) && s.includes(-1); };
+  const wide = t => { const x = group.i.slice(t, t + 3).map(k => p[3 * k]); return Math.max(...x) - Math.min(...x) > .05; };
+  if (!group.i.some((k, t) => t % 3 === 0 && across(t) && wide(t))) return;      // (folds of a sleeve: nothing to see there)
+  const cut = [];
+  for (let t = 0; t < group.i.length; t += 3) {
+    let [x, y, z] = group.i.slice(t, t + 3);
+    if (!across(t)) { cut.push(x, y, z); continue; }
+    const sides = [x, y, z].map(side);
+    // turn it until x is the corner on the centre line, or else the one alone on its half
+    while (sides.includes(0) ? side(x) : side(y) !== side(z)) [x, y, z] = [y, z, x];
+    if (!side(x)) { const m = middle(y, z); cut.push(x, y, m, x, m, z); continue; }
+    const a = middle(x, y), b = middle(x, z);
+    cut.push(x, a, b, a, y, z, a, z, b);
+  }
+  group.i = cut;
+}
+
 // A constant grain scale keeps long ribs, boxes and bevels continuous. Each
 // rigid group is projected in its rest pose, so even the glove texture moves
 // with the pilot. No per-pixel projection or extra material passes in flight.
@@ -25,8 +58,9 @@ function project(a, name, image, density, mirror = false) {
   for (const node of a.nodes.values()) {
     const group = node.groups.get(name);
     if (!group) continue;
-    const { p, uv } = group;
     const right = node.name.endsWith('_R') ? () => true : node.name.startsWith('sleeve_') ? () => false : x => x > 0;
+    if (mirror && right(1) && !right(-1)) cutAtCentre(group);
+    const { p, uv } = group;
     for (let i = 0, j = 0; i < p.length; i += 3) {
       const [x, y, z] = [mirror && right(p[i]) ? -p[i] : p[i], p[i + 1], p[i + 2]];
       uv[j++] = density * (x + .37 * z - .2 * y);

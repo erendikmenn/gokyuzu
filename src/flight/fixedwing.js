@@ -177,6 +177,8 @@ export class FixedWingModel {
     for (const w of others) w.share = noseShare / others.length;
     this._zMain = zm;
     const yG = Math.min(...list.map((c) => c.y));   // static ground plane in body coordinates
+    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height (F-16 0.59, A320 1.03)
+    this._tipG = mains.length && others.length ? Math.abs(mains[0].r0.x) * (-zn) / (zm - zn) / Math.max(0.1, -yG) : 9;
     this._yGround = yG;
     this.gearHeight = -yG;
     // structure points (body coordinates) that must never touch the ground
@@ -234,7 +236,7 @@ export class FixedWingModel {
     this.velocity.set(0, 0, 0); this._omega.set(0, 0, 0); this._acc = 0;
     this.crashed = false; this.crashReason = ''; this.stalled = false; this.tailStrike = false;
     this._airTime = 0; this._noContactTime = 0; this._groundTime = 0; this._fastRoll = false; this._takeoffArmed = true;
-    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0;
+    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0; this._onWheels = 1;
     this._tailWas = false; this._hitTimer = 0; this._warnTimer = 0; this._runwayTimer = 0; this._onRunway = true;
     this._leverRef = null; this._leverTarget = 0; this._leverLatched = false; this._lastBrakeIn = 0; this._abLatched = false;
     this._floor = ''; this._floorLever0 = 0; this._floorLeverMax = 0; this.athrMode = ''; this.crashCause = '';
@@ -378,7 +380,7 @@ export class FixedWingModel {
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
     this._quat.setFromEuler(_euler);
-    this._contact = false; this._wheelWas = false; this.wow = false;
+    this._contact = false; this._wheelWas = false; this.wow = false; this._onWheels = 0;
     for (let it = 0; it < 8; it++) {
       this._airData(world);
       const n = Math.cos(gamma) / Math.cos(bank);
@@ -780,7 +782,7 @@ export class FixedWingModel {
     let power = Math.min(lever / det, 1);
     let ab = this.pp.hasAB && lever > det + 0.004 ? (lever - det) / (1 - det) : 0;
     // autothrust
-    if (this.apOut.active && this.apOut.power != null) { power = this.apOut.power; ab = 0; }
+    if (this.apOut.active && this.apOut.power != null) { power = Math.min(this.apOut.power, 1); ab = clamp(this.apOut.power - 1, 0, 1); }   // (1..2: afterburner)
     // alpha floor (airbus): TOGA thrust whatever the lever position (A.FLOOR, then TOGA LK)
     if (this.law === 'airbus') {
       if (this.fx.law === 'normal') this._alphaFloor(lever, inp);
@@ -882,7 +884,7 @@ export class FixedWingModel {
       sys.speedbrake = leverSB;
       // autobrake: landing (armed by gear down in flight) and RTO (armed on the takeoff roll)
       if (!onGround && sys.gearHandleDown && !sys.autobrake) sys.autobrake = spec.autobrake?.landing ?? 'MED';
-      if (onGround && lever > 0.7 && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }
+      if (onGround && lever > 0.7 && !sys.reverserCmd && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }   // (full reverse is no take-off)
       if (!onGround && this._airTime > 5) { sys.rtoArmed = false; if (sys.autobrake === 'RTO') sys.autobrake = ''; }
     } else {
       const sb = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;   // the autopilot's, unless the pilot's is out
@@ -908,7 +910,7 @@ export class FixedWingModel {
       else {
         // landing: brakes with the ground spoilers; RTO: full braking when the levers come back to idle above 70 kt
         if (!this._abLatched) this._abLatched = rto ? (idle && this.groundSpeed > 36) : sys.groundSpoilers || this.fighter;
-        if (rto && lever > 0.2) this._abLatched = false;
+        if (rto && lever > 0.2 && !sys.reverserCmd) this._abLatched = false;
         if (this._abLatched) {
           sys.autobrakeActive = true;
           const decel = rto ? 20 : (spec.autobrake?.decel?.[sys.autobrake] ?? 3);
@@ -1097,6 +1099,28 @@ export class FixedWingModel {
     return false;
   }
 
+  /**
+   * Share of the player's pedal (0..1) that the nose wheel and the rudder follow with the wheels on the ground at V (m/s): it fades as the sideways g of
+   * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
+   * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
+   * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
+   * Only for those whose spec says so (gear.tipsOver): the F-4 stands wide and keeps the whole pedal; the NF-5 goes over with full brake only. An airliner does not go over in the
+   * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough. Landed with
+   * the thrust still on (the spoilers armed, not up) its wings carry it and it needs the whole pedal against a strong cross wind (the air's sideslip tells: from 3° on, a light wind's tap of a key is still held);
+   * drifting with the wind it gets more to either side as well: held back, it stays longer across its way and leans on the outer wheels. The A320 so
+   * (gear.slidesOver) with the throttle pulled too; the 737's spoilers are up then, and there it would put more of them over (12 kt: 6 of 60, else 19).
+   */
+  _pedalShare(pedal, V) {
+    if (!this.spec.gear.tipsOver || (this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
+    const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.2, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
+    const thrust = this.sys.gsArmed && !this.sys.groundSpoilers;      // an airliner landed with the thrust still on
+    const over = (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side, slip = thrust || this.spec.gear.slidesOver ? Math.abs(over) : Math.max(0, over);   // over: m/s it goes to the pedal's side of its nose
+    const g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;
+    const top = tip * (0.6 - 0.15 * smoothstep(25, 60, kt));
+    const free = thrust ? smoothstep(3, 6, Math.abs(this.ad.beta) / DEG) : 0;      // in a strong cross wind
+    return 1 + (clamp((top - g) / (0.21 * tip), 0, 1) - 1) * smoothstep(15, 25, kt) * (1 - free);
+  }
+
   // ------------------------------------------------------------------------------------------ ground contact
   _ground(h, inp, world) {
     const spec = this.spec, G = spec.gear, sys = this.sys, ad = this.ad;
@@ -1106,6 +1130,8 @@ export class FixedWingModel {
     this._aglCG = pos.y - gCG - this.gearHeight;
     this._stuck = false;
     const near = pos.y - gCG < this._reach + 8 || this._contact;
+    let carried = 0; for (const w of this._wheels) carried += w.load;      // share of the weight on the wheels, over about 1/8 s
+    this._onWheels += (carried / (m * G0) - this._onWheels) * Math.min(1, h * 8);
     let anyContact = false, wheelContact = false, wheelsDown = 0, mainLoad = 0, capLong = 0, capLat = 0;
     _omegaW.copy(omega).applyQuaternion(quat);
     _Ffric.set(0, 0, 0); _Tfric.set(0, 0, 0);
@@ -1121,7 +1147,7 @@ export class FixedWingModel {
       const tiller = (G.steerMax ?? 70) * DEG / (1 + (gs / 6) ** 2);
       const air = this._wx ? this._wx.air : null;
       const steerMax = Math.max(tiller, (G.steerPedal ?? 7) * DEG);
-      const pedalIn = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1);
+      const pedal = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1), pedalIn = pedal * this._pedalShare(pedal, gs);
       const fx = this.fx, legs = fx.gearPath;
       const locked = sys.gear > 0.98;
       const steer = (legs ? this._noseLegDown() : locked) && fx.steer ? pedalIn * steerMax : 0;

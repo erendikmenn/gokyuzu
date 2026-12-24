@@ -227,8 +227,8 @@ for (const [id, limits] of Object.entries(budgets)) {
     const sizes = file => {
       const {json,bin} = readGlb(fs.readFileSync(file));
       return json.images.filter(i => i.mimeType === 'image/ktx2').map(i => {
-        const pos = json.bufferViews[i.bufferView].byteOffset || 0;
-        return Math.max(bin.readUInt32LE(pos+20),bin.readUInt32LE(pos+24));
+        const from = i.uri ? fs.readFileSync(new URL(i.uri, file)) : bin.subarray(json.bufferViews[i.bufferView].byteOffset || 0);
+        return Math.max(from.readUInt32LE(20),from.readUInt32LE(24));
       });
     };
     assert.ok(Math.max(...sizes(local(id+'.glb'))) > 1024);

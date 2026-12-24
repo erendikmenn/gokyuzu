@@ -46,6 +46,8 @@ const src = (f) => fs.readFileSync(new URL('../src/world-sf/' + f, import.meta.u
 assert.match(src('environment.js'), /dome\.renderOrder = renderer\.isWebGPURenderer \? -1000 : SKY_ORDER;/); assert.match(src('environment.js'), /if \(!renderer\.isWebGPURenderer\) skyMat\.defines = \{ \.\.\.skyMat\.defines, SF_SKY_FAR: 1 \};/);
 assert.match(src('terrain.js'), /groundOrder = renderer\.isWebGPURenderer \? 0 : GROUND_ORDER;/);
 for (const [f, line] of [['terrain.js', 'ring.renderOrder = groundOrder;'], ['terrain.js', 'mesh.renderOrder = groundOrder;'], ['terrain-batch.js', 'mesh.renderOrder = GROUND_ORDER;']]) assert.ok(src(f).includes(line), f + ': ' + line);
+// the foot of a seawall (KSFO, before 28R): on the finest tiles what rises from the sea is land also where the triangle is flatter than the steep rule asks
+for (const m of [old, now]) assert.ok(compile(m).includes('if (uTile.x < 4.5 && vSfWorld.y < 6.0) a = max(a, smoothstep(0.03, 0.08, faceSlope) * smoothstep(0.05, 0.25, vSfWorld.y));'), 'no row of teeth along the wall');
 terrainMaterialState.sea = null;
 // a wave octave is left out exactly where its weight has reached zero, in both renderers: the picture has no step there
 const gl = compile(old), tsl = fs.readFileSync(new URL('../src/world-sf/node/terrain.js', import.meta.url), 'utf8');
