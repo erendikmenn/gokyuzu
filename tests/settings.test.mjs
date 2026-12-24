@@ -35,8 +35,8 @@ const raw = () => JSON.parse(store.get(KEY) || '{}');
 // ---- defaults ----
 store.clear();
 let s = storedSettings();
-check('defaults: muted false, assist true, alerts all / chimes / hud on / no reduced flashing',
-  s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === true && s.alerts.reduceFlash === false);
+check('defaults: muted false, assist false, alerts all / chimes / hud on / no reduced flashing',
+  s.muted === false && s.assist === false && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === true && s.alerts.reduceFlash === false);
 check('defaults: volumes as before (master .9, engine 1, voice 1, ambient .8)',
   JSON.stringify(s.volumes) === JSON.stringify({ master: 0.9, engine: 1, voice: 1, ambient: 0.8 }));
 check('loadSettings fills an auto quality, storedSettings leaves it null', typeof loadSettings().quality === 'string' && storedSettings().quality === null);
@@ -56,13 +56,13 @@ store.clear();
 put({ quality: 'low', volumes: { master: 0.35, engine: 0.2 }, invertPitch: true, fps: 30 });
 s = loadSettings();
 check('old settings (no muted / alerts / assist key): levels kept', s.volumes.master === 0.35 && s.volumes.engine === 0.2 && s.volumes.voice === 1);
-check('old settings: new keys get their defaults, other keys kept', s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.invertPitch === true && s.fps === 30 && s.quality === 'low');
+check('old settings: new keys get their defaults, other keys kept', s.muted === false && s.assist === false && s.alerts.voice === 'all' && s.invertPitch === true && s.fps === 30 && s.quality === 'low');
 
 // ---- invalid values ----
-put({ volumes: { master: 5, engine: -1, voice: 'x', atc: null }, muted: 'yes', assist: 0, alerts: { voice: 'loud', chimes: 'no', hud: false } });
+put({ volumes: { master: 5, engine: -1, voice: 'x', atc: null }, muted: 'yes', assist: 1, assistChosen: true, alerts: { voice: 'loud', chimes: 'no', hud: false } });
 s = storedSettings();
 check('invalid volumes clamp / fall back', s.volumes.master === 1 && s.volumes.engine === 0 && s.volumes.voice === 1, JSON.stringify(s.volumes));
-check('invalid muted / assist / alert values → defaults, valid ones kept', s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === false);
+check('invalid muted / assist / alert values → defaults, valid ones kept', s.muted === false && s.assist === false && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === false);
 put({ volumes: 'loud', alerts: [1, 2] });
 s = storedSettings();
 check('non-object volumes / alerts → defaults', s.volumes.master === 0.9 && s.alerts.voice === 'all');
@@ -91,7 +91,14 @@ check('patch: function form sees the current settings', storedSettings().muted =
   window.removeEventListener('gokyuzu:quality', hear);
 }
 
-// ---- assist: off stays off ----
+// ---- assist: off until the player switches it on ----
+put({ assist: true, quality: 'low', volumes: { master: 0.5 } });   // (the panel stored every setting at once until 23 December 2026: not his choice)
+patchSettings({ muted: true });
+check('assist: a stored true that nobody chose does not count, also after another change', storedSettings().assist === false && loadSettings().assist === false && storedSettings().volumes.master === 0.5);
+patchSettings({ assist: true }); patchSettings({ muted: false }); saveSettings({ ...loadSettings(), quality: 'high' });
+check('assist: switched on by the player, it stays on through other changes and a full save', storedSettings().assist === true && loadSettings().assist === true);
+store.clear(); saveSettings({ ...storedSettings(), assist: true });
+check('assist: a full save that switches it on counts, too', storedSettings().assist === true);
 store.clear();
 patchSettings({ assist: false });
 patchSettings({ muted: true }); patchSettings({ volumes: { master: 0.5 } }); patchSettings({ alerts: { voice: 'off' } });
@@ -109,7 +116,8 @@ storageBroken = false;
 check('storage unavailable: the change is kept in memory for this page', s.muted === true && s.volumes.engine === 0.4);
 // storage full (reads work, writes throw): the stale stored object must not come back with the next change elsewhere
 store.clear();
-saveSettings({ volumes: { master: 0.7 } });     // saved earlier (a working write): assist not stored → on
+saveSettings({ volumes: { master: 0.7 } });     // saved earlier (a working write): assist not stored
+patchSettings({ assist: true });               // switched on by the player
 storageFull = true;
 saveSettings({ ...storedSettings(), assist: false });   // Ayarlar → Destekli uçuş: Kapalı (the write fails)
 patchSettings({ muted: true });                 // M key

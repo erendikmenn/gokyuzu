@@ -32,7 +32,7 @@ export async function flyNode(id, { skill = 'good', hands = skill === 'good' ? '
       head = createPilot({ skill, seed, spec, category: spec.category }); addSystems(head); more?.(head);
       hand = hands === 'none' ? null : createHands(hands, { target, state: () => input.state, detent: () => spec.abDetent ?? null, category: spec.category });
       if (hand && hands === 'keys') hand = createHands('keys', { target, state: () => input.state, detent: () => spec.abDetent ?? null, category: spec.category, Key: (type, code) => new Key(type, code) });
-      if (assist === 'auto' && assistWanted({}, rt.mission)) f.setAssist?.(true);   // (as the game does it: on unless the mission is flown by hand)
+      if (assist === 'auto' && assistWanted({ assist: true }, rt.mission)) f.setAssist?.(true);   // (as for a player who switched it on: on unless the mission is flown by hand)
       look = createLook({ world, ends: ENDS, spec, lever: () => input.state.throttle });
     }
     const w = look(f, rt, dt), want = head.step(w, dt);
