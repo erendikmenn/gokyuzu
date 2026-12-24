@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { seconds } from './small-world.mjs';
 import { AssetLoadError } from '../src/core/assets.js';
 
-const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left'], which = process.argv[2];
+const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left', 'releases', 'edge', 'edgeleft'], which = process.argv[2];
 if (!which) {
   const codes = await Promise.all(CASES.map((c) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], c]);
@@ -32,12 +32,17 @@ const field = (icao, x) => {
 const FIELDS = [field('KSFO', 0)];
 const box = (...n) => { const s = new THREE.Group(); for (const name of n) { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 30), new THREE.MeshStandardMaterial()); g.name = m.name = name; g.add(m); s.add(g); } return { scene: s }; };
 const FILES = { 'props.glb': () => box('airliner_narrow', 'floodlight', 'van'), 'light.glb': () => box('ga_high', 'ga_low', 'bizjet'), 'a320neo_lod.glb': () => box('body'), 'b737_lod.glb': () => box('body'), 'ksfo_buildings.glb': () => box('b0') };
+const again = [], old = { browser: false, edge: 0 };
 const LOST = () => new TypeError('Failed to fetch'), asked = {}, bad = {};
 const name = (u) => String(u).split('?')[0].split('/').pop();
 const get = (u, make) => { const n = name(u); asked[n] = (asked[n] || 0) + 1; if (bad[n] > 0) { bad[n]--; throw LOST(); } if (bad[n] === 'none') throw new AssetLoadError(n, 404); return make(n); };
 const loader = {
-  loadJSON: async (u) => get(u, (n) => (n === 'manifest.json' ? { buildings: { ksfo: 'ksfo_buildings.glb' }, ...(/light/.test(which) && { propsExtra: 'assets/sf/airports/light.glb', airports: ['ksfo'] }) } : structuredClone(FIELDS.find((f) => n === `${f.icao.toLowerCase()}.json`).meta))),
-  loadBinary: async (u) => get(u, (n) => FIELDS.find((f) => n === f.meta.bin).buf.slice(0)),
+  loadJSON: async (u, init) => get(u, (n) => (init && again.push(init.cache), n === 'manifest.json' ? { buildings: { ksfo: 'ksfo_buildings.glb' }, ...(/light/.test(which) && { propsExtra: 'assets/sf/airports/light.glb', airports: ['ksfo'] }) } : structuredClone(FIELDS.find((f) => n === `${f.icao.toLowerCase()}.json`).meta))),
+  loadBinary: async (u, init) => get(u, (n) => {   // old: how many answers still hold the last release's file: in the browser's cache, or in one on the way
+    const buf = FIELDS.find((f) => n === f.meta.bin).buf;
+    if (init) again.push(init.cache);
+    return (old.browser && init?.cache !== 'reload') || old.edge-- > 0 ? buf.slice(0, buf.byteLength - 4) : buf.slice(0);
+  }),
   loadGLTF: async (u) => get(u, (n) => { if (!FILES[n]) throw new AssetLoadError(n, 404); return FILES[n](); }),
   loadTexture: async () => new THREE.Texture(),
 };
@@ -152,5 +157,27 @@ if (which === 'left') {   // a country gives a field back when it is left behind
   bad['props.glb'] = bad['ksfo_buildings.glb'] = 0; place(0, 60, -400); await w.go(120);
   assert.equal(w.airports.length, 1); assert.deepEqual(seen(w), { ...FULL });
   say('a field left behind while it waits gives its memory back and is whole on the next visit');
+}
+if (which === 'releases') {   // just after a deploy: the arrays of the last release are still in the browser's cache
+  old.browser = true;
+  const w = await fly(20);
+  assert.equal(w.start.props, 8, 'there when the flight starts');
+  assert.deepEqual(seen(w), FULL); assert.equal(asked['ksfo.bin'], 2); assert.deepEqual(again, ['reload', 'reload'], 'both files past the browser\'s cache');
+  say('a layout with the arrays of the last release: asked for again past the browser\'s cache');
+}
+if (which === 'edge') {   // … or in a cache on the way, which answers with them for some more minutes
+  old.edge = 9;
+  const w = await fly(1);
+  assert.equal(w.airports.length, 0, 'the flight starts without the field, not with nonsense');
+  await w.go(200);
+  assert.deepEqual(seen(w), FULL);
+  assert.equal(await over(w), true);
+  say(`a field of two releases comes once the old file is gone (${asked['ksfo.bin']} requests)`);
+}
+if (which === 'edgeleft') {   // the same on a map that loads its fields on the way
+  old.edge = 9;
+  const w = await fly(200, { map: { id: 'deneme', assets: 'assets/sf/', airportStreamRadius: 30000 } });
+  assert.deepEqual(seen(w), FULL);
+  say('also where the fields are loaded on the way');
 }
 process.exit(0);
