@@ -22,6 +22,11 @@ mesh.onBeforeRender({ getDrawingBufferSize: (q) => q.set(640, 360) }); s.update(
 // a mission's air reaches the sky and the ground
 const { readFileSync } = await import('node:fs'), src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 check('a mission\'s air goes from the plan to the haze, the day look and the snow line', /air: plan\?\.mission\.air/.test(src('app/main.js')) && /\bair\b/.test(src('world-sf/index.js')) && /ctx\.air\?\.haze/.test(src('world-sf/environment.js')) && /ctx\.air\?\.snowLine/.test(src('world-sf/terrain.js')));
+// under a closed sky (air.cover) the haze over the ground, the sky above it and the light are one grey; without it the haze is what it was
+{ const { patchAerialPerspective } = await import('../src/world-sf/environment-atmosphere.js'), p = { sunDir: new THREE.Vector3(0.4, 0.4, 0.8), sunColor: [2, 1.8, 1.4], ambient: [0.1, 0.1, 0.12], haze: 1, grade: null, curve: true };
+  const haze = (more) => { patchAerialPerspective({ ...p, ...more }); return THREE.ShaderChunk.fog_pars_fragment; }, open = haze({}), shut = haze({ cover: [0.4, 0.5, 0.6] }), env = src('world-sf/environment.js');
+  check('a closed sky: the far ground ends in the grey of the cloud, an open one is untouched', shut.replace(/ *air = vec3\(0\.400000,0\.500000,0\.600000\);.*\n/, '') === open && open === haze({ cover: null }));
+  check('a closed sky: the dome and the light map show the same grey, the sun throws no shadow', /col = vec3\(\$\{cover\./.test(env) && /sunIntensity > 1e-3 && !cover/.test(env) && /nightAir, cover \}/.test(env)); }
 const at = u.uAt.value.clone(); s.update(0); check('snow: it stands still while the game is paused', at.equals(u.uAt.value));
 { const calm = create({ mission: { snow: 0 }, state, scene, camera, flight: () => f }); calm.prepare(); check('snow: a rate of 0 draws nothing', !calm.falling); }
 console.log(bad ? `${bad} FAILED` : 'all passed');

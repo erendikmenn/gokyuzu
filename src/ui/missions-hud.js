@@ -20,7 +20,7 @@ import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
-const LONG = 9;   // characters of a status that always has room beside the step's text ("0° / 270°")
+const LONG = 5;   // characters of a status that always stands beside the step's text ("12/12", "%100"); a longer one may need a row of its own
 
 const CSS = `
 .gkq { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
@@ -101,8 +101,14 @@ html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
 /* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
-html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
-html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
+/* Below the strip, one under the other, each by the height of those above it: the red warnings (--gkm-warn-h), the hint (--gk-top-stack, in the
+   cockpit --gk-side-stack: src/ui/tutorial.js), the landing score (--gk-land-h: src/ui/landing.js), the mission's own words. They lay on each other. */
+html.gk-touch.gk-mis .gkh { --gkm-y1: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)); --gkm-y2: calc(var(--gkm-y1) + var(--gkm-warn-h, 0px));
+  --gkm-y3: calc(var(--gkm-y2) + var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px)); }
+html.gk-touch.gk-mis .gkh .gkh-warn { top: var(--gkm-y1) !important; translate: none; }
+html.gk-touch.gk-mis .gkh .gkt .gkt-stack { top: var(--gkm-y2) !important; }
+html.gk-touch.gk-mis .gkh .gkls-card { top: var(--gkm-y3); }
+html.gk-touch.gk-mis .gkh .gkh-toast { top: calc(var(--gkm-y3) + var(--gk-land-h, 0px)) !important; translate: none; }
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
 html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
 html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { translate: 0 var(--gkm-strip-h, 0px); }
@@ -146,7 +152,7 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
 @media (prefers-reduced-motion: reduce) { .gkq-card.tribute, .gkq-card.tribute * { animation: none !important; } }
 `;
 
-export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false } = {}) {
+export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false, distance = null } = {}) {
   injectPartsCSS();
   injectCSS('missions-hud', CSS);
   const root = el('div', 'gkq');
@@ -171,11 +177,15 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const distEl = el('span', null, s3, '');
   const dvEl = el('span', 'gkq-dv', s3, '');
   const steps = el('div', 'gkq-steps', strip);
+  let width = 0, stale = false;      // stale: the strip was shown or became wider or narrower (a telephone turned on its side): is there room beside the text?
   if (hud && hud.element && typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
+      if (strip.clientWidth !== width) { width = strip.clientWidth; stale = true; }
       const h = root.classList.contains('on') && touch ? strip.getBoundingClientRect().height + 8 : 0;
       document.documentElement.style.setProperty('--gkm-strip-h', `${Math.round(h)}px`);
     }).observe(strip);
+    const warn = touch && hud.element.querySelector('.gkh-warn');
+    if (warn) new ResizeObserver(() => { const h = warn.offsetHeight; hud.element.style.setProperty('--gkm-warn-h', `${h ? h + 8 : 0}px`); }).observe(warn);
   }
 
   // ---- pointer ----
@@ -219,13 +229,15 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', longest = LONG;
+  let dark = null, mission = null, near = false, dist = '', lastTime = '', timeCls = '', longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
-      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step. */
+      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step,
+      or once more after the strip's width has changed. */
   function setProgress(text) {
     if (progEl.textContent !== text) progEl.textContent = text;
+    if (stale) { stale = false; longest = LONG; s2.classList.remove('long', 'own'); }
     if (text.length <= longest || s2.classList.contains('own')) return;
     longest = text.length; s2.classList.add('long');
     if (progEl.offsetTop >= objEl.offsetTop + objEl.offsetHeight) s2.classList.add('own');
@@ -256,7 +268,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const api = {
     setMission(m) {
       mission = m;
-      title.textContent = m.title;
+      title.textContent = m.short || m.title;   // (short: a title too long for the strip)
       tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
@@ -279,7 +291,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
       if (!tg) return;
-      const d = Math.hypot(tg.x - s.x, tg.z - s.z);
+      const d = distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
+      near = o.def.type === 'land' && d < 3000;
       const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
@@ -299,7 +312,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
     },
     /** Every frame: screen position of the target (diamond on screen, edge arrow off screen). No allocation. */
-    pointer(camera, tg) { ptr.update(camera, tg, dist); },
+    pointer(camera, tg) { ptr.update(camera, tg, near ? '' : dist); },   // (near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip)
     flash(text, kind = 'info') {
       if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);
@@ -310,7 +323,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const c = openCard(again ? 'again' : '');
       kicker(c, m);
       el('h2', null, c, m.title);
-      el('p', 'gkq-brief', c, m.brief);
+      el('p', 'gkq-brief', c, m.touchBrief && device() === 'touch' ? m.touchBrief : m.brief);
       const g = el('div', 'gkq-goal', c);
       el('span', null, g, 'Hedef');
       g.append(m.goal);
@@ -320,7 +333,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
-      for (const [k, label] of essentialKeys(category, device())) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
+      for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
       if (best && best.done && !m.tribute) {
         const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));

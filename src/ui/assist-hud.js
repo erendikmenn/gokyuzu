@@ -102,11 +102,21 @@ function currentMission() {
   const g = globalThis.__game;
   return (g && g.mission && g.mission.mission) || null;
 }
+/** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
+export function missionStays() {
+  const r = globalThis.__game?.mission;
+  return !!r && r.phase === 'run' && !!r.objective?.stay;
+}
 
-let asked = null, quiet = false;
-function invitesNot(m) {
-  if (m !== asked) { asked = m; quiet = !!m && (!!m.tribute || (!!m.memory && !(m.objectives || []).some((o) => o.type === 'land'))); }
-  return quiet;
+/** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
+ *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
+ *  down anywhere: only a holiday's flight without a landing keeps quiet. */
+function invitesNot(f, heli, dead) {
+  const r = globalThis.__game?.mission, m = r && r.mission;
+  if (!m) return false;
+  if (m.tribute) return true;
+  if (heli) return !!m.memory && !(m.objectives || []).some((o) => o.type === 'land');
+  return !(r.objective?.lands || dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || 0));
 }
 
 const CSS = `
@@ -801,10 +811,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    // A commemorative flight invites to nothing, a holiday's flight without a landing not to one.
-    // Nor does a step of a mission that calls a landing off at once (src/missions/systems/air/steps.js: noLanding).
-    const step = globalThis.__game?.mission?.objective, still = invitesNot(currentMission()) || !!step?.noLanding;
-    const showBtn = !ap && !still && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const dead = noThrust(f), still = invitesNot(f, heli, dead);
+    const mayLand = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const showBtn = mayLand && !still;
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
     if (target !== routeTarget) {
@@ -814,10 +823,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
-    if (cueId === 'thr' && step?.standby) cueId = '';      // (on alert: not before it rings)
+    if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
     if (cueId === 'approach') { if (!still) appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
-    if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
+    if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';
     }
@@ -831,7 +840,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const dead = noThrust(f), glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const glide = dead && !!f.spec && f.spec.category === 'fighter';
     const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
