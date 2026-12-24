@@ -98,7 +98,6 @@ html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
 /* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
-@media (orientation: landscape) { html.gk-touch.gk-mis:not(.gkx-phone) .gkh-fma { visibility: hidden; } }   /* (a tablet with all the instruments) */
 html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
 html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
