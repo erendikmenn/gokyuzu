@@ -15,7 +15,7 @@ import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
-import { beginLinking, compileAll } from '../core/shadow-programs.js';
+import { beginLinking, compileAll, inTime } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
@@ -55,7 +55,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
   ctx.precompile = (obj, soon = false) => {
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
-    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? compileAll(renderer, obj, camera, scene).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? inTime(compileAll(renderer, obj, camera, scene)).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
