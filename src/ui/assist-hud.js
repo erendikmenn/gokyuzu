@@ -691,6 +691,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     pathEl.setAttribute('d', d);
   }
 
+  const speedOf = (v) => Math.hypot(v.x, v.y, v.z);
   /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and it glides, not on the 3° path. */
   const noThrust = (f) => !heli && !(f.fuel > 0 && Array.isArray(f.engines) && f.engines.some((e) => !e.failed));
 
@@ -820,7 +821,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const glide = noThrust(f);
     // the height a second the glide costs, speed counted as height; never less than the best glide's (right after the failure the engines still push)
     if (glide) {
-      const v = f.velocity.length(), e = f.position.y + v * v / 19.62, least = v * (f.spec && f.spec.category === 'fighter' ? 0.14 : 0.065);
+      const v = speedOf(f.velocity), e = f.position.y + v * v / 19.62, least = v * (f.spec && f.spec.category === 'fighter' ? 0.14 : 0.065);
       if (!(spent > 0)) spent = least; else if (dt > 0) spent = Math.max(least, spent + (clamp((lastE - e) / dt, 0, 5 * least) - spent) * Math.min(1, dt / 8));
       lastE = e;
     } else spent = 0;
@@ -846,7 +847,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${glide ? glideEta(ap, f.groundSpeed, ap.rw ? f.position.y - ap.rw.elevation : f.agl, f.velocity.length(), spent) : approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${glide ? glideEta(ap, f.groundSpeed, ap.rw ? f.position.y - ap.rw.elevation : f.agl, speedOf(f.velocity), spent) : approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
