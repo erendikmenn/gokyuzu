@@ -69,6 +69,7 @@ import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js'
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
 import { compileAll } from '../core/shadow-programs.js';
+import { panelSample } from '../refuel/panel.js';   // (here and not asked for later: runtime.js needs the same file, and one lost request would take the tanker away for the flight)
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
@@ -1034,7 +1035,12 @@ async function prewarm() {
     info.programs1 = backend.programCount();
     while (state.texQueue.length) renderer.initTexture(state.texQueue.shift());   // the aircraft's textures not uploaded yet
     while (state.deckStrips?.left) { state.deckStrips.step(4 * STRIP_BYTES); await nextFrame(); }   // (the cockpit's, 8 MB a frame)
-    if (!handheld) { loading.thin(); rehearsed = rehearse(hudRoot); }
+    if (!handheld) {
+      loading.thin();
+      // (the tanker's card too, where one can be called: without it the first call held the picture up for 0.2 s while the browser compiled
+      // what the card is painted with)
+      rehearsed = rehearse(hudRoot, RECEIVERS.has(state.def.id) && !state.mission && !state.duel && !shared.retentionIntent ? panelSample() : []);
+    }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
     // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place

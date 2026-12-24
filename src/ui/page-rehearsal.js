@@ -8,13 +8,15 @@ import { injectCSS } from './styles.js';
 // (as long as the longest message of a flight's beginning: on a large screen a wide box of blurred glass is drawn by programs that a narrow one does not
 // need. With one word in it here, the first long message cost a frame of 80 ms at 4K and of 18 ms at 1440p)
 const LINE = 'Oyun yavaş çalışırsa grafik kalitesini Ayarlar’dan düşürebilirsin (şu an: Yüksek). (P → Ayarlar)';
-const SOON = [['.gka-chip', 'show hint'], ['.gka-call', 'on vis'], ['.gkh-toast', 'show', LINE], ['.gkt-f1', 'on']];
+// (.gkh-chip: the answer to a key, "Kamera: Kokpit", "İniş takımı", to the first one a player presses)
+const SOON = [['.gka-chip', 'show hint'], ['.gka-call', 'on vis'], ['.gkh-toast', 'show', LINE], ['.gkt-f1', 'on'], ['.gkh-chip', 'show', 'Kamera: Kokpit']];
 const CSS = '.gkr, .gkr::after { animation: none !important; transition: none !important; opacity: 1 !important; visibility: visible !important; } canvas.gkr { position: absolute; left: 0; top: 0; pointer-events: none; }';
 
-/** Shows copies of them in `root` (the instruments' element). Returns what takes them away. */
-export function rehearse(root) {
+/** Shows copies of them in `root` (the instruments' element), and the elements in `more` with them. Returns what takes them away. */
+export function rehearse(root, more = []) {
   injectCSS('rehearsal', CSS);
   const made = [];
+  for (const e of more) { e.classList.add('gkr'); e.setAttribute('aria-hidden', 'true'); e.inert = true; root.append(e); made.push(e); }
   for (const [box, shown, line] of SOON) {
     const own = root.querySelector(box);
     if (!own) continue;
