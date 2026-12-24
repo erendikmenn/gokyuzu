@@ -1,12 +1,13 @@
 // tools/assets/lib/glb-contacts.mjs (the build_dist gear-contact gate): node world positions through parent transforms,
-// a GLB whose contacts match its spec passes, one from before a gear change fails, and the local NF-5A GLB (when the
-// asset tree is here) matches src/aircraft/nf5/spec.js.
+// a GLB whose contacts match its spec passes, one from before a gear change fails, and the local GLBs (when the asset
+// tree is here) have the wheels the flight tests fly with: spec.contacts, or for three aircraft tests/game-wheels.mjs.
 // Run: node tests/glb-contacts.test.mjs. No framework: prints a PASS/FAIL table, exits 1 on failure.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { glbJson, nodePositions, checkContacts } from '../tools/assets/lib/glb-contacts.mjs';
+import { DIFFERENT, gameWheels } from './game-wheels.mjs';
 
 const spec = (await import('../src/aircraft/nf5/spec.js')).default;
 const rows = [];
@@ -41,11 +42,15 @@ check('GLB without contact_* nodes → reported', checkContacts(spec, [none]).le
 check('glbJson refuses a non-GLB', (() => { try { glbJson(Buffer.from('not a glb at all....')); return false; } catch { return true; } })());
 fs.rmSync(dir, { recursive: true, force: true });
 
-const local = ['assets/aircraft/nf5/nf5.glb', 'assets/aircraft/nf5/nf5.phone.glb'].map((r) => fileURLToPath(new URL(`../${r}`, import.meta.url))).filter((f) => fs.existsSync(f));
-if (local.length) {
-  const b = checkContacts(spec, local);
-  check(`local NF-5A GLBs (${local.length}) match spec.contacts`, b.length === 0, b.join('; '));
-} else console.log('(local NF-5A GLB check skipped: no assets/aircraft/nf5)');
+// the model takes the wheels from the GLB: a test on the wrong ones measures another aircraft
+for (const id of ['f16', 'kaan', 'f22', 'f35', 'nf5', 'f4', 'a320neo', 'b737']) {
+  const own = (await import(`../src/aircraft/${id}/spec.js`)).default;
+  const local = [`${id}.glb`, `${id}.phone.glb`].map((r) => fileURLToPath(new URL(`../assets/aircraft/${id}/${r}`, import.meta.url))).filter((f) => fs.existsSync(f));
+  if (!local.length) { console.log(`(${id}: no GLB here, not checked)`); continue; }
+  const b = checkContacts({ contacts: gameWheels(own) }, local, 0.005);
+  check(`${id}: its GLBs (${local.length}) have the wheels of the flight tests`, b.length === 0, b.join('; '));
+  if (DIFFERENT[id]) check(`${id}: and they are not those of its spec (else take it off the list)`, checkContacts(own, local, 0.005).length > 0);
+}
 
 let fail = 0;
 for (const r of rows) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(80)} ${r.detail}`); }
