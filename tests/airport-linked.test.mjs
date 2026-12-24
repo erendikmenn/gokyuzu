@@ -1,12 +1,12 @@
 // An airport reached in the air: nothing of it may be drawn whose shader program was not linked before. The first field's parked aircraft and
 // lamps were (Türkiye, on the way to Erzurum: two frames of 350 ms on an integrated card). The real src/world-sf/airports.js, real layouts.
-//   node tests/airport-linked.test.mjs [LTCE …]     (without the built assets: skipped)
+//   node tests/airport-linked.test.mjs [LTCE ist/LTFM sf/KOAK …]     (without the built assets: skipped)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { seconds } from './small-world.mjs';
 
-const dir = new URL('../assets/tr/airports/', import.meta.url);
+let dir = new URL('../assets/tr/airports/', import.meta.url);
 if (!fs.existsSync(new URL('ltce.json', dir))) { console.log('SKIP the built airports are not here'); process.exit(0); }
 for (const k of ['info', 'warn', 'error']) console[k] = process.env.LOUD ? console.log : () => {};
 globalThis.window = globalThis; globalThis.requestAnimationFrame = (f) => setImmediate(f);
@@ -15,9 +15,9 @@ globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext:
 
 const box = (...n) => { const s = new THREE.Group(); for (const name of n) { const g = new THREE.Group(), parts = [name]; g.name = name; if (name === 'floodlight') parts.push('floodlight_lamp');
   for (const p of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 30), new THREE.MeshStandardMaterial({ side: /_lamp/.test(p) ? THREE.DoubleSide : THREE.FrontSide })); m.name = p; m.material.name = p; g.add(m); } s.add(g); } return { scene: s }; };
-const name = (u) => String(u).split('?')[0].split('/').pop(), manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', dir)));
+const name = (u) => String(u).split('?')[0].split('/').pop();
 const loader = {
-  loadJSON: async (u) => (name(u) === 'manifest.json' ? structuredClone(manifest) : JSON.parse(fs.readFileSync(new URL(name(u), dir)))),
+  loadJSON: async (u) => JSON.parse(fs.readFileSync(new URL(name(u), dir))),
   loadBinary: async (u) => { const b = fs.readFileSync(new URL(name(u), dir)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); },
   loadGLTF: async (u) => (/buildings/.test(u) ? box('b0') : /_lod/.test(u) ? box('body') : box('airliner_narrow', 'airliner_wide', 'ga_high', 'ga_low', 'bizjet', 'fighter', 'floodlight', 'van', 'windsock', 'family_car')),
   loadTexture: async () => new THREE.Texture(),
@@ -30,13 +30,14 @@ const shown = (root, fn) => { if (!root.visible) return; if ((root.isMesh || roo
 
 const path = (o) => { const a = []; for (let p = o; p && a.length < 4; p = p.parent) if (p.name) a.unshift(p.name); return `${a.join('/')}${o.name ? '' : `/${o.type}`}${o.isInstancedMesh ? ` x${o.count}` : ''}${o.userData.lodDist ? ` lod ${o.userData.lodDist}` : ''}`; };
 const { createAirports } = await import('../src/world-sf/airports.js');
-async function approach(icao, night) {
+async function approach(site, night) {
+  const [icao, map = 'tr'] = site.split('/').reverse(); dir = new URL(`../assets/${map}/airports/`, import.meta.url);
   const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), waiting = [];
   const camera = new THREE.PerspectiveCamera(60, 1.6, 1, 80000), place = (d) => { camera.position.set(ox - d, 600, oz); camera.lookAt(ox, 0, oz); camera.updateMatrixWorld(true); };
   place(60000);
   const layer = await createAirports({ scene: new THREE.Scene(), terrain: { getHeight: () => 3, isWater: () => false, ready: Promise.resolve() }, quality: { id: 'medium', deviceClass: 'desktop', airportLodScale: 1, shadows: true, gpuBudgetMB: 1700 },
-    runways: { airports: [{ icao, center: { x: ox, z: oz }, runways: [] }] }, assets: 'assets/tr/', packs: {}, focus: { x: ox - 60000, z: oz }, playable: true, camera, nightK: night ? 1 : 0,
-    map: { id: 'tr', assets: 'assets/tr/', airportStreamRadius: 45000, airports: [icao.toLowerCase()] },
+    runways: { airports: [{ icao, center: { x: ox, z: oz }, runways: [] }] }, assets: `assets/${map}/`, packs: {}, focus: { x: ox - 60000, z: oz }, playable: true, camera, nightK: night ? 1 : 0,
+    map: { id: map, assets: `assets/${map}/`, airportStreamRadius: 45000, airports: [icao.toLowerCase()] },
     renderer: { isWebGLRenderer: true, properties: { get: () => ({}) }, extensions: { has: () => true }, capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {}, getDrawingBufferSize: (v) => v.set(1920, 1080), getContext: () => ({ getExtension: () => null, isContextLost: () => false }) },
     precompile: async (o) => { await new Promise((r) => setImmediate(r)); each(o, (x, m) => linked.add(kind(x, m))); return o; }, loader });
   await layer.ready;
