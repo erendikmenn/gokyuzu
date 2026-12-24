@@ -56,6 +56,7 @@ const WARNINGS = [
 
 // A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
 const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
+const BLADES = 0.5;   // s: a pull of a moment overloads them and is over before anyone has read it. Nor is it said near the ground (SINK RATE, PULL UP), where the lever must stay up.
 
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -876,7 +877,7 @@ export function createHUD(container) {
     ctx.moveTo(bx0, -bh); ctx.lineTo(bx1, -bh); ctx.lineTo(bx1, -6); ctx.lineTo(x1 - 3, 0);
     ctx.lineTo(bx1, 6); ctx.lineTo(bx1, bh); ctx.lineTo(bx0, bh); ctx.closePath();
     ctx.fillStyle = C.boxBg; ctx.fill();
-    const bad = !!(f.warnings && (f.warnings.stall || f.warnings.overspeed)) || !!f.stalled;
+    const bad = !!(f.warnings && f.warnings.overspeed) || (category !== 'helicopter' && !!((f.warnings && f.warnings.stall) || f.stalled));   // (a rotor's stall is not the speed's fault)
     ctx.lineWidth = 1.4; ctx.strokeStyle = bad ? C.warn : C.accent; ctx.stroke();
     ctx.font = F(700, 21, 1); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     const ktShown = category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
@@ -1440,6 +1441,7 @@ export function createHUD(container) {
       if (key === 'stall' && f.warnings === undefined) on = air && !!f.stalled;
       if (f.crashed) on = false;
       const e = warnEls[key];
+      if (key === 'stall' && category === 'helicopter') { if (!on || w.sinkRate || w.pullUp) { on = false; e.t0 = null; } else { e.t0 ??= now; on = now - e.t0 > BLADES; } shared.bladeStall = on; }
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
       if (on) busy = true;
