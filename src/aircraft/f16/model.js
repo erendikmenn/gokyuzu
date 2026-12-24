@@ -524,7 +524,7 @@ export function createRig(gltfScene) {
     if (taxiGlow) taxiGlow.visible = taxiOn || landOn;
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
-    if (st.lamps) st.lamps(nav);
+    if (st.lamps) st.lamps(!!L.nav);   // (a switch of their own: a signal flashes the position lights alone)
 
     if (living && st.view === 'cockpit') living.update(dt, v);
 

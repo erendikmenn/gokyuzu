@@ -37,7 +37,7 @@ test('by day no skin is touched: the same programs as before', gone, () => {
 });
 
 test('at night the skin has the lamps, and they go out with the lights', gone, () => {
-  const { rig } = model(); rig.nightLamps(); const on = lit(rig.object);
+  const { rig, node } = model(); rig.nightLamps(); const on = lit(rig.object);
   assert.deepEqual(on.map((m) => m.name).sort(), ['skin', 'skin_plain']);
   const sh = compiled(on[0]), burns = () => sh.uniforms.uLamp.value;
   assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* .*\( uLamp \* /);
@@ -47,8 +47,10 @@ test('at night the skin has the lamps, and they go out with the lights', gone, (
   const seen = at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse); assert.ok(seen.applyMatrix4(sh.uniforms.uLampView.value).distanceTo(at) < 1e-6);
   assert.equal(compiled(on[1]).uniforms.uLamp, sh.uniforms.uLamp);      // (one switch for the whole aircraft)
   rig.update(.1, flying(true)); assert.equal(burns(), 1);
-  rig.darkNav(true); rig.update(.1, flying(true)); assert.equal(burns(), 0, 'the pilot flashes the lights');
-  rig.darkNav(false); rig.update(.1, flying(true)); assert.equal(burns(), 1);
+  // the pilot's signal flashes the position lights alone: the floodlights are on a switch of their own (T.O. 1F-16A-1 fig. 1-55: FUSELAGE; FLASH is WING/TAIL)
+  const red = () => { let on = false; node('light_nav_L').traverse((x) => { if (x.isSprite || x.isMesh) on ||= x.visible; }); return on && node('light_nav_L').visible; };
+  assert.equal(red(), true); rig.darkNav(true); rig.update(.1, flying(true)); assert.equal(red(), false); assert.equal(burns(), 1, 'the fin stays lit');
+  rig.darkNav(false); rig.update(.1, flying(true)); assert.equal(red(), true); assert.equal(burns(), 1);
   rig.update(.1, flying(false)); assert.equal(burns(), 0, 'the lights are switched off');
 });
 
