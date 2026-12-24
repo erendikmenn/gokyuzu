@@ -70,6 +70,10 @@ const CSS = `
 .gkh.gkh-compact .gkh-tape { background: linear-gradient(180deg, rgba(10, 18, 32, 0.12), rgba(4, 9, 18, 0.2)); border-color: rgba(255, 255, 255, 0.08);
   -webkit-backdrop-filter: blur(6px) saturate(1.1); backdrop-filter: blur(6px) saturate(1.1); box-shadow: none; }
 .gkh.gkh-compact .gkh-fma { top: var(--fma-top, 80px); }
+/* without the blur (quality.js plainPanels) the ground under a panel stays, so on computers it is a little darker: the small numbers read over a city */
+html.gk-noblur:not(.gk-touch) .gkh-tape { background: linear-gradient(180deg, rgba(10, 18, 32, .5), rgba(4, 9, 18, .58)); }
+html.gk-noblur:not(.gk-touch) .gkh.gkh-compact .gkh-tape { background: linear-gradient(180deg, rgba(10, 18, 32, .3), rgba(4, 9, 18, .4)); }
+html.gk-noblur:not(.gk-touch) .gkh-panel { background: linear-gradient(180deg, rgba(16, 26, 42, .68), rgba(6, 11, 20, .68)); }
 .gkh-panel { position: absolute; overflow: hidden;
   background: linear-gradient(180deg, rgba(16, 26, 42, 0.52), rgba(6, 11, 20, 0.5));
   border: 1px solid rgba(255, 255, 255, 0.12); border-radius: calc(14px * var(--ps));
