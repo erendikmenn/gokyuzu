@@ -8,7 +8,7 @@
 // the near level has nothing half as high there. A named building that is not drawn at a level's distance keeps its block. A near one
 // (l0) is a leftover when all its corners lie in a clearing zone. They are taken out, every other vertex keeps its bytes (Draco: its place on the grid).
 // After a run on San Francisco: node tools/assets/city_meshopt.mjs --map sf --levels 2,3 (the files the game loads).
-// usage: node tools/assets/city-leftovers.mjs [--map sf|ist|tr] [--check] [--list]   --check: exit 1 when one is left; --list: with those that were kept
+// usage: node tools/assets/city-leftovers.mjs [--map sf|ist|tr] [--assets <folder>] [--check] [--list]   --check: exit 1 when one is left; --list: with those that were kept
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,9 @@ import { TileMesh, addBuilding } from '../geo/city_shapes.mjs';
 import { terrainSurface } from '../geo/airport_refine.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const read = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
-const argv = process.argv.slice(2), CHECK = argv.includes('--check'), LIST = argv.includes('--list'), only = argv.includes('--map') ? argv[argv.indexOf('--map') + 1] : null;
+const argv = process.argv.slice(2), option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null), CHECK = argv.includes('--check'), LIST = argv.includes('--list'), only = option('--map');
+const ASSETS = path.resolve(option('--assets') || path.join(ROOT, 'assets')), place = (file) => (file.startsWith('assets/') ? path.join(ASSETS, file.slice(7)) : path.join(ROOT, file));
+const read = (file) => JSON.parse(fs.readFileSync(place(file), 'utf8'));
 if (argv.includes('--map') && !['sf', 'ist', 'tr'].includes(only)) throw new Error(`no map ${only}`);
 const FROM = [0, 1300, 3600, 8000];                              // metres from which a level is drawn (src/world-sf/city.js)
 const KNOWN = .1, ON = .2, REACH = 4, TALL = 20, ROUND = 60;     // shares: known to the near level, on a footprint; metres: round a footprint, high, near one
@@ -43,7 +44,7 @@ const on = (o, x, z) => x > o.box[0] && z > o.box[1] && x < o.box[2] && z < o.bo
 
 /** Named footprints in map metres, heights above the ground: [{ id, y0, y1, ring | cap, box, drawn: levels at whose distance it is there, tower? }]. */
 function named(map) {
-  const out = [], ground = terrainSurface(path.join(ROOT, `assets/${map}/terrain`));
+  const out = [], ground = terrainSurface(place(`assets/${map}/terrain`));
   for (const t of map === 'sf' ? TOWERS : []) {
     const drawn = [1, 2, 3].filter((level) => shape(t, level).I.length);
     for (const p of t.parts) if (p.z0 < 1) out.push({ id: t.id, tower: t, y0: 0, y1: p.z1, ring: p.r.map((q) => [q[0] + t.x, q[1] + t.z]), drawn });
@@ -100,14 +101,19 @@ let left = 0;
 for (const map of ['sf', 'ist', 'tr']) {
   if (only && only !== map) continue;
   const city = `assets/${map}/city`, index = read(`${city}/index.json`), packs = read(`assets/${map}/packs.json`).city?.tiles || {}, all = named(map), near = new Map(), changed = [];
-  const file = (level, t, packed) => [packed && packs[`l${level}`] && `assets/${map}/${packs[`l${level}`]}`, `${city}/l${level}`, `assets/ist/city/l${level}`].filter(Boolean).map((d) => path.join(ROOT, d, `${t.i}_${t.j}.glb`)).find((f) => fs.existsSync(f));
-  const isTower = (tile, t) => { const [x, z] = tile.anchor(t); return all.some((o) => o.tower && Math.hypot(o.tower.x - x, o.tower.z - z) < .3); };
+  const file = (level, t, packed) => [packed && packs[`l${level}`] && `assets/${map}/${packs[`l${level}`]}`, `${city}/l${level}`, `assets/ist/city/l${level}`].filter(Boolean).map((d) => place(`${d}/${t.i}_${t.j}.glb`)).find((f) => fs.existsSync(f));
+  let last = [];
+  const isTower = (tile, t) => {                                        // (a building's triangles follow each other: one search is enough)
+    const [x, z] = tile.anchor(t);
+    if (x !== last[0] || z !== last[1]) last = [x, z, all.some((o) => o.tower && Math.hypot(o.tower.x - x, o.tower.z - z) < .3)];
+    return last[2];
+  };
   const zones = map === 'ist' ? ['landmarks-exclude', 'landmarks-exclude-hundred'].flatMap((f) => Object.entries(read(`data/ist/${f}.json`).landmarks)).flatMap(([id, l]) => (l.zones || []).map((ring) => ({ id, ring, box: boxOf(ring, 1) }))) : [];
   for (const { level, dir, size, placement, tiles } of index.levels) {
     const sum = { tiles: 0, leftovers: 0, triangles: 0 };
     for (const row of tiles) {
       const source = file(level, row), box = [row.minX, row.minZ, row.maxX, row.maxZ], out = [], found = (text, block) => { console.log('leftover', `${map} ${dir} ${row.i}_${row.j}`, text, `${block.length} triangles`); out.push(block); };
-      if (map === 'tr' && !source.includes('/assets/tr/')) continue;                                       // (İstanbul's tiles: with İstanbul)
+      if (map === 'tr' && !source.startsWith(place('assets/tr/'))) continue;                                       // (İstanbul's tiles: with İstanbul)
       if (placement === 'anchor') {
         const here = level ? [] : zones.filter((o) => meet(o.box, box));
         if (!here.length) continue;
@@ -154,7 +160,7 @@ for (const map of ['sf', 'ist', 'tr']) {
     left += sum.leftovers;
     console.log(map, dir, JSON.stringify(sum));
   }
-  if (changed.length) for (const of of map === 'ist' ? ['ist', 'tr'] : [map]) saveIndex(path.join(ROOT, `assets/${of}/city/index.json`), changed);   // (Türkiye's index lists İstanbul's tiles)
+  if (changed.length) for (const of of map === 'ist' ? ['ist', 'tr'] : [map]) saveIndex(place(`assets/${of}/city/index.json`), changed);   // (Türkiye's index lists İstanbul's tiles)
 
   async function take(tile, out, source, row, level) {
     const { json, bin, box } = await withoutTriangles(tile, new Set(out.flat())), bytes = writeGlb(json, bin), meta = source.replace(/\.glb$/, '.json');
