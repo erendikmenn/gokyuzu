@@ -56,7 +56,7 @@ const WARNINGS = [
 
 // A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
 const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
-const BLADES = 0.5;   // s: a pull of a moment overloads them and is over before anyone has read it. Nor is it said near the ground (SINK RATE, PULL UP), where the lever must stay up.
+const BLADES = 0.5, BLADES_SAID = 1;   // s: a pull of a moment overloads them and is over before anyone has read it; once said it can be read. Not said near the ground (SINK RATE, PULL UP), where the lever must stay up.
 
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -371,7 +371,7 @@ export function createHUD(container) {
   const camBar = createCameraBar(root);
   const toast = el('div', 'gkh-toast', root);
   toast.addEventListener('transitionend', () => {
-    if (!toast.classList.contains('show')) positionTopStack();
+    if (!toast.classList.contains('show')) positionTopStack(warned);   // (a warning being read stays where it is)
   });
   const chip = el('div', 'gkh-chip', root);
   const help = el('div', 'gkh-help', root);
@@ -1438,6 +1438,13 @@ export function createHUD(container) {
     shared.terrainAdvisory = false;
     setCls(terrainCue, 'on', false);
   }
+  let blades = 0, saidFor = 0, bladesAt = 0;   // s overloaded so far · s the words stay · when last asked (the pause does not count)
+  function bladesSaid(over, hush, now) {
+    const dt = paused ? 0 : clamp(now - bladesAt, 0, 0.1); bladesAt = now;
+    if (hush) { blades = saidFor = 0; return false; }
+    blades = over ? blades + dt : 0; saidFor = blades > BLADES ? BLADES_SAID : Math.max(0, saidFor - dt);
+    return saidFor > 0;
+  }
   function updateWarnings(f, world, now) {
     const w = f.warnings || {};
     const air = !f.onGround && !f.crashed;
@@ -1448,7 +1455,7 @@ export function createHUD(container) {
       if (key === 'stall' && f.warnings === undefined) on = air && !!f.stalled;
       if (f.crashed) on = false;
       const e = warnEls[key];
-      if (key === 'stall' && category === 'helicopter') { if (!on || w.sinkRate || w.pullUp) { on = false; e.t0 = null; } else { e.t0 ??= now; on = now - e.t0 > BLADES; } }
+      if (key === 'stall' && category === 'helicopter') on = bladesSaid(on, w.sinkRate || w.pullUp || f.crashed, now);
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
       if (on) busy = true;
@@ -1623,7 +1630,7 @@ export function createHUD(container) {
       resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
-      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); }
+      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); blades = saidFor = 0; }
       maxG = 1;
       Object.assign(prev, { gear: null, flaps: null, ap: null, sb: null, rev: null });
       setText(iName, (d && ((AIRCRAFT_INFO[d.id] && AIRCRAFT_INFO[d.id].short) || d.name)) || '');

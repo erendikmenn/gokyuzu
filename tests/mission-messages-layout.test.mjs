@@ -137,6 +137,11 @@ for (const [name, w, h, touch] of [['computer', 1280, 720, false], ['computer', 
     if (mode === 'full' && order === 'warning first') await shoot(page, `${name}-${w}-${v}-${parts[0]}-uyari-destek`);
     await page.evaluate(() => window.__down());
   }
+  // the mission's words go out above a warning that is still being read: it stays where it is
+  for (const mode of ['full', 'compact']) { const at = await page.evaluate(async ({ mode, text }) => { const q = (c) => document.querySelector(c), top = () => Math.round(q('.gkh-warn').getBoundingClientRect().top), t = q('.gkh-toast');
+      window.__hud.setMode?.(mode, false); window.__view('chase'); await window.__frames(10); window.__hud.showMessage(text, 60000); window.__f.warnings = { pullUp: true, sinkRate: true }; await window.__frames(30); const before = top();
+      t.classList.remove('show'); t.dispatchEvent(new Event('transitionend')); const after = top(); await window.__frames(30); const later = top(); window.__f.warnings = {}; await window.__frames(30); return [before, after, later]; }, { mode, text: TEXT });
+    if (at[1] !== at[0] || at[2] !== at[0]) wrong.push(`${mode}: the warning hops when the words go: ${at.join(' → ')}`); }
   check(`${name} ${w}×${h}: a warning and the assist's lines apart, the button free`, !wrong.length, wrong.slice(0, 6).join(' | ')); await page.context().close().catch(() => {});
 }
 await browser.close();
