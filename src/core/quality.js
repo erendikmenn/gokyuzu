@@ -206,3 +206,8 @@ export function qualitySource({ running, stored = null, auto, url = null, cap = 
   if (cap && running === cap) return 'cap';
   return 'resume';
 }
+
+/** Fly without the blur behind the display's panels? The browser blurs the moving picture anew behind each of them on every frame, work the
+ *  game's meter does not see: tablets, and computers without a graphics card of their own (Intel UHD 630 at 2560 x 1440: 49 to 52 frames
+ *  a second with it, 60 without), on low and medium. High and ultra keep it. (Phones never have it: main.js.) */
+export const plainPanels = (q, lowPower = false) => ['tablet', 'integrated', 'entry'].includes(q.deviceClass) && (lowPower || q.id === 'low' || q.id === 'medium');
