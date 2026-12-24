@@ -166,7 +166,7 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
   const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, way.plain ? map.mipmaps : null, way.plain && shadows ? 0.85 : 1))].map((geo, l) => {
     const at = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); at.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
     const mesh = (mat, name, order) => { const im = new THREE.InstancedMesh(geo, mat, 0); im.instanceMatrix = at; im.instanceColor = cols; im.name = name; im.frustumCulled = false; im.renderOrder = order; group.add(im); return im; };
-    const all = mats.map((mat, i) => (i ? mesh(mat, 'fire_pine_depth', -3.5) : mesh(mat, 'fire_pine', -3 + l))); all[0].receiveShadow = !l; all.at(-1).castShadow = !!shadows && !l;      // (the shadow is cast by the one that knows the needles' outline)
+    const all = mats.map((mat, i) => (i ? mesh(mat, 'fire_pine_depth', -3.5) : mesh(mat, 'fire_pine', -3 + l))); all[0].receiveShadow = !l; all[all.length - 1].castShadow = !!shadows && !l;      // (the shadow is cast by the one that knows the needles' outline)
     return { mats: at, cols, all, n: 0 };
   });
   const eye = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), NEAR = near * near;
