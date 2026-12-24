@@ -79,7 +79,8 @@
     for (const e of document.body.children) if (!e.contains(G()?.renderer?.domElement) || e.tagName !== 'CANVAS') go(e);
   };
   /** Written over each other: two pieces of text of different elements whose lines share more than 3 × 3 px of the screen while flying (the page's own text; what is
-   *  drawn into a canvas is not known here). Named once with the first and the last time and how often it was seen: a line sliding past another counts 1. */
+   *  drawn into a canvas is not known here). Named once with the first and the last time and how often it was seen: a line sliding past another counts 1. `real`: the same in s of the real
+   *  clock. A message goes away by the real one: with --rate it outlives what comes after it, and lies on things a player never sees it on. */
   const clash = (t) => {
     const all = [], it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), r = document.createRange();
     for (let n; (n = it.nextNode()) && all.length < 400;) {
@@ -91,7 +92,7 @@
       const A = all[i], B = all[j]; if (A.e === B.e || A.e.contains(B.e) || B.e.contains(A.e)) continue;
       const w = Math.min(A.b.right, B.b.right) - Math.max(A.b.left, B.b.left), h = Math.min(A.b.bottom, B.b.bottom) - Math.max(A.b.top, B.b.top); if (w <= 3 || h <= 3) continue;
       const name = (x) => `${x.e.closest('[class]')?.className || x.e.tagName} "${x.text.replace(/[\d.,]+/g, '0').slice(0, 40)}"`, k = `${name(A)} × ${name(B)}`; if (!F.clash[k] && Object.keys(F.clash).length >= 40) continue;
-      const c = F.clash[k] ||= { from: t, n: 0, px: 0, at: null }; c.to = t; c.n++; if (w * h > c.px) { c.px = Math.round(w * h); c.at = [Math.round(Math.max(A.b.left, B.b.left)), Math.round(Math.max(A.b.top, B.b.top))]; }
+      const c = F.clash[k] ||= { from: t, n: 0, px: 0, at: null, since: real() }; c.to = t; c.n++; c.real = +((real() - c.since) / 1000).toFixed(1); if (w * h > c.px) { c.px = Math.round(w * h); c.at = [Math.round(Math.max(A.b.left, B.b.left)), Math.round(Math.max(A.b.top, B.b.top))]; }
     }
   };
   /** The programs linked last and what is drawn with them: 'MeshStandardMaterial apron (airport/LTAC)'. */
