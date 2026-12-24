@@ -37,13 +37,14 @@ export const PRESS = {
   waver: 35,                 // below it he makes for the line
   alone: 11,                 // s nobody follows him before he thinks better of it
   again: [68, 54],           // with so much he comes back, the first and the second time; no third
-  bingo: 900,                // kg: he has to go home too
+  bingo: 1900,               // kg: with less he does not come back once he has turned, and gathers no new will
+  own: 10,                   // so much the player has to have worn off them himself before one of his side can finish anybody
 };
 export const SHOT = {
   ...HOLD, kind: 'shot', drain: 2,
-  aim: 1.7,                  // s with everything right at the same time (together, not in one piece: lose, below)
-  reach: 1000, nose: 5, side: 60,   // m; deg off the nose; deg off the other one's tail
-  plane: 35,                 // deg between his lift and the attacker's: turning the way he turns
+  aim: 2.2,                  // s with everything right at the same time (together, not in one piece: lose, below)
+  reach: 1200, nose: 7, side: 60,   // m; deg off the nose; deg off the other one's tail
+  plane: 45,                 // deg between his lift and the attacker's: turning the way he turns
   lose: 0.7,                 // s lost per second while something is wrong
 };
 
@@ -89,8 +90,8 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
     /** Out of the round: it leaves, and nobody can hold it any more. */
     retire(u) { u.out = true; u.held = u.holds = 0; u.holder = u.quarry = null; u.on.fill(0); u.at.fill(0); for (const x of units) { x.on[u.index] = x.at[u.index] = 0; if (x.quarry === u) { x.quarry = null; x.holds = 0; } } },
     revive(u) { u.out = false; u.came = false; u.outside = 0; u.free = rule.grace; u.anew = rule.anew; if (on.back) on.back(u); },
-    /** Time won, not the lock broken: half a second of it always stays. */
-    ease(u, s) { for (const a of units) { const t = a.on[u.index] || 0; if (t > 0.5) a.on[u.index] = Math.max(0.5, t - s); } },
+    /** Time won, not the lock broken: half a second of it always stays; 'press': he has to settle behind u again. */
+    ease(u, s) { for (const a of units) { const t = a.on[u.index] || 0; if (t > 0.5) a.on[u.index] = press ? 0 : Math.max(0.5, t - s); } },
     step(dt) {
       if (!(dt > 0)) return;
       e.t += dt;
@@ -109,7 +110,8 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
             if (q >= rule.aim) b.by = a;
           }
           if (press && inside && t >= rule.settle) {
-            const w = Math.max(0, Math.min(b.will, rule.rate * quality(g, rule) * a.weight * dt));
+            let w = Math.max(0, Math.min(b.will, rule.rate * quality(g, rule) * a.weight * dt));
+            if (!a.player && a.side === 'tr' && units[0].player && units[0].took < rule.own) w = Math.max(0, Math.min(w, b.will - rule.waver - 3));      // (nobody wins it for him)
             b.will -= w; b.calm = 0; a.took += w; if (b.will < b.least) b.least = b.will;
             if (b.will <= 0 && w > 0) { b.by = a; }
           }
@@ -137,14 +139,14 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
 
   /** 'press': what is left of his will, and what he makes of it. */
   function minds(b, dt) {
-    if (b.calm > rule.rest && b.will < b.cap) b.will = Math.min(b.cap, b.will + rule.heal * dt);
+    if (b.calm > rule.rest && b.will < b.cap && !(b.fuel < rule.bingo)) b.will = Math.min(b.cap, b.will + rule.heal * dt);
     const c = b.craft, foe = !b.player && b.side !== 'tr';
     if (Number.isFinite(b.fuel) && !b.player) b.fuel -= (0.15 + 0.85 * (c.throttle || 0) + 3.4 * (c.burner || 0)) * dt;      // kg/s at about 5,000 m (F110: 0.75 and 2 lb/lbf/h)
     if (!foe) { if (b.will <= 0 && b.by) { const by = b.by; b.by = null; if (on.beaten) on.beaten(b, by); } return; }
     const m = e.margin(c);
     if (m >= 0) b.came = true;
     if (b.stage !== 'waver') {
-      if (b.will <= rule.waver || b.fuel < rule.bingo) { b.stage = 'waver'; b.alone = 0; if (b.fuel < rule.bingo) b.spent = true; if (on.waver) on.waver(b); }
+      if (b.will <= rule.waver) { b.stage = 'waver'; b.alone = 0; if (b.fuel < rule.bingo) b.spent = true; if (on.waver) on.waver(b); }
       return;
     }
     if (b.will <= 0 || b.backs >= rule.again.length) b.spent = true;
