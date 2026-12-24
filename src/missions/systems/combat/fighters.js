@@ -25,7 +25,7 @@ export const LEVELS = {
   lider: { react: 0.6, g: 6.2, breakG: 7, kt: 422, wander: 3, notice: 1.5, tire: 0.29, lead: 0.65, low: 1500, slip: 17, lapse: 2.25 },      // the player's leader: the same whoever they meet
   acemi: { react: 0.87, g: 5.3, breakG: 6.04, kt: 416, wander: 4.92, notice: 1.72, tire: 0.31, lead: 0.44, low: 1260, slip: 14, lapse: 2.36 },
   kolay: { react: 0.74, g: 5.75, breakG: 6.6, kt: 428, wander: 3.98, notice: 1.41, tire: 0.26, lead: 0.55, low: 1152, slip: 15.8, lapse: 2.16 },
-  kirmizi: { react: 0.52, g: 6.55, breakG: 7.59, kt: 448, wander: 2.32, notice: 0.87, tire: 0.18, lead: 0.74, low: 960, slip: 19, lapse: 1.81 },      // the exercise's, one against one: he has to be able to win a round
+  kirmizi: { react: 0.69, g: 5.92, breakG: 6.82, kt: 432, wander: 3.62, notice: 1.29, tire: 0.24, lead: 0.59, low: 1110, slip: 16.5, lapse: 2.08 },      // the exercise's, one against one: he wins a round now and then, a beginner still gets his
   takim: { react: 0.65, g: 6.1, breakG: 7.03, kt: 437, wander: 3.26, notice: 1.18, tire: 0.23, lead: 0.63, low: 1068, slip: 17.2, lapse: 2.01 },        // the same with a wingman on each side
   orta: { react: 0.61, g: 6.22, breakG: 7.19, kt: 440, wander: 3.0, notice: 1.09, tire: 0.21, lead: 0.66, low: 1038, slip: 17.7, lapse: 1.95 },
   usta: { react: 0.39, g: 7, breakG: 8.15, kt: 460, wander: 1.38, notice: 0.56, tire: 0.13, lead: 0.85, low: 852, slip: 20.8, lapse: 1.61 },      // who comes for the reconnaissance aircraft
