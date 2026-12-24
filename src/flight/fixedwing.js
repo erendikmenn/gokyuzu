@@ -1073,7 +1073,7 @@ export class FixedWingModel {
     const vel = this.velocity, p = this._pos;
     const landing = this.sys.gear > 0.9;
     const rw = landing && world.runways ? runwayEnds(world.runways) : null;
-    const n = Math.min(128, Math.ceil((T - 1) * Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25));
+    const n = Math.max(1, Math.min(128, Math.ceil((T - 1) * Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25)));   // (stopped dead by a crash: not 0 / 0)
     for (let i = 0; i <= n; i++) {
       const t = 1 + (T - 1) * i / n;
       const x = p.x + vel.x * t, z = p.z + vel.z * t, y = p.y + vel.y * t - this.gearHeight;

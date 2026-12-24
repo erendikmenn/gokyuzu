@@ -1294,7 +1294,7 @@ impl FixedWing {
         let (vel, p) = (self.velocity, self.pos);
         let landing = self.sys.gear > 0.9;
         let caps = ww.caps();
-        let n = m::min2(128.0, m::ceil((t_max - 1.0) * m::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25.0));
+        let n = m::max2(1.0, m::min2(128.0, m::ceil((t_max - 1.0) * m::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25.0)));
         let mut i = 0.0;
         while i <= n {
             let t = 1.0 + (t_max - 1.0) * i / n;

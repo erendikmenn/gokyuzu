@@ -41,4 +41,14 @@ for (const id of IDS) {
     n++; assert.equal(pass(make, near, speed, thing(far, 0, 470, true), far, 500).first, null, `${id} (${name}): 30 m over a ridge`);
   }
 }
+// flown into a wall: the step that stops the aircraft asks no place that is no number (0 / 0 metres ahead)
+for (const id of IDS) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, heli = spec.category === 'helicopter'; let none = 0, hits = 0; const see = (x, z) => { if (!Number.isFinite(x + z)) none++; };
+  const world = { runways: { airports: [] }, getGroundHeight: (x, z) => (see(x, z), z < -3000 ? 2000 : 0), isWater: () => false, isOnRunway: () => false, getObstacleHeight: (x, z) => (see(x, z), -Infinity), getObstacleSpan: (x, z, o = {}) => { see(x, z); o.bottom = Infinity; o.top = -Infinity; return o; }, hitTest: () => null };
+  for (const make of [() => (heli ? createHelicopterModel : createFixedWingModel)(spec, {}), ...(fdm ? [() => (heli ? createWasmHelicopter : createWasmFixedWing)(fdm, spec, {})] : [])]) for (let k = 0; k < 30; k++) {
+    const m = make(); m.reset({ x: 0, z: 0, heading: 0, altitude: 600 + k, speed: (spec.spawnSpeed || 60) + k * 0.37 }, world); const input = { pitch: 0, roll: 0, yaw: 0, throttle: m.collective ?? 0.6, brake: 0 }; m.command('autopilot');
+    for (let i = 0; i < 60 * 80 && !m.crashed; i++) m.step(1 / 60, input, world); hits += m.crashed; for (let i = 0; i < 30; i++) m.step(1 / 60, input, world);
+  }
+  assert.ok(hits > 20, `${id}: ${hits} flew into it`); assert.equal(none, 0, `${id}: ${none} places that are no number`);
+}
 console.log(`PASS PULL UP comes in time and stays on towards something 30 m deep, silent 30 m over it (${n} flights, ${fdm ? 'JS and WASM' : 'JS'})`);
