@@ -30,6 +30,13 @@ check('the turn it asks for stays at home (3 s at most over the corner of a cell
   check('the arrow turns to the side the word names, holds it through the turn, then lets go', before === 0 && say.length > 0 && held.length > 10 && held.every((q) => q === side) && sys.turn === 0 && Math.abs(a) > 30 && Math.abs(a) < 200, `${say[0]}, free after ${Math.abs(a).toFixed(0)}°`);
   const { readFileSync } = await import('node:fs'), src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
   check('the strip and the marker listen to it', /turn: env\.sys\.border\?\.turn/.test(src('missions/runtime.js')) && /seen \|\| env\.sys\.border\?\.turn \? null : tg/.test(src('missions/runtime.js')) && /turn \? turn \* 90/.test(src('ui/missions-hud.js'))); }
+// the marker at the edge of the screen: between the speed's and the altitude's column, on the target's side (the heading's strip in the middle is no column)
+{ const node = () => { const n = { style: {}, kids: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, append(...k) { n.kids.push(...k); }, appendChild(k) { n.kids.push(k); return k; }, insertAdjacentHTML() { n.kids.push(node()); }, get lastChild() { return n.kids.at(-1); }, textContent: '' }; return n; };
+  const box = (left, top, width, height) => ({ getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height }) }), tapes = [box(10, 241, 58, 245), box(1180, 241, 92, 218), box(507, 10, 269, 24)];
+  Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, addEventListener() {}, getComputedStyle: () => ({ visibility: 'visible' }), document: { createElement: node, querySelectorAll: (q) => (q === '.gkh-tape' ? tapes : []), querySelector: () => null } });
+  const { createPointer } = await import('../src/ui/mission-parts.js'), THREE = await import('three'), root = node(), camera = new THREE.PerspectiveCamera(55, 16 / 9, 1, 1e6); root.ownerDocument = document; camera.updateMatrixWorld(true);
+  const x = (tx) => { const p = createPointer(root); p.update(camera, { x: tx, y: 0, z: -1000 }, '50 km'); return +/translate\(([\d.]+)px/.exec(root.kids.at(-1).style.transform)[1]; }, l = x(-50000), r = x(50000), m = x(0);
+  check('the marker at the edge stands beside the columns, left for the left and right for the right', l > 68 && l < 130 && r < 1180 && r > 1100 && Math.abs(m - 640) < 1, `${l}, ${m}, ${r}`); }
 check('no country is named', way(field.x, field.z, 180, AHEAD, null) === 0);
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
