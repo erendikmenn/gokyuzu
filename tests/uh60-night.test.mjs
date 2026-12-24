@@ -71,7 +71,7 @@ test('from behind its skin and its position lights stand out as the jets\' do, f
   const { rig, node } = model(), o = rig.object; rig.nightLamps(); const hull = materials(o).find((m) => m.name === 'hull'), sh = compiled(hull), cam = new THREE.PerspectiveCamera(), red = node('light_nav_L').children.find((c) => c.isSprite);
   o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true); assert.match(sh.fragmentShader, /nightG \* nightG \* 0\.20 \* \( 1\.0 \+ uNightView\.y/);
   const from = (...p) => { cam.position.set(...p).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); hull.onBeforeRender(null, null, cam); rig.update(.01, fly()); return [...sh.uniforms.uNightView.value.toArray(), red.scale.x]; };
-  const [a, b, size] = from(20, 0, 0), [k, sheen, big] = from(0, 4, 20); assert.deepEqual([a, b], [1, 0]); assert.ok(Math.abs(k - REAR.skin) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6); assert.equal(from(20, 0, 0)[2], size);
+  const [a, b, size] = from(20, 0, 0), [k, sheen, big] = from(0, 4, 20); assert.deepEqual([a, b], [1, 0]); assert.ok(Math.abs(k - REAR.skin) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6); assert.equal(from(20, 0, 0)[2], size); const white = node('light_tail').children.find((c) => c.isSprite), own = white.scale.x; from(0, 4, 20); assert.equal(white.scale.x, own, 'the nearest one does not hide the pylon');
 });
 
 test('the cockpit: its lamps in the cabin, the warning captions out, the printed plates in a program of their own', () => {

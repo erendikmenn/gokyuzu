@@ -729,7 +729,7 @@ export function createRig(gltfScene) {
     /** A night page (./night.js): the air and its own lamps light the skin. Once, after the livery. */
     nightLamps() {
       if (dark || !webglHost()) return;
-      dark = { air: nightSkin(object, NIGHT_SKIN, [L.navL, L.navR, L.tail]), glow: nightGlow(object) };
+      dark = { air: nightSkin(object, NIGHT_SKIN, [L.navL, L.navR]), glow: nightGlow(object) };      // (the white one on the pylon keeps its size from behind: it is the nearest to the camera)
       for (const m of interiorMats.keys()) m.emissive.multiply(_c.setRGB(...CABIN.color));
       if (L.tail) L.tail.position.z = 0.04;      // (clear of the cap above it, which cut into the glow)
     },
