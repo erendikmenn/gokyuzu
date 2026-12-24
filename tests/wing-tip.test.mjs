@@ -4,7 +4,7 @@
 // pedal, the pedal that straightens the nose after a touchdown with the crab on; and a wing tip that touches the ground is still a crash. On a phone the
 // stick to the side is the pedal (src/ui/touch.js), it goes the same way. The WASM core, when it is built, rolls the same to the last bit.
 // Those whose spec says gear.tipsOver have it; the airliners too: with the throttle pulled after the touchdown a pedal held for a second or two rolled an
-// engine onto the runway. The NF-5 and the F-4 roll as with no such rule, to the last bit. An airliner
+// engine onto the runway; the NF-5 as well: with B held it went over on every second press. The F-4 rolls as with no such rule, to the last bit. An airliner
 // that has landed with its thrust still on keeps the whole pedal in a cross wind (its spoilers are down, it needs it), and one that touches down drifting with the
 // wind is given more. All of this is flown on the wheels of the game (tests/game-wheels.mjs), and lands with the throttle pulled and with it left.
 //   node tests/wing-tip.test.mjs [ids]
@@ -26,7 +26,7 @@ const nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, 
 const key = (inp, to) => { const d = (to ? 3 : 7) * DT, e = to - inp.yaw; inp.yaw = Math.abs(e) <= d ? to : inp.yaw + Math.sign(e) * d; };
 const end = (f) => [f.position.x, f.position.y, f.position.z, f.heading, f.roll, f.groundSpeed, f.crashed];
 const twice = {}, same = (kind, name, f) => { const v = end(f); if (kind === 'js') twice[name] = v; else assert.deepEqual(v, twice[name], `${name}: the WASM core rolls another way`); };
-const TIPS = ['f16', 'kaan', 'f22', 'f35', 'a320neo', 'b737'];
+const TIPS = ['f16', 'kaan', 'f22', 'f35', 'nf5', 'a320neo', 'b737'];
 /** The throttle to idle after a reset on the approach: the model holds the approach's power until the lever has been where it set it, as the game's lever is. */
 const idle = (f, inp) => { inp.throttle = f.pendingThrottle; f.step(0, inp, WORLD); inp.throttle = 0; f.step(0, inp, WORLD); };
 let presses = 0, landings = 0, others = 0;

@@ -1101,7 +1101,7 @@ export class FixedWingModel {
    * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
    * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
    * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
-   * Only for those whose spec says so (gear.tipsOver): the NF-5 and the F-4 stand wide and low and keep the whole pedal. An airliner does not go over in the
+   * Only for those whose spec says so (gear.tipsOver): the F-4 stands wide and keeps the whole pedal; the NF-5 goes over with full brake only. An airliner does not go over in the
    * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough. Landed with
    * the thrust still on (the spoilers armed, not up) its wings carry it and it needs the whole pedal against a cross wind (the air's sideslip tells);
    * and one that touches down drifting with the wind gets more pedal to either side: held back, it stays longer across its way and leans on the outer wheels.

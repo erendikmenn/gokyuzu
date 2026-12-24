@@ -392,8 +392,8 @@ const BASE_HASHES = {
   'f16 ground': '1d2aa8135cd3', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
-  // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
-  'nf5 ground': 'f726b3ed6589', 'nf5 air': 'bbddef29282d',
+  // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs), and with its pedal fading on the ground as the other fighters' does
+  'nf5 ground': 'e5f857f9a6e8', 'nf5 air': 'bbddef29282d',
   'kaan ground': 'd112921e3bad', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
   'f35 ground': '92613a9a2eb8', 'f35 air': 'f352188a2900',
