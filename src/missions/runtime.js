@@ -376,7 +376,7 @@ export function createMissionRuntime(plan, ctx) {
       const fly = phase === 'run' && !paused;
       if (fly) { s.dt = dt; s.t += dt; }
       // (the other aircraft fly on while the end is shown, as the player's does)
-      for (const y of systems) if (y.update) y.update(fly || (phase === 'ending' && !paused && y === env.sys.air) ? dt : 0, s, phase);
+      for (const y of systems) if (y.update) y.update(fly || (phase === 'ending' && !paused && (y === env.sys.air || y.busy)) ? dt : 0, s, phase);
       if (fly) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
@@ -408,7 +408,7 @@ export function createMissionRuntime(plan, ctx) {
         }
       } else if (phase === 'ending' && !paused) {
         s.t += 0;   // the clock stops at the finish
-        if ((endT -= dt) <= 0) showResult();
+        if ((endT -= dt) <= 0 && !(endT > -3.5 && systems.some((y) => y.busy && y.busy()))) showResult();      // (somebody finishes his sentence on the radio)
       }
       if ((uiT -= dt) <= 0 || phase !== 'run') {
         uiT = 0.1;

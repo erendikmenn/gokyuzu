@@ -95,7 +95,7 @@ if (args[0] === 'wrong') {
   // too near an airliner: a warning, no points for the distance, but not the end
   let r, low = 1e9, seen = [];
   r = await flyMission('tr-telsiz', { world: W, secs: 120, pilot: (f, inp, rt) => { const c = rt.systems.air.find('yolcu'); low = Math.min(low, near(f, c)); const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v; to(f, inp, { x: c.pos.x + fz * 170, y: c.pos.y + 20, z: c.pos.z - fx * 170 }, c.vel, { turn: c.acc }); } });
-  say('beside an airliner at 170 m: told to keep 300 m', low < 230 && low > 60 && r.says.some((x) => /300 m'den uzak/.test(x)) && r.result.reason === 'no end', `${Math.round(low)} m · ${r.says.join(' | ')}`);
+  say('beside an airliner at 170 m: told to keep 300 m', low < 230 && low > 60 && r.says.some((x) => /300 m'den uzak|üç yüz metre/i.test(x)) && r.result.reason === 'no end', `${Math.round(low)} m · ${r.says.join(' | ')}`);
   // through it
   r = await flyMission('tr-telsiz', { world: W, secs: 200, pilot: (f, inp, rt) => { const c = rt.systems.air.find('yolcu'); to(f, inp, { x: c.pos.x, y: 3 * c.pos.y - 2 * f.position.y, z: c.pos.z }, c.vel, { turn: c.acc, over: 25 }); } });
   say('into an airliner: over, with the reason', !r.result.ok && /çarpıştı/.test(r.result.reason), r.result.reason);
@@ -192,7 +192,7 @@ if (args[0] === 'radio') {
   const c = L.of('contact-look'); say('where it is: as it is at that moment', c && c.up && Math.abs(((c.d.brg - c.brg + 540) % 360) - 180) < 2 && Math.abs(c.d.km - c.km) < 0.4 && Math.abs(c.d.ft - c.ft) < 200, c && `${Math.round(c.d.brg)}°, ${c.d.km.toFixed(1)} km, ${Math.round(c.d.ft)} ft`);
   say('the tower clears him while he still stands there', L.of('takeoff') && !L.of('takeoff').up && L.of('takeoff').t - L.of('alarm').t < 5, L.of('takeoff')?.t.toFixed(1));
   say('one aircraft: "it has left", not "they have"', L.of('recall')?.d.n === 1);
-  say('nobody has a voice here: everything is written', ['BHM: tanımsız uçak', 'sahadan çıkana kadar yanında kal', 'ihlal riski kalktı'].every((x) => L.r.says.some((y) => y.includes(x))), L.r.says.join(' | '));
+  say('nothing sounds here: everything is written, whoever says it', [/^BHM: .*(tanımsız|temas)/i, /İstikamet \d{3}/, /yanında/i, /geri dön|risk/i].every((x) => L.r.says.some((y) => x.test(y))), L.r.says.join(' | '));
   L = await listen('tr-alarm', { pilot: pilot() }); say('the first alert: nobody there after all, the wingman comes, home', L.r.result.ok && L.names === 'alarm takeoff wing-up contact-look false-alarm join home', L.names);
   L = await listen('tr-kim', { pilot: pilot() }); say('who is this: no alarm, no tower in the air', L.r.result.ok && L.names === 'contact-look identified answer stay recall', L.names);
   L = await listen('tr-refakat', { pilot: pilot() }); say('escort: stay with it, their answer, you may leave', L.r.result.ok && L.names === 'stay answer released', L.names);

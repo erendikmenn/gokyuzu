@@ -52,6 +52,7 @@ export function buildMission(id, day = null) {
     board: null,   // the ranking service does not know this map's missions yet
     noFlares: !!(def.noFlares || def.tribute),
   };
+  if (def.radio !== undefined && m.radio === undefined) m.radio = def.radio;      // what may be said on the radio (systems/sound/radio-lines.js)
   if (def.livery != null) m.livery = def.livery;
   else if (PAINT[def.aircraft]) m.paint = PAINT[def.aircraft];
   if (def.tribute) { m.tribute = def.tribute; m.score = {}; m.stars = [0, 0, 0]; delete m.limit; }

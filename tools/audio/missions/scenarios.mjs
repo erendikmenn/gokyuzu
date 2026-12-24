@@ -72,6 +72,15 @@ export const SCENARIOS = {
   ], (t, dt, P) => { const g = t < 13.6 ? 1 : t < 15 ? mix(1, 7, (t - 13.6) / 1.4) : t < 21 ? 7 : mix(7, 1.2, (t - 21) / 2); P.f.gForce = g; P.f.aoa = g * 2; P.f.roll = t > 13.4 && t < 21 ? 80 : 0; return 'cockpit'; },
   seg(['calm', 1, 5], ['new radar', 5, 6.6], ['searched', 7.5, 10], ['locked', 11, 13], ['7 g, somebody behind', 15, 20], ['lost him', 20, 21], ['recovering', 22, 26], ['merge at 90 m', 28, 31], ['our lock', 33, 37.4], ['won', 37.5, 38.4]), (P) => { P.air(240, 4500, 0.8); P.power(0.8); }),
 
+  // the minute behind the radio's sample (tools/audio/missions/radio_sample.py): on the way, found, seven g with somebody behind, home
+  radio: (spec) => script(spec, 70, COMBAT, [
+    [28.6, (P, s) => s.play('rwr-new')], [30.2, (P, s) => { s.loop('rwr-track', 1); s.loop('lock-held', 0.2); P.power(1, 0.8); }], [36.6, (P, s) => s.loop('lock-held', 0.45)],
+    [41.9, (P, s) => { s.loop('lock-held', 0); s.loop('rwr-track', 0); s.play('rwr-clear'); }], [45.5, (P) => P.power(0.75)],
+    [47.6, (P, s, sc) => { const p = P.f.position; sc.air = { crafts: [craft('f16', p.x + 120, p.y + 15, p.z - 1500, 0, 0, 240, 0.9, 0)] }; }], [58.5, (P) => P.power(0.42)],
+    ...[[13.6, 2.7], [19.8, 1.8], [35, 3.8], [47, 4.4]].flatMap(([t, d]) => [[t, (P, s) => s.breath(0)], [t + d, (P, s) => s.breath(0)]]).sort((a, b) => a[0] - b[0]),
+  ].sort((a, b) => a[0] - b[0]), (t, dt, P) => { const g = t < 33 ? 1 : t < 34.4 ? mix(1, 7, (t - 33) / 1.4) : t < 43 ? 6.6 : mix(6.6, 1.1, (t - 43) / 2.4); P.f.gForce = g; P.f.aoa = g * 2; P.f.roll = t > 32.8 && t < 43.4 ? 80 : 0; if (t > 58) P.air(240 - Math.min(110, (t - 58) * 22), 4500 - Math.min(4300, (t - 58) * 900), t > 60 ? 0.3 : 0.7); return 'cockpit'; },
+  seg(['calm', 2, 12], ['warned', 30.5, 33], ['7 g', 35, 42], ['over', 46, 52], ['approach', 62, 69]), (P) => { P.air(240, 4500, 0.8); P.power(0.8); }),
+
   // towards a forest fire, the tank filled over the sea, the drop
   fire: (spec) => script(spec, 52, { systems: ['rescue', 'sound'], sounds: ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'sea', 'job-done'] }, [
     [0.5, (P, s) => s.loop('fire-roar', 1, { x: 0, y: 5, z: -1700 })], [1, (P, s) => { s.loop('snorkel-pump', 0.5); s.loop('sea', 1, at(P, 0, 0, -6)); }], [6, (P, s) => s.loop('snorkel-pump', 0.75)], [11, (P, s) => { s.loop('snorkel-pump', 0); s.loop('sea', 0); s.play('snorkel-stow'); }],
