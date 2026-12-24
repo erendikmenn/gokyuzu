@@ -105,6 +105,17 @@ function redTip(m, at, view) {
   m.customProgramCacheKey = () => 'night-strips'; m.needsUpdate = true;
 }
 
+/** Formation strips that a model has no panels for: thin plates on its skin, on both sides, one mesh that glows by itself. */
+function plates(list, color) {
+  const at = [], index = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3();
+  for (const [from, to, normal, width = 0.05] of list) for (const k of [1, -1]) {
+    n.set(...normal).normalize(); a.set(...from).addScaledVector(n, 0.015); b.set(...to).addScaledVector(n, 0.015); w.subVectors(b, a).cross(n).setLength(width / 2);
+    const i = at.length / 3; for (const [p, d] of [[a, 1], [a, -1], [b, -1], [b, 1]]) at.push(k * (p.x + d * w.x), p.y + d * w.y, p.z + d * w.z); index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index);
+  const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'night_strips', color: new THREE.Color(...color), side: THREE.DoubleSide })); o.name = 'night_strips'; return o;
+}
+
 /**
  * The skin of this rig at night. The materials are the rig's own: the far model's are copied for it (graftLod), the parked aircraft keep
  * theirs. Once per rig: a program is compiled with the switches of the first call.
@@ -114,10 +125,11 @@ function redTip(m, at, view) {
  * look    { paint, grey, edge } of its paint, where the usual one does not fit (fill() above)
  * burner  { at, power, exit }: the middle of the flame (its twin at -x); the nozzle's end and radius [x, y, z, r]: there the turbine glows dully without the afterburner
  * strips  { name, red }: the material of the formation strips, whose left wing tip's is red
+ * plates  { on: [[from, to, the skin's normal, width], …], color }: strips where the model has none (the right side's, m in the rig's frame)
  * halos   the sprites of its position lights
  * @returns {(on: boolean, burn: number, dt: number, power: number) => void} its lamps burn or not, how far the afterburner is lit, the engine's speed (0 … 1): every frame
  */
-export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, look: paint }, halos = []) {
+export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, plates: panels = null, look: paint }, halos = []) {
   const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, gain = { value: new THREE.Vector2(1, 0) }, done = new Set(); let rear = 0;
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => {
@@ -125,6 +137,7 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     gain.value.set(1 + (REAR.skin - 1) * rear, (REAR.rim - 1) * rear);
   };
   const hot = !burner?.exit ? [] : (burner.exit[0] ? [-1, 1] : [1]).map((k) => { const [x, y, z, r] = burner.exit, s = halo(0xff4210, r * 2.3, true); s.position.set(k * x, y, z); s.visible = false; object.add(s); return s; });
+  const glow = panels && plates(panels.on, panels.color); if (glow) object.add(glow);
   const marks = halos.filter(Boolean).map((s) => [s, s.scale.x]);
   const text = lamps.length || burner ? `
   if ( uLamp + uFlame > 0.0 ) {
@@ -142,7 +155,7 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   });
   let t = 0;
   return (on, burn = 0, dt = 0, power = 0) => {
-    lamp.value = on ? 1 : 0; t += dt;
+    lamp.value = on ? 1 : 0; t += dt; if (glow) glow.visible = on;
     fire.value = burn > 0.01 ? (0.35 + 0.65 * burn) * (burner?.power ?? 2) * (1 + 0.05 * Math.sin(t * 61) + 0.04 * Math.sin(t * 97 + 1)) : 0;
     for (const [s, size] of marks) s.scale.setScalar(size * (1 + (REAR.halo - 1) * rear));
     for (const s of hot) { s.visible = burn < 0.05 && rear > 0; s.material.opacity = rear * (0.12 + 0.3 * power); }

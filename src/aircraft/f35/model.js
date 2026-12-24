@@ -71,6 +71,19 @@ function mainLeg(scene, s, side) {
   };
 }
 
+/** At night (../night-skin.js). Formation strips, green, outboard on each fin along its leading edge and in two pieces on the edge above each intake:
+ *  places and colour from a photograph of an F-35A that takes off at night (DVIDS 7385681, 17 August 2022; 7385683 shows them again); it shows none
+ *  on the wing tips. Their brightness is chosen by eye. */
+export const NIGHT_SKIN = {
+  type: 'f35', skin: /^skin/, leave: /^(canopy|visor|shell|metal|soft|glow|cloth|atlas)/,
+  burner: { at: [0, .02, 7.9], power: 12, exit: [0, .02, 6.4, .46] },
+  plates: { color: [.24, .62, .13], on: [
+    [[1.736, .27, -2.85], [1.752, .27, -2.42], [.97, .25, -.03]],
+    [[1.756, .27, -2.28], [1.757, .27, -1.85], [.97, .25, 0]],
+    [[1.80, 1.11, 4.51], [2.044, 1.78, 5.08], [.955, -.29, -.07], .06],
+  ] },
+};
+
 export function createRig(scene) {
   const rig = createAirshowRig(scene, {
     id: spec.id,
@@ -78,6 +91,7 @@ export function createRig(scene) {
     mainRadius: .393, noseRadius: .277,
     gear: { nose: 1.545, main: 1, noseDoor: 1.62, mainDoor: .92 },
     nozzle: { radius: .46, throat: .5, depth: .72 },
+    night: NIGHT_SKIN,
     // A force-sensing side stick: it only leans a little.
     stickTravel: [.15, .16],
     axes: {
