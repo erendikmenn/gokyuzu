@@ -375,6 +375,7 @@ export function createFreeFlightChallenges(ctx) {
       const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) sendQuiet(x.e, x.r);
     }
+    return primary ? 0 : lines.length;   // the lines said one after the other
   }
   /** Sent while in flight; a failed POST is kept, with its payload, for "Sıralama". */
   function sendQuiet(e, r) {
@@ -421,12 +422,12 @@ export function createFreeFlightChallenges(ctx) {
         if (st && st.newDay) streakToast(st);
         for (const b of (lr && lr.unlocked) || []) notes.push(`Yeni rozet: ${b.title}`);
       } finally { batch = null; batchNotes = null; }
-      flushBatch(list, notes, card0.stands);
+      const said = flushBatch(list, notes, card0.stands);
       // phones: after a good landing, the home-screen suggestion once the landing card has faded and no result is open
       if (touch && card && card.stars >= 2) {
         let tries = 0;
         const later = () => { if (f.crashed || tries++ > 12) return; if (resultOpen()) { setTimeout(later, 2500); return; } suggestInstall({ via: 'land', mount: (n) => panel.root.appendChild(n) }); };
-        setTimeout(later, (card0.stands || 7) * 1000 + 2500);
+        setTimeout(later, (card0.stands || 7) * 1000 + Math.max(2500, 1100 + 2800 * said));   // (after the last of them)
       }
     });
   }
@@ -482,7 +483,7 @@ export function createFreeFlightChallenges(ctx) {
         return true;
       }
       // a run failed now, or results came in since the last crash view: the flight's results + top 10 of the last one
-      if (results > sessionShown) { if (touch) pendingSession = true; else showSession(); }
+      if (results > sessionShown) { if (touch) { pendingSession = true; sendUnopened(session[session.length - 1]); } else showSession(); }
       if (results > before) dirty = true;
       return false;
     },
