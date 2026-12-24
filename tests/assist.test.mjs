@@ -1342,6 +1342,24 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // out over the sea, no runway in reach: with and without the button it comes down on the water with the gear up
   const sea = liners((id) => [8, 9999].map((press) => at(id, 60000, 3000, 0.4, 1500, { water: () => true, elev: 0, press })));
   check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
+  // the look for free water, in the one frame of the press: how much it asks the world (not how long that takes). A wall far out closes every way; one mast is
+  // seen wherever it stands on the way
+  const look = (blocked) => {
+    const f = createFixedWingModel(SPECS.a320neo, {}), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, n = { asked: 0 }, q = (v) => { n.asked++; return v; };
+    const world = { runways: RUNWAYS.sf, getGroundHeight: () => q(0), isWater: () => q(true), isOnRunway: () => false, getObstacleHeight: (x, z) => q(blocked(x, z, 0) ? 300 : -Infinity), hitTest: (x, y, z, r) => q(y - r < 300 && blocked(x, z, r) ? {} : null) };
+    f.reset({ x: 60000, z: 60000, heading: 0, altitude: 700, speed: 110 }, world, { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    for (let i = 0; i < 12; i++) { if (i === 5) f.failures.inject('engineAll', { restartable: false }); f.step(1 / 60, st, world); }
+    n.asked = 0; f.assist.requestApproach(world); const press = n.asked, psi = f.assist.seaPsi; f.assist.app = null;
+    return { f, world, press, psi };
+  };
+  const shut = look((x, z, r) => { const d = Math.hypot(x - 60000, z - 60000); return d > 9000 - r && d < 9400 + r; }), open = look(() => false);
+  check('Airliner without engines, no way free: the look at every one of them asks the world little', Number.isNaN(shut.psi) && Number.isFinite(open.psi) && shut.press < 2000 && open.press < 1400, `${shut.press} questions with every way closed, ${open.press} with the first one free`);
+  let mast = null; const post = look((x, z, r) => !!mast && Math.hypot(x - mast.x, z - mast.z) < 4 + r), missed = [];
+  for (let d = 2000; d <= 13000; d += 7) for (const side of [-70, -30, 0, 45, 70]) {
+    mast = null; const s = 700 / Math.tan(post.f.assist.gClean); if (!post.f.assist._seaAhead(post.world, 60000, 60000, 0, 700)) { missed.push('no way without a mast'); break; }
+    mast = { x: 60000 + side, z: 60000 - d }; if (d > Math.max(s - 4000, 0) && d < s + 2000 && post.f.assist._seaAhead(post.world, 60000, 60000, 0, 700)) missed.push(`${d.toFixed(0)} m, ${side}`);
+  }
+  check('… and a single mast is in the way wherever it stands', !missed.length, missed.slice(0, 6).join('; '));
   // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
   // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
   const ditch = (map, name, id, press, hdg, ft, shore = Infinity) => {   // shore: land from so many metres east of the start
