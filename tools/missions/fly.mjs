@@ -51,6 +51,7 @@ export async function openMission(id, o = {}) {
   const { page } = L; L.failed = []; L.late = [];
   page.on('pageerror', (e) => { const i = L.log.errors.findIndex((x) => x === `[pageerror] ${e.message}`), at = String(e.stack || '').split('\n').slice(1, 4).map((l) => l.trim().replace(/\(?https?:\/\/[^/]+/, '(')).join(' '), t = `[pageerror] ${e.message} ${at}`; if (i >= 0) L.log.errors[i] = t; else L.log.errors.push(t); });      // (with where it happened)
   page.on('requestfailed', (r) => { if (!HARMLESS.test(r.url()) && !/ABORTED/.test(r.failure()?.errorText || '')) L.failed.push(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
+  L.models = new Set(); page.on('request', (r) => { const m = /\/assets\/((?:aircraft|missions\/air|refuel)\/[^?]+\.(?:glb|ktx2))/.exec(r.url()); if (m) L.models.add(m[1]); });      // (which aircraft in which paint)
   page.on('request', (r) => { if (L.flying && !HARMLESS.test(r.url())) { const p = new URL(r.url()).pathname; if (!/terrain|city|imagery|trees|roads|\/map\//.test(p)) L.late.push(p); } });
   if (o.before) await o.before(page);   // (a probe's own routes)
   await page.addInitScript(pilotScript({ dt: rate === 1 ? 0 : 1 / 30 }));
@@ -125,7 +126,7 @@ export async function flyMission(id, o) {
     Object.assign(R, { result: s.result, tribute: s.tribute, card: s.card, gaveUp: s.gaveUp || null, notes: s.notes, missing: s.missing, last: { t: s.t, at: s.at, kt: s.kt, reason: s.reason } }, await page.evaluate(() => window.__fly.report()));
     R.hud = await page.evaluate(() => document.querySelector('.gkq-strip')?.innerText || null);
   } catch (e) { R.error = String(e.stack || e).split('\n').slice(0, 4).join(' | '); if (L) R.shots.push(await L.shot(`${name}-error`)); }
-  if (L) { Object.assign(R, missed(L)); R.warnings = [...new Set(L.log.warnings)].slice(0, 12); R.late = [...new Set(L.late)].slice(0, 40); await L.browser.close().catch(() => {}); }
+  if (L) { Object.assign(R, missed(L)); R.warnings = [...new Set(L.log.warnings)].slice(0, 12); R.late = [...new Set(L.late)].slice(0, 40); R.models = [...L.models]; await L.browser.close().catch(() => {}); }
   fs.writeFileSync(path.join(o.out, `${name}.json`), JSON.stringify(R));
   return R;
 }
@@ -154,7 +155,8 @@ export const faults = (R) => [R.errors?.length && `${R.errors.length} console er
 export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? (faults(R) ? 'FAULT' : 'ENDED') : R.result?.ok ? (faults(R) ? 'FAULT' : 'PASS ') : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
   + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (faults(R) ? ` · ${faults(R)}` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
-  + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '');
+  + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '')
+  + (Object.keys(R.clash || {}).length ? ` · written over each other: ${Object.entries(R.clash).map(([k, v]) => `${k} (${v.n}×, ${v.px} px, ${Math.round(v.from)}–${Math.round(v.to)} s)`).slice(0, 4).join('; ')}` : '');
 
 // (a function of its own, not awaited here: scenes.mjs imports this file, and would wait for it for ever)
 async function main() {
