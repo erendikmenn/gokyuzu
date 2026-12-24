@@ -26,29 +26,25 @@ const FRAGMENT = `
     }
   }
 `;
-/** A copy that keeps the notes of the livery (clone() would write them, a texture among them, out as text). */
-function twin(m) { const notes = m.userData; m.userData = {}; const c = m.clone(); m.userData = c.userData = notes; return c; }
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
 
 /**
- * The skin of this rig answers to its lamps.
+ * The skin of this rig answers to its lamps. The materials are the rig's own: the far model's are copied for it (graftLod), the parked
+ * aircraft keep theirs. Once per rig: the program is compiled with the switch of the first call.
  * @returns {(on: boolean) => void} the lamps burn or not, every frame
  */
 export function nightLamps(object) {
-  const lamp = { value: 0 }, view = { value: new THREE.Matrix4() }, done = new Map();
+  const lamp = { value: 0 }, view = { value: new THREE.Matrix4() }, done = new Set();
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => { view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld); };
   object.traverse((o) => {
     const m = o.isMesh && !Array.isArray(o.material) ? o.material : null; if (!m || !m.isMeshStandardMaterial || !/^skin(_plain|_lod)?$/.test(m.name)) return;
-    if (!done.has(m)) {
-      const own = m.name === 'skin_lod' ? twin(m) : m;      // (the parked ones share the far model's)
-      own.onBeforeCompile = (sh) => {
-        sh.uniforms.uLamp = lamp; sh.uniforms.uLampView = view;
-        sh.fragmentShader = 'uniform float uLamp;\nuniform mat4 uLampView;\n' + put(sh.fragmentShader, '#include <emissivemap_fragment>', FRAGMENT);
-      };
-      own.customProgramCacheKey = () => 'f16-lamps'; own.onBeforeRender = look; own.needsUpdate = true; done.set(m, own);
-    }
-    o.material = done.get(m);
+    if (done.has(m)) return; done.add(m);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uLamp = lamp; sh.uniforms.uLampView = view;
+      sh.fragmentShader = 'uniform float uLamp;\nuniform mat4 uLampView;\n' + put(sh.fragmentShader, '#include <emissivemap_fragment>', FRAGMENT);
+    };
+    m.customProgramCacheKey = () => 'f16-lamps'; m.onBeforeRender = look; m.needsUpdate = true;
   });
   return (on) => { lamp.value = on ? 1 : 0; };
 }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { createRig } from '../src/aircraft/f16/model.js';
 import { LAMPS, nightLamps } from '../src/aircraft/f16/night-lamps.js';
+import { graftLod } from '../src/app/aircraft-lod.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 
@@ -58,9 +59,9 @@ test('the floodlights stand on the shoulders at the foot of the fin and shine up
   const [x, y, z] = LAMPS.flood, [ax, ay, az] = LAMPS.aim; assert.ok(x > .3 && x < 1 && y > .5 && y < 1 && z > 1.9 && z < 6.3); assert.ok(ax === 0 && ay > 1 && ay < 3.3 && az > 1.9 && az < 6.3);
 });
 
-test('the far model: the parked ones keep theirs', () => {
-  const tex = new THREE.Texture(), m = new THREE.MeshStandardMaterial({ name: 'skin_lod' }); m.userData.liveryOrig = { map: tex };
-  const parked = new THREE.Mesh(new THREE.BoxGeometry(), m), own = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m)); nightLamps(own);
-  assert.notEqual(own.children[0].material, m); assert.equal(parked.material.onBeforeCompile, PLAIN.onBeforeCompile);
-  assert.equal(own.children[0].material.userData.liveryOrig.map, tex); assert.equal(m.userData.liveryOrig.map, tex);
+test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {
+  const m = new THREE.MeshStandardMaterial({ name: 'skin_lod' }), far = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m), new THREE.Mesh(new THREE.BoxGeometry(), m)), own = new THREE.Group();
+  graftLod(own, far); nightLamps(own)(true); const [mine, ...more] = lit(own);
+  assert.equal(more.length, 0); assert.notEqual(mine, m); assert.equal(compiled(mine).uniforms.uLamp.value, 1);
+  assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile); assert.equal(m.customProgramCacheKey, PLAIN.customProgramCacheKey);
 });
