@@ -93,9 +93,9 @@ check();
   assert.ok(room && few.add(again, true) === room, 'room left in an earlier one is used'); assert.ok(g.index && g.attributes.color, 'one that others copy keeps its vertices');
   // the buffers of a new batch go up in a frame that draws nothing of it
   const nothing = new THREE.Frustum(); for (const p of nothing.planes) p.setComponents(0, 1, 0, -1e9);
-  let there = 0; const p = parts[parts.length - 1], up = few.send(p).then(() => there++);
+  let there = 0; const p = parts[parts.length - 1], up = few.send(p).then(() => there++), too = few.send(p).then(() => there++);
   assert.ok(p.visible && p.intersectsFrustum(nothing), 'listed once, wherever the camera looks'); p.onBeforeRender({ isWebGPURenderer: false }, null, new THREE.PerspectiveCamera(), p.geometry, p.material); assert.equal(p._multiDrawCount, 0);
-  p.onAfterRender(); await up; assert.ok(there === 1 && !p.visible && !p.intersectsFrustum(nothing), 'and hidden again');
+  await null; assert.equal(there, 0, 'the second one waits for the same frame'); p.onAfterRender(); await Promise.all([up, too]); assert.ok(there === 2 && !p.visible && !p.intersectsFrustum(nothing), 'and hidden again');
   await few.send(p); assert.ok(!p.visible, 'once');
   const q = parts[0]; const t0 = performance.now(); await few.send(q, 30); assert.ok(!q.visible && performance.now() - t0 >= 25, 'no frame comes: not waited for');
 }

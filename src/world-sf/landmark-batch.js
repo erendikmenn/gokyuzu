@@ -87,8 +87,10 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
      * lists a visible object. At once if they are there; after `most` ms at the latest (a page nobody looks at draws no frames).
      */
     send(b, most = 400) {
-      if (sent.has(b) || asked.has(b) || !b.geometry.attributes.position.count) return Promise.resolve();
-      return new Promise((done) => { const t = setTimeout(() => { if (asked.delete(b)) b.visible = drawn.get(b).some((h) => h.on); done(); }, most); asked.set(b, () => { clearTimeout(t); done(); }); b.visible = true; });
+      if (sent.has(b) || !b.geometry.attributes.position.count) return Promise.resolve();
+      if (asked.has(b)) return asked.get(b).there;   // (a second building waits for the same frame)
+      const there = new Promise((done) => { const t = setTimeout(() => { if (asked.delete(b)) b.visible = drawn.get(b).some((h) => h.on); done(); }, most); asked.set(b, () => { clearTimeout(t); done(); }); b.visible = true; });
+      asked.get(b).there = there; return there;
     },
     /** Take over the drawing of a far mesh (hidden until show()). keep: its vertices stay with it too (another landmark is a copy of it). */
     add(mesh, keep = false) {
