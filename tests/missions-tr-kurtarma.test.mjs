@@ -1,6 +1,6 @@
 // The rescue missions of the Türkiye map (src/missions/tr/rescue.js, src/missions/systems/rescue/), flown from "Başla" to the
 // result card with the real helicopter model over the shipped ground: a good pilot, and beginners with late hands on a keyboard.
-// Run: node tests/missions-tr-kurtarma.test.mjs [id]
+// Run: node tests/missions-tr-kurtarma.test.mjs [id | kisa]   (kisa: everything but the flights)
 import { trWorld, flyMission, missing, brief } from './tr-mission-flight.mjs';
 import { heliPilot } from './tr-heli-pilot.mjs';
 import { buildMission, missionById } from '../src/missions/tr/catalog.js';
@@ -13,7 +13,7 @@ import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
 import * as THREE from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
-const only = process.argv[2];
+const quick = process.argv[2] === 'kisa', only = quick ? undefined : process.argv[2];
 let bad = 0, ran = 0;
 const check = (name, ok, detail = '') => { ran++; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
 const DT = 1 / 60, IDS = ['tr-orman-yangini', 'tr-ege-arama', 'tr-erciyes-dagci', 'tr-kar-koyu', 'tr-pilot-kurtarma'];
@@ -87,6 +87,14 @@ if (!only) for (const id of ['tr-ege-arama', 'tr-pilot-kurtarma']) {
     return o.status;
   };
   check(`${id}: he is found by the smoke, not by flying straight on`, go(false) === 'active' && /duman/.test(said) && go(true) === 'done', `straight on: ${go(false)}, and the crew says "${said}"; to the smoke: ${go(true)}`);
+}
+
+// ---- the words on the ground: far away with the thousands' dot, and a stretcher is lifted in, it does not climb in
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), o = new objectives.board(d, { sys: { rescue: { take() {} } } }), words = new Set();
+  o.start(); o.onLanding({ stars: 3, points: 90, fpm: 100 }, { x: d.x + 4650, z: d.z }); const far = o.message; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, { x: d.x + 20, z: d.z });
+  for (let k = 0; k < 1500 && o.status === 'active'; k++) { o.update({ x: d.x + 20, z: d.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }); words.add(o.progress); }
+  check('far away he hears it with the thousands\' dot, and the stretcher is lifted in', far.startsWith('4.650\u00a0m uzağa indin') && words.has('Sedye içeri alınıyor') && !words.has('Biniyor') && o.status === 'done', `${far}; ${[...words].join(' › ')}`);
 }
 
 // ---- the nose into the wind, and nobody is flown off on the cable
@@ -216,7 +224,7 @@ const NOISE = {
 
 // ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
 for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-arama', 'one aboard']]) {
-  if (only && only !== id) continue;
+  if (quick || only && only !== id) continue;
   let start = 0, before = 0;
   const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
     const R = rt.systems.rescue; if (!start) start = f.mass;
@@ -229,7 +237,7 @@ for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-ara
 
 // ---- the flights
 for (const id of IDS) {
-  if (only && only !== id) continue;
+  if (quick || only && only !== id) continue;
   const m = buildMission(id);
   const pic = id === 'tr-orman-yangini' ? null : await pictures();
   const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
@@ -252,7 +260,7 @@ for (const id of IDS) {
   check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
-if (!only || only === 'tr-orman-yangini') {
+if (!quick && (!only || only === 'tr-orman-yangini')) {
   const id = 'tr-orman-yangini', nights = Array.from({ length: 60 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), m = buildMission(id, nights[0]);
   check('the fire comes by night on two days of five, never on the plain card', nights.length > 14 && nights.length < 34 && !buildMission(id).night && !m.sun && m.objectives.length === 1 && /Tek atışta/.test(m.goal) && !/\{/.test(m.brief + m.goal + buildMission(id).brief + buildMission(id).goal), `${nights.length} of 60`);
   const good = await flyMission(id, { world, day: nights[0], pilot: heliPilot(world, { self: true }), assist: true, secs: 500 }), bare = await flyMission(id, { world, day: nights[1], pilot: heliPilot(world, { self: true }), assist: false, secs: 500 });
