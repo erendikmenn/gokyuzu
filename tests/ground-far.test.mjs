@@ -1,7 +1,7 @@
 // Crowns, field patches and summit snow of the day look (src/world-sf/terrain-material.js SF_GROUND_FAR / SF_SNOW).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createTerrainMaterial, createTerrainShared, terrainMaterialState, SNOW_LINE, snowRise } from '../src/world-sf/terrain-material.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState, SNOW_LINE, snowRise, SNOW_GAIN, SNOW_LIT } from '../src/world-sf/terrain-material.js';
 
 const tex = new THREE.Texture(), tile = () => ({ uImg: { value: tex }, uImgXform: { value: new THREE.Vector4() }, uTile: { value: new THREE.Vector4(4, 1, 0, 0) }, uMorph: { value: 0 } });
 const shared = createTerrainShared({ depthTex: tex, waveTex: tex, detailTex: tex, rootMinX: 0, rootMinZ: 0, rootSize: 1 });
@@ -26,5 +26,10 @@ assert.ok(sh.fragmentShader.includes(snowRise.glsl('vSfWorld')));
   const [stop] = num(/if \(above > -(\d+)\.0\)/), [low] = num(/if \(vSfWorld\.y > SF_SNOW - (\d+)\.0\)/), [fade, , b, g] = num(/smoothstep\(-(\d+)\.0, (\d+)\.0, above \+ sn\.x \* (\d+)\.0 \+ sn\.y \* (\d+)\.0\)/), [top, gain] = num(/min\(l - 0\.12, ([\d.]+)\) \* (\d+)\.0;/);
   assert.ok(stop >= fade + 0.5 * (b + g), `${stop} m`); assert.ok(low >= stop + top * gain, `${low} m`);
 }
+// snow in the light is white (as bright as the camera's curve lets it be, never warmer than the light on it), its shadow keeps the sky's colour; other ground is left alone
+assert.ok(at('if (sfSnow > 0.0) outgoingLight *=') < at('#include <opaque_fragment>'), 'after the light, before haze and film');
+{ const o = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; make([0.6, -0.8], 0).onBeforeCompile(o); assert.ok(!o.fragmentShader.includes('outgoingLight *=')); }
+{ const lit = (c) => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, t = Math.min(1, Math.max(0, (l - SNOW_LIT[0]) / (SNOW_LIT[1] - SNOW_LIT[0]))), k = t * t * (3 - 2 * t); return c.map((v, i) => v * (1 + (SNOW_GAIN[i] - 1) * k)); };
+  const sun = lit([0.62, 0.55, 0.46]), shade = [0.075, 0.095, 0.14]; assert.ok(sun[0] <= sun[1] * 1.02 && sun[1] <= sun[2] * 1.04 && sun[1] > 0.85, sun.join()); assert.deepEqual(lit(shade), shade); }
 Object.assign(terrainMaterialState, { ground: null, snow: 0 });
 console.log('PASS far ground detail and snow: own programs, off where not asked for');

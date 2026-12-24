@@ -9,7 +9,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
-import { terrainMaterialState } from '../terrain-material.js';
+import { terrainMaterialState, SNOW_GAIN, SNOW_LIT } from '../terrain-material.js';
 import { GLINT_FAR } from '../sea.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
@@ -67,7 +67,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const vSunVis = varying(attribute('sunVis', 'float'));
   const vSfUv = varying(positionGeometry.xz.mul(uImgXform.xy).add(uImgXform.zw));
   const world = positionWorld;
-  const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN');
+  const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN'), white = float(0).toVar('sfSnow');
 
   const waveSlope = (p, d, gx, gy) => {
     const W = (uv, sx, sy) => objTex(m, 'uWaveTex', uv, sx, sy);
@@ -128,8 +128,11 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
         const above = world.y.sub(rise.add(snow)).add(min(lum.sub(0.12), 0.1).mul(900)).toVar();
         If(above.greaterThan(-680), () => {
           const sn = objTex(m, 'uDetailTex', world.xz.div(2300), gx.div(2300), gy.div(2300)).sub(0.5);
-          const k = smoothstep(-90, 170, above.add(sn.b.mul(800)).add(sn.g.mul(380)));
-          land.assign(mix(land, vec3(0.70, 0.76, 0.85), k.mul(0.92)));
+          const k = smoothstep(-90, 170, above.add(sn.b.mul(800)).add(sn.g.mul(380))).toVar();
+          If(k.greaterThan(0), () => {
+            const o = vec2(0.021, 0.055), rip = objTex(m, 'uDetailTex', world.xz.mul(o), gx.mul(o), gy.mul(o)).g.sub(0.5);
+            land.assign(mix(land, vec3(0.87, 0.92, 0.98).mul(rip.mul(0.16).add(1)), k.mul(0.94))); white.assign(k);
+          });
         });
       });
     }
@@ -196,6 +199,10 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     specularColorBlended.assign(sc);
     specularF90.assign(mix(1, uLandSpec, landA));
   };
+  if (/k/.test(variant) && terrainMaterialState.snow) {                                       // FRAG_SNOW
+    const lighting = nm.setupLighting.bind(nm);
+    nm.setupLighting = (builder) => { const o = vec3(lighting(builder)).toVar(); return o.mul(mix(vec3(1), vec3(...SNOW_GAIN), white.mul(smoothstep(SNOW_LIT[0], SNOW_LIT[1], dot(o, vec3(0.3, 0.6, 0.1)))))); };
+  }
   sunVisLighting(nm, mix(1, vSunVis, uSunVisOn), sea ? mix(vec3(...sea.sky), vec3(1), landA) : null, sea ? mix(farGlint(dist), 1, landA) : null);
   return nm;
 }, 'sf terrain', { refresh: 'observe', shared: SHARED });
