@@ -147,9 +147,9 @@ async function copyText(text) {
 }
 
 let pop = null;
-function closePop() { if (pop) { pop.remove(); pop = null; for (const t of ['pointerdown', 'keydown']) document.removeEventListener(t, outside, true); } }
+function closePop() { if (pop) { pop.remove(); pop = null; for (const t of ['pointerdown', 'keydown']) removeEventListener(t, outside, true); } }
 /** A press or a key beside it closes it (Enter flies the mission again, W flies on: it stood over the next flight); Tab goes into it. */
-function outside(e) { if (pop && (e.key === 'Escape' || !pop.contains(e.target) && e.key !== 'Tab' && e.key !== 'Shift')) closePop(); }
+function outside(e) { if (pop && !e.repeat && (e.key === 'Escape' || !pop.contains(e.target) && e.key !== 'Tab' && e.key !== 'Shift')) closePop(); }
 
 const mobileShare = () => typeof navigator.share === 'function' && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent));
 
@@ -196,7 +196,8 @@ function popover(h, { id, text, url, fileName, anchor }) {
   xa.addEventListener('click', () => { trackEvent('share', { id, via: 'x' }); setTimeout(closePop, 100); });
   const cp = el('button', null, pop);
   cp.type = 'button'; cp.innerHTML = ICON.link; cp.append('Bağlantıyı kopyala');
-  cp.addEventListener('click', async () => {
+  cp.addEventListener('click', async (e) => {
+    if (e.detail) cp.blur();   // (with the mouse: the next key is the game's again)
     const ok = await copyText(url);
     cp.lastChild.textContent = ok ? 'Kopyalandı' : 'Kopyalanamadı';
     trackEvent('share', { id, via: ok ? 'copy' : 'copyfail' });
@@ -204,7 +205,7 @@ function popover(h, { id, text, url, fileName, anchor }) {
   if (imgUrl) {
     const dl = el('a', null, pop);
     dl.href = imgUrl; dl.download = fileName; dl.innerHTML = ICON.down; dl.append('Görseli indir');
-    dl.addEventListener('click', () => trackEvent('share', { id, via: 'png' }));
+    dl.addEventListener('click', (e) => { if (e.detail) dl.blur(); trackEvent('share', { id, via: 'png' }); });
   }
   el('small', null, pop, id === 'land' ? 'Bağlantı oyunu açar.' : /[?&]challenge=/.test(url) ? 'Arkadaşın bağlantıyla aynı görevi uçar ve puanını geçmeye çalışır.' : 'Arkadaşın bağlantıyla aynı görevi uçar.');
   // placement: above the anchor button (or centred)
@@ -215,7 +216,7 @@ function popover(h, { id, text, url, fileName, anchor }) {
   const left = r ? Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8) : (innerWidth - pw) / 2;
   const top = r ? (r.top - ph - 8 > 8 ? r.top - ph - 8 : Math.min(innerHeight - ph - 8, r.bottom + 8)) : (innerHeight - ph) / 2;
   pop.style.left = `${Math.round(left)}px`; pop.style.top = `${Math.round(Math.max(8, top))}px`;
-  setTimeout(() => { for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, outside, true); }, 0);
+  setTimeout(() => { for (const t of ['pointerdown', 'keydown']) addEventListener(t, outside, true); }, 0);
   return 'menu';
 }
 
