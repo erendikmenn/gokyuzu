@@ -418,7 +418,7 @@ export function createRig(gltfScene) {
   let stabDeg = 40; // stabilator incidence, + = trailing edge down
   let wheelAngle = 0, tailAngle = 0, wheelSpin = 0; // metres rolled (the tail wheel turns with its fork), m/s
   let castor = 0;                    // tail wheel about the vertical, 0 = trailing aft
-  let crewOpen = 0;                  // crew doors, 0..1
+  let crewOpen = 0, crewShut = false;   // crew doors, 0..1; they stay shut (the pilots sit at work: src/missions/systems/rescue/)
   let beamReach = BEAM_LENGTH;
   let search = 0, searchYaw = 0;     // searchlight: 0 = landing light, 1 = turned down for the hover
   let above = NaN;                   // height of the hub over the ground, from wash()
@@ -461,9 +461,9 @@ export function createRig(gltfScene) {
     for (let i = 0; i < wheels.length; i++) wheels[i].rotation.x = -(i === 2 ? tailAngle : wheelAngle) / wheelR[i];
   }
 
-  /** Crew doors: hinged at their front edge, opened with the cabin doors while the helicopter stands. */
+  /** Crew doors: hinged at their front edge, opened with the cabin doors while the helicopter stands (not in a rescue: crewShut). */
   function moveCrewDoors(dt, v) {
-    const stands = v.onGround !== false && (v.airspeed || 0) < 12 && Math.hypot(velB.x, velB.z) < 1;
+    const stands = !crewShut && v.onGround !== false && (v.airspeed || 0) < 12 && Math.hypot(velB.x, velB.z) < 1;
     crewOpen = approach(crewOpen, stands ? v.canopy || 0 : 0, CREW_DOOR.rate, dt);
     const a = CREW_DOOR.open * smooth(0, 1, crewOpen);
     for (const d of crewDoors) d.o.rotation.y = d.side * a;
@@ -712,6 +712,7 @@ export function createRig(gltfScene) {
   return {
     object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, wash,
     get cockpitReady() { return cockpitReady; },
+    set crewShut(on) { crewShut = !!on; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };
 }

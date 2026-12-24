@@ -51,7 +51,7 @@ export function createMissionRuntime(plan, ctx) {
   // missions around the Golden Gate / the Bay need the targets in sight: the drifting fog bank can swallow the bridge
   if (world.environment && world.environment.setFogBank) world.environment.setFogBank(mission.def.fogBank !== false);
   const env = {
-    ends, bridges: BRIDGES, score: mission.score || {}, cat,
+    ends, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
     spanAt: world.getObstacleSpan ? (x, z, out) => world.getObstacleSpan(x, z, out || spanScratch) : null,
   };
   const extraTypes = objectiveTypes(plan.systems);
@@ -59,7 +59,7 @@ export function createMissionRuntime(plan, ctx) {
   // the mission's systems (src/missions/systems/index.js), then the objectives: theirs read env.sys
   env.groundAt = groundAt; env.sys = {};
   const markers = createMarkers(ctx.scene);
-  const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused });
+  const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused, distance: ctx.map?.distance });
   const systems = (plan.systems || []).map(({ id, mod }) => {
     const sys = mod.create({ mission, plan, env, state, scene: ctx.scene, camera: ctx.camera, hud: ctx.hud, input: ctx.input, audio: ctx.audio, world, loader: ctx.loader, compile: ctx.compile, quality: ctx.quality || {}, touch: !!ctx.touch, flight: () => state.view || state.flight, say: (text, kind) => ui.flash(text, kind) }) || {};
     env.sys[id] = sys;

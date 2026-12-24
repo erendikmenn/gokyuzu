@@ -110,13 +110,14 @@ export function missionStays() {
 
 /** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
  *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
- *  down anywhere: only a holiday's flight without a landing keeps quiet. */
+ *  down anywhere: only a holiday's flight without a landing keeps quiet, and a step that is all in the air (`aloft`: over a fire, at the hoist). */
 function invitesNot(f, heli, dead) {
   const r = globalThis.__game?.mission, m = r && r.mission;
   if (!m) return false;
   if (m.tribute) return true;
-  if (heli) return !!m.memory && !(m.objectives || []).some((o) => o.type === 'land');
-  return !(r.objective?.lands || dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || 0));
+  if (heli && m.memory && !(m.objectives || []).some((o) => o.type === 'land')) return true;
+  const trouble = dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || f.spec?.mass?.fuel || 0);
+  return !trouble && (heli ? !!r.objective?.aloft : !r.objective?.lands);
 }
 
 const CSS = `
@@ -825,7 +826,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
+    if (cueId === 'approach') { if (!still) appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
     if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';

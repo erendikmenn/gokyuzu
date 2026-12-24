@@ -47,7 +47,7 @@ export function buildMission(id, day = null) {
   });
   const m = {
     ...built, id, def, day: d, params, map: MAP_ID, title: def.title, short: def.short, aircraft: def.aircraft, level: def.level, minutes: def.minutes,
-    teaches: def.teaches, brief: fill(def.brief), goal: fill(def.goal), note: d && def.dailyNote ? def.dailyNote(params) : '',
+    teaches: def.teaches, brief: fill(def.brief), touchBrief: fill(def.touchBrief), goal: fill(def.goal), note: d && def.dailyNote ? def.dailyNote(params) : '',
     night: !!(built.night ?? def.night), conditions: [built.night ?? def.night ? 'Gece' : '', wind && `Rüzgâr ${wind}`, built.sky || ''].filter(Boolean).join(' · '),
     board: null,   // the ranking service does not know this map's missions yet
     noFlares: !!(def.noFlares || def.tribute),
