@@ -371,7 +371,7 @@ export function createHUD(container) {
   const camBar = createCameraBar(root);
   const toast = el('div', 'gkh-toast', root);
   toast.addEventListener('transitionend', () => {
-    if (!toast.classList.contains('show')) positionTopStack(warned);   // (a warning being read stays where it is)
+    if (!toast.classList.contains('show')) { toastAt = 0; positionTopStack(true); }   // (a warning being read stays where it is)
   });
   const chip = el('div', 'gkh-chip', root);
   const help = el('div', 'gkh-help', root);
@@ -582,7 +582,7 @@ export function createHUD(container) {
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
   // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
-  let toastAt = 0, warnAt = 0, warned = false;
+  let toastAt = 0, warnAt = 0, warned = false, warnedAt = 0;   // (warnedAt: ms; one that is up for minutes goes back to its own place once it has been read)
   function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
@@ -628,7 +628,7 @@ export function createHUD(container) {
     // a warning is the text that must be read: it stands below what the assist shows, never under it (nor on its button)
     const tall = warned ? Math.max(62 * s, warnBox.offsetHeight) : 62 * s;
     for (const [top, bottom] of rows) if (top < warnTop + tall && bottom > warnTop) warnTop = bottom + 8;
-    if (hold && warned) warnTop = Math.max(warnTop, warnAt);
+    if (hold && warned && performance.now() - warnedAt < 4000) warnTop = Math.max(warnTop, warnAt);
     warnAt = warnTop;
     warnBox.style.top = `${Math.round(warnTop)}px`;
   }
@@ -1438,12 +1438,13 @@ export function createHUD(container) {
     shared.terrainAdvisory = false;
     setCls(terrainCue, 'on', false);
   }
-  let blades = 0, saidFor = 0, bladesAt = 0;   // s overloaded so far · s the words stay · when last asked (the pause does not count)
+  let blades = 0, saidFor = 0, bladesAt = 0;   // s overloaded so far · s the words have been up · when last asked (the pause does not count)
   function bladesSaid(over, hush, now) {
     const dt = paused ? 0 : clamp(now - bladesAt, 0, 0.1); bladesAt = now;
     if (hush) { blades = saidFor = 0; return false; }
-    blades = over ? blades + dt : 0; saidFor = blades > BLADES ? BLADES_SAID : Math.max(0, saidFor - dt);
-    return saidFor > 0;
+    blades = over ? blades + dt : 0;
+    if (blades > BLADES || (saidFor > 0 && saidFor < BLADES_SAID)) { saidFor += dt || 1e-6; return true; }
+    saidFor = 0; return false;
   }
   function updateWarnings(f, world, now) {
     const w = f.warnings || {};
@@ -1455,7 +1456,7 @@ export function createHUD(container) {
       if (key === 'stall' && f.warnings === undefined) on = air && !!f.stalled;
       if (f.crashed) on = false;
       const e = warnEls[key];
-      if (key === 'stall' && category === 'helicopter') on = bladesSaid(on, w.sinkRate || w.pullUp || f.crashed, now);
+      if (key === 'stall' && category === 'helicopter') on = bladesSaid(on, w.sinkRate || w.pullUp || f.crashed || f.onGround, now);
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
       if (on) busy = true;
@@ -1463,7 +1464,7 @@ export function createHUD(container) {
     const blocked = busy || paused || !!globalThis.__game?.mission;
     shared.terrainAdvisory = terrainAdvisory.update(now, def?.id, f, world, blocked);
     setCls(terrainCue, 'on', shared.terrainAdvisory);
-    if ((busy || shared.terrainAdvisory) !== warned) { warned = !warned; warnAt = 0; if (warned) tipDue = 0; }   // (its place is looked up in this frame, then with the message's: tipDue)
+    if ((busy || shared.terrainAdvisory) !== warned) { warned = !warned; warnAt = 0; if (warned) { tipDue = 0; warnedAt = performance.now(); } }   // (its place is looked up in this frame, then with the message's: tipDue)
   }
 
   // ---------- transitions → chips ----------

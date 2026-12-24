@@ -26,6 +26,8 @@ assert.deepEqual(show(heli, { stall: true }, 0.4), { now: [], first: null }, 'a 
 show(heli, {}, 0.1); assert.equal(show(heli, { stall: true }, 0.4).first, null, 'the time starts again with every pull');
 const long = show(heli, { stall: true }, 0.6); assert.deepEqual(long.now, ['ROTOR ZORLANIYOR / Kolektifi azalt, yavaşla']);
 show(heli, {}, 1.2); show(heli, { stall: true }, 0.55); assert.deepEqual(show(heli, {}, 0.8).now, long.now, 'once said it stays long enough to be read'); assert.deepEqual(show(heli, {}, 0.4).now, [], 'and goes');
+show(heli, { stall: true }, 3); assert.deepEqual(show(heli, {}, 0.05).now, [], 'after a long one it goes with it');
+show(heli, { stall: true }, 0.7); heli.onGround = true; assert.deepEqual(show(heli, {}, 0.05).now, [], 'on the ground it is gone (back on the runway with R)'); heli.onGround = false;
 show(heli, { stall: true }, 0.55); assert.deepEqual(show(heli, { pullUp: true }, 0.05).now, ['PULL UP / Burnu kaldır!'], 'near the ground it goes at once');
 show(heli, {}, 1.2); show(heli, { stall: true }, 0.1); hud.setPaused(true); assert.deepEqual(show(heli, { stall: true }, 5).now, [], 'the pause does not count'); hud.setPaused(false); assert.equal(show(heli, { stall: true }, 0.3).first, null); show(heli, {}, 1.2);
 assert.deepEqual(show(heli, { stall: true, sinkRate: true }, 1).now, ['SINK RATE / Alçalma hızı yüksek'], 'sinking onto the ground nobody is told to lower the lever');
