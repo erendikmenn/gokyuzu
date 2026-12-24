@@ -137,7 +137,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   const mesh = new THREE.Mesh(g, material);
   mesh.name = 'rotor_wash';
   mesh.frustumCulled = false;
-  mesh.renderOrder = 7;
+  mesh.renderOrder = 7;                                         // (over water 5, before the smoke of a flare on it: update)
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.visible = false;
   mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // (placed in the world by update, whatever it hangs on)
@@ -157,7 +157,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
       mesh.visible = k > 0.02;
       if ((look -= dt) <= 0 && up < 60) { look = 0.4; kind = groundKind(world, p.x, p.z, h0); }
       if (!mesh.visible) return up;
-      const K = WASH_KINDS[kind]; U.uTime.value += dt; U.uRing.value = kind === 'water' ? 1 : 0; const few = state.light && !phone; g.instanceCount = Math.round((few ? N / 2 : N) / (K.big || 1) ** 1.5);
+      const K = WASH_KINDS[kind]; U.uTime.value += dt; U.uRing.value = kind === 'water' ? 1 : 0; mesh.renderOrder = kind === 'water' ? 5 : 7; const few = state.light && !phone; g.instanceCount = Math.round((few ? N / 2 : N) / (K.big || 1) ** 1.5);
       const s = first ? 1 : Math.min(1, dt * 1.5);
       U.uK.value += (k * K.amount - U.uK.value) * (first ? 1 : Math.min(1, dt * 3));
       U.uCol.value.lerp(col.set(...K.color), s); U.uBig.value += ((K.big || 1) * (few && kind !== 'water' ? 1.25 : 1) - U.uBig.value) * s; U.uShade.value += ((K.shade || 0.1) - U.uShade.value) * s;
