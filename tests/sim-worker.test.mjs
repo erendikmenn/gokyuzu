@@ -391,7 +391,7 @@ const BASE_HASHES = {
   // The F-16's, the A320's and the 737's on the ground (and the A320's Assist-on run) with the wheels of their models, as the game flies them.
   // The 737's on the ground once more: with its thrust still on the pedal's limit lets go from 3° of sideslip on, not from 1.5° (wing-tip).
   'a320neo ground': 'd3499466f7f4', 'a320neo air': '5a611152fe60', 'b737 ground': '88c3f1b4f04d', 'b737 air': '32ac9b815970',
-  'f16 ground': '0a89023155d9', 'f16 air': 'ce0846810ede', 'f22 ground': 'ff38d955e581', 'f22 air': '6b6a8493c7f8',
+  'f16 ground': '58dc224d1a39', 'f16 air': 'ce0846810ede', 'f22 ground': 'ff38d955e581', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs), and with its pedal fading on the ground as the other fighters' does
