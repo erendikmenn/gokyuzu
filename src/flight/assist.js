@@ -66,8 +66,8 @@ const HOLD = null;
 const TAILWIND = 10 * KT;   // no runway is taken for the mission's sake with more wind than this from behind
 // An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
 // which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
-// of the runway from which it is not yet near enough for the gear and the flaps.
-const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000 };
+// of the runway from which it is not yet near enough for the gear and the flaps; final: the last metres of the way in, whose hills are known.
+const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000, final: 10000 };
 
 /**
  * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
@@ -688,7 +688,8 @@ class FixedWingAssist {
     if (dead) this._glidePlan(dt, g, R, trkRel);
     else if (a.stage === 'gate') a.stage = g.along > gateMin && (Math.cos(trkRel) > 0.2 || g.along > gateMin + 2 * R) ? 'in' : 'out';
     if (dead) { /* (_glidePlan) */ } else if (a.stage === 'in') {
-      if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500) a.stage = 'final';
+      // (a far field of a mission: on the final only where the hills in the glide path are known, finalClear; before that along it, over them)
+      if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500 && !(a.own && g.along > OWN.final)) a.stage = 'final';
       else if (g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
     } else if (a.stage === 'out') {
       if (g.along > gateMin + R && (Math.abs(g.lateral) > 1.2 * R || Math.cos(trkRel) > 0)) a.stage = 'in';

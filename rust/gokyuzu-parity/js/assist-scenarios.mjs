@@ -224,6 +224,8 @@ export const FW_ASSIST = {
     go(12000, -3000, 120, oak, { wind: [310, 12], secs: 420 });
     go(33000, 30000, 20, oak, { secs: 420, altitude: 1800 });
     go(33000, 30000, 200, ['KOAK 30'], { secs: 60, altitude: 400 });
+    // on its final already, far out: along it over the hills, the glide path only on the last 10 km
+    go(37200, 9900, 310, ['KOAK 30'], { secs: 330, altitude: 1300 });
   },
   // behind the runway heading away from it at 700 m (outbound U-turn onto the final), autopilot engaged then
   // "İnişe geç" (disengages it), ✕ (cancel) on the final with the gear down, a gear-down rule that stays off, a new

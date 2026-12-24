@@ -77,11 +77,13 @@ fn arc(v: f64) -> f64 {
 /// No runway is taken for the mission's sake with more wind than this from behind.
 const TAILWIND: f64 = 10.0 * KT;
 /// An approach to a mission's own field (assist.js OWN): m from the threshold up to which the height comes down as on any other; m of the
-/// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear.
+/// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear;
+/// the last m of the way in, whose hills are known (final_clear).
 const OWN_NEAR: f64 = 12000.0;
 const OWN_LOOK: f64 = 12000.0;
 const OWN_CLIMB: (f64, f64) = (20.0, 9.0);
 const OWN_BESIDE: f64 = 12000.0;
+const OWN_FINAL: f64 = 10000.0;
 /// `landingEnds` membership: a landing end, not a backup runway, long enough.
 #[inline]
 pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
@@ -748,7 +750,8 @@ impl FwAssist {
         if dead { self.glide_plan(m, &mut a, dt, &g, r, trk_rel); }
         else if a.stage == Stage::Gate { a.stage = if g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r) { Stage::In } else { Stage::Out }; }
         if dead { /* (glide_plan) */ } else if a.stage == Stage::In {
-            if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 { a.stage = Stage::Final; }
+            // (a far field of a mission: not before OWN_FINAL, assist.js)
+            if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
             else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
             if g.along > gate_min + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0) { a.stage = Stage::In; }

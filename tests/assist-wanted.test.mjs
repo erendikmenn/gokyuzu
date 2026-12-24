@@ -145,6 +145,17 @@ for (const id of ['f16', 'a320neo']) {
   f.dispose?.();
 }
 
+// ---- joined far out: a ridge in the glide path beyond the 10 km that finalClear knows (Çiğli 35 has one 21 km out) ----------------------
+for (const id of ['f16', 'a320neo']) {
+  const e = end('sf', 'KOAK 30'), out = (x, z) => -((x - e.x) * e.dx + (z - e.z) * e.dz), path = (d) => e.elevation + (d + 300) * e.gsTan, top = path(21000) - 40;
+  const ridge = (x, z) => { const d = out(x, z); return d > 20500 && d < 21500 ? top : 5; }, world = flat('sf', { getGroundHeight: ridge }), f = createFixedWingModel(SPECS[id], {}); let over = Infinity;
+  f.reset({ x: e.x - e.dx * 34000 - e.dz * 200, z: e.z - e.dz * 34000 + e.dx * 200, heading: e.course, altitude: path(34000) - 300, speed: (id === 'f16' ? 300 : 230) * KT }, world, { gearDown: false, flapIndex: 0, approach: false }); f.setAssist(true);
+  const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.5, brake: 0 }; f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']); const via = f.assist.app?.name;
+  for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); if (ridge(f.position.x, f.position.z) > 100) over = Math.min(over, f.position.y - top); }
+  ok(`${id}: on the final 34 km out, a ridge 40 m under the glide path at 21 km: well over it, and down`, via === 'KOAK 30' && !f.crashed && f.onGround && over > 100, `${over.toFixed(0)} m over it${f.crashed ? `, CRASHED ${f.crashReason}` : ''}`);
+  f.dispose?.();
+}
+
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
   const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };
