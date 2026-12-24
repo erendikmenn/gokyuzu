@@ -345,8 +345,8 @@ const SHEET_VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aFrom, aVel; attribute vec2 aFall;        // place and time let go; velocity, a random number; fall time, share of the tank
-  uniform float uTime; uniform vec3 uWind;
-  varying vec2 vUv; varying float vA, vSeed, vAge, vK;
+  uniform float uTime; uniform vec3 uWind; uniform vec2 uWay;      // uWay: the machine's velocity as this drop began, one for all its pieces
+  varying vec2 vUv; varying float vA, vSeed, vAge, vK; varying vec3 vP;
   void main() {
     float age = uTime - aFrom.w, tf = aFall.x, k = age / max(tf, 0.1), on = step(0.0, age) * step(k, 1.55);
     float a = min(age, tf), carry = 1.15 * (1.0 - exp(-a / 1.15)), over = max(k - 1.0, 0.0);
@@ -356,12 +356,13 @@ const SHEET_VS = /* glsl */`
     float wide = mix(0.8, (7.0 + 0.15 * h) * 1.15, pow(min(k, 1.0), 0.9)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.2);      // (where it lands as wide as what it puts out: water.js, spread)
     vec3 dir = normalize(vec3(aVel.x, 0.0, aVel.z) * exp(-a / 1.15) - vec3(0.0, 4.0 + 9.0 * a, 0.0));
     vec3 eye = normalize(cameraPosition - modelMatrix[3].xyz - p), side = normalize(cross(dir, eye) + 1e-4);
-    float len = wide * mix(1.7, 1.0, min(over * 3.0, 1.0));
-    vA = on * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.60, k) : 0.5 * (1.0 - over / 0.55));
+    float len = wide * mix(2.3, 1.0, min(over * 3.0, 1.0));
+    vA = on * smoothstep(-6.0, 20.0, dot(aFrom.xz, normalize(uWay)) + aVel.w * 12.0 - 6.0) * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.60, k) : 0.5 * (1.0 - over / 0.55));
     vec2 q = position.xy; float fl = aVel.w > 0.5 ? 1.0 : -1.0;
     p += (side * q.x * fl * wide + dir * q.y * len) * step(0.004, vA);
     p.y += over * 2.0;
-    vUv = q; vSeed = aVel.w; vAge = age; vK = min(k, 1.0);
+    vUv = q; vSeed = aVel.w;
+    vec3 way = normalize(vec3(uWay.x * 0.36, -14.5, uWay.y * 0.36)), across = normalize(vec3(-uWay.y, 0.0, uWay.x)); vP = vec3(dot(p, across), dot(p, cross(way, across)), dot(p, way));      // (metres across the fall, and along it) vAge = age; vK = min(k, 1.0);
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
@@ -372,17 +373,19 @@ const SHEET_FS = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform vec3 uSun, uAmb; uniform sampler2D tNoise;
-  varying vec2 vUv; varying float vA, vSeed, vAge, vK;
+  varying vec2 vUv; varying float vA, vSeed, vAge, vK; varying vec3 vP;
   void main() {
     #include <logdepthbuf_fragment>
     if (vA < 0.004) discard;
     // a rope of water at the valve, torn into drops and spray on the way down
-    vec2 q = vec2(vUv.x * mix(0.55, 0.95, vK) + vSeed * 5.0, vUv.y * mix(0.20, 0.62, vK) + vSeed * 3.0 + vAge * 0.35);
+    vec2 q = vec2(vUv.x * mix(1.1, 2.2, vK) + vSeed * 5.0, vUv.y * mix(0.13, 0.34, vK) + vSeed * 3.0 + vAge * 0.35);
     float n = texture2D(tNoise, q).g, f = texture2D(tNoise, q * 3.1 + 0.37).b, m = texture2D(tNoise, vUv * 0.30 + vSeed * 2.0).r;
     float e = (1.0 - vUv.x * vUv.x) * (1.0 - vUv.y * vUv.y), body = e * 0.95 + (n - 0.5) * 1.15 + (m - 0.5) * 0.7 + (f - 0.5) * 0.45 * vK;
-    float a = vA * smoothstep(0.34, 1.05, body) * mix(0.85, 0.62, vK);
+    // a hundred of them lie over each other: the tears are the same in all, or the veil would close to a white wall
+    float tear = texture2D(tNoise, vP.xy * 0.045 + vP.z * 0.006).g * 0.6 + texture2D(tNoise, vP.yx * 0.12 - vP.z * 0.013).b * 0.4;
+    float a = vA * smoothstep(0.42, 1.30, body) * mix(0.40, 0.012, pow(vK, 0.3)) * mix(1.0, smoothstep(0.42, 0.62, tear), smoothstep(0.02, 0.2, vK));
     if (a < 0.01) discard;
-    vec3 col = vec3(0.74, 0.80, 0.84) * (uSun * mix(0.12, 0.27, smoothstep(0.35, 0.95, body)) + uAmb * 0.95) * (0.72 + 0.5 * n);
+    vec3 col = vec3(0.74, 0.80, 0.84) * (uSun * mix(0.12, 0.27, smoothstep(0.35, 0.95, body)) + uAmb * 0.95) * (0.72 + 0.5 * n) * mix(0.9, 0.45 + 0.8 * tear, vK);
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -391,7 +394,7 @@ const SHEET_FS = /* glsl */`
 
 /** The bucket's water on its way down: emit() lets a piece go. */
 export function createSheet(n) {
-  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, tNoise: { value: noise() } };
+  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uWay: { value: new THREE.Vector2(0, -1) }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-sheet', U, SHEET_VS, SHEET_FS, { fog: true, order: 8 });
   const from = inst(g, 'aFrom', 4, n), vel = inst(g, 'aVel', 4, n), fall = inst(g, 'aFall', 2, n), r = rng(17), o = mesh.position;
   let at = 0, last = -99, lo = n, hi = -1;
@@ -399,7 +402,7 @@ export function createSheet(n) {
   return {
     mesh, uniforms: U,
     emit(x, y, z, vx, vz, h, tf) {
-      if (U.uTime.value - last > 6) { o.set(x, y, z); mesh.updateMatrixWorld(); }     // (small numbers in the shader: a new home for each drop)
+      if (U.uTime.value - last > 6) { o.set(x, y, z); mesh.updateMatrixWorld(); U.uWay.value.set(vx, vz - 1e-3); }     // (small numbers in the shader: a new home for each drop)
       const i = at; at = (at + 1) % n; last = U.uTime.value;
       from.setXYZW(i, x - o.x + (r() - 0.5) * 1.6, y - o.y, z - o.z + (r() - 0.5) * 1.6, last - r() * 0.03);
       vel.setXYZW(i, vx * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, 0, vz * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, r()); fall.setXY(i, tf, h);
