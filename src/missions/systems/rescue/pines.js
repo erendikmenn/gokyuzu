@@ -55,11 +55,35 @@ export function pineTexture(N = 512, cut = 0.5) {
   return t;
 }
 
-/** Geometry in one mesh: near = trunk and branches of cards; else the crossed cards (which: 0..2, the tree on them); lit: how light those are painted. */
-export function pineGeometry(near, which = 0, lit = 1) {
+/**
+ * A card cut to what the picture shows on it: three quarters of a far tree's card are empty, and the card (GPU) worked on every pixel of them. Strips from
+ * below to above, `rows` at most, each as wide as its widest place at the picture's sizes down to `least` pixels (a tree 22 pixels high on the
+ * screen), with a texel round it for the soft edge between texels; placed so that they leave the least. box = [u0, v0, u1, v1]; returns [from, to, left, right] in shares of the card.
+ */
+export function cardStrips(levels, [u0, v0, u1, v1], { rows = 6, least = 64, cut = 0.5, fine = 64 } = {}) {
+  const lo = new Float64Array(fine).fill(1), hi = new Float64Array(fine).fill(0), m = fine + 1;
+  for (const { data, width: n } of levels.filter((q) => q.width >= least)) for (let y = Math.max(0, Math.floor(v0 * n)); y < Math.min(n, Math.ceil(v1 * n)); y++) {
+    let a = -1, b = -1; for (let x = Math.max(0, Math.floor(u0 * n)), X = Math.min(n, Math.ceil(u1 * n)); x < X; x++) if (data[(y * n + x) * 4 + 3] >= cut * 255 - 1) { if (a < 0) a = x; b = x; } if (a < 0) continue;
+    const l = ((a - 1) / n - u0) / (u1 - u0), h = ((b + 2) / n - u0) / (u1 - u0), at = (t) => (t / n - v0) / (v1 - v0) * fine;
+    for (let r = Math.max(0, Math.floor(at(y - 1))), R = Math.min(fine, Math.ceil(at(y + 2))); r < R; r++) { lo[r] = Math.max(0, Math.min(lo[r], l)); hi[r] = Math.min(1, Math.max(hi[r], h)); }
+  }
+  const best = Array.from({ length: rows + 1 }, () => new Float64Array(m).fill(1e9)), via = best.map(() => new Uint8Array(m)); for (const q of best) q[0] = 0;   // (dynamic programme: k strips up to line b)
+  for (let b = 1; b < m; b++) { let l = 1, h = 0; for (let a = b - 1; a >= 0; a--) { l = Math.min(l, lo[a]); h = Math.max(h, hi[a]); const c = Math.max(0, h - l) * (b - a); for (let k = 1; k <= rows; k++) if (best[k - 1][a] + c < best[k][b]) { best[k][b] = best[k - 1][a] + c; via[k][b] = a; } } }
+  const out = []; for (let k = rows, b = fine; b > 0; k--) { const a = via[k][b]; let l = 1, h = 0; for (let r = a; r < b; r++) { l = Math.min(l, lo[r]); h = Math.max(h, hi[r]); } if (h > l) out.unshift([a / fine, b / fine, l, h]); b = a; }
+  return out;
+}
+
+/** Geometry in one mesh: near = trunk and branches of cards; else the crossed cards (which: 0..2, the tree on them), cut to the picture's outline when its sizes are given; lit: how light they are painted. */
+export function pineGeometry(near, which = 0, levels = null, lit = 1) {
   const pos = [], nor = [], uv = [], col = [], idx = [], M = new THREE.Vector3(0, 10, 0), n = new THREE.Vector3();
   const vert = (p, t, c, up = 0.35) => { n.set(p[0], (p[1] - M.y) * 0.55, p[2]).normalize(); n.y = Math.max(n.y, -0.1) + up + 0.25; n.normalize(); pos.push(...p); nor.push(n.x, n.y, n.z); uv.push(...t); col.push(c, c, c); return pos.length / 3 - 1; };
   const quad = (P, T, C, up) => { const q = P.map((p, i) => vert(p, T[i], C[i], up)); idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); };
+  /** The same quad, its strips only: what stands at their corners is what the whole one has at that place (it is two triangles, along 0-2). */
+  const cutQuad = (P, T, C, up) => {
+    const from = pos.length / 3, W = (P.forEach((p, i) => vert(p, T[i], C[i], up)), [[pos, 3], [nor, 3], [uv, 2], [col, 3]].map(([L, z]) => [L, z, L.splice(from * z)]));
+    const at = (s, t) => { const k = t <= s ? [1 - s, s - t, t, 0] : [1 - t, 0, s, t - s]; for (const [L, z, F] of W) for (let j = 0; j < z; j++) L.push(k.reduce((sum, x, i) => sum + x * F[i * z + j], 0)); return pos.length / 3 - 1; };
+    for (const [a, b, l, h] of cardStrips(levels, [T[0][0], T[0][1], T[2][0], T[2][1]])) { const c = [at(l, a), at(h, a), at(h, b), at(l, b)]; idx.push(c[0], c[1], c[2], c[0], c[2], c[3]); }
+  };
   const e = 1 / 512;
   if (near) {
     // the trunk takes its colour from the trunk in the picture of the first tree, high up
@@ -73,9 +97,9 @@ export function pineGeometry(near, which = 0, lit = 1) {
       for (const q of [-1, 1]) { const o = [s[0] * q * 0.55 * W, s[1] * q * 0.55 * W], up = h * 1.5, k = 0.45; quad([[x - d[0] * w * 0.9 + o[0] * k, y - h, z - d[1] * w * 0.9 + o[1] * k], [x + d[0] * w * 0.9 + o[0] * k, y - h, z + d[1] * w * 0.9 + o[1] * k], [x + d[0] * w * 0.9 + o[0], y - h + up * 1.35, z + d[1] * w * 0.9 + o[1]], [x - d[0] * w * 0.9 + o[0], y - h + up * 1.35, z - d[1] * w * 0.9 + o[1]]], [[0.02, 0.12], [0.48, 0.12], [0.48, 0.44], [0.02, 0.44]], [0.66 * lit, 0.66 * lit, lit, lit], 0.45); }
     }
   } else {
-    const w = (WIDE + 0.6) / 2, u0 = which / 3 + e, u1 = (which + 1) / 3 - e, v0 = 0.5 + 2 * e, v1 = 1 - e, h0 = -0.15, h1 = H + 0.7;
-    for (const a of [0.4, 1.97]) { const c = Math.cos(a) * w, s = Math.sin(a) * w; quad([[-c, h0, -s], [c, h0, s], [c, h1, s], [-c, h1, -s]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0.85 * lit, 0.85 * lit, lit, lit], 0.45); }
-    const y = 11.2, d = 1.1; quad([[-w, y - d, -w], [w, y - d, -w], [w, y - d, w], [-w, y - d, w]], [[0.5 + e, e], [1 - e, e], [1 - e, 0.5 - e], [0.5 + e, 0.5 - e]], [lit, lit, lit, lit], 1.2);      // (its crown, for who looks down on it)
+    const w = (WIDE + 0.6) / 2, u0 = which / 3 + e, u1 = (which + 1) / 3 - e, v0 = 0.5 + 2 * e, v1 = 1 - e, h0 = -0.15, h1 = H + 0.7, card = levels ? cutQuad : quad;
+    for (const a of [0.4, 1.97]) { const c = Math.cos(a) * w, s = Math.sin(a) * w; card([[-c, h0, -s], [c, h0, s], [c, h1, s], [-c, h1, -s]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0.85 * lit, 0.85 * lit, lit, lit], 0.45); }
+    const y = 11.2, d = 1.1; card([[-w, y - d, -w], [w, y - d, -w], [w, y - d, w], [-w, y - d, w]], [[0.5 + e, e], [1 - e, e], [1 - e, 0.5 - e], [0.5 + e, 0.5 - e]], [lit, lit, lit, lit], 1.2);      // (its crown, for who looks down on it)
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   return g;
@@ -124,7 +148,7 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
   const group = new THREE.Group(); group.name = 'fire_pines'; group.position.copy(origin);
   const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mat = pineMaterial(map, uniforms, smooth);
   // near ones whole, that alone cast a shadow; the others by which of the three trees they are, a little darker where the near ones shade themselves
-  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, shadows ? 0.85 : 1))].map((geo, l) => {
+  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, map.mipmaps, shadows ? 0.85 : 1))].map((geo, l) => {
     const mats = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); mats.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
     const im = new THREE.InstancedMesh(geo, mat, list.length); im.instanceMatrix = mats; im.instanceColor = cols; im.name = 'fire_pine'; im.receiveShadow = !l; im.castShadow = !!shadows && !l; im.frustumCulled = false; im.renderOrder = -3 + l; group.add(im);
     return { mats, cols, im, n: 0 };

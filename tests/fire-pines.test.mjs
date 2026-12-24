@@ -1,0 +1,35 @@
+// The far pines round the forest fire stand on cards cut to the tree's outline (three quarters of a whole card are empty, and a card like that cost an AMD
+// integrated graphics chip 6 ms a frame): nothing of the tree may be cut away at any size of its picture that shows needles, and what is left must be
+// painted as the whole card was.
+import { pineGeometry, pineTexture, cardStrips } from '../src/missions/systems/rescue/pines.js';
+
+let bad = 0; const check = (what, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${note ? `: ${note}` : ''}`); };
+/** Every triangle of a card (quads in the order they were made: two upright ones and the crown) as [uv, position, normal, colour] of its corners. */
+const tris = (g) => { const A = (n) => g.attributes[n], out = []; for (let i = 0; i < g.index.count; i += 3) out.push([0, 1, 2].map((k) => { const v = g.index.array[i + k], at = (n, z) => Array.from({ length: z }, (_, j) => A(n).array[v * z + j]); return { uv: at('uv', 2), p: at('position', 3), n: at('normal', 3), c: at('color', 3) }; })); return out; };
+const inside = (T, [u, v]) => { const [a, b, c] = T.map((x) => x.uv), d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]), x = ((b[1] - c[1]) * (u - c[0]) + (c[0] - b[0]) * (v - c[1])) / d, y = ((c[1] - a[1]) * (u - c[0]) + (a[0] - c[0]) * (v - c[1])) / d; return x > -1e-6 && y > -1e-6 && x + y < 1 + 1e-6 ? [x, y, 1 - x - y] : null; };
+const plane = (t) => (Math.abs(t[0].p[1] - t[2].p[1]) < 1e-6 && Math.abs(t[0].p[1] - t[1].p[1]) < 1e-6 ? 2 : Math.sign(t[0].p[0] * t[0].p[2] || t[1].p[0] * t[1].p[2]) > 0 ? 0 : 1);
+
+for (const N of [512, 256]) {
+  const map = pineTexture(N), L = map.mipmaps;
+  for (const w of [0, 1, 2]) {
+    const whole = tris(pineGeometry(false, w)), cut = tris(pineGeometry(false, w, L)); let gone = 0, seen = 0, off = 0, area = [0, 0];
+    for (const q of [0, 1, 2]) {
+      const W = whole.filter((t) => plane(t) === q), C = cut.filter((t) => plane(t) === q), U = W.flat().map((x) => x.uv), u0 = Math.min(...U.map((x) => x[0])), u1 = Math.max(...U.map((x) => x[0])), v0 = Math.min(...U.map((x) => x[1])), v1 = Math.max(...U.map((x) => x[1]));
+      // sure places of the picture, read as the card reads it (between four texels), at each size
+      for (const { data, width: n } of L.filter((x) => x.width >= 64)) { const al = (x, y) => data[(Math.min(n - 1, Math.max(0, y)) * n + Math.min(n - 1, Math.max(0, x))) * 4 + 3] / 255, step = 0.5 / n;
+        for (let v = v0 + step / 2; v < v1; v += step) for (let u = u0 + step / 2; u < u1; u += step) { const x = u * n - 0.5, y = v * n - 0.5, i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j; if ((al(i, j) * (1 - s) + al(i + 1, j) * s) * (1 - t) + (al(i, j + 1) * (1 - s) + al(i + 1, j + 1) * s) * t < 0.5) continue; seen++; if (!C.some((T) => inside(T, [u, v]))) gone++; } }
+      for (const T of C) for (const x of T) { const h = W.map((t) => [t, inside(t, x.uv)]).find((y) => y[1]); if (!h) { off = 9; continue; } for (const k of ['p', 'n', 'c']) x[k].forEach((e, j) => { off = Math.max(off, Math.abs(e - h[1].reduce((sum, b, i) => sum + b * h[0][i][k][j], 0))); }); }
+      const size = (T) => T.reduce((sum, [a, b, c]) => sum + Math.abs((b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1]) - (c.uv[0] - a.uv[0]) * (b.uv[1] - a.uv[1])) / 2, 0); if (q < 2) { area[0] += size(W); area[1] += size(C); }
+    }
+    check(`tree ${w}, picture ${N}: no needle is cut away`, !gone && seen > 5000, `${gone} of ${seen}`);
+    check(`tree ${w}, picture ${N}: place, light and colour as on the whole card`, off < 2e-4, off.toExponential(1));
+    check(`tree ${w}, picture ${N}: the upright cards are cut to two thirds or less`, area[1] < 0.67 * area[0], `${(100 * area[1] / area[0]).toFixed(0)} %, ${cut.length} triangles`);
+  }
+  map.dispose();
+}
+{ // an empty picture leaves nothing, a full one the whole card
+  const full = (a) => [{ width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).fill(a) }], one = cardStrips(full(255), [0, 0, 1, 1]);
+  check('an empty card is left out, a full one is kept', cardStrips(full(0), [0, 0, 1, 1]).length === 0 && Math.abs(one.reduce((s, [a, b, l, h]) => s + (b - a) * (h - l), 0) - 1) < 1e-9);
+}
+const t0 = performance.now(), map = pineTexture(512), t1 = performance.now(); for (const w of [0, 1, 2]) pineGeometry(false, w, map.mipmaps); check('cutting is quick', performance.now() - t1 < 120, `${(performance.now() - t1).toFixed(0)} ms (the picture: ${(t1 - t0).toFixed(0)} ms)`);
+if (bad) process.exit(1);
