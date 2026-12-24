@@ -9,6 +9,7 @@ import numpy as np
 
 from shapely import Point, Polygon, box
 
+import figures
 from kit import CONCRETE, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
 
 LEAD, TILE, PLASTER, TURQUOISE = (.52, .56, .6), 'roof_tile', 'blank_stucco', (.12, .62, .6)
@@ -497,33 +498,59 @@ def cross_pylon(k, r):
     k.loft(plus(s*.46, s*.25), plus(s*.36, s*.18), h-.6, h, LIME, STONEWORK, (1.02, 1, .93), PLAIN)
 
 
-@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))]+([(.6, box(-r['terrace'][0]/2, -r['terrace'][1]/2, r['terrace'][0]/2, r['terrace'][1]/2))] if r.get('terrace') else []))
 def statue(k, r):
-    """A standing bronze figure on a battered stone base; it looks along +u. Only the outline of the figure."""
+    """A bronze figure (figures.py: its pose) on a battered stone base with an inscription; it looks along +u. `cap`: a slab on top of
+    the base; `terrace`: length and width of the paved platform round it; `sides`: inscriptions on both flanks too."""
     s, h, f = r['s']/2, r['h'], r['figure']
-    b, c = h-f, tuple(r.get('c', (1.24, 1.12, .92)))
-    if r.get('court'):
-        k.box(-r['court']/2, -r['court']/2, r['court']/2, r['court']/2, 0, .15, (.94, .9, .82), PLAIN)
+    m = f/1.8                                       # (the figure is 1.8 high, the rock or plate under it a little more)
+    floor, b = (.6 if r.get('terrace') else 0.), h-f
+    c, marble, bronze = tuple(r.get('c', (.86, .85, .81))), (.97, .97, .95), np.asarray(r.get('bronze', BRONZE))
     sq = lambda a: [(-a, -a), (a, -a), (a, a), (-a, a)]
-    k.loft(sq(s), sq(s*.9), 0, b*.26, c, STONEWORK, c, STONEWORK)
-    k.loft(sq(s*.8), sq(s*.5), b*.26, b, c, STONEWORK, c, STONEWORK)
-    if k.near:
-        k.facing([(s*.82, -s*.5, b*.3), (s*.82, s*.5, b*.3), (s*.54, s*.32, b*.94), (s*.54, -s*.32, b*.94)], (1, 0, .2), (1, .99, .95), PLAIN)
-    ring = lambda u, a, c: [(u-a, -c), (u+a, -c), (u+a, c), (u-a, c)]
-    m = f/1.8                                       # (a figure of 1.8 parts)
-    if not k.near:
-        k.loft(ring(0, .2*m, .22*m), ring(0, .14*m, .2*m), b, h, BRONZE, PLAIN, BRONZE, PLAIN)
-        return
-    for v in (-.11, .11):
-        k.drum(.03*m if v > 0 else -.05*m, v*m, .1*m, .12*m, b, b+.84*m, BRONZE, 6)
-    k.loft(ring(0, .16*m, .25*m), ring(0, .13*m, .19*m), b+.7*m, b+1.08*m, BRONZE, PLAIN)
-    k.loft(ring(0, .13*m, .19*m), ring(.02*m, .13*m, .26*m), b+1.08*m, b+1.46*m, BRONZE, PLAIN, BRONZE, PLAIN)
-    for v in (-1, 1):                               # the arms, one hand at the chest
-        k.beam((0, v*.27*m, b+1.42*m), (.02*m, v*.3*m, b+1.1*m), .11*m, BRONZE, PLAIN)
-        k.beam((.02*m, v*.3*m, b+1.1*m), (.2*m, v*.1*m, b+1.24*m) if v > 0 else (-.12*m, v*.2*m, b+.95*m), .1*m, BRONZE, PLAIN)
-    k.drum(.03*m, 0, .06*m, .1*m, b+1.46*m, b+1.6*m, BRONZE, 6)
-    k.drum(.03*m, 0, .13*m, .08*m, b+1.66*m, b+1.8*m, BRONZE, 6, top=BRONZE)
-    k.drum(.03*m, 0, .1*m, .13*m, b+1.6*m, b+1.66*m, BRONZE, 6)
+    out = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+    def block(a0, a1, y0, y1, color=c, top=True):   # four walls of stone slabs, narrower at the top
+        A, B = sq(a0), sq(a1)
+        for i, (p, q) in enumerate(((1, 2), (2, 3), (3, 0), (0, 1))):
+            k.slab([(*A[p], y0), (*A[q], y0), (*B[q], y1), (*B[p], y1)], (*out[i], 0), color, 2)
+        if top:
+            k.cap(B, y1, color, PLAIN)
+
+    if r.get('terrace'):
+        L, W = r['terrace'][0]/2, r['terrace'][1]/2
+        pave, wall = (.72, .68, .66), (.74, .69, .65)
+        for grow, y0, y1 in ((.5, -3., .3), (0, .3, .6)) if k.near else ((0, -3., .6),):
+            q = [(-L-grow, -W-grow), (L+grow, -W-grow), (L+grow, W+grow), (-L-grow, W+grow)]
+            for i in range(4):
+                j = (i+1) % 4
+                k.slab([(*q[i], y0), (*q[j], y0), (*q[j], y1), (*q[i], y1)], (q[i][0]+q[j][0], q[i][1]+q[j][1], 0), wall, 2)
+            k.cap(q, y1, pave, PLAIN)
+    foot = floor+(b-floor)*.09
+    block(s, s*.98, floor-(0 if r.get('terrace') else 1.5), foot)
+    top = b-(.32 if r.get('cap') else 0)
+    lean = lambda y: s*(.93-.27*(y-foot)/(top-foot))
+    block(lean(foot), lean(top), foot, top)
+    if r.get('cap'):
+        block(s*.76, s*.78, top, b)
+        k.cap(sq(s*.76), top, c, PLAIN, down=True)
+    for i, (du, dv) in enumerate(out if r.get('sides') else out[:1]):
+        if i == 2:
+            continue
+        y0, y1 = foot+(top-foot)*.12, foot+(top-foot)*.93
+        w0, w1, a0, a1 = lean(y0)*.8, lean(y1)*.8, lean(y0)+.05, lean(y1)+.05
+        P = [(du*a+dv*w*-g, dv*a+du*w*g, y) for a, w, g, y in ((a0, w0, 1, y0), (a0, w0, -1, y0), (a1, w1, -1, y1), (a1, w1, 1, y1))]
+        k.slab(P, (du, dv, .2), marble)
+        if k.near:
+            k.writing(P, (du, dv, .2), 13 if i == 0 else 10, seed=i+3)
+    P, N, light, T = figures.figure(r['pose'], 4200 if k.near else 260)
+    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, bronze*(.32+.68*light[:, None]), T)
+    if k.near and r['pose'] == 'conkbayiri':        # the riding crop in the hand behind his back
+        y = b-P[:, 2].min()*m*.55
+        a, e = (-.13*m, .33*m, y+1.03*m), (-.3*m, -.42*m, y+.73*m)
+        k.beam(a, e, .028, tuple(bronze), PLAIN)
+        loop = [(e[0]-.05*m*(1-math.cos(t)), e[1]-.02*m, e[2]-.09*m*(1-math.cos(t))/1.1+.035*m*math.sin(t)) for t in np.linspace(0, 2*math.pi, 9)]
+        for p, q in zip(loop, loop[1:]):
+            k.beam(p, q, .016, tuple(bronze), PLAIN)
 
 
 @kind('blades', lambda r: [(r['h'], box(-2.5, -2.5, 2.5, 2.5)), (r['h']*.3, box(-7, -12, 7, 11))])

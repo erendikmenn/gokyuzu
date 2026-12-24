@@ -108,6 +108,38 @@ class Kit:
         self.loft([(u + r0*math.cos(t), v + r0*math.sin(t)) for t in a], [(u + r1*math.cos(t), v + r1*math.sin(t)) for t in a],
                   y0, y1, color, style, top if r1 > .06 else None, top_style)
 
+    def solid(self, P, N, C, T, style=PLAIN):
+        """A modelled piece: local vertices u, v, y with their own normals and colours; no joint of the style falls on it."""
+        o = np.asarray(self.w(0, 0, 0))
+        M = np.stack([np.asarray(self.w(*d))-o for d in np.eye(3)])
+        buf, n = self.builder.buf, len(P)
+        T = np.asarray(T)[:, ::-1] if np.linalg.det(M) < 0 else np.asarray(T)
+        q = P-P.min(0)
+        buf.P.extend(map(tuple, (o+P@M).tolist()))
+        buf.N.extend(map(tuple, (N@M).tolist()))
+        buf.C.extend(map(tuple, np.asarray(C).tolist()))
+        buf.UV.extend(map(tuple, (np.stack([q[:, 0]+q[:, 1], q[:, 2]], 1)*(.12, .05)/max(1e-6, q.max())+(.06, .04)).tolist()))
+        buf.A.extend([self.anchor]*n)
+        buf.L.extend([(LAYER[style], self.seed)]*n)
+        buf.I.extend((T.reshape(-1)+buf.n).tolist())
+        buf.n += n
+        buf.tris += len(T)
+
+    def writing(self, pts, d, lines, color=(.33, .33, .34), seed=1, title=True):
+        """Lines of words, as strokes too small to read, on a panel (lower left, lower right, upper right, upper left as seen by the reader)."""
+        a, b, c, e = (np.asarray(p, float) for p in pts)
+        rnd = np.random.default_rng(seed)
+        lift = np.asarray(d, float)/np.linalg.norm(d)*.02
+        at = lambda x, y: tuple((a*(1-x)+b*x)*(1-y)+(e*(1-x)+c*x)*y+lift)
+        step = .84/lines
+        for i in range(lines):
+            y = .92-i*step
+            x, end = (.28, .72) if i == 0 and title else (.08, .92 if i < lines-1 else .55)
+            while x < end-.03:
+                w = min(end-x, rnd.uniform(.05, .17))
+                self.facing([at(x, y-step*.5), at(x+w, y-step*.5), at(x+w, y), at(x, y)], d, color, PLAIN)
+                x += w+.022
+
     def beam(self, a, b, size, color=STEEL, style=METAL):
         """Square bar between two local points (u, v, y)."""
         A, B = self.w(*a), self.w(*b)
