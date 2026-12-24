@@ -31,7 +31,7 @@ for (const m of MISSIONS.filter((x) => !only.length || only.some((q) => x.id.inc
     if (shots) await page.screenshot({ path: `${shots}/${m.id}-${name.replace(/[^a-zç-ü0-9]+/gi, '')}${sun ? '-gece' : ''}.jpg`, type: 'jpeg', quality: 88 });
     const r = await page.evaluate(async ([rounds, split]) => {
       const g = window.__game, R = g.renderer, gl = R.getContext(), px = new Uint8Array(4), sync = () => { R.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
-      const mine = []; g.scene.traverse((o) => { if (['forest_fire', 'rescue_site', 'rescue_craft', 'mission-markers'].includes(o.name)) mine.push(o); });
+      const mine = []; g.scene.traverse((o) => { if (['forest_fire', 'rescue_site', 'rescue_craft', 'rescue-veil', 'mission-markers'].includes(o.name)) mine.push(o); });
       const raf = window.requestAnimationFrame; let next = null; window.requestAnimationFrame = (f) => { next = f; return 0; }; await new Promise((f) => setTimeout(f, 120));
       const was = mine.map((o) => o.visible), show = (on) => mine.forEach((o, i) => { o.visible = on && was[i]; }), burst = (on) => { show(on); R.render(g.scene, g.camera); sync(); const t = performance.now(); for (let i = 0; i < 12; i++) R.render(g.scene, g.camera); sync(); return (performance.now() - t) / 12; };
       const d = [], a = []; for (let i = 0; i < rounds; i++) { let x, y; if (Math.random() < 0.5) { x = burst(true); y = burst(false); } else { y = burst(false); x = burst(true); } d.push(x - y); a.push(y); await new Promise((f) => setTimeout(f, 4)); }

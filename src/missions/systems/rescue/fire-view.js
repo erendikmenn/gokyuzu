@@ -28,9 +28,9 @@ export async function createFireView(o) {
   let total = 1, strength = 1;
   const sum = () => { total = 0; for (let i = 0; i < fire.n; i++) total += fire.s[i]; strength = fire.strength; };
   sum();
-  const smoke = createPuffs({ n: Z.smoke, life: 92, rise: 640, s0: 24, s1: Z.s1, near: 16, lean: 0.42, dense: Z.dense, seed: 5, wind, from: [0.10, 0.086, 0.074], to: [0.42, 0.40, 0.38], glow: [1.9, 0.52, 0.08], cool: 60 }, birth);
+  const smoke = createPuffs({ n: Z.smoke, life: 92, rise: 640, s0: 24, s1: Z.s1, near: 16, lean: 0.42, dense: Z.dense, seed: 5, wind, from: [0.10, 0.086, 0.074], to: [0.42, 0.40, 0.38], glow: [2.3, 0.56, 0.07], cool: 42 }, birth);
   // the thick smoke low over the front, between the flames and the column
-  const veil = createPuffs({ n: Z.veil, life: 17, rise: 96, s0: 15, s1: 44, near: 14, lean: 0.75, dense: 0.46, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [2.2, 0.60, 0.09], cool: 9 }, birth);
+  const veil = createPuffs({ n: Z.veil, life: 17, rise: 96, s0: 15, s1: 44, near: 14, lean: 0.75, dense: 0.46, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [3.6, 1.04, 0.16], cool: 32 }, birth);
   // steam: where water came down, for a few seconds
   const spots = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0, sig: 0, t: 0 })); let last = -1, calm = 0;
   const steam = createPuffs({ n: Z.steam, life: 6, rise: 34, s0: 4.5, s1: 21, near: 8, lean: 0.6, dense: 0.5, seed: 9, wind, from: [0.78, 0.80, 0.82], to: [0.86, 0.88, 0.9] }, (i, v) => {

@@ -107,10 +107,10 @@ export const MISSIONS = [
       const pad = { x: 1266076, z: 161244, y: 1949.8 }, hdg = heading(APRON.van, pad);
       return {
         start: inbound(pad, hdg, 2100, 2080, 85),
-        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt, oatDevC: -9 }, sun: { el: 26, az: 140 }, sky: 'Kar sonrası açık sabah',
-        air: { haze: 1.3, snowLine: 500 },                                    // (all the east white: the line lies 950 m higher there, terrain-material.js)
+        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt, oatDevC: -9 }, sun: { el: 26, az: 140 }, sky: 'Kar sonrası soluk güneş',
+        air: { haze: 14, snowLine: 500 },                                    // (all the east white: the line lies 950 m higher there, terrain-material.js)
         systems: ['rescue', 'sound'],
-        rescue: { base: 7100, help: true, scene: { kind: 'village', ...pad } },
+        rescue: { base: 7100, help: true, veil: 0.42, scene: { kind: 'village', ...pad } },
         objectives: [
           { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },
