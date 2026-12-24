@@ -421,6 +421,7 @@ class Pad extends Objective {
 
 // ------------------------------------------------------------------------------------------------------------ land
 class Land extends Objective {
+  get lands() { return true; }   // (a step that ends on the ground: the assisted landing is offered, src/ui/assist-hud.js)
   constructor(def, env) {
     super(def, env);
     const want = def.target && (env.ends || []).find((e) => e.name === def.target);
@@ -470,6 +471,7 @@ class Land extends Objective {
 
 // ----------------------------------------------------------------------------------------------------------- ditch
 class Ditch extends Objective {
+  get lands() { return true; }
   constructor(def, env) { super(def, env); this.target = null; }
   /** d = { fpm, pitch, roll, kt, gear, flaps, survived?: the flight model's verdict (src/flight: flight.ditched) } */
   onDitch(d) {

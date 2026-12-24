@@ -10,6 +10,7 @@ import { hear, fade, dull, C_SOUND } from '../src/missions/systems/sound/space.j
 import { createBreath } from '../src/missions/systems/sound/breath.js';
 import { createRwr, createTicks, createSirens, sirenSpeed } from '../src/missions/systems/sound/cues.js';
 import { create } from '../src/missions/systems/sound/index.js';
+import { createPlayer } from '../src/missions/systems/sound/player.js';
 import { MISSIONS, buildMission, useRunways } from '../src/missions/tr/catalog.js';
 import * as airSystem from '../src/missions/systems/air/index.js';
 
@@ -235,6 +236,11 @@ const booms = (S) => S.files().filter((x) => x === 'common/boom' || /boom/.test(
   check('the first frames after a pause: he is not cut short', !stopped && on === 'lider' && S.sys.debug().radio.heard);
   const Q = await begin(); Q.audio.muted = true; Q.ctx.state = 'suspended'; Q.go(0.1); check('… muted he is', !Q.sys.debug().radio.heard);
   const P = await begin(); P.sys.finish(true); for (let i = 0; i < 240; i++) { P.ctx.currentTime += 1 / 60; P.sys.update(0, P.s, 'result'); } check('the result card comes over his last word: the engine is back when he is done', P.audio.hush.bed === 1); }
+{ const S = stage({ voiced: true, mission: { combat: { shots: true, first: 2, units: [{ side: 'red' }] } } }); await S.sys.prepare(); S.sys.reset(); await later(); S.go(1); S.sys.radio('over', { who: 'kirmizi', blue: 0, red: 2 }); S.sys.finish(false); await later(); S.go(0.6); const n = S.shown.length, spoke = S.sys.busy(); S.f.crashed = true; S.go(0.1); const still = !S.sys.busy(); S.go(6);
+  check('he crashes while the referee closes the exercise: nobody speaks on', n === 1 && spoke && still && S.shown.length === 1, S.shown.map((x) => x.text).join(' | ')); S.f.crashed = false; S.sys.reset(); check('… after a new start they do', S.sys.radio('fight-on', { who: 'hakem', n: 1 }) === true); }
+{ const open = [], forgot = [], P = createPlayer({ audio: { buffer: (f) => new Promise((r) => open.push(() => r({ file: f, duration: 1 }))), forget: (f) => forgot.push(f) } });
+  P.radio.load('a'); P.radio.load('b'); P.radio.drop('a'); P.radio.drop('b'); P.radio.load('b'); await later(); for (const r of open.splice(0)) r(); await later();
+  check('dropped while it was on its way: it does not come into memory after all', !P.radio.ready('a') && forgot.filter((f) => f === 'a').length === 2); check('… unless it is wanted again', P.radio.ready('b')); }
 { const S = stage(); await S.sys.prepare(); S.sys.reset(); S.go(20); const n = S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length; S.f.crashed = true; S.go(20); check('after a crash nobody breathes', n > 2 && S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length === n); }
 for (const [name, m] of [['a commemorative flight', { tribute: true }], ['a mission that wants none', { radio: false }], ['a rescue', { systems: ['rescue', 'sound'] }]]) { const S = stage({ mission: { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] }, ...m, ...(m.systems ? { combat: undefined } : {}) }, voiced: true }); await S.sys.prepare(); S.sys.reset(); const r = S.sys.radio('back'); S.go(3); check(`${name}: nobody on the radio, nothing fetched for it`, r === false && !S.shown.length && !S.audio.asked.some((f) => /radio/.test(f))); }
 

@@ -27,6 +27,7 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 ASSETS, WORK = os.path.join(ROOT, 'assets', 'audio'), os.path.join(ROOT, '.cache', 'ses', 'telsiz')
 STATE, SR, OUT_SR, RATE, TRIES = os.path.join(WORK, 'uretim.json'), 48000, 16000, 24000, 4
 PILOT, DESK = 'pilot', 'desk'
+EAR = 25      # credits put aside for one reading back
 STRAIN = '[physically straining, pushed out fast in one short breath]'
 # who: voice, mask or desk, km away, how loud the cockpit is behind him, by how it is said: (delivery, stability, highest median pitch, longest pause)
 WHO = {
@@ -89,8 +90,14 @@ def twice(want, *got):
     w = plain(want).split(); return all(any(h.count(q) > w.count(q) > 0 for q in set(h)) for h in (plain(g).split() for g in got))
 
 
+def other(want, got):
+    """A word that became a ruder one on the way ("ulan" said as "lan")."""
+    return 'ulan' in plain(want).split() and 'ulan' not in plain(got).split()
+
+
 def heard(x):
     """What speech recognition makes of it → (the text, its words [(word, from s, to s)])."""
+    allowed(EAR)
     b = io.BytesIO()
     with wave.open(b, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
@@ -182,7 +189,7 @@ def speak(t, k, x=None):
     seed = 1000 + 37 * k + int(hashlib.sha1(t['file'].encode()).hexdigest()[:4], 16) % 900
     said = f"{tag} {spelled(t['text'], k)}"
     if x is None:
-        allowed(1.3 * len(said))      # (the voice, and the ear that reads it back)
+        allowed(len(said))
     x = x if x is not None else e.tts(said, voice, model='eleven_v4', stability=stable, similarity=.8, seed=seed)
     n = int(hashlib.sha1(t['file'].encode()).hexdigest()[4:10], 16)
     br = None
@@ -228,18 +235,23 @@ def make(t, was=None):
     """Up to TRIES attempts; the first one that is understood through the radio and in the cockpit's noise, or the best. was: what there is, to be beaten by three new ones."""
     best = None
     for k in range(TRIES) if was is None else range(was['tries'], was['tries'] + TRIES - 1):
-        x, y, how = speak(t, k); f = pitch(x); long = len(x) / SR / (0.9 + 0.085 * len(t['text']))
-        air = heard(y)[0]; a = score(t['text'], air); r = 1.0; raw = ''; cut = False
-        if a < .9 or twice(t['text'], air):
-            raw, said = heard(x); r = score(t['text'], raw); z = once(x, t['text'], said) if r < .95 or twice(t['text'], raw) else None
-            if z is not None:
-                x, y, how = speak(t, k, z); air = heard(y)[0]; a = score(t['text'], air); raw = heard(x)[0]; r = score(t['text'], raw); long = len(x) / SR / (0.9 + 0.085 * len(t['text'])); cut = True
-        q = in_noise(y, t) if a >= .8 else 0; more = twice(t['text'], air, raw or air); slow = 1.15 if t['how'] == 'yuk' else 1.7
-        fit = a + .5 * r + q - (.3 if f > how['top'] else 0) - (.3 if long > slow else 0) - (.5 if more else 0)
-        if best is None or fit > best[0]:
-            best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'noise': round(q, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'twice': more, 'f0': round(f), 'edge': t['edge']})
-        if a >= .85 and f <= how['top'] and long <= slow and not more and q >= (.9 if t['how'] == 'sakin' else .75):
-            break
+        try:
+            x, y, how = speak(t, k); f = pitch(x); long = len(x) / SR / (0.9 + 0.085 * len(t['text']))
+            air = heard(y)[0]; a = score(t['text'], air); r = 1.0; raw = ''; cut = False
+            if a < .9 or twice(t['text'], air):
+                raw, said = heard(x); r = score(t['text'], raw); z = once(x, t['text'], said) if r < .95 or twice(t['text'], raw) else None
+                if z is not None:
+                    x, y, how = speak(t, k, z); air = heard(y)[0]; a = score(t['text'], air); raw = heard(x)[0]; r = score(t['text'], raw); long = len(x) / SR / (0.9 + 0.085 * len(t['text'])); cut = True
+            q = in_noise(y, t) if a >= .8 else 0; more = twice(t['text'], air, raw or air) or other(t['text'], air); slow = 1.15 if t['how'] == 'yuk' else 1.7
+            fit = a + .5 * r + q - (.3 if f > how['top'] else 0) - (.3 if long > slow else 0) - (.5 if more else 0)
+            if best is None or fit > best[0]:
+                best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'noise': round(q, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'twice': more, 'f0': round(f), 'edge': t['edge']})
+            if a >= .85 and f <= how['top'] and long <= slow and not more and q >= (.9 if t['how'] == 'sakin' else .75):
+                break
+        except Exception:
+            if best is None:
+                raise
+            print(f"   {t['file'][15:]}: attempt {k + 1} failed, the best of those before it is kept", flush=True); k -= 1; break
     if was is not None and best[2]['noise'] <= was['noise'] + .03:
         return t, None, {**was, 'tries': k + 1}
     best[2]['tries'] = k + 1; best[2]['ok'] = understood(best[2], bool(t.get('part'))) and not best[2]['twice']
@@ -291,6 +303,7 @@ def main():
         wavfile.write(os.path.join(WORK, 'dovus.wav'), SR, np.concatenate([(.42 * g + .8 * m)[int(t * SR):int((t + 7) * SR)] for t in PARTS]).astype('f4')); return
     if os.path.exists(os.path.join(WORK, 'dovus.wav')):
         x = recording(os.path.join(WORK, 'dovus.wav')); FIGHT.extend(x[i * 7 * SR:(i + 1) * 7 * SR] for i in range(4))
+    LIMIT[0] = float(a.budget or 100000)
     if a.sentences:
         return sentences(T)
     done = json.load(open(STATE, encoding='utf8')) if os.path.exists(STATE) else {}
@@ -324,7 +337,7 @@ def main():
         json.dump(man, open(os.path.join(ASSETS, 'manifest.json.new'), 'w'), indent=0, sort_keys=True); os.replace(os.path.join(ASSETS, 'manifest.json.new'), os.path.join(ASSETS, 'manifest.json'))
         json.dump(done, open(STATE + '.new', 'w', encoding='utf8'), ensure_ascii=False, indent=0, sort_keys=True); os.replace(STATE + '.new', STATE)
         r = [m for f, m in man.items() if f.startswith('missions/radio/')]; print(f"{len(r)} takes, {sum(m['m4a'] for m in r) / 1024:.2f} MB, {sum(m['dur'] for m in r):.0f} s"); return
-    left, most = credits(), float(a.budget or 100000); LIMIT[0] = most; print(f'{len(T)} takes to make, {left} credits left', flush=True)
+    left, most = credits(), LIMIT[0]; print(f'{len(T)} takes to make, {left} credits left', flush=True)
     man_path = os.path.join(ASSETS, 'manifest.json'); new = {}
     def save():
         man = json.load(open(man_path)); man.update(new)
