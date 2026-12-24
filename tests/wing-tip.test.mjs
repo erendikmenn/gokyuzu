@@ -75,7 +75,7 @@ for (const id of IDS) {
     // an airliner in a cross wind, steered back to the middle by Q and E alone: the thrust left on (a pedal held back put the 737 on an engine 94 times in 120), and
     // the throttle pulled but no nose into the wind, so that it drifts with it (the A320 at 15 kt twice as often as with the whole pedal; the 737 is the worse
     // for more pedal there), and one press of two seconds with the brakes full on in a light cross wind (the 737 went over in 13 of 16 when 1.5° of sideslip let go of the limit)
-    if (spec.category === 'airliner') for (const [left, kt, drift, most, tap] of [[1, 20, 0, 0], [0, 20, 0, 0], ...(id === 'b737' ? [[1, 10, 0, 7, 2]] : []), ...(kind === 'js' ? [id === 'b737' ? [0, 13, 1, 6] : [0, 15, 1, 5]] : [])]   /* (drifting: the core takes no sideways speed) */) { let over = 0;
+    if (spec.category === 'airliner') for (const [left, kt, drift, most, tap] of [[1, 20, 0, 0], [0, 20, 0, 0], ...(id === 'b737' ? [[1, 10, 0, 7, 2]] : []), ...(kind === 'js' ? [id === 'b737' ? [0, 12.5, 1, 5] : [0, 15, 1, 5]] : [])]   /* (drifting: the core takes no sideways speed) */) { let over = 0;
       for (let s = 0; s < 16; s++) { const f = make(spec), inp = hands(), side = s % 2 ? 1 : -1, V = (136 + s % 8 * 2) * KT; let td = -1, was = 0;
         f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: kt, gustKt: kt, turbulence: 'none', seed: 1 });
         f.reset({ x: 0, z: 0, heading: drift ? 0 : side * 0.8 * Math.asin(kt * KT / V), altitude: f.gearHeight + 1 + s % 5 * 0.4, speed: V }, WORLD, { approach: true, gearDown: true, verticalSpeed: -0.8 - s % 6 * 0.25 }); f.setAssist(false);
