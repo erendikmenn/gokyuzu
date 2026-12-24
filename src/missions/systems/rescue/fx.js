@@ -386,6 +386,7 @@ const SHEET_FS = /* glsl */`
     float a = vA * smoothstep(0.42, 1.30, body) * mix(0.40, 0.012, pow(vK, 0.3)) * mix(1.0, smoothstep(0.42, 0.62, tear), smoothstep(0.02, 0.2, vK));
     if (a < 0.01) discard;
     vec3 col = vec3(0.74, 0.80, 0.84) * (uSun * mix(0.12, 0.27, smoothstep(0.35, 0.95, body)) + uAmb * 0.95) * (0.72 + 0.5 * n) * mix(0.9, 0.45 + 0.8 * tear, vK);
+    col += vec3(1.0, 0.40, 0.11) * (0.10 + 0.34 * vK) * (0.55 + 0.9 * n) / (1.0 + 7.0 * uSun.g);      // (by night the flames light it from below)
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
