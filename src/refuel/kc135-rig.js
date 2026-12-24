@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import { detectDevice } from '../core/gpu-device.js';
 import { reportLoadFailure, retryIn } from '../core/assets.js';
+import { compileAll } from '../core/shadow-programs.js';
 
 export const GROUND_Y = -3.606;
 export const BOOM_EXTEND = 5.8;                           // 8.7 m boom (28 ft) to 14.4 m (47 ft)
@@ -285,32 +286,41 @@ function directorPanel() {
 
 /**
  * First use without a long frame: after each drawn frame one piece of work, a texture upload or the linking of an object's
- * programs in the background, then `done`. `sprite` has to be drawn meanwhile; its draw tells which renderer it is.
+ * programs in the background (the shadow pass's too), then `done`. `host` is who draws: { renderer, scene, camera }. Without
+ * one `sprite` has to be drawn meanwhile, and tells: its own program is linked in that very frame then.
  */
-export function warmUp(sprite) {
-  const jobs = [];
-  let host = null, waiting = false, asked = false;
+export function warmUp(sprite, host = null) {
+  const jobs = [], told = !!host;
+  let waiting = false, asked = false;
+  const next = () => { waiting = false; if (told) soon(); };
   const work = () => {
     asked = false;
     if (waiting || !jobs.length) return;
     try {
       const p = jobs.shift()(host);
-      if (p?.then) { waiting = true; const next = () => { waiting = false; }; p.then(next, next); }
+      if (p?.then) { waiting = true; p.then(next, next); }
     } catch (e) { console.warn('[refuel] warm-up', e?.message || e); }
+    if (told) soon();
   };
-  sprite.frustumCulled = false; sprite.visible = true;
-  sprite.onBeforeRender = (renderer, scene, camera) => {
-    host ??= { renderer, scene, camera };
-    if (jobs.length && !waiting && !asked) { asked = true; setTimeout(work); }
-  };
+  function soon() {
+    if (!jobs.length || waiting || asked) return;
+    asked = true;
+    if (told) requestAnimationFrame(() => setTimeout(work)); else setTimeout(work);      // (behind the frame, not in it)
+  }
+  if (!told) {
+    sprite.frustumCulled = false; sprite.visible = true;
+    sprite.onBeforeRender = (renderer, scene, camera) => { host ??= { renderer, scene, camera }; soon(); };
+  }
   return {
+    told,
     get host() { return host; },
     get busy() { return !host || jobs.length > 0; },
     add(object, done) {
       const sheets = new Set();
       object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
       for (const t of sheets) jobs.push(({ renderer }) => renderer.initTexture(t));
-      jobs.push(({ renderer, scene, camera }) => renderer.compileAsync(object, camera, scene), done);
+      jobs.push(({ renderer, scene, camera }) => compileAll(renderer, object, camera, scene), done);
+      if (told) soon();
     },
     skip() { for (const j of jobs.splice(0)) if (!j.length) j(); },
     stop() { jobs.length = 0; },
@@ -321,13 +331,14 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const RED = 0xff2a18, GREEN = 0x35ff86, WHITE = 0xfff3da, COOL = 0xdfeaff;
 const time = () => (typeof performance === 'undefined' ? Date.now() : performance.now()) / 1000;
 
-export async function loadTanker(loader, { night = false } = {}) {
+/** host: who draws it, { renderer, scene, camera } (warmUp). */
+export async function loadTanker(loader, { night = false, host = null } = {}) {
   let pack = null, files = null;
   if (loader?.loadGLTF) {
     pack = open(loader);
     try { files = await pack.promise; } catch (e) { console.warn('[refuel] tanker model', e?.message || e); pack = null; }
   }
-  return files ? tanker(loader, pack, files, night) : plain(night);
+  return files ? tanker(loader, pack, files, night, host) : plain(night);
 }
 
 function anchor(name, parent, p) {
@@ -348,7 +359,7 @@ function eyes(root, tip) {
   };
 }
 
-function tanker(loader, pack, [nearFile, farFile], night) {
+function tanker(loader, pack, [nearFile, farFile], night, host) {
   const root = new THREE.Group();
   root.name = 'kc135';
   // own materials: the light level differs per tanker, textures and program are shared
@@ -425,7 +436,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   // ---------------------------------------------------------------- first use
   // Nothing is drawn before its sheets are up and its programs are linked, so neither the tanker nor the station costs a
   // long frame.
-  const born = time(), first = warmUp(lamps.red);
+  const born = time(), first = warmUp(lamps.red, host);
   let warm = false, isFar = false;
   const level = () => { near.visible = warm && !isFar; far.visible = warm && isFar; };
   first.add(root, () => { warm = true; level(); });
@@ -441,7 +452,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
 
   function lights() {
     const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
-    const set = (n, v) => { if (lamps[n]) lamps[n].visible = v; };
+    const dark = first.told && !warm, set = (n, v) => { if (lamps[n]) lamps[n].visible = v && !dark; };      // (their program is linked with the rest)
     set('red', on || first.busy); set('green', on); set('tail', on);
     set('beacon_top', beat); set('beacon_low', beat);
     set('strobe_L', burst); set('strobe_R', burst);

@@ -131,7 +131,7 @@ function shape(v, uv, id, colour) {
   return g;
 }
 
-function hang(rig, p) {
+function hang(rig, p, host) {
   const m = material(), group = new THREE.Group(), doors = [];
   group.name = 'receptacle';
   group.position.set(...p.port);
@@ -148,18 +148,22 @@ function hang(rig, p) {
     group.add(d);
   }
   group.visible = false;
-  // an unseen dot of the lamps' own kind tells which renderer draws; the slipway shows once its program is ready
-  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.map, opacity: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
-  dot.scale.setScalar(.001);
-  rig.add(group, dot);
+  rig.add(group);
   const t = { group, doors, warm: false };
-  warmUp(dot).add(group, () => { t.warm = true; group.visible = t.wanted; dot.removeFromParent(); dot.material.dispose(); });
+  if (host) warmUp(null, host).add(group, () => { t.warm = true; group.visible = t.wanted; });
+  else {
+    // an unseen dot of the lamps' own kind tells which renderer draws; the slipway shows once its program is ready
+    const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.map, opacity: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+    dot.scale.setScalar(.001);
+    rig.add(dot);
+    warmUp(dot).add(group, () => { t.warm = true; group.visible = t.wanted; dot.removeFromParent(); dot.material.dispose(); });
+  }
   plates.set(rig, t);
   return t;
 }
 
-/** null for aircraft without a boom receptacle (NF-5, airliners, helicopters). */
-export function receiverFor(aircraftId) {
+/** null for aircraft without a boom receptacle (NF-5, airliners, helicopters). host: who draws it (kc135-rig.js warmUp). */
+export function receiverFor(aircraftId, host = null) {
   const p = PORTS[aircraftId];
   if (!p) return null;
   return {
@@ -174,7 +178,7 @@ export function receiverFor(aircraftId) {
       }
       let t = plates.get(rig);
       if (!t && v <= 0) return;
-      if (!t || t.group.parent !== rig) t = hang(rig, p);
+      if (!t || t.group.parent !== rig) t = hang(rig, p, host);
       t.wanted = v > .02;
       t.group.visible = t.warm && t.wanted;
       if (!t.wanted) return;

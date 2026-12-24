@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { BOOM_EXTEND, GROUND_Y, loadTanker } from '../src/refuel/kc135-rig.js';
+import { BOOM_EXTEND, GROUND_Y, loadTanker, warmUp } from '../src/refuel/kc135-rig.js';
 import { receiverFor } from '../src/refuel/receivers.js';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 
@@ -29,6 +29,30 @@ function boom(rig) {
   near(Math.atan2(-v.y, v.z), .524, 1e-3, 'boom elevation'); near(v.x, 0, 1e-6, 'boom, no yaw');
   assert.ok(at({ pitch: .5, yaw: .2, extend: 3, stowed: 0 }).x > 1, 'yaw + swings the tip to the right wing');
   assert.ok(at({ pitch: .5, yaw: .2, extend: 3, stowed: 1 }).y > 1, 'stowed: up under the tail');
+}
+
+// ------------------------------------------------------------------ first use
+// With somebody named who draws, nothing has to be drawn to find out who does: sheets, programs of the view and of the shadow
+// pass, one after another and each behind a frame, and only then does it show.
+{
+  const frames = []; globalThis.requestAnimationFrame = (f) => frames.push(f);
+  const log = [], linking = [], renderer = {
+    isWebGLRenderer: true, shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget() {}, initTexture: () => log.push('sheet'),
+    compileAsync: (o) => { const kinds = []; o.traverse((c) => { if (c.material) kinds.push(c.material.type); }); log.push(kinds.sort().join(' ')); return new Promise((r) => linking.push(r)); },
+  };
+  const frame = async () => { for (const f of frames.splice(0)) f(); await new Promise((r) => setTimeout(r, 2)); };
+  const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: new THREE.Texture() })); body.castShadow = true;
+  const lamp = new THREE.Sprite(), group = new THREE.Group().add(body, lamp); let shown = false;
+  const first = warmUp(lamp, { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() });
+  assert.equal(lamp.onBeforeRender, THREE.Object3D.prototype.onBeforeRender, 'the lamp is not drawn for it');
+  first.add(group, () => { shown = true; });
+  assert.deepEqual(log, [], 'nothing in the frame of the call');
+  await frame(); assert.deepEqual(log, ['sheet']);
+  await frame(); assert.deepEqual(log.slice(1), ['MeshStandardMaterial SpriteMaterial', 'MeshDepthMaterial'], 'the lamps and the shadow with the rest');
+  await frame(); assert.ok(!shown && first.busy && frames.length === 0, 'it waits for the driver, and asks for no frames meanwhile');
+  linking.splice(0).forEach((r) => r()); await new Promise((r) => setTimeout(r)); await frame();
+  assert.ok(shown && !first.busy);
+  delete globalThis.requestAnimationFrame;
 }
 
 // ------------------------------------------------------------------ without files

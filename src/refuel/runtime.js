@@ -61,7 +61,8 @@ function mark(ctx, X, Y, w, h, p, heading, name, live) {
 }
 
 export function createRefuel({ state, scene, loader, hud, camera, input, navMap, track = trackEvent, refused = () => {} }) {
-  const receiver = receiverFor(state.def.id), box = state.world.bounds || state.world.region.local;
+  const host = state.renderer?.isWebGLRenderer ? { renderer: state.renderer, scene, camera } : null;      // (who draws: first use is prepared for it)
+  const receiver = receiverFor(state.def.id, host), box = state.world.bounds || state.world.region.local;
   const panel = createPanel(hud, { call: toggle, pilot: swap, film }, KEYS), cinema = createCinema(hud, film, KEYS.film);
   let fleet = [], trip = null, flight = state.view, resets = flight.resets, loading = 0, generation = 0, last = flight.simTime;
   let filming = false, wire = null, spray = null, scolded = 0;
@@ -141,7 +142,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (old) return begin(old);
     const id = ++generation;
     loading = id;
-    loadTanker(loader, { night: !!state.night }).then((rig) => {
+    loadTanker(loader, { night: !!state.night, host }).then((rig) => {
       if (loading !== id || flight !== state.view || flight.resets !== resets) return rig.dispose();
       loading = 0;
       if (!airborne() || challenge()) { refuse(airborne() ? 'mission' : grounded()); rig.dispose(); return say('İkmal için serbest uçuşta yüksel'); }
