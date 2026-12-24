@@ -115,7 +115,7 @@ class Home extends Objective {
   }
   onLanding(card) {
     const h = this.env.sys.combat.home, ok = card.onRunway && (card.runway || '').startsWith(h.airport), sc = this.env.score || {}, n = ok ? Math.round((sc.landing ?? 4) * card.points) : 0;
-    const radio = this.env.sys.combat.radio; if (radio) radio('landed');
+    const radio = this.env.sys.combat.radio; if (radio && ok) radio('landed');
     this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'üs pisti değil', n]]; this.done(n);
   }
 }

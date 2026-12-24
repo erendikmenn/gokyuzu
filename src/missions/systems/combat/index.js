@@ -45,21 +45,21 @@ export { objectives, objectiveMax };
 /** Without pictures: what the tests fly. */
 export function createCombat({ mission, env, say = () => {}, sight = null, camera = null, fuel }) {
   const C = mission.combat, area = C.area, LIMIT = mission.limit;      // (the clock on the screen is the fight's: LIMIT here, more for the way home, repel.js)
-  const enc = createEncounter({ area, on: { held, left, back, waver: (u) => repel.waver(u), beaten: (u, by) => repel.beaten(u, by) }, rule: { ...(C.press ? PRESS : C.shots ? SHOT : HOLD), ...C.rule } }), NEED = enc.rule.need, press = !!C.press, talks = press || !!C.shots;
+  const enc = createEncounter({ area, on: { held, left, back, waver: (u) => repel.waver(u), beaten: (u, by) => repel.beaten(u, by) }, rule: { ...(C.press ? PRESS : C.shots ? SHOT : HOLD), ...C.rule } }), NEED = enc.rule.need, press = !!C.press, low = C.units.some((u) => u.low), talks = press || !!C.shots;
   const contacts = [], waits = C.regen ? { x: C.regen.x, y: 5200, z: C.regen.z } : null;
   let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0;
   const sound = () => env.sys.sound;
   const loop = (id, k, was) => { const q = Math.round(k * 20) / 20; if (q !== was && sound()?.loop) sound().loop(id, q); return q; };
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
 
-  const radio = createRadio(env), mate = createMate({ enc, radio, say, ground: (p) => (env.groundAt ? Math.max(0, env.groundAt(p.pos.x, p.pos.z)) : 0) }); let turn = 1, extra = false;
+  const radio = createRadio(env), mate = createMate({ enc, radio, say, ground: (p) => (env.groundAt ? Math.max(0, env.groundAt(p.pos.x, p.pos.z)) : 0) }); let turn = 1, extra = false, held3 = false;
 
   const sys = {
     enc, radio, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, own: 0, hits: 0, wardHeld: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null, clear: false, saved: false, press, home: C.home || null, share: 0, play, get saves() { return mate.saves; },
     reset() {
       const air = env.sys.air;
       enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.own = sys.wardHeld = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = extra = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
-      entered = warned = locked = heard = pressed = spent = false; chaffT = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
+      entered = warned = locked = heard = held3 = pressed = spent = false; chaffT = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null; sys.share = 0;
       for (const o of C.units) {
@@ -118,7 +118,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         enc.step(dt);
         if (repel) repel.step(dt);
         if (talks) mate.step(dt, p);
-        if (C.shots && enc.t < dt * 1.5) radio('fight-on', { who: 'hakem', n: turn = 1 });
+        if (enc.t < dt * 1.5) { if (C.shots) radio('fight-on', { who: 'hakem', n: turn = 1 }); else if (teacher) radio('lesson'); else if (low) next(p); else if (sys.shadow) radio('drone', whereIs(p, sys.shadow.unit.craft)); }
         if (C.clock && (sys.time += dt) > C.clock) {
           if (sys.beaten === sys.hits && sys.time < C.clock + EXTRA) { if (!extra) { extra = true; mission.limit = C.clock + EXTRA + 1; say('Berabere: sonraki sayı kazanır', 'warn'); } } else { sys.over = true; radio('time-up', { who: 'hakem' }); radio('over', { who: sys.beaten > sys.hits ? 'mavi' : 'kirmizi', blue: sys.beaten, red: sys.hits }); }
           if (sys.over && sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? 'Süre bitti: berabere' : 'Süre bitti: kırmızı kuvvet önde', code: 'time' };
@@ -151,15 +151,20 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   function side(p, c) { return wrap180(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z) - p.hdg) < 0 ? LEFT : RIGHT; }
   function quiet() { lastTrack = loop('rwr-track', 0, lastTrack); lastHold = loop('lock-hold', 0, lastHold); lastHeld = loop('lock-held', 0, lastHeld); }
 
+  /** Where the control centre sees him from here. */
+  const whereIs = (p, c) => ({ who: 'bhm', brg: Math.round(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z)), km: Math.round(c.pos.distanceTo(p.pos) / 1000) });
+  /** The low flier that is nearest to the town. */
+  function next(p) { let u = null; for (const x of enc.units) if (x.low && !x.out && (!u || x.craft.brain.rest < u.craft.brain.rest)) u = x; return !!u && radio('target', whereIs(p, u.craft)); }
+
   /** The two of them (or the other side's one) keep apart before the next round. */
   function apart(u, from) { u.pause = u.free = APART; u.away = from; }
 
   /** Getting away from the one behind: a lock that was there and is gone counts. */
   function lesson() {
-    if (me.held > LOCKED) { if (!locked && !heard) { heard = true; say('Kilit sesi: sert dön, burnunun önünden çık', 'warn'); } locked = true; }
+    if (me.held > LOCKED) { if (!locked && !heard) { heard = true; say('Kilit sesi: sert dön, burnunun önünden çık', 'warn'); } locked = true; if (!held3 && me.held > 3.5) { held3 = true; radio('lesson-held'); } }
     else if (locked && me.held === 0 && me.free <= 0) {
-      locked = false; sys.broken++; play('radar-lost');
-      say('Kilit kırıldı', 'go');
+      locked = held3 = false; sys.broken++; play('radar-lost');
+      radio(sys.broken >= C.steps.length ? 'lesson-done' : 'lesson-free') || say('Kilit kırıldı', 'go');
       teacher.unit.pause = teacher.unit.free = AGAIN; teacher.unit.away = null;
       step(sys.broken);
     }
@@ -174,16 +179,17 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     if (d < SEE * 1.6 || s.t > 0) s.t += dt;              // (it counts from the first time he is there)
     if (d < SEE) s.near += dt;
     if (d < s.closest) s.closest = d;
-    if (!s.known && d < KNOW) { s.known = true; play('step-done'); say('Teşhis: pilotu yok, kimse yönetmiyor', 'go'); }
+    if (!s.known && d < KNOW) { s.known = true; play('step-done'); radio('drone-seen') || say('Teşhis: pilotu yok, kimse yönetmiyor', 'go'); }
+    if (d > LOSE && farT === 0 && s.t > 0) radio('drone-far');
     farT = d > LOSE ? farT + dt : 0;
     if (farT > (s.t > 0 ? GONE : FIND)) { sys.lost = { text: 'İHA gözden kayboldu', code: 'far' }; return; }
     if (s.phase === 'glide' && !locked) { locked = true; say('Motoru durdu, süzülüyor: yanından ayrılma', 'warn'); }
-    if (s.phase === 'down') { s.down = true; enc.retire(s.unit); env.sys.air.remove(c); if (s.known) say('Boş araziye düştü', 'go'); else sys.lost = { text: 'Yakından bakamadan düştü', code: 'unseen' }; }
+    if (s.phase === 'down') { s.down = true; enc.retire(s.unit); env.sys.air.remove(c); if (s.known) radio('drone-down') || say('Boş araziye düştü', 'go'); else sys.lost = { text: 'Yakından bakamadan düştü', code: 'unseen' }; }
   }
 
   function held(by, who) {
     if (by && by.player) sys.own++;
-    if (who.player) { locked = false; if (teacher) { by.pause = by.free = AGAIN; by.away = null; } }
+    if (who.player) { locked = held3 = false; if (teacher) { by.pause = by.free = AGAIN; by.away = null; } }
     if (sys.first) {
       if (who.side === 'tr') {
         sys.hits++;
@@ -196,7 +202,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     }
     if (who.low) {
       sys.beaten++; sys.nearest = Math.min(sys.nearest, who.craft.brain.rest); play('lock-won');
-      say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
+      (sys.beaten < sys.foes ? next(env.sys.air.player) : radio('targets-done')) || say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
     }
     if (who.player) {
       if (who.out) { sys.lost = { text: teacher ? 'Öğretmenin kilidi kırılmadı' : 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }

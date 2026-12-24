@@ -12,19 +12,26 @@ const NEAR = 14000;    // m: farther away he does not see who is behind the play
 const G = { range: 0, off: 0, aspect: 0, closure: 0 };
 
 export function createMate({ enc, radio, say = () => {}, ground = () => 0 }) {
-  let me = null, mate = null, foes = [], who = null, six = 0, sixT = 0, lowT = 0, helpT = 0, lockT = 0, mineT = 0, moveT = 0, help = false, his = 0, mine = 0, told = false, move = '', helped = false;
+  let me = null, mate = null, foes = [], who = null, six = 0, sixT = 0, lowT = 0, helpT = 0, lockT = 0, mineT = 0, moveT = 0, redT = 0, gripT = 0, help = false, his = 0, mine = 0, told = false, move = '', helped = false;
 
   /** Somebody sits behind the player (who: him). */
   function behind(p) {
     for (const u of foes) { if (u.out || u.pause > 0) continue; geometry(u.craft, p, G); if (G.range < 3600 && G.off < 40 && G.aspect < 75) { who = u; return true; } }
     return false;
   }
+  /** The exercise: the one behind the player has something to say as well, before he aims (his words are never over the lock warning) and when he slips off. */
+  function red(dt) {
+    redT -= dt;
+    if (me.held > 0) { gripT += dt; return; }
+    if (gripT > 1 && !(me.free > 0)) radio('lock-lost', { who: 'kirmizi' }); else if (six > 0.6 && redT <= 0 && !(me.free > 0)) { redT = 14; radio('lock', { who: 'kirmizi' }); }
+    gripT = 0;
+  }
   /** 0 nothing, 2 a lock that lasts; in between what it was. */
   const locked = (u, was) => (u.holds >= 2 ? 2 : u.holds > 0 ? was : 0);
   const m = {
     saves: 0,      // how often the player has taken somebody off his tail
-    reset(player, other, against) { me = player; mate = other; foes = against; who = null; six = sixT = lowT = helpT = lockT = mineT = moveT = his = mine = 0; help = told = helped = false; move = ''; m.saves = 0; },
-    step(dt, p) { sixT -= dt; lowT -= dt; helpT -= dt; lockT -= dt; mineT -= dt; moveT -= dt; six = behind(p) ? six + dt : 0; },
+    reset(player, other, against) { me = player; mate = other; foes = against; who = null; six = sixT = lowT = helpT = lockT = mineT = moveT = redT = gripT = his = mine = 0; help = told = helped = false; move = ''; m.saves = 0; },
+    step(dt, p) { sixT -= dt; lowT -= dt; helpT -= dt; lockT -= dt; mineT -= dt; moveT -= dt; six = behind(p) ? six + dt : 0; if (enc.shots) red(dt); },
     look(p, foe) {
       const here = mate && !mate.out, c = foe ? foe.craft : null;
       if (six > 0.6 && sixT <= 0 && here && mate.craft.pos.distanceTo(p.pos) < NEAR) { sixT = 9; const k = who.craft; radio('check-six', { who: 'lider', dir: wrap180(bearing(p.pos.x, p.pos.z, k.pos.x, k.pos.z) - p.hdg) < 0 ? 'sol' : 'sag', clock: clockOf(p, k) }); }
