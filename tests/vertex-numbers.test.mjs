@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { asHalves, prepareCityGeometry } from '../src/world-sf/city_material.js';
+import { OFF } from '../src/core/switches.js';
 
 const whole = (a) => a && !(a.array instanceof Float32Array) && !a.normalized && !a.isFloat16BufferAttribute;
 const WINDOWS = { kind: 'desktop', os: 'windows', engine: 'blink', gpu: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)' }, MAC = { kind: 'desktop', os: 'mac', engine: 'blink', gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4)' };
@@ -26,6 +27,7 @@ const tile = (layer) => { const g = new THREE.BufferGeometry(), n = layer.length
   assert.deepEqual([...g.attributes.aLayer.array].map(THREE.DataUtils.fromHalfFloat), L); assert.ok(!Object.values(g.attributes).some(whole));
   const other = tile(Uint16Array.from(L)); prepareCityGeometry(other, MAC); assert.deepEqual([...other.attributes.aLayer.array], L);
   globalThis.location = { search: '?off=halves' }; const off = tile(Uint16Array.from(L)); prepareCityGeometry(off, WINDOWS); assert.deepEqual([...off.attributes.aLayer.array], L); delete globalThis.location;
+  OFF.push({ gpu: /Intel/, off: ['halves'], why: 'test' }); const line = tile(Uint16Array.from(L)); prepareCityGeometry(line, WINDOWS); assert.deepEqual([...line.attributes.aLayer.array], L); OFF.pop();   // (a card's line in the table)
   const gpu = tile(Uint16Array.from(L)); prepareCityGeometry(gpu, {}); assert.deepEqual([...gpu.attributes.aLayer.array], L);   // (three's WebGPU path does not know the mark: city.js asks for nothing there)
   assert.match(readFileSync(new URL('../src/world-sf/city.js', import.meta.url), 'utf8'), /prepareCityGeometry\(mesh\.geometry, ctx\.renderer\?\.isWebGPURenderer \? \{\} : undefined\)/);
   const sf = tile(Float32Array.of(11.9995, 0.4632, 0, 0.5, 34, 1)), was = [...sf.attributes.uv2.array]; prepareCityGeometry(sf, WINDOWS); assert.deepEqual([...sf.attributes.aLayer.array], was);

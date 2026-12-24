@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { batchRigParts, rigBatchSupported } from '../src/core/rig-draw-batch.js';
+import { OFF } from '../src/core/switches.js';
 
 const make = (has = true) => ({ extensions: { has: (n) => has && n === 'WEBGL_multi_draw' }, info: { render: { frame: 0 } }, shadowMap: { enabled: true, render(f) { f(); } } });
 const gl = make();
 assert.equal(rigBatchSupported(gl, ''), true);
 assert.equal(rigBatchSupported(gl, '?acbatch=0'), false);
 assert.equal(rigBatchSupported(gl, '?off=parts'), false); assert.equal(rigBatchSupported(gl, '?off=lamps'), true);
+OFF.push({ gpu: /^/, off: ['parts'], why: 'test' }); assert.equal(rigBatchSupported(gl, ''), false, 'a line in the table turns it off'); assert.equal(rigBatchSupported(gl, '?off=none'), true); OFF.pop(); assert.equal(rigBatchSupported(gl, ''), true);
 assert.equal(rigBatchSupported(make(false), ''), false, 'no multi-draw: a draw per part as before');
 assert.equal(rigBatchSupported({ ...gl, isWebGPURenderer: true }, ''), false);
 assert.equal(rigBatchSupported(null, ''), false);

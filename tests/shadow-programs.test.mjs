@@ -88,6 +88,13 @@ const map = new THREE.Texture();
   check('an error stays one', await inTime(Promise.reject(new Error('lost')), 1e6).then(() => false, (e) => e.message === 'lost'));
   const text = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   check('the full aircraft, the marks of free flight and the tanker too', /compileAircraftViews\(up\.rig, \(\) => inTime\(compileAll\(/.test(text('app/main.js')) && /compile: \(obj\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /warm\(\(mesh\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /inTime\(compileAll\(renderer, object, camera, scene\)\), done\)/.test(text('refuel/kc135-rig.js')));
+  // (how long: until then the simple aircraft flies and nothing stands still, so on a slow card a short limit would make the first draw wait for the rest)
+  const app = text('app/main.js');
+  check('the full aircraft has five minutes, and comes after an error too', /inTime\(compileAll\(renderer, up\.rig\.object, camera, scene\), 300000\)\)\s*\.then\(\(\) => state\.world\?\.warm\?\.\(up\.rig\.object\)\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \{ up\.compiled = true;/.test(app));
+  check('its inner glass too, and both are waited for', /inTime\(renderer\.compileAsync\(mesh, camera, scene\), 300000\)/.test(app) && /return glass \? Promise\.all\(\[all, glass\]\) : all;/.test(app));
+  check('the marks have the usual half minute', /compile: \(obj\) => inTime\(renderer\.compileAsync\(obj, camera, scene\)\),/.test(app));
+  check('an error does not stop the tanker\'s row', /p\.then\(next, next\)/.test(text('refuel/kc135-rig.js')));
+  check('programs that are ready are used beside the flight, once a second', /ctx\.playable && queue && \(sweepIn -= dt\) <= 0\) \{[^}]*sweepIn = 1;\s*queue\.sweep\(\);/.test(text('world-sf/index.js')));
   check('all that comes in flight waits so', /inTime\(compileAll\(renderer, obj, camera, scene\)\)\.then\(\(\) => queue\.warm\(obj, soon\)\)/.test(readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 }
 process.exit(failed ? 1 : 0);

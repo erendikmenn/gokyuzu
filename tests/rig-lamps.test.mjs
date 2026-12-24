@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { batchLamps, patchSprite } from '../src/core/rig-lamps.js';
+import { OFF } from '../src/core/switches.js';
 
 const p = patchSprite(THREE.ShaderLib.sprite.vertexShader, THREE.ShaderLib.sprite.fragmentShader);
 assert.ok(p, "three's sprite shader is as it was"); assert.ok(!/\bcenter\b|modelMatrix\[/.test(p.vertex) && !/\bdiffuse\b|\bopacity\b/.test(p.fragment) && /vLamp/.test(p.fragment));
@@ -39,4 +40,5 @@ d.castShadow = true; assert.equal(d.castShadow, false);
 
 let q = 'medium'; const s = rig(), es = batchLamps(s.root, renderer, () => q === 'medium', ''); q = 'high'; assert.deepEqual(draw(s, es)[1], [], 'the preset changed: as before'); assert.equal(draw(s, es)[0].length, 6);
 assert.equal(batchLamps(rig().root, renderer, () => false, '').length, 0); assert.equal(batchLamps(rig().root, renderer, () => true, '?lamps=0').length, 0); assert.equal(batchLamps(rig().root, renderer, () => true, '?off=lamps').length, 0); assert.ok(batchLamps(rig().root, renderer, () => true, '?off=parts').length); assert.equal(batchLamps(rig().root, { ...renderer, isWebGPURenderer: true }, () => true, '').length, 0);
+OFF.push({ gpu: /^/, off: ['lamps'], why: 'test' }); assert.equal(batchLamps(rig().root, renderer, () => true, '').length, 0, 'a line in the table turns it off'); OFF.pop(); assert.ok(batchLamps(rig().root, renderer, () => true, '').length);
 console.log('PASS rig lamps: one draw, same places, sizes and colours, no upload while they stand still');
