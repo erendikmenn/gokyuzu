@@ -6,6 +6,9 @@ import { Euler, Vector3 } from 'three';
 import { createAir } from '../src/missions/systems/air/index.js';
 import { Craft } from '../src/missions/systems/air/craft.js';
 import { createCombat, objectives as TYPES } from '../src/missions/systems/combat/index.js';
+import { createEncounter, SHOT } from '../src/missions/systems/combat/encounter.js';
+import { fighter } from '../src/missions/systems/combat/fighters.js';
+import { level } from '../src/missions/systems/air/pilots.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { buildMission, useRunways } from '../src/missions/tr/catalog.js';
 import { KT, DEG, dirOf } from '../src/missions/util.js';
@@ -68,6 +71,19 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
   a.will = 0; a.stage = 'waver'; a.spent = a.came = true;
   T.run(1, () => { T.apart(); put(b.craft, K.x + K.r + 7000, 5000, K.z, 90); put(T.c, b.craft.pos.x - 20000, 5000, K.z, 0); put(a.craft, T.c.pos.x, 5000, K.z - 3000, 0); });
   check('the pointer shows him, not the one on his way out', T.sys.focus === b.craft.pos && !T.lost(), T.lost());
+}
+{ // "Sağa kırdı" / "Sola kırdı": he goes the way the radio says, with somebody dead astern too
+  const wrap = (d) => ((d % 360) + 540) % 360 - 180;
+  for (const off of [0, 5, 15]) { let right = 0, wrong = 0;
+    for (let k = 0; k < 160; k++) {
+      const s = k % 2 ? 1 : -1, a = off * s * DEG, air = createAir({}), enc = createEncounter({ area: { x: 0, z: 0, r: 60000 }, rule: { ...SHOT } });
+      const foe = enc.add({ id: 'foe', side: 'red', craft: air.spawn({ id: `f${k}`, type: 'f16', paint: 'tr', x: 0, y: 6000, z: 0, hdg: 0, kt: 360 }) }), me = enc.add({ id: 'me', side: 'tr', craft: air.spawn({ id: `m${k}`, type: 'f16', paint: 'tr', x: Math.sin(a) * 1600, y: 6000, z: Math.cos(a) * 1600, hdg: 0, kt: 360 }) });
+      foe.craft.brain = fighter(foe, enc, { level: 'kirmizi' }); me.craft.brain = level({ hdg: -off * s, alt: 6000, kt: 360 }); let said = '', from = 0, at = 0;
+      for (let t = 0; t < 8; t += 1 / 60) { air.step(1 / 60); enc.step(1 / 60); if (!said && foe.move) { said = foe.move; from = foe.craft.hdg; at = t; } if (said && (t > at + 2 || foe.move !== said)) break; }
+      const d = wrap(foe.craft.hdg - from); if (!/^(sag|sol)$/.test(said) || foe.move !== said || Math.abs(d) < 5) continue; if (Math.sign(d) === (said === 'sag' ? 1 : -1)) right++; else wrong++;
+    }
+    check(`${off}° off his tail: he breaks the way the radio says`, right > 20 && !wrong, `${right} right, ${wrong} wrong`);
+  }
 }
 { // one opponent has been driven out: time to turn round before anybody calls him back
   const T = stage(DOG).run(2), r = T.unit('r1'), A = T.A; r.will = 0; r.stage = 'waver'; r.spent = r.came = true;
