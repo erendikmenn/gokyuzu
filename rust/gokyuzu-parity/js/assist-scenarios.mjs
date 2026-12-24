@@ -287,6 +287,15 @@ export const FW_ASSIST = {
         if (go && !up && f.agl > 60) { up = true; r.command('gear'); }
       });
     }
+    // the autopilot switched on high up, once the approach has put the speedbrake out: it comes in, no gear, no flaps
+    r.reset({ x: 0, z: 13700, heading: 0, altitude: ELEV + 2600, speed: 300 * KT }, { approach: false, gearDown: false, flapIndex: 0 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(20, inp, (t, f) => { if (f.speedbrake > 0.05) return false; });
+    r.command('autopilot');
+    r.fly(90, inp);
   },
   // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
   // short push of the stick on the way; the engines dying on a running approach; without the button (glide to the ground);

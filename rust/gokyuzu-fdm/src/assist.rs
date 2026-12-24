@@ -1023,6 +1023,11 @@ impl FwAssist {
         self.at.tgt = clamp(tgt, or(v.vls, 50.0) + 2.0 * KT, nn(self.spec.vmo, 300.0) - 10.0 * KT);
         // configuration
         let d_thr = if a.own { m::max2(g.dist_threshold, m::abs(g.lateral) - OWN_BESIDE) } else { g.dist_threshold };
+        // with the autopilot on: no speedbrake, gear and flaps only where it can still take the glide path (assist.js)
+        if m.autopilot.on {
+            if a.sb { a.sb = false; if m.sys.speedbrake_cmd { m.command(Action::Speedbrake); } }
+            if m.pos.y - g.gs_alt > 1000.0 { return; }
+        }
         if !m.sys.gear_handle_down && !a.gear_set && (a.stage == Stage::Final || d_thr < 8000.0) && d_thr < 12000.0 && m.ias < (vle999 - 5.0 * KT) {
             a.gear_set = true; m.command(Action::Gear); Self::emit(m, AssistEv::Gear, &[1.0]);
         }
@@ -1038,7 +1043,7 @@ impl FwAssist {
                 }
             }
         }
-        if !a.sb && !m.sys.speedbrake_cmd && m.ias > self.at.tgt + 20.0 * KT && m.agl > 150.0 { a.sb = true; m.command(Action::Speedbrake); Self::emit(m, AssistEv::Speedbrake, &[1.0]); }
+        if !m.autopilot.on && !a.sb && !m.sys.speedbrake_cmd && m.ias > self.at.tgt + 20.0 * KT && m.agl > 150.0 { a.sb = true; m.command(Action::Speedbrake); Self::emit(m, AssistEv::Speedbrake, &[1.0]); }
         else if a.sb && m.sys.speedbrake_cmd && (m.ias < self.at.tgt + 5.0 * KT || m.agl < 150.0) { a.sb = false; m.command(Action::Speedbrake); }
     }
 

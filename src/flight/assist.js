@@ -964,6 +964,12 @@ class FixedWingAssist {
     this.at.tgt = clamp(tgt, (v.vls || 50) + 2 * KT, (m.spec.limits.vmo ?? 300) - 10 * KT);
     // configuration: gear, flaps (one detent at a time, below the next VFE), speedbrake when too fast
     const dThr = a.own ? Math.max(g.distThreshold, Math.abs(g.lateral) - OWN.beside) : g.distThreshold;   // (abeam of a far field is not close to it)
+    // with the autopilot on, at its own height and speed: no speedbrake for its thrust to work against (it never came in again), and no gear
+    // or flaps far above the glide path (nearer they start its own approach)
+    if (m.autopilot.on) {
+      if (a.sb) { a.sb = false; if (sys.speedbrakeCmd) m.command('speedbrake'); }
+      if (m._pos.y - g.gsAlt > 1000) return;
+    }
     if (!sys.gearHandleDown && !a.gearSet && (a.stage === 'final' || dThr < 8000) && dThr < 12000 && m.ias < ((m.spec.limits.vle ?? 999) - 5 * KT)) {
       a.gearSet = true; m.command('gear'); this._emit('gear', { down: true });
     }
@@ -974,7 +980,7 @@ class FixedWingAssist {
         if (m.ias < vfeNext - 6 * KT) { m.command('flapsDown'); a.cfgT = 3; this._emit('flaps', { label: det[k + 1].label }); }
       }
     }
-    if (!a.sb && !sys.speedbrakeCmd && m.ias > this.at.tgt + 20 * KT && m.agl > 150) { a.sb = true; m.command('speedbrake'); this._emit('speedbrake', { on: true }); }
+    if (!m.autopilot.on && !a.sb && !sys.speedbrakeCmd && m.ias > this.at.tgt + 20 * KT && m.agl > 150) { a.sb = true; m.command('speedbrake'); this._emit('speedbrake', { on: true }); }
     else if (a.sb && sys.speedbrakeCmd && (m.ias < this.at.tgt + 5 * KT || m.agl < 150)) { a.sb = false; m.command('speedbrake'); }
   }
 

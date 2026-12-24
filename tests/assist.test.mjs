@@ -572,6 +572,24 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     }
     check(`Go-around on the final (${FIXED.length} types, from 120, 30 and 12 m; power and the nose up, or the gear raised): no touch, no approach and no gear again; the lever alone lands on`, !bad.length, bad.join('; '));
   }
+  // the autopilot switched on during an approach, high up: at its own height and speed, so the speedbrake comes in, and no gear and no flaps go down
+  {
+    const bad = [];
+    for (const id of ['a320neo', 'b737', 'f16']) {
+      const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 14000, f = model(id), kb = keyboard(); globalThis.__game = { flight: f };
+      f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: 2600, speed: 300 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+      f.setAssist(true); kb.input.setAircraft(f.spec); kb.input.setThrottle(f.pendingThrottle ?? 0.5); f.pendingThrottle = null;
+      let braked = false, on = null, brake = 0, conf = false, was = null;
+      for (let t = 0; t < 120 && !f.crashed; t += DT) {
+        if (Math.abs(t - 1) < DT / 2) f.assist.requestApproach(world);
+        if (on == null && f.sys.speedbrakeCmd) { braked = true; f.command('autopilot'); if (f.autopilot.on) { on = t; was = [f.sys.gearHandleDown, f.sys.flapIndex]; } }
+        kb.input.update(DT); f.step(DT, kb.input.state, world);
+        if (on != null && t > on + 0.5) { brake += f.sys.speedbrakeCmd ? DT : 0; conf = conf || f.sys.gearHandleDown !== was[0] || f.sys.flapIndex !== was[1]; }
+      }
+      if (!braked || on == null || f.crashed || brake > 0 || conf) bad.push(`${id}: speedbrake first ${braked}, autopilot ${on != null}, brake out ${brake.toFixed(0)} s, gear or flaps moved ${conf}`);
+    }
+    check('The autopilot switched on high up during an approach: the speedbrake comes in, the gear and the flaps stay as they are', !bad.length, bad.join('; '));
+  }
   // the ✕ ("İnişi bırak") on a final with the gear down stays cancelled
   {
     const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 9000;
