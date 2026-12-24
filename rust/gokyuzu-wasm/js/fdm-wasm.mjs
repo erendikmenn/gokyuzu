@@ -124,7 +124,7 @@ export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_
 export const EVENT_TYPES = [null, 'warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'afcs', 'assist'];
 /** 'assist' events: code → e.type (events.rs ASSIST_EV_NAMES); assist.rs readout enums → assist.js strings. */
 export const ASSIST_EVENTS = ['power', 'overspeed', 'pullUp', 'gear', 'flaps', 'speedbrake', 'atOff', 'approach', 'noRunway', 'goAround',
-  'landed', 'hover', 'rotate', 'takeoffPower', 'water', 'obstacle', 'forward'];
+  'landed', 'hover', 'rotate', 'takeoffPower', 'water', 'obstacle', 'forward', 'powerCut'];
 export const ASSIST_PHASES = ['ground', 'takeoff', 'initial', 'flight', 'rollout', 'lift', 'hover'];
 export const ASSIST_CUES = ['', 'thr', 'rotate', 'gearUp', 'approach', 'lift'];
 export const ASSIST_PROTS = ['', 'stall', 'overspeed', 'pullUp', 'terrain', 'sink', 'bank', 'pitch'];

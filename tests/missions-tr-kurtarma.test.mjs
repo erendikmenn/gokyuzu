@@ -288,10 +288,10 @@ for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-ara
   const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
     const R = rt.systems.rescue; if (!start) start = f.mass;
     if (t > 1 && !before) { if (R.tank && R.tank.litres > 0) R.drop(); else { if (!R.tank) R.take(1); before = -1; } }
-    if (before) { before = f.mass; inp.pitch = -1; inp.throttle = 0; }
+    if (before) { if (!f.crashed) before = f.mass; if (f.assist?.on) f.setAssist(false); inp.pitch = -1; inp.throttle = 0; }   // (assisted it stays 5 m above the sea at 156 kt)
   } });
   const base = buildMission(id).rescue.base; r.rt.update(0); const after = r.f.mass; r.rt.resetFlight(); const again = r.f.mass, R = r.rt.systems.rescue;
-  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg`);
+  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && /^Kaza/.test(r.result.reason) && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg, ${r.result.reason}`);
 }
 
 // ---- the flights

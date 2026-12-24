@@ -19,6 +19,7 @@ import { createObjective } from './objectives.js';
 import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight, propsArmed, resetMarkers } from './util.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { landingTarget } from './wanted.js';
+import { createEdgeWatch } from './edge.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
@@ -53,7 +54,7 @@ export function createMissionRuntime(plan, ctx) {
   // missions around the Golden Gate / the Bay need the targets in sight: the drifting fog bank can swallow the bridge
   if (world.environment && world.environment.setFogBank) world.environment.setFogBank(mission.def.fogBank !== false);
   const env = {
-    ends, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
+    ends, bounds, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
     spanAt: world.getObstacleSpan ? (x, z, out) => world.getObstacleSpan(x, z, out || spanScratch) : null,
   };
   const extraTypes = objectiveTypes(plan.systems);
@@ -83,6 +84,7 @@ export function createMissionRuntime(plan, ctx) {
   // per-frame flight sample (reused; objectives read it)
   const s = { t: 0, dt: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, agl: 0, ias: 0, gs: 0, vs: 0, hdg: 0, pitch: 0, roll: 0, onGround: true, first: true };
   const lastAir = { vs: 0, pitch: 0, roll: 0, ias: 0, gear: 0, flaps: 0 };
+  const edge = createEdgeWatch(bounds, cat);
   let phase = 'brief';        // brief | run | ending | result
   let cur = 0, endT = 0, result = null, failures = [], started = false, holdAudio = false, uiT = 0, runs = 0, gearT = 0, gearHinted = false;
   let assistRun = false;      // the assisted-flight layer was on at some moment of this run (its result goes to the "Destekli" lists)
@@ -174,7 +176,7 @@ export function createMissionRuntime(plan, ctx) {
   function resetMission() {
     for (const o of objectives) o.start();
     for (const o of objectives) if (o.def.type === 'gates' || o.def.type === 'orbit') o.orient(plan.start.x, plan.start.z);
-    cur = 0; s.t = 0; s.first = true; endT = 0; result = null; gearT = 0; gearHinted = false; assistRun = false;
+    cur = 0; s.t = 0; s.first = true; endT = 0; result = null; gearT = 0; gearHinted = false; assistRun = false; edge.reset();
     scheduleFailures();
     showMarkers();
     if (ctx.landing) ctx.landing.reset();
@@ -407,6 +409,7 @@ export function createMissionRuntime(plan, ctx) {
           else if (f.ditched) finish(false, 'Suya indin', 'water');
           else if (s.x < bounds.minX || s.x > bounds.maxX || s.z < bounds.minZ || s.z > bounds.maxZ) finish(false, 'Görev alanının dışına çıktın', 'bounds');
           else if (mission.limit && s.t > mission.limit) finish(false, 'Süre doldu', 'time');
+          else if (edge.step(s, dt, objectives[cur]?.target) && !env.sys.border?.turn) ui.flash('Görev alanı bitiyor: geri dön', 'warn');
         }
       } else if (phase === 'ending' && !paused) {
         s.t += 0;   // the clock stops at the finish
