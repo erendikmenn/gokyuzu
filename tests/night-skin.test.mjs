@@ -85,11 +85,23 @@ for (const type of Object.keys(TYPES)) {
     fly(false, false, 60); const [skin] = coated(o, OF(type)), sh = compiled(skin), plain = compiled(nightCoat(new THREE.MeshStandardMaterial())).uniforms.uNightGround.value, below = sh.uniforms.uNightGround.value, up = () => below.x - plain.x, { look = {} } = TYPES[type].NIGHT_SKIN, full = FIELD.ground[0] * (look.field ?? 1);
     assert.notEqual(below, plain, 'its own: parked aircraft and the tanker do not change when the player lands'); assert.deepEqual(below.toArray(), plain.toArray(), 'in the air: the air alone');
     fly(true, false); assert.ok(up() > 0 && up() < full / 5, 'it comes in over a second and a half, no step at touchdown'); fly(true, false, 30); assert.ok(Math.abs(up() - full) < 1e-6);
-    const { uBeam } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeam\.w > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); if (jet) assert.equal(uBeam.value.w, 0, 'the lamp is off');
-    fly(true, true, 5); if (jet) { const cam = new THREE.PerspectiveCamera(); cam.position.set(-9, 3, -14).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); const w = uBeam.value.w, b = o.worldToLocal(new THREE.Vector3(...uBeam.value.toArray()).applyMatrix4(cam.matrixWorld)); b.w = w; assert.ok(b.w > FIELD.beam * .5 && b.w < FIELD.beam * 1.2); assert.ok(Math.abs(b.x) < 1e-6); assert.ok(b.y < 0 && b.z < -8 && b.z > -20, `ahead of the nose wheel, on the ground: ${b.toArray()}`); }
-    fly(false, true, 40); assert.equal(up(), 0); if (jet) assert.equal(uBeam.value.w, 0, 'the beam of an approach is not on the pavement yet');
+    const { uBeam, uBeamOn } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeamOn > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); if (jet) assert.equal(uBeamOn.value, 0, 'the lamp is off');
+    fly(true, true, 5); if (jet) for (const eye of [[-9, 3, -14], [6, 2, 15]]) {      // (the ramp as a pixel reads it, from two places)
+      const cam = new THREE.PerspectiveCamera(); cam.position.set(...eye).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); assert.ok(uBeamOn.value > FIELD.beam * .5 && uBeamOn.value < FIELD.beam * 1.2);
+      const spot = o.getObjectByProperty('isSpotLight', true), nose = o.worldToLocal(spot.getWorldPosition(new THREE.Vector3())).z - FIELD.ahead, b = uBeam.value, k = (x, y, z) => { const v = new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse).negate(); return (b.x * v.x + b.y * v.y + b.z * v.z + b.w) ** 2 * below.x / uBeamOn.value; };
+      assert.ok(nose < -3 && nose > -13, `at the nose: ${nose}`); assert.ok(Math.abs(k(0, 0, nose) - 1) < 1e-6 && Math.abs(k(2, 1, nose) - 1) < 1e-6 && Math.abs(k(-1, 0, nose + FIELD.reach)) < 1e-6); }
+    fly(false, true, 40); assert.equal(up(), 0); if (jet) assert.equal(uBeamOn.value, 0, 'the beam of an approach is not on the pavement yet');
   });
 }
+
+test('the light of the pavement is there in the first picture on the ground, and it leaves the side away from the moon darker than the other', () => {
+  const start = (down) => { const o = new THREE.Group(), m = new THREE.MeshStandardMaterial({ name: 'skin' }), spot = new THREE.SpotLight(0xffffff, FIELD.taxi); spot.position.set(0, -1, -8); o.add(new THREE.Mesh(new THREE.BoxGeometry(), m), spot);
+    const run = nightSkin(o, nf5.NIGHT_SKIN); o.updateMatrixWorld(true); run(true, 0, .016, 0, down); const u = compiled(m).uniforms; return { u, own: u.uNightGround.value.x - compiled(nightCoat(new THREE.MeshStandardMaterial())).uniforms.uNightGround.value.x }; };
+  const there = start(true), up = start(false); assert.ok(Math.abs(there.own - FIELD.ground[0]) < 1e-9); assert.ok(Math.abs(there.u.uBeamOn.value - FIELD.beam) < 1e-9); assert.equal(up.own, 0); assert.equal(up.u.uBeamOn.value, 0);
+  // a flank in open country (what looks at the moon takes .83 of the sky's light, the other .17): brighter than before, and still the darker one
+  const side = (k, i) => k * AIR.sky[i] + (1 - k) * (AIR.dark[i] + FIELD.ground[i]), before = .17 * AIR.sky[0] + .83 * AIR.dark[0]; assert.ok(side(.17, 0) > 1.8 * before && side(.17, 0) < .95 * side(.83, 0), `${before} ${side(.17, 0)} ${side(.83, 0)}`);
+  assert.ok(FIELD.beam > .04 && FIELD.beam < .15 && FIELD.ground[0] >= FIELD.ground[2], 'a glow at the nose, not a lamp; pavement is no bluer than the sky');
+});
 
 test('main asks for it on night pages alone', () => {
   const calls = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8').split('\n').filter((l) => l.includes('nightLamps'));
@@ -153,7 +165,7 @@ test('an airliner: the fuselage does not pay for lamps that do not reach it, eac
 
 test('the city does not shine into the cockpit: posts, sill and mirrors around the pilot stay dark, nothing from outside changes', () => {
   const f = compiled(nightCoat(new THREE.MeshStandardMaterial())).fragmentShader, [, a, b] = f.match(/clamp\( ([\d.]+) \* dot\( vViewPosition, vViewPosition \) - ([\d.]+), 0\.0, 1\.0 \)/), k = (d) => Math.min(1, Math.max(0, a * d * d - b));
-  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1); const o = new THREE.Group(), own = new THREE.MeshStandardMaterial({ name: 'skin' }); o.add(new THREE.Mesh(new THREE.BoxGeometry(), own), new THREE.SpotLight()); nightSkin(o, nf5.NIGHT_SKIN); assert.ok(compiled(own).fragmentShader.split('if ( uBeam.w')[1].includes(`clamp( ${a} * dot( vViewPosition, vViewPosition ) - ${b}, 0.0, 1.0 )`), 'nor does the light of its own beam'); const at = (x) => f.indexOf(x); assert.ok(at('float nightN') < at('nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN )') && at('( uNightView.x * nightN )') > 0, 'all of it');
+  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1);
 });
 
 test('bare metal shows less of the air where its type asks for it: the F-4 has its nozzles in the material of its paint', () => {
