@@ -30,7 +30,8 @@ const shown = (root, fn) => { if (!root.visible) return; if ((root.isMesh || roo
 
 const path = (o) => { const a = []; for (let p = o; p && a.length < 4; p = p.parent) if (p.name) a.unshift(p.name); return `${a.join('/')}${o.name ? '' : `/${o.type}`}${o.isInstancedMesh ? ` x${o.count}` : ''}${o.userData.lodDist ? ` lod ${o.userData.lodDist}` : ''}`; };
 const { createAirports } = await import('../src/world-sf/airports.js');
-async function approach(site, night, from) {
+const waits = [], timer = globalThis.setTimeout;
+async function approach(site, night, from, never = false) {
   const [icao, map = 'tr'] = site.split('/').reverse(); dir = new URL(`../assets/${map}/airports/`, import.meta.url);
   const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), held = [], asked = new Set(); let free = false, most = 0;
   const camera = new THREE.PerspectiveCamera(60, 1.6, 1, 80000), place = (d) => { camera.position.set(ox - d, 600, oz); camera.lookAt(ox, 0, oz); camera.updateMatrixWorld(true); };
@@ -49,6 +50,14 @@ async function approach(site, night, from) {
   await seconds(1); layer.update(0.6, camera); let there = 0; layer.object.traverse((o) => { if (o.name === `airport-${icao}`) there++; });
   assert.equal(there, 0, `${icao}: the field is in the scene while its programs are still being linked`);
   assert.ok(held.length > 4 && most < 9, `${icao}: its programs are not asked for all in one frame (${held.length} parts, ${most} at most)`);
+  if (never) {   // the card says of no program that it is ready
+    assert.equal(waits.length, 1, `${icao}: one limit on the wait`);
+    waits.pop()();
+    for (let k = 0; k < 400 && !layer.airports.length; k++) { layer.update(0.6, camera); await seconds(0.05); }
+    assert.equal(layer.airports.length, 1, `${icao}: the field never comes when a program never gets ready`);
+    console.log(`PASS ${icao}: comes after half a minute when its programs never get ready`);
+    return;
+  }
   free = true; for (const go of held) go();
   for (let k = 0; k < 4000 && !layer.airports.length; k++) { layer.update(0.6, camera); look(from); await seconds(0.05); }
   for (let d = from; d > -3000; d -= 150) { place(Math.abs(d) < 1 ? 1 : d); layer.update(0.6, camera); look(d); await seconds(0.05); }
@@ -59,4 +68,6 @@ async function approach(site, night, from) {
 }
 // (43 km: the way there in flight. 20 km: a start, or a jump, with the field already in the picture)
 for (const icao of process.argv[2] ? process.argv.slice(2) : ['LTCE', 'LTFO', 'LTAC']) for (const [night, from] of [[false, 43000], [true, 43000], [false, 20000]]) await approach(icao, night, from);
+globalThis.setTimeout = (f, ms, ...a) => (ms === 30000 ? (waits.push(f), 0) : timer(f, ms, ...a));
+await approach(process.argv[2] || 'LTCE', false, 43000, true);
 process.exit(0);
