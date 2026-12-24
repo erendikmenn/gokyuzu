@@ -103,6 +103,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     is("on Erzurum's, the route cleared", from(1758, 2, true), high); route.clear();
     is('low over high ground', from(1060, 60, false), low); route.clear(); is('high in the air: as high as now', from(3048, 2500, false), 10000); route.clear();
     if (ac !== 'uh60') { is('then a helicopter low over the sea: its own 500 ft', from(26, 20, false, 'uh60'), 500); route.clear(); }
+    from(6, 2, true); route.sequence(); route.setApproach(MAPS[0].ends[0], SPEC[ac].category); say(`${ac}: on the approach`, route.onApproach); is("its points flown, an approach on, one more over Erzurum's", from(1758, 2, true), high); route.clear();
     route.setDefaultAlt(2000 * FT); is("the player's own stays", from(1758, 2, true), 2000);
   }
   check('the altitude of a new route counts from the ground', !no.length, no.join(' · '));
