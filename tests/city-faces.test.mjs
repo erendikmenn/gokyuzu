@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -138,8 +139,20 @@ for (const map of ['sf', 'ist', 'tr']) {
 for (const map of ['sf', 'ist', 'tr']) {
   test(`nothing unseen stops an aircraft: ${map}`, { skip: skip(map, 'ist') || (fs.existsSync(path.join(ASSETS, map, 'landmarks')) ? false : 'the landmarks are not here') }, (t) => {
     const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/assets/city-ghosts.mjs'), '--map', map, '--assets', ASSETS, '--check'], { encoding: 'utf8', maxBuffer: 1 << 26 });
-    const lines = run.stdout.trim().split('\n'), found = lines.filter((l) => l.startsWith('invisible')).map((l) => l.slice(10));
+    const lines = run.stdout.trim().split('\n'), found = lines.filter((l) => /^(invisible|partly) /.test(l));
     t.diagnostic(lines.at(-1));
+    const looked = Number(/(\d+) rasters/.exec(lines.at(-1))?.[1]), count = (m) => JSON.parse(fs.readFileSync(path.join(city(m), 'index.json'), 'utf8')).obstacles.tiles.length;
+    assert.equal(looked, count(map) - (map === 'tr' ? count('ist') : 0), 'every raster was looked at');       // (Türkiye's index names İstanbul's too, looked at with İstanbul)
     assert.ok(run.status === 0, `${found.length} solids nobody draws: ${found.slice(0, 4).join('; ')} ${run.stderr.slice(-800)}`);
   });
 }
+
+test('without the near tiles nothing is called unseen', { skip: skip('sf') || (fs.existsSync(path.join(ASSETS, 'sf/landmarks')) ? false : 'the landmarks are not here') }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'city-ghosts-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'sf/city'), { recursive: true });
+    for (const f of ['landmarks', 'terrain', 'city/index.json', 'city/obst']) fs.symlinkSync(path.join(ASSETS, 'sf', f), path.join(dir, 'sf', f));
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/assets/city-ghosts.mjs'), '--map', 'sf', '--assets', dir, '--check'], { encoding: 'utf8' });
+    assert.equal(run.status, 2, run.stdout.slice(-300)); assert.match(run.stderr, /are not here/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

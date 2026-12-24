@@ -17,7 +17,7 @@ new OpenStreetMap / Overture download would change all 769 MB).
 
 Always reads the pristine tiles (--base) and writes only the tiles that change; a tile no rule touches any more gets its
 pristine copy back. So it can be run again after a rule changes; then run city_towers_ist.py on the result as well,
-node tools/assets/city-ghosts.mjs --map ist --take (solids nobody draws) and node tools/assets/city-leftovers.mjs --map ist (minarets beside a zone, bent buildings whose anchor lies outside their own outline). Prints and writes (--list) every changed file with its old and new size.
+node tools/assets/city-leftovers.mjs --map ist (minarets beside a zone, bent buildings whose anchor lies outside their own outline), and after it node tools/assets/city-ghosts.mjs --map ist --take (solids nobody draws any more). Prints and writes (--list) every changed file with its old and new size.
 """
 import argparse
 import filecmp
