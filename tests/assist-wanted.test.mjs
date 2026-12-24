@@ -195,6 +195,21 @@ for (const id of ['f16', 'a320neo']) {
   ok('a field 25 to 150 km to the side: one way in, no turning out and in again', !bad.length, bad.join('; ') || `${n} flights, at most ${worst.toFixed(0)} km more than the straight line`);
 }
 
+// ---- from far above: the height goes on a loop beside the final, not in a go-around over the runway (40 of 40 did that before) ----------
+{
+  const e = end('sf', 'KOAK 30'), bad = []; let n = 0, slowest = 0, furthest = 0;
+  for (const id of ['a320neo', 'f16']) for (const want of [null, ['KOAK 30']]) for (const [along, side, turn, high] of [[12, 0, 0, 6000], [9, 0, 0, 2500], [30, -8, 0.4, 9000], [-10, 6, 1.4, 4500]]) {
+    const runways = want ? MAPS.sf : { airports: [MAPS.sf.airports.find((a) => a.icao === 'KOAK')] }, world = flat('sf', { runways }), f = createFixedWingModel(SPECS[id], {}), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; let round = 0, far = 0, t = 0;
+    f.reset({ x: e.aimX - (e.dx * along + e.dz * side) * 1000, z: e.aimZ + (e.dx * side - e.dz * along) * 1000, heading: e.course + turn, altitude: high, speed: 250 * KT }, world, { gearDown: false, flapIndex: 0, approach: false });
+    f.setAssist(true); f.on('assist', (x) => { if (x.type === 'goAround') round++; }); f.step(1 / 60, inp, world); f.assist.requestApproach(world, want);
+    for (; t < 1500 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); far = Math.max(far, Math.hypot(f.position.x - e.x, f.position.z - e.z) / 1000); }
+    n++; slowest = Math.max(slowest, t); furthest = Math.max(furthest, far - Math.hypot(along, side));
+    if (f.crashed || !f.onGround || round || far > Math.max(24, Math.hypot(along, side) + 8)) bad.push(`${id} ${want ? 'mission, ' : ''}${along}/${side} km, ${high} m up: ${round} go-arounds, ${far.toFixed(0)} km from the field${f.crashed ? `, CRASHED ${f.crashReason}` : f.onGround ? '' : ', not down'}`);
+    f.dispose?.();
+  }
+  ok('from 2.5 to 9 km up: down without a go-around, near the field', !bad.length, bad.join('; ') || `${n} flights, ${slowest.toFixed(0)} s at most, at most ${furthest.toFixed(0)} km further out than they began`);
+}
+
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
   const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };
