@@ -612,7 +612,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // an airliner touching down with the lever still up, where the automatic thrust left it: the autobrake and the ground spoilers were switched off within
   // that frame in most landings (400 m more for the B737, 700 m for the A320), at 30 and at 60 frames a second
   {
-    const roll = (id, lever, hz, shift, { hyd = null, press = null } = {}) => {
+    const roll = (id, lever, hz, shift, { hyd = null, press = null, after = 0 } = {}) => {
       const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 4000 + shift, f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 };
       f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: rw.elevation + (dist + 300) * Math.tan(3 * DEG) }, world, { approach: true }); f.pendingThrottle = null;
       f.setAssist(true); st.throttle += 0.02; f.step(1 / hz, st, world); st.throttle = lever; f.step(1 / hz, st, world); f.assist.requestApproach(world);   // (the lever moved: the reset's own counts until then)
@@ -623,7 +623,9 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
         if (press) st.brake = down && t >= down + press[0] && t < down + press[1] ? 1 : 0;
         f.step(1 / hz, st, world); if (f.onGround) { down ||= t; s += f.groundSpeed / hz; if (t > down + 2 && f.groundSpeed > 30) { brake ||= !!f.autobrake; spoil = Math.max(spoil, f.spoilers ?? 1); } }
       }
-      return { s, stop: !f.crashed && down && f.groundSpeed < 1, brake, ok: !f.crashed && down && f.groundSpeed < 1 && brake && spoil > 0.5 };
+      const stop = !f.crashed && down && f.groundSpeed < 1; let moved = 0; st.brake = press && press[1] > 200 ? 1 : 0;
+      for (let t = 0; t < after; t += 1 / hz) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (t > 1) st.brake = 0; f.step(1 / hz, st, world); if (t > 2) moved += f.groundSpeed / hz; }
+      return { s, stop, brake, spoil, moved, ok: !f.crashed && down && f.groundSpeed < 1 && brake && spoil > 0.5 };
     };
     const bad = [], say = [];
     for (const id of ['a320neo', 'b737']) {
@@ -635,6 +637,13 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     // a short press of the brakes within the first second: the autobrake is the player's to switch off, wherever the lever was; the wheel brakes stop it
     const short = ['a320neo', 'b737'].flatMap((id) => [0.1, 0.9].flatMap((lever) => [30, 60].map((hz) => { const r = roll(id, lever, hz, 0, { press: [0.2, 0.6] }); return { ok: r.stop && !r.brake && r.s < 2200, say: `${id} lever ${lever}, ${hz} Hz: ${r.brake ? 'autobrake on' : 'off'}, ${r.s.toFixed(0)} m` }; })));
     check('… a short press of the brakes just after the touchdown switches the autobrake off, and it still stops', short.every((r) => r.ok), short.map((r) => r.say).join('; '));
+    // the brakes already held when the wheels touch: the spoilers come up all the same
+    const held = ['a320neo', 'b737'].flatMap((id) => [0.4, 0.9].map((lever) => { const r = roll(id, lever, 60, 0, { press: [-3, 2] }); return { ok: r.stop && r.spoil > 0.5, say: `${id} lever ${lever}: spoilers ${r.spoil.toFixed(1)}, ${r.s.toFixed(0)} m` }; }));
+    check('… and brakes held through the touchdown leave it its ground spoilers', held.every((r) => r.ok), held.map((r) => r.say).join('; '));
+    // stopped, it stays: the model releases the parking brake when a brake pedal is let go, the assist's own as well (a fighter was at 17 m/s a minute later)
+    const rest = Object.keys(SPECS).filter((id) => id !== 'uh60').flatMap((id) => [null, [0.2, 0.6], [2, 400]].map((press) => ({ id, press, r: roll(id, 0.1, 60, 0, { press, after: 20 }) })));
+    const off = rest.filter((x) => !x.r.stop || x.r.moved > 0.5);
+    check('Stopped after "İnişe geç" every aircraft stays where it is for 20 s: brakes untouched, pressed for a moment, held to the end and let go', rest.length >= 24 && !off.length, off.map((x) => `${x.id} ${x.press || 'no brakes'}: ${x.r.moved.toFixed(0)} m on`).join('; '));
     // the hydraulic system of the autobrake lost: the switch stays armed and brakes nothing; the assist does (4.9 to 8 km before)
     const dry = [['a320neo', 'G'], ['b737', 'B']].flatMap(([id, hyd]) => [0.1, 0.9].map((lever) => { const r = roll(id, lever, 60, 0, { hyd }); return { ok: r.stop && r.s < 2200, say: `${id} without ${hyd}, lever ${lever}: ${r.s.toFixed(0)} m` }; }));
     check('… and without the hydraulic system of the autobrake the wheel brakes stop it', dry.every((r) => r.ok), dry.map((r) => r.say).join('; '));
@@ -1353,6 +1362,15 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const twice = ['a320neo', 'b737'].map(secondTry);
   check('… and take-off power once more from standstill, with the dead engine: straight on, or stopped again', twice.every((r) => r.ok), twice.map((r) => r.say).join('; '));
+  // the key held down (or for a while): the lever climbs again each time the assist shuts it (nose wheel and brakes hold it now; it was 1.4 km beside the runway)
+  const pushed = (id, nose, secs) => {
+    const e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, told = { takeoffPower: 0, powerCut: 0 };
+    f.reset({ x: e.px + e.dx * 600, z: e.pz + e.dz * 600, heading: e.course + nose * DEG }, world, {}); f.setAssist(true); f.failures.inject('engine', { index: 0, restartable: false }); f.on('assist', (i) => { if (i.type in told) told[i.type]++; });
+    let off = 0; for (let i = 0; i < 40 * 60 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (i > 60 && i < 60 + secs * 60) st.throttle = Math.min(1, st.throttle + 0.45 / 60); f.step(1 / 60, st, world); off = Math.max(off, Math.abs(-(f.position.x - e.px) * e.dz + (f.position.z - e.pz) * e.dx)); }
+    return { ok: !f.crashed && f.groundSpeed < 0.5 && off < 15 && told.takeoffPower === 1 && told.powerCut === 1, say: `${id} ${nose}° ${secs} s: ${off.toFixed(0)} m, ${f.groundSpeed.toFixed(1)} m/s, told ${told.takeoffPower} + ${told.powerCut}` };
+  };
+  const lever = ['a320neo', 'b737'].flatMap((id) => [0, 6, -6].flatMap((nose) => [2, 9, 40].map((secs) => pushed(id, nose, secs))));
+  check('… with the throttle key held down too: it stops once, is told why once, and stands', lever.every((r) => r.ok), lever.filter((r) => !r.ok).map((r) => r.say).join('; ') || lever[0].say);
   const gusty = ['a320neo', 'b737'].flatMap((id) => [15, 25].map((kt) => runUp(id, 0, { wind: kt })));
   check('Take-off in a cross wind of 15 and 25 kt, hands off: an airliner stays near the centreline', gusty.every((r) => r.ok), say(gusty));
   // ---- a fighter on one engine, hands off after the button: it leans a little to fly straight (11 – 28 m beside the centreline without the

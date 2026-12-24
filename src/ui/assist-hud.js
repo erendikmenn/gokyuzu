@@ -308,6 +308,7 @@ const PROT = {
 };
 const MESSAGES = {
   takeoffPower: (e, heli) => (heli ? 'Destek: kolektif kaldırılıyor' : 'Destek: kalkış gücü verildi'),
+  powerCut: () => 'Tek motorla düz gitmiyor: destek gücü kesti, duruyor',
   rotate: () => 'Pist bitiyor: destek burnu kaldırdı',
   power: () => 'Hız düştü: destek gaz verdi, burnu indiriyor',
   overspeed: () => 'Aşırı hız: destek gazı azalttı',
@@ -315,7 +316,7 @@ const MESSAGES = {
   gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
   atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pist yetişmiyor: denize iniliyor, iniş takımını açma' : 'Yakında inilebilecek bir pist yok'),
+  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Piste ulaşılamıyor: denize iniliyor, iniş takımını açma' : 'Yakında inilebilecek bir pist yok'),
   goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',

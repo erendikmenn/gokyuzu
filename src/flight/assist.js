@@ -7,7 +7,7 @@
 //   a.cue, a.prot, a.app, a.at, a.phase     // read by the HUD guidance (src/ui/assist-hud.js); numbers / short codes
 //   flight.on('assist', (e) => …)           // e.type: 'power' | 'overspeed' | 'pullUp' | 'gear' | 'flaps' | 'speedbrake' |
 //                                           //   'atOff' | 'approach' | 'noRunway' | 'goAround' | 'landed' | 'hover' |
-//                                           //   'rotate' | 'takeoffPower' | 'water' | 'obstacle' | 'forward' (UI messages)
+//                                           //   'rotate' | 'takeoffPower' | 'powerCut' | 'water' | 'obstacle' | 'forward' (UI messages)
 //
 // The layer never changes the flight model's physics: it shapes the player's inputs before the model step and, in
 // flight, sends demands through the model's own flight-control path (the autopilot's apOut: load factor, roll rate and
@@ -215,7 +215,7 @@ class FixedWingAssist {
     this.nAlpha = 9; this.retard = false; this.power = null;
     this.airT = 0; this.gndT = 0; this.climbout = false; this.theta0 = 0;
     this.toSet = false; this.powerSet = false; this.overSet = false; this.pullSet = false; this.rotAuto = false;
-    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
+    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.cutT = 0; this.parked = false; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0; this.seaPsi = NaN; this.seaT = 0;
@@ -420,13 +420,18 @@ class FixedWingAssist {
       this.touchT += dt;
       if (gs < 1) {
         this.phase = 'ground';
-        if (lever < 0.08) m.sys.parkingBrake = true;          // stays put until the throttle moves (the model releases it)
+        if (lever < 0.08) m.sys.parkingBrake = this.parked = true;   // stays put until the throttle moves (the model releases it)
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
     } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead) {
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false; this.cutBack = false; this.satT = this.rudI = 0;   // (each roll its own: a second try too)
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1) this.phase = 'ground';
+    } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1 && !(this.cutT > 0)) {
+      this.phase = 'ground';
+      if (this.cutBack && lever < 0.08) m.sys.parkingBrake = this.parked = true;
+    }
+    // (a brake pedal let go releases the parking brake, and the model cannot tell the assist's from the player's: the aircraft rolled off again on its idle thrust)
+    if (this.parked) { if (m.sys.parkingBrake && lever < 0.08) m._lastBrakeIn = 0; else this.parked = false; }
     // ---- throttle: the first push goes to take-off power (once per roll)
     if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25) {
       this.toSet = true;
@@ -449,13 +454,18 @@ class FixedWingAssist {
             o.yaw = clamp(o.yaw + clamp(2 * e + this.rudI, -1, 1), -1, 1);
             // too slow for the rudder: all of it and still turning away. The power comes off (once), a pilot stops here too
             this.satT = this.phase === 'takeoff' && Math.abs(o.yaw) >= 1 && Math.abs(hdgE) > 3 && o.yaw * hdgE < 0 ? this.satT + dt : 0;
-            if (this.satT > 0.3 && !this.cutBack && lever > 0.1) { this.cutBack = true; m.pendingThrottle = 0; }
+            if (this.satT > 0.3 && !this.cutBack && lever > 0.1) { this.cutBack = true; this.cutT = 0.5; this._emit('powerCut'); }
           } else {
             const own = Math.abs(steer) > 0.3, k = own ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : own ? 0.12 : C.rud) : 0.4;   // (no engine: no nose-wheel steering)
             o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1, 1);
           }
         }
       }
+    }
+    // (cut: shut and braked until it stands and the lever has been let go. A key held down gave the power back, and the runway was left all the same)
+    if (this.cutBack && this.phase === 'takeoff') {
+      this.cutT = one && lever > this.lastLever ? 0.5 : this.cutT - dt;
+      if (one) { o.throttle = 0; if (lever > this.lastLever || lever > 0.1) m.pendingThrottle = 0; if (gs > 0.3 && o.brake < 0.6) o.brake = 0.6; }
     }
     // ---- rotation
     this.cue = '';
@@ -484,7 +494,7 @@ class FixedWingAssist {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
       // (the touchdown with the lever still up, as the automatic thrust left it, switched the autobrake and the ground spoilers off: both again, once it is at idle)
-      if (this.landedApp && this.cat === 'airliner' && this.touchT <= 1 && lever <= 0.2 && this.lastLever > 0.2 && o.brake <= 0.6) { m.sys.autobrake ||= m.spec.autobrake?.landing ?? 'MED'; m.sys.gsArmed = true; }
+      if (this.landedApp && this.cat === 'airliner' && this.touchT <= 1 && lever <= 0.2 && this.lastLever > 0.2) { if (o.brake <= 0.6) m.sys.autobrake ||= m.spec.autobrake?.landing ?? 'MED'; m.sys.gsArmed = true; }
       const advancing = lever > 0.6 && lever > this.lastLever;   // touch-and-go: the player's call
       if (advancing && !dead) this.phase = 'takeoff';
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)

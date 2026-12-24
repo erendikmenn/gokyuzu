@@ -137,6 +137,15 @@ export const FW_ASSIST = {
       inp.throttle = t < from || cut ? 0 : Math.min(1, inp.throttle + 0.02);
       inp.brake = cut ? 0.6 : 0;
     });
+    // … and with the throttle key held down, then let go: the lever climbs from wherever it was put
+    r.reset({ x: 0, z: -60, heading: 0.05 });
+    r.setAssist(true);
+    r.inject('engine', { index: 0 });
+    const key = input();
+    r.fly(30, key, (t, f, inp) => {
+      if (f.pendingThrottle != null) inp.throttle = f.pendingThrottle;
+      if (t > 1 && t < 20) inp.throttle = Math.min(1, inp.throttle + 0.0075);
+    });
   },
   // the landing on one engine: too high for the first final (go-around on the live engine alone), the second one in a cross wind;
   // and one engine failing on the way round
@@ -268,10 +277,10 @@ export const FW_ASSIST = {
     r.fly(400, inp, (t, f, inp) => { if (f.onGround && f.groundSpeed < 0.5) return false; });
   },
   // landings by "İnişe geç" with the lever left where it was: down, up (autobrake and ground spoilers back on), a short press of the brakes just after
-  // the touchdown (the autobrake off), and without the hydraulic system the autobrake needs
+  // the touchdown (the autobrake off), brakes held from before it until after the stop, and without the hydraulic system the autobrake needs; 8 s standing
   'assist-stop'(r, spec) {
     const d = 4300, sys = { a320neo: 'G', b737: 'B' }[spec.id];
-    for (const [lever, press, dry] of [[0.1, false, false], [0.9, false, false], [0.4, true, false], [0.6, false, true]]) {
+    for (const [lever, press, dry] of [[0.1, null, false], [0.9, null, false], [0.4, [0.2, 0.6], false], [0.7, [-3, 400], false], [0.6, null, true]]) {
       if (dry && !sys) continue;
       r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
       const inp = input({ throttle: lever + 0.02 });
@@ -280,12 +289,13 @@ export const FW_ASSIST = {
       inp.throttle = lever;
       if (dry) r.inject('hydraulic', { systems: sys });
       r.requestApproach();
-      let down = 0;
-      r.fly(160, inp, (t, f, inp) => {
+      let down = 0, stop = 0;
+      r.fly(180, inp, (t, f, inp) => {
         if (f.pendingThrottle != null) inp.throttle = f.pendingThrottle;
         if (f.onGround) down ||= t;
-        inp.brake = press && down && t > down + 0.2 && t < down + 0.6 ? 1 : 0;
-        if (down && f.groundSpeed < 0.5) return false;
+        if (down && f.groundSpeed < 0.5) stop ||= t;
+        inp.brake = press && (down ? t > down + press[0] : press[0] < 0 && f.agl < 12) && t < down + press[1] + (down ? 0 : 1000) && !(stop && t > stop + 2) ? 1 : 0;
+        if (stop && t > stop + 8) return false;   // (it stays there: the brakes let go too)
       });
     }
   },

@@ -31,12 +31,12 @@ pub enum Ev {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssistEv {
     Power = 0, Overspeed, PullUp, Gear, Flaps, Speedbrake, AtOff, Approach, NoRunway, GoAround, Landed, Hover, Rotate,
-    TakeoffPower, Water, Obstacle, Forward,
+    TakeoffPower, Water, Obstacle, Forward, PowerCut,
 }
 
 pub const ASSIST_EV_NAMES: &[&str] = &[
     "power", "overspeed", "pullUp", "gear", "flaps", "speedbrake", "atOff", "approach", "noRunway", "goAround", "landed",
-    "hover", "rotate", "takeoffPower", "water", "obstacle", "forward",
+    "hover", "rotate", "takeoffPower", "water", "obstacle", "forward", "powerCut",
 ];
 
 /// `'nav'` event types (`e.type`, fixedwing-autopilot.js): athr (`{ type: 'athr', on: false }`), end, hdg.
