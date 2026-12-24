@@ -22,6 +22,15 @@ export { nightPairError } from './night_pair.js';
 // (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
 const report = (state, w = 0, h = 0, rings = null) => { globalThis.__gkNightGround = { state, w, h, rings }; };
 
+/** The lamps on the ground at world x, z (linear, 0 on the sea and until the map is here): what lights an aircraft from below (src/aircraft/night-skin.js). */
+let lamps = null;
+export function groundLight(x, z) {
+  if (!lamps) return 0;
+  const { data, side, w, h, box } = lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
+  if (!(i >= 0 && j >= 0 && i < w && j < h)) return 0;
+  const o = (j * side + i) * 2, r = data[o] / 255, g = data[o + 1] / 255; return r * r + g * g;
+}
+
 /** Size and colour type from a PNG's first 26 bytes (signature + IHDR), or null when it is not a PNG. */
 export async function pngHeader(blob) {
   const b = new Uint8Array(await blob.slice(0, 26).arrayBuffer());
@@ -143,6 +152,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     if (meta.coast) coastRows(meta.coast).forEach((row, i) => u[3 + i].set(...row));
     if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated });
   }
+  lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box };
   shared.uNightTex.value = t;
   report('loaded', w, h, t.userData.rings || null);
   return t;
