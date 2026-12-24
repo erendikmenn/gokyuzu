@@ -104,7 +104,7 @@ else {
   const flown = (skill, { def = { type: 'climb', alt: 3000 }, app = null, approach = null } = {}) => {
     let heard = null, touched = 0, frames = [], t = 0; const none = () => null, target = { dispatchEvent: () => { touched++; } };
     const view = { position: { x: 0, y: 900, z: 0 }, velocity: { x: 0, y: 0, z: -120 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, ias: 120, throttle: 0.5, assist: { on: true, app } };
-    const rt = { phase: 'run', objective: { def, onLanding: (card) => { heard = card.runway; } }, update() {}, ui: {}, debug: () => ({ t }) }; rt.objectives = [rt.objective];
+    const rt = { phase: 'run', objective: { def, lands: def.type === 'land', onLanding: (card) => { heard = card.runway; } }, update() {}, ui: {}, debug: () => ({ t }) }; rt.objectives = [rt.objective];
     const page = { ...target, console, innerWidth: 1280, innerHeight: 720, performance: { now: () => t * 1000 }, requestAnimationFrame: (f) => frames.push(f), setInterval: none, clearInterval: none, addEventListener: none, navigator: {}, NodeFilter: { SHOW_TEXT: 4 }, document: { querySelector: none, querySelectorAll: () => [], body: { children: [] }, createRange: none, createTreeWalker: () => ({ nextNode: none }) },
       KeyboardEvent: class { constructor(type, o) { Object.assign(this, { type }, o); } }, __game: { def: { spec: { category: 'fighter' } }, input: { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5 } }, view, mission: rt, world: { ground: () => 0, getGroundHeight: () => 0 } } };
     page.window = page; runInNewContext(pilotScript({ dt: 0 }), page); page.__fly.start({ skill, hands: 'keys', seed: 1, ends: [], approach });

@@ -106,6 +106,7 @@ export async function flyMission(id, o) {
   let L;
   try {
     L = await openMission(id, o); const { page } = L;
+    R.build = await page.evaluate(() => fetch('build.json').then((r) => (r.ok ? r.json() : null)).then((b) => b?.commit || null).catch(() => null));      // (a site may be renewed between two flights)
     R.loadSec = L.loadSec; let s = await L.now(); R.brief = s.card; R.shots.push(await L.shot(`${name}-0-brief`));
     R.card0 = await page.evaluate(cardFit);
     if (o.device === 'phone') { if (!await turn(L, true)) R.turn = 'turned on its side, the telephone still asks to be turned'; R.shots.push(await L.shot(`${name}-0-turned`)); R.card0 = await page.evaluate(cardFit); }
@@ -118,7 +119,7 @@ export async function flyMission(id, o) {
     s = await untilCard(L, { limit, real: Math.max(1500, limit), each: async (s) => {
       if (s.phase !== 'run') return;
       for (const q of seen) if (!q.done && (q.at == null || q.at === s.cur) && (q.re ? q.re.test(s.said || '') : s.to != null && s.to < q.m)) { q.done = true; R.shots.push(await L.shot(`${name}-${q.as}`)); }
-      if (o.approach != null && !R.pressed && s.objective?.type === 'land' && !s.app && (!+o.approach || s.toAsked < o.approach * 1000)) {
+      if (o.approach != null && !R.pressed && s.lands && !s.app && (!+o.approach || s.toAsked < o.approach * 1000)) {
         const b = page.locator('.gka-btn.on', { hasText: 'İNİŞE GEÇ' }).first();
         if (await b.isVisible().catch(() => false)) { await b.click({ timeout: 3000 }).then(() => { R.pressed = { t: s.t, at: s.at, km: s.toAsked && Math.round(s.toAsked / 1000) }; }, () => {}); await sleep(400); R.shots.push(await L.shot(`${name}-2-approach`)); }
       }

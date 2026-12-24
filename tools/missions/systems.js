@@ -137,8 +137,9 @@ export function addSystems(P) {
   // too near the one on the ground: up again and down on the mark (it stands in the notes). st.beside: he comes down beside him on purpose (--do close)
   const tooNear = (T, w, o, dt) => {
     const d = o.def, st = T.st, top = Math.max(d.y, w.ground(d.x, d.z)); if (!d.man) return false;
-    if (o.close) { if (!st.again) T.notes.add(st.beside ? 'came down beside him, told to go up again' : 'came down too near him'); st.again = true; }
-    if (st.again && w.onGround && !o.close) return false;
+    const up = /: kalk/.test(o.progress || '');      // (as the strip says it, not by the mission's own notes)
+    if (up) { if (!st.again) T.notes.add(st.beside ? 'came down beside him, told to go up again' : 'came down too near him'); st.again = true; }
+    if (st.again && w.onGround && !up) return false;
     if (st.again) { if (w.onGround || w.y < top + 6 && T.near(w, d) > 6) T.heli(w, { to: d, max: 4, alt: top + 9, hdg: w.hdg }, dt); else T.setDown(w, d, d.y, dt); return true; }
     if (!st.beside || w.onGround || T.near(w, d) > 90) return false;
     const r = T.near(d, d.man) || 1; T.setDown(w, { x: d.man.x + (d.x - d.man.x) / r * 8, z: d.man.z + (d.z - d.man.z) / r * 8 }, d.y, dt); return true;
