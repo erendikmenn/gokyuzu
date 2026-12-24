@@ -155,7 +155,8 @@ registerPort('uh60-wash', (m) => {
     }).Else(() => {
     const n = sin(vUv.x.mul(4.3).add(vSeed)).mul(sin(vUv.y.mul(5.1).sub(vSeed.mul(1.3))))
       .add(sin(vUv.x.mul(9).sub(vUv.y.mul(7)).add(vSeed.mul(2.1))).mul(0.5));
-    const e = float(1).sub(smoothstep(0, 1, length(vUv).mul(n.mul(0.16).add(1))));
+    const e = float(1).sub(smoothstep(0, 1, length(vUv).mul(n.mul(0.16).add(1)))).toVar(), px = vUv.x.mul(0.5).add(0.5);
+    If(uRing.greaterThan(0.5), () => { e.mulAssign(smoothstep(0.16, 0.92, polar(px, vUv.y.mul(1.6).add(vSeed.mul(1.7)), float(4)).mul(0.55).add(polar(px, vUv.y.mul(4).add(vSeed.mul(3.1)), float(9)).mul(0.45)).add(e.mul(0.35)))); });
     const a = min(vA.mul(e).mul(n.mul(0.18).add(0.82)), 0.9).mul(clamp(vUp.mul(1.6), 0, 1));
     Discard(a.lessThan(0.004));
     out.assign(vec4(uCol.mul(uSun.mul(vUv.y.mul(uShade).add(0.3)).add(uAmb.mul(1.1))), a));

@@ -75,6 +75,7 @@ const FS = /* glsl */`
     float n = sin(vUv.x * 4.3 + vSeed) * sin(vUv.y * 5.1 - vSeed * 1.3) + 0.5 * sin(vUv.x * 9.0 - vUv.y * 7.0 + vSeed * 2.1);
     float d = length(vUv) * (1.0 + 0.16 * n);
     float e = 1.0 - smoothstep(0.0, 1.0, d);
+    if (uRing > 0.5) e *= smoothstep(0.16, 0.92, 0.55 * polar(vUv.x * 0.5 + 0.5, vUv.y * 1.6 + vSeed * 1.7, 4.0) + 0.45 * polar(vUv.x * 0.5 + 0.5, vUv.y * 4.0 + vSeed * 3.1, 9.0) + 0.35 * e);      // (spray is torn, a cloud of dust is round)
     float a = min(vA * e * (0.82 + 0.18 * n), 0.9) * clamp(vUp * 1.6, 0.0, 1.0);
     if (a < 0.004) discard;
     vec3 col = uCol * (uSun * (0.30 + uShade * vUv.y) + uAmb * 1.1);
@@ -90,7 +91,7 @@ const FS = /* glsl */`
 export const WASH_KINDS = {
   soil: { color: [0.52, 0.42, 0.29], amount: 1.7, big: 1.4, shade: 0.2, haze: 0.8 },
   paved: { color: [0.46, 0.45, 0.42], amount: 0.13 },
-  water: { color: [0.80, 0.86, 0.88], amount: 1.6, big: 1.5, shade: 0.13 },
+  water: { color: [0.80, 0.86, 0.88], amount: 1.6, big: 1.2, shade: 0.13 },
   snow: { color: [0.48, 0.54, 0.63], amount: 2.6, big: 1.7, shade: 0.28, pale: 0.75, haze: 0.85 },
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
