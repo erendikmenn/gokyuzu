@@ -18,6 +18,7 @@ import { loadMissionCatalog, AIRCRAFT_SHORT } from './catalog.js';
 import { createObjective } from './objectives.js';
 import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight, propsArmed, resetMarkers } from './util.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { landingTarget } from './wanted.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
@@ -415,6 +416,7 @@ export function createMissionRuntime(plan, ctx) {
         uiT = 0.1;
         ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f, turn: env.sys.border?.turn || 0 });
       }
+      landingTarget(objectives[cur], f.assist?.app, !!f.onGround);      // (the mark on the runway being flown to)
       const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;
       const seen = tg && (at.def.type === 'rock' || (mission.tribute && at.def.type === 'pass')) && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it; the strip keeps the way and the distance)
       if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, seen || env.sys.border?.turn ? null : tg, s);   // (told to turn away from the border: no mark that pulls towards it)

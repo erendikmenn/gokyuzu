@@ -18,6 +18,7 @@ import { explainCrash } from './hints.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { goToMenu } from '../core/leave.js';
 import { activeMap } from '../maps/index.js';
+import { wantedRunways } from '../missions/wanted.js';
 import { createMuteButton } from './settings-live.js';   // pause-screen speaker (settings.muted, the M key's switch)
 import { detectDevice } from '../core/gpu-device.js';
 
@@ -1251,13 +1252,15 @@ export function createHUD(container) {
   }
 
   // ---------- info panel ----------
-  function nearestAirport(world, p) {
+  /** (want: the field a mission's landing flies to, by its icao: the bug and the line show that one, not the nearest) */
+  function nearestAirport(world, p, want = '') {
     const rw = (world && world.runways) || shared.runways;
     if (!rw || !Array.isArray(rw.airports)) return null;
     let best = null, bd = Infinity;
     for (const a of rw.airports) {
       const c = a.center; if (!c) continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (a.icao === want) { bd = d; best = a; break; }
       if (d < bd) { bd = d; best = a; }
     }
     if (!best) return null;
@@ -1265,9 +1268,13 @@ export function createHUD(container) {
     return { icao: best.icao, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
   }
   let aptCache = null;
+  function landingField(f) {
+    const rw = f.assist?.app?.rw, r = rw && globalThis.__game?.mission;
+    return r && r.phase === 'run' && wantedRunways(r.objective)?.includes(rw.name) ? rw.airport : '';
+  }
   function updateInfo(f, world, shown = true) {
     const p = f.position;
-    aptCache = nearestAirport(world, p);               // (also the heading tape's airport bug)
+    aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
     if (!shown) return;                                 // info panel hidden (touch layout) or under the map
     const lms = world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : [];
     let lm = null, ld = Infinity;

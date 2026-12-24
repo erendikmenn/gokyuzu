@@ -152,7 +152,7 @@ await part('tr-anitkabir, nobody at the controls', async () => {
     const r = await flyMission(id, { world, secs: 330, pilot: (f, inp, rt, t) => {
       const off = ((Math.atan2(e.x - f.position.x, f.position.z - e.z) * 180 / Math.PI - f.heading + 540) % 360) - 180; inp.pitch = inp.roll = 0;
       if (!done && (key === 'gear' ? t > turn && Math.abs(off) < 8 : t > 5)) { done = true; if (key === 'button') f.assist.requestApproach(); else f.command('gear'); }
-      if (t > turn && !f.assist.approach && !f.onGround) inp.roll = clamp((clamp(off * 1.5, -28, 28) - f.roll) * 0.03, -0.5, 0.5);
+      if (t > turn && !f.assist.app && !f.onGround) inp.roll = clamp((clamp(off * 1.5, -28, 28) - f.roll) * 0.03, -0.5, 0.5);
     } });
     check(`${id}, ${who}`, r.result.ok && r.result.stars >= 2 && r.result.time < 200, brief(r));
   });
