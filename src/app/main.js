@@ -68,7 +68,7 @@ import { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } from
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
-import { setShadowRenderer } from '../core/shadow-proxy.js';
+import { copies as shadowCopies, setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
@@ -135,6 +135,7 @@ if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (th
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
+shadowCopies.whole = params.get('cast') !== '0' && !switchedOff('cast', detectDevice());   // (?cast=0: an aircraft's shadow copies number by number, as before)
 const lightsOnce = backend.isNode || params.get('once') === '0' || switchedOff('lights', detectDevice()) ? null : sendLightsOnce(renderer);   // (?once=0: three hands the lights over with every program change)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
 if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) textureEncoder(renderer, quality).catch(() => {});

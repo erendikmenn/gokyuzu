@@ -4,7 +4,7 @@
 // that is written when it has moved, and is drawn where its own frustum test (the phones' rule for the far cascade included) lets it. The parts
 // stay as they are for everybody else; in the shadow pass they say no.
 import * as THREE from 'three';
-import { casterPass, isGrouped, proxiesSupported, proxyCaster, proxyGeometry, shadowOnly, shadowSideOf } from './shadow-proxy.js';
+import { bakePositions, casterPass, copies, isGrouped, proxiesSupported, proxyCaster, proxyGeometry, shadowOnly, shadowSideOf } from './shadow-proxy.js';
 
 const FEW = 3;   // casters that are not worth a batch
 const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4();
@@ -20,6 +20,30 @@ function shownUnder(root, o, camera) {
   if (!o.castShadow || !o.visible || !(camera ? o.layers.test(camera.layers) : o.layers.mask !== 0)) return false;
   for (let p = o.parent; p !== root; p = p.parent) { if (!p) return null; if (!p.visible) return false; }
   return true;
+}
+
+/** Vertices and indices of `geos` together. */
+const sizeOf = (geos) => { let nV = 0, nI = 0; for (const { index, attributes: { position } } of geos) { nV += position.count; nI += index ? index.count : position.count; } return [nV, nI]; };
+/**
+ * The positions and indices of `geos` as the geometries 0, 1, 2 … of a new BatchedMesh, exactly as addGeometry would lay them down. That goes through
+ * three's accessors number by number and needs a copy of each geometry with floats in it first: 10 to 20 ms for an aircraft with its cockpit, all of
+ * it in the frame the cockpit arrives in. A part's bounding sphere is left to three, which works it out when somebody asks (nobody here does).
+ * (Written against three r187; the test holds it to three's own.)
+ */
+export function fillBatch(batch, geos) {
+  const [nV, nI] = sizeOf(geos), pos = new Float32Array(nV * 3), idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
+  let v0 = 0, i0 = 0;
+  for (const { index, attributes: { position } } of geos) {
+    const nv = position.count, n = index ? index.count : nv;
+    bakePositions(pos, v0, position);
+    if (index) { const A = index.array; for (let j = 0; j < n; j++) idx[i0 + j] = A[j] + v0; } else for (let j = 0; j < n; j++) idx[i0 + j] = v0 + j;
+    batch._geometryInfo.push({ vertexStart: v0, vertexCount: nv, reservedVertexCount: nv, indexStart: i0, indexCount: n, reservedIndexCount: n, start: i0, count: n, boundingBox: null, boundingSphere: null, active: true });
+    v0 += nv; i0 += n;
+  }
+  batch.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  batch.geometry.setIndex(new THREE.BufferAttribute(idx, 1));
+  batch._geometryInitialized = true; batch._visibilityChanged = true;
+  batch._geometryCount = geos.length; batch._nextVertexStart = v0; batch._nextIndexStart = i0;
 }
 
 /**
@@ -44,15 +68,13 @@ export function batchRigCasters(root, renderer = null) {
   const batches = [], undo = [];
   for (const [side, parts] of bySide) {
     if (parts.length < FEW) continue;
-    const geos = new Map();   // (wheels, doors: several parts with one geometry)
-    let nV = 0, nI = 0;
-    for (const o of parts) if (!geos.has(o.geometry)) { const g = proxyGeometry([o.geometry]); geos.set(o.geometry, g); nV += g.attributes.position.count; nI += g.index.count; }
-    const batch = new THREE.BatchedMesh(parts.length, nV, nI, null);
+    const geos = [...new Set(parts.map((o) => o.geometry))];   // (wheels, doors: several parts with one geometry)
+    const batch = new THREE.BatchedMesh(parts.length, ...sizeOf(geos), null);
     batch.sortObjects = false; batch.perObjectFrustumCulled = false;   // (each part's own test, below)
     batch.name = 'rig_shadow_batch';
     shadowOnly(batch, pass.renderer, side);
-    const ids = new Map();
-    for (const [g, copy] of geos) { ids.set(g, batch.addGeometry(copy)); copy.dispose(); }
+    const ids = new Map(geos.map((g, i) => [g, i]));
+    if (copies.whole) fillBatch(batch, geos); else for (const g of geos) { const copy = proxyGeometry([g]); ids.set(g, batch.addGeometry(copy)); copy.dispose(); }
     const at = parts.map((o) => { const i = batch.addInstance(ids.get(o.geometry)); batch.setMatrixAt(i, _m.multiplyMatrices(_inv, o.matrixWorld)); return i; });
     const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false), geo = parts.map((o) => o.geometry), made = geo.map(versionOf);
     let seen = -1;

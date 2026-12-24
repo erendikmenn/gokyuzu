@@ -115,6 +115,10 @@ export function proxiesSupported(renderer) {
   return !!r && !r.isWebGPURenderer && !!r.shadowMap;
 }
 
+/** An aircraft's shadow copies are written into their arrays at once; `whole` false (?cast=0): number by number through three's accessors, as until
+ *  24 December 2026. The arrays are the same ones to the last bit (tests/rig-shadow-batch.test.mjs). */
+export const copies = { whole: true };
+
 const IDENTITY = new THREE.Matrix4();
 /** The positions of attribute P times the matrix M (affine) into `out` (xyz, floats) from vertex v0 on. A bridge has 200,000:
  *  read from the array itself, vertex by vertex through three's accessors they took 35 ms. */
@@ -209,16 +213,18 @@ export function rigidShadowProxies(root, { moving = new Set(), toggles = new Set
     for (const all of bySide.values()) {
       const list = all.filter((o) => M.multiplyMatrices(inv, o.matrixWorld).determinant() > 0);
       if (list.length < 2) continue;
-      const geo = proxyGeometry(list.map((o) => o.geometry));
-      const pos = geo.attributes.position;
-      let v0 = 0;
-      for (const o of list) {
-        M.multiplyMatrices(inv, o.matrixWorld);
-        const P = o.geometry.attributes.position;
-        for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(M); pos.setXYZ(v0 + i, p.x, p.y, p.z); }
-        v0 += P.count;
+      const geo = proxyGeometry(list.map((o) => o.geometry), copies.whole ? list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)) : null);
+      if (!copies.whole) {
+        const pos = geo.attributes.position;
+        let v0 = 0;
+        for (const o of list) {
+          M.multiplyMatrices(inv, o.matrixWorld);
+          const P = o.geometry.attributes.position;
+          for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(M); pos.setXYZ(v0 + i, p.x, p.y, p.z); }
+          v0 += P.count;
+        }
+        geo.computeBoundingSphere();
       }
-      geo.computeBoundingSphere();
       const proxy = shadowProxy(r, geo, shadowSideOf(list[0].material));
       proxy.name = `${node.name || 'rig'}_shadow`;
       // all of the group's meshes casting and on screen (each up to the group's node): the proxy casts, they do not
