@@ -35,6 +35,16 @@ for (const id of (process.argv[2] || 'a320neo,b737,f16,f4,f22,f35,kaan,nf5,uh60'
     for (const [s, a] of fresh.entries()) assert.deepEqual(again[s], a, `${id}, seed ${seed}, ${start.altitude ? 'in the air' : 'on the ground'}: after ${s} s the restarted aircraft is not where a new one is`);
   }
 }
+// two states of the ground roll that random hands do not end in: the lever locked after the reversers are stowed with power on, and the brakes armed
+// for a rejected take-off. Neither is the next flight's.
+if (!process.argv[2]) for (const [what, before, after] of [
+  ['the lever locked by the reversers', (f, i, run) => { i.throttle = 0; run(1); f.command('reverser'); run(2); i.throttle = 0.6; run(1); f.command('reverser'); run(0.5); }, (f, i, run) => { i.throttle = 0.6; run(20); }],
+  ['the brakes armed for a rejected take-off', (f, i, run) => { i.throttle = 0.9; run(3); }, (f, i, run) => { i.throttle = 0.65; run(45); i.throttle = 0; run(6); }]]) {
+  const spec = (await import('../src/aircraft/a320neo/spec.js')).default, fly = (f, start, hands) => { f.reset(start, WORLD); f.setAssist(false); const i = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; f.pendingThrottle = null; hands(f, i, (s) => { for (let k = 0; k < s * 60; k++) f.step(1 / 60, i, WORLD); }); };
+  const flat = { x: 0, z: 0, heading: 1 }, used = createFixedWingModel(spec, { failureSeed: 7 }), fresh = createFixedWingModel(spec, { failureSeed: 7 });
+  fly(used, flat, before); if (process.env.GK_FDM !== 'wasm') assert.ok(used.sys.leverLock || used.sys.rtoArmed, `${what}: the last flight did not end so`);
+  fly(used, flat, after); fly(fresh, flat, after); assert.deepEqual(read(used), read(fresh), `${what} came along into the next flight`); assert.ok(fresh.groundSpeed > 10, `${what}: the flight after stood still`); count++;
+}
 // (the case that was wrong: an engine that had been relit seconds before was still catching up in the next flight)
 assert.ok(catching > 0 || process.env.GK_FDM === 'wasm' || process.argv[2], 'no flight ended with a relit engine: the test lost its case');
 console.log(`PASS a restarted aircraft flies as a new one: ${count} flights${catching ? `, ${catching} after a relit engine` : ''}`);

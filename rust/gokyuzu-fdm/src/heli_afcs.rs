@@ -482,7 +482,7 @@ impl Afcs {
                 if self.hdg_captured {
                     self.bank_by_pilot = false;   // levelled: from here on the bank is the hold's own (see helicopter-afcs.js)
                     let eh = wrap_pi(self.hdg_ref - s.psi);
-                    self.ph_trim_f = clamp(self.ph_trim_f + k::HDG_TRIM_I * eh * h * w_f, -12.0 * DEG, 12.0 * DEG);
+                    if m::abs(eh) < 6.0 * DEG { self.ph_trim_f = clamp(self.ph_trim_f + k::HDG_TRIM_I * eh * h * w_f, -12.0 * DEG, 12.0 * DEG); }   // (see helicopter-afcs.js)
                     target += clamp(k::HDG_BANK * eh, -k::MAX_HDG_BANK, k::MAX_HDG_BANK);
                 }
                 self.ph_ref = move_toward(self.ph_ref, target, 10.0 * DEG * h);

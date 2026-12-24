@@ -370,7 +370,7 @@ export class AFCS {
         if (this.hdgCaptured) {
           this.bankByPilot = false;   // levelled: from here on the bank is the hold's own (over 5° it would be taken for the pilot's and kept: a turn without end)
           const eh = wrapPi(this.hdgRef - s.psi);
-          this.phTrimF = clamp(this.phTrimF + K.hdgTrimI * eh * h * wF, -12 * DEG, 12 * DEG);
+          if (Math.abs(eh) < 6 * DEG) this.phTrimF = clamp(this.phTrimF + K.hdgTrimI * eh * h * wF, -12 * DEG, 12 * DEG);   // (not on the way back from a pedal turn: the bank gathered there carried the nose past the heading)
           target += clamp(K.hdgBank * eh, -K.maxHdgBank, K.maxHdgBank);
         }
         this.phRef = moveToward(this.phRef, target, 10 * DEG * h);

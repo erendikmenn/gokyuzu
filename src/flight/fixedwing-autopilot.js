@@ -563,7 +563,8 @@ export function createAutopilot(m) {
     if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
     // a fighter on one engine: the rudder that holds the live one pushes the aircraft aside, and a degree of steady bank holds the rudder. On the
     // approach that bank is trimmed: else the heading law kept an error for it, and the localizer settled 14 m (KAAN) to 31 m (NF-5) beside the middle
-    if (m.fx.thrustYawComp && st.app) { st.bankT = clamp(st.bankT + (ad.phi - st.bankT) * Math.min(1, h / 8), -4 * DEG, 4 * DEG); bankCmd += st.bankT; } else st.bankT = 0;
+    // (not in a turn, whose bank it took for the trim: from 1.5 km to the side the NF-5 came down 45 m beside the middle)
+    if (m.fx.thrustYawComp && st.app) { if (Math.abs(bankCmd) < 5 * DEG) st.bankT = clamp(st.bankT + (ad.phi - st.bankT) * Math.min(1, h / 8), -4 * DEG, 4 * DEG); bankCmd += st.bankT; } else st.bankT = 0;
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
     let spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
@@ -585,6 +586,8 @@ export function createAutopilot(m) {
       const sLow = A.athr ? sRef : Math.min(sRef, (m.vSpeeds.vls || 0) * 1.3);
       const sHigh = A.athr ? sRef : clampFixedWing(m, 999);
       if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
+      // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
       if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion
@@ -615,8 +618,11 @@ export function createAutopilot(m) {
     // ---- vertical: V/S → flight path → load factor
     const gCmd = Math.asin(clamp(vsCmd / V, -0.6, 0.6));
     const Kg = P.Kgamma ?? (fighter ? 1.2 : 0.8);
-    out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
-    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : st.phase ? 0.5 : 0.8, fighter ? 2.5 : 1.6);   // (airliners start down gently)
+    const nLevel = m.fcs.nLevel(ad.gamma, ad.phi, true);
+    out.nCmd = nLevel + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
+    // (near its slowest speeds a fighter's wing has no 2.5 g: the start of a climb took the F-22 and the KAAN past 25° of angle of attack, and the autopilot let go)
+    const q = m.ias / (m.vSpeeds.vs1g || 1), nTop = fighter ? (st.phase ? 2.5 : clamp(0.85 * q * q, nLevel + 0.05, 2.5)) : 1.6;
+    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : st.phase ? 0.5 : 0.8, nTop);   // (airliners start down gently)
 
     // ---- rollout: nose down, centerline via the rudder / nose wheel, idle
     if (st.phase === 'ROLLOUT') {
@@ -635,7 +641,9 @@ export function createAutopilot(m) {
     const rate = (ias - st.iasPrev) / Math.max(h, 1e-4);
     st.iasPrev = ias;
     st.iasRate += (rate - st.iasRate) * Math.min(1, h / 0.6);
-    const pMaxT = P.athrMax ?? 1;
+    // a fighter on one engine at the slow end of its speeds has the live one's afterburner too (1..2): at full dry power the F-4 with its gear and
+    // flaps down does not fly level, and sank into the ground 3-5 km before the runway with the autopilot on
+    const pMaxT = (P.athrMax ?? 1) + (m.fx.thrustYawComp && m.pp.hasAB && Math.min(spd, ias) < (m.vSpeeds.vapp || 0) + 8 ? 1 : 0);
     if (st.retard) { out.power = 0; st.athrI = 0; }
     else if (!A.athr) { out.power = null; st.athrI = m._leverPower(); }   // manual thrust (fighter route, lever moved)
     else {

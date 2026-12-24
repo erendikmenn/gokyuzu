@@ -1,7 +1,7 @@
 // UH-60 by hand in forward flight: with the wings level and no key pressed it keeps its heading (src/flight/helicopter-afcs.js). The heading
 // hold corrects with up to 6° of bank; over 5° that bank was taken for one the pilot had set and kept: the helicopter went on turning, about
 // 1° a second, until the next key. The pedals set the heading: at speed it stays where they left it (it swung back), and after a turn in the
-// hover the helicopter flies off that way (it turned back to the heading of the take-off by itself, all of it).
+// hover the helicopter flies off that way (it turned back to the heading of the take-off by itself, all of it), without swinging past it.
 //   node tests/helicopter-heading-hold.test.mjs            (also the WASM model when it is built)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,5 +56,13 @@ for (const [name, make] of Object.entries(MODELS)) {
     const r = pedal(make, 0, v, s); n++;
     assert.ok(r.kt > 60 && Math.abs(r.off) < 5, `${name}, a pedal turn in the hover (${v}, ${s} s), then ahead: ${r.off.toFixed(0)}° from that heading at ${r.kt.toFixed(0)} kt`);
   }
+}
+// the nose stops where the pedal leaves it: the bank gathered while it came back to that heading carried it 10-18° past, and then slowly back
+for (const [name, make] of Object.entries(MODELS)) for (const speed of [24, 30, 50, 70]) for (const v of [1, -1]) for (const s of [1, 3, 6]) for (const hold of [false, true]) {
+  const m = make(), pilot = { pitch: 0, roll: 0, yaw: 0, throttle: 0 }; m.reset({ x: 0, z: 0, heading: 0, altitude: 500, speed }, world); pilot.throttle = m.throttle;
+  const run = (t, seen) => { for (let k = Math.round(t * 60); k > 0; k--) { m.step(1 / 60, pilot, world); seen?.(); } };
+  run(3); if (hold) m.command('autopilot'); run(3); pilot.yaw = v; run(s); pilot.yaw = 0;
+  const left = m.heading; let far = 0; run(40, () => { far = Math.max(far, v * off(m.heading, left)); }); const past = far - Math.max(0, v * off(m.heading, left)); n++;
+  assert.ok(!m.crashed && past < 4, `${name}, ${speed} m/s, the pedal ${v} for ${s} s${hold ? ', the hold on' : ''}: ${past.toFixed(0)}° past the heading it comes back to`);
 }
 console.log(`PASS the helicopter keeps its heading once it is level, and the pilot's bank when there is one (${n} flights, ${Object.keys(MODELS).join(' and ')})`);

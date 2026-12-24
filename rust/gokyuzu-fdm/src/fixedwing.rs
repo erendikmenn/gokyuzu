@@ -1041,7 +1041,7 @@ impl FixedWing {
         let det = if self.pp.has_ab { self.s.ab_detent.unwrap_or(0.9) } else { 1.0 };
         let mut power = m::min2(lever / det, 1.0);
         let mut ab = if self.pp.has_ab && lever > det + 0.004 { (lever - det) / (1.0 - det) } else { 0.0 };
-        if self.ap_out.active { if let Some(p) = self.ap_out.power { power = p; ab = 0.0; } }
+        if self.ap_out.active { if let Some(p) = self.ap_out.power { power = m::min2(p, 1.0); ab = clamp(p - 1.0, 0.0, 1.0); } }   // (1..2: afterburner)
         if self.law == Law::Airbus {
             if self.fx.law == crate::fw_failures::FxLaw::Normal { self.alpha_floor(lever, inp); } else { self.floor = Floor::Off; }
         }

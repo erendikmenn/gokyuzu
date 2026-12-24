@@ -825,7 +825,7 @@ const ALL = [
   },
   {
     id: 'ist-saw-motor', title: 'Sabiha Gökçen\'de kalkışta motor arızası', aircraft: 'b737', minutes: 5, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'Sabiha Gökçen pist {rw}, batıya kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, dümenle düz uç. 2.000 ft\'e tırman, Pendik açıklarında geri dön ve in ({back} en yakını).',
+    brief: 'Sabiha Gökçen pist {rw}, batıya kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 2.000 ft\'e tırman, Pendik açıklarında geri dön ve in ({back} en yakını).',
     goal: 'Sabiha Gökçen\'de herhangi bir piste güvenli iniş.',
     params: { rw: '24R', index: 0, ftFail: 400 },
     build: (p) => ({
