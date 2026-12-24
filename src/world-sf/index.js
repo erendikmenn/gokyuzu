@@ -20,6 +20,12 @@ import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
 
+/** Does the loading screen wait for the programs airports are drawn with? Where the flight begins within `r` of one. Everywhere else a field that
+ *  comes links its own beside the flight before it joins the scene (airports.js), which takes a browser that can link beside the page: Firefox
+ *  cannot, and there the wait is better spent behind the loading screen. */
+export const airportsSoon = (renderer, runways, focus, r) => !renderer?.extensions?.has('KHR_parallel_shader_compile')
+  || !!runways?.airports?.some((a) => Math.hypot(a.center.x - focus.x, a.center.z - focus.z) < r);
+
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false, player = null, lights = null }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
@@ -81,9 +87,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       return m;
     };
     const near = (at, r) => !at || at.some(([ax, az]) => Math.hypot(ax - focus.x, az - focus.z) < r);
+    const field = airportsSoon(renderer, runways, focus, PREWARM_R);
     for (const o of stand) {
       const x = o.userData && o.userData.prewarm ? o.userData : (o.parent && o.parent.userData) || {};
       if (x.only && x.only !== map?.id) continue;   // (İstanbul's file serves the Türkiye map too: a few are that map's alone)
+      if (!field && (x.prewarm === 'building' || x.prewarm === 'agent')) continue;
       // landmark variants of landmarks far from the spawn: compiled later, when the camera comes within 20 km
       if (x.prewarm === 'landmark' && !near(x.at, PREWARM_R)) { prewarmLater.push([o, x]); continue; }
       group.add(makeStandIn(o, x));
@@ -103,26 +111,29 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       return m;
     }
     prewarmMake = makeStandIn;
-    // parked aircraft: the parts without their own material share one vertex-coloured material (loadAgentLod)
-    const flat = new THREE.BufferGeometry();
-    flat.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    flat.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
-    flat.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 4));
-    flat.setIndex([0, 1, 2]);
-    const fm = inst(flat, new THREE.MeshStandardMaterial({ vertexColors: true }), false);
-    fm.castShadow = true; fm.receiveShadow = true; fm.frustumCulled = false;
-    group.add(fm);
-    // the other airports come after the start. Their buildings cast through a shadow-only batch per face side, the parked aircraft
-    // through instances (airports_buildings.js, airports_props.js), and a fence is cut out of its picture on both sides
-    const three = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]);
-    if (shadowsOn && renderer) for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const p of [casterProxy(renderer, three(), side), shadowProxy(renderer, three(), side, 1)]) {
-      if (p) { p.visible = false; group.add(p); }   // (only its programs are linked: main.js compileAll of the scene)
+    function airfield() {
+      // parked aircraft: the parts without their own material share one vertex-coloured material (loadAgentLod)
+      const flat = new THREE.BufferGeometry();
+      flat.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+      flat.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
+      flat.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 4));
+      flat.setIndex([0, 1, 2]);
+      const fm = inst(flat, new THREE.MeshStandardMaterial({ vertexColors: true }), false);
+      fm.castShadow = true; fm.receiveShadow = true; fm.frustumCulled = false;
+      group.add(fm);
+      // the other airports come after the start. Their buildings cast through a shadow-only batch per face side, the parked aircraft
+      // through instances (airports_buildings.js, airports_props.js), and a fence is cut out of its picture on both sides
+      const three = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]);
+      if (shadowsOn && renderer) for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const p of [casterProxy(renderer, three(), side), shadowProxy(renderer, three(), side, 1)]) {
+        if (p) { p.visible = false; group.add(p); }   // (only its programs are linked: main.js compileAll of the scene)
+      }
+      const mesh = new THREE.Texture();   // (never drawn)
+      mesh.colorSpace = THREE.SRGBColorSpace;
+      const fence = new THREE.Mesh(flat.clone().deleteAttribute('color'), new THREE.MeshStandardMaterial({ map: mesh, alphaTest: 0.4, side: THREE.DoubleSide }));
+      fence.visible = false; fence.receiveShadow = true;
+      group.add(fence);
     }
-    const mesh = new THREE.Texture();   // (never drawn)
-    mesh.colorSpace = THREE.SRGBColorSpace;
-    const fence = new THREE.Mesh(flat.clone().deleteAttribute('color'), new THREE.MeshStandardMaterial({ map: mesh, alphaTest: 0.4, side: THREE.DoubleSide }));
-    fence.visible = false; fence.receiveShadow = true;
-    group.add(fence);
+    if (field) airfield();
     freeze(group);
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
