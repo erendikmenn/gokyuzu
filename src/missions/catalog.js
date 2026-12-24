@@ -129,7 +129,7 @@ export const MISSIONS = [
   },
   {
     id: 'low-pass', fogBank: false, title: 'Alçak geçiş', aircraft: 'f22', minutes: 2, level: 2, teaches: 'Alçak irtifa ve hız yönetimi',
-    brief: 'Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde 10–70 m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.',
+    brief: 'Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde {gates} m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.',
     goal: '5 kapıdan sırayla, olabildiğince hızlı geç.',
     params: { jit: [0, 0, 0, 0, 0], y: 40 },
     build: (p) => {
@@ -301,6 +301,7 @@ export function createCatalog({ missions, bridges = {}, store = 'gokyuzu.mission
       if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
       if (k === 'back') return params.rw === '01L' ? '19R' : '19L';
       if (k === 'target') return built.targetName || '';
+      if (k === 'gates') { const g = built.objectives.find((o) => o.gates).gates[0]; return `${g.y - g.hh}–${g.y + g.hh}`; }   // (the day's height)
       return params[k] != null ? String(params[k]) : m;
     });
     return {
