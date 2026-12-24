@@ -39,6 +39,9 @@ check('no box yet: nothing', rehearse(document.createElement('div'))() === undef
   const { chartTile } = await import('../src/ui/map-tiles.js'); chartTile({ width: 512, height: 512 });
   check('the chart\'s blend modes are painted too, as for a tile', inst.children.length === 1 && c.tagName.toLowerCase() === 'canvas' && c.classList.contains('gkr') && log.length === 4 && at.slice(-4).join() === log.join() && /saturation.*multiply.*destination-in/.test(at.join()), at.join());
   away(); check('and that goes away as well', inst.children.length === 0);
+  let given = 0; document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => (given++ ? null : new Proxy({}, { get: () => () => {}, set: () => true })); return e; };
+  const poor = document.createElement('div'), toast = document.createElement('div'); toast.className = 'gkh-toast'; poor.append(toast);
+  rehearse(poor)(); check('a canvas that cannot be had: the boxes go away all the same', given === 2 && poor.children.length === 1, `${given} ${poor.children.length}`);
   document.createElement = make;
 }
 const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');

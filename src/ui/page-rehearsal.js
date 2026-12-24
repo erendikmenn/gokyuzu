@@ -27,14 +27,14 @@ export function rehearse(root) {
     own.after(c);
     made.push(c);
   }
-  const tile = document.createElement('canvas');
-  tile.width = tile.height = 512;   // (as large as a real one: small canvases are not always drawn by the card)
-  const g = tile.getContext('2d');
-  if (g) {
+  try {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 512;   // (as large as a real one: small canvases are not always drawn by the card)
+    const g = tile.getContext('2d');
     g.fillStyle = '#789'; g.fillRect(0, 0, 512, 256);
     const c = chartTile(tile);
     c.className = 'gkr'; c.setAttribute('aria-hidden', 'true');
     root.append(c); made.push(c);
-  }
+  } catch { /* no memory for a canvas: the boxes above still have to be taken away */ }
   return () => { for (const c of made) c.remove(); };
 }
