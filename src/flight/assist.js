@@ -1072,12 +1072,13 @@ class HeliAssist {
     if (on === this.on) return;
     this.on = on;
     if (!on) { this.cancelApproach(true); this.cue = ''; this.prot = ''; }   // (a coupled descent does not go on by itself)
+    this.vz0 = NaN;
     this.phase = this.m.onGround ? 'ground' : 'flight';
   }
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -1116,6 +1117,9 @@ class HeliAssist {
     const lever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
     const water = (x, z) => !!(world && world.isWater && world.isWater(x, z)), powered = m.fuel > 0 && m.engines.some((e) => e.running);
     this.cue = ''; let prot = '';
+    // the vertical acceleration, m/s² (over 0.15 s)
+    this.az = Number.isNaN(this.vz0) ? 0 : this.az + ((m.verticalSpeed - this.vz0) / dt - this.az) * Math.min(1, dt / 0.15);
+    this.vz0 = m.verticalSpeed;
     if (ground) {
       this.airT = 0;
       if (this.app && !ap.on) { this.app = null; this._emit('landed', { runway: '' }); }
@@ -1180,12 +1184,14 @@ class HeliAssist {
       const fast = Math.hypot(m.velocity.x, m.velocity.z) > 12;
       let vzMin = -(0.8 + Math.sqrt(3 * Math.max(agl - 2, 0)));
       if (agl < 40) vzMin = Math.max(vzMin, overWater ? (agl < 6 ? 0.5 : -(0.5 + 0.1 * agl)) : fast ? -Math.max(0, (agl - 15) * 0.15) : -(1.0 + 0.3 * agl));
+      // (above 40 m the limit leads down to that one: all at once there it was a pull of 1.8 g, the rotor stalling)
+      else if (overWater || fast) vzMin = Math.max(vzMin, -Math.sqrt((overWater ? 20.25 : 14.0625) + 2.4 * (agl - 40)));
       // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR and
       // turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
       if (powered && vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
-        let lev = Math.max(Number(raw.throttle) || 0, m.collective) + 0.6 * (vzMin - vz) * dt;
-        if (vz < vzMin - 3) lev = Math.max(lev, m.afcs.hoverTrim.collective);   // well past it: at least the hover collective at once
-        raw.throttle = Math.min(1, lev);
+        // the lever comes up until the descent brakes at up to 3.2 m/s² (1.3 g), harder only where the ground is too near for that
+        const need = (vz * vz) / (2 * Math.max(agl - 1.5, 0.5)), acc = Math.max(Math.min(1.5 * (vzMin - vz) + 0.5, 3.2), Math.min(1.3 * need, 9)), own = Number(raw.throttle) || 0;
+        raw.throttle = clamp(Math.max(own, m.collective) + clamp(0.12 * (acc - this.az), -0.3, 1.2) * dt, own, 1);
         prot = 'sink'; this.colRaised = true;
       } else if (this.colRaised && !powered) {
         this.colRaised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)

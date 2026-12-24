@@ -1167,13 +1167,15 @@ pub struct HeliAssist {
     pub lift_t: f64, pub fwd_t: f64, pub last_lever: f64, pub air_t: f64,
     /// undefined → 0 / false until written
     pub rel_r: f64, pub col_raised: bool,
+    /// the vertical acceleration (m/s², over 0.15 s) and the speed it came from (NaN: none yet)
+    pub az: f64, pub vz0: f64,
 }
 
 impl HeliAssist {
     pub fn new() -> HeliAssist {
         let mut a = HeliAssist {
             on: false, out: HInput::default(), at_on: false, phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
-            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false,
+            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, az: 0.0, vz0: f64::NAN,
         };
         a.reset();
         a
@@ -1185,12 +1187,13 @@ impl HeliAssist {
         if on == self.on { return; }
         self.on = on;
         if !on { self.cancel_approach(m, true); self.cue = Cue::None; self.prot = Prot::None; }
+        self.vz0 = f64::NAN;
         self.phase = if m.on_ground { Phase::Ground } else { Phase::Flight };
     }
 
     pub fn reset(&mut self) {
         self.phase = Phase::Ground; self.cue = Cue::None; self.prot = Prot::None; self.prot_t = 0.0;
-        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false;
+        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN;
     }
 
     pub fn request_approach(&mut self, m: &mut HelicopterModel) -> bool {
@@ -1220,6 +1223,8 @@ impl HeliAssist {
         let ground = m.on_ground || m.wow > 0.5;
         let lever = clamp(if is_finite(raw.throttle) { raw.throttle } else { 0.0 }, 0.0, 1.0);
         self.cue = Cue::None; let mut prot = Prot::None;
+        self.az = if self.vz0.is_nan() { 0.0 } else { self.az + ((m.vertical_speed - self.vz0) / dt - self.az) * m::min2(1.0, dt / 0.15) };
+        self.vz0 = m.vertical_speed;
         let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
         if ground {
             self.air_t = 0.0;
@@ -1290,13 +1295,14 @@ impl HeliAssist {
                 let floor = if over_water { if agl < 6.0 { 0.5 } else { -(0.5 + 0.1 * agl) } }
                     else if fast { -m::max2(0.0, (agl - 15.0) * 0.15) } else { -(1.0 + 0.3 * agl) };
                 vz_min = m::max2(vz_min, floor);
-            }
+            } else if over_water || fast { vz_min = m::max2(vz_min, -m::sqrt((if over_water { 20.25 } else { 14.0625 }) + 2.4 * (agl - 40.0))); }
             // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR
             // and turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
             if powered && vz < vz_min && m.torque < 1.02 && m.rotor_rpm > 0.97 {
-                let mut lev = m::max2(or(raw.throttle, 0.0), m.collective) + 0.6 * (vz_min - vz) * dt;
-                if vz < vz_min - 3.0 { lev = m::max2(lev, m.afcs.hover_trim.collective); }
-                raw.throttle = m::min2(1.0, lev);
+                // up to 3.2 m/s² of braking, harder only where the ground is too near for that (assist.js)
+                let need = (vz * vz) / (2.0 * m::max2(agl - 1.5, 0.5)); let own = or(raw.throttle, 0.0);
+                let acc = m::max2(m::min2(1.5 * (vz_min - vz) + 0.5, 3.2), m::min2(1.3 * need, 9.0));
+                raw.throttle = clamp(m::max2(own, m.collective) + clamp(0.12 * (acc - self.az), -0.3, 1.2) * dt, own, 1.0);
                 prot = Prot::Sink; self.col_raised = true;
             } else if self.col_raised && !powered {
                 self.col_raised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)

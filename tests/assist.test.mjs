@@ -794,6 +794,23 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     off.flag === false && off.lever === 0.702 && on.flag === true, JSON.stringify({ off, on }));
 }
 
+// 8e. the lever dropped in a fast descent: the sink protection brakes without a jerk (its limit fell from 11 to 3.7 m/s at once at 40 m: the
+//     collective went up by 0.6 in 0.8 s, 1.8 g, the rotor stalling), and nobody comes down hard
+{
+  const drops = [[45, 14, 0.15], [60, 14, 0.15], [90, 14, 0.1], [90, 30, 0.1], [150, 25, 0.05], [150, 0, 0.1], [70, 45, 0.05]].flatMap(([h, v, lever]) => [false, true].map((sea) => {
+    const f = model('uh60'), world = { runways: null, getGroundHeight: () => 0, isWater: () => sea, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null }, st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: v }, world, {}); f.setAssist(true); if (f.autopilot.on) f.command('autopilot');
+    let g = 0, stall = 0, helped = 0;
+    for (let i = 0; i < 30 * 60 && !f.crashed && !f.onGround; i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i > 60) st.throttle += Math.max(-0.02, Math.min(0.02, lever - st.throttle));
+      f.step(1 / 60, st, world); g = Math.max(g, f.gForce); if (f.warnings.stall) stall++; if (f.assist.prot === 'sink') helped++;
+    }
+    return { ok: !f.crashed && g < 1.5 && !stall && helped, say: `${h} m ${v} m/s${sea ? ' over the sea' : ''}: ${f.crashed ? f.crashReason : `${g.toFixed(2)} g`}, stall ${stall} frames` };
+  }));
+  check('8e. UH-60, the lever dropped in a descent: braked at no more than 1.5 g, no stall warning, never down hard', drops.every((r) => r.ok), drops.filter((r) => !r.ok).map((r) => r.say).join('; ') || drops.map((r) => r.say).join('; '));
+}
+
 // 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
 //     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
 //     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m

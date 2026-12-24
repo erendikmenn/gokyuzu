@@ -433,15 +433,15 @@ export const HELI_ASSIST = {
   // nose-up below 15 m (power-off pitch limit 20° to 6 m), cushion with the lever (a rough controller: the recording
   // compares the run, it does not judge the touchdown)
   'assist-autorotation'(r) {
-    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 60, speed: 35 });
+    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 41, speed: 45 });
     r.setAssist(true);
     const inp = input({ throttle: r.f.pendingThrottle });
     r.fly(1, inp);
-    r.fly(4, inp, (t, f, inp) => { inp.throttle = 0.05; inp.pitch = -0.2; });
+    r.fly(8, inp, (t, f, inp) => { inp.throttle = 0.05; inp.pitch = t < 4 ? -0.4 : 0; return !(f.assist.colRaised && f.assist.lastLever > f.afcs.hoverTrim.collective + 0.01); });
     // the descent leaves the sink protection holding the lever up (colRaised); both engines fail with the player's lever
     // on the raised value for one frame: then only the power-off branch (`colRaised && !powered`) hands the lever back —
     // without it the flag stayed set and the lever was eased down later (the frame's lever and flag are recorded)
-    // (lastLever ≈ 0.702 here, over the hover collective ≈ 0.618, sinking ≈ 3.8 m/s at ≈ 29 m)
+    // (lastLever ≈ 0.63 here, over the hover collective ≈ 0.618, sinking ≈ 2.9 m/s at ≈ 28 m)
     const a = r.f.assist, held = Math.round(a.lastLever * 1000) / 1000;
     if (!a.colRaised || !(held > r.f.afcs.hoverTrim.collective)) throw new Error('assist-autorotation: the descent no longer leaves colRaised set over the hover collective (the frame would not guard the power-off branch)');
     inp.throttle = held; inp.pitch = 0;
