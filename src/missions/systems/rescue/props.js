@@ -1,8 +1,9 @@
-// The things of the rescue missions: raft, parachute, stretcher, hoist, belly tank and snorkel, ambulance, village houses.
+// The things of the rescue missions: raft, parachute, stretcher, hoist, water bucket, ambulance, village houses.
 // Built from code (shape.js), coloured at the vertices; everything shares one or two materials.
 import * as THREE from 'three';
 import { workshop } from './shape.js';
 import { rng } from '../../util.js';
+import { BUCKET } from './bucket.js';
 
 const M4 = () => new THREE.Matrix4();
 const rot = (x, y, z, px = 0, py = 0, pz = 0) => M4().makeRotationFromEuler(new THREE.Euler(x, y, z)).setPosition(px, py, pz);
@@ -71,18 +72,27 @@ export function hookGeometry() {
   return w.build();
 }
 
-/** The belly tank of the forest helicopter: a flat box under the cabin (3.2 × 1.9 m), and its doors. */
-export function tankGeometry() {
-  const w = workshop(), red = '#c3201c', z = 0.15;
-  const at = (y, sx, sz, c) => ({ at: [0, y, z], r: [sx / 2, sz / 2], c, sq: 0.86 });
-  w.tube([at(-0.50, 1.5, 2.8, '#7c1714'), at(-0.46, 1.78, 3.1, red), at(-0.20, 1.9, 3.3, red), at(-0.185, 1.9, 3.3, '#e9ecec'), at(-0.12, 1.88, 3.28, '#e9ecec'), at(-0.115, 1.86, 3.26, red), at(0.06, 1.7, 3.1, red)], { seg: 20 });
-  for (const s of [-1, 1]) w.box(s * 0.4, -0.512, z, 0.72, 0.03, 2.3, '#4b1210');
-  w.box(0.86, -0.1, z - 1.35, 0.26, 0.26, 0.4, '#2a2e31');                                 // (the hose's drum)
+/** The orange water bucket (bucket.js), from its rim (y = 0) down: cloth over battens, open at the top, the valve's sleeve at its foot. */
+export function bucketGeometry(B = BUCKET) {
+  const w = workshop(), n = 18, C = ['#ee6a14', '#e55f0f'], R = [[0, 0.93], [-0.10, 0.965], [-0.55, 1.0], [-0.95, 0.97], [-1.12, 0.82], [-1.17, 0.34]].map(([y, r]) => [y, r * B.radius]);
+  const at = (i, r, y) => { const a = i / n * 6.2832; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+  for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i < n; i++) { const [y0, r0] = R[k], [y1, r1] = R[k + 1]; w.poly([at(i, r0, y0), at(i + 1, r0, y0), at(i + 1, r1, y1), at(i, r1, y1)], k === 0 ? '#2b2f33' : k === 4 ? '#b9480c' : C[i % 2]); }
+  for (let i = 0; i < n; i += 3) { const a = i / n * 6.2832; w.box(0, 0, 0, 0.035, 1.0, 0.05, '#23282c', { m: rot(0, -a, 0, Math.cos(a) * B.radius * 1.005, -0.6, Math.sin(a) * B.radius * 1.005) }); }      // (battens)
+  w.tube([{ at: [0, -1.16, 0], r: [0.30, 0.30], c: '#22272b' }, { at: [0, -B.shell, 0], r: [0.24, 0.24], c: '#22272b' }], { seg: 12 });
   return w.build();
 }
-/** Unit hose: from y = 0 down to -1; the pump at its end is a mesh of its own. */
-export const hoseGeometry = () => new THREE.CylinderGeometry(0.075, 0.075, 1, 8, 6, true).translate(0, -0.5, 0);
-export const pumpGeometry = () => { const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r], c }); w.tube([R(0.1, 0.09, '#22262a'), R(-0.02, 0.15, '#d6a313'), R(-0.30, 0.15, '#d6a313'), R(-0.34, 0.10, '#22262a')], { seg: 10 }); return w.build(); };
+/** Its lines from the hook (y = 0) to the rim (y = -1, the length is the view's), and the head with the valve's motor. */
+export function linesGeometry(B = BUCKET) {
+  const w = workshop(), n = 9, h = B.head / (B.head + B.lines), t = 0.013;
+  w.tube([{ at: [0, 0, 0], r: [0.05, 0.05], c: '#8e9498' }, { at: [0, -h * 0.3, 0], r: [0.05, 0.05], c: '#8e9498' }, { at: [0, -h * 0.32, 0], r: [0.16, 0.13], c: '#d7a21a' }, { at: [0, -h, 0], r: [0.16, 0.13], c: '#d7a21a' }], { seg: 10 });
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.2832, x = Math.cos(a), z = Math.sin(a), p = [x * 0.13, -h, z * 0.11], q = [x * B.radius * 0.94, -1, z * B.radius * 0.94];
+    w.poly([[p[0] - z * t, p[1], p[2] + x * t], [p[0] + z * t, p[1], p[2] - x * t], [q[0] + z * t, q[1], q[2] - x * t], [q[0] - z * t, q[1], q[2] + x * t]], '#1d2124');
+    w.poly([[p[0] - x * t, p[1], p[2] - z * t], [p[0] + x * t, p[1], p[2] + z * t], [q[0] + x * t, q[1], q[2] + z * t], [q[0] - x * t, q[1], q[2] - z * t]], '#1d2124');
+  }
+  w.poly([[0, -h, 0.02], [0, -h, -0.02], [0, -1.16, -0.02], [0, -1.16, 0.02]], '#23282c');                                 // (the cord to the valve)
+  return w.build();
+}
 
 /** A road ambulance of the 112 service: a white van with a red band. Length 5.9 m; forward -z. No writing on it. */
 export function ambulanceGeometry() {

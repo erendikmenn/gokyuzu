@@ -1,10 +1,11 @@
 // What the rescue missions look like (index.js says what happens): fire and water (fire-view.js), people (people-view.js), the
-// water tank with its snorkel, the rings that lead over the fire, the phone's own button for the water.
+// water bucket under the belly, the rings that lead over the fire, the phone's own button for the water.
 import * as THREE from 'three';
 import { createMarkers } from '../../../world-sf/markers.js';
 import { snowRise } from '../../../world-sf/terrain-material.js';
-import { materials, tankGeometry, hoseGeometry, pumpGeometry } from './props.js';
+import { materials, bucketGeometry, linesGeometry } from './props.js';
 import { TANK } from './water.js';
+import { BUCKET, HOOK, LENGTH, REACH } from './bucket.js';
 import { createVeil } from './fx.js';
 import { clamp } from '../../util.js';
 
@@ -14,11 +15,13 @@ export async function createRescueView(o) {
   const people = spec.scene && spec.scene.kind !== 'forest' ? (await import('./people-view.js')).createPeopleView(o, mats) : null;
   const line = o.mission.air && o.mission.air.snowLine;                    // (the rotor blows snow up where the ground is drawn white)
   if (line && o.world) o.world.snowAt = (x, z, h) => h > line + snowRise.at(x, z) + 60;
-  let craft = null, tank = null, hose = null, pump = null, marks = null, wash = 0, out = 0, button = null, shown = false, at = -1, stowed = true;
+  let craft = null, shell = null, lines = null, water = null, marks = null, wash = 0, button = null, shown = false, at = -1;
   if (fire) {
     craft = new THREE.Group(); craft.name = 'rescue_craft';
-    tank = new THREE.Mesh(tankGeometry(), mats.body); tank.position.y = -0.95; hose = new THREE.Mesh(hoseGeometry(), new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.7 })); pump = new THREE.Mesh(pumpGeometry(), mats.body);
-    for (const m of [tank, hose, pump]) { m.castShadow = true; m.receiveShadow = true; craft.add(m); }
+    shell = new THREE.Mesh(bucketGeometry(BUCKET), mats.cloth); lines = new THREE.Mesh(linesGeometry(BUCKET), mats.cloth);
+    water = new THREE.Mesh(new THREE.CircleGeometry(BUCKET.radius * 0.95, 18).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2c4a4f, roughness: 0.35, metalness: 0, envMapIntensity: 0.4 }));
+    for (const m of [shell, lines]) { m.castShadow = true; m.receiveShadow = true; craft.add(m); }
+    shell.add(water); craft.position.set(0, HOOK.y, HOOK.z);
     marks = createMarkers(scene); parts.push(craft, fire.group);
     if (o.touch && typeof document !== 'undefined') button = waterButton(() => sys.drop());
   }
@@ -29,10 +32,20 @@ export async function createRescueView(o) {
     await Promise.all(parts.map((g) => compile(g)));
     for (const g of loose) scene.remove(g);
   }
-  const q = new THREE.Quaternion(), down = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const q = new THREE.Quaternion(), way = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), tip = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), RIM = LENGTH - BUCKET.shell;
+  /** The bucket where bucket.js says it hangs: on the ground it stands and its lines are slack, empty in the water it lies on its side. */
+  function hang(l, s, rig) {
+    const b = sys.bucket; way.set(-b.x, Math.sqrt(Math.max(1, LENGTH * LENGTH - b.x * b.x - b.z * b.z)), -b.z).normalize();
+    craft.quaternion.copy(rig.quaternion).invert().multiply(q.setFromUnitVectors(Y, way));
+    const room = sys.overWater ? LENGTH : clamp(s.agl + 1.55 + HOOK.y, 0.6, LENGTH), high = Math.min(BUCKET.shell, room * 0.8), rim = Math.min(RIM, room - high);      // (agl: over the wheels)
+    lines.scale.set(1, Math.max(0.05, rim), 1);
+    shell.position.y = -rim; const full = 0.88 + 0.12 * l; shell.scale.set(full, high / BUCKET.shell, full);                                                       // (empty its sides fall in a little)
+    shell.quaternion.copy(tip.setFromAxisAngle(X, 0.9 * b.sub * Math.max(0, 1 - l * 4)));
+    water.visible = l > 0.04; water.position.y = -1.08 + 0.95 * l;
+  }
 
   return {
-    reset() { if (fire) fire.reset(); if (people) people.reset(); out = 0; },
+    reset() { if (fire) fire.reset(); if (people) people.reset(); },
     update(dt, s, phase, cur) {
       const f = o.flight(), rig = state.rig && state.rig.object;
       // the rotor's wind on what lies under it: what matters is the height and that it carries the machine
@@ -41,18 +54,8 @@ export async function createRescueView(o) {
       if (!fire) return;
       fire.update(dt, s, wash, phase === 'brief');
       if (rig && craft.parent !== rig) rig.add(craft);
-      const l = sys.tank.litres / TANK.litres, k = 0.52 + 0.48 * l; tank.scale.y += (k - tank.scale.y) * Math.min(1, dt * 3 + (phase === 'brief' ? 1 : 0));   // (its sides are cloth: it hangs down as it fills)
-      // the hose goes down on the way to the water and comes up after
-      const want = cur && cur.def.type === 'hover' && sys.tank.litres < TANK.litres - 1 && s.agl < 40 && s.gs < 22 ? 1 : 0;
-      if (out > 0.5 && !want && dt > 0 && !stowed) { stowed = true; sys.play('snorkel-stow'); } if (want) stowed = false;
-      out = clamp(out + (want ? dt / 2.2 : -dt / 2.6), 0, 1);
-      hose.visible = pump.visible = out > 0.02 || phase === 'brief';
-      if (hose.visible && rig) {
-        const L = out * clamp(s.agl + 0.55, 1, 9.2);                                 // (to just under the surface, as high as the hover may be; the real one ends at 6 m)
-        q.copy(rig.quaternion).invert(); down.copy(Y).applyQuaternion(q); const lag = f && f.velocity ? clamp(s.gs * 0.02, 0, 0.5) : 0; down.x -= 0; down.z -= lag; down.normalize();
-        hose.position.set(0.86, -1.05, -1.2); hose.scale.set(1, Math.max(0.05, L), 1); hose.quaternion.setFromUnitVectors(Y, down);
-        pump.position.copy(hose.position).addScaledVector(down, -L); pump.quaternion.copy(hose.quaternion);
-      }
+      const l = sys.tank.litres / TANK.litres;
+      if (rig) hang(l, s, rig);
       const ringsOn = phase === 'brief' || !!cur && cur.def.type === 'drop' && !sys.dropped && phase === 'run';
       if (ringsOn !== shown) { shown = ringsOn; if (!shown) marks.setActiveGate(-1); at = -1; }
       if (shown && at !== sys.ring) { at = sys.ring; marks.setActiveGate(at); }
@@ -62,7 +65,7 @@ export async function createRescueView(o) {
     finish() { if (marks) marks.setActiveGate(-1); if (button) button.set(''); },
     setRings(rings, d) { if (marks) { marks.setGates('ring', rings.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 17, nx: d.x, nz: d.z }))); marks.setActiveGate(shown ? sys.ring : -1); at = shown ? sys.ring : -1; } },
     steam(p) { if (fire) fire.steam(p); },
-    sheet(s, vx, vz, vy, l, tf) { if (fire) fire.sheet(s, vx, vz, l, tf); },
+    sheet(s, vx, vz, tf) { if (fire) fire.sheet(s.x + sys.bucket.x, s.y - REACH, s.z + sys.bucket.z, vx, vz, tf); },
   };
 }
 

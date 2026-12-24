@@ -316,7 +316,7 @@ const SHEET_FS = /* glsl */`
   void main() {
     #include <logdepthbuf_fragment>
     if (vA < 0.004) discard;
-    // ropes of water at the doors, torn into drops and spray on the way down
+    // a rope of water at the valve, torn into drops and spray on the way down
     vec2 q = vec2(vUv.x * mix(0.55, 0.95, vK) + vSeed * 5.0, vUv.y * mix(0.20, 0.62, vK) + vSeed * 3.0 + vAge * 0.35);
     float n = texture2D(tNoise, q).g, f = texture2D(tNoise, q * 3.1 + 0.37).b, m = texture2D(tNoise, vUv * 0.30 + vSeed * 2.0).r;
     float e = (1.0 - vUv.x * vUv.x) * (1.0 - vUv.y * vUv.y), body = e * 0.95 + (n - 0.5) * 1.15 + (m - 0.5) * 0.7 + (f - 0.5) * 0.45 * vK;
@@ -329,7 +329,7 @@ const SHEET_FS = /* glsl */`
     #include <fog_fragment>
   }`;
 
-/** The tank's water on its way down: emit() lets a piece go. */
+/** The bucket's water on its way down: emit() lets a piece go. */
 export function createSheet(n) {
   const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-sheet', U, SHEET_VS, SHEET_FS, { fog: true, order: 8 });

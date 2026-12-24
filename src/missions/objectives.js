@@ -238,7 +238,7 @@ const HR = { text: '', ok: false };   // (hoverReadout's)
  */
 export function hoverCheck(d, s) {
   const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
-  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + HOVER_SLACK, fast = s.gs > d.maxKt * KT, far = h > d.r;
+  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + (d.slack ?? HOVER_SLACK), fast = s.gs > d.maxKt * KT, far = h > d.r;
   HC.h = h; HC.hgt = hgt; HC.ground = ground; HC.lo = lo; HC.hi = hi; HC.fast = fast; HC.far = far;
   HC.ok = !ground && !lo && !hi && !fast && !far;
   return HC;

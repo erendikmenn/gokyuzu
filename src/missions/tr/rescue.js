@@ -23,7 +23,7 @@ const inbound = (p, hdg, d, alt, kt) => { const s = back(p, hdg, d); return { x:
 export const MISSIONS = [
   {
     id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
-    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, depodaki 2.500 litre suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, hortum depoyu doldursun.',
+    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, kovadaki 2.500 litre suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, kova denize dalıp dolsun.',
     goal: 'Üç atışta yangını kontrol altına al.',
     params: { windKt: 8, windFromDeg: 205 },
     build: (p) => {
@@ -35,9 +35,9 @@ export const MISSIONS = [
         rescue: { base: 7270, full: true, help: true, fire: { ...FIRE, seed: p.seed || 7 }, scene: { kind: 'forest' } },
         objectives: [
           { type: 'drop', label: 'Suyu alevin üstüne bırak' },
-          { type: 'fill', ...WATER.west, y: 0, r: 60, hmin: 3, hmax: 6, aim: 4.5, maxKt: 8, engage: 70, label: 'Denizden su al' },
+          { type: 'fill', ...WATER.west, y: 0, r: 60, hmin: 4, hmax: 7, aim: 5.6, maxKt: 8, engage: 70, label: 'Denizden su al' },
           { type: 'drop', label: 'İkinci atış' },
-          { type: 'fill', ...WATER.east, y: 0, r: 60, hmin: 3, hmax: 6, aim: 4.5, maxKt: 8, engage: 70, label: 'Yeniden su al' },
+          { type: 'fill', ...WATER.east, y: 0, r: 60, hmin: 4, hmax: 7, aim: 5.6, maxKt: 8, engage: 70, label: 'Yeniden su al' },
           { type: 'drop', last: true, label: 'Son atış' },
         ],
         limit: 540,

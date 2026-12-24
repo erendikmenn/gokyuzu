@@ -70,6 +70,7 @@ export async function createFireView(o) {
       q.x = p.x - origin.x; q.z = p.z - origin.z; q.y = env.groundAt(p.x, p.z) - origin.y; q.sig = p.sig; q.t = 2.2;
       if (!(calm > 0)) { steam.reset(false); steam.mesh.visible = true; } calm = 9;
     },
-    sheet(s, vx, vz, l, tf) { const h = Math.max(3, s.y - env.groundAt(s.x, s.z) - 1.6), n = Z.sheet > 100 ? 4 : 2; for (let i = 0; i < n; i++) sheet.emit(s.x, s.y - 1.5, s.z, vx, vz, h, tf); void l; },
+    /** One piece of the falling water: from the foot of the bucket at (x, y, z). */
+    sheet(x, y, z, vx, vz, tf) { const h = Math.max(2, y - env.groundAt(x, z)), n = Z.sheet > 100 ? 4 : 2; for (let i = 0; i < n; i++) sheet.emit(x, y, z, vx, vz, h, tf); },
   };
 }

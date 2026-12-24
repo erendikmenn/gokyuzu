@@ -6,6 +6,7 @@ import { heliPilot } from './tr-heli-pilot.mjs';
 import { buildMission, missionById } from '../src/missions/tr/catalog.js';
 import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
 import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
+import { createBucket, LENGTH, REACH } from '../src/missions/systems/rescue/bucket.js';
 import { createMarkers } from '../src/world-sf/markers.js';
 import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
 import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
@@ -34,12 +35,15 @@ if (!only) {
   const f = createFire({ ...M, groundAt: H, windFromDeg: 225, windKt: 0 }), r = { a: {}, b: {}, mid: {} }; f.run(TANK.swath, r);
   const L = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), ux = (r.b.x - r.a.x) / L, uz = (r.b.z - r.a.z) / L, v = 34, drop = (h, side, l = TANK.litres) => createFootprint().set(r.a.x - ux * 37 - uz * side, r.a.z - uz * 37 + ux * side, h, ux * v, uz * v, 0, 0, l, TANK.swath / v);
   const d = (h, s) => f.wouldDouse(drop(h, s));
-  check('a drop along the front works best low and in the middle', d(40, 0) > 0.35 && d(40, 0) > d(40, 25) * 1.5 && d(40, 0) > d(120, 0) * 1.3, [d(40, 0), d(40, 25), d(120, 0)].map((x) => x.toFixed(2)).join(' '));
-  const foot = drop(40, 0); let sum = 0; for (let a = -80; a <= 260; a += 4) for (let b = -70; b <= 70; b += 4) sum += foot.depth(r.a.x + ux * a - uz * b, r.a.z + uz * a + ux * b) * 16;
+  check('a drop along the front works best low and in the middle', d(27, 0) > 0.35 && d(27, 0) > d(27, 25) * 1.5 && d(27, 0) > d(110, 0) * 1.3, [d(27, 0), d(27, 25), d(110, 0)].map((x) => x.toFixed(2)).join(' '));
+  const foot = drop(27, 0); let sum = 0; for (let a = -80; a <= 260; a += 4) for (let b = -70; b <= 70; b += 4) sum += foot.depth(r.a.x + ux * a - uz * b, r.a.z + uz * a + ux * b) * 16;
   check('the water on the ground is the water in the tank', Math.abs(sum / TANK.litres - 1) < 0.12, `${sum.toFixed(0)} of ${TANK.litres} l`);
-  check('one drop never ends it, three good ones do', d(40, 0) < 0.55, d(40, 0).toFixed(2));
-  const tank = createTank(); let t = 0; tank.reset(0); for (; !tank.full && t < 100; t += DT) tank.fill(DT, true);
-  check('the snorkel fills 2,500 l in about half a minute (the full 1,000 gal tank in 40-45 s)', t > 26 && t < 32 && 3785 / TANK.rate > 40 && 3785 / TANK.rate < 45, `${t.toFixed(1)} s`);
+  check('one drop never ends it, three good ones do', d(27, 0) < 0.55, d(27, 0).toFixed(2));
+  { const tank = createTank(), b = createBucket(), hang = (litres, kt) => { b.reset(0, 0, litres); for (let t = 0; t < 40; t += DT) b.update(DT, null, 0, -kt * 0.514444, 0, 0, litres); return Math.asin(b.z / LENGTH) * 180 / Math.PI; };
+    const dip = (y) => { tank.reset(0); b.reset(0, 0, 0); let t = 0; for (; !tank.full && t < 60; t += DT) { b.update(DT, y, 0, 0, 0, 0, tank.litres); tank.fill(DT, b.sub); } return t; };
+    check('dipped it fills in some twelve seconds, slower half in the water, over the water never', dip(REACH - 1.4) > 9 && dip(REACH - 1.4) < 16 && dip(REACH - 0.6) > dip(REACH - 1.4) * 1.3 && dip(REACH + 0.3) >= 60, `${dip(REACH - 1.4).toFixed(0)} s, ${dip(REACH - 0.6).toFixed(0)} s`);
+    check('full it hangs nearly straight at 70 kt, empty it trails behind, never as far as the tail', hang(2500, 70) > 2 && hang(2500, 70) < 8 && hang(0, 70) > 22 && hang(0, 70) < 34 && Math.abs(hang(0, 0)) < 0.5, `${hang(2500, 70).toFixed(1)} and ${hang(0, 70).toFixed(1)} degrees`);
+    let most = 0; b.reset(0, 0, 2500); for (let t = 0; t < 60; t += DT) { b.update(DT, null, 0, 0, t < 3 ? 3 : 0, 0, 2500); if (t > 30) most = Math.max(most, Math.hypot(b.x, b.z)); } check('a swing dies down within half a minute', most < 0.25, `${most.toFixed(2)} m`); }
   check('water falls faster from low', fallTime(20) < fallTime(40) && fallTime(40) > 2.8 && fallTime(40) < 4);
   const w = createWinch({ y: 0, work: 7 }), timed = (up) => { let s = 0; w.reset(); for (; w.state !== 'in' && s < 200; s += DT) w.update(DT, true, up + HOIST.y); return s; }, a = timed(10), b = timed(20);
   check('the hoist: half a minute from 10 m, longer from higher up', a > 22 && a < 45 && b > a + 12, `${a.toFixed(0)} s, ${b.toFixed(0)} s`);
@@ -128,7 +132,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
     let bad = 0; for (const s of parts.values()) { let wrong = false, open = false; for (const [e, n] of s.E) if (!s.E.has(e.split('>').reverse().join('>'))) { if (n > 1) wrong = true; else open = true; } if (wrong || !open && s.v < -1e-6) bad++; }
     return bad;
   };
-  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, f(HOIST)]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)])];
+  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)])];
   const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
   check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
 }
@@ -187,12 +191,12 @@ function ears() {
   return { watch, heard };
 }
 const NOISE = {
-  'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
+  'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
   'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-pilot-kurtarma': ['smoke-hiss', 'chute-flap', 'run-steps', 'stretcher-in', 'door-in', 'job-done'],
 };
 
 // ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
-for (const [id, what] of [['tr-orman-yangini', 'the tank empty'], ['tr-ege-arama', 'one aboard']]) {
+for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-arama', 'one aboard']]) {
   if (only && only !== id) continue;
   let start = 0, before = 0;
   const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
