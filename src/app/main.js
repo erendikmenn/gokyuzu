@@ -948,6 +948,8 @@ function recordUpgrade(up, dt, vis, view) {
   if (up.log.length >= UPGRADE_LOG_MAX) { up.log.splice(0, 1200); up.replayed = Math.max(0, up.replayed - 1200); }
   up.log.push([dt, copyVisual(vis), view]);
 }
+/** All of its pictures are on the card (stepUpgrade: 2 MB a frame. A first draw before that sends what it needs up whole, however large). */
+const picturesUp = async (up) => { while (up.textures.left && state.upgrade === up && !state.halted) await nextFrame(); };
 /** After the render: replay the recorded frames into the hidden full rig (≤ 3 ms per frame) and upload its textures, at most 2 MB per frame. */
 function stepUpgrade(up) {
   if (!up.rig) return;
@@ -962,7 +964,7 @@ function stepUpgrade(up) {
     up.textures = textureStrips(renderer, texturesIn(up.rig.object));
     // (five minutes at most: until then the simple aircraft flies, and what is not linked by then the first draw waits for)
     compileAircraftViews(up.rig, () => inTime(compileAll(renderer, up.rig.object, camera, scene), 300000))
-      .then(() => state.world?.warm?.(up.rig.object)).then(() => firstDraw?.draw(up.rig.object, () => state.upgrade === up)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
+      .then(() => state.world?.warm?.(up.rig.object)).then(() => firstDraw && picturesUp(up)).then(() => firstDraw?.draw(up.rig.object, () => state.upgrade === up)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else up.textures.step();   // (a large one in strips over several frames)
 }
 function swapAircraft(up) {
