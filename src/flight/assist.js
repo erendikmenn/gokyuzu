@@ -586,11 +586,11 @@ class FixedWingAssist {
     return false;
   }
 
-  /** The highest ground or roof on the next 6 km of the track. */
+  /** The highest ground or roof on the next 6 km of the track: five lines 45 m apart, a point every 100 m on each, in between on every second. */
   _topAhead(world, track) {
-    const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track);
+    const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track), side = 45;
     let top = 0;
-    for (let d = 0; d <= 6000; d += 100) top = Math.max(top, topAt(world, p.x + sx * d, p.z + sz * d));
+    for (let i = 0; i <= 120; i++) for (let e = i % 2 ? -side : -2 * side; e <= 2 * side; e += 2 * side) top = Math.max(top, topAt(world, p.x + sx * i * 50 - sz * e, p.z + sz * i * 50 + sx * e));
     return top;
   }
 
@@ -668,7 +668,7 @@ class FixedWingAssist {
       const gateAlt = rw.elevation + (a.gateDist + AIM) * rw.gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
-      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track); }
+      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = Math.max(this._topAhead(world, track), a.top - 15); }
       altT = Math.max(altT, a.top + 150);
       a.gsAlt = altT; a.vert = y - altT;
       vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : 6);

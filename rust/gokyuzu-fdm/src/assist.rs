@@ -138,11 +138,14 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
     top
 }
 
-/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track.
+/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track, on five lines 45 m apart.
 fn top_ahead(w: W, px: f64, pz: f64, track: f64) -> f64 {
-    let (sx, sz) = (m::sin(track), -m::cos(track));
-    let mut top = 0.0; let mut d = 0.0;
-    while d <= 6000.0 { top = m::max2(top, top_at(w, px + sx * d, pz + sz * d)); d += 100.0; }
+    let (sx, sz) = (m::sin(track), -m::cos(track)); let side = 45.0;
+    let mut top = 0.0;
+    for i in 0..=120 {
+        let f = i as f64; let mut e = if i % 2 != 0 { -side } else { -2.0 * side };
+        while e <= 2.0 * side { top = m::max2(top, top_at(w, px + sx * f * 50.0 - sz * e, pz + sz * f * 50.0 + sx * e)); e += 2.0 * side; }
+    }
     top
 }
 
@@ -721,7 +724,7 @@ impl FwAssist {
             let mut alt_t = m::max2(m::min2(gate_alt, g.gs_alt), rw.elevation + (if a.stage == Stage::Out { 250.0 } else { 150.0 }));
             if a.go_around { alt_t = m::max2(alt_t, gate_alt + 150.0); }
             a.look_t -= dt;
-            if a.look_t <= 0.0 { a.look_t = 0.5; a.top = top_ahead(w, m.pos.x, m.pos.z, track); }
+            if a.look_t <= 0.0 { a.look_t = 0.5; a.top = m::max2(top_ahead(w, m.pos.x, m.pos.z, track), a.top - 15.0); }
             alt_t = m::max2(alt_t, a.top + 150.0);
             a.gs_alt = alt_t; a.vert = y - alt_t;
             vs_cmd = clamp((alt_t - y) * 0.08, if self.fighter { -15.0 } else { -8.0 }, if a.go_around { 10.0 } else { 6.0 });

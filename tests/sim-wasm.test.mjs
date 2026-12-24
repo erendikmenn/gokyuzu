@@ -186,6 +186,10 @@ const SCEN = [
     start: (id) => ({ ...along(11000, 4000), heading: rw28L.course + 0.6, altitude: 2600, speed: SPECS[id].spawnSpeed }),
     cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.failures.inject('engineAll', { restartable: true }), 180: (m) => m.assist.requestApproach(), ...(back ? { 3600: (m) => m.command('engineRestart') } : {}) },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = i > 1500 && i < 1560 ? 0.5 : 0; inp.roll = i > 2400 && i < 2490 ? -0.6 : 0; }, secs: 170 })),
+  // across a block of towers onto the final (the look at the roofs on the way, round the turn too)
+  { name: 'assist past towers', world: { ...world, getObstacleHeight: (x, z) => { const px = x - rw28L.x, pz = z - rw28L.z, al = -(px * rw28L.dx + pz * rw28L.dz), la = Math.abs(pz * rw28L.dx - px * rw28L.dz); return al > 3500 && al < 5500 && la > 1500 && la < 3500 && Math.floor(px / 90) % 3 === 0 ? 450 : -Infinity; } },
+    start: (id) => ({ ...along(4500, 8500), heading: rw28L.course - Math.PI / 2, altitude: 400, speed: SPECS[id].spawnSpeed }), opts: () => ({ gearDown: false }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach() }, pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 150 },
   // the ditching mission over the bay with the button pressed: an airliner straight on onto the water (80°: a runway just out of reach), or late
   // into the last turn (100°)
   ...[80, 100].map((hdg) => ({ name: `assist ditching ${hdg}°`, world: { ...world, getGroundHeight: () => 0, isWater: bay }, opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),

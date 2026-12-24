@@ -863,6 +863,25 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
   check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
+  // one tower or a block of them, `half` m from its middle to its sides, `h` m over the runway, `al` m before the threshold and `la` beside the
+  // final; from beside: a base leg from `dist` m that crosses the final there, or straight over it (`on`)
+  const past = (id, { h, half, al, la, on = false, dist = 9000 }) => {
+    const e = endOf('ist', 'LTFJ 06R'), flat = makeWorld('ist', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, sg = Math.sign(la);
+    const c = { x: e.x - e.dx * al - e.dz * la, z: e.z - e.dz * al + e.dx * la }, top = e.elevation + h;
+    const at = (x, z, r) => Math.max(Math.abs((x - c.x) * e.dx + (z - c.z) * e.dz), Math.abs((x - c.x) * -e.dz + (z - c.z) * e.dx)) <= half + r;
+    const world = { ...flat, getObstacleHeight: (x, z) => (at(x, z, 0) ? top : -Infinity), hitTest: (x, y, z, r) => (y - r < top && at(x, z, r) ? 'kule' : null) };
+    const o = on ? c : { x: e.x - e.dx * al, z: e.z - e.dz * al };
+    f.reset({ x: o.x - e.dz * sg * dist, z: o.z + e.dx * sg * dist, heading: e.course - sg * Math.PI / 2, altitude: e.elevation + 400 }, world, {});
+    f.setAssist(true);
+    for (let i = 0; i < 900 * 30 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 30) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
+      f.step(1 / 30, st, world);
+    }
+    return { ok: !f.crashed && f.onGround, say: `${id} ${h} m${on ? ', over it' : ''}, ${half * 2} m wide at ${al} / ${la}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}` };
+  };
+  const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, al: 3000, la: -900 }), past(id, { h: 300, half: 15, al: 2500, la: 900 }), past(id, { h: 300, half: 30, al: 2500, la: 900 })]);
+  check('"İnişe geç" past a single tower beside the final: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
 }
 
 {
