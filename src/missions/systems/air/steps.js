@@ -74,6 +74,8 @@ class Step extends Objective {
 }
 
 class Scramble extends Step {
+  /** Waiting for the bell: the assisted flight does not tell him how to take off yet (src/ui/assist-hud.js). */
+  get standby() { return this.left > 0; }
   begin() { this.rang = 0; this.early = false; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
   fly(s) {
     if (this.left > 0) {
@@ -380,6 +382,7 @@ class Duty extends Step {
   }
   onLanding(...a) { this.cur.onLanding(...a); }
   get noLanding() { return !this.cur || this.cur.noLanding; }
+  get standby() { return !!(this.cur && this.cur.standby); }
 }
 
 export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-climb': Climb, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-stay': Stay, 'air-home': Home, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };

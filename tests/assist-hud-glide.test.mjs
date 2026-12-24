@@ -78,12 +78,12 @@ assert.ok(across.gates > 1000 && across.lines === 0, `no gate is drawn as a line
 console.log('PASS the gate flown through draws no line across the screen');
 
 /** Is "İNİŞE GEÇ" offered two seconds into a level flight of this mission? */
-async function offered(mission) {
+async function offered(mission, objective = null) {
   const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [];
   m.reset({ x: 0, z: 0, altitude: 1500, heading: 0, speed: 150 }, world, { gearDown: false, flapIndex: 0 });
   shared.camera = new PerspectiveCamera(60, 16 / 9, 1, 60000);
   const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
-  globalThis.__game = mission ? { mission: { mission } } : null;
+  globalThis.__game = mission ? { mission: { mission, objective } } : null;
   const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
   hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
   for (let i = 0; i < 120; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
@@ -93,5 +93,21 @@ async function offered(mission) {
 assert.ok(await offered(null) && await offered({ id: 'x' }), 'in free flight and in a mission the landing is offered');
 assert.ok(!await offered({ id: 'x', tribute: { line: '' } }), 'a commemorative flight invites to nothing');
 assert.ok(!await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'gates' }] }) && await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'land' }] }), 'a holiday\'s flight to a landing only if it has one');
-console.log('PASS no invitation in a commemorative flight');
+assert.ok(!await offered({ id: 'x' }, { noLanding: true }) && await offered({ id: 'x' }, { noLanding: false }), 'nor in a step of a mission that calls a landing off, only on the way home');
+console.log('PASS no invitation in a commemorative flight, nor in the middle of an interception');
+
+/** Is he told how to take off, five seconds after he stands on the runway in this step? */
+async function told(objective) {
+  const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [], [e, b] = world.runways.airports.find((a) => a.icao === 'LTFM').runways[0].ends, L = Math.hypot(b.x - e.x, b.z - e.z), dx = (b.x - e.x) / L, dz = (b.z - e.z) / L;
+  m.reset({ x: e.x + 200 * dx, z: e.z + 200 * dz, heading: Math.atan2(dx, -dz), speed: 0 }, world, { gearDown: true, flapIndex: 1 });
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1 }, setThrottle(v) { input.state.throttle = v; } };
+  globalThis.__game = { mission: { mission: { id: 'x' }, objective } };
+  const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+  hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
+  for (let i = 0; i < 300; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
+  globalThis.__game = null;
+  return find({ children: layers.length ? layers : page.document.body.children }, 'gka-cue')[0].classList.contains('on');
+}
+assert.ok(await told({}) && await told({ standby: false }) && !await told({ standby: true }), 'how to take off is told on the runway, but not to a pilot on alert before it rings');
+console.log('PASS on alert nobody is told to take off before the bell');
 process.exit(0);
