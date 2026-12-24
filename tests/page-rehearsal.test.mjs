@@ -55,7 +55,21 @@ check('no box yet: nothing', rehearse(document.createElement('div'))() === undef
   check('of the same parts as the real one', names(card) === names(real), names(card));
   away(); check('and it goes away', inst.children.length === 0 && real.parentNode !== inst);
 }
+{ // the big map's picture: a photo, enlarged as smoothly as map.js does it, under a curve, on the page for two frames
+  const { rehearseChart } = await import('../src/ui/page-rehearsal.js'), make = document.createElement.bind(document), was = globalThis.Image, log = [], set = {}, inst = document.createElement('div');
+  let photo = null; globalThis.Image = class { set src(v) { photo = v; } decode() { return Promise.resolve(); } };
+  document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => new Proxy({}, { get: (t, k) => (...a) => log.push([k, a, { ...set }]), set: (t, k, v) => { set[k] = v; return true; } }); return e; };
+  const there = []; await rehearseChart(inst, async () => { there.push(inst.children.length); });
+  const draw = log.find(([k]) => k === 'drawImage'), jpeg = Buffer.from(photo.split(',')[1], 'base64'), sof = jpeg.indexOf(Buffer.from([0xff, 0xc0])), size = jpeg.readUInt16BE(sof + 7);
+  check('the photo is one with the colours at half the size, as every photo of the map has (it is drawn by a program of its own)', photo.startsWith('data:image/jpeg') && jpeg[sof + 11] === 0x22 && jpeg[sof + 14] === 0x11, jpeg[sof + 11]);
+  check('enlarged, at the smoothness of the map', draw && draw[1][3] > size * 4 && draw[2].imageSmoothingQuality === 'high' && read('map.js').includes("c.imageSmoothingQuality = 'high'") && log.some(([k]) => k === 'stroke'));
+  check('on the page for two frames, then gone', there.join() === '1,1' && inst.children.length === 0, there.join());
+  document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => null; return e; };
+  await rehearseChart(inst, async () => { throw new Error('never'); }); check('no canvas to be had: nothing', inst.children.length === 0);
+  document.createElement = make; globalThis.Image = was;
+}
 const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 check('the small map\'s picture is asked for while the world loads, not by its first drawing', main.indexOf('loadBayMap()') > main.indexOf('await createSFWorld(') && main.indexOf('loadBayMap()') < main.indexOf('await prewarm()'));
+check('the big map\'s picture is rehearsed in the menu, or as the loading screen comes up', main.indexOf('rehearseChart(uiRoot)') > 0 && main.indexOf('rehearseChart(uiRoot)') < main.indexOf('createMenu(uiRoot'));
 check('the tanker\'s card is among them, and its file comes with the page', /rehearsed = rehearse\(hudRoot, RECEIVERS\.has\([^;]*\? panelSample\(\) : \[\]\);/.test(main) && /^import \{ panelSample \} from '\.\.\/refuel\/panel\.js';/m.test(main) && !/import\('\.\.\/refuel\/panel\.js'\)/.test(main));
 process.exit(failed ? 1 : 0);
