@@ -89,7 +89,7 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
     const finish=go=>{
       dialog.close();dialog.remove();
       const region=area==='ank'||area==='izm'||(area==='ist'&&map==='tr');
-      resolve(go ? {...arenaChoice(region?'tr':area,jet,level,area),night:area!=='sf'&&!!night,fromLobby:true}:null);
+      resolve(go ? {...arenaChoice(region?'tr':area,jet,level,area),night:!!night,fromLobby:true}:null);
     };
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('keyup',e=>e.stopPropagation());

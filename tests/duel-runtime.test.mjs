@@ -173,7 +173,7 @@ const hunter = (p, b, dt) => {
   const pick = (d, g, id) => d.querySelector(`[data-group=${g}]`).children.find((b) => b.dataset.id === id).click();
   {
     const { p, d } = open({}); pick(d, 'jet', 'kaan'); pick(d, 'level', 'hard'); pick(d, 'area', 'sf'); d.querySelector('.gkd-submit').click(); const c = await p;
-    check('the lobby: aircraft, rival and place as chosen; San Francisco by day only', c.aircraftId === 'kaan' && c.level === 'hard' && c.map === 'sf' && c.night === false && c.fromLobby && !d.isConnected, JSON.stringify(c));
+    check('the lobby: aircraft, rival and place as chosen; San Francisco at night too', c.aircraftId === 'kaan' && c.level === 'hard' && c.map === 'sf' && c.night === true && c.fromLobby && !d.isConnected, JSON.stringify(c));
   }
   { const { p, d } = open({}); pick(d, 'area', 'izm'); d.querySelector('.gkd-submit').click(); const c = await p; check('İzmir: on the map of Türkiye, at night too', c.map === 'tr' && c.spawnId === 'TR-AIR-IZM' && c.night === true, JSON.stringify(c)); }
   { const { p, d } = open({ aircraft: 'a320neo' }); const on = d.querySelector('[data-group=jet]').children.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.id); d.dispatchEvent(new Ev('cancel')); check('an airliner is no fighter: F-16; Escape: no duel', on.join() === 'f16' && (await p) === null && !d.isConnected); }
