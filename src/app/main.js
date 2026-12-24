@@ -34,7 +34,7 @@ import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the f
 import { createAudioSystem } from '../audio/index.js';
 import { createMenu, createLoadingScreen, createHUD, createCameraRig, createOnboarding } from '../ui/index.js';
 import { activeMap, MAPS, pickMap, loadMap, useMap, mapHooks } from '../maps/index.js';   // maps: San Francisco, İstanbul
-import { BRIDGES } from '../ui/baymap.js';
+import { BRIDGES, loadBayMap } from '../ui/baymap.js';
 import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
 import { storageGet } from '../ui/util.js';
@@ -69,6 +69,7 @@ import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js'
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
 import { compileAll } from '../core/shadow-programs.js';
+import { panelSample } from '../refuel/panel.js';   // (here and not asked for later: runtime.js needs the same file, and one lost request would take the tanker away for the flight)
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
@@ -413,6 +414,7 @@ async function start() {
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
+    if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
     if (sky) try { state.clouds = (await loadCode(() => import('../world-sf/clouds.js'))).installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' }); } catch (e) { console.warn('[clouds] not available', e); }
@@ -1038,7 +1040,12 @@ async function prewarm() {
     info.programs1 = backend.programCount();
     while (state.texQueue.length) renderer.initTexture(state.texQueue.shift());   // the aircraft's textures not uploaded yet
     while (state.deckStrips?.left) { state.deckStrips.step(4 * STRIP_BYTES); await nextFrame(); }   // (the cockpit's, 8 MB a frame)
-    if (!handheld) { loading.thin(); rehearsed = rehearse(hudRoot); }
+    if (!handheld) {
+      loading.thin();
+      // (the tanker's card too, where one can be called: without it the first call held the picture up for 0.2 s while the browser compiled
+      // what the card is painted with)
+      rehearsed = rehearse(hudRoot, RECEIVERS.has(state.def.id) && !state.mission && !state.duel && !shared.retentionIntent ? panelSample() : []);
+    }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
     // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place

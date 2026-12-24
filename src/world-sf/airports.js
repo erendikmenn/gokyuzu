@@ -144,6 +144,15 @@ export async function createAirports(ctx) {
       apt.props = await buildProps(meta, ctx, solid);
       if (apt.props) apt.root.add(apt.props.object);
     } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${meta.icao}`, e); }
+    // A field that comes in flight: the programs of all of it (pavement, paint, lights, fence, parked aircraft) before the first frame that
+    // draws any of it, 350 ms on an integrated card. The field the flight begins at, if any, had them linked behind the loading screen.
+    // Asked for a part a frame (all at once: 12 to 16 programs' texts in one go, 20 ms on a fast Mac), waited for together.
+    if (streaming && ctx.precompile) {
+      applyQuality(apt);
+      const parts = [];
+      for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
+      await Promise.all(parts);
+    }
     setupDrape(apt);
     applyQuality(apt);
     group.add(apt.root);
@@ -285,6 +294,9 @@ export async function createAirports(ctx) {
     }
     timing.first = performance.now() - timing.t0;
   })();
+  // A field whose two files are of different releases (airport-pack.js matched) is asked for again for some minutes, not for the whole
+  // flight: unlike with a lost connection every try downloads its arrays (megabytes) from the beginning.
+  const MIXED_TRIES = 8, mixed = {};
   async function loadField(a) {
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
@@ -300,7 +312,7 @@ export async function createAirports(ctx) {
       return retry;
     } catch (e) {
       reportLoadFailure('airports', a.icao, e);
-      return isNetworkError(e) || !!e?.mixed;   // (mixed: airport-pack.js matched)
+      return isNetworkError(e) || (!!e?.mixed && (mixed[a.icao] = (mixed[a.icao] || 0) + 1) < MIXED_TRIES);
     }
   }
 
