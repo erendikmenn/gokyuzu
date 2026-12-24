@@ -123,11 +123,11 @@ const PUFF_VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec4 aBorn;             // phase and three random numbers; where it began, how thick
-  uniform float uTime, uLife, uRise, uQuick, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec4 uWash; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
+  uniform float uTime, uLife, uRise, uQuick, uSlow, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec4 uWash; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
   varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
-    float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
-    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.92 + 0.16 * aSeed.y);
+    float t = fract(uTime / uLife + aSeed.x), go = t * t / (t + uSlow + 1e-5), age = go * uLife;      // (go: how far on its way; a small source lets it out slowly)
+    float up = uRise * mix(go, (1.0 - exp(-2.4 * go)) * 1.1, uQuick) * (0.92 + 0.16 * aSeed.y);
     float size = mix(uS0, uS1, pow(t, 0.72)) * (0.90 + 0.35 * aSeed.z);   // (no small ones: alone they look like balls)
     vec3 p = aBorn.xyz + vec3(0.0, up, 0.0) + uWind * age * (uLean + (1.0 - uLean) * t);
     float w = age * 0.11 + aSeed.w * 6.28;
@@ -136,7 +136,7 @@ const PUFF_VS = /* glsl */`
     vec2 off = p.xz - uWash.xz; float dd = length(off), blown = uWash.w * smoothstep(30.0, 9.0, dd) * smoothstep(-1.0, 5.0, uWash.y - p.y);
     p.xz += off / max(dd, 0.5) * blown * (5.0 + 9.0 * t) * (0.7 + 0.6 * aSeed.y); p.y = mix(p.y, min(p.y, aBorn.y + size * 0.55), blown * 0.85); size *= 1.0 + 0.35 * blown;
     float d = length(cameraPosition - modelMatrix[3].xyz - p);
-    float a = (1.0 - 0.55 * blown) * aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear + size * 0.25, uNear * 4.0 + size, d) * uDense;
+    float a = (1.0 - 0.55 * blown) * aBorn.w * smoothstep(0.0, 0.035 * min(uS0, 1.0), t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear + size * 0.25, uNear * 4.0 + size, d) * uDense;
     // turned its own way, slowly turning on; every other one mirrored
     float g = aSeed.w * 6.28 + age * 0.05 * (aSeed.y - 0.5), c = cos(g), s = sin(g); vec2 q = position.xy, f = vec2(fract(aSeed.w * 37.0) < 0.5 ? -1.0 : 1.0, 1.0);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -179,11 +179,11 @@ const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4;
 
 /**
  * A column of smoke. o: { n, life (s), rise (m), quick (1: fast at first, as over a fire; 0: evenly, a small source whose puffs must touch), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (m over the source where a third of it is left),
- * dense, deep 0..1 (how dark the folds are that the sun does not reach), wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
+ * slow (0: at full speed at once; 0.05: it hangs at its source for that part of its life, and the column has no gap there), dense, deep 0..1 (how dark the folds are that the sun does not reach), wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
  * birth(i, out): out.set(x, y, z, strength 0..1) from the mesh, whenever a puff is born again
  */
 export function createPuffs(o, birth) {
-  const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uQuick: { value: o.quick ?? 1 }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
+  const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uQuick: { value: o.quick ?? 1 }, uSlow: { value: o.slow ?? 0 }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
     uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uDeep: { value: o.deep ?? 0 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() }, uWash: { value: new THREE.Vector4() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
   g.setAttribute('position', new THREE.Float32BufferAttribute(OCT, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);

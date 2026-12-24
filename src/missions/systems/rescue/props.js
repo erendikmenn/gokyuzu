@@ -74,19 +74,19 @@ export function raftGeometry() {
 /** Dye marker on the water round the raft: a flat stain. */
 export function dyeGeometry() { return new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2); }
 
-/** A parachute canopy lying on the ground, half filled by the wind: sixteen gores that bulge between their seams; lines to the harness. */
+/** A parachute canopy lying on the ground, half filled by the wind: twenty-eight gores that bulge between their seams, seven of a colour, the skirt drawn in at every line; lines to the harness. */
 export function chuteGeometry() {
-  const w = workshop(), n = 32, m = 8, C = ['#e06a1c', '#e7e3d6', '#5f6b45', '#e7e3d6'], P = [];
+  const w = workshop(), n = 56, m = 8, C = [['#e06a1c', '#cf5c13'], ['#ebe7da', '#d6d1c1'], ['#5f6b45', '#525e3a'], ['#c2a473', '#b09262']], P = [];
   for (let j = 0; j <= m; j++) {
     const row = [];
     for (let i = 0; i < n; i++) {
-      const a = i / n * 6.2832, q = j / m, puff = i % 2 ? Math.sin(q * 3.1) : 0, fold = 0.07 * Math.sin(a * 5 + q * 7) + 0.05 * Math.sin(a * 9 - q * 11), R = 3.6 * Math.sin(q * 1.5) * (1 + 0.035 * puff - (i % 2 ? 0 : 0.03) * q), lift = Math.max(0, Math.cos(a - 0.6));
+      const a = i / n * 6.2832, q = j / m, puff = i % 2 ? Math.sin(q * 2.4 + 0.2) : -0.35 * q, fold = 0.07 * Math.sin(a * 5 + q * 7) + 0.05 * Math.sin(a * 9 - q * 11), R = 3.6 * Math.sin(q * 1.5) * (1 + 0.035 * puff - (i % 2 ? 0 : 0.03) * q), lift = Math.max(0, Math.cos(a - 0.6));
       row.push([Math.cos(a) * R * 1.05, 1.55 * Math.cos(q * 1.55) * (0.25 + 0.75 * lift) + 0.13 + 0.13 * puff + (0.09 + fold) * q, Math.sin(a) * R * 0.9]);
     }
     P.push(row);
   }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 8)]); }
-  for (let i = 0; i < n; i += 2) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 14)][(i >> 1) & 1]); }
+  for (let i = 0; i < n; i += 4) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
   return soft(soften(w.build()));
 }
 /** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground; beside his real shadow it is small, only where he touches it. */
