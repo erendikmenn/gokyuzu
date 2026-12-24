@@ -1751,6 +1751,8 @@ export function createHUD(container) {
       if (paused && !helpCard.firstChild) buildHelp(helpBindings || []);
     },
     get element() { return root; },
+    /** A message is up in the middle of the screen (showMessage). */
+    get talking() { return toast.classList.contains('show'); },
     invalidateMinimap() { lastDraw[T_MAP] = -1e9; },
     /** Add an overlay layer (onboarding cards) above the instruments but below toasts, help and pause. */
     mountLayer(node) { root.insertBefore(node, toast); },

@@ -12,6 +12,7 @@ Menderes coast south of İzmir) stays with the tools that made it; tiles of thei
     $P tools/geo/tr/towns/build.py meshes         # only tiles whose records or tools changed         (town_stage)
     $P tools/geo/tr/towns/build.py install        # into assets/tr/city; own tiles are listed in _cache/towns.json
     $P tools/geo/tr/towns/add.py <id ...>         # or, without the towns' records: one placed structure into the installed tiles (or a new tile in open country)
+    $P tools/geo/tr/towns/flags.py l0/160_52 l1/80_26 ...   # after a change of turkish() in kit.py: the flags in these tiles drawn again
     $P tools/geo/tr/towns/trees.py                # trees out of water and houses, parks and avenues planted
     node tools/assets/packs.mjs --maps tr --only treeslow
     $P tools/geo/tr/package.py                    # indexes and phone packs of the map
@@ -41,6 +42,8 @@ Conkbayırı, Kocatepe and Zafertepe came in with `add.py`: run `extract.py conk
 `build.py survey`, or `add.py` again after `build.py install`.
 
 ## Rules that are easy to break
+- A flag is matt and even: `CLOTH`, one spot of a plain cell for the whole piece, and normals bent half way up. On the `panel` layer the sun
+  bleached it to cream, and with the normals of its waves the side away from the sun went black.
 - A tile is one mesh and one draw. Anything new goes into `kit.py`, not into a model of its own.
 - Vertices under 5 cm drop to the ground in the near level, so walls start at 0. Pieces of a wall are 14 m long at most and have
   an anchor each; that is how they climb a hill.

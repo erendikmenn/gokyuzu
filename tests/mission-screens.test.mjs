@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { setupPage, Ev, SmallNode } from './small-dom.mjs';
 import { readMarkup } from './small-html.mjs';
+import { keyHintDue } from '../src/app/display-tips.js';
 import { createApp } from '../infra/leaderboard/lambda/app.mjs';
 import { createMemoryDb } from '../infra/leaderboard/lambda/memdb.mjs';
 
@@ -274,6 +275,10 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   const n = await open('sf', 'climb', { search: '' }); n.rt.mission.tribute = said; n.rt.mission.day = '2026-03-18'; n.rt.begin(); n.frame(); const own1 = n.text('.gkq-kick b'), small = n.text('.gkq-kick'); n.key('Enter'); n.frame();
   n.f.position.x = 1e6; n.frame(); n.frame();
   check('… on its own day: "Anma uçuşu", then the day\'s mission in small; out of its area one line says so, nothing else', own1 === 'Anma uçuşu' && /Günün görevi/.test(small) && n.text('.gkq-fade') === 'Görev alanından çıktın.' && !n.card(), JSON.stringify([own1, small, n.text('.gkq-fade')]));
+  // (the hints for the display smoke and the flares, src/app/main.js updateSmoke and updateFlares, read the running mission)
+  const hint = async (tribute) => { const w = await open('sf', 'climb', { search: '' }), at = []; w.rt.mission.tribute = tribute; w.rt.begin(); at.push(keyHintDue(w.rt, 60, false)); w.frame(); w.key('Enter'); w.frame(); at.push(w.said.at(-1) === w.rt.objective.label || w.said.at(-1), keyHintDue(w.rt, 2, true), keyHintDue(w.rt, 8, false)); return at.join(); };
+  const hints = [await hint(undefined), await hint(said)];
+  check('which key the smoke and the flares have: said in a mission after its own first words, on a commemorative flight not at all', hints[0] === 'false,true,false,true' && hints[1] === 'false,true,false,false', JSON.stringify(hints));
   const h = await open('sf', 'climb', { search: '' }); h.rt.mission.memory = { line: 'İniş', date: '12 Şubat 1914', after: { line: 'Yas', date: '27 Şubat 1914' } }; h.rt.begin(); h.frame(); h.key('Enter'); h.frame(); fly(h); toResult(h);
   const card = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), root.contains('gkq-tribute')]; h.press('Sonraki görev'); const own = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), !!h.left]; h.press('Sonraki görev');
   check('a scored flight that ends with the dead: their sentence comes on its own card, without points, before one leaves', card.join() === 'İniş,true,false' && own.join() === 'Yas,false,false' && !!h.left, JSON.stringify([card, own, h.left]));
