@@ -129,7 +129,7 @@ export function flyMission({ id, day = null, hands, seed, level = null, trace = 
 /** What must hold in every flight: the aircraft's limits, nobody into the sea or into anybody, nobody long in one direction while he
  *  is followed, two returns at most, and a warning about somebody behind is true. */
 function watcher(sys, me) {
-  const w = { gmax: 0, low: 1e9, near: 1e9, straight: 0, backs: 0, false6: 0, six: 0, lastOut: 0, clearAt: 0, fuel: 1e9 }, S = new Map(), G = {};
+  const w = { gmax: 0, low: 1e9, near: 1e9, nose: 1e9, straight: 0, backs: 0, false6: 0, six: 0, lastOut: 0, clearAt: 0, fuel: 1e9 }, S = new Map(), G = {};
   w.step = (dt, t) => {
     const U = sys.enc.units;
     for (let i = 1; i < U.length; i++) {
@@ -137,7 +137,7 @@ function watcher(sys, me) {
       w.gmax = Math.max(w.gmax, c.g); if (Number.isFinite(u.fuel)) w.fuel = Math.min(w.fuel, u.fuel); w.backs = Math.max(w.backs, u.backs);
       if (u.out) { S.delete(u); if (u.side !== 'tr') { if (!u.t0) { u.t0 = t; w.lastOut = t; } } continue; }
       if (!u.ward) w.low = Math.min(w.low, c.pos.y);
-      for (const x of U) if (x !== u && !x.out) w.near = Math.min(w.near, x.craft.pos.distanceTo(c.pos));
+      for (const x of U) if (x !== u && !x.out) { const d = x.craft.pos.distanceTo(c.pos); if (x.player) w.nose = Math.min(w.nose, d); else w.near = Math.min(w.near, d); }
       if (sys.press && u.side !== 'tr' && !sys.clear) {      // (12° is a straight line for him who is behind)
         let q = S.get(u); if (!q) S.set(u, q = { v: c.vel.clone(), t: 0 });
         if (u.followed && c.vel.angleTo(q.v) < 12 * DEG) q.t += dt; else { q.v.copy(c.vel); q.t = 0; }
@@ -164,7 +164,7 @@ function limits(runs) {
 function flights(a) {
   const max = (k) => Math.max(...a.map((x) => x.track[k])), min = (k) => Math.min(...a.map((x) => x.track[k])), sum = (k) => a.reduce((n, x) => n + x.track[k], 0), won = a.filter((x) => x.ok);
   console.log(`${a.length} uçuş: en çok ${max('gmax').toFixed(1)} g · en alçak ${min('low').toFixed(0)} m · en yakın ${min('near').toFixed(0)} m · en uzun düz kaçış ${max('straight').toFixed(0)} sn (${a.find((x) => x.track.straight === max('straight')).track.where}) · en çok ${max('backs')} geri dönüş · "arkanda" ${sum('six')} kez, ${sum('false6')} yanlış`);
-  check('nobody pulls more than the aircraft can, nor flies into the sea or into anybody', max('gmax') <= 9 && min('low') > 300 && min('near') > 12, `${max('gmax')} ${min('low')} ${min('near')}`);
+  check('nobody pulls more than the aircraft can, nor flies into the sea or into anybody', max('gmax') <= 9 && min('low') > 300 && min('near') > 12 && min('nose') > 3, `${max('gmax')} ${min('low')} ${min('near')} ${min('nose')}`);
   check('nobody runs in a straight line for forty seconds; nobody comes back a third time; nobody flies without fuel', max('straight') < 40 && max('backs') <= 2 && min('fuel') > 0, `${max('straight')} ${max('backs')} ${min('fuel')}`);
   check('"behind you" is said when somebody is there', sum('six') > 0 && sum('false6') === 0, `${sum('false6')} of ${sum('six')}`);
   const need = (x) => (x.m.id === 'tr-ege-kesif' ? ['contact', 'home'] : ['contact', 'turning', 'crossed', 'recall', 'home']), order = (x) => { let i = -1; return need(x).every((e) => { const k = x.heard.findIndex(([ev], n) => n > i && ev === e); if (k < 0) return false; i = k; return true; }); };
@@ -188,11 +188,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       for (let i = 0; i < 3; i++) { p.he.craft.pos.x = 0; let t = 0; while (p.he.stage !== 'waver' && t < 60) { p.run(0.5); t += 0.5; } p.he.craft.pos.x = 9000; p.run(14); if (p.he.stage === 'fight') n++; else spent = p.he.spent; }
       check('let go he is back, twice at most', n === 2 && spent && p.calls.filter((x) => x === 'back').length === 2 && p.calls.filter((x) => x === 'waver').length === 3, `${n} ${p.calls}`);
       p.he.craft.pos.z = -21000; p.run(0.2); check('over the line he is gone', p.he.out && p.calls.at(-1) === 'left', `${p.calls}`);
-      const f = pair(PRESS, 800, { fuel: 905 }); f.he.craft.pos.x = 9000; f.he.craft.burner = 1; f.run(4); check('short of fuel he goes home and does not come back', f.he.stage === 'waver' && f.he.spent);
+      const f = pair(PRESS, 800, { fuel: PRESS.bingo + 5 }); f.he.craft.pos.x = 9000; f.he.craft.burner = 1; f.run(4); const stays = f.he.stage !== 'waver', low = f.he.will; f.run(12); f.he.craft.pos.x = 0; const kept = f.he.will <= low; f.run(40); check('short of fuel he stays, gathers no new will, and does not come back once he has turned', stays && kept && f.he.stage === 'waver' && f.he.spent, `${stays} ${low} ${f.he.will} ${f.he.stage}`);
       const w = pair(PRESS); w.he.side = 'tr'; w.me.side = 'gr'; w.me.player = false; w.he.ward = true; w.run(20); check('the aircraft he looks after gives up its route when its will is gone', w.calls.includes('beaten') && !w.he.out);
     }
     {
-      const p = pair(SHOT); p.run(2); const got = p.calls.length; const q = pair(SHOT); q.he.craft.quat.setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2); q.run(20); const f = pair(SHOT, 1400); f.run(20); const o = pair(SHOT); o.he.craft.pos.x = 110; o.run(20);
+      const p = pair(SHOT); p.run(SHOT.aim + 0.3); const got = p.calls.length; const q = pair(SHOT); q.he.craft.quat.setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2); q.run(20); const f = pair(SHOT, 1400); f.run(20); const o = pair(SHOT); o.he.craft.pos.x = 140; o.run(20);
       check('the referee counts near, on the nose and in the other one\'s plane of turn, all at once', got === 1 && !q.calls.length && !f.calls.length && !o.calls.length, `${got} ${q.calls.length} ${f.calls.length} ${o.calls.length}`);
     }
   }
