@@ -11,9 +11,10 @@ const arms = arg('--arms', '').split(',').map((s) => { const i = s.indexOf('='),
 const planes = arg('--aircraft', 'f16,uh60,a320neo,f22').split(','), N = Number(arg('--rounds', '1')), first = Number(arg('--first', '0')), BEFORE = Number(arg('--before', '60')), AFTER = Number(arg('--after', '10')), SALT = arg('--salt', '1') !== '0', TRACE = arg('--trace', '').split(','), tag = arg('--tag', 'first-cockpit'), out = [];
 const CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'toplevel', 'gpu', 'disabled-by-default-gpu.service', 'disabled-by-default-gpu.angle', 'viz', 'blink.user_timing', 'v8', 'blink', '__metadata'];
 const salt = (n) => {
-  const s = (1 + n / 1048576).toFixed(12), P = WebGL2RenderingContext.prototype, own = P.shaderSource; window.__salt = { n, s, texts: 0 };
+  const s = (1 + n / 1048576).toFixed(12), P = WebGL2RenderingContext.prototype, own = P.shaderSource, make = P.createShader, kind = new WeakMap(); window.__salt = { n, s, texts: 0 };
+  P.createShader = function (type) { const x = make.call(this, type); if (x) kind.set(x, type); return x; };   // (asking the shader itself what it is makes the page wait for the graphics process)
   P.shaderSource = function (shader, text) {
-    const i = text.lastIndexOf('}'), vertex = this.getShaderParameter(shader, this.SHADER_TYPE) === this.VERTEX_SHADER;
+    const i = text.lastIndexOf('}'), vertex = kind.get(shader) === this.VERTEX_SHADER;
     if (i > 0 && (vertex ? /gl_Position/ : /pc_fragColor/).test(text)) { text = `${text.slice(0, i)}\n${vertex ? 'gl_Position' : 'pc_fragColor.rgb'} *= ${s};\n${text.slice(i)}`; window.__salt.texts++; }
     return own.call(this, shader, text);
   };
