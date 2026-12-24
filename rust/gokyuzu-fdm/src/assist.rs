@@ -76,8 +76,10 @@ fn arc(v: f64) -> f64 {
 // ------------------------------------------------------------------------------------------------ runway choice
 /// No runway is taken for the mission's sake with more wind than this from behind.
 const TAILWIND: f64 = 10.0 * KT;
-/// More than this many turn radii beside the final the way in goes to a point before the gate first (assist.js FAR).
-const FAR: f64 = 6.0;
+/// Far beside the final (m: from there on, wholly from FAR_FULL on) the way leads to a point FAR_AIM m before the gate first (assist.js FAR).
+const FAR: f64 = 16000.0;
+const FAR_FULL: f64 = 21000.0;
+const FAR_AIM: f64 = 28000.0;
 /// An approach to a mission's own field (assist.js OWN): m from the threshold up to which the height comes down as on any other; m of the
 /// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear;
 /// the last m of the way in, whose hills are known (final_clear).
@@ -165,11 +167,13 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
     top
 }
 
-/// `_trackAt(lateral, R, along)`: the track to fly beside the final: in onto it (from FAR away to a point before the gate), or outbound two radii to the side a.side.
+/// `_trackAt(lateral, R, along)`: the track to fly beside the final: in onto it, or outbound two radii to the side a.side; FAR away, both to a point before the gate.
 fn track_at(a: &FwApp, lateral: f64, r: f64, along: f64) -> f64 {
-    if !truthy(a.side) && m::abs(lateral) > FAR * r {
-        let near = (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * m::abs(lateral)) / r); let way = m::atan2(m::abs(lateral), along - a.gate_dist - (FAR + 2.0) * r);
-        return a.rw.course - m::sign(lateral) * (near + m::max2(0.0, way - near) * m::min2(1.0, (m::abs(lateral) / r - FAR) / 2.0));
+    let l = m::abs(lateral);
+    if l > FAR {
+        let way = m::atan2(l, along - a.gate_dist - FAR_AIM); let out = truthy(a.side);
+        let near = if out { PI - (60.0 * DEG) * (2.0 / PI) * m::atan(l / r - 2.0) } else { (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * l) / r) };
+        return a.rw.course - m::sign(lateral) * (near + (if out { way - near } else { m::max2(0.0, way - near) }) * m::min2(1.0, (l - FAR) / (FAR_FULL - FAR)));
     }
     if !truthy(a.side) { a.rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * lateral) / r) }
     else { a.rw.course + PI + (60.0 * DEG) * (2.0 / PI) * m::atan((lateral - a.side * 2.0 * r) / r) }
@@ -752,16 +756,17 @@ impl FwAssist {
         a.along = g.along; a.lateral = g.lateral; a.dist = m::hypot2(g.dist_threshold, g.lateral);
         let dead = self.dead; let bank = if dead { c.bank } else { c.bank_app };
         let r = clamp((v * v) / (G0 * m::tan(bank * DEG)), 800.0, 4000.0);
-        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0); let far = m::abs(g.lateral) > FAR * r; a.far = far;
+        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0); let off = m::max2(0.0, m::abs(g.lateral) - 2.0 * r); let join = gate_min + 0.62 * off + m::min2(off, r);
+        a.far = m::abs(g.lateral) > FAR;
         let trk_rel = wrap_pi(track - rw.course);
         if dead { self.glide_plan(m, &mut a, dt, &g, r, trk_rel); }
-        else if a.stage == Stage::Gate { a.stage = if far || (g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r)) { Stage::In } else { Stage::Out }; }
+        else if a.stage == Stage::Gate { a.stage = if g.along > join && (m::cos(trk_rel) > 0.2 || g.along > join + 2.0 * r) { Stage::In } else { Stage::Out }; }
         if dead { /* (glide_plan) */ } else if a.stage == Stage::In {
             // (a far field of a mission: not before OWN_FINAL, assist.js)
             if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
-            else if !far && g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
+            else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
-            if far || (g.along > gate_min + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0)) { a.stage = Stage::In; }
+            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0) { a.stage = Stage::In; }
         } else if a.stage == Stage::Final {
             let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
