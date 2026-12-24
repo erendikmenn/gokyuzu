@@ -79,7 +79,7 @@ function flush() {
 const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke-width="1.6"/>';
 const ICON_ON = `${SPEAKER}<path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>`;
 const ICON_OFF = `${SPEAKER}<path d="m16 9 6 6"/><path d="m22 9-6 6"/></svg>`;
-const buttons = new Set();
+const buttons = new Set();   // (weakly: a closed settings panel, its button in here, stayed in memory until the next change of a setting)
 
 function paintButton(b, muted) {
   b.setAttribute('aria-pressed', String(muted));
@@ -107,7 +107,7 @@ export function createMuteButton({ className = '', text = false, key = '', onCha
     patchSettings({ muted });
     if (onChange) { try { onChange(muted); } catch (e) { console.error(e); } }
   });
-  buttons.add(b);
+  buttons.add(new WeakRef(b));
   return b;
 }
 
@@ -125,7 +125,7 @@ function init() {
     if (!st || typeof st !== 'object') return;
     current = st;
     applyDisplay(st);
-    for (const b of buttons) { if (!b.isConnected) { buttons.delete(b); continue; } paintButton(b, !!st.muted); }
+    for (const ref of buttons) { const b = ref.deref(); if (!b?.isConnected) { buttons.delete(ref); continue; } paintButton(b, !!st.muted); }
     clearTimeout(timer);
     timer = setTimeout(flush, 1500);
   });
