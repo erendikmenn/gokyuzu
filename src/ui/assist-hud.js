@@ -323,7 +323,7 @@ const MESSAGES = {
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',
   water: () => 'Altında su var: inmek için karaya ya da bir piste git',
-  obstacle: () => 'Altında bina var: inmek için açık bir alana ya da bir piste git',
+  obstacle: () => 'Altında bina ya da yamaç var: inmek için düz, açık bir yere git',
 };
 
 // what the tip must never sit on: a result view (src/retention/result-flag.js: the free-flight result, its compact card on
@@ -882,7 +882,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (showApp) {
       if (heli) {
         setText(t1, 'DESTEKLİ İNİŞ', c1);
-        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altında bina var' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
+        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altı düz değil' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
         setText(t3, `${Math.round(f.agl * 3.28084 / 10) * 10} ft`, c3);
         if (lastDot !== 0) { lastDot = 0; gsDot.style.transform = 'translateY(0px)'; }
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }

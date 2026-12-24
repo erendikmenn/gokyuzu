@@ -525,6 +525,30 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Helicopter "İnişe geç" next to a building: holds the hover, no descent between the buildings', !f.crashed && !td && stage === 'blocked' && f.agl > 7, `stage ${stage}, agl ${f.agl.toFixed(1)}`);
 }
 
+// helicopter over a hillside: with the button it does not go down where it would roll over, and lands once it is moved onto the flat
+{
+  const hill = (slope, edge = Infinity) => ({ ...makeWorld('sf', 4), runways: null, getGroundHeight: (x) => 60 + slope * Math.min(x, edge) });
+  const land = (world, { how = 'button', move = false, yaw = 0 } = {}) => {
+    const f = model('uh60'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, said = []; let stage = '', low = 1e9;
+    f.on('assist', (e) => said.push(e.type)); f.reset({ x: 0, z: 0, heading: yaw, altitude: 60 + 25, speed: 0 }, world, {}); f.setAssist(true); if (!f.autopilot.on) f.command('autopilot');
+    for (let i = 0; i < 80 * 30 && !f.crashed && !f.onGround; i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 30 && how === 'button') f.assist.requestApproach(world);
+      if (i > 30 && how === 'lever') st.throttle = Math.max(0, st.throttle - 0.004);
+      st.roll = move && i > 600 && f.position.x < 75 ? 0.5 : 0;   // (heading north: a roll to the right goes east, up the hill onto its flat top)
+      f.step(1 / 30, st, world); if (f.assist.app) stage = f.assist.app.stage; low = Math.min(low, f.agl);
+    }
+    for (let i = 0; i < 120 && f.onGround && !f.crashed; i++) f.step(1 / 30, st, world);
+    return { f, said, stage, low, say: `${f.crashed ? f.crashReason : f.onGround ? 'down' : stage} (low ${low.toFixed(1)} m)` };
+  };
+  const steep = [0, 1, 2, 3].flatMap((k) => [0.3, 0.45].map((s) => land(hill(s), { yaw: k * Math.PI / 2 })));
+  check('Helicopter "İnişe geç" over a steep hillside: holds the hover and says so', steep.every((r) => !r.f.crashed && !r.f.onGround && r.stage === 'blocked' && r.low > 6 && r.said.includes('obstacle')), steep.map((r) => r.say).join('; '));
+  const gentle = [0, 1, 2, 3].map((k) => land(hill(0.15), { yaw: k * Math.PI / 2 })), top = land(hill(0.3, 40), { move: true });
+  check('… lands on a gentle one, and on the flat top it is moved to', [...gentle, top].every((r) => r.f.onGround && !r.f.crashed) && top.said.includes('obstacle'), [...gentle, top].map((r) => r.say).join('; '));
+  const lever = land(hill(0.26), { how: 'lever' });
+  check('… who lets the lever down on it is not held up', lever.low < 2 && !lever.said.includes('obstacle'), lever.say);
+}
+
 // 10. regressions (bug hunt 2026-09-27): an airborne reset, a touch-and-go after an assisted landing, the ✕ on a final
 // with the gear down, a helicopter with a route, the assist switched off during a helicopter's coupled descent
 {

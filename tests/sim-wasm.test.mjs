@@ -418,6 +418,12 @@ const HSCEN = [
       1400: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { if (i < 120) inp.throttle = i / 400; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; },
     expect: (ev) => ['obstacle', 'water'].every((t) => ev.some((e) => e[0] === 'assist' && e[1].type === t)), expectWhat: "assist 'obstacle' and 'water'" },
+  // "İnişe geç" over a hillside: held up there, moved to its flat top it lands
+  { name: 'assist hillside', secs: 75, start: () => ({ x: 0, z: 0, heading: 0, altitude: 85, speed: 0 }), calm: true,
+    world: { ...world, runways: null, isWater: () => false, getGroundHeight: (x) => 60 + 0.3 * Math.min(x, 40) },
+    cmds: { 2: (m) => !!m.setAssist(true), 60: 'autopilot', 120: (m) => m.assist.requestApproach() },
+    pilot: (i, inp) => { inp.pitch = 0; inp.yaw = 0; inp.roll = i > 1200 && i < 2600 ? 0.4 : 0; },
+    expect: (ev) => ev.some((e) => e[0] === 'assist' && e[1].type === 'obstacle') && ev.some((e) => e[0] === 'touchdown'), expectWhat: "assist 'obstacle', then a touchdown" },
   // LNAV: a user point, the helicopter approach to KSFO 28L (IF, hover point: navHover, the route completes in the hover);
   // detach / attach, the restart write-back of a reset
   { name: 'route LNAV', route: true, calm: true, secs: 240, start: () => ({ ...along(4500), heading: rw28L.course, altitude: 250, speed: 40 }),

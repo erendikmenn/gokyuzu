@@ -1228,11 +1228,11 @@ impl FixedWing {
 pub struct HApp {
     pub stage: Stage, pub t: f64, pub dist: f64, pub dir: f64, pub glide: f64, pub vert: f64, pub lateral: f64, pub water: bool,
     /// undefined → 0 / false until written
-    pub clear_t: f64, pub blocked: bool,
+    pub clear_t: f64, pub blocked: bool, pub flat: bool,
 }
 
 impl HApp {
-    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false } }
+    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false, flat: false } }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1281,7 +1281,7 @@ impl HeliAssist {
         if !m.afcs.ap.on { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; }
         if m.afcs.ap.mode == HMode::Nav { let nav = m.afcs.nav.take(); let s = m.sens; m.afcs.engage(&s); m.afcs.nav = nav; }
         // the guided hover to the route's last point stays as it is: it flies on to the point and lands there
-        self.app = Some(HApp::new(Stage::Slow));
+        self.app = Some(HApp { flat: true, ..HApp::new(Stage::Slow) });
         Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Button as u8 as f64]);
         true
     }
@@ -1489,7 +1489,7 @@ impl HeliAssist {
             self.app = Some(a); return;
         }
         a.clear_t = or(a.clear_t, 0.0) - dt;
-        if a.clear_t <= 0.0 { a.clear_t = 0.5; a.blocked = !Self::clear_below(m, w); }
+        if a.clear_t <= 0.0 { a.clear_t = 0.5; a.blocked = !Self::clear_below(m, w) || (a.flat && Self::steep(m, w, a.blocked)); }
         if a.blocked {
             if a.stage != Stage::Blocked { a.stage = Stage::Blocked; Self::emit(m, AssistEv::Obstacle, &[]); }
             let agl = m.agl;
@@ -1504,6 +1504,18 @@ impl HeliAssist {
         m.afcs.ap.altitude = -1.0;
         a.vert = m.agl;
         self.app = Some(a);
+    }
+
+    /// The ground 12 m around the rotor's spot is 3 m higher or lower (refused once: 2.4 m).
+    fn steep(m: &HelicopterModel, w: W, was: bool) -> bool {
+        let Some(ww) = w.as_mut() else { return false; };
+        if !ww.caps().ground { return false; }
+        let (x, z) = (m.pos.x, m.pos.z); let g = ww.ground_height(x, z); let most = if was { 2.4 } else { 3.0 };
+        for i in 0..8 {
+            let a = i as f64 * (PI / 4.0);
+            if m::abs(ww.ground_height(x + 12.0 * m::cos(a), z + 12.0 * m::sin(a)) - g) > most { return true; }
+        }
+        false
     }
 
     /// No structure within ≈ 25 m of the rotor's spot rises above the ground.

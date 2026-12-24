@@ -1173,7 +1173,7 @@ class HeliAssist {
     // the guided hover to the route's last point stays as it is: it flies on to the point and the landing goes down there
     // (route complete on arrival; no re-selection / re-capture: at 40 kt+ the selector would pick cruise, the sensors may
     // lag a roof edge by a frame)
-    this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false };
+    this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false, flat: true };
     this._emit('approach', { runway: '', via: 'button' });
     return true;
   }
@@ -1378,8 +1378,9 @@ class HeliAssist {
       if (ap.radar && ap.altitude < 8) ap.altitude = 8;
       return;
     }
-    // buildings / structures under the rotor (≈ 25 m around): never a vertical descent onto or between them
-    if ((a.clearT = (a.clearT || 0) - dt) <= 0) { a.clearT = 0.5; a.blocked = !this._clearBelow(world); }
+    // buildings / structures under the rotor (≈ 25 m around): never a vertical descent onto or between them; nor onto a slope it rolls over on, asked for with the
+    // button (who lets the lever down there has chosen the place)
+    if ((a.clearT = (a.clearT || 0) - dt) <= 0) { a.clearT = 0.5; a.blocked = !this._clearBelow(world) || (!!a.flat && this._steep(world, !!a.blocked)); }
     if (a.blocked) {
       if (a.stage !== 'blocked') { a.stage = 'blocked'; this._emit('obstacle'); }
       if (ap.radar && ap.altitude < Math.max(m.agl, 8)) ap.altitude = Math.max(m.agl, 8);   // hold here, the player moves on
@@ -1391,6 +1392,14 @@ class HeliAssist {
     if (gs > 2 && m.agl < 5) { ap.altitude = 3; a.vert = m.agl; return; }   // (moved sideways by the player: it touches down once it stands)
     ap.altitude = -1;                                // AFCS coupled landing (helicopter-afcs.js isLanding)
     a.vert = m.agl;
+  }
+
+  /** The ground 12 m around the rotor's spot is 3 m higher or lower (refused once: 2.4 m, so that it does not come and go): more than half of the landings there end on the side. */
+  _steep(world, was) {
+    if (!world || !world.getGroundHeight) return false;
+    const { x, z } = this.m._pos, g = world.getGroundHeight(x, z), most = was ? 2.4 : 3;
+    for (let i = 0; i < 8; i++) if (Math.abs(world.getGroundHeight(x + 12 * Math.cos(i * (Math.PI / 4)), z + 12 * Math.sin(i * (Math.PI / 4))) - g) > most) return true;
+    return false;
   }
 
   /** No structure within ≈ 25 m of the rotor's spot rises above the ground (a flat, open landing spot). */
