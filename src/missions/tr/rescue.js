@@ -14,6 +14,7 @@ const TEKIR = { x: 577875, z: 243625, y: 2207.3 };
 
 /** A red pine slope above the north shore of the Gökova, west of Akyaka; it climbs to the north. The sea is 1 km away. */
 const FIRE = { x: -49589, z: 441440, up: 348, length: 280 };
+const NIGHT_FIRE = 130;   // m
 const WATER = { west: { x: -50900, z: 443000 }, east: { x: -48300, z: 442900 } };
 
 const back = (p, hdg, d) => from(p, hdg + 180, d);
@@ -23,30 +24,32 @@ const inbound = (p, hdg, d, alt, kt) => { const s = back(p, hdg, d); return { x:
 export const MISSIONS = [
   {
     id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
-    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, kovadaki 2.500 litre suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, kova denize dalıp dolsun.',
-    goal: 'Üç atışta yangını kontrol altına al.',
-    params: { windKt: 8, windFromDeg: 205 },
+    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, kovadaki 2.500 litre suyu alev hattı boyunca bırak. {then}',
+    goal: '{drops} yangını kontrol altına al.',
+    params: { windKt: 8, windFromDeg: 205, night: false },
     build: (p) => {
-      const a = from(FIRE, FIRE.up + 90, 1900);
+      const night = !!p.night, a = from(FIRE, FIRE.up + 90, night ? 2900 : 1900);
+      // by night one drop on a smaller fire: nobody dips a bucket into a dark sea
       return {
-        start: { x: a.x, z: a.z, hdg: FIRE.up - 90 + 360, alt: 190, kt: 70 },
-        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 20, az: 255 }, sky: 'Akşamüstü',
+        start: { x: a.x, z: a.z, hdg: FIRE.up - 90 + 360, alt: night ? 260 : 190, kt: 70 },
+        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, night, ...(night ? {} : { sun: { el: 20, az: 255 }, sky: 'Akşamüstü' }),
+        text: night ? { drops: 'Tek atışta', then: 'Gece denizden su alınmaz: tek atışın var, hattı iyi seç.' } : { drops: 'Üç atışta', then: 'Sonra denizin üstünde alçakta asılı kal, kova denize dalıp dolsun.' },
         systems: ['rescue', 'sound'],
-        rescue: { base: 7270, full: true, help: true, fire: { ...FIRE, seed: p.seed || 7 }, scene: { kind: 'forest' } },
-        objectives: [
+        rescue: { base: 7270, full: true, help: true, fire: { ...FIRE, ...(night ? { length: NIGHT_FIRE } : {}), seed: p.seed || 7 }, scene: { kind: 'forest' } },
+        objectives: night ? [{ type: 'drop', last: true, label: 'Suyu alevin üstüne bırak' }] : [
           { type: 'drop', label: 'Suyu alevin üstüne bırak' },
           { type: 'fill', ...WATER.west, y: 0, r: 60, hmin: 4, hmax: 7, aim: 5.6, maxKt: 8, engage: 70, label: 'Denizden su al' },
           { type: 'drop', label: 'İkinci atış' },
           { type: 'fill', ...WATER.east, y: 0, r: 60, hmin: 4, hmax: 7, aim: 5.6, maxKt: 8, engage: 70, label: 'Yeniden su al' },
           { type: 'drop', last: true, label: 'Son atış' },
         ],
-        limit: 540,
-        score: { base: 1000, par: 360, perSec: 3 },
-        stars: [1000, 2000, 2450],
+        limit: night ? 480 : 540,
+        score: { base: 1000, par: night ? 240 : 360, perSec: 3 },
+        stars: night ? [1000, 1700, 2000] : [1000, 2000, 2450],
       };
     },
-    daily: (r) => ({ windKt: 6 + Math.round(r() * 4), windFromDeg: 185 + Math.round(r() * 4) * 10, seed: 1 + Math.floor(r() * 900) }),
-    dailyNote: (p) => `Deniz meltemi ${p.windKt} kt`,
+    daily: (r) => ({ windKt: 6 + Math.round(r() * 4), windFromDeg: 185 + Math.round(r() * 4) * 10, seed: 1 + Math.floor(r() * 900), night: r() < 0.4 }),
+    dailyNote: (p) => (p.night ? 'Gece: tek atış' : `Deniz meltemi ${p.windKt} kt`),
   },
   {
     id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
