@@ -86,6 +86,14 @@ if (kind === 'fly') {
     assert.deepEqual([g.helpVisible, g.paused], [false, held], `the help ${held ? 'over the pause screen' : 'in the flight'}, ${way}: [open, paused]`);
     if (held) { page.key('Escape'); await page.fly(0.2); assert.equal(g.paused, false, 'the next Esc goes on with the flight'); }
   }
+  // P goes on with the flight and takes the card with it; Esc closes what lies on top first: the settings, over the card a pad's HOME opened under them
+  const over = () => [page.document.body.querySelectorAll('.gkp').length, g.helpVisible, g.paused];
+  page.key('KeyP'); await page.fly(0.2); page.find('Kontroller').click(); await page.fly(0.2); page.key('KeyP'); await page.fly(0.2); assert.deepEqual(over(), [0, false, false], 'P over the card');
+  { const pad = { id: 'pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }, before = navigator.getGamepads;
+    navigator.getGamepads = () => [pad]; await page.fly(2); page.key('KeyP'); await page.fly(0.2); page.find('Ayarlar').click(); await page.fly(0.3);
+    pad.buttons[16].pressed = true; await page.fly(0.1); pad.buttons[16].pressed = false; await page.fly(0.1); assert.deepEqual(over(), [1, true, true], 'the settings over the card');
+    for (const [was, name] of [[[0, true, true], 'the settings'], [[0, false, true], 'the card'], [[0, false, false], 'the pause']]) { page.key('Escape'); await page.fly(0.4); assert.deepEqual(over(), was, `Esc closes ${name}`); }
+    navigator.getGamepads = before; await page.fly(0.2); }
   assert.equal(page.left.length, 0, 'nobody left');
   pass(`${air ? 'in the air' : 'from the ground'}, ${far(from, at(page)).toFixed(0)} m`);
 }

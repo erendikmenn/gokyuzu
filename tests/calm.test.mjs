@@ -12,7 +12,7 @@ const calm = [...css.matchAll(/([^{}`]*html\.gk-calm[^{}]*)\{([^}]*)\}/g)].filte
 let n = 0;
 for (const file of files) {
   if (ELSEWHERE.test(file)) continue;
-  for (const [, sel, name] of read(file).matchAll(/([^{}`;*/]+)\{[^{}]*animation: ([\w-]+)[^;}]*infinite/g)) {
+  for (const [, sel, name] of read(file).matchAll(/([^{}`;*/]+)\{[^{}]*animation:\s*([\w-]+)[^;}]*infinite/g)) {
     if (TURNS.has(name)) continue;
     for (const one of sel.split(',').map((s) => s.trim())) {   // the calm rule is for the same thing: the same last part, or one of its classes
       const last = one.split(/\s+|>/).filter(Boolean).pop(), classes = one.match(/\.[\w-]+/g); n++;
@@ -22,7 +22,7 @@ for (const file of files) {
 }
 // drawn ones: a part of a second decides what is drawn
 for (const file of [...list('ui'), ...list('avionics')]) for (const [i, line] of read(file).split('\n').entries()) {
-  if (/^\s*(\/\/|\*)/.test(line) || !/(S\.t|pulse|now|t) \* [\d.]+\) % (1 <|2 ===)/.test(line)) continue;
+  if (/^\s*(\/\/|\*)/.test(line) || !/(S\.t|pulse|now|t) \* [\d.]+\) % (1 <|2\b)/.test(line)) continue;
   n++; assert.ok(/reducedFlash\(\)/.test(line), `${file}:${i + 1} blinks with the setting on: ${line.trim().slice(0, 120)}`);
 }
 assert.ok(n > 15, `only ${n} blinking things found: the test looks past them`);

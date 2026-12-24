@@ -35,7 +35,7 @@ class Target {
     this._l = this._l.filter((x) => !(x.t === t && x.f === f && x.c === c));
   }
   _fire(e, phase) {
-    for (const x of [...this._l]) if (x.t === e.type && (phase === "target" || x.c === (phase === "capture"))) {
+    for (const x of [...this._l]) if (x.t === e.type && x.c === (phase === "capture")) {
       if (x.once) this.removeEventListener(x.t, x.f, x.c);
       e.currentTarget = this;
       x.f.call(this, e);
@@ -56,7 +56,9 @@ class Target {
       n._fire(e, "capture");
       if (e._s) return !e._d;
     }
-    this._fire(e, "target");
+    this._fire(e, "capture");   // (at the target too the capture listeners come first, and a stop there keeps the event from the others)
+    if (e._s) return !e._d;
+    this._fire(e, "bubble");
     if (e._s || !e.bubbles) return !e._d;
     for (const n of path) {
       n._fire(e, "bubble");
