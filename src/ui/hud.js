@@ -582,7 +582,7 @@ export function createHUD(container) {
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
   // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
-  let toastAt = 0;
+  let toastAt = 0, warnAt = 0, warned = false;
   function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
@@ -608,11 +608,13 @@ export function createHUD(container) {
     }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
-    if (!ti && !cinematic) {   // (with the displays off as well: the assist's line stays)
+    const rows = [];
+    if (!ti) {   // (with the displays off as well: the assist's line stays)
       const y0 = root.getBoundingClientRect().top, room = Math.max(70, toast.classList.contains('show') ? toast.offsetHeight + 8 : 0);   // (a long hint takes two or three lines)
       for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
-        const r = e.getBoundingClientRect();
-        if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+        const r = e.getBoundingClientRect(); if (!(r.height > 0 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4)) continue;
+        rows.push([r.top - y0, r.bottom - y0]);
+        if (!cinematic && r.top - y0 < toastTop + room) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
     if (hold) toastTop = Math.max(toastTop, toastAt);
@@ -623,6 +625,11 @@ export function createHUD(container) {
     // On short phones, use the empty slot below the strip rather than
     // covering the horizon with an alert.
     else if (ti && vh <= 440 && vw > vh && (view === 'cockpit' || touchFma)) warnTop = toastTop;
+    // a warning is the text that must be read: it stands below what the assist shows, never under it (nor on its button)
+    const tall = warned ? Math.max(62 * s, warnBox.offsetHeight) : 62 * s;
+    for (const [top, bottom] of rows) if (top < warnTop + tall && bottom > warnTop) warnTop = bottom + 8;
+    if (hold && warned) warnTop = Math.max(warnTop, warnAt);
+    warnAt = warnTop;
     warnBox.style.top = `${Math.round(warnTop)}px`;
   }
   function layoutSys() {
@@ -1449,6 +1456,7 @@ export function createHUD(container) {
     const blocked = busy || paused || !!globalThis.__game?.mission;
     shared.terrainAdvisory = terrainAdvisory.update(now, def?.id, f, world, blocked);
     setCls(terrainCue, 'on', shared.terrainAdvisory);
+    if ((busy || shared.terrainAdvisory) !== warned) { warned = !warned; warnAt = 0; if (warned) tipDue = 0; }   // (its place is looked up in this frame, then with the message's: tipDue)
   }
 
   // ---------- transitions → chips ----------
@@ -1656,7 +1664,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
-      if (now >= tipDue && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message)
+      if (now >= tipDue && (warned || toast.classList.contains('show'))) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message or the warning)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
