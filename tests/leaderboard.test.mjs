@@ -19,7 +19,7 @@ const GOOD = ['Çağrı Pilot', 'İpek_34', 'ÖĞÜŞÇİ', 'Şükrü', 'Işık'
 const BAD = {
   bad: ['orospu çocuğu', 'O R O S P U', '0r0spu', 'orrrrospu', 'a m k', 'AMK', 'amk_ase', 'siktir git', 'SİKTİR', 'fuck', 'f u c k',
     'Piç Kurusu', 'sexy pilot', 'y4rr4k', 'pezevenk', 'Hitler'],
-  link: ['ahmet insta', 'insta ahmet', 'i n s t a', 'myinstagram', 'my insta gram', 'www site com', 'site com', 'discord gg', 'instagram pilot', 'benim_insta', 'benimInsta', 'ahmet34insta', 'https'],
+  link: ['ahmet insta', 'insta ahmet', 'i n s t a', 'myinstagram', 'my insta gram', 'www site com', 'site com', 'discord gg', 'instagram pilot', 'benim_insta', 'benimInsta', 'ahmet34insta', 'ahmetinsta34', 'gelInsta7 can', 'https'],
   chars: ['gokyuzu.com', '<script>', 'a@b', 'x/y', 'Пилот', '飞行员', '😀', '__'],
   reserved: ['Admin', 'admin_1', 'Moderatör', 'Gökyüzü', 'Resmi', 'sistem'],
   digits: ['05321234567', 'TC 12345678901'],
