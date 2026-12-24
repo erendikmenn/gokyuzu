@@ -777,7 +777,7 @@ export class FixedWingModel {
     let power = Math.min(lever / det, 1);
     let ab = this.pp.hasAB && lever > det + 0.004 ? (lever - det) / (1 - det) : 0;
     // autothrust
-    if (this.apOut.active && this.apOut.power != null) { power = this.apOut.power; ab = 0; }
+    if (this.apOut.active && this.apOut.power != null) { power = Math.min(this.apOut.power, 1); ab = clamp(this.apOut.power - 1, 0, 1); }   // (1..2: afterburner)
     // alpha floor (airbus): TOGA thrust whatever the lever position (A.FLOOR, then TOGA LK)
     if (this.law === 'airbus') {
       if (this.fx.law === 'normal') this._alphaFloor(lever, inp);

@@ -623,7 +623,8 @@ impl FixedWing {
         if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
         // a fighter on one engine: the steady bank that holds its rudder is trimmed on the approach
         if self.fx.thrust_yaw_comp && self.ap.app.is_some() {
-            self.ap.bank_t = clamp(self.ap.bank_t + (ad.phi - self.ap.bank_t) * m::min2(1.0, h / 8.0), -4.0 * DEG, 4.0 * DEG); bank_cmd += self.ap.bank_t;
+            if m::abs(bank_cmd) < 5.0 * DEG { self.ap.bank_t = clamp(self.ap.bank_t + (ad.phi - self.ap.bank_t) * m::min2(1.0, h / 8.0), -4.0 * DEG, 4.0 * DEG); }
+            bank_cmd += self.ap.bank_t;
         } else { self.ap.bank_t = 0.0; }
         // The vertical controller and A/THR share the current speed limits.
         let mut spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
@@ -650,6 +651,8 @@ impl FixedWing {
                 let s_low = if athr { s_ref } else { m::min2(s_ref, crate::js::or(self.v_speeds.vls, 0.0) * 1.3) };
                 let s_high = if athr { s_ref } else { clamp_fixed_wing(self, 999.0) };
                 if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
+                // (a fighter climbs with the speed it has to spare, see fixedwing-autopilot.js)
+                if vs > 0.0 && fighter { vs = m::min2(vs, m::max2(0.0, (self.ias - crate::js::or(self.v_speeds.vls, 0.0) + 1.0) * 4.0)); }
                 if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
                 let nav = &self.lnav.out;
@@ -679,8 +682,11 @@ impl FixedWing {
         self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
 
         let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
-        let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
-        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, if fighter { 2.5 } else { 1.6 }));
+        let n_level = self.n_level(ad.gamma, ad.phi, true);
+        let n = n_level + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
+        // (near its slowest speeds a fighter's wing has no 2.5 g, see fixedwing-autopilot.js)
+        let n_top = if !fighter { 1.6 } else if self.ap.phase != ApPhase::None { 2.5 } else { let q = self.ias / crate::js::or(self.v_speeds.vs1g, 1.0); clamp(0.85 * q * q, n_level + 0.05, 2.5) };
+        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, n_top));
 
         if self.ap.phase == ApPhase::Rollout {
             self.ap_out.n_cmd = None; self.ap_out.p_cmd = None;
@@ -697,7 +703,9 @@ impl FixedWing {
         let rate = (ias - self.ap.ias_prev) / m::max2(h, 1e-4);
         self.ap.ias_prev = ias;
         self.ap.ias_rate += (rate - self.ap.ias_rate) * m::min2(1.0, h / 0.6);
-        let p_max_t = p.athr_max;
+        // (a fighter on one engine at the slow end of its speeds: the live one's afterburner too, 1..2)
+        let slow = m::min2(spd, ias) < crate::js::or(self.v_speeds.vapp, 0.0) + 8.0;
+        let p_max_t = p.athr_max + if self.fx.thrust_yaw_comp && self.pp.has_ab && slow { 1.0 } else { 0.0 };
         if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
         else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
         else {
