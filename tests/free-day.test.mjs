@@ -53,8 +53,9 @@ for (const first of [true, false]) {
   check(`a telephone's ${first ? 'first' : 'later'} landing: the card for ${first ? 12 : 7} s, then the streak`, Math.abs(stood - (first ? 12 : 7)) < 0.3 && said.length === 1 && !said[0][1], JSON.stringify([stood, said]));
 }
 for (const map of ['sf', 'ist']) for (const stands of [12, 7]) {
-  const g = await game(map, { phone: true }); g.up(); g.land(true, stands); const at = later.splice(0).map(([ms, h]) => { const n = g.said.length; h(); return g.said.slice(n).some((t) => /günlük seri/.test(t)) ? ms / 1000 : null; }).filter((t) => t !== null);
+  const g = await game(map, { phone: true }); g.up(); g.land(true, stands); const asked = later.filter(([, h]) => /suggestInstall/.test(String(h))).map(([ms]) => ms / 1000), at = later.splice(0).map(([ms, h]) => { const n = g.said.length; h(); return g.said.slice(n).some((t) => /günlük seri/.test(t)) ? ms / 1000 : null; }).filter((t) => t !== null);
   check(`${map}, a telephone, unlimited fuel: a landing's card stands for ${stands} s, then the streak`, at.length === 1 && at[0] > stands && at[0] < stands + 1, JSON.stringify([at, g.said]));
+  check(`${map}, a telephone: "Ana ekrana ekle" after that card and those words`, asked.length === 1 && asked[0] > stands + 2 && asked[0] < stands + 4, JSON.stringify(asked));
 }
 // across midnight, on computers in other time zones (the zone is read anew by every Date)
 const RealDate = Date, zone = process.env.TZ; let now = 0;

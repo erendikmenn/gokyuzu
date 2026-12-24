@@ -423,7 +423,7 @@ export function createFreeFlightChallenges(ctx) {
       if (touch && card && card.stars >= 2) {
         let tries = 0;
         const later = () => { if (f.crashed || tries++ > 12) return; if (resultOpen()) { setTimeout(later, 2500); return; } suggestInstall({ via: 'land', mount: (n) => panel.root.appendChild(n) }); };
-        setTimeout(later, 9500);
+        setTimeout(later, (card0.stands || 7) * 1000 + 2500);
       }
     });
   }
