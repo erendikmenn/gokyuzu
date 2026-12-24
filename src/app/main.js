@@ -856,9 +856,9 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
       paint = await bindDisplays(def, rig, airliner, true);
     };
     const pieces = async () => {
-      const linked = await compileInSteps(cockpitScene, wanted);
-      if (wanted()) await cockpitShadows(rig, wanted);
-      if (wanted()) await paint?.(wanted);
+      // (a lost connection can keep the file away that names the programs: then all of them in one frame, as before)
+      const linked = await compileInSteps(cockpitScene, wanted).catch(() => ({ done: compileInScene(cockpitScene) }));
+      try { if (wanted()) await cockpitShadows(rig, wanted); } finally { await paint?.(wanted); }   // (whatever happens there, no display stays blank)
       await linked.done;
     };
     attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
@@ -1240,7 +1240,7 @@ async function refitDisplays(size) {
 }
 // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
 const screenOptions = (mesh, rig) => ({ mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
-/** later: they are bound but stand still until the function this resolves to has painted each and sent it up, one a frame. */
+/** later: they are bound but stand still until the function this resolves to has painted each and sent it up, a few ms a frame. */
 function bindDisplays(def, rig, inDeck = false, later = false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
@@ -1254,7 +1254,7 @@ function bindDisplays(def, rig, inDeck = false, later = false) {
       if (state.displays.some((d) => d.mesh === mesh)) continue;
       const display = createDisplay(type, screenOptions(mesh, rig));
       mesh.material = bindScreenMaterial(display, type);
-      if (later && !display.draws) display.enabled = false;
+      display.enabled = !(later && !display.draws);   // (a shared one may stand still from an aircraft that was left in between)
       state.displays.push({ display, mesh, type });
       added++;
     }
@@ -1269,17 +1269,20 @@ function bindDisplays(def, rig, inDeck = false, later = false) {
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
 
-/** The first picture of a display draws its scales and letters for good, 5 to 15 ms, and the first upload makes its texture: a frame for each display. */
+/** The first picture of a display draws its scales and letters for good, 5 to 15 ms, and the first upload makes its texture: no other is begun in a frame
+ *  that had more than 4 ms of it, and one that took longer goes up in the next. */
 const paintDisplays = (list) => async (still) => {
+  const turn = async () => { await nextFrame(); return performance.now() + 4; };
+  let until = 0;
   try {
     for (const s of list) {
       if (s.display.enabled !== false) continue;   // (painted for the other seat, or before the cockpit was here)
-      await nextFrame();
+      if (performance.now() >= until) until = await turn();
       if (!still() || state.displays !== list) return;
       const { display } = s, t = performance.now();
       display.enabled = true;
       display.update(0, state.view, state.world, true);
-      if (performance.now() - t > 4) await nextFrame();
+      if (performance.now() - t > 4) until = await turn();
       if (still() && !state.halted) renderer.initTexture(display.texture);
     }
   } finally { for (const { display } of list) if (display.enabled === false) display.enabled = true; }   // (shared with the next aircraft)

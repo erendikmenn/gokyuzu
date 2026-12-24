@@ -95,9 +95,21 @@ console.warn = warn;
 }
 {   // made ready a few ms a frame: the driver links while the shadow copies are laid down and the displays painted, each of them in a frame of its own
   const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
-  assert.match(main, /const linked = await compileInSteps\(cockpitScene, wanted\);\n {6}if \(wanted\(\)\) await cockpitShadows\(rig, wanted\);\n {6}if \(wanted\(\)\) await paint\?\.\(wanted\);\n {6}await linked\.done;/);
+  {
+    const text = main.match(/const pieces = async \(\) => \{[\s\S]*?\n {4}\};\n/)[0];
+    const go = async ({ file = true, shadows = true, still = () => true } = {}) => {
+      const log = [], run = new Function('compileInSteps', 'compileInScene', 'cockpitShadows', 'paint', 'wanted', 'cockpitScene', 'rig', `${text}; return pieces;`)(
+        async () => { if (!file) throw new Error('lost'); log.push('programs'); return { done: Promise.resolve().then(() => log.push('linked')) }; }, () => { log.push('programs at once'); return Promise.resolve(); },
+        async () => { log.push('shadows'); if (!shadows) throw new Error('shadows'); }, async () => { log.push('displays'); }, still, {}, {});
+      await run().catch((e) => log.push(e.message)); return log.join();
+    };
+    assert.equal(await go(), 'programs,linked,shadows,displays');
+    assert.equal(await go({ file: false }), 'programs at once,shadows,displays', 'the file of the programs is lost: the displays are painted all the same');
+    assert.equal(await go({ shadows: false }), 'programs,linked,shadows,displays,shadows');
+    assert.equal(await go({ still: () => false }), 'programs,linked,displays', 'another aircraft: the displays are let go');
+  }
   assert.match(main, /setUp: inSteps \? begin : setUp/); assert.match(main, /compile: \(\) => \(inSteps \? pieces\(\) : compileInScene\(cockpitScene\)\)/);
-  assert.match(main, /if \(later && !display\.draws\) display\.enabled = false;/, 'a display stands still until it is painted');
+  assert.match(main, /display\.enabled = !\(later && !display\.draws\);/, 'a display stands still until it is painted, and one that an aircraft left behind goes again');
   const text = main.match(/const paintDisplays = [\s\S]*?\n};\n/)[0], view = {}, world = {};
   const go = async ({ costs, still = () => true, swap = false }) => {
     let frame = 0, clock = 0; const log = [], made = costs.map((ms, i) => ({ draws: ms === 0 ? 1 : 0, enabled: ms !== 0 ? false : true, texture: `t${i}`, update(dt, v, w, urgent) { assert.ok(this.enabled && v === view && w === world && urgent && dt === 0); clock += ms; this.draws++; log.push(`${frame} paint ${i}`); } }));
@@ -107,7 +119,7 @@ console.warn = warn;
     await paint(list)(() => still(frame)); return { log, made };
   };
   const a = await go({ costs: [9, 2, 0, 5] });
-  assert.equal(a.log.join(), '1 paint 0,2 send 0,3 paint 1,3 send 1,4 paint 3,5 send 3', 'one a frame, a slow one sent up in the next'); assert.ok(a.made.every((d) => d.enabled));
-  for (const b of [await go({ costs: [9, 9, 9], still: (f) => f < 3 }), await go({ costs: [9, 9, 9], swap: true })]) assert.ok(b.made.every((d) => d.enabled) && b.log.filter((l) => l.includes('paint')).length === 1, `another aircraft meanwhile: none stays switched off (they are shared): ${b.log}`);
+  assert.equal(a.log.join(), '1 paint 0,2 send 0,2 paint 1,2 send 1,2 paint 3,3 send 3', 'a slow one is sent up in the next frame, and none is begun when 4 ms are over'); assert.ok(a.made.every((d) => d.enabled));
+  for (const b of [await go({ costs: [9, 9, 9], still: (f) => f < 3 }), await go({ costs: [9, 9, 9], swap: true })]) assert.ok(b.made.every((d) => d.enabled) && b.log.filter((l) => l.includes('paint')).length <= 2, `another aircraft meanwhile: none stays switched off (they are shared): ${b.log}`);
 }
 console.log('ok cockpit-hold');
