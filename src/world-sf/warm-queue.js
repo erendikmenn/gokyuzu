@@ -1,8 +1,10 @@
 // Things that arrive in flight (landmark LODs, trees, airport buildings) made ready for their first draw a bit at a time:
 // compileAsync only waits for the link. At its first use three still reads every program's logs and uniforms back (each
 // read waits for the GPU process) and uploads every texture, all in the frame that first shows the object: 60 ms for a
-// bridge on a fast Mac. Here about one program or a few MB of textures per tick, before the object is shown.
+// bridge on a fast Mac. Here about one program or a few MB of textures per tick, before the object is shown; a tick is 16 ms or
+// more, and never two in one frame (core/next-picture.js).
 
+import { nextPicture } from '../core/next-picture.js';
 import { textureStrips } from '../core/texture-strips.js';
 
 const TICK_MS = 16, TICK_BYTES = 4 << 20, TICK_USE_MS = 1;
@@ -23,14 +25,14 @@ export function pendingTextures(obj, properties) {
  * @param {object} o
  * @param {() => boolean} o.active    false: nothing is paced (behind the loading screen, whose frames draw everything)
  * @param {() => boolean} o.textures  upload textures ahead too (not where GPU memory is short: they go up when drawn)
- * @param {(ms: number) => Promise} [o.wait]
+ * @param {(ms: number) => Promise} [o.wait]  the next tick, `ms` from now or later
  * @param {() => number} [o.now]
  * @returns {{ warm: (obj: THREE.Object3D, soon?: boolean) => Promise, sweep: () => Promise }} warm resolves when the object is
  *   ready; objects are served in order. soon: it is about to be drawn, its textures go up too (others may never need them),
  *   'now': also where memory is short, the next frame needs all of them. sweep: the same
  *   for every program linked by now and not used yet, whenever no object waits.
  */
-export function createWarmQueue(renderer, { active, textures, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
+export function createWarmQueue(renderer, { active, textures, wait = nextPicture, now = () => performance.now() }) {
   let tail = Promise.resolve(), waiting = 0, sweeping = null;
   const gl = () => renderer.getContext(), lost = () => gl().isContextLost();
   const usable = () => active() && renderer.isWebGLRenderer && !!renderer.properties;
