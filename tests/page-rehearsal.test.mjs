@@ -32,4 +32,15 @@ check('the boxes themselves stay as they were', !chip.classList.contains('show')
 take();
 check('and the copies go away', root.children.length === 2 && root.children[0] === chip && root.children[1] === call);
 check('no box yet: nothing', rehearse(document.createElement('div'))() === undefined);
+{ // a tile of the small map in the chart's colours: the same steps as a real one's, on the page while it lasts
+  const make = document.createElement.bind(document), log = [];
+  document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => new Proxy({}, { get: (t, k) => t[k] ?? ((...a) => { log.push(`${e.width} ${k} ${t.globalCompositeOperation || ''}`.trim()); return a; }), set: (t, k, v) => { t[k] = v; return true; } }); return e; };
+  const inst = document.createElement('div'), away = rehearse(inst), c = inst.children[0], at = log.splice(0);
+  const { chartTile } = await import('../src/ui/map-tiles.js'); chartTile({ width: 512, height: 512 });
+  check('the chart\'s blend modes are painted too, as for a tile', inst.children.length === 1 && c.tagName.toLowerCase() === 'canvas' && c.classList.contains('gkr') && log.length === 4 && at.slice(-4).join() === log.join() && /saturation.*multiply.*destination-in/.test(at.join()), at.join());
+  away(); check('and that goes away as well', inst.children.length === 0);
+  document.createElement = make;
+}
+const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+check('the small map\'s picture is asked for while the world loads, not by its first drawing', main.indexOf('loadBayMap()') > main.indexOf('await createSFWorld(') && main.indexOf('loadBayMap()') < main.indexOf('await prewarm()'));
 process.exit(failed ? 1 : 0);
