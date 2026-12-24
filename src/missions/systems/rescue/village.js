@@ -120,6 +120,22 @@ export function trodden() {
   m.customProgramCacheKey = () => 'rescue-trodden'; return m;
 }
 
+/** Many different things that never move, in one mesh: one draw, and one for each shadow. parts: [geometry, places][]; set() lifts each to its y. */
+export function oneMesh(parts, material) {
+  const L = parts.flatMap(([, P]) => P), size = (k) => parts.reduce((n, [g, P]) => n + (k ? g.index ? g.index.count : g.attributes.position.count : g.attributes.position.count) * P.length, 0), N = size(0), pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), col = new Float32Array(N * 3), idx = new Uint32Array(size(1)), from = [];
+  let v = 0, i = 0;
+  for (const [g, P] of parts) for (const e of P) {
+    const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, C = Math.cos(e.a), S = Math.sin(e.a), k = e.s || 1, t = e.t || 1; from.push([v, p.count, 0]);
+    for (let j = 0; j < (g.index ? g.index.count : p.count); j++) idx[i++] = v + (g.index ? g.index.getX(j) : j);
+    for (let j = 0; j < p.count; j++, v++) {
+      pos.set([e.x + (C * p.getX(j) + S * p.getZ(j)) * k, p.getY(j) * k, e.z + (C * p.getZ(j) - S * p.getX(j)) * k], v * 3); nor.set([C * n.getX(j) + S * n.getZ(j), n.getY(j), C * n.getZ(j) - S * n.getX(j)], v * 3); col.set([c.getX(j) * t, c.getY(j) * t, c.getZ(j) * t], v * 3);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const mesh = new THREE.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+  return { mesh, L, set() { L.forEach((e, q) => { const f = from[q], d = e.y - f[2]; if (!d) return; f[2] = e.y; for (let j = f[0]; j < f[0] + f[1]; j++) pos[j * 3 + 1] += d; }); g.attributes.position.needsUpdate = true; } };
+}
+
 /** All of it, in the axes of the landing place. o: { ground(x, z), blocked, r, light, from, wind, home, body } → { group, far (cast shadows from afar), puffs, update() } */
 export function createVillage({ ground, blocked, r, light, from, wind, home, body, cloth = body }) {
   const V = layVillage({ h: ground, blocked, r, n: light ? 20 : 34, from }), group = new THREE.Group(), far = []; group.name = 'village';
@@ -129,9 +145,9 @@ export function createVillage({ ground, blocked, r, light, from, wind, home, bod
     const S = { im, L, set() { L.forEach((e, i) => im.setMatrixAt(i, m.compose(v.set(e.x, e.y, e.z), q.setFromAxisAngle(up, e.a), s.setScalar(e.s || 1)))); im.instanceMatrix.needsUpdate = true; } };
     if (L.some((e) => e.t)) L.forEach((e, i) => im.setColorAt(i, c.setScalar(e.t))); sets.push(S); return S;
   };
-  for (let k = 0; k < 3; k++) many('village_house', houseGeometry(k), V.houses.filter((e) => e.k === k));
-  many('village_stack', stackGeometry(), V.stacks); many('village_pole', poleGeometry(), V.poles); many('village_poplar', poplarGeometry(r), V.trees, !light, cloth);
-  if (V.mosque) many('village_mosque', mosqueGeometry(), [V.mosque]);
+  const solid = oneMesh([...[0, 1, 2].map((k) => [houseGeometry(k), V.houses.filter((e) => e.k === k)]), [stackGeometry(), V.stacks], [poleGeometry(), V.poles], [mosqueGeometry(), V.mosque ? [V.mosque] : []]], body);
+  solid.mesh.name = 'village_houses'; group.add(solid.mesh); far.push(solid.mesh); sets.push(solid);
+  many('village_poplar', poplarGeometry(r), V.trees, !light, cloth);
   // the lane between its banks, the paths from the doors, and one down to where the stretcher waits
   const near = V.lane.reduce((a, p) => ((p.x - home.x) ** 2 + (p.z - home.z) ** 2 < (a.x - home.x) ** 2 + (a.z - home.z) ** 2 ? p : a)), cut = (A) => { const L = []; for (let i = 0; i + 1 < A.length; i++) { const [a, b] = [A[i], A[i + 1]], k = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let j = 0; j < k; j++) L.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } L.push(A[A.length - 1]); return L; };
   const T = [0.60, 0.63, 0.68], D = [0.42, 0.42, 0.43], S = [1.02, 1.10, 1.24];

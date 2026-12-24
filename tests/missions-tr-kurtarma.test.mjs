@@ -132,7 +132,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
     let bad = 0; for (const s of parts.values()) { let wrong = false, open = false; for (const [e, n] of s.E) if (!s.E.has(e.split('>').reverse().join('>'))) { if (n > 1) wrong = true; else open = true; } if (wrong || !open && s.v < -1e-6) bad++; }
     return bad;
   };
-  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)]), ['mosque', V.mosqueGeometry()], ['pole', V.poleGeometry()], ['ambulance', (await import('../src/missions/systems/rescue/ambulance.js')).ambulanceGeometry()]];
+  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)]), ['mosque', V.mosqueGeometry()], ['pole', V.poleGeometry()], ['pole and mosque in one mesh', V.oneMesh([[V.poleGeometry(), [{ x: 3, y: 2, z: 5, a: 0.7 }]], [V.mosqueGeometry(), [{ x: 30, y: 4, z: -5, a: 2.1, t: 0.9 }]]], null).mesh.geometry], ['ambulance', (await import('../src/missions/systems/rescue/ambulance.js')).ambulanceGeometry()]];
   const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
   { const { createPerson } = await import('../src/missions/systems/rescue/people.js'), p = createPerson('medic', null), top = (low) => { p.pose('carry', 1, 1, low); return p.bones[2].getWorldPosition(new THREE.Vector3()); }, a = top(0), b = top(1); check('under the blades they bend forward', a.y - b.y > 0.08 && a.z - b.z > 0.15, `${(a.y - b.y).toFixed(2)} m lower, ${(a.z - b.z).toFixed(2)} m forward`); }
   check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
@@ -165,6 +165,11 @@ async function pictures() {
 if (!only || only === 'tr-kar-koyu') {
   // the village: a lane along the slope, houses with their doors to it, room for the rotor, everything on foot from the lane
   const { layVillage, LANE } = await import('../src/missions/systems/rescue/village.js'), { rng } = await import('../src/missions/util.js'), M = buildMission('tr-kar-koyu'), S = M.rescue.scene, h = (x, z) => H(S.x + x, S.z + z) - S.y;
+  {
+    const { oneMesh } = await import('../src/missions/systems/rescue/village.js'), g = new THREE.BoxGeometry(2, 4, 6).translate(1, 2, 0), c = new Float32Array(g.attributes.position.count * 3).fill(0.5); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const e = { x: 10, y: 7, z: -20, a: 0.8, t: 0.5 }, o = oneMesh([[g, [{ x: 0, y: 0, z: 0, a: 0 }, e]]], new THREE.MeshBasicMaterial()), want = g.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(0.8).setPosition(10, 7, -20)), n = g.attributes.position.count, off = () => { let m = 0; for (const k of ['position', 'normal']) for (let i = 0; i < n * 3; i++) m = Math.max(m, Math.abs(o.mesh.geometry.attributes[k].array[n * 3 + i] - want.attributes[k].array[i])); return m; };
+    o.set(); const first = off(); e.y = 9; want.translate(0, 2, 0); o.set(); check('the houses in one mesh stand where each was put, and follow the ground', first < 1e-4 && off() < 1e-4 && Math.abs(o.mesh.geometry.attributes.color.array[n * 3] - 0.25) < 1e-6, `${first.toExponential(1)}, ${off().toExponential(1)}`);
+  }
   for (const n of [34, 20]) {
     const v = layVillage({ h, r: rng(41), n, from: M.start.hdg * Math.PI / 180 }), all = [...v.houses, v.mosque], off = (p) => Math.min(...v.lane.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
     const rise = Math.max(...v.lane.slice(1).map((p, i) => Math.abs(h(p.x, p.z) - h(v.lane[i].x, v.lane[i].z)) / 6)), near = Math.min(...[...all, ...v.poles, ...v.trees].map((p) => Math.hypot(p.x, p.z))), tight = Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
