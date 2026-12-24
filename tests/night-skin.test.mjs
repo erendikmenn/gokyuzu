@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import * as f16 from '../src/aircraft/f16/model.js';
+import * as f4 from '../src/aircraft/f4/model.js';
 import { AIR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
@@ -15,7 +16,7 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16 };
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4 };
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
 function model(type) {
@@ -65,6 +66,12 @@ test('f16: a signal flashes the position lights, the fin stays lit', (t) => {
   const o = rig.object, cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(...f16.NIGHT_SKIN.lamps[0].at), skin = coated(o, /^night-f16$/)[0]; o.position.set(-312000, 4100, 287000); o.rotation.set(.3, 2, -.7); o.updateMatrixWorld(true);
   cam.position.copy(o.position).add(new THREE.Vector3(9, 3, -14)); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam);
   const seen = at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse); assert.ok(seen.applyMatrix4(sh.uniforms.uLampView.value).distanceTo(at) < 1e-6);
+});
+
+test('f4: the strip on the left wing tip is red, the others green', (t) => {      // (T.O. 1F-4E-1 p. 1-63)
+  const m = model('f4'); if (!m) return t.skip('no model'); m.rig.update(.1, flying(true)); const day = materials(m.rig.object).find((x) => x.name === 'formation').emissiveIntensity;
+  m.rig.nightLamps(); m.rig.update(.1, flying(true)); const [strip] = coated(m.rig.object, /^night-strips$/), c = strip.emissive;
+  assert.equal(strip.name, 'formation'); assert.ok(c.g > c.r && c.r > c.b); assert.ok(strip.emissiveIntensity > day); assert.match(compiled(strip).fragmentShader, /\.x < -5\.00 \) totalEmissiveRadiance = totalEmissiveRadiance\.g \* vec3\( 1\.0/);
 });
 
 test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {
