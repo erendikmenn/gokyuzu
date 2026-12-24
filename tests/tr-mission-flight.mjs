@@ -108,7 +108,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
   });
   const landing = { onResult(cb) { done = cb; }, reset() { pend = null; }, setMissionMode() {}, setProfile(p) { profile = p; } };
   const state = { world, flight: f, def: { spec } };
-  const rt = createMissionRuntime(plan, { state, scene: { add() {}, remove() {} }, camera: { position: f.position }, hud: null, landing, navRoute: route, touch: false, map: { id: 'tr', module: { startRoute } },
+  const rt = createMissionRuntime(plan, { state, scene: { add() {}, remove() {}, getObjectByName: (n) => world.things?.[n] || null }, camera: { position: f.position }, hud: null, landing, navRoute: route, touch: false, map: { id: 'tr', module: { startRoute } },
     resetFlight() { rt.resetFlight(); }, goToMenu() {}, leave() {}, snapshot() {} });
   rt.update(0);   // (the game draws frames behind its loading screen before the first reset: no system may need one)
   rt.resetFlight();

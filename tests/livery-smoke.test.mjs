@@ -53,6 +53,12 @@ check('null restores the map', skin.map === origMap, skin.map && skin.map.uuid);
 check('null restores colour / roughness / metalness', plain.color.getHex() === 0x888888 && plain.roughness === 0.7 && skin.roughness === 0.5 && skin.metalness === 0.3);
 check('null shows hidden meshes again', mMesh.visible === true && mMesh.userData.liveryVis === undefined);
 check('null: rig.livery is the standard paint', rig.livery === '');
+{
+  const gun = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ name: 'missile' })); root.add(gun);
+  applyLivery(rig, livery, { bare: true }); const a = [gun.visible, mMesh.visible, root.children[0].visible, skin.map === paint];
+  applyLivery(rig, null, { bare: true }); const b = [gun.visible, mMesh.visible]; applyLivery(rig, livery); const c = gun.visible;
+  check('a commemorative flight carries no missiles, in any paint; the next flight has them again', a.join() === 'false,false,true,true' && b.join() === 'false,false' && c, [a, b, c].join(' '));
+}
 
 // ---- smoke ring buffer
 const scene = new THREE.Scene();

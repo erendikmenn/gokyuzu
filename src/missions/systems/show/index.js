@@ -5,6 +5,7 @@
 //     quiet  { x, z, r }        warnings and music fade within r m of a point (all the way at 60 % of it): aircraft and wind stay
 //     smoke  { x, z, r }        the livery's display smoke is on within r m of a point, unless the pilot has used his own switch
 //     siren  { x, z, due }      the sirens of 09.05, `due` s after the start
+//     flag   { id, due, m, s }  a landmark's flag goes m metres down its pole within s seconds of `due` (flag.js)
 //     horn   { x, z }           a ship answers the greeting
 //     mass   kg                 what the helicopter weighs (no cargo: a rotor with something to spare in thin air)
 //     flight { type, paint, path, alt, kt, over }     a formation of four, the player number three (formation.js; needs 'air')
@@ -14,6 +15,7 @@ import { clamp } from '../../util.js';
 import { objectives, objectiveMax } from './objectives.js';
 import { createTrail } from './trail.js';
 import { createFormation } from './formation.js';
+import { createFlag } from './flag.js';
 import { SMOKE_COLORS } from '../../../app/smoke.js';
 import { aerialParams } from '../../../world-sf/environment-atmosphere.js';
 
@@ -26,7 +28,7 @@ export function create(o) {
   const { mission, env, state, scene, camera, audio } = o, show = mission.show || {};
   if (show.flight && !env.sys.air) throw new Error(`${mission.id}: a formation needs the air system`);
   const figureDef = mission.objectives.find((d) => d.type === 'figure');
-  const trail = figureDef ? createTrail(scene) : null;
+  const trail = figureDef ? createTrail(scene) : null, flag = show.flag ? createFlag(scene, show.flag) : null;
   const formation = show.flight ? createFormation(show.flight, { env, spec: state.def.spec, flight: o.flight }) : null;
   let quiet = 0, voice = null, mine = -1, lit = false, count = 0, rung = false, veil = false;
 
@@ -52,7 +54,7 @@ export function create(o) {
   function weigh() { const f = show.mass && o.flight && o.flight(); if (f && f.setMass) f.setMass(show.mass); }
 
   const sys = {
-    formation, trail, figure: null, greeted: false,
+    formation, trail, flag, figure: null, greeted: false,
     async prepare() { weigh(); },   // (before the first start: the collective is trimmed for it)
     reset() {
       weigh();
@@ -61,6 +63,7 @@ export function create(o) {
       if (state.smoke && (mission.tribute || trail)) state.smoke.hinted = true;   // (the mission says when there is smoke)
       if (trail) { trail.clear(); trail.at(figureDef.x, figureDef.y, figureDef.z); }
       if (formation) formation.reset();
+      if (flag) flag.reset();
       hush(0);
     },
     update(dt, s, phase) {
@@ -68,6 +71,7 @@ export function create(o) {
       if (show.quiet) hush(phase === 'run' || phase === 'ending' ? clamp((show.quiet.r - near(show.quiet, s)) / (0.4 * show.quiet.r), 0, 1) : quiet);
       if (show.smoke && run) smoke(near(show.smoke, s) < show.smoke.r);
       if (show.siren && run && !rung && s.t >= show.siren.due) { rung = true; env.sys.sound?.play?.('siren-0905', show.siren); }
+      if (flag && run) flag.update(s.t);
       if (show.horn && run && !rung && sys.greeted) { rung = true; env.sys.sound?.play?.('ship-horn', show.horn); }
       if (formation) formation.update(dt);
       const f = trail && sys.figure;
