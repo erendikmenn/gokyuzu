@@ -66,7 +66,7 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
   // (a box may carry a fifth number, how bright its lettering is beside the rest: an eighth of the difference rides on the kind)
   const byGain = (list, k) => [...new Set(list.map((r) => r[4] ?? 1))].map((g) => [list.filter((r) => (r[4] ?? 1) === g), f(k + (g - 1) / 8)]);
   const kinds = [...byGain(plates, 1), ...byGain(sheets, 2), [signals, '3.0'], [captions, '- 1.22'], ...mirrors.map((r) => [[r], f(-1 - (r[4] ?? .04))])].filter(([l]) => l.length).map(([l, k]) => `if ( ${any(l)} ) vCkInk = ${k};`);
-  const gains = [...plates, ...sheets].some((r) => (r[4] ?? 1) !== 1);
+  const gain = [...plates, ...sheets].some((r) => (r[4] ?? 1) !== 1) ? '( 1.0 + 8.0 * ( vCkInk - floor( vCkInk + 0.5 ) ) ) * ' : '';
   const [black, grey] = [ink?.black ?? [.07, .30], ink?.grey ?? [.2, .45]].map(([a, b]) => `vec2( ${g(a)}, ${g(1 / (b - a))} )`);
   const has = kinds.length > 0, dials = has && sheets.length ? ink.dials ?? [] : [], columns = [...new Set(dials.map(([u]) => f(u)))].map((u) => [u, dials.filter((d) => f(d[0]) === u).map((d) => d.map((x) => +f(x)))]);
   return {
@@ -92,8 +92,9 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
       vec4 e = min( vec4( min( a.r, min( a.g, a.b ) ), min( b.r, min( b.g, b.b ) ), min( c.r, min( c.g, c.b ) ), min( d.r, min( d.g, d.b ) ) ) / ${f(ink.share)}, 1.0 );
       ckBack *= dot( e, vec4( 0.25 ) ); }      // (lettering alone, no screws, and as much of it as lies under the pixel; it is too faint for the map's smaller levels: four looks at the large one)` : ''}
     ${ink.rim ? `if ( ${inside(ink.rim.region, 'vMapUv')} && ! ( ${any(ink.rim.inner, 'vMapUv')} ) ) ckBack = 0.0;` : ''}
-    totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * ${gains ? '( 1.0 + 8.0 * ( vCkInk - floor( vCkInk + 0.5 ) ) ) * ' : ''}uCkNight );
-    ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, diffuseColor.r - 2.5 * diffuseColor.g ) * uCkNight );` : ''}
+    ${ink.digits ? `float ckRed = diffuseColor.r - 2.5 * diffuseColor.g; if ( vCkInk > 1.5 ) ckBack = max( ckBack, smoothstep( 0.02, 0.18, ckRed ) );      // (figures in a window: on a sheet they burn like its lettering)
+    ` : ''}totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * ${gain}uCkNight );
+    ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, ckRed ) * uCkNight );` : ''}
     ${dials.length ? `if ( vCkInk > 1.5 ) { float e = 1.0, x;      // (the circles by columns: only the one the pixel stands in is looked at)
       ${columns.map(([u, list]) => `x = vMapUv.x - ${u}; if ( abs( x ) < ${g(Math.max(...list.map((d) => d[2])))} ) e = min( e, x * x + ${list.map(([, v, r]) => `( vMapUv.y - ${f(v)} ) * ( vMapUv.y - ${f(v)} ) - ${+(r * r).toPrecision(9)}`).reduce((a, b) => `min( ${a}, ${b} )`)} );`).join('\n      ')}
       if ( e < 0.0 ) ckLight += ${vec(ink.color.map((c) => c * (ink.within ?? 1)))}${ink.arcs ? ` * mix( ${f(ink.arcs)}, 1.0, ckInk / ( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) + 1e-4 ) )` : ''}; }` : ''}
@@ -114,7 +115,7 @@ const known = new WeakMap();      // a cockpit that came with the stand-in moves
  * @param look   { id, print, lamps, fill, ink, dark, quiet, own }: `print` the material with the lettering; lamps as lampCode() wants
  *               them, fill as bounceCode(); ink: what is lit in its atlas (boxes u0, v0, u1, v1 and, if need be, how bright beside the rest:
  *               `plates` with light print on black, `sheets` with light print on grey paint, `signals` lamps that burn in their own colour,
- *               `captions` warning lights that are out, `dials` u, v, radius with their coloured `arcs` held back; `share`: what the emissive
+ *               `captions` warning lights that are out, `dials` u, v, radius with their coloured `arcs` held back; `digits`: the colour red figures in a window burn in, on a sheet that of its lettering; `share`: what the emissive
  *               map reads in the middle of a letter, `keys`: dark letters on lit keys, `rim`: in its region only the inner
  *               boxes have lettering, around them is bare metal); dark: boxes with a painted reflection, or with how much of the paint is left; quiet: boxes the
  *               emissive map lights and the real panel does not; own: by the name of a material, the colour its light has at night

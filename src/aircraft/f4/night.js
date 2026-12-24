@@ -17,7 +17,9 @@ export const NIGHT = {
   ],
   ink: {
     color: RED, power: .72, digits: [.85, .2, .02],
-    plates: [[0, 0, .447, .282], [.448, 0, .977, .2056], [.4345, .2915, .5445, .451], [.776, .2915, .882, .4195], [.2315, .331, .337, .449], [.546, .3545, .6525, .424]],
+    // (the consoles by themselves: seen from the seat their small print is a few pixels high and half paint; frames and screws, .09 to .11, stay dark)
+    grey: [.075, .2], sheets: [[.448, 0, .977, .2056, 1.2]],
+    plates: [[0, 0, .447, .282], [.4345, .2915, .5445, .451], [.776, .2915, .882, .4195], [.2315, .331, .337, .449], [.546, .3545, .6525, .424]],
     captions: [[.2805, .019, .412, .042], [.884, .3065, .9895, .4075]],      // master caution, fire, the warning lights: dark until something is wrong
   },
   dark: [[.628, .4555, .6932, .4745], [.0283, .5766, .0310, .5855, .3]],      // the mirrors; a bare rod a finger's breadth from the left sill's lamp
