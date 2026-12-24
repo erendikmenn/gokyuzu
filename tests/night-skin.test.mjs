@@ -83,6 +83,18 @@ test('main asks for it on night pages alone', () => {
   assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /^\s*if \(state\.night\) rig\.nightLamps\?\.\(/);
 });
 
+test('a patch a material had before stays under the coat, once: the F-16 draws its nozzle petals with one of their own', (t) => {
+  const count = (s, x) => s.split(x).length - 1, name = (m) => m.customProgramCacheKey();
+  const m = model('f16'); if (m) {
+    const petals = m.rig.object.getObjectByName('nozzle_petals_instanced').material, day = name(petals); assert.match(compiled(petals).vertexShader, /aUvOff/);
+    m.rig.nightLamps(); for (let k = 0; k < 2; k++) { const sh = compiled(petals); assert.equal(count(sh.vertexShader, 'attribute float aUvOff;'), 1); assert.equal(count(sh.fragmentShader, 'vec3 nightC;'), 1); assert.equal(name(petals), `night-air|${day}`); nightCoat(petals); }
+  }
+  const own = new THREE.MeshStandardMaterial(), plain = new THREE.MeshStandardMaterial(); own.onBeforeCompile = function (sh, renderer) { assert.equal(this, own); assert.equal(renderer, 'gl'); sh.fragmentShader = '// own\n' + sh.fragmentShader; }; own.customProgramCacheKey = () => 'own';
+  for (let k = 0; k < 3; k++) { nightCoat(own); nightCoat(plain); } const sh = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.physical.fragmentShader }; own.onBeforeCompile(sh, 'gl');
+  assert.equal(count(sh.fragmentShader, '// own'), 1); assert.equal(count(sh.fragmentShader, 'vec3 nightC;'), 1); assert.equal(name(own), 'night-air|own'); assert.equal(name(plain), 'night-air');
+  assert.equal(plain.userData.batchable, true); assert.equal(own.userData.batchable, undefined, 'whether a batch may draw the older patch is for its author to say'); if (!m) t.diagnostic('no model: the petals were not looked at');
+});
+
 test('f16: a signal flashes the position lights, the fin stays lit', (t) => {
   // (T.O. 1F-16A-1 fig. 1-55: the floodlights are on the FUSELAGE switch, FLASH is WING/TAIL)
   const m = model('f16'); if (!m) return t.skip('no model'); const { rig, node } = m; rig.nightLamps(); const sh = compiled(coated(rig.object, /^night-f16$/)[0]);

@@ -64,9 +64,14 @@ const patchOf = (uniforms, head = '', text = '') => (sh) => {
   Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
   sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', fill(uniforms.uNightPaint.value.y > 0) + text);
 };
+/** The patch a material had before its first coat (null: none). It stays under the coat; a second coat takes the place of the first, not of that. */
+const under = new WeakMap();
 function coat(m, key, patch) {
-  m.onBeforeCompile = patch; m.customProgramCacheKey = () => key; m.needsUpdate = true;
-  m.userData.batchable = true;   // (all in the picture's space, no modelMatrix: the rig's moving parts stay one draw, src/core/rig-draw-batch.js)
+  if (!under.has(m)) under.set(m, Object.hasOwn(m, 'onBeforeCompile') ? { patch: m.onBeforeCompile, key: m.customProgramCacheKey() } : null);
+  const own = under.get(m), name = own ? `${key}|${own.key}` : key;
+  m.onBeforeCompile = own ? (sh, renderer) => { own.patch.call(m, sh, renderer); patch(sh); } : patch;
+  m.customProgramCacheKey = () => name; m.needsUpdate = true;
+  if (!own) m.userData.batchable = true;   // (all in the picture's space, no modelMatrix: the rig's moving parts stay one draw, src/core/rig-draw-batch.js; what an older patch reads is not known here)
 }
 /** The air alone: one program for all, a second one for a paint that loses its colour. */
 const airKey = (look) => (look.grey ? 'night-air-grey' : 'night-air');
