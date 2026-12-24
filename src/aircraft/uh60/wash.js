@@ -57,8 +57,9 @@ const FS = /* glsl */`
     if (vFlat > 0.5) {
       if (rr > REACH * 0.976) discard;                    // rr: rotor radii from the hub; vSeed: the time
       float ang = fract(atan(vUv.y, vUv.x) / 6.2831853 + 1.0);
-      float sea = step(0.5, uRing), turn = ang * 6.2831853, wide = 0.5 + 0.28 * sin(turn * 5.0 + rr * 2.3 - vSeed * 1.7) + 0.22 * sin(turn * 8.0 - rr * 3.1 + vSeed * 2.3), thin = polar(ang, rr * mix(1.9, 4.5, sea) - vSeed * mix(1.5, 4.0, sea), mix(17.0, 90.0, sea)), dust = mix(0.5, polar(ang, rr * mix(4.6, 9.0, sea) - vSeed * mix(3.4, 6.5, sea), mix(58.0, 210.0, sea)), fine);
-      float torn = 0.42 * thin + 0.38 * dust + 0.20 * wide;
+      float sea = step(0.5, uRing), turn = ang * 6.2831853, wide = 0.5 + 0.28 * sin(turn * 5.0 + rr * 2.3 - vSeed * 1.7) + 0.22 * sin(turn * 8.0 - rr * 3.1 + vSeed * 2.3), bent = fract(ang + 1.0 + sea * 0.006 * sin(rr * 5.0 - vSeed * 2.0 + 2.0 * sin(turn * 7.0))), thin = polar(bent, rr * mix(1.9, 6.0, sea) - vSeed * mix(1.5, 5.0, sea), mix(17.0, 90.0, sea)), dust = mix(0.5, polar(bent, rr * mix(4.6, 12.0, sea) - vSeed * mix(3.4, 6.5, sea), mix(58.0, 210.0, sea)), fine);
+      float torn = 0.42 * thin + 0.38 * dust + 0.20 * wide, lace = clamp(1.25 - fwidth(rr) * 55.0, 0.0, 1.0) * sea;
+      if (lace > 0.01) torn += lace * (0.34 * polar(bent, rr * 27.0 - vSeed * 9.0, 430.0) + 0.20 * polar(ang, rr * 61.0 - vSeed * 13.0, 970.0) - 0.27);      // (close by, foam is a lace of small bubbles, not blurred rays)
       float ring = smoothstep(0.62, 1.12, rr + 0.12 * wide) * (1.0 - smoothstep(1.15, 2.7, rr - 0.3 * wide));
       float foam = ring * (0.24 + 0.64 * smoothstep(0.34, 0.70, torn)) + (1.0 - ring) * smoothstep(1.2, 1.9, rr) * (1.0 - smoothstep(REACH * 0.52, REACH * 0.976, rr)) * 0.34 * smoothstep(0.52, 0.80, torn);
       float eye = 1.0 - smoothstep(0.5, 1.15, rr);

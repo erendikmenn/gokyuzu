@@ -137,8 +137,10 @@ registerPort('uh60-wash', (m) => {
     If(vFlat.greaterThan(0.5), () => {
       const turn = atan(vUv.y, vUv.x), ang = fract(turn.div(6.2831853).add(1)).toVar(), T = vSeed, sea = step(0.5, uRing), by = (land, water) => mix(land, water, sea);
       const wide = sin(turn.mul(5).add(rr.mul(2.3)).sub(T.mul(1.7))).mul(0.28).add(sin(turn.mul(8).sub(rr.mul(3.1)).add(T.mul(2.3))).mul(0.22)).add(0.5).toVar();
-      const thin = polar(ang, rr.mul(by(1.9, 4.5)).sub(T.mul(by(1.5, 4))), by(17, 90)).toVar(), dust = mix(0.5, polar(ang, rr.mul(by(4.6, 9)).sub(T.mul(by(3.4, 6.5))), by(58, 210)), fine);
-      const torn = thin.mul(0.42).add(dust.mul(0.38)).add(wide.mul(0.2)).toVar();
+      const bent = fract(sin(rr.mul(5).sub(T.mul(2)).add(sin(turn.mul(7)).mul(2))).mul(0.006).mul(sea).add(ang).add(1)).toVar();
+      const thin = polar(bent, rr.mul(by(1.9, 6)).sub(T.mul(by(1.5, 5))), by(17, 90)).toVar(), dust = mix(0.5, polar(bent, rr.mul(by(4.6, 12)).sub(T.mul(by(3.4, 6.5))), by(58, 210)), fine);
+      const torn = thin.mul(0.42).add(dust.mul(0.38)).add(wide.mul(0.2)).toVar(), lace = clamp(float(1.25).sub(fwidth(rr).mul(55)), 0, 1).mul(sea).toVar();
+      If(lace.greaterThan(0.01), () => { torn.addAssign(lace.mul(polar(bent, rr.mul(27).sub(T.mul(9)), float(430)).mul(0.34).add(polar(ang, rr.mul(61).sub(T.mul(13)), float(970)).mul(0.2)).sub(0.27))); });
       const ring = smoothstep(0.62, 1.12, rr.add(wide.mul(0.12))).mul(float(1).sub(smoothstep(1.15, 2.7, rr.sub(wide.mul(0.3))))).toVar();
       const far = float(1).sub(ring).mul(smoothstep(1.2, 1.9, rr)).mul(float(1).sub(smoothstep(REACH * 0.52, REACH * 0.976, rr))).mul(0.34).mul(smoothstep(0.52, 0.8, torn));
       const eye = float(1).sub(smoothstep(0.5, 1.15, rr)).toVar();
