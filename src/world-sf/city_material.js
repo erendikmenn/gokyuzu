@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
+import { decodePicture } from '../core/bitmap.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await decodePicture(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size });
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0, size, size);
@@ -101,7 +102,7 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
   if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
   const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
-  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => decodePicture(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
   const whole = [], made = [];

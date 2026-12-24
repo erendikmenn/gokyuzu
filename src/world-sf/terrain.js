@@ -23,6 +23,7 @@ import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terra
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
+import { decodePicture } from '../core/bitmap.js';
 import { loadCode } from '../core/load-code.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
@@ -203,7 +204,7 @@ export async function createTerrain(ctx) {
     const file = ctx.assets && (wp.depthWebp?.[size] || png);
     return file ? ctx.assets + file : BASE + 'water_depth.png';
   };
-  const waterImage = (size) => assetData(waterUrl(size), 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  const waterImage = (size) => assetData(waterUrl(size), 'blob').then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   // (a slow line starts with the small one where an encoder can take the full one in flight without a hitch)
   const waterP = (ctx.slowLine && wsize === 'full' ? encoderP.then((e) => { if (e) { wsize = 'small'; waterFull = false; } }) : Promise.resolve())
     .then(() => waterImage(wsize))
@@ -389,7 +390,7 @@ export async function createTerrain(ctx) {
     try {
       const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
       const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(imageryUrl(BASE, n), 'blob')
-        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+        .then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
       // (the quality was raised meanwhile and this tile has its own picture now: asked for again, with it. The heights are
       // in the cache; built without, it kept its parent's blurred picture for as long as it stayed)
@@ -423,7 +424,7 @@ export async function createTerrain(ctx) {
     const phone = ctx.quality && ctx.quality.deviceClass === 'phone';
     const fmt = phone && SLICE.fmt === 'uastc' ? 'etc1s' : SLICE.fmt;
     const base = expUrl(`v2/l8/${SLICE.style}/${n.i}_${n.j}${phone ? '.512' : ''}`);
-    if (fmt === 'webp') return assetData(`${base}.webp`, 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    if (fmt === 'webp') return assetData(`${base}.webp`, 'blob').then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     // parse, not load: loader.ktx2.load is the page-lifetime shared cache (assets.js shareKTX2, keepData), which would
     // keep every visited tile's mips in memory; this path also gets the same retry / network-error handling as WebP
     return assetData(`${base}.${fmt}.ktx2`, 'arrayBuffer').then((buf) => new Promise((res, rej) => loader.ktx2.parse(buf, res, rej)));

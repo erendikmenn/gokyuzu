@@ -13,6 +13,7 @@ import { detectDevice } from './gpu-device.js';
 import { loadCode } from './load-code.js';
 import { paced } from './slices.js';
 import { basisuPlugin, smallBlocks } from './block-format.js';
+import { decodeCapped } from './bitmap.js';
 
 const ROOT = new URL('../../', import.meta.url);   // repo root = site root of the publish build (dist/)
 const LIBS = new URL('node_modules/three/examples/jsm/libs/', ROOT).href;
@@ -292,22 +293,14 @@ export async function assetBitmap(path, { maxSize = 0, init } = {}) {
     return { image: img, flipY: true, width: w, height: h, from: [w, h] };
   }
   const blob = await assetData(path, 'blob', init);
-  let bmp;
+  let r;
   try {
-    bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none' });
+    r = await decodeCapped(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }, maxSize);
   } catch (e) {
     throw new Error(`image decode failed ${shortUrl(path)} (${e && e.message})`);
   }
-  const w = bmp.width, h = bmp.height;
-  if (maxSize && Math.max(w, h) > maxSize) {
-    const s = maxSize / Math.max(w, h);
-    try {
-      const small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high', premultiplyAlpha: 'none' });
-      bmp.close();
-      bmp = small;
-    } catch { /* resize unsupported: keep the full image (the renderer still uploads it) */ }
-  }
-  return { image: bmp, flipY: false, width: bmp.width, height: bmp.height, from: [w, h] };
+  const { image, from } = r;
+  return { image, flipY: false, width: image.width, height: image.height, from };
 }
 
 /** Decoded HTMLImageElement of a game image (same orientation/colour handling as THREE.ImageLoader), with retries. */

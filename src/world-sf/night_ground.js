@@ -8,6 +8,7 @@
 // copy, scaled by the image decoder where it can, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
+import { decodePicture } from '../core/bitmap.js';
 import { coastRows, nightPairError } from './night_pair.js';
 import { createNightRings } from './night_rings.js';
 
@@ -37,7 +38,7 @@ export async function pngHeader(blob) {
  * io: the browser APIs it uses (tests pass fakes).
  */
 export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
-  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || ((...a) => createImageBitmap(...a));
+  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || decodePicture;
   const Canvas = io.OffscreenCanvas || globalThis.OffscreenCanvas;
   // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
   // once the sidecar is known, so phones can have it scaled down by the decoder

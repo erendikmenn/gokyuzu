@@ -13,6 +13,7 @@
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
 import { assetData, reportLoadFailure, retryIn } from '../core/assets.js';
+import { decodePicture } from '../core/bitmap.js';
 
 const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2, g2c: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
@@ -45,7 +46,7 @@ export const expUrl = (p) => EXP_ROOT + p;
 async function bitmap(url) {
   const blob = await assetData(url, 'blob');
   mapExpStats.bytes += blob.size; mapExpStats.files.push([url.replace(/^.*\/assets\//, 'assets/'), blob.size]);
-  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return decodePicture(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}) {
   const bmp = await bitmap(url);
