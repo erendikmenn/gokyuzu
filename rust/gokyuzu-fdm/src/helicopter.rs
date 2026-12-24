@@ -1325,7 +1325,7 @@ impl HelicopterModel {
                 if !self.lever_same && raw > 0.0 && raw < 1.0 { self.lever_restore += 1.0; }
                 else if m::abs(delta) > LEVER_RATE * m::max2(t, 1.0 / 30.0) { self.lever_restore += 6.0 * t; }
                 if self.lever_restore >= 3.0 { self.lever_writable = false; }
-            } else if m::abs(delta) <= 1e-9 { self.lever_restore = 0.0; }
+            } else { self.lever_restore = 0.0; }   // (frames in a row only)
         } else if let Some(lp) = self.lever_prev { delta = raw - lp; }
         self.lever_prev = Some(raw);
         self.lever_last = self.lever_written;

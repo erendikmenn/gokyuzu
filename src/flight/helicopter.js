@@ -1126,7 +1126,7 @@ export class HelicopterModel {
         if (!this._leverSame && raw > 0 && raw < 1) this._leverRestore += 1;
         else if (Math.abs(delta) > LEVER_RATE * Math.max(t, 1 / 30)) this._leverRestore += 6 * t;
         if (this._leverRestore >= 3) this._leverWritable = false;
-      } else if (Math.abs(delta) <= 1e-9) this._leverRestore = 0;
+      } else this._leverRestore = 0;   // (frames in a row only: a key let go gives the lever of the frame before once now and then)
     } else if (this._leverPrev !== null) delta = raw - this._leverPrev;
     this._leverPrev = raw;
     this._leverLast = this._leverWritten;
