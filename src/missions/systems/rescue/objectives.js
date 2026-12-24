@@ -3,14 +3,14 @@
 // readout of the runtime and the HUD serve them as they are. They read env.sys.rescue (index.js) while they run; without it
 // (catalogue tests) they can be made but do nothing.
 import { Objective, hoverCheck, createObjective } from '../../objectives.js';
-import { band, clamp, DEG } from '../../util.js';
+import { band, clamp, fmtInt, DEG } from '../../util.js';
 import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
 import { TANK } from './water.js';
 import { REACH } from './bucket.js';
 import { underRotor } from './way.js';
 
 export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
-const litres = (v) => String(Math.round(v / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const litres = (v) => fmtInt(Math.round(v / 50) * 50);
 const pct = (v) => `%${Math.round(v * 100)}`;
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : the bucket dipped into the water, in a low hover (no slack over the band: higher it hangs in the air) */
@@ -90,13 +90,13 @@ class Find extends Objective {
   }
 }
 
-/** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
+/** def: { x, y, z (where the winchman comes down), r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist, whose arm is what has to be over the place (slack 1 m: what stands green on the strip is what the cable goes by) */
 class Hoist extends Objective {
   get aloft() { return true; }
   constructor(def, env) {
-    super({ ty: 4, open: true, ...def, type: 'hover' }, env);
+    super({ ty: 4, open: true, arm: HOIST.x, slack: 1, ...def, type: 'hover' }, env);
     this.target = { x: def.x, y: def.y + 4, z: def.z };
-    this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
+    this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far, arm: HOIST.x, slack: 0.4 };
     this.winch = createWinch(def); this.zero();
   }
   zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; this.wind = 0; this.swing = 0; }
@@ -147,7 +147,7 @@ class Board extends Objective {
   }
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
-    if (dist > d.r) { this.near = false; this.say(`${Math.round(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
+    if (dist > d.r) { this.near = false; this.say(`${fmtInt(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     this.close = false;
     if (!this.card || card.points < this.card.points) this.card = card;     // (a hop costs what the worst touchdown cost)
@@ -160,7 +160,7 @@ class Board extends Objective {
     const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
     this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
-    const word = b.state === 'wait' ? '' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
+    const word = b.state === 'wait' ? '' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {

@@ -65,34 +65,36 @@ export function raftGeometry() {
   for (let i = 0; i < N - 1; i++) both([at(i, 1.24, 0.56), at(i, 0.78, 1.12), at(i + 1, 0.78, 1.12), at(i + 1, 1.24, 0.56)], i % 2 ? '#ff6a10' : '#f75c08', '#b9470c');
   for (let i = 0; i < N; i++) both([at(i, 0.78, 1.12), top, at(i + 1, 0.78, 1.12)], i % 2 ? '#ff7a1c' : '#ff6a10', '#b9470c');
   const l = at(N - 1, 0.80, 1.09), r = at(N, 0.80, 1.09); w.box(0, l[1], (l[2] + r[2]) / 2 - 0.03, 0.62, 0.09, 0.09, '#d84f08');
-  for (let i = 1; i < N; i += 2) { const p = at(i, 0.98, 0.90); w.box(p[0], p[1], p[2], 0.07, 0.16, 0.07, '#e9efe9'); }      // (reflecting tape at the corners)
+  // reflecting tape sewn on every other side, and the grab line that hangs in loops round the tube
+  for (let i = 0; i < N - 1; i += 2) { const A = at(i, 1.24, 0.56), B = at(i, 0.78, 1.12), C = at(i + 1, 0.78, 1.12), D = at(i + 1, 1.24, 0.56), q = (u, v) => [0, 1, 2].map((k) => ((A[k] * (1 - v) + B[k] * v) * (1 - u) + (D[k] * (1 - v) + C[k] * v) * u) * (k === 1 ? 1 : 1.008) + (k === 1 ? 0.008 : 0)); w.poly([q(0.28, 0.52), q(0.28, 0.61), q(0.72, 0.61), q(0.72, 0.52)], '#dfe6e2'); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) { const p = (k) => { const u = k / 4, a = at(i, 1.42, 0), b = at(i + 1, 1.42, 0); return [a[0] * (1 - u) + b[0] * u, 0.42 - 0.5 * u * (1 - u), a[2] * (1 - u) + b[2] * u]; }, a = p(j), b = p(j + 1), t = 0.014; both([[a[0], a[1] - t, a[2]], [b[0], b[1] - t, b[2]], [b[0], b[1] + t, b[2]], [a[0], a[1] + t, a[2]]], '#e9e2cc', '#e9e2cc'); }
   w.box(0, 1.47, 0.05, 0.07, 0.1, 0.07, '#f4f6f0');
   return w.build();
 }
 /** Dye marker on the water round the raft: a flat stain. */
 export function dyeGeometry() { return new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2); }
 
-/** A parachute canopy lying on the ground, half filled by the wind: sixteen gores that bulge between their seams; lines to the harness. */
+/** A parachute canopy lying on the ground, half filled by the wind: twenty-eight gores that bulge between their seams, seven of a colour, the skirt drawn in at every line; lines to the harness. */
 export function chuteGeometry() {
-  const w = workshop(), n = 32, m = 8, C = ['#e06a1c', '#e7e3d6', '#5f6b45', '#e7e3d6'], P = [];
+  const w = workshop(), n = 56, m = 8, C = [['#e06a1c', '#cf5c13'], ['#ebe7da', '#d6d1c1'], ['#5f6b45', '#525e3a'], ['#c2a473', '#b09262']], P = [];
   for (let j = 0; j <= m; j++) {
     const row = [];
     for (let i = 0; i < n; i++) {
-      const a = i / n * 6.2832, q = j / m, puff = i % 2 ? Math.sin(q * 3.1) : 0, fold = 0.07 * Math.sin(a * 5 + q * 7) + 0.05 * Math.sin(a * 9 - q * 11), R = 3.6 * Math.sin(q * 1.5) * (1 + 0.035 * puff - (i % 2 ? 0 : 0.03) * q), lift = Math.max(0, Math.cos(a - 0.6));
+      const a = i / n * 6.2832, q = j / m, puff = i % 2 ? Math.sin(q * 2.4 + 0.2) : -0.35 * q, fold = 0.07 * Math.sin(a * 5 + q * 7) + 0.05 * Math.sin(a * 9 - q * 11), R = 3.6 * Math.sin(q * 1.5) * (1 + 0.035 * puff - (i % 2 ? 0 : 0.03) * q), lift = Math.max(0, Math.cos(a - 0.6));
       row.push([Math.cos(a) * R * 1.05, 1.55 * Math.cos(q * 1.55) * (0.25 + 0.75 * lift) + 0.13 + 0.13 * puff + (0.09 + fold) * q, Math.sin(a) * R * 0.9]);
     }
     P.push(row);
   }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 8)]); }
-  for (let i = 0; i < n; i += 2) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 14)][(i >> 1) & 1]); }
+  for (let i = 0; i < n; i += 4) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
   return soft(soften(w.build()));
 }
-/** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground. */
-export function footShade() {
-  const N = 32, px = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const d = Math.min(1, Math.hypot((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1)); px[(i * N + j) * 4 + 3] = 255 * 0.62 * (1 - d * d) ** 2; }
+/** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground; beside his real shadow it is small, only where he touches it. */
+export function footShade(car = false) {
+  const N = 32, px = new Uint8Array(N * N * 4), side = (q) => { const t = Math.min(1, Math.max(0, (1 - Math.abs(q)) * 2.4)); return t * t * (3 - 2 * t); };      // (car: even under all of it, soft along its four sides)
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, d = Math.min(1, Math.hypot(x, y)); px[(i * N + j) * 4 + 3] = 255 * (car ? 0.72 * side(x) * side(y) : 0.62 * (1 - d * d) ** 2); }
   const map = new THREE.DataTexture(px, N, N); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: 0x0a1018, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(car ? 3 : 1.5, car ? 6.9 : 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: 0x0a1018, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   m.name = 'foot_shade'; m.renderOrder = 2; return m;
 }
 
@@ -156,6 +158,8 @@ export function linesGeometry(B = BUCKET) {
   return w.build();
 }
 
+/** Where a house's chimney ends, in the house's own axes. */
+export const stackOf = (kind) => { const sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind]; return [sx * 0.3, h + (kind === 1 ? 2.8 : 1.8), sz * 0.12]; };
 /** Village houses of the high east: stone or whitewashed walls, flat earth roofs or tin gables, all under snow. Unit: metres. */
 export function houseGeometry(kind) {
   const w = workshop(), snow = SNOW, wall = ['#a39a8c', '#c9bfae', '#8d7f6d'][kind], sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind];
@@ -180,13 +184,12 @@ export function flareGeometry() { const w = workshop(); w.tube([{ at: [0, 0, 0],
 /** The climber's things: a rope, a tent of bright cloth half snowed in, an ice axe with a cloth. */
 export function campGeometry() {
   const w = workshop();
-  // the tent: every side of small pieces, so that the wind can shake it; a dark door on the lee side
-  const top = [0, 1.05, 0], K = 5, F = [[-1.1, 0, -0.8], [1.1, 0, -0.8], [1.1, 0, 0.8], [-1.1, 0, 0.8]], C = ['#f0b31a', '#e89a12', '#f0b31a', '#cf3b1f'];
-  F.forEach((A, f) => {
-    const B = F[(f + 1) % 4], at = (i, j) => { const u = j ? i / j : 0, v = j / K, sag = 0.16 * Math.sin(v * 3.1416) * Math.sin(u * 3.1416); return [0, 1, 2].map((k) => (top[k] * (1 - v) + (A[k] * (1 - u) + B[k] * u) * v) * (k === 1 ? 1 : 1 - sag)); };
-    for (let j = 0; j < K; j++) for (let i = 0; i <= j; i++) { w.poly([at(i, j + 1), at(i, j), at(i + 1, j + 1)], C[f]); if (i < j) w.poly([at(i, j), at(i + 1, j), at(i + 1, j + 1)], C[f]); }
-  });
-  w.box(0, 0.02, 0, 2.9, 0.34, 2.3, '#e6ebf2', { top: 0.72, topz: 0.7 });
+  // the tent: a low dome of eight cloths over its poles, in small pieces, so that the wind can shake it; the door zipped shut on the lee side
+  const N = 32, K = 6, at = (i, j) => { const a = i / N * 6.2832, q = j / K * 1.5708, u = (i % 4) / 4, r = 1.28 * Math.max(0, Math.cos(q)) ** 0.72 * (1 - 0.09 * Math.sin(u * 3.1416) * Math.sin(q * 1.6 + 0.3)); return [Math.cos(a) * r, 1.06 * Math.sin(q), Math.sin(a) * r]; };
+  for (let j = 0; j < K; j++) for (let i = 0; i < N; i++) { const s = i >> 2, door = s === 1 && j < 4, c = j === K - 1 ? '#c8351c' : door ? (i % 4 === 1 || i % 4 === 2 ? '#a92c18' : '#c8351c') : s % 2 ? '#e8a016' : '#f0b522', p = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]; w.poly(j === K - 1 ? [p[0], p[1], p[3]] : p, c); }
+  // the snow the wind has laid against it
+  { const S = (i, r, y) => { const a = i / N * 6.2832, k = 1 + 0.10 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7); return [Math.cos(a) * r * k, y * (0.8 + 0.5 * Math.sin(a * 2 + 0.6) ** 2), Math.sin(a) * r * k]; }, R = [[1.16, 0.27], [1.36, 0.17], [1.70, 0.02], [2.05, -0.16]];
+    for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i < N; i++) w.poly([S(i, ...R[k + 1]), S(i, ...R[k]), S(i + 1, ...R[k]), S(i + 1, ...R[k + 1])], '#e6ebf2'); }
   w.box(-1.9, 0.26, 0.9, 0.34, 0.52, 0.24, '#2c6fb5', { top: 0.85 }); w.box(-1.9, 0.20, 0.76, 0.24, 0.22, 0.06, '#26292d');      // (his pack stays here)
   w.tube([{ at: [2.1, 0, 0.4], r: [0.02, 0.02], c: '#8a8f94' }, { at: [2.1, 0.95, 0.4], r: [0.02, 0.02], c: '#8a8f94' }], { seg: 5 }); w.poly([[2.1, 0.93, 0.4], [2.1, 0.60, 0.4], [2.75, 0.74, 0.5]], '#ff4a10');
   return soft(soften(w.build()), (x) => (x < -1.6 ? 0 : 1));
