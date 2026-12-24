@@ -1707,6 +1707,8 @@ function frame(ts) {
   // the big map draws nothing under it: a resize there (setSize cleared the canvas) draws one frame for the margin;
   // leaving it, the cockpit displays (not seen for a while: their redraw paused) are redrawn on the next step
   if (resizedUnderCover) { resizedUnderCover = false; if (underMap && state.readyAt) draw = true; }
+  // (parts wait for a frame of the game to be drawn unseen in, first-draw.js: 5 a second under a mission card made 29 s of it for an A320, the map all of its time)
+  if (firstDraw?.waits && (underMap || mode === 'overlay' || mode === 'covered')) draw = true;
   if (wasUnderMap && !underMap) displaysStale = true;
   wasUnderMap = underMap;
   if (pacer.lowPower !== lowPowerSeen) { lowPowerSeen = pacer.lowPower; applyLowPower(lowPowerSeen); }
@@ -1739,12 +1741,12 @@ function frame(ts) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
     canvasSize.flush();
-    firstDraw?.beforeFrame();
     const tr = performance.now();
-    if (state.readyAt && mode === 'flight') card.begin();
+    if (state.readyAt && mode === 'flight' && !firstDraw?.waits) card.begin();   // (a frame with a first draw in it says nothing about the scene)
     try {
       env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
       if (state.deckStrips && cameraRig.view === 'cockpit') { state.deckStrips.finish(); state.deckStrips = null; }   // (an atlas half up: setupCockpit)
+      firstDraw?.beforeFrame();   // (nothing in between: this picture is the one that clears its corner of the canvas)
       renderer.render(scene, camera);
       gpu.renderOk();
     } catch (e) { gpu.renderFailed(e); }
@@ -1754,7 +1756,7 @@ function frame(ts) {
     if (submitCockpit && state.readyAt && !state.halted && cameraRig.view === 'cockpit' &&
         (state.def?.id === 'a320neo' || state.def?.id === 'b737')) backend.gl().flush();
     renderCount++;
-    pacer.drawn(ts, mode, t0 - state.readyAt > 8000, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1);   // (the first seconds of a flight stream and compile: not judged)
+    pacer.drawn(ts, mode, t0 - state.readyAt > 8000 && !firstDraw?.busy, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1);   // (the first seconds of a flight stream and compile, and so does a first draw: not judged)
     card.read();
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)

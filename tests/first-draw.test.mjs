@@ -3,7 +3,10 @@
 //   node tests/first-draw.test.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createFirstDraw, drawnParts } from '../src/core/first-draw.js';
+import { createFirstDraw, drawnParts, firstDrawPlace } from '../src/core/first-draw.js';
+import { classifyDevice, preferReversedDepth } from '../src/core/gpu-device.js';
+import { switchedOff } from '../src/core/switches.js';
+import { createFramePacer } from '../src/app/frame-pacing.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
 import { batchRigParts } from '../src/core/rig-draw-batch.js';
 
@@ -146,10 +149,11 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   for (let i = 0; i < 30 && !over; i++) { const n = s.pictures.length; inFrame = true; s.first.beforeFrame(); inFrame = false; per.push(s.pictures.length - n); await settle(); }
   check('canvas: all of them, one picture a frame, always inside the frame', over && !s.first.busy && names(s).length === 13 && Math.max(...per) === 1 && out === 0, `${per} ${out}`);
   check('canvas: into four by four of its pixels, and its size is back', s.pictures.every((x) => x.into === null && x.box === '0,0,4,4') && s.renderer.box.toArray().join() === before, s.pictures[0]?.box);
-  check('canvas: the card is waited for after a new program, but not after the last picture', s.waits.length === 1, s.waits.join());
-  s.first.beforeFrame(); check('canvas: a frame with nothing waiting is left alone', names(s).length === 13);
+  check('canvas: the card is waited for after each new program, the last one too: it would be felt in the frame that shows it all', s.waits.length === 2, s.waits.join());
+  check('canvas: two frames before the next step is asked for are one picture', await (async () => { const h = new THREE.Group(); s.scene.add(h); for (let i = 0; i < 9; i++) h.add(s.mesh(`t${i}`, { p })); const n = s.pictures.length, end = s.first.draw(h); await settle(); const asked = s.first.waits; inFrame = true; s.first.beforeFrame(); const then = s.first.waits; s.first.beforeFrame(); const m = s.pictures.length; for (let i = 0; i < 20; i++) { await settle(); s.first.beforeFrame(); } inFrame = false; await end; return asked && !then && m === n + 1 && !s.first.waits; })());
+  s.first.beforeFrame(); check('canvas: a frame with nothing waiting is left alone', names(s).length === 22);
   const h = new THREE.Group(); let wanted = true; s.scene.add(h); for (let i = 0; i < 9; i++) h.add(s.mesh(`h${i}`, { p })); const end = s.first.draw(h, () => wanted); await settle(); inFrame = true; s.first.beforeFrame(); await settle(); wanted = false; s.first.beforeFrame(); await end;
-  check('canvas: stops when it is no longer wanted', names(s).length < 16 && !s.first.busy);
+  check('canvas: stops when it is no longer wanted', names(s).length < 25 && !s.first.busy);
   const bad = s.mesh('bad', { p }); h.add(bad); s.renderer.render = () => { throw new Error('no'); }; const warn = console.warn; let said = 0; console.warn = () => { said++; }; const w = s.first.draw(h); await settle(); s.first.beforeFrame(); await w; console.warn = warn;
   check('canvas: an error stays here, the game\'s frame goes on', said === 1 && s.renderer.box.toArray().join() === before && !s.first.busy);
 }
@@ -178,10 +182,70 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   const warn = console.warn; console.warn = () => {}; await s.first.draw(g); console.warn = warn; s.renderer.render = render;
   check('a draw that fails leaves nothing turned over and holds nobody up', s.scene.background !== null && s.renderer.getRenderTarget() === null && g.children[0].layers.mask === 1 && s.disposed.length === 1);
 }
+{
+  // what a measurement reads: every picture with its name, its time on the page and how long the card was at it
+  for (const canvas of [false, true]) {
+    const s = setup({ target: !canvas, canvas, slow: () => 2 }), g = new THREE.Group(), p = s.program(), q = s.program(); s.scene.add(g); g.add(s.mesh('one', { p }), s.mesh('two', { p }), s.mesh('three', { p: q }));
+    let over = false; const end = s.first.draw(g).then(() => { over = true; }); for (let i = 0; canvas && i < 40 && !over; i++) { s.first.beforeFrame(); for (let k = 0; k < 20; k++) await null; } await end;
+    const { log, parts, frames } = s.first.stats; check(`${canvas ? 'canvas' : 'target'}: what it did can be read`, parts === 3 && frames === 3 && log.map((e) => `${e.name} ${e.parts} ${e.first} ${e.ms} ${e.wait}`).join() === `one 1 true 2 48,two 1 false 2 null,three 1 true 2 ${canvas ? 48 : null}`, JSON.stringify(log));
+  }
+}
 const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
-check('the game says when it is about to draw, in the same turn', /if \(draw && state\.warming !== true\) \{[\s\S]{0,260}firstDraw\?\.beforeFrame\(\);[\s\S]{0,620}\n {6}renderer\.render\(scene, camera\);/.test(main));
-check('and nobody turns the clearing off', !/autoClear/.test(main));
-check('the full aircraft is drawn once before it takes the place of the simple one', /warm\?\.\(up\.rig\.object\)\)\.then\(\(\) => firstDraw\?\.draw\(up\.rig\.object, /.test(main));
+{
+  // which device draws first where, by address: the two statements of main.js themselves, with the devices as they call themselves
+  const text = main.match(/const firstPlace = [\s\S]*?\nconst firstDraw = [^\n]*\n/)?.[0] ?? '', MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/', WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', IOS = '605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', BLINK = '537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+  const devices = {
+    'Windows, Intel': { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)' },
+    'Windows, no card': { ua: WIN, gpu: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)' },
+    'Windows, Firefox': { ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0', gpu: 'ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0)' },
+    'Mac, Intel, Chrome': { ua: `${MAC}${BLINK}`, gpu: 'ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)' },
+    'Mac, Intel, Safari': { ua: `${MAC}605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15`, gpu: 'Apple GPU' },
+    'Mac, Intel, Firefox': { ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0', gpu: 'Intel(R) UHD Graphics 630, or similar' },
+    'Mac, M4, Chrome': { ua: `${MAC}${BLINK}`, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)' },
+    'Mac, no card': { ua: `${MAC}${BLINK}`, gpu: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)' },
+    iPhone: { ua: `Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/${IOS}`, platform: 'iPhone', maxTouchPoints: 5, gpu: 'Apple GPU' },
+    iPad: { ua: `${MAC}605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15`, platform: 'MacIntel', maxTouchPoints: 5, screenW: 810, screenH: 1080, gpu: 'Apple GPU' },
+    Android: { ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', maxTouchPoints: 5, gpu: 'Mali-G715' },
+    'Android, Firefox': { ua: 'Mozilla/5.0 (Android 15; Mobile; rv:145.0) Gecko/145.0 Firefox/145.0', maxTouchPoints: 5, gpu: 'Mali-G715, or similar' },
+    Linux: { ua: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', gpu: 'ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)' },
+    ChromeOS: { ua: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', gpu: 'ANGLE (Intel, Mesa Intel(R) UHD Graphics 600 (GLK 2), OpenGL ES 3.2)' },
+  };
+  const where = (d, search, node = false) => {
+    const params = new URLSearchParams(search), deep = params.get('depth') === 'rz' || (params.get('depth') !== 'log' && preferReversedDepth(d)), target = {}, waits = [];
+    const made = new Function('backend', 'depthTarget', 'params', 'switchedOff', 'detectDevice', 'firstDrawPlace', 'createFirstDraw', 'renderer', 'scene', 'camera', 'nextFrame', 'cardDone', 'CARD_WAIT', `${text}; return firstDraw;`)(
+      { isNode: node }, deep ? { target } : null, params, (n, x) => switchedOff(n, x, { search }), () => d, firstDrawPlace, (r, o) => o, {}, {}, {}, () => {}, (ms) => { waits.push(ms); }, 700);
+    if (made) { made.done(); if (made.canvas !== !deep || (made.like() === target) !== deep || waits[0] !== (deep ? 700 : 2000)) return 'WRONG'; }
+    return made ? (made.canvas ? 'canvas' : 'target') : '-';
+  };
+  const by = ['', '?first=rz', '?first=0', '?first=1', '?off=first', '?depth=rz', '?depth=rz&first=rz', '?depth=log', '?cast=0&steps=0'], C = 'canvas', T = 'target', N = '-';
+  const want = {
+    'Windows, Intel': [T, T, N, T, N, T, T, N, T], 'Mac, Intel, Safari': [T, T, N, T, N, T, T, N, T], 'Mac, M4, Chrome': [T, T, N, T, N, T, T, C, T],
+    'Mac, Intel, Chrome': [C, N, N, C, N, T, T, C, C], iPhone: [C, N, N, C, N, T, T, C, C], iPad: [C, N, N, C, N, T, T, C, C], Android: [C, N, N, C, N, T, T, C, C],
+  }, none = [N, N, N, C, N, T, T, N, N];
+  for (const [name, d] of Object.entries(devices)) { const got = by.map((a) => where(classifyDevice(d), a)); check(`where it draws: ${name}`, got.join() === (want[name] || none).join(), got.join(' ')); }
+  check('where it draws: nowhere on the node path', by.every((a) => where(classifyDevice(devices.iPhone), a, true) === '-'));
+}
+{
+  // a mission card is drawn five times a second, the ground under the map never: the parts do not wait for that (the frame's own statement, the real pacer)
+  const line = main.match(/if \(firstDraw\?\.waits && [^\n]*/)?.[0] ?? 'nothing', ask = new Function('firstDraw', 'underMap', 'mode', 'draw', `${line}\nreturn draw;`), took = {};
+  for (const mode of ['flight', 'overlay', 'map', 'mapPaused', 'covered', 'hidden']) {
+    const s = setup({ target: false, canvas: true }), g = new THREE.Group(), p = Array.from({ length: 15 }, () => s.program()), pacer = createFramePacer({ deviceClass: 'integrated' }); s.scene.add(g); for (let i = 0; i < 69; i++) g.add(s.mesh(`m${i}`, { p: p[i % 15] }));
+    let over = false, n = 0, extra = 0; s.first.draw(g).then(() => { over = true; });
+    for (; n < 600 && !over; n++) { const ts = 1000 + n * 16.67; pacer.raf(ts); const paced = pacer.decide(ts, mode, { interacting: false, warming: false }).draw, draw = ask(s.first, mode === 'map' || mode === 'mapPaused', mode, paced); extra += draw && !paced; if (draw) s.first.beforeFrame(); for (let i = 0; i < 20; i++) await null; }
+    took[mode] = over ? Math.round(n * 16.67) : -1; const later = ask(s.first, true, mode, false); if (over && later) took[mode] = 'still drawing';
+  }
+  check('under a mission card and the map it is through as soon as in flight, and then nothing more is drawn there', ['overlay', 'map', 'mapPaused', 'covered'].every((m) => took[m] > 0 && took[m] <= took.flight * 1.1) && took.hidden === -1, JSON.stringify(took));
+}
+{
+  // the full aircraft: no first draw before all of its pictures are on the card, two MB a frame
+  const text = main.match(/const picturesUp = [^\n]*\n/)?.[0] ?? '', go = async (left, change = () => {}) => { const up = { textures: { left } }, state = { upgrade: up, halted: false }; let n = 0; await new Function('state', 'nextFrame', `${text}; return picturesUp;`)(state, async () => { n++; up.textures.left--; change(state, n); if (n > 50) throw new Error('for ever'); })(up); return n; };
+  check('the pictures of the full aircraft come before it', await go(7) === 7 && await go(0) === 0 && await go(7, (s, n) => { if (n === 2) s.upgrade = null; }) === 2 && await go(7, (s, n) => { if (n === 3) s.halted = true; }) === 3
+    && /warm\?\.\(up\.rig\.object\)\)\.then\(\(\) => firstDraw && picturesUp\(up\)\)\.then\(\(\) => firstDraw\?\.draw\(up\.rig\.object, /.test(main));
+}
+check('the game says when it is about to draw: right before it does, where an error of the frame is caught', /\n {6}firstDraw\?\.beforeFrame\(\);[^\n]*\n {6}renderer\.render\(scene, camera\);\n {6}gpu\.renderOk\(\);\n {4}\} catch/.test(main) && main.split('beforeFrame').length === 2);
+check('such a frame is not taken for the time of the scene', /mode === 'flight' && !firstDraw\?\.waits\) card\.begin\(\);/.test(main) && /pacer\.drawn\(ts, mode, t0 - state\.readyAt > 8000 && !firstDraw\?\.busy, /.test(main) && /cpu > 50 \|\| firstDraw\?\.busy\) fpsHitch = true/.test(main));
+const files = (dir) => fs.readdirSync(new URL(dir, import.meta.url), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}${e.name}/`) : e.name.endsWith('.js') ? [dir + e.name] : []));
+const keeps = files('../src/').filter((f) => /\.autoClear\b\s*=(?!=)|\bautoClear: false/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8'))); check('and nobody turns the clearing off (but the node path)', keeps.join() === '../src/world-sf/node/shadows.js', keeps.join());
 check('a cockpit that comes in flight is, too, before it is seen', /warm: \(\) => Promise\.resolve\(state\.world\?\.warm\?\.\(cockpitScene, 'now'\)\)\.then\(\(\) => firstDraw\?\.draw\(cockpitScene, /.test(main));
 check('and one nobody has looked into, once the first seconds are over', /compileInScene\(cockpitScene\)\.catch\(\(\) => \{\}\)\.then\(\(\) => drawAhead\(rig, cockpitScene, true\)\)/.test(main) && /readyAt < 3000 \|\| state\.upgrade \|\| state\.deckStrips\?\.left/.test(main));
 check('and the outside of an aircraft whose flight began in the cockpit', /else if \(cameraRig\.view === 'cockpit'\) drawAhead\(state\.rig, state\.rig\.object, false\);/.test(main));
@@ -196,7 +260,7 @@ check('and the outside of an aircraft whose flight began in the cockpit', /else 
   };
   const a = await flight('cockpit', false), b = await flight('exterior', true);
   check('three seconds after the start, pictures first', a === 'warm outside true, draw outside true at 4000' && b === 'warm cockpit true, draw cockpit true at 4000', `${a} | ${b}`);
-  const small = await flight('cockpit', false, { budget: 900 }); check('nothing ahead of time where the card has little memory', small === '', small);
+  const small = await flight('cockpit', false, { budget: 900 }), tablet = await flight('cockpit', false, { budget: 1400 }); check('nothing ahead of time where the card has little memory', small === '' && tablet === '', `${small}${tablet}`);
   const c = await flight('cockpit', false, { later: (at, s, cam) => { if (at === 2000) cam.view = 'exterior'; } }), d = await flight('cockpit', false, { later: (at, s) => { if (at === 2000) s.rig = {}; } });
   check('not when the player has looked meanwhile, or flies another aircraft', c === '' && d === '', `${c} | ${d}`);
 }

@@ -140,6 +140,8 @@ export function createFirstDraw(renderer, { scene, camera, like, canvas = false,
     stats,
     /** Is it at it? (such a frame says nothing about how fast the scene is drawn) */
     get busy() { return busy > 0; },
+    /** Is the next step up to the game's own frame? (in the canvas: where it draws seldom or not at all, a mission card or the map, it has to draw for this) */
+    get waits() { return waiting !== null; },
     /** The game is about to draw a frame into the canvas. */
     beforeFrame() { const f = waiting; waiting = null; f?.(); },
     /** Draws every part of `root` that was not drawn here before, a few a frame; objects are served in order. Never fails: what is left is drawn when it shows. */
