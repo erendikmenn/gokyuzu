@@ -463,7 +463,8 @@ export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {
         if (s.ft > alowFt + 50) S.altArmed = true;
         if (S.altArmed && air && s.ft < alowFt) { S.altArmed = false; sayV(io, 'altitude', 'v_altitude', P.altitude); }
       } else S.altArmed = false;
-      // BINGO once
+      // BINGO once, and again after refuelling (well above it: no repeats while the tank fills)
+      if (s.fuelKg > bingoKg * 1.1) S.bingo = false;
       if (!S.bingo && air && s.fuelKg > 0 && s.fuelKg < bingoKg) { S.bingo = true; sayV(io, 'bingo', 'v_bingo', P.bingo); }
       // PULLUP (ground-avoidance advisory / fly-up), repeated while the condition lasts
       pullRep.update(io, air && !!s.w.pullUp);

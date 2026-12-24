@@ -153,6 +153,9 @@ const tests = {
     assert.deepEqual([...r.ids, ...Object.keys(r.loops)], [], 'wheels out: silence');
     r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 720 }, (t, f) => { f.fuel = 720 - t * 8; }, 70);
     assert.equal(r.count('vms:bingo'), 1); assert.equal(r.count('vms:caution'), 1); assert.ok(r.has('vms:bingo').t < r.has('vms:caution').t);
+    // refuelled in the air (720 → 2300 kg) and down there again: BINGO a second time, none while the tank fills
+    r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 720 }, (t, f) => { f.fuel = t < 20 ? 720 - t * 8 : t < 60 ? 560 + (t - 20) * 43.5 : 2300 - (t - 60) * 50; }, 100);
+    assert.equal(r.count('vms:bingo'), 2, r.ids.join(' ')); assert.ok(r.said.filter((e) => e.id === 'vms:bingo')[1].t > 90);
     for (const [id, kg] of [['nf5', 430], ['f4', 1380], ['f35', 1300]]) {   // BINGO with about a quarter of the flight's fuel left, CAUTION at about a tenth of the tanks
       const { fuelTypical, fuelCapacity } = (await import(`../src/aircraft/${id}/spec.js`)).default.mass, left = (t) => kg - t * kg / 60;
       r = await hear(id, { engines: [{ n1: 0.75 }, { n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: kg }, (t, f) => { f.fuel = Math.max(1, left(t)); }, 58);
