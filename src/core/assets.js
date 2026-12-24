@@ -11,6 +11,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { detectDevice } from './gpu-device.js';
 import { loadCode } from './load-code.js';
+import { paced } from './slices.js';
 
 const ROOT = new URL('../../', import.meta.url);   // repo root = site root of the publish build (dist/)
 const LIBS = new URL('node_modules/three/examples/jsm/libs/', ROOT).href;
@@ -507,36 +508,42 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   const ktx2 = shareKTX2(new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/'));
   if (renderer) ktx2.detectSupport(renderer);
   const gltf = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  // A file of many meshes read in flight (an airport's buildings: 1,089 pieces at KSFO, each a message to Draco's workers) stands still in one go
+  // for 40-54 ms: with `pause` its meshes take turns, a few ms of them a frame. (three asks its plugins while parse() runs, not later.)
+  let turns = null;
+  gltf.register((parser) => { const run = turns; return { name: 'mesh_turns', loadMesh: (i) => (run ? run(() => parser.loadMesh(i)) : null) }; });
   const texture = new THREE.TextureLoader(manager);
   const file = new THREE.FileLoader(manager).setResponseType('arraybuffer');
   const cache = new Map();
   // Downloaded here rather than in gltf.load(), which keeps the download to itself: it can go the moment the model is built. (three's
   // FileLoader hands one download to everyone who asks for the URL meanwhile: then it is left to the collector.)
   const flying = new Map(), shared = new WeakSet();
-  const download = async (u) => {
+  const download = async (u, pause) => {
     flying.set(u, (flying.get(u) || 0) + 1);
     let raw = null;
     try {
       raw = await file.loadAsync(u);
-      return await gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u));
+      turns = pause ? paced(pause) : null;
+      let parsed; try { parsed = gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u)); } finally { turns = null; }
+      return await parsed;
     } finally {
       const others = flying.get(u) - 1;
       if (others) flying.set(u, others); else flying.delete(u);
       if (raw && !others && !shared.has(raw)) releaseArrayBuffer(raw); else if (raw) shared.add(raw);
     }
   };
-  const loadOnce = (url) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => download(u), u)).then(leanModel);
+  const loadOnce = (url, pause) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => download(u, pause), u)).then(leanModel);
   return {
     gltf, ktx2, draco, texture, file, manager,
     /**
      * Load a GLB (retries network failures). Cached by default: subsequent calls return the same promise (clone the
      * scene yourself if you need copies); a failed load is dropped from the cache so a later call tries again.
-     * { cache: false } for streamed tiles that are loaded, disposed and loaded again.
+     * { cache: false } for streamed tiles that are loaded, disposed and loaded again. { pause }: its meshes over several frames (`pause()` = the next).
      */
-    loadGLTF(url, { cache: useCache = true } = {}) {
-      if (!useCache) return loadOnce(url);
+    loadGLTF(url, { cache: useCache = true, pause = null } = {}) {
+      if (!useCache) return loadOnce(url, pause);
       if (!cache.has(url)) {
-        const p = loadOnce(url);
+        const p = loadOnce(url, pause);
         cache.set(url, p);
         p.catch(() => { if (cache.get(url) === p) cache.delete(url); });
       }

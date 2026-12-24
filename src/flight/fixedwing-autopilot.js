@@ -499,9 +499,10 @@ export function createAutopilot(m) {
       // localizer: steer the cross-track velocity toward the centerline (intercept angle <= 30°)
       const vLatDes = clamp(-g.lateral / 18, -gsSpeed * 0.5, gsSpeed * 0.5);
       const trackCmd = st.app.course + Math.asin(clamp(vLatDes / Math.max(gsSpeed, 30), -0.5, 0.5));
-      // weather: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed (without
-      // weather the law is the old one, bit for bit)
-      if (m._wx && m._wx.windy) {
+      // weather or an engine out: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, and
+      // on one engine the aircraft slips along its nose (without it the localizer settled 32 m beside the runway's middle, a
+      // 737, or 43 m, an A320: wheels on the grass). Else the law is the old one, bit for bit
+      if ((m._wx && m._wx.windy) || m.fx.pedalDirect) {
         const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
         hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
       } else hdgCmd = trackCmd;
@@ -598,7 +599,7 @@ export function createAutopilot(m) {
     if (m._wx && m._wx.windy && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
       const c = st.app.course;
       const crab = wrap180((ad.psi - c) / DEG) * DEG;
-      out.pedal = clamp((ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);
+      out.pedal = clamp(-(ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);   // (right pedal: negative beta)
       const vRight = m.velocity.x * Math.cos(c) + m.velocity.z * Math.sin(c);
       const eV = clamp(-st.geo.lateral / 18, -3, 3) - vRight;
       if (!st.decrab) { st.decrab = true; st.dcI = ad.phi; }

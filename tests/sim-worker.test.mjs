@@ -383,23 +383,25 @@ const BASE_HASHES = {
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
   // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM), the 737's with the published rate of climb.
-  'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '03507c959e3b',
-  'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
+  // Fixed wing in the air: re-recorded with the right pedal turning the nose right (tests/pedals.test.mjs); with the pedals left alone
+  // the 18 flights are the ones before.
+  'a320neo ground': 'd3d8c7117db3', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
+  'f16 ground': '41c7bc1ff8ce', 'f16 air': 'ce0846810ede', 'f22 ground': '5d9228918963', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
-  'nf5 ground': 'f726b3ed6589', 'nf5 air': '02ab755bd98d',
-  'kaan ground': '07f6177363c0', 'kaan air': 'eee08073962b',
+  'nf5 ground': 'f726b3ed6589', 'nf5 air': 'bbddef29282d',
+  'kaan ground': '07f6177363c0', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
-  'f35 ground': '8ca195a3c0e8', 'f35 air': 'c6e0e537963f',
+  'f35 ground': '737d43fdec15', 'f35 air': 'f352188a2900',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
-  'f4 ground': '6fe3432b92a2', 'f4 air': '52f9141d1812',
+  'f4 ground': '6fe3432b92a2', 'f4 air': 'ae333dbe986d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': 'c6c71cf9b2f1', 'f16 air': 'e7d4193076a9', 'uh60 air': '3cf058196104' };
+const ASSIST_ON_HASHES = { 'a320neo ground': 'b66d825d99d0', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

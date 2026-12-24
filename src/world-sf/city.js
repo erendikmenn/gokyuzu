@@ -12,6 +12,7 @@ import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
 import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
+import { streamPace } from './terrain-batch.js';
 import { boundsInSlices } from '../core/bounds-slices.js';
 import { landmarkGroups } from './landmark-groups.js';
 import { builtUp } from '../core/place-kind.js';
@@ -843,7 +844,7 @@ export async function createCity(ctx, options = {}) {
   // one per two frames and no trees for the first STAGGER_S seconds of flight (iOS kills the page for memory otherwise)
   const STAGGER_S = 10;
   const mobile = !!(q0 && (q0.deviceClass === 'phone' || q0.deviceClass === 'tablet'));
-  let flightT = 0, frameN = 0, treesStarted = false, uploadCredit = 0;
+  let flightT = 0, frameN = 0, treesStarted = false, uploadCredit = 0, pace = 1 / 60;
 
   return {
     object: group,
@@ -919,8 +920,10 @@ export async function createCity(ctx, options = {}) {
         lastCam.copy(camPos);
       }
       pump();
-      // budgets per second, not per update: a frame cap (phones draw 30 fps) must not halve the streaming throughput
-      const rate = Math.min(3, Math.max(1, dt * 60));
+      // budgets per second, not per update: a frame cap (phones draw 30 fps) must not halve the streaming throughput. By the usual frame, not by
+      // the last one: a long frame would make the next one long too.
+      pace = streamPace(pace, dt);
+      const rate = Math.min(3, Math.max(1, pace * 60));
       uploadCredit = Math.min(4, uploadCredit + (mobile && flightT < STAGGER_S ? 0.5 : opt.uploadsPerFrame) * rate);
       const ups = Math.floor(uploadCredit);
       uploadCredit -= ups;
