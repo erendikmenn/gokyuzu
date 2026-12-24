@@ -128,7 +128,7 @@ export class Figure extends Objective {
     if (env.sys && env.sys.show) env.sys.show.figure = this;   // (its smoke: index.js)
     this.flown = new Float32Array(2200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
   }
-  start() { super.start(); this.restart(); this.shape = null; }
+  start() { super.start(); this.sent = false; this.restart(); this.shape = null; }
   restart() { this.i = 0; this.index = 0; this.count = 0; this.cue = 0; this.lost = 0; this.told = 5; this.drawing = false; this.progress = ''; this.aim(); }
   aim() { const g = this.gates[Math.min(this.index, this.gates.length - 1)]; this.target.x = g.x; this.target.z = g.z; }
   far(i, s) { const p = this.pts[i]; return Math.hypot(s.x - p.x, s.z - p.z); }
@@ -141,12 +141,12 @@ export class Figure extends Objective {
     if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < 400 + 60 * Math.max(0, this.lost - 8) && f < near) { near = f; best = j; } }
     for (let j = this.i + 1; j <= Math.min(last, this.i + 24); j++) { const f = this.far(j, s); if (f < near) { near = f; best = j; } }
     if (!this.drawing) {
-      if (near > (best < 8 ? 260 : 700)) return;   // (sent back to the tip he is far from all of it: no smoke on the way)
+      if (near > (best < 8 ? 260 : this.sent ? 700 : 1500)) return;   // (sent back to the tip: no smoke on the way. Who passes wide of it at first begins at the second ring)
       this.drawing = true; this.index = 1; this.aim();
     }
     if (near < 1100) this.i = best;
     this.lost = near > 700 ? this.lost + s.dt : Math.max(0, this.lost - s.dt);   // (slowly back: who circles comes near again and again)
-    if (near > 3500 && this.i < last / 5) { this.restart(); this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
+    if (near > 3500 && this.i < last / 5) { this.restart(); this.sent = true; this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
     if (this.lost > this.told) { this.told += 15; this.say('Sıradaki halkaya dön'); }
     if (!this.lost) this.told = 5;
     // what was drawn, on the heart's own axes
