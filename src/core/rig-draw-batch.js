@@ -25,8 +25,8 @@ export function rigBatchSupported(renderer, search = typeof location === 'undefi
     && !!renderer.extensions && renderer.extensions.has('WEBGL_multi_draw') && proxiesSupported(renderer);
 }
 
-/** Can the material be drawn by a batch as by a mesh? (patched ones may read modelMatrix, see-through ones are sorted one by one) */
-const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && m.onBeforeCompile === plainPatch
+/** Can the material be drawn by a batch as by a mesh? (patched ones may read modelMatrix: only with a word of whoever patched them, userData.batchable = true; see-through ones are sorted one by one) */
+const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && (m.onBeforeCompile === plainPatch || m.userData.batchable === true)
   && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !m.isShaderMaterial;
 const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.onBeforeRender === plainHook && o.onAfterRender === plainAfter
   && o.geometry.drawRange.count === Infinity && !Object.keys(o.geometry.morphAttributes).length && !o.geometry.isInstancedBufferGeometry && !rewritten(o.geometry.attributes.position);
@@ -34,8 +34,8 @@ const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isS
 const rewritten = (p) => (p?.isInterleavedBufferAttribute ? p.data : p)?.usage === THREE.DynamicDrawUsage;
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 const lit = (m) => m.emissiveIntensity > 0 && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
-/** Is a material nothing but colour, roughness and metalness? */
-const isPaint = (m) => plainMaterial(m) && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
+/** Is a material nothing but colour, roughness and metalness? (and not patched: the common paint knows nothing of a patch) */
+const isPaint = (m) => plainMaterial(m) && m.onBeforeCompile === plainPatch && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
   && m.depthTest && m.depthWrite && m.colorWrite && !m.stencilWrite && !m.clippingPlanes?.length && SLOTS.every((k) => !m[k]);
 /** (not envMapIntensity: three takes the scene's for a material without an envMap of its own) */
 const lookOf = (m) => [m.color.r, m.color.g, m.color.b, m.roughness, m.metalness, m.side, +m.vertexColors, +m.transparent, +m.fog, +m.toneMapped];

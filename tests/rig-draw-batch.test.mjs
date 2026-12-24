@@ -146,4 +146,13 @@ void pane; void blades; void eight; void fuselage;
   assert.match(sh.fragmentShader, /float roughnessFactor = vPbr\.x;[^]*float metalnessFactor = vPbr\.y;/); assert.doesNotMatch(sh.fragmentShader, /#include <(roughness|metalness)map_fragment>/); assert.match(sh.vertexShader, /#include <begin_vertex>\s*vPbr = aPbr;/);
   const P = b.geometry.attributes.aPbr; assert.deepEqual([0, 1, 2].map((k) => [P.getX(k * 24), P.getY(k * 24)].map((v) => +v.toFixed(3))), [[0.2, 0.5], [0.3, 0.6], [0.4, 0.7]]);
 }
+// a patch that says it can be batched (the F-16's skin at night): with its picture in one draw of its own material, without one never in the common paint
+{
+  const lamps = (m, word) => { m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'lamps'; if (word !== undefined) m.userData.batchable = word; return m; };
+  const batched = (...mats) => { const root = new THREE.Group(); for (const m of mats) for (let k = 0; k < 3; k++) { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = k; root.add(o); } return batchRigParts(root, make(), ''); };
+  const pic = () => new THREE.MeshStandardMaterial({ map: picture }), plain = () => new THREE.MeshStandardMaterial({ name: 'skin_plain' }), a = lamps(pic(), true), b = lamps(plain(), true);
+  assert.deepEqual(batched(lamps(pic()), lamps(plain()), lamps(pic(), 1)).length, 0, 'without the word: a draw per part');
+  assert.deepEqual(batched(a).map((x) => x.material === a), [true]);
+  const got = batched(b, plain()); assert.equal(got.length, 2); assert.ok(got.some((x) => x.material === b && x.instanceCount === 3), 'its own batch, with the light of its lamps'); assert.ok(got.some((x) => x.material.name === 'rig_paint' && x.instanceCount === 3));
+}
 console.log('PASS rig draw batch: same triangles, moving, hidden, mirrored, changed and handed-on parts, shadow pass, parts without textures');
