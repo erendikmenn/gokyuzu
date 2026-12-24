@@ -89,6 +89,16 @@ for (const [name, w, h, touch] of [['telephone', 844, 390, true], ['small teleph
   check(`${name}: free flight as before`, free.toast && free.card && !free.room, JSON.stringify(free)); await shoot(page, `${name}-serbest`);
   await page.context().close().catch(() => {});
 }
+// the computer: the assist's line ("Kalkış: Shift ile gazı biraz artır …", İNİŞE GEÇ) comes up a moment after the mission's words and is not covered by them
+{ const page = await open(1280, 720, false, true), got = await page.evaluate(async (text) => {
+    const t = document.querySelector('.gkh-toast'), top = () => Math.round(t.getBoundingClientRect().top), wait = async () => { await window.__show({}); await new Promise((r) => setTimeout(r, 230)); await window.__show({}); };
+    await window.__show({ text }); const first = top(), col = document.createElement('div'); col.className = 'gka-col'; col.innerHTML = '<div class="gka-row">DESTEK</div>';
+    Object.assign(col.style, { position: 'absolute', left: '440px', width: '400px', top: `${first + 6}px`, height: '26px' }); col.firstChild.style.height = '26px'; document.querySelector('.gkh').append(col);
+    await wait(); const under = top(), line = Math.round(col.firstChild.getBoundingClientRect().bottom); col.style.display = 'none'; await wait(); const still = top();
+    await window.__show({ text: 'Halkalar tamam!' }); return { first, line, under, still, next: top() };
+  }, TEXT);
+  check('computer: the mission\'s words go below the assist\'s line that comes after them, stay there, and the next ones start at the top', got.under >= got.line && got.under > got.first && got.still === got.under && got.next === got.first, JSON.stringify(got));
+  await page.context().close().catch(() => {}); }
 await browser.close();
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);
