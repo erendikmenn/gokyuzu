@@ -104,6 +104,10 @@ if (Object.keys(FILES).some((f) => fs.existsSync(file(f)))) {
   const loader = { async loadGLTF(url) { asked++; return scene(packs[url.split('/').pop()]); } };
   const rig = await loadTanker(loader, { night: true }), second = await loadTanker(loader);
   assert.equal(asked, 2, 'two tankers share one copy of the files');
+  { // by night the air lights its paint too (aircraft/night-skin.js), by day its programs stay what they are
+    const keys = (r) => { const all = new Set(); for (const g of [r.near, r.far]) g.traverse((o) => { if (o.isBatchedMesh) all.add(o.material.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? 'plain' : o.material.customProgramCacheKey()); }); return [...all]; };
+    assert.deepEqual([keys(rig), keys(second)], [['night-air'], ['plain']]);
+  }
   contract(rig); boom(rig);
   const batches = [];
   rig.near.traverse((o) => { if (o.isBatchedMesh) batches.push(o); });
