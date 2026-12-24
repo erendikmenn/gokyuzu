@@ -213,7 +213,7 @@ export function create(o) {
   // by hand, at irregular intervals, as the rules of interception ask (ICAO Annex 2, appendix 1, table 2.1): each frame a step asks for it
   let dark = false; const nav = (off) => { const r = o.state && o.state.rig; if (r && r.darkNav) r.darkNav(off); };
   air.blink = (t) => { dark = irregular(t); };
-  const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
+  const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, 2);   // (the screen's pixels: how small a far one may look)
   air.prepare = async () => {
     const jobs = [];
     if (list.length && o.loader && o.scene) jobs.push((async () => {

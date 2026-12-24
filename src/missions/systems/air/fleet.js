@@ -184,6 +184,8 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(all * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(all * 4), 4).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     lights = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uPx: { value: 1000 } }, vertexShader: LIGHT_VS, fragmentShader: LIGHT_FS, ...additive, fog: false })); lights.renderOrder = 6;
+    // a point's size counts the picture's own pixels, and the picture is drawn smaller than the screen on many computers and phones
+    const size = new THREE.Vector2(), { uPx } = lights.material.uniforms; lights.onBeforeRender = (r, _, camera) => { uPx.value = r.getDrawingBufferSize(size).y / 2 * camera.projectionMatrix.elements[5]; };
   }
   const count = (table) => [...total].reduce((a, [k, n]) => a + n * (table[k.split('-')[0]] || []).length, 0);
   const nf = count(FLAMES), np = count(PROPS);
@@ -262,7 +264,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
       for (const g of groups) { show(g.near, seen(g.i[0])); show(g.far, seen(g.i[1])); if (g.gear) show(g.gear, seen(g.i[2])); show(g.cast, seen(g.i[3])); }
       if (flames) { flames.material.uniforms.uTime.value = time; show(flames, seen(nfl)); flames.geometry.attributes.aLevel.needsUpdate = true; }
       if (props) { props.material.uniforms.uTime.value = time; show(props, seen(npr)); props.geometry.attributes.aSpin.needsUpdate = true; }
-      if (lights) { const a = lights.geometry.attributes; lights.geometry.setDrawRange(0, seen(nl)); lights.visible = warm || nl > 0; if (nl) { a.position.needsUpdate = true; a.aGlow.needsUpdate = true; } lights.material.uniforms.uPx.value = px; }
+      if (lights) { const a = lights.geometry.attributes; lights.geometry.setDrawRange(0, seen(nl)); lights.visible = warm || nl > 0; if (nl) { a.position.needsUpdate = true; a.aGlow.needsUpdate = true; } }
       if (trails) this.fallen(dt, anchor);
     },
 
