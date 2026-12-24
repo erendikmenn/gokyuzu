@@ -359,7 +359,7 @@ export function createFCS(m) {
     const ad = m.ad;
     const I = m.I, w = m._omega;
     if (apOut.active && apOut.pedal != null) pedal = apOut.pedal;
-    if (m.wow) pedal *= m._pedalShare(pedal, ad.V);
+    if (m._wheelWas) pedal *= m._pedalShare(pedal, Math.hypot(m.velocity.x, m.velocity.z));   // (a wheel on the ground is enough: light after the touchdown the F-16 slid and went over)
     if (m.wow || ad.V < 25) return clamp(pedal, -1, 1);
     const V = Math.max(ad.V, 30);
     const rCoord = (G0 / V) * Math.sin(ad.phi) * Math.cos(ad.theta) + ad.p * Math.tan(clamp(ad.alpha, -0.5, 0.8));

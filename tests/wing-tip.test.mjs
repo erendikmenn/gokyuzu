@@ -31,11 +31,10 @@ for (const id of IDS) {
     for (const kt of [20, 40, 60, 80, 100, 120, 140, 160]) for (const secs of [0.3, 1, 4]) {
       const [f, inp] = roll(kt), side = secs === 1 ? -1 : 1, name = `${id}, ${side > 0 ? 'E' : 'Q'} for ${secs} s at ${kt} kt`; let went = 0;
       for (let i = 0; i < (secs + 3) * 60 && !f.crashed && f.onGround; i++) { key(inp, i < secs * 60 ? side : 0); f.step(DT, inp, WORLD); went = Math.max(went, side * nose(f)); }
-      assert.ok(!f.crashed, `${name} (${kind}): ${f.crashReason}`); assert.ok(went > (secs < 1 ? 0.2 : 1.2), `${name} (${kind}): the nose only went ${went.toFixed(1)}°`); presses++; same(kind, name, f);
+      assert.ok(!f.crashed, `${name} (${kind}): ${f.crashReason}`); assert.ok(went > (secs < 1 ? 0.2 : 0.8), `${name} (${kind}): the nose only went ${went.toFixed(1)}°`); presses++; same(kind, name, f);
     }
     // straight after a calm touchdown
     for (const at of [0, 0.3, 1, 2]) for (const secs of [0.3, 1, 3]) {
-      if (id === 'f16' && at < 0.6 && secs > 0.3) continue;   // (a long press on the touch itself, the weight still on the wings: the F-16 still goes over)
       const f = make(spec), inp = hands(), name = `${id}, E for ${secs} s, ${at} s after the touchdown`; let td = -1;
       f.reset({ x: 0, z: 0, heading: 0, altitude: f.gearHeight + 1, speed: 145 * KT }, WORLD, { approach: true, gearDown: true, verticalSpeed: -1.3 }); f.setAssist(false); f.step(0, inp, WORLD);
       for (let i = 0; i < 14 * 60 && !f.crashed; i++) { if (td < 0 && f.onGround) td = i; const t = td < 0 ? -1 : (i - td) / 60; key(inp, t >= at && t < at + secs ? 1 : 0); inp.brake = t > 2 ? 0.5 : 0; f.step(DT, inp, WORLD); }
@@ -43,8 +42,13 @@ for (const id of IDS) {
     }
     // it is the player's hand pedal alone, at speed alone
     { const [f, inp] = roll(9, 0.4); inp.yaw = 1; inp.throttle = 0; for (let i = 0; i < 120; i++) f.step(DT, inp, WORLD);
-      if (kind === 'js') { assert.ok(f.groundSpeed < 15 * KT, `${id}: ${(f.groundSpeed / KT).toFixed(0)} kt is no taxi speed`); assert.equal(f._pedalShare(1, 14.9 * KT), 1); f.setAssist(true); assert.equal(f._pedalShare(1, 100 * KT), 1); }
+      if (kind === 'js') { assert.ok(f.groundSpeed < 15 * KT, `${id}: ${(f.groundSpeed / KT).toFixed(0)} kt is no taxi speed`); assert.equal(f._pedalShare(1, 14.9 * KT), 1); f.ad.r = 0.5; assert.ok(f._pedalShare(1, 100 * KT) < 0.2);
+        f.apOut.active = true; f.apOut.pedal = 0.4; assert.equal(f._pedalShare(1, 100 * KT), 1); f.apOut.active = false; assert.ok(f._pedalShare(1, 100 * KT) < 0.2); f.setAssist(true); assert.equal(f._pedalShare(1, 100 * KT), 1); }
       same(kind, `${id}, taxiing`, f); }
+    // taxiing into 25 kt of wind is taxiing: the ground's speed counts, not the air's
+    if (kind === 'js') { const taxi = (free) => { const f = make(spec), inp = hands(); if (free) f._pedalShare = () => 1; f.setWeather({ windFromDeg: 0, windKt: 25 }); f.reset({ x: 0, z: 0, heading: 0 }, WORLD); f.setAssist(false);
+        for (let i = 0; i < 25 * 60; i++) { inp.throttle = f.groundSpeed < 8 * KT ? 0.4 : 0; inp.brake = f.groundSpeed > 11 * KT ? 0.6 : 0; key(inp, i > 300 && i % 600 < 300 ? 1 : 0); f.step(DT, inp, WORLD); assert.ok(f.groundSpeed < 14.9 * KT); } return end(f); };
+      assert.deepEqual(taxi(false), taxi(true), `${id}: the pedal is weaker when it taxies into the wind`); }
     // 5° across its way at 130 kt, as after a touchdown with the crab on: E takes it straight again (the F-16, the KAAN and the F-22 went over)
     if (kind === 'js') { const [f, inp] = roll(130), h = -5 * DEG; f._quat.set(0, -Math.sin(h / 2), 0, Math.cos(h / 2)); inp.throttle = 0;
       for (let i = 0; i < 6 * 60 && !f.crashed; i++) { const e = -(0.15 * f.position.x + nose(f)); key(inp, Math.abs(e) < 1 ? 0 : Math.sign(e)); f.step(DT, inp, WORLD); }
