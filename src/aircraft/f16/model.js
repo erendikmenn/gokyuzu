@@ -299,7 +299,7 @@ export const NIGHT_SKIN = {
   type: 'f16', skin: /^skin(_plain|_lod)?$/, leave: /^(ck_|navlens|lamp_|hud|pl_|seeker)/,
   lamps: [{ at: [0.62, 0.62, 3.9], aim: [0, 2.9, 4.7], front: 2 }],
   burner: { at: [0, 0, 7.2], power: 12 },
-  form: [[0, 1.02, -0.4], [0, -1.02, -1.2]],
+  form: [[0, 0.75, -0.4], [0, -0.96, -1.2]],
 };
 
 export function createRig(gltfScene) {
