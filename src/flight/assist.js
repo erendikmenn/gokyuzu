@@ -1228,7 +1228,8 @@ class HeliAssist {
       if (ap.on && ap.mode === 'hover' && ap.radar && !this.app) {
         if (ap.altitude < 2.5 && ap.altitude > -0.5 && !water(m._pos.x, m._pos.z)) { this.app = { stage: 'descend', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false }; this._emit('approach', { runway: '', via: 'lever' }); }
       }
-      if (ap.on && m.agl < 5) {
+      if (ap.on) this._holdFloor(world, water);
+      if (ap.on && ap.mode === 'hover' && m.agl < 5) {
         const k = clamp((m.agl - 1) / 4, 0.2, 1);
         o.pitch = (Number(raw.pitch) || 0) * k; o.roll = (Number(raw.roll) || 0) * k; o.yaw = Number(raw.yaw) || 0;
         o.brake = Number(raw.brake) || 0; o.throttle = raw.throttle;
@@ -1291,10 +1292,36 @@ class HeliAssist {
       if (agl2 < 40 && m.verticalSpeed < -3 && th < 0) { o.pitch = Math.max(o.pitch, clamp(0.05 * -th, 0, 0.6)); prot = prot || 'terrain'; }
       if (agl2 < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }
       res = o;
+    } else if (!ground && ap.mode !== 'hover' && (Math.abs(Number(raw.pitch) || 0) > 0.04 || Math.abs(Number(raw.roll) || 0) > 0.04)) {
+      // ---- the forward hold: the stick turns the attitude it keeps, and it has no limit of its own. The limits of the flight without it, drawn in
+      // gradually towards the ground, while the player's hand is on the stick (let go, the hold levels by itself: any other value is the stick to it)
+      o.pitch = clamp(Number(raw.pitch) || 0, -1, 1); o.roll = clamp(Number(raw.roll) || 0, -1, 1);
+      o.yaw = Number(raw.yaw) || 0; o.brake = Number(raw.brake) || 0; o.throttle = raw.throttle;
+      const th = m.pitch, ph = m.roll, near = clamp((m.agl - 15) / 45, 0, 1), pDn = 10 + 10 * near, pUp = powered ? pDn : 10 + 10 * clamp((m.agl - 3) / 3, 0, 1), rLim = 12 + 18 * near;
+      const lon = o.pitch !== 0, lat = o.roll !== 0;
+      if (th > pUp - 3 && o.pitch > 0) { o.pitch = 0; prot = 'pitch'; }
+      if (th < -pDn + 3 && o.pitch < 0) { o.pitch = 0; prot = 'pitch'; }
+      if (lon && th > pUp) o.pitch = -clamp(0.06 * (th - pUp), 0, 0.5);
+      if (lon && th < -pDn) o.pitch = clamp(0.06 * (-pDn - th), 0, 0.5);
+      if (Math.abs(ph) > rLim - 3 && Math.sign(o.roll) === Math.sign(ph)) { o.roll = 0; prot = prot || 'bank'; }
+      if (lat && Math.abs(ph) > rLim) o.roll = -Math.sign(ph) * clamp(0.05 * (Math.abs(ph) - rLim), 0, 0.5);
+      if (lon && th < 0 && m.verticalSpeed < -Math.max(1.5, 0.15 * (m.agl - 8))) { o.pitch = Math.max(o.pitch, clamp(0.05 * -th, 0, 0.6)); prot = prot || 'terrain'; }
+      if (lon && m.agl < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }
+      res = o;
     }
     if (prot) { this.prot = prot; this.protT = 1; } else if ((this.protT -= dt) <= 0) this.prot = '';
     this.lastLever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
     return res;
+  }
+
+  /** The height the hold keeps, which the lever moves: not down into the water (a deck over it carries), nor in forward flight into the ground. */
+  _holdFloor(world, water) {
+    const m = this.m, ap = m.afcs.ap, x = m._pos.x, z = m._pos.z;
+    if (ap.mode === 'cruise') ap.altitude = Math.max(ap.altitude, m._pos.y - m.agl + clamp(m.agl, 8, 15));
+    else if (ap.mode === 'hover' && ap.radar && ap.altitude < 4 && water(x, z)) {
+      const g = world.getGroundHeight ? world.getGroundHeight(x, z) : 0, o = world.getObstacleHeight ? world.getObstacleHeight(x, z) : -Infinity;
+      if (!(Number.isFinite(o) && o > g && m._pos.y >= o - 1.2)) ap.altitude = 4;
+    }
   }
 
   _landingFrame(dt, world, water) {
@@ -1332,6 +1359,7 @@ class HeliAssist {
     if (gs > 2.5 && a.stage !== 'descend') { a.stage = 'slow'; return; }
     if (!ap.radar) { a.stage = 'descend'; ap.altitude = Math.min(ap.altitude, (m._pos.y - m.agl) + 60); return; }
     a.stage = 'descend';
+    if (gs > 2 && m.agl < 5) { ap.altitude = 3; a.vert = m.agl; return; }   // (moved sideways by the player: it touches down once it stands)
     ap.altitude = -1;                                // AFCS coupled landing (helicopter-afcs.js isLanding)
     a.vert = m.agl;
   }

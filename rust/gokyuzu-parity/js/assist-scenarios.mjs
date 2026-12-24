@@ -616,5 +616,29 @@ export const HELI_ASSIST = {
     r.fly(3, inp);
     r.fly(4, inp, (t, f, inp) => { inp.throttle = t < 2 ? 0 : 0.3; });   // (down: no word of a lift-off, the lever is the player's)
   },
+  // the hold on: its height taken down into the water and flown fast towards it, the stick held over in both axes and let go, then out over the land:
+  // "İnişe geç" with the stick moved at the touchdown
+  'assist-hold-limits'(r) {
+    const K = 0.35 / 60, lower = (inp) => { inp.throttle = Math.max(0, inp.throttle - K); };
+    r.reset({ x: 2500, z: 0, heading: 0, altitude: 34, speed: 0 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    if (!r.f.afcs.ap.on) r.command('autopilot');
+    r.fly(1, inp);
+    r.fly(30, inp, (t, f, inp) => { if (t % 1 < 0.7) lower(inp); });
+    if (r.f.crashed || r.f.afcs.ap.altitude < 3) throw new Error('assist-hold-limits: the hold no longer stays over the water');
+    r.reset({ x: 2500, z: 0, heading: 0, altitude: 90, speed: 45 });
+    r.setAssist(true);
+    inp.throttle = r.f.pendingThrottle;
+    if (!r.f.afcs.ap.on) r.command('autopilot');
+    const seen = new Set();
+    r.fly(80, inp, (t, f, inp) => { const s = Math.floor(t / 5) % 6; inp.pitch = s === 1 || s === 4 ? -1 : s === 3 ? 1 : 0; inp.roll = s === 2 ? 1 : s === 4 ? -1 : 0; if (t < 30) lower(inp); if (f.assist.prot) seen.add(f.assist.prot); });
+    if (r.f.crashed || seen.size < 3) throw new Error(`assist-hold-limits: ${r.f.crashReason || [...seen]}`);
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 30, speed: 0 });
+    r.setAssist(true);
+    inp.throttle = r.f.pendingThrottle; inp.pitch = inp.roll = 0;
+    r.requestApproach();
+    r.fly(60, inp, (t, f, inp) => { inp.roll = f.agl < 8 && t < 40 ? (Math.floor(t / 3) % 2 ? 0.8 : 0) : 0; if (f.onGround && t > 42) return false; });
+  },
 };
-export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };
+export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water', 'assist-hold-limits': 'water' };

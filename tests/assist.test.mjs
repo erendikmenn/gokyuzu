@@ -1046,6 +1046,30 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('8e. UH-60, the lever dropped in a descent: braked at no more than 1.5 g, no stall warning, never down hard', drops.every((r) => r.ok), drops.filter((r) => !r.ok).map((r) => r.say).join('; ') || drops.map((r) => r.say).join('; '));
 }
 
+// 8k. the hold on: its limits are the assist's too. The lever moves the height it keeps, and took it down into the sea in 19 s; in forward flight the stick turned
+//     the attitude it keeps without any limit; and set down by "İnişe geç" while the player pushed it over, it rolled on its side
+{
+  const DT = 1 / 60, field = (o) => ({ runways: null, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null, ...o });
+  const flown = (world, start, secs, hand) => {
+    const f = model('uh60'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; f.reset({ x: 0, z: 0, heading: 0.3, ...start }, world, {}); f.setAssist(true); if (!f.autopilot.on) f.command('autopilot');
+    let low = 1e9, t = 0; for (; t < secs && !f.crashed && !f.onGround; t += DT) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } hand(st, t, f, world); f.step(DT, st, world); low = Math.min(low, f.agl); }
+    return { f, t, low, say: f.crashed ? f.crashReason : f.onGround ? `down after ${t.toFixed(0)} s` : `${low.toFixed(1)} m at the lowest` };
+  };
+  const lower = (st, t, tap) => { if (t > 2 && (!tap || t % 1 < 0.7)) st.throttle = Math.max(0, st.throttle - 0.35 * DT); };
+  const at = (o) => [false, true].map((tap) => flown(field(o), { altitude: 40, speed: 0 }, 60, (st, t) => lower(st, t, tap)));
+  const sea = at({ isWater: () => true }), land = at({}), deck = at({ isWater: () => true, getObstacleHeight: () => 8 });
+  check('8k. UH-60, the hold on and its lever held down: over the sea it stays above the water, on land and on a ship it sets down', sea.every((r) => !r.f.crashed && !r.f.onGround && r.low > 3 && r.f.autopilot.on) && [...land, ...deck].every((r) => r.f.onGround && !r.f.crashed), [...sea, ...land, ...deck].map((r) => r.say).join('; '));
+  // the stick pushed over for five seconds at a time in every direction, gently and all the way, the lever let down meanwhile
+  const pushed = [0.35, 1].flatMap((k) => [35, 80, 180].flatMap((h) => [15, 35, 60].flatMap((v) => [0, 1, 2, 3].map((from) => ({ k, h, v, from, r: flown(field({ isWater: () => true }), { altitude: h, speed: v }, 60, (st, t) => {
+    const q = (Math.floor(t / 5) + from) % 6; st.pitch = q === 1 || q === 4 ? -k : q === 3 ? k : 0; st.roll = q === 2 ? k : q === 4 ? -k : 0; if (q % 2) lower(st, t, true);
+  }) }))))), fell = pushed.filter((p) => p.r.f.crashed);
+  check('8k. … flown over the sea with the hold on, the stick pushed over and the lever let down: never into the water', !fell.length, `${fell.length} of ${pushed.length}${fell.length ? `: ${fell.slice(0, 4).map((p) => `${p.h} m ${p.v} m/s stick ${p.k}: ${p.r.say}`).join('; ')}` : ''}`);
+  const side = [[2, -1, 1], [4, 1, 0], [4, -1, 1], [8, -1, 1]].map(([secs, pitch, roll]) => { let from = 0; return flown(field({}), { altitude: 25, speed: 0 }, 60, (st, t, f, world) => {
+    if (t > 1 && t < 1 + DT) f.assist.requestApproach(world); if (!from && f.agl < 15) from = t; const on = from && t < from + secs; st.pitch = on ? pitch : 0; st.roll = on ? roll : 0;
+  }); });
+  check('8k. … "İnişe geç" while the stick is pushed over on the way down: it touches down once it stands', side.every((r) => r.f.onGround && !r.f.crashed), side.map((r) => r.say).join('; '));
+}
+
 // 8h. the lever dropped on the way to a rising slope: the limit counts how fast the ground comes nearer, not only the sink (level over a slope of 12 %
 //     it flew into it at 3 to 7 m/s, at 25 % most ended on the nose)
 {

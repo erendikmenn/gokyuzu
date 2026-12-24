@@ -15,12 +15,12 @@
 use crate::autopilot::{approach_geometry, find_approach, ApReason, Geo, RunwayEnd};
 use crate::events::{AssistEv, Ev};
 use crate::fixedwing::{Action, FixedWing, Input, Law, W};
-use crate::helicopter::{HAction, HInput, HelicopterModel};
+use crate::helicopter::{obstacle_height, HAction, HInput, HelicopterModel};
 use crate::heli_afcs::{hold_blend_at, HMode};
 use crate::js::{is_finite, nn, or, truthy};
 use crate::jsmath as m;
 use crate::util::{clamp, lerp, move_toward, smoothstep, wrap_pi, DEG, G0, KT, PI};
-use crate::world::{is_water, on_runway_or};
+use crate::world::{ground_at, is_water, on_runway_or};
 
 /// `m.tailStrikeDeg ?? 12`: FixedWing stores NaN when `tail` has no `strikeDeg` (JS undefined).
 #[inline]
@@ -1333,7 +1333,8 @@ impl HeliAssist {
                     Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Lever as u8 as f64]);
                 }
             }
-            if m.afcs.ap.on && m.agl < 5.0 {
+            if m.afcs.ap.on { Self::hold_floor(m, w); }
+            if m.afcs.ap.on && m.afcs.ap.mode == HMode::Hover && m.agl < 5.0 {
                 let k = clamp((m.agl - 1.0) / 4.0, 0.2, 1.0);
                 let o = &mut self.out;
                 o.pitch = or(raw.pitch, 0.0) * k; o.roll = or(raw.roll, 0.0) * k; o.yaw = or(raw.yaw, 0.0);
@@ -1394,10 +1395,41 @@ impl HeliAssist {
             if agl2 < 40.0 && m.vertical_speed < -3.0 && th < 0.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * -th, 0.0, 0.6)); if prot == Prot::None { prot = Prot::Terrain; } }
             if agl2 < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
             res_o = true;
+        } else if !ground && m.afcs.ap.mode != HMode::Hover && (m::abs(or(raw.pitch, 0.0)) > 0.04 || m::abs(or(raw.roll, 0.0)) > 0.04) {
+            // ---- the forward hold: the stick turns the attitude it keeps, without a limit of its own (assist.js)
+            let o = &mut self.out;
+            o.pitch = clamp(or(raw.pitch, 0.0), -1.0, 1.0); o.roll = clamp(or(raw.roll, 0.0), -1.0, 1.0);
+            o.yaw = or(raw.yaw, 0.0); o.brake = or(raw.brake, 0.0); o.throttle = raw.throttle;
+            let (th, ph, near) = (m.pitch, m.roll, clamp((m.agl - 15.0) / 45.0, 0.0, 1.0));
+            let p_dn = 10.0 + 10.0 * near;
+            let p_up = if powered { p_dn } else { 10.0 + 10.0 * clamp((m.agl - 3.0) / 3.0, 0.0, 1.0) };
+            let r_lim = 12.0 + 18.0 * near;
+            let (lon, lat) = (o.pitch != 0.0, o.roll != 0.0);
+            if th > p_up - 3.0 && o.pitch > 0.0 { o.pitch = 0.0; prot = Prot::Pitch; }
+            if th < -p_dn + 3.0 && o.pitch < 0.0 { o.pitch = 0.0; prot = Prot::Pitch; }
+            if lon && th > p_up { o.pitch = -clamp(0.06 * (th - p_up), 0.0, 0.5); }
+            if lon && th < -p_dn { o.pitch = clamp(0.06 * (-p_dn - th), 0.0, 0.5); }
+            if m::abs(ph) > r_lim - 3.0 && m::sign(o.roll) == m::sign(ph) { o.roll = 0.0; if prot == Prot::None { prot = Prot::Bank; } }
+            if lat && m::abs(ph) > r_lim { o.roll = -m::sign(ph) * clamp(0.05 * (m::abs(ph) - r_lim), 0.0, 0.5); }
+            if lon && th < 0.0 && m.vertical_speed < -m::max2(1.5, 0.15 * (m.agl - 8.0)) { o.pitch = m::max2(o.pitch, clamp(0.05 * -th, 0.0, 0.6)); if prot == Prot::None { prot = Prot::Terrain; } }
+            if lon && m.agl < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
+            res_o = true;
         }
         if prot != Prot::None { self.prot = prot; self.prot_t = 1.0; } else { self.prot_t -= dt; if self.prot_t <= 0.0 { self.prot = Prot::None; } }
         self.last_lever = clamp(if is_finite(raw.throttle) { raw.throttle } else { 0.0 }, 0.0, 1.0);
         res_o
+    }
+
+    /// The height the hold keeps, which the lever moves: not down into the water (a deck over it carries), nor in forward flight into the ground.
+    fn hold_floor(m: &mut HelicopterModel, w: W) {
+        let (x, y, z, agl) = (m.pos.x, m.pos.y, m.pos.z, m.agl);
+        let ap = &mut m.afcs.ap;
+        if ap.mode == HMode::Cruise { ap.altitude = m::max2(ap.altitude, y - agl + clamp(agl, 8.0, 15.0)); }
+        else if ap.mode == HMode::Hover && ap.radar && ap.altitude < 4.0 && is_water(w, x, z) {
+            let g = ground_at(w, x, z);
+            let deck = obstacle_height(w, x, z).map_or(false, |o| is_finite(o) && o > g && y >= o - 1.2);
+            if !deck { ap.altitude = 4.0; }
+        }
     }
 
     fn landing_frame(&mut self, m: &mut HelicopterModel, dt: f64, w: W) {
@@ -1435,6 +1467,7 @@ impl HeliAssist {
         if gs > 2.5 && a.stage != Stage::Descend { a.stage = Stage::Slow; self.app = Some(a); return; }
         if !m.afcs.ap.radar { a.stage = Stage::Descend; m.afcs.ap.altitude = m::min2(m.afcs.ap.altitude, (m.pos.y - m.agl) + 60.0); self.app = Some(a); return; }
         a.stage = Stage::Descend;
+        if gs > 2.0 && m.agl < 5.0 { m.afcs.ap.altitude = 3.0; a.vert = m.agl; self.app = Some(a); return; }   // (moved sideways by the player, assist.js)
         m.afcs.ap.altitude = -1.0;
         a.vert = m.agl;
         self.app = Some(a);
