@@ -74,6 +74,7 @@ html.gk-touch #app canvas { touch-action: none; }
   font: 750 calc(9.5px * var(--ub, var(--u))) var(--gk-sans); letter-spacing: .06em; transition: transform .08s ease, background .15s ease, border-color .15s ease, color .15s ease; }
 .gkx-btn svg { width: calc(var(--b) * .42); height: calc(var(--b) * .42); flex: 0 0 auto; }
 .gkx-btn span { line-height: 1; white-space: nowrap; }
+.gkx-btn[data-id=hover] span { white-space: normal; text-align: center; width: min-content; }   /* (two words, two rows) */
 .gkx-btn small { position: absolute; bottom: calc(3px * var(--ub, var(--u))); font: 700 calc(8px * var(--ub, var(--u))) var(--gk-mono); letter-spacing: 0; color: var(--gk-dim); white-space: nowrap; }
 .gkx-btn.has-sub span { margin-bottom: calc(6px * var(--ub, var(--u))); }
 .gkx-btn.down { transform: scale(.92); background: rgba(92, 242, 200, .22); border-color: rgba(92, 242, 200, .7); }
