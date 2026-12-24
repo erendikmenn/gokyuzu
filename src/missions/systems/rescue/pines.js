@@ -7,6 +7,7 @@ import { detectDevice } from '../../../core/gpu-device.js';
 import { switchedOff } from '../../../core/switches.js';
 
 const H = 15.6, BARE = 6.2, WIDE = 6.4;                                    // height of the tree, of its bare trunk, width of its crown (m)
+const THROUGH = 1.6;                                                       // (needles let light through as well: the wood is lighter by this than what it throws back)
 const clampTo = (v) => Math.min(1, Math.max(0, v));
 
 /** The flat layers of a crown: [x, y, z, half width, half height, turn]. */
@@ -121,7 +122,7 @@ export function pineWay(early, search = typeof location === 'undefined' ? '' : l
 function pineMaterial(map, uniforms, smooth, pass = 'whole') {
   // needles only scatter light: with the standard material's sheen ('sheen') the wood stood pale against the sun, as light as with its colour set to black, and it cost more
   const look = { map, vertexColors: true, side: THREE.DoubleSide }, cut = { alphaTest: 0.5, alphaToCoverage: smooth };
-  const m = pass === 'sheen' ? new THREE.MeshStandardMaterial({ ...look, ...cut, roughness: 0.92, metalness: 0, envMapIntensity: 0.6 }) : pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial(pass === 'paint' ? { ...look, depthFunc: THREE.EqualDepth, depthWrite: false } : { ...look, ...cut });
+  const m = pass === 'sheen' ? new THREE.MeshStandardMaterial({ ...look, ...cut, roughness: 0.92, metalness: 0, envMapIntensity: 0.6 }) : pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial({ ...look, color: new THREE.Color(THROUGH, THROUGH, THROUGH), ...(pass === 'paint' ? { depthFunc: THREE.EqualDepth, depthWrite: false } : cut) });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\ninvariant gl_Position; uniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`

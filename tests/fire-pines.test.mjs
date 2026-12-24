@@ -50,6 +50,9 @@ const t0 = performance.now(), map = pineTexture(512), t1 = performance.now(); fo
   // what is painted: needles that only scatter light, seen from both sides, burnt trees thinner in every pass alike; the far ones a little darker where the near ones shade themselves
   const fs = (x) => { const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <alphatest_fragment>\n#include <normal_fragment_begin>' }; x.onBeforeCompile(sh); return sh.fragmentShader; };
   check('needles that only scatter light, from both sides', m.isMeshLambertMaterial && once.material.isMeshLambertMaterial && [m, d, once.material].every((x) => x.side === THREE.DoubleSide && x.map?.mipmaps.length > 4 && x.vertexColors) && m.map === d.map);
+  { // as light as a living wood, a burnt tree black beside it: the brightest green each of them gets from the instance and the paint
+    const best = (q) => { const c = of(two, 'fire_pine').flatMap((o) => Array.from({ length: o.count }, (_, i) => o.instanceColor.array[i * 3 + 1] * o.material.color.g)); return q(...c); }, live = best(Math.max), burnt = best(Math.min);
+    check('the living wood is light, the burnt one black', live > 0.6 && live < 0.9 && burnt < 0.15 && m.color.g === once.material.color.g, `${live.toFixed(2)} and ${burnt.toFixed(2)}`); }
   check('a burnt tree has lost the same needles in each pass', fs(m) === fs(d) && fs(d) === fs(once.material) && /diffuseColor\.a -= vBurnt \* 0\.22;\s*#include <alphatest_fragment>/.test(fs(d)));
   const top = (f, k) => Math.max(...of(f, 'fire_pine')[k].geometry.attributes.color.array), lit = wood(true, { shadows: false }); check('far trees a little darker where near ones cast shadows, else as light', Math.abs(top(two, 1) - 0.85) < 1e-6 && Math.abs(top(lit, 1) - 1) < 1e-6, `${top(two, 1).toFixed(2)} and ${top(lit, 1).toFixed(2)}`); lit.dispose();
   // taken back by the address or for one maker's cards: all of it, or the two passes alone
