@@ -337,6 +337,9 @@ while (secs() < minutes * 60) {
 await sample();
 const first = out.series[1] || out.series[0], last = out.series[out.series.length - 1];
 out.growth = { heapMB: +(last.heapMB - first.heapMB).toFixed(1), gpuMB: last.gpuMB && first.gpuMB ? +((last.gpuMB.tex + last.gpuMB.buf) - (first.gpuMB.tex + first.gpuMB.buf)).toFixed(1) : null, textures: last.textures - first.textures, geometries: last.geometries - first.geometries, overMinutes: +((last.t - first.t) / 60).toFixed(1) };
+// how many samples had the city in the picture: the default legs leave Istanbul for the open sea after some ten minutes, and an hour there says nothing about a player's hour
+out.overCity = { samples: out.series.length, city: out.series.filter((r) => r.city && r.city.visible > 0).length };
+if (out.overCity.city < out.overCity.samples * 0.8) console.log(`WARNING: the city was in ${out.overCity.city} of ${out.overCity.samples} samples only (use --route line for a long flight)`);
 out.maxima = { heapMB: Math.max(...out.series.map((r) => r.heapMB || 0)), gpuMB: Math.max(...out.series.map((r) => (r.gpuMB ? r.gpuMB.tex + r.gpuMB.buf : 0))), frameMax: Math.max(...out.series.map((r) => r.max || 0)), over100: out.series.reduce((a, r) => a + (r.over100 || 0), 0), over50: out.series.reduce((a, r) => a + (r.over50 || 0), 0) };
 // leak verdict: slope over the second half (caches are full by then; a steady rise there is growth, not warm-up)
 const slope = (key) => {
