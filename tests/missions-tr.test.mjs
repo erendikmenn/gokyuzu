@@ -1,7 +1,7 @@
 // Türkiye's missions (src/missions/tr/): what every definition must have, its daily variations, the memorial days, the mission
 // systems' registry (src/missions/systems/index.js). Each kind of mission has its own flying test beside this one
 // (tests/missions-tr-*.test.mjs). Run: node tests/missions-tr.test.mjs
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { MISSIONS, BRIDGES, buildMission, dailyMissionId, useRunways } from '../src/missions/tr/catalog.js';
@@ -29,11 +29,12 @@ check('a system comes after what it needs, once', withNeeds(['combat', 'air']).j
 check('every objective type of a system says how much it can score', all.every(({ mod }) => Object.keys(mod.objectives || {}).every((t) => typeof (mod.objectiveMax || {})[t] === 'function')));
 
 // the standard F-16 and UH-60 carry another country's marks, the standard F-4 and NF-5 none: over Türkiye each flies in a
-// Turkish paint (the asset builds' lists, where they are on disk)
+// Turkish paint, one the repository can build (blender/aircraft/<id>/liveries/<paint>.py; the public asset pack has two only)
 {
-  const paints = {}; for (const id of ['f16', 'f4', 'nf5', 'uh60']) { try { paints[id] = JSON.parse(readFileSync(new URL(`../assets/aircraft/${id}/liveries.json`, import.meta.url), 'utf8')); } catch { paints[id] = null; } }
-  const has = (L, id) => !L || (Array.isArray(L) ? L.some((x) => x.id === id) : id in L);
-  const plain = MISSIONS.filter((d) => d.aircraft in paints).filter((d) => { const m = buildMission(d.id), id = m.livery ?? m.paint; return !id || !has(paints[d.aircraft], id); });
+  const plain = MISSIONS.filter((d) => ['f16', 'f4', 'nf5', 'uh60'].includes(d.aircraft)).filter((d) => {
+    const m = buildMission(d.id), id = m.livery ?? m.paint;
+    return !id || !existsSync(new URL(`../blender/aircraft/${d.aircraft}/liveries/${id}.py`, import.meta.url));
+  });
   check('every fighter and helicopter wears a Turkish paint', !plain.length, plain.map((d) => d.id).join(' '));
 }
 

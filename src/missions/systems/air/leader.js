@@ -21,16 +21,17 @@ const WAY = [[0, 0, 0, 0], [5, 1.5, -3, 9], [11, 17, -6, 17], [18, 38, -1, 8], [
 const NEAR = 260, HELLO = 1.5, FREE = 9.5;      // m: he comes; s from his words to letting go; s until the boom is the next one's
 const ahead = new Vector3(0, 0, -1), up = new Vector3(0, 1, 0);
 
+/** One coordinate of the smooth way between two of its points: u 0..1 of the h seconds from a to b; p, n: the points before and after. */
+function along(k, u, h, p, a, b, n) {
+  const ma = p ? (b[k] - p[k]) / (b[0] - p[0]) * h : 0, mb = n ? (n[k] - a[k]) / (n[0] - a[0]) * h : 0, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * ma + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * mb;
+}
 /** His place t seconds after letting go (< 0: still on the boom), with the hands of somebody who flies. */
 export function placeAt(t, clock, out) {
   let i = 0;
   while (i < WAY.length - 2 && t > WAY[i + 1][0]) i++;
-  const a = WAY[i], b = WAY[i + 1], h = b[0] - a[0], u = clamp((t - a[0]) / h, 0, 1), p = WAY[i - 1], n = WAY[i + 2];
-  const mix = (k) => {
-    const ma = p ? (b[k] - p[k]) / (b[0] - p[0]) * h : 0, mb = n ? (n[k] - a[k]) / (n[0] - a[0]) * h : 0, u2 = u * u, u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * ma + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * mb;
-  };
-  return out.set(mix(1) + 0.16 * Math.sin(clock * 0.53) + 0.06 * Math.sin(clock * 1.31 + 1), mix(2) + 0.13 * Math.sin(clock * 0.71 + 2), mix(3) + 0.2 * Math.sin(clock * 0.37 + 4));
+  const p = WAY[i - 1], a = WAY[i], b = WAY[i + 1], n = WAY[i + 2], h = b[0] - a[0], u = clamp((t - a[0]) / h, 0, 1);
+  return out.set(along(1, u, h, p, a, b, n) + 0.16 * Math.sin(clock * 0.53) + 0.06 * Math.sin(clock * 1.31 + 1), along(2, u, h, p, a, b, n) + 0.13 * Math.sin(clock * 0.71 + 2), along(3, u, h, p, a, b, n) + 0.2 * Math.sin(clock * 0.37 + 4));
 }
 
 export function createLeader(id, current) {
@@ -59,7 +60,7 @@ export function createLeader(id, current) {
           if (T.way.stage === 'join' && gone < 160 && T.port.z > boom.contact.z + 8) T.way.stage = 'pre';      // (from the waiting place straight to it)
         }
       }
-      if (l.waits && gone < 600) { T.note = 'Sıra liderde · Solunda bekle'; T.noteT = 0.5; }
+      if (l.waits && gone < 600) { T.note = state === 'off' ? 'Lider ayrılıyor · Yerinde kal' : 'Sıra liderde · Solunda bekle'; T.noteT = 0.5; }
       sit(T);
     },
   };

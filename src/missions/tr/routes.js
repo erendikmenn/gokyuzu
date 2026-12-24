@@ -79,7 +79,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft ve 250 kt civarında.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft\'te, 250 kt ile.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -164,7 +164,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin: o zamana kadar turuncu işarete doğru süzül ya da kokpitte ILS\'i izle.',
+    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist 1.750 m yüksekte: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin: o zamana kadar turuncu işarete doğru süzül ya da kokpitte ILS\'i izle.',
     goal: '{rw} pistine in.',
     params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({
