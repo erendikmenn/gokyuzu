@@ -57,9 +57,15 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   /** Little memory: of what is not urgent only the words that are asked for are kept, and only until they are said. */
   const kept = (it) => !thrifty || it.prio >= TOLD;
   function letGo(it) {
-    for (const turn of it.all) for (const g of turn) if (typeof g === 'string' && !queue.some((q) => q.turns.some((t) => t.includes(g)))) for (const how of hows(g)) {
+    for (const turn of it.all) for (const g of turn) if (typeof g === 'string' && !queue.some((q) => q.turns.some((t) => t.includes(g))) && !(cur && cur.item !== it && cur.item.turns.some((t) => t.includes(g)))) for (const how of hows(g)) {
       const key = `${g}/${how}`, i = next.get(key); if (i !== undefined) { next.delete(key); voice.drop(fileOf(g, how, i)); }
     }
+  }
+  /** Out of the queue without having been said: its numbers, and what is not kept, out of memory. */
+  function forget(i) {
+    const [it] = queue.splice(i, 1); if (!recorded || !voice || !voice.drop) return;
+    for (const turn of it.turns) for (const p of turn) if (typeof p !== 'string' && !queue.some((q) => q.turns.some((t) => t.some((x) => x.file === p.file))) && !(cur && cur.files.includes(p.file))) voice.drop(p.file);
+    if (!kept(it)) letGo(it);
   }
   const teasing = (turn) => typeof turn[0] === 'string' && TEASE.has(turn[0]);
   /** The one who has just teased: he waits until somebody else has spoken. */
@@ -93,7 +99,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     if (item.note && item.at === 0) texts.push(item.note);
     const sec = (!item.mute && recorded && voice && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
     cur = { item, who, sec: 0, left: sec || spoken(texts.join(' ')), heard: sec > 0, files, pages: null, page: 0, pageLeft: 0 };
-    cur.sec = cur.left; cur.pages = pages(who, texts, cur.left); write(); said.set(item.key, clock);
+    cur.sec = cur.left; cur.pages = pages(who, texts, cur.left); write(); if (item.at === 0) said.set(item.key, clock);      // (the news, not the answer to it)
     for (const q of queue) q.files = null;                                        // (the choice of this one's group is another now)
     if (voice) voice.talk(sec > 0 ? who : null);
     if (kept(item)) for (const p of turn) if (typeof p === 'string') fetch(p);      // (what will be said the next time)
@@ -128,16 +134,21 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     },
     say(name, d) {
       const E = EVENTS[name]; if (!E || over || (only && !only.includes(name))) return false;
+      if (E.undo) {                                                                            // (of the same one: he has lost it before he could say that he has it; an answer to that comes too late as well)
+        const old = d && d.who ? `${E.undo} ${d.who}` : E.undo;
+        for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === old) forget(i);
+        if (cur && cur.item.key === old) cur.item.turns.length = cur.item.at;
+      }
       const turns = turnsOf(name, d || {}, random, cast, tired()); if (!turns) return false;
       const key = d && d.who ? `${name} ${d.who}` : name;
       if (E.ends) {                                                                            // (what it puts an end to need not be said any more; if it never was, there is nothing to take back either)
         const old = typeof E.ends === 'string' ? E.ends : E.ends[d && d.who]; let unsaid = false;
-        for (let i = queue.length - 1; i >= 0; i--) if (queue[i].name === old && !queue[i].reply) { queue.splice(i, 1); unsaid = true; }
+        for (let i = queue.length - 1; i >= 0; i--) if (queue[i].name === old && !queue[i].reply) { forget(i); unsaid = true; }
         if (cur && cur.item.name === old) cur.item.turns.length = cur.item.at;
         if (unsaid) return true;
       }
       if (E.rest && clock - (said.get(key) ?? -1e9) < E.rest) return true;                     // (just said; nothing to add)
-      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === key && !queue[i].reply) queue.splice(i, 1);      // the newer news
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === key && !queue[i].reply) forget(i);      // the newer news
       queue.push({ name, key, prio: E.prio, keep: (E.late && d && E.late[d.who]) || (E.keep ?? 2), tell: !!E.tell, turns, all: turns.slice(), note: E.note && d && Number.isFinite(d.blue) ? `(${d.blue}–${d.red})` : '', at: 0, age: 0, waited: 0, reply: false, mute: false, hard: random() < 0.5 });
       if (E.prio > URGENT) gap = Math.min(gap, SOON);
       if (recorded && voice) for (const turn of turns) for (const p of turn) if (typeof p === 'string') fetch(p); else voice.load(p.file);      // (the answers too)
@@ -145,7 +156,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     },
     step(dt, o) {
       if (!(dt > 0)) return;
-      if ((cur ? cur.heard : queue.length) && voice && voice.late) { if ((late += dt) < WAKE) return; } else late = 0;      // (after a pause he goes on where he was, and his words with him)
+      if (!voice || !voice.late) late = 0; else if ((cur ? cur.heard : queue.length) && (late += dt) < WAKE) return;      // (after a pause he goes on where he was, and his words with him)
       clock += dt; idle += dt; gap -= dt;
       if (cur) {
         cur.left -= dt; cur.pageLeft -= dt;
@@ -162,7 +173,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       for (let i = queue.length - 1; i >= 0; i--) {
         const q = queue[i]; q.age += dt; q.waited += dt;
         if (q.age <= (q.mute ? 10 : q.keep)) continue;
-        if (q.tell && !q.mute && !q.reply) { q.mute = true; q.age = 0; q.turns.length = 1; } else queue.splice(i, 1);      // nobody had time for it: written, not said
+        if (q.tell && !q.mute && !q.reply) { q.mute = true; q.age = 0; q.turns.length = 1; } else forget(i);      // nobody had time for it: written, not said
       }
       if (cur || gap > 0 || o.still || !queue.length) return;
       const q = pick(), load = o.g > LOAD;
@@ -170,21 +181,22 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       if (!q.mute && (o.alarm || o.tone > 0)) return;
       if (o.held > 0 && q.prio < TOLD && !q.reply && !q.mute && !over) return;      // (somebody has him: that is what he must hear now)
       if (q.prio < 5 && !q.reply && !over && idle < QUIET) return;
-      if (teasing(q.turns[q.at]) && (o.held > 0 || q.turns[q.at][0].startsWith(`${tired()}/`))) { queue.splice(queue.indexOf(q), 1); return; }
-      if (!q.reply && q.age < 0.35 && teasing(q.turns[q.at])) return;                       // ("behind you!" goes first)
+      if (teasing(q.turns[q.at]) && (o.held > 0 || q.turns[q.at][0].startsWith(`${tired()}/`))) { forget(queue.indexOf(q)); return; }
+      if (!q.reply && q.age < 0.35 && ((q.prio > TOLD && q.prio < URGENT) || teasing(q.turns[q.at]))) return;      // (a joke, the referee: "behind you!" goes first)
       if (!loaded(q, load)) return;
       queue.splice(queue.indexOf(q), 1); start(q, load);
     },
-    /** The run is over. Won: who speaks may finish, of what waits the last words are said, one sentence each. Lost: nobody has any more to say. */
-    finish(ok = true) {
+    /** The run is over. Won: who speaks may finish, of what waits the last words are said, one sentence each. Lost: nobody has any more to say.
+     *  down: he has crashed, after the end of an exercise too: silence. */
+    finish(ok = true, down = false) {
       over = true;
       const told = (cur && cur.item.name === 'over') || queue.some((q) => q.name === 'over');      // (an exercise that was lost has come to its end all the same)
-      if (!ok && !told) { queue.length = 0; if (cur) { cur.item.turns.length = cur.item.at; if (cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; } return; }
-      for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (LAST.has(q.name) && !q.reply) { q.turns.length = Math.min(q.turns.length, q.name === 'over' ? 2 : 1); q.keep = 9; } else queue.splice(i, 1); }
+      if (down || (!ok && !told)) { while (queue.length) forget(queue.length - 1); if (cur) { cur.item.turns.length = cur.item.at; if (cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; } return; }
+      for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (LAST.has(q.name) && !q.reply) { q.turns.length = Math.min(q.turns.length, q.name === 'over' ? 2 : 1); q.keep = 9; } else forget(i); }
       if (cur && cur.item.name !== 'over') cur.item.turns.length = cur.item.at;
     },
     /** A new start: nobody speaks, everything may be said again. */
-    reset() { if (cur && cur.heard) voice.cut(); if (voice) voice.talk(null); queue.length = 0; cur = null; said.clear(); tease = null; gap = 0; idle = 99; over = false; },
+    reset() { if (cur && cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; while (queue.length) forget(queue.length - 1); said.clear(); tease = null; gap = 0; idle = 99; over = false; },
     get speaking() { return cur ? cur.who : null; }, get heard() { return !!(cur && cur.heard); }, get waiting() { return queue.length; },
   };
 }
