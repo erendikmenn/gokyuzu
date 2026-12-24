@@ -7,11 +7,14 @@ import { rng, clamp } from '../../util.js';
 
 const TREES = 'assets/sf/city/packs/trees/species_lod1.glb';
 /** How much of it: phones and the low preset fewer pieces, each a little larger. */
-const SIZE = {
-  low: { smoke: 30, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 620, clumps: 3, near: 60, step: 16, steam: 14, sheet: 56 },
-  medium: { smoke: 46, s1: 116, dense: 0.70, veil: 14, flames: 160, sparks: 40, pines: 1200, clumps: 6, near: 72, step: 12, steam: 26, sheet: 110 },
-  high: { smoke: 84, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 2000, clumps: 6, near: 130, step: 9, steam: 36, sheet: 170 },
+export const SIZE = {
+  low: { stems: 2, smoke: 30, s0: 42, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 620, clumps: 3, near: 60, step: 16, steam: 14, sheet: 56 },
+  medium: { stems: 2, smoke: 46, s0: 33, s1: 116, dense: 0.70, veil: 14, flames: 160, sparks: 40, pines: 1200, clumps: 6, near: 72, step: 12, steam: 26, sheet: 110 },
+  high: { stems: 3, smoke: 84, s0: 28, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 2000, clumps: 6, near: 130, step: 9, steam: 36, sheet: 170 },
 };
+
+/** The column: how long a puff lives (s), how high it gets (m), how much of the climb comes early. */
+export const COLUMN = { life: 92, rise: 640, quick: 0.3 };
 
 export async function createFireView(o) {
   const { sys, spec, env, loader, scene, quality, touch, world } = o, fire = sys.fire, F = spec.fire, wind = sys.wind;
@@ -20,17 +23,18 @@ export async function createFireView(o) {
   const at = new THREE.Group(); at.position.copy(origin); group.add(at);
 
   const flames = createFlames({ fire, flames: Z.flames, sparks: Z.sparks, origin });
-  // a puff begins over a burning cell, the hotter the likelier
-  const birth = (i, v) => {
-    let k = r() * Math.max(0.001, total), c = 0; for (; c < fire.n - 1; c++) { k -= fire.s[c]; if (k <= 0) break; }
+  // a puff begins over a burning cell, the hotter the likelier: the low smoke all along the front, the column over a few places in it, so
+  // that each puff rises into the one before it
+  const birth = (part) => (i, v) => {
+    let k = part(i) * Math.max(0.001, total), c = 0; for (; c < fire.n - 1; c++) { k -= fire.s[c]; if (k <= 0) break; }
     v.set(fire.x[c] - origin.x + (r() - 0.5) * 7, fire.y[c] - origin.y + 3 + 5 * r(), fire.z[c] - origin.z + (r() - 0.5) * 7, total > 0.3 ? clamp(0.30 + 0.75 * fire.s[c], 0, 1) * clamp(0.25 + strength * 0.8, 0, 1) : 0);
   };
   let total = 1, strength = 1;
   const sum = () => { total = 0; for (let i = 0; i < fire.n; i++) total += fire.s[i]; strength = fire.strength; };
   sum();
-  const smoke = createPuffs({ n: Z.smoke, life: 92, rise: 640, s0: 24, s1: Z.s1, near: 16, lean: 0.42, dense: Z.dense, seed: 5, wind, from: [0.10, 0.086, 0.074], to: [0.42, 0.40, 0.38], glow: [2.3, 0.56, 0.07], cool: 42 }, birth);
+  const smoke = createPuffs({ n: Z.smoke, ...COLUMN, s0: Z.s0, s1: Z.s1, near: 16, lean: 0.42, dense: Z.dense, seed: 5, wind, from: [0.10, 0.086, 0.074], to: [0.42, 0.40, 0.38], glow: [2.3, 0.56, 0.07], cool: 42 }, birth((i) => (i % Z.stems + 0.5 + (r() - 0.5) * 0.3) / Z.stems));
   // the thick smoke low over the front, between the flames and the column
-  const veil = createPuffs({ n: Z.veil, life: 17, rise: 96, s0: 15, s1: 44, near: 14, lean: 0.75, dense: 0.46, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [3.6, 1.04, 0.16], cool: 32 }, birth);
+  const veil = createPuffs({ n: Z.veil, life: 17, rise: 74, s0: 20, s1: 56, near: 14, lean: 0.75, dense: 0.66, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [3.6, 1.04, 0.16], cool: 32 }, birth((i) => (i * 0.618034 + r() * 0.08) % 1));
   // steam: where water came down, for a few seconds
   const spots = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0, sig: 0, t: 0 })); let last = -1, calm = 0;
   const steam = createPuffs({ n: Z.steam, life: 6, rise: 34, s0: 4.5, s1: 21, near: 8, lean: 0.6, dense: 0.5, seed: 9, wind, from: [0.78, 0.80, 0.82], to: [0.86, 0.88, 0.9] }, (i, v) => {

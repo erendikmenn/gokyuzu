@@ -124,8 +124,8 @@ const PUFF_VS = /* glsl */`
   varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
     float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
-    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.82 + 0.36 * aSeed.y);
-    float size = mix(uS0, uS1, pow(t, 0.72)) * (0.72 + 0.56 * aSeed.z);
+    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.92 + 0.16 * aSeed.y);
+    float size = mix(uS0, uS1, pow(t, 0.72)) * (0.90 + 0.35 * aSeed.z);   // (no small ones: alone they look like balls)
     vec3 p = aBorn.xyz + vec3(0.0, up, 0.0) + uWind * age * (uLean + (1.0 - uLean) * t);
     float w = age * 0.11 + aSeed.w * 6.28;
     p += vec3(sin(w), 0.25 * sin(w * 1.7 + aSeed.z * 9.0), cos(w * 0.8)) * size * 0.32;
