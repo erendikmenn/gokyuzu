@@ -5,7 +5,7 @@
 // (WebGLRenderer. The setting is turned over only while renderer.compile looks at it, and back again before anything is drawn.)
 import { compileAll } from './shadow-programs.js';
 
-const SLICE = 6, TICK_USE_MS = 4, PASSES = 3;
+const SLICE = 6, TICK_USE_MS = 4, PASSES = 3;   // (one at a time where the browser links while the page waits: Firefox)
 
 /** The drawn objects of `scene`, one for each program they can ask for: material, kind of object, what its geometry carries. */
 export function kinds(scene) {
@@ -37,6 +37,7 @@ export function kinds(scene) {
  */
 export async function linkAhead({ renderer, scene, camera, on, off, still = () => true, use = async () => {}, most = 20000, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
   const out = { kinds: 0, programs: 0, passes: 0 }, until = now() + most, link = async (o, c, s) => { renderer.compile(o, c, s); };
+  const slice = renderer.extensions?.has('KHR_parallel_shader_compile') === false ? 1 : SLICE;
   // (what streams in meanwhile is made for the present setting: looked through again until nothing new is found)
   for (let pass = 0; pass < PASSES && still() && now() < until; pass++) {
     const had = new Set(renderer.info.programs), list = kinds(scene);
@@ -44,7 +45,7 @@ export async function linkAhead({ renderer, scene, camera, on, off, still = () =
     for (let i = 0; i < list.length && still();) {
       const end = now() + TICK_USE_MS;
       do {
-        const some = list.slice(i, i += SLICE), walk = { traverse: (fn) => some.forEach(fn), traverseVisible() {} };
+        const some = list.slice(i, i += slice), walk = { traverse: (fn) => some.forEach(fn), traverseVisible() {} };
         const both = () => compileAll(renderer, walk, camera, scene, link).catch(() => {});
         try { on(some); both(); } finally { off(); both(); }   // (the second time finds the present programs again and makes them current)
       } while (i < list.length && now() < end);

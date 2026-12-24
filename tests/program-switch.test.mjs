@@ -63,6 +63,12 @@ const change = (r, w) => { let was; return {
   r.compile(w.scene, null, w.scene); f.state.longest = 0; await f.wait();
   await linkAhead({ renderer: r, scene: w.scene, camera: null, ...change(r, w), wait: f.wait, now: f.now });
   check('sixty materials: a few begun a tick', f.state.longest > 0 && f.state.longest <= 12, f.state.longest);
+  // (without parallel linking every program holds the page up: here one costs more than a tick has)
+  const g = fake(), w2 = world(); g.renderer.extensions = { has: () => false }; let t = 0; const slow = g.renderer.compile; g.renderer.compile = (...a) => { const n = g.renderer.info.programs.length; slow(...a); t += 40 * (g.renderer.info.programs.length - n); };
+  for (let i = 0; i < 20; i++) { const m = new THREE.MeshStandardMaterial(); m.type = 'S' + i; w2.scene.add(new THREE.Mesh(box, m)); }
+  g.renderer.compile(w2.scene, null, w2.scene); g.state.longest = 0; await g.wait();
+  await linkAhead({ renderer: g.renderer, scene: w2.scene, camera: null, ...change(g.renderer, w2), wait: g.wait, now: () => t });
+  check('a browser that links while the page waits: one object a tick', g.state.longest > 0 && g.state.longest <= 2, g.state.longest);
 }
 {
   const f = fake(), w = world(), r = f.renderer;
