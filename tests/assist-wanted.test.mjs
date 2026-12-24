@@ -119,6 +119,21 @@ let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${n
   } else console.log('SKIP  the WASM core: no build');
 }
 
+// ---- the field asked for is far away, a ridge in between: over it, the height kept until 3° lead down, the gear and the flaps not before the field ----
+for (const id of ['f16', 'a320neo']) {
+  const e = end('sf', 'KOAK 30'), side = (x, z) => (x - e.x) * -e.dz + (z - e.z) * e.dx, ridge = (x, z) => { const d = Math.abs(side(x, z)); return d > 20000 && d < 23000 ? 1000 : 5; }, world = flat('sf', { getGroundHeight: ridge });
+  const f = createFixedWingModel(SPECS[id], {}), KT0 = id === 'f16' ? 300 : 230; let over = Infinity, gearAt = 0, flapAt = 0, high = 0;
+  f.reset({ x: e.x - e.dz * 50000 - e.dx * 4000, z: e.z + e.dx * 50000 - e.dz * 4000, heading: Math.atan2(-e.dx, e.dz) + Math.PI / 2, altitude: 700, speed: KT0 * KT }, world, { gearDown: false, flapIndex: 0, approach: false }); f.setAssist(true);
+  const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.5, brake: 0 }; f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']);
+  for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) {
+    f.step(1 / 60, inp, world); const p = f.position, d = Math.hypot(p.x - e.x, p.z - e.z);
+    if (ridge(p.x, p.z) > 100) over = Math.min(over, p.y - 1000); if (f.gearHandleDown) gearAt ||= d; if (f.sys.flapIndex > 0) flapAt ||= d; if (d > 30000) high = Math.max(high, 700 - p.y);
+  }
+  ok(`${id}: the field asked for 50 km away behind a ridge of 1,000 m`, !f.crashed && f.onGround && Math.abs(side(f.position.x, f.position.z)) < 20 && over > 80 && gearAt > 0 && gearAt < 21000 && flapAt < 29000 && high < 40,
+    `${over.toFixed(0)} m over it, gear ${(gearAt / 1000).toFixed(0)} km and flaps ${(flapAt / 1000).toFixed(0)} km from the field${f.crashed ? `, CRASHED ${f.crashReason}` : ''}, down ${side(f.position.x, f.position.z).toFixed(1)} m from the middle`);
+  f.dispose?.();
+}
+
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
   const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };

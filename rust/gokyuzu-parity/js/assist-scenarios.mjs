@@ -157,11 +157,12 @@ export const FW_ASSIST = {
     r.fly(40, inp, (t, f, inp) => { inp.pitch = f.assist.cue === 'rotate' ? 0.5 : 0; });
   },
   // "İnişe geç" with the runway ends a mission asks for (San Francisco's runways): far ones before the near one, the end without the wind from
-  // behind, one already on its final, none that fits (as without), without engines the nearest one; then one of them down to the ground
+  // behind, one already on its final, none that fits (as without), without engines the nearest one; then one of them down to the ground;
+  // one 45 km away beside its final, high and low (down only when 3° lead to it, the gear and the flaps not before), over a hill's look ahead
   'assist-want'(r) {
-    const go = (x, z, hdg, want, { wind = null, dead = false, secs = 4 } = {}) => {
+    const go = (x, z, hdg, want, { wind = null, dead = false, secs = 4, altitude = 600 } = {}) => {
       r.weather(wind ? { windFromDeg: wind[0], windKt: wind[1] } : null);
-      r.reset({ x, z, heading: hdg / DEG, altitude: 600, speed: 220 * KT }, { approach: false, gearDown: false, flapIndex: 0 });
+      r.reset({ x, z, heading: hdg / DEG, altitude, speed: 220 * KT }, { approach: false, gearDown: false, flapIndex: 0 });
       r.setAssist(true);
       const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
       r.sync(inp);
@@ -176,6 +177,8 @@ export const FW_ASSIST = {
     go(2000, 3000, 90, oak, { dead: true });
     go(2000, 3000, 90, ['KSFO 99'], {});
     go(12000, -3000, 120, oak, { wind: [310, 12], secs: 420 });
+    go(33000, 30000, 20, oak, { secs: 420, altitude: 1800 });
+    go(33000, 30000, 200, ['KOAK 30'], { secs: 60, altitude: 400 });
   },
   // behind the runway heading away from it at 700 m (outbound U-turn onto the final), autopilot engaged then
   // "İnişe geç" (disengages it), ✕ (cancel) on the final with the gear down, a gear-down rule that stays off, a new

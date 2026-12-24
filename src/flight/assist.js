@@ -62,7 +62,11 @@ const FW = {
 };
 
 const HOLD = null;
-const TAILWIND = 10 * KT;   // no runway is taken for the mission's sake with more wind than this from behind
+const TAILWIND = 10 * KT;
+// An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
+// which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
+// of the runway from which it is not yet near enough for the gear and the flaps.
+const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000 };   // no runway is taken for the mission's sake with more wind than this from behind
 
 /**
  * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
@@ -226,6 +230,7 @@ class FixedWingAssist {
     if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
     this.manualApp = false;
     this._startApproach(rw, 'button');
+    this.app.own = !!want && this._thrust() && want.includes(rw.name);
     return true;
   }
 
@@ -580,11 +585,11 @@ class FixedWingAssist {
     return false;
   }
 
-  /** The highest ground or roof on the next 6 km of the track. */
-  _topAhead(world, track) {
+  /** The highest ground or roof on the next 6 km of the track (`far`: how many metres of it). */
+  _topAhead(world, track, far = 6000) {
     const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track);
     let top = 0;
-    for (let d = 0; d <= 6000; d += 100) {
+    for (let d = 0; d <= far; d += 100) {
       const x = p.x + sx * d, z = p.z + sz * d;
       const g = world && world.getGroundHeight ? world.getGroundHeight(x, z) : 0;
       const o = world && world.getObstacleHeight ? world.getObstacleHeight(x, z) : 0;
@@ -661,10 +666,11 @@ class FixedWingAssist {
       const gateAlt = rw.elevation + (a.gateDist + AIM) * rw.gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
-      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track); }
+      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track, a.own ? clamp(a.dist, 6000, OWN.look) : 6000); }
       altT = Math.max(altT, a.top + 150);
+      if (a.own) altT = Math.max(altT, Math.min(y, gateAlt + (a.dist - OWN.near) * rw.gsTan));   // (a mission's own field may be far away: down only when 3° lead to it)
       a.gsAlt = altT; a.vert = y - altT;
-      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : 6);
+      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : a.own ? OWN.climb[this.cat] : 6);
       if (a.goAround && y > altT - 30) a.goAround = false;
     }
     a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;                           // yüksek / alçak
@@ -818,7 +824,7 @@ class FixedWingAssist {
     tgt += this.at.bias || 0;
     this.at.tgt = clamp(tgt, (v.vls || 50) + 2 * KT, (m.spec.limits.vmo ?? 300) - 10 * KT);
     // configuration: gear, flaps (one detent at a time, below the next VFE), speedbrake when too fast
-    const dThr = g.distThreshold;
+    const dThr = a.own ? Math.max(g.distThreshold, Math.abs(g.lateral) - OWN.beside) : g.distThreshold;   // (abeam of a far field is not close to it)
     if (!sys.gearHandleDown && !a.gearSet && (a.stage === 'final' || dThr < 8000) && dThr < 12000 && m.ias < ((m.spec.limits.vle ?? 999) - 5 * KT)) {
       a.gearSet = true; m.command('gear'); this._emit('gear', { down: true });
     }
