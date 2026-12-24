@@ -1,5 +1,5 @@
-// At night the F-16's own lamps light its skin (src/aircraft/f16/night-lamps.js): the day's materials are not touched, the lamps stand
-// where the model has them, and they go out with the aircraft's lights.
+// At night the F-16's own floodlights light its fin (src/aircraft/f16/night-lamps.js): the day's materials are not touched, and they go
+// out with the aircraft's lights.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,10 +37,10 @@ test('by day no skin is touched: the same programs as before', gone, () => {
 });
 
 test('at night the skin has the lamps, and they go out with the lights', gone, () => {
-  const { rig } = model(); rig.nightLamps({}); const on = lit(rig.object);
+  const { rig } = model(); rig.nightLamps(); const on = lit(rig.object);
   assert.deepEqual(on.map((m) => m.name).sort(), ['skin', 'skin_plain']);
   const sh = compiled(on[0]), burns = () => sh.uniforms.uLamp.value;
-  assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* uLamp/); assert.doesNotMatch(sh.fragmentShader, /#define LAMPS_FIN_ONLY/);
+  assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* .*\( uLamp \* /);
   // the place of a pixel: from the camera's space into the aircraft's, far from the map's origin and turned
   const o = rig.object, cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(...LAMPS.flood); o.position.set(-312000, 4100, 287000); o.rotation.set(.3, 2, -.7); o.updateMatrixWorld(true);
   cam.position.copy(o.position).add(new THREE.Vector3(9, 3, -14)); cam.lookAt(o.position); cam.updateMatrixWorld(true); on[0].onBeforeRender(null, null, cam);
@@ -52,16 +52,8 @@ test('at night the skin has the lamps, and they go out with the lights', gone, (
   rig.update(.1, flying(false)); assert.equal(burns(), 0, 'the lights are switched off');
 });
 
-test('small devices: the fin alone, in a program of its own', gone, () => {
-  const { rig } = model(); rig.nightLamps({ finOnly: true }); const [m] = lit(rig.object);
-  assert.match(compiled(m).fragmentShader, /^#define LAMPS_FIN_ONLY\n/); assert.equal(m.customProgramCacheKey(), 'f16-lamps-fin');
-});
-
-test('the lamps stand where the model has them', gone, () => {
-  const { scene, node } = model(), at = (n) => node(n).getWorldPosition(new THREE.Vector3()); scene.updateMatrixWorld(true);
-  assert.ok(at('light_nav_R').distanceTo(new THREE.Vector3(...LAMPS.inlet)) < .1); const l = at('light_nav_L'); l.x *= -1; assert.ok(l.distanceTo(new THREE.Vector3(...LAMPS.inlet)) < .1);
-  const src = fs.readFileSync(new URL('../src/aircraft/f16/model.js', import.meta.url), 'utf8'), x = Number(src.match(/\[(\d\.\d+), 0x38ffc4\]/)[1]), [, y, z] = src.match(/s\.position\.set\(x, ([\d.]+), ([\d.]+)\)/).map(Number);
-  assert.ok(new THREE.Vector3(x, y, z).distanceTo(new THREE.Vector3(...LAMPS.tip)) < .1, 'the glow at the wing tip');
+test('the floodlights stand on the shoulders at the foot of the fin and shine up along it', () => {
+  const [x, y, z] = LAMPS.flood, [ax, ay, az] = LAMPS.aim; assert.ok(x > .3 && x < 1 && y > .5 && y < 1 && z > 1.9 && z < 6.3); assert.ok(ax === 0 && ay > 1 && ay < 3.3 && az > 1.9 && az < 6.3);
 });
 
 test('the far model: the parked ones keep theirs', () => {

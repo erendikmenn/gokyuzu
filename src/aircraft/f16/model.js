@@ -617,8 +617,8 @@ export function createRig(gltfScene) {
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     /** The pilot switches the navigation lights by hand, as a signal (src/missions/systems/air/): on = dark for now. */
     darkNav(on) { st.navDark = !!on; },
-    /** A night page: the aircraft's own lamps light its skin (night-lamps.js). Once, after the livery. */
-    nightLamps(o) { if (webglHost()) st.lamps = nightLamps(object, o); },
+    /** A night page: the aircraft's own floodlights light its fin (night-lamps.js). Once, after the livery. */
+    nightLamps() { if (webglHost()) st.lamps = nightLamps(object); },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

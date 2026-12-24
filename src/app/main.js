@@ -541,7 +541,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   state.bare = bare;   // (a commemorative flight carries no missiles)
   applyLivery(rig, state.livery, { bare });   // (null: the standard paint; restores a cached model a livery painted before)
-  if (state.night) rig.nightLamps?.({ finOnly: finOnly() });
+  if (state.night) rig.nightLamps?.();
   setupSmoke(def);
   state.engineSmoke?.dispose();
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
@@ -560,9 +560,6 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   state.texQueue.push(...texturesIn(rig.object));   // uploaded one per frame while the world is still loading
   return prepared;
 }
-
-/** At night a fighter's lamps light its own skin (src/aircraft/f16/night-lamps.js): on small devices the fin alone. */
-const finOnly = () => quality.deviceClass !== 'desktop' || settings.quality === 'low';
 
 /**
  * LOD start only where the full model would hold up the start: not downloaded by this browser before (a cached model
@@ -852,7 +849,7 @@ function upgradeAircraft() {
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
     applyLivery(rig, state.livery, { bare: state.bare });
-    if (state.night) rig.nightLamps?.({ finOnly: finOnly() });
+    if (state.night) rig.nightLamps?.();
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);
