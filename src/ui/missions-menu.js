@@ -199,6 +199,7 @@ const stars = (n, total = 3) => { const s = document.createElement('span'); s.cl
 
 export function mountMissions({ root, brand, foot, container, touch = false, start, catalog = SF_CATALOG, runways = null }) {
   const { MISSIONS, buildMission, dailyMissionId, loadProgress, totalStars, isUnlocked } = catalog;
+  const most = MISSIONS.filter((m) => !m.tribute).length * 3;   // (commemorative flights give no stars)
   const map = catalog.map || 'sf';
   injectCSS('missions-menu', CSS);
   const narrowQ = matchMedia('(max-height: 520px), (max-width: 560px)');
@@ -303,7 +304,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     progress = loadProgress();
     const ts = totalStars(progress), done = MISSIONS.filter((m) => progress.missions[m.id] && progress.missions[m.id].done).length;
     eMainS.textContent = `${MISSIONS.length} görev · ${done} tamam · `;
-    eMainS.append(stars(1, 1), ` ${ts}/${MISSIONS.length * 3}`);
+    eMainS.append(stars(1, 1), ` ${ts}/${most}`);
     eDayB.textContent = 'Günün görevi';
     el('span', 't', eDayB, `: ${daily.title}`);
     eDayS.textContent = '';
@@ -351,7 +352,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     panel.setAttribute('aria-label', 'Görevler');
     panel.classList.toggle('gkmm-narrow', narrow());
     renderPanel();
-    const first = which === 'daily' || which === 'weekly' ? which : MISSIONS.find((m) => isUnlocked(m, progress) && !(progress.missions[m.id] && progress.missions[m.id].stars === 3)) || MISSIONS[0];
+    const first = which === 'daily' || which === 'weekly' ? which : MISSIONS.find((m) => isUnlocked(m, progress) && !(progress.missions[m.id] && (progress.missions[m.id].stars === 3 || (m.tribute && progress.missions[m.id].done)))) || MISSIONS[0];
     select(typeof first === 'string' ? first : first.id, (which === 'daily' || which === 'weekly') && narrow());
     window.addEventListener('keydown', onKey, true);
   }
@@ -372,7 +373,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     el('h2', null, head, 'Görevler');
     const tot = el('div', 'gkmm-total', head);
     tot.innerHTML = STAR;
-    tot.append(`${totalStars(progress)} / ${MISSIONS.length * 3}`);
+    tot.append(`${totalStars(progress)} / ${most}`);
     list = el('div', 'gkmm-list', panel);
     // daily
     dayBtn = el('button', 'gkmm-day', list);
@@ -424,8 +425,8 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
       el('span', 't', b, m.title);
       const meta = el('span', 'm', b, `${AIRCRAFT_SHORT[m.aircraft]} · ~${m.minutes} dk · `);
       el('span', `gkmm-lvl l${m.level}`, meta, LEVEL_LABEL[m.level]);
-      const f = el('span', 'f', b, p && p.done ? `${fmtInt(p.best)} puan` : locked ? '' : 'yeni');
-      f.append(stars(p ? p.stars || 0 : 0));
+      const f = el('span', 'f', b, m.tribute ? (p && p.done ? 'uçuldu' : 'anma uçuşu') : p && p.done ? `${fmtInt(p.best)} puan` : locked ? '' : 'yeni');
+      if (!m.tribute) f.append(stars(p ? p.stars || 0 : 0));
       if (locked) { const l = el('span', 'gkmm-lock', b); l.innerHTML = LOCK; l.append(`${m.unlock} yıldız`); }
       b.addEventListener('click', () => { viewed(m.id); select(m.id, true); });
       b.addEventListener('dblclick', () => { if (!locked) go(); });
@@ -550,7 +551,8 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     g.append(m.goal);
     if (m.note) el('div', 'gkmm-note', det, `Bugünün farkı: ${m.note}`);
     const crit = el('div', 'gkmm-crit', det);
-    if (m.stars === 'landing') { const r = el('div', null, crit); r.append(stars(3), ' İniş puanın kadar yıldız'); }
+    if (m.tribute) el('div', null, crit, 'Anma uçuşu: puan ve yıldız yok');
+    else if (m.stars === 'landing') { const r = el('div', null, crit); r.append(stars(3), ' İniş puanın kadar yıldız'); }
     else if (m.stars === 'ditch') { const r = el('div', null, crit); r.append(stars(3), ' Suya iniş kalitesine göre'); }
     else {
       const lab = ['Görevi tamamla', `${fmtInt(m.stars[1])} puan`, `${fmtInt(m.stars[2])} puan`];
@@ -558,7 +560,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     }
     if (m.limit) el('div', null, crit, `Süre sınırı: ${fmtTime(m.limit)}`);
     const p = id === 'daily' ? progress.daily[day] : progress.missions[m.id];
-    if (p && (p.best || p.done)) { const b = el('div', 'gkmm-best', det, `En iyin: ${fmtInt(p.best || 0)} puan  `); b.append(stars(p.stars || 0)); }
+    if (p && (p.best || p.done) && !m.tribute) { const b = el('div', 'gkmm-best', det, `En iyin: ${fmtInt(p.best || 0)} puan  `); b.append(stars(p.stars || 0)); }
     if (locked) el('div', 'gkmm-lockmsg', det, `Toplam ${def.unlock} yıldızla açılır (şu an ${totalStars(progress)}). Önceki görevlerden yıldız topla.`);
     const btn = el('button', `gkmm-go${locked ? ' alt' : ''}`, side);
     btn.type = 'button';

@@ -1583,7 +1583,7 @@ export function createHUD(container) {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
           const text = qualityHintText();
-          if (!text || qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
+          if (!text || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
           hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);

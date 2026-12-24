@@ -203,6 +203,7 @@ for (const [map, M] of Object.entries(MAPS)) for (const [k, m0] of M.catalog.MIS
   say('briefing: aircraft, minutes', c?.textContent.includes(AIRCRAFT_SHORT[m.aircraft]) && c.textContent.includes(`~${m.minutes} dk`));
   say('briefing: number or day', day ? c?.textContent.includes(dayLabel(day)) : c?.textContent.includes(`Görev ${k + 1}/${M.catalog.MISSIONS.length}`));
   say('briefing: keys', (c?.querySelectorAll('.gkq-keys div').length || 0) >= 3);
+  if (m.manual || m.autopilot === false) say('briefing: no autopilot key where it is refused', !/Otopilot/.test(c?.querySelector('.gkq-keys')?.textContent || ''));
   say('briefing: held, silent', r.hold && g.audio.at(-1) === 'mission:true' && shared.modalOpen === 1);
   say('briefing: the best so far (none before the first run)', (g.text('.gkq-back .gkq-best') ?? '') === (day ? `En iyin: ${fmtInt(best)} puan · ` : ''));
   g.paused = true; g.key('Enter'); g.frame();
@@ -250,6 +251,26 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   check('a water contact in the ditching mission is rated, not a crash', g.rt.claimCrash(g.f) === true && (g.frame(), g.rt.phase === 'ending' && g.rt.result.ok), `${g.rt.phase} ${g.rt.objectives[0].failReason}`);
   const h = await start('sf', 'gg-under');
   check('elsewhere a crash into the water is one', h.rt.claimCrash({ crashReason: 'Suya çarptı' }) === false);
+}
+
+// ---- commemorative flights: no crash card, a dark screen, their sentence; a scored one that ends with the dead ------------------------------------------
+{
+  const root = document.documentElement.classList, said = { line: 'Saygıyla anıyoruz.', date: '18 Mart' };
+  const g = await open('sf', 'climb', { search: '' }); g.rt.mission.tribute = said; g.rt.begin(); g.frame();
+  const kick = g.text('.gkq-kick'), tag = root.contains('gkq-tribute'); g.key('Enter'); g.frame();
+  const took = g.rt.claimCrash({ crashReason: 'Yere çarptı' }), again = g.rt.claimCrash({ crashReason: 'Yere çarptı' }), dark = document.body.querySelector('.gkq-fade')?.classList.contains('on');
+  for (let k = 0; k < 60 && g.rt.phase !== 'brief'; k++) g.frame(0.1);
+  check('a commemorative flight: its briefing has no number and no level; in the ground: the screen goes dark, no card, back to the start', /^Anma uçuşu/.test(kick) && !/Görev|Kolay|Orta|Zor/.test(kick) && tag && took && again && dark && g.rt.phase === 'brief', JSON.stringify([kick, tag, took, again, dark, g.rt.phase]));
+  g.key('Enter'); g.frame(); fly(g); const late = g.rt.phase === 'ending' && g.rt.claimCrash({ crashReason: 'Yere çarptı' }); toResult(g);
+  g.key('Enter'); check('… its end: the sentence, no points; a key still pressed from the flight does not turn the page', late && g.text('.gkq-line') === said.line && !g.card().querySelector('.gkq-score') && !g.left && g.press('Sonraki görev') && !!g.left, JSON.stringify([late, g.text('.gkq-line'), g.left]));
+  // (near a monument a warning's sound goes down, its word stays: small and white; only behind the closing card there is none)
+  const css = readFileSync(new URL('../src/ui/missions-hud.js', import.meta.url), 'utf8').split('\n').filter((l) => /^html\.gkq-(silent|end)/.test(l)), hides = css.filter((l) => /gkh-w/.test(l) && /display: none/.test(l)), word = css.find((l) => /gkh-w, /.test(l)) || '';
+  const k = await open('sf', 'climb', { search: '' }); k.rt.mission.tribute = said; k.rt.begin(); k.frame(); k.key('Enter'); k.frame(); fly(k); toResult(k);
+  const end = root.contains('gkq-end'); k.press('Yeniden uç'); k.frame(); k.key('Enter'); k.frame(); const back = root.contains('gkq-end') || root.contains('gkq-silent');
+  check('… near the monument a warning is still written, small and white, without blinking; only behind the closing card there is no word', end && !back && hides.length === 1 && /gkq-end :is\(\.gkh-warn/.test(hides[0]) && !/gkq-silent :is\(\.gkh-warn/.test(hides[0]) && /color: #fff/.test(word) && /animation: none/.test(word), JSON.stringify([end, back, hides, word]));
+  const h = await open('sf', 'climb', { search: '' }); h.rt.mission.memory = { line: 'İniş', date: '12 Şubat 1914', after: { line: 'Yas', date: '27 Şubat 1914' } }; h.rt.begin(); h.frame(); h.key('Enter'); h.frame(); fly(h); toResult(h);
+  const card = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), root.contains('gkq-tribute')]; h.press('Sonraki görev'); const own = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), !!h.left]; h.press('Sonraki görev');
+  check('a scored flight that ends with the dead: their sentence comes on its own card, without points, before one leaves', card.join() === 'İniş,true,false' && own.join() === 'Yas,false,false' && !!h.left, JSON.stringify([card, own, h.left]));
 }
 
 // ---- a friend's challenge ---------------------------------------------------------------------------------------------------------------------

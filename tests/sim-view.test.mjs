@@ -247,6 +247,22 @@ check('Events: view handlers get the model\'s info object; the view already show
   void v2;
   check('Events: a throwing view handler acts as a model handler would (fixed-wing logs and continues, helicopter propagates); a command inside a handler keeps view = model', fwOk && mThrew && vThrew, `fixed-wing ${fwOk}, helicopter model ${mThrew} / view ${vThrew}`);
 }
+// gross weight (water taken on and dropped, people aboard): the helicopter's own setMass through the command ring; a reset
+// keeps it (the fuel is full again); an aeroplane, which has none, ignores it
+{
+  const host = createInThreadHost({ world }), A = model('uh60'), view = host.attach(A), B = model('uh60');
+  const air = { x: 0, z: 0, heading: 0, altitude: 60, speed: 0 }, inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.55, brake: 0 };
+  A.reset(air, world); B.reset(air, world);
+  let same = true;
+  for (let i = 0; i < 600; i++) {
+    if (i % 60 === 30) { const kg = 7200 + i * 4; view.setMass(kg); B.setMass(kg); same &&= A.mass === B.mass && Math.abs(A.mass - kg) < 1e-9; }
+    host.step(1 / 60, { ...inp }); host.frame(); B.step(1 / 60, { ...inp }, world);
+    same &&= A.position.y === B.position.y && A.mass === B.mass;
+  }
+  const flown = A.mass; view.reset(air); const kept = A.mass;
+  const fw = createInThreadHost({ world }).attach(model('f16')); let quiet = true; try { fw.setMass(12000); } catch { quiet = false; }
+  check('setMass through the view flies as on the model, survives a reset, and is nothing to an aeroplane', same && kept >= flown && kept - flown < 60 && quiet, `same ${same}, ${flown.toFixed(0)} -> ${kept.toFixed(0)} kg, aeroplane ${quiet}`);
+}
 // the rig's VisualState and the upgrade log's copy: structuredClone(view.visual) equals the model's VisualState clone
 {
   const bad = [];

@@ -1,0 +1,40 @@
+// The other pilot of the flight, the leader over the Aegean or the wingman in the exercise: what he sees around the player and says,
+// his own trouble, and what the player says about his opponent (the words: radio.js, src/missions/systems/sound; no DOM).
+//
+//   const m = createMate({ enc, radio, say, ground })      ground(p) m above the sea under p
+//   m.reset(me, mate | null, foes) · m.step(dt, p) in every frame of the run · m.look(p, foe) ten times a second, foe: the one the pointer shows
+import { wrap180, bearing } from '../../util.js';
+import { geometry } from '../air/pilots.js';
+import { clockOf } from './radio.js';
+
+const LOW = 500;       // m above the ground where somebody speaks up in a fight (e)
+const NEAR = 14000;    // m: farther away he does not see who is behind the player (e)
+const G = { range: 0, off: 0, aspect: 0, closure: 0 };
+
+export function createMate({ enc, radio, say = () => {}, ground = () => 0 }) {
+  let me = null, mate = null, foes = [], who = null, six = 0, sixT = 0, lowT = 0, helpT = 0, lockT = 0, mineT = 0, moveT = 0, help = false, his = 0, mine = 0, told = false, move = '';
+
+  /** Somebody sits behind the player (who: him). */
+  function behind(p) {
+    for (const u of foes) { if (u.out || u.pause > 0) continue; geometry(u.craft, p, G); if (G.range < 3600 && G.off < 40 && G.aspect < 75) { who = u; return true; } }
+    return false;
+  }
+  /** 0 nothing, 2 a lock that lasts; in between what it was. */
+  const locked = (u, was) => (u.holds >= 2 ? 2 : u.holds > 0 ? was : 0);
+  return {
+    reset(player, other, against) { me = player; mate = other; foes = against; who = null; six = sixT = lowT = helpT = lockT = mineT = moveT = his = mine = 0; help = told = false; move = ''; },
+    step(dt, p) { sixT -= dt; lowT -= dt; helpT -= dt; lockT -= dt; mineT -= dt; moveT -= dt; six = behind(p) ? six + dt : 0; },
+    look(p, foe) {
+      const here = mate && !mate.out, c = foe ? foe.craft : null;
+      if (six > 0.6 && sixT <= 0 && here && mate.craft.pos.distanceTo(p.pos) < NEAR) { sixT = 9; const k = who.craft; radio('check-six', { who: 'lider', dir: wrap180(bearing(p.pos.x, p.pos.z, k.pos.x, k.pos.z) - p.hdg) < 0 ? 'sol' : 'sag', clock: clockOf(p, k) }); }
+      if (lowT <= 0 && p.vel.y < -15 && p.pos.y - ground(p) < LOW - p.vel.y * 3) { lowT = 14; radio('low', { who: enc.shots ? 'hakem' : 'lider' }); }
+      if (here) {      // his own trouble, and the end of it
+        if (!help && mate.held > 2.4 && helpT <= 0) { help = true; helpT = 18; radio('help', { who: 'lider', clock: clockOf(p, mate.craft) }) || say(enc.shots ? 'Kol arkadaşın sıkıştı: arkasındakini uzaklaştır' : 'Lider sıkıştı: arkasındakini uzaklaştır', 'warn'); }
+        else if (help && mate.held === 0) { help = false; radio('saved', { who: 'lider' }); }
+        const q = locked(mate, his); if (q !== his) { if (q && lockT <= 0) { radio('lock', { who: 'lider' }); lockT = 20; } his = q; }
+      }
+      const q = locked(me, mine); if (q !== mine) { if (q && mineT <= 0) { radio('lock', { who: 'iki' }); mineT = 15; told = true; } else if (!q && told) { told = false; radio('lock-lost', { who: 'iki' }); } mine = q; }
+      const m = foe && foe.followed && c.pos.distanceTo(p.pos) < 4500 ? foe.move : ''; if (m !== move) { move = m; if (moveT <= 0 && (m === 'sag' || m === 'sol' || m === 'asagi' || m === 'yukari')) { moveT = 11; radio('breaks', { who: 'iki', dir: m }); } }
+    },
+  };
+}

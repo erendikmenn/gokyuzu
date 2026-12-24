@@ -15,10 +15,12 @@ import { essentialKeys } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
-import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { fmtDist, fmtInt, fmtTime, fmtClock, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
 import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
+
+const LONG = 9;   // characters of a status that always has room beside the step's text ("0° / 270°")
 
 const CSS = `
 .gkq { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
@@ -36,6 +38,8 @@ const CSS = `
 .gkq-s2 { display: flex; align-items: baseline; gap: calc(8px * var(--ps, 1)); margin-top: calc(4px * var(--ps, 1)); }
 .gkq-obj { font-size: calc(15px * var(--ps, 1)); font-weight: 750; letter-spacing: -.01em; line-height: 1.2; min-width: 0; flex: 1 1 auto; }
 .gkq-prog { font: 700 calc(12.5px * var(--ps, 1)) var(--gk-mono); color: var(--gk-teal); white-space: nowrap; }
+/* a long status that finds no room beside the step's text goes below it, on a row of its own */
+.gkq-s2.long { flex-wrap: wrap; row-gap: calc(2px * var(--ps, 1)); } .gkq-s2.own .gkq-prog { flex: 1 0 100%; white-space: normal; }
 .gkq-s3 { display: none; align-items: center; gap: calc(10px * var(--ps, 1)); margin-top: calc(5px * var(--ps, 1)); font: 650 calc(12.5px * var(--ps, 1)) var(--gk-mono); color: rgba(226, 236, 250, .86); }
 .gkq-s3.on { display: flex; }
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
@@ -49,6 +53,13 @@ const CSS = `
 .gkq-back { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
   background: radial-gradient(ellipse at center, rgba(4, 10, 18, .25), rgba(2, 6, 12, .6)); pointer-events: auto; }
 .gkq-back.on { display: flex; animation: gkq-fade .25s ease both; }
+html.gkq-silent .gkt-hint, html.gkq-end :is(.gkh-warn, .gkt-hint) { display: none; }
+/* near a monument a warning is still written, small and white, without a frame and without blinking: whoever is about to fall must know */
+html.gkq-silent :is(.gkh-w, .gkh-terrain) { padding: 0; border: 0; color: #fff; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); }
+html.gkq-silent :is(.gkh-w b, .gkh-terrain) { font-size: max(12px, calc(13px * var(--s))); font-weight: 650; letter-spacing: .06em; padding-left: 0; }
+html.gkq-silent .gkh-w small { font-size: max(11px, calc(11px * var(--s))); color: rgba(255, 255, 255, .9); }
+/* a commemorative flight: no crash card (the screen goes dark), no tips */
+html.gkq-tribute :is(.gkh-crash, .gkh-ccard, .gkt-hint, .gka-call) { display: none; }
 @keyframes gkq-fade { from { opacity: 0; } to { opacity: 1; } }
 .gkq-card { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 20px 24px 18px; border-radius: 18px;
   scrollbar-width: thin; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; animation: gkq-in .35s cubic-bezier(.2, .9, .3, 1.15) both; }
@@ -85,6 +96,8 @@ html.gk-touch .gkq-title { display: none; }
 html.gk-touch .gkq-s2 { margin-top: 2px; }
 html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
+/* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
+html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
 html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
 html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -103,6 +116,27 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
   .gkq-rows { margin-top: 6px; } .gkq-row { padding: 3px 0; font-size: 12.5px; }
   .gkq-card.again .gkq-keys, .gkq-card.again .gkq-brief { display: none; }
 }
+.gkq-fade { position: fixed; inset: 0; background: #000; opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; z-index: 5; }
+.gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+.gkq-line { margin: 14px 0 4px; font-size: 19px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
+.gkq-date { font-size: 14px; opacity: .75; }
+/* a commemorative flight's end: slow, centred, nothing asks for a click */
+.gkq-card.tribute { width: min(520px, 100%); padding: 30px 32px 20px; text-align: center; animation: gkq-fade 1.6s ease both; }
+.gkq-card.tribute h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: var(--gk-dim); }
+.gkq-card.tribute h2::after { content: ''; display: block; width: 44px; height: 1px; margin: 16px auto 0; background: rgba(255, 255, 255, .28); }
+.gkq-card.tribute .gkq-line { margin: 18px 0 10px; font-size: 21px; animation: gkq-fade 1.8s .7s ease both; }
+.gkq-card.tribute .gkq-date { animation: gkq-fade 1.8s 1.5s ease both; }
+.gkq-card.tribute .gkq-btns { justify-content: center; margin-top: 26px; animation: gkq-fade 1s 2.2s ease both; }
+.gkq-card.tribute .gkq-btn.ghost { margin-left: 0; }
+.gkq-memory { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.gkq-memory .gkq-line { margin: 0 0 2px; font-size: 15px; line-height: 1.45; }
+.gkq-memory .gkq-date { font-size: 12.5px; }
+.gkq-pic { display: block; max-width: 100%; max-height: 38vh; margin: 10px auto 0; border-radius: 12px; }   /* whole, also on a low screen: the figure's tip and the empty place are at its edges */
+@media (max-height: 520px) {
+  .gkq-card.tribute { padding: 20px 22px 12px; } .gkq-card.tribute .gkq-line { font-size: 18px; margin: 12px 0 6px; }
+  .gkq-card.tribute .gkq-btns { position: static; margin: 14px 0 0; padding: 0; background: none; }
+}
+@media (prefers-reduced-motion: reduce) { .gkq-card.tribute, .gkq-card.tribute * { animation: none !important; } }
 `;
 
 export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false } = {}) {
@@ -156,6 +190,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     back.classList.remove('on');
     back.textContent = '';
     card = null; onEnter = null;
+    document.documentElement.classList.remove('gkq-silent', 'gkq-end');
     if (modal) { modal = false; shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
   }
   // Enter = the card's main button (captured before the game input; Space stays the brake)
@@ -177,19 +212,30 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let mission = null, lastObj = null, dist = '', lastTime = '', timeCls = '';
+  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
+  function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
+  /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
+      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step. */
+  function setProgress(text) {
+    if (progEl.textContent !== text) progEl.textContent = text;
+    if (text.length <= longest || s2.classList.contains('own')) return;
+    longest = text.length; s2.classList.add('long');
+    if (progEl.offsetTop >= objEl.offsetTop + objEl.offsetHeight) s2.classList.add('own');
+  }
 
   function kicker(parent, m) {
     const k = el('div', 'gkq-kick', parent);
     if (m.day) { el('b', 'daily', k, 'Günün görevi'); el('span', null, k, dayLabel(m.day)); }
+    else if (m.tribute) el('b', null, k, 'Anma uçuşu');
     else el('b', null, k, `Görev ${missions.findIndex((x) => x.id === m.id) + 1}/${missions.length}`);
     el('span', null, k, AIRCRAFT_SHORT[m.aircraft] || m.aircraft);
     el('span', null, k, `~${m.minutes} dk`);
-    el('span', null, k, LEVEL_LABEL[m.level] || '');
+    if (!m.tribute) el('span', null, k, LEVEL_LABEL[m.level] || '');
     return k;
   }
   function criteria(parent, m) {
+    if (m.tribute) return;   // (nothing to win: no stars, no time limit)
     const c = el('div', 'gkq-crit', parent);
     if (m.stars === 'landing') { const s = el('span', null, c); s.append(starRow(3)); s.append(' iniş puanın kadar yıldız'); }
     else if (m.stars === 'ditch') { const s = el('span', null, c); s.append(starRow(3)); s.append(' suya iniş kalitesine göre'); }
@@ -204,26 +250,25 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     setMission(m) {
       mission = m;
       title.textContent = m.title;
-      tag.textContent = m.day ? 'Günün görevi' : 'Görev';
+      tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
+      document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
     },
     setObjective(o, i, n) {
-      lastObj = null;
       steps.textContent = '';
       for (let k = 0; k < n; k++) el('i', k < i ? 'done' : k === i ? 'cur' : '', steps);
       steps.style.display = n > 1 ? '' : 'none';
-      objEl.textContent = o ? o.label : '';
+      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = '';
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
     update({ s, t, limit, objective: o, phase }) {
       const rem = limit ? limit - t : null;
-      const txt = rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);
+      const txt = mission && mission.clock ? fmtClock(mission.clock + t) : rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);   // (clock: the mission's own time of day, s)
       if (txt !== lastTime) { lastTime = txt; time.textContent = txt; }
       const cls = phase === 'run' && rem != null ? (rem < 15 ? 'hot' : rem < 40 ? 'warn' : '') : '';
       if (cls !== timeCls) { setCls(time, 'warn', cls === 'warn'); setCls(time, 'hot', cls === 'hot'); timeCls = cls; }
       if (!o) { s3.classList.remove('on'); return; }
-      if (o !== lastObj) { lastObj = o; objEl.textContent = o.label; }
-      if (progEl.textContent !== o.progress) progEl.textContent = o.progress;
+      setLabel(o.label); setProgress(o.progress || '');      // (a step's words may change on the way)
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
       if (!tg) return;
@@ -241,7 +286,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         return;
       }
       setCls(dvEl, 'ok', false); setCls(dvEl, 'warn', false);
-      const showDv = o.def.type === 'gates' || o.def.type === 'bridge';
+      const showDv = o.def.type === 'gates' || o.def.type === 'bridge' || o.showDv;
       const dv = (tg.y - s.y) / FT;
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
@@ -268,8 +313,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
-      for (const [k, label] of essentialKeys(category, device())) { const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
-      if (best && best.done) {
+      for (const [k, label] of essentialKeys(category, device())) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
+      if (best && best.done && !m.tribute) {
         const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));
       }
@@ -279,8 +324,30 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       onEnter = start;
       if (!touch) requestAnimationFrame(() => { try { go.focus({ preventScroll: true }); go.blur(); } catch { /* ignore */ } });
     },
+    /** A commemorative flight's end: its sentence and date, no score. */
+    showTribute(r, { retry, next, nextTitle = '', menu, share }) {
+      const m = r.mission, c = openCard('result tribute');
+      document.documentElement.classList.add('gkq-silent', 'gkq-end');   // (the flight goes on behind the card: no word above it)
+      el('h2', null, c, m.title);
+      if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
+      el('p', 'gkq-line', c, m.tribute.line);
+      if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
+      const bs = el('div', 'gkq-btns', c);
+      btn(bs, 'Yeniden uç', '', retry);
+      if (next) { const b = btn(bs, 'Sonraki görev', '', next); b.title = nextTitle; }
+      if (m.tribute.share) { const b = btn(bs, 'Paylaş', 'teal', () => share({ anchor: b })); }
+      btn(bs, 'Menü', 'ghost', menu);
+      const born = performance.now();
+      onEnter = () => { if (performance.now() - born > 3500) (next || retry)(); };   // (a key still pressed from the flight does not wipe the sentence away)
+    },
+    /** The screen goes dark (a commemorative flight that ended in the ground) and comes back. */
+    fade(on) {
+      if (!dark) { if (!on) return; dark = el('div', 'gkq-fade', root); void dark.offsetWidth; }
+      dark.classList.toggle('on', on);
+    },
     showResult(r, { retry, next, nextTitle = '', menu, share }) {
       const m = r.mission;
+      if (m.tribute) return api.showTribute(r, { retry, next, nextTitle, menu, share });
       const c = openCard('result');
       const k = el('div', 'gkq-kick', c);
       el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Görev tamamlandı' : 'Görev başarısız');
@@ -294,6 +361,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const sm = el('small', null, sc, `puan · ${fmtTime(r.time)}`);
       if (r.ok && r.newBest && r.prevBest > 0) el('span', 'gkq-new', sm, 'Yeni rekor');
       if (!r.ok) el('div', 'gkq-reason', c, r.reason);
+      if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       if (r.ok && r.rows.length) {
         const rows = el('div', 'gkq-rows', c);
         for (const [label, value, pts] of r.rows) {
@@ -302,6 +370,11 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         }
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
+      if (r.ok && m.memory) {   // (a holiday's flight: what the day is)
+        const y = el('div', 'gkq-memory', c);
+        el('p', 'gkq-line', y, m.memory.line);
+        el('div', 'gkq-date', y, m.memory.date);
+      }
       const bs = el('div', 'gkq-btns', c);
       const primary = r.ok && next ? next : retry;
       btn(bs, 'Tekrar dene', r.ok && next ? '' : 'primary', retry, r.ok && next ? '' : 'Enter');
@@ -310,6 +383,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       btn(bs, 'Menü', 'ghost', menu);
       onEnter = primary;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
+      if (m.board === null) return;   // (no board for this mission yet)
       const lb = el('div', 'gkq-lb', c);
       showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
         assisted: !!r.assisted }).catch(() => {});   // (r.assisted: src/retention/mission-hooks.js → the "Destekli" list)

@@ -383,6 +383,7 @@ async function start() {
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
   state.choice = { ...choice, map: mapId };
   state.missionResumed = !!(resumed && resumed.mi);   // (a mission resumed after a graphics failure flies on as free flight)
+  state.plan = plan;   // (its sun, its flares)
   if (!choice.duel) loadLandingCard();   // missions hook: landing score card (free flight and missions)
   const spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
   state.spawn = spawn;
@@ -395,11 +396,11 @@ async function start() {
   // compile): the full model, or on a cold start its LOD stand-in with the full model after the first frame
   // A direct flight-deck link must open on the real panels, even on a cold runway start.
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine() });
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
@@ -422,12 +423,14 @@ async function start() {
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
+      loader, compile: compileInScene, quality,   // (its systems' models and programs, behind the loading screen)
       // where the player came from (telemetry `mission` brief): the menu / its daily card, a link, or "Görev olarak oyna"
       via: missionReq ? (['ff', 'next'].includes(params.get('from')) ? params.get('from') : 'link') : choice.mission && choice.mission.daily ? 'daily' : 'menu',
       leave: (url) => { state.leaving = true; goTo(url); },
       snapshot: () => { renderer.render(scene, camera); return renderer.domElement; },   // share card image (same task as the render)
     });
   }
+  if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
   resetFlight();
   let resumeNote = null;
@@ -1238,6 +1241,7 @@ function updateSmoke(rig, fv, dt) {
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
+  if (s.shown !== s.on) { s.shown = s.on; touchUI.setSmoke(true, s.on >= 0); }   // (a mission may switch it too)
   // no smoke on the ground or after a crash (the pilots switch it on in the air)
   const on = s.on >= 0 && !fv.crashed && !fv.onGround;
   const rgb = on ? SMOKE_COLORS[s.colors[s.on]] || SMOKE_COLORS.white : null;
@@ -1278,7 +1282,7 @@ addEventListener('pagehide', () => {   // left before the flight began: how long
   if (state.t0 && !state.readyAt && !state.halted && !loadFailed) trackEvent('ld', { ph: perf.loadPhase(), sec: Math.round((performance.now() - state.t0) / 1000), hid: document.hidden ? 1 : undefined });
 });
 function setupFlares(def, rig) {
-  const on = !state.choice?.duel && hasFlares(def.spec);
+  const on = !state.choice?.duel && !state.plan?.mission.noFlares && hasFlares(def.spec);
   input.setFlares(on);
   touchUI.setFlares(on);
   if (!on) { state.flares = null; hud.setFlares(null); if (flareFx) flareFx.clear(); return; }
@@ -1651,6 +1655,7 @@ function simulate(dt, t0) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
+        if (state.mission?.control) inp = state.mission.control(inp, dt);   // missions hook: a system may hold the stick
         if (state.refuel) inp = state.refuel.control(inp, dt);   // assisted air refuelling: the virtual pilot's stick and lever
         if (simHost.kind === 'worker') sendFailureHost();
         try { simHost.step(dt, inp, world); }   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before

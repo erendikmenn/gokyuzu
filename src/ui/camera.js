@@ -55,6 +55,7 @@ export function createCameraRig(camera, dom, world) {
   const lag = new THREE.Vector3();
   let chaseDist = 30, chaseZoom = 1, chaseFov = 58;
   let cYaw = 0, cPitch = 0, cYawT = 0, cPitchT = 0, cIdle = 0;
+  let aside = 0, held = false;       // rad the chase and cockpit views are turned to the left by a mission: glance(); held: the player looks where he wants, nothing turns the view back
   let introOn = false;                             // the opening shot (intro()) is still swung round
   const endIntro = () => { if (introOn) { introOn = false; cYaw = cYawT = 0; cPitch = cPitchT = 0; } };
 
@@ -99,7 +100,7 @@ export function createCameraRig(camera, dom, world) {
   loadRunways();
 
   // ---------- pointer input on the canvas ----------
-  let dragging = false, pid = null, lx = 0, ly = 0;
+  let dragging = false, pid = null, lx = 0, ly = 0, sx = 0, sy = 0;
   const fingers = new Map();   // pointerId → [x, y] of every finger on the picture: with two the view stays (src/ui/touch.js zooms with them)
   let stayed = false;            // one of two fingers left: it turns the view again once it moves on (not while it, too, is being lifted)
   const lookModes = new Set(['cockpit', 'wing', 'chase', 'orbit', 'birdseye']);
@@ -112,7 +113,7 @@ export function createCameraRig(camera, dom, world) {
         if (fingers.size > 1) { dragging = false; pid = null; return; }
       }
       if (!lookModes.has(mode) || (e.button !== 0 && e.button !== 2)) return;
-      dragging = true; pid = e.pointerId; lx = e.clientX; ly = e.clientY;
+      dragging = true; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY;
       try { dom.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     dom.addEventListener('pointermove', (e) => {
@@ -124,6 +125,11 @@ export function createCameraRig(camera, dom, world) {
       lx = e.clientX; ly = e.clientY;
       const h = dom.clientHeight || window.innerHeight || 900;
       const k = 1.9 / h;                                  // ≈ full screen height drag = 110°
+      if (aside && !held && (mode === 'chase' || mode === 'cockpit')) {      // (from where the mission had turned the view: no jump)
+        if (Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;      // (a tap that slips is no look around)
+        held = true; if (mode === 'chase') cYawT += aside; else hYawT = clamp(hYawT + aside, -HEAD_YAW_MAX, HEAD_YAW_MAX);
+        aside = 0;
+      }
       if (mode === 'cockpit' || mode === 'wing') {
         const z = (mode === 'cockpit' ? cockpitFov : 60) / 70;
         hYawT = clamp(hYawT - dx * k * z, -HEAD_YAW_MAX, HEAD_YAW_MAX);
@@ -358,8 +364,8 @@ export function createCameraRig(camera, dom, world) {
     // mouse look-around (springs back when idle) and look-back
     cIdle += dt;
     if (introOn && (dragging || cIdle > 1.6)) introOn = false;
-    if (!dragging && cIdle > 1.6 && !lookBackOn) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
-    const yawGoal = cYawT + (lookBackOn ? Math.PI : 0);
+    if (!dragging && cIdle > 1.6 && !lookBackOn && !held) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
+    const yawGoal = cYawT + (lookBackOn ? Math.PI : aside);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
     cPitch += (cPitchT - cPitch) * (snap ? 1 : damp(7, dt));
 
@@ -391,11 +397,11 @@ export function createCameraRig(camera, dom, world) {
   // ---------- cockpit ----------
   function headLook(dt, allowReturn) {
     hIdle += dt;
-    if (allowReturn && !dragging && hIdle > 3 && !lookBackOn) {
+    if (allowReturn && !dragging && hIdle > 3 && !lookBackOn && !held) {
       hYawT -= hYawT * damp(1.6, dt);
       hPitchT -= (hPitchT - (mode === 'cockpit' ? restPitch() : 0)) * damp(1.6, dt);
     }
-    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : hYawT;
+    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : mode === 'cockpit' && aside ? clamp(hYawT + aside, -HEAD_YAW_MAX, HEAD_YAW_MAX) : hYawT;
     const pGoal = lookBackOn ? 10 * DEG : hPitchT;
     const k = snap ? 1 : damp(lookBackOn || lookBackT > 0 ? 7 : 16, dt);
     hYaw += (yGoal - hYaw) * k;
@@ -793,6 +799,7 @@ export function createCameraRig(camera, dom, world) {
     if (m === 'flyby') flyValid = false;
     if (m === 'tower') { towerKey = null; towerFovMul = 1; spotValid = false; }
     shared.cameraSub = null;
+    held = false;      // (in another view a mission may turn it again)
     if (m === 'cockpit' || m === 'wing') { hYaw = hYawT = 0; hPitch = hPitchT = m === 'cockpit' ? restPitch() : 0; }
     if (m === 'chase') { cYaw = cYawT = 0; cPitch = cPitchT = 0; }
     introOn = false;
@@ -855,6 +862,7 @@ export function createCameraRig(camera, dom, world) {
     lookBack(on) {
       const now = performance.now();
       endIntro();   // (look back from behind the aircraft, not from the opening shot's angle)
+      if (held && on !== false) { held = false; cYawT = cPitchT = 0; hYawT = 0; }      // (straight back, not from where he had turned the view to)
       if (on === false) lookBackOn = false;
       else if (lookBackOn && now - (api._lbT || 0) > 250) lookBackOn = false;
       else lookBackOn = true;
@@ -863,6 +871,13 @@ export function createCameraRig(camera, dom, world) {
       shared.lookingBack = lookBackOn;
     },
     get lookingBack() { return lookBackOn; },
+    /** Chase and cockpit: the resting direction, rad to the left of the nose (an aircraft beside us in a mission); 0 = ahead. The caller
+     *  moves it gently. Once the player looks around himself, his is the view, and it stays until there is nothing to turn to (0). */
+    glance(yaw = 0) {
+      const y = Number.isFinite(yaw) ? yaw : 0;
+      if (!y) held = false; else if (dragging && !aside) held = true;      // (his finger was there first)
+      aside = held ? 0 : y;
+    },
     /** Snap the camera next frame (after a reset / teleport). */
     reset() { snap = true; havePrev = false; endIntro(); },
     /**

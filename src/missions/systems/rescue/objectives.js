@@ -1,0 +1,169 @@
+// The objective types of the rescue missions. Each keeps the interface of src/missions/objectives.js; the ones flown in a
+// hover carry type 'hover' and the ones on the ground type 'pad' in their def, so the marker, the beacon and the hover
+// readout of the runtime and the HUD serve them as they are. They read env.sys.rescue (index.js) while they run; without it
+// (catalogue tests) they can be made but do nothing.
+import { Objective, hoverCheck, createObjective } from '../../objectives.js';
+import { band, clamp, DEG } from '../../util.js';
+import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
+import { TANK } from './water.js';
+
+export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
+const litres = (v) => String(Math.round(v / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const pct = (v) => `%${Math.round(v * 100)}`;
+
+/** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
+class Fill extends Objective {
+  constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
+  zero() { this.t = 0; this.shown = -1; this.high = 0; }
+  start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
+  update(s) {
+    const R = this.env.sys && this.env.sys.rescue, k = R && R.tank;
+    if (!k) return;
+    R.current = this;
+    if (R.controlled) { this.done(0); return; }
+    const c = hoverCheck(this.def, s), wet = c.ok && R.overWater;
+    // (he waits over the water with the hose in the air: said after four seconds, then every fifteen)
+    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say('Alçal: hortum suya değmiyor'); } } else if (!c.hi) this.high = 0;
+    k.fill(s.dt, wet);
+    R.pumping = wet ? k.pump : 0;
+    if (c.h < this.def.r * 2) this.t += s.dt;
+    const l = Math.floor(k.litres / 50);
+    if (l !== this.shown) { this.shown = l; this.progress = `${litres(k.litres)} / ${litres(TANK.litres)} L`; }
+    if (k.full) {
+      R.dropped = null;
+      const ideal = TANK.litres / TANK.rate + TANK.spin, pts = Math.round(200 * band(this.t - ideal, 4, 45));
+      R.pumping = 0;
+      this.parts = [['Su alma', `${Math.round(this.t)} sn`, pts]];
+      this.say('Depo dolu: ateşe dön');
+      this.done(pts);
+    }
+  }
+}
+
+/** def: { last?: true } : the tank's water on the flames. The crew opens the doors at the best moment; the pilot may do it himself. */
+class Drop extends Objective {
+  constructor(def, env) { super(def, env); this.target = { x: 0, y: 0, z: 0 }; this.zero(); }
+  zero() { this.hit = -1; this.byHand = false; }
+  start() { super.start(); this.zero(); const R = this.env.sys && this.env.sys.rescue; if (R && R.run) this.look(R); }
+  look(R) { const p = R.entry; this.target.x = p.x; this.target.y = p.y; this.target.z = p.z; }
+  update(s) {
+    const R = this.env.sys && this.env.sys.rescue;
+    if (!R || !R.fire) return;
+    R.current = this;
+    if (R.controlled) { this.done(0); return; }
+    this.look(R);
+    if (!R.dropped || !R.dropped.landed) return;                        // (all of it has come down)
+    this.hit = R.dropped.gone; this.byHand = R.dropped.byHand; R.dropped = null;
+    const left = R.fire.strength, pts = Math.round(350 * clamp(this.hit / 0.5, 0, 1)) + (this.byHand && this.hit > 0.2 ? 50 : 0);
+    this.parts = [[this.byHand ? 'Atış (sen bıraktın)' : 'Atış', `${pct(this.hit)} söndü`, pts]];
+    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `toplam ${pct(Math.max(0, 1 - left))}`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
+    if (this.def.last) { this.fail(left > 1 ? 'Yangın büyüdü, ekipler devralıyor' : `Kalan ateş ${pct(left)}: yer ekipleri devralıyor`); return; }
+    this.say(this.hit > 0.12 ? `Güzel atış! Kalan ateş ${pct(left)}: su al` : this.hit > 0.03 ? `Kalan ateş ${pct(left)}: yeniden su al` : 'Su ateşi ıskaladı: yeniden su al');
+    this.done(pts);
+  }
+}
+
+/** def: { x, y, z, r, man: { x, z }, spot, found } : somebody within r of the last known place; seen from `spot` m when he is ahead */
+class Find extends Objective {
+  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 20, z: def.z }; this.zero(); }
+  zero() { this.seen = 0; this.t = 0; }
+  start() { super.start(); this.zero(); }
+  update(s) {
+    const d = this.def, R = this.env.sys && this.env.sys.rescue, dx = d.man.x - s.x, dz = d.man.z - s.z, L = Math.hypot(dx, dz);
+    if (R) R.current = this;
+    this.t += s.dt;
+    let off = Math.abs(Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off = 360 - off;
+    this.seen = L < d.spot * 0.4 || (L < d.spot && off < 50) ? this.seen + s.dt : 0;
+    if (this.seen < 0.8) return;
+    const pts = Math.round(200 * band(this.t, 60, 180));
+    this.parts = [['Arama', `${Math.round(this.t)} sn`, pts]];
+    this.say(d.found);
+    this.done(pts);
+  }
+}
+
+/** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
+class Hoist extends Objective {
+  constructor(def, env) {
+    super({ ty: 4, open: true, ...def, type: 'hover' }, env);
+    this.target = { x: def.x, y: def.y + 4, z: def.z };
+    this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
+    this.winch = createWinch(def); this.zero();
+  }
+  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; }
+  start() { super.start(); this.zero(); this.progress = ''; }
+  update(s) {
+    const c = hoverCheck(this.def, s), w = this.winch, R = this.env.sys && this.env.sys.rescue;
+    if (R) R.current = this;
+    if (c.ok) { this.sum += c.h * s.dt; this.n += s.dt; }
+    if (w.state !== 'idle') this.t += s.dt;
+    const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22);
+    if (w.state === 'back' && had !== 'back') this.say('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel');
+    const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
+    if (w.state === this.said && m === this.saidM) { if (w.state !== 'in') return; } this.said = w.state; this.saidM = m;   // (a new text only when it changes)
+    const word = w.state === 'idle' ? '' : w.state === 'down' ? `İniyor · ${m} m` : w.state === 'back' ? 'Vinç toplanıyor' : w.state === 'work' ? 'Hazırlıyor' : w.state === 'up' ? `Çekiliyor · ${m} m` : 'İçeride';
+    if (word !== this.word) { this.word = word; this.progress = word; }
+    if (w.state === 'in') {
+      const avg = this.n > 0 ? this.sum / this.n : this.def.r, a = Math.round(300 * band(avg, 1.5, this.def.r)), b = Math.round(200 * band(this.t, this.def.goodT ?? 40, (this.def.goodT ?? 40) * 2.2));
+      this.parts = [['Askıda durma', `ortalama ${avg.toFixed(1).replace('.', ',')} m sapma`, a], ['Vinç', `${Math.round(this.t)} sn`, b]];
+      if (R) R.take(1);
+      this.say(this.def.inMsg || 'İçeride! Dönüşe geç');
+      this.done(a + b);
+    }
+  }
+  onLanding() { if (this.winch.state === 'idle') this.say('Buraya inme: üstünde asılı dur, vinçle alacağız'); }
+}
+
+/** def: { x, y, z, r, dist, speed, load, inMsg } : land near them; they come aboard */
+class Board extends Objective {
+  constructor(def, env) {
+    super({ open: true, ...def, type: 'pad' }, env);
+    this.target = { x: def.x, y: def.y + 2, z: def.z };
+    this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
+    this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });
+    this.zero();
+  }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; }
+  start() {
+    super.start(); this.zero(); this.progress = '';
+    if (this.env.groundAt) this.def.y = this.env.groundAt(this.def.x, this.def.z);   // (on a plain the daily place lies a metre or two higher or lower)
+    if (this.hold) this.hold.y = this.def.y; this.target.y = this.def.y + 2;
+  }
+  onLanding(card, td) {
+    const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
+    if (dist > d.r) { this.near = false; this.say(`${Math.round(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
+    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
+    if (!this.card || card.points < this.card.points) this.card = card;     // (a hop costs what the worst touchdown cost)
+    this.near = true; this.off = dist;
+  }
+  update(s) {
+    const b = this.come, R = this.env.sys && this.env.sys.rescue;
+    if (R) R.current = this;
+    const down = this.near && s.onGround && s.gs < 1.5 && Math.hypot(s.x - this.def.x, s.z - this.def.z) < this.def.r + 6;
+    b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
+    const word = b.state === 'wait' ? '' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
+    if (word !== this.word) { this.word = word; this.progress = word; }
+    if (b.state === 'come' && !this.told) { this.told = true; this.say(`${this.def.comeText || 'Geliyorlar'}: yerde kal`); }
+    if (b.state === 'in') {
+      const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
+      if (R) R.take(this.def.people ?? 1);
+      this.parts = [['Yanlarına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
+      this.say(this.def.inMsg || 'İçeride! Kalk');
+      this.done(pl + pa);
+    }
+  }
+}
+
+const Pad = createObjective({ type: 'pad', x: 0, y: 0, z: 0, r: 1 }, {}).constructor;
+/** def: { x, y, z, r } : the runtime's pad landing, with the crew's help over the last metres */
+class Deliver extends Pad {
+  constructor(def, env) { super({ ...def, type: 'pad' }, env); this.hold = { x: def.x, y: def.y, z: def.z, h: 9, engage: 45, side: true, slack: def.r * 0.3 }; }
+  update(s) { const R = this.env.sys && this.env.sys.rescue; if (R) R.current = this; super.update(s); }
+  done(pts) { const R = this.env.sys && this.env.sys.rescue; if (R) R.play('job-done'); super.done(pts); }
+}
+
+export const objectives = { find: Find, fill: Fill, drop: Drop, hoist: Hoist, board: Board, deliver: Deliver };
+export const objectiveMax = {
+  find: () => 200, fill: () => 200, drop: () => 350 + 50 + 400, hoist: () => 500, board: (d, sc) => (sc && sc.landing != null ? sc.landing : 3) * 100 + 200,
+  deliver: (d, sc) => 400 + (sc && sc.landing != null ? sc.landing : 8) * 100,
+};

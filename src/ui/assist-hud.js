@@ -615,9 +615,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // keep the keyboard for flying: the buttons never keep the focus
   root.addEventListener('pointerup', () => { if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); });
 
+  let appVia = '';      // how the approach was asked for: 'button' | 'gear'
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
+      const gear = e.via === 'gear' || (e.off && appVia === 'gear'); appVia = e.via || '';
+      if (gear && globalThis.__game?.mission?.objective?.noLanding) return;      // (wheels lowered as a signal, or by mistake: the mission calls the landing off at once)
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
@@ -675,14 +678,15 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       const y = rw.elevation + along * rw.gsTan;            // the end's glide path (3° unless its data says otherwise)
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
-      let seg = '', ok = true;
+      let seg = '', ok = true, seen = false;
       for (let c = 0; c < 5; c++) {
         const sx = c === 1 || c === 2 ? 1 : -1, sy = c === 2 || c === 3 ? 1 : -1;
         P.set(x + -rw.dz * hw * sx, y + hh * sy, z + rw.dx * hw * sx).project(cam);
         if (P.z > 1 || P.z < (cam.reversedDepth ? 0 : -1)) { ok = false; break; }   // (?depth=rz: NDC z 1 at near, 0 at far)
         pts[c * 2] = (P.x * 0.5 + 0.5) * W; pts[c * 2 + 1] = (-P.y * 0.5 + 0.5) * H;
+        if (Math.abs(P.x) < 1 && Math.abs(P.y) < 1) seen = true;
       }
-      if (!ok) continue;
+      if (!ok || !seen) continue;   // (the gate being flown through has every corner off screen: its edge was a line across it)
       for (let c = 0; c < 5; c++) seg += `${c ? 'L' : 'M'}${pts[c * 2].toFixed(0)} ${pts[c * 2 + 1].toFixed(0)}`;
       d += seg;
       n++;
@@ -791,7 +795,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    // A commemorative flight invites to nothing.
+    const still = !!currentMission()?.tribute;
+    const showBtn = !ap && !still && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
     if (target !== routeTarget) {
@@ -802,7 +808,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target) cueId = ''; }
+    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
     if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';

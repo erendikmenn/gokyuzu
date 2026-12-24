@@ -24,7 +24,7 @@
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
 //            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), early? (say so when near enough but too low / too high for the circle to begin), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -39,8 +39,9 @@ export { scoreDitch };
 
 const fmtFt = (m) => String(Math.round(m / FT / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-/** Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
-function crossPlane(s, cx, cz, nx, nz, out) {
+/** (exported for the mission systems' objective types, src/missions/systems/index.js)
+ *  Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
+export function crossPlane(s, cx, cz, nx, nz, out) {
   if (s.first) return null;
   const d0 = (s.px - cx) * nx + (s.pz - cz) * nz, d1 = (s.x - cx) * nx + (s.z - cz) * nz;
   if ((d0 < 0) === (d1 < 0) || d0 === d1) return null;
@@ -50,7 +51,7 @@ function crossPlane(s, cx, cz, nx, nz, out) {
   return out;
 }
 
-class Objective {
+export class Objective {
   constructor(def, env) {
     this.def = def; this.env = env; this.label = def.label || '';
     this.status = 'active'; this.failReason = ''; this.points = 0; this.parts = []; this.progress = ''; this.message = null;
@@ -205,7 +206,7 @@ class Gates extends Objective {
         this.parts.push(['Alçak kalma', this.above < 0.05 ? `hep ${fmtFt(this.ceil)} ft altında` : `${this.above.toFixed(1).replace('.', ',')} sn yüksekte`, lp]);
         pts += lp;
       }
-      this.say(this.def.shape === 'ring' ? 'Son halka!' : 'Son kapı!');
+      this.say(this.def.shape === 'ring' ? (n > 1 ? 'Son halka!' : 'Halkadan geçtin!') : 'Son kapı!');
       this.done(pts);
       return;
     }
@@ -336,14 +337,17 @@ class Orbit extends Objective {
       }
       this.outT = 0;
       this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
+    } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
+      this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
+      this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
     } else if (this.began) {
       if (this.inside && this.warnT <= 0) {
         this.warnT = 3;
-        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? 'Çok uzaklaştın: kuleye yaklaş' : 'Çok yakın: çemberi genişlet');
+        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? `Çok uzaklaştın: ${d.near || 'kuleye yaklaş'}` : 'Çok yakın: çemberi genişlet');
       }
       this.outT += s.dt;
       if (this.outT > (d.grace ?? 8) && this.swept > 0) {
-        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.sumR = 0; this.sumY = 0; this.n = 0;
+        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.warnT = 4; this.sumR = 0; this.sumY = 0; this.n = 0;
         this.say('Çemberden çıktın: tur baştan başlıyor');
       }
     }
@@ -355,7 +359,7 @@ class Orbit extends Objective {
     if (idx !== this.lastIdx) { this.lastIdx = idx; this.aim(); }
     if (this.swept >= this.deg) {
       const t = this.n || 1;
-      const rAcc = 1 - clamp((this.sumR / t) / ((d.rmax - d.rmin) / 2), 0, 1);
+      const rAcc = 1 - clamp((this.sumR / t) / (d.rTol ?? (d.rmax - d.rmin) / 2), 0, 1);
       const yAcc = 1 - clamp((this.sumY / t) / ((d.ymax - d.ymin) / 2), 0, 1);
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;
       const pr = Math.round(400 * rAcc), py = Math.round(200 * yAcc), pc = Math.round(200 * clean);
@@ -520,8 +524,9 @@ function landingRows(c) {
 
 const TYPES = { altitude: Altitude, bridge: Bridge, gates: Gates, hover: Hover, pad: Pad, land: Land, ditch: Ditch, orbit: Orbit, goaround: GoAround };
 
-export function createObjective(def, env) {
-  const T = TYPES[def.type];
+/** extra: { type: class extends Objective }, the objective types of the mission's systems (src/missions/systems/index.js). */
+export function createObjective(def, env, extra = null) {
+  const T = TYPES[def.type] || (extra && extra[def.type]);
   if (!T) throw new Error(`unknown objective type ${def.type}`);
   return new T(def, env);
 }

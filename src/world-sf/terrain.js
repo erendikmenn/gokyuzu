@@ -259,7 +259,7 @@ export async function createTerrain(ctx) {
   terrainMaterialState.sea = sea;
   const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
-  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? SNOW_LINE : 0;
+  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' ? ctx.air?.snowLine ?? (handheld ? 0 : SNOW_LINE) : 0;   // (a winter mission's line, on phones too)
   let seaZ = NaN, seaX = 0;
   const colourSea = (z, x) => {
     if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
@@ -1022,9 +1022,22 @@ export async function createTerrain(ctx) {
   const pinIdx = ctx.packs && ctx.packs.terrain && ctx.packs.terrain.pins && ctx.assets ? ctx.assets + ctx.packs.terrain.pins : null;
   let pinGroups = null;
   const pinDir = pinIdx ? pinIdx.slice(0, pinIdx.lastIndexOf('/') + 1) : '';
+  // The cells of an inset (İstanbul's on the map of Türkiye) begin at the inset's own root: the larger tiles above it are in none
+  // of them. A height is looked up from the root down to the first tile without one, so until those came with their pictures its
+  // airports stood on the ground of a 260 km tile, up to 39 m off, and an aircraft set down on it was not lifted when they did.
+  const insetRoot = inset ? nodes.get(key(inset.level, inset.i, inset.j)) : null;
+  const inInset = (b) => !!b && !!insetRoot && b[0] >= insetRoot.x0 && b[0] < insetRoot.x0 + insetRoot.size && b[1] >= insetRoot.z0 && b[1] < insetRoot.z0 + insetRoot.size;
+  const parents = (n) => (n.parent ? [n.parent, ...parents(n.parent)] : []);
+  let above = null;
+  const pinAbove = () => (above ||= Promise.all(parents(insetRoot).map(async (n) => {
+    try { if (!n.heights) { const buf = await fetchHeights(n); if (!n.heights) decodeHeights(n, buf); } n.pinned = true; } catch (e) {
+      if (isNetworkError(e)) { above = null; throw e; }   // (asked for again with the cell)
+      reportLoadFailure('terrain', `height tile ${n.L}/${n.i}_${n.j}`, e);
+    }
+  })));
   async function loadPinGroup(g) {
     g.state = 'loading';
-    try { pinned += await loadPinPack(pinDir + g.file); g.state = 'done'; } catch (e) {
+    try { pinned += (await Promise.all([loadPinPack(pinDir + g.file), inInset(g.box) && pinAbove()]))[0]; g.state = 'done'; } catch (e) {
       g.error = e;
       g.state = isNetworkError(e) ? 'retry' : 'failed'; g.retryAt = performance.now() + retryDelay(++g.fails);
       reportLoadFailure('terrain', `pinned heights ${g.key}`, e);

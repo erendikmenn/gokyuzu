@@ -26,6 +26,7 @@ import { drawRoute, drawAircraft, drawTrail, fmtFt } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
+import { landedFields, countFields } from '../retention/airfields.js';
 
 const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
@@ -267,7 +268,7 @@ export function createNavMap({ hud, route }) {
   const title = el('div', 'gkn-title', head);
   title.innerHTML = ICON.map;
   title.append('Harita');
-  el('small', null, title, 'rota planlama');
+  const note = el('small', null, title, 'rota planlama');
   const strip = el('div', 'gkn-strip', head);
   const cell = (label, cls) => { const c = el('span', cls, strip); el('i', null, c, label); return el('b', null, c, '—'); };
   const sIas = cell('HIZ KT'), sAlt = cell('İRTİFA FT'), sHdg = cell('BAŞ'), sGs = cell('YER HIZI');
@@ -1046,14 +1047,21 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
-    // airports
+    // airports; "81 meydan" on the Türkiye map: ✓ for those landed on (a dot where the name has no room), counted in the title
+    const landed = activeMap().id === 'tr' ? landedFields() : null, been = landed ? countFields({ airports: apts }, landed) : 0;
+    setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
+    note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
     for (const a of apts) {
       const c = a.center; if (!c) continue;
       const x = X(c.x), y = Y(c.z);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
       const info = AIRPORTS[a.icao];
       const off = 26 + Math.min(s * 900, 60);
-      label(info ? info.code : a.icao, x, y - off, '#5cf2c8', `800 13px ${MONO}`, 'center');
+      const done = !!landed?.[a.icao];
+      if (!label((info ? info.code : a.icao) + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, 'center') && done) {
+        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#5cf2c8'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
+      }
       if (s > 0.035 && info) label(info.name, x, y - off + 15, 'rgba(160,250,222,0.75)', `650 11px ${SANS}`, 'center');
     }
     // landmarks

@@ -1,0 +1,173 @@
+// The rescue missions of the Türkiye map (src/missions/tr/rescue.js, src/missions/systems/rescue/), flown from "Başla" to the
+// result card with the real helicopter model over the shipped ground: a good pilot, and beginners with late hands on a keyboard.
+// Run: node tests/missions-tr-kurtarma.test.mjs [id]
+import { trWorld, flyMission, missing, brief } from './tr-mission-flight.mjs';
+import { heliPilot } from './tr-heli-pilot.mjs';
+import { buildMission, missionById } from '../src/missions/tr/catalog.js';
+import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
+import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
+import { createMarkers } from '../src/world-sf/markers.js';
+import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
+import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
+import * as THREE from 'three';
+
+if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
+const only = process.argv[2];
+let bad = 0, ran = 0;
+const check = (name, ok, detail = '') => { ran++; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
+const DT = 1 / 60, IDS = ['tr-orman-yangini', 'tr-ege-arama', 'tr-erciyes-dagci', 'tr-kar-koyu', 'tr-kaza-kirim'];
+const BEGINNER = { lag: 0.35, keys: true, late: 1.7, wander: 5, think: 1.6, kt: 75, noise: 0.25 };
+const day = (i) => new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10).replace(/-/g, '');
+const world = trWorld({ fields: ['LTBS', 'LTCI', 'LTAN'] }), H = world.getGroundHeight;
+
+// ---- fire, water, hoist: the numbers behind them
+if (!only) {
+  const site = missionById('tr-orman-yangini'), M = buildMission(site.id).rescue.fire;
+  const burn = (wind, s = 240) => { const f = createFire({ ...M, groundAt: H, windFromDeg: 168, windKt: wind }), v = Array.from(f.v); for (let t = 0; t < s; t += DT) f.update(DT); let up = 0; for (let i = 0; i < f.n; i++) up += f.v[i] - v[i]; return { f, up: up / f.n }; };
+  const calm = burn(0), windy = burn(16);
+  check('the fire climbs the slope, faster with the wind behind it', calm.up > 4 && windy.up > calm.up * 1.5 && windy.up < 120, `${calm.up.toFixed(0)} m and ${windy.up.toFixed(0)} m in four minutes`);
+  { // finer ground comes after the start: on the card (the clock stands) and in the flight; the flames are drawn between two cells, a burning one and its dark neighbour
+    let h = 130; const g = createFire({ x: 0, z: 0, up: 0, length: 200, groundAt: () => h, windFromDeg: 180, windKt: 8 }), off = () => Math.max(...Array.from(g.y, (y) => Math.abs(y - h)));
+    h = 85; for (let k = 0; k < 30; k++) g.settle?.(4); const card = off(); h = 60; for (let k = 0; k < 30; k++) { g.update(DT); g.settle?.(4); }
+    check('no flame hangs in the air when finer ground comes', card < 0.2 && off() < 0.2, `${card.toFixed(1)} m on the card, ${off().toFixed(1)} m in the flight`); }
+  check('left alone it grows', calm.f.strength > 1.03 && calm.f.strength < 1.6, calm.f.strength.toFixed(2));
+  const f = createFire({ ...M, groundAt: H, windFromDeg: 225, windKt: 0 }), r = { a: {}, b: {}, mid: {} }; f.run(TANK.swath, r);
+  const L = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), ux = (r.b.x - r.a.x) / L, uz = (r.b.z - r.a.z) / L, v = 34, drop = (h, side, l = TANK.litres) => createFootprint().set(r.a.x - ux * 37 - uz * side, r.a.z - uz * 37 + ux * side, h, ux * v, uz * v, 0, 0, l, TANK.swath / v);
+  const d = (h, s) => f.wouldDouse(drop(h, s));
+  check('a drop along the front works best low and in the middle', d(40, 0) > 0.35 && d(40, 0) > d(40, 25) * 1.5 && d(40, 0) > d(120, 0) * 1.3, [d(40, 0), d(40, 25), d(120, 0)].map((x) => x.toFixed(2)).join(' '));
+  const foot = drop(40, 0); let sum = 0; for (let a = -80; a <= 260; a += 4) for (let b = -70; b <= 70; b += 4) sum += foot.depth(r.a.x + ux * a - uz * b, r.a.z + uz * a + ux * b) * 16;
+  check('the water on the ground is the water in the tank', Math.abs(sum / TANK.litres - 1) < 0.12, `${sum.toFixed(0)} of ${TANK.litres} l`);
+  check('one drop never ends it, three good ones do', d(40, 0) < 0.55, d(40, 0).toFixed(2));
+  const tank = createTank(); let t = 0; tank.reset(0); for (; !tank.full && t < 100; t += DT) tank.fill(DT, true);
+  check('the snorkel fills 2,500 l in about half a minute (the full 1,000 gal tank in 40-45 s)', t > 26 && t < 32 && 3785 / TANK.rate > 40 && 3785 / TANK.rate < 45, `${t.toFixed(1)} s`);
+  check('water falls faster from low', fallTime(20) < fallTime(40) && fallTime(40) > 2.8 && fallTime(40) < 4);
+  const w = createWinch({ y: 0, work: 7 }), timed = (up) => { let s = 0; w.reset(); for (; w.state !== 'in' && s < 200; s += DT) w.update(DT, true, up + HOIST.y); return s; }, a = timed(10), b = timed(20);
+  check('the hoist: half a minute from 10 m, longer from higher up', a > 22 && a < 45 && b > a + 12, `${a.toFixed(0)} s, ${b.toFixed(0)} s`);
+}
+
+// ---- what once went wrong
+if (!only) {
+  const M = buildMission('tr-orman-yangini').rescue.fire, grown = (kt, from) => { const f = createFire({ ...M, groundAt: H, windFromDeg: from, windKt: kt }); for (let t = 0; t < 300; t += DT) f.update(DT); return f.strength; };
+  check('more wind, more fire, from wherever it blows', grown(20, 168) > grown(4, 168) + 0.01 && grown(20, 258) > grown(4, 258) + 0.01, [grown(4, 168), grown(20, 168), grown(20, 258)].map((x) => x.toFixed(3)).join(' '));
+  const w = createWinch({ y: 0, work: 7 }), run = (s, ok, gone, up = 13) => { for (let t = 0; t < s; t += DT) w.update(DT, ok, up + HOIST.y, gone); };
+  run(14, true, false); const there = w.state; run(0.1, false, true, 60); const leaving = w.state, L = w.len; run(30, false, true, 60); const home = w.state; run(60, true, false); check('the helicopter leaves: the winchman is taken in, and it begins again when it is back', there === 'work' && leaving === 'back' && L < 14 && home === 'idle' && w.state === 'in', `${there}, ${leaving}, ${home}, ${w.state}`);
+  const scene = new THREE.Scene(), mk = createMarkers(scene), hill = (x, z) => 100 + x * 0.2 - z * 0.1; let pad = null; const off = () => { const P = pad.geometry.attributes.position; let most = 0; for (let i = 0; i < 98; i++) { const x = pad.position.x + P.getX(i) * pad.scale.x, z = pad.position.z + P.getZ(i) * pad.scale.x; most = Math.max(most, Math.abs(pad.position.y + P.getY(i) * pad.scale.y - hill(x, z) - 0.35)); } return most; };
+  mk.setPad({ x: 10, y: 102, z: 20, r: 35, open: true, groundAt: hill }); scene.traverse((o) => { if (o.isMesh && o.visible && o.scale.x === 35) pad = o; }); const lies = off(); let up = 0; mk.setPad({ x: 10, y: 102, z: 20, r: 35, open: true, groundAt: (x, z) => hill(x, z) - up }); up = 3; for (let i = 0; i < 60; i++) mk.update(DT); up = 0; const late = off() - 3; mk.setPad({ x: 10, y: 102, z: 20, r: 35 });
+  check('the ring lies on the slope, also when finer ground comes later; the plain one stays flat', lies < 1e-3 && Math.abs(late) < 0.11 && Array.from({ length: 98 }, (_, i) => pad.geometry.attributes.position.getY(i)).every((y) => Math.abs(y) < 1e-6), lies.toFixed(4)); mk.dispose();
+  for (let k = 0; k < 40; k++) { const m = buildMission('tr-orman-yangini', k ? day(k) : null), to = m.weather.windFromDeg + 180; if (Math.cos((to - m.rescue.fire.up) * Math.PI / 180) < 0.5) { check('the wind drives the fire up the slope, as the card says', false, `${m.weather.windFromDeg}`); break; } if (k === 39) check('the wind drives the fire up the slope, as the card says', true); }
+  let kept = 0; await flyMission('tr-orman-yangini', { world, secs: 3, pilot: (f, inp, rt, t) => { const R = rt.systems.rescue; if (t > 1 && !kept) { R.drop(); R.update(0, {}, 'brief'); kept = R.wantDrop ? -1 : 1; } if (t > 1 && R.tank.dropping) kept = -2; } });
+  check('the water key on the card or in a pause drops nothing', kept === 1, `${kept}`);
+}
+
+// ---- the places
+if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
+  const m = buildMission(id, k ? day(k) : null), faults = [];
+  for (const o of m.objectives) {
+    if (o.type === 'fill' && !(world.isWater(o.x, o.z) && world.isWater(o.x + 70, o.z) && world.isWater(o.x - 70, o.z) && world.isWater(o.x, o.z + 70) && world.isWater(o.x, o.z - 70))) faults.push('fill not over open water');
+    if (o.type === 'hoist' && Math.abs(H(o.x, o.z) - o.y) > 1.5 && !(o.y === 0 && world.isWater(o.x, o.z))) faults.push(`hoist ${H(o.x, o.z).toFixed(1)}`);
+    if (o.type === 'board' || o.type === 'deliver') {
+      let lo = 1e9, hi = -1e9, top = 0; for (let a = 0; a < 24; a++) for (const q of [0, 5, 10, 15]) { const x = o.x + Math.cos(a / 12 * Math.PI) * q, z = o.z + Math.sin(a / 12 * Math.PI) * q, y = H(x, z), s = world.getObstacleSpan(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); if (s.top > y + 0.5) top++; }
+      if (hi - lo > 3.2 || top || Math.abs(H(o.x, o.z) - o.y) > 1.6) faults.push(`${o.label}: ${(hi - lo).toFixed(1)} m uneven, ${top} obstacles, ground ${H(o.x, o.z).toFixed(1)} for ${o.y}`);
+    }
+  }
+  const s = m.start; if (s.alt - H(s.x, s.z) < 40) faults.push(`starts ${(s.alt - H(s.x, s.z)).toFixed(0)} m over the ground`);
+  if (faults.length || k === 19) check(`${id}: level, free places and open water${k === 19 ? ' on 20 days' : ` (${day(k)})`}`, !faults.length, faults.join(' · '));
+  if (faults.length) break;
+}
+
+// ---- the pictures, without a card: everything they move stays where it should, all the way through a flight
+/** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
+async function pictures() {
+  const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
+  const seen = { work: 9e9, sling: 9e9, load: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
+  scene.add(rig);
+  let v = null, prev = 0; const cam = { position: new THREE.Vector3() };
+  const watch = (f, rt, t) => {
+    const sys = rt.systems.rescue, p = f.position, q = f.quaternion, s = { x: p.x, y: p.y, z: p.z, agl: p.y - H(p.x, p.z), gs: Math.hypot(f.velocity.x, f.velocity.z), onGround: f.onGround, hdg: f.heading, dt: DT };
+    rig.position.copy(p); rig.quaternion.copy(q); cam.position.copy(p);
+    if (!v) { v = createPeopleView({ sys, spec: rt.mission.rescue, mission: rt.mission, env: { groundAt: H }, scene, camera: cam, state: { rig: { object: rig } }, quality: {}, touch: false, world, flight: () => f }, materials()); v.reset(); rig.traverse(() => seen.parts++); }
+    const cur = sys.current && sys.current.status === 'active' ? sys.current : null, t0 = performance.now();
+    v.update(DT, s, rt.phase, cur, s.agl < 30 && s.gs < 20 ? 0.8 : 0); seen.ms += performance.now() - t0; seen.n++;
+    if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
+    scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
+    const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
+    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
+    if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'rescue_climber', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
+    if (cur && cur.come && cur.come.state === 'load' && at(rt.mission.rescue.scene.kind === 'plain' ? 'rescue_pilot' : 'stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
+  };
+  return { watch, seen };
+}
+
+if (!only || only === 'tr-orman-yangini') {
+  // the fire's picture follows the fire: burnt pines behind it, no puffs from a dead front, water that lands where the packet does
+  const { create } = await import('../src/missions/systems/rescue/index.js'), { createRescueView } = await import('../src/missions/systems/rescue/view.js');
+  const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, tree = new THREE.Group(), env = { groundAt: H, sys: {} };
+  const pine = new THREE.Mesh(new THREE.ConeGeometry(3, 18, 5).translate(0, 9, 0), new THREE.MeshStandardMaterial()); pine.name = 'pine_lod1'; tree.add(pine); scene.add(rig);
+  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
+  const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue, loader: { loadGLTF: async () => ({ scene: tree }) } });
+  sys.reset(); view.reset();
+  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (o.name === 'fire_pine' && o.visible) m.push(o); }); return m; };
+  const d0 = dark(); let ms = 0, most = 0, n = 0;
+  for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
+  check('pines stand on the slope and burn behind the front', wood().length > 700 && d0 > 60 && dark() > d0 + 25 && dark() < wood().length * 0.6, `${wood().length} pines, ${d0} black at the start, ${dark()} two minutes later`);
+  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = m.filter((o) => !/trunk|bark/i.test(o.material.name)).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once, few triangles', n >= wood().length && tris < 90000, `${n} crowns, ${Math.round(tris / 1000)} thousand triangles`); }
+  check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);
+  for (let i = 0; i < 24; i++) view.sheet(s, 20, 5, 0, 100, 3); for (let i = 0; i < 10; i++) view.steam({ x: F.x + i, z: F.z, sig: 8 });
+  view.update(DT, s, 'run', null); let nan = 0; scene.traverse((q) => { const g = q.geometry; if (g) for (const k in g.attributes) { const a = g.attributes[k].array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) nan++; } });
+  check('no number is lost on the way to the card', nan === 0, `${nan}`);
+}
+
+/** What a flight asks of the sound system. → watch(f, rt, t) and what it heard */
+function ears() {
+  const heard = { once: {}, on: {}, calls: 0, secs: 0 }; let set = false;
+  const watch = (f, rt, t) => {
+    heard.secs = t; if (set) return; set = true; const y = rt.systems.sound, play = y.play, loop = y.loop;
+    y.play = (id, o) => { heard.once[id] = (heard.once[id] || 0) + 1; heard.calls++; play.call(y, id, o); };
+    y.loop = (id, k, o) => { heard.on[id] = Math.max(heard.on[id] || 0, k); (heard.now ||= {})[id] = k; heard.calls++; loop.call(y, id, k, o); };
+  };
+  return { watch, heard };
+}
+const NOISE = {
+  'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
+  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-kaza-kirim': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
+};
+
+// ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
+for (const [id, what] of [['tr-orman-yangini', 'the tank empty'], ['tr-ege-arama', 'one aboard']]) {
+  if (only && only !== id) continue;
+  let start = 0, before = 0;
+  const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
+    const R = rt.systems.rescue; if (!start) start = f.mass;
+    if (t > 1 && !before) { if (R.tank && R.tank.litres > 0) R.drop(); else { if (!R.tank) R.take(1); before = -1; } }
+    if (before) { before = f.mass; inp.pitch = -1; inp.throttle = 0; }
+  } });
+  const base = buildMission(id).rescue.base; r.rt.update(0); const after = r.f.mass; r.rt.resetFlight(); const again = r.f.mass, R = r.rt.systems.rescue;
+  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg`);
+}
+
+// ---- the flights
+for (const id of IDS) {
+  if (only && only !== id) continue;
+  const m = buildMission(id);
+  const pic = id === 'tr-orman-yangini' ? null : await pictures();
+  const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
+  const good = await flyMission(id, { world, pilot(f, inp, rt, t) { ear.watch(f, rt, t); hands(f, inp, rt, t); }, assist: true, secs: 700, watch: pic && pic.watch });
+  check(`${id}: a good pilot`, good.result.ok && good.result.stars >= 2 && good.result.time < 400 && m.limit > good.result.time * 1.3, brief(good));
+  const bare = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: false, secs: 700 });
+  check(`${id}: the same pilot without the assisted flight`, bare.result.ok && bare.result.stars >= 2, brief(bare));
+  if (pic) {
+    const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
+    check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);
+    check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
+  }
+  const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');
+  check(`${id}: is heard`, !silent.length && !late.length && !stuck.length && E.once['job-done'] === 1 && E.calls / E.secs < 6, `${E.calls} calls in ${Math.round(E.secs)} s${silent.length ? `; never: ${silent}` : ''}${late.length ? `; not loaded: ${late}` : ''}${stuck.length ? `; still on at the end: ${stuck}` : ''}`);
+  let won = 0; const times = [], why = [];
+  for (let i = 0; i < 9; i++) {
+    const r = await flyMission(id, { world, day: i ? day(i * 7) : null, pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 760 });
+    if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
+  }
+  check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
+}
+console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
+process.exit(bad ? 1 : 0);

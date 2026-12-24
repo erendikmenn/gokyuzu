@@ -25,9 +25,10 @@ export async function createEnvironment(ctx) {
   // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
-  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0);
-  const sunElDeg = num('sunEl', night ? -10 : look.golden ? 9 : 20);
-  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', look.golden ? 312 : 255) * D2R;
+  const own = ctx.sun || {};   // a mission's own sun ({ el, az } in degrees: sunrise over Nemrut)
+  const look = chooseDaylight(q, ctx.air ? 'staging' : stagingTarget(), night || num('sunEl', own.el ?? 20) <= 0);   // (a mission's winter air is made for the day look: without it no snow lies, and haze is brown)
+  const sunElDeg = num('sunEl', night ? -10 : own.el ?? (look.golden ? 9 : 20));
+  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', own.az ?? (look.golden ? 312 : 255)) * D2R;
   ctx.daylight = look.enabled;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
   // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
@@ -36,7 +37,7 @@ export async function createEnvironment(ctx) {
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
-  const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
+  const haze = num('haze', ctx.air?.haze ?? (look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85));   // (ctx.air: a mission's own air and snow, { haze, snowLine })
   const useBank = wantsFogBank(q, look.enabled || nightK > 0);
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
