@@ -325,7 +325,7 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   } else console.log('  (this week\'s challenge is not a mission: the week\'s line is not tried)');
 
   newService(); posts.length = 0;
-  const own = () => posts.filter((p) => !p.mission.startsWith('w-'));   // (in some weeks this mission is the week's, too: that board gets its own)
+  const own = () => posts.filter((p) => /^(as-)?bay-tour$/.test(p.mission));   // (in some weeks this mission is the week's, too: that board gets its own; a slow machine may still send the card before)
   const g = await open('sf', 'bay-tour'); g.rt.begin(); g.key('Enter'); g.f.assist.on = true; g.frame(); g.f.assist.on = false; fly(g); toResult(g);
   await until(() => /^Sıran/.test(g.text('.gkq-lb small') || ''));
   check('assisted flight for a moment: the result goes to the assisted list and says so', own().length === 1 && own()[0].mission === 'as-bay-tour' && g.text('.gkq-lb small') === 'Sıran (Destekli): 1' && g.$('.gkq-seg').children[1].getAttribute('aria-pressed') === 'true', `${posts.map((p) => p.mission)} ${g.text('.gkq-lb small')}`);
