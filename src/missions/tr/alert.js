@@ -41,7 +41,7 @@ export const MISSIONS = [
           { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, good: 62, bad: 82, name: 'Temasın yerine varış', call: true, empty: true, label: 'Temasın yerine tırman' },
           { type: 'air-join', id: 'kol', t: 5, end: true, label: 'Önce kolu bekle: düz uç' },
         ],
-        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2036],
+        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2020],
       };
     },
     daily: (r) => ({ rw: r() < 0.6 ? '36' : '18', brg: Math.round(-40 + r() * 80) }),
