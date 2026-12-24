@@ -14,7 +14,7 @@
 // republish right after a step can reuse the slot being read): it reads again. The reader keeps its own previous copy
 // for interpolation (both slots can hold the same tick after an event republish).
 // No allocation per call once the shapes are known (a shape is rebuilt when an object's keys or their order change).
-import { H, SLOT, DERIVED, DERIVED_ONCE } from './schema.js';
+import { H, SLOT, DERIVED, DERIVED_ONCE, loadIndex, storeIndex } from './schema.js';
 
 export function createPublisher(L, f64, { strings, refs }) {
   const G = L.groups;
@@ -151,7 +151,7 @@ export function createPublisher(L, f64, { strings, refs }) {
 
   /** Fill the inactive slot from the model (and the VisualState when given), then flip the active index. */
   function publish(m, vis, tick, time) {
-    const active = Atomics.load(i32, 0), next = active ^ 1;
+    const active = loadIndex(i32, 0), next = active ^ 1;
     const base = L.slotBase[next], prev = L.slotBase[active];
     f64[base + SLOT.seq] = -1;   // being written (see the slot protocol above)
     const end = visIdx >= 0 ? visIdx : G.length;
@@ -172,7 +172,7 @@ export function createPublisher(L, f64, { strings, refs }) {
     f64[base + SLOT.shapeSeq] = shapeSeq;
     f64[base + SLOT.seq] = seq;
     f64[H.writes] = seq;
-    Atomics.store(i32, 0, next);   // the only active index (the reader loads it with Atomics.load)
+    storeIndex(i32, 0, next);   // the only active index (the reader loads it with Atomics.load)
     return seq;
   }
 
