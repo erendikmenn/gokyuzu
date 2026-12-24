@@ -49,7 +49,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Deniz meltemi ${p.windKt} kt`,
   },
   {
-    id: 'tr-ege-arama', title: 'Ege\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
+    id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
     brief: 'Dalaman açıklarında bir tekne battı; can salında bir kişi bekliyor. Son bilinen yere uç, turuncu dumanı ara. Salın üstünde asılı kal: kurtarıcı vinçle inecek.',
     goal: 'Kazazedeyi bul, vinçle al, Dalaman\'a götür.',
     params: { brg: 205, off: 420, windKt: 8, windFromDeg: 300 },
