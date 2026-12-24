@@ -120,25 +120,25 @@ const FAILURE_RULES = [
     cond: (c) => c.cat === 'fighter' && !c.f.onGround && allEnginesOut(c) && !failInfo(c).relighting,
     text(k, c) {
       // (the F-22 has its own glide / airstart figures; the F-16's bands stand for the other fighters, the NF-5 too)
-      const id = specId(c), f16 = id === 'f16', f22 = id === 'f22', v = f22 ? 220 : 200;
+      const id = specId(c), f22 = id === 'f22', one = (c.f.engines || []).length < 2, v = f22 ? 220 : 200;   // (one: the F-16 and the F-35)
       const env = f22 ? '30.000 ft altında 200–450 kt' : '20.000 ft altında 170–400 kt, 30.000 ft altında 250–400 kt';
-      if (!failInfo(c).restartable) return `${f16 ? 'Motor durdu' : 'İki motor da durdu'}, yeniden çalışmaz: ${v} kt ile en yakın piste süzül, iniş takımını ${k.chip('gear')} ve ${emKey(k)} (alternatif) ile indir.`;
-      return `${f16 ? 'Motor sustu (flameout)' : 'İki motor da sustu'}! Burnu indir, ${v} kt süzülme hızını koru${f16 ? ', EPU çalışıyor' : ''}. Yeniden çalıştırmak için ${emKey(k)} (${env}).`;
+      if (!failInfo(c).restartable) return `${one ? 'Motor durdu' : 'İki motor da durdu'}, yeniden çalışmaz: ${v} kt ile en yakın piste süzül, iniş takımını ${k.chip('gear')} ve ${emKey(k)} (alternatif) ile indir.`;
+      return `${one ? 'Motor sustu (flameout)' : 'İki motor da sustu'}! Burnu indir, ${v} kt süzülme hızını koru${id === 'f16' ? ', EPU çalışıyor' : ''}. Yeniden çalıştırmak için ${emKey(k)} (${env}).`;
     },
   },
   {
     // one engine of a twin: rudder toward the live engine, climb at V2, return. On the take-off run below Vr: stop (nothing holds a slow aircraft
     // straight at full power, the assisted flight neither: 78° off at 40 kt); on the ground with the power off there is nothing to say
     id: 'failEngine', topic: 'failure', tone: 'warn', after: 0.6, cooldown: 45, cap: 3,
-    // (on the take-off run the only engine too: the F-16 and the F-35 rolled on with no word to stop)
-    cond: (c) => !!failure(c, 'engine') && !warn(c).engineFire && (c.f.onGround ? fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05) && (!allEnginesOut(c) || c.kt > 20) : !allEnginesOut(c)),
+    // (on the take-off run the only engine too: the F-16 and the F-35 rolled on with no word to stop; and both at once. Not afloat on the water)
+    cond: (c) => (!!failure(c, 'engine') || (c.f.onGround && !!failure(c, 'engineAll'))) && !c.f.ditched && !warn(c).engineFire && (c.f.onGround ? fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05) && (!allEnginesOut(c) || c.kt > 20) : !allEnginesOut(c)),
     text(k, c) {
-      const i = failure(c, 'engine').index || 0, none = allEnginesOut(c), n = none && (c.f.engines || []).length > 1 ? 'İki motor da' : engName(c, i);
+      const i = failure(c, 'engine')?.index || 0, none = allEnginesOut(c), n = none && (c.f.engines || []).length > 1 ? 'İki motor da' : engName(c, i);
       if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
       const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
       // (a fighter stops within 20 m of the middle by itself; half a second of pedal at that speed puts its wing tip on the runway)
       // (an airliner flown by hand: not in the last 10 kt, its nose is up by the time this is read, and power off then drops it back)
-      if (c.f.onGround && (none || c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0))) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
+      if (c.f.onGround && (none || c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0))) return `${n} durdu${c.ev?.touchdown ? '' : ', kalkıştan vazgeç'}: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || none || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
       if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
       // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
       if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
