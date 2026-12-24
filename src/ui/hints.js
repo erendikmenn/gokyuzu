@@ -283,7 +283,7 @@ export const RULES = [   // (exported for the tests)
   },
   {
     id: 'idle', topic: 'idle', tone: 'info', after: 20, cooldown: 60, cap: 2,
-    cond: (c) => c.f.onGround && c.gsKt < 1 && c.lever < 0.08 && !c.assistOn,   // (assisted flight: its cue says it)
+    cond: (c) => c.f.onGround && c.gsKt < 1 && c.lever < 0.08 && !c.assistOn && !c.stay,   // (assisted flight: its cue says it; a mission's step may want him to wait)
     text: (k, c) => (fixedWing(c)
       ? `Kalkış için gaz ver: ${k.hold('thrUp')}${k.kb ? ' ya da {9} tuşuna bas' : ''}.`
       : `Havalanmak için kolektifi artır: ${k.hold('thrUp')}.`),

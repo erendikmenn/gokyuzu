@@ -70,6 +70,7 @@ class Step extends Objective {
 }
 
 class Scramble extends Step {
+  get stay() { return this.left > 0; }   // (on readiness nobody says "take off": src/ui/assist-hud.js)
   begin() { this.rang = 0; this.early = false; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
   fly(s) {
     if (this.left > 0) {
@@ -141,7 +142,7 @@ class Place extends Step {
     if (inside) this.hold += dt; else if (big > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
     if (inside || this.seen) this.seen += dt;
     const near = d.near && R.range < d.near;
-    if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.air.radio('too-close') || this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
+    if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.air.radio('too-close', { n: d.near }) || this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
     this.air.tone('too-close', near ? 1 : 0); this.air.tone('scan', inside ? Math.min(1, this.hold / d.t) : 0);
     const fast = hot(mid(d.left));
     if (inside) this.show(`h${Math.floor(this.hold)}`, () => `Burada kal: ${Math.floor(this.hold)}/${d.t}`);
@@ -256,6 +257,7 @@ class Stay extends Step {
 /** The way home: turned towards the base the flight is done. land: over the field, or, who wants to, on the ground there. */
 class Home extends Step {
   get noLanding() { return false; }
+  get lands() { return !!this.def.land; }
   begin() { this.on = 0; this.clear = false; this.near = Infinity; this.tell = 0; }
   fly(s) {
     const h = this.air.home, d = this.def, dx = h.x - s.x, dz = h.z - s.z, away = Math.hypot(dx, dz), f = this.air.flight();
@@ -280,7 +282,7 @@ class Home extends Step {
   onLanding(card) {
     if (!this.def.land || this.status !== 'active') return;
     const h = this.air.home, ok = card.onRunway && Math.hypot(this.air.player.pos.x - h.x, this.air.player.pos.z - h.z) < 6000, P = ok ? Math.round((this.sc.landing ?? 3) * card.points) : 0;
-    this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
+    if (ok) this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
   }
 }
 
@@ -376,6 +378,7 @@ class Duty extends Step {
   }
   onLanding(...a) { this.cur.onLanding(...a); }
   get noLanding() { return !this.cur || this.cur.noLanding; }
+  get lands() { return !!this.cur?.lands; }
 }
 
 export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-climb': Climb, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-stay': Stay, 'air-home': Home, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };

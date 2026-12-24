@@ -10,22 +10,27 @@ import { clamp, bearing } from '../../util.js';
 import { geometry, circle, wing, slotOf } from '../air/pilots.js';
 import { clockOf } from './radio.js';
 
+const WAY = 900;       // s for the way home, once they are gone: enough to land (e)
+const HELP = 9000;     // m: from so far the leader is there in time (e)
+const REST = 25;       // s the leader stays away once he has been worn down himself (e)
 const CLEAR = 20;      // s they must stay outside before the ground calls the flight home (the owner's rule)
 const BINGO = 750;     // kg: the way home and one approach (e)
 const G = { range: 0, off: 0, aspect: 0, closure: 0 };
 const FT = 0.3048;
 
 export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fuel = () => null }) {
-  const C = mission.combat, key = C.key || null, home = C.home || null;
-  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false;
+  const C = mission.combat, LIMIT = mission.limit, key = C.key || null, home = C.home || null;
+  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false, weak = false;
   const inside = (u) => !u.out;
+  /** The fight is over; from here the clock is the way home's. */
+  const over = () => { sys.clear = true; mission.limit = Math.ceil(t) + WAY; };
   /** Is c in front of the player? */
   const ahead = (c, p) => (c.pos.x - p.pos.x) * p.vel.x + (c.pos.z - p.pos.z) * p.vel.z > 0;
 
   return {
     reset() {
       lead = null; ward = enc.units.find((u) => u.ward) || null; foes = enc.units.filter((u) => u.side !== 'tr'); t = clearT = wardT = 0; contactT = -1;
-      up = took = joined = sorted = seen = bingo = near = held = done = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
+      up = took = joined = sorted = seen = bingo = near = held = done = weak = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
     },
     /** Whom the player follows: he waits overhead, goes in first, fights, and leads the way home. */
     leader(u, o, fight) {
@@ -35,7 +40,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       const brain = (c, dt) => {
         const w = c.want;
         if (sys.clear && home) {      // ahead of the player, not too fast for him
-          w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = 3; w.hdg = bearing(c.pos.x, c.pos.z, home.x, home.z); w.alt = 4200;
+          w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = c.vel.y < -70 ? 7 : 3; w.hdg = bearing(c.pos.x, c.pos.z, home.x, home.z); w.alt = 4200;
           w.kt = c.pos.distanceTo(p.pos) > 2500 && ahead(c, p) ? 330 : 430; w.ab = false; return;
         }
         if (!go) {
@@ -44,9 +49,12 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
           for (const x of foes) if (!x.out) { const q = x.craft.pos.distanceTo(c.pos); if (q < best) { best = q; f = x; } }
           if (best < 12500 || u.held > 0.5) go = true;
           else {
-            const x = f ? f.craft.pos : enc.area; w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = 3; w.hdg = bearing(c.pos.x, c.pos.z, x.x, x.z); w.alt = 5200;
+            const x = f ? f.craft.pos : enc.area; w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = c.vel.y < -70 ? 7 : 3; w.hdg = bearing(c.pos.x, c.pos.z, x.x, x.z); w.alt = 5200;
             w.kt = ahead(c, p) ? clamp(520 - (c.pos.distanceTo(p.pos) - 600) * 0.06, 340, 520) : 610; w.ab = true; return;
           }
+        }
+        if (!foes.some(inside) && (c.vel.y < -90 || (c.pos.y < 1200 && c.vel.y < -15))) {      // out of the dive first, then to his place
+          w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = 7; w.hdg = c.hdg; w.alt = Math.max(2500, c.pos.y); w.kt = 430; w.ab = false; return;
         }
         if (!foes.some(inside)) { (back ||= wing(p, slotOf('route', 1, p, c, 250), { delay: 1 }))(c, dt); return; }
         fight(c, dt); brain.mode = fight.mode;
@@ -57,8 +65,9 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     step(dt) {
       t += dt; wardT -= dt;
       if (sys.clear) return;
-      if (C.time && t > C.time) { sys.lost = { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
-      if (foes.some(inside)) clearT = 0; else if ((clearT += dt) > CLEAR) { sys.clear = true; sys.play('job-done'); radio('recall', { who: 'bhm' }); }
+      if (foes.some(inside)) { clearT = 0; if (LIMIT && t > LIMIT - 0.2) sys.lost = ward ? { text: 'Süre doldu', code: 'time' } : { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
+      mission.limit = Math.max(LIMIT, t + CLEAR + 5);      // (the last one is out: the clock does not take that back)
+      if ((clearT += dt) > CLEAR) { over(); sys.play('job-done'); radio('recall', { who: 'bhm' }) || say('Saha boş: kapıdan geç ya da yanından geçip üsse in', 'go'); }
     },
     /** Ten times a second: what comes up. foe: the one the pointer shows. */
     look(p, foe) {
@@ -78,11 +87,12 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       if (sys.clear) return;
       if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route
         if (sys.ward.done >= 1) {
-          if (!done) { done = true; sys.clear = true; for (const u of foes) if (!u.out) { u.stage = 'waver'; u.spent = true; } sys.play('job-done'); radio('f4-done', { who: 'f4' }) || say('Keşif uçağı rotasını bitirdi', 'go'); }
+          if (!done) { done = true; over(); for (const u of foes) if (!u.out) { u.stage = 'waver'; u.spent = true; } sys.play('job-done'); radio('f4-done', { who: 'f4' }) || say('Rota bitti: kapıdan geç ya da yanından geçip üsse in', 'go'); }
           return;
         }
         if (!held && ward.held > 2 && wardT <= 0) { held = true; wardT = 18; radio('f4-held', { who: 'f4', clock: clockOf(p, ward.craft) }) || say('Keşif uçağının arkasındalar: uzaklaştır', 'warn'); }
         else if (held && ward.held === 0) { held = false; radio('f4-free', { who: 'f4' }); }
+        if (!weak && ward.will < 45) { weak = true; say('Keşif uçağı bırakmak üzere: rakibi hemen uzaklaştır', 'warn'); } else if (ward.will > 70) weak = false;
       }
       if (key) {      // the point they are bound for
         let best = 1e9; for (const u of foes) if (!u.out && u.stage !== 'waver') best = Math.min(best, Math.hypot(u.craft.pos.x - key.x, u.craft.pos.z - key.z));
@@ -93,7 +103,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     },
     waver() { radio('turning', { who: 'lider' }) || say('Rakip çekiliyor: peşini bırakma', 'go'); },
     back() { radio('back', { who: 'lider' }) || say('Rakip geri dönüyor', 'warn'); },
-    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Hattı geçti: bir rakip daha var' : 'Hattı geçti: saha boşalıyor', 'go'); },
+    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Rakip sahadan çıktı: bir tane daha var' : 'Sahada rakip kalmadı', 'go'); },
     /** Somebody of ours has lost his advantage. The player is helped out once; the leader takes a moment for himself. */
     beaten(u, by) {
       if (sys.clear) return;
@@ -101,8 +111,10 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       else if (u.player) {
         if (sys.saved || !lead || lead.out) { sys.lost = { text: 'Rakip üstünlüğü aldı', code: 'held' }; return; }
         sys.saved = true; u.will = u.cap = 80; u.free = 8; by.pause = 12; by.away = u.craft; for (const a of enc.units) a.on[u.index] = 0;
-        radio('saved', { who: 'iki' }) || say('Lider rakibi arkandan aldı: toparlan', 'go');
-      } else if (u === lead) { u.will = 75; u.free = 14; u.pause = 14; u.away = by.craft; }
+        const there = lead.craft.pos.distanceTo(u.craft.pos) < HELP; lead.order = by; lead.until = enc.t + 25; lead.pause = 0;      // (he goes for that one now)
+        if (there) radio('saved', { who: 'iki' });
+        say(there ? 'Lider yetişti: ikinci kez kaptırırsan görev biter' : 'Rakip bıraktı: ikinci kez kaptırırsan görev biter', 'warn');
+      } else if (u === lead) { u.will = 75; u.free = REST; u.pause = REST; u.away = by.craft; say('Lider toparlanmak için uzaklaştı: bir süre yalnızsın', 'warn'); }
     },
   };
 }

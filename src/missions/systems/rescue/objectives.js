@@ -123,7 +123,7 @@ class Board extends Objective {
     this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });
     this.zero();
   }
-  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; this.stay = false; }
   start() {
     super.start(); this.zero(); this.progress = '';
     if (this.env.groundAt) this.def.y = this.env.groundAt(this.def.x, this.def.z);   // (on a plain the daily place lies a metre or two higher or lower)
@@ -139,8 +139,9 @@ class Board extends Objective {
   update(s) {
     const b = this.come, R = this.env.sys && this.env.sys.rescue;
     if (R) R.current = this;
-    const down = this.near && s.onGround && s.gs < 1.5 && Math.hypot(s.x - this.def.x, s.z - this.def.z) < this.def.r + 6;
+    const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
+    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0);   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
     const word = b.state === 'wait' ? '' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if (b.state === 'come' && !this.told) { this.told = true; this.say(`${this.def.comeText || 'Geliyorlar'}: yerde kal`); }

@@ -10,6 +10,7 @@ import { hear, fade, dull, C_SOUND } from '../src/missions/systems/sound/space.j
 import { createBreath } from '../src/missions/systems/sound/breath.js';
 import { createRwr, createTicks, createSirens, sirenSpeed } from '../src/missions/systems/sound/cues.js';
 import { create } from '../src/missions/systems/sound/index.js';
+import { createPlayer } from '../src/missions/systems/sound/player.js';
 import { MISSIONS, buildMission, useRunways } from '../src/missions/tr/catalog.js';
 import * as airSystem from '../src/missions/systems/air/index.js';
 
@@ -27,7 +28,7 @@ if (fs.existsSync(manifestPath)) {
   const man = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const gone = all.filter((f) => !man[f] || !man[f].m4a);
   check('every file a sound names is in the sounds\' list, compressed', gone.length === 0, gone.join(' '));
-  const mine = Object.keys(man).filter((f) => f.startsWith('missions/')), kb = mine.reduce((n, f) => n + man[f].m4a, 0);
+  const mine = Object.keys(man).filter((f) => f.startsWith('missions/') && !f.startsWith('missions/radio/')), kb = mine.reduce((n, f) => n + man[f].m4a, 0);
   check('no mission file is there for nothing', mine.every((f) => all.includes(f)), mine.filter((f) => !all.includes(f)).join(' '));
   check('all of them together stay under 2 MB', kb < 2048, `${Math.round(kb)} KB in ${mine.length} files`);
   const loops = new Set([...Object.values(SOUNDS).filter((s) => s.loop).flatMap((s) => s.parts), ...Object.values(CRAFT).flat()].map((p) => p.file).filter(Boolean));
@@ -129,18 +130,19 @@ const wired = new Set();
 const param = (v) => ({ value: v, setTargetAtTime(x) { this.value = x; sends++; }, setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
 const node = (extra = {}) => { nodes++; const n = { gain: param(1), connect(to) { wired.add(n); return to; }, disconnect() { wired.delete(n); }, ...extra }; return n; };
 const later = () => new Promise((r) => setTimeout(r));     // (files on their way arrive)
-function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => false, touch = false, cat = 'fighter', fleet = [{ type: 'f16' }], chimes = true } = {}) {
+const spoken = new Float32Array(SR).fill(0.1); spoken.fill(0, 0, 4800); spoken.fill(0, SR - 2400);      // (a take with a decoder's silence round it: 0.1 s before, 0.05 s after)
+function stage({ mission = {}, voiced = false, systems = ['air', 'combat', 'sound'], sounds, missing = () => false, touch = false, cat = 'fighter', fleet = [{ type: 'f16' }], chimes = true } = {}) {
   const started = [], delays = [], sources = [], ctx = { state: 'running', currentTime: 0, sampleRate: SR, createGain: () => node(), createBiquadFilter: () => node({ frequency: param(0), Q: param(0) }), createStereoPanner: () => node({ pan: param(0) }), createDelay: () => { const n = node({ delayTime: param(0) }); delays.push(n); return n; },
     createBuffer: (n, len) => ({ length: len, numberOfChannels: n, duration: len / SR, copyToChannel() {}, tone: true }),
     createBufferSource: () => { const n = node({ buffer: null, playbackRate: param(1), start(at, from) { if (this.loop) playing++; started.push({ t: ctx.currentTime, file: this.buffer.file || 'tone', loop: !!this.loop, src: this, from }); }, stop() { if (this.loop && !this.over) { this.over = true; playing--; } } }); sources.push(n); return n; } };
-  const audio = { context: ctx, input: node(), volumes: { engine: 1, ambient: 1, voice: 1 }, alertPrefs: { voice: 'all', chimes }, hush: { alerts: 1, info: true, clicks: 1, layers: {} },
-    asked: [], buffer(f) { audio.asked.push(f); const m = missing(f); return m === 'hangs' ? new Promise(() => {}) : Promise.resolve(m ? null : { length: SR, numberOfChannels: 1, duration: 1, file: f, __loop: { start: 0.1, dur: 0.8 } }); } };
+  const audio = { context: ctx, input: node(), volumes: { engine: 1, ambient: 1, voice: 1 }, alertPrefs: { voice: 'all', chimes }, hush: { alerts: 1, info: true, clicks: 1, bed: 1, layers: {} },
+    asked: [], buffer(f) { audio.asked.push(f); const m = missing(f); return m === 'hangs' ? new Promise(() => {}) : Promise.resolve(m ? null : { length: SR, sampleRate: SR, numberOfChannels: 1, duration: 1, file: f, __loop: { start: 0.1, dur: 0.8 }, getChannelData: () => spoken }); }, forgot: [], forget(f) { audio.forgot.push(f); } };
   const f = { position: { x: 0, y: 1000, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, gForce: 1, canopy: 0, heading: 0 }, state = { cameraRig: { view: 'cockpit' } };
   const camera = { position: { x: 0, y: 1000, z: 0 }, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
   const env = { sys: {}, cat, groundAt: () => 0 }, s = { roll: 0 };
-  const sys = create({ mission: { systems, sounds, fleet }, env, state, camera, audio, touch, flight: () => f });
+  const shown = [], sys = create({ mission: { systems, sounds, fleet, ...mission }, env, state, camera, audio, touch, flight: () => f, voiced, say: (text) => shown.push({ t: ctx.currentTime, text }) });
   const go = (sec, each, dt = 1 / 60) => { for (let i = 0; i < Math.round(sec / dt); i++) { ctx.currentTime += dt; if (each) each(ctx.currentTime); sys.update(dt, s, 'run'); } };
-  return { sys, audio, ctx, f, state, camera, env, s, go, started, delays, sources, files: () => started.map((x) => x.file) };
+  return { shown, sys, audio, ctx, f, state, camera, env, s, go, started, delays, sources, files: () => started.map((x) => x.file) };
 }
 { const S = stage(); await S.sys.prepare(); S.sys.reset({ x: 0, z: 0, heading: 0 });
   check('what the mission needs is fetched before the flight, and nothing of the others', S.audio.asked.includes('missions/chaff') && S.audio.asked.includes('f16/ab') && !S.audio.asked.some((f) => /forest_fire|siren|uav|a320/.test(f)), S.audio.asked.length + ' files');
@@ -213,6 +215,34 @@ const booms = (S) => S.files().filter((x) => x === 'common/boom' || /boom/.test(
   for (let i = 0; i < 300; i++) { const id = NAMES[Math.floor(r() * NAMES.length)], o = r() < 0.5 ? undefined : { x: r() * 400 - 200, y: 1000, z: r() * 400 - 200 }; if (r() < 0.5) S.sys.play(id, o); else S.sys.loop(id, r() < 0.5 ? 0 : r(), o); if (r() < 0.05) S.state.cameraRig.view = r() < 0.5 ? 'cockpit' : 'exterior'; S.go(0.2); }
   console.warn = warn; const during = playing; S.sys.reset(); fleet.length = 0; S.go(1); S.state.cameraRig.view = 'exterior'; S.go(15); const left = S.sources.filter((n) => wired.has(n)).length;
   check('a minute of everything at once, then a new start: every source stopped and unplugged', during > 5 && playing === 0 && left === 0, `${during} loops during, ${playing} left, ${left} of ${S.sources.length} sources still wired`); }
+
+// ---- the radio in the game's mix (what is said and when: missions-tr-telsiz.test.mjs) --------------------------------------------------------
+{ const press = { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, S = stage({ mission: press, voiced: true }); await S.sys.prepare(); await null; S.sys.reset(); S.go(0.2);
+  const took = S.sys.radio('contact', { brg: 18, km: 55, ft: 18000, n: 2 }); await new Promise((r) => setTimeout(r)); S.go(1);
+  const said = S.started.filter((x) => /radio\//.test(x.file)); check('a report of five takes is one sentence: scheduled at once, one after the other', took && said.length === 5 && /temas-iki/.test(said[0].file) && /yon-020$/.test(said[1].file) && /mil-30$/.test(said[2].file) && /irtifa-18$/.test(said[3].file), said.map((x) => x.file).join(' '));
+  check('… each from where the voice begins, the decoder\'s silence cut off', said.every((x) => near(x.from, 0.1, 1e-3)));
+  check('… the engine and the wind make room', S.audio.hush.bed < 0.5); S.go(8); check('… and come back', S.audio.hush.bed === 1 && !S.sys.debug().radio.speaking);
+  check('what has been said is not kept in memory', S.audio.forgot.some((f) => /yon-020/.test(f)) && S.audio.forgot.length >= 4, S.audio.forgot.length);
+  S.audio.volumes.voice = 0; S.go(0.5); const n = S.started.filter((x) => /radio\//.test(x.file)).length; S.sys.radio('back'); S.go(3); check('the voices\' volume at nothing: written, not said', S.started.filter((x) => /radio\//.test(x.file)).length === n && /^Lider: /.test(S.shown.at(-1).text)); }
+{ const S = stage({ mission: { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, voiced: true }); await S.sys.prepare(); await null; S.sys.reset(); S.go(0.2); let heard = 0;
+  for (let i = 0; i < 14; i++) { const n = S.started.filter((x) => /kir-|alti-/.test(x.file)).length; S.sys.radio('check-six', { dir: 'sag' }); await new Promise((r) => setTimeout(r)); S.go(0.3); await new Promise((r) => setTimeout(r)); S.go(9); await new Promise((r) => setTimeout(r)); if (S.started.filter((x) => /kir-|alti-/.test(x.file)).length > n) heard++; }
+  check('the same warning fourteen times: heard fourteen times', heard === 14, heard); }
+{ const S = stage({ mission: { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, voiced: true, missing: (f) => /radio/.test(f) }); await S.sys.prepare(); S.sys.reset(); S.go(0.1); S.sys.radio('back'); await new Promise((r) => setTimeout(r)); S.go(2); check('no voice to be had: the words are written all the same', S.shown.length === 1 && S.audio.hush.bed === 1); }
+{ const S = stage({ mission: { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, voiced: true }); await S.sys.prepare(); await null; S.sys.reset(); S.go(15); const mask = () => S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length;
+  S.sys.radio('back'); S.go(0.5); S.sys.play('rwr-new'); S.go(0.1); const live = S.sys.debug().radio; check('a warning tone comes up while somebody speaks: he goes on, below it', live.speaking === 'lider' && live.under === 0.8, JSON.stringify(live)); S.go(3); check('… and is back at his level', S.sys.debug().radio.under === 1 && mask() > 0);
+  S.sys.radio('back'); S.go(0.1); S.sys.finish(true); S.sys.reset(); S.go(0.1); check('a new start in the middle of a word: off the air', !S.sys.debug().radio.speaking && S.audio.hush.bed === 1); }
+{ const lead = { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, begin = async () => { const S = stage({ mission: lead, voiced: true }); await S.sys.prepare(); await null; S.sys.reset(); S.go(0.2); S.sys.radio('back'); await new Promise((r) => setTimeout(r)); S.go(0.4); return S; };
+  const S = await begin(), last = S.sources.filter((x) => /radio\//.test(x.buffer?.file || '')).at(-1); let stopped = false; last.stop = () => { stopped = true; }; S.ctx.state = 'suspended'; for (let i = 0; i < 20; i++) S.sys.update(1 / 60, S.s, 'run'); const on = S.sys.debug().radio.speaking; S.ctx.state = 'running'; S.go(0.1);
+  check('the first frames after a pause: he is not cut short', !stopped && on === 'lider' && S.sys.debug().radio.heard);
+  const Q = await begin(); Q.audio.muted = true; Q.ctx.state = 'suspended'; Q.go(0.1); check('… muted he is', !Q.sys.debug().radio.heard);
+  const P = await begin(); P.sys.finish(true); for (let i = 0; i < 240; i++) { P.ctx.currentTime += 1 / 60; P.sys.update(0, P.s, 'result'); } check('the result card comes over his last word: the engine is back when he is done', P.audio.hush.bed === 1); }
+{ const S = stage({ voiced: true, mission: { combat: { shots: true, first: 2, units: [{ side: 'red' }] } } }); await S.sys.prepare(); S.sys.reset(); await later(); S.go(1); S.sys.radio('over', { who: 'kirmizi', blue: 0, red: 2 }); S.sys.finish(false); await later(); S.go(0.6); const n = S.shown.length, spoke = S.sys.busy(); S.f.crashed = true; S.go(0.1); const still = !S.sys.busy(); S.go(6);
+  check('he crashes while the referee closes the exercise: nobody speaks on', n === 1 && spoke && still && S.shown.length === 1, S.shown.map((x) => x.text).join(' | ')); S.f.crashed = false; S.sys.reset(); check('… after a new start they do', S.sys.radio('fight-on', { who: 'hakem', n: 1 }) === true); }
+{ const open = [], forgot = [], P = createPlayer({ audio: { buffer: (f) => new Promise((r) => open.push(() => r({ file: f, duration: 1 }))), forget: (f) => forgot.push(f) } });
+  P.radio.load('a'); P.radio.load('b'); P.radio.drop('a'); P.radio.drop('b'); P.radio.load('b'); await later(); for (const r of open.splice(0)) r(); await later();
+  check('dropped while it was on its way: it does not come into memory after all', !P.radio.ready('a') && forgot.filter((f) => f === 'a').length === 2); check('… unless it is wanted again', P.radio.ready('b')); }
+{ const S = stage(); await S.sys.prepare(); S.sys.reset(); S.go(20); const n = S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length; S.f.crashed = true; S.go(20); check('after a crash nobody breathes', n > 2 && S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length === n); }
+for (const [name, m] of [['a commemorative flight', { tribute: true }], ['a mission that wants none', { radio: false }], ['a rescue', { systems: ['rescue', 'sound'] }]]) { const S = stage({ mission: { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] }, ...m, ...(m.systems ? { combat: undefined } : {}) }, voiced: true }); await S.sys.prepare(); S.sys.reset(); const r = S.sys.radio('back'); S.go(3); check(`${name}: nobody on the radio, nothing fetched for it`, r === false && !S.shown.length && !S.audio.asked.some((f) => /radio/.test(f))); }
 
 // ---- what a definition shows by itself is there before the flight --------------------------------------------------------------------------
 { const of = (m) => soundsOf(m), all4 = (m, l) => l.every((n) => of(m).includes(n));

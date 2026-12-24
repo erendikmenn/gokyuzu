@@ -9,6 +9,7 @@ const lin = (d) => Math.pow(10, d / 20), clamp = (v, a, b) => (v < a ? a : v > b
 const SILENT = 4e-4, SLEEP = 1.5, AGAIN = 6, EARLY = 1.2, BOOM = 4;      // s: a file that did not come is asked for again; a sound asked for before the page may sound waits; between two shock waves
 /** What a canopy or a cabin leaves of the world outside: dB and cut-off; open: with the canopy or the door open. */
 const WALL = { fighter: { db: -15, lp: 1500, open: -3 }, helicopter: { db: -9, lp: 2600, open: -2 }, airliner: { db: -21, lp: 900, open: -21 } };
+const RADIO = 1.35, BED = 0.42;       // how far a voice on the radio stands above its file (they are mastered at −19 dBFS); what is left of the engine and the wind while one speaks
 const REF = 42, FALL = 0.72;      // (as the player's own aircraft from outside: src/audio/index.js)
 
 /** @param {{ audio: object, category?: string, phone?: boolean }} o  audio: src/audio/index.js createAudioSystem() */
@@ -20,18 +21,21 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
   const LIVE = phone ? 7 : 14, FLEET = phone ? 2 : 5, wall = WALL[category] || WALL.fighter;
   const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 1, ry: 0, rz: 0, seen: false };
   const h = { heard: false, far: 0, rate: 1, x: 0, y: 0, z: 0, late: 0 }, src = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
-  const vol = { head: 1, world: 1, jets: 1 };
+  const vol = { head: 1, world: 1, jets: 1, radio: 1 };
+  const air = { live: null, under: 1, bed: 1, hold: 0, tone: 0 };      // the radio: the takes sounding now, how loud beside a warning, the rest beside it; until when a warning tone lasts
   const seats = [];                          // other aircraft with a voice: { c, type, v, d (m), was: heard a moment ago … }
-  let ctx = null, bus = null, echo = null, inside = false, open = 0, hush = 0, own = 0, now = 0, volT = 0, pickT = 0, clock = 0;
+  let ctx = null, bus = null, echo = null, inside = false, open = 0, hush = 0, talks = false, own = 0, now = 0, volT = 0, pickT = 0, clock = 0;
 
   // ------------------------------------------------------------------------------------------------ sounds in memory
   async function fetchFile(file) {
     if (!waits.has(file)) {
-      const gone = () => { bank.set(file, null); waits.delete(file); lost.set(file, clock + AGAIN); };
-      waits.set(file, Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
+      const mine = () => waits.get(file) === p;      // (dropped while it was on its way: nobody wants it any more)
+      const gone = () => { if (!mine()) return; bank.set(file, null); waits.delete(file); lost.set(file, clock + AGAIN); };
+      const p = Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
+        if (!mine()) { if (!waits.has(file) && audio.forget) audio.forget(file); return; }
         if (!buf) { gone(); return; }
         const l = buf.__loop; bank.set(file, { buf, start: l ? l.start : 0, dur: l ? l.dur : buf.duration }); lost.delete(file);
-      }, gone));
+      }, gone); waits.set(file, p);
     }
     return waits.get(file);
   }
@@ -65,11 +69,11 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     now = c.currentTime;
     if (c !== ctx) {
       ctx = c; bus = {}; echo = null; volT = 0;
-      for (const k of ['head', 'cabin', 'world', 'jets', 'mask']) { bus[k] = gain(0); bus[k].connect(into); }
+      for (const k of ['head', 'cabin', 'world', 'jets', 'mask', 'radio']) { bus[k] = gain(0); bus[k].connect(into); }
       for (const k of [...bank.keys()]) if (k.startsWith('tone:')) bank.delete(k);
       for (const L of order) L.v = null;
       for (const s of seats) s.v = null;
-      live.length = 0;
+      live.length = 0; air.live = null;
     }
     return true;
   }
@@ -77,7 +81,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     if ((volT -= dt) > 0) return;
     volT = 0.25;
     const v = audio.volumes || {}, p = audio.alertPrefs || {};
-    vol.head = p.chimes === false ? 0 : (v.voice ?? 1) ** 2; vol.world = (v.ambient ?? 1) ** 2; vol.jets = (v.engine ?? 1) ** 2;
+    vol.radio = (v.voice ?? 1) ** 2; vol.head = p.chimes === false ? 0 : vol.radio; vol.world = (v.ambient ?? 1) ** 2; vol.jets = (v.engine ?? 1) ** 2;
   }
   /** Off the sound's own sources; o.src: AudioBufferSourceNode[] */
   function end(v, at = 0) { for (const s of v.src) { try { s.stop(at); } catch { /* */ } } }
@@ -174,6 +178,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       if (p.sec) { const a = v.amp[i].gain; a.setValueAtTime?.(0, t); a.linearRampToValueAtTime?.(lin(p.db || 0), t + 0.08); a.setValueAtTime?.(lin(p.db || 0), t + p.sec * 0.4); a.linearRampToValueAtTime?.(0, t + p.sec); }
       s.start(t, p.start, p.sec ? p.sec * r + 0.1 : p.dur); stop = Math.max(stop, t + long);
     });
+    if (def.bus === 'head' && stop - now > 0.35) air.tone = Math.max(air.tone, stop);
     v.until = stop + 0.1; v.def = def; v.level = level; v.far = !!at; v.long = stop - now > 0.7;
     if (at) { v.x = at.x; v.y = at.y; v.z = at.z; }
     live.push(v);
@@ -238,6 +243,47 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     }
   }
 
+  // ------------------------------------------------------------------------------------------------ the radio (radio.js decides, this sounds)
+  /** Where a take begins and ends: a decoder may leave silence of its own round it. */
+  function trim(b) {
+    const x = b.buf.getChannelData(0), n = x.length; let i = 0, j = n - 1;
+    while (i < n && Math.abs(x[i]) < 3e-4) i++;
+    while (j > i && Math.abs(x[j]) < 3e-4) j--;
+    b.start = i / b.buf.sampleRate; b.dur = (j - i + 1) / b.buf.sampleRate; b.cut = true;
+  }
+  const radio = {
+    load(file) { if (!bank.get(file) && !(clock < lost.get(file))) fetchFile(file); },
+    ready: (file) => !!bank.get(file),
+    /** Its takes one after the other, as one sentence → its length in s; 0: it cannot sound now. */
+    start(files) {
+      if (!ready() || !(vol.radio > 0)) return 0;
+      const v = { src: [], g: gain(1), out: null }; let t = now + 0.02;
+      for (const file of files) {
+        const b = bank.get(file); if (!b) { free(v); return 0; }
+        if (!b.cut) trim(b);
+        const s = ctx.createBufferSource(), a = gain(0), f = Math.min(0.006, b.dur / 4);
+        s.buffer = b.buf; s.connect(a); a.connect(v.g);
+        a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(1, t + f); a.gain.setValueAtTime(1, t + b.dur - f); a.gain.linearRampToValueAtTime(0, t + b.dur);
+        s.start(t, b.start, b.dur); v.src.push(s); t += b.dur - f;                       // (the noise behind the words goes on across the seam)
+      }
+      v.out = v.g; v.g.connect(bus.radio); v.until = t + 0.1; radio.cut(); air.live = v;
+      return t - now;
+    },
+    /** Is he still to be heard? (the page may have been silenced in the middle of a word) */
+    get on() { return !!air.live && ready() && vol.radio > 0; },
+    /** The page is only just waking up after a pause (not muted): in a moment he is heard again. */
+    get late() { return !!ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !audio.muted && ((audio.volumes || {}).master ?? 1) > 0; },
+    /** Off the air in the middle of a word. */
+    cut() { const v = air.live; if (!v) return; air.live = null; v.g.gain.setTargetAtTime(0, now, 0.012); v.until = now + 0.12; end(v, v.until); v.long = false; v.def = SOUNDS['step-done']; live.push(v); },
+    /** 0 .. 1: a warning is heard over him. */
+    under(k) { air.under = k; },
+    get level() { return air.under; },
+    /** Who speaks (null: nobody). The pilot's own breath is in his words. */
+    talk(who) { talks = who === 'iki'; if (who) air.hold = 1e9; else { air.under = 1; if (air.hold > 1e8) air.hold = 0.5; } },
+    /** Not needed again soon. */
+    drop(file) { bank.delete(file); lost.delete(file); waits.delete(file); if (audio.forget) audio.forget(file); },
+  };
+
   // ------------------------------------------------------------------------------------------------ what the others call
   const api = {
     /** Files and tones into memory → a promise; two at a time on a phone, where one that hangs lets the next ones go. Never fails. */
@@ -266,6 +312,9 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     placed: (key) => !!(loops.get(key) && loops.get(key).placed),
     /** 0 .. 1: near a monument. The headset and the mask fall silent; aircraft, wind and what the place itself sounds like stay. */
     quiet(k) { hush = k; },
+    radio,
+    /** s a warning tone still lasts */
+    get tone() { return ctx ? Math.max(0, air.tone - now) : 0; },
     /** Every frame. cam: the camera; f: the player's flight; view 'cockpit' or not; crafts: a list of { pos, vel, type, alive … } or nothing */
     frame(dt, cam, f, cockpit, crafts) {
       clock += dt; const was = now;
@@ -286,8 +335,13 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       ear.x = ex; ear.y = ey; ear.z = ez; ear.seen = true;
       if (m) { ear.rx = m[0]; ear.ry = m[1]; ear.rz = m[2]; }
       own = q ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : 0;
-      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85), 0.1); to(bus, 'm', bus.mask.gain, inside ? vol.world * (1 - hush) : 0, 0.1);
-      to(bus, 'c', bus.cabin.gain, vol.world, 0.1); to(bus, 'w', bus.world.gain, vol.world, 0.1); to(bus, 'j', bus.jets.gain, vol.jets, 0.1);
+      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85), 0.1); to(bus, 'm', bus.mask.gain, inside && !talks ? vol.world * (1 - hush) * air.bed : 0, talks ? 0.03 : 0.15);
+      // (somebody speaks: the rest makes room for him, and comes back when the exchange is over, not between two sentences)
+      const bed = air.hold > 0 ? BED : 1; if (air.hold < 1e8) air.hold -= step;
+      if (bed !== air.bed) { air.bed = bed; if (audio.hush) audio.hush.bed = bed; }
+      to(bus, 'r', bus.radio.gain, vol.radio * RADIO * air.under * (1 - hush) * (inside ? 1 : 0.85), 0.04);
+      to(bus, 'c', bus.cabin.gain, vol.world * bed, 0.1); to(bus, 'w', bus.world.gain, vol.world * bed, 0.1); to(bus, 'j', bus.jets.gain, vol.jets * bed, 0.1);
+      if (air.live && now > air.live.until) { free(air.live); air.live = null; if (!(dt > 0)) { air.hold = 0; talks = false; } }      // (behind the result card nobody else says that he is done)
       while (early.length) { const s = early.shift(); api.shot(s.id, s.at, s.g, s.rate); }
       for (let i = 0; i < order.length; i++) runLoop(order[i], dt);
       for (let i = coming.length - 1; i >= 0; i--) {                    // a sound on its way: the ear may fly to meet it, or outrun it
@@ -300,7 +354,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     },
     /** Everything off (a new start). */
     reset() {
-      coming.length = early.length = 0; hush = 0; ear.seen = false; ear.vx = ear.vy = ear.vz = 0;
+      coming.length = early.length = 0; hush = 0; talks = false; radio.cut(); air.under = 1; air.hold = air.tone = 0; ear.seen = false; ear.vx = ear.vy = ear.vz = 0;
       for (const L of order) if (L.v) { end(L.v); free(L.v); }
       loops.clear(); order.length = 0; yard(null, 0);
       for (const s of seats) if (s.v) { end(s.v); free(s.v); } seats.length = 0;

@@ -6,6 +6,7 @@ import { setupPage } from './small-dom.mjs';
 const page = setupPage({ store: { 'gokyuzu.settings': '{}' } });
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
+const { HelicopterModel } = await import('../src/flight/helicopter.js');
 const { tasFromCas } = await import('../src/flight/fixedwing-atmosphere.js');
 const { createAssistHud } = await import('../src/ui/assist-hud.js');
 const { shared } = await import('../src/ui/shared.js');
@@ -77,21 +78,46 @@ if (process.argv[2]) console.log(across);
 assert.ok(across.gates > 1000 && across.lines === 0, `no gate is drawn as a line across the screen: ${JSON.stringify(across)}`);
 console.log('PASS the gate flown through draws no line across the screen');
 
-/** Is "İNİŞE GEÇ" offered two seconds into a level flight of this mission? */
-async function offered(mission) {
-  const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [];
-  m.reset({ x: 0, z: 0, altitude: 1500, heading: 0, speed: 150 }, world, { gearDown: false, flapIndex: 0 });
+/** Is "İNİŞE GEÇ" offered `secs` into a level flight of this mission, with this step running? → { button, line }. trouble(m): what goes wrong before. */
+async function offered(mission, objective = null, { id = 'f16', trouble = null, secs = 2 } = {}) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, heli = spec.category === 'helicopter', m = heli ? new HelicopterModel(spec, []) : createFixedWingModel(spec, {}), layers = [];
+  m.reset({ x: 0, z: 0, altitude: 1500, heading: 0, speed: heli ? 40 : 150 }, world, { gearDown: false, flapIndex: 0 });
   shared.camera = new PerspectiveCamera(60, 16 / 9, 1, 60000);
-  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
-  globalThis.__game = mission ? { mission: { mission } } : null;
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: heli ? 0.6 : m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
+  globalThis.__game = mission ? { mission: { mission, objective, phase: 'run' } } : null;
   const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
-  hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
-  for (let i = 0; i < 120; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
-  globalThis.__game = null;
-  return find({ children: layers.length ? layers : page.document.body.children }, 'gka-btn')[0].classList.contains('on');
+  hud.attach(m, { id, spec, name: id }); m.setAssist?.(true); trouble?.(m);
+  let line = '';
+  for (let i = 0; i < secs * 60; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); const c = find({ children: layers }, 'gka-cue')[0]; if (c?.classList.contains('on')) line = c.children[1].textContent; }
+  globalThis.__game = null; assert.ok(!m.crashed && !m.onGround, 'still flying');
+  return { button: find({ children: layers.length ? layers : page.document.body.children }, 'gka-btn')[0].classList.contains('on'), line };
 }
-assert.ok(await offered(null) && await offered({ id: 'x' }), 'in free flight and in a mission the landing is offered');
-assert.ok(!await offered({ id: 'x', tribute: { line: '' } }), 'a commemorative flight invites to nothing');
-assert.ok(!await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'gates' }] }) && await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'land' }] }), 'a holiday\'s flight to a landing only if it has one');
-console.log('PASS no invitation in a commemorative flight');
+const yes = async (...a) => (await offered(...a)).button, fly = { status: 'active' }, land = { status: 'active', lands: true }, M = { id: 'x' }, tribute = { id: 'x', tribute: { line: '' } }, holiday = { id: 'x', memory: { line: '' }, objectives: [{ type: 'gates' }] };
+assert.ok(await yes(null) && await yes(M, land), 'in free flight, and in a mission whose step is a landing, it is offered');
+assert.ok(!await yes(M, fly) && !await yes(M), 'a step that goes on in the air, and no step at all: not');
+assert.ok(!await yes(tribute) && !await yes(tribute, land), 'a commemorative flight invites to nothing');
+assert.ok(!await yes(holiday, fly) && await yes(holiday, land), 'a holiday\'s flight to a landing only if it has one');
+// in trouble the way down is open, whatever the step
+assert.ok(await yes(M, fly, { trouble: (m) => { m.fuel = 0; } }), 'no fuel, no thrust');
+assert.ok(await yes(M, fly, { trouble: (m) => { m.fuel = m.spec.mass.fuelCapacity * 0.08; } }) && !await yes(M, fly, { trouble: (m) => { m.fuel = m.spec.mass.fuelCapacity * 0.2; } }), 'the last tenth of the fuel');
+assert.ok(await yes(M, fly, { id: 'b737', trouble: (m) => m.failures.inject('engine', { index: 0 }) }) && !await yes(M, fly, { id: 'b737' }), 'one engine of two');
+// a helicopter comes down anywhere: as it was
+assert.ok(await yes(M, fly, { id: 'uh60' }) && await yes(M, null, { id: 'uh60' }) && !await yes(tribute, null, { id: 'uh60' }), 'a helicopter\'s missions are as before');
+// nor does the line say so ("İnmek istediğinde: İNİŞE GEÇ", after 45 s in the air)
+const free = await offered(null, null, { secs: 50 }), air = await offered(M, fly, { secs: 50 });
+assert.match(free.line, /İNİŞE GEÇ/); assert.doesNotMatch(air.line, /İNİŞE GEÇ/);
+
+// the missions' own steps: which of them end on the ground
+{
+  const { createObjective } = await import('../src/missions/objectives.js'), own = {};
+  for (const p of ['combat/aims', 'air/steps', 'show/objectives']) Object.assign(own, (await import(`../src/missions/systems/${p}.js`)).objectives);
+  const { loadMissionCatalog } = await import('../src/missions/catalog.js'), GROUND = new Set(['land', 'ditch', 'home']), wrong = [], seen = {};
+  for (const map of ['sf', 'ist', 'tr']) { const cat = await loadMissionCatalog(map, read(`data/${map}/runways.json`));
+    for (const def of cat.MISSIONS) { const b = cat.buildMission(def.id); if (b.aircraft === 'uh60') continue;
+      seen[def.id] = b.objectives.map((o) => !!createObjective(o, { sys: {}, say() {}, score: {}, ends: [], bridges: cat.BRIDGES }, own).lands);
+      b.objectives.forEach((o, i) => { if (seen[def.id][i] !== (GROUND.has(o.type) || (o.type === 'air-home' && !!o.land))) wrong.push(`${def.id} ${i}: ${o.type}`); }); } }
+  assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false], 'Nemrut has no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
+  assert.ok(seen['tr-kim'].at(-1) || !(await loadMissionCatalog('tr', read('data/tr/runways.json'))).buildMission('tr-kim').objectives.at(-1).land, 'home from an alarm');
+}
+console.log('PASS "İNİŞE GEÇ" only where there is something to land for, or trouble');
 process.exit(0);
