@@ -13,6 +13,7 @@ import { NIGHT as F35 } from '../src/aircraft/f35/night.js';
 import { NIGHT as B737 } from '../src/aircraft/b737/night.js';
 import { NIGHT as A320 } from '../src/aircraft/a320neo/night.js';
 import { NIGHT as F22 } from '../src/aircraft/f22/night.js';
+import { nightOf, nightVeil } from '../src/avionics/core.js';
 import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
 
 const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN, f35: F35, f22: F22, b737: B737, a320neo: A320 };
@@ -40,9 +41,9 @@ test('at night the materials carry the lamps and the scene\'s light is out: no g
   for (const [id, look] of Object.entries(LOOKS)) {
     const { cabin, mats, rig } = cockpit(look.print), burn = nightCockpit(cabin, rig, look), sh = compiled(mats.panel), crew = compiled(mats.crew), bare = compiled(mats.bare);
     for (const m of [mats.glass, mats.screen]) assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile, 'glass and displays keep their own');
-    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); if (look.ink) assert.match(sh.vertexShader, /vCkInk = [12]\.0/);
+    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); if (look.ink) assert.match(sh.vertexShader, /vCkInk = [12](\.\d+)?;/);
     for (const s of [crew, bare]) { assert.match(s.fragmentShader, /ckLight \* uCkNight/); assert.doesNotMatch(s.fragmentShader, /vCkInk|vMapUv/, 'lit, without lettering or a texture of its own'); }
-    assert.equal(mats.panel.customProgramCacheKey() === mats.crew.customProgramCacheKey(), !look.ink); assert.ok(mats.panel.customProgramCacheKey().includes(id));
+    assert.notEqual(mats.panel.customProgramCacheKey(), mats.crew.customProgramCacheKey()); assert.ok(mats.panel.customProgramCacheKey().includes(id));
     burn(.7); assert.equal(sh.uniforms.uCkNight.value, .7); assert.equal(crew.uniforms.uCkNight, sh.uniforms.uCkNight);
     const light = new THREE.PointLight(0xfff0dc, 0, 3.5, 2); cabinLight(light, 1, true, rig.eye, look.fill, true); assert.ok(Math.abs(light.intensity) < 1e-9);
     cabinLight(light, 1, true, rig.eye, look.fill, false); assert.ok(light.intensity > 0 && light.intensity < .3, 'without the shader: the bounce alone');
@@ -71,9 +72,24 @@ test('the lamps hang where they say: in the cabin, under the eye or beside it; e
       const mid = look.fill.at[0], [half, top] = mid ? [1, .55] : [.5, .1];      // (two seats abreast: the deck's middle, and an overhead panel)
       assert.ok(Math.abs(p[0] - mid) < half && p[1] > -.6 && p[1] < top && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
     }
-    for (const r of [...['plates', 'sheets', 'captions', 'signals'].flatMap((k) => look.ink?.[k] ?? []), ...(look.dark ?? [])]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= -.01 && v <= 1.01), JSON.stringify(r));
+    for (const r of [...['plates', 'sheets', 'captions', 'signals'].flatMap((k) => look.ink?.[k] ?? []), ...(look.dark ?? []), ...(look.quiet ?? [])]) assert.ok((r.length === 4 || (r.length === 5 && r[4] > 0 && r[4] < 4)) && r[0] < r[2] && r[1] < r[3] && r.slice(0, 4).every((v) => v >= -.01 && v <= 1.01), JSON.stringify(r));
     const code = nightCode(look, true); for (const part of Object.values(code)) assert.doesNotMatch(part, /NaN|undefined|\[object/);
   }
+});
+
+test('a material with a colour of its own at night, lettering brighter or weaker than the rest', () => {
+  const glow = nightCode(F35, false, 'glow'), other = nightCode(F35, false, 'shell'); assert.match(glow.light, /mix\( totalEmissiveRadiance, vec3\(/); assert.doesNotMatch(other.light, /mix\( totalEmissiveRadiance/);
+  assert.match(nightCode(B737, true).vertex, /vCkInk = 2\.075;/, '1.6 times as bright: an eighth of the difference above its kind'); assert.match(nightCode(B737, true).light, /1\.0 \+ 8\.0 \* \( vCkInk - floor\( vCkInk \+ 0\.5 \) \)/);
+  assert.match(nightCode(A320, true).light, /vMapUv.*totalEmissiveRadiance \*= 1\.0 - 0\.9 \* uCkNight/); assert.doesNotMatch(nightCode(A320, false).light, /vMapUv/);
+});
+
+test('displays: by day the veil draws nothing; at night sky, ground and map stay under the figures', () => {
+  const calls = [], g = { set fillStyle(v) { calls.push(v); }, fillRect: (...a) => calls.push(a) };
+  for (const world of [null, {}, { environment: { night: 0 } }]) nightVeil(g, world, .6, 0, 0, 10, 10); assert.deepEqual(calls, []);
+  nightVeil(g, { environment: { night: 1 } }, .6, 0, 0, 10, 10); assert.deepEqual(calls, ['rgba(0,0,0,0.600)', [0, 0, 10, 10]]);
+  assert.equal(nightOf(undefined), 0); assert.equal(nightOf({ environment: { night: 3 } }), 1);
+  const src = (f) => fs.readFileSync(new URL('../src/avionics/' + f, import.meta.url), 'utf8');
+  for (const f of ['airshow.js', 'f35.js', 'f22.js']) assert.match(src(f), /nightOf\((ctx\.)?world\) \? 'night' : 'dark'/, f); assert.match(src('uh60.js'), /night \? 'night' : 'chart'/);
 });
 
 test('KAAN and the F-35 (airshow-rig.js): by day the host\'s light as before; at night out, with their own lamps', () => {
