@@ -3,7 +3,7 @@
 //   Türkiye         one wall in one plane (2,441 towers had two or three, and flickered)
 //   San Francisco   the far blocks' walls face outwards (from 3.6 km on the roofs hung in the air)
 //   İstanbul        a tower that stands on a podium has windows (its walls were blank near by)
-//   all             no old block in the place of a named building
+//   all             no old block in the place of a named building; nothing stops an aircraft where nobody sees anything
 // Run: node tests/city-faces.test.mjs   Another assets folder: ASSETS=<folder> node tests/city-faces.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -132,5 +132,14 @@ for (const map of ['sf', 'ist', 'tr']) {
     const found = run.stdout.split('\n').filter((l) => l.startsWith('leftover')).map((l) => l.slice(9));
     t.diagnostic(`${found.length} old blocks`);
     assert.ok(run.status === 0, `${found.length} old blocks: ${found.slice(0, 4).join('; ')} ${run.stderr.slice(-800)}`);
+  });
+}
+
+for (const map of ['sf', 'ist', 'tr']) {
+  test(`nothing unseen stops an aircraft: ${map}`, { skip: skip(map, 'ist') || (fs.existsSync(path.join(ASSETS, map, 'landmarks')) ? false : 'the landmarks are not here') }, (t) => {
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/assets/city-ghosts.mjs'), '--map', map, '--assets', ASSETS, '--check'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const lines = run.stdout.trim().split('\n'), found = lines.filter((l) => l.startsWith('invisible')).map((l) => l.slice(10));
+    t.diagnostic(lines.at(-1));
+    assert.ok(run.status === 0, `${found.length} solids nobody draws: ${found.slice(0, 4).join('; ')} ${run.stderr.slice(-800)}`);
   });
 }

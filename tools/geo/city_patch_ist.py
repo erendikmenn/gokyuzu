@@ -17,7 +17,7 @@ new OpenStreetMap / Overture download would change all 769 MB).
 
 Always reads the pristine tiles (--base) and writes only the tiles that change; a tile no rule touches any more gets its
 pristine copy back. So it can be run again after a rule changes; then run city_towers_ist.py on the result as well,
-and node tools/assets/city-leftovers.mjs --map ist (minarets beside a zone, bent buildings whose anchor lies outside their own outline). Prints and writes (--list) every changed file with its old and new size.
+node tools/assets/city-ghosts.mjs --map ist --take (solids nobody draws) and node tools/assets/city-leftovers.mjs --map ist (minarets beside a zone, bent buildings whose anchor lies outside their own outline). Prints and writes (--list) every changed file with its old and new size.
 """
 import argparse
 import filecmp
@@ -299,7 +299,10 @@ def patch_obst(job):
     b = bytearray(gzip.decompress(open(src, 'rb').read()))
     _, i, j, n, cell, w, h = struct.unpack('<4siiIfHH', b[:24])
     s = np.frombuffer(b, np.float32, n * 3, 24).reshape(-1, 3)
-    zones = [q for q in ZONES if q[2] >= i * 1000 - 200 and q[0] <= i * 1000 + 1200 and q[3] >= j * 1000 - 200 and q[1] <= j * 1000 + 1200]
+    if not n:
+        return None
+    (x0, z0), (x1, z1) = s[:, :2].min(0), s[:, :2].max(0)     # (a long solid's anchor lies tiles away: the breakwater of Haydarpaşa stood unseen in two of them)
+    zones = [q for q in ZONES if q[2] >= x0 and q[0] <= x1 and q[3] >= z0 and q[1] <= z1]
     cut = {}
     for k in range(n):
         lh = low_height(float(s[k, 0]), float(s[k, 1]), 4.0)
