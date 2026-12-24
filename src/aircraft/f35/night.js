@@ -15,5 +15,6 @@ export const NIGHT = {
     color: NVIS_GREEN, power: .5, black: [.05, .2],
     plates: [[-.01, -.01, .3435, 1.01], [.353, .159, .983, .2545], [.353, .526, .710, .743], [.726, .271, .944, .590]],
   },
+  own: { glow: NVIS_GREEN.map((c) => c * .03) },      // the light strips in the keys and the throttle's slot: cyan by day; which colour they have, or whether it has them: estimate
   fill: { color: [.5, 1, .85], power: .009, reach: 1.0, at: [0, -.38, -.46] },
 };
