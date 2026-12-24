@@ -8,7 +8,7 @@ import '../core/near-shadows.js';   // and none that fray far from the middle of
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
-import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
+import { createAdaptiveResolution, beforeDrawing, hitched } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
@@ -154,8 +154,8 @@ try { if (params.get('cardtime') !== '0' && !switchedOff('cardtime', detectDevic
 const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
 const canvasSize = beforeDrawing((v) => { renderer.setPixelRatio(v); card.forget(); });   // (never after a frame was drawn: the player saw an empty one)
-const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice());
-const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set, rest: restSizes,
+const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice()), trySizes = params.get('trial') !== '0' && !switchedOff('trial', detectDevice());
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set, rest: restSizes, trial: trySizes,
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; liveQuality.show(quality); pacer.retry(performance.now()); } },
   onFits: (first) => pacer.retry(performance.now(), 0, first) });
@@ -1486,7 +1486,7 @@ guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robu
 // ---- loop ----
 const timer = new THREE.Timer();
 timer.connect(document);
-let fpsAcc = 0, fpsFrames = 0, fpsCpu = 0, fpsHitch = false, displayAcc = 0, renderCount = 0, simAcc = 0;
+let fpsAcc = 0, fpsFrames = 0, fpsCpu = 0, fpsLongest = 0, displayAcc = 0, renderCount = 0, simAcc = 0;
 let panelWorkMs = 0;
 const invertedInput = {};
 // Frame pacing (src/app/frame-pacing.js): the flight cap per device class / setting, and low or no drawing behind the
@@ -1664,7 +1664,7 @@ function frame(ts) {
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
-      if (cpu > 50) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
+      fpsLongest = Math.max(fpsLongest, cpu);   // a streaming / compile hitch is CPU work: never a reason for fewer pixels (hitched)
       if (fpsAcc >= resolution.window) {   // (a second; half of one right after a rise)
         const fps = fpsFrames / fpsAcc;
         window.__fps = fps;
@@ -1673,12 +1673,12 @@ function frame(ts) {
         // display's own rate where the card has room to spare, frame-pacing.js)
         const cap = pacer.cap(ts);
         if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
-          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30, place: cameraRig.view + (state.flight.agl < 300 ? 0 : state.flight.agl < 1200 ? 1 : 2) });
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: hitched(fpsLongest, fpsCpu / fpsFrames, card.known || !trySizes) || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30, place: cameraRig.view + (state.flight.agl < 300 ? 0 : state.flight.agl < 1200 ? 1 : 2) });
           state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
         }
-        fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;
+        fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0;
       }
-    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false; }
+    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; }
   }
   if (sim && state.upgrade) stepUpgrade(state.upgrade);
 }

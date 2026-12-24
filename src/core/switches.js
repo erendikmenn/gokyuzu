@@ -17,12 +17,13 @@
 //   halves     the city's layer numbers as half floats behind Direct3D 11 (city_material.js)     only ?off=halves
 //   pines      the fire's wood in plain paint on cards cut to the trees (rescue/pines.js)      ?pines=0 (as on 24 December 2026: that wood)
 //   rest       a larger picture that cost frames is given back at once and left alone (adaptive-resolution.js)   ?rest=0
+//   trial      where the card's time is not told: half of the pixels, once, to see who is slow (adaptive-resolution.js)   ?trial=0
 //   twice      that wood drawn twice, first how near, then only what is seen                   ?pines=once
 // ?off=depth,order turns any of them off by hand, ?off=none ignores the table (to see what a card on the list would do with everything on).
 // Intel's cards run everything below without a measurement of our own (none at hand, 23 December 2026): AMD's integrated card and a GeForce or an
 // M4 gained from each. Their players' records decide.
 
-export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights', 'parts', 'lamps', 'middle', 'decode', 'link', 'halves', 'pines', 'twice', 'rest'];
+export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights', 'parts', 'lamps', 'middle', 'decode', 'link', 'halves', 'pines', 'twice', 'rest', 'trial'];
 
 /** { gpu: a pattern for the card's name, os: optional, off: names, why: the record that says so }, for example
  *  { gpu: /Intel.*(UHD|HD) Graphics/i, os: 'windows', off: ['depth'], why: '…' } */

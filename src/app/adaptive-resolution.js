@@ -9,6 +9,11 @@
 // (Safari) it is guessed: the card, unless the main thread takes half the budget. That guess alone was used before, and it was
 // wrong for the slow laptops: 20 ms on the card and 9 on the main thread kept every pixel (live: 55 % of the integrated GPUs' minutes
 // below 27 fps were flown at full resolution).
+// Where nobody tells, a busy main thread proves nothing: Safari lets it stand in the next call to the card until there is room, and that wait counts as
+// its work (an iPad 9: 41 ms a frame, 33 of them in one bufferSubData, 20 fps at full resolution for good; 3.5 ms and 56 fps with half the size).
+// So it is tried, once in a page (`trial`): slow for TRY_AFTER_S with a busy main thread → half of the pixels, and after TRY_SECS the rate decides. Faster by
+// DROP_GAIN: the main thread only waits, the card is the reason from then on, whatever the main thread shows. Not faster: the size from before, and no
+// second try. A try that says nothing (the pacer's rate changed under it, or too many windows with a hitch) is taken back and may be made again, TRY_MOST times in all.
 // A drop that buys nothing is undone: the fps of the window that started the first drop from full resolution is kept;
 // after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
 // (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
@@ -31,20 +36,23 @@
 // which left half of the integrated GPUs' minutes at full resolution and 30 fps for good.
 export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 180, RISE_FAIL_S = 10, RISE_KEEP_S = 120, NO60_S = 300, NEAR_S = 4;
 const JUDGE_S = 4, SHORT_S = 0.5, LOST = 0.94, LOST_SHORT = 0.85, REST_S = 120, REST_MAX_S = 600, LIGHTER = 0.8, OTHER_S = 3;   // (a short window has two or three late frames in it by chance)
+const TRY_AFTER_S = 3, TRY_SETTLE_S = 1, TRY_SECS = 3, TRY_LIMIT_S = 15, TRY_MOST = 3;
 const CARD_FITS = 0.8, CARD_FULL = 0.7;   // share of the budget a frame may take on the card (the browser composites as well) / from which the card counts as the reason
 const BUDGET60 = 1000 / 60, FITS_S = 4, TRY_FAIL_S = 30, LOCKED_SLOWER = 1.25, PIXEL_SHARE = 0.35;   // a card that rests between frames takes longer for one (players: 1.13–1.38 times); what the pixels are of a frame's card time (players on low: a quarter to a half)
 
 /**
  * limits: () → { min, max } pixel ratios (they change with the preset); apply(pr): set it on the renderer; onStuck(): see above.
  * rest false: as it was until December 2026, a rise judged on whole seconds, no size left alone.
+ * trial false: where the card's time is not told a busy main thread is always taken for the reason.
  * step({ fps, span, cpuMs, cardMs, target, hitch, locked, place }) once per judged window, `window` seconds long (cardMs: null where the browser does not
  * tell, 0 = not known yet; hitch: also the start-up seconds; locked: the pacer's 60 → 30 fallback is on; place: any value that changes with what is seen).
  */
-export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits = null, rest = true }) {
+export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits = null, rest = true, trial = true }) {
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
   let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0, rose = false, atFull = 0, nearFor = 0, fitsFor = 0, trust = 1, sinceTry = 99, held = 0, failed = 0;   // (rose: the last rise is not older than RISE_KEEP_S and still stands; atFull: s at full resolution)
   const rests = new Map(); let rises = 0, backs = 0;   // (sizes that cost frames, in hundredths → { left, wait: s, ms: what the card needs, place, other: s in another scene })
+  let waits = null, slowFor = 0, slowSum = 0, tries = 0, test = null;   // (waits: null not known, true: the main thread's time is waiting for the card, false: it is work; test: the trial that runs)
   const set = (v) => { pr = v; apply(v); };
   const at = (ms, to) => ms * (1 - PIXEL_SHARE + PIXEL_SHARE * (to / pr) ** 2);   // (what the card needs at another size)
   /** `size` cost frames here: not again for a while. */
@@ -65,16 +73,36 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     }
   }
   const resting = (size) => { for (const [key, r] of rests) if (r.left > 0 && size > key / 100 - 0.02) return true; return false; };
+  /** The trial: true while it runs, or when it has just ended (this window is spent). Only where the card's time is not told. */
+  function tried(fps, span, cpuMs, target, place, min, max) {
+    if (test) {
+      test.for += span;
+      const room = target >= test.fps * DROP_GAIN && target <= test.target && place === test.place;   // (would a gain show at this rate, and is it the same scene?)
+      if (room && test.for > TRY_SETTLE_S) { test.secs += span; test.frames += fps * span; }
+      if (room && test.secs < TRY_SECS) return true;
+      const { from, fps: before } = test, gain = test.secs >= TRY_SECS - 1 ? test.frames / test.secs / before : 0; test = null; smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false;
+      if (gain >= DROP_GAIN) { waits = true; if (from >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = before; }
+      else { if (gain) waits = false; set(Math.min(max, from)); }
+      slowFor = slowSum = 0;
+      return true;
+    }
+    if (waits !== null || dropsOff || tries >= TRY_MOST || pr <= min + 1e-6 || fps >= target * 0.83 || cpuMs < 500 / target) { slowFor = slowSum = 0; return false; }
+    slowFor += span; slowSum += fps * span;
+    if (slowFor < TRY_AFTER_S) return false;
+    tries++; test = { from: pr, fps: slowSum / slowFor, target, place, for: 0, secs: 0, frames: 0 };
+    set(Math.max(min, pr * Math.SQRT1_2));
+    return true;
+  }
   const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
   return {
     get pixelRatio() { return pr; },
-    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
+    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, waits, tries, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
     /** No pixels left to give. */
     get atFloor() { const { min, max } = limits(); return max > min && pr <= min + 1e-6; },
     /** How long the next window should be, s: short right after a rise. */
     get window() { return rest && rose && sinceRise < JUDGE_S ? SHORT_S : 1; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */
-    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; test = null; slowFor = slowSum = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
     step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false, place }) {
       const { min, max } = limits();
       if (max === min) return;
@@ -84,13 +112,15 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (locked) held = 0; else if ((held += span) >= 60) { held = 0; failed = 0; trust = Math.min(1, trust / 0.85); }
       wasLocked = locked;
       rested(span, cardMs, place);
-      if (hitch || !(target > 0)) { smoothFor = 0; return; }
+      if (hitch || !(target > 0)) { smoothFor = 0; if (test) { if ((test.for += span) > TRY_LIMIT_S) { const { from } = test; test = null; set(Math.min(max, from)); } } else if (slowFor > 0) { const k = Math.max(0, 1 - span / 2 / slowFor); slowFor *= k; slowSum *= k; } return; }   // (a spoilt window counts against the slow ones: none is tried while the world still loads)
       sinceDrop += span; sinceRise += span;
       if (sinceRise >= RISE_KEEP_S) rose = false;
       if (pr < max - 1e-6) atFull = 0; else if ((atFull += span) >= RISE_KEEP_S) { atFull = 0; hold = Math.max(RISE_HOLD_S, hold / 3); }
       if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
       const budget = 1000 / target, told = cardMs !== null;
-      const card = told ? cardMs > cpuMs * 1.15 && cardMs > budget * CARD_FULL : cpuMs < budget * 0.5;
+      if (told) test = null; else if (trial && tried(fps, span, cpuMs, target, place, min, max)) return;
+      const wait = !told && waits === true;
+      const card = told ? cardMs > cpuMs * 1.15 && cardMs > budget * CARD_FULL : wait || cpuMs < budget * 0.5;
       nearFor = told && card && fps < target * 0.95 ? nearFor + span : 0;
       if (locked && cardMs > 0 && onFits) {   // would 60 fit, with fewer pixels if need be?
         const need = (BUDGET60 * CARD_FITS * trust * LOCKED_SLOWER / cardMs - 1) / PIXEL_SHARE + 1, to = need >= 1 ? pr : Math.max(min, pr * Math.sqrt(Math.max(0, need)));
@@ -105,7 +135,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
         }
       } else { floorSecs = 0; floorFrames = 0; }
       if (pr <= min + 1e-6 && fps < target * 0.83) { if ((stuckSecs += span) >= STUCK_S) giveUp(); } else stuckSecs = 0;
-      if (rose && sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * (span < 0.75 ? LOST_SHORT : LOST) && (cardMs > 0 || !rest ? card : cpuMs < budget * 0.75)) {
+      if (rose && sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * (span < 0.75 ? LOST_SHORT : LOST) && (cardMs > 0 || !rest ? card : wait || cpuMs < budget * 0.75)) {
         hold = Math.min(hold * 3, RISE_HOLD_MAX_S); leave(pr, place);
         smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false; nearFor = 0;
         set(Math.max(min, prBeforeRise));
@@ -122,6 +152,12 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     },
   };
 }
+
+/**
+ * Is a window spoilt by a long frame on the main thread (streaming, a program that compiles)? Where the card's time is told: 50 ms. Where it is not, the
+ * main thread may wait that long for the card in every frame: there a hitch is a frame that stands out from the others of its window as well.
+ */
+export const hitched = (longest, mean, told) => longest > 50 && (told || longest > 2 * mean);
 
 /**
  * A new size waits for the next drawing. A canvas that changes its size is empty: done after a frame was drawn (that is where step() judges),
