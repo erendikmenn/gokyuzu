@@ -59,23 +59,27 @@ await part('agri', async () => {
   }
 });
 
-// 32 · Nemrut at sunrise: from Adıyaman, three quarters round the summit, both ways, banked no more than the assisted flight allows
+// 32 · Nemrut at sunrise: from Adıyaman round to the east, past the statues of the terrace, half round the summit, both ways
 await part('nemrut', async () => {
-  const world = trWorld({ fields: ['LTCP'] }), n = SUMMITS.nemrut;
+  const world = trWorld({ fields: ['LTCP'] }), n = SUMMITS.nemrut, gods = { x: 866914.5, z: 274137.8 };   // (data/tr/city-scenes.json)
   let top = 0; for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) top = Math.max(top, world.getGroundHeight(n.x + i * 30, n.z + j * 30));
   check('Nemrut: the summit is where the ground has it', Math.abs(top - n.y) < 6, `ground ${top.toFixed(0)} m`);
+  const [wide, ring] = buildMission('tr-nemrut').objectives[0].gates, hdg = headingTo({ x: ring.from[0], z: ring.from[1] }, ring), d = dirOf(hdg);
+  const rim = [wide, ring].map((g) => Math.round(g.y - g.r - under(world, g, g.r, headingTo({ x: g.from[0], z: g.from[1] }, g))));
+  let way = Infinity; for (let s = -3000; s <= 3000; s += 25) way = Math.min(way, ring.y - under(world, beyond(ring, hdg, s), 60, hdg));
+  check('Nemrut: the rings stand clear of the ground, and so does the straight way through the second and over the summit', Math.min(...rim) > 60 && way > 90, `${rim.join(' ')} m under the rims, ${Math.round(way)} m under the way`);
+  const ahead = (gods.x - ring.x) * d.dx + (gods.z - ring.z) * d.dz, left = (gods.x - ring.x) * d.dz - (gods.z - ring.z) * d.dx, face = Math.abs(((hdg + 180 - 72) % 360 + 540) % 360 - 180);
+  check('Nemrut: from the second ring the statues are close ahead, to the left, and seen from the front', ahead > 250 && ahead < 450 && left > 60 && left < 130 && face < 45, `${Math.round(ahead)} m ahead, ${Math.round(left)} m to the left, ${Math.round(face)}° off their face`);
+  const e = end('LTCP 04'), out = [{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1100)], line = (P) => smoothWay(P).map((q) => ({ ...q, kt: q.y > 2500 ? 240 : 270 })), flies = { kt: 270, ab: true, up: 40, look: 1500, hold: 0.6 };
   for (const dir of ['left', 'right']) for (const [who, hands] of Object.entries(HANDS)) {
-    const e = end('LTCP 04'), st = {}, m = buildMission('tr-nemrut'), o = m.objectives[0], y = 2880, R = who === 'good' ? 5000 : 6000, sg = dir === 'left' ? 1 : -1;
-    const P = [{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300)], b0 = headingTo(n, P[1]) - sg * 60;
-    P.push({ ...beyond(n, headingTo(n, P[1]), 12000, 2700), kt: 450 });
-    for (let k = 0; k <= 44; k++) P.push({ ...beyond(n, b0 - sg * k * 10, R, y), kt: 235 });
-    const steer = pathPilot(P, { kt: 450, ab: true, up: 40, look: 900, ...hands });
-    const r = await flyMission('tr-nemrut', { world, params: { dir }, secs: 620, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
-    check(`Nemrut, ${dir}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
+    const st = {}, m = missionById('tr-nemrut').build({ dir, az: 62 }), steer = pathPilot(line([...out, ...m.route.map((q) => ({ x: q.x, z: q.z, y: q.alt }))]), { ...flies, ...hands });
+    const r = await flyMission('tr-nemrut', { world, params: { dir }, secs: 700, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
+    check(`Nemrut, ${dir}, ${who}`, r.result.ok && r.result.stars < 3 &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
+      r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
-  // near enough but too low for the circle to begin: the message line says so
-  const e = end('LTCP 04'), st = {}, steer = pathPilot([{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300), beyond(n, headingTo(n, e), 5000, 2210)], { kt: 400, ab: true, up: 40, look: 900 });
-  const r = await flyMission('tr-nemrut', { world, secs: 260, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
+  // through both rings and on at their height, too low for the circle to begin: the message line says so
+  const st = {}, m = buildMission('tr-nemrut'), steer = pathPilot(line([...out, ...m.route.slice(0, 4).map((q) => ({ x: q.x, z: q.z, y: Math.min(q.alt, 2250) })), beyond(n, hdg, 9000, 2230)]), flies);
+  const r = await flyMission('tr-nemrut', { world, secs: 370, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
   check('Nemrut: too low for the circle, and the player is told', r.says.some((t) => /Tur 7\.500 ft'in üstünde başlar/.test(t)) && !r.says.some((t) => /Tur başladı/.test(t)), r.says.join(' | '));
 });
 

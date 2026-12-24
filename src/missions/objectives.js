@@ -210,7 +210,7 @@ class Gates extends Objective {
       this.done(pts);
       return;
     }
-    this.say(`${g.name ? `${g.name} ✓ · ` : ''}${this.i}/${this.gates.length}`);
+    this.say(g.say || `${g.name ? `${g.name} ✓ · ` : ''}${this.i}/${this.gates.length}`);
     this.aim();
   }
   /** Corridor: time above the ceiling after gate 1; → true when the objective failed. */
@@ -292,6 +292,7 @@ class Orbit extends Objective {
   reset() {
     this.swept = 0; this.prevA = NaN; this.outT = 0; this.exits = 0; this.sumR = 0; this.sumY = 0; this.n = 0;
     this.inside = false; this.began = false; this.wrongT = 0; this.lastDeg = -1; this.lastIdx = -1; this.warnT = 0;
+    this.settled = !this.def.settle;                 // (settle: it begins beside the centre; radius and height count from the first time on the circle)
   }
   start() { super.start(); this.reset(); this.progress = `0° / ${this.deg}°`; this.aim(); }
   /** Checkpoint rings on the ideal circle, starting `step` beyond bearing a0 (deg) in the flight direction. */
@@ -336,7 +337,8 @@ class Orbit extends Objective {
         } else this.wrongT = 0;
       }
       this.outT = 0;
-      this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
+      if (!this.settled && Math.abs(r - this.rMid) < (d.rTol ?? 0) / 4) this.settled = true;
+      if (this.settled) { this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt; }
     } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
       this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
       this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
@@ -359,6 +361,7 @@ class Orbit extends Objective {
     if (idx !== this.lastIdx) { this.lastIdx = idx; this.aim(); }
     if (this.swept >= this.deg) {
       const t = this.n || 1;
+      if (!this.n) this.sumR = this.sumY = 1e4;        // (never on the circle)
       const rAcc = 1 - clamp((this.sumR / t) / (d.rTol ?? (d.rmax - d.rmin) / 2), 0, 1);
       const yAcc = 1 - clamp((this.sumY / t) / ((d.ymax - d.ymin) / 2), 0, 1);
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;

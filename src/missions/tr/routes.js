@@ -29,6 +29,16 @@ const TOROS = [
 const GATE = { hw: 260, hh: 120 };
 const torosGates = (up) => (up ? TOROS.slice().reverse() : TOROS).map(([x, z, y, h]) => { const f = from({ x, z }, h + (up ? 0 : 180), 1000); return { x, z, y, ...GATE, from: [f.x, f.z] }; });
 
+/** Nemrut's east terrace (data/tr/city-scenes.json "Nemrut Dağı tümülüsü ve heykeller"): five gods who look to 72° by the grid. One
+ *  comes from IN, the way round from Adıyaman with the sun behind the shoulder, and passes them on the left: the second ring stands
+ *  350 m before them and 90 m to the side, 115 m over the summit (the ground: tests/missions-tr-rota.test.mjs). The first, a wide one,
+ *  is where the turn begins: 5 km of radius (the assisted flight banks 35° at most, 330 kt), then 3 km straight. */
+const IN = 105;
+const TERRACE = (() => {
+  const c = from(from({ x: 866914.5, z: 274137.8 }, IN, 350), IN - 90, 90), y = 2290, f = from(c, IN, 3000), m = from(f, IN + 90, 5000), g = from(m, 140, 5000), o = from(g, 230, 1000);
+  return { rings: [{ ...g, y: y - 90, r: 350, from: [o.x, o.z], say: 'Şimdi sola, zirveye dön' }, { ...c, y, r: 100, from: [f.x, f.z] }], way: [g, from(m, 80, 5000), f, c].map((q, i) => ({ ...q, alt: i ? y : y - 90 })) };
+})();
+
 /** Wind across runway end `name`: from 80° off the landing course on side −1 (left) / +1 (right), so a little of it comes from
  *  ahead and never from behind; it blows `gust` kt harder at times. */
 const across = (name, side, kt, gust) => ({
@@ -78,23 +88,26 @@ export const MISSIONS = [
     dailyNote: (p) => (p.rw === '12' ? 'Pist 12: burnun dağa dönük' : 'Pist 30: kalkıştan sonra dağa dön'),
   },
   {
-    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft\'te, 270 kt ile.',
-    goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
+    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 6, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri {km} km ötede, Nemrut\'un zirvesinde. Doğu terasına güneşi arkana alıp yaklaş: halkada heykeller solunda. Sonra {yon} yarım tur at: 6,5 km uzakta, 9.500 ft\'te, 250 kt ile.',
+    goal: 'Heykellerin önünden geç, zirvenin çevresinde yarım tur at.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
-      const s = end('LTCP 04');
+      const s = end('LTCP 04'), { rings, way } = TERRACE, sg = p.dir === 'left' ? -1 : 1;
       return {
         start: { runway: 'LTCP 04' },
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
-        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', early: true, label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        // (abeam the summit, then round it: the route leads through the turn, the player's hands fly it)
-        route: [0, 45, 90, 135, 180, 225, 270].map((a) => ({ ...from(nemrut, p.dir === 'left' ? 127 - a : 307 + a, 5000), alt: 9500 * FT })), routeKt: 270, autopilot: false,
+        objectives: [
+          { type: 'gates', shape: 'ring', tol: 60, gates: rings, label: 'Heykellerin önünden geç' },
+          { type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1500, rmax: 10000, rIdeal: 6500, rTol: 2000, settle: true, ymin: 7500 * FT, ymax: 11500 * FT, dir: p.dir, deg: 180, n: 5, kt: 250, grace: 15, near: 'zirveye yaklaş', early: true, label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` },
+        ],
+        // (round to the east side, past the terrace, out to the circle in one turn of 3 km radius and half round it: the player's hands fly it)
+        route: [...way, ...[[15, 1550], [40, 3860], [65, 5440], [90, 6400], [120, 6500], [150, 6500], [180, 6500], [205, 6500]].map(([a, r]) => ({ ...from(nemrut, IN + 180 + sg * a, r), alt: 9500 * FT }))], routeKt: 250, autopilot: false,
         systems: ['sound'], sounds: [],
-        limit: 600,
-        score: { base: 1000 },
-        stars: [1000, 1500, 1630],
+        limit: 720,   // (time for one ring flown again)
+        score: { base: 1000, gate: 100, gateAcc: 300 },
+        stars: [1000, 2280, 2400],
       };
     },
     // (sunrise over the summit from midsummer to the equinox: 59° … 90° true, less the grid's 7° there)
