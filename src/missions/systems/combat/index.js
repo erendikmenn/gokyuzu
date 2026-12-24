@@ -30,8 +30,10 @@ import { createMate } from './mate.js';
 
 const EDGE = 22;       // s the player may be outside the area: a gentle half turn at 370 kt takes 20
 const OVER = 60;       // s over the line where one has just driven somebody out: turn round, there is another one inside (e)
+const AFTER = 5000, FAR = 10000;     // m outside: so far he may follow one who is on his way out, unasked; nobody goes farther (there is land beyond) (e)
 const EXTRA = 100;     // s more when it is even at the end: the next one to score has won (e)
 const FLARE = 2;       // s the flare key takes off a lock (its dispenser drops chaff too), once each time somebody is behind (a rule of the game, e)
+const CHAFF = 12;      // s until it fools a radar again (e)
 const APART = 11;      // s the other one keeps away after a round (e)
 const AGAIN = 10;      // s before the teacher comes again (e)
 const LOCKED = 0.8;    // s in a lock before getting out of it counts as shaken off (e)
@@ -42,10 +44,10 @@ export { objectives, objectiveMax };
 
 /** Without pictures: what the tests fly. */
 export function createCombat({ mission, env, say = () => {}, sight = null, camera = null, fuel }) {
-  const C = mission.combat, area = C.area;
+  const C = mission.combat, area = C.area, LIMIT = mission.limit;      // (the clock on the screen is the fight's: LIMIT here, more for the way home, repel.js)
   const enc = createEncounter({ area, on: { held, left, back, waver: (u) => repel.waver(u), beaten: (u, by) => repel.beaten(u, by) }, rule: { ...(C.press ? PRESS : C.shots ? SHOT : HOLD), ...C.rule } }), NEED = enc.rule.need, press = !!C.press, talks = press || !!C.shots;
   const contacts = [], waits = C.regen ? { x: C.regen.x, y: 5200, z: C.regen.z } : null;
-  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false;
+  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0;
   const sound = () => env.sys.sound;
   const loop = (id, k, was) => { const q = Math.round(k * 20) / 20; if (q !== was && sound()?.loop) sound().loop(id, q); return q; };
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
@@ -53,16 +55,16 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   const radio = createRadio(env), mate = createMate({ enc, radio, say, ground: (p) => (env.groundAt ? Math.max(0, env.groundAt(p.pos.x, p.pos.z)) : 0) }); let turn = 1, extra = false;
 
   const sys = {
-    enc, radio, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, own: 0, hits: 0, wardHeld: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null, clear: false, saved: false, press, home: C.home || null, share: 0, play,
+    enc, radio, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, own: 0, hits: 0, wardHeld: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null, clear: false, saved: false, press, home: C.home || null, share: 0, play, get saves() { return mate.saves; },
     reset() {
       const air = env.sys.air;
       enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.own = sys.wardHeld = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = extra = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
-      entered = warned = locked = heard = pressed = spent = false; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
+      entered = warned = locked = heard = pressed = spent = false; chaffT = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null; sys.share = 0;
       for (const o of C.units) {
         const craft = air.spawn({ id: `${mission.id}-${o.id}`, type: o.type || 'f16', paint: o.paint, x: o.x, y: o.y, z: o.z, hdg: o.hdg, kt: o.kt });
-        const u = enc.add({ id: o.id, side: o.side, craft, ward: !!o.ward, lives: o.lives || 1, safe: !!(o.safe || o.drift), idle: !!(o.low || o.drift), low: !!o.low, fuel: press && o.side !== 'tr' ? o.fuel ?? 2000 : Infinity });
+        const u = enc.add({ id: o.id, side: o.side, craft, ward: !!o.ward, lives: o.lives || 1, safe: !!(o.safe || o.drift), idle: !!(o.low || o.drift), low: !!o.low, fuel: press && o.side !== 'tr' ? o.fuel ?? 3000 : Infinity });
         pairs.push([o, u]);
         if (o.side !== 'tr') { sys.foes++; contacts.push({ unit: u, id: o.id, kind: 'hostile', sym: '16', x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, sees: false, track: false, at: -99 }); }
         else contacts.push({ unit: u, id: o.id, kind: 'fighter', sym: '16', x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, sees: false, track: false, at: -99 });
@@ -75,7 +77,11 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
           const fly = route(o.route, { alt: o.y, kt: o.kt });
           let L = 0; const at = o.route.map((p, i) => (L += i ? Math.hypot(p.x - o.route[i - 1].x, p.z - o.route[i - 1].z) : Math.hypot(p.x - o.x, p.z - o.z)));
           sys.ward = { unit: u, lives: u.lives, get done() { if (fly.done) return 1; const i = fly.leg(), p = o.route[i]; return clamp((at[i] - Math.hypot(p.x - u.craft.pos.x, p.z - u.craft.pos.z)) / L, 0, 0.999); } };
-          u.craft.brain = fly;
+          u.craft.brain = (c) => {      // (its photographs taken it turns for home: straight on lies somebody else's land)
+            if (!fly.done || !C.home) { fly(c); return; }
+            if (Math.hypot(C.home.x - c.pos.x, C.home.z - c.pos.z) < 4000) return;
+            const w = c.want; w.x = w.y = w.z = w.at = null; w.bank = 0; w.hdg = bearing(c.pos.x, c.pos.z, C.home.x, C.home.z); w.alt = o.y; w.kt = o.kt;
+          };
         } else if (o.drift) {
           const b = u.craft.brain = drifter(u, o.path, { ...o.drift, kt: o.kt });
           sys.shadow = { unit: u, t: 0, near: 0, closest: 1e9, known: false, down: false, get k() { return b.k; }, get phase() { return b.phase; } };
@@ -85,7 +91,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
           const fight = fighter(u, enc, { level: o.level, prey, home: o.home || C.exit, regen: C.regen || null, key: press && o.side !== 'tr' && !prey ? C.key : null });
           if (o.safe) teacher = { unit: u, skill: fight.skill };
           if (o.lead) u.craft.brain = repel.leader(u, o, fight);
-          else if (!o.wing) u.craft.brain = fight;
+          else if (!o.wing && C.wait && o.side !== 'tr') {      // (they set out when he is up: nobody loses it on the runway)
+            const hold = circle({ x: o.x, z: o.z, r: 4000, dir: 'left', alt: o.y, kt: 380 }); let go = false;
+            u.craft.brain = (c, dt) => { go ||= !air.player.onGround && air.player.pos.y > 250; (go ? fight : hold)(c, dt); u.craft.brain.mode = go ? fight.mode : 'push'; }; u.craft.brain.mode = 'push';
+          } else if (!o.wing) u.craft.brain = fight;
           else {
             const beside = wing(air.player, slotOf('route', 1, air.player, u.craft, o.gap ?? 120), { delay: 0.8 });
             const wait = circle({ x: o.x, z: o.z, r: 3500, dir: 'left', alt: o.y, kt: 330 });
@@ -111,7 +120,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         if (talks) mate.step(dt, p);
         if (C.shots && enc.t < dt * 1.5) radio('fight-on', { who: 'hakem', n: turn = 1 });
         if (C.clock && (sys.time += dt) > C.clock) {
-          if (sys.beaten === sys.hits && sys.time < C.clock + EXTRA) { if (!extra) { extra = true; say('Berabere: sonraki sayı kazanır', 'warn'); } } else { sys.over = true; radio('time-up', { who: 'hakem' }); radio('over', { who: sys.beaten > sys.hits ? 'mavi' : 'kirmizi', blue: sys.beaten, red: sys.hits }); }
+          if (sys.beaten === sys.hits && sys.time < C.clock + EXTRA) { if (!extra) { extra = true; mission.limit = C.clock + EXTRA + 1; say('Berabere: sonraki sayı kazanır', 'warn'); } } else { sys.over = true; radio('time-up', { who: 'hakem' }); radio('over', { who: sys.beaten > sys.hits ? 'mavi' : 'kirmizi', blue: sys.beaten, red: sys.hits }); }
           if (sys.over && sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? 'Süre bitti: berabere' : 'Süre bitti: kırmızı kuvvet önde', code: 'time' };
         }
         if (me.held > 0) sys.heldTime += dt;
@@ -124,13 +133,13 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (!sight || !me) return;            // (a frame is drawn behind the loading screen before the first reset)
       const q = phase === 'run' && boxed ? boxed : null;
       sight.box(camera, q ? q.craft.pos : null, !q ? 0 : press ? 1 - q.will / 100 : C.shots ? me.shot / enc.rule.aim : q === me.quarry ? me.holds / NEED : 0, !!q && (C.shots ? me.shot > 0 && q === me.quarry : (me.on[q.index] || 0) > 0 && enc.inCone(me, q)));
-      sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / NEED);
+      sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', press ? 1 - me.will / 100 : C.shots ? (me.holder ? me.holder.at[me.index] || 0 : 0) / enc.rule.aim : me.held / NEED);      // (full: that was it)
     },
     /** The flare key, on its way past: the turn breaks a lock, the chaff gives a moment more for it. */
     control(inp) {
       const f = !!inp.flare;
       if (!me || me.held === 0) spent = false;
-      if (f && !pressed && !spent && me && me.held > LOCKED) { spent = true; enc.ease(me, FLARE); play('chaff'); say('Radar şaşırdı: zaman kazandın', 'go'); }
+      if (f && !pressed && !spent && !C.shots && me && me.held > LOCKED && enc.t >= chaffT) { spent = true; chaffT = enc.t + CHAFF; enc.ease(me, FLARE); play('chaff'); say('Radar şaşırdı: zaman kazandın', 'go'); }
       pressed = f;
       return inp;
     },
@@ -198,7 +207,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     } else if (who.side === 'tr') say('Kol arkadaşın ayrıldı', 'warn');
     else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Kol arkadaşın kilitledi: rakip ayrılıyor', 'go'); }
   }
-  function left(u) { if (press && u.ward) return; if (repel) { sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say('Rakip görev sahasından çıktı', 'go'); } }
+  function left(u) { if (press && u.ward) return; if (repel) { sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? `Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : 'Rakip görev sahasından çıktı', 'go'); referee('mavi'); } }
 
   /** The exercise's referee: whose the round was, and the end. */
   function referee(who) {
@@ -215,11 +224,11 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
 
   function edge(dt, p) {
     if (sys.clear || (press && sys.beaten >= sys.foes)) return;      // (they are out: he may have followed the last one over the line)
-    const m = enc.margin(p);
-    if (m > 0) { entered = true; outT = 0; if (m > 3000) warned = false; else if (!warned && entered) { warned = true; if (closingEdge(p)) say('Görev sahasının kenarı: geri dön', 'warn'); else warned = false; } return; }
-    if (!entered) return;
+    const m = enc.margin(p), after = press && boxed && !boxed.out && boxed.stage === 'waver';      // (he is seeing somebody out: nobody calls him back)
+    if (m > 0) { entered = true; outT = 0; if (m > 3000 || after) warned = false; else if (!warned && entered) { warned = true; if (closingEdge(p)) say('Görev sahasının kenarı: geri dön', 'warn'); else warned = false; } return; }
+    if (!entered || (after && m > -AFTER)) return;
     if (outT === 0) (talks && radio('edge', { who: C.shots ? 'hakem' : 'bhm' })) || say('Görev sahasının dışındasın: geri dön', 'warn');
-    if ((outT += dt) > (press ? OVER : EDGE)) sys.lost = { text: 'Görev sahasından çıktın', code: 'bounds' };
+    if ((outT += dt) > (press ? OVER : EDGE) || (press && m < -FAR)) sys.lost = { text: 'Görev sahasından çıktın', code: 'bounds' };
   }
   /** The leader's own: the pointer shows the player the other one. */
   function taken(u) { for (const x of enc.units) if (x.side === 'tr' && !x.player && !x.ward && x.aim === u) return u === boxed ? 500 : 3000; return 0; }
