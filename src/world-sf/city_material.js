@@ -242,6 +242,9 @@ vec3 cityTint = mix(vec3(1.0), vTint, cityMat.r);
 diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(cityMat.g, 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = cityNrm.b;`)
+      // the red of a flag (tools/geo/tr/towns/kit.py turkish(), no other surface has it): cloth without a sheen, which turned it salmon beside a low sun
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+if (vTint.r > 0.9 && vTint.g < 0.03 && vTint.b < 0.05) { material.specularColor = material.specularColorBlended = vec3(0.0); material.specularF90 = 0.0; }`)
       .replace('#include <normal_fragment_maps>', far ? '' : `{
   vec2 nxy = cityNrm.rg * 2.0 - 1.0;
   float fade = uCityNormalScale * clamp(1.0 - length(vViewPosition) / 900.0, 0.0, 1.0);
