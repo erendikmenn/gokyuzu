@@ -18,7 +18,7 @@ import { switchedOff } from './switches.js';
 const FEW = 3;        // parts that are worth a batch
 const EPS = 2e-6;     // (what the inversion of the aircraft's place leaves behind: not a movement)
 const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4(), MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
-const plainHook = THREE.Object3D.prototype.onBeforeRender, plainAfter = THREE.Object3D.prototype.onAfterRender, plainPatch = THREE.Material.prototype.onBeforeCompile;
+const plainHook = THREE.Object3D.prototype.onBeforeRender, plainAfter = THREE.Object3D.prototype.onAfterRender, plainPatch = THREE.Material.prototype.onBeforeCompile, plainLook = THREE.Material.prototype.onBeforeRender;
 
 export function rigBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
   return new URLSearchParams(search).get('acbatch') !== '0' && !switchedOff('parts', detectDevice(), { search }) && !!renderer && !renderer.isWebGPURenderer
@@ -34,19 +34,21 @@ const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isS
 const rewritten = (p) => (p?.isInterleavedBufferAttribute ? p.data : p)?.usage === THREE.DynamicDrawUsage;
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 const lit = (m) => m.emissiveIntensity > 0 && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
-/** Is a material nothing but colour, roughness and metalness? (and not patched: the common paint knows nothing of a patch) */
-const isPaint = (m) => plainMaterial(m) && m.onBeforeCompile === plainPatch && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
+/** Is a material nothing but colour, roughness and metalness? (A patch goes into the common paint too, but only parts with the very same function come together.) */
+const isPaint = (m) => plainMaterial(m) && m.onBeforeRender === plainLook && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
   && m.depthTest && m.depthWrite && m.colorWrite && !m.stencilWrite && !m.clippingPlanes?.length && SLOTS.every((k) => !m[k]);
 /** (not envMapIntensity: three takes the scene's for a material without an envMap of its own) */
 const lookOf = (m) => [m.color.r, m.color.g, m.color.b, m.roughness, m.metalness, m.side, +m.vertexColors, +m.transparent, +m.fog, +m.toneMapped];
 const sameLook = (m, was) => { const now = lookOf(m); for (let i = 0; i < was.length; i++) if (now[i] !== was[i]) return false; return true; };
 function paintMaterial(like) {
   const m = new THREE.MeshStandardMaterial({ name: 'rig_paint', vertexColors: true, roughness: 1, metalness: 1, side: like.side, fog: like.fog, toneMapped: like.toneMapped });
-  m.onBeforeCompile = (sh) => {
+  const patch = like.onBeforeCompile === plainPatch ? null : like.onBeforeCompile, key = patch ? 'rig-paint|' + like.customProgramCacheKey() : 'rig-paint';
+  m.onBeforeCompile = (sh, r) => {
+    patch?.call(like, sh, r);
     sh.vertexShader = 'attribute vec2 aPbr;\nvarying vec2 vPbr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPbr = aPbr;');
     sh.fragmentShader = 'varying vec2 vPbr;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPbr.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y;');
   };
-  m.customProgramCacheKey = () => 'rig-paint';
+  m.customProgramCacheKey = () => key;
   return m;
 }
 /** A part's shape with the numbers of its material on every vertex. */
@@ -109,13 +111,14 @@ export function batchRigParts(root, renderer, search) {
     if (!o.isMesh || o.layers.mask === 0 || o.userData.placeholder || o.userData.shadowProxy || !o.geometry?.attributes.position) return;
     for (const m of [].concat(o.material)) { if (!byMat.has(m)) byMat.set(m, []); byMat.get(m).push(o); }
   });
-  const batches = [], paints = new Map();
+  const batches = [], paints = new Map(), patches = [];
   for (const [mat, all] of byMat) {
     if (!mat || !isPaint(mat) || lit(mat)) continue;
-    for (const o of all) if (plainMesh(o) && o.geometry.attributes.normal) { const k = [mat.side, mat.fog, mat.toneMapped, o.receiveShadow, o.renderOrder, o.layers.mask].join(); if (!paints.has(k)) paints.set(k, []); paints.get(k).push(o); }
+    if (!patches.includes(mat.onBeforeCompile)) patches.push(mat.onBeforeCompile);
+    for (const o of all) if (plainMesh(o) && o.geometry.attributes.normal) { const k = [patches.indexOf(mat.onBeforeCompile), mat.side, mat.fog, mat.toneMapped, o.receiveShadow, o.renderOrder, o.layers.mask].join(); if (!paints.has(k)) paints.set(k, []); paints.get(k).push(o); }
   }
   for (const parts of paints.values()) {
-    if (parts.length < FEW) continue;
+    if (parts.length < FEW || (parts[0].material.onBeforeCompile !== plainPatch && parts.every((o) => o.material === parts[0].material))) continue;   // (one patched material alone: its own batch, below)
     parts.sort((a, b) => a.material.id - b.material.id);   // (surfaces at one depth: the later one shows, as in three's own order)
     makeBatch(parts, null);
     for (const o of parts) { const all = byMat.get(o.material); all.splice(all.indexOf(o), 1); }

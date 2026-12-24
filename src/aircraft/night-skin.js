@@ -60,12 +60,12 @@ const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
 // ------------------------------------------------------------------------------------------------ the shader
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
 const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec3 uNightView;\nuniform vec3 uNightPaint;\n';
-function coat(m, key, uniforms, head = '', text = '') {
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
-    sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', fill(uniforms.uNightPaint.value.y > 0) + text);
-  };
-  m.customProgramCacheKey = () => key; m.needsUpdate = true;
+const patchOf = (uniforms, head = '', text = '') => (sh) => {
+  Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
+  sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', fill(uniforms.uNightPaint.value.y > 0) + text);
+};
+function coat(m, key, patch) {
+  m.onBeforeCompile = patch; m.customProgramCacheKey = () => key; m.needsUpdate = true;
   m.userData.batchable = true;   // (all in the picture's space, no modelMatrix: the rig's moving parts stay one draw, src/core/rig-draw-batch.js)
 }
 /** The air alone: one program for all, a second one for a paint that loses its colour. */
@@ -73,7 +73,7 @@ const airKey = (look) => (look.grey ? 'night-air-grey' : 'night-air');
 const paintOf = (look) => ({ value: new THREE.Vector3(look.paint, look.grey, look.metal) }), still = (edge) => ({ value: new THREE.Vector3(1, 0, edge) });
 /** The air's light alone: for an aircraft without a rig of its own (parked, in company, a tanker). The material is the caller's own.
  *  own: { key, uniforms, head, text }: a term of the caller's behind the air's, and the name of the program that makes. */
-export function nightCoat(m, look, own) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, own?.key ?? airKey(l), { uNightPaint: paintOf(l), uNightView: still(l.edge), ...own?.uniforms }, own?.head, own?.text); return m; }
+export function nightCoat(m, look, own) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, own?.key ?? airKey(l), patchOf({ uNightPaint: paintOf(l), uNightView: still(l.edge), ...own?.uniforms }, own?.head, own?.text)); return m; }
 
 /** The skin's normal in the rig's frame, on the side of the lamp; read only where a lamp or the flame reaches. */
 const LAMP_N = 'lampN = ( mat3( uLampView ) * nonPerturbedNormal ) * vec3( lampS, 1.0, 1.0 )';
@@ -155,7 +155,7 @@ function plates(list, color) {
  */
 export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, plates: panels = null, look: own, phone = 1 }, halos = []) {
   const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, paint = { ...LOOK, ...own }, done = new Set(); let rear = 0;
-  const gain = still(paint.edge), small = still(Math.min(SMALL, paint.edge)), tint = paintOf(paint);
+  const gain = still(paint.edge), small = still(Math.min(SMALL, paint.edge)), tint = paintOf(paint), plain = patchOf({ uNightPaint: tint, uNightView: small });   // (one function for all small parts: that is how the common paint knows them, src/core/rig-draw-batch.js)
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => {
     const e = view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld).elements, x = e[14] / Math.hypot(e[12], e[13], e[14]), k = Math.min(1, Math.max(0, (x - 0.55) / 0.35)); rear = k * k * (3 - 2 * k);
@@ -175,9 +175,9 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
       if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
       if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
       const lit = skin.test(m.name); if (lit) m.onBeforeRender = look;
-      const air = { uNightPaint: tint, uNightView: lit ? gain : small };
+      const air = { uNightPaint: tint, uNightView: gain };
       const mine = lamps.filter((l) => !l.on || l.on.test(m.name)), text = lit && beams(mine);      // (a fuselage that no lamp reaches does not pay for them)
-      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); else coat(m, airKey(paint), air);
+      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), patchOf({ ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text)); else coat(m, airKey(paint), lit ? patchOf(air) : plain);
     }
   });
   let t = 0;

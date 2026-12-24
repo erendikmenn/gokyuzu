@@ -154,5 +154,9 @@ void pane; void blades; void eight; void fuselage;
   assert.deepEqual(batched(lamps(pic()), lamps(plain()), lamps(pic(), 1)).length, 0, 'without the word: a draw per part');
   assert.deepEqual(batched(a).map((x) => x.material === a), [true]);
   const got = batched(b, plain()); assert.equal(got.length, 2); assert.ok(got.some((x) => x.material === b && x.instanceCount === 3), 'its own batch, with the light of its lamps'); assert.ok(got.some((x) => x.material.name === 'rig_paint' && x.instanceCount === 3));
+  // several of them with the very same function (an aircraft's small parts at night): one common paint that carries it; another function stays out
+  const same = [plain(), plain(), plain()].map((m) => lamps(m, true)), air = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// air'); }; for (const m of same) m.onBeforeCompile = air;
+  const mixed = batched(...same, b, plain()); assert.deepEqual(mixed.map((x) => x.instanceCount).sort(), [3, 3, 9]); const paint = mixed.find((x) => x.instanceCount === 9).material, sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  paint.onBeforeCompile(sh); assert.match(sh.fragmentShader, /float metalnessFactor = vPbr\.y;[^]*\/\/ air/); assert.equal(paint.customProgramCacheKey(), 'rig-paint|lamps'); assert.equal(mixed.find((x) => x.material.name === 'rig_paint' && x.material !== paint).material.customProgramCacheKey(), 'rig-paint');
 }
 console.log('PASS rig draw batch: same triangles, moving, hidden, mirrored, changed and handed-on parts, shadow pass, parts without textures');
