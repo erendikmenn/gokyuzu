@@ -6,6 +6,9 @@ import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.redu
 
 export const HC = { white: '#ffffff', green: '#35ff5a', cyan: '#35e1ff', magenta: '#ff54ff', yellow: '#ffe23a', amber: '#ffae00', red: '#ff3434', grey: '#8d969f', tape: '#3d434a', sky: '#1f86d8', gnd: '#7c4f25' };
 const W = 1000, H = 750;
+// one set of limits for both pages (% torque, % NR), the outside panel's (src/ui/hud.js): torque over 110 is red there too
+const TRQ_BANDS = [[0, 100, HC.green], [100, 110, HC.yellow], [110, 140, HC.red]];
+const NR_BANDS = [[0, 91, HC.red], [91, 96, HC.yellow], [96, 105, HC.green], [105, 107, HC.yellow], [107, 120, HC.red]];
 
 function tabs(g, sel) {
   const names = ['PFD', 'ND', 'ENG', 'FUEL', 'SYS'];
@@ -46,7 +49,7 @@ function uh60Pfd(env) {
     for (let i = 0; i < 2; i++) {
       const x = 22 + i * 54;
       g.strokeStyle = HC.grey; g.lineWidth = 2; g.strokeRect(x, TQ.y0, 24, TQ.y1 - TQ.y0);
-      for (const [a, b, c] of [[0, 100, HC.green], [100, 120, HC.yellow], [120, 140, HC.red]]) { g.fillStyle = c; g.fillRect(x + 27, yq(b), 6, yq(a) - yq(b)); }
+      for (const [a, b, c] of TRQ_BANDS) { g.fillStyle = c; g.fillRect(x + 27, yq(b), 6, yq(a) - yq(b)); }
       text(g, String(i + 1), x + 12, TQ.y1 + 26, HC.grey, 'center', font(20));
     }
     // vertical speed scale
@@ -85,7 +88,7 @@ function uh60Pfd(env) {
     for (let i = 0; i < 2; i++) {
       const e = S.engines[i], tq = e && Number.isFinite(e.torque) ? e.torque : (S.torque || (e ? e.n1 * 0.8 : 0)) * (i ? 0.985 : 1);
       st.trq[i] += (tq - st.trq[i]) * k;
-      const v = st.trq[i], c = v > 100 || S.warn.overtorque ? HC.red : v > 90 ? HC.yellow : HC.green, y = yq(v);
+      const v = st.trq[i], c = v > 110 ? HC.red : v > 100 ? HC.yellow : HC.green, y = yq(v);
       g.fillStyle = c === HC.green ? '#d8dde2' : c; g.fillRect(24 + i * 54, y, 20, TQ.y1 - y);
       text(g, String(Math.round(v)), 34 + i * 54, 82, c, 'center', font(32));
     }
@@ -94,7 +97,7 @@ function uh60Pfd(env) {
     const nr = S.rotorRPM || 0;
     text(g, 'NR', 16, 504, HC.white, 'left', font(24));
     g.strokeStyle = HC.white; g.lineWidth = 2.5; g.strokeRect(56, 474, 100, 44);
-    text(g, String(Math.round(nr)), 148, 511, nr > 107 || (nr < 91 && nr > 5) || S.warn.lowRotor || S.warn.highRotor ? HC.red : HC.green, 'right', font(38));
+    text(g, String(Math.round(nr)), 148, 511, nr > 107 || (nr < 91 && nr > 5) || S.warn.lowRotor || S.warn.highRotor ? HC.red : nr > 105 || (nr < 96 && nr > 5) ? HC.yellow : HC.green, 'right', font(38));
     text(g, '%', 164, 508, HC.grey, 'left', font(22));
     text(g, S.onGround ? 'GND' : S.gs < 20 && S.agl < 200 ? 'HOVER' : 'CRZ', 984, 508, HC.cyan, 'right', font(28));
     // attitude
@@ -302,10 +305,10 @@ function uh60Eng(env) {
   const Y0 = 142, Y1 = 440;
   // [label, x positions, min, max, bands [[from,to,color]...]]
   const scales = [
-    ['TRQ', [80, 150], 0, 140, [[0, 100, HC.green], [100, 120, HC.yellow], [120, 140, HC.red]]],
+    ['TRQ', [80, 150], 0, 140, TRQ_BANDS],
     ['TGT', [300, 370], 0, 1000, [[0, 810, HC.green], [810, 890, HC.yellow], [890, 1000, HC.red]]],
     ['NG', [520, 590], 0, 110, [[0, 102, HC.green], [102, 105, HC.yellow], [105, 110, HC.red]]],
-    ['NR/NP', [740, 820, 900], 0, 120, [[0, 91, HC.red], [91, 95, HC.yellow], [95, 105, HC.green], [105, 107, HC.yellow], [107, 120, HC.red]]],
+    ['NR/NP', [740, 820, 900], 0, 120, NR_BANDS],
   ];
   const yOf = (v, lo, hi) => Y1 - clamp((v - lo) / (hi - lo), 0, 1) * (Y1 - Y0);
   const frame = env.layer((g) => {
