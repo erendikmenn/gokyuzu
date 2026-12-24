@@ -54,6 +54,11 @@ for (const map of ['ist', 'tr', 'sf']) {
       if (at.way === 1 && other.way === 1 && at.dx * other.dx + at.dz * other.dz > 0.9) assert.ok(Math.hypot(at.x - other.x, at.z - other.z) > (LEN[ships[i].kind] + LEN[ships[k].kind]) / 2, `${map}: ${i} and ${k} overlap at ${day + t}`);
     }
 }
+// and no two lanes share a berth: two ferries lay inside each other at Eminönü for minutes, always at the same time of a flight
+for (const map of ['ist', 'tr', 'sf']) {
+  const lanes = [...new Map(fleet(map).filter((s) => s.route && s.kind === 'ferry').map((s) => [s.route, s])).values()], ends = lanes.flatMap((s, i) => [0, s.route.length].map((d) => { const o = {}; s.route.sample(d, s.side, false, o); return [i, o.x, o.z]; }));
+  for (const [i, x, z] of ends) for (const [k, u, v] of ends) if (k > i) assert.ok(Math.hypot(x - u, z - v) > 100, `${map}: the ferries of lanes ${i} and ${k} lie ${Math.hypot(x - u, z - v).toFixed(0)} m apart at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+}
 assert.deepEqual(fleet('nowhere'), []);
 
 const cam = { position: new THREE.Vector3(2000, 500, 1500) }, S = createShips({ map: { id: 'ist' }, quality: { water: 'high' }, nightK: 1 });

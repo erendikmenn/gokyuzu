@@ -211,6 +211,11 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   const g = air.fleet.groups.find((x) => x.key === 'f16-tr'), m = new THREE.Matrix4(), at = new THREE.Vector3();
   g.near.getMatrixAt(1, m); m.premultiply(air.fleet.root.matrix); at.setFromMatrixPosition(m);
   check('three aircraft of a paint in one draw, each in its place', g.near.count === 3 && at.distanceTo(flown[1].pos) < 0.05 && g.far.count === 0 && !g.far.visible);
+  { // a light beside us covers the same part of the screen however coarse the picture is drawn, and grows with the zoom
+    const L = air.fleet.root.children.find((x) => x.isPoints), u = L.material.uniforms.uPx, at = (h, zoom = 1) => { cam.zoom = zoom; cam.updateProjectionMatrix(); L.onBeforeRender({ getDrawingBufferSize: (v) => v.set(h * 1.6, h) }, null, cam); return u.value / h; };
+    const full = at(1080), half = at(540), near = at(1080, 2); at(1080);
+    check('their lights are measured in the pixels the picture has', Math.abs(full - 0.5 / Math.tan(Math.PI / 6)) < 1e-9 && Math.abs(half - full) < 1e-9 && Math.abs(near - 2 * full) < 1e-9, [full, half, near].join(' '));
+  }
   { // at night the sky, the city and our own lights fall on whoever is beside us: the patch of the standard shader still fits, and every aircraft has it
     const dark = await createFleet({ scene: new THREE.Scene(), loader, quality: { deviceClass: 'desktop' }, night: true, smoke: false }, [{ type: 'prop', n: 1 }]), mat = dark.groups[0].near.material, sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
     mat.onBeforeCompile(sh); check('at night the one beside us is not black', sh.uniforms.uOurs.value > 0.05 && sh.uniforms.uNightSky.value.z > 0.05 && /uNightGround[^]*\* \( uOurs \*/.test(sh.fragmentShader) && mat.customProgramCacheKey() === 'air-lamp' && g.near.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile); dark.dispose();

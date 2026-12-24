@@ -156,7 +156,7 @@ export const MISSIONS = [
     goal: 'Alarm çalınca kalk ve olayı çöz.', radio: [...CALL, ...MEET, 'false-alarm', 'cleared', 'landed'],
     params: { seed: 0 },
     build: (p) => {
-      const r = rng(p.seed || 1 + Math.floor(Math.random() * 1e9)), B = BASES[Math.floor(r() * BASES.length)], e = end(B.rw), night = r() < 0.4, c = course(e), wind = Math.round(r() * 16);
+      const r = rng(p.seed || (watch ||= 1 + Math.floor(Math.random() * 1e9))), B = BASES[Math.floor(r() * BASES.length)], e = end(B.rw), night = r() < 0.4, c = course(e), wind = Math.round(r() * 16);
       return {
         start: { runway: B.rw }, night, text: { us: B.name },
         ...(wind > 4 ? { weather: { windFromDeg: Math.round((c + 360 - 40 + r() * 80) % 360), windKt: wind, gustKt: wind + Math.round(r() * 8), turbulence: r() * 0.4, seed: 1 + Math.floor(r() * 90) } } : {}),
@@ -173,7 +173,7 @@ export const MISSIONS = [
 // 1,200 m within 35 km of its take-off side), so the scenes only differ in what they are.
 const BASES = [{ rw: 'LTBF 36', name: 'Balıkesir' }, { rw: 'LTAP 05L', name: 'Merzifon' }, { rw: 'LTBU 22', name: 'Çorlu' }, { rw: 'LTBL 35', name: 'Çiğli' }, { rw: 'LTBY 09', name: 'Eskişehir' }];
 const SCENES = { kim: 0.35, telsiz: 0.25, refakat: 0.2, bos: 0.2 };
-let last = '';
+let last = '', watch = 0;   // (watch: the page's own draw: the menu's text and the flight it starts are built one after the other, from one base)
 /** One watch: who is there, where, how it behaves, and what has to be done. Never the same twice running. */
 function scene(dice, k, { e, c, night, y }) {
   const others = Object.keys(SCENES).filter((s) => !k || s !== last); let x = dice() * others.reduce((a, s) => a + SCENES[s], 0), kind = others.find((s) => (x -= SCENES[s]) < 0) || others[0];

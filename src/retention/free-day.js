@@ -14,7 +14,7 @@ export function createFreeDay({ state, hud, landing, touch = false }) {
   if (landing && landing.onResult) landing.onResult((card) => {
     if (f.crashed) return;
     const run = noteLanding(!!(card && card.onRunway && card.stars >= 1)), day = noteActivity('landing');
-    say([...(day && day.newDay ? [streakLine(day)] : []), ...((run && run.unlocked) || []).map((b) => `Yeni rozet: ${b.title}`)], touch ? 7500 : 0);   // (a telephone's landing card stands there first)
+    say([...(day && day.newDay ? [streakLine(day)] : []), ...((run && run.unlocked) || []).map((b) => `Yeni rozet: ${b.title}`)], touch ? (card.stands || 7) * 1000 + 500 : 0);   // (a telephone's landing card stands there first, the browser's first landing's for 12 s)
   });
   return {
     update(dt, { paused = false } = {}) {

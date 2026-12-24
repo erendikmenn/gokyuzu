@@ -8,7 +8,7 @@ const base = (args.find((a) => a.startsWith('http')) || 'https://fs.erenailab.co
 const map = args.includes('--map') ? args[args.indexOf('--map') + 1] : null;
 const launchArgs = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 if (map) { const [h, ip] = map.split('='); launchArgs.push(`--host-resolver-rules=MAP ${h} ${ip}`); }
-const cases = [['a320neo', 'KSFO-28R', 'high'], ['f16', 'AIR-GGB', 'high'], ['uh60', 'KNGZ-24', 'low'], ['b737', 'AIR-SFO-FINAL', 'medium'], ['f22', 'AIR-CITY', 'ultra']];
+const cases = [['a320neo', 'KSFO-28R', 'high'], ['f16', 'AIR-GGB', 'high'], ['uh60', 'KNGZ-24', 'low'], ['b737', 'AIR-SFO-FINAL', 'medium'], ['f22', 'AIR-CITY', 'ultra'], ['f16', 'LTBA-05', 'high'], ['f16', 'TR-LTAC-03R', 'high']];   // (San Francisco, İstanbul, Türkiye)
 const browser = await chromium.launch({ args: launchArgs });
 let bad = 0;
 for (const [ac, sp, q] of cases) {

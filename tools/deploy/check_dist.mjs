@@ -16,9 +16,11 @@ cases.push(...fdmCases);
 for (const ac of ['kaan', 'f35']) cases.push([ac, 'KNGZ-24', '&lod=1']);
 if (process.argv.includes('--ist')) for (const ac of ['kaan', 'f35']) cases.push([ac, 'IST-AIR-BOGAZ', '&view=cockpit']);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ'], ['f4', 'LTBA-05']);
-// night smoke (docs/visual/gece.md "ground"), İstanbul only (night is offered there alone; San Francisco ignores
-// &night=1 and opens by day): the light map pair really loads (not the black fallback), and with both files of the
-// pair forced to 404 the ground falls back ('missing') and nothing else fails
+// Türkiye (its map is chosen by its spawn ids as well): without a flag, it is as live as the other two
+cases.push(['f16', 'TR-LTAC-03R']);
+// night smoke (docs/visual/gece.md "ground"), one start on every map: the light map pair really loads (not the black
+// fallback); and on İstanbul, with both files of the pair forced to 404, the ground falls back ('missing') and nothing else fails
+cases.push(['f22', 'AIR-GGB', '&night=1', null, 'loaded'], ['a320neo', 'TR-AIR-IST', '&night=1', null, 'loaded']);
 if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded'], ['b737', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'missing']);
 const [part, parts] = process.argv.includes('--part') ? process.argv[process.argv.indexOf('--part') + 1].split('/').map(Number) : [1, 1];
 if (!(part >= 1 && part <= parts)) throw new Error('--part i/n');
