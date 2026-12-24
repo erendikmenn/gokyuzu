@@ -257,6 +257,13 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   check('elsewhere a crash into the water is one', h.rt.claimCrash({ crashReason: 'Suya çarptı' }) === false);
 }
 
+// ---- the edge of the area is announced (src/missions/edge.js) before it ends the mission ------------------------------------------------------------------
+{
+  const g = await start('ist', 'ist-saw-motor'), b = g.M.region.local, said = g.said.length; let word = null, t = 0; g.f.agl = 900; g.f.position.y = 900; g.f.onGround = false; g.f.position.x = 0; g.f.position.z = b.maxZ - 15000; g.frame();
+  for (; t < 400 && g.rt.phase === 'run'; t += 0.1) { g.f.position.z += 10; g.f.velocity.z = 100; g.frame(0.1); if (word === null && g.said.slice(said).some((x) => /^Görev alanı bitiyor: geri dön$/.test(x))) word = t; }
+  check('towards the edge of the area: "Görev alanı bitiyor: geri dön" in time, then the end as before', word !== null && t - word > 15 && t - word < 60 && /dışına çıktın/.test(g.rt.result.reason), `${word === null ? 'no word' : `${(t - word).toFixed(0)} s before`}, ${g.rt.result?.reason}`);
+}
+
 // ---- commemorative flights: no crash card, a dark screen, their sentence; a scored one that ends with the dead ------------------------------------------
 {
   const root = document.documentElement.classList, said = { line: 'Saygıyla anıyoruz.', date: '18 Mart' };
