@@ -24,6 +24,13 @@ const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }
     road through the right front of the canopy (straight above them, and up to 450 m beside, the F-16's own nose hides them). */
 const HAT = from(ANITKABIR, YOL - 90, 600);
 const besideAnitkabir = (more) => ({ type: 'pass', soft: true, ...HAT, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Anıtkabir sağında: düz geç', ...more });
+/** A start for a landing that is left to the pilot: `dist` m from the threshold, `off`° to the right of the final, 600 m over the field, wheels
+    up, with the runway `turn`° to the right of the nose. (On the final with the wheels down the assisted flight lands by itself. From these
+    places neither lowered wheels nor "İnişe geç" ever mean a neighbour's runway, and the wheels alone nothing before the nose is on this one.) */
+const aside = (name, { dist, off, turn }) => {
+  const e = end(name), s = from(e, onFinal(name, 0).hdg + 180 - off, dist);
+  return { x: s.x, z: s.z, y: Math.round(e.elevation + 600), hdg: Math.round(heading(s, e) - turn + 360) % 360 };
+};
 const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 
 const FLIGHTS = [
@@ -160,13 +167,13 @@ const FLIGHTS = [
   },
   {
     id: 'tr-1914-eskisehir', title: '1914: Eskişehir\'e iniş', aircraft: 'nf5', minutes: 3, level: 2, teaches: 'Yaklaşma ve iniş', next: 'tr-1914-afyon',
-    brief: 'Yolun ilk büyük durağı Eskişehir. Fethi ve Sadık Beyler 10 Şubat\'ta buradan Afyon\'a havalandı. Pist {dist} km önünde, uçağı süzülüş hattında tut.',
+    brief: 'Yolun ilk büyük durağı Eskişehir. Fethi ve Sadık Beyler 10 Şubat\'ta buradan Afyon\'a havalandı. Pist sağında, {dist} km ötede: burnunu piste çevir, tekerlekleri indir ve in.',
     goal: 'Eskişehir\'e in ve dur.',
-    params: { dist: 9500, kt: 200 },
+    params: { dist: 12000, off: 30, turn: 60, kt: 235 },
     build: (p) => {
-      const s = onFinal('LTBI 08', p.dist);
+      const s = aside('LTBI 08', p);
       return {
-        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
+        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTBI 08', 'LTBI 26'], target: 'LTBI 08', label: 'Eskişehir\'e in' }],
         dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         memory: { line: 'Uçak 10 Şubat\'ta Eskişehir\'den kalktı; yol Afyon ve Konya üzerinden Toroslara uzanıyordu.', date: '10 Şubat 1914' },
@@ -213,13 +220,13 @@ const FLIGHTS = [
   },
   {
     id: 'tr-1914-adana', title: '1914: Adana\'ya varış', aircraft: 'nf5', minutes: 3, level: 2, teaches: 'Yaklaşma ve iniş',
-    brief: '12 Şubat 1914. Tarsus\'tan havalanan uçak Çukurova\'nın üstünden Adana\'ya geçti. Tarsus arkanda, pist {dist} km önünde.',
+    brief: '12 Şubat 1914. Tarsus\'tan havalanan uçak Çukurova\'nın üstünden Adana\'ya geçti. Pist sağında, {dist} km ötede: burnunu piste çevir, tekerlekleri indir ve in.',
     goal: 'Adana\'ya in ve dur.',
-    params: { dist: 10000, kt: 210 },
+    params: { dist: 12000, off: 30, turn: 60, kt: 235 },
     build: (p) => {
-      const s = onFinal('LTAF 05', p.dist);
+      const s = aside('LTAF 05', p);
       return {
-        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
+        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
         dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         // (whoever leaves this card meets the end of the journey on one of its own, without points)

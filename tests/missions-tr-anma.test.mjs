@@ -124,6 +124,26 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-sarikamis', 420, clear(330, 40));
 }
 
+// nobody at the controls earns more than one star, whatever the assisted flight does by itself …
+{
+  const { MISSIONS } = await import('../src/missions/tr/remember.js');
+  for (const { id } of MISSIONS) await part(`${id}, nobody at the controls`, async () => {
+    const m = buildMission(id); if (m.tribute) return;
+    const r = await flyMission(id, { world, secs: m.limit + 20, pilot: () => {} });
+    check(`${id}, nobody at the controls`, !r.result.ok || r.result.stars <= 1, brief(r));
+  });
+  // … and the two landings of 1914 are the pilot's: he turns to the runway, soon or late, and lowers the wheels, or asks for help; both find this runway and not a neighbour's
+  for (const [id, name] of [['tr-1914-eskisehir', 'LTBI 08'], ['tr-1914-adana', 'LTAF 05']]) for (const [who, turn, key] of [['a turn, then the wheels', 3, 'gear'], ['a late turn, then the wheels', 30, 'gear'], ['the wheels, then a turn', 12, 'first'], ['the button alone', Infinity, 'button']]) await part(`${id}, ${who}`, async () => {
+    const e = end(name); let done = false;
+    const r = await flyMission(id, { world, secs: 330, pilot: (f, inp, rt, t) => {
+      const off = ((Math.atan2(e.x - f.position.x, f.position.z - e.z) * 180 / Math.PI - f.heading + 540) % 360) - 180; inp.pitch = inp.roll = 0;
+      if (!done && (key === 'gear' ? t > turn && Math.abs(off) < 8 : t > 5)) { done = true; if (key === 'button') f.assist.requestApproach(); else f.command('gear'); }
+      if (t > turn && !f.assist.approach && !f.onGround) inp.roll = clamp((clamp(off * 1.5, -28, 28) - f.roll) * 0.03, -0.5, 0.5);
+    } });
+    check(`${id}, ${who}`, r.result.ok && r.result.stars >= 2 && r.result.time < 200, brief(r));
+  });
+}
+
 // the heart stands over the strait, as the pilot flies it and as the card shows it (from above and behind: 1,100 m up, 66° down)
 await part('kalp denizde', () => {
   const o = new objectives.figure(buildMission('tr-bogaza-kalp').objectives[0], { score: {}, sys: {} }), T = world.terrain; let dry = 0;
