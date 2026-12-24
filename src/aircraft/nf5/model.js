@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
+import { cabinLight, nightCockpit } from '../cockpit-night.js';
+import { NIGHT } from './night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
 import { nightSkin } from '../night-skin.js';
@@ -607,6 +609,14 @@ export function createRig(gltfScene) {
     st.view = view;
     applyView();
   }
+  let burn = null;
+  /** At night, on every frame: the lamps of night.js; by day the host's light as it always was. */
+  function illuminateCockpit(light, night) {
+    const t = clamp(night || 0, 0, 1), dials = screens.screen_instruments?.material;
+    cabinLight(light, t, st.view === 'cockpit', eye, NIGHT.fill, !!burn);
+    burn?.(t);
+    if (t && dials?.map) dials.color.setRGB(...NIGHT.dials);
+  }
   function attachCockpit(cockpitScene) {
     if (!cockpitScene) return;
     const root = cockpitScene.getObjectByName('interior') || cockpitScene;
@@ -643,7 +653,9 @@ export function createRig(gltfScene) {
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }, { n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear],   // (stowed: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear],   // (stowed: test hook)
+    /** A night page, before attachCockpit: its own lamps light the cockpit. */
+    nightCockpit(file) { burn = nightCockpit(file, rig, NIGHT); },
     /** A night page: the air, its lamps and the afterburners light the skin. Once, after the livery. */
     nightLamps() { if (webglHost()) dark = nightSkin(object, NIGHT_SKIN, [navL, navR, tail]); } };
   return rig;

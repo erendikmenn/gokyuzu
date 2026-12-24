@@ -86,7 +86,7 @@ test('the cockpit: its lamps in the cabin, the warning captions out, the printed
   const cabin = new THREE.Group(), map = new THREE.Texture(), mats = ['int_panel', 'ck_labels', 'crew'].map((name) => new THREE.MeshStandardMaterial({ name, map })); for (const m of mats) cabin.add(new THREE.Mesh(new THREE.BoxGeometry(), m));
   const burn = nightCockpit(cabin, { object: new THREE.Group(), eye: { pilot: new THREE.Vector3(.52, .32, -3.07) } }, NIGHT); nightCaptions(cabin); nightCaptions(cabin); burn(1);
   const [panel, print, crew] = mats.map((m) => ({ key: m.customProgramCacheKey(), ...compiled(m) })), cut = 'totalEmissiveRadiance *= 0.06';
-  assert.equal(new Set([panel, print, crew].map((p) => p.key)).size, 3); assert.equal(print.fragmentShader.split(cut).length, 2, 'once'); assert.ok(!panel.fragmentShader.includes(cut) && !crew.fragmentShader.includes(cut));
+  assert.notEqual(print.key, panel.key); assert.notEqual(print.key, crew.key); assert.equal(panel.key === crew.key, panel.fragmentShader === crew.fragmentShader, 'one name, one text'); assert.equal(print.fragmentShader.split(cut).length, 2, 'once'); assert.ok(!panel.fragmentShader.includes(cut) && !crew.fragmentShader.includes(cut));
   assert.ok(print.fragmentShader.indexOf(cut) < print.fragmentShader.indexOf('diffuseColor.rgb * ckLight'), 'the lamps still fall on them'); for (const p of [panel, print, crew]) assert.equal(p.uniforms.uCkNight.value, 1);
   // cabin: from the copilot's door to the pilot's, floor to overhead panel, around the pilot's eye
   for (const l of [...NIGHT.lamps, NIGHT.fill]) for (const p of [l.from ?? l.at, l.to ?? l.at]) assert.ok(p[0] > -1.5 && p[0] < .45 && p[1] > -.7 && p[1] < .45 && p[2] > -.9 && p[2] < .4, JSON.stringify(p));

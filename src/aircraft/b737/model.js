@@ -10,7 +10,8 @@ import { stowedParts } from '../stowed.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 import { nightSkin } from '../night-skin.js';
-import { NIGHT_SKIN, cabinWindows } from './night.js';
+import { nightCockpit } from '../cockpit-night.js';
+import { NIGHT, NIGHT_SKIN, cabinWindows } from './night.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -84,8 +85,9 @@ function deckMotion(cabin, hold) {
 /**
  * The flight deck's own light: the host's one cockpit lamp as a flood under the ceiling by day and a low lamp over the controls at night,
  * with one neutral finish for every look of the game. Absolute values, so a deck handed from the stand-in to the final rig is the same.
+ * `burn`: the deck has lamps of its own on a night page (night.js); the host's is out then.
  */
-function deckLighting(interior, eye) {
+function deckLighting(interior, eye, burn) {
   const mats = {};
   interior.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) mats[o.material.name] ??= o.material; });
   const panel = mats.fd_panel, body = mats.fd_body, parts = mats.fd_parts, crew = mats.crew;
@@ -98,7 +100,8 @@ function deckLighting(interior, eye) {
   return (light, darkness) => {
     if (!interior.visible) { light.intensity = 0; return; }
     const t = clamp01(darkness || 0);
-    light.intensity = 1.7 - 1.1 * t;
+    light.intensity = 1.7 - (burn ? 1.7 : 1.1) * t;
+    burn?.(t);
     if (light === lastLight && t === lastNight) return;
     lastLight = light; lastNight = t;
     light.color.copy(day).lerp(night, t);
@@ -601,6 +604,7 @@ export function createRig(gltfScene) {
   }
 
   /** Detailed flight deck (second GLB, root node `interior`, exported from the same scene frame as the exterior). */
+  let burn = null;
   function attachCockpit(gltfScene) {
     if (!gltfScene || rig.cockpitReady) return;
     root.add(gltfScene);
@@ -611,7 +615,7 @@ export function createRig(gltfScene) {
     cabin = byName.get('interior_cabin') || null;
     gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     tuneInteriorMaterials(interior);
-    rig.illuminateCockpit = deckLighting(interior, eye.pilot);
+    rig.illuminateCockpit = deckLighting(interior, eye.pilot, burn);
     bindControls();
     deck = deckMotion(interior, hold);
     cacheRigidParts(gltfScene, movingParts());
@@ -677,6 +681,8 @@ export function createRig(gltfScene) {
     update,
     setView,
     attachCockpit,
+    /** On a night page, before attachCockpit. */
+    nightCockpit(cabin) { burn = nightCockpit(cabin, { object: root, eye }, NIGHT); },
     cockpitReady: !!interior,
     stowed: [bayGear],   // (test hook)
     /** A night page: the air and its own lamps light the skin, the cabin its windows. Once, after the livery. */

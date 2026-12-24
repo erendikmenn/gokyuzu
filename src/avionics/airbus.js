@@ -1,6 +1,6 @@
 // Airbus A320neo displays: PFD, ND (ARC), E/WD, SD (WHEEL / DOOR / CRUISE auto-paging) and ISIS standby.
 // Virtual coordinates 1000×1000 for every unit (square DUs).
-import { font, text, line, poly, circle, stripes, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK } from './core.js';
+import { font, text, line, poly, circle, stripes, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK, nightVeil } from './core.js';
 import { MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, apPitchBar, drawCenterline, drawRouteND, routeIdent } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -194,6 +194,7 @@ function a320Pfd(env) {
     const py = S.pitch * PPD;
     g.fillStyle = AC.sky; g.fillRect(-700, -1400 + py, 1400, 1400);
     g.fillStyle = AC.gnd; g.fillRect(-700, py, 1400, 1400);
+    nightVeil(g, ctx.world, 0.6, -700, -1400 + py, 1400, 2800);
     g.strokeStyle = AC.white; g.lineWidth = 3.5; line(g, -700, py, 700, py);
     // heading marks on the horizon
     g.lineWidth = 3;
@@ -918,12 +919,13 @@ function a320Isis(env) {
     g.strokeStyle = AC.white; g.lineWidth = 3; line(g, 180, 150, 180, 850); line(g, 800, 150, 800, 850);
     g.fillStyle = '#000'; g.fillRect(0, 850, 1000, 150); g.fillRect(0, 0, 1000, 150);
   });
-  return (g, S) => {
+  return (g, S, ctx) => {
     g.save(); g.beginPath(); g.rect(0, 150, 1000, 700); g.clip();
     g.translate(CX, CY); g.rotate(-S.roll * DEG);
     const py = S.pitch * PPD;
     g.fillStyle = '#1f8ae6'; g.fillRect(-900, -1800 + py, 1800, 1800);
     g.fillStyle = '#7d4a1e'; g.fillRect(-900, py, 1800, 1800);
+    nightVeil(g, ctx.world, 0.62, -900, -1800 + py, 1800, 3600);
     g.strokeStyle = AC.white; g.lineWidth = 4; line(g, -900, py, 900, py);
     g.lineWidth = 3.5; g.fillStyle = AC.white; g.font = font(34); g.textAlign = 'center';
     for (let i = Math.ceil((S.pitch - 24) / 5); i <= Math.floor((S.pitch + 24) / 5); i++) {

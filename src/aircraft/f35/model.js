@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createAirshowRig } from '../airshow-rig.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
 import { addHelmet } from './helmet.js';
+import { NIGHT } from './night.js';
 import spec from './spec.js';
 
 const asset = name => new URL(`../../../assets/aircraft/f35/${name}.glb`, import.meta.url).href;
@@ -90,6 +91,7 @@ export function createRig(scene) {
     id: spec.id,
     bounds: { length, span, height, radius: 8.22 },
     mainRadius: .393, noseRadius: .277,
+    night: NIGHT,
     gear: { nose: 1.545, main: 1, noseDoor: 1.62, mainDoor: .92 },
     nozzle: { radius: .46, throat: .5, depth: .72 },
     coat: NIGHT_SKIN,
