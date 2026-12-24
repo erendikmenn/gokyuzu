@@ -55,8 +55,8 @@ export function pineTexture(N = 512, cut = 0.5) {
   return t;
 }
 
-/** Geometry in one mesh: near = trunk and branches of cards; else the crossed cards (which: 0..2, the tree on them). */
-export function pineGeometry(near, which = 0) {
+/** Geometry in one mesh: near = trunk and branches of cards; else the crossed cards (which: 0..2, the tree on them); lit: how light those are painted. */
+export function pineGeometry(near, which = 0, lit = 1) {
   const pos = [], nor = [], uv = [], col = [], idx = [], M = new THREE.Vector3(0, 10, 0), n = new THREE.Vector3();
   const vert = (p, t, c, up = 0.35) => { n.set(p[0], (p[1] - M.y) * 0.55, p[2]).normalize(); n.y = Math.max(n.y, -0.1) + up + 0.25; n.normalize(); pos.push(...p); nor.push(n.x, n.y, n.z); uv.push(...t); col.push(c, c, c); return pos.length / 3 - 1; };
   const quad = (P, T, C, up) => { const q = P.map((p, i) => vert(p, T[i], C[i], up)); idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); };
@@ -74,8 +74,8 @@ export function pineGeometry(near, which = 0) {
     }
   } else {
     const w = (WIDE + 0.6) / 2, u0 = which / 3 + e, u1 = (which + 1) / 3 - e, v0 = 0.5 + 2 * e, v1 = 1 - e, h0 = -0.15, h1 = H + 0.7;
-    for (const a of [0.4, 1.97]) { const c = Math.cos(a) * w, s = Math.sin(a) * w; quad([[-c, h0, -s], [c, h0, s], [c, h1, s], [-c, h1, -s]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0.85, 0.85, 1, 1], 0.45); }
-    const y = 11.2, d = 1.1; quad([[-w, y - d, -w], [w, y - d, -w], [w, y - d, w], [-w, y - d, w]], [[0.5 + e, e], [1 - e, e], [1 - e, 0.5 - e], [0.5 + e, 0.5 - e]], [1, 1, 1, 1], 1.2);      // (its crown, for who looks down on it)
+    for (const a of [0.4, 1.97]) { const c = Math.cos(a) * w, s = Math.sin(a) * w; quad([[-c, h0, -s], [c, h0, s], [c, h1, s], [-c, h1, -s]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0.85 * lit, 0.85 * lit, lit, lit], 0.45); }
+    const y = 11.2, d = 1.1; quad([[-w, y - d, -w], [w, y - d, -w], [w, y - d, w], [-w, y - d, w]], [[0.5 + e, e], [1 - e, e], [1 - e, 0.5 - e], [0.5 + e, 0.5 - e]], [lit, lit, lit, lit], 1.2);      // (its crown, for who looks down on it)
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   return g;
@@ -83,7 +83,8 @@ export function pineGeometry(near, which = 0) {
 
 /** Cards lit from outside the crown on both faces, trees that give way under the rotor (uWash = place from the mesh, strength), burnt ones that have lost their needles. */
 function pineMaterial(map, uniforms, smooth) {
-  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: smooth, envMapIntensity: 0.6 });
+  // needles only scatter light: with the standard material's sheen the wood stood pale against the sun, as light as with its colour set to black, and it cost more
+  const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: smooth });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`
@@ -122,8 +123,8 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
   const place = (t) => { const w = t.s * (1.10 + 0.40 * t.h) * (1 - 0.35 * t.k); return m.compose(p.set(t.x, t.y - 0.3, t.z), q.setFromAxisAngle(up, t.a), s.set(w, t.s, w)); };
   const group = new THREE.Group(); group.name = 'fire_pines'; group.position.copy(origin);
   const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mat = pineMaterial(map, uniforms, smooth);
-  // near ones whole, that alone cast a shadow; the others by which of the three trees they are
-  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w))].map((geo, l) => {
+  // near ones whole, that alone cast a shadow; the others by which of the three trees they are, a little darker where the near ones shade themselves
+  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, shadows ? 0.85 : 1))].map((geo, l) => {
     const mats = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); mats.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
     const im = new THREE.InstancedMesh(geo, mat, list.length); im.instanceMatrix = mats; im.instanceColor = cols; im.name = 'fire_pine'; im.receiveShadow = !l; im.castShadow = !!shadows && !l; im.frustumCulled = false; im.renderOrder = -3 + l; group.add(im);
     return { mats, cols, im, n: 0 };
