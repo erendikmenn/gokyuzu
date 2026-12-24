@@ -1,7 +1,10 @@
 // UH-60M Black Hawk — model + rig (aircraft agent uh60). Blender source: blender/aircraft/uh60/build.py
 import * as THREE from 'three';
 import { NIGHTFX } from '../../world-sf/night.js';
-import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { nightSkin } from '../night-skin.js';
+import { nightCockpit } from '../cockpit-night.js';
+import { CABIN, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions, nightGlow } from './night.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
 import { createWash } from './wash.js';
@@ -391,7 +394,7 @@ export function createRig(gltfScene) {
     }
     dayLevel = Math.min(1, day);
     const k = view === 'cockpit' ? COCKPIT_FILL : EXTERIOR_FILL + (DOOR_FILL - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
-    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + (view === 'cockpit' ? 0 : 0.03);
+    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + (view === 'cockpit' ? 0 : dark ? CABIN.power : 0.03);
   }
 
   // ---- cockpit controls (both seats) and the crew's forearms: nodes of the cockpit GLB, moved while the crew's view shows
@@ -421,6 +424,8 @@ export function createRig(gltfScene) {
   let crewOpen = 0, crewShut = false;   // crew doors, 0..1; they stay shut (the pilots sit at work: src/missions/systems/rescue/)
   let beamReach = BEAM_LENGTH;
   let search = 0, searchYaw = 0;     // searchlight: 0 = landing light, 1 = turned down for the hover
+  const _c = new THREE.Color();
+  let dark = null;                   // a night page: { air, glow } (./night.js)
   let above = NaN;                   // height of the hub over the ground, from wash()
   let t = 0;
   const lastPos = new THREE.Vector3(NaN, 0, 0), moved = new THREE.Vector3(), velW = new THREE.Vector3(), velB = new THREE.Vector3();
@@ -613,11 +618,16 @@ export function createRig(gltfScene) {
     if (L.navR) L.navR.visible = nav;
     if (L.tail) L.tail.visible = nav;
     const ph = t % 1.1;
-    const flash = !!(lt.beacon || lt.strobe) && (ph < 0.08 || (ph > 0.22 && ph < 0.3));
+    let flash = !!(lt.beacon || lt.strobe) && (ph < 0.08 || (ph > 0.22 && ph < 0.3)), below = flash;
+    if (dark) {      // (a night page: the red lamps, by turns: ./night.js)
+      flash = !!(lt.beacon || lt.strobe) && ph < 0.09; below = !!(lt.beacon || lt.strobe) && ph > 0.55 && ph < 0.64;
+      dark.air(nav, 0, dt); dark.glow(nav, flash, below);
+      if (discMat.tail) discMat.tail.emissive.setRGB(...LAMPS.disc).multiplyScalar(flash ? 1 : 0);
+    }
     if (L.beaconTop) L.beaconTop.visible = flash;
-    if (L.beaconBottom) L.beaconBottom.visible = flash;
+    if (L.beaconBottom) L.beaconBottom.visible = below;
     for (const [n, m] of lensMats) {
-      const on = n.includes('nav') || n.includes('tail') ? nav : n.includes('beacon') ? flash : n.includes('landing') ? !!lt.landing : true;
+      const on = n.includes('nav') || n.includes('tail') ? nav : n.includes('beacon') ? (n.includes('bottom') ? below : flash) : n.includes('landing') ? !!lt.landing : true;
       m.emissiveIntensity = on ? 1 : 0.02;
     }
     // (by day the strips are switched off: dull panels in the paint)
@@ -654,6 +664,7 @@ export function createRig(gltfScene) {
   let litBy = null;
   const DAYLIGHT = new THREE.Color(0xf2f6ff), PANELS = new THREE.Color(0xc2d3cf);
   let legends = null;                // the printed plates of the cockpit: lit from behind at night
+  let burn = null;                   // its own lamps, on a night page (./night.js)
   function illuminateCockpit(light, night) {
     if (light !== litBy) {
       light.position.copy(eye.pilot);
@@ -663,8 +674,9 @@ export function createRig(gltfScene) {
       litBy = light;
     }
     const n = Math.min(1, Math.max(0, night || 0));
-    light.intensity = view === 'cockpit' ? 1.25 - 0.65 * n : 0;
-    if (legends) legends.emissiveIntensity = 0.55 * n;
+    light.intensity = view === 'cockpit' ? 1.25 - (burn ? 1.25 : 0.65) * n : 0;      // (at night its own lamps: this one would hang as a glint in the panes)
+    if (legends) legends.emissiveIntensity = (burn ? NIGHT.legends : 0.55) * n;
+    if (burn) { burn(n); for (const k in screens) screens[k].material.color?.setScalar(1 - (1 - NIGHT.screens) * n); }
     if (view === 'cockpit') light.color.copy(DAYLIGHT).lerp(PANELS, n);
   }
 
@@ -714,5 +726,14 @@ export function createRig(gltfScene) {
     get cockpitReady() { return cockpitReady; },
     set crewShut(on) { crewShut = !!on; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
+    /** A night page (./night.js): the air and its own lamps light the skin. Once, after the livery. */
+    nightLamps() {
+      if (dark || !webglHost()) return;
+      dark = { air: nightSkin(object, NIGHT_SKIN), glow: nightGlow(object) };
+      for (const m of interiorMats.keys()) m.emissive.multiply(_c.setRGB(...CABIN.color));
+      if (L.tail) L.tail.position.z = 0.04;      // (clear of the cap above it, which cut into the glow)
+    },
+    /** A night page, before attachCockpit: the cockpit's lamps. */
+    nightCockpit(file) { burn = nightCockpit(file, { object, eye }, NIGHT); nightCaptions(file); },
   };
 }
