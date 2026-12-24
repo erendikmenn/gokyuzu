@@ -33,13 +33,13 @@ export function holdCockpit(rig, cockpit, attach) {
 
 /**
  * The same with everything around it: attached out of sight, `setUp` (shadow flags, displays; may be a promise), two frames for the rig to settle,
- * then `compile` (its programs, beside the page) and `warm` (its pictures sent up, each program used once), then shown. After four seconds it is
+ * then `compile` (its programs, beside the page) and `warm` (its pictures sent up, each program used once), then shown. After four seconds (`limit`) it is
  * shown as it is. An error on the way shows it as well: what is missing then comes in that frame, as it used to.
  */
-export function attachWhenReady(rig, cockpit, { attach, setUp, settle, compile, warm, view, current, shown = () => {}, wait }) {
+export function attachWhenReady(rig, cockpit, { attach, setUp, settle, compile, warm, view, current, shown = () => {}, limit = LIMIT_MS, wait }) {
   const show = holdCockpit(rig, cockpit, attach);
   let bound;
   try { bound = setUp(); } catch (e) { show(view()); throw e; }
   const ready = Promise.resolve(bound).then(settle).then(() => (current() ? compile() : null)).then(() => (current() ? warm() : null));
-  return Promise.race([ready, wait(LIMIT_MS)]).catch((e) => console.warn('[app] cockpit', e)).then(() => { if (current()) { show(view()); shown(); } });
+  return Promise.race([ready, wait(limit)]).catch((e) => console.warn('[app] cockpit', e)).then(() => { if (current()) { show(view()); shown(); } });
 }

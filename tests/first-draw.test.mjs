@@ -154,6 +154,26 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   check('canvas: an error stays here, the game\'s frame goes on', said === 1 && s.renderer.box.toArray().join() === before && !s.first.busy);
 }
 {
+  // Metal makes one pipeline for a program with one layout of vertices and one blending, and all of it at the first draw: eight in one picture stood still for eight.
+  const kinds = async (canvas, change, n = 8, read = null) => {
+    const s = setup({ target: !canvas, canvas }), g = new THREE.Group(), p = s.program(); s.scene.add(g); if (read) p.getAttributes = () => Object.fromEntries(read.map((k) => [k, {}]));
+    for (let i = 0; i < 2 * n; i++) { const m = s.mesh(`${i % n}:${i}`, { p }); change(m, i % n); g.add(m); }   // (each kind twice: the second one is nothing new)
+    let over = false; const end = s.first.draw(g).then(() => { over = true; }); for (let i = 0; canvas && i < 200 && !over; i++) { s.first.beforeFrame(); for (let k = 0; k < 20; k++) await null; } await end;
+    const had = new Set(), mixed = s.pictures.filter((x) => { const news = new Set(x.seen.map((o) => o.split(':')[0]).filter((c) => !had.has(c))); for (const c of news) had.add(c); return news.size > 0 && x.seen.length > 1; }).length;
+    return { all: names(s).length === 2 * n, kinds: s.first.stats.kinds, mixed, waits: s.waits.length, pictures: s.pictures.length };
+  };
+  const more = (m, i) => { for (let k = 0; k < i; k++) m.geometry.setAttribute(`a${k}`, new THREE.BufferAttribute(new Float32Array(3), 3)); }, show = (r) => JSON.stringify(r);
+  let r = await kinds(true, more); check('canvas: one program with eight layouts is eight first uses, each alone and waited for', r.all && r.kinds === 8 && r.mixed === 0 && r.waits === 8, show(r));
+  r = await kinds(false, more); check('into a picture (Direct3D, Macs with an M chip): by the program alone, as it was measured', r.all && r.kinds === 1 && r.waits === 1, show(r));
+  r = await kinds(true, more, 8, ['position', 'a0']); check('canvas: what the program does not read makes no other layout', r.all && r.kinds === 2, show(r));
+  r = await kinds(true, (m, i) => { Object.assign(m.material, [{}, { transparent: true }, { blending: THREE.AdditiveBlending }, { transparent: true, premultipliedAlpha: true }, { colorWrite: false }, { alphaToCoverage: true }, { side: THREE.DoubleSide }, { depthWrite: false, polygonOffset: true }][i]); });
+  check('canvas: blending counts, the side and the depth do not', r.all && r.kinds === 6, show(r));
+  r = await kinds(true, (m, i) => { const pack = new THREE.InterleavedBuffer(new Float32Array(32), i === 2 ? 8 : 4), at = (x) => m.geometry.setAttribute('uv', x); if (i < 3) at(new THREE.InterleavedBufferAttribute(pack, 2, i === 1 ? 2 : 0)); if (i === 3) at(new THREE.BufferAttribute(new Uint16Array(8), 2, true)); if (i === 4) at(new THREE.BufferAttribute(new Uint16Array(8), 2)); if (i === 5) at(new THREE.BufferAttribute(new Float32Array(8), 2)); }, 6);
+  check('canvas: so do the place in a shared buffer, its step, the kind of number', r.all && r.kinds === 6, show(r));
+  const order = (m, i) => { const g = m.geometry, names = ['normal', 'uv']; for (const k of i ? names.reverse() : names) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(6), k === 'uv' ? 2 : 3)); };
+  r = await kinds(true, order, 2); check('canvas: the order they were added in does not', r.all && r.kinds === 1, show(r));
+}
+{
   const s = setup(), g = new THREE.Group(); s.scene.add(g); g.add(s.mesh('m')); const { render } = s.renderer; s.renderer.render = () => { throw new Error('no'); };
   const warn = console.warn; console.warn = () => {}; await s.first.draw(g); console.warn = warn; s.renderer.render = render;
   check('a draw that fails leaves nothing turned over and holds nobody up', s.scene.background !== null && s.renderer.getRenderTarget() === null && g.children[0].layers.mask === 1 && s.disposed.length === 1);

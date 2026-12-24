@@ -25,6 +25,16 @@ function allShown(batch) {
   batch._instanceInfo?.forEach((x, i) => { if (x.active && !x.visible) { out.push(i); batch.setVisibleAt(i, true); } });
   return () => { for (const i of out) batch.setVisibleAt(i, false); };
 }
+/** Metal makes a pipeline at the first draw of a program with these vertices laid out like this and this blending (the key in ANGLE's mtl_state_cache.h):
+ *  the same program with another layout is another one, as long to make as the first. What the program does not read is no part of it. */
+const pipeline = (o, m, program) => {
+  const a = program.getAttributes?.() ?? o.geometry.attributes, at = Object.keys(a).sort().map((k) => {
+    const x = o.geometry.attributes[k]; if (!x) return `${k}-`;
+    const d = x.isInterleavedBufferAttribute ? x.data : x; return `${k}${x.itemSize}${x.normalized ? 'n' : ''}${d.array?.constructor.name}${d === x ? '' : `${d.stride}+${x.offset}`}`;
+  });
+  const plain = m.blending === THREE.NoBlending || (m.blending === THREE.NormalBlending && !m.transparent);
+  return [o.type, ...at, plain ? '' : [m.blending, m.premultipliedAlpha, m.blendSrc, m.blendDst, m.blendEquation, m.blendSrcAlpha, m.blendDstAlpha, m.blendEquationAlpha], m.colorWrite, m.alphaToCoverage].join();
+};
 const weight = (g) => { let n = g.index ? g.index.array.byteLength : 0; const seen = new Set(); for (const a of Object.values(g.attributes)) { const x = (a.isInterleavedBufferAttribute ? a.data : a).array; if (x && !seen.has(x.buffer)) { seen.add(x.buffer); n += x.byteLength; } } return n; };
 
 /**
@@ -40,14 +50,15 @@ const weight = (g) => { let n = g.index ? g.index.array.byteLength : 0; const se
  */
 export function createFirstDraw(renderer, { scene, camera, like, canvas = false, frame, done = frame, now = () => performance.now() }) {
   let tail = Promise.resolve(), busy = 0, waiting = null;
-  const eye = camera.clone(false), stats = { parts: 0, frames: 0, ms: 0, most: 0 };
+  const eye = camera.clone(false), stats = { parts: 0, kinds: 0, frames: 0, ms: 0, most: 0 };
   eye.layers.set(LAYER);
   // geometry → the materials it was drawn with (with another one it is another first draw)
   const known = new WeakMap(), fresh = (o) => [].concat(o.material).some((m) => m && !known.get(o.geometry)?.has(m));
   const note = (o) => { let s = known.get(o.geometry); if (!s) known.set(o.geometry, s = new WeakSet()); for (const m of [].concat(o.material)) if (m) s.add(m); };
   // (what the driver makes at the first use of a program is by far the most of it, 5 to 60 ms: one such program a picture, and the next picture when the
   // card is through with it. They would pile up there and be felt all at once)
-  const used = new WeakSet(), programs = (o) => [].concat(o.material).map((m) => m && renderer.properties.get(m).currentProgram).filter((p) => p && !used.has(p));
+  // (into the canvas, that is on Metal and on phones, a program with another layout or blending counts as another one. Direct3D: by the program alone, as measured)
+  const used = new WeakMap(), kinds = (o) => { const out = []; for (const m of [].concat(o.material)) { const p = m && renderer.properties.get(m).currentProgram, k = p && (canvas ? pipeline(o, m, p) : ''); if (p && !used.get(p)?.has(k)) out.push([p, k]); } return out; };
   const linked = (o) => [].concat(o.material).every((m) => { const p = m && renderer.properties.get(m).currentProgram; return !m || m.visible === false || !!(p && p.isReady()); });
 
   function small() {
@@ -90,9 +101,9 @@ export function createFirstDraw(renderer, { scene, camera, like, canvas = false,
       const some = []; let bytes = 0;
       while (i < parts.length && some.length < most && (!some.length || bytes < BYTES)) {
         const o = parts[i]; if (!fresh(o) || !linked(o)) { i++; continue; }
-        const made = programs(o); if (made.length && some.length) break;   // (one that is new is alone, and what follows may share it)
+        const made = kinds(o); if (made.length && some.length) break;   // (one that is new is alone, and what follows may share it)
         i++; some.push(o); note(o); bytes += weight(o.geometry);
-        if (made.length) { for (const p of made) used.add(p); first = true; break; }
+        if (made.length) { for (const [p, k] of made) { if (!used.has(p)) used.set(p, new Set()); used.get(p).add(k); } first = true; stats.kinds++; break; }
       }
       if (!some.length) return;
       const lights = []; scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });

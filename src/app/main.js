@@ -845,7 +845,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
     rigShadowProxies(rig, true);
     return bindDisplays(def, rig, def.category === 'airliner');
   };
-  // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once)
+  // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once, ?hold=8: after eight seconds at the latest instead of four)
   if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
     // What makes it ready is 10 to 90 ms of the page's own time, and nobody sees it before the last piece: a few ms a frame. The driver links while the
     // shadow copies are laid down and the displays are painted.
@@ -866,7 +866,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
       view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
         state.cockpitGen++; held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
         if (cameraRig.view === 'cockpit') displaysStale = true;
-      }, wait: sleep });
+      }, limit: params.get('hold') > 0 ? Math.min(params.get('hold'), 20) * 1000 : undefined, wait: sleep });
     return;
   }
   attach();

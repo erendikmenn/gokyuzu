@@ -80,6 +80,21 @@ for (const late of ['setUp', 'settle', 'compile', 'warm']) {
   assert.ok(!r.seen(), `${late} takes its time: held`);
   up(); await done; assert.ok(r.seen() && log.at(-1) === 'shown', `${late} never ends: shown after the limit`);
 }
+{   // C and T while it is being made ready, up to the limit: from outside the aircraft as it always is, inside the simple cockpit, and at the end what the player looks at
+  for (const [keys, last] of [[['chase', 'cockpit'], 'cockpit'], [['chase'], 'chase'], [['chase', 'cockpit', 'chase'], 'chase']]) {
+    let view = 'cockpit'; const r = make(false), log = []; let up; const over = new Promise((go) => { up = go; });
+    const done = attachWhenReady(r.rig, r.cockpit, { attach: () => r.rig.attachCockpit(r.cockpit), setUp() {}, settle() {}, compile: () => new Promise(() => {}), warm() {}, view: () => view, current: () => true, shown: () => log.push(view), wait: () => over });
+    for (const v of keys) { view = v; r.rig.setView(v); assert.ok(!r.seen() && r.lite.visible && r.pilot.visible === (v !== 'cockpit'), `${v} meanwhile: nothing of it is seen, nothing is missing`); }
+    up(); await done; assert.equal(log.join(), last); assert.equal(r.seen(), last === 'cockpit'); assert.equal(r.lite.visible, last !== 'cockpit');
+    r.rig.setView(last === 'cockpit' ? 'chase' : 'cockpit'); assert.equal(r.seen(), last !== 'cockpit', 'and the next press finds it');
+  }
+}
+{   // the four seconds, and another number by address (?hold=8)
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), text = main.match(/limit: (params\.get\('hold'\)[^\n]*?), wait: sleep/)[1];
+  const by = (v) => new Function('params', `return ${text}`)({ get: () => v });
+  assert.deepEqual([by(null), by('8'), by('1.5'), by('99'), by('yes'), by('-3')], [undefined, 8000, 1500, 20000, undefined, undefined]);
+  for (const [limit, ms] of [[undefined, 4000], [8000, 8000]]) { let asked = 0; const r = make(false); await attachWhenReady(r.rig, r.cockpit, { attach: () => r.rig.attachCockpit(r.cockpit), setUp() {}, settle() {}, compile() {}, warm() {}, view: () => 'cockpit', current: () => true, limit, wait: (t) => { asked = t; return new Promise(() => {}); } }); assert.equal(asked, ms); }
+}
 const warn = console.warn; console.warn = () => {};
 for (const bad of ['settle', 'compile', 'warm']) { const { r, done } = await run({ bad }); await done; assert.ok(r.seen(), `${bad} fails: shown all the same`); }
 console.warn = warn;
