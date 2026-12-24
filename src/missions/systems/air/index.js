@@ -25,7 +25,7 @@
 import { Vector3, Quaternion } from 'three';
 import { Craft } from './craft.js';
 import { TYPES } from './types.js';
-import { crew } from './crew.js';
+import { crew, irregular } from './crew.js';
 import { objectives, objectiveMax } from './steps.js';
 import { slotOf, takeoff, wing } from './pilots.js';
 import { createGaze } from './gaze.js';
@@ -137,6 +137,7 @@ export function createAlert(air, { mission, env, say = null }) {
     scene: null, crash: false, random: () => dice(),
     /** The bell, then the siren of the base; it fades as the player leaves. */
     look() {},      // (the view turns to an aircraft beside us: gaze.js, only where there is a camera)
+    blink() {},     // (our own navigation lights flash while the wings are rocked, t: s: only where there is a picture)
     alarm() {
       tones.play('alarm-bell'); bell = 0.3;
       air.later(1, 'alarm'); air.later(4.5, 'takeoff', null, '', () => air.player.onGround);      // (the tower clears whoever is still there)
@@ -208,6 +209,9 @@ export function create(o) {
   const own = !!o.mission.air; if (own) createAlert(air, o);
   const rig = o.state && o.state.cameraRig, gaze = own && rig && rig.glance ? createGaze(rig, o.camera, o.quality?.deviceClass === 'phone' ? 0.38 : undefined) : null;
   if (gaze) air.look = gaze.on;
+  // by hand, at irregular intervals, as the rules of interception ask (ICAO Annex 2, appendix 1, table 2.1): each frame a step asks for it
+  let dark = false; const nav = (off) => { const r = o.state && o.state.rig; if (r && r.darkNav) r.darkNav(off); };
+  air.blink = (t) => { dark = irregular(t); };
   const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
   air.prepare = async () => {
     const jobs = [];
@@ -220,13 +224,14 @@ export function create(o) {
     if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(import('./tanker.js').then(async (m) => { air.tanker = await m.createTanker(o); }));
     await Promise.all(jobs);
   };
-  air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
+  air.reset = (st) => { air.clear(); nav(dark = false); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
   air.update = (dt, s, phase) => {
     air.step(dt, s);
     if (own && dt > 0 && phase !== 'ending') { air.watch(dt, s); if (air.tanker) air.tanker.watch(dt, air); }
     if (gaze && dt > 0) gaze.update(dt, air.player);
+    if (own && dt > 0) { nav(dark); dark = false; }
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };
-  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); if (gaze) gaze.clear(); };
+  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); nav(dark = false); if (gaze) gaze.clear(); };
   return air;
 }

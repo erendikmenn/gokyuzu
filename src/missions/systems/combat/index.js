@@ -29,6 +29,7 @@ import { createRadio } from './radio.js';
 import { createMate } from './mate.js';
 
 const EDGE = 22;       // s the player may be outside the area: a gentle half turn at 370 kt takes 20
+const TURN = 25;       // s to turn round in, once the one he followed is out (e)
 const OVER = 60;       // s over the line where one has just driven somebody out: turn round, there is another one inside (e)
 const AFTER = 5000, FAR = 10000;     // m outside: so far he may follow one who is on his way out, unasked; nobody goes farther (there is land beyond) (e)
 const EXTRA = 100;     // s more when it is even at the end: the next one to score has won (e)
@@ -47,7 +48,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   const C = mission.combat, area = C.area, LIMIT = mission.limit;      // (the clock on the screen is the fight's: LIMIT here, more for the way home, repel.js)
   const enc = createEncounter({ area, on: { held, left, back, waver: (u) => repel.waver(u), beaten: (u, by) => repel.beaten(u, by) }, rule: { ...(C.press ? PRESS : C.shots ? SHOT : HOLD), ...C.rule } }), NEED = enc.rule.need, press = !!C.press, low = C.units.some((u) => u.low), talks = press || !!C.shots;
   const contacts = [], waits = C.regen ? { x: C.regen.x, y: 5200, z: C.regen.z } : null;
-  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0;
+  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0, seenOut = 0;
   const sound = () => env.sys.sound;
   const loop = (id, k, was) => { const q = Math.round(k * 20) / 20; if (q !== was && sound()?.loop) sound().loop(id, q); return q; };
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
@@ -59,7 +60,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     reset() {
       const air = env.sys.air;
       enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.own = sys.wardHeld = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = extra = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
-      entered = warned = locked = heard = held3 = pressed = spent = false; chaffT = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
+      entered = warned = locked = heard = held3 = pressed = spent = false; chaffT = seenOut = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null; sys.share = 0;
       for (const o of C.units) {
@@ -213,7 +214,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     } else if (who.side === 'tr') say('Kol arkadaşın ayrıldı', 'warn');
     else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Kol arkadaşın kilitledi: rakip ayrılıyor', 'go'); }
   }
-  function left(u) { if (press && u.ward) return; if (repel) { sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? `Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : 'Rakip görev sahasından çıktı', 'go'); referee('mavi'); } }
+  function left(u) { if (press && u.ward) return; if (repel) { seenOut = enc.t + TURN; sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? `Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : 'Rakip görev sahasından çıktı', 'go'); referee('mavi'); } }
 
   /** The exercise's referee: whose the round was, and the end. */
   function referee(who) {
@@ -230,7 +231,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
 
   function edge(dt, p) {
     if (sys.clear || (press && sys.beaten >= sys.foes)) return;      // (they are out: he may have followed the last one over the line)
-    const m = enc.margin(p), after = press && boxed && !boxed.out && boxed.stage === 'waver';      // (he is seeing somebody out: nobody calls him back)
+    const m = enc.margin(p), after = press && ((boxed && !boxed.out && boxed.stage === 'waver') || enc.t < seenOut);      // (he is seeing somebody out, or just has: nobody calls him back)
     if (m > 0) { entered = true; outT = 0; if (m > 3000 || after) warned = false; else if (!warned && entered) { warned = true; if (closingEdge(p)) say('Görev sahasının kenarı: geri dön', 'warn'); else warned = false; } return; }
     if (!entered || (after && m > -AFTER)) return;
     if (outT === 0) (talks && radio('edge', { who: C.shots ? 'hakem' : 'bhm' })) || say('Görev sahasının dışındasın: geri dön', 'warn');

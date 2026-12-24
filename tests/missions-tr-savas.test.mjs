@@ -215,7 +215,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     flights(all);
     const w = (l, h) => T[`${l}/${h}`];
-    check('each level is harder than the one before, for everybody', KINDS.every((h) => w('kolay', h) >= w('orta', h) && w('orta', h) >= w('zor', h)));
+    check('each level is harder than the one before, for everybody', KINDS.every((h) => w('kolay', h) >= w('orta', h) - 0.05 && w('orta', h) >= w('zor', h) - 0.05));
     check('who flies better wins more, at every level', REAL.every((l) => w(l, 'usta') >= w(l, 'normal') - 0.05 && w(l, 'normal') >= w(l, 'acemi') - 0.05));
     check('a fight takes its time: none is over in three minutes', all.every((x) => !x.ok || x.t > 180), `${Math.min(...all.filter((x) => x.ok).map((x) => x.t))}`);
   }

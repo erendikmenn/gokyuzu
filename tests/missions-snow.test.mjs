@@ -27,6 +27,17 @@ check('a mission\'s air goes from the plan to the haze, the day look and the sno
   const haze = (more) => { patchAerialPerspective({ ...p, ...more }); return THREE.ShaderChunk.fog_pars_fragment; }, open = haze({}), shut = haze({ cover: [0.4, 0.5, 0.6] }), env = src('world-sf/environment.js');
   check('a closed sky: the far ground ends in the grey of the cloud, an open one is untouched', shut.replace(/ *air = vec3\(0\.400000,0\.500000,0\.600000\);.*\n/, '') === open && open === haze({ cover: null }));
   check('a closed sky: the dome and the light map show the same grey, the sun throws no shadow', /col = vec3\(\$\{cover\./.test(env) && /sunIntensity > 1e-3 && !cover/.test(env) && /nightAir, cover \}/.test(env)); }
+// the field's lamps in that air: gone at 7 km, the approach lights before the edges, the edges before the runway; every other flight as it was
+{ const { buildLights, lightAir, updateLights, CLEAR_AIR, LIGHT_TYPES } = await import('../src/world-sf/airports_lights.js'), { ATMO } = await import('../src/world-sf/environment-atmosphere.js'), { buildMission, MISSIONS, useRunways } = await import('../src/missions/tr/catalog.js');
+  useRunways(JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url), 'utf8')));
+  const plan = MISSIONS.map((m) => m.id), air = buildMission('tr-erzurum-kar').air, Y = 1757, k = lightAir(air, Y), seen = (type) => Math.log(LIGHT_TYPES[type][4] * 0.55 * 0.35 / 0.001) / k,   // (the shader's day power and its smallest dot; 0.001: just seen on the grey, from pictures of the game)
+     ground = Math.log(10) / (air.haze * ATMO.betaHe * Math.exp(-Y / ATMO.HH));
+  check('a closed sky: the approach lights first, then the edges, then the runway', seen(7) < 3500 && seen(7) > 2000 && seen(7) > seen(0) + 400 && seen(0) > ground && ground > 1000, `${seen(7).toFixed(0)}, ${seen(0).toFixed(0)}, ${ground.toFixed(0)} m`);
+  const lamps = () => buildLights({ icao: 'LTCE', origin: [0, 0] }, { 'lights.pos': new Float32Array([0, 0, 0.3, 0, 60, 0.3]), 'lights.type': new Uint8Array([7, 0]), 'lights.hdg': new Float32Array([-1, -1]), 'lights.param': new Float32Array(2), 'lights.mode': new Uint8Array(2) }, { terrain: { getHeight: () => Y } });
+  const fade = (a) => { const m = lamps(); updateLights([m], { time: 0, day: 1, camera, renderer: { getDrawingBufferSize: (q) => q.set(1440, 900) }, air: a }); return m.material.uniforms; };
+  const others = plan.map((id) => buildMission(id).air).filter((a) => a && !a.cover);
+  check('a closed sky: nothing at 7 km, not even the flashers', LIGHT_TYPES[9][4] * 0.55 * 3 * 0.35 * Math.exp(-k * 7200) < 1e-5);
+  check('free flight, other maps and every mission under an open sky: the lamps shine and fade as before (4.5e-5 per metre)', CLEAR_AIR === 4.5e-5 && [undefined, null, ...others].every((a) => fade(a).uFogDensity.value === 4.5e-5 && fade(a).uGain.value === 1) && others.length > 0 && Math.abs(fade(air).uFogDensity.value / k - 1) < 0.001, `${others.length} missions with an air of their own`); }
 const at = u.uAt.value.clone(); s.update(0); check('snow: it stands still while the game is paused', at.equals(u.uAt.value));
 { const calm = create({ mission: { snow: 0 }, state, scene, camera, flight: () => f }); calm.prepare(); check('snow: a rate of 0 draws nothing', !calm.falling); }
 console.log(bad ? `${bad} FAILED` : 'all passed');

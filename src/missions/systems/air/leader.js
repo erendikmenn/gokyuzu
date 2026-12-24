@@ -10,6 +10,7 @@
 //
 //   l = createLeader(id, trip)      l.watch(dt, air)   once a frame, after everybody has flown
 //   l.waits: it is his turn         l.left: he is off the boom
+// He lets go once the player waits at his place on the left (or has been near it for a while: nobody has to be that exact).
 import { Vector3, Quaternion } from 'three';
 import { receiverFor } from '../../../refuel/receivers.js';
 import { G } from './craft.js';
@@ -18,7 +19,7 @@ import { clamp } from '../../util.js';
 // metres from the middle of the boom's contact envelope, in the tanker's frame: +x right, +y up, +z aft
 const WAIT = new Vector3(-34, -4, 34);
 const WAY = [[0, 0, 0, 0], [5, 1.5, -3, 9], [11, 17, -6, 17], [18, 38, -1, 8], [26, 48, 3, -6]];      // s, x, y, z
-const NEAR = 260, HELLO = 1.5, FREE = 9.5;      // m: he comes; s from his words to letting go; s until the boom is the next one's
+const NEAR = 260, PLACE = 45, PATIENCE = 30, HELLO = 1.5, FREE = 9.5;      // m: he comes; m around the waiting place: he is there; s he may take for it; s from his words to letting go; s until the boom is the next one's
 const ahead = new Vector3(0, 0, -1), up = new Vector3(0, 1, 0);
 
 /** One coordinate of the smooth way between two of its points: u 0..1 of the h seconds from a to b; p, n: the points before and after. */
@@ -36,7 +37,7 @@ export function placeAt(t, clock, out) {
 
 export function createLeader(id, current) {
   const port = new Vector3(), speed = new Vector3(), was = new Vector3(), next = new Vector3(), bend = new Vector3(), v = new Vector3(), side = new Vector3(), lean = new Quaternion();
-  let craft = null, join = null, trip = null, boom = null, mouth = null, state = '', t = 0, clock = 0, linked = 0;
+  let craft = null, join = null, trip = null, boom = null, mouth = null, state = '', t = 0, clock = 0, linked = 0, close = 0;
   const l = {
     get waits() { return state === 'link' || state === 'off'; },
     get left() { return state === 'off' || state === 'right'; },
@@ -52,7 +53,8 @@ export function createLeader(id, current) {
       const gone = T.range;
       if (state === 'link') {
         linked = boom.stage === 'contact' ? linked + dt : 0;
-        if ((gone < NEAR && (linked > 3 || t > 40)) || gone < 90) { state = 'off'; t = 0; }
+        close = gone < NEAR ? close + dt : 0;
+        if ((T.port.distanceTo(v.copy(boom.contact).add(WAIT)) < PLACE || close > PATIENCE || gone < 40) && (linked > 3 || t > 40)) { state = 'off'; t = 0; }
       } else if (state === 'off') {
         if (t >= HELLO) boom.disconnect('full');
         if (t >= HELLO + FREE) {
@@ -66,7 +68,7 @@ export function createLeader(id, current) {
   };
 
   function take(T) {
-    trip = T; state = 'link'; t = clock = linked = 0; boom = T.unit.boom; mouth = new Vector3(...receiverFor(craft.type).port);
+    trip = T; state = 'link'; t = clock = linked = close = 0; boom = T.unit.boom; mouth = new Vector3(...receiverFor(craft.type).port);
     const step = (dt) => { boom.easy = true; boom.step(dt, port, speed); };
     T.unit.boom = new Proxy(boom, {
       get: (b, k) => (k === 'step' ? step : k === 'stage' ? (b.stage === 'stowed' ? 'stowed' : 'ready') : b[k]),

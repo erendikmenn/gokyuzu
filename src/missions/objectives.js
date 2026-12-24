@@ -456,7 +456,7 @@ class Land extends Objective {
       const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
       const hands = sc.xwTouch && this.env.touch?.(), w = hands ? sc.xwTouch : sc.xw, p = card.parts;   // (no rudder in the air on touch: nobody can take the crab out there, the points lie elsewhere)
       const rows = [
-        ['Merkez çizgi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
+        ['Merkez çizgisi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
         ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
         ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
         ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
@@ -525,7 +525,7 @@ function landingRows(c) {
   const rows = [['· Dikey hız', `${c.fpm} ft/dk`, 0]];
   if (c.cat === 'helicopter') rows.push(['· Yatay kayma', `${f1(c.drift)} kt`, 0]);
   else {
-    if (c.cl != null) rows.push(['· Merkez çizgi', `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
+    if (c.cl != null) rows.push(['· Merkez çizgisi', `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
     if (c.tdz != null) rows.push(['· Eşikten', `${c.tdz} m`, 0]);
   }
   if (c.bounces) rows.push(['· Zıplama', String(c.bounces), 0]);
