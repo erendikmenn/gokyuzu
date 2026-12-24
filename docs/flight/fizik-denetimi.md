@@ -49,7 +49,7 @@ Sapma = (sim − referans) / referans. Referans aralık olduğunda sapma yazılm
 | Kalkış MTOW, 35 ft'e (×1.15) | 1.856 m | 1.900–2.100 m | −2 % | Airbus ACAP |
 | VR / VLOF (MTOW) | 151 / 159 kt | ≈150 / 158 kt | +1 % | FCOM |
 | Stall CONF 0 / 1+F / FULL (α maks.) | 158 / 134 / 124 kt | VS1g 148 / 125 / 111 kt | +7 / +7 / +12 % | FCOM (α maks. hızı VS1g'nin birkaç % üstünde olur; FULL'daki +%12 açık soru, C5) |
-| Tırmanma 250 KIAS 3 km | 3.628 fpm (test) / Ps 5.212 fpm | ≈2.500–3.500 fpm | +30…+50 % | FCOM tırmanış; bkz. plan C2 |
+| Tırmanma 250 KIAS 3 km | 3.628 fpm (test) / Ps 5.212 fpm (22 Aralık 2026'da düzeltildi: 2.365 fpm) | ≈2.500–3.500 fpm | +30…+50 % | FCOM tırmanış; bkz. plan C2 |
 | Tırmanma tavanı (300 fpm, 1,3 g buffet payı) | 40.000 ft | 39.800 ft | +0,5 % | EASA TCDS A.064 |
 | Seyir M0.78 FL350 yakıt akışı | 2.108 kg/h | 2.100–2.400 kg/h | — | Airbus/CFM |
 | Seyir L/D | 16,8 | 16–18 | — | |
@@ -233,7 +233,8 @@ model durumunda tutuluyor (`setWeather`), kesme FDM'de; otopilot yan rüzgâr d�
 - Rüzgâr gelince A320 `betaMax` 8 → ≈15 (38 kt yan rüzgârda decrab için β ≈ 16° gerekir).
 - Etki alanı büyük: parite senaryoları, HUD (GS ve TAS ayrımı), otopilot LNAV rüzgâr düzeltmesi, rota ETA.
 
-**C2. Yolcu uçaklarında tırmanma itkisi (CLB).** Kol tam ileri = TOGA meşru, ama CLB derecelendirmesi yok: 65 t,
+**C2. Yolcu uçaklarında tırmanma itkisi (CLB).** *(Kapandı: A320neo 22 Aralık, 737 23 Aralık 2026. İtki tabloları Mach 0,4'ten sonra
+yayımlanmış tırmanma hızlarını tutuyor; ayrı CLB derecelendirmesi ve kol çentiği yok.)* Kol tam ileri = TOGA meşru, ama CLB derecelendirmesi yok: 65 t,
 10.000 ft, 250 KIAS'ta sabit CAS tırmanışı ≈ 4.700 fpm (gerçek ≈ 2.500–3.000). Öneri: `engine.climbRating`
 `{ alt: [0, 3000, 9000, 11000], y: [0.80, 0.82, 0.93, 1.0] }`; A/THR'nin CLB sınırı (otopilot `pMaxT`) ve bir CLB kol
 çentiği olarak. Otopilot dosyası Rust oturumunun çalışma alanında; onunla koordineli yapılmalı.
@@ -246,7 +247,8 @@ koruyor; yerde indüklenmiş sürükleme azalması hâlâ fazla: 737'de 1,56 m'd
 β sınırı bunu gizliyor. Alternatif/doğrudan yasada da gerçekçi yan kayma için 737 düzeltmesinin A320'ye uygulanması
 düşünülmeli (yasa testleriyle birlikte).
 
-**C5. A320 CONF FULL α maks. hızı.** VS1g'nin %12 üstünde (beklenen birkaç %); denetlenmedi, açık soru.
+**C5. A320 CONF FULL α maks. hızı.** VS1g'nin %12 üstünde (beklenen birkaç %). *(Sorun değil: ölçüm alpha floor devreye girerken kesiliyordu;
+kapalıyken 119 kt, VS1g'nin 1,07 katı, öteki kademelerle aynı.)*
 
 **C6. Kanatçık aeroelastik kaybı ve uçuş spoiler'ları.** Bkz. "Düzeltme sonuçları"; iki yolcu uçağında yatış hızı
 yeniden kalibrasyonu gerektirir.

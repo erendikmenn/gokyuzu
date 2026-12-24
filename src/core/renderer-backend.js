@@ -24,10 +24,12 @@
 //   gl()                the WebGL2 context, null on WebGPU (meter, renderer string, dev fields)
 //   maxTextureSize()
 //   onLost(fn)          context / device lost → fn({ api, reason, message }) (node only; the WebGL path keeps gpu-guard's events)
-//   createGpuTimer(glTimer)  perf-telemetry's GPU timer ({ kind, begin, end, poll, busy, reset }) or null; glTimer =
-//                       perf-telemetry's createGlTimer(gl) (EXT_disjoint_timer_query_webgl2), used wherever the API is WebGL2
+//   createGpuTimer(glTimer)  card-time.js's GPU timer ({ kind, begin, end, poll, busy, reset }) or null; glTimer =
+//                       card-time.js's createGlTimer(gl) (EXT_disjoint_timer_query_webgl2), used wherever the API is WebGL2
 //   devFields()         { rb, dz } for the `dev` beacon (CONTRACTS-SF.md §11)
 // }
+import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 /** Renderer asked for by the page and the query: 'webgl' on the default pages, 'webgpu' | 'webgl2n' on the node pages. */
 export function rendererRequest(params, THREE) {
@@ -97,7 +99,7 @@ export async function startRenderer(make, { tries = 4, wait = 250, sleep = (ms) 
 /** The default WebGLRenderer, wrapped (every method reads what the callers read before). */
 export function wrapWebGL(renderer) {
   keepUnpackRecord(renderer);
-  if (new URLSearchParams(globalThis.location?.search).get('flat') !== 'last') firstVertexFlat(renderer.getContext());   // (?flat=last: as before, A/B)
+  if (new URLSearchParams(globalThis.location?.search).get('flat') !== 'last' && !switchedOff('flat', detectDevice())) firstVertexFlat(renderer.getContext());   // (?flat=last: as before, A/B)
   const logDepth = !!(renderer.capabilities && renderer.capabilities.logarithmicDepthBuffer);
   const reversed = !!(renderer.capabilities && renderer.capabilities.reversedDepthBuffer);   // (?depth=rz)
   return {

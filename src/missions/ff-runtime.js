@@ -280,6 +280,7 @@ export function createFreeFlightChallenges(ctx) {
     let st;
     try { st = resolveStart({ final: end.name, dist }, ends); } catch { return; }
     tracker.onReset();   // (timed runs end; the landing series goes on)
+    updateCount(null);
     f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: heli ? 25 : undefined }, world);
     const inp = state.input;
     if (inp && inp.setThrottle) inp.setThrottle(f.throttle ?? 0);   // the lever follows the trimmed approach thrust
@@ -424,6 +425,7 @@ export function createFreeFlightChallenges(ctx) {
       }
     });
   }
+  let closed = false;          // the scoring gate (scoring()) as of the last frame
   let apAtTouchdown = false;   // the autopilot at the (first) contact of the landing being rated: an autoland
   if (f.on) {
     f.on('touchdown', () => {   // (the landing card may have seen this contact first: then it is pending with no bounce yet)
@@ -481,6 +483,7 @@ export function createFreeFlightChallenges(ctx) {
     },
     onReset() {
       tracker.onReset();
+      updateCount(null);   // (a run that ends here says nothing: the tab's sign of a run goes)
       s.first = true;
       if (landing && landing.setProfile) landing.setProfile(null);
       if (pendingSession) { pendingSession = false; showSession(); }
@@ -502,8 +505,13 @@ export function createFreeFlightChallenges(ctx) {
       s.hdg = Number(f.heading) || 0; s.pitch = Number(f.pitch) || 0; s.roll = Number(f.roll) || 0; s.onGround = !!f.onGround;
       if (!f.crashed) {
         lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0;
-        if (scoring()) tracker.update(s);
-        else for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
+        if (scoring()) { closed = false; tracker.update(s); }
+        else {
+          // a tanker or free fuel in the middle of a timed run: that run is over (the landing series goes on), it does not
+          // wait with its clock and count what was flown meanwhile
+          if (!closed) { closed = true; tracker.onReset(); updateCount(); dirty = true; }
+          for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
+        }
         // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
         if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
       }

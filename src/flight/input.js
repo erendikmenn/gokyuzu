@@ -112,10 +112,12 @@ function deadzone(v) {
 export function createInput(target = globalThis.window) {
   const down = new Set();
   const handlers = {};
-  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false };
+  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false, synced: 0 };   // synced: how often the game moved the lever (syncFromModel)
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
-  let gamepadConnected = false;
+  let gamepadConnected = false, padActions = true;
+  const padKnown = [];              // by index: what each pad was last seen doing (choosePad); wait: a stick axis that rests at an end (readGamepad)
+  let padStd = true, padUsed = null;   // whether the pads with the standard layout fly, or the others / the one of them that does
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
   let mode = 'airliner';            // 'airliner' | 'fighter' | 'helicopter'
   let detent = null;                // afterburner detent (fighters)
@@ -193,11 +195,12 @@ export function createInput(target = globalThis.window) {
   function onKeyUp(e) {
     const code = pressedAs.get(e.code) || logicalCode(e);
     pressedAs.delete(e.code);
-    down.delete(code);
+    const held = down.delete(code);
     if (code === 'Space') spaceFlare = false;
     // macOS does not send keyup for keys released while Cmd is held
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAll();   // (Cmd + Space: the flare key too)
-    if (HANDLED.has(code)) e.preventDefault();
+    // (only of a press that was the game's: a button of an open panel is pressed when Space is let go)
+    if (held && HANDLED.has(code)) e.preventDefault();
     if (ACTION_KEYS[code] === 'speedbrake') releaseSpeedbrake(false);
   }
   function releaseSpeedbrake(interrupted) {
@@ -225,6 +228,38 @@ export function createInput(target = globalThis.window) {
     return d / 10;
   }
 
+  /** Which of the connected ones flies. Pads with the browser's standard layout and the others (joysticks) take turns: the kind moved last
+   *  (a joystick beside a pad that lies there, or a pad beside the ghost of one that some keyboards show), standard until one is moved.
+   *  Of one kind it is the first whose stick was ever moved out of the middle (a second pad, a joystick behind a keyboard's ghost), and stays
+   *  that one: a throttle or pedals of their own beside a stick, which rest at an end, must not take the aircraft from it. */
+  function choosePad(pads, dt) {
+    let std = null, plain = null, stdMoved = false, plainMoved = false;
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      const a = p.axes, isStd = p.mapping === 'standard';
+      let held = 0, k = padKnown[p.index], first = isStd ? std : plain;
+      for (const b of p.buttons) if (b.pressed) held++;
+      if (!k || k.id !== p.id) k = padKnown[p.index] = { id: p.id, held, at: [a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0], wait: [Math.abs(a[0] || 0) > 0.5 ? 1 : 0, Math.abs(a[1] || 0) > 0.5 ? 1 : 0] };
+      let moved = held !== k.held;
+      k.held = held;
+      for (let i = 0; i < (isStd ? 4 : 2); i++) {
+        const v = a[i] || 0;
+        if (Math.abs(v - k.at[i]) > 0.3) { moved = true; if (i > 1 || !(k.wait[i] > 0)) k.used = true; }
+        k.at[i] += (v - k.at[i]) * Math.min(1, dt);                 // where it stands, a second or two later
+        if (i < 2 && k.wait[i] > 0) k.wait[i] = Math.abs(v) < 0.1 ? k.wait[i] - dt : 1;
+      }
+      if (!first || k.used && !padKnown[first.index].used) first = p;
+      if (isStd) { std = first; stdMoved ||= moved; } else { plain = first; plainMoved ||= moved; }
+    }
+    if (padStd ? plainMoved && !stdMoved : stdMoved && !plainMoved) padStd = !padStd;
+    const pad = padStd ? std || plain : plain || std;
+    if (pad && padKnown[pad.index] !== padUsed) {
+      if (padUsed) { gpPrev.length = 0; for (const b of pad.buttons) gpPrev.push(b.pressed); }      // (the button that chose it does nothing else)
+      padUsed = padKnown[pad.index];
+    }
+    return pad;
+  }
+
   function readGamepad(dt) {
     // navigator.getGamepads() costs a snapshot of every pad per call: before the page has seen a pad (the
     // 'gamepadconnected' event, which browsers fire with the first input from a pad; getGamepads() lists nothing
@@ -237,12 +272,17 @@ export function createInput(target = globalThis.window) {
     const nav = globalThis.navigator;
     let pads = null;
     try { pads = nav && nav.getGamepads ? nav.getGamepads() : null; } catch { pads = null; }
-    let pad = null;
-    if (pads) for (const p of pads) if (p && p.connected) { pad = p; break; }
+    const pad = pads ? choosePad(pads, dt) : null;
     gamepadConnected = !!pad;
     if (pad) padSeen = true;
     if (!pad) { gpPrev.length = 0; return null; }
-    const ax = (i) => deadzone(pad.axes[i] || 0);
+    // A joystick or wheel the browser has no standard layout for: its third and fourth axes are as often a throttle or
+    // pedals that rest at one end (full rudder, a throttle that runs away), so only the stick's two count, and of those
+    // none that is at an end when first read (a wheel with its pedals there), until it has stood in the middle for a second
+    // (a stick that was being moved just then): `wait`, choosePad().
+    const standard = pad.mapping === 'standard';
+    const wait = padKnown[pad.index].wait;
+    const ax = (i) => (standard || i < 2 && wait[i] <= 0 ? deadzone(pad.axes[i] || 0) : 0);
     const btn = (i) => pad.buttons[i] || { pressed: false, value: 0 };
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];
@@ -257,7 +297,7 @@ export function createInput(target = globalThis.window) {
     gpTriggerIdle = rt < 0.1 && lt < 0.1 && Math.abs(ax(3)) < 0.1;
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
-    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { fire(action); lastKind = 'pad'; }
+    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions) fire(action); lastKind = 'pad'; }
     // A: the brake on the ground, the flare key in the air (fighters; a press that began in the air). (Read before
     // gpPrev takes this refresh's buttons.)
     if (edge(GP.A)) { padFlare = flareKey(); if (padFlare) flareTap = true; lastKind = 'pad'; }
@@ -280,7 +320,7 @@ export function createInput(target = globalThis.window) {
     const g = globalThis.__game;
     const f = g && (g.view || g.flight);   // sim split: read from the FlightView, cleared with a command
     if (f && typeof f.pendingThrottle === 'number' && Number.isFinite(f.pendingThrottle)) {
-      setLever(f.pendingThrottle);
+      setLever(f.pendingThrottle); state.synced++;
       if (f.clearPendingThrottle) f.clearPendingThrottle(); else f.pendingThrottle = null;
     }
   }
@@ -458,6 +498,8 @@ export function createInput(target = globalThis.window) {
     /** Put the lever at v (0..1), e.g. to match the flight model after a reset. */
     setThrottle(v) { setLever(v); },
     get gamepadConnected() { return gamepadConnected; },
+    /** Do the pad's buttons act? (main.js: once the flight is on; the axes and `kind` are read all the same) */
+    setPadActions(on) { padActions = !!on; },
     get afterburnerDetent() { return detent; },
     /** Touch source (src/ui/touch.js): absolute axes −1..1 (brake 0..1), added to the keyboard / gamepad axes. */
     touch,

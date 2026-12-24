@@ -409,7 +409,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     settings = s || settings || loadSettings();
     const want = assistWanted(settings, currentMission());
     const f = flight();
-    const was = !!(f && f.assist && f.assist.on);
+    // (only a change of this setting: M, H and the volume come here, too, and the layer may be resting for the virtual pilot of
+    // src/refuel/runtime.js, which it would fight for the stick)
+    if (!attaching && want === wanted) { byChip = false; return; }
+    const was = attaching ? !!(f && f.assist && f.assist.on) : wanted;
     wanted = want;
     if (f && f.setAssist) f.setAssist(want);
     // On initial touch attach the persistent chip already announces this
@@ -432,7 +435,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     return ok;
   }
   btn.addEventListener('click', (e) => { e.preventDefault(); btn.blur(); requestApproach(); });
-  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a) a.cancelApproach(); });
+  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a && a.app) trackEvent('assist', { st: 'drop', ac: def && def.id }); if (a) a.cancelApproach(); });   // (its stage: src/core/flight-stats.js)
   tipX.addEventListener('click', (e) => { e.preventDefault(); tipX.blur(); tipOn = false; tip.classList.remove('on'); });
   // the chip: on → the question; off → on at once, but only from the player's own tap (a script's click is not one)
   chipMain.addEventListener('click', (e) => {
@@ -688,6 +691,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     pathEl.setAttribute('d', d);
   }
 
+  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and a fighter glides, not on the 3° path. */
+  const noThrust = (f) => !heli && !(f.fuel > 0 && Array.isArray(f.engines) && f.engines.some((e) => !e.failed));
+
   function update(dt, f, info = {}) {
     if (!f) return;
     if (f !== flightRef) attach(f, def);
@@ -811,11 +817,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const pr = a.prot && PROT[a.prot] ? PROT[a.prot] : '';
+    const dead = noThrust(f), glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
     if (showBtn !== btnOn) { btnOn = showBtn; toggle(btn, 'on', showBtn); }
-    const pulse = showBtn && (info.tutorialStep === 'app' || lastCue === 'approach');
+    const pulse = showBtn && (info.tutorialStep === 'app' || (info.tutorialStep === 'land' && !heli) || lastCue === 'approach');
     if (pulse !== btnPulse) { btnPulse = pulse; toggle(btn, 'pulse', pulse); }
     // ---- approach panel
     const showApp = !!ap && ap.stage !== 'rollout';
@@ -829,11 +836,11 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }
       } else {
         setText(t1, `İNİŞ · ${rwLabel(ap.name)}`, c1);
-        const side = ap.dir < 0 ? 'Sola dön' : ap.dir > 0 ? 'Sağa dön' : 'Hizadasın';
+        const side = ap.dir < 0 ? 'Sola dön' : ap.dir > 0 ? 'Sağa dön' : glide && ap.stage !== 'final' ? 'Düz devam et' : 'Hizadasın';
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
-        const t2v = ap.stage === 'final' ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
+        const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !dead ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
@@ -846,11 +853,11 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const dot = Math.round(clamp(-ap.vert / 60, -1, 1) * 15);
         if (dot !== lastDot) { lastDot = dot; gsDot.style.transform = `translateY(${dot}px)`; }
       }
-      const atOn = !!(a.at && a.at.on);
+      const atOn = !!(a.at && a.at.on) && !dead;
       if (atOn !== lastAt) { lastAt = atOn; atTag.style.display = atOn ? '' : 'none'; }
     }
     // (phones: at most 20 times a second; elsewhere every frame, the gates stay glued to the scene)
-    if (!heli && ((pathT -= dt) <= 0 || !showApp)) { pathT = device === 'touch' ? 0.05 : 0; drawPath(showApp ? ap : null, f); }
+    if (!heli && ((pathT -= dt) <= 0 || !showApp)) { pathT = device === 'touch' ? 0.05 : 0; drawPath(showApp && !glide ? ap : null, f); }
   }
 
   return {

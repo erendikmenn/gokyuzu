@@ -388,7 +388,7 @@ export function createRig(gltfScene) {
 
   // one SpotLight for the landing lights: below the nose (nose-gear bay), aimed forward-down so that its cone never
   // reaches the flight deck or the wings (no shadow casting)
-  const spot = new THREE.SpotLight(0xfff1dc, 0, 700, 0.26, 0.5, 2);
+  const spot = new THREE.SpotLight(0xfff1dc, 0, 700, 0.26, 0.5, 1.6);
   spot.castShadow = false;
   const nosePos = localPos('contact_nose', new THREE.Vector3(0, -2.9, -13.85));
   spot.position.set(0, nosePos.y + 1.25, nosePos.z - 0.8);
@@ -534,7 +534,11 @@ export function createRig(gltfScene) {
       l.s.visible = on;
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
-    spot.intensity = L.landing ? 30000 : 0;
+    if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
+      let top = root; while (top.parent) top = top.parent;
+      const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)
+      spot.intensity = night ? 30000 : 380; spot.decay = night ? 2 : 1.6;
+    } else spot.intensity = 0;
     setLens('lens_red', L.nav ? 3 : 0);
     setLens('lens_green', L.nav ? 3 : 0);
     setLens('lens_clear', (L.landing || L.taxi || L.nav) ? 3 : 0);

@@ -298,6 +298,7 @@ const HELI_GROUND = [
 // ---------- assisted flight (settings.assist, src/flight/assist.js): the first flight ends with an assisted landing ----------
 const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m / 10) * 10} m`);
 const appOf = (c) => (c.f && c.f.assist && c.f.assist.on && c.f.assist.app) || null;
+const landed = (c) => c.ev.touchdown && c.f.onGround;   // (not a wheel that only touched again while lifting off)
 
 function assistThrottleStep(fighter) {
   return {
@@ -330,18 +331,22 @@ const assistAppStep = {
     ? `Ekrandaki {İNİŞE GEÇ} düğmesine ${k.touch ? 'dokun' : 'bas'}: destek en yakın pisti seçer ve seni oraya götürür.`
     : 'Destek güvenli yüksekliğe tırmanıyor. Birazdan inişe geçeceğiz.'),
   explicit: (k) => `${k.touch ? 'Ekranın altındaki' : 'Ekranın üstündeki'} yeşil {İNİŞE GEÇ} düğmesine bir kez ${k.touch ? 'dokun' : 'tıkla'}.`,
-  done: (c) => !!appOf(c) || c.ev.touchdown,
+  done: (c) => !!appOf(c) || landed(c),
 };
 const assistLandStep = {
   id: 'land',
   topics: ['approach', 'sink', 'gear', 'stall', 'brake'],
   keys: (k) => `${k.label('roll')} · ${k.label('pitch')}`,
-  phase: (c) => { const a = appOf(c); return a && a.stage === 'final' ? 1 : 0; },
-  title: (k, c, p) => (p ? 'Piste yaklaşıyorsun' : 'Destek seni piste götürüyor'),
-  text: (k, c, p) => (p
+  // 0 the assist flies there · 1 final · 2 the player gave the landing up (✕) · 3 and switched the assist off
+  phase: (c) => { const a = appOf(c); return a ? (a.stage === 'final' ? 1 : 0) : c.f.onGround ? 1 : c.f.assist && c.f.assist.on ? 2 : 3; },
+  title: (k, c, p) => ['Destek seni piste götürüyor', 'Piste yaklaşıyorsun', 'İnişi bıraktın', 'Destekli uçuş kapalı'][p],
+  text: (k, c, p) => (p === 2 ? `Şimdilik sen uçuruyorsun. Hazır olunca {İNİŞE GEÇ} düğmesine ${k.touch ? 'dokun' : 'bas'}: destek seni yeniden piste götürür.`
+    : p === 3 ? `Uçak tamamen sende: pisti kendin bulup inebilirsin. Yardım istersen ekrandaki {DESTEKLİ UÇUŞ} düğmesine ${k.touch ? 'dokun' : 'tıkla'}.`
+    : p
     ? `Ok ve kapılar pisti gösteriyor. İstersen ${k.touch ? 'çubukla' : `${k.chip('roll')} ile`} yönlendir, istersen bırak: destek süzülür, pist başında burnu kaldırır.`
     : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
   explicit: null,
+  metered: (p) => p < 2,
   meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844)} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
   done: (c) => c.ev.touchdown || (c.f.onGround && c.f.agl < 1 && c.stepT > 2),
 };
@@ -390,7 +395,7 @@ function assistedScenario(cat, air, finalStart) {
   if (air) { const a = airborneSteps(cat); return { id: `${cat}-air-as`, steps: [a[0], a[1], assistAppStep, assistLandStep, assistStopStep(), assistFinal(false)] }; }
   const fighter = cat === 'fighter';
   // (the gear step also ends when the player goes straight to "İnişe geç": the approach wants the gear down)
-  const gear = { ...gearUpStep, done: (c) => c.f.gearHandleDown === false || !!appOf(c) || c.ev.touchdown };
+  const gear = { ...gearUpStep, done: (c) => c.f.gearHandleDown === false || !!appOf(c) || landed(c) };
   return { id: `${cat}-runway-as`, steps: [assistThrottleStep(fighter), assistRotateStep, gear, assistAppStep, assistLandStep, assistStopStep(), assistFinal(false)] };
 }
 

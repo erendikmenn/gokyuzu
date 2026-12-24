@@ -569,3 +569,16 @@ export function fmtTable(rows, cols) {
   const line = (vals) => vals.map((v, i) => String(v ?? '').padEnd(w[i])).join('  ');
   return [line(cols), line(w.map((n) => '-'.repeat(n))), ...rows.map((r) => line(cols.map((c) => r[c])))].join('\n');
 }
+
+/** Holds the player's aircraft at a place of survey-plans.mjs ({ x, z, hdg, alt | agl, none: standing on the ground }) in a camera view, for pictures and counts:
+ *  the model's step is replaced, everything else is the game. Call settle() afterwards. */
+export function holdAt(page, place, cam = 'chase') {
+  return page.evaluate(async ({ p, cam }) => {
+    const g = window.__game, w = g.world, f = g.flight, rad = p.hdg * Math.PI / 180, air = p.agl != null || p.alt != null, frame = () => new Promise((k) => requestAnimationFrame(k));
+    if (!f.__step) f.__step = f.step; f.step = f.__step; g.paused = false;
+    const put = () => f.reset({ x: p.x, z: p.z, heading: rad, altitude: air ? (p.alt ?? p.agl + Math.max(0, w.getGroundHeight(p.x, p.z) || 0)) : undefined, speed: air ? g.def.spec.spawnSpeed : undefined }, w);
+    put(); const pin = () => { const at = f.position.clone(), q = f.quaternion.clone(); f.step = () => { f.position.copy(at); f.quaternion.copy(q); f.velocity?.set(0, 0, 0); }; }; pin();
+    g.cameraRig.setMode(cam); g.cameraRig.reset?.(); if (cam === 'cockpit' && g.loadCockpit) { const l = g.loadCockpit; g.loadCockpit = null; l(); }
+    for (let i = 0; i < 90; i++) await frame(); f.step = f.__step; put(); pin(); g.cameraRig.reset?.();   // (again once the ground there is known)
+  }, { p: place, cam });
+}

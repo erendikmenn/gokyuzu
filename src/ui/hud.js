@@ -595,11 +595,11 @@ export function createHUD(container) {
     }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
-    if (!ti && !cinematic && visible) {
-      const y0 = root.getBoundingClientRect().top;
+    if (!ti && !cinematic) {   // (with the displays off as well: the assist's line stays)
+      const y0 = root.getBoundingClientRect().top, room = Math.max(70, toast.classList.contains('show') ? toast.offsetHeight + 8 : 0);   // (a long hint takes two or three lines)
       for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
         const r = e.getBoundingClientRect();
-        if (r.height > 0 && r.top - y0 < toastTop + 70 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+        if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
     toast.style.top = `${Math.round(toastTop)}px`;
@@ -754,8 +754,8 @@ export function createHUD(container) {
     ctx.beginPath(); ctx.moveTo(0, -R + 3); ctx.lineTo(-8, -R + 16); ctx.lineTo(8, -R + 16); ctx.closePath();
     const bankLim = category === 'airliner' ? 35 : category === 'helicopter' ? 45 : 80;
     fill(ctx, Math.abs(att.roll) > bankLim ? C.caution : C.fg);
-    // slip/skid brick
-    const slip = clamp(-att.beta * 1.6, -14, 14);
+    // slip/skid brick: on the side of the pedal that takes the slip away (sideslip + = the wind from the right), as on the flight decks' displays
+    const slip = clamp(att.beta * 1.6, -14, 14);
     ctx.beginPath(); ctx.roundRect(-9 + slip, -R + 19, 18, 5, 1.5);
     fill(ctx, C.fg);
     ctx.restore();
@@ -908,8 +908,10 @@ export function createHUD(container) {
     ctx.font = F(600, 13, 1); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let i = 0; i < nl; i++) { const y = LAB[i * 2 + 1]; if (Math.abs(y) > 19 && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 8, y, C.fg); }
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.altitude)) {
-      const tft = ap.altitude * FT;
+    // (a helicopter's hold keeps a height above the ground: this tape is above the sea)
+    const target = ap && ap.on ? (ap.radar && aglM != null ? ap.altitude + num(f.altitude) - aglM : ap.altitude) : NaN;
+    if (Number.isFinite(target)) {
+      const tft = target * FT;
       const ty = clamp(-(tft - ft) * ppf, -h / 2 + 2, h / 2 - 2);
       ctx.beginPath();
       ctx.moveTo(x0 - 1, ty - 9); ctx.lineTo(x0 + 7, ty - 9); ctx.lineTo(x0 + 7, ty - 4); ctx.lineTo(x0 + 2, ty);
@@ -917,9 +919,9 @@ export function createHUD(container) {
       ctx.fillStyle = C.cyan; ctx.fill();
     }
     ctx.restore();
-    if (ap && ap.on && Number.isFinite(ap.altitude)) {
+    if (Number.isFinite(target)) {
       ctx.font = F(700, 13, 1); ctx.textAlign = 'right';
-      text(ctx, String(Math.round(ap.altitude * FT / 10) * 10), x1, top - 13, C.cyan);
+      text(ctx, String(Math.round(target * FT / 10) * 10), x1, top - 13, C.cyan);
     } else {
       ctx.font = F(650, 11, 0);
       ctx.textAlign = 'left'; text(ctx, 'İRTİFA', x0 + 2, top - 13, C.dim);
@@ -1345,7 +1347,8 @@ export function createHUD(container) {
       const lat = modes.find((m) => /^(HDG|LOC|NAV|ROLLOUT|FLARE|LAND)$/.test(m)) || 'HDG';
       const vert = modes.find((m) => /^(ALT|CLB|DES|G\/S|VS|FLARE|LAND)$/.test(m) && m !== lat);
       parts.push(['v', lat === 'HDG' ? `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}` : lat]);
-      if (Number.isFinite(ap.altitude)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
+      if (vert === 'G/S') parts.push(['v', vert]);   // (down the path to the runway, not to the selected altitude)
+      else if (Number.isFinite(ap.altitude) && !/LAND|FLARE|ROLLOUT/.test(lat)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
       if (modes.includes('APP')) parts.push(['v', 'APP']);
       parts.push(['ap', category === 'airliner' ? 'AP1' : 'AP']);
     }
@@ -1538,7 +1541,7 @@ export function createHUD(container) {
   }
 
   // ---------- messages ----------
-  let toastTimer = 0, chipTimer = 0;
+  let toastTimer = 0, chipTimer = 0, tipDue = 0;
   function showChip(label, value, ms = 1400) {
     chip.textContent = '';
     chip.append(label);
@@ -1579,10 +1582,11 @@ export function createHUD(container) {
         setTimeout(() => {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
-          if (qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
+          const text = qualityHintText();
+          if (!text || qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
-          hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
+          hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
           toast.classList.add('gkh-quality-tip');
         }, 7000);
       }
@@ -1630,6 +1634,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
+      if (now >= tipDue && toast.classList.contains('gkh-quality-tip') && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(); }   // (the assist's line may come up under it)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }

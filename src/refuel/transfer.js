@@ -23,7 +23,7 @@ export function createTransfer({ state, flight, current, failed }) {
     get level() { return state.fuelUnlimited ? practice : Math.min(1, (flight.fuel || 0) / capacity); },
     /** A new contact: whatever was burnt since is taken on again. */
     start() {
-      owed = 0; full = false; practice = 0;
+      owed = 0; full = false;                        // (the rehearsal's progress stays too)
       if (!kg) rate = Math.min(flow, Math.max(capacity * 0.001, (capacity - (flight.fuel || 0)) / TOP_UP));
     },
     advance,

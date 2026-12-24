@@ -28,7 +28,8 @@ export function loadBayMap(name = activeMap().mapImage || 'bay-map') {
         img.onerror = () => res(null);
         img.src = IMG_URL;
       }) : null))
-      .catch(() => null);
+      .catch(() => null)
+      .then((m) => { if (!m) delete mapPromises[name]; return m; });   // (failed: the next one to need it asks again)
   }
   return mapPromise;
 }

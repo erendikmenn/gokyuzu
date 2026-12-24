@@ -3,11 +3,9 @@
 // read waits for the GPU process) and uploads every texture, all in the frame that first shows the object: 60 ms for a
 // bridge on a fast Mac. Here about one program or a few MB of textures per tick, before the object is shown.
 
+import { textureStrips } from '../core/texture-strips.js';
+
 const TICK_MS = 16, TICK_BYTES = 4 << 20, TICK_USE_MS = 1;
-const bytesOf = (t) => {
-  const im = t.image || {}, px = (im.width || 0) * (im.height || 0) * (im.depth || 1);
-  return t.isCompressedTexture ? px : px * 4;
-};
 
 /** Textures of an object's materials that are loaded but not on the GPU yet, each once. */
 export function pendingTextures(obj, properties) {
@@ -55,12 +53,11 @@ export function createWarmQueue(renderer, { active, textures, wait = (ms) => new
     const programs = new Set();
     obj.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const p = renderer.properties.get(m).currentProgram; if (p) programs.add(p); } });
     await usePrograms(programs);
-    let room = 0;
-    for (const t of soon && textures() ? pendingTextures(obj, renderer.properties) : []) {
+    const up = soon && textures() ? textureStrips(renderer, pendingTextures(obj, renderer.properties)) : null;
+    while (up && up.left && !lost()) {
+      await wait(TICK_MS);
       if (lost()) return;
-      if (room < bytesOf(t)) { await wait(TICK_MS); if (lost()) return; room = TICK_BYTES; }
-      room -= bytesOf(t);
-      try { renderer.initTexture(t); } catch { /* the first draw tries again */ }
+      try { up.step(TICK_BYTES); } catch { /* the first draw tries again */ }
     }
   }
   return {

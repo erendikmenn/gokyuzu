@@ -111,6 +111,58 @@ with tempfile.TemporaryDirectory() as tmp:
     txt = buf.getvalue()
     check('text report: the section with aircraft × livery and causes', 'Yeni özellikler' in txt and 'SoloTürk' in txt and 'stall 1' in txt, txt[:300])
 
+    # how the assisted approaches ended (aa / rd / hn / eo of src/core/flight-stats.js): approaches, not events; players, not pages
+    V = {**{f'v{i}': {'who': ''} for i in range(40)}, 'me': {'who': 'sen'}}
+    crash, land = (lambda **q: {'t': 'crash', 'ac': 'f16', 'hn': '0', 'aa': 'final', 'rd': '0-2', **q}), (lambda **q: {'t': 'land', 'ac': 'f16', 'hn': '0', 'aa': '1', **q})
+    minute = dt.timedelta(minutes=1)
+    def said(pages, report=R.report_approach_crashes):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            report({f's{i}': [(now + k * minute * 2 if not isinstance(q, tuple) else now + q[0] * minute, q[1] if isinstance(q, tuple) else q, vid)
+                                                 for k, q in enumerate(evs)] for i, (vid, evs) in enumerate(pages)}, V)
+        return out.getvalue()
+    each = lambda first, n, *evs: [(f'v{first + i}', list(evs)) for i in range(n)]
+    pages = each(0, 6, crash(hn='l')) + each(6, 14, land()) + each(20, 5, crash(eo='a', aa='<b>', rd='<b>', hn='<b>')) + each(25, 5, land(eo='a', hn='s'))
+    x = said(pages)
+    check('approaches: stages, distance and hands of 11 crashes; forged codes say diğer', 'son yaklaşmada 6 · diğer 5' in x and '0-2 6 · diğer 5' in x
+          and 'düşenlerde: gaz kolu 6 · diğer 5' in x and 'inenlerde: çubuğa ve gaza dokunulmamış 14 · çubuk 5' in x and '<b>' not in x, x)
+    check('approaches by engines: 6 of 20 running, 5 of 10 all stopped, one stopped not written (none)', 'motorlar çalışıyor: 20 yaklaşma, %30 düştü' in x
+          and 'bütün motorlar durmuş: 10 yaklaşma, %50 düştü' in x and 'bir motor' not in x and 'biteli' not in x, x)
+    old = [(v, [{k: w for k, w in q.items() if k != 'hn'} for q in evs]) for v, evs in each(6, 30, land(), land(), land())]
+    check('landings of the builds that do not tell crashes are left out', said(pages + old) == x, said(pages + old))
+    y = said(each(0, 5, (0, land()), (.1, land()), (.4, crash(aa='rollout'))) + each(5, 5, (0, land()), (.2, land()), (3, land())))
+    check('a touchdown, its bounce and a crash in the roll-out are one approach that crashed; the next approach is another', 'motorlar çalışıyor: 15 yaklaşma, %33 düştü' in y, y)
+    y = said(each(0, 5, crash(aa='off')) + each(5, 15, land(aa='')) + each(20, 10, land()))
+    check('ended before the impact or the touchdown: apart from the help flying', 'biteli 30 sn olmamış: 20 yaklaşma, %25 düştü' in y and 'motorlar çalışıyor: 10 yaklaşma, %0 düştü' in y, y)
+    y = said(each(0, 5, crash()) + each(5, 3, crash(aa='in', eo='a')) + each(8, 6, land(eo='a')) + [('v0', [crash(aa='gate')] * 9)])
+    check('fewer than 5 players: the code folded or left out, no share', 'hizalanırken' not in y and 'gidiyor' not in y and 'yaklaşmaya giderken' not in y
+          and 'bütün motorlar durmuş: 9 yaklaşma, düşen ya da inen 5 kişiden az' in y, y)
+    y = said(each(0, 6, crash(ac='uh60', aa='descend', rd='')) + each(6, 6, land(ac='uh60')))
+    check('helicopters: no hands line (their lever is not looked at)', 'alçalırken (helikopter) 6' in y and 'kumanda' not in y and 'helikopter (askıda alçalma da sayılır): 12 yaklaşma, %50 düştü' in y and 'motorlar' not in y, y)
+    y = said(each(0, 6, (0, crash()), (50 / 60, land())))
+    check('a crash ends its approach: the landing 50 s later is another one', 'motorlar çalışıyor: 12 yaklaşma, %50 düştü' in y, y)
+    y = said(each(0, 6, *[(k * .75, crash()) for k in range(6)]) + each(6, 6, land()))
+    check('six crashes 45 s apart are six', 'motorlar çalışıyor: 42 yaklaşma, %86 düştü' in y, y)
+    y = said(each(0, 6, (0, land(n='7')), (0, crash(n='6'))))
+    check('the same second: the page\'s own order', 'motorlar çalışıyor: 12 yaklaşma, %50 düştü' in y, y)
+    y = said(each(0, 6, (0, land()), (.75, crash(aa='in'))) + each(6, 6, (0, land()), (2 / 60, crash())))
+    check('a landing and a crash on the next approach are two; a crash at the touchdown is the outcome', 'motorlar çalışıyor: 18 yaklaşma, %67 düştü' in y, y)
+    y = said(each(0, 6, (0, land()), (25 / 60, crash(aa='off'))))
+    check('an assisted landing, power up and a crash after the help had ended: the landing stays', 'motorlar çalışıyor: 6 yaklaşma, %0 düştü' in y and 'biteli 30 sn olmamış: 6 yaklaşma, %100 düştü' in y, y)
+    y = said(each(0, 6, crash()) + each(6, 34, land(ac='uh60')))
+    check('hover landings of the helicopter do not make the aeroplanes look good', 'motorlar çalışıyor: 6 yaklaşma, %100 düştü' in y and 'helikopter (askıda alçalma da sayılır): 34 yaklaşma, %0 düştü' in y, y)
+    y = said(each(0, 6, crash(hn='sa')) + each(6, 6, land(hn='a')) + each(12, 6, land()))
+    check('approaches the autopilot flew: apart', 'otopilot uçururken: 12 yaklaşma, %50 düştü' in y and 'motorlar çalışıyor: 6 yaklaşma, %0 düştü' in y, y)
+    drops = lambda pages: said(pages, R.report_approach_drops)
+    ev = lambda st, **q: {'t': 'assist', 'st': st, 'ac': 'f16', **q}
+    y = drops(each(0, 6, ev('app', via='button'), ev('drop', aa='in', rd='5-15')) + each(6, 5, ev('off', via='chip', aa='final', rd='2-5')) + each(12, 6, ev('off', via='chip')) + each(20, 4, ev('drop', aa='out', rd='15+')))
+    check('dropped approaches: the ✕ and the switch apart, with stage and distance; the switch outside an approach not', 'bırakılan yaklaşmalar: aşama: hizalanırken 6 · piste km: 5-15 6\n' in y and 'destekli uçuş: aşama: son yaklaşmada 5 · piste km: 2-5 5\n' in y and '10' not in y and '15+' not in y and 'uzaklaşırken' not in y, y)
+    check('dropped approaches: fewer than 5 players, forged codes', not drops(each(0, 4, ev('drop', aa='in'), ev('drop', aa='in'))) and 'x<b>' not in drops(each(0, 6, ev('drop', aa='x<b>', rd='x<b>'))))
+    y = said(each(0, 9, crash()) + each(20, 1, land()))
+    check('one player on the other side of a share: no share', '10 yaklaşma, düşen ya da inen 5 kişiden az' in y and '%' not in y, y)
+    check('nothing: one player with nine crashes, crashes without the help, our own flights', not said([('v1', [crash()] * 9)])
+          and not said(each(0, 9, {'t': 'crash', 'r': 'stall'})) and not said([('me', [crash()])] * 9))
+
     payload, state = R.feed_snapshot(d, now)
     T = {t['id']: t for t in payload['tables']}
     check('snapshot: the six feature tables', all(k in T for k in ('feat_ac', 'feat_fuel', 'feat_flare', 'feat_smoke', 'feat_crash', 'feat_cockpit')), list(T))

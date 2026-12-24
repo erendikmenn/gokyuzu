@@ -53,6 +53,7 @@ export function createMinimap() {
     const hasWater = typeof world.isWater === 'function';
     let row = 0, hmin = Infinity, hmax = -Infinity;
     const sample = () => {
+      if (baked) { building = false; return; }   // (the picture came meanwhile)
       const t0 = performance.now();
       while (row < NZ && performance.now() - t0 < BUDGET) {
         const z = B.minZ + (row + 0.5) * cz;
@@ -130,6 +131,7 @@ export function createMinimap() {
     const Ln = Math.hypot(...L);
     let j = 0;
     const slice = () => {
+      if (baked) { building = false; return; }
       const t0 = performance.now();
       while (j < NZ && performance.now() - t0 < BUDGET) {
         for (let i = 0; i < NX; i++) {

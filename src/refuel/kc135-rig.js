@@ -28,6 +28,7 @@
 // Beyond the contract: groundY, triangles, night, and the export warmUp.
 import * as THREE from 'three';
 import { detectDevice } from '../core/gpu-device.js';
+import { reportLoadFailure, retryIn } from '../core/assets.js';
 
 export const GROUND_Y = -3.606;
 export const BOOM_EXTEND = 5.8;                           // 8.7 m boom (28 ft) to 14.4 m (47 ft)
@@ -449,8 +450,10 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     if (directing === 'disconnect') { const f = t % .5 < .3; if (f !== panel.flash) { panel.flash = f; panel.draw(f ? 'flash' : null, f ? 'flash' : null, true); } }
   }
 
+  const tries = {};                                  // (core/assets.js retryIn)
+  let stationAt = 0;
   function preload() {
-    if (station || wantStation) return;
+    if (station || wantStation || time() < stationAt) return;
     wantStation = true;
     pack.stationFile().then((g) => {
       if (gone) return;
@@ -484,7 +487,12 @@ function tanker(loader, pack, [nearFile, farFile], night) {
       };
       station.visible = false;
       first.add(station, () => { ready = true; station.visible = op; root.add(station); });
-    }).catch((e) => { wantStation = false; console.warn('[refuel] operator station', e?.message || e); });
+    }).catch((e) => {
+      const wait = retryIn(tries, e);
+      wantStation = false;
+      stationAt = wait === null ? Infinity : time() + wait / 1000;
+      reportLoadFailure('refuel', 'operator station', e, wait !== null);
+    });
   }
 
   const count = (g) => { let n = 0; g.scene.traverse((o) => { if (o.isMesh) n += o.geometry.index.count / 3; }); return n; };

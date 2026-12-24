@@ -124,7 +124,7 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
         // the sunlight on the aircraft (what stands on the ground takes it back in its shader), and what lightning adds to it
         if (ground) {
           const rig = state.rig && state.rig.object, want = sunAt(field, rig ? rig.position : cam.position, env.lightDirection);
-          left = jump ? want : left + (want - left) * 0.08; const lit = left + flash * (env.night > 0 ? 6 : 0.5); env.sun.intensity = sun * lit; ground.uCloudAt.value = volume.shade.at;
+          left = jump ? want : THREE.MathUtils.damp(left, want, 5, dt); const lit = left + flash * (env.night > 0 ? 6 : 0.5); env.sun.intensity = sun * lit; ground.uCloudAt.value = volume.shade.at;
           ground.uCloudShade.value = volume.shade.texture; ground.uCloudSun.value.z = 1 / lit; standing();
         }
         const wet = rain && rain.update(cam.position, jump), high = peaks.near(cam.position, jump), meets = !!land && (jump || wet || high);

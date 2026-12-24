@@ -1,6 +1,7 @@
 // One draw for all far landmarks. Each far LOD is one mesh already (landmarks.js collapseLod), but a city with a hundred
 // landmarks still drew one call per building (İstanbul from above the old town: 44 of 250). Where WebGL has
-// WEBGL_multi_draw the coarsest LODs go into one THREE.BatchedMesh per face side, culled one by one. The mesh
+// WEBGL_multi_draw the coarsest LODs go into one THREE.BatchedMesh per face side, culled one by one. A full one is not made
+// larger (that sent all of it to the card again: 16 MB, a frame of 62 ms over San Francisco): the next buildings open another. The mesh
 // itself stays in its LOD holder, never drawn, as the source for the terrain re-snap (refresh).
 // ?lmbatch=0: every far mesh is drawn on its own again (A/B).
 import * as THREE from 'three';
@@ -14,7 +15,7 @@ export function farBatchSupported(renderer, search = typeof location === 'undefi
 
 /** @param {THREE.Object3D} parent @param {(side: number) => THREE.Material} material its own instance for the batches */
 export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64 } = {}) {
-  const sides = new Map();
+  const sides = new Map();      // face side -> its batches, all with one material
   // (not in userData: Object3D.clone() turns that into JSON, the whole BatchedMesh with it)
   const held = new WeakMap();   // far mesh -> { b, geo, id, ball: bounding sphere in the world, on: shown, seen: in the view }
   const drawn = new Map();      // batch -> its handles
@@ -36,9 +37,11 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     return g;
   };
   function batchFor(side, nV, nI) {
-    let b = sides.get(side);
+    let parts = sides.get(side);
+    if (!parts) sides.set(side, (parts = []));
+    let b = parts.find((p) => p.unusedVertexCount >= nV && p.unusedIndexCount >= nI);
     if (!b) {
-      b = new THREE.BatchedMesh(instances, Math.max(vertices, nV), Math.max(vertices * 2, nI), material(side));
+      b = new THREE.BatchedMesh(instances, Math.max(vertices, nV), Math.max(vertices * 2, nI), parts.length ? parts[0].material : material(side));
       b.name = 'lm_far_batch';
       b.frustumCulled = false;
       // three's own culling per object uploads the draw list as a texture in every render, in the middle of the pass, also
@@ -49,13 +52,10 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
         cull(b, camera);
         THREE.BatchedMesh.prototype.onBeforeRender.call(this, renderer, scene, camera, ...rest);
       };
-      sides.set(side, b);
+      parts.push(b);
       drawn.set(b, []);
+      b.visible = false;   // (until it shows something)
       parent.add(b);
-    }
-    if (b.unusedVertexCount < nV || b.unusedIndexCount < nI) {
-      const V = b.geometry.attributes.position.count, I = b.geometry.index.count;
-      b.setGeometrySize(Math.max(V * 2, V + nV), Math.max(I * 2, I + nI));
     }
     if (b.instanceCount >= b.maxInstanceCount) b.setInstanceCount(b.maxInstanceCount * 2);
     return b;
@@ -90,6 +90,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       if (!h || h.on === on) return;
       h.on = on; h.seen = true;   // (the next render looks whether it is in the view)
       h.b.setVisibleAt(h.id, on);
+      h.b.visible = on || drawn.get(h.b).some((o) => o.on);
     },
   };
 }

@@ -24,10 +24,11 @@ function depthMaterial(m) {
 export function depthStandIns(obj) {
   const out = [], seen = new Set();
   obj.traverse((o) => {
-    if (!o.isMesh || !o.castShadow || o.customDepthMaterial || !o.geometry) return;
+    if (!o.isMesh || !o.castShadow || !o.geometry) return;
     for (const m of [].concat(o.material)) {
       if (!m || m.visible === false || m.alphaMap || m.wireframe || (m.displacementMap && m.displacementScale !== 0)) continue;
-      const d = depthMaterial(m);
+      const d = o.customDepthMaterial || depthMaterial(m);
+      if (d === o.customDepthMaterial) { d.side = shadowSideOf(m); d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest; d.map = m.map ?? null; }   // (as three sets them at every draw)
       const kind = `${d.uuid} ${!!o.isInstancedMesh} ${!!o.isInstancedMesh && !!o.instanceColor} ${!!o.isBatchedMesh} ${!!o.isSkinnedMesh} ${!!o.geometry.attributes.normal} ${Object.keys(o.geometry.morphAttributes).length}`;
       if (seen.has(kind)) continue;
       seen.add(kind);

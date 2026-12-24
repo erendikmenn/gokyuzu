@@ -24,8 +24,9 @@ const map = new THREE.Texture();
   check('cut-out: tested and textured', cut.alphaTest > 0 && !!cut.map);
 }
 {
-  const own = mesh(std()); own.customDepthMaterial = new THREE.MeshDepthMaterial();
-  check('no shadow, or a depth material of its own: nothing', depthStandIns(group(mesh(std(), { cast: false }), own)).length === 0);
+  const own = mesh(std({ map, alphaTest: 0.4, side: THREE.DoubleSide })); own.customDepthMaterial = new THREE.MeshDepthMaterial();
+  const list = depthStandIns(group(mesh(std(), { cast: false }), own)), d = own.customDepthMaterial;
+  check('no shadow: nothing; a depth material of its own: that one, set as three sets it', list.length === 1 && list[0].material === d && d.side === THREE.DoubleSide && d.alphaTest === 0.4 && d.map === map);
 }
 {
   const g = () => depthStandIns(group(mesh(std())))[0].material;
@@ -43,5 +44,20 @@ const map = new THREE.Texture();
   r.shadowMap.enabled = false; await compileShadows(r, group(mesh(std())), null, scene);
   await compileShadows({ ...r, isWebGLRenderer: false, shadowMap: { enabled: true } }, group(mesh(std())), null, scene);
   check('shadows off, or WebGPU: nothing', calls.length === 1);
+}
+// ---- in the shadow pass every kind of mesh has a depth material of its own (src/core/shadow-proxy.js): three does not look programs up again ----
+{
+  const { setShadowRenderer, proxyCaster } = await import('../src/core/shadow-proxy.js'), before = mesh(std(), { n: 2 });
+  let seen = null; const list = {}, r = { shadowMap: { render() { seen = Object.fromEntries(Object.entries(list).map(([k, o]) => [k, o.customDepthMaterial])); } } };
+  setShadowRenderer(r);
+  const own = new THREE.MeshDepthMaterial(), colour = mesh(std(), { n: 2 }); colour.setColorAt(0, new THREE.Color());
+  Object.assign(list, { plain: mesh(std()), n1: mesh(std(), { n: 2 }), n2: mesh(std({ map }), { n: 3 }), colour, batch: mesh(std(), { batched: true }), cut: mesh(std({ map, alphaTest: 0.4 }), { n: 2 }), own: mesh(std(), { n: 2 }), before });
+  list.own.customDepthMaterial = own;
+  check('outside the pass nothing is set', ['plain', 'n1', 'batch', 'cut'].every((k) => list[k].customDepthMaterial === undefined) && list.own.customDepthMaterial === own && proxyCaster(list.n1, { instanced: true }));
+  r.shadowMap.render();
+  check('instanced casters share one, batched ones another', seen.n1?.isMeshDepthMaterial && seen.n1 === seen.n2 && seen.batch?.isMeshDepthMaterial && seen.batch !== seen.n1);
+  check('instance colours (another program) have their own', seen.colour?.isMeshDepthMaterial && seen.colour !== seen.n1);
+  check('plain meshes and cut-outs stay with three, a material set by hand stays', seen.plain === undefined && seen.cut === undefined && seen.own === own && seen.before === undefined);
+  check('and after the pass nothing is set again', list.n1.customDepthMaterial === undefined && list.batch.customDepthMaterial === undefined);
 }
 process.exit(failed ? 1 : 0);

@@ -13,8 +13,8 @@ const node = () => new Proxy(function () {}, {
 globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [] };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
 
-const { createRefuel, tens, kmBucket } = await import('../src/refuel/runtime.js');
-const { RECEIVERS, askedInVain, createRefusals, whyNone } = await import('../src/refuel/refusals.js');
+const { createRefuel, tens, kmBucket, nearBucket, ktBucket } = await import('../src/refuel/runtime.js');
+const { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } = await import('../src/refuel/refusals.js');
 const { receiverFor } = await import('../src/refuel/receivers.js');
 const { AIRCRAFT } = await import('../src/aircraft/registry.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
@@ -111,6 +111,7 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   while (!items.length && n++ < 600) g.frame((x) => { x.position.copy(u.frame.position).addScaledVector(u.flight.velocity, 0.4 - n * 0.02); x.velocity.copy(u.flight.velocity).multiplyScalar(-0.3); });
   assert.ok(items.length === 1 && items[0].name === 'ikmal uçağı', 'an obstacle'); assert.ok(Math.hypot(items[0].x - m.position.x, items[0].z - m.position.z) < 20);
   m.crashed = true; g.frame(() => {}); assert.ok(items[0].off && !r.trip && /end f16 as0 crash/.test(g.events.at(-1)));
+  { const e = g.sent.at(-1); assert.ok(['hull', 'boom'].includes(e.hit) && e.vr === '60+' && e.hr === '2000+' && e.nr !== '2000+' && !('lr' in e), JSON.stringify(e)); }      // (at 1.3 times the tanker's speed)
   m.crashed = false; m.resets++; g.frame(() => {}); assert.equal(r.fleet.length, 0, 'a new flight starts without it');
 }
 { // ---- on its way home and on its stand it is as solid as before
@@ -179,6 +180,16 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   g = await game('f16', { fuel: 0.3 }); await g.call(); const until = (f) => { for (let t = 0; t < 420 && g.r.trip && !f(); t += DT) g.frame(); assert.ok(g.r.trip && f()); }, had = () => g.r.trip.transfer.delivered / g.r.trip.transfer.capacity;
   until(() => had() > 0.12); g.r.trip.unit.boom.disconnect('fault'); const first = had(); until(() => g.r.trip.contacts === 2); assert.ok(had() >= first, 'the first contact is kept'); until(() => had() > first + 0.12); const all = tens(had()); g.r.toggle();
   { const [e] = only(g, 'end'); assert.ok(e.cn === 2 && e.tk === all && all >= 20 && e.why === 'quit', JSON.stringify([e, all])); }
+  // where it went wrong: how near he came, from where he flew himself, why the boom let go; into the ground is not into the tanker
+  g = await game('f16', { fuel: 0.3 }); await g.call(); until(() => g.r.trip.contacts === 1); g.r.swap(); g.m.assist.on = false; g.r.trip.unit.boom.disconnect('left'); g.frame();
+  assert.equal(g.r.trip.why, '', 'the reason is told by the step that sees it go');
+  g = await game('f16', { fuel: 0.3 }); await g.call(); until(() => g.r.trip.contacts === 1); g.r.swap(); g.m.assist.on = false; for (let t = 0; t < 60 && !g.r.trip.lost; t += DT) g.frame((m, dt) => { m.position.addScaledVector(m.velocity, dt * 0.99); }); g.r.toggle();
+  { const [e] = only(g, 'end'); assert.ok(e.nr === '0-5' && e.hr === '0-5' && e.lo === 1 && ['far', 'speed', 'low', 'high', 'left', 'right', 'close'].includes(e.lr) && !('hit' in e) && !('vr' in e), JSON.stringify(e)); }
+  g = await game(); await g.call(); for (let i = 0; i < 60; i++) g.frame(); g.r.swap(); g.m.crashed = true; g.frame(() => {});
+  { const [e] = only(g, 'end'); assert.ok(e.why === 'crash' && e.nr === '2000+' && e.hr === '2000+' && !('hit' in e) && !('vr' in e) && !('lr' in e), JSON.stringify(e)); }
+  g = await game(); await g.call(); g.frame(); g.r.toggle(); assert.ok(!('hr' in only(g, 'end')[0]), 'he never flew himself');
+  assert.deepEqual([0, 4.9, 5, 20, 99, 100, 499, 500, 1999, 2000, Infinity].map(nearBucket), ['0-5', '0-5', '5-20', '20-100', '20-100', '100-500', '100-500', '500-2000', '500-2000', '2000+', '2000+']);
+  assert.deepEqual([0, 9.9, 10, 29, 30, 60, 400].map(ktBucket), ['0-10', '0-10', '10-30', '10-30', '30-60', '60+', '60+']);
   assert.deepEqual([0, 1999, 2000, 4999, 5000, 9999, 10000, 19999, 20000, 90000].map(kmBucket), ['0-2', '0-2', '2-5', '2-5', '5-10', '5-10', '10-20', '10-20', '20+', '20+']);
   assert.deepEqual([-0.1, 0, 0.0999, 0.1, 0.3, 0.7, 0.999, 1, 1.2].map(tens), [0, 0, 0, 10, 30, 70, 90, 100, 100]);
   // where nothing is loaded (main.js): the reason is taken at the start of the flight, the key asks for it
@@ -189,6 +200,17 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   for (const quiet of [{ readyAt: 0 }, { paused: true }, { helpVisible: true }, { halted: true }, { leaving: true }, { mission: { hold: true } }, { view: { crashed: true } }]) askedInVain({ ...s, ...quiet }, false);
   askedInVain(s, true); assert.deepEqual(sent, []);
   askedInVain(s, false); askedInVain(s, false); s.noRefuelWhy = 'load'; askedInVain(s, false); askedInVain({ ...s, mission: { hold: false } }, false); assert.deepEqual(sent, ['wait', 'load'], 'a failure after a wait is told');
+}
+{ // ---- called before it is loaded (main.js loads it in a quiet moment)
+  const make = (load) => { const log = []; let n = 0, calls = 0; const c = onCall({ load: () => { n++; return load(n); }, say: (t) => log.push(t), failed: (e, called) => log.push(`${e.message}:${called}`) }); return { c, log, refuel: { toggle: () => calls++ }, get n() { return n; }, get calls() { return calls; } }; };
+  let w; w = make(async () => w.refuel); await w.c.begin(); await w.c.begin(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, []], 'nobody called: loaded once, nothing said');
+  let there; w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.begin(); w.c.call(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, ['İkmal hazırlanıyor…']], 'loaded at once, said once, the quiet moment loads nothing more');
+  there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.equal(w.calls, 1, 'however often it was pressed: one tanker, not called and sent away');
+  w = make(async () => null); await w.c.call(); assert.equal(w.calls, 0, 'the flight was over');
+  w = make(async (n) => { if (n < 2) throw new Error('down'); return w.refuel; }); await w.c.begin(); assert.deepEqual(w.log, ['down:false'], 'a silent failure nobody asked about');
+  await w.c.call(); assert.deepEqual([w.n, w.calls], [2, 1], 'the call tries again');
+  w = make(async () => { throw new Error('down'); }); await w.c.call(); assert.deepEqual(w.log, ['İkmal hazırlanıyor…', 'İkmal yüklenemedi', 'down:true']);
+  assert.ok(listens({ readyAt: 1 }, false) && !listens({ readyAt: 1 }, true) && !listens({ readyAt: 1, paused: true }, false) && !listens({}, false));
 }
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));

@@ -292,7 +292,7 @@
    "scoreMin": 1000,
    "scoreMax": 4000,
    "secMin": 1,
-   "secMax": 360,
+   "secMax": 420,
    "starsMin": 1,
    "stars": [
     0,
@@ -1160,7 +1160,7 @@
    "scoreMin": 1000,
    "scoreMax": 4000,
    "secMin": 1,
-   "secMax": 360,
+   "secMax": 420,
    "starsMin": 1,
    "stars": [
     0,

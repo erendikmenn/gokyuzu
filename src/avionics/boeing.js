@@ -1,6 +1,6 @@
 // Boeing 737-800 (NG) displays: PFD, ND (MAP mode), upper EICAS (primary engine display) and a CDU page.
 import { font, text, line, poly, circle, stripes, rrect, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK } from './core.js';
-import { navOrigin, MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, drawCenterline, drawRouteND, routeIdent } from './nav.js';
+import { navOrigin, MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, apPitchBar, drawCenterline, drawRouteND, routeIdent } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -126,7 +126,7 @@ function b737Pfd(env) {
     g.restore();
     // flight director
     if ((S.ap.on || S.throttle > 0.95) && (!S.onGround || S.gs > 40)) {
-      const pc = clamp((S.ap.on ? clamp((S.ap.alt - S.alt) / 150, -5, 8) : 15) - S.pitch, -15, 15);
+      const pc = S.ap.on ? apPitchBar(ctx.nav, S) : clamp(15 - S.pitch, -15, 15);
       const rc = clamp((S.ap.on ? clamp(wrap180(S.ap.hdg - S.hdg) * 1.5, -25, 25) : 0) - S.roll, -20, 20);
       g.strokeStyle = BC.magenta; g.lineWidth = 6;
       line(g, CX - 120, CY - pc * 7, CX + 120, CY - pc * 7);
@@ -479,10 +479,10 @@ function b737Eicas(env) {
     bg.blit(g);
     const k = smoothK(S.dt, 2.2);
     for (let i = 0; i < 2; i++) {
-      const e = E[i], en = S.engines[i], n1 = en && en.present ? en.n1 : 0;
-      st.egt[i] += ((n1 < 5 ? 30 : 330 + 5.2 * n1 + 0.012 * Math.max(0, n1 - 60) ** 2.2) - st.egt[i]) * k;
-      st.n2[i] += ((n1 < 5 ? n1 * 3 : 60 + 0.38 * n1) - st.n2[i]) * k;
-      st.ff[i] += (((en && en.ff) || (n1 < 5 ? 0 : 700 + 0.5 * n1 * n1 * (1 - S.alt / 60000))) - st.ff[i]) * k;
+      const e = E[i], en = S.engines[i], n1 = en && en.present ? en.n1 : 0, off = !!(en && en.out);
+      st.egt[i] += ((off ? 140 : n1 < 5 ? 30 : 330 + 5.2 * n1 + 0.012 * Math.max(0, n1 - 60) ** 2.2) - st.egt[i]) * k;
+      st.n2[i] += ((off ? Math.min(n1 * 1.4, 60 + 0.38 * n1) : n1 < 5 ? n1 * 3 : 60 + 0.38 * n1) - st.n2[i]) * k;
+      st.ff[i] += (((en && en.ff) || (off || n1 < 5 ? 0 : 700 + 0.5 * n1 * n1 * (1 - S.alt / 60000))) - st.ff[i]) * k;
       // N1 needle + ref bug
       const a = n1A(n1);
       g.strokeStyle = BC.white; g.lineWidth = 6;
@@ -501,7 +501,7 @@ function b737Eicas(env) {
       const x = i === 0 ? 205 : 505;
       text(g, st.n2[i].toFixed(1), x, 735, BC.white, 'center', font(32));
       text(g, (st.ff[i] * 2.2046 / 1000).toFixed(2), x, 790, BC.white, 'center', font(32));
-      text(g, String(Math.round(n1 < 5 ? 0 : 38 + n1 * 0.12)), x, 845, BC.white, 'center', font(32));
+      text(g, String(Math.round(off ? n1 * 0.4 : n1 < 5 ? 0 : 38 + n1 * 0.12)), x, 845, BC.white, 'center', font(32));
       text(g, String(Math.round(n1 < 5 ? 25 : 70 + n1 * 0.3)), x, 900, BC.white, 'center', font(32));
       text(g, (n1 < 5 ? 0 : 0.3 + n1 / 250).toFixed(1), x, 955, BC.white, 'center', font(32));
     }
@@ -547,7 +547,8 @@ function b737Cdu(env) {
     g.textAlign = 'left';
     const ll = localToLonLat(S.x, S.z);
     const nav = ctx.nav;
-    const dest = pickDestination(nav, S.x, S.z, S.track);
+    const r = S.route, to = r && r.activeWaypoint, app = to && r.approach && nav.airports.find((a) => a.icao === r.approach.rw.airport);
+    const dest = app || pickDestination(nav, S.x, S.z, S.track);
     const W = BC.white, Gr = BC.green, M = BC.magenta, Cy = BC.cyan;
     if (S.onGround && S.gs < 60) {
       put(g, 0, 8, 'POS REF', W, true); right(g, 0, '2/3 ', W, false);
@@ -566,16 +567,13 @@ function b737Cdu(env) {
       const hhmm = pad(now.getUTCHours(), 2) + pad(now.getUTCMinutes(), 2) + 'Z';
       put(g, 2, 0, navOrigin.icao, W, true); put(g, 2, 14, hhmm, W, true); right(g, 2, (S.fuel * 2.2046 / 1000 + 0.9).toFixed(1), W, true);
       put(g, 3, 1, 'TO', W); put(g, 3, 9, 'DTG', W); put(g, 3, 15, 'ETA', W); right(g, 3, 'FUEL ', W);
-      if (dest) {
-        const d = distTo(S.x, S.z, dest.x, dest.z) / NM;
+      const leg = (row, name, d, color) => {
         const eta = new Date(Date.now() + (S.gs > 30 ? d / S.gs * 3600e3 : 0));
-        const etas = pad(eta.getUTCHours(), 2) + pad(eta.getUTCMinutes(), 2) + 'Z';
-        put(g, 4, 0, dest.icao, M, true); put(g, 4, 8, String(Math.round(d)).padStart(4), M, true); put(g, 4, 14, etas, M, true);
-        right(g, 4, (S.fuel * 2.2046 / 1000 - d * 0.02).toFixed(1), M, true);
-        put(g, 5, 1, 'DEST', W);
-        put(g, 6, 0, dest.icao, W, true); put(g, 6, 8, String(Math.round(d)).padStart(4), W, true); put(g, 6, 14, etas, W, true);
-        right(g, 6, (S.fuel * 2.2046 / 1000 - d * 0.02).toFixed(1), W, true);
-      }
+        put(g, row, 0, name, color, true); put(g, row, 8, String(Math.round(d)).padStart(4), color, true); put(g, row, 14, pad(eta.getUTCHours(), 2) + pad(eta.getUTCMinutes(), 2) + 'Z', color, true);
+        right(g, row, (S.fuel * 2.2046 / 1000 - d * 0.02).toFixed(1), color, true);
+      };
+      if (to || dest) leg(4, to ? routeIdent(r, to) : dest.icao, distTo(S.x, S.z, (to || dest).x, (to || dest).z) / NM, M);
+      if (dest) { put(g, 5, 1, 'DEST', W); leg(6, dest.icao, (app ? r.remaining() : distTo(S.x, S.z, dest.x, dest.z)) / NM, W); }
       put(g, 7, 1, 'SEL SPD', W); right(g, 7, 'FUEL QTY ', W);
       put(g, 8, 0, (S.ap.on && S.ap.hasSpd ? Math.round(S.ap.spd) : Math.round(S.ias)) + '/.' + pad(Math.round(S.mach * 100), 2), Gr, true);
       right(g, 8, (S.fuel * 2.2046 / 1000).toFixed(1), W, true);
@@ -625,13 +623,14 @@ function b737Lower(env) {
     bg.blit(g);
     const k = smoothK(S.dt, 1.5);
     for (let i = 0; i < 2; i++) {
-      const e = S.engines[i], n1 = e && e.present ? e.n1 : 0, x = X[i];
-      st.n2[i] += ((n1 < 5 ? n1 * 3 : 60 + 0.38 * n1) - st.n2[i]) * k;
-      st.op[i] += ((n1 < 5 ? 0 : 38 + n1 * 0.12) - st.op[i]) * k;
+      const e = S.engines[i], n1 = e && e.present ? e.n1 : 0, x = X[i], off = !!(e && e.out);
+      st.n2[i] += ((off ? Math.min(n1 * 1.4, 60 + 0.38 * n1) : n1 < 5 ? n1 * 3 : 60 + 0.38 * n1) - st.n2[i]) * k;
+      st.op[i] += ((off ? n1 * 0.4 : n1 < 5 ? 0 : 38 + n1 * 0.12) - st.op[i]) * k;
       st.ot[i] += ((n1 < 5 ? 25 : 70 + n1 * 0.3) - st.ot[i]) * k;
       st.vib[i] += ((n1 < 5 ? 0 : 0.3 + n1 / 250) - st.vib[i]) * k;
-      const ffk = (e && e.ff) ? e.ff : n1 < 5 ? 0 : 700 + 0.5 * n1 * n1;
-      st.fu[i] += ffk / 3600 * S.dt;
+      const ffk = (e && e.ff) ? e.ff : off || n1 < 5 ? 0 : 700 + 0.5 * n1 * n1;
+      if (S.newFlight) st.fu[i] = 0;
+      st.fu[i] += ffk / 3600 * (S.span ?? S.dt);
       const a = n2A(st.n2[i]);
       g.strokeStyle = BC.white; g.lineWidth = 6; line(g, x, 200, x + Math.cos(a) * 104, 200 + Math.sin(a) * 104);
       text(g, st.n2[i].toFixed(1), x + 128, 100, BC.white, 'right', font(40));

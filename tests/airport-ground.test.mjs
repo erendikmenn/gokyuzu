@@ -76,4 +76,11 @@ for (let d = 0; d < 700; d += 5) {
 const row = (...p) => p.map(([h, water], k) => [k, 0, h, !!water]);
 assert.deepEqual(walkway(row([.3], [1.4], [9], [3, 1], [3, 1])).map((p) => p[0]), [1, 3, 4]);
 assert.deepEqual(walkway(row([.3], [2], [49])), []);
+// the runways' fine grain is one texture for all airports: the last one built does not decide its size for the others
+{
+  const grain = (m) => m.meshes.runway.material.normalMap.repeat.x, plain = await buildGround({ ...meta, icao: 'A' }, data, ctx), was = grain(plain);
+  const concrete = await buildGround({ ...meta, icao: 'B', surface: { runway: 'concrete' } }, data, ctx);
+  assert.equal(concrete.meshes.runway.material.normalMap, plain.meshes.runway.material.normalMap);
+  assert.ok(was === 4 && grain(plain) === was, `2 m of grain on an asphalt runway: ${was}, after a concrete one ${grain(plain)}`);
+}
 console.log('PASS staged airport assembly, direct and quantised runway attributes, normals, near height and frame budget');

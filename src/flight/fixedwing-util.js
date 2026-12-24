@@ -49,23 +49,26 @@ export function interp2(tab, alt, mach) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Turkish: dative case for obstacle names ("Golden Gate Köprüsü" -> "Golden Gate Köprüsü'ne", "bina" -> "binaya").
-const BACK = 'aıou', FRONT = 'eiöü', VOWELS = 'aıoueiöüâîû';
+// Turkish: dative case for obstacle names ("Golden Gate Köprüsü" -> "Golden Gate Köprüsü'ne", "bina" -> "binaya",
+// "terminal binası (Terminal 3)" -> "terminal binasına (Terminal 3)", "park halindeki uçak" -> "park halindeki uçağa").
+const BACK = 'aıouâû', DIGIT = ['a', 'e', 'ye', 'e', 'e', 'e', 'ya', 'ye', 'e', 'a'], VOWELS = 'aıoueiöüâîû';
 const lastVowel = (w) => { for (let i = w.length - 1; i >= 0; i--) if (VOWELS.includes(w[i])) return w[i]; return 'e'; };
 export function turkishDative(name) {
-  const s = String(name || '').trim();
+  const [, s, note = ''] = String(name || '').trim().match(/^(.*?)(\s*\(.*\))?$/s);   // (the suffix goes before a note in brackets)
   if (!s) return 'bir engele';
   const words = s.split(/\s+/);
   const last = words[words.length - 1].toLocaleLowerCase('tr');
-  const proper = /^[A-ZÇĞİÖŞÜ0-9]/.test(s);
+  const proper = /^[A-ZÇĞİÖŞÜ0-9]/.test(words[words.length - 1]);   // ("Maslak gökdelenlerine": no apostrophe after a common noun)
   const v = lastVowel(last);
-  const a = BACK.includes(v) ? 'a' : FRONT.includes(v) ? 'e' : 'e';
+  const a = BACK.includes(v) && !/(terminal|ikmal|continental)$/.test(last) ? 'a' : 'e';
   const endsVowel = VOWELS.includes(last[last.length - 1]);
-  // compound nouns with the possessive suffix (Köprüsü, Kulesi, Piramidi) take -ne/-na
-  const compound = words.length > 1 && /(s[ıiuü]|[ıiuü])$/.test(last) && endsVowel;
+  // compound nouns with the possessive suffix (Köprüsü, Kulesi, Piramidi, Beyoğlu) take -ne/-na
+  const compound = /oğlu$/.test(last) || (words.length > 1 && /[ıiuü]$/.test(last) && !/(kapı|cami|irini)$/.test(last));
   let suffix;
-  if (compound) suffix = 'n' + a;
+  if (/\d$/.test(last)) suffix = DIGIT[+last.slice(-1)];
+  else if (compound) suffix = 'n' + a;
   else if (endsVowel) suffix = 'y' + a;
   else suffix = a;
-  return proper ? `${s}'${suffix}` : `${s}${suffix}`;
+  const stem = !proper && /[aıoueiöü].*[aıoueiöü]k$/.test(last) ? `${s.slice(0, -1)}ğ` : s;
+  return `${stem}${proper ? "'" : ''}${suffix}${note}`;
 }

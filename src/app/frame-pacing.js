@@ -26,7 +26,8 @@
 //     phones 40 px/s, tablets 60 px/s)                                   the cap on the next refresh
 //   flight                                                             the cap: phones 30, tablets and weak desktop GPUs
 //                                                                        (quality.js classes integrated / entry / software)
-//                                                                        60 (30 when 60 cannot be held), other desktops the
+//                                                                        60 (a steady lower rate when 60 cannot be held:
+//                                                                        below), other desktops the
 //                                                                        display rate; the player's setting (settings.fps:
 //                                                                        30 | 60 | 0 = no limit)
 //
@@ -37,6 +38,22 @@
 // cap draws on every refresh it gets (the phase restarts instead of catching up with short frames).
 // ?pace=0 turns all of this off (every refresh simulates and draws, the old behaviour; A/B measurements), ?fps=30|60|0
 // overrides the flight cap.
+//
+// When 60 is not held (FALLBACK_30 classes on 'auto', below 50 fps for 3 s): a steady lower rate, the fastest one that fits the
+// display's refreshes and what the device just managed: 30 at 60 Hz, 48 or 36 at 144 Hz, 40 or 30 at 120 Hz, 55 or 41 at 165 Hz.
+// A third of the minutes on Intel UHD graphics are played on such displays (Dec 2026), and they all fell to 30.
+// 60 is tried again as soon as the card's measured time says that it fits, with fewer pixels if need be (adaptive-resolution.js onFits → retry()),
+// and after a backoff in any case. (The backoff only grew, up to 5 minutes: after a few heavy places a page stayed at 30 for good. 60 held for
+// a minute halves it.)
+// A display that refreshes 40, 48 or 50 times a second (some laptops on battery), or a browser that saves power at 30, never shows 60: every
+// second counted as slow, the page fell to an uneven 30 and gave pixels up for nothing. The display is the limit (`slow`: its rate is the cap
+// then, and nothing is held back)
+//   - when the fastest rate this page has seen, the menu's included, lies in PACE.slowHz (30 is left out: half of 60, a slow card looks the same),
+//     unless the card's time says that the card is slow enough to be the reason (a heavy menu on a 144 Hz display is late as well);
+//   - or, whatever the page saw before, when the frames come regularly at the display's rate although they would fit 60 (PACE.fits60Ms on the
+//     card and on the main thread), and no faster refresh was seen within refreshMs (at 30 only when empty callbacks come at that rate as well,
+//     `lowPower`: a graphics process that needs 33 ms for a picture looks the same otherwise);
+//   - or, on a device that is not weak, while the browser runs at half rate (`lowPower` below: Macs saving power, also in Safari).
 //
 // Low power: Safari halves requestAnimationFrame to 30 Hz in Low Power Mode, under aggressive thermal mitigation and in a
 // cross-origin frame the player has not touched (WebKit AnimationFrameRate.cpp; on iOS a visible page is never
@@ -60,9 +77,12 @@ export const PACE = {
   cruiseSecs: 1.5,         // ... for this long
   interactMs: 1200,        // full rate this long after an interaction in an overlay
   parkedAfterMs: 4000,     // parked mode after this long without input / camera movement / aircraft movement
-  // tablets / weak GPUs (FALLBACK_30) on 'auto': 60, or 30 when 60 is not held (below 50 fps for 3 s of flight); 60 is
-  // tried again after a backoff
+  // tablets / weak GPUs (FALLBACK_30) on 'auto': 60, or a steady lower rate when 60 is not held (below 50 fps for 3 s of
+  // flight); 60 is tried again after a backoff, which 60 held for heldMs halves
   tabletLowFps: 50, tabletLowSecs: 3, backoffSecs: [30, 60, 120, 300],
+  heldMs: 60000,
+  slowHz: [38, 57], slowMs: 17.5, slowRoom: 0.85, slowSteady: 0.93, fits60Ms: 10, refreshMs: 60000,   // a display that is the limit, see above (slowMs: between refreshes)
+  steps: [30, 57], stepRoom: 0.97,   // the lower rates lie in this range; one is taken when the device made it with this much to spare
   // low power (throttled rAF): judged on the intervals after empty callbacks (ms, 25th percentile of the last 24)
   lowPowerMs: 26, fullSpeedMs: 22, lowPowerSamples: 12,
 };
@@ -82,6 +102,16 @@ export function parseFpsSetting(v) {
   return n === 30 || n === 60 || n === 0 ? n : null;
 }
 
+/**
+ * The steady rate for a device that made `fps` where 60 was asked for: the fastest whole part of the display's rate that it
+ * can hold, at least 30 (PACE.steps; 30 itself on a 60 Hz display).
+ */
+export function steadyRate(displayFps, fps) {
+  const [low, high] = PACE.steps;
+  for (let n = 2; displayFps / n >= low - 0.5; n++) { const r = displayFps / n; if (r <= high && r <= fps * PACE.stepRoom) return Math.max(low, r); }
+  return low;
+}
+
 /** Flight frame cap for a device class and the player's setting (0 = the display's rate). */
 export function flightCap(deviceClass, setting) {
   const s = parseFpsSetting(setting);
@@ -96,10 +126,11 @@ export function flightCap(deviceClass, setting) {
  *   raf(ts)            once per rAF callback: returns the real time since the previous callback (s, clamped)
  *   decide(ts, mode, o) → { sim, draw }; mode: 'hidden' | 'idle' | 'loading' | 'covered' | 'overlay' | 'map' | 'mapPaused' | 'parked' | 'cruise' | 'flight';
  *                        o.interacting (overlay boost), o.warming (true: no draw; 'render': draw now)
- *   drawn(ts, mode, judge)  after a drawn frame: the 60 → 30 fallback of FALLBACK_30 classes (judge = false: start-up
- *                      seconds, ignored)
+ *   drawn(ts, mode, judge, busyMs)  after a drawn frame (busyMs: what a frame takes on the card or the main thread, the longer one; 0 = not told, -1 = not known yet): the fallback of FALLBACK_30 classes to a steady lower rate (judge = false:
+ *                      start-up seconds, ignored)
+ *   retry(ts, wait, forgive)    a page held below 60 tries it again in `wait` ms
  *   setSetting(v)      player's fps setting changed
- *   stats              { mode, target, drawFps, simFps, vsync, cap, locked30, lowPower } (test hook / telemetry)
+ *   stats              { mode, target, drawFps, simFps, vsync, cap, locked30 (held below 60), slow (rate of a display that is the limit), lowPower } (test hook / telemetry)
  */
 export function createFramePacer({ deviceClass = 'desktop', setting = null, enabled = true } = {}) {
   let userSetting = parseFpsSetting(setting);
@@ -108,18 +139,22 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
   let nDeltas = 0, lastTs = -1, stalled = false;
   const D = { next: -1e9, last: -1e9 }, S = { next: -1e9, last: -1e9 };   // ideal time of the next / last draw, simulation step
   // tablet 'auto' adaptation
-  let lowFor = 0, lockUntil = 0, lockCount = 0, winT = 0, winFrames = 0, winStart = -1, winGap = 0, lastDrawTs = 0;
+  let lowFor = 0, lowSum = 0, lowN = 0, lockUntil = 0, lockRate = 30, lockCount = 0, freeAt = -1, winT = 0, winFrames = 0, winStart = -1, winGap = 0, lastDrawTs = 0;
   // low power: intervals that follow a callback which neither simulated nor drew
   const idleGaps = new Float32Array(24);
   let nIdle = 0, prevEmpty = false, lowPower = false;
-  const stats = { mode: 'idle', target: 0, drawFps: 0, simFps: 0, vsync: 16.7, cap: 0, locked30: false, draws: 0, sims: 0, lowPower: false };
+  const stats = { mode: 'idle', target: 0, drawFps: 0, simFps: 0, vsync: 16.7, cap: 0, locked30: false, slow: 0, draws: 0, sims: 0, lowPower: false };
   let secT = -1, secDraws = 0, secSims = 0;
 
   const displayFps = () => 1000 / vsync;
+  // the display's own rate: a busy card delays the callbacks, so the shortest interval of the last minute counts
+  let refresh = 0, refreshAt = -1, slow = 0, fastest = 0;   // (slow: frames per second of a display that is the limit, 0 = it is not)
+  function noteRefresh(ts) { if (!refresh || vsync <= refresh + 0.3 || ts - refreshAt > PACE.refreshMs) { refresh = vsync; refreshAt = ts; } }
   function cap(ts) {
     const c = flightCap(deviceClass, userSetting);
     if (lowPower && userSetting === null && LOW_POWER_30.has(deviceClass) && (c === 0 || c > 30)) return 30;
-    if (FALLBACK_30.has(deviceClass) && userSetting === null && ts < lockUntil) return 30;
+    if (slow > 0 && (c === 0 || c > slow)) return slow;
+    if (FALLBACK_30.has(deviceClass) && userSetting === null && ts < lockUntil) return lockRate;
     return c;
   }
   /** Draw (or simulate) on this refresh for a target rate? Advances the stream's phase when it does. */
@@ -182,6 +217,9 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
             const s = Array.from(deltas.subarray(0, n)).sort((a, b) => a - b);
             vsync = s[Math.floor(n * 0.25)];
             stats.vsync = Math.round(vsync * 10) / 10;
+            fastest = Math.max(fastest, 1000 / vsync);
+            if (slow > 0 && vsync < 1000 / slow - 1.5) slow = 0;
+            noteRefresh(ts);
           }
         }
       }
@@ -194,7 +232,7 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       if (!enabled) { stats.target = 0; return { sim: mode !== 'hidden', draw: mode !== 'hidden' && !(mode === 'loading' && o.warming === true) }; }
       if (o.warming === 'render' || (stalled && mode !== 'hidden' && mode !== 'idle' && mode !== 'loading' && mode !== 'covered')) return { sim: true, draw: true };
       const [simFps, drawFps] = targets(ts, mode, o);
-      stats.target = drawFps; stats.cap = cap(ts); stats.locked30 = ts < lockUntil;
+      stats.target = drawFps; stats.cap = cap(ts); stats.locked30 = ts < lockUntil; stats.slow = slow;
       const draw = due(ts, D, drawFps);
       const sim = simFps === drawFps ? draw : due(ts, S, simFps) || draw;
       if (sim) secSims++;
@@ -204,12 +242,12 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       if (ts - secT >= 1000) { stats.drawFps = Math.round(secDraws * 10000 / (ts - secT)) / 10; stats.simFps = Math.round(secSims * 10000 / (ts - secT)) / 10; secT = ts; secDraws = secSims = 0; }
       return { sim, draw };
     },
-    /** After a drawn flight frame: tablets / weak GPUs on 'auto' drop to 30 fps when 60 is not held, and try 60 again later. */
-    drawn(ts, mode, judge = true) {
-      if (!enabled || !FALLBACK_30.has(deviceClass) || userSetting !== null || mode !== 'flight' || ts < lockUntil || !judge) { winStart = -1; return; }
+    /** After a drawn flight frame: tablets / weak GPUs on 'auto' drop to a steady lower rate when 60 is not held, and try 60 again later. */
+    drawn(ts, mode, judge = true, busyMs = 0) {
+      if (!enabled || mode !== 'flight' || ts < lockUntil) { winStart = -1; return; }
       // not while low power holds the cap at 30: a lock and a longer backoff would outlast it
       if (lowPower && LOW_POWER_30.has(deviceClass)) { winStart = -1; lowFor = 0; return; }
-      if (winStart < 0) { winStart = lastDrawTs = ts; winFrames = 0; winGap = 0; return; }
+      if (winStart < 0) { winStart = lastDrawTs = ts; winFrames = 0; winGap = 0; if (freeAt < 0) freeAt = ts; return; }
       winFrames++;
       winGap = Math.max(winGap, ts - lastDrawTs);
       lastDrawTs = ts;
@@ -217,19 +255,29 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       if (winT < 1000) return;
       const fps = (winFrames * 1000) / winT, hitch = winGap > 100;
       winStart = ts; winFrames = 0; winGap = 0;
-      if (hitch) return;   // a streaming / shader-compile hitch is not a rate the tablet cannot hold
-      lowFor = fps < PACE.tabletLowFps ? lowFor + winT / 1000 : 0;
+      if (judge && ts - freeAt >= PACE.heldMs) { freeAt = ts; lockCount = lockCount >> 1; }
+      if (busyMs >= 0 && !(slow > 0)) {
+        if (fastest > PACE.slowHz[0] && fastest < PACE.slowHz[1] && busyMs < PACE.slowRoom * 1000 / fastest) slow = fastest;
+        else if (lowPower && vsync > PACE.lowPowerMs && !FALLBACK_30.has(deviceClass)) slow = displayFps();
+        else if (vsync > PACE.slowMs && (displayFps() > PACE.slowHz[0] || lowPower) && vsync < refresh * 1.1 && busyMs > 0 && busyMs < PACE.fits60Ms && !hitch && fps > displayFps() * PACE.slowSteady) slow = displayFps();
+      }
+      if (hitch || !judge) return;   // a streaming / shader-compile hitch is not a rate the tablet cannot hold; the first seconds neither
+      if (!FALLBACK_30.has(deviceClass) || userSetting !== null) return;
+      if (slow > 0) { lowFor = lowSum = lowN = 0; return; }   // (half of such a rate is below 30: the frames the card can make are better)
+      if (fps >= PACE.tabletLowFps) { lowFor = lowSum = lowN = 0; return; }
+      lowFor += winT / 1000; lowSum += fps; lowN++;
       if (lowFor >= PACE.tabletLowSecs) {
-        lowFor = 0;
+        lockRate = steadyRate(refresh ? 1000 / refresh : 60, lowSum / lowN);
+        lowFor = lowSum = lowN = 0; freeAt = -1;
         lockUntil = ts + 1000 * PACE.backoffSecs[Math.min(lockCount, PACE.backoffSecs.length - 1)];
         lockCount++;
       }
     },
     // (every settings broadcast calls this: M, H, a volume … Only a real change of the frame-rate setting unlocks the
     // tablet / weak-GPU 30 fps fallback; any broadcast used to, costing a ≥ 3 s failed try at 60 and a longer backoff)
-    setSetting(v) { const n = parseFpsSetting(v); if (n === userSetting) return; userSetting = n; lockUntil = 0; lowFor = 0; },
-    /** The scene got lighter: a page locked at 30 tries 60 again soon (the change needs a few seconds to show), without a longer backoff. */
-    retry(ts) { if (ts < lockUntil) { lockUntil = Math.min(lockUntil, ts + 4000); lockCount = Math.max(0, lockCount - 1); } },
+    setSetting(v) { const n = parseFpsSetting(v); if (n === userSetting) return; userSetting = n; lockUntil = 0; lowFor = lowSum = lowN = 0; freeAt = -1; },
+    /** A page held below 60 tries it again soon, without a longer backoff: the scene got lighter (a change that needs a few seconds to show), or the card's time says that 60 fits (forgive false: it said so before and was wrong, the backoff grows). */
+    retry(ts, wait = 4000, forgive = true) { if (ts < lockUntil) { lockUntil = Math.min(lockUntil, ts + wait); if (forgive) lockCount = Math.max(0, lockCount - 1); } },
     /** The flight cap now (0 = display rate). */
     cap,
     /** Frames per second of the cruise mode on this device / setting (0: none; main.js skips its motion estimate then). */

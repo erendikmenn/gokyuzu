@@ -141,7 +141,8 @@ impl Lnav {
             let last_hover = heli && next.is_none();
             if last_hover { break; }
             let near = m::abs(self.out.xtk) < 2.5 * r + 1500.0;
-            if (to_go <= d_ta && near) || to_go <= 0.0 {
+            // (leg_length: two points on the same spot leave a leg without a direction, passed as soon as the aircraft is about there)
+            if (to_go <= d_ta && near) || to_go <= 0.0 || (self.out.leg_length <= 1.0 && to_go <= r) {
                 route.sequence();
                 if !route.has_active() { break; }
                 self.compute_leg(route, s);

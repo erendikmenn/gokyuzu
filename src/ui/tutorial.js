@@ -300,6 +300,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const st = tut.steps[i];
     tut.phase = st.phase ? st.phase(c) : 0;
     tut.ripeT = 0; tut.nudged = false; tut.okT = 0;
+    c.ev.touchdown = false;                // (a hop during the take-off must not end the landing steps minutes later)
     c.stepT = 0; c.acc.pitch = 0; c.acc.roll = 0; c.acc.stick = 0;
     c.base.idx0 = 1; c.base.thr0 = c.lever; c.base.hdg0 = null; c.base.banked = false;
     if (st.enter) st.enter(c);
@@ -334,7 +335,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const explicit = tut.nudged && st.explicit ? st.explicit(k, c, tut.phase) : null;
     richText(textEl, capitalize(explicit || st.text(k, c, tut.phase)));
     toggle(card, 'nudge', !!explicit);
-    toggle(meterEl, 'on', !!st.meter);
+    toggle(meterEl, 'on', !!st.meter && (!st.metered || st.metered(tut.phase)));
     meterT = 0;
   }
 
@@ -523,7 +524,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     enabled = on;
     hints.setEnabled(on);
     if (!on) {
-      if (tut.active && !tut.forced) { tut.active = false; card.classList.remove('on', 'ok', 'nudge'); }
+      if (tut.active && !tut.forced) { tut.active = false; shared.tutorialChips = ''; card.classList.remove('on', 'ok', 'nudge'); }
       if (key.active) shrinkKeyCard();
       setF1(true);
     }

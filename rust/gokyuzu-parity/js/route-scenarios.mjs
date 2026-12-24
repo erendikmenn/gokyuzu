@@ -160,6 +160,40 @@ export const FW_ROUTE = {
       if (end != null && t > end + 15) return false;
     });
   },
+  // legs that start at the aircraft's own place in mid-route: a point behind added to a flown-out route, a passed point and the TO point deleted,
+  // NAV engaged again on such a leg; two points on the same spot at the end
+  'route-midleg'(r, spec) {
+    r.reset({ ...CITY, speed: spec.spawnSpeed }, {});
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.6 });
+    r.sync(inp);
+    r.routeNew(SF_BOUNDS);
+    r.setRoute(true);
+    const p1 = ahead(CITY, 340, 3000), p2 = ahead(p1, 340, 3000);
+    const a = r.rt.add(p1.x, p1.z, { alt: 700 });
+    r.rt.add(p2.x, p2.z);
+    r.fly(1, inp);
+    r.command('autopilot');
+    r.fly(120, inp, (t, f) => (f.route.finished ? false : undefined));
+    r.fly(4, inp);
+    r.rt.add(CITY.x, CITY.z);                                        // behind: flown from here, not from p2
+    r.command('nav');
+    r.fly(25, inp);
+    const side = ahead(CITY, 250, 6000), c = r.rt.add(side.x, side.z), far = ahead(side, 250, 4000), d = r.rt.add(far.x, far.z);
+    r.rt.remove(a);                                                  // passed long ago
+    r.fly(5, inp);
+    r.command('autopilot');
+    r.command('nav');                                                // the leg starts here again
+    r.fly(200, inp, (t, f) => (f.route.seq >= 3 ? false : undefined));
+    r.fly(3, inp);
+    r.rt.remove(r.getRoute().user[r.getRoute().active - 1].id);      // the point just passed: the leg stays as it is
+    r.fly(3, inp);
+    r.rt.remove(c);                                                  // the TO point: direct to the next one
+    r.fly(3, inp);
+    r.rt.add(far.x, far.z);                                          // twice the same place
+    r.fly(200, inp, (t, f) => (f.route.finished ? false : undefined));
+    r.fly(5, inp);
+    void d;
+  },
   // three points; "Direkt git" to the third, then to a free point; a reset (the route is flown again from the new
   // position), the 'nav' command engages NAV
   'route-direct'(r, spec) {

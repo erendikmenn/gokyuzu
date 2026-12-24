@@ -37,7 +37,8 @@ const CSS = `
   animation: gkl-in .35s ease both; font-variant-numeric: tabular-nums; }
 @keyframes gkl-in { from { opacity: 0; } to { opacity: 1; } }
 .gkl.gkl-out { animation: gkl-out .8s cubic-bezier(.4, 0, .2, 1) forwards; pointer-events: none; }
-@keyframes gkl-out { to { opacity: 0; transform: scale(1.02); } }
+/* (it only fades: while it also grew by 2 %, all of it was painted again at the new size, by programs of their own, over the flight's first frames) */
+@keyframes gkl-out { to { opacity: 0; } }
 .gkl-grain { position: absolute; inset: 0; opacity: .06; mix-blend-mode: overlay; pointer-events: none;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 .gkl-fog { position: absolute; left: -20%; right: -20%; top: 50%; height: 22%; pointer-events: none; opacity: .5;
@@ -78,7 +79,9 @@ const CSS = `
 .gkl-step { font-weight: 600; color: rgba(236, 244, 255, .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkl-pct { font-family: var(--gk-mono); font-weight: 600; color: #ffc9a8; }
 .gkl-track { position: relative; height: calc(4 * var(--u1)); border-radius: 4px; background: rgba(255, 255, 255, .09); overflow: hidden; }
-.gkl-fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); border-radius: inherit;
+/* (a layer of its own from beginning to end: when the last transition of a bar without one ends, the browser paints it into the screen below by
+   another program, and on Windows the flight that has just begun stood still for 0.2 s while that was compiled) */
+.gkl-fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; border-radius: inherit;
   background: linear-gradient(90deg, #ff5d33, #ff9a4a 70%, #ffd08a); box-shadow: 0 0 16px rgba(255, 120, 60, .7); }
 .gkl-track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .28), transparent);
   width: 30%; animation: gkl-scan 1.8s ${steps(1.8)} infinite; }
@@ -161,10 +164,6 @@ export function createLoadingScreen(container) {
   injectCSS('base', BASE_CSS);
   injectCSS('loading', CSS);
   const root = el('div', 'gkl', container);
-  root.setAttribute('role', 'progressbar');
-  root.setAttribute('aria-label', 'Yükleniyor');
-  root.setAttribute('aria-valuemin', '0');
-  root.setAttribute('aria-valuemax', '100');
   el('div', 'gkl-fog', root);
   el('div', 'gkl-grain', root);
   const main = el('div', 'gkl-main', root);
@@ -189,6 +188,11 @@ export function createLoadingScreen(container) {
   const step = el('div', 'gkl-step', row, 'Hazırlanıyor…');
   const pct = el('div', 'gkl-pct', row, '0%');
   const track = el('div', 'gkl-track', prog);
+  // (the bar alone: what is inside a progressbar is not read out, the error text and its button among it)
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', 'Yükleniyor');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
   const fill = el('div', 'gkl-fill', track);
 
   // error state (showError): message + retry button in place of the progress bar
@@ -204,7 +208,6 @@ export function createLoadingScreen(container) {
     if (!failed) return;
     failed = false;
     root.classList.remove('gkl-failed');
-    root.setAttribute('aria-label', 'Yükleniyor');
     step.textContent = 'Yeniden deneniyor…';
     const h = retryHandler;
     retryHandler = null;
@@ -246,7 +249,7 @@ export function createLoadingScreen(container) {
     if (Math.abs(target - shown) < 0.002) shown = target;
     fill.style.transform = `scaleX(${shown.toFixed(4)})`;
     pct.textContent = `${Math.round(shown * 100)}%`;
-    root.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
+    track.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
     if (shown !== target) raf = setTimeout(tick, 1000 / BEAT);
   }
   function layout() {
@@ -270,7 +273,6 @@ export function createLoadingScreen(container) {
       retryHandler = typeof onRetry === 'function' ? onRetry : () => location.reload();
       errMsg.textContent = message || CONNECTION_ERROR_TEXT;
       root.classList.add('gkl-failed');
-      root.setAttribute('aria-label', 'Yükleme başarısız');
       setTimeout(() => { if (failed) retryBtn.focus({ preventScroll: true }); }, 60);
       return true;
     },

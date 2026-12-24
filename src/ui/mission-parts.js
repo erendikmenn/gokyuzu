@@ -178,11 +178,11 @@ export async function showLeaderboard(lb, o) {
   const bM = segBtn('m', 'Elle'), bA = segBtn('as', 'Destekli');
   const list = el('ol', null, lb);
   const asNote = el('small', 'gkq-asn', lb, AS_NOTE);
-  const render = (top) => {
+  const render = (top) => {   // undefined: asked for, no answer yet; null: no answer from the service
     bM.setAttribute('aria-pressed', String(side === 'm')); bA.setAttribute('aria-pressed', String(side === 'as'));
     asNote.style.display = side === 'as' ? '' : 'none';
     list.textContent = '';
-    if (!top || !top.entries || !top.entries.length) { el('small', null, list, 'Henüz skor yok: ilk sen ol!'); return; }
+    if (!top || !top.entries || !top.entries.length) { el('small', null, list, top === undefined ? 'Sıralama yükleniyor…' : top === null ? 'Sıralama şu an ulaşılamıyor.' : 'Henüz skor yok: ilk sen ol!'); return; }
     for (const x of top.entries.slice(0, 10)) {
       const li = el('li', side === mine && x.rank === meRank ? 'me' : '', list);
       el('i', null, li, String(x.rank));
@@ -200,10 +200,10 @@ export async function showLeaderboard(lb, o) {
   /** Show a list (fetched once per block); false: the service is unavailable. */
   async function show(sd) {
     side = sd;
-    render(tops[sd] || null);
+    render(tops[sd]);
     if (!tops[sd]) {
       const top = await mod.topScores({ mission: boardOf(sd), day, n: 10 });
-      if (top === null) return false;
+      if (top === null) { if (side === sd && !tops[sd]) render(null); return false; }   // (not kept: the next press asks again)
       tops[sd] = top;
     }
     if (side === sd) { render(tops[sd]); tele(sd, tops[sd]); }
@@ -220,7 +220,7 @@ export async function showLeaderboard(lb, o) {
   const note = el('small', null, lb, 'Skorun gönderiliyor…');
   lb.insertBefore(note, asNote);
   lb.classList.add('on');
-  render(null);
+  render(undefined);
   const sec = typeof o.sec === 'number' && Number.isFinite(o.sec) ? Math.round(o.sec * 10) / 10 : undefined;
   const saved = mod.savedName ? mod.savedName() : '';
   const key = `${board}|${day}|${o.score}|${o.stars}|${sec}|${o.ac}`;
@@ -247,8 +247,8 @@ export async function showLeaderboard(lb, o) {
   const rankText = (r) => (r.rank ? `Sıran${mine === 'as' ? ' (Destekli)' : ''}: ${r.rank}${r.improved ? '' : ' (en iyi skorun duruyor)'}` : 'Skorun kaydedildi.');
   note.textContent = rankText(res); note.className = '';
   meRank = res.rank;
-  if (res.top) tops[mine] = { entries: res.top };
-  if (side === mine) { render(tops[mine] || null); tele(mine, tops[mine]); }
+  if (res.top && res.top.length) tops[mine] = { entries: res.top };   // (an answer without a list: asked for below, the score just taken is in it)
+  if (side === mine) { if (tops[mine]) { render(tops[mine]); tele(mine, tops[mine]); } else show(mine); }
   if (res.name) return;
   // anonymous entry: offer the nickname
   const form = el('form', null, lb);

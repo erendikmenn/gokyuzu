@@ -5,7 +5,7 @@ export function createAirportWarmup(ctx) {
   const { renderer, precompile } = ctx;
   if (!renderer?.isWebGLRenderer || !precompile || !renderer.extensions.has('KHR_parallel_shader_compile')) return null;
 
-  const meshes = [], maps = new Set(), known = new Map();   // material → is a mesh of its kind already on the list (plain, instanced)
+  const meshes = [], maps = new Set(), known = new WeakMap();   // material → is a mesh of its kind already on the list (plain, instanced)
   let busy = false;
   // Ground textures are shared for the lifetime of the map. A cached 1024
   // preview can be replaced by a 2048 image after the first upload. Queue

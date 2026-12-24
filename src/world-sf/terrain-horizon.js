@@ -2,7 +2,7 @@
 // never show the edge of the data: Pacific Ocean west of the coast, generic hazy land elsewhere (aerial perspective does the rest).
 import * as THREE from 'three';
 import { glintGLSL } from './sea.js';
-import { groundDepth } from './environment-atmosphere.js';
+import { groundDepth, groundPass } from './environment-atmosphere.js';
 
 /**
  * waveUniform: the terrain's shared { value: waves texture } (the full texture replaces a small one after the start).
@@ -27,7 +27,7 @@ export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, o
   g.setIndex(idx);
   g.computeBoundingSphere();
   const uniforms = sea ? { uWaveTex: waveUniform, uWaterOcean: sea.uWaterOcean } : { uWaveTex: waveUniform };
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  const m = groundPass(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }));
   m.name = 'sf-horizon';
   m.defines = { ...m.defines, SF_FOG_PX: 1 };   // (four faces of hundreds of kilometres: environment-atmosphere.js)
   m.onBeforeCompile = (sh) => {

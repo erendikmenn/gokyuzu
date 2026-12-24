@@ -40,6 +40,7 @@ export function createCameraRig(camera, dom, world) {
   let snap = true;
   let time = 0;
   const prevPos = new THREE.Vector3(), prevVel = new THREE.Vector3();
+  const moved = new THREE.Vector3();               // what the aircraft moved since the last frame (0 while paused, whatever its velocity)
   let havePrev = false;
   const vel = new THREE.Vector3();                 // aircraft velocity (world)
   const acc = new THREE.Vector3();                 // smoothed kinematic acceleration (world)
@@ -99,14 +100,25 @@ export function createCameraRig(camera, dom, world) {
 
   // ---------- pointer input on the canvas ----------
   let dragging = false, pid = null, lx = 0, ly = 0;
+  const fingers = new Map();   // pointerId → [x, y] of every finger on the picture: with two the view stays (src/ui/touch.js zooms with them)
+  let stayed = false;            // one of two fingers left: it turns the view again once it moves on (not while it, too, is being lifted)
   const lookModes = new Set(['cockpit', 'wing', 'chase', 'orbit', 'birdseye']);
   if (dom && dom.addEventListener) {
     dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        if (e.isPrimary) fingers.clear();   // (the first finger on the glass: none can be left from before)
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        stayed = false;
+        if (fingers.size > 1) { dragging = false; pid = null; return; }
+      }
       if (!lookModes.has(mode) || (e.button !== 0 && e.button !== 2)) return;
       dragging = true; pid = e.pointerId; lx = e.clientX; ly = e.clientY;
       try { dom.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     dom.addEventListener('pointermove', (e) => {
+      const f = fingers.get(e.pointerId);
+      if (f) { f[0] = e.clientX; f[1] = e.clientY; }
+      if (stayed && e.pointerId === pid && Math.hypot(e.clientX - lx, e.clientY - ly) > 12) { stayed = false; dragging = true; lx = e.clientX; ly = e.clientY; return; }
       if (!dragging || e.pointerId !== pid) return;
       const dx = e.clientX - lx, dy = e.clientY - ly;
       lx = e.clientX; ly = e.clientY;
@@ -132,8 +144,13 @@ export function createCameraRig(camera, dom, world) {
       }
     });
     const end = (e) => {
+      if (fingers.delete(e.pointerId) && fingers.size === 1 && lookModes.has(mode)) {
+        const [[id, [x, y]]] = fingers;
+        stayed = true; pid = id; lx = x; ly = y;
+        return;
+      }
       if (e.pointerId !== pid) return;
-      dragging = false; pid = null;
+      dragging = false; pid = null; stayed = false;
       try { dom.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     };
     dom.addEventListener('pointerup', end);
@@ -293,6 +310,7 @@ export function createCameraRig(camera, dom, world) {
     }
     wasOnGround = onGround;
     impact = Math.max(0, impact - dt * 2.2);
+    if (havePrev) moved.subVectors(P, prevPos); else moved.set(0, 0, 0);
     prevPos.copy(P); prevVel.copy(vel); havePrev = true;
   }
 
@@ -660,10 +678,10 @@ export function createCameraRig(camera, dom, world) {
       pos.copy(spotPos);
     } else pos.copy(towerPos);
     clampAboveGround(pos);
-    // a human operator tracks with a little lag
-    // an operator tracks with a little lag but leads the target (velocity feed-forward → no steady-state error)
+    // an operator tracks with a little lag but leads the target (by what it moved → no steady-state error; by its velocity
+    // the view ran ahead of a paused aircraft, off the screen for a fighter)
     if (!towerLookInit || snap) { towerLook.copy(P); towerLookInit = true; }
-    else { towerLook.addScaledVector(vel, dt); towerLook.lerp(P, damp(5, dt)); }
+    else { towerLook.add(moved); towerLook.lerp(P, damp(5, dt)); }
     tmp.subVectors(P, towerLook);
     if (tmp.length() > bounds.radius * 6) towerLook.copy(P).addScaledVector(tmp.normalize(), -bounds.radius * 6);
     lookFrom(pos, towerLook, UP);

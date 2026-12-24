@@ -12,15 +12,16 @@ import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile, streamPace } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
-import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
+import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
@@ -120,7 +121,7 @@ export async function createTerrain(ctx) {
       inset: insetTile(inset, L, i, j), imageLevel: tree.imageLevel[k], fileL: L + tree.base, ownGround: ownGround.has(key(L, i, j)),
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err: tree.err[k], hmin: tree.hmin[k], hmax: tree.hmax[k], water: tree.water[k], img: !!tree.img[k],
       rank: tree.rank[k], state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, field: undefined, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, field: undefined, prio: 0, childImg: childImg(k), fails: 0, broken: 0, retryAt: 0,
     };
   });
   const root = nodes.root;
@@ -177,15 +178,20 @@ export async function createTerrain(ctx) {
   let waterAt = ctx.slowLine ? 12 : Infinity;   // (seconds of flight at which update() asks for the full depth map)
   const lateTextures = () => {
     lateStarted = true;
-    loadTexture(BASE + 'waves.png').then((t) => {
-      shared.uWaveTex.value = setupWaves(t);   // the horizon ring shares this uniform
-    }).catch((e) => console.warn('[terrain] waves', e));
-    loadTexture(BASE + 'detail.png').then((t) => {
+    // (asked for once each: a connection lost in that half minute left the ground flat and the waves coarse for the whole
+    // flight, so they are asked for again like the tiles)
+    const late = (file, use, tries = {}) => loadTexture(BASE + file).then(use).catch((e) => {
+      const wait = retryIn(tries, e);
+      reportLoadFailure('terrain', file, e, wait !== null);
+      if (wait !== null) setTimeout(() => { if (!disposed) late(file, use, tries); }, wait);
+    });
+    late('waves.png', (t) => { shared.uWaveTex.value = setupWaves(t); });   // the horizon ring shares this uniform
+    late('detail.png', (t) => {
       t.colorSpace = THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = Math.min(qual.aniso, maxAniso);
       shared.uDetailTex.value = t;
-    }).catch((e) => console.warn('[terrain] detail', e));
+    });
   };
   // bathymetry: decoded off the main thread (an <img> is decoded again at upload: ~110 ms vs ~15 ms, same texels)
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
@@ -271,7 +277,7 @@ export async function createTerrain(ctx) {
   // (WebGL only: its patch has no node port)
   const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
-    ? setupLocalGround(shared, localRoot) : null;
+    ? setupLocalGround(shared, localRoot, (picture, like) => uploadPicture(renderer, picture, like, ctx.playable)) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   let nightRings = null;
@@ -352,7 +358,7 @@ export async function createTerrain(ctx) {
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: linkTileMeshes() links its programs before that.)
-  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
+  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !switchedOff('terrain', detectDevice()) && !terrainMaterialState.exp
     ? createTerrainBatch({
       renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
       smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,
@@ -384,22 +390,30 @@ export async function createTerrain(ctx) {
       const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(imageryUrl(BASE, n), 'blob')
         .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
+      // (the quality was raised meanwhile and this tile has its own picture now: asked for again, with it. The heights are
+      // in the cache; built without, it kept its parent's blurred picture for as long as it stayed)
+      if (!ip && hasImg(n)) { n.state = UNLOADED; return; }
       if (buf) decodeHeights(n, buf);
       n.bitmap = bmp;
       n.state = LOADED;
       n.retryAt = 0;
       built.push(n);
     } catch (e) {
-      n.retry++;
-      // connection problems: keep the coarser parent on screen and ask again later (never give up during a flight);
-      // missing/broken files: a few quick retries, then FAILED
-      const net = isNetworkError(e);
-      if (net) { n.state = UNLOADED; n.retryAt = performance.now() + retryDelay(n.retry); }
-      else n.state = n.retry < 3 ? UNLOADED : FAILED;
-      if (net || n.state === FAILED) reportLoadFailure('terrain', `tile ${n.L}/${n.i}_${n.j}`, e);
+      tileFailed(n, e);
     } finally {
       inflight--;
     }
+  }
+
+  /** A tile that could not be had: the coarser parent stays on screen, and it is asked for again later (connection, memory)
+   *  or never (a file that is not there: core/assets.js retryIn). Before the start a second try comes at once: the start
+   *  waits for these tiles. */
+  function tileFailed(n, e) {
+    let wait = retryIn(n, e);
+    if (wait !== null && !isReady && !isNetworkError(e)) wait = Math.min(wait, 500);
+    n.state = wait === null ? FAILED : UNLOADED;
+    n.retryAt = wait === null ? 0 : performance.now() + wait;
+    reportLoadFailure('terrain', `tile ${n.L}/${n.i}_${n.j}`, e, wait !== null);
   }
 
   /** Slice tile (mapexp SLICE): WebP -> ImageBitmap, or KTX2 (ETC1S / UASTC) -> a GPU-ready CompressedTexture through the
@@ -620,7 +634,7 @@ export async function createTerrain(ctx) {
       pos[k * 3] = i * d; pos[k * 3 + 1] = h[s]; pos[k * 3 + 2] = j * d;
       const dx = h[s + 1] - h[s - 1], dz = h[s + NS] - h[s - NS];
       const nx = -dx, ny = 2 * d, nz = -dz;
-      const il = 127 / Math.hypot(nx, ny, nz);
+      const il = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);   // (hypot: slower, and garbage for every vertex)
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
     const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
@@ -751,7 +765,7 @@ export async function createTerrain(ctx) {
     }
     if (!n.pinned && n.heights && querySink) querySink(dropNode(n));   // sim worker's world mirror
     if (!n.pinned) { if (n.heights) releaseArrayBuffer(n.heights.buffer); n.heights = null; n.wbits = null; }   // (one buffer per tile: heights, water bits, sun visibility)
-    n.state = UNLOADED; n.retry = 0; n.retryAt = 0; n.drawn = false;
+    n.state = UNLOADED; n.fails = 0; n.retryAt = 0; n.drawn = false;
     loadedCount--;
   }
 
@@ -794,7 +808,7 @@ export async function createTerrain(ctx) {
     n.lastUsed = frame;
     const d = distTo(n);
     let refine = false;
-    if (n.children) {
+    if (n.splits) {
       // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
       const k = longView && d > 40000 ? K * (40000 / d) ** 2 : K;
       const sseG = n.err * k / d;
@@ -881,12 +895,21 @@ export async function createTerrain(ctx) {
     let k = 0, tex = 0;
     while (k < built.length && performance.now() - t0 < budgetMs) {
       const n = built[k];
-      if (batch && batch.compressed && n.bitmap && hasImg(n) && tex < maxTex && encodeTile(n)) tex++;
-      if (n.parent && n.parent.state !== READY || n.enc && !n.enc.ready()) { k++; continue; }
-      if (n.bitmap && tex >= maxTex) { k++; continue; }
-      if (n.bitmap) tex++;
-      built.splice(k, 1);
-      buildNode(n);
+      try {
+        if (batch && batch.compressed && n.bitmap && hasImg(n) && tex < maxTex && encodeTile(n)) tex++;
+        if (n.parent && n.parent.state !== READY || n.enc && !n.enc.ready()) { k++; continue; }
+        if (n.bitmap && tex >= maxTex) { k++; continue; }
+        if (n.bitmap) tex++;
+        built.splice(k, 1);
+        buildNode(n);
+        n.broken = 0;   // (three failures in a row give a tile up, not three in a long flight)
+      } catch (e) {   // no memory for its arrays: what it had got is given back (it stayed "loaded" for good, its parent coarse)
+        if (built[k] === n) built.splice(k, 1);
+        if (n.bitmap) { if (n.bitmap.close) n.bitmap.close(); else if (n.bitmap.dispose) n.bitmap.dispose(); n.bitmap = null; }
+        if (n.enc) { n.enc.free(); n.enc = null; }
+        loadedCount++; unloadNode(n);   // (which takes one off again)
+        tileFailed(n, e);
+      }
     }
   }
 
@@ -942,10 +965,12 @@ export async function createTerrain(ctx) {
   }
 
   const prof = { select: 0, pump: 0, build: 0, evict: 0 };
+  let pace = 1 / 60;
   function step(cam, omni, dt) {
     morphStep = Math.min(dt / 0.35, 1);
-    // per-update budgets scaled to the time since the last one: a frame cap (phones draw 30 fps) keeps the throughput
-    const rate = omni ? 1 : Math.min(3, Math.max(1, dt * 60));
+    // per-update budgets scaled to the usual time between two: a frame cap (phones draw 30 fps) keeps the throughput
+    pace = streamPace(pace, dt);
+    const rate = omni ? 1 : Math.min(3, Math.max(1, pace * 60));
     maxActivations = Math.round(MAX_ACTIVATIONS * rate);
     let t = performance.now(), t2;
     select(cam, omni);
@@ -970,7 +995,8 @@ export async function createTerrain(ctx) {
       focusCam.position.set(focus.x, g + 40, focus.z);
       focusCam.lookAt(focus.x + 100, g + 30, focus.z);
       step(focusCam, true, 0.016);
-      if (!isReady && ((root.state === READY && pinsDone && waterDone && pendingNear === 0 && inflight === 0 && built.length === 0) || performance.now() - t0 > 25000)) {
+      // (selectedCount: the root was there when this step chose its tiles; one that has only just come has asked for none yet)
+      if (!isReady && ((selectedCount > 0 && pinsDone && waterDone && pendingNear === 0 && inflight === 0 && built.length === 0) || performance.now() - t0 > 25000)) {
         isReady = true;
         readyResolve();
       }

@@ -15,9 +15,18 @@
 //             switched on 1 | 0 (smoke paints), ck % of the active flight time in the cockpit view
 //   end       gt seconds on the ground of a flight that began there and never left it, thr the highest throttle it saw
 //             (0 | 25 | 50 | 75 | 100 %, floor): did the player find the throttle at all? cam the camera used longest
-//   land, crash        fo 1 = the fuel ran out (real fuel)
+//   land, crash        fo 1 = the fuel ran out (real fuel); eo engines that had stopped: a all (empty tanks too) | p some (nothing:
+//             all run). With an assisted approach flying or ended within the last 30 s (`land` has aa=1 from src/ui/tutorial.js when it
+//             was flying at the touchdown): hn who had the controls in the last 10 s: s the player's stick | l the player's throttle
+//             lever (not where the game itself moved it: input.state.synced; never for a helicopter, its hold moves the lever) |
+//             a the autopilot is on (fixed wing), any of them joined, 0 none (rudder and brakes are not looked at); av g = the
+//             approach was started by lowering the gear (not by the "İnişe geç" button)
 //   crash     ph phase ~2 s before the impact, stw stall warning in the last 15 s 1 | 0 (fixed wing), gx max |g| in
 //             the last 15 s (airborne, before the impact)
+//             aa stage of the assisted approach (APP_STAGES) that was flying, 'off' = it had ended within the last 30 s; with it
+//             rd km to its runway when it was last flying (kmBucket; not for a helicopter, it lands where it is)
+//   assist    aa, rd as for a crash, while an assisted approach is flying: where the player dropped it (st=drop, the ✕) or switched
+//             assisted flight off (st=off); not on st=app, a new one that starts
 //   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
 //             rollout | failure | ditch | assist | other, md hdg | nav | app | hov, sec engaged, dv / dh how far the speed (kt)
 //             and the height (ft) still were from the selected ones: b below, 0 there, 1 over, 2 far over (10 / 40 kt, 300 /
@@ -38,6 +47,22 @@ const MAN_WINDOW = 5;         // s: a recent hard manoeuvre makes the phase 'man
 const G_MAX = 15;
 const KT = 1.943844, FT = 3.28084;
 const FUEL_OUT = 0.5;         // kg: empty (the WASM model may stop just above 0)
+const APP_WINDOW = 30;        // s: an assisted approach that ended this short before the impact is still told
+const APP_NOW = 1;            // s: the player's tap that ends it comes a few frames after it was last seen (the worker host)
+const HAND_WINDOW = 10;       // s: the player's own stick and lever
+const STICK = 0.04, LEVER = 0.03;   // what counts as use (the stick: as src/flight/assist.js, which gives way from here on)
+/** src/flight/assist.js `app.stage`, the only values that are sent (anything else: 'other'). */
+export const APP_STAGES = ['gate', 'out', 'in', 'final', 'rollout', 'slow', 'descend', 'water', 'blocked'];
+
+/** Pure: a distance (m) as the coarse code of the crash beacon (km). */
+export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 15000 ? '5-15' : '15+');
+/** Pure: engines that no longer give power: 'a' all, 'p' some, '' none (or the model has no list). */
+export function enginesOut(engines) {
+  if (!Array.isArray(engines) || !engines.length) return '';
+  let n = 0;
+  for (const e of engines) if (e && (e.out || e.failed || e.running === false)) n++;   // (the UH-60's list has `running` only)
+  return !n ? '' : n === engines.length ? 'a' : 'p';
+}
 
 /** Pure: the phase code of one sample. s: { sinceTakeoff (-1 = none yet), sinceMan, heli, flown (airborne before) } */
 export function phaseOf(fv, s) {
@@ -75,12 +100,14 @@ export function createFlightStats() {
   // segment
   let sinceStall = 1e9, sinceMan = 1e9, sinceTakeoff = -1, sampleT = 0, clock = 0, fuelOut = false, flown = false, first = true, resets = -1;
   let ring = [], ringAt = [];
+  let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, dead = '';
   const gSec = new Float32Array(WINDOW + 1);   // max |g| per second of the segment clock (ring)
   let gSecAt = -1;
 
   function segment() {
     sinceStall = 1e9; sinceMan = 1e9; sinceTakeoff = -1; sampleT = 0; clock = 0; fuelOut = false; flown = false; first = true;
     ring = []; ringAt = []; gSec.fill(0); gSecAt = -1; ap.sec = 0;
+    appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = false; dead = '';
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
@@ -90,8 +117,8 @@ export function createFlightStats() {
     segment();
   }
   /** One simulated step (main.js: not while paused, held, warming or loading). fv: FlightView; view: camera view;
-   *  camera: its mode (src/ui/camera-modes.js); settling: a reset not yet answered by the worker host (the view still shows the flight before it). */
-  function step(dt, fv, view, settling = false, camera = '') {
+   *  camera: its mode (src/ui/camera-modes.js); hands: the player's controls (input.state: pitch, roll, throttle); settling: a reset not yet answered by the worker host (the view still shows the flight before it). */
+  function step(dt, fv, view, settling = false, camera = '', hands = null) {
     if (!ctx || !fv) return;
     const r = Number.isFinite(fv.resets) ? fv.resets : 0;
     if (r !== resets) { if (resets >= 0) segment(); resets = r; }
@@ -114,7 +141,16 @@ export function createFlightStats() {
     const roll = Math.abs(Number(fv.roll) || 0), pitch = Math.abs(Number(fv.pitch) || 0);
     sinceMan = air && (roll > 60 || pitch > 30 || g > 3) ? 0 : sinceMan + dt;
     sinceStall = fv.warnings && fv.warnings.stall ? 0 : sinceStall + dt;
+    const app = fv.assist && fv.assist.on && fv.assist.app;
+    sinceApp = app ? 0 : sinceApp + dt;
+    if (app) { appStage = APP_STAGES.includes(app.stage) ? app.stage : 'other'; appDist = Number(app.dist) || 0; appGear = app.via === 'gear'; }
+    handed = !!hands; autoOn = !!(A && A.on && !ctx.heli);
+    sinceStick = hands && (Math.abs(hands.pitch) > STICK || Math.abs(hands.roll) > STICK) ? 0 : sinceStick + dt;
+    sinceLever += dt;
+    if (hands && hands.synced !== synced) { synced = hands.synced; lever = hands.throttle; }   // (the flight's start, and the game moving the lever itself)
+    else if (hands && !ctx.heli && Math.abs(hands.throttle - lever) > LEVER) { sinceLever = 0; lever = hands.throttle; }
     fuelOut = ctx.fuel === 'r' && Number.isFinite(fv.fuel) && fv.fuel <= FUEL_OUT;
+    dead = fuelOut ? 'a' : enginesOut(fv.engines);   // (engines without fuel are not marked as failed)
     if ((sampleT -= dt) <= 0) {
       sampleT = PHASE_SAMPLE;
       ring.push(phaseOf(fv, { sinceTakeoff, sinceMan, heli: ctx.heli, flown })); ringAt.push(clock);
@@ -127,7 +163,7 @@ export function createFlightStats() {
   }
   function gRecent() { let m = 0; for (let i = 0; i < gSec.length; i++) if (gSec[i] > m) m = gSec[i]; return m; }
   /** The fields of one event type (null before start). */
-  function fields(type) {
+  function fields(type, event = null) {
     if (!ctx) return null;
     const out = {};
     if (type === 'fly' || type === 'end') { out.lv = ctx.livery || 'std'; out.fu = ctx.fuel; }
@@ -140,6 +176,12 @@ export function createFlightStats() {
       if (active > 0) out.ck = Math.round(100 * cockpit / active);
     }
     if ((type === 'land' || type === 'crash') && fuelOut) out.fo = 1;
+    if ((type === 'land' || type === 'crash') && dead) out.eo = dead;
+    if ((type === 'land' || type === 'crash') && sinceApp <= APP_WINDOW) {
+      if (handed) out.hn = `${sinceStick <= HAND_WINDOW ? 's' : ''}${sinceLever <= HAND_WINDOW ? 'l' : ''}${autoOn ? 'a' : ''}` || '0';
+      if (appGear) out.av = 'g';
+    }
+    if (type === 'assist' && sinceApp <= APP_NOW && !(event && event.st === 'app')) { out.aa = appStage; if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist); }
     if (type === 'end') { let most = 0; for (const k in cams) if (cams[k] > most) { most = cams[k]; out.cam = k; } }
     if (type === 'end' && groundStart === 1 && !everFlew && waited > 0) { out.gt = Math.round(waited); out.thr = Math.min(100, Math.floor(power * 4) * 25); }
     if (type === 'crash') {
@@ -147,6 +189,10 @@ export function createFlightStats() {
       if (ph) out.ph = ph;
       if (g > 0) out.gx = g.toFixed(1);
       if (!ctx.heli) out.stw = sinceStall <= WINDOW ? 1 : 0;
+      if (sinceApp <= APP_WINDOW) {
+        out.aa = sinceApp > 0 ? 'off' : appStage;
+        if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist);   // (0: ended before its first frame)
+      }
     }
     return out;
   }

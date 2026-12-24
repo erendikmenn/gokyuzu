@@ -87,6 +87,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     const sp = steerpoint(ctx.flight, S.x, S.z);
     const stpt = STEERPOINTS[sp.i];
     const brg = bearingTo(S.x, S.z, stpt.x, stpt.z), dist = distTo(S.x, S.z, stpt.x, stpt.z);
+    if (S.newFlight) st.maxG = 1;
     if (!S.onGround) st.maxG = Math.max(st.maxG, S.g);
     // gun cross / waterline
     if (style === 'f16') { line(g, BX - 20, BY, BX - 7, BY); line(g, BX + 7, BY, BX + 20, BY); line(g, BX, BY - 20, BX, BY - 7); line(g, BX, BY + 7, BX, BY + 20); }

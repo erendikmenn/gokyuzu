@@ -10,3 +10,9 @@ import { detectDevice, hardwareD3D11 } from './gpu-device.js';
 export function uploadContext(canvas, options = {}, device = detectDevice()) {
   return canvas.getContext('2d', hardwareD3D11(device) ? { ...options, willReadFrequently: true } : options);
 }
+
+/**
+ * May an opaque canvas go up as it lies in memory, premultiplied? Its alpha is 255 everywhere: the same bytes arrive, in the smaller sizes too, and the
+ * browser need not take every pixel apart first. (WebKit; Chrome where the processor draws the canvas: a 512 x 512 display of the F-16 1.36 -> 0.96 ms.)
+ */
+export const opaqueAsItLies = (device = detectDevice()) => device.engine === 'webkit' || hardwareD3D11(device);

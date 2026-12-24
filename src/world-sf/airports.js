@@ -3,7 +3,8 @@
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { unpackArrays } from './airport-pack.js';
+import { unpackSteps } from './airport-pack.js';
+import { drain, inSlices } from '../core/slices.js';
 import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
@@ -73,7 +74,7 @@ export async function createAirports(ctx) {
         const geo = ctx.assets && ctx.packs?.airports?.geo?.[icao];
         let buf = null;
         if (geo && geo.file.split('/').pop() === meta.bin) {
-          try { buf = unpackArrays(meta, await loadDeflated(ctx.assets + geo.file)); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
+          try { const steps = unpackSteps(meta, await loadDeflated(ctx.assets + geo.file)); buf = state.started ? await inSlices(steps, frame) : drain(steps); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
         }
         buf ||= await ctx.loader.loadBinary(base + meta.bin);
         return { meta, A: readArrays(meta, buf) };
@@ -177,8 +178,8 @@ export async function createAirports(ctx) {
     let again = false;
     if (!apt.buildings) {
       try {
-        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius });
-        if (b && ctx.precompile) await ctx.precompile(b.object);   // shaders before the first frame that draws them
+        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: frame });
+        if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
       } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }

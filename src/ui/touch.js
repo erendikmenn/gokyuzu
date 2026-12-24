@@ -500,7 +500,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const fill = el('div', 'gkx-fill', track);
   const marks = el('div', null, thr);
   const handle = el('div', 'gkx-thr-h', thr, '0');
-  const sl = { pid: null, y0: 0, p0: 0, off: 0, H: 200, top: 0, pos: 0, gateAt: -1e9, last: 0 };
+  const sl = { pid: null, y0: 0, p0: 0, off: 0, H: 200, top: 0, pos: 0, gateAt: -1e9, stowed: false, last: 0 };
   // lever ↔ track position (0 = bottom … 1 = top)
   function posOf(lever, rev) {
     const c = flightRef.cat;
@@ -541,7 +541,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     e.preventDefault(); e.stopPropagation();
     sl.pid = e.pointerId;
     try { thr.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
-    sl.y0 = e.clientY; sl.p0 = posOf(input.state.throttle, revCmd()); sl.off = 0; sl.gateAt = -1e9;   // a fresh touch is not latched
+    sl.y0 = e.clientY; sl.p0 = posOf(input.state.throttle, revCmd()); sl.off = 0; sl.gateAt = -1e9; sl.stowed = false;   // a fresh touch is not latched
     sl.last = sl.p0;
     thr.classList.add('live');
   });
@@ -553,7 +553,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     // the lever moved without the finger since the last move (assisted flight's take-off power or lift-off collective,
     // the lever sync after a reset or an autopilot disconnect): the drag goes on from there. Writing the finger's
     // position again undid them while the thumb rested on the slider (A320: 0.9 → 0.27, no take-off roll; UH-60: no lift-off)
-    if (Math.abs(cur - sl.last) > 1e-4) sl.off += cur - sl.last;
+    if (Math.abs(cur - sl.last) > 1e-4) { sl.off += cur - sl.last; sl.stowed = false; }
     let p = raw + sl.off;
     const EPS = 1e-4, now = performance.now();
     // stop at a gate: the handle stays there and the finger's extra travel so far is discarded; a swipe that arrives
@@ -562,8 +562,8 @@ function createControls(hudRoot, { input, hud, getState }) {
     const latched = now - sl.gateAt < GATE_HOLD_MS;
     if (flightRef.cat === 'fighter' && flightRef.det) {
       // MIL detent: however fast the swipe, the lever stops at MIL; GATE more travel pushes through (both ways)
-      if (cur < MIL_POS - EPS && p > MIL_POS) p = hold(MIL_POS);
-      else if (cur > MIL_POS + EPS && p < MIL_POS) p = hold(MIL_POS);
+      if (cur < MIL_POS - EPS && p > MIL_POS - EPS) p = hold(MIL_POS);   // (one that ends exactly there too)
+      else if (cur > MIL_POS + EPS && p < MIL_POS + EPS) p = hold(MIL_POS);
       else if (Math.abs(cur - MIL_POS) <= EPS) {
         if (latched && p !== MIL_POS) { sl.off = MIL_POS - raw; p = MIL_POS; }   // (rebased, the latch is not extended)
         else if (p > MIL_POS) { if (p - MIL_POS < GATE) p = MIL_POS; else { sl.off -= GATE; p -= GATE; vib(22); } }
@@ -587,8 +587,8 @@ function createControls(hudRoot, { input, hud, getState }) {
         input.setTouchLever(0);
         input.trigger('reverser');
         vib(15);
-        p = hold(REV_ZONE);
-      }
+        p = hold(REV_ZONE); sl.stowed = true;
+      } else if (!rev && p > REV_ZONE && sl.stowed) { sl.off = REV_ZONE - raw; p = REV_ZONE; }   // the finger that stowed them stays at IDLE, however slow it is: power is a new touch
     }
     setLeverFromPos(p);
     sl.last = posOf(input.state.throttle, revCmd());
@@ -715,8 +715,8 @@ function createControls(hudRoot, { input, hud, getState }) {
     const row2 = H - Bm - B, row1 = row2 - gap - B;
     let bandR = colL - gap;
     if (heli) {
-      place(bBrake.b, colR, row1);
       const pw = Math.round(clamp(W * 0.26, 150, 260)), ph = Math.round(46 * u);
+      place(bBrake.b, colR, Math.min(row1, H - Bm - ph - gap - B));   // (above the strip, also where the width squeezed the buttons)
       place(ped, W - R - sw - gap - pw, H - Bm - ph, pw, ph);
       bandR = W - R - sw - gap - pw - gap;
     } else {
@@ -794,7 +794,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     st.pid = null; stickSet(0, 0); stick.classList.remove('live');
     stick.style.left = `${st.hx}px`; stick.style.top = `${st.hy}px`;
     sl.pid = null; thr.classList.remove('live');
-    pd.pid = null; pd.v = 0; pedKnob.style.transform = '';
+    pd.pid = null; pd.v = 0; pedKnob.style.transform = ''; ped.classList.remove('live');
     for (const o of Object.values(buttons)) o.release();
     input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0; input.touch.flare = false;
   }

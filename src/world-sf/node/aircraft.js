@@ -4,7 +4,7 @@ import {
   Fn, If, Discard, vec2, vec3, vec4, float, positionGeometry, positionView, normalViewGeometry, varying, materialReference,
   materialColor, smoothstep, clamp, mix, max, min, abs, pow, length, normalize, dot, atan, floor, fract, sin, exp, select,
   uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil,
-  attribute, varyingProperty, cameraPosition, cross, sqrt, step, cos, cameraViewMatrix,
+  attribute, varyingProperty, cameraPosition, modelPosition, cross, sqrt, step, cos, cameraViewMatrix,
 } from 'three/tsl';
 import { registerPort, withSource } from '../../core/node-ports.js';
 
@@ -95,12 +95,12 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
 }, 'uh60 rotor disc');
 
 // ---- uh60/wash.js: rotor downwash (VS / FS), key 'uh60-wash' ------------------------------------------------------------
-// instanced puffs moving from their own phase; the mesh's world matrix is the identity: the local position is the world one
+// instanced puffs moving from their own phase, relative to the mesh
 registerPort('uh60-wash', (m) => {
   const nm = withSource(new MeshBasicNodeMaterial(), m);
   const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
   const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float');
-  const uC = S('uC', 'vec3'), uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
+  const uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
   const uCol = S('uCol', 'vec3'), uSun = S('uSun', 'vec3'), uAmb = S('uAmb', 'vec3');
   const aSeed = attribute('aSeed', 'vec4');
   const vA = varyingProperty('float', 'vWashA'), vUv = varyingProperty('vec2', 'vWashUv');
@@ -112,8 +112,8 @@ registerPort('uh60-wash', (m) => {
     const o = vec2(cos(a), sin(a)).mul(r).sub(uVel.xz.mul(age).mul(0.85));
     const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7));
     const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)));
-    const p = vec3(uC.x.add(o.x), uC.y.add(dot(uSlope, o)).add(up), uC.z.add(o.y));
-    const dCam = length(cameraPosition.sub(p));
+    const p = vec3(o.x, dot(uSlope, o).add(up), o.y);
+    const dCam = length(cameraPosition.sub(modelPosition).sub(p));
     vA.assign(uK.mul(smoothstep(0, 0.14, t)).mul(pow(float(1).sub(t), 1.4)).mul(smoothstep(uNear, uNear.mul(3.5), dCam)));
     const right = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x);
     const upV = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
@@ -175,7 +175,7 @@ registerPort('f16-flame', (m) => {
   nm.colorNode = Fn(() => {
     const t = clamp(vUv.y, 0, 1);
     const body = pow(vFacing(), 1.3).mul(0.75).add(0.25);
-    const ang = atan(vPos.x, vPos.y);
+    const ang = abs(atan(vPos.x, vPos.y));
     const n = fNoise(vec2(ang.mul(3).add(uSeed), vPos.z.mul(2.2).sub(uTime.mul(18)))).mul(0.6)
       .add(fNoise(vec2(ang.mul(7), vPos.z.mul(5).sub(uTime.mul(31)))).mul(0.4));
     const fall = pow(float(1).sub(t), 0.85).mul(n.mul(0.7).add(0.65));
@@ -202,7 +202,7 @@ registerPort('airshow-flame', (m) => {
   const vHot = varying(attribute('aHot', 'vec3')), vCool = varying(attribute('aCool', 'vec3'));
   nm.colorNode = Fn(() => {
     const t = clamp(vUv.y, 0, 1);
-    const ang = atan(vPos.x, vPos.y);
+    const ang = abs(atan(vPos.x, vPos.y));
     const n = fNoise(vec2(ang.mul(3).add(vFlame.z), vPos.z.mul(2.2).sub(uTime.mul(18)))).mul(0.6)
       .add(fNoise(vec2(ang.mul(7), vPos.z.mul(5).sub(uTime.mul(31)))).mul(0.4));
     const lit = pow(vFacing(), 1.3).mul(0.75).add(0.25).mul(pow(float(1).sub(t), 0.85)).mul(n.mul(0.7).add(0.65)).mul(vFlame.y).mul(sqrt(uAB));
@@ -239,7 +239,7 @@ registerPort('f22-plume', (m) => {
 }, 'f22 plume');
 
 // ---- app/smoke.js: display-smoke trails (VS / FS), key 'smoke-trail' --------------------------------------------------
-// one instanced camera-facing strip per segment; the mesh sits at the origin, so the local position is the world one
+// one instanced camera-facing strip per segment, relative to the mesh
 registerPort('smoke-trail', (m) => {
   const nm = withSource(new MeshBasicNodeMaterial(), m);
   const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
@@ -259,7 +259,7 @@ registerPort('smoke-trail', (m) => {
     const w = min(uW0.add(uGrow.mul(sqrt(age))), 4).mul(sin(born.mul(5.1).add(1.3)).mul(0.12).add(1)).mul(live);
     const seg = aP1.sub(aP0), L = length(seg);
     const dir = select(L.greaterThan(1e-4), seg.div(max(L, 1e-4)), vec3(0, 0, 1));
-    const toCam = cameraPosition.sub(p), dCam = length(toCam);
+    const cam = cameraPosition.sub(modelPosition), toCam = cam.sub(p), dCam = length(toCam);
     const side0 = cross(dir, toCam.div(max(dCam, 1e-3))), sl = length(side0);
     const side = select(sl.greaterThan(1e-3), side0.div(max(sl, 1e-3)), vec3(0, 1, 0));
     p.addAssign(side.mul(positionGeometry.y).mul(w));
@@ -269,7 +269,7 @@ registerPort('smoke-trail', (m) => {
     vBorn.assign(born);
     vUv.assign(vec2(x, positionGeometry.y));
     vCol.assign(aCol.xyz);
-    vWDir.assign(normalize(p.sub(cameraPosition)));
+    vWDir.assign(normalize(p.sub(cam)));
     return p;
   })();
   nm.colorNode = Fn(() => {

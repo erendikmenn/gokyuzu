@@ -9,7 +9,8 @@ Times are local (Europe/Istanbul) unless they end with Z. Uses the least-privile
 "gokyuzu-deploy"). Buckets, distribution ids and site URLs come from the local deploy config ~/.config/gokyuzu/deploy.env
 (template: tools/deploy/deploy.env.example).
 For every key: the newest version that existed at --to becomes current again (a copy of that version);
-keys that did not exist then are deleted (a delete marker, itself reversible). Old versions expire after 30 days.
+keys that did not exist then are deleted (a delete marker, itself reversible). Old versions expire after 30 days:
+a moment whose files are no longer all kept is refused.
 """
 import argparse
 import datetime as dt
@@ -24,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deploy_config  # noqa: E402
 
 TARGETS = ('production', 'staging')
+KEPT_DAYS = 30   # (the buckets' lifecycle rule for versions that are no longer current)
 
 
 def target_config(target):
@@ -74,6 +76,12 @@ def main():
     if not a.to:
         ap.error('--to is required (or use --list)')
     when = parse_time(a.to)
+    # a file written between --to and 30 days ago: the version it replaced has expired, so the file would count as "not there then" and be deleted
+    edge = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=KEPT_DAYS)
+    lost = sorted(key for key, vs in versions.items() if any(when < v['at'] <= edge for v in vs))
+    if lost:
+        ap.error(f'{len(lost)} files changed between --to and {edge.astimezone():%Y-%m-%dT%H:%M} (e.g. {lost[0]}): what they replaced is no longer kept. '
+                 f'Pick a moment in the last {KEPT_DAYS} days.')
     restore, delete = [], []
     for key, vs in versions.items():
         vs.sort(key=lambda v: v['at'])

@@ -314,12 +314,13 @@ export function createNavMap({ hud, route }) {
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
-  let base = null, baseName = '';                // { img, meta } baked bay map (maps hook: of the flight's map)
+  let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
-    baseName = name; base = null; chartRevision++;
-    loadBayMap(name).then((m) => { if (baseName === name) { base = m; chartRevision++; dirty = true; } });
-  }   // (first asked for by setFlight: the flight's map is known then)
+    baseName = name; base = null; baseLoading = true; chartRevision++;
+    loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
+  }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
+  //      draw(), which would ask in every frame)
   const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
@@ -421,7 +422,7 @@ export function createNavMap({ hud, route }) {
     const nu = route.user.length;
     for (let i = 0; i < Wp.length && i <= nu; i++) {
       if (i < route.active && route.hasActive) continue;
-      const a = i === 0 ? (route.hasActive && route.active === 0 ? route.origin : null) : Wp[i - 1];
+      const a = route.legStart(i);
       if (!a) continue;
       const x0 = X(a.x), y0 = Y(a.z), x1 = X(Wp[i].x), y1 = Y(Wp[i].z);
       const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy;
@@ -651,6 +652,8 @@ export function createNavMap({ hud, route }) {
     const ap = flight && flight.autopilot;
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
+  let sum = null;   // the heading's distance and time to go: the panel is built rarely, these change all the time (updateStrip)
+  const sumText = () => `${route.waypoints.length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
   function buildPanel() {
     // Altitude edits and automatic leg changes rebuild the panel. Retain
     // the phone's position instead of dropping back to the first waypoint.
@@ -659,7 +662,7 @@ export function createNavMap({ hud, route }) {
     const sh = el('div', 'gkn-sh', side);
     const h3 = el('h3', null, sh, 'Rota');
     const n = route.waypoints.length;
-    if (n) el('span', null, h3, `${n} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`);
+    sum = n ? el('span', null, h3, sumText()) : null;
     const ap = flight && flight.autopilot;
     const onNav = !!(ap && ap.on && ap.lnav);
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
@@ -716,7 +719,7 @@ export function createNavMap({ hud, route }) {
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
       el('b', null, wl, w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
-      const prev = i > 0 ? W0[i - 1] : (route.hasActive && act === 0 ? route.origin : null);
+      const prev = route.legStart(i);
       const small = el('small', low[i] ? 'low' : null, wl, prev ? `${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${pad3(bearing(prev.x, prev.z, w.x, w.z))}°` : '');
       if (low[i]) { small.textContent += ' · alçak!'; }
       if (i >= act && w.kind !== 'thr') {
@@ -778,6 +781,8 @@ export function createNavMap({ hud, route }) {
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.isPrimary) pointers.clear();   // (the first finger down: whatever is still listed never said that it had gone)
+    if (pointers.size > 1) return;   // (a third finger or the palm while two of them zoom)
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone (iOS cancel) or synthetic: keep going without capture */ }
     const [px, py] = localXY(e);
     pointers.set(e.pointerId, { x: px, y: py });
@@ -1009,8 +1014,8 @@ export function createNavMap({ hud, route }) {
     }
     // At country scale, reserve the symbols first. City names take priority
     // over altitude labels, which are also available in the waypoint list.
-    let prev = route.active === 0 && route.hasActive ? route.origin : null;
-    for (const w of route.waypoints) {
+    for (const [i, w] of route.waypoints.entries()) {
+      const prev = route.legStart(i);
       const x = X(w.x), y = Y(w.z);
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
       if (overview && prev) {
@@ -1022,7 +1027,6 @@ export function createNavMap({ hud, route }) {
           if (px > -5 && py > -5 && px < W + 5 && py < H + 5) placed.push(px - 5, py - 5, px + 5, py + 5);
         }
       }
-      prev = w;
     }
     if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
@@ -1137,6 +1141,7 @@ export function createNavMap({ hud, route }) {
     if (apCell.className !== cls) apCell.className = cls;
     setText(sAp, !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
     if (on && live.isConnected) updateTargets(f, ap);
+    if (sum) setText(sum, sumText());
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
     const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
@@ -1155,6 +1160,7 @@ export function createNavMap({ hud, route }) {
     open(src = 'key') {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
+      if (!base && !baseLoading) baseName = '';
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();

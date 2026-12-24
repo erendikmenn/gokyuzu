@@ -385,7 +385,8 @@ impl FixedWing {
             let damp = if m::abs(ndr) > 1.0 { (i.yaw * self.fs.kr * (r_coord - ad.r)) / ndr } else { 0.0 };
             return clamp(pedal + clamp(damp, -a, a), -1.0, 1.0);
         }
-        let beta_cmd = pedal * self.fs.beta_max * DEG;
+        // right pedal, nose right: the relative wind then comes from the left of the nose, which is a negative beta
+        let beta_cmd = -pedal * self.fs.beta_max * DEG;
         let r_cmd = r_coord + self.fs.kb * (ad.beta - beta_cmd);
         let rdot_des = self.fs.kr * (r_cmd - ad.r);
         let nreq = i.yaw * rdot_des - w.x * w.z * (i.pitch - i.roll);

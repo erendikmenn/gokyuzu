@@ -34,6 +34,7 @@ import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, ai
 
 const H = 1 / 120;             // internal fixed step (s)
 const MAX_FRAME_DT = 0.25;
+const LEVER_RATE = 1.5;        // lever travel per second no held key or trigger exceeds (input.js: 0.35 and 1.05 together)
 const B_TIP = 0.97;
 
 // scratch (no allocations in the hot loop)
@@ -392,6 +393,7 @@ export class HelicopterModel {
     this._s.Om = P.Om0; this._s.aLon = 0; this._s.aLat = 0; this._s.vi = 0; this._s.viT = 0;
     this._col = 0; this._leverMode = 'direct'; this._leverHeld = 0; this._leverPrev = null; this._leverWritten = null;
     this._leverBefore = null; this._leverRestore = 0; this._leverWritable = true; this._syncLever = false;
+    this._leverLast = null; this._leverSame = false; this._pilot.leverDelta = 0;
     this._wow = 1; this._hitTimer = 0; this._pullUpTimer = 0;
     this._stepCount = 0;
     this._leverPickupPrev = null; this._surfCG = 0;
@@ -429,7 +431,8 @@ export class HelicopterModel {
     const sa2 = 0.5 * P.sigma * P.a;
     let CT = sa2 * (th0 * (B3 / 3 + (B * mu2) / 2) + P.twist * (B4 / 4 + (B2 * mu2) / 4) - (lam * B2) / 2);
     // retreating-blade stall: soft thrust saturation above the (advance-ratio dependent) onset
-    const onset = P.stallC0 - P.stallC2 * mu2 - P.stallC4 * mu2 * mu2;
+    // (never below zero: with both engines out and a slowed rotor mu passes 0.58, and a negative one pushed with the fourth power of the speed)
+    const onset = Math.max(0, P.stallC0 - P.stallC2 * mu2 - P.stallC4 * mu2 * mu2);
     const CTs = CT / P.sigma;
     let sev = 0;
     if (CTs > onset) {
@@ -1084,7 +1087,7 @@ export class HelicopterModel {
     const inp0 = input || {};
     const as = this.assist;
     const inp = as && as.on ? as.input(clamp(dt || 0, 0, MAX_FRAME_DT), inp0, world) : inp0;
-    this._handleLever(inp);
+    this._handleLever(inp, clamp(dt || 0, 0, MAX_FRAME_DT));
     this._updateNav(dt);
     const apWasOn = this.afcs.ap.on;
     while (this._acc >= H) {
@@ -1110,29 +1113,36 @@ export class HelicopterModel {
   }
 
   /** Collective lever: direct, pickup (after a reset / AP disengage) or coupled (altitude hold back-drives the lever). */
-  _handleLever(inp) {
+  _handleLever(inp, t) {
     const raw = Number.isFinite(inp.throttle) ? clamp(inp.throttle, 0, 1) : 0;
     let delta = 0;
     if (this._leverWritten !== null) {
       delta = raw - this._leverWritten;
       if (Math.abs(delta) > 1e-9 && this._leverBefore !== null && Math.abs(raw - this._leverBefore) < 1e-9) {
-        if (++this._leverRestore >= 3) this._leverWritable = false;   // the input module does not keep written values
+        // the input module does not keep written values: its own lever is back where it was. A held key and a swipe give the
+        // same lever again too, from the same value written twice (a frame without a substep on a display over 120 Hz, the
+        // collective at a limit) or at the lever's own ends. But a key moves it no further than LEVER_RATE, and a swipe is
+        // soon over: there only a lever further off than that tells, after half a second
+        if (!this._leverSame && raw > 0 && raw < 1) this._leverRestore += 1;
+        else if (Math.abs(delta) > LEVER_RATE * Math.max(t, 1 / 30)) this._leverRestore += 6 * t;
+        if (this._leverRestore >= 3) this._leverWritable = false;
       } else if (Math.abs(delta) <= 1e-9) this._leverRestore = 0;
     } else if (this._leverPrev !== null) delta = raw - this._leverPrev;
     this._leverPrev = raw;
+    this._leverLast = this._leverWritten;
     this._leverWritten = null;
     this._lever = raw;
-    this._pilot.leverDelta = 0;
     if (this.afcs.ap.on) {
       if (Math.abs(delta) > 0.12) {        // a big jump (preset key): the pilot takes the collective
         this.afcs.disengage(); this._syncAutopilot(); this._leverMode = 'direct';
         this._emit('autopilot', { on: false, mode: null });
-      } else this._pilot.leverDelta = delta;
+      } else this._pilot.leverDelta += delta;   // (the next substep takes it: a frame may have none)
     } else if (this._leverMode === 'pickup') {
       const prev = this._leverPickupPrev ?? raw;
       const crossed = (prev - this._leverHeld) * (raw - this._leverHeld) <= 0;
       if (crossed || Math.abs(raw - this._leverHeld) < 0.015) this._leverMode = 'direct';
     }
+    if (!this.afcs.ap.on) this._pilot.leverDelta = 0;
     this._leverPickupPrev = raw;
   }
 
@@ -1142,6 +1152,7 @@ export class HelicopterModel {
     const v = this._syncLever && !coupled ? this._leverHeld : this._col;
     try {
       this._leverBefore = this._lever;
+      this._leverSame = this._leverLast !== null && Math.abs(v - this._leverLast) < 1e-9;
       inp.throttle = v;
       this._leverWritten = inp.throttle === v ? v : null;
       if (this._leverWritten === null) this._leverWritable = false;

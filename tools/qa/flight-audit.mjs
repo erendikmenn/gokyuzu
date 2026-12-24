@@ -10,7 +10,7 @@ import { isa, tasFromCas, casFromTas } from '../../src/flight/fixedwing-atmosphe
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180, G = 9.80665;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'f4'];
+const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'f4', 'kaan', 'f35'];
 const SPECS = {};
 for (const id of IDS) SPECS[id] = (await import(`../../src/aircraft/${id}/spec.js`)).default;
 const ELEV = 4;
@@ -78,9 +78,9 @@ for (const id of IDS) {
       b737: { v: 41000, s: 'FAA TCDS A16WE: 41,000 ft max operating altitude' },
       f16: { v: 50000, s: 'USAF fact sheet: ceiling above 50,000 ft' },
       f22: { v: 65000, s: 'USAF fact sheet / Lockheed: ceiling above 50,000 ft, ~65,000 ft' },
-    }[id];
+    }[id];   // (the others: no figure)
     const c = isF ? ceil100 : ceil300;
-    row(id, isF ? 'Servis tavanı (100 fpm, maks. AB)' : 'Tırmanma tavanı (300 fpm, maks. itki, 1.3 g buffet payı, 65 t)', c ? `${Math.round(c)} ft` : '—', `${refs.v} ft`, refs.s, c ? pct(c, refs.v) : null);
+    row(id, isF ? 'Servis tavanı (100 fpm, maks. AB)' : 'Tırmanma tavanı (300 fpm, maks. itki, 1.3 g buffet payı, 65 t)', c ? `${Math.round(c)} ft` : '—', refs ? `${refs.v} ft` : '—', refs?.s ?? '—', c && refs ? pct(c, refs.v) : null);
     row(id, 'Ps profili (ft → fpm @ en iyi Mach)', pts.filter((p) => p.hft % 5000 === 0).map((p) => `${p.hft / 1000}k:${p.fpm}@M${p.M}`).join(' '), '', 'ölçüm');
   }
   // ------------------------------------------------------------------ level turn 30° bank, 250 KIAS, 3,000 m
@@ -193,7 +193,8 @@ for (const id of IDS) {
       const mil = f.pp.st.fuelFlow * 3600;
       inp.throttle = 1; fly(f, inp, 6);
       const ab = f.pp.st.fuelFlow * 3600;
-      row(id, 'Statik yakıt akışı SL: MIL / maks. AB', `${mil.toFixed(0)} / ${ab.toFixed(0)} kg/h`, id === 'f16' ? '≈5,600–5,900 / ≈25,000–26,500 kg/h' : '≈16,000–17,000 / ≈60,000 kg/h (2 × F119, SFC ≈0.7 / ≈1.9)', id === 'f16' ? 'F110-GE-129: 76.3 kN × SFC ≈0.74 (MIL), 129 kN × SFC ≈1.9–2.0 (maks. AB) lb/lbf/h' : 'F119 kamuya açık tahminler (belirsiz)');
+      row(id, 'Statik yakıt akışı SL: MIL / maks. AB', `${mil.toFixed(0)} / ${ab.toFixed(0)} kg/h`, ...({ f16: ['≈5,600–5,900 / ≈25,000–26,500 kg/h', 'F110-GE-129: 76.3 kN × SFC ≈0.74 (MIL), 129 kN × SFC ≈1.9–2.0 (maks. AB) lb/lbf/h'],
+        f22: ['≈16,000–17,000 / ≈60,000 kg/h (2 × F119, SFC ≈0.7 / ≈1.9)', 'F119 kamuya açık tahminler (belirsiz)'] }[id] ?? ['—', '—']));
     }
     {
       // sustained turn: max AB, 5,000 ft, Mach sweep; turn with full aft stick needed? use n where (T − D(n))=0 via bisection
