@@ -402,8 +402,8 @@ export function openSettings(container) {
   const tut = toggle(c, 'Eğitim ve ipuçları', 'İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları', s.tutorial !== false, (v) => commit({ tutorial: v }));
   // touch hook (src/ui/touch.js, touch-tilt.js): tilt steering; iOS asks for the motion-sensor permission inside this tap
   let tiltSw = null;
+  const tiltNote = el('div', 'gkp-note', null, '');
   if (touch) {
-    const tiltNote = el('div', 'gkp-note', null, '');
     tiltSw = toggle(c, 'Eğimle kumanda', 'Telefonu direksiyon gibi çevir: yatış; üst kenarı öne / arkaya eğ: burun. Çubuk da çalışmaya devam eder.', !!s.tilt, (v) => {
       if (!v) { commit({ tilt: false }); requestTiltSetting(false); tiltNote.textContent = ''; return; }
       requestTiltSetting(true).then((r) => {
@@ -428,7 +428,7 @@ export function openSettings(container) {
   tutReset.addEventListener('click', () => { resetTutorials(); tutReset.textContent = 'Sıfırlandı: her uçak türünün eğitimi bir sonraki uçuşta yeniden başlar.'; tutReset.disabled = true; });
   refreshers.push(() => {
     assist.set(s.assist === true ? 'on' : 'off'); inv.set(s.invertPitch); tut.set(s.tutorial !== false);
-    fails.set(s.failures || 'off'); if (tiltSw) tiltSw.set(!!s.tilt);
+    fails.set(s.failures || 'off'); if (tiltSw) tiltSw.set(!!s.tilt); if (!s.tilt && !tiltNote.classList.contains('hot')) tiltNote.textContent = '';   // (hot: why it could not be switched on)
   });
 
   // HUD
