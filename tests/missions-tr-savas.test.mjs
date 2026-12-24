@@ -232,8 +232,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     {   // the way home: a gate ahead, one more for who flew past it, the base; it always ends, and begins anew
       const m = buildMission('tr-ege-it-dalasi'), h = m.combat.home, A = m.combat.area, fly = (side, stop = 0) => {
         const p = { pos: new Vector3(A.x - 15000, 5000, A.z) }, D = Math.hypot(h.x - p.pos.x, h.z - p.pos.z), ux = (h.x - p.pos.x) / D, uz = (h.z - p.pos.z) / D, o = fly.o, s = { t: 500, x: p.pos.x, y: 5000, z: p.pos.z }, seen = new Set();
-        env.sys.air.player = p; o.start(); void o.gates; const first = Math.hypot(o.gate.x - s.x, o.gate.z - s.z), aim0 = o.target === o.gate;
-        for (let i = 0; i < 1200 * 20 && o.status === 'active'; i++) { s.t += 0.05; const k = stop && (s.x - p.pos.x) * ux + (s.z - p.pos.z) * uz > stop ? 0 : 1; if (i === 200) { s.x -= uz * side; s.z += ux * side; } s.x += ux * 205 * 0.05 * k; s.z += uz * 205 * 0.05 * k; seen.add(o.target === h ? 'üs' : `kapı ${Math.round(Math.hypot(o.gate.x - h.x, o.gate.z - h.z) / 1000)}`); o.update(s); }
+        env.sys.air.player = p; o.start(); void o.gates; const first = Math.hypot(o.gate.x - s.x, o.gate.z - s.z), aim0 = o.target === o.gate; let had = 0;
+        for (let i = 0; i < 1200 * 20 && o.status === 'active'; i++) { s.t += 0.05; const k = stop && Math.hypot(s.x - A.x + 15000, s.z - A.z) > stop ? 0 : 1; if (i > 200 && o.placed > had) { had = o.placed; s.x -= uz * side; s.z += ux * side; } s.x += ux * 205 * 0.05 * k; s.z += uz * 205 * 0.05 * k; p.pos.set(s.x, s.y, s.z); seen.add(o.target === h ? 'üs' : `kapı ${Math.round(Math.hypot(o.gate.x - h.x, o.gate.z - h.z) / 1000)}`); o.update(s); }
         return { first, aim0, t: s.t - 500, ok: o.status === 'done', seen: [...seen] };
       }, env = { score: m.score, sys: { air: {}, combat: { home: h } } }; fly.o = createObjective(m.objectives.at(-1), env, TYPES);
       const circle = () => {      // too fast to turn into the gate: round and round it
@@ -243,7 +243,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         return s.t;
       };
       const on = fly(0), by = fly(1500), slow = fly(1500, 30000), again = fly(0);
-      check('the way home: through the gate, or past it to one more and over the base, or in its own time; it never fails', on.ok && on.t < 60 && on.first < 8500 && by.ok && by.seen.length === 3 && by.seen[2] === 'üs' && slow.ok && slow.t < 895 && again.ok && again.aim0 && again.t === on.t, JSON.stringify([on, by, slow, again]));
+      check('the way home: through the gate, or past it to the next, three in all, and over the base, or in its own time; it never fails', on.ok && on.t < 60 && on.first < 8500 && by.ok && by.seen.length === 4 && by.seen[3] === 'üs' && slow.ok && slow.t < 895 && again.ok && again.aim0 && again.t === on.t, JSON.stringify([on, by, slow, again]));
       const c = circle(); check('nobody circles round a gate he cannot turn into: he is given the next one', c < 120, `${c.toFixed(0)} sn`);
     }
     {   // a salvo of flares gives two seconds and breaks nothing
