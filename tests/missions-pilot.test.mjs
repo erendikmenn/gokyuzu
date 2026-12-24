@@ -91,6 +91,13 @@ else {
   check('text over text: on a hurried clock the line says so, and how long it really was', /hurried clock.*3–15 s, really 1\.6 s/.test(fast) && !/hurried/.test(slow), fast.slice(-140));
 }
 
+// how long nothing happens: a radio call in between counts, one after the end does not, and a record without words says nothing about it
+{
+  const { lulls } = await import('../tools/missions/table.mjs'), events = [{ t: 0.1, phase: 'run', i: 0 }, { t: 40, phase: 'run', i: 1 }, { t: 300, phase: 'ending' }];
+  const f = (words) => lulls({ events, words })?.map((g) => `${Math.round(g.s)}@${g.from}`).join();
+  check('the longest stretches in which nothing happens', f([]) === '260@40' && f([[130, 'Leader: with you']]) === '170@130,90@40' && f([[90, 'a'], [140, 'b'], [190, 'c'], [245, 'd'], [310, 'late']]) === '' && f() === undefined, `${f([])} | ${f([[130, 'x']])}`);
+}
+
 // hands off: the page's pilot looks on, and no key, stick or button is touched (page.js as the browser gets it, with a small game around it)
 {
   const { pilotScript } = await import('../tools/missions/fly.mjs'), { runInNewContext } = await import('node:vm');

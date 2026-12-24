@@ -2,6 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const spoilt = (r) => (r.errors?.length || Object.keys(r.over || {}).length ? 'KUSURLU: ' : '');   // (flown to the end, but not a success)
+/** The stretches of a flight longer than `least` s in which nothing happens to the player: no new step, gate or word (messages, radio, the mission's strip).
+ *  [{ s, from, to, after }], the longest first; null where the words were not written down. Game time: what a player waits. */
+export function lulls(r, least = 60) {
+  if (!r.words || !r.events?.length) return null;
+  const end = r.events.find((e) => e.phase !== 'run' && e.t > 0)?.t ?? r.samples?.at(-1)?.[0] ?? r.last?.t ?? 0;
+  const at = [[0, 'start'], ...r.events.filter((e) => e.phase === 'run').map((e) => [e.t, `step ${e.i + 1}`]), ...r.words, [end, 'end']].filter(([t]) => t <= end).sort((a, b) => a[0] - b[0]);
+  return at.slice(1).map(([t], i) => ({ s: t - at[i][0], from: at[i][0], to: t, after: at[i][1] })).filter((g) => g.s > least).sort((a, b) => b.s - a.s);
+}
 export function table(dir) {
   const by = new Map();
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) { let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; } if (!r.id || !r.skill || r.scene) continue; if (!by.has(r.id)) by.set(r.id, {}); by.get(r.id)[r.skill] = r; }

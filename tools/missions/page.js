@@ -12,7 +12,7 @@
     performance.now = () => (fast ? clock : real());
     window.requestAnimationFrame = (cb) => raf((ts) => { if (!fast) return cb(ts); if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
   }
-  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], strip: {}, over: {}, clash: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
+  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], words: [], strip: {}, over: {}, clash: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
   const G = () => window.__game;
 
   // what the mission puts into the scene, told from the caller's file
@@ -23,10 +23,13 @@
 
   F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [] } = {}) => {
     const P = window.__pilot, g = G(), spec = g.def.spec; if (cfg.dt && !fast) { clock = real(); fast = true; }
-    F.stop?.(); F.samples.length = F.events.length = F.frames.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
+    F.stop?.(); F.samples.length = F.events.length = F.frames.length = F.words.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
     const head = F.head = P.createPilot({ skill: skill === 'idle' ? 'good' : skill, seed, spec, category: spec.category }); P.addSystems(head);
     const hand = F.hand = skill === 'idle' ? { kind: 'none', move() {}, letGo() {} } : P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
-    let look = null, w = null, tick = 0, looks = 0;
+    let look = null, w = null, tick = 0, looks = 0, word = null;
+    // every message on the screen, whoever writes it (the mission, the radio, the aircraft); with it what the strip says, without its numbers
+    const tell = (text) => { const rt = G()?.mission; if (text && rt?.phase === 'run') F.words.push([rt.debug().t, text]); }, toast = document.querySelector('.gkh-toast');
+    if (toast) { F.toast?.disconnect(); F.toast = new MutationObserver(() => tell(toast.textContent)); F.toast.observe(toast, { childList: true, characterData: true, subtree: true }); }
     F.stop = () => { on = false; hand.letGo(); };
     const step = () => {
       if (!on) return; requestAnimationFrame(step);
@@ -38,6 +41,7 @@
       const key = `${rt.phase}|${rt.objective ? rt.objectives.indexOf(rt.objective) : -1}|${rt.objective?.index ?? ''}`;
       const d = rt.debug();
       if (key !== prev) { prev = key; F.events.push({ t: d.t, phase: rt.phase, obj: rt.objective?.def.type, i: rt.objective ? rt.objectives.indexOf(rt.objective) : null, k: rt.objective?.index }); }
+      const said = rt.objective ? `${rt.objective.label ?? ''} · ${rt.objective.progress ?? ''}`.replace(/[\d.,:]+/g, '0') : null; if (said !== word) { if (word != null) tell(said); word = said; }
       if (rt.phase === 'run' && !g.paused && !document.querySelector('.gkq-back.on')) {
         if (t0 == null) { t0 = now; F.t0real = real(); }
         w = look(f, rt, dt); const want = head.step(w, dt); hand.move(want); hadHands = true;
@@ -116,7 +120,7 @@
   F.report = () => {
     const q = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : null, c = F.frames.map((f) => f[1]).sort((a, b) => a - b), d = F.frames.map((f) => f[2]).sort((a, b) => a - b);
     const g = G(), mem = performance.memory;
-    return { livery: g.liveryName ?? null, events: F.events, says: F.says, strip: F.strip, over: F.over, clash: F.clash, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
+    return { livery: g.liveryName ?? null, events: F.events, says: F.says, words: F.words, strip: F.strip, over: F.over, clash: F.clash, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
       worst: F.frames.slice().sort((a, b) => b[1] - a[1]).slice(0, 8), links: F.frames.reduce((s, f) => s + f[3], 0), linkAt: F.frames.filter((f) => f[3]).slice(0, 12).map((f) => [f[0], f[3]]), made: F.made },
     mission: { cpu: F.cpu.n ? +(F.cpu.mission / F.cpu.n).toFixed(3) : 0, max: +F.cpu.max.toFixed(1) }, programs: g.renderer?.info?.programs?.length, geometries: g.renderer?.info?.memory?.geometries, textures: g.renderer?.info?.memory?.textures, heap: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, realSec: F.t0real ? +((real() - F.t0real) / 1000).toFixed(1) : null };
   };

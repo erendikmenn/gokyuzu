@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, NETWORKS, sleep } from '../perf/lib.mjs';
 import { runwayEnds } from '../../src/flight/fixedwing-autopilot.js';
+import { lulls } from './table.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr', 'view']);
@@ -155,7 +156,7 @@ export const faults = (R) => [R.errors?.length && `${R.errors.length} console er
 
 export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? (faults(R) ? 'FAULT' : 'ENDED') : R.result?.ok ? (faults(R) ? 'FAULT' : 'PASS ') : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
-  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (faults(R) ? ` · ${faults(R)}` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
+  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (faults(R) ? ` · ${faults(R)}` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (lulls(R)?.length ? ` · nothing happens for ${lulls(R).slice(0, 3).map((g) => `${Math.round(g.s)} s (${Math.round(g.from)}–${Math.round(g.to)})`).join(', ')}` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
   + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '')
   + (Object.keys(R.clash || {}).length ? ` · written over each other${R.rate !== 1 ? ' (hurried clock, see --rate 1)' : ''}: ${Object.entries(R.clash).map(([k, v]) => `${k} (${v.n}×, ${v.px} px, ${Math.round(v.from)}–${Math.round(v.to)} s${v.real != null ? `, really ${v.real} s` : ''})`).slice(0, 4).join('; ')}` : '');
 
