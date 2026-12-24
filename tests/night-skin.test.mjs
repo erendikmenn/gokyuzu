@@ -9,6 +9,7 @@ import * as f4 from '../src/aircraft/f4/model.js';
 import * as f35 from '../src/aircraft/f35/model.js';
 import * as kaan from '../src/aircraft/kaan/model.js';
 import * as f22 from '../src/aircraft/f22/model.js';
+import * as nf5 from '../src/aircraft/nf5/model.js';
 import { AIR, REAR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
@@ -19,7 +20,7 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22 }, JOIN = { f16: 2, f4: 2 }, TWIN = /^(f4|kaan|f22)$/;
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5 }, JOIN = { f16: 2, f4: 2 }, TWIN = /^(f4|kaan|f22|nf5)$/;
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
 function model(type) {
