@@ -1173,7 +1173,8 @@ impl HeliAssist {
             if m::abs(ph) > r_lim - 3.0 && m::sign(o.roll) == m::sign(ph) { o.roll = 0.0; if prot == Prot::None { prot = Prot::Bank; } }
             if m::abs(ph) > r_lim { o.roll = -m::sign(ph) * clamp(0.05 * (m::abs(ph) - r_lim), 0.0, 0.5); }
             self.rel_r = if m::abs(or(raw.roll, 0.0)) > 0.04 { 0.0 } else { or(self.rel_r, 0.0) + dt };
-            if self.rel_r > 1.5 && m::abs(ph) > 3.0 && m::abs(ph) <= r_lim { o.roll = clamp(-0.02 * ph, -0.35, 0.35); }
+            let lean = ph - lerp(m.afcs.hover_trim.phi, m.afcs.ph_trim_f, smoothstep(15.0, 28.0, m.sens.v)) / DEG;   // (level = the bank that flies straight, see assist.js)
+            if self.rel_r > 1.5 && m::abs(lean) > 3.0 && m::abs(ph) <= r_lim { o.roll = clamp(-0.02 * lean, -0.35, 0.35); }
             if agl2 < 40.0 && m.vertical_speed < -3.0 && th < 0.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * -th, 0.0, 0.6)); if prot == Prot::None { prot = Prot::Terrain; } }
             if agl2 < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
             res_o = true;

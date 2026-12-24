@@ -346,7 +346,7 @@ impl FixedWing {
         a.on = true; a.athr = true;
         a.altitude = m::round(self.altitude / (100.0 * FT)) * 100.0 * FT;
         a.heading = wrap360(self.heading);
-        a.speed = m::max2(self.ias, crate::js::or(self.v_speeds.vls, 0.0));
+        a.speed = m::max2(self.ias, crate::js::or(self.v_speeds.vls, 0.0) + if self.fighter { 5.0 * KT } else { 0.0 });
         let st = &mut self.ap;
         st.athr_i = lp;
         st.ias_prev = self.ias; st.ias_rate = 0.0;
@@ -704,8 +704,8 @@ impl FixedWing {
         self.ap.ias_prev = ias;
         self.ap.ias_rate += (rate - self.ap.ias_rate) * m::min2(1.0, h / 0.6);
         // (a fighter on one engine at the slow end of its speeds: the live one's afterburner too, 1..2)
-        let slow = m::min2(spd, ias) < crate::js::or(self.v_speeds.vapp, 0.0) + 8.0;
-        let p_max_t = p.athr_max + if self.fx.thrust_yaw_comp && self.pp.has_ab && slow { 1.0 } else { 0.0 };
+        let one = self.fx.thrust_yaw_comp && self.pp.has_ab && !self.all_out();
+        let p_max_t = p.athr_max + if one { clamp((crate::js::or(self.v_speeds.vapp, 0.0) + 12.0 - m::min2(spd, ias)) / 4.0, 0.0, 1.0) } else { 0.0 };
         if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
         else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
         else {

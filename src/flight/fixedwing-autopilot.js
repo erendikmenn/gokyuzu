@@ -324,7 +324,7 @@ export function createAutopilot(m) {
     A.on = true; A.athr = true;
     A.altitude = Math.round(m.altitude / (100 * FT)) * 100 * FT;
     A.heading = wrap360(m.heading);
-    A.speed = Math.max(m.ias, m.vSpeeds.vls || 0);     // engaged while slow (e.g. to silence a disconnect alert): at least VLS
+    A.speed = Math.max(m.ias, (m.vSpeeds.vls || 0) + (fighter ? 5 * KT : 0));   // engaged while slow (e.g. to silence a disconnect alert): at least VLS; a fighter, which climbs with the speed it has over it, a little more
     st.athrI = m._leverPower();
     st.iasPrev = m.ias; st.iasRate = 0;
     st.tas = m.ad.V; st.v = m.ad.ias; st.vRate = 0;
@@ -643,7 +643,8 @@ export function createAutopilot(m) {
     st.iasRate += (rate - st.iasRate) * Math.min(1, h / 0.6);
     // a fighter on one engine at the slow end of its speeds has the live one's afterburner too (1..2): at full dry power the F-4 with its gear and
     // flaps down does not fly level, and sank into the ground 3-5 km before the runway with the autopilot on
-    const pMaxT = (P.athrMax ?? 1) + (m.fx.thrustYawComp && m.pp.hasAB && Math.min(spd, ias) < (m.vSpeeds.vapp || 0) + 8 ? 1 : 0);
+    // (given little by little: all at once at one speed it lit and went out every 2 s wherever the dry power does not hold the selected speed)
+    const pMaxT = (P.athrMax ?? 1) + (m.fx.thrustYawComp && m.pp.hasAB && m.pp.engines.some((e) => !e.out) ? clamp(((m.vSpeeds.vapp || 0) + 12 - Math.min(spd, ias)) / 4, 0, 1) : 0);
     if (st.retard) { out.power = 0; st.athrI = 0; }
     else if (!A.athr) { out.power = null; st.athrI = m._leverPower(); }   // manual thrust (fighter route, lever moved)
     else {

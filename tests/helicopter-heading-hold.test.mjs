@@ -65,4 +65,21 @@ for (const [name, make] of Object.entries(MODELS)) for (const speed of [24, 30, 
   const left = m.heading; let far = 0; run(40, () => { far = Math.max(far, v * off(m.heading, left)); }); const past = far - Math.max(0, v * off(m.heading, left)); n++;
   assert.ok(!m.crashed && past < 4, `${name}, ${speed} m/s, the pedal ${v} for ${s} s${hold ? ', the hold on' : ''}: ${past.toFixed(0)}° past the heading it comes back to`);
 }
+// with the flight assist, in any wind, a flight nobody touches goes straight, and so it does after a bank or a pedal turn: levelled towards 0° and not
+// towards the bank that flies straight (about -3°), the helicopter could go on turning by 0.7° a second (src/flight/assist.js)
+for (const [name, make] of Object.entries(MODELS)) for (const kt of [95, 105, 115, 125, 130, 135, 145]) for (const wind of [null, 0, 90, 180, 270]) for (const [axis, v, s] of [['yaw', 0, 0], ['roll', 1, 1], ['roll', -1, 1], ['roll', 1, 3], ['yaw', 1, 2], ['yaw', -1, 2]]) {
+  const m = make(), pilot = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; if (wind !== null) m.setWeather({ windFromDeg: wind, windKt: 20, gustKt: 0, turbulence: 0, seed: 3, oatDevC: 0 });
+  m.reset({ x: 0, z: 0, heading: 1, altitude: 1000, speed: kt * 0.514444 }, world); m.setAssist(true); pilot.throttle = m.pendingThrottle ?? m.throttle;
+  const run = (t) => { for (let k = Math.round(t * 60); k > 0; k--) m.step(1 / 60, pilot, world); };
+  run(5); pilot[axis] = v; run(s); pilot[axis] = 0; run(40); const h = m.heading; run(10); n++;
+  const rate = off(m.heading, h) / 10;
+  assert.ok(!m.crashed && Math.abs(rate) < 0.3, `${name} with the assist, ${kt} kt, ${wind === null ? 'no wind' : `20 kt from ${wind}°`}, ${s ? `${axis} ${v} for ${s} s` : 'untouched'}: still turning ${rate.toFixed(2)}°/s with ${m.roll.toFixed(1)}° of bank`);
+}
+// … and in the hover level is the hover's own bank, whatever was learned at speed: with 6° of a cross wind left in it the helicopter slid off at 12 kt
+for (const learned of [-6, -4, 4, 6]) {
+  const m = createHelicopterModel(spec, {}), pilot = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; m.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, world); m.setAssist(true); pilot.throttle = m.pendingThrottle ?? m.throttle;
+  m.step(1 / 60, pilot, world); m.afcs.phTrimF = m.afcs.hoverTrim.phi + learned * Math.PI / 180; let fast = 0; n++;
+  for (let k = 0; k < 60 * 60; k++) { m.step(1 / 60, pilot, world); fast = Math.max(fast, Math.hypot(m.velocity.x, m.velocity.z)); }
+  assert.ok(!m.crashed && fast < 1, `in the hover, ${learned}° learned at speed: slides off at ${(fast / 0.514444).toFixed(1)} kt`);
+}
 console.log(`PASS the helicopter keeps its heading once it is level, and the pilot's bank when there is one (${n} flights, ${Object.keys(MODELS).join(' and ')})`);
