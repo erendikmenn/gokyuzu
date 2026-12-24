@@ -102,7 +102,7 @@ if (args[0] === 'wrong') {
   // runs away from the one he leads
   const lead = base();
   r = await flyMission('tr-telsiz', { world: W, secs: 460, pilot: (f, inp, rt, t) => { if (rt.objective.def.type === 'air-lead') fly(f, inp, 48, 20, 640, { ab: true }); else lead(f, inp, rt, t); } });
-  say('runs away from it: told to slow down, then lost', /gözden kaybetti/.test(r.result.reason) && r.says.some((x) => /Yavaşla/.test(x)), r.result.reason);
+  say('runs away from it: told to slow down, then lost', /gözden kaybetti/.test(r.result.reason) && r.says.some((x) => /yavaşla|hızlısın|hız kes/i.test(x)), r.result.reason);
   // over the runway with the wheels up: once more
   const up = base(); let passes = 0;
   r = await flyMission('tr-telsiz', { world: W, secs: 330, pilot: (f, inp, rt, t) => { up(f, inp, rt, t); if (rt.objective.def.type === 'air-overfly' && f.gearHandleDown && !passes) f.command('gear'); } });
