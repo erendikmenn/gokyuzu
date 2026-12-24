@@ -5,6 +5,7 @@
 // streaks that run out from there; the others are the spray standing on the ring.
 import * as THREE from 'three';
 import { aerialParams } from '../../world-sf/environment-atmosphere.js';
+import { openWater } from '../../flight/open-water.js';
 
 const VS = /* glsl */`
   #include <common>
@@ -94,7 +95,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  *  counts as paved (a runway within APRON metres, a building within STREET). */
 const APRON = 280, STREET = 45, AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
 export function groundKind(world, x, z, ground = 0) {
-  if (world.isWater && world.isWater(x, z)) return 'water';
+  if (openWater(world, x, z, ground)) return 'water';
   if (world.snowAt && world.snowAt(x, z, ground)) return 'snow';      // (a mission with its own snow line says where it lies)
   const runway = (px, pz) => !!world.isOnRunway && world.isOnRunway(px, pz);
   if (runway(x, z)) return 'paved';

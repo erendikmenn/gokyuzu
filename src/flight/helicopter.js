@@ -28,6 +28,7 @@ import {
 } from './helicopter-aero.js';
 import { AFCS } from './helicopter-afcs.js';
 import { createLnav } from '../nav/lnav.js';
+import { openWater } from './open-water.js';
 import { FailureManager } from './failures.js';
 import { createAssist } from './assist.js';
 import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, airStart, airAdvance } from './weather.js';
@@ -974,7 +975,7 @@ export class HelicopterModel {
   /** Supporting surface under (x, z) for a point at height y: terrain/water, or an obstacle roof/deck the point is on or above. */
   _surfaceAt(world, x, z, y) {
     let h = this._groundAt(world, x, z);
-    this._surfKind = world && world.isWater && world.isWater(x, z) ? 'water' : 'ground';   // (a lake as well as the sea)
+    this._surfKind = openWater(world, x, z, h) ? 'water' : 'ground';   // (a lake as well as the sea)
     if (world && world.getObstacleHeight) {
       const o = world.getObstacleHeight(x, z);
       if (Number.isFinite(o) && o > h && y >= o - 1.2) { h = o; this._surfKind = 'obstacle'; }
