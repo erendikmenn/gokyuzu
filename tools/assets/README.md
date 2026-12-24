@@ -88,6 +88,7 @@ ground textures) points at that map's pack files (one download, one cache entry 
 node tools/assets/packs.mjs              # water depth, atlas, tree models, thinned tree tiles, airport ground (both maps)
 node tools/assets/city-walls.mjs                      # San Francisco's far blocks: walls that stand inside out turned (nothing left to do in tiles built after 24 Dec 2026)
 node tools/assets/city-leftovers.mjs --map sf --check   # old blocks that still stand where a tower or landmark model took their place (sf, ist, tr); without --check they are taken out
+python3 tools/assets/city_install.py <repo> --set <folder> --dry   # does a set of repaired tiles fit this assets folder? without --dry it is put in: all of it or nothing, never through a link (exit 1)
 node tools/assets/city_meshopt.mjs --map sf --verify   # San Francisco city tiles Draco → meshopt (3513 tiles, ~1.5 min)
 node tools/assets/packs.mjs --check      # exit 1 when a pack's sources changed since it was written
 node tests/packs.test.mjs                # structure, sizes, tree subsets, meshopt tile coverage
