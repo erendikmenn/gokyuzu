@@ -798,7 +798,8 @@ class FixedWingAssist {
     if (!dead && (a.stage === 'in' || a.stage === 'final' && g.along > gateMin) && g.along < HIGH.near && this._tooMuch(g, R, gsp, gateMin) > HIGH.from) { a.stage = 'out'; a.high = true; }
     let trackCmd;
     if (a.stage === 'final') {
-      const vLatDes = clamp(-g.lateral / (dead ? 11 : 22), -gsp * 0.5, gsp * 0.5);
+      // (joined 5 or 6 km out the last metres beside the centreline take most of what is left: with 22 s the wheels came down up to 12 m beside it)
+      const vLatDes = clamp(-g.lateral / (dead ? 11 : 14), -gsp * 0.5, gsp * 0.5);
       trackCmd = rw.course + Math.asin(clamp(vLatDes / gsp, -0.5, 0.5));
       if (dead) trackCmd += this._glideWeave(g);
     } else if (dead) trackCmd = track + a.turn;
