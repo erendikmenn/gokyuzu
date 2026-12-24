@@ -403,6 +403,11 @@ export function createHUD(container) {
   let pauseCode = 'KeyP', helpCode = 'F1';
   resumeBtn.addEventListener('click', () => pressKey(pauseCode));
   helpBtn.addEventListener('click', () => pressKey(helpCode));
+  // Esc and a click beside the card close the help, as every other window: over the pause screen ("Kontroller") Esc went on with the flight and
+  // left the card in front of it (the first listener of the page on this key: not for the pause, a duel's way out or the map)
+  const helpShown = () => help.classList.contains('show');
+  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !helpShown()) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) pressKey(helpCode); }, true);
+  help.addEventListener('click', (e) => { if (e.target === help && helpShown()) pressKey(helpCode); });
   menuBtn.addEventListener('click', goToMenu);
   setBtn.addEventListener('click', () => openSettings(root));
   credLink.addEventListener('click', () => openCredits(root, activeMap()));
@@ -1531,7 +1536,7 @@ export function createHUD(container) {
     keyChips(mouse, touchInsets ? 'Dokunmatik' : 'Fare');
     el('span', 'gkh-hl', mouse, touchInsets ? 'Ekranın ortasında sürükle: etrafa bak / döndür · İki parmak: yakınlaştır · Çift dokun: ortala'
       : 'Sürükle: kokpitte etrafa bak, dış kamerada döndür · Tekerlek: yakınlaştır · Çift tık: ortala');
-    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için F1 veya ?');
+    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için Esc veya F1');
     // mirror keys for the pause buttons
     const find = (re) => list.find((b) => re.test(String(b.label || '')));
     const pb = find(/duraklat/i), hb = find(/yardım|kontrol/i);
@@ -1796,7 +1801,6 @@ export function createHUD(container) {
       root.classList.toggle('gkh-touch', !!touchInsets);
       if (first && touchInsets) {
         pbtns.insertBefore(restartBtn, menuBtn);
-        help.addEventListener('click', (e) => { if (e.target === help && help.classList.contains('show')) pressKey(helpCode); });
         helpBindings = null;
       }
       layout();

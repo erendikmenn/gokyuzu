@@ -1,13 +1,13 @@
 // The whole page, played: src/app/main.js with everything it starts (menu, aircraft, world, displays, sound) on a made-up browser
 // (tests/small-page.mjs). A start and a flight with every aircraft, a player who presses anything, the menu, a mission, a lost connection,
-// a lost picture and the flight that comes back. Nothing may fail, no number may be broken, no "NaN" or "undefined" may be on the screen.
+// a lost picture and the flight that comes back, the same flight again with R. Nothing may fail, no number may be broken, no "NaN" or "undefined" may be on the screen.
 //   node tests/page.test.mjs [case]        a case: fly:f16:sf, anything:7 (seed; :120 = seconds; :gg-under = in a mission), fingers:7 (a phone), choices:7 (the menu), mission:gg-under …
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
 const PLANES = ['f16', 'f22', 'a320neo', 'b737', 'nf5', 'uh60', 'kaan', 'f35', 'f4'], MAPS = ['sf', 'ist', 'tr'];
-const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'anything:5:45:gg-under', 'fingers:1', 'fingers:2', 'fingers:3', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
+const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'anything:5:45:gg-under', 'again:f16:sf', 'again:uh60:ist', 'fingers:1', 'fingers:2', 'fingers:3', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
 const which = process.argv[2];
 if (!which) { // each in its own process: the modules of a page live as long as it does
   const left = [...CASES]; let failed = 0;
@@ -79,6 +79,13 @@ if (kind === 'fly') {
   page.key('KeyP'); await page.fly(0.2); assert.equal(g.paused, true, 'P stops it');
   const stood = at(page); await page.fly(1); assert.equal(far(stood, at(page)), 0, 'and it stands');
   page.key('KeyP'); await page.fly(1); assert.equal(g.paused, false); look(page, 'going on');
+  // the help card: Esc and a click beside it close the card and nothing else, in the flight and over the pause screen
+  for (const held of [false, true]) for (const way of ['Escape', 'click']) {
+    if (held) { page.key('KeyP'); await page.fly(0.2); page.find('Kontroller').click(); } else page.key('F1'); await page.fly(0.2);
+    assert.ok(g.helpVisible, 'the help is open'); if (way === 'click') page.document.body.querySelectorAll('.gkh-help')[0].click(); else page.key('Escape'); await page.fly(0.2);
+    assert.deepEqual([g.helpVisible, g.paused], [false, held], `the help ${held ? 'over the pause screen' : 'in the flight'}, ${way}: [open, paused]`);
+    if (held) { page.key('Escape'); await page.fly(0.2); assert.equal(g.paused, false, 'the next Esc goes on with the flight'); }
+  }
   assert.equal(page.left.length, 0, 'nobody left');
   pass(`${air ? 'in the air' : 'from the ground'}, ${far(from, at(page)).toFixed(0)} m`);
 }
@@ -117,6 +124,24 @@ if (kind === 'anything') {
     }
   } catch (e) { console.log(`seed ${s0}, ${id} over ${map}${extra}, the last steps: ${did.slice(-14).join(' | ')}`); throw e; }
   pass(`${c || `${id} over ${map}`}${extra}, ${did.length} steps${c ? `, ${page.game.mission.phase}` : ''}${page.left.length ? `, left with ${did.at(-1)}` : ''}`);
+}
+
+if (kind === 'again') {
+  // whatever was done in a flight, R gives the aircraft and the controls of a flight nobody has touched (the lights and doors stay as they were left)
+  const page = await start(`map=${b}&aircraft=${a}`, { files: await glb(a), store: seen }), g = page.game, { patchSettings } = await import('../src/core/settings.js');
+  let seed = 7; const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, pick = (l) => l[Math.floor(rnd() * l.length)];
+  const OWN = /^flight\.(sys\.lightsOn|lights\.|doors$|_visual\.(canopy|time)|_time$|_stepCount|_emergAt|_decel|_abWas|_warnTimer|_runwayTimer|_govI|autopilot\.(altitude|heading|speed)$)|synced/;   // the clock, what only counts while it is on
+  const flat = (o, at, out, d = 0) => { for (const [k, v] of Object.entries(o || {})) { if (OWN.test(`${at}.${k}`)) continue; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[`${at}.${k}`] = v; else if (v && d < 1 && Object.getPrototypeOf(v) === Object.prototype) flat(v, `${at}.${k}`, out, d + 1); } return out; };
+  const again = async () => { for (let k = 0; k < 6 && (g.paused || g.helpVisible || page.document.body.querySelectorAll('.gkp').length); k++) { page.key('Escape'); await page.fly(0.5); } assert.equal(g.paused, false, 'Esc leads back to the flight');
+    patchSettings({ assist: true, invertPitch: false, muted: false, hudMode: null }); await page.fly(0.3); page.key('KeyR'); await page.fly(4); return flat(g.flight, 'flight', flat(g.input, 'input', {})); };
+  await page.fly(1); await again(); const fresh = await again(), HELD = ['KeyS', 'KeyW', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'KeyZ', 'KeyX', 'KeyB', 'Space'], did = [];
+  const KEYS = [...'CFGHIJKLMNOTUVY'].map((k) => `Key${k}`).concat([...'0123456789'].map((k) => `Digit${k}`), ['F1', 'F2', 'Comma', 'Period', 'Enter', 'Escape', 'KeyP']);
+  for (let n = 0; n < 4; n++) {
+    did.length = 0; for (let k = 0; k < 30; k++) { const hold = rnd() < 0.5, c = pick(hold ? HELD : KEYS); did.push(c); if (hold) page.key(c, 'down'); else page.key(c); await page.fly(0.3 + 2 * rnd()); if (hold) page.key(c, 'up'); }
+    const now = await again(); look(page, 'R');
+    for (const [k, v] of Object.entries(fresh)) assert.ok(Object.is(now[k], v) || typeof v === 'number' && Math.abs(now[k] - v) <= 0.02 * Math.max(1, Math.abs(v)), `${a}, after ${did.join(' ')} and R: ${k} is ${now[k]}, in a flight nobody touched ${v}`);
+  }
+  pass(`four times 30 things done, then R: ${Object.keys(fresh).length} values as in a flight nobody touched`);
 }
 
 if (kind === 'fingers') {
