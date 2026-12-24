@@ -475,7 +475,12 @@
     const secs = fr.length ? (fr[fr.length - 1].t - fr[0].t + fr[0].dt) / 1000 : 0;
     const lts = P.longTasks.slice(P.markLT || 0);
     const r = window.__game && window.__game.renderer;
+    // Every callback of the display is a frame above, drawn or not: a flight held at 30 or 60 on a fast display counts the display there.
+    // `drawn`: the pictures alone, with the time from one to the next.
+    const at = fr.filter((f) => f.drawn).map((f) => f.t), gaps = at.slice(1).map((t, i) => t - at[i]), pac = window.__game && window.__game.pacing;
     return {
+      drawn: gaps.length ? { fps: r2(1000 / mean(gaps)), p50: r2(pct(gaps, 0.5)), p95: r2(pct(gaps, 0.95)), p99: r2(pct(gaps, 0.99)), max: r2(Math.max(...gaps)),
+        over33: gaps.filter((d) => d > 33.4).length, over50: gaps.filter((d) => d > 50).length, over100: gaps.filter((d) => d > 100).length, cap: pac ? pac.cap : null, locked30: pac ? pac.locked30 : null } : null,
       frames: fr.length, secs: r2(secs), fps: r2(fr.length / Math.max(secs, 1e-3)),
       frameMs: { mean: r2(mean(dts)), p50: r2(pct(dts, 0.5)), p95: r2(pct(dts, 0.95)), p99: r2(pct(dts, 0.99)), max: r2(Math.max(0, ...dts)) },
       cpuMs: { mean: r2(mean(cpu)), p50: r2(pct(cpu, 0.5)), p95: r2(pct(cpu, 0.95)), p99: r2(pct(cpu, 0.99)), max: r2(Math.max(0, ...cpu)) },
