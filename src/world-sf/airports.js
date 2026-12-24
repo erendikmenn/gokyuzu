@@ -285,6 +285,9 @@ export async function createAirports(ctx) {
     }
     timing.first = performance.now() - timing.t0;
   })();
+  // A field whose two files are of different releases (airport-pack.js matched) is asked for again for some minutes, not for the whole
+  // flight: unlike with a lost connection every try downloads its arrays (megabytes) from the beginning.
+  const MIXED_TRIES = 8, mixed = {};
   async function loadField(a) {
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
@@ -300,7 +303,7 @@ export async function createAirports(ctx) {
       return retry;
     } catch (e) {
       reportLoadFailure('airports', a.icao, e);
-      return isNetworkError(e) || !!e?.mixed;   // (mixed: airport-pack.js matched)
+      return isNetworkError(e) || (!!e?.mixed && (mixed[a.icao] = (mixed[a.icao] || 0) + 1) < MIXED_TRIES);
     }
   }
 
