@@ -614,7 +614,15 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, request);
         }
 
-        let bank_max = p.bank_max * DEG;
+        // (a fighter below its approach speed, and near the ground: see fixedwing-autopilot.js)
+        let mut bank_max = p.bank_max * DEG;
+        if fighter {
+            let q_s = self.ias / crate::js::or(self.v_speeds.vs1g, 1.0);
+            let q_a = self.ias / crate::js::or(self.v_speeds.vapp, 1.0);
+            let n_hold = 0.85 * q_s * q_s;
+            let n_turn = m::max2(n_hold, 1.6 * q_a * q_a);
+            bank_max = m::min2(bank_max, m::acos(1.0 / clamp(n_turn + (n_hold - n_turn) * clamp((420.0 - self.agl) / 150.0, 0.0, 1.0), 1.06, 2.0)));
+        }
         let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
         // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
         let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
@@ -653,6 +661,7 @@ impl FixedWing {
                 if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
                 // (a fighter climbs with the speed it has to spare, see fixedwing-autopilot.js)
                 if vs > 0.0 && fighter { vs = m::min2(vs, m::max2(0.0, (self.ias - crate::js::or(self.v_speeds.vls, 0.0) + 1.0) * 4.0)); }
+                if vs > 0.0 && fighter { vs = m::min2(vs, v * m::sin(m::max2(2.0 * DEG, 24.0 * DEG - ad.alpha))); }   // (the nose under 24°)
                 if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
                 let nav = &self.lnav.out;

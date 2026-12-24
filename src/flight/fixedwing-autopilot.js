@@ -555,7 +555,13 @@ export function createAutopilot(m) {
     }
 
     // ---- lateral: heading → bank → roll rate
-    const bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
+    // (a fighter below its approach speed turns wider: in a 45° bank it sinks, pulls into the angle-of-attack limit and the autopilot lets go.
+    // Near the ground no steeper than its wing holds up without sinking at all: the F-4 on one engine turned into the ground)
+    let bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
+    if (fighter) {
+      const qS = m.ias / (m.vSpeeds.vs1g || 1), qA = m.ias / (m.vSpeeds.vapp || 1), nHold = 0.85 * qS * qS, nTurn = Math.max(nHold, 1.6 * qA * qA);
+      bankMax = Math.min(bankMax, Math.acos(1 / clamp(nTurn + (nHold - nTurn) * clamp((420 - m.agl) / 150, 0, 1), 1.06, 2)));
+    }
     const hdgErr = wrap180((hdgCmd - ad.psi) / DEG) * DEG;
     // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
     const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
@@ -588,6 +594,7 @@ export function createAutopilot(m) {
       if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
       // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
       if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°: at 30° the autopilot lets go)
       if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion
