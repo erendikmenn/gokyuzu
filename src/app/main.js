@@ -11,6 +11,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
+import { createFirstDraw } from '../core/first-draw.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -181,6 +182,8 @@ const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
 if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
+// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before)
+const firstDraw = depthTarget && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame() }) : null;
 scene.add(camera);
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -835,7 +838,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   };
   // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once)
   if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
-    attachWhenReady(rig, cockpitScene, { attach, setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => compileInScene(cockpitScene), warm: () => state.world?.warm?.(cockpitScene, 'now'),
+    attachWhenReady(rig, cockpitScene, { attach, setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => compileInScene(cockpitScene), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
       view: () => cameraRig.view, current: () => state.rig === rig, shown: () => { if (cameraRig.view === 'cockpit') displaysStale = true; }, wait: sleep });
     return;
   }
@@ -844,8 +847,16 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   // Compile only the new deck after its rig has set shadow flags. Skip the
   // redundant walk when the first cockpit frame has already compiled it.
   afterFrames(2, () => {
-    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {});
+    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {}).then(() => drawDeckAhead(rig, cockpitScene));
   });
+}
+/** A cockpit that nobody has looked into yet is drawn once unseen, when the first seconds of the flight are over and its pictures are on the card. */
+async function drawDeckAhead(rig, cockpitScene) {
+  const wanted = () => state.rig === rig && !state.halted && cameraRig.view !== 'cockpit';
+  if (!firstDraw) return;
+  while (!state.readyAt || performance.now() - state.readyAt < 3000 || state.upgrade || state.deckStrips?.left) { if (!wanted()) return; await sleep(500); }
+  await state.world?.warm?.(cockpitScene, true);
+  if (wanted()) await firstDraw.draw(cockpitScene, wanted);
 }
 /** Local transforms, visibility and screen UVs of a freshly loaded cockpit, to give a second rig the same starting point. */
 function snapshotNodes(root) {
@@ -921,7 +932,7 @@ function stepUpgrade(up) {
     up.textures = textureStrips(renderer, texturesIn(up.rig.object));
     // (five minutes at most: until then the simple aircraft flies, and what is not linked by then the first draw waits for)
     compileAircraftViews(up.rig, () => inTime(compileAll(renderer, up.rig.object, camera, scene), 300000))
-      .then(() => state.world?.warm?.(up.rig.object)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
+      .then(() => state.world?.warm?.(up.rig.object)).then(() => firstDraw?.draw(up.rig.object, () => state.upgrade === up)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else up.textures.step();   // (a large one in strips over several frames)
 }
 function swapAircraft(up) {
