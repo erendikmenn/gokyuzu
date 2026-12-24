@@ -257,6 +257,7 @@ class Stay extends Step {
 /** The way home: turned towards the base the flight is done. land: over the field, or, who wants to, on the ground there. */
 class Home extends Step {
   get noLanding() { return false; }
+  get lands() { return !!this.def.land; }
   begin() { this.on = 0; this.clear = false; this.near = Infinity; this.tell = 0; }
   fly(s) {
     const h = this.air.home, d = this.def, dx = h.x - s.x, dz = h.z - s.z, away = Math.hypot(dx, dz), f = this.air.flight();
@@ -377,6 +378,7 @@ class Duty extends Step {
   }
   onLanding(...a) { this.cur.onLanding(...a); }
   get noLanding() { return !this.cur || this.cur.noLanding; }
+  get lands() { return !!this.cur?.lands; }
 }
 
 export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-climb': Climb, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-stay': Stay, 'air-home': Home, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };
