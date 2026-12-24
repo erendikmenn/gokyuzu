@@ -210,7 +210,7 @@ const FAILURE_RULES = [
   },
 ];
 
-// id, topic, tone, after (s the condition must hold), cooldown (s), cap (per session), once (per browser), cond(c), text(k, c)
+// id, topic, tone, after (s the condition must hold), cooldown (s), cap (per session; anew: per start), once (per browser), cond(c), text(k, c)
 export const RULES = [   // (exported for the tests)
   ...FAILURE_RULES,
   {
@@ -239,12 +239,13 @@ export const RULES = [   // (exported for the tests)
   },
   {
     // helicopter flown by hand: a turn and a slow-down both cost lift, and with the lever left where it was it sinks into the water a minute later (most players' end in the
-    // Kız Kulesi and Alcatraz missions). Told while there is still height for it: a fast sink at a low speed anywhere (down a valley at 80 kt it is meant), a slow one only where the mission wants him to stay above a height
-    id: 'sink', topic: 'throttle', tone: 'warn', after: 0.5, cooldown: 12, cap: 6,
+    // Kız Kulesi and Alcatraz missions). Told while there is still height for it: a fast sink at a low speed anywhere (down a valley at 80 kt it is meant), a slow one only where the mission wants him to stay above a height,
+    // six seconds before it is reached (flown well at 40 to 55 m round the tower it is not said all the time)
+    id: 'sink', topic: 'throttle', tone: 'warn', after: 0.5, cooldown: 12, cap: 6, anew: true,
     cond: (c) => {
       const f = c.f, vs = f.verticalSpeed, w = warn(c);
-      if (c.cat !== 'helicopter' || f.onGround || c.ap || c.assistOn || f.agl < 3 || w.lowRotor || w.tailRotor || allEnginesOut(c)) return false;
-      return (vs < -5 && c.kt < 35 && f.agl < -vs * 12) || (c.floor != null && vs < -0.7 && f.agl < c.floor + 25);
+      if (c.cat !== 'helicopter' || f.onGround || c.ap || c.assistOn || f.agl < (c.lever > 0.85 ? 20 : 3) || w.lowRotor || w.tailRotor || allEnginesOut(c)) return false;
+      return (vs < -5 && c.kt < 35 && f.agl < -vs * 12) || (c.floor != null && vs < -0.7 && f.agl < c.floor + Math.min(25, -vs * 6));
     },
     text: (k, c) => (c.lever > 0.85 ? `Hızla alçalıyorsun: burnu indir ve hızlan, ${k.hold('pitchDown')}.`   // (the lever is up already: only speed helps)
       : `${c.f.verticalSpeed < -5 ? 'Hızla alçalıyorsun' : 'Alçalıyorsun'}: kolektifi artır, ${k.hold('thrUp')}.`),
@@ -381,7 +382,7 @@ export function createHints(parent, { busy = () => false } = {}) {
     begin() { for (const s of st) { s.t = 0; } },
     setEnabled(on) { enabled = !!on; if (!enabled) hide(true); },
     reset() {
-      for (const s of st) s.t = 0;
+      for (const s of st) { s.t = 0; if (s.r.anew) s.count = 0; }   // (anew: `cap` counts from every start again, not over the whole session)
       flags.ctrl = false; flags.ktRate = 0; flags.apd = false; prevKt = null; takeoffAt = null;
       hide(true); showT = 0;
     },
