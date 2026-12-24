@@ -247,6 +247,9 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   run(5, true); const there = rig.y; run(8, false);
   check('it turns there gently and comes back', there * D < -25 && rig.y === 0 && most * 60 < 1.11, `${(there * D).toFixed(0)}°, ${(most * 60).toFixed(2)} rad/s`);
   g.on(c); rig.mode = 'tower'; run(2, true); check('not in the other views', rig.y === 0); rig.mode = 'chase'; run(1, true); g.clear(); check('a new attempt looks ahead', rig.y === 0);
+  // (heading 090: far behind the right wing) from the seat no further round than the glass goes; the camera behind us may
+  c.pos.set(-90, 0, 90); const far = (mode) => { rig.mode = mode; g.clear(); for (let i = 0; i < 480; i++) { g.on(c, true); g.update(1 / 60, p); } return rig.y * D; };
+  const seat = far('cockpit'), outside = far('chase'); check('the seat: never into the canopy frame', seat < -70 && seat > -75.5 && outside < seat - 2, `${seat.toFixed(0)}°, from outside ${outside.toFixed(0)}°`);
 }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

@@ -97,8 +97,9 @@ export function keySet(device, category = 'airliner') {
   return SETS.get(key);
 }
 
-/** The 5–6 essential controls per aircraft category for the opening key card: [chip labels, Turkish caption]. */
-export function essentialKeys(category, device) {
+/** The 5–6 essential controls per aircraft category for the opening key card: [chip labels, Turkish caption].
+ *  rudder: the flight needs it (a crosswind landing); on touch there is none in the air. */
+export function essentialKeys(category, device, { rudder = false } = {}) {
   const k = keySet(device, category), l = k.label;
   if (category === 'helicopter') {
     return [[l('thr'), 'Kolektif ↑ ↓'], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
@@ -108,6 +109,6 @@ export function essentialKeys(category, device) {
     return [[l('thr'), k.touch ? 'Gaz · MIL’i geçince art yakıcı' : k.pad ? 'Gaz · 2. çekiş: art yakıcı' : 'Gaz · 2. basış: art yakıcı'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'],
       [l('gear'), 'İniş takımı'], [l('speedbrake'), 'Hava freni'], [l('camera'), 'Kamera']];
   }
-  return [[l('thr'), k.touch ? 'Gaz · IDLE altı: ters itki' : 'Gaz ↑ / ↓'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'],
+  return [[l('thr'), k.touch ? 'Gaz · IDLE altı: ters itki' : 'Gaz ↑ / ↓'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'], ...(rudder && !k.touch ? [[l('yaw'), 'Dümen']] : []),
     [l('gear'), 'İniş takımı'], [l('flaps'), 'Flap ↓ / ↑'], [l('autopilot'), 'Otopilot']];
 }

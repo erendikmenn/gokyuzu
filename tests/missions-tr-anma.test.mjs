@@ -47,6 +47,10 @@ await part('kurallar', () => {
     o = make('pass', band); const said = fly(o, how); check(`pass: ${why}: no failure, a word, and it can be flown again`, o.status === 'active' && said.length === 1 && said[0].includes(word), said.join());
     fly(o); check(`pass: … and the second time is right (${why})`, o.status === 'done');
   }
+  for (const [rotor, how, after] of [[false, 'kanatları düzelt', 'Kanatlar yatıktı'], [true, 'yatışı azalt', 'Yatık geçtin']]) {
+    o = make('pass', { ...band, rotor }); let on = ''; const said = fly(o, { roll: (s) => { if (s.z > 200 && s.z < 1200) on = o.progress; return 40; } });
+    check(`pass, banked: ${rotor ? 'a helicopter has no wings to level' : 'what to do, not what it is'}`, on === how && said[0].startsWith(after), `${on} · ${said.join()}`);
+  }
   o = make('pass', { ...band, due: 40 }); let said = fly(o); check('pass on time: 20 s early is early', o.status === 'active' && said[0].startsWith('Erken'));
   o = make('pass', { ...band, due: 20 }); fly(o); check('pass on time: to the second', o.status === 'done' && Math.abs(o.time - 20) < 0.3 && o.progress === 'vaktinde', `${o.time} ${o.progress}`);
   o = make('pass', { ...band, due: 10 }); fly(o); check('pass on time: late still counts (the two minutes of silence)', o.status === 'done');
@@ -69,6 +73,9 @@ const { clamp, KT } = await import('../src/missions/util.js');
 {
   const { MISSIONS } = await import('../src/missions/tr/remember.js');
   check('no flares on any commemorative flight, scored or not', MISSIONS.length === 15 && MISSIONS.every((m) => buildMission(m.id).noFlares));
+  const built = MISSIONS.map((m) => buildMission(m.id)), long = built.map((m) => m.short || m.title).filter((t) => t.length > 22);
+  check('the name on the strip fits (22 letters)', !long.length, long.join());
+  check('a number and its unit stay on one line', built.every((m) => !/\d km/.test(m.brief)) && built.some((m) => /\d\u00a0km/.test(m.brief)));
 }
 const HANDS = { good: {}, beginner: { lag: 0.9, weave: 220, drift: 40, land: { lag: 0.7, off: -4, weave: 40, feet: false } } };   // (very late, coarse, far off the line and off the speed)
 const PILOTS = createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine });

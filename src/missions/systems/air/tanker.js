@@ -35,6 +35,8 @@ export async function createTanker(o) {
     call() { if (!r.active) r.toggle(); },
     /** What calls it by hand: the key, or the button on a touch screen. */
     get key() { return typeof document !== 'undefined' && document.documentElement?.classList?.contains('gk-touch') ? 'İKMAL' : 'F2'; },
+    /** How the virtual pilot gets the controls back: the panel's key, or its button on a touch screen. */
+    get auto() { return this.key === 'F2' ? "F3'e bas: ikmali otomatik pilot yapar" : '“Otomatik”e dokun: ikmali o yapar'; },
     get trip() { return r.trip; },
     get active() { return r.active; },
     get full() { return full; },

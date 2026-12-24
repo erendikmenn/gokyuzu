@@ -24,6 +24,7 @@ const SYSTEMS = {
   rescue: { load: () => import('./rescue/index.js') },                            // fire, water drops, people to pick up
   show: { load: () => import('./show/index.js') },                                // display smoke figures, wing rock, on time
   snow: { load: () => import('./snow/index.js') },                                // falling snow
+  border: { load: () => import('./border/index.js') },                            // a word before the country's border
   sound: { load: () => import('./sound/index.js') },                              // siren, warning tones, the mask's breath
 };
 export const SYSTEM_IDS = Object.keys(SYSTEMS);

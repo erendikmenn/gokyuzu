@@ -118,10 +118,25 @@ assert.match(free.line, /İNİŞE GEÇ/); assert.doesNotMatch(air.line, /İNİŞ
     for (const def of cat.MISSIONS) { const b = cat.buildMission(def.id); if (b.aircraft === 'uh60') continue;
       seen[def.id] = b.objectives.map((o) => !!createObjective(o, { sys: {}, say() {}, score: {}, ends: [], bridges: cat.BRIDGES }, own).lands);
       b.objectives.forEach((o, i) => { if (seen[def.id][i] !== (GROUND.has(o.type) || (o.type === 'air-home' && !!o.land))) wrong.push(`${def.id} ${i}: ${o.type}`); }); } }
-  assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false], 'Nemrut has no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
+  assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false, false], 'Nemrut: past the statues, round the summit, no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
   const R = (await import('../src/missions/systems/rescue/objectives.js')).objectives, air = Object.entries(R).filter(([, C]) => 'aloft' in C.prototype).map(([k]) => k).sort().join();
   assert.equal(air, 'drop,fill,find,hoist', 'the rescue steps that are all in the air');
   assert.ok(seen['tr-kim'].at(-1) || !(await loadMissionCatalog('tr', read('data/tr/runways.json'))).buildMission('tr-kim').objectives.at(-1).land, 'home from an alarm');
 }
 console.log('PASS "İNİŞE GEÇ" only where there is something to land for, or trouble');
+
+/** Is he told how to take off, five seconds after he stands on the runway in this step? */
+async function told(objective) {
+  const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [], [e, b] = world.runways.airports.find((a) => a.icao === 'LTFM').runways[0].ends, L = Math.hypot(b.x - e.x, b.z - e.z), dx = (b.x - e.x) / L, dz = (b.z - e.z) / L;
+  m.reset({ x: e.x + 200 * dx, z: e.z + 200 * dz, heading: Math.atan2(dx, -dz), speed: 0 }, world, { gearDown: true, flapIndex: 1 });
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1 }, setThrottle(v) { input.state.throttle = v; } };
+  globalThis.__game = { mission: { mission: { id: 'x' }, objective, phase: 'run' } };
+  const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+  hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
+  for (let i = 0; i < 300; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
+  globalThis.__game = null;
+  return find({ children: layers.length ? layers : page.document.body.children }, 'gka-cue')[0].classList.contains('on');
+}
+assert.ok(await told({}) && await told({ stay: false }) && !await told({ stay: true }), 'how to take off is told on the runway, but not to a pilot on alert before it rings');
+console.log('PASS on alert nobody is told to take off before the bell');
 process.exit(0);

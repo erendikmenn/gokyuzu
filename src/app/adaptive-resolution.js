@@ -91,3 +91,12 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     },
   };
 }
+
+/**
+ * A new size waits for the next drawing. A canvas that changes its size is empty: done after a frame was drawn (that is where step() judges),
+ * the frame the player gets to see was an empty one, once per change. set(v): remember it; flush(): right before drawing.
+ */
+export function beforeDrawing(apply) {
+  let next = null;
+  return { set(v) { next = v; }, flush() { if (next === null) return; const v = next; next = null; apply(v); } };
+}

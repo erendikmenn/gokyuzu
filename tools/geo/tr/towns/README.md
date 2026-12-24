@@ -31,6 +31,7 @@ Bridges are landmarks of their own: `bridges.py` (axis, ends, ground) and `blend
 | `uses.py` | most storeys of a building without a height that is no home: café, school, museum, a house in a park or a cemetery. **Estimated** |
 | `structures.py` | walls, castles (also those mapped as one plain building), low walls of excavated remains, travertine basins, stadiums, piers, tanks, chimneys, flyovers; theatres laid on the hillside |
 | `kit.py`, `monuments.py` | the shapes, drawn with the façade atlas straight into the city tiles: no extra draw call |
+| `figures.py`, `rock.py` | modelled shapes: the bronze figures of the statues (distance functions), the castle rock of Afyon (a height field) |
 | `facades.py`, `atlas.py` | façades of this map (stone, Ottoman, tower blocks, apartments) added to the shared atlas |
 
 Heights without a tag are estimates: homes by `storeys.py`, the usual storeys of an old quarter or a district where `towns.json` states
