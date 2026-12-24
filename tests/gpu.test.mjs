@@ -44,6 +44,11 @@ const cases = [
   ['RX 550', { ua: WIN, gpu: 'ANGLE (AMD, Radeon RX550/550 Series Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
   ['GeForce MX150', { ua: WIN, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce MX150 Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
   ['GTX 1050 Ti (Firefox name)', { ua: WIN_FF, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Ti Direct3D11 vs_5_0 ps_5_0), or similar' }, 'desktop/midrange'],
+  // the same chips under their laptop and workstation names
+  ...['AMD Radeon RX 560X', 'Radeon(TM) RX 560X Series', 'AMD Radeon RX 550X', 'AMD Radeon 540X', 'AMD Radeon 535', 'AMD Radeon(TM) 625', 'Radeon (TM) Pro WX 3100', 'NVIDIA GeForce GT 1010', 'NVIDIA Quadro P520', 'NVIDIA GeForce 840M']
+    .map((n) => [n, { ua: WIN, gpu: `ANGLE (${n.startsWith('NVIDIA') ? 'NVIDIA' : 'AMD'}, ${n} (0x000067EF) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/entry']),
+  ...['850M', '860M', '870M', '880M', '950M', '960M', '965M'].map((n) => [`GTX ${n}`, { ua: WIN, gpu: `ANGLE (NVIDIA, NVIDIA GeForce GTX ${n} (0x00001391) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/midrange']),
+  ...['NVIDIA GeForce GTX 970M', 'NVIDIA GeForce GTX 980M', 'NVIDIA GeForce GTX 1060', 'NVIDIA Quadro P5000', 'NVIDIA Quadro P5200', 'AMD Radeon RX 5600M', 'AMD Radeon RX 6550M', 'AMD Radeon Pro WX 7100'].map((n) => [`${n} stays high-class`, { ua: WIN, gpu: `ANGLE (X, ${n} (0x00001391) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/discrete']),
   ['Radeon R9 200', { ua: WIN, gpu: 'ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/midrange'],
   ['Arc A380', { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) Arc(TM) A380 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/midrange'],
   ['GTX 980 stays high-class', { ua: WIN, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],

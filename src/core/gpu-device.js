@@ -11,10 +11,10 @@
 //   apple            Apple Silicon Mac (M-series; "Apple GPU" in Safari)
 //   apple-pro        M Pro / Max / Ultra (only visible outside Safari)
 //   discrete         NVIDIA / AMD Radeon RX / Pro / Intel Arc A / B
-//   midrange         older or entry-level dedicated GPUs that cannot hold "high" (GTX 950 / 960 / 1050 (Ti), MX 4xx / 5xx,
+//   midrange         older or entry-level dedicated GPUs that cannot hold "high" (GTX 850M–880M / 950 / 960 / 965M / 1050 (Ti), MX 4xx / 5xx,
 //                    Quadro M / P400–P1000 / T400 / T600, Radeon R9, Arc A3xx): medium preset
 //   entry            very old or very weak dedicated GPUs (GT 7xx / GT 1030, GTX 4xx–7xx, Quadro K / FX / NVS, GeForce
-//                    MX 1xx–3xx, Radeon HD / R5 / R7, RX 460 / 550 / 560): low preset with the integrated memory caps
+//                    MX 1xx–3xx, Radeon HD / R5 / R7, RX 460 / 550(X) / 560(X)): low preset with the integrated memory caps
 //   software         SwiftShader / llvmpipe / Microsoft Basic Render Driver (WARP: Windows without a working GPU driver,
 //                    remote desktop, virtual machines; SwiftShader: Chrome with graphics acceleration off)
 //   unknown          anything else (medium preset with a 2048 texture cap)
@@ -160,17 +160,18 @@ export function classifyDevice({ ua = '', platform = '', maxTouchPoints = 0, gpu
 // GT 730 (0x00001287) Direct3D11 vs_5_0 ps_5_0, D3D11)".
 const ENTRY_GPU = new RegExp([
   'GeForce (?:GT|GTS|G)? ?\\d{3}M?\\b',        // GT 710 / 730 / 740, GeForce 210, 820M / 920M
-  'GeForce GT 1030',
+  'GeForce GT 10[13]0',
   'GeForce GTX [4-7]\\d\\d',                    // Fermi / Kepler / early Maxwell
   'GeForce MX ?[1-3]\\d\\d',                     // laptop MX 110–350
   'GeForce 9\\d0MX',
-  'Quadro (?:K\\d|FX|NVS|[1-6]000\\b|410\\b|600\\b)', 'NVS \\d',
+  'Quadro (?:K\\d|FX|NVS|[1-6]000\\b|410\\b|600\\b)', 'Quadro P5[02]0\\b', 'NVS \\d',
   'Radeon (?:HD|R[2-7]\\b|R[57] ?\\d)',            // Radeon HD 7xxx, R5 / R7 2xx / 3xx, the APUs' R2 … R7
-  'Radeon (?:RX ?)?(?:460|540|550|560|640)\\b', 'RX ?550/550',
-  'Radeon (?:5[0-4]0|6[0-3]0)\\b',               // laptop Radeon 520–540 / 610–630
+  'Radeon (?:RX ?)?(?:460|540|550|560|640)X?\\b', 'RX ?550/550',   // (560X, 550X, 540X: the same chips in laptops)
+  'Radeon Pro WX ?(?:[2-4]1\\d0|3200)\\b',            // (and in workstations)
+  'Radeon (?:5[0-4]0|535|6[0-3]0|625)\\b',       // laptop Radeon 520–540 / 610–630
 ].join('|'), 'i');
 const MIDRANGE_GPU = new RegExp([
-  'GeForce GTX (?:9[56]0|1050|1630)',          // (incl. 1050 Ti)
+  'GeForce GTX (?:8[5-8]0M|9[56]0|965M|1050|1630)',   // (incl. 1050 Ti)
   'GeForce MX ?[4-9]\\d\\d',
   'Quadro (?:M\\d|P(?:400|600|620|1000)\\b)', 'NVIDIA T(?:400|500|550|600)\\b',
   'Radeon R9\\b', 'Radeon (?:RX ?)?(?:5300|6300|6400)\\b',
