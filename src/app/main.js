@@ -409,10 +409,11 @@ async function start() {
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
-    const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
+    const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z }, madeFor = quality;   // robustness hook: load around the resumed aircraft
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine(),
       lights: quality.deviceClass === 'desktop' && !backend.isNode && params.get('link') !== '0' ? aircraftP : null,
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
+    if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)

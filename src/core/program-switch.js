@@ -5,7 +5,7 @@
 // (WebGLRenderer. The setting is turned over only while renderer.compile looks at it, and back again before anything is drawn.)
 import { compileAll } from './shadow-programs.js';
 
-const SLICE = 6, TICK_USE_MS = 4, PASSES = 3;   // (one at a time where the browser links while the page waits: Firefox)
+const SLICE = 6, TICK_USE_MS = 4, PASSES = 3;   // (one program a tick where the browser links while the page waits: Firefox)
 
 /** The drawn objects of `scene`, one for each program they can ask for: material, kind of object, what its geometry carries. A part of an
  *  aircraft that only the common draw shows (rig-draw-batch.js) is there for its shadow alone, whichever slice its batch is in. */
@@ -48,13 +48,13 @@ export async function linkAhead({ renderer, scene, camera, on, off, still = () =
   for (let pass = 0; pass < PASSES && still() && now() < until; pass++) {
     const had = new Set(renderer.info.programs), list = kinds(scene);
     out.passes++; out.kinds = list.length;
-    for (let i = 0; i < list.length && still();) {
-      const end = now() + TICK_USE_MS;
+    for (let i = 0; i < list.length && still() && now() < until;) {
+      const end = now() + TICK_USE_MS, n = renderer.info.programs.length;
       do {
         const some = list.slice(i, i += slice), walk = { traverse: (fn) => some.forEach(fn), traverseVisible() {} };
         const both = (s) => compileAll(renderer, walk, camera, s, link).catch(() => {});
         try { on(some); both(other); } finally { off(); both(scene); }   // (the second time finds the present programs again and makes them current)
-      } while (slice > 1 && i < list.length && now() < end);
+      } while ((slice > 1 || renderer.info.programs.length === n) && i < list.length && now() < end);   // (Firefox: up to the first new program)
       await wait(16);
     }
     const fresh = renderer.info.programs.filter((p) => !had.has(p));

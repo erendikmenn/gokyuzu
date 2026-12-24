@@ -10,8 +10,8 @@ assert.ok(low.shadows !== medium.shadows && low.water !== high.water && medium.s
 const turnRound = () => new Promise((r) => setImmediate(r));
 
 function game(quality, { links = true, night = false } = {}) {
-  const told = [], held = [], log = { rigs: 0, sweeps: 0, anew: 0, linked: [] }, sun = { castShadow: quality.shadows && !night }, material = { needsUpdate: false, defines: { SF_WATER: 9 } };
-  const renderer = { shadowMap: { enabled: quality.shadows } }, scene = { traverse: (fn) => fn({ material }) };
+  const told = [], held = [], log = { rigs: 0, sweeps: 0, anew: 0, linked: [], counted: [] }, sun = { castShadow: quality.shadows && !night }, material = { needsUpdate: false, defines: { SF_WATER: 9 } };
+  const renderer = { shadowMap: { enabled: quality.shadows }, compile(o, c, s) { assert.equal(s, scene); log.counted.push([renderer.shadowMap.enabled, told.at(-1).q.shadows]); } }, scene = { traverse: (fn) => fn({ material }) };
   const state = { lighter: false, world: { environment: { sun, shadowsOn: !night }, setQuality: (q, casts) => told.push({ q, casts }), sweep: async () => { log.sweeps++; } } };
   const linkAhead = async (o) => {
     const before = [renderer.shadowMap.enabled, sun.castShadow, material.defines.SF_WATER];
@@ -55,6 +55,7 @@ const looks = (w, q, own) => { for (const k of ['shadows', 'water', 'shadowMapSi
   await g.linking(); assert.ok(g.log.rigs === 1 && !g.renderer.shadowMap.enabled);
   await g.free(); await done;
   assert.ok(g.renderer.shadowMap.enabled && g.last().q === medium && g.last().casts && g.log.rigs === 2);
+  assert.deepEqual(g.log.counted, [[true, true]], 'the lights are counted once more when the sun casts, before the shadow map is drawn');
   const n = game(low, { night: true }); n.live.set(medium); await n.linking(); assert.equal(n.log.linked[0][1], false, 'at night the sun does not cast');
   console.log('PASS shadows switched on');
 }
@@ -67,6 +68,11 @@ const looks = (w, q, own) => { for (const k of ['shadows', 'water', 'shadowMapSi
   const h = game(medium), c = h.live.set(low); await h.linking(); await h.live.set(medium); assert.equal(h.last().q, medium); const n = h.told.length;
   await h.free(); await c; assert.ok(h.told.length === n && h.renderer.shadowMap.enabled, 'the first change does not come after all');
   console.log('PASS a second change while the first is on its way');
+}
+{ // a shadow map of another size, nothing to link: drawn anew also in a picture that stands still
+  const g = game(medium), sharp = { ...medium, shadowMapSize: 4096 }; g.live.set(sharp); assert.ok(g.last().q === sharp && g.log.anew === 1 && g.log.linked.length === 0 && g.log.counted.length === 0);
+  const h = game(medium), d = h.live.set(high); await h.linking(); assert.equal(h.log.anew, 0); await h.free(); await d; assert.equal(h.log.anew, 1);
+  console.log('PASS the shadow map is drawn anew whenever its size changes');
 }
 { // ?qlink=0, and a failed import or link
   const g = game(medium, { links: false }); g.live.set(low); assert.ok(g.last().q === low && !g.renderer.shadowMap.enabled && g.log.linked.length === 0 && !g.last().casts);

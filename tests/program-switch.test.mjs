@@ -74,6 +74,11 @@ const change = (r, w) => { let was; return {
   q.renderer.compile(w3.scene, null, w3.scene); q.state.longest = 0; await q.wait();
   await linkAhead({ renderer: q.renderer, scene: w3.scene, camera: null, ...change(q.renderer, w3), wait: q.wait, now: () => 0 });
   check('... also where asking returns at once', q.state.longest > 0 && q.state.longest <= 2, q.state.longest);
+  const h = fake(), w4 = world(); h.renderer.extensions = { has: () => false };   // (three hundred materials that share four programs)
+  for (let i = 0; i < 300; i++) w4.scene.add(new THREE.Mesh(box, new THREE.MeshStandardMaterial()));
+  h.renderer.compile(w4.scene, null, w4.scene); const t0 = h.state.ticks;
+  await linkAhead({ renderer: h.renderer, scene: w4.scene, camera: null, ...change(h.renderer, w4), wait: h.wait, now: () => 0 });
+  check('... and what needs no new program costs no tick', h.state.ticks - t0 < 40, h.state.ticks - t0);
 }
 {
   const f = fake(), w = world(), r = f.renderer;

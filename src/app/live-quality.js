@@ -29,14 +29,18 @@ export function createLiveQuality({ renderer, scene, camera, state, quality, lin
   }
   /** From the next frame on: what the programs depend on, and all of `q`. */
   function draw(q) {
-    if (q.shadows !== drawn.shadows) {
+    const changed = q.shadows !== drawn.shadows;
+    if (changed) {
       renderer.shadowMap.enabled = q.shadows;
       if (q.shadows) rigs();
       scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
-      shadowsChanged();
     }
+    shadowsChanged();   // (also a map of another size: in a picture that stands still it would be missing for two seconds)
     keep(q);
     show(q);
+    // (three draws the shadow map before it counts the lights of the frame, so the first map with shadows asked for depth programs "without a
+    // shadow", none of those linked ahead: the lights are counted here)
+    if (changed && q.shadows && links) renderer.compile({ traverse() {}, traverseVisible() {} }, camera, scene);
   }
   async function link(q, still) {
     linkAhead ??= (await loadCode(() => import('../core/program-switch.js'))).linkAhead;
