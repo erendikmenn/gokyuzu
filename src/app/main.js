@@ -20,7 +20,7 @@ import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } f
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
-import { createDisplayTip, displayHelp } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
+import { createDisplayTip, displayHelp, smokeHintDue } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
@@ -1194,7 +1194,7 @@ function setupSmoke(def) {
   const emitters = (state.smoke && state.smoke.emitters) || [];
   while (emitters.length < spec.points.length) emitters.push(smokeSys.emitter());
   const colors = spec.colors || [spec.color || 'white'];
-  state.smoke = { sys: smokeSys, spec, colors, on: -1, emitters, points: spec.points.map((p) => new THREE.Vector3(...p)) };
+  state.smoke = { sys: smokeSys, spec, colors, on: -1, ran: 0, emitters, points: spec.points.map((p) => new THREE.Vector3(...p)) };
   touchUI.setSmoke(true, false);
 }
 let smokeSys = null, smokeLit = false, smokeT = 0;   // (smoke ages with the simulation: still while paused)
@@ -1216,7 +1216,8 @@ function updateSmoke(rig, fv, dt) {
     smokeSys.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir });
     smokeLit = true;
   }
-  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && (!state.mission || state.mission.phase === 'run')) {   // once per flight, not behind a briefing: where the smoke is
+  s.ran = state.mission?.phase === 'run' ? s.ran + dt : 0;   // (s since "Başla")
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && smokeHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }

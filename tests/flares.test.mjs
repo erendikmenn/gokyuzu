@@ -2,7 +2,7 @@
 // (flares in the air on a fighter, the wheel brake on the ground; B always the brake). Run: node tests/flares.test.mjs
 import { createFlareLogic, hasFlares, FLARE, dispenserPoints } from '../src/app/flares.js';
 import { createInput } from '../src/flight/input.js';
-import { displayRows, displayHelp, DISPLAY_TEAMS } from '../src/app/display-tips.js';
+import { displayRows, displayHelp, smokeHintDue, DISPLAY_TEAMS } from '../src/app/display-tips.js';
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -152,6 +152,12 @@ function kb() {
   check('F1 help: a display livery (smoke + flares) gets "Gösteri uçakları"', hd && hd[0].title === 'Gösteri uçakları');
   check('no smoke, no flares: no section', displayHelp({ smoke: null, flares: false }) === null);
   check('the two display teams have a card', DISPLAY_TEAMS.soloturk === 'SoloTürk' && DISPLAY_TEAMS.turkishstars === 'Türk Yıldızları');
+  // the toast "N: gösteri dumanı": free flight at once, a mission after its own first words, a commemorative flight never
+  const m = (phase, tribute) => ({ phase, mission: { tribute } });
+  check('smoke hint: free flight at once, also over another toast', smokeHintDue(null, 0, false) && smokeHintDue(null, 0, true));
+  check('smoke hint: a mission waits 8 s and for the toast that is up', !smokeHintDue(m('run'), 7.9, false) && !smokeHintDue(m('run'), 8, true) && smokeHintDue(m('run'), 8, false));
+  check('smoke hint: not behind the briefing, at the end or on the card', ['brief', 'ending', 'result'].every((p) => !smokeHintDue(m(p), 60, false)));
+  check('smoke hint: never on a commemorative flight', !smokeHintDue(m('run', { line: 'Saygıyla anıyoruz.' }), 60, false));
 }
 let fail = 0;
 for (const r of rows) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`); }
