@@ -19,10 +19,11 @@ export const NO_DAILY_LANDING = ['KSFO 01L', 'KSFO 01R', 'LTFM 16L', 'LTFM 34R',
 const SIBLING = { sf: 'sfo-28r', ist: 'ist-ltfm-inis' };   // "Görev olarak oyna": the map's landing mission
 const AIRPORT_SHORT = { KSFO: 'SFO', KOAK: 'Oakland', KNGZ: 'Alameda', LTFM: 'İstanbul Havalimanı', LTFJ: 'Sabiha Gökçen', LTBA: 'Atatürk' };
 
-/** The challenges of a map: ids / boards 'land-series' + 'daily-land' (San Francisco), '<map>-…' elsewhere. */
+/** The challenges of a map: ids / boards 'land-series' + 'daily-land' (San Francisco), '<map>-…' elsewhere; none on a map without free-flight challenges
+ *  (Türkiye: nothing would follow them there and no board takes them, so the menu must not offer them either). */
 export function landingChallenges(map = 'sf') {
   const pre = map === 'sf' ? '' : `${map}-`;
-  const mission = SIBLING[map] || SIBLING.sf;
+  const mission = SIBLING[map]; if (!mission) return [];
   return [
     {
       id: `${pre}land-series`, kind: 'series', need: 3, mission, aircraft: ALL, trackable: false, final: true, title: 'İniş serisi',

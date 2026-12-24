@@ -57,8 +57,9 @@ const { shared } = await import('../src/ui/shared.js');
 const { rng, fmtInt } = await import('../src/missions/util.js');
 W.dispatchEvent(new Ev('pagehide'));   // (the statistics no longer wait for the version)
 
-const RUNWAYS = { sf: json('../data/sf/runways.json'), ist: json('../data/ist/runways.json') };
-const CATALOG = { sf: SF_CATALOG, ist: await loadMissionCatalog('ist', RUNWAYS.ist) };
+const RUNWAYS = { sf: json('../data/sf/runways.json'), ist: json('../data/ist/runways.json'), tr: json('../data/tr/runways.json') };
+const CATALOG = { sf: SF_CATALOG, ist: await loadMissionCatalog('ist', RUNWAYS.ist), tr: await loadMissionCatalog('tr', RUNWAYS.tr) };
+const FOLLOWED = {}; for (const m of Object.keys(CATALOG)) FOLLOWED[m] = !!((await loadChallengeSet(m))?.challenges?.length);   // (maps whose free flight has challenges: elsewhere nothing would follow the day's landing)
 const MONTH = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const NONSENSE = /undefined|NaN|\bnull\b|Infinity|\[object|\bfunction\b|\{|\}|  \S.*  \S/;
 
@@ -84,7 +85,7 @@ let steps = 0, looks = 0;
 
 async function player(no) {
   const r = rng(no * 7919 + 13), pick = (a) => a[Math.floor(r() * a.length)];
-  const map = pick(['sf', 'ist']), touch = r() < 0.4, cat = CATALOG[map];
+  const map = pick(['sf', 'ist', 'tr']), touch = r() < 0.4, cat = CATALOG[map];
   for (const k of [...page.store.keys()]) page.store.delete(k);
   for (const n of [...document.body.children]) n.remove();
   W._l = []; document._l = []; heard = []; timers.clear(); waiting = []; told.length = 0; shared.modalOpen = 0;
@@ -93,8 +94,8 @@ async function player(no) {
   now = RealDate.UTC(2026, 11, 23) + Math.floor(r() * 500) * 86400e3 + Math.floor(r() * 86400e3);
   if (r() < 0.4) { const d = local(); if (r() < 0.6) now += ((7 - d.getUTCDay()) % 7) * 86400e3; now += (toMidnight() - 1 - Math.floor(r() * 90)) * 1000; }   // (a minute before Monday, or before the next day)
   // the progress so far
-  const have = r(), stars = {}, best = {};
-  for (const m of cat.MISSIONS) if (r() < have) { const s = Math.floor(r() * 4), b = 100 + Math.floor(r() * 9000); cat.recordResult(m.id, { ok: s > 0, score: b, stars: s }); if (s > 0) { stars[m.id] = s; best[m.id] = b; } }
+  const have = r(), stars = {}, best = {}, flown = new Set();   // (flown: the commemorative flights, that give no points and no stars)
+  for (const m of cat.MISSIONS) if (r() < have) { if (m.tribute) { cat.recordResult(m.id, { ok: true, score: 0, stars: 0 }); flown.add(m.id); continue; } const s = Math.floor(r() * 4), b = 100 + Math.floor(r() * 9000); cat.recordResult(m.id, { ok: s > 0, score: b, stars: s }); if (s > 0) { stars[m.id] = s; best[m.id] = b; } }
   if (r() < 0.3) { const id = cat.dailyMissionId(today()); const b = 100 + Math.floor(r() * 3000); cat.recordResult(id, { ok: true, score: b, stars: 1, day: today() }); stars[id] = Math.max(stars[id] || 0, 1); best[id] = Math.max(best[id] || 0, b); best[today()] = b; }
   const sum = Object.values(stars).reduce((a, b) => a + b, 0);
   const locked = (id) => { const m = cat.MISSIONS.find((x) => x.id === id); return !!m.unlock && sum < m.unlock; };
@@ -121,7 +122,7 @@ async function player(no) {
     const [eMain, eDay, eWeek] = root.querySelectorAll('.gkmm-eb');
     if (!text(eDay).includes(daily.title)) bad('the entry shows another daily mission', text(eDay));
     if (text(eDay).slice(-8) !== clock(toMidnight())) bad('the countdown to the next daily mission', `${text(eDay)} ≠ ${clock(toMidnight())}`);
-    if (!panel() && !text(eMain).includes(`${sum}/${cat.MISSIONS.length * 3}`)) bad('the stars on the entry', `${text(eMain)} (${sum})`);
+    if (!panel() && !text(eMain).includes(`${sum}/${cat.MISSIONS.filter((m) => !m.tribute).length * 3}`)) bad('the stars on the entry', `${text(eMain)} (${sum})`);
     const wt = w.kind === 'mission' ? CATALOG[w.map].buildMission(w.mission).title : null;
     if (wt && !text(eWeek).includes(wt)) bad('the entry shows another weekly mission', `${text(eWeek)} ≠ ${wt}`);
     const lead = root.querySelector('.gkmm-entry .weekly small b');
@@ -138,6 +139,8 @@ async function player(no) {
     const go = panel().querySelector('.gkmm-go');
     for (const b of panel().querySelectorAll('.gkmm-card')) if (b.classList.contains('locked') !== locked(b.dataset.id)) bad('a card says locked, or open, and is not', b.dataset.id);
     for (const b of panel().querySelectorAll('.gkmm-card')) if (best[b.dataset.id] && !text(b).includes(`${fmtInt(best[b.dataset.id])} puan`)) bad('a card\'s best score', text(b));
+    for (const b of panel().querySelectorAll('.gkmm-card')) if (cat.MISSIONS.find((m) => m.id === b.dataset.id)?.tribute && !text(b).includes(flown.has(b.dataset.id) ? 'uçuldu' : 'anma uçuşu')) bad('a commemorative flight\'s card', text(b));
+    if (!!panel().querySelector('.gkmm-spc.dl') !== FOLLOWED[map]) bad('the day\'s landing is offered where free flight follows it, and only there', text(panel().querySelector('.gkmm-spc.dl')));
     const rows = [...panel().querySelectorAll('.gkmm-lb li')], side = panel().querySelector('.gkmm-seg button[aria-pressed="true"]');
     let board = null;
     if (k === 'daily') {
@@ -248,7 +251,7 @@ for (let i = 1; i <= N; i++) await player(i);
 check(`${N} players, ${steps} presses, ${looks} looks at the screen: what is shown is right and what starts is what is shown`, !problems.size, `${JSON.stringify(started)}`);
 for (const [what, w] of problems) { console.log(`      ${what}: ${w}`); }
 const every = Object.values(CATALOG).reduce((n, c) => n + c.MISSIONS.length, 0) + 3;
-check('every mission of both maps, the day\'s, the week\'s and the landing were looked at', N < 150 || seenKinds.size === every, `${seenKinds.size}/${every}`);
+check('every mission of the three maps, the day\'s, the week\'s and the landing were looked at', N < 150 || seenKinds.size === every, `${seenKinds.size}/${every}`);
 check('every kind of start was tried', N < 150 || Object.values(started).every((n) => n > 0), JSON.stringify(started));
 // the week's picks: every one of the pool can be shown and started
 for (const e of WEEKLY_POOL) {
