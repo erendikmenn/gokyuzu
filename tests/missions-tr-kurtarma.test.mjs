@@ -244,12 +244,13 @@ for (const id of IDS) {
   }
   const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');
   check(`${id}: is heard`, !silent.length && !late.length && !stuck.length && E.once['job-done'] === 1 && E.calls / E.secs < 6, `${E.calls} calls in ${Math.round(E.secs)} s${silent.length ? `; never: ${silent}` : ''}${late.length ? `; not loaded: ${late}` : ''}${stuck.length ? `; still on at the end: ${stuck}` : ''}`);
-  let won = 0; const times = [], why = [];
-  for (let i = 0; i < 9; i++) {
+  // (nine flights say little where two or three of ten fail: the same code won 2 to 9 of them, by the draw of the hands. The fire flies more)
+  let won = 0; const times = [], why = [], n = id === 'tr-orman-yangini' ? 60 : 9;
+  for (let i = 0; i < n; i++) {
     const r = await flyMission(id, { world, day: i ? day(i * 7) : null, pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 760 });
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
-  check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
+  check(`${id}: beginners succeed two times out of three`, won >= n * 2 / 3, `${won} of ${n} in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.slice(0, 9).join(', ')}` : ''}`);
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!only || only === 'tr-orman-yangini') {
@@ -257,8 +258,9 @@ if (!only || only === 'tr-orman-yangini') {
   check('the fire comes by night on two days of five, never on the plain card', nights.length > 14 && nights.length < 34 && !buildMission(id).night && !m.sun && m.objectives.length === 1 && /Tek atışta/.test(m.goal) && !/\{/.test(m.brief + m.goal + buildMission(id).brief + buildMission(id).goal), `${nights.length} of 60`);
   const good = await flyMission(id, { world, day: nights[0], pilot: heliPilot(world, { self: true }), assist: true, secs: 500 }), bare = await flyMission(id, { world, day: nights[1], pilot: heliPilot(world, { self: true }), assist: false, secs: 500 });
   check('by night: a good pilot, with and without the assisted flight', good.result.ok && good.result.stars >= 2 && bare.result.ok && bare.result.stars >= 2, `${brief(good)}; ${brief(bare)}`);
-  let won = 0; const why = []; for (let i = 0; i < 9; i++) { const r = await flyMission(id, { world, day: nights[i], pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 500 }); if (r.result.ok) won++; why.push(r.result.ok ? `${r.result.stars}★ ${Math.round(r.result.time)} s` : r.result.reason); }
-  check('by night: beginners succeed two times out of three', won >= 6, `${won} of 9: ${why.join(', ')}`);
+  const many = Array.from({ length: 200 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), n = 240; let won = 0; const why = {};
+  for (let i = 0; i < n; i++) { const r = await flyMission(id, { world, day: many[i % many.length], pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 500 }), k = r.result.ok ? `${r.result.stars}★` : r.result.reason.replace(/%\d+/, '%…'); if (r.result.ok) won++; why[k] = (why[k] || 0) + 1; }
+  check('by night: beginners succeed two times out of three', won >= n * 2 / 3, `${won} of ${n}: ${Object.entries(why).map(([k, c]) => `${k} ${c}`).join(', ')}`);
 }
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);
