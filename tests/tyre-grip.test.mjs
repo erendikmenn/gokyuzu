@@ -24,9 +24,11 @@ const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s
 for (const [id, spec] of Object.entries(SPEC)) assert.equal(spec.gear.sideGripMax, LIMIT[id], id);
 
 // ---- the grip itself: rolling at 100 kt with the nose 6° across its way, on the runway, on the grass beside it, in standing water (the model's own numbers, so JS alone; tests/sim-parity holds the core to them)
+const soak = (f, wet) => { const F = f._wx.air.field, at = F.airAt.bind(F); F.wetAt = () => wet; F.airAt = (...a) => { const q = at(...a); for (const k of Object.keys(q)) if (typeof q[k] === 'number' && !/wet/.test(k)) q[k] = 0; return q; }; };   // (the ground that wet, the air of the clouds calm)
+const RAIN = { clouds: { kind: 'yagmur', seed: 1 } };
 const across = (id, { paved = true, wet = 0 } = {}) => {
   const w = world(paved), f = createFixedWingModel(SPEC[id]), inp = hands(), h = 6 * DEG, V = 100 * KT;
-  if (wet) { f.setWeather({ windFromDeg: 0, windKt: 0, gustKt: 0, turbulence: 'none', seed: 1, clouds: { kind: 'yagmur', seed: 1 } }); const F = f._wx.air.field, at = F.airAt.bind(F); F.wetAt = () => wet; F.airAt = (...a) => { const q = at(...a); for (const k of Object.keys(q)) if (typeof q[k] === 'number' && !/wet/.test(k)) q[k] = 0; return q; }; }
+  if (wet) { f.setWeather({ windFromDeg: 0, windKt: 0, gustKt: 0, turbulence: 'none', seed: 1, ...RAIN }); soak(f, wet); }
   f.reset({ x: 0, z: 0, heading: 0 }, w); f.setAssist(false); for (let i = 0; i < 40; i++) f.step(DT, { ...inp, brake: 1 }, w);
   f.sys.parkingBrake = false; f._quat.set(0, -Math.sin(h / 2), 0, Math.cos(h / 2)); f.velocity.set(0, 0, -V); f._omega.set(0, 0, 0);
   const load = f._wheels.reduce((a, q) => a + q.load, 0) / (f.mass * G0), v0 = f.velocity.x; f.step(1 / 240, inp, w); return Math.abs(f.velocity.x - v0) * 240 / G0 / load;
@@ -35,14 +37,15 @@ const near = (a, b) => Math.abs(a - b) < 0.06, grip = [];
 for (const id of Object.keys(SPEC)) { const max = LIMIT[id] ?? Infinity, dry = across(id), grass = across(id, { paved: false }), rain = across(id, { wet: 1 }), flood = across(id, { wet: 2 }), say = `${id}: dry ${dry.toFixed(2)}, grass ${grass.toFixed(2)}, wet ${rain.toFixed(2)}, standing water ${flood.toFixed(2)} g`; grip.push(say);
   assert.ok(near(dry, Math.min(0.7, max)) && near(grass, Math.min(0.5, max)) && near(rain, Math.min(0.7 / 1.32, max)) && near(flood, Math.min(0.7 / 1.74, max)), say); }
 
-const land = (make, id, s, [a, b], { assist = false } = {}) => {
+const land = (make, id, s, [a, b], { assist = false, wet = 0, keys = !assist } = {}) => {
   const r = rng(s * 71 + 5), f = make(SPEC[id]), inp = hands(), side = r() < 0.5 ? 1 : -1, wind = a + r() * (b - a), V = (135 + r() * 15) * KT, crab = side * Math.asin(wind * KT / V) * (0.5 + 0.5 * r()), w = world(true, assist ? RW : undefined);
-  f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: wind, gustKt: wind, turbulence: 'none', seed: 1 });
+  f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: wind, gustKt: wind, turbulence: 'none', seed: 1, ...(wet ? RAIN : {}) }); if (wet) soak(f, wet);
   f.reset({ x: (r() - 0.5) * 10, z: -500, heading: crab, altitude: f.gearHeight + 1 + r() * 2, speed: V }, w, { approach: true, gearDown: true, verticalSpeed: -0.8 - r() * 1.5 }); f.setAssist(assist);
   let td = -1, was = nose(f), off = 0;
   for (let n = 0; n < 2400 && !f.crashed; n++) {
     if (td < 0 && f.onGround) td = n; const now = nose(f), e = -(0.15 * f.position.x + now + 0.4 * (now - was) * 60), roll = f.roll; was = now; if (td >= 0) off = Math.max(off, Math.abs(f.position.x));
-    if (!assist && td >= 0) { inp.yaw = key(inp.yaw, Math.abs(e) < 1 ? 0 : Math.sign(e)); inp.roll = key(inp.roll, Math.abs(roll) < 1 ? 0 : -Math.sign(roll)); }   // (the wing held down with A and D, the nose with Q and E)
+    if (keys && td >= 0) inp.yaw = key(inp.yaw, Math.abs(e) < 1 ? 0 : Math.sign(e));   // (the nose with Q and E, the wing held down with A and D)
+    if (!assist && td >= 0) inp.roll = key(inp.roll, Math.abs(roll) < 1 ? 0 : -Math.sign(roll));
     inp.brake = td >= 0 && n - td > 60 ? 0.6 : 0; f.step(DT, inp, w); if (td >= 0 && f.groundSpeed < 5) break;
   }
   return { over: f.crashed, off };
@@ -54,4 +57,10 @@ for (const [kind, make] of MODELS) for (const id of Object.keys(LIMIT)) {   // (
   if (process.env.SAY) console.log(say); else assert.ok(over <= (id === 'f16' ? 1 : 0) && !lost, say);
 }
 if (process.env.SAY) console.log(grip.join('\n'));
+// ---- standing water and 21 to 25 kt across, the assist on: with 0.12 of the pedal, and less of it once the player pressed the right key too, it lost the F-16, the F-22, the F-35 and the NF-5
+// for good, up to 1.3 km from the runway. The more the nose stands off the runway the more pedal it gives (src/flight/assist.js _groundFrame; the core: assist-wet-side of the recordings)
+for (const id of ['f16', 'f22', 'kaan', 'f35', 'nf5']) for (const keys of [false, true]) {
+  const l = Array.from({ length: 20 }, (_, k) => land(MODELS[0][1], id, k + 1, [21, 25], { assist: true, wet: 2, keys })), far = Math.max(...l.map((q) => q.off)), say = `${id}, standing water, assist${keys ? ' and keys' : ''}: ${l.filter((q) => q.over).length} over, at most ${far.toFixed(0)} m`;
+  if (process.env.SAY) console.log(say); else assert.ok(!l.some((q) => q.over) && far < (id === 'nf5' ? 260 : 45), say);
+}
 console.log(`PASS side grip that lets go before the aircraft goes over: ${show.slice(0, 5).join('; ')}${core ? '; the WASM core too' : ' (no WASM build here)'}`);

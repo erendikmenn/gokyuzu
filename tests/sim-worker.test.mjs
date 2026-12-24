@@ -408,7 +408,7 @@ const BASE_HASHES = {
 // anchor these checks to JS even once both sides run the WASM core
 // 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
 // lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
-const ASSIST_ON_HASHES = { 'a320neo ground': '54913b13564f', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
+const ASSIST_ON_HASHES = { 'a320neo ground': 'b36ba58cec1b', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

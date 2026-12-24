@@ -157,6 +157,23 @@ export const FW_ASSIST = {
       r.weather({ windFromDeg: 0, windKt: 0 });
     }
   },
+  // down on a runway in the rain, 25 kt across, the nose well into the wind: nobody on the pedals, a key that steers back to the centreline, one that steers away
+  // from it for two seconds. The more the nose stands off the runway the more pedal the layer gives, and the right key does not make it give less
+  'assist-wet-side'(r) {
+    for (const key of [0, 1, -1]) for (const side of [1, -1]) {
+      r.weather({ windFromDeg: side > 0 ? 90 : 270, windKt: 25, gustKt: 25, turbulence: 'none', seed: 1, clouds: { kind: 'yagmur', seed: 2, keepClear: [{ x: 0, z: -2000, r: 14000, y: ELEV }] } });
+      r.reset({ x: -8 * side, z: -500, heading: (11 / DEG) * side, altitude: ELEV + 5, speed: 150 * KT }, { approach: true, gearDown: true, verticalSpeed: -1.5 });
+      r.setAssist(true);
+      let down = -1;
+      r.fly(20, input(), (t, f, inp) => {
+        if (down < 0 && f.onGround) down = t;
+        const nose = ((f.heading + 540) % 360) - 180, off = 0.15 * f.position.x + nose;
+        inp.yaw = down < 0 ? 0 : key > 0 ? (Math.abs(off) < 1 ? 0 : -Math.sign(off)) : key < 0 && t > down + 1 && t < down + 3 ? side : 0;
+        inp.brake = down >= 0 && t > down + 1 ? 0.6 : 0;
+      });
+    }
+    r.weather(null);
+  },
   // airborne at 2500 m: assist switched on in the air, hold; bank held into the limit; long pull at idle (low speed:
   // nose down, take-off power); off / on in flight; push at full power (overspeed); a dive at the ground (sink floor,
   // PULL UP); gear down low (sink limit) and up

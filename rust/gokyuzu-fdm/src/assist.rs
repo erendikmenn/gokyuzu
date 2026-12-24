@@ -548,9 +548,10 @@ impl FwAssist {
                         self.sat_t = if self.phase == Phase::Takeoff && m::abs(o.yaw) >= 1.0 && m::abs(hdg_e) > 3.0 && o.yaw * hdg_e < 0.0 { self.sat_t + dt } else { 0.0 };
                         if self.sat_t > 0.3 && !self.cut_back && lever > 0.1 { self.cut_back = true; m.pending_throttle = Some(0.0); }
                     } else {
-                        let own = m::abs(steer) > 0.3;
+                        let own = m::abs(steer) > 0.3 && steer * e < 0.0;   // (a key that steers back to the centreline is no wish of its own)
                         let k = if own { 0.35 } else { 1.0 };
-                        let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else if own { 0.12 } else { self.c.rud } } else { 0.4 };   // (no engine: no nose-wheel steering)
+                        // (no engine: no nose-wheel steering; the more the nose stands off the runway the more pedal: assist.js)
+                        let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else if own { 0.12 } else { clamp(self.c.rud + 0.05 * (m::abs(hdg_e) - 5.0), self.c.rud, 0.6) } } else { 0.4 };
                         o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1.0, 1.0);
                     }
                 }
