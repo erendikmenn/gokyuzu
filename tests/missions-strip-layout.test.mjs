@@ -23,11 +23,11 @@ const LONGEST = {
   'air-scramble': () => ['Motor çalışıyor', '0:12'], 'air-point': () => ['Düz uç, sonra dön', '10.600 ft tırman', 'Yavaşla, dar dön'], 'air-join': () => ['Kol yanında: 5/5', 'Kol geliyor'],
   'air-climb': () => ['10.050 / 12.000 ft'], 'air-find': () => ['Kapanma 190 kt', '10.050 / 12.000 ft', 'Uzaklaşıyor'], 'air-place': () => PLACE, 'air-rock': () => ['Cevap bekleniyor', ...PLACE, 'Kanat salla: 3/3'],
   'air-lead': () => ['1000 m arkanda', '3,4 km önünde'], 'air-overfly': () => ['Takımları indir'], 'air-stay': () => ['Sınıra 3,4 km · geride kal', 'Yanına dön: 2,4 km'], 'air-break': () => ['Dönüş 90°/90°', 'Yanına dön: 2,4 km'],
-  'air-home': () => ['Meydan önünde', 'Meydan 12,3 km', 'Sağa 170°'], 'air-fuel': () => ['Yakıt akıyor: %100', 'Tanker çağrılıyor', 'Yeniden çağır: B', 'Tanker yükleniyor'], 'air-duty': none,
+  'air-home': () => ['Meydan önünde', 'Meydan 12,3 km', 'Sağa 170°'], 'air-fuel': () => ['Yakıt akıyor: %100', 'Tanker çağrılıyor', 'Yeniden çağır: İKMAL', 'Tanker yükleniyor'], 'air-duty': none,
   repel: () => ['2/2 dışarıda', 'Saha boş, bekle', 'Sen 3 · Kırmızı 1'], home: (o) => [`ya da ${o.name || 'Çanakkale'} pistine in`], guard: () => ['Rota %100'], evade: () => ['5/5'], chase: () => ['Sen 3 · Kırmızı 1'],
   stop: () => ['3/3'], shadow: () => ['Yakınından geç, ne olduğuna bak', 'Yanından ayrılma', 'İniyor: %100'],
   drop: () => ['', '2.500 / 2.500 L'], fill: () => ['2.500 / 2.500 L'], hoist: () => ['Vinç toplanıyor', 'Çekiliyor · 30 m'], deliver: () => ['Yerde kal', 'İçeride'], board: (o) => [o.comeText || 'Yerde kal'],
-  pass: () => ['halkadan hatta gir', '▲ 1.250 ft'], figure: () => ['%100'], place: () => ['yerine 995 m'], rock: () => ['2/2'],
+  pass: () => ['halkadan hatta gir', '▲ 1.250 ft'], figure: () => ['%100'], place: () => ['yerine 2.000 m'], rock: () => ['2/2'],
 };
 const rows = [], unknown = new Set();
 for (const map of ['sf', 'ist', 'tr']) {
@@ -38,6 +38,7 @@ for (const map of ['sf', 'ist', 'tr']) {
     for (const o of steps) { if (!LONGEST[o.type]) { unknown.add(`${def.id}: ${o.type}`); continue; } for (const s of LONGEST[o.type](o)) if (!rows.some((r) => r.label === o.label && r.status === s)) rows.push({ id: def.id, title: m.title, tribute: !!m.tribute, label: o.label, status: s }); }
   }
 }
+rows.push({ id: 'tr-alarm', title: 'Alarm kalkışı', label: 'Nöbettesin: alarmı bekle', status: 'Motor çalışıyor' });      // (this step's text changes on the way: src/missions/systems/air/steps.js)
 check(`${rows.length} pairs of step and status; every kind of step is known here`, rows.length > 120 && !unknown.size, [...unknown].join(', '));
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -75,10 +76,22 @@ async function open(width, height, phone) {
       const c = document.querySelector('.gkq-s2').getBoundingClientRect(), lines = Math.round(O.clientHeight / parseFloat(getComputedStyle(O).lineHeight));
       if (over(o1, p1)) wrong.push('the status lies over the step'); if (lines > 2) wrong.push(`the step takes ${lines} lines`);
       if (o1.right > c.right + 1 || p1 && (p1.right > c.right + 1 || p1.left < c.left - 1)) wrong.push('a text runs out of the strip');
-      if (P.textContent.length > 9 && lines > 1 && O.clientWidth < c.width - 1) wrong.push('a long status takes the step\'s room');
+      if (P.textContent.length > 5 && lines > 1 && O.clientWidth < c.width - 1) wrong.push('a long status takes the step\'s room');
       if (b.left < 0 || b.right > innerWidth || b.top < 0) wrong.push('off the screen');
       for (const q of ['.gkh-fma', '.gkh-map', ...[...document.querySelectorAll('.gkh-tape')].map((_, i) => `T${i}`)]) { const e = q[0] === 'T' ? document.querySelectorAll('.gkh-tape')[+q[1]].getBoundingClientRect() : box(q); if (e?.width && over(b, e, 2)) wrong.push(`over ${q}`); }
       return { wrong, tops, lines, h: Math.round(b.height), route: !!box('.gkh-fma') };
+    };
+    // the display with all the instruments instead of the plain one
+    window.__full = async (r) => {
+      hud.setMode('full'); ui.setMission({ title: r.title }); const o = { label: r.label, progress: r.status, status: 'active', target: { x: 9000, y: 2600, z: -20000 }, def: { type: 'gates' } };
+      ui.setObjective(o, 2, 4); ui.update({ s, t: 206, limit: 660, objective: o, phase: 'run' }); for (let i = 0; i < 4; i++) await wait();
+      const under = over(box('.gkq-strip'), box('.gkh-fma')); hud.setMode('compact'); await wait(); return under;
+    };
+    // the first status comes while the strip is hidden or narrow (loading, a telephone held upright); then the strip is as it should be
+    window.__later = async (label, status, css) => {
+      const o = { label, progress: status, status: 'active', target: null, def: { type: 'gates' } }, B = document.querySelector('.gkq-strip'), go = () => ui.update({ s, t: 206, limit: 660, objective: o, phase: 'run' });
+      const top = async (css) => { B.style.cssText = css; await wait(); ui.setObjective(o, 2, 4); go(); await wait(); B.style.cssText = ''; await wait(); go(); return Math.round(document.querySelector('.gkq-prog').getBoundingClientRect().top); };
+      return [await top(''), await top(css)];
     };
   }, phone);
   return page;
@@ -91,8 +104,16 @@ for (const [name, w, h, phone] of [['computer', 1280, 720], ['small computer', 1
   if (phone) check(`${name}: the route's row does not lie under the strip`, !route);
   else check(`${name}: the route's row stays`, route);
   // a status that grows and shrinks does not make the row jump
-  const tops = (await page.evaluate(() => window.__show({ title: 'X', label: 'Öne geç, Çorlu\'ya götür' }, ['1000 m arkanda', '90 m arkanda', '1,2 km önünde', '9 m önünde', '1000 m arkanda']))).tops;
-  check(`${name}: the status keeps its row while its numbers change`, new Set(tops).size === 1, tops.join());
+  for (const [label, ...st] of [['Öne geç, Çorlu\'ya götür', '1000 m arkanda', '90 m arkanda', '1,2 km önünde', '9 m önünde', '1000 m arkanda'], ['Zirvenin çevresinde tur (sola)', '0° / 270°', '10° / 270°', '100° / 270°'],
+    ['Soluna geç: 300 m açık dur', '2,9 km', 'Öne geç: 700 m', 'Burada kal: 1/15'], ['Galata Kulesi\'nin yanında 75–120 m\'de 5 sn asılı kal', '0 / 5 sn', '0,5 / 5 sn', '0 / 5 sn']]) {
+    const { tops } = await page.evaluate(([label, st]) => window.__show({ title: 'X', label }, st), [label, st]);
+    check(`${name}: "${label}": the status keeps its row while it changes`, new Set(tops).size === 1, tops.join());
+  }
+  if (phone) check(`${name}: nor with all the instruments shown`, !await page.evaluate((r) => window.__full(r), high));
+  for (const [what, css] of [['hidden', 'display: none'], ['narrow', 'width: 150px']]) {
+    const [a, b] = await page.evaluate((css) => window.__later('Zirvenin çevresinde tur (sola)', '10° / 270°', css), css);
+    check(`${name}: a status that came while the strip was ${what} finds its place`, a === b, `${a} ${b}`);
+  }
   if (out) { for (const [k, r] of [['en-uzun', high], ['telsiz', rows.find((r) => r.label.startsWith('Öne geç, Çorlu'))]]) { await page.evaluate((r) => window.__show(r), r); await page.screenshot({ path: `${out}/${name.replace(/ /g, '-')}-${k}.png` }); } }
   await page.context().close().catch(() => {});
 }

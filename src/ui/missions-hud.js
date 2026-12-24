@@ -20,7 +20,7 @@ import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
-const LONG = 9;   // characters of a status that always has room beside the step's text ("0° / 270°")
+const LONG = 5;   // characters of a status that always stands beside the step's text ("12/12", "%100"); a longer one may need a row of its own
 
 const CSS = `
 .gkq { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
@@ -98,6 +98,7 @@ html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
 /* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
+@media (orientation: landscape) { html.gk-touch.gk-mis:not(.gkx-phone) .gkh-fma { visibility: hidden; } }   /* (a tablet with all the instruments) */
 html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
 html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -164,8 +165,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const distEl = el('span', null, s3, '');
   const dvEl = el('span', 'gkq-dv', s3, '');
   const steps = el('div', 'gkq-steps', strip);
+  let width = 0, stale = false;      // stale: the strip was shown or became wider or narrower (a telephone turned on its side): is there room beside the text?
   if (hud && hud.element && typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
+      if (strip.clientWidth !== width) { width = strip.clientWidth; stale = true; }
       const h = root.classList.contains('on') && touch ? strip.getBoundingClientRect().height + 8 : 0;
       document.documentElement.style.setProperty('--gkm-strip-h', `${Math.round(h)}px`);
     }).observe(strip);
@@ -216,9 +219,11 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
-      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step. */
+      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step,
+      or once more after the strip's width has changed. */
   function setProgress(text) {
     if (progEl.textContent !== text) progEl.textContent = text;
+    if (stale) { stale = false; longest = LONG; s2.classList.remove('long', 'own'); }
     if (text.length <= longest || s2.classList.contains('own')) return;
     longest = text.length; s2.classList.add('long');
     if (progEl.offsetTop >= objEl.offsetTop + objEl.offsetHeight) s2.classList.add('own');
