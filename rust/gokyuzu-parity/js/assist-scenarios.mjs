@@ -267,6 +267,28 @@ export const FW_ASSIST = {
     r.requestApproach();
     r.fly(400, inp, (t, f, inp) => { if (f.onGround && f.groundSpeed < 0.5) return false; });
   },
+  // landings by "İnişe geç" with the lever left where it was: down, up (autobrake and ground spoilers back on), a short press of the brakes just after
+  // the touchdown (the autobrake off), and without the hydraulic system the autobrake needs
+  'assist-stop'(r, spec) {
+    const d = 4300, sys = { a320neo: 'G', b737: 'B' }[spec.id];
+    for (const [lever, press, dry] of [[0.1, false, false], [0.9, false, false], [0.4, true, false], [0.6, false, true]]) {
+      if (dry && !sys) continue;
+      r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
+      const inp = input({ throttle: lever + 0.02 });
+      r.setAssist(true);
+      r.fly(0.1, inp);
+      inp.throttle = lever;
+      if (dry) r.inject('hydraulic', { systems: sys });
+      r.requestApproach();
+      let down = 0;
+      r.fly(160, inp, (t, f, inp) => {
+        if (f.pendingThrottle != null) inp.throttle = f.pendingThrottle;
+        if (f.onGround) down ||= t;
+        inp.brake = press && down && t > down + 0.2 && t < down + 0.6 ? 1 : 0;
+        if (down && f.groundSpeed < 0.5) return false;
+      });
+    }
+  },
   // take-off roll started far down the runway, the stick never pulled: the runway running out rotates by itself
   'assist-rotate'(r) {
     r.reset({ x: 0, z: -1500, heading: 0 });

@@ -484,11 +484,11 @@ class FixedWingAssist {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
       // (the touchdown with the lever still up, as the automatic thrust left it, switched the autobrake and the ground spoilers off: both again, once it is at idle)
-      if (this.landedApp && this.cat === 'airliner' && this.touchT <= 1 && lever <= 0.2 && o.brake <= 0.6 && !m.sys.autobrake) { m.sys.autobrake = m.spec.autobrake?.landing ?? 'MED'; m.sys.gsArmed = true; }
+      if (this.landedApp && this.cat === 'airliner' && this.touchT <= 1 && lever <= 0.2 && this.lastLever > 0.2 && o.brake <= 0.6) { m.sys.autobrake ||= m.spec.autobrake?.landing ?? 'MED'; m.sys.gsArmed = true; }
       const advancing = lever > 0.6 && lever > this.lastLever;   // touch-and-go: the player's call
       if (advancing && !dead) this.phase = 'takeoff';
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
-      else if (!m.sys.autobrake && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
+      else if ((!m.sys.autobrake || !m.fx.autobrake) && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
     } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world)) this.cue = 'thr';
     return o;

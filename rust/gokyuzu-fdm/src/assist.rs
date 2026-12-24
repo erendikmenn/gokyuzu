@@ -581,11 +581,11 @@ impl FwAssist {
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)
-            if self.landed_app && !self.fighter && self.touch_t <= 1.0 && lever <= 0.2 && self.out.brake <= 0.6 && m.sys.autobrake == crate::fixedwing::AB_OFF { m.sys.autobrake = m.s.ab_landing; m.sys.gs_armed = true; }
+            if self.landed_app && !self.fighter && self.touch_t <= 1.0 && lever <= 0.2 && self.last_lever > 0.2 && self.out.brake <= 0.6 { if m.sys.autobrake == crate::fixedwing::AB_OFF { m.sys.autobrake = m.s.ab_landing; } m.sys.gs_armed = true; }
             let advancing = lever > 0.6 && lever > self.last_lever;
             if advancing && !dead { self.phase = Phase::Takeoff; }
             else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
-            else if !(m.sys.autobrake != 0) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
+            else if (!(m.sys.autobrake != 0) || !m.fx.autobrake) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
             if self.out.pitch > 0.0 && m.ias < or(m.v_speeds.vr, 60.0) - 10.0 * KT { self.out.pitch *= 0.5; }
         } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) { self.cue = Cue::Thr; }
     }
