@@ -722,7 +722,7 @@ the ranking service does not know this map's missions.
   registration. Real people, accidents and units are not used as characters.
 - **Commemorative flights** (`tribute`): no score, stars, clock, failure, streak or invitation; one sentence with its date at
   the end. Every date, name and number has two sources in the change that brings it.
-- **Assisted flight** is on by default and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
+- **Assisted flight** is off until the player switches it on (then `assist` and `assistChosen` are stored) and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
   briefing tells the player; the setting stays). `tests/tr-mission-flight.mjs` flies a mission in Node with the real flight
-  model; each mission is flown there as the game starts it for a new player, by a practised and by a clumsy pilot.
+  model; each mission is flown there with the assisted flight on, by a practised and by a clumsy pilot.
 - **Stars**: the clumsy pilot finishes with one, now and then two; the practised one gets three.

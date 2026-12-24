@@ -50,7 +50,7 @@ export function createDuel(ctx) {
     match=createMatch(level,seed);placed=false;heard=0;
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
-    state.view.setAssist?.(state.settings?.assist!==false);
+    state.view.setAssist?.(state.settings?.assist===true);
     state.simHost.afterSync(atStart);
     if(phase!=='loading'){
       phase='brief';stop(true);hud.cards(match,record);

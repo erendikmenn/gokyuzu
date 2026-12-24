@@ -1,4 +1,4 @@
-// Assisted flight ("Destekli uçuş"): a beginner layer on top of the flight models, on by default (settings.assist).
+// Assisted flight ("Destekli uçuş"): a beginner layer on top of the flight models, off until the player switches it on (settings.assist).
 //
 //   const a = flight.setAssist(true)        // FixedWingModel / HelicopterModel: creates the layer (null = off)
 //   a.on                                    // false: the model runs exactly as without the layer
