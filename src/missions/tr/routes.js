@@ -81,7 +81,7 @@ export const MISSIONS = [
       objectives: [{ type: 'gates', shape: 'ring', tol: 30, gates: [{ x: agri.x, z: agri.z, y: agri.y + 330, r: 250, name: 'Ağrı Dağı', from: [end('LTCT 12').x, end('LTCT 12').z] }], label: 'Zirvedeki halkadan geç' }],
       systems: ['border', 'sound'], sounds: [],
       limit: p.rw === '12' ? 480 : 600, manual: true,
-      score: { base: 1000, gateAcc: 800, par: p.rw === '12' ? 270 : 330, perSec: 5 },   // (nothing for the clock without the afterburner, 200 to 400 with it: that is what is learnt here)
+      score: { base: 1000, gateAcc: 800, par: p.rw === '12' ? 270 : 300, perSec: 7 },   // (next to nothing for the clock without the afterburner, 250 to 500 with it: that is what is learnt here)
       stars: [1000, 1800, 2100],
     }),
     daily: (r) => ({ rw: r() < 0.6 ? '12' : '30' }),

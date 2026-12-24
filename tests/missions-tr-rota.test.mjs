@@ -50,8 +50,8 @@ await part('agri', async () => {
   check('Ağrı: the summit is where the ground has it, the ring stands clear above it', Math.abs(top - a.y) < 6 && ring.y - ring.r - top > 60, `ground ${top.toFixed(0)} m, the ring from ${ring.y - ring.r} m`);
   for (const rw of ['12', '30']) for (const [who, hands] of Object.entries(HANDS)) {
     const e = end(`LTCT ${rw}`), st = {}, m = buildMission('tr-agri');
-    const out = beyond(e, e.course * 180 / Math.PI, 7000, 1500), P = [{ x: e.x, z: e.z, y: 950 }, out];
-    if (rw === '30') P.push({ x: out.x + 1500, z: out.z + 5000, y: 2500 }, { x: out.x + 8000, z: out.z + 9000, y: 3300 });
+    const out = beyond(e, e.course * 180 / Math.PI, rw === '30' ? 3500 : 7000, 1500), P = [{ x: e.x, z: e.z, y: 950 }, out];
+    if (rw === '30') P.push({ x: out.x - 500, z: out.z + 3500, y: 1900 }, { x: out.x + 5000, z: out.z + 6500, y: 2700 });   // (left, as the card says)
     P.push({ x: a.x + (P.at(-1).x - a.x) * 0.25, z: a.z + (P.at(-1).z - a.z) * 0.25, y: ring.y }, { x: a.x, z: a.z, y: ring.y }, { x: a.x + (a.x - P.at(-1).x) * 0.5, z: a.z + (a.z - P.at(-1).z) * 0.5, y: ring.y });
     const steer = pathPilot(P, { kt: who === 'good' ? 480 : 380, ab: true, up: who === 'good' ? 90 : 55, look: 1500, ...hands });
     const r = await flyMission('tr-agri', { world, params: { rw }, secs: 500, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
