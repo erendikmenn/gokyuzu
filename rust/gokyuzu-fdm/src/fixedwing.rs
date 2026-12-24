@@ -157,7 +157,7 @@ pub struct FwSpec {
     // gear
     pub g_extend: f64, pub g_retract: f64, pub g_damping: f64, pub g_steer_max: f64, pub g_steer_pedal: f64,
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
-    pub g_lateral: f64, pub g_breakaway: f64, pub g_tips_over: bool, pub max_touchdown_bank: f64,
+    pub g_lateral: f64, pub g_breakaway: f64, pub g_tips_over: bool, pub g_slides_over: bool, pub max_touchdown_bank: f64,
     // fcs bits the model reads
     pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
@@ -375,7 +375,7 @@ impl FixedWing {
             g_steer_max: g.f_or("steerMax", 70.0), g_steer_pedal: g.f_or("steerPedal", 7.0), g_max_sink: g.f_or("maxSink", 4.5),
             g_stroke: g.f_or("stroke", 0.35), g_rolling: g.f_or("rollingFriction", 0.015), g_rolling_grass: g.f_or("rollingFrictionGrass", 0.05),
             g_brake: g.f_or("brakeFriction", 0.45), g_lateral: g.f_or("lateralFriction", 0.7), g_breakaway: g.f_or("breakaway", 0.012),
-            g_tips_over: g.get("tipsOver").truthy(),
+            g_tips_over: g.get("tipsOver").truthy(), g_slides_over: g.get("slidesOver").truthy(),
             max_touchdown_bank: spec.get("structure").f_or("maxTouchdownBank", 20.0),
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
             trim_range: if tr.truthy() { Some((tr.at(0).num().unwrap_or(f64::NAN), tr.at(1).num().unwrap_or(f64::NAN))) } else { None },
@@ -1328,10 +1328,11 @@ impl FixedWing {
     pub(crate) fn pedal_share(&self, pedal: f64, v: f64) -> f64 {
         if !self.s.g_tips_over || self.assist.as_ref().is_some_and(|a| a.on) || (self.ap_out.active && self.ap_out.pedal.is_some()) { return 1.0; }
         let kt = v / KT; let tip = self.tip_g * clamp(self.on_wheels, 0.2, 1.0); let side = m::sign(pedal); let psi = self.ad.psi; let vel = &self.velocity;
-        let over = (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side; let slip = if self.s.airliner { m::abs(over) } else { m::max2(0.0, over) };
+        let thrust = self.sys.gs_armed && !self.sys.ground_spoilers;
+        let over = (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side; let slip = if thrust || self.s.g_slides_over { m::abs(over) } else { m::max2(0.0, over) };
         let g = m::max2(0.0, v * self.ad.r * side - 2.0 * slip) / G0;
         let top = tip * (0.6 - 0.15 * smoothstep(25.0, 60.0, kt));
-        let free = if self.sys.gs_armed && !self.sys.ground_spoilers { smoothstep(1.5, 4.0, m::abs(self.ad.beta) / DEG) } else { 0.0 };
+        let free = if thrust { smoothstep(3.0, 6.0, m::abs(self.ad.beta) / DEG) } else { 0.0 };
         1.0 + (clamp((top - g) / (0.21 * tip), 0.0, 1.0) - 1.0) * smoothstep(15.0, 25.0, kt) * (1.0 - free)
     }
 

@@ -389,7 +389,8 @@ const BASE_HASHES = {
   // On the ground (all but the 737's then): re-recorded with the pedal that fades before it rolls the aircraft over (tests/wing-tip.test.mjs); with the pedals
   // left alone, with the flight assist on and in the air 120 flights of the eight types are the ones before to the last bit.
   // The F-16's, the A320's and the 737's on the ground (and the A320's Assist-on run) with the wheels of their models, as the game flies them.
-  'a320neo ground': '11968b62b7d9', 'a320neo air': '5a611152fe60', 'b737 ground': 'a795dd1cf40b', 'b737 air': '32ac9b815970',
+  // The 737's on the ground once more: with its thrust still on the pedal's limit lets go from 3° of sideslip on, not from 1.5° (wing-tip).
+  'a320neo ground': '11968b62b7d9', 'a320neo air': '5a611152fe60', 'b737 ground': 'f0e43f956e47', 'b737 air': '32ac9b815970',
   'f16 ground': '6b97d5afe9a9', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view

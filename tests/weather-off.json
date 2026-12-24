@@ -1,7 +1,7 @@
 {
  "arm64": {
   "a320neo": {
-   "spec": "a9d17df479365fe6",
+   "spec": "27708d707d45e202",
    "calm": "363e73e01755bb874e10ba2faac90c75",
    "wind": "0ec05f03abd126836b655998c0bae216"
   },

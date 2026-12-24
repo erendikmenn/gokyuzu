@@ -73,15 +73,16 @@ for (const id of IDS) {
       assert.ok(td >= 0 && !f.crashed, `${name} (${kind}): ${f.crashReason || 'never touched'}`); landings++; same(kind, name, f);
     }
     // an airliner in a cross wind, steered back to the middle by Q and E alone: the thrust left on (a pedal held back put the 737 on an engine 94 times in 120), and
-    // the throttle pulled but no nose into the wind, so that it drifts with it (the A320 at 15 kt twice as often as with the whole pedal)
-    if (spec.category === 'airliner') for (const [left, kt, drift, most] of [[1, 20, 0, 0], [0, 20, 0, 0], ...(id === 'a320neo' && kind === 'js' ? [[0, 15, 1, 5]] : [])]) { let over = 0;
+    // the throttle pulled but no nose into the wind, so that it drifts with it (the A320 at 15 kt twice as often as with the whole pedal; the 737 is the worse
+    // for more pedal there), and one press of two seconds with the brakes full on in a light cross wind (the 737 went over in 13 of 16 when 1.5° of sideslip let go of the limit)
+    if (spec.category === 'airliner') for (const [left, kt, drift, most, tap] of [[1, 20, 0, 0], [0, 20, 0, 0], ...(id === 'b737' ? [[1, 10, 0, 7, 2]] : []), ...(kind === 'js' ? [id === 'b737' ? [0, 13, 1, 6] : [0, 15, 1, 5]] : [])]   /* (drifting: the core takes no sideways speed) */) { let over = 0;
       for (let s = 0; s < 16; s++) { const f = make(spec), inp = hands(), side = s % 2 ? 1 : -1, V = (136 + s % 8 * 2) * KT; let td = -1, was = 0;
         f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: kt, gustKt: kt, turbulence: 'none', seed: 1 });
         f.reset({ x: 0, z: 0, heading: drift ? 0 : side * 0.8 * Math.asin(kt * KT / V), altitude: f.gearHeight + 1 + s % 5 * 0.4, speed: V }, WORLD, { approach: true, gearDown: true, verticalSpeed: -0.8 - s % 6 * 0.25 }); f.setAssist(false);
         if (drift) f.velocity.x = -side * kt * KT; if (left) { inp.throttle = f.pendingThrottle; f.step(0, inp, WORLD); } else idle(f, inp);
-        for (let i = 0; i < 20 * 60 && !f.crashed && !(td >= 0 && f.groundSpeed < 10); i++) { if (td < 0 && f.onGround) td = i; const now = nose(f), e = -(0.15 * f.position.x + now + 0.4 * (now - was) * 60); was = now; key(inp, td < 0 || Math.abs(e) < 1 ? 0 : Math.sign(e)); inp.brake = td >= 0 && i - td > 60 ? 0.6 : 0; f.step(DT, inp, WORLD); }
+        for (let i = 0; i < 20 * 60 && !f.crashed && !(td >= 0 && f.groundSpeed < 10); i++) { if (td < 0 && f.onGround) td = i; const now = nose(f), e = -(0.15 * f.position.x + now + 0.4 * (now - was) * 60); was = now; const t = td < 0 ? -1 : (i - td) / 60; key(inp, tap ? (t >= s % 4 / 2 && t < s % 4 / 2 + tap ? (s % 3 ? 1 : -1) : 0) : td < 0 || Math.abs(e) < 1 ? 0 : Math.sign(e)); inp.brake = tap ? (t >= 0 ? 1 : 0) : t > 1 ? 0.6 : 0; f.step(DT, inp, WORLD); }
         over += f.crashed ? 1 : 0; same(kind, `${id}, ${kt} kt across, ${left} ${drift} ${s}`, f); }
-      assert.ok(over <= most, `${id} (${kind}): ${kt} kt across${drift ? ', drifting' : ''}, throttle ${left ? 'left' : 'pulled'}: ${over} of 16 over`); }
+      assert.ok(over <= most, `${id} (${kind}): ${kt} kt across${drift ? ', drifting' : ''}${tap ? ', one press, full brake' : ''}, throttle ${left ? 'left' : 'pulled'}: ${over} of 16 over`); }
     // it is the player's hand pedal alone, at speed alone
     { const [f, inp] = roll(9, 0.4); inp.yaw = 1; inp.throttle = 0; for (let i = 0; i < 120; i++) f.step(DT, inp, WORLD);
       if (kind === 'js') { assert.ok(f.groundSpeed < 15 * KT, `${id}: ${(f.groundSpeed / KT).toFixed(0)} kt is no taxi speed`); assert.equal(f._pedalShare(1, 14.9 * KT), 1); f.ad.r = 0.5; assert.ok(f._pedalShare(1, 100 * KT) < 0.2);
