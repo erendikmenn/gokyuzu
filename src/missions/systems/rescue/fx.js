@@ -3,7 +3,7 @@
 // when a piece is born again. No scene light is added (a light more would compile every material anew): the glow is in the colours.
 import * as THREE from 'three';
 import { aerialParams } from '../../../world-sf/environment-atmosphere.js';
-import { rng } from '../../util.js';
+import { rng, sendRange } from '../../util.js';
 
 const QUAD = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
 let noiseTex = null;
@@ -47,7 +47,7 @@ function quads(n, name, uniforms, vs, fs, { order = 6, ...opt } = {}) {
 }
 const inst = (g, name, size, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
 /** Only what changed goes to the card. */
-const send = (a, lo, hi) => { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize); a.needsUpdate = true; };
+const send = (a, lo, hi) => sendRange(a, lo, hi + 1);
 
 // ------------------------------------------------------------------------------------------------------------ winter sky
 /** The thin high white that stays in the sky after snowfall: one even sheet, no clouds in it. It lies on the far plane like the
@@ -410,7 +410,7 @@ export function createSheet(n) {
       U.uTime.value += dt; mesh.visible = !!shown || U.uTime.value - last < 8; if (mesh.visible) lights(U);
       if (hi >= 0) { send(from, lo, hi); send(vel, lo, hi); send(fall, lo, hi); lo = n; hi = -1; }
     },
-    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; },
+    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); send(from, 0, n - 1); last = -99; },
     dispose() { g.dispose(); m.dispose(); },
   };
 }

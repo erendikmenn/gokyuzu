@@ -14,6 +14,16 @@ export const wrap360 = (d) => ((d % 360) + 360) % 360;
 /** Linear score 1 at `good` or better, 0 at `bad` or worse (either direction). */
 export const band = (v, good, bad) => clamp((bad - v) / (bad - good), 0, 1);
 
+/**
+ * Items lo … hi-1 of a buffer attribute go to the card with the next draw. three empties the list of ranges as it sends them: one that is
+ * still there was never drawn (the big map is open: the game goes on, only the map is drawn), so it joins in and is not dropped.
+ */
+export function sendRange(attr, lo, hi) {
+  lo *= attr.itemSize; hi *= attr.itemSize;
+  for (const r of attr.updateRanges) { lo = Math.min(lo, r.start); hi = Math.max(hi, r.start + r.count); }
+  attr.clearUpdateRanges(); attr.addUpdateRange(lo, hi - lo); attr.needsUpdate = true;
+}
+
 /** Unit direction (dx, dz) of a true heading in degrees (0 = north = -Z, 90 = east = +X). */
 export function dirOf(hdgDeg, out = { dx: 0, dz: 0 }) {
   const h = hdgDeg * DEG;

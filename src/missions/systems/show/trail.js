@@ -3,7 +3,7 @@
 // renderers draw it): two strips crossed along the flown line, so it has a width from every side, a cloudy texture made here.
 // A new piece comes in as the display smoke fades out. Written once per piece; only the youngest are touched again (opacity).
 import * as THREE from 'three';
-import { clamp } from '../../util.js';
+import { clamp, sendRange } from '../../util.js';
 
 const STEP = 32, W = 7.5;              // m between points; half the width
 const IN = [5, 20];                    // s: a piece fades in between these ages
@@ -40,7 +40,6 @@ export function createTrail(scene, { points = 1100 } = {}) {
   scene.add(mesh);
   const P = new Float64Array(N * 3), D = new Float32Array(N * 2), born = new Float32Array(N), on = new Uint8Array(N);
   let n = 0, young = 0, len = 0, wide = 1;
-  const flush = (a, k, lo, hi) => { a.clearUpdateRanges(); a.addUpdateRange(lo * k, (hi - lo) * k); a.needsUpdate = true; };
   /** The four corners at point i: left and right of the line, above and below it. */
   const corners = (i) => {
     const w = W * wide * (0.85 + 0.3 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.61))), x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], rx = -D[2 * i + 1] * w, rz = D[2 * i] * w;
@@ -68,7 +67,7 @@ export function createTrail(scene, { points = 1100 } = {}) {
         const c = rgb || WHITE;
         for (let k = 0; k < 4; k++) { const q = 16 * n + 4 * k; col[q] = c[0]; col[q + 1] = c[1]; col[q + 2] = c[2]; col[q + 3] = 0; }
         n++;
-        flush(aPos, 3, 4 * Math.max(0, n - 2), 4 * n); flush(aUv, 2, 4 * (n - 1), 4 * n);
+        sendRange(aPos, 4 * Math.max(0, n - 2), 4 * n); sendRange(aUv, 4 * (n - 1), 4 * n);
         geo.setDrawRange(0, Math.max(0, n - 1) * 12);
       }
       if (young < n) {
@@ -78,7 +77,7 @@ export function createTrail(scene, { points = 1100 } = {}) {
           for (let v = 0; v < 4; v++) col[16 * i + 4 * v + 3] = a;
           if (k >= 1 && i === young) young++;
         }
-        flush(aCol, 4, 4 * lo, 4 * n);
+        sendRange(aCol, 4 * lo, 4 * n);
       }
     },
     /** For the picture from above: k times as wide, all of it there at once. */
@@ -86,7 +85,7 @@ export function createTrail(scene, { points = 1100 } = {}) {
       wide = k;
       for (let i = 0; i < n; i++) { corners(i); for (let v = 0; v < 4; v++) col[16 * i + 4 * v + 3] = on[i] ? 0.95 : 0; }
       young = n;
-      flush(aPos, 3, 0, 4 * n); flush(aCol, 4, 0, 4 * n);
+      sendRange(aPos, 0, 4 * n); sendRange(aCol, 0, 4 * n);
     },
   };
   t.clear();
