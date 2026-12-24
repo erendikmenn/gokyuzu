@@ -41,6 +41,14 @@ let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${n
   const bounds = read('data/ist/region.json').local, near = (d, env) => approachRunways(createObjective({ type: 'land', ...d }, { ends, score: {}, ...env }));
   ok('for the approach only ends with their way in inside the area; without one, or without an area, all', near({ airports: ['LTFJ'], target: 'LTFJ 24R' }, { bounds }).sort().join() === 'LTFJ 06L,LTFJ 06R'
     && near({ runways: ['LTFJ 24R'] }, { bounds }).join() === 'LTFJ 24R' && near({ airports: ['LTFJ'] }).length === 4 && near({ airports: ['LTBA'] }, { bounds }).length === 2 && near({ any: true }, { bounds }) === null);
+  // the way drawn on the map leads to one of two parallels: from far out to that one, near the field as before (one may be on the other's final)
+  const tr = runwayEnds(MAPS.tr), r = createRoute(), at = (e, d) => ({ x: e.x - e.dx * d, z: e.z - e.dz * d });
+  const to = (name, p) => { if (name) r.setApproach(tr.find((e) => e.name === name), 'airliner'); else r.clear(); return approachRunways(createObjective({ type: 'land', airports: ['LTAC'] }, { ends: tr, score: {} }), r, p).join(); };
+  const l = end('tr', 'LTAC 03L'), west = { x: l.x - 300000, z: l.z - 60000 }, all4 = to(null, west), but = (way, keep) => all4.split(',').filter((n) => !n.startsWith(`LTAC ${way}`) || n === keep).join();
+  const pick = (names) => pickRunway(MAPS.tr, west.x, west.z, 1.4, { want: names.split(',') }).name;
+  ok('the route on the map leads to LTAC 03R: from far out not to a parallel of it, but to the other ends still', to('LTAC 03R', west) === but('03', 'LTAC 03R') && to('LTAC 21L', west) === but('21', 'LTAC 21L')
+    && to('LTAC 03R', west).includes('LTAC 21') && pick(all4) === 'LTAC 03L' && pick(to('LTAC 03R', west)) === 'LTAC 03R', `${all4} → ${to('LTAC 03R', west)}, ${pick(all4)} → ${pick(to('LTAC 03R', west))}`);
+  ok('… near the field, on the final of 03L, or without a position, all; a route to another field changes nothing', [to('LTAC 03R', at(l, 12000)), to('LTAC 03R', null), to('LTFM 16R', west)].every((n) => n === all4));
   const step = (def, more = {}) => ({ status: 'active', lands: true, def, env: { ends, sys: { combat: { home: { airport: 'LTBA' } }, air: { home: end('ist', 'LTFJ 06L') } } }, ...more });
   ok('the way home: the base, and the field at home', wantedRunways(step({ type: 'home' })).every((n) => n.startsWith('LTBA')) && wantedRunways(step({ type: 'air-home', land: true })).every((n) => n.startsWith('LTFJ')));
   ok('a watch: its present step', wantedRunways({ status: 'active', lands: true, def: {}, cur: step({ type: 'home' }) }).length > 1);

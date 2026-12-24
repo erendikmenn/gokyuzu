@@ -105,8 +105,8 @@ function currentMission() {
 }
 /** Names of the runway ends the mission's step asks to land on, or null. */
 function missionRunways() {
-  const r = globalThis.__game?.mission;
-  return r && r.phase === 'run' ? approachRunways(r.objective) : null;
+  const g = globalThis.__game, r = g?.mission;
+  return r && r.phase === 'run' ? approachRunways(r.objective, g.navRoute, (g.view || g.flight)?.position) : null;
 }
 /** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
 export function missionStays() {
