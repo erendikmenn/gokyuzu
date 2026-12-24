@@ -316,6 +316,9 @@ if (!only) {
   const off = () => { let t = 0; f.command(); while (!f.autopilot.on && t < 20) { c.control(inp, 0.1, f); t += 0.1; } return t; };
   c.aim({ x: 0, y: 0, z: 0, h: 30 }); c.control(inp, 0.1, f); check('beside the target the crew switches the hover hold on', f.autopilot.on);
   const first = off(), again = off(); check('the pilot takes it off: eight seconds nobody puts it back on, every time', [first, again].every((t) => t > 7.5 && t < 8.5), `${first.toFixed(1)}, ${again.toFixed(1)} s`);
+  // (a swipe of the lever or a number key: the model drops the hold by itself, src/flight/helicopter.js _readLever; nobody asked for that)
+  c.reset(); c.aim({ x: 0, y: 0, z: 0, h: 30 }); f.autopilot.on = false; c.control(inp, 0.1, f); for (let k = 0; k < 20; k++) c.control(inp, 0.1, f); inp.throttle = 0.7; c.control(inp, 0.1, f); f.autopilot.on = false; c.control(inp, 0.1, f);
+  check('a swipe of the lever does not count as the pilot\'s key', f.autopilot.on);
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!quick && (!only || only === 'tr-orman-yangini')) {

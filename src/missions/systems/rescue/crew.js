@@ -10,20 +10,23 @@ const STILL = 0.06;
 /** o: { engage (m), far (m the crew can bring it from), v (m/s), help: true | 'side' (not the height) } */
 export function createCrewHover(o = {}) {
   const out = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
-  let goal = null, mine = false, still = 0, leverStill = 0, push = 0, wait = 0, done = false, slow = 0, held = false;
+  let goal = null, mine = false, still = 0, leverStill = 0, push = 0, wait = 0, done = false, slow = 0, held = false, lever = null, jumped = false;
   const c = {
     active: false,          // trimming now
     onEngage: null, onRelease: null, onOffer: null,
     get engaged() { return mine; },
     /** p: { x, y (surface), z, h (wanted height over y), engage?, far?, side? (a landing: down to h, never up again), arm? (m right of its middle: that is what goes over the point) } | null (the job is done: a forward stick lets go). */
     aim(p) { goal = p; done = !p; push = 0; slow = 0; if (p) wait = 0; },
-    reset() { goal = null; mine = false; still = 0; leverStill = 0; push = 0; wait = 0; done = false; slow = 0; held = false; c.active = false; },
+    reset() { goal = null; mine = false; still = 0; leverStill = 0; push = 0; wait = 0; done = false; slow = 0; held = false; lever = null; jumped = false; c.active = false; },
     control(inp, dt, f) {
       c.active = false;
       if (!(dt > 0) || !f || f.crashed) return inp;
       const ap = f.autopilot, on = !!(ap && ap.on), hover = on && ap.mode === 'hover';
       if (wait > 0) wait -= dt;
-      if (held && !on && !f.onGround) wait = 8;      // (O or the button: it came back on in the next frame, under his hand)
+      // (a swipe of the lever or a number key: the model lets go of the hold by itself, in the same frame or the next; nobody asked for that)
+      const jump = lever !== null && Math.abs(inp.throttle - lever) > 0.12; lever = inp.throttle;
+      if (held && !on && !f.onGround && !jump && !jumped) wait = 8;      // (O or the button: it came back on in the next frame, under his hand)
+      jumped = jump;
       if (!on) mine = false;
       held = hover;
       const p = f.position, v = f.velocity, gs = Math.hypot(v.x, v.z);
