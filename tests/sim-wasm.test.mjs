@@ -100,8 +100,11 @@ function compare(L, fa, sa, fb, sb, ra, rb) {
 
 const L = layout();
 const rw28L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 28L');
+const rw01L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 01L');
 const onFinal = (id, d) => ({ x: rw28L.x - rw28L.dx * d, z: rw28L.z - rw28L.dz * d, heading: rw28L.course,
   altitude: rw28L.elevation + (d + 300) * Math.tan(3 * Math.PI / 180), speed: SPECS[id].spawnSpeed });
+/** Water: everything but 300 m around the runways. */
+const bay = (x, z) => runwayEnds(RUNWAYS).every((e) => { const px = x - e.px, pz = z - e.pz, al = Math.max(0, Math.min(e.length, px * e.dx + pz * e.dz)); return Math.hypot(px - al * e.dx, pz - al * e.dz) > 300; });
 const lastDetent = (id) => SPECS[id].flapDetents.length - 1;
 // route scenario: each model flies its own Route (the page's object; built by the same edits), from 26 km out on the
 // KSFO 28L centreline: two user points (one 3 km right), then the approach
@@ -183,6 +186,24 @@ const SCEN = [
     start: (id) => ({ ...along(11000, 4000), heading: rw28L.course + 0.6, altitude: 2600, speed: SPECS[id].spawnSpeed }),
     cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.failures.inject('engineAll', { restartable: true }), 180: (m) => m.assist.requestApproach(), ...(back ? { 3600: (m) => m.command('engineRestart') } : {}) },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = i > 1500 && i < 1560 ? 0.5 : 0; inp.roll = i > 2400 && i < 2490 ? -0.6 : 0; }, secs: 170 })),
+  // across a block of towers onto the final (the look at the roofs on the way, round the turn too)
+  { name: 'assist past towers', world: { ...world, getObstacleHeight: (x, z) => { const px = x - rw28L.x, pz = z - rw28L.z, al = -(px * rw28L.dx + pz * rw28L.dz), la = Math.abs(pz * rw28L.dx - px * rw28L.dz); return al > 3500 && al < 5500 && la > 1500 && la < 3500 && Math.floor(px / 90) % 3 === 0 ? 450 : -Infinity; } },
+    start: (id) => ({ ...along(4500, 8500), heading: rw28L.course - Math.PI / 2, altitude: 400, speed: SPECS[id].spawnSpeed }), opts: () => ({ gearDown: false }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach() }, pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 150 },
+  // the ditching mission over the bay with the button pressed: an airliner straight on onto the water (80°: a runway just out of reach), or late
+  // into the last turn (100°)
+  ...[80, 100].map((hdg) => ({ name: `assist ditching ${hdg}°`, world: { ...world, getGroundHeight: () => 0, isWater: bay }, opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    start: () => ({ x: 3000, z: -4000, heading: hdg * Math.PI / 180, altitude: 609.6, speed: 108 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 180: (m) => m.failures.inject('engineAll', { restartable: false }), 300: (m) => { m.assist.requestApproach(); return m.assist.app ? m.assist.app.name : 'none'; } },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 160 })),
+  // the gear down on a final flown by hand, the hill in the runway's glide path (KSFO 01L) behind: the help starts, and pushed off the
+  // centreline low down it goes round to another end
+  { name: 'assist behind a hill', world: { ...world, getGroundHeight: (x, z) => (Math.hypot(x - rw01L.x + rw01L.dx * 5700, z - rw01L.z + rw01L.dz * 5700) < 450 ? 350 : 4) },
+    start: () => ({ x: rw01L.x - rw01L.dx * 4900, z: rw01L.z - rw01L.dz * 4900, heading: rw01L.course, altitude: rw01L.elevation + 5200 * rw01L.gsTan, speed: 82 }), opts: () => ({ approach: false, gearDown: true, flapIndex: 0 }),
+    cmds: { 5: (m) => !!m.setAssist(true), 100: (m) => m.assist.app && m.assist.app.name, 5400: (m) => m.assist.app && m.assist.app.name },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = i > 2700 && i < 3600 ? 1 : 0; }, secs: 110,
+    expect: (ev, m) => ev.some((e) => e[0] === 'assist' && e[1].type === 'approach' && e[1].runway === 'KSFO 01L') && ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.assist.app && !/KSFO 01/.test(m.assist.app.name),
+    expectWhat: 'the help started on 01L, then round to another end' },
   { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
     cmds: {
       1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });

@@ -16,11 +16,13 @@
 //     (off: turn, final, short final, flare, take-off roll; on: ground, climb, cruise, final, hands-off or a stick held)
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
+import { MISSIONS as IST_MISSIONS } from '../src/missions/ist/catalog.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
+import { assistWanted, pickRunway, landingEnds, runwayUnder, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 import { approachEta } from '../src/ui/util.js';
 
@@ -861,18 +863,90 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
   check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
+  // one tower or a block of them, `half` m from its middle to its sides, `h` m over the runway, `al` m before the threshold and `la` beside the
+  // final; from beside: a base leg from `dist` m that crosses the final there, or straight over it (`on`)
+  const past = (id, { h, half, al, la, on = false, dist = 9000 }) => {
+    const e = endOf('ist', 'LTFJ 06R'), flat = makeWorld('ist', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, sg = Math.sign(la);
+    const c = { x: e.x - e.dx * al - e.dz * la, z: e.z - e.dz * al + e.dx * la }, top = e.elevation + h;
+    const at = (x, z, r) => Math.max(Math.abs((x - c.x) * e.dx + (z - c.z) * e.dz), Math.abs((x - c.x) * -e.dz + (z - c.z) * e.dx)) <= half + r;
+    const world = { ...flat, getObstacleHeight: (x, z) => (at(x, z, 0) ? top : -Infinity), hitTest: (x, y, z, r) => (y - r < top && at(x, z, r) ? 'kule' : null) };
+    const o = on ? c : { x: e.x - e.dx * al, z: e.z - e.dz * al };
+    f.reset({ x: o.x - e.dz * sg * dist, z: o.z + e.dx * sg * dist, heading: e.course - sg * Math.PI / 2, altitude: e.elevation + 400 }, world, {});
+    f.setAssist(true);
+    for (let i = 0; i < 900 * 30 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 30) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
+      f.step(1 / 30, st, world);
+    }
+    return { ok: !f.crashed && f.onGround, say: `${id} ${h} m${on ? ', over it' : ''}, ${half * 2} m wide at ${al} / ${la}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}` };
+  };
+  const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, al: 3000, la: -900 }), past(id, { h: 300, half: 15, al: 2500, la: 900 }), past(id, { h: 300, half: 30, al: 2500, la: 900 })]);
+  check('"İnişe geç" past a single tower beside the final: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
+  const bs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 450, half: 1000, al: 4500, la: 2500, on: true, dist: 6000 }), past(id, { h: 450, half: 1000, al: 4500, la: -2500 }), past(id, { h: 450, half: 30, al: 3000, la: -900 })]);
+  check('"İnişe geç" turning towards a high block or tower: the look goes round the turn, and the climb over it is as fast as in a go-around', bs.every((r) => r.ok), bs.map((r) => r.say).join('; '));
+}
+
+{
+  // a final flown by hand onto an end with a hill in its glide path (KSFO 01L), the gear down, `from` m before the threshold: no help while the
+  // hill is still ahead, the approach straight in once it is behind (an airliner too high and fast to stop there: none); blown off the
+  // centreline low down, round to another end
+  const e = endOf('sf', 'KSFO 01L'), flat = makeWorld('sf', e.elevation);
+  const world = { ...flat, getGroundHeight: (x, z) => { const al = (x - e.x) * -e.dx + (z - e.z) * -e.dz, lat = Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx); return al > 5200 && al < 6100 && lat < 3000 ? e.elevation + 330 : e.elevation; } };
+  const fly = (id, from, { over = 0, fast = 0, push = false, secs = 700 } = {}) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, seen = []; let start = 0, round = false;
+    const at = (speed) => { f.reset({ x: e.x - e.dx * from, z: e.z - e.dz * from, heading: e.course, altitude: e.elevation + (from + 300) * e.gsTan + over, speed }, world, { approach: false, gearDown: true, flapIndex: 0 }); };
+    at(80); f.step(1 / 60, st, world); at(f.vSpeeds.vls + (5 + fast) * KT);
+    f.setAssist(true); f.on('assist', (ev) => { if (ev.type === 'goAround') round = true; });
+    for (let i = 0; i < secs * 60 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      const al = (f.position.x - e.x) * -e.dx + (f.position.z - e.z) * -e.dz, app = f.assist.app;
+      if (app && !start) start = al;
+      if (app && seen.at(-1) !== app.name + ' ' + app.stage) seen.push(app.name + ' ' + app.stage);
+      st.roll = push && !round && al < 1500 ? 0.6 : 0;
+      f.step(1 / 60, st, world);
+    }
+    const on = runwayUnder(world.runways, f.position.x, f.position.z, f.ad.psi)?.name;
+    return { start, round, seen, on, ok: !f.crashed && f.onGround, say: `${id} from ${from} m${over ? `, ${over} m high` : ''}: ${start ? `help at ${start.toFixed(0)} m, ${seen.join(' → ')}` : 'no help'}, ${f.crashed ? f.crashReason : on ? 'on ' + on : 'in the air'}` };
+  };
+  const ids = ['a320neo', 'b737', 'f16', 'nf5'], by = ids.map((id) => fly(id, 4900));
+  check('Gear down on a final flown by hand, the hill before the runway behind: the help starts and goes straight in', by.every((r) => r.ok && r.start > 4700 && r.seen[0] === `${e.name} final` && !r.round && r.seen.every((k) => k.startsWith(e.name))), by.map((r) => r.say).join('; '));
+  const no = [...ids.map((id) => fly(id, 7000, { over: 100, secs: 8 })), fly('a320neo', 4900, { over: 120, secs: 8 }), fly('b737', 4900, { fast: 45, secs: 8 })];
+  check('… not while the hill is still ahead, nor for an airliner that would not stop on the runway', no.every((r) => !r.start), no.map((r) => r.say).join('; '));
+  const off = ['a320neo', 'f16'].map((id) => fly(id, 4900, { push: true }));
+  check('… and a go-around from there leads to another runway, not back through the hill', off.every((r) => r.ok && r.round && r.on && !/KSFO 01/.test(r.on)), off.map((r) => r.say).join('; '));
+}
+
+{
+  // flying straight across the final where the approach needs a turn of more than 100°: the side is picked once (its rule changes there with
+  // every degree: the wings rocked from bank to bank until the centreline, 30 s on)
+  const cross = (id, lat, along, from) => {
+    const e = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    f.reset({ x: e.x - e.dx * along - e.dz * lat, z: e.z - e.dz * along + e.dx * lat, heading: e.course - from * Math.sign(lat) * DEG, altitude: 700, speed: 200 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true);
+    let flips = 0, last = 0, t = 0;
+    for (; t < 500 && !f.crashed && f.assist.app?.stage !== 'final'; t += 1 / 60) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (t > 0.5 && !f.assist.app) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
+      f.step(1 / 60, st, world);
+      const k = f.assist.app && Math.abs(f.assist.app.phiT) > 24 * DEG ? Math.sign(f.assist.app.phiT) : 0;
+      if (k) { if (last && k !== last) flips++; last = k; }
+    }
+    return { flips, ok: f.assist.app?.stage === 'final', say: `${id} ${lat} m beside, ${from}°: ${flips} changes, final after ${t.toFixed(0)} s` };
+  };
+  const rs = ['a320neo', 'f16'].flatMap((id) => [cross(id, 3500, 3000, 90), cross(id, -3500, 3000, 86), cross(id, 2500, 2000, 94)]);
+  check('A turn of more than 100° onto the final keeps its side: at most the turns of the way itself', rs.every((r) => r.ok && r.flips <= 2), rs.map((r) => r.say).join('; '));
 }
 
 // ---- every engine out ------------------------------------------------------------------------------------------------
 {
   let F = null;   // (the aircraft of the flight running)
   /** Hands off from `s` metres before the end `rw` (`side` to its right, heading off by `turn`), every engine out at 4 s, "İnişe geç" at 8 s. */
-  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700, gear = false, brake = 0 } = {}) => {
+  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700, gear = false, brake = 0, speed = 250 * KT } = {}) => {
     const e = endOf(map, rw), world = makeWorld(map, elev, water), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
-    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: gear, flapIndex: 0 });
+    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: speed || undefined }, world, { approach: false, gearDown: gear, flapIndex: 0 });
     f.setAssist(true);
     F = f;
-    const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false };
+    const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false, swung: false };
     f.on('assist', (i) => r.said.push(i.type)); f.on('touchdown', (i) => { r.td ||= { on: i.onRunway, kt: f.ias / KT, along: f.assist.app ? f.assist.app.along : NaN }; });
     for (let i = 0; i < until * 60; i++) {
       const t = r.t = i / 60;
@@ -883,6 +957,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (r.td) st.brake = brake;
       f.step(1 / 60, st, world);
       if (f.assist.app && f.assist.app.ahead) r.ahead = true;
+      if (f.assist.app && f.assist.app.swung) r.swung = true;
       if (t > out + 5 && f.agl > 80 && f.ias < f.vSpeeds.vs1g * 1.12) r.slow++;
       if (f.gearHandleDown) r.gearUp = false;
       if (f.crashed || f.ditched || (f.onGround && f.groundSpeed < 0.5)) break;
@@ -913,6 +988,25 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Engine out, "İnişe geç" 40 and 60 s later: on a runway', late.every((r) => r.ok), say(late));
   const full = ['f16', 'f22', 'nf5', 'f4'].map((id) => at(id, 12000, 0, 0, 2130, { brake: 1 }));
   check('Engine out, full brakes after the touchdown: straight, and stops on the runway', full.every((r) => r.ok), say(full));
+  // straight in with a runway ahead at once: the gear waits for the height its own drag needs (these two's own numbers, not their category's, before anything is measured)
+  const own = [['f4', 12000, 8], ['f4', 12000, 9], ['f4', 15000, 8], ['f4', 15000, 10], ['nf5', 12000, 8.5], ['nf5', 12000, 9], ['nf5', 15000, 8.5], ['nf5', 15000, 9]]
+    .map(([id, s, deg]) => at(id, s, 0, 0, 90 + s * Math.tan(deg * DEG), { out: 0.5, press: 2.5, speed: 0 }));
+  check('F-4 and NF-5 without engines, straight in: the gear not so early that they come down short of the runway', own.every((r) => r.ok), say(own));
+  // stopped on the runway: not a word of a take-off with dead engines, the lever left alone, pushed, or pushed while it still rolls
+  const quiet = [['f16', 0], ['f16', 1], ['a320neo', 0], ['a320neo', 1], ['f16', 2]].map(([id, how]) => {
+    const r = at(id, 12000, 0, 0, 2130, how === 2 ? { stick: (st) => { if (F.onGround && F.groundSpeed < 60) st.throttle = Math.min(1, st.throttle + 0.02); } } : undefined), f = r.f, world = makeWorld('ist', 90), heard = new Set(), n = r.said.length;
+    for (let i = 0; i < 15 * 60; i++) { f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: how ? Math.min(0.5, i / 300) : 0, brake: 0 }, world); if (f.assist.cue) heard.add(f.assist.cue); }
+    for (const k of r.said) if (k === 'takeoffPower') heard.add(k);
+    return { ok: r.ok && !heard.size && f.groundSpeed < 0.5, say: `${r.say}: ${[...heard].join(', ') || '-'}` };
+  });
+  check('Engine out, stopped on the runway: not a word of a take-off, whatever the lever does', quiet.every((r) => r.ok), quiet.map((r) => r.say).join('; '));
+  const heli = [false, true].map((dead) => {
+    const f = model('uh60'), world = makeWorld('ist', 90), heard = new Set(); f.reset({ x: 0, z: 0, heading: 0 }, world, {}); f.setAssist(true); f.on('assist', (i) => heard.add(i.type));
+    if (dead) f.failures.inject('engineAll', { restartable: false });
+    for (let i = 0; i < 8 * 60; i++) { f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: i < 240 ? 0 : 0.2, brake: 0 }, world); if (f.assist.cue) heard.add(f.assist.cue); }
+    return heard;
+  });
+  check('… nor for the helicopter; with its engines both the word and the lift-off are there', !heli[1].has('lift') && !heli[1].has('takeoffPower') && heli[0].has('lift') && heli[0].has('takeoffPower'), heli.map((h) => [...h].join(', ') || '-').join(' / '));
   // no nose-wheel steering without hydraulics: the rudder alone has to keep it on the runway
   const roll = [at('nf5', 6000, 2500, -1.2, 2900), at('nf5', 6000, -2500, 1.2, 2900), at('nf5', 0, 4000, -2.2, 2900), at('nf5', 0, -4000, 2.2, 2900), at('f4', -3000, 4000, 2.4, 3700), at('f4', -3000, -4000, -2.4, 3700)];
   check('Engine out, the roll-out after a turn onto the final: stays on the runway', roll.every((r) => r.ok), say(roll));
@@ -951,6 +1045,41 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const lo = ['f16', 'f22', 'f35', 'kaan', 'f4'].flatMap((id) => ['LTFM 35R', 'LTFM 17L'].flatMap((rw) => [10, 45].map((h) => lift(id, rw, h))));
   check('Engine out just after the lift-off: back onto the runway below, no turn', lo.every((r) => r.ok), say(lo));
+  // ---- airliners: a flatter glide and a longer stop
+  const liners = (f) => ['a320neo', 'b737'].flatMap(f);
+  const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);
+  check('Airliner without engines, from beside, across and before the runway: glides down onto a runway and stops', from.every((r) => r.ok && !r.slow), say(from));
+  const hand = liners((id) => [at(id, -3000, 5000, 2.8, 4200, { press: 54 }), at(id, 12000, 0, 0, 2130, { stick: (st, t) => { st.pitch = t > 25 && t < 26.5 ? -0.6 : 0; st.roll = t > 35 && t < 36 ? 0.7 : 0; } })]);
+  check('Airliner without engines, 50 s before the press, and with a short stick input: on a runway', hand.every((r) => r.ok), say(hand));
+  // straight in at 5 – 6°, steeper than it glides with the gear: one wide S, then the final
+  const wide = liners((id) => [[13000, 5], [13000, 6], [15000, 5.5], [15000, 6.5]].map(([s, deg]) => at(id, s, 0, 0, 90 + (s - 1000) * Math.tan(deg * DEG), { press: 5 })));
+  check('Airliner without engines, straight in and too high: a wide S loses it, on the runway', wide.every((r) => r.ok && r.swung), say(wide));
+  // out over the sea, no runway in reach: with and without the button it comes down on the water with the gear up
+  const sea = liners((id) => [8, 9999].map((press) => at(id, 60000, 3000, 0.4, 1500, { water: () => true, elev: 0, press })));
+  check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
+  // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
+  // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
+  const ditch = (map, name, id, press, hdg, ft) => {
+    const M = (map === 'sf' ? SF_MISSIONS : IST_MISSIONS).find((m) => m.id === name), s = M.build({ ...M.params, hdg, altFt: ft }).start;
+    const ends = runwayEnds(RUNWAYS[map]), off = (x, z) => ends.every((e) => { const px = x - e.px, pz = z - e.pz, al = Math.max(0, Math.min(e.length, px * e.dx + pz * e.dz)); return Math.hypot(px - al * e.dx, pz - al * e.dz) > 300; });
+    const world = makeWorld(map, 0, off), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    let on = false, rw = 'none';
+    f.reset({ x: s.x, z: s.z, heading: s.hdg * DEG, altitude: s.alt, speed: s.kt * KT }, world, { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    f.on('touchdown', (i) => { on ||= i.onRunway; });
+    for (let i = 0; i < 300 * 30; i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 91) f.failures.inject('engineAll', { restartable: false });
+      if (i === press * 30 + 1) { f.assist.requestApproach(world); if (f.assist.app) rw = f.assist.app.name; }
+      f.step(1 / 30, st, world);
+      if (f.crashed || f.ditched || (on && f.groundSpeed < 0.5)) break;
+    }
+    return { ok: !f.crashed && (f.ditched || on), on, say: `${id} ${press} s ${hdg}° ${ft} ft → ${rw} ${f.crashed ? f.crashReason : f.ditched ? 'ditched' : on ? 'landed' : 'still flying'}` };
+  };
+  const bay = liners((id) => [
+    ...[[5, 80, 2000], [5, 90, 2000], [5, 100, 2000], [12, 70, 2500], [12, 90, 2000], [12, 110, 2000], [25, 90, 2500], [25, 110, 2000]].map((c) => ditch('sf', 'ditch', id, ...c)),
+    ...[[5, 220, 2200], [5, 230, 2200], [25, 220, 2200]].map((c) => ditch('ist', 'ist-marmara', id, ...c)),
+  ]);
+  check('Airliner without engines, the ditching missions with "İnişe geç": on the runway or on the water, alive', bay.every((r) => r.ok) && bay.some((r) => r.on), say(bay));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

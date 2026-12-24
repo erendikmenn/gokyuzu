@@ -48,9 +48,9 @@ export function fwAssistFields(f, world) {
     ['app.lateral', P((p) => p.lateral)], ['app.dist', P((p) => p.dist)], ['app.vert', P((p) => p.vert)], ['app.dir', P((p) => p.dir)],
     ['app.glide', P((p) => p.glide)], ['app.cfgT', P((p) => p.cfgT)], ['app.sb', P((p) => b(p.sb))], ['app.gearSet', P((p) => b(p.gearSet))],
     ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
-    ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)],
+    ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)], ['app.round', P((p) => p.round)],
     ['app.l', P((p) => p.l)], ['app.finalD', P((p) => p.finalD)], ['app.ahead', P((p) => b(p.ahead))], ['app.need', P((p) => p.need)],
-    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.gearAlt', P((p) => b(p.gearAlt))],
+    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.weave', P((p) => p.weave)], ['app.swing', P((p) => p.swing)], ['app.gearAlt', P((p) => b(p.gearAlt))],
     ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
     ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
   ];
@@ -239,7 +239,7 @@ export const FW_ASSIST = {
   },
   // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
   // short push of the stick on the way; the engines dying on a running approach; without the button (glide to the ground);
-  // the gear down already with a long push and pull; just after the lift-off
+  // the gear down already with a long push and pull; just after the lift-off; straight in and too high
   'assist-deadstick'(r, spec) {
     const F = spec.category === 'fighter', kind = (spec.engines || 1) > 1 ? 'engineAll' : 'engine';
     const start = (x, z, heading, altitude) => {
@@ -256,6 +256,7 @@ export const FW_ASSIST = {
     r.fly(2, inp);
     r.requestApproach();
     r.fly(700, inp, (t, f, inp) => { inp.pitch = t > 30 && t < 31.5 ? -0.5 : 0; inp.roll = t > 45 && t < 46 ? 0.6 : 0; return down(t, f); });
+    r.fly(6, inp, (t, f, inp) => { inp.throttle = t < 4 ? 0 : 0.3; });   // (stopped: no word of a take-off, the lever does nothing)
     inp = start(1500, 14000, 0, ELEV + (F ? 1500 : 900));
     r.fly(1, inp);
     r.requestApproach();
@@ -286,6 +287,13 @@ export const FW_ASSIST = {
     r.fly(1, inp);
     r.requestApproach();
     r.fly(90, inp, down);
+    // straight in and too high: an airliner's wide S
+    inp = start(0, 13000, 0, ELEV + 1200);
+    r.fly(1, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(500, inp, down);
   },
   // San Francisco: gear lowered near a runway → assisted approach by itself ('gear'), flown to the stop
   'assist-sf'(r, spec) {
@@ -437,6 +445,7 @@ export const HELI_ASSIST = {
       if (f.onGround || f.crashed) return false;
     });
     r.fly(3, inp);
+    r.fly(4, inp, (t, f, inp) => { inp.throttle = t < 2 ? 0 : 0.3; });   // (down: no word of a lift-off, the lever is the player's)
   },
 };
 export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };

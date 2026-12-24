@@ -29,7 +29,7 @@
 // per browser).
 import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, KT } from './util.js';
+import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, glideEta, KT } from './util.js';
 import { keySet } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { AIRPORTS } from './data.js';
@@ -399,7 +399,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   call.setAttribute('role', 'status');
 
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
-  let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
+  let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0, spent = 0, lastE = 0;
   let routeTarget = '', routeCueT = 0;
   // the mission's step asks for a runway: "İnişe geç" goes there, not to the nearest (looked up when the step changes)
   let ownField = false, askedOf = null, asks = false;
@@ -729,7 +729,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     pathEl.setAttribute('d', d);
   }
 
-  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and a fighter glides, not on the 3° path. */
+  const speedOf = (v) => Math.hypot(v.x, v.y, v.z);
+  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and it glides, not on the 3° path. */
   const noThrust = (f) => !heli && !(f.fuel > 0 && Array.isArray(f.engines) && f.engines.some((e) => !e.failed));
 
   function update(dt, f, info = {}) {
@@ -859,7 +860,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const glide = dead;
+    // the height a second the glide costs, speed counted as height; never less than the best glide's (right after the failure the engines still push)
+    if (glide) {
+      const v = speedOf(f.velocity), e = f.position.y + v * v / 19.62, least = v * (f.spec && f.spec.category === 'fighter' ? 0.14 : 0.065);
+      if (!(spent > 0)) spent = least; else if (dt > 0) spent = Math.max(least, spent + (clamp((lastE - e) / dt, 0, 5 * least) - spent) * Math.min(1, dt / 8));
+      lastE = e;
+    } else spent = 0;
     const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
@@ -882,7 +889,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !dead ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${glide ? glideEta(ap, f.groundSpeed, ap.rw ? f.position.y - ap.rw.elevation : f.agl, speedOf(f.velocity), spent) : approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
@@ -895,7 +902,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const dot = Math.round(clamp(-ap.vert / 60, -1, 1) * 15);
         if (dot !== lastDot) { lastDot = dot; gsDot.style.transform = `translateY(${dot}px)`; }
       }
-      const atOn = !!(a.at && a.at.on) && !dead;
+      const atOn = !!(a.at && a.at.on) && !glide;
       if (atOn !== lastAt) { lastAt = atOn; atTag.style.display = atOn ? '' : 'none'; }
     }
     // (phones: at most 20 times a second; elsewhere every frame, the gates stay glued to the scene)
