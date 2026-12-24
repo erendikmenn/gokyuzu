@@ -40,7 +40,7 @@ async function open(width, height, touch, mission) {
     settings(false); onboarding.begin({ flight: f, def, spawn: { id: 'x' } }); settings(true);
     const world = { terrain: { levelAt: () => 0, getHeight: () => 140 } }, s = { x: 0, y: 200, z: 0, hdg: 0, kt: 40, agl: 60 };
     let ui = null; const o = { label: 'Köyün yanına in', progress: 'Sedye geliyor', status: 'active', target: { x: 30, y: 140, z: -40 }, def: { type: 'pad' } };
-    if (mission) { ui = createMissionUI(hud, { touch, input }); ui.setMission({ title: 'Kar altındaki köy' }); ui.setObjective(o, 0, 2); }
+    if (mission) { ui = createMissionUI(hud, { touch, input }); ui.setMission({ title: 'Yolu kapanan köy' }); ui.setObjective(o, 0, 2); }
     const step = (dt) => { controls?.update(dt, f, { view }); hud.update(f, { world, view }); landing.update(dt, f); onboarding.update(dt, f, { paused: false, view }); ui?.update({ s, t: 20, limit: 660, objective: o, phase: 'run' }); };
     const frames = async (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { step(dt); await new Promise((r) => requestAnimationFrame(r)); } };
     await frames(4); controls?.layout?.(); await frames(4);

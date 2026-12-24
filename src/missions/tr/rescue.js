@@ -99,7 +99,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Zirve rüzgârı ${p.windKt} kt`,
   },
   {
-    id: 'tr-kar-koyu', title: 'Kar altındaki köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
+    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
     brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
