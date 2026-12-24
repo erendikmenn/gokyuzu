@@ -210,7 +210,7 @@ const FAILURE_RULES = [
   },
 ];
 
-// id, topic, tone, after (s the condition must hold), cooldown (s), cap (per session), once (per browser), cond(c), text(k, c)
+// id, topic, tone, after (s the condition must hold), cooldown (s), cap (per session; anew: per start), once (per browser), cond(c), text(k, c)
 export const RULES = [   // (exported for the tests)
   ...FAILURE_RULES,
   {
@@ -236,6 +236,22 @@ export const RULES = [   // (exported for the tests)
     id: 'lowCollective', topic: 'throttle', tone: 'warn', after: 0.6, cooldown: 20, cap: 4,
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl > 4 && (c.f.collective ?? c.lever) < 0.12 && c.f.verticalSpeed < -4 && !allEnginesOut(c),
     text: (k) => `Kolektif çok düşük: ${k.chip('thrUp')} ile artır.`,
+  },
+  {
+    // helicopter flown by hand: a turn and a slow-down both cost lift, and with the lever left where it was it sinks into the water a minute later (most players' end in the
+    // Kız Kulesi and Alcatraz missions). Told while there is still height for it: a fast sink at a low speed anywhere (down a valley at 80 kt it is meant), a slow one only where the mission wants him to stay above a height,
+    // six seconds before it is reached (flown well at 40 to 55 m round the tower it is not said all the time)
+    // (a topic of its own: the lesson's step about the lever does not silence it)
+    id: 'sink', topic: 'heliSink', tone: 'warn', after: 0.5, cooldown: 12, cap: 6, anew: true,
+    cond: (c) => {
+      const f = c.f, vs = f.verticalSpeed, w = warn(c);
+      if (c.cat !== 'helicopter' || f.onGround || c.ap || c.assistOn || f.agl < (c.lever > 0.85 ? 20 : 3) || w.lowRotor || w.tailRotor || allEnginesOut(c)) return false;
+      return (vs < -5 && c.kt < 35 && f.agl < -vs * 12) || (c.floor != null && vs < -0.7 && f.agl < c.floor + Math.min(25, -vs * 6));
+    },
+    // (the lever is up already: in a steep turn less bank helps, the nose down there ends in the water; level and fast the nose is too low; slow, only speed)
+    text: (k, c) => (c.lever > 0.85 ? (Math.abs(c.f.roll) > 25 ? `Alçalıyorsun: yatışı azalt, ${k.chip(c.f.roll > 0 ? 'rollLeft' : 'rollRight')} ile düzelt.`
+      : c.kt >= 35 && c.f.pitch < -5 ? `Alçalıyorsun: burnu biraz kaldır, ${k.chip('pitchUp')}.` : `Hızla alçalıyorsun: burnu indir ve hızlan, ${k.hold('pitchDown')}.`)
+      : `${c.f.verticalSpeed < -5 ? 'Hızla alçalıyorsun' : 'Alçalıyorsun'}: kolektifi artır, ${k.hold('thrUp')}.`),
   },
   {
     // power cut after takeoff (or while slow): the speed bleeds off long before any warning
@@ -369,7 +385,7 @@ export function createHints(parent, { busy = () => false } = {}) {
     begin() { for (const s of st) { s.t = 0; } },
     setEnabled(on) { enabled = !!on; if (!enabled) hide(true); },
     reset() {
-      for (const s of st) s.t = 0;
+      for (const s of st) { s.t = 0; if (s.r.anew) s.count = 0; }   // (anew: `cap` counts from every start again, not over the whole session)
       flags.ctrl = false; flags.ktRate = 0; flags.apd = false; prevKt = null; takeoffAt = null;
       hide(true); showT = 0;
     },
