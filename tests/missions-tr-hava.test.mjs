@@ -4,7 +4,7 @@
 import { missing, trWorld, flyMission, brief } from './tr-mission-flight.mjs';
 import { clumsy, fly, novice, pilot, to } from './hava-pilot.mjs';
 import { DEG, KT, bearing, clamp } from '../src/missions/util.js';
-import { missionById } from '../src/missions/tr/catalog.js';
+import { MISSIONS as ALERTS } from '../src/missions/tr/alert.js';
 import { Vector3 } from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
@@ -61,6 +61,7 @@ function byHand(f, inp, t) {
 let W0 = null;
 
 const args = process.argv.slice(2).filter((a) => a !== '-v'), verbose = process.argv.includes('-v');
+const LISTS = Object.fromEntries(ALERTS.map((m) => [m.id, m.radio]));      // (what may be said on the radio)
 const DAYS = ['20261225', '20270108', '20270303', '20270619'];
 const FLIGHTS = [
   ...['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat'].flatMap((id) => [{ id, stars: 3 }, ...DAYS.map((day) => ({ id, day, stars: 1 })), { id, clumsy: 1, stars: 1 }, { id, novice: 3, stars: 1 }, { id, novice: 6, stars: 1, most: /kim|refakat|telsiz/.test(id) ? 2 : 3 }]),
@@ -184,9 +185,9 @@ if (args[0] === 'radio') {
       now = t; last = f; const a = rt.systems.air; if (!on) { on = true; a.heard = (e, d) => { const at = rt.objective.target, c = a.crafts[0] || at; log.push({ e, t: now, d, up: !f.onGround, brg: c && bearing(f.position.x, f.position.z, (c.pos || c).x, (c.pos || c).z), km: c && Math.hypot((c.pos || c).x - f.position.x, (c.pos || c).z - f.position.z) / 1000, ft: c && (c.pos || c).y / 0.3048 }); }; }
       o.watch?.(f, rt, t);
     } });
+    for (const x of log) if (!LISTS[id].includes(x.e)) say(`${id}: '${x.e}' is not on its list`, false);
     return { r, log, names: log.map((x) => x.e).join(' '), of: (e) => log.find((x) => x.e === e) };
   };
-  const list = (id) => missionById(id).build?.radio || missionById(id).radio;
   let L = await listen('tr-gece-alarm', { pilot: pilot() });
   say('night: alarm, the tower, where it is, who it is, their answer, stay, go home: in this order', L.r.result.ok && L.names === 'alarm takeoff contact-look identified answer stay recall', L.names);
   const c = L.of('contact-look'); say('where it is: as it is at that moment', c && c.up && Math.abs(((c.d.brg - c.brg + 540) % 360) - 180) < 2 && Math.abs(c.d.km - c.km) < 0.4 && Math.abs(c.d.ft - c.ft) < 200, c && `${Math.round(c.d.brg)}°, ${c.d.km.toFixed(1)} km, ${Math.round(c.d.ft)} ft`);
@@ -214,7 +215,7 @@ if (args[0] === 'radio') {
   let gone = 0; const G = pilot(); L = await listen('tr-kim', { pilot: (f, inp, rt, t) => { if (rt.objective.def.type === 'air-stay' && gone < 30) { gone += 1 / 60; fly(f, inp, f.heading - 60, 0, 420); return; } G(f, inp, rt, t); } });
   say('he leaves it on its way out: told to come back, and it still ends well', L.r.result.ok && L.r.says.some((x) => /yanına dön/.test(x)), L.r.says.join(' | '));
   // every event a mission tells is on its list, and every flight that has a list says nothing else
-  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-devriye', 'tr-refakat', 'tr-nobet']) say(`${id}: a list of what may be said`, Array.isArray(list(id)) && list(id).length > 1, list(id)?.join(' '));
+  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-devriye', 'tr-refakat', 'tr-nobet']) say(`${id}: a list of what may be said`, Array.isArray(LISTS[id]) && LISTS[id].length > 1, LISTS[id]?.join(' '));
   console.log(JSON.stringify(out)); process.exit(0);
 }
 /** The way home flown in every way but the usual one, and the wheels let down where nobody lands. */
@@ -251,11 +252,12 @@ if (args[0] === 'part') {
   for (const [i, F] of FLIGHTS.filter((x) => !id || x.id === id).entries()) {
     if (i % +n !== +k) continue;
     const log = verbose ? (s) => console.error('      ' + s) : null, p = pilot({ log, land: F.land });
+    const heard = new Set(), ear = (rt) => { const a = rt.systems.air; if (a) a.heard ||= (e) => heard.add(e); };
     const r = await flyMission(F.id, { world: W, day: F.day, params: F.params, pilot: F.novice ? novice(p, F.novice) : F.clumsy ? clumsy(p, F.clumsy) : p, secs: 700,
-      watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  bank ${Math.round(f.roll)}  «${rt.objective.progress}»`); }) });
+      watch: (f, rt, t) => { ear(rt); if (log && Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  bank ${Math.round(f.roll)}  «${rt.objective.progress}»`); } });
     if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); }
     const best = r.rt.mission.score.duty ? r.result.score <= 2500 : true;
-    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && r.result.stars <= (F.most || 3) && best && r.warned < 3 && !(F.land && !r.card) && !(r.result.time > (F.by || 1e9)), text: brief(r), scene: r.rt.systems.air.scene?.name || '' });
+    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && r.result.stars <= (F.most || 3) && best && r.warned < 3 && !(F.land && !r.card) && !(r.result.time > (F.by || 1e9)), text: brief(r), scene: r.rt.systems.air.scene?.name || '', heard: [...heard], extra: [...heard].filter((e) => !LISTS[F.id].includes(e)) });
   }
   console.log(JSON.stringify(out)); process.exit(0);
 }
@@ -278,6 +280,8 @@ for (const [name, stars, run] of tanks) {
 for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
 const all = (await Promise.all(parts)).flat().sort((a, b) => a.i - b.i);
 for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.land ? ', landing' : ''}${F.novice ? ', his first flight' : F.clumsy ? ', unsteady hands' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
+for (const id of new Set(all.map((x) => x.F.id))) { const L = all.filter((x) => x.F.id === id), extra = new Set(L.flatMap((x) => x.extra)); check(`${id}: whatever it says on the radio is on its list`, !extra.size && L.some((x) => x.heard.length), `${[...new Set(L.flatMap((x) => x.heard))].join(' ')}${extra.size ? ` · not on it: ${[...extra].join(' ')}` : ''}`); }
+for (const x of all.filter((x) => x.F.land)) if (!x.heard.includes('cleared') || !x.heard.includes('landed')) check(`${x.F.id}, landing: the tower clears him and sees him down`, false, x.heard.join(' '));
 if (!args.length) check('a watch brings every kind of event', new Set(all.map((x) => x.scene).filter(Boolean)).size >= 4, [...new Set(all.map((x) => x.scene).filter(Boolean))].join(', '));
 if (!args.length || args[0] === 'marks') await marks();
 console.log(bad ? `${bad} FAILED` : 'all passed');

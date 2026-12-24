@@ -280,7 +280,7 @@ class Home extends Step {
   onLanding(card) {
     if (!this.def.land || this.status !== 'active') return;
     const h = this.air.home, ok = card.onRunway && Math.hypot(this.air.player.pos.x - h.x, this.air.player.pos.z - h.z) < 6000, P = ok ? Math.round((this.sc.landing ?? 3) * card.points) : 0;
-    this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
+    if (ok) this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
   }
 }
 
