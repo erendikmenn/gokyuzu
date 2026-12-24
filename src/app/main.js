@@ -156,7 +156,8 @@ renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), fals
 const canvasSize = beforeDrawing((v) => { renderer.setPixelRatio(v); card.forget(); });   // (never after a frame was drawn: the player saw an empty one)
 const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice());
 const trySizes = handheld ? params.get('trial') !== '0' && !switchedOff('trial', detectDevice()) : params.get('trial') === '1';   // (a computer's picture stays as it was: high and ultra keep their pixels)
-const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set, rest: restSizes, trial: trySizes,
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio, restMax: quality.id === 'low' || quality.id === 'medium' ? 0 : 180 }), apply: canvasSize.set, rest: restSizes, trial: trySizes,
+  // (restMax: high and ultra ask for their pixels again every three minutes, as before)
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; liveQuality.show(quality); pacer.retry(performance.now()); } },
   onFits: (first) => pacer.retry(performance.now(), 0, first) });
@@ -1487,7 +1488,7 @@ guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robu
 // ---- loop ----
 const timer = new THREE.Timer();
 timer.connect(document);
-let fpsAcc = 0, fpsFrames = 0, fpsCpu = 0, fpsLongest = 0, displayAcc = 0, renderCount = 0, simAcc = 0;
+let fpsAcc = 0, fpsFrames = 0, fpsCpu = 0, fpsLongest = 0, fpsGap = 0, displayAcc = 0, renderCount = 0, simAcc = 0;
 let panelWorkMs = 0;
 const invertedInput = {};
 // Frame pacing (src/app/frame-pacing.js): the flight cap per device class / setting, and low or no drawing behind the
@@ -1664,7 +1665,7 @@ function frame(ts) {
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
-      fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
+      fpsAcc += dt; fpsFrames++; fpsCpu += cpu; fpsGap = Math.max(fpsGap, dt);
       fpsLongest = Math.max(fpsLongest, cpu);   // a streaming / compile hitch is CPU work: never a reason for fewer pixels (hitched)
       if (fpsAcc >= resolution.window) {   // (a second; half of one right after a rise)
         const fps = fpsFrames / fpsAcc;
@@ -1674,12 +1675,12 @@ function frame(ts) {
         // display's own rate where the card has room to spare, frame-pacing.js)
         const cap = pacer.cap(ts);
         if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
-          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: hitched(fpsLongest, fpsCpu / fpsFrames, card.known || !trySizes) || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30, place: cameraRig.view + (state.flight.agl < 300 ? 0 : state.flight.agl < 1200 ? 1 : 2) });
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: hitched(fpsLongest, fpsCpu / fpsFrames, card.known || !trySizes) || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30, gap: fpsGap, place: cameraRig.view + (state.flight.agl < 300 ? 0 : state.flight.agl < 1200 ? 1 : 2) });
           state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
         }
-        fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0;
+        fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; fpsGap = 0;
       }
-    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; resolution.away(); }
+    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; fpsGap = 0; resolution.away(); }
   }
   if (sim && state.upgrade) stepUpgrade(state.upgrade);
 }

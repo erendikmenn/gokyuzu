@@ -16,7 +16,7 @@
 //   link       programs begin to link while the world still downloads (main.js)                 ?link=0
 //   halves     the city's layer numbers as half floats behind Direct3D 11 (city_material.js)     only ?off=halves
 //   pines      the fire's wood in plain paint on cards cut to the trees (rescue/pines.js)      ?pines=0 (as on 24 December 2026: that wood)
-//   rest       a larger picture that cost frames is given back at once and left alone (adaptive-resolution.js)   ?rest=0
+//   rest       a larger picture that cost frames is given back at once and left alone, 45 to 50 frames at the smallest one kept on low and medium (adaptive-resolution.js)   ?rest=0
 //   trial      phones and tablets whose browser does not tell the card's time: fewer pixels for 2 s, to see who is slow (adaptive-resolution.js)   ?trial=0 (computers: ?trial=1)
 //   twice      that wood drawn twice, first how near, then only what is seen                   ?pines=once
 // ?off=depth,order turns any of them off by hand, ?off=none ignores the table (to see what a card on the list would do with everything on).

@@ -122,8 +122,8 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
 // a rise that costs frames is taken back within half a second and that size is left alone, also where the card's time is not known yet. Before: not judged at all then, and
 // tried again after 20, 60, 180 s, always the same size
 {
-  const flight = (cost, { told = true, secs = 700, place = () => 'a' } = {}) => {   // (60 as long as the frame fits, half of it from there on: a 60 Hz display)
-    let pr = 1, t = 0, known = 0, slow = 0; const ups = [], a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { if (v > pr + 0.01) ups.push([Math.round(t), +v.toFixed(2)]); pr = v; known = 0; } });
+  const flight = (cost, { told = true, secs = 700, place = () => 'a', restMax = 0, up = null } = {}) => {   // (60 as long as the frame fits, half of it from there on: a 60 Hz display)
+    let pr = 1, t = 0, known = 0, slow = 0; const ups = [], a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1, restMax }), apply: (v) => { if (v > pr + 0.01) { ups.push([Math.round(t), +v.toFixed(2)]); up?.(ups.length, t); } pr = v; known = 0; } });
     while (t < secs) { const span = a.window ?? 1, ms = cost(pr, t), fps = ms > 16 ? 31 : 60; a.step({ fps, span, cpuMs: 6, cardMs: told ? (known >= 2 ? ms : 0) : null, target: 60, place: place(t) }); t += span; known += span; if (t > 20 && fps < 49) slow += span; }
     return { ups, slow, pr, a };
   };
@@ -143,10 +143,25 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   { const swing = (rest) => { let pr = 1, ups = 0; const a = createAdaptiveResolution({ rest, limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { if (v > pr + 0.01) ups++; pr = v; } });
       for (let t = 0; t < 1800;) { const span = a.window, ms = (6 + 12 * pr * pr) * (1 + 0.15 * Math.sin(t / 47 * 2 * Math.PI)); a.step({ fps: ms > 16.7 ? 34 : 60, span, cpuMs: 6, cardMs: ms, target: 60, place: 'a' }); t += span; } return ups; };
     assert.ok(swing(true) <= swing(false), `${swing(true)} climbs in half an hour, ${swing(false)} with the old rule`); }
+  // ... and the wait between two rises with it, also after the second failure (175 s before); another view after the first one is no better in chance than 20 s
+  for (const fails of [1, 2, 3]) { let from = 0, at = 0; const { ups } = flight((p, t) => (t < at || !at ? steep(p) : 13), { secs: 700, place: (t) => (at && t > at ? 'b' : 'a'), up: (n, t) => { if (n === fails && !at) { at = t + 3; from = n; } } }); assert.ok(ups[from][0] - at < 30, `${fails} failed: tried ${ups[from][0] - at} s after the view changed`); }
+  // a size that did not hold 60 may hold 30: it rests for the higher rate only (high stayed at 0.96 of 1.5 for good in a heavy district, 1.19 before)
+  { let pr = 1.5, low = 0; const a = createAdaptiveResolution({ limits: () => ({ min: 0.9, max: 1.5 }), apply: (v) => { pr = v; } }), step = (n, o) => { for (let t = 0; t < n; t += a.window) { const ms = 6 + 6 * pr * pr; a.step({ fps: Math.min(o.target, ms > 16 ? 45 : 60), span: a.window, cpuMs: 5, cardMs: ms, place: 'a', ...o }); } };
+    step(900, { target: 60 }); assert.ok(a.debug.rests.length && pr < 1.4, JSON.stringify(a.debug)); low = pr; step(240, { target: 30 }); assert.ok(pr > low + 0.05, `held at 30 it gets its pixels back: ${low} ${pr}`); }
+  // high and ultra ask again every three minutes (limits' restMax), low and medium after two, four, eight, ten
+  { const gaps = (restMax) => { const { ups } = flight(steep, { secs: 1500, restMax }); return ups.slice(1).map((u, i) => u[0] - ups[i][0]); }, high = gaps(180), low = gaps(0); assert.ok(high.slice(1).every((g) => g < 200) && low.at(-1) > 400, `${high} | ${low}`); }
+  // one late frame in the half second after a rise (often that of the change itself) is not the size's fault; a rate that stays low is
+  { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
+    for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); const up = pr; assert.ok(up > low); a.step({ fps: 48, span: 0.5, cpuMs: 5, cardMs: 0, target: 60, gap: 0.09 }); assert.equal(pr, up); a.step({ fps: 48, span: 0.5, cpuMs: 5, cardMs: 0, target: 60, gap: 0.034 }); assert.equal(pr, low); }
+  // where nobody tells the card's time, a short burst of work on the main thread is not the card's either (Safari, high: 0.98 of the size before, 0.84 with the first version of this)
+  { let pr = 1.5, sum = 0, t = 0; const a = createAdaptiveResolution({ limits: () => ({ min: 0.9, max: 1.5, restMax: 180 }), apply: (v) => { pr = v; } });
+    while (t < 900) { const span = a.window, heavy = t > 22 && t < 27, burst = !heavy && t % 17 < 0.4; a.step({ fps: heavy ? 40 : burst ? 48 : 60, span, cpuMs: burst ? 11 : 5, target: 60, place: 'a', gap: 0.03 }); t += span; if (t > 60) sum += pr * span; }
+    assert.ok(sum / 840 / 1.5 > 0.95, `${(sum / 840 / 1.5).toFixed(3)} of the size`); }
   // the processor was the reason: the size is not blamed
   { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
     for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); assert.ok(pr > low); const up = pr; a.step({ fps: 40, span: 0.5, cpuMs: 24, cardMs: 0, target: 60 }); assert.equal(pr, up); }
-  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'); assert.ok(main.includes('if (fpsAcc >= resolution.window)') && /resolution\.step\(\{[^}]*place: cameraRig\.view/.test(main), 'the page hands both over');
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'); assert.ok(main.includes('if (fpsAcc >= resolution.window)') && /resolution\.step\(\{[^}]*gap: fpsGap, place: cameraRig\.view/.test(main), 'the page hands them over');
+  assert.ok(main.includes("restMax: quality.id === 'low' || quality.id === 'medium' ? 0 : 180 })"), 'high and ultra ask for their pixels again as soon as before');
 }
 // the card's time is not told and the main thread waits for the card (a real iPad 9, Safari 16.1, 1.25: 19.7 fps, 41 ms on the main thread, 33 of them in one bufferSubData;
 // at half the size 56 fps and 3.5 ms). Before: "the processor", every pixel kept, 20 fps for good
