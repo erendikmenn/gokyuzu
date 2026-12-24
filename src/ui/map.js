@@ -438,11 +438,14 @@ export function createNavMap({ hud, route }) {
   function say(text, ms = 2200) { if (hud && hud.showMessage) hud.showMessage(text, ms); }
   function airborne() { return !!flight && !flight.crashed && !flight.onGround && !(flight.agl < 25); }
   function acId() { return (def && def.id) || (flight && flight.spec && flight.spec.id) || ''; }
+  let autoAlt = null;   // m: the default altitude that was chosen here, not by the player
+  const floors = [0, 0];   // m over the ground (aeroplane, helicopter)
+  /** The first point of a route: the altitude of now, on the ground 3,000 ft over it (Erzurum's runway is at 5,760 ft: 3,000 ft over the sea is under it). A route cleared low after the take-off and begun again keeps those 3,000 ft. */
   function ensureDefaultAlt() {
-    if (route.defaultAlt != null || !flight) return;
-    const cur = Math.round((flight.altitude || 0) / (500 * FT)) * 500 * FT;
-    const floor = (flight.onGround ? (heli() ? 1000 : 3000) : (heli() ? 500 : 1500)) * FT;
-    route.setDefaultAlt(Math.max(cur, floor));
+    if (!flight || (route.defaultAlt != null && (route.defaultAlt !== autoAlt || (route.user.length && route.hasActive)))) return;
+    const near = (m) => Math.round(m / (500 * FT)) * 500 * FT, alt = flight.altitude || 0;
+    const k = heli() ? 1 : 0; floors[k] = Math.max(floors[k], (flight.onGround ? [3000, 1000] : [1500, 500])[k] * FT);
+    route.setDefaultAlt(autoAlt = Math.max(near(alt), near(alt - (flight.agl || 0) + floors[k])));
   }
   function envForRoute() {
     if (!world) return null;
