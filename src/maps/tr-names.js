@@ -35,7 +35,7 @@ export function overName(x, z, wet, labels) {
   return regions[p] ? `${p}, ${regions[p]}` : p;
 }
 
-/** Is this ground across the border? (the neighbours of the table, not the sea; on the grid's 2 km) */
+/** Is this ground across the border? (the neighbours of the table, on the grid's 2 km; for places inland: a sea cell has its nearest land) */
 const HOME = landNames.indexOf('Adana');
 export function abroad(x, z) { const cell = at(x, z), n = cells.land[cell]; return n > 0 && n < HOME; }
 

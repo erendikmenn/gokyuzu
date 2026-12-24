@@ -55,7 +55,7 @@ await part('agri', async () => {
     P.push({ x: a.x + (P.at(-1).x - a.x) * 0.25, z: a.z + (P.at(-1).z - a.z) * 0.25, y: ring.y }, { x: a.x, z: a.z, y: ring.y }, { x: a.x + (a.x - P.at(-1).x) * 0.5, z: a.z + (a.z - P.at(-1).z) * 0.5, y: ring.y });
     const steer = pathPilot(P, { kt: who === 'good' ? 480 : 380, ab: true, up: who === 'good' ? 90 : 55, look: 1500, ...hands });
     const r = await flyMission('tr-agri', { world, params: { rw }, secs: 500, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
-    check(`Ağrı from runway ${rw}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
+    check(`Ağrı from runway ${rw}, ${who}`, r.result.ok && STARS[who](r.result.stars) && !r.says.some((t) => /Sınıra/.test(t)) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
 });
 
