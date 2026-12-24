@@ -48,7 +48,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap, plainPanels as noBlur } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
+import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst, readiesCockpit } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
 import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
@@ -136,7 +136,7 @@ if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (th
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
-shadowCopies.whole = params.get('cast') !== '0' && !switchedOff('cast', detectDevice());   // (?cast=0: an aircraft's shadow copies number by number, as before)
+shadowCopies.whole = readiesCockpit('cast', detectDevice(), { asked: params.get('cast'), off: switchedOff('cast', detectDevice()) });   // (?cast=0: an aircraft's shadow copies number by number, as before; ?cast=1: in one go on any card)
 const lightsOnce = backend.isNode || params.get('once') === '0' || switchedOff('lights', detectDevice()) ? null : sendLightsOnce(renderer);   // (?once=0: three hands the lights over with every program change)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
 if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) textureEncoder(renderer, quality).catch(() => {});
@@ -185,9 +185,9 @@ if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
 // (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before)
-const firstDraw = depthTarget && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
-// (a cockpit that arrives in flight is made ready a piece a frame; ?steps=0: all of it in one)
-const inSteps = params.get('steps') !== '0' && !switchedOff('steps', detectDevice());
+const firstDraw = depthTarget && readiesCockpit('first', detectDevice(), { asked: params.get('first'), off: switchedOff('first', detectDevice()) }) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
+// (a cockpit that arrives in flight is made ready a piece a frame; ?steps=0: all of it in one, as on every card but a Radeon or a GeForce on Windows; ?steps=1: a piece a frame on any card)
+const inSteps = readiesCockpit('steps', detectDevice(), { asked: params.get('steps'), off: switchedOff('steps', detectDevice()) });
 scene.add(camera);
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
