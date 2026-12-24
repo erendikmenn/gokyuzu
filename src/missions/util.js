@@ -88,6 +88,8 @@ export function fmtClock(sec) {
 }
 /** Turkish thousands separator. */
 export const fmtInt = (v) => { const n = Math.round(v); const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return n < 0 ? `−${s}` : s; };
+/** A sentence whose numbers keep their units on the same line: '250 kt', '386 km', '3 dk' */
+export const unbroken = (s) => String(s ?? '').replace(/(\d) (?=(?:km|m|ft|kt|NM|dk|sn|saat|derece)(?![\p{L}\d]))/gu, '$1\u00a0');
 /** '1,2 km' / '850 m' (no-break space: the number and its unit never stand on two lines) */
 export function fmtDist(m) {
   if (!Number.isFinite(m)) return '—';

@@ -73,17 +73,17 @@ const FLIGHTS = [
     id: 'tr-conkbayiri', title: 'Conkbayırı\'nda sabah', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Sakin, düz helikopter uçuşu', on: ['0425'],
     brief: 'Sabah, güneş henüz alçakta. Şehitler Abidesi arkanda kaldı; yarımadanın üstünden kuzeye uç: solunda Ege ve Anzak Koyu, önünde Conkbayırı. Anıtlar sağında kalacak. Acele yok.',
     goal: 'Conkbayırı\'nı sağına al, anıtların yanından sessizce geç.',
-    params: { alt: 360, kt: 135 },            // (the height one passes at)
+    params: { alt: 350, kt: 135 },            // (the height one passes at)
     build: (p) => {
-      // 170 m to the left of the summit: over it the helicopter itself hides the monuments, on this side they stand by the pilot's window
-      const hdg = heading(ABIDE, CONKBAYIRI), line = from(CONKBAYIRI, hdg - 90, 170), s = from(from(ABIDE, hdg, 5200), hdg - 90, 170);
+      // 300 m to the left of the summit and 90 m over it: nearer or higher they are under the edge of the cockpit's window
+      const hdg = heading(ABIDE, CONKBAYIRI), line = from(CONKBAYIRI, hdg - 90, 300), s = from(from(ABIDE, hdg, 5200), hdg - 90, 300);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 84 },
         objectives: [
-          { type: 'pass', soft: true, ...line, y: 300, hdg, half: 150, hmin: 320, hmax: 560, maxRoll: 25, rotor: true, name: 'Conkbayırı', label: 'Conkbayırı sağında: düz geç' },
+          { type: 'pass', soft: true, ...line, y: 300, hdg, half: 150, hmin: 300, hmax: 440, maxRoll: 25, rotor: true, name: 'Conkbayırı', label: 'Conkbayırı sağında: düz geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
         ],
-        route: [{ ...line, alt: 360 }], routeKt: 130,
+        route: [{ ...line, alt: 350 }], routeKt: 130,
         show: { quiet: quietAt(CONKBAYIRI, 5000), mass: LIGHT },
       };
     },
@@ -273,7 +273,7 @@ const FLIGHTS = [
         ],
         route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
         dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
-        memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey ve arkadaşları İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
+        memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey ve arkadaşları İzmir Hükûmet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
     },
   },

@@ -38,7 +38,7 @@ export const PRESS = {
   alone: 11,                 // s nobody follows him before he thinks better of it
   again: [68, 54],           // with so much he comes back, the first and the second time; no third
   bingo: 1900,               // kg: with less he does not come back once he has turned, and gathers no new will
-  own: 10,                   // so much the player has to have worn off them himself before one of his side can finish anybody
+  own: 40,                   // so much the player has to have worn off them himself before one of his side can finish anybody
 };
 export const SHOT = {
   ...HOLD, kind: 'shot', drain: 2,
@@ -46,6 +46,7 @@ export const SHOT = {
   reach: 1200, nose: 7, side: 60,   // m; deg off the nose; deg off the other one's tail
   plane: 45,                 // deg between his lift and the attacker's: turning the way he turns
   lose: 0.7,                 // s lost per second while something is wrong
+  lone: 25, slow: 0.25,      // s the player has kept away from them all: from then on his wingman, one against two, gets there four times as slowly
 };
 
 const g = { range: 0, off: 0, aspect: 0, closure: 0 }, up = new Vector3(), at = new Vector3();
@@ -67,7 +68,7 @@ function planes(a, b) {
 export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
   const units = [], press = rule.kind === 'press', shot = rule.kind === 'shot';
   const e = {
-    units, area, rule, t: 0, press, shots: shot,
+    units, area, rule, t: 0, lone: 0, press, shots: shot,
     add(o) {
       const u = { lives: 1, side: 'red', brain: null, ward: false, player: false, safe: false, idle: false, pause: 0, away: null, weight: 1, fuel: Infinity, ...o,
         out: false, held: 0, holder: null, holds: 0, quarry: null, free: 0, anew: 0, chased: false, outside: 0, on: [], index: units.length,
@@ -75,7 +76,7 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
       units.push(u);
       return u;
     },
-    clear() { units.length = 0; e.t = 0; },
+    clear() { units.length = 0; e.t = e.lone = 0; },
     /** Is b in a's cone? A wider one for the player: he has no trigger to tell when it counts. */
     inCone(a, b, out = g) {
       geometry(a.craft, b.craft, out);
@@ -94,7 +95,7 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
     ease(u, s) { for (const a of units) { const t = a.on[u.index] || 0; if (t > 0.5) a.on[u.index] = press ? 0 : Math.max(0.5, t - s); } },
     step(dt) {
       if (!(dt > 0)) return;
-      e.t += dt;
+      e.t += dt; e.lone += dt;
       for (const u of units) { u.held = 0; u.holder = null; u.holds = 0; u.quarry = null; u.shot = 0; u.followed = false; u.calm += dt; if (u.anew > 0) u.anew -= dt; if (u.free > 0 && !(u.chased && u.anew > 0)) u.free -= dt; u.chased = false; }
       for (const a of units) {
         if (a.out || a.ward || a.idle || !a.craft.alive) continue;
@@ -103,9 +104,10 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
           const i = b.index, cone = e.inCone(a, b), inside = cone && b.free <= 0 && a.free <= 0;
           if (cone) b.chased = true;
           if (g.range < 7500 && g.off < 55 && g.aspect < 105) b.followed = true;
+          if ((a.player || b.player) && g.range < 5000 && g.off < 75) e.lone = 0;
           const t = a.on[i] = clamp((a.on[i] || 0) + (inside ? dt : -rule.drain * dt), 0, press || shot ? 5 : rule.need);
           if (shot) {
-            const q = a.at[i] = clamp((a.at[i] || 0) + (inside && e.good(a, b) ? dt : -rule.lose * dt), 0, rule.aim);
+            const q = a.at[i] = clamp((a.at[i] || 0) + (inside && e.good(a, b) ? dt * (e.lone > rule.lone && a.side === 'tr' && !a.player ? rule.slow : 1) : -rule.lose * dt), 0, rule.aim);
             if (q > a.shot) a.shot = q;
             if (q >= rule.aim) b.by = a;
           }

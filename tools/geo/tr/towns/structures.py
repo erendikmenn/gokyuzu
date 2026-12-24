@@ -252,17 +252,18 @@ def seated(row, ground):
 
 
 def heap(row, ground):
-    """Heights of a mound on 16 rays: its cone, or a little over the ground where that is higher; the foot is buried."""
-    f, g0, out = kit.Frame(row), ground(*row['o']), []
-    for i in range(16):
-        t, ray = 2*math.pi*i/16, []
-        for j in range(9):
-            r = row['r']*j/8
-            u, v = r*math.cos(t), r*math.sin(t)
-            own = float(ground(row['o'][0] + f.ux*u + f.vx*v, row['o'][1] + f.uz*u + f.vz*v)-g0)
-            ray.append(round(own-1 if j == 8 else max(monuments.slope_of(row, j/8), own+SUNK+2.2), 1))
-        out.append(ray)
-    return dict(row, lift=out)
+    """Where a mound meets the ground, on 48 rays, for monuments.mound: `top` is the height of its tip above the sea, `lean` the slope,
+    `r` the usual radius. Where the hillside falls away as steeply as the heap, it ends 1.22 r out and is that much steeper."""
+    f, g0, rays = kit.Frame(row), ground(*row['o']), []
+    row = dict(row, h=round(row['top']-g0, 2))
+    for i in range(48):
+        a, e = math.cos(2*math.pi*i/48), math.sin(2*math.pi*i/48)
+        own = lambda d: float(ground(row['o'][0] + (f.ux*a+f.vx*e)*d, row['o'][1] + (f.uz*a+f.vz*e)*d)-g0)
+        foot = next((d for d in np.arange(row['r']*.7, row['r']*1.22, .5) if monuments.slope_of(row, d) <= own(d)), row['r']*1.22)
+        rays.append([foot, own(foot), own(foot+6)])
+    soft = [[sum(w*rays[(i+k) % 48][c] for k, w in ((-1, .25), (0, .5), (1, .25))) for c in range(3)] for i in range(48)]
+    rays = [[round(d, 1), round(y-.4, 1), round(min(y, deep)-5, 1)] for d, y, deep in soft]
+    return dict(row, rays=rays, seat=[*row['seat'], round(g0-ground(*row['seat']), 1)])
 
 
 def beside(decks):

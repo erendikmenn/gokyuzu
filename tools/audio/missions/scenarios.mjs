@@ -39,7 +39,7 @@ const passing = (type, d) => [`${type} ${d} m`, 4, (s, P, sc) => { sc.air = { cr
 const FIGHTER = [once('rwr-new', 1.6), held('rwr-search', 2.4, 1), held('rwr-track', 4, 1), once('rwr-clear', 0.5), once('radar-lock', 0.4), once('radar-lost', 0.5),
   held('lock-hold', 2, 0.5), held('lock-held', 2, 0.5), once('lock-won', 0.8), once('hit-self', 0.8), once('hit-other', 0.8), once('regen', 0.8), once('step-done', 0.5), once('rock-ok', 0.5), once('answer', 0.9), once('false-alarm', 0.7), held('scan', 2, 0.5), held('too-close', 2, 1), once('wake', 1.2), once('chaff', 0.5),
   passing('f16', 50), passing('f16', 100), passing('f4', 60), passing('a320neo', 120), passing('cruise', 60), passing('uav', 80), passing('prop', 80), ['f16 going by, 80 m', 4, (s, P, sc) => { const p = P.f.position, v = P.f.velocity.z; sc.air = { crafts: [craft('f16', p.x + 80, p.y, p.z + v * 2 - 400, 0, 0, 200, 1, 0.6)] }; }, (s, P, sc) => { sc.air.crafts.length = 0; }], ['breath 7 g', 9, (s, P) => { P.f.gForce = 7; }, (s, P) => { P.f.gForce = 1; }]];
-const HELI = [held('fire-roar', 4, 1, 200, 0), held('snorkel-pump', 4, 0.7), once('snorkel-stow', 2.4), once('tank-drop', 4.5), once('fire-hiss', 3.5, 20, 0), once('fire-flare', 3, 20, 0), held('hoist', 3, 0.6), held('hoist', 3, 1), once('hoist-stop', 0.4), once('hook-on', 0.6, 3, 0, -14),
+const HELI = [held('fire-roar', 4, 1, 200, 0), held('bucket-fill', 4, 0.7), once('tank-drop', 4.5), once('fire-hiss', 3.5, 20, 0), once('fire-flare', 3, 20, 0), held('hoist', 3, 0.6), held('hoist', 3, 1), once('hoist-stop', 0.4), once('hook-on', 0.6, 3, 0, -14),
   once('door-in', 1.3), once('stretcher-in', 2), once('whistle', 1.4, 0, 0, -20), held('smoke-hiss', 3, 1, 15, 0, -15), held('sea', 5, 1, 0, 0, -15), held('mountain-wind', 5, 0.8), held('snow-steps', 4, 1, 12, 0, -2), held('run-steps', 3, 1, 12, 0, -2), held('chute-flap', 3, 1, 15, 0, -2), once('job-done', 0.9), passing('f16', 100)];
 const cruise = (P) => { P.air(230, 4500, 0.8); P.power(0.72); }, combatBed = (P) => { P.air(260, 4500, 0.8); P.power(1, 0.4); };
 const hover = (P) => { P.air(0, 20); P.power(0.6); P.f.torque = 0.7; P.f.collective = 0.55; P.f.agl = 20; };
@@ -81,9 +81,9 @@ export const SCENARIOS = {
   ].sort((a, b) => a[0] - b[0]), (t, dt, P) => { const g = t < 33 ? 1 : t < 34.4 ? mix(1, 7, (t - 33) / 1.4) : t < 43 ? 6.6 : mix(6.6, 1.1, (t - 43) / 2.4); P.f.gForce = g; P.f.aoa = g * 2; P.f.roll = t > 32.8 && t < 43.4 ? 80 : 0; if (t > 58) P.air(240 - Math.min(110, (t - 58) * 22), 4500 - Math.min(4300, (t - 58) * 900), t > 60 ? 0.3 : 0.7); return 'cockpit'; },
   seg(['calm', 2, 12], ['warned', 30.5, 33], ['7 g', 35, 42], ['over', 46, 52], ['approach', 62, 69]), (P) => { P.air(240, 4500, 0.8); P.power(0.8); }),
 
-  // towards a forest fire, the tank filled over the sea, the drop
-  fire: (spec) => script(spec, 52, { systems: ['rescue', 'sound'], sounds: ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'sea', 'job-done'] }, [
-    [0.5, (P, s) => s.loop('fire-roar', 1, { x: 0, y: 5, z: -1700 })], [1, (P, s) => { s.loop('snorkel-pump', 0.5); s.loop('sea', 1, at(P, 0, 0, -6)); }], [6, (P, s) => s.loop('snorkel-pump', 0.75)], [11, (P, s) => { s.loop('snorkel-pump', 0); s.loop('sea', 0); s.play('snorkel-stow'); }],
+  // towards a forest fire, the bucket filled in the sea, the drop
+  fire: (spec) => script(spec, 52, { systems: ['rescue', 'sound'], sounds: ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'sea', 'job-done'] }, [
+    [0.5, (P, s) => s.loop('fire-roar', 1, { x: 0, y: 5, z: -1700 })], [1, (P, s) => { s.loop('bucket-fill', 0.5); s.loop('sea', 1, at(P, 0, 0, -6)); }], [6, (P, s) => s.loop('bucket-fill', 0.75)], [11, (P, s) => { s.loop('bucket-fill', 0); s.loop('sea', 0); }],
     [15, (P) => { P.f.velocity.z = -55; P.f.airspeed = P.f.ias = 55; }], [38, (P, s) => s.play('fire-flare', { x: 40, y: 10, z: -1750 })],
     [43, (P, s) => s.play('tank-drop')], [44.5, (P, s) => { s.play('fire-hiss', { x: 0, y: 5, z: -1700 }); s.loop('fire-roar', 0.4, { x: 0, y: 5, z: -1700 }); }], [50, (P, s) => s.play('job-done')],
   ], (t) => (t > 30 && t < 37 ? [150, 25] : 'cockpit'),

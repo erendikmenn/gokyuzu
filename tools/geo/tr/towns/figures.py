@@ -116,9 +116,8 @@ def head(P, c, turn):
 def kalpak(P, c, turn):
     """Fur hat, wider at the top; the cloth crown shows above it."""
     Q = (P-A(c))@turn.T/SIZE
-    fur = loft(Q, [(.036, -.008, 0, .108, .092), (.08, -.01, 0, .117, .105), (.13, -.012, 0, .126, .121), (.168, -.012, 0, .13, .129)], 2.05, .02)
-    fur = fur-.0026*cloth(Q, 3.1)-.0016*cloth(Q[:, [1, 0, 2]], 6.3)
-    return np.minimum(fur, egg(Q, (-.012, 0, .158), (.1, .1, .043)))*SIZE
+    fur = loft(Q, [(.03, -.008, 0, .112, .096), (.08, -.012, 0, .117, .108), (.13, -.016, 0, .123, .121), (.172, -.018, 0, .127, .128)], 2.25, .022)
+    return np.minimum(fur-.0012*cloth(Q, 2.2), egg(Q, (-.018, 0, .166), (.108, .108, .022)))*SIZE
 
 
 def helmet(P, c, turn):
@@ -169,110 +168,160 @@ def boot(P, knee, ankle, heel, toe):
     k, a = A(knee, float), A(ankle, float)
     back = A((-.014, 0, 0.))
     m = k+(a-k)*.34+back
-    d = least(limb(P, k+(a-k)*.05, m, .062, .0675), limb(P, m, a, .0675, .044), .02)          # the leg gets thinner below the calf
-    d = least(d, limb(P, heel, toe, .042, .037, .85), .03)
-    return least(d, ball(P, A(toe, float)-(A(toe, float)-A(heel, float))*.18+A((0, 0, .008)), .041), .02)
+    d = least(limb(P, k+(a-k)*.05, m, .07, .073), limb(P, m, a, .073, .05), .02)          # the leg gets thinner below the calf
+    h, t = A(heel, float), A(toe, float)
+    d = least(d, limb(P, h, t, .046, .041, .85), .03)
+    d = least(d, ball(P, t-(t-h)*.18+A((0, 0, .008)), .045), .02)
+    n = (a-k)/np.linalg.norm(a-k)
+    along = (P-k)@n
+    d = least(d, most(limb(P, k, m, .085, .085), np.abs(along-.05)-.016, .006), .006)            # the rim below the knee
+    for i in range(5):                                                                         # laced in front
+        q = k+(a-k)*(.42+.13*i)+A((.0, 0, 0))
+        d = least(d, egg(P, q+A((.045-.004*i, 0, 0)), (.016, .032, .009)), .006)
+    f = (t-h)/np.linalg.norm(t-h)
+    f = turned(math.degrees(math.asin(-f[2])), math.degrees(math.atan2(f[1], f[0])))
+    d = least(d, box(P, (h+t)/2+A((.004, 0, 0))-f[2]*.036, (np.linalg.norm(t-h)/2+.045, .047, .011), .009, f), .004)      # sole
+    return least(d, box(P, h-f[2]*.05, (.036, .04, .014), .006, f), .004)
 
 
 def breeches(P, hip, knee, out):
     h, k = A(hip, float), A(knee, float)
-    d = limb(P, h, k, .102, .06)
-    d = least(d, egg(P, h+(k-h)*.5+A((0, out*.026, 0)), (.095, .072, .17)), .04)
-    return d-.0055*cloth(P, .8)*np.clip(1-np.abs(P[:, 2]-k[2]-.1)/.14, 0, 1)                    # folds above the knee
+    d = limb(P, h, k, .112, .074)
+    d = least(d, egg(P, h+(k-h)*.52+A((0, out*.04, 0)), (.112, .09, .17)), .04)                # full at the thigh, as riding breeches are
+    return d-.011*cloth(P, .55)*np.clip(1-np.abs(P[:, 2]-k[2]-.12)/.17, 0, 1)                   # folds above the knee
+
+
+def skirt(P, leg):
+    """The tunic's skirt over a thigh that comes forward or goes back: it lies on the breeches down to its hem."""
+    return most(leg-.015-.008*np.clip((.66-P[:, 2])/.06, 0, 1), np.abs(P[:, 2]-.72)-.115, .008)
 
 
 def coat(P, keys, lean):
-    """Tunic with its skirt, front edge, pockets, belt and stand-up collar."""
-    d = loft(P, keys, 2.35, .008)-.0026*cloth(P, .7)
+    """Tunic down to the middle of the thigh: hem, front edge with its buttons, pockets with flaps, stand-up collar."""
+    lo = keys[0]
+    keys = [(lo[0]-.075, lo[1]-.002, lo[2], lo[3]+.004, lo[4]+.002), *keys]
+    d = loft(P, keys, 2.35, .008)-.0065*cloth(P, .45)*np.clip((1.36-P[:, 2])/.1, 0, 1)
+    fall = np.clip((.93-P[:, 2])/.2, 0, 1)                                                      # the skirt falls in folds, slit behind
+    d = d-.009*fall*np.sin(np.arctan2(P[:, 1], P[:, 0]-lo[1])*9)
+    d = np.maximum(d, -np.maximum(np.maximum(np.abs(P[:, 1])-.007, P[:, 0]-lo[1]+.06), P[:, 2]-.82))
     up = lambda y, j: float(np.interp(y, [k[0] for k in keys], [k[j] for k in keys]))
+    front = lambda y, v: up(y, 1)+up(y, 3)*(1-min(1, abs(v)/up(y, 4))**2.35)**(1/2.35)
     for s in (-1, 1):
-        for y, w, h in ((1.235, .05, .048), (.815, .055, .05)):                               # pockets on the chest and the skirt
-            v = s*(.088 if y > 1 else .115)
-            b = up(y, 4)
-            x = up(y, 1)+up(y, 3)*(1-(abs(v)/b)**2.35)**(1/2.35)
-            d = least(d, box(P, (x-.004, v, y), (.014, w, h), .006, turned(-lean if y > 1 else 0, s*(22 if y > 1 else 33))), .004)
-            d = least(d, box(P, (x+.0, v, y+h*.72), (.016, w*1.05, h*.3), .005, turned(-lean if y > 1 else 0, s*(22 if y > 1 else 33))), .003)
+        for y, w, h in ((1.235, .052, .05), (.8, .062, .062)):                               # pockets on the chest and the skirt
+            v = s*(.09 if y > 1 else .118)
+            t = turned(-lean if y > 1 else 0, s*(22 if y > 1 else 33))
+            d = least(d, box(P, (front(y, v)-.002, v, y), (.02, w, h), .006, t), .003)
+            d = least(d, box(P, (front(y, v)+.006, v, y+h*.7), (.022, w*1.08, h*.34), .005, t), .002)
     x = np.interp(P[:, 2], [k[0] for k in keys], [k[1]+k[3] for k in keys])
-    seam = np.maximum(np.abs(P[:, 1]+.018)-.0022, np.abs(P[:, 0]-x)-.0045)                     # the edge it is buttoned at
+    seam = np.maximum(np.abs(P[:, 1]+.03)-.005, np.abs(P[:, 0]-x)-.012)                        # the edge it is buttoned at
     d = np.where(P[:, 2] < keys[-2][0], np.maximum(d, -seam), d)
-    return least(d, ring(P, keys, .945, .99, .011, 2.35), .003)
+    for y in (.74, .86, 1.06, 1.15, 1.24, 1.33):
+        d = np.minimum(d, ball(P, (front(y, 0)+.002, 0, y), .0135))
+    return d
 
 
-def kocatepe(P):
+def belt(P, keys):
+    """Broad belt with its buckle."""
+    x = float(np.interp(.968, [k[0] for k in keys], [k[1]+k[3] for k in keys]))
+    return np.minimum(ring(P, keys, .935, 1., .017, 2.35), box(P, (x+.014, 0, .968), (.012, .036, .04), .006))
+
+
+class Parts:
+    """What each place of a figure is made of: the nearest piece decides."""
+    NAMES = ('cloth', 'skin', 'leather', 'hat', 'ground')
+
+    def __init__(self):
+        self.d = {}
+
+    def __call__(self, name, piece):
+        self.d[name] = np.minimum(self.d[name], piece) if name in self.d else piece
+        return piece
+
+    def of(self):
+        return np.argmin(np.stack([self.d[n] if n in self.d else np.full(len(self.d['cloth']), 9.) for n in self.NAMES], 1), 1)
+
+
+def kocatepe(P, tag=lambda name, piece: piece):
     keys = [(.65, -.032, 0, .172, .216), (.8, -.012, 0, .148, .186), (.95, 0, 0, .118, .156), (1.08, .02, 0, .125, .17), (1.22, .045, 0, .135, .186),
             (1.33, .064, 0, .122, .178), (1.4, .078, 0, .095, .13), (1.45, .092, 0, .066, .078)]
-    d = coat(P, keys, 9)
+    d = tag('cloth', coat(P, keys, 9))
+    d = np.minimum(d, tag('leather', belt(P, keys)))
     for s in (-1, 1):                                                                         # shoulders
         d = least(d, limb(P, (.075, s*.09, 1.388), (.066, s*.168, 1.352), .06, .064), .035)
     turn = turned(27, -9)
     c = A((.2, -.008, 1.562))
-    d = least(d, limb(P, (.1, 0, 1.42), (.165, -.004, 1.5), .056, .053), .012)
-    d = least(d, ring(P, [(1.4, .085, 0, .072, .078), (1.475, .125, 0, .064, .068)], 1.41, 1.468, .0), .004)          # collar
-    d = least(d, head(P, c, turn), .008)
-    d = np.minimum(d, kalpak(P, c, turn))
+    d = least(d, tag('skin', limb(P, (.1, 0, 1.42), (.165, -.004, 1.5), .056, .053)), .012)
+    d = np.minimum(d, tag('cloth', ring(P, [(1.4, .085, 0, .08, .086), (1.475, .125, 0, .073, .077), (1.52, .135, 0, .071, .075)], 1.405, np.where(P[:, 0] < .13, 1.508, 1.478), .0)))          # collar
+    d = least(d, tag('skin', head(P, c, turn)), .008)
+    d = np.minimum(d, tag('hat', kalpak(P, c, turn)))
     # right arm: the hand in the trouser pocket, the sleeve wide at the elbow
     e, w = (-.015, .283, 1.07), (.1, .195, .905)
     arm = least(limb(P, (.062, .178, 1.345), e, .064, .056), limb(P, e, w, .054, .046), .02)
-    d = least(d, arm-.0042*cloth(P), .012)
+    d = least(d, tag('cloth', arm-.004-.0075*cloth(P, .7)), .012)
     d = least(d, egg(P, (.125, .175, .85), (.045, .055, .065)), .03)
     # left arm: the elbow at the side, the hand at the chin
     e, w = (.13, -.246, 1.1), (.236, -.088, 1.318)
     arm = least(limb(P, (.062, -.178, 1.345), e, .064, .056), limb(P, e, w, .054, .038), .02)
-    d = least(d, arm-.0042*cloth(P), .012)
-    d = np.minimum(d, limb(P, A(w)-(A(w)-A(e))*.1, A(w)-(A(w)-A(e))*.02, .043, .042))                                # cuff
-    d = least(d, hand(P, (.243, -.074, 1.338), (.283, -.024, 1.396), (.72, .1, -.6), (-.012, .05, .022)), .008)
-    d = np.minimum(d, limb(P, (.284, -.022, 1.41), (.298, .002, 1.455), .0135, .011))                              # the forefinger at the lips
+    d = least(d, tag('cloth', arm-.004-.0075*cloth(P, .7)), .012)
+    d = np.minimum(d, tag('cloth', limb(P, A(w)-(A(w)-A(e))*.24, A(w)-(A(w)-A(e))*.04, .056, .054)))                                # cuff
+    d = least(d, tag('skin', hand(P, (.243, -.074, 1.338), (.283, -.024, 1.396), (.72, .1, -.6), (-.012, .05, .022))), .008)
+    d = np.minimum(d, tag('skin', limb(P, (.284, -.022, 1.41), (.298, .002, 1.455), .0135, .011)))                              # the forefinger at the lips
     # field glasses on the chest, the holster at the right hip, straps
-    d = np.minimum(d, glasses(P, (.19, -.035, 1.13), turned(-8, -4)))
-    d = np.minimum(d, box(P, (.118, .098, .925), (.024, .034, .06), .012, turned(0, 38)))
+    d = np.minimum(d, tag('leather', glasses(P, (.19, -.035, 1.13), turned(-8, -4))))
+    d = np.minimum(d, tag('leather', box(P, (.118, .098, .925), (.024, .034, .06), .012, turned(0, 38))))
     for a, b in (((.152, .062, 1.4), (.193, .04, 1.29)), ((.193, .04, 1.29), (.196, -.012, 1.175)), ((.152, -.062, 1.4), (.193, -.055, 1.29)), ((.193, -.055, 1.29), (.196, -.058, 1.175))):
-        d = np.minimum(d, limb(P, a, b, .008, .008))
+        d = np.minimum(d, tag('leather', limb(P, a, b, .0115, .0115)))
     # legs
-    d = least(d, breeches(P, (.0, .092, .8), (.145, .092, .505), 1), .015)
-    d = np.minimum(d, boot(P, (.142, .092, .5), (.118, .088, .1), (.095, .088, .042), (.27, .102, .034)))
-    d = least(d, breeches(P, (-.02, -.092, .8), (-.1, -.105, .49), -1), .015)
-    d = np.minimum(d, boot(P, (-.105, -.105, .485), (-.33, -.1, .15), (-.375, -.1, .115), (-.255, -.108, .035)))
+    leg = breeches(P, (.0, .092, .8), (.145, .092, .505), 1)
+    d = np.minimum(least(d, tag('cloth', skirt(P, leg)), .03), tag('cloth', leg))
+    d = np.minimum(d, tag('leather', boot(P, (.142, .092, .5), (.118, .088, .1), (.095, .088, .042), (.27, .102, .034))))
+    leg = breeches(P, (-.02, -.092, .8), (-.1, -.105, .49), -1)
+    d = np.minimum(least(d, tag('cloth', skirt(P, leg)), .03), tag('cloth', leg))
+    d = np.minimum(d, tag('leather', boot(P, (-.105, -.105, .485), (-.33, -.1, .15), (-.375, -.1, .115), (-.255, -.108, .035))))
     # the rock under him
     e = np.hypot((P[:, 0]+.06)/.5, P[:, 1]/.34)
-    return np.minimum(d, box(P, (-.06, 0, -.07), (.47, .31, .078), .05)-.014*cloth(P, .35)+.05*np.clip(e-.7, 0, 1))
+    return np.minimum(d, tag('ground', box(P, (-.06, 0, -.07), (.47, .31, .078), .05)-.014*cloth(P, .35)+.05*np.clip(e-.7, 0, 1)))
 
 
-def conkbayiri(P):
+def conkbayiri(P, tag=lambda name, piece: piece):
     keys = [(.69, -.014, 0, .166, .236), (.84, -.004, 0, .138, .19), (.98, .004, 0, .112, .152), (1.12, .012, 0, .122, .172), (1.26, .018, 0, .133, .19),
             (1.36, .01, 0, .118, .18), (1.43, .002, 0, .09, .13), (1.475, .002, 0, .064, .076)]
-    d = coat(P, [k for k in keys], 0)
+    d = tag('cloth', coat(P, keys, 0))
+    d = np.minimum(d, tag('leather', belt(P, keys)))
     for s in (-1, 1):
         d = least(d, limb(P, (.0, s*.09, 1.41), (-.004, s*.182, 1.382), .056, .062), .035)
         d = least(d, box(P, (-.004, s*.15, 1.447), (.032, .058, .009), .005, turned(0, 0, s*17)), .003)            # epaulettes
     turn = turned(3, -7)
     c = A((.036, 0, 1.6))
-    d = least(d, limb(P, (.0, 0, 1.44), (.018, 0, 1.53), .057, .055), .012)
-    d = least(d, ring(P, [(1.43, .002, 0, .07, .078), (1.5, .012, 0, .063, .068)], 1.43, 1.498, .0), .004)
-    d = least(d, head(P, c, turn), .008)
-    d = np.minimum(d, helmet(P, c, turned(1, -7)))
+    d = least(d, tag('skin', limb(P, (.0, 0, 1.44), (.018, 0, 1.53), .057, .055)), .012)
+    d = np.minimum(d, tag('cloth', ring(P, [(1.43, .002, 0, .078, .086), (1.5, .012, 0, .072, .077)], 1.425, 1.503, .0)))
+    d = least(d, tag('skin', head(P, c, turn)), .008)
+    d = np.minimum(d, tag('hat', helmet(P, c, turned(1, -7))))
     # right arm: the glasses before the chest
     e, w = (-.022, .305, 1.115), (.165, .15, 1.175)
     arm = least(limb(P, (-.004, .2, 1.37), e, .064, .056), limb(P, e, w, .054, .04), .02)
-    d = least(d, arm-.0042*cloth(P), .012)
-    d = np.minimum(d, limb(P, A(w)-(A(w)-A(e))*.12, w, .045, .044))
-    d = least(d, hand(P, (.178, .13, 1.182), (.222, .066, 1.2), (.1, .1, 1), (-.02, -.052, .0)), .008)
-    d = np.minimum(d, glasses(P, (.188, .012, 1.2), turned(-6, -3)))
+    d = least(d, tag('cloth', arm-.004-.0075*cloth(P, .7)), .012)
+    d = np.minimum(d, tag('cloth', limb(P, A(w)-(A(w)-A(e))*.26, A(w)-(A(w)-A(e))*.04, .057, .055)))
+    d = least(d, tag('skin', hand(P, (.178, .13, 1.182), (.222, .066, 1.2), (.1, .1, 1), (-.02, -.052, .0))), .008)
+    d = np.minimum(d, tag('leather', glasses(P, (.188, .012, 1.2), turned(-6, -3))))
     # left arm: behind the back
     e, w = (-.1, -.292, 1.105), (-.172, -.1, .99)
     arm = least(limb(P, (-.004, -.2, 1.37), e, .064, .056), limb(P, e, w, .054, .04), .02)
-    d = least(d, arm-.0042*cloth(P), .012)
-    d = least(d, hand(P, (-.176, -.085, .984), (-.182, -.01, .955), (0, .1, 1), (.02, .03, .0)), .008)
+    d = least(d, tag('cloth', arm-.004-.0075*cloth(P, .7)), .012)
+    d = least(d, tag('skin', hand(P, (-.176, -.085, .984), (-.182, -.01, .955), (0, .1, 1), (.02, .03, .0))), .008)
     # straps, medals on the left, holster at the right
     for a, b in (((.098, .064, 1.43), (.143, .045, 1.33)), ((.143, .045, 1.33), (.186, .036, 1.24)), ((.098, -.064, 1.43), (.143, -.04, 1.33)), ((.143, -.04, 1.33), (.186, -.012, 1.24))):
-        d = np.minimum(d, limb(P, a, b, .008, .008))
+        d = np.minimum(d, tag('leather', limb(P, a, b, .0115, .0115)))
     d = least(d, egg(P, (.138, -.095, 1.268), (.02, .02, .02)), .003)
-    d = np.minimum(d, box(P, (.118, .078, .945), (.024, .032, .062), .012, turned(0, 32)))
+    d = np.minimum(d, tag('leather', box(P, (.118, .078, .945), (.024, .032, .062), .012, turned(0, 32))))
     # legs, the left foot turned out
-    d = least(d, breeches(P, (.0, .098, .82), (.03, .118, .51), 1), .015)
-    d = np.minimum(d, boot(P, (.03, .118, .505), (-.006, .122, .1), (-.03, .122, .04), (.15, .145, .034)))
-    d = least(d, breeches(P, (.0, -.098, .82), (.018, -.126, .51), -1), .015)
-    d = np.minimum(d, boot(P, (.018, -.126, .505), (-.016, -.136, .1), (-.038, -.13, .04), (.125, -.205, .034)))
-    return np.minimum(d, box(P, (.03, -.01, -.035), (.24, .3, .04), .015))
+    leg = breeches(P, (.0, .098, .82), (.03, .118, .51), 1)
+    d = np.minimum(least(d, tag('cloth', skirt(P, leg)), .03), tag('cloth', leg))
+    d = np.minimum(d, tag('leather', boot(P, (.03, .118, .505), (-.006, .122, .1), (-.03, .122, .04), (.15, .145, .034))))
+    leg = breeches(P, (.0, -.098, .82), (.018, -.126, .51), -1)
+    d = np.minimum(least(d, tag('cloth', skirt(P, leg)), .03), tag('cloth', leg))
+    d = np.minimum(d, tag('leather', boot(P, (.018, -.126, .505), (-.016, -.136, .1), (-.038, -.13, .04), (.125, -.205, .034))))
+    return np.minimum(d, tag('ground', box(P, (.03, -.01, -.035), (.24, .3, .04), .015)))
 
 
 POSES = {'kocatepe': (kocatepe, (-.62, -.42, -.14), (.52, .44, 1.84)), 'conkbayiri': (conkbayiri, (-.36, -.42, -.09), (.4, .44, 1.84))}
@@ -289,7 +338,7 @@ def slope(f, P, e=.002):
 
 
 @lru_cache(None)
-def skin(pose, step=.0085):
+def skin(pose, step=.0075):
     """(vertices, triangles): one vertex in every cell the surface goes through, moved onto it."""
     f, lo, hi = POSES[pose]
     ax = [np.arange(a, b, step) for a, b in zip(lo, hi)]
@@ -347,7 +396,8 @@ def skin(pose, step=.0085):
 
 @lru_cache(None)
 def figure(pose, triangles):
-    """(vertices u, v, y; normals; light in the folds 0..1; triangles) with about that many triangles."""
+    """(vertices u, v, y; normals; light in the folds 0..1; triangles; what each vertex is made of: Parts.NAMES) with about that many
+    triangles. A triangle is of one stuff; the vertices along a border are there twice."""
     import meshoptimizer as mo
     f = POSES[pose][0]
     P, T = skin(pose)
@@ -366,4 +416,7 @@ def figure(pose, triangles):
     light = np.ones(len(P))
     for h, w in ((.012, .35), (.035, .4), (.09, .3)):
         light -= w*np.clip((h-field(f, P+N*h))/h, 0, 1)
-    return P, N, np.clip(light, 0, 1), T
+    tag = Parts()
+    f(P[T].mean(1), tag)
+    both, T = np.unique(T.astype(np.int64)*8+tag.of()[:, None], return_inverse=True)
+    return P[both//8], N[both//8], np.clip(light, 0, 1)[both//8], T.reshape(-1, 3), both % 8

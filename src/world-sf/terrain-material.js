@@ -186,6 +186,7 @@ float sfShore;
 float sfDist;
 float sfWind = 0.5;   // slow wind patches over the water, 0..1 (0.5: none)
 vec3 sfWaterN;
+float sfSnow = 0.0;     // how much of it is snow
 const mat2 SF_R1 = mat2(0.8776, 0.4794, -0.4794, 0.8776);
 const mat2 SF_R2 = mat2(0.4536, -0.8912, 0.8912, 0.4536);
 const mat2 SF_R3 = mat2(-0.6663, 0.7457, -0.7457, -0.6663);
@@ -223,6 +224,8 @@ vec2 sfWaveSlope(vec2 p, float dist, vec2 gx, vec2 gy) {
 const PACIFIC = `    float coastX = vSfWorld.z > -21200.0 ? -11100.0 : -9700.0;
     float ocean = smoothstep(coastX + 500.0, coastX - 900.0, vSfWorld.x);`;
 // replaces <map_fragment>
+/** Between these the rock looks out of the snow: 1 - cos(slope), 32 to 39 degrees. */
+export const ROCK = [0.15, 0.22];
 const FRAG_MAP = /* glsl */`
 {
   vec4 img = texture2D(uImg, vSfUv);
@@ -273,7 +276,19 @@ const FRAG_MAP = /* glsl */`
     if (above > -680.0) {
       vec2 sn = textureGrad(uDetailTex, vSfWorld.xz / 2300.0, sfGx / 2300.0, sfGy / 2300.0).bg - 0.5;
       float snow = smoothstep(-90.0, 170.0, above + sn.x * 800.0 + sn.y * 380.0);
-      land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
+      if (snow > 0.0) {   // (long low ripples of the wind near by)
+        float rip = textureGrad(uDetailTex, vSfWorld.xz * vec2(0.021, 0.055), sfGx * vec2(0.021, 0.055), sfGy * vec2(0.021, 0.055)).g - 0.5;
+        land = mix(land, vec3(0.87, 0.92, 0.98) * (1.0 + 0.16 * rip), snow * 0.94); sfSnow = snow;
+        // steep ground sheds it: dark ribs of rock with snow lying in lines on their ledges (from 28 degrees on: the height model has
+        // rounded the cliffs). Where they are says the slope and the noise of the snow, the ledges one more read, only there
+        vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
+        if (up.y < 0.88) {
+          vec2 d = vec2(0.00066, 0.00050), q = vec2(dot(vSfWorld.xz, d), vSfWorld.y * 0.0046), qx = vec2(dot(sfGx, d), -dot(up.xz, sfGx) / up.y * 0.0046), qy = vec2(dot(sfGy, d), -dot(up.xz, sfGy) / up.y * 0.0046);
+          vec3 st = textureGrad(uDetailTex, q, qx, qy).rgb - 0.5;
+          float bare = smoothstep(${ROCK[0]}, ${ROCK[1]}, 1.0 - up.y + sn.y * 0.22 + st.g * 0.14 + rip * 0.16) * smoothstep(0.12, 0.17, 1.0 - up.y) * snow;
+          land = mix(land, vec3(0.105, 0.103, 0.108) * (1.0 + 0.8 * st.b + 0.7 * st.g + 1.3 * rip), bare); sfSnow = snow * (1.0 - bare);
+        }
+      }
     }
   }
 #endif
@@ -365,6 +380,14 @@ material.specularColorBlended = material.specularColor;
 material.specularF90 = mix(1.0, uLandSpec, sfLandA);
 `;
 
+/** Snow in the light is white and close to the brightest thing in the picture, as an eye or a camera set for a white land sees it: this
+ *  much is added where it is lit; its shadows stay as blue and as dark as the sky makes them. */
+export const SNOW_GAIN = [1.44, 1.60, 1.86], SNOW_LIT = [0.12, 0.52];
+const FRAG_SNOW = `
+#ifdef SF_SNOW
+  if (sfSnow > 0.0) outgoingLight *= mix(vec3(1.0), vec3(${SNOW_GAIN}), sfSnow * smoothstep(${SNOW_LIT[0]}, ${SNOW_LIT[1]}, dot(outgoingLight, vec3(0.3, 0.6, 0.1))));
+#endif
+#include <opaque_fragment>`;
 // three's lights_fragment_begin with the baked terrain sun visibility applied to the sun (and directional) lights only
 const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
   .replace('getSunLightInfo( sunLight, directLight );', 'getSunLightInfo( sunLight, directLight );\n\t\tdirectLight.color *= mix( 1.0, vSunVis, uSunVisOn );')
@@ -445,6 +468,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
+    if (snow) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_SNOW);
     if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', LIGHTS_MAPS_LAND + FRAG_SEA_SKY);
     if (shared.uDepthB) sh.fragmentShader = depthInTwo(sh.fragmentShader);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);

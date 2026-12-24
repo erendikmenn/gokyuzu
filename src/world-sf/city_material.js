@@ -138,6 +138,12 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   }
 }
 
+// The cloth of a flag, told by what tools/geo/tr/towns/kit.py turkish() gives it and no other surface of the city tiles has: its red,
+// or white on one spot (SNOW) of the plain panels, which is layer 43.
+const FLAG = `bool cityFlag(vec3 tint, vec2 uv, float layer) {
+  return (tint.r > 0.9 && tint.g < 0.03 && tint.b < 0.05) || (min(min(tint.r, tint.g), tint.b) > 0.99 && abs(layer - 43.0) < 0.5 && abs(uv.x - 0.125) + abs(uv.y - 0.0625) < 2e-4);
+}`;
+
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
 /** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
  *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
@@ -180,6 +186,7 @@ varying float vLayer;
 varying float vSeed;
 varying vec3 vTint;
 varying vec3 vCityWorld;
+${FLAG}
 #ifdef CITY_NIGHT_WIN
 flat varying uint vSeedU;
 #endif`)
@@ -196,6 +203,11 @@ vTint = aTint.rgb;`)
 vCityWorld = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;   // (a batched tile: its own matrix too)
 #else
 vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`)
+      // (a flag: its shadow is looked up above it, or one side of the cloth lies in the shadow of the other)
+      .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
+#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0
+if (cityFlag(aTint.rgb, aFacade, aLayer.x)) vSunShadowWorldPosition.y += 16.0;
 #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -210,6 +222,7 @@ varying float vLayer;
 varying float vSeed;
 varying vec3 vTint;
 varying vec3 vCityWorld;
+${FLAG}
 vec4 cityMat;
 vec4 cityNrm;
 #ifdef CITY_NIGHT_WIN
@@ -242,6 +255,14 @@ vec3 cityTint = mix(vec3(1.0), vTint, cityMat.r);
 diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(cityMat.g, 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = cityNrm.b;`)
+      // a flag: cloth without a sheen, which turned the red salmon beside a low sun; crescent and star as white on the side away from the sun
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+if (cityFlag(vTint, vFacade, vLayer)) {
+  material.specularColor = material.specularColorBlended = vec3(0.0); material.specularF90 = 0.0;
+#if NUM_SUN_LIGHTS > 0
+  if (vTint.g > 0.5) normal = normalize(normal + sunLights[0].direction);
+#endif
+}`)
       .replace('#include <normal_fragment_maps>', far ? '' : `{
   vec2 nxy = cityNrm.rg * 2.0 - 1.0;
   float fade = uCityNormalScale * clamp(1.0 - length(vViewPosition) / 900.0, 0.0, 1.0);

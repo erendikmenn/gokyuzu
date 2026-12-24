@@ -1,4 +1,4 @@
-// Main menu: the daily streak ("🔥 3 gün seri") and the next daily mission's countdown ("Yarınki görev 14 sa sonra") under
+// Main menu: the daily streak ("🔥 3 günlük seri") and the next daily mission's countdown ("Yarınki görev 14 sa sonra") under
 // the title, and the streak card (a tap on the streak): today's status, the longest streak and the badges (src/retention/
 // streak.js) with the title and HUD accent the player picks. Local only (localStorage), phone-friendly (the card is a
 // centred sheet over a dim backdrop on narrow screens).
@@ -105,7 +105,7 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     pill.classList.toggle('risk', v.current > 0 && !v.today);
     if (v.current === 0) el('b', null, pill, 'Seri başlat');
     else {
-      el('b', null, pill, `${v.current} gün seri`);
+      el('b', null, pill, `${v.current} günlük seri`);
       if (!v.today) el('em', null, pill, touch ? '· bugün uç' : '· bugün uç, sürsün');
     }
     if (b) { const t = el('i', null, pill, b.title); t.style.setProperty('--gkr-badge', b.color); }
@@ -153,7 +153,7 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
       dot.style.setProperty('--c', b ? b.color : '#5cf2c8');
       const t = el('span', null, btn);
       el('b', null, t, b ? b.title : 'Varsayılan');
-      el('small', null, t, b ? `${b.kind === 'streak' ? `${b.need} gün seri` : `Üst üste ${b.need} başarılı iniş`} · ${b.colorName}` : 'Unvan yok · turkuaz HUD');
+      el('small', null, t, b ? `${b.kind === 'streak' ? `${b.need} günlük seri` : `Üst üste ${b.need} başarılı iniş`} · ${b.colorName}` : 'Unvan yok · turkuaz HUD');
       el('em', null, btn, !b ? '' : p.done ? (s.pick === b.id ? 'Seçili' : 'Seç') : `${p.have}/${p.need}`);
       if (p.done) btn.addEventListener('click', () => pick(b ? b.id : null));
     };
