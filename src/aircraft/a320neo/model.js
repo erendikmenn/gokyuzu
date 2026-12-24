@@ -230,7 +230,7 @@ export function logoGlow(part, lamps) {
  *  scan lights", A321). They burn with the position lights here; the logo lights have their own rule (logoGlow above). */
 export const NIGHT_SKIN = {
   type: 'a320neo', skin: /^(fuselage|belly|wing|tail|htail|nacelle)$/, leave: /^(lens|light_|lite_|ck_|crew|cabin_glow|cockpit|logo)/, look: { paint: 0.75, edge: 0.6 },
-  lamps: [{ at: [2.18, 0, -7.53], aim: [5.3, -0.9, -4.0], power: 9, floor: -2.6, front: -7.4 }],
+  lamps: [{ at: [2.18, 0, -7.53], aim: [5.3, -0.9, -4.0], power: 9, floor: -2.6, front: -7.4, on: /^(wing|nacelle)$/ }],
 };
 
 export function createRig(gltfScene) {

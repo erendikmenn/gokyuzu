@@ -9,8 +9,8 @@ import * as THREE from 'three';
 export const NIGHT_SKIN = {
   type: 'b737', skin: /^(fuselage|tail|nacelle|wing|stab)$/, leave: /^(lens_|glass|fd_|crew|screen)/, look: { paint: 0.75, edge: 0.6 },
   lamps: [
-    { at: [2.99, 1.92, 18.68], aim: [0.1, 5.0, 18.0], power: 9, color: [1, 0.96, 0.88], front: 12 },      // logo
-    { at: [2.15, -0.1, -6.9], aim: [4.4, -0.8, -3.6], power: 9, floor: -2.4, front: -6.8 },               // wing
+    { at: [2.99, 1.92, 18.68], aim: [0.1, 5.0, 18.0], power: 9, color: [1, 0.96, 0.88], front: 12, on: /^(tail|stab)$/ },      // logo
+    { at: [2.15, -0.1, -6.9], aim: [4.4, -0.8, -3.6], power: 9, floor: -2.4, front: -6.8, on: /^(wing|nacelle)$/ },               // wing
   ],
 };
 
