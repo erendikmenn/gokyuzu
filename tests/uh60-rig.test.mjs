@@ -55,6 +55,9 @@ check('the crew doors open outward while the helicopter stands', at('door_pilot'
 run(3, { canopy: 1, onGround: false, airspeed: 20 });
 check('they are shut in flight, whatever the cabin doors do', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0));
 
+rig.crewShut = true; run(3, { canopy: 1 });
+check('in a rescue they stay shut on the ground too', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0)); rig.crewShut = false;
+
 // ---- the detailed cockpit shows in the crew's view only, with everything the rig adds to its file (the batched crew and controls)
 const lite = new THREE.Group(); lite.name = 'interior_lite'; const scene2 = new THREE.Group(); scene2.add(lite);
 const rig2 = createRig(scene2), file = new THREE.Group(), inside = new THREE.Group(); inside.name = 'interior'; file.add(inside); file.add(new THREE.Mesh());

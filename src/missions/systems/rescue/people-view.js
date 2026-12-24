@@ -215,7 +215,7 @@ export function createPeopleView(o, mats) {
     },
     update(dt, s, phase, cur, wash) {
       const rig = state.rig && state.rig.object; if (!rig) return;
-      if (craft.parent !== rig) rig.add(craft);
+      if (craft.parent !== rig) { rig.add(craft); state.rig.crewShut = true; }      // (the rotor turns: only the cabin is opened)
       t += dt; p0.copy(rig.position); q0.copy(rig.quaternion); qi.copy(q0).invert();
       heli = Math.hypot(s.x - site.x, s.z - site.z, s.y - site.y);
       const open = doors(cur, s), warm = phase === 'brief' && t === 0, eye = o.camera ? o.camera.position.distanceTo(site) : heli, near = eye < 1000 || warm, things = heli < 3500 || warm;   // (a man is two pixels at a thousand metres)
