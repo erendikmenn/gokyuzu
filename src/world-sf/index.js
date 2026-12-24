@@ -207,9 +207,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,
     /** Apply a src/core/quality.js preset to every part that supports it (CONTRACTS-SF.md §8). */
-    setQuality(q) {
+    setQuality(q, casts = q.shadows) {   // casts: what stands on the ground is marked as casting already, or still, while the sun is not (app/live-quality.js)
       ctx.quality = q;
-      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
+      const c = casts === q.shadows ? q : { ...q, shadows: casts };
+      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(part === environment || part === terrain ? q : c); } catch (e) { console.error('[world] setQuality', e); } }
     },
     // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
     ...composeQueries(terrain, layers, runways),

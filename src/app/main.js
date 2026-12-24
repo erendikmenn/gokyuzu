@@ -8,6 +8,7 @@ import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, re
 import { loadCode } from '../core/load-code.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
+import { createLiveQuality } from './live-quality.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -42,7 +43,7 @@ import { shared } from '../ui/shared.js';
 import { rehearse } from '../ui/page-rehearsal.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
-import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
+import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -152,7 +153,7 @@ const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
 const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => { renderer.setPixelRatio(v); card.forget(); },
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
-  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } },
+  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; liveQuality.show(quality); pacer.retry(performance.now()); } },
   onFits: (first) => pacer.retry(performance.now(), 0, first) });
 renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -261,6 +262,8 @@ if (FDM_WASM) window.addEventListener('error', (ev) => {
 const failHostSent = { mode: undefined, hold: undefined };
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
   standIn: null, upgrade: null, warming: false, texQueue: [], deckReady: null, deckStrips: null };
+const liveQuality = createLiveQuality({ renderer, scene, camera, state, quality, links: !backend.isNode && params.get('qlink') !== '0',
+  rigs: () => { rigShadowProxies(state.rig); rigShadowProxies(state.upgrade?.rig); }, shadowsChanged: () => { shadowTarget().needsUpdate = true; } });
 state.input = input;
 state.onboarding = onboarding;   // test hook
 window.__game = state;
@@ -1796,13 +1799,9 @@ function guardCamera() {
   if (camFaults++ < 3) { console.warn('[app] camera pose was not finite; restored', m); gpu.report('nan', { cam: m }); }
 }
 
-// Quality change (settings or the GPU budget monitor), applied live. The shadows and the water have programs of their own: these two follow
-// when the other programs are linked (src/core/program-switch.js; ?qlink=0: at once, as before, with the freeze).
-const drawnAs = { shadows: quality.shadows, water: quality.water };   // what the present programs are for
-let qualityTurn = 0;
+// Quality change (settings or the GPU budget monitor), applied live (the shadows and the water a little later: live-quality.js).
 function setQualityLive(q, message) {
   if (!q || q === quality) return;
-  const before = quality, turn = ++qualityTurn;
   quality = shared.quality = q;
   state.lighter = false;
   pixelRatioLimits();
@@ -1810,45 +1809,9 @@ function setQualityLive(q, message) {
   plainPanels();
   if (depthTarget) depthTarget.samples = q.antialias ? 4 : 0;   // (a canvas keeps the antialiasing it was made with)
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
-  if ((q.shadows !== drawnAs.shadows || q.water !== drawnAs.water) && !backend.isNode && state.world?.environment && params.get('qlink') !== '0') {
-    state.world.setQuality({ ...q, ...drawnAs, shadowMapSize: before.shadowMapSize, shadowCascades: before.shadowCascades });
-    linkQuality(q, () => turn === qualityTurn).catch((e) => console.warn('[app] quality', e)).then(() => { if (turn === qualityTurn) drawQuality(q); });
-  } else drawQuality(q);
+  liveQuality.set(q);
   hud.showMessage(message || `Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
   state.quality = quality;
-}
-/** From the next frame on: what the programs depend on, and the world as `q` has it. */
-function drawQuality(q) {
-  if (q.shadows !== drawnAs.shadows) {
-    renderer.shadowMap.enabled = q.shadows;
-    if (q.shadows) { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); }
-    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
-    shadowTarget().needsUpdate = true;
-  }
-  drawnAs.shadows = q.shadows; drawnAs.water = q.water;
-  if (state.world && state.world.setQuality) state.world.setQuality(q);
-}
-async function linkQuality(q, still) {
-  const { linkAhead } = await loadCode(() => import('../core/program-switch.js')), { waterLevel } = await loadCode(() => import('../world-sf/terrain-material.js'));
-  const env = state.world.environment, water = waterLevel(q.water), t = performance.now();
-  let was = null;
-  if (q.shadows && !renderer.shadowMap.enabled) {   // (the aircraft's shadow-only parts: nothing casts yet, only their programs are wanted)
-    renderer.shadowMap.enabled = true;
-    try { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); } finally { renderer.shadowMap.enabled = false; }
-  }
-  state.qualityLink = await linkAhead({
-    renderer, scene, camera, still, use: () => state.world.sweep(),
-    on(some) {
-      was = { shadows: renderer.shadowMap.enabled, cast: env.sun.castShadow, defines: [] };
-      renderer.shadowMap.enabled = q.shadows; env.sun.castShadow = q.shadows !== false && env.shadowsOn;
-      for (const o of some) { const d = o.material.defines; if (d && d.SF_WATER !== undefined && d.SF_WATER !== water) { was.defines.push([d, d.SF_WATER]); d.SF_WATER = water; } }
-    },
-    off() {
-      renderer.shadowMap.enabled = was.shadows; env.sun.castShadow = was.cast;
-      for (const [d, v] of was.defines) d.SF_WATER = v;
-    },
-  });
-  state.qualityLink.ms = Math.round(performance.now() - t);
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
 function applySettings(next) {

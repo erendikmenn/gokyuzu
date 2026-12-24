@@ -7,19 +7,22 @@ import { compileAll } from './shadow-programs.js';
 
 const SLICE = 6, TICK_USE_MS = 4, PASSES = 3;   // (one at a time where the browser links while the page waits: Firefox)
 
-/** The drawn objects of `scene`, one for each program they can ask for: material, kind of object, what its geometry carries. */
+/** The drawn objects of `scene`, one for each program they can ask for: material, kind of object, what its geometry carries. A part of an
+ *  aircraft that only the common draw shows (rig-draw-batch.js) is there for its shadow alone, whichever slice its batch is in. */
 export function kinds(scene) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), inBatch = new Set();
+  scene.traverse((o) => { if (o.isBatchedMesh && o.settled) for (const p of o.settled()) inBatch.add(p); });
   scene.traverse((o) => {
     if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
     const g = o.geometry, at = g ? Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize).join() : '';
     const kind = `${o.isMesh ? 'm' : o.isPoints ? 'p' : o.isLine ? 'l' : 's'} ${!!o.isInstancedMesh} ${!!o.instanceColor} ${!!o.morphTexture} ${!!o.isBatchedMesh} ${!!o._colorsTexture} ${!!o.isSkinnedMesh} `
-      + `${!!o.castShadow} ${!!o.receiveShadow} ${!!o.userData.shadowProxy} ${o.customDepthMaterial?.uuid} ${at} ${g ? Object.keys(g.morphAttributes).join() : ''}`;
+      + `${!!o.castShadow} ${!!o.receiveShadow} ${!!o.userData.shadowProxy || inBatch.has(o)} ${o.customDepthMaterial?.uuid} ${at} ${g ? Object.keys(g.morphAttributes).join() : ''}`;
     for (const m of [].concat(o.material)) {
       const key = m && `${m.uuid} ${kind}`;
       if (!m || seen.has(key)) continue;
       seen.add(key);
-      out.push(o.material === m ? o : Object.create(o, { material: { value: m, writable: true } }));
+      out.push(inBatch.has(o) ? Object.create(o, { material: { value: m, writable: true }, userData: { value: { ...o.userData, shadowProxy: true } } })
+        : o.material === m ? o : Object.create(o, { material: { value: m, writable: true } }));
     }
   });
   return out;
@@ -38,6 +41,9 @@ export function kinds(scene) {
 export async function linkAhead({ renderer, scene, camera, on, off, still = () => true, use = async () => {}, most = 20000, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
   const out = { kinds: 0, programs: 0, passes: 0 }, until = now() + most, link = async (o, c, s) => { renderer.compile(o, c, s); };
   const slice = renderer.extensions?.has('KHR_parallel_shader_compile') === false ? 1 : SLICE;
+  // (three counts the lights of each scene: looked at through another one the change does not touch the count of the drawn scene, or every
+  // lit material would look its program up again in every frame of this)
+  const other = Object.create(scene);
   // (what streams in meanwhile is made for the present setting: looked through again until nothing new is found)
   for (let pass = 0; pass < PASSES && still() && now() < until; pass++) {
     const had = new Set(renderer.info.programs), list = kinds(scene);
@@ -46,9 +52,9 @@ export async function linkAhead({ renderer, scene, camera, on, off, still = () =
       const end = now() + TICK_USE_MS;
       do {
         const some = list.slice(i, i += slice), walk = { traverse: (fn) => some.forEach(fn), traverseVisible() {} };
-        const both = () => compileAll(renderer, walk, camera, scene, link).catch(() => {});
-        try { on(some); both(); } finally { off(); both(); }   // (the second time finds the present programs again and makes them current)
-      } while (i < list.length && now() < end);
+        const both = (s) => compileAll(renderer, walk, camera, s, link).catch(() => {});
+        try { on(some); both(other); } finally { off(); both(scene); }   // (the second time finds the present programs again and makes them current)
+      } while (slice > 1 && i < list.length && now() < end);
       await wait(16);
     }
     const fresh = renderer.info.programs.filter((p) => !had.has(p));

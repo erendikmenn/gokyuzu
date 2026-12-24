@@ -69,6 +69,11 @@ const change = (r, w) => { let was; return {
   g.renderer.compile(w2.scene, null, w2.scene); g.state.longest = 0; await g.wait();
   await linkAhead({ renderer: g.renderer, scene: w2.scene, camera: null, ...change(g.renderer, w2), wait: g.wait, now: () => t });
   check('a browser that links while the page waits: one object a tick', g.state.longest > 0 && g.state.longest <= 2, g.state.longest);
+  const q = fake(), w3 = world(); q.renderer.extensions = { has: () => false };   // (asking costs nothing there, only the wait for the answer does)
+  for (let i = 0; i < 20; i++) { const m = new THREE.MeshStandardMaterial(); m.type = 'S' + i; w3.scene.add(new THREE.Mesh(box, m)); }
+  q.renderer.compile(w3.scene, null, w3.scene); q.state.longest = 0; await q.wait();
+  await linkAhead({ renderer: q.renderer, scene: w3.scene, camera: null, ...change(q.renderer, w3), wait: q.wait, now: () => 0 });
+  check('... also where asking returns at once', q.state.longest > 0 && q.state.longest <= 2, q.state.longest);
 }
 {
   const f = fake(), w = world(), r = f.renderer;
@@ -86,6 +91,18 @@ const change = (r, w) => { let was; return {
   never.renderer.compile(w2.scene, null, w2.scene);
   await linkAhead({ renderer: never.renderer, scene: w2.scene, camera: null, ...change(never.renderer, w2), wait: async (ms) => { clock += ms; }, now: () => clock, most: 500 });
   check('a driver that never answers does not hold the change for ever', clock >= 500 && clock < 1200, clock);
+}
+{
+  // three counts the changes of a scene's lights and looks every lit material's program up again after one: the drawn scene's count stays as it is
+  const f = fake(), w = world(), r = f.renderer, plain = r.compile, at = new Set(); r.compile(w.scene, null, w.scene);
+  r.compile = (o, c, s) => { if (!r.shadowMap.enabled) at.add(s); plain(o, c, s); };
+  await linkAhead({ renderer: r, scene: w.scene, camera: null, ...change(r, w), wait: f.wait, now: f.now });
+  check('the change is looked at through another scene', at.size > 0 && !at.has(w.scene), at.size);
+  // a part that only the common draw shows: its own program for the view is not wanted, wherever the batch stands in the list
+  const part = new THREE.Mesh(box, w.house), alone = new THREE.Mesh(box, w.house), root = new THREE.Group(), batch = new THREE.BatchedMesh(2, 100, 100, w.house); part.castShadow = alone.castShadow = true; batch.settled = () => [part];
+  root.add(part, alone, batch);
+  const list = kinds(root), of = (m) => list.find((o) => o === m || Object.getPrototypeOf(o) === m);
+  check('a part of the common draw: only for its shadow', list.length === 3 && of(part)?.userData.shadowProxy === true && of(part).castShadow && !part.userData.shadowProxy && of(alone) === alone, list.length);
 }
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('program-switch: all passed');

@@ -85,8 +85,11 @@ for (const night of [false, true]) {
   assert.equal(world.getGroundHeight(9000, 9000), 50);
   assert.equal(world.environment.night, night ? 1 : 0);
   assert.ok(scene.children.includes(world.terrain.object) && world.layers.every((l) => scene.children.includes(l.object)));
-  const asked = [];
-  for (const part of [world.environment, world.terrain, ...world.layers]) { const f = part.setQuality; part.setQuality = (q) => { asked.push(q.id); f.call(part, q); }; }
+  const asked = [], shadows = [];
+  for (const part of [world.environment, world.terrain, ...world.layers]) { const f = part.setQuality; part.setQuality = (q) => { asked.push(q.id); shadows.push(q.shadows); f.call(part, q); }; }
+  world.setQuality({ ...quality('low', 14), shadows: false }, true);
+  assert.deepEqual(shadows, [false, false, true, true, true], 'what stands on the ground is marked as casting before the sun does');
+  asked.length = 0;
   world.setQuality(quality('high', 16));
   assert.deepEqual(asked, Array(5).fill('high'));
   world.terrain.setQuality = () => { throw new Error('no'); };
