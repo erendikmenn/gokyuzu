@@ -53,23 +53,29 @@ export async function decodePrimitive(json, bin, primitive) {
 /** Encode geometry as returned by decodePrimitive → { data: Buffer, ids: { NAME: id }, points, faces }. */
 async function encode({ index, attributes }) {
   const [, E] = await draco();
-  const encoder = new E.Encoder(), builder = new E.MeshBuilder(), mesh = new E.Mesh(), ids = {};
+  const uvSets = Object.keys(attributes).filter((name) => name.startsWith('TEXCOORD_')).length;
+  const each = uvSets > 2;                            // the plain encoder has one grid for each type; the other one has a grid for each attribute
+  const builder = new E.MeshBuilder(), mesh = new E.Mesh(), ids = {}, grids = [];
   const points = attributes.POSITION.array.length / 3, seen = new Set();
   builder.AddFacesToMesh(mesh, index.length / 3, index);
   for (const [name, { size, array, grid }] of Object.entries(attributes)) {
-    // the encoder has one grid for each type, so a second UV set goes in as a generic attribute (glTF finds it by its id)
-    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name === 'TEXCOORD_0' ? E.TEX_COORD : name === 'COLOR_0' ? E.COLOR : E.GENERIC;
+    // so with the plain one a second UV set goes in as a generic attribute (glTF finds it by its id)
+    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name === 'TEXCOORD_0' || (each && name.startsWith('TEXCOORD_')) ? E.TEX_COORD : name === 'COLOR_0' ? E.COLOR : E.GENERIC;
     ids[name] = builder.AddFloatAttribute(mesh, type, points, size, array);
     if (!grid) continue;
-    if (seen.has(type)) throw new Error(`two attributes of the type of ${name}: the encoder has one grid for each type`);
+    if (!each && seen.has(type)) throw new Error(`two attributes of the type of ${name}: the encoder has one grid for each type`);
     seen.add(type);
-    if (type === E.NORMAL) encoder.SetAttributeQuantization(type, grid.bits);
-    else encoder.SetAttributeExplicitQuantization(type, grid.bits, size, grid.origin, grid.range);
+    grids.push([each ? ids[name] : type, type, size, grid]);
+  }
+  const encoder = each ? new E.ExpertEncoder(mesh) : new E.Encoder();
+  for (const [key, type, size, grid] of grids) {
+    if (type === E.NORMAL) encoder.SetAttributeQuantization(key, grid.bits);
+    else encoder.SetAttributeExplicitQuantization(key, grid.bits, size, grid.origin, grid.range);
   }
   encoder.SetSpeedOptions(3, 3);
   encoder.SetEncodingMethod(E.MESH_EDGEBREAKER_ENCODING);
   encoder.SetTrackEncodedProperties(true);
-  const out = new E.DracoInt8Array(), length = encoder.EncodeMeshToDracoBuffer(mesh, out);
+  const out = new E.DracoInt8Array(), length = each ? encoder.EncodeToDracoBuffer(false, out) : encoder.EncodeMeshToDracoBuffer(mesh, out);
   if (length <= 0) throw new Error('Draco encode failed');
   const data = Buffer.alloc(length);
   for (let i = 0; i < length; i++) data[i] = out.GetValue(i);
@@ -85,9 +91,10 @@ export async function replaceGeometry(glb, edits) {
   for (const { primitive, geometry } of edits) {
     for (const [name, { size, array, grid }] of Object.entries(geometry.attributes)) {
       if (!grid?.origin) continue;
+      const slack = Math.max(1e-5, grid.range / 2 ** grid.bits / 50);     // a tile of 2 km: single precision itself is off by 6e-5
       for (let i = 0; i < array.length; i++) {
         const v = array[i] - grid.origin[i % size];
-        if (v < -1e-5 || v > grid.range + 1e-5) throw new Error(`${name} leaves the quantization grid`);
+        if (v < -slack || v > grid.range + slack) throw new Error(`${name} leaves the quantization grid`);
       }
     }
     const { data, ids, points, faces } = await encode(geometry);

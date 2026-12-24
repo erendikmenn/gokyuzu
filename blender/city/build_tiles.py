@@ -391,6 +391,8 @@ class Builder:
     def block(self, blk):
         """LOD2 merged block: walls + flat roof, per-vertex terrain placement (anchor unused)."""
         ring = blk['p']
+        if sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(ring, ring[1:] + ring[:1])) < 0:
+            ring = ring[::-1]                        # the material on the left in (x, z), as everywhere here
         h = blk['h']
         base = blk.get('base', 0.0) or 0.0
         st, rs = blk['s'], blk['rs']
@@ -406,7 +408,8 @@ class Builder:
             v0, v1 = wall_v(st, base, h)
             xa, za = self.L(*a)
             xc, zc = self.L(*c)
-            self.buf.face([(xa, base, za), (xc, base, zc), (xc, h, zc), (xa, h, za)], [(0, v0), (u, v0), (u, v1), (0, v1)],
+            # from c back to a: z is south, so a face along the ring would look into the block
+            self.buf.face([(xc, base, zc), (xa, base, za), (xa, h, za), (xc, h, zc)], [(0, v0), (u, v0), (u, v1), (0, v1)],
                           st, tint, anchor, 0.5)
         fake = {'rs': rs}
         self.flat_roof(fake, ring, [], h, 0.0, anchor, 0.5, rtint)
