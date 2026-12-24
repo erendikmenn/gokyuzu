@@ -154,7 +154,7 @@ async function pictures() {
     scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
     const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
     if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
-    if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'rescue_climber', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
+    if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'stretcher', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
     if (cur && cur.come && cur.come.state === 'load' && at('stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
     if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
   };

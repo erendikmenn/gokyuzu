@@ -31,7 +31,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, folk = [], medics = [], crowd = null, chimneys = null;
+  let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
@@ -40,6 +40,7 @@ export function createPeopleView(o, mats) {
     const W = Math.hypot(wind.x, wind.z) || 1; smoke = orange({ x: wind.x / W * 2.6, z: wind.z / W * 2.6 }, 0.2, 44);   // (floating in the lee of the raft: it does not hide him)
   } else if (S.kind === 'peak') {
     man = person('climber'); group.add(man.at);
+    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; empty = mesh(P.stretcherGeometry(false)); empty.name = 'stretcher_empty'; straps = mesh(P.bridleGeometry(), mats.cloth, false); craft.add(stretcher, empty, straps);
     stand(put(mesh(P.campGeometry(), mats.cloth), 6.5, 0, 4.5, 0.7));
   } else if (S.kind === 'plain') {
     man = person('pilot'); group.add(man.at);
@@ -122,6 +123,7 @@ export function createPeopleView(o, mats) {
     const armW = v.set(HOIST.x, HOIST.y, HOIST.z).applyQuaternion(q0).add(p0), ax = armW.x, ay = armW.y, az = armW.z, st = wn ? wn.state : 'idle', d = cur && cur.def;
     const out = st === 'down' || st === 'work' || st === 'up' || st === 'back', need = wn ? Math.max(2, wn.need) : 10, L0 = 1.0, len = out ? L0 + (wn.len / need) * (need - L0) : L0;
     winchman.at.visible = heli < 700 && st !== 'in' && !!wn; cable.visible = hook.visible = out;
+    if (straps) straps.visible = stretcher.visible = empty.visible = false;
     if (!out) { hk.on = false; if (winchman.at.visible) { winchman.at.position.set(0.98, DOOR.floor - 0.03, HOIST.z); winchman.at.quaternion.setFromAxisAngle(up, -Math.PI / 2); winchman.pose('sit', t); } return; }
     if (!hk.on) { hk.on = true; hk.x = ax; hk.z = az; hk.vx = hk.vz = 0; }
     const pinned = st === 'work' ? 1 : st === 'down' ? smooth(0.86, 1, wn.len / need) : 0;
@@ -144,7 +146,13 @@ export function createPeopleView(o, mats) {
     v.set(HOIST.x, HOIST.y - 0.05, HOIST.z); cable.position.copy(v); w.set(hx - p0.x, cy - p0.y, hz - p0.z).applyQuaternion(qi);
     const k = Math.max(0.006, 0.0013 * o.camera.position.distanceTo(p0)), dl = w.distanceTo(v); cable.scale.set(k, dl, k);
     cable.quaternion.setFromUnitVectors(up, v.sub(w).normalize()); hook.position.copy(w); hook.quaternion.copy(qi);
-    if (st === 'up') { onCraft(man.at, hx - Math.sin(yaw) * 0.42, gy - 0.02, hz - Math.cos(yaw) * 0.42, yaw + Math.PI); man.pose('sling', t); if (man.at.parent !== craft) craft.add(man.at); }
+    if (straps) {      // the climber's foot is broken: he comes up lying on the stretcher that came down with the winchman
+      const onIt = st === 'up' || st === 'work' && wn.t > d.work * 0.55, m = onIt ? stretcher : empty, down = st === 'work', a = yaw - Math.PI / 2;
+      const sx = down ? d.x + 0.1 : hx - Math.sin(yaw) * 0.42, sz = down ? d.z + 0.62 : hz - Math.cos(yaw) * 0.42;
+      m.visible = true; onCraft(m, sx, down ? env.groundAt(sx, sz) + 0.12 : Math.max(gy + 0.57 - 0.4 * pinned, env.groundAt(sx, sz) + 0.12), sz, a);
+      straps.visible = !down; if (!down) { straps.position.copy(m.position); straps.quaternion.copy(m.quaternion); }
+      if (onIt) man.at.visible = false;
+    } else if (st === 'up') { onCraft(man.at, hx - Math.sin(yaw) * 0.42, gy - 0.02, hz - Math.cos(yaw) * 0.42, yaw + Math.PI); man.pose('sling', t); if (man.at.parent !== craft) craft.add(man.at); }
   }
 
   /** Those who come on foot. In the village they wait with him and come; on the plain two of the crew go out for him and bring him. */
@@ -226,16 +234,17 @@ export function createPeopleView(o, mats) {
       if (hoist) {
         const wn = cur && cur.winch, st = wn ? wn.state : sys.aboard ? 'in' : 'idle';
         if (wn || winchman.at.visible) lift(dt, s, wn, cur);
-        if (warm) { winchman.at.visible = cable.visible = hook.visible = true; }
+        if (straps && !wn) straps.visible = stretcher.visible = empty.visible = warm;
+        if (warm) { winchman.at.visible = cable.visible = hook.visible = true; if (straps) straps.visible = stretcher.visible = empty.visible = true; }
         if (st !== 'up') {
-          if (st === 'in' || sys.aboard) man.at.visible = false;
+          if (st === 'in' || sys.aboard || straps && st === 'work' && wn.t > cur.def.work * 0.55) man.at.visible = false;
           else if ((man.at.visible = near)) {
             if (man.at.parent !== group) group.add(man.at);
             const dx = s.x - site.x, dz = s.z - site.z, sea = S.kind === 'sea', bob = sea ? 0.10 * Math.sin(t * 1.25) + 0.05 * Math.sin(t * 2.1) + 0.05 * wash * Math.sin(t * 9) : 0;
             if (sea) { raft.position.set(0.25 * wash * Math.sin(t * 1.3), bob, 0.25 * wash * Math.cos(t * 1.1)); raft.rotation.set(0.05 * Math.sin(t * 1.4) + 0.05 * wash * Math.sin(t * 7), 0.6 + 0.12 * Math.sin(t * 0.3), 0.05 * Math.cos(t * 1.1)); }
             man.at.position.set(sea ? raft.position.x : 0, sea ? bob + 0.02 : ground(0, 0), sea ? raft.position.z : 0); man.at.rotation.y = turn(man.at.rotation.y, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0)));
             const busy = st === 'work' || (wn && wn.len > wn.need * 0.7);
-            man.pose(busy || heli < 24 ? 'sit' : 'sitwave', t);                       // (the climber's foot is broken, the other sits on the edge of the raft)
+            man.pose(busy || straps || heli < 24 ? 'sit' : 'sitwave', t);             // (the climber's foot is broken, the other sits on the edge of the raft)
           }
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);

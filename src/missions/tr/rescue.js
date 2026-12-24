@@ -75,7 +75,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Seyrek havada askı, güç payı',
-    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal; sonra Tekir Yaylası\'na in.',
+    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal: kurtarıcı sedyeyle inecek. Sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
     build: (p) => {

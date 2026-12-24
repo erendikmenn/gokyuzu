@@ -55,6 +55,13 @@ export function stretcherGeometry(full = true) {
   return w.build();
 }
 
+/** The four straps from the hook to the ends of the stretcher under it; the hook is a little to the side, where the winchman hangs. */
+export function bridleGeometry(h = 1.05, side = 0.42) {
+  const w = workshop(), t = 0.012;
+  for (const x of [-0.26, 0.26]) for (const z of [-0.95, 0.95]) { const a = side + x * 0.06, b = z * 0.02; w.poly([[a - t, h, b], [a + t, h, b], [x + t, 0.02, z], [x - t, 0.02, z]], '#d9a01a').poly([[a, h, b - t], [a, h, b + t], [x, 0.02, z + t], [x, 0.02, z - t]], '#d9a01a'); }
+  return w.build();
+}
+
 /** The hoist over the right cabin door, in the aircraft's axes from its centre of gravity (winch.js HOIST: where the cable leaves). */
 export function hoistGeometry(H) {
   const w = workshop(), y = H.y + 0.12;
@@ -134,6 +141,7 @@ export function campGeometry() {
   const w = workshop();
   w.poly([[-1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, -0.8]], '#f0b31a').poly([[1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, 0.8]], '#e89a12').poly([[1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, 0.8]], '#f0b31a').poly([[-1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, -0.8]], '#cf3b1c');
   w.box(0, 0.02, 0, 2.9, 0.34, 2.3, '#e6ebf2', { top: 0.72, topz: 0.7 });
+  w.box(-1.9, 0.26, 0.9, 0.34, 0.52, 0.24, '#2c6fb5', { top: 0.85 }); w.box(-1.9, 0.20, 0.76, 0.24, 0.22, 0.06, '#26292d');      // (his pack stays here)
   w.tube([{ at: [2.1, 0, 0.4], r: [0.02, 0.02], c: '#8a8f94' }, { at: [2.1, 0.95, 0.4], r: [0.02, 0.02], c: '#8a8f94' }], { seg: 5 }); w.poly([[2.1, 0.93, 0.4], [2.1, 0.60, 0.4], [2.75, 0.74, 0.5]], '#ff4a10');
   return w.build();
 }
