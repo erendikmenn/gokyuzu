@@ -112,7 +112,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Teke tek it dalaşı',
-    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: 1.200 metreden yakın, arkasında, burnun üstünde ve onun gibi yatık kal. Yenilen kırmızı yeniden doğuş bölgesine gidip döner, yeni tur başlar.',
+    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: 1.200 metreden yakın, arkasında, burnun üstünde ve onun gibi yatık kal. Yenilen kırmızı başlangıç bölgesine gidip döner, yeni tur başlar.',
     goal: 'Beş turun üçünü al. Süre dolunca önde olan kazanır, berabere yetmez.',
     params: { level: 'kirmizi', gap: 12000, hdg: 40 },
     build: (p) => {
@@ -130,7 +130,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
-    brief: 'Tatbikatta kol arkadaşınla kırmızı kuvvete karşısın. Hakem yakından, arkadan ve burnun üstündeyken sayar. Yenilen kırmızı yeniden doğuş bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
+    brief: 'Tatbikatta kol arkadaşınla kırmızı kuvvete karşısın. Hakem yakından, arkadan ve burnun üstündeyken sayar. Yenilen kırmızı başlangıç bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
     goal: 'Takım olarak önce dört sayı alın. Süre dolunca önde olan kazanır, berabere yetmez.',
     params: { level: 'takim', n: 2, gap: 15000, hdg: 130 },
     build: (p) => {
