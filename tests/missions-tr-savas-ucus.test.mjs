@@ -4,7 +4,8 @@
 //   bos      nothing is won by a hand that does not touch the stick, by one that turns its back, by circling and waiting (--n days)
 //   yer      the fields of the Aegean missions keep ten kilometres off foreign land
 // Every flight is watched: is it true what the game says, does the clock take a victory back, does anybody of ours fly over foreign land.
-// Run: node tests/missions-tr-savas-ucus.test.mjs [--n 3] [--part gorev|zorluk|bos|yer] [--id mission]      (--n 20: the levels' own numbers)
+// Run: node tests/missions-tr-savas-ucus.test.mjs [--n 3] [--part gorev|zorluk|bos|yer] [--id mission]
+//      node tests/missions-tr-savas-zorluk.test.mjs      the part zorluk, with the twenty days its numbers need
 import { MISSIONS } from '../src/missions/tr/combat.js';
 import { buildMission } from '../src/missions/tr/catalog.js';
 import { flyNode, missing } from '../tools/missions/rig.mjs';
@@ -14,6 +15,10 @@ import { trWorld, flyMission } from './tr-mission-flight.mjs';
 if (missing) { console.log(`skipped: ${missing}`); process.exit(0); }
 const arg = (k) => { const i = process.argv.indexOf(k); return i < 0 ? null : process.argv[i + 1]; };
 const N = Number(arg('--n')) || 3, PART = arg('--part'), ONLY = arg('--id');
+// The script pilots fly the same day the same way every time, so three days are three flights, no more. Where the good one wins about 17 days of 20,
+// the three he loses may be among the first three: after a change that left his 17 of 20 as they were (24 December), two of them were, and the test
+// failed. So the two missions a good pilot does lose are flown on ten days, and the levels are compared over twenty.
+const DAYS = { 'tr-ege-it-dalasi': 10, 'tr-ege-kesif': 10 }, daysOf = (id) => (arg('--n') ? N : DAYS[id] || N);
 let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
 const dayOf = (i) => (i ? new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10).replace(/-/g, '') : null);
@@ -43,7 +48,7 @@ function watch(id, day, after = null) {
 }
 
 /** N days of a mission, at one level if asked for → share won, times, reasons. */
-async function days(id, skill, level = null) {
+async function days(id, skill, level = null, N = daysOf(id)) {
   const def = MISSIONS.find((m) => m.id === id), was = [def.params.level, def.daily], T = [], why = {}; let stars = 0;
   if (level) { def.params.level = level; def.daily = (r) => ({ ...was[1](r), level }); }
   for (let i = 0; i < N; i++) { const { result: q } = await flyNode(id, { skill, day: dayOf(i), seed: i + 1, log: () => {}, more: watch(id, dayOf(i)) }); if (q.ok) { T.push(q.time); stars += q.stars; } else why[q.reason] = (why[q.reason] || 0) + 1; }
@@ -56,12 +61,13 @@ if (!PART || PART === 'gorev') {
   check('the assisted flight is off in every one (it banks 35° at most)', MISSIONS.every((m) => buildMission(m.id).manual === true));
   for (const { id, level } of MISSIONS.filter((m) => !ONLY || m.id === ONLY)) {
     const good = await days(id, 'good'), clumsy = await days(id, 'clumsy');
-    check(`${id}: a good pilot wins it on most days${level === 1 ? ', a beginner on two of three' : ''}`, good.won >= (N < 20 ? 0.4 : 0.6) && (level > 1 || clumsy.won >= 0.6), `iyi ${good.text} | acemi ${clumsy.text}`);
+    check(`${id}: a good pilot wins it on most days${level === 1 ? ', a beginner on two of three' : ''}`, good.won >= 0.6 && (level > 1 || clumsy.won >= 0.6), `iyi ${good.text} | acemi ${clumsy.text}`);
   }
 }
-if (!PART || PART === 'zorluk') {
+if (!PART) console.log('(how hard each level is: missions-tr-savas-zorluk)');
+if (PART === 'zorluk') {
   const W = {}, all = [];
-  for (const level of ['kolay', 'orta', 'zor']) for (const skill of ['clumsy', 'good']) { const q = W[`${level}/${skill}`] = await days('tr-ege-it-dalasi', skill, level); all.push(...q.T); console.log(`it dalaşı, ${level.padEnd(5)} ${skill === 'good' ? 'iyi  ' : 'acemi'} ${q.text}`); }
+  for (const level of ['kolay', 'orta', 'zor']) for (const skill of ['clumsy', 'good']) { const q = W[`${level}/${skill}`] = await days('tr-ege-it-dalasi', skill, level, N); all.push(...q.T); console.log(`it dalaşı, ${level.padEnd(5)} ${skill === 'good' ? 'iyi  ' : 'acemi'} ${q.text}`); }
   const w = (k) => W[k].won, in_ = (k, a, b) => w(k) >= a && w(k) <= b;
   check('each level is harder than the one before; who flies better wins more', ['clumsy', 'good'].every((s) => w(`kolay/${s}`) >= w(`orta/${s}`) && w(`orta/${s}`) >= w(`zor/${s}`)) && ['kolay', 'orta', 'zor'].every((l) => w(`${l}/good`) >= w(`${l}/clumsy`)));
   check('it is a fight, not five seconds: never over in four minutes, never longer than a quarter of an hour and a bit', all.every((t) => t > 240 && t < 1000), `${Math.min(...all).toFixed(0)}–${Math.max(...all).toFixed(0)} sn`);
