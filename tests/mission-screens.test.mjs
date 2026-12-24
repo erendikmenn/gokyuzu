@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { setupPage, Ev, SmallNode } from './small-dom.mjs';
 import { readMarkup } from './small-html.mjs';
 import { keyHintDue } from '../src/app/display-tips.js';
+import { unbroken } from '../src/missions/util.js';
 import { createApp } from '../infra/leaderboard/lambda/app.mjs';
 import { createMemoryDb } from '../infra/leaderboard/lambda/memdb.mjs';
 
@@ -194,13 +195,14 @@ const start = async (map, id, o) => { const g = await open(map, id, o); g.rt.beg
 const today = istanbulDay();
 const notes = [];
 let best = 0;
+check('a number and its unit stay on one line, a word that only begins like one is left alone', unbroken('250 kt ile 386 km, 5 metre') === '250\u00a0kt ile 386\u00a0km, 5 metre');
 for (const [map, M] of Object.entries(MAPS)) for (const [k, m0] of M.catalog.MISSIONS.entries()) for (const day of [null, today]) {
   if (!day) best = 0;
   const touch = !!(k % 2) !== !!day, g = await open(map, m0.id, { day, touch }), m = g.mission, r = g.rt, no = [];
   const say = (what, ok) => { if (!ok) no.push(what); };
   r.begin(); g.frame();
   let c = g.card();
-  say('briefing: title, text, goal', c && c.querySelector('h2').textContent === m.title && c.textContent.includes(m.brief) && c.textContent.includes(m.goal));
+  say('briefing: title, text, goal', c && c.querySelector('h2').textContent === m.title && c.textContent.includes(unbroken(m.brief)) && c.textContent.includes(unbroken(m.goal)));
   say('briefing: aircraft, minutes', c?.textContent.includes(AIRCRAFT_SHORT[m.aircraft]) && c.textContent.includes(`~${m.minutes} dk`));
   say('briefing: number or day', day ? c?.textContent.includes(dayLabel(day)) : c?.textContent.includes(`Görev ${k + 1}/${M.catalog.MISSIONS.length}`));
   say('briefing: keys', (c?.querySelectorAll('.gkq-keys div').length || 0) >= 3);

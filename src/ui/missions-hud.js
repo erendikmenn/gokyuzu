@@ -15,7 +15,7 @@ import { essentialKeys } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
-import { fmtDist, fmtInt, fmtTime, fmtClock, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { unbroken, fmtDist, fmtInt, fmtTime, fmtClock, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
 import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
@@ -254,7 +254,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, near = false, dist = '', lastTime = '', timeCls = '', hovers = false, here = false, longest = LONG;
+  let dark = null, mission = null, near = false, low = false, dist = '', lastTime = '', timeCls = '', hovers = false, here = false, longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
@@ -305,7 +305,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = ''; here = false;
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
-    update({ s, t, limit, objective: o, phase }) {
+    update({ s, t, limit, objective: o, phase, turn = 0 }) {
       const rem = limit ? limit - t : null;
       const txt = mission && mission.clock ? fmtClock(mission.clock + t) : rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);   // (clock: the mission's own time of day, s)
       if (txt !== lastTime) { lastTime = txt; time.textContent = txt; }
@@ -314,12 +314,12 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (!o) { s3.classList.remove('on'); return; }
       setLabel(o.label); setProgress(o.progress || '');      // (a step's words may change on the way)
       const tg = o.status === 'active' ? o.target : null;
-      setCls(s3, 'on', !!tg);
-      if (!tg) return;
-      const d = distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
-      near = o.def.type === 'land' && d < 3000;
+      const d = !tg ? 0 : distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
+      near = o.def.type === 'land' && d < 3000; low = !!tg && near && s.agl < (low ? 25 : 15);   // (low: over the runway the way to its threshold leads back)
+      setCls(s3, 'on', !!tg && !low);
+      if (!tg || low) return;
       const nigh = Math.hypot(tg.x - s.x, tg.z - s.z, tg.y - s.y); here = nigh < (here ? 36 : 30);
-      const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
+      const rel = turn ? turn * 90 : wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);   // (turn: the side a system asks for now, −1 or 1)
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
@@ -340,7 +340,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     },
     /** Every frame: screen position of the target (diamond on screen, edge arrow off screen; nothing within 30 m: it would lie on the aircraft). No allocation.
      *  near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip. */
-    pointer(camera, tg) { if (here) ptr.hide(); else ptr.update(camera, tg, near ? '' : dist); },
+    pointer(camera, tg) { if (here || low) ptr.hide(); else ptr.update(camera, tg, near ? '' : dist); },
     flash(text, kind = 'info') {
       if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);
@@ -351,10 +351,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const c = openCard(again ? 'again' : '');
       kicker(c, m);
       el('h2', null, c, m.title);
-      el('p', 'gkq-brief', c, m.touchBrief && device() === 'touch' ? m.touchBrief : m.brief);
+      el('p', 'gkq-brief', c, unbroken(m.touchBrief && device() === 'touch' ? m.touchBrief : m.brief));
       const g = el('div', 'gkq-goal', c);
       el('span', null, g, 'Hedef');
-      g.append(m.goal);
+      g.append(unbroken(m.goal));
       if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
       if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
       if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)

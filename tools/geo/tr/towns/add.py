@@ -25,6 +25,7 @@ import ground
 import kit
 import monuments  # noqa: F401  (its kinds)
 from build import place, swap
+from structures import heap, seated
 
 CITY = OUT / 'city'
 
@@ -152,6 +153,7 @@ def wanted(name):
     for r in rows:
         f, (u, v) = kit.Frame(r), r.get('step', (0, 0))
         out += [{**r, 'o': [r['o'][0]+(f.ux*u+f.vx*v)*n, r['o'][1]+(f.uz*u+f.vz*v)*n]} for n in range(r.get('count', 1))]
+    out = [seated(r, ground.height) if r['k'] == 'colossi' else heap(r, ground.height) if r['k'] == 'mound' else r for r in out]
     if not out:
         raise SystemExit(f'{name}: not in city-scenes.json, no kit in city-overrides.json')
     return out

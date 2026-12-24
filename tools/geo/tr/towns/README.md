@@ -49,6 +49,8 @@ Conkbayırı, Kocatepe and Zafertepe came in with `add.py`: run `extract.py conk
   an anchor each; that is how they climb a hill.
 - Beyond the near level the runtime adds the ground under *every vertex*, not the one under the anchor. `kit.settle` takes the
   difference out of the shapes of `kit.py` and `monuments.py`; write them as if they always rode on their anchor.
+- The near level drops every vertex below its anchor's ground to the ground under it: a shape that reaches further down than its anchor
+  (Nemrut's mound) names another anchor down the slope, `seat`, or it comes out torn.
 - Neighbouring towns share tiles: `tiles` and `trees.py` therefore always work on all of them.
 - `reach` in `towns.json` must cover the whole region of a town (`also` and the way to its airport too), or its edge stays empty.
 - `assets/tr/city/_cache/towns.json` (which tiles are ours) and `<cache>/town_trees` (the trees before ours) travel with the
