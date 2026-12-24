@@ -67,13 +67,16 @@ class Drop extends Objective {
 /** def: { x, y, z, r, man: { x, z }, spot, found } : somebody within r of the last known place; seen from `spot` m when he is ahead */
 class Find extends Objective {
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 20, z: def.z }; this.zero(); }
-  zero() { this.seen = 0; this.t = 0; }
+  zero() { this.seen = 0; this.t = 0; this.near = 0; }
   start() { super.start(); this.zero(); }
   update(s) {
     const d = this.def, R = this.env.sys && this.env.sys.rescue, dx = d.man.x - s.x, dz = d.man.z - s.z, L = Math.hypot(dx, dz);
     if (R) R.current = this;
     this.t += s.dt;
-    let off = Math.abs(Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off = 360 - off;
+    let off = (Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off -= 360; else if (off < -180) off += 360;
+    // (half a minute over the place and he has not turned to the smoke: the one at the door says where it is)
+    if (Math.hypot(d.x - s.x, d.z - s.z) < d.r && (this.near += s.dt) > 25) { this.near = 7; this.say(`Mürettebat: duman ${Math.abs(off) < 25 ? 'önünde' : Math.abs(off) > 150 ? 'arkanda' : off > 0 ? 'sağında' : 'solunda'}`); }
+    off = Math.abs(off);
     this.seen = L < d.spot * 0.4 || (L < d.spot && off < 50) ? this.seen + s.dt : 0;
     if (this.seen < 0.8) return;
     const pts = Math.round(200 * band(this.t, 60, 180));

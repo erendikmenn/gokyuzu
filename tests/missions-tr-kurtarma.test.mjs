@@ -75,6 +75,16 @@ if (!only) {
   check('nobody walks by the tail rotor or through the helicopter', n > 5000 && tail >= 8 && disc > 9.5 && jump < 0.3 && door < 0.01 && long < 100 && most <= 14, `${n} ways: ${tail.toFixed(1)} m from the tail rotor, ${disc.toFixed(1)} m from the middle before the door, the longest ${long.toFixed(0)} m in ${most} points`);
 }
 
+// ---- the search is one: who only flies on from the start does not find him; who turns to the smoke does
+if (!only) for (const id of ['tr-ege-arama', 'tr-pilot-kurtarma']) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), m = buildMission(id), d = m.objectives[0]; let said = ''; const go = (turns) => {
+    const o = new objectives.find(d, { sys: {} }), s = { x: m.start.x, z: m.start.z, y: 200, hdg: m.start.hdg, dt: 0.1 }; o.start(); said = ''; o.say = (w) => { said ||= w; };
+    for (let t = 0; t < 150 && o.status === 'active'; t += 0.1) { const L = Math.hypot(d.man.x - s.x, d.man.z - s.z); if (turns && L < 1600) s.hdg = Math.atan2(d.man.x - s.x, -(d.man.z - s.z)) * 180 / Math.PI; s.x += Math.sin(s.hdg * Math.PI / 180) * 4.6; s.z -= Math.cos(s.hdg * Math.PI / 180) * 4.6; o.update(s); }
+    return o.status;
+  };
+  check(`${id}: he is found by the smoke, not by flying straight on`, go(false) === 'active' && /duman/.test(said) && go(true) === 'done', `straight on: ${go(false)}, and the crew says "${said}"; to the smoke: ${go(true)}`);
+}
+
 // ---- the places
 if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   const m = buildMission(id, k ? day(k) : null), faults = [];

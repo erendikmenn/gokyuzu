@@ -52,7 +52,7 @@ export const MISSIONS = [
     id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
     brief: 'Dalaman açıklarında küçük bir tekne su aldı; balıkçı can salına geçti, iyi durumda. Son bilinen yere uç, turuncu dumanı ara. Burnunu rüzgâra ver, salın üstünde asılı kal: kurtarıcı vinçle inecek.',
     goal: 'Balıkçıyı bul, vinçle al, Dalaman\'a götür.',
-    params: { brg: 205, off: 420, windKt: 8, windFromDeg: 300 },
+    params: { brg: 250, off: 620, windKt: 8, windFromDeg: 300 },
     build: (p) => {
       const datum = { x: -7500, z: 483000 }, man = from(datum, p.brg, p.off);
       return {
@@ -61,12 +61,12 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0 } },
         objectives: [
-          { type: 'find', ...datum, y: 0, r: 1000, man, spot: 750, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
+          { type: 'find', ...datum, y: 0, r: 1000, man, spot: 480, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
           { type: 'hoist', ...man, y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde dur', inMsg: 'İçeride! Dalaman\'a dön' },
           { type: 'deliver', ...APRON.dalaman, r: 35, label: 'Dalaman apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 350, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 375, perSec: 3, landing: 4 },
         stars: [1000, 2250, 2560],
       };
     },
@@ -127,7 +127,7 @@ export const MISSIONS = [
     id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
     brief: 'Eğitim uçuşunda bir pilot uçağından atladı; paraşütü açıldı, telsizle konuşuyor. Bozkırda turuncu duman yaktı. Yanına in ve yerde kal: iki kurtarıcı onu sedyeyle getirecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
-    params: { brg: 60, off: 350, windKt: 9, windFromDeg: 340 },
+    params: { brg: 105, off: 580, windKt: 9, windFromDeg: 340 },
     build: (p) => {
       const datum = { x: 326800, z: 320400 }, man = from(datum, p.brg, p.off), pad = from(man, p.windFromDeg + 90, 26), hdg = 60;
       return {
@@ -136,7 +136,7 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'plain', ...man, y: 1003.2 } },
         objectives: [
-          { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 800, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
+          { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 480, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
           { type: 'board', ...pad, y: 1003.2, r: 40, man, dist: 26, fetch: { speed: 2, work: 5 }, speed: 1.5, load: 4, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
           { type: 'deliver', ...APRON.konya, r: 35, label: 'Konya apronuna in' },
         ],
