@@ -94,7 +94,9 @@ export function cleanName(raw) {
   const joinedI = lToI(joined), cwordsI = cwords.map(lToI);
   if (RESERVED_PREFIXES_I.some((r) => joinedI.startsWith(r) || cwordsI.some((w) => w.startsWith(r)))
     || words.some((w) => RESERVED_WORDS_I.has(lToI(w)))) return { ok: false, name: null, reason: 'reserved' };
-  if (LINK_WORDS.has(joined) || [...LINK_WORDS].some((l) => l.length >= 5 && joined.includes(l))) return { ok: false, name: null, reason: 'link' };
+  // ("insta" only where a word begins or ends: "Metin Star" and "Engin Stajyer" are names; the long ones, "instagram", anywhere)
+  const from = words.map((_, i) => collapse(words.slice(i).join('')));
+  if (LINK_WORDS.has(joined) || [...LINK_WORDS].some((l) => l.length >= 5 && (l === 'insta' ? from.some((t) => t.startsWith(l)) || [...cwords, ...skeleton(name.replace(/(\p{L})\d+(?=$|[ _-])/gu, '$1')).split(/[ _-]+/).map(collapse)].some((w) => w.endsWith(l)) : joined.includes(l)))) return { ok: false, name: null, reason: 'link' };
   // (in one word anywhere; over several words only from the start of one: "Adil Doğan" and "Işık Erim" are names, "oros pu" is none)
   // (a word's leading digits hide nothing: "1o rospu" is read without its 1 as well)
   const bare = skeleton(name.replace(/(^|[ _-])\d+(?=\p{L})/gu, '$1')).split(/[ _-]+/).filter(Boolean);

@@ -440,10 +440,12 @@ function midMaterial(key, pictures) {
 }
 /** What a middle model's merged mesh is drawn with: face side, does it receive shadows, which array of pictures ('': none). */
 const midKey = (side, receive, set) => `${side}|${receive ? 1 : 0}|${set}`;
+const OWN = /^anitkabir.*_(cloth|flag)$/;   // the flag a mission takes down to half-mast (src/missions/systems/show/flag.js): a mesh of its own in every model
 /** Can this mesh join its LOD's merged far mesh? (see above) `pictures`: that of a middle model, with pictures, warning lamps and
  *  opaque glass (its envMapIntensity does nothing: three takes the scene's for a material without an envMap of its own). */
 function farMergeable(o, bridgeMaterials, pictures = null) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
+  if (OWN.test(o.name)) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (/_(cloth|flag)$/.test(o.name)) return false;   // (a mission lowers the flag along its pole: src/missions/systems/show/flag.js)
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;

@@ -70,9 +70,8 @@ water parts render nothing (a 1×1 black texture), the rest works. Contract, two
 Results (`globalThis.__gkNightGround`): 'loaded' (with the uploaded size); 'missing' when a file of the pair is not
 there or does not parse (404 / 403, a 200 with bad JSON, a PNG the browser cannot decode); 'rejected' when the sidecar's
 `box` / `size` are invalid, or the PNG header's size (read before decoding) or the decoded image does not match them; 'error' when the load threw past that (a network error, or reading
-the decoded pixels back failed). `tools/deploy/check_dist.mjs` waits for it, on İstanbul only (--ist; night is offered
-there alone, San Francisco ignores `&night=1`): 'loaded' as published, and 'missing' when the check itself answers both files
-404 (both must be requested). © OpenStreetMap contributors (ODbL), already in NOTICE.
+the decoded pixels back failed). `tools/deploy/check_dist.mjs` waits for it, once on every map (İstanbul with --ist):
+'loaded' as published, and on İstanbul 'missing' when the check itself answers both files 404 (both must be requested). © OpenStreetMap contributors (ODbL), already in NOTICE.
 
 Budget: night phone frame ≤ day phone frame × 1.10 (same pose, same commit), measured on the Mac mini
 (phone-cpu4 profile, `tools/perf/ab.mjs`, A = day, B = `&night=1`).

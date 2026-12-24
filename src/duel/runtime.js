@@ -72,8 +72,9 @@ export function createDuel(ctx) {
   function protect(){
     if(phase==='run'&&!obscured()&&shield(match)) audio.play('click');
   }
+  let unread=0;   // s: the keys of the light and the shield, pressed as the round ends, do not close the result nobody has read
   function finish() {
-    phase='result';stop(true);
+    phase='result';unread=0.9;stop(true);
     const r=match.result;
     track(r.winner==='you'?'win':r.winner==='draw'?'draw':'lose',{why:r.reason,sc:`${r.score}-${r.rivalScore}`,sec:Math.round(r.seconds)});
     const awards=finishRecord(record,match.result);
@@ -84,6 +85,7 @@ export function createDuel(ctx) {
     if(e.code==='Space' && e.type==='keyup')held=false;
     // (Ctrl only over the cards: in the round a Mac's player holds it to throttle back, src/flight/input.js)
     if(phase==='loading'||obscured()||e.metaKey||e.altKey||e.ctrlKey&&phase!=='run'&&phase!=='countdown') return;
+    if(phase==='result' && unread>0 && (e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space')){e.preventDefault();e.stopImmediatePropagation();return;}
     if(phase==='brief' || phase==='result'){
       if(e.code==='Tab') {
         e.preventDefault();e.stopImmediatePropagation();
@@ -137,6 +139,7 @@ export function createDuel(ctx) {
         const down=held;
         phase='run';stop(false);held=down;
       }
+      if(phase==='result')unread-=dt;
       if(phase!=='run')return;
       readPlayer();
       stepFrame(match,dt,currentPlayer,lightPressed,sampleFloor);

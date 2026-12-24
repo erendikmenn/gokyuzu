@@ -124,6 +124,31 @@ if (!only) {
   check('too near him and not taking off: the strip says so as long as nobody comes', !wrong.length, Object.entries(cases).map(([n, [r]]) => `${n}: ${r.last || '(nothing)'} (${r.state}, blank ${r.most.toFixed(1)} s)`).join('; '));
 }
 
+// ---- off again while they are on their way, and down beyond the ring: nobody comes there, so the strip does not say "stay"; flown or slid back in, they board
+if (!only) for (const id of ['tr-pilot-kurtarma', 'tr-kar-koyu']) for (const slides of [false, true]) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission(id).objectives.find((o) => o.type === 'board'), out = d.man ? Math.atan2(d.z - d.man.z, d.x - d.man.x) : 0, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' };
+  const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { y: d.y + 2, agl: 0, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, at = (m) => { s.x = d.x + Math.cos(out) * m; s.z = d.z + Math.sin(out) * m; }, said = [];
+  const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); }, land = (m) => { at(m); s.onGround = true; s.agl = 0; o.onLanding(card, s); };
+  o.start(); land(0); run(3); const on = o.come.state; s.onGround = false; s.agl = 20; run(2); land(d.r + 30); run(60); const far = o.status, stay = o.stay; if (!slides) { s.onGround = false; s.agl = 2; run(1); }
+  if (slides) at(0); else { s.onGround = false; s.agl = 20; run(2); land(0); } run(200);
+  check(`${id}: off again with them on their way and down ${d.r + 30} m off, ${slides ? 'slid' : 'flown'} back in`, /come|go/.test(on) && said[1] === 'Yanlarına in' && said[2] === 'Uzaktasın: kalk' && (slides || said[3] === 'Yanlarına in') && far === 'active' && !stay && o.status === 'done', `${on}: ${said.join(' › ')} (${o.status})`);
+}
+
+// ---- off again and down just outside the ring, by one metre to eight: "take off" is followed by "land beside them", never by "stay"
+if (!only) for (const over of [1, 4, 8]) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
+  const s = { y: d.y + 2, gs: 0, hdg: 0, dt: 0.1 }, said = [], fly = (m, agl, t) => { s.x = d.x + Math.cos(out) * m; s.z = d.z + Math.sin(out) * m; s.agl = agl; s.onGround = !agl; for (let k = 0; k < t * 10; k++) { o.update(s); if (o.progress !== said.at(-1)) said.push(o.progress); } };
+  o.start(); fly(0, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(0, 0, 3); fly(0, 20, 2); fly(d.r + over, 3, 1); fly(d.r + over, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(d.r + over, 0, 20); said.length = 0; fly(d.r + over, 0, 1); fly(d.r + over, 3, 2); fly(d.r + over, 20, 2);
+  check(`down ${over} m beyond the ring, then off: "take off", then where to`, said.join(' › ') === 'Uzaktasın: kalk › Yanlarına in', said.join(' › '));
+}
+// ---- off again while they lay him on the stretcher, and down beyond the ring: they finish, then nobody comes there
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = ['tr-pilot-kurtarma', 'tr-kar-koyu'].flatMap((id) => buildMission(id).objectives).find((o) => o.type === 'board' && o.fetch), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
+  const s = { x: d.x, z: d.z, y: d.y + 2, agl: 0, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, step = () => { o.update(s); return o.progress; }; o.start(); o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s);
+  for (let k = 0; k < 3000 && o.come.state !== 'pick'; k++) step(); s.x += Math.cos(out) * (d.r + 30); s.z += Math.sin(out) * (d.r + 30); const at = step(); for (let k = 0; k < 100; k++) step();
+  check('down beyond the ring while they lay him on the stretcher: first that, then "take off"', at === 'Sedyeye alıyorlar' && o.progress === 'Uzaktasın: kalk' && o.status === 'active', `${at} › ${o.progress} (${o.come.state})`);
+}
+
 // ---- the height beside the ring says what the cable does
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { hoverReadout } = await import('../src/missions/objectives.js'), d = buildMission('tr-ege-arama').objectives[1], o = new objectives.hoist(d, { sys: { rescue: { wind: { x: 0, z: 0, speed: 0 }, take() {} } } });

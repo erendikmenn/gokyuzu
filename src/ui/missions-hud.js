@@ -128,7 +128,7 @@ html.gk-touch.gk-mis .gkh .gkh-toast { top: calc(var(--gkm-y3) + var(--gk-land-h
   html.gk-touch.gk-mis .gkh.gkm-cs .gkh-toast { top: calc(var(--gkm-y2) + max(var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px), var(--gk-land-h, 0px))) !important; }
 }
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
-html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
+html.gk-touch.gk-mis .gkh-fma .nav { display: none; } html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
 html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) { --gkm-ap-h: var(--gkm-fma-h, 0px); } html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { top: var(--gkm-y0) !important; }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /* missions: no automatic restart after a crash */
