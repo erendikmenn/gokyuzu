@@ -347,7 +347,7 @@ class Orbit extends Objective {
       }
       this.outT += s.dt;
       if (this.outT > (d.grace ?? 8) && this.swept > 0) {
-        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.sumR = 0; this.sumY = 0; this.n = 0;
+        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.warnT = 4; this.sumR = 0; this.sumY = 0; this.n = 0;
         this.say('Çemberden çıktın: tur baştan başlıyor');
       }
     }

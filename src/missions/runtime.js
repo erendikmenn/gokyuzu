@@ -3,7 +3,7 @@
 // progress. Lazily imported by src/app/main.js only when a mission is started (menu "Görevler" or ?mission=<id>), so
 // free flight pays nothing for it (its own chunk in the production bundle, with the markers and the mission UI).
 //
-//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, livery?, catalog } | null (map: src/maps/index.js id)
+//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, livery?, paint?, catalog } | null (map: src/maps/index.js id)
 //   const rt = createMissionRuntime(plan, ctx)                // after the flight model exists
 //   rt.resetFlight()                                           // main.js resetFlight(): the mission's start state
 //   rt.begin()                                                 // briefing (flight held until "Başla")
@@ -36,7 +36,7 @@ export async function planMission(req, runways, map = 'sf') {
   const s = resolveStart(mission.start, runwayEnds(runways));
   const spawn = { id: `M-${mission.id}`, name: mission.title, x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, airborne: s.altitude != null, mission: true };
   const systems = await loadSystems(mission.systems);   // (other aircraft, warnings, fire …: only what this mission names)
-  return { mission, spawn, start: s, aircraft: mission.aircraft, livery: mission.livery, catalog, systems };
+  return { mission, spawn, start: s, aircraft: mission.aircraft, livery: mission.livery, paint: mission.paint, catalog, systems };
 }
 
 export function createMissionRuntime(plan, ctx) {
@@ -232,7 +232,7 @@ export function createMissionRuntime(plan, ctx) {
     // oi: the objective active at the end, as: an assisted run (all anonymous enums / numbers)
     trackEvent('mission', { id: mission.id, st: ok ? 'done' : 'fail', stars: ok ? stars : 0, score: ok ? score : 0, sec: t.toFixed(1), d: mission.day ? 1 : undefined, why: ok ? undefined : code, oi: ok ? undefined : cur, as: result.assisted ? 1 : undefined });
     if (!ok && !mission.tribute) ui.flash(reason, 'warn');
-    else if (!ok) ui.fade(true);
+    else if (!ok) ui.fade(true, code === 'bounds' ? 'Görev alanından çıktın.' : '');
   }
 
   function showResult() {
@@ -254,7 +254,7 @@ export function createMissionRuntime(plan, ctx) {
       share: (o) => shareResult(o),
     };
     const last = () => ui.showTribute({ mission: { title: mission.title, tribute: after } }, go);
-    ui.showResult(result, after ? { ...go, next: go.next && last, menu: last } : go);
+    ui.showResult(result, after ? { ...go, retry: last, next: go.next && last, menu: last } : go);   // (whichever way one leaves)
     ret.result(result, { share: shareResult });   // retention hook: challenge outcome, weekly rank, streak, install
   }
 
@@ -381,7 +381,7 @@ export function createMissionRuntime(plan, ctx) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
         if (!f.crashed) checkFailures();
-        if (mission.manual && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash('Bu görevde otopilot yok: elle uç', 'warn'); }
+        if ((mission.manual || mission.autopilot === false) && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash('Bu görevde otopilot yok: elle uç', 'warn'); }
         // gear handle down but the gear stays up with a failure (F-16 flameout: hydraulic B; airliners without engines):
         // one reminder of the alternate extension (the emergency key)
         if (!gearHinted && f.gearHandleDown && (f.gear ?? 1) < 0.05 && f.failures && f.failures.active && f.failures.active.size) {
@@ -414,7 +414,9 @@ export function createMissionRuntime(plan, ctx) {
         uiT = 0.1;
         ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f });
       }
-      if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, objectives[cur] && objectives[cur].status === 'active' ? objectives[cur].target : null, s);
+      const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;
+      const seen = tg && mission.tribute && at.def.type === 'pass' && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it)
+      if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, seen ? null : tg, s);
       else ui.pointer(null, null, s);
     },
     /** Before the pre-warm frames: the systems' models and programs. A failed download ends the start like a missing aircraft. */

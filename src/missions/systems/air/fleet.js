@@ -2,7 +2,7 @@
 // type and paint are one draw near, one far and one for the wheels. Everything a mission may show is loaded, compiled and
 // drawn once behind the loading screen (create → prepare in index.js); in flight only instance matrices are written.
 //
-//   fleet = await createFleet({ scene, loader, quality, night, smoke }, [{ type, paint, n }])
+//   fleet = await createFleet({ scene, loader, quality, night, smoke, bare }, [{ type, paint, n }])
 //   fleet.add(c) remove(c) hit(c) clear()      update(dt, crafts, camera, anchor)      dispose()
 //
 // Places are kept relative to `anchor` (the player's aircraft): a card counts in 32 bits, 3 cm a step 500 km from the map's
@@ -19,7 +19,7 @@ export const DIR = 'assets/missions/air/';
 export const PAINTS = {
   f16: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] }, gr: { nation: 'gr', marks: ['blue-white-blue roundels', 'blue-white-blue fin flash'] } },
   f4: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] } },
-  a320neo: { plain: { nation: '', marks: ['registration TC-İRT'] } },
+  a320neo: { plain: { nation: '', marks: ['registration TC-KUŞ'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
   cruise: { target: { nation: '', marks: ['orange target bands'] } },
@@ -132,7 +132,25 @@ function lampLit(mat) {
   mat.customProgramCacheKey = () => 'air-lamp';
 }
 
-export async function createFleet({ scene, loader, quality = {}, night = false, smoke = false, groundAt = null }, list) {
+/** Our own fighters carry a missile at each wing tip (x m of its launcher's inner face). A commemorative flight flies without them: the same
+ *  geometry less every piece (its triangles hang together) that begins outside x and ends beyond the launcher; the empty launchers stay. */
+const RAIL = { f16: { from: 4.65, past: 4.77 } };
+export function withoutMissiles(geo, { from, past }) {
+  const P = geo.attributes.position, I = geo.index, at = new Map(), up = new Int32Array(P.count);
+  const top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < P.count; i++) {
+    const k = `${Math.round(P.getX(i) * 2000)},${Math.round(P.getY(i) * 2000)},${Math.round(P.getZ(i) * 2000)}`;
+    if (!at.has(k)) at.set(k, i); up[i] = at.get(k);
+  }
+  for (let i = 0; i < I.count; i += 3) { const a = top(I.getX(i)); up[top(I.getX(i + 1))] = a; up[top(I.getX(i + 2))] = a; }
+  const lo = new Float32Array(P.count).fill(1e9), hi = new Float32Array(P.count), keep = [];
+  for (let i = 0; i < P.count; i++) { const r = top(i), x = Math.abs(P.getX(i)); if (x < lo[r]) lo[r] = x; if (x > hi[r]) hi[r] = x; }
+  for (let i = 0; i < I.count; i += 3) { const r = top(I.getX(i)); if (!(lo[r] > from && hi[r] > past)) keep.push(I.getX(i), I.getX(i + 1), I.getX(i + 2)); }
+  const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  g.setIndex(keep); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; return g;
+}
+
+export async function createFleet({ scene, loader, quality = {}, night = false, smoke = false, bare = false, groundAt = null }, list) {
   const phone = quality.deviceClass === 'phone', root = new THREE.Group(); root.name = 'air_fleet';
   const byKey = new Map(), groups = [], owned = [];
   const total = new Map();
@@ -146,6 +164,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     m.scene.traverse((o) => { if (o.isMesh) { part[o.name] = o.geometry; base = o.material; } });
     skin.scene.traverse((o) => { if (o.isMesh && o.material.map) map = o.material.map; });
     if (!part.body || !part.far || !map) throw new Error(`incomplete aircraft ${key}`);
+    if (bare && RAIL[type]) for (const k of ['body', 'far']) owned.push(part[k] = withoutMissiles(part[k], RAIL[type]));
     map.anisotropy = phone ? 2 : 8;
     const mat = base.clone(); mat.map = map; mat.name = `air_${key}`; mat.envMapIntensity = 1; if (night) lampLit(mat); owned.push(mat);
     const mesh = (geo, material, shadow) => {

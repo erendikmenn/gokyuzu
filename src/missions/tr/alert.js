@@ -15,11 +15,11 @@ const base = (rw) => { const e = end(rw); return { x: e.x, y: e.elevation, z: e.
 
 // --- the steps, with their words
 // (beside and a little behind: from there the whole aircraft and the way ahead are in one picture; ahead of its wing only for the signal)
-const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-150, 50], left: [55, 215], up: [-40, 70] }, NEAR = { ahead: [-160, 150], left: [35, 230], up: [-50, 80] };
+const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, STEADY = { ahead: [-170, 80], left: [300, 470], up: [-40, 120] }, ESCORT = { ahead: [-150, 50], left: [55, 215], up: [-40, 70] }, NEAR = { ahead: [-160, 150], left: [35, 230], up: [-50, 80] };
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
 const identify = (id, gone, t = 8) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
-const stay = (id, km = 4) => ({ type: 'air-stay', id, km, ...NEAR, label: 'Sahadan çıkana kadar yanında kal' });
+const stay = (id, km = 4) => ({ type: 'air-stay', id, km, ...NEAR, label: 'Yanında kal' });
 const leave = (id, free = false) => ({ type: 'air-break', id, free, label: 'Sola tırmanarak ayrıl' });
 const HOME = { type: 'air-home', label: 'Meydana dön' };
 /** What may be said in one of these flights (src/missions/systems/sound/radio-lines.js): only that is fetched. */
@@ -38,10 +38,10 @@ export const MISSIONS = [
         systems: AIR, fleet: [{ ...F16, n: 1 }], air: { cast: [{ id: 'kol', ...F16, wing: true }] },
         objectives: [
           { type: 'air-scramble', good: 17, bad: 45, label: 'Alarm! Hemen kalk' },
-          { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, call: true, empty: true, label: 'Temasın yerine tırman' },
-          { type: 'air-join', id: 'kol', t: 5, end: true, label: 'Düz uç, kolu bekle' },
+          { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, good: 62, bad: 82, name: 'Temasın yerine varış', call: true, empty: true, label: 'Temasın yerine tırman' },
+          { type: 'air-join', id: 'kol', t: 5, end: true, label: 'Önce kolu bekle: düz uç' },
         ],
-        limit: 300, score: { base: 1000, scramble: 300, par: 170, perSec: 12 }, stars: [1000, 1450, 1750],
+        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2020],
       };
     },
     daily: (r) => ({ rw: r() < 0.6 ? '36' : '18', brg: Math.round(-40 + r() * 80) }),
@@ -58,7 +58,7 @@ export const MISSIONS = [
         start: { ...me, hdg: p.hdg, alt: p.alt + 200, kt: 400 },
         systems: AIR, fleet: [{ ...PROP, n: 1 }], air: { home: base('LTBF 36'), cast: [{ id: 'kim', ...PROP, crew: 'unknown', ...it, y: p.alt, hdg: p.hdg + p.off, kt: p.kt }] },
         objectives: [find('kim', 1200, 'Uçağa arkadan yaklaş'), identify('kim', TWIN), rock('kim'), stay('kim'), leave('kim'), HOME],
-        limit: 420, score: { base: 1000, par: 270, perSec: 4 }, stars: [1000, 1850, 2230],
+        limit: 600, score: { base: 1000, clock: { par: 270 + Math.round((p.gap - 7000) / 105), perSec: 4 } }, stars: [1000, 2100, 2500],
       };
     },
     daily: (r) => ({ hdg: Math.round(r() * 35) * 10, gap: 6000 + Math.round(r() * 3000), alt: 3400 + Math.round(r() * 1200), off: Math.round(-40 + r() * 80), kt: 245 + Math.round(r() * 25) }),
@@ -75,15 +75,15 @@ export const MISSIONS = [
         start: { ...me, hdg, alt: 1750, kt: 330 },
         systems: AIR, fleet: [{ ...LINER, n: 1 }], air: { cast: [{ id: 'yolcu', ...LINER, crew: 'airliner', ...it, y: 1650, hdg, kt: 262 }] },
         objectives: [
-          { type: 'air-place', id: 'yolcu', ...WIDE, t: 5, near: 300, call: 'contact', label: 'Soluna geç: 300 m açık dur' },
+          { type: 'air-place', id: 'yolcu', ...STEADY, t: 15, near: 300, call: 'contact', label: 'Soluna geç: 300 m açık dur' },
           rock('yolcu', true),
           { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
           { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
-        limit: 480, score: { base: 1000, par: 330, perSec: 2 }, stars: [1000, 1850, 2230],
+        limit: 480, score: { base: 1000, par: 330 + Math.round((p.dist - 33000) / 125 + p.off - 24), perSec: 2 }, stars: [1000, 1900, 2375],
       };
     },
-    daily: (r) => ({ off: Math.round(10 + r() * 30), gap: 2600 + Math.round(r() * 1400), side: Math.round(-1500 + r() * 3000), dist: 31000 + Math.round(r() * 4000) }),
+    daily: (r) => ({ off: Math.round(10 + r() * 30), gap: 2600 + Math.round(r() * 1000), side: Math.round(-1500 + r() * 3000), dist: 33000 + Math.round(r() * 2500) }),
     dailyNote: (p) => (p.off > 24 ? 'uçak pistten uzağa gidiyor' : 'uçak piste yakın bir rotada'),
   },
   {
@@ -103,19 +103,19 @@ export const MISSIONS = [
           identify('karanlik', TWIN),
           rock('karanlik'), stay('karanlik'), leave('karanlik'), HOME,
         ],
-        limit: 560, score: { base: 1000, par: 370, perSec: 3 }, stars: [1000, 1900, 2450],
+        limit: 720, score: { base: 1000, clock: { par: 370, perSec: 3 } }, stars: [1000, 2300, 2720],
       };
     },
     daily: (r) => ({ brg: Math.round(-20 + r() * 45), gap: 13500 + Math.round(r() * 3500), kt: 235 + Math.round(r() * 25), from: 40 + Math.round(r() * 80), wind: 10 + Math.round(r() * 9), gust: 22 + Math.round(r() * 8) }),
   },
   {
     id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
-    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, yakıt borusunun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
-    goal: 'Tankerden depoyu doldur, devriyeye devam et.', radio: ['refuel-in', 'refuel-done'],
+    brief: "Karadeniz'de devriye uzadı, yakıtın azaldı. Tanker önünde: önce liderin alır, sen solunda beklersin. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, borunun arkasından yavaşça öne gel. Sonra devriyeye dön.",
+    goal: 'Tankerden depoyu doldur, devriyeye devam et.', radio: ['refuel-next', 'refuel-in', 'refuel-done'],
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
     build: (p) => ({
       start: { ...at(31.6, 41.75), hdg: p.hdg, alt: p.alt, kt: 440, fuel: Math.round(p.fuel * 3200) },
-      systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: true, cast: [{ id: 'kol', ...F16, wing: true, gap: 120 }] },
+      systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: 'lider', cast: [{ id: 'lider', ...F16, wing: true, gap: 120, ...from(at(31.6, 41.75), p.hdg, 5700), y: p.alt + 140 }] },      // (he is there already)
       objectives: [
         { type: 'air-fuel', label: 'Tankerden yakıt al' },
         { type: 'air-point', on: 9000, label: 'Devriyeye dön' },
@@ -143,7 +143,7 @@ export const MISSIONS = [
           { type: 'air-place', id: 'yolcu', ...ESCORT, t: p.t, near: 45, call: 'stay', label: 'Yolcu uçağının solunda kal' },
           rock('yolcu'), leave('yolcu', true),
         ],
-        limit: 330, score: { base: 1000, place: 700, calm: 300, par: 170, perSec: 3 }, stars: [1000, 1750, 2200],
+        limit: 330, score: { base: 1000, place: 700, calm: 300, par: 170, perSec: 3 }, stars: [1000, 1750, 2480],
       };
     },
     daily: (r) => ({ hdg: 195 + Math.round(r() * 30), turn: r() < 0.5 ? -30 : 30, t: 40 + Math.round(r() * 4) * 5, alt: 3800 + Math.round(r() * 1500) }),
@@ -161,7 +161,7 @@ export const MISSIONS = [
         ...(wind > 4 ? { weather: { windFromDeg: Math.round((c + 360 - 40 + r() * 80) % 360), windKt: wind, gustKt: wind + Math.round(r() * 8), turbulence: r() * 0.4, seed: 1 + Math.floor(r() * 90) } } : {}),
         systems: AIR, fleet: [{ ...PROP, n: 1 }, { ...LINER, n: 1 }, { ...F16, n: 1 }], air: { dice: p.seed ? r : null, scene: (dice, k) => scene(dice, k, { e, c, night, y: Math.max(2600, e.elevation + 2200) }) },
         objectives: [{ type: 'air-duty', label: 'Nöbettesin: alarmı bekle' }],
-        limit: 540, score: { base: 1000, duty: 1500 }, stars: [1000, 1750, 2280],
+        limit: 900, score: { base: 1000, duty: 1500 }, stars: [1000, 1750, 2400],
       };
     },
     daily: (r) => ({ seed: 1 + Math.floor(r() * 1e9) }),
@@ -179,9 +179,9 @@ function scene(dice, k, { e, c, night, y }) {
   last = kind;
   const brg = c - 35 + dice() * 70, gap = 12000 + dice() * 5000, it = from(e, brg, gap), alt = y + dice() * 900, off = -45 + dice() * 90, wait = 4 + dice() * 12, deaf = dice() < 0.3 ? 1 : 0;
   const start = { type: 'air-scramble', wait, good: 17, bad: 45, label: 'Alarm! Hemen kalk' }, climb = { type: 'air-climb', id: 'temas', min: Math.round((alt * 0.75) / FT / 500) * 500 * FT, label: 'Tırman, işarete dön' };
-  if (kind === 'bos') {
-    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 100, name: 'Temasın yerine varış', call: true, empty: true, label: 'Son görülen yere tırman' },
-      { ...HOME, land: true, label: 'Meydana dön: üstünden geç ya da in' }] };
+  if (kind === 'bos') {      // (low, as what is lost on the radar is; and from higher up the assisted landing would have to go round again)
+    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, { type: 'air-point', ...from(e, brg, gap * 0.9), y: Math.max(1800, e.elevation + 1200), r: 2500, h: 300, good: 100, name: 'Temasın yerine varış', call: true, empty: true, label: 'Son görülen yere tırman' },
+      { ...HOME, land: true, label: 'Meydana dön, istersen in' }] };
   }
   if (kind === 'kim') {
     const dark = night && dice() < 0.6;
@@ -191,5 +191,5 @@ function scene(dice, k, { e, c, night, y }) {
   const escort = kind === 'refakat', cast = [{ id: 'temas', ...LINER, crew: 'airliner', ...it, y: alt, hdg: brg + off, kt: 265 + dice() * 25, deaf: escort ? 0 : deaf }];
   return escort
     ? { kind, name: 'Refakat', cast, steps: [start, climb, find('temas', 1500, 'Yolcu uçağının yanına git'), { type: 'air-place', id: 'temas', ...ESCORT, t: 25, near: 45, label: 'Solunda kal, ona eşlik et' }, rock('temas'), leave('temas', true), HOME] }
-    : { kind, name: 'Telsizi susan yolcu uçağı', cast, steps: [start, climb, find('temas', 1500, 'İşarete git, arkadan yaklaş'), { type: 'air-place', id: 'temas', ...WIDE, t: 5, near: 300, label: 'Soluna geç: 300 m açık dur' }, rock('temas'), leave('temas', true), HOME] };
+    : { kind, name: 'Telsizi susan yolcu uçağı', cast, steps: [start, climb, find('temas', 1500, 'İşarete git, arkadan yaklaş'), { type: 'air-place', id: 'temas', ...STEADY, t: 15, near: 300, label: 'Soluna geç: 300 m açık dur' }, rock('temas'), leave('temas', true), HOME] };
 }

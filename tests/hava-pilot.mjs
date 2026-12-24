@@ -11,7 +11,7 @@ function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
     const want = f.onGround ? Math.min(climb, f.tailStrikeDeg - 2.5) : climb, stick = 0.12 * (want - f.pitch) - 0.12 * f.ad.q / DEG;
     inp.pitch = f.onGround && f.pitch < want - 1 ? Math.min(1, inp.pitch + 1.8 / 60) : clamp(stick, -1, 1);
   }
-  if (!f.onGround && f.agl > 60) { f.command('gear'); inp.pitch = 0; st.up = true; }
+  if (!f.onGround && f.agl > 60) { if (f.gearHandleDown) f.command('gear'); inp.pitch = 0; st.up = true; }
   return !!st.up;
 }
 
@@ -58,12 +58,12 @@ export function pilot(opts = {}) {
       if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
-      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 235 : 262, { maxBank: 22, gain: 1 }); return;
+      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 254 : 257, { maxBank: 22, gain: 1 }); return;
     }
     if (type === 'air-overfly') {
       const e = o.e; if (!geared) { geared = true; if (!f.gearHandleDown) f.command('gear'); }
       const along = (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz, ax = e.x + e.dx * (along + 1500), az = e.z + e.dz * (along + 1500);
-      fly(f, inp, bearing(f.position.x, f.position.z, ax, az), clamp((e.elevation + 180 - f.position.y) * 0.12, -10, 6), 220, { maxBank: 25 }); return;
+      fly(f, inp, bearing(f.position.x, f.position.z, ax, az), clamp((e.elevation + 140 - f.position.y) * 0.12, -10, 6), 220, { maxBank: 25 }); return;
     }
     if (type === 'air-break') {
       broke ??= f.heading - 100; fly(f, inp, broke, 45, 330, { maxBank: 65, ab: false }); return;
@@ -85,7 +85,7 @@ export function pilot(opts = {}) {
     }
     // to the place he is shown; from behind and never through the aircraft
     const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v, d = c.pos.distanceTo(f.position);
-    const l = o.def.left ? (o.def.left[0] + o.def.left[1]) / 2 : type === 'air-stay' ? 110 : 250, back = type === 'air-find' ? 500 : clamp(d - 700, 0, 900);
+    const l = o.def.left ? (o.def.left[0] + o.def.left[1]) / 2 : type === 'air-stay' ? 110 : 250, back = type === 'air-find' ? 500 : clamp(d - 700, 0, 900) - (type === 'air-place' ? (o.def.ahead[0] + o.def.ahead[1]) / 2 : 0);      // (the middle of the place he is sent to)
     to(f, inp, { x: c.pos.x - fx * back + fz * l, y: c.pos.y + 15, z: c.pos.z - fz * back - fx * l }, c.vel, { ab: d > 9000, turn: c.acc });
   };
 }
@@ -96,6 +96,7 @@ export function clumsy(fly, seed = 1) {
   return (f, inp, rt, t) => {
     fly(f, inp, rt, t);
     if (f.onGround) { o.pitch = inp.pitch; o.roll = inp.roll; o.throttle = inp.throttle; return; }
+    if (f.assist && f.assist.app) { inp.throttle = o.throttle; return; }      // (the assisted landing: he lets go, as it says; more power would be a go-around)
     o.pitch += (inp.pitch + 0.035 * Math.sin(t * 0.9 + seed) - o.pitch) * k; o.roll += (inp.roll + 0.05 * Math.sin(t * 0.63 + seed * 2.1) - o.roll) * k;
     o.throttle += (inp.throttle + 0.10 * Math.sin(t * 0.37 + seed * 3.3) - o.throttle) * k * 0.5;
     inp.pitch = o.pitch; inp.roll = o.roll; inp.throttle = clamp(o.throttle, 0, 1);
@@ -114,6 +115,7 @@ export function novice(fly, seed = 1) {
     eye.position.x = f.position.x + e * Math.sin(t * 0.13 + seed * 1.7); eye.position.y = f.position.y + e * 0.25 * Math.sin(t * 0.21 + seed); eye.position.z = f.position.z + e * Math.cos(t * 0.11 + seed * 2.3);
     inp.throttle = want.throttle; fly(eye, inp, rt, t); want.throttle = inp.throttle;
     const q = Q[i]; i = (i + 1) % LAG; const now = { ...q }; q.pitch = inp.pitch; q.roll = inp.roll; q.throttle = inp.throttle;
+    if (f.assist && f.assist.app) { inp.throttle = last.throttle; return; }      // (the assisted landing: as above)
     if (f.onGround || f.position.y < 400) return;
     if (away > 0) away -= 1 / 60; else if ((next -= 1 / 60) <= 0) { away = 1 + 2 * rnd(); next = 5 + 9 * rnd(); }
     if (away <= 0) { const k = 1 - Math.exp(-1 / 60 / 0.18); last.pitch += (now.pitch * 1.15 + 0.05 * Math.sin(t * 0.8 + seed) - last.pitch) * k; last.roll += (now.roll * 1.15 + 0.08 * Math.sin(t * 0.57 + seed * 2) - last.roll) * k; last.throttle += (now.throttle + 0.22 * Math.sin(t * 0.21 + seed * 3) - last.throttle) * k * 0.4; }

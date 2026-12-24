@@ -17,7 +17,7 @@
 //                          { id, type, paint, wing: true, side?: 1 | -1, gap? }],     the player's wingman: beside him, or behind him
 //                          on the runway when the mission starts there       of: '<id>', slot: { … }: beside another aircraft
 //                   scene: (random, k) => ({ name, cast, steps }), dice?     instead: drawn anew for attempt k (steps.js, air-duty)
-//                   refuel: true, home?: { x, z, y, name } }        the free flight's tanker (src/refuel/) may be called; home: where he goes
+//                   refuel: true | id, home?: { x, z, y, name } }        the free flight's tanker (src/refuel/) may be called; home: where he goes
 //                                                                   back to (without it: where he started)
 //   air.radio(event, d) → true: it is said and written (src/missions/systems/sound/radio-lines.js), false: whoever tells it writes it
 //   air.later(s, event, d, text, on)  the same in s seconds; on() false by then: nothing.  air.contact(at): what the control centre sees of it
@@ -213,7 +213,7 @@ export function create(o) {
     const jobs = [];
     if (list.length && o.loader && o.scene) jobs.push((async () => {
       const { createFleet } = await import('./fleet.js');
-      air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), groundAt: o.env.groundAt }, list);
+      air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), bare: !!(o.mission.tribute || o.mission.memory), groundAt: o.env.groundAt }, list);
       for (const c of air.crafts) air.fleet.add(c);
       if (o.compile) await o.compile(air.fleet.root);
     })());
@@ -223,7 +223,7 @@ export function create(o) {
   air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
   air.update = (dt, s, phase) => {
     air.step(dt, s);
-    if (own && dt > 0 && phase !== 'ending') { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
+    if (own && dt > 0 && phase !== 'ending') { air.watch(dt, s); if (air.tanker) air.tanker.watch(dt, air); }
     if (gaze && dt > 0) gaze.update(dt, air.player);
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };

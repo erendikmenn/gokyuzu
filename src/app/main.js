@@ -387,7 +387,7 @@ async function start() {
   // compile): the full model, or on a cold start its LOD stand-in with the full model after the first frame
   // A direct flight-deck link must open on the real panels, even on a cold runway start.
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
@@ -501,7 +501,7 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false }) {
   const def = await loadAircraftDefinition(id);
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
@@ -538,7 +538,8 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const lbLivery = state.livery ? livery : '';   // scores flown in a display livery name it on the boards
   state.liveryName = lbLivery;
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
-  applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
+  state.bare = bare;   // (a commemorative flight carries no missiles)
+  applyLivery(rig, state.livery, { bare });   // (null: the standard paint; restores a cached model a livery painted before)
   setupSmoke(def);
   state.engineSmoke?.dispose();
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
@@ -845,7 +846,7 @@ function upgradeAircraft() {
     up.tLoaded = performance.now();
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
-    applyLivery(rig, state.livery);
+    applyLivery(rig, state.livery, { bare: state.bare });
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);

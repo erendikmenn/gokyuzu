@@ -14,18 +14,21 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
     if (f.roll * side > 18) side = -side;      // (to the other side once this wing is down: a heavy aircraft takes its time)
     inp.roll = 0.8 * side;
   }; };
-  /** A helicopter's hands: heading, height and speed. */
+  /** A helicopter's hands: heading, height and speed (kt over the ground, as the route asks for it; a beginner is 8 kt too fast). */
   const heliAlong = (P, { kt, lag = 0, weave = 0 }) => {
-    let pitch = 0, roll = 0, time = 0, k = 1;
-    return (f, inp) => {
+    let pitch = 0, roll = 0, time = 0, k = 1, trim = -3;
+    return (f, inp, rt) => {
       time += 1 / 60;
       const { x, z } = f.position;
       while (k < P.length - 1 && Math.hypot(P[k].x - x, P[k].z - z) < 500) k++;
       const b = P[k], want = heading({ x, z }, b) + (weave ? 6 * Math.sin(time / 5) : 0), turn = ((want - f.heading) % 360 + 540) % 360 - 180, g = lag ? 1 - Math.exp(-1 / 60 / lag) : 1;
-      const wantPitch = clamp(-(kt - f.ias / KT) * 0.35 - 3, -14, 8), bank = clamp(turn * 1.2, -18, 18);
+      const slow = kt + (lag ? 8 : 0) - Math.hypot(f.velocity.x, f.velocity.z) / KT; trim = clamp(trim - slow * 0.03 / 60, -8, 4);
+      const wantPitch = clamp(trim - slow * 0.35, -14, 8), bank = clamp(turn * 1.2, -18, 18);
       pitch += (clamp((wantPitch - f.pitch) * 0.06 - f.angularVelocity.x * 0.5, -0.6, 0.6) - pitch) * g; roll += (clamp((bank - f.roll) * 0.03, -0.5, 0.5) - roll) * g;
       inp.pitch = pitch; inp.roll = roll; inp.yaw = 0;
-      inp.throttle = clamp(inp.throttle + ((b.y - f.altitude) * 0.02 - f.verticalSpeed * 0.08) / 60, 0.2, 1);
+      // (past the place he pulls up and climbs away with 6 m/s, as people do)
+      const lift = rt?.objective?.def.type === 'depart' ? (6 - f.verticalSpeed) * 0.05 : (b.y - f.altitude) * 0.02 - f.verticalSpeed * 0.08;
+      inp.throttle = clamp(inp.throttle + lift / 60, 0.2, 1);
     };
   };
   /** Straight onto a runway end from a start on final. */
@@ -43,10 +46,10 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
   return {
     'tr-sehitler-abidesi': (m, hands) => { const o = m.objectives[0]; return pathPilot([up(m.start, 200), up(o, 200), up(from(o, o.hdg, 1500), 260), up(from(o, o.hdg, 9000), 1900)], { kt: 280, ...hands, weave: (hands.weave || 0) / 2, up: 45 }); },   // (he sways 60 m, not 150: the line is 170 m wide to each side)
     'tr-bogaza-kalp': (m, hands) => {
-      const H = heartLine(), d = m.objectives[0];
-      return pathPilot([up(m.start, d.y), ...H.pts.filter((p, i) => i % 8 === 0).map((p) => ({ x: d.x + p.x, z: d.z - p.y, y: d.y })), up(from({ x: d.x, z: d.z + H.h / 2 }, 225, 6000), d.y)], { kt: m.params.kt, look: 420, maxBank: hands.lag ? 58 : 72, ...hands, drift: (hands.drift || 0) * 0.6 });
+      const H = heartLine(), d = m.objectives[0], at = (p) => up(from(from(d, d.hdg, p.y), d.hdg + 90, p.x), d.y);
+      return pathPilot([up(m.start, d.y), ...H.pts.filter((p, i) => i % 8 === 0).map(at), up(from(from(d, d.hdg + 180, H.h / 2), d.hdg + 225, 6000), d.y)], { kt: m.params.kt, look: 420, maxBank: hands.lag ? 58 : 72, ...hands, drift: (hands.drift || 0) * 0.6 });
     },
-    'tr-conkbayiri': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 390), up(o, 390), up(from(o, o.hdg, 8000), 395)], { kt: 133, ...hands }); },
+    'tr-conkbayiri': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 390), up(o, 390), up(from(o, o.hdg, 8000), 395)], { kt: m.routeKt, ...hands }); },
     'tr-anitkabir': (m, hands) => { const o = m.objectives[0]; return pathPilot([up(m.start, 1240), ...o.guide.map((g) => up(g, 1240)), up(o, 1240), up(from(o, o.hdg, 1500), 1300), up(from(o, o.hdg, 9000), 2600)], { kt: 280, ...hands, weave: (hands.weave || 0) / 2, up: 45 }); },   // (he sways 60 m, not 150: the line is 170 m wide to each side)
     'tr-10-kasim': (m, hands) => {
       const o = m.objectives[0], steer = pathPilot([up(m.start, 1300), up(o, 1270), up(from(o, o.hdg, 20000), 1400)], { kt: 270, ...hands });
@@ -75,6 +78,6 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
     'tr-zafer-yolu': (m, hands) => { const G = m.objectives[0].gates, Z = m.objectives[1]; return greeter(pathPilot([up(m.start, 2070), ...G, up(Z, 1430), up(from(Z, 324, 9000), 1500)], { kt: 350, ...hands, look: 1400, up: 40, down: 40 })); },
     'tr-9-eylul': visitor('LTBL 35', 6500),
     'tr-19-mayis': visitor('LTFH 13', 8000),
-    'tr-sarikamis': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 3310), up(o, 3310), up(from(o, o.hdg, 8000), 3310)], { kt: 100, ...hands }); },
+    'tr-sarikamis': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 3260), up(o, 3260), up(from(o, o.hdg, 8000), 3260)], { kt: m.routeKt, ...hands }); },
   };
 }
