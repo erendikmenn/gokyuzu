@@ -280,6 +280,7 @@ export async function createCity(ctx, options = {}) {
     mesh.updateMatrix();
     b.setMatrixAt(slot.iid, mesh.matrix);
     const first = !b.parent;   // (its buffers are made)
+    if (first && geo.attributes.aLayer?.isFloat16BufferAttribute) b.geometry.attributes.aLayer.isFloat16BufferAttribute = true;   // (three copies the bytes and forgets what they are)
     if (first && !F.up) {
       if (ctx.renderer && opt.warmUpload) F.up = [...Object.values(b.geometry.attributes), b.geometry.index];   // (uploadFarPart)
       else buildings.add(b);
