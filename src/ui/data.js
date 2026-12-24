@@ -174,7 +174,7 @@ export const TIPS = [
 
 // Loading-screen tips on phones / tablets (touch controls, src/ui/touch.js).
 export const TOUCH_TIPS = [
-  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubuğu yavaşça geri çek.',
+  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubukla burnu yavaşça kaldır.',
   'Sol çubuk parmağını koyduğun yerde belirir; bırakınca ortalanır. Küçük hareketler yeter.',
   'F-16 ve F-22’de gaz sürgüsü MIL çizgisinde durur; biraz daha yukarı itince art yakıcı yanar.',
   'Yolcu uçaklarında yerdeyken gaz sürgüsünü IDLE çizgisinin altına çekmek ters itkiyi açar.',
