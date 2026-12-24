@@ -324,8 +324,8 @@ function canopyGlassMaterial(src) {
  *  fuselage and vertical stabilizer for night formation flying." That the NF-5A has it too, and how bright it is, is an estimate. */
 export const NIGHT_SKIN = {
   type: 'nf5', skin: /^skin/, leave: /^(navlens|lamp_|strobe_|canopy|interior|seat|pilot_|ck_|gauge_|hud_|crew)/,
-  lamps: [{ at: [3.3, 0, 1.85], aim: [.05, 1.3, 3.9], power: 3, floor: -.3, front: 2.4 }],
-  look: { paint: .6 },                                       // (white all over: held back a little)
+  lamps: [{ at: [3.3, 0, 1.85], aim: [.05, 1.3, 3.9], power: 1.2, floor: -.3, front: 1.2, soft: 1.8 }],
+  look: { paint: 1, edge: .6 },                                       // (white all over: held back a little)
   burner: { at: [.28, .165, 6.9], reach: 4, power: 5, exit: [.28, .165, 5.86, .21] },
 };
 

@@ -106,6 +106,12 @@ test('f35: green strips on the fins and above the intakes, on both sides, off wi
   const [a, b] = [0, 1].map((i) => new THREE.Vector3().fromBufferAttribute(p, i)); assert.ok(Math.abs(a.distanceTo(b) - .05) < 1e-6); rig.update(.1, flying(false)); assert.equal(s.visible, false);
 });
 
+test('nf5: the lamp in the wing tip comes up along the fuselage; no other type has that in its program', () => {
+  const text = (type) => { const o = new THREE.Group(), names = ['skin', 'wing', 'tail'], mats = names.map((name) => new THREE.MeshStandardMaterial({ name })); for (const m of mats) o.add(new THREE.Mesh(new THREE.BoxGeometry(), m)); nightSkin(o, TYPES[type].NIGHT_SKIN); return mats.filter((m) => /^night/.test(m.customProgramCacheKey())).map((m) => compiled(m).fragmentShader).join('').split('if ( uFlame')[0]; };
+  const [{ front, soft }] = nf5.NIGHT_SKIN.lamps; assert.ok(soft > 1.5); assert.ok(text('nf5').includes(`max( dot( lampN, lampL ), 0.0 ) * smoothstep( ${front.toFixed(2)}, ${(front + soft).toFixed(2)}, lampP.z ) / ( lampR + 0.6 )`), 'nothing at the plane where the beam begins');
+  for (const type of ['f16', 'a320neo', 'b737']) { const f = text(type); assert.ok(f.includes('max( dot( lampN, lampL ), 0.0 ) / ( lampR + 0.6 )')); assert.doesNotMatch(f, /smoothstep\( [-\d.]+, [-\d.]+, lampP\.z/); }
+});
+
 test('f22: the strips of the model burn brighter than by day, and go out with the lights', (t) => {
   const m = model('f22'); if (!m) return t.skip('no model'); const { rig } = m, strip = () => materials(rig.object).find((x) => x.name === 'f22_formation').emissiveIntensity; rig.update(.1, flying(true)); const day = strip();
   rig.nightLamps(); rig.update(.1, flying(true)); assert.ok(strip() > 2 * day); rig.update(.1, flying(false)); assert.equal(strip(), 0);
