@@ -63,7 +63,7 @@ export async function launch(opts = {}) {
   page.on('pageerror', (e) => log.errors.push(`[pageerror] ${e.message}`));
   // URLs are redacted at the source: a Google Maps tile URL carries the API key / session token (map experiment G3)
   page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${r.url().replace(/([?&](key|session)=)[^&]+/gi, '$1…')}`); });
-  const settings = { tutorial: false, ...(opts.settings || {}), muted: true, radio: 'off' };
+  const settings = { tutorial: false, assist: true, assistChosen: true, ...(opts.settings || {}), muted: true, radio: 'off' };   // (assisted: two versions fly the same path whatever their default is)
   await page.addInitScript(({ cfg, settings, probe }) => {
     window.__PERF_CFG = cfg;
     try {
