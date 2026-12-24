@@ -11,9 +11,11 @@
 // below 27 fps were flown at full resolution).
 // Where nobody tells, a busy main thread proves nothing: Safari lets it stand in the next call to the card until there is room, and that wait counts as
 // its work (an iPad 9: 41 ms a frame, 33 of them in one bufferSubData, 20 fps at full resolution for good; 3.5 ms and 56 fps with half the size).
-// So it is tried, once in a page (`trial`): slow for TRY_AFTER_S with a busy main thread → half of the pixels, and after TRY_SECS the rate decides. Faster by
-// DROP_GAIN: the main thread only waits, the card is the reason from then on, whatever the main thread shows. Not faster: the size from before, and no
-// second try. A try that says nothing (the pacer's rate changed under it, or too many windows with a hitch) is taken back and may be made again, TRY_MOST times in all.
+// So it is tried, once per preset (`trial`, phones and tablets): slow for TRY_AFTER_S with a busy main thread → the smallest size for a second, then TRY_SECS in which the rate counts.
+// Faster by DROP_GAIN: the old size again for BACK_SECS. Only if it is slow there again does the main thread wait for the card, and the card is the reason from then
+// on, whatever the main thread shows. (The try begins in the slowest seconds of a page. Without the second look a load that comes and goes looked like a gain: on one
+// iPad in twenty that is short of processor time the picture stayed soft for nothing.) Not faster: the size from before, and no second try. One that says nothing
+// (another view, the pacer's rate changed under it, too many windows with a hitch, the flight left) gives the size back and may be made again, TRY_MOST times in all.
 // A drop that buys nothing is undone: the fps of the window that started the first drop from full resolution is kept;
 // after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
 // (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
@@ -36,7 +38,7 @@
 // which left half of the integrated GPUs' minutes at full resolution and 30 fps for good.
 export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 180, RISE_FAIL_S = 10, RISE_KEEP_S = 120, NO60_S = 300, NEAR_S = 4;
 const JUDGE_S = 4, SHORT_S = 0.5, LOST = 0.94, LOST_SHORT = 0.85, REST_S = 120, REST_MAX_S = 600, LIGHTER = 0.8, OTHER_S = 3;   // (a short window has two or three late frames in it by chance)
-const TRY_AFTER_S = 3, TRY_SETTLE_S = 1, TRY_SECS = 3, TRY_LIMIT_S = 15, TRY_MOST = 3;
+const TRY_AFTER_S = 2, TRY_SECS = 1, BACK_SECS = 2, TRY_LIMIT_S = 15, TRY_MOST = 3;
 const CARD_FITS = 0.8, CARD_FULL = 0.7;   // share of the budget a frame may take on the card (the browser composites as well) / from which the card counts as the reason
 const BUDGET60 = 1000 / 60, FITS_S = 4, TRY_FAIL_S = 30, LOCKED_SLOWER = 1.25, PIXEL_SHARE = 0.35;   // a card that rests between frames takes longer for one (players: 1.13–1.38 times); what the pixels are of a frame's card time (players on low: a quarter to a half)
 
@@ -73,36 +75,48 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     }
   }
   const resting = (size) => { for (const [key, r] of rests) if (r.left > 0 && size > key / 100 - 0.02) return true; return false; };
+  /** The trial ends without an answer: the size from before. */
+  const takeBack = () => { if (!test) return; const { from } = test; test = null; slowFor = slowSum = 0; smoothFor = 0; set(Math.min(limits().max, from)); };
   /** The trial: true while it runs, or when it has just ended (this window is spent). Only where the card's time is not told. */
   function tried(fps, span, cpuMs, target, place, min, max) {
     if (test) {
       test.for += span;
-      const room = target >= test.fps * DROP_GAIN && target <= test.target && place === test.place;   // (would a gain show at this rate, and is it the same scene?)
-      if (room && test.for > TRY_SETTLE_S) { test.secs += span; test.frames += fps * span; }
-      if (room && test.secs < TRY_SECS) return true;
-      const { from, fps: before } = test, gain = test.secs >= TRY_SECS - 1 ? test.frames / test.secs / before : 0; test = null; smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false;
-      if (gain >= DROP_GAIN) { waits = true; if (from >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = before; }
-      else { if (gain) waits = false; set(Math.min(max, from)); }
-      slowFor = slowSum = 0;
+      const { from, fps: before, fast, secs, frames } = test;
+      if (place !== test.place || (!fast && (target > test.target || target < before * DROP_GAIN))) {   // (another scene, or a rate at which a gain would not show)
+        if (place === test.place && secs > 0 && frames / secs < before * DROP_GAIN) waits = false;   // (what was seen before the pacer went down to 30 is enough)
+        takeBack(); return true;
+      }
+      if (test.for <= span) return true;   // (the window in which the size changes says nothing)
+      test.secs += span; test.frames += fps * span;
+      if (test.secs < (fast ? BACK_SECS : TRY_SECS) - 0.25) return true;
+      const rate = test.frames / test.secs;
+      sinceDrop = 0; sinceRise = 99; rose = false; smoothFor = 0; slowFor = slowSum = 0;
+      if (!fast && rate >= before * DROP_GAIN) { test = { ...test, fast: rate, for: 0, secs: 0, frames: 0 }; set(Math.min(max, from)); }
+      else if (fast && rate * DROP_GAIN <= Math.min(fast, target)) { waits = true; test = null; if (from >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = rate; set(Math.max(min, from * Math.SQRT1_2)); }   // (half of the pixels to begin with, the steps below find the rest)
+      else { if (!fast || target >= fast * 0.95) waits = false; takeBack(); }
       return true;
     }
     if (waits !== null || dropsOff || tries >= TRY_MOST || pr <= min + 1e-6 || fps >= target * 0.83 || cpuMs < 500 / target) { slowFor = slowSum = 0; return false; }
     slowFor += span; slowSum += fps * span;
     if (slowFor < TRY_AFTER_S) return false;
-    tries++; test = { from: pr, fps: slowSum / slowFor, target, place, for: 0, secs: 0, frames: 0 };
-    set(Math.max(min, pr * Math.SQRT1_2));
+    tries++; test = { from: pr, fps: slowSum / slowFor, fast: 0, target, place, for: 0, secs: 0, frames: 0 };
+    set(min);
     return true;
   }
   const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
   return {
     get pixelRatio() { return pr; },
+    /** A trial is running: five seconds in which the page should go on flying as it does (main.js: no cruise yet, and no lock at 30, which would hide the gain). */
+    get trying() { return test !== null; },
+    /** No flight frames for now (paused, the big map, a hidden page): a trial would keep its small size until they come again. */
+    away() { takeBack(); },
     get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, waits, tries, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
     /** No pixels left to give. */
     get atFloor() { const { min, max } = limits(); return max > min && pr <= min + 1e-6; },
     /** How long the next window should be, s: short right after a rise. */
     get window() { return rest && rose && sinceRise < JUDGE_S ? SHORT_S : 1; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */
-    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; test = null; slowFor = slowSum = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; if (test) pr = test.from; test = waits = null; tries = 0; slowFor = slowSum = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
     step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false, place }) {
       const { min, max } = limits();
       if (max === min) return;
@@ -112,13 +126,13 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (locked) held = 0; else if ((held += span) >= 60) { held = 0; failed = 0; trust = Math.min(1, trust / 0.85); }
       wasLocked = locked;
       rested(span, cardMs, place);
-      if (hitch || !(target > 0)) { smoothFor = 0; if (test) { if ((test.for += span) > TRY_LIMIT_S) { const { from } = test; test = null; set(Math.min(max, from)); } } else if (slowFor > 0) { const k = Math.max(0, 1 - span / 2 / slowFor); slowFor *= k; slowSum *= k; } return; }   // (a spoilt window counts against the slow ones: none is tried while the world still loads)
+      if (hitch || !(target > 0)) { smoothFor = 0; if (test) { if ((test.for += span) > TRY_LIMIT_S) takeBack(); } else if (slowFor > 0) { const k = Math.max(0, 1 - span / 2 / slowFor); slowFor *= k; slowSum *= k; } return; }   // (a spoilt window counts against the slow ones)
       sinceDrop += span; sinceRise += span;
       if (sinceRise >= RISE_KEEP_S) rose = false;
       if (pr < max - 1e-6) atFull = 0; else if ((atFull += span) >= RISE_KEEP_S) { atFull = 0; hold = Math.max(RISE_HOLD_S, hold / 3); }
       if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
       const budget = 1000 / target, told = cardMs !== null;
-      if (told) test = null; else if (trial && tried(fps, span, cpuMs, target, place, min, max)) return;
+      if (told) takeBack(); else if (trial && tried(fps, span, cpuMs, target, place, min, max)) return;
       const wait = !told && waits === true;
       const card = told ? cardMs > cpuMs * 1.15 && cardMs > budget * CARD_FULL : wait || cpuMs < budget * 0.5;
       nearFor = told && card && fps < target * 0.95 ? nearFor + span : 0;
@@ -130,7 +144,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (fpsBeforeDrop && !dropsOff && pr <= min + 1e-6) {
         if (!locked) { floorSecs += span; floorFrames += fps * span; }
         if (floorSecs >= DROP_JUDGE_S) {
-          if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) { dropsOff = true; smoothFor = 0; set(max); giveUp(); return; }
+          if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) { dropsOff = true; if (waits) waits = false; smoothFor = 0; set(max); giveUp(); return; }
           fpsBeforeDrop = 0;   // it helped: keep adapting as before
         }
       } else { floorSecs = 0; floorFrames = 0; }

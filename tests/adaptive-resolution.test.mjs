@@ -6,7 +6,7 @@ import { createAdaptiveResolution, beforeDrawing, hitched } from '../src/app/ada
 import { createFramePacer } from '../src/app/frame-pacing.js';
 
 /** GPU ms of a frame = fixed + perPx × pr²; quantised: the next frame waits for the next refresh. */
-function fly({ cls = 'integrated', max = 1, min = Math.max(0.6, max * 0.6), fixed, perPx, cpu = 5, secs = 300, quantised = true, scale = () => 1, lighter = 1, make = createAdaptiveResolution, trial = true, queue = 0, hitchEvery = 0 }) {
+function fly({ cls = 'integrated', max = 1, min = Math.max(0.6, max * 0.6), fixed, perPx, cpu = 5, secs = 300, quantised = true, scale = () => 1, lighter = 1, make = createAdaptiveResolution, trial = true, queue = 0, hitchEvery = 0, load = () => 1 }) {
   let menu = 40; const vs = 1000 / 60, pacer = createFramePacer({ deviceClass: cls });
   let changes = 0, t = 1; const stuck = [];
   let cpuSum = 0, longest = 0, k = 0;   // (queue: the main thread stands in its call while the card is more than that behind, as in Safari)
@@ -21,8 +21,8 @@ function fly({ cls = 'integrated', max = 1, min = Math.max(0.6, max * 0.6), fixe
     if (draw) {
       const g = (fixed + perPx * res.pixelRatio ** 2) * scale(t / 1000, res) * (stuck.length && t / 1000 > stuck[0] + 3 ? lighter : 1);
       next = Math.max(vs, quantised ? Math.ceil(g / vs - 0.02) * vs : g);
-      pacer.drawn(t, 'flight', t > 8000);
-      const work = cpu + (hitchEvery && ++k % hitchEvery === 0 ? 140 : 0), busy = queue && g > 1000 / (pacer.cap(t) || 60) ? Math.max(work, g - queue) : work; if (queue) next = Math.max(next, work); cpuSum += busy; longest = Math.max(longest, busy);
+      pacer.drawn(t, 'flight', t > 8000 && !res.trying);
+      const work = cpu * load(t / 1000) + (hitchEvery && ++k % hitchEvery === 0 ? 140 : 0), busy = queue && g > 1000 / (pacer.cap(t) || 60) ? Math.max(work, g - queue) : work; if (queue) next = Math.max(next, work); cpuSum += busy; longest = Math.max(longest, busy);
       acc += Math.min(sim, 0.1); sim = 0; frames++;
       if (acc >= (res.window ?? 1)) {
         const cap = pacer.cap(t);
@@ -41,7 +41,7 @@ export { fly };
 // a fast device never changes anything
 { const r = fly({ fixed: 3, perPx: 6 }); assert.equal(r.changes, 0); assert.equal(r.pr, 1); }
 // CPU-bound: fewer pixels would not help
-{ const r = fly({ cls: 'desktop', fixed: 25, perPx: 5, cpu: 22 }), low = r.bySec.filter((x) => x.pr < 1); assert.equal(r.changes, 2, 'one try and back'); assert.equal(r.pr, 1); assert.ok(low.length <= 4 && low.at(-1).t < 15, `${low.length} s at the smaller size`);
+{ const r = fly({ cls: 'desktop', fixed: 25, perPx: 5, cpu: 22 }), low = r.bySec.filter((x) => x.pr < 1); assert.equal(r.changes, 2, 'one try and back'); assert.equal(r.pr, 1); assert.ok(low.length <= 2 && low.at(-1).t < 15, `${low.length} s at the smaller size`);
   assert.equal(fly({ cls: 'desktop', fixed: 25, perPx: 5, cpu: 22, trial: false }).changes, 0, '?trial=0: never'); }
 // GPU-bound by its pixels: resolution goes down and the rate comes up
 { const r = fly({ cls: 'desktop', max: 1.5, fixed: 4, perPx: 9.4 }); assert.ok(r.pr < 1.4 && r.fps > 50, JSON.stringify([r.pr, r.fps])); }
@@ -155,15 +155,24 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   { const was = fly({ ...ipad, trial: false }); assert.ok(was.changes === 0 && Math.abs(was.fps - 19.7) < 0.5, `as measured: ${was.fps}`); }
   { const r = fly(ipad), first = r.bySec.find((x) => x.pr < 1.25); assert.ok(first.t < 12 && r.debug.waits === true, JSON.stringify(first)); assert.ok(mean(r, 'fps') > 29 && mean(r, 'pr') > 0.75, `${mean(r, 'fps')} fps at ${mean(r, 'pr')}`); assert.ok(r.bySec.filter((x) => x.t > 30 && x.fps < 24).length <= 3, 'a rise that is too much is given back although the main thread waits again'); }
   { const r = fly({ ...ipad, hitchEvery: 60 }); assert.ok(r.debug.waits === true && mean(r, 'fps') > 27, `a long frame every three seconds does not hide it: ${mean(r, 'fps')} fps`); }
-  // the processor really is the reason: a few seconds once, never again in the page, not on another preset either
-  for (const cpu of [41, 30]) { const r = fly({ ...ipad, fixed: 3, perPx: 4, cpu, secs: 900 }), low = r.bySec.filter((x) => x.pr < 1.25); assert.ok(r.changes === 2 && r.pr === 1.25 && low.length <= 4 && r.debug.waits === false, JSON.stringify([cpu, r.changes, r.pr, low.length])); }
-  { let pr = 1.25; const a = createAdaptiveResolution({ limits: () => ({ min: 0.75, max: 1.25 }), apply: (v) => { pr = v; } }), run = (n) => { let low = 0; for (let i = 0; i < n; i++) { a.step({ fps: 20, span: 1, cpuMs: 41, target: 60 }); if (pr < 1.25) low++; } return low; }; assert.ok(run(60) > 0 && pr === 1.25); a.relimit(); assert.equal(run(60), 0); }
+  // the processor really is the reason: two seconds once, not again before the player picks another preset (another load)
+  for (const cpu of [41, 30]) { const r = fly({ ...ipad, fixed: 3, perPx: 4, cpu, secs: 900 }), low = r.bySec.filter((x) => x.pr < 1.25); assert.ok(r.changes === 2 && r.pr === 1.25 && low.length <= 2 && r.debug.waits === false, JSON.stringify([cpu, r.changes, r.pr, low.length])); }
+  { let pr = 1.25; const a = createAdaptiveResolution({ limits: () => ({ min: 0.75, max: 1.25 }), apply: (v) => { pr = v; } }), run = (n) => { let low = 0; for (let i = 0; i < n; i++) { a.step({ fps: 20, span: 1, cpuMs: 41, target: 60 }); if (pr < 1.25) low++; } return low; }; assert.equal(run(60), 2); assert.equal(pr, 1.25); assert.equal(run(600), 0); a.relimit(); assert.equal(run(60), 2); assert.equal(run(600), 0); }
+  // a load that comes and goes looks like a gain when the try begins in its slowest seconds: the old size is looked at again before that is believed
+  { let pr = 1.25; const a = createAdaptiveResolution({ limits: () => ({ min: 0.75, max: 1.25 }), apply: (v) => { pr = v; } }), step = (fps, n) => { for (let i = 0; i < n; i++) a.step({ fps, span: 1, cpuMs: 1000 / fps - 2, target: 60 }); };
+    step(20, 2); assert.ok(pr === 0.75 && a.trying); step(30, 2); assert.ok(pr === 1.25 && a.trying, 'faster: the old size once more'); step(30, 3); assert.ok(pr === 1.25 && !a.trying && a.debug.waits === false, 'as fast there: the load had changed, not the reason'); }
+  { let low = 0, wrong = 0; const N = 60;   // (a load that wanders by a quarter; with the first gain believed: one iPad in five)
+    for (let k = 1; k <= N; k++) { let seed = k * 7919; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, g = () => rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3, a = [0]; for (let i = 1; i < 200; i++) a.push(a[i - 1] * (1 - 1 / 12) + 0.25 * Math.sqrt(2 / 12) * g() * 1.41);
+      const f = fly({ ...ipad, fixed: 3, perPx: 4, cpu: 24 + 20 * rnd(), secs: 120, quantised: true, load: (s) => Math.exp(a[s | 0]) }); if (f.debug.waits === true) wrong++; if (f.bySec.at(-1).pr < 1.25) low++; }
+    assert.ok(wrong <= N * 0.07 && low <= N * 0.07, `${wrong} of ${N} took the processor for the card, ${low} stay soft`); }
+  // what ends a try early gives the size back: a browser that starts to tell the card's time, the flight left for the map or a pause
+  for (const how of ['told', 'away']) { let pr = 1.25; const a = createAdaptiveResolution({ limits: () => ({ min: 0.75, max: 1.25 }), apply: (v) => { pr = v; } }); for (let i = 0; i < 2; i++) a.step({ fps: 20, span: 1, cpuMs: 41, target: 60 }); assert.equal(pr, 0.75); if (how === 'told') a.step({ fps: 20, span: 1, cpuMs: 41, cardMs: 9, target: 60 }); else a.away(); assert.ok(pr === 1.25 && !a.trying && a.debug.waits === null, how); }
   // a phone, held at 30: nothing is tried while 30 holds however busy the main thread is; a slow card is found, a slow processor keeps its pixels
   { const phone = { cls: 'phone', max: 1, queue: 10, quantised: false }, holds = fly({ ...phone, fixed: 8, perPx: 12, cpu: 20 }), card = fly({ ...phone, fixed: 10, perPx: 35, cpu: 4 }), work = fly({ ...phone, fixed: 8, perPx: 12, cpu: 45 });
     assert.ok(holds.changes === 0 && holds.fps > 29.5); assert.ok(card.debug.waits === true && card.fps > 29 && card.pr > 0.7, `${card.fps} fps at ${card.pr}`); assert.ok(work.changes === 2 && work.pr === 1 && work.debug.waits === false); }
   // a try that can say nothing (another view meanwhile, or a rate that leaves no room for a gain) is taken back and says nothing for good
   { let pr = 1, place = 'a'; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }), step = (fps) => a.step({ fps, span: 1, cpuMs: 20, target: 60, place });
-    for (let i = 0; i < 3; i++) step(25); assert.ok(pr < 1); place = 'b'; step(50); assert.equal(pr, 1); assert.equal(a.debug.waits, null); for (let i = 0; i < 3; i++) step(25); assert.ok(pr < 1, 'tried again'); }
+    for (let i = 0; i < 2; i++) step(25); assert.ok(pr < 1); place = 'b'; step(50); assert.equal(pr, 1); assert.equal(a.debug.waits, null); for (let i = 0; i < 2; i++) step(25); assert.ok(pr < 1, 'tried again'); }
   assert.ok(hitched(60, 20, true) && hitched(60, 20, false) && hitched(60, 41, true) && !hitched(60, 41, false) && !hitched(45, 5, false));
 }
 // where the card's time is told (Chrome, Edge) nothing of this happens: the same sizes, window by window
@@ -174,6 +183,8 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
     assert.deepEqual(sizes(true, windows), sizes(false, windows));
   }
   const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'); assert.ok(main.includes('hitched(fpsLongest, fpsCpu / fpsFrames, card.known || !trySizes)'), 'and 50 ms is a hitch there, as before');
+  assert.match(main, /const trySizes = handheld \? params\.get\('trial'\) !== '0' [^:]*: params\.get\('trial'\) === '1';/, 'phones and tablets only: a computer\'s picture stays as sharp as it was');
+  assert.ok(main.includes("> 8000 && !resolution.trying, ") && main.includes("&& !resolution.trying) return 'cruise';") && /\} else \{ fpsAcc = 0; [^}]*resolution\.away\(\); \}/.test(main), 'five seconds of a try: no lock at 30, no cruise; the map or a pause ends it');
 }
 { // a new size waits for the next drawing: a canvas that changes its size is empty
   const set = [], size = beforeDrawing((v) => set.push(v)); size.flush(); assert.deepEqual(set, []);

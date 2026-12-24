@@ -154,7 +154,8 @@ try { if (params.get('cardtime') !== '0' && !switchedOff('cardtime', detectDevic
 const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
 const canvasSize = beforeDrawing((v) => { renderer.setPixelRatio(v); card.forget(); });   // (never after a frame was drawn: the player saw an empty one)
-const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice()), trySizes = params.get('trial') !== '0' && !switchedOff('trial', detectDevice());
+const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice());
+const trySizes = handheld ? params.get('trial') !== '0' && !switchedOff('trial', detectDevice()) : params.get('trial') === '1';   // (a computer's picture stays as it was: high and ultra keep their pixels)
 const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set, rest: restSizes, trial: trySizes,
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; liveQuality.show(quality); pacer.retry(performance.now()); } },
@@ -1541,7 +1542,7 @@ function paceMode(now) {
   if (state.paused || (state.mission && state.mission.hold)) return 'overlay';
   const f = state.view;   // (sim split: the snapshot)
   if (f && f.onGround && !f.crashed && now - lastMoveAt >= PACE.parkedAfterMs) return 'parked';
-  if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer) return 'cruise';
+  if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer && !resolution.trying) return 'cruise';
   return 'flight';
 }
 // what moves between simulation steps: the aircraft, the camera, a turning rotor, the controls and the animated surfaces
@@ -1658,7 +1659,7 @@ function frame(ts) {
     if (submitCockpit && state.readyAt && !state.halted && cameraRig.view === 'cockpit' &&
         (state.def?.id === 'a320neo' || state.def?.id === 'b737')) backend.gl().flush();
     renderCount++;
-    pacer.drawn(ts, mode, t0 - state.readyAt > 8000, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1, restSizes && (quality.id === 'low' || quality.id === 'medium') && resolution.atFloor);   // (the first seconds of a flight stream and compile: not judged)
+    pacer.drawn(ts, mode, t0 - state.readyAt > 8000 && !resolution.trying, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1, restSizes && (quality.id === 'low' || quality.id === 'medium') && resolution.atFloor);   // (the first seconds of a flight stream and compile: not judged)
     card.read();
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
@@ -1678,7 +1679,7 @@ function frame(ts) {
         }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0;
       }
-    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; }
+    } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsLongest = 0; resolution.away(); }
   }
   if (sim && state.upgrade) stepUpgrade(state.upgrade);
 }
