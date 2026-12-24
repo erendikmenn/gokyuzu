@@ -377,7 +377,7 @@ export function createInput(target = globalThis.window) {
       add('Kolektif sürgüsü', 'Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır');
       add('PEDAL', 'Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır');
       add('ASKIDA TUT', 'Olduğu yerde asılı kalır, aç / kapat · rota varsa rotayı uçar');
-      add('İNİŞE GEÇ', 'Destekli iniş: helikopter yavaşlar, askıda kalır ve dikey iner');
+      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken): helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('FREN', 'Tekerlek freni (basılı tut)');
       add('ACİL', 'Arıza varken görünür: motor yangınında motoru kapatır ve söndürür');
@@ -392,7 +392,7 @@ export function createInput(target = globalThis.window) {
       add('H.FREN', ftr ? 'Hava freni aç / kapat' : 'Spoiler / hava freni aç / kapat');
       add('AP', ftr ? 'Otopilot (irtifa / yön) aç / kapat' : 'Otopilot + otomatik gaz aç / kapat (iniş takımı inikken ILS yaklaşma)');
       add('AP açıkken', 'Çubuk irtifa ve yön hedefini, gaz sürgüsü hız hedefini değiştirir');
-      add('İNİŞE GEÇ', 'Destekli iniş (Ayarlar → Destekli uçuş): en yakın piste yaklaşır; takım, flap ve hız otomatik, sen yönlendirebilirsin');
+      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken): en yakın piste yaklaşır; takım, flap ve hız otomatik, sen yönlendirebilirsin');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('FREN', 'Tekerlek freni (basılı tut)');
       if (ftr && flaresOn) add('FLARE', 'Havada: gösteri flare\'ı at (sınırsız modda basılı tut)');
@@ -425,7 +425,7 @@ export function createInput(target = globalThis.window) {
       add('1 … 9  ·  0', 'Kolektif %10 … %90  ·  %100');
       add('O', 'Askıda tut: olduğu yerde asılı kalır, aç / kapat · rota varsa rotayı uçar');
       add('I', 'Acil durum: motor yangınında motoru kapat ve söndür');
-      add('İNİŞE GEÇ', 'Destekli iniş (ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
+      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
     } else {
       add('W / S  ·  ↑ / ↓', ftr ? 'Burun aşağı / yukarı (g komutu)' : 'Burun aşağı / yukarı');
@@ -450,7 +450,7 @@ export function createInput(target = globalThis.window) {
       add('O', ftr ? 'Otopilot (irtifa / yön) aç / kapa' : 'Otopilot + otomatik gaz aç / kapa (iniş takımı inikken ILS yaklaşma)');
       add('Otopilot açıkken', 'W/S irtifa hedefi, A/D yön hedefi, gaz tuşları hız hedefi; yaklaşmada çubuk otopilotu kapatır');
       add('Rota varken', 'O otopilotu rotada (LNAV) açar; A/D ile dönmek yön moduna (HDG) geçirir, rota haritada kalır');
-      add('İNİŞE GEÇ', 'Destekli iniş (ekrandaki düğme; Ayarlar → Destekli uçuş): en yakın piste yaklaşır, takım / flap / hız otomatik · pistin önündeyken takımı indirmek (G) de başlatır');
+      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken ekrandaki düğme): en yakın piste yaklaşır, takım / flap / hız otomatik · pistin önündeyken takımı indirmek (G) de başlatır');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('I', 'Acil durum: yangında motoru kapat + söndür · takım inmezse alternatif indirme · APU · motoru yeniden çalıştır');
     }
