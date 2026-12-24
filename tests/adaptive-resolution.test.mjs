@@ -157,6 +157,9 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   for (const every of [15, 25]) { const { ups, slow } = flight(steep, { secs: 900, place: (t) => (Math.floor(t / every) % 2 ? 'b' : 'a') }); assert.ok(ups.length >= 2 && ups.length <= 8 && slow <= 5, `every ${every} s: ${ups.length} climbs, ${slow} s below 49`); }
   // high and ultra are left alone for a minute at first, as long as they used to be
   { const { ups } = flight(steep, { secs: 200, restMax: 180 }), gap = ups[1][0] - ups[0][0]; assert.ok(gap >= 58 && gap < 75, `asked again after ${gap} s`); }
+  // held at 30 frames, two late frames in the half second after a rise (24 frames a second, 83 ms) are chance as well; a rate that stays there is the size's
+  { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }), at30 = (o) => a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 18, target: 30, ...o }); at30({ fps: 15, cardMs: 60 }); const low = pr; assert.ok(low < 1);
+    for (let i = 0; i < 60 && pr === low; i++) at30(); const up = pr; assert.ok(up > low); at30({ fps: 24, span: 0.5, cardMs: 0, gap: 1 / 12 }); assert.equal(pr, up, 'two late frames'); at30({ fps: 24, span: 0.5, cardMs: 0, gap: 0.05 }); assert.equal(pr, low, 'late all the time'); }
   // a size at which every frame is late is given back at once, however long the gaps; the last step up ends at full size, exactly, and nothing climbs from there
   { let pr = 1, secs = 0; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
     for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); while (pr > low && secs < 9) { secs += a.window; a.step({ fps: 10, span: a.window, cpuMs: 5, cardMs: 0, target: 60, gap: 0.12 }); } assert.ok(secs <= 1, `${secs} s at 10 fps`); }

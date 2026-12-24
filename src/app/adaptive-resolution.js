@@ -139,7 +139,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       rested(span, cardMs, place);
       if (hitch || !(target > 0)) { smoothFor = 0; if (test) { if ((test.for += span) > TRY_LIMIT_S) takeBack(); } else if (slowFor > 0) { const k = Math.max(0, 1 - span / 2 / slowFor); slowFor *= k; slowSum *= k; } return; }   // (a spoilt window counts against the slow ones)
       sinceDrop += span; sinceRise += span;
-      if (span < 0.75 && gap > Math.max(GAP_S, 2 / fps)) { smoothFor = 0; return; }   // (one late frame, often that of the change itself, is most of a short window; where all of them are that late it is the rate)
+      if (span < 0.75 && gap > Math.max(GAP_S, 1.5 / fps)) { smoothFor = 0; return; }   // (one or two late frames, often that of the change itself, are most of a short window; where all of them are that late it is the rate)
       if (sinceRise >= RISE_KEEP_S) rose = false;
       if (pr < max - 1e-6) atFull = 0; else if ((atFull += span) >= RISE_KEEP_S) { atFull = 0; hold = Math.max(RISE_HOLD_S, hold / 3); }
       if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
