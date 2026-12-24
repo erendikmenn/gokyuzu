@@ -377,6 +377,7 @@ impl FixedWing {
         let ad = self.ad;
         let i = self.inertia; let w = self.omega;
         if ap.active { if let Some(p) = ap.pedal { pedal = p; } }
+        if self.wow { pedal *= self.pedal_share(pedal, ad.v); }
         if self.wow || ad.v < 25.0 { return clamp(pedal, -1.0, 1.0); }
         let v = m::max2(ad.v, 30.0);
         let r_coord = (G0 / v) * m::sin(ad.phi) * m::cos(ad.theta) + ad.p * m::tan(clamp(ad.alpha, -0.5, 0.8));
