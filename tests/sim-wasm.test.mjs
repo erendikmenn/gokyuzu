@@ -186,9 +186,9 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
-  // "İnişe geç" for a runway a mission asks for, 14 km to the side: straight to a point beside its final, then the turn onto it
-  { name: 'assist approach from the side', opts: () => ({ gearDown: false }),
-    start: (id) => ({ ...along(9000, 14000), heading: rw28L.course - 1.2, altitude: 900, speed: SPECS[id].spawnSpeed }),
+  // "İnişe geç" for a runway a mission asks for, 30 km to the side: to the point before its final that FAR gives, then the turn onto it
+  { name: 'assist approach from far beside', opts: () => ({ gearDown: false }),
+    start: (id) => ({ ...along(9000, 30000), heading: rw28L.course - 1.2, altitude: 900, speed: SPECS[id].spawnSpeed }),
     cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(undefined, ['KSFO 28L']) },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
   // "İnişe geç" with every engine out (a fighter glides down onto a runway; an airliner keeps the rest of the help), the

@@ -79,7 +79,7 @@ const TAILWIND: f64 = 10.0 * KT;
 /// Far beside the final (m: from there on, wholly from FAR_FULL on) the way leads to a point FAR_AIM m before the gate first (assist.js FAR).
 const FAR: f64 = 16000.0;
 const FAR_FULL: f64 = 21000.0;
-const FAR_AIM: f64 = 28000.0;
+const FAR_AIM: f64 = 16000.0;
 /// An approach to a mission's own field (assist.js OWN): m from the threshold up to which the height comes down as on any other; m of the
 /// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear;
 /// the last m of the way in, whose hills are known (final_clear).
