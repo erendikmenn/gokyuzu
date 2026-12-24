@@ -51,7 +51,8 @@ export function approachEta(a, gs) {
   const v = Math.max(gs || 0, 40);
   const s = a.stage === 'final' ? a.dist / v + 18
     : a.stage === 'in' ? (Math.max(a.along, 0) + Math.abs(a.lateral) * 0.9) / v + 30
-      : (Math.max(0, a.gateDist - a.along) + a.gateDist + 5000) / v;
+      // (from far beside the runway the way to its line is most of it: 35 km out the panel said 1½ minutes of eight)
+      : Math.max((Math.max(0, a.gateDist - a.along) + a.gateDist + 5000) / v, (Math.max(a.along, a.gateDist + 3000) + Math.abs(a.lateral) * 1.1) / v + 45);
   return etaText(s);
 }
 /**
@@ -63,7 +64,7 @@ export function glideEta(a, gs, h, v, rate) {
   return etaText(a.stage === 'final' ? a.dist / Math.max(gs || 0, 40) + 10 : Math.max(0, h + (v * v - 85 * 85) / 19.62) / rate);
 }
 function etaText(s) {
-  return s >= 90 ? `≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/,0$/, '')} dk` : `≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
+  return s >= 600 ? `≈${Math.round(s / 60)} dk` : s >= 90 ? `≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/,0$/, '')} dk` : `≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
 }
 
 // ---------- key chips (help / pause / menu) ----------

@@ -1935,7 +1935,7 @@ pub fn mode_code(md: HMode) -> f64 {
 
 /// `world.getObstacleHeight(x, z)` when the world has it.
 #[inline]
-fn obstacle_height(w: W, x: f64, z: f64) -> Option<f64> {
+pub(crate) fn obstacle_height(w: W, x: f64, z: f64) -> Option<f64> {
     match w { Some(ww) if ww.caps().obstacle_height => Some(ww.obstacle_height(x, z)), _ => None }
 }
 
