@@ -1185,6 +1185,21 @@ for (const id of IDS) {
       const vsRev = f.getVisualState().engines[0].reverser;
       f.command('reverser');
       check(id, 'Reversers deploy on the ground at idle', vsRev > 0.99, `reverser ${vsRev.toFixed(2)}`);
+      // full reverse, stowed with the lever still full ahead (N, X held, N), then the player takes off again
+      for (const held of [false, true]) for (const dt of [1 / 60, 0.1]) {
+        const g = model(id); g.reset({ x: 0, z: 0, heading: 0 }, world);
+        const gi = input();
+        // the lever as input.js moves it: it follows the model's request, then the key
+        const go = (secs, key) => fly(g, world, gi, secs, dt, (t, f) => {
+          if (f.pendingThrottle != null) { gi.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+          gi.throttle = clamp(gi.throttle + key * 0.45 * dt, 0, 1);
+        });
+        go(1, 0); go(15, 1); go(3, -1); g.command('reverser'); go(6, 1);
+        const rev = g.pp.st.rev; g.command('reverser'); go(1, held ? 1 : 0);
+        const atIdle = gi.throttle; go(14, 1);
+        check(id, `Reversers stowed at a full lever${held ? ', the key held' : ''}: the lever goes to idle, then power again (${Math.round(1 / dt)} fps)`,
+          rev === 1 && atIdle < 0.5 && gi.throttle === 1 && g.pp.st.rev === 0 && g.engines[0].n1 > 0.9, `lever ${atIdle.toFixed(2)} → ${gi.throttle.toFixed(2)}, N1 ${(g.engines[0].n1 * 100).toFixed(0)} %`);
+      }
       // flap detents
       const labels = [];
       for (let i = 0; i < spec.flapDetents.length; i++) { f.command('flapsDown'); labels.push(f.flapsLabel); }
