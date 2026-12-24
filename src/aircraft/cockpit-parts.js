@@ -21,7 +21,7 @@ const LIT = ['color', 'emissive', 'emissiveIntensity', 'envMapIntensity', 'opaci
  *  frame, and three.js builds the whole program key each time (737: 14 times a frame, 6 % of the JS time of drawing). */
 function twinOf(source) {
   const twin = source.clone();
-  twin.onBeforeCompile = source.onBeforeCompile; twin.customProgramCacheKey = source.customProgramCacheKey;      // (clone() leaves them out)
+  twin.onBeforeCompile = source.onBeforeCompile; twin.customProgramCacheKey = source.customProgramCacheKey; twin.onBeforeRender = source.onBeforeRender;      // (clone() leaves them out)
   for (const k of LIT) if (k in source) Object.defineProperty(twin, k, { get: () => source[k], set: (v) => { source[k] = v; }, enumerable: true });
   twin.userData.twin = true;   // (whoever changes the light of every material finds the original on the other meshes)
   return twin;
