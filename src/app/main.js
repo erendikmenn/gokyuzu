@@ -281,7 +281,7 @@ let ffc = null, ffcLoading = false;
 function flightShortcuts() {
   const rows = [];
   if (state.refuel) rows.push(...state.refuel.shortcuts);
-  if (ffc) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
+  if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
   input.setExtraBindings(rows);
 }
 
@@ -312,7 +312,8 @@ function loadChallenges() {
   const go = () => import('../missions/ff-runtime.js').then(async (m) => {
     await landingP;
     const set = await m.loadChallengeSet(mapId, state.world && state.world.runways);   // maps hook: the map's challenges (none yet: no panel)
-    if (state.mission || ffc || !state.flight || !set) return;
+    if (state.mission || ffc || !state.flight) return;
+    if (!set) { ffc = m.createFreeDay({ state, hud, landing, touch: touchUI.active }); return; }   // (a free flight there counts for the day's streak all the same)
     ffc = m.createFreeFlightChallenges({
       state, scene, camera, hud, landing, touch: touchUI.active, aircraft: state.aircraftId, set,
       leave: (url) => { state.leaving = true; clearResume(); goTo(url); },   // (no "leave the page?" prompt)

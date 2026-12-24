@@ -27,10 +27,12 @@
 import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, createSubmissions, submissionStore, utcDay, boardScoreRange, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
+export { createFreeDay } from '../retention/free-day.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart } from './util.js';
 import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
+import { AIR_DAY_S } from '../retention/free-day.js';
 import { weeklyFor, weekWritable } from '../retention/weekly.js';
 import { submitQuiet } from '../retention/lb.js';
 import { flightLiveryFor } from '../net/flight-livery.js';
@@ -45,7 +47,6 @@ import { trackEvent } from '../core/telemetry.js';
 
 const TELE_ID = { bridge: 'bridge', 'low-pass': 'lowpass', 'bay-tour': 'baytour', climb: 'climb', alcatraz: 'alcatraz', landing: 'land', eng: 'eng', flameout: 'flameout', ditch: 'ditch', autorot: 'autorot',
   'land-series': 'lseries', 'daily-land': 'dland', 'ist-land-series': 'lseries', 'ist-daily-land': 'dland' };   // (other maps: `mp` tells them apart)
-const AIR_DAY_S = 120;   // s in the air that make a flight "finished" for the daily streak (without a landing)
 // which result of one landing shows (lower first); the others are toasts and quiet submissions
 const SHOW_ORDER = { emergency: 0, series: 1, 'daily-land': 2, alcatraz: 3, landing: 4 };
 
