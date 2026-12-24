@@ -58,6 +58,9 @@ html.gkq-silent .gkt-hint, html.gkq-end :is(.gkh-warn, .gkt-hint) { display: non
 html.gkq-silent :is(.gkh-w, .gkh-terrain) { padding: 0; border: 0; color: #fff; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); }
 html.gkq-silent :is(.gkh-w b, .gkh-terrain) { font-size: max(12px, calc(13px * var(--s))); font-weight: 650; letter-spacing: .06em; padding-left: 0; }
 html.gkq-silent .gkh-w small { font-size: max(11px, calc(11px * var(--s))); color: rgba(255, 255, 255, .9); }
+/* on the whole of a commemorative flight a warning's word comes when it lasts half a second, and does not blink (a helicopter's rotor asks for it for a moment now and then) */
+html.gkq-tribute .gkh-w.on { animation: gkq-held .5s step-end; }
+@keyframes gkq-held { from { visibility: hidden; } to { visibility: visible; } }
 /* a commemorative flight: no crash card (the screen goes dark), no tips */
 html.gkq-tribute :is(.gkh-crash, .gkh-ccard, .gkt-hint, .gka-call) { display: none; }
 @keyframes gkq-fade { from { opacity: 0; } to { opacity: 1; } }

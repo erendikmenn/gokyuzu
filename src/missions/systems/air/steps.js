@@ -142,7 +142,7 @@ class Place extends Step {
     if (inside) this.hold += dt; else if (big > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
     if (inside || this.seen) this.seen += dt;
     const near = d.near && R.range < d.near;
-    if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.air.radio('too-close') || this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
+    if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.air.radio('too-close', { n: d.near }) || this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
     this.air.tone('too-close', near ? 1 : 0); this.air.tone('scan', inside ? Math.min(1, this.hold / d.t) : 0);
     const fast = hot(mid(d.left));
     if (inside) this.show(`h${Math.floor(this.hold)}`, () => `Burada kal: ${Math.floor(this.hold)}/${d.t}`);
@@ -281,7 +281,7 @@ class Home extends Step {
   onLanding(card) {
     if (!this.def.land || this.status !== 'active') return;
     const h = this.air.home, ok = card.onRunway && Math.hypot(this.air.player.pos.x - h.x, this.air.player.pos.z - h.z) < 6000, P = ok ? Math.round((this.sc.landing ?? 3) * card.points) : 0;
-    this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
+    if (ok) this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
   }
 }
 

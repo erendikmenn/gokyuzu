@@ -1,7 +1,8 @@
 // Air combat (format: src/missions/tr/catalog.js; the system: src/missions/systems/combat/). Nobody fires. Speeds are true airspeed;
 // gaps and heights are chosen for the flight, not taken from an event.
-//   Aegean            open sea between Karaburun and Lesbos, only ever called "görev sahası"; an opponent who has lost his will to stay
-//                     is followed out of it, then it is home. The player is number two, the leader is flown for him
+//   Aegean            open sea, only ever called "görev sahası"; an opponent who has lost his will to stay is followed out of it, to the
+//                     west, then it is home. No foreign shore within ten kilometres of an area's edge, so that nobody who follows the
+//                     rules ever flies over one (tests/missions-tr-savas.test.mjs). The player is number two, the leader is flown for him
 //   Anadolu Kartalı   the exercise at Konya, over the Salt Lake; the red force are Konya's own F-16s (132 Filo), so Turkish
 //                     marks on both sides; a referee counts, who is hit flies to the regeneration area and is back
 import { FT } from '../util.js';
@@ -9,8 +10,8 @@ import { at, from, heading } from './geo.js';
 
 const KARTAL = { ...at(33.35, 38.75), r: 20000 };      // over the Salt Lake, ground 905 m
 const KONYA = at(32.4933, 37.8714);
-const AREA = { ...at(26.17, 38.83), r: 20000 };
-const NEAR = { ...at(26.40, 38.86), r: 15000 };      // the interception's: nearer to the base, a shorter way to the line
+const AREA = { ...at(26.45, 38.05), r: 20000 };
+const NEAR = { ...at(26.6, 38.73), r: 16000 };      // the interception's: nearer to the base, a shorter way to the line
 const CIGLI = { ...at(27.01, 38.51), y: 5, name: 'Çiğli', airport: 'LTBL' };
 /** Where an aircraft of a pair stands: `gap` m from p on a bearing, `side` m to the right of its own heading, flying `hdg`. */
 function place(p, brg, gap, hdg, side) { const a = from(p, brg, gap), b = from(a, hdg + 90, side); return { x: b.x, z: b.z, hdg: (hdg + 360) % 360 }; }
@@ -20,59 +21,60 @@ const LESSON = [{ level: 'ders', tail: 34 }, { level: 'ders', tail: 34 }, { leve
 
 export const MISSIONS = [
   {
-    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 9, level: 1, teaches: 'Kalkıştan önlemeye',
-    brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner, hattı geçene kadar peşinden git.',
-    goal: 'İki rakibi de sahanın dışına sür, sonra yuvaya dön.',
+    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 8, level: 1, teaches: 'Kalkıştan önlemeye',
+    brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner: sahadan çıkana kadar peşinden git.',
+    goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
     params: { level: 'acemi', alt: 4900, side: 1 },
     build: (p) => {
-      const base = at(27.01, 38.51), out = heading(NEAR, base) + 180, mate = from(base, 300, 9000);
-      const r1 = place(NEAR, out, 57000, out + 180, -900 * p.side), r2 = place(NEAR, out, 58500, out + 180, 900 * p.side);
+      const base = at(27.01, 38.51), out = 270, mate = from(base, 300, 9000);
+      const r1 = place(NEAR, out, 44000, out + 180, -900 * p.side), r2 = place(NEAR, out, 44900, out + 180, 900 * p.side);
       return {      // (they come from far: when he gets there they are in the middle)
         start: { runway: 'LTBL 35' },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'gr', n: 2 }, { type: 'f16', paint: 'tr', n: 1 }],
-        combat: { area: NEAR, press: true, time: 780, key: { ...from(NEAR, out + 180, 15500), r: 1500 }, exit: from(NEAR, out, 300000), home: CIGLI, units: [
+        combat: { area: NEAR, press: true, wait: true, key: { ...from(NEAR, out + 180, 15500), r: 1500 }, exit: from(NEAR, out, 300000), home: CIGLI, units: [
           { id: 'lider', side: 'tr', paint: 'tr', lead: true, weight: 0.8, level: 'lider', x: mate.x, y: 2400, z: mate.z, hdg: 300, kt: 330 },
           { id: 'r1', side: 'gr', paint: 'gr', level: p.level, y: p.alt, kt: 410, ...r1 },
-          { id: 'r2', side: 'gr', paint: 'gr', level: 'kolay', y: p.alt + 300, kt: 410, ...r2 },
+          { id: 'r2', side: 'gr', paint: 'gr', level: p.level, y: p.alt + 300, kt: 410, ...r2 },
         ] },
         objectives: [{ type: 'altitude', min: 5000 * FT, label: 'Kalk, 5.000 ft\'e tırman' }, { type: 'repel', foes: 2, label: 'Arkasında kal, sahadan çıkar' }, { type: 'home', label: 'Yuvaya dön: kapıdan geç' }],
-        limit: 1320, manual: true, score: { base: 1000, par: 660, perSec: 2, held: 500, clean: 300, landing: 4 }, stars: [1000, 2000, 2400],
+        limit: 780, manual: true, score: { base: 1000, par: 660, perSec: 2, held: 500, clean: 300, landing: 4 }, stars: [1000, 2000, 2500],
       };
     },
     daily: (r) => ({ level: 'acemi', alt: 4300 + Math.round(r() * 1500), side: r() < 0.5 ? 1 : -1 }),
-    dailyNote: (p) => (p.alt > 5050 ? 'yüksekten geliyorlar' : 'alçaktan geliyorlar'),
+    dailyNote: (p) => (p.alt > 5050 ? 'yüksekten geliyorlar' : 'orta irtifadan geliyorlar'),
   },
   {
     id: 'tr-ege-it-dalasi', title: 'Ege: it dalaşı', aircraft: 'f16', livery: 'gri', minutes: 8, level: 2, teaches: 'Baskı kurmak, bırakmamak',
-    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya kaçar; peşini bırakırsan geri döner.',
-    goal: 'İki rakibi de sahanın dışına sür, sonra yuvaya dön.',
-    params: { level: 'orta', hdg: 290, alt: 5200 },
+    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılan batıya kaçar, bırakırsan döner. Arkana geçen seni yıpratır: lider bir kez kurtarır.',
+    goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
+    params: { level: 'orta', hdg: 260, alt: 5200 },
     build: (p) => {
       const me = place(AREA, p.hdg + 180, 9000, p.hdg, 0), lider = place(AREA, p.hdg + 180, 8400, p.hdg, 450);
       const r1 = place(AREA, p.hdg, 21500, p.hdg + 180, -900), r2 = place(AREA, p.hdg, 22500, p.hdg + 180, 900);
       return {
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: p.alt, kt: 400, fuel: 2000 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'gr', n: 2 }, { type: 'f16', paint: 'tr', n: 1 }],
-        combat: { area: AREA, press: true, time: 660, key: { ...from(AREA, p.hdg + 180, 15500), r: 2000 }, exit: from(AREA, p.hdg, 300000), home: CIGLI, units: [
+        combat: { area: AREA, press: true, key: { ...from(AREA, p.hdg + 180, 17500), r: 1500 }, exit: from(AREA, p.hdg, 300000), home: CIGLI, units: [
           { id: 'lider', side: 'tr', paint: 'tr', lead: true, level: 'lider', y: p.alt + 60, kt: 410, ...lider },
           { id: 'r1', side: 'gr', paint: 'gr', level: p.level, y: p.alt + 300, kt: 430, ...r1 },
           { id: 'r2', side: 'gr', paint: 'gr', level: p.level, y: p.alt - 200, kt: 430, ...r2 },
         ] },
         objectives: [{ type: 'repel', foes: 2, label: 'Arkasında kal, sahadan çıkar' }, { type: 'home', label: 'Yuvaya dön: kapıdan geç' }],
-        limit: 1200, manual: true, score: { base: 1000, par: 540, perSec: 2, held: 500, clean: 300, landing: 4 }, stars: [1000, 2000, 2400],
+        limit: 660, manual: true, score: { base: 1000, par: 540, perSec: 2, held: 500, clean: 300, landing: 4 }, stars: [1000, 2050, 2300],
       };
     },
-    daily: (r) => ({ level: r() < 0.6 || r() < 0.5 ? 'orta' : 'kolay', hdg: 255 + Math.round(r() * 15) * 5, alt: 4500 + Math.round(r() * 1500) }),
+    daily: (r) => ({ level: r() < 0.6 || r() < 0.5 ? 'orta' : 'kolay', hdg: 240 + Math.round(r() * 8) * 5, alt: 4500 + Math.round(r() * 1500) }),
     dailyNote: (p) => (p.level === 'orta' ? 'rakipler usta' : 'rakipler sakin'),
   },
   {
     id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', livery: 'gri', minutes: 6, level: 2, teaches: 'Başkasını korumak',
-    brief: 'Bir F-4 fotoğraf rotasında, dümdüz uçmak zorunda. İki F-16 arkasına geçip onu rotasından çıkarmak istiyor. Arkalarına geçersen onu bırakıp seninle uğraşırlar.',
+    brief: 'Bir F-4 fotoğraf rotasında, dümdüz uçmak zorunda. İki F-16 arkasına geçip onu rotasından çıkarmak istiyor. Arkalarına geçersen onu bırakıp seninle uğraşırlar. Bir kez kapılırsan lider kurtarır.',
     goal: 'F-4 rotasını bitirene kadar rakipleri ondan uzak tut, sonra yuvaya dön.',
-    params: { level: 'orta', dir: 20, side: 1, gap: 17000 },
-    build: (p) => {
+    params: { level: 'zor', west: 260, side: 1, gap: 17000 },
+    build: (o) => {      // (they come from the west, out of the sea, from the right or the left of its strips)
+      const p = { ...o, dir: o.west - 90 * o.side };
       const a = from(AREA, p.dir + 180, 13000), b = from(AREA, p.dir, 12000), c = from(b, p.dir + 90, 5000), d = from(c, p.dir + 180, 23000), e = from(d, p.dir + 90, 5000), f = from(e, p.dir, 19500);      // three strips (none under 19 km: air/pilots.js route)
-      const me = place(a, p.dir + 180, 1800, p.dir, p.side * 900), lider = place(a, p.dir + 180, 1200, p.dir, p.side * 1500), away = p.dir + 90 * p.side;
+      const me = place(a, p.dir + 180, 1800, p.dir, p.side * 900), lider = place(a, p.dir + 180, 1200, p.dir, p.side * 1500), away = p.west;
       const r1 = place(AREA, away, p.gap, away + 180, -700), r2 = place(AREA, away, p.gap + 700, away + 180, 900);
       return {
         start: { x: me.x, z: me.z, hdg: p.dir, alt: 5000, kt: 400, fuel: 2000 },
@@ -84,10 +86,10 @@ export const MISSIONS = [
           { id: 'r2', side: 'gr', paint: 'gr', level: p.level, prey: 'kesif', y: 5000, kt: 420, ...r2 },
         ] },
         objectives: [{ type: 'guard', ward: 'kesif', foes: 2, label: 'Keşif uçağını koru' }, { type: 'home', label: 'Yuvaya dön: kapıdan geç' }],
-        limit: 1000, manual: true, score: { base: 1000, par: 480, perSec: 2, ward: 600, held: 300, clean: 300, landing: 4 }, stars: [1000, 2200, 2600],
+        limit: 600, manual: true, score: { base: 1000, par: 480, perSec: 2, ward: 600, held: 300, clean: 300, landing: 4 }, stars: [1000, 2200, 2600],
       };
     },
-    daily: (r) => ({ level: r() < 0.7 ? 'orta' : 'zor', dir: Math.round(r() * 35) * 10, side: r() < 0.5 ? 1 : -1, gap: 15500 + Math.round(r() * 3500) }),
+    daily: (r) => ({ level: r() < 0.7 ? 'zor' : 'orta', west: 240 + Math.round(r() * 8) * 5, side: r() < 0.5 ? 1 : -1, gap: 15500 + Math.round(r() * 3500) }),
     dailyNote: (p) => `${p.side > 0 ? 'sağdan' : 'soldan'} geliyorlar${p.level === 'zor' ? ', çok ustalar' : ''}`,
   },
   {
@@ -110,17 +112,17 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Teke tek it dalaşı',
-    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: bir kilometreden yakın, arkasında, burnun üstünde ve onun gibi yatık kal. Yenilen yeniden doğuş bölgesine gidip döner, yeni tur başlar.',
-    goal: 'Üç turun ikisini al. Süre dolunca önde olan kazanır.',
+    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: bir kilometreden yakın, arkasında, burnun üstünde ve onun gibi yatık kal. Yenilen kırmızı yeniden doğuş bölgesine gidip döner, yeni tur başlar.',
+    goal: 'Beş turun üçünü al. Süre dolunca önde olan kazanır.',
     params: { level: 'kirmizi', gap: 12000, hdg: 40 },
     build: (p) => {
       const me = from(KARTAL, p.hdg + 180, p.gap / 2), r = place(KARTAL, p.hdg, p.gap / 2, p.hdg + 180, 700);
       return {
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: 5500, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'tr', n: 1 }],
-        combat: { area: KARTAL, shots: true, first: 2, clock: 450, regen: { ...from(KARTAL, p.hdg, 11000), r: 2500 }, units: [{ id: 'kirmizi', side: 'red', paint: 'tr', level: p.level, y: 5500, kt: 430, ...r }] },
-        objectives: [{ type: 'chase', foes: 2, label: 'Arkasına geç, burnunu üstünde tut' }],
-        limit: 556, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 500, clean: 300 }, stars: [1000, 2500, 2700],
+        combat: { area: KARTAL, shots: true, first: 3, clock: 449, regen: { ...from(KARTAL, p.hdg, 11000), r: 2500 }, units: [{ id: 'kirmizi', side: 'red', paint: 'tr', level: p.level, y: 5500, kt: 430, ...r }] },
+        objectives: [{ type: 'chase', foes: 3, label: 'Arkasına geç, burnunu üstünde tut' }],
+        limit: 450, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 500, clean: 300 }, stars: [1000, 2300, 3000],
       };
     },
     daily: (r) => ({ level: r() < 0.6 ? 'kirmizi' : r() < 0.6 ? 'acemi' : 'zor', gap: 10000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
@@ -128,21 +130,21 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
-    brief: 'Tatbikatta iki mavi, iki kırmızı F-16 karşılaşıyor. Hakem yakından, arkadan ve burnun üstündeyken sayar. Yenilen yeniden doğuş bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
+    brief: 'Tatbikatta iki mavi, iki kırmızı F-16 karşılaşıyor. Hakem yakından, arkadan ve burnun üstündeyken sayar. Yenilen kırmızı yeniden doğuş bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
     goal: 'Takım olarak önce dört sayı alın. Süre dolunca önde olan kazanır.',
-    params: { level: 'kirmizi', n: 2, gap: 15000, hdg: 130 },
+    params: { level: 'takim', n: 2, gap: 15000, hdg: 130 },
     build: (p) => {
       const me = from(KARTAL, p.hdg + 180, p.gap / 2), kol = place(me, p.hdg + 180, 300, p.hdg, 700);
       const reds = Array.from({ length: p.n }, (_, i) => ({ id: `k${i + 1}`, side: 'red', paint: 'tr', level: i > 1 ? 'acemi' : p.level, y: 5300 + i * 350, kt: 430, ...place(KARTAL, p.hdg, p.gap / 2 + i * 500, p.hdg + 180, (i - (p.n - 1) / 2) * 1600) }));
       return {
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: 5500, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'tr', n: p.n + 1 }],
-        combat: { area: KARTAL, shots: true, first: 4, clock: 450, regen: { ...from(KARTAL, p.hdg + 90, 12000), r: 2500 }, units: [{ id: 'kol', side: 'tr', paint: 'tr', wing: true, level: 'lider', gap: 700, y: 5500, kt: 430, ...kol }, ...reds] },
+        combat: { area: KARTAL, shots: true, first: 4, clock: 449, regen: { ...from(KARTAL, p.hdg + 90, 12000), r: 2500 }, units: [{ id: 'kol', side: 'tr', paint: 'tr', wing: true, level: 'lider', gap: 700, y: 5500, kt: 430, ...kol }, ...reds] },
         objectives: [{ type: 'chase', foes: 4, label: 'Takım: önce 4 sayı' }],
-        limit: 556, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 400, clean: 300 }, stars: [1000, 2250, 2550],
+        limit: 450, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 400, clean: 300 }, stars: [1000, 2000, 2650],
       };
     },
-    daily: (r) => ({ level: r() < 0.6 ? 'kirmizi' : 'kolay', n: r() < 0.3 ? 3 : 2, gap: 13000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
+    daily: (r) => ({ level: r() < 0.6 ? 'takim' : 'kolay', n: r() < 0.3 ? 3 : 2, gap: 13000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
     dailyNote: (p) => (p.n > 2 ? 'kırmızılar üç uçak' : ''),
   },
   {
