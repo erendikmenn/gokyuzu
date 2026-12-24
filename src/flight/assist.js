@@ -505,7 +505,11 @@ class FixedWingAssist {
       const advancing = lever > 0.6 && lever > this.lastLever;   // touch-and-go: the player's call
       if (advancing && !dead) this.phase = 'takeoff';
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
-      else if ((!m.sys.autobrake || !m.fx.autobrake) && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
+      else if (this.touchT > 1 && gs > 0.3) {
+        // wheel brakes to a stop; harder where the runway left asks for more than that gives (a fighter stops in 1,200 m with 0.6, in 770 m with all of it)
+        const own = !m.sys.autobrake || !m.fx.autobrake, rw = this.rw, left = rw ? rw.length - 60 - (m._pos.x - rw.px) * rw.dx - (m._pos.z - rw.pz) * rw.dz : Infinity, need = gs * gs / (2 * Math.max(left, 1));
+        if (own || need > 2.3) o.brake = Math.max(o.brake, clamp(need / 2.6, 0.6, 1));
+      }
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
     } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world)) this.cue = 'thr';
     return o;

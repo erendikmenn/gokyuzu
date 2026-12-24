@@ -618,7 +618,10 @@ impl FwAssist {
             let advancing = lever > 0.6 && lever > self.last_lever;
             if advancing && !dead { self.phase = Phase::Takeoff; }
             else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
-            else if (!(m.sys.autobrake != 0) || !m.fx.autobrake) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
+            else if self.touch_t > 1.0 && gs > 0.3 {   // (wheel brakes to a stop, harder where the runway left asks for more: assist.js)
+                let left = match self.rw { Some(rw) => rw.length - 60.0 - (m.pos.x - rw.px) * rw.dx - (m.pos.z - rw.pz) * rw.dz, None => f64::INFINITY }; let need = gs * gs / (2.0 * m::max2(left, 1.0));
+                if !(m.sys.autobrake != 0) || !m.fx.autobrake || need > 2.3 { self.out.brake = m::max2(self.out.brake, clamp(need / 2.6, 0.6, 1.0)); }
+            }
             if self.out.pitch > 0.0 && m.ias < or(m.v_speeds.vr, 60.0) - 10.0 * KT { self.out.pitch *= 0.5; }
         } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) { self.cue = Cue::Thr; }
     }

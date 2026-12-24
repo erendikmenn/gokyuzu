@@ -1294,6 +1294,16 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), slopes = FIXED.flatMap((id) => [-1.4, -0.8, 0, 0.8, 1.4].flatMap((p) => [land(id, 'LTFM 35R', p, false), land(id, 'LTFM 35R', p, true)]));
   check('A runway that falls or rises by up to 1.4 %: touchdown in the first 914 m, no float and no hard one, with "İnişe geç" and by hand', slopes.every((r) => r.ok), slopes.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${slopes.length} landings`);
+  // the wheel brakes at 0.6 stopped a fighter in 1,200 m whatever was left of the runway; all of them do it in 770 m
+  const stop = (id, name) => {
+    const e = endOf('sf', name), world = makeWorld('sf', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500, L = e.length - e.displaced, along = () => (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz; let most = 0, t = 0;
+    f.reset({ x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * e.gsTan, speed: SPECS[id].category === 'fighter' ? 85 : 75 }, world, { approach: true });
+    f.setAssist(true); f.step(1 / 30, st, world); f.assist.requestApproach(world, [name]);
+    for (; t < 250 && !f.crashed && !(f.onGround && f.groundSpeed < 1); t += 1 / 30) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); if (f.onGround) most = Math.max(most, f.assist.out.brake); }
+    return { ok: !f.crashed && along() < L && (L < 3000 || most < 0.65), say: `${id} ${name} (${L.toFixed(0)} m): ${f.crashed ? f.crashReason : `${along().toFixed(0)} m, brake ${most.toFixed(2)}`}` };
+  };
+  const short = [['b737', 'KOAK 28L'], ['f16', 'KOAK 28L'], ['f22', 'KOAK 28L'], ['kaan', 'KOAK 28L'], ['nf5', 'KSFO 01L'], ['f35', 'KOAK 28L'], ['f4', 'KOAK 28L'], ['f16', 'KSFO 28R'], ['nf5', 'KSFO 28R']].map((a) => stop(...a));
+  check('A short runway: the brakes as hard as it takes to stop on it; on a long one as before', short.every((r) => r.ok), short.map((r) => r.say).join('; '));
 }
 
 // ---- mountains ahead of the autopilot ---------------------------------------------------------------------------------
