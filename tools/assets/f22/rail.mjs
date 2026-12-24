@@ -3,7 +3,8 @@
 // along a mirrored frame on the right, so its faces looked into the section: from the seat one saw through the near side to
 // the inside of the far one, and the bake had shaded that inside. The source has the fix (sweep's `flip`), but a rebuild
 // re-bakes and re-packs the whole atlas. Here the rail's 526 triangles are turned round and their texels are copied from
-// the left rail, which is the same section mirrored; all other geometry and texels stay as they are.
+// the left rail, which is the same section mirrored; all other geometry and texels stay as they are. The left rail's plate
+// (CANOPY RAIL NO STEP) has no twin on the right, so the shade baked under it is filled from the bare rail beside it.
 // Idempotent. Afterwards: node tools/assets/textures.mjs --only aircraft.
 //
 // usage: node tools/assets/f22/rail.mjs [--root <repo>] [--out <dir>]     (writes _orig and _light in assets/aircraft/f22)
@@ -19,6 +20,7 @@ const ROOT = option('--root', path.join(path.dirname(fileURLToPath(import.meta.u
 const DIR = path.join(ROOT, 'assets/aircraft/f22'), OUT = option('--out', DIR);
 const TRIANGLES = 526, PADDING = 24;                                   // two sweeps: 12 sides x 19 + 5 x 7 quads; texels (4096) round an island
 const RAIL = { x: 0.40, y0: 0.44, y1: 0.80 };                          // node space (m): right of the pilot, sill height
+const SHADE = { u0: 1728, u1: 1752, v0: 3836, v1: 3900 }, BESIDE = 12; // texels (4096) of the plate's shade, whole 4 x 4 blocks; bare rows read on either side
 
 const triangles = (g) => {
   const P = g.attributes.POSITION.array, corner = (v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
@@ -115,6 +117,18 @@ function paint({ data, width: size, channels }, pairs, uv, owner) {
   return texels;
 }
 
+/** Fills the shade of the plate that only the left rail has: column by column from the bare rows before it to those after it, with the grain of the bare stretch before it. */
+function clearShade({ data, width: size, channels }, pairs, owner) {
+  const texel = (v) => v * size / 4096, [u0, u1, v0, v1] = [SHADE.u0, SHADE.u1, SHADE.v0, SHADE.v1].map(texel), beside = texel(BESIDE), rows = v1 - v0;
+  const mine = new Set(pairs.map((p) => p.a.t + 1));
+  for (let v = v0 - rows; v < v1 + beside; v++) for (let u = u0; u < u1; u++) if (!mine.has(owner[v * size + u])) throw new Error(`texel ${u}, ${v} is not the rail's`);
+  for (let u = u0; u < u1; u++) for (let c = 0; c < channels; c++) {
+    const at = (v) => (v * size + u) * channels + c, mean = (from, n) => { let s = 0; for (let v = from; v < from + n; v++) s += data[at(v)]; return s / n; };
+    const before = mean(v0 - beside, beside), after = mean(v1, beside), bare = mean(v0 - rows, rows);
+    for (let k = 0; k < rows; k++) data[at(v0 + k)] = Math.max(0, Math.min(255, Math.round(before + (after - before) * (k + 0.5) / rows + data[at(v0 - rows + k)] - bare)));
+  }
+}
+
 const turnRound = (g, list) => {
   const N = g.attributes.NORMAL.array, inside = new Set(list.flatMap((a) => a.v)), inList = new Set(list.map((a) => a.t));
   for (let t = 0; t < g.index.length / 3; t++) if (!inList.has(t) && [0, 1, 2].some((k) => inside.has(g.index[t * 3 + k]))) throw new Error('the rail shares a vertex with another part');
@@ -146,7 +160,8 @@ for (const name of ['f22_cockpit', 'f22_cockpit_orm']) {
   }
   const every = Float32Array.from(uvs.flatMap((a) => [...a]));
   const owner = cover(merged, every, info.width, Math.round(PADDING * info.width / 4096));
-  const texels = paint({ data, width: info.width, channels: info.channels }, pairs, uv, owner);
+  const image = { data, width: info.width, channels: info.channels }, texels = paint(image, pairs, uv, owner);
+  clearShade(image, pairs, owner);
   images.set(name, await sharp(data, { raw: info }).png({ compressionLevel: 9 }).toBuffer());
   if (!rail) { const mine = new Set(pairs.map((p) => p.a.t + 1)); rail = { size: info.width, inside: (u, v) => mine.has(owner[Math.min(info.width - 1, Math.floor(v * info.width)) * info.width + Math.min(info.width - 1, Math.floor(u * info.width))]) }; }
   console.log(`${name}: ${texels} of ${info.width * info.width} texels from the left rail`);
