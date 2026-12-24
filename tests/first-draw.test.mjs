@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createFirstDraw, drawnParts } from '../src/core/first-draw.js';
+import { setShadowRenderer } from '../src/core/shadow-proxy.js';
+import { batchRigParts } from '../src/core/rig-draw-batch.js';
 
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `: ${info}` : ''}`); };
@@ -34,8 +36,8 @@ function setup({ samples = 4, target = true, slow = () => 0 } = {}) {
     const m = new THREE.Mesh(g, material); m.name = name; return m;
   };
   const sun = new THREE.DirectionalLight(); sun.name = 'sun'; scene.add(sun); scene.background = new THREE.Color(1, 0, 0);
-  const first = createFirstDraw(renderer, { scene, camera, like: () => (target ? like : null), frame: async () => { frames++; clock += 16; }, now: () => clock });
-  return { renderer, scene, camera, first, mesh, pictures, disposed, program, lose: () => { lost = true; } };
+  const waits = [], first = createFirstDraw(renderer, { scene, camera, like: () => (target ? like : null), frame: async () => { frames++; clock += 16; }, done: async () => { waits.push(pictures.length); frames += 3; clock += 48; }, now: () => clock });
+  return { renderer, scene, camera, first, mesh, pictures, disposed, program, waits, props: (o) => props.get(o), lose: () => { lost = true; } };
 }
 const names = (s) => s.pictures.flatMap((p) => p.seen);
 
@@ -56,18 +58,18 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   const again = s.mesh('body'); again.geometry = rig.children[0].geometry; rig.add(again); await s.first.draw(rig); check('the same shape with another material is another first draw', s.pictures.length === n + 1);
 }
 {
-  const s = setup(), g = new THREE.Group(); s.scene.add(g); for (let i = 0; i < 40; i++) g.add(s.mesh(`m${i}`));
+  const s = setup(), g = new THREE.Group(), p = s.program(); s.scene.add(g); for (let i = 0; i < 40; i++) g.add(s.mesh(`m${i}`, { p }));
   await s.first.draw(g);
   const most = Math.max(...s.pictures.map((p) => p.seen.length)), perFrame = new Set(s.pictures.map((p) => p.frame)).size === s.pictures.length;
-  check('all of them, a few a frame', names(s).length === 40 && most <= 8 && perFrame, `${s.pictures.length} frames, at most ${most}`);
+  check('all of them, a few a frame', names(s).length === 40 && most <= 8 && s.pictures.slice(0, 2).every((p) => p.seen.length <= 3) && perFrame, `${s.pictures.length} frames, at most ${most}`);
 }
 {
   const s = setup(), g = new THREE.Group(); s.scene.add(g); for (let i = 0; i < 6; i++) g.add(s.mesh(`m${i}`, { bytes: 3 << 20 }));
   await s.first.draw(g); check('big ones alone', s.pictures.every((p) => p.seen.length === 1), s.pictures.map((p) => p.seen.length).join());
 }
 {
-  const s = setup({ slow: (seen) => seen.length * 10 }), g = new THREE.Group(); s.scene.add(g); for (let i = 0; i < 20; i++) g.add(s.mesh(`m${i}`));
-  await s.first.draw(g); const tail = s.pictures.slice(3).map((p) => p.seen.length);
+  const s = setup({ slow: (seen) => seen.length * 10 }), g = new THREE.Group(), p = s.program(); s.scene.add(g); for (let i = 0; i < 20; i++) g.add(s.mesh(`m${i}`, { p }));
+  await s.first.draw(g); const tail = s.pictures.slice(4).map((p) => p.seen.length);
   check('slow ones one at a time, and frames left alone after one that was felt', Math.max(...tail) <= 2 && names(s).length === 20 && s.pictures.at(-1).frame > s.pictures.length, tail.join());
 }
 {
@@ -78,6 +80,46 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   const s = setup(), g = new THREE.Group(); s.scene.add(g); for (let i = 0; i < 40; i++) g.add(s.mesh(`m${i}`));
   let left = 3; await s.first.draw(g, () => left-- > 0); check('stops when it is no longer wanted', s.pictures.length <= 3 && s.disposed.length === 1, s.pictures.length);
   s.lose(); const n = s.pictures.length; await s.first.draw(g); check('nothing on a lost context', s.pictures.length === n);
+}
+{
+  // the first use of a program is what takes long at the driver: one such program a picture, and nothing more until the card is through with it
+  const s = setup(), g = new THREE.Group(), p = [s.program(), s.program(), s.program()]; s.scene.add(g); for (let i = 0; i < 30; i++) g.add(s.mesh(`${'abc'[i % 3]}${i}`, { p: p[i % 3] }));
+  await s.first.draw(g); const had = new Set(), news = s.pictures.map((x) => { const n = new Set(x.seen.map((o) => o[0]).filter((c) => !had.has(c))); for (const c of n) had.add(c); return n.size ? (x.seen.length === 1 ? 1 : 9) : 0; });
+  const at = news.flatMap((n, i) => (n ? [i + 1] : []));
+  check('one new program a picture, alone in it, and the card is waited for after each', at.length === 3 && !news.includes(9) && s.waits.join() === at.join() && names(s).length === 30, `${news.join('')}, waited after ${s.waits}`);
+  const again = s.mesh('again', { p: p[0] }); g.add(again); await s.first.draw(g); check('a program that was used is not waited for again', s.waits.length === 3 && names(s).at(-1) === 'again');
+}
+{
+  // an aircraft as it is, with its moving parts joined: the parts are drawn by nobody, the common draw with everything in it though it is hidden
+  const s = setup(), rig = new THREE.Group(), leg = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  Object.assign(s.renderer, { extensions: { has: () => true } }); s.renderer.info.render = { frame: 0 }; setShadowRenderer(s.renderer);
+  rig.visible = false; leg.visible = false; s.scene.add(rig); rig.add(leg);
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1 + i), steel); m.name = `flap${i}`; (i < 3 ? leg : rig).add(m); }
+  const lone = s.mesh('body'); rig.add(lone); s.scene.updateMatrixWorld(true);
+  const [batch] = batchRigParts(rig, s.renderer, ''); batch.name = 'joined'; s.renderer.properties.get(steel).currentProgram = s.program();
+  for (let i = 0; i < 5; i++) batch.setVisibleAt(i, i === 4);
+  let within = 0; const { render } = s.renderer; s.renderer.render = function (scene, cam) { if (batch.layers.test(cam.layers)) for (let i = 0; i < 5; i++) within += batch.getVisibleAt(i); return render.call(this, scene, cam); };
+  await s.first.draw(rig);
+  check('the parts of a common draw are left to it', batch.settled().length === 5 && names(s).sort().join() === 'body,joined', names(s).join());
+  check('and it is drawn with all of them, hidden as they are', within === 5 && [0, 1, 2, 3, 4].map((i) => batch.getVisibleAt(i)).join() === 'false,false,false,false,true', within);
+  setShadowRenderer(null);
+}
+{
+  // a display asks to be drawn as long as somebody sees it (avionics/index.js): this is nobody
+  const s = setup(), g = new THREE.Group(); let told = 0, other = 0; s.scene.add(g); const a = s.mesh('screen'), b = s.mesh('other'), hook = () => { told++; }; hook.watches = {}; a.onBeforeRender = hook; b.onBeforeRender = () => { other++; }; g.add(a, b);
+  const { render } = s.renderer; s.renderer.render = function (scene, cam) { for (const o of [a, b]) if (o.layers.test(cam.layers)) o.onBeforeRender(); return render.call(this, scene, cam); };
+  let busy = null; await s.first.draw(g, () => { busy = s.first.busy; return true; });
+  check('displays do not take it for a look at them', told === 0 && other === 1 && a.onBeforeRender === hook, `${told} ${other}`);
+  check('it says when it is at it', busy === true && s.first.busy === false);
+}
+{
+  // what it turns over, seen from inside: the counters of the frame go on, the target of before is bound again, nothing is worked out twice
+  const s = setup(), g = new THREE.Group(), own = new THREE.WebGLRenderTarget(8, 8); s.scene.add(g); g.add(s.mesh('m')); s.renderer.setRenderTarget(own); own.__heard = true;
+  let inside = null; const { render } = s.renderer; s.renderer.render = function (scene, cam) { inside = [this.info.autoReset, scene.matrixWorldAutoUpdate, s.props(this.getRenderTarget()).__useRenderToTexture]; return render.call(this, scene, cam); };
+  let depth = 0; const { setRenderTarget } = s.renderer; s.renderer.setRenderTarget = function (t) { if (t?.depthTexture && !t.__seen) { t.__seen = true; t.depthTexture.addEventListener('dispose', () => depth++); } setRenderTarget.call(this, t); };
+  await s.first.draw(g);
+  check('the counters are not reset, the matrices not worked out again, antialiased as the frame is', inside?.join() === 'false,false,false', inside?.join());
+  check('the target of before is bound again, and the depth picture is given back', s.renderer.getRenderTarget() === own && depth === 1, depth);
 }
 {
   const s = setup({ target: false }), g = new THREE.Group(); s.scene.add(g); g.add(s.mesh('m'));

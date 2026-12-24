@@ -184,7 +184,7 @@ if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
 // (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before)
-const firstDraw = depthTarget && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame() }) : null;
+const firstDraw = depthTarget && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
 scene.add(camera);
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -1680,7 +1680,7 @@ function frame(ts) {
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
-      if (cpu > 50) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
+      if (cpu > 50 || firstDraw?.busy) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
       if (fpsAcc >= 1) {
         const fps = fpsFrames / fpsAcc;
         window.__fps = fps;
