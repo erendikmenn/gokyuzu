@@ -215,7 +215,7 @@ pub struct FwApp {
     /// own: the runway is one a mission's step asked for (OWN_*)
     pub own: bool,
     pub rw: RunwayEnd, pub via: Via, pub stage: Stage, pub gate_dist: f64, pub g_t: f64, pub phi_t: f64, pub track_cmd: f64,
-    pub look_t: f64, pub top: f64, pub round: f64,
+    pub look_t: f64, pub top: f64, pub round: f64, pub trk0: f64, pub bank_t: f64,
     pub along: f64, pub lateral: f64, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
     pub gear_set: bool, pub t: f64,
     /// undefined → false / 0 / NaN until written
@@ -342,7 +342,7 @@ impl FwAssist {
 
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
-            own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0,
+            own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0, trk0: f64::NAN, bank_t: 0.0,
             along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
@@ -621,7 +621,7 @@ impl FwAssist {
             g_ceil = m::min2(g_ceil, ad.gamma + 0.5 * DEG * ((ias - v_prot) / KT));
             prot = Prot::Stall;
             if !self.power_set && !self.at.on && !dead && lever < self.to_power - 0.05 { self.power_set = true; m.pending_throttle = Some(self.to_power); Self::emit(m, AssistEv::Power, &[]); }
-            if self.at.on { self.power = Some(1.0); }
+            if self.at.on { self.power = Some(self.top_power(m, 1.0)); }
         } else if ias > v_prot + 15.0 * KT { self.power_set = false; }
         // ---- overspeed: nose up, less power (gear down in the climb: the gear comes up instead)
         let vle = match self.spec.vle { Some(x) if m.sys.gear_handle_down && truthy(x) => x, _ => f64::INFINITY };
@@ -689,6 +689,8 @@ impl FwAssist {
 
     /// Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt; for an aircraft that flies its
     /// approach closer to the stall than that (F-4E: vlsFactor 1.10), 4 % below its VLS.
+    /// The most power the layer may set, 1..2 = afterburner: a fighter on one engine has the live one's too (share 0..1).
+    fn top_power(&self, m: &FixedWing, share: f64) -> f64 { if m.fx.thrust_yaw_comp && m.pp.has_ab && !self.dead { 1.0 + share } else { 1.0 } }
     fn v_prot(m: &FixedWing) -> f64 { or(m.v_speeds.vs1g, 40.0) * m::min2(1.15, m.s.vls_factor.unwrap_or(1.2) - 0.04) + 3.0 * KT }
 
     /// On the final of an end with a hill before it (final_clear), flown by hand, the hill behind: the approach goes straight in.
@@ -757,7 +759,13 @@ impl FwAssist {
             if m::sign(trk_err) != a.round { trk_err = a.round * (2.0 * PI - m::abs(trk_err)); }
         } else { a.round = 0.0; }
         let lim = (if m.agl < 60.0 { 10.0 } else { bank }) * DEG;
-        a.phi_t = clamp(trk_err * 2.0, -lim, lim);
+        // (a fighter on one engine flies straight with a degree or two of bank: measured, the zero of the bank command)
+        let turn = if dt > 0.0 && a.trk0.is_finite() { wrap_pi(track - a.trk0) / dt } else { 0.0 };
+        a.trk0 = track;
+        a.bank_t = if m.fx.thrust_yaw_comp && !dead {
+            clamp(a.bank_t + (ad.phi - m::atan((gsp * turn) / G0) - a.bank_t) * m::min2(1.0, dt / 5.0), -4.0 * DEG, 4.0 * DEG)
+        } else { 0.0 };
+        a.phi_t = clamp(trk_err * 2.0 + a.bank_t, -lim, lim);
         a.dir = if m::abs(trk_err) > (if !dead { 6.0 } else if a.dir != 0.0 { 3.0 } else { 9.0 }) * DEG { m::sign(trk_err) } else { 0.0 };
         let d_phi = a.phi_t - ad.phi;
         a.cue_roll = if m::abs(d_phi) > 6.0 * DEG { m::sign(d_phi) } else { 0.0 };
@@ -1058,14 +1066,15 @@ impl FwAssist {
         out.active = true; out.n_cmd = Some(n); out.p_cmd = Some(p); out.pedal = None; out.ground_pitch = None;
         // ---- thrust
         let mut power = self.power;
+        let top = self.top_power(m, clamp((or(m.v_speeds.vapp, 0.0) + 12.0 - m::min2(self.at.tgt, m.ad.ias)) / 4.0, 0.0, 1.0));
         let at = &mut self.at;
         if at.on && power.is_none() {
             let ias = m.ad.ias;
             if at.prev >= 0.0 { at.rate += (((ias - at.prev) / h) - at.rate) * m::min2(1.0, h / 0.6); }
             at.prev = ias;
             let e = at.tgt - ias;
-            at.i = clamp(at.i + 0.012 * e * h, 0.0, 1.0);
-            power = Some(clamp(at.i + 0.05 * e - 0.25 * at.rate, 0.0, 1.0));
+            at.i = clamp(at.i + 0.012 * e * h, 0.0, top);
+            power = Some(clamp(at.i + 0.05 * e - 0.25 * at.rate, 0.0, top));
         }
         m.ap_out.power = power;
     }

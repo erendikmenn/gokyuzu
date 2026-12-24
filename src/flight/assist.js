@@ -248,7 +248,7 @@ class FixedWingAssist {
   _startApproach(rw, via) {
     const m = this.m;
     this.app = {
-      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0,
+      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0, trk0: NaN, bankT: 0,
       along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, t: 0,
       l: NaN, finalD: 0, planT: 0, ahead: false, way: 0, need: 0, spare: 0, turn: 0, weave: 0, swing: 0, swung: false, gearAlt: false, gearT: 0, gearPos: -1,   // (engines out)
     };
@@ -532,7 +532,7 @@ class FixedWingAssist {
       gCeil = Math.min(gCeil, ad.gamma + 0.5 * DEG * ((ias - vProt) / KT));
       prot = 'stall';
       if (!this.powerSet && !this.at.on && !dead && lever < this.toPower - 0.05) { this.powerSet = true; m.pendingThrottle = this.toPower; this._emit('power'); }
-      if (this.at.on) this.power = 1;
+      if (this.at.on) this.power = this._topPower(1);
     } else if (ias > vProt + 15 * KT) this.powerSet = false;
     // ---- overspeed: nose up, less power (gear down in the climb: the gear comes up instead)
     const L = m.spec.limits;
@@ -702,7 +702,12 @@ class FixedWingAssist {
       if (Math.sign(trkErr) !== a.round) trkErr = a.round * (2 * Math.PI - Math.abs(trkErr));
     } else a.round = 0;
     const lim = (m.agl < 60 ? 10 : bank) * DEG;
-    a.phiT = clamp(trkErr * 2.0, -lim, lim);
+    // a fighter flying straight on one engine leans a degree or two (the FBW holds the live engine with the rudder): the bank its track
+    // does not turn with is measured, and is the zero of the bank command. Without it the path settled 11-28 m beside the centreline.
+    const turn = dt > 0 && Number.isFinite(a.trk0) ? wrapPi(track - a.trk0) / dt : 0;
+    a.trk0 = track;
+    a.bankT = m.fx.thrustYawComp && !dead ? clamp(a.bankT + (ad.phi - Math.atan((gsp * turn) / G0) - a.bankT) * Math.min(1, dt / 5), -4 * DEG, 4 * DEG) : 0;
+    a.phiT = clamp(trkErr * 2.0 + a.bankT, -lim, lim);
     a.dir = Math.abs(trkErr) > (!dead ? 6 : a.dir ? 3 : 9) * DEG ? Math.sign(trkErr) : 0;   // where the path is: sola / sağa (gliding it wanders: the words need to stand still)
     const dPhi = a.phiT - ad.phi;
     a.cueRoll = Math.abs(dPhi) > 6 * DEG ? Math.sign(dPhi) : 0;                   // flight director: stick left / right
@@ -1010,10 +1015,18 @@ class FixedWingAssist {
       if (at.prev >= 0) at.rate += (((ias - at.prev) / h) - at.rate) * Math.min(1, h / 0.6);
       at.prev = ias;
       const e = at.tgt - ias;
-      at.I = clamp(at.I + 0.012 * e * h, 0, 1);
-      power = clamp(at.I + 0.05 * e - 0.25 * at.rate, 0, 1);
+      const top = this._topPower(clamp(((m.vSpeeds.vapp || 0) + 12 - Math.min(at.tgt, ias)) / 4, 0, 1));
+      at.I = clamp(at.I + 0.012 * e * h, 0, top);
+      power = clamp(at.I + 0.05 * e - 0.25 * at.rate, 0, top);
     }
     out.power = power;
+  }
+
+  /** The most power the layer may set, 1..2 = afterburner: a fighter on one engine has the live one's too (share 0..1), as on the
+   * autopilot: at full dry power the F-4 with its gear and flaps down sinks, and a go-around ended beside the runway. */
+  _topPower(share) {
+    const m = this.m;
+    return m.fx.thrustYawComp && m.pp.hasAB && !this.dead ? 1 + share : 1;
   }
 
   /** HUD summary (numbers only, no allocation). */

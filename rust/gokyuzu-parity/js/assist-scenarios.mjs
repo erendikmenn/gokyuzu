@@ -50,7 +50,7 @@ export function fwAssistFields(f, world) {
     ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
     ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)], ['app.round', P((p) => p.round)],
     ['app.l', P((p) => p.l)], ['app.finalD', P((p) => p.finalD)], ['app.ahead', P((p) => b(p.ahead))], ['app.need', P((p) => p.need)],
-    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.weave', P((p) => p.weave)], ['app.swing', P((p) => p.swing)], ['app.gearAlt', P((p) => b(p.gearAlt))],
+    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.weave', P((p) => p.weave)], ['app.swing', P((p) => p.swing)], ['app.gearAlt', P((p) => b(p.gearAlt))], ['app.trk0', P((p) => p.trk0)], ['app.bankT', P((p) => p.bankT)],
     ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
     ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
   ];
@@ -123,6 +123,25 @@ export const FW_ASSIST = {
         if (close && at >= 0 && t > at + 1.5) { inp.throttle = 0; inp.brake = 0.6; }
         inp.yaw = at >= 0 && t > at + 3 && t < at + 4 ? (index ? 1 : -1) : 0;
       });
+    }
+  },
+  // the landing on one engine: too high for the first final (go-around on the live engine alone), the second one in a cross wind;
+  // and one engine failing on the way round
+  'assist-one-land'(r) {
+    for (const [index, x, z, alt, kt, hdg, at] of [[1, -1201, 10164, 1137, 206, 13, 0], [0, 3000, 9000, 700, 220, -30, 40]]) {
+      r.reset({ x, z, heading: hdg / DEG, altitude: alt, speed: kt * KT });
+      r.setAssist(true);
+      const inp = input({ throttle: r.f.pendingThrottle ?? 0.6 });
+      r.sync(inp);
+      if (!at) r.inject('engine', { index });
+      r.fly(2, inp);
+      r.requestApproach();
+      const lever = (t, f) => !(f.wow && f.groundSpeed < 60);
+      if (at) { r.fly(at, inp, lever); r.inject('engine', { index }); }
+      r.fly(150, inp, lever);
+      r.weather({ windFromDeg: 90, windKt: 15, turbulence: 'light', seed: 7 });
+      r.fly(250, inp, lever);
+      r.weather({ windFromDeg: 0, windKt: 0 });
     }
   },
   // airborne at 2500 m: assist switched on in the air, hold; bank held into the limit; long pull at idle (low speed:
