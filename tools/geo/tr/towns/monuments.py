@@ -441,6 +441,16 @@ def mound(k, r):
     b.buf.C[-len(C):] = [tuple(t*q for t in r['c']) for q in C]
 
 
+@kind('hut', lambda r: [(r['h'], box(-r['len']/2, -r['w']/2, r['len']/2, r['w']/2))])
+def hut(k, r):
+    """Low guard or tool shed: plain stone walls, a door, a flat roof with a small eave."""
+    a, c, h = r['len']/2, r['w']/2, r['h']
+    k.box(-a, -c, a, c, 0, h-.2, tuple(r.get('c', (.86, .82, .74))), STONEWORK)
+    k.box(-a-.25, -c-.25, a+.25, c+.25, h-.2, h, tuple(r.get('roof', (.8, .79, .76))), PLAIN, tuple(r.get('roof', (.8, .79, .76))), CONCRETE, bottom=True)
+    if k.near:
+        k.face([(a+.03, -.5, .06), (a+.03, .5, .06), (a+.03, .5, 2.05), (a+.03, -.5, 2.05)], (.3, .27, .24), PLAIN)
+
+
 # ------------------------------------------------------------------------------------------------- castles, memorials
 @kind('turret', lambda r: [(r['h'], box(-r['r'], -r['r'], r['r'], r['r']) if r.get('square') else Point(0, 0).buffer(r['r'], 6))])
 def turret(k, r):
