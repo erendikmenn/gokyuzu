@@ -16,18 +16,18 @@ const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'
 const settle = async () => { for (let k = 0; k < 60; k++) await new Promise(setImmediate); }, stored = () => JSON.parse(localStorage.getItem('gokyuzu.streak') || 'null');
 const today = istanbulDay(), before = (n) => { const d = new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6)) - n * 864e5); return d.toISOString().slice(0, 10).replace(/-/g, ''); };
 
-async function game(map) {
+async function game(map, { phone = false } = {}) {      // (phone: with unlimited fuel as well: no challenge takes the landing, so nothing but the lines tells of the day)
   while (localStorage.length) localStorage.removeItem(localStorage.key(0));
   localStorage.setItem('gokyuzu.streak', JSON.stringify({ v: 1, days: [before(3), before(2), before(1)], best: 3, land: { cur: 0, best: 0 }, badges: { d3: before(1) }, pick: 'd3' })); document.documentElement.removeAttribute('data-gk-accent');
   const runways = JSON.parse(readFileSync(new URL(`../data/${map}/runways.json`, import.meta.url), 'utf8')), said = [], heard = []; later = [];
   const f = { position: { x: 0, y: 3, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, spec, agl: 0, ias: 0, verticalSpeed: 0, heading: 0, pitch: 0, roll: 0, gear: 1, flaps: 0, throttle: 0.4, onGround: true, crashed: false, ditched: false, autopilot: { on: false }, failures: { active: new Set(), random: {}, inject: () => true, clear() {} }, on() {}, reset() {} };
-  const state = { flight: f, view: f, aircraftId: 'f16', def: { id: 'f16', spec }, world: { runways, getGroundHeight: () => 0, getObstacleHeight: () => -Infinity, isWater: () => false, isOnRunway: () => true, getObstacleSpan: null }, input: { setThrottle() {} } };
+  const state = { fuelUnlimited: phone, flight: f, view: f, aircraftId: 'f16', def: { id: 'f16', spec }, world: { runways, getGroundHeight: () => 0, getObstacleHeight: () => -Infinity, isWater: () => false, isOnRunway: () => true, getObstacleSpan: null }, input: { setThrottle() {} } };
   const env = { ffm, state, params: new URLSearchParams(), loadCode: (g) => g(), landingP: Promise.resolve(), mapId: map, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(60, 1.7, 1, 6e4), hud: { showMessage: (t) => said.push(t) }, landing: { reset() {}, setProfile() {}, onResult: (h) => heard.push(h), debug: () => ({ pending: null }) },
-    touchUI: { active: false }, clearResume() {}, goTo() {}, renderer: { compileAsync: async () => {} }, navMap: { isOpen: false }, flightShortcuts() {}, isNetworkError: () => false, inQuiet: (g) => g(), console };
+    touchUI: { active: phone }, clearResume() {}, goTo() {}, renderer: { compileAsync: async () => {} }, navMap: { isOpen: false }, flightShortcuts() {}, isNetworkError: () => false, inQuiet: (g) => g(), console };
   globalThis.setTimeout = wait; const run = new Function('E', `with (E) { let ffc = null, ffcLoading = false; ${src}; loadChallenges(); return () => ffc; }`)(env); await settle(); quiet();
   const c = run(), g = { f, c, said, frame: (s, paused = false) => { for (let k = 0; k < s * 10; k++) { if (!paused) f.position.z -= f.onGround ? 0 : 13; c?.update(0.1, { paused }); } }, tell: () => { for (const [, h] of later.splice(0)) h(); } };
   g.up = () => { f.onGround = false; Object.assign(f, { agl: 1500, ias: 130 }); f.position.y = 1500; f.velocity.z = -130; };
-  g.land = (onRunway = true) => { f.onGround = true; for (const h of heard) h({ stars: 3, points: 95, onRunway, label: 'Harika', runway: 'x', bounces: 0, fpm: 100 }, { x: 0, z: 0 }); g.frame(0.3); f.onGround = false; };
+  g.land = (onRunway = true, stands = 7) => { f.onGround = true; for (const h of heard) h({ stars: 3, points: 95, onRunway, label: 'Harika', runway: 'x', bounces: 0, fpm: 100, stands }, { x: 0, z: 0 }); g.frame(0.3); f.onGround = false; };
   return g;
 }
 for (const map of ['sf', 'ist', 'tr']) {
@@ -51,6 +51,10 @@ for (const first of [true, false]) {
   f.onGround = true; h.touchdown({ verticalSpeed: -1, onRunway: true });
   for (let due = []; t < 25; t += 0.1) { lc.update(0.1, f); due.push(...later.splice(0).map(([ms, g]) => [t + ms / 1000, g])); due = due.filter(([at, g]) => at > t || (g(), false)); stood += lc.debug().visible ? 0.1 : 0; }
   check(`a telephone's ${first ? 'first' : 'later'} landing: the card for ${first ? 12 : 7} s, then the streak`, Math.abs(stood - (first ? 12 : 7)) < 0.3 && said.length === 1 && !said[0][1], JSON.stringify([stood, said]));
+}
+for (const map of ['sf', 'ist']) for (const stands of [12, 7]) {
+  const g = await game(map, { phone: true }); g.up(); g.land(true, stands); const at = later.splice(0).map(([ms, h]) => { const n = g.said.length; h(); return g.said.slice(n).some((t) => /günlük seri/.test(t)) ? ms / 1000 : null; }).filter((t) => t !== null);
+  check(`${map}, a telephone, unlimited fuel: a landing's card stands for ${stands} s, then the streak`, at.length === 1 && at[0] > stands && at[0] < stands + 1, JSON.stringify([at, g.said]));
 }
 // across midnight, on computers in other time zones (the zone is read anew by every Date)
 const RealDate = Date, zone = process.env.TZ; let now = 0;

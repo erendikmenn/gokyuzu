@@ -356,19 +356,19 @@ export function createFreeFlightChallenges(ctx) {
   /**
    * One landing's results and notes (other results, "İniş serisi: 2/3", the streak, a new badge): the most important
    * result that opens shows with the rest folded into it under "Bu inişte" (nothing stacks over it); without one, the
-   * lines are toasts, on phones only after the landing card (top centre, 7 s) has faded. New bests of the results that
+   * lines are toasts, on phones only after the landing card (top centre, `stands` seconds) has faded. New bests of the results that
    * did not open are submitted quietly.
    */
   const asks = new Map();   // text → run: what a run still asks of the pilot after a landing; on a telephone it is said seconds later, and not once the run is over
   const opens = (x) => !x.r.ok || !(x.e.def.kind === 'landing' || x.e.def.kind === 'daily-land') || x.prog.newBest;   // (a landing's own result: only a new best)
-  function flushBatch(list, notes = []) {
+  function flushBatch(list, notes = [], stands = 7) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
     const primary = list.find(opens) || null;
     const lines = [...list.filter((x) => x !== primary).map(toastText), ...notes].filter(Boolean);
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
     if (!primary && panel.view === 'result') panel.showList();
     if (primary) present(primary.e, primary.r, primary.prog, lines);
-    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
+    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? stands * 1000 + 500 : 0) + 2800 * i); });
     for (const x of list) {
       if (x === primary) continue;
       // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
@@ -418,7 +418,7 @@ export function createFreeFlightChallenges(ctx) {
         if (st && st.newDay) streakToast(st);
         for (const b of (lr && lr.unlocked) || []) notes.push(`Yeni rozet: ${b.title}`);
       } finally { batch = null; batchNotes = null; }
-      flushBatch(list, notes);
+      flushBatch(list, notes, card0.stands);
       // phones: after a good landing, the home-screen suggestion once the landing card has faded and no result is open
       if (touch && card && card.stars >= 2) {
         let tries = 0;
