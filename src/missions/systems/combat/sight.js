@@ -3,7 +3,8 @@
 // screen and near, the warning while somebody sits behind the player.
 //   const sight = createSight(hud, { touch })
 //   sight.box(camera, pos | null, k, on)     every frame; k 0..1 = the bar: how much of the five seconds is done, of his will gone, of the
-//                                            shot there; on = it counts this moment (the colour)
+//                                            shot there; on = it counts this moment (the colour). Behind the mission's card or the strip of numbers it
+//                                            waits below them, where the pointer's arrow stands too, so that its bar and their words can both be read
 //   sight.friend(camera, pos | null)     a small green mark with its name over the aircraft one guards, while it is on the screen
 //   sight.warn(text | '', k)             k 0..1 = how much the other one has
 //   sight.lane(on)                       while the fight lasts, what is said on the radio stands at the very bottom, as subtitles do: above the
@@ -35,7 +36,7 @@ html.gk-touch.gkx-phone .gkh.gkh.gkh.gkh.gkh.gkb-low .gkh-toast { max-width: min
 export function createSight(hud, { touch = false } = {}) {
   injectCSS('combat-sight', CSS);
   const root = el('div', 'gkb');
-  if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
+  if (hud && hud.element) hud.element.prepend(root); else document.body.appendChild(root);      // (first in the HUD: the panels and the words lie over the box's corners, not under them)
   const box = el('div', 'gkb-box', root); el('i', null, box);
   const bar = el('b', null, el('div', 'gkb-bar', box));
   const pal = el('div', 'gkb-friend', root); el('u', null, pal); const palName = el('span', null, pal, '');
@@ -54,10 +55,21 @@ export function createSight(hud, { touch = false } = {}) {
     sx = (x / -z / (ty * camera.aspect) * 0.5 + 0.5) * W; sy = (-y / -z / ty * 0.5 + 0.5) * H;
     return true;
   }
+  const cards = [0, 0, 0].map(() => ({ l: 0, r: 0, t: 0, b: 0 })); let look = 0;      // what always stands on the screen, from the top down; looked up three times a second
+  function panels() {
+    look = 20; let n = 0; const D = root.ownerDocument;
+    if (D?.querySelectorAll) for (const e of D.querySelectorAll('.gkh-strip, .gkq-strip')) {
+      const b = e.getBoundingClientRect(); if (!(b.width > 0) || n >= cards.length || getComputedStyle(e).visibility === 'hidden') continue;
+      const q = cards[n++]; q.l = b.left - 32; q.r = b.right + 32; q.t = b.top - 42; q.b = b.bottom + 36;
+    }
+    for (let i = n; i < cards.length; i++) cards[i].l = cards[i].r = 0;
+  }
   return {
     box(camera, p, k, now = k > 0) {
       if (!camera || !p) return off();
       if (!spot(camera, p)) return off();
+      if (--look <= 0) panels();
+      for (let i = 0; i < 2; i++) for (const q of cards) if (sx > q.l && sx < q.r && sy > q.t && sy < q.b) sy = q.b;      // (twice: they stand one under the other)
       if (sx < 36 || sx > W - 36 || sy < 46 || sy > H - 36) return off();      // (at the edge the pointer's arrow says where he is)
       if (Math.abs(sx - lx) >= 0.5 || Math.abs(sy - ly) >= 0.5) { lx = sx; ly = sy; box.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`; }
       if (now !== inside) { inside = now; box.classList.toggle('in', now); }

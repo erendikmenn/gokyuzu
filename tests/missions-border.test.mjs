@@ -40,7 +40,12 @@ check('the turn it asks for stays at home (3 s at most over the corner of a cell
   // … and below what lies across the screen: a telephone's card with the words under it, and above the words at the bottom
   const thing = (card, ...b) => Object.assign(box(...b), { matches: () => card }), y = (ty) => { const p = createPointer(root); p.update(camera, { x: 0, y: ty, z: -1000 }, '50 km'); return +/px, ([\d.]+)px/.exec(root.kids.at(-1).style.transform)[1]; }, free = y(50000);
   across.push(thing(false, 390, 145, 500, 40), thing(true, 410, 66, 460, 74)); const low = y(50000); across.push(thing(false, 410, 600, 460, 110)); const up = y(-50000); across.length = 0; across.push(thing(false, 410, 330, 460, 74)); const seen = y(0); across[0] = thing(true, 410, 300, 460, 74); const behind = y(0);
-  check('the arrow stands below the card and the words, above the words at the bottom; a target in sight keeps its mark behind passing words, not behind the card', free < 145 && low > 185 && low < 230 && up < 600 && up > 540 && Math.abs(seen - 360) < 1 && behind > 385, `${free}, ${low}, ${up}, ${seen}, ${behind}`); }
+  check('the arrow stands below the card and the words, above the words at the bottom; a target in sight keeps its mark behind passing words, not behind the card', free < 145 && low > 185 && low < 230 && up < 600 && up > 540 && Math.abs(seen - 360) < 1 && behind > 385, `${free}, ${low}, ${up}, ${seen}, ${behind}`);
+  // the target box of the air combat missions waits below the card and the numbers too, and stays on a target that is clear of them
+  Object.assign(document, { createElement: () => Object.assign(node(), { dataset: {}, setAttribute() {} }), head: node() }); let first = null; const { createSight } = await import('../src/missions/systems/combat/sight.js'), hud = { element: { prepend(k) { first = k; k.ownerDocument = document; } } };
+  const at = (ty) => { const s = createSight(hud); s.box(camera, { x: 0, y: ty, z: -1000 }, 0.5); return +/px, ([\d.]+)px/.exec(first.kids[0].style.transform)[1]; };
+  across[0] = thing(true, 455, 60, 370, 36); across.push(thing(true, 440, 104, 400, 50)); const under = [400, 330, 280].map(at), clear = at(100);
+  check('the target box stands whole below the card and the strip of numbers while the target is behind them, and slides out from there', under.every((v) => v >= 154 + 32 && v <= 200) && clear > 240 && clear < 320, `${under}, ${clear}`); }
 check('no country is named', way(field.x, field.z, 180, AHEAD, null) === 0);
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
