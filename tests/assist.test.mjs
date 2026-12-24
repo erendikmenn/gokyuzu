@@ -1098,30 +1098,32 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
   check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
-  // one tower or a block of them, `half` m from its middle to its sides, `h` m over the runway, `al` m before the threshold and `la` beside the
-  // final; from beside: a base leg from `dist` m that crosses the final there, or straight over it (`on`)
-  const past = (id, { h, half, al, la, on = false, dist = 9000 }) => {
-    const e = endOf('ist', 'LTFJ 06R'), flat = makeWorld('ist', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, sg = Math.sign(la);
-    const c = { x: e.x - e.dx * al - e.dz * la, z: e.z - e.dz * al + e.dx * la }, top = e.elevation + h;
-    const at = (x, z, r) => Math.max(Math.abs((x - c.x) * e.dx + (z - c.z) * e.dz), Math.abs((x - c.x) * -e.dz + (z - c.z) * e.dx)) <= half + r;
-    const world = { ...flat, getObstacleHeight: (x, z) => (at(x, z, 0) ? top : -Infinity), hitTest: (x, y, z, r) => (y - r < top && at(x, z, r) ? 'kule' : null) };
-    const o = on ? c : { x: e.x - e.dx * al, z: e.z - e.dz * al };
-    f.reset({ x: o.x - e.dz * sg * dist, z: o.z + e.dx * sg * dist, heading: e.course - sg * Math.PI / 2, altitude: e.elevation + 400 }, world, {});
+  // one tower or a block of them, `half` m from its middle to its sides, `h` m over the runway, standing in the way the aircraft really flies: `off` m
+  // beside the path of a flight without it, `ahead` m from its start or `join` m before it is on the final. (At a fixed place the next change of
+  // the path led past it, and the tests looked at nothing.)
+  const leg = (id, side, tower) => {
+    const e = endOf('ist', 'LTFJ 06R'), flat = makeWorld('ist', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, path = [];
+    const at = tower && ((x, z, r) => Math.max(Math.abs((x - tower.x) * e.dx + (z - tower.z) * e.dz), Math.abs((x - tower.x) * -e.dz + (z - tower.z) * e.dx)) <= tower.half + r), top = tower && e.elevation + tower.h;
+    const world = tower ? { ...flat, getObstacleHeight: (x, z) => (at(x, z, 0) ? top : -Infinity), hitTest: (x, y, z, r) => (y - r < top && at(x, z, r) ? 'kule' : null) } : flat;
+    f.reset({ x: e.x - e.dx * 4500 - e.dz * side * 9000, z: e.z - e.dz * 4500 + e.dx * side * 9000, heading: e.course - side * Math.PI / 2, altitude: e.elevation + 400 }, world, {});
     f.setAssist(true);
-    let gap = Infinity;   // (over the tower, a wing's breadth beside it included: passing below its top there was no crash and no landing worth the name)
-    for (let i = 0; i < 900 * 30 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+    let gap = Infinity, s = 0, join = 0;   // (over the tower, a wing's breadth beside it included: passing below its top there was no crash and no landing worth the name)
+    for (let i = 0; i < 900 * 30 && !f.crashed && !(f.onGround && f.groundSpeed < 1) && !(join && !tower); i++) {
       if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
       if (i === 30) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
-      f.step(1 / 30, st, world);
-      if (at(f.position.x, f.position.z, 45)) gap = Math.min(gap, f.position.y - top);
+      f.step(1 / 30, st, world); s += f.groundSpeed / 30;
+      const p = f.position; if (!tower) path.push([s, p.x, p.z, f.velocity.x / f.groundSpeed, f.velocity.z / f.groundSpeed]); else if (at(p.x, p.z, 45)) gap = Math.min(gap, p.y - top);
+      if (f.assist.app?.stage === 'final') join ||= s;
     }
-    return { ok: !f.crashed && f.onGround && gap > 40, say: `${id} ${h} m${on ? ', over it' : ''}, ${half * 2} m wide at ${al} / ${la}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}${gap < Infinity ? `, ${gap.toFixed(0)} m over it` : ''}` };
+    return { f, gap, path, join };
   };
-  const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, al: 3000, la: -900 }), past(id, { h: 300, half: 15, al: 2500, la: 900 }), past(id, { h: 300, half: 30, al: 2500, la: 900 })]);
-  for (const id of ['a320neo', 'f16']) ts.push(past(id, { h: 300, half: 15, al: 2800, la: -900 }));   // (so narrow that every second look misses it)
-  check('"İnişe geç" past a single tower beside the final: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
-  const bs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 450, half: 1000, al: 4500, la: 2500, on: true, dist: 6000 }), past(id, { h: 450, half: 1000, al: 4500, la: -2500 }), past(id, { h: 450, half: 30, al: 3000, la: -900 })]);
-  for (const id of ['a320neo', 'b737']) bs.push(past(id, { h: 600, half: 1000, al: 4500, la: 2500, on: true, dist: 6500 }));   // (6 m/s do not get over it)
+  const ways = {}, past = (id, { h, half, off = 0, ahead = 0, join = 0, side = 1 }) => {
+    const w = ways[id + side] ??= leg(id, side), want = ahead || w.join - join, [, x, z, dx, dz] = w.path.find((q) => q[0] >= want), { f, gap } = leg(id, side, { x: x - dz * off, z: z + dx * off, h, half });
+    return { ok: !f.crashed && f.onGround && gap > 40 && gap < Infinity, say: `${id} ${h} m, ${half * 2} m wide, ${ahead ? `${ahead} m ahead` : `${join} m before the final`}${off ? `, ${off} m beside the path` : ''}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}, ${gap < Infinity ? `${gap.toFixed(0)} m over it` : 'never over it'}` };
+  };
+  const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, off: 65, join: 2500 }), past(id, { h: 300, half: 30, off: -65, ahead: 6000, side: -1 }), past(id, { h: 300, half: 15, join: 2500 })]);
+  check('"İnişe geç" past a single tower in the way to the final, under it or beside the wing: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
+  const bs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 450, half: 1000, ahead: 6500 }), past(id, { h: 450, half: 100, join: 2500, side: -1 })]);   // (the airliners get over the block with 10 m/s, not with 6)
   check('"İnişe geç" turning towards a high block or tower: the look goes round the turn, and the climb over it is as fast as in a go-around', bs.every((r) => r.ok), bs.map((r) => r.say).join('; '));
 }
 
