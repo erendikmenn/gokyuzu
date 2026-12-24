@@ -2,7 +2,7 @@
 // The first look into the cockpit after a flight from outside: every long frame of the whole flight, not only of the change itself.
 //   node tools/perf/first-cockpit.mjs --arms "live=5405,new=5419|&first=0" --aircraft f16,uh60,a320neo,f22 --rounds 3 --before 60 (seconds outside) --after 10
 //        --quality medium --salt 1 --trace f16 [--first 0] [--spawn IST-AIR-BOGAZ] [--extra '&device=integrated'] [--tag name]
-// An arm is name=port or name=address, and what its address ends in.
+// An arm is name=port or name=address, and what its address ends in. On a Mac PERF_CHROME=1 flies in the installed Chrome with a window (lib.mjs).
 // Each flight in a fresh browser; the arms change order every round. --salt: every flight's shader texts carry a number of their own (two thousandths of
 // brightness at most), so that neither the browser nor the graphics driver knows them from a flight before: what a player's first visit pays. 0: as they are.
 import { launch, openGame, sleep, arg, save } from './lib.mjs';
