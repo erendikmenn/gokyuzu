@@ -91,7 +91,7 @@ function pineMaterial(map, uniforms, smooth) {
       #ifdef USE_INSTANCING
         vec3 base = instanceMatrix[3].xyz; vec2 away = base.xz - uWash.xz; float dd = length(away), hh = max(transformed.y - 2.0, 0.0) * 0.06, k = uWash.w * smoothstep(34.0, 6.0, dd) * hh;
         vec3 push = vec3((away / max(dd, 1.0)) * k * 1.6 + vec2(sin(uTime * 9.0 + base.x), cos(uTime * 8.0 + base.z)) * (k * 0.55 + hh * 0.05), 0.0);
-        transformed.xz += push.xy;
+        vec3 own = vec3(push.x, 0.0, push.y) * mat3(instanceMatrix); transformed.xz += own.xz / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);   // (into the axes of the tree, that stands turned: it leaned any way)
       #endif
       #ifdef USE_INSTANCING_COLOR
         vBurnt = 1.0 - smoothstep(0.11, 0.2, instanceColor.r);
