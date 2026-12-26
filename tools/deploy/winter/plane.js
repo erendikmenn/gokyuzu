@@ -1,16 +1,17 @@
 // Local axes: the propeller points along +Z. One unit is about a cowl radius.
 import * as T from 'three';
+import { finish, garland } from './light.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const pi = Math.PI;
 const point = ([x,y,z]) => new T.Vector3(x,y,z);
-const paint = (color, roughness = .56, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
-const red = paint(0xe30b1d,.31,.15), wine = paint(0x690d1a), gold = paint(0xffbc3b,.24,.53);
+const paint = (color, roughness = .56, metalness = 0) => finish(new T.MeshStandardMaterial({ color, roughness, metalness }));
+const red = paint(0xe80918,.265,.2), wine = paint(0x690d1a), gold = paint(0xffbb31,.195,.64);
 const ivory = paint(0xfff2ce,.34,.04), coal = paint(0x17182a,.52), rubber = paint(0x1c1b27,.72);
 const leather = paint(0x52263a), steel = paint(0x4c5262,.34,.62), silver = paint(0xe1e6ef,.3,.6);
-const cherry = paint(0xd60c1c), snow = paint(0xfffaf2,.85), fur = paint(0xb95a23), muzzle = paint(0xffca87);
-const dark = paint(0x36152a), antler = paint(0x73341f), eye = paint(0x160f1a,.16);
+const cherry = paint(0xe10518,.82), snow = paint(0xfffaf2,.85), fur = paint(0xc16629,.74), muzzle = paint(0xffca87);
+const dark = paint(0x36152a), antler = paint(0x673622,.43);
 const white = new T.MeshBasicMaterial({color:0xffffff});
 
 function add(parent, object, x=0, y=0, z=0) {
@@ -116,10 +117,16 @@ function gift(parent,mat,x,y,z,s,tilt) {
   }
 }
 function airframe(root) {
+  const lights=[], cores=new Map();
+  function bulb(parent,color,x,y,z,w,h=w,d=w) {
+    if (!cores.has(color)) cores.set(color,new T.MeshBasicMaterial({color:new T.Color(color).lerp(new T.Color(0xffecbd),.38)}));
+    const glow=oval(parent,cores.get(color),x,y,z,w,h,d,12);
+    lights.push({position:parent.localToWorld(glow.position.clone()),color});
+  }
   loft(root,red,[[-3,.02,.02,.34],[-2.78,.17,.18,.32],[-2.4,.24,.26,.28],
     [-1.5,.39,.46,.15],[-.55,.63,.68,.04],[.32,.8,.8],[1,.85,.85],[1.55,.82,.82]]);
   const green=paint(0x00886f,.36);
-  const bulbs=[0xff4040,0xffd25e,0x23ffac,0x82e5ff].map(color=>new T.MeshBasicMaterial({color}));
+  const bulbs=[0xff3710,0xffcb43,0x04e894,0xffb51b,0x4abaff,0xffc338];
   for (const side of [-1,1]) {
     // Candy stripe down the fuselage.
     for (const [dy,mat,r] of [[0,ivory,.065],[-.135,gold,.027]]) {
@@ -129,28 +136,40 @@ function airframe(root) {
     }
     const wing=group(root,0,-.34,.13);
     wing.rotation.z=side*.09;
-    const section = (mat,x,a,b,w,d)=> {
-      const part=box(wing,mat,side*x,0,.24-x*.086,a,b,w,d);
-      part.rotation.y=side*.086;
-      return part;
-    };
-    section(red,1.94,3.37,.21,1.38,.105);
-    section(ivory,3.02,.26,.217,1.391,.055);
-    section(gold,2.78,.094,.217,1.39,.04);
-    section(red,3.447,.36,.205,1.36,.10);
-    oval(wing,red,3.589*side,0,-.063,.428,.105,.682);
-    oval(wing,bulbs[side>0?2:0],3.996*side,0,-.035,.069,.06,.13);
+    // The elliptical leading edge flows into a rounded wingtip.
+    const foil=group(wing,0,0,.24); foil.rotation.y=side*pi/2;
+    loft(foil,red,[[.25,.736,.166,0,side*.018],[1.3,.728,.154,0,side*.11],
+      [2.36,.714,.132,0,side*.206],[3.51,.691,.114,0,side*.3],
+      [3.8,.611,.093,.014,side*.326],[3.97,.36,.062,.04,side*.34],[4.04,.001,.001,.05,side*.345]]);
+    for (const [mat,start,end] of [[gold,2.69,2.765],[ivory,2.837,3.101],[gold,3.168,3.244]]) {
+      loft(foil,mat,[start,end].map(x=>[x,.77-x*.018,.18-x*.016,0,x*.086*side]));
+    }
+    bulb(wing,side>0?0x00f498:0xff300c,4*side,.055,-.093,.061,.051,.124);
     // A garland clipped to the leading edge.
     const wire=[];
     for (let i=0;i<=24;i++) {
-      const x=.95+i*.115, y=-.12*Math.abs(Math.sin(i*pi/8));
-      wire.push([side*x,y,.945-x*.086]);
+      const x=.95+i*.113, y=-.109*Math.abs(Math.sin(i*pi/8));
+      wire.push([side*x,y,.996-x*.1]);
       if(i%2===0) {
-        oval(wing,coal,side*x,y-.036,.96-x*.086,.032,.056,.032,10);
-        oval(wing,bulbs[(i/2)%4],side*x,y-.113,.968-x*.086,.057,.073,.057,14);
+        oval(wing,coal,side*x,y-.036,.996-x*.1,.032,.056,.032,10);
+        bulb(wing,bulbs[(i/2)%bulbs.length],side*x,y-.113,1.006-x*.1,.047,.069,.047);
       }
     }
     line(wing,coal,.012,wire,false);
+    // The wing emblem is flush with the top of the airfoil.
+    const badge=group(wing,side*2.04,.134,.069);
+    badge.rotation.set(-pi/2,0,side*.085);
+    oval(badge,ivory,0,0,0,.379,.379,.014,36);
+    ring(badge,gold,0,0,.006,.369,.016);
+    disk(badge,red,0,0,.017,.32,.014);
+    const star=new T.Shape();
+    for(let k=0;k<10;k++){
+      const a=k*pi/5,r=k%2?.125:.281;
+      if(k) star.lineTo(Math.sin(a)*r,Math.cos(a)*r);
+      else star.moveTo(0,r);
+    }
+    star.closePath();
+    mesh(badge,ivory,new T.ExtrudeGeometry(star,{depth:.004,bevelEnabled:false}),0,0,.026);
     // Braced, fixed landing gear.
     const ax=side*.86;
     for(const z of [-.23,1.1]) line(root,steel,.07,[[side*.39,-.42,z],[ax,-1.14,.5]]);
@@ -168,7 +187,7 @@ function airframe(root) {
   oval(root,red,0,.65,-2.36,.119,.834,.626,40).rotation.x=-.31;
   oval(root,ivory,0,1.19,-2.55,.107,.091,.507,32).rotation.x=-.18;
   oval(root,gold,0,1.375,-2.62,.068,.059,.342,32).rotation.x=-.17;
-  oval(root,bulbs[0],0,1.469,-2.62,.061);
+  bulb(root,0xff1d23,0,1.469,-2.62,.061);
   gift(root,green,.139,.862,-1.037,.64,-.19);
   gift(root,red,-.26,1,-1.46,.55,.14);
   // Padded cockpit rim and instrument hood.
@@ -193,8 +212,16 @@ function airframe(root) {
   ring(root,gold,0,0,1.92,.34,.041);
   disk(root,steel,0,0,1.968,.24,.188);
   batch(root);
+  return garland(root,lights);
 }
 function propeller(prop) {
+  // Swept highlights on the blade tips, rotating with the shaft.
+  const streaks=new T.MeshBasicMaterial({color:0xffe3a2,transparent:true,opacity:.25,depthWrite:false,side:T.DoubleSide});
+  for(const offset of [0,pi]) {
+    for (const [r,a,l] of [[1.47,.14,.77],[1.422,.15,.39]]) {
+      mesh(prop,streaks,new T.RingGeometry(r-.009,r+.009,42,1,offset+pi/2+a,l));
+    }
+  }
   for (const s of [-1,1]) {
     const blade=group(prop);
     if (s<0) blade.rotation.z=pi;
@@ -209,8 +236,8 @@ function propeller(prop) {
 }
 
 function pilot(head) {
-  const pink=paint(0xfa876c), lens=paint(0x091535,.095,.51);
-  const glint = new T.MeshBasicMaterial({color:0x9bd4ff});
+  const pink=paint(0xfa876c), lens=finish(paint(0x051135,.139,.48),'lens');
+  const glint = new T.MeshBasicMaterial({color:0xc6faff});
   const nose = paint(0xf20a1d,.18,.18);
   nose.emissive.setHex(0x9f0011);
   oval(head,fur,0,.02,0,.808,.832,.71,48);
@@ -232,7 +259,7 @@ function pilot(head) {
     oval(g,leather,0,0,0,.366,.345,.16,32);
     oval(g,gold,0,0,.059,.346,.32,.17,32);
     oval(g,lens,0,0,.117,.294,.269,.147,32);
-    line(g,glint,.021,[[-.199,.081,.216],[-.136,.153,.221],[-.043,.194,.218]]);
+    line(g,glint,.014,[[-.199,.081,.216],[-.136,.153,.221],[-.043,.194,.218]]);
     oval(g,white,.008,.19,.223,.026,.023,.02,12);
     oval(g,gold,s*.319,0,.083,.052,.075,.043);
     // Cream cheek patches and tiny freckles.
@@ -245,6 +272,15 @@ function pilot(head) {
   line(head,dark,.026,[[-.207,-.406,.852],[-.06,-.453,.829],[.09,-.455,.84],[.221,-.403,.863],[.308,-.337,.857]]);
   oval(head,nose,0,-.138,.92,.288,.231,.253,40);
   oval(head,white,-.095,-.039,1.125,.059,.027,.018).rotation.z=.36;
+  // A tiny holly sprig pinned to the snowy hat trim.
+  const holly=group(head,-.466,.683,.462);
+  holly.rotation.z=.36;
+  const leaf=paint(0x00875c,.47);
+  for(const s of [-1,1]) {
+    oval(holly,leaf,s*.116,.094,.062,.079,.182,.041).rotation.z=-s*.86;
+    oval(holly,red,s*.068,.006,.114,.074);
+  }
+  oval(holly,red,0,.095,.138,.071);
   // Stocking cap, rolled trim and bobble.
   const hat=group(head,0,.595,-.065);
   hat.rotation.z=-.132;
@@ -270,7 +306,7 @@ function pilot(head) {
 export function makePlane() {
   const root=new T.Group();
   const fuselage=group(root);
-  airframe(fuselage);
+  const lights=airframe(fuselage);
   const prop=group(root,0,0,2.079);
   propeller(prop);
   const body=group(root,0,.87,.012);
@@ -287,7 +323,11 @@ export function makePlane() {
   const ribbon=loft(tail,cherry,[[-1.836,.061,.165,.64,.33],[-1.64,.055,.189,.65,.255],
     [-1.24,.052,.161,.498,.17],[-.812,.056,.135,.17,.119],[-.372,.053,.143,.126,.113],[0,.052,.119,0,0]]);
   ribbon.material.side=T.DoubleSide;
+  for(const z of [-1.74,-1.59]) {
+    const band=ring(tail,snow,.255-(z+1.64)*.349,.641,z,.062,.022,24);
+    band.scale.y=2.94;band.rotation.x=-.17;
+  }
   const head=group(root,0,1.752,0);
   pilot(head);
-  return {root,head,prop,tail};
+  return {root,head,prop,tail,lights};
 }

@@ -1,5 +1,5 @@
 // Run from staging_access.sh --page, or pass a scratch directory for a local preview.
-// The HTML travels in the small CloudFront function. Only two content-addressed
+// The HTML travels in the small CloudFront function. Only content-addressed
 // files under js/ (preserved by deploy.sh) are shared with unlisted visitors.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -42,10 +42,18 @@ const license=await readFile(join(dir,'../../../node_modules/three/LICENSE'),'ut
 const js=(await build({...bundle,banner:{js:'/*! '+license+' */'},entryPoints:[join(dir,'main.js')]})).outputFiles[0].text;
 const image=await asset('webp',Buffer.from(poster.split(',')[1],'base64'));
 const script=await asset('js',js);
-const html=(await readFile(join(dir,'page.html'),'utf8')).replace('POSTER_URL',image).replace('SCRIPT_URL',script);
-const data=JSON.stringify({art:[script,image],html});
+const backdrop=await readFile(join(dir,'pist.webp'));
+const logo=await readFile(join(dir,'title.webp'));
+const sky=await asset('webp',backdrop);
+const title=await asset('webp',logo);
+const html=(await readFile(join(dir,'page.html'),'utf8'))
+  .replace('POSTER_URL',image).replace('SCRIPT_URL',script)
+  .replace('SKY_URL',sky).replace('TITLE_URL',title);
+const data=JSON.stringify({art:[script,image,sky,title],html});
 await writeFile(join(out,'page.js'),'var PAGE = '+data+';\n');
 // This standalone copy never contains the allow list or deployment configuration.
 await writeFile(join(out,'preview.html'),html.replace(image,poster)
+  .replace(sky,'data:image/webp;base64,'+backdrop.toString('base64'))
+  .replace(title,'data:image/webp;base64,'+logo.toString('base64'))
   .replace('<script src="'+script+'"></script>',()=>'<script>'+js+'</script>'));
 console.log('403 HTML: '+Buffer.byteLength(html)+' B, scene: '+Buffer.byteLength(js)+' B, still: '+Math.round(poster.length*.75)+' B');

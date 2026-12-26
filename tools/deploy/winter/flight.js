@@ -11,25 +11,29 @@ export function flight(canvas) {
   camera.position.set(0,4.3,13.6); camera.lookAt(0,.67,0);
   const room=new RoomEnvironment(), pmrem=new T.PMREMGenerator(renderer);
   scene.environment=pmrem.fromScene(room,.065).texture;
-  scene.environmentIntensity=.45;
+  scene.environmentIntensity=.268;
   room.dispose(); pmrem.dispose();
-  const sun=new T.DirectionalLight(0xffdeb9,2.12);
-  sun.position.set(-5,6,4);
+  const sun=new T.DirectionalLight(0xffdbbe,2.43);
+  sun.position.set(-4,5,5);
   sun.castShadow=true;
   sun.shadow.mapSize.set(768,768);
   Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:.5,far:20});
   sun.shadow.normalBias=.018; sun.shadow.bias=-.00026; sun.shadow.radius=3;
-  const rim=new T.DirectionalLight(0x68caff,4.18);
+  const rim=new T.DirectionalLight(0x4bbaff,4.41);
   rim.position.set(4,2,-6);
-  scene.add(sun,rim,new T.HemisphereLight(0x93c2ff,0x929bff,.75));
-  const {root,head,prop,tail}=makePlane();
+  const bounce=new T.DirectionalLight(0xff823d,.58);
+  bounce.position.set(-3,-5,1);
+  scene.add(sun,rim,bounce,new T.HemisphereLight(0x81aeff,0x6a6bff,.57));
+  const {root,head,prop,tail,lights}=makePlane();
   scene.add(root);
   const resize=()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
-    camera.fov=2*Math.atan(Math.max(6.47,8.48/camera.aspect)/28.6)*180/Math.PI;
+    // The canvas extends above and below the button for the wingtip bloom.
+    const frame=canvas.closest('button')?.clientHeight||h;
+    camera.fov=2*Math.atan(Math.max(6.5*h/frame,8.48/camera.aspect)/28.6)*180/Math.PI;
     camera.updateProjectionMatrix();
   };
   resize();
@@ -42,6 +46,7 @@ export function flight(canvas) {
     head.rotation.set(.081+y*.161+.028*Math.sin(t*2.1),.528+x*.274,.106-.091*Math.sin(t*1.48));
     prop.rotation.z=-.75-t*9.36;
     tail.rotation.x=.082*Math.sin(t*4.57);
+    lights(canvas.height,t);
     renderer.render(scene,camera);
   }
   return {draw,resize};

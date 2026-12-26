@@ -28,20 +28,21 @@ fs.rmSync(path.join(conf, 'staging_home_ip')); assert.equal(run().status, 0, 'by
 assert.equal(run('--hmoe').status, 2, 'a mistyped option adds nothing'); assert.equal(calls(), 0);
 
 // The scheduled job cannot build the art. Stub the one-time build and execute the actual function it publishes.
-const art = ['/js/winter.js', '/js/winter.webp'];
+const art = ['/js/winter.js', '/js/winter.webp', '/js/sky.webp', '/js/title.webp'];
 const html = fs.readFileSync(path.join(path.dirname(script), 'winter/page.html'), 'utf8')
-  .replace('SCRIPT_URL', art[0]).replace('POSTER_URL', art[1]);
+  .replace('SCRIPT_URL', art[0]).replace('POSTER_URL', art[1])
+  .replace('SKY_URL', art[2]).replace('TITLE_URL', art[3]);
 const handler = () => vm.runInNewContext(read(at('code')) + '\nhandler');
 const guest = (uri, method = 'GET', querystring = {}) => ({ viewer: { ip: '192.0.2.4' }, request: { uri, method, querystring } });
 assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/);
 fs.writeFileSync(path.join(conf, 'deploy.env'), 'S3_BUCKET_STAGING=stage-fixture\n', { mode: 0o600 });
 fs.writeFileSync(at('page'), 'var PAGE = ' + JSON.stringify({ art, html }) + ';\n');
-put('node', `mkdir "$2/js"; touch "$2/js/winter.js" "$2/js/winter.webp"; cp "${at('page')}" "$2/page.js"`);
+put('node', `mkdir "$2/js"; touch "$2/js/winter.js" "$2/js/winter.webp" "$2/js/sky.webp" "$2/js/title.webp"; cp "${at('page')}" "$2/page.js"`);
 fs.writeFileSync(at('here'), '198.51.100.66');
 r = run('--page');
 assert.equal(r.status, 0, r.stderr);
 assert.deepEqual(allowed(), [hand, '203.0.113.200'], 'a page update never adds the publishing machine');
-assert.equal(read(at('calls')), 'cp\ncp\ndescribe-function\nupdate-function\npublish-function\n');
+assert.equal(read(at('calls')), 'cp\ncp\ncp\ncp\ndescribe-function\nupdate-function\npublish-function\n');
 calls();
 const gate = handler();
 const user = { viewer: { ip: hand }, request: { uri: '/api/game', method: 'POST' } };
