@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import spec from '../src/aircraft/a350/spec.js';
+import { world, final } from '../src/aircraft/a350/strip.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { loadWasmFactories } from '../src/flight/wasm-load.js';
 
@@ -16,8 +17,6 @@ assert.equal(new Set(spec.contacts.map((c) => c.position.y)).size, 1);
 const zfw = spec.mass.typical - spec.mass.fuelTypical;
 assert.ok(zfw <= spec.mass.mzfw && spec.mass.mtow - zfw <= spec.mass.fuelCapacity);
 
-const world = { getGroundHeight: () => 0, isOnRunway: () => true, isWater: () => false,
-  getObstacleHeight: () => -Infinity, hitTest: () => null };
 function exercise(create) {
   const f = create(spec);
   const trace = [];
@@ -43,11 +42,26 @@ function exercise(create) {
   for (let i = 0; i < 300; i++) f.step(1 / 30, { throttle, pitch: 0, roll: 0, yaw: 0, brake: 0 }, world);
   assert.ok(Math.abs(f.mach - spec.cruiseMach) < 0.01 && Math.abs(f.verticalSpeed) < 0.5 && throttle < 1);
   trace.push(f.mach, f.altitude, f.verticalSpeed);
+  f.reset(final, world);
+  f.command('autopilot');
+  const approach = { throttle: f.pendingThrottle, pitch: 0, roll: 0, yaw: 0, brake: 0 };
+  let touchdown, spoilers = false;
+  f.on('touchdown', (e) => { touchdown ??= { ...e, z: f.position.z }; });
+  for (let i = 0; i < 90 * 30; i++) {
+    if (f.pendingThrottle != null) { approach.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+    f.step(1 / 30, approach, world);
+    assert.ok(!f.crashed && !f.tailStrike, f.crashReason);
+    spoilers ||= f.onGround && f.spoilers > .9;
+    if (i % 30 === 0) trace.push(f.position.y, f.position.z, f.verticalSpeed, f.brakes, f.spoilers);
+  }
+  assert.ok(touchdown?.onRunway && Math.abs(touchdown.verticalSpeed) < 2);
+  assert.ok(touchdown.z < 128 && touchdown.z > -900);
+  assert.ok(spoilers && f.onGround && f.groundSpeed < 1 && f.position.z > -2200);
   f.dispose?.();
   return trace;
 }
 const js = exercise(createFixedWingModel);
-console.log('PASS A350-900 axle geometry, gear lock, 205/283 t rotation, climb and cruise (JS)');
+console.log('PASS A350-900 axle geometry, gear lock, 205/283 t rotation, climb, cruise and autoland (JS)');
 const wasm = process.env.GK_FDM_WASM || new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url);
 if (process.env.GK_FDM_WASM || existsSync(wasm)) {
   const factories = await loadWasmFactories(readFileSync(wasm));

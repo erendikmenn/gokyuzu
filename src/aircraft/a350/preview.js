@@ -7,6 +7,7 @@ import { createFixedWingModel } from '../../flight/fixedwing.js';
 import { createInput } from '../../flight/input.js';
 import { model, createRig } from './model.js';
 import spec from './spec.js';
+import { world, final } from './strip.js';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -40,7 +41,7 @@ room.dispose();
 pmrem.dispose();
 scene.environmentIntensity = .43;
 scene.background = new THREE.Color(0x95bada);
-scene.fog = new THREE.FogExp2(0xb0c4d6, .00028);
+scene.fog = new THREE.FogExp2(0x95bada, .00017);
 const sun = new THREE.DirectionalLight(0xfff2e0, 2.35);
 const direction = new THREE.Vector3(-48, 64, -37);
 sun.castShadow = true;
@@ -74,12 +75,9 @@ function surface(w, h, y, z, mat) {
 }
 surface(60000, 60000, -.04, 0, { color: 0x76845e });
 surface(64, 4096, 0, -1920, { map: texture });
-const world = { getGroundHeight: () => 0, isWater: () => false, getObstacleHeight: () => -Infinity,
-  isOnRunway: (x, z) => Math.abs(x) < 32 && z < 128 && z > -3968, hitTest: () => null };
-
 const views = {
   apron: ['Apron', [-61, 13, -68], [0, .5, -2]],
-  chase: ['Takip', [0, 12, 87], [0, 2, -12]],
+  chase: ['Takip', [0, 24, 84], [0, 1, -10]],
   nose: ['Burun', [-10, 2.2, -39], [0, .15, -28]],
   engine: ['Motor', [-13, -1, -19], [-9.4, -2.8, -8]],
   gear: ['Ana takım', [-11, -4.5, 7], [-5.3, -4, 2.8]],
@@ -138,16 +136,19 @@ async function start() {
     }
     $('view').textContent = 'C · ' + label;
   }
-  function reset(air = false) {
-    const spawn = air ? { x: 0, z: 5800, altitude: 450, speed: spec.spawnSpeed } : { x: 0, z: 0 };
+  function reset(mode = 'ground') {
+    const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
     flight.reset(spawn, world);
+    if (mode === 'final') flight.command('autopilot');
     input.setAircraft(spec);
     input.setThrottle(flight.pendingThrottle);
     flight.pendingThrottle = null;
     doors = paused = false;
-    look(air ? 'chase' : 'apron');
+    look(mode === 'ground' ? 'apron' : 'chase');
   }
-  reset(!lod && q.get('air') === '1');
+  if (!lod && q.get('final') === '1') reset('final');
+  else if (!lod && q.get('air') === '1') reset('air');
+  else reset();
   if (q.has('view')) look(q.get('view'));
   doors = q.get('doors') === '1';
   renderer.domElement.addEventListener('pointermove', (e) => {
@@ -163,7 +164,7 @@ async function start() {
   const keys = Object.keys(views);
   function toggleHud() {
     status.hidden = footer.hidden = !hud;
-    for (const id of ['service', 'air', 'reset', 'pause']) $(id).hidden = lod;
+    for (const id of ['service', 'air', 'final', 'reset', 'pause']) $(id).hidden = lod;
     footer.querySelector('small').hidden = lod;
   }
   toggleHud();
@@ -175,7 +176,8 @@ async function start() {
   bind('pause', 'pause', () => { paused = !paused; });
   bind('service', 'canopy', () => { if (flight.onGround && flight.groundSpeed < .1) doors = !doors; });
   bind('reset', 'reset', () => reset());
-  bind('air', null, () => reset(true));
+  bind('air', null, () => reset('air'));
+  bind('final', null, () => reset('final'));
   if (!lod) input.on('view', () => look(view === 'cockpit' ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
@@ -210,6 +212,7 @@ async function start() {
       const info = [wasm ? 'WASM' : 'JS', kt(flight.ias) + ' kt', Math.round(flight.agl / .3048) + ' ft',
         'Gaz %' + Math.round(input.state.throttle * 100), 'Flap ' + flight.flapsLabel, 'Takım %' + Math.round(flight.gear * 100)];
       if (flight.onGround) info.push('VR ' + kt(flight.vSpeeds.vr) + ' kt');
+      if (flight.autopilot.on) info.push('AP ' + flight.autopilot.mode);
       if (flight.crashed) info.push(flight.crashReason);
       status.textContent = 'A350-900 · ' + (lod ? 'Uzak model' : info.join(' · '));
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';

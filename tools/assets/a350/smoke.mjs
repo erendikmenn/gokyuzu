@@ -50,6 +50,8 @@ try {
       await page.keyboard.press('p');
       const altitude = await page.evaluate(() => __a350.flight.altitude);
       assert.ok(altitude > 400);
+      await page.click('#final');
+      await page.waitForFunction(() => __a350.flight.autopilot.mode.includes('G/S') && __a350.flight.gear === 1);
       await page.keyboard.press('r');
       await page.waitForFunction(() => __a350.flight.onGround && __a350.flight.parkingBrake);
     }
