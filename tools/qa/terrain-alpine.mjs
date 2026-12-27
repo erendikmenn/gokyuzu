@@ -9,7 +9,9 @@ import { chromium } from 'playwright';
 import { newSilentPage } from './silent-page.mjs';
 
 const flag = (name) => process.argv.includes('--' + name);
-const coast = flag('lagoon');
+// --world checks the shared regional shader against the local RGB-NIR service on port 5860.
+const globe = flag('world');
+const coast = globe || flag('lagoon');
 const atlas = coast || flag('atlas'), experiment = atlas ? 'atlas' : 'alpine';
 const base = atlas ? 'http://127.0.0.1:5833' : 'http://127.0.0.1:5813', fdm = flag('wasm') ? 'wasm' : 'js';
 const quality = atlas && flag('low') ? 'low' : atlas && flag('high') ? 'high' : 'medium';
@@ -50,7 +52,8 @@ try {
       const name = /\/terrain-(alpine|atlas|climate)\.js$/.exec(new URL(req.url()).pathname);
       if (name) chunks.add(name[1]);
     });
-    await p.context().route('**/*', (r) => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
+    await p.context().route('**/*', (r) => new URL(r.request().url()).origin === base ||
+      (globe && r.request().url().startsWith('http://127.0.0.1:5860/surface/')) ? r.continue() : r.abort());
     p.on('pageerror', (e) => { console.error(e.message); errors.push(e.message); });
     p.on('response', (res) => {
       const path = new URL(res.url()).pathname;
@@ -67,7 +70,7 @@ try {
     const url = new URL(flag('gpu') ? 'gpu.html' : 'index.html', base);
     url.search = new URLSearchParams({ aircraft: 'f16', map: 'tr', spawn: 'TR-AIR-ERCIYES', sim: 'worker', fdm,
       quality, pr: '1', telemetry: '0', clouds: '0', ...(flag('gpu') ? { gputime: '1' } : {}), ...(flag('classic') ? {} : { look: 'cinema' }),
-      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(enabled ? { terrainExp: experiment } : {}), ...(coast && enabled ? { lagoon: '1' } : {}) });
+      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(enabled ? { terrainExp: experiment } : {}), ...(coast && enabled ? (globe ? { worldSurface:'local' } : { lagoon:'1' }) : {}) });
     console.log(url.href);
     await p.goto(url.href, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => window.__game?.readyAt && !__game.standIn && __game.view.visual.time > 0.5, null, { timeout: 45000 });
@@ -96,6 +99,10 @@ try {
       }, null, { timeout: 25000 });
       if (coast) {
         if (enabled && !flag('classic') && !flag('gpu')) {
+          if (globe) await p.waitForFunction(() => {
+            const s = __game.world.terrain.shared;
+            return s.uWorldCells?.value.some(v => v.z === 1 && v.x === 4182 && v.y >= 1067 && v.y <= 1069);
+          }, null, { timeout: 30000 });
           await p.waitForFunction(() => {
             const s = __game.world.terrain.shared;
             return s.uLagoonBlend?.value === 1 && s.uLagoon.value.image.width === 2048 &&
