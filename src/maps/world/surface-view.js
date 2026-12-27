@@ -188,6 +188,14 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         #ifdef ROUTE_RELIEF
           vec3 normal = normalize(vTerrainNormal);
           float slope = 1.-normal.y;
+          // At the high end of the WorldCover composite, red and green
+          // saturate first. Recover contrast from the remaining blue range.
+          float openGround=(1.-near)*(1.-smoothstep(.06,.26,slope))*uLandscape;
+          float sand=smoothstep(.55,.79,min(rgb.r,rgb.g))*smoothstep(.085,.235,min(rgb.r,rgb.g)-rgb.b)*openGround;
+          float rust=smoothstep(.104,.297,rgb.r-rgb.g)*smoothstep(.021,.104,rgb.g-rgb.b)*openGround;
+          float windblown=clamp((rgb.b-.505)*1.8+(rgb.g-.864)*1.1,-.21,.22);
+          rgb=mix(rgb,vec3(.491,.331,.189)*(1.+windblown),sand);
+          float dryMatter=max(sand,rust);
           // The Sentinel converter uses 11/57/83 for empty samples. A high
           // ridge carrying that exact sea code needs mineral/ice shading.
           float voidBlue=1.-smoothstep(.006,.026,length(rgb-vec3(.00335,.04092,.0865)));
@@ -372,9 +380,9 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             vec3 sea=daySea(rgb,uv,sight,dist,ocean);
             float rural=(1.-near)*(1.-ocean)*(1.-smoothstep(.07,.52,mapped.a));
             rural*=1.-smoothstep(1450.,2250.,vWorld.y);
-            rgb=broadDetail(rgb,uv,dist,rural*coarse,vWorld.y,slope);
+            rgb=broadDetail(rgb,uv,dist,rural*max(coarse,.86*sand+.23*rust),vWorld.y,slope);
             // Furrows need local imaging. Never lay rows across a low-LOD desert.
-            rgb=fieldDetail(rgb,uv,dist,normal,rural*(1.-coarse));
+            rgb=fieldDetail(rgb,uv,dist,normal,rural*(1.-coarse)*(1.-dryMatter));
             // Subtle multi-scale shadow variation across the tree canopy,
             // with the underlying satellite deciding where vegetation lives.
             float greenStand=smoothstep(.002,.036,rgb.g-max(rgb.r*.995,rgb.b*1.065))*
@@ -396,6 +404,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             daylight+=.13*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
             daylight*=mix(.93,1.10,smoothstep(.035,.29,L));
             rgb=mix(rgb,max(vec3(.002),daylight),lowland*(1.-.64*near));
+            rgb=mix(rgb,vec3(dot(rgb,vec3(.23,.68,.09))),rust*.34);
             rgb=exposeLand(rgb,1.-smoothstep(1750.,2900.,vWorld.y));
             rgb=mix(rgb,sea,ocean)*shade;
           #endif

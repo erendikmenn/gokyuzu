@@ -19,6 +19,9 @@ vec3 daySea(vec3 rgb, vec2 uv, vec3 sight, float dist, float ocean) {
   // Reject neutral light leaking off the bank. Retain the green signal of
   // shallow water without interpreting a pale beach as a luminous shoal.
   vec2 water = clamp(rgb.gb-rgb.r,vec2(.018,.038),vec2(.135,.155));
+  // Satellite acquisition boundaries have different colour casts even in
+  // open water. Preserve shoals nearby and converge on a common offshore hue.
+  water=mix(water,vec2(.057,.098),.91*smoothstep(2500.,10100.,dist));
   vec3 body = vec3(.002,water*vec2(.88,.72));
   body *= (.74+.26*ocean)*clamp(1.+3.6*wind+.78*wave,.55,1.52);
 

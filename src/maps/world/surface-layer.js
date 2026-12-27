@@ -99,8 +99,15 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight, inout float coarse) {
 vec3 terrainColor(vec3 base, vec2 uv, float distanceM, out float coarse) {
   coarse=1.;
   vec3 c = withLevel(base,uv,0,1.,coarse);
+  vec3 wide=c;
   c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM),coarse);
-  return withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM),coarse);
+  c = withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM),coarse);
+  // Suppress a bright neutral cloud residual only where the broader
+  // image actually shows a dark tropical canopy. Preserve clearings.
+  float forest=smoothstep(.014,.041,wide.g-max(wide.r,wide.b))
+      *(1.-smoothstep(.105,.20,wide.g))*(1.-smoothstep(13.,24.,abs(90.-uGeoWhole.y-uv.y)));
+  float cloud=smoothstep(.15,.34,min(c.b,min(c.r,c.g)))*(1.-smoothstep(.035,.10,c.r-c.b));
+  return mix(c,wide,cloud*forest*.87);
 }
 `;
 
