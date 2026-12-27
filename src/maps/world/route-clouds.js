@@ -108,22 +108,25 @@ float body(vec3 p, out vec3 q) {
   vec3 centre = world + uAxes[1] * ((base+730.-p.y) * .48 / ${PERIOD}.0);
   // Broad moist patches support taller, wider towers. Stretch the groups, not their billows.
   float wet = lobe(centre + .35);
-  // Let coherent banks alternate with large clear corridors. A second
-  // integer-frequency field retains exact continuity around the Earth.
+  float crown = max(h-.17, 0.);
+  float taper = 5950.-wet*3210.;
   if (uLandscape>.5) {
     float front = smoothstep(.28,.81,lobe(centre.yzx+vec3(.51,.15,.26)));
-    wet = clamp(wet+front*.62-.31,.0,1.);
-    // Wind shear tilts the towers while keeping the condensation level anchored.
-    centre += uAxes[0] * (.34*h*(top-base)/${PERIOD}.0);
+    // Reuse the broad fields to bend the cell outlines. Neighbouring towers
+    // share the wind but lean and spread differently across a front.
+    vec2 drift = vec2((.13+.47*front)*h+.58*(wet-.55), .37*(front-.5));
+    centre += (uAxes[0]*drift.x + uAxes[2]*drift.y)*((top-base)/${PERIOD}.0);
+    wet = clamp(wet+.78*(front-.5),0.,1.);
+    crown = max(h-mix(.05,.21,wet),0.);
+    taper = mix(8200.,3200.,front);
   }
-  float crown = max(h-.17, 0.);
   float d = (lobe(centre * vec3(1.,2.,2.))-.806) * 4450.;
-  return d + (wet-.6)*1910. + uRain*490. - (5950.-wet*3210.)*crown*crown;
+  return d + (wet-.6)*1910. + uRain*490. - taper*crown*crown;
 }
 float skin(float d, vec3 q, out float floorH) {
   // Compression of the largest lobes keeps their crests round and opens deep creases.
   vec3 r = 1.-vec3(lobe(q*3.), lobe(q*7.), lobe(q*15.));
-  floorH = .21*(r.x-.12);
+  floorH = .21*(r.x-.12) + uLandscape*.09*(r.y-.24);
   return d + 355. - dot(r*r, vec3(1340., 620., 315.));
 }
 float breakup(vec3 q, float footprint) {
@@ -173,10 +176,10 @@ vec4 sheet(vec3 ray) {
     float a = mix(.69+.3*wet,.71*wet,above);
     return vec4(mix(vec3(.277,.346,.428),slate,exp(-t*.000036)),a*fade);
   }
-  float a = smoothstep(.45,.67,mass)*fade;
+  float a = smoothstep(.49,.74,mass+detail*.15)*fade;
   float glow = 1.-smoothstep(.50,.73,mass);
   vec3 colour = mix(vec3(.20,.268,.37),vec3(1.,.962,.898),glow) + detail*.18;
-  return vec4(mix(vec3(.61,.727,.844),colour,exp(-t*.000026)),a*.86);
+  return vec4(mix(vec3(.61,.727,.844),colour,exp(-t*.000026)),a*.68);
 }
 void main() {
   // Below the deck most chase-camera pixels point at terrain. Skip them before
@@ -199,7 +202,10 @@ void main() {
     end = min(61000.,(top-cameraPosition.y)/max(.001,ray.y));
     if (uLandscape<.5 && uRain<.5) end = 0.;
   }
-  float trans = 1.;
+  bool haze = up && uLandscape>.5 && uRain<.5;
+  const float hazeEnd = 48000.;
+  if (haze) end = min(end,hazeEnd);
+  float trans = 1., opacity = 0.;
   vec3 light = vec3(0.);
   float forward = pow(.5+.5*dot(ray,sun), 3.);
   for (int i=0; i<72; i++) {
@@ -239,22 +245,28 @@ void main() {
         // second scattering order more slowly through the lower cloud deck.
         float facing = max(0.,dot(ray,sun));
         float edge = scatter*(.10+.28*pow(facing,6.));
-        float bounce = .11*sqrt(lit)*(1.-lit) + .125*indirect;
+        float bounce = .11*sqrt(lit)*(1.-lit) + .085*indirect;
         vec3 ambient = mix(vec3(.058,.088,.15),vec3(.27,.321,.43),clamp(h,0.,1.));
-        colour = ambient + vec3(1.,.893,.734)*(lit*(.59+edge)+bounce+.14*rim);
-        colour = mix(vec3(.55,.661,.795),colour, exp(-t*.000020));
+        colour = ambient + vec3(1.,.912,.795)*(lit*(.70+edge)+bounce+.17*rim);
+        colour = mix(vec3(.55,.661,.795),colour, exp(-t*.000026));
       } else {
         vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
         sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
         colour = sky + lit*vec3(.755,.682,.57) + rim*vec3(.85,.92,1.);
         colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
       }
-      a *= 1.-smoothstep(36000.,61000.,t);
-      light += trans*a*colour;
+      // Attenuate the accumulated contribution, not each step's extinction.
+      // Otherwise even a hazy distant tower builds up to full opacity.
+      if (!haze) a *= 1.-smoothstep(36000.,61000.,t);
+      float weight = trans*a;
+      if (haze) weight *= 1.-smoothstep(14000.,hazeEnd,t);
+      opacity += weight;
+      light += weight*colour;
       trans *= 1.-a;
     }
     t += stride;
   }
+  trans = 1.-opacity;
   if (((up && uLandscape>.5) || uRain>.5) && trans>.02) {
     vec4 layer = sheet(ray);
     light += trans*layer.a*layer.rgb;
