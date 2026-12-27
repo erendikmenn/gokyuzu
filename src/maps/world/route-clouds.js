@@ -215,6 +215,17 @@ function reducedPass(renderer, geometry, uniforms) {
     transparent:true, depthWrite:false, toneMapped:false,
   });
   return {
+    warm(camera,scene) {
+      const old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+      let pending;
+      try {
+        renderer.setRenderTarget(target);
+        pending = renderer.compileAsync(quad,camera,scene);
+      } finally {
+        renderer.setRenderTarget(old,face,mip);
+      }
+      return Promise.all([pending,renderer.compileAsync(new THREE.Mesh(geometry,composite),camera,scene)]);
+    },
     render(camera, width, height) {
       target.setSize(width,height);
       const old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
@@ -289,5 +300,17 @@ export function createRouteClouds(renderer, scene) {
     material.dispose();
     noise.texture.dispose();
   }
-  return { update, dispose };
+  // Compile the active path while the aircraft downloads, instead of blocking
+  // the first high-altitude frame waiting for the long march program to link.
+  async function warm(camera) {
+    if (disposed || !renderer.compileAsync) return;
+    renderer.getDrawingBufferSize(size);
+    if (size.x*size.y > MAX_RAYS) {
+      reduced ??= reducedPass(renderer,mesh.geometry,uniforms);
+      await reduced.warm(camera,scene);
+    } else {
+      await renderer.compileAsync(mesh,camera,scene);
+    }
+  }
+  return { update, dispose, warm };
 }

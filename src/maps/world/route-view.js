@@ -9,7 +9,7 @@ export async function routeView(canvas, signal) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer:true });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48,1,.5,118000);
   const env = sky(), sun = new THREE.DirectionalLight(0xfff1d9,2.1);
-  scene.background = new THREE.Color(0xcbdfea);
+  scene.background = env;
   scene.environment = env;
   scene.environmentIntensity = .65;
   scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
@@ -82,7 +82,10 @@ export async function routeView(canvas, signal) {
     for (const r of resources) r.dispose();
   }
   try {
+    resize();
+    const warm = clouds?.warm(camera).catch(()=>{});
     const aircraft = await exterior(renderer,signal,model);
+    await warm;
     signal.throwIfAborted();
     rig = createRig(aircraft);
     rig.setView('exterior');
