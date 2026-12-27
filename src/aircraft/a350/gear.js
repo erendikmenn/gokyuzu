@@ -23,8 +23,8 @@ function brace(find, name, leg, side) {
     line.subVectors(end, anchor);
     const dist = line.length();
     const along = (dist * dist + l1 * l1 - l2 * l2) / (2 * dist);
-    perp.copy(normal).multiplyScalar(line.y);
-    perp.y = -line.dot(normal);
+    perp.copy(normal).multiplyScalar(-line.y);
+    perp.y = line.dot(normal);
     lower.position.copy(anchor).addScaledVector(line, along / dist)
       .addScaledVector(perp, Math.sqrt(Math.max(0, l1 * l1 - along * along)) / dist);
     upper.quaternion.setFromUnitVectors(first, line.subVectors(lower.position, anchor).normalize());
@@ -107,7 +107,9 @@ export function bindGear(find) {
       const open = smooth(down, 0, .16) * (1 - load);
       // Outboard nose hinges, inboard main hinges. The curved main leaves
       // must be vertical at the keel before either truck starts inboard.
-      for (let i = 0; i < doors.length; i++) doors[i].rotation.z = (i % 2 ? 1 : -1) * open * (i < 2 ? 87 : -90) * D;
+      const angle = open * 90 * D;
+      doors[0].rotation.z = doors[3].rotation.z = -angle;
+      doors[1].rotation.z = doors[2].rotation.z = angle;
       previous = down;
     }
     for (const step of legs) step(dt, v, raised, load);

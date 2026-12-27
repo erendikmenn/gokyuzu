@@ -32,11 +32,26 @@ if (!existsSync(file)) {
     door: find('gear_door_main_' + side),
     wheels: ['F', 'A'].map((end) => find('wheel_main_' + side + '_' + end)),
   }));
+  const braces = ['nose', 'main_L', 'main_R'].map((key) => {
+    const upper = find('brace_' + key + '_upper'), lower = find('brace_' + key + '_lower');
+    const leg = find('gear_' + key), pin = find('brace_' + key + '_pin');
+    const first = lower.position.clone().sub(upper.position);
+    const second = pin.position.clone().add(leg.position).sub(lower.position);
+    return () => {
+      const knee = upper.localToWorld(first.clone());
+      const end = lower.localToWorld(second.clone());
+      assert.ok(knee.distanceTo(lower.position) < 1e-5, key + ' knee');
+      assert.ok(end.distanceTo(pin.getWorldPosition(new Vector3())) < 1e-5, key + ' lug');
+      // The knee stays on the inboard (forward for nose) side of the strut.
+      assert.ok(leg.worldToLocal(knee).dot(pin.position.clone().setY(0).normalize()) > .49, key + ' fold');
+    };
+  });
   let clearance = Infinity;
   for (let i = 0; i <= 400; i++) {
     const gear = Math.abs(200 - i) / 200;
     update(0, { gear });
     scene.updateMatrixWorld();
+    for (const check of braces) check();
     if (gear < .16 || gear > .87) continue;
     for (const { door, wheels } of sides) {
       const panel = box(door);
