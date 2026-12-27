@@ -1,11 +1,11 @@
-// The route camera always looks down. March only between the tops and the condensation level.
+// Aerial, trail and wing cameras can see either side of the cloud layer.
 // One periodic volume in Earth-fixed axes follows the ground, including across the date line.
 import * as THREE from 'three';
 import { ROUTE_RADIUS_M, surfaceAxes } from './geo.js';
 
 const BASE = 2100, TOP = 4700, PERIOD = 65536;
 const SIZE = 96, SEEDS = 820;
-const MAX_RAYS = 864 * 486;
+const MAX_RAYS = 800 * 450;
 
 // Distance to scattered centres, truncated in clear air. Splat each ball through the tile
 // boundaries instead of searching the neighbourhood of every voxel. Prepare between frames.
@@ -59,23 +59,33 @@ function billows() {
 
 const vertexShader = /* glsl */`
 uniform mat4 uInvProj;
-uniform float uClearance;
 varying vec3 vRay;
 varying vec2 vUv;
-#ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-  uniform float logDepthBufFC;
-#endif
 void main() {
   vUv = position.xy*.5+.5;
   vec4 eye = uInvProj * vec4(position.xy, 1., 1.);
   vRay = (eye.xyz / -eye.z) * mat3(viewMatrix);
-  // Behind the entire aircraft. Fixed vertex depth permits early rejection on opaque parts.
-  vec4 nearCloud = projectionMatrix * vec4(0., 0., -uClearance, 1.);
-  float z = nearCloud.z / nearCloud.w;
+  gl_Position = vec4(position.xy, 0., 1.);
+}`;
+
+// Test the near boundary against opaque relief, also on the full-resolution composite.
+// vRay is scaled to unit view depth, not unit length.
+const depthShader = /* glsl */`
+uniform float uClearance;
+#ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+  uniform float logDepthBufFC;
+#else
+  uniform mat4 projectionMatrix;
+#endif
+void cloudDepth() {
+  float z = max(uClearance, max((${BASE}. - cameraPosition.y)/max(vRay.y,.001),
+                              (cameraPosition.y - ${TOP}.)/max(-vRay.y,.001)));
   #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-    z = log2(1.+uClearance) * logDepthBufFC - 1.;
+    gl_FragDepth = log2(1.+z) * logDepthBufFC * .5;
+  #else
+    vec4 clip = projectionMatrix * vec4(0., 0., -z, 1.);
+    gl_FragDepth = .5 + .5*clip.z/clip.w;
   #endif
-  gl_Position = vec4(position.xy, z, 1.);
 }`;
 
 const fragmentShader = /* glsl */`
@@ -84,6 +94,7 @@ uniform mat3 uAxes;
 uniform vec3 uOrigin;
 uniform float uFade, uPixel, uLandscape;
 varying vec3 vRay;
+${depthShader}
 const float base = ${BASE}.0, top = ${TOP}.0;
 const vec3 sun = normalize(vec3(-25., 48., 19.));
 
@@ -117,34 +128,51 @@ float breakup(vec3 q, float footprint) {
 }
 float sunlight(vec3 p, float footprint, out float scatter) {
   float optical = 0.;
-  float stepM = 52.;
-  for (int j=0; j<5; j++) {
+  float stepM = 65.;
+  for (int j=0; j<3; j++) {
     vec3 q;
     float d = body(p + sun*stepM, q);
-    if (j < 3) d = skin(d, q);
+    if (j < 2) d = skin(d, q);
     if (j == 0) {
       d += breakup(q,footprint);
       scatter = 1.-smoothstep(-15.,135.,d);
     }
-    optical += stepM * smoothstep(-25., 125., d);
-    stepM *= 2.25;
+    optical += stepM * smoothstep(-25., 125., d) * (1.-smoothstep(top-200.,top,p.y+sun.y*stepM));
+    stepM *= 3.7;
   }
-  return .64*exp(-.008*optical) + .36*exp(-.0016*optical);
+  return .69*exp(-.009*optical) + .31*exp(-.002*optical);
+}
+// A broken higher sheet visible through the gaps between cumulus banks.
+// Sample on a common world plane so turns and rapid playback never reseed the sky.
+vec4 sheet(vec3 ray) {
+  float t = (4150.-cameraPosition.y)/max(.001,ray.y);
+  if (t <= 0. || t >= 68000.) return vec4(0.);
+  vec3 p = cameraPosition + ray*t;
+  vec3 q = uOrigin + uAxes*(p/${PERIOD}.0);
+  vec3 bands = q*vec3(1.,2.,3.);
+  float mass = .57*lobe(bands) + .27*lobe(3.*q+.27) + .16*lobe(8.*q);
+  float detail = lobe(19.*q+.42)-.55;
+  mass += detail*.08;
+  float a = smoothstep(.45,.67,mass) * smoothstep(900.,4000.,t) *
+            (1.-smoothstep(37000.,68000.,t));
+  float glow = 1.-smoothstep(.50,.73,mass);
+  vec3 colour = mix(vec3(.20,.268,.37),vec3(1.,.962,.898),glow) + detail*.18;
+  return vec4(mix(vec3(.61,.727,.844),colour,exp(-t*.000026)),a*.86);
 }
 void main() {
   vec3 ray = normalize(vRay);
-  bool up = ray.y > .002;
+  bool up = ray.y > 0.;
   float down = max(-ray.y, .001);
   float t = max(650., (cameraPosition.y-top)/down);
   float end = min(72000., (cameraPosition.y-base)/down);
   if (up && uLandscape>.5) {
-    t = max(650.,(base-cameraPosition.y)/ray.y);
-    end = min(62000.,(top-cameraPosition.y)/ray.y);
+    t = max(650.,(base-cameraPosition.y)/max(.001,ray.y));
+    end = min(62000.,(top-cameraPosition.y)/max(.001,ray.y));
   }
   float trans = 1.;
   vec3 light = vec3(0.);
   float forward = pow(.5+.5*dot(ray,sun), 3.);
-  for (int i=0; i<104; i++) {
+  for (int i=0; i<72; i++) {
     if (t >= end || trans < .015) break;
     vec3 p = cameraPosition + ray*t;
     vec3 q;
@@ -161,7 +189,10 @@ void main() {
     d += breakup(q,footprint);
     float stride = max(23.+footprint, max(-d*.28, d*.19));
     if (d > 0.) {
-      float density = smoothstep(0., 106.+footprint, d) * smoothstep(0., .095, h);
+      // Vary the condensation boundary to break up the flat underside.
+      float floorH = .115*(.82-lobe(q*3.));
+      float density = smoothstep(0., 84.+footprint, d) * smoothstep(floorH,floorH+.072,h);
+      if (density < .001) { t += stride; continue; }
       float a = 1.-exp(-.013 * density * stride * smoothstep(650., 1800., t));
       float scatter;
       float lit = sunlight(p, footprint, scatter);
@@ -174,19 +205,24 @@ void main() {
         // second scattering order more slowly through the lower cloud deck.
         float facing = max(0.,dot(ray,sun));
         float edge = scatter*(.13+.28*pow(facing,6.));
-        float bounce = .14*sqrt(max(.0,lit))*(1.-lit);
-        vec3 ambient = mix(vec3(.14,.205,.314),vec3(.42,.51,.63),clamp(h,0.,1.));
-        colour = ambient + vec3(1.,.939,.831)*(lit*(.74+edge)+bounce+.14*rim);
-        colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000017));
+        float bounce = .11*sqrt(lit)*(1.-lit);
+        vec3 ambient = mix(vec3(.081,.122,.194),vec3(.31,.386,.482),clamp(h,0.,1.));
+        colour = ambient + vec3(1.,.939,.831)*(lit*(.65+edge)+bounce+.14*rim);
+        colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000014));
       } else colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
       light += trans*a*colour;
       trans *= 1.-a;
     }
     t += stride;
   }
+  if (up && uLandscape>.5 && trans>.02) {
+    vec4 layer = sheet(ray);
+    light += trans*layer.a*layer.rgb;
+    trans *= 1.-layer.a;
+  }
   // On the route's sea-level plane estimate the shadow beneath the main updraft.
   // Keep it diffuse: the actual relief isn't available until the scene is drawn.
-  if (trans > .02 && !up) {
+  if (trans > .02 && !up && cameraPosition.y>base) {
     float ground = cameraPosition.y/down;
     vec3 q;
     vec3 p = cameraPosition + ray*ground + sun*((base+650.)/sun.y);
@@ -204,6 +240,7 @@ void main() {
     gl_FragColor = vec4(sqrt(light * alpha), alpha);
   #else
     if (alpha < .002) discard;
+    cloudDepth();
     gl_FragColor = vec4(light/alpha, alpha*uFade);
     #include <colorspace_fragment>
   #endif
@@ -213,9 +250,12 @@ const compositeShader = /* glsl */`
 uniform sampler2D uClouds;
 uniform float uFade;
 varying vec2 vUv;
+varying vec3 vRay;
+${depthShader}
 void main() {
   vec4 c = texture2D(uClouds,vUv);
   if (c.a < .002) discard;
+  cloudDepth();
   vec3 colour = c.rgb/c.a;
   gl_FragColor = vec4(colour*colour,c.a*uFade);
   #include <colorspace_fragment>
@@ -232,7 +272,8 @@ function reducedPass(renderer, geometry, uniforms) {
   quad.frustumCulled = false;
   const composite = new THREE.ShaderMaterial({
     name:'route-clouds-composite', vertexShader, fragmentShader:compositeShader,
-    uniforms:{ uClouds:{ value:target.texture }, uFade:uniforms.uFade, uClearance:uniforms.uClearance },
+    uniforms:{ uClouds:{ value:target.texture }, uFade:uniforms.uFade,
+      uInvProj:uniforms.uInvProj, uClearance:uniforms.uClearance },
     transparent:true, depthWrite:false, toneMapped:false,
   });
   return {
@@ -290,9 +331,13 @@ export function createRouteClouds(renderer, scene) {
     // A low cumulus deck must not be drawn over the top of a summit.
     const cover=1.-THREE.MathUtils.smoothstep(elevation,1950,4250);
     if (cover<.001) { noise.pause(); uniforms.uFade.value=0; return; }
-    // A trail camera can see the underside while flying below the layer.
-    if (camera.position.y <= BASE && (!uniforms.uLandscape.value ||
-        camera.matrixWorld.elements[9] > camera.projectionMatrixInverse.elements[5])) { noise.pause(); return; }
+    // The highest frustum corner can see sky even when the wing camera is banked.
+    const view = camera.matrixWorld.elements, inv = camera.projectionMatrixInverse.elements;
+    const highest = Math.abs(view[1]*inv[0]) + Math.abs(view[5]*inv[5]) - view[9];
+    if (camera.position.y <= BASE && (!uniforms.uLandscape.value || highest <= 0)) {
+      noise.pause();
+      return;
+    }
     if (!noise.ready()) return;
     surfaceAxes(point,axes);
     origin.setFromMatrix3Column(axes,1).multiplyScalar(ROUTE_RADIUS_M / PERIOD);
