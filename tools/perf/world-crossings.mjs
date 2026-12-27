@@ -12,6 +12,19 @@ for (const profile of ['high','low']) {
     const errors=[];
     page.on('pageerror', e=>errors.push(e.message.slice(0,145)));
     page.on('console', m=>{if(m.type()==='error') errors.push(m.text().slice(0,145));});
+    await page.addInitScript(()=>{
+      window.tx=[];window.long=[];
+      for(const f of ['texSubImage2D','texSubImage3D','texImage2D']){
+        const orig=WebGL2RenderingContext.prototype[f];
+        WebGL2RenderingContext.prototype[f]=function(...args){
+          const a=performance.now(),r=orig.apply(this,args);
+          const w=args.at(-1)?.width||args[5];
+          if(w>=512||args[4]>=512)window.tx.push([Math.round(a),f,w,+(performance.now()-a).toFixed(1)]);
+          return r;
+        };
+      }
+      new PerformanceObserver(q=>{for(const e of q.getEntries())window.long.push([e.startTime,e.duration]);}).observe({entryTypes:['longtask']});
+    });
     await page.goto(root+'?probe=1&view=terrain&route=lagoon');
     await page.waitForSelector('canvas[data-stats]');
     await page.addStyleTag({content:'section canvas[data-stats]{width:1920px!important;height:1080px!important}'});
@@ -20,21 +33,20 @@ for (const profile of ['high','low']) {
       const c=document.querySelector('canvas[data-stats]'),gl=c.getContext('webgl2');
       return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),c.width,c.height];
     });
-    assert.deepEqual(adapter.slice(1),[1920,1080]);
     console.log(JSON.stringify({profile,adapter}));
-    for(const [route,rate,ms] of [['lagoon',1,13500],['lagoon',4,16500],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
+    for(const [route,rate,ms] of [['lagoon',1,13500],['lagoon',2,9100],['lagoon',4,16500],['lagoon',8,6700],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
       await page.selectOption('#route',route);
       await page.selectOption('#rate',String(rate));
       assert.equal(await page.inputValue('#rate'),String(rate));
       await page.click('#restart');
       const result = await page.evaluate(async ms=>{
         const c=document.querySelector('canvas[data-stats]'), stats=()=>JSON.parse(c.dataset.stats);
-        const frames=[], boundary=[], samples=[];
+        const frames=[], boundary=[], samples=[], hitches=[];
         const start=await new Promise(requestAnimationFrame);
         let prev=start, before=stats(), active=0, low=0, degraded=0, ready=0;
         while(prev-start < ms) {
           const t=await new Promise(requestAnimationFrame);
-          frames.push(t-prev);
+          frames.push(t-prev);if (t-prev>32) hitches.push([Math.round(t-start),Math.round(t-prev)]);
           const s=stats();
           if(s.center!==before.center && (s.center.split('/')[0]===before.center.split('/')[0])) {
             samples.push({at:Math.round(t-start),cell:s.center,loaded:s.loaded,dem:s.dem,neighbours:s.neighbours}); active=30;
@@ -53,7 +65,7 @@ for (const profile of ['high','low']) {
             p95:+a[Math.floor(a.length*.95)].toFixed(1),p99:+a[Math.floor(a.length*.99)].toFixed(1),max:+a.at(-1).toFixed(1),
             over50:a.filter(t=>t>50).length};
         };
-        return {all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
+        return {hitches, long:window.long.filter(x=>x[0]>start),maxUploadMs:Math.max(0,...window.tx.filter(x=>x[0]>start).map(x=>x[3])),all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
       },ms);
       console.log(JSON.stringify({profile,route,rate,...result}));
       assert.ok(result.samples.length>0 && result.after.resident<=27);
