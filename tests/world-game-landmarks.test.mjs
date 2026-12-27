@@ -49,6 +49,15 @@ for(const p of sites) {
       assert.ok(layer.excludes(x,-north),'Sydney masonry pylons');
     }
   }
+  if(p.id==='sydney-opera') {
+    assert.ok(Math.abs(g.boundingBox.max.y-67)<.3);
+    for(const [lon,lat] of [[151.214672,-33.857625],[151.215000,-33.856413],
+      [151.215684,-33.856607],[151.215684,-33.857121]]) {
+      const [x,north]=utm.fwd(lon,lat);
+      assert.ok(layer.excludes(x,-north),'opera roof and clipped podium footprints');
+    }
+    assert.ok(!layer.excludes(p.x+80*c,p.z-80*s),'preserve adjacent shore');
+  }
   if(p.original) {
     assert.ok(Math.abs(g.boundingBox.max.y-p.top)<.001,p.id+' surviving summit');
     for(const [east,south] of p.queens||[]) {

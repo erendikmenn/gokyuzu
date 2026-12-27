@@ -36,4 +36,7 @@ export const landmarkSites = [
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],
     span:503, ends:[-574.5,574.5], tower:89, halfWidth:24.5 },
+  // 183 m by 120 m podium. Concert Hall centreline and the Theatre's
+  // eastward turn are measured from the individual OSM roof footprints.
+  { id:'sydney-opera', lon:151.215158, lat:-33.857119, bearing:0, bounds:[74,94] },
 ];

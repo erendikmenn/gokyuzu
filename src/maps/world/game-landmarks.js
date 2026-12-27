@@ -755,6 +755,7 @@ function harbour({box,face,beam,night},site) {
   for(const s of sides) {
     const z=s*283, y=road(z);
     box(0,-10,z,59,y+4.8,48,stone,54,31);
+    box(0,-10,s*269,58,21,49,stone,55,44);
     box(0,y-5.2,z,55,2,33,0x9d9385);
     for(const edge of sides) {
       const x=edge*20.9;
@@ -776,7 +777,108 @@ function harbour({box,face,beam,night},site) {
   }
 }
 
+// Two offset halls and a smaller restaurant. Each rib fans out from one
+// springing point on the podium to a curved ridge. The curtain wall recedes
+// behind the forward lip, keeping the underside of each shell visible.
+function opera({box,skin,beam,face,night}) {
+  const bronze=0x6b5945, tile=0xfffcf0, reveal=0x9a866e, glass=night?amber:0x3b4041;
+  const outline=[[-65,72],[34,72],[44,36],[71,-54],[54,-65],[32,-70],[16,-65],
+    [-12,-89],[-43,-67],[-51,-35]];
+  function platform(from,to,scale,col) {
+    const ring=y=>outline.map(([x,z])=>[x*scale,y,z*scale]);
+    skin(ring(from),ring(to),col);
+  }
+  platform(-14,1,1.16,0xc5ae8e);
+  platform(1,3,1.14,limestone);
+  platform(3,11,1,0xc59b78);
+  platform(11,12,1.012,0xe0c6a6);
+  for(let i=0;i<14;i++) box(-1,1,91-i*1.47,60,2.66+i*.65,1.7,i%2?0xe5cdab:0xd3b791);
+  for(let i=0;i<outline.length;i++) {
+    const [x,z]=outline[i], [X,Z]=outline[(i+1)%outline.length];
+    const n=Math.ceil(Math.hypot(x-X,z-Z)/3);
+    for(let j=0;j<n;j++) {
+      const a=1.005*(x+(X-x)*j/n), b=1.005*(z+(Z-z)*j/n);
+      beam([a,3,b],[a,11,b],.16,reveal);
+    }
+  }
+  function hall(x,z,angle,scale,small=false) {
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const pos=(u,y,v)=>[x+scale*(u*c-v*s),12+y*scale,z+scale*(u*s+v*c)];
+    function shell(root,width,height,front,back,reverse=false) {
+      const dir=reverse?-1:1;
+      for(const side of sides) {
+        function rib(t,v,inside=0) {
+          const u=side*width*(1-.31*t-.69*t*t);
+          const y=height*(1-.59*v**1.78)*Math.sin(t*1.47)/Math.sin(1.47);
+          const along=dir*((v*(front+back)-front)*t**1.39+inside);
+          return pos(u,y,root+along);
+        }
+        for(let j=0;j<8;j++) {
+          const t=j/8, next=(j+1)/8;
+          for(let i=0;i<9;i++) {
+            const a=i/9, b=(i+1)/9;
+            const p=rib(t,a), q=rib(next,a), r=rib(next,b), s=rib(t,b);
+            const col=i%3===0?0xf5f0df:tile;
+            if(dir*side<0) face(col,q,p,s,r);
+            else face(col,q,r,s,p);
+            if(i===4) beam(p,q,.093*scale,0xe0d9c4);
+          }
+          for(const v of [0,1]) {
+            const edge=v?-1:1;
+            const panel=t=>rib(t,v,t*edge*3.4);
+            const foot=t=>{
+              const p=panel(t);
+              const recess=dir*edge*scale*(v?back:front)*t*t*.54;
+              return [p[0]-s*recess,12.03,p[2]+c*recess];
+            };
+            const a=rib(t,v), b=rib(next,v);
+            beam(a,b,.28*scale,tile);
+            face(reveal,a,b,panel(next),panel(t));
+            face(glass,panel(t),panel(next),foot(next),foot(t));
+            if(j%2) beam(panel(t),foot(t),.23*scale,bronze);
+            beam(panel(t),panel(next),.33*scale,bronze);
+          }
+        }
+      }
+    }
+    function skirt(start,end,w,h) {
+      const side=(t,y,d)=>pos(t*w,y,d);
+      const corners=(y,r)=>[side(-r,y,end),side(r,y,end),side(r,y,start),side(-r,y,start)];
+      skin(corners(.01,.88),corners(h,.94),glass);
+      skin(corners(h,.97),corners(h+.64,.97),reveal);
+      for(const dir of sides) {
+        const high=dir>0?end:start;
+        for(let i=-3;i<=3;i++) beam(side(i*.22,0,high),side(i*.22,h,high),.16,bronze);
+      }
+    }
+    if(small) {
+      skirt(-19,21,18,4);
+      shell(-5,19,23,32,9);
+      shell(4,19,27,34,10,true);
+    } else {
+      skirt(-65,32,20,7.1);
+      // Low white fan vaults bridge the springing points of successive sails.
+      for(const side of sides) for(const [from,to,width,depth] of [[-46,-24,22,26],[-24,4,26,25],[4,16,25,22]]) {
+        const a=pos(width*side,0,from), b=pos(depth*side,0,to);
+        const m=pos(21*side,9,(from+to)*.5), top=pos(12*side,21,(from+to)*.5);
+        face(0xefebdc,a,m,top);
+        face(0xf9f4e5,m,b,top);
+        beam(a,m,.36,tile);
+        beam(m,b,.36,tile);
+      }
+      shell(-46,22,29,33,15);
+      shell(-24,26,41,36,17);
+      shell(4,25,55,42,23);
+      shell(16,22,25,28,15,true);
+    }
+  }
+  hall(-16,0,.038,1);
+  hall(29,.3,.38,.77);
+  hall(-44,51,.02,.51,true);
+}
+
 const build = {
+  'sydney-opera':opera,
   'sydney-harbour':harbour,
   khufu:giza, khafre:giza, menkaure:giza,
   'galata-tower': galata, 'galata-bridge': galataBridge, ayasofya: sanctuary, suleymaniye: sanctuary,
