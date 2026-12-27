@@ -9,11 +9,13 @@ WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
         (9, 27.32, 39.5, 4.38, .112), (12, 29.74, 39.68, 4.72, .108),
         (16, 32.68, 40.87, 5.16, .104), (20, 35.57, 42.08, 5.64, .099),
         (23, 37.71, 43.03, 6.04, .095), (26, 39.88, 44.01, 6.48, .092),
-        (29, 42.01, 44.97, 6.97, .087), (30.1, 42.83, 45.28, 7.19, .082),
-        (31, 43.58, 45.61, 7.6, .08), (31.65, 44.38, 46, 8.19, .078),
-        (32.1, 45.08, 46.37, 8.91, .074), (G.span/2, 45.75, 46.68, G.winglet, .05),
-        # Tangent only. Keep the tip rising through the last actual rib.
-        (32.56, 46.25, 46.94, 9.94, .04)]
+        (29, 42.01, 44.97, 6.97, .093), (30.1, 42.78, 45.29, 7.16, .091),
+        (30.75, 43.29, 45.52, 7.34, .09), (31.3, 43.84, 45.78, 7.63, .088),
+        (31.77, 44.46, 46.12, 8.06, .085), (32.08, 45.02, 46.45, 8.53, .08),
+        (32.26, 45.54, 46.77, 8.98, .074), (32.35, 45.99, 47.03, 9.32, .065),
+        (G.span/2, 46.28, 47.12, G.winglet, .025),
+        # Tangent only. The last rib is almost upright in the Boston approach view.
+        (32.4, 46.66, 47.23, 9.6, .012)]
 # Keep the stabilizer root aft of the fourth door, including its recessed liner.
 TAIL = [(0, 55.42, 61.21, 6.29, .115), (4, 57.68, 62.88, 6.81, .104),
         (9.8, 61.59, 65.97, 7.62, .09), (10.98, 62.84, G.length, 7.82, .072)]
@@ -22,13 +24,24 @@ FIN = [(7.25, 48, 61.8, 0, .106), (8.72, 51.45, 62.14, 0, .11),
        (G.height, 60.2, 64.98, 0, .072)]
 
 
+def tip_normal(d, x):
+    # Rotate the section with the span tangent. A vertical thickness offset
+    # would flatten the airfoil as the wing rolls up into the sharklet.
+    slope = (interp(WING, x+.005)[2]-interp(WING, x-.005)[2])/.01
+    blend = min(1, (x-29)/1.1, (G.span/2-x)/.045)
+    lateral = slope*blend/sqrt(1+slope*slope)
+    return V((-d*lateral, sqrt(1-lateral*lateral), 0))
+
+
 def point(table, d, x, t, face=0):
     le, te, h, thick = interp(table, x)
     c = te-le
     z = le+t*c
     # Broad upper deck, round leading edge, finite thin trailing edge.
-    half = c*thick*(1.51*sqrt(t)-.62*t-1.83*t**2+1.48*t**3-.53*t**4)
+    half = c*thick*(1.4845*sqrt(t)-.63*t-1.758*t**2+1.4215*t**3-.5075*t**4)
     camber = c*(.021*sin(pi*t)+(.032-.0013*x)*(.45-t)) if table is WING else 0
+    if table is WING and x > 29:
+        return V((d*x, h, z))+tip_normal(d, x)*(face*half+camber*max(0, (31-x)/2))
     y = h+camber+face*half
     return V((y, x, z) if table is FIN else (d*x, y, z))
 
@@ -39,7 +52,10 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     profile = [(t, 1) for t in ts]+[(t, -1) for t in reversed(ts) if t > 0]
     xs = [x for x, *_ in tab if a < x < b]
     if tab is WING and a >= 29:
-        xs.extend(steps(a, b, 7 if m.lod else 18)[1:-1])
+        if not m.lod:
+            # Bisect the curved bays only, keeping dense ribs at the crown.
+            knots = [a]+xs+[b]
+            xs.extend((u+v)/2 for u, v in zip(knots, knots[1:]))
     elif tab is FIN and m.lod:
         # The swept face would otherwise bridge 7 m in one flat polygon
         # and cover the leading half of the roundel at the middle rib.
@@ -95,16 +111,16 @@ def fin_mark(m, rudder, d):
 def winglet(m, wing, d, label):
     tip = G.span/2
     if paint.THY:
-        foil(m, wing, WING, d, 29, 30.75, 0, 1, GREY, 16)
-        foil(m, wing, WING, d, 30.75, tip, 0, 1, paint.RED, 16)
+        foil(m, wing, WING, d, 29, 30.75, 0, 1, GREY, 12)
+        foil(m, wing, WING, d, 30.75, tip, 0, 1, paint.RED, 12)
     else:
-        foil(m, wing, WING, d, 29, tip, 0, 1, BLUE, 22)
+        foil(m, wing, WING, d, 29, tip, 0, 1, BLUE, 12)
     for f in [-1, 1]:
         reverse = d*f > 0
         def at(x, t):
-            return point(WING, d, x, t, f)+V((0, f*.012, 0))
+            return point(WING, d, x, t, f)+tip_normal(d, x)*(f*.009)
         if not m.lod:
-            wing.patch([[at(x, t) for t in (.001, .006, .015, .036)] for x in steps(29, tip, 30)],
+            wing.patch([[at(x, t) for t in (.001, .006, .015, .036)] for x, *_ in WING if 29 <= x <= 32.35],
                        STEEL, reverse=reverse)
         if paint.THY:
             # Project the roundel across the bend in elevation. Chord fraction
@@ -120,7 +136,7 @@ def winglet(m, wing, d, label):
                         b = x
                 assert le < left and right < te
                 return [at(x, (z-le)/(te-le)) for z in steps(left, right, n)]
-            for row, nxt in paint.roundel(45.54, 8.6, .456, m.lod):
+            for row, nxt in paint.roundel(45.65, 8.52, .39, m.lod):
                 width = max(r-l for _, l, r in (row, nxt))
                 n = 1+int(width*(6 if m.lod else 11))
                 left, right = edge(*row, n), edge(*nxt, n)
