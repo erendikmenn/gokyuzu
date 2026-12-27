@@ -142,7 +142,7 @@ MAIN_INNER, MAIN_OUTER, MAIN_HALF = .11, 3.04, 1.78
 
 
 def well_ceiling(u):
-    return 5.38-2.85*(u-2.58)
+    return 5.38-4.2*(u-2.58)
 
 
 def cut_well(skin, door, d, z):
@@ -218,7 +218,7 @@ def main_well(skin, door, d, z, surface, us, zs):
     for end in (-1, 1):
         station = z+end*MAIN_HALF
         for u in (.34, .92, 1.54, 2.16, 2.72):
-            low = surface(u, station)[1]
+            low = surface(u, station)[1]+.071
             high = roof(u, station)[1]
             skin.patch([[(d*(u+x), y, station-end*t) for x, t in
                          [(-.071, 0), (-.043, .058), (.043, .058), (.071, 0)]]

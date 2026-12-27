@@ -113,6 +113,13 @@ def check_main_wells():
         check_sweep(tree, next(p.pivot for p in m.parts if p.name == 'gear_main_'+label), d)
         closed = BVHTree.FromPolygons(door.verts, door.faces)
         assert (paint.MARK in door.colors) == paint.THY
+        # The sloping roof must remain behind the painted wing fillet,
+        # especially at the narrow aft corner of the well.
+        for i in range(18):
+            for j in range(12):
+                origin = d*4.5, 4.23+.1*j, z-1.7+.2*i
+                hit, _, index, _ = tree.ray_cast(origin, (-d, 0, 0))
+                assert hit and m.skin.colors[m.skin.faces[index][0]] not in (gear.DARK, '161f29'), (origin, hit)
         for u in (.32, .86, 1.65, 2.49, 2.9):
             for end in (-1, 0, 1):
                 origin = d*u, 0, z+end*G.axleSpacing/2
