@@ -44,7 +44,7 @@ vec3 skyRadiance(vec3 ray) {
   return mix(clear+vec3(.30,.19,.11)*halo,wet,uShowers);
 }`;
 export function createWorldFloor(renderer, scene, elevation, origin, game = null) {
-  const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
+  const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms,!!game);
   uniforms.uHighClouds = {value:0};
   uniforms.uShowers = { value:0 };
   uniforms.uCityBasis = { value:new THREE.Vector4() };
@@ -345,8 +345,15 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             rgb*=mix(vec3(1.),mix(vec3(.65,.79,1.025),vec3(1.03,.98,.91),solar),alpine);
           }
         #endif
+        float horizon=1.;
+        #if defined(WORLD_FLIGHT) && defined(USE_FOG)
+          // Fade into the very same sky already drawn by the simulator.
+          // An axis-aligned tile boundary must never become the horizon.
+          float range = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
+          horizon = 1.-smoothstep(.42*range,.92*range,length(vLocalGround));
+        #endif
         if(uNight>.5){
-          gl_FragColor=vec4(nightGround(rgb,uv,offset,dist),1.);
+          gl_FragColor=vec4(nightGround(rgb,uv,offset,dist),horizon);
           #include <colorspace_fragment>
           return;
         }
@@ -428,13 +435,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
           rgb=mix(rgb,mix(vec3(.277,.336,.407),wetLand,transmit),uShowers);
         }
         #endif
-        gl_FragColor = vec4(rgb,1.);
-        #if defined(WORLD_FLIGHT) && defined(USE_FOG)
-          // Fade into the very same sky already drawn by the simulator.
-          // An axis-aligned tile boundary must never become the horizon.
-          float range = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
-          gl_FragColor.a = 1.-smoothstep(.42*range,.92*range,length(vLocalGround));
-        #endif
+        gl_FragColor = vec4(rgb,horizon);
         #ifdef USE_FOG
           #include <tonemapping_fragment>
         #endif

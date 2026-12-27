@@ -45,7 +45,7 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
   }
 
   return async function atlas(tile, signal) {
-    if (tile?.n !== 1 || signal?.aborted || !globalThis.OffscreenCanvas || !Number.isInteger(tile.x) ||
+    if (tile?.n !== 1 || (tile.wholePage && !packed) || signal?.aborted || !globalThis.OffscreenCanvas || !Number.isInteger(tile.x) ||
         !Number.isInteger(tile.y) || tile.y < 0 || tile.y >= 180) return null;
     const x = ((tile.x%360)+360)%360, y = tile.y;
     const key = Math.floor(x/span)+'-'+Math.floor(y/span);
@@ -76,12 +76,14 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
     // in the filter, clipping it off the canvas on all four sides.
     ctx ??= new OffscreenCanvas(side, side).getContext('2d', { alpha:false });
     if (!ctx) return null;
-    const ppd = (page.image.width-2)/span, pad = side/ppd;
-    ctx.drawImage(page.image, (x%span)*ppd, (y%span)*ppd, ppd+2, ppd+2,
+    const ppd = (page.image.width-2)/span;
+    const crop=tile.wholePage ? ppd*span : ppd, pad=side/crop;
+    const sx=tile.wholePage ? 0 : (x%span)*ppd, sy=tile.wholePage ? 0 : (y%span)*ppd;
+    ctx.drawImage(page.image, sx, sy, crop+2, crop+2,
       -pad, -pad, side+2*pad, side+2*pad);
     if (page.mask) {
       if (page.mask.width===1) ctx.drawImage(page.mask,0,0,side,side);
-      else ctx.drawImage(page.mask,(x%span)*ppd,(y%span)*ppd,ppd+2,ppd+2,
+      else ctx.drawImage(page.mask,sx,sy,crop+2,crop+2,
         -pad,-pad,side+2*pad,side+2*pad);
     }
     const image = ctx.canvas.transferToImageBitmap();

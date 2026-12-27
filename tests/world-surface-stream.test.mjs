@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { planTiles, streamTiles } from '../src/maps/world/surface-stream.js';
+import { planTiles, planDistant, streamTiles } from '../src/maps/world/surface-stream.js';
 const step = () => new Promise(r => setImmediate(r));
 for (const [lat,lon] of [[0,0],[36.56,29.123],[90,180],[-90,-180],[41.12,-73.23],[-33.94,151.17]]) {
   for (const h of [100,10000,18000]) {
@@ -59,3 +59,13 @@ assert.deepEqual(releases.sort(),[0,1,2,3,4,5]);
 assert.equal(switching.stats.crossings,0);
 switching.dispose();
 console.log('PASS global cells, poles, wrap, request cap, cancellation, one upload/frame, disposal');
+
+for(const lon of [-180,-179.2,-177.5,-.01,1,2.55,179.8,180])for(const lat of [90,76.34,0,-45.5,-90]){
+  const pages=planDistant({lon,lat});
+  assert.ok(pages.length<=4);
+  assert.equal(new Set(pages.map(t=>t.slot)).size,pages.length);
+  assert.ok(pages.every(t=>t.slot>=27 && t.slot<31 && t.x>=0 && t.x<72 && t.y>=0 && t.y<36));
+  for(const t of planTiles({lon,lat},18000))
+    assert.ok(pages.some(p=>p.x===Math.floor(t.x/5)&&p.y===Math.floor(t.y/5)));
+}
+console.log('PASS bounded horizon atlas across poles, page edges and date line');

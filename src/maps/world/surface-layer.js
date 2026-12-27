@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isBlueMarble } from './world-atlas.js';
 import { geoGLSL, geoParts } from './precision.js';
-import { planTiles, streamTiles } from './surface-stream.js';
+import { planTiles, planDistant, streamTiles } from './surface-stream.js';
 
 // The optional local preview serves only this fixed path. Source builds use same-origin tiles.
 const endpoint = () => {
@@ -13,6 +13,9 @@ export const surfaceURL = name => endpoint() + '/surface/' + name;
 export const surfaceShader = geoGLSL + `
 uniform highp sampler2DArray uWorldImages;
 uniform vec3 uWorldCells[27];
+#ifdef WORLD_FLIGHT
+uniform vec3 uDistant[4];
+#endif
 uniform float uLandscape;
 uniform float uMarble[9];
 uniform vec4 uWorldAnchor;
@@ -105,6 +108,20 @@ vec3 terrainColor(vec3 base, vec2 uv, float distanceM, out float coarse) {
     vec2 delta=uv-uGeoLocal;
     float edge=length(delta*vec2(uGeoBasis.x,1.));
     weight=1.-smoothstep(.56,1.,edge/max(.0001,uGeoBasis.x));
+    // Use the full water-masked five-degree image beyond the near crop,
+    // before falling back to the low resolution globe at the horizon.
+    if(weight<1.) {
+      vec2 page=(uGeoWhole+uv)*.2;
+      vec2 key=floor(page);
+      key.x=mod(key.x,72.);
+      int slot=int(mod(key.x,2.))+2*int(mod(key.y,2.));
+      vec3 resident=uDistant[slot];
+      if(resident.z>0. && all(equal(resident.xy,key))) {
+        vec3 albedo=textureLod(uWorldImages,vec3(fract(page),float(27+slot)),0.).rgb;
+        float reach=1.-smoothstep(1.65,2.48,length(delta));
+        base=mix(base,calibrateAtlas(albedo),reach*smoothstep(0.,1.,resident.z));
+      }
+    }
   #endif
   vec3 c = withLevel(base,uv,0,weight,coarse);
   vec3 wide=c;
@@ -119,17 +136,18 @@ vec3 terrainColor(vec3 base, vec2 uv, float distanceM, out float coarse) {
 }
 `;
 
-export function createSurfaceLayer(renderer, shared) {
-  const maps = new THREE.DataArrayTexture(null,512,512,27);
+export function createSurfaceLayer(renderer, shared, game=false) {
+  const distant=game && !!globalThis.irtifaAtlas && !!globalThis.irtifaHasAsset?.('atlas40/0-0');
+  const maps = new THREE.DataArrayTexture(null,512,512,distant?31:27);
   maps.colorSpace = THREE.SRGBColorSpace;
   maps.magFilter = maps.minFilter = THREE.LinearFilter;
   maps.source.dataReady = false;
   maps.needsUpdate = true;
   renderer.initTexture(maps);
-  const cells = Array.from({length:27},()=>new THREE.Vector3(-1,-1,0));
+  const cells = Array.from({length:31},()=>new THREE.Vector3(-1,-1,0));
   const anchor = new THREE.Vector4(), axes = new THREE.Vector4();
   const [whole, local, basis, phase] = Array.from({length:4},()=>new THREE.Vector2());
-  const origins=Array(27);
+  const origins=Array(cells.length);
   const marble = new Float32Array(9);
   shared.uMarble = { value:marble };
   shared.uLandscape = { value:1 };
@@ -138,11 +156,13 @@ export function createSurfaceLayer(renderer, shared) {
   shared.uGeoBasis = { value:basis };
   shared.uGeoPhase = { value:phase };
   shared.uWorldImages = { value:maps };
-  shared.uWorldCells = { value:cells };
+  shared.uWorldCells = { value:cells.slice(0,27) };
+  shared.uDistant = { value:cells.slice(27) };
   shared.uWorldAnchor = { value:anchor };
   shared.uWorldAxes = { value:axes };
   const offset = new THREE.Vector3();
   const stream = streamTiles(async (tile, signal) => {
+    if (tile.wide) return globalThis.irtifaAtlas({n:1,x:tile.x*5+2,y:tile.y*5+2,wholePage:true},signal);
     const id = 'v1/'+tile.key+'.webp';
     const bytes = await globalThis.irtifaSurface?.(id,signal);
     if (!bytes && globalThis.irtifaStage) return tile.n===1 ? globalThis.irtifaAtlas?.(tile,signal) || null : null;
@@ -162,7 +182,7 @@ export function createSurfaceLayer(renderer, shared) {
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
     for (const cell of cells) if (cell.x >= 0 && cell.z < 1) cell.z = Math.min(1,cell.z+dt*1.85);
-  }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('v1/'+t.key+'.webp') : null);
+  }, globalThis.irtifaHasAsset ? t=>t.wide||globalThis.irtifaHasAsset('v1/'+t.key+'.webp') : null);
   let age=1, lastLon, lastLat;
   let live;
   function update(p, dt, x=0, z=0, projection=null, origin=p) {
@@ -175,7 +195,12 @@ export function createSurfaceLayer(renderer, shared) {
     if (age >= .18 || Math.abs(p.lon-lastLon)>.025 || Math.abs(p.lat-lastLat)>.025) {
       const dx = ((p.lon-lastLon+540)%360)-180 || 0;
       const clearance=p.altitudeM-Math.max(0,(stream.stats.meanHeight||0)-600);
-      stream.plan(planTiles(p,clearance,dx,(lastLat-p.lat)||0));
+      const plan=planTiles(p,clearance,dx,(lastLat-p.lat)||0);
+      if(distant && p.altitudeM>1500) {
+        plan.push(...planDistant(p));
+        plan.sort((a,b)=>a.score-b.score);
+      }
+      stream.plan(plan);
       lastLon=p.lon; lastLat=p.lat; age=0;
     }
     stream.tick(dt);

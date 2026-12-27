@@ -111,3 +111,18 @@ export function streamTiles(read, install, progress, local=null) {
   }
   return { plan, tick, reset, dispose, stats };
 }
+
+// Four extra slices of the existing array cover the nearest 2x2 *pages*.
+// The closest 3x3 one-degree cells are always a subset of these four pages.
+export function planDistant({lon,lat}) {
+  const u=(lon+180)/5,v=(90-lat)/5;
+  const left=Math.floor(u-.5),north=Math.floor(v-.5);
+  const pages=[];
+  for(let i=left;i<=left+1;i++) for(let y=north;y<=north+1;y++) {
+    if(y<0 || y>=36)continue;
+    const x=mod(i,72);
+    pages.push({x,y,key:'horizon/'+x+'/'+y,wide:true,slot:27+x%2+2*(y%2),
+      score:3+Math.hypot(i+.5-u,y+.5-v)});
+  }
+  return pages;
+}
