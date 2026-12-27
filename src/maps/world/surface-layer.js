@@ -22,7 +22,18 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
   int i = start + int(mod(tile.x,3.)) + 3 * int(mod(tile.y,3.));
   vec3 rec = uWorldCells[i];
   if (weight <= 0. || rec.z <= 0. || any(notEqual(rec.xy, tile))) return rgb;
-  return mix(rgb, textureLod(uWorldImages,vec3(fract(uv),float(i)),0.).rgb, weight*smoothstep(0.,1.,rec.z));
+  vec2 f = fract(uv);
+  vec2 near = min(f,1.-f);
+  // Feather only at a missing neighbour, never stripe a fully resident boundary.
+  if (min(near.x,near.y)<.045) {
+    vec2 shift = near.x < near.y ? vec2(sign(f.x-.5),0.) : vec2(0.,sign(f.y-.5));
+    vec2 next = tile + shift;
+    next.x = mod(next.x,start==0 ? 360. : start==9 ? 1440. : 7200.);
+    vec3 other = uWorldCells[start + int(mod(next.x,3.)) + 3 * int(mod(next.y,3.))];
+    float adj = all(equal(next,other.xy)) ? other.z : 0.;
+    weight *= mix(smoothstep(.0,.045,min(near.x,near.y)),1.,adj);
+  }
+  return mix(rgb, textureLod(uWorldImages,vec3(f,float(i)),0.).rgb, weight*smoothstep(0.,1.,rec.z));
 }
 vec3 terrainColor(vec3 base, vec2 uv, float distanceM) {
   vec3 c = withLevel(base,uv,0,1.);

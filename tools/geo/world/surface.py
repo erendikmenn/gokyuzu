@@ -4,6 +4,7 @@ https://registry.opendata.aws/esa-worldcover-vito-composites/
 Natural Earth shaded relief and water (public domain) is the always-resident overview.
 """
 import argparse
+import gzip
 import re
 import threading
 import time
@@ -71,7 +72,33 @@ def color(bands):
     return np.clip(rgb*(1-water)+sea*water, 7, 242).astype('uint8')
 
 
+def elevation(x, y, path):
+    """One degree in half floats, north to south. GLO-90 is absent on open ocean."""
+    lat, lon = 89-y, x-180
+    name = (f'Copernicus_DSM_COG_30_{"N" if lat >= 0 else "S"}{abs(lat):02d}_00_'
+            f'{"E" if lon >= 0 else "W"}{abs(lon):03d}_00_DEM')
+    url = f'https://copernicus-dem-90m.s3.amazonaws.com/{name}/{name}.tif'
+    if missing.get(url, 0) > time.monotonic():
+        return None
+    try:
+        with rio.Env(session=DummySession(), GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
+                     CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_TIMEOUT='25',
+                     GDAL_HTTP_CONNECTTIMEOUT='6'), rio.open(url) as f:
+            data = f.read(1, out_shape=(1200, 1200), resampling=rio.enums.Resampling.bilinear)
+    except rio.errors.RasterioIOError as exc:
+        missing[url] = time.monotonic() + (3600 if '404' in str(exc) else 20)
+        return None
+    values = np.clip(np.nan_to_num(data), -450, 8900).astype('<f2')
+    path.parent.mkdir(exist_ok=True, parents=True)
+    tmp = path.with_suffix('.part')
+    tmp.write_bytes(gzip.compress(values.tobytes(), compresslevel=2, mtime=0))
+    tmp.replace(path)
+    return path
+
+
 def bake(n, x, y, path):
+    if n == 0:
+        return elevation(x, y, path)
     # Integer subdivisions inside each one-degree COG. A request never crosses TIFF boundaries.
     ix, col = divmod(x, n)
     iy, row = divmod(y, n)
@@ -101,7 +128,7 @@ def bake(n, x, y, path):
 
 
 def trim():
-    files = sorted(CACHE.glob('*.webp'), key=lambda p: p.stat().st_mtime)
+    files = sorted([*CACHE.glob('*.webp'), *CACHE.glob('*.gz')], key=lambda p: p.stat().st_mtime)
     total = sum(p.stat().st_size for p in files)
     for p in files:
         if total <= MAX:
@@ -111,9 +138,10 @@ def trim():
 
 
 def fetch(n, x, y):
-    if n not in SCALE or not (0 <= x < 360*n and 0 <= y < 180*n):
+    grid = n or 1
+    if n not in (0, *SCALE) or not (0 <= x < 360*grid and 0 <= y < 180*grid):
         raise ValueError('invalid tile')
-    path = CACHE/f'{n}-{x}-{y}.webp'
+    path = CACHE/(f'{n}-{x}-{y}.webp' if n else f'dem-{x}-{y}.gz')
     if path.exists():
         return path
     with lock:
@@ -142,8 +170,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         url = self.path.partition('?')[0]
         tile = re.fullmatch(r'/surface/v1/(1|4|20)/(\d{1,4})/(\d{1,4})\.webp', url)
+        dem = re.fullmatch(r'/surface/v1/dem/(\d{1,3})/(\d{1,3})\.gz', url)
         try:
-            if tile:
+            if dem:
+                file = fetch(0, *map(int, dem.groups()))
+            elif tile:
                 file = fetch(*map(int, tile.groups()))
             elif url == '/surface/earth.webp':
                 file = ROOT/'earth.webp'
@@ -161,8 +192,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
         self.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
-        self.send_header('Content-Type', 'image/webp' if tile or url.endswith('.webp') else 'text/html; charset=utf-8')
-        self.send_header('Cache-Control', 'public, max-age=86400' if data and tile else 'no-cache')
+        self.send_header('Content-Type', 'application/octet-stream' if dem else 'image/webp' if tile or url.endswith('.webp') else 'text/html; charset=utf-8')
+        self.send_header('Cache-Control', 'public, max-age=86400' if data and (tile or dem) else 'no-cache')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         try:

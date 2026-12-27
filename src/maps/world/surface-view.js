@@ -1,4 +1,5 @@
 // Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
+import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
 import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.js';
 
@@ -8,9 +9,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   earth.colorSpace = THREE.SRGBColorSpace;
   earth.wrapS = THREE.RepeatWrapping;
   uniforms.uEarth = { value:earth };
+  const mountain = !origin && relief(renderer,uniforms);
   const mat = new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: `
+    vertexShader: mountain ? reliefVertex : `
       varying vec3 vWorld;
       void main() {
         vWorld = (modelMatrix * vec4(position,1.)).xyz;
@@ -34,6 +36,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         rgb = mix(vec3(.018,.074,.125),rgb*.55,smoothstep(.0,.1,length(rgb)));
         float dist = length(cameraPosition-vWorld);
         rgb = terrainColor(rgb,uv,dist);
+        vec3 normal = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+        float shade = dot(normal,normalize(vec3(-.64,.78,.15)));
+        rgb *= clamp(.60+.54*shade,.40,1.20);
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(300.,85000.,dist);
         gl_FragColor = vec4(mix(rgb, fog, a),1.);
@@ -41,19 +46,21 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       }`,
     toneMapped:false,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000).rotateX(-Math.PI/2),mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000,mountain?288:1,mountain?288:1).rotateX(-Math.PI/2),mat);
   mesh.position.y = elevation - .35;
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   scene.add(mesh);
   function update(point,dt) {
     stream.update(point, dt);
+    if (mountain) mountain.update(point,dt);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
   return { update, stats:stream.stats, dispose(){
+    if (mountain) mountain.dispose();
     scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); stream.dispose(); earth.dispose();
   } };
 }
