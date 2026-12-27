@@ -35,7 +35,7 @@ export function addAirfield(scene, runway) {
       '#include <roughnessmap_fragment>\n diffuseColor.rgb *= .58 + .42 * texelRoughness.g;');
   };
   const meadow = new THREE.Mesh(new THREE.PlaneGeometry(48000,48000).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x898858, map: grain(256, 99, 156, 460, 460) }));
+    new THREE.MeshStandardMaterial({ color: 0x878054, map: grain(256, 99, 156, 460, 460) }));
   meadow.position.y = -.06;
   meadow.receiveShadow = true;
   scene.add(meadow);
@@ -99,15 +99,15 @@ export function addAirfield(scene, runway) {
   for (let l=0;l<3;l++) {
     const points=[];
     for (let i=0;i<448;i++) {
-      const a=i*2*Math.PI/448, r=3900+2350*l+370*rand();
-      const h=(.48+.23*Math.sin(a*9+l)+.13*Math.sin(a*25+3*l)+.16*rand())*(355+l*295);
+      const a=i*2*Math.PI/448, r=4370+1850*l+60*rand();
+      const h=(.45+.22*Math.sin(a*9+l)+.105*Math.sin(a*25+3*l)+.05*Math.cos(a*57)+.052*rand())*(245+l*245);
       points.push([Math.cos(a)*r, h*Math.min(1,Math.abs(Math.cos(a))*3.5), Math.sin(a)*r-1800]);
     }
     const shade = new THREE.Color([0x697c71,0x6b7f85,0x7b8d9c][l]);
     points.forEach((p,i)=>{
       const q=points[(i+1)%points.length];
       const a=[p[0]*.73,-40,(p[2]+1800)*.73-1800], b=[q[0]*.73,-40,(q[2]+1800)*.73-1800];
-      const tint=shade.clone().multiplyScalar(.75+.25*rand());
+      const tint=shade.clone().multiplyScalar(.88+.085*rand());
       for (const v of [a,p,q,a,q,b]) {pos.push(...v); colors.push(tint.r,tint.g,tint.b);}
     });
   }
