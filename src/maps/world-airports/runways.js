@@ -1,0 +1,58 @@
+// Advisory game checks and an optional geographic start for a WORLD consumer. No map or terrain dependencies.
+import { RAD, advance, bearing, distanceM, validPoint } from './geo.js';
+
+// Match tr-fields.js without loading the Türkiye start and sight tables.
+const NEED = { airliner: 2300, fighter: 1800 };
+const PAVED = /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i;
+const positive = n => Number.isFinite(n) && n > 0;
+
+function assess(r, need, span) {
+  if (!validPoint(r?.a) || !validPoint(r.b) || !['precise', 'estimated'].includes(r.geometry)) return null;
+  const warnings = [];
+  const length = Math.min(distanceM(r.a, r.b), r.lengthM);
+  if (!positive(r.lengthM) || !positive(length)) return null;
+  // Check the actual space between the ends too. A rounded published length can exceed the mapped strip.
+  const short = length < need;
+  if (short) warnings.push(`Pist kısa. Bu uçak için en az ${need} m gerekiyor.`);
+  if (!positive(r.widthM)) warnings.push('Pist genişliği bilinmiyor.');
+  else if (positive(span) && r.widthM < span) warnings.push('Pist, uçağın kanat açıklığından dar.');
+  if (!PAVED.test(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
+  if (r.geometry === 'estimated') warnings.push('Pist uçlarından biri tahmini.');
+  if (r.lengthSource === 'endpoints') warnings.push('Pist uzunluğu uçlardan hesaplandı.');
+  return { runway: r, length, warnings, status: short ? 'short' : warnings.length ? 'warning' : 'ok' };
+}
+
+/** Accept a category, aircraft spec or registry entry. Check each strip independently before selecting one. */
+export function runwaySuitability(airport, airframe) {
+  const spec = airframe?.spec || airframe;
+  const category = typeof spec === 'string' ? spec : spec?.category;
+  const warnings = [], result = { status: 'unknown', runway: null, warnings };
+  if (!Number.isFinite(airport?.elevationM)) warnings.push('Meydan yüksekliği bilinmiyor.');
+  if (category === 'helicopter') return { ...result, status: 'not-required' };
+  if (!Object.hasOwn(NEED, category)) {
+    warnings.push('Bu uçak için gereken pist uzunluğu bilinmiyor.');
+    return result;
+  }
+  const rank = { ok: 0, warning: 1, short: 2 };
+  const options = (airport?.runways || []).map(r => assess(r, NEED[category], spec.span)).filter(Boolean);
+  options.sort((a, b) => rank[a.status] - rank[b.status] || a.warnings.length - b.warnings.length || b.length - a.length);
+  const best = options[0];
+  if (!best) {
+    warnings.push(airport?.unlocated?.length ? 'Pist uçlarının konumu belirsiz.' : 'Kayıtlı kara pisti yok.');
+    return result;
+  }
+  warnings.push(...best.warnings);
+  const status = best.status === 'ok' && warnings.length ? 'warning' : best.status;
+  return { status, runway: best.runway, warnings };
+}
+
+/** Start 55 m in, as at the Türkiye fields. Leave ground height and local axes to the caller. */
+export function runwayStart(airport, airframe, end = 'a') {
+  if (end !== 'a' && end !== 'b') throw new RangeError('Invalid runway end');
+  const { runway, status } = runwaySuitability(airport, airframe);
+  if (status !== 'ok') return null;
+  const from = runway[end], to = runway[end === 'a' ? 'b' : 'a'];
+  const pos = advance(from, bearing(from, to), 55);
+  return { ...pos, airportId: airport.id, runwayId: runway.id, endIdent: runway[end + 'Ident'],
+    elevationM: airport.elevationM, headingDeg: (bearing(pos, to) / RAD + 360) % 360 };
+}

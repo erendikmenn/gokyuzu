@@ -1,14 +1,7 @@
 // Opt-in reader for tools/geo/world/build.py. No registry hooks, background work or data until the first query.
-const RAD = Math.PI / 180, R = 6371008.8;
-const validPoint = p => Number.isFinite(p?.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lon) && Math.abs(p.lon) <= 180;
-const deltaLon = (a, b) => (a - b + 540) % 360 - 180;
-
-export function distanceM(a, b) {
-  if (Math.abs(a.lat) === 90 || Math.abs(b.lat) === 90) return Math.abs(a.lat - b.lat) * RAD * R;
-  const dy = (b.lat - a.lat) * RAD, dx = deltaLon(b.lon, a.lon) * RAD;
-  const h = Math.sin(dy / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dx / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(Math.min(1, h)));
-}
+import { RAD, R, validPoint, deltaLon, distanceM } from './geo.js';
+export { distanceM };
+export { runwaySuitability, runwayStart } from './runways.js';
 
 // Bounding box of a spherical cap. At a pole all longitudes meet. Test tile centres modulo 360 at the date line.
 function nearbyTiles(index, point, radiusM, country) {
