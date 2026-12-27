@@ -1,7 +1,7 @@
 import spec from '../../aircraft/a350/spec.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
 import { DEG, lerp, smoothstep } from '../../flight/fixedwing-util.js';
-import { advance as project, validPoint } from '../world-airports/geo.js';
+import { advance as project, bearing, distanceM, validPoint } from '../world-airports/geo.js';
 import { createArrival } from './arrival.js';
 import { createDeparture, CRUISE_M, INBOUND_M } from './departure.js';
 import { greatCircle, localFrame } from './geo.js';
@@ -48,7 +48,13 @@ function runway(strip, final) {
 }
 
 function plan(start, verticalSpeed, destination) {
-  const climb = createDeparture(start, verticalSpeed, destination.origin);
+  // On short sectors a direct climb can cross the arrival threshold at
+  // cruise speed. Turn toward a lateral departure fix before vectoring in.
+  const near = distanceM(start,destination.origin)<48000;
+  const heading = start.headingDeg*DEG;
+  const side = Math.sin(bearing(start,destination.origin)-heading)>0 ? -1 : 1;
+  const target = near ? project(start,heading+side*1.16,68000) : destination.origin;
+  const climb = createDeparture(start, verticalSpeed, target);
   const arrival = createArrival(climb.cruise(climb.cruiseM), destination);
   return arrival && { climb, arrival, airborneM: climb.climbM + climb.cruiseM + arrival.distanceM };
 }
@@ -63,7 +69,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   const departure = mode === 'full' ? chooseStrip(from, spec) : null;
   if (departure && !departure.strip) return { error: 'Kalkış pisti uygun değil. ' + departure.reason };
   const reverse = greatCircle(destination.origin, departure?.strip.origin ?? from);
-  if (reverse.distanceM < (departure ? 50000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
+  if (reverse.distanceM < (departure ? 12000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
 
   const state = { phase: '', point: null, arrived: false, result: '', touchdown: null,
     strip: null, physical: null, distanceM: 0, remainingM: 0, step, snapshot };

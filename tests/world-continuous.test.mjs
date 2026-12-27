@@ -158,6 +158,6 @@ if (process.argv.includes('--snapshot')) {
     loadJSON: async path => JSON.parse(await readFile(path, 'utf8')) });
   const get = async code => (await searchAirports(code, db))[0];
   const ist = await get('LTFM');
-  for (const code of ['LTAC', 'KJFK', 'LTFJ']) fly([ist, await get(code)], 'full', code === 'LTFJ');
+  for (const code of ['LTAC', 'KJFK', 'LTFJ', 'LTBA']) fly([ist, await get(code)], 'full', code === 'LTFJ' || code === 'LTBA');
   fly([ist, await get('LTAC')], 'arrival');
 }
