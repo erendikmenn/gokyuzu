@@ -53,6 +53,23 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_partial_window_cannot_erase_the_last_good_history(self):
+        rows = [line(1, 'start', ac='a350'), line(2, 'end', 40, ac='a350', real=40, sim=80, km=12)]
+        d = load(rows)
+        self.assertEqual(d.legs[0]['ac'], 'a350')
+        _, state = R.feed_snapshot(d, NOW)
+        prior = json.loads(json.dumps(state))
+        p, kept = R.feed_snapshot(load([line(9, 'start', 100)]), NOW, state)
+        self.assertTrue(p['stale'])
+        self.assertEqual(json.loads(json.dumps(kept)), prior)
+        again, fresh = R.feed_snapshot(load(rows + [line(3,'start',100,leg=2)]), NOW, state)
+        self.assertFalse(again['stale'])
+        self.assertEqual(tables(again)['leg_summary'][0][0], 2)
+        rec = fresh['days'][DAY.isoformat()]
+        rec['final'] = True
+        _, replay = R.feed_snapshot(load(rows + [line(4,'start',-10,leg=3),line(3,'start',100,leg=2)]), NOW, fresh)
+        self.assertIs(replay['days'][DAY.isoformat()], rec)
+
     def test_page_sequence_before_leg_and_independent_maxima(self):
         rate = line(1, 'rate', 3, rate=4)
         d = load([line(4, 'end', 65, outcome='landed', real=64, sim=250, km=8.7),

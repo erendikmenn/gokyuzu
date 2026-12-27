@@ -59,8 +59,8 @@ import deploy_config  # noqa: E402   (the log bucket is read only when syncing)
 CONFIG = Path.home() / '.config' / 'gokyuzu'
 SESSION_GAP = dt.timedelta(minutes=15)   # asset requests further apart than this start a new (approximate) session
 AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M',
-            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020'}
-MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
+            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020', 'a350': 'A350-900'}
+MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul', 'tr': 'Türkiye', 'world': 'Dünya'}   # telemetry `mp` (absent = San Francisco)
 
 
 def known_ac(a):
@@ -1762,8 +1762,10 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
     blocked = Counter()
     hours = defaultdict(lambda: {'vis': set(), 'phone': set(), 'iab': set(), 'bytes': 0})   # --hourly: Türkiye hour -> requests
     first_seen = {}                      # visitor -> first request in the window
+    coverage = Counter()
     last_at = None                       # newest log line read
     for row in read_logs(folder, since):
+        coverage[int(row['at'].timestamp()) // 3600] += 1
         if last_at is None or row['at'] > last_at:
             last_at = row['at']
         ua = unquote(row.get('cs(User-Agent)', '-'))
@@ -1905,7 +1907,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
     real = [s for s in sessions if not visitors[s['vid']]['who']]
     return SimpleNamespace(beacons=beacons, legs=flight_legs(leg_pages), requests=requests, visitors=visitors, days_seen=days_seen, api=api,
                            api_day=api_day, api_time=api_time, api_own=api_own, blocked=blocked, hours=hours,
-                           first_seen=first_seen, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
+                           first_seen=first_seen, coverage=coverage, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
 
 
 # ── Performance fields (src/core/perf-telemetry.js, CONTRACTS-SF.md §11 "Performance fields") ─────────────────────────
@@ -3449,7 +3451,34 @@ def feed_snapshot(d, now, state=None):
     skip = set()   # page sessions that began on one of the 3 stored days before the logs read (their start day counts)
     for i in range(1, 4):
         skip.update(stored.get((days[0] - dt.timedelta(days=i)).isoformat(), {}).get('sids', ()) if days else ())
-    for day, r in day_records(d, days, skip).items():
+    # Access logs for the same hour are append-only. A fresh single line must
+    # not authorize replacing earlier days with a partial download. Compare
+    # the entire window before mutating any day, including midnight crossings.
+    records = day_records(d, days, skip)
+    for day, r in records.items():
+        previous = stored.get(day)
+        if previous and previous.get('final'):
+            continue
+        first = int(day_start(dt.date.fromisoformat(day)).timestamp()) // 3600
+        if hasattr(d, 'coverage'):
+            r['coverage'] = [d.coverage.get(first + i, 0) for i in range(24)]
+        if not previous:
+            continue
+        missing = any(a < b for a, b in zip(r.get('coverage', ()), previous.get('coverage', ())))
+        old_counts, counts = previous['c'], r['c']
+        # A legacy state has no hourly counters. Also catch lost gameplay
+        # requests masked by unrelated traffic in the same hour.
+        fewer = any(counts.get(k, 0) < old_counts.get(k, 0) for k in ('fl', 'act'))
+        old_legs = old_counts.get('legs', {}).get('total', {})
+        legs = counts.get('legs', {}).get('total', {})
+        fewer |= any(legs.get(k, 0) < old_legs.get(k, 0) for k in ('flights', 'real', 'sim'))
+        if missing or fewer:
+            payload = build_payload(stored, now, last_at=d.last_at)
+            mark_stale(payload, 'Eksik günlükler nedeniyle son doğrulanmış uçuş toplamları korundu.')
+            return payload, state
+    for day, r in records.items():
+        if stored.get(day, {}).get('final'):
+            continue
         r['final'] = now >= day_start(dt.date.fromisoformat(day)) + FEED_FINAL
         r['at'] = now.isoformat(timespec='seconds')
         stored[day] = r
