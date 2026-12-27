@@ -2,6 +2,38 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
+async function inspectDeck() {
+  const { Raycaster, Vector3 } = await import('three');
+  const { object, screens, eye } = __a350.rig;
+  object.updateMatrixWorld(true);
+  const cabin = object.getObjectByName('interior');
+  const origin = object.localToWorld(eye.pilot.clone());
+  const ray = new Raycaster(), hidden = [], pages = [];
+  const large = [];
+  for (const seat of [eye.pilot, eye.copilot]) {
+    ray.set(object.localToWorld(seat.clone()), new Vector3(0, -.07, -1).transformDirection(object.matrixWorld));
+    if (ray.intersectObject(cabin, true).length) hidden.push('runway');
+  }
+  for (const [name, mesh] of Object.entries(screens)) {
+    const { map } = mesh.material;
+    if (map?.isCanvasTexture && mesh.geometry.attributes.uv) pages.push(map.name);
+    if (map.image.width !== 1200 || map.image.height !== 750) continue;
+    large.push(name);
+    const pos = mesh.geometry.attributes.position;
+    const center = new Vector3();
+    for (let i = 0; i < pos.count; i++) center.add(new Vector3().fromBufferAttribute(pos, i));
+    center.divideScalar(pos.count);
+    // Look through the pilot's eye, including the upper mode strip below the brow.
+    for (let i = 0; i < pos.count; i++) {
+      const p = new Vector3().fromBufferAttribute(pos, i).lerp(center, .08);
+      ray.set(origin, mesh.localToWorld(p).sub(origin).normalize());
+      const hit = ray.intersectObject(cabin, true)[0]?.object;
+      if (hit !== mesh) hidden.push([name, i, hit?.name]);
+    }
+  }
+  return { visible: cabin.parent.visible, hidden, large: large.sort(), pages: pages.sort() };
+}
+
 const base = 'http://127.0.0.1:5832/';
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--mute-audio', '--disable-background-networking', '--enable-unsafe-swiftshader'] });
@@ -55,37 +87,7 @@ try {
       assert.equal(await page.evaluate(() => __a350.rig.cockpitReady), false);
       await page.keyboard.press('t');
       await page.waitForFunction(() => __a350.rig.cockpitReady);
-      const deck = await page.evaluate(async () => {
-        const { Raycaster, Vector3 } = await import('three');
-        const { object, screens, eye } = __a350.rig;
-        object.updateMatrixWorld(true);
-        const cabin = object.getObjectByName('interior');
-        const origin = object.localToWorld(eye.pilot.clone());
-        const ray = new Raycaster(), hidden = [], pages = [];
-        const large = [];
-        for (const seat of [eye.pilot, eye.copilot]) {
-          ray.set(object.localToWorld(seat.clone()), new Vector3(0, -.07, -1).transformDirection(object.matrixWorld));
-          if (ray.intersectObject(cabin, true).length) hidden.push('runway');
-        }
-        for (const [name, mesh] of Object.entries(screens)) {
-          const { map } = mesh.material;
-          if (map?.isCanvasTexture && mesh.geometry.attributes.uv) pages.push(map.name);
-          if (map.image.width !== 1200 || map.image.height !== 750) continue;
-          large.push(name);
-          const pos = mesh.geometry.attributes.position;
-          const center = new Vector3();
-          for (let i = 0; i < pos.count; i++) center.add(new Vector3().fromBufferAttribute(pos, i));
-          center.divideScalar(pos.count);
-          // Look through the pilot's eye, including the upper mode strip below the brow.
-          for (let i = 0; i < pos.count; i++) {
-            const p = new Vector3().fromBufferAttribute(pos, i).lerp(center, .08);
-            ray.set(origin, mesh.localToWorld(p).sub(origin).normalize());
-            const hit = ray.intersectObject(cabin, true)[0]?.object;
-            if (hit !== mesh) hidden.push([name, i, hit?.name]);
-          }
-        }
-        return { visible: cabin.parent.visible, hidden, large: large.sort(), pages: pages.sort() };
-      });
+      const deck = await page.evaluate(inspectDeck);
       assert.equal(modules.size, 2);
       assert.deepEqual(deck, { visible: true, hidden: [],
         large: ['screen_ecam', 'screen_efis_capt', 'screen_efis_fo', 'screen_mfd', 'screen_ois_capt', 'screen_ois_fo'],
@@ -130,6 +132,11 @@ try {
       await page.keyboard.press('t');
       assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('interior').parent.visible), false);
       assert.equal(await page.evaluate(() => __a350.renderer.getPixelRatio()), 1);
+      const versions = () => page.evaluate(() => Object.fromEntries(Object.entries(__a350.rig.screens).map(([k, m]) => [k, m.material.map.version])));
+      const stopped = await versions();
+      const frame = await page.evaluate(() => __a350.renderer.info.render.frame);
+      await page.waitForFunction((n) => __a350.renderer.info.render.frame > n + 2, frame);
+      assert.deepEqual(await versions(), stopped, 'hidden displays must stop uploading');
       await page.keyboard.press('p');
       const altitude = await page.evaluate(() => __a350.flight.altitude);
       assert.ok(altitude > 400);
@@ -139,12 +146,15 @@ try {
       await page.waitForFunction(() => __a350.flight.onGround && __a350.flight.parkingBrake);
       await page.keyboard.press('t');
       await page.waitForFunction(() => __a350.rig.object.getObjectByName('park_brake').rotation.y === 0);
+      const parked = await versions();
       await page.keyboard.press('0');
       await page.waitForFunction(() => {
         const part = (name) => __a350.rig.object.getObjectByName(name);
         return part('park_brake').rotation.y > 1 && part('throttle_L').rotation.x < -.5
           && part('throttle_R').rotation.x < -.5;
       });
+      await page.waitForFunction((v) => __a350.rig.screens.screen_ecam.material.map.version > v, parked.screen_ecam);
+      assert.deepEqual((await page.evaluate(inspectDeck)).hidden, [], 'TOGA sight lines');
     }
     assert.deepEqual(errors, []);
     console.log('PASS Chrome', variant, 'decoded XYZ', xyz.map((n) => n.toFixed(3)).join(' × '));
