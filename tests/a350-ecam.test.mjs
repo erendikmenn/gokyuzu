@@ -3,9 +3,9 @@ import { createFlightState, readFlight } from '../src/avionics/core.js';
 import { pages } from '../src/aircraft/a350/displays.js';
 import { amber, green } from '../src/aircraft/a350/efis.js';
 
-function render(engines) {
+function render(engines, flight = {}) {
   const state = createFlightState();
-  readFlight(state, { engines }, null, .03);
+  readFlight(state, { engines, ...flight }, null, .03);
   const labels = new Map(), sweeps = [];
   const ctx = new Proxy({
     fillText(s) { labels.set(s, this.fillStyle); },
@@ -28,3 +28,15 @@ assert.equal(fire.labels.get('103.0'), amber);
 assert.equal(fire.sweeps[0], Math.PI);
 assert.equal(fire.labels.has('ENG 2 OUT'), false);
 console.log('PASS A350 independent N1 arcs, out/fire indications and engine units');
+
+const moving = render([engine, engine], {
+  gear: .38, gearHandleDown: true, brakes: .46, fuel: 3900,
+  spec: { mass: { fuelCapacity: 108330 } }, warnings: { engineFire: true },
+});
+for (const text of ['38%', 'TRANSIT', 'FUEL LOW', '3900', 'ENG FIRE']) assert.equal(moving.labels.get(text), amber, text);
+for (const text of ['BRAKE 46%', '4320']) assert.equal(moving.labels.get(text), green, text);
+assert.ok(moving.labels.has('DN'));
+const unsafe = render([engine, engine], { gear: 1, warnings: { gearUnsafe: true } });
+assert.equal(unsafe.labels.get('DOWN'), amber);
+assert.equal(unsafe.labels.get('L/G'), amber);
+console.log('PASS A350 gear travel vs lever position, brake demand and low fuel');

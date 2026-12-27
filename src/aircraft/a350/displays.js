@@ -39,17 +39,33 @@ function gauge(g, x, engine, number) {
 
 function wheels(g, s) {
   label(g, 'WHEEL', 300, 398, 30);
-  const lock = s.gearTransit ? amber : s.gearDown ? green : grey;
+  const lock = s.gearTransit || s.warn.gearUnsafe ? amber : s.gearDown ? green : grey;
+  label(g, 'L/G LEVER', 127, 434, 23, cyan);
+  label(g, s.gearHandleDown ? 'DN' : 'UP', 127, 474, 31);
+  label(g, 'EXTENSION', 473, 434, 23, cyan);
+  label(g, Math.round(s.gear * 100) + '%', 473, 474, 31, lock);
+  rule(g, 139, 514, 461, 514);
+  rule(g, 300, 475, 300, 514);
   for (const [x, y] of [[300, 451], [139, 560], [461, 560]]) {
+    if (x !== 300) rule(g, x, 514, x, y - 26);
     stroke(g, lock, 6);
     poly(g, [x - 32, y - 26, x + 32, y - 26, x, y + 23]);
     g.stroke();
     const n = x === 300 ? 1 : 3;
-    for (const d of [-1, 1]) for (let j = 0; j < n; j++) {
-      g.strokeRect(x + 26 * d - 8, y + 38 + j * 28, 16, 20);
+    rule(g, x, y + 23, x, y + 48 + (n - 1) * 28, grey, 4);
+    for (let j = 0; j < n; j++) {
+      const axle = y + 48 + j * 28;
+      rule(g, x - 18, axle, x + 18, axle, grey, 4);
+      stroke(g, lock, 4);
+      for (const d of [-1, 1]) g.strokeRect(x + 26 * d - 8, axle - 10, 16, 20);
     }
   }
   label(g, s.gearTransit ? 'TRANSIT' : s.gearDown ? 'DOWN' : 'UP', 300, 605, 29, lock);
+  for (const d of [-1, 1]) {
+    const x = 300 + d * 104;
+    rule(g, x, 712, x + d * 145, 712, grey, 11);
+    rule(g, x, 712, x + d * 145 * s.brakes, 712, green, 11);
+  }
   label(g, 'BRAKE ' + Math.round(s.brakes * 100) + '%', 300, 721, 27, green);
 }
 
@@ -86,18 +102,27 @@ function ecam(g, s) {
   }
   rule(g, 610, 234, 1190, 234);
   label(g, 'MEMO', 897, 280, 29);
-  const messages = [[s.warn.stall, 'STALL'], [s.warn.overspeed, 'OVERSPEED'], [s.warn.gear || s.warn.gearUnsafe, 'L/G'],
+  const messages = [[s.warn.engineFire, 'ENG FIRE'], [s.warn.stall, 'STALL'], [s.warn.overspeed, 'OVERSPEED'], [s.warn.gear || s.warn.gearUnsafe, 'L/G'],
     [s.warn.engineFail, 'ENG FAIL'], [s.warn.lowFuel, 'FUEL LOW'], [s.parkingBrake, 'PARK BRK', green],
     [s.reverser > .1, 'REV', green], [s.speedbrake > .05, 'SPEED BRK', green], [s.autobrake, 'AUTO BRK ' + s.autobrake, green],
     [s.ap.on, 'AP 1   ' + s.ap.mode, green], [s.gearDown && !s.onGround, 'GEAR DOWN', green]];
-  let y = 334;
-  for (const [active, msg, color] of messages) if (active && y < 641) {
-    label(g, msg, 644, y, 33, color || amber, 'left');
-    y += 44;
+  let y = 324;
+  for (const [active, msg, color] of messages) if (active && y < 580) {
+    label(g, msg, 644, y, 31, color || amber, 'left');
+    y += 36;
   }
-  rule(g, 609, 660, 1191, 660);
-  label(g, 'FOB', 691, 717, 28);
-  label(g, Math.round(s.fuel), 913, 719, 40, green);
+  rule(g, 609, 590, 1191, 590);
+  label(g, 'FF TOTAL', 712, 633, 26);
+  label(g, Math.round(s.engines[0].ff + s.engines[1].ff), 923, 635, 32, green);
+  label(g, 'KG/H', 1114, 633, 25, cyan);
+  const fuelColor = s.warn.lowFuel ? amber : green, capacity = s.spec?.mass?.fuelCapacity;
+  if (capacity > 0) {
+    rule(g, 643, 661, 1157, 661, grey, 9);
+    rule(g, 643, 661, 643 + 514 * Math.min(1, s.fuel / capacity), 661, fuelColor, 9);
+    for (let i = 0; i <= 4; i++) rule(g, 643 + 128.5 * i, 651, 643 + 128.5 * i, 671, white);
+  }
+  label(g, 'FOB', 712, 717, 28);
+  label(g, Math.round(s.fuel), 923, 719, 40, fuelColor);
   label(g, 'KG', 1114, 717, 26, cyan);
 }
 
