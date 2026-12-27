@@ -19,9 +19,12 @@ try {
     assist: false, assistChosen: true, tutorial: false, muted: true, radio: 'off',
   })));
   const url = origin + '/?map=sf&spawn=KSFO-28R&aircraft=a320neo&quality=low&telemetry=0&fdm=' + fdm;
-  await page.goto(url + '&groundOps=1', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__game?.readyAt && __game.landing && __game.ffc && __game.groundOps);
-  assert.equal(await page.evaluate(() => __game.fdm), fdm);
+  const go = async (suffix) => {
+    await page.goto(url + suffix, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForFunction(() => window.__game?.readyAt && __game.landing && __game.ffc, null, { timeout: 45000 });
+    assert.equal(await page.evaluate(() => __game.fdm), fdm);
+  };
+  page.setDefaultTimeout(4000);
 
   // As in flight-endings-smoke: start 6 km out and run the autoland between rendered frames.
   const land = () => page.evaluate(async () => {
@@ -41,13 +44,14 @@ try {
     return f.resets;
   });
   const card = page.getByRole('dialog', { name: 'Uçuş tamamlandı' });
+  const action = (name) => card.getByRole('button', { name, exact: true }).click();
   const apron = page.locator('.gk-apron article');
   const checkControls = async (resets, taxi = false) => {
     assert.deepEqual(await page.evaluate(() => {
       const { view, groundOps, scene, landing, paused, navMap, ffc } = __game;
       const blocked = document.querySelector('.gk-result-open, .gkls-actions, .gkls-card.on, .gkls-card[role="dialog"], .gkh-pause.show');
       return {
-        resets: view.resets, phase: groundOps.active?.phase, ramp: !!scene.getObjectByName('ground-ops'),
+        resets: view.resets, phase: groundOps?.active?.phase, ramp: !!scene.getObjectByName('ground-ops'),
         result: landing.last, blocked: !!(blocked || landing.ending || landing.awaitingResult || paused || navMap.isOpen ||
           ffc.panel.isOpen || ffc.panel.root.hidden || document.activeElement.closest('.gkls, .gk-apron')),
         running: !view.crashed && !view.ditched && view.engines.every((e) => !e.out),
@@ -55,13 +59,35 @@ try {
     }), { resets, phase: taxi ? 'taxi' : undefined, ramp: taxi, result: null, blocked: false, running: true });
     assert.equal(await apron.isVisible(), taxi);
   };
+  // Check both the default (JS) and an explicit opt-out (WASM) before loading any ground code.
+  const ground = [];
+  const watch = (r) => { if (r.url().includes('/src/ground/')) ground.push(r.url()); };
+  page.on('request', watch);
+  await go(fdm === 'js' ? '' : '&groundOps=0');
+  const before = await land();
+  await action('Kapıya ilerle');
+  assert.match(await page.locator('.gkh-toast.show').innerText(), /^Taksiye devam et/);
+  await page.keyboard.press('Enter');
+  assert.ok(await page.evaluate(() => __game.ffc.panel.isOpen && !__game.landing.ending && !__game.paused));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('F8');
+  assert.ok(!await page.evaluate(() => !!__game.groundOps));
+  assert.equal(await page.locator('.gk-apron').count(), 0);
+  await page.keyboard.press('r');
+  await checkControls(before + 1);
+  page.off('request', watch);
+  assert.deepEqual(ground, []);
+  console.log('PASS', fdm, 'manual taxi without ground modules');
+
+  await go('&groundOps=1');
+  await page.waitForFunction(() => __game.groundOps);
   const resets = await land();
   // The shortcut must not reserve a stand behind the result and steal the button's request.
   await page.keyboard.press('F8');
   assert.ok(await page.locator('.gk-apron').isHidden());
   assert.ok(!await page.evaluate(() => !!__game.groundOps.active));
-  await card.getByRole('button', { name: 'Kapıya ilerle' }).click({ timeout: 4000 });
-  await apron.waitFor({ timeout: 4000 });
+  await action('Kapıya ilerle');
+  await apron.waitFor();
   assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
   assert.match(await apron.innerText(), /KSFO · KAPI B7/);
   await checkControls(resets, true);
@@ -88,13 +114,13 @@ try {
     }
     throw Error(JSON.stringify([phase, f.crashReason, ops.active?.guide, document.querySelector('.gk-apron').innerText]));
   }, phase);
-  const next = (name) => apron.getByRole('button', { name }).click({ timeout: 4000 });
+  const next = (name) => apron.getByRole('button', { name }).click();
   const load = () => page.evaluate(() => {
     const f = __game.view;
     return { parked: f.parkingBrake, fuel: f.fuel, zfw: f.mass - f.fuel };
   });
   await page.keyboard.press('2');
-  await page.waitForFunction(() => __game.view.throttle > 0.1, null, { timeout: 4000 });
+  await page.waitForFunction(() => __game.view.throttle > 0.1);
   await advance('taxi');
   await next('Park frenini çek');
   await next('Motorları durdur');
