@@ -10,6 +10,11 @@ try {
   const errors = [];
   page.setDefaultTimeout(10000);
   const fetched = new Set();
+  const modules = new Set();
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/\/a350\/(displays|efis)\.js$/.test(path)) modules.add(path);
+  });
   page.on('request', (r) => { if (r.url().endsWith('.glb') || r.url().includes('.glb?')) fetched.add(new URL(r.url()).pathname.split('/').pop()); });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('draw error')) errors.push(m.text()); });
@@ -23,6 +28,7 @@ try {
   if (process.argv.includes('--wasm')) variants.push('fdm=wasm');
   for (const variant of variants) {
     fetched.clear();
+    modules.clear();
     await page.goto(base + 'src/aircraft/a350/preview.html?mute=1&telemetry=0&' + variant);
     await page.waitForFunction(() => window.__a350?.renderer.info.render.frame > 2, null, { timeout: 12000 });
     const xyz = await page.evaluate(async () => {
@@ -32,6 +38,7 @@ try {
     });
     assert.ok(Math.abs(xyz[0] - 64.75) < .02 && Math.abs(xyz[2] - 66.8) < .02, 'decoded bounds ' + xyz);
     assert.deepEqual([...fetched], [variant === 'lod=1' ? 'a350_lod.glb' : 'a350.glb']);
+    assert.equal(modules.size, 0);
     if (variant !== 'lod=1') {
       await page.keyboard.press('l');
       await page.waitForFunction(() => !__a350.rig.object.getObjectByName('a350_lamps').visible);
@@ -48,12 +55,34 @@ try {
       assert.equal(await page.evaluate(() => __a350.rig.cockpitReady), false);
       await page.keyboard.press('t');
       await page.waitForFunction(() => __a350.rig.cockpitReady);
-      const deck = await page.evaluate(() => {
-        const { object, screens } = __a350.rig;
-        return [object.getObjectByName('interior').parent.visible,
-          Object.values(screens).filter((m) => m.material.map?.isCanvasTexture && m.geometry.attributes.uv).length];
+      const deck = await page.evaluate(async () => {
+        const { Raycaster, Vector3 } = await import('three');
+        const { object, screens, eye } = __a350.rig;
+        object.updateMatrixWorld(true);
+        const cabin = object.getObjectByName('interior');
+        const origin = object.localToWorld(eye.pilot.clone());
+        const ray = new Raycaster(), hidden = [], pages = [];
+        for (const [name, mesh] of Object.entries(screens)) {
+          const { map } = mesh.material;
+          if (map?.isCanvasTexture && mesh.geometry.attributes.uv) pages.push(map.name);
+          if (map.image.width !== 1200 || map.image.height !== 750) continue;
+          const pos = mesh.geometry.attributes.position;
+          const center = new Vector3();
+          for (let i = 0; i < pos.count; i++) center.add(new Vector3().fromBufferAttribute(pos, i));
+          center.divideScalar(pos.count);
+          // Look through the pilot's eye, including the upper mode strip below the brow.
+          for (let i = 0; i < pos.count; i++) {
+            const p = new Vector3().fromBufferAttribute(pos, i).lerp(center, .08);
+            ray.set(origin, mesh.localToWorld(p).sub(origin).normalize());
+            const hit = ray.intersectObject(cabin, true)[0]?.object;
+            if (hit !== mesh) hidden.push([name, i, hit?.name]);
+          }
+        }
+        return { visible: cabin.parent.visible, hidden, pages: pages.sort() };
       });
-      assert.deepEqual(deck, [true, 8]);
+      assert.equal(modules.size, 2);
+      assert.deepEqual(deck, { visible: true, hidden: [],
+        pages: ['capt', 'chart', 'data', 'ecam', 'fcu', 'fo', 'isis', 'mfd'].map((id) => 'a350.' + id) });
       assert.equal(await page.evaluate(() => __a350.camera.fov), 100);
       await page.mouse.move(450, 280);
       await page.mouse.wheel(0, -1500);

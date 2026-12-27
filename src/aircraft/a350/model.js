@@ -8,10 +8,11 @@ import spec from './spec.js';
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
 export const model = {
   url: url(''), lodUrl: url('_lod'), cockpitUrl: url('_cockpit'),
-  // Shared Airbus instrument pages for the first playable deck.
+  // Five across and one on the sloping pedestal, plus standby and guidance.
   displays: {
-    screen_pfd_capt: 'a320.pfd', screen_nd_capt: 'a320.nd', screen_ewd: 'a320.ewd', screen_sd: 'a320.sd',
-    screen_nd_fo: 'a320.nd', screen_pfd_fo: 'a320.pfd', screen_isis: 'a320.isis', screen_fcu: 'a320.fcu',
+    screen_ois_capt: 'a350.chart', screen_efis_capt: 'a350.capt', screen_ecam: 'a350.ecam',
+    screen_efis_fo: 'a350.fo', screen_ois_fo: 'a350.data', screen_mfd: 'a350.mfd',
+    screen_isis: 'a350.isis', screen_fcu: 'a350.fcu',
   },
 };
 const D = THREE.MathUtils.DEG2RAD;

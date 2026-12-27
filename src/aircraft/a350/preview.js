@@ -125,18 +125,12 @@ async function start() {
   const flight = factory(spec, { contacts: rig.contacts });
   const input = createInput();
   let view, inside = false, paused = false, doors = false, hud = q.get('hud') !== '0';
-  let loading;
-  const displays = new Set();
+  let loading, updateDisplays;
   async function loadDeck() {
-    const [deck, { createDisplay }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('../../avionics/index.js'))]);
+    const [deck, { bindDisplays }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('./displays.js'))]);
     rig.attachCockpit(deck.scene);
-    for (const [key, type] of Object.entries(model.displays)) {
-      const mesh = rig.screens[key];
-      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object });
-      mesh.material = new THREE.MeshBasicMaterial({ map: display.texture, toneMapped: false });
-      displays.add(display);
-      display.update(0, flight, world, true);
-    }
+    updateDisplays = bindDisplays(rig.screens, model.displays, flight, world);
+    if (inside) updateDisplays(0, true);
   }
   function look(key) {
     view = Object.hasOwn(views, key) ? key : 'apron';
@@ -148,9 +142,10 @@ async function start() {
     camera.fov = close ? 34 : inside ? 100 : 36;
     camera.updateProjectionMatrix();
     if (inside) {
+      updateDisplays?.(0, true);
       orbit.position.copy(rig.eye.pilot);
       // Align the runway with the pilot's sight line. Zoom about the same eye.
-      orbit.rotation.set(close ? -.57 : -.22, close ? -.15 : 0, 0, 'YXZ');
+      orbit.rotation.set(close ? -.56 : -.35, close ? -.15 : 0, 0, 'YXZ');
       loading ??= loadDeck().catch((e) => {
         console.error(e);
         loading = null;
@@ -247,7 +242,7 @@ async function start() {
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
-    if (inside) for (const display of displays) display.update(dt, flight, world);
+    if (inside && !paused) updateDisplays?.(dt);
     renderer.render(scene, camera);
   }
   frame(last);
