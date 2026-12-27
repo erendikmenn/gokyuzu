@@ -24,6 +24,21 @@ const NOTICE = 'Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğ
 const strips = f => f.runways.length ? f.runways.length + ' pist' : 'Pist çizgisi yok';
 const description = f => [f.name, f.country, strips(f)].filter(Boolean).join(' · ');
 
+// Share the selected identifiers and preview switches, never the current
+// preset, camera coordinates, debug options or unrelated query parameters.
+function routeLink([from, to]) {
+  const url = new URL(location.origin + location.pathname);
+  const current = new URLSearchParams(location.search);
+  url.search = new URLSearchParams({ map: 'world', experimental: '1', catalog: '1', telemetry: '0',
+    from: from.id, to: to.id });
+  for (const key of ['widebody', 'runway'])
+    if (current.get(key) === '1') url.searchParams.set(key, '1');
+  const surface = current.get('worldSurface');
+  if (['1', 'local'].includes(surface)) url.searchParams.set('worldSurface', surface);
+  if (current.get('view') === 'terrain') url.searchParams.set('view', 'terrain');
+  return url.href;
+}
+
 export function chooseRoute(current, service=null) {
   const show = f=>description(f)+(service?' · '+service(f):'');
   const notice = service ? 'Önce rotayı aç. A350 için uygun pist varsa Tam uçuş ile kalkış ve iniş yapabilirsin.' : NOTICE;
@@ -34,6 +49,12 @@ export function chooseRoute(current, service=null) {
   dialog.innerHTML = `
     <div class="pair"><h2 id="picker-title">Meydan seç</h2><button>Kapat</button></div>
     <div class="fields"></div>
+    <div class="share" hidden>
+      <div class="pair">
+        <label for="route-link">Rota bağlantısı</label>
+        <input id="route-link" readonly autocomplete="off">
+      </div>
+    </div>
     <small class="warning" role="status"></small>
     <button class="fly" disabled>Rotayı uç</button>`;
   const full=document.createElement('button');
@@ -45,9 +66,13 @@ export function chooseRoute(current, service=null) {
   }
   const selected = current ? [...current.fields] : [];
   const fly = dialog.querySelector('.fly'), warning = dialog.querySelector('.warning');
+  const share = dialog.querySelector('.share'), link = dialog.querySelector('#route-link');
+  link.onfocus = link.onclick = () => link.select();
   let route, result;
   function update() {
     route = catalogRoute(...selected);
+    link.value = route ? routeLink(route.fields) : '';
+    share.hidden = !route;
     fly.disabled = !route;
     if (service) full.disabled=!route || !route.fields.every(f=>service(f).startsWith('A350 · '));
     warning.textContent = !route && selected[0] && selected[1] ? 'İki farklı meydan seçin.' : notice;
