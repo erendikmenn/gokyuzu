@@ -24,6 +24,8 @@ try {
     const button = (name) => card.getByRole('button', { name, exact: true });
     const press = (b) => touch ? b.tap({ timeout: 4000 }) : b.click({ timeout: 4000 });
     const checkButtons = async () => {
+      // Center immediately. Animating from the compact score position can put actions outside the viewport.
+      assert.ok(!await card.evaluate((c) => c.getAnimations().some((a) => a.transitionProperty === 'transform')));
       const blocked = await card.locator('.gkls-actions button').evaluateAll((all) => all.filter((b) => {
         const r = b.getBoundingClientRect();
         return r.height < 44 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight

@@ -70,7 +70,7 @@ html.gk-touch .gkls-card { right: auto; left: 50%; top: calc(var(--gkx-top, 60px
   width: min(300px, var(--gkx-top-w, 300px)); }
 html.gk-touch .gkls-card.on { transform: translate(-50%, 0); }
 html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 12px); overflow-y: auto; }
-.gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); cursor: auto;
+.gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); transition: opacity .2s ease; cursor: auto;
   display: flex; flex-direction: column; width: min(390px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
 .gkls-card.end .gkls-rows { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .gkls-card.end :is(.gkls-top, .gkls-main, .gkls-actions) { flex: none; }
