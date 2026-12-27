@@ -270,6 +270,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       hide();
       const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
       if (window.dispatchEvent(request)) hud?.showMessage?.('Taksiye devam et. Kapıya ilerlemek için pisti terk edip aprona yönel.', 4500);
+      else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
     buttons.push(['Yeni rota', () => { hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
     finish('Uçuş tamamlandı', buttons);
@@ -381,6 +382,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     /** Free-flight challenges share the ending instead of opening a second result above it. */
     onEnd(cb) { onEnd = cb; if (actions) cb(true); },
     get ending() { return !!actions; },
+    get awaitingResult() { return !!pending; },   // includes the bounce window before rollout
     get rolling() { return !!pending?.final; },
     /** Final mission objective or challenge. A takeoff, crash or reset discards the callback with the rollout. */
     afterRollout(cb) { if (pending?.final) pending.afterRollout = cb; else cb(); },
