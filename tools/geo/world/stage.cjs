@@ -87,7 +87,7 @@ const html=read('src/maps/world/index.html')
  .replace('<title>İrtifa · Dünya rota deneyi</title>','<title>İrtifa · Dünya ve A350-900</title>')
  .replace('Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.','A350-900 · Deneysel dünya. Görsel arazi. Katalogdaki her meydanda inişe uygun pist bulunmaz.')
  .replace('src="./boot.js"','src="./src/maps/world/game.js"')
- .replace('</head>','<style>#live-tiles{display:none!important}</style></head>')
+ .replace('OpenFreeMap yol ve arazi verilerini, yerel harita sunucusu açıksa uydu ve yükseklik verilerini alır','Rotada eksik olan uydu, arazi yüksekliği ve sokak verilerini yükler')
  .replace('</small>\n      <button id="overview"',' · <a href="./notices.txt">Lisanslar</a></small>\n      <button id="overview"');
 if(!html.includes('src="./src/maps/world/game.js"')||html.includes('type="importmap"'))throw Error('boot');
 write('index.html',html);

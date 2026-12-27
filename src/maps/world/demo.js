@@ -211,6 +211,7 @@ export async function start() {
         const live = byId('live-tiles');
         live.hidden = !active || !terrain.supported;
         live.setAttribute('aria-pressed',String(!!globalThis.irtifaWorldLive));
+        live.textContent = globalThis.irtifaWorldLive ? 'Canlı doku açık' : 'Canlı doku';
         live.onclick = () => {
           globalThis.irtifaWorldLive = !globalThis.irtifaWorldLive;
           live.setAttribute('aria-pressed',String(globalThis.irtifaWorldLive));

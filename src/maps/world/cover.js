@@ -57,7 +57,7 @@ export function coverLayer(renderer,shared) {
   async function request(t,signal) {
     const bytes=await globalThis.irtifaVector?.(t.key,signal);
     if (signal.aborted) return null;
-    if (!bytes && (!globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
+    if (!bytes && (globalThis.irtifaStage || !globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
     if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
     if (!worker) {
       const code=globalThis.irtifaCoverCode;
