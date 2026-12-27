@@ -1,6 +1,7 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
 import { gameCity, gridRotation } from './game-city.js';
 import { createWorldFloor } from './surface-view.js';
@@ -96,6 +97,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const utm = map.utm || map.module.utm;
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
   const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
+  const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
   const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
   uploads.onCity=(t,buildings,airport)=>{
     for(const f of fields) f.install(t,airport);
@@ -124,6 +126,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     if (field) local.set(c*(field.x-x)-s*(field.z-z),s*(field.x-x)+c*(field.z-z),field.elevation-.35,field.radius);
     floor.update(point, dt, field && local);
     landmarks?.update(point);
+    park?.update(point);
     city.update(point,dt);
   }
   move(focus, 0);
@@ -136,7 +139,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
-      floor.dispose(); city.dispose(); landmarks?.dispose();
+      floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
       const resources = new Set();

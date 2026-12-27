@@ -171,7 +171,7 @@ function install(map, hooks, anchor) {
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
   Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
-    creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0)',
+    creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0)',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
 
