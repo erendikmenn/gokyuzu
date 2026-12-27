@@ -1,5 +1,6 @@
 import { BASE_CSS, injectCSS } from '../../ui/styles.js';
 import { fmtDec, fmtDist, fmtInt, KT } from '../../ui/util.js';
+import { loadCode } from '../../core/load-code.js';
 import { createJourney, SPEED_MPS } from './journey.js';
 import { createAirportSource } from './airports.js';
 import { createCellStream } from './cells.js';
@@ -20,18 +21,28 @@ async function read(path) {
 export async function start() {
   injectCSS('base', BASE_CSS);
   const airports = await createAirportSource(read);
-  const stream = createCellStream(async id => chartCell(id, await airports.inCell(id)));
+  const makeStream = source => createCellStream(async id => chartCell(id, await source.inCell(id)));
+  let source = airports, stream = makeStream(source), catalog;
   const chart = createChart(document.querySelector('canvas'));
   const routes = byId('route'), rate = byId('rate'), progress = byId('progress');
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
-  const preset = new URLSearchParams(location.search).get('route');
+  const params = new URLSearchParams(location.search), preset = params.get('route');
   if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
 
   function reset() {
     const id = routes.value, [from, to] = id.split('-');
-    const [a, b] = CROSSINGS[id] || [airports.get(from), airports.get(to)];
+    const next = id === 'catalog' ? catalog : airports;
+    const [a, b] = next.fields || CROSSINGS[id] || [airports.get(from), airports.get(to)];
+    // Even the same cell can have different marks in the directory and the preset.
+    if (next !== source) {
+      stream.dispose();
+      source = next;
+      stream = makeStream(source);
+      byId('catalog-info').hidden = source === airports;
+      resize();
+    }
     flight = createJourney(a, b);
     byId('leg').textContent = a.id ? a.id + ' → ' + b.id : id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU';
     byId('start').textContent = a.id || 'Başlangıç';
@@ -62,6 +73,40 @@ export async function start() {
     dirty = true;
   }
   function changeRange(n) { zoom = Math.max(0, Math.min(RANGE.length - 1, zoom + n)); dirty = true; }
+  if (params.get('catalog') === '1') {
+    const button = byId('catalog'), option = new Option('', 'catalog');
+    button.hidden = false;
+    button.onclick = async () => {
+      let picker;
+      button.disabled = true;
+      try {
+        picker = await loadCode(() => import('./catalog-ui.js'));
+      } catch {
+        button.textContent = 'Katalog açılamadı · Yeniden dene';
+        resize();
+        return;
+      } finally {
+        button.disabled = false;
+      }
+      button.textContent = 'Meydan seç';
+      const wasPaused = paused;
+      keys.clear();
+      held.clear();
+      paused = dirty = true;
+      const route = await picker.chooseRoute(catalog);
+      paused = wasPaused;
+      resize();
+      if (!route) return;
+      catalog = route;
+      option.textContent = route.fields.map(f => f.id).join(' → ');
+      if (!option.parentNode) routes.add(option);
+      routes.value = option.value;
+      byId('catalog-info').textContent = route.summary;
+      if (wide) changeView();
+      zoom = 1;
+      reset();
+    };
+  }
   routes.onchange = () => { reset(); routes.blur(); };
   rate.onchange = () => rate.blur();
   byId('restart').onclick = reset;
@@ -85,7 +130,7 @@ export async function start() {
   }
   const down = key => keys.has(key) || held.has(key);
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, dialog, dialog *')) return;
     if (e.target === progress && e.code.startsWith('Arrow')) return;
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }

@@ -1,0 +1,121 @@
+import { injectCSS } from '../../ui/styles.js';
+import { catalogRoute, searchAirports } from './catalog.js';
+
+const CSS = `
+  #picker { width: min(470px, 94vw); max-height: 90dvh; padding: 18px; color: var(--gk-fg);
+    background: #101c2e; border: 1px solid var(--gk-line); border-radius: 16px; overflow-wrap: anywhere }
+  #picker::backdrop { background: #030913ba }
+  #picker h2 { color: var(--gk-fg); font: 750 18px var(--gk-display); letter-spacing: normal; margin: 0 }
+  #picker .pair { align-items: center }
+  #picker form { padding: 14px 0; border-bottom: 1px solid var(--gk-line) }
+  #picker label, #picker small { display: block; font-weight: 600; line-height: 1.5 }
+  #picker input { height: 42px; border: 1px solid var(--gk-line); border-radius: 9px; padding: 8px;
+    background: #080f1d; color: inherit; font: 16px var(--gk-sans); cursor: text; min-width: 0 }
+  #picker form .pair { margin-top: 6px }
+  #picker small:not(:empty) { margin-top: 6px }
+  #picker .results { max-height: 25dvh; overflow: auto }
+  #picker .results button { display: block; width: 100%; text-align: left; margin: 6px 0; font-weight: 500 }
+  #picker .results button:focus-visible { outline-offset: -2px }
+  #picker .results b { display: block; margin-bottom: 3px }
+  #picker .warning { color: #ffbf7e }
+  #picker .fly { margin-top: 12px; width: 100%; color: #1c0e06; background: linear-gradient(120deg,#ff7241,#ffae59) }
+`;
+const NOTICE = 'Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.';
+const strips = f => f.runways.length ? f.runways.length + ' pist' : 'Pist çizgisi yok';
+const description = f => [f.name, f.country, strips(f)].filter(Boolean).join(' · ');
+
+export function chooseRoute(current) {
+  injectCSS('world-picker', CSS);
+  const dialog = document.createElement('dialog');
+  dialog.id = 'picker';
+  dialog.setAttribute('aria-labelledby', 'picker-title');
+  dialog.innerHTML = `
+    <div class="pair"><h2 id="picker-title">Meydan seç</h2><button>Kapat</button></div>
+    <div class="fields"></div>
+    <small class="warning" role="status"></small>
+    <button class="fly" disabled>Rotayı uç</button>`;
+  const selected = current ? [...current.fields] : [];
+  const fly = dialog.querySelector('.fly'), warning = dialog.querySelector('.warning');
+  let route, result;
+  function update() {
+    route = catalogRoute(...selected);
+    fly.disabled = !route;
+    warning.textContent = !route && selected[0] && selected[1] ? 'İki farklı meydan seçin.' : NOTICE;
+  }
+  function addField(id, label, index) {
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <label for="${id}">${label}</label>
+      <div class="pair">
+        <input type="search" id="${id}" placeholder="ICAO, IATA veya ad" maxlength="100" autocomplete="off" spellcheck="false">
+        <button>Ara</button>
+      </div>
+      <small role="status"></small>
+      <div class="results"></div>`;
+    dialog.querySelector('.fields').append(form);
+    const input = form.querySelector('input'), submit = form.querySelector('button');
+    const status = form.querySelector('small'), results = form.querySelector('.results');
+    let version = 0;
+    function select(field) {
+      version++;
+      selected[index] = field;
+      results.replaceChildren();
+      submit.textContent = 'Ara';
+      if (field) input.value = field.id;
+      submit.disabled = !input.value.trim();
+      status.textContent = field ? field.codes + ' · ' + description(field) : '';
+      update();
+    }
+    select(selected[index]);
+    input.oninput = () => select(null);
+    // Explicit submit avoids fetching the name index on partial codes. Each side invalidates its own requests.
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const query = input.value.trim();
+      if (!query || submit.disabled) return;
+      select(null);
+      const request = version;
+      submit.disabled = true;
+      status.textContent = 'Aranıyor…';
+      let fields;
+      try {
+        fields = await searchAirports(query);
+      } catch {
+        if (!dialog.open || request !== version) return;
+        submit.disabled = false;
+        submit.textContent = 'Tekrar dene';
+        status.textContent = 'Yerel katalog okunamadı. Rota değişmedi.';
+        return;
+      }
+      if (!dialog.open || request !== version) return;
+      submit.disabled = false;
+      status.textContent = fields.length ? 'Listeden bir meydan seçin.' : 'Meydan bulunamadı.';
+      for (const field of fields) {
+        const button = document.createElement('button'), codes = document.createElement('b');
+        button.type = 'button';
+        codes.textContent = field.codes;
+        button.append(codes, description(field));
+        button.onclick = () => {
+          select(field);
+          if (route) fly.focus();
+          else dialog.querySelectorAll('input')[1 - index].focus();
+        };
+        results.append(button);
+      }
+    };
+  }
+  addField('departure', 'Kalkış', 0);
+  addField('arrival', 'Varış', 1);
+  dialog.querySelector('button').onclick = () => dialog.close();
+  fly.onclick = () => {
+    result = route;
+    result.summary = route.fields.map(f => f.id + ' · ' + strips(f)).join(' → ') + '  —  ' + NOTICE;
+    dialog.close();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector('input').focus();
+  return new Promise(resolve => {
+    dialog.onclose = () => { dialog.remove(); resolve(result); };
+  });
+}
