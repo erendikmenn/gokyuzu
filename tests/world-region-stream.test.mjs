@@ -40,12 +40,23 @@ async function settle(o){
 const a=point(ist),b=point(sf),o=create(a);
 await o.ready;
 assert.equal(o.stats.region,'ist');assert.equal(globe,false);
+const regional=o.chartAt(a);
+assert.equal(regional.image,'bay-map'); // no named map in mock registry
+const [ax,bx,cx,dx,tx,tz]=regional.axes;
+const spot=(await regions.read('ist')).grid.position(ist);
+assert.ok(Math.hypot(ax*spot.x+cx*spot.z+tx-a.x,bx*spot.x+dx*spot.z+tz-a.z)<.001);
 assert.equal(o.getHeight(a.x,a.z),18);
 assert.equal(o.getHeight(b.x,b.z),1);
 assert.equal(o.obstacle.heightAt(b.x,b.z),-Infinity);
 assert.equal(o.obstacle.hitTest(a.x,10,a.z,1),'airports');
 tick(o,sea);assert.ok(globe);assert.equal(free,1);
 assert.equal(o.object.children.length,0);
+const sheet=o.chartAt(sea);
+assert.equal(o.chartAt({...sea,x:sea.x+7000}),sheet);
+assert.notEqual(o.chartAt({...sea,x:sea.x+10000}),sheet);
+const far=o.chartAt(b);
+assert.ok(far.axes[0]<0 && far.axes[3]<0);
+assert.ok(Math.hypot(far.axes[4]-b.x,far.axes[5]-b.z)<.001);
 tick(o,b);await settle(o);tick(o,b);
 assert.equal(o.stats.region,'sf');
 assert.deepEqual(o.stats.regionLayers,['airports','city','landmarks']);

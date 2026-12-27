@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { movingChart } from './game-chart.js';
 import { reserveArrival } from '../../ground/stands.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
@@ -106,7 +107,8 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
   const terrain=local.terrain=await factories.terrain(local);
   const layers=[];
-  const pack={root,cam,view,grid,id,terrain,layers,local};
+  const pack={root,cam,view,grid,id,terrain,layers,local,
+    chart:{image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],bridges:map.bridges||[]}};
   try {
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);
@@ -142,6 +144,8 @@ function frame(pack,utm,position,camera){
   regionMatrix(view,grid.transform(utm,position.x,position.z));
   root.matrix.copy(view).invert();
   root.matrixWorldNeedsUpdate=true;
+  const e=root.matrix.elements, axes=pack.chart.axes;
+  axes[0]=e[0];axes[1]=e[2];axes[2]=e[8];axes[3]=e[10];axes[4]=e[12];axes[5]=e[14];
   if(!camera)return;
   camera.updateWorldMatrix(true,false);
   cam.matrix.multiplyMatrices(view,camera.matrixWorld);
@@ -166,6 +170,7 @@ export function streamRegions(ctx,base,registry,factories){
   const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
   const geo=p=>utm.inv(p.x,-p.z);
   const original={...base};
+  const moving=movingChart(utm);
   function select(p) {
     return selectRegion(p,districts||fields,pack?.id);
   }
@@ -250,6 +255,7 @@ export function streamRegions(ctx,base,registry,factories){
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
     ready,obstacle,
+    chartAt(p){return active?.chart || moving(p);},
     update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
     setQuality(q){pack?.setQuality(q);},
     getHeight(x,z){

@@ -6,8 +6,26 @@ export function airportChart({lon, lat}) {
   return () => ready ||= draw(lon, lat).catch(() => null);
 }
 
-async function draw(lon, lat) {
-  const width = 768, height = 768, span = 30000;
+// Lateral basis in route metres. The grid can be rotated by more than
+// 90 degrees at the far end of a leg. Keep the previous chart pinned to
+// its old centre while the next one arrives.
+export function movingChart(utm) {
+  let current;
+  return ({x,z}) => {
+    if (current && Math.hypot(x-current.x,z-current.z) < 9000) return current;
+    const {lon,lat}=utm.inv(x,-z);
+    const mx=111320*Math.max(.08,Math.cos(lat*Math.PI/180));
+    const [e,n]=utm.fwd(lon+100/mx,lat);
+    const [u,v]=utm.fwd(lon,lat-100/111132);
+    const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
+    let ready;
+    current={x,z,axes,image:()=>ready ||= draw(lon,lat,56000).catch(()=>null)};
+    return current;
+  };
+}
+
+async function draw(lon, lat, span = 30000) {
+  const width = 768, height = 768;
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext('2d', {alpha: false});
@@ -38,6 +56,7 @@ async function draw(lon, lat) {
   }
   await layer(1);
   await layer(4);
+  if (span !== 30000) return {img:canvas,meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
   const img = new Image();
   img.src = canvas.toDataURL('image/jpeg', .89);
   await img.decode();

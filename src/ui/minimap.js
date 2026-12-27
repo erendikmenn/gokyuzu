@@ -27,9 +27,10 @@ export function createMinimap() {
   // Sampling the streamed terrain remains as the fallback when the bake is missing.
   let baked = false, bakeName = '';
   const bakeOf = () => activeMap().mapImage || 'bay-map';   // maps hook: the flight's map (src/maps/index.js)
-  function bake(name) {
+  let drawnChart = null;
+  function bake(name, chart) {
     bakeName = name;
-    loadBayMap(name).then((m) => { if (m && bakeName === name) { img = m.img; bounds = { minX: m.meta.minX, maxX: m.meta.maxX, minZ: m.meta.minZ, maxZ: m.meta.maxZ }; baked = true; version++; } });
+    loadBayMap(name).then((m) => { if (m && bakeName === name) { drawnChart = chart; img = m.img; bounds = { minX: m.meta.minX, maxX: m.meta.maxX, minZ: m.meta.minZ, maxZ: m.meta.maxZ }; baked = true; version++; } });
   }   // (asked for by the first draw: before that the flight's map is not known, and San Francisco's picture came for nothing)
 
   function regionBounds(world) {
@@ -190,8 +191,14 @@ export function createMinimap() {
    * overlay(ctx, X, Y, scale): optional, drawn under the aircraft arrow (navigation hook: the route, src/ui/map.js).
    */
   function draw(ctx, M, f, world, hdg, pulse, overlay) {
-    if (bakeName !== bakeOf()) { img = null; baked = false; version++; bake(bakeOf()); }
-    maybeRebuild(world, f);
+    const chart = world?.terrain?.chartAt?.(f.position);
+    const image = chart?.image || bakeOf();
+    if (bakeName !== image || (chart && baked && drawnChart !== chart && drawnChart?.image === image)) {
+      if (!chart || !drawnChart) { img = null; baked = false; }
+      version++;
+      bake(image, chart);
+    }
+    if (!chart) maybeRebuild(world, f);
     const now = performance.now();
     const dt = clamp((now - lastT) / 1000, 0, 0.2);
     lastT = now;
@@ -208,7 +215,13 @@ export function createMinimap() {
     ctx.fillRect(0, 0, M, M);
     if (img && bounds) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(img, X(bounds.minX), Y(bounds.minZ), (bounds.maxX - bounds.minX) * sc, (bounds.maxZ - bounds.minZ) * sc);
+      if (drawnChart) {
+        const [a,b,c,d,x,z] = drawnChart.axes;
+        ctx.save();
+        ctx.transform(a,b,c,d,X(x),Y(z));
+        ctx.drawImage(img, bounds.minX*sc, bounds.minZ*sc, (bounds.maxX-bounds.minX)*sc, (bounds.maxZ-bounds.minZ)*sc);
+        ctx.restore();
+      } else ctx.drawImage(img, X(bounds.minX), Y(bounds.minZ), (bounds.maxX - bounds.minX) * sc, (bounds.maxZ - bounds.minZ) * sc);
     } else {
       ctx.font = `600 10px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(200,216,236,0.45)'; ctx.fillText('Harita hazırlanıyor…', M / 2, M / 2 + 26);
@@ -230,8 +243,13 @@ export function createMinimap() {
 
     // bridges
     ctx.lineCap = 'round';
-    for (const br of BRIDGES) {
-      ctx.beginPath(); ctx.moveTo(X(br.a[0]), Y(br.a[1])); ctx.lineTo(X(br.b[0]), Y(br.b[1]));
+    const bridgePoint = ([x,z]) => {
+      if (!drawnChart) return [X(x),Y(z)];
+      const [a,b,c,d,u,v] = drawnChart.axes;
+      return [X(u+a*x+c*z),Y(v+b*x+d*z)];
+    };
+    for (const br of (drawnChart ? drawnChart.bridges || [] : BRIDGES)) {
+      ctx.beginPath(); ctx.moveTo(...bridgePoint(br.a)); ctx.lineTo(...bridgePoint(br.b));
       ctx.lineWidth = Math.max(2, 27 * sc); ctx.strokeStyle = 'rgba(255,122,74,0.85)'; ctx.stroke();
     }
     // runways
@@ -313,8 +331,10 @@ export function createMinimap() {
     // north + scale bar
     ctx.font = `800 10.5px ${SANS}`;
     ctx.textAlign = 'center';
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', M / 2, 10);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', M / 2, 10);
+    const north = -(world?.runways?.headingOffset?.(px,pz) || 0) * DEG;
+    const nx = M/2+(M/2-10)*Math.sin(north), ny = M/2-(M/2-10)*Math.cos(north);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', nx, ny);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, ny);
     const bar = span > 15000 ? 5000 : span > 7000 ? 2000 : 1000;
     const bw = bar * sc;
     ctx.beginPath();
