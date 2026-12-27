@@ -4,10 +4,12 @@ import { validPoint } from '../world-airports/geo.js';
 import { cellAt } from './cells.js';
 
 const local = createWorldAirports();
+let enrich = field=>field;
+export function configureWidths(resolve) { enrich=resolve; }
 export async function nearbyFields(point,radiusKm=125) {
-  return local.nearby({lat:point.lat,lon:point.lon,radiusKm,limit:750});
+  return (await local.nearby({lat:point.lat,lon:point.lon,radiusKm,limit:750})).map(enrich);
 }
-export const airportById = id => local.get(id);
+export const airportById = async id => enrich(await local.get(id));
 const coords = ({ lat, lon }) => ({ lat, lon });
 const code = (s, n) => s == null || (typeof s === 'string' && s.length === n && /^[A-Z]+$/.test(s));
 
@@ -24,7 +26,8 @@ export function precise(field, r) {
 export async function searchAirports(query, directory = local) {
   const fields = await directory.search(query, { limit: 6 });
   const results = [];
-  for (const f of fields) {
+  for (const row of fields) {
+    const f = enrich(row);
     if (!validPoint(f) || typeof f.id !== 'string' || !/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(f.id) ||
         !code(f.icao, 4) || !code(f.iata, 3) || !code(f.country, 2) ||
         !Array.isArray(f.runways) || (f.name != null && typeof f.name !== 'string') ||

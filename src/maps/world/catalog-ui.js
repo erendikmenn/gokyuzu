@@ -24,7 +24,8 @@ const NOTICE = 'Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğ
 const strips = f => f.runways.length ? f.runways.length + ' pist' : 'Pist çizgisi yok';
 const description = f => [f.name, f.country, strips(f)].filter(Boolean).join(' · ');
 
-export function chooseRoute(current, service=false) {
+export function chooseRoute(current, service=null) {
+  const show = f=>description(f)+(service?' · '+service(f):'');
   const notice = service ? 'Önce rotayı aç. A350 için uygun pist varsa Tam uçuş ile kalkış ve iniş yapabilirsin.' : NOTICE;
   injectCSS('world-picker', CSS);
   const dialog = document.createElement('dialog');
@@ -64,7 +65,7 @@ export function chooseRoute(current, service=false) {
       submit.textContent = 'Ara';
       if (field) input.value = field.id;
       submit.disabled = !input.value.trim();
-      status.textContent = field ? field.codes + ' · ' + description(field) : '';
+      status.textContent = field ? (field.codes || field.id) + ' · ' + show(field) : '';
       update();
     }
     select(selected[index]);
@@ -95,7 +96,7 @@ export function chooseRoute(current, service=false) {
         const button = document.createElement('button'), codes = document.createElement('b');
         button.type = 'button';
         codes.textContent = field.codes;
-        button.append(codes, description(field));
+        button.append(codes, show(field));
         button.onclick = () => {
           select(field);
           if (route) fly.focus();
@@ -115,7 +116,7 @@ export function chooseRoute(current, service=false) {
   };
   document.body.append(dialog);
   dialog.showModal();
-  dialog.querySelector('input').focus();
+  dialog.querySelector(selected[0] && !selected[1] ? '#arrival' : 'input').focus();
   return new Promise(resolve => {
     dialog.onclose = () => { dialog.remove(); resolve(result); };
   });

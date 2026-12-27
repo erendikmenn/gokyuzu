@@ -5,6 +5,10 @@ import { chooseStrip } from './runway.js';
 import spec from '../../aircraft/a350/spec.js';
 import { worldLeg } from './leg.js';
 
+export function pavementDescription(field) {
+  const {strip,reason}=chooseStrip(field,spec);
+  return strip ? 'A350 · '+strip.ends[0].ident+' · '+Math.round(strip.length)+' m' : 'A350 uygun değil · '+reason;
+}
 export function nearestPavement(fields) {
   // 'nearby' is already in distance order. Ignore heliports, unreliable
   // geometry and narrow strips until a compatible destination is found.
@@ -46,7 +50,7 @@ export function createService(fields,mode,resume,makeLeg=worldLeg) {
   const state = createContinuous(fields, mode, resume);
   if (state.error) return state;
   let phase = category(state.phase);
-  const open = resumed => makeLeg({from:fields[0].id,to:fields[1].id,phase,resumed});
+  const open = resumed => makeLeg({from:mode==='full'?fields[0].id:undefined,to:fields[1].id,phase,resumed});
   let leg = open(!!resume);
   // Recover simulated time and metres from the verified flight itself.
   // Only elapsed playing time depends on the speed selected before saving.

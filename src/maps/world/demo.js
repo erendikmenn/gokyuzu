@@ -69,6 +69,11 @@ export async function start() {
   const enabled = params.get('widebody')==='1' && params.get('catalog')==='1' &&
     params.get('runway')==='1' && ['1','local'].includes(params.get('worldSurface'));
   const directory = enabled && await loadCode(()=>import('./catalog.js'));
+  if (enabled) {
+    const {regionalWidths}=await loadCode(()=>import('./widths.js'));
+    try { directory.configureWidths(regionalWidths((await read('tr/airfields.json')).airfields)); }
+    catch { /* still usable with the global measurements */ }
+  }
   const lookup = async id => (await directory.searchAirports(id)).find(f=>f.id===id);
   const airports = await createAirportSource(read,enabled ? lookup : undefined);
   const makeStream = source => createCellStream(async id => chartCell(id, await source.inCell(id)));
@@ -80,7 +85,7 @@ export async function start() {
   const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
   const experiment = ['1','local'].includes(params.get('worldSurface'));
   let terrain, active = false, satellite, controller, service, slot, session, goals, ownsTrip=false;
-  const full = byId('full-trip'), arrival = byId('arrival'), exitTrip = byId('exit-trip');
+  const full = byId('full-trip'), arrival = byId('start-arrival'), exitTrip = byId('exit-trip');
   const expedition = byId('expedition'), message = byId('trip-note'), restoreTrip = byId('trip-resume');
   if (enabled) {
     session = await loadCode(()=>import('./service.js'));
@@ -223,7 +228,7 @@ export async function start() {
     if (service) {
       if (service.state.arrived) { if (ownsTrip) slot.finish(); saveStatus(service.state.result); }
       else if (explicit || (ownsTrip && unsaved)) {
-        const ok = slot.save(service.snapshot());
+        const ok = slot.save({...service.snapshot(),view:byId('perspective').value});
         if (ok) ownsTrip=true;
         if (ok && explicit) service.save();
         saveStatus(ok ? 'A350 uçuşu bu tarayıcıya kaydedildi.' : 'A350 kaydedilemedi. Diğer sekmeyi ve depolama iznini kontrol et.');
@@ -318,8 +323,14 @@ export async function start() {
     elapsed=0;
     unsaved=false;
     paused=!!record;
-    if (record) rate.value='1';
-    saveStatus(record ? 'A350 kaydı açıldı · Devam et ile uç.' : '');
+    if (record) {
+      rate.value='1';
+      if (['aerial','trail','wing'].includes(record.view)) {
+        byId('perspective').value=record.view;
+        terrain.setPerspective(record.view);
+      }
+    }
+    saveStatus(record ? 'Kayıt açıldı · Hız 1× · Devam et ile uç.' : '');
     dirty=true;
   }
   full.onclick=()=>beginService('full');
@@ -357,6 +368,7 @@ export async function start() {
     }
     serviceButtons();
     byId('leg-result').hidden = true;
+    byId('catalog').textContent='Meydan seç';
     if (next !== source) {
       stream.dispose();
       source = next;
@@ -527,7 +539,9 @@ export async function start() {
       picking = paused = dirty = true;
       let route;
       try {
-        route = await picker.chooseRoute(catalog,enabled);
+        const arrived = service?.state.phase==='complete';
+        const pair = arrived ? {fields:[runwayFields[1],null]} : (catalog || (enabled && runwayFields ? {fields:runwayFields} : null));
+        route = await picker.chooseRoute(pair,enabled ? session.pavementDescription : null);
       } finally {
         picking = false;
         paused = wasPaused;
@@ -536,6 +550,7 @@ export async function start() {
       if (!route) return;
       selectCatalog(route);
       switchRoute();
+      button.blur();
     };
   }
   routes.onchange = () => { switchRoute(); routes.blur(); };
@@ -645,9 +660,10 @@ export async function start() {
     summary.hidden=!t.arrived;
     if (t.arrived) {
       const touch=t.touchdown;
+      if (t.phase==='complete') byId('catalog').textContent=runwayFields[1].id+' kalkışlı yeni rota';
       summary.textContent=t.result+' · Gerçek süre '+minutes(totals.real)+
         (touch?' · Temas '+fmtDec(Math.abs(touch.verticalSpeed),2)+' m/s · Merkezden '+fmtDec(touch.offsetM,1)+' m':'')+
-        '. Yeniden uçabilir veya Meydan seç ile yeni rota kurabilirsin.';
+        '. Yeni rota için üst menüden meydan seç.';
     }
   }
 

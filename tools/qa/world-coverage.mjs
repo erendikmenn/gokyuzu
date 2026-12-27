@@ -1,10 +1,11 @@
 import {readFileSync,readdirSync} from 'node:fs';
+import {regionalWidths} from '../../src/maps/world/widths.js';
 import {chooseStrip} from '../../src/maps/world/runway.js';
 import spec from '../../src/aircraft/a350/spec.js';
 import jet from '../../src/aircraft/a320neo/spec.js';
 import {createContinuous} from '../../src/maps/world/continuous.js';
 const root='.cache/world-airports/',read=path=>JSON.parse(readFileSync(path,'utf8')), folder=root+read(root+'manifest.json').revision+'/tiles/';
-const airports=readdirSync(folder).filter(f=>f.endsWith('.json')).flatMap(f=>read(folder+f));
+const airports=readdirSync(folder).filter(f=>f.endsWith('.json')).flatMap(f=>read(folder+f)).map(regionalWidths(read('data/tr/airfields.json').airfields));
 const hub=airports.find(a=>a.id==='LTFM'),JFK=airports.find(a=>a.id==='KJFK');
 
 const selected=airports.filter(a=>chooseStrip(a,spec).strip);
