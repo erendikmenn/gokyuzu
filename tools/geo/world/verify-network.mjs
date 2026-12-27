@@ -1,6 +1,6 @@
 // node tools/geo/world/verify-network.mjs [--all]
-// Offline WORLD A350 audit. --all also flies each eligible field once in each
-// role, not every pairing. No browser, telemetry, source CSVs or network needed.
+// Offline WORLD A350 audit. --all also flies each eligible field in each role,
+// all 12–48 km pairs and the most distant pair. No browser or network needed.
 import assert from 'node:assert/strict';
 import { constants, readFileSync, writeFileSync } from 'node:fs';
 import spec from '../../../src/aircraft/a350/spec.js';
@@ -85,18 +85,27 @@ assert.equal(ids.size, index.stats.airports.kept);
 assert.equal(located, index.stats.runways.airportsWithGeometry);
 for (const [kind, total] of Object.entries(geometry)) assert.equal(total, index.stats.runways[kind] ?? 0, kind);
 
-// The 12 km guard uses chosen runway origins. At 0.11 degrees of latitude
-// alone the separation already exceeds 12 km, including at the date line.
+// Use the selected thresholds, as in createContinuous. The later short-sector
+// decision uses the liftoff position, so these are distance bins only.
+const fields = [...eligible.values()], shortPairs = [];
 let tooClosePairs = 0;
+let longest = { metres: 0 };
 for (const [i, a] of origins.entries()) {
   for (let j = 0; j < i; j++) {
     const b = origins[j];
-    if (Math.abs(a.lat - b.lat) < .11 && greatCircle(a, b).distanceM < 12000) tooClosePairs++;
+    const metres = distanceM(a, b);
+    if (metres > longest.metres) longest = { from: fields[i].id, to: fields[j].id, metres };
+    if (metres >= 48000) continue;
+    const pair = [fields[i], fields[j]];
+    if (greatCircle(a, b).distanceM < 12000) {
+      assert.ok(createContinuous(pair).error && createContinuous([pair[1], pair[0]]).error);
+      tooClosePairs++;
+    } else shortPairs.push(pair);
   }
 }
 
 // Regression checks with real records. Check both signs of the same meridian,
-// including fields across the seam, and reject a close pair and bad strips.
+// including fields across the seam, and reject duplicate IDs and bad strips.
 const nearFiji = lon => db.nearby({ lat: -16.7, lon, radiusKm: 120, limit: 100 });
 const wrapped = await nearFiji(180), opposite = await nearFiji(-180);
 assert.deepEqual(opposite.map(f => f.id), wrapped.map(f => f.id));
@@ -104,16 +113,15 @@ for (const [i, f] of wrapped.entries()) assert.ok(Math.abs(f.distanceM - opposit
 assert.ok(wrapped.some(f => f.lon < 0) && wrapped.some(f => f.lon > 0));
 const ist = eligible.get('LTFM');
 assert.ok(createContinuous([ist, ist]).error);
-const close = ['WSSS', 'WSAP'].map(id => eligible.get(id));
-assert.ok(close.every(Boolean) && createContinuous(close).error);
+const other = eligible.get('KJFK');
 const selected = chooseStrip(ist, spec).strip;
 const sample = ist.runways.find(r => r.a === selected.origin);
 for (const edit of [{ widthM: 44.99 }, { widthM: null }, { geometry: 'estimated' }, { estimatedEnd: 'b' },
   { surface: 'GRASS' }, { lengthSource: 'endpoints' }, { aIdent: null }]) {
   const invalid = { ...ist, runways: [{ ...sample, ...edit }] };
   assert.ok(chooseStrip(invalid, spec).reason, JSON.stringify(edit));
-  assert.ok(createContinuous([invalid, close[0]]).error);
-  assert.ok(createContinuous([close[0], invalid]).error);
+  assert.ok(createContinuous([invalid, other]).error);
+  assert.ok(createContinuous([other, invalid]).error);
 }
 
 function checkLanding(f, to) {
@@ -169,10 +177,9 @@ for (const args of [
 // Rotate the latitude-ordered list halfway around. Each field is used once
 // at each end, so an isolated high or short strip cannot hide behind a hub.
 function sweep() {
-  const fields = [...eligible.values()].sort((a, b) => a.lat - b.lat);
+  const sorted = [...fields].sort((a, b) => a.lat - b.lat);
   const failures = [], departures = new Set(), arrivals = new Set();
-  for (const [i, from] of fields.entries()) {
-    const to = fields[(i + Math.floor(fields.length / 2)) % fields.length];
+  function run(from, to) {
     try {
       const f = createContinuous([from, to]);
       assert.ok(!f.error, f.error);
@@ -185,7 +192,16 @@ function sweep() {
       failures.push({ from: from.id, to: to.id, reason: error.message });
     }
   }
-  return { flights: fields.length, completed: fields.length - failures.length,
+  for (const [i, from] of sorted.entries()) run(from, sorted[(i + Math.floor(sorted.length / 2)) % sorted.length]);
+  for (const [a, b] of shortPairs) {
+    run(a, b);
+    run(b, a);
+  }
+  run(eligible.get(longest.from), eligible.get(longest.to));
+  run(eligible.get(longest.to), eligible.get(longest.from));
+  const flights = fields.length + 2 * shortPairs.length + 2;
+  return { flights, completed: flights - failures.length, coverageFlights: fields.length,
+    shortFlights: shortPairs.length * 2, longestFlights: 2,
     successfulDepartureAirports: departures.size, successfulArrivalAirports: arrivals.size,
     successfulBoth: fields.filter(f => departures.has(f.id) && arrivals.has(f.id)).length, failures };
 }
@@ -195,7 +211,8 @@ const report = {
     airportsWithGeometry: located, geometry, validatedPreciseRunways: validated, airportsWithValidatedRunways: validatedFields },
   rawEligible: { airports: rawEligible, countries: rawCountries.size }, widths,
   eligible: { airports: eligible.size, countries: Object.keys(byCountry).length, runways: suitableRunways,
-    selected: { shortestM, narrowestM, highestM }, byType, byCountry, tooClosePairs },
+    selected: { shortestM, narrowestM, highestM }, byType, byCountry, tooClosePairs,
+    pairs12To48Km: shortPairs.length, longestPair: longest },
   rejected, wrappedNearbyMatches: wrapped.length, routes,
   sweep: process.argv.includes('--all') ? sweep() : null,
 };
