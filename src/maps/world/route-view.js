@@ -83,11 +83,21 @@ export async function routeView(canvas, signal) {
     clouds?.setLandscape(on);
     floor.stats.landscape = on;
   }
+  let rain=false, overcast=0;
+  function setRain(on) {
+    rain=on && supported;
+    if (rain && !clouds) setClouds(true);
+    clouds?.setRain(rain);
+    floor.stats.rain=rain;
+  }
   function setClouds(on) {
+    if (!on) rain=false;
     if (lost && !rebuilding) { floor.stats.clouds = on && supported; return; }
     if (on && supported) clouds ??= createRouteClouds(renderer,scene);
     else { clouds?.dispose(); clouds = null; }
     floor.stats.clouds = !!clouds;
+    floor.stats.rain = rain;
+    if (rain) clouds?.setRain(true);
     setLandscape(landscape);
   }
   setClouds(new URLSearchParams(location.search).get('clouds') !== '0');
@@ -209,8 +219,14 @@ export async function routeView(canvas, signal) {
     camera.updateMatrixWorld();
     seat.update(rig,camera,point,dt,perspective==='pilot');
     floor.update(point,dt,field);
+    const height=Math.max(point.altitudeM,floor.stats.meanHeight||0);
+    const wet=rain ? 1.-THREE.MathUtils.smoothstep(height,2700,4700) : 0;
+    overcast+=(wet-overcast)*(1.-Math.exp(-3.2*dt));
+    floor.setRain(overcast);
+    sun.intensity=2.1-1.74*overcast;
+    scene.environmentIntensity=.65-.31*overcast;
     clouds?.update(point,dt,camera,floor.stats.meanHeight);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, supported, setClouds, setLandscape, setPerspective, get stats(){return floor.stats;} };
+  return { draw, resize, dispose, supported, setClouds, setRain, setLandscape, setPerspective, get stats(){return floor.stats;} };
 }

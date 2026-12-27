@@ -204,9 +204,19 @@ export async function start() {
         const clouds = byId('clouds');
         clouds.hidden = !active || !terrain.supported;
         clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
+        const rain=byId('rain');
+        rain.hidden=clouds.hidden;
+        rain.setAttribute('aria-pressed',String(!!terrain.stats.rain));
+        rain.onclick=()=>{
+          terrain.setRain(!terrain.stats.rain);
+          rain.setAttribute('aria-pressed',String(terrain.stats.rain));
+          clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
+          rain.blur();
+        };
         clouds.onclick = () => {
           terrain.setClouds(!terrain.stats.clouds);
           clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
+          rain.setAttribute("aria-pressed",String(terrain.stats.rain));
           clouds.blur();
         };
         satellite.hidden = !active;

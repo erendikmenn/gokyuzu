@@ -10,6 +10,7 @@ import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.j
 // Sky and distant terrain share a directional extinction colour. Their
 // intersection stays invisible at all camera pitches, including FL350.
 const atmosphere = `
+uniform float uShowers;
 vec3 skyRadiance(vec3 ray) {
   float h = max(0.,ray.y);
   float path = exp(-h*7.5);
@@ -17,10 +18,12 @@ vec3 skyRadiance(vec3 ray) {
   float halo = pow(max(0.,dot(ray,normalize(vec3(-.56,.69,.44)))),9.);
   vec3 clear = mix(mix(vec3(.043,.162,.39),vec3(.012,.064,.204),thin),
                    mix(vec3(.61,.733,.824),vec3(.38,.463,.592),thin),path);
-  return clear + vec3(.21,.17,.11)*halo;
+  vec3 wet=mix(vec3(.091,.124,.17),vec3(.277,.336,.407),path);
+  return mix(clear+vec3(.30,.19,.11)*halo,wet,uShowers);
 }`;
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
+  uniforms.uShowers = { value:0 };
   uniforms.uCityBasis = { value:new THREE.Vector4() };
   const inset = createLagoon(uniforms,globalThis.irtifaInset,renderer,surveyAt);
   const earth = new THREE.TextureLoader().load(globalThis.irtifaEarth || surfaceURL('earth.webp'));
@@ -256,6 +259,11 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           vec3 direction = normalize(vWorld-cameraPosition);
           rgb = mix(rgb,skyRadiance(direction),smoothstep(29800.,67400.,dist));
         #endif
+        if (uShowers>.001) {
+          float transmit=exp(-max(dist-200.,0.)*.000197);
+          vec3 wetLand=rgb*vec3(.42,.49,.565);
+          rgb=mix(rgb,mix(vec3(.275,.334,.401),wetLand,transmit),uShowers);
+        }
         gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>
       }`,
@@ -272,6 +280,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   let sky;
   if (mountain) {
     sky = new THREE.Mesh(new THREE.SphereGeometry(80000,24,16),new THREE.ShaderMaterial({
+      uniforms:{uShowers:uniforms.uShowers},
       side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
       vertexShader:`varying vec3 dir;
         void main(){
@@ -315,7 +324,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
-  return { update, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
+  return { update, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
     cover.dispose();
     inset.dispose();
