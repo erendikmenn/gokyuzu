@@ -80,6 +80,16 @@ function perimeter() {
   return p;
 }
 
+/** The regional spring line and any winter mission override. The experimental shader is a separate, optional chunk. */
+export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
+  const tr = ctx.map?.id === 'tr';
+  const alpine = ctx.daylight && q.get('terrainExp') === 'alpine' && !ctx.renderer?.isWebGPURenderer
+    ? (await loadCode(() => import('./terrain-alpine.js'))).alpineMaterial(tr) : null;
+  const line = ctx.quality?.deviceClass === 'phone' ? 0 : tr ? SNOW_LINE : 2850;
+  const snow = ctx.daylight && snowOn && (tr || alpine) ? ctx.air?.snowLine ?? line : 0;
+  return { snow, alpine };
+}
+
 export async function createTerrain(ctx) {
   const { renderer, loader } = ctx;
   const focus = ctx.focus || { x: 0, z: 0 };
@@ -261,7 +271,7 @@ export async function createTerrain(ctx) {
   terrainMaterialState.sea = sea;
   const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
-  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' ? ctx.air?.snowLine ?? (handheld ? 0 : SNOW_LINE) : 0;   // (a winter mission's line, on phones too)
+  Object.assign(terrainMaterialState, await terrainSeason(ctx, q));
   let seaZ = NaN, seaX = 0;
   const colourSea = (z, x) => {
     if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
