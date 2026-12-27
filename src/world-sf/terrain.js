@@ -279,6 +279,9 @@ export async function createTerrain(ctx) {
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
   Object.assign(terrainMaterialState, await terrainSeason(ctx, q));
   const writeShelter = terrainMaterialState.alpine?.writeShelter;
+  const localSurvey = q.get('lagoon') === '1' && ctx.map?.id === 'tr' && terrainMaterialState.alpine?.atlas &&
+    !renderer.isWebGPURenderer && !handheld && ctx.daylight
+    ? await loadCode(() => import('./lagoon.js')) : null;
   let seaZ = NaN, seaX = 0;
   const colourSea = (z, x) => {
     if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
@@ -368,6 +371,8 @@ export async function createTerrain(ctx) {
   emptyTex.needsUpdate = true;
 
   const object = new THREE.Group();
+  const lagoon = localSurvey?.createLagoon(shared, object, (x, z) => getHeight(x, z));
+  if (lagoon) terrainMaterialState.alpine.lagoon = lagoon;
   object.name = 'sf-terrain';
   const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)
   const ring = createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
@@ -1010,6 +1015,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
     if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
+    if (lagoon && !omni) lagoon.update(cam.position, dt, inflight || built.length);
     shared.uTime.value += dt;
     if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;
@@ -1188,6 +1194,7 @@ export async function createTerrain(ctx) {
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
+      lagoon?.dispose();
       for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
       if (batch) batch.dispose();
     },
