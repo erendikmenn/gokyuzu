@@ -1461,6 +1461,7 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
+    if (state.paused) state.longHaul?.refresh();
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
