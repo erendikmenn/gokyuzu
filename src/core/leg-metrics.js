@@ -23,12 +23,13 @@ export function createLegMetrics({ state, map, send }) {
   let leg = 0, open = false, src, dst, rate, real, sim, way, lastTick;
   let resets, finished, contact, landed, landedApproach, lastService;
   const previous = { x: 0, z: 0 };
-  let pending = 0;
+  let pending = 0, published = 0;
   function anchor() {
     previous.x = view.position.x;
     previous.z = view.position.z;
     pending = 0;
     resets = view.resets;
+    published = view.simTime;
   }
   function emit(st, outcome, step) {
     const data = { lv: 1, st, leg, mp, ac, rate, real: Math.floor(real + 1e-8), sim: Math.floor(sim + 1e-8), km: Math.round(way / 100) / 10 };
@@ -91,6 +92,11 @@ export function createLegMetrics({ state, map, send }) {
       return;
     }
     if (!contact) dst = approach() || target;
+    // A worker can coalesce or drop requested steps. Count only the time it published.
+    if (state.simHost.kind === 'worker') {
+      flown = view.simTime - published;
+      published = view.simTime;
+    }
     if (hidden || state.paused || state.halted || state.warming || mission?.hold || state.simHost.resetting ||
         !(elapsed > 0 && elapsed <= 1 && flown >= 0 && flown <= 1)) {
       anchor();

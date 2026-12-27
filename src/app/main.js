@@ -1718,10 +1718,8 @@ function frame(ts) {
   panelWorkMs = 0;
   const dt = Math.min(simAcc, 0.1);
   if (sim) {
-    const elapsed = simAcc;
     if (state.cruise) state.cruise.elapsed = simAcc;   // uncut foreground time, before the presentation clamp
-    simAcc = 0;
-    simulate(dt, t0, elapsed);
+    simulate(dt, t0);
   }
   // robustness hook: a render that throws every frame draws nothing (the canvas shows the page background) → the guard
   // recovers like after a context loss; texture releases, GPU budget and the flight snapshot run in gpu.tick
@@ -1780,7 +1778,9 @@ function partFailed(e) {
   if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; });
 }
 /** One simulation step (flight, rig, camera, world streaming, instruments, HUD, audio); t0 = this refresh's time. */
-function simulate(dt, t0, elapsed) {
+function simulate(dt, t0) {
+  const elapsed = simAcc;   // active foreground seconds before the presentation clamp
+  simAcc = 0;
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
   if (up && up.compiled && up.textures && !up.textures.left && up.replayed === up.log.length) swapAircraft(up);
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
@@ -1894,7 +1894,9 @@ function simulate(dt, t0, elapsed) {
       if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
       else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     } catch (e) { partFailed(e); }
-    legMetrics?.frame(elapsed, simDt, document.hidden);
+    if (legMetrics) {
+      try { legMetrics.frame(elapsed, simDt, document.hidden); } catch (e) { partFailed(e); }
+    }
     try {
       touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
       audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
