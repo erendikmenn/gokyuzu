@@ -1,0 +1,30 @@
+import { atStand } from './stands.js';
+
+// Adapt the world field's centre stop and surveyed ground to the existing
+// nose-wheel allocator. Share mapped triangles with the taxi diagram.
+function quad(name,a,b,width) {
+  const dx=b.x-a.x,dz=b.z-a.z,scale=width*.5/(Math.hypot(dx,dz)||1), u=dz*scale,v=-dx*scale;
+  const array=[a.x-u,0,a.z-v,a.x+u,0,a.z+v,b.x+u,0,b.z+v,b.x-u,0,b.z-v];
+  return {name,geometry:{attributes:{position:{array}},index:{array:[0,1,2,0,2,3]}}};
+}
+
+export function worldApron(field,airport,group,spec) {
+  const gate=field?.gate, nose=-spec.contacts?.find(c=>c.kind==='nose')?.position.z;
+  if (!gate || !Number.isFinite(nose) || nose<=0) return null;
+  const { x,z }=field, h=gate.headingDeg;
+  const local=p=>({x:p.x-x,z:p.z-z});
+  const centre={...local(gate),h}, stop=atStand(centre,nose);
+  const stands=[{...stop,h,ref:gate.id,cls:'wide',occ:false}];
+  const children=airport.runways.map(r=>quad('apt-runway',local(r.ends[0]),local(r.ends[1]),r.width));
+  const mapped=group.getObjectByName('airfield-'+airport.icao);
+  for (const [id,name] of [['aprons','apt-apron'],['taxiways','apt-taxiway'],['terminals','apt-building']]) {
+    const mesh=mapped?.getObjectByName(id);
+    if(mesh?.geometry.index) children.push({name,geometry:mesh.geometry});
+  }
+  // Mark the assigned lead-in and pushback lane, including unclassified ramp
+  // pavement. The live wheel, water and swept-body checks still apply.
+  children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
+  const cab=gate.label.startsWith('Kapı') ? atStand({...gate,h},nose+9,-15) : null;
+  return {gate,cab,meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands},
+    ground:{children}};
+}

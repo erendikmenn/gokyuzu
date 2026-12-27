@@ -46,7 +46,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world) 
   const rise=heli?680:1450, gate=heli?15000:44000;
   const cruise=Math.max(origin.elevation,target.elevation)+Math.min(heli?2900:airliner?10700:8000,length*.021);
   if(length>gate*2) {
-    if(!spawn.airborne) {
+    if(!spawn.airborne && !spawn.gate) {
       const runway=heli?4000:14500;
       const w=route.add(spawn.x+Math.sin(spawn.heading)*runway,spawn.z-Math.cos(spawn.heading)*runway,
         {alt:origin.elevation+rise*.56});

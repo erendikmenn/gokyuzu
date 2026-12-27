@@ -24,7 +24,7 @@ export function cabPosition(meta, stop) {
 }
 
 /** Independent scene nodes. The library belongs to the airport loader, never mutate or dispose it. */
-export function createRamp({ scene, loader, world }, stop, cab) {
+export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const root = new THREE.Group(), gear = new THREE.Group();
   root.name = 'ground-ops';
   root.add(gear);
@@ -49,6 +49,8 @@ export function createRamp({ scene, loader, world }, stop, cab) {
     place(mark, atStand(stop, -i), stop.h, 0.11);
   }
   place(box(line, 0xffb550, 6.8, 0.05, 0.52, false), stop, stop.h, 0.12);
+  const wide=spec?.id==='a350';
+  const carts=wide?-40.81:-23.3;
   const vehicles = [];
   let disposed = false, requested = false;
   function fetchCarts() {
@@ -64,10 +66,10 @@ export function createRamp({ scene, loader, world }, stop, cab) {
         gear.add(o);
         vehicles.push({ o, factor, along, right, hdg, travel });
       }
-      if (!cab) vehicle('stairs_truck', 'dock', -0.6, -6.1, -90, -10);
-      vehicle('baggage_tractor', 'carts', -20, 5.2, 0, 11);
-      vehicle('baggage_cart', 'carts', -23.3, 5.2, 0, 11);
-      vehicle('baggage_cart', 'carts', -26.8, 5.2, 0, 11);
+      if (!cab) vehicle('stairs_truck', 'dock', wide?1.24:-.6, wide?-7.25:-6.1, -90, -10);
+      vehicle('baggage_tractor', 'carts', carts+3.3, wide?6.4:5.2, 0, 11);
+      vehicle('baggage_cart', 'carts', carts, wide?6.4:5.2, 0, 11);
+      vehicle('baggage_cart', 'carts', carts-3.5, wide?6.4:5.2, 0, 11);
       vehicle('fuel_truck', 'tanker', -8, 12.5, 180, 15);
       vehicle('tug', 'tug', 5.4, 0, 180, 8);
     }).catch((e) => console.warn('[ground] props', e.message));
@@ -113,7 +115,7 @@ export function createRamp({ scene, loader, world }, stop, cab) {
       if (bar.visible) place(bar, at(1.2, 0), h, 0.42);
       extension.visible = seal.visible = !!cab && t.dock > 0;
       if (extension.visible) {
-        const a = vec(cab, 5.05), door = vec(at(-0.6, -f.spec.fuselageRadius - 0.2), f.spec.id === 'b737' ? 3.95 : 4.65);
+        const a = vec(cab, 5.05), door = vec(at(wide?1.24:-.6, -f.spec.fuselageRadius - 0.2), wide?6.2:f.spec.id === 'b737' ? 3.95 : 4.65);
         const end = a.clone().lerp(door, ease(t.dock));
         join(extension, a, end);
         seal.position.copy(end);
@@ -122,7 +124,7 @@ export function createRamp({ scene, loader, world }, stop, cab) {
       belt.visible = t.carts === 1;
       bag.visible = t.phase === 'loading' || t.phase === 'unloading';
       if (belt.visible) {
-        const a = vec(at(-23.3, 1.55), 1.85), b = vec(at(-23.3, 4.45), 0.8);
+        const a = vec(at(carts,wide?2.6:1.55),wide?3.31:1.85), b = vec(at(carts,wide?5.65:4.45),.8);
         join(belt, a, b);
         const k = t.progress * 9 % 1;
         bag.position.lerpVectors(a, b, t.phase === 'loading' ? 1 - k : k);

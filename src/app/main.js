@@ -373,6 +373,7 @@ function loadLandingCard() {
   landingP = loadCode(() => import('../ui/landing.js')).then((m) => {
     landing = m.createLandingCard({ hud, getWorld: () => state.world, airports: AIRPORTS, resetFlight, openRoute: () => navMap.open('land'),
       onArrival: choice => legMetrics?.arrival(choice),
+      gateLabel: icao => state.groundOps?.label(icao),
       canAct: () => !state.paused && !state.helpVisible && !navMap.isOpen,
       prepareShare: (card) => loadCode(() => import('../ui/share.js')).then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
     state.landing = landing;   // test hook
@@ -525,10 +526,11 @@ async function start() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
   }
   prepareRefuel();
-  if (params.get('groundOps') === '1' && !state.mission && state.def.spec.category === 'airliner') {
+  if ((params.get('groundOps') === '1' || (globalThis.irtifaStageGame === true && params.get('groundOps') !== '0')) &&
+      !state.mission && !state.duel && state.def.spec.category === 'airliner') {
     loadCode(() => import('../ground/runtime.js')).then(({ createGroundOps }) => {
       state.groundOps = createGroundOps({ state, scene, loader, hud, input, useControls: (owner) => { controlOwner = owner; },
-        onService: legMetrics?.service,
+        onService: legMetrics?.service, atGate: !!spawn.gate && !resumed,
         demo: direct && !resumed && !spawn.altitude && params.get('groundStart') });
     }).catch((e) => console.warn('[ground]', e));
   }

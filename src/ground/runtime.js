@@ -1,3 +1,4 @@
+import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { clearStrip, PUSH } from './guidance.js';
@@ -5,9 +6,22 @@ import { turnaround } from './turnaround.js';
 import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
 
+const adapters = new WeakMap();
 function nearby(world, f) {
   let best = null, distance = Infinity;
-  for (const apt of world.layers.find((l) => l.airports)?.airports || []) {
+  let airports=world.layers.find((l) => l.airports)?.airports;
+  if (world.terrain?.fields) {
+    let cache=adapters.get(world);
+    if(cache?.spec!==f.spec) {
+      const list=world.terrain.fields.map(field=>{
+        const airport=world.runways.airports.find(a=>a.icao===field.gate?.icao);
+        return airport && worldApron(field,airport,world.terrain.object,f.spec);
+      }).filter(Boolean);
+      adapters.set(world,cache={spec:f.spec,list});
+    }
+    airports=cache.list;
+  }
+  for (const apt of airports || []) {
     const [x, z] = apt.meta.origin, d = Math.hypot(f.position.x - x, f.position.z - z);
     if (d <= (apt.meta.radius || 3000) && d < distance) { best = apt; distance = d; }
   }
@@ -30,7 +44,7 @@ export function planNext(state, end) {
 
 /** Free flight only. The host installs control for an accepted request and removes it
  * on exit. No independent animation loop, no polling for a field or a touchdown. */
-export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService }) {
+export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService, atGate=false }) {
   const { view: f, world } = state;
   const manifest = {};
   const panel = createGroundPanel(hud, act);
@@ -66,19 +80,21 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
     if (!stop) return false;
     const canTow = (p, back) => stands.clearForTow(stop, f.spec, p, back) && clearStrip(apt, world, f.spec, p, back);
-    const cab = cabPosition(apt.meta, stop);
+    const cab = apt.cab || cabPosition(apt.meta, stop);
     if (start) {
       // Explicit loopback development start only. A gate request never moves the aircraft.
       f.reset({ ...atStand(stop, -stop.nose - 32), heading: stop.h * Math.PI / 180 }, world);
       input.setThrottle(0);
     }
     allocator = stands; field = apt;
-    destination = nextRunway(world, f, apt.meta.icao);
+    // Keep an existing departure plan including its climb and cruise altitude.
+    // A lone approach hundreds of miles away is not a departure route.
+    destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, manifest });
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power
-    ramp = createRamp({ scene, loader, world }, stop, cab);
+    ramp = createRamp({ scene, loader, world, spec:f.spec }, stop, cab);
     panel.begin(apt, stop, cab, destination);
     panel.update(trip, f);
     useControls(api);
@@ -110,6 +126,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
   }
   const api = {
+    label(icao) {
+      const apt=nearby(world,f);
+      if(!apt || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
+      const stop=createStandAllocator(apt.meta).reserve(f.spec,{from:f.position,back:PUSH+3,clear:s=>clearStrip(apt,world,f.spec,s,PUSH+3)});
+      if (!stop) return null;
+      return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+Math.round(Math.hypot(stop.x-f.position.x,stop.z-f.position.z))+' m';
+    },
     get active() { return trip; },
     reset() { finish(); },
     control(inp, dt) {
@@ -142,6 +165,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('crash', () => finish(false));
   f.on('touchdown', () => queueMicrotask(() => { if (!trip) finish(); }));
   finish();
+  if (atGate) call();
   if (demo && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) call(demo);
   return api;
 }

@@ -1,4 +1,5 @@
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
+import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute } from './game-route.js';
 import { gridRotation } from './game-city.js';
 import { airportChart } from './game-chart.js';
@@ -62,9 +63,22 @@ function starts(field, data, utm) {
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
       airport: icao, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
   }
+  const gate=worldGate(data.airports[0],utm);
+  if (gate) out.push({id:'WORLD-GATE-'+field.id,name:name+' · '+gate.label+' (Parkta başla)',
+    airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
     ['LTFM', ['İstanbul · Haliç ve Boğaz', 41.017,28.94,76,670]],
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
+    ['LFPG', ['Paris · Eyfel Kulesi',48.847,2.277,53,685]],
+    ['LFPO', ['Paris · Eyfel Kulesi',48.847,2.277,53,685]],
+    ['EGLL', ['Londra · Thames',51.504,-.143,90,680]],
+    ['RJTT', ['Tokyo · Minato',35.645,139.733,36,780]],
+    ['OMDB', ['Dubai · Downtown',25.184,55.263,37,1060]],
+    ['YSSY', ['Sydney · Liman',-33.867,151.197,54,690]],
+    ['LTAI', ['Antalya · Kaleiçi',36.88,30.688,45,680]],
+    ['LTAC', ['Ankara · Kızılay',39.922,32.847,52,1780]],
+    ['LTBJ', ['İzmir · Körfez',38.42,27.118,60,630]],
+    ['LTBS', ['Ölüdeniz · Belcekız',36.541,29.103,45,1020]],
     ['KSFO', ['San Francisco · Körfez',37.772,-122.409,25,720]],
   ]).get(icao);
   if (city) {

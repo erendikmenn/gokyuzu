@@ -188,7 +188,8 @@ function checkFlight({ runways, spawns }) {
   const flight = createFixedWingModel(a350);
   for (const s of spawns) {
     const end = runwayUnder(runways, s.x, s.z, s.heading);
-    if (!s.airborne) assert.equal(end?.airport, s.airport, s.id);
+    if (s.gate) assert.equal(end, null, 'stand is off the runway ' + s.id);
+    else if (!s.airborne) assert.equal(end?.airport, s.airport, s.id);
     const world = { runways, getGroundHeight: () => end?.elevation ?? runways.airports[0].elevation,
       isOnRunway: (x, z) => !!runwayUnder(runways, x, z, s.heading),
       isWater: () => false, hitTest: () => null, getObstacleHeight: () => -Infinity };

@@ -123,7 +123,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
   // The normal main-thread host runs composeQueries against this same surface.
   return {
-    object, stats: floor.stats, getHeight, levelAt,
+    object, stats: floor.stats, getHeight, levelAt, fields,
     // No separate water mask in the WorldDEM stream. A missing tile or
     // a sea-level airport must not be interpreted as a ditching.
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,

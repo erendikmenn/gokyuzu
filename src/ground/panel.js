@@ -49,7 +49,7 @@ function chart(apt, stop, canvas) {
   base.width = base.height = 1600;
   c.translate(mid, mid); c.scale(k, k);
   for (const mesh of apt.ground.children) {
-    const color = { 'apt-apron': '#405667', 'apt-taxiway': '#637888', 'apt-runway': '#9cb0bf', 'apt-runway2': '#9cb0bf' }[mesh.name];
+    const color = { 'apt-pad':'#647682','apt-building':'#15283a','apt-apron': '#405667', 'apt-taxiway': '#637888', 'apt-runway': '#9cb0bf', 'apt-runway2': '#9cb0bf' }[mesh.name];
     if (!color) continue;
     const v = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
     c.fillStyle = color;
@@ -107,6 +107,8 @@ export function createGroundPanel(hud, act) {
   const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
   const primary = button(card, 'next', '', 'primary');
+  const itinerary=el('p','',card);
+  itinerary.style.color='#82ecd1';
   const foot = el('footer', '', card);
   const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
   let draw = null, field, airport, bridge, route, last = '';
@@ -118,7 +120,9 @@ export function createGroundPanel(hud, act) {
   function begin(apt, stop, cab, destination) {
     root.hidden = card.hidden = false; call.hidden = true;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
-    write(stand, airport + (bridge ? ' · KAPI ' : ' · PARK ') + stop.ref);
+    write(stand,airport+' · '+(apt.gate?.label || ((bridge?'KAPI ':'PARK ')+stop.ref)));
+    write(itinerary,'Park → motorlar → bagaj ve yakıt → geri itme');
+    itinerary.hidden=false;
     last = '';
   }
   function update(t, f) {
@@ -137,11 +141,16 @@ export function createGroundPanel(hud, act) {
       draw(g);
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = 'Hizmeti atla';
+    itinerary.hidden=!taxi;
     switch (t.phase) {
       case 'taxi': {
         label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
         line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + deg(s.h);
-        if (g.distance >= 60) note = 'Hedef ' + deg(g.bearing) + ' yönünde. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+        if (g.distance >= 60) {
+          const diff=((g.bearing-g.p.h+540)%360)-180;
+          const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
+          note='Turuncu hedef '+side+' · '+deg(g.bearing)+'. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+        }
         else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
         else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
@@ -154,7 +163,7 @@ export function createGroundPanel(hud, act) {
         }
         break;
       }
-      case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; break;
+      case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; note='Motorlar durunca '+(bridge?'köprüyü':'merdiveni')+' ve bagaj aracını çağırabilirsin.'; break;
       case 'rundown': label = 'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
       case 'connect': label = 'Motorlar durdu'; action = kind + ' ve bagaj aracı çağır'; note = 'Kuşbakışı görünüm · ' + cameraKeyLabel('birdseye'); break;
       case 'docking': label = kind + ' yanaşıyor'; break;
