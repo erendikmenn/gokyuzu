@@ -1,9 +1,8 @@
 """A350 flight deck. Separate rigid batches, panel controls and live instrument faces."""
-from math import cos, sin
-from mesh import SIDES, DARK, BLACK, GREY, STEEL, WHITE, angles, steps
+from mesh import SIDES, DARK, BLACK, GREY, STEEL, WHITE
 
-from deck_kit import Panel, PANEL, BEZEL, TRIM, KEY
-from deck_panel import instruments
+from deck_kit import PANEL, BEZEL, TRIM, KEY
+from deck_panel import instruments, glareshield, switching
 
 
 def build(m):
@@ -13,23 +12,9 @@ def build(m):
     dash = m.part('instrument_panel', parent=shell, finish='satin')
     keys = m.part('switches', parent=shell, finish='satin')
 
-    def knob(x, y, z, r=.015):
-        keys.tube((x, y, z), (x, y, z+.011), r*1.25, BEZEL, 16)
-        keys.tube((x, y, z+.011), (x, y, z+.039), r, STEEL, 12, r*.84)
-        keys.box((x, y+r*.42, z+.039), (.003, r, .002), WHITE)
-        for t in angles(12):
-            keys.tube((x+r*1.6*sin(t), y+r*1.6*cos(t), z), (x+r*1.6*sin(t), y+r*1.6*cos(t), z+.004), .0015, GREY, 5)
-
-    def button(x, y, z, lit=False):
-        keys.box((x, y, z), (.026, .024, .012), BLACK)
-        keys.box((x, y, z+.006), (.022, .02, .006), KEY)
-        keys.box((x, y+.004, z+.01), (.014, .003, .002), '4cf8ba' if lit else TRIM)
-        keys.box((x, y-.004, z+.01), (.01, .001, .002), GREY)
-
     instruments(m, dash)
-    afs = Panel(dash, (0, 6.674, 3.975))
-    afs.plate(0, 0, 0, 1.368, .121, .37, PANEL, .018)
-    afs.bezel(m, 'fcu', 0, .019, .43, .037625, False)
+    switching(dash)
+    glareshield(m, dash)
 
     # Coaming has a curved leading edge and two padded brows. The captain looks
     # over it from eye_pilot, 4.63 m aft of the nose, down the runway.
@@ -37,26 +22,12 @@ def build(m):
     shell.box((0, 6.34, 5.87), (3.42, 1.88, .14), PANEL)
     shell.box((0, 7.58, 4.71), (3.25, .11, 2.21), TRIM)
     shell.box((0, 6.06, 3.43), (2.96, .93, .36), PANEL)
-    dash.box((0, 6.586, 3.48), (2.69, .044, .865), BEZEL)
     for d, tag in SIDES:
-        # Stitched padding, defrost vents, sunshade tracks and windshield base.
-        brow = [(d*x, 6.579, 3.836-.13*max(x*x, .54)) for x in steps(.669, 1.36, 18)]
-        dash.line(brow, .009, KEY)
-        dash.line([(x, y-.054, z+.002) for x, y, z in brow], .003, PANEL)
-        dash.patch([[(d*x, 6.57-.12*t, 3.39-.62*t-.11*x*x) for t in (0, 1)]
-                    for x in steps(.08, 1.22, 16)], KEY)
-        for row in range(5):
-            dash.line([(d*x, 6.557-row*.005, 3.286-row*.027-.11*x*x)
-                       for x in steps(.17, 1.16, 12)], .007, BLACK)
         shell.patch([[(d*x, y, z) for x, y in [(1.17, 6.355), (1.63, 6.345), (1.72, 6.27),
                      (1.71, 5.87), (1.48, 5.78), (1.17, 5.87)]] for z in (3.18, 5.76)], PANEL, True, True)
         shell.tube((d*1.362, 6.337, 3.5), (d*1.362, 6.337, 5.32), .035, KEY)
         for i in range(4):
             shell.tube((d*(1.302+i*.036), 6.34, 3.8), (d*(1.302+i*.036), 6.34, 4.9), .008, BEZEL)
-        for i, x in enumerate([.312, .382, .47, .556, .63]):
-            knob(d*x, 6.658, 3.975, .016 if i != 2 else .021)
-            if i != 2:
-                button(d*x, 6.706, 3.977, i == 1)
         # Windshield pillars with black reveal and seal strips.
         for lo, hi, radius in [((1.21, 6.41, 3.18), (1.29, 7.52, 3.93), .067),
                                ((1.61, 6.36, 4.24), (1.56, 7.51, 4.51), .054)]:
