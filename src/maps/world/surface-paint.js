@@ -267,9 +267,9 @@ const pitched = [
 const slabs = [
   '#85847e','#aeaaa1','#bab4a8','#cfc8b8','#a79684','#9e9d97',
   '#d4d2ca','#b5b6b3','#8b9193','#a8afb0','#c1b7a2','#797b79',
-].map(base => ({ base }));
-function flatRoof(ctx, material) {
-  if (material.paint) return material.paint;
+].map((base, index) => ({ base, index, patterns:[] }));
+
+function roofSheet(material) {
   const side = 96;
   const canvas = new OffscreenCanvas(side, side);
   const brush = canvas.getContext('2d', { willReadFrequently:true });
@@ -280,10 +280,11 @@ function flatRoof(ctx, material) {
   rect(material.base, 0, 0, side, side);
   for (let y = 0; y < side; y += 12) {
     for (let x = 0; x < side; x += 16) {
-      const n = hash(x + 1, y + 9);
+      const n = hash(x + 1, y + material.index);
       rect(n & 1 ? '#fffaed14' : '#30282015', x, y, 16, 12);
       rect('#3335322b', x, y, 16, 1);
       rect('#fff8de32', x, y+1, 16, 1);
+      if ((n & 192) === 0) continue;
       const u = x + 1 + (n >> 2 & 3), v = y + 3 + (n >> 5 & 3);
       if (n & 256) {
         const w = 2 + (n >> 9 & 3), h = 2 + (n >> 11 & 1);
@@ -297,23 +298,39 @@ function flatRoof(ctx, material) {
           rect('#fff9e7c7', u+j*3, v+3, 2, 1);
         }
       }
+      if (n & 16384) continue;
       rect('#303843bb', x+13, y+8, 2, 1);
       rect('#f7f3e2e0', x+12, y+9, 2, 1);
     }
   }
-  material.paint = ctx.createPattern(canvas, 'repeat');
-  return material.paint;
+  return canvas;
+}
+
+// Quantize the rectangular grid to 16 orientations over a quarter turn.
+// Use the nearest axis so the small shadows stay on the eastern side.
+function flatRoof(ctx, material, nx = 0, ny = 0) {
+  const step = Math.PI / 32;
+  const key = nx && ny ? Math.round(Math.atan2(ny, nx) / step) & 15 : 0;
+  let paint = material.patterns[key];
+  if (!paint) {
+    material.sheet ??= roofSheet(material);
+    paint = ctx.createPattern(material.sheet, 'repeat');
+    if (key) {
+      const angle = (key > 8 ? key - 16 : key) * step;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      paint.setTransform({ a:c, b:s, c:-s, d:c });
+    }
+    material.patterns[key] = paint;
+  }
+  return paint;
 }
 
 // Project onto the normal of the longest eave. A ridge follows the actual
 // orientation of each house, with the brighter plane always facing the sun.
-function roofPaint(ctx, outer, scale, seed, ppm, height, clipped) {
+function roofPaint(ctx, outer, scale, seed, ppm, tower, crosses) {
   const slab = slabs[seed % slabs.length];
-  // A buffered cut can change both the longest edge and the bounding box
-  // across tiles. Use the continuous material in that case.
-  if (clipped || height >= 22) return flatRoof(ctx, slab);
   const colour = pitched[seed % pitched.length];
-  const gable = (seed & 48) !== 0 && outer.length <= 12;
+  const gable = !tower && (seed & 48) !== 0 && outer.length <= 12;
   let nx = 0, ny = 0, longest = 0;
   for (let i = 1; i < outer.length; i++) {
     const dx = outer[i].x - outer[i-1].x, dy = outer[i].y - outer[i-1].y;
@@ -323,8 +340,12 @@ function roofPaint(ctx, outer, scale, seed, ppm, height, clipped) {
       ny = dx;
     }
   }
-  if (longest * scale * scale < 10) return gable ? colour.base : slab.base;
-  if (!gable) return flatRoof(ctx, slab);
+  const lengthSquared = longest * scale * scale;
+  if (lengthSquared < 10) return gable ? colour.base : slab.base;
+  // A rotated pattern has a tile-local origin. At joins use only the
+  // axis-aligned repeat, even if the whole footprint fits in the buffer.
+  const align = !crosses && lengthSquared >= 100;
+  if (!gable) return align ? flatRoof(ctx, slab, nx, ny) : flatRoof(ctx, slab);
   const k = (nx - .4142 * ny < 0 ? -1 : 1) / Math.sqrt(longest);
   nx *= k;
   ny *= k;
@@ -335,7 +356,7 @@ function roofPaint(ctx, outer, scale, seed, ppm, height, clipped) {
     hi = Math.max(hi, d);
   }
   if (hi - lo < 2) return colour.base;
-  if (hi - lo >= 23 * ppm) return flatRoof(ctx, slab);
+  if (hi - lo >= 23 * ppm) return align ? flatRoof(ctx, slab, nx, ny) : flatRoof(ctx, slab);
   const gradient = ctx.createLinearGradient(lo*nx, lo*ny, hi*nx, hi*ny);
   const across = nx - .4142 * ny > .5;
   const ridge = .43 + (seed >>> 24) * .00055;
@@ -383,7 +404,6 @@ function buildings(ctx, layer, { x, y, size }, ppm, counts) {
   features.sort((a, b) => a.height - b.height);
   function finishRoofs() {
     for (const { path, paint } of footprints) fill(ctx, path, paint);
-    counts.buildings += footprints.length;
     footprints.length = 0;
   }
   let towers = false;
@@ -410,17 +430,37 @@ function buildings(ctx, layer, { x, y, size }, ppm, counts) {
         right = Math.max(right, pt.x);
         bottom = Math.max(bottom, pt.y);
       }
+      counts.buildings++;
+      // Count buffered geometry but skip paint when even the cast misses.
+      if (left >= extent || bottom <= 0 || right * scale + dx <= 0 || top * scale - .4142 * dx >= size) continue;
+      const crosses = left < 0 || top < 0 || right > extent || bottom > extent;
       const clipped = (left < 0 && (left <= -buffer || right >= buffer))
         || (top < 0 && (top <= -buffer || bottom >= buffer))
         || (right > extent && (right >= extent+buffer || left <= extent-buffer))
         || (bottom > extent && (bottom >= extent+buffer || top <= extent-buffer));
-      const seed = clipped ? hash(height, 31) : hash(x * extent + left, y * extent + top);
       const path = pathFor(rings, scale, true);
-      fill(ctx, cast(rings, scale, dx), '#1723338e');
-      ctx.translate(contact, -.4142 * contact);
-      fill(ctx, path, '#0c151f70');
-      ctx.resetTransform();
-      const paint = roofPaint(ctx, outer, scale, seed, ppm, height, clipped);
+      const shade = cast(rings, scale, dx);
+      // Subpixel contact bands merge with the penumbra on small roofs.
+      if (dx < 2.5 && Math.max(right - left, bottom - top) * scale < 9) {
+        fill(ctx, shade, '#111c29af');
+      } else {
+        fill(ctx, shade, '#1723338e');
+        ctx.translate(contact, -.4142 * contact);
+        fill(ctx, path, '#0c151f70');
+        ctx.resetTransform();
+      }
+      // Clipping can change both the longest edge and the bounding box.
+      // Use the same world-aligned sheet on both halves of a cut roof.
+      if (clipped) {
+        footprints.push({ path, paint:flatRoof(ctx, slabs[hash(height, 0) % slabs.length]) });
+        continue;
+      }
+      const gx = x * extent + left, gy = y * extent + top;
+      let seed = hash(gx, gy);
+      // Neighbours often share a family of materials. Keep individual
+      // variation in the low bits and use global coordinates at tile joins.
+      if (seed & 128) seed = (seed & ~12) | (hash(gx >> 8, gy >> 8) & 12);
+      const paint = roofPaint(ctx, outer, scale, seed >>> 0, ppm, towers, crosses);
       footprints.push({ path, paint });
     }
   }
