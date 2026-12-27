@@ -157,7 +157,7 @@ pub struct FwSpec {
     // gear
     pub g_extend: f64, pub g_retract: f64, pub g_damping: f64, pub g_steer_max: f64, pub g_steer_pedal: f64,
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
-    pub g_lateral: f64, pub g_breakaway: f64, pub g_tips_over: bool, pub g_slides_over: bool, pub max_touchdown_bank: f64,
+    pub g_lateral: f64, pub g_peak_slip_tan: f64, pub g_breakaway: f64, pub g_tips_over: bool, pub g_slides_over: bool, pub max_touchdown_bank: f64,
     // fcs bits the model reads
     pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
@@ -347,6 +347,7 @@ impl FixedWing {
         let inertia = spec.get("inertia");
         let limits = spec.get("limits");
         let g = spec.get("gear");
+        let peak_slip = g.f_or("peakSlipDeg", 0.0);
         let fcs = spec.get("fcs");
         let tr = fcs.get("trimRange");
         let tvc = fcs.get("tvc");
@@ -375,6 +376,7 @@ impl FixedWing {
             g_steer_max: g.f_or("steerMax", 70.0), g_steer_pedal: g.f_or("steerPedal", 7.0), g_max_sink: g.f_or("maxSink", 4.5),
             g_stroke: g.f_or("stroke", 0.35), g_rolling: g.f_or("rollingFriction", 0.015), g_rolling_grass: g.f_or("rollingFrictionGrass", 0.05),
             g_brake: g.f_or("brakeFriction", 0.45), g_lateral: g.f_or("lateralFriction", 0.7), g_breakaway: g.f_or("breakaway", 0.012),
+            g_peak_slip_tan: if peak_slip > 0.0 && peak_slip < 90.0 { m::tan(peak_slip * DEG) } else { 0.0 },
             g_tips_over: g.get("tipsOver").truthy(), g_slides_over: g.get("slidesOver").truthy(),
             max_touchdown_bank: spec.get("structure").f_or("maxTouchdownBank", 20.0),
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
@@ -1453,7 +1455,14 @@ impl FixedWing {
                 if let Some(a) = self.wx.as_ref().and_then(|w| w.air.as_ref()) { mu_lat *= a.grip; if wh.brake { mu -= self.s.g_brake * (if on_runway { 1.0 } else { 0.6 }) * brake_sys * brake_scale * (1.0 - a.grip); } }   // rain on it
                 let k_long = nn_ / 0.08; let k_lat = nn_ / 0.06;
                 let f_long = -clamp(v_long * k_long, -mu * nn_, mu * nn_);
-                let f_lat = -clamp(v_lat * k_lat, -mu_lat * nn_, mu_lat * nn_);
+                let mut f_lat = -clamp(v_lat * k_lat, -mu_lat * nn_, mu_lat * nn_);
+                if self.s.g_peak_slip_tan > 0.0 && m::abs(v_long) > 15.0 * KT {
+                    // Optional slip-angle curve and taxi transition, as in fixedwing.js.
+                    let speed = m::abs(v_long);
+                    let s = clamp(v_lat / (speed * self.s.g_peak_slip_tan), -1.0, 1.0);
+                    let side = -mu_lat * nn_ * s * (2.0 - m::abs(s));
+                    f_lat = if speed >= 30.0 * KT { side } else { lerp(f_lat, side, smoothstep(15.0 * KT, 30.0 * KT, speed)) };
+                }
                 let mu_s = mu + 0.0 + (if m::abs(v_long) < 0.3 { self.s.g_breakaway } else { 0.0 });
                 cap_long += mu_s * nn_; cap_lat += mu_lat * nn_;
                 let mut v1 = n; v1.multiply_scalar(nn_);

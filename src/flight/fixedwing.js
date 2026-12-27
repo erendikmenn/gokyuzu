@@ -164,6 +164,8 @@ export class FixedWingModel {
     const s0 = G.staticCompression ?? 0.2;
     this._s0 = s0;
     this._bump = G.bumpStop ?? 0.3;
+    // Optional tyre curve. The peak is specified in degrees of slip in the wheel's own frame.
+    this._peakSlipTan = Number.isFinite(G.peakSlipDeg) && G.peakSlipDeg > 0 && G.peakSlipDeg < 90 ? Math.tan(G.peakSlipDeg * DEG) : 0;
     this._wheels = list.map((c) => ({
       name: c.name, kind: c.kind, r0: new THREE.Vector3(c.x, c.y, c.z), r: new THREE.Vector3(c.x, c.y - s0, c.z),
       k: 1, c: 1, steer: c.kind !== 'main', brake: c.kind === 'main', contact: false, load: 0, comp: 0, share: 0,
@@ -1239,7 +1241,16 @@ export class FixedWingModel {
         if (air) { muLat *= air.grip; if (w.brake) mu -= (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale * (1 - air.grip); }   // rain on it
         const kLong = N / 0.08, kLat = N / 0.06;
         const fLong = -clamp(vLong * kLong, -mu * N, mu * N);
-        const fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);
+        let fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);
+        if (this._peakSlipTan && Math.abs(vLong) > 15 * KT) {
+          // The low-speed damper saturates at just 0.042 m/s on dry pavement. At speed use
+          // tan(slip) / tan(peak) with a parabolic rise to the same grip limit, flat at the peak.
+          // Blend out of taxi steering where slip angle becomes well defined.
+          const speed = Math.abs(vLong);
+          const s = clamp(vLat / (speed * this._peakSlipTan), -1, 1);
+          const side = -muLat * N * s * (2 - Math.abs(s));
+          fLat = speed >= 30 * KT ? side : lerp(fLat, side, smoothstep(15 * KT, 30 * KT, speed));
+        }
         const muS = mu + (w.brake ? 0 : 0) + (Math.abs(vLong) < 0.3 ? (G.breakaway ?? 0.012) : 0);
         capLong += muS * N; capLat += muLat * N;
         _v1.copy(_n).multiplyScalar(N);
