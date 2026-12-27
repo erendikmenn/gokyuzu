@@ -49,7 +49,7 @@ for (const profile of ['high','low']) {
           frames.push(t-prev);if (t-prev>32) hitches.push([Math.round(t-start),Math.round(t-prev)]);
           const s=stats();
           if(s.center!==before.center && (s.center.split('/')[0]===before.center.split('/')[0])) {
-            samples.push({at:Math.round(t-start),cell:s.center,loaded:s.loaded,dem:s.dem,neighbours:s.neighbours}); active=30;
+            samples.push({at:Math.round(t-start),cell:s.center,centerMiss:s.misses>before.misses,loaded:s.loaded,dem:s.dem,neighbours:s.neighbours}); active=30;
             boundary.push(...frames.slice(-32,-1));
           }
           if(active>0){boundary.push(t-prev);active--;}
@@ -65,7 +65,7 @@ for (const profile of ['high','low']) {
             p95:+a[Math.floor(a.length*.95)].toFixed(1),p99:+a[Math.floor(a.length*.99)].toFixed(1),max:+a.at(-1).toFixed(1),
             over50:a.filter(t=>t>50).length};
         };
-        return {hitches, long:window.long.filter(x=>x[0]>start),maxUploadMs:Math.max(0,...window.tx.filter(x=>x[0]>start).map(x=>x[3])),all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
+        return {centerMisses:samples.filter(x=>x.centerMiss).length,hitches, long:window.long.filter(x=>x[0]>start),maxUploadMs:Math.max(0,...window.tx.filter(x=>x[0]>start).map(x=>x[3])),all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
       },ms);
       console.log(JSON.stringify({profile,route,rate,...result}));
       assert.ok(result.samples.length>0 && result.after.resident<=27);
