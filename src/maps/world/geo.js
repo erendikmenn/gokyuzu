@@ -1,6 +1,6 @@
 // WORLD only. WGS84 geodetic degrees, ellipsoidal altitude in metres. Keep the Earth-sized numbers
 // in doubles on the CPU. Only differences in a nearby east / up / south frame go to the renderer.
-import { Matrix3, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 
 const RAD = Math.PI / 180, A = 6378137, F = 1 / 298.257223563, E2 = F * (2 - F);
 export const ROUTE_RADIUS_M = 6371008.8;   // mean radius for spherical great-circle routes
@@ -68,13 +68,15 @@ export function readCourse(here, forward, out) {
   return out;
 }
 
-/** Move a local pose (Vector3 fields) in place. Translate only the position. Keep roll via the up vector. */
+/** Move a local pose (Vector3 fields) in place. Translate only the position. Preserve both attitude
+ * representations when rebasing the copy made by createFlightPoseReader. */
 export function rebasePose(pose, from, to) {
   pose.position.applyMatrix3(from.axes).add(from.origin).sub(to.origin).applyMatrix3(to.inverse);
   const rotation = new Matrix3().multiplyMatrices(to.inverse, from.axes);
   pose.velocity.applyMatrix3(rotation);
   pose.forward.applyMatrix3(rotation);
   pose.up?.applyMatrix3(rotation);
+  if (pose.quaternion) pose.quaternion.premultiply(new Quaternion().setFromRotationMatrix(new Matrix4().setFromMatrix3(rotation)));
   return pose;
 }
 

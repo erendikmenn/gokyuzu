@@ -43,10 +43,10 @@
     .bottom { bottom: 15px }
     .tag { border-radius: 9px; padding: 7px 10px; background: #070f1de0; border: 1px solid var(--gk-line); text-align: center }
     .tag b { font-size: 18px; display: block; color: white; margin-top: 3px }
-    .zoom { display: flex; align-items: center; gap: 5px }
+    .zoom:not([hidden]) { display: flex; align-items: center; gap: 5px }
     .zoom button { font-size: 18px; width: 40px; padding: 0 }
     #range { min-width: 58px; text-align: center }
-    #source { text-align: right; line-height: 1.5; max-width: 50%; text-shadow: 0 1px 3px #000; color: #c3d4e7 }
+    #source { margin-left: auto; text-align: right; line-height: 1.5; max-width: 50%; text-shadow: 0 1px 3px #000; color: #c3d4e7 }
     footer { padding: 12px 16px }
     input { flex: 1; accent-color: var(--gk-teal); min-width: 90px; cursor: pointer; margin: 0; height: 26px }
     #note { color: #ffbf7e; line-height: 1.55 }
@@ -124,6 +124,7 @@
       <small id="note">Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.</small>
     </aside>
     <footer>
+      <button id="overview" aria-pressed="false" title="V">Tüm rota</button>
       <b id="start"></b><input id="progress" type="range" min="0" max="10000" value="0" aria-label="Rotada ilerle"><b id="end"></b>
       <small>Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
     </footer>
