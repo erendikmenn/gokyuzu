@@ -46,6 +46,11 @@ export async function start() {
   let terrain, active = false, satellite, controller;
   if (experiment) {
     surface.hidden = false;
+    const camera = byId('perspective');
+    camera.onchange = () => { terrain?.setPerspective(camera.value); camera.blur(); };
+    const initial = [1,2,4,8,16].includes(Number(rate.value)) ? rate.value : '1';
+    rate.replaceChildren(...[1,2,4,8,16].map(n=>new Option(n+'×',String(n))));
+    rate.value = initial;
     for (const [id,[label]] of Object.entries(surveys)) routes.add(new Option(label,id));
     surface.onclick = async () => {
       surface.disabled = true;
@@ -70,6 +75,8 @@ export async function start() {
         active = !active;
         surface.setAttribute('aria-pressed',String(active));
         surface.textContent = active ? 'Haritaya dön' : 'Uydu zemini · Deneysel';
+        camera.hidden = !active;
+        terrain.setPerspective(camera.value);
         const clouds = byId('clouds');
         clouds.hidden = !active || !terrain.supported;
         clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
@@ -103,7 +110,7 @@ export async function start() {
   const store = openRouteSave(presets);
   const save = byId('save'), resume = byId('resume'), status = byId('save-status');
   const catalogOption = new Option('', 'catalog');
-  let leg;
+  let leg, runwayFields;
   let flightId, unsaved = false, elapsed = 0;
 
   function label(id, [a, b]) {
@@ -148,12 +155,18 @@ export async function start() {
     const next = id === 'catalog' ? catalog : airports;
     const fields = next.fields || presets.get(id), [a, b] = fields;
     // Even the same cell can have different marks in the directory and the preset.
+    runwayFields = a.id && b.id && !next.fixesOnly ? fields : null;
+    if (runway && experiment) {
+      runway.hidden = false;
+      runway.textContent = runwayFields ? 'Kalkış ve iniş' : 'İniş için meydan seç';
+    }
+    byId('leg-result').hidden = true;
     if (next !== source) {
       stream.dispose();
       source = next;
       stream = makeStream(source);
       byId('catalog-info').hidden = source === airports;
-      if (runway) runway.hidden = source === airports || source.fixesOnly;
+      if (runway && !experiment) runway.hidden = source === airports || source.fixesOnly;
       resize();
     }
     leg?.close('quit');
@@ -209,7 +222,8 @@ export async function start() {
       if (source !== route) return;
       stream.dispose();
       stream = makeStream(route);
-      if (runway) runway.hidden = false;
+      runwayFields = fields;
+      if (runway) { runway.hidden = false; runway.textContent = 'Kalkış ve iniş'; }
       resize();
     } catch { /* The saved fixes still support the whole chart flight. */ }
   }
@@ -268,7 +282,8 @@ export async function start() {
   }
   function changeRange(n) { zoom = Math.max(0, Math.min(RANGE.length - 1, zoom + n)); dirty = true; }
   if (runway) runway.onclick = async () => {
-    if (picking || source !== catalog) return;
+    if (picking) return;
+    if (!runwayFields) { byId('catalog').click(); return; }
     const wasPaused = paused, main = document.querySelector('main');
     keys.clear();
     held.clear();
@@ -276,8 +291,8 @@ export async function start() {
     runway.textContent = 'Pistler hazırlanıyor…';
     try {
       const { showTrials } = await loadCode(() => import('./runway-ui.js'));
-      runway.textContent = '3B pist denemesi';
-      await showTrials(catalog.fields, params.get('fdm') === 'wasm', params.get('widebody') === '1');
+      runway.textContent = flight.arrived ? 'Varış pistinde iniş dene' : 'Kalkış ve iniş';
+      await showTrials(runwayFields, params.get('fdm') === 'wasm', params.get('widebody') === '1', flight.arrived);
     } catch {
       runway.textContent = 'Pistler açılamadı · Yeniden dene';
     } finally {
@@ -285,7 +300,7 @@ export async function start() {
       paused = wasPaused;
       last = 0;
       resize();
-      runway.focus({ preventScroll: true });
+      byId('pause').focus({ preventScroll: true });
     }
   };
   if (params.get('catalog') === '1') {
@@ -351,7 +366,18 @@ export async function start() {
   progress.onpointerup = () => progress.blur();
   const buttons = document.querySelectorAll('[data-key]');
   for (const btn of buttons) {
-    btn.onpointerdown = e => { btn.setPointerCapture(e.pointerId); held.add(btn.dataset.key); };
+    let pressed = 0;
+    const tap = () => {
+      if (paused || picking || flight.arrived) return;
+      const key = btn.dataset.key;
+      const yaw = key==='ArrowLeft' ? -3 : key==='ArrowRight' ? 3 : 0;
+      if (yaw) flight.turn(yaw);
+      else flight.point.altitudeM = Math.max(1000,Math.min(18000,flight.point.altitudeM + (key==='ArrowUp'?5:-5)));
+      unsaved = dirty = true;
+    };
+    btn.onpointerdown = e => { pressed = performance.now(); btn.setPointerCapture(e.pointerId); held.add(btn.dataset.key); };
+    btn.onpointerup = () => { if (performance.now()-pressed < 80) tap(); };
+    btn.onclick = e => { if (e.detail===0) tap(); };
     btn.onlostpointercapture = () => held.delete(btn.dataset.key);
   }
   const down = key => keys.has(key) || held.has(key);
@@ -359,6 +385,13 @@ export async function start() {
     // Disabling a search button while loading can leave focus on the body inside a modal session.
     if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, #runway, #save, #resume')) return;
     if (e.target === progress && e.code.startsWith('Arrow')) return;
+    if (e.code === 'KeyC' && active && !e.repeat) {
+      const menu = byId('perspective');
+      menu.selectedIndex = (menu.selectedIndex+1)%menu.options.length;
+      menu.onchange();
+      e.preventDefault();
+      return;
+    }
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }
     else if (e.code === 'KeyG') direct();
@@ -411,6 +444,15 @@ export async function start() {
     byId('in').disabled = !zoom;
     byId('out').disabled = zoom === RANGE.length - 1;
     progress.disabled = !guided;
+    const summary = byId('leg-result');
+    summary.hidden = !arrived;
+    if (arrived) {
+      const totals = leg.totals;
+      const duration = sec => Math.floor(sec/3600)+' sa '+Math.floor(sec/60)%60+' dk '+Math.floor(sec)%60+' sn';
+      summary.textContent = (totals.jumps ? 'Sarma kullanıldı. ' : '')+'Bu bölümde '+fmtDist(totals.metres)+' uçuldu. Gerçek süre '+duration(totals.real)+', simülasyon '+duration(totals.sim)+'.';
+    }
+    if (runway && runwayFields && !picking && !runway.disabled)
+      runway.textContent = arrived ? 'Varış pistinde iniş dene' : 'Kalkış ve iniş';
     if (guided) progress.value = Math.round(10000 * (1 - flight.remainingM / flight.route.distanceM));
     for (const btn of buttons) btn.classList.toggle('on', down(btn.dataset.key));
   }

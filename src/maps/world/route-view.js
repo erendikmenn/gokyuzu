@@ -95,7 +95,8 @@ export async function routeView(canvas, signal) {
     camera.aspect = w/h;
     camera.updateProjectionMatrix();
   }
-  let previousHeading, bank=0;
+  let previousHeading, bank=0, perspective='aerial';
+  function setPerspective(view) { perspective = view; }
   function draw(point, dt) {
     if (lost || disposed) return;
     const angle = -point.headingDeg*Math.PI/180;
@@ -107,12 +108,29 @@ export async function routeView(canvas, signal) {
     rig.object.rotation.set(.04,angle,bank,'YXZ');
     rig.update(dt,visual);
     const d = Math.max(1,1.42/camera.aspect);
-    camera.position.set(39*d,105*d,105*d).applyAxisAngle(axis,angle).add(rig.object.position);
-    target.set(0,6,-17).applyAxisAngle(axis,angle).add(rig.object.position);
+    if (perspective==='trail') {
+      camera.position.set(8*d,27*d,112*d);
+      target.set(0,3,-28);
+    } else if (perspective==='wing') {
+      camera.position.set(-3.32,1.32,-10);
+      target.set(-25,-3,4);
+    } else {
+      camera.position.set(39*d,105*d,105*d);
+      target.set(0,6,-17);
+    }
+    if (perspective==='wing') {
+      camera.position.applyQuaternion(rig.object.quaternion);
+      target.applyQuaternion(rig.object.quaternion);
+    } else {
+      camera.position.applyAxisAngle(axis,angle);
+      target.applyAxisAngle(axis,angle);
+    }
+    camera.position.add(rig.object.position);
+    target.add(rig.object.position);
     camera.lookAt(target);
     floor.update(point,dt);
     clouds?.update(point,dt,camera);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, supported, setClouds, get stats(){return floor.stats;} };
+  return { draw, resize, dispose, supported, setClouds, setPerspective, get stats(){return floor.stats;} };
 }

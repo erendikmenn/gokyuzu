@@ -53,7 +53,7 @@ function description(strip) {
     (strip.runwayHeight ? 'Pist' : 'Meydan') + ' kotu ' + fmtDec(strip.elevation) + ' m';
 }
 
-export async function showTrials(fields, wasm, widebody = false) {
+export async function showTrials(fields, wasm, widebody = false, arrived = false) {
   const wide = widebody ? (await loadCode(() => import('../../aircraft/a350/spec.js'))).default : null;
   let spec = narrow;
   injectCSS('world-trial', CSS);
@@ -114,6 +114,10 @@ export async function showTrials(fields, wasm, widebody = false) {
   dialog.querySelector('.back').onclick = () => dialog.close();
   document.body.append(dialog);
   dialog.showModal();
+  if (arrived) {
+    const destination = dialog.querySelector('article:last-child button:last-child');
+    if (destination && !destination.disabled) destination.focus();
+  }
   return new Promise(resolve => {
     dialog.onclose = () => {
       lifetime.abort();

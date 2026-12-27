@@ -17,7 +17,7 @@ export function createJourney(start, destination, altitudeM = 10668) {
   const axes = new Matrix3(), normal = new Vector3(), heading = new Vector3(), side = new Vector3();
   const target = new Vector3().setFromMatrix3Column(surfaceAxes(destination), 1);
   const flight = { frame: localFrame(point), pose, point, rebases: 0, guided: true, arrived: false,
-    route: greatCircle(start, destination), remainingM: 0, step, direct, seek, snapshot, restore };
+    route: greatCircle(start, destination), remainingM: 0, step, direct, seek, turn, snapshot, restore };
   let alongM = 0, directFrom = null;
 
   function publish(climb) {
@@ -98,6 +98,14 @@ export function createJourney(start, destination, altitudeM = 10668) {
   }
 
   /** Simulated seconds, pilot's turn this step (degrees right) and vertical speed (m/s). */
+  // A short pointer tap can begin and end between two animation frames.
+  function turn(degrees) {
+    if (flight.arrived || !Number.isFinite(degrees)) return;
+    flight.guided = false;
+    heading.applyAxisAngle(normal,-degrees*RAD);
+    readCourse(normal,heading,point);
+    publish(0);
+  }
   function step(dt, turnDeg = 0, climbMps = 0) {
     if (flight.arrived || !(dt > 0)) return;
     const height = point.altitudeM;
