@@ -1,6 +1,5 @@
 import { createInput } from '../../flight/input.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
-import spec from '../../aircraft/a320neo/spec.js';
 import { loadCode } from '../../core/load-code.js';
 import { fmtDec, fmtInt, KT } from '../../ui/util.js';
 import { createTrial } from './runway-trial.js';
@@ -14,13 +13,14 @@ async function wasmFactory() {
   return (await loadWasmFactories(url, fetchBytes)).fixedWing;
 }
 
-export async function play(dialog, strip, final, wasm, signal) {
+export async function play(dialog, strip, final, wasm, signal, spec) {
+  const label = spec.id === 'a350' ? 'A350-900' : 'A320neo';
   const factory = wasm ? await wasmFactory() : createFixedWingModel;
   signal.throwIfAborted();
   const stage = document.createElement('div'), controls = document.createElement('div');
   stage.className = 'stage';
   stage.innerHTML = `
-    <canvas tabindex="-1" aria-label="Pist ve A320neo"></canvas>
+    <canvas tabindex="-1" aria-label="Pist ve ${label}"></canvas>
     <div class="instruments">
       <div class="tag"><small>Hız · kt</small><b></b></div>
       <div class="tag"><small>Piste göre · m</small><b></b></div>
@@ -38,7 +38,7 @@ export async function play(dialog, strip, final, wasm, signal) {
   const [full, idle, pull, push, brake, auto, camera, pause, retry] = controls.querySelectorAll('button');
   const canvas = stage.querySelector('canvas'), [speed, height, vs, distance] = stage.querySelectorAll('b');
   const status = stage.querySelector('[role=status]'), detail = stage.querySelector('.callout small');
-  const view = await createRunwayView(canvas, strip, signal);
+  const view = await createRunwayView(canvas, strip, signal, spec);
   let flight, trial;
   try {
     signal.throwIfAborted();
@@ -59,7 +59,7 @@ export async function play(dialog, strip, final, wasm, signal) {
   dialog.append(stage, controls);
   dialog.classList.add('active');
   dialog.querySelector('h2').textContent = strip.field.id + ' ' + strip.ends[0].ident + ' · ' +
-    (final ? 'Son yaklaşma' : 'Kalkış') + ' · A320neo · ' + (wasm ? 'WASM' : 'JS');
+    (final ? 'Son yaklaşma' : 'Kalkış') + ' · ' + label + ' · ' + (wasm ? 'WASM' : 'JS');
   canvas.focus();
 
   // Limit the regular game bindings to the modal. Leave native focus navigation,
@@ -145,7 +145,7 @@ export async function play(dialog, strip, final, wasm, signal) {
       !final ? 'Tırmanış' : trial.touchdown ? 'Pistte yavaşla' : 'Son yaklaşma';
     status.textContent = trial.result || (paused ? 'Duraklatıldı' : cue + (ap ? ' · Otopilot ' + flight.autopilot.mode : ' · Elle'));
     detail.textContent = 'Gaz %' + fmtInt(flight.throttle * 100) + ' · Fren %' + fmtInt(flight.brakes * 100) +
-      ' · Temas ' + visual.gearCompression.filter(v => v > 0).length + '/3' +
+      ' · Temas ' + visual.gearCompression.filter(v => v > 0).length + '/' + view.contacts.length +
       (trial.touchdown ? ' · İniş ' + fmtDec(trial.touchdown.verticalSpeed) + ' m/s' : '');
     auto.setAttribute('aria-pressed', String(ap));
     pause.textContent = paused ? 'Devam et' : 'Duraklat';

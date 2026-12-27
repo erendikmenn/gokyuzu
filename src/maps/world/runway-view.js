@@ -3,15 +3,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { model, createRig } from '../../aircraft/a320neo/model.js';
-import spec from '../../aircraft/a320neo/spec.js';
+import { loadCode } from '../../core/load-code.js';
 import { detectDevice } from '../../core/gpu-device.js';
 import { runwaySurface } from './runway-surface.js';
 
-async function exterior(renderer, signal) {
+async function exterior(renderer, signal, model) {
   const libs = '/node_modules/three/examples/jsm/libs/';
   const response = await fetch(model.url, { signal });
-  if (!response.ok) throw new Error('A320neo ' + response.status);
+  if (!response.ok) throw new Error('Uçak ' + response.status);
   const bytes = await response.arrayBuffer();
   const draco = new DRACOLoader().setDecoderPath(libs + 'draco/gltf/').setWorkerLimit(1);
   const ktx = new KTX2Loader().setTranscoderPath(libs + 'basis/').setWorkerLimit(1).detectSupport(renderer);
@@ -40,7 +39,11 @@ function sky() {
   return env;
 }
 
-export async function createRunwayView(canvas, strip, signal) {
+export async function createRunwayView(canvas, strip, signal, spec) {
+  const wide = spec.id === 'a350';
+  const { model, createRig } = wide ? await loadCode(() => import('../../aircraft/a350/model.js'))
+    : await loadCode(() => import('../../aircraft/a320neo/model.js'));
+  signal.throwIfAborted();
   const light = ['software', 'mobile', 'entry'].includes(detectDevice().tier);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !light });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(39, 1, .65, 11000);
@@ -67,7 +70,7 @@ export async function createRunwayView(canvas, strip, signal) {
   }
 
   try {
-    const aircraft = await exterior(renderer, signal);
+    const aircraft = await exterior(renderer, signal, model);
     rig = createRig(aircraft);
     scene.add(rig.object);
     signal.throwIfAborted();
@@ -86,7 +89,8 @@ export async function createRunwayView(canvas, strip, signal) {
     sun.castShadow = true;
     sun.shadow.autoUpdate = false;
     sun.shadow.mapSize.setScalar(light ? 512 : 1024);
-    Object.assign(sun.shadow.camera, { left: -26, right: 26, bottom: -26, top: 26, near: 1, far: 150 });
+    const extent = wide ? 43 : 26;
+    Object.assign(sun.shadow.camera, { left: -extent, right: extent, bottom: -extent, top: extent, near: 1, far: 150 });
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = .025;
     rig.object.traverse(o => {
@@ -133,10 +137,15 @@ export async function createRunwayView(canvas, strip, signal) {
       sun.shadow.updateMatrices(sun);
     }
     if (gearView) {
-      camera.position.set(-13, -2.65, 7);
-      target.set(-3, -2.5, 1);
+      if (wide) {
+        camera.position.set(-16, -4.2, 11);
+        target.set(-5.4, -4.2, 3);
+      } else {
+        camera.position.set(-13, -2.65, 7);
+        target.set(-3, -2.5, 1);
+      }
     } else {
-      const distance = Math.max(54, 65 / camera.aspect);
+      const distance = wide ? Math.max(90, 111 / camera.aspect) : Math.max(54, 65 / camera.aspect);
       camera.position.set(0, distance * .27, distance);
       target.set(0, 5, -7);
     }

@@ -85,7 +85,7 @@ export async function start() {
     try {
       const { showTrials } = await loadCode(() => import('./runway-ui.js'));
       runway.textContent = '3B pist denemesi';
-      await showTrials(catalog.fields, params.get('fdm') === 'wasm');
+      await showTrials(catalog.fields, params.get('fdm') === 'wasm', params.get('widebody') === '1');
     } catch {
       runway.textContent = 'Pistler açılamadı · Yeniden dene';
     } finally {

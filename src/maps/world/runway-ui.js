@@ -1,7 +1,7 @@
 import { injectCSS } from '../../ui/styles.js';
 import { fmtDec, fmtInt } from '../../ui/util.js';
 import { loadCode } from '../../core/load-code.js';
-import spec from '../../aircraft/a320neo/spec.js';
+import narrow from '../../aircraft/a320neo/spec.js';
 import { chooseStrip } from './runway.js';
 
 const CSS = `
@@ -10,6 +10,8 @@ const CSS = `
   #trial::backdrop { background: #030913d9 }
   #trial h2 { font: 750 18px var(--gk-display); letter-spacing: normal; margin: 0; color: inherit }
   #trial .pair { align-items: center }
+  #trial .choices label[hidden] { display: none }
+  #trial .choices select { width: auto; min-width: 12em }
   #trial small { display: block; line-height: 1.5 }
   #trial article { border-top: 1px solid var(--gk-line); margin-top: 14px; padding-top: 14px; line-height: 1.55 }
   #trial .warn { color: #ffbf7e; margin-top: 10px }
@@ -51,48 +53,64 @@ function description(strip) {
     (strip.runwayHeight ? 'Pist' : 'Meydan') + ' kotu ' + fmtDec(strip.elevation) + ' m';
 }
 
-export function showTrials(fields, wasm) {
+export async function showTrials(fields, wasm, widebody = false) {
+  const wide = widebody ? (await loadCode(() => import('../../aircraft/a350/spec.js'))).default : null;
+  let spec = narrow;
   injectCSS('world-trial', CSS);
   const dialog = document.createElement('dialog'), lifetime = new AbortController();
   dialog.id = 'trial';
   dialog.setAttribute('aria-labelledby', 'trial-title');
   dialog.innerHTML = `
-    <div class="pair"><h2 id="trial-title">3B pist · A320neo</h2><button class="back">Haritaya dön</button></div>
+    <div class="pair"><h2 id="trial-title">3B pist denemesi</h2><button class="back">Haritaya dön</button></div>
     <div class="choices">
+      <label class="pair" hidden>Uçak <select aria-label="Uçak">
+        <option value="a320neo">Airbus A320neo</option><option value="a350">Airbus A350-900</option>
+      </select></label>
       <small class="warn">Yerel deneme · İki kayıtlı uç eşik kabul edilir. Eşik kayması, eğim ve çevre arazisi yok.
         Harita uçuşu duraklar. Son yaklaşma 1,8 km kala otopilotla başlar.</small>
       <div class="fields"></div>
       <small class="warn" role="status"></small>
     </div>`;
   const status = dialog.querySelector('[role=status]');
+  const select = dialog.querySelector('select');
+  select.parentElement.hidden = !wide;
   const choose = async (strip, final) => {
     const buttons = dialog.querySelectorAll('article button:not(:disabled)');
     for (const b of buttons) b.disabled = true;
-    status.textContent = 'A320neo ve pist yükleniyor…';
+    select.disabled = true;
+    status.textContent = spec.name + ' ve pist yükleniyor…';
     try {
       const { play } = await loadCode(() => import('./runway-play.js'));
-      if (dialog.open) await play(dialog, strip, final, wasm, lifetime.signal);
+      if (dialog.open) await play(dialog, strip, final, wasm, lifetime.signal, spec);
     } catch (e) {
       if (!dialog.open) return;
       console.warn('3B pist', e);
       status.textContent = '3B pist açılamadı. WebGL ve yerel uçak dosyalarını kontrol edip yeniden deneyin.';
+      select.disabled = false;
       for (const b of buttons) b.disabled = false;
     }
   };
-  fields.forEach((field, i) => {
-    const { strip, reason } = chooseStrip(field, spec);
-    const card = document.createElement('article');
-    card.innerHTML = `<b></b><small></small><div class="grid"><button>Kalkış</button><button>Son yaklaşma</button></div>`;
-    card.querySelector('b').textContent = (i ? 'Varış' : 'Kalkış') + ' · ' + field.id + (field.name ? ' · ' + field.name : '');
-    const info = card.querySelector('small');
-    info.textContent = reason || description(strip);
-    if (reason) info.className = 'warn';
-    card.querySelectorAll('button').forEach((button, mode) => {
-      button.disabled = !strip;
-      if (strip) button.onclick = () => choose(strip, mode === 1);
+  function listFields() {
+    spec = wide && select.value === wide.id ? wide : narrow;
+    status.textContent = '';
+    dialog.querySelector('.fields').replaceChildren();
+    fields.forEach((field, i) => {
+      const { strip, reason } = chooseStrip(field, spec);
+      const card = document.createElement('article');
+      card.innerHTML = `<b></b><small></small><div class="grid"><button>Kalkış</button><button>Son yaklaşma</button></div>`;
+      card.querySelector('b').textContent = (i ? 'Varış' : 'Kalkış') + ' · ' + field.id + (field.name ? ' · ' + field.name : '');
+      const info = card.querySelector('small');
+      info.textContent = reason || description(strip);
+      if (reason) info.className = 'warn';
+      card.querySelectorAll('button').forEach((button, mode) => {
+        button.disabled = !strip;
+        if (strip) button.onclick = () => choose(strip, mode === 1);
+      });
+      dialog.querySelector('.fields').append(card);
     });
-    dialog.querySelector('.fields').append(card);
-  });
+  }
+  select.onchange = listFields;
+  listFields();
   dialog.querySelector('.back').onclick = () => dialog.close();
   document.body.append(dialog);
   dialog.showModal();
