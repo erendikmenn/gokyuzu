@@ -26,7 +26,7 @@ export function buildingKit(night) {
   material.customProgramCacheKey=()=>night?'kit-night':'kit-day';
   material.onBeforeCompile=s=>{
     const vary='varying vec3 tint; varying vec3 pane;\n';
-    s.vertexShader=vary+'attribute vec4 place,style; attribute vec3 faceUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader=vary+'attribute vec4 place,style; attribute float palette; attribute vec3 faceUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       float kind=style.w;
       vec2 dims=style.xy;
       float height=style.z;
@@ -57,7 +57,7 @@ export function buildingKit(night) {
       tint=roof?top*(.91+sun*rise*.072):wall*(.61+sun*.25);
       float units=max(1.,floor((side?dims.y:dims.x)/(glass?2.2:shed?7.:3.2)));
       pane=vec3(faceUV.x*units+floor(phase*23.),p.y/(shed?6.:3.1),roof?-1.:kind);
-    `).replace('attribute vec4 place,style;', 'attribute vec4 place,style; attribute float palette;');
+    `);
     s.fragmentShader=vary+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 edge=abs(fract(pane.xy)-.5);
