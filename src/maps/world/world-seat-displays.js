@@ -10,8 +10,10 @@ import { SPEED_MPS } from './journey.js';
 const dash = '---';
 const digits = n => n == null ? dash : String(n);
 const course = h => h == null ? dash : pad(wrap360(Math.round(h)), 3);
-const gearText = gear => gear === 0 ? 'UP' : gear === 100 ? 'DOWN' : 'TRANSIT';
-const gearColor = gear => gear > 0 && gear < 100 ? amber : green;
+const gearText = gear => gear == null ? dash : gear === 0 ? 'UP' : gear === 100 ? 'DOWN' : 'TRANSIT';
+const gearColor = gear => gear === 0 || gear === 100 ? green : amber;
+const percent = value => value == null ? dash : value + '%';
+const travel = v => Number.isFinite(v) && v >= 0 && v <= 1 ? v : null;
 
 function coordinate(value, lat) {
   if (!Number.isFinite(value) || Math.abs(value) > (lat ? 90 : 180)) return dash;
@@ -25,7 +27,8 @@ export function readPoint(p) {
   const pole = Math.abs(p.lat) > 89.999999;
   // createJourney omits speed and flies at SPEED_MPS. Continuous flight
   // supplies its own ground speed, including zero during the runway phases.
-  const speed = p.speedMps === undefined ? SPEED_MPS : p.speedMps;
+  const route = Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.headingDeg) && Number.isFinite(p.altitudeM);
+  const speed = route && p.speedMps === undefined ? SPEED_MPS : p.speedMps;
   return {
     hdg: !pole && Number.isFinite(p.headingDeg) ? Math.floor(wrap360(p.headingDeg) * 10) / 10 : null,
     gs: Number.isFinite(speed) && speed >= 0 ? Math.round(speed / KT) : null,
@@ -97,18 +100,22 @@ function tape(g, value, alt) {
   rect(g, x - 2, 146, w + 4, 36, black);
   stroke(g, yellow, 2);
   g.strokeRect(x - 2, 146, w + 4, 36);
-  label(g, digits(value), x + w / 2, 172, alt ? 22 : 25, green);
+  label(g, digits(value), x + w / 2, 172, alt ? 22 : 25, value == null ? amber : green);
 }
 
-function navigation(g, hdg) {
+function navigation(g, hdg, gs) {
   label(g, 'HDG', 352, 33, 21, cyan);
-  label(g, course(hdg), 448, 36, 35, green);
+  label(g, course(hdg), 448, 36, 35, hdg == null ? amber : green);
   label(g, 'TRUE', 552, 33, 20, cyan);
   g.save();
   g.beginPath();
   g.rect(305, 50, 290, 248);
   g.clip();
   g.translate(450, 267);
+  // A time ring gives the range scale meaning without inventing a waypoint
+  // or treating true heading as a measured ground track.
+  const nm = gs == null ? null : gs * 3 / 60;
+  const range = nm == null || nm > 14 ? 40 : nm > 7 ? 20 : 10;
   for (let i = 1; i <= 4; i++) {
     g.setLineDash(i === 4 ? [] : [7, 5]);
     stroke(g, i === 4 ? white : grey, 2);
@@ -126,15 +133,23 @@ function navigation(g, hdg) {
       g.restore();
     }
     rule(g, 0, -213, 0, -186, yellow, 4);
-    rule(g, 0, -146, 0, -20, green, 3);
+    rule(g, 0, -146, 0, -20, white, 1.5);
+  }
+  const radius = nm == null ? 0 : nm / range * 200;
+  if (radius >= 30 && radius <= 145) {
+    stroke(g, green, 4);
+    g.beginPath();
+    g.arc(0, 0, radius, -1.95, -1.19);
+    g.stroke();
+    label(g, '3 MIN', 99, 21, 18, green);
   }
   for (const [a, b, c, d] of [[0, -20, 0, 18], [-18, -3, 18, -3], [-7, 13, 7, 13]]) {
     rule(g, a, b, c, d, yellow, 4);
   }
   g.restore();
   rect(g, 364, 186, 26, 21, black);
-  label(g, '20', 377, 202, 17, cyan);
-  label(g, '40 NM', 351, 288, 17, cyan);
+  label(g, range / 2, 377, 202, 17, cyan);
+  label(g, range + ' NM', 351, 288, 17, cyan);
 }
 
 function primary(g, hdg, gs, alt, pitch, bank) {
@@ -158,11 +173,11 @@ function primary(g, hdg, gs, alt, pitch, bank) {
     }
     rule(g, 151, 269, 151, 289, yellow, 4);
   } else label(g, dash, 151, 303, 20);
-  navigation(g, hdg);
+  navigation(g, hdg, gs);
   rule(g, 6, 326, 594, 326, grey, 2);
   label(g, 'IAS ---', 72, 358, 21);
   label(g, 'V/S ---', 222, 358, 21);
-  label(g, 'GS ' + digits(gs) + ' KT', 450, 360, 26, green);
+  label(g, 'GS ' + digits(gs) + ' KT', 450, 360, 26, gs == null ? amber : green);
 }
 
 function tabs(g, title, page) {
@@ -209,7 +224,7 @@ function position(g, lat, lon, hdg) {
   for (const [i, key, value] of [[0, 'LAT', lat], [1, 'LON', lon], [2, 'HDG TRUE', course(hdg)]]) {
     const y = 87 + i * 87;
     label(g, key, 285, y, 20, cyan, 'left');
-    label(g, value, 578, y + 41, 32, green, 'right');
+    label(g, value, 578, y + 41, 32, value === dash ? amber : green, 'right');
     rule(g, 280, y + 55, 580, y + 55, '#344854', 2);
   }
 }
@@ -217,12 +232,36 @@ function position(g, lat, lon, hdg) {
 function flightData(g, hdg, gs, alt, gear, flap) {
   tabs(g, 'FMS 1  /  DATA', 3);
   for (const [i, key, value] of [[0, 'HDG TRUE', course(hdg)], [1, 'GS KT', digits(gs)], [2, 'ALT FT', digits(alt)],
-    [3, 'GEAR', gearText(gear)], [4, 'FLAPS', flap + '%'], [5, 'FOB KG', dash]]) {
+    [3, 'GEAR', gearText(gear)], [4, 'FLAPS', percent(flap)], [5, 'FOB KG', dash]]) {
     const x = 300 * Math.floor(i / 3), y = 115 + i % 3 * 87;
     label(g, key, x + 18, y, 22, white, 'left');
-    label(g, value, x + 282, y, 25, value === dash ? grey : green, 'right');
+    label(g, value, x + 282, y, 25, i === 3 ? gearColor(gear) : value === dash ? amber : green, 'right');
     rule(g, x + 15, y + 22, x + 285, y + 22, '#344854', 2);
   }
+}
+
+function wheels(g, gear) {
+  label(g, 'WHEEL', 150, 188, 22);
+  const color = gearColor(gear), outline = gear === 0 ? grey : color;
+  // A350-900: one nose axle, two axles on each main truck.
+  rule(g, 49, 262, 251, 262);
+  for (const [x, y, axles] of [[49, 284, 2], [150, 211, 1], [251, 284, 2]]) {
+    if (axles === 2) rule(g, x, 262, x, y - 12);
+    poly(g, [x - 19, y - 12, x + 19, y - 12, x, y + 13]);
+    stroke(g, outline, 4);
+    g.stroke();
+    rule(g, x, y + 13, x, axles === 1 ? 262 : y + 60);
+    for (let j = 0; j < axles; j++) {
+      const axle = y + 31 + j * 29;
+      rule(g, x - 14, axle, x + 14, axle);
+      stroke(g, outline, 3);
+      g.beginPath();
+      for (const d of [-1, 1]) g.roundRect(x + d * 14 - 6, axle - 10, 12, 20, 3);
+      g.stroke();
+    }
+  }
+  label(g, gearText(gear), 150, 309, 24, color);
+  label(g, percent(gear), 150, 346, 24, color);
 }
 
 function configuration(g, gear, flap) {
@@ -242,27 +281,21 @@ function configuration(g, gear, flap) {
   }
   label(g, 'N1 %', 150, 64, 18, cyan);
   rule(g, 5, 159, 295, 159, grey, 2);
-  label(g, 'WHEEL', 150, 190, 22);
-  const color = gearColor(gear);
-  rule(g, 60, 253, 240, 253);
-  for (const [x, y] of [[60, 287], [150, 221], [240, 287]]) {
-    rule(g, x, 253, x, y + (y < 253 ? 15 : -15));
-    poly(g, [x - 21, y - 14, x + 21, y - 14, x, y + 16]);
-    stroke(g, gear === 0 ? grey : color, 4);
-    g.stroke();
-  }
-  label(g, gearText(gear), 150, 349, 27, color);
+  wheels(g, gear);
   label(g, 'FLAPS', 450, 34, 22);
-  label(g, flap + '%', 450, 82, 34, green);
-  const f = flap / 100;
+  const flapColor = flap == null ? amber : green;
+  label(g, percent(flap), 450, 82, 34, flapColor);
   rule(g, 344, 97, 555, 145, grey, 5);
   for (let j = 0; j <= 4; j++) rect(g, 340 + j * 52.75, 93 + j * 12, 8, 8, white);
-  rule(g, 344, 97, 344 + 211 * f, 97 + 48 * f, green, 6);
-  rect(g, 338 + 211 * f, 91 + 48 * f, 12, 12, green);
+  if (flap != null) {
+    const f = flap / 100;
+    rule(g, 344, 97, 344 + 211 * f, 97 + 48 * f, green, 6);
+    rect(g, 338 + 211 * f, 91 + 48 * f, 12, 12, green);
+  }
   rule(g, 307, 159, 595, 159, grey, 2);
   label(g, 'MEMO', 450, 190, 22);
-  label(g, 'L/G ' + gearText(gear), 326, 235, 25, color, 'left');
-  label(g, 'FLAPS ' + flap + '%', 326, 275, 25, green, 'left');
+  label(g, 'L/G ' + gearText(gear), 326, 235, 25, gearColor(gear), 'left');
+  label(g, 'FLAPS ' + percent(flap), 326, 275, 25, flapColor, 'left');
   rule(g, 307, 305, 595, 305, grey, 2);
   label(g, 'FOB', 360, 349, 23);
   label(g, dash, 460, 349, 26, amber);
@@ -282,7 +315,7 @@ function standby(g, pitch, bank, alt) {
   rect(g, 0, 74, 52, 31, black);
   rect(g, 132, 74, 68, 31, black);
   label(g, dash, 25, 97, 21, amber);
-  label(g, digits(alt), 166, 97, 21, green);
+  label(g, digits(alt), 166, 97, 21, alt == null ? amber : green);
   label(g, 'QNH ---', 100, 194, 18, cyan);
 }
 
@@ -327,25 +360,33 @@ export function instruments(deck, renderer) {
   const fcu = panel(['fcu'], guidance, 600, 53);
   let elapsed = 0, dataTime = 0;
   return (point, rotation, dt, force) => {
-    const gear = point.gear ?? 0, flap = point.flap ?? 0;
-    gearHandle.rotation.x = (gear - .5) * 1.25;
-    flapLever.rotation.x = -.75 + flap * 1.45;
+    // Match route-view's retracted defaults. Invalid telemetry must not
+    // propagate into the model transforms or imply a locked gear.
+    const gear = travel(point.gear ?? 0), flap = travel(point.flap ?? 0);
+    if (gear != null) gearHandle.rotation.x = (gear - .5) * 1.25;
+    if (flap != null) flapLever.rotation.x = -.75 + flap * 1.45;
     elapsed += dt;
     dataTime += dt;
-    if (!force && elapsed < .1 - 1e-9) return;
-    elapsed = 0;
-    attitude.setFromQuaternion(rotation);
+    const fast = force || elapsed >= .1 - 1e-9, slow = force || dataTime >= .5 - 1e-9;
+    if (!fast && !slow) return;
     const { hdg, gs, alt, lat, lon } = readPoint(point);
-    const pitch = Math.round(attitude.x * 1000) / 1000, bank = Math.round(attitude.z * 1000) / 1000;
-    const extension = Math.round(100 * gear), flaps = Math.round(100 * flap);
-    efis(hdg, gs, alt, pitch, bank);
-    isis(pitch, bank, alt);
-    fcu(hdg == null ? null : Math.round(hdg), gs, alt);
-    ecam(extension, flaps);
-    if (force || dataTime >= .5 - 1e-9) {
-      dataTime = 0;
-      ois(lat, lon, hdg);
-      mfd(hdg, gs, alt, extension, flaps);
+    const heading = hdg == null ? null : Math.round(hdg) % 360;
+    const extension = gear == null ? null : Math.round(100 * gear);
+    const flaps = flap == null ? null : Math.round(100 * flap);
+    if (fast) {
+      elapsed = 0;
+      attitude.setFromQuaternion(rotation);
+      const pitch = Math.round(attitude.x * 1000) / 1000, bank = Math.round(attitude.z * 1000) / 1000;
+      efis(hdg, gs, alt, pitch, bank);
+      isis(pitch, bank, alt);
+      fcu(heading, gs, alt);
+      ecam(extension, flaps);
+    }
+    if (slow) {
+      // Offset the two data pages by half a tick from the 10 Hz panels.
+      dataTime = force ? .05 : 0;
+      ois(lat, lon, heading);
+      mfd(heading, gs, alt, extension, flaps);
     }
   };
 }
