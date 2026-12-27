@@ -55,6 +55,9 @@ Performance (CONTRACTS-SF.md §11 "Performance fields") is kept per day as addit
 class (summed frame / CPU / GPU histogram grids, counters, scalar fields as bin counts) and `wg` (WebGPU flag counts per
 system · GPU family): no per-person data beyond the event keys `wg:*`. A few KB per day.
 
+[Flight segments](../../tools/analytics/flight-legs.md) add optional daily `c.legs` counters and bounded
+`leg_*` tables to the same v1 snapshot. The local-only `--legs-jsonl` export is separate from the feed.
+
 A run reads the logs from the oldest day without a final record (and at least the last 48 h, for the hourly table),
 rewrites those days and leaves older ones alone. A record becomes final 26 h after its day ends. After an outage the
 feed catches up at most 10 days back; a longer gap can be refilled from the owner's local log cache (below). The state

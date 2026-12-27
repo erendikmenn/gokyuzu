@@ -1,0 +1,90 @@
+# Anonim uçuş bölümleri
+
+`report.py`, mevcut `/_e` kayıtlarında `t=leg&lv=1` gördüğünde uçuş bölümlerini işler.
+Bir sayfada birden çok bölüm olabilir. Eski uçuş kartları ve görev, performans, boya
+tabloları kendi sinyallerini kullanmaya devam eder. Eski günlerde `c.legs` alanı yoksa
+o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluşmaz.
+
+## Ölçüm ve sınırlar
+
+- DNT, GPC, `telemetry=0` ve yerel dosya kısıtlarını gönderici uygulamalıdır. Bu tercihler
+  erişim kayıtlarından geriye dönük doğrulanamaz. Rapor, başarısız istekleri,
+  botları, işletmecinin adreslerini ve başsız test tarayıcılarını bölüm hesabından çıkarır.
+- `s` sayfa içinde üretilir. `n` sıfırdan, `leg` birden başlar. Aynı `(s,n)` için ilk
+  geçerli alım kullanılır. Sıralama `n` ile yapılır. `(s,leg)` için `real`, `sim` ve `km`
+  sayaçlarının birbirinden bağımsız en büyük değerleri alınır. Mesafe 100 metrelik
+  birimlerle toplanır. Duraklama, gizli sekme, zaman boşluğu ve konum atlamalarının
+  sayaçlardan çıkarılması ve 60 aktif saniyede en fazla bir `tick` gönderilmesi istemcinin işidir.
+- Bölüm ilk görüldüğü İstanbul gününe yazılır. Altı saatlik ön okuma da birleştirmeye
+  girer. Gün yeniden işlenirken eski toplamın yerine yenisi geçer. İlk sinyal eksikse
+  mevcut ölçümler kullanılabilir. Sayfanın okuma aralığından önce açıldığı `m` veya
+  `real` ile anlaşılıyorsa başlangıcı eksik bölüm geçmişe tekrar eklenmez. Aynı sayfada
+  yeni `start` ile başlayan bölüm sayılır. `m` uçuş süresine eklenmez. Başlangıç günü
+  yeniden okunamayacak kadar geç ulaşan sonuçlar eksik kalabilir.
+- Haritalar `world`, `sf`, `ist` ve `tr`. Hız çarpanları 1, 2, 4, 8 ve 16. Bilinmeyen
+  uçaklar `other` altında toplanır. Aşırı değerleri elemek için üst sınırlar bölüm
+  numarasında 65535, gerçek sürede 7 gün, simülasyonda 112 gün ve mesafede 1 milyon km.
+  Geçersiz zorunlu alanlar gözlemi, geçersiz isteğe bağlı alanlar yalnızca o alanı eler.
+- `src` ve `dst` oyun meydanı kodlarıdır. Gönderici gerçek meydanı seçer. Raporda
+  dünya kataloğu bulunmadığından kod biçimi (2–8 büyük ASCII harf, rakam veya aradaki
+  tire) ve bilinen yapay yer işaretleri denetlenir. `mid` ve `step` için yalnızca küçük
+  ASCII harf, rakam, alt çizgi ve tire kabul edilir. Uzunluk sınırları sırasıyla 64 ve 32.
+
+## Mevcut v1 panosu
+
+| Tablo | Sayılan değer |
+| --- | --- |
+| `leg_summary`, `leg_daily` | Bölümler, gerçek ve simülasyon saniyeleri, km, varış, kaza, suya iniş. Aktif bölümde en az bir gerçek saniye ölçülmüştür. Bu sayı eşzamanlı oyuncu sayısını vermez. Günlük tablo veri bulunan son 30 günü gösterir. |
+| `leg_routes`, `leg_destinations`, `leg_fleet` | Kalkış ve hedef çifti, yalnız hedef, harita ve uçak kırılımları. Hedef belirtilmiş olması varış anlamına gelmez. |
+| `leg_missions`, `leg_steps` | Görev başına bölüm ve tamamlama, görev ve yer hizmeti adımlarının olay sayıları. Görevde `done` adımı veya sonucu, ayrıca görev koduyla gelen `end/done` bölümde bir kez sayılır. |
+| `leg_rates`, `leg_outcomes` | Yalnızca açık `rate` değişimleri ve bölüm başına son geçerli `end` sonucu. |
+
+Özet ayrıca kayıt, sürdürme, atlama, hizmet ve varış olaylarını sayar. `arrived` sonucu
+veya başarısızlık, iptal ya da zaman aşımı içermeyen `arrival` bir bölümde tek varış sayılır.
+Kaza ve suya iniş için bitiş sonucu kullanılır.
+
+Her türde bölüm başına en fazla 32 adım adı, günlük kırılım başına 128 ve geçmiş
+birleştirmesinde en yeni günlerden başlayarak 512 ad tutulur. Panoda en fazla 20 ad
+gösterilir. Kalanlar ve sınırı aşanlar **Diğer** satırına girer. Toplamlar korunur,
+tek tek adların sıralaması bu nedenle yaklaşık olabilir. Mevcut tablolardan sonra
+50 tablo ve 2 MB sınırları içinde önce özet, ardından sığan kırılımlar eklenir.
+
+## Yerel JSONL
+
+`report.py --logs DİZİN --days 7 --legs-jsonl .cache/bolumler.jsonl` yalnızca yerel
+kayıtları okur. Çıktı yeni, yalnız dosya sahibine açık bir dosya olmalıdır. Bu kip
+eşitleme, konum sorgusu veya ziyaretçi özeti çalıştırmaz. Her satır bir bölüm içerir.
+`index` her raporda yeniden 1'den başlar. Satırlar zaman damgası, sayfa veya oyuncu
+kimliği, `n`, `leg`, koordinat ve ham sorgu içermez. Yalnız bu kipte, okunan aralığın
+başında kesilmiş bölümler de incelenebilir. Satırlar panoya veya geçmişe eklenmez.
+
+## Sentetik örnek
+
+`test_report_legs.py` içindeki `example()` için ortak sorgu alanları
+`t=leg&s=private-page&lv=1&leg=1&ac=f16&mp=world&src=LTFM&dst=LTAC`.
+İlk kayıt 5 Aralık 2026 saat 23.59.30'da, son kayıt ertesi gün 00.01.00'da alınır.
+
+| n | st | real | sim | km | rate | Ek alanlar |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | start | 0 | 0 | 0 | 1 | mid=m1 |
+| 1 | rate | 10 | 10 | 1 | 4 | |
+| 2 | tick | 60 | 210 | 8.2 | 4 | |
+| 3 | mission | 65 | 230 | 9.2 | 4 | step=final, outcome=done |
+| 4 | arrival | 70 | 250 | 12.3 | 4 | outcome=arrived |
+| 5 | service | 80 | 290 | 12.3 | 4 | step=fuel |
+| 6 | end | 90 | 330 | 12.3 | 4 | outcome=landed |
+
+Yedi satır ters ve düz sırayla iki kez verildiğinde `leg_daily` satırı
+`["2026-12-05",1,1,90,330,12.3,1,0,0]` olur. Yerel dosyada tek satır oluşur.
+
+```json
+{"index":1,"mp":"world","ac":"f16","src":"LTFM","dst":"LTAC","mid":"m1","real":90,"sim":330,"rate":4,"outcome":"landed","arrived":true,"completed":true,"events":{"start":1,"rate":1,"tick":1,"mission":1,"arrival":1,"service":1,"end":1},"rates":{"4":1},"mission":{"final":1},"service":{"fuel":1},"km":12.3}
+```
+
+Sentetik testleri proje kökünden çalıştırmak için
+
+```sh
+mkdir -p .cache/analytics-tests
+TMPDIR="$PWD/.cache/analytics-tests" python3 -B tools/analytics/test_report_legs.py -v
+TMPDIR="$PWD/.cache/analytics-tests" node tests/analytics-report.test.mjs
+```
