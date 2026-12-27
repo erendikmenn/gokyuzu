@@ -255,6 +255,100 @@ def vertical_tail(m, color):
     return rudder
 
 
+# Pairs are chord fraction and signed fraction of the local half-thickness.
+# Matching concave/convex sections leave a shallow running clearance. The
+# exposed nose and rear cove belong to the fixed beam in every flap setting.
+BOX = [(.029, 0), (.034, .48), (.054, .8), (.103, 1), (.16, 1), (.23, 1),
+       (.31, 1), (.4, 1), (.49, 1), (.565, 1), (.632, 1), (.69, 1),
+       (.767, 1), (.749, .89), (.731, .5), (.726, 0), (.73, -.55),
+       (.746, -1), (.68, -1), (.59, -1), (.5, -1), (.4, -1), (.3, -1),
+       (.21, -1), (.14, -1), (.09, -1), (.057, -1), (.036, -1), (.03, -.58)]
+SLAT = [(0, 0), (.0015, 1), (.006, 1), (.013, 1), (.024, 1), (.042, 1),
+        (.066, 1), (.102, 1), (.052, .78), (.031, .45), (.026, 0),
+        (.027, -.56), (.035, -1), (.021, -1), (.011, -1), (.004, -1), (.001, -1)]
+FLAP = [(.729, 0), (.735, .53), (.751, .87), (.77, 1), (.81, 1), (.87, 1),
+        (.934, 1), (1, 1), (1, -1), (.93, -1), (.85, -1), (.786, -1),
+        (.748, -1), (.735, -.57)]
+
+
+def panel(part, d, a, b, section, color):
+    ribs = steps(a, b, max(2, round((b-a)/1.45)))
+    ribs = sorted(set(ribs+[x for x, *_ in WING if a < x < b]))
+    part.patch([[point(WING, d, x, t, f) for t, f in section] for x in ribs],
+               color, True, True, reverse=d > 0)
+    return ribs
+
+
+def leading_edge(m, wing, d, label, k, a, b):
+    # Fixed cuffs fair into the root shoulder and the top of the Trent
+    # pylon. No travelling slat passes through the engine mount.
+    if k == 0:
+        panel(wing, d, a, 4.18, SLAT, GREY)
+        panel(wing, d, G.engineX-.58, b, SLAT, GREY)
+        a, b = 4.18, G.engineX-.58
+    slat = control(m, wing, f'slat_{label}_{k+1}', WING, d, a, b, .092)
+    ribs = panel(slat, d, a+.009, b-.009, SLAT, 'dce2e8')
+    for f in (-1, 1):
+        slat.patch([[point(WING, d, x, t, f)+V((0, f*.008, -.004))
+                     for t in (.0015, .006, .013, .024)] for x in ribs], STEEL, reverse=d*f > 0)
+    # The long outer device has several skins on one rig. Short
+    # guides follow the slat into the slot, disappearing inside when stowed.
+    bays = 3 if k == 1 else 2
+    for x in steps(a, b, bays)[1:-1]:
+        slat.patch([[point(WING, d, u, t, 1)+V((0, .012, 0))
+                     for t in (.0015, .006, .013, .024, .042, .066, .102)]
+                    for u in (x-.01, x+.01)], SEAM, reverse=d > 0)
+    for x in steps(a+.48, b-.48, bays):
+        p = point(WING, d, x, .033)
+        rise = min(.18, (point(WING, d, x, .12, 1).y-p.y)*.55)
+        slat.tube(p-V((0, 0, .05)), p+V((0, rise, .49)), .038, STEEL, 6, end=.03)
+
+
+def trailing_edge(m, wing, d, label, k, a, b):
+    if k == 0:
+        panel(wing, d, a, 4.07, FLAP, GREY)
+        a = 4.07
+    kind = ['flap', 'flap', 'flaperon', 'aileron'][k]
+    name = kind+'_'+label+(f'_{k+1}' if k < 2 else '')
+    ctl = control(m, wing, name, WING, d, a, b, .75)
+    ribs = panel(ctl, d, a+.015, b-.015, FLAP, 'cfd8e1')
+    # Wrap the stainless abrasion strip around the lip exposed at extension.
+    ctl.patch([[point(WING, d, x, t, f)+V((0, .004, -.006))
+                for t, f in FLAP[:4]] for x in ribs], STEEL, reverse=d > 0)
+    for f in (-1, 1):
+        def at(x, t):
+            return point(WING, d, x, t, f)+V((0, f*.006, 0))
+        ctl.patch([[at(x, t) for t in (.93, .935)] for x in ribs], STEEL, reverse=d*f > 0)
+        for x in steps(a, b, 3 if k < 2 else 2)[1:-1]:
+            ctl.patch([[at(u, t) for t in (.77, .81, .87, .934, .998)] for u in (x, x+.017)],
+                      STEEL, reverse=d*f > 0)
+    return ctl
+
+
+def spoiler_panel(m, wing, d, label, index, left, right):
+    # A closed tapered sandwich. The bottom and edge faces remain visible
+    # at full lift dump, with a stiffener on either side of the jack.
+    hinge = .59
+    blade = control(m, wing, f'spoiler_{label}_{index}', WING, d, left, right, hinge, 1)
+    ribs = steps(left, right, 4)
+
+    def skin(x, u, lift=0):
+        t = hinge+.183*u
+        return point(WING, d, x, t, 1)+V((0, .019+.024*sin(pi*u)+lift, 0))
+    us = (0, .22, .55, .83, 1)
+    rows = [[skin(x, u) for u in us]+[skin(x, u, -.016-.022*sin(pi*u)) for u in reversed(us)]
+            for x in ribs]
+    blade.patch(rows, 'acbac7', True, True, reverse=d > 0)
+    blade.patch([[skin(x, u, .004) for u in (.978, 1)] for x in ribs], SEAM, reverse=d > 0)
+    blade.patch([[skin(x, u, .004) for u in us] for x in (left, left+.022)], SEAM, reverse=d > 0)
+    for x in (ribs[1], ribs[3]):
+        blade.patch([[skin(v, u, -.048) for u in (.07, .32, .58, .84)]
+                     for v in (x-.047, x+.047)], STEEL, reverse=d < 0)
+    blade.tube(skin(ribs[2], .08, -.088), skin(ribs[2], .55, -.052), .036, SEAM, 6)
+    wing.patch([[point(WING, d, x, t, 1)+V((0, .007, 0)) for t in (.603, .632, .69, .753)]
+                for x in ribs], '8291a1', reverse=d > 0)
+
+
 def build(m):
     for d, label in SIDES:
         wing = m.skin
@@ -269,31 +363,18 @@ def build(m):
             if m.lod:
                 foil(m, wing, WING, d, a, b, 0, 1, GREY, 20)
                 continue
-            foil(m, wing, WING, d, a, b, .137, .732, GREY, 11)
+            panel(wing, d, a, b, BOX, GREY)
             if k == 1:
                 port = point(WING, d, 13.8, .36, -1)
                 wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)
                 wing.tube(port-V((0, .05, 0)), port-V((0, .072, 0)), .117, GOLD, 18)
                 m.part('service_fuel_'+label, port-V((0, .072, 0)), wing)
-            slat = control(m, wing, f'slat_{label}_{k+1}', WING, d, a, b, .137)
-            foil(m, slat, WING, d, a+.008, b-.008, 0, .136, 'dce2e8', 11)
-            # Use the same rib positions as the slat, with clearance over
-            # the triangulated leading edge on both wings.
-            ribs = steps(a+.008, b-.008, round(b-a))
-            ribs.extend(x for x, *_ in WING if a < x < b)
-            slat.patch([[point(WING, d, x, t, 1)+V((0, .012, 0))
-                         for t in [.002, .005, .011, .021]] for x in sorted(set(ribs))], STEEL, reverse=d > 0)
-            kind = ['flap', 'flap', 'flaperon', 'aileron'][k]
-            ctl = control(m, wing, kind+'_'+label+(f'_{k+1}' if k < 2 else ''), WING, d, a, b, .735)
-            foil(m, ctl, WING, d, a+.012, b-.012, .734, 1, 'cfd8e1', 9)
+            leading_edge(m, wing, d, label, k, a, b)
+            ctl = trailing_edge(m, wing, d, label, k, a, b)
+            start = max(a, 4.17)
             for j in range(2):
-                left, right = a+(b-a)*j/2+.035, a+(b-a)*(j+1)/2-.035
-                spoiler = control(m, wing, f'spoiler_{label}_{2*k+j+1}', WING, d, left, right, .57, 1)
-                rows = [[point(WING, d, x, t, 1)+V((0, .018, 0)) for t in steps(.57, .73, 6)]
-                        for x in steps(left, right, 6)]
-                spoiler.patch(rows, 'abb9c7', reverse=d > 0)
-                spoiler.line(rows[0], .011, SEAM)
-                spoiler.line([r[-1] for r in rows], .012, SEAM)
+                left, right = start+(b-start)*j/2+.018, start+(b-start)*(j+1)/2-.018
+                spoiler_panel(m, wing, d, label, 2*k+j+1, left, right)
             # Split canoes at the hinge. The fixed nose and actuator remain in
             # the beam, the aft half follows the flap, sharing both draw calls.
             if k == 3:

@@ -5,6 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
+from math import radians
+from mathutils import Quaternion, Vector
 from foils import BEAMS, FIN, RUDDER, TAIL, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
 
@@ -61,12 +63,46 @@ def check_wing(model):
             parent = beam
 
 
+def check_devices(model):
+    parts = {p.name: p for p in model.parts}
+
+    def swing(part, p, degrees):
+        return part.pivot+Quaternion(part.axis.normalized(), radians(degrees)) @ (p-part.pivot)
+
+    for d, label in SIDES:
+        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:])):
+            if k == 4:
+                break
+            beam = model.skin if k == 0 else parts[f'flex_{label}_{k}']
+            slat = parts[f'ctl_slat_{label}_{k+1}']
+            key = [f'flap_{label}_1', f'flap_{label}_2', 'flaperon_'+label, 'aileron_'+label][k]
+            flap = parts['ctl_'+key]
+            assert slat.parent is beam and flap.parent is beam
+            x = (a+b)/2
+            nose, edge = point(WING, d, x, 0), point(WING, d, x, 1)
+            assert swing(slat, nose, -24).y < nose.y
+            assert swing(flap, edge, 25).y < edge.y
+            for j in (1, 2):
+                blade = parts[f'ctl_spoiler_{label}_{2*k+j}']
+                assert blade.parent is beam
+                # Both end caps have a blunt trailing edge and swing upwards.
+                caps = [face for face in blade.faces if len(face) > 6]
+                assert len(caps) == 2
+                for face in caps:
+                    pts = [Vector(blade.verts[i]) for i in face]
+                    top, bottom = sorted(pts, key=lambda v: (v.z, v.y), reverse=True)[:2]
+                    assert .01 < (top-bottom).length < .03
+                    assert swing(blade, top, -51).y > top.y+.2
+        assert max(abs(v[0]) for v in parts['ctl_slat_'+label+'_1'].verts) < G.engineX-.55
+
+
 check_tip()
 for lod in (False, True):
     model = Model(lod)
     build(model)
     if not lod:
         check_wing(model)
+        check_devices(model)
         check_rudder(model)
         check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)
