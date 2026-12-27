@@ -42,9 +42,11 @@ for (const change of [{ geometry: 'estimated' }, { estimatedEnd: 'a' }, { geomet
   { aIdent: null }, { surface: 'WATER' }, { surface: ['ASP'] }, { elevationM: Infinity }]) {
   assert.ok(choose(change).reason, JSON.stringify(change));
 }
-for (const field of [{ type: 'heliport' }, { type: 'seaplane_base' }, { elevationM: null }, { elevationM: NaN },
+for (const field of [{ type: 'heliport' }, { type: 'seaplane_base' }, { elevationM: null }, { elevationM: NaN }, { runways: null },
   { runways: [], unlocated: [r] }]) assert.ok(choose({}, field).reason);
 assert.match(choose({ lengthM: 1669, b: { lat: 0, lon: 180 } }).reason, /kısa/);
+// Northbound near the equator: 2,302 m on the directory sphere, only 2,289 m in the tangent frame.
+assert.match(choose({ lengthM: 2302, b: { lat: .0207, lon: a.lon } }).reason, /kısa/);
 console.log('PASS  date line, WGS84 axes, bounded patch, glide geometry, elevation and exclusions');
 
 if (process.argv.includes('--snapshot')) {
@@ -63,6 +65,12 @@ if (process.argv.includes('--snapshot')) {
     near(strip.length, metres, .01);
     near(strip.ends[0].headingTrue, bearing, .001);
     near(strip.elevation, elevation);
+    for (const s of [0, strip.length]) for (const side of [-1, 1]) {
+      const corner = strip.at(s, side * strip.width / 2);
+      assert.ok(strip.world.isOnRunway(corner.x, corner.z));
+      const outside = strip.at(s, side * (strip.width / 2 + .001));
+      assert.ok(!strip.world.isOnRunway(outside.x, outside.z));
+    }
     const p = strip.at(55, -4);
     near(strip.station(p.x, p.z), 55);
     near(strip.offset(p.x, p.z), -4);

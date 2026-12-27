@@ -9,10 +9,11 @@ const land = new Set(['large_airport', 'medium_airport', 'small_airport']);
 const ident = s => typeof s === 'string' && /^(0?[1-9]|[12]\d|3[0-6])[LCR]?$/.test(s);
 const validHeight = h => Number.isFinite(h) && h >= -609.6 && h <= 9144;
 const degrees = radians => (radians * 180 / Math.PI + 360) % 360;
+const EPS = 1e-7;   // include the exact corners after along/across round trips in metres
 
 export function chooseStrip(field, spec) {
   if (!land.has(field?.type) || !validPoint(field)) return { reason: 'Yalnızca kara meydanları destekleniyor.' };
-  const runways = field.runways.filter(r => precise(field, r));
+  const runways = Array.isArray(field.runways) ? field.runways.filter(r => precise(field, r)) : [];
   if (!runways.length) return { reason: 'İki kayıtlı ucu ve doğrulanmış ölçüleri olan pist yok.' };
   const known = runways.filter(r => ident(r.aIdent) && ident(r.bIdent) &&
     r.lengthSource === 'reported' && typeof r.surface === 'string');
@@ -23,8 +24,14 @@ export function chooseStrip(field, spec) {
   const check = runwaySuitability({ elevationM: options[0].elevationM ?? field.elevationM, runways: options }, spec);
   if (check.status !== 'ok') return { reason: check.warnings.join(' ') };
 
-  const r = check.runway, frame = localFrame(r.a), end = frame.toLocal(r.b);
+  const r = check.runway, end = localFrame(r.a).toLocal(r.b);
   const length = Math.hypot(end.x, end.z), width = r.widthM, elevation = r.elevationM ?? field.elevationM;
+  // Preserve the directory ranking, but check that projection hasn't shortened
+  // a marginal strip below the aircraft minimum.
+  if (length < r.lengthM) {
+    const local = runwaySuitability({ elevationM: elevation, runways: [{ ...r, lengthM: length }] }, spec);
+    if (local.status !== 'ok') return { reason: local.warnings.join(' ') };
+  }
   const dx = end.x / length, dz = end.z / length, heading = Math.atan2(dx, -dz);
   const at = (along, right = 0) => ({ x: dx * along - dz * right, z: dz * along + dx * right });
   const station = (x, z) => dx * x + dz * z;
@@ -32,7 +39,7 @@ export function chooseStrip(field, spec) {
   const margin = 100, extension = 300;
   function contains(x, z, side, extra) {
     const s = station(x, z);
-    return s >= -extra && s <= length + extra && Math.abs(offset(x, z)) <= width / 2 + side;
+    return s >= -extra - EPS && s <= length + extra + EPS && Math.abs(offset(x, z)) <= width / 2 + side + EPS;
   }
   const ends = [
     { ...at(0), ident: r.aIdent, headingTrue: degrees(heading) },
