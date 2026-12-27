@@ -73,7 +73,7 @@ export function loadMap(id, loader) {
       if (!map.load) return { map, runways: await loader.loadJSON('data/sf/runways.json'), spawns: null };
       if (id === 'world') {
         const mod = await map.load();
-        return mod.loadWorldMap(map, mapHooks, () => { if (active === map) useMap(id); });
+        return mod.loadWorldMap(map, mapHooks, () => { if (active === map) useMap(id); }, loader);
       }
       const [mod, region, runways] = await Promise.all([map.load(), loader.loadJSON(map.data + 'region.json'),
         loader.loadJSON(map.data + 'runways.json').catch((e) => { if (isMissing(e)) return { airports: [] }; throw e; })]);

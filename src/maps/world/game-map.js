@@ -1,3 +1,4 @@
+import { regionCatalog } from './region-grid.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
@@ -39,7 +40,7 @@ function nativeRunway(r, utm, airportElevation) {
   function end(point, other, ident) {
     const { lat, lon } = point, [x, north] = utm.fwd(lon, lat);
     const v = localFrame(point).toLocal(other);
-    return { ident, lat, lon, x, z: -north, elevation, headingGeo: degrees(Math.atan2(v.x, -v.z)) };
+    return { ident, lat, lon, x, z: -north, elevation: point.elevationM ?? elevation, headingGeo: degrees(Math.atan2(v.x, -v.z)) };
   }
   const a = end(r.a, r.b, r.aIdent), b = end(r.b, r.a, r.bIdent);
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -171,7 +172,7 @@ function install(map, hooks, anchor) {
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
   Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
-    creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+    creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
 
@@ -187,12 +188,13 @@ async function lookup(id) {
   return field?.icao === id ? field : null;
 }
 
-export async function loadWorldMap(map, hooks, onChange) {
+export async function loadWorldMap(map, hooks, onChange, loader) {
   // The data bootstrap ships only with the staged game. Keep normal builds independent of it.
   const { prepareWorldData } = await loadCode(() => import('./game-data.js').catch(cause => {
     throw new TypeError('Dünya verisi modülü yüklenemedi. ' + cause.message, { cause });
   }));
   await prepareWorldData();
+  if(loader?.loadJSON) map.regions=regionCatalog(loader);
   // loadMap caches this object. Each completed choice swaps both arrays together.
   const result = { map };
   let selection = 0;
@@ -201,7 +203,9 @@ export async function loadWorldMap(map, hooks, onChange) {
     const [field,arrival]=await Promise.all([lookup(id), to ? lookup(to) : null]);
     if(to && !arrival) throw new Error('Varış meydanı bulunamadı');
     if (ticket !== selection) return { ...result };
-    const anchor = worldAnchor(field,arrival);
+    const pair = map.regions ? await Promise.all([field,arrival].map(map.regions.align)) : [field,arrival];
+    if(ticket !== selection)return {...result};
+    const anchor = worldAnchor(...pair);
     install(map, hooks, anchor);
     Object.assign(result, { runways: anchor.runways, spawns: anchor.spawns });
     onChange();
