@@ -1,12 +1,12 @@
 """Local A350 paint selection and planar outlines in metres. No image files."""
-from math import acos, cos, sin, pi
+from math import acos, cos, sin, pi, sqrt
 from os import getenv
 import brand
-from mesh import WHITE, interp, steps
+from mesh import G, WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
 REGISTRATION = 'TC-LGA' if THY else 'TC-IRF'
-RED = 'c4071c'
+RED = 'c80b1b'
 # Optional closed contours in the private brand directory. Coordinates are
 # forward/up in a unit circle for the emblem and right/up in [0,1] for text.
 OUTLINES = brand.load_json('liveries/a350/outlines.json') if THY else {}
@@ -86,7 +86,8 @@ def roundel(s, h, radius, lod):
 
 # Geometric capitals in hundredths of the cap height. Scan-convert each
 # outline, including its counters, into short bands following the skin.
-NAVY = '182b4e'
+NAVY = '112962'
+MARK = '20293e'
 CAPS = {
     'T': [[(0, 100), (79, 100), (79, 81), (51, 81), (51, 0), (28, 0), (28, 81), (0, 81)]],
     'U': [[(0, 100), (23, 100), (23, 39), (24, 29), (30, 21), (41, 18), (52, 21),
@@ -111,6 +112,25 @@ CAPS = {
            (63, 0), (22, 65), (22, 0)]],
     'E': [[(0, 0), (0, 100), (68, 100), (68, 82), (23, 82), (23, 60), (63, 60), (63, 42),
            (23, 42), (23, 19), (69, 19), (69, 0)]],
+    'B': [[(0, 0), (0, 100), (47, 100), (64, 96), (74, 86), (77, 73), (73, 61), (63, 53),
+           (76, 45), (81, 30), (78, 16), (68, 6), (50, 0)],
+          [(23, 60), (43, 60), (52, 63), (55, 71), (52, 78), (43, 81), (23, 81)],
+          [(23, 19), (46, 19), (55, 22), (58, 31), (55, 39), (46, 42), (23, 42)]],
+    '3': [[(2, 95), (20, 100), (44, 100), (60, 94), (69, 82), (69, 68), (63, 57), (54, 52),
+           (66, 46), (73, 34), (72, 20), (63, 7), (46, 0), (19, 0), (0, 6), (3, 25),
+           (23, 19), (40, 19), (49, 23), (51, 32), (46, 39), (36, 42), (18, 42), (18, 59),
+           (36, 59), (46, 64), (47, 74), (40, 81), (23, 81), (5, 76)]],
+    '5': [[(6, 100), (68, 100), (68, 81), (26, 81), (25, 64), (44, 64), (61, 59), (72, 46),
+           (74, 29), (68, 13), (55, 4), (40, 0), (16, 0), (0, 5), (3, 24), (22, 19),
+           (40, 19), (49, 25), (51, 34), (46, 43), (35, 46), (4, 46)]],
+    '0': [[(0, 50), (3, 75), (14, 93), (29, 100), (48, 100), (63, 93), (74, 75), (77, 50),
+           (74, 25), (63, 7), (48, 0), (29, 0), (14, 7), (3, 25)],
+          [(22, 50), (25, 28), (32, 19), (45, 19), (52, 28), (55, 50), (52, 72),
+           (45, 81), (32, 81), (25, 72)]],
+    '9': [[(4, 5), (6, 24), (21, 19), (38, 19), (49, 27), (54, 43), (40, 36), (22, 36),
+           (8, 44), (0, 58), (0, 76), (8, 91), (24, 100), (50, 100), (66, 91), (75, 73),
+           (76, 44), (71, 23), (58, 7), (41, 0), (20, 0)],
+          [(22, 68), (26, 57), (36, 53), (48, 56), (54, 66), (50, 78), (39, 83), (27, 80)]],
     '-': [[(0, 40), (0, 56), (44, 56), (44, 40)]],
     'C': [[(80, 95), (58, 101), (37, 100), (19, 93), (5, 77), (0, 51), (4, 28), (15, 12),
            (32, 2), (55, -1), (79, 5), (76, 25), (58, 19), (43, 20), (31, 27), (24, 40),
@@ -121,7 +141,7 @@ CAPS = {
 }
 
 
-def lettering(part, at, text, center, sill, width, height, lod):
+def lettering(part, at, text, center, sill, width, height, lod, color=NAVY):
     wordmark = outlines('wordmark', lod) if text in ('TURKISH', 'AIRLINES') else None
     if wordmark:
         # The second exit separates the words. Each glyph has one or more
@@ -133,7 +153,7 @@ def lettering(part, at, text, center, sill, width, height, lod):
             return [at(center + (x-mid)*width/span, sill+y*height) for x in (a, b)]
         for paths in wordmark:
             for a, b in strips(paths, .16 if lod else .08):
-                fill(part, row(*a), row(*b), NAVY, True)
+                fill(part, row(*a), row(*b), color, True)
         return
     glyphs = []
     cursor = 0
@@ -148,14 +168,19 @@ def lettering(part, at, text, center, sill, width, height, lod):
     for origin, paths in glyphs:
         def edge(y, left, right):
             return [at(center-width/2+(origin+x)*scale, sill+y*height/100) for x in (left, right)]
-        for a, b in strips(paths, 16 if lod else 8):
-            fill(part, edge(*a), edge(*b), NAVY, True)
+        for a, b in strips(paths, 100 if height < .35 else (16 if lod else 8)):
+            fill(part, edge(*a), edge(*b), color, True)
 
 
-def flag(part, at):
+def flag(part, d, side):
+    # The hoist is forward on both sides. Unlike the titles, the star
+    # points towards the nose even when seen from starboard.
+    def at(x, y, lift):
+        return side(d, 31.28+.54*(x-.75), 6.65+.54*y, lift)
+
     levels = steps(0, 1, 8)
     for y, yy in zip(levels, levels[1:]):
-        fill(part, [at(x, y, .009) for x in (0, 1.5)], [at(x, yy, .009) for x in (0, 1.5)], RED, True)
+        fill(part, [at(x, y, .009) for x in (0, 1.5)], [at(x, yy, .009) for x in (0, 1.5)], RED, d < 0)
     # Outer radius 1/4, inner radius 1/5 and centre offset 1/16 of hoist.
     dx = (.25**2-.20**2+.0625**2)/.125
     def arc(x, r):
@@ -166,34 +191,89 @@ def flag(part, at):
     def edge(y, left, right):
         return [at(x, y, .018) for x in [left, right]]
     for a, b in strips([moon, star]):
-        fill(part, edge(*a), edge(*b), WHITE, True)
+        fill(part, edge(*a), edge(*b), WHITE, d < 0)
+
+
+SILVER = 'c2c7ca'
+
+
+def ribbon(part, rows, d):
+    # Share normals along each curved strip. A pointed end needs a fan,
+    # not a row of zero-width quads (also visible after Draco compression).
+    previous = None
+    for row in rows:
+        start = len(part.verts)
+        if all(abs(a-b) < 1e-6 for a, b in zip(row[0], row[-1])):
+            indices = [start]*len(row)
+            row = row[:1]
+        else:
+            indices = list(range(start, start+len(row)))
+        part.verts.extend(row)
+        part.colors.extend([SILVER]*len(row))
+        if previous:
+            for a, b, c, e in zip(previous, indices, indices[1:], previous[1:]):
+                face = tuple(dict.fromkeys((a, b, c, e)))
+                if len(face) > 2:
+                    part.faces.append(face[::-1] if d < 0 else face)
+                    part.smooth.append(True)
+        previous = indices
 
 
 def tulip(m, d, side, panels):
-    # Silver stem and petals below the aft cabin. Follow the moving cargo
-    # panels over their exact widths, staying below the fourth passenger door.
-    for outline in [
-        [(40.1, 2.96, 2.96), (45, 3.19, 3.34), (47.2, 3.35, 3.64),
-         (50, 3.61, 3.99), (52.8, 3.96, 4.31), (56.4, 4.96, 4.96)],
-        [(43, 3.29, 3.29), (47, 3.69, 3.92), (49.9, 4.11, 4.69),
-         (51.8, 4.46, 4.82), (53.55, 4.78, 4.78)],
-        [(50.3, 4.82, 4.82), (51.8, 4.91, 5.17), (53.35, 4.96, 5.42), (54.07, 5.54, 5.54)],
-    ]:
-        first, last = outline[0][0], outline[-1][0]
-        zs = set(steps(first, last, 15 if m.lod else 36))
-        moving = [(l, r, p) for l, r, p in panels if first < (l+r)/2 < last
-                  and interp(outline, (l+r)/2)[0] < p.pivot.y]
-        zs.update(s for l, r, _ in moving for s in (l, r) if first < s < last)
-        zs = sorted(zs)
-        for a, b in zip(zs, zs[1:]):
-            part = next((p for l, r, p in moving if l <= a and b <= r), m.skin)
-            def row(z):
-                lo, hi = interp(outline, z)
-                return [side(d, z, y, .014) for y in steps(hi, lo, 4)]
-            if a == first or b == last:
-                fill(part, row(a)[::4], row(b)[::4], 'b5bec9', d < 0)
-            else:
-                part.patch([row(a), row(b)], 'b5bec9', reverse=d < 0)
+    """Aft flower in side elevation. Two white channels open out of a common cup."""
+    def point(z, y):
+        return side(d, z, y, .009)
+
+    # The stem curls back towards the crown ahead of door 3, then passes
+    # under its sill. Sample both edges together through the vertical tangent.
+    n = 12 if m.lod else 32
+    tip = (41.46, 7.84)
+    outer = bezier(tip, (38.5, 7.76), (38.33, 4.16), (45.2, 5.02), n)
+    inner = bezier(tip, (39.21, 7.53), (38.88, 4.47), (45.2, 5.16), n)
+    rows = [[point(*b), point(*a)] for a, b in zip(outer, inner)]
+    ribbon(m.skin, rows, d)
+
+    # Station, lower and upper edge. Split the cup only where each
+    # white slit starts. The three tips rise clear of the cabin windows.
+    profiles = [
+        [(44.98, 5.64, 5.64), (45.03, 5.43, 5.82), (45.12, 5.27, 5.96), (45.2, 5.16, 6.04)],
+        [(45.2, 5.02, 6.04), (45.48, 4.95, 6.18), (46.16, 4.88, 6.43)],
+        [(46.16, 4.88, 5.64), (46.36, 4.86, 5.58), (46.7, 4.84, 5.68), (47.15, 4.84, 5.89)],
+        [(46.16, 5.64, 6.43), (46.36, 5.85, 6.51), (46.7, 6.06, 6.65), (47.15, 6.3, 6.84),
+         (48.6, 7.01, 7.4), (49.8, 7.59, 7.94), (50.38, 8.12, 8.25), (50.54, 8.31, 8.31)],
+        [(47.15, 4.84, 5.29), (48.6, 5.01, 5.42), (50, 5.55, 6.1),
+         (51.5, 6.73, 7.32), (52.6, 7.69, 7.69)],
+        [(47.15, 5.29, 5.89), (47.62, 5.47, 6.11), (48.6, 5.82, 6.59), (50, 6.54, 7.2),
+         (50.85, 7.24, 7.8), (51.38, 8.07, 8.25), (51.56, 8.32, 8.32)],
+    ]
+    for profile in profiles:
+        zs = set()
+        for (z, _, hi), (zz, _, top) in zip(profile, profile[1:]):
+            # Stronger curvature approaching the crown: bound both the
+            # longitudinal and vertical step to keep the chord above the skin.
+            spacing = .09 if top > 7.3 else .19
+            count = 1+int(max(zz-z, abs(top-hi))/spacing)
+            zs.update(steps(z, zz, max(1, count//2) if m.lod else count))
+        first, last = min(zs), max(zs)
+        cuts = {first, last}
+        for a, b, _ in panels:
+            cuts.update(z for z in (a, b) if first < z < last)
+        knots = sorted(cuts)
+        for start, end in zip(knots, knots[1:]):
+            samples = [(z, *interp(profile, z)) for z in sorted(zs | cuts) if start <= z <= end]
+            panel = next((p for a, b, p in panels if a <= start and end <= b), None)
+            for part in ([m.skin, panel] if panel else [m.skin]):
+                rows = []
+                for z, lo, hi in samples:
+                    if panel:
+                        if part is panel:
+                            hi = min(hi, panel.pivot.y)
+                        else:
+                            lo = max(lo, panel.pivot.y)
+                    if lo <= hi+1e-6:
+                        rows.append([point(z, y) for y in steps(hi, lo, 3 if m.lod else 5)])
+                if len(rows) > 1:
+                    ribbon(part, rows, d)
 
 
 def fuselage(m, d, side, panels):
@@ -201,18 +281,61 @@ def fuselage(m, d, side, panels):
         return side(d, -d*s, y, .012)
     # Stations estimated from the two side views of TC-LGA. Keep the names
     # readable on both sides, clear of door 2 and above the tops of the panes.
-    lettering(m.skin, at, 'TURKISH', -d*(13.96 if d < 0 else 23.93), 6.69, 8.19, 1.095, m.lod)
-    lettering(m.skin, at, 'AIRLINES', -d*(23.93 if d < 0 else 13.96), 6.69, 8.42, 1.095, m.lod)
-    flag(m.skin, lambda x, y, lift: side(d, 30.84-d*.63*(x-.75), 6.80+.63*y, lift))
+    words = ('TURKISH', 'AIRLINES') if d < 0 else ('AIRLINES', 'TURKISH')
+    for text, start, end in [(words[0], 9.83, 18.25), (words[1], 19.55, 28.07)]:
+        lettering(m.skin, at, text, -d*(start+end)/2, 6.59, end-start, 1.085, m.lod)
+    flag(m.skin, d, side)
     tulip(m, d, side, panels)
     if not m.lod:
         # Faceted five-point alliance badge under the aft flight deck pane.
         for i in range(5):
             a = i*2*pi/5
             def point(u, v):
-                return at(-d*5.34+.31*(u*cos(a)-v*sin(a)), 5.83+.31*(v*cos(a)+u*sin(a)))
+                return at(-d*5.24+.35*(u*cos(a)-v*sin(a)), 6.04+.35*(v*cos(a)+u*sin(a)))
             for b, c, tint in [((0, 1), (-.47, .35), '2e3541'), ((-.47, .35), (.26, .366), '5b616b'),
                                ((.26, .366), (0, 1), '959da7')]:
                 p = point(.025, .55)
                 fill(m.skin, [p, p], [point(*b), point(*c)], tint)
-        lettering(m.skin, at, REGISTRATION, -d*56.74, 6.945, 1.64, .281, False)
+        lettering(m.skin, at, 'STAR ALLIANCE', -d*5.24, 5.61, .74, .062, False, MARK)
+        lettering(m.skin, at, 'AIRBUS A350-900', -d*52.17, 5.08, 2.28, .163, False, MARK)
+        lettering(m.skin, at, REGISTRATION, -d*56.55, 7.04, 1.54, .265, False, MARK)
+
+
+def belly(m, stations):
+    """The underside reads from aft to forward, ending at the roundel."""
+    # Match the fairing's straight loft between ribs. A spline here would
+    # put letters through the actual panels at the front and rear slopes.
+    def underside(x, z, lift):
+        for (a, r, y, v), (b, rr, yy, vv) in zip(stations, stations[1:]):
+            if a <= z <= b:
+                t = (z-a)/(b-a)
+                radius = r+t*(rr-r)
+                depth = (v+t*(vv-v))*sqrt(1-(x/radius)**2)
+                return x, y+t*(yy-y)-depth-lift, z
+        raise ValueError(z)
+
+    def at(s, h):
+        # The closed gear covers sit 23 mm proud of the continuous belly.
+        # Taper back to skin height beyond the two ends of the bay.
+        distance = abs(-s-(G.nose+G.wheelbase))
+        cover = max(0, min(1, (2.55-distance)/.55))
+        return underside(h, -s, .012+.023*cover)
+    lettering(m.skin, at, 'TURKISH', -38.04, -.54, 6.74, 1.08, False, MARK)
+    lettering(m.skin, at, 'AIRLINES', -30.76, -.54, 6.95, 1.08, False, MARK)
+
+    center, radius = 24.98, 1.84
+    # The red field stops within the white rim. Subdivide long chords
+    # across the changes of fairing slope, including the white bird.
+    def band(row, nxt, lift, color):
+        n = 1+int(max(b-a for _, a, b in (row, nxt))/.42)
+        def edge(x, a, b):
+            return [underside(x, z, lift) for z in steps(a, b, n)]
+        low, high = edge(*row), edge(*nxt)
+        for i in range(n):
+            fill(m.skin, low[i:i+2], high[i:i+2], color)
+    disk = [(radius*.97*sin(t), center-radius*.97*cos(t), center+radius*.97*cos(t))
+            for t in steps(-pi/2, pi/2, 32)]
+    for row, nxt in zip(disk, disk[1:]):
+        band(row, nxt, .01, RED)
+    for row, nxt in roundel(center, 0, radius, False):
+        band(row, nxt, .022, WHITE)
