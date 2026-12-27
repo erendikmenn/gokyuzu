@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createFixedWingModel, FDM } from './fdm.mjs';
+import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { searchAirports } from '../src/maps/world/catalog.js';
@@ -16,13 +17,22 @@ const synthetic = { id: 'TEST', ...a, type: 'medium_airport', elevationM: 126, r
     lengthM: 2590, widthM: 45, lengthSource: 'reported' },
 ] };
 const snapshot = process.argv.includes('--snapshot');
+let contacts = spec.contacts;
+if (snapshot) {
+  const nodes = nodePositions(glbJson(await readFile('assets/aircraft/a320neo/a320neo.glb')));
+  contacts = spec.contacts.map(c => {
+    const [x, y, z] = nodes[c.name], p = c.position;
+    assert.ok(Math.hypot(x - p.x, y - p.y, z - p.z) <= .02, c.name);
+    return { ...c, position: { x, y, z } };
+  });
+}
 for (const code of snapshot ? ['LTFM', 'KJFK', 'RJTT', 'YSSY', 'LTCG'] : ['TEST']) {
   const field = snapshot ? (await searchAirports(code, db))[0] : synthetic;
   const { strip } = chooseStrip(field, spec);
   for (const final of [false, true]) {
-    const flight = createFixedWingModel(spec, { contacts: spec.contacts });
+    const flight = createFixedWingModel(spec, { contacts });
     try {
-      const trial = createTrial(strip, flight, spec.contacts, final);
+      const trial = createTrial(strip, flight, contacts, final);
       const station = () => strip.station(flight.position.x, flight.position.z);
       const wheels = () => flight.getVisualState().gearCompression;
       const input = { throttle: flight.pendingThrottle, brake: 0, pitch: 0, roll: 0, yaw: 0 };
