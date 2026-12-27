@@ -1,7 +1,7 @@
 // Each EFIS DU has two panes. Only the order changes across the centreline.
 // Virtual 1200 × 750. S is the shared avionics snapshot in kt, ft and degrees.
 import { clamp, DEG, font, FT, line, NM, pad, poly, stroke, text, wrap180, wrap360 } from '../../avionics/core.js';
-import { glideslopeDots } from '../../flight/fixedwing-autopilot.js';
+import { approachGeometry, glideslopeDots } from '../../flight/fixedwing-autopilot.js';
 
 export const white = '#f5faff', green = '#43ff77', cyan = '#38e3ff', yellow = '#ffed35';
 export const amber = '#ffab2c', grey = '#798590', black = '#04090e', magenta = '#ff70ff';
@@ -81,14 +81,14 @@ function tape(g, value, x, alt, target) {
   if (target != null) label(g, Math.round(target), x + w / 2, 138, 28, cyan);
 }
 
-// The preview has one northbound approach. Use the FDM aim point and slope,
-// and the same localizer convention as the shared avionics (positive right).
+// Use the FDM threshold, aim point and slope. Positive means steer right.
 export function deviation(s, rw) {
-  const before = s.z - rw.z;
-  if (s.onGround || before < 0 || before > 18 * NM || Math.abs(wrap180(s.track)) > 35) return null;
-  const lateral = Math.atan2(rw.x - s.x, before + rw.length + 300) / DEG;
+  if (!rw || !rw.landing || s.onGround || Math.abs(wrap180(s.track - rw.course / DEG)) > 35) return null;
+  const geo = approachGeometry(rw, s.x, s.z);
+  if (geo.distThreshold < 0 || geo.along > 18 * NM) return null;
+  const lateral = Math.atan2(-geo.lateral, geo.along + rw.length - rw.displaced) / DEG;
   if (Math.abs(lateral) > 10) return null;
-  const vertical = -glideslopeDots(rw, s.alt / FT - rw.elevation, s.z - rw.aimZ);
+  const vertical = -glideslopeDots(rw, s.alt / FT - rw.elevation, geo.along);
   return { lateral, vertical };
 }
 
@@ -158,10 +158,10 @@ function pfd(g, s, runway) {
 }
 
 function nd(g, s, runway) {
-  const nm = Math.hypot(runway.x - s.x, runway.z - s.z) / NM;
+  const nm = runway ? Math.hypot(runway.x - s.x, runway.z - s.z) / NM : 0;
   label(g, 'GS ' + Math.round(s.gs) + ' TAS ' + Math.round(s.tas), 15, 35, 26, green, 'left');
-  label(g, 'TEST ' + runway.ident, 580, 35, 26, green, 'right');
-  label(g, nm.toFixed(1) + ' NM', 580, 69, 24, cyan, 'right');
+  label(g, runway?.name || '---', 580, 35, 26, green, 'right');
+  if (runway) label(g, nm.toFixed(1) + ' NM', 580, 69, 24, cyan, 'right');
   const range = nm > 4 ? 10 : 5, scale = 400 / (range * NM);
   g.save();
   clip(g, 4, 77, 592, 462);
@@ -173,15 +173,19 @@ function nd(g, s, runway) {
     g.arc(0, 0, i * 100, Math.PI, 2 * Math.PI);
     g.stroke();
   }
-  g.save();
-  g.rotate(-s.hdg * DEG);
-  g.setLineDash([10, 8]);
-  const x = (runway.x - s.x) * scale, z = (runway.z - s.z) * scale;
-  rule(g, x, z, x, z + 600, cyan);
+  if (runway) {
+    g.save();
+    g.rotate(-s.hdg * DEG);
+    g.translate((runway.x - s.x) * scale, (runway.z - s.z) * scale);
+    g.rotate(runway.course);
+    g.setLineDash([10, 8]);
+    rule(g, 0, 0, 0, 600, cyan);
+    stroke(g, white, 3);
+    g.setLineDash([]);
+    g.strokeRect(-7, runway.displaced * scale, 14, -runway.length * scale);
+    g.restore();
+  }
   g.setLineDash([]);
-  stroke(g, white, 3);
-  g.strokeRect(x - 7, z, 14, -runway.length * scale);
-  g.restore();
   for (let h = 0; h < 360; h += 5) {
     const a = wrap180(h - s.hdgMag);
     if (Math.abs(a) > 52) continue;

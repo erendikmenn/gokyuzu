@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CanvasRecorder, circle, createFlightState, DEG, fontVersion, FT, loadAvionicsFonts, makeCanvas,
   NM, pad, poly, readFlight, stroke } from '../../avionics/core.js';
 import { uploadContext } from '../../core/canvas-upload.js';
-import { runwayEnds } from '../../flight/fixedwing-autopilot.js';
+import { approachGeometry, runwayEnds } from '../../flight/fixedwing-autopilot.js';
 import { amber, black, cyan, efis, green, grey, label, magenta, rect, rule, standby, white, yellow } from './efis.js';
 
 function gauge(g, x, engine, number) {
@@ -155,7 +155,7 @@ function mfd(g, s, rw) {
   rule(g, 600, 76, 600, 677);
   label(g, 'FROM  PPOS', 300, 123, 29, cyan);
   label(g, s.onGround ? 'TAKE OFF' : 'APPR', 900, 123, 29, cyan);
-  fields(g, 0, [['TO', 'TEST ' + rw.ident], ['DIST', (Math.hypot(rw.x - s.x, rw.z - s.z) / NM).toFixed(2) + ' NM'],
+  fields(g, 0, [['TO', rw?.name || '---'], ['DIST', rw ? (Math.hypot(rw.x - s.x, rw.z - s.z) / NM).toFixed(2) + ' NM' : '---'],
     ['TRK', pad(s.trackMag, 3) + '°'], ['GS', Math.round(s.gs) + ' KT'], ['ALT', Math.round(s.alt) + ' FT'], ['GW', (s.mass / 1000).toFixed(1) + ' T']]);
   const v = s.vsp;
   fields(g, 600, [['CONF', s.flapsLabel], ['VR', Math.round(v.vr)], ['V2', Math.round(v.v2)],
@@ -204,19 +204,22 @@ function airportPlan(g, rw, x, top, bottom, scale) {
   g.setLineDash([9, 8]);
   rule(g, x, top, x, bottom, white, 2);
   g.setLineDash([]);
-  for (const [id, y, d] of [['18', top, 1], [rw.ident, bottom, -1]]) {
+  for (const [id, y, d] of [[rw.opposite, top, 1], [rw.ident, bottom, -1]]) {
     rule(g, x - width / 2, y, x + width / 2, y, white, 5);
     if (bottom - top > 80) {
       rule(g, x - 42, y, x - 12, y, white, 2);
-      label(g, id, x - 70, y + 10, 29);
+      if (id) label(g, id, x - 70, y + 10, 29);
       rule(g, x - 9, y + d * 9, x + 9, y + d * 9, white, 3);
     }
   }
 }
 
 function chart(g, s, rw) {
+  if (!rw) return label(g, 'NO RUNWAY DATA', 600, 375, 32, amber);
   tabs(g, s, 'OIS   /   ' + rw.airport + '     AIRPORT', 2);
-  const x = 358, dx = s.x - rw.x, dz = s.z - rw.z;
+  // Runway up. Project position, motion, heading and north into the same frame.
+  const { lateral: dx, distThreshold } = approachGeometry(rw, s.x, s.z);
+  const x = 358, dz = distThreshold - rw.displaced;
   const span = Math.max(rw.length, rw.length + dz, -dz);
   const scale = 456 / Math.max(span, 1.6 * Math.abs(dx));
   const top = 373 - span * scale / 2 + Math.max(0, -rw.length - dz) * scale;
@@ -244,17 +247,21 @@ function chart(g, s, rw) {
 
   // North pointer and a scale bar spanning exactly one grid interval.
   label(g, 'N', 89, 136, 26);
-  poly(g, [89, 146, 106, 208, 89, 194, 72, 208]);
+  g.save();
+  g.translate(89, 177);
+  g.rotate(-rw.course);
+  poly(g, [0, -31, 17, 31, 0, 17, -17, 31]);
   g.fillStyle = white;
   g.fill();
-  rule(g, 89, 156, 89, 193, black, 3);
+  rule(g, 0, -21, 0, 16, black, 3);
+  g.restore();
   rect(g, 709 - step, 142, step, 8, white);
   rect(g, 709 - step, 142, step / 2, 8, grey);
   label(g, km + ' KM', 709 - step / 2, 131, 22);
-  // Rotate the silhouette by true heading. The ground vector includes drift.
-  if (s.gs > 2) rule(g, px, py, px + 30 * s.vx * scale, py + 30 * s.vz * scale, magenta, 4);
+  if (s.gs > 2) rule(g, px, py, px + 30 * (-rw.dz * s.vx + rw.dx * s.vz) * scale,
+    py - 30 * (rw.dx * s.vx + rw.dz * s.vz) * scale, magenta, 4);
   g.translate(px, py);
-  g.rotate(s.hdg * DEG);
+  g.rotate(s.hdg * DEG - rw.course);
   poly(g, [0, -35, 5, -24, 5, -8, 34, 8, 34, 14, 5, 7, 4, 24, 13, 30, 13, 34,
     0, 31, -13, 34, -13, 30, -4, 24, -5, 7, -34, 14, -34, 8, -5, -8, -5, -24]);
   stroke(g, black, 4);
@@ -264,12 +271,12 @@ function chart(g, s, rw) {
   g.restore();
 
   rect(g, 764, 88, 420, 576, '#101e28');
-  label(g, rw.airport + '  18 / ' + rw.ident, 974, 144, 36);
-  label(g, rw.length + ' × ' + rw.width + ' M', 974, 195, 31);
+  label(g, rw.opposite ? rw.airport + '  ' + rw.opposite + ' / ' + rw.ident : rw.name, 974, 144, 31);
+  label(g, Math.round(rw.length) + ' × ' + Math.round(rw.width) + ' M', 974, 195, 31);
   label(g, 'ELEV ' + Math.round(rw.elevation * FT) + ' FT', 974, 241, 27, cyan);
   rule(g, 790, 266, 1158, 266);
   label(g, 'THR ' + rw.ident, 794, 316, 26, white, 'left');
-  label(g, (Math.hypot(dx, dz) / NM).toFixed(2) + ' NM', 1153, 316, 33, green, 'right');
+  label(g, (Math.hypot(dx, distThreshold) / NM).toFixed(2) + ' NM', 1153, 316, 33, green, 'right');
   label(g, 'OFFSET', 794, 374, 26, white, 'left');
   const offset = Math.round(Math.abs(dx));
   const side = offset ? (dx > 0 ? 'R ' : 'L ') : '';
@@ -314,7 +321,8 @@ const selectable = { ...pages, 'a350.perf': [performancePage, 4] };
 
 export function bindDisplays(screens, types, flight, world, registration = 'TC-IRF') {
   loadAvionicsFonts();
-  const state = createFlightState(), runway = runwayEnds(world.runways)[0];
+  const ends = runwayEnds(world.runways);
+  const state = createFlightState(), runway = { ...ends[0], opposite: ends[1].ident };
   state.registration = registration;
   const touch = new Map();
   const panels = Object.entries(types).map(([name, type]) => {

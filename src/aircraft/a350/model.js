@@ -9,7 +9,9 @@ import spec from './spec.js';
 
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
 export const model = {
-  url: url(''), lodUrl: url('_lod'), cockpitUrl: url('_cockpit'),
+  url: url(''), cockpitUrl: url('_cockpit'),
+  // The parked preview mesh has fixed gear. Start the player with the articulated body.
+  lodUrl: globalThis.irtifaStageGame === true ? null : url('_lod'),
   // Five across and one on the sloping pedestal, plus standby and guidance.
   displays: {
     screen_ois_capt: 'a350.chart', screen_efis_capt: 'a350.capt', screen_ecam: 'a350.ecam',

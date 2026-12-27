@@ -1,6 +1,8 @@
 # İrtifa • Airbus A350-900
 
-Bu geliştirme önizlemesi ayrı bir pistte çalışır. Uçak seçimine, kayıt listesine veya haritalara eklenmez. Gövde, kanat, motor, iniş takımı, kokpit ve İrtifa boyaması bu çalışma için parametrik olarak üretildi. TC-IRF oyun içi bir işarettir.
+Ana oyun modülü yüklenmeden önce `globalThis.irtifaStageGame === true` ise uçak seçiminde Airbus A350-900 kartı görünür. Oyun ayrıntılı gövdeyi ve kendi uçuş motorunu kullanır. Sekiz kokpit ekranı oyunun gösterge sistemiyle güncellenir. Pist bilgisi etkin haritadan gelir. Ayrı geliştirme önizlemesi ise TEST 36 pistinde çalışır. TC-IRF oyun içi bir işarettir.
+
+`node tests/a350-stage.test.mjs` ile kartın etkinleşmesini, kokpit ekranlarını ve SF, İstanbul ve Türkiye haritalarının pist verileriyle kalkışı sınayın. Denemede arazi pist yüksekliğinde düz kabul edilir.
 
 ## Yerel deneme
 
@@ -56,4 +58,4 @@ Beş temas sırası burun, sol ön, sol arka, sağ ön, sağ arkadır. Her aks i
 
 ## Kapsam
 
-Kapı ve servis istasyonları, boji aks aralığı, kütle dağılımı, aerodinamik katsayılar, motor eğrileri ve hızlar oyun için yaklaşık değerlerdir. Esneme dört mafsallı görsel bir modeldir. Kapıların arkasında sığ iç yüzeyler bulunur. Kokpit ölçüleri ve gösterge sayfaları oyun için yorumlanmıştır. Fiziksel klavyeler, telsizler, döner düğmeler ve tavan anahtarları görseldir. Uçuş planı TEST 36 ile sınırlıdır. Mürettebat, ayrıntılı gece aydınlatması ve tam kabin henüz yoktur. Uzak model park halinde sabittir. Uçuş doğrulamaları düz, rüzgârsız deneme pistini kapsar.
+Kapı ve servis istasyonları, boji aks aralığı, kütle dağılımı, aerodinamik katsayılar, motor eğrileri ve hızlar oyun için yaklaşık değerlerdir. Esneme dört mafsallı görsel bir modeldir. Kapıların arkasında sığ iç yüzeyler bulunur. Kokpit ölçüleri ve gösterge sayfaları oyun için yorumlanmıştır. Fiziksel klavyeler, telsizler, döner düğmeler ve tavan anahtarları görseldir. Önizlemenin uçuş planı TEST 36 ile sınırlıdır. Mürettebat, ayrıntılı gece aydınlatması ve tam kabin henüz yoktur. Uzak model park halinde sabittir. Uçuş doğrulamaları düz, rüzgârsız deneme pistini kapsar.

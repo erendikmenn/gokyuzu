@@ -13,6 +13,10 @@ export const AIRCRAFT = [
   { id: 'f4', name: 'F-4E 2020 Terminator', role: 'Savaş uçağı (Panterler)', category: 'fighter', defaultSpawn: 'KNGZ-24' },
 ];
 
+if (globalThis.irtifaStageGame === true) {
+  AIRCRAFT.push({ id: 'a350', name: 'Airbus A350-900', role: 'Geniş gövdeli yolcu uçağı', category: 'airliner', defaultSpawn: 'KSFO-28R' });
+}
+
 export async function loadAircraftDefinition(id) {
   const entry = AIRCRAFT.find((a) => a.id === id);
   if (!entry) throw new Error(`unknown aircraft ${id}`);
