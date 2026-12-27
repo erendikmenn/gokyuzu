@@ -27,6 +27,7 @@ export async function start() {
   const routes = byId('route'), rate = byId('rate'), progress = byId('progress');
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
   const params = new URLSearchParams(location.search), preset = params.get('route');
+  const runway = params.get('catalog') === '1' && params.get('runway') === '1' && byId('runway');
   if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
@@ -41,6 +42,7 @@ export async function start() {
       source = next;
       stream = makeStream(source);
       byId('catalog-info').hidden = source === airports;
+      if (runway) runway.hidden = source === airports;
       resize();
     }
     flight = createJourney(a, b);
@@ -73,6 +75,27 @@ export async function start() {
     dirty = true;
   }
   function changeRange(n) { zoom = Math.max(0, Math.min(RANGE.length - 1, zoom + n)); dirty = true; }
+  if (runway) runway.onclick = async () => {
+    if (picking || source !== catalog) return;
+    const wasPaused = paused, main = document.querySelector('main');
+    keys.clear();
+    held.clear();
+    main.inert = picking = paused = dirty = true;
+    runway.textContent = 'Pistler hazırlanıyor…';
+    try {
+      const { showTrials } = await loadCode(() => import('./runway-ui.js'));
+      runway.textContent = '3B pist denemesi';
+      await showTrials(catalog.fields, params.get('fdm') === 'wasm');
+    } catch {
+      runway.textContent = 'Pistler açılamadı · Yeniden dene';
+    } finally {
+      main.inert = picking = false;
+      paused = wasPaused;
+      last = 0;
+      resize();
+      runway.focus({ preventScroll: true });
+    }
+  };
   if (params.get('catalog') === '1') {
     const button = byId('catalog'), option = new Option('', 'catalog');
     button.hidden = false;
@@ -136,7 +159,7 @@ export async function start() {
   const down = key => keys.has(key) || held.has(key);
   window.addEventListener('keydown', e => {
     // Disabling a search button while loading can leave focus on the body inside a modal session.
-    if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog')) return;
+    if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, #runway')) return;
     if (e.target === progress && e.code.startsWith('Arrow')) return;
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }
