@@ -522,6 +522,7 @@ async function start() {
   if (params.get('groundOps') === '1' && !state.mission && state.def.spec.category === 'airliner') {
     loadCode(() => import('../ground/runtime.js')).then(({ createGroundOps }) => {
       state.groundOps = createGroundOps({ state, scene, loader, hud, input, useControls: (owner) => { controlOwner = owner; },
+        onService: legMetrics?.service,
         demo: direct && !resumed && !spawn.altitude && params.get('groundStart') });
     }).catch((e) => console.warn('[ground]', e));
   }

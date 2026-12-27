@@ -30,7 +30,7 @@ export function planNext(state, end) {
 
 /** Free flight only. The host installs control for an accepted request and removes it
  * on exit. No independent animation loop, no polling for a field or a touchdown. */
-export function createGroundOps({ state, hud, scene, loader, input, useControls, demo }) {
+export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService }) {
   const { view: f, world } = state;
   const manifest = {};
   const panel = createGroundPanel(hud, act);
@@ -39,8 +39,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
-  function finish(show = true) {
+  function finish(show = true, completed = false) {
     if (trip) {
+      onService?.(completed ? 'done' : 'cancel');
       useControls(null);
       allocator.release(trip.stop);
       ramp.dispose();
@@ -81,6 +82,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     panel.begin(apt, stop, cab, destination);
     panel.update(trip, f);
     useControls(api);
+    onService?.(trip.phase);
     return true;
   }
   function call(start) {
@@ -99,9 +101,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       tell(destination.name + ' rotası hazır. J ile haritayı aç.');
       action = 'next';
     }
+    const phase = trip.phase;
     trip.act(action);
-    if (trip.phase === 'done') finish();
-    else panel.update(trip, f);
+    if (trip.phase === 'done') finish(true, phase === 'route' && action === 'next');
+    else {
+      if (phase !== trip.phase) onService?.(trip.phase);
+      panel.update(trip, f);
+    }
   }
   const api = {
     get active() { return trip; },
@@ -114,6 +120,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const out = trip.control(inp, dt);
       if (trip.phase === 'done') finish();
       else {
+        if (phase !== trip.phase) onService?.(trip.phase);
         ramp.update(trip, f);
         redraw -= dt;
         if (redraw <= 0 || phase !== trip.phase) { panel.update(trip, f); redraw = 0.1; }
