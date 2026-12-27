@@ -1613,14 +1613,123 @@ def flight_legs(pages):
                 f['rates'][str(e['rate'])] += 1
             if st in ('mission', 'service'):
                 leg_count(f[st], e.get('step') or outcome or '*')
-            if st == 'mission' and (outcome == 'done' or e.get('step') == 'done'):
+            if ((st == 'mission' and (outcome == 'done' or e.get('step') == 'done'))
+                    or (st == 'end' and outcome == 'done' and 'mid' in f)):
                 f['completed'] = True
-            if st == 'arrival' or outcome == 'arrived':
+            if outcome == 'arrived' or (st == 'arrival' and outcome not in ('fail', 'aborted', 'timeout')):
                 f['arrived'] = True
             if st == 'end' and outcome:
                 f['outcome'] = outcome
         rows.extend(flights.values())
     return sorted(rows, key=lambda f: f['at'])
+
+
+# All state below is additive. A day stores at most LEG_GROUPS named groups per breakdown,
+# plus a catch-all. Limit the history merge too so new world routes cannot grow the snapshot.
+LEG_GROUPS = 128
+LEG_SHOWN = 20
+
+
+def leg_group(groups, key, counts, limit=LEG_GROUPS):
+    if key not in groups and len(groups) >= limit:
+        key = '*'
+    groups.setdefault(key, Counter()).update(counts)
+
+
+def leg_add(tables, f):
+    """One flight segment, even if there are many observations on either side of midnight."""
+    events, outcome = f['events'], f.get('outcome')
+    base = dict(flights=1, active=int(f['real'] > 0), real=f['real'], sim=f['sim'], km10=f['km10'],
+                arrived=int(f['arrived']), crash=int(outcome == 'crash'), ditched=int(outcome == 'ditched'))
+    total = tables.setdefault('total', Counter())
+    total.update(base)
+    total.update(ended=int(bool(events['end'])), completed=int(f['completed']), serviced=int(bool(events['service'])))
+    for st in ('rate', 'save', 'resume', 'seek', 'service', 'mission', 'arrival'):
+        total[st] += events[st]
+    tables.setdefault('rates', Counter()).update(f['rates'])
+    if events['end']:
+        tables.setdefault('outcomes', Counter())[outcome or '*'] += 1
+    leg_group(tables.setdefault('fleet', {}), f"{f['mp']}|{f['ac']}", base)
+    if 'dst' in f:
+        leg_group(tables.setdefault('destinations', {}), f['dst'], base)
+        if 'src' in f:
+            leg_group(tables.setdefault('routes', {}), f"{f['src']}|{f['dst']}", base)
+    if 'mid' in f or events['mission']:
+        leg_group(tables.setdefault('missions', {}), f.get('mid', '*'),
+                  dict(flights=1, completed=int(f['completed']), stages=events['mission']))
+    for kind in ('mission', 'service'):
+        for step, n in f[kind].items():
+            leg_group(tables.setdefault(kind, {}), step, dict(events=n))
+
+
+def leg_tables(records):
+    """Bounded dashboard tables from newest to oldest day records. Pre-v1 days contribute nothing."""
+    totals, rates, outcomes = Counter(), Counter(), Counter()
+    groups = defaultdict(dict)
+    daily = []
+    for day, rec in records:
+        if not rec:
+            continue
+        totals.update(rec['total'])
+        rates.update(rec.get('rates', {}))
+        outcomes.update(rec.get('outcomes', {}))
+        if len(daily) < 30:
+            daily.append((day, Counter(rec['total'])))
+        for name in ('fleet', 'routes', 'destinations', 'missions', 'mission', 'service'):
+            for key, counts in rec.get(name, {}).items():
+                leg_group(groups[name], key, counts, limit=4 * LEG_GROUPS)
+    if not totals:
+        return []
+    tables = []
+
+    def table(name, title, columns, rows, note, tab='toplam'):
+        if rows:
+            tables.append(dict(id='leg_' + name, title=title, tab=tab, columns=columns, rows=rows, note=note))
+
+    def ranked(name, metric='flights'):
+        named = groups[name]
+        other = Counter(named.get('*', {}))
+        keys = sorted((k for k in named if k != '*'), key=lambda k: (-named[k][metric], k))
+        for k in keys[:LEG_SHOWN]:
+            yield k, named[k]
+        for k in keys[LEG_SHOWN:]:
+            other.update(named[k])
+        if other:
+            yield '*', other
+
+    def numbers(c):
+        return [c['flights'], c['active'], c['real'], c['sim'], c['km10'] / 10, c['arrived'], c['crash'], c['ditched']]
+
+    cols = ['Bölüm', 'Aktif', 'Gerçek sn', 'Simülasyon sn', 'Km', 'Varış', 'Kaza', 'Suya iniş']
+    note = 'Her uçuş bölümü ilk gözlendiği Türkiye gününde bir kez sayılır. Aktif bölümlerde en az bir gerçek saniye kaydedildi.'
+    table('summary', 'Uçuş bölümleri', cols + ['Biten', 'Hız değişimi', 'Kaydetme', 'Sürdürme', 'Atlama',
+          'Hizmet alan', 'Hizmet adımı', 'Görev adımı', 'Görev bitiren', 'Varış sinyali'],
+          [numbers(totals) + [totals[k] for k in ('ended', 'rate', 'save', 'resume', 'seek', 'serviced',
+                                                  'service', 'mission', 'completed', 'arrival')]], note)
+    table('daily', 'Günlük uçuş bölümleri', ['Gün'] + cols, [[day] + numbers(c) for day, c in daily], note, 'gunluk')
+    folded = f'En fazla {LEG_SHOWN} ad gösterilir. Diğer satırı kalanları ve gruplama sınırını aşanları içerir.'
+    for name, title, headings in (('routes', 'Uçuş rotaları', ['Kalkış', 'Hedef']),
+                                  ('destinations', 'Hedef meydanlar', ['Hedef']),
+                                  ('fleet', 'Harita ve uçak', ['Harita', 'Uçak'])):
+        rows = []
+        for k, c in ranked(name):
+            labels = k.split('|') if k != '*' else ['Diğer'] + [None] * (len(headings) - 1)
+            if name == 'fleet' and k != '*':
+                labels[1] = ac_name(labels[1])
+            rows.append(labels + numbers(c))
+        table(name, title, headings + cols, rows, folded)
+    table('missions', 'Uçuş bölümlerinde görevler', ['Görev', 'Bölüm', 'Görev bitiren', 'Adım'],
+          [[k if k != '*' else 'Diğer', c['flights'], c['completed'], c['stages']] for k, c in ranked('missions')],
+          'Bölüm başına en fazla bir tamamlama sayılır. ' + folded)
+    table('steps', 'Görev ve yer hizmeti adımları', ['Tür', 'Adım', 'Olay'],
+          [[title, k if k != '*' else 'Diğer', c['events']] for name, title in (('mission', 'Görev'), ('service', 'Yer hizmeti'))
+           for k, c in ranked(name, 'events')], 'Her tür için ayrı sayılır. ' + folded)
+    table('rates', 'Simülasyon hızı değişimleri', ['Yeni hız (×)', 'Değişim'],
+          [[int(rate), rates[rate]] for rate in LEG_RATES if rates[rate]], 'Yalnızca hız değişimi sinyalleri sayılır.')
+    table('outcomes', 'Uçuş bölümü sonuçları', ['Sonuç', 'Bölüm'],
+          [[k if k != '*' else 'Bilinmiyor', outcomes[k]] for k in (*LEG_OUTCOMES, '*') if outcomes[k]],
+          'Bitiş sinyali gelen her bölümün son bildirilen sonucu.')
+    return tables
 
 
 def load(folder, since, target='production', key_salt=None, mine=None, geo=None):
@@ -2880,6 +2989,12 @@ def day_records(d, days, skip=frozenset()):
         day = f['at'].astimezone(IST).date()
         if day in wanted and f['sid'] not in skip:
             feat_add(rec(day)['c'].setdefault('feat', {}), f)
+    # Group across the whole read window before selecting days, including the look-back margin.
+    # A new leg on a page from an earlier day still counts, unlike the page-level 'feat' fields.
+    for f in d.legs:
+        day = f['at'].astimezone(IST).date()
+        if day in wanted:
+            leg_add(rec(day)['c'].setdefault('legs', {}), f)
     for (day, method, uri, status), n in d.api_day.items():
         if day in wanted:
             rec(day)['c']['api'][f'{method} {uri} {status}'] += n
@@ -3156,6 +3271,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     for day in days:
         feat_merge(F, R[day]['c'].get('feat', {}))
     tables += feat_tables(F)
+    tables += leg_tables((day.isoformat(), R[day]['c'].get('legs')) for day in reversed(days))
     if hourly is not None:
         tables.append({'id': 'hourly', 'title': 'Son 48 saat', 'tab': HOURLY_TAB,
                        'note': 'Türkiye saati, en yeni üstte (bu saat sürüyor); oyuncu = uçuş sinyali ya da uçak modeli indiren; kayıtlar ~1 saat gecikebilir.',

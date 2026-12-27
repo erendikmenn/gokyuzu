@@ -15,6 +15,7 @@ import report as R  # noqa: E402
 
 DAY = dt.date(2026, 12, 5)
 START = R.day_start(DAY + dt.timedelta(days=1)) - dt.timedelta(seconds=30)
+NOW = START + dt.timedelta(hours=1)
 FIELDS = 'date time c-ip cs(User-Agent) sc-status cs-uri-stem cs-uri-query'
 
 
@@ -31,6 +32,19 @@ def load(lines, since=None):
         with gzip.open(Path(tmp) / 'synthetic.gz', 'wt') as f:
             f.write('#Fields: ' + FIELDS + '\n' + '\n'.join(lines) + '\n')
         return R.load(Path(tmp), since or START - dt.timedelta(days=2), key_salt='synthetic', mine={'192.0.2.2'})
+
+
+def tables(payload):
+    return {t['id']: t['rows'] for t in payload['tables'] if t['id'].startswith('leg_')}
+
+
+def example():
+    return [line(0, 'start', mid='m1'), line(1, 'rate', 10, real=10, sim=10, km=1, rate=4),
+            line(2, 'tick', 60, real=60, sim=210, km=8.2, rate=4),
+            line(3, 'mission', 65, step='final', outcome='done', rate=4),
+            line(4, 'arrival', 70, outcome='arrived', rate=4),
+            line(5, 'service', 80, step='fuel', rate=4),
+            line(6, 'end', 90, real=90, sim=330, km=12.3, rate=4, outcome='landed')]
 
 
 class LegTests(unittest.TestCase):
@@ -61,6 +75,60 @@ class LegTests(unittest.TestCase):
         self.assertEqual(d.legs[0]['events'], {'end': 1})
         self.assertEqual(d.legs[0]['ac'], 'other')
         self.assertFalse({'src', 'dst', 'mid', 'outcome', 'player', 'name', 'lat', 'lon'} & d.legs[0].keys())
+
+    def test_midnight_overlap_late_end_and_json_round_trip(self):
+        lines = example()
+        _, state = R.feed_snapshot(load(lines[:2]), START + dt.timedelta(seconds=20))
+        more = [line(7, 'end', 120, leg=2, outcome='crash', real=15, sim=15, km=1.2),
+                line(8, 'end', 180, leg=3, outcome='ditched', src='', dst='LTFJ')]
+        d = load(lines[::-1] + lines + more)
+        payload, state = R.feed_snapshot(d, NOW, json.loads(gzip.decompress(R.dump_state(state))))
+        t = tables(payload)
+        self.assertEqual(t['leg_summary'], [[3, 2, 105, 345, 13.5, 1, 1, 1, 3, 1, 0, 0, 0, 1, 1, 1, 1, 1]])
+        self.assertEqual(t['leg_daily'], [['2026-12-06', 2, 1, 15, 15, 1.2, 0, 1, 1],
+                                          ['2026-12-05', 1, 1, 90, 330, 12.3, 1, 0, 0]])
+        self.assertEqual(t['leg_rates'], [[4, 1]])
+        self.assertEqual(t['leg_missions'], [['m1', 1, 1, 1]])
+        self.assertEqual(t['leg_steps'], [['Görev', 'final', 1], ['Yer hizmeti', 'fuel', 1]])
+        self.assertEqual(t['leg_routes'], [['LTFM', 'LTAC', 2, 2, 105, 345, 13.5, 1, 1, 0]])
+        self.assertEqual(len(t['leg_destinations']), 2)
+        self.assertEqual(t['leg_outcomes'], [['landed', 1], ['ditched', 1], ['crash', 1]])
+        self.assertNotIn('private-page', json.dumps(state))
+        self.assertNotIn('private-page', R.dump_payload(payload))
+        # Only Dec 6 can be rewritten. Dec 5's margin includes the first leg. Its totals must stay on Dec 5.
+        partial = load(lines + more, START - dt.timedelta(hours=6))
+        replay, state = R.feed_snapshot(partial, NOW, json.loads(json.dumps(state)))
+        self.assertEqual(tables(replay), t)
+        self.assertEqual(tables(R.build_payload(json.loads(json.dumps(state['days'])), NOW)), t)
+
+    def test_legacy_counts_and_ingest_contract(self):
+        old = [line(20, 'start', t='fly', lv='std'), line(21, 'done', t='mission', id='m1'),
+               line(22, 'tick', t='hb', a=1), line(23, 'end', 100, t='crash')]
+        before, _ = R.feed_snapshot(load(old), NOW)
+        self.assertFalse(tables(before))
+        mixed, _ = R.feed_snapshot(load(old + example()), NOW)
+        self.assertEqual(mixed['cards'], before['cards'])
+        self.assertEqual([t for t in mixed['tables'] if not t['id'].startswith('leg_')], before['tables'])
+        self.assertLessEqual(len(mixed['tables']), 50)
+        self.assertEqual(len({t['id'] for t in mixed['tables']}), len(mixed['tables']))
+        for t in mixed['tables']:
+            self.assertTrue(all(len(row) == len(t['columns']) for row in t['rows']), t['id'])
+            self.assertIn(t['tab'], ('genel', 'saatlik', 'gunluk', 'haftalik', 'toplam'))
+        self.assertLess(len(R.dump_payload(mixed).encode()), 2_000_000)
+
+    def test_bounded_groups_preserve_totals(self):
+        n = R.LEG_GROUPS * 3
+        lines = [line(i, 'mission', leg=i+1, dst=f'K{i:03}', step=f's{i}', mid=f'm{i}', real=1) for i in range(n)]
+        payload, state = R.feed_snapshot(load(lines), NOW)
+        rec = state['days'][DAY.isoformat()]['c']['legs']
+        for name in ('missions', 'routes', 'destinations', 'mission'):
+            self.assertLessEqual(len(rec[name]), R.LEG_GROUPS + 1)
+        t = tables(payload)
+        for name, col in (('leg_routes', 2), ('leg_destinations', 1), ('leg_missions', 1), ('leg_steps', 2)):
+            self.assertLessEqual(len(t[name]), R.LEG_SHOWN + 1)
+            self.assertEqual(sum(row[col] for row in t[name]), n)
+        self.assertEqual(t['leg_summary'][0][:3], [n, n, n])
+        self.assertLess(len(json.dumps(t)), 16000)
 
 
 if __name__ == '__main__':
