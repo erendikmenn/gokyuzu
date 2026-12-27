@@ -144,22 +144,30 @@ def fetch(n, x, y):
     path = CACHE/(f'{n}-{x}-{y}.webp' if n else f'dem-{x}-{y}.gz')
     if path.exists():
         return path
+    def finish(job):
+        # A client may have timed out or moved to another tile. The pool
+        # still owns the slot until the future, not the HTTP request, ends.
+        with lock:
+            if requests.get(path) is not job:
+                return
+            del requests[path]
+            if len(missing) > 768:
+                missing.clear()
+            if path.exists():
+                trim()
+
+    created = False
     with lock:
         if path not in requests:
             if len(requests) >= 12:
                 raise TimeoutError
             requests[path] = pool.submit(bake, n, x, y, path)
+            created = True
         job = requests[path]
-    try:
-        return job.result(timeout=75)
-    finally:
-        with lock:
-            if job.done() and requests.get(path) is job:
-                del requests[path]
-                if len(missing) > 768:
-                    missing.clear()
-                if path.exists():
-                    trim()
+    # add_done_callback runs synchronously for already finished jobs.
+    if created:
+        job.add_done_callback(finish)
+    return job.result(timeout=75)
 
 
 class Handler(BaseHTTPRequestHandler):
