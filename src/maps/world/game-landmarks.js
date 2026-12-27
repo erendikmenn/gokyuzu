@@ -323,27 +323,46 @@ function galataBridge({box,beam,face,night}) {
   }
 }
 
-function pyramid({box,beam,night}) {
-  const quartz=0xf1e7d7;
-  box(0,-10,0,43,29,43,0x535a62);
-  for (const side of sides) for (let i=-2;i<2;i++) {
-    beam([21*side,0,i*10],[21*side,20,(i+1)*10],1.35,quartz);
-    beam([i*10,0,21*side],[(i+1)*10,20,21*side],1.35,quartz);
-    beam([i*10,20,21*side],[(i+1)*10,0,21*side],1.35,quartz);
+function pyramid({box,beam,night,face}) {
+  const quartz=0xeeeae3, w=y=>26.9-y*.102;
+  box(0,-10,0,33,26,33,0x535a62);
+  box(0,16,0,2*w(16),181,2*w(16),quartz,2*w(197),2*w(197));
+  // Floor counts decrease with the taper. Independent panes leave a pale
+  // concrete grid, including the uninterrupted diagonal corner ribs.
+  for (let j=0;j<4;j++) {
+    const c=Math.cos(j*Math.PI/2), s=Math.sin(j*Math.PI/2);
+    const pos=(x,y,r=w(y)+.07)=>[c*x+s*r,y,c*r-s*x];
+    for(let i=-2;i<2;i++) for(const k of sides) {
+      beam(pos((i+.5)*12,0,24),pos((i+.5+k*.5)*12,16,24),1.24,quartz);
+    }
+    for(let i=0;i<45;i++) {
+      const y=18+i*3.95, n=Math.floor((2*w(y)-1.7)/2.44);
+      for(let k=0;k<n;k++) {
+        const x=(k-(n-1)/2)*2.44;
+        const colour=night && (i*5+k*7+j)%11<3 ? amber : 0x35434e;
+        face(colour,pos(x-.92,y),pos(x+.92,y),pos(x+.92,y+2.23),pos(x-.92,y+2.23));
+      }
+    }
+    beam(pos(w(16),16),pos(w(197),197),.38,quartz);
+    for(let k=-3;k<=3;k++) beam(pos(k*1.9,197,6.97),pos(k*.08,259,.29),.13,0xf7f6ee);
   }
-  box(0,19,0,46,188,46,quartz,8,8);
-  for(let i=0;i<44;i++) {
-    const y=22+i*4.2, w=46.4-(y-19)*38/188;
-    box(0,y,0,w,1.65,w,night && i%5===1 ? amber : 0x405363,w-.3,w-.3);
+  for(const side of sides) {
+    const h=side>0?211:205, d=side>0?13.1:9.6;
+    box(side*10.4,111,0,8,h-111,d,quartz);
+    for(let k=-2;k<=2;k++) box(side*14.41,114,k*d*.16,.13,h-115,.16,0xc9c6be);
+    box(side*10.4,h,0,8,1,d,0xb2afa9);
   }
-  for(const side of sides) box(side*10,98,0,9,72,12,quartz,5,11);
-  box(0,207,0,8,52,8,0xc7c5bb,.55,.55);
+  box(0,197,0,13.8,62,13.8,0xcecdd0,.55,.55);
   box(0,259,0,1.3,1.2,1.3,red);
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {
   const steel=0xc5d9e7;
   box(0,-12,0,62,73,62,0x59819a);
+  for(const side of sides) for(let j=-14;j<=14;j++) {
+    box(side*31,1,j*2.1,.8,59,.47,steel);
+    box(j*2.1,1,side*31,.47,59,.8,steel);
+  }
   const a=rect(0,61,0,62,62), b=[[0,417,32],[32,417,0],[0,417,-32],[-32,417,0]];
   for (let i=0;i<4;i++) {
     const j=(i+1)%4;
@@ -361,7 +380,13 @@ function worldTrade({box,beam,face,tower,rect,night}) {
     }
   }
   face(steel,...b);
-  tower(0,417,0,15,9,15,0x3d5865);
+  tower(0,417,0,14,9,14,0x3d5865,24);
+  for(let i=0;i<24;i++) {
+    const at=(j,y,r)=>[r*Math.sin(j*TAU/24),y,r*Math.cos(j*TAU/24)];
+    beam(at(i,417,16),at(i,438,16),.49,steel);
+    for(const y of [426,431,436]) beam(at(i,y,16),at(i+1,y,16),.62,steel);
+    if(i%3===0) beam(at(i,421,20),[0,470,0],.29,steel);
+  }
   tower(0,426,0,3,78,1.9,steel);
   tower(0,504,0,1.85,36,.6,ice);
   for (let y=437;y<509;y+=12) tower(0,y,0,2.7,2,2.7,shadow);
