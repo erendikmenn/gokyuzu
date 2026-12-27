@@ -101,7 +101,9 @@ export function bindGear(find) {
     const down = v.gear ?? 1;
     if (previous !== down) {
       const open = smooth(down, 0, .16) * (1 - smooth(down, .87, 1));
-      for (let i = 0; i < doors.length; i++) doors[i].rotation.z = (i % 2 ? 1 : -1) * open * 87 * D;
+      // Outboard nose hinges, inboard main hinges. The curved main leaves
+      // must be vertical at the keel before either truck starts inboard.
+      for (let i = 0; i < doors.length; i++) doors[i].rotation.z = (i % 2 ? 1 : -1) * open * (i < 2 ? 87 : -90) * D;
       previous = down;
     }
     for (const step of legs) step(dt, v, down);

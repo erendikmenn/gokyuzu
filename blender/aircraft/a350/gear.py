@@ -227,7 +227,9 @@ def leg(m, key, d, x, h, z):
                 width, centre, depth = [v+(w-v)*t for v, w in zip(first[1:], last[1:])]
             level = centre-depth*sqrt(1-(u/width)**2)
             return (sign*u, level-.023+inside, station)
-        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a, s))
+        # The main leaves hang from the keel, between the two retracting
+        # trucks. Only the forward nose leaves hinge on the outboard edge.
+        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a if nose else b, s))
         length = 1.18 if nose else 1.78
         zs = steps(s-length, s+length, 6)
         us = steps(b, a, 5 if nose else 12)
