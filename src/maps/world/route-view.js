@@ -1,12 +1,46 @@
 import * as THREE from 'three';
 import { runwaySurface } from './runway-surface.js';
 import { localFrame } from './geo.js';
+import { SPEED_MPS } from './journey.js';
 import { pilotSeat } from './pilot-seat.js';
 import { createRouteClouds } from './route-clouds.js';
 import { detectDevice } from '../../core/gpu-device.js';
 import { exterior, sky } from './runway-view.js';
 import { createWorldFloor } from './surface-view.js';
 import { model, createRig } from '../../aircraft/a350/model.js';
+
+// Keep motion-only data local to the exterior. The kinematic journey has
+// no wind model: use its speed solely to drive the rig's lift animation.
+export function routeAirframe() {
+  const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
+  const lights = { nav:true, beacon:true, landing:false, taxi:false };
+  const nightFlight = {};
+  let time = 0;
+  return (rig, point, dt, bank, flight, night) => {
+    time += dt;
+    let state = visual;
+    if (flight) {
+      state = flight.getVisualState();
+      // Preserve the FDM's own time and switches. Reuse the override on
+      // subsequent frames instead of spreading two objects every night tick.
+      if (night) state = Object.assign(nightFlight, state);
+    } else {
+      visual.gear = point.gear ?? 0;
+      visual.flaps = visual.slats = point.flap ?? 0;
+      visual.airspeed = point.speedMps ?? SPEED_MPS;
+      // Approximate load factor in a coordinated, level turn.
+      visual.gForce = 1 / Math.cos(THREE.MathUtils.clamp(point.bankRad ?? bank, -.38, .38));
+      visual.lights = null;
+    }
+    if (night) {
+      lights.landing = point.altitudeM < 2000;
+      lights.taxi = state.gear > .98;
+      state.time = time;
+      state.lights = lights;
+    }
+    rig.update(dt, state);
+  };
+}
 
 export async function routeView(canvas, signal) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer:true });
@@ -53,7 +87,7 @@ export async function routeView(canvas, signal) {
     return ground.visible ? airfield : null;
   }
   let floor = createWorldFloor(renderer,scene,0);
-  const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
+  const updateAirframe = routeAirframe();
   const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
   const device = detectDevice();
   const lightGPU=['integrated','integrated-fast'].includes(device.tier);
@@ -85,7 +119,7 @@ export async function routeView(canvas, signal) {
     clouds?.setLandscape(on);
     floor.stats.landscape = on;
   }
-  let rain=false, overcast=0, lightTime=0;
+  let rain=false, overcast=0;
   let night=new URLSearchParams(location.search).get('night')==='1';
   function setNight(on){
     night=!!on;
@@ -227,13 +261,7 @@ export async function routeView(canvas, signal) {
     const fit = trip?.physical;
     if (fit) rig.object.quaternion.copy(fit.quaternion);
     else rig.object.rotation.set(point.pitchRad ?? .04,angle,point.bankRad ?? bank,'YXZ');
-    visual.gear = point.gear ?? 0;
-    visual.flaps = visual.slats = point.flap ?? 0;
-    lightTime+=dt;
-    const state=fit ? fit.getVisualState() : visual;
-    rig.update(dt,night ? {...state,time:lightTime,lights:{
-      nav:true,beacon:true,landing:altitude<2000,taxi:state.gear>.98
-    }} : state);
+    updateAirframe(rig,point,dt,bank,fit,night);
     floor.stats.phase = trip?.phase || null;
     floor.stats.field = field ? trip.strip.field.id : null;
     const d = Math.max(1,1.42/camera.aspect);
