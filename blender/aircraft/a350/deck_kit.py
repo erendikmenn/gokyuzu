@@ -16,6 +16,7 @@ def tint(color, factor):
 
 def loft(part, rows, colors, caps=True, smooth=False):
     """Bake shadow at the foot and a narrow edge light into the section rings."""
+    assert len(rows) == len(colors), part.name
     part.patch(rows, colors[0], loop=True, caps=caps, smooth=smooth)
     count = len(rows[0])
     part.colors[-len(rows)*count:] = [c for c in colors for _ in range(count)]
