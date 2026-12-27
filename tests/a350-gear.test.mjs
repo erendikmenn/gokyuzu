@@ -108,13 +108,15 @@ function sweep(scene) {
     const upper = find('brace_' + key + '_upper'), lower = find('brace_' + key + '_lower');
     const leg = find('gear_' + key), pin = find('brace_' + key + '_pin');
     const truck = find('truck_' + key), oleo = find('oleo_' + key);
+    const inboard = pin.position.clone().setY(0).normalize();
     const first = lower.position.clone().sub(upper.position);
     const second = pin.position.clone().add(leg.position).sub(lower.position);
     const axles = (nose ? [''] : ['_F', '_A']).map((end) => find('wheel_' + key + end));
     if (!nose) assert.ok(Math.abs(axles[0].position.distanceTo(axles[1].position) - layout.axleSpacing) < .001);
     const wheels = axles.flatMap((axle) => tyres(axle, nose));
     const doors = ['L', 'R'].map((side) => find('gear_door_' + kind + '_' + side));
-    const struts = [leg, oleo, find('torque_' + key + '_upper'), find('torque_' + key + '_lower')];
+    const scissor = find('torque_' + key + '_upper');
+    const struts = [leg, oleo, scissor, find('torque_' + key + '_lower')];
     if (!nose) struts.push(find('damper_' + key + '_body'), find('damper_' + key + '_rod'));
     return (gear) => {
       const angle = Math.abs(nose ? leg.rotation.x : leg.rotation.z);
@@ -124,7 +126,7 @@ function sweep(scene) {
       const end = lower.localToWorld(second.clone());
       assert.ok(knee.distanceTo(lower.position) < 1e-5, key + ' knee');
       assert.ok(end.distanceTo(pin.getWorldPosition(new Vector3())) < 1e-5, key + ' lug');
-      assert.ok(leg.worldToLocal(knee).dot(pin.position.clone().setY(0).normalize()) > .49, key + ' fold');
+      assert.ok(leg.worldToLocal(knee).dot(inboard) > .49, key + ' fold');
       for (const p of [leg, upper, lower]) assert.equal(p.visible, gear > .16);
       for (const p of doors) {
         if (gear === 0 || gear === 1) assert.equal(Math.abs(p.rotation.z), 0);
@@ -141,7 +143,8 @@ function sweep(scene) {
       const separate = (label, a, b, limit) => check(kind + ' ' + label, volume(a), volume(b), gear, limit);
       separate('doors', doors[0], doors[1]);
       for (const door of doors) {
-        for (const p of [truck, ...wheels]) separate('truck-door', p, door);
+        for (const p of wheels) separate('tyre-door', p, door);
+        separate('truck-door', truck, door);
         for (const p of [...struts, upper, lower]) separate('leg-door', p, door);
       }
       for (const [i, tyre] of wheels.entries()) {
@@ -152,10 +155,15 @@ function sweep(scene) {
         separate('brace-truck', p, truck);
         separate('brace-oleo', p, oleo);
       }
-      // The lower link is intentionally pinned to the upper strut.
       separate('upper brace-strut', upper, leg);
-      // The first direction is aircraft X. Include the brake packs and
-      // axle ends in the swept truck width, not only the ten tyres.
+      separate('strut-truck', leg, truck);
+      separate('strut-truck', scissor, truck);
+      // The lower link meets the lug by design. Check against a 250 mm
+      // radius around the shaft, including its collars, up to that joint.
+      const normal = inboard.clone().transformDirection(leg.matrixWorld);
+      const centre = leg.position.dot(normal);
+      check(kind + ' lower brace-barrel', project(lower, [normal]), [[centre - .25, centre + .25]], gear);
+      // The aircraft X span includes tyres, brake packs and axle ends.
       const spans = [truck, ...wheels].map((p) => volume(p)[0]);
       return [Math.min(...spans.map((p) => p[0])), Math.max(...spans.map((p) => p[1]))];
     };
