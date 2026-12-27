@@ -55,7 +55,8 @@ export function coverLayer(renderer,shared,game=null) {
   let worker,night=false,serial=0,broken=false;
   const waiting=new Map();
   async function request(t,signal) {
-    const bytes=await globalThis.irtifaVector?.(t.key,signal);
+    const [bytes,layout]=await Promise.all([globalThis.irtifaVector?.(t.key,signal),
+      game?.onCity ? globalThis.irtifaLayout?.(t.key,signal)?.catch(()=>null) : null]);
     if (signal.aborted) return null;
     if (!bytes && (globalThis.irtifaStage || !globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
     if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
@@ -64,11 +65,11 @@ export function coverLayer(renderer,shared,game=null) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,city,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,city,airport,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,city,close(){this.pixels=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,city,airport,close(){this.pixels=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -82,7 +83,7 @@ export function coverLayer(renderer,shared,game=null) {
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,night,size,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+      worker.postMessage({id,bytes,layout,night,size,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},[bytes,layout].filter(Boolean));
     });
   }
   const offset=new T.Vector3(), features=new Map();
@@ -93,7 +94,7 @@ export function coverLayer(renderer,shared,game=null) {
     src.dispose();
     cells[t.slot].set(t.x,t.y,0);
     features.set(t.slot,image.counts);
-    game?.onCity?.(t,image.city);
+    game?.onCity?.(t,image.city,image.airport);
   },dt=>{
     for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);

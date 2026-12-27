@@ -97,7 +97,10 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
   const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
   const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats);
-  uploads.onCity=city.install;
+  uploads.onCity=(t,buildings,airport)=>{
+    for(const f of fields) f.install(t,airport);
+    city.install(t,buildings);
+  };
   const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
     (b.x-x)**2+(b.z-z)**2<(a.x-x)**2+(a.z-z)**2?b:a);
   const distance = (x,z,field=nearest(x,z)) => field ? Math.hypot(x-field.x,z-field.z)-field.radius : Infinity;
@@ -112,6 +115,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   }
   function move({ x, y, z }, dt) {
     const field=nearest(x,z);
+    uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z});
     const point = { ...utm.inv(x, -z), x, z, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
