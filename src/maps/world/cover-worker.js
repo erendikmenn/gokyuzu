@@ -32,11 +32,13 @@ self.onmessage=async ({data:job})=>{
     const bytes=await vectorData(job,controller.signal);
     if (!bytes || controller.signal.aborted) throw Error('No surface');
     if (!canvas || canvas.width!==size) canvas=new OffscreenCanvas(size,size);
-    const c=canvas.getContext('2d');
+    // Render on a CPU-backed surface. Passing a GPU-backed ImageBitmap to
+    // texSubImage3D can synchronously stall the game thread on D3D11.
+    const c=canvas.getContext('2d',{willReadFrequently:true});
     c.reset();
     const counts=(job.night ? paintLamps : paintSurface)(c,bytes,job);
-    const frame=canvas.transferToImageBitmap();
-    self.postMessage({id,frame,counts},[frame]);
+    const rgba=c.getImageData(0,0,size,size).data.buffer;
+    self.postMessage({id,rgba,counts},[rgba]);
   } catch {
     self.postMessage({id,failed:!job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }

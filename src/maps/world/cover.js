@@ -52,10 +52,11 @@ export function coverLayer(renderer,shared) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,frame,counts,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,failed}})=>{
         const done=waiting.get(id);
-        if (done) done(failed?false:frame?{frame,counts,close(){frame.close();}}:null);
-        else frame?.close();
+        if (!done) return;
+        const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
+        done(failed ? false : pixels ? {pixels,counts,close(){this.pixels=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -74,7 +75,7 @@ export function coverLayer(renderer,shared) {
   }
   const offset=new T.Vector3(), features=new Map();
   const stream=streamTiles(async(t,signal)=>request(t,signal),(t,image)=>{
-    const src=new T.Texture(image.frame);
+    const src=new T.DataTexture(image.pixels,size,size,T.RGBAFormat);
     src.flipY=false;
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
