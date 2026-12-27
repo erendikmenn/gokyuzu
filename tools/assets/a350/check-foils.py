@@ -26,6 +26,10 @@ def check_tip():
 
 
 def check_rudder(model):
+    # Dorsal sweep progressively relaxes into the straight leading edge.
+    nose = [point(FIN, 1, y, 0).z for y in steps(8.5, 10, 10)]
+    rates = [b-a for a, b in zip(nose, nose[1:])]
+    assert all(a > b > 0 for a, b in zip(rates, rates[1:]))
     rudder = next(p for p in model.parts if p.name == 'ctl_rudder')
     axis = rudder.axis.normalized()
     for y in steps(*RUDDER, 30):

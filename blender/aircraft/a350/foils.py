@@ -51,6 +51,12 @@ def point(table, d, x, t, face=0):
     z = le+t*c
     # Broad upper deck, round leading edge, finite thin trailing edge.
     half = c*thick*(1.4845*sqrt(t)-.63*t-1.758*t**2+1.4215*t**3-.5075*t**4)
+    if table is FIN and x < 9.94 and t < .3:
+        # Ease the dorsal extension directly into the leading quarter.
+        # The hinge and the full extent of the roundel remain unwarped.
+        flare = max(0, (9.94-x)/1.3)**2*(1-t/.3)**2
+        z -= 1.46*flare
+        half *= 1+.83*flare
     camber = 0
     if table is WING:
         # Flatten the forward upper deck, load the aft section and wash
@@ -67,6 +73,8 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     ts = [start+(stop-start)*(.5-.5*cos(pi*i/n)) for i in range(n+1)]
     profile = [(t, 1) for t in ts]+[(t, -1) for t in reversed(ts) if t > 0]
     xs = [x for x, *_ in tab if a < x < b]
+    if tab is FIN and start == 0:
+        xs.extend((8.43, 8.64, 8.78, 9.04, 9.43, 9.94))
     if tab is WING and a >= 29:
         if not m.lod:
             # Bisect the curved bays only, keeping dense ribs at the crown.
@@ -245,17 +253,9 @@ def vertical_tail(m, color):
     # and close the tip above the moving blade.
     foil(m, m.skin, CAP, 1, CAP[0][0], G.height, 0, 1, color, 13)
 
-    # Dorsal fillet sweeps out onto the curved barrel ahead of the spar.
-    # Tuck the aft edge into the fixed section below the emblem.
-    stations = [(8.43, 48.95, 56.2, 1.52), (8.64, 49.65, 56, 1.24),
-                (8.78, 50.49, 55.8, .93), (9.04, 51.28, 55.5, .69),
-                (9.43, 51.98, 55.2, .53), (9.94, 52.63, 54.8, .42)]
+    if m.lod:
+        return rudder
     for d, _ in SIDES:
-        m.skin.patch([[(d*w*sqrt(t)*(1-.82*t), y, z+t*(end-z))
-                       for t in (.0, .018, .06, .15, .28, .5, .73, 1)]
-                      for y, z, end, w in stations], color, reverse=d < 0)
-        if m.lod:
-            continue
         # Narrow red joint seals, with interruptions at the hinge knuckles.
         for a, b in [(8.22, 9.5), (9.66, 11.47), (11.63, 13.52), (13.68, 15.39), (15.55, 16.97)]:
             m.skin.patch([[point(FIN, 1, y, t, d)+V((d*.004, 0, 0)) for t in (.681, .685)]
