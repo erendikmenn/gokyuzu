@@ -41,7 +41,7 @@ def tires(m, parent, key, x, y, z, pair, width):
 
         turn(tread, [RUBBER if r < .94 else TREAD if r >= .98 else GROOVE for _, r in tread])
         if m.lod:
-            turn([(-.95, .55), (.95, .55), (.91, .015)], GREY)
+            turn([(-.91, .015), (-.95, .55), (.95, .55), (.91, .015)], GREY)
             continue
         turn([(.992, .666), (.982, .657)], '424245')
         main = key != 'nose'
@@ -179,6 +179,13 @@ def leg(m, key, d, x, h, z):
             link.tube(mount+pin*side*.77, elbow+pin*side*.35, .042, GREY, end=.034)
         if name == 'upper':
             link.tube(elbow-pin*.67, elbow+pin*.67, .054, SEAM)
+        if not nose:
+            # Route the flexible feed along the moving scissors. Both
+            # halves meet on their shared hinge axis through the stroke.
+            feed = pin*d*.74
+            link.line([mount+pin*d*.84, (mount+elbow)/2+pin*d*.96, elbow+feed],
+                      .016, HOSE, 5)
+            link.tube(mount+pin*d*.78, mount+pin*d*1.07, .048, RIM, 8)
     # Drag/side brace, two-bar knee. The rig solves the triangle in the retraction plane.
     anchor = pivot+V((-d*1.99, -.17, -1.43 if nose else 0))
     end = pivot+V((0, -1.13 if nose else -1.65, 0))
@@ -199,6 +206,9 @@ def leg(m, key, d, x, h, z):
                     (x+sign*r, y+1.21, z-.09)], .026, DARK)
     if nose:
         nose_fittings(upper, z)
+        for side, _ in SIDES:
+            truck.tube((side*.128, y, z), (side*.054, y+.26, z), .063, GREY, 8)
+            truck.tube((side*.095, y, z), (side*.154, y, z), .112, STEEL, 10)
         tug = (0, y, z-.4)
         truck.tube((0, y, z), tug, .059, STEEL)
         truck.tube((-.11, y, z-.4), (.11, y, z-.4), .045, GOLD)
