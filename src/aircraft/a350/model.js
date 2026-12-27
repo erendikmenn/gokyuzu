@@ -85,6 +85,39 @@ function bindDoor(node) {
   };
 }
 
+// Only the parked preview owns this clock. Blend from the last displayed
+// pose, including a partial move, back to the pilot's exact configuration.
+export function createInspection(state, draw) {
+  const pose = { ...state, engines: state.engines.map((e) => ({ ...e })) };
+  let parked = 1, travel = 0, from, start, target, closing = false, elapsed = 0, duration = 0;
+  function aim(value) {
+    closing = value == null;
+    target = value ?? 0;
+    from = travel;
+    start = parked;
+    elapsed = 0;
+    // Even at zero travel the parked takeoff flap setting needs time to return.
+    duration = Math.max(.24, 1.2 * Math.abs(target - from), .6 * (closing ? 1 - start : start));
+  }
+  function step(dt) {
+    if (elapsed === duration) return;
+    elapsed = Math.min(duration, elapsed + dt);
+    const t = smooth(elapsed, 0, duration);
+    parked = THREE.MathUtils.lerp(start, closing ? 1 : 0, t);
+    travel = THREE.MathUtils.lerp(from, target, t);
+    pose.flaps = parked * state.flaps + travel;
+    pose.slats = parked * state.slats + travel;
+    pose.spoilers = parked * state.spoilers + travel;
+    pose.speedbrake = parked * state.speedbrake + travel;
+    pose.rudder = parked * state.rudder + travel;
+    pose.elevator = parked * state.elevator + .6 * travel;
+    for (let i = 0; i < pose.engines.length; i++) pose.engines[i].reverser = parked * state.engines[i].reverser + travel;
+    draw(pose);
+  }
+  return { aim, step, get travel() { return travel; }, get closing() { return closing; },
+    get done() { return closing && elapsed === duration; } };
+}
+
 export function createRig(scene) {
   const object = new THREE.Group();
   object.add(scene);
@@ -142,6 +175,15 @@ export function createRig(scene) {
     };
     setView(inside ? 'cockpit' : 'exterior');
   }
+  function surfaces(dt, v, brake) {
+    left(dt, v, brake);
+    right(dt, v, brake);
+    rudder(28 * (v.rudder || 0));
+  }
+  function inspect(v) {
+    // Keep the actual lever, wheel, fan and flight clocks frozen throughout.
+    return createInspection({ ...v, speedbrake }, (pose) => surfaces(0, pose, pose.speedbrake));
+  }
   function update(dt, v) {
     // K is a lever command. Match the airliner's in-flight travel time on both
     // wings and the pedestal. Touchdown spoilers and roll already have actuators.
@@ -149,14 +191,12 @@ export function createRig(scene) {
     if (target !== speedbrake) speedbrake = moveToward(speedbrake, target, dt / (2 * spec.speedbrakeMax));
     if (inside && animateDeck) animateDeck(v);
     gear(dt, v);
-    left(dt, v, speedbrake);
-    right(dt, v, speedbrake);
+    surfaces(dt, v, speedbrake);
     if (scene.visible) lights(v);
-    rudder(28 * (v.rudder || 0));
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);
   }
-  return { object, eye, contacts, bounds, service, screens, update, setView, attachCockpit,
+  return { object, eye, contacts, bounds, service, screens, update, inspect, setView, attachCockpit,
     resetSpeedbrake() { speedbrake = 0; },
     get cockpitReady() { return !!cockpit; } };
 }

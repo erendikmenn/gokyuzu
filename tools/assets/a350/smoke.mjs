@@ -34,7 +34,55 @@ async function inspectDeck() {
   return { visible: cabin.parent.visible, hidden, large: large.sort(), pages: pages.sort() };
 }
 
-const base = 'http://127.0.0.1:5832/';
+async function inspectTravel(page) {
+  const closed = await page.evaluate(() => {
+    const { rig, flight } = __a350;
+    const part = (name) => rig.object.getObjectByName(name);
+    const wing = part('ctl_spoiler_L_3'), sleeve = part('reverser_1');
+    const z = sleeve.position.z, flap = part('ctl_flap_R_1').rotation.x;
+    document.getElementById('mechanics').click();
+    return { z, flap, neutral: wing.rotation.x === 0 && sleeve.position.z === z,
+      time: flight.getVisualState().time, flaps: flight.getVisualState().flaps };
+  });
+  assert.ok(closed.neutral);
+  await page.waitForFunction((z) => {
+    const part = (name) => __a350.rig.object.getObjectByName(name);
+    const travel = part('reverser_1').position.z - z;
+    return travel > .05 && travel < .57 && part('ctl_spoiler_L_3').rotation.x < -.03;
+  }, closed.z);
+  const waitTravel = (u) => page.waitForFunction(({ z, u }) => {
+    const part = (name) => __a350.rig.object.getObjectByName(name);
+    return Math.abs(part('reverser_1').position.z - z - .62 * u) < .00001
+      && Math.abs(2 * Math.acos(part('ctl_spoiler_R_8').quaternion.w) - 51 * Math.PI / 180 * u) < .00001;
+  }, { z: closed.z, u });
+  await waitTravel(1);
+  assert.ok(await page.evaluate(() => {
+    const slider = document.getElementById('travel');
+    const wing = __a350.rig.object.getObjectByName('ctl_spoiler_R_8');
+    const angle = wing.rotation.x;
+    slider.value = 40;
+    slider.dispatchEvent(new Event('input'));
+    return wing.rotation.x === angle;
+  }));
+  await waitTravel(.4);
+  assert.deepEqual(await page.evaluate(() => {
+    const { time, flaps } = __a350.flight.getVisualState();
+    return [time, flaps];
+  }), [closed.time, closed.flaps]);
+  await page.selectOption('#presets', 'reverse');
+  await page.waitForFunction(() => __a350.camera.position.y - __a350.flight.position.y < -3);
+  await page.click('#mechanics');
+  await page.waitForFunction((z) => {
+    const travel = __a350.rig.object.getObjectByName('reverser_1').position.z - z;
+    return travel > .01 && travel < .23;
+  }, closed.z);
+  await page.waitForFunction(() => !document.getElementById('pause').disabled);
+  await waitTravel(0);
+  assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('ctl_flap_R_1').rotation.x), closed.flap);
+  await page.selectOption('#presets', 'apron');
+}
+
+const base = 'http://127.0.0.1:' + Number(process.env.A350_PORT || 5832) + '/';
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--mute-audio', '--disable-background-networking', '--enable-unsafe-swiftshader'] });
 try {
@@ -72,22 +120,7 @@ try {
     assert.deepEqual([...fetched], [variant === 'lod=1' ? 'a350_lod.glb' : 'a350.glb']);
     assert.equal(modules.size, 0);
     if (variant !== 'lod=1') {
-      await page.click('#mechanics');
-      await page.waitForFunction(() => !document.getElementById('movement').hidden);
-      const [closed, opened] = await page.evaluate(() => [0, 100].map(value => {
-        const slider = document.getElementById('travel');
-        slider.value = value;
-        slider.dispatchEvent(new Event('input'));
-        return { z: __a350.rig.object.getObjectByName('reverser_1').position.z,
-          flap: __a350.flight.getVisualState().flaps };
-      }));
-      assert.ok(Math.abs(opened.z - closed.z - .62) < .001);
-      assert.equal(opened.flap, closed.flap);
-      await page.selectOption('#presets', 'reverse');
-      await page.waitForFunction(() => __a350.camera.position.y - __a350.flight.position.y < -3);
-      await page.click('#mechanics');
-      await page.selectOption('#presets', 'apron');
-      await page.waitForFunction(z => Math.abs(__a350.rig.object.getObjectByName('reverser_1').position.z - z) < .001, closed.z);
+      await inspectTravel(page);
       await page.keyboard.press('l');
       await page.waitForFunction(() => !__a350.rig.object.getObjectByName('a350_lamps').visible);
       await page.keyboard.press('l');

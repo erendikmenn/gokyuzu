@@ -3,9 +3,46 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Group, Vector3 } from 'three';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 import { bindGear } from '../src/aircraft/a350/gear.js';
-import { createRig, model } from '../src/aircraft/a350/model.js';
+import { createInspection, createRig, model } from '../src/aircraft/a350/model.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < .00001, a + ' vs ' + b);
+const parked = Object.freeze({ flaps: .28, slats: .6, spoilers: 0, speedbrake: 0, elevator: -.1, rudder: .2,
+  engines: [Object.freeze({ n1: .22, reverser: 0 }), Object.freeze({ n1: .23, reverser: .1 })] });
+for (const hz of [20, 60, 120]) {
+  let pose;
+  const inspection = createInspection(parked, (v) => { pose = v; });
+  const advance = (seconds) => {
+    for (let i = 0; i < Math.round(hz * seconds); i++) inspection.step(1 / hz);
+  };
+  inspection.aim(1);
+  inspection.step(0);
+  assert.deepEqual(pose, parked);
+  advance(.6);
+  near(pose.spoilers, .5);
+  near(pose.flaps, .64);
+  near(pose.engines[0].reverser, .5);
+  advance(.7);
+  near(pose.spoilers, 1);
+  inspection.aim(0);
+  advance(.6);
+  near(pose.speedbrake, .5);
+  inspection.aim(.8);
+  inspection.step(0);
+  near(pose.spoilers, .5);
+  advance(.1);
+  assert.ok(pose.spoilers > .5 && pose.spoilers < .8);
+  advance(.3);
+  near(pose.spoilers, .8);
+  inspection.aim(null);
+  assert.equal(inspection.done, false);
+  advance(.4);
+  assert.ok(pose.spoilers > 0 && pose.spoilers < .8);
+  advance(.6);
+  assert.equal(inspection.done, true);
+  assert.deepEqual(pose, parked);
+}
+console.log('PASS A350 parked inspection at 20/60/120 Hz, retargeting and exact restoration');
+
 const nodes = new Map();
 function find(name) {
   if (!nodes.has(name)) nodes.set(name, new Group());

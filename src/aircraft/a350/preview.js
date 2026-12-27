@@ -151,25 +151,35 @@ async function start() {
   const input = createInput();
   let view, paused = false, doors = false, hud = q.get('hud') !== '0';
   let loading, displays, press;
-  let inspecting = false;
+  let inspection;
+  const slider = $('travel');
   const canInspect = () => !lod && !inside && !doors && flight.onGround && flight.groundSpeed < .1 && !flight.crashed;
-  function inspect(enabled) {
-    inspecting = enabled;
-    $('movement').hidden = !enabled;
+  function inspectionUI() {
+    const enabled = !!inspection && !inspection.closing;
+    $('movement').hidden = !hud || !enabled;
     $('mechanics').setAttribute('aria-pressed', String(enabled));
     $('mechanics').textContent = enabled ? 'İncelemeyi bitir' : 'Hareketli parçalar';
-    $('pause').disabled = $('service').disabled = enabled;
-    if (enabled && view === 'apron') look('flaps');
+    $('pause').disabled = $('service').disabled = !!inspection;
+  }
+  function endInspection() {
+    inspection = null;
+    inspectionUI();
     updateRig(0);
   }
-  $('travel').oninput = () => { if (inspecting) updateRig(0); };
-  $('mechanics').onclick = () => { if (inspecting || canInspect()) inspect(!inspecting); };
+  slider.oninput = () => {
+    if (inspection && !inspection.closing) inspection.aim(slider.valueAsNumber / 100);
+  };
+  $('mechanics').onclick = () => {
+    if (inspection && !inspection.closing) inspection.aim(null);
+    else if (canInspect()) {
+      inspection ??= rig.inspect(flight.getVisualState());
+      inspection.aim(slider.valueAsNumber / 100);
+      if (view === 'apron') look('flaps');
+    }
+    inspectionUI();
+  };
   function updateRig(dt) {
-    // Inspect a copy without commanding the FDM or overwriting the previous pause state.
-    const state = flight.getVisualState();
-    const u = $('travel').valueAsNumber / 100;
-    const v = inspecting ? { ...state, flaps: u, slats: u, spoilers: u, speedbrake: u,
-      rudder: u, elevator: u * .6, engines: state.engines.map(e => ({ ...e, reverser: u })) } : state;
+    const v = flight.getVisualState();
     v.doors = Number(doors);
     v.gForce = flight.gForce;
     if (inside) v.parkingBrake = flight.parkingBrake;
@@ -191,7 +201,7 @@ async function start() {
     const [label, from, at] = views[view];
     const wasInside = inside;
     inside = from === null;
-    if (inside && inspecting) inspect(false);
+    if (inside && inspection) endInspection();
     if (inside !== wasInside) resize();
     controls.enabled = !inside;
     rig.setView?.(inside ? 'cockpit' : 'exterior');
@@ -219,9 +229,9 @@ async function start() {
   }
   function reset(mode = 'ground') {
     const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
-    if (inspecting) inspect(false);
     flight.reset(spawn, world);
     rig.resetSpeedbrake?.();
+    if (inspection) endInspection();
     if (mode === 'final') flight.command('autopilot');
     input.setAircraft(spec);
     input.setThrottle(flight.pendingThrottle);
@@ -263,7 +273,7 @@ async function start() {
   function toggleHud() {
     status.hidden = footer.hidden = !hud;
     $('mechanics').hidden = !hud || lod;
-    $('movement').hidden = !hud || !inspecting;
+    $('movement').hidden = !hud || !inspection || inspection.closing;
     for (const id of ['service', 'air', 'final', 'reset', 'pause']) $(id).hidden = lod;
     footer.querySelector('small').hidden = lod;
   }
@@ -273,21 +283,24 @@ async function start() {
     if (action) input.on(action, fn);
   }
   bind('view', 'camera', () => look(keys[(keys.indexOf(view) + 1) % keys.length]));
-  bind('pause', 'pause', () => { if (!inspecting) paused = !paused; });
-  bind('service', 'canopy', () => { if (!inspecting && flight.onGround && flight.groundSpeed < .1) doors = !doors; });
+  bind('pause', 'pause', () => { if (!inspection) paused = !paused; });
+  bind('service', 'canopy', () => { if (!inspection && flight.onGround && flight.groundSpeed < .1) doors = !doors; });
   bind('reset', 'reset', () => reset());
   bind('air', null, () => reset('air'));
   bind('final', null, () => reset('final'));
   if (!lod) input.on('view', () => look(inside ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
-    input.on(action, () => { if (!paused && !lod && !inspecting) flight.command(action); });
+    input.on(action, () => { if (!paused && !lod && !inspection) flight.command(action); });
   }
   let last = performance.now(), nextHud = 0;
   function frame(now) {
     const dt = Math.min(Math.max(0, (now - last) / 1000), .1);
     last = now;
-    if (!paused && !lod && !inspecting) {
+    if (inspection) {
+      inspection.step(dt);
+      if (inspection.done) endInspection();
+    } else if (!paused && !lod) {
       if (flight.pendingThrottle != null) {
         input.setThrottle(flight.pendingThrottle);
         flight.pendingThrottle = null;
@@ -314,8 +327,11 @@ async function start() {
       if (flight.autopilot.on) info.push('AP ' + flight.autopilot.mode);
       if (flight.crashed) info.push(flight.crashReason);
       status.textContent = 'A350-900 · ' + (lod ? 'Uzak model' : info.join(' · '));
-      $('mechanics').disabled = !inspecting && !canInspect();
-      if (inspecting) status.textContent = 'Parça inceleme · %' + $('travel').value + ' · Simülasyon durdu';
+      $('mechanics').disabled = !inspection && !canInspect();
+      if (inspection) {
+        const mode = inspection.closing ? 'Park konumuna dönüş' : 'Parça inceleme';
+        status.textContent = mode + ' · Hareket %' + Math.round(inspection.travel * 100) + ' · Simülasyon durdu';
+      }
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
