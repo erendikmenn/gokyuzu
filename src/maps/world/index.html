@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>İrtifa · Dünya rota deneyi</title>
+  <link rel="icon" href="/favicon.svg">
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: var(--gk-fg, white); background: #080f1d; font: 15px var(--gk-sans, sans-serif); font-variant-numeric: tabular-nums }
+    #notice { margin: 12vh auto; max-width: 36em; padding: 24px; line-height: 1.6 }
+    main { max-width: 1550px; margin: auto; padding: clamp(12px, 2vw, 30px) }
+    main:not([hidden]) { display: grid; grid-template-columns: 1fr 324px; gap: 16px; min-height: 100vh; min-height: 100dvh; grid-template-rows: auto 1fr auto }
+    header, footer { grid-column: 1/-1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+    h1 { font: 800 19px var(--gk-display); letter-spacing: -.03em; margin: 0 auto 0 0 }
+    h1 span { color: var(--gk-orange-2) }
+    button, select { background: #19273b; border: 1px solid var(--gk-line); color: inherit; border-radius: 9px; padding: 10px 12px;
+      font: 650 14px var(--gk-sans); cursor: pointer; min-height: 40px; touch-action: manipulation }
+    button:hover, select:hover { background: #28405d }
+    button:active, button.on { background: #38536a }
+    button:disabled { opacity: .55; cursor: default }
+    :focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px }
+    #pause { color: #1c0e06; background: linear-gradient(120deg,#ff7241,#ffae59); min-width: 98px }
+    section, aside, footer { border: 1px solid var(--gk-line); border-radius: 16px; background: #101c2e }
+    section { position: relative; overflow: hidden; min-height: 490px; background: radial-gradient(circle at center,#142f45,#0c192c 75%) }
+    canvas { position: absolute; width: 100%; height: 100% }
+    aside { display: flex; flex-direction: column; justify-content: space-between; padding: 20px; gap: 18px }
+    h2, small { color: var(--gk-dim); font-size: 12px; font-weight: 600; margin: 0 }
+    h2 { letter-spacing: .09em; margin-bottom: 12px }
+    b { color: var(--gk-teal); font: 650 14px var(--gk-mono) }
+    #left { font-size: 29px; display: block; margin: 4px 0 12px }
+    #mode { font: 700 14px var(--gk-sans); color: #ffc384 }
+    .pair { display: flex; justify-content: space-between; align-items: baseline; gap: 6px }
+    dl { margin: 0; font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 8px; color: var(--gk-dim) }
+    dd { margin: 0; color: var(--gk-fg); text-align: right; font: 600 13px var(--gk-mono) }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px }
+    .grid button { touch-action: none; user-select: none; -webkit-user-select: none }
+    .stripe { border-top: 1px solid var(--gk-line); padding-top: 16px }
+    .overlay { position: absolute; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
+    .top { top: 15px; pointer-events: none }
+    .bottom { bottom: 15px }
+    .tag { border-radius: 9px; padding: 7px 10px; background: #070f1de0; border: 1px solid var(--gk-line); text-align: center }
+    .tag b { font-size: 18px; display: block; color: white; margin-top: 3px }
+    .zoom { display: flex; align-items: center; gap: 5px }
+    .zoom button { font-size: 18px; width: 40px; padding: 0 }
+    #range { min-width: 58px; text-align: center }
+    #source { text-align: right; line-height: 1.5; max-width: 50%; text-shadow: 0 1px 3px #000; color: #c3d4e7 }
+    footer { padding: 12px 16px }
+    input { flex: 1; accent-color: var(--gk-teal); min-width: 90px; cursor: pointer; margin: 0; height: 26px }
+    #note { color: #ffbf7e; line-height: 1.55 }
+    @media(max-width: 850px) {
+      main:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 10px; grid-template-rows: auto auto auto auto }
+      section { min-height: 370px; height: 54vh; height: 54dvh }
+      footer { grid-row: 3 }
+      aside { display: grid; grid-template-columns: 1fr 1fr }
+      .stripe { border: none; padding: 0 }
+    }
+    @media(max-width: 620px) {
+      header, footer { gap: 8px }
+      h1 { font-size: 16px }
+      #route { order: 3; width: 100% }
+      aside { display: flex; padding: 16px }
+      .overlay { left: 8px; right: 8px }
+      .top { top: 8px }
+      .bottom { bottom: 8px }
+      .tag { padding: 5px 7px }
+      .tag b { font-size: 15px }
+      #source { font-size: 10px }
+      footer { padding: 8px }
+      footer small { width: 100% }
+    }
+  </style>
+</head>
+<body>
+  <p id="notice">Dünya rota deneyi yalnızca yerel sunucuda <code>?map=world&amp;experimental=1</code> ile açılır.</p>
+  <main hidden>
+    <header>
+      <h1>İrtifa <span>·</span> Dünya <small> / Deneysel</small></h1>
+      <select id="route" aria-label="Rota">
+        <option value="KSFO-KLAX">San Francisco → Los Angeles</option>
+        <option value="LTFM-LGAV">İstanbul → Atina</option>
+        <option value="LTFM-KJFK">İstanbul → New York</option>
+        <option value="date">Tarih çizgisi geçişi</option>
+        <option value="pole">Kuzey Kutbu geçişi</option>
+      </select>
+      <select id="rate" aria-label="Zaman çarpanı">
+        <option>1</option><option>8</option><option selected>32</option><option>128</option><option>512</option><option>1024</option>
+      </select>
+      <button id="pause" title="Boşluk">Duraklat</button>
+    </header>
+    <section aria-label="Uçuş yönünde yerel izdüşüm">
+      <canvas aria-label="WGS84 hücreleri, uçuş izi ve hedef doğrultusu"></canvas>
+      <div class="overlay top">
+        <div class="tag"><small>Hız · kt</small><b id="speed"></b></div>
+        <div class="tag"><small>Gerçek baş</small><b id="course"></b></div>
+        <div class="tag"><small>İrtifa · m</small><b id="alt"></b></div>
+      </div>
+      <div class="overlay bottom">
+        <div class="zoom">
+          <button id="out" aria-label="Uzaklaştır">−</button><b id="range"></b><button id="in" aria-label="Yakınlaştır">+</button>
+        </div>
+        <small id="source"></small>
+      </div>
+    </section>
+    <aside>
+      <div>
+        <div class="pair"><h2 id="leg"></h2><b id="mode"></b></div>
+        <small>Hedefe kalan</small><b id="left"></b>
+        <div class="grid">
+          <button id="direct" title="G">Hedefe yönel</button><button id="restart" title="R">Başa dön</button>
+          <button data-key="ArrowLeft">← Sola dön</button><button data-key="ArrowRight">Sağa dön →</button>
+          <button data-key="ArrowUp">↑ Yüksel</button><button data-key="ArrowDown">↓ Alçal</button>
+        </div>
+      </div>
+      <div class="stripe">
+        <h2>WGS84 · KONUM</h2>
+        <dl><dt>Enlem</dt><dd id="lat"></dd><dt>Boylam</dt><dd id="lon"></dd>
+          <dt>Yerel X / Y / Z · m</dt><dd id="xyz"></dd><dt>Merkez değişimi</dt><dd id="rebases"></dd>
+          <dt>Hücre</dt><dd id="cell"></dd></dl>
+        <button id="retry" hidden>Hücreleri yeniden yükle</button>
+      </div>
+      <small id="note">Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.</small>
+    </aside>
+    <footer>
+      <b id="start"></b><input id="progress" type="range" min="0" max="10000" value="0" aria-label="Rotada ilerle"><b id="end"></b>
+      <small>Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
+    </footer>
+  </main>
+  <script type="module" src="./boot.js"></script>
+</body>
+</html>

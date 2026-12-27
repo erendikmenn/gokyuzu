@@ -13,6 +13,15 @@ import { loadCode } from '../core/load-code.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
 
+// Local source preview only. Never register WORLD as a menu, stored, resume or regional map.
+export function worldPreview({ hostname, search }) {
+  if (hostname !== '127.0.0.1' && hostname !== 'localhost' && hostname !== '[::1]') return false;
+  const q = new URLSearchParams(search);
+  return q.get('map') === 'world' && q.get('experimental') === '1';
+}
+if (typeof window !== 'undefined' && (window.location?.pathname === '/' || window.location?.pathname === '/index.html') &&
+    worldPreview(window.location)) window.location.replace('/src/maps/world/' + window.location.search);
+
 const STORE = 'gokyuzu.map';
 export const MAPS = {
   sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
