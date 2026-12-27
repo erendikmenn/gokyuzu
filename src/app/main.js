@@ -31,6 +31,8 @@ import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createInput } from '../flight/input.js';
+import { freeCruise } from '../flight/long-haul.js';
+import { mountCruise } from '../ui/long-haul.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
@@ -475,6 +477,8 @@ async function start() {
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
+  state.longHaulUsed = !!resumed?.longHaulUsed;
+  if (freeCruise(state) && !shared.retentionIntent) state.longHaul = mountCruise(state);
   prepareRefuel();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
@@ -489,7 +493,7 @@ async function start() {
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
     hud.showMessage(`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
     // left paused, back paused; so does a long wait at the start gate: the flight waits for the player
-    if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }
+    if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); state.longHaul?.refresh(); }
     loadChallenges();
     return;
   }
@@ -1404,6 +1408,7 @@ function checkDisplayTip(fv, dt) {
 }
 
 function resetFlight() {
+  state.cruise?.stop();
   const s = state.spawn;
   state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
@@ -1456,6 +1461,7 @@ gpu = createGpuGuard({
 state.gpu = gpu;
 const SYSTEM_ACTIONS = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'canopy', 'lights', 'autopilot'];
 for (const a of SYSTEM_ACTIONS) input.on(a, () => {
+  if (a !== 'lights') state.cruise?.stop(a === 'autopilot' ? 'pilot' : 'manual');
   if (a === 'reverser' && state.smoke) { cycleSmoke(); return; }   // display aircraft: N (L3) = smoke, they have no reverser
   if (state.view) state.view.command(a);
 });   // sim split: a command (republishes: touch reads reverserCmd right after)
@@ -1472,7 +1478,13 @@ for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, ()
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
 input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
-input.on('pause', () => { state.paused = !state.paused; hud.setPaused(state.paused); audio.setPaused(state.paused); if (!state.paused && state.helpVisible) hud.showHelp(input.bindings, state.helpVisible = false); });   // (P goes on with the flight: not behind the controls card)
+input.on('pause', () => {
+  state.paused = !state.paused;
+  simAcc = 0;
+  hud.setPaused(state.paused); audio.setPaused(state.paused);
+  if (state.paused) { state.cruise?.stop(); state.longHaul?.refresh(); }
+  else if (state.helpVisible) hud.showHelp(input.bindings, state.helpVisible = false);
+});
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
 // M and Ayarlar → "Sesi kapat" are one persisted switch (src/audio/index.js toggleMute; state.userMuted mirrors it)
 input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio.setMuted((state.userMuted = !state.userMuted)); hud.showMessage(m ? 'Ses kapalı' : 'Ses açık', 900); });
@@ -1504,7 +1516,7 @@ let loadFailed = false, lastInteraction = -1e9, lastMoveAt = 0, shadowAt = 0;
 const interact = () => { lastInteraction = performance.now(); };
 for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'touchmove']) addEventListener(ev, interact, { capture: true, passive: true });
 addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') interact(); }, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { simAcc = 0; });   // (no catch-up step after a hidden period)
+document.addEventListener('visibilitychange', () => { simAcc = 0; if (document.hidden) state.cruise?.stop('hidden'); });   // (no catch-up step after a hidden period)
 // cockpit displays (2D canvas → texture uploads, plan 4.4): 15 Hz on phones, 20 Hz in WebKit (each canvas upload costs
 // 20–60× more there: findings T2), 30 Hz elsewhere
 const baseDisplayInterval = quality.deviceClass === 'phone' ? 1 / 15 : detectDevice().engine === 'webkit' ? 1 / 20 : 1 / 30;
@@ -1639,7 +1651,11 @@ function frame(ts) {
   const deckMs = panelWorkMs;
   panelWorkMs = 0;
   const dt = Math.min(simAcc, 0.1);
-  if (sim) { simAcc = 0; simulate(dt, t0); }
+  if (sim) {
+    if (state.cruise) state.cruise.elapsed = simAcc;   // uncut foreground time, before the presentation clamp
+    simAcc = 0;
+    simulate(dt, t0);
+  }
   // robustness hook: a render that throws every frame draws nothing (the canvas shows the page background) → the guard
   // recovers like after a context loss; texture releases, GPU budget and the flight snapshot run in gpu.tick
   if (draw && state.warming !== true) {
@@ -1703,6 +1719,7 @@ function simulate(dt, t0) {
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
   perf.lap(-1);   // (statistics: where the step's time goes, src/core/perf-telemetry.js PARTS)
   if (fv && rig && world) {
+    let simDt = dt;
     if (!state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) {   // missions hook: held for the briefing / results
       if (!fv.crashed) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
@@ -1711,7 +1728,10 @@ function simulate(dt, t0) {
         if (state.mission?.control) inp = state.mission.control(inp, dt);   // missions hook: a system may hold the stick
         if (state.refuel) inp = state.refuel.control(inp, dt);   // assisted air refuelling: the virtual pilot's stick and lever
         if (simHost.kind === 'worker') sendFailureHost();
-        try { simHost.step(dt, inp, world); }   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
+        try {
+          if (state.cruise) simDt = state.cruise.advance(dt, inp);
+          else simHost.step(dt, inp, world);
+        }
         catch (e) { if (!fdmFailed(e)) throw e; return; }   // (?fdm=wasm: a failed core reloads on the JS model; no frame() on it)
         if (inp !== input.state) input.state.throttle = inp.throttle;   // models may back-drive the lever (helicopter hold)
       }
@@ -1728,9 +1748,10 @@ function simulate(dt, t0) {
     rig.update(rdt, vis);
     rig.wash?.(state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt, world, quality.deviceClass === 'phone', quality.id === 'low' || quality.id === 'medium');   // (the helicopter's dust and spray near the ground)
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
-    updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
-    state.engineSmoke?.update(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt, aerialParams);
-    updateFlares(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
+    const effectDt = state.warming || state.paused || state.halted || state.mission?.hold ? 0 : simDt;
+    updateSmoke(rig, fv, effectDt);
+    state.engineSmoke?.update(rig, fv, effectDt, aerialParams);
+    updateFlares(rig, fv, effectDt);
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
