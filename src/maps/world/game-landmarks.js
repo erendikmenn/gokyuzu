@@ -60,7 +60,9 @@ function masonry(bearing, night) {
     const u = new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a)).normalize();
     const v = new T.Vector3().crossVectors(u,Math.abs(u.y)>.95 ? new T.Vector3(1,0,0) : new T.Vector3(0,1,0)).normalize();
     const w = new T.Vector3().crossVectors(u,v);
-    const section = p => [[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t]) => [
+    // A triangular cross section keeps the fine truss members visible at any angle.
+    const corners = r<=1.1 ? [[0,1.37],[-1.19,-.685],[1.19,-.685]] : [[-1,-1],[1,-1],[1,1],[-1,1]];
+    const section = p => corners.map(([s,t]) => [
       p[0]+r*(s*v.x+t*w.x),p[1]+r*(s*v.y+t*w.y),p[2]+r*(s*v.z+t*w.z)]);
     skin(section(a),section(b),col,false);
   }
@@ -335,54 +337,84 @@ function liberty({box,beam,tower,night,face}) {
   for(let i=0;i<4;i++) box(5,68+i*.95,4.85,3.3,.18,.2,patina);
 }
 
-// Open lattice, four curved piers and the decorative arches under the first floor.
-function eiffel({box,beam,rect,tower,night}) {
-  const iron = night ? amber : 0x926b50, edge = night ? 0xc57d30 : 0x604535;
-  function lattice(a,b,r,brace) {
+// Reference: toureiffel.paris/en/the-monument/painting-eiffel-tower and
+// Wikimedia Commons "Tour Eiffel Wikimedia Commons (cropped)". Progressively
+// lighter brown towards the sky. The arches are separate from the load paths.
+function eiffel({box,beam,rect,tower,night,face}) {
+  const dark=0x796c60, mid=0x93877a, high=0xb6ab99;
+  const iron=y=>night ? (y<115 ? amber : 0xe3ad60) : y<57 ? dark : y<115 ? mid : high;
+  const brace=night ? 0xab783d : 0x74695f;
+  const glass=night ? amber : 0x38454b;
+  function lattice(a,b,r,c) {
     for(let i=0;i<4;i++) {
       const j=(i+1)%4;
-      beam(a[i],b[i],r,iron);
-      beam(b[i],b[j],brace,iron);
-      beam(a[i],b[j],brace,edge);
-      beam(a[j],b[i],brace,edge);
+      beam(a[i],b[i],r,iron(b[i][1]));
+      beam(b[i],b[j],c,iron(b[i][1]));
+      beam(a[i],b[j],c,brace);
+      beam(a[j],b[i],c,brace);
     }
   }
   for (const sx of sides) for(const sz of sides) {
-    box(54*sx,-9,54*sz,19,14,19,limestone,16,16);
+    box(54*sx,-6,54*sz,18,10,18,0xb9ac96,16,16);
     let prev;
-    for(const [y,x,w] of [[4,54,14],[15,49,14],[27,43,13],[40,38,13],[56,32,12],[66,29,11],[79,25,10],[92,21,10],[104,18,9],[115,15,9]]) {
+    for(const [y,x,w] of [[3,54,16],[13,50,16],[23,45,16],[34,40,16],[44,36,15],[55,32,14],[64,29,14],[76,25,13],[88,22,12],[100,18,11],[111,16,11]]) {
       const next=rect(sx*x,y,sz*x,w,w);
-      if (prev) lattice(prev,next,y<60?1.15:.95,.49);
+      if (prev) lattice(prev,next,y<60?1.13:1,.58);
       prev=next;
     }
   }
   for(const side of sides) for(const flip of [0,1]) {
-    let prev;
-    for(let i=0;i<=24;i++) {
-      const x=43*Math.cos(i*Math.PI/24), y=18+31*Math.sin(i*Math.PI/24);
-      const point=(a,b,z)=>flip?[z,b,a]:[a,b,z];
-      const next=point(x,y,side*(54-.4*y));
-      if(prev) beam(prev,next,1.3,iron);
-      if(i%2===0) beam(next,point(x*.83,55,side*33),.65,edge);
-      prev=next;
+    const point=(x,y,z)=>flip?[z*side,y,x]:[x,y,z*side];
+    const across=(y,w,r,col)=>beam(point(-w,y,w),point(w,y,w),r,col);
+    const arc=(i,k)=>{
+      const a=(i-12)*Math.PI/36;
+      const x=(46+k)*Math.sin(a), y=(45+k)*Math.cos(a)-5;
+      return point(x,y,59-.41*y);
+    };
+    for(let i=0;i<24;i++) {
+      for(const k of [0,3.2]) beam(arc(i,k),arc(i+1,k),.91,iron(48));
+      beam(arc(i,0),arc(i+1,3.2),.36,mid);
+      beam(arc(i,3.2),arc(i+1,0),.36,mid);
+      if(i>=4 && i<=20) {
+        const x=(i-12)*3.8;
+        beam(arc(i,3.2),point(x,48,39),.58,iron(53));
+      }
+    }
+    // Open galleries surround a square void. Spandrels and brackets support
+    // the projecting public promenade and its narrow canopy.
+    for(const [y,w,depth] of [[57,36,11],[115,20.5,8]]) {
+      const n=y===57 ? 18:10;
+      for(const k of [-8,-3,0,6]) across(y+k,w+(k===6?1:0),k===6?.48:.78,iron(y));
+      for(let i=0;i<n;i++) {
+        const x=-w+i*2*w/n, X=x+2*w/n;
+        beam(point(x,y,w),point(x,y+6,w),.32,mid);
+        beam(point(x,y-8,w),point(X,y-3,w),.43,mid);
+        beam(point(X,y-8,w),point(x,y-3,w),.43,mid);
+        if(i%2===0) beam(point(x,y-5,w-1),point(x,y,w+1),.55,iron(y));
+        if(i%4<2) face(glass,point(x,y+1,w-2),point(X,y+1,w-2),point(X,y+5,w-2),point(x,y+5,w-2));
+      }
+      const ledge=flip ? [depth,1.25,2*w] : [2*w,1.25,depth];
+      box(...point(0,y-1,w-depth/2),...ledge,iron(y));
+      box(...point(0,y+5.3,w-depth/2),...ledge,mid);
     }
   }
-  let prev=rect(0,115,0,36,36);
-  for(let j=1;j<=18;j++) {
-    const t=j/18, w=10+26*(1-t)**2;
-    const next=rect(0,115+161*t,0,w,w);
-    lattice(prev,next,1.25,.48);
+  let prev=rect(0,113,0,34,34);
+  for(let j=1;j<=16;j++) {
+    const t=j/16, w=10.6+23.4*(1-t)**2;
+    const next=rect(0,113+152*t,0,w,w);
+    lattice(prev,next,1.05,.55);
     prev=next;
   }
-  for(const [y,w] of [[57,72],[115,41],[276,18]]) {
-    box(0,y-4,0,w,4,w,iron);
-    box(0,y,0,w-1,3,w-1,night?amber:0x434344);
-    box(0,y+3,0,w,1,w,iron);
+  // Lift run, upper gallery, flat service crown, rings and segmented antenna.
+  box(0,107,0,4.5,159,4.5,0x584f48,3,3);
+  for (const [y,w,h,c] of [[264,14,7,0x48635a],[271,17,1.4,high],[272.4,15,4,glass],[276,18,1.4,mid],
+    [277.4,15,3,glass],[280.4,16,1,high],[281.4,11,2,mid]]) box(0,y,0,w,h,w,c);
+  for(const x of [-6,0,6]) for(const z of [-6,6]) beam([x,271,z],[x,281,z],.38,high);
+  for (const [y,w,h] of [[283,3.4,4],[287,2,9],[296,1.4,10],[306,1.05,12],[318,.62,11]]) {
+    tower(0,y,0,w,h,w,high,8);
+    tower(0,y,0,w+1.1,1,w+1.1,shadow,8);
   }
-  box(0,280,0,13,16,13,iron,7,7);
-  tower(0,296,0,4,8,3,iron);
-  tower(0,304,0,1.85,25,.8,limestone);
-  tower(0,329,0,1.1,1,.7,red);
+  tower(0,329,0,.8,1,.7,red);
 }
 
 function triumph({box,face,night}) {
