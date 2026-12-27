@@ -5,6 +5,7 @@ import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { runwaySurface } from './runway-surface.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
+import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
 import { fixtureMesh } from './airfield-lights.js';
 
@@ -332,15 +333,27 @@ function removeTile(detail) {
 // Resident geometry follows the same modulo slots as the cover and city
 // streams. No extra requests, redraw loops, per-frame triangulation or
 // permanent growth while flying away from a distant destination.
-function airportStream(object, utm, field, strip, night) {
+function airportStream(object, utm, field, strip, night, bridge) {
   const { gate, x, z, radius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip, gate, inStrip, night, field.runways);
   const slots = new Map();
-  let surveyed = 0, stopped = false, paths = null;
+  let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
+  // The provisional station is replaced atomically with its taxiways. City
+  // walls are installed after this slot, so bind them on the next update.
+  function connect() {
+    const walls = [];
+    if (fallback.visible) walls.push(fallback.getObjectByName('terminals'));
+    else for (const entry of slots.values()) {
+      if (entry.near) walls.push(object.getObjectByName('world-city-' + entry.key));
+    }
+    bridge.connect(walls.filter(Boolean));
+    surveyChanged = false;
+  }
+  if (bridge) connect();
   function clear(slot) {
     const entry = slots.get(slot);
     if (!entry) return;
-    if (entry.near) surveyed--;
+    if (entry.near) { surveyed--; surveyChanged = true; }
     if (entry.detail) removeTile(entry.detail);
     slots.delete(slot);
     paths = null;
@@ -362,8 +375,8 @@ function airportStream(object, utm, field, strip, night) {
       detail.root.name = 'aeroways-' + t.key;
       object.add(detail.root);
     }
-    if (near) surveyed++;
-    slots.set(t.slot, { detail, near });
+    if (near) { surveyed++; surveyChanged = true; }
+    slots.set(t.slot, { detail, near, key: t.key });
     paths = null;
     fallback.visible = surveyed === 0;
   }
@@ -379,6 +392,7 @@ function airportStream(object, utm, field, strip, night) {
     },
     clearRadius() { return surveyed ? 36 : 100; },
     update(d) {
+      if (bridge && surveyChanged && !stopped) connect();
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
         if (detail.centerline) detail.centerline.visible = d < 4500;
@@ -442,10 +456,14 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
+  const bridge = gateBridge(strips[0], gate);
+  const hall = mapped && mapped.root.getObjectByName('terminals');
+  if (hall) bridge?.connect([hall]);
   const stream = !mapped && gate ? airportStream(object, utm,
-    { x, z, elevation, icao, inStrip, gate, radius, runways }, strips[0], nightK) : null;
+    { x, z, elevation, icao, inStrip, gate, radius, runways }, strips[0], nightK, bridge) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
+    get cab() { return bridge?.cab || null; },
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
     install(t, data) { stream?.install(t, data); },
     excludes(u, v) {
@@ -456,6 +474,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       showGate?.(position);
       const d = Math.hypot(x - position.x, z - position.z) - radius;
       stream?.update(d);
+      bridge?.update();
       for (const strip of strips) {
         strip.visible = d < 40000;
         strip.children[2].visible = d < 4500;
@@ -466,6 +485,6 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.
-    dispose() { stream?.dispose(); strips.length = 0; },
+    dispose() { bridge?.dispose(); stream?.dispose(); strips.length = 0; },
   };
 }

@@ -42,7 +42,19 @@ export function worldApron(field,airport,group,spec) {
   // Mark the assigned lead-in and pushback lane, including unclassified ramp
   // pavement. The live wheel, water and swept-body checks still apply.
   children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
-  const cab=gate.label.startsWith('Kapı') ? atStand({...gate,h},nose+9,-15) : null;
+  const door=atStand({...gate,h},nose+(spec.id==='a350'?1.24:-.6),-spec.fuselageRadius-.2);
+  // A gate number alone is never a physical bridge. Both the mounted GLB
+  // and the streamed terminal can arrive or be evicted after this call.
+  const currentCab=()=>field.regional ? gate.regionalCab : field.cab;
+  function contact() {
+    const cab=currentCab();
+    if (!cab || cab.active?.()===false) return null;
+    const dx=cab.x-door.x, dz=cab.z-door.z;
+    const side=dx*Math.cos(gate.heading)+dz*Math.sin(gate.heading);
+    if (!(side < -1 && Math.hypot(dx,dz)<=32)) return null;
+    if (!field.regional) return cab;
+    return {...cab, floor:cab.floor??3.8, active:()=>currentCab()===cab && cab.active?.()!==false};
+  }
   const empty=[];
   const taxiPaths=()=>gate.regionalTaxi?.() ?? field.taxiPaths?.() ?? empty;
   // Native airports can finish loading after this adapter was cached. A
@@ -57,6 +69,6 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,
-    get cab(){ return field.regional ? gate.regionalCab || null : cab; },
+    get cab(){ return contact(); },
     meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
 }

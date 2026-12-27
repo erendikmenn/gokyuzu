@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BoxGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { gatePositions } from '../data/world/airfield-gates.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { regionalGrid } from '../src/maps/world/region-grid.js';
+import { localFrame } from '../src/maps/world/geo.js';
+import { arrivalCab } from '../src/ground/stands.js';
+import { worldApron } from '../src/ground/world-apron.js';
+import spec from '../src/aircraft/a350/spec.js';
+
+globalThis.document = { createElement: () => ({ getContext: () => ({
+  translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+  beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, fillText() {},
+}) }) };
+const read=path=>JSON.parse(readFileSync(path));
+function load(icao,regional) {
+  const [, ,lon,lat,bx,by]=gatePositions[icao];
+  const frame=localFrame({lon,lat}), x=9000000, z=-4100000;
+  const utm={ fwd(lon,lat) {
+    const p=frame.toLocal({lon,lat});
+    return [x+p.x,-z-p.z];
+  }};
+  const object=new Group(), airport={icao,elevation:75,runways:[{width:45,ends:[
+    {x:x-600,z:z-1400,ident:'18'},{x:x-600,z:z+1400,ident:'36'},
+  ]}]};
+  const site=gameAirfield(object,{id:icao,regional},[airport],utm);
+  const apt=worldApron(site,airport,object,spec);
+  const gate=site.gate, stand=object.getObjectByName('world-gate-'+icao);
+  const tx=Math.floor((lon+180)*16384/360), ty=Math.floor(8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI));
+  const tile={ slot:1, key:tx+'-'+ty, x:tx, y:ty };
+  return { site, apt, gate, object, stand, tile, utm, lon, lat, bx, by };
+}
+
+const jfk=load('KJFK');
+const head=jfk.object.getObjectByName('gate-fixed-bridge');
+assert.ok(head.isInstancedMesh && head.count<100);
+assert.equal(jfk.apt.cab.floor,3.8);
+const pos=head.localToWorld(new Vector3());
+assert.ok(Math.hypot(pos.x-jfk.apt.cab.x,pos.z-jfk.apt.cab.z)<.001);
+for (const metres of [0, 185, 425]) {
+  jfk.site.update({x:jfk.gate.x+metres,z:jfk.gate.z});
+  assert.ok(head.visible && jfk.apt.cab.active());
+}
+const old=jfk.apt.cab;
+jfk.site.dispose();
+assert.ok(!old.active() && !head.parent);
+assert.equal(jfk.apt.cab,null);
+console.log('PASS B47 fixed head, physical reach, persistence at taxi distance and release');
+
+// The apron is available before the city mesh. A contact identifier alone
+// must never keep an unsupported sleeve in the air after a slot change.
+const {site,apt,gate,stand,tile,object}=load('EGLL');
+const previous=apt.cab;
+assert.ok(previous.active());
+const plan={tile:[tile.x,tile.y],taxi:[],apron:[]};
+site.install(tile,plan);
+site.update(gate);
+assert.equal(apt.cab,null);
+assert.ok(!previous.active() && !stand.getObjectByName('gate-fixed-bridge'));
+function terminal(height, depth, width) {
+  const hall=new Mesh(new BoxGeometry(width,height,10),new MeshStandardMaterial({side:DoubleSide}));
+  hall.position.copy(stand.localToWorld(new Vector3(-17,height/2,-depth)));
+  hall.rotation.y=-gate.heading;
+  hall.name='world-city-'+tile.key;
+  object.add(hall);
+  site.install(tile,plan);
+  site.update(gate);
+  return hall;
+}
+for (const dims of [[4,56,15],[18,56,2],[18,103,20]]) {
+  const unsuitable=terminal(...dims);
+  assert.equal(apt.cab,null);
+  unsuitable.removeFromParent();
+}
+const hall=terminal(18,57,35), connected=apt.cab;
+assert.ok(connected.active());
+hall.visible=false;
+site.update(gate);
+assert.equal(apt.cab,null);
+assert.ok(!stand.getObjectByName('gate-fixed-bridge').visible);
+hall.visible=true;
+site.update(gate);
+assert.ok(apt.cab);
+hall.removeFromParent();
+assert.ok(!connected.active());
+site.install(tile,null);
+site.update(gate);
+assert.ok(apt.cab.active());
+assert.equal(stand.children.filter(m=>m.name==='gate-fixed-bridge').length,1);
+assert.equal(load('LFPO').apt.cab,null);
+console.log('PASS slot changes, no terminal, inadequate wall, culling, replacement and open parking');
+
+for (const [id,icao] of [['ist','LTFM'],['sf','KSFO']]) {
+  const {site,apt,gate,object,utm,lon,lat,bx,by}=load(icao,id);
+  const meta=read('assets/'+id+'/airports/'+icao.toLowerCase()+'.json');
+  const grid=regionalGrid(read('data/'+id+'/region.json'));
+  const stop=grid.position({lon,lat}), back=grid.position({lon:bx,lat:by});
+  const h=Math.atan2(stop.x-back.x,back.z-stop.z)*180/Math.PI;
+  const cab=arrivalCab(meta,{...stop,h});
+  assert.equal(apt.cab,null);
+  assert.equal(object.getObjectByName('gate-fixed-bridge'),undefined);
+  if (icao==='KSFO') {
+    const ll=grid.point(cab.x,cab.z), [x,n]=utm.fwd(ll.lon,ll.lat);
+    gate.regionalCab={x,z:-n};
+    const active=apt.cab;
+    assert.ok(active?.active() && active.floor===3.8);
+    gate.regionalCab=null;
+    assert.ok(!active.active());
+  } else {
+    assert.equal(cab,null);
+    gate.regionalCab={x:gate.x+220,z:gate.z};
+    assert.equal(apt.cab,null);
+  }
+  site.dispose();
+}
+console.log('PASS native A7 late physical cab, D16 open parking and no duplicate mesh');
