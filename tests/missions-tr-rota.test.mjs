@@ -157,8 +157,9 @@ const pathFree = (world, e, d) => { let w = Infinity; for (let s = 700; s <= d; 
 await part('rize', async () => {
   const world = trWorld({ fields: ['LTFO'] });
   for (const rw of ['24', '06']) check(`Rize-Artvin ${rw}: the glide path is free`, pathFree(world, end(`LTFO ${rw}`), 10000) > 15, `${pathFree(world, end(`LTFO ${rw}`), 10000)} m`);
+  const flyHands = (rw, side, kt, who) => byHand('tr-rize-ruzgar', world, { rw, side, kt, gust: kt === 17 ? 8 : 6 }, who === 'late' ? LATE : {});
   const flown = [];
-  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 17, 23]) for (const [who, hands] of [['good', {}], ['late', LATE]]) flown.push([rw, side, kt, who, await byHand('tr-rize-ruzgar', world, { rw, side, kt, gust: kt === 17 ? 8 : 6 }, hands)]);
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 17, 23]) for (const who of ['good', 'late']) flown.push([rw, side, kt, who, await flyHands(rw, side, kt, who)]);
   // KNOWN DEFECT (24 Dec 2026, live as well): the game's tyre gives all its side grip (0.7 g) from 0.04 m/s sideways on, a real one's grows over some 10° of slip. Who
   // touches down across his way is thrown onto an engine at once: 10 of 144 landings here at 12-23 kt, none with a tyre that builds its grip up. Seen since these
   // flights have the model's wheels (f847e89d; the spec's hung 0.6 m too high). These landings and no others may end so; the names go with the tyre.
@@ -169,16 +170,70 @@ await part('rize', async () => {
   check('Rize-Artvin: a good hand gets 3★ every time (known defect: 24 left 23 kt, an engine on the runway)', flown.filter((x) => x[3] === 'good').every((x) => (x[4].result.ok && x[4].result.stars === 3) || known(named(x), x[4].result)), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
   check('Rize-Artvin: a late hand lands in most of them, for 3★ only by luck (known defect: 24 left 23 kt and 06 left 14 kt, an engine on the runway)', flown.filter((x) => x[3] === 'late' && (x[4].result.ok || known(named(x), x[4].result))).length >= 8 && flown.filter((x) => x[3] === 'late' && x[4].result.stars === 3).length <= 2, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
   // on a phone: no rudder in the air, on the ground nobody steers for the first two seconds. The nose turns to the runway by itself, as the card there says, and all points can be had
-  const phone = [];
-  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 23]) {
+  async function flyPhone(rw, side, kt) {
     const land = landPilot(end(`LTFO ${rw}`), { feet: false }), crs = end(`LTFO ${rw}`).course * 180 / Math.PI, off = (f) => Math.abs(((f.heading - crs + 540) % 360) - 180); let t0 = null, crab = 0, after = null;
     const r = await flyMission('tr-rize-ruzgar', { world, touch: true, params: { ...missionById('tr-rize-ruzgar').params, rw, side, kt }, secs: 400, pilot(f, inp, rt, t) { land(f, inp, rt, t); if (t0 == null && f.onGround) { t0 = t; crab = off(f); } if (t0 != null && t - t0 < 2) inp.yaw = 0; if (after == null && t0 != null && t - t0 >= 2) after = off(f); } });
-    phone.push({ rw, side, kt, r, crab, after });
+    return { rw, side, kt, r, crab, after };
   }
+  const phone = [];
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 23]) phone.push(await flyPhone(rw, side, kt));
   check('Rize-Artvin on a phone: the wheels turn the nose to the runway', phone.every((p) => p.r.result.ok && p.crab > 3 && p.crab - p.after > 1), phone.map((p) => `${p.crab.toFixed(1)}° → ${p.after?.toFixed(1)}°`).join(' | '));
   check('Rize-Artvin on a phone: 3★ without the rudder, no row for it (known: 24 left 23 kt, 2★)', phone.every((p) => (p.r.result.stars === 3 || known(named([p.rw, p.side, p.kt, 'phone']), p.r.result)) && !p.r.rows?.some((x) => /Yengeç/.test(x[0]))), phone.map((p) => `${p.r.result.stars}★ ${p.r.result.score}`).join(' | '));
   { const sum = (o) => Object.values(o).reduce((a, v) => a + v, 0), m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: the same highest score on a phone', sum(m.score.xw) === sum(m.score.xwTouch) && /kendisi/.test(m.touchBrief) && m.touchBrief.length <= 230 && !/\{/.test(m.touchBrief), `${m.touchBrief.length} characters`); }
   const m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: time enough', flown.every((x) => !x[4].result.ok || x[4].result.time * 1.4 < m.limit), `${Math.max(...flown.map((x) => x[4].result.time))} s of ${m.limit}`);
+
+  // Repeat with just the optional tyre curve. The score uses the approach and first contact,
+  // before the tyre impulse can change the roll. 472 ft/min at 4.2 m earns 1947, short of 1950.
+  // 12° is an experimental peak slip angle. Include a hard landing outside the daily variations.
+  // For the full 12–23 kt comparison run: node tests/missions-tr-rota.test.mjs rize --sweep
+  const a320 = (await import('../src/aircraft/a320neo/spec.js')).default, gear = a320.gear;
+  const recovered = { '24 left 23 kt good': 1947, '24 left 23 kt late': 1569, '06 left 14 kt late': 2094 };
+  const sameResult = (a, b) => ['ok', 'reason', 'stars', 'score'].every((k) => a.result[k] === b.result[k]);
+  const saved = [], changed = [], extra = [], sweep = process.argv.includes('--sweep');
+  const beforeResults = [], afterResults = [], strike = (r) => /Motor yere çarptı/.test(r.reason);
+  function compare(name, before, after) {
+    beforeResults.push(before.result);
+    afterResults.push(after.result);
+    const fields = ['runway', 'cl', 'side', 'tdz', 'bank', 'crab', 'fpm'];
+    if (before.seen !== after.seen || fields.some((k) => before.card?.[k] !== after.card?.[k])) changed.push(`${name} approach or touchdown`);
+  }
+  const run = async (rw, side, kt, who) => who === 'phone' ? (await flyPhone(rw, side, kt)).r : flyHands(rw, side, kt, who);
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (let kt = 12; kt <= 23; kt++) for (const who of ['good', 'late', 'phone']) {
+    if ((who === 'phone' ? [14, 23] : [14, 17, 23]).includes(kt)) continue;
+    const hard = rw === '24' && side === -1 && kt === 21 && who === 'late';
+    if (sweep || hard) extra.push({ rw, side, kt, who, hard, before: await run(rw, side, kt, who) });
+  }
+  try {
+    a320.gear = { ...gear, peakSlipDeg: 12 };
+    for (const flight of flown) {
+      const [rw, side, kt, who, before] = flight, name = named(flight);
+      const after = await flyHands(rw, side, kt, who);
+      compare(name, before, after);
+      if (name in recovered) {
+        const stars = m.stars.filter((threshold) => recovered[name] >= threshold).length;
+        if (after.result.ok && after.card?.onRunway && after.result.score === recovered[name] && after.result.stars === stars) saved.push(text([rw, side, kt, who, after]));
+        else changed.push(text([rw, side, kt, who, after]));
+      } else if (!sameResult(before, after)) changed.push(text([rw, side, kt, who, after]));
+    }
+    for (const { rw, side, kt, r } of phone) {
+      const p = await flyPhone(rw, side, kt), name = named([rw, side, kt, 'phone']);
+      compare(name, r, p.r);
+      if (!sameResult(r, p.r) || !p.r.result.ok || !(p.crab > 3 && p.after != null && p.crab - p.after > 1) ||
+          p.r.rows.some((x) => /Yengeç/.test(x[0]))) changed.push(name);
+    }
+    for (const { rw, side, kt, who, hard, before } of extra) {
+      const after = await run(rw, side, kt, who), name = named([rw, side, kt, who]);
+      compare(name, before, after);
+      const ok = hard ? !after.result.ok && after.card?.fpm === 643 && /İniş çok sert/.test(after.result.reason)
+        : strike(before.result) ? after.result.ok && after.card?.onRunway : sameResult(before, after);
+      if (!ok) changed.push(`${name}: ${after.result.reason || after.result.score}`);
+    }
+  } finally { a320.gear = gear; }
+  const summary = (results) => `${results.filter((r) => r.ok).length} landed, ${results.filter(strike).length} engine strikes`;
+  check('Rize-Artvin, 12° tyre peak: all three known engine strikes prevented', saved.length === 3, saved.join(' | '));
+  check(`Rize-Artvin, 12° tyre peak: ${afterResults.length} approaches preserve touchdown and phone steering, no engine strikes, 643 ft/min still fails`,
+    afterResults.length === (sweep ? 144 : 33) && !afterResults.some(strike) && !changed.length,
+    [`${summary(beforeResults)} → ${summary(afterResults)}`, ...changed].join(' | '));
 });
 
 // 38 · Erzurum in the snow, 1 757 m up
