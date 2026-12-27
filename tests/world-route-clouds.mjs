@@ -28,11 +28,14 @@ try {
     scene.background = new THREE.Color(0x16496e);
     const point = { lat:36.59, lon:29.12, headingDeg:0, altitudeM:10668 };
     const clouds = createRouteClouds(renderer,scene);
-    function draw(frames=1) {
+    function update() {
       const y = point.altitudeM;
       camera.position.set(39,y+105,105);
       camera.lookAt(0,y+6,-17);
-      for (let i=0; i<frames; i++) clouds.update(point,.1,camera);
+      clouds.update(point,.1,camera);
+    }
+    function draw() {
+      update();
       renderer.render(scene,camera);
       const pixels = new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -43,7 +46,12 @@ try {
       for (let i=0; i<a.length; i+=4) delta += Math.abs(a[i]-b[i]);
       return delta/(w*h);
     }
-    const first = draw(30), repeat = difference(first,draw());
+    for (let i=0; i<180 && !scene.children[0].visible; i++) {
+      update();
+      await new Promise(requestAnimationFrame);
+    }
+    for (let i=0; i<5; i++) update();
+    const first = draw(), repeat = difference(first,draw());
     point.lat += .000036; // about four metres at cruise
     const moved = difference(first,draw());
     point.lat = 36.59;

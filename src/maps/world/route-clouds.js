@@ -8,27 +8,27 @@ const SIZE = 96, SEEDS = 820;
 const MAX_RAYS = 864 * 486;
 
 // Distance to scattered centres, truncated in clear air. Splat each ball through the tile
-// boundaries instead of searching the neighbourhood of every voxel. Build a few per update.
+// boundaries instead of searching the neighbourhood of every voxel. Prepare between frames.
 function billows() {
-  const data = new Uint8Array(SIZE ** 3);
-  const texture = new THREE.Data3DTexture(data, SIZE, SIZE, SIZE);
+  const texture = new THREE.Data3DTexture(null, SIZE, SIZE, SIZE);
   texture.format = THREE.RedFormat;
   texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  let seed = 3587, count = 0;
+  let seed = 3587, count = 0, timer = null;
   function coordinate() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed * SIZE / 4294967296;
   }
   function ball(cx, cy, cz) {
-    const r = 14;
+    const r = 14, data = texture.image.data;
     for (let z = Math.ceil(cz-r); z < cz+r; z++) {
       const layer = (z+SIZE) % SIZE * SIZE;
       for (let y = Math.ceil(cy-r); y < cy+r; y++) {
         const row = (layer + (y+SIZE) % SIZE) * SIZE;
         const d2 = (y-cy)**2 + (z-cz)**2;
         if (d2 >= r*r) continue;
-        for (let x = Math.ceil(cx-r); x < cx+r; x++) {
+        const span = Math.sqrt(r*r-d2);
+        for (let x = Math.ceil(cx-span); x < cx+span; x++) {
           const i = row + (x+SIZE) % SIZE;
           const v = 255 - Math.sqrt(d2 + (x-cx)**2) * (255/r);
           if (v > data[i]) data[i] = v;
@@ -36,12 +36,24 @@ function billows() {
       }
     }
   }
-  return { texture, ready() {
-    if (count === SEEDS) return true;
-    const end = Math.min(count + 48, SEEDS);
+  function fill() {
+    texture.image.data ??= new Uint8Array(SIZE ** 3);
+    const end = Math.min(count + 24, SEEDS);
     for (; count < end; count++) ball(coordinate(),coordinate(),coordinate());
-    if (count === SEEDS) texture.needsUpdate = true;
-    return count === SEEDS;
+    if (count < SEEDS) timer = setTimeout(fill,0);
+    else {
+      timer = null;
+      texture.needsUpdate = true;
+    }
+  }
+  function pause() {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  }
+  return { texture, pause, ready() {
+    if (count === SEEDS) return true;
+    if (timer === null) timer = setTimeout(fill,0);
+    return false;
   } };
 }
 
@@ -242,7 +254,9 @@ export function createRouteClouds(renderer, scene) {
   let reduced, disposed = false;
   function update(point, dt, camera) {
     mesh.visible = false;
-    if (disposed || camera.position.y <= BASE || !noise.ready()) return;
+    if (disposed) return;
+    if (camera.position.y <= BASE) { noise.pause(); return; }
+    if (!noise.ready()) return;
     surfaceAxes(point,axes);
     origin.setFromMatrix3Column(axes,1).multiplyScalar(ROUTE_RADIUS_M / PERIOD);
     origin.set(origin.x%1,origin.y%1,origin.z%1);
@@ -269,6 +283,7 @@ export function createRouteClouds(renderer, scene) {
     disposed = true;
     mesh.visible = false;
     scene.remove(mesh);
+    noise.pause();
     reduced?.dispose();
     mesh.geometry.dispose();
     material.dispose();
