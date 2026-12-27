@@ -169,31 +169,61 @@ def flag(part, at):
         fill(part, edge(*a), edge(*b), WHITE, True)
 
 
+SILVER = 'c4c9cd'
+
+
 def tulip(m, d, side, panels):
-    # Silver stem and petals below the aft cabin. Follow the moving cargo
-    # panels over their exact widths, staying below the fourth passenger door.
-    for outline in [
-        [(40.1, 2.96, 2.96), (45, 3.19, 3.34), (47.2, 3.35, 3.64),
-         (50, 3.61, 3.99), (52.8, 3.96, 4.31), (56.4, 4.96, 4.96)],
-        [(43, 3.29, 3.29), (47, 3.69, 3.92), (49.9, 4.11, 4.69),
-         (51.8, 4.46, 4.82), (53.55, 4.78, 4.78)],
-        [(50.3, 4.82, 4.82), (51.8, 4.91, 5.17), (53.35, 4.96, 5.42), (54.07, 5.54, 5.54)],
-    ]:
-        first, last = outline[0][0], outline[-1][0]
-        zs = set(steps(first, last, 15 if m.lod else 36))
-        moving = [(l, r, p) for l, r, p in panels if first < (l+r)/2 < last
-                  and interp(outline, (l+r)/2)[0] < p.pivot.y]
-        zs.update(s for l, r, _ in moving for s in (l, r) if first < s < last)
-        zs = sorted(zs)
-        for a, b in zip(zs, zs[1:]):
-            part = next((p for l, r, p in moving if l <= a and b <= r), m.skin)
-            def row(z):
-                lo, hi = interp(outline, z)
-                return [side(d, z, y, .014) for y in steps(hi, lo, 4)]
-            if a == first or b == last:
-                fill(part, row(a)[::4], row(b)[::4], 'b5bec9', d < 0)
-            else:
-                part.patch([row(a), row(b)], 'b5bec9', reverse=d < 0)
+    """Aft flower in side elevation. Two white channels open out of a common cup."""
+    def point(z, y):
+        return side(d, z, y, .009)
+
+    # The stem curls back towards the crown ahead of door 3, then passes
+    # under its sill. Sample both edges together through the vertical tangent.
+    n = 12 if m.lod else 32
+    tip = (41.46, 7.84)
+    outer = bezier(tip, (38.5, 7.76), (38.33, 4.16), (45.2, 5.02), n)
+    inner = bezier(tip, (39.21, 7.53), (38.88, 4.47), (45.2, 5.16), n)
+    rows = [[point(*b), point(*a)] for a, b in zip(outer, inner)]
+    fill(m.skin, rows[0], rows[1], SILVER, d < 0)
+    m.skin.patch(rows[1:], SILVER, reverse=d < 0)
+
+    # Station, lower and upper edge. Split the cup only where each
+    # white slit starts. The three tips rise clear of the cabin windows.
+    profiles = [
+        [(45.2, 5.02, 5.16), (45.26, 5.01, 5.76), (45.48, 4.96, 6.06), (46.16, 4.88, 6.43)],
+        [(46.16, 4.88, 5.64), (46.7, 4.84, 5.7), (47.15, 4.84, 5.76)],
+        [(46.16, 5.64, 6.43), (46.7, 6.08, 6.66), (47.15, 6.32, 6.84),
+         (48.6, 7.01, 7.4), (49.8, 7.61, 7.9), (50.54, 8.31, 8.31)],
+        [(47.15, 4.84, 5.29), (48.6, 5.01, 5.42), (50, 5.55, 6.1),
+         (51.5, 6.73, 7.32), (52.6, 7.69, 7.69)],
+        [(47.15, 5.29, 5.76), (48.6, 5.62, 6.59), (50, 6.54, 7.2),
+         (50.85, 7.31, 7.73), (51.56, 8.32, 8.32)],
+    ]
+    for profile in profiles:
+        zs = {z for z, *_ in profile}
+        for a, b, _ in panels:
+            zs.update(z for z in (a, b) if profile[0][0] < z < profile[-1][0])
+        knots = sorted(zs)
+        for start, end in zip(knots, knots[1:]):
+            count = 1+int((end-start)/(.42 if m.lod else .19))
+            samples = [(z, *interp(profile, z)) for z in steps(start, end, count)]
+            panel = next((p for a, b, p in panels if a <= start and end <= b), None)
+            for a, b in zip(samples, samples[1:]):
+                # Split at the moving hold's hinge as well as its jambs.
+                def edge(row, moving):
+                    z, lo, hi = row
+                    if panel:
+                        if moving:
+                            hi = min(hi, panel.pivot.y)
+                        else:
+                            lo = max(lo, panel.pivot.y)
+                    return [point(z, y) for y in steps(hi, min(lo, hi), 2 if m.lod else 6)]
+                for part in ([m.skin, panel] if panel else [m.skin]):
+                    left, right = [edge(row, part is panel) for row in (a, b)]
+                    if left[0] == left[-1] and right[0] == right[-1]:
+                        continue
+                    for i in range(len(left)-1):
+                        fill(part, left[i:i+2], right[i:i+2], SILVER, d < 0)
 
 
 def fuselage(m, d, side, panels):

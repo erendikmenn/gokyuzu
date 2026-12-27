@@ -160,6 +160,10 @@ def opening(m, d, key, s, h, w, height, cargo):
         m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5', reverse=not reverse)
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
+        if paint.THY:
+            # Silver recessed latch surrounds on the hold doors.
+            panel.patch([[side(d, s+u, h+v, .022) for v in (1.045, .895)]
+                         for u in (-.21, .21)], 'b5bec9', reverse=d < 0)
         # Sill rollers and a ribbed inner liner are visible when the hold opens.
         for z in steps(s-w*.42, s+w*.42, 6):
             m.skin.tube(side(d, z, h+.044, -.52), side(d, z, h+.044, -.086), .036, STEEL)
@@ -196,7 +200,9 @@ def opening(m, d, key, s, h, w, height, cargo):
 
 
 def pane(part, d, s, y, w, height, n):
+    clearance = .009 if paint.THY and 39 < s < 53 else 0
     def curve(k, lift):
+        lift += clearance
         def round_rect(t):
             return t/(abs(t)+.001)**.33
         return [side(d, s+w*k*round_rect(cos(a)), y+height*k*round_rect(sin(a)), lift) for a in angles(n)]
@@ -208,7 +214,7 @@ def pane(part, d, s, y, w, height, n):
         part.patch([curve(1.17, .008), bezel], STEEL, True, reverse=d < 0)
         part.patch([bezel, rim], DARK, True, reverse=d < 0)
     center = len(part.verts)
-    part.verts.extend([side(d, s, y, .018), *rim])
+    part.verts.extend([side(d, s, y, .018+clearance), *rim])
     part.colors.extend([INK]*(n+1))
     for i in range(n):
         face = (center, center+1+i, center+1+(i+1) % n)
