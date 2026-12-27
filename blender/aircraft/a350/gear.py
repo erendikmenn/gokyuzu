@@ -8,9 +8,12 @@ from hull import BELLY, section
 RUBBER, TREAD, GROOVE = '292a2e', '39393a', '101014'
 
 
+RIM, DISC, CARBON = 'e1dfd8', '998e7d', '393632'
+
+
 def tires(m, parent, key, x, y, z, pair, width):
     axle = m.part('wheel_'+key, (x, y, z), parent, 'satin')
-    n = 12 if m.lod else 32
+    n = 12 if m.lod else 28
     # The casing bulges past the bead and rolls into a slightly crowned tread.
     # A shaded V saves one entire ring at the bottom of each channel.
     shoulder = [(-.95, .55), (-1, .755), (-.932, .898), (-.76, .982)]
@@ -25,26 +28,56 @@ def tires(m, parent, key, x, y, z, pair, width):
     for d, _ in SIDES:
         cx = x+d*pair/2
 
-        def turn(profile, color):
-            axle.patch([[(cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)) for t in angles(n)]
-                        for a, r in profile], color, True, reverse=d > 0)
-        start = len(axle.colors)
-        turn(tread, RUBBER)
-        for i, (_, radius) in enumerate(tread):
-            if radius > .94:
-                color = TREAD if radius >= .98 else GROOVE
-                axle.colors[start+i*n:start+(i+1)*n] = [color]*n
-        turn([(-1, .57), (.92, .57), (1, .54), (1, .49), (.82, .46), (.82, .01)], GREY)
+        # Axial offsets in half-widths, radii in tyre radii. Positive faces
+        # away from the truck on both sides of each axle.
+        def point(a, r, t):
+            return cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)
+
+        def turn(profile, color, segments=n, part=axle):
+            start = len(part.colors)
+            part.patch([[point(a, r, t) for t in angles(segments)] for a, r in profile],
+                       color if isinstance(color, str) else color[0], True, reverse=d > 0)
+            if not isinstance(color, str):
+                assert len(color) == len(profile)
+                part.colors[start:] = [c for c in color for _ in range(segments)]
+
+        turn(tread, [RUBBER if r < .94 else TREAD if r >= .98 else GROOVE for _, r in tread])
         if m.lod:
+            turn([(-.95, .55), (.95, .55), (.91, .015)], GREY)
             continue
-        turn([(.88, .29), (.94, .25), (1.1, .2), (1.11, .025)], STEEL)
-        turn([(.82, .47), (.84, .44), (.85, .33)], SEAM)
-        for t in angles(12):
-            for r, color, w in [(.38, BLACK, .046), (.235, GREY, .017)]:
-                h, s = y+r*y*cos(t), z+r*y*sin(t)
-                axle.tube((cx+d*.41*width, h, s), (cx+d*(.44 if r > .3 else .5)*width, h, s), w*y, color, 6)
-        turn([(1, .65), (1.018, .66), (1, .67)], DARK)
-        axle.tube((cx-d*width*.55, y, z), (cx-d*width*.43, y, z), y*.44, DARK, 20)
+        main = key != 'nose'
+        # Return lip and recessed wheel web. Back plate closes the inboard
+        # side of the unbraked nose wheel as well as the main brake cavity.
+        turn([(-.82, .13), (-.95, .55), (.95, .55), (.985, .5), (.76, .432)],
+             [SEAM, STEEL, RIM, WHITE, RIM])
+        turn([(.76, .432), (.75, .284), (.88, .257)], [DARK, BLACK, RIM], 24)
+        # Recessed hex sockets around the dark tie-bolt circle.
+        for t in angles(24 if main else 12):
+            h, s = .376*cos(t), .376*sin(t)
+            axle.patch([[(cx+d*.395*width, y+y*(h+w*cos(u)), z+y*(s+w*sin(u)))
+                         for u in angles(6)] for w in (.034, .016)], GREY, True, reverse=d > 0)
+        # Brake cooling fan guard stays on the axle, clear of the spinning rim.
+        turn([(.88, .257), (.92, .236), (.92, .135), (.98, .12), (.98, .046), (1.04, .032)],
+             [RIM, STEEL, STEEL, RIM, RIM, DARK], 20, parent)
+        parent.tube(point(1, 0, 0), point(1.07, 0, 0), .033*y, STEEL, 8)
+        if not main:
+            continue
+        turn([(.931, .234), (.931, .134)], BLACK, 20, parent)
+        turn([(.94, .194), (.94, .187)], STEEL, 20, parent)
+        for t in angles(20):
+            parent.patch([[point(.945, r, u) for u in (t, t+.034)] for r in (.235, .13)],
+                         STEEL, reverse=d > 0)
+        parent.patch([[point(.99, r, t) for t in (.35, .69)] for r in (.116, .067)],
+                     GOLD, reverse=d > 0)
+        # Stack of carbon discs and steel separators inside the brake shield.
+        stack = [(-1.51, .195), (-1.45, .357)]
+        colors = [SEAM, STEEL]
+        for i in range(3):
+            a = -1.42+.155*i
+            stack.extend([(a, .424), (a+.046, .424), (a+.078, .384)])
+            colors.extend([DISC, DISC, CARBON])
+        stack.append((-.925, .46))
+        turn(stack, colors+[DARK], 16, parent)
 
 
 def nose_fittings(upper, z):

@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
 from mesh import G, Model, SIDES
+from mathutils.bvhtree import BVHTree
 import gear
 
 
@@ -15,7 +16,10 @@ def check_tires():
         m = Model(lod)
         gear.build(m)
         parts = {p.name: p for p in m.parts}
-        assert len(parts) == 1 if lod else sum(k.startswith('wheel_') for k in parts) == 5
+        if lod:
+            assert len(parts) == 1
+        else:
+            assert sum(k.startswith('wheel_') for k in parts) == 5
         count = 0
         for d in (0, -1, 1):
             key = 'nose' if not d else 'main_'+('R' if d > 0 else 'L')
@@ -29,7 +33,8 @@ def check_tires():
                 if not lod:
                     assert wheel.parent is parts['truck_'+key]
                     assert abs(wheel.pivot.y-radius) < 1e-5
-                    assert abs((parts['contact_'+tag].pivot-wheel.pivot).length-radius) < 1e-5
+                    delta = wheel.pivot-parts['contact_'+tag].pivot
+                    assert hypot(delta.x, delta.z) < 1e-5 and abs(delta.y-radius) < 1e-5
                 for sign, _ in SIDES:
                     cx = x+sign*pair/2
                     tread = [(a, b, hypot(b-radius, c-z), col)
@@ -44,5 +49,25 @@ def check_tires():
         assert count == 10
 
 
+def check_brakes():
+    m = Model()
+    gear.build(m)
+    for part in m.parts:
+        if not part.name.startswith('truck_main'):
+            assert gear.DISC not in part.colors
+            continue
+        tree = BVHTree.FromPolygons(part.verts, part.faces)
+        for d, _ in SIDES:
+            for end in (-1, 1):
+                z = part.pivot.z+end*G.axleSpacing/2
+                cx = part.pivot.x+d*G.mainPair/2
+                # Each separator must be exposed at the top of the stack.
+                for a in (-1.397, -1.242, -1.087):
+                    x = cx+d*a*.53/2
+                    hit, normal, index, _ = tree.ray_cast((x, 1.6, z), (0, -1, 0))
+                    assert hit and normal.y > .9 and part.colors[part.faces[index][0]] == gear.DISC
+
+
 check_tires()
-print('PASS A350 ten tyres, groove depth, ground contacts and wheel parents')
+check_brakes()
+print('PASS A350 ten tyres, groove depth, ground contacts and eight brake stacks')
