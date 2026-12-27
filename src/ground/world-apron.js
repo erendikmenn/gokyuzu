@@ -8,6 +8,24 @@ function quad(name,a,b,width) {
   return {name,geometry:{attributes:{position:{array}},index:{array:[0,1,2,0,2,3]}}};
 }
 
+// Only the 240 m neighbourhood of the lead-in matters to the tug. Clip
+// long segments too: both ends can be outside while the centre crosses it.
+function nearbyPavement(paths,gate,local) {
+  const result=[];
+  for (const path of paths) for (let i=1;i<path.length;i++) {
+    const a=path[i-1], b=path[i], dx=b.x-a.x, dz=b.z-a.z;
+    const length=Math.hypot(dx,dz);
+    if (!(length>0)) continue;
+    const u=dx/length,v=dz/length,x=gate.x-a.x,z=gate.z-a.z;
+    const offset=x*u+z*v, half=Math.sqrt(240**2-(x*v-z*u)**2);
+    const lo=Math.max(0,offset-half), hi=Math.min(length,offset+half);
+    if (!(hi>lo)) continue;
+    const at=d=>local({x:a.x+u*d,z:a.z+v*d});
+    result.push(quad('apt-taxiway',at(lo),at(hi),26));
+  }
+  return result;
+}
+
 export function worldApron(field,airport,group,spec) {
   const gate=field?.gate, nose=-spec.contacts?.find(c=>c.kind==='nose')?.position.z;
   if (!gate || !Number.isFinite(nose) || nose<=0) return null;
@@ -25,6 +43,20 @@ export function worldApron(field,airport,group,spec) {
   // pavement. The live wheel, water and swept-body checks still apply.
   children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
   const cab=gate.label.startsWith('Kapı') ? atStand({...gate,h},nose+9,-15) : null;
-  return {gate,get cab(){ return field.regional ? gate.regionalCab || null : cab; },meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands},
-    ground:{children}};
+  const empty=[];
+  const taxiPaths=()=>gate.regionalTaxi?.() ?? field.taxiPaths?.() ?? empty;
+  // Native airports can finish loading after this adapter was cached. A
+  // streamed slot replacement also invalidates the old pavement snapshot.
+  let source, snapshot;
+  const ground={ get children() {
+    const current=taxiPaths();
+    if (current!==source) {
+      source=current;
+      snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local));
+    }
+    return snapshot;
+  }};
+  return {gate,taxiPaths,ground,
+    get cab(){ return field.regional ? gate.regionalCab || null : cab; },
+    meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
 }

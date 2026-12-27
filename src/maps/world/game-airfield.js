@@ -180,7 +180,7 @@ function mappedSurfaces(plan, utm, field, night) {
   root.name = 'airfield-' + field.icao;
   root.position.set(x, elevation, z);
   const apron = batch(), taxi = batch(), halls = batch();
-  const lamps = [], types = [];
+  const lamps = [], types = [], taxiPaths = [];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
   if (plan.boundary && field.gate?.mapped) {
@@ -204,6 +204,7 @@ function mappedSurfaces(plan, utm, field, night) {
     const path = project(p);
     if (!plan.boundary && path.some(v => v.length() > field.radius - 20)) continue;
     taxi.path(path, 13);
+    taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     let next = 24;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], n = a.distanceTo(b);
@@ -231,7 +232,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, reach,
+    root, centerline, reach, taxiPaths,
     contains(u, v) {
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
     },
@@ -253,7 +254,13 @@ function stationFallback(strip, gate, inStrip, night, runways) {
   const size = strip.children[1].geometry.parameters.height;
   const major = size > 2500, small = size < 1300;
   const span = small ? 34 : major ? 92 : 67;
-  const buildings = batch(), ground = batch(), lights = [], types = [];
+  const buildings = batch(), ground = batch(), lights = [], types = [], taxiPaths = [];
+  function taxiway(path) {
+    ground.path(path, 13);
+    taxiPaths.push(path.map(({ x, y: z }) => ({
+      x: gate.x + c * x - s * z, z: gate.z + s * x + c * z,
+    })));
+  }
   const v = (x, z) => new THREE.Vector2(x, z);
   const box = (x, z, w, d) => [v(x-w, z-d), v(x+w, z-d), v(x+w, z+d), v(x-w, z+d)];
   function lamp(x, z, kind = 3, h = .18) {
@@ -283,7 +290,7 @@ function stationFallback(strip, gate, inStrip, night, runways) {
       if (!clear(x, 73, 22) || !clear(x, 0, 37)) continue;
       const path = [v(0, 73), v(x - side * 23, 73), v(x - side * 7, 80), v(x, 95)];
       if (gate.link) path.push(v(x, 132));
-      ground.path(path, 13);
+      taxiway(path);
       for (let a = 26; a < reach - 22; a += 35) {
         lamp(side * a, 59); lamp(side * a, 87);
       }
@@ -304,13 +311,13 @@ function stationFallback(strip, gate, inStrip, night, runways) {
       }
       const path = [v(0, 43), v(0, 73)];
       if (best) path.push(best);
-      ground.path(path, 13);
+      taxiway(path);
     }
   }
   if (ground.count()) root.add(ground.mesh('regional-apron', 4, night));
   if (buildings.count()) root.add(buildings.mesh('terminals', 6, night));
   if (lights.length) root.add(fixtureMesh(lights, types));
-  return root;
+  return { root, taxiPaths };
 }
 
 function removeTile(detail) {
@@ -327,15 +334,16 @@ function removeTile(detail) {
 // permanent growth while flying away from a distant destination.
 function airportStream(object, utm, field, strip, night) {
   const { gate, x, z, radius, inStrip } = field;
-  const fallback = stationFallback(strip, gate, inStrip, night, field.runways);
+  const { root: fallback, taxiPaths } = stationFallback(strip, gate, inStrip, night, field.runways);
   const slots = new Map();
-  let surveyed = 0, stopped = false;
+  let surveyed = 0, stopped = false, paths = null;
   function clear(slot) {
     const entry = slots.get(slot);
     if (!entry) return;
     if (entry.near) surveyed--;
     if (entry.detail) removeTile(entry.detail);
     slots.delete(slot);
+    paths = null;
     fallback.visible = surveyed === 0;
   }
   function install(t, plan) {
@@ -356,10 +364,19 @@ function airportStream(object, utm, field, strip, night) {
     }
     if (near) surveyed++;
     slots.set(t.slot, { detail, near });
+    paths = null;
     fallback.visible = surveyed === 0;
   }
   return {
     install,
+    // The renderer and tug consume exactly the same resident centre lines.
+    taxiPaths() {
+      if (!paths) {
+        paths = fallback.visible && !stopped ? taxiPaths.slice() : [];
+        for (const { detail } of slots.values()) if (detail) paths.push(...detail.taxiPaths);
+      }
+      return paths;
+    },
     clearRadius() { return surveyed ? 36 : 100; },
     update(d) {
       for (const { detail } of slots.values()) if (detail) {
@@ -367,7 +384,7 @@ function airportStream(object, utm, field, strip, night) {
         if (detail.centerline) detail.centerline.visible = d < 4500;
       }
     },
-    dispose() { stopped = true; for (const slot of slots.keys()) clear(slot); },
+    dispose() { stopped = true; paths = null; for (const slot of slots.keys()) clear(slot); },
   };
 }
 
@@ -429,6 +446,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     { x, z, elevation, icao, inStrip, gate, radius, runways }, strips[0], nightK) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
+    taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
     install(t, data) { stream?.install(t, data); },
     excludes(u, v) {
       if (stream && (u - gate.x) ** 2 + (v - gate.z) ** 2 < stream.clearRadius() ** 2) return true;
