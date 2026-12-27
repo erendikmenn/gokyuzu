@@ -36,7 +36,6 @@ function bindWing(find, id, side) {
   const outer = control(find('ctl_aileron_' + id)), inner = control(find('ctl_flaperon_' + id));
   const elevator = control(find('ctl_elevator_' + id));
   const beam = [1, 2, 3, 4].map((i) => find('flex_' + id + '_' + i));
-  const tracks = ['5_9', '8_1', '13_27', '20_27', '26_66'].map((k) => find('track_' + id + '_' + k));
   const engine = side < 0 ? 0 : 1;
   const fan = find('fan_' + (engine + 1)), sleeve = find('reverser_' + (engine + 1));
   const closed = sleeve.position.z;
@@ -49,7 +48,6 @@ function bindWing(find, id, side) {
     inner(20 * f - roll * 21);
     outer(7 * f - roll * 25);
     elevator(-26 * (v.elevator || 0) - 5 * (v.trim || 0));
-    for (let i = 0; i < tracks.length; i++) tracks[i].rotation.x = (i < 3 ? 18 : 9) * f * D;
     for (let i = 0; i < spoilers.length; i++) {
       const brake = i > 0 && i < 7 ? (v.speedbrake || 0) * .74 : 0;
       const mix = i >= 3 ? Math.max(roll, 0) * .62 : 0;
@@ -91,7 +89,7 @@ export function createRig(scene) {
   scene.traverse((o) => {
     nodes.set(o.name, o);
     if (o.name.startsWith('door_')) doors.push(bindDoor(o));
-    if (/^(door_|gear_|truck_|oleo_|brace_|wheel_|ctl_|flex_|track_|fan_|reverser_)/.test(o.name)) moving.add(o);
+    if (/^(door_|gear_|truck_|oleo_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
   });
   const find = (name) => {
     const node = nodes.get(name);
