@@ -147,8 +147,14 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   function runRoute() {
     const rising = state.phase === 'climb', level = state.phase === 'cruise';
     const duration = rising ? climb.durationS : level ? climb.cruiseM / SPEED_MPS : arrival.durationS;
-    const end = start + duration * HZ;
-    const t = clock >= end ? duration : (clock - start) / HZ;
+    // Put final entry on the fixed-step grid. Absorb at most half a tick
+    // over the whole descent instead of losing part of a frame at handoff.
+    let end = start + duration * HZ, t = (clock - start) / HZ;
+    if (state.phase === 'descent') {
+      end = Math.round(end);
+      t = duration * ((clock - start) / (end - start));
+    }
+    if (clock >= end) t = duration;
     const p = rising ? climb.sample(t) : level ? climb.cruise(t * SPEED_MPS) : descent(t);
     state.point = p;
     state.strip = rising ? departure.strip : level ? null : destination;

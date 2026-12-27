@@ -61,7 +61,8 @@ function fly(fields, mode = 'full', short = false) {
       assert.equal(p.altitudeM, 10668);
       assert.ok(Math.abs(wrap180(p.headingDeg - greatCircle(p, fields[1].runways[0].a).at(0).headingDeg)) < 1e-6);
     }
-    const dt = physical ? 1 / 60 : 1;
+    const nearFinal = phase === 'descent' && remainingM < 3500;
+    const dt = physical || nearFinal ? 1 / 60 : 1;
     const moved = f.step(dt), next = f.point;
     assert.ok(moved >= 0 && moved <= dt * 241, moved);
     assert.ok(f.remainingM <= remainingM && f.remainingM >= 0);
@@ -71,7 +72,8 @@ function fly(fields, mode = 'full', short = false) {
     assert.ok(Math.abs(next.pitchRad - p.pitchRad) < .2 * dt + .002);
     assert.ok(Math.abs(next.bankRad - p.bankRad) < .09 * dt + .002);
     assert.ok(Math.abs(wrap180(next.headingDeg - p.headingDeg)) < 3 * dt + .1);
-    if (phase === 'climb' || phase === 'descent' || phase === 'cruise') assert.ok(moved > 65);
+    if (phase === 'climb' || phase === 'descent' || phase === 'cruise') assert.ok(moved > 65 * dt);
+    if (nearFinal) assert.ok(Math.abs(moved - p.speedMps * dt) < .001, 'partial frame at final handoff');
     metres += moved;
   }
   const expected = mode === 'arrival' ? ['descent', 'final'] :
