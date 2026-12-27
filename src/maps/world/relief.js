@@ -1,10 +1,11 @@
 // Copernicus WorldDEM-90 visual relief. One 1-degree tile spans the whole near flight.
 // Keep height data separate: it is never queried by the flight model.
 import * as THREE from 'three';
+import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
 import { surfaceURL } from './surface-layer.js';
 
-export const reliefVertex = `
+export const reliefVertex = geoGLSL + `
   varying vec3 vWorld;
   uniform highp sampler2DArray uHeights;
   uniform vec3 uRelief[9];
@@ -12,17 +13,14 @@ export const reliefVertex = `
   uniform float uHeadroom;
   void main() {
     vec3 p = position;
-    // Denser grid under the camera. Edges taper towards distant terrain.
-    p.xz *= .069 + .931*pow(abs(p.xz)/95000.,vec2(2.));
-    vec2 ll = radians(uWorldAnchor.zw);
-    vec2 off = p.xz*vec2(1.,-1.)/6371008.8;
-    float r = max(1.e-8,length(off));
-    vec2 dir = off/r;
-    float c = cos(ll.y), s = sin(ll.y), u = sin(r), v = cos(r);
-    float phi = asin(clamp(s*v+c*u*dir.y,-1.,1.));
-    float lambda = ll.x+atan(u*dir.x,c*v-s*u*dir.y);
-    vec2 uv = vec2(mod(degrees(lambda)+180.,360.),clamp(90.-degrees(phi),0.,179.99997));
-    vec2 cell = floor(uv);
+    vec2 shift = uGeoPhase;
+    if (uGeoBasis.x < .34) shift.x = 0.;
+    vec2 q = p.xz*(144./95000.)-shift;
+    vec2 outer = max(vec2(0.),(abs(q)-76.)/68.);
+    vec2 scale = vec2(max(.34,uGeoBasis.x),1.);
+    p.xz = q*46.3312834*scale + sign(q)*outer*outer*outer*88400.;
+    vec2 uv = relativeUV(p.xz);
+    vec2 cell = wrapCell(uGeoWhole+floor(uv),1.);
     int layer = int(mod(cell.x,3.))+3*int(mod(cell.y,3.));
     vec3 rec = uRelief[layer];
     if (rec.z > .0 && all(equal(rec.xy,cell))) {

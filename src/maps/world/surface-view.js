@@ -32,27 +32,22 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       // Local affine bases are the geodetic corners of the two original 4096 m surveys.
       vec2 surveyUV(vec2 ll) {
         bool south = uLagoonOrigin.y > 490000.;
-        vec2 at = south ? vec2(29.09506834,36.56697020) : vec2(29.09706598,36.64077179);
+        vec2 at = south ? vec2(.09506834,.43302980) : vec2(.09706598,.35922821);
         mat2 grid = south ? mat2(.04574497,-.000813,-.00099609,-.03690117)
                           : mat2(.04578851,-.000815,-.00099973,-.03690067);
-        return inverse(grid)*(ll-at);
+        return inverse(grid)*((ll-at)*vec2(1.,-1.));
       }
       void main() {
         vec2 offset = vWorld.xz - uWorldAnchor.xy;
-        // Tangent plane to a sphere. Use the forward geodesic at poles, not 1/cos(latitude).
-        vec2 ll = radians(uWorldAnchor.zw);
-        vec2 stepEN = offset * vec2(1.,-1.) / 6371008.8;
-        float r = max(length(stepEN), 1.e-8);
-        vec2 dir = stepEN / r;
-        float c = cos(ll.y), s = sin(ll.y), u = sin(r), v = cos(r);
-        float phi = asin(clamp(s*v+c*u*dir.y,-1.,1.));
-        float lambda = ll.x+atan(u*dir.x,c*v-s*u*dir.y);
-        vec2 uv = vec2(mod(degrees(lambda)+180.,360.),clamp(90.-degrees(phi),0.,179.99997));
-        vec3 rgb = texture2D(uEarth, vec2(uv.x/360.,1.-uv.y/180.)).rgb;
+        vec2 uv = relativeUV(offset);
+        vec2 world = uv+uGeoWhole;
+        vec3 rgb = texture2D(uEarth,vec2(world.x/360.,1.-world.y/180.)).rgb;
         rgb = mix(vec3(.018,.074,.125),rgb*.55,smoothstep(.0,.1,length(rgb)));
         float dist = length(cameraPosition-vWorld);
         rgb = terrainColor(rgb,uv,dist);
-        vec2 site = surveyUV(vec2(degrees(lambda),degrees(phi)));
+        // The selected surveys fit in a single degree. Adding and subtracting
+        // whole degrees here reintroduces metre-scale jitter on Metal.
+        vec2 site = surveyUV(uv);
         vec2 edge = min(site,1.-site);
         float near = smoothstep(.0,.09,min(edge.x,edge.y))*uLagoonBlend;
         vec2 dx = dFdx(site), dy = dFdy(site);
@@ -85,7 +80,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       inset.update({x:0,z:0,y:0},dt);
       inRegion = false;
     }
-    stream.update(point, dt);
+    stream.update(point, dt, 0, 0, null, origin || point);
     if (mountain) mountain.update(point,dt);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.

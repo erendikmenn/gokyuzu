@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { geoGLSL, geoParts } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
 
 // The optional local preview serves only this fixed path. Source builds use same-origin tiles.
@@ -8,22 +9,18 @@ const endpoint = () => {
     ? 'http://127.0.0.1:5860' : '';
 };
 export const surfaceURL = name => endpoint() + '/surface/' + name;
-export const surfaceShader = `
+export const surfaceShader = geoGLSL + `
 uniform highp sampler2DArray uWorldImages;
 uniform vec3 uWorldCells[27];
 uniform vec4 uWorldAnchor;
 uniform vec4 uWorldAxes;
 vec2 geoAt(vec2 xz) {
   vec2 off = xz - uWorldAnchor.xy;
-  vec2 g = uWorldAnchor.zw + vec2(dot(off, uWorldAxes.xy), dot(off, uWorldAxes.zw));
-  if (abs(g.y) > 90.) {
-    g.x += 180.;
-    g.y = sign(g.y)*(180.-abs(g.y));
-  }
-  return vec2(mod(g.x+180.,360.),clamp(90.-g.y,0.,179.99997));
+  return uGeoLocal + vec2(dot(off, uWorldAxes.xy), -dot(off, uWorldAxes.zw));
 }
 vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
-  vec2 tile = floor(uv);
+  float n = start==0 ? 1. : start==9 ? 4. : 20.;
+  vec2 tile = wrapCell(uGeoWhole*n + floor(uv), n);
   int i = start + int(mod(tile.x,3.)) + 3 * int(mod(tile.y,3.));
   vec3 rec = uWorldCells[i];
   if (weight <= 0. || rec.z <= 0. || any(notEqual(rec.xy, tile))) return rgb;
@@ -56,6 +53,11 @@ export function createSurfaceLayer(renderer, shared) {
   renderer.initTexture(maps);
   const cells = Array.from({length:27},()=>new THREE.Vector3(-1,-1,0));
   const anchor = new THREE.Vector4(), axes = new THREE.Vector4();
+  const [whole, local, basis, phase] = Array.from({length:4},()=>new THREE.Vector2());
+  shared.uGeoWhole = { value:whole };
+  shared.uGeoLocal = { value:local };
+  shared.uGeoBasis = { value:basis };
+  shared.uGeoPhase = { value:phase };
   shared.uWorldImages = { value:maps };
   shared.uWorldCells = { value:cells };
   shared.uWorldAnchor = { value:anchor };
@@ -80,7 +82,8 @@ export function createSurfaceLayer(renderer, shared) {
     for (const cell of cells) if (cell.x >= 0 && cell.z < 1) cell.z = Math.min(1,cell.z+dt*1.85);
   });
   let age=1, lastLon, lastLat;
-  function update(p, dt, x=0, z=0, projection=null) {
+  function update(p, dt, x=0, z=0, projection=null, origin=p) {
+    geoParts(origin, whole, local, basis, phase);
     age += dt;
     anchor.set(x,z,p.lon,p.lat);
     if (projection) axes.copy(projection);
