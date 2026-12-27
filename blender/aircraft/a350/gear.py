@@ -1,7 +1,8 @@
 """Twin NLG, two four-wheel MLG trucks. Pivot hierarchy is also the animation rig."""
 from math import cos, sin, sqrt
 from mathutils import Vector as V
-from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, angles, steps
+import paint
+from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, WHITE, angles, steps
 from hull import BELLY, section
 
 RUBBER = '20232a'
@@ -34,6 +35,25 @@ def tires(m, parent, key, x, y, z, pair, width):
                 axle.tube((cx+d*.41*width, h, s), (cx+d*(.44 if r > .3 else .5)*width, h, s), w*y, color, 6)
         turn([(1, .65), (1.018, .66), (1, .67)], DARK)
         axle.tube((cx-d*width*.55, y, z), (cx-d*width*.43, y, z), y*.44, DARK, 20)
+
+
+def nose_fittings(upper, z):
+    # The short aft leaves ride on the retracting strut. The longer forward
+    # doors retain their independent open/close cycle during extension.
+    upper.box((0, 1.73, z-.133), (.53, .104, .157), STEEL)
+    for x in (-.191, 0, .191):
+        upper.tube((x, 1.72, z-.13), (x, 1.72, z-.222), .089, DARK, 12)
+        upper.tube((x, 1.72, z-.22), (x, 1.72, z-.231), .074, 'e8e7da', 12)
+    for d, _ in SIDES:
+        outline = [(-.43, 2.56), (.53, 2.56), (.47, 2.013), (.36, 1.936), (-.39, 1.936)]
+        upper.patch([[(d*r, y, z+t) for t, y in outline] for r in (.51, .55)],
+                    WHITE, True, True, reverse=d > 0, smooth=False)
+        for t in [-.29, .32]:
+            upper.tube((d*.11, 2.21, z), (d*.523, 2.13, z+t), .035, STEEL, 8)
+        if paint.THY:
+            def at(u, v):
+                return d*.556, v, z-d*u
+            paint.lettering(upper, at, 'GA', 0, 2.052, .485, .237, True)
 
 
 def leg(m, key, d, x, h, z):
@@ -93,6 +113,7 @@ def leg(m, key, d, x, h, z):
             truck.tube((x+sign*.29, y+.12, z-.93), (x+sign*.29, y+.12, z+.93), .047, STEEL)
             lower.tube((x+sign*.13, y, z), (x+sign*.06, y+.44, z), .092, GREY)
     if nose:
+        nose_fittings(upper, z)
         tug = (0, y, z-.4)
         truck.tube((0, y, z), tug, .059, STEEL)
         truck.tube((-.11, y, z-.4), (.11, y, z-.4), .045, GOLD)
