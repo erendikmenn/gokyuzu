@@ -13,6 +13,7 @@ const { strip } = chooseStrip(field, spec);
 const paint = [], labels = [];
 globalThis.document = { createElement: () => ({ getContext: () => ({
   translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+  beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, stroke() {},
   fillRect(...rect) { paint.push(rect); }, fillText(name) { labels.push(name); },
 }) }) };
 const root = runwaySurface(strip);
@@ -33,3 +34,16 @@ for (const [i, end] of strip.ends.entries()) {
 }
 assert.equal(pavement.geometry.parameters.width, strip.width);
 console.log('PASS  rendered ends match the FDM, metre-scale paint and bounded runway meshes');
+
+const tile = pavement.material.roughnessMap;
+assert.ok(tile.isDataTexture && tile.generateMipmaps);
+assert.equal(tile, grass.material.roughnessMap, 'grain is shared and reachable for disposal');
+assert.ok(tile.image.data.byteLength <= 256 * 256 * 2);
+for (const plane of [grass, pavement]) {
+  const { width, height } = plane.material.map.image;
+  assert.ok(width * height <= 768 * 4096);
+  assert.ok(plane.receiveShadow);
+}
+assert.equal(grass.material.transparent, false, 'underlay must draw before opaque runway');
+assert.ok(paint.flat().every(Number.isFinite));
+console.log('PASS  shared mipmapped grain, shadow receivers and bounded atlases');
