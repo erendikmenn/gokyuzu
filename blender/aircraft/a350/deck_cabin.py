@@ -97,6 +97,33 @@ def surround(shell):
     shell.box((0, 6.054, 3.471), (2.83, .94, .39), KEY)
 
 
+def gaiter(p, d):
+    # The toe of the rubber bellows is clamped to a square flange. Pleats
+    # become rounder and gather towards the tilted stick at the neck.
+    x, y = -d*.093, .068
+    p.plate(x, y, .006, .19, .201, .009, RUBBER, .029, .003, 3)
+    p.plate(x, y, .009, .182, .193, .006, KEY, .027, .002, 3)
+    for i in (-1, 1):
+        for j in (-1, 1):
+            p.screw(x+i*.078, y+j*.083, .009)
+    rows, colors = [], []
+    for i in range(5):
+        for outer in (False, True):
+            t = (2*i+outer)/9
+            r = .079-.052*t+(.006 if outer else 0)
+            row = []
+            for a in angles(24):
+                u, v = cos(a), -sin(a)
+                fold = 1+.024*sin(5*a+2*t)+.017*sin(9*a-t)
+                width = r*fold*(1+.72*v*v*(1-t))
+                depth = (r+.006*(1-t))*fold*(1+.72*u*u*(1-t))
+                row.append(p.pt(x+u*width-d*.003*t, y+v*depth+.004*t,
+                                .009+.054*t+.002*sin(3*a+t)+.003*t*v))
+            rows.append(row)
+            colors.append('35383c' if outer else BLACK)
+    loft(p.part, rows, colors, caps=False)
+
+
 def sidewall(m, shell, d, tag):
     # Continuous waist rail, cut back for the sidestick and tiller.
     section = [(1.461, 6.498), (1.367, 6.479), (1.319, 6.443), (1.287, 6.399),
@@ -147,9 +174,7 @@ def sidewall(m, shell, d, tag):
 
     x, z = d*1.019, 4.321
     pivot = (x, 6.212, z)
-    for j in range(5):
-        k = .174-.02*j
-        console.plate(-d*.093, .068, .014+j*.011, k, k+.012, .018, PAD if j else RUBBER, .024, .005, 3)
+    gaiter(console, d)
     console.label(-d*.093, -.052, .001, 'SIDE STICK', .008)
     stick = m.part('stick_'+tag, pivot, shell, 'satin')
     profile = [(.041, .032, 0, 0), (.065, .028, .002, -.003), (.083, .022, .006, -.01),
@@ -162,7 +187,10 @@ def sidewall(m, shell, d, tag):
     thumb = Panel(stick, (x-d*.02, 6.413, z+.002), .67, -d*.24)
     thumb.dial(-d*.014, 0, [(0, .015, RUBBER), (.008, .013, TRIM),
                            (.011, .012, 'af231f'), (.016, .009, 'f44637')])
-    thumb.dial(d*.016, 0, [(0, .015, BLACK), (.011, .012, KEY), (.014, .009, BEZEL)])
+    thumb.dial(d*.016, 0, [(0, .015, BLACK), (.006, .013, KEY), (.01, .009, RUBBER),
+                            (.014, .012, KEY), (.017, .01, PAD)], 12)
+    for i in range(-2, 3):
+        thumb.line(d*.016, i*.003, .0175, .014-.002*abs(i), .0014, RUBBER)
     stick.tube((x-d*.011, 6.355, z-.043), (x-d*.011, 6.384, z-.067), .011, STEEL)
 
 
