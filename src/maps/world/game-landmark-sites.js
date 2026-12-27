@@ -23,4 +23,13 @@ export const landmarkSites = [
   { id: 'eiffel', lon: 2.2945, lat: 48.85837, bearing: 307, bounds: [69, 69] },
   { id: 'arc-de-triomphe', lon: 2.295019, lat: 48.873797, bearing: 116, bounds: [26, 15] },
   { id: 'elizabeth-tower', lon: -.1246, lat: 51.5007, bearing: 350, bounds: [10, 10] },
+  // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
+  // width, surviving height and a plateau offset. See egymonuments.gov.eg
+  // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
+  { id: 'khufu', lon: 31.134211, lat: 29.979170, bearing: 0, bounds: [117,117],
+    width:230.3, original:146.5, top:138.5, queens:[[193,34,46,26,-6],[193,92,47,26,-6],[192,144,46,25,-6]] },
+  { id: 'khafre', lon: 31.130734, lat: 29.975989, bearing: 0, bounds: [110,110],
+    width:215.3, original:143.5, top:136.4 },
+  { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
+    width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
 ];

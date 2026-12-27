@@ -657,7 +657,55 @@ function elizabeth({box,beam,face,night,arch,tower}) {
   tower(0,92.4,0,.59,3.6,.07,brass,8);
 }
 
+// Dimensions in metres. Group several courses into a single ledge for flight
+// distances, then split the risers into uneven lengths of weathered masonry.
+function giza({box,face,beam,night},site) {
+  const tones=[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
+  function courses(x,z,base,width,original,h,rows,casement=false) {
+    const radius=y=>width*.5*(1-y/original);
+    const finish=casement?h*.77:h;
+    box(x,base-17,z,width+4,17,width+4,0xbda078,width,width);
+    for(let j=0;j<rows;j++) {
+      const a=j*finish/rows, b=(j+1)*finish/rows;
+      const r=radius(a), t=radius(b), count=Math.max(2,Math.ceil(r/6));
+      for(let side=0;side<4;side++) {
+        const c=Math.cos(side*TAU/4), s=Math.sin(side*TAU/4);
+        const pt=(u,y,d)=>[x+c*u+s*d,base+y,z+c*d-s*u];
+        const edge=(k,y,d)=>pt(d*(2*k/count-1),y,d);
+        for(let i=0;i<count;i++) {
+          const colour=tones[(i*13+j*j+side*7+Math.floor(i*j*.43))%tones.length];
+          const granite=site.id==='menkaure' && a<9;
+          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+.46),edge(i,b,t+.46));
+        }
+        face(0xe0c495,pt(-t-.46,b,t+.46),pt(t+.46,b,t+.46),pt(t,b,t),pt(-t,b,t));
+      }
+    }
+    if(casement) {
+      const w=2*radius(finish);
+      box(x,base+finish-.22,z,w+1.4,.7,w+1.4,0xab9173,w,w);
+      box(x,base+finish+.48,z,w,h-finish-.48,w,0xf4e3c3,2*radius(h),2*radius(h));
+    } else {
+      const w=2*radius(h);
+      box(x,base+h-.1,z,w,.1,w,0xb4916a);
+    }
+  }
+  const {width,original,top,queens=[]}=site;
+  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre');
+  for(const [x,z,w,h,base] of queens) courses(x,z,base,w,w*.64,h,9);
+  // Menkaure's north face has a conspicuous scar. Khufu's chevron entrance
+  // sits slightly east of its centre axis.
+  if(site.id!=='khafre') {
+    const scar=site.id==='menkaure', x=scar?0:7, y=scar?23:15;
+    const p=(u,v)=>[x+u,v,-width*.5*(1-v/original)-.64];
+    const top=scar?44:20;
+    face(0x71543b,p(-2,y),p(2,y),p(3.1,top),p(-2.4,top));
+    if(!scar) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
+  }
+  if(night) for(const x of sides) for(const z of sides) box(x*width*.5,1,z*width*.5,1,1,1,amber);
+}
+
 const build = {
+  khufu:giza, khafre:giza, menkaure:giza,
   'galata-tower': galata, 'galata-bridge': galataBridge, ayasofya: sanctuary, suleymaniye: sanctuary,
   bosphorus: crossing, 'golden-gate': crossing, transamerica: pyramid, liberty, 'one-wtc': worldTrade,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
@@ -680,7 +728,11 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
       const dx=x-s.x, dz=z-s.z;
       if (Math.abs(dx)>1500 || Math.abs(dz)>1500) continue;
       const [w,d,offset=0]=s.site.bounds;
-      if(Math.abs(dx*s.cos-dz*s.sin)<=w && Math.abs(dx*s.sin+dz*s.cos-offset)<=d) return true;
+      const u=dx*s.cos-dz*s.sin, v=dx*s.sin+dz*s.cos;
+      if(Math.abs(u)<=w && Math.abs(v-offset)<=d) return true;
+      if(s.site.queens) for(const [east,south,width] of s.site.queens) {
+        if(Math.max(Math.abs(u-east),Math.abs(v-south))<=width/2+2) return true;
+      }
     }
     return false;
   }

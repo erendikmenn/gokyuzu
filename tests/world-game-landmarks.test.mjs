@@ -40,6 +40,12 @@ for(const p of sites) {
       assert.ok(along<=656 || along>=961,'no intermediate pier in suspended side spans');
     }
   }
+  if(p.original) {
+    assert.ok(Math.abs(g.boundingBox.max.y-p.top)<.001,p.id+' surviving summit');
+    for(const [east,south] of p.queens||[]) {
+      assert.ok(layer.excludes(p.x+c*east+s*south,p.z-s*east+c*south),'satellite pyramid exclusion');
+    }
+  }
   if(p.span) {
     const az=p.bearing*Math.PI/180-angle;
     assert.ok(layer.excludes(p.x+500*Math.sin(az),p.z-500*Math.cos(az)));
@@ -78,4 +84,4 @@ let releasedMaterial=0;
 nightMesh.material.addEventListener('dispose',()=>releasedMaterial++);
 atNight.dispose();
 assert.equal(releasedMaterial,1);
-console.log('PASS twelve world landmarks, bearings, exclusions, deferred DEM, night and resource release');
+console.log('PASS '+sites.length+' world landmarks, bearings, exclusions, deferred DEM, night and resource release');
