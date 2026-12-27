@@ -16,6 +16,7 @@ export const BRIDGES = [
 const mapPromises = {};
 /** Promise<{ img: HTMLImageElement, meta: {minX,maxX,minZ,maxZ,width,height} } | null> of the active (or the given) map's bake. */
 export function loadBayMap(name = activeMap().mapImage || 'bay-map') {
+  if (typeof name === 'function') return name();  // the current world's local chart
   let mapPromise = mapPromises[name];
   if (!mapPromise) {
     const IMG_URL = new URL(`./assets/${name}.jpg`, import.meta.url).href;

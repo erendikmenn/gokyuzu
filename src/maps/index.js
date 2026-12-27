@@ -53,13 +53,13 @@ export function pickMap(params, resume = null) {
   if (isMapId(q)) return q;
   if (params.get('mission')) return mapOfId(params.get('mission'));
   if (resume && resume.aircraft) return isMapId(resume.map) ? resume.map : 'sf';
-  if (stageGame && (params.has('from') || !params.has('spawn') && params.has('aircraft'))) return 'world';
+  if (stageGame && params.has('from')) return 'world';
   if (params.get('aircraft')) return mapOfId(params.get('spawn'));
   return storedMap();
 }
 export function storedMap() {
   try { const v = localStorage.getItem(STORE); if (isMapId(v)) return v; } catch { /* private mode */ }
-  return stageGame ? 'world' : 'sf';
+  return 'sf';
 }
 export function rememberMap(id) { try { localStorage.setItem(STORE, id); } catch { /* private mode */ } }
 

@@ -350,6 +350,12 @@ const CSS = `
 .gkm-set-i svg { display: block; width: 16px; height: 16px; }
 .gkm-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); min-width: 0; }
 .gkm-seg button { overflow: hidden; text-overflow: ellipsis; }
+.gkm-world-input { position: relative; margin: 2px 0 8px; }
+.gkm-world-input input { width: 100%; min-width: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; font: 600 max(12px,calc(13 * var(--u1))) var(--gk-sans); color: #fff; background: #141b29; padding: 8px; }
+.gkm-world-input input:focus { outline: 1px solid #ff8754; }
+.gkm-world-results:not(:empty) { position: absolute; top: 100%; left: 0; right: 0; z-index: 8; border: 1px solid #394052; border-radius: 8px; background: #111927; box-shadow: 0 6px 18px #0008; max-height: min(265px,32vh); overflow-y: auto; }
+.gkm-world-results > * { display: block; background: none; border: none; text-align: left; color: #d6dfee; padding: 9px; width: 100%; font: 600 max(12px,calc(13 * var(--u1))) var(--gk-sans); }
+.gkm-world-results button:hover, .gkm-world-results button:focus-visible { background: #4d302b; cursor: pointer; }
 .gkm-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .gkm-list > .gkm-h { padding: 0 calc(8 * var(--u1)) calc(4 * var(--u1)); }
 .gkm-spawns { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(4 * var(--u1)) 0 calc(12 * var(--u1)); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent;
@@ -871,6 +877,81 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
+    const fieldBox = el('div', 'gkm-world-input', listBox);
+    const search = el('input', null, fieldBox);
+    search.type = 'search'; search.maxLength = 64; search.autocomplete = 'off';
+    search.placeholder = 'Şehir, havalimanı veya kod';
+    search.setAttribute('aria-label', 'Dünya haritasında havalimanı ara');
+    const results = el('div', 'gkm-world-results', fieldBox);
+    results.setAttribute('aria-live', 'polite');
+    let fieldRequest = 0, queueSearch;
+    function clearFields() {
+      clearTimeout(queueSearch); fieldRequest++;
+      results.replaceChildren();
+    }
+    function setAirportLabel() {
+      clearFields();
+      fieldBox.hidden = mapId !== 'world';
+      const f = mapInfo?.field;
+      search.value = f ? (f.icao || f.id) + ' · ' + f.name : '';
+      search.disabled = false;
+    }
+    search.addEventListener('focus', () => search.select());
+    fieldBox.addEventListener('focusout', e => {
+      if (!fieldBox.contains(e.relatedTarget) && !search.disabled) setAirportLabel();
+    });
+    search.addEventListener('input', () => {
+      clearFields();
+      const q = search.value.trim(), request = fieldRequest;
+      if (q.length < 2) return;
+      queueSearch = setTimeout(async () => {
+        try {
+          const { searchAirports } = await loadCode(() => import('../maps/world/catalog.js'));
+          const hits = await searchAirports(q);
+          if (closed || request !== fieldRequest) return;
+          if (!hits.length) el('span', null, results, 'Meydan bulunamadı');
+          for (const f of hits) {
+            const b = el('button', null, results, f.codes + ' · ' + f.name);
+            b.type = 'button';
+            b.onmousedown = e => e.preventDefault();
+            b.onclick = () => chooseField(f.id);
+          }
+        } catch { if (request === fieldRequest) el('span', null, results, 'Arama yapılamadı. Tekrar dene.'); }
+      }, 170);
+    });
+    fieldBox.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); setAirportLabel(); search.focus(); }
+      if (e.target === search && e.key === 'Enter') { e.preventDefault(); results.querySelector('button')?.click(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = e.key === 'ArrowDown' ? (e.target === search ? results.firstElementChild : e.target.nextElementSibling) : e.target.previousElementSibling || search;
+        next?.focus();
+      }
+    });
+    async function chooseField(id) {
+      if (mapId !== 'world' || wanted || closed) return;
+      const n = ++switching;
+      wanted = mapId; search.disabled = true;
+      clearFields();
+      try {
+        const data = await mapInfo.selectAirport(id);
+        if (closed || n !== switching) return;
+        wanted = ''; spawns = data.spawns;
+        initSpawn({}); sub.textContent = mapInfo.title;
+        setAirportLabel();
+        const next = makeStartMap();
+        spawnMap.el.replaceWith(next.el); spawnMap = next;
+        buildSpawnList(); refresh(); persist();
+        requestAnimationFrame(() => showSpawn(false));
+        if (flyThen) fly();
+      } catch {
+        if (closed || n !== switching) return;
+        wanted = ''; flyThen = false; flyText.textContent = 'Uç';
+        setAirportLabel();
+        el('span', null, results, 'Meydan yüklenemedi. Tekrar dene.');
+      }
+    }
+    setAirportLabel();
     const compactStart = el('select', 'gkm-region-start', listBox);
     compactStart.setAttribute('aria-label', 'Başlangıç noktası');
     compactStart.addEventListener('change', () => selectSpawn(compactStart.value, true));
@@ -945,7 +1026,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
 
     // ---------- time of day ----------
     // The choice is kept across maps. Only maps with a night light bake support it.
-    const NIGHT_MAPS = ['sf', 'ist', 'tr'];
+    const NIGHT_MAPS = ['sf', 'ist', 'tr', 'world'];
     const urlNight = new URLSearchParams(location.search).get('night');
     let nightPick = urlNight != null ? urlNight === '1' : storageGet(`${STORE_KEY}.tod`) === 'night', night = false;
     function setTod(id) {
@@ -1160,6 +1241,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         if (closed || n !== switching) return;
         persist();
         wanted = ''; mapId = id; mapInfo = maps.list.find((m) => m.id === id); spawns = d.spawns;
+        setAirportLabel();
         rememberMap(id);
         initSpawn(storageGet(storeKey()) || {});
         sub.textContent = mapInfo.title;
@@ -1241,6 +1323,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const n = ++mounting;
       if (shared.missionsMenu && shared.missionsMenu.destroy) shared.missionsMenu.destroy();
       shared.missionsMenu = null;
+      if (id === 'world') return;
       loadCode(() => import(new URL('./missions-menu.js', import.meta.url).href))
         .then(async (m) => {
           const runways = await mapRunways();
@@ -1257,7 +1340,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---------- keyboard (captured before the game input sees it) ----------
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
-      if (e.target?.closest?.('.gkm-route, .gkm-region-point, .gkm-region-start')) return;
+      if (e.target?.closest?.('.gkm-route, .gkm-region-point, .gkm-region-start, .gkm-world-input')) return;
       // Keep the fly shortcut on the aircraft / start lists. Elsewhere,
       // Enter or Space must activate the focused button itself.
       const nativeAction = e.target?.closest?.('button, a[href], input, select, textarea');
@@ -1322,6 +1405,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     window.addEventListener('resize', layout);
     layout();
     function cleanup() {
+      clearFields();
       listSize?.disconnect();
       loopClock.stop();
       window.removeEventListener('keydown', onKey, true);

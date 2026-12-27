@@ -405,11 +405,11 @@ async function start() {
     const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
     const menu = createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load } });
     // (what every start on this map needs comes while the menu is read: slow desktop lines only)
-    if (!navigator.connection?.saveData && slowLine()) { state.slowLine = true; stop = prefetchStart(map); }
+    if (mapId !== 'world' && !navigator.connection?.saveData && slowLine()) { state.slowLine = true; stop = prefetchStart(map); }
     choice = await menu;
     if (stop && choice.map && choice.map !== mapId) stop();   // (a challenge on another map comes without that look)
   }
-  if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
+  if (choice.map && (choice.map !== mapId || choice.map === 'world')) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
   setTelemetryMap(mapId);
   if (!plan && choice.mission) {   // missions hook: "Görevler" in the menu — the mission picks the aircraft and the start

@@ -1,4 +1,5 @@
 // Adapt a single catalog anchor to the existing game, HUD and sim worker contracts.
+import { airportChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
 import { loadCode } from '../../core/load-code.js';
 import { shared } from '../../ui/shared.js';
@@ -108,7 +109,8 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: [{ n: 1, name: icao, x: 0, z: 0, elev: elevation }] });
   }
-  Object.assign(map, anchor, { module: { utm, activate }, title: 'Dünya · ' + name, mapImage: 'world-map',
+  Object.assign(map, anchor, { module: { utm, activate }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
+    creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
 

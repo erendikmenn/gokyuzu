@@ -43,7 +43,8 @@ assert.ok(maps.isMapId('world'));
 assert.equal(maps.pickMap(new URLSearchParams(location.search)), 'world');
 assert.equal(maps.pickMap(new URLSearchParams('map=tr&from=xxxx')), 'tr');
 assert.equal(maps.pickMap(new URLSearchParams('from=XY-1')), 'world');
-assert.equal(maps.pickMap(new URLSearchParams()), 'world');
+assert.equal(maps.pickMap(new URLSearchParams()), 'sf'); // keep the established first visit
+assert.equal(maps.pickMap(new URLSearchParams('aircraft=f16')), 'sf');
 
 const anchor = worldAnchor(hub);
 assert.deepEqual(anchor.field.runways, [strip, hub.runways[0]]);
