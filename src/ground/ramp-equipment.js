@@ -45,11 +45,11 @@ export function batch(root, name, geometry, count, lit = true) {
 export function markings(root, stop, bays, stairs, ground) {
   const road = batch(root, 'service-bays', new THREE.BoxGeometry(), 112);
   const line = batch(root, 'nose-stop', new THREE.BoxGeometry(), 13, false);
-  const paint = (p, w, d, color = white) => road.box(color, ground(p, .065), w, .019, d, p.h);
+  const paint = (p, w, d, color = white) => road.box(color, ground(p, .115), w, .015, d, p.h);
   function bay(center, w, l) {
-    for (const s of [-1, 1]) paint(station(center, 0, s * w / 2), .11, l);
-    paint(station(center, -l / 2), w, .11, yellow);
-    for (let i = 0; i < 4; i++) paint(station(center, l / 2, w * (i - 1.5) / 4), w * .14, .1);
+    for (const s of [-1, 1]) paint(station(center, 0, s * w / 2), .16, l);
+    paint(station(center, -l / 2), w, .16, yellow);
+    for (let i = 0; i < 4; i++) paint(station(center, l / 2, w * (i - 1.5) / 4), w * .14, .16);
   }
   bay(bays.tug, 3.7, 7.4);
   bay(bays.tanker, 3.35, 10.5);
@@ -59,7 +59,7 @@ export function markings(root, stop, bays, stairs, ground) {
   const lane = Math.hypot(bays.tanker.x - stop.x, bays.tanker.z - stop.z);
   const length = Math.hypot(bays.train.x - stop.x, bays.train.z - stop.z) - 7;
   for (let d = 6; d < length; d += 3.2) {
-    for (const r of [lane - 1.95, lane + 1.95]) paint(station(stop, -d, r), .1, 1.45);
+    for (const r of [lane - 1.95, lane + 1.95]) paint(station(stop, -d, r), .16, 1.45);
   }
   road.finish();
   for (let d = 4; d <= 48; d += 4)

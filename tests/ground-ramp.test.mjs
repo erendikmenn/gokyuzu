@@ -5,13 +5,13 @@ import { atStand } from '../src/ground/stands.js';
 
 const source = new THREE.Group(), scene = new THREE.Scene();
 const geo = new THREE.BoxGeometry(), mat = new THREE.MeshStandardMaterial();
-let disposed = false, loads = 0;
+let disposed = false, loads = 0, samples = 0;
 geo.addEventListener('dispose', () => { disposed = true; });
 for (const name of ['tug', 'fuel_truck', 'stairs_truck', 'baggage_cart', 'baggage_tractor']) {
   const m = new THREE.Mesh(geo, mat);
   m.position.x = 321; m.name = name; source.add(m);
 }
-const options = { scene, world: { getGroundHeight: () => 4 }, loader: { async loadGLTF() { loads++; return { scene: source }; } } };
+const options = { scene, world: { getGroundHeight: () => { samples++; return 4; } }, loader: { async loadGLTF() { loads++; return { scene: source }; } } };
 const f = { spec: { id: 'a320neo', fuselageRadius: 2 } }, stop = { x: 10, z: 80, h: 0, cab: { x: 0, z: 80 } };
 const cab = cabPosition({ origin: [0, 80], jetbridges: [{ c: [[-30, 0], [0, 0]] }] }, stop);
 assert.ok(Math.abs(cab.x + 11.4) < 1e-6);
@@ -33,6 +33,9 @@ for (const bridge of [null, cab]) {
   await Promise.resolve();
   t.dock = t.carts = 1;
   ramp.update(t, f);
+  const count = samples;
+  for (let i = 0; i < 100; i++) ramp.update(t, f);
+  assert.equal(samples, count, 'no repeat terrain queries while docked');
   assert.equal(!!scene.getObjectByName('stairs_truck'), !bridge);
   assert.equal(scene.getObjectsByProperty('name', 'baggage_cart').length, 2);
   assert.equal(scene.getObjectByName('baggage_cart').position.y, 4);
@@ -47,4 +50,14 @@ for (const bridge of [null, cab]) {
   ramp.dispose();
   assert.ok(!scene.children.length && !disposed);
 }
+// Resolve a load after the pilot has already left the airport.
+let complete;
+const pending = new Promise(resolve => { complete = resolve; });
+const abandoned = createRamp({ ...options, loader: { loadGLTF: () => pending } }, stop, null);
+abandoned.update({ phase: 'taxi', guide: { p: stop } }, f);
+abandoned.dispose();
+complete({ scene: source });
+await abandoned.ready;
+assert.equal(scene.children.length, 0);
+assert.ok(source.children.every(m => m.position.x === 321));
 console.log('PASS ground ramp: preloaded private vehicles, bridge, stairs, tug and shared resource ownership');

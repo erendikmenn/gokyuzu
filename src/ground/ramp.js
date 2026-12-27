@@ -20,7 +20,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const tow = towVehicle(bays.tug);
   const gear = equipment(root, ground);
   let stripes;
-  let disposed = false, parked = false, fleet, library, trip, signalling;
+  let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
   let dock = 0, carts = 0, tanker = 0, tug = 0;
   let useStairs = false, stairTravel = 0;
@@ -39,7 +39,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     }
     stripes?.dispose();
     stripes = markings(root, stop, bays, stairs, ground);
-    parked = false;
+    stable = false;
   }
 
   function update(t, f, dt = 1 / 60) {
@@ -50,7 +50,11 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     stripes?.taxi(taxi);
     if (!fleet) return;
     const signal = taxi ? (t.guide.ready || t.guide.left < .4 ? 'stop' : 'forward') : 'rest';
-    if (parked && !t?.dock && !t?.carts && !t?.tanker && !t?.tug && signalling === signal) return;
+    // Avoid rebuilding all service equipment while waiting for pilot input,
+    // including during a stationary refuel. The live tow and bags always tick.
+    const loading = t?.phase === 'loading' || t?.phase === 'unloading';
+    if (stable && !loading && !t?.tug && signalling === signal &&
+        dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     signalling = signal;
     if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {
       nose = { ...t.guide.p };
@@ -84,7 +88,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout.axle, tractor.bar);
     gear.finish();
-    parked = !dock && !carts && !tanker && !tug && !tractor.driving;
+    stable = !loading && !tug && !tractor.driving && (!useStairs || stairTravel === dock);
   }
 
   // Use the same absolute cache key as airports_props.js. Begin loading on
@@ -102,7 +106,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
 
   return {
     ready, update,
-    setCab(next) { cab = next; parked = false; },
+    setCab(next) { cab = next; stable = false; },
     dispose() {
       disposed = true;
       root.removeFromParent();
