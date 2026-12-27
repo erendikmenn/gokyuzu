@@ -83,10 +83,11 @@ function perimeter() {
 /** The regional spring line and any winter mission override. The experimental shader is a separate, optional chunk. */
 export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
   const tr = ctx.map?.id === 'tr';
-  const alpine = ctx.daylight && q.get('terrainExp') === 'alpine' && !ctx.renderer?.isWebGPURenderer
+  // ctx.daylight means the cinema/golden grade. The local classic day should also accept the switch by itself.
+  const alpine = q.get('terrainExp') === 'alpine' && !ctx.night && !ctx.nightK && !ctx.renderer?.isWebGPURenderer
     ? (await loadCode(() => import('./terrain-alpine.js'))).alpineMaterial(tr) : null;
   const line = ctx.quality?.deviceClass === 'phone' ? 0 : tr ? SNOW_LINE : 2850;
-  const snow = ctx.daylight && snowOn && (tr || alpine) ? ctx.air?.snowLine ?? line : 0;
+  const snow = snowOn && ((ctx.daylight && tr) || alpine) ? ctx.air?.snowLine ?? line : 0;
   return { snow, alpine };
 }
 

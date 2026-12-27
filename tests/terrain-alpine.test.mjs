@@ -8,7 +8,10 @@ const season = (value, ctx = {}, snow = true) => terrainSeason({ map: { id: 'tr'
   new URLSearchParams(value == null ? '' : { terrainExp: value }), snow);
 const spring = { snow: 2130, alpine: null }, none = { snow: 0, alpine: null };
 for (const value of [undefined, '1', 'Alpine', '', 'off']) assert.deepEqual(await season(value), spring);
-assert.deepEqual(await season('alpine', { daylight: false }), none);
+assert.deepEqual(await season('alpine', { daylight: false, night: true }), none);
+assert.deepEqual(await season('alpine', { daylight: false, nightK: 1 }), none);
+assert.deepEqual(await season(null, { daylight: false }), none);
+assert.equal((await season('alpine', { daylight: false })).snow, spring.snow);
 assert.deepEqual(await season(null, { map: { id: 'sf' } }), none);
 const phone = { quality: { deviceClass: 'phone' } };
 assert.deepEqual(await season(null, phone), none);
