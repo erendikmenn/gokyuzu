@@ -13,8 +13,8 @@ and remove `&terrainExp=alpine` for the control. The airborne start is at X 5760
 
 The following commands use headless system Chrome in a temporary profile. The test mutes the game, blocks
 off-origin page requests, waits for the real worker flight and terrain detail, then fixes the camera for two views.
-It checks the optional chunk, material variant, rendering errors and ground heights. The optional TR challenges
-module returned HTTP 404 in both modes on this checkout. Terrain files loaded locally.
+It checks the optional chunk, material variant, rendering errors and ground heights. The TR catalog declares that it has no free-flight challenge module.
+Both runs check for failed responses, including missing optional modules.
 
 ```sh
 node tools/qa/terrain-alpine.mjs --shots

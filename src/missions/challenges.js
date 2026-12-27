@@ -397,6 +397,7 @@ export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.star
 export async function loadChallengeSet(map = 'sf', runways = null) {
   if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG, minScore: minChallengeScore, maxScore: maxChallengeScore };
   const catalog = await loadMissionCatalog(map, runways);
+  if (catalog?.hasChallenges === false) return null;
   const mod = catalog && await loadCode(() => import(`./${map}/challenges.js`)).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
   if (!mod || !mod.CHALLENGES || !mod.CHALLENGES.length) return null;
   for (const c of mod.CHALLENGES) if (!c.board) c.board = c.id.startsWith(`${map}-`) ? `ff-${c.id}` : `ff-${map}-${c.id}`;

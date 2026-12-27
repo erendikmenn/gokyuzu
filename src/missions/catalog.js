@@ -403,7 +403,7 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
   if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
     catalogs[map] = loadCode(() => import(`./${map}/catalog.js`))
-      .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))
+      .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways, hasChallenges: m.HAS_CHALLENGES !== false } : null))
       .catch((e) => { catalogs[map] = null; console.info(`[missions] no missions for ${map} yet`, e && e.message); return null; });
   }
   return runways ? catalogs[map].then((c) => { if (c && c.useRunways) c.useRunways(runways); return c; }) : catalogs[map];

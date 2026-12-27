@@ -21,6 +21,9 @@ import { MISSIONS as ROUTES, BRIDGES } from './routes.js';
 
 export { useRunways, BRIDGES };
 export const MAP_ID = 'tr';
+// This map has missions but no dedicated free-flight challenge module.
+export const HAS_CHALLENGES = false;
+
 export const MISSIONS = [...ROUTES, ...ALERT, ...COMBAT, ...RESCUE, ...REMEMBER];
 export const missionById = (id) => MISSIONS.find((m) => m.id === id) || null;
 

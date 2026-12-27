@@ -22,18 +22,17 @@ try {
   for (const alpine of flag('only') ? [true] : [false, true]) {
     const p = await newSilentPage(browser, { viewport: { width: 1024, height: 576 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
     const errors = [], mode = alpine ? 'alpine' : 'base';
-    let chunk = false, optional = false;
+    let chunk = false;
     p.on('request', (req) => { if (new URL(req.url()).pathname.endsWith('/terrain-alpine.js')) chunk = true; });
     await p.context().route('**/*', (r) => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
     p.on('pageerror', (e) => { console.error(e.message); errors.push(e.message); });
     p.on('response', (res) => {
       const path = new URL(res.url()).pathname;
-      if (res.status() === 404 && path === '/src/missions/tr/challenges.js') optional = true;
-      else if (res.status() >= 400) errors.push(res.status() + ' ' + path);
+      if (res.status() >= 400) errors.push(res.status() + ' ' + path);
     });
     p.on('console', (e) => {
       if (/shader error|VALIDATE_STATUS|validation error|error while parsing|error compiling|INVALID_OPERATION|GPUValidationError|context lost/i.test(e.text())) errors.push(e.text());
-      if (e.type() === 'error' && !e.location().url.includes('/missions/tr/challenges.js')) console.error(e.location().url, e.text().slice(0, 1500));
+      if (e.type() === 'error') console.error(e.location().url, e.text().slice(0, 1500));
       if (/^\[renderer\]|WebGPU|TSL:|GPUValidation/.test(e.text())) console.log(e.text().slice(0, 400));
     });
     await p.addInitScript(() => localStorage.setItem('gokyuzu.settings', JSON.stringify({
@@ -101,7 +100,6 @@ try {
       assert.deepEqual(result.modes, [alpine ? 1 : 0]);
       assert.ok(!result.crashed && result.h > 2500 && result.h < view[1][1]);
     }
-    if (optional) console.warn('Optional TR free-flight challenges unavailable (404)');
     await p.context().close();
   }
 } finally { await browser.close(); }
