@@ -1,0 +1,14 @@
+{
+  "length": 66.8, "span": 64.75, "height": 17.26, "width": 5.96,
+  "cg": 33.7, "datum": 5.54,
+  "nose": 7.79, "wheelbase": 28.66, "track": 10.6, "axleSpacing": 1.95,
+  "nosePair": 0.75, "mainPair": 1.74, "noseRadius": 0.525, "mainRadius": 0.7,
+  "engineX": 9.395, "engineFront": 23.6, "engineClearance": 0.76,
+  "belly": 1.96, "winglet": 9.45,
+  "passenger": [[6.55, 5.04], [18.9, 5.11], [42.9, 5.21], [54.8, 5.28]],
+  "cargo": [
+    ["FWD", 1, 12.3, 3.08, 2.79, 1.7],
+    ["AFT", 1, 48.6, 3.31, 2.79, 1.7],
+    ["BULK", -1, 52.3, 3.31, 0.95, 1.05]
+  ]
+}
