@@ -64,6 +64,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   let runways = null, runwaysP = null;
   const lostRunways = {};
   const loadRunways = () => {
+    if (activeMap().runways) {
+      runways = activeMap().runways;
+      return Promise.resolve();
+    }
     // ILS geometry for EGPWS mode 5: the active map's runways (src/maps/index.js)
     if (!runwaysP) {
       runwaysP = fetch(new URL(`../../${activeMap().data}runways.json`, import.meta.url).href).then((r) => (r.ok ? r.json() : null)).then((j) => { runways = j; }, (e) => {

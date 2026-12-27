@@ -19,6 +19,7 @@ export const shared = {
 let runwaysPromise = null;
 /** runways.json of the active map (src/maps/index.js), from the world if it has it, else fetched once from the repo. */
 export function loadRunways() {
+  if (activeMap().runways) return Promise.resolve(activeMap().runways);
   if (shared.runways) return Promise.resolve(shared.runways);
   if (!runwaysPromise) {
     runwaysPromise = fetch(new URL(`../../${activeMap().data}runways.json`, import.meta.url))

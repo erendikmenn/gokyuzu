@@ -39,7 +39,7 @@ function prepare(json) {
 
 /** { airports, runways, decl, variationAt } from world.runways (or the active map's runways.json fetched once when no world is given). */
 export function navData(world) {
-  const j = world && world.runways;
+  const j = world?.runways ?? activeMap().runways;
   if (j && Array.isArray(j.airports)) return prepare(j);
   if (!fallbackJSON && !fetching && typeof fetch === 'function') {
     fetching = true;
