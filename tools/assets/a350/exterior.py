@@ -1,13 +1,16 @@
 """Pre-export exterior checks. Run with Blender as for build.py."""
 import sys
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
 from mathutils import Vector
-from mesh import G, Model, Part, SIDES, steps
+from mesh import G, Model, Part, SIDES, steps, interp
+import foils
 import hull
+import paint
 
 
 def check_windows():
@@ -47,6 +50,27 @@ def check_nose():
         assert abs((x/(r+.035))**2+((y-mid)/(h+.035))**2-1) < 1e-6
 
 
+def check_fin():
+    assert paint.THY == (os.getenv('IRTIFA_A350_THY') == '1' and paint.brand.enabled())
+    for lod in [False, True]:
+        m = Model(lod)
+        foils.build(m)
+        assert any(paint.RED in p.colors for p in m.parts) == paint.THY
+        for d, _ in SIDES:
+            m = Model(lod)
+            rudder = Part('rudder')
+            foils.fin_mark(m, rudder, d)
+            for part in (m.skin, rudder):
+                assert part.faces and len(part.colors) == len(part.verts)
+                for x, y, z in part.verts:
+                    le, te, _, _ = interp(foils.FIN, y)
+                    t = (z-le)/(te-le)
+                    assert t <= .68501 if part is m.skin else t >= .68599
+                    assert abs(x-foils.point(foils.FIN, 1, y, t, d).x-d*.009) < 1e-5
+                    assert (z-60.18)**2+(y-12.92)**2 < 2.65**2
+
+
 check_windows()
 check_nose()
+check_fin()
 print('PASS A350 exterior geometry')
