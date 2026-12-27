@@ -45,18 +45,21 @@ const code = v => v;
 // fades and summit blend, including while the overview is still loading.
 function reliefSampler(u, { tiles, summits }) {
   const cells = u.uRelief.value;
-  function fade(x, y) {
+  function fade(x, y, kind) {
     x = mod(x, 360);
-    const c = cells[x % 3 + 3 * (y % 3)];
+    const slot=x % 3 + 3 * (y % 3);
+    if (kind!==u.uRegional.value[slot]) return 0;
+    const c = cells[slot];
     return c && c.x === x && c.y === y ? smoothstep(c.z, 0, 1) : 0;
   }
   return ({ lon, lat }, levelOnly = false) => {
     const x = mod(lon + 180, 360), y = clamp(90 - lat, 0, 180);
     const i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j;
-    let f = fade(i, j), h = 0;
+    const kind=u.uRegional.value[i%3+3*(j%3)];
+    let f = fade(i, j,kind), h = 0;
     const ex = Math.min(s, 1 - s), ey = Math.min(t, 1 - t);
-    if (ex < .004) f *= lerp(fade(i + Math.sign(s - .5), j), 1, smoothstep(ex, 0, .004));
-    if (ey < .004) f *= lerp(fade(i, j + Math.sign(t - .5)), 1, smoothstep(ey, 0, .004));
+    if (ex < .004) f *= lerp(fade(i + Math.sign(s - .5), j,kind), 1, smoothstep(ex, 0, .004));
+    if (ey < .004) f *= lerp(fade(i, j + Math.sign(t - .5),kind), 1, smoothstep(ey, 0, .004));
     if (!levelOnly && f < 1 && u.uGlobalFade.value) {
       const { data, width, height } = u.uGlobalHeight.value.image;
       const raw = bilinear(data, width, height, x * width / 360 - .5, y * height / 180 - .5, code, true);
@@ -64,7 +67,8 @@ function reliefSampler(u, { tiles, summits }) {
     }
     if (!levelOnly && f > 0) {
       const data = tiles[i % 3 + 3 * (j % 3)];
-      const m = bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
+      const m = kind ? bilinear(data,91,91,s*90+.5,t*90+.5,THREE.DataUtils.fromHalfFloat)
+        : bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
       if (Number.isFinite(m)) h = lerp(h, m, f);
     }
     const peak = u.uPeakArea.value;
@@ -81,7 +85,7 @@ function reliefSampler(u, { tiles, summits }) {
       }
     }
     // HUD look-ahead and cruise checks only use fully established coverage.
-    if (levelOnly) return f === 1 ? 2 : u.uGlobalFade.value === 1 ? 0 : -1;
+    if (levelOnly) return f === 1 ? (kind ? 1 : 2) : u.uGlobalFade.value === 1 ? 0 : -1;
     return clamp(h, -450, u.uHeadroom.value);
   };
 }

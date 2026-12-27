@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
+import { regionalHeights } from './relief-pages.js';
 import { surfaceURL } from './surface-layer.js';
 
 export const reliefVertex = geoGLSL + `
@@ -27,16 +28,17 @@ export const reliefVertex = geoGLSL + `
     return code*code*9000.*uGlobalFade;
   }
   uniform vec3 uRelief[9];
+  uniform float uRegional[9];
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
   uniform vec4 uAirfield;
   // Keep a loaded mountain continuous across a degree boundary. If a grid is
   // missing, taper only that edge while the neighbour streams in.
-  float neighbour(vec2 cell, vec2 direction) {
+  float neighbour(vec2 cell, vec2 direction, int layer) {
     vec2 other = wrapCell(cell+direction,1.);
     int i = int(mod(other.x,3.))+3*int(mod(other.y,3.));
     vec3 r = uRelief[i];
-    return all(equal(r.xy,other)) ? smoothstep(0.,1.,r.z) : 0.;
+    return all(equal(r.xy,other)) && uRegional[i]==uRegional[layer] ? smoothstep(0.,1.,r.z) : 0.;
   }
   void main() {
     vTerrainNormal = vec3(0.,1.,0.);
@@ -64,19 +66,24 @@ export const reliefVertex = geoGLSL + `
     vec3 rec = uRelief[layer];
     if (rec.z > .0 && all(equal(rec.xy,cell))) {
       vec2 st = fract(uv);
-      vec3 tc = vec3(st+.5/1200.,float(layer));
+      // A medium cell uses only the first 91 by 91 samples of a slot.
+      // Clamp derivatives and horizon reads to avoid stale neighbouring bytes.
+      bool regional=uRegional[layer]>.5;
+      float steps=regional?90.:1200.;
+      vec3 tc = vec3((st*steps+.5)/1200.,float(layer));
       float h = textureLod(uHeights,tc,0.).r;
       vec2 edge = min(st,1.-st);
       float fade = smoothstep(0.,1.,rec.z);
-      if (edge.x<.004) fade *= mix(neighbour(cell,vec2(sign(st.x-.5),0.)),1.,smoothstep(0.,.004,edge.x));
-      if (edge.y<.004) fade *= mix(neighbour(cell,vec2(0.,sign(st.y-.5))),1.,smoothstep(0.,.004,edge.y));
+      if (edge.x<.004) fade *= mix(neighbour(cell,vec2(sign(st.x-.5),0.),layer),1.,smoothstep(0.,.004,edge.x));
+      if (edge.y<.004) fade *= mix(neighbour(cell,vec2(0.,sign(st.y-.5)),layer),1.,smoothstep(0.,.004,edge.y));
       ground = mix(coarse,h,fade);
       // Central differences on the DEM instead of per-triangle face normals.
       vec3 dx = vec3(1./1200.,0.,0.), dz = dx.yxz;
-      float west = textureLod(uHeights,tc-dx,0.).r - textureLod(uHeights,tc+dx,0.).r;
-      float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,tc+dz,0.).r;
-      vTerrainNormal = mix(vTerrainNormal,normalize(vec3(west/scale.x,185.325,north)),fade);
-      if (h>40. && length(p.xz)<46000.) {
+      vec3 limit=vec3((steps+.5)/1200.,(steps+.5)/1200.,tc.z);
+      float west = textureLod(uHeights,tc-dx,0.).r - textureLod(uHeights,min(tc+dx,limit),0.).r;
+      float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,min(tc+dz,limit),0.).r;
+      vTerrainNormal = mix(vTerrainNormal,normalize(vec3(west/scale.x,222390./steps,north)),fade);
+      if (!regional && h>40. && length(p.xz)<46000.) {
         float a=max(horizon(tc,h,170.,scale.x),horizon(tc,h,430.,scale.x));
         float b=max(horizon(tc,h,960.,scale.x),horizon(tc,h,2330.,scale.x));
         vOcclusion=max(a,b)*fade;
@@ -153,13 +160,19 @@ export function relief(renderer, uniforms) {
   renderer.initTexture(heights);
   const cells = Array.from({length:9},()=>new THREE.Vector3(-1,-1,0));
   uniforms.uRelief = { value:cells };
+  const regional=new Float32Array(9);
+  uniforms.uRegional={value:regional};
+  const secondary=globalThis.irtifaHasAsset?.('relief42/0-1')
+    ? regionalHeights(globalThis.irtifaSurface,source.signal) : null;
   uniforms.uHeights = { value:heights };
   uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };
   uniforms.uHeadroom = { value:8000 };
   const stream = streamTiles(async (tile,signal) => {
     const id = 'v1/dem/'+tile.x+'/'+tile.y+'.gz';
-    const bytes = await globalThis.irtifaSurface?.(id,signal);
-    if (!bytes && globalThis.irtifaStage) return null;
+    let bytes;
+    try { bytes=await globalThis.irtifaSurface?.(id,signal); }
+    catch (e) { if (signal.aborted || !secondary) throw e; }
+    if (!bytes && globalThis.irtifaStage) return secondary?.(tile,signal) ?? null;
     const res = bytes ? new Response(bytes) : await fetch(surfaceURL(id),{signal,credentials:'omit'});
     if (res.status === 204 || res.status === 404) return null;
     if (!res.ok || !res.body) throw Error('Elevation '+res.status);
@@ -167,9 +180,11 @@ export function relief(renderer, uniforms) {
     if (block.byteLength !== 1200*1200*2) throw Error('DEM size');
     return { block, close(){} };
   }, (tile, data) => {
-    const src = new THREE.DataTexture(new Uint16Array(data.block),1200,1200,THREE.RedFormat,THREE.HalfFloatType);
+    const n=data.regional ? 91 : 1200;
+    const src = new THREE.DataTexture(new Uint16Array(data.block),n,n,THREE.RedFormat,THREE.HalfFloatType);
     renderer.copyTextureToTexture(src,heights,null,new THREE.Vector3(0,0,tile.slot));
     src.dispose();
+    regional[tile.slot]=Number(!!data.regional);
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
     for (const c of cells) if (c.x >= 0) c.z = Math.min(1,c.z+dt*.74);
@@ -198,5 +213,7 @@ export function relief(renderer, uniforms) {
       age = 0;
     }
     stream.tick(dt);
+    const slot=(Math.floor(p.lon+180)%3)+3*(Math.min(179,Math.floor(90-p.lat))%3);
+    stream.stats.heightSource=stream.stats.loaded ? (regional[slot]?'mapzen-z6':'copernicus-90') : ready?'global':'loading';
   }, dispose() { source.abort(); uniforms.uGlobalHeight.value.dispose(); stream.dispose(); heights.dispose(); } };
 }

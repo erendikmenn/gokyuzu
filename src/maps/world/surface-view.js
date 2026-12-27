@@ -470,6 +470,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       peaks.update(point,dt,stream.stats);
       stream.stats.globalRelief = mountain.stats.globalRelief;
       stream.stats.meanHeight = mountain.stats.meanHeight;
+      stream.stats.heightSource=mountain.stats.heightSource;
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
     }
     lamps.update(origin||point);
