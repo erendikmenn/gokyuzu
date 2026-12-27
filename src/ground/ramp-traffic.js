@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { atStand } from './stands.js';
+
+export const rad = Math.PI / 180;
+export function ease(value) {
+  const x = Math.max(0, Math.min(1, value));
+  return x * x * (3 - 2 * x);
+}
+
+// Stations measured from nose-gear ground contact in the Blender layouts.
+// [forward, starboard, height] in metres. The fuel point is under the right wing.
+const aircraft = {
+  a350: { door: [1.24, -2.86, 5.04], hold: [-40.81, 1.93, 3.31], fuel: [-23, 14.5, 4.05], axle: .525 },
+  a320neo: { door: [.03, -1.9, 3.5], hold: [-17.62, 1.15, 2.18], fuel: [-12.5, 9.2, 3.45], axle: .36 },
+  b737: { door: [-.98, -1.82, 2.71], hold: [-24.11, 1.45, 1.72], fuel: [-13.6, 9.2, 3.05], axle: .325 },
+};
+
+export const serviceLayout = id => aircraft[id] || aircraft.a320neo;
+export const station = (p, d, r = 0, heading = 0) => ({ ...atStand(p, d, r), h: p.h + heading });
+const point = (p) => new THREE.Vector2(p.x, p.z);
+
+// Signed controls let a truck drive in reverse while keeping its cab facing
+// the exit. Sample by metres, including each trailer's own distance and tangent.
+function drive(start, end, a, b, straight = 0) {
+  const corner = station(end, -straight);
+  const curve = new THREE.CubicBezierCurve(point(start), point(atStand(start, a)),
+    point(atStand(corner, -b)), point(corner));
+  const bend = curve.getLength(), length = bend + straight;
+  function at(s) {
+    if (s <= 0) return station(start, Math.sign(a) * s);
+    if (s >= bend) return station(end, s - length);
+    const p = curve.getPointAt(s / bend), v = curve.getTangentAt(s / bend);
+    return { x: p.x, z: p.y, h: Math.atan2(v.x, -v.y) / rad + (a < 0 ? 180 : 0) };
+  }
+  return { at, length };
+}
+
+export function serviceRoads(stop, id) {
+  const wide = id === 'a350', layout = serviceLayout(id);
+  const { door, hold } = layout;
+  const spacing = 3.85, d = hold[0] + spacing;
+  const bays = {
+    tug: station(stop, 6.4, 12, -90),
+    stairs: station(stop, 2.4, -18, -65),
+    tanker: station(stop, .4, wide ? 24 : 18, 46),
+    train: station(stop, d - 16, wide ? 20.5 : 15.3, -90),
+  };
+  function approach(p) {
+    const stairs = drive(bays.stairs, station(p, door[0], door[1] - 4.34, -90), -3, -4);
+    const tanker = drive(bays.tanker, station(p, wide ? -13.8 : -6.7, wide ? 15.9 : 10.65),
+      wide ? -7 : -4.2, wide ? -6 : -4);
+    const train = drive(bays.train, station(p, d, wide ? 8 : 6.6), wide ? 7.4 : 5, 4.4, 8.1);
+    return {
+      stairs: k => stairs.at(ease(k) * stairs.length),
+      tanker: k => tanker.at(ease(k / .76) * tanker.length),
+      train(k) {
+        const s = ease(k / .78) * train.length;
+        return [train.at(s), train.at(s - spacing), train.at(s - 2 * spacing)];
+      },
+    };
+  }
+  return { layout, bays, approach };
+}
+
+// Once the towbar releases, keep the departure path tied to the last coupled
+// pose. Neither subsequent aircraft motion nor ending the trip can move its bay.
+export function towVehicle(bay) {
+  let pose = bay, axis, path, distance = 0, linked = false;
+  function route() {
+    const d = Math.hypot(pose.x - bay.x, pose.z - bay.z);
+    return drive(bay, pose, Math.min(8, d * .48), Math.min(17, d * .36));
+  }
+  return function update(t, dt) {
+    const k = t?.tug || 0;
+    if (t?.guide && (k === 1 || (k > 0 && !linked && t.phase !== 'unhook'))) {
+      const p = t.guide.p;
+      axis = { ...p, h: p.h + (t.towAngle || 0) / rad };
+      pose = station(axis, 5.4, 0, 180);
+      linked = k === 1;
+      if (linked) path = null;
+      else {
+        path = route();
+        distance = path.length * ease(k / .84);
+        pose = path.at(distance);
+      }
+    } else if (linked || (path && k > 0)) {
+      if (!path) path = route();
+      // The first 9 seconds clear the aircraft. Keep driving after pushback.
+      distance = path.length - Math.min(19, path.length) * ease(1 - k / .84);
+      pose = path.at(distance);
+      if (!k) linked = false;
+    } else if (distance > 0) {
+      distance = Math.max(0, distance - dt * 3.3);
+      pose = path.at(distance);
+    }
+    return { pose, axis, bar: ease((k - .84) / .16), driving: linked || distance > 0 };
+  };
+}
