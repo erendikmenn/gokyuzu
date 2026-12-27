@@ -164,6 +164,27 @@ function ground(ctx, layers, tile, ppm, counts) {
   }
 }
 
+// Use only mapped pavement. An aerodrome boundary can include large areas
+// of grass or water. The simulator supplies detailed runway markings.
+function pavement(ctx, layer, size, ppm, counts) {
+  const strips = [];
+  for (let i = 0; i < layer?.length; i++) {
+    const f = layer.feature(i), kind = f.properties.class;
+    const strip = kind === 'runway' || kind === 'taxiway';
+    if (f.type === 3 && (strip || kind === 'apron' || kind === 'helipad')) {
+      fill(ctx, pathFor(f.loadGeometry(), size / f.extent, true), '#97948eb4');
+    } else if (f.type === 2 && strip) {
+      strips.push({ path:pathFor(f.loadGeometry(), size / f.extent, false), runway:kind === 'runway' });
+    } else continue;
+    counts.aeroways++;
+  }
+  strips.sort((a, b) => a.runway - b.runway);
+  for (const { path, runway } of strips) {
+    stroke(ctx, path, runway ? '#696867c9' : '#898680ba', ppm * (runway ? 42 : 18));
+    if (!runway) stroke(ctx, path, '#e3b6538a', .6 * ppm);
+  }
+}
+
 // Nominal carriageway widths in metres, for a single centreline.
 const widths = new Map(Object.entries({
   motorway:13, trunk:11, primary:10, secondary:8.5, tertiary:7, minor:5.6,
@@ -177,10 +198,10 @@ function transport(ctx, layer, size, ppm, counts) {
     if (!widths.has(kind) || p.brunnel === 'tunnel' || p.indoor === 1 || f.type < 2) continue;
     const rail = kind === 'rail' || kind === 'transit';
     const bridge = p.brunnel === 'bridge' || kind === 'bridge';
-    const width = (p.ramp ? 5 : widths.get(kind)) * ppm;
+    const width = (p.ramp === 1 ? 5 : widths.get(kind)) * ppm;
     const dirt = kind === 'track' || p.surface === 'unpaved';
     const colour = rail ? '#665f56d9' : dirt ? '#ad957497' : kind === 'path' ? '#b6aa947e'
-      : width >= 8 * ppm ? '#706e6bdc' : '#95918ac7';
+      : width >= 8 * ppm ? '#686866e0' : '#908e88d0';
     roads.push({ path:pathFor(f.loadGeometry(), size / f.extent, f.type === 3),
       area:f.type === 3, colour, rail, bridge, width, level:+p.layer || +bridge });
     if (rail) counts.rail++;
@@ -188,25 +209,43 @@ function transport(ctx, layer, size, ppm, counts) {
     if (bridge) counts.bridges++;
   }
   roads.sort((a, b) => a.level - b.level || b.area - a.area || a.width - b.width);
-  for (const { path, area, colour, width, bridge, rail } of roads) {
-    if (bridge) {
-      ctx.translate(5 * ppm, -2 * ppm);
-      if (area) fill(ctx, path, '#10192380');
-      else stroke(ctx, path, '#10192380', width + 2 * ppm);
+  // Lay down shadows and verges for the whole level before its asphalt.
+  // Otherwise adjacent bridge segments can cast shadows onto their own deck.
+  for (let start = 0; start < roads.length;) {
+    let end = start;
+    while (end < roads.length && roads[end].level === roads[start].level) {
+      const { path, area, bridge, width } = roads[end++];
+      if (!bridge) continue;
+      ctx.translate(5 * ppm, -2.07 * ppm);
+      if (area) fill(ctx, path, '#10192378');
+      else stroke(ctx, path, '#10192378', width + 2 * ppm);
       ctx.resetTransform();
     }
-    if (area) {
-      fill(ctx, path, colour);
-      continue;
+    for (let i = start; i < end; i++) {
+      const { path, area, colour, bridge, width } = roads[i];
+      if (area) fill(ctx, path, colour);
+      else if (width > 3 * ppm) {
+        stroke(ctx, path, bridge ? '#c4bba7d6' : '#37393252', width + 2.6 * ppm);
+        if (width >= 10 * ppm) stroke(ctx, path, '#c5beafaa', width + 1.1 * ppm);
+      }
     }
-    if (width > 3 * ppm) stroke(ctx, path, bridge ? '#cec4abd6' : '#39383264', width + 1.9 * ppm);
-    stroke(ctx, path, colour, width);
-    if (rail || width >= 8 * ppm) {
-      ctx.setLineDash(rail ? [ppm, 2 * ppm] : [3 * ppm, 7 * ppm]);
-      stroke(ctx, path, rail ? '#28232094' : '#eee9d087', rail ? width * .86 : .65 * ppm);
-      ctx.setLineDash([]);
-      if (rail) stroke(ctx, path, '#b1aca497', 1.3 * ppm);
+    for (let i = start; i < end; i++) {
+      const { path, area, colour, width, rail } = roads[i];
+      if (area) continue;
+      stroke(ctx, path, colour, width);
+      if (rail || width >= 8 * ppm) {
+        ctx.lineCap = 'butt';
+        ctx.setLineDash(rail ? [ppm, 2 * ppm] : [3 * ppm, 7 * ppm]);
+        stroke(ctx, path, rail ? '#28232094' : '#eee9d09c', rail ? width * .86 : .65 * ppm);
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+        if (rail) {
+          stroke(ctx, path, '#b1aca4c0', 2 * ppm);
+          stroke(ctx, path, '#3d3934c0', 1.1 * ppm);
+        }
+      }
     }
+    start = end;
   }
 }
 
@@ -216,7 +255,7 @@ const roofs = [
 ].map(base => {
   const rgb = [1, 3, 5].map(i => parseInt(base.slice(i, i + 2), 16));
   const tint = d => `rgba(${rgb[0]+d},${rgb[1]+d},${rgb[2]+Math.round(d*.8)},.94)`;
-  return { base:base+'eb', sun:tint(32), shade:tint(-34), ridge:tint(52) };
+  return { base:base+'eb', sun:tint(32), shade:tint(-34), ridge:tint(52), light:tint(15), dark:tint(-16) };
 });
 
 // Project onto the normal of the longest eave. A ridge follows the actual
@@ -256,6 +295,13 @@ function roofPaint(ctx, outer, scale, seed, ppm) {
     gradient.addColorStop(0, colour.sun);
     gradient.addColorStop(rim, colour.shade);
     gradient.addColorStop(rim*2, colour.base);
+    // Broad roofs break up into shallow bays parallel to the eaves.
+    const bays = Math.min(18, Math.floor((hi - lo) / ((9 + (seed % 6)) * ppm)));
+    for (let j = 1; j < bays; j++) {
+      gradient.addColorStop((j - .18) / bays, colour.light);
+      gradient.addColorStop(j / bays, colour.dark);
+      gradient.addColorStop((j + .14) / bays, colour.base);
+    }
     gradient.addColorStop(1 - rim, colour.base);
     gradient.addColorStop(1, colour.sun);
   }
@@ -334,7 +380,7 @@ function texture(ctx, size) {
 export function paintSurface(ctx, bytes, { x, y, z, lat, size }) {
   const { layers } = new VectorTile(new PbfReader(bytes));
   const ppm = size * 2 ** z / (40075016.686 * Math.cos(lat * Math.PI / 180));
-  const counts = { buildings:0, roads:0, bridges:0, rail:0, water:0, land:0 };
+  const counts = { buildings:0, roads:0, bridges:0, rail:0, aeroways:0, water:0, land:0 };
   ctx.save();
   try {
     ctx.resetTransform();
@@ -344,9 +390,10 @@ export function paintSurface(ctx, bytes, { x, y, z, lat, size }) {
     ctx.setLineDash([]);
     ctx.clearRect(0, 0, size, size);
     ground(ctx, layers, { x, y, size }, ppm, counts);
+    pavement(ctx, layers.aeroway, size, ppm, counts);
     transport(ctx, layers.transportation, size, ppm, counts);
     buildings(ctx, layers.building, { x, y, size }, ppm, counts);
-    if (counts.buildings || counts.roads || counts.land || counts.rail || counts.water) texture(ctx, size);
+    if (Object.values(counts).some(Boolean)) texture(ctx, size);
     return counts;
   } finally {
     ctx.restore();
