@@ -224,6 +224,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       mat.depthWrite = !field;
       mountain.update(point,dt);
       stream.stats.globalRelief = mountain.stats.globalRelief;
+      stream.stats.meanHeight = mountain.stats.meanHeight;
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
     }
     if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);

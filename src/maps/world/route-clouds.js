@@ -284,9 +284,12 @@ export function createRouteClouds(renderer, scene) {
   scene.add(mesh);
   const size = new THREE.Vector2();
   let reduced, disposed = false;
-  function update(point, dt, camera) {
+  function update(point, dt, camera, elevation=0) {
     mesh.visible = false;
     if (disposed) return;
+    // A low cumulus deck must not be drawn over the top of a summit.
+    const cover=1.-THREE.MathUtils.smoothstep(elevation,1950,4250);
+    if (cover<.001) { noise.pause(); uniforms.uFade.value=0; return; }
     // A trail camera can see the underside while flying below the layer.
     if (camera.position.y <= BASE && (!uniforms.uLandscape.value ||
         camera.matrixWorld.elements[9] > camera.projectionMatrixInverse.elements[5])) { noise.pause(); return; }
@@ -299,7 +302,7 @@ export function createRouteClouds(renderer, scene) {
     const eye = camera.position;
     uniforms.uClearance.value = Math.max(420, Math.hypot(eye.x,eye.y-point.altitudeM,eye.z)+75);
     const fade = uniforms.uFade;
-    fade.value = dt > 0 ? Math.min(1,fade.value + dt*2) : fade.value || 1;
+    fade.value = dt > 0 ? Math.min(cover,fade.value + dt*2) : fade.value || cover;
     renderer.getDrawingBufferSize(size);
     const scale = Math.min(1,Math.sqrt(MAX_RAYS/(size.x*size.y)));
     const height = Math.max(1,Math.floor(size.y*scale));

@@ -136,6 +136,16 @@ export function relief(renderer, uniforms) {
   return { stats:stream.stats, update(p,dt) {
     if (ready) uniforms.uGlobalFade.value=Math.min(1,uniforms.uGlobalFade.value+dt*.82);
     stream.stats.globalRelief=ready;
+    if (ready) {
+      // Estimate the height of the local landscape from the always-resident
+      // overview, independent of late detail tiles. Interpolate at cell edges.
+      const data=uniforms.uGlobalHeight.value.image.data;
+      const x=(p.lon+180)*15-.5, y=Math.max(0,Math.min(2699,(90-p.lat)*15-.5));
+      const i=Math.floor(x),j=Math.floor(y);
+      const code=(u,v)=>data[Math.min(v,2699)*5400+(u+5400)%5400]/255;
+      const row=v=>THREE.MathUtils.lerp(code(i,v),code(i+1,v),x-i);
+      stream.stats.meanHeight=9000*THREE.MathUtils.lerp(row(j),row(j+1),y-j)**2;
+    }
     const field = uniforms.uAirfield.value;
     uniforms.uHeadroom.value = Math.max(p.altitudeM-260,field.w>0 ? field.z+250 : -450);
     age += dt;

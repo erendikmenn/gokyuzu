@@ -204,7 +204,7 @@ export async function routeView(canvas, signal) {
     camera.lookAt(target);
     camera.updateMatrixWorld();
     floor.update(point,dt,field);
-    clouds?.update(point,dt,camera);
+    clouds?.update(point,dt,camera,floor.stats.meanHeight);
     renderer.render(scene,camera);
   }
   return { draw, resize, dispose, supported, setClouds, setLandscape, setPerspective, get stats(){return floor.stats;} };
