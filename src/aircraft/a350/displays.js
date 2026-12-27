@@ -1,0 +1,190 @@
+// Loaded with the cockpit GLB only. One flight snapshot for all six DUs, ISIS and AFS.
+import * as THREE from 'three';
+import { CanvasRecorder, createFlightState, DEG, fontVersion, loadAvionicsFonts, makeCanvas,
+  NM, pad, poly, readFlight, stroke } from '../../avionics/core.js';
+import { uploadContext } from '../../core/canvas-upload.js';
+import { amber, black, cyan, efis, green, grey, label, magenta, rect, rule, standby, white, yellow } from './efis.js';
+
+function gauge(g, x, engine) {
+  const y = 181, r = 107, v = engine.n1;
+  stroke(g, white, 5);
+  g.beginPath();
+  g.arc(x, y, r, Math.PI, 2 * Math.PI);
+  g.stroke();
+  for (let j = 0; j <= 10; j++) {
+    const a = Math.PI * j / 10, c = Math.cos(a), s = Math.sin(a);
+    rule(g, x - c * r, y - s * r, x - c * 94, y - s * 94, j === 10 ? amber : white);
+  }
+  const a = Math.PI * v / 100;
+  rule(g, x, y, x - 102 * Math.cos(a), y - 102 * Math.sin(a), green, 7);
+  rect(g, x - 61, y - 19, 122, 53, black);
+  label(g, v.toFixed(1), x, y + 23, 43, engine.out ? amber : green);
+  label(g, Math.round(engine.thrust / 1000), x, 273, 33, green);
+  label(g, Math.round(engine.ff), x, 318, 33, green);
+}
+
+function ecam(g, s) {
+  label(g, 'ENG 1', 154, 43, 29);
+  label(g, 'ENG 2', 446, 43, 29);
+  for (const [i, x] of [154, 446].entries()) gauge(g, x, s.engines[i]);
+  label(g, 'N1 %', 300, 108, 27, cyan);
+  label(g, 'THR kN', 300, 273, 24, cyan);
+  label(g, 'FF KG/H', 300, 318, 24, cyan);
+  rule(g, 6, 350, 590, 350);
+  rule(g, 600, 0, 600, 750);
+  label(g, 'WHEEL', 300, 398, 30);
+  const lock = s.gearTransit ? amber : s.gearDown ? green : grey;
+  for (const [x, y] of [[300, 451], [139, 560], [461, 560]]) {
+    stroke(g, lock, 6);
+    poly(g, [x - 32, y - 26, x + 32, y - 26, x, y + 23]);
+    g.stroke();
+    const n = x === 300 ? 1 : 3;
+    for (const d of [-1, 1]) for (let j = 0; j < n; j++) {
+      g.strokeRect(x + 26 * d - 8, y + 38 + j * 28, 16, 20);
+    }
+  }
+  label(g, s.gearTransit ? 'TRANSIT' : s.gearDown ? 'DOWN' : 'UP', 300, 605, 29, lock);
+  label(g, 'BRAKE ' + Math.round(s.brakes * 100) + '%', 300, 721, 27, green);
+  label(g, 'S', 659, 78, 33);
+  label(g, 'F', 1132, 78, 33);
+  label(g, s.flapsLabel, 900, 83, 45, green);
+  for (const d of [-1, 1]) {
+    const k = d < 0 ? s.slats : s.flaps;
+    rule(g, 900, 116, 900 + 223 * d, 194, grey, 5);
+    for (let i = 1; i <= 4; i++) rect(g, 894 + d * 55 * i, 110 + 19.5 * i, 12, 12, white);
+    rule(g, 900, 116, 900 + 223 * d * k, 116 + 78 * k, green, 10);
+  }
+  rule(g, 610, 234, 1190, 234);
+  label(g, 'MEMO', 897, 280, 29);
+  const messages = [[s.warn.stall, 'STALL'], [s.warn.overspeed, 'OVERSPEED'], [s.warn.gear || s.warn.gearUnsafe, 'L/G'],
+    [s.warn.engineFail, 'ENG FAIL'], [s.warn.lowFuel, 'FUEL LOW'], [s.parkingBrake, 'PARK BRK', green],
+    [s.reverser > .1, 'REV', green], [s.speedbrake > .05, 'SPEED BRK', green], [s.autobrake, 'AUTO BRK ' + s.autobrake, green],
+    [s.ap.on, 'AP 1   ' + s.ap.mode, green], [s.gearDown && !s.onGround, 'GEAR DOWN', green]];
+  let y = 334;
+  for (const [active, msg, color] of messages) if (active && y < 641) {
+    label(g, msg, 644, y, 33, color || amber, 'left');
+    y += 44;
+  }
+  rule(g, 609, 660, 1191, 660);
+  label(g, 'FOB', 691, 717, 28);
+  label(g, Math.round(s.fuel), 913, 719, 40, green);
+  label(g, 'KG', 1114, 717, 26, cyan);
+}
+
+function tabs(g, title, page) {
+  rect(g, 0, 0, 1200, 73, '#263745');
+  label(g, title, 36, 49, 32, white, 'left');
+  label(g, 'A350-900   TC-IRF', 1166, 49, 27, cyan, 'right');
+  rect(g, 0, 681, 1200, 69, '#1c2d38');
+  for (const [i, name] of ['F-PLN', 'PERF', 'CHARTS', 'DATA'].entries()) {
+    if (i === page) rect(g, 301 * i + 4, 686, 286, 59, '#366373');
+    label(g, name, 150 + i * 300, 728, 29, i === page ? white : cyan);
+  }
+}
+
+function fields(g, x, values) {
+  values.forEach(([key, value], i) => {
+    const y = 193 + 88 * i;
+    rule(g, x + 27, y + 24, x + 573, y + 24, '#344854');
+    label(g, key, x + 37, y, 29, white, 'left');
+    label(g, value, x + 558, y, 33, green, 'right');
+  });
+}
+
+function mfd(g, s, rw) {
+  tabs(g, 'FMS 1      F-PLN     /     PERF', 0);
+  rule(g, 600, 76, 600, 677);
+  label(g, 'FROM  PPOS', 300, 123, 29, cyan);
+  label(g, s.onGround ? 'TAKE OFF' : 'APPR', 900, 123, 29, cyan);
+  fields(g, 0, [['TO', 'TEST ' + rw.ident], ['DIST', (Math.hypot(rw.x - s.x, rw.z - s.z) / NM).toFixed(2) + ' NM'],
+    ['TRK', pad(s.trackMag, 3) + '°'], ['GS', Math.round(s.gs) + ' KT'], ['ALT', Math.round(s.alt) + ' FT'], ['GW', (s.mass / 1000).toFixed(1) + ' T']]);
+  const v = s.vsp;
+  fields(g, 600, [['CONF', s.flapsLabel], ['VR', Math.round(v.vr)], ['V2', Math.round(v.v2)],
+    ['VLS', Math.round(v.vls)], ['VREF', Math.round(v.vref)], ['VAPP', Math.round(v.vapp)]]);
+}
+
+function chart(g, s, rw) {
+  tabs(g, 'OIS   /   TEST     AIRPORT', 2);
+  rect(g, 18, 94, 1164, 561, '#142630');
+  for (let i = 1; i < 12; i++) rule(g, 100 * i, 94, 100 * i, 655, '#243844', 2);
+  for (let i = 1; i < 6; i++) rule(g, 18, 95 + 92 * i, 1182, 95 + 92 * i, '#243844', 2);
+  // North up. Keep both runway ends and ownship in view on approach.
+  const scale = 454 / Math.max(4400, s.z + 4200, -s.z + 500, 2 * Math.abs(s.x));
+  const top = 145 + Math.max(0, -3968 - s.z) * scale, bottom = top + 4096 * scale;
+  rule(g, 504, top, 504, bottom, white, 32);
+  rule(g, 504, top, 504, bottom, black, 25);
+  g.setLineDash([11, 12]);
+  rule(g, 504, top, 504, bottom, white);
+  g.setLineDash([]);
+  label(g, '18', 552, top + 17, 30);
+  label(g, '36', 552, bottom, 30);
+  label(g, 'N ↑', 86, 155, 33, white);
+  g.save();
+  g.translate(504 + scale * s.x, bottom + scale * (s.z - rw.z));
+  g.rotate(s.hdg * DEG);
+  poly(g, [0, -33, 25, 28, 0, 15, -25, 28]);
+  g.fillStyle = magenta;
+  g.fill();
+  g.restore();
+  for (const [i, title] of ['TEST  18 / 36', '4096 × 64 M', 'ELEV  0 FT', 'HDG ' + pad(s.hdg, 3) + '°', 'GS ' + Math.round(s.gs) + ' KT'].entries()) {
+    label(g, title, 1136, 174 + i * 101, 33, i < 3 ? white : green, 'right');
+  }
+}
+
+function data(g, s) {
+  tabs(g, 'OIS   /   FLIGHT DATA', 3);
+  label(g, 'WEIGHT   /   FUEL', 300, 124, 29, cyan);
+  label(g, 'CONFIGURATION', 900, 124, 29, cyan);
+  fields(g, 0, [['GW KG', Math.round(s.mass)], ['ZFW KG', Math.round(s.mass - s.fuel)], ['FOB KG', Math.round(s.fuel)],
+    ['FF KG/H', Math.round(s.engines[0].ff + s.engines[1].ff)], ['VR KT', Math.round(s.vsp.vr)], ['VAPP KT', Math.round(s.vsp.vapp)]]);
+  fields(g, 600, [['GEAR', s.gearDown ? 'DOWN' : s.gearUp ? 'UP' : 'TRANSIT'], ['FLAPS', s.flapsLabel],
+    ['SLATS', Math.round(100 * s.slats) + '%'], ['SPLR', Math.round(100 * s.spoilers) + '%'],
+    ['PARK BRK', s.parkingBrake ? 'ON' : 'OFF'], ['AP', s.ap.on ? s.ap.mode : 'OFF']]);
+}
+
+function fcu(g, s) {
+  const a = s.ap;
+  for (const [x, key, value] of [[118, 'SPD', a.hasSpd ? pad(a.spd, 3) : '---'],
+    [369, 'HDG', a.hasHdg ? pad(a.hdgMag, 3) : '---'], [831, 'ALT', pad(a.alt, 5)], [1082, 'V/S', '----']]) {
+    label(g, key, x, 31, 27);
+    label(g, value, x, 89, 58, '#fff5cf');
+  }
+  label(g, a.on ? 'AP 1' : 'FD', 600, 61, 33, a.on ? green : yellow);
+}
+
+export const pages = {
+  'a350.capt': [(g, s, rw) => efis(g, s, rw, false), 30],
+  'a350.fo': [(g, s, rw) => efis(g, s, rw, true), 30],
+  'a350.ecam': [ecam, 10], 'a350.mfd': [mfd, 4], 'a350.chart': [chart, 5], 'a350.data': [data, 4],
+  'a350.isis': [standby, 30, 400, 400], 'a350.fcu': [fcu, 10, 1200, 105],
+};
+
+export function bindDisplays(screens, types, flight, world) {
+  loadAvionicsFonts();
+  const state = createFlightState(), runway = world.runways.airports[0].runways[0].ends[0];
+  const panels = Object.entries(types).map(([name, type]) => {
+    const [draw, hz, w = 1200, h = 750] = pages[type];
+    const canvas = makeCanvas(w, h), texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    texture.name = type;
+    const rec = new CanvasRecorder(uploadContext(canvas, { alpha: false }));
+    const mesh = screens[name];
+    mesh.material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+    let next = 0, seen = 0;
+    mesh.onBeforeRender = () => { seen = performance.now(); };
+    return (now, force) => {
+      if (!force && (now < next || now - seen > 300)) return;
+      next = now + 1000 / hz - 2;
+      rec.begin(fontVersion());
+      rect(rec.ctx, 0, 0, w, h, black);
+      draw(rec.ctx, state, runway);
+      if (rec.end()) texture.needsUpdate = true;
+    };
+  });
+  return (dt, force = false) => {
+    readFlight(state, flight, world, dt);
+    const now = performance.now();
+    for (const render of panels) render(now, force);
+  };
+}

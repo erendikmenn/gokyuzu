@@ -11,14 +11,14 @@ blender -b -t 2 --factory-startup --python-exit-code 1 -P blender/aircraft/a350/
 node tools/assets/a350/check.mjs
 node tests/a350-flight.test.mjs
 node tests/a350-rig.test.mjs
-node tools/serve.mjs 5817 --loopback
+node tools/serve.mjs 5832 --loopback
 ```
 
-[Park konumu](http://127.0.0.1:5817/src/aircraft/a350/preview.html?mute=1&telemetry=0) · [Kokpitte otomatik iniş](http://127.0.0.1:5817/src/aircraft/a350/preview.html?final=1&view=cockpit&mute=1&telemetry=0) · [Uzak model](http://127.0.0.1:5817/src/aircraft/a350/preview.html?lod=1&mute=1&telemetry=0)
+[Park konumu](http://127.0.0.1:5832/src/aircraft/a350/preview.html?mute=1&telemetry=0) · [Kokpitte otomatik iniş](http://127.0.0.1:5832/src/aircraft/a350/preview.html?final=1&view=cockpit&mute=1&telemetry=0) · [Uzak model](http://127.0.0.1:5832/src/aircraft/a350/preview.html?lod=1&mute=1&telemetry=0)
 
 - **Kalkış** için C ile takip kamerasına geçin. 0 ile tam gaz verin. Ekrandaki VR hızında S ile burnu kaldırın, yaklaşık 10° konumunda bırakın. Pozitif tırmanışta G ile takımı, hızlanırken V ile flapları toplayın.
 - **Kumandalar** için W/S, A/D ve Q/E tuşlarını kullanın. X/Z gazı değiştirir. F/V flapları indirir ve toplar. K hava frenini, B tekerlek frenlerini çalıştırır. N yerde rölantide ters itkiyi seçer. O otomatik pilotu, L ışıkları değiştirir.
-- **Görünüm** için C kameralar arasında geçer. T kokpit ve takip arasında geçer. Fareyle sürükleyerek bakın, tekerlekle yakınlaşın. U dururken kapıları açar. P duraklatır, R başlangıca döner, H bilgi satırlarını gizler.
+- **Görünüm** için C kameralar arasında geçer. T kokpit ve takip arasında geçer. Kokpitte C göstergelere yaklaşır. Pilot görüşü 100° ile başlar, tekerlekle 22° değerine kadar daraltılabilir. Fareyle sürükleyerek bakın, tekerlekle yakınlaşın. U dururken kapıları açar. P duraklatır, R başlangıca döner, H bilgi satırlarını gizler.
 - **Otomatik iniş** düğmesi, TEST 36 eşiğinden 4 km önce 3° yaklaşmada başlatır. Otomatik pilot süzülüşü izler, palyeyi ve pistte yavaşlamayı yönetir. Havada başlat seçeneği temiz konfigürasyonda serbest uçuş içindir.
 
 Sunucu açıkken ayrı terminalde `node tools/assets/a350/smoke.mjs` sistem Chrome'u ile kısa bir kontrol çalıştırır. Sunucuyu Ctrl+C ile kapatın. Rust hedefi kuruluysa aşağıdaki komutlar aynı uçuş senaryolarının WASM karşılaştırmasını ve tarayıcıdaki `&fdm=wasm` seçeneğini etkinleştirir.

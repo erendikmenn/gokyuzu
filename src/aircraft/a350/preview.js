@@ -106,7 +106,10 @@ const views = {
   service: ['Yer hizmetleri', [21, 2, -27], [0, 0, -21]],
   wing: ['Kanat', [-27, 9, 49], [-10, .5, 1]],
 };
-if (!lod) views.cockpit = ['Kokpit'];
+if (!lod) {
+  views.cockpit = ['Kokpit'];
+  views.instruments = ['Göstergeler'];
+}
 const loader = createAssetLoader(renderer);
 async function start() {
   const { scene: exterior } = await loader.loadGLTF(lod ? model.lodUrl : model.url);
@@ -121,31 +124,28 @@ async function start() {
   }
   const flight = factory(spec, { contacts: rig.contacts });
   const input = createInput();
-  let view, paused = false, doors = false, hud = q.get('hud') !== '0';
-  let loading;
-  const displays = new Set();
+  let view, inside = false, paused = false, doors = false, hud = q.get('hud') !== '0';
+  let loading, updateDisplays;
   async function loadDeck() {
-    const [deck, { createDisplay }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('../../avionics/index.js'))]);
+    const [deck, { bindDisplays }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('./displays.js'))]);
     rig.attachCockpit(deck.scene);
-    for (const [key, type] of Object.entries(model.displays)) {
-      const mesh = rig.screens[key];
-      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object });
-      mesh.material = new THREE.MeshBasicMaterial({ map: display.texture, toneMapped: false });
-      displays.add(display);
-      display.update(0, flight, world, true);
-    }
+    updateDisplays = bindDisplays(rig.screens, model.displays, flight, world);
+    if (inside) updateDisplays(0, true);
   }
   function look(key) {
     view = Object.hasOwn(views, key) ? key : 'apron';
     const [label, from, at] = views[view];
-    const inside = view === 'cockpit';
+    const close = view === 'instruments';
+    inside = view === 'cockpit' || close;
     controls.enabled = !inside;
     rig.setView?.(inside ? 'cockpit' : 'exterior');
-    camera.fov = inside ? 68 : 36;
+    camera.fov = close ? 34 : inside ? 100 : 36;
     camera.updateProjectionMatrix();
     if (inside) {
+      updateDisplays?.(0, true);
       orbit.position.copy(rig.eye.pilot);
-      orbit.rotation.set(-.24, -.105, 0, 'YXZ');
+      // Align the runway with the pilot's sight line. Zoom about the same eye.
+      orbit.rotation.set(close ? -.56 : -.35, close ? -.15 : 0, 0, 'YXZ');
       loading ??= loadDeck().catch((e) => {
         console.error(e);
         loading = null;
@@ -174,13 +174,13 @@ async function start() {
   if (q.has('view')) look(q.get('view'));
   doors = q.get('doors') === '1';
   renderer.domElement.addEventListener('pointermove', (e) => {
-    if (view !== 'cockpit' || !(e.buttons & 1)) return;
+    if (!inside || !(e.buttons & 1)) return;
     orbit.rotation.y = THREE.MathUtils.clamp(orbit.rotation.y - e.movementX * .004, -1.4, 1.4);
     orbit.rotation.x = THREE.MathUtils.clamp(orbit.rotation.x - e.movementY * .004, -1.24, 1.2);
   });
   renderer.domElement.addEventListener('wheel', (e) => {
-    if (view !== 'cockpit') return;
-    camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * .07, 32, 82);
+    if (!inside) return;
+    camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * .07, 22, 100);
     camera.updateProjectionMatrix();
   });
   const keys = Object.keys(views);
@@ -200,7 +200,7 @@ async function start() {
   bind('reset', 'reset', () => reset());
   bind('air', null, () => reset('air'));
   bind('final', null, () => reset('final'));
-  if (!lod) input.on('view', () => look(view === 'cockpit' ? 'chase' : 'cockpit'));
+  if (!lod) input.on('view', () => look(inside ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
     input.on(action, () => { if (!paused && !lod) flight.command(action); });
@@ -242,11 +242,11 @@ async function start() {
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
-    if (view === 'cockpit') for (const display of displays) display.update(dt, flight, world);
+    if (inside && !paused) updateDisplays?.(dt);
     renderer.render(scene, camera);
   }
   frame(last);
-  window.__a350 = { rig, flight, renderer, look, input };
+  window.__a350 = { rig, flight, renderer, look, input, camera };
   renderer.setAnimationLoop(frame);
 }
 start().catch((err) => {
