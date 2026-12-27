@@ -2,12 +2,14 @@
 // camera.updateMatrixWorld() and before clouds, call update(rig, camera, point,
 // dt, perspective === 'pilot'). Call dispose() before disposing the renderer.
 // Packed builds can supply globalThis.irtifaCockpit() -> Promise<ArrayBuffer>
-// for a350_cockpit.glb. Serve the same Draco decoder files as runway-view.
+// for a350_cockpit.glb. Use runway-view's Draco path or optionally set
+// irtifaCockpit.draco = { js, wasm } to the two packaged decoder URLs.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { model } from '../../aircraft/a350/model.js';
 import { uploadContext } from '../../core/canvas-upload.js';
+import { DEG, FT, KT, wrap360 } from '../../flight/fixedwing-util.js';
 import { SPEED_MPS } from './journey.js';
 
 async function loadDeck(signal) {
@@ -20,7 +22,8 @@ async function loadDeck(signal) {
   }
   signal.throwIfAborted();
   // This deck has vertex colours and no images. It needs only Draco.
-  const draco = new DRACOLoader().setDecoderPath('/node_modules/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(1);
+  const path = globalThis.irtifaCockpit?.draco ?? '/node_modules/three/examples/jsm/libs/draco/gltf/';
+  const draco = new DRACOLoader().setDecoderPath(path).setWorkerLimit(1);
   try {
     return (await new GLTFLoader().setDRACOLoader(draco).parseAsync(bytes, '')).scene;
   } finally {
@@ -43,7 +46,8 @@ function release(deck) {
 // Share the two pilots' displays and keep uploads independent of frame rate.
 function instruments(deck, renderer) {
   const attitude = new THREE.Euler(0, 0, 0, 'YXZ');
-  const panels = [];
+  const gearHandle = deck.getObjectByName('gear_handle'), flapLever = deck.getObjectByName('lever_R');
+  if (!gearHandle || !flapLever) throw new Error('A350 kumandaları eksik');
   function panel(names, w, h, paint) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -56,16 +60,19 @@ function instruments(deck, renderer) {
     const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
     for (const name of names) deck.getObjectByName('screen_' + name).material = material;
     g.textAlign = 'center';
-    panels.push((point, heading, speed, altitude) => {
+    let previous;
+    return (...values) => {
+      if (previous && values.every((v, i) => v === previous[i])) return;
+      previous = values;
       g.fillStyle = '#040911';
       g.fillRect(0, 0, w, h);
       g.font = 'bold 18px monospace';
       g.fillStyle = '#69ffaa';
-      paint(g, point, heading, speed, altitude);
+      paint(g, ...values);
       map.needsUpdate = true;
-    });
+    };
   }
-  panel(['efis_capt', 'efis_fo'], 384, 240, (g, p, hdg, speed, alt) => {
+  const primary = panel(['efis_capt', 'efis_fo'], 384, 240, (g, hdg, speed, alt, pitch, bank) => {
     g.fillText('GS ' + speed, 58, 24);
     g.fillText(alt + ' FT', 177, 24);
     g.fillText(hdg + '°', 303, 24);
@@ -74,15 +81,19 @@ function instruments(deck, renderer) {
     g.beginPath();
     g.arc(0, 0, 81, 0, 2 * Math.PI);
     g.clip();
-    g.rotate(attitude.z);
-    g.translate(0, attitude.x * 150);
+    g.rotate(bank);
+    g.translate(0, pitch * 150);
     g.fillStyle = '#1e95ee';
     g.fillRect(-90, -330, 180, 330);
     g.fillStyle = '#ac602c';
     g.fillRect(-90, 0, 180, 330);
     g.fillStyle = 'white';
     g.fillRect(-90, -1, 180, 2);
-    for (let i = -5; i <= 5; i++) if (i) g.fillRect(-18, i * 13, 36, 2);
+    for (let i = -6; i <= 6; i++) {
+      if (!i) continue;
+      const half = i % 2 ? 11 : 23;
+      g.fillRect(-half, i * 13, 2 * half, 2);
+    }
     g.restore();
     g.fillStyle = '#ffed35';
     g.fillRect(49, 127, 48, 5);
@@ -95,51 +106,74 @@ function instruments(deck, renderer) {
       g.arc(303, 188, r, -2.15, -1);
       g.stroke();
     }
+    g.save();
+    g.translate(303, 188);
+    g.fillStyle = 'white';
+    g.font = 'bold 15px monospace';
+    const heading = Number(hdg);
+    for (let h = Math.ceil(heading / 5) * 5 - 30; h <= heading + 30; h += 5) {
+      const course = wrap360(h);
+      g.save();
+      g.rotate((h - heading) * DEG);
+      g.fillRect(-1, -136, 2, course % 10 ? 5 : 9);
+      if (!(course % 10)) g.fillText(course / 10, 0, -111);
+      g.restore();
+    }
+    g.restore();
     g.fillStyle = '#42ff85';
-    g.fillRect(302, 49, 3, 134);
+    g.fillRect(302, 86, 3, 95);
     g.fillStyle = '#ffed35';
     g.fillRect(288, 186, 30, 4);
     g.fillRect(301, 176, 4, 28);
   });
-  panel(['ois_capt', 'ois_fo', 'mfd'], 256, 160, (g, p) => {
+  const position = panel(['ois_capt', 'ois_fo', 'mfd'], 256, 160, (g, lat, lon) => {
     g.fillStyle = '#46d9ff';
     g.fillText('POSITION', 128, 29);
     g.fillStyle = 'white';
-    g.fillText('LAT   ' + p.lat.toFixed(4), 128, 78);
-    g.fillText('LON   ' + p.lon.toFixed(4), 128, 119);
+    g.fillText('LAT   ' + lat, 128, 78);
+    g.fillText('LON   ' + lon, 128, 119);
   });
-  panel(['ecam'], 256, 160, (g, p) => {
+  const configuration = panel(['ecam'], 256, 160, (g, gear, flap) => {
     g.fillText('A350-900', 128, 28);
     g.fillStyle = '#46d9ff';
     g.fillText('GEAR          FLAPS', 128, 73);
-    for (const [x, value] of [[53, p.gear], [202, p.flap]]) {
+    for (const [x, value] of [[53, gear], [202, flap]]) {
       g.fillStyle = '#344651';
       g.fillRect(x - 35, 91, 70, 6);
       g.fillStyle = '#69ffaa';
-      g.fillRect(x - 35, 91, 70 * (value ?? 0), 6);
-      g.fillText(Math.round(100 * (value ?? 0)) + '%', x, 130);
+      g.fillRect(x - 35, 91, 70 * value, 6);
+      g.fillText(Math.round(100 * value) + '%', x, 130);
     }
   });
-  panel(['fcu'], 384, 34, (g, p, hdg, speed, alt) => {
+  const guidance = panel(['fcu'], 384, 34, (g, hdg, speed, alt) => {
     g.fillStyle = '#ffefce';
     g.fillText('GS ' + speed + '    HDG ' + hdg + '    ALT ' + alt, 192, 24);
   });
   let elapsed = 0;
   return (point, rotation, dt, force) => {
+    const gear = point.gear ?? 0, flap = point.flap ?? 0;
+    gearHandle.rotation.x = (gear - .5) * 1.25;
+    flapLever.rotation.x = -.75 + flap * 1.45;
     elapsed += dt;
     if (!force && elapsed < .1) return;
     elapsed = 0;
     attitude.setFromQuaternion(rotation);
-    const heading = String((Math.round(point.headingDeg) + 360) % 360).padStart(3, '0');
-    const speed = Math.round((point.speedMps ?? SPEED_MPS) / .514444);
-    const altitude = Math.round(point.altitudeM / .3048);
-    for (const draw of panels) draw(point, heading, speed, altitude);
+    const heading = String(wrap360(Math.round(point.headingDeg))).padStart(3, '0');
+    const speed = Math.round((point.speedMps ?? SPEED_MPS) / KT);
+    const altitude = Math.round(point.altitudeM / FT);
+    primary(heading, speed, altitude, attitude.x, attitude.z);
+    guidance(heading, speed, altitude);
+    position(point.lat?.toFixed(4) ?? '---', point.lon?.toFixed(4) ?? '---');
+    configuration(gear, flap);
   };
 }
 
 export function pilotSeat(scene, renderer) {
   const controller = new AbortController();
-  const glance = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.18);
+  // Raise the adjustable seat 8 cm along the aircraft's up axis to clear
+  // the glare shield at cruise pitch. The full captain's EFIS stays in frame.
+  const seatLift = new THREE.Vector3(0, .08, 0);
+  const glance = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.225);
   let active, deck, draw, loading = false, refresh = false;
 
   async function prepare() {
@@ -175,7 +209,7 @@ export function pilotSeat(scene, renderer) {
   function update(rig, camera, point, dt, enabled) {
     if (!enabled || controller.signal.aborted) return leave();
     const { object, eye } = rig;
-    if (active?.object !== object || active.camera !== camera) {
+    if (!active || active.object !== object || active.camera !== camera) {
       leave();
       active = { object, visible: object.visible, camera, near: camera.near, far: camera.far, fov: camera.fov };
       camera.near = .035;
@@ -185,7 +219,7 @@ export function pilotSeat(scene, renderer) {
       if (!deck && !loading) prepare();
     }
     object.visible = false;
-    camera.position.copy(eye.pilot).applyQuaternion(object.quaternion).add(object.position);
+    camera.position.copy(eye.pilot).add(seatLift).applyQuaternion(object.quaternion).add(object.position);
     camera.quaternion.multiplyQuaternions(object.quaternion, glance);
     camera.updateMatrixWorld();
     if (!deck) return;
