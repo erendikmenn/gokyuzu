@@ -1,21 +1,30 @@
 """Overhead panels, guarded fire handles and toggle banks, viewed from below."""
-from mesh import SIDES, WHITE, STEEL
+from mesh import SIDES, WHITE, STEEL, BLACK
 from deck_kit import Panel, KEY, BEZEL, PAD, EDGE, TRIM, RUBBER, PANEL, MARK
 
-LAMP, RED = '80e5ba', 'b93634'
+RED = 'b93634'
 
 
 def toggle(p, x, y, name, angle):
     p.label(x, y+.03, .001, name, .006)
-    p.dial(x, y, [(0, .014, RUBBER), (.004, .012, STEEL), (.007, .009, BEZEL)], 10)
+    p.dial(x, y, [(0, .015, BLACK), (.002, .014, TRIM), (.003, .013, KEY)], 12)
+    p.dial(x, y, [(.003, .012, RUBBER), (.007, .012, STEEL), (.008, .01, KEY),
+                  (.01, .008, RUBBER), (.013, .006, PAD)], 6)
     tip = p.pt(x, y+angle*.012, .032)
-    p.part.tube(p.pt(x, y, .006), tip, .004, STEEL, 8, .005)
-    p.part.tube(tip, p.pt(x, y+angle*.016, .043), .007, WHITE, 8)
-    p.line(x-.018, y, .001, .002, .018)
+    p.part.tube(p.pt(x, y, .009), tip, .003, STEEL, 8, .005)
+    if name.startswith('LAND') or name == 'NOSE':
+        p.plate(x, y+angle*.015, .046, .022, .012, .017, WHITE, .004, .002)
+        p.line(x, y+angle*.015, .047, .012, .002, KEY)
+    else:
+        p.part.tube(tip, p.pt(x, y+angle*.016, .045), .0065, WHITE, 8, .005)
+    for d in (-1, 1):
+        p.line(x-.018, y+d*.011, .001, .006, .0017)
+    p.line(x-.021, y, .001, .0015, .024)
 
 
 def face(p, x, y, w, h, title):
     p.plate(x, y, 0, w, h, .018, PANEL, .009, .003)
+    p.line(x, y-h*.5+.006, .0007, w-.038, .0014, EDGE)
     p.label(x, y+h*.5-.018, .001, title, .009)
     for d in (-1, 1):
         p.line(x+d*w*.342, y+h*.5-.018, .001, w*.135, .0015)
@@ -23,14 +32,50 @@ def face(p, x, y, w, h, title):
             p.screw(x+d*(w/2-.009), y+i*(h/2-.009), .001)
 
 
+def guard(p, x, y, w, h, z):
+    # Folded side cheeks, hinge pin and grip ridges around a guarded control.
+    for d in (-1, 1):
+        p.plate(x+d*w/2, y, z, .006, h, z+.002, KEY, .002, .001, 1)
+        p.line(x+d*w/2, y, z+.0006, .002, h-.006, STEEL)
+        for i in range(3):
+            p.line(x+d*(w/2-.009), y+.006*i-.006, z-.0033, .006, .002, '752327')
+    p.part.tube(p.pt(x-w/2-.006, y+h/2, z-.007), p.pt(x+w/2+.006, y+h/2, z-.007), .004, STEEL, 8)
+    p.plate(x, y+h/2, z, w*.57, .01, .012, BEZEL, .003, .001, 1)
+
+
+def schematic(p, y, title):
+    # Printed paths on the faceplate only. No simulated pressure or electrical indications.
+    for d in (-1, 1):
+        p.line(d*.089, y+.011, .001, .078, .0017)
+        for i in range(3):
+            x = d*(.0255+.051*i)
+            p.line(x, y-.002, .001, .0017, .027)
+            p.line(x, y-.01, .001, .008, .002)
+        p.line(d*.038, y+.011, .001, .025, .0017)
+        p.line(d*.0255, y+.02, .001, .0017, .018)
+    if title in ('FUEL', 'AIR'):
+        p.line(0, y+.029, .001, .051, .0017)
+        p.dial(0, y+.029, [(.0007, .009, MARK), (.0012, .007, PANEL)], 10)
+        p.line(0, y+.029, .0018, .01, .002)
+    else:
+        for d in (-1, 1):
+            p.line(d*.0255, y+.029, .001, .014, .0025)
+    for i, name in enumerate({'HYD': ['ENG 1', 'ELEC', 'ENG 2'], 'FUEL': ['LEFT', 'CTR', 'RIGHT'],
+                              'ELEC': ['1', 'EXT/APU', '2'], 'AIR': ['L', 'BLEED', 'R']}[title]):
+        p.label((i-1)*.102, y-.061, .001, name, .0055)
+        for d in (-1, 1):
+            p.line((i-1)*.102+d*.032, y-.061, .001, .018, .0015)
+
+
 def center(p):
     face(p, 0, .457, .343, .17, 'FIRE')
     for x, name in [(-.109, 'ENG 1'), (0, 'APU'), (.109, 'ENG 2')]:
         p.plate(x, .469, .009, .091, .069, .013, RUBBER, .012)
         p.plate(x, .469, .027, .081, .055, .026, RED, .011, .005)
-        p.label(x, .469, .028, name, .01)
+        p.label(x, .473, .028, name, .009)
+        p.label(x, .458, .028, 'PUSH', .006)
+        guard(p, x, .469, .082, .061, .031)
         for d in (-1, 1):
-            p.plate(x+d*.038, .469, .031, .006, .063, .03, TRIM)
             p.button(x+d*.023, .406, 0, 'AGENT', .036, .024, color=PAD)
     for j, (title, labels) in enumerate([
             ('HYD', ['ENG 1A', 'ENG 1B', 'ELEC', 'ELEC', 'ENG 2A', 'ENG 2B']),
@@ -39,11 +84,10 @@ def center(p):
             ('AIR', ['PACK 1', 'ENG 1', 'APU', 'X BLEED', 'ENG 2', 'PACK 2'])]):
         y = .289-j*.157
         face(p, 0, y, .343, .153, title)
+        schematic(p, y, title)
         for i, name in enumerate(labels):
             x = (i-2.5)*.051
-            p.button(x, y-.032, 0, name, .039, .032, LAMP if name in ('BAT 1', 'BAT 2') else EDGE, BEZEL)
-            p.line(x, y+.003, .001, .0015, .025)
-        p.line(0, y+.015, .001, .255, .0015)
+            p.button(x, y-.032, 0, name, .039, .032, EDGE, BEZEL)
         for i in (-1, 1):
             if j in (1, 3):
                 p.knob(i*.089, y+.029, .001, .012, .3*i, False)
@@ -91,13 +135,16 @@ def overhead(m):
                 elif j == 1:
                     p.plate(x, y-.04, .004, .089, .061, .009, RUBBER)
                     p.button(x, y-.04, .005, 'MAN', .057, .035, color=RED)
-                    p.plate(x, y-.016, .021, .077, .009, .026, TRIM)
+                    guard(p, x, y-.04, .063, .045, .021)
                 else:
                     for i in (-1, 0, 1):
                         p.knob(x+i*.049, y-.042, 0, .012, i*.2)
         # Reading lights and handles on the ceiling rails.
         p.dial(d*.484, -.322, [(-.12, .076, PANEL), (-.051, .071, KEY), (-.026, .055, TRIM),
-                               (-.018, .049, BEZEL), (-.021, .033, MARK)], 22)
+                               (-.018, .049, BEZEL), (-.023, .044, RUBBER), (-.018, .04, STEEL),
+                               (-.016, .036, KEY), (-.021, .033, MARK)], 22)
+        for j in range(-3, 4):
+            p.line(d*.484+j*.007, -.322, -.02, .0017, .056-.005*abs(j), TRIM)
         for i in (-1, 1):
             roof.tube(p.pt(d*.473, i*.183+.072, -.15), p.pt(d*.473, i*.183+.072, 0), .018, KEY)
         roof.tube(p.pt(d*.473, -.111, 0), p.pt(d*.473, .255, 0), .019, BEZEL)
