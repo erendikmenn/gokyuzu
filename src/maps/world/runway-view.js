@@ -9,7 +9,7 @@ import { detectDevice } from '../../core/gpu-device.js';
 import { runwaySurface } from './runway-surface.js';
 
 export async function exterior(renderer, signal, model) {
-  const libs = '/node_modules/three/examples/jsm/libs/';
+  const libs = globalThis.irtifaStage?.libs || '/node_modules/three/examples/jsm/libs/';
   const response = await fetch(model.url, { signal });
   if (!response.ok) throw new Error('Uçak ' + response.status);
   const bytes = await response.arrayBuffer();

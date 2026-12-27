@@ -17,7 +17,7 @@ export function summitLayer(renderer, uniforms) {
     row=bounds.w=0;
   }
   async function load(key, id) {
-    const src=globalThis.irtifaSurface?.('peaks/'+key+'.gz');
+    const src=await globalThis.irtifaSurface?.('peaks/'+key+'.gz');
     if (!src) return;
     const decoded=await new Response(new Blob([src]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     if (id!==epoch) return;

@@ -16,6 +16,7 @@ function nearbyTiles(index, point, radiusM, country) {
 }
 
 async function fetchJSON(path) {
+  if (globalThis.irtifaStage) return globalThis.irtifaStage.catalog(path);
   const response = await fetch(path);
   if (!response.ok) throw new Error(`World airports: ${response.status} ${path}`);
   return response.json();

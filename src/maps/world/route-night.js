@@ -9,7 +9,7 @@ export function nightLights(u){
   u.uCityLamp={value:null};
   let released=false,started=false;
   async function load(){
-    const raw=globalThis.irtifaSurface?.('istanbul-lamps.gz');
+    const raw=await globalThis.irtifaSurface?.('istanbul-lamps.gz');
     if (!raw) return;
     const zipped=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
     const data=await new Response(zipped).arrayBuffer();

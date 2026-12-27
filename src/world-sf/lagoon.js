@@ -102,7 +102,7 @@ export function createLagoon(shared, embedded, renderer, select = siteAt) {
     const { signal } = task;
     try {
       const url = new URL('../../assets/lagoon/' + site.id + '.webp', import.meta.url);
-      const r = embedded ? new Response(embedded(site.id)) : await fetch(url, {signal});
+      const r = embedded ? new Response(await embedded(site.id, signal)) : await fetch(url, {signal});
       if (!r.ok) throw new Error('Missing terrain asset ' + site.id);
       const bmp = await createImageBitmap(await r.blob(), {colorSpaceConversion:'none'});
       if (signal.aborted) { bmp.close(); return; }

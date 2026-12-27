@@ -87,7 +87,8 @@ export function createSurfaceLayer(renderer, shared) {
   const offset = new THREE.Vector3();
   const stream = streamTiles(async (tile, signal) => {
     const id = 'v1/'+tile.key+'.webp';
-    const bytes = globalThis.irtifaSurface?.(id);
+    const bytes = await globalThis.irtifaSurface?.(id,signal);
+    if (!bytes && globalThis.irtifaStage) return tile.n===1 ? globalThis.irtifaAtlas?.(tile,signal) || null : null;
     const res = bytes ? new Response(bytes) : await fetch(surfaceURL(id), { signal, credentials:'omit' });
     if (res.status === 204) return null;
     if (!res.ok) throw Error('Surface '+res.status);

@@ -54,13 +54,14 @@ export function coverLayer(renderer,shared) {
   shared.uSlotShift={value:0};
   let worker,night=false,serial=0,broken=false;
   const waiting=new Map();
-  function request(t,signal) {
-    const bytes=globalThis.irtifaVector?.(t.key);
+  async function request(t,signal) {
+    const bytes=await globalThis.irtifaVector?.(t.key,signal);
+    if (signal.aborted) return null;
     if (!bytes && (!globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
     if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
     if (!worker) {
       const code=globalThis.irtifaCoverCode;
-      const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : '/.cache/vector/worker.js';
+      const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
       worker.onmessage=({data:{id,rgba,counts,failed}})=>{

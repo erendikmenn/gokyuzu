@@ -115,7 +115,7 @@ export function relief(renderer, uniforms) {
   let ready=false, width=5400, height=2700;
   async function loadBase() {
     if (renderer.capabilities.maxTextureSize<2048) return;
-    const bytes=globalThis.irtifaSurface?.('relief.gz');
+    const bytes=await globalThis.irtifaSurface?.('relief.gz',source.signal);
     const file=bytes ? new Response(bytes) : await fetch(surfaceURL('relief.gz'),{signal:source.signal,credentials:'omit'});
     if (!file.ok || !file.body) return;
     const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -158,7 +158,8 @@ export function relief(renderer, uniforms) {
   uniforms.uHeadroom = { value:8000 };
   const stream = streamTiles(async (tile,signal) => {
     const id = 'v1/dem/'+tile.x+'/'+tile.y+'.gz';
-    const bytes = globalThis.irtifaSurface?.(id);
+    const bytes = await globalThis.irtifaSurface?.(id,signal);
+    if (!bytes && globalThis.irtifaStage) return null;
     const res = bytes ? new Response(bytes) : await fetch(surfaceURL(id),{signal,credentials:'omit'});
     if (res.status === 204 || res.status === 404) return null;
     if (!res.ok || !res.body) throw Error('Elevation '+res.status);

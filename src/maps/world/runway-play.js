@@ -10,7 +10,7 @@ const STEP = 1 / 60;
 
 async function wasmFactory() {
   const { loadWasmFactories, fetchBytes } = await loadCode(() => import('../../flight/wasm-load.js'));
-  const url = '/rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm';
+  const url = globalThis.irtifaStage?.wasm || '/rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm';
   return (await loadWasmFactories(url, fetchBytes)).fixedWing;
 }
 
