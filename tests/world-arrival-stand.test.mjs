@@ -22,6 +22,13 @@ for(const [id,icao] of [['ist','LTFM'],['sf','KSFO']]){
     count++;
   });
   assert.ok(count>0 && count<12);
+  const conflicts=meta.props.filter(p=>!reserved.props.includes(p));
+  assert.ok(conflicts.some(p=>p.t==='floodlight'));
+  for(const p of conflicts) {
+    assert.ok(['floodlight','windsock'].includes(p.t));
+    assert.ok(!reserved.floods.some(([x,z])=>x===p.x && z===p.z));
+  }
+  assert.ok(reserved.props.length > meta.props.length*.9);
   assert.deepEqual(reserveArrival(reserved,{...stop,h}),reserved);
   console.log('PASS',icao,ref,'reserved',count,'conflicting parked positions');
 }

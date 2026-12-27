@@ -33,18 +33,23 @@ function overlaps(a, b) {
 // Only the mounted World scene reserves this lead-in. Both the parked
 // meshes and their collision boxes are built from the returned copy.
 export function reserveArrival(meta, stop) {
-  if (!stop || !meta.stands?.length || !meta.origin) return meta;
+  if (!stop || !meta.origin) return meta;
   const [ox, oz] = meta.origin;
   // The largest supported airliner is 65 m across. Its tow continues
   // another 52 m behind the tail, with the same margin as the allocator.
   const lane = footprint({ x: stop.x-ox, z: stop.z-oz, h: stop.h }, 10, 120, 66);
-  const stands = meta.stands.map(s => {
+  const stands = (meta.stands || []).map(s => {
     if (!s.occ || !valid(s)) return s;
     const boxes = parked(s);
     const conflict = Array.isArray(boxes) ? boxes.some(b => overlaps(lane,b)) : overlaps(lane,boxes);
     return conflict ? { ...s, occ: false } : s;
   });
-  return { ...meta, stands };
+  // The light pool is positioned separately from its mast. Keep both
+  // outside the same reserved span, including the full pushback path.
+  const clear = (x,z) => !overlaps(lane,footprint({x,z,h:0},.5,.5,1));
+  const props = meta.props?.filter(p => !['floodlight','windsock'].includes(p.t) || clear(p.x,p.z));
+  const floods = meta.floods?.filter(([x,z])=>clear(x,z));
+  return { ...meta, stands, props, floods };
 }
 
 /** One allocator per field. reserve returns a world-space stop, or null if no safe fit.
