@@ -71,7 +71,9 @@ html.gk-touch .gkls-card { right: auto; left: 50%; top: calc(var(--gkx-top, 60px
 html.gk-touch .gkls-card.on { transform: translate(-50%, 0); }
 html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 12px); overflow-y: auto; }
 .gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); cursor: auto;
-  width: min(390px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
+  display: flex; flex-direction: column; width: min(390px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
+.gkls-card.end .gkls-rows { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.gkls-card.end :is(.gkls-top, .gkls-main, .gkls-actions) { flex: none; }
 .gkls-card.end :is(.gkls-foot, .gkls-x, .gkls-sub) { display: none; }
 .gkls-card.end .gkls-tag { color: var(--gk-teal); }
 .gkls-card.end .gkls-lbl { white-space: normal; font-size: 20px; }
@@ -83,7 +85,13 @@ html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 
 .gkls-actions button:first-child { background: var(--gk-teal); color: #071d1c; }
 .gkls-actions button:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .gkls-actions button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-@media (max-height: 380px) { .gkls-card.end .gkls-row { padding-block: 1px; } }
+/* Short landscape screens: all actions in reach, only the stats and challenge notes scroll. */
+@media (max-height: 450px) and (min-width: 500px) {
+  .gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { display: grid; grid-template-columns: minmax(0, 1fr) 146px;
+    grid-template-rows: auto auto minmax(0, 1fr); column-gap: 14px; padding: 12px; width: min(540px, 94vw); }
+  .gkls-card.end .gkls-actions { grid-column: 2; grid-row: 1 / 4; display: flex; flex-direction: column; justify-content: center; gap: 6px; margin: 0; }
+  .gkls-card.end .gkls-row { padding-block: 1px; }
+}
 `;
 
 export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {}, resetFlight = () => pressKey('KeyR'), openRoute = goToMenu } = {}) {
