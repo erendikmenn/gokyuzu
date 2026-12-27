@@ -55,6 +55,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   const lamps=nightLights(uniforms);
   const cover = coverLayer(renderer,uniforms);
   const peaks = !origin && summitLayer(renderer,uniforms);
+  // Vector4 defaults to w=1. On a cold start outside a summit patch the
+  // layer has no previous key to leave, so its empty texture would override
+  // both the streamed DEM and the sunlight until the first patch crossing.
+  if (peaks) uniforms.uPeakArea.value.w = 0;
   const mountain = !origin && relief(renderer,uniforms);
   // Two repeating CC0 materials, streamed only for the route. Keep a neutral
   // multiplier until both have uploaded. No additional geographic tiles.
