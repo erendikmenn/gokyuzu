@@ -45,6 +45,7 @@ export function flightSnapshot(state) {
     ...(state.fuelUnlimited ? { fuelUnlimited: 1 } : {}),   // the menu's "Sınırsız yakıt" stays on
     ...(state.paused ? { paused: 1 } : {}),   // left paused, back paused
     ...(state.refuelUsed ? { refuelUsed: 1 } : {}),   // a resumed pickup flight stays unranked
+    ...(state.longHaulUsed ? { longHaulUsed: 1 } : {}),   // accelerated / locally restored flights stay unranked
     ...(state.mission || state.missionResumed ? { mi: 1 } : {}),   // a mission flight (it comes back as free flight; the statistics keep it a mission)
     x: r1(f.position.x), y: r1(f.position.y), z: r1(f.position.z),
     heading: r1(fin(f.heading)),                          // deg

@@ -1,0 +1,66 @@
+// node tests/long-haul-store.test.mjs
+import assert from 'node:assert/strict';
+import { createFixedWingModel } from './fdm.mjs';
+import spec from '../src/aircraft/a320neo/spec.js';
+import { createInThreadHost } from '../src/sim/host.js';
+import { createRoute } from '../src/nav/route.js';
+import { openCruiseStore, createRecorder, SAVE_KEY } from '../src/flight/long-haul-store.js';
+
+const data = new Map(), timers = new Set();
+globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+globalThis.setInterval = (cb) => { timers.add(cb); return cb; };
+globalThis.clearInterval = (cb) => timers.delete(cb);
+globalThis.document = { hidden: false };
+const world = { getGroundHeight: () => 0, isWater: () => false, hitTest: () => null };
+const simHost = createInThreadHost({ world });
+const view = simHost.attach(createFixedWingModel(spec));
+const reset = () => view.reset({ x: 100, z: 200, heading: 0, altitude: 6096, speed: 195 }, world);
+reset();
+const state = { simHost, view, world, navRoute: createRoute(), def: { id: spec.id, spec }, readyAt: 1,
+  input: { state: { throttle: view.throttle } }, choice: { map: 'sf', spawnId: 'AIR-CITY' } };
+const r = createRecorder(state, openCruiseStore());
+assert.equal(r.flush(), undefined);
+assert.equal(timers.size, 0);
+assert.equal(data.size, 0);
+assert.equal(r.save(), 'saved');
+assert.ok(state.longHaulUsed);
+assert.equal(timers.size, 1);
+const oldTab = openCruiseStore();
+simHost.step(0.1, state.input.state); simHost.frame();
+for (const tick of timers) tick();
+const nextDay = openCruiseStore();
+assert.equal(nextDay.latest.z, view.position.z);
+assert.equal(nextDay.backup.z, 200);
+assert.equal(oldTab.write(oldTab.latest), false);
+assert.equal(oldTab.clear(), false);
+data.set(SAVE_KEY, JSON.stringify({ ...nextDay.latest, ended: true }));
+assert.equal(openCruiseStore().latest, null);
+data.set(SAVE_KEY, '{');
+assert.ok(openCruiseStore().recovered);
+assert.equal(openCruiseStore().latest.z, 200);
+const recovered = createRecorder(state, openCruiseStore(), true);
+assert.equal(recovered.flush(), 'saved');
+r.end();   // stale tab
+assert.ok(openCruiseStore().latest);
+const put = localStorage.setItem;
+localStorage.setItem = () => { throw new Error('quota'); };
+assert.equal(recovered.save(), 'storage');
+assert.equal(openCruiseStore().latest.z, view.position.z);
+localStorage.setItem = put;
+reset();
+assert.equal(recovered.flush(), 'ended');
+assert.equal(data.size, 0);
+assert.equal(timers.size, 0);
+for (const key of ['crashed', 'onGround', 'ditched']) {
+  const owner = createRecorder(state, openCruiseStore());
+  assert.equal(owner.save(), 'saved');
+  view[key] = true;
+  owner.flush();
+  assert.equal(openCruiseStore().latest, null);
+  assert.equal(timers.size, 0);
+  view[key] = false;
+}
+Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('blocked'); } });
+assert.equal(openCruiseStore().latest, null);
+assert.equal(r.save(), 'storage');
+console.log('PASS long-haul storage rotation, stale tabs, terminal states, quota and denied storage');
