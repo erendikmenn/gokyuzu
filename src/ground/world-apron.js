@@ -71,7 +71,8 @@ export function worldApron(field,airport,group,spec) {
     const current=taxiPaths();
     if (current!==source) {
       source=current;
-      snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local));
+      snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local),
+        (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
     }
     return snapshot;
   }};

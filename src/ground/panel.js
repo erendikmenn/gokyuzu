@@ -156,7 +156,7 @@ export function createGroundPanel(hud, act) {
     let extra = '', other = 'skip';
     write(flag, taxi ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
-    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+deg(t.path.exit.h) : 'Apron · düz çıkış';
+    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+deg(t.path.exit.h) : t.path?.kind==='link' ? 'Apron çıkışı · '+deg(t.path.exit.h) : 'Apron · düz çıkış';
     canvas.hidden = !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas);

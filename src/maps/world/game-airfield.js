@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { runwaySurface } from './runway-surface.js';
+import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
 import { gateBridge } from '../../ground/gate-bridge.js';
@@ -60,7 +61,7 @@ function batch() {
       }
     }
   }
-  function path(points, width) {
+  function path(points, width, kind = 1) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
@@ -72,8 +73,8 @@ function batch() {
       offset.addVectors(previous, next).normalize();
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
-      const k = vertex(p.clone().add(offset), -.035, width, distance, 1);
-      vertex(p.clone().sub(offset), -.035, -width, distance, 1);
+      const k = vertex(p.clone().add(offset), -.035, width, distance, kind);
+      vertex(p.clone().sub(offset), -.035, -width, distance, kind);
       if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
       previous.copy(next);
     }
@@ -181,7 +182,7 @@ function mappedSurfaces(plan, utm, field, night) {
   root.name = 'airfield-' + field.icao;
   root.position.set(x, elevation, z);
   const apron = batch(), taxi = batch(), halls = batch();
-  const lamps = [], types = [], taxiPaths = [];
+  const lamps = [], types = [], taxiPaths = [], pads = [];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
   if (plan.boundary && field.gate?.mapped) {
@@ -193,6 +194,7 @@ function mappedSurfaces(plan, utm, field, night) {
   for (const p of plan.apron) {
     const rings = p.map(project);
     if (!plan.boundary && rings[0].some(v => v.length() > field.radius)) continue;
+    pads.push(rings);
     apron.polygon(rings, -.065);
   }
   for (const p of plan.stands || []) {
@@ -218,6 +220,12 @@ function mappedSurfaces(plan, utm, field, night) {
       }
       next -= n;
     }
+  }
+  const link = apronLink(field.gate, taxiPaths, p => !inStrip(p.x,p.z,45) &&
+    pads.some(([outer,...holes])=>inside(p.x-x,p.z-z,outer) && !holes.some(h=>inside(p.x-x,p.z-z,h))));
+  if(link) {
+    apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
+    taxiPaths.push(link);
   }
   for (const [h, ...footprint] of plan.buildings || []) {
     const poly = footprint.map(project);
@@ -390,6 +398,14 @@ function airportStream(object, utm, field, strip, night, bridge) {
       }
       return paths;
     },
+    apronMeshes() {
+      const result=[];
+      for(const {detail,near} of slots.values()) {
+        const mesh=near && detail?.root.getObjectByName('aprons');
+        if(mesh?.geometry.index)result.push(mesh.geometry);
+      }
+      return result;
+    },
     clearRadius() { return surveyed ? 36 : 100; },
     update(d) {
       if (bridge && surveyChanged && !stopped) connect();
@@ -464,6 +480,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
     get cab() { return bridge?.cab || null; },
+    apronMeshes() {return stream?.apronMeshes() || [];},
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
     install(t, data) { stream?.install(t, data); },
     excludes(u, v) {

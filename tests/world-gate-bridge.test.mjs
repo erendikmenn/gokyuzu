@@ -7,6 +7,8 @@ import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { localFrame } from '../src/maps/world/geo.js';
 import { arrivalCab } from '../src/ground/stands.js';
 import { worldApron } from '../src/ground/world-apron.js';
+import {towOptions} from '../src/ground/tow-path.js';
+import {clearTowPath} from '../src/ground/guidance.js';
 import spec from '../src/aircraft/a350/spec.js';
 
 globalThis.document = { createElement: () => ({ getContext: () => ({
@@ -33,6 +35,12 @@ function load(icao,regional) {
 }
 
 const jfk=load('KJFK');
+const opts=towOptions({...jfk.gate.stop,h:jfk.gate.headingDeg,nose:25.91},spec,jfk.apt.taxiPaths());
+const world={hitTest:()=>null,isWater:()=>false,getGroundHeight:()=>0};
+const route=opts.find(o=>clearTowPath(jfk.apt,world,spec,o));
+assert.equal(route?.kind,'link');
+assert.ok(Math.abs(route.exit.h-jfk.gate.headingDeg)>60);
+console.log('PASS B47 apron link',route.length.toFixed(1),route.exit.h.toFixed(2));
 const head=jfk.object.getObjectByName('gate-fixed-bridge');
 assert.ok(head.isInstancedMesh && head.count<100);
 assert.equal(jfk.apt.cab.floor,3.8);

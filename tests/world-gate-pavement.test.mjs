@@ -30,7 +30,8 @@ function field(icao, lon, lat, regional) {
 const [, ,lon,lat]=gatePositions.KJFK;
 const mapped=field('KJFK',lon,lat);
 const paths=mapped.apt.taxiPaths();
-assert.equal(paths.length,airfieldPlans.KJFK.taxi.length);
+assert.equal(paths.filter(p=>!p.apronExit).length,airfieldPlans.KJFK.taxi.length);
+assert.equal(paths.filter(p=>p.apronExit).length,1);
 assert.ok(paths.every(line=>line.every(p=>Math.hypot(p.x-9000000,p.z+4100000)<8000)));
 assert.equal(paths,mapped.site.taxiPaths());
 

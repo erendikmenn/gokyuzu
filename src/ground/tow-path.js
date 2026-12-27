@@ -81,10 +81,10 @@ export function towOptions(start,spec,paths) {
   const options=[], seen=new Set(), legs=[];
   for (const path of paths) for(let i=1;i<path.length;i++) {
     const a=path[i-1],b=path[i],len=distance(a,b);
-    if (len>1 && separation(axle,a,b)<195) legs.push({a,b,len});
+    if (len>1 && separation(axle,a,b)<195) legs.push({a,b,len,link:path.apronExit});
   }
   const err = p => legs.reduce((best,l)=>Math.min(best,separation(p,l.a,l.b)),Infinity);
-  for(const {a,b,len} of legs) {
+  for(const {a,b,len,link} of legs) {
     const u=(b.x-a.x)/len,v=(b.z-a.z)/len;
     const cross=p=>(p.x-a.x)*v-(p.z-a.z)*u;
     const change=-Math.sin(start.h*D)*v-Math.cos(start.h*D)*u;
@@ -94,6 +94,7 @@ export function towOptions(start,spec,paths) {
     const at=atStand(axle,-intercept);
     if(separation(at,a,b)>20) continue;
     for (const sign of [1,-1]) {
+      if(link && sign===1)continue;  // leave facing the mapped exit
       const delta=wrap(Math.atan2(sign*u,-sign*v)/D-start.h);
       if(Math.abs(delta)>122) continue;
       for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.86)]) {
@@ -104,7 +105,7 @@ export function towOptions(start,spec,paths) {
         const key=[Math.round(delta),Math.round(first*2),Math.round(radius)].join(',');
         if(seen.has(key)) continue;
         seen.add(key);
-        const path=trace(start,base,[{length:first,k:0},...turn,{length:Math.max(9,base*.45),k:0}],'taxi');
+        const path=trace(start,base,[{length:first,k:0},...turn,{length:Math.max(9,base*.45),k:0}],link?'link':'taxi');
         const end=path.exit;
         const error=Math.max(err(end),err(end.axle),err(atStand(end,-base*.5)),err(atStand(end,8)));
         if(error>2.6) continue;
@@ -116,4 +117,46 @@ export function towOptions(start,spec,paths) {
     }
   }
   return options.sort((a,b)=>a.score-b.score);
+}
+
+// Some airports map the taxiway as far as the apron, omitting all internal
+// taxilanes. Extend one open end over existing concrete only. Never paint
+// another strip over a surveyed exit, a runway or unclassified ground.
+export function apronLink(gate,paths,available) {
+  if(!gate?.mapped || !paths.length) return null;
+  const centre={x:gate.x,z:gate.z,h:gate.headingDeg};
+  const mid=atStand(centre,-68);
+  const ends=[];
+  for(const path of paths) {
+    for(let i=1;i<path.length;i++) if(separation(mid,path[i-1],path[i])<55)return null;
+    if(path.length>1)ends.push(path[0],path.at(-1));
+  }
+  const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
+  for(const a of ends.sort((a,b)=>distance(a,mid)-distance(b,mid))) {
+    const dx=a.x-gate.x,dz=a.z-gate.z;
+    const side=c*dx+s*dz, back=c*dz-s*dx;
+    if(Math.abs(side)<45 || Math.abs(side)>165 || back<56 || back>165)continue;
+    if(ends.some(p=>p!==a && distance(p,a)<1))continue;
+    for(const depth of [91,98,85,107]) {
+      const slope=(back-depth)/side;
+      if(Math.abs(slope)>.52)continue;
+      const reach=-Math.sign(side)*69;
+      const b=atStand(centre,-depth-reach*slope,reach);
+      const h=Math.atan2(a.x-b.x,b.z-a.z)/D;
+      const length=distance(a,b);
+      let clean=true;
+      for(let d=0;d<length&&clean;d+=3) {
+        for(const r of [0,-8,8]) {
+          if(d<13)continue; // joins the end cap of the 26 m taxi pavement
+          if(!available(atStand({...a,h},-d,r))){clean=false;break;}
+        }
+      }
+      if(clean) {
+        const link=[a,b];
+        link.apronExit=true;
+        return link;
+      }
+    }
+  }
+  return null;
 }
