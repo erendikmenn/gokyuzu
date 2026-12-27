@@ -103,6 +103,17 @@ function mfd(g, s, rw) {
     ['VLS', Math.round(v.vls)], ['VREF', Math.round(v.vref)], ['VAPP', Math.round(v.vapp)]]);
 }
 
+function performancePage(g, s) {
+  tabs(g, 'FMS     /     PERF     TEST 36', 1);
+  label(g, 'SPEEDS   KT', 300, 124, 29, cyan);
+  label(g, 'LIMITS   KT', 900, 124, 29, cyan);
+  const v = s.vsp, speed = (n) => n > 0 ? Math.round(n) : '---';
+  fields(g, 0, [['VR', speed(v.vr)], ['V2', speed(v.v2)], ['VLS', speed(v.vls)],
+    ['GREEN DOT', speed(v.greenDot)], ['VREF', speed(v.vref)], ['VAPP', speed(v.vapp)]]);
+  fields(g, 600, [['CONF', s.flapsLabel], ['VFE', speed(v.vfe)], ['VFE NEXT', speed(v.vfeNext)],
+    ['VLE', speed(v.vle)], ['VMO', speed(v.vmo)], ['MMO', v.mmo.toFixed(2)]]);
+}
+
 function chart(g, s, rw) {
   tabs(g, 'OIS   /   TEST     AIRPORT', 2);
   rect(g, 18, 94, 1164, 561, '#142630');
@@ -159,21 +170,32 @@ export const pages = {
   'a350.isis': [standby, 30, 400, 400], 'a350.fcu': [fcu, 10, 1200, 105],
 };
 
+const tabsByType = ['a350.mfd', 'a350.perf', 'a350.chart', 'a350.data'];
+const selectable = { ...pages, 'a350.perf': [performancePage, 4] };
+
 export function bindDisplays(screens, types, flight, world) {
   loadAvionicsFonts();
   const state = createFlightState(), runway = world.runways.airports[0].runways[0].ends[0];
+  const touch = new Map();
   const panels = Object.entries(types).map(([name, type]) => {
-    const [draw, hz, w = 1200, h = 750] = pages[type];
+    const [, , w = 1200, h = 750] = pages[type];
     const canvas = makeCanvas(w, h), texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
-    texture.name = type;
+    let draw, hz;
+    function select(id) {
+      [draw, hz] = selectable[id];
+      texture.name = id;
+    }
+    select(type);
     const rec = new CanvasRecorder(uploadContext(canvas, { alpha: false }));
     const mesh = screens[name];
     mesh.material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
     let next = 0, seen = 0;
     mesh.onBeforeRender = () => { seen = performance.now(); };
+    if (tabsByType.includes(type)) touch.set(mesh, select);
     return (now, force) => {
+      if (state.newFlight) select(type);
       if (!force && (now < next || now - seen > 300)) return;
       next = now + 1000 / hz - 2;
       rec.begin(fontVersion());
@@ -182,9 +204,20 @@ export function bindDisplays(screens, types, flight, world) {
       if (rec.end()) texture.needsUpdate = true;
     };
   });
-  return (dt, force = false) => {
+  function update(dt, force = false) {
     readFlight(state, flight, world, dt);
     const now = performance.now();
     for (const render of panels) render(now, force);
-  };
+  }
+  function tap(camera, point) {
+    // The tab bar occupies the bottom 69 of 750 pixels. Hit-test on release
+    // only. A lever between the eye and the glass must block the tap.
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(point, camera);
+    const hit = ray.intersectObject(screens.screen_mfd.parent, true)[0];
+    if (!touch.has(hit?.object) || hit.uv.y > 69 / 750) return;
+    touch.get(hit.object)(tabsByType[Math.min(3, Math.floor(hit.uv.x * 4))]);
+    update(0, true);
+  }
+  return { update, tap };
 }

@@ -126,14 +126,15 @@ async function start() {
   const flight = factory(spec, { contacts: rig.contacts });
   const input = createInput();
   let view, inside = false, paused = false, doors = false, hud = q.get('hud') !== '0';
-  let loading, updateDisplays;
+  let loading, displays, press;
   async function loadDeck() {
     const [deck, { bindDisplays }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('./displays.js'))]);
     rig.attachCockpit(deck.scene);
-    updateDisplays = bindDisplays(rig.screens, model.displays, flight, world);
-    if (inside) updateDisplays(0, true);
+    displays = bindDisplays(rig.screens, model.displays, flight, world);
+    if (inside) displays.update(0, true);
   }
   function look(key) {
+    press = null;
     view = Object.hasOwn(views, key) ? key : 'apron';
     const [label, from, at] = views[view];
     const close = view === 'instruments';
@@ -143,7 +144,7 @@ async function start() {
     camera.fov = close ? 34 : inside ? 100 : 36;
     camera.updateProjectionMatrix();
     if (inside) {
-      updateDisplays?.(0, true);
+      displays?.update(0, true);
       orbit.position.copy(rig.eye.pilot);
       // Align the runway with the pilot's sight line. Zoom about the same eye.
       orbit.rotation.set(close ? -.56 : -.35, close ? -.15 : 0, 0, 'YXZ');
@@ -174,8 +175,19 @@ async function start() {
   else reset();
   if (q.has('view')) look(q.get('view'));
   doors = q.get('doors') === '1';
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (inside && e.button === 0) press = e;
+  });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (press?.pointerId !== e.pointerId) return;
+    press = null;
+    if (inside) displays?.tap(camera, { x: 2 * e.clientX / innerWidth - 1, y: 1 - 2 * e.clientY / innerHeight });
+  });
+  renderer.domElement.addEventListener('pointercancel', () => { press = null; });
   renderer.domElement.addEventListener('pointermove', (e) => {
     if (!inside || !(e.buttons & 1)) return;
+    if (press && Math.hypot(press.clientX - e.clientX, press.clientY - e.clientY) < 4) return;
+    press = null;
     orbit.rotation.y = THREE.MathUtils.clamp(orbit.rotation.y - e.movementX * .004, -1.4, 1.4);
     orbit.rotation.x = THREE.MathUtils.clamp(orbit.rotation.x - e.movementY * .004, -1.24, 1.2);
   });
@@ -244,7 +256,7 @@ async function start() {
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
-    if (inside && !paused) updateDisplays?.(dt);
+    if (inside && !paused) displays?.update(dt);
     renderer.render(scene, camera);
   }
   frame(last);
