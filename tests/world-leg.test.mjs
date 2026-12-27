@@ -30,3 +30,10 @@ for (const speed of [1,2,4,8,16,32,128,512,1024]) {
   assert.equal(end.km,Math.round(144*speed/100)/10);
   assert.equal(end.rate,speed);
 }
+
+// A runway frame can complete a fixed step that started during the previous render.
+const approach=worldLeg({to:'KJFK',phase:'approach'},send);
+for(let i=0;i<165;i++)approach.frame(1/165,i%11<4 ? 1/60 : 0,.5);
+approach.close('landed');
+assert.equal(rows.at(-1).sim,1);
+assert.equal(rows.at(-1).real,1);

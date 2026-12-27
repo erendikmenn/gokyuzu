@@ -24,7 +24,7 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   event(resumed ? 'resume' : 'start');
   return {
     frame(dt,seconds,distance,speed=1) {
-      if (closed || !rates.has(speed) || !(dt>0 && dt<=1 && seconds>=0 && seconds<=dt*speed+.001 &&
+      if (closed || !rates.has(speed) || !(dt>0 && dt<=1 && seconds>=0 && seconds<=dt*speed+(phase==='route' ? .001 : 1/60) &&
           distance>=0 && distance<=seconds*500+1)) return;
       if (rate !== speed) { rate = speed; event('rate'); }
       real += dt;
