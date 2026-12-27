@@ -712,8 +712,8 @@ impl FixedWing {
     }
 
     // -------------------------------------------------------------------------------------------- commands
-    /// fixedwing.js _groundService. Op order in fdm-wasm.mjs: brake, engines, tow, fuel, zfw.
-    pub fn ground_service(&mut self, op: u32, value: f64) -> bool {
+    /// fixedwing.js _groundService. Op order in fdm-wasm.mjs: brake, engines, tow, fuel, zfw, curved tow.
+    pub fn ground_service(&mut self, op: u32, value: f64, bend: f64) -> bool {
         if self.crashed || self.fighter || !value.is_finite() { return false; }
         if op == 1 && value == 1.0 {
             for e in &mut self.pp.engines { if !e.failed && !e.fire { e.out = false; } }
@@ -735,11 +735,20 @@ impl FixedWing {
             return true;
         }
         if self.pp.engines.iter().any(|e| !e.out || e.n1 > 0.05) { return false; }
-        if op == 2 {
-            if self.sys.parking_brake || value <= 0.0 || value > 0.75 { return false; }
+        if op == 2 || op == 5 {
+            let k = if op == 5 { bend } else { 0.0 };
+            if self.sys.parking_brake || value <= 0.0 || value > 0.75 || !k.is_finite() || k.abs() > 0.06 { return false; }
             let h = self.heading * DEG;
-            for p in [&mut self.pos, &mut self.prev_pos, &mut self.position] {
-                p.x -= m::sin(h) * value; p.z += m::cos(h) * value;
+            let yaw = k * value;
+            let chord = if yaw != 0.0 { 2.0 * m::sin(yaw / 2.0) / k } else { value };
+            let dx = -m::sin(h + yaw / 2.0) * chord + self.z_main * (m::sin(h + yaw) - m::sin(h));
+            let dz = m::cos(h + yaw / 2.0) * chord - self.z_main * (m::cos(h + yaw) - m::cos(h));
+            for p in [&mut self.pos, &mut self.prev_pos, &mut self.position] { p.x += dx; p.z += dz; }
+            if yaw != 0.0 {
+                let mut dq = Quat::IDENTITY;
+                dq.set_from_axis_angle(&Vec3 { x: 0.0, y: 1.0, z: 0.0 }, -yaw);
+                for q in [&mut self.quat, &mut self.prev_quat, &mut self.quaternion] { q.premultiply(&dq).normalize(); }
+                self.heading = wrap360(self.heading + yaw / DEG);
             }
             return true;
         }

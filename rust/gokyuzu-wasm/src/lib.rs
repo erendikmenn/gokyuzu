@@ -574,10 +574,10 @@ pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
 /// # Safety
 /// Valid handle.
 #[no_mangle]
-pub unsafe extern "C" fn gk_fw_ground(h: *mut FwHandle, op: u32, value: f64) -> i32 {
+pub unsafe extern "C" fn gk_fw_ground(h: *mut FwHandle, op: u32, value: f64, bend: f64) -> i32 {
     let hd = fw(h);
     hd.model.events.clear();
-    let ok = hd.model.ground_service(op, value);
+    let ok = hd.model.ground_service(op, value, bend);
     hd.publish();
     ok as i32
 }

@@ -470,7 +470,7 @@ export class FixedWingModel {
   // ------------------------------------------------------------------------------------------ commands
   // Command-only apron changes (same checks in fixedwing.rs). An intentional fuel cut
   // uses the powerplant's normal run-down without injecting or clearing a failure.
-  _groundService({ op, value } = {}) {
+  _groundService({ op, value, curvature = 0 } = {}) {
     if (this.fighter || !Number.isFinite(value)) return false;
     const engines = this.pp.engines;
     if (op === 'engines' && value === 1) {
@@ -493,11 +493,19 @@ export class FixedWingModel {
     }
     if (engines.some((e) => !e.out || e.n1 > 0.05)) return false;
     if (op === 'tow') {
-      // Metres behind the current nose direction. The caller checks the swept path.
-      if (this.sys.parkingBrake || value <= 0 || value > 0.75) return false;
-      const h = this.heading * DEG;
-      for (const p of [this._pos, this._prevPos, this.position]) {
-        p.x -= Math.sin(h) * value; p.z += Math.cos(h) * value;
+      // Signed heading change per metre of reverse travel at the main axle.
+      // Integrate the arc exactly, then put the CG back ahead of the axle.
+      if (this.sys.parkingBrake || value <= 0 || value > 0.75 ||
+          !Number.isFinite(curvature) || Math.abs(curvature) > .06) return false;
+      const h = this.heading * DEG, yaw = curvature * value;
+      const chord = yaw ? 2 * Math.sin(yaw / 2) / curvature : value;
+      const dx = -Math.sin(h + yaw / 2) * chord + this._zMain * (Math.sin(h + yaw) - Math.sin(h));
+      const dz = Math.cos(h + yaw / 2) * chord - this._zMain * (Math.cos(h + yaw) - Math.cos(h));
+      for (const p of [this._pos, this._prevPos, this.position]) { p.x += dx; p.z += dz; }
+      if (yaw) {
+        _dq.setFromAxisAngle(_up.set(0, 1, 0), -yaw);
+        for (const q of [this._quat, this._prevQuat, this.quaternion]) q.premultiply(_dq).normalize();
+        this.heading = wrap360(this.heading + yaw / DEG);
       }
       return true;
     }

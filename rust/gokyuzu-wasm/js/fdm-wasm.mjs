@@ -297,7 +297,9 @@ export async function loadFdmWasm(source) {
       try {
         if (apron) {
           const op = ['brake', 'engines', 'tow', 'fuel', 'zfw'].indexOf(fraction?.op);
-          r = op >= 0 && Number.isFinite(fraction.value) && this._f.ground ? this._f.ground(this.h, op, fraction.value) : 0;
+          const bend = op === 2 ? fraction.curvature ?? 0 : 0;
+          r = op >= 0 && Number.isFinite(fraction.value) && Number.isFinite(bend) && this._f.ground
+            ? this._f.ground(this.h, bend ? 5 : op, fraction.value, bend) : 0;
         } else if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
           r = Number.isFinite(fraction) && this._f.refill ? this._f.refill(this.h, fraction) : 0;
         } else r = this._f.command(this.h, k < 0 ? 255 : k);

@@ -54,6 +54,14 @@ for (const spec of [airbus, boeing]) {
     for (let i = 0; i < 20; i++) { assert.ok(cmd('tow', 0.3)); idle(1); }
     assert.ok(Math.abs(f.position.distanceTo(p) - 6) < 0.05);
     assert.ok(f.position.x < p.x && f.position.z > p.z);
+    const arc = curvature => f.command('ground', {op:'tow', value:.25, curvature});
+    assert.equal(arc(.08), false);
+    assert.equal(arc(Infinity), false);
+    const h = f.heading;
+    for (let i = 0; i < 80; i++) { assert.ok(arc(.025)); idle(1); }
+    assert.ok(Math.abs(f.heading - h - .5 * 180 / Math.PI) < .02, 'reverse turn about the main wheels');
+    for (let i = 0; i < 80; i++) { assert.ok(arc(-.025)); idle(1); }
+    assert.ok(Math.abs(f.heading - h) < .02);
     assert.ok(cmd('brake', 1));
     assert.ok(cmd('engines', 1));
     idle(10);
