@@ -276,6 +276,12 @@ export class FixedWingModel {
     const airborne = start.altitude != null && Number.isFinite(start.altitude);
     if (!airborne) this._resetGround(start, world, heading, opts);
     else this._resetAir(start, world, heading, opts);
+    // Long-haul restore: use the trim above but put back the measured attitude and motion, including drift.
+    if (airborne && opts.motion) {
+      this._quat.fromArray(opts.motion);
+      this.velocity.fromArray(opts.motion, 4);
+      this._omega.fromArray(opts.motion, 7);
+    }
     this._prevPos.copy(this._pos); this._prevQuat.copy(this._quat);
     if (!airborne && this._wx && this._wx.air) airStart(this._wx, this._pos, this._aglCG);
     this._airData(world);
@@ -302,6 +308,7 @@ export class FixedWingModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
+    this.weatherConfig = n;   // normalized inputs for long-haul saves, without the mutable gust field
     this._wx = n ? makeWeather(n, 0.5 * this.spec.span + 3 * this.spec.chord, this._wx) : null;
     this.pp.oatK = n ? oatThrustFactor(n.oatDevC, this.fighter) : 1;
     return n;

@@ -275,6 +275,8 @@ export async function loadFdmWasm(source) {
         this._f.reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed),
           optNum(o.mass), optNum(o.fuel), optNum(o.flapIndex), optBool(o.gearDown), optNum(o.throttle), optNum(o.verticalSpeed),
           optBool(o.approach), optNum(o.bank), optBool(o.parkingBrake));
+        // Optional extension: a stale core must fail the restore, never silently lose the saved motion.
+        if (Number.isFinite(start.altitude) && o.motion) this._f.motion(this.h, ...o.motion);
       } finally { this._leave(); }
     }
     step(dt, i, world) {

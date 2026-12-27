@@ -519,6 +519,28 @@ pub unsafe extern "C" fn gk_fw_reset(
     hd.publish();
 }
 
+/// Long-haul restore, immediately after an airborne reset. Keep the trim, replace both interpolation
+/// endpoints, then publish the readouts without taking a step. The ordinary reset ABI stays unchanged.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_motion(
+    h: *mut FwHandle, qx: f64, qy: f64, qz: f64, qw: f64,
+    vx: f64, vy: f64, vz: f64, wx: f64, wy: f64, wz: f64,
+) {
+    let hd = fw(h);
+    let m = &mut hd.model;
+    m.quat.set(qx, qy, qz, qw);
+    m.prev_quat = m.quat;
+    m.velocity.set(vx, vy, vz);
+    m.omega.set(wx, wy, wz);
+    let mut w: Option<&mut dyn World> = if hd.world.present { Some(&mut hd.world) } else { None };
+    m.air_data(&mut w);
+    m.update_vspeeds();
+    m.update_readouts(&mut w, 1.0);
+    hd.publish();
+}
+
 /// One frame (the model sub-steps at 240 Hz internally). Events of this call: `gk_fw_events_*`.
 /// # Safety
 /// Valid handle.

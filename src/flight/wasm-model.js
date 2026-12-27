@@ -551,6 +551,7 @@ export class WasmFixedWing extends WasmBase {
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
     this._w.setWeather(n);
+    this.weatherConfig = n;
     this._after();
     return n;
   }
