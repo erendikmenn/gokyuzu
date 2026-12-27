@@ -116,9 +116,21 @@ def check_fans():
         assert (paint.NAVY in m.skin.colors) == paint.THY
 
 
+def check_doors():
+    for z, h in G.passenger:
+        frames = hull.door_frames(z, 1.14, False)
+        assert frames == sorted(set(frames))
+        assert abs(frames[0]-z+.57) < 1e-6 and abs(frames[-1]-z-.57) < 1e-6
+        corners = [hull.inset_at(s, frames[0], frames[-1], False) for s in frames]
+        assert all(abs(a-b) < 1e-6 for a, b in zip(corners, reversed(corners)))
+        assert corners[len(frames)//2] == 0 and .15 < corners[0] < .18
+    assert min(row[1] for row in foils.TAIL) > G.passenger[-1][0]+.57
+
+
 check_windows()
 check_nose()
 check_fin()
 check_titles()
 check_fans()
+check_doors()
 print('PASS A350 exterior geometry')

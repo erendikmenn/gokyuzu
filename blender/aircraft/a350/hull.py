@@ -116,23 +116,45 @@ def visor(m):
             lite.box((d*.57, 6.56, 4.92), (.51, .91, .19), SEAM)
 
 
+CORNER = .165
+
+
+def door_frames(s, w, cargo):
+    if cargo:
+        return steps(s-w/2, s+w/2, 6)
+    # Corresponding chord stations for the skin cut, reveal and moving door.
+    left = [s-w/2+CORNER*(1-cos(a)) for a in steps(0, pi/2, 4)]
+    return left+[s]+[2*s-z for z in reversed(left)]
+
+
+def inset_at(z, left, right, cargo):
+    if cargo:
+        return 0
+    dx = max(0, CORNER-min(z-left, right-z))
+    return CORNER-sqrt(max(0, CORNER**2-dx**2))
+
+
 def opening(m, d, key, s, h, w, height, cargo):
     top = h+height
     panel = m.part('door_'+key, side(d, s if cargo else s-w/2, top if cargo else h+1))
-    zs = steps(s-w/2, s+w/2, 6)
-    ys = steps(top, h, 14)
+    zs = door_frames(s, w, cargo)
     def grid(depth):
-        return [[side(d, z, y, depth) for y in ys] for z in zs]
+        rows = []
+        for z in zs:
+            dy = inset_at(z, zs[0], zs[-1], cargo)
+            rows.append([side(d, z, y, depth) for y in steps(top-dy, h+dy, 14)])
+        return rows
     for p, depth, col in [(panel, .004, WHITE), (panel, -.082, GREY), (m.skin, -.85, INK)]:
         pts = grid(depth)
-        p.patch(pts, col, reverse=d < 0)
+        p.patch(pts, col, reverse=(d < 0) != (depth == -.082))
     front = grid(.004)
-    for edge in (front[0], front[-1], [r[0] for r in front], [r[-1] for r in front]):
+    for i, edge in enumerate((front[0], front[-1], [r[0] for r in front], [r[-1] for r in front])):
         def inset(depth):
             return [(x-d*depth, y, z) for x, y, z in edge]
-        panel.patch([edge, inset(.086)], SEAM)
-        panel.line(edge, .016, SEAM)
-        m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5')
+        reverse = (i in (0, 3)) == (d > 0)
+        panel.patch([edge, inset(.086)], SEAM, reverse=reverse)
+        panel.line(edge, .014, SEAM, 4)
+        m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5', reverse=not reverse)
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
         # Sill rollers and a ribbed inner liner are visible when the hold opens.
@@ -143,6 +165,20 @@ def opening(m, d, key, s, h, w, height, cargo):
             panel.line([side(d, z, h+y, .02) for y in [.06, .18]], .019, STEEL)
     else:
         # Plug handle, latch marks, arrow and slide-pack cover.
+        for y, color in [(h+.023, STEEL), (top-.027, GREY)]:
+            m.skin.patch([[side(d, s+u, y, depth) for depth in (-.04, -.83)]
+                          for u in (-.398, .398)], color, reverse=(d > 0) == (y < h+1))
+        for u in (-.395, .395):
+            m.skin.patch([[side(d, s+u+t, y, -.83) for y in steps(top-.06, h+.06, 10)]
+                          for t in (-.037, .037)], DARK, reverse=d < 0)
+        for a, b, col in [(.167, .056, STEEL), (.126, .026, DARK)]:
+            panel.patch([[side(d, s+u, h+.97+v, .02 if col == STEEL else .026)
+                          for v in [b, -b]] for u in [-a, a]], col, reverse=d < 0)
+        panel.patch([[side(d, s+u, h+v, .016) for v in [1.934, 1.864]]
+                     for u in [-.125, .125]], 'c34634', reverse=d < 0)
+        for u in (-.066, -.022, .022, .066):
+            panel.patch([[side(d, s+u+t, h+v, .022) for v in [1.919, 1.879]]
+                         for t in [-.012, .012]], WHITE, reverse=d < 0)
         for z in [s-.45, s+.45]:
             for y in [h+.27, h+.8, h+1.73]:
                 panel.line([side(d, z, b, .018) for b in [y, y+.091]], .012, STEEL)
@@ -237,6 +273,25 @@ def livery(m, d, panels):
         mark([letters[2], c, [[(0, .5), (.66, .5)]], [letters[0][0]], letters[1], letters[4]], 51, 6.91, .335)
 
 
+def aerials(m):
+    # Low satellite fairing, gasket and tapered VHF blades. Keep all rigid
+    # details in the same draw as the barrel.
+    n = 12 if m.lod else 28
+    def dome(scale, lift):
+        return [shell(35.6+scale*1.37*cos(t), scale*.225*sin(t), lift) for t in angles(n)]
+    if not m.lod:
+        m.skin.patch([dome(1.03, -.018), dome(1.02, .024)], STEEL, True, reverse=True)
+    profile = [(1, -.02), (.93, .123), (.65, .231), (.26, .274), (.01, .281)]
+    m.skin.patch([dome(a, b) for a, b in profile], WHITE, True, reverse=True)
+    for z, sign in [(12.4, 1), (26.5, 1), (49.4, 1), (14.7, -1), (47, -1)]:
+        y = shell(z, 0 if sign > 0 else pi)[1]
+        outline = [(-.22, -.035), (-.17, .079), (.047, .383), (.147, .39), (.177, .36), (.21, -.035)]
+        m.skin.patch([[(x, y+sign*h, z+u) for u, h in outline] for x in [-.026, .026]],
+                     GREY, True, True, reverse=sign > 0, smooth=False)
+        if not m.lod:
+            m.skin.box((0, y, z), (.128, .056, .501), STEEL)
+
+
 def build(m):
     doors = [(d, str(i+1)+name, s, h, 1.14, 2.06, False)
              for d, name in SIDES for i, (s, h) in enumerate(G.passenger)]
@@ -251,7 +306,7 @@ def build(m):
     panels = {-1: [], 1: []}
     if not m.lod:
         for d, name, s, h, w, height, cargo in doors:
-            stations.update(steps(s-w/2, s+w/2, 6))
+            stations.update(door_frames(s, w, cargo))
             panel = opening(m, d, name, s, h, w, height, cargo)
             if cargo:
                 panels[d].append((s-w/2, s+w/2, panel))
@@ -262,34 +317,34 @@ def build(m):
     for d, _ in SIDES:
         cuts = []
         if not m.lod:
-            for sign, _, s, h, w, height, _ in doors:
+            for sign, _, s, h, w, height, cargo in doors:
                 if sign != d:
                     continue
                 _, y, r = section(s)
                 top, bottom = [round(n*acos((v-y)/r)/pi) for v in (h+height, h)]
-                cuts.append((s-w/2, s+w/2, top, bottom, h, h+height))
+                cuts.append((s-w/2, s+w/2, top, bottom, h, h+height, cargo))
 
         def ring(z):
             _, y, r = section(z)
             knots = [(0, 0), (n, pi)]
-            for left, right, top, bottom, lo, hi in cuts:
+            for left, right, top, bottom, lo, hi, cargo in cuts:
                 if left-1e-6 <= z <= right+1e-6:
-                    knots.extend([(top, acos((hi-y)/r)), (bottom, acos((lo-y)/r))])
+                    dy = inset_at(z, left, right, cargo)
+                    knots.extend([(top, acos((hi-dy-y)/r)), (bottom, acos((lo+dy-y)/r))])
             knots.sort()
             phis = [a for (i, u), (j, v) in zip(knots, knots[1:]) for a in steps(u, v, j-i)[:-1]]
             return [shell(z, d*t) for t in phis+[pi]]
 
         def opening_at(i, j):
             z = (stations[i]+stations[i+1])/2
-            return any(a < z < b and top <= j < bottom for a, b, top, bottom, _, _ in cuts)
+            return any(a < z < b and top <= j < bottom for a, b, top, bottom, *_ in cuts)
 
         m.skin.patch([ring(z) for z in stations], WHITE, reverse=d < 0, omit=opening_at)
         for s in cabin_stations():
             pane(m.skin, d, s, 6.18+.004*(s-7), .153, .214, 8 if m.lod else 16)
         livery(m, d, panels[d])
-        for z in [26.5, 38.4, 49.4]:
-            m.skin.tube(shell(z, d*.04), (d*.11, 8.98, z+.13), .078, GREY, end=.027)
     visor(m)
+    aerials(m)
     # Belly canoe and APU exhaust.
     m.skin.patch([[(r*sin(a), y+v*cos(a), z) for a in angles(20 if m.lod else 56)]
                   for z, r, y, v in BELLY], GREY, True)
@@ -297,6 +352,16 @@ def build(m):
     m.skin.tube((0, 7.09, 65.51), (0, 7.09, 65.52), .286, BLACK, 24)
     if not m.lod:
         m.skin.patch([[shell(z, t, .006) for t in angles(128)] for z in (1.774, 1.793)], STEEL, True)
+        for z in [5.82, 40.84, 56.5, 63.52]:
+            m.skin.patch([[shell(s, t, .004) for t in angles(128)] for s in [z, z+.014]], 'c7d1da', True)
+        for d, _ in SIDES:
+            # Angle-of-attack vane and static ports on the lower cheek.
+            base = side(d, 4.32, 5.22)
+            m.skin.tube(base, side(d, 4.32, 5.22, .019), .096, STEEL, 16)
+            m.skin.tube(side(d, 4.32, 5.22, .016), side(d, 4.16, 5.235, .142), .032, SEAM, end=.009)
+            for y in [4.41, 4.53]:
+                m.skin.tube(side(d, 5.29, y), side(d, 5.29, y, .014), .04, STEEL)
+                m.skin.tube(side(d, 5.29, y, .014), side(d, 5.29, y, .02), .018, DARK)
         for phi in angles(8):
             m.skin.patch([[shell(z, phi+u, .006) for u in (-.006, .006)]
                           for z in steps(.22, 1.774, 14)], 'd9dfe5')
