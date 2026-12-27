@@ -19,9 +19,16 @@ WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
 # Keep the stabilizer root aft of the fourth door, including its recessed liner.
 TAIL = [(0, 55.42, 61.21, 6.29, .115), (4, 57.68, 62.88, 6.81, .104),
         (9.8, 61.59, 65.97, 7.62, .09), (10.98, 62.84, G.length, 7.82, .072)]
-FIN = [(7.25, 48, 61.8, 0, .106), (8.72, 51.45, 62.14, 0, .11),
-       (9.64, 53.21, 62.49, 0, .102), (16.87, 59.59, 64.91, 0, .082),
-       (G.height, 60.2, 64.98, 0, .072)]
+# Keep both edges straight through the moving span. Their weighted mean
+# is then a true hinge line, even where the roundel crosses the rudder.
+RUDDER = (7.86, 17.02)
+FIN = [(y, 54.59+1.09*(y-11.82), 63.22+.426*(y-11.82), 0, ratio)
+       for y, ratio in [(7.3, .121), (7.86, .118), (9.2, .109), (12, .097),
+                        (15, .089), (17.02, .078), (17.4, .073)]]
+
+
+CAP = [(RUDDER[1]+.012, 60.27, 65.44, 0, .078), (17.15, 60.47, 65.42, 0, .073),
+       (17.23, 60.78, 65.36, 0, .06), (G.height, 61.28, 65.22, 0, .038)]
 
 
 def tip_normal(d, x):
@@ -43,7 +50,7 @@ def point(table, d, x, t, face=0):
     if table is WING and x > 29:
         return V((d*x, h, z))+tip_normal(d, x)*(face*half+camber*max(0, (31-x)/2))
     y = h+camber+face*half
-    return V((y, x, z) if table is FIN else (d*x, y, z))
+    return V((y, x, z) if table is FIN or table is CAP else (d*x, y, z))
 
 
 def foil(m, part, tab, d, a, b, start, stop, color, n):
@@ -59,11 +66,11 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     elif tab is FIN and m.lod:
         # The swept face would otherwise bridge 7 m in one flat polygon
         # and cover the leading half of the roundel at the middle rib.
-        xs.extend(steps(FIN[2][0], FIN[3][0], 6)[1:-1])
+        xs.extend(steps(8.5, 15.5, 7))
     elif not m.lod:
         xs.extend(steps(a, b, max(2, round(b-a)))[1:-1])
     part.patch([[point(tab, d, x, t, f) for t, f in profile] for x in sorted(set([a, b]+xs))],
-               color, True, True, reverse=d > 0 and tab is not FIN)
+               color, True, True, reverse=d > 0 and tab is not FIN and tab is not CAP)
 
 
 def control(m, parent, name, tab, d, a, b, hinge, face=0):
@@ -176,6 +183,37 @@ def root_fairing(m, d):
         m.skin.line([row[4] for row in rows[2:-3]], .009, STEEL, 4)
 
 
+def vertical_tail(m, color):
+    low, high = RUDDER
+    foil(m, m.skin, FIN, 1, low, high, 0, .685, color, 18)
+    rudder = control(m, None, 'rudder', FIN, 1, low, high, .685)
+    foil(m, rudder, FIN, 1, low, high, .686, 1, color, 8)
+
+    # The dielectric cap stays with the fin. Roll the corners in elevation
+    # and close the tip above the moving blade.
+    foil(m, m.skin, CAP, 1, CAP[0][0], G.height, 0, 1, color, 13)
+
+    # Dorsal fillet sweeps out onto the curved barrel ahead of the spar.
+    # Tuck the aft edge into the fixed section below the emblem.
+    stations = [(8.43, 48.95, 56.2, 1.52), (8.64, 49.65, 56, 1.24),
+                (8.78, 50.49, 55.8, .93), (9.04, 51.28, 55.5, .69),
+                (9.43, 51.98, 55.2, .53), (9.94, 52.63, 54.8, .42)]
+    for d, _ in SIDES:
+        m.skin.patch([[(d*w*sqrt(t)*(1-.82*t), y, z+t*(end-z))
+                       for t in (.0, .018, .06, .15, .28, .5, .73, 1)]
+                      for y, z, end, w in stations], color, reverse=d < 0)
+        if m.lod:
+            continue
+        # Narrow red joint seals, with interruptions at the hinge knuckles.
+        for a, b in [(8.22, 9.5), (9.66, 11.47), (11.63, 13.52), (13.68, 15.39), (15.55, 16.97)]:
+            m.skin.patch([[point(FIN, 1, y, t, d)+V((d*.004, 0, 0)) for t in (.681, .685)]
+                          for y in steps(a, b, 3)], '81202b' if paint.THY else SEAM, reverse=d < 0)
+        for y in (9.58, 11.55, 13.6, 15.47):
+            a, b = [point(FIN, 1, v, .685, d) for v in (y-.08, y+.08)]
+            m.skin.tube(a, b, .024, color, 6)
+    return rudder
+
+
 def build(m):
     for d, label in SIDES:
         wing = m.skin
@@ -230,10 +268,7 @@ def build(m):
         foil(m, m.skin, TAIL, d, 0, 10.98, 0, .69, GREY, 18)
         elevator = control(m, None, 'elevator_'+label, TAIL, d, 0, 10.98, .69)
         foil(m, elevator, TAIL, d, 0, 10.98, .692, 1, WHITE, 9)
-    fin_color = paint.RED if paint.THY else BLUE
-    foil(m, m.skin, FIN, 1, FIN[0][0], G.height, 0, .685, fin_color, 20)
-    rudder = control(m, None, 'rudder', FIN, 1, 7.25, G.height, .685)
-    foil(m, rudder, FIN, 1, 7.25, G.height, .686, 1, fin_color, 10)
+    rudder = vertical_tail(m, paint.RED if paint.THY else BLUE)
     if paint.THY:
         for d, _ in SIDES:
             fin_mark(m, rudder, d)
