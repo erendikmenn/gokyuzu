@@ -349,6 +349,7 @@ function loadChallenges() {
     if (!set) { ffc = m.createFreeDay({ state, hud, landing, touch: touchUI.active }); return; }   // (a free flight there counts for the day's streak all the same)
     ffc = m.createFreeFlightChallenges({
       state, scene, camera, hud, landing, touch: touchUI.active, aircraft: state.aircraftId, set,
+      onFinal: legMetrics?.seekFinal,
       leave: (url) => { state.leaving = true; clearResume(); goTo(url); },   // (no "leave the page?" prompt)
       compile: (obj) => inTime(renderer.compileAsync(obj, camera, scene)),
       canToggle: () => !state.paused && !state.helpVisible && !navMap.isOpen,

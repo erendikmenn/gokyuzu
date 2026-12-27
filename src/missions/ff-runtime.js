@@ -299,6 +299,7 @@ export function createFreeFlightChallenges(ctx) {
     if (landing && landing.reset) landing.reset();
     s.first = true;
     trackEvent('ffp', { st: 'final', id: TELE_ID[id] || id });
+    ctx.onFinal?.(end.airport);
     if (touch) panel.close();
     if (hud) hud.showMessage(`${e.def.title}: ${endLabel(end.name)} son yaklaşması${heli ? '' : ' · takım ve flaplar açık'}`, 2600);
     dirty = true;
