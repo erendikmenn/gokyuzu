@@ -35,6 +35,7 @@ export function regionMatrix(out,t) {
 }
 function releasePack(pack){
   if(!pack)return;
+  pack.local.closed=true;
   pack.root.removeFromParent();
   pack.terrain.dispose();
   // Only release resources created for this scene, not shared loader images
@@ -44,10 +45,11 @@ function releasePack(pack){
     layer.dispose?.();
     layer.object.traverse(o=>{
       if(o.isInstancedMesh||o.isBatchedMesh)resources.add(o);
-      if(o.geometry)resources.add(o.geometry);
+      if(o.geometry&&!o.geometry.userData.shared)resources.add(o.geometry);
       for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)resources.add(m);
     });
   }
+  pack.local.releaseModels(resources);
   for(const x of resources)x.dispose?.();
 }
 async function assemble(ctx,registry,id,point,factories) {
@@ -64,10 +66,35 @@ async function assemble(ctx,registry,id,point,factories) {
   root.name='native-region-'+id;
   root.matrixAutoUpdate=false;
   cam.matrixAutoUpdate=false;
-  const local={...ctx,assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
+  // Landmark GLTF scenes are modified on placement. A route can return
+  // to a region, so cache these only for this particular mount.
+  const models=new Map(),pictures=new Set();
+  const loader={...ctx.loader,loadGLTF(url,options={}){
+    if(models.has(url)&&options.cache!==false)return models.get(url);
+    const task=ctx.loader.loadGLTF(url,{...options,cache:false}).then(model=>{
+      model.scene.traverse(o=>{
+        for(const m of Array.isArray(o.material)?o.material:[o.material]){
+          if(!m)continue;
+          for(const v of Object.values(m))if(v?.isTexture){
+            if(local.closed)v.dispose();else pictures.add(v);
+          }
+        }
+      });
+      return model;
+    });
+    if(options.cache!==false){
+      models.set(url,task);
+      task.catch(()=>{if(models.get(url)===task)models.delete(url);});
+    }
+    return task;
+  }};
+  const local={...ctx,loader,closed:false,
+    releaseModels(out){models.clear();for(const t of pictures)out.add(t);pictures.clear();},
+    assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
     player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
     get playable(){return ctx.playable;},get early(){return ctx.early;}};
+  if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
   const terrain=local.terrain=await factories.terrain(local);
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local};
@@ -188,13 +215,13 @@ export function streamRegions(ctx,base,registry,factories){
     if(!pack)country(point);
   }
   const obstacle={
-    heightAt(x,z){if(!active)return -Infinity; const p=sample(x,z);return active.queries.getObstacleHeight(p.x,p.z);},
+    heightAt(x,z){if(!near(x,z))return -Infinity; const p=sample(x,z);return active.queries.getObstacleHeight(p.x,p.z);},
     spanAt(x,z,out){
-      if(!active){out.bottom=out.top=-Infinity;return out;}
+      if(!near(x,z)){out.bottom=out.top=-Infinity;return out;}
       const p=sample(x,z);return active.queries.getObstacleSpan(p.x,p.z,out);
     },
     hitTest(x,y,z,r){
-      if(!active)return null;
+      if(!near(x,z))return null;
       const p=sample(x,z);return active.queries.hitTest(p.x,y,p.z,r);
     },
   };
@@ -205,7 +232,8 @@ export function streamRegions(ctx,base,registry,factories){
       districts=tr.runways.airports.map(a=>({...tr.grid.point(a.center.x,a.center.z),radius:30000}));
     }
     const match=select(initial);
-    if(!match||match.d>3500)return;
+    if(stopped)return;
+    if(!match||match.d>3500){original.update(0,{position:focus});return;}
     desired=match.id;
     await load(desired,initial);
     if(!stopped&&pack)tick(focus,0,null);

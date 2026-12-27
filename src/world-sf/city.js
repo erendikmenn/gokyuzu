@@ -766,6 +766,19 @@ export async function createCity(ctx, options = {}) {
           request(t, flying ? flightPrio(t, cam) : dist(cam, t) + (t.level >= 2 ? 2000 : 0));
         }
       }
+      // A near cell can need 16 separate deliveries. While they arrive,
+      // show its original merged tile, replacing it as one unit below.
+      if (ctx.regionView && !allReady && !c.display?.length && w.key[0] === 'S' && d <= 4700) {
+        const first = L2.get(tkey(c.i, c.j));
+        if (first) {
+          first.lastUsed = now;
+          if (first.state === 'ready') {
+            c.display = [first];
+            c.displayKey = 'L2';
+            showTile(first, true);
+          } else request(first, d * .18);
+        }
+      }
       if (allReady && w.key !== c.displayKey) {
         // only displayed tiles are in the scene graph (three.js walks every child each frame)
         if (c.display) for (const t of c.display) showTile(t, false);
@@ -877,6 +890,16 @@ export async function createCity(ctx, options = {}) {
   return {
     object: group,
     ready,
+    dispose() {
+      queue.length = 0;
+      for (const rec of loading) rec.abort?.abort();
+      for (const job of [...jobs]) unload(job.rec);
+      for (const rec of loadedTiles) unload(rec);
+      warm.scene.overrideMaterial.dispose();
+      warm.target.dispose();
+      for (const t of textures) t.dispose();
+      for (const m of new Set([material, materialFar, materialFarBatch])) m?.dispose();
+    },
     material,
     materialFar,
     uniforms,

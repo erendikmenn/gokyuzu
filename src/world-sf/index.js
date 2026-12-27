@@ -157,7 +157,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       loadCode(() => import('../maps/index.js')),
     ]);
     terrain = streamRegions(ctx, terrain, MAPS, {
-      terrain: createTerrain, layers: [createAirports, createCity, createLandmarks],
+      terrain: createTerrain, layers: [createAirports, c => {
+        const large = ['desktop', 'integrated'].includes(c.quality?.deviceClass);
+        return createCity(c, large && !c.slowLine ? { readyRadius: 1650, maxLoads: 6 } : {});
+      }, createLandmarks],
     });
   }
   scene.add(terrain.object);

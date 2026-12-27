@@ -299,7 +299,12 @@ export async function createTerrain(ctx) {
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
   // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
   const localRoot = new URL('../daylight/', BASE).href;
-  let localActive = localGroundQuality(ctx.quality);
+  // World streams one local region at a time. Integrated-fast machines
+  // can opt into the same road and shoreline pass via the high preset.
+  const withLocalGround = quality => localGroundQuality(quality) ||
+    (ctx.regionView && quality?.deviceClass === 'integrated' &&
+      quality.gpuBudgetMB >= 1600 && ['high','ultra'].includes(quality.id));
+  let localActive = withLocalGround(ctx.quality);
   // (WebGL only: its patch has no node port)
   const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
@@ -1182,7 +1187,7 @@ export async function createTerrain(ctx) {
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */
     setQuality(q) {
-      localActive = localGroundQuality(q);
+      localActive = withLocalGround(q);
       const oldCap = qual.imgCap;
       const waterChanged = setTerrainWaterQuality(q.water || 'high');
       readQuality(q);
@@ -1205,6 +1210,11 @@ export async function createTerrain(ctx) {
       lagoon?.dispose();
       for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
       if (batch) batch.dispose();
+      if (ctx.regionView) {
+        ground?.(null, false); // invalidate late uploads and release the current page
+        const owned = ['uDepthTex','uDepthB','uWaveTex','uDetailTex','uExpOv0','uNightTex'];
+        for (const tex of new Set(owned.map(k => shared[k]?.value))) tex?.dispose?.();
+      }
     },
     /** Instanced tiles (terrain-batch.js): null with ?terrainbatch=0 / WebGPU. */
     batch: batch ? batch.stats : null,
