@@ -433,6 +433,26 @@ for (const [id, touch] of [['ditch', true], ['sfo-28r', false]]) {
   check(`${id}: two water landings, one mission result each, retry releases the hold`, ok.every(Boolean));
 }
 
+// A rollout in a mission is still live. No early victory or hold, even if the compact card has faded.
+for (const end of ['stop', 'crash', 'takeoff', 'reset']) {
+  const g = await start('sf', 'sfo-28r', { liveCard: true }), { f, rt, landing } = g;
+  const e = g.M.ends.find((x) => x.name === 'KSFO 28R');
+  Object.assign(f.position, { x: e.x + e.dx * 360, z: e.z + e.dz * 360, y: e.elevation });
+  f.onGround = true; f.heading = e.course / DEG;
+  Object.assign(f.velocity, { x: e.dx * 60, z: e.dz * 60 });
+  f.fire('touchdown', { verticalSpeed: -1, pitch: 3, roll: 0, onRunway: true });
+  for (let i = 0; i < 150; i++) g.frame(0.1);
+  const rolling = landing.rolling && rt.phase === 'run' && !rt.hold && !g.card();
+  if (end === 'crash') { f.crashed = true; f.fire('crash'); }
+  if (end === 'takeoff') { f.onGround = false; f.fire('takeoff'); }
+  if (end === 'reset') rt.resetFlight();
+  f.velocity.x = f.velocity.z = 0;
+  const shown = toResult(g);
+  const ok = end === 'stop' ? shown && rt.result.ok && g.card().textContent.includes('Uçuş tamamlandı')
+    : end === 'crash' ? shown && !rt.result.ok && !rt.result.runway : !shown && !rt.result && rt.phase === (end === 'reset' ? 'brief' : 'run');
+  check(`mission rollout → ${end}: no early hold or duplicate ending`, rolling && ok && !landing.ending && !landing.rolling);
+}
+
 console.log(`\n${count - failed}/${count} passed`);
 if (process.argv.includes('--notes')) console.log(notes.join('\n'));
 process.exit(failed ? 1 : 0);

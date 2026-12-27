@@ -227,6 +227,7 @@ export function createMissionRuntime(plan, ctx) {
     const prog = recordResult(mission.id, { ok, score, stars, day: mission.day });
     result = { ok, reason, score, stars, time: t, rows, newBest: prog.newBest, prevBest: prog.prevBest, mission };
     if (flight()?.ditched) result.ditched = true;   // the aircraft survived, even if the objective required a runway
+    else if (ok && objectives.at(-1)?.landing?.onRunway) result.runway = true;
     each('finish', ok);
     // (sticky: an assisted run stays assisted when the player turns the assist off just before the end)
     if (assistRun) result.assisted = true;
@@ -309,7 +310,11 @@ export function createMissionRuntime(plan, ctx) {
     ctx.landing.onResult((card, td) => {
       if (phase !== 'run') return;
       const o = objectives[cur];
-      if (o) o.onLanding(card, td);
+      // Only the final runway objective waits. A crash during braking must still be a crash, and a touch-and-go
+      // after the score card appeared must not freeze the aircraft on its next climb.
+      if (o && cur === objectives.length - 1 && (o.def.type === 'land' || o.def.type === 'ditch') && ctx.landing.rolling) {
+        ctx.landing.afterRollout(() => { if (phase === 'run' && objectives[cur] === o) o.onLanding(card, td); });
+      } else if (o) o.onLanding(card, td);
       // a later objective may be the one this landing is for (e.g. landing before the hover is complete is ignored)
     });
   }

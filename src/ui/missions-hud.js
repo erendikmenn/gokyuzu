@@ -407,6 +407,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const k = el('div', 'gkq-kick', c);
       el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Görev tamamlandı' : 'Görev başarısız');
       if (r.ditched) el('span', null, k, 'Kontrollü suya iniş');
+      else if (r.runway) el('span', null, k, 'Uçuş tamamlandı');
       if (m.day) el('span', null, k, `Günün görevi · ${dayLabel(m.day)}`);
       el('h2', null, c, m.title);
       const h = el('div', 'gkq-res-h', c);

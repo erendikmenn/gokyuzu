@@ -166,7 +166,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
     c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
     show(c, p.assisted, collect(c, p.td));
-    if (!missionMode && c.onRunway && flightRef.onGround) {
+    if (c.onRunway && flightRef.onGround) {
       p.final = true; p.slow = 0; pending = p;   // keep watching the rollout, never score this contact again
     }
     for (const cb of listeners) { try { cb(c, p.td); } catch (e) { console.error(e); } }
@@ -344,7 +344,11 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
         if (!f.onGround) { pending = null; return; }
         const gs = f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z);
         p.slow = gs <= TAXI_SPEED ? p.slow + dt : 0;
-        if (p.slow >= 1) { pending = null; completeRollout(); }
+        if (p.slow >= 1) {
+          pending = null;
+          if (missionMode) p.afterRollout?.();
+          else completeRollout();
+        }
         return;
       }
       p.t += dt;
@@ -364,6 +368,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     onEnd(cb) { onEnd = cb; if (actions) cb(true); },
     get ending() { return !!actions; },
     get rolling() { return !!pending?.final; },
+    /** Mission finishing on this runway. A takeoff, crash or reset discards the callback with the rollout. */
+    afterRollout(cb) { if (pending?.final) pending.afterRollout = cb; else cb(); },
     addNotes(lines) { for (const line of lines) el('div', 'gkls-note', rows, line); },
     setMissionMode(on) { missionMode = !!on; },
     /** Scoring profile for the flight (missions): null or 'autorotation' (helicopter power-off landing). */
