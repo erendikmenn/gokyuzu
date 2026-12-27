@@ -1,14 +1,18 @@
 """Blender geometry checks for A350 wheels and their moving parents."""
 import sys
-from math import hypot
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
-from mesh import G, Model, SIDES
+from mesh import G, Model, SIDES, angles
+from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
+import foils
 import gear
+import hull
+import paint
 
 
 def check_tires():
@@ -78,6 +82,47 @@ def check_brakes():
                     assert hit and normal.y > .9 and part.colors[part.faces[index][0]] == gear.DISC
 
 
+def check_sweep(tree, pivot, d):
+    # Enclose all tread phases with a circumscribed cylinder plus 25 mm.
+    # Match gear.js: extend the oleo, pitch the truck, then fold the leg.
+    pitch = Quaternion((1, 0, 0), radians(-9.3))
+    offset = Vector((0, G.mainRadius-.32-pivot.y, 0))
+    n = 24
+    r = (G.mainRadius+.025)/cos(pi/n)
+    faces = [tuple(range(n)), tuple(range(n, 2*n))]
+    faces.extend((i, (i+1)%n, n+(i+1)%n, n+i) for i in range(n))
+    for axle in (-1, 1):
+        for side in (-1, 1):
+            points = [offset+pitch @ Vector((side*G.mainPair/2+w, r*cos(t), axle*G.axleSpacing/2+r*sin(t)))
+                      for w in (-.29, .29) for t in angles(n)]
+            for degree in range(91):
+                fold = Quaternion((0, 0, 1), radians(-d*degree))
+                tire = BVHTree.FromPolygons([pivot+fold @ p for p in points], faces)
+                hits = tree.overlap(tire)
+                assert not hits, (d, axle, side, degree, hits[:3])
+
+
+def check_main_wells():
+    m = Model()
+    for module in (hull, foils, gear):
+        module.build(m)
+    tree = BVHTree.FromPolygons(m.skin.verts, m.skin.faces)
+    z = G.nose+G.wheelbase
+    for d, label in SIDES:
+        door = next(p for p in m.parts if p.name == 'gear_door_main_'+label)
+        check_sweep(tree, next(p.pivot for p in m.parts if p.name == 'gear_main_'+label), d)
+        closed = BVHTree.FromPolygons(door.verts, door.faces)
+        assert (paint.MARK in door.colors) == paint.THY
+        for u in (.32, .86, 1.65, 2.49, 2.9):
+            for end in (-1, 0, 1):
+                origin = d*u, 0, z+end*G.axleSpacing/2
+                hit, normal, _, _ = tree.ray_cast(origin, (0, 1, 0))
+                assert hit and hit.y > (5.2 if u < 2.5 else 4) and normal.y < 0, (origin, hit)
+                cover, _, _, _ = closed.ray_cast(origin, (0, 1, 0))
+                assert cover and 1.9 < cover.y < 2.7, (origin, cover)
+
+
+check_main_wells()
 check_tires()
 check_brakes()
-print('PASS A350 ten tyres, groove depth, ground contacts and eight brake stacks')
+print('PASS A350 ten tyres, groove depth, ground contacts, brakes and main well sweep')
