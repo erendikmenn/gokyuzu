@@ -12,6 +12,15 @@ import { openRouteSave } from './route-save.js';
 const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
+  bosphorus:[{lat:41.015,lon:28.930},{lat:41.052,lon:29.111}],
+  bogaz:[{lat:41.02900,lon:29.01600},{lat:41.06100,lon:29.05400}],
+  kadikoy:[{lat:40.97600,lon:29.01000},{lat:41.00800,lon:29.04800}],
+  bursa:[{lat:40.16657,lon:29.04850},{lat:40.19857,lon:29.08650}],
+  bodrum:[{lat:37.01840,lon:27.41165},{lat:37.05040,lon:27.44965}],
+  eskisehir:[{lat:39.75839,lon:30.50012},{lat:39.79039,lon:30.53812}],
+  konya:[{lat:37.85673,lon:32.47344},{lat:37.88873,lon:32.51144}],
+  gaziantep:[{lat:37.04683,lon:37.36026},{lat:37.07883,lon:37.39826}],
+  trabzon:[{lat:40.98946,lon:39.71115},{lat:41.02146,lon:39.74915}],
   istanbul:[{lat:41.006,lon:28.956},{lat:41.026,lon:28.988}],
   ankara:[{lat:39.914,lon:32.836},{lat:39.936,lon:32.862}],
   izmir:[{lat:38.419,lon:27.127},{lat:38.441,lon:27.159}],
@@ -27,6 +36,15 @@ const CROSSINGS = {
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 const surveys = {
+  bosphorus:['Haliç → Boğaz geçişi',1270],
+  bogaz:['İstanbul · Boğaz',1150],
+  kadikoy:['İstanbul · Kadıköy',1130],
+  bursa:['Bursa · Merkez',1270],
+  bodrum:['Bodrum · Marina',1110],
+  eskisehir:['Eskişehir · Porsuk',1850],
+  konya:['Konya · Merkez',2050],
+  gaziantep:['Gaziantep · Merkez',1940],
+  trabzon:['Trabzon · Sahil',1110],
   istanbul:['İstanbul · Tarihî Yarımada',1100],
   ankara:['Ankara · Kızılay',1770],
   izmir:['İzmir · Kordon',1060],
