@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { cacheRigidParts } from '../static-parts.js';
 import { bindGear } from './gear.js';
+import { bindLights } from './lights.js';
 import spec from './spec.js';
 
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
@@ -102,6 +103,7 @@ export function createRig(scene) {
   const bounds = { length: spec.length, span: spec.span, height: spec.height, radius: 38 };
   const gear = bindGear(find), left = bindWing(find, 'L', -1), right = bindWing(find, 'R', 1);
   const rudder = control(find('ctl_rudder'));
+  const lights = bindLights(scene, find);
   cacheRigidParts(scene, moving);
   let cockpit, animateDeck, inside = false;
   const screens = {};
@@ -141,6 +143,7 @@ export function createRig(scene) {
     gear(dt, v);
     left(dt, v);
     right(dt, v);
+    if (scene.visible) lights(v);
     rudder(28 * (v.rudder || 0));
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);

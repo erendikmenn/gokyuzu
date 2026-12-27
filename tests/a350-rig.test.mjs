@@ -71,7 +71,17 @@ if (existsSync(new URL(model.url))) {
   assert.ok(pos('light_nav_R').y > tip.y + 1.5);
   assert.ok(at('ctl_flap_R_1').rotation.x > .4 && at('ctl_slat_L_1').rotation.x < -.2);
   assert.ok(at('ctl_spoiler_L_3').rotation.x < -.4 && at('fan_1').rotation.z !== 0);
+  const lamps = at('a350_lamps');
+  assert.ok(!lamps.visible);
+  const lights = { nav: true, beacon: true, strobe: true };
+  rig.update(.1, { time: 0, lights, gear: 0, airspeed: 123 });
+  assert.equal(lamps.geometry.drawRange.count, 7);
+  const lens = new Vector3().fromBufferAttribute(lamps.geometry.attributes.position, 1);
+  near(lens.distanceTo(pos('light_nav_R')), 0);
+  rig.update(.1, { time: .5, lights, gear: 0, airspeed: 123 });
+  assert.equal(lamps.geometry.drawRange.count, 3);
   rig.update(4, { onGround: true, gear: 1 });
+  assert.ok(!lamps.visible);
   for (const c of rig.contacts) {
     const wheel = pos(c.name.replace('contact_', 'wheel_'));
     near(wheel.y - c.position.y, c.kind === 'nose' ? .525 : .7);
