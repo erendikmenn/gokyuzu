@@ -31,12 +31,12 @@ def instruments(m, dash):
         for i in (-1, 1):
             lower.plate(d*.246+i*.018, -.032, .009, .024, .023, .009, BEZEL)
             lower.screw(d*.246+i*.036, -.108, .004)
-    panel.plate(.239, -.05, .009, .024, .121, .009, BLACK)
-    pivot = panel.pt(.239, -.05, .01)
+    panel.plate(.224, -.05, .009, .024, .121, .009, BLACK)
+    pivot = panel.pt(.224, -.05, .01)
     gear = m.part('gear_handle', pivot, m.skin, 'satin')
-    gear.tube(pivot, pivot+(panel.n*.072), .009, STEEL)
-    tip = pivot+panel.n*.072
-    for r, span, c in [(.023, .018, BEZEL), (.018, .019, GREY), (.008, .02, KEY)]:
+    gear.tube(pivot, pivot+(panel.n*.044), .009, STEEL)
+    tip = pivot+panel.n*.044
+    for r, span, c in [(.02, .014, BEZEL), (.015, .015, GREY), (.007, .016, KEY)]:
         gear.tube(tip-panel.u*span, tip+panel.u*span, r, c, 20)
 
 
