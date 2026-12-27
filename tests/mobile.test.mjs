@@ -63,6 +63,10 @@ check('os: Android / iOS / other', mobileOS(UA.xAndroid) === 'android' && mobile
 // ---- hand-off address ----
 {
   const base = 'https://fs.example/?mission=climb&challenge=2500#x';
+  const route='https://fs.example/?map=world&from=KSFO&to=LTFM';
+  check('world departure survives browser handoff', handoffUrl(route,'').url===null);
+  check('opening in a webview keeps the selected runway', handoffUrl(route,'instagram').url===null);
+  check('app marker on world still counts', handoffUrl('https://fs.example/?map=world&from=x','').from==='x');
   const inApp = handoffUrl(base, 'x');
   check('handoff: inside the X webview the address gets from=x, other parameters and the hash kept',
     inApp.url === 'https://fs.example/?mission=climb&challenge=2500&from=x#x' && inApp.from === '', inApp.url);
