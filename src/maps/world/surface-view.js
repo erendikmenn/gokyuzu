@@ -234,40 +234,45 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
               up=mix(up,sampleDEM.b,fine);
               energy=mix(energy,sampleDEM.a,fine);
             }
-            float solar=smoothstep(.12,.84,energy);
-            vec3 irradiance=mix(vec3(.315,.419,.568),vec3(1.46,1.32,1.16),solar);
             float tilt=max(rock,smoothstep(.015,.26,1.-up));
             float relief=max(tilt,smoothstep(80.,1650.,vWorld.y));
             float alpine=smoothstep(1750.,3400.,vWorld.y)*(1.-near*.95);
             float high=smoothstep(3300.,5350.,vWorld.y);
-            if (alpine>.001) {
-              vec2 fractureUV=mat2(49.,23.,-17.,59.)*uv+vec2(.000096,.00048)*vWorld.y;
-              float facets=textureLod(uCliff,fractureUV,clamp(log2(max(dist,850.)/1100.),.0,5.)).g;
-              // Blend two vertical projections on cliffs instead of stretching
-              // the ground image down a near-vertical face.
-              float mip=clamp(log2(max(1.,dist*.00175)),0.,6.);
-              vec2 eastFace=vec2(uv.y*144.,vWorld.y*.00128);
-              vec2 northFace=vec2(uv.x*144.,vWorld.y*.00128);
-              float side=mix(textureLod(uCliff,northFace,mip).g,textureLod(uCliff,eastFace,mip).g,
-                             normal.x*normal.x/max(.001,dot(normal.xz,normal.xz)));
-              facets=mix(facets,side,smoothstep(.025,.32,1.-up));
-              float grit=textureGrad(uStone,bUV,dc,dd).g;
-              float detail=clamp((facets-.44)*1.65+(grit-.47)*.86,-.58,.58)*uRockFade;
-              // Infer the local snow signal from brightness and cool highlights.
-              // Vary the snow line by latitude, keep lower dry ridges exposed.
+            // Long fractures and shorter bedding cross at different angles.
+            // Integer periods survive rebasing. Filter both by their projected footprint.
+            vec2 strata=mat2(13.,5.,-6.,9.)*uv+vWorld.y*vec2(.000011,.000038);
+            vec2 cracks=mat2(53.,-13.,21.,38.)*uv+vWorld.y*vec2(-.00031,.00019);
+            vec2 sx=dFdx(strata),sy=dFdy(strata),cx=dFdx(cracks),cy=dFdy(cracks);
+            float crag=max(alpine,smoothstep(.013,.15,1.-up)*mountain*(1.-near)*.78);
+            if (crag>.001) {
+              // Compare the same outcrop along the DEM sun direction. Sample
+              // separation is fixed on the ground, independent of the lens.
+              vec2 sunStep=vec2(-.0041,-.0003);
+              float face=textureGrad(uStone,strata,sx,sy).g;
+              float rim=textureGrad(uStone,strata+sunStep,sx,sy).g;
+              float seam=textureGrad(uCliff,cracks,cx,cy).g-.273;
+              float detail=clamp((face-.25)*2.1+seam*4.2,-.37,.37)*uRockFade;
+              float split=clamp((face-rim)*1.28+seam*1.55,-.2,.2)*uRockFade;
+              float rugged=crag*(.32+.68*tilt);
+              energy+=rugged*(split+.18*(energy-.52))*smoothstep(.14,.37,energy);
+              // Broken rock pokes through convex slopes. Retain broad snow
+              // shelves and allow thin streaks of ice in sheltered gullies.
               float line=5550.-3200.*smoothstep(20.,67.,abs(90.-world.y));
-              float altitude=smoothstep(line-390.,line+780.,vWorld.y+detail*430.);
+              float altitude=smoothstep(line-590.,line+580.,vWorld.y-detail*530.);
               float signal=smoothstep(.17,.73,iceGrey);
-              float shelf=smoothstep(.59,.875,up+detail*.29+.03*altitude);
+              float ledge=up-detail*.36+.03*altitude;
+              float shelf=smoothstep(.75,1.015,ledge);
               float cover=max(signal*.93,altitude*shelf);
-              cover*=smoothstep(.20,.66,up+.15*detail);
-              vec3 stoneCol=mix(vec3(.07,.069,.066),vec3(.23,.211,.188),clamp(.32+detail+.24*up,0.,1.));
-              stoneCol*=clamp(.84+.87*detail,.39,1.43);
-              vec3 snowy=vec3(.765,.842,.92)*(.85+.34*detail);
+              cover*=smoothstep(.29,.76,ledge);
+              vec3 stoneCol=vec3(.038,.037,.036)*(.78+.43*up+1.46*detail);
+              vec3 snowy=vec3(.765,.842,.92)*(.69+.22*detail);
               vec3 mountainColor=mix(stoneCol,snowy,cover);
               float restore=max(max(high,signal*.72),max(falseWater,tilt*.58));
               rgb=mix(rgb,mountainColor,alpine*restore);
+              rgb*=1.+rugged*(.76*detail+.44*split)*(1.-.68*cover);
             }
+            float solar=smoothstep(.12,.84,energy);
+            vec3 irradiance=mix(vec3(.315,.419,.568),vec3(1.46,1.32,1.16),solar);
             rgb*=mix(vec3(.91,.902,.888),irradiance,relief*(1.-.5*near));
             // Cooler skylight in shadow, warm direct light on exposed snow.
             rgb*=mix(vec3(1.),mix(vec3(.65,.79,1.025),vec3(1.03,.98,.91),solar),alpine);
