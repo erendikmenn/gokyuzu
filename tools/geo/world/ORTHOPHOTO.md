@@ -1,7 +1,8 @@
 # WORLD airport orthophotos
 
-Run from the repository root with Python, Rasterio and NumPy. Only an explicit
-bake contacts the provider. The game does not load these files automatically.
+Run from the repository root with Python, Rasterio and NumPy. Tests also use
+pyproj for WGS84 distances. Only an explicit bake contacts the provider.
+The game does not load these files automatically.
 
 ```sh
 python3 -B tools/geo/world/orthophoto.py ksfo
@@ -14,6 +15,8 @@ RGB PNG in `.cache/ortho/`, about 4 km square (1.953 m/pixel at the centre).
 The first pixel is half a pixel east and south of the northwest corner.
 The PNG Description records the bounds. There is no world file. These are
 fixed windows around the requested centres and can clip runway ends.
+For top-left texture coordinates use `u = (lon - west) / (east - west)`
+and `v = (north - lat) / (north - south)`. Keep linear latitude across rows.
 
 | File | Centre (lat, lon) | West | South | East | North |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -47,3 +50,24 @@ permit processing, redistribution, publication and commercial use with
 mandatory attribution. Display **Federal Office of Topography swisstopo**
 or **©swisstopo** with uses of this image and retain the credit on distribution.
 The PNG also embeds the full credit. See the [attribution FAQ](https://www.swisstopo.admin.ch/en/faq-free-geodata).
+
+## Sample checks · 27 December 2026
+
+The [USGS NAIP index](https://index.nationalmap.gov/arcgis/rest/services/USGSNAIPImageryIndex/MapServer/0/query?geometry=-122.375,37.619&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json)
+returned two overlapping records at the KSFO centre (21668 and 21673), both
+dated 18 May 2022 at 0.60 m. The [SWISSIMAGE DOP10 index](https://api3.geo.admin.ch/rest/services/api/MapServer/identify?geometryType=esriGeometryPoint&geometry=2683727.563,1256949.488&layers=all:ch.swisstopo.images-swissimage-dop10.metadata&mapExtent=2681727,1254949,2685727,1258949&imageDisplay=2048,2048,96&tolerance=0&lang=en&sr=2056&returnGeometry=false)
+reported 2025 at 0.10 m for the LSZH centre (2683_1256). These are
+centre-point catalogue records. Neither export pins the vintage of every pixel.
+
+The offline tests also open each available PNG and check dimensions, channels,
+coverage, bounds and credits. Both samples decoded in headless Chrome at full
+size with zero RGB differences against Rasterio.
+
+For an alignment check, reproject the PNG onto the reference grid and correlate
+the green channels over integer shifts up to three pixels per axis. Both peaks
+were at (0, 0) in the reference grid. This checks relative placement only.
+
+| Site | Independent request | Unshifted correlation |
+| --- | --- | ---: |
+| KSFO | [USGS Imagery Only](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) centre tile, EPSG:3857, level 16, row 25366, column 10490, 256 × 256 | 0.692 |
+| LSZH | SWISSIMAGE WMS, EPSG:2056, 2681927.5634, 1255149.4851, 2685527.5634, 1258749.4851, 1024 × 1024 | 0.991 |

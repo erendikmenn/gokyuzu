@@ -1,9 +1,11 @@
+from io import BytesIO
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 import warnings
 
 import numpy as np
+from pyproj import Geod
 import rasterio as rio
 from rasterio.io import MemoryFile
 
@@ -19,6 +21,30 @@ def png(pixels):
 
 
 class OrthophotoTests(unittest.TestCase):
+    def test_download_limit(self):
+        with patch.object(ortho, 'urlopen', return_value=BytesIO(b'abcde')):
+            with self.assertRaisesRegex(ValueError, 'Oversized'):
+                ortho.download('https://example.invalid/', limit=4)
+
+    def test_reject_symlinks_before_download(self):
+        with patch.object(ortho, 'download') as fetch:
+            for checks in ([True], [False, True], [False, False, True]):
+                with patch.object(ortho.Path, 'is_symlink', side_effect=checks):
+                    with self.assertRaisesRegex(ValueError, 'symlink'):
+                        ortho.bake('lszh')
+            fetch.assert_not_called()
+
+    def test_four_km_geographic_footprints(self):
+        earth = Geod(ellps='WGS84')
+        for site, lon, lat in [('ksfo', -122.375, 37.619), ('lszh', 8.549, 47.458)]:
+            west, south, east, north = ortho.BOUNDS[site]
+            self.assertLess(west, lon)
+            self.assertLess(lon, east)
+            self.assertLess(south, lat)
+            self.assertLess(lat, north)
+            for x, y in [(west, lat), (east, lat), (lon, south), (lon, north)]:
+                self.assertAlmostEqual(earth.inv(lon, lat, x, y)[2], 2000, delta=.01)
+
     def test_naip_preserves_geographic_rectangle(self):
         url = urlsplit(ortho.source('ksfo'))
         self.assertEqual(url.hostname, 'imagery.nationalmap.gov')
@@ -69,10 +95,34 @@ class OrthophotoTests(unittest.TestCase):
     def test_reject_service_errors_and_gaps(self):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', rio.errors.NotGeoreferencedWarning)
+            gap = np.arange(16, dtype='uint8').reshape(4, 2, 2)
+            gap[3] = [[255, 0], [255, 255]]
             for data in (b'<ServiceException/>', png(np.zeros((3, 1, 1), 'uint8')),
-                         png(np.zeros((3, 2, 2), 'uint8')), png(np.arange(16, dtype='uint8').reshape(4, 2, 2))):
+                         png(np.zeros((3, 2, 2), 'uint8')), png(gap)):
                 with self.assertRaises(ValueError):
                     ortho.texture('lszh', data)
+
+    def test_local_textures_if_baked(self):
+        found = False
+        for site in ortho.BOUNDS:
+            path = ortho.ROOT/f'{site}.png'
+            if not path.exists():
+                continue
+            found = True
+            with self.subTest(site=site), warnings.catch_warnings():
+                warnings.simplefilter('ignore', rio.errors.NotGeoreferencedWarning)
+                with rio.open(path) as image:
+                    self.assertEqual(image.driver, 'PNG')
+                    self.assertEqual(image.shape, (2048, 2048))
+                    self.assertEqual(image.dtypes, ('uint8',) * 3)
+                    self.assertEqual(image.tags()['Copyright'], ortho.CREDITS[site])
+                    self.assertEqual(image.tags()['Description'],
+                                     f'{site.upper()} EPSG:4326 W,S,E,N {ortho.bbox(site)}')
+                    self.assertEqual(image.dataset_mask().min(), 255)
+                    for band in image.read():
+                        self.assertGreater(np.ptp(band), 0)
+        if not found:
+            self.skipTest('No local orthophotos baked')
 
 
 if __name__ == '__main__':
