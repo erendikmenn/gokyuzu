@@ -270,6 +270,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       hide();
       const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
       if (window.dispatchEvent(request)) hud?.showMessage?.('Taksiye devam et. Kapıya ilerlemek için pisti terk edip aprona yönel.', 4500);
+      else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
     buttons.push(['Yeni rota', () => { hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
     finish('Uçuş tamamlandı', buttons);
