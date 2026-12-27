@@ -6,8 +6,8 @@ from mesh import G, SIDES, WHITE, INK, SEAM, GREY, BLUE, TEAL, GOLD, STEEL, DARK
 
 # Station, half breadth, keel, crown. Independent upper and lower curves at the visor and tail.
 SECTIONS = [
-    (0, .004, 4.416, 4.424), (.18, .634, 3.879, 5.014), (.74, 1.22, 3.396, 5.55),
-    (1.55, 1.682, 3.04, 5.963), (2.26, 1.962, 2.852, 6.256),
+    (0, .004, 4.416, 4.424), (.18, .608, 3.949, 4.924), (.74, 1.185, 3.455, 5.48),
+    (1.55, 1.657, 3.058, 5.91), (2.26, 1.962, 2.852, 6.256),
     (2.62, 2.073, 2.784, 6.473), (3.56, 2.344, 2.644, 7.443),
     (4.62, 2.595, 2.538, 8.078), (6.55, 2.866, 2.449, 8.478),
     (9.09, G.width/2, 2.42, 8.58), (47, G.width/2, 2.56, 8.65),
@@ -85,24 +85,27 @@ def visor(m):
         nose.patch([[pt(u, v, .018) for u in us] for v in steps(0, 1, 5 if m.lod else 13)],
                    '090c11', reverse=d < 0)
         # Leave a generous black surround and three distinct structural pillars.
-        for k, (start, end) in enumerate([(.048, .946), (1.052, 1.937), (2.06, 2.986)]):
+        for k, (start, end) in enumerate([(.048, .946), (1.067, 1.981), (2.108, 3.117)]):
             grid = []
-            low, top = [(.14, .866), (.165, .833), (.185, .798)][k]
+            low, top = [(.14, .866), (.144, .87), (.149, .882)][k]
             for v in steps(0, 1, 5 if m.lod else 12):
-                bevel = .072*max(0, abs(v-.5)*8-3)**2
+                # The outer side light has a curved aft edge, tangent to
+                # the black mask. Inboard panes have short radiused corners.
+                bevel = (.075 if k == 0 else .119)*max(0, abs(v-.5)*6-2)**2
+                corner = (.25*(1-sqrt(max(0, 1-(2*v-1)**2)))) if k == 2 else 0
                 row = []
                 for t in steps(0, 1, 7 if m.lod else 14):
-                    u = start+bevel+(end-start-2*bevel)*t
+                    u = start+bevel+(end-start-2*bevel-corner)*t
                     row.append(pt(u, low+(top-low)*v, .035))
                 grid.append(row)
-            glass.patch(grid, '344950', reverse=d < 0)
+            glass.patch(grid, '273b42', reverse=d < 0)
             # Dark foot of the glazing above the glare shield.
             for i, tint in enumerate(['17232a', '1e303a', '293d45']):
                 start = len(glass.colors)-len(grid)*len(row)+i*len(row)
                 glass.colors[start:start+len(row)] = [tint]*len(row)
             if not m.lod:
                 for edge in (grid[0], grid[-1], [r[0] for r in grid], [r[-1] for r in grid]):
-                    nose.line(edge, .013, '566269', 5)
+                    nose.line(edge, .0125, '929c9b' if k else '52606b', 5)
         m.part('eye_'+('pilot' if d < 0 else 'copilot'), (d*.57, 6.91, 4.63))
         if not m.lod:
             nose.line([pt(.16, .055, .032), pt(.31, .164, .065), pt(.62, .19, .066)], .019, BLACK)
