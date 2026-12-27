@@ -176,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
                 file = fetch(0, *map(int, dem.groups()))
             elif tile:
                 file = fetch(*map(int, tile.groups()))
+            elif url == '/surface/relief.gz':
+                file = ROOT/'relief.gz' if (ROOT/'relief.gz').is_file() else None
             elif url == '/surface/earth.webp':
                 file = ROOT/'earth.webp'
             elif url == '/' and self.server.preview:
@@ -192,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
         self.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
-        self.send_header('Content-Type', 'application/octet-stream' if dem else 'image/webp' if tile or url.endswith('.webp') else 'text/html; charset=utf-8')
+        self.send_header('Content-Type', 'application/octet-stream' if dem or url.endswith('.gz') else 'image/webp' if tile or url.endswith('.webp') else 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'public, max-age=86400' if data and (tile or dem) else 'no-cache')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()

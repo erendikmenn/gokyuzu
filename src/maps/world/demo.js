@@ -33,6 +33,8 @@ const CROSSINGS = {
   zurich: [{ lat:47.445, lon:8.551 }, { lat:47.538, lon:8.53 }],
   ice: [{ lat:46.535, lon:8.108 }, { lat:46.552, lon:8.209 }],
   alps: [{ lat:45.905, lon:6.83 }, { lat:45.983, lon:7.146 }],
+  himalaya:[{lat:27.84,lon:86.8},{lat:28.11,lon:87.12}],
+  andes:[{lat:-32.77,lon:-70.13},{lat:-32.5,lon:-69.91}],
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 const surveys = {
@@ -51,6 +53,8 @@ const surveys = {
   antalya:['Antalya · Kaleiçi',1080],
   cappadocia:['Kapadokya · Göreme',2200],
   erciyes:['Kayseri · Erciyes',4650],
+  himalaya:['Himalaya · Everest',9950],
+  andes:['And Dağları · Aconcagua',8200],
   lagoon:['Ölüdeniz → Fethiye',1250],
   bay:['San Francisco · Körfez',1200],
   zurich:['Zürih · Kloten',1650],
@@ -747,7 +751,7 @@ export async function start() {
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
         else if (!s.survey && !s.loaded && s.skipped && !s.pending)
-          byId('source').textContent = s.fallback ? 'Düşük çözünürlük · Yakın veri yok' : 'Genel harita · Uydu verisi yok';
+          byId('source').textContent = s.fallback ? 'Düşük çözünürlük · Yakın veri yok' : (s.globalRelief ? 'Dünya rölyefi · Yerel ayrıntı yok' : 'Genel harita · Uydu verisi yok');
       }
       reported = now;
       dirty = false;

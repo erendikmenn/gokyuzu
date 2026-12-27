@@ -8,6 +8,12 @@ import { surfaceURL } from './surface-layer.js';
 export const reliefVertex = geoGLSL + `
   varying vec3 vWorld, vTerrainNormal;
   uniform highp sampler2DArray uHeights;
+  uniform highp sampler2D uGlobalHeight;
+  uniform float uGlobalFade;
+  float baseHeight(vec2 st) {
+    float code = textureLod(uGlobalHeight,st,0.).r;
+    return code*code*9000.*uGlobalFade;
+  }
   uniform vec3 uRelief[9];
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
@@ -33,6 +39,15 @@ export const reliefVertex = geoGLSL + `
     vec2 uv = relativeUV(p.xz);
     vec2 cell = wrapCell(uGeoWhole+floor(uv),1.);
     int layer = int(mod(cell.x,3.))+3*int(mod(cell.y,3.));
+    // The far ground remains three-dimensional even when detail requests
+    // miss. Blend to the local 90 m height field without double-counting.
+    vec2 worldUV=(uGeoWhole+uv)/vec2(360.,180.);
+    float coarse=baseHeight(worldUV);
+    vec2 delta=vec2(1./5400.,0.);
+    float gx=baseHeight(worldUV-delta)-baseHeight(worldUV+delta);
+    float gz=baseHeight(worldUV-2.*delta.yx)-baseHeight(worldUV+2.*delta.yx);
+    vTerrainNormal=normalize(vec3(gx/scale.x,14826.,gz));
+    float ground=coarse;
     vec3 rec = uRelief[layer];
     if (rec.z > .0 && all(equal(rec.xy,cell))) {
       vec2 st = fract(uv);
@@ -42,13 +57,14 @@ export const reliefVertex = geoGLSL + `
       float fade = smoothstep(0.,1.,rec.z);
       if (edge.x<.004) fade *= mix(neighbour(cell,vec2(sign(st.x-.5),0.)),1.,smoothstep(0.,.004,edge.x));
       if (edge.y<.004) fade *= mix(neighbour(cell,vec2(0.,sign(st.y-.5))),1.,smoothstep(0.,.004,edge.y));
-      p.y += clamp(h,-450.,uHeadroom)*fade;
+      ground = mix(coarse,h,fade);
       // Central differences on the DEM instead of per-triangle face normals.
       vec3 dx = vec3(1./1200.,0.,0.), dz = dx.yxz;
       float west = textureLod(uHeights,tc-dx,0.).r - textureLod(uHeights,tc+dx,0.).r;
       float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,tc+dz,0.).r;
-      vTerrainNormal = normalize(vec3(west*fade/scale.x,185.325,north*fade));
+      vTerrainNormal = mix(vTerrainNormal,normalize(vec3(west/scale.x,185.325,north)),fade);
     }
+    p.y += clamp(ground,-450.,uHeadroom);
     // The local flight model uses one level strip. Feather visual relief out
     // to its surroundings so low-resolution DSM peaks cannot bury a runway.
     if (uAirfield.w>0.) {
@@ -62,6 +78,31 @@ export const reliefVertex = geoGLSL + `
 `;
 
 export function relief(renderer, uniforms) {
+  const base = new THREE.DataTexture(new Uint8Array(1),1,1,THREE.RedFormat);
+  base.wrapS=THREE.RepeatWrapping;
+  base.minFilter=base.magFilter=THREE.LinearFilter;
+  base.needsUpdate=true;
+  uniforms.uGlobalHeight={value:base};
+  uniforms.uGlobalFade={value:0};
+  const source = new AbortController();
+  let ready=false;
+  async function loadBase() {
+    if (renderer.capabilities.maxTextureSize<5400) return;
+    const bytes=globalThis.irtifaSurface?.('relief.gz');
+    const file=bytes ? new Response(bytes) : await fetch(surfaceURL('relief.gz'),{signal:source.signal,credentials:'omit'});
+    if (!file.ok || !file.body) return;
+    const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if (source.signal.aborted || data.byteLength!==5400*2700) return;
+    // Texture dimensions are immutable after the first GPU upload.
+    const grid=new THREE.DataTexture(new Uint8Array(data),5400,2700,THREE.RedFormat);
+    grid.wrapS=THREE.RepeatWrapping;
+    grid.minFilter=grid.magFilter=THREE.LinearFilter;
+    grid.needsUpdate=true;
+    uniforms.uGlobalHeight.value=grid;
+    ready=true;
+    base.dispose();
+  }
+  loadBase().catch(()=>{}); // Detailed streaming is independent of the overview.
   const heights = new THREE.DataArrayTexture(null,1200,1200,9);
   heights.format = THREE.RedFormat;
   heights.type = THREE.HalfFloatType;
@@ -93,6 +134,8 @@ export function relief(renderer, uniforms) {
   });
   let age = 1;
   return { stats:stream.stats, update(p,dt) {
+    if (ready) uniforms.uGlobalFade.value=Math.min(1,uniforms.uGlobalFade.value+dt*.82);
+    stream.stats.globalRelief=ready;
     const field = uniforms.uAirfield.value;
     uniforms.uHeadroom.value = Math.max(p.altitudeM-260,field.w>0 ? field.z+250 : -450);
     age += dt;
@@ -101,5 +144,5 @@ export function relief(renderer, uniforms) {
       age = 0;
     }
     stream.tick(dt);
-  }, dispose() { stream.dispose(); heights.dispose(); } };
+  }, dispose() { source.abort(); uniforms.uGlobalHeight.value.dispose(); stream.dispose(); heights.dispose(); } };
 }
