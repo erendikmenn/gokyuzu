@@ -1,0 +1,44 @@
+# İrtifa • Airbus A350-900
+
+Bu geliştirme önizlemesi ayrı bir pistte çalışır. Uçak seçimine, kayıt listesine veya haritalara eklenmez. Gövde, kanat, motor, iniş takımı, kokpit ve İrtifa boyaması bu çalışma için parametrik olarak üretildi. TC-IRF oyun içi bir işarettir.
+
+## Yerel deneme
+
+Proje kökünde çalıştırın. Üç GLB dosyası yalnızca `assets/aircraft/a350/` altında üretilir. Üretici ortak Blender dışa aktarıcısını kullanır. Doku indirme ya da Cycles işlemi yoktur.
+
+```sh
+blender -b -t 2 --factory-startup --python-exit-code 1 -P blender/aircraft/a350/build.py
+node tools/assets/a350/check.mjs
+node tests/a350-flight.test.mjs
+node tests/a350-rig.test.mjs
+node tools/serve.mjs 5817 --loopback
+```
+
+[Park konumu](http://127.0.0.1:5817/src/aircraft/a350/preview.html?mute=1&telemetry=0) · [Kokpitte otomatik iniş](http://127.0.0.1:5817/src/aircraft/a350/preview.html?final=1&view=cockpit&mute=1&telemetry=0) · [Uzak model](http://127.0.0.1:5817/src/aircraft/a350/preview.html?lod=1&mute=1&telemetry=0)
+
+- **Kalkış** için C ile takip kamerasına geçin. 0 ile tam gaz verin. Ekrandaki VR hızında S ile burnu kaldırın, yaklaşık 10° konumunda bırakın. Pozitif tırmanışta G ile takımı, hızlanırken V ile flapları toplayın.
+- **Kumandalar** için W/S, A/D ve Q/E tuşlarını kullanın. X/Z gazı değiştirir. F/V flapları indirir ve toplar. K hava frenini, B tekerlek frenlerini çalıştırır. N yerde rölantide ters itkiyi seçer. O otomatik pilotu, L ışıkları değiştirir.
+- **Görünüm** için C kameralar arasında geçer. T kokpit ve takip arasında geçer. Fareyle sürükleyerek bakın, tekerlekle yakınlaşın. U dururken kapıları açar. P duraklatır, R başlangıca döner, H bilgi satırlarını gizler.
+- **Otomatik iniş** düğmesi, TEST 36 eşiğinden 4 km önce 3° yaklaşmada başlatır. Otomatik pilot süzülüşü izler, palyeyi ve pistte yavaşlamayı yönetir. Havada başlat seçeneği temiz konfigürasyonda serbest uçuş içindir.
+
+Sunucu açıkken ayrı terminalde `node tools/assets/a350/smoke.mjs` sistem Chrome'u ile kısa bir kontrol çalıştırır. Sunucuyu Ctrl+C ile kapatın. Rust hedefi kuruluysa aşağıdaki komutlar aynı uçuş senaryolarının WASM karşılaştırmasını ve tarayıcıdaki `&fdm=wasm` seçeneğini etkinleştirir.
+
+```sh
+cargo build --offline --locked -j 2 --manifest-path rust/Cargo.toml --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math --target-dir .cache/a350-wasm
+GK_FDM_WASM=.cache/a350-wasm/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm node tests/a350-flight.test.mjs
+node tools/assets/a350/smoke.mjs --wasm
+```
+
+## Ölçüler ve hareket
+
+`layout.json` uçuş modeli ile üreticinin ortak kaynağıdır. Metre cinsinden istasyon burun ucundan geriye, yükseklik statik pist düzleminden yukarıya ölçülür. Three.js yerel eksenlerinde sağ +X, yukarı +Y ve kuyruk +Z yönündedir. Ağırlık merkezi istasyonu 33,70 m, yerden yüksekliği 5,54 m kabul edildi. Boyun en arka noktası yatay kuyruktadır.
+
+- [Airbus A350 Aircraft Characteristics, 15 Temmuz 2025, 2-1](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf#page=41) temel alınarak WV020 seçildi. Azami kalkış 283 t, iniş 207 t, yakıtsız kütle 195,7 t ve standart yakıt kapasitesi 108,33 t. Deneme uçuşu 205 t ile başlar.
+- [Airbus 2-2, iki görünüş](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf#page=49) için hedefler 66,80 m boy, 64,75 m açıklık, 28,66 m aks mesafesi, 10,60 m ana takım iz genişliği ve 18,79 m motor eksen aralığıdır. [Airbus 2-3](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf#page=56) içindeki MRW ön ağırlık merkezi sütunu, 17,26 m kuyruk yüksekliği, 0,76 m motor kaportası açıklığı ve kapı eşikleri için statik referanstır. Drenaj çıkıntısı 0,60 m seviyesine iner.
+- [Airbus 2-7](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf#page=107) kapı düzeni, [2-12](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf#page=189) motor dış ölçüleri için kullanıldı. [EASA A.151](https://www.easa.europa.eu/sites/default/files/dfu/TCDS_EASA__A_151_Airbus350_Iss33.pdf#page=10) içindeki XWB-84 seçeneği için [EASA E.111, bölüm 6](https://www.easa.europa.eu/en/downloads/7635/en#page=8) motor başına 374,5 kN kalkış itkisi verir.
+
+Beş temas sırası burun, sol ön, sol arka, sağ ön, sağ arkadır. Her aks iki lastiği temsil eder. Boji açısı akslardaki sıkışma miktarlarının farkından, amortisör hareketi ortalamasından gelir. `rig.service` altındaki 1L–4L, 1R–4R, FWD, AFT ve BULK kapı eşiği düğümleridir. tow, fuel_L, fuel_R, power, water ve waste bağlantı noktalarıdır. Konumu düğümün `getWorldPosition` yöntemiyle okuyun. `update` için isteğe bağlı `doors` alanı 0–1 arası ortak değer veya kapı isimleriyle bir nesne olabilir. Örneğin `{ doors: { '1L': 1, FWD: 1 } }` iki kapıyı seçer.
+
+## Kapsam
+
+Kapı ve servis istasyonları, boji aks aralığı, kütle dağılımı, aerodinamik katsayılar, motor eğrileri ve hızlar oyun için yaklaşık değerlerdir. Esneme dört mafsallı görsel bir modeldir. Kapıların arkasında sığ iç yüzeyler bulunur. Kokpit ayrı yüklenir ve oyunun ortak Airbus gösterge sayfalarını kullanır. A350'ye özgü ekran yazılımı, tüm düğmelerin etkileşimi, mürettebat, ayrıntılı gece aydınlatması ve tam kabin henüz yoktur. Uzak model park halinde sabittir. Uçuş doğrulamaları düz, rüzgârsız deneme pistini kapsar.
