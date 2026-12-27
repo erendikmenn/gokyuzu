@@ -5,6 +5,16 @@ import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
 import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.js';
 
+// Sky and distant terrain share a directional extinction colour. Their
+// intersection stays invisible at all camera pitches, including FL350.
+const atmosphere = `
+vec3 skyRadiance(vec3 ray) {
+  float h = max(0.,ray.y);
+  float path = exp(-h*4.8);
+  float halo = pow(max(0.,dot(ray,normalize(vec3(-.56,.69,.44)))),9.);
+  vec3 clear = mix(vec3(.062,.204,.448),vec3(.69,.797,.91),path);
+  return clear + vec3(.21,.17,.11)*halo;
+}`;
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
   uniforms.uCityBasis = { value:new THREE.Vector4() };
@@ -38,7 +48,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         vWorld = (modelMatrix * vec4(position,1.)).xyz;
         gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
-    fragmentShader: surfaceShader + `
+    fragmentShader: surfaceShader + atmosphere + `
       varying vec3 vWorld;
       uniform sampler2D uEarth;
       #ifdef ROUTE_RELIEF
@@ -75,6 +85,11 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         vec2 site = surveyUV(uv);
         vec2 edge = min(site,1.-site);
         float near = smoothstep(.0,.09,min(edge.x,edge.y))*uLagoonBlend;
+        if (uLagoonOrigin.x == -4.) {
+          // A broad rounded transition hides the corners of a rectangular city survey.
+          float radius = mix(max(abs(site.x-.5),abs(site.y-.5)),length(site-.5),.54);
+          near *= 1.-smoothstep(.272,.49,radius);
+        }
         vec2 dx = dFdx(site), dy = dFdy(site);
         if (near > .001) {
           // Preserve water colour. The inset itself has no bathymetry.
@@ -84,6 +99,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           if (uLagoonOrigin.x == -4.) {
             // The tile can have transparent water and holes. Preserve the satellite below.
             near *= overlay.a;
+            float luma = dot(air,vec3(.23,.7,.07));
+            air = mix(air,vec3(luma),.26);
+            air *= vec3(1.,1.025,1.066);
           }
           if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
           rgb = mix(rgb,air,near*land);
@@ -136,6 +154,12 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             water *= 1.+(sparkle-1.)*(1.-smoothstep(1800.,4300.,dist));
             rgb = mix(rgb,mix(land,water,deep),rangeFactor);
           }
+          // Deep ice shadows can have a water-like infrared response in
+          // the composite. Suppress blue patches only high on steep ridges.
+          float falseWater = smoothstep(2150.,3120.,vWorld.y)*smoothstep(.003,.06,slope)
+                           * smoothstep(.008,.047,rgb.b-1.22*rgb.r);
+          float iceGrey = dot(rgb,vec3(.2126,.7152,.0722));
+          rgb = mix(rgb,vec3(.78,.87,1.)*(iceGrey*.72+.118),falseWater);
           vec3 bounce = mix(vec3(.37,.48,.64),vec3(.64,.67,.72),smoothstep(-.32,.24,light));
           vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
           rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
@@ -148,6 +172,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           vec3 veil = max(vec3(a),1.-exp(-vec3(.69,.91,1.22)*optical));
           rgb = mix(rgb,vec3(.56,.69,.815),veil);
         } else rgb = mix(rgb,fog,a);
+        #ifdef ROUTE_RELIEF
+          vec3 direction = normalize(vWorld-cameraPosition);
+          rgb = mix(rgb,skyRadiance(direction),smoothstep(37500.,77600.,dist));
+        #endif
         gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>
       }`,
@@ -161,6 +189,26 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   if (origin) { mesh.renderOrder = -2; mat.depthWrite = false; }
   else mesh.renderOrder = 2;
   scene.add(mesh);
+  let sky;
+  if (mountain) {
+    sky = new THREE.Mesh(new THREE.SphereGeometry(80000,24,16),new THREE.ShaderMaterial({
+      side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
+      vertexShader:`varying vec3 dir;
+        void main(){
+          dir=position;
+          gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        }`,
+      fragmentShader:atmosphere+`
+        varying vec3 dir;
+        void main(){
+          gl_FragColor=vec4(skyRadiance(normalize(dir)),1.);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    sky.renderOrder=-10;
+    sky.frustumCulled=false;
+    scene.add(sky);
+  }
   function update(point,dt,field) {
     inset.update(point,dt);
     const site = uniforms.uLagoonOrigin.value;
@@ -184,6 +232,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     }
   }
   return { update, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
+    if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
     inset.dispose();
     for (const tile of detail) tile.dispose();
     if (mountain) mountain.dispose();

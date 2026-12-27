@@ -95,6 +95,12 @@ float body(vec3 p, out vec3 q) {
   vec3 centre = world + uAxes[1] * ((base+730.-p.y) * .48 / ${PERIOD}.0);
   // Broad moist patches support taller, wider towers. Stretch the groups, not their billows.
   float wet = lobe(centre + .35);
+  // Let coherent banks alternate with large clear corridors. A second
+  // integer-frequency field retains exact continuity around the Earth.
+  if (uLandscape>.5) {
+    float front = smoothstep(.28,.81,lobe(centre.yzx+vec3(.51,.15,.26)));
+    wet = clamp(wet+front*.62-.31,.0,1.);
+  }
   float crown = max(h-.17, 0.);
   float d = (lobe(centre * vec3(1.,2.,2.))-.797) * 4450.;
   return d + (wet-.6)*1240. - (5350.-wet*2390.)*crown*crown;
@@ -187,6 +193,7 @@ void main() {
     float d = body(p,q);
     float shade = smoothstep(-320., 410., d + 420.*(lobe(q*3.)-.55));
     float a = .34*shade * (1.-smoothstep(12000.,54000.,ground)) * smoothstep(base,top,cameraPosition.y);
+    a *= 1.-smoothstep(28000.,47000.,ground);
     light += trans*a*vec3(.008,.025,.059);
     trans *= 1.-a;
   }
