@@ -374,11 +374,17 @@ export function createFreeFlightChallenges(ctx) {
   const opens = (x) => !x.r.ok || !(x.e.def.kind === 'landing' || x.e.def.kind === 'daily-land') || x.prog.newBest;   // (a landing's own result: only a new best)
   function flushBatch(list, notes = []) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
-    const primary = landing?.ending ? null : list.find(opens) || null;
-    const lines = [...list.filter((x) => x !== primary).map(toastText), ...notes].filter(Boolean);
+    // A runway rollout keeps the controls clear. Put these lines on the final card, even if the compact score fades.
+    const together = landing?.rolling || landing?.ending;
+    const primary = together ? null : list.find(opens) || null;
+    const lines = [...list.filter((x) => x !== primary).map((x) => {
+      // The card already has the landing's own points and stars. Name its challenge separately.
+      if (together && x.e.def.kind === 'landing') return `${x.r.title} · ${fmtInt(x.r.score)} puan${x.prog.newBest && x.prog.prevBest > 0 ? ' · yeni rekor!' : ''}`;
+      return toastText(x);
+    }), ...notes].filter(Boolean);
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
     if (!primary && panel.view === 'result') panel.showList();
-    if (landing?.ending) { landing.addNotes(lines); sessionShown = results; }
+    if (together) { landing.addNotes(lines); sessionShown = results; }
     else if (primary) present(primary.e, primary.r, primary.prog, lines);
     else if (hud) lines.forEach((t, i) => { const e = asks.get(t); afterDelay(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
     for (const x of list) {
@@ -434,7 +440,7 @@ export function createFreeFlightChallenges(ctx) {
       // phones: after a good landing, the home-screen suggestion once the landing card has faded and no result is open
       if (touch && card && card.stars >= 2) {
         let tries = 0;
-        const later = () => { if (f.crashed || tries++ > 12) return; if (resultOpen()) { setTimeout(later, 2500); return; } suggestInstall({ via: 'land', mount: (n) => panel.root.appendChild(n) }); };
+        const later = () => { if (f.crashed || tries++ > 12) return; if (landing.rolling || resultOpen()) { setTimeout(later, 2500); return; } suggestInstall({ via: 'land', mount: (n) => panel.root.appendChild(n) }); };
         setTimeout(later, 9500);
       }
     });

@@ -206,6 +206,24 @@ for (const touch of [false, true]) {
     ok && !landing.ending && !c.panel.root.hidden && c.panel.isOpen && c.panel.view === 'list' && !document.documentElement.classList.contains('gk-result-open'));
 }
 
+// The tracker still gets one rating at contact + 2.5 s, but never puts a panel on the rollout.
+for (const touch of [false, true]) {
+  const g = await open('sf', 'a320neo', { touch, liveCard: true });
+  const { f, c, landing } = g, e = mainEnd(g);
+  Object.assign(f.position, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 });
+  Object.assign(f.velocity, { x: e.dx * 65, z: e.dz * 65 });
+  f.heading = e.course / DEG;
+  f.fire('touchdown', { onRunway: true, verticalSpeed: -1 });
+  landing.update(2.6, f); pass(18000); landing.update(18, f);
+  const clear = landing.rolling && !landing.debug().visible && !g.$('.gkf-note.on') && !c.panel.isOpen;
+  f.velocity.x = f.velocity.z = 0; landing.update(1.2, f); pass(10000);
+  const ended = landing.ending && g.$('.gkls-card.end .gkls-note') && c.panel.root.hidden;
+  g.$('.gkls-actions button').click(); landing.update(10, f); await settle();
+  check(`runway challenge waits for slowdown and never reopens after continuing (${touch ? 'touch' : 'keyboard'})`,
+    clear && ended && !landing.ending && !c.panel.isOpen && !c.panel.root.hidden && !g.$('.gkf-note.on')
+    && c.session.filter((r) => r.id === 'landing').length === 1 && stored('sf').landing.runs === 1);
+}
+
 // ---- every challenge of both maps, with every aircraft that can do it ---------------------------------------------------------------------------
 let runs = 0;
 for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) {
