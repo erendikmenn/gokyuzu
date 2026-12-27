@@ -101,7 +101,9 @@ export async function createRunwayView(canvas, strip, signal, spec) {
       o.castShadow = o.geometry.boundingSphere.radius > (light ? 3 : 1) || o.name.startsWith('wheel_');
     });
     if (document.getElementById('surface')?.getAttribute('aria-pressed') === 'true' && strip.origin) {
-      const [{ createWorldFloor }, { localFrame }] = await Promise.all([import('./surface-view.js'), import('./geo.js')]);
+      const [{ createWorldFloor }, { localFrame }] = await Promise.all([
+        loadCode(() => import('./surface-view.js')), loadCode(() => import('./geo.js')),
+      ]);
       signal.throwIfAborted();
       local = localFrame(strip.origin);
       floor = createWorldFloor(renderer, scene, strip.elevation, strip.origin);

@@ -40,7 +40,7 @@ export async function start() {
       try {
         if (!terrain) {
           controller = new AbortController();
-          const { routeView } = await import('./route-view.js');
+          const { routeView } = await loadCode(() => import('./route-view.js'));
           satellite = document.createElement('canvas');
           satellite.setAttribute('aria-label','A350 ile deneysel dünya uçuşu');
           chartCanvas.after(satellite);
