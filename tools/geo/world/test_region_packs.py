@@ -47,6 +47,26 @@ class RegionPacks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rp.parse(name, [])
 
+    def test_corridor_crosses_date_line_without_near_global_requests(self):
+        route = self.root / 'route.csv'
+        route.write_text('name,lat,lon\nWest,0,179.97\nEast,0,-179.97\n')
+        report = self.build('--route', str(route), '--layers', '20')
+        self.assertGreater(report['v1_centre_coverage']['corridor']['centres'], 2)
+        self.assertEqual({'20': 4}, report['outstanding_by_layer'])
+        self.assertEqual({'20': None}, report['estimated_missing_bytes_by_median'])
+        paths = (self.out/'queue.csv').read_text().splitlines()[1:]
+        self.assertEqual({'0', '7199'}, {row.split('/')[2] for row in paths})
+
+    def test_great_circle_bows_north_and_rejects_ambiguous_routes(self):
+        a = rp.Site('area', 'A', 60, -60)
+        b = rp.Site('area', 'B', 60, 60)
+        points = list(rp.corridor([a, b], ['4']))
+        self.assertGreater(max(p.lat for p in points), 73)
+        self.assertAlmostEqual(points[-1].lon, b.lon)
+        self.assertEqual(1, len(list(rp.corridor([a, a], ['4']))))
+        with self.assertRaisesRegex(ValueError, 'Antipodal'):
+            list(rp.corridor([a, rp.Site('area', 'C', -60, 120)], ['4']))
+
     def test_native_footprints_and_neighbours_are_never_baked(self):
         boxes = rp.installed_boxes()
         for lat, lon in [(41.02, 28.97), (37.77, -122.42)]:

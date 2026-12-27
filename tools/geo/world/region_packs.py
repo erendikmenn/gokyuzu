@@ -7,7 +7,10 @@ python tools/geo/world/region_packs.py --base .cache/real/release42/map.json \
   --blobs .cache/world-stage/map --airports large --cities cities.geojson \
   --points route.csv --cache .cache/local-regions --fetch 40 --out .cache/run-1
 
-The optional CSV has name,lat,lon columns. --city-plan accepts city_plan.py JSON
+Both --points and --route read name,lat,lon CSV files. The latter joins waypoints
+by great-circle segments, adding a half-step overlap to the requested radius.
+For cruise-only corridors, use --layers 4 dem 1 to omit low-altitude textures.
+--city-plan accepts city_plan.py JSON
 for matching city and OSM priorities. Alternatively --cities reads points, e.g.
 Natural Earth ne_50m_populated_places_simple.geojson (public domain). Airfields
 come straight from the base map. The airport centre and both ends of each precise
@@ -28,6 +31,7 @@ import io
 import json
 import math
 import re
+import statistics
 import tempfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -58,10 +62,41 @@ class Site:
     name: str
     lat: float
     lon: float
+    overlap: float = 0
 
     def __post_init__(self):
         if not (-90 <= self.lat <= 90 and -180 <= self.lon <= 180):
             raise ValueError(f'Invalid WGS84 point {self.name}')
+
+
+def corridor(waypoints, layers):
+    if len(waypoints) < 2:
+        raise ValueError('A corridor requires at least two waypoints')
+    def unit(site):
+        lat, lon = map(math.radians, (site.lat, site.lon))
+        return np.array([math.cos(lat)*math.cos(lon), math.cos(lat)*math.sin(lon), math.sin(lat)])
+    # Keep centre spacing below half the narrowest cell's north/south
+    # dimension. Window longitude expands toward the pole, even at a turn.
+    stride = min(20, 55.5/max(map(grid, layers)))
+    for a, b in zip(waypoints, waypoints[1:]):
+        u, v = unit(a), unit(b)
+        dot = float(np.clip(np.dot(u, v), -1, 1))
+        angle = math.atan2(np.linalg.norm(np.cross(u, v)), dot)
+        if math.pi-angle < 1e-9:
+            raise ValueError('Antipodal route needs a waypoint between endpoints')
+        distance = 6371.0088*angle
+        count = max(1, math.ceil(distance/stride))
+        overlap = distance/(2*count)
+        if angle < 1e-12:
+            yield Site('corridor', a.name, a.lat, a.lon)
+            continue
+        tangent = (v-u*dot)/math.sin(angle)
+        for i in range(count+1):
+            t = angle*i/count
+            x, y, z = math.cos(t)*u+math.sin(t)*tangent
+            lat = math.degrees(math.atan2(z, math.hypot(x, y)))
+            lon = math.degrees(math.atan2(y, x))
+            yield Site('corridor', f'{a.name}-{b.name}/{i}', lat, lon, overlap)
 
 
 def outside(site, boxes):
@@ -105,6 +140,7 @@ def window(site, layer, radius):
     n = grid(layer)
     cx, cy = centre(site, layer)
     yield cx, cy
+    radius += site.overlap
     if radius == 0:
         return
     dy = radius/111.195
@@ -177,10 +213,13 @@ def sites(args, index, boxes):
             lon, lat = f['geometry']['coordinates'][:2]
             p = f['properties']
             rows.append((('city', -float(p.get('pop_max') or 0)), Site('city', p['name'], lat, lon)))
-    if args.points:
-        with args.points.open(encoding='utf-8-sig', newline='') as stream:
-            for i, r in enumerate(csv.DictReader(stream)):
-                rows.append((('area', i), Site('area', r['name'], float(r['lat']), float(r['lon']))))
+    for path, kind in ((args.points, 'area'), (args.route, 'corridor')):
+        if path:
+            with path.open(encoding='utf-8-sig', newline='') as stream:
+                locations = [Site(kind, r['name'], float(r['lat']), float(r['lon'])) for r in csv.DictReader(stream)]
+            if kind == 'corridor':
+                locations = corridor(locations, args.layers)
+            rows.extend(((kind, i), point) for i, point in enumerate(locations))
     buckets = defaultdict(list)
     for (kind, _), site in sorted(rows, key=lambda row: row[0]):
         if outside(site, boxes):
@@ -308,7 +347,15 @@ def summarize(folder, locations, base, pages, need, total, digest, layers):
         writer.writerow(['key', 'windows'])
         writer.writerows((k, n) for k, n in need.items() if k not in pages)
     counts = Counter(k.split('/')[1] for k in pages)
-    report = {'base_sha256': digest, 'added': counts, 'bytes': total,
+    sizes = defaultdict(list)
+    for index in (base, pages):
+        for k, (_, _, size) in index.items():
+            if k.startswith('v1/'):
+                sizes[k.split('/')[1]].append(size)
+    missing = Counter(k.split('/')[1] for k in need.keys()-pages.keys())
+    projected = {k: round(statistics.median(sizes[k])*n) if sizes[k] else None for k, n in missing.items()}
+    report = {'outstanding_by_layer': missing, 'estimated_missing_bytes_by_median': projected,
+              'base_sha256': digest, 'added': counts, 'bytes': total,
               'requested_layers': layers, 'outstanding': len(need.keys()-pages.keys()),
               'v1_centre_coverage': summary}
     (folder / 'report.json').write_text(json.dumps(report, indent=2))
@@ -324,6 +371,7 @@ def main(argv=None):
     cities.add_argument('--cities', type=Path)
     cities.add_argument('--city-plan', type=Path)
     ap.add_argument('--points', type=Path)
+    ap.add_argument('--route', type=Path)
     ap.add_argument('--radius-km', type=float, default=0)
     ap.add_argument('--layers', nargs='+', default=list(LAYERS), choices=LAYERS)
     ap.add_argument('--cache', type=Path, required=True)
@@ -339,7 +387,7 @@ def main(argv=None):
         ap.error('Use a new destination, non-negative request budget, positive pack cap and 0–30 km radius')
     if a.airports != 'none' and not a.blobs:
         ap.error('Airport selection requires --blobs')
-    if not (a.points or a.cities or a.city_plan or a.airports != 'none' or a.include_warmed):
+    if not (a.points or a.route or a.cities or a.city_plan or a.airports != 'none' or a.include_warmed):
         ap.error('Select at least one region source')
     if a.cache.resolve().is_relative_to(a.out.resolve()):
         ap.error('The cache must live outside the published delta')
