@@ -74,13 +74,14 @@ export function mountCruise(state, recorder) {
       b.classList.toggle('primary', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    note.textContent = reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırma otomatik kaydı açar. Kayıtlı uçuşlar puan dışıdır.');
+    note.textContent = reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırmayı seçince otomatik kayıt açılır.');
     if (result === 'storage') status.textContent = 'Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.';
+    else if (result === 'occupied') status.textContent = 'Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.';
     else if (result === 'unsafe') status.textContent = 'Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç.';
     else if (result === 'rollback') status.textContent = 'Son kayıt açılamadı. Önceki kayıt yüklendi.';
-    else if (result === 'invalid') status.textContent = 'Kayıt açılamadı. Başlangıç noktasına dönüldü.';
+    else if (result === 'invalid') status.textContent = 'Kayıt açılamadı. Başlangıç noktasına dönüldü, kayıt korundu.';
     else if (recorder.active) status.textContent = 'Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.';
-    else status.textContent = 'Bu tarayıcıda kaydet ve daha sonra 1× hızda devam et. Kayıtlı uçuşlar puan dışıdır.';
+    else status.textContent = 'Aynı tarayıcıda 1× hızda devam edebilirsin. Kayıt ve hızlandırma skoru kapatır.';
   }
   return { cruise, refresh, recorder };
 }

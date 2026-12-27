@@ -478,8 +478,8 @@ async function start() {
   if (savedCruise) {
     const restore = (s) => cruiseStore.current() && restoreCheckpoint(state, s, resetFlight);
     if (restore(savedCruise)) resumeNote = cruiseStore.recovered ? 'rollback' : 'saved';
-    else if (cruiseStore.backup && restore(cruiseStore.backup)) resumeNote = 'rollback';
-    else { resumeNote = 'invalid'; cruiseStore.clear(); }
+    else if (cruiseStore.backup && restore(cruiseStore.backup)) { resumeNote = 'rollback'; cruiseStore.rolledBack(); }
+    else resumeNote = 'invalid';   // e.g. temporarily missing terrain: leave the save for a later retry or explicit discard
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
@@ -506,7 +506,7 @@ async function start() {
     const recorder = createRecorder(state, cruiseStore, !!savedCruise && resumeNote !== 'invalid');
     state.longHaul = mountCruise(state, recorder);
     for (const event of ['crash', 'ditch', 'touchdown']) state.view.on(event, () => {
-      if (recorder.active) { recorder.end(); clearResume(); }
+      if (state.longHaulUsed) { recorder.end(); clearResume(); }
     });
     addEventListener('pagehide', () => recorder.flush());
     document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
@@ -1447,6 +1447,7 @@ function checkDisplayTip(fv, dt) {
 }
 
 function resetFlight() {
+  if (state.longHaulUsed) clearResume();
   state.longHaul?.recorder.end();
   state.cruise?.stop();
   const s = state.spawn;
@@ -1461,6 +1462,7 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
+    if (state.paused) state.longHaul?.refresh();
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step

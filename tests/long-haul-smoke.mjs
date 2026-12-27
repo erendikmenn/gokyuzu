@@ -53,8 +53,18 @@ try {
   assert.deepEqual(restored, [fdm, true, true, true, saved.z, saved.fuel, false, 0]);
   await pause();
   await page.waitForFunction(() => window.__game.simHost.tick > 2);
+  await pause();
   await page.keyboard.press('r');
   assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.long-haul')), null);
-  assert.deepEqual(errors, []);
+  assert.ok(!/Otomatik kayıt açık/.test(await page.locator('.gkl-panel').innerText()));
+  assert.equal(await button('4×').isDisabled(), true);
   console.log('PASS Chrome paused resume at 1×, no drift and reset cleanup', fdm);
+  // Reuse the actual save in this disposable profile to exercise the other start choice.
+  await page.evaluate((s) => localStorage.setItem('gokyuzu.long-haul', JSON.stringify(s)), saved);
+  await page.goto(origin + '/?quality=low&pr=0.5&prewarm=0&telemetry=0');
+  await button('Yeni uçuş').click({ timeout: 8000 });
+  await page.waitForFunction(() => window.__game && !window.__game.flight);
+  assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.long-haul')), null);
+  assert.deepEqual(errors, []);
+  console.log('PASS Chrome new flight choice');
 } finally { await browser.close(); }

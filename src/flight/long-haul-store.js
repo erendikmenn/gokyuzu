@@ -32,22 +32,27 @@ export function openCruiseStore() {
   try { raw = localStorage.getItem(SAVE_KEY); previous = localStorage.getItem(BACKUP); } catch { /* blocked */ }
   const latest = decode(raw), older = allowBackup(raw) ? decode(previous) : null;
   const sameFlight = !latest || (older && latest.aircraft === older.aircraft && latest.map === older.map && latest.spawn === older.spawn);
+  let rotate = !!latest;
   return {
     latest: latest || older || null,
     backup: latest && sameFlight ? older : null,
     recovered: !!(!latest && older),
     // An older tab must not overwrite or clear a flight saved more recently elsewhere.
     current() { try { return localStorage.getItem(SAVE_KEY) === raw; } catch { return false; } },
+    // The primary passed schema checks but failed a later world / aircraft check. Do not put it over the good backup.
+    rolledBack() { rotate = false; },
+    get occupied() { return !!(raw && (latest || older)); },
     write(s, first = false) {
       try {
-        if (!this.current() || !validCheckpoint(s)) return false;
+        if (!this.current() || (first && this.occupied) || !validCheckpoint(s)) return false;
         // Two tabs can save exactly the same paused pose in the same millisecond.
         const next = JSON.stringify({ ...s, revision: Math.random().toString(36) });
         if (next.length > MAX) return false;
         if (first) localStorage.removeItem(BACKUP);
-        else if (decode(raw)) localStorage.setItem(BACKUP, raw);
+        else if (rotate) localStorage.setItem(BACKUP, raw);
         localStorage.setItem(SAVE_KEY, next);
         raw = next;
+        rotate = true;
         return true;
       } catch { return false; }
     },
@@ -56,6 +61,7 @@ export function openCruiseStore() {
         if (!this.current()) return false;
         localStorage.removeItem(SAVE_KEY);   // no primary: never resurrect a backup
         raw = null;
+        rotate = false;
         localStorage.removeItem(BACKUP);
         return true;
       } catch { return false; }
@@ -84,6 +90,7 @@ export function createRecorder(state, store, restored = false) {
     if (timer !== null && (f.resets !== resets || f.crashed || f.onGround || f.ditched || state.ended)) { end(); return 'ended'; }
     const s = checkpoint(state);
     if (!s) return 'unsafe';
+    if (timer === null && store.occupied) return 'occupied';
     if (!store.write(s, timer === null)) return 'storage';
     if (timer === null) arm();
     state.longHaulUsed = true;

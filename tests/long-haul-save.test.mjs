@@ -74,14 +74,14 @@ for (const nav of [true, false]) {
 }
 
 const s = saved(true);
-for (const bad of [{ v: 4 }, { map: '__proto__' }, { aircraft: 'uh60' }, { spawn: 'x/y' }, { fuel: -1 },
+for (const bad of [{ v: 4 }, { mi: 1 }, { duel: true }, { map: '__proto__' }, { aircraft: 'uh60' }, { spawn: 'x/y' }, { fuel: -1 },
   { x: Infinity }, { y: null }, { status: 'landed' }, { ended: true }, { crashed: true }, { ditched: true },
   { motion: Array(10).fill(2) }, { weather: { windKt: -1 } }, { failures: [['tailRotor', {}]] },
   { ap: { ...s.ap, heading: NaN } }, { route: { ...s.route, active: -1 } }, { route: { ...s.route, user: Array(300).fill({}) } }]) {
   assert.ok(!validCheckpoint({ ...s, ...bad }), JSON.stringify(bad));
 }
 for (const bad of [{ route: { ...s.route, approach: 'XXXX 01' } }, { failures: [['hydraulic', { systems: 'A' }]] },
-  { fuel: spec.mass.fuelCapacity + 1 }, { speed: 550 }]) {
+  { fuel: spec.mass.fuelCapacity + 1 }, { speed: 550 }, { spawn: 'NO-SUCH-START' }]) {
   const { state, view, reset, navRoute } = flight();
   assert.equal(restoreCheckpoint(state, { ...s, ...bad }, reset), false);
   assert.equal(view.altitude, 600);
