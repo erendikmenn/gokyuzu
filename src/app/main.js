@@ -385,6 +385,10 @@ function loadLandingCard() {
 async function start() {
   await loadAssetVersions();   // CONTRACTS-SF.md §9: version map before any asset request (menu thumbnails too)
   let { runways, spawns, map } = await loadMap(mapId, loader);
+  if (savedCruise?.worldFields && mapId==='world') {
+    const [from,to]=savedCruise.worldFields;
+    ({runways,spawns}=await map.selectAirport(from,to));
+  }
   let choice, plan = null;
   const direct = AIRCRAFT.find((a) => a.id === params.get('aircraft'));   // ?aircraft=<id>&spawn=<id> skips the menu
   const resumed = savedCruise || (resume && AIRCRAFT.some((a) => a.id === resume.aircraft) ? resume : null);   // robustness hook: same flight

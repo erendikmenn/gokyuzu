@@ -10,15 +10,16 @@ import { busy } from './long-haul.js';
 const range = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const flag = (v) => typeof v === 'boolean';
 const index = (v, max) => Number.isInteger(v) && range(v, 0, max);
-const point = (p) => p && range(p.x, -3e6, 3e6) && range(p.z, -3e6, 3e6);
+const point = (p,limit=3e6) => p && range(p.x,-limit,limit) && range(p.z,-limit,limit);
+const fieldId = value => typeof value==='string' && value.length<=16 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(value);
 const optional = (v, max) => v === null || range(v, 0, max);
 const id = (v) => typeof v === 'string' && /^[a-z0-9_-]{1,80}$/i.test(v) && !Object.hasOwn(Object.prototype, v);
 const speed = (p) => optional(p.spd, 900) && optional(p.mach, 4) && (p.spd === null || p.mach === null);
 
-function validRoute(r) {
+function validRoute(r,limit) {
   return r && Array.isArray(r.user) && r.user.length <= 256 &&
-    r.user.every((p) => point(p) && optional(p.alt, 30000) && speed(p)) &&
-    optional(r.alt, 30000) && speed(r) && (r.origin === null || point(r.origin)) &&
+    r.user.every((p) => point(p,limit) && optional(p.alt, 30000) && speed(p)) &&
+    optional(r.alt, 30000) && speed(r) && (r.origin === null || point(r.origin,limit)) &&
     (r.approach === null || (typeof r.approach === 'string' && /^[A-Z0-9 -]{2,32}$/.test(r.approach))) &&
     index(r.active, r.user.length + (r.approach ? 8 : 0)) && flag(r.finished);
 }
@@ -49,18 +50,21 @@ function validFailure(entry) {
 }
 
 export function validCheckpoint(s) {
+  const limit=s?.map==='world'?20.2e6:3e6;
+  if (s?.worldFields && (s.map!=='world' || !Array.isArray(s.worldFields) || ![1,2].includes(s.worldFields.length) ||
+      !s.worldFields.every(fieldId))) return false;
   if (!s || s.v !== 1 || s.status !== 'airborne' || s.crashed || s.ended || s.onGround || s.ditched || s.mi || s.mission || s.duel ||
       !Number.isSafeInteger(s.t) || !range(s.t, 1, 8.64e15) || !isMapId(s.map) || !id(s.spawn) ||
       !AIRCRAFT.some((a) => a.id === s.aircraft && a.category !== 'helicopter') ||
       !(s.livery === '' || id(s.livery)) || !flag(s.night) || !flag(s.fuelUnlimited) ||
-      !point(s) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
+      !point(s,limit) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
       !range(s.speed, 30, 1100) || !range(s.heading, 0, 360) || !range(s.roll, -45, 45) ||
-      !range(s.throttle, 0, 1) || !range(s.lever, 0, 1) || !range(s.mass, 1000, 200000) || !range(s.fuel, 0, s.mass)) return false;
+      !range(s.throttle, 0, 1) || !range(s.lever, 0, 1) || !range(s.mass, 1000, s.aircraft==='a350'?283000:200000) || !range(s.fuel, 0, s.mass)) return false;
   const m = s.motion, a = s.ap;
   if (!Array.isArray(m) || m.length !== 10 || !m.every(Number.isFinite) ||
       Math.abs(Math.hypot(...m.slice(0, 4)) - 1) > 1e-6 || Math.hypot(...m.slice(7)) > 2 ||
       Math.abs(m[5]) > 60 || !range(Math.hypot(...m.slice(4, 7)), 20, 1200)) return false;
-  return !!(validRoute(s.route) && (a === null || (a && flag(a.lnav) && range(a.altitude, 0, 30000) &&
+  return !!(validRoute(s.route,limit) && (a === null || (a && flag(a.lnav) && range(a.altitude, 0, 30000) &&
     range(a.heading, 0, 360) && range(a.speed, 20, 1100) && (!a.lnav || (!s.route.finished && s.route.active < s.route.user.length)))) &&
     validWeather(s.weather) && Array.isArray(s.failures) && s.failures.length <= 5 && s.failures.every(validFailure) &&
     new Set(s.failures.map(([kind]) => kind)).size === s.failures.length);
@@ -85,6 +89,7 @@ export function checkpoint(state) {
   const { x, y, z } = f.position;
   const s = {
     v: 1, status: 'airborne', t: Date.now(), aircraft: state.def.id, map: state.choice.map, spawn: state.choice.spawnId,
+    ...(state.choice.map==='world' && {worldFields: MAPS.world.fields.map(f=>f.id)}),
     livery: state.livery?.spec?.id || '', night: !!state.night, fuelUnlimited: !!state.fuelUnlimited,
     x, y, z, ...localToLonLat(x, z), heading: f.heading, roll: f.roll, speed: f.airspeed,
     motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],
