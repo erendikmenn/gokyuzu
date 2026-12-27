@@ -1,5 +1,23 @@
 import * as THREE from 'three';
 
+// The game's loading scene reserves one landing light per player aircraft.
+// Keep it on the rig, outside the body hidden in the cockpit, and dim it to
+// zero instead of changing the scene's light count when the gear comes up.
+export function bindLandingSpot(object, nose) {
+  const spot = new THREE.SpotLight(0xfff2dd, 0, 900, 16 * THREE.MathUtils.DEG2RAD, .45, 1.6);
+  spot.name = 'landing_spot';
+  spot.position.set(0, nose.y + 1.25, nose.z - .8);
+  spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -4.2, -60));
+  object.add(spot, spot.target);
+  return (v) => {
+    const night = object.parent?.userData.nightK > 0;
+    const landing = v.lights?.landing && v.gear > .5;
+    const taxi = v.lights?.taxi && v.gear > .98;
+    spot.decay = night ? 2 : 1.6;
+    spot.intensity = landing ? (night ? 30000 : 380) : (night && taxi ? 6000 : 0);
+  };
+}
+
 // One batch for the exterior lamps. The lenses at the tips ride the flexible
 // beams, the taxi lamp rides the nose strut. All positions are in model space.
 export function bindLights(root, find) {

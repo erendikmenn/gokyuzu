@@ -4,15 +4,16 @@ import { moveToward } from '../../flight/fixedwing-util.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { bindDoors } from './doors.js';
 import { bindGear } from './gear.js';
-import { bindLights } from './lights.js';
+import { bindLandingSpot, bindLights } from './lights.js';
 import spec from './spec.js';
 
+const staged = globalThis.irtifaStageGame === true;
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
 export const model = {
   thumbnail: new URL('../../../renders/aircraft/a350/thumb.jpg', import.meta.url).href,
   url: url(''), cockpitUrl: url('_cockpit'),
   // The parked preview mesh has fixed gear. Start the player with the articulated body.
-  lodUrl: globalThis.irtifaStageGame === true ? null : url('_lod'),
+  lodUrl: staged ? null : url('_lod'),
   // Five across and one on the sloping pedestal, plus standby and guidance.
   displays: {
     screen_ois_capt: 'a350.chart', screen_efis_capt: 'a350.capt', screen_ecam: 'a350.ecam',
@@ -131,6 +132,7 @@ export function createRig(scene) {
   const rudder = control(find('ctl_rudder'));
   const doors = bindDoors(scene, panels);
   const lights = bindLights(scene, find);
+  const landingSpot = staged ? bindLandingSpot(object, contacts[0].position) : null;
   cacheRigidParts(scene, moving);
   let cockpit, animateDeck, inside = false, speedbrake = 0;
   const screens = {};
@@ -186,6 +188,7 @@ export function createRig(scene) {
     if (inside && animateDeck) animateDeck(v);
     gear(dt, v);
     surfaces(dt, v, speedbrake * speedbrakeTravel);
+    landingSpot?.(v);
     if (scene.visible) lights(v);
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     doors(dt, v, parked);

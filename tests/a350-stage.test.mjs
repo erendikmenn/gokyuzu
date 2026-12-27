@@ -1,6 +1,7 @@
 // Exercise the original game's lazy definition, simulation host and display factory.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { Scene } from 'three';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
@@ -38,8 +39,27 @@ if (existsSync(new URL(def.model.url))) {
   assert.deepEqual(rig.contacts.map(c => c.name), def.spec.contacts.map(c => c.name));
   rig.attachCockpit(deck);
   assert.deepEqual(Object.keys(rig.screens), Object.keys(def.model.displays));
+  const scene = new Scene();
+  scene.add(rig.object);
+  const spot = rig.object.getObjectByName('landing_spot');
+  assert.ok(spot.isSpotLight && spot.target.parent === rig.object);
+  assert.ok(spot.target.position.z < spot.position.z && spot.target.position.y < spot.position.y);
+  const landing = { lights: { landing: true }, gear: 1 };
+  rig.update(0, landing);
+  const day = spot.intensity;
+  assert.ok(day > 0);
   rig.setView('cockpit');
   assert.ok(deck.visible && !body.visible);
+  scene.userData.nightK = 1;
+  rig.update(0, landing);
+  assert.ok(spot.parent === rig.object && spot.visible && spot.intensity > day);
+  rig.update(0, { ...landing, gear: 0 });
+  assert.ok(spot.visible && spot.intensity === 0);
+  rig.update(0, { gear: 1, lights: { taxi: true } });
+  assert.ok(spot.intensity > 0);
+  rig.update(0, { gear: 1, lights: {} });
+  assert.equal(spot.intensity, 0);
+  scene.userData.nightK = 0;
   rig.setView('exterior');
   assert.ok(!deck.visible && body.visible);
 }
