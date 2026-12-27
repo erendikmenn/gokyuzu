@@ -131,7 +131,10 @@ def read_logs(folder, since):
                 if line.startswith('#') or not fields:
                     continue
                 row = dict(zip(fields, line.rstrip('\n').split('\t')))
-                at = dt.datetime.fromisoformat(f"{row['date']}T{row['time']}+00:00")
+                try:
+                    at = dt.datetime.fromisoformat(f"{row['date']}T{row['time']}+00:00")
+                except (KeyError, ValueError):
+                    continue
                 if at >= since:
                     row['at'] = at
                     yield row
@@ -1542,6 +1545,84 @@ def report_features(beacons, visitors, top):
             print('    ' + ' | '.join('-' if x is None else str(x) for x in r))
 
 
+# Structured flight segments. Keep these separate from page sessions: lv here is a schema
+# version, not a livery, and neither a tick nor a transition is a fly, hb or mission beacon.
+LEG_STATES = ('start', 'tick', 'end', 'rate', 'save', 'resume', 'service', 'mission', 'arrival', 'seek')
+LEG_OUTCOMES = ('landed', 'ditched', 'crash', 'quit', 'arrived', 'restart', 'done', 'fail', 'continue',
+                'gate', 'route', 'parked', 'timeout', 'aborted')
+LEG_RATES = ('1', '2', '4', '8', '16')
+LEG_MAPS = ('world', 'sf', 'ist', 'tr')
+LEG_STEPS = 32
+
+
+def leg_observation(q):
+    """Project a public query onto the v1 vocabulary. No visitor fields, locations or arbitrary metadata."""
+    if (q.get('t') != 'leg' or q.get('lv') != '1' or q.get('st') not in LEG_STATES
+            or q.get('mp') not in LEG_MAPS or q.get('rate') not in LEG_RATES or not q.get('ac')
+            or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', q.get('s', ''))):
+        return None
+    limits = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
+    if any(not whole(q.get(k, '')) or int(q[k]) > limit for k, limit in limits.items()) or not int(q['leg']):
+        return None
+    km = q.get('km', '')
+    if not re.fullmatch(r'[0-9]{1,7}(?:\.[0-9])?', km) or float(km) > 1_000_000:
+        return None
+    event = {k: int(q[k]) for k in limits}
+    event.update(st=q['st'], mp=q['mp'], ac=known_ac(q['ac']), rate=int(q['rate']), km10=round(float(km) * 10))
+    for k in ('src', 'dst'):
+        code = q.get(k, '')
+        if (re.fullmatch(r'[A-Z0-9-]{2,8}', code) and code.strip('-')
+                and code.split('-')[0] not in ('AIR', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN')):
+            event[k] = code
+    for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
+        if re.fullmatch(pattern, q.get(k, '')):
+            event[k] = q[k]
+    if q.get('outcome') in LEG_OUTCOMES:
+        event['outcome'] = q['outcome']
+    return event
+
+
+def leg_count(counts, key, n=1, limit=LEG_STEPS):
+    """Bound even syntactically valid tokens. '*' cannot be a game token."""
+    if key not in counts and len(counts) >= limit:
+        key = '*'
+    counts[key] = counts.get(key, 0) + n
+
+
+def flight_legs(pages):
+    """Fold distinct page sequence numbers in client order. A row holds cumulative maxima, not a sum of ticks."""
+    rows = []
+    for events in pages.values():
+        flights = {}
+        for n in sorted(events):
+            at, e = events[n]
+            leg, st, outcome = e['leg'], e['st'], e.get('outcome')
+            if leg not in flights:
+                flights[leg] = {'at': at, 'mp': e['mp'], 'ac': e['ac'], 'real': 0, 'sim': 0, 'km10': 0,
+                                'events': Counter(), 'rates': Counter(), 'mission': {}, 'service': {},
+                                'completed': False, 'arrived': False}
+            f = flights[leg]
+            f['at'] = min(f['at'], at)
+            for k in ('real', 'sim', 'km10'):
+                f[k] = max(f[k], e[k])
+            for k in ('src', 'dst', 'mid', 'rate'):
+                if k in e:
+                    f[k] = e[k]
+            f['events'][st] += 1
+            if st == 'rate':
+                f['rates'][str(e['rate'])] += 1
+            if st in ('mission', 'service'):
+                leg_count(f[st], e.get('step') or outcome or '*')
+            if st == 'mission' and (outcome == 'done' or e.get('step') == 'done'):
+                f['completed'] = True
+            if st == 'arrival' or outcome == 'arrived':
+                f['arrived'] = True
+            if st == 'end' and outcome:
+                f['outcome'] = outcome
+        rows.extend(flights.values())
+    return sorted(rows, key=lambda f: f['at'])
+
+
 def load(folder, since, target='production', key_salt=None, mine=None, geo=None):
     """Read the access logs in `folder` from `since` (UTC) on into the structures every report works from (the text
     report, --hourly, --field, --json and the stats feed infra/stats-feed/). key_salt / mine default to the local files
@@ -1550,6 +1631,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
     key_salt = salt() if key_salt is None else key_salt
     mine = own_ips() if mine is None else mine
     beacons = defaultdict(list)          # sid -> [(at, event dict, visitor)]
+    leg_pages = defaultdict(dict)        # transient only: page -> n -> (earliest receipt, validated observation)
     orphans = []                         # tutorial beacons of old builds whose session id was overwritten
     requests = defaultdict(list)         # visitor -> [(at, uri)]
     visitors = {}                        # visitor -> {browser, system, city, who}
@@ -1591,6 +1673,16 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             continue
         if not status.startswith(('2', '3')):
             continue
+        if uri == '/_e':
+            q = query(row)
+            if q.get('t') == 'leg':
+                if ip not in mine and 'headless' not in ua.lower():
+                    event = leg_observation(q)
+                    if event is not None:
+                        page, n = leg_pages[q['s']], event['n']
+                        if n not in page or row['at'] < page[n][0]:
+                            page[n] = (row['at'], event)
+                continue
         vid = hashlib.sha256(f'{key_salt}|{ip}|{ua}'.encode()).hexdigest()[:6]
         browser, system = client(ua)
         who = 'sen' if ip in mine else 'test' if browser == 'test' else ''
@@ -1612,7 +1704,6 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             if vid not in first_seen or row['at'] < first_seen[vid]:
                 first_seen[vid] = row['at']
         if uri == '/_e':
-            q = query(row)
             if q.get('t') == 'tut' and re.fullmatch(r'\d+(\.\d+)?', q.get('s', '')):
                 # builds before the fix sent the step seconds as `s`, overwriting the session id: re-attach later
                 q['sec'] = q['s']
@@ -1685,7 +1776,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
                              'map': next((m for m in MAPS if any(p.startswith(f'/assets/{m}/') for _, p in g)), 'sf')})
 
     real = [s for s in sessions if not visitors[s['vid']]['who']]
-    return SimpleNamespace(beacons=beacons, requests=requests, visitors=visitors, days_seen=days_seen, api=api,
+    return SimpleNamespace(beacons=beacons, legs=flight_legs(leg_pages), requests=requests, visitors=visitors, days_seen=days_seen, api=api,
                            api_day=api_day, api_time=api_time, api_own=api_own, blocked=blocked, hours=hours,
                            first_seen=first_seen, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
 
