@@ -1,16 +1,20 @@
 import { injectCSS } from '../ui/styles.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
+import { cameraKeyLabel } from '../ui/camera-modes.js';
 import { PUSH } from './guidance.js';
 
 const CSS = `
 .gk-apron { position:absolute; top:45%; transform:translateY(-50%); left:max(14px,env(safe-area-inset-left));
   color:var(--gk-fg); font:600 13px/1.4 var(--gk-sans); font-variant-numeric:tabular-nums; }
+.gkh-compact .gk-apron { left:calc(16px * var(--ps) + 72px * var(--s) + 12px); }
+.gk-apron:has(> article[hidden]) { top:calc(128px * var(--ps) + 10px); left:calc(18px * var(--ps)); transform:none; }
 .gk-apron [hidden],.gk-apron[hidden] { display:none!important }
 .gk-apron button,.gk-apron article { border:1px solid #c1e4ff40; border-radius:13px; color:inherit; pointer-events:auto;
   background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
 .gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }
 .gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); outline:none }
-.gk-apron article { width:224px; padding:12px; overflow:hidden; }
+.gk-apron article { box-sizing:border-box; width:224px; padding:12px; overflow:hidden; }
+.gkh:not(.gkh-compact) .gk-apron article { max-width:max(180px, calc(50vw - 424px * var(--s) - 24px)); }
 .gk-apron header,.gk-apron footer { display:flex; align-items:center; gap:6px; justify-content:space-between; }
 .gk-apron header { font:750 11px/1.3 var(--gk-mono); letter-spacing:.07em; color:#72f4d1; }
 .gk-apron strong { display:block; font-size:17px; letter-spacing:-.02em; margin:6px 0 2px; }
@@ -23,7 +27,7 @@ const CSS = `
 .gk-apron .track { height:4px; background:#d0e3f126; margin:9px 0 0; border-radius:2px; overflow:hidden; }
 .gk-apron i { display:block; height:100%; background:#63edc7; transform-origin:left; }
 .gk-apron canvas { display:block; width:100%; height:auto; border-radius:7px; background:#07121f; margin:8px 0; }
-@media(max-height:570px),(max-width:750px) {
+@media(max-height:570px),(max-width:950px) {
   .gk-apron { top:62px; transform:none; left:9px; }
   .gk-apron article { width:195px; padding:9px; max-height:calc(100dvh - 150px); overflow-y:auto; }
   .gk-apron strong { font-size:15px; margin:3px 0; }
@@ -32,7 +36,7 @@ const CSS = `
 }
 `;
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
-const deg = (a) => String(Math.round(a) % 360).padStart(3, '0') + '°';
+const deg = (a) => String((Math.round(a) % 360 + 360) % 360).padStart(3, '0') + '°';
 
 // A north-up diagram of the loaded pavement, drawn once per request. No straight
 // route is drawn across buildings. White arrow = pilot, amber bar = lead-in.
@@ -136,12 +140,12 @@ export function createGroundPanel(hud, act) {
     switch (t.phase) {
       case 'taxi': {
         label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
-        line = (g.distance < 60 ? fmtDec(g.left) : fmtInt(g.distance)) + ' m · Park yönü ' + deg(s.h);
-        if (g.distance > 60) note = 'Kapı ' + deg(g.bearing) + ' yönünde. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+        line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + deg(s.h);
+        if (g.distance >= 60) note = 'Hedef ' + deg(g.bearing) + ' yönünde. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
         else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
-        else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağa' : 'sola') + ' kay. ' : '') +
-          'Q / E ile ' + deg(s.h) + ' yönüne hizalan.';
+        else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
+          'Yönün ' + deg(g.p.h) + '. Q / E ile hizalan.';
         else if (g.ready) { action = 'Park frenini çek'; note = 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
         else note = '2 ile %20 gaz ver. B ile yavaşla. Hizalanınca durma desteği devrede.';
@@ -152,7 +156,7 @@ export function createGroundPanel(hud, act) {
       }
       case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; break;
       case 'rundown': label = 'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
-      case 'connect': label = 'Motorlar durdu'; action = kind + ' ve bagaj aracı çağır'; break;
+      case 'connect': label = 'Motorlar durdu'; action = kind + ' ve bagaj aracı çağır'; note = 'Kuşbakışı görünüm · ' + cameraKeyLabel('birdseye'); break;
       case 'docking': label = kind + ' yanaşıyor'; break;
       case 'unload': label = kind + ' bağlandı'; line = bags + ' · ' + fmtInt(t.count * 20) + ' kg'; action = 'Bagajı indir'; break;
       case 'unloading': label = 'Bagaj indiriliyor'; line = 'Uçakta ' + bags; break;
@@ -172,7 +176,7 @@ export function createGroundPanel(hud, act) {
       case 'unhook': label = 'Çekici ayrılıyor'; break;
       case 'start': label = 'Geri itme tamam'; action = 'Motorları çalıştır'; break;
       case 'route':
-        label = 'Kalkışa hazırla';
+        label = 'Kalkış hazırlığı';
         note = 'J ile rotanı düzenle. Gaz verince park freni bırakılır.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
