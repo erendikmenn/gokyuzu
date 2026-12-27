@@ -143,8 +143,55 @@ try {
   await open('&route=date');
   assert.equal(JSON.parse(await raw()).id, 'catalog');
   assert.ok(JSON.parse(await raw()).state.alongM > 0);
-  assert.deepEqual(errors, []);
   console.log('PASS  synthetic catalogue, narrow layout, restore without directory, restart and navigation autosave');
+
+  await page.evaluate(key => localStorage.setItem(key, '{'), ROUTE_KEY);
+  await open('&route=LTFM-KJFK');
+  await wait('save-status', 'okunamadı');
+  assert.ok(await page.locator('#resume').isHidden());
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      Storage.prototype.setItem = original;
+      throw new DOMException('Test', 'QuotaExceededError');
+    };
+  });
+  await click('Üzerine kaydet');
+  await wait('save-status', 'Depolama');
+  assert.equal(await raw(), '{');
+  await click('Üzerine kaydet');
+  await wait('save-status', 'kaydedildi');
+  assert.equal(JSON.parse(await raw()).id, 'LTFM-KJFK');
+  await click('Başa dön');
+  await wait('mode', 'Rota takibi');
+  assert.equal(await raw(), null);
+  console.log('PASS  corrupt slot protected, quota visible, explicit replacement and retry');
+
+  // Let real animation frames execute on a synthetic clock, including while "hidden".
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.reload();
+  await wait('leg', 'LTFM → KJFK');
+  if (await page.locator('#resume').isVisible()) await resume();
+  await click('Başa dön');
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:05Z'));
+  for (let i = 0; i < 160; i++) await page.clock.fastForward(100);
+  const periodic = JSON.parse(await raw());
+  assert.ok(periodic.state.alongM > 0);
+  const visibility = hidden => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await visibility(true);
+  const hidden = await raw();
+  assert.ok(JSON.parse(hidden).state.alongM > periodic.state.alongM);
+  await page.clock.fastForward(86400000);
+  await page.clock.runFor(300);
+  await visibility(false);
+  await page.clock.runFor(16);
+  await visibility(true);
+  assert.equal(await raw(), hidden);
+  assert.deepEqual(errors, []);
+  console.log('PASS  periodic autosave, hide flush, synthetic day away and no extra movement on return');
 } finally {
   await browser.close();
 }
