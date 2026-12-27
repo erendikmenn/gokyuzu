@@ -21,14 +21,24 @@ function canopy() {
       c.push(l,l,l);
       if(connect) {
         const a=k+j,b=k+(j+1)%n;
-        idx.push(a-n,b-n,a,b,b-n,a);
+        idx.push(a-n,b-n,a);
+        if(r>0) idx.push(b,b-n,a);
       }
     }
   }
   ring(-.27,.07,4,.14,false); ring(.48,.054,4,.27);
   ring(.26,.31,7,.27,false); ring(.47,.94,7,.49); ring(.75,1,7,.84);
   ring(.94,.59,7,1.08); ring(1,0,7,1.18);
+  // The distant crown reuses the widest ring and the top/bottom centres.
+  // Index ranges keep LOD changes allocation-free with the same instance data.
+  const nearCount=idx.length, bottom=p.length/3, belt=bottom-21, tip=bottom-1;
+  p.push(0,.15,0); c.push(.19,.19,.19);
+  for(let i=0;i<7;i++) {
+    const a=belt+i,b=belt+(i+1)%7;
+    idx.push(bottom,a,b,tip,b,a);
+  }
   const g=new T.BufferGeometry();
+  g.userData.nearCount=nearCount;
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('color',new T.Float32BufferAttribute(c,3));
   g.setIndex(idx);
@@ -122,9 +132,14 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0) {
   }
   function update(point) {
     if(done) return;
-    const d=(x-point.x)**2+(z-point.z)**2;
+    const altitude=point.altitudeM||0;
+    const d=(x-point.x)**2+(z-point.z)**2+altitude**2;
     if(d>9000**2) { release(); return; }
     if(d>7000**2 && !trees) return;
+    if(altitude>4750) {
+      if(trees) trees.visible=bridge.visible=false;
+      return;
+    }
     const fresh=!trees;
     if(fresh) {
       material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
@@ -133,14 +148,24 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0) {
       bridge=crossing(utm,material);
       group.add(trees,bridge);
     }
+    trees.visible=bridge.visible=true;
+    const g=trees.geometry, n=g.userData.nearCount;
+    if(d>2200**2) g.setDrawRange(n,g.index.count-n);
+    else g.setDrawRange(0,n);
     // Refresh 1/24 of the heights per frame while relief streams in.
     const data=trees.instanceMatrix.array;
     let moved=false;
-    for(let i=fresh?0:frame%24;i<trees.count;i+=fresh?1:24) {
+    const block=frame%24;
+    const first=fresh?0:Math.floor(block*trees.count/24);
+    const end=fresh?trees.count:Math.floor((block+1)*trees.count/24);
+    for(let i=first;i<end;i++) {
       const j=i*16+13, h=height(x+data[j-1],z+data[j+1]);
       if(Math.abs(h-data[j])>.08) { data[j]=h; moved=true; }
     }
-    if(moved) trees.instanceMatrix.needsUpdate=true;
+    if(moved) {
+      if(!fresh) trees.instanceMatrix.addUpdateRange(16*first,16*(end-first));
+      trees.instanceMatrix.needsUpdate=true;
+    }
     if(fresh) {
       trees.computeBoundingSphere();
       trees.boundingSphere.radius+=150;

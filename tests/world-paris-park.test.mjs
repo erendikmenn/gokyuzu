@@ -27,6 +27,15 @@ for(const night of [0,1]) {
   }
   for(let i=0;i<trees.count;i++) assert.equal(trees.instanceMatrix.array[16*i+13],34);
   assert.equal(bridge.position.y,40);
+  const near=trees.geometry.drawRange.count;
+  park.update({x:x+4000,z,altitudeM:900});
+  assert.ok(trees.geometry.drawRange.count<=near/4);
+  assert.ok(trees.geometry.drawRange.start===near);
+  park.update({x,z,altitudeM:4900});
+  assert.ok(!trees.visible && !bridge.visible);
+  park.update({x,z,altitudeM:600});
+  assert.ok(trees.visible && bridge.visible);
+  assert.equal(trees.geometry.drawRange.count,near);
   let releases=0;
   for(const asset of [trees,trees.geometry,trees.material,bridge.geometry]) {
     asset.addEventListener('dispose',()=>releases++);
