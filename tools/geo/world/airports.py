@@ -9,6 +9,13 @@ CACHE = Path(__file__).resolve().parents[3] / '.cache'
 INPUT = CACHE / 'world-input'
 AIRPORT_COLUMNS = 'id ident type name latitude_deg longitude_deg elevation_ft iso_country icao_code iata_code'
 OPEN_TYPES = {'large_airport', 'medium_airport', 'small_airport', 'heliport', 'seaplane_base', 'balloonport'}
+# Some records still have an open type, with an explicit status tag in the name. Avoid matching ordinary place names.
+STATUS = {
+    'markedClosed': {'closed', 'closed indefinitely', 'disused', 'abandoned'},
+    'markedDuplicate': {'duplicate', '?duplicate?', 'misplaced duplicate?'},
+    'markedInvalid': {'delete', 'bogus'},
+    'underConstruction': {'under construction'},
+}
 
 
 def rows(path, columns):
@@ -61,8 +68,10 @@ def airports(records):
             counts['closed'] += 1
             continue
         name = (row.get('name') or '').strip()
-        if re.match(r'^(\[duplicate\]|\(duplicate\))', name, re.I):
-            counts['markedDuplicate'] += 1
+        tags = {s.strip().casefold() for s in re.findall(r'[\[(]([^()\[\]]+)[\])]', name)}
+        status = next((reason for reason, values in STATUS.items() if tags & values), None)
+        if status:
+            counts[status] += 1
             continue
         ref = code(row.get('id'), '[1-9][0-9]*')
         ident = code(row.get('ident'), '[A-Z0-9]+(?:-[A-Z0-9]+)*')

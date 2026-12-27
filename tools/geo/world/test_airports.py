@@ -48,3 +48,14 @@ class AirportTest(unittest.TestCase):
         self.assertEqual(stats['duplicate'], 3)
         self.assertEqual(stats['markedDuplicate'], 1)
         self.assertEqual(airports(reversed(data)), (fields, stats))
+
+    def test_name_status_overrides_open_type(self):
+        names = ['Strip [CLOSED]', 'Strip (Closed Indefinitely)', 'Strip (Disused)', 'Strip [ABANDONED]',
+                 '(Bogus)Field', '[Delete] Field', '(?Duplicate?)Field', 'Field (under construction)',
+                 'Closed Lake (North)']
+        fields, stats = airports(field(name=name) for name in names)
+        self.assertEqual(fields['1']['name'], 'Closed Lake (North)')
+        self.assertEqual(stats['markedClosed'], 4)
+        self.assertEqual(stats['markedInvalid'], 2)
+        self.assertEqual(stats['underConstruction'], 1)
+        self.assertEqual(stats['markedDuplicate'], 1)
