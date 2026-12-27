@@ -123,6 +123,17 @@ if (existsSync(new URL(model.url))) {
     near(spoiler('L', 3), 0);
   }
   rig.update(.3, out);
+  const partial = spoiler('L', 3);
+  const demo = rig.inspect({ ...parked, speedbrake: 1, onGround: true });
+  demo.aim(1);
+  demo.step(.6);
+  near(spoiler('L', 3), (partial + 1) / 2);
+  near(spoiler('L', 1), .5);
+  demo.aim(null);
+  demo.step(1);
+  near(spoiler('L', 3), partial);
+  rig.update(0, out);
+  near(spoiler('L', 3), partial);
   rig.resetSpeedbrake();
   rig.update(0, stowed);
   near(spoiler('R', 3), 0);

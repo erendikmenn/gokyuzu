@@ -17,6 +17,7 @@ export const model = {
   },
 };
 const D = THREE.MathUtils.DEG2RAD;
+const speedbrakeTravel = .74;   // fraction of full ground spoiler deflection
 const clamp = (n) => THREE.MathUtils.clamp(n, 0, 1);
 const smooth = THREE.MathUtils.smoothstep;
 
@@ -43,7 +44,7 @@ function bindWing(find, id, side) {
   const fan = find('fan_' + (engine + 1)), sleeve = find('reverser_' + (engine + 1));
   const closed = sleeve.position.z;
   let bend = 0;
-  return (dt, v, speedbrake) => {
+  return (dt, v, brakeTravel) => {
     const f = v.flaps || 0, s = v.slats || 0, roll = (v.aileron || 0) * side;
     for (const slat of slats) slat(-24 * s, .25 * s, -.41 * s);
     flaps[0](35 * f, .23 * f, .79 * f);
@@ -52,7 +53,7 @@ function bindWing(find, id, side) {
     outer(7 * f - roll * 25);
     elevator(-26 * (v.elevator || 0) - 5 * (v.trim || 0));
     for (let i = 0; i < spoilers.length; i++) {
-      const brake = i > 0 && i < 7 ? speedbrake * .74 : 0;
+      const brake = i > 0 && i < 7 ? brakeTravel : 0;
       const mix = i >= 3 ? Math.max(roll, 0) * .62 : 0;
       spoilers[i](-51 * Math.max(v.spoilers || 0, brake, mix));
     }
@@ -181,8 +182,10 @@ export function createRig(scene) {
     rudder(28 * (v.rudder || 0));
   }
   function inspect(v) {
-    // Keep the actual lever, wheel, fan and flight clocks frozen throughout.
-    return createInspection({ ...v, speedbrake }, (pose) => surfaces(0, pose, pose.speedbrake));
+    // Interpolate from the displayed panel angle, even mid-K. The live lever,
+    // wheels, fans and flight clock stay frozen until inspection ends.
+    const parked = { ...v, speedbrake: speedbrake * speedbrakeTravel };
+    return createInspection(parked, (pose) => surfaces(0, pose, pose.speedbrake));
   }
   function update(dt, v) {
     // K is a lever command. Match the airliner's in-flight travel time on both
@@ -191,7 +194,7 @@ export function createRig(scene) {
     if (target !== speedbrake) speedbrake = moveToward(speedbrake, target, dt / (2 * spec.speedbrakeMax));
     if (inside && animateDeck) animateDeck(v);
     gear(dt, v);
-    surfaces(dt, v, speedbrake);
+    surfaces(dt, v, speedbrake * speedbrakeTravel);
     if (scene.visible) lights(v);
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);
