@@ -41,8 +41,15 @@ assert.equal(mesh.visible,false);
 draw(1250,60);
 assert.equal(mesh.visible,false);
 assert.equal(noise.version,0);
+assert.equal(noise.image.data,null);
 draw(10668);
 assert.equal(mesh.visible,false);
+draw(1250);
+await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(noise.image.data,null);
+draw(10668);
+for (let i=0; !noise.version && i<200; i++) await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(noise.version,1);
 draw(10668,60);
 assert.equal(mesh.visible,true);
 assert.equal(noise.version,1);
@@ -52,6 +59,12 @@ assert.equal(mesh.material.depthTest,true);
 assert.equal(mesh.material.depthWrite,false);
 assert.ok(mesh.renderOrder < 0);
 assert.equal(u.uFade.value,1);
+assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/360);
+
+// The route camera backs away from the aircraft as the canvas narrows.
+camera.position.set(156,point.altitudeM+420,420);
+clouds.update(point,0,camera);
+assert.ok(u.uClearance.value > camera.position.distanceTo(new THREE.Vector3(0,point.altitudeM,0))+40);
 
 // Same cloud on either side of the date line, even if the turn crosses north.
 point.lon = 179.999999;
@@ -75,6 +88,7 @@ draw(10668);
 assert.equal(passes,1);
 assert.equal(active,previous);
 assert.equal(mesh.material.uniforms.uClouds.value,small.texture);
+assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/small.height);
 const composite = mesh.material;
 size.set(1280,960);
 draw(10668);
@@ -99,4 +113,11 @@ assert.equal(scene.children.length,0);
 assert.equal(mesh.visible,false);
 assert.equal(freed.length,resources.length);
 assert.equal(new Set(freed).size,resources.length);
+
+const pending = createRouteClouds(renderer,scene);
+const pendingTexture = scene.children[0].material.uniforms.uVolume.value;
+pending.update(point,1/60,camera);
+pending.dispose();
+await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(pendingTexture.image.data,null);
 console.log('PASS  route cloud height, incremental volume, wraparound, resolution, target restoration and disposal');
