@@ -163,12 +163,33 @@ export async function routeView(canvas, signal) {
   try {
     resize();
     const warm = clouds?.warm(camera).catch(()=>{});
+    const deckReady=supported && globalThis.irtifaCockpit ? seat.preload() : null;
     const aircraft = await exterior(renderer,signal,model);
     await warm;
     signal.throwIfAborted();
     rig = createRig(aircraft);
     rig.setView('exterior');
     scene.add(rig.object);
+    if (deckReady && await deckReady) {
+      signal.throwIfAborted();
+      // Prepare actual cockpit materials and panel uploads behind the loading
+      // screen. A detached 16px target avoids a flash of the interior.
+      const old=renderer.getRenderTarget();
+      const target=new THREE.WebGLRenderTarget(16,16);
+      const start={lat:0,lon:0,headingDeg:0,altitudeM:0,speedMps:0};
+      try {
+        seat.update(rig,camera,start,0,true);
+        renderer.setRenderTarget(target);
+        await renderer.compileAsync(scene,camera);
+        signal.throwIfAborted();
+        renderer.render(scene,camera);
+        floor.stats.deckReady=true;
+      } finally {
+        renderer.setRenderTarget(old);
+        target.dispose();
+        seat.update(rig,camera,start,0,false);
+      }
+    }
   } catch (err) { dispose(); throw err; }
   function resize() {
     const w = Math.max(1,canvas.clientWidth), h = Math.max(1,canvas.clientHeight);

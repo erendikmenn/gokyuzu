@@ -236,5 +236,8 @@ export function pilotSeat(scene, renderer) {
     if (deck) release(deck);
     deck = draw = null;
   }
-  return { update, dispose };
+  return { update, dispose, async preload() {
+    if (!deck && !loading && !controller.signal.aborted) await prepare();
+    return !!deck;
+  } };
 }
