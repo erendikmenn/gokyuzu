@@ -157,7 +157,9 @@ export function relief(renderer, uniforms) {
     for (const c of cells) if (c.x >= 0) c.z = Math.min(1,c.z+dt*.74);
   });
   let age = 1;
+  let live;
   return { stats:stream.stats, update(p,dt) {
+    if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive; stream.plan([]); age=1; }
     if (ready) uniforms.uGlobalFade.value=Math.min(1,uniforms.uGlobalFade.value+dt*.82);
     stream.stats.globalRelief=ready;
     if (ready) {

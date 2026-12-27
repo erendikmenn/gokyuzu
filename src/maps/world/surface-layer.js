@@ -47,7 +47,14 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
                        + textureLod(uWorldImages,tc-y,0.).rgb + textureLod(uWorldImages,tc+y,0.).rgb);
     const vec3 weights = vec3(.2126,.7152,.0722);
     float contrast = dot(colour-surround,weights) / (.047+dot(colour+surround,weights));
-    colour *= 1.+clamp(contrast*1.42,-.24,.33);
+    colour *= 1.+clamp(contrast*1.45,-.25,.34);
+    if (min(near.x,near.y)>.014) {
+      vec3 broad=.25*(textureLod(uWorldImages,tc-5.*x,0.).rgb+textureLod(uWorldImages,tc+5.*x,0.).rgb
+                     +textureLod(uWorldImages,tc-5.*y,0.).rgb+textureLod(uWorldImages,tc+5.*y,0.).rgb);
+      float gain=dot(colour-broad,weights)/(.08+dot(colour+broad,weights));
+      float land=1.-smoothstep(.012,.07,colour.b-colour.r*1.5);
+      colour*=1.+land*clamp(gain*1.53,-.36,.38)*smoothstep(.014,.022,min(near.x,near.y));
+    }
   }
   return mix(rgb, colour, weight*smoothstep(0.,1.,rec.z));
 }
@@ -97,7 +104,9 @@ export function createSurfaceLayer(renderer, shared) {
     for (const cell of cells) if (cell.x >= 0 && cell.z < 1) cell.z = Math.min(1,cell.z+dt*1.85);
   });
   let age=1, lastLon, lastLat;
+  let live;
   function update(p, dt, x=0, z=0, projection=null, origin=p) {
+    if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive; stream.plan([]); age=1; }
     geoParts(origin, whole, local, basis, phase);
     age += dt;
     anchor.set(x,z,p.lon,p.lat);

@@ -12,9 +12,11 @@ import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.j
 const atmosphere = `
 vec3 skyRadiance(vec3 ray) {
   float h = max(0.,ray.y);
-  float path = exp(-h*4.8);
+  float path = exp(-h*7.5);
+  float thin = smoothstep(2300.,10500.,cameraPosition.y);
   float halo = pow(max(0.,dot(ray,normalize(vec3(-.56,.69,.44)))),9.);
-  vec3 clear = mix(vec3(.062,.204,.448),vec3(.69,.797,.91),path);
+  vec3 clear = mix(mix(vec3(.043,.162,.39),vec3(.012,.064,.204),thin),
+                   mix(vec3(.61,.733,.824),vec3(.38,.463,.592),thin),path);
   return clear + vec3(.21,.17,.11)*halo;
 }`;
 export function createWorldFloor(renderer, scene, elevation, origin) {
@@ -138,6 +140,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           // Geodetic integer frequencies lock detail at degree and date-line
           // crossings. Never burn foliage into runways, rooftops, ice or water.
           float rangeFactor = uLandscape*uRockFade*(1.-near)*(1.-smoothstep(3500.,10200.,dist));
+          // Integer coefficients make every material phase periodic at degree boundaries.
           vec2 crown = mat2(507.,-232.,191.,639.)*uv;
           vec2 grout = mat2(82.,105.,-119.,73.)*uv;
           vec2 cdx = dFdx(crown), cdy = dFdy(crown);
@@ -150,6 +153,19 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             float seam = textureGrad(uCliff,grout,gdx,gdy).g;
             float bark = clamp((stone-.46)*1.9+(seam-.42)*.81,-.61,.55);
             float canopy = forest*(1.-rock);
+            float soil = (1.-deep)*(1.-white)*(1.-rock)*(1.-smoothstep(1700.,2900.,vWorld.y));
+            float green = smoothstep(-.019,.057,rgb.g-rgb.r);
+            float brown = smoothstep(-.013,.044,rgb.r-rgb.b+.015);
+            vec3 tint=mix(vec3(1.05,.94,.76),vec3(.69,1.04,.68),green);
+            float mid = dot(rgb,vec3(.235,.68,.085));
+            float agri = soil*(1.-smoothstep(.26,.54,mid));
+            rgb = max(vec3(.001),rgb+agri*(rgb-vec3(mid))*.48);
+            rgb *= mix(vec3(1.),tint,agri*max(green,brown)*.82);
+            // Fine tilled ridges are a material, never synthetic field boundaries.
+            float row = dot(uv,vec2(6240.,3062.));
+            float weave=6.2831853*(row+seam*.43);
+            float ridges=cos(weave)*(1.-smoothstep(.18,.55,fwidth(row)));
+            rgb*=1.+agri*(.12*ridges+.28*bark);
             float dry = (1.-deep)*(1.-white);
             float sparkle = .94+.21*stone;
             vec3 land = rgb*(1.+dry*(.21+.69*canopy)*bark);
@@ -214,15 +230,22 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
               float restore=max(max(high,signal*.72),max(falseWater,tilt*.58));
               rgb=mix(rgb,mountainColor,alpine*restore);
             }
-            rgb*=mix(vec3(.92,.935,.964),irradiance,relief*(1.-.5*near));
+            rgb*=mix(vec3(.91,.902,.888),irradiance,relief*(1.-.5*near));
+            // Cooler skylight in shadow, warm direct light on exposed snow.
+            rgb*=mix(vec3(1.),mix(vec3(.65,.79,1.025),vec3(1.03,.98,.91),solar),alpine);
           }
         #endif
         if (uLandscape>.5 && near<.999) {
           vec4 mapped = vectorDetail(uv,dist);
-          rgb = mix(rgb,mapped.rgb,mapped.a*(1.-near));
+          // Match local exposure across the edge of a high-resolution supplement.
+          float lum=max(.05,dot(rgb,vec3(.22,.71,.07)));
+          vec3 roofs=mapped.rgb*clamp(.65+.68*lum,.62,1.);
+          vec3 distant=mix(rgb,vec3(lum)*vec3(1.02,.99,.92),.18);
+          rgb=mix(rgb,distant,.55*(1.-near));
+          rgb=mix(rgb,roofs,mapped.a*(1.-near)*.90*(1.-smoothstep(1050.,3400.,dist)*.71));
         }
         vec3 fog = vec3(.60,.735,.84);
-        float a = smoothstep(300.,85000.,dist);
+        float a = smoothstep(2400.,96000.,dist);
         if (uLandscape>.5) {
           // Rayleigh-weighted extinction, keeping nearby detail on high ridges.
           float optical = max(0.,dist-850.)*.000016*exp(-max(0.,vWorld.y)*.00026);
@@ -231,7 +254,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         } else rgb = mix(rgb,fog,a);
         #ifdef ROUTE_RELIEF
           vec3 direction = normalize(vWorld-cameraPosition);
-          rgb = mix(rgb,skyRadiance(direction),smoothstep(37500.,77600.,dist));
+          rgb = mix(rgb,skyRadiance(direction),smoothstep(29800.,67400.,dist));
         #endif
         gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>

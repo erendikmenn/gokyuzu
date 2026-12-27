@@ -827,7 +827,7 @@ export async function start() {
       report();
       if (active) {
         const s = terrain.stats;
-        byId('source').textContent = (s.survey?.startsWith('city-') ? 'Kent dokusu · yol ve çatılar' : s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.cover && s.landscape ? 'Yol ve yüzey · OSM' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+        byId('source').textContent = (s.survey?.startsWith('city-') ? 'Kent dokusu · yol ve çatılar' : s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.cover && s.landscape ? 'Yakın çevre · OSM' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
         else if (!s.survey && !s.cover && !s.loaded && s.skipped && !s.pending)

@@ -131,8 +131,8 @@ vec4 vectorDetail(vec2 uv,float dist) {
   int k=int(mod(idx.x,s))+uCoverSide*int(mod(idx.y,s));
   vec2 pos=fract(rel);
   vec2 inward=min(pos,1.-pos);
-  if (inward.x<.19) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.19,inward.x));
-  if (inward.y<.19) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.19,inward.y));
+  if (inward.x<.43) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.43,inward.x));
+  if (inward.y<.43) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.43,inward.y));
   vec4 layer=textureLod(uCoverMap,vec3(pos,float(k)),0.);
   vec2 edge=abs(rel-uCoverAnchor.zw);
   float fade=1.-smoothstep(.5*s-.81,.5*s-.36,max(edge.x,edge.y));
