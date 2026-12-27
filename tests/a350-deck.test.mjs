@@ -13,6 +13,10 @@ if (existsSync(new URL(model.cockpitUrl))) {
   assert.ok(!glb.images);
   const nodes = new Map(glb.nodes.map((n) => [n.name, n]));
   const pos = nodePositions(glb, /./);
+  const overhead = glb.meshes[nodes.get('overhead').mesh].primitives[0];
+  assert.ok(overhead.attributes.COLOR_0 != null);
+  const roof = glb.accessors[overhead.attributes.POSITION];
+  assert.ok(roof.min[1] > 1.6 && roof.max[2] - roof.min[2] > 1);
   assert.deepEqual([...nodes.keys()].filter((s) => s.startsWith('screen_')).sort(), names.toSorted());
   for (const key of ['throttle_L', 'throttle_R', 'stick_L', 'stick_R', 'lever_L', 'lever_R', 'gear_handle', 'park_brake']) {
     assert.ok(nodes.has(key) && pos[key].every(Number.isFinite), key);
