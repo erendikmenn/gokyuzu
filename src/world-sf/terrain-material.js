@@ -226,7 +226,7 @@ const PACIFIC = `    float coastX = vSfWorld.z > -21200.0 ? -11100.0 : -9700.0;
 // replaces <map_fragment>
 /** Between these the rock looks out of the snow: 1 - cos(slope), 32 to 39 degrees. */
 export const ROCK = [0.15, 0.22];
-const FRAG_LAND = /* glsl */`
+const FRAG_PHOTO = /* glsl */`
 {
   vec4 img = texture2D(uImg, vSfUv);
   // sharpen the 1 m coastline when magnified, keep coverage when minified
@@ -250,7 +250,8 @@ const FRAG_LAND = /* glsl */`
   land = max(mix(vec3(l), land, uLand.a), 0.0);
   sfDist = length(vSfWorld - cameraPosition);
   vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
-  // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
+`;
+const FRAG_LAND = FRAG_PHOTO + /* glsl */`  // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
   float dfade = 1.0 - smoothstep(80.0, 600.0, sfDist);
   if (SF_WATER >= 1 && dfade > 0.0 && a > 0.0) {   // (open water: none of it would show)
     float g1 = textureGrad(uDetailTex, vSfWorld.xz / 23.0, sfGx / 23.0, sfGy / 23.0).r;
@@ -455,12 +456,16 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
   const sea = terrainMaterialState.sea;
   if (sea) { m.defines.SF_SEA_ROUGH = sea.rough.toFixed(3); m.defines.SF_SEA_SKY = `vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')})`; }
-  const { ground, snow, alpine } = terrainMaterialState;
+  const { snow, alpine } = terrainMaterialState;
+  const ground = alpine?.atlas ? null : terrainMaterialState.ground;
   if (ground) m.defines.SF_GROUND_FAR = 1;
   if (ground) m.defines.SF_GROUND_SUN = `vec2(${ground.map((x) => x.toFixed(4)).join(',')})`;
   if (snow) m.defines.SF_SNOW = snow.toFixed(1);
   if (alpine) m.defines.SF_ALPINE = alpine.region;
-  if (alpine?.atlas) m.userData.atlas = alpine.atlas;
+  if (alpine?.atlas) {
+    m.userData.atlas = alpine.atlas;
+    m.defines.SF_ATLAS = alpine.atlas.cap;
+  }
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
@@ -472,7 +477,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = mix(parentY, transformed.y, uMorph);')
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN);
-    const map = alpine ? FRAG_LAND + alpine.land + FRAG_WATER : FRAG_MAP;
+    const map = alpine ? (alpine.atlas ? FRAG_PHOTO : FRAG_LAND) + alpine.land + FRAG_WATER : FRAG_MAP;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS + (night ? NIGHT_GROUND_PARS : ''))
       .replace('#include <map_fragment>', ocean ? map.replace(PACIFIC, ocean) : map)

@@ -2,7 +2,7 @@
 // connections lost, files that are not there, no memory, qualities changed. The card is a stand-in that keeps what is copied to it, and what is drawn is
 // read back from there: every point in view lies on one tile, no hole and no two; every tile has its own heights, its parent's to rise from, and its own
 // picture in its place; what can be had in detail comes; the ground the aircraft stands on is the one drawn; and what was passed is given back.
-// Run: node tests/terrain-streaming.test.mjs [seed] [--alpine]
+// Run: node tests/terrain-streaming.test.mjs [seed] [--alpine|--atlas]
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { net, seconds, noMemory, NS, NV } from './small-world.mjs';
@@ -10,7 +10,8 @@ import { createTerrain } from '../src/world-sf/terrain.js';
 console.warn = console.info = () => {};
 
 const DEPTH = 6, ROOT = 32768, MIN = -ROOT / 2, Q = 64, TILE = 8 + NS * NS * 2 + ((NS * NS + 7) >> 3) + NV * NV;
-const alpine = process.argv.includes('--alpine');
+const experiment = process.argv.includes('--atlas') ? 'atlas' : process.argv.includes('--alpine') ? 'alpine' : '';
+const alpine = !!experiment;
 const mix = (a, b, c) => { let h = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const land = (x, z) => 260 + 240 * Math.sin(x / 2100) * Math.cos(z / 2900) + 90 * Math.sin(x / 700 + z / 500) + 12 * Math.sin(x / 90) * Math.sin(z / 110);
 const height = (x, z) => Math.max(0, land(x, z));
@@ -92,6 +93,7 @@ function drawn(t, g) {
   const out = [], W = g.H ? g.H.image.width : 0, H = g.H && g.held.get(g.H).data, row = W / NV, layers = (tex, l) => g.held.get(tex)?.layers?.[l] || ['nothing'];
   for (const o of t.object.children) {
     if (!o.visible || !/^terrain /.test(o.name)) continue;
+    assert.equal(!!o.material.userData.atlas, experiment === 'atlas');
     if (o.isInstancedMesh) {
       assert.equal(o.material.userData.uniforms.uGeoShelter?.value, g.shelter);
       assert.equal(!!g.shelter, alpine);
@@ -112,7 +114,7 @@ function drawn(t, g) {
 }
 
 async function flight(seed, { search = '', phone = false, minutes = 4, tiles = 520, trouble = true } = {}) {
-  location.search = alpine ? search + (search ? '&' : '?') + 'terrainExp=alpine' : search;
+  location.search = alpine ? search + (search ? '&' : '?') + 'terrainExp=' + experiment : search;
   let q = seed * 7919 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, span = (a, b) => a + (b - a) * r();
   Math.random = r;
   const bad = files(r), g = card(), Q0 = { terrainError: 1, imageryMaxLevel: 0, maxImageryTiles: tiles, water: 'high', anisotropy: 8, deviceClass: phone ? 'phone' : 'desktop' };

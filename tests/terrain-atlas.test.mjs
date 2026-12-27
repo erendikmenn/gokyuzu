@@ -6,7 +6,7 @@ import { findPort } from '../src/core/node-ports.js';
 import '../src/world-sf/node/terrain.js';
 import { atlasRegion } from '../src/world-sf/terrain-atlas.js';
 import { terrainSeason } from '../src/world-sf/terrain.js';
-import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState, setTerrainWaterQuality, applyWaterDefine } from '../src/world-sf/terrain-material.js';
 
 const season = (extra = {}, exp = 'atlas', snow = true) => terrainSeason({ map: { id: 'tr' }, ...extra },
   new URLSearchParams({ terrainExp: exp }), snow);
@@ -60,6 +60,39 @@ for (const kind of ['mesh', 'layer', 'batch']) for (const far of [false, true]) 
   assert.match(atlas.fragmentShader, /float cliff/);
   assert.match(atlas.fragmentShader, /img.a > 0.9 && sfDist < 18000.0/);
   assert.match(atlas.fragmentShader, /float moisture/);
+  assert.doesNotMatch(atlas.fragmentShader, /float [dm]fade/);   // no second coat of grain or crowns
   assert.equal(build(none, kind, far).fragmentShader, base.fragmentShader);
 }
+
+// No tile or clock phase. Both axes repeat an integer number of times when the origin moves.
+const f = build(tr, 'batch', true).fragmentShader;
+const local = f.slice(f.indexOf('if (img.a > 0.9'), f.indexOf('vec2 dh ='));
+assert.doesNotMatch(local, /uTime|vSfUv|texture\(|dFdx|dFdy/);
+assert.equal(local.match(/textureGrad\(uDetailTex/g).length, 3);
+for (const [r, period, distance, footprint] of [[7, 1024, 9600, 28], [8, 256, 3200, 7], [9, 64, 800, 2]]) {
+  const turn = 'SF_R' + r;
+  const coefficients = local.split(turn + ' = mat2(')[1].split(')')[0].split(', ').map(Number);
+  for (const a of coefficients) assert.ok(Number.isInteger(8192 * a / period), turn);
+  assert.ok(local.includes(turn + ' * vSfNear / ' + period + '.0'));
+  assert.ok(local.includes('sfDist < ' + distance + '.0 && span < ' + footprint + '.0'));
+  assert.ok(local.includes(', ' + distance + '.0, sfDist)') && local.includes(', ' + footprint + '.0, span)'));
+}
+assert.ok(local.indexOf('#if SF_ATLAS > 0 && SF_WATER >= 1') < local.indexOf('textureGrad'));
+assert.match(local, /#if SF_ATLAS >= 3 && SF_WATER >= 2/);
+assert.match(f, /dFdx\(relief\)/);
+const keys = new Set();
+terrainMaterialState.ground = [0.7, 0.7];
+for (const [deviceClass, cap] of [['software', 0], ['entry', 0], ['phone', 0], ['tablet', 1], ['integrated', 2], ['desktop', 3]]) {
+  const { m } = build(await season({ quality: { deviceClass } }), 'mesh', true);
+  assert.equal(m.defines.SF_ATLAS, cap);
+  assert.equal(m.defines.SF_GROUND_FAR, undefined);
+  for (const [level, water] of [['simple', 0], ['medium', 1], ['high', 2]]) {
+    setTerrainWaterQuality(level);
+    applyWaterDefine(m);
+    assert.equal(m.defines.SF_WATER, water);
+    if (deviceClass !== 'software' && deviceClass !== 'phone') keys.add(m.customProgramCacheKey());
+  }
+}
+assert.equal(keys.size, 12);
+assert.ok(build(alpine, 'mesh', false).m.defines.SF_GROUND_FAR);
 console.log('PASS atlas seasonal policy, bounded regional inputs, shared geometry and independent day programs');

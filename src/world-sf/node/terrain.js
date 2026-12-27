@@ -60,8 +60,8 @@ function snowRise(world) {
 
 // ?terrainExp=alpine (terrain-alpine.js). The node path always draws tile meshes. Shelter, like sun visibility,
 // is a normalized byte per vertex. The texture and all gradients are shared by the inclined projections.
-function alpineLand(m, region, water, snow, p, dist, alpha, land, lum, white, relief) {
-  const world = positionWorld, h = world.y;
+function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, relief) {
+  const world = positionWorld, h = world.y, alpha = img.a;
   const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), hx = dFdx(h).toVar(), hy = dFdy(h).toVar();
   const bump = float(0).toVar(), strength = float(0).toVar(), up = vec3(0, 1, 0).toVar();
   const band = (uv, dx, dy) => objTex(m, 'uDetailTex', uv, dx, dy).rgb.sub(0.5);
@@ -104,6 +104,8 @@ function alpineLand(m, region, water, snow, p, dist, alpha, land, lum, white, re
       strength.assign(mix(face, 0.19, white).mul(rs(8500, 3500, dist)));
     });
   });
+  if (m.userData.atlas) atlasLand(m.userData.atlas, water, dist, img, land, lum, white,
+    { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up });
   const dh = vec2(dFdx(bump), dFdy(bump)).toVar();
   If(strength.greaterThan(0), () => {
     const dx = vec3(gx.x, hx, gx.y), dy = vec3(gy.x, hy, gy.y);
@@ -114,22 +116,57 @@ function alpineLand(m, region, water, snow, p, dist, alpha, land, lum, white, re
 }
 
 // terrain-atlas.js lowland. Use the raw orthophoto for cover, before the day grade and detail.
-function atlasLand({ pole, wet }, dist, img, land, lum, white) {
-  const h = positionWorld.y, shelter = varying(attribute('shelter', 'float'));
+function atlasLand({ pole, wet, cap }, water, dist, img, land, lum, white,
+  { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up }) {
+  const h = positionWorld.y;
   If(img.a.greaterThan(0.9).and(dist.lessThan(18000)).and(h.lessThan(2600)), () => {
-    const n = normalize(normalWorldGeometry), grade = float(1).sub(n.y);
+    up.assign(normalize(normalWorldGeometry));
+    const grade = float(1).sub(up.y);
     const invL = float(1).div(max(0.025, lum));
     const leaf = smoothstep(0.12, 0.56, img.g.mul(2).sub(img.r).sub(img.b).mul(invL)).toVar();
     const straw = smoothstep(0.12, 0.53, img.r.sub(img.b).mul(invL));
     const bank = smoothstep(0.007, 0.105, grade).toVar(), rural = max(max(leaf, straw), bank);
-    const weight = rural.mul(smoothstep(0.9, 1, img.a)).mul(float(1).sub(white)).mul(rs(2600, 1950, h)).mul(rs(18000, 7500, dist));
+    const weight = rural.mul(smoothstep(0.9, 1, img.a)).mul(float(1).sub(white)).mul(rs(2600, 1950, h)).mul(rs(18000, 7500, dist)).toVar();
     const bowl = shelter.mul(255).sub(128).div(127);
-    const moisture = clamp(float(wet).sub(n.z.mul(pole).mul(0.42)).add(bowl.mul(0.32)), 0, 1);
+    const moisture = clamp(float(wet).sub(up.z.mul(pole).mul(0.42)).add(bowl.mul(0.32)), 0, 1);
     const canopy = leaf.mul(rs(0.14, 0.045, lum));
     const soil = vec3(1.13, 1.015, 0.84).sub(vec3(0.16, 0.10, 0.025).mul(moisture));
     const grass = vec3(1.05, 1.10, 0.87).add(vec3(-0.31, -0.15, 0.13).mul(moisture));
     const gain = mix(soil, grass, leaf).mul(float(1).sub(bowl.mul(0.24)).sub(bank.mul(0.17).mul(float(1).sub(leaf))));
-    land.assign(mix(land, land.mul(gain).add(vec3(0.004, 0.008, 0.005).mul(canopy)), weight));
+    const albedo = land.mul(gain).add(vec3(0.008, 0.013, 0.009).mul(canopy)).toVar();
+    if (cap > 0 && water >= 1) {
+      const span = max(dot(gx, gx).add(hx.mul(hx)), dot(gy, gy).add(hy.mul(hy))).sqrt().toVar();
+      const broadUV = rotate(0.875, -0.5, 1024), tuftUV = rotate(0.46875, 0.875, 256), fineUV = rotate(-0.78125, 0.625, 64);
+      If(weight.greaterThan(0).and(dist.lessThan(9600)).and(span.lessThan(28)), () => {
+        const reach = rs(9600, 4000, dist).mul(rs(28, 9, span)).toVar();
+        const broad = band(broadUV(p), broadUV(gx), broadUV(gy)).toVar();
+        const tuft = vec3(0).toVar(), grain = float(0).toVar();
+        if (cap >= 2) If(dist.lessThan(3200).and(span.lessThan(7)), () => {
+          const dip = vec2(0.19, 1.67).div(256), uv = tuftUV(p).add(dip.mul(h)).add(broad.bg.mul(vec2(0.095, 0.026)));
+          tuft.assign(band(uv, tuftUV(gx).add(dip.mul(hx)), tuftUV(gy).add(dip.mul(hy))).mul(rs(3200, 1150, dist)).mul(rs(7, 2.5, span)));
+          if (cap >= 3 && water >= 2) If(dist.lessThan(800).and(span.lessThan(2)), () => {
+            const fine = fineUV(p).add(tuft.bg.mul(vec2(0.12, 0.031)));
+            grain.assign(band(fine, fineUV(gx), fineUV(gy)).g.mul(rs(800, 200, dist)).mul(rs(2, 0.5, span)));
+          });
+        });
+        const stone = smoothstep(0.005, 0.065, grade).mul(float(1).sub(leaf.mul(0.86))).toVar();
+        const seam = tuft.g.mul(0.65).add(broad.g.mul(0.57)).add(tuft.b.mul(0.85)).toVar();
+        const cleft = smoothstep(0.02, 0.32, seam.negate()).toVar();
+        const cover = broad.g.mul(0.38).add(tuft.b.mul(0.34)).add(moisture.sub(0.5).mul(0.25));
+        const crown = smoothstep(-0.35, 0.29, tuft.g.mul(0.85).add(broad.r.mul(0.65)).add(cover)).sub(0.5).toVar();
+        const field = broad.b.mul(0.21).add(cover).add(broad.r.mul(0.28)).add(tuft.g.mul(0.34)).add(tuft.r.mul(0.35)).add(grain.mul(0.4));
+        const coverColour = mix(field, crown.mul(0.68).add(tuft.r.mul(0.52)).add(broad.b.mul(0.26)).add(grain.mul(0.6)), canopy);
+        const colour = mix(coverColour, abs(seam).mul(0.77).sub(0.14).sub(cleft.mul(0.42)).add(broad.r.mul(0.57)).add(tuft.r.mul(0.64)).add(grain), stone);
+        const tint = vec3(0.24, 0, -0.27).mul(broad.b).add(vec3(-0.12, -0.055, 0.16).mul(stone));
+        albedo.mulAssign(clamp(tint.add(colour).mul(reach).add(1), 0.42, 1.65));
+        const mound = mix(broad.g.mul(0.67).add(tuft.g.mul(0.24)), crown.mul(0.68).add(tuft.g.mul(0.23)), canopy);
+        const surface = mix(mound, broad.g.mul(1.8).add(abs(seam).mul(0.94)).sub(cleft.mul(0.23)).add(tuft.r.mul(0.13)), stone);
+        const amount = reach.mul(weight).mul(rs(0.6, 0, strength)).toVar();
+        bump.assign(mix(bump, surface.add(broad.r.mul(0.21)).add(tuft.r.mul(0.075)).add(grain.mul(0.06)), amount));
+        strength.assign(max(strength, amount.mul(0.78).mul(rs(5, 0.5, span))));
+      });
+    }
+    land.assign(mix(land, albedo, weight));
   });
 }
 
@@ -184,7 +221,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     const l = dot(land, vec3(0.2126, 0.7152, 0.0722));
     land.assign(max(mix(vec3(l), land, uLand.a), 0));
     dist.assign(length(world.sub(cameraPosition)));
-    if (water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
+    if (!m.userData.atlas && water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
       const dfade = float(1).sub(smoothstep(80, 600, dist));
       const at = (period) => anchor ? metres.div(period).add(fract(anchor.div(period))) : world.xz.div(period);
       const g1 = objTex(m, 'uDetailTex', at(23)).r, g2 = objTex(m, 'uDetailTex', at(97).add(0.31)).g;
@@ -207,8 +244,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
       });
     }
     if (alpine) {
-      alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img.a, land, lum, white, relief);
-      if (m.userData.atlas) atlasLand(m.userData.atlas, dist, img, land, lum, white);
+      alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img, land, lum, white, relief);
     } else if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 770), () => {
         // (snowRise)
