@@ -9,7 +9,7 @@ const PAVED = /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i;
 const positive = n => Number.isFinite(n) && n > 0;
 const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
 
-function assess(r, category, span) {
+function assess(r, category, span, pavement) {
   if (!validPoint(r?.a) || !validPoint(r.b) || !['precise', 'estimated'].includes(r.geometry)) return null;
   const warnings = [];
   const length = Math.min(distanceM(r.a, r.b), r.lengthM);
@@ -18,7 +18,8 @@ function assess(r, category, span) {
   const short = length < NEED[category];
   if (short) warnings.push(shortWarning(NEED[category]));
   if (!positive(r.widthM)) warnings.push('Pist genişliği bilinmiyor.');
-  else if (r.widthM < (positive(span) ? span : MAX_SPAN[category])) {
+  else if (positive(pavement) && r.widthM < pavement) warnings.push(`Bu deneme için pist genişliği en az ${pavement} m olmalı.`);
+  else if (!positive(pavement) && r.widthM < (positive(span) ? span : MAX_SPAN[category])) {
     warnings.push(positive(span) ? 'Pist, uçağın kanat açıklığından dar.' : 'Pist bu sınıftaki bazı uçaklar için dar olabilir.');
   }
   if (!PAVED.test(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
@@ -28,7 +29,7 @@ function assess(r, category, span) {
 }
 
 /** Accept a category, aircraft spec or registry entry. Check each strip independently before selecting one. */
-export function runwaySuitability(airport, airframe) {
+export function runwaySuitability(airport, airframe, pavement) {
   const spec = airframe?.spec || airframe;
   const category = typeof spec === 'string' ? spec : spec?.category;
   const warnings = [], result = { status: 'unknown', runway: null, warnings };
@@ -39,7 +40,7 @@ export function runwaySuitability(airport, airframe) {
     return result;
   }
   const rank = { ok: 0, warning: 1, short: 2 };
-  const options = (airport?.runways || []).map(r => assess(r, category, spec.span)).filter(Boolean);
+  const options = (airport?.runways || []).map(r => assess(r, category, spec.span, pavement)).filter(Boolean);
   options.sort((a, b) => rank[a.status] - rank[b.status] || a.warnings.length - b.warnings.length || b.length - a.length);
   const best = options[0];
   if (!best) {

@@ -1,6 +1,7 @@
 // node tests/world-runway.test.mjs [--snapshot]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import wide from '../src/aircraft/a350/spec.js';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { runwayEnds, approachGeometry } from '../src/flight/fixedwing-autopilot.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
@@ -13,6 +14,10 @@ const r = { a, b, aIdent: '08', bIdent: '26', geometry: 'precise', widthM: 45, l
   surface: 'ASP', lengthSource: 'reported' };
 const f = { ...a, id: 'TEST', type: 'medium_airport', elevationM: 0, runways: [r] };
 const choose = (change = {}, field = {}) => chooseStrip({ ...f, runways: [{ ...r, ...change }], ...field }, spec);
+assert.ok(chooseStrip(f, wide).strip);
+assert.match(chooseStrip({ ...f, runways: [{ ...r, widthM: 44.9 }] }, wide).reason, /45 m/);
+assert.ok(choose({ widthM: 40 }).strip);
+assert.ok(chooseStrip({ ...f, runways: [{ ...r, lengthM: 1800 }] }, wide).reason);
 const { strip } = choose();
 const { ends, length, world } = strip;
 near(length, 6378137 * Math.sin(.03 * Math.PI / 180));

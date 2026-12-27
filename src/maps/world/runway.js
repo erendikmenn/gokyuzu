@@ -20,8 +20,12 @@ export function chooseStrip(field, spec) {
   if (!known.length) return { reason: 'Pist kodu, kaplama veya bildirilen uzunluk eksik.' };
   const options = known.filter(r => validHeight(r.elevationM ?? field.elevationM));
   if (!options.length) return { reason: 'Geçerli pist veya meydan kotu yok.' };
+  // Only the wheels must stay over this obstacle-free pavement. The 45 m
+  // minimum for the A350 is a gameplay constraint on isolated flat strips.
+  // Preserve actual span for flight, shadows and other maps.
+  const pavement = spec?.id === 'a350' ? 45 : undefined;
   // All remaining candidates have a height, possibly a strip-specific one.
-  const check = runwaySuitability({ elevationM: options[0].elevationM ?? field.elevationM, runways: options }, spec);
+  const check = runwaySuitability({ elevationM: options[0].elevationM ?? field.elevationM, runways: options }, spec, pavement);
   if (check.status !== 'ok') return { reason: check.warnings.join(' ') };
 
   const r = check.runway, end = localFrame(r.a).toLocal(r.b);
@@ -29,7 +33,7 @@ export function chooseStrip(field, spec) {
   // Preserve the directory ranking, but check that projection hasn't shortened
   // a marginal strip below the aircraft minimum.
   if (length < r.lengthM) {
-    const local = runwaySuitability({ elevationM: elevation, runways: [{ ...r, lengthM: length }] }, spec);
+    const local = runwaySuitability({ elevationM: elevation, runways: [{ ...r, lengthM: length }] }, spec, pavement);
     if (local.status !== 'ok') return { reason: local.warnings.join(' ') };
   }
   const dx = end.x / length, dz = end.z / length, heading = Math.atan2(dx, -dz);
