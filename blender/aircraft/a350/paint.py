@@ -40,6 +40,8 @@ def strips(paths, spacing=1):
                 edges.append((p, q) if p[1] < q[1] else (q, p))
     ys = sorted({p[1] for edge in edges for p in edge})
     for lo, hi in zip(ys, ys[1:]):
+        if hi-lo < 1e-8:
+            continue
         active = [(x, y, (xx-x)/(yy-y)) for (x, y), (xx, yy) in edges if y <= lo and yy >= hi]
         active.sort(key=lambda edge: edge[0]+((lo+hi)/2-edge[1])*edge[2])
         for a, b in zip(active[::2], active[1::2]):
@@ -63,16 +65,20 @@ def roundel(s, h, radius, lod):
             yield tuple((h+radius*y, s-radius*b, s-radius*a) for y, a, b in pair)
         return
     n = 12 if lod else 24
+    inner = .929
+    # Sample the rim at the three contact angles too. Sharing the exact
+    # boundary keeps the white tips from overlapping a coplanar white rim.
+    contacts = (.61, 1.452, 2.387)
+    arc = sorted(steps(0, pi, n)+list(contacts))
     def circle(r):
-        return [(r*sin(a), r*cos(a)) for a in steps(0, pi, n)]+[
-            (-r*sin(a), r*cos(a)) for a in reversed(steps(0, pi, n)[1:-1])]
+        return [(r*sin(a), r*cos(a)) for a in arc]+[
+            (-r*sin(a), r*cos(a)) for a in reversed(arc[1:-1])]
 
     # Wing, breast, long neck and the return into the trailing feather.
-    tip, throat = (-.535, .766), (.017, -.094)
-    wing = bezier(tip, (-.062, .54), (.153, .2), throat, n)
-    bird = wing+[(.927, .11), (-.64, -.68)]
-    bird += bezier((-.64, -.68), (-.224, -.39), (-.265, .422), tip, n)[1:-1]
-    for paths in [[circle(1), circle(.929)], [bird]]:
+    tip, beak, tail = [(d*inner*sin(a), inner*cos(a)) for d, a in zip((-1, 1, -1), contacts)]
+    wing = bezier(tip, (-.062, .54), (.153, .2), (.017, -.094), n)
+    bird = wing+[beak, tail]+bezier(tail, (-.224, -.39), (-.265, .422), tip, n)[1:-1]
+    for paths in [[circle(1), circle(inner)], [bird]]:
         for pair in strips(paths, .12 if lod else .06):
             yield tuple((h+radius*y, s-radius*b, s-radius*a) for y, a, b in pair)
 
