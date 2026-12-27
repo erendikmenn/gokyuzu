@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ROUTE_RADIUS_M, surfaceAxes } from './geo.js';
 
-const BASE = 2100, TOP = 4700, PERIOD = 32768;
+const BASE = 2100, TOP = 4700, PERIOD = 65536;
 const SIZE = 96, SEEDS = 820;
 
 // Distance to scattered centres, truncated in clear air. Splat each ball through the tile
@@ -74,26 +74,40 @@ const vec3 sun = normalize(vec3(-25., 48., 19.));
 float lobe(vec3 q) { return textureLod(uVolume, q, 0.).r; }
 float body(vec3 p, out vec3 q) {
   float h = (p.y-base) / (top-base);
-  q = uOrigin + uAxes * (p / ${PERIOD}.0);
-  vec3 centre = q + uAxes[1] * ((base+850.-p.y) * .58 / ${PERIOD}.0);
-  float crown = max(h-.26, 0.);
-  float d = (lobe(centre)-.64) * 4600. - 2920.*crown*crown;
-  return min(d, (p.y-base)*2.8);
+  vec3 world = uOrigin + uAxes * (p / ${PERIOD}.0);
+  q = world * 2.;
+  vec3 centre = world + uAxes[1] * ((base+730.-p.y) * .48 / ${PERIOD}.0);
+  // Broad moist patches support taller, wider towers. Stretch the groups, not their billows.
+  float wet = lobe(centre + .35);
+  float crown = max(h-.17, 0.);
+  float d = (lobe(centre * vec3(1.,2.,2.))-.797) * 4450.;
+  return d + (wet-.6)*1240. - (5350.-wet*2390.)*crown*crown;
 }
 float skin(float d, vec3 q) {
-  return d + 960.*(lobe(q*4.)-.59) + 440.*(lobe(q*9.)-.56) + 195.*(lobe(q*19.)-.54);
+  // Compression of the largest lobes keeps their crests round and opens deep creases.
+  vec3 r = 1.-vec3(lobe(q*3.), lobe(q*7.), lobe(q*15.));
+  return d + 355. - dot(r*r, vec3(1340., 620., 315.));
 }
-float sunlight(vec3 p) {
+float breakup(vec3 q, float footprint) {
+  vec2 r = 1.-vec2(lobe(q*31.), lobe(q*71.));
+  vec2 weight = 1.-smoothstep(vec2(25.,10.), vec2(90.,42.), vec2(footprint));
+  return dot(.18-r*r, weight*vec2(275.,158.));
+}
+float sunlight(vec3 p, out float scatter) {
   float optical = 0.;
-  float stepM = 90.;
-  for (int j=0; j<4; j++) {
+  float stepM = 52.;
+  for (int j=0; j<5; j++) {
     vec3 q;
     float d = body(p + sun*stepM, q);
-    if (j < 2) d = skin(d, q);
-    optical += stepM * smoothstep(-35., 170., d);
+    if (j < 3) d = skin(d, q);
+    if (j == 0) {
+      d += breakup(q,0.);
+      scatter = 1.-smoothstep(-15.,135.,d);
+    }
+    optical += stepM * smoothstep(-25., 125., d);
     stepM *= 2.25;
   }
-  return .68*exp(-.005*optical) + .32*exp(-.0013*optical);
+  return .64*exp(-.008*optical) + .36*exp(-.0016*optical);
 }
 void main() {
   vec3 ray = normalize(vRay);
@@ -102,25 +116,48 @@ void main() {
   float end = min(72000., (cameraPosition.y-base)/down);
   float trans = 1.;
   vec3 light = vec3(0.);
-  for (int i=0; i<90; i++) {
+  float forward = pow(.5+.5*dot(ray,sun), 3.);
+  for (int i=0; i<104; i++) {
     if (t >= end || trans < .015) break;
     vec3 p = cameraPosition + ray*t;
     vec3 q;
     float d = body(p, q);
-    if (d < -670.) { t += max(200., -d-550.); continue; }
+    // A steep ray approaches the curved roof faster than the sides. Shorten the empty
+    // steps there so the first illuminated samples aren't skipped on a descent.
+    float h = (p.y-base)/(top-base);
+    float slope = down*max(h-.17,0.)*3.9;
+    if (d < -435.) { t += max(85., -(d+270.)/(1.22+slope)); continue; }
     d = skin(d, q);
-    float stride = max(48. + .0018*t, -d*.48);
+    if (d < -80.) { t += max(36., -d/(3.2+slope)); continue; }
+    float footprint = t*.0015;
+    d += breakup(q,footprint);
+    float stride = max(23.+footprint, max(-d*.28, d*.19));
     if (d > 0.) {
-      float h = (p.y-base)/(top-base);
-      float density = smoothstep(0., 155., d) * smoothstep(0., .08, h);
-      float a = 1.-exp(-.009 * density * stride * smoothstep(650., 1800., t));
-      float lit = sunlight(p);
-      vec3 colour = vec3(.21,.29,.41) + h*vec3(.31,.32,.35) + lit*vec3(.72,.66,.54);
-      colour = mix(vec3(.60,.735,.84), colour, exp(-t*.000016));
+      float density = smoothstep(0., 106.+footprint, d) * smoothstep(0., .095, h);
+      float a = 1.-exp(-.013 * density * stride * smoothstep(650., 1800., t));
+      float scatter;
+      float lit = sunlight(p, scatter);
+      float rim = (1.-density) * lit * (.17+forward);
+      vec3 sky = vec3(.105,.153,.241) + h*vec3(.31,.35,.385);
+      sky += (.11*scatter+.055*(1.-density))*vec3(.8,.89,1.);
+      vec3 colour = sky + lit*vec3(.768,.69,.56) + rim*vec3(.85,.92,1.);
+      colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
       light += trans*a*colour;
       trans *= 1.-a;
     }
     t += stride;
+  }
+  // On the route's sea-level plane estimate the shadow beneath the main updraft.
+  // Keep it diffuse: the actual relief isn't available until the scene is drawn.
+  if (trans > .02) {
+    float ground = cameraPosition.y/down;
+    vec3 q;
+    vec3 p = cameraPosition + ray*ground + sun*((base+650.)/sun.y);
+    float d = body(p,q);
+    float shade = smoothstep(-320., 410., d + 420.*(lobe(q*3.)-.55));
+    float a = .34*shade * (1.-smoothstep(12000.,54000.,ground)) * smoothstep(base,top,cameraPosition.y);
+    light += trans*a*vec3(.008,.025,.059);
+    trans *= 1.-a;
   }
   float alpha = 1.-trans;
   if (alpha < .002) discard;
