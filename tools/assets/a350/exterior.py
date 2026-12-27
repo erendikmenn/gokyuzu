@@ -70,7 +70,31 @@ def check_fin():
                     assert (z-60.18)**2+(y-12.92)**2 < 2.65**2
 
 
+def check_titles():
+    for lod in (False, True):
+        m = Model(lod)
+        hull.build(m)
+        skin = m.skin
+        assert (paint.NAVY in skin.colors) == paint.THY
+        if not paint.THY:
+            continue
+        for d, _ in SIDES:
+            title = [(x, y, z) for (x, y, z), color in zip(skin.verts, skin.colors)
+                     if color == paint.NAVY and d*x > 0 and z < 20]
+            assert min(z for _, _, z in title) > G.passenger[0][0]+.57
+            assert max(z for _, _, z in title) < G.passenger[1][0]-.57
+            assert all(abs(x-hull.side(d, z, y)[0]-d*.012) < 1e-6 for x, y, z in title)
+            assert any(d*x > 0 and color == paint.RED and 20 < z < 22
+                       for (x, y, z), color in zip(skin.verts, skin.colors))
+        if not lod:
+            for key, d, z, h, w, height in G.cargo[1:]:
+                door = next(p for p in m.parts if p.name == 'door_'+key)
+                marked = [p for p, col in zip(door.verts, door.colors) if col == 'b5bec9']
+                assert marked and all(abs(s-z) <= w/2+1e-6 and h <= y <= h+height for x, y, s in marked)
+
+
 check_windows()
 check_nose()
 check_fin()
+check_titles()
 print('PASS A350 exterior geometry')

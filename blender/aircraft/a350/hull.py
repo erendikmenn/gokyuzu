@@ -1,5 +1,6 @@
 """Station loft, wraparound flight deck, cut doorways and the İrtifa ribbon."""
 from functools import lru_cache
+import paint
 from math import acos, asin, cos, pi, sin, sqrt
 from mesh import G, SIDES, WHITE, INK, SEAM, GREY, BLUE, TEAL, GOLD, STEEL, DARK, BLACK, interp, steps, angles
 
@@ -184,6 +185,15 @@ def cabin_stations():
 
 
 def livery(m, d, panels):
+    if m.lod:
+        for z, y in G.passenger:
+            for u in [-.57, .57]:
+                m.skin.line([side(d, z+u, y+t, .032) for t in steps(0, 2.06, 6)], .019, SEAM, 4)
+            for t in [0, 2.06]:
+                m.skin.line([side(d, z+u, y+t, .032) for u in [-.57, .57]], .019, SEAM, 4)
+    if paint.THY:
+        paint.fuselage(m, d, side, panels)
+        return
     # Rising wave running into the fin. Narrow turquoise and gold pinstripes.
     bands = [(4.3, 4.45, 4.45), (9, 4.27, 4.09), (27, 3.94, 3.2), (44, 4.03, 3.09),
              (50, 4.24, 3.6), (52.9, 4.35, 3.81), (56, 5.18, 4.32), (61, 7.92, 5.96), (64.9, 7.45, 7.45)]
@@ -198,12 +208,6 @@ def livery(m, d, panels):
                 hi, lo = interp(bands, s)
                 rows.append([side(d, s, hi+(lo-hi)*t, .026) for t in steps(a, b, 3)])
             part.patch(rows, col, reverse=d < 0)
-    if m.lod:
-        for z, y in G.passenger:
-            for u in [-.57, .57]:
-                m.skin.line([side(d, z+u, y+t, .032) for t in steps(0, 2.06, 6)], .019, SEAM, 4)
-            for t in [0, 2.06]:
-                m.skin.line([side(d, z+u, y+t, .032) for u in [-.57, .57]], .019, SEAM, 4)
     # Custom single-line lettering. Read from left to right on either side.
     letters = [
         [[(.32, 0), (.32, 1)], [(.32, 1.16), (.32, 1.22)]],

@@ -1,8 +1,8 @@
 """Local A350 paint selection and planar outlines in metres. No image files."""
-from math import cos, sin, pi
+from math import acos, cos, sin, pi
 from os import getenv
 import brand
-from mesh import steps
+from mesh import WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
 RED = 'd50921'
@@ -62,3 +62,121 @@ def roundel(s, h, radius, lod):
     for paths in [[circle(1), circle(.929)], [bird]]:
         for pair in strips(paths, .12 if lod else .06):
             yield tuple((h+radius*y, s-radius*b, s-radius*a) for y, a, b in pair)
+
+
+# Geometric capitals in hundredths of the cap height. Scan-convert each
+# outline, including its counters, into short bands following the skin.
+NAVY = '152b50'
+CAPS = {
+    'T': [[(0, 100), (79, 100), (79, 81), (51, 81), (51, 0), (28, 0), (28, 81), (0, 81)]],
+    'U': [[(0, 100), (23, 100), (23, 39), (24, 29), (30, 21), (41, 18), (52, 21),
+           (58, 29), (59, 39), (59, 100), (82, 100), (82, 36), (80, 22), (73, 10),
+           (60, 2), (41, -1), (22, 2), (9, 10), (2, 22), (0, 36)]],
+    'R': [[(0, 0), (0, 100), (42, 100), (56, 98), (67, 92), (74, 82), (76, 70),
+           (74, 58), (68, 48), (56, 41), (83, 0), (56, 0), (33, 37), (23, 37), (23, 0)],
+          [(23, 55), (39, 55), (48, 57), (53, 63), (53, 73), (48, 80), (39, 82), (23, 82)]],
+    'K': [[(0, 0), (0, 100), (23, 100), (23, 57), (56, 100), (82, 100), (44, 54),
+           (85, 0), (57, 0), (23, 46), (23, 0)]],
+    'I': [[(0, 0), (0, 100), (23, 100), (23, 0)]],
+    'S': [[(68, 95), (53, 100), (35, 101), (19, 98), (7, 90), (2, 80), (2, 67), (7, 57),
+           (17, 49), (44, 37), (49, 31), (48, 24), (42, 19), (29, 18), (14, 21), (2, 26),
+           (0, 6), (16, 1), (32, -1), (49, 1), (62, 7), (70, 17), (72, 30), (69, 42),
+           (61, 51), (49, 57), (30, 64), (24, 70), (25, 77), (32, 82), (46, 82), (65, 76)]],
+    'H': [[(0, 0), (0, 100), (23, 100), (23, 61), (62, 61), (62, 100), (85, 100),
+           (85, 0), (62, 0), (62, 41), (23, 41), (23, 0)]],
+    'A': [[(0, 0), (36, 100), (63, 100), (99, 0), (74, 0), (67, 21), (31, 21), (24, 0)],
+          [(37, 39), (61, 39), (49, 77)]],
+    'L': [[(0, 0), (0, 100), (23, 100), (23, 19), (68, 19), (68, 0)]],
+    'N': [[(0, 0), (0, 100), (25, 100), (64, 37), (64, 100), (86, 100), (86, 0),
+           (63, 0), (22, 65), (22, 0)]],
+    'E': [[(0, 0), (0, 100), (68, 100), (68, 82), (23, 82), (23, 60), (63, 60), (63, 42),
+           (23, 42), (23, 19), (69, 19), (69, 0)]],
+    '-': [[(0, 40), (0, 56), (44, 56), (44, 40)]],
+    'C': [[(80, 95), (58, 101), (37, 100), (19, 93), (5, 77), (0, 51), (4, 28), (15, 12),
+           (32, 2), (55, -1), (79, 5), (76, 25), (58, 19), (43, 20), (31, 27), (24, 40),
+           (24, 60), (31, 73), (44, 81), (60, 81), (77, 75)]],
+    'G': [[(79, 95), (58, 101), (37, 100), (19, 93), (5, 77), (0, 51), (4, 28), (15, 12),
+           (32, 2), (55, -1), (84, 5), (84, 55), (46, 55), (46, 38), (62, 38), (62, 20),
+           (45, 19), (31, 27), (24, 40), (24, 60), (31, 73), (44, 81), (60, 81), (77, 75)]],
+}
+
+
+def lettering(part, at, text, center, sill, width, height, lod):
+    glyphs = []
+    cursor = 0
+    for letter in text:
+        if letter == ' ':
+            cursor += 33
+            continue
+        paths = CAPS[letter]
+        glyphs.append((cursor, paths))
+        cursor += max(x for x, _ in paths[0])+13
+    scale = width/(cursor-13)
+    for origin, paths in glyphs:
+        def edge(y, left, right):
+            return [at(center-width/2+(origin+x)*scale, sill+y*height/100) for x in (left, right)]
+        for a, b in strips(paths, 16 if lod else 8):
+            fill(part, edge(*a), edge(*b), NAVY, True)
+
+
+def flag(part, at):
+    levels = steps(0, 1, 8)
+    for y, yy in zip(levels, levels[1:]):
+        fill(part, [at(x, y, .009) for x in (0, 1.5)], [at(x, yy, .009) for x in (0, 1.5)], RED, True)
+    # Outer radius 1/4, inner radius 1/5 and centre offset 1/16 of hoist.
+    dx = (.25**2-.20**2+.0625**2)/.125
+    def arc(x, r):
+        a = acos((dx+.5-x)/r)
+        return [(x+r*cos(t), .5+r*sin(t)) for t in steps(a, 2*pi-a, 32)]
+    moon = arc(.5, .25)+arc(.5625, .2)[-2:0:-1]
+    star = [(.895+r*cos(i*pi/5), .5+r*sin(i*pi/5)) for i, r in enumerate([.048, .125]*5)]
+    def edge(y, left, right):
+        return [at(x, y, .018) for x in [left, right]]
+    for a, b in strips([moon, star]):
+        fill(part, edge(*a), edge(*b), WHITE, True)
+
+
+def tulip(m, d, side, panels):
+    # Silver stem and petals below the aft cabin. Follow the moving cargo
+    # panels over their exact widths, staying below the fourth passenger door.
+    for outline in [
+        [(40.1, 2.96, 2.96), (45, 3.19, 3.34), (47.2, 3.35, 3.64),
+         (50, 3.61, 3.99), (52.8, 3.96, 4.31), (56.4, 4.96, 4.96)],
+        [(43, 3.29, 3.29), (47, 3.69, 3.92), (49.9, 4.11, 4.69),
+         (51.8, 4.46, 4.82), (53.55, 4.78, 4.78)],
+        [(50.3, 4.82, 4.82), (51.8, 4.91, 5.17), (53.35, 4.96, 5.42), (54.07, 5.54, 5.54)],
+    ]:
+        first, last = outline[0][0], outline[-1][0]
+        zs = set(steps(first, last, 15 if m.lod else 36))
+        moving = [(l, r, p) for l, r, p in panels if first < (l+r)/2 < last
+                  and interp(outline, (l+r)/2)[0] < p.pivot.y]
+        zs.update(s for l, r, _ in moving for s in (l, r) if first < s < last)
+        zs = sorted(zs)
+        for a, b in zip(zs, zs[1:]):
+            part = next((p for l, r, p in moving if l <= a and b <= r), m.skin)
+            def row(z):
+                lo, hi = interp(outline, z)
+                return [side(d, z, y, .014) for y in steps(hi, lo, 4)]
+            if a == first or b == last:
+                fill(part, row(a)[::4], row(b)[::4], 'b5bec9', d < 0)
+            else:
+                part.patch([row(a), row(b)], 'b5bec9', reverse=d < 0)
+
+
+def fuselage(m, d, side, panels):
+    def at(s, y):
+        return side(d, -d*s, y, .012)
+    lettering(m.skin, at, 'TURKISH AIRLINES', -d*12.76, 6.747, 10.22, .899, m.lod)
+    flag(m.skin, lambda x, y, lift: side(d, 20.82-d*.61*(x-.75), 6.84+.61*y, lift))
+    tulip(m, d, side, panels)
+    if not m.lod:
+        # Faceted five-point alliance badge under the aft flight deck pane.
+        for i in range(5):
+            a = i*2*pi/5
+            def point(u, v):
+                return at(-d*5.34+.31*(u*cos(a)-v*sin(a)), 5.83+.31*(v*cos(a)+u*sin(a)))
+            for b, c, tint in [((0, 1), (-.47, .35), '2e3541'), ((-.47, .35), (.26, .366), '5b616b'),
+                               ((.26, .366), (0, 1), '959da7')]:
+                p = point(.025, .55)
+                fill(m.skin, [p, p], [point(*b), point(*c)], tint)
+        lettering(m.skin, at, 'TC-LGA', -d*51, 6.885, 1.98, .318, False)
