@@ -2,6 +2,8 @@
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis } from './surveys.js';
 import { summitLayer } from './summit-layer.js';
+import { fieldShader } from './field-detail.js';
+import { seaShader } from './day-sea.js';
 import { nightLights, nightShader, nightSky } from './route-night.js';
 import { coverLayer, coverShader } from './cover.js';
 import { relief, reliefVertex } from './relief.js';
@@ -89,6 +91,8 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         uniform vec4 uPeakArea;
         varying float vOcclusion;
         uniform float uRockFade;
+        ${fieldShader}
+        ${seaShader}
       #endif
       uniform sampler2D uLagoon;
       uniform vec2 uLagoonOrigin;
@@ -301,18 +305,17 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             float ocean=smoothstep(.007,.046,rgb.b-1.36*rgb.r)*
               (1.-smoothstep(.038,.099,rgb.r))*(1.-smoothstep(16.,145.,vWorld.y));
             vec3 sight=normalize(vWorld-cameraPosition);
-            float rim=pow(1.-clamp(-sight.y,0.,1.),4.);
-            vec3 sea=max(vec3(.001,.012,.029),rgb*vec3(.43,.94,1.06)-vec3(.003,.004,.004));
-            float glimmer=pow(max(dot(sight,normalize(vec3(-.83,-.47,.32))),0.),32.);
-            sea*=1.+(.53*(shimmer-.46))*uRockFade*surfaceLight;
-            sea+=vec3(.28,.41,.54)*rim*.40+vec3(.78,.70,.55)*glimmer*(.016+.32*shimmer*shimmer);
+            vec3 sea=daySea(rgb,uv,sight,dist,ocean);
+            float rural=(1.-near)*(1.-ocean)*(1.-smoothstep(.07,.52,mapped.a));
+            rural*=1.-smoothstep(1450.,2250.,vWorld.y);
+            rgb=fieldDetail(rgb,uv,dist,normal,rural);
             // Subtle multi-scale shadow variation across the tree canopy,
             // with the underlying satellite deciding where vegetation lives.
             float greenStand=smoothstep(.002,.036,rgb.g-max(rgb.r*.995,rgb.b*1.065))*
                             (1.-smoothstep(.085,.235,rgb.g));
             vec2 patchUV=mat2(117.,-69.,43.,142.)*uv;
             float canopyMass=textureGrad(uStone,patchUV,dFdx(patchUV),dFdy(patchUV)).g;
-            float branch=clamp(.83*(shimmer-.48)+1.34*(canopyMass-.47),-.42,.52);
+            float branch=clamp(1.09*(shimmer-.25)+1.74*(canopyMass-.25),-.41,.56);
             rgb*=1.+uRockFade*greenStand*branch*surfaceLight;
             float shade=1.;
             if (uHighClouds>.1) {
