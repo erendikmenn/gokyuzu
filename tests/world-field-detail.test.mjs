@@ -1,6 +1,9 @@
-// TMPDIR="$PWD/.cache" node tests/world-field-detail.test.mjs
+// TMPDIR="$PWD/.cache" node tests/world-field-detail.test.mjs [--ova]
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { once } from 'node:events';
+import { createReadStream } from 'node:fs';
+import { mkdir, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
@@ -115,6 +118,119 @@ try {
   assert.ok(result.muted.mean[1]-result.muted.mean[2] > 2);
   assert.ok(light.mean[1]-dry.mean[1] > .145*.2*255);
   console.log('PASS  field detail, WebGL2 masks, wrap, contrast, row orientation and minification');
+  if (process.argv.includes('--ova')) await compareOva(browser);
 } finally {
   await browser.close();
+}
+
+// Optional offline check against the old, self-contained demo. Stream the
+// large file unchanged. Only this page's WebGL compiler sees the new code.
+async function compareOva(browser) {
+  const file = '.cache/input.html';
+  const path = '/' + file + '?probe=1&telemetry=0&route=step';
+  const { size } = await stat(file);
+  const server = createServer((request,response) => {
+    if (request.url!==path || request.method!=='GET') return response.writeHead(404).end();
+    response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':size});
+    createReadStream(file).on('error',e=>response.destroy(e)).pipe(response);
+  });
+  try {
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const url = 'http://127.0.0.1:'+server.address().port+path;
+    const page = await newSilentPage(browser,{ serviceWorkers:'block', viewport:{width:1280,height:720} });
+    const errors = [];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{ if (m.type()==='error') errors.push(m.text()); });
+    await page.route('**/*',r=>r.request().url()===url ? r.continue() : r.abort());
+    await page.addInitScript(shader => {
+      // Keep the demo's adaptive resolution identical across stills by
+      // advancing the visual test clock at a fixed rate.
+      const schedule = window.requestAnimationFrame.bind(window);
+      let last, time = performance.now();
+      window.requestAnimationFrame = callback => schedule(now => {
+        if (last!==now) { time+=1000/30; last=now; }
+        callback(time);
+      });
+      const proto = WebGL2RenderingContext.prototype;
+      const { shaderSource, useProgram } = proto;
+      const locations = new WeakMap();
+      const end = 'rgb=mix(rgb,sea,ocean)*shade;';
+      window.fieldTest = { enabled:0, frames:0 };
+      proto.shaderSource = function(stage,source) {
+        if (source.includes(end)) {
+          source = source.replace('uniform float uRockFade;', '$&\nuniform float uTestField;\n'+shader)
+            .replace(end, '$&\nif(uTestField>.5) rgb=fieldDetail(rgb,uv,dist,normal,(1.-near)*(1.-mapped.a)*(1.-ocean));');
+        }
+        shaderSource.call(this,stage,source);
+      };
+      proto.useProgram = function(program) {
+        useProgram.call(this,program);
+        if (!program) return;
+        if (!locations.has(program)) locations.set(program,this.getUniformLocation(program,'uTestField'));
+        const loc = locations.get(program);
+        if (loc) {
+          this.uniform1f(loc,window.fieldTest.enabled);
+          window.fieldTest.frames++;
+        }
+      };
+    },fieldShader);
+    await page.goto(url,{ waitUntil:'domcontentloaded', timeout:60000 });
+    await page.waitForSelector('main:not([hidden])');
+    await page.addStyleTag({content:'section{position:fixed!important;inset:0;z-index:999;border:0;border-radius:0}'});
+    await page.evaluate(()=>{
+      const progress = document.querySelector('#progress');
+      progress.value = 5000;
+      progress.dispatchEvent(new Event('input'));
+      document.querySelector('#surface[aria-pressed="false"]:enabled')?.click();
+    });
+    await page.waitForFunction(()=>{
+      const s = JSON.parse(document.querySelector('canvas[data-stats]')?.dataset.stats || '{}');
+      return s.loaded===20 && !s.pending && s.cover && !s.coverRequests && s.deckReady && s.dem && window.fieldTest.frames>5;
+    });
+    const ready = await page.evaluate(()=>{
+      document.querySelector('#clouds[aria-pressed="true"]')?.click();
+      return window.fieldTest.frames;
+    });
+    // Allow tile and material fades to finish at the fixed clock rate.
+    await page.waitForFunction(n=>window.fieldTest.frames>n+35,ready);
+    const scale = () => page.evaluate(()=>JSON.parse(document.querySelector('canvas[data-stats]').dataset.stats).scale);
+    assert.equal(await page.locator('#route').inputValue(),'step');
+    assert.equal(await page.locator('#progress').inputValue(),'5000');
+    assert.equal(await page.locator('#alt').textContent(),'1.900');
+    const contrast = [];
+    for (const [enabled,name] of ['before','after'].entries()) {
+      const frame = await page.evaluate(value=>{
+        window.fieldTest.enabled=value;
+        return window.fieldTest.frames;
+      },enabled);
+      await page.waitForFunction(n=>window.fieldTest.frames>n+2,frame);
+      assert.equal(await scale(),1);
+      const shot = await page.screenshot({path:'.cache/field-'+name+'.png'});
+      assert.equal(await scale(),1);
+      // Mean absolute luminance difference between horizontal neighbours
+      // on the foreground fields left of the tail, outside the HUD.
+      contrast.push(await page.evaluate(async png => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,'+png;
+        await image.decode();
+        const width = 250, height = 110;
+        const ctx = new OffscreenCanvas(width,height).getContext('2d');
+        ctx.drawImage(image,-230,-590);
+        const { data } = ctx.getImageData(0,0,width,height);
+        const luma = i => .23*data[i]+.68*data[i+1]+.09*data[i+2];
+        let sum = 0;
+        for (let i=4; i<data.length; i+=4) {
+          if (i%(4*width)) sum+=Math.abs(luma(i)-luma(i-4));
+        }
+        return sum/((width-1)*height);
+      },shot.toString('base64')));
+    }
+    assert.deepEqual(errors,[]);
+    const [before,after] = contrast;
+    assert.ok(after>before*1.05 && after<before*1.8,JSON.stringify(contrast));
+    console.log('PASS  Konya 1,900 m, scale 1, foreground contrast',contrast,'.cache/field-{before,after}.png');
+  } finally {
+    server.close();
+  }
 }
