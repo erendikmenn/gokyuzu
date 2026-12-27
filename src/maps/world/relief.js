@@ -11,6 +11,7 @@ export const reliefVertex = geoGLSL + `
   uniform vec3 uRelief[9];
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
+  uniform vec4 uAirfield;
   // Keep a loaded mountain continuous across a degree boundary. If a grid is
   // missing, taper only that edge while the neighbour streams in.
   float neighbour(vec2 cell, vec2 direction) {
@@ -48,6 +49,13 @@ export const reliefVertex = geoGLSL + `
       float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,tc+dz,0.).r;
       vTerrainNormal = normalize(vec3(west*fade/scale.x,185.325,north*fade));
     }
+    // The local flight model uses one level strip. Feather visual relief out
+    // to its surroundings so low-resolution DSM peaks cannot bury a runway.
+    if (uAirfield.w>0.) {
+      float flat = 1.-smoothstep(uAirfield.w,uAirfield.w+1800.,distance(p.xz,uAirfield.xy));
+      p.y = mix(p.y,uAirfield.z,flat);
+      vTerrainNormal = mix(vTerrainNormal,vec3(0.,1.,0.),flat);
+    }
     vWorld = (modelMatrix * vec4(p,1.)).xyz;
     gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
   }
@@ -64,6 +72,7 @@ export function relief(renderer, uniforms) {
   const cells = Array.from({length:9},()=>new THREE.Vector3(-1,-1,0));
   uniforms.uRelief = { value:cells };
   uniforms.uHeights = { value:heights };
+  uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };
   uniforms.uHeadroom = { value:8000 };
   const stream = streamTiles(async (tile,signal) => {
     const id = 'v1/dem/'+tile.x+'/'+tile.y+'.gz';
@@ -84,7 +93,8 @@ export function relief(renderer, uniforms) {
   });
   let age = 1;
   return { stats:stream.stats, update(p,dt) {
-    uniforms.uHeadroom.value = p.altitudeM-260;
+    const field = uniforms.uAirfield.value;
+    uniforms.uHeadroom.value = Math.max(p.altitudeM-260,field.w>0 ? field.z+250 : -450);
     age += dt;
     if (age > .3) {
       stream.plan(planTiles(p,18000).slice(0,4));

@@ -161,13 +161,19 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   if (origin) { mesh.renderOrder = -2; mat.depthWrite = false; }
   else mesh.renderOrder = 2;
   scene.add(mesh);
-  function update(point,dt) {
+  function update(point,dt,field) {
     inset.update(point,dt);
     const site = uniforms.uLagoonOrigin.value;
     if (site.x === -4) cityBasis(site.y,origin || point,uniforms.uCityBasis.value);
     stream.stats.survey = inset.loaded;
     stream.update(point, dt, 0, 0, null, origin || point);
     if (mountain) {
+      // Draw the backdrop first when the standard log-depth airfield is visible.
+      const runway = uniforms.uAirfield.value;
+      if (field) runway.copy(field);
+      else runway.w = 0;
+      mesh.renderOrder = field ? -2 : 2;
+      mat.depthWrite = !field;
       mountain.update(point,dt);
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
     }

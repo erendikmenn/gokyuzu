@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { runwaySurface } from './runway-surface.js';
+import { localFrame } from './geo.js';
 import { createRouteClouds } from './route-clouds.js';
 import { detectDevice } from '../../core/gpu-device.js';
 import { exterior, sky } from './runway-view.js';
@@ -14,6 +16,40 @@ export async function routeView(canvas, signal) {
   scene.environmentIntensity = .65;
   scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
   sun.position.set(-25,48,19);
+  const airfield = new THREE.Vector4(), localPosition = new THREE.Vector3();
+  let ground, runway, frame;
+  function removeStrip() {
+    if (!ground) return;
+    scene.remove(ground);
+    const resources = new Set();
+    ground.traverse(o=>{
+      if (o.geometry) resources.add(o.geometry);
+      if (o.isInstancedMesh) resources.add(o);
+      if (o.material) for (const mat of [].concat(o.material)) {
+        resources.add(mat);
+        for (const resource of Object.values(mat)) if (resource?.isTexture) resources.add(resource);
+      }
+    });
+    for (const r of resources) r.dispose();
+    ground = runway = frame = null;
+  }
+  function fieldAt(point,trip) {
+    if (trip?.strip !== runway) removeStrip();
+    const strip = trip?.strip;
+    if (!strip) return null;
+    if (!ground) {
+      frame = localFrame(strip.origin);
+      runway = strip;
+      ground = runwaySurface(strip);
+      scene.add(ground);
+    }
+    const local = trip.physical?.position || frame.toLocal(point,localPosition);
+    ground.position.set(-local.x,strip.elevation,-local.z);
+    const mid = strip.at(strip.length/2);
+    airfield.set(mid.x-local.x,mid.z-local.z,strip.elevation,strip.length/2+420);
+    ground.visible = Math.hypot(airfield.x,airfield.y)<10500;
+    return ground.visible ? airfield : null;
+  }
   let floor = createWorldFloor(renderer,scene,0);
   const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
   const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
@@ -81,6 +117,7 @@ export async function routeView(canvas, signal) {
   function releaseAircraft() {
     // Three.js keeps the CPU geometry and the materials. Releasing their old
     // listeners here lets the next draw lazily rebuild only current handles.
+    removeStrip();
     env.dispose();
     const resources = new Set();
     scene.traverse(o => {
@@ -108,7 +145,7 @@ export async function routeView(canvas, signal) {
   }
   let previousHeading, bank=0, perspective='aerial';
   function setPerspective(view) { perspective = view; }
-  function draw(point, dt) {
+  function draw(point, dt, trip) {
     if (lost || disposed) return;
     const angle = -point.headingDeg*Math.PI/180;
     const turn = ((point.headingDeg-(previousHeading ?? point.headingDeg)+540)%360)-180;
@@ -116,8 +153,15 @@ export async function routeView(canvas, signal) {
     bank += (THREE.MathUtils.clamp(-turn/Math.max(dt,.001)*.006,-.38,.38)-bank)*(1-Math.exp(-4*dt));
     const altitude = point.altitudeM;
     rig.object.position.set(0,altitude,0);
-    rig.object.rotation.set(.04,angle,bank,'YXZ');
-    rig.update(dt,visual);
+    const field = fieldAt(point,trip);
+    const fit = trip?.physical;
+    if (fit) rig.object.quaternion.copy(fit.quaternion);
+    else rig.object.rotation.set(point.pitchRad ?? .04,angle,point.bankRad ?? bank,'YXZ');
+    visual.gear = point.gear ?? 0;
+    visual.flaps = visual.slats = point.flap ?? 0;
+    rig.update(dt,fit ? fit.getVisualState() : visual);
+    floor.stats.phase = trip?.phase || null;
+    floor.stats.field = field ? trip.strip.field.id : null;
     const d = Math.max(1,1.42/camera.aspect);
     if (perspective==='trail') {
       camera.position.set(8*d,27*d,112*d);
@@ -140,7 +184,7 @@ export async function routeView(canvas, signal) {
     target.add(rig.object.position);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    floor.update(point,dt);
+    floor.update(point,dt,field);
     clouds?.update(point,dt,camera);
     renderer.render(scene,camera);
   }
