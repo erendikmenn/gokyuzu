@@ -122,6 +122,16 @@
       #catalog-info { font-size:10px; line-height:1.25 }
       #credits { font-size:10px }
     }
+    #expedition:not([hidden]) { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+    #expedition button { flex: 1 1 95px; padding:8px 5px; font-size:13px }
+    #full-trip { background:#87e4ce; color:#062320 }
+    #trip-note { display:block; flex-basis:100%; line-height:1.45; color:#ffd6a5 }
+    #trip-resume { color:var(--gk-teal) }
+    #mode { text-align:right }
+    aside { min-width:0 }
+    .grid[hidden] { display:none }
+    #challenge:not([hidden]) { margin-top:10px }
+    @media(max-width:620px) { #trip-resume {flex-basis:100%} }
   </style>
 </head>
 <body>
@@ -152,6 +162,7 @@
       <small id="catalog-info" hidden></small>
       <div id="checkpoint">
         <small id="save-status" role="status"></small>
+        <button id="trip-resume" hidden></button>
         <button id="resume" hidden>Kaydı aç</button>
         <button id="save">Kaydet ve duraklat</button>
       </div>
@@ -178,6 +189,13 @@
           <button id="direct" title="G">Hedefe yönel</button><button id="restart" title="R">Başa dön</button>
           <button data-key="ArrowLeft">← Sola dön</button><button data-key="ArrowRight">Sağa dön →</button>
           <button data-key="ArrowUp">↑ Yüksel</button><button data-key="ArrowDown">↓ Alçal</button>
+        </div>
+        <div id="challenge" hidden></div>
+        <div id="expedition" hidden>
+          <button id="full-trip">Tam uçuş</button>
+          <button id="arrival">Alçalmadan başla</button>
+          <button id="exit-trip" hidden>Rotaya dön</button>
+          <small id="trip-note" role="status"></small>
         </div>
         <small id="leg-result" hidden role="status"></small>
         <button id="runway" hidden aria-haspopup="dialog">3B pist denemesi</button>

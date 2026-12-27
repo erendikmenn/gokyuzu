@@ -65,17 +65,29 @@ async function read(path) {
 
 export async function start() {
   injectCSS('base', BASE_CSS);
-  const airports = await createAirportSource(read);
+  const params = new URLSearchParams(location.search), preset = params.get('route');
+  const enabled = params.get('widebody')==='1' && params.get('catalog')==='1' &&
+    params.get('runway')==='1' && ['1','local'].includes(params.get('worldSurface'));
+  const directory = enabled && await loadCode(()=>import('./catalog.js'));
+  const lookup = async id => (await directory.searchAirports(id)).find(f=>f.id===id);
+  const airports = await createAirportSource(read,enabled ? lookup : undefined);
   const makeStream = source => createCellStream(async id => chartCell(id, await source.inCell(id)));
   let source = airports, stream = makeStream(source), catalog, picking = false;
   const chart = createChart(document.querySelector('canvas'));
   const routes = byId('route'), rate = byId('rate'), progress = byId('progress');
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
-  const params = new URLSearchParams(location.search), preset = params.get('route');
   const runway = params.get('catalog') === '1' && params.get('runway') === '1' && byId('runway');
   const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
   const experiment = ['1','local'].includes(params.get('worldSurface'));
-  let terrain, active = false, satellite, controller;
+  let terrain, active = false, satellite, controller, service, slot, session, goals;
+  const full = byId('full-trip'), arrival = byId('arrival'), exitTrip = byId('exit-trip');
+  const expedition = byId('expedition'), message = byId('trip-note'), restoreTrip = byId('trip-resume');
+  if (enabled) {
+    session = await loadCode(()=>import('./service.js'));
+    slot = session.serviceSave();
+    const { createChallenges } = await loadCode(()=>import('./challenges.js'));
+    goals = createChallenges(byId('challenge'));
+  }
   const speeds = experiment ? CRUISE_RATES : CHART_RATES;
   const initial = speeds.includes(Number(rate.value)) ? rate.value : '1';
   rate.replaceChildren(...speeds.map(n=>new Option(n+'×',String(n))));
@@ -96,6 +108,7 @@ export async function start() {
           chartCanvas.after(satellite);
           terrain = await routeView(satellite,controller.signal);
           satellite.addEventListener('terrain-unavailable', () => {
+            if (service) { checkpoint(); endService(); reset(); paused=true; }
             if (active) surface.click();
             controller.abort();
             terrain.dispose();
@@ -127,6 +140,7 @@ export async function start() {
         byId('credits').hidden = !active;
         byId('overview').hidden = active;
         document.querySelector('.zoom').hidden = active;
+        serviceButtons();
         if (active) terrain.resize();
         else chart.resize();
         dirty = true;
@@ -137,13 +151,33 @@ export async function start() {
       } finally { surface.disabled = false; surface.blur(); }
     };
   }
-  if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
+
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
   const presets = new Map(Object.entries(CROSSINGS));
   for (const { value } of routes.options) {
     if (!presets.has(value)) presets.set(value, value.split('-').map(id => airports.get(id)));
   }
+  if (enabled) {
+    const pairs = [
+      ['LTFM','LTAC','İstanbul → Ankara'], ['LTFM','LTFJ','İstanbul → Sabiha Gökçen'],
+      ['LTAC','LTBJ','Ankara → İzmir'], ['LTFM','LTAI','İstanbul → Antalya'],
+      ['LTFM','LTCG','İstanbul → Trabzon'], ['LTAC','KJFK','Ankara → New York'],
+      ['LTFM','LSZH','İstanbul → Zürih'], ['KJFK','KSFO','New York → San Francisco'],
+    ];
+    const fixes = new Map();
+    await Promise.all([...new Set(pairs.flatMap(p=>p.slice(0,2)))].map(async id=>{
+      try { fixes.set(id,airports.get(id) || await lookup(id)); } catch { /* optional local directory */ }
+    }));
+    for (const [from,to,title] of pairs) {
+      const fields = [fixes.get(from),fixes.get(to)];
+      if (!fields.every(Boolean)) continue;
+      const id=from+'-'+to;
+      presets.set(id,fields);
+      routes.add(new Option(title,id));
+    }
+  }
+  if (Array.from(routes.options).some(o=>o.value===preset)) routes.value=preset;
   const store = openRouteSave(presets);
   const save = byId('save'), resume = byId('resume'), status = byId('save-status');
   const catalogOption = new Option('', 'catalog');
@@ -153,7 +187,20 @@ export async function start() {
   function label(id, [a, b]) {
     return a.id ? a.id + ' → ' + b.id : surveys[id]?.[0] ?? (id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU');
   }
+  function offerTrip() {
+    const record = slot?.read();
+    restoreTrip.hidden = !record || !!service;
+    if (record) restoreTrip.textContent = 'A350 kaydını aç · '+record.from+' → '+record.to;
+  }
   function saveStatus(message = '') {
+    offerTrip();
+    if (service) {
+      save.disabled = service.state.arrived;
+      save.textContent = 'Kaydet ve duraklat';
+      resume.hidden=true;
+      status.textContent = message || 'Tam uçuş · ayrı yerel kayıt';
+      return;
+    }
     const pending = store.pending;
     const warning = {
       invalid: 'Rota kaydı okunamadı.',
@@ -170,6 +217,16 @@ export async function start() {
   }
   function checkpoint(explicit = false) {
     elapsed = 0;
+    if (service) {
+      if (service.state.arrived) { slot.finish(); saveStatus(service.state.result); }
+      else if (explicit || unsaved) {
+        const ok = slot.save(service.state.snapshot());
+        if (ok && explicit) service.save();
+        saveStatus(ok ? 'A350 uçuşu bu tarayıcıya kaydedildi.' : 'A350 kaydedilemedi. Diğer sekmeyi ve depolama iznini kontrol et.');
+        unsaved=!ok;
+      }
+      return;
+    }
     if (flight.arrived) {
       store.finish();
       unsaved = false;
@@ -187,7 +244,65 @@ export async function start() {
     held.clear();
     last = 0;
   }
+  function endService() {
+    service?.close();
+    service=null;
+    surface.disabled=false;
+    byId('direct').parentElement.hidden=false;
+    exitTrip.hidden=true;
+    full.hidden=arrival.hidden=false;
+    message.textContent='';
+  }
+  function serviceButtons() {
+    expedition.hidden= !enabled || !runwayFields || !active;
+    if (!expedition.hidden && !service) {
+      message.textContent='A350-900 · Otomatik kalkış, seyir ve iniş. Alçalmadan başlarsan yalnızca son bölümü uçarsın.';
+    }
+  }
+  function beginService(mode,record=null) {
+    if (!active || !runwayFields) return;
+    const next=session.createService(runwayFields,mode,record);
+    if (next.error) { message.textContent=next.error; return; }
+    if (service) service.close('restart');
+    else { if (store.owned) checkpoint(); store.leave(); leg.close('quit'); }
+    service=next;
+    releaseControls();
+    exitTrip.hidden=false;
+    full.hidden=arrival.hidden=true;
+    byId('direct').parentElement.hidden=true;
+    runway.hidden=true;
+    surface.disabled=true;
+    elapsed=0;
+    unsaved=false;
+    paused=!!record;
+    if (record) rate.value='1';
+    saveStatus(record ? 'A350 kaydı açıldı · Devam et ile uç.' : '');
+    dirty=true;
+  }
+  full.onclick=()=>beginService('full');
+  arrival.onclick=()=>beginService('arrival');
+  exitTrip.onclick=()=>{ checkpoint(); reset(); paused=true; };
+  restoreTrip.onclick=async()=>{
+    const record=slot?.read();
+    if (!record || picking) return;
+    picking=true;
+    restoreTrip.disabled=true;
+    try {
+      const fields=await Promise.all([lookup(record.from),lookup(record.to)]);
+      if (!fields.every(Boolean)) throw Error('catalog');
+      const route=directory.catalogRoute(...fields);
+      if (!route) throw Error('route');
+      route.summary='A350-900 · Kayıtlı uçuş';
+      selectCatalog(route);
+      switchRoute();
+      if (!active) await surface.onclick();
+      if (!active) throw Error('terrain');
+      beginService(record.mode,record);
+    } catch { status.textContent='Kayıtlı A350 rotası yüklenemedi.'; }
+    finally { picking=false; restoreTrip.disabled=false; last=0; }
+  };
   function reset(saved) {
+    endService();
     const id = routes.value;
     const next = id === 'catalog' ? catalog : airports;
     const fields = next.fields || presets.get(id), [a, b] = fields;
@@ -197,6 +312,7 @@ export async function start() {
       runway.hidden = false;
       runway.textContent = runwayFields ? 'Kalkış ve iniş' : 'İniş için meydan seç';
     }
+    serviceButtons();
     byId('leg-result').hidden = true;
     if (next !== source) {
       stream.dispose();
@@ -225,6 +341,7 @@ export async function start() {
     dirty = true;
   }
   function restart() {
+    if (service) return beginService(service.mode);
     leg.close('restart');
     store.finish();
     reset();
@@ -233,7 +350,7 @@ export async function start() {
     restarted = true;
   }
   function switchRoute() {
-    if (store.owned) checkpoint();
+    if (service || store.owned) checkpoint();
     store.leave();
     reset();
   }
@@ -264,6 +381,7 @@ export async function start() {
       stream.dispose();
       stream = makeStream(route);
       runwayFields = fields;
+      serviceButtons();
       if (runway) { runway.hidden = false; runway.textContent = 'Kalkış ve iniş'; }
       resize();
     } catch { /* The saved fixes still support the whole chart flight. */ }
@@ -296,7 +414,7 @@ export async function start() {
     byId('pause').focus({ preventScroll: true });
   };
   function toggle() {
-    if (flight.arrived) return restart();
+    if ((service?.state || flight).arrived) return restart();
     paused = !paused;
     last = 0;
     if (paused) checkpoint();
@@ -304,7 +422,7 @@ export async function start() {
     dirty = true;
   }
   function direct() {
-    if (flight.guided) return;
+    if (service || flight.guided) return;
     flight.direct();
     byId('start').textContent = 'Konum';
     unsaved = true;
@@ -366,7 +484,7 @@ export async function start() {
       picking = paused = dirty = true;
       let route;
       try {
-        route = await picker.chooseRoute(catalog);
+        route = await picker.chooseRoute(catalog,enabled);
       } finally {
         picking = false;
         paused = wasPaused;
@@ -451,7 +569,7 @@ export async function start() {
   window.addEventListener('pagehide', e => {
     releaseControls();
     checkpoint();
-    if (!e.persisted) { leg.close('quit'); stream.dispose(); controller?.abort(); terrain?.dispose(); }
+    if (!e.persisted) { service?.close(); leg.close('quit'); stream.dispose(); controller?.abort(); terrain?.dispose(); }
   });
   window.addEventListener('pageshow', e => {
     if (!e.persisted) return;
@@ -460,7 +578,39 @@ export async function start() {
     rate.value = '1';
   });
 
+  function reportService() {
+    const { state:t, totals }=service;
+    const p=t.point;
+    const phases={takeoff:'Kalkış',climb:'Tırmanış',cruise:'Seyir',descent:'Alçalma',final:'Son yaklaşma',complete:'İniş tamamlandı',failed:'Uçuş sona erdi'};
+    const minutes=s=>Math.floor(s/60)+' dk '+Math.floor(s%60)+' sn';
+    byId('pause').textContent=t.arrived?'Tekrar uç':paused?'Devam et':'Duraklat';
+    byId('mode').textContent=paused?'Duraklatıldı':phases[t.phase];
+    byId('left').textContent=fmtDist(t.remainingM);
+    byId('speed').textContent=fmtInt(p.speedMps*KT);
+    byId('course').textContent=String((Math.round(p.headingDeg)+360)%360).padStart(3,'0')+'°';
+    byId('alt').textContent=fmtInt(p.altitudeM);
+    byId('lat').textContent=fmtDec(Math.abs(p.lat),5)+(p.lat<0?'° G':'° K');
+    byId('lon').textContent=fmtDec(Math.abs(p.lon),5)+(p.lon<0?'° B':'° D');
+    byId('xyz').textContent=t.physical ? ['x','y','z'].map(k=>Math.round(t.physical.position[k])).join(' / ') : '—';
+    byId('rebases').textContent='—';
+    byId('cell').textContent=stream.center;
+    progress.disabled=true;
+    progress.value=Math.round(10000*(1-t.remainingM/t.distanceM));
+    message.textContent='A350-900 · '+phases[t.phase]+(t.strip?' · '+t.strip.field.id+' '+t.strip.ends[0].ident:'')+
+      ' · '+fmtDist(totals.metres)+' uçuldu · '+minutes(totals.sim)+' simülasyon';
+    const summary=byId('leg-result');
+    summary.hidden=!t.arrived;
+    if (t.arrived) {
+      const touch=t.touchdown;
+      summary.textContent=t.result+' · Gerçek süre '+minutes(totals.real)+
+        (touch?' · Temas '+fmtDec(Math.abs(touch.verticalSpeed),2)+' m/s · Merkezden '+fmtDec(touch.offsetM,1)+' m':'')+
+        '. Yeniden uçabilir veya Meydan seç ile yeni rota kurabilirsin.';
+    }
+  }
+
   function report() {
+    goals?.update({id:flightId,point:flight.point,active:active&&!service,paused,rate:Number(rate.value),arrived:flight.arrived});
+    if (service) return reportService();
     const { point: p, pose, rebases, guided, arrived } = flight, pos = pose.position;
     byId('pause').textContent = arrived ? 'Tekrar uç' : paused ? 'Devam et' : 'Duraklat';
     byId('mode').textContent = arrived ? 'Hedef üzeri' : paused ? 'Duraklatıldı' : guided ? 'Rota takibi' : 'Elle uçuş';
@@ -501,8 +651,15 @@ export async function start() {
   function frame(now) {
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
     last = now;
-    const moving = !document.hidden && !paused && !flight.arrived;
-    if (moving) {
+    const current = service?.state || flight;
+    const moving = !document.hidden && !paused && !picking && !current.arrived;
+    if (moving && service) {
+      service.frame(dt,Number(rate.value));
+      unsaved ||= dt>0;
+      elapsed+=dt;
+      if (elapsed>=15 || current.arrived) checkpoint();
+      if (current.arrived) dirty=true;
+    } else if (moving) {
       const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
       const multiplier = Number(rate.value);
       const seconds = flight.guided && !turn ? Math.min(dt*multiplier,flight.remainingM/SPEED_MPS) : dt*multiplier;
@@ -516,10 +673,10 @@ export async function start() {
         checkpoint();
       }
     }
-    if (moving || dirty) stream.update(flight.point);
+    if (moving || dirty) stream.update(current.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
     if (active && !picking) {
-      terrain.draw(flight.point, dt);
+      terrain.draw(current.point, dt,service?.state);
       if (params.has('probe')) satellite.dataset.stats = JSON.stringify(terrain.stats);
     }
     if (!active && (moving || dirty)) chart.draw(flight, visible, RANGE[zoom], wide && byId('start').textContent, wide && byId('end').textContent);

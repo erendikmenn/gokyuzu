@@ -24,7 +24,8 @@ const NOTICE = 'Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğ
 const strips = f => f.runways.length ? f.runways.length + ' pist' : 'Pist çizgisi yok';
 const description = f => [f.name, f.country, strips(f)].filter(Boolean).join(' · ');
 
-export function chooseRoute(current) {
+export function chooseRoute(current, service=false) {
+  const notice = service ? 'Önce rotayı aç. A350 için uygun pist varsa Tam uçuş ile kalkış ve iniş yapabilirsin.' : NOTICE;
   injectCSS('world-picker', CSS);
   const dialog = document.createElement('dialog');
   dialog.id = 'picker';
@@ -40,7 +41,7 @@ export function chooseRoute(current) {
   function update() {
     route = catalogRoute(...selected);
     fly.disabled = !route;
-    warning.textContent = !route && selected[0] && selected[1] ? 'İki farklı meydan seçin.' : NOTICE;
+    warning.textContent = !route && selected[0] && selected[1] ? 'İki farklı meydan seçin.' : notice;
   }
   function addField(id, label, index) {
     const form = document.createElement('form');
@@ -109,7 +110,7 @@ export function chooseRoute(current) {
   dialog.querySelector('button').onclick = () => dialog.close();
   fly.onclick = () => {
     result = route;
-    result.summary = route.fields.map(f => f.id + ' · ' + strips(f)).join(' → ') + '  —  ' + NOTICE;
+    result.summary = route.fields.map(f => f.id + ' · ' + strips(f)).join(' → ') + '  —  ' + notice;
     dialog.close();
   };
   document.body.append(dialog);
