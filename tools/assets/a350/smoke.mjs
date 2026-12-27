@@ -1,8 +1,8 @@
-// node tools/serve.mjs 5817 --loopback, then node tools/assets/a350/smoke.mjs [--wasm]
+// node tools/serve.mjs 5832 --loopback, then node tools/assets/a350/smoke.mjs [--wasm]
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const base = 'http://127.0.0.1:5817/';
+const base = 'http://127.0.0.1:5832/';
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--mute-audio', '--disable-background-networking', '--enable-unsafe-swiftshader'] });
 try {
@@ -54,6 +54,15 @@ try {
           Object.values(screens).filter((m) => m.material.map?.isCanvasTexture && m.geometry.attributes.uv).length];
       });
       assert.deepEqual(deck, [true, 8]);
+      assert.equal(await page.evaluate(() => __a350.camera.fov), 100);
+      await page.mouse.move(450, 280);
+      await page.mouse.wheel(0, -1500);
+      await page.waitForFunction(() => __a350.camera.fov === 22);
+      await page.mouse.wheel(0, 1500);
+      await page.waitForFunction(() => __a350.camera.fov === 100);
+      await page.keyboard.press('c');
+      await page.waitForFunction(() => __a350.camera.fov === 34 && __a350.rig.object.getObjectByName('interior').parent.visible);
+      assert.equal(await page.evaluate(() => __a350.rig.object.children[0].visible), false);
       assert.deepEqual([...fetched], ['a350.glb', 'a350_cockpit.glb']);
       await page.keyboard.press('t');
       assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('interior').parent.visible), false);
