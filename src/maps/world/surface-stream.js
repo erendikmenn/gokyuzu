@@ -102,5 +102,12 @@ export function streamTiles(read, install, progress, local=null) {
     for (const r of ready) r.image.close();
     jobs.clear(); loaded.clear(); ready.length = 0;
   }
-  return { plan, tick, dispose, stats };
+  function reset() {
+    // Invalidate in-flight results, including a request for the very same key.
+    stats.center = '';
+    plan([]);
+    loaded.clear();
+    stats.loaded = stats.resident = stats.pending = stats.neighbours = 0;
+  }
+  return { plan, tick, reset, dispose, stats };
 }

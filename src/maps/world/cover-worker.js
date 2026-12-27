@@ -1,3 +1,4 @@
+import {paintLamps} from './night-paint.js';
 import {paintSurface} from './surface-paint.js';
 
 let canvas, source, tiles;
@@ -33,7 +34,7 @@ self.onmessage=async ({data:job})=>{
     if (!canvas || canvas.width!==size) canvas=new OffscreenCanvas(size,size);
     const c=canvas.getContext('2d');
     c.reset();
-    const counts=paintSurface(c,bytes,job);
+    const counts=(job.night ? paintLamps : paintSurface)(c,bytes,job);
     const frame=canvas.transferToImageBitmap();
     self.postMessage({id,frame,counts},[frame]);
   } catch {

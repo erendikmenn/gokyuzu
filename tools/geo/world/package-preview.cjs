@@ -34,6 +34,21 @@ if(process.env.PACK==='1')for(const name of fs.readdirSync('.cache/global/v1')){
  rawAssets[id]='.cache/global/v1/'+name;
 }
 const bytes=Object.fromEntries(Object.entries(rawAssets).map(([k,f])=>[k,fs.readFileSync(f,'base64')]));
+// The offline Istanbul lamp atlas comes from the same OSM road/building
+// densities as the country mode. Store only the 16 tiles around the city.
+const lamps=Buffer.alloc(2048*2048*2);
+for(let y=0;y<4;y++)for(let x=0;x<4;x++){
+ const file='assets/tr/terrain/night/0/'+(x+25)+'_'+(y+25)+'.bin';
+ if(!fs.existsSync(file))continue;
+ const a=zlib.inflateSync(fs.readFileSync(file));
+ if(a.length!==2*512*512) throw Error('Invalid light tile '+file);
+ for(let i=0;i<512*512;i++){
+  const j=2*((y*512+(i>>9))*2048+x*512+(i&511));
+  lamps[j]=Math.round(a[i]*255/31);
+  lamps[j+1]=Math.round(a[i+262144]*255/31);
+ }
+}
+bytes['istanbul-lamps.gz']=zlib.gzipSync(lamps).toString('base64');
 const mods=fs.existsSync('node_modules/pbf')?'node_modules':'.cache/vector/node_modules';
 const worker=esbuild.buildSync({entryPoints:['src/maps/world/cover-worker.js'],bundle:true,write:false,platform:'browser',format:'iife',target:'es2022',minify:true,nodePaths:[mods]}).outputFiles[0].text;
 fs.mkdirSync('.cache/vector',{recursive:true});
@@ -59,7 +74,7 @@ const plugin={name:'package',setup(b){
 }};
 (async()=>{
  const {outputFiles:[file]}=await esbuild.build({stdin:{contents:"import {start} from './src/maps/world/demo.js'; await start();document.getElementById('notice').hidden=true",resolveDir:process.cwd()},plugins:[plugin],bundle:true,write:false,format:'esm',target:'es2022',minify:true,legalComments:'inline'});
- const code="/* "+(terms+'\n'+read('node_modules/three/LICENSE')+'\nBasis Universal, Binomial LLC and Google Draco, Apache License 2.0\n'+read('.cache/offline/DRACO-LICENSE.txt')).split('*/').join('* /')+" */\nconst packed="+JSON.stringify(fsdata)+";window.irtifaOffline=async path=>{if (!Object.hasOwn(packed,path))throw Error('Paket dışında veri'); const raw=Uint8Array.from(atob(packed[path]),c=>c.charCodeAt(0)); return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).json()};\n"+embedded+"window.irtifaPack="+(process.env.PACK==='1'&&process.env.ONLINE!=='1')+";window.irtifaStone=id=>'data:image/jpeg;base64,'+files[id];window.irtifaInset=id=>window.decodeAsset(id);window.irtifaEarth='data:image/webp;base64,'+files.earth;window.irtifaSurface=id=>(id==='relief.gz'||window.irtifaPack||location.protocol==='file:')&&files[id]?window.decodeAsset(id):null;"+file.text;
+ const code="/* "+(terms+'\n'+read('node_modules/three/LICENSE')+'\nBasis Universal, Binomial LLC and Google Draco, Apache License 2.0\n'+read('.cache/offline/DRACO-LICENSE.txt')).split('*/').join('* /')+" */\nconst packed="+JSON.stringify(fsdata)+";window.irtifaOffline=async path=>{if (!Object.hasOwn(packed,path))throw Error('Paket dışında veri'); const raw=Uint8Array.from(atob(packed[path]),c=>c.charCodeAt(0)); return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).json()};\n"+embedded+"window.irtifaPack="+(process.env.PACK==='1'&&process.env.ONLINE!=='1')+";window.irtifaStone=id=>'data:image/jpeg;base64,'+files[id];window.irtifaInset=id=>window.decodeAsset(id);window.irtifaEarth='data:image/webp;base64,'+files.earth;window.irtifaSurface=id=>(id==='relief.gz'||id==='istanbul-lamps.gz'||window.irtifaPack||location.protocol==='file:')&&files[id]?window.decodeAsset(id):null;"+file.text;
  const html=read('src/maps/world/index.html').replace('</head>','<link rel="icon" href="data:,"></head>').replace(/<link rel="icon".*?\n/,'').replace(/<script type="importmap">.*?<\/script>/,'')
  .replace(/<p id="notice">.*?<\/p>/,'<p id="notice">Dünya rotası yükleniyor…</p>')
  .replace(/<option>1<\/option>.*?<option>1024<\/option>/,'<option selected>1</option><option>2</option><option>4</option><option>8</option><option>16</option>')

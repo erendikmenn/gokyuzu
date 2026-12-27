@@ -41,7 +41,7 @@ export function coverLayer(renderer,shared) {
   shared.uCoverAnchor={value:anchor};
   shared.uCoverSide={value:side};
   shared.uSlotShift={value:0};
-  let worker,serial=0,broken=false;
+  let worker,night=false,serial=0,broken=false;
   const waiting=new Map();
   function request(t,signal) {
     const bytes=globalThis.irtifaVector?.(t.key);
@@ -69,7 +69,7 @@ export function coverLayer(renderer,shared) {
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,size,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+      worker.postMessage({id,bytes,night,size,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
     });
   }
   const offset=new T.Vector3(), features=new Map();
@@ -90,6 +90,16 @@ export function coverLayer(renderer,shared) {
     previous=u;
     shared.uSlotShift.value=shift;
     anchor.set(Math.floor(u),Math.floor(v),u-Math.floor(u),v-Math.floor(v));
+    const dark=!!shared.uNight?.value;
+    if(night!==dark){
+      // Reuse the same bounded texture array. Day colours must never be
+      // interpreted as light intensities, including during a fast toggle.
+      stream.reset();
+      for(const c of cells)c.set(-1,-1,0);
+      features.clear();
+      night=dark;
+      age=1;
+    }
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
     const allowed=shared.uLandscape.value>.5 && agl<4750 && Math.abs(point.lat)<84.95;
