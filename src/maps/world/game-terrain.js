@@ -94,7 +94,12 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const object = new THREE.Group();
   object.name = 'world-terrain';
   const uploads = heightUploads(renderer);
-  const floor = createWorldFloor(renderer, object, 0, null, uploads);
+  const globe = map.regions ? new THREE.Group() : object;
+  if (map.regions) {
+    globe.name = 'global-surface';
+    object.add(globe);
+  }
+  const floor = createWorldFloor(renderer, globe, 0, null, uploads);
   floor.setNight(nightK > .5);
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
   const local = new THREE.Vector4();
@@ -102,7 +107,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
   const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
   const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
-  const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
+  const city=gameCity(globe,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
   uploads.onCity=(t,buildings,airport)=>{
     for(const f of fields) f.install(t,airport);
     city.install(t,buildings);
@@ -133,11 +138,13 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     park?.update(point);
     city.update(point,dt);
   }
-  move(focus, 0);
+  if(!map.regions)move(focus, 0);
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
   // The normal main-thread host runs composeQueries against this same surface.
   return {
     object, stats: floor.stats, getHeight, levelAt, fields,
+    showGlobe(visible) { globe.visible=visible; },
+    updateSigns(position) { for(const f of fields) f.update(position,this.getHeight); },
     // No separate water mask in the WorldDEM stream. A missing tile or
     // a sea-level airport must not be interpreted as a ditching.
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,

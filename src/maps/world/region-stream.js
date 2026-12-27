@@ -1,0 +1,232 @@
+import * as T from 'three';
+import { edgeDistance } from './region-grid.js';
+import { composeQueries } from '../../sim/world-query.js';
+import { createClearZones } from '../../world-sf/clear-zones.js';
+
+// Only lightweight footprints are resident worldwide. Never call useMap or
+// register: the World route, HUD, aircraft and navigation must stay alive.
+const cities = [
+  ['ist',[28.62,40.82,29.40,41.37]],
+  ['sf',[-122.56,37.55,-122.14,37.87]],
+];
+const turkey=[25.6,34.5,44.9,42.2];
+const preload=17000, release=24000;
+export function selectRegion(point,catchments=[],current=null) {
+  for(const [id,box] of cities){
+    const d=edgeDistance(point,box);
+    if(d<(current===id?release:preload))return {id,d};
+  }
+  // The country pack includes neighbouring states in its bounding box.
+  // Use only surveyed areas, never mask an unrelated airport abroad.
+  if(edgeDistance(point,turkey)<release){
+    let d=Infinity;
+    for(const f of catchments){
+      const x=(point.lon-f.lon)*111195*Math.cos(f.lat*Math.PI/180);
+      const y=(point.lat-f.lat)*111195;
+      d=Math.min(d,Math.hypot(x,y)-f.radius);
+    }
+    if(d<(current==='tr'?release:preload))return {id:'tr',d};
+  }
+  return null;
+}
+export function regionMatrix(out,t) {
+  const {a,b,c,d,x,z,u,v}=t;
+  return out.set(a,0,b,u-a*x-b*z, 0,1,0,0, c,0,d,v-c*x-d*z, 0,0,0,1);
+}
+function releasePack(pack){
+  if(!pack)return;
+  pack.root.removeFromParent();
+  pack.terrain.dispose();
+  // Only release resources created for this scene, not shared loader images
+  // or a texture still in use by an aircraft / other map.
+  const resources=new Set();
+  for(const layer of pack.layers){
+    layer.dispose?.();
+    layer.object.traverse(o=>{
+      if(o.isInstancedMesh||o.isBatchedMesh)resources.add(o);
+      if(o.geometry)resources.add(o.geometry);
+      for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)resources.add(m);
+    });
+  }
+  for(const x of resources)x.dispose?.();
+}
+async function assemble(ctx,registry,id,point,factories) {
+  const {region,runways,grid}=await ctx.map.regions.read(id);
+  const def=registry[id];
+  const [mod,packs,landmarks]=await Promise.all([
+    def.load?.(),ctx.loader.loadJSON(def.assets+'packs.json'),
+    ctx.loader.loadJSON(def.data+'landmarks.json'),
+  ]);
+  const map={...def,...mod?.MAP,module:mod,region};
+  const utm=ctx.map.utm;
+  const focus=grid.position(point);
+  const root=new T.Group(),cam=new T.PerspectiveCamera(),view=new T.Matrix4();
+  root.name='native-region-'+id;
+  root.matrixAutoUpdate=false;
+  cam.matrixAutoUpdate=false;
+  const local={...ctx,assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
+    regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
+    player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
+    get playable(){return ctx.playable;},get early(){return ctx.early;}};
+  const terrain=local.terrain=await factories.terrain(local);
+  const layers=[];
+  const pack={root,cam,view,grid,id,terrain,layers,local};
+  try {
+    if(!terrain.tree)throw Error('Missing regional terrain '+id);
+    root.add(terrain.object);
+    const results=await Promise.allSettled(factories.layers.map(factory=>factory(local)));
+    for(const r of results)if(r.status==='fulfilled'&&r.value){
+      layers.push(r.value);
+      root.add(r.value.object);
+    }
+    const err=results.find(r=>r.status==='rejected');
+    if(err)throw err.reason;
+    if(layers.length!==factories.layers.length)throw Error('Incomplete region '+id);
+    await Promise.all([terrain,...layers].map(l=>l.ready));
+    for(const layer of layers)if(ctx.nightK>0){
+      layer.setNight?.(ctx.nightK);
+      layer.setDaylight?.(1-ctx.nightK);
+    }
+    pack.queries=composeQueries(terrain,layers,runways);
+    pack.setQuality=q=>{
+      if(!q)return;
+      local.quality=q;
+      for(const part of [terrain,...layers])part.setQuality?.(q);
+    };
+    pack.setQuality(ctx.quality);
+    return pack;
+  } catch(error){ releasePack(pack);throw error; }
+}
+
+// The local camera culls/streams the original models. The inverse maps their
+// metres back to the route at draw time, without rebasing the simulation.
+function frame(pack,utm,position,camera){
+  const {cam,view,grid,root}=pack;
+  pack.position=position;
+  regionMatrix(view,grid.transform(utm,position.x,position.z));
+  root.matrix.copy(view).invert();
+  root.matrixWorldNeedsUpdate=true;
+  if(!camera)return;
+  camera.updateWorldMatrix(true,false);
+  cam.matrix.multiplyMatrices(view,camera.matrixWorld);
+  cam.matrix.decompose(cam.position,cam.quaternion,cam.scale);
+  cam.projectionMatrix.copy(camera.projectionMatrix);
+  cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+  cam.fov=camera.fov;
+  cam.zoom=camera.zoom;
+  cam.near=camera.near;
+  cam.far=camera.far;
+  cam.coordinateSystem=camera.coordinateSystem;
+  cam._reversedDepth=camera.reversedDepth;
+  cam.updateMatrixWorld(true);
+}
+
+export function streamRegions(ctx,base,registry,factories){
+  const {map,focus}=ctx,utm=map.utm,stats=base.stats;
+  let pack=null,pending=null,desired=null,active=null,stopped=false,retryAt=0;
+  let districts=null;
+  const fields=map.fields.filter(f=>f.regional==='tr').map(f=>({...f,radius:30000}));
+  const local=new T.Vector3();
+  const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
+  const geo=p=>utm.inv(p.x,-p.z);
+  const original={...base};
+  function select(p) {
+    return selectRegion(p,districts||fields,pack?.id);
+  }
+  function country(p){
+    if(districts||edgeDistance(p,turkey)>60000)return;
+    districts=fields;
+    map.regions.read('tr').then(({grid,runways})=>{
+      districts=runways.airports.map(apt=>({
+        ...grid.point(apt.center.x,apt.center.z),radius:30000,
+      }));
+    }).catch(()=>{districts=null;});
+  }
+  function load(id,point){
+    stats.regionLoading=id;
+    pending=assemble(ctx,registry,id,point,factories).then(result=>{
+      if(stopped||desired!==id){releasePack(result);return;}
+      pack=result;
+      pack.root.visible=false;
+      base.object.add(pack.root);
+      stats.regionError=null;
+    }).finally(()=>{pending=null;stats.regionLoading=null;});
+    return pending;
+  }
+  function toggle(next){
+    if(next===active)return;
+    active=next;
+    base.showGlobe(!active);
+    if(pack)pack.root.visible=!!next;
+    stats.region=next?.id||null;
+    stats.regionLayers=next?.layers.map(l=>l.object.name)||[];
+  }
+  function tick(position,dt,camera){
+    const point=geo(position);
+    const match=select(point);
+    desired=match?.id||null;
+    if(pack&&desired!==pack.id){
+      toggle(null);
+      releasePack(pack);pack=null;
+    }
+    if(!pack&&!pending&&desired&&performance.now()>=retryAt){
+      load(desired,point).catch(e=>{
+        stats.regionError=String(e);retryAt=performance.now()+20000;
+        console.warn('[world] regional package unavailable',desired,e);
+      });
+    }
+    if(pack){
+      frame(pack,utm,position,camera);
+      toggle(match.d<(active?6500:3500)?pack:null);
+      if(camera){
+        pack.terrain.update(dt,pack.cam);
+        for(const layer of pack.layers)layer.update(dt,pack.cam);
+      }
+    }
+    if(!active||match.d>-3500)original.update(dt,camera||{position});
+    else base.updateSigns(position);
+    if(!pack)country(point);
+  }
+  const obstacle={
+    heightAt(x,z){if(!active)return -Infinity; const p=sample(x,z);return active.queries.getObstacleHeight(p.x,p.z);},
+    spanAt(x,z,out){
+      if(!active){out.bottom=out.top=-Infinity;return out;}
+      const p=sample(x,z);return active.queries.getObstacleSpan(p.x,p.z,out);
+    },
+    hitTest(x,y,z,r){
+      if(!active)return null;
+      const p=sample(x,z);return active.queries.hitTest(p.x,y,p.z,r);
+    },
+  };
+  const initial=geo(focus);
+  const ready=(async()=>{
+    if(edgeDistance(initial,turkey)<60000&&!select(initial)){
+      const tr=await map.regions.read('tr');
+      districts=tr.runways.airports.map(a=>({...tr.grid.point(a.center.x,a.center.z),radius:30000}));
+    }
+    const match=select(initial);
+    if(!match||match.d>3500)return;
+    desired=match.id;
+    await load(desired,initial);
+    if(!stopped&&pack)tick(focus,0,null);
+  })();
+  const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
+  return Object.assign(base,{
+    ready,obstacle,
+    update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
+    setQuality(q){pack?.setQuality(q);},
+    getHeight(x,z){
+      if(!near(x,z))return original.getHeight(x,z);
+      const p=sample(x,z);return active.terrain.getHeight(p.x,p.z);
+    },
+    levelAt(x,z){
+      if(!near(x,z))return original.levelAt(x,z);
+      const p=sample(x,z);return active.terrain.levelAt?.(p.x,p.z)??2;
+    },
+    isWater(x,z){
+      if(!near(x,z))return original.isWater(x,z);
+      const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
+    },
+    dispose(){stopped=true;toggle(null);releasePack(pack);pack=null;original.dispose();},
+  });
+}

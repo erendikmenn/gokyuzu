@@ -7,12 +7,9 @@ import { metres } from './precision.js';
 // Four-kilometre north-up RGBA overlays. z is a stable lookup index,
 // separate from UTM coordinates used by the two coastal surveys.
 export const cities = [
-  { id:'city-ist', lat:41.016, lon:28.972 },
   { id:'city-ank', lat:39.925, lon:32.849 },
   { id:'city-izm', lat:38.430, lon:27.143 },
   { id:'city-antalya', lat:36.88657, lon:30.70302 },
-  { id:'city-bogaz', lat:41.045, lon:29.035 },
-  { id:'city-kadikoy', lat:40.992, lon:29.029 },
   { id:'city-bursa', lat:40.18257, lon:29.0675 },
   { id:'city-bodrum', lat:37.0344, lon:27.43065 },
   { id:'city-eskisehir', lat:39.77439, lon:30.51912 },
@@ -31,7 +28,6 @@ const photos = [
   paris,
   ...cities,
   { id:'aletsch', lat:46.538, lon:8.126, x:-3, z:0 },
-  { id:'ksfo', lat:37.619, lon:-122.375, x:-1, z:0 },
   { id:'lszh', lat:47.458, lon:8.549, x:-2, z:0 },
 ];
 const turkey = createUtm('EPSG:32635');

@@ -380,6 +380,28 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const x = (Math.min(...ends.map(e => e.x)) + Math.max(...ends.map(e => e.x))) / 2;
   const z = (Math.min(...ends.map(e => e.z)) + Math.max(...ends.map(e => e.z))) / 2;
   let radius = 0, grain;
+  if (field?.regional) {
+    // Keep gameplay guidance, but never create a second apron, synthetic
+    // terminal, runway surface or lighting on top of a surveyed field.
+    const gate=worldGate(airport,utm);
+    for (const e of ends) radius=Math.max(radius,Math.hypot(e.x-x,e.z-z)+500);
+    const marker=new THREE.Group();
+    marker.name='regional-guidance-'+icao;
+    marker.position.set(gate?.x??x,elevation,gate?.z??z);
+    object.add(marker);
+    const show=gate&&installGateSign(marker,gate,true);
+    return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,
+      excludes:()=>false, install(){},dispose(){},
+      update(p,height){
+        if(!gate)return;
+        show(p);
+        if(height && Math.hypot(p.x-gate.x,p.z-gate.z)<4000){
+          marker.position.y=height(gate.x,gate.z)+.16;
+          gate.elevation=marker.position.y-.16;
+        }
+      },
+    };
+  }
   const strips = [], corridors = runways.map(corridor);
   const inStrip = (u, v, margin) => corridors.some(test => test(u, v, margin));
   for (const { width, ends } of runways) {

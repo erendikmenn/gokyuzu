@@ -27,7 +27,7 @@ import { decodePicture } from '../core/bitmap.js';
 import { loadCode } from '../core/load-code.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
-let BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
+const DEFAULT_BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
 const Q = 64, NV = 65, NS = 67;          // quads, vertices per edge, samples per edge (1 border)
 const PERIM = 4 * Q;
 const VERT_COUNT = NV * NV + PERIM;
@@ -58,8 +58,8 @@ async function loadTexture(url) {
 }
 
 /** Compact index (tools/geo/terrain_pinpack.py, tools/geo/tr/treeindex.py) -> the tree (terrain-tree.js). */
-const loadIndexBin = async () => parseTree(await loadDeflated(BASE + 'index.bin'));
-async function loadIndexJson() { const { nodes, ...header } = await assetData(BASE + 'index.json', 'json'); return treeFromRecords(header, nodes); }
+const loadIndexBin = async (BASE) => parseTree(await loadDeflated(BASE + 'index.bin'));
+async function loadIndexJson(BASE) { const { nodes, ...header } = await assetData(BASE + 'index.json', 'json'); return treeFromRecords(header, nodes); }
 
 function flatPlaceholder({ region }) {
   const b = region.local;
@@ -102,11 +102,11 @@ export async function createTerrain(ctx) {
   const q = new URLSearchParams(location.search);
   const other = ctx.map && ctx.map.id !== 'sf';   // another map (src/maps/index.js): its own terrain directory
   const encoderP = textureEncoder(renderer, ctx.quality);   // (compiles while the index loads)
-  if (ctx.map) BASE = new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href;
+  const BASE = ctx.map ? new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href : DEFAULT_BASE;
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
   let tree;
   try {
-    tree = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(); });
+    tree = await loadIndexBin(BASE).catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(BASE); });
   } catch (e) {
     if (isNetworkError(e)) throw e;   // connection lost: the game shows its connection error screen (not a flat world)
     if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await loadCode(() => import('./terrain-placeholder.js'))).seaPlaceholder(ctx); }
@@ -236,7 +236,8 @@ export async function createTerrain(ctx) {
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
   const encoder = await encoderP;
   if (encoder && (index.depthInset || index.depthInsets || /uDepthTex.*\.b\b/.test(terrainMaterialState.ocean || ''))) shared.uDepthB = { value: depthTex };   // (as flat as the depth until it is there)
-  if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
+  if (ctx.regionView) shared.uRegionView = ctx.regionView;
+  else if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
   // Optional local shore inside an unused margin of the *same* depth atlas.
   // Pixel-centre offsets stay aligned when the phone texture is downsampled.
   // A country has several (index.depthInsets): the one nearest the camera is on. Its atlas also packs the whole-map view

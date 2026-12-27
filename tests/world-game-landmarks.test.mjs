@@ -14,6 +14,8 @@ const sites=landmarkSites.map(site=>{
   const [x,n]=utm.fwd(site.lon,site.lat);
   return {...site,x,z:-n};
 });
+for(const id of ['galata-tower','galata-bridge','suleymaniye','ayasofya','bosphorus','golden-gate','transamerica'])
+  assert.ok(!sites.some(p=>p.id===id),id+' belongs to its original package');
 assert.equal(group.children.length,0);
 assert.equal(new Set(sites.map(p=>p.id)).size,sites.length);
 for(const p of sites) {
@@ -31,15 +33,6 @@ for(const p of sites) {
   g.computeBoundingBox();
   if(p.id==='eiffel') assert.equal(g.boundingBox.max.y,330);
   if(p.id==='liberty') assert.equal(g.boundingBox.max.y,93);
-  if(p.id==='golden-gate') {
-    assert.equal(p.span,1280);
-    assert.equal(p.sideSpan,343);
-    const bearing=p.bearing*Math.PI/180, pos=g.attributes.position;
-    for(let i=0;i<pos.count;i++) if(pos.getY(i)<0) {
-      const along=Math.abs(pos.getX(i)*Math.sin(bearing)-pos.getZ(i)*Math.cos(bearing));
-      assert.ok(along<=656 || along>=961,'no intermediate pier in suspended side spans');
-    }
-  }
   if(p.id==='sydney-harbour') {
     assert.equal(p.span,503);
     for(const [lon,lat] of [[151.211888,-33.849940],[151.212285,-33.850114],

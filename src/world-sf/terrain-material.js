@@ -444,6 +444,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   const m = groundPass(new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff }));
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
+  if (shared.uRegionView) m.defines.WORLD_REGION = 1;
   if (shared.uShoreBox) m.defines.SF_SHORE_INSET = 1;
   const local = !!shared.uExpOv0 && !shared.uExpOv1;
   if (local) m.defines.SF_LOCAL_GROUND = 1;
@@ -515,6 +516,16 @@ export function createTerrainMaterial(shared, tile, batch = null) {
     alpine?.worldSurvey?.patch(sh);
     alpine?.lagoon?.patch(sh);
     if (shared.uSfAnchor) farGround(sh, !!batch);
+    // Regional imagery, coast distances and night maps are all in local
+    // metres. mvPosition has already cancelled the long-route translation
+    // in double precision. Recover the local point before sampling them.
+    if (shared.uRegionView) {
+      sh.vertexShader = 'uniform mat4 uRegionView;\n' +
+        sh.vertexShader.replace(/vSfWorld = [^;]+;/, 'vSfWorld = (uRegionView * mvPosition).xyz;');
+      sh.fragmentShader = 'uniform mat4 uRegionView;\n' + sh.fragmentShader
+        .replaceAll('cameraPosition - vSfWorld', 'uRegionView[3].xyz - vSfWorld')
+        .replaceAll('vSfWorld - cameraPosition', 'vSfWorld - uRegionView[3].xyz');
+    }
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)

@@ -149,7 +149,7 @@ export async function createCity(ctx, options = {}) {
   group.name = 'city';
   const buildings = new THREE.Group();
   buildings.name = 'city_buildings';
-  buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
+  buildings.matrixWorldAutoUpdate = !!ctx.regionView;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
   const farBatch = createFarBatch();
   let shadowBatch;   // (undefined until the first casting L0 tile: shadowRoom)

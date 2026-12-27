@@ -606,7 +606,7 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   s = 0;
   const t = ctx.terrain;
   if (t) {
-    _v.set(ax, 0, az).applyMatrix4(group.matrixWorld);
+    _v.set(ax, 0, az).applyMatrix4(ctx.regionView ? group.matrix : group.matrixWorld);
     const h = t.getHeight(_v.x, _v.z);
     const water = t.isWater ? t.isWater(_v.x, _v.z) : false;
     if (Number.isFinite(h) && !water) s = THREE.MathUtils.clamp(h - g, -40, 40) - group.position.y;
@@ -674,6 +674,8 @@ class Landmark {
     this.sink = sink;
     this.qs = qs;                 // shared quality state { lodScale, shadows }
     this.group = new StandingGroup();
+    // Fixed within its survey, but its parent follows the World flight.
+    if (ctx.regionView) this.group.updateMatrixWorld = THREE.Group.prototype.updateMatrixWorld;
     this.group.name = `landmark_${def.id}`;
     this.inst = def.instances || null;
     this.group.rotation.y = -def.heading;
@@ -711,11 +713,11 @@ class Landmark {
     this.baseY = this.def.instances && def.base === 'terrain' ? 0 : placementY(def, ctx.terrain);
     this.group.position.set(def.origin.x, this.baseY, def.origin.z);
     this.group.settle();
-    this.inv = this.group.matrixWorld.clone().invert();
+    this.inv = (ctx.regionView ? this.group.matrix : this.group.matrixWorld).clone().invert();
     if (def.instances && def.base === 'terrain' && ctx.terrain) {
       // every copy sits on the ground under it
       this.inst = def.instances.map((p) => {
-        _v.set(p[0], 0, p[2]).applyMatrix4(this.group.matrixWorld);
+        _v.set(p[0], 0, p[2]).applyMatrix4(ctx.regionView ? this.group.matrix : this.group.matrixWorld);
         const g = ctx.terrain.getHeight(_v.x, _v.z);
         return [p[0], (Number.isFinite(g) ? Math.max(g, def.minY ?? -Infinity) : 0) + (p[1] || 0), p[2], p[3] || 0, p[4] || 1];
       });
@@ -989,7 +991,7 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' && !switchedOff('middle', detectDevice()) ? createPictures() : null;
+  const joins = !ctx.regionView && FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' && !switchedOff('middle', detectDevice()) ? createPictures() : null;
   const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
     vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)
@@ -1021,7 +1023,7 @@ export async function createLandmarks(ctx) {
       for (const inst of copies) {
         const tm = new THREE.Matrix4().compose(new THREE.Vector3(inst[0], inst[1] || 0, inst[2]),
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), inst[3] || 0), new THREE.Vector3().setScalar(inst[4] || 1));
-        const world = group.matrixWorld.clone().multiply(tm);
+        const world = (ctx.regionView ? group.matrix : group.matrixWorld).clone().multiply(tm);
         const yawI = yawW + (inst[3] || 0);
         const sc = inst[4] || 1;
         if (!it.anchorCache) it.anchorCache = new Map();

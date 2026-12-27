@@ -148,9 +148,18 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (lights && renderer?.extensions?.has('KHR_parallel_shader_compile')) Promise.all([lights, environmentP, prewarmP]).then(() => { lit = true; link(); }, () => {});
   const environment = await environmentP;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
-  const terrain = world
+  let terrain = world
     ? (await loadCode(() => import('../maps/world/game-terrain.js'))).createGameTerrain(ctx)
     : await createTerrain(ctx);
+  if (world && map.regions) {
+    const [{ streamRegions }, { MAPS }] = await Promise.all([
+      loadCode(() => import('../maps/world/region-stream.js')),
+      loadCode(() => import('../maps/index.js')),
+    ]);
+    terrain = streamRegions(ctx, terrain, MAPS, {
+      terrain: createTerrain, layers: [createAirports, createCity, createLandmarks],
+    });
+  }
   scene.add(terrain.object);
   ctx.terrain = terrain;
   link();
@@ -196,7 +205,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const parts = [['Arazi', terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];
   let readyN = 0;
   onProgress(0.6, 'Detaylar yükleniyor');
-  await Promise.all(parts.map(([, p]) => Promise.resolve(p).catch((e) => { if (isNetworkError(e)) throw e; console.error(e); }).then(() => {
+  await Promise.all(parts.map(([, p]) => Promise.resolve(p).catch((e) => { if (isNetworkError(e) || world) throw e; console.error(e); }).then(() => {
     onProgress(0.6 + 0.35 * ++readyN / parts.length, 'Detaylar yükleniyor');
   })));
   if (prewarmP) await prewarmP;
@@ -217,7 +226,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(part === environment || part === terrain ? q : c); } catch (e) { console.error('[world] setQuality', e); } }
     },
     // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
-    ...composeQueries(terrain, layers, runways),
+    ...composeQueries(terrain, terrain.obstacle ? [terrain.obstacle] : layers, runways),
     /** The first playable frame is on screen (main.js, after the loading screen): post-start streaming may begin, at once
      *  or `delayS` seconds later (main.js: WebKit phones / tablets, see there). */
     setPlayable(delayS = 0) { if (delayS > 0) ctx.playableAt = performance.now() + delayS * 1000; else ctx.playable = true; },
