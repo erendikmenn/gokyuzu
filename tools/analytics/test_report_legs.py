@@ -7,6 +7,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 sys.modules.setdefault('boto3', types.ModuleType('boto3'))
@@ -27,10 +28,14 @@ def line(n, st, seconds=0, ip='192.0.2.1', ua='Chrome', status='204', **fields):
     return f'{at:%Y-%m-%d\t%H:%M:%S}\t{ip}\t{ua}\t{status}\t/_e\t{urlencode(q)}'
 
 
+def write_logs(folder, lines):
+    with gzip.open(Path(folder) / 'synthetic.gz', 'wt') as f:
+        f.write('#Fields: ' + FIELDS + '\n' + '\n'.join(lines) + '\n')
+
+
 def load(lines, since=None):
     with tempfile.TemporaryDirectory() as tmp:
-        with gzip.open(Path(tmp) / 'synthetic.gz', 'wt') as f:
-            f.write('#Fields: ' + FIELDS + '\n' + '\n'.join(lines) + '\n')
+        write_logs(tmp, lines)
         return R.load(Path(tmp), since or START - dt.timedelta(days=2), key_salt='synthetic', mine={'192.0.2.2'})
 
 
@@ -129,6 +134,40 @@ class LegTests(unittest.TestCase):
             self.assertEqual(sum(row[col] for row in t[name]), n)
         self.assertEqual(t['leg_summary'][0][:3], [n, n, n])
         self.assertLess(len(json.dumps(t)), 16000)
+
+    def test_opt_in_local_export_only(self):
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return NOW.astimezone(tz)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            output = folder / 'flights.jsonl'
+            lines = example() + [line(7, 'save', 91, leg=77, name='secret', player='private', lat=34.1, lon=11.2),
+                                 line(8, 'resume', 92, leg=77), line(9, 'seek', 93, leg=77),
+                                 line(10, 'end', leg=87, ip='192.0.2.2'), line(11, 'start', t='fly')]
+            write_logs(folder, lines + lines)
+            # No sync, profile, salt, geolocation or legacy report is needed, even with mixed logs.
+            with patch.object(R.dt, 'datetime', Clock), patch.object(R, 'own_ips', return_value={'192.0.2.2'}), \
+                    patch.object(R, 'sync', side_effect=AssertionError), patch.object(R, 'salt', side_effect=AssertionError), \
+                    patch.object(R.deploy_config, 'profile', side_effect=AssertionError), \
+                    patch.object(sys, 'argv', ['report.py', '--logs', tmp, '--legs-jsonl', str(output)]):
+                R.main()
+            self.assertEqual(output.stat().st_mode & 0o077, 0)
+            raw = output.read_text()
+            rows = list(map(json.loads, raw.splitlines()))
+            self.assertEqual([row['index'] for row in rows], [1, 2])
+            self.assertEqual(rows[0]['km'], 12.3)
+            self.assertEqual(rows[0]['rates'], {'4': 1})
+            self.assertEqual(rows[1]['events'], {'save': 1, 'resume': 1, 'seek': 1})
+            for row in rows:
+                self.assertFalse({'at', 's', 'n', 'sid', 'vid', 'leg', 'name', 'lat', 'lon', 'player'} & row.keys())
+            for private in ('private', 'secret', '192.0.2.', 'Chrome', '2026-', '34.1', '11.2'):
+                self.assertNotIn(private, raw)
+            with self.assertRaises(FileExistsError):
+                R.write_legs_jsonl([], output)
+            self.assertEqual(output.read_text(), raw)
 
 
 if __name__ == '__main__':

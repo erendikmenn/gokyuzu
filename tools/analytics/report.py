@@ -31,6 +31,7 @@ src/core/telemetry.js), by cohort day and device. --field KEY lists the values o
 --json PATH (- = stdout) writes the dashboard snapshot instead (the owner's private dashboard, ingest contract v1: cards and the
 tables Günlük / Haftalık / Toplam / Saatlik, the same definitions as above); --state PATH keeps a per-day history next
 to it so days older than the logs still count (the hourly feed in AWS keeps its own, infra/stats-feed/README.md).
+--legs-jsonl PATH writes only anonymous flight segments to a new local file from already available logs.
 """
 import argparse
 import bisect
@@ -39,6 +40,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import os
 import re
 import secrets
 import statistics
@@ -1732,12 +1734,13 @@ def leg_tables(records):
     return tables
 
 
-def load(folder, since, target='production', key_salt=None, mine=None, geo=None):
+def load(folder, since, target='production', key_salt=None, mine=None, geo=None, legs_only=False):
     """Read the access logs in `folder` from `since` (UTC) on into the structures every report works from (the text
     report, --hourly, --field, --json and the stats feed infra/stats-feed/). key_salt / mine default to the local files
     (analytics_salt, staging_ips); without `geo` countries are '?'. Bots are skipped, own IPs are "sen", headless test
     browsers "test"; raw IPs and user agents are not kept."""
-    key_salt = salt() if key_salt is None else key_salt
+    if key_salt is None and not legs_only:
+        key_salt = salt()
     mine = own_ips() if mine is None else mine
     beacons = defaultdict(list)          # sid -> [(at, event dict, visitor)]
     leg_pages = defaultdict(dict)        # transient only: page -> n -> (earliest receipt, validated observation)
@@ -1761,6 +1764,8 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             continue
         status = row.get('sc-status', '0')
         uri = row.get('cs-uri-stem', '')
+        if legs_only and uri != '/_e':
+            continue
         # behind the Cloudflare proxy c-ip is a Cloudflare address; the player is the first X-Forwarded-For entry
         xff = unquote(row.get('x-forwarded-for', '-'))
         ip = xff.split(',')[0].strip() if xff not in ('-', '') else row.get('c-ip', '')
@@ -1791,6 +1796,8 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
                         page, n = leg_pages[q['s']], event['n']
                         if n not in page or row['at'] < page[n][0]:
                             page[n] = (row['at'], event)
+                continue
+            if legs_only:
                 continue
         vid = hashlib.sha256(f'{key_salt}|{ip}|{ua}'.encode()).hexdigest()[:6]
         browser, system = client(ua)
@@ -3459,6 +3466,16 @@ def write_json(payload, path):
           f"{len(payload['tables'])} tablo · {len(text.encode()) / 1024:.0f} KB", file=sys.stderr)
 
 
+def write_legs_jsonl(legs, path):
+    """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
+    fields = ('mp', 'ac', 'src', 'dst', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
+              'events', 'rates', 'mission', 'service')
+    with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
+        for index, f in enumerate(legs, 1):
+            row = {'index': index, **{k: f[k] for k in fields if k in f}, 'km': f['km10'] / 10}
+            out.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('target', nargs='?', default='production', choices=['production', 'staging'])
@@ -3475,12 +3492,23 @@ def main():
                     '(- = stdout) instead of the text report')
     ap.add_argument('--state', type=Path, metavar='PATH', help='--json: per-day history (.json.gz) to merge with and update, '
                     'so days older than the logs keep counting (the stats feed keeps its own copy in S3)')
+    ap.add_argument('--legs-jsonl', type=Path, metavar='PATH',
+                    help='write anonymous flight segments to a new local file and stop (implies --no-sync)')
     a = ap.parse_args()
 
-    profile = deploy_config.profile('AWS_PROFILE_ANALYTICS')
     folder = a.logs or ROOT / 'data' / 'analytics' / a.target
+    if a.legs_jsonl:
+        if str(a.legs_jsonl) == '-' or a.json or a.state or a.hourly or a.field or a.compare:
+            ap.error('--legs-jsonl requires a local file and a separate run from other reports')
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days)
+        d = load(folder, since, a.target, legs_only=True)
+        try:
+            write_legs_jsonl(d.legs, a.legs_jsonl)
+        except OSError as exc:
+            ap.error(str(exc))
+        return
     if not a.no_sync and not a.logs:
-        folder, new = sync(a.target, profile)
+        folder, new = sync(a.target, deploy_config.profile('AWS_PROFILE_ANALYTICS'))
         print(f'{new} yeni kayıt dosyası indirildi.', file=sys.stderr)
     now = dt.datetime.now(dt.timezone.utc)
     since = now - dt.timedelta(days=a.days)
