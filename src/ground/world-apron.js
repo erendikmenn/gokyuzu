@@ -1,4 +1,5 @@
 import { atStand } from './stands.js';
+import { serviceLayout } from './ramp-traffic.js';
 
 // Adapt the world field's centre stop and surveyed ground to the existing
 // nose-wheel allocator. Share mapped triangles with the taxi diagram.
@@ -42,7 +43,8 @@ export function worldApron(field,airport,group,spec) {
   // Mark the assigned lead-in and pushback lane, including unclassified ramp
   // pavement. The live wheel, water and swept-body checks still apply.
   children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
-  const door=atStand({...gate,h},nose+(spec.id==='a350'?1.24:-.6),-spec.fuselageRadius-.2);
+  const [forward,right]=serviceLayout(spec.id).door;
+  const door=atStand({...gate,h},nose+forward,right);
   // A gate number alone is never a physical bridge. Both the mounted GLB
   // and the streamed terminal can arrive or be evicted after this call.
   const currentCab=()=>field.regional ? gate.regionalCab : field.cab;
