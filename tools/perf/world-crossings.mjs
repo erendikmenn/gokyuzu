@@ -14,10 +14,13 @@ for (const profile of ['high','low']) {
     page.on('console', m=>{if(m.type()==='error') errors.push(m.text().slice(0,145));});
     await page.goto(root+'?probe=1&view=terrain&route=lagoon');
     await page.waitForSelector('canvas[data-stats]');
+    await page.addStyleTag({content:'section canvas[data-stats]{width:1920px!important;height:1080px!important}'});
+    await page.evaluate(()=>dispatchEvent(new Event('resize')));
     const adapter = await page.evaluate(()=>{
       const c=document.querySelector('canvas[data-stats]'),gl=c.getContext('webgl2');
       return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),c.width,c.height];
     });
+    assert.deepEqual(adapter.slice(1),[1920,1080]);
     console.log(JSON.stringify({profile,adapter}));
     for(const [route,rate,ms] of [['lagoon',1,13500],['lagoon',4,16500],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
       await page.selectOption('#route',route);
