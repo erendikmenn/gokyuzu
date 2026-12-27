@@ -1,9 +1,10 @@
 """Six window reveals, overhead liner, crew stations and side consoles."""
 from math import cos, sin, pi
+from random import Random
 from mathutils import Vector as V
 import paint
 from mesh import BLACK, GREY, WHITE, STEEL, SIDES, angles, steps
-from deck_kit import Panel, PANEL, KEY, BEZEL, RUBBER, TRIM, PAD, EDGE, loft
+from deck_kit import Panel, PANEL, KEY, BEZEL, RUBBER, TRIM, PAD, EDGE, loft, tint
 
 LINER = '798691'
 # Floor and header corners along the front, quarter and opening side window.
@@ -91,7 +92,7 @@ def surround(shell):
     for y in (.205, -.127):
         for x in (-.029, .029):
             post.screw(x, y, .055)
-    shell.box((0, 5.512, 4.49), (3.44, .057, 2.63), KEY)
+    shell.box((0, 5.512, 4.49), (3.44, .057, 2.63), RUBBER)
     shell.box((0, 6.53, 5.69), (3.47, 2.16, .19), PANEL)
     shell.box((0, 6.054, 3.471), (2.83, .94, .39), KEY)
 
@@ -107,7 +108,7 @@ def sidewall(m, shell, d, tag):
     shell.colors[-len(rows)*len(section):] = [KEY, LINER, TRIM, EDGE, KEY, BLACK, RUBBER,
                                               PANEL, EDGE, TRIM, PANEL, KEY, BEZEL, LINER]*len(rows)
     console = Panel(shell, (d*1.112, 6.211, 4.389), pi/2)
-    console.plate(0, -.148, -.022, .444, 1.181, .593, PANEL, .087, .024, 5)
+    console.plate(0, -.148, -.022, .444, 1.181, .593, KEY, .087, .024, 5)
     console.plate(0, .057, 0, .432, .612, .059, KEY, .045, .014, 4)
     console.plate(d*.085, -.453, -.012, .2, .378, .026, KEY, .034, .009)
     console.plate(d*.085, -.418, -.01, .158, .223, .012, RUBBER, .018)
@@ -165,9 +166,47 @@ def sidewall(m, shell, d, tag):
     stick.tube((x-d*.011, 6.355, z-.043), (x-d*.011, 6.384, z-.067), .011, STEEL)
 
 
+def upholstery(p, d):
+    # A dished pan, two stitched channels and a rolled front edge. Weave follows
+    # the same surface so its short threads never float above the bolsters.
+    rng = Random(350+d)
+
+    def cloth(u, v, lift=0):
+        seam = max(0, 1-abs(abs(u)-.65)*30)
+        h = .064+.019*u**4-.007*seam-.012*v**8
+        h += .002*sin(17*u+3*v)*v**4+.001*cos(21*v+u)*u**4
+        return p.pt(.225*u*(1-.075*v**8), .24*v, h+lift)
+
+    us = [-1, -.94, -.83, -.7, -.65, -.6, -.48, -.25, 0, .25, .48, .6, .65, .7, .83, .94, 1]
+    vs = steps(-1, 1, 20)
+    p.part.patch([[cloth(u, v) for v in vs] for u in us], PANEL)
+    colors = [tint('516176', rng.choice((.83, .94, 1, 1.09)) if abs(u) != .65 else .57)
+              for u in us for v in vs]
+    p.part.colors[-len(colors):] = colors
+    rim = ([cloth(u, 1) for u in us[:-1]] + [cloth(1, v) for v in vs[:0:-1]] +
+           [cloth(u, -1) for u in us[:0:-1]] + [cloth(-1, v) for v in vs[:-1]])
+    rows = []
+    for scale, depth in [(1.012, .015), (1.032, .043), (1.028, .051)]:
+        rows.append([p.center+(pt-p.center).project(p.u)*scale+(pt-p.center).project(p.v)*scale+p.n*depth
+                     for pt in rim])
+    loft(p.part, rows+[rim], [BEZEL, '394458', '566577', '46576b'], caps=False, smooth=True)
+    for _ in range(440):
+        u, v = rng.uniform(-.97, .97), rng.uniform(-.97, .97)
+        if abs(abs(u)-.65) < .065:
+            continue
+        thread = rng.choice(('273443', '929a9e', '778da6', '34445b', 'acada7'))
+        p.part.patch([[cloth(u+i*.005+j*.004, v+j*.011, .0012)
+                       for j in (-1, 1)] for i in (-1, 1)], thread)
+    for side in (-1, 1):
+        for v in steps(-.93, .93, 24):
+            p.part.patch([[cloth(side*.59+i*.003, v+j*.018, .001)
+                           for j in (-1, 1)] for i in (-1, 1)], '9ca5ac')
+
+
 def crew(shell, d):
     x = d*.582
     # Pedal adjustment well, hanging arms, machined toe brakes, heel slides.
+    start = len(shell.verts)
     well = Panel(shell, (x, 5.942, 3.771), .2)
     well.plate(0, 0, 0, .641, .642, .185, KEY, .065, .028, 5)
     well.plate(0, 0, .009, .508, .508, .027, BEZEL, .058, .014, 4)
@@ -175,14 +214,19 @@ def crew(shell, d):
     well.label(0, .19, .054, 'PEDALS', .008)
     well.knob(0, .128, .054, .018, .64, False)
     floor = Panel(shell, (x, 5.548, 4.2), pi/2)
-    floor.plate(0, 0, .004, .54, .85, .018, PAD, .027)
+    floor.plate(0, 0, .004, .578, .85, .018, RUBBER, .027)
+    # A deep return under the sliding table shields the pedal hangers.
+    well.plate(0, .226, .201, .508, .072, .21, PAD, .024, .009)
+    well.plate(0, .202, .204, .491, .013, .019, RUBBER)
+    for j in range(-8, 9):
+        well.line(.025*j, .235, .202, .015, .006, RUBBER)
     for side in (-1, 1):
         k = x+side*.128
         shell.tube((k, 6.169, 3.83), (k, 5.82, 4.002), .023, PAD)
         shell.tube((k-.093, 5.83, 4.024), (k+.093, 5.83, 4.024), .018, STEEL)
         pedal = Panel(shell, (k, 5.866, 4.054), .44)
         pedal.plate(0, 0, 0, .167, .268, .047, KEY, .029, .009)
-        pedal.plate(0, .012, .006, .154, .229, .016, STEEL, .026, .005)
+        pedal.plate(0, .012, .006, .154, .229, .016, EDGE, .026, .005)
         for row in range(3):
             for col in (-1, 1):
                 pedal.plate(.033*col, .092-row*.04, .008, .053, .03, .006, BEZEL, .011)
@@ -191,12 +235,18 @@ def crew(shell, d):
         pedal.plate(0, -.113, .023, .167, .029, .026, TRIM, .009)
         floor.plate(side*.128, .071, .012, .184, .53, .011, KEY, .021)
         for i in range(-2, 3):
-            floor.line(side*.128+i*.03, .071, .013, .015, .435, PANEL)
+            floor.line(side*.128+i*.03, .071, .013, .006, .435, PANEL)
+    # Bake the falloff below the knee rail into these parts only.
+    for i in range(start, len(shell.verts)):
+        _, y, z = shell.verts[i]
+        light = min(.72, max(.32, .44+(y-5.85)*.41+(z-4)*.38))
+        shell.colors[i] = tint(shell.colors[i], round(light*32)/32)
     # Bolsters wrap around the seat pan and end below the shoulder harness.
     seat = Panel(shell, (x, 6.039, 4.796), pi/2)
     seat.plate(0, 0, 0, .54, .548, .335, KEY, .091, .028, 5)
-    seat.plate(0, 0, .057, .488, .524, .125, '46576b', .066, .026, 5)
-    back = Panel(shell, (x, 6.472, 5.042), -.113)
+    seat.plate(0, 0, .051, .488, .524, .125, '364556', .066, .026, 5)
+    upholstery(seat, d)
+    back = Panel(shell, (x, 6.472, 5.042), .113, pi)
     back.plate(0, 0, 0, .545, .846, .153, KEY, .097, .027, 5)
     back.plate(0, 0, .074, .439, .776, .097, PANEL, .082, .043, 5)
     back.plate(0, .484, .061, .376, .271, .161, PAD, .071, .021, 5)
@@ -204,4 +254,8 @@ def crew(shell, d):
     for side in (-1, 1):
         back.plate(.192*side, .061, .089, .073, .517, .081, KEY, .029, .014)
         back.plate(.192*side, -.126, .097, .079, .079, .013, STEEL, .012)
-        seat.plate(.268*side, -.06, .153, .083, .391, .081, PAD, .039, .016, 5)
+        seat.plate(.268*side, -.06, .132, .067, .376, .094, BEZEL, .03, .012, 4)
+        seat.plate(.268*side, -.06, .159, .083, .391, .033, PAD, .039, .013, 5)
+        seat.line(.268*side, .106, .16, .044, .0018, KEY)
+        for j in range(4):
+            seat.line(.268*side, .081-j*.008, .16, .046, .002, BEZEL)
