@@ -393,8 +393,8 @@ function worldTrade({box,beam,face,tower,rect,night}) {
   tower(0,540,0,1.1,1.3,1.1,red);
 }
 
-function liberty({box,beam,tower,night,face}) {
-  const stone=0xb99f81, patina=0x66ab96, fold=0x417e6e;
+function liberty({box,beam,tower,night,face,skin}) {
+  const stone=0xb99f81, patina=0x81c5b0, fold=0x559684;
   // Eleven-point Fort Wood perimeter, with the pedestal rising from the centre.
   const star=(i,h)=>{
     const r=(i%2?23:31)+(h<0?2:0);
@@ -412,35 +412,69 @@ function liberty({box,beam,tower,night,face}) {
     box(s*10.5,25,i*3.7,1.8,9,2,shadow);
   }
   for (const y of [17,37,41]) box(0,y,0,24,2,24,stone);
-  box(0,43,0,18,5,18,shadow);
-  tower(0,48,0,8.4,21,4.2,patina);
-  tower(0,67,0,4.4,7,5.7,patina);
-  for(let i=0;i<13;i++) {
-    const a=i*TAU/13;
-    beam([8*Math.sin(a),49,8*Math.cos(a)],[4.3*Math.sin(a+.35),70,4.3*Math.cos(a+.35)],.62,fold);
+  for(const side of sides) for(let k=-3;k<=3;k++) {
+    box(k*2.8,38,side*9.4,1.2,4,1.8,limestone);
+    box(side*9.4,38,k*2.8,1.8,4,1.2,limestone);
   }
-  tower(0,73.7,0,2.1,3,1.6,fold);
-  tower(0,75.2,0,1.55,2.8,2.5,patina);
-  tower(0,78,0,2.5,1.55,2.7,patina);
-  box(0,76.6,2.06,.7,1.5,.52,patina);
-  for (const side of sides) box(side*.95,77.6,2.13,.85,.27,.42,fold);
-  for (let j=0;j<3;j++) {
-    beam([4.4,73-j,3.1],[-4.3,68-j,3.6],.35,fold);
-    beam([-4.3,68-j,3.6],[-1.7,50,7.55],.45,patina);
+  box(0,43,0,19,3,19,stone,16,16);
+  box(0,46,0,16,2,16,shadow);
+  // Wind-folded robe. Twist the fluted sections towards the weight-bearing
+  // leg and give the waist, shoulder and hem distinct elliptical profiles.
+  let prev;
+  for(const [x,y,z,w,d,turn] of [[0,48,0,6.9,5.4,0],[-.7,51,0,6.4,5.1,.08],
+    [-.9,59,.2,5.2,4,.21],[-.5,64,.2,4.5,3.5,.44],[0,67,0,4.1,3.5,.5],
+    [0,71,.3,5.2,3.5,.68],[0,73,0,5,2.9,.8],[0,74,0,2,1.7,.9]]) {
+    const ring=Array.from({length:36},(_,i)=>{
+      const a=i*TAU/36+turn, r=i%2?1.04:.93;
+      return [x+r*w*Math.sin(a),y,z+r*d*Math.cos(a)];
+    });
+    if(prev) skin(prev,ring,patina,false);
+    prev=ring;
   }
-  tower(0,79,0,3.6,1.7,2.9,fold);
+  for(let k=0;k<6;k++) {
+    const line=[[4.1,73.5-k*.65,1.9],[2.3,72-k*.77,3.6],[0,70-k*.83,3.93],
+      [-2.1,69-k,3.2],[-4.35,68-k*1.12,1.85],[-5.6,60-k*1.75,.6]];
+    for(let i=1;i<line.length;i++) beam(line[i-1],line[i],.37,k%2?fold:patina);
+  }
+  tower(0,73,0,1.65,3.8,1.4,fold);
+  tower(0,75,.36,1.45,2.2,2.17,patina);
+  tower(0,77.2,.36,2.17,2.5,2.06,patina);
+  tower(0,75.7,-.55,2.3,4,2.51,fold);
+  box(0,76.65,2.46,.69,1.15,.72,patina,.42,.33);
+  for(const side of sides) {
+    beam([side*.3,77.92,2.55],[side*1.36,77.85,2.13],.2,fold);
+    beam([side*2,79,1],[side*2.22,74.1,1.75],.51,patina);
+  }
+  tower(0,79,0,2.86,1.4,2.3,patina,24);
+  tower(0,80.4,0,2.3,.7,.6,fold,24);
+  for(let i=0;i<24;i++) {
+    const t=TAU*i/24;
+    beam([2.84*Math.sin(t),79,2.84*Math.cos(t)],[2.5*Math.sin(t),80,2.5*Math.cos(t)],.19,fold);
+  }
   for(let i=-3;i<=3;i++) {
-    const a=i*.54;
-    beam([2*Math.sin(a),80,2*Math.cos(a)],[5.6*Math.sin(a),82,5.6*Math.cos(a)],.34,patina);
+    const a=i*.54, x=Math.sin(a), y=Math.cos(a);
+    const tip=[5.9*x,79.6+4.3*y,1.2];
+    for(const side of sides) face(side===1?patina:fold,
+      [2*x-.55*y,79+.8*y+.55*x,.55],[2*x+.55*y,79+.8*y-.55*x,1.27+side*.36],tip);
   }
-  beam([-4,72,0],[-8,80,2],1.95,patina);
-  beam([-8,80,2],[-8.8,87,3],1.15,patina);
-  tower(-8.8,86,3,.8,3,2.1,fold);
-  tower(-8.8,89,3,1.65,4,.18,night?amber:brass);
-  beam([4,72,0],[7,64,2],1.9,patina);
-  beam([7,64,2],[4,68,5],1.6,patina);
-  box(5,65,4,5,7,1.65,fold);
-  for(let i=0;i<4;i++) box(5,68+i*.95,4.85,3.3,.18,.2,patina);
+  // Upright torch, wrist and cuff above the draped sleeve.
+  beam([-3.9,72,0],[-5.7,77,1.1],2.08,patina);
+  beam([-5.7,76,1.1],[-6.15,80,1.22],1.42,patina);
+  tower(-6.15,79.7,1.22,1.47,6.45,.86,patina);
+  tower(-6.15,85.4,1.22,1.07,1.9,1.02,fold);
+  tower(-6.15,86.9,1.22,.62,1.5,1.88,patina);
+  tower(-6.15,88.4,1.22,1.98,.55,1.96,fold);
+  tower(-6.15,88.95,1.22,1.22,1.67,1.55,night?amber:brass);
+  tower(-6.15,90.62,1.22,1.55,2.38,.08,night?amber:brass);
+  // Tablet held obliquely against the left arm, with raised edges and text.
+  beam([3.6,72,0],[6,64,1],1.8,patina);
+  beam([6,64,1],[5.6,66,4.59],1.29,patina);
+  const slab=(x,y,d)=>[4.6+x*.9+y*.38,65-x*.4+y*.91,4.67+d-x*.27-y*.13];
+  const panel=d=>[slab(-2.16,-1,d),slab(2.16,-1,d),slab(2.16,6,d),slab(-2.16,6,d)];
+  skin(panel(-1.15),panel(0),fold);
+  for(let k=0;k<4;k++) beam(panel(0)[k],panel(0)[(k+1)%4],.16,patina);
+  for(let k=0;k<4;k++) beam(slab(-1.42,4.8-k*.72,.06),slab(1.42,4.8-k*.72,.06),.08,patina);
+  for(let k=0;k<4;k++) beam(slab(2.23,k*.36,0),slab(.64,k*.36,.28),.21,patina);
 }
 
 // Reference: toureiffel.paris/en/the-monument/painting-eiffel-tower and
