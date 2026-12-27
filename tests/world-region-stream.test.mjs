@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Group, PerspectiveCamera } from 'three';
+import { streamRegions } from '../src/maps/world/region-stream.js';
+import { regionCatalog } from '../src/maps/world/region-grid.js';
+import { routeProjection } from '../src/maps/world/game-route.js';
+
+const ist={lon:28.97,lat:41.02}, sf={lon:-122.4,lat:37.78};
+const utm=routeProjection(ist,sf), camera=new PerspectiveCamera();
+const point=({lon,lat})=>{const [x,n]=utm.fwd(lon,lat);return {x,z:-n,y:850};};
+const sea={x:2400000,z:20000,y:850};
+const regions=regionCatalog({loadJSON:async u=>JSON.parse(await readFile(u,'utf8'))});
+const registry=Object.fromEntries(['sf','ist'].map(id=>[id,{id,assets:id+'/',data:id+'/'}]));
+let free=0,loads=0,moves=0,globe=true,wait;
+const factories={
+  async terrain(ctx){
+    if(wait)await wait;
+    return {object:new Group(),tree:{},getHeight:()=>ctx.map.id==='sf'?29:18,isWater:()=>false,
+      update(){},dispose(){free++;}};
+  },
+  layers:['airports','city','landmarks'].map(name=>async ctx=>{
+    const object=new Group();object.name=name;
+    const [a,b]=await Promise.all([ctx.loader.loadGLTF('bridge'),ctx.loader.loadGLTF('bridge')]);
+    assert.equal(a,b);
+    return {object,update(){},heightAt:()=>70,hitTest:()=>name};
+  }),
+};
+function create(focus){
+  const ctx={focus,map:{utm,fields:[],regions},loader:{loadJSON:async()=>({}),
+    async loadGLTF(k,{cache}){assert.equal(cache,false);loads++;return {scene:new Group()};}}};
+  return streamRegions(ctx,{object:new Group(),stats:{},showGlobe(v){globe=v;},getHeight:()=>1,
+    levelAt:()=>1,isWater:()=>true,update(){moves++;},dispose(){},updateSigns(){}},registry,factories);
+}
+function tick(o,p){camera.position.copy(p);o.update(1/60,camera);}
+async function settle(o){
+  for(let i=0;i<100&&o.stats.regionLoading;i++)await new Promise(ok=>setTimeout(ok,5));
+  assert.equal(o.stats.regionLoading,null);
+  assert.ok(!o.stats.regionError,o.stats.regionError);
+}
+const a=point(ist),b=point(sf),o=create(a);
+await o.ready;
+assert.equal(o.stats.region,'ist');assert.equal(globe,false);
+assert.equal(o.getHeight(a.x,a.z),18);
+assert.equal(o.getHeight(b.x,b.z),1);
+assert.equal(o.obstacle.heightAt(b.x,b.z),-Infinity);
+assert.equal(o.obstacle.hitTest(a.x,10,a.z,1),'airports');
+tick(o,sea);assert.ok(globe);assert.equal(free,1);
+assert.equal(o.object.children.length,0);
+tick(o,b);await settle(o);tick(o,b);
+assert.equal(o.stats.region,'sf');
+assert.deepEqual(o.stats.regionLayers,['airports','city','landmarks']);
+assert.equal(o.object.children.length,1);
+assert.equal(o.getHeight(b.x,b.z),29);
+assert.equal(o.obstacle.heightAt(b.x,b.z),70);
+tick(o,a);await settle(o);tick(o,a);
+assert.equal(o.stats.region,'ist');assert.equal(loads,3);
+o.dispose();assert.equal(free,3);assert.equal(o.object.children.length,0);
+const prev=moves;
+const remote=create(sea);await remote.ready;assert.equal(moves,prev+1);
+let finish; wait=new Promise(done=>{finish=done;});
+tick(remote,a);tick(remote,sea);finish();await settle(remote);
+assert.equal(remote.object.children.length,0);assert.equal(free,4);
+remote.dispose();tick(remote,a);assert.equal(loads,4);
+console.log('PASS native region ownership, delayed activation, disposal, re-entry and stale arrivals');
