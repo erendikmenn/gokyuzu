@@ -133,9 +133,11 @@ def nose_fittings(upper, z):
         for t in [-.29, .32]:
             upper.tube((d*.11, 2.21, z), (d*.523, 2.13, z+t), .035, STEEL, 8)
         if paint.THY:
+            # Seen from outside, screen-right is aft on port and forward on starboard.
             def at(u, v):
                 return d*.556, v, z-d*u
-            paint.lettering(upper, at, 'GA', 0, 2.052, .485, .237, True)
+            suffix = paint.REGISTRATION.split('-')[-1]
+            paint.lettering(upper, at, suffix, 0, 2.052, .67, .237, True)
 
 
 MAIN_INNER, MAIN_OUTER, MAIN_HALF = .11, 3.04, 1.78

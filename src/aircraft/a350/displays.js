@@ -45,19 +45,23 @@ function wheels(g, s) {
   label(g, 'EXTENSION', 473, 434, 23, cyan);
   label(g, Math.round(s.gear * 100) + '%', 473, 474, 31, lock);
   rule(g, 139, 514, 461, 514);
-  rule(g, 300, 475, 300, 514);
-  for (const [x, y] of [[300, 451], [139, 560], [461, 560]]) {
-    if (x !== 300) rule(g, x, 514, x, y - 26);
+  // A350-900: one twin nose axle and two twin axles on each main truck.
+  for (const [x, y, axles] of [[300, 451, 1], [139, 560, 2], [461, 560, 2]]) {
+    const main = axles === 2;
+    if (main) rule(g, x, 514, x, y - 26);
     stroke(g, lock, 6);
     poly(g, [x - 32, y - 26, x + 32, y - 26, x, y + 23]);
     g.stroke();
-    const n = x === 300 ? 1 : 3;
-    rule(g, x, y + 23, x, y + 48 + (n - 1) * 28, grey, 4);
-    for (let j = 0; j < n; j++) {
-      const axle = y + 48 + j * 28;
-      rule(g, x - 18, axle, x + 18, axle, grey, 4);
+    const first = y + (main ? 52 : 45), spacing = 46;
+    const w = main ? 20 : 16, h = main ? 32 : 22;
+    rule(g, x, y + 23, x, main ? first + spacing : 514, grey, 4);
+    for (let j = 0; j < axles; j++) {
+      const axle = first + j * spacing;
+      rule(g, x - w, axle, x + w, axle, grey, 4);
       stroke(g, lock, 4);
-      for (const d of [-1, 1]) g.strokeRect(x + 26 * d - 8, axle - 10, 16, 20);
+      g.beginPath();
+      for (const d of [-1, 1]) g.roundRect(x + 1.5 * w * d - w / 2, axle - h / 2, w, h, 5);
+      g.stroke();
     }
   }
   label(g, s.gearTransit ? 'TRANSIT' : s.gearDown ? 'DOWN' : 'UP', 300, 605, 29, lock);
