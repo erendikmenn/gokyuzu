@@ -48,13 +48,13 @@ try {
   const apron = page.locator('.gk-apron article');
   const checkControls = async (resets, taxi = false) => {
     assert.deepEqual(await page.evaluate(() => {
-      const { view, groundOps, scene, landing, paused, navMap, ffc } = __game;
+      const { view, groundOps, scene, landing, paused, helpVisible, cruise, navMap, ffc } = __game;
       const blocked = document.querySelector('.gk-result-open, .gkls-actions, .gkls-card.on, .gkls-card[role="dialog"], .gkh-pause.show');
       return {
         resets: view.resets, phase: groundOps?.active?.phase, ramp: !!scene.getObjectByName('ground-ops'),
-        result: landing.last, blocked: !!(blocked || landing.ending || landing.awaitingResult || paused || navMap.isOpen ||
+        result: landing.last, blocked: !!(blocked || landing.ending || landing.awaitingResult || paused || helpVisible || cruise || navMap.isOpen ||
           ffc.panel.isOpen || ffc.panel.root.hidden || document.activeElement.closest('.gkls, .gk-apron')),
-        running: !view.crashed && !view.ditched && view.engines.every((e) => !e.out),
+        running: view.onGround && !view.crashed && !view.ditched && !view.autopilot.on && view.engines.every((e) => !e.out),
       };
     }), { resets, phase: taxi ? 'taxi' : undefined, ramp: taxi, result: null, blocked: false, running: true });
     assert.equal(await apron.isVisible(), taxi);
@@ -108,6 +108,9 @@ try {
     assert.ok(await page.evaluate(() => !__game.navMap.isOpen && !__game.paused));
     await page.keyboard.press('r');
     await checkControls(routeLanding + 1);
+    const restartLanding = await land();
+    await action('Yeniden başla');
+    await checkControls(restartLanding + 1);
   }
   const resets = await land();
   assert.ok(await page.evaluate(() => !__game.longHaul.recorder.active && !localStorage.getItem('gokyuzu.long-haul')));
@@ -162,8 +165,11 @@ try {
     const f = __game.view;
     return { parked: f.parkingBrake, fuel: f.fuel, zfw: f.mass - f.fuel };
   });
+  // Prove the live loop updates guidance before stepping the controls ourselves.
+  const distance = await page.evaluate(() => __game.groundOps.active.guide.distance);
+  assert.ok(distance > 1000);
   await page.keyboard.press('2');
-  await page.waitForFunction(() => __game.view.throttle > 0.1);
+  await page.waitForFunction((d) => __game.view.throttle > 0.1 && __game.groundOps.active.guide.distance < d - 0.2, distance);
   await advance('taxi');
   await next('Park frenini çek');
   await next('Motorları durdur');
@@ -196,7 +202,11 @@ try {
   await checkControls(resets, true);
   await page.keyboard.press('r');
   await checkControls(resets + 1);
+  // Let input.update adopt the reset lever before sending a new preset.
+  await page.waitForFunction(() => __game.view.pendingThrottle == null);
   assert.ok(await page.evaluate(() => __game.view.parkingBrake && !__game.input.state.throttle && !__game.crashTimer));
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => !__game.view.parkingBrake && __game.view.throttle > 0.1);
   assert.deepEqual(errors, []);
   console.log('PASS', fdm, 'A320 KSFO 28R → Kapıya ilerle → B7 → services → pushback → KOAK 12 → taxi → reset');
 } finally { await browser.close(); }
