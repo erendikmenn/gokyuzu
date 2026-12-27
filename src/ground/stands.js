@@ -30,6 +30,23 @@ function overlaps(a, b) {
     Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < radius(a, x, z) + radius(b, x, z) + 2);
 }
 
+// Only the mounted World scene reserves this lead-in. Both the parked
+// meshes and their collision boxes are built from the returned copy.
+export function reserveArrival(meta, stop) {
+  if (!stop || !meta.stands?.length || !meta.origin) return meta;
+  const [ox, oz] = meta.origin;
+  // The largest supported airliner is 65 m across. Its tow continues
+  // another 52 m behind the tail, with the same margin as the allocator.
+  const lane = footprint({ x: stop.x-ox, z: stop.z-oz, h: stop.h }, 10, 120, 66);
+  const stands = meta.stands.map(s => {
+    if (!s.occ || !valid(s)) return s;
+    const boxes = parked(s);
+    const conflict = Array.isArray(boxes) ? boxes.some(b => overlaps(lane,b)) : overlaps(lane,boxes);
+    return conflict ? { ...s, occ: false } : s;
+  });
+  return { ...meta, stands };
+}
+
 /** One allocator per field. reserve returns a world-space stop, or null if no safe fit.
  * The optional clear check can reject a lead-in obstructed by scenery. */
 export function createStandAllocator(meta) {

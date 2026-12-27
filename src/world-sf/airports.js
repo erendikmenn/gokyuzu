@@ -81,7 +81,7 @@ export async function createAirports(ctx) {
           }
           return { meta, buf: buf || await ctx.loader.loadBinary(base + meta.bin, init) };
         });
-        return { meta, A: readArrays(meta, buf) };
+        return { meta: ctx.reserveStand?.(meta) ?? meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
     }

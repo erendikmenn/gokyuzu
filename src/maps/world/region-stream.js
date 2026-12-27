@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { reserveArrival } from '../../ground/stands.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
 import { createClearZones } from '../../world-sf/clear-zones.js';
@@ -52,7 +53,7 @@ function releasePack(pack){
   pack.local.releaseModels(resources);
   for(const x of resources)x.dispose?.();
 }
-async function assemble(ctx,registry,id,point,factories) {
+async function assemble(ctx,registry,id,point,factories,fields) {
   const {region,runways,grid}=await ctx.map.regions.read(id);
   const def=registry[id];
   const [mod,packs,landmarks]=await Promise.all([
@@ -89,6 +90,14 @@ async function assemble(ctx,registry,id,point,factories) {
     return task;
   }};
   const local={...ctx,loader,closed:false,
+    reserveStand(meta){
+      const gate=fields?.find(f=>f.regional===id&&f.gate?.icao===meta.icao.toUpperCase())?.gate;
+      if(!gate)return meta;
+      const toLocal=p=>grid.position(utm.inv(p.x,-p.z));
+      const stop=toLocal(gate.stop),entry=toLocal(gate.entry);
+      const h=Math.atan2(stop.x-entry.x,entry.z-stop.z)*180/Math.PI;
+      return reserveArrival(meta,{...stop,h});
+    },
     releaseModels(out){models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
@@ -171,7 +180,7 @@ export function streamRegions(ctx,base,registry,factories){
   }
   function load(id,point){
     stats.regionLoading=id;
-    pending=assemble(ctx,registry,id,point,factories).then(result=>{
+    pending=assemble(ctx,registry,id,point,factories,base.fields).then(result=>{
       if(stopped||desired!==id){releasePack(result);return;}
       pack=result;
       pack.root.visible=false;
