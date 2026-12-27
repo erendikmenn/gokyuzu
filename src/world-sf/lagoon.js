@@ -45,7 +45,7 @@ function patch(shader) {
     shader.fragmentShader.replace(marker, sample + marker).replace(water, shoals + water);
 }
 
-export function createLagoon(shared) {
+export function createLagoon(shared, embedded) {
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
   const tex = shared.uLagoon = { value: blank };
@@ -68,7 +68,7 @@ export function createLagoon(shared) {
     const { signal } = task;
     try {
       const url = new URL('../../assets/lagoon/' + site.id + '.webp', import.meta.url);
-      const r = await fetch(url, {signal});
+      const r = embedded ? new Response(embedded(site.id)) : await fetch(url, {signal});
       if (!r.ok) throw new Error('Missing terrain asset ' + site.id);
       const bmp = await createImageBitmap(await r.blob(), {colorSpaceConversion:'none'});
       if (signal.aborted) { bmp.close(); return; }

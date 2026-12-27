@@ -1,10 +1,15 @@
 // Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
+import { createLagoon } from '../../world-sf/lagoon.js';
+import { createUtm } from '../utm.js';
 import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
 import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.js';
 
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
+  const inset = createLagoon(uniforms,globalThis.irtifaInset);
+  const projection = createUtm('EPSG:32635');
+  let inRegion = false;
   const earth = new THREE.TextureLoader().load(globalThis.irtifaEarth || surfaceURL('earth.webp'));
   earth.colorSpace = THREE.SRGBColorSpace;
   earth.wrapS = THREE.RepeatWrapping;
@@ -21,6 +26,17 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     fragmentShader: surfaceShader + `
       varying vec3 vWorld;
       uniform sampler2D uEarth;
+      uniform sampler2D uLagoon;
+      uniform vec2 uLagoonOrigin;
+      uniform float uLagoonBlend;
+      // Local affine bases are the geodetic corners of the two original 4096 m surveys.
+      vec2 surveyUV(vec2 ll) {
+        bool south = uLagoonOrigin.y > 490000.;
+        vec2 at = south ? vec2(29.09506834,36.56697020) : vec2(29.09706598,36.64077179);
+        mat2 grid = south ? mat2(.04574497,-.000813,-.00099609,-.03690117)
+                          : mat2(.04578851,-.000815,-.00099973,-.03690067);
+        return inverse(grid)*(ll-at);
+      }
       void main() {
         vec2 offset = vWorld.xz - uWorldAnchor.xy;
         // Tangent plane to a sphere. Use the forward geodesic at poles, not 1/cos(latitude).
@@ -36,6 +52,15 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         rgb = mix(vec3(.018,.074,.125),rgb*.55,smoothstep(.0,.1,length(rgb)));
         float dist = length(cameraPosition-vWorld);
         rgb = terrainColor(rgb,uv,dist);
+        vec2 site = surveyUV(vec2(degrees(lambda),degrees(phi)));
+        vec2 edge = min(site,1.-site);
+        float near = smoothstep(.0,.09,min(edge.x,edge.y))*uLagoonBlend;
+        vec2 dx = dFdx(site), dy = dFdy(site);
+        if (near > .001) {
+          // Preserve water colour. The inset itself has no bathymetry.
+          float land = 1.-smoothstep(.015,.059,rgb.b-rgb.r*1.3);
+          rgb = mix(rgb,textureGrad(uLagoon,site,dx,dy).rgb,near*land);
+        }
         vec3 normal = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
         float shade = dot(normal,normalize(vec3(-.64,.78,.15)));
         rgb *= clamp(.60+.54*shade,.40,1.20);
@@ -52,6 +77,14 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   mesh.renderOrder = 2;
   scene.add(mesh);
   function update(point,dt) {
+    if (Math.abs(point.lon-29.12)<.2 && Math.abs(point.lat-36.59)<.2) {
+      const [e,n] = projection.fwd(point.lon, point.lat);
+      inset.update({x:e-665970.929,z:4543471.274-n,y:point.altitudeM},dt);
+      inRegion = true;
+    } else if (inRegion) {
+      inset.update({x:0,z:0,y:0},dt);
+      inRegion = false;
+    }
     stream.update(point, dt);
     if (mountain) mountain.update(point,dt);
     if (origin) {
@@ -60,6 +93,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     }
   }
   return { update, stats:stream.stats, dispose(){
+    inset.dispose();
     if (mountain) mountain.dispose();
     scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); stream.dispose(); earth.dispose();
   } };
