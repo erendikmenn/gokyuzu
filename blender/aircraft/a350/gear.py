@@ -5,45 +5,127 @@ import paint
 from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, WHITE, angles, steps
 from hull import BELLY, section
 
-RUBBER = '20232a'
+RUBBER, TREAD, GROOVE = '303034', '403f3e', '101014'
+RIM, DISC, CARBON = 'e1dfd8', '998e7d', '393632'
+HOSE, LENS = 'ad542b', 'ffefcf'
 
 
 def tires(m, parent, key, x, y, z, pair, width):
     axle = m.part('wheel_'+key, (x, y, z), parent, 'satin')
-    n = 14 if m.lod else 32
-    # Sidewalls, shoulder round and four moulded circumferential grooves.
-    tread = [(-1, .56), (-1, .8), (-.9, .93), (-.74, 1)]
+    n = 12 if m.lod else 28
+    # The casing bulges past the bead and rolls into a slightly crowned tread.
+    # A shaded V saves one entire ring at the bottom of each channel.
+    edge = (-.69, 1) if m.lod else (-.76, .982)
+    shoulder = [(-.95, .55), (-1, .755), (-.932, .898), edge]
+    tread = shoulder.copy()
     if not m.lod:
-        for u in [-.48, -.16, .16, .48]:
-            tread.extend([(u-.04, 1), (u-.03, .981), (u+.03, .981), (u+.04, 1)])
-    tread += [(-a, r) for a, r in reversed(tread[:4])]
+        for u in (-.49, -.165, .165, .49):
+            crown = .995 if abs(u) > .4 else 1
+            tread.extend([(u-.043, crown), (u, crown-.023), (u+.043, crown)])
+    tread += [(-a, r) for a, r in reversed(shoulder)]
     for d, _ in SIDES:
         cx = x+d*pair/2
 
-        def turn(profile, color):
-            axle.patch([[(cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)) for t in angles(n)]
-                        for a, r in profile], color, True, reverse=d > 0)
-        turn(tread, RUBBER)
-        turn([(-1, .57), (.92, .57), (1, .54), (1, .49), (.82, .46), (.82, .01)], GREY)
+        # Axial offsets in half-widths, radii in tyre radii. Positive faces
+        # away from the truck on both sides of each axle.
+        def point(a, r, t):
+            return cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)
+
+        def turn(profile, color, segments=n, part=axle):
+            start = len(part.colors)
+            part.patch([[point(a, r, t) for t in angles(segments)] for a, r in profile],
+                       color if isinstance(color, str) else color[0], True, reverse=d > 0)
+            if not isinstance(color, str):
+                assert len(color) == len(profile)
+                part.colors[start:] = [c for c in color for _ in range(segments)]
+
+        turn(tread, [RUBBER if r < .94 else TREAD if r >= .98 else GROOVE for _, r in tread])
         if m.lod:
+            turn([(-.95, .55), (.95, .55), (.91, .015)], GREY)
             continue
-        turn([(.88, .29), (.94, .25), (1.1, .2), (1.11, .025)], STEEL)
-        turn([(.82, .47), (.84, .44), (.85, .33)], SEAM)
-        for t in angles(12):
-            for r, color, w in [(.38, BLACK, .046), (.235, GREY, .017)]:
-                h, s = y+r*y*cos(t), z+r*y*sin(t)
-                axle.tube((cx+d*.41*width, h, s), (cx+d*(.44 if r > .3 else .5)*width, h, s), w*y, color, 6)
-        turn([(1, .65), (1.018, .66), (1, .67)], DARK)
-        axle.tube((cx-d*width*.55, y, z), (cx-d*width*.43, y, z), y*.44, DARK, 20)
+        turn([(.992, .666), (.982, .657)], '424245')
+        main = key != 'nose'
+        # Return lip and recessed wheel web. Back plate closes the inboard
+        # side of the unbraked nose wheel as well as the main brake cavity.
+        turn([(-.82, .13), (-.95, .55), (.95, .55), (.985, .5), (.76, .432)],
+             [SEAM, STEEL, RIM, WHITE, RIM])
+        turn([(.76, .432), (.75, .284), (.88, .257)], [DARK, BLACK, RIM], 24)
+        # Recessed hex sockets around the dark tie-bolt circle.
+        for t in angles(24 if main else 12):
+            h, s = .376*cos(t), .376*sin(t)
+            axle.patch([[(cx+d*.395*width, y+y*(h+w*cos(u)), z+y*(s+w*sin(u)))
+                         for u in angles(6)] for w in (.034, .016)], GREY, True, reverse=d > 0)
+        # Brake cooling fan guard stays on the axle, clear of the spinning rim.
+        turn([(.88, .257), (.92, .236), (.92, .135), (.98, .12), (.98, .046), (1.04, .032)],
+             [RIM, STEEL, STEEL, RIM, RIM, DARK], 20, parent)
+        parent.tube(point(1, 0, 0), point(1.07, 0, 0), .033*y, STEEL, 8)
+        if not main:
+            continue
+        turn([(.931, .234), (.931, .134)], BLACK, 20, parent)
+        turn([(.94, .194), (.94, .187)], STEEL, 20, parent)
+        for t in angles(20):
+            parent.patch([[point(.945, r, u) for u in (t, t+.034)] for r in (.235, .13)],
+                         STEEL, reverse=d > 0)
+        parent.patch([[point(.99, r, t) for t in (.35, .69)] for r in (.116, .067)],
+                     GOLD, reverse=d > 0)
+        # Stack of carbon discs and steel separators inside the brake shield.
+        stack = [(-1.51, .195), (-1.45, .357)]
+        colors = [SEAM, STEEL]
+        for i in range(3):
+            a = -1.42+.155*i
+            stack.extend([(a, .424), (a+.046, .424), (a+.078, .384)])
+            colors.extend([DISC, DISC, CARBON])
+        stack.append((-.925, .46))
+        turn(stack, colors+[DARK], 16, parent)
+        for t in angles(6):
+            parent.tube(point(-1.58, .295, t), point(-1.44, .295, t), .044, SEAM, 6)
+
+
+def bogie(truck, lower, x, y, z):
+    # Forged beam, lower tie and transverse trunnion. All brake runs end
+    # in this frame so pitching the truck cannot pull a hose off its pack.
+    half = G.axleSpacing/2
+    truck.patch([[(x+i*w, y+j*h, z+s) for i, j in [(-1, 1), (1, 1), (1, -1), (-1, -1)]]
+                 for s, w, h in [(-half, .23, .125), (0, .208, .202), (half, .23, .125)]],
+                STEEL, True, True, smooth=False)
+    truck.box((x, y-.184, z), (.45, .073, 1.88), GREY)
+    truck.tube((x-.31, y, z), (x+.31, y, z), .18, SEAM, 16)
+    for d, _ in SIDES:
+        truck.tube((x+d*.296, y, z), (x+d*.325, y, z), .143, RIM, 12)
+        truck.tube((x+d*.325, y, z), (x+d*.337, y, z), .052, STEEL, 8)
+        lower.tube((x+d*.176, y, z), (x+d*.078, y+.47, z), .117, GREY, 10, end=.09)
+        truck.box((x+d*.24, y+.075, z+.31), (.116, .17, .205), SEAM)
+        for end in (-1, 1):
+            s = z+end*half
+            truck.tube((x+d*.206, y, s), (x+d*.345, y, s), .172, GREY, 10, end=.152)
+            truck.tube((x+d*.345, y, s), (x+d*.387, y, s), .158, STEEL, 10)
+            for off, col in [(.0, BLACK), (.047, HOSE)]:
+                truck.line([(x+d*(.247+off), y+.122, z+.27),
+                            (x+d*(.289+off), y+.204, z+end*.49),
+                            (x+d*(.363+off), y+.232, s-end*.177),
+                            (x+d*.465, y+.203, s-end*(.092+off))], .016, col, 5)
+            truck.box((x+d*.309, y+.205, z+end*.49), (.106, .052, .042), GREY)
 
 
 def nose_fittings(upper, z):
     # The short aft leaves ride on the retracting strut. The longer forward
     # doors retain their independent open/close cycle during extension.
-    upper.box((0, 1.73, z-.133), (.53, .104, .157), STEEL)
-    for x in (-.191, 0, .191):
-        upper.tube((x, 1.72, z-.13), (x, 1.72, z-.222), .089, DARK, 12)
-        upper.tube((x, 1.72, z-.22), (x, 1.72, z-.231), .074, 'e8e7da', 12)
+    upper.box((0, 1.73, z-.126), (.534, .099, .111), STEEL)
+    for side in (-1, 0, 1):
+        # Centre taxi light and splayed outer lamps with stepped bezels.
+        def lens_point(s, u, v):
+            return side*(.19+.17*(s-.12))+u, 1.72+v, z-s+.17*side*u
+
+        def lamp(profile, col):
+            upper.patch([[lens_point(s, r*cos(t), r*sin(t)) for t in angles(16)]
+                         for s, r in profile], col, True)
+
+        lamp([(.113, .067), (.187, .091), (.222, .091)], DARK)
+        lamp([(.222, .091), (.23, .079), (.23, .071)], GREY)
+        lamp([(.23, .071), (.21, .065), (.21, .036)], STEEL)
+        lamp([(.21, .036), (.229, .024), (.232, .002)], LENS)
+        for a in (-.037, .037):
+            upper.box((.19*side+a, 1.8, z-.142), (.019, .047, .072), SEAM)
     for d, _ in SIDES:
         outline = [(-.43, 2.56), (.53, 2.56), (.47, 2.013), (.36, 1.936), (-.39, 1.936)]
         upper.patch([[(d*r, y, z+t) for t, y in outline] for r in (.51, .55)],
@@ -72,11 +154,17 @@ def leg(m, key, d, x, h, z):
         tag = key+('' if nose else '_F' if end < 0 else '_A')
         m.part('contact_'+tag, (x, 0, s))
         truck.tube((x-pair/2, y, s), (x+pair/2, y, s), r*.74, SEAM, 12)
-        if not nose:
+        if not nose and m.lod:
             truck.tube((x, y, z), (x, y, s), .17, GREY, 12)
         tires(m, truck, tag, x, y, s, pair, .395 if nose else .53)
     if m.lod:
         return
+    if not nose:
+        bogie(truck, lower, x, y, z)
+    # Wiper, gland nut and stop collar on opposite sides of the sliding joint.
+    upper.tube((x, y+1.086, z), (x, y+1.13, z), r*1.08, DARK, 14)
+    upper.tube((x, y+1.12, z), (x, y+1.16, z), r*1.27, RIM, 14)
+    lower.tube((x, y+.313, z), (x, y+.393, z), r*.97, SEAM, 12)
     # Forked anti-rotation links. Both halves meet on the same pin as the
     # sliding tube follows compression. Empty ends give the rig its lever arms.
     elbow = V((x, y+.79, z+r+.47))
@@ -109,9 +197,6 @@ def leg(m, key, d, x, h, z):
     for sign in [-1, 1]:
         upper.line([(x+sign*r, h, z-.22), (x+sign*r, h-.48, z-.1),
                     (x+sign*r, y+1.21, z-.09)], .026, DARK)
-        if not nose:
-            truck.tube((x+sign*.29, y+.12, z-.93), (x+sign*.29, y+.12, z+.93), .047, STEEL)
-            lower.tube((x+sign*.13, y, z), (x+sign*.06, y+.44, z), .092, GREY)
     if nose:
         nose_fittings(upper, z)
         tug = (0, y, z-.4)
@@ -135,7 +220,7 @@ def leg(m, key, d, x, h, z):
         door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a, s))
         length = 1.18 if nose else 1.78
         zs = steps(s-length, s+length, 6)
-        us = steps(b, a, 12)
+        us = steps(b, a, 5 if nose else 12)
         for lift in [0, .058]:
             door.patch([[surface(u, station, lift) for u in us] for station in zs], GREY)
         for t in [-length, length]:
@@ -143,7 +228,10 @@ def leg(m, key, d, x, h, z):
         for u in [b, a]:
             door.patch([[surface(u, station, lift) for station in zs] for lift in [0, .058]], SEAM)
         for t in [-.85, 0, .85]:
-            door.line([surface(u, s+t, .073) for u in us], .036, STEEL)
+            # Open-backed channel follows the inner skin without buried tube caps.
+            door.patch([[surface(u, s+t+dt, lift) for dt, lift in
+                         [(-.046, .055), (-.027, .11), (.027, .11), (.046, .055)]]
+                        for u in us], STEEL, reverse=sign > 0, smooth=False)
     if not nose:
         # Outboard strut fairing with tapered corners and inspection strip.
         outline = [(-.53, 3.33), (.56, 3.3), (.67, 3.14), (.52, 2.04),
@@ -153,9 +241,6 @@ def leg(m, key, d, x, h, z):
         for h in [2.16, 2.88]:
             upper.tube((x, h, z), (x+d*.42, h, z), .072, STEEL)
             upper.line([(x+d*(.386+.08*(h-2)), h, z+t) for t in [-.49, .49]], .009, SEAM)
-        for side in [-1, 1]:
-            lower.line([(x+side*.14, y+.33, z), (x+side*.19, y+.08, z-.34),
-                        (x+side*.46, y+.13, z-.91)], .032, DARK)
         # Telescoping pitch damper, from the moving oleo to the fore axle.
         a, b = V((x, y+.78, z-.12)), V((x, y+.11, z-.87))
         for name, parent, start, stop, radius, color in [
