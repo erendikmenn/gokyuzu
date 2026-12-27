@@ -91,6 +91,29 @@ try {
         large: ['screen_ecam', 'screen_efis_capt', 'screen_efis_fo', 'screen_mfd', 'screen_ois_capt', 'screen_ois_fo'],
         pages: ['capt', 'chart', 'data', 'ecam', 'fcu', 'fo', 'isis', 'mfd'].map((id) => 'a350.' + id) });
       assert.equal(await page.evaluate(() => __a350.camera.fov), 100);
+      // Project the actual lower tab row of the slanted captain's OIS to CSS pixels.
+      await page.keyboard.press('p');
+      const tabPositions = await page.evaluate(async () => {
+        const { Vector3 } = await import('three');
+        const { camera, rig } = __a350;
+        const mesh = rig.screens.screen_ois_capt;
+        const { uv, position } = mesh.geometry.attributes;
+        return [.375, .625].map((u) => {
+          const pt = new Vector3();
+          for (let i = 0; i < uv.count; i++) {
+            const w = (uv.getX(i) ? u : 1 - u) * (uv.getY(i) ? .046 : .954);
+            pt.addScaledVector(new Vector3().fromBufferAttribute(position, i), w);
+          }
+          mesh.localToWorld(pt).project(camera);
+          return [(pt.x + 1) * innerWidth / 2, (1 - pt.y) * innerHeight / 2];
+        });
+      });
+      for (const [i, name] of ['a350.perf', 'a350.chart'].entries()) {
+        await page.mouse.click(...tabPositions[i]);
+        assert.equal(await page.evaluate(() => __a350.rig.screens.screen_ois_capt.material.map.name), name);
+        assert.equal(await page.evaluate(() => __a350.rig.screens.screen_mfd.material.map.name), 'a350.mfd');
+      }
+      await page.keyboard.press('p');
       await page.mouse.move(450, 280);
       await page.mouse.wheel(0, -1500);
       await page.waitForFunction(() => __a350.camera.fov === 22);
