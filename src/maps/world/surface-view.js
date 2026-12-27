@@ -1,4 +1,4 @@
-// Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
+// Shared surface for the route, exercise runway and native game.
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis } from './surveys.js';
 import { summitLayer } from './summit-layer.js';
@@ -42,7 +42,7 @@ vec3 skyRadiance(vec3 ray) {
   vec3 wet=mix(vec3(.091,.124,.17),vec3(.277,.336,.407),path);
   return mix(clear+vec3(.30,.19,.11)*halo,wet,uShowers);
 }`;
-export function createWorldFloor(renderer, scene, elevation, origin) {
+export function createWorldFloor(renderer, scene, elevation, origin, game = null) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
   uniforms.uHighClouds = {value:0};
   uniforms.uShowers = { value:0 };
@@ -54,12 +54,13 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   uniforms.uEarth = { value:earth };
   const lamps=nightLights(uniforms);
   const cover = coverLayer(renderer,uniforms);
-  const peaks = !origin && summitLayer(renderer,uniforms);
+  const heights = game?.heightRenderer || renderer;
+  const peaks = !origin && summitLayer(heights,uniforms);
   // Vector4 defaults to w=1. On a cold start outside a summit patch the
   // layer has no previous key to leave, so its empty texture would override
   // both the streamed DEM and the sunlight until the first patch crossing.
   if (peaks) uniforms.uPeakArea.value.w = 0;
-  const mountain = !origin && relief(renderer,uniforms);
+  const mountain = !origin && relief(heights,uniforms);
   // Two repeating CC0 materials, streamed only for the route. Keep a neutral
   // multiplier until both have uploaded. No additional geographic tiles.
   const detail = [];
@@ -390,7 +391,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     toneMapped:false,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000,mountain?288:1,mountain?288:1).rotateX(-Math.PI/2),mat);
-  mesh.position.y = elevation - .35;
+  mesh.position.y = game ? 0 : elevation - .35;
   mesh.frustumCulled = false;
   // On the flat runway the overview is a backdrop. Writing its depth
   // flickers against the grass a few hundred metres before the threshold.
@@ -398,7 +399,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   else mesh.renderOrder = 2;
   scene.add(mesh);
   let sky;
-  if (mountain) {
+  if (mountain && !game) {
     sky = new THREE.Mesh(new THREE.SphereGeometry(80000,24,16),new THREE.ShaderMaterial({
       uniforms:{uNight:uniforms.uNight,uShowers:uniforms.uShowers,uHighClouds:uniforms.uHighClouds},
       side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
@@ -423,15 +424,18 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     const site = uniforms.uLagoonOrigin.value;
     if (site.x === -4) cityBasis(site.y,origin || point,uniforms.uCityBasis.value);
     stream.stats.survey = inset.loaded;
-    stream.update(point, dt, 0, 0, null, origin || point);
+    if (game) mesh.position.set(point.x,0,point.z);
+    stream.update(point, dt, mesh.position.x, mesh.position.z, null, origin || point);
     if (mountain) {
       // Draw the backdrop first when the standard log-depth airfield is visible.
       const runway = uniforms.uAirfield.value;
       if (field) runway.copy(field);
       else runway.w = 0;
-      mesh.renderOrder = field ? -2 : 2;
-      mat.depthWrite = !field;
+      mesh.renderOrder = field && !game ? -2 : 2;
+      mat.depthWrite = !field || !!game;
       mountain.update(point,dt);
+      // Native aircraft can actually hit a ridge. Never lower it with the camera.
+      if (game) uniforms.uHeadroom.value = 10000;
       peaks.update(point,dt,stream.stats);
       stream.stats.globalRelief = mountain.stats.globalRelief;
       stream.stats.meanHeight = mountain.stats.meanHeight;
@@ -445,7 +449,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
-  return { update, setNight:lamps.setNight, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
+  return { mesh, update, setNight:lamps.setNight, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
     lamps.dispose();
     cover.dispose();

@@ -27,17 +27,19 @@ export const airportsSoon = (renderer, runways, focus, r) => !renderer?.extensio
   || !!runways?.airports?.some((a) => Math.hypot(a.center.x - focus.x, a.center.z - focus.z) < r);
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, sun = null, air = null, slowLine = false, player = null, lights = null }) {
+  const world = map?.id === 'world';
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
   // packs.json (tools/assets/packs.mjs): the map's repackaged runtime files (lighter variants per device class, merged
   // files); every layer falls back to the original files when an entry (or the whole file) is missing
-  const packsP = loader.loadJSON(A + 'packs.json').catch((e) => { if (isNetworkError(e)) throw e; return {}; });
-  const [runways, landmarks, region, packs] = await Promise.all([
+  const packsP = world ? null : loader.loadJSON(A + 'packs.json').catch((e) => { if (isNetworkError(e)) throw e; return {}; });
+  const [runways, landmarks, region, packs] = world ? [given, { landmarks: [] }, map.region, null] : await Promise.all([
     given || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }), optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), loader.loadJSON(D + 'region.json'), packsP,
   ]);
   // Nothing measured: all of it came from the cache, a second visit. The first one may have ended before what follows in
   // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.
+  if (world && slowLine === null) slowLine = false;
   if (slowLine === null) {
     const t = packs?.terrain || {}, c = packs?.city || {};
     const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two)
@@ -46,7 +48,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, sun, air, packs: packs || {}, assets: A, playable: false, slowLine, player };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, sun, air, packs: world ? null : packs || {}, assets: A, playable: false, slowLine, player };   // quality: src/core/quality.js preset (factories may read it at creation)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
@@ -146,21 +148,23 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (lights && renderer?.extensions?.has('KHR_parallel_shader_compile')) Promise.all([lights, environmentP, prewarmP]).then(() => { lit = true; link(); }, () => {});
   const environment = await environmentP;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
-  const terrain = await createTerrain(ctx);
+  const terrain = world
+    ? (await loadCode(() => import('../maps/world/game-terrain.js'))).createGameTerrain(ctx)
+    : await createTerrain(ctx);
   scene.add(terrain.object);
   ctx.terrain = terrain;
   link();
 
   // the three layers are independent once the terrain exists: their index / manifest / atlas downloads run in parallel
   // (they used to wait for each other); scene and hit-test order stay airports, city, landmarks
-  const steps = [['Havalimanları', createAirports], ['Şehir', createCity], ['Simge yapılar', createLandmarks]];
+  const steps = world ? [] : [['Havalimanları', createAirports], ['Şehir', createCity], ['Simge yapılar', createLandmarks]];
   // map experiment G3 (?map=ist&mapexp=g3): Google Photorealistic 3D Tiles, alone (mapexp_g3.js)
   // (Google's terms: their content is never drawn together with another map, so G3 builds no other layer; the terrain
   // stays loaded but hidden for the ground height)
   if (G3 && map && map.id === 'ist') steps.splice(0, steps.length, ['Google 3D', (c) => import('./mapexp_g3.js').then((m) => m.createG3Tiles(c))]);
   let made = 0;
   const pendingLabel = () => (steps.find((st) => !st.done) || steps[steps.length - 1])[0];
-  onProgress(0.3, steps.map((st) => st[0]).join(', '));
+  onProgress(0.3, world ? 'Dünya yüzeyi ve pistler' : steps.map((st) => st[0]).join(', '));
   const built = await Promise.all(steps.map(async (st) => {
     const [label, factory] = st;
     try {
@@ -199,7 +203,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0, sweepIn = 0, shipsIn = 2, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  let updateTime = 0, sweepIn = 0, shipsIn = 2, ships = null, shipsWanted = !world && LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
   const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
     slowLine: ctx.slowLine,
