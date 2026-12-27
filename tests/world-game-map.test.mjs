@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { findApproach, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { landingEnds } from '../src/flight/assist.js';
+import { landingEnds, runwayUnder } from '../src/flight/assist.js';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import a350 from '../src/aircraft/a350/spec.js';
 import { createWorldAirports, distanceM, runwaySuitability } from '../src/maps/world-airports/index.js';
 import { regionalWidths } from '../src/maps/world/widths.js';
 
@@ -76,6 +78,7 @@ close(final.altitude, end.elevation + 9300 * end.gsTan);
 assert.equal(anchor.defaultSpawns.a350, start.id);
 assert.ok(anchor.spawns.every(s => maps.mapOfId(s.id) === 'world'));
 assert.equal(runwayEnds(anchor.runways).length, 4);
+checkFlight(anchor);
 // When no 45 m strip exists, prefer one usable by a standard airliner over a longer narrow one.
 const narrow = { ...strip, aIdent: '18R', bIdent: '36L', widthM: 30 };
 const normal = { ...strip, lengthM: 3100, widthM: 40 };
@@ -124,6 +127,7 @@ assert.equal(map.field.id, empty.id);
 assert.equal(second.spawns.length, 1);
 assert.ok(second.spawns[0].airborne && second.spawns[0].altitude > 0);
 assert.equal(second.runways.airports[0].runways.length, 0);
+checkFlight(second);
 assert.equal(REGION.origin.lon, -1);
 assert.equal(nav.navOrigin.icao, empty.id);
 assert.equal(shared.runways, second.runways);
@@ -160,6 +164,7 @@ if (all || process.argv.includes('--snapshot')) {
     assert.ok(landingEnds(data.runways).includes(end), id + ' final should be available to assist');
     if (id === 'LTFM') assert.equal(data.runways.airports[0].runways[0].width, 60);
     checkAnchor(data);
+    checkFlight(data);
     console.log('PASS  snapshot', id, data.spawns.length, 'starts');
   }
   if (all) {
@@ -175,6 +180,24 @@ if (all || process.argv.includes('--snapshot')) {
     }
     assert.equal(count, stats.airports.kept);
     console.log('PASS  full snapshot', count, 'fields,', strips, 'runways');
+  }
+}
+
+// Feed the game's actual reset and first physics tick with a level surface at the recorded MSL height.
+function checkFlight({ runways, spawns }) {
+  const flight = createFixedWingModel(a350);
+  for (const s of spawns) {
+    const end = runwayUnder(runways, s.x, s.z, s.heading);
+    if (!s.airborne) assert.equal(end?.airport, s.airport, s.id);
+    const world = { runways, getGroundHeight: () => end?.elevation ?? runways.airports[0].elevation,
+      isOnRunway: (x, z) => !!runwayUnder(runways, x, z, s.heading),
+      isWater: () => false, hitTest: () => null, getObstacleHeight: () => -Infinity };
+    flight.reset({ ...s, speed: s.airborne ? a350.spawnSpeed : undefined }, world);
+    assert.equal(flight.onGround, !s.airborne, s.id);
+    if (s.airborne) close(flight.position.y, s.altitude, .05);
+    close(Math.cos(s.heading - flight.heading * Math.PI / 180), 1);
+    flight.step(1 / 60, { throttle: 0, brake: s.airborne ? 0 : 1, roll: 0, pitch: 0, yaw: 0 }, world);
+    assert.ok(!flight.crashed, s.id);
   }
 }
 
