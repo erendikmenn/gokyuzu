@@ -60,8 +60,8 @@ export function createFreeFlightChallenges(ctx) {
   // the menu's "Sınırsız yakıt" (state.fuelUnlimited): no challenge runs at all, so no personal bests and nothing for a
   // leaderboard (they are flown with real fuel; scored entries from the menu force it: src/ui/menu.js startFree). The
   // streak still counts the flight.
-  const scoring = () => !state.fuelUnlimited && !state.refuelUsed && !state.refuel?.practice;
-  const noScore = () => state.fuelUnlimited ? 'Sınırsız yakıt: skor kaydedilmez' : 'İkmal uçuşunda skor kaydedilmez';
+  const scoring = () => !state.longHaulUsed && !state.fuelUnlimited && !state.refuelUsed && !state.refuel?.practice;
+  const noScore = () => state.longHaulUsed ? 'Uzun uçuşta skor kaydedilmez' : state.fuelUnlimited ? 'Sınırsız yakıt: skor kaydedilmez' : 'İkmal uçuşunda skor kaydedilmez';
   // ...but a pass under a Boğaz / Golden Gate bridge is still celebrated on screen (points and stars, nothing recorded or
   // sent): unlimited fuel is a remembered menu choice, and a player flying under a bridge got no word at all
   const CHEER = new Set(['bridge']);
