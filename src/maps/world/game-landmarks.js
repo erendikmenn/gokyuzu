@@ -5,7 +5,7 @@ import { landmarkSites } from './game-landmark-sites.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
-const limestone = 0xe8d6b8, shadow = 0x4b4540, copper = 0x577782, brass = 0xc5974f;
+const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f;
 
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
@@ -22,7 +22,7 @@ function masonry(bearing, night) {
     const x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
     const sun = ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4) / (Math.hypot(x,y,z) || 1);
     const lit = code === amber || code === red || code === ice;
-    const k = lit ? 1 : (.55 + .45 * sun) * (1 - .88 * night);
+    const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
     const col = colour(code), start = vertices.length / 3;
     for (const [px,py,pz] of d ? [a,b,c,d] : [a,b,c]) {
       vertices.push(cs*px-sn*pz, py, sn*px+cs*pz);
@@ -49,11 +49,26 @@ function masonry(bearing, night) {
     skin(ring(x,y,z,r,n),ring(x,y+h,z,top,n),col);
   }
   function dome(x,y,z,r,h) {
-    let prev = ring(x,y,z,r,16);
-    for (let j=1;j<=5;j++) {
-      const a=j*Math.PI/10, next=ring(x,y+h*Math.sin(a),z,r*Math.cos(a),16);
-      skin(prev,next,copper,false);
+    const n=r<4 ? 8 : r<10 ? 12 : 24, rows=r<4 ? 3 : 5;
+    let prev=ring(x,y,z,r,n);
+    for (let j=1;j<=rows;j++) {
+      const a=j*Math.PI/(2*rows), next=ring(x,y+h*Math.sin(a),z,r*Math.cos(a),n);
+      skin(prev,next,lead,false);
+      if(r>16) for(let i=0;i<n;i++) beam(prev[i],next[i],.14,0x617283);
       prev=next;
+    }
+    if (r>=5) tower(x,y+h-.1,z,.31,1.4,.12,brass,6);
+  }
+  // Flat arched reveals are tangent to the curved stone rather than projecting
+  // box-shaped windows. The same profile forms the larger courtyard arcade.
+  function arch(x,y,z,angle,w,h,col,trim) {
+    const u=Math.cos(angle), v=Math.sin(angle);
+    const pos=(dx,dy)=>[x+u*dx,y+dy,z-v*dx];
+    const r=w/2, head=h-r, arc=(i,a)=>pos(a*Math.cos(i*Math.PI/6),head+a*Math.sin(i*Math.PI/6));
+    face(col,pos(-r,0),pos(r,0),pos(r,head),pos(-r,head));
+    for(let j=0;j<6;j++) {
+      face(col,pos(0,head),arc(j,r),arc(j+1,r));
+      if(trim) face(trim,arc(j,r),arc(j,r*1.2),arc(j+1,r*1.2),arc(j+1,r));
     }
   }
   function beam(a,b,r,col) {
@@ -74,26 +89,40 @@ function masonry(bearing, night) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, beam, finish, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, finish, night: night > .5 };
 }
 
-function galata({tower,box,night}) {
-  const stone=0xc5ac8b;
-  tower(0,-9,0,9,50,8.55,stone,24);
-  for (const y of [8,23,36,41]) tower(0,y,0,8.94,.75,8.94,limestone,24);
-  tower(0,41,0,8.6,3,10.35,0x948474,24);
-  tower(0,44,0,10.45,1,10.45,limestone,24);
-  tower(0,45,0,8.6,5.4,8.6,stone,24);
-  for (const y of [14,27,37,46]) for (let j=0;j<12;j++) {
-    const a=j*TAU/12;
-    box(8.45*Math.cos(a),y,8.45*Math.sin(a),1.15,2.65,1.15,night && y>35 ? amber : shadow);
+function galata({tower,beam,arch,night}) {
+  const stone=0xc6ad96, lintel=0xe3d4bf, leadGrey=0x677281;
+  tower(0,-9,0,8.94,46,8.48,stone,32);
+  for(const [y,r,h,col] of [[34,8.55,.4,lintel],[35.2,8.85,.68,lintel],[36,9.08,.5,shadow],
+    [36.4,8.85,6.5,stone],[42.9,9.15,.4,lintel],[43.3,9.64,.4,shadow],[43.7,9.8,.4,lintel],
+    [44,7.94,4.45,lintel],[48.45,8.6,.37,shadow]]) tower(0,y,0,r,h,r,col,32);
+  // Narrow lower openings, two stacked crown arcades, corbels and rail.
+  for(const [y,r,n,w,h] of [[19,8.8,8,.68,1.3],[28,8.68,8,1.18,2],[32,8.61,16,.78,1.4],
+    [37,8.88,16,2.2,4.6],[44.3,7.97,16,1.35,2.8]]) {
+    for(let i=0;i<n;i++){
+      const a=TAU*i/n;
+      arch(r*Math.sin(a),y,r*Math.cos(a),a,w,h,night && y>34 ? amber : 0x363436,y>26?lintel:0);
+    }
   }
-  tower(0,50,0,10.5,15.4,.15,0x3e5665,24);
-  tower(0,65,0,.32,2,.08,brass);
+  for(let j=0;j<32;j++) {
+    const pos=(i,r,y)=>[r*Math.sin(i*TAU/32),y,r*Math.cos(i*TAU/32)];
+    beam(pos(j,9.62,44),pos(j,9.62,45.45),.095,shadow);
+    for(const y of [44.45,45.45]) beam(pos(j,9.62,y),pos(j+1,9.62,y),.095,shadow);
+    if(j%2) tower(...pos(j,8.83,36.8),.29,5.8,.27,lintel,6);
+    for(const [y,r] of [[49,8.64],[53,6.43],[57,4.23],[61,2.09]]) {
+      beam(pos(j,r,y),pos(j+1,r,y),.066,0x363e47);
+    }
+    if(j%2) beam(pos(j,8.61,49),pos(j,.28,64.2),.077,0xadb0ab);
+  }
+  tower(0,48.7,0,8.57,15.5,.18,leadGrey,32);
+  tower(0,64,0,.62,.98,.42,brass);
+  tower(0,64.9,0,.27,2.1,.06,brass);
 }
 
-function sanctuary({box,tower,dome,night},site) {
-  const old=site.id==='ayasofya', wall=old?0xd59070:0xd8c8ae, roof=old?39:37;
+function sanctuary({box,tower,dome,arch,night},site) {
+  const old=site.id==='ayasofya', wall=old?0xe2a48d:0xd4c8b4, roof=old?39:37;
   const window=night ? amber : shadow;
   // Extend below the sampled centre to seat the perimeter on sloping streets.
   box(0,-11,old?0:25,82,12,old?113:121,0xb8aa91);
@@ -101,7 +130,7 @@ function sanctuary({box,tower,dome,night},site) {
   if (old) {
     for (const side of sides) {
       box(0,0,side*38,57,12,14,wall);
-      box(0,12,side*38,58,1,15,copper);
+      box(0,12,side*38,58,1,15,lead);
       for (let i=-4;i<=4;i++) {
         box(i*6,5,side*45,2.4,5,1,window);
         dome(i*6,13,side*40,3,2.3);
@@ -115,7 +144,11 @@ function sanctuary({box,tower,dome,night},site) {
   box(0,21,0,41,12,45,wall);
   for (const side of sides) {
     for (let j=-2;j<=2;j++) {
-      box(31*side,0,j*12,8,27,6,wall,4,5);
+      if(old) {
+        const h=Math.abs(j)===2 ? 28 : (j===0 ? 16:21);
+        box(34*side,0,j*12,10,h,7,0xeac2a1,5,6);
+        box(34*side,h,j*12,5.6,1,6.3,lead);
+      } else box(31*side,0,j*12,8,27,6,wall,4,5);
       dome(side*25,21,j*12,5.8,4.5);
       if (j<2) {
         for(const y of [5,13]) box(side*33,y,j*12+6,1,4,2.6,window);
@@ -124,35 +157,70 @@ function sanctuary({box,tower,dome,night},site) {
     }
     tower(0,21,side*21,15,8,15,wall,16);
     dome(0,29,side*21,15,11);
-    for (let i=-5;i<=5;i++) box(i*4.9,12,side*31.5,1.9,5,1,window);
+    for (let i=-5;i<=5;i++) arch(i*4.9,12,side*31.58,side<0?Math.PI:0,1.95,5,window,limestone);
+    for(let j=-5;j<=5;j++) {
+      const a=j*.26+(side<0?Math.PI:0);
+      arch(15.05*Math.sin(a),23,side*21+15.05*Math.cos(a),a,1.9,4.6,window);
+    }
+    tower(0,28,side*21,15.46,.92,15.46,0x5e6c7c,16);
   }
   for(const side of sides) {
-    for(let j=-3;j<=3;j++) box(side*20.5,25,j*5,1,5,2,window);
-    box(side*20.5,31,0,2,1,46,limestone);
+    for(let j=-3;j<=3;j++) arch(side*20.66,24.5,j*4.4,side*Math.PI/2,2.2,5,window,limestone);
+    for (const end of sides) {
+      box(side*19,20,end*19,6,old?17:13,6,wall,5,5);
+      dome(side*19,old?37:33,end*19,3.36,2.1);
+    }
+    if(old) {
+      // Recessed tympanum and tall flanking buttresses beneath the dome.
+      arch(side*21,17,0,side*Math.PI/2,27,18,0xb5644a,0xffdfb9);
+      for (const k of [-1,1]) {
+        box(side*22,10,k*16,9,26,6,0xf0b598,7,5);
+        box(side*22,35.5,k*16,7.8,1,5.8,limestone);
+        box(side*26,5,k*16,8,18,5,0xc6856e,6,4);
+      }
+      for (let i=-4;i<=4;i++) {
+        arch(side*21.15,22.2,i*2.62,side*Math.PI/2,1.5,3.4,window,limestone);
+        if(Math.abs(i)<=2) arch(side*21.15,27,i*3,side*Math.PI/2,1.6,3.6,window,limestone);
+      }
+    } else box(side*20.5,31,0,2,1,46,limestone);
   }
   tower(0,31,0,17.4,roof-31,17.4,wall,24);
   for(let i=0;i<28;i++) {
     const a=TAU*i/28;
-    box(17.3*Math.cos(a),roof-5,17.3*Math.sin(a),1.15,4,1.15,window);
+    arch(17.43*Math.sin(a),roof-5,17.43*Math.cos(a),a,1.8,4.6,window,limestone);
   }
+  tower(0,roof-.6,0,17.89,.62,17.89,0x526272,24);
   dome(0,roof,0,17.8,14);
   tower(0,roof+13,0,.7,4,.12,brass);
   if (!old) {
-    box(0,-9,56,66,10,51,limestone);
+    box(0,1,56,66,.15,51,limestone);
     for(const x of [-30,30]) box(x,1,56,7,8,51,wall);
     box(0,1,79,65,8,6,wall);
     for (let j=0;j<=8;j++) {
       for(const side of sides) dome(30*side,9,35+j*5.5,3,2.5);
       dome(j*6-24,9,79,3,2.5);
+      for(const side of sides) {
+        arch(j*6-24,1.2,side>0?82.1:75.9,side>0?0:Math.PI,4.7,7,shadow,limestone);
+        arch(26.45*side,1.2,35+j*5.5,-side*Math.PI/2,4.1,7,shadow,limestone);
+        arch(33.6*side,2,35+j*5.5,side*Math.PI/2,1.7,3,window);
+      }
     }
   }
   for (const side of sides) for (const far of [false,true]) {
     const x=side*35, z=old?(far?52:-49):(far?79:33);
     const h=old?(far?60:57):(far?56:76), n=old?1:(far?2:3);
-    tower(x,-8,z,4,19,2.5,wall);
-    tower(x,11,z,2.35,h-22,1.35,limestone);
-    for(let j=0;j<n;j++) tower(x,h-17-j*9,z,2.35,1.9,3.25,night?amber:limestone);
-    tower(x,h-11,z,2.1,11,.15,0x44545e);
+    tower(x,-8,z,4,19,2.5,old && far && side>0 ? 0xb47056 : limestone);
+    tower(x,11,z,2.2,h-22,1.35,old && far && side>0 ? 0xc88265 : limestone);
+    tower(x,10,z,2.8,.8,2.8,lead);
+    tower(x,h-11.45,z,1.9,.65,2.1,shadow);
+    for(let j=0;j<n;j++) {
+      const y=h-17-j*9;
+      tower(x,y,z,1.7,1.65,2.85,limestone);
+      tower(x,y+1.65,z,2.87,.31,2.87,night?amber:shadow);
+      tower(x,y+1.96,z,2.83,.77,2.83,limestone);
+    }
+    tower(x,h-11,z,2.08,11,.15,0x424e5e);
+    tower(x,h,z,.26,1.15,.04,brass,6);
   }
 }
 
