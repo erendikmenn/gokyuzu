@@ -41,7 +41,8 @@ export function nightLights(u){
 export const nightSky=`
 vec3 nightSky(vec3 ray,float path) {
   float m=length(ray-normalize(vec3(.42,.135,-.91)));
-  vec3 sky=mix(vec3(.002,.005,.017),vec3(.043,.055,.087),path);
+  vec3 sky=mix(vec3(.0018,.005,.017),vec3(.024,.036,.066),path);
+  sky+=vec3(.015,.007,.003)*path*path*path;
   // Fixed celestial directions, with extinction toward the horizon.
   vec2 p=ray.xz*425.;
   float h=fract(sin(dot(floor(p),vec2(35.67,84.32)))*4192.87);
@@ -57,13 +58,14 @@ uniform sampler2D uCityLamp;
 // Jitter individual lamps in the 24 m road-density grid. Fade their
 // contrast once a pixel covers a block so distant roads stay steady.
 float streetGlow(vec2 tr,float pixel) {
-  vec2 cell=tr/17.;
+  vec2 cell=tr;
   vec3 q=fract(floor(cell).xyx*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
   vec3 r=fract((q.xxy+q.yzz)*q.zyx);
   vec2 d=fract(cell)-(.14+.72*r.xy);
-  float glow=exp(-dot(d,d)*mix(98.,16.,smoothstep(2.,14.,pixel)));
-  return mix(.13+glow*(.54+3.35*r.z*r.z),.25,smoothstep(5.,23.,pixel));
+  float radius=smoothstep(.08,.62,pixel);
+  float glow=exp(-dot(d,d)*mix(105.,22.,radius));
+  return mix(.045+glow*(.75+4.75*r.z*r.z)*(1.-.58*radius),.18,smoothstep(.38,1.35,pixel));
 }
 vec3 nightGround(vec3 land,vec2 uv,vec2 offset,float dist){
   vec3 direction=normalize(vWorld-cameraPosition);
@@ -75,20 +77,31 @@ vec3 nightGround(vec3 land,vec2 uv,vec2 offset,float dist){
   float region=smoothstep(.002,.07,min(border.x,border.y));
   vec3 light=vec3(0.);
   vec4 lamps=vectorDetail(uv,dist);
-  float pixel=max(1.,length(fwidth(offset)));
+  // At grazing angles the footprint can be very long in just one
+  // direction. Scaling by area preserves detail along the horizon.
+  vec2 dx=dFdx(offset),dy=dFdy(offset);
+  float pixel=max(1.,sqrt(abs(dx.x*dy.y-dx.y*dy.x)));
   if(region>.0){
-    vec2 e=textureLod(uCityLamp,local,max(0.,log2(pixel/34.))).rg;
+    vec2 e=textureLod(uCityLamp,local,max(0.,log2(pixel/24.))).rg;
     vec2 bloom=textureLod(uCityLamp,local,3.25).rg;
     e=e*e;
     bloom=bloom*bloom;
     light=(vec3(.49,.175,.045)*e.r+vec3(.77,.639,.423)*e.g)*(1.-.84*lamps.a);
-    light*=streetGlow(tr,pixel);
-    light+=vec3(.166,.074,.037)*(bloom.r+bloom.g)*(.46+1.0*uShowers);
+    float spark=streetGlow(tr/17.,pixel/17.);
+    float clusters=streetGlow(tr/47.,pixel/47.);
+    light*=mix(spark,clusters,smoothstep(3.,17.,pixel)*.84);
+    light*=mix(1.,.73,smoothstep(10500.,26000.,dist));
+    light+=vec3(.148,.067,.037)*(bloom.r+bloom.g)*(.37+1.15*uShowers);
     light*=region;
   }
   light+=lamps.rgb*lamps.a*1.5;
   float wet=smoothstep(.005,.075,land.b-land.r);
   float glint=pow(max(0.,dot(normalize(direction.xz+vec2(.00001)),normalize(vec2(.42,-.91)))),100.);
+  if(region>.0 && wet*glint>.005){
+    vec2 wave=mat2(.79,.613,.613,-.79)*tr;
+    float ripple=vapor(wave*vec2(.018,.058));
+    glint*=mix(.87,.56+1.43*ripple*ripple,1.-smoothstep(8.,29.,max(length(dx),length(dy))));
+  }
   base+=vec3(.067,.105,.157)*wet*glint*(1.-uShowers)*smoothstep(-.5,-.11,direction.y);
   float transmission=exp(-max(0.,dist-440.)*(.000044+uShowers*.000144));
   vec3 rgb=mix(haze,base+light,transmission);
