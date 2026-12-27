@@ -169,7 +169,29 @@ def flag(part, at):
         fill(part, edge(*a), edge(*b), WHITE, True)
 
 
-SILVER = 'c4c9cd'
+SILVER = 'c2c7ca'
+
+
+def ribbon(part, rows, d):
+    # Share normals along each curved strip. A pointed end needs a fan,
+    # not a row of zero-width quads (also visible after Draco compression).
+    previous = None
+    for row in rows:
+        start = len(part.verts)
+        if all(abs(a-b) < 1e-6 for a, b in zip(row[0], row[-1])):
+            indices = [start]*len(row)
+            row = row[:1]
+        else:
+            indices = list(range(start, start+len(row)))
+        part.verts.extend(row)
+        part.colors.extend([SILVER]*len(row))
+        if previous:
+            for a, b, c, e in zip(previous, indices, indices[1:], previous[1:]):
+                face = tuple(dict.fromkeys((a, b, c, e)))
+                if len(face) > 2:
+                    part.faces.append(face[::-1] if d < 0 else face)
+                    part.smooth.append(True)
+        previous = indices
 
 
 def tulip(m, d, side, panels):
@@ -184,46 +206,49 @@ def tulip(m, d, side, panels):
     outer = bezier(tip, (38.5, 7.76), (38.33, 4.16), (45.2, 5.02), n)
     inner = bezier(tip, (39.21, 7.53), (38.88, 4.47), (45.2, 5.16), n)
     rows = [[point(*b), point(*a)] for a, b in zip(outer, inner)]
-    fill(m.skin, rows[0], rows[1], SILVER, d < 0)
-    m.skin.patch(rows[1:], SILVER, reverse=d < 0)
+    ribbon(m.skin, rows, d)
 
     # Station, lower and upper edge. Split the cup only where each
     # white slit starts. The three tips rise clear of the cabin windows.
     profiles = [
-        [(45.2, 5.02, 5.16), (45.26, 5.01, 5.76), (45.48, 4.96, 6.06), (46.16, 4.88, 6.43)],
-        [(46.16, 4.88, 5.64), (46.7, 4.84, 5.7), (47.15, 4.84, 5.76)],
-        [(46.16, 5.64, 6.43), (46.7, 6.08, 6.66), (47.15, 6.32, 6.84),
-         (48.6, 7.01, 7.4), (49.8, 7.61, 7.9), (50.54, 8.31, 8.31)],
+        [(44.98, 5.64, 5.64), (45.03, 5.43, 5.82), (45.12, 5.27, 5.96), (45.2, 5.16, 6.04)],
+        [(45.2, 5.02, 6.04), (45.48, 4.95, 6.18), (46.16, 4.88, 6.43)],
+        [(46.16, 4.88, 5.64), (46.36, 4.86, 5.58), (46.7, 4.84, 5.68), (47.15, 4.84, 5.89)],
+        [(46.16, 5.64, 6.43), (46.36, 5.85, 6.51), (46.7, 6.06, 6.65), (47.15, 6.3, 6.84),
+         (48.6, 7.01, 7.4), (49.8, 7.59, 7.94), (50.38, 8.12, 8.25), (50.54, 8.31, 8.31)],
         [(47.15, 4.84, 5.29), (48.6, 5.01, 5.42), (50, 5.55, 6.1),
          (51.5, 6.73, 7.32), (52.6, 7.69, 7.69)],
-        [(47.15, 5.29, 5.76), (48.6, 5.62, 6.59), (50, 6.54, 7.2),
-         (50.85, 7.31, 7.73), (51.56, 8.32, 8.32)],
+        [(47.15, 5.29, 5.89), (47.62, 5.47, 6.11), (48.6, 5.82, 6.59), (50, 6.54, 7.2),
+         (50.85, 7.24, 7.8), (51.38, 8.07, 8.25), (51.56, 8.32, 8.32)],
     ]
     for profile in profiles:
-        zs = {z for z, *_ in profile}
+        zs = set()
+        for (z, _, hi), (zz, _, top) in zip(profile, profile[1:]):
+            # Stronger curvature approaching the crown: bound both the
+            # longitudinal and vertical step to keep the chord above the skin.
+            spacing = .09 if top > 7.3 else .19
+            count = 1+int(max(zz-z, abs(top-hi))/spacing)
+            zs.update(steps(z, zz, max(1, count//2) if m.lod else count))
+        first, last = min(zs), max(zs)
+        cuts = {first, last}
         for a, b, _ in panels:
-            zs.update(z for z in (a, b) if profile[0][0] < z < profile[-1][0])
-        knots = sorted(zs)
+            cuts.update(z for z in (a, b) if first < z < last)
+        knots = sorted(cuts)
         for start, end in zip(knots, knots[1:]):
-            count = 1+int((end-start)/(.42 if m.lod else .19))
-            samples = [(z, *interp(profile, z)) for z in steps(start, end, count)]
+            samples = [(z, *interp(profile, z)) for z in sorted(zs | cuts) if start <= z <= end]
             panel = next((p for a, b, p in panels if a <= start and end <= b), None)
-            for a, b in zip(samples, samples[1:]):
-                # Split at the moving hold's hinge as well as its jambs.
-                def edge(row, moving):
-                    z, lo, hi = row
+            for part in ([m.skin, panel] if panel else [m.skin]):
+                rows = []
+                for z, lo, hi in samples:
                     if panel:
-                        if moving:
+                        if part is panel:
                             hi = min(hi, panel.pivot.y)
                         else:
                             lo = max(lo, panel.pivot.y)
-                    return [point(z, y) for y in steps(hi, min(lo, hi), 2 if m.lod else 6)]
-                for part in ([m.skin, panel] if panel else [m.skin]):
-                    left, right = [edge(row, part is panel) for row in (a, b)]
-                    if left[0] == left[-1] and right[0] == right[-1]:
-                        continue
-                    for i in range(len(left)-1):
-                        fill(part, left[i:i+2], right[i:i+2], SILVER, d < 0)
+                    if lo <= hi+1e-6:
+                        rows.append([point(z, y) for y in steps(hi, lo, 3 if m.lod else 5)])
+                if len(rows) > 1:
+                    ribbon(part, rows, d)
 
 
 def fuselage(m, d, side, panels):

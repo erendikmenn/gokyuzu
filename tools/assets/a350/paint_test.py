@@ -6,9 +6,33 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
 from mathutils import Vector
-from mesh import Model, SIDES
+from mathutils.bvhtree import BVHTree
+from mesh import INK, WHITE, Model, SIDES
 import hull
 import paint
+
+
+def check_visibility(m):
+    # Include the actual skin, glazing and moving panels in the ray tests.
+    vertices, faces, colors = [], [], []
+    for part in m.parts:
+        base = len(vertices)
+        vertices.extend(part.verts)
+        for face in part.faces:
+            faces.append(tuple(base+i for i in face))
+            colors.append(part.colors[face[0]])
+    tree = BVHTree.FromPolygons(vertices, faces)
+    for d, _ in SIDES:
+        def visible(z, y):
+            _, _, index, _ = tree.ray_cast((d*5, y, z), (-d, 0, 0))
+            assert index is not None
+            return colors[index]
+        for z in hull.cabin_stations():
+            assert visible(z, 6.18+.004*(z-7)) == INK
+        for z, y in [(50.38, 8.18), (51.38, 8.16), (52.2, 7.52), (48, 4.97)]:
+            assert visible(z, y) == paint.SILVER, (m.lod, d, z, y)
+        for y in (5.54, 6.81):
+            assert visible(48.6, y) == WHITE, (m.lod, d, y)
 
 
 def check_tulip(lod):
@@ -31,6 +55,8 @@ def check_tulip(lod):
                 continue
             a, b, c = [Vector(part.verts[i]) for i in face[:3]]
             assert (b-a).cross(c-a).x*a.x > 0, (part.name, a, b, c)
+    if paint.THY:
+        check_visibility(m)
     if paint.THY and not lod:
         aft = next(p for p in m.parts if p.name == 'door_AFT')
         assert paint.SILVER in aft.colors
