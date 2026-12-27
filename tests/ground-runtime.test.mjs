@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Scene } from 'three';
+import { setupPage } from './small-dom.mjs';
+import { createInThreadHost } from '../src/sim/host.js';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createRoute } from '../src/nav/route.js';
+import spec from '../src/aircraft/a320neo/spec.js';
+import { createGroundOps, nextRunway, planNext } from '../src/ground/runtime.js';
+import { loadField } from './ground-field.mjs';
+
+const { window, document, Ev } = setupPage({ host: '127.0.0.1' });
+const sf = loadField('sf', 'KSFO');
+if (!sf) { console.log('SKIP ground runtime: KSFO assets absent'); process.exit(0); }
+const { apt, world } = sf;
+world.runways = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
+world.getObstacleHeight = () => -Infinity;
+world.layers = [{ airports: [apt] }];
+const host = createInThreadHost({ world }), scene = new Scene();
+const view = host.attach(createFixedWingModel(spec));
+const state = { view, world, readyAt: 1, navMap: {}, navRoute: createRoute() };
+const hud = { mountLayer: (e) => document.body.appendChild(e), showMessage() {} };
+view.reset({ x: 0, z: 0, heading: 0 }, world);
+const ops = createGroundOps({ state, hud, scene, input: { setThrottle() {} }, loader: { loadGLTF: async () => ({ scene: new Scene() }) },
+  useControls: (c) => { state.controls = c; }, demo: 'A15' });
+assert.equal(ops.active.stop.ref, 'A15');
+const cancel = () => [...document.querySelectorAll('button')].find((b) => b.dataset.op === 'cancel').click();
+cancel();
+assert.ok(!ops.active && !state.controls && !scene.children.length);
+
+const before = view.position.clone();
+const request = (icao = 'KSFO', aircraft = spec.id, cancelable = true) => {
+  const e = new Ev('irtifa:gate-request', { detail: { icao, aircraft }, cancelable });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+};
+assert.equal(request('KOAK'), false);
+assert.equal(request('KSFO', 'b737'), false);
+assert.equal(request('KSFO', spec.id, false), false);
+state.paused = true;
+assert.equal(request(), false);
+state.paused = false;
+state.mission = {};
+assert.equal(request(), false);
+state.mission = null;
+assert.equal(request(), true, 'handled in the dispatch, not after loading');
+assert.ok(state.controls && ops.active && view.position.equals(before));
+assert.equal(request(), false, 'already handling a request');
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.ok(!state.controls && !scene.children.length);
+assert.ok(request('KSFO', spec));
+view.reset({ x: 0, z: 0, heading: 0, altitude: 900, speed: 120 }, world);
+ops.control({}, 0.1);
+assert.equal(request(), false);
+assert.ok(!state.controls && !ops.active);
+assert.ok(state.navRoute.empty);
+const end = nextRunway(world, view, 'KSFO');
+assert.ok(end.landing && end.airport !== 'KSFO');
+planNext(state, end);
+assert.equal(state.navRoute.approach.name, end.name);
+assert.ok(state.navRoute.hasActive);
+console.log('PASS ground runtime: local start, synchronous acceptance, ineligible requests, F8, reset, route');
