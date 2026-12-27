@@ -2,6 +2,7 @@
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis, paris } from './surveys.js';
 import { summitLayer } from './summit-layer.js';
+import { loadGrain, grainShader } from './biome-grain.js';
 import { fieldShader } from './field-detail.js';
 import { seaShader } from './day-sea.js';
 import { nightLights, nightShader, nightSky } from './route-night.js';
@@ -64,6 +65,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
   // Two repeating CC0 materials, streamed only for the route. Keep a neutral
   // multiplier until both have uploaded. No additional geographic tiles.
   const detail = [];
+  const grain=mountain ? loadGrain(uniforms,detail) : null;
   uniforms.uRockFade = { value:0 };
   let loaded = 0;
   if (mountain) {
@@ -112,6 +114,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         uniform vec4 uPeakArea;
         varying float vOcclusion;
         uniform float uRockFade;
+        ${grainShader}
         ${fieldShader}
         ${seaShader}
         // Limit the final linear exposure, after both local overlays and
@@ -154,7 +157,8 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         vec3 rgb = texture2D(uEarth,vec2(world.x/360.,1.-world.y/180.)).rgb;
         rgb = mix(vec3(.018,.074,.125),rgb*.55,smoothstep(.0,.1,length(rgb)));
         float dist = length(cameraPosition-vWorld);
-        rgb = terrainColor(rgb,uv,dist);
+        float coarse;
+        rgb = terrainColor(rgb,uv,dist,coarse);
         // The selected surveys fit in a single degree. Adding and subtracting
         // whole degrees here reintroduces metre-scale jitter on Metal.
         vec2 site = surveyUV(uv);
@@ -184,6 +188,11 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         #ifdef ROUTE_RELIEF
           vec3 normal = normalize(vTerrainNormal);
           float slope = 1.-normal.y;
+          // The Sentinel converter uses 11/57/83 for empty samples. A high
+          // ridge carrying that exact sea code needs mineral/ice shading.
+          float voidBlue=1.-smoothstep(.006,.026,length(rgb-vec3(.00335,.04092,.0865)));
+          voidBlue*=smoothstep(3900.,5450.,vWorld.y)*max(smoothstep(.003,.055,slope),smoothstep(5000.,6200.,vWorld.y));
+          rgb=mix(rgb,mix(vec3(.388,.431,.486),vec3(.082,.076,.072),smoothstep(.045,.34,slope)),voidBlue);
           float light = dot(normal,normalize(vec3(-.64,.78,.15)));
           float mountain = smoothstep(210.,1400.,vWorld.y);
           float rock = smoothstep(.025,.26,slope);
@@ -206,7 +215,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
           }
           // Geodetic integer frequencies lock detail at degree and date-line
           // crossings. Never burn foliage into runways, rooftops, ice or water.
-          float rangeFactor = uLandscape*uRockFade*(1.-near)*(1.-smoothstep(3500.,10200.,dist));
+          float rangeFactor = (1.-.82*coarse)*uLandscape*uRockFade*(1.-near)*(1.-smoothstep(3500.,10200.,dist));
           // Integer coefficients make every material phase periodic at degree boundaries.
           vec2 crown = mat2(507.,-232.,191.,639.)*uv;
           vec2 grout = mat2(82.,105.,-119.,73.)*uv;
@@ -363,7 +372,9 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             vec3 sea=daySea(rgb,uv,sight,dist,ocean);
             float rural=(1.-near)*(1.-ocean)*(1.-smoothstep(.07,.52,mapped.a));
             rural*=1.-smoothstep(1450.,2250.,vWorld.y);
-            rgb=fieldDetail(rgb,uv,dist,normal,rural);
+            rgb=broadDetail(rgb,uv,dist,rural*coarse,vWorld.y,slope);
+            // Furrows need local imaging. Never lay rows across a low-LOD desert.
+            rgb=fieldDetail(rgb,uv,dist,normal,rural*(1.-coarse));
             // Subtle multi-scale shadow variation across the tree canopy,
             // with the underlying satellite deciding where vegetation lives.
             float greenStand=smoothstep(.002,.036,rgb.g-max(rgb.r*.995,rgb.b*1.065))*
@@ -475,6 +486,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
     }
     lamps.update(origin||point);
     cover.update(point,dt,origin||point,stream.stats);
+    grain?.tick(dt);
     if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.
@@ -483,6 +495,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
   }
   return { mesh, update, setNight:lamps.setNight, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
+    grain?.dispose();
     lamps.dispose();
     cover.dispose();
     inset.dispose();

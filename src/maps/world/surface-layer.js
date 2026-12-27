@@ -21,7 +21,23 @@ vec2 geoAt(vec2 xz) {
   vec2 off = xz - uWorldAnchor.xy;
   return uGeoLocal + vec2(dot(off, uWorldAxes.xy), -dot(off, uWorldAxes.zw));
 }
-vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
+vec3 calibrateAtlas(vec3 colour) {
+  // BMNG is a dark display composite. Lift shaded vegetation in linear light
+  // and identify its navy ocean before blending the local Sentinel layers.
+  // This transform never affects surveyed sites, legacy pages or n=1 COGs.
+  {
+    float water=smoothstep(.0015,.005,colour.b-max(colour.g,colour.r))
+        *(1.-smoothstep(.004,.036,colour.r));
+    float l=dot(colour,vec3(.23,.68,.09));
+    float lift=1.-smoothstep(.015,.25,l);
+    vec3 land=colour + lift*(.33*sqrt(max(colour,vec3(.0)))+vec3(.008,.009,.006));
+    float grey=dot(land,vec3(.23,.68,.09));
+    land=mix(land,vec3(grey),.21*lift);
+    colour=mix(land,vec3(.004,.056,.097)+.26*colour,water);
+  }
+  return colour;
+}
+vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight, inout float coarse) {
   float n = start==0 ? 1. : start==9 ? 4. : 20.;
   vec2 tile = wrapCell(uGeoWhole*n + floor(uv), n);
   int i = start + int(mod(tile.x,3.)) + 3 * int(mod(tile.y,3.));
@@ -40,18 +56,22 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
   }
   vec3 tc = vec3(f,float(i));
   vec3 colour = textureLod(uWorldImages,tc,0.).rgb;
-  // BMNG is a dark display composite. Lift shaded vegetation in linear light
-  // and identify its navy ocean before blending the local Sentinel layers.
-  // This transform never affects surveyed sites, legacy pages or n=1 COGs.
-  if (start==0 && uMarble[i]>.5) {
-    float water=smoothstep(.0015,.005,colour.b-max(colour.g,colour.r))
-        *(1.-smoothstep(.004,.036,colour.r));
-    float l=dot(colour,vec3(.23,.68,.09));
-    float lift=1.-smoothstep(.015,.25,l);
-    vec3 land=colour + lift*(.33*sqrt(max(colour,vec3(.0)))+vec3(.008,.009,.006));
-    float grey=dot(land,vec3(.23,.68,.09));
-    land=mix(land,vec3(grey),.21*lift);
-    colour=mix(land,vec3(.004,.041,.083)+.55*colour,water);
+  if (start==0) {
+    if (uMarble[i]>.5) colour=calibrateAtlas(colour);
+    // Two valid neighbours may come from different sensors. Use the
+    // matching edge on each side of the join instead of the map overview.
+    for (int axis=0;axis<2;axis++) {
+      if (near[axis]>=.017) continue;
+      vec2 stepCell=vec2(0.);
+      stepCell[axis]=sign(f[axis]-.5);
+      vec2 next=wrapCell(tile+stepCell,1.);
+      int j=int(mod(next.x,3.))+3*int(mod(next.y,3.));
+      vec3 adj=uWorldCells[j];
+      if (uMarble[j]==uMarble[i] || adj.z<=0. || any(notEqual(adj.xy,next))) continue;
+      vec3 edge=textureLod(uWorldImages,vec3(clamp(f-stepCell,0.,1.),float(j)),0.).rgb;
+      if (uMarble[j]>.5) edge=calibrateAtlas(edge);
+      colour=mix(colour,edge,.5*(1.-smoothstep(0.,.017,near[axis]))*adj.z);
+    }
   }
   // A bounded luminance filter keeps coastal water from bleeding onto the land.
   // Only sample the sharpest resident layer. Never wrap onto an unrelated tile.
@@ -71,12 +91,16 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
       colour*=1.+land*clamp(gain*1.53,-.36,.38)*smoothstep(.014,.022,min(near.x,near.y));
     }
   }
-  return mix(rgb, colour, weight*smoothstep(0.,1.,rec.z));
+  float strength=weight*smoothstep(0.,1.,rec.z);
+  float softness=start==0 ? 1. : start==9 ? .46 : .0;
+  coarse=mix(coarse,softness,strength);
+  return mix(rgb,colour,strength);
 }
-vec3 terrainColor(vec3 base, vec2 uv, float distanceM) {
-  vec3 c = withLevel(base,uv,0,1.);
-  c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM));
-  return withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM));
+vec3 terrainColor(vec3 base, vec2 uv, float distanceM, out float coarse) {
+  coarse=1.;
+  vec3 c = withLevel(base,uv,0,1.,coarse);
+  c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM),coarse);
+  return withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM),coarse);
 }
 `;
 
@@ -90,6 +114,7 @@ export function createSurfaceLayer(renderer, shared) {
   const cells = Array.from({length:27},()=>new THREE.Vector3(-1,-1,0));
   const anchor = new THREE.Vector4(), axes = new THREE.Vector4();
   const [whole, local, basis, phase] = Array.from({length:4},()=>new THREE.Vector2());
+  const origins=Array(27);
   const marble = new Float32Array(9);
   shared.uMarble = { value:marble };
   shared.uLandscape = { value:1 };
@@ -117,6 +142,7 @@ export function createSurfaceLayer(renderer, shared) {
     const source = new THREE.Texture(image);
     renderer.copyTextureToTexture(source,maps,null,offset.set(0,0,tile.slot));
     source.dispose();
+    origins[tile.slot]=isBlueMarble(image)?'bmng':tile.n===1&&!globalThis.irtifaHasAsset?.('v1/'+tile.key+'.webp')?'legacy-atlas':'s2-'+tile.n;
     if (tile.slot<9) marble[tile.slot]=isBlueMarble(image) ? 1 : 0;
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
@@ -138,6 +164,13 @@ export function createSurfaceLayer(renderer, shared) {
       lastLon=p.lon; lastLat=p.lat; age=0;
     }
     stream.tick(dt);
+    stream.stats.colourSource='overview';
+    for(const [n,base] of [[20,18],[4,9],[1,0]]) {
+      if(n===20 && p.altitudeM>7200 && stream.stats.loaded!==20) continue;
+      const ix=(Math.floor((p.lon+180)*n)+360*n)%(360*n), iy=Math.min(180*n-1,Math.floor((90-p.lat)*n));
+      const j=base+(ix%3)+3*(iy%3);
+      if(cells[j].x===ix && cells[j].y===iy && cells[j].z>.5){stream.stats.colourSource=origins[j];break;}
+    }
   }
   return { update, stats:stream.stats, dispose(){ stream.dispose(); maps.dispose(); } };
 }
