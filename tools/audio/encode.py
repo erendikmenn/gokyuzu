@@ -22,6 +22,7 @@ from scipy.io import wavfile
 
 sys.path.insert(0, os.path.dirname(__file__))
 warnings.filterwarnings('ignore')
+from gen_a350 import LOOPS as A350_LOOPS
 from dsp import OUT, SR, lufs, peak_dbfs, read_wav  # noqa: E402
 
 GUARD = 0.1  # s of wrap-around material on each side of a loop
@@ -35,6 +36,7 @@ LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n i
                                                                                    'roar_lo', 'roar_hi', 'ab', 'rumble', 'ecs', 'breath')}
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',
                                                            'reverse', 'apu')}
+LOOPS |= {f'a350/{name}' for name in A350_LOOPS}
 LOOPS |= {f'f4/{n}' for n in ('aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall', 'pedal_shaker', 'chute_flutter')}
 LOOPS |= {'weather/rain_glass', 'weather/rain_outside', 'weather/snow_glass'}
 LOOPS |= {f'missions/{n}' for n in ('siren', 'bell', 'uav', 'prop', 'horns', 'forest_fire', 'water_fill', 'snorkel_pump', 'hoist', 'sea', 'peak_wind', 'steps_snow', 'steps_dirt', 'chute_flap', 'smoke_hiss')}
