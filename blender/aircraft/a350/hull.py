@@ -169,6 +169,69 @@ def plug_hinges(frame, panel, d):
         panel.box(((x+end)/2, y+dy, guide), (abs(x-end)+.044, .066, .136), SEAM)
 
 
+def door_edges(rows):
+    return rows[0], rows[-1], [row[0] for row in rows], [row[-1] for row in rows]
+
+
+def roller_stations(s, w):
+    return steps(s-w*.42, s+w*.42, 6)
+
+
+def recess(frame, front, d, s, h, w, height, cargo):
+    # A flat inboard bulkhead behind the curved reveal. Measure from the
+    # narrowest point so the arm sweep also clears the tapered aft entries.
+    back = min(abs(x) for row in front for x, _, _ in row) - .78
+
+    # Shade the ceiling return and kick plate without another material.
+    liner = 'bbc6cb' if cargo else 'e1ded4'
+    frame.patch([[(d*back, row[j][1], row[j][2]) for j in (0, 3, -4, -1)]
+                 for row in front], liner, reverse=d < 0)
+    frame.colors[-4*len(front):] = ['748290', liner, liner, '687785']*len(front)
+    for i, edge in enumerate(door_edges(front)):
+        lip = [(x-d*.008, y, z) for x, y, z in edge]
+        inner = [(d*back, y, z) for _, y, z in edge]
+        color = ('aebdca', 'aebdca', GREY, '485565')[i]
+        frame.patch([lip, inner], color, reverse=(i in (0, 3)) != (d > 0))
+        frame.colors[-len(edge):] = [SEAM if i != 3 else DARK]*len(edge)
+
+    # Recessed liner panels, raised battens and horizontal rub rails.
+    def trim(z, y, depth, width, height, color):
+        frame.box((d*(back+depth/2), h+y, s+z), (depth, height, width), color)
+
+    span = w-.08 if cargo else w-2*CORNER
+    trim(0, .104, .04, span, .19, SEAM)
+    trim(0, height-.105, .05, span, .11, STEEL)
+    for z in steps(-span*.46, span*.46, 5 if cargo and w > 1 else 2):
+        trim(z, height/2, .026, .045 if cargo else .019, height-.21, STEEL if cargo else 'a3adb5')
+    for y in ([height*.34, height*.74] if cargo else [.94]):
+        trim(0, y, .054, span, .088, SEAM)
+        trim(0, y+.013, .075, span-.026, .035, GREY)
+
+    # Stop plates on the jambs, above and below the plug's pair of arms.
+    for sign in (-1, 1):
+        z = s + sign*w/2
+        for y in (h+height*.26, h+height*.76):
+            x = side(d, z, y, -.39)[0]
+            frame.box((x, y, z), (.17, .135, .036), STEEL)
+            frame.box((x, y, z-sign*.022), (.086, .057, .022), SEAM)
+
+    if cargo:
+        # Scuff plates between the seven roller lanes, including the narrow bulk hold.
+        trim(0, .147, .048, span, .029, GOLD)
+        rollers = roller_stations(s, w)
+        for a, b in zip(rollers, rollers[1:]):
+            frame.box(side(d, (a+b)/2, h+.01, -.41), (.46, .024, b-a-.093), STEEL)
+        return
+
+    # Metal sill and anti-slip strips inboard of the stowed slide pack.
+    sill = [side(d, z, h) for z in steps(s-span/2, s+span/2, 4)]
+    for start, end, lift, color in [(.21, .37, .008, GREY), (.25, .274, .016, SEAM),
+                                    (.306, .33, .016, SEAM), (.39, .43, .008, GOLD),
+                                    (.46, .72, .008, '637383')]:
+        frame.patch([[(x-d*k, h+lift, z) for k in (start, end)] for x, _, z in sill],
+                    color, reverse=d > 0)
+
+
 def opening(m, d, key, s, h, w, height, cargo):
     top = h+height
     zs = door_frames(s, w, cargo)
@@ -185,11 +248,11 @@ def opening(m, d, key, s, h, w, height, cargo):
             dy = inset_at(z, zs[0], zs[-1], cargo)
             rows.append([side(d, z, y, depth) for y in steps(top-dy, h+dy, 14)])
         return rows
-    for p, depth, col in [(panel, .004, WHITE), (panel, -.082, GREY), (m.skin, -.85, INK)]:
-        pts = grid(depth)
-        p.patch(pts, col, reverse=(d < 0) != (depth == -.082))
     front = grid(.004)
-    for i, edge in enumerate((front[0], front[-1], [r[0] for r in front], [r[-1] for r in front])):
+    panel.patch(front, WHITE, reverse=d < 0)
+    panel.patch(grid(-.082), GREY, reverse=d > 0)
+    recess(m.skin, front, d, s, h, w, height, cargo)
+    for i, edge in enumerate(door_edges(front)):
         def inset(depth):
             return [(x-d*depth, y, z) for x, y, z in edge]
         reverse = (i in (0, 3)) == (d > 0)
@@ -200,7 +263,6 @@ def opening(m, d, key, s, h, w, height, cargo):
                          for x, y, z in edge], SEAM, True, True)
         else:
             panel.line(edge, .014, SEAM, 4)
-        m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5', reverse=not reverse)
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
         hold_hinges(m.skin, panel, d, s, top, w)
@@ -209,7 +271,7 @@ def opening(m, d, key, s, h, w, height, cargo):
             panel.patch([[side(d, s+u, h+v, .022) for v in (1.045, .895)]
                          for u in (-.21, .21)], 'b5bec9', reverse=d < 0)
         # Sill rollers and a ribbed inner liner are visible when the hold opens.
-        for z in steps(s-w*.42, s+w*.42, 6):
+        for z in roller_stations(s, w):
             m.skin.tube(side(d, z, h+.044, -.52), side(d, z, h+.044, -.086), .036, STEEL)
             # Continuous rib, without a pair of hidden end caps at each bend.
             panel.patch([[(x+.028*cos(a), y, z+.028*sin(a)) for a in angles(6)]
@@ -220,12 +282,6 @@ def opening(m, d, key, s, h, w, height, cargo):
     else:
         plug_hinges(m.skin, panel, d)
         # Plug handle, latch marks, arrow and slide-pack cover.
-        for y, color in [(h+.023, STEEL), (top-.027, GREY)]:
-            m.skin.patch([[side(d, s+u, y, depth) for depth in (-.04, -.83)]
-                          for u in (-.398, .398)], color, reverse=(d > 0) == (y < h+1))
-        for u in (-.395, .395):
-            m.skin.patch([[side(d, s+u+t, y, -.83) for y in steps(top-.06, h+.06, 10)]
-                          for t in (-.037, .037)], DARK, reverse=d < 0)
         for a, b, col in [(.167, .056, STEEL), (.126, .026, DARK)]:
             panel.patch([[side(d, s+u, h+.97+v, .02 if col == STEEL else .026)
                           for v in [b, -b]] for u in [-a, a]], col, reverse=d < 0)
