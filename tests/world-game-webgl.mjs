@@ -1,4 +1,4 @@
-// TMPDIR="$PWD/.cache" node tests/world-game-webgl.mjs [--capture] [--night]
+// TMPDIR="$PWD/.cache" node tests/world-game-webgl.mjs [--capture] [--night] [--reversed]
 // Local catalog and surface snapshots only. Intercept every request in Chrome.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -12,6 +12,7 @@ const directory = createWorldAirports({ baseURL: '.cache/world-airports',
 const [field] = await searchAirports('LTFM', directory);
 assert.ok(field.runways.length > 1);
 const base = 'http://127.0.0.1:5893';
+const reversed = process.argv.includes('--reversed');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
   '--mute-audio', '--disable-background-networking', '--disable-component-update',
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
@@ -42,7 +43,7 @@ try {
     return route.abort();
   });
   await page.goto(base + '/?telemetry=0');
-  const result = await page.evaluate(async ({ field, capture, night }) => {
+  const result = await page.evaluate(async ({ field, capture, night, reversed }) => {
     const T = await import('three');
     const { createSFWorld } = await import('/src/world-sf/index.js');
     const { localFrame } = await import('/src/maps/world/geo.js');
@@ -68,7 +69,13 @@ try {
       const r = await fetch('/' + id, { signal });
       return r.status === 200 ? r.arrayBuffer() : null;
     };
-    const renderer = new T.WebGLRenderer({ logarithmicDepthBuffer: true, antialias: false });
+    const renderer = new T.WebGLRenderer(reversed ? { reversedDepthBuffer: true, depth: false } :
+      { logarithmicDepthBuffer: true, antialias: false });
+    let floatDepth;
+    if (reversed) {
+      const { installFloatDepthTarget } = await import('/src/core/float-depth-target.js');
+      floatDepth = installFloatDepthTarget(renderer);
+    }
     renderer.setSize(960, 540);
     const camera = new T.PerspectiveCamera(46, 16 / 9, .5, 100000), scene = new T.Scene();
     const world = await createSFWorld({ scene, camera, renderer, map, runways, night, focus: strips[0].ends[0] });
@@ -106,15 +113,20 @@ try {
     camera.position.set(32000, 2800, 9000);
     camera.lookAt(38000, 0, 9000);
     await settle();
-    const { installClouds } = await import('/src/world-sf/clouds.js');
-    const clouds = installClouds({ renderer, state: { scene, camera, world, choice: { map: 'world' } },
-      wanted: { kind: 'parcali', seed: 5 }, params: new URLSearchParams(location.search) });
+    // As in main.js the clouds read logarithmic depth only.
+    let clouds;
+    if (!reversed) {
+      const { installClouds } = await import('/src/world-sf/clouds.js');
+      clouds = installClouds({ renderer, state: { scene, camera, world, choice: { map: 'world' } },
+        wanted: { kind: 'parcali', seed: 5 }, params: new URLSearchParams(location.search) });
+    }
     draw();
     if (capture) shots.cruise = renderer.domElement.toDataURL('image/jpeg', .92).split(',')[1];
     return { samples, shots, dem, firstCell, current: stats.center, uploads: stats.uploaded, nextDem: stats.dem,
       global: stats.globalRelief, strips: others.length + 1, depth: ground.material.depthWrite,
-      clouds: clouds.stage.frames, fog: ground.material.fog, glError: gl.getError() };
-  }, { field, capture: process.argv.includes('--capture'), night: process.argv.includes('--night') });
+      reversed: renderer.capabilities.reversedDepthBuffer && floatDepth?.target?.depthTexture.type === T.FloatType,
+      clouds: clouds?.stage.frames, fog: ground.material.fog, glError: gl.getError() };
+  }, { field, reversed, capture: process.argv.includes('--capture'), night: process.argv.includes('--night') });
   const { shots, ...stats } = result;
   for (const [name, bytes] of Object.entries(shots))
     await writeFile('.cache/world-game-' + name + '.jpg', Buffer.from(bytes, 'base64'));
@@ -125,7 +137,9 @@ try {
   assert.equal(result.dem, '1/208/48');
   assert.equal(result.nextDem, '1/209/48');
   assert.ok(result.global && result.depth && result.uploads > 1);
-  assert.ok(result.clouds > 0 && result.fog);
+  assert.ok(result.fog);
+  if (reversed) assert.equal(result.reversed, true);
+  else assert.ok(result.clouds > 0);
   assert.notEqual(result.firstCell, result.current);
   for (const sample of result.samples) assert.notDeepEqual(sample.before, sample.after);
   console.log('PASS native WebGL LTFM thresholds, depth, overflight and DEM crossing');
