@@ -12,6 +12,11 @@ import { openRouteSave } from './route-save.js';
 const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
+  izmit:[{lat:40.75080,lon:29.90750},{lat:40.78280,lon:29.95350}],
+  sydney:[{lat:-33.88480,lon:151.18600},{lat:-33.85280,lon:151.23200}],
+  nairobi:[{lat:-1.30240,lon:36.79420},{lat:-1.27040,lon:36.84020}],
+  rio:[{lat:-22.92810,lon:-43.23400},{lat:-22.89610,lon:-43.18800}],
+  delhi:[{lat:28.59790,lon:77.18600},{lat:28.62990,lon:77.23200}],
   mersin:[{lat:36.77400,lon:34.58700},{lat:36.80600,lon:34.63300}],
   adana:[{lat:36.98400,lon:35.27700},{lat:37.01600,lon:35.32300}],
   harran:[{lat:37.09400,lon:38.77700},{lat:37.12600,lon:38.82300}],
@@ -50,6 +55,11 @@ const CROSSINGS = {
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 const surveys = {
+  izmit:['İzmit · Körfez',1170],
+  sydney:['Sydney · Liman',1150],
+  nairobi:['Nairobi · Merkez',2750],
+  rio:['Rio de Janeiro',1310],
+  delhi:['Yeni Delhi',1410],
   mersin:['Mersin · Kıyı',930],
   adana:['Adana · Seyhan',1020],
   harran:['Şanlıurfa · Merkez',1420],
