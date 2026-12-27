@@ -25,35 +25,40 @@ for (const profile of ['high','low']) {
     for(const [route,rate,ms] of [['lagoon',1,13500],['lagoon',4,16500],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
       await page.selectOption('#route',route);
       await page.selectOption('#rate',String(rate));
+      assert.equal(await page.inputValue('#rate'),String(rate));
       await page.click('#restart');
       const result = await page.evaluate(async ms=>{
         const c=document.querySelector('canvas[data-stats]'), stats=()=>JSON.parse(c.dataset.stats);
         const frames=[], boundary=[], samples=[];
         const start=await new Promise(requestAnimationFrame);
-        let prev=start, before=stats(), active=0, low=0;
+        let prev=start, before=stats(), active=0, low=0, degraded=0, ready=0;
         while(prev-start < ms) {
           const t=await new Promise(requestAnimationFrame);
           frames.push(t-prev);
           const s=stats();
           if(s.center!==before.center && (s.center.split('/')[0]===before.center.split('/')[0])) {
-            samples.push({at:Math.round(t-start),cell:s.center,loaded:s.loaded}); active=30;
+            samples.push({at:Math.round(t-start),cell:s.center,loaded:s.loaded,dem:s.dem,neighbours:s.neighbours}); active=30;
             boundary.push(...frames.slice(-32,-1));
           }
           if(active>0){boundary.push(t-prev);active--;}
           if(!s.loaded)low++;
+          if(!s.dem || !s.loaded || (s.neighbours||0)<2) degraded++;
+          if(s.loaded && s.dem) ready++;
           before=s;prev=t;
         }
         const summary=a=>{
           if(!a.length)return null;
           a.sort((a,b)=>a-b);
           return {n:a.length,fps:+(a.length*1000/a.reduce((t,n)=>t+n,0)).toFixed(1),
-            p99:+a[Math.floor(a.length*.99)].toFixed(1),max:+a.at(-1).toFixed(1),
+            p95:+a[Math.floor(a.length*.95)].toFixed(1),p99:+a[Math.floor(a.length*.99)].toFixed(1),max:+a.at(-1).toFixed(1),
             over50:a.filter(t=>t>50).length};
         };
-        return {all:summary(frames),boundary:summary(boundary),samples,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
+        return {all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
       },ms);
       console.log(JSON.stringify({profile,route,rate,...result}));
       assert.ok(result.samples.length>0 && result.after.resident<=27);
+      assert.ok(result.ready>0 && result.coarserPct<25,'No usable imagery and relief during the measured flight');
+      assert.ok(result.samples.some(x=>x.loaded>0),'Missing imagery at every crossing');
     }
     console.log('errors',JSON.stringify(errors.slice(0,3)));
     assert.deepEqual(errors,[]);
