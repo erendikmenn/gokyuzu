@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İrtifa · A350-900 uçuş denemesi</title>
+  <style>
+    body{margin:0;overflow:hidden;background:#1b2530;color:#f4f8ff;font:14px system-ui,sans-serif}
+    canvas{display:block;touch-action:none}
+    aside,footer{position:fixed;left:14px;right:14px;display:flex;flex-wrap:wrap;align-items:center;gap:7px;pointer-events:none}
+    aside{top:14px}footer{bottom:14px}small,output,button{color:inherit;background:#101f32db;border:1px solid #ffffff40;border-radius:7px;padding:8px 11px}
+    button{cursor:pointer;font:inherit;pointer-events:auto}button:hover,button[aria-pressed=true]{background:#066d80}
+    output{font-variant-numeric:tabular-nums}small{font-size:13px}b{color:#70ede9}
+    [hidden]{display:none}
+  </style>
+  <script type="importmap">{"imports":{"three":"../../../node_modules/three/build/three.module.js","three/addons/":"../../../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <aside><output id="status">A350-900 yükleniyor…</output></aside>
+  <footer hidden>
+    <button id="view">C · Kamera</button><button id="service">U · Kapılar</button>
+    <button id="air">Havada başlat</button><button id="reset">R · Piste dön</button><button id="pause">P · Duraklat</button>
+    <small><b>0</b> tam gaz · X/Z gaz · S/W burun · A/D yatış · Q/E dümen · G takım · F/V flap · K hava freni · B fren · N ters itki · H gizle</small>
+  </footer>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

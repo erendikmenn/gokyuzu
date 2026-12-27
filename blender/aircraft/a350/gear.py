@@ -82,13 +82,26 @@ def leg(m, key, d, x, h, z):
     for sign, name in (SIDES if nose else [(d, key[-1])]):
         a, b = (.72, .04) if nose else (3.04, .11)
         s = z-1.72 if nose else z
-        level = 2.49 if nose else 2.04
+        level = 2.58 if nose else 2.13
         door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, (sign*a, level, s))
         door.box((sign*(a+b)/2, level, s), (a-b, .068, 2.36 if nose else 3.56), GREY)
         for offset in [-.85, 0, .85]:
             door.box((sign*(a+b)/2, level+.056, s+offset), (a-b-.08, .066, .075), STEEL)
     if not nose:
-        upper.box((x+d*.38, 2.55, z), (.083, 1.35, 1.19), GREY)
+        # Outboard strut fairing with tapered corners and inspection strip.
+        outline = [(-.53, 3.33), (.56, 3.3), (.67, 3.14), (.52, 2.04),
+                   (.27, 1.84), (-.43, 1.84), (-.59, 2.16)]
+        upper.patch([[(x+d*(off+.08*(h-2)), h, z+t) for t, h in outline]
+                     for off in [.31, .38]], GREY, True, True, smooth=False)
+        for h in [2.16, 2.88]:
+            upper.tube((x, h, z), (x+d*.42, h, z), .072, STEEL)
+            upper.line([(x+d*(.386+.08*(h-2)), h, z+t) for t in [-.49, .49]], .009, SEAM)
+        for side in [-1, 1]:
+            lower.line([(x+side*.14, y+.33, z), (x+side*.19, y+.08, z-.34),
+                        (x+side*.46, y+.13, z-.91)], .032, DARK)
+        lower.tube((x, y+.58, z+.11), (x, y+.16, z+.64), .062, STEEL)
+        for side in [-1, 1]:
+            upper.line([(x+side*.165, h, z-.18) for h in [2.08, 2.54, 3.1]], .018, '846141')
 
 
 def build(m):
