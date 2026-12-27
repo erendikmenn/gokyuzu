@@ -511,7 +511,7 @@ async function start() {
   if (telemetryOn && !state.duel) legMetrics = createLegMetrics({ state, map, send: trackEvent });
   if (freeCruise(state) && !shared.retentionIntent) {
     const recorder = createRecorder(state, cruiseStore, !!savedCruise && resumeNote !== 'invalid');
-    state.longHaul = mountCruise(state, recorder);
+    state.longHaul = mountCruise(state, recorder, legMetrics);
     for (const event of ['crash', 'ditch', 'touchdown']) state.view.on(event, () => {
       if (state.longHaulUsed) { recorder.end(); clearResume(); }
     });
