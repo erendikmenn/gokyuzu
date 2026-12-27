@@ -1427,7 +1427,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     window.addEventListener('resize', layout);
     layout();
     function cleanup() {
-      clearFields();
+      departurePicker.clearFields(); arrivalPicker.clearFields();
       listSize?.disconnect();
       loopClock.stop();
       window.removeEventListener('keydown', onKey, true);
