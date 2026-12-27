@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { findPort } from '../src/core/node-ports.js';
 import '../src/world-sf/node/terrain.js';
 import { atlasRegion } from '../src/world-sf/terrain-climate.js';
@@ -54,10 +55,17 @@ function build(state, kind, far) {
   m.onBeforeCompile(sh);
   const key = m.customProgramCacheKey();
   if (kind === 'mesh') {
-    const graph = findPort(m).factory(m, key, () => new MeshStandardNodeMaterial());
-    const names = new Set();
-    graph.normalNode.traverse(n => names.add(n.name));
-    assert.equal(names.has('sfRelief'), !!state.alpine);
+    const material = new MeshStandardNodeMaterial();
+    material.setupLighting = () => vec3(1);
+    const graph = findPort(m).factory(m, key, () => material);
+    const inputs = new Map();
+    for (const node of [graph.normalNode, graph.setupLighting({})]) node.traverse(n => inputs.set(n.name, n));
+    assert.equal(inputs.has('sfRelief'), !!state.alpine);
+    // Block-local VarNodes reinitialize these to zero when the normal and lighting stacks read them.
+    if (state.alpine?.atlas) {
+      assert.ok(inputs.get('sfRelief').isPropertyNode);
+      if (state.snow) assert.ok(inputs.get('sfSnow').isPropertyNode);
+    }
   }
   return { ...sh, key, m };
 }
