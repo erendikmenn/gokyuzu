@@ -12,12 +12,18 @@
     button{cursor:pointer;font:inherit;pointer-events:auto}button:hover,button[aria-pressed=true]{background:#066d80}
     output{font-variant-numeric:tabular-nums}small{font-size:13px}b{color:#70ede9}
     #presets{font:inherit;font-weight:600;background:#13384a;color:#d4fff3;border:1px solid #ffffff55;padding:10px;border-radius:7px;cursor:pointer;pointer-events:auto}
+    #movement{background:#102535ef;border-radius:7px;padding:8px 11px;pointer-events:auto}
+    #travel{vertical-align:middle;accent-color:#92e3d3;max-width:32vw}
+    button:disabled{opacity:.55;cursor:default}
     [hidden]{display:none}
   </style>
   <script type="importmap">{"imports":{"three":"../../../node_modules/three/build/three.module.js","three/addons/":"../../../node_modules/three/examples/jsm/"}}</script>
 </head>
 <body>
-  <aside><output id="status">A350-900 yükleniyor…</output></aside>
+  <aside><output id="status">A350-900 yükleniyor…</output>
+    <button id="mechanics" aria-pressed="false" title="Pistte park hâlinde incele" hidden>Hareketli parçalar</button>
+    <label id="movement" hidden>Açılma <input type="range" min="0" max="100" value="100" id="travel"></label>
+  </aside>
   <footer hidden>
     <select id="presets" aria-label="Kamera"></select><button id="view">C · Kamera</button><button id="service">U · Kapılar</button>
     <button id="air">Havada başlat</button><button id="final">Otomatik iniş</button><button id="reset">R · Piste dön</button><button id="pause">P · Duraklat</button>

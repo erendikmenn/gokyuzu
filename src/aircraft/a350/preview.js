@@ -126,6 +126,9 @@ const views = {
 };
 if (!lod) {
   // Look directions about the actual pilot eye. Angles are pitch and yaw in radians.
+  views.flaps = ['Flap ve spoiler', [-19, 6, 14], [-13, .2, 2], [32, 1.44]];
+  views.brakes = ['Teker ve fren', [-7.6, -4.45, 6.5], [-5.35, -4.65, 3.15], [34, 1.3]];
+  views.reverse = ['Ters itki', [-17, -.1, -.1], [-9.4, -2.8, -7], [28, 1.5]];
   views.cockpit = ['Kokpit', null, { fov: 100, pitch: -.35, yaw: 0 }];
   views.instruments = ['Göstergeler', null, { fov: 34, pitch: -.56, yaw: -.15 }];
   views.pedestal = ['Orta konsol', null, { fov: 44, pitch: -.84, yaw: -1.13 }];
@@ -148,8 +151,25 @@ async function start() {
   const input = createInput();
   let view, paused = false, doors = false, hud = q.get('hud') !== '0';
   let loading, displays, press;
+  let inspecting = false;
+  const canInspect = () => !lod && !inside && !doors && flight.onGround && flight.groundSpeed < .1 && !flight.crashed;
+  function inspect(enabled) {
+    inspecting = enabled;
+    $('movement').hidden = !enabled;
+    $('mechanics').setAttribute('aria-pressed', String(enabled));
+    $('mechanics').textContent = enabled ? 'İncelemeyi bitir' : 'Hareketli parçalar';
+    $('pause').disabled = $('service').disabled = enabled;
+    if (enabled && view === 'apron') look('flaps');
+    updateRig(0);
+  }
+  $('travel').oninput = () => { if (inspecting) updateRig(0); };
+  $('mechanics').onclick = () => { if (inspecting || canInspect()) inspect(!inspecting); };
   function updateRig(dt) {
-    const v = flight.getVisualState();
+    // Inspect a copy without commanding the FDM or overwriting the previous pause state.
+    const state = flight.getVisualState();
+    const u = $('travel').valueAsNumber / 100;
+    const v = inspecting ? { ...state, flaps: u, slats: u, spoilers: u, speedbrake: u,
+      rudder: u, elevator: u * .6, engines: state.engines.map(e => ({ ...e, reverser: u })) } : state;
     v.doors = Number(doors);
     v.gForce = flight.gForce;
     if (inside) v.parkingBrake = flight.parkingBrake;
@@ -171,6 +191,7 @@ async function start() {
     const [label, from, at] = views[view];
     const wasInside = inside;
     inside = from === null;
+    if (inside && inspecting) inspect(false);
     if (inside !== wasInside) resize();
     controls.enabled = !inside;
     rig.setView?.(inside ? 'cockpit' : 'exterior');
@@ -198,6 +219,7 @@ async function start() {
   }
   function reset(mode = 'ground') {
     const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
+    if (inspecting) inspect(false);
     flight.reset(spawn, world);
     if (mode === 'final') flight.command('autopilot');
     input.setAircraft(spec);
@@ -239,6 +261,8 @@ async function start() {
   presets.onchange = () => { look(presets.value); presets.blur(); };
   function toggleHud() {
     status.hidden = footer.hidden = !hud;
+    $('mechanics').hidden = !hud || lod;
+    $('movement').hidden = !hud || !inspecting;
     for (const id of ['service', 'air', 'final', 'reset', 'pause']) $(id).hidden = lod;
     footer.querySelector('small').hidden = lod;
   }
@@ -248,21 +272,21 @@ async function start() {
     if (action) input.on(action, fn);
   }
   bind('view', 'camera', () => look(keys[(keys.indexOf(view) + 1) % keys.length]));
-  bind('pause', 'pause', () => { paused = !paused; });
-  bind('service', 'canopy', () => { if (flight.onGround && flight.groundSpeed < .1) doors = !doors; });
+  bind('pause', 'pause', () => { if (!inspecting) paused = !paused; });
+  bind('service', 'canopy', () => { if (!inspecting && flight.onGround && flight.groundSpeed < .1) doors = !doors; });
   bind('reset', 'reset', () => reset());
   bind('air', null, () => reset('air'));
   bind('final', null, () => reset('final'));
   if (!lod) input.on('view', () => look(inside ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
-    input.on(action, () => { if (!paused && !lod) flight.command(action); });
+    input.on(action, () => { if (!paused && !lod && !inspecting) flight.command(action); });
   }
   let last = performance.now(), nextHud = 0;
   function frame(now) {
     const dt = Math.min(Math.max(0, (now - last) / 1000), .1);
     last = now;
-    if (!paused && !lod) {
+    if (!paused && !lod && !inspecting) {
       if (flight.pendingThrottle != null) {
         input.setThrottle(flight.pendingThrottle);
         flight.pendingThrottle = null;
@@ -289,6 +313,8 @@ async function start() {
       if (flight.autopilot.on) info.push('AP ' + flight.autopilot.mode);
       if (flight.crashed) info.push(flight.crashReason);
       status.textContent = 'A350-900 · ' + (lod ? 'Uzak model' : info.join(' · '));
+      $('mechanics').disabled = !inspecting && !canInspect();
+      if (inspecting) status.textContent = 'Parça inceleme · %' + $('travel').value + ' · Simülasyon durdu';
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
