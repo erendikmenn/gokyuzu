@@ -9,7 +9,7 @@ function grid(p) {
   const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
   return [(180+p.lon)*n/360,(1-Math.asinh(Math.tan(a))/Math.PI)*n/2];
 }
-export function coverPlan(p,side,active=true) {
+export function coverPlan(p,side,active=true,shift=0) {
   if (!active || Math.abs(p.lat)>84.95) return [];
   const [x,y]=grid(p), az=(p.headingDeg||0)*Math.PI/180;
   const r=(side-1)/2;
@@ -20,7 +20,7 @@ export function coverPlan(p,side,active=true) {
     const along=dx*Math.sin(az)-dy*Math.cos(az);
     const score=!i&&!j ? 0 : 4+Math.hypot(dx,dy)-along*.63;
     const tx=mod(a,n);
-    list.push({x:tx,y:b,key:tx+'-'+b,n:14,score,slot:mod(a,side)+side*mod(b,side)});
+    list.push({x:tx,y:b,key:tx+'-'+b,n:14,score,slot:mod(a+shift,side)+side*mod(b,side)});
   }
   return list.sort((a,b)=>a.score-b.score);
 }
@@ -40,6 +40,7 @@ export function coverLayer(renderer,shared) {
   shared.uCoverSlots={value:cells};
   shared.uCoverAnchor={value:anchor};
   shared.uCoverSide={value:side};
+  shared.uSlotShift={value:0};
   let worker,serial=0,broken=false;
   const waiting=new Map();
   function request(t,signal) {
@@ -51,9 +52,9 @@ export function coverLayer(renderer,shared) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,frame,counts}})=>{
+      worker.onmessage=({data:{id,frame,counts,failed}})=>{
         const done=waiting.get(id);
-        if (done) done(frame?{frame,counts,close(){frame.close();}}:null);
+        if (done) done(failed?false:frame?{frame,counts,close(){frame.close();}}:null);
         else frame?.close();
       };
       worker.onerror=()=>{
@@ -61,10 +62,10 @@ export function coverLayer(renderer,shared) {
         for (const done of waiting.values()) done(null);
       };
     }
-    return new Promise(resolve=>{
+    return new Promise((resolve,reject)=>{
       const id=++serial;
       const cancel=()=>{worker?.postMessage({id,cancel:true});done(null);};
-      function done(value) { signal.removeEventListener('abort',cancel);waiting.delete(id);resolve(value); }
+      function done(value) { signal.removeEventListener('abort',cancel);waiting.delete(id);if(value===false)reject(Error('Surface unavailable'));else resolve(value); }
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
@@ -81,26 +82,29 @@ export function coverLayer(renderer,shared) {
     features.set(t.slot,image.counts);
   },dt=>{
     for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
-  });
-  let age=1,last,online;
+  }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
+  let age=1,last,online,previous,shift=0;
   return {update(point,dt,origin,stats){
     const [u,v]=grid(origin);
+    if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
+    previous=u;
+    shared.uSlotShift.value=shift;
     anchor.set(Math.floor(u),Math.floor(v),u-Math.floor(u),v-Math.floor(v));
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
-    const allowed=agl<4750 && Math.abs(point.lat)<84.95;
+    const allowed=shared.uLandscape.value>.5 && agl<4750 && Math.abs(point.lat)<84.95;
     const cell=allowed ? Math.floor(u)+'/'+Math.floor(v) : 'off';
     age+=dt;
     if (live!==online) { stream.plan([]);online=live;age=1; }
     if(last!==cell || age>=.3) {
-      stream.plan(coverPlan(point,side,allowed));
+      stream.plan(coverPlan(point,side,allowed,shift));
       last=cell;age=0;
     }
     stream.tick(dt);
     stats.cover=stream.stats.loaded===14;
     stats.coverTiles=stream.stats.neighbours;
     stats.coverRequests=stream.stats.pending;
-    stats.features=stats.cover ? features.get(mod(anchor.x,side)+side*mod(anchor.y,side)) : null;
+    stats.features=stats.cover ? features.get(mod(anchor.x+shift,side)+side*mod(anchor.y,side)) : null;
   },dispose(){
     stream.dispose();worker?.terminate();maps.dispose();
   }};
@@ -111,9 +115,10 @@ uniform highp sampler2DArray uCoverMap;
 uniform vec3 uCoverSlots[25];
 uniform vec4 uCoverAnchor;
 uniform int uCoverSide;
+uniform float uSlotShift;
 float coverOpacity(vec2 index) {
   float side=float(uCoverSide);
-  vec3 info=uCoverSlots[int(mod(index.x,side))+uCoverSide*int(mod(index.y,side))];
+  vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
   return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
 }
 vec4 vectorDetail(vec2 uv,float dist) {
@@ -128,7 +133,7 @@ vec4 vectorDetail(vec2 uv,float dist) {
   float s=float(uCoverSide);
   float opacity=coverOpacity(idx);
   if (opacity<.001) return vec4(0.);
-  int k=int(mod(idx.x,s))+uCoverSide*int(mod(idx.y,s));
+  int k=int(mod(idx.x+uSlotShift,s))+uCoverSide*int(mod(idx.y,s));
   vec2 pos=fract(rel);
   vec2 inward=min(pos,1.-pos);
   if (inward.x<.43) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.43,inward.x));

@@ -155,7 +155,7 @@ export function relief(renderer, uniforms) {
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
     for (const c of cells) if (c.x >= 0) c.z = Math.min(1,c.z+dt*.74);
-  });
+  }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('v1/dem/'+t.x+'/'+t.y+'.gz') : null);
   let age = 1;
   let live;
   return { stats:stream.stats, update(p,dt) {

@@ -10,7 +10,7 @@ async function vectorData(job,signal) {
   // Resolve only OpenFreeMap’s versioned planet tiles. Never forward cookies.
   const fetchData=path=>fetch(path,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
   if (!source) {
-    tiles ??= fetch('https://tiles.openfreemap.org/planet',{credentials:'omit',referrerPolicy:'no-referrer'})
+    tiles ??= fetch('https://tiles.openfreemap.org/planet',{signal:AbortSignal.timeout(7500),credentials:'omit',referrerPolicy:'no-referrer'})
       .then(r=>r.json()).then(meta=>meta.tiles[0]).finally(()=>{tiles=null;});
     const provider=await tiles;
     if (!/^https:\/\/tiles\.openfreemap\.org\/planet\/[a-zA-Z0-9_-]+\/\{z\}\/\{x\}\/\{y\}\.pbf$/.test(provider)) throw Error('Unknown vector provider');
@@ -25,6 +25,7 @@ self.onmessage=async ({data:job})=>{
   const {id,size}=job;
   if (job.cancel) { jobs.get(id)?.abort();return; }
   const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),11500);
   jobs.set(id,controller);
   try {
     const bytes=await vectorData(job,controller.signal);
@@ -36,6 +37,6 @@ self.onmessage=async ({data:job})=>{
     const frame=canvas.transferToImageBitmap();
     self.postMessage({id,frame,counts},[frame]);
   } catch {
-    self.postMessage({id});
-  } finally { jobs.delete(id); }
+    self.postMessage({id,failed:!job.bytes});
+  } finally { clearTimeout(timer);jobs.delete(id); }
 };

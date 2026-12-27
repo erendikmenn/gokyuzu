@@ -24,17 +24,21 @@ export function planTiles({ lon, lat }, height, east = 0, south = 0) {
   return result.sort((a, b) => a.score-b.score);
 }
 
-export function streamTiles(read, install, progress) {
+export function streamTiles(read, install, progress, local=null) {
   const jobs = new Map(), loaded = new Map(), retry = new Map(), ready = [];
   const stats = { loaded:0, skipped:0, cancelled:0, pending:0, resident:0, uploaded:0, center:'', crossings:0, misses:0 };
-  let wanted = [], stopped = false, time = 0;
+  let queue = [], wanted = [], stopped = false, time = 0;
   function pump() {
     if (stopped) return;
-    for (const t of wanted) {
+    for (const t of queue) {
       if (jobs.size + ready.length >= 3) break;
       if (loaded.get(t.slot) === t.key || jobs.has(t.key) || ready.some(r => r.tile.key === t.key) ||
           retry.get(t.key) > time) continue;
+      // Reserve one of the three jobs for an immediate local read even
+      // after replanning into a new area during a network timeout.
+      if (local && !local(t) && jobs.size>=2 && ![...jobs.values()].some(job=>job.cached)) continue;
       const ctrl = new AbortController();
+      ctrl.cached=!!local?.(t);
       jobs.set(t.key, ctrl);
       read(t, ctrl.signal).then(image => {
         if (ctrl.signal.aborted) image?.close();
@@ -51,6 +55,7 @@ export function streamTiles(read, install, progress) {
   function plan(list) {
     if (stopped) return;
     wanted = list;
+    queue = local ? list.filter(local).concat(list.filter(t=>!local(t))) : list;
     const active = new Set(list.map(t => t.key));
     const center = list[0]?.key || '';
     if (stats.center && stats.center !== center) {

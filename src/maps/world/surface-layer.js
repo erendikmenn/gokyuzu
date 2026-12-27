@@ -102,7 +102,7 @@ export function createSurfaceLayer(renderer, shared) {
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
     for (const cell of cells) if (cell.x >= 0 && cell.z < 1) cell.z = Math.min(1,cell.z+dt*1.85);
-  });
+  }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('v1/'+t.key+'.webp') : null);
   let age=1, lastLon, lastLat;
   let live;
   function update(p, dt, x=0, z=0, projection=null, origin=p) {
