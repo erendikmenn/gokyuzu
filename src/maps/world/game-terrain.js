@@ -1,9 +1,9 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
-import { gameCity } from './game-city.js';
+import { gameCity, gridRotation } from './game-city.js';
 import { createWorldFloor } from './surface-view.js';
-import { runwaySurface } from './runway-surface.js';
+import { gameAirfield } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
 
@@ -84,29 +84,6 @@ function reliefSampler(u, { tiles, summits }) {
   };
 }
 
-// Use the very same endpoints as composeQueries. A rounded heading or a
-// reported length can put the far threshold metres away from the wheels.
-function airfield(object, field, airports) {
-  const airport = airports.find(a => a.icao === field?.id) || airports[0];
-  if (!airport?.runways.length) return null;
-  const elevation = airport.elevation ?? field?.elevationM ?? airport.runways[0].elevation ?? 0;
-  const ends = airport.runways.flatMap(r => r.ends);
-  const x = (Math.min(...ends.map(e => e.x)) + Math.max(...ends.map(e => e.x))) / 2;
-  const z = (Math.min(...ends.map(e => e.z)) + Math.max(...ends.map(e => e.z))) / 2;
-  let radius = 0;
-  for (const { width, ends } of airport.runways) {
-    const [a, b] = ends, dx = b.x - a.x, dz = b.z - a.z;
-    const length = Math.hypot(dx, dz), heading = Math.atan2(dx, -dz);
-    const origin = field?.runways?.find(r => r.aIdent === a.ident && r.bIdent === b.ident)?.a;
-    const surface = runwaySurface({ field, origin, width, length, elevation, ends, heading, margin: 100, extension: 300 });
-    surface.name = airport.icao + ' ' + a.ident + '/' + b.ident;
-    surface.position.set(a.x, elevation, a.z);
-    object.add(surface);
-    for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
-  }
-  return { x, z, elevation, radius };
-}
-
 export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const object = new THREE.Group();
   object.name = 'world-terrain';
@@ -114,14 +91,16 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const floor = createWorldFloor(renderer, object, 0, null, uploads);
   floor.setNight(nightK > .5);
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
-  const field = airfield(object, map.field, runways.airports);
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
-  const city=gameCity(object,utm,getHeight,(x,z)=>field?.excludes?.(x,z),nightK>.5,floor.stats);
+  const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
+  const city=gameCity(object,utm,getHeight,(x,z)=>fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats);
   uploads.onCity=city.install;
-  const distance = (x, z) => field ? Math.hypot(x - field.x, z - field.z) - field.radius : Infinity;
+  const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
+    (b.x-x)**2+(b.z-z)**2<(a.x-x)**2+(a.z-z)**2?b:a);
+  const distance = (x,z,field=nearest(x,z)) => field ? Math.hypot(x-field.x,z-field.z)-field.radius : Infinity;
   function getHeight(x, z) {
-    const d = distance(x, z);
+    const field=nearest(x,z), d=distance(x,z,field);
     if (d <= 0) return field.elevation;
     const h = sample(utm.inv(x, -z));
     return d >= 1800 ? h : lerp(field.elevation, h, smoothstep(d, 0, 1800));
@@ -130,9 +109,13 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
   function move({ x, y, z }, dt) {
+    const field=nearest(x,z);
+    for(const f of fields) f.update({x,z});
     const point = { ...utm.inv(x, -z), x, z, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
-    if (field) local.set(field.x - x, field.z - z, field.elevation - .35, field.radius);
+    const angle=gridRotation(utm,point.lon,point.lat), c=Math.cos(angle), s=Math.sin(angle);
+    floor.mesh.rotation.y=angle;
+    if (field) local.set(c*(field.x-x)-s*(field.z-z),s*(field.x-x)+c*(field.z-z),field.elevation-.35,field.radius);
     floor.update(point, dt, field && local);
     city.update(point,dt);
   }
@@ -147,6 +130,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
       floor.dispose(); city.dispose();
+      for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
       const resources = new Set();
       object.traverse(o => {

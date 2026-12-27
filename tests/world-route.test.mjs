@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRoute } from '../src/nav/route.js';
+import { routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
+import { distanceM } from '../src/maps/world-airports/geo.js';
+import { createWorldAirports } from '../src/maps/world-airports/index.js';
+globalThis.window=globalThis;
+Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null},configurable:true});
+const {worldAnchor}=await import('../src/maps/world/game-map.js');
+const sample=(id,lat,lon)=>({id,icao:id,lat,lon,elevationM:5,runways:[{
+  a:{lon:lon+.016,lat},b:{lon:lon-.016,lat},aIdent:'28R',bIdent:'10L',
+  geometry:'precise',lengthM:2700,widthM:60,surface:'CON',lengthSource:'reported',elevationM:5}]});
+const points={LTFM:[41.275,28.752],KJFK:[40.641,-73.778],KSFO:[37.621,-122.379],RJTT:[35.55,139.78]};
+const db=createWorldAirports({baseURL:'.cache/world-airports',loadJSON:async f=>JSON.parse(await readFile(f,'utf8'))});
+const get=id=>process.argv.includes('--snapshot')?db.get(id):sample(id,...points[id]);
+for (const id of ['LTFM','KJFK','RJTT']) {
+  const a=await get(id), b=await get('KSFO'), utm=routeProjection(a,b);
+  const [x,n]=utm.fwd(b.lon,b.lat), distance=distanceM(a,b);
+  assert.ok(Math.abs(distance-Math.hypot(x,n))<.01);
+  for(let j=0;j<=100;j++) {
+    const p=utm.inv(x*j/100,n*j/100), [u,v]=utm.fwd(p.lon,p.lat);
+    assert.ok(Math.hypot(u-x*j/100,v-n*j/100)<.001);
+    assert.ok(Math.abs(distanceM(a,p)-distance*j/100)<.01);
+  }
+  const {runways,spawns,region}=worldAnchor(a,b),route=createRoute();
+  const target=startWorldRoute(route,runways,spawns[0],'KSFO','airliner',{region});
+  assert.equal(target.id,'KSFO'); assert.equal(route.approach.name,'KSFO 28R');
+  assert.ok(route.hasActive && route.user.length>=4 && route.waypoints.every(p=>Number.isFinite(p.x+p.z)));
+  for (const r of runways.airports[1].runways) for(const e of r.ends) assert.ok(distanceM(e,utm.inv(e.x,-e.z))<.01);
+  console.log('PASS',id,'→ KSFO',Math.round(distance/1000),'km',route.approach.name,route.length,'fixes');
+}

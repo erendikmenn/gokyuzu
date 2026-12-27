@@ -1,0 +1,63 @@
+import { bearing, distanceM, R, RAD } from '../world-airports/geo.js';
+import { landingEnds } from '../../flight/assist.js';
+
+// Oblique spherical coordinates: the selected great circle is the equator.
+// The chart cut is opposite the leg midpoint. A trans-Pacific leg can cross
+// ±180°, and both runway thresholds remain in a locally metric coordinate frame.
+export function routeProjection(a,b) {
+  const course=bearing(a,b), s=Math.sin(course), c=Math.cos(course);
+  const cut=distanceM(a,b)/(2*R)-Math.PI;
+  const L=a.lon*RAD, F=a.lat*RAD, C=Math.cos(F), S=Math.sin(F);
+  const unit=(lon,lat)=>[Math.cos(lat)*Math.cos(lon), Math.cos(lat)*Math.sin(lon), Math.sin(lat)];
+  const A=unit(L,F), east=[-Math.sin(L),Math.cos(L),0], north=[-S*Math.cos(L),-S*Math.sin(L),C];
+  const D=east.map((v,i)=>s*v+c*north[i]), N=east.map((v,i)=>-c*v+s*north[i]);
+  const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+  return {
+    fwd(lon,lat) {
+      const p=unit(lon*RAD,lat*RAD);
+      let u=Math.atan2(dot(p,D),dot(p,A));
+      if (u<cut) u+=2*Math.PI;
+      const v=Math.asin(Math.max(-1,Math.min(1,dot(p,N))));
+      return [R*(s*u-c*v),R*(c*u+s*v)];
+    },
+    inv(x,n) {
+      const u=(s*x+c*n)/R, v=(-c*x+s*n)/R;
+      const a=Math.cos(u)*Math.cos(v), d=Math.sin(u)*Math.cos(v), k=Math.sin(v);
+      const X=a*A[0]+d*D[0]+k*N[0], Y=a*A[1]+d*D[1]+k*N[1], Z=a*A[2]+d*D[2]+k*N[2];
+      return {lon:Math.atan2(Y,X)/RAD, lat:Math.atan2(Z,Math.hypot(X,Y))/RAD};
+    },
+  };
+}
+
+// A game flight plan, not published procedures. The ground stream is local:
+// do not run an expensive obstacle scan over the entire intercontinental leg.
+export function startWorldRoute(route,runways,spawn,destination,category,world) {
+  const [origin,target]=runways.airports;
+  if (!target || spawn?.final || !spawn || !destination) return null;
+  const dx=target.center.x-spawn.x, dz=target.center.z-spawn.z, length=Math.hypot(dx,dz);
+  const heli=category==='helicopter', airliner=category==='airliner';
+  const ends=landingEnds(runways).filter(e=>e.airport===target.icao);
+  const score=e=>(target.icao==='KSFO' && e.ident==='28R'?5:0)+Math.min(e.length,3300)/1500+
+    (e.dx*dx+e.dz*dz)/Math.max(1,length)+(airliner && e.width>=45?1:0);
+  const end=ends.sort((a,b)=>score(b)-score(a))[0];
+  if (!end) return null;
+  route.clear();
+  route.setPosition(spawn.x,spawn.z,spawn.heading);
+  const rise=heli?680:1450, gate=heli?15000:44000;
+  const cruise=Math.max(origin.elevation,target.elevation)+Math.min(heli?2900:airliner?10700:8000,length*.021);
+  if(length>gate*2) {
+    if(!spawn.airborne) {
+      const runway=heli?4000:14500;
+      const w=route.add(spawn.x+Math.sin(spawn.heading)*runway,spawn.z-Math.cos(spawn.heading)*runway,
+        {alt:origin.elevation+rise*.56});
+      if(airliner) route.setSpeed(w.id,{ias:250*1852/3600});
+    }
+    const climb=Math.min(285000,length*.35);
+    const mark=(d,alt)=>route.add(spawn.x+dx*d/length,spawn.z+dz*d/length,{alt});
+    mark(climb,cruise);
+    if(length>climb*2+gate) mark(length-climb-gate,cruise);
+    route.add(end.x-end.dx*gate,end.z-end.dz*gate,{alt:end.elevation+rise});
+  }
+  route.setApproach(end,category,{bounds:world?.region?.local});
+  return {id:target.icao,airport:target.icao,name:target.name};
+}

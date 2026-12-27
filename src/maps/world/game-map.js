@@ -1,4 +1,6 @@
-// Adapt a single catalog anchor to the existing game, HUD and sim worker contracts.
+// Adapt catalog anchors to the existing game, HUD and sim worker contracts.
+import { routeProjection, startWorldRoute } from './game-route.js';
+import { gridRotation } from './game-city.js';
 import { airportChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
 import { loadCode } from '../../core/load-code.js';
@@ -47,7 +49,7 @@ function nativeRunway(r, utm, airportElevation) {
     surface: r.surface, elevation, center, ends: [a, b] };
 }
 
-function starts(field, data) {
+function starts(field, data, utm) {
   const [{ icao, name, elevation, runways }] = data.airports;
   if (!runways.length) return [{ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true }];
@@ -60,6 +62,16 @@ function starts(field, data) {
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
       airport: icao, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
   }
+  const city = new Map([
+    ['LTFM', ['İstanbul · Haliç ve Boğaz', 41.017,28.94,76,670]],
+    ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
+    ['KSFO', ['San Francisco · Körfez',37.772,-122.409,25,720]],
+  ]).get(icao);
+  if (city) {
+    const [label,lat,lon,deg,altitude]=city, [x,north]=utm.fwd(lon,lat);
+    out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
+      x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
+  }
   // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
   const [e] = landingEnds(data);
   if (e) {
@@ -71,12 +83,8 @@ function starts(field, data) {
   return out;
 }
 
-/** Pure conversion. Keep the selected catalog geometry available to the ground layer. */
-export function worldAnchor(record) {
-  if (!validPoint(record) || !validId(record.id) || !Array.isArray(record.runways)) throw new Error('Geçersiz meydan');
-  const { lat, lon } = record, origin = { lat, lon }, utm = projection(origin);
-  const region = { id: 'world', name: 'Dünya', origin, originUTM: [0, 0],
-    local: { minX: -125000, maxX: 125000, minZ: -125000, maxZ: 125000 } };
+function airportRecord(record,utm) {
+  const {lat,lon}=record;
   const strips = record.runways.filter(r => precise(record, r) && r.aIdent && r.bIdent);
   // Break equal-length ties by width. Prefer a strip usable by the A350, then a standard airliner.
   strips.sort((a, b) => b.widthM - a.widthM);
@@ -90,13 +98,33 @@ export function worldAnchor(record) {
   const elevation = Number.isFinite(field.elevationM) ? field.elevationM :
     Number.isFinite(runway?.elevationM) ? runway.elevationM : 0;
   const icao = field.icao || field.id, name = field.name || icao;
-  const airport = { icao, name, lat, lon, elevation, center: { x: 0, z: 0 },
+  const [x,n]=utm.fwd(lon,lat);
+  const airport = { icao, name, lat, lon, elevation, center: {x,z:-n},
     runways: strips.map(r => nativeRunway(r, utm, elevation)) };
-  const runways = { magneticDeclination: 0, airports: [airport] };
-  const spawns = starts(field, runways);
+  return {airport,field};
+}
+
+export function worldAnchor(record,arrival=null) {
+  for(const r of arrival?[record,arrival]:[record]) {
+    if (!validPoint(r) || !validId(r.id) || !Array.isArray(r.runways)) throw new Error('Geçersiz meydan');
+  }
+  const { lat, lon } = record, origin = { lat, lon };
+  const utm=arrival?routeProjection(record,arrival):projection(origin);
+  const {field,airport}=airportRecord(record,utm);
+  airport.center={x:0,z:0};
+  const fields=[field], runways={ magneticDeclination: 0, airports:[airport] };
+  const spawns=starts(field,{airports:[airport]},utm);
+  if (arrival) {
+    const dest=airportRecord(arrival,utm);
+    if (dest.airport.icao===airport.icao || !landingEnds({airports:[dest.airport]}).length) throw new Error('İniş pisti bulunamadı');
+    fields.push(dest.field); runways.airports.push(dest.airport);
+  }
+  const {x,z}=runways.airports.at(-1).center, pad=125000;
+  const region={id:'world',name:'Dünya',origin,originUTM:[0,0],local:{
+    minX:Math.min(x,0)-pad,maxX:Math.max(x,0)+pad,minZ:Math.min(z,0)-pad,maxZ:Math.max(z,0)+pad}};
   const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id, spawns[0].id]));
   defaultSpawns.a350 = spawns[0].id;
-  return { field, region, utm, runways, spawns, defaultSpawns };
+  return { field, fields, arrival:fields[1] || null, region, utm, runways, spawns, defaultSpawns };
 }
 
 function install(map, hooks, anchor) {
@@ -105,13 +133,14 @@ function install(map, hooks, anchor) {
   if (hooks.AIRPORTS) hooks.AIRPORTS[icao] = label;
   if (hooks.AIRPORT_ORDER && !hooks.AIRPORT_ORDER.includes(icao)) hooks.AIRPORT_ORDER.push(icao);
 
+  const labels=Object.fromEntries(runways.airports.map((a,i)=>[a.icao,{code:anchor.fields[i].iata || a.icao,short:a.name,name:a.name}]));
   function activate({ AIRPORTS, AIRPORT_ORDER, BRIDGES, TOWERS, TIPS, TOUCH_TIPS, setNavData }) {
     shared.runways = runways;
     if (AIRPORTS) {
       for (const key of Object.keys(AIRPORTS)) if (key !== icao) delete AIRPORTS[key];
-      AIRPORTS[icao] = label;
+      Object.assign(AIRPORTS,labels);
     }
-    AIRPORT_ORDER?.splice(0, AIRPORT_ORDER.length, icao);
+    AIRPORT_ORDER?.splice(0, AIRPORT_ORDER.length, ...Object.keys(labels));
     BRIDGES?.splice(0);
     for (const key of Object.keys(TOWERS || {})) delete TOWERS[key];
     for (const tips of [TIPS, TOUCH_TIPS]) if (tips) {
@@ -119,9 +148,9 @@ function install(map, hooks, anchor) {
       tips.splice(0, tips.length, ...keep);
     }
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
-      steerpoints: [{ n: 1, name: icao, x: 0, z: 0, elev: elevation }] });
+      steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
+  Object.assign(map, anchor, { module: { utm, activate, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
     creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
@@ -147,11 +176,12 @@ export async function loadWorldMap(map, hooks, onChange) {
   // loadMap caches this object. Each completed choice swaps both arrays together.
   const result = { map };
   let selection = 0;
-  async function selectAirport(id) {
+  async function selectAirport(id, to=null) {
     const ticket = ++selection;
-    const field = await lookup(id);
+    const [field,arrival]=await Promise.all([lookup(id), to ? lookup(to) : null]);
+    if(to && !arrival) throw new Error('Varış meydanı bulunamadı');
     if (ticket !== selection) return { ...result };
-    const anchor = worldAnchor(field);
+    const anchor = worldAnchor(field,arrival);
     install(map, hooks, anchor);
     Object.assign(result, { runways: anchor.runways, spawns: anchor.spawns });
     onChange();
@@ -163,6 +193,10 @@ export async function loadWorldMap(map, hooks, onChange) {
   catch (error) {
     if (id === DEFAULT) throw error;
     await selectAirport(DEFAULT);
+  }
+  const to=new URLSearchParams(globalThis.location?.search).getAll('to');
+  if(to.length===1 && map.field.id && validId(to[0].trim().toUpperCase())) {
+    try { await selectAirport(map.field.id,to[0].trim().toUpperCase()); } catch { /* retain valid departure */ }
   }
   map.selectAirport = selectAirport;
   return result;
