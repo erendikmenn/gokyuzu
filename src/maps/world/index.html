@@ -99,7 +99,10 @@
       main:not([hidden]) { grid-template-rows:auto auto auto auto; align-content:start }
       footer { grid-row:4 }
       section { min-height:240px; height:clamp(240px,39dvh,400px) }
-      .stripe { display:none }
+      .stripe { margin:10px 0; padding-top:8px; border-top:1px solid var(--gk-line) }
+      .stripe h2, .stripe dt:nth-of-type(n+3), .stripe dd:nth-of-type(n+3) { display:none }
+      .stripe dl { grid-template-columns:auto 1fr auto 1fr; gap:4px; font-size:11px }
+      .stripe dd { font-size:11px; text-align:left; white-space:nowrap }
       aside { display:block; padding:10px 14px }
       aside .grid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:6px; gap:6px }
       aside .grid button { font-size:12px; min-height:44px; padding:6px 2px }
