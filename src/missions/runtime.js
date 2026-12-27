@@ -226,6 +226,7 @@ export function createMissionRuntime(plan, ctx) {
     if (mission.tribute) { score = 0; stars = 0; }   // (a commemorative flight: no score, no stars, no failure)
     const prog = recordResult(mission.id, { ok, score, stars, day: mission.day });
     result = { ok, reason, score, stars, time: t, rows, newBest: prog.newBest, prevBest: prog.prevBest, mission };
+    if (flight()?.ditched) result.ditched = true;   // the aircraft survived, even if the objective required a runway
     each('finish', ok);
     // (sticky: an assisted run stays assisted when the player turns the assist off just before the end)
     if (assistRun) result.assisted = true;
