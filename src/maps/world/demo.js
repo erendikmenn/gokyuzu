@@ -393,7 +393,7 @@ export async function start() {
     paused=!!record;
     if (record) {
       rate.value='1';
-      if (['aerial','trail','wing'].includes(record.view)) {
+      if (['aerial','trail','wing','pilot'].includes(record.view)) {
         byId('perspective').value=record.view;
         terrain.setPerspective(record.view);
       }

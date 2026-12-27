@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { runwaySurface } from './runway-surface.js';
 import { localFrame } from './geo.js';
+import { pilotSeat } from './pilot-seat.js';
 import { createRouteClouds } from './route-clouds.js';
 import { detectDevice } from '../../core/gpu-device.js';
 import { exterior, sky } from './runway-view.js';
@@ -73,6 +74,7 @@ export async function routeView(canvas, signal) {
       resize();
     }
   }
+  let seat=pilotSeat(scene,renderer);
   let rig, clouds, lost = false, timer, disposed = false, rebuilding = false, recoveries = 0;
   let landscape = new URLSearchParams(location.search).get('look') !== 'classic';
   function setLandscape(on) {
@@ -100,6 +102,7 @@ export async function routeView(canvas, signal) {
     // Dispose against the invalidated context. Deleting old handles on the
     // newly restored context would generate INVALID_OPERATION.
     clouds?.dispose(); clouds = null;
+    seat.dispose();
     floor.dispose();
     releaseAircraft();
     timer = setTimeout(fallback,8000);
@@ -114,6 +117,7 @@ export async function routeView(canvas, signal) {
     try {
       const replacement = createWorldFloor(renderer,scene,0);
       floor = replacement;
+      seat=pilotSeat(scene,renderer);
       rebuilding = true;
       setClouds(enabled);
       floor.stats.recoveries = ++recoveries;
@@ -128,7 +132,7 @@ export async function routeView(canvas, signal) {
     clearTimeout(timer);
     canvas.removeEventListener('webglcontextlost',lostContext);
     canvas.removeEventListener('webglcontextrestored',restoredContext);
-    if (!lost || rebuilding) { clouds?.dispose(); floor.dispose(); releaseAircraft(); }
+    if (!lost || rebuilding) { seat.dispose(); clouds?.dispose(); floor.dispose(); releaseAircraft(); }
     renderer.dispose(); renderer.forceContextLoss();
   }
   function releaseAircraft() {
@@ -203,6 +207,7 @@ export async function routeView(canvas, signal) {
     target.add(rig.object.position);
     camera.lookAt(target);
     camera.updateMatrixWorld();
+    seat.update(rig,camera,point,dt,perspective==='pilot');
     floor.update(point,dt,field);
     clouds?.update(point,dt,camera,floor.stats.meanHeight);
     renderer.render(scene,camera);

@@ -11,7 +11,7 @@ for(const f of fs.readdirSync(catalog+index.revision,{recursive:true})){
  if (f.endsWith('.json'))store(base+index.revision+'/'+f,catalog+index.revision+'/'+f);
 }
 for (const f of ['sf/region.json','sf/runways.json','tr/airfields.json']) store(f,'data/'+f);
-const rawAssets={'wide':'assets/aircraft/a350/a350.glb','jet':'assets/aircraft/a320neo/a320neo.glb'};
+const rawAssets={'deck':'assets/aircraft/a350/a350_cockpit.glb','wide':'assets/aircraft/a350/a350.glb','jet':'assets/aircraft/a320neo/a320neo.glb'};
 for (const file of ['draco/gltf/draco_wasm_wrapper.js','draco/gltf/draco_decoder.wasm','basis/basis_transcoder.js','basis/basis_transcoder.wasm'])rawAssets[file.split('/').pop()]='node_modules/three/examples/jsm/libs/'+file;
 
 for (const key of ['city-ist','city-ank','city-izm','city-antalya','city-bogaz','city-kadikoy','city-bursa','city-bodrum','city-eskisehir','city-konya','city-gaziantep','city-trabzon','oludeniz','fethiye','ksfo','lszh','aletsch'])rawAssets[key]='assets/lagoon/'+key+'.webp';
@@ -42,10 +42,11 @@ fs.writeFileSync('.cache/vector/worker.js','/* '+terms+' */\n'+worker);
 if(fs.existsSync('.cache/vector/samples'))for(const name of fs.readdirSync('.cache/vector/samples')){
  if (/^\d+-\d+\.pbf$/.test(name)) bytes['osm/'+name.slice(0,-4)]=zlib.gzipSync(fs.readFileSync('.cache/vector/samples/'+name)).toString('base64');
 }
-const embedded="const files="+JSON.stringify(bytes)+";window.decodeAsset=id=>Uint8Array.fromBase64?Uint8Array.fromBase64(files[id]).buffer:Uint8Array.from(atob(files[id]),x=>x.charCodeAt(0)).buffer;window.assetURL=id=>'data:application/octet-stream;base64,'+files[id];window.irtifaCoverCode="+JSON.stringify(worker)+";window.irtifaVector=id=>files['osm/'+id]?window.decodeAsset('osm/'+id):null;window.irtifaWorldLive=false;";
+const embedded="const files="+JSON.stringify(bytes)+";window.decodeAsset=id=>Uint8Array.fromBase64?Uint8Array.fromBase64(files[id]).buffer:Uint8Array.from(atob(files[id]),x=>x.charCodeAt(0)).buffer;window.assetURL=id=>'data:application/octet-stream;base64,'+files[id];window.irtifaCoverCode="+JSON.stringify(worker)+";window.irtifaVector=id=>files['osm/'+id]?window.decodeAsset('osm/'+id):null;window.irtifaWorldLive=false;window.irtifaCockpit=async()=>window.decodeAsset('deck');";
 const plugin={name:'package',setup(b){
  b.onLoad({filter:/maps\/world\/(surface-layer|relief)\.js$/},({path})=>({contents:read(path).replace("const res = bytes ?","if (!bytes && (window.irtifaPack || !navigator.onLine)) return null; const res = bytes ?")}));
  b.onLoad({filter:/aircraft\/a350\/model\.js$/},({path})=>({contents:read(path).replace(/^const url = .*$/m, "const url = suffix=>'/a350/'+suffix;")}));
+ b.onLoad({filter:/maps\/world\/pilot-seat\.js$/},({path})=>({contents:read(path).replace("setDecoderPath('/node_modules/three/examples/jsm/libs/draco/gltf/')","setDecoderPath({js:window.assetURL('draco_wasm_wrapper.js'),wasm:window.assetURL('draco_decoder.wasm')})")}));
  b.onLoad({filter:/maps\/world\/runway-view\.js$/},({path})=>({contents:read(path)
  .replace(/const response = await fetch\(model.url,[^]*?await response\.arrayBuffer\(\);/,"const bytes=window.decodeAsset(model.cockpitUrl && model.url.includes('/a350/')?'wide':'jet');")
  .replace("new DRACOLoader().setDecoderPath(libs + 'draco/gltf/')","new DRACOLoader().setDecoderPath({js:window.assetURL('draco_wasm_wrapper.js'),wasm:window.assetURL('draco_decoder.wasm')})")
