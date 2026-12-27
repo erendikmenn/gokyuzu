@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { Group, Vector3 } from 'three';
+import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
+import { bindGear } from '../src/aircraft/a350/gear.js';
+import { createRig, model } from '../src/aircraft/a350/model.js';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < .00001, a + ' vs ' + b);
+const nodes = new Map();
+function find(name) {
+  if (!nodes.has(name)) nodes.set(name, new Group());
+  return nodes.get(name);
+}
+for (const name of ['nose', 'main_L', 'main_R']) {
+  const d = name === 'nose' ? 0 : name === 'main_L' ? -1 : 1;
+  find('brace_' + name + '_upper').position.set(-2 * d, 0, d ? 0 : -2);
+  find('brace_' + name + '_lower').position.set(-d * 1.25, -1.25, d ? 0 : -1.25);
+  find('brace_' + name + '_pin').position.y = -2;
+}
+const step = bindGear(find);
+const v = { gear: 1, gearCompression: [.35, .35, .35, .35, .35], steer: .25, wheelSpeed: 7 };
+step(.1, v);
+near(find('oleo_main_L').position.y, 0);
+near(find('wheel_main_R_A').rotation.x, -1);
+near(find('truck_nose').rotation.y, -.25);
+v.gearCompression[1] = .5;
+v.gearCompression[2] = .2;
+step(.1, v);
+assert.ok(find('truck_main_L').rotation.x > .1);
+near(find('truck_main_R').rotation.x, 0);
+v.gearCompression.fill(0);
+for (const gear of [1, .87, .68, .5, .24, .1, 0, .24, .5, .7, 1]) {
+  step(.1, { gear, gearCompression: v.gearCompression });
+  for (const key of ['nose', 'main_L', 'main_R']) {
+    const leg = find('gear_' + key);
+    if (!leg.visible) continue;
+    const pin = find('brace_' + key + '_pin').position.clone().applyQuaternion(leg.quaternion);
+    const upper = find('brace_' + key + '_upper'), lower = find('brace_' + key + '_lower');
+    near(lower.position.distanceTo(upper.position), Math.hypot(.75, 1.25));
+    near(lower.position.distanceTo(pin), Math.hypot(1.25, .75));
+  }
+  assert.equal(find('gear_main_L').visible, gear > .16);
+}
+near(find('oleo_main_R').position.y, -.32);
+near(find('gear_door_nose_L').rotation.z, 0);
+console.log('PASS A350 axle articulation, oleos, steering, wheel spin and folding braces');
+
+// No mesh decode needed to exercise every generated transform in Node.
+if (existsSync(new URL(model.url))) {
+  const glb = glbJson(readFileSync(new URL(model.url)));
+  const scene = new Group();
+  const parts = glb.nodes.map((n) => {
+    const o = new Group();
+    o.name = n.name;
+    o.userData = n.extras || {};
+    if (n.translation) o.position.fromArray(n.translation);
+    return o;
+  });
+  glb.nodes.forEach((n, i) => n.children?.forEach((j) => parts[i].add(parts[j])));
+  for (const i of glb.scenes[glb.scene].nodes) scene.add(parts[i]);
+  const rig = createRig(scene);
+  const at = (name) => scene.getObjectByName(name);
+  const pos = (name) => at(name).getWorldPosition(new Vector3());
+  const door = pos('door_1L'), tip = pos('light_nav_R');
+  rig.update(4, { gear: 1, onGround: true, doors: { '1L': 1, FWD: 1 } });
+  assert.ok(at('door_FWD').rotation.z > 2 && pos('door_1L').z < door.z - 1);
+  assert.equal(at('door_AFT').rotation.z, 0);
+  rig.update(4, { gear: 0, airspeed: 123, flaps: 1, slats: 1, speedbrake: 1, engines: [{ n1: .5 }] });
+  near(pos('door_1L').distanceTo(door), 0);
+  near(at('door_FWD').rotation.z, 0);
+  assert.ok(pos('light_nav_R').y > tip.y + 1.5);
+  assert.ok(at('ctl_flap_R_1').rotation.x > .4 && at('ctl_slat_L_1').rotation.x < -.2);
+  assert.ok(at('ctl_spoiler_L_3').rotation.x < -.4 && at('fan_1').rotation.z !== 0);
+  rig.update(4, { onGround: true, gear: 1 });
+  for (const c of rig.contacts) {
+    const wheel = pos(c.name.replace('contact_', 'wheel_'));
+    near(wheel.y - c.position.y, c.kind === 'nose' ? .525 : .7);
+  }
+  console.log('PASS generated A350 rig returns to rest after flight and ground service');
+}

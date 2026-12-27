@@ -1,0 +1,97 @@
+"""Twin NLG, two four-wheel MLG trucks. Pivot hierarchy is also the animation rig."""
+from math import cos, sin
+from mathutils import Vector as V
+from mesh import G, SIDES, WHITE, GREY, SEAM, DARK, STEEL, BLACK, angles
+
+RUBBER = '20232a'
+
+
+def tires(m, parent, key, x, y, z, pair, width):
+    axle = m.part('wheel_'+key, (x, y, z), parent, 'satin')
+    n = 14 if m.lod else 32
+    # Sidewalls, shoulder round and four moulded circumferential grooves.
+    tread = [(-1, .56), (-1, .8), (-.9, .93), (-.74, 1)]
+    if not m.lod:
+        for u in [-.48, -.16, .16, .48]:
+            tread.extend([(u-.04, 1), (u-.03, .981), (u+.03, .981), (u+.04, 1)])
+    tread += [(-a, r) for a, r in reversed(tread[:4])]
+    for d, _ in SIDES:
+        cx = x+d*pair/2
+
+        def turn(profile, color):
+            axle.patch([[(cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)) for t in angles(n)]
+                        for a, r in profile], color, True, reverse=d > 0)
+        turn(tread, RUBBER)
+        turn([(-1, .57), (.92, .57), (1, .54), (1, .49), (.82, .46), (.82, .01)], GREY)
+        if m.lod:
+            continue
+        turn([(.88, .29), (.94, .25), (1.1, .2), (1.11, .025)], STEEL)
+        turn([(.82, .47), (.84, .44), (.85, .33)], SEAM)
+        for t in angles(12):
+            for r, color, w in [(.38, BLACK, .046), (.235, GREY, .017)]:
+                h, s = y+r*y*cos(t), z+r*y*sin(t)
+                axle.tube((cx+d*.41*width, h, s), (cx+d*(.44 if r > .3 else .5)*width, h, s), w*y, color, 6)
+        turn([(1, .65), (1.018, .66), (1, .67)], DARK)
+        axle.tube((cx-d*width*.55, y, z), (cx-d*width*.43, y, z), y*.44, DARK, 20)
+
+
+def leg(m, key, d, x, h, z):
+    nose = d == 0
+    y = G.noseRadius if nose else G.mainRadius
+    pair = G.nosePair if nose else G.mainPair
+    r = .119 if nose else .193
+    pivot = V((x, h, z))
+    upper = m.part('gear_'+key, pivot, finish='satin')
+    lower = m.part('oleo_'+key, (x, y, z), upper, 'alloy')
+    truck = m.part('truck_'+key, (x, y, z), lower, 'satin')
+    upper.tube(pivot, (x, y+1.16, z), r, GREY, 16)
+    lower.tube((x, y, z), (x, y+1.63, z), r*.72, 'd0d8e3', 16)
+    for end in ([0] if nose else [-1, 1]):
+        s = z+end*G.axleSpacing/2
+        tag = key+('' if nose else '_F' if end < 0 else '_A')
+        m.part('contact_'+tag, (x, 0, s))
+        truck.tube((x-pair/2, y, s), (x+pair/2, y, s), r*.74, SEAM, 12)
+        if not nose:
+            truck.tube((x, y, z), (x, y, s), .17, GREY, 12)
+        tires(m, truck, tag, x, y, s, pair, .395 if nose else .53)
+    if m.lod:
+        return
+    # Drag/side brace, two-bar knee. The rig solves the triangle in the retraction plane.
+    anchor = pivot+V((-d*1.99, -.17, -1.43 if nose else 0))
+    end = pivot+V((0, -1.13 if nose else -1.65, 0))
+    normal = V((d, 0, 0 if d else 1))
+    delta = end-anchor
+    bend = normal*delta.y-V((0, delta.dot(normal), 0))
+    knee = (anchor+end)/2+bend.normalized()*.16
+    for name, a, b in [('upper', anchor, knee), ('lower', knee, end)]:
+        bar = m.part('brace_'+key+'_'+name, a, finish='satin')
+        bar.tube(a, b, r*.56, STEEL, 12, end=r*.44)
+        bar.tube(a-V((r, 0, 0)), a+V((r, 0, 0)), r*.69, GREY)
+    m.part('brace_'+key+'_pin', end, upper)
+    upper.tube((x, y+1.12, z), (x, y+1.27, z), r*1.24, STEEL, 16)
+    for i in [1.42, 1.77, 2.01]:
+        upper.tube((x, y+i, z), (x, y+i+.039, z), r*1.08, SEAM)
+    for sign in [-1, 1]:
+        upper.line([(x+sign*r, h, z-.22), (x+sign*r, h-.48, z-.1),
+                    (x+sign*r, y+1.21, z-.09)], .026, DARK)
+        if not nose:
+            truck.tube((x+sign*.29, y+.12, z-.93), (x+sign*.29, y+.12, z+.93), .047, STEEL)
+            lower.tube((x+sign*.13, y, z), (x+sign*.06, y+.44, z), .092, GREY)
+    if nose:
+        m.part('light_taxi', (0, 1.72, z-.24), upper)
+    for sign, name in (SIDES if nose else [(d, key[-1])]):
+        a, b = (.72, .04) if nose else (3.04, .11)
+        s = z-1.72 if nose else z
+        level = 2.49 if nose else 2.04
+        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, (sign*a, level, s))
+        door.box((sign*(a+b)/2, level, s), (a-b, .068, 2.36 if nose else 3.56), GREY)
+        for offset in [-.85, 0, .85]:
+            door.box((sign*(a+b)/2, level+.056, s+offset), (a-b-.08, .066, .075), STEEL)
+    if not nose:
+        upper.box((x+d*.38, 2.55, z), (.083, 1.35, 1.19), GREY)
+
+
+def build(m):
+    leg(m, 'nose', 0, 0, 3.38, G.nose)
+    for d, label in SIDES:
+        leg(m, 'main_'+label, d, d*G.track/2, 4.03, G.nose+G.wheelbase)

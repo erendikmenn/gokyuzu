@@ -1,0 +1,81 @@
+import { Vector3, MathUtils } from 'three';
+import spec from './spec.js';
+import layout from './layout.json' with { type: 'json' };
+
+const D = MathUtils.DEG2RAD, stroke = spec.gear.staticCompression / .35;
+const smooth = MathUtils.smoothstep;
+
+// Two pinned, fixed-length links. All points are in aircraft space except the
+// pin, which rides the strut. No world matrix updates, even during retraction.
+function brace(find, name, leg, side) {
+  const upper = find('brace_' + name + '_upper'), lower = find('brace_' + name + '_lower');
+  const pin = find('brace_' + name + '_pin');
+  const normal = new Vector3(side, 0, side ? 0 : 1);
+  const anchor = upper.position, end = pin.position.clone().add(leg.position);
+  const first = lower.position.clone().sub(anchor);
+  const second = end.clone().sub(lower.position);
+  const l1 = first.length(), l2 = second.length();
+  first.normalize();
+  second.normalize();
+  const line = new Vector3(), perp = new Vector3();
+  return () => {
+    end.copy(pin.position).applyQuaternion(leg.quaternion).add(leg.position);
+    line.subVectors(end, anchor);
+    const dist = line.length();
+    const along = (dist * dist + l1 * l1 - l2 * l2) / (2 * dist);
+    perp.copy(normal).multiplyScalar(line.y);
+    perp.y = -line.dot(normal);
+    lower.position.copy(anchor).addScaledVector(line, along / dist)
+      .addScaledVector(perp, Math.sqrt(Math.max(0, l1 * l1 - along * along)) / dist);
+    upper.quaternion.setFromUnitVectors(first, line.subVectors(lower.position, anchor).normalize());
+    lower.quaternion.setFromUnitVectors(second, line.subVectors(end, lower.position).normalize());
+  };
+}
+
+export function bindGear(find) {
+  const legs = ['nose', 'main_L', 'main_R'].map((name, i) => {
+    const side = [0, -1, 1][i], index = [0, 1, 3][i];
+    const leg = find('gear_' + name), oleo = find('oleo_' + name), truck = find('truck_' + name);
+    const rest = oleo.position.y, solve = brace(find, name, leg, side);
+    const bars = ['upper', 'lower'].map((key) => find('brace_' + name + '_' + key));
+    const wheels = (side ? ['_F', '_A'] : ['']).map((suffix) => find('wheel_' + name + suffix));
+    const radius = side ? layout.mainRadius : layout.noseRadius;
+    let last;
+    return (dt, v, down) => {
+      const raised = 1 - smooth(down, .16, .87);
+      if (last !== raised) {
+        last = raised;
+        if (side) leg.rotation.z = -side * raised * 88 * D;
+        else leg.rotation.x = raised * 95 * D;
+        leg.visible = raised < 1;
+        for (const bar of bars) bar.visible = leg.visible;
+        if (leg.visible) solve();
+      }
+      if (!leg.visible) return;
+      const comp = v.gearCompression;
+      const a = comp?.[index] ?? (v.onGround ? .35 : 0), b = side ? comp?.[index + 1] ?? a : a;
+      oleo.position.y = rest + ((a + b) * .5 - .35) * stroke;
+      if (side) {
+        // Aft wheels hang low in flight. On touchdown follow the difference
+        // between the two axle springs, then level the truck for stowage.
+        const tilt = Math.asin((a - b) * stroke / layout.axleSpacing);
+        const hang = 1 - smooth(Math.max(a, b), 0, .06);
+        truck.rotation.x = (1 - raised) * MathUtils.lerp(tilt, 9 * D, hang);
+      } else truck.rotation.y = -(v.steer || 0) * (1 - raised);
+      if (v.wheelSpeed) {
+        for (const wheel of wheels) wheel.rotation.x = (wheel.rotation.x - v.wheelSpeed * dt / radius) % (Math.PI * 2);
+      }
+    };
+  });
+  const doors = ['nose_L', 'nose_R', 'main_L', 'main_R'].map((key) => find('gear_door_' + key));
+  let previous;
+  return (dt, v) => {
+    const down = v.gear ?? 1;
+    if (previous !== down) {
+      const open = smooth(down, 0, .16) * (1 - smooth(down, .87, 1));
+      for (let i = 0; i < doors.length; i++) doors[i].rotation.z = (i % 2 ? 1 : -1) * open * 87 * D;
+      previous = down;
+    }
+    for (const step of legs) step(dt, v, down);
+  };
+}
