@@ -75,8 +75,9 @@ function bindDoor(node) {
     if (position === target) return;
     position += THREE.MathUtils.clamp(target - position, -dt / 3, dt / 3);
     const t = smooth(position, 0, 1);
-    if (key === 'BULK') node.rotation.z = -t * 102 * D;
-    else if (key === 'FWD' || key === 'AFT') node.rotation.z = t * 132 * D;
+    // The small aft hold wraps farther under the belly. Clear the whole sill.
+    if (key === 'BULK') node.rotation.z = -t * 151 * D;
+    else if (key === 'FWD' || key === 'AFT') node.rotation.z = t * 136 * D;
     else {
       // Plug lifts, moves outboard and translates forward on its parallel arm.
       node.position.y = rest.y + .078 * smooth(t, 0, .2);
