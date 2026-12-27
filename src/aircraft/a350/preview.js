@@ -221,6 +221,7 @@ async function start() {
     const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
     if (inspecting) inspect(false);
     flight.reset(spawn, world);
+    rig.resetSpeedbrake?.();
     if (mode === 'final') flight.command('autopilot');
     input.setAircraft(spec);
     input.setThrottle(flight.pendingThrottle);

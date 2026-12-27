@@ -64,6 +64,39 @@ if (existsSync(new URL(model.url))) {
   const rig = createRig(scene);
   const at = (name) => scene.getObjectByName(name);
   const pos = (name) => at(name).getWorldPosition(new Vector3());
+  const spoiler = (side, i) => 2 * Math.acos(at('ctl_spoiler_' + side + '_' + i).quaternion.w) / (51 * Math.PI / 180);
+  const out = Object.freeze({ speedbrake: 1 }), stowed = Object.freeze({ speedbrake: 0 });
+  for (const hz of [20, 60, 120]) {
+    const advance = (v, seconds) => {
+      for (let i = 0; i < Math.round(hz * seconds); i++) rig.update(1 / hz, v);
+    };
+    advance(out, .3);
+    near(spoiler('L', 3), .74 * .3 / .66);
+    near(spoiler('R', 7), spoiler('L', 3));
+    near(spoiler('L', 1), 0);
+    rig.update(0, stowed);
+    near(spoiler('L', 3), .74 * .3 / .66);
+    advance(stowed, .1);
+    near(spoiler('L', 3), .74 * .2 / .66);
+    advance(out, .7);
+    near(spoiler('L', 3), .74);
+    advance(stowed, .3);
+    near(spoiler('L', 3), .74 * (1 - .3 / .66));
+    advance(stowed, .4);
+    near(spoiler('L', 3), 0);
+  }
+  rig.update(.3, out);
+  rig.resetSpeedbrake();
+  rig.update(0, stowed);
+  near(spoiler('R', 3), 0);
+  for (const spoilers of [.24, .8, 1, .35, 0]) {
+    rig.update(.01, { onGround: true, spoilers });
+    for (const side of ['L', 'R']) for (let i = 1; i <= 8; i++) near(spoiler(side, i), spoilers);
+  }
+  rig.update(.01, { aileron: 1 });
+  near(spoiler('R', 4), .62);
+  near(spoiler('L', 4), 0);
+  console.log('PASS A350 K travel, reversal, reset, roll and direct touchdown spoilers');
   for (const load of [0, .08, .35, .8, 1]) {
     rig.update(.1, { gear: 1, gearCompression: [load, load, load * .6, load * .75, load] });
     for (const name of ['nose', 'main_L', 'main_R']) {
