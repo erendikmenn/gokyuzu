@@ -120,31 +120,38 @@ float body(vec3 p, out vec3 q) {
   float d = (lobe(centre * vec3(1.,2.,2.))-.806) * 4450.;
   return d + (wet-.6)*1910. + uRain*490. - (5950.-wet*3210.)*crown*crown;
 }
-float skin(float d, vec3 q) {
+float skin(float d, vec3 q, out float floorH) {
   // Compression of the largest lobes keeps their crests round and opens deep creases.
   vec3 r = 1.-vec3(lobe(q*3.), lobe(q*7.), lobe(q*15.));
+  floorH = .21*(r.x-.12);
   return d + 355. - dot(r*r, vec3(1340., 620., 315.));
 }
 float breakup(vec3 q, float footprint) {
+  if (footprint>=90.) return 0.;
   vec2 r = 1.-vec2(lobe(q*31.), lobe(q*71.));
   vec2 weight = 1.-smoothstep(vec2(25.,10.), vec2(90.,42.), vec2(footprint));
   return dot(.18-r*r, weight*vec2(275.,158.));
 }
-float sunlight(vec3 p, float footprint, out float scatter) {
+float sunlight(vec3 p, float footprint, float surface, out float scatter) {
   float optical = 0.;
+  float facing = 1.;
   float stepM = 65.;
   for (int j=0; j<3; j++) {
     vec3 q;
     float d = body(p + sun*stepM, q);
-    if (j < 2) d = skin(d, q);
+    float floorH;
+    if (j < 2) d = skin(d, q, floorH);
     if (j == 0) {
       d += breakup(q,footprint);
       scatter = 1.-smoothstep(-15.,135.,d);
+      // Reuse the first light sample as a directional derivative. Grazing light
+      // on a crest should reveal its folds even when nothing blocks the sun.
+      facing = .54+.46*smoothstep(-45.,175.,surface-d);
     }
     optical += stepM * smoothstep(-25., 125., d) * (1.-smoothstep(top-200.,top,p.y+sun.y*stepM));
     stepM *= 3.7;
   }
-  return .69*exp(-.009*optical) + .31*exp(-.002*optical);
+  return .69*facing*exp(-.009*optical) + .31*exp(-.002*optical);
 }
 // A broken higher sheet visible through the gaps between cumulus banks.
 // Sample on a common world plane so turns and rapid playback never reseed the sky.
@@ -172,14 +179,25 @@ vec4 sheet(vec3 ray) {
   return vec4(mix(vec3(.61,.727,.844),colour,exp(-t*.000026)),a*.86);
 }
 void main() {
+  // Below the deck most chase-camera pixels point at terrain. Skip them before
+  // normalizing the ray and entering the march, including in the reduced target.
+  if (cameraPosition.y<=base && vRay.y<=0.) {
+    #ifdef CLOUD_BUFFER
+      gl_FragColor = vec4(0.);
+      return;
+    #else
+      discard;
+    #endif
+  }
   vec3 ray = normalize(vRay);
   bool up = ray.y > 0.;
   float down = max(-ray.y, .001);
   float t = max(650., (cameraPosition.y-top)/down);
-  float end = min(72000., (cameraPosition.y-base)/down);
-  if (up && (uLandscape>.5 || uRain>.5)) {
+  float end = min(61000., (cameraPosition.y-base)/down);
+  if (up) {
     t = max(650.,(base-cameraPosition.y)/max(.001,ray.y));
-    end = min(62000.,(top-cameraPosition.y)/max(.001,ray.y));
+    end = min(61000.,(top-cameraPosition.y)/max(.001,ray.y));
+    if (uLandscape<.5 && uRain<.5) end = 0.;
   }
   float trans = 1.;
   vec3 light = vec3(0.);
@@ -194,7 +212,8 @@ void main() {
     float h = (p.y-base)/(top-base);
     float slope = down*max(h-.17,0.)*3.9;
     if (d < -435.) { t += max(85., -(d+270.)/(1.22+slope)); continue; }
-    d = skin(d, q);
+    float floorH;
+    d = skin(d, q, floorH);
     if (d < -80.) { t += max(36., -d/(3.2+slope)); continue; }
     // The sun and the eye must lose the finest octave together at a distance.
     float footprint = t*uPixel;
@@ -202,12 +221,11 @@ void main() {
     float stride = max(23.+footprint, max(-d*.28, d*.19));
     if (d > 0.) {
       // Vary the condensation boundary to break up the flat underside.
-      float floorH = .21*(.88-lobe(q*3.));
       float density = smoothstep(0., 84.+footprint, d) * smoothstep(floorH,floorH+.065,h);
       if (density < .001) { t += stride; continue; }
       float a = 1.-exp(-.013 * density * stride * smoothstep(650., 1800., t));
       float scatter;
-      float lit = sunlight(p, footprint, scatter);
+      float lit = sunlight(p, footprint, d, scatter);
       float rim = (1.-density) * lit * (.21+forward);
       float indirect = (1.-smoothstep(.08,.32,h))*(1.-smoothstep(0.,1360.,d));
       vec3 colour;
@@ -220,10 +238,10 @@ void main() {
         // Sun-facing edges get a warm highlight. In shadow, attenuate the
         // second scattering order more slowly through the lower cloud deck.
         float facing = max(0.,dot(ray,sun));
-        float edge = scatter*(.13+.28*pow(facing,6.));
+        float edge = scatter*(.10+.28*pow(facing,6.));
         float bounce = .11*sqrt(lit)*(1.-lit) + .125*indirect;
         vec3 ambient = mix(vec3(.081,.122,.194),vec3(.31,.386,.482),clamp(h,0.,1.));
-        colour = ambient + vec3(1.,.939,.831)*(lit*(.65+edge)+bounce+.14*rim);
+        colour = ambient + vec3(1.,.939,.831)*(lit*(.59+edge)+bounce+.14*rim);
         colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000014));
       } else {
         vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
@@ -244,8 +262,8 @@ void main() {
   }
   // On the route's sea-level plane estimate the shadow beneath the main updraft.
   // Keep it diffuse: the actual relief isn't available until the scene is drawn.
-  if (trans > .02 && !up && cameraPosition.y>base) {
-    float ground = cameraPosition.y/down;
+  float ground = cameraPosition.y/down;
+  if (trans > .02 && !up && cameraPosition.y>base && ground<47000.) {
     vec3 q;
     vec3 p = cameraPosition + ray*ground + sun*((base+650.)/sun.y);
     float d = body(p,q);

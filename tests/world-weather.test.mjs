@@ -157,6 +157,16 @@ if (process.argv.includes('--webgl')) {
           await new Promise(requestAnimationFrame);
         }
         const dry = draw();
+        function atHeight(y) {
+          point.altitudeM = y-27;
+          camera.position.y = y;
+          camera.updateMatrixWorld();
+          clouds.update(point,0,camera);
+          return draw();
+        }
+        const below = atHeight(2099);
+        const crossing = changed(below,atHeight(2101),20);
+        atHeight(47);
         clouds.setRain(true);
         clouds.update(point,0,camera);
         const wet = draw(), calls = renderer.info.render.calls;
@@ -185,7 +195,8 @@ if (process.argv.includes('--webgl')) {
         const error = gl.getError(), textures = renderer.info.memory.textures;
         renderer.dispose();
         renderer.forceContextLoss();
-        return { day:changed(empty,dry,10), weather:changed(dry,overcast,10),
+        return { day:changed(empty,dry,10), underside:changed(empty,below,10), crossing,
+          weather:changed(dry,overcast,10),
           shafts:changed(distant,overcast,3), streaks:changed(wet,distant,2),
           paused, motion, leaked, calls, error, textures };
       },[w,h,logDepth]);
@@ -193,6 +204,8 @@ if (process.argv.includes('--webgl')) {
       assert.deepEqual(errors,[]);
       assert.equal(result.error,0);
       assert.ok(result.day>.08 && result.day<.35);
+      assert.ok(result.underside>.08 && result.underside<.35);
+      assert.ok(result.crossing<.04,'no sudden loss of the deck at 2100 m');
       assert.ok(result.weather>.08 && result.weather<.35);
       assert.ok(result.shafts>.01 && result.shafts<.35);
       assert.ok(result.streaks>.00005 && result.streaks<.02);
