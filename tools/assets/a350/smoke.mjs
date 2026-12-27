@@ -62,10 +62,16 @@ try {
         const cabin = object.getObjectByName('interior');
         const origin = object.localToWorld(eye.pilot.clone());
         const ray = new Raycaster(), hidden = [], pages = [];
+        const large = [];
+        for (const seat of [eye.pilot, eye.copilot]) {
+          ray.set(object.localToWorld(seat.clone()), new Vector3(0, -.07, -1).transformDirection(object.matrixWorld));
+          if (ray.intersectObject(cabin, true).length) hidden.push('runway');
+        }
         for (const [name, mesh] of Object.entries(screens)) {
           const { map } = mesh.material;
           if (map?.isCanvasTexture && mesh.geometry.attributes.uv) pages.push(map.name);
           if (map.image.width !== 1200 || map.image.height !== 750) continue;
+          large.push(name);
           const pos = mesh.geometry.attributes.position;
           const center = new Vector3();
           for (let i = 0; i < pos.count; i++) center.add(new Vector3().fromBufferAttribute(pos, i));
@@ -78,10 +84,11 @@ try {
             if (hit !== mesh) hidden.push([name, i, hit?.name]);
           }
         }
-        return { visible: cabin.parent.visible, hidden, pages: pages.sort() };
+        return { visible: cabin.parent.visible, hidden, large: large.sort(), pages: pages.sort() };
       });
       assert.equal(modules.size, 2);
       assert.deepEqual(deck, { visible: true, hidden: [],
+        large: ['screen_ecam', 'screen_efis_capt', 'screen_efis_fo', 'screen_mfd', 'screen_ois_capt', 'screen_ois_fo'],
         pages: ['capt', 'chart', 'data', 'ecam', 'fcu', 'fo', 'isis', 'mfd'].map((id) => 'a350.' + id) });
       assert.equal(await page.evaluate(() => __a350.camera.fov), 100);
       await page.mouse.move(450, 280);
