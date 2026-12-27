@@ -12,7 +12,7 @@ const shaft = (id, idle, level) => ({
   rate: (s, e) => clamp((idle + (1 - idle) * e.pow) * Math.min(1, e.n1s / .22), .12, 1.08),
 });
 const fanBank = airlinerEngineLayers('a350', {
-  fanDb: -2, fanIntDb: -22, jetIntDb: -15, revDb: -1, buzzDb: -5, buzzFrom: [.78, .96],
+  fanDb: -2, fanIntDb: -22, jetIntDb: -13, revDb: -1, buzzDb: -5, buzzFrom: [.78, .96],
 });
 // Keep the 25% fan reference locked to the other two through their whole overlap.
 for (const l of fanBank) if (l.id === 'fan_lo') l.rate = (s, e) => clamp(e.n1s / .25, .3, 2.32);
@@ -20,12 +20,20 @@ const gearNoise = g => sstep(.16, .87, g) + .28 * sstep(0, .16, g) * (1 - sstep(
 const airframe = airframeLayers({
   cockpitWind: 'wind_deck', windIntDb: -5, windLp: 1030, windLpSlope: 18, flapMotor: 'flap_motor',
   flapMotorDb: -14, flapMotorExtDb: -8, avionicsDb: -17, transonicBuffet: .32, airframeNoise: 1.1,
-  gearMotorRate: .94, brakeMoanDb: -12, gearMotorDb: -15, rollDb: -12, gearDragDb: -4, buffetDb: -5, gearNoise,
+  gearMotorRate: .94, brakeMoanDb: -12, gearMotorDb: -15, rollDb: -15, gearDragDb: -4, buffetDb: -5, gearNoise,
 });
 const dedicated = new Set(['avionics', 'gear_motor', 'flap_motor', 'roll', 'squeal', 'brake_moan']);
 for (const layer of airframe) {
   if (layer.id === 'wind_int') layer.file = 'a350/wind_deck';
   if (dedicated.has(layer.id)) layer.file = 'a350/' + layer.id;
+  if (layer.id === 'roll') {
+    // The low rumble follows wheel speed, independently of N1. Filter the existing
+    // layer through a broad floor resonance (see docs/audio/a350-kokpit.md).
+    const tyreRate = layer.rate, tyreCutoff = layer.lp;
+    layer.rate = s => s.cockpit ? .55 + Math.min(1.42, s.gs / 48) : tyreRate(s);
+    layer.lp = s => s.cockpit ? 82 + .3 * Math.min(90, s.gs) : tyreCutoff(s);
+    layer.lpQ = 8;
+  }
   if (layer.id === 'squeal') layer.rate = s => .76 + .1 * clamp(s.gs / 20);
   if (layer.id === 'brake_moan') layer.rate = s => .72 + .023 * Math.min(12, s.gs);
 }
@@ -55,6 +63,7 @@ export default {
     apDisconnect: 'a350/cavalry', apDisconnectLoop: 'a350/cavalry_loop', apButton: 'a350/ap_button',
     systems: [() => fwcA320('a350'), () => egpws('a350', { tad: 'v_terrainahead_pullup' })],
   },
+  bumpInt: .085, // Keep the runway joint under the steady rumble.
   mech: {
     gearClunkInt: .55, flapLever: true, reverser: true, spoilers: true, canopy: false,
     // Doors reach their stops at .16 and .87 in gear.js. Stow impact is .85s into the sample.

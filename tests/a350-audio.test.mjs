@@ -28,6 +28,13 @@ for (const id of ['squeal', 'brake_moan']) {
   assert.ok(gain(s) > 0);
   for (const c of [{ mainContact:false }, { gs:0 }, { brakes:0 }]) assert.equal(gain({ ...s, ...c }),0);
 }
+const roll = layer('roll'), runway = { cockpit:true, rolling:1, gs:55 };
+assert.ok(roll.gain(runway) > 0 && roll.rate(runway) > 1.6);
+assert.equal(roll.gain({ ...runway, rolling:0 }), 0);
+assert.equal(roll.gain({ ...runway, gs:0 }), 0);
+assert.ok(roll.lp(runway) > roll.lp({ ...runway, gs:20 }));
+assert.ok(roll.lp(runway) < 110 && roll.lp({ ...runway, cockpit:false }) > 3000);
+assert.equal(roll.rate({ ...runway, cockpit:false }), .55 + 55 / 70);
 const events = [], I = { profile:p };
 clearMechanics(I);
 let frame = { t:0, gear:1, gearHandle:true, thr:.3, rev:0, flapsIndex:0, flaps:0, slats:0, brakePanel:0 };
