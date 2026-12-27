@@ -704,7 +704,80 @@ function giza({box,face,beam,night},site) {
   if(night) for(const x of sides) for(const z of sides) box(x*width*.5,1,z*width*.5,1,1,1,amber);
 }
 
+// Transport for NSW, Sydney Harbour Bridge arch maintenance units, section 2.
+// Twin 28-panel trusses. Loads transfer to bearings, not the granite pylons.
+function harbour({box,face,beam,night},site) {
+  const w=site.halfWidth, span=site.span/2, steel=0x475461, trim=0x70808b, stone=0xbcae9d;
+  const road=z=>58.7-3.8*(z/292)**2;
+  const bend=z=>z< -314 ? -.00091*(z+314)**2 : 0;
+  const at=(x,z,h=0)=>[x+bend(z),road(z)+h,z];
+  const chord=(x,z,top)=>[x,top ? 134-86*(z/span)**2 : 116-104*(z/span)**2,z];
+  for(let i=0;i<28;i++) {
+    const a=(i-14)*span/14, b=(i-13)*span/14;
+    for(const s of sides) {
+      const x=s*18.2, up=z=>chord(x,z,true), low=z=>chord(x,z,false);
+      beam(up(a),up(b),1.28,steel);
+      beam(low(a),low(b),1.36,steel);
+      beam(low(a),up(a),.89,steel);
+      beam(up(i<14?a:b),low(i<14?b:a),.91,steel);
+      beam(up(a),chord(-x,b,true),.5,trim);
+      if(Math.abs(a)<191) beam(at(x,a),low(a),.67,steel);
+      if(!i || i===27) {
+        const z=i?b:a;
+        box(x,-9,z,9,22,13,stone);
+        if(i) beam(low(b),up(b),1.15,steel);
+      }
+    }
+    beam(chord(-18.2,a,true),chord(18.2,a,true),.84,steel);
+    if(Math.abs(a)<180) beam(chord(-18.2,a,false),chord(18.2,a,false),.78,steel);
+  }
+  for(let i=0;i<64;i++) {
+    const a=site.ends[0]+i*1149/64, b=a+1149/64, mid=(a+b)*.5;
+    face(0x59585a,at(-w,a),at(-w,b),at(w,b),at(w,a));
+    face(steel,at(-w,a,-5),at(w,a,-5),at(w,b,-5),at(-w,b,-5));
+    for(const s of sides) {
+      const x=s*w;
+      beam(at(x,a),at(x,b),.78,trim);
+      beam(at(x,a,-5),at(x,b,-5),.7,steel);
+      beam(at(x,a),at(x,mid,-5),.58,steel);
+      beam(at(x,mid,-5),at(x,b),.58,steel);
+      if(i%2===0) {
+        beam(at(x,a),at(x,a,5),.21,trim);
+        box(...at(x,a,5),1.16,.65,1.16,night?amber:limestone);
+      }
+    }
+    beam(at(-w,a,-1),at(w,a,-1),.81,steel);
+    for(const x of [-21,-17,-13,3,20]) beam(at(x,a,.14),at(x,b,.14),.15,limestone);
+    for(const x of [-9,-5,-1,7,11,15]) {
+      face(0xdfddd0,at(x-.15,a,.12),at(x+.15,a,.12),at(x+.15,mid,.12),at(x-.15,mid,.12));
+    }
+  }
+  for(const s of sides) {
+    const z=s*283, y=road(z);
+    box(0,-10,z,59,y+4.8,48,stone,54,31);
+    box(0,y-5.2,z,55,2,33,0x9d9385);
+    for(const edge of sides) {
+      const x=edge*20.9;
+      box(x,y-4,z,12,89-y+2,27,0xd3c1a9,9,19);
+      box(x,87,z,10,2,20,limestone);
+      for(const f of sides) {
+        for(let j=-1;j<=1;j++) {
+          beam([x+j*2,y+8,z+f*11.99],[x+j*2,81,z+f*10.3],.37,shadow);
+        }
+      }
+      box(x,81,z,10.9,1.6,22,night?amber:stone);
+      for(const d of [358,431,504,574]) {
+        const t=d*s;
+        box(bend(t)+edge*17,-12,t,9,road(t)+7,10,stone,6,7);
+      }
+    }
+    beam([s*10,132,0],[s*10,151,0],.34,trim);
+    face(s>0?0x1d3772:0x9c4337,[s*10,151,0],[s*10+2,150,7],[s*10+2,146,7],[s*10,147,0]);
+  }
+}
+
 const build = {
+  'sydney-harbour':harbour,
   khufu:giza, khafre:giza, menkaure:giza,
   'galata-tower': galata, 'galata-bridge': galataBridge, ayasofya: sanctuary, suleymaniye: sanctuary,
   bosphorus: crossing, 'golden-gate': crossing, transamerica: pyramid, liberty, 'one-wtc': worldTrade,

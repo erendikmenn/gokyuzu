@@ -32,4 +32,8 @@ export const landmarkSites = [
     width:215.3, original:143.5, top:136.4 },
   { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
     width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
+  // Centre line from the north/south pylon footprints. Transport for NSW
+  // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
+  { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],
+    span:503, ends:[-574.5,574.5], tower:89, halfWidth:24.5 },
 ];

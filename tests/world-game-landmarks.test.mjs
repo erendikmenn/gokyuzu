@@ -40,6 +40,15 @@ for(const p of sites) {
       assert.ok(along<=656 || along>=961,'no intermediate pier in suspended side spans');
     }
   }
+  if(p.id==='sydney-harbour') {
+    assert.equal(p.span,503);
+    for(const [lon,lat] of [[151.211888,-33.849940],[151.212285,-33.850114],
+      [151.209458,-33.854636],[151.209067,-33.854462]]) {
+      const [x,north]=utm.fwd(lon,lat);
+      // The synthetic test projection uses 85 km per degree at all latitudes.
+      assert.ok(layer.excludes(x,-north),'Sydney masonry pylons');
+    }
+  }
   if(p.original) {
     assert.ok(Math.abs(g.boundingBox.max.y-p.top)<.001,p.id+' surviving summit');
     for(const [east,south] of p.queens||[]) {
@@ -48,7 +57,8 @@ for(const p of sites) {
   }
   if(p.span) {
     const az=p.bearing*Math.PI/180-angle;
-    assert.ok(layer.excludes(p.x+500*Math.sin(az),p.z-500*Math.cos(az)));
+    const d=Math.min(500,p.span*.48);
+    assert.ok(layer.excludes(p.x+d*Math.sin(az),p.z-d*Math.cos(az)));
     assert.ok(!layer.excludes(p.x+75*Math.cos(az),p.z+75*Math.sin(az)));
   }
 }
