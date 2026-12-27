@@ -6,7 +6,7 @@ import {
   Fn, If, vec2, vec3, vec4, float, attribute, positionLocal, positionGeometry, positionWorld, normalWorldGeometry,
   normalViewGeometry, cameraPosition, cameraViewMatrix, materialReference, varying, texture, smoothstep, clamp, mix,
   max, min, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
-  renderGroup,
+  renderGroup, modelWorldMatrix, cross, sign, inverseSqrt, fract,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
 import { terrainMaterialState, SNOW_GAIN, SNOW_LIT, ROCK } from '../terrain-material.js';
@@ -53,6 +53,66 @@ function sunVisLighting(nm, vis, sky = null, glint = null) {
   };
 }
 
+function snowRise(world) {
+  const inland = smoothstep(60000, 200000, length(world.xz.sub(vec2(24000, 106000)))), dry = smoothstep(-70000, 10000, world.z).mul(0.5).add(0.5);
+  return inland.mul(dry).mul(700).add(smoothstep(700000, 1250000, world.x).mul(250));
+}
+
+// ?terrainExp=alpine (terrain-alpine.js). The node path always draws tile meshes. Shelter, like sun visibility,
+// is a normalized byte per vertex. The texture and all gradients are shared by the inclined projections.
+function alpineLand(m, region, water, snow, p, dist, alpha, land, lum, white, relief) {
+  const world = positionWorld, h = world.y;
+  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), hx = dFdx(h).toVar(), hy = dFdy(h).toVar();
+  const bump = float(0).toVar(), strength = float(0).toVar(), up = vec3(0, 1, 0).toVar();
+  const band = (uv, dx, dy) => objTex(m, 'uDetailTex', uv, dx, dy).rgb.sub(0.5);
+  const rotate = (a, b, period) => (v) => vec2(v.x.mul(a).sub(v.y.mul(b)), v.x.mul(b).add(v.y.mul(a))).div(period);
+  const driftUV = rotate(0.5, -0.75, 2048), bedUV = rotate(0.9375, 0.3125, 512), jointUV = rotate(-0.625, 0.78125, 128);
+  const shelter = varying(attribute('shelter', 'float'));
+  If(alpha.greaterThan(0.8).and(h.greaterThan(snow ? Math.min(650, snow - 700) : 650)), () => {
+    up.assign(normalize(normalWorldGeometry));
+    const slope = float(1).sub(up.y).toVar(), dry = smoothstep(0.8, 1, alpha), high = smoothstep(2050, 2850, h);
+    const green = smoothstep(0.08, 0.42, land.g.mul(2).sub(land.r).sub(land.b).div(max(lum.mul(2), 0.001))).mul(float(1).sub(high)).toVar();
+    const cliff = smoothstep(650, 1650, h).mul(float(1).sub(green))
+      .mul(mix(smoothstep(0.075, 0.24, slope), smoothstep(0.035, 0.125, slope), high)).toVar();
+    const above = snow ? h.sub(region === 1 ? snowRise(world).add(snow) : snow).toVar() : float(-1000);
+    If(cliff.greaterThan(0).or(above.greaterThan(-700)), () => {
+      const drift = band(driftUV(p), driftUV(gx), driftUV(gy)).toVar();
+      const bed = vec3(0).toVar(), joint = vec3(0).toVar(), chip = float(0).toVar();
+      If(dist.lessThan(8500), () => {
+        const dip = vec2(0.28, 2.35).div(512), uv = bedUV(p).add(dip.mul(h)).add(drift.bg.mul(vec2(0.12, 0.045)));
+        bed.assign(band(uv, bedUV(gx).add(dip.mul(hx)), bedUV(gy).add(dip.mul(hy))).mul(rs(8500, 3600, dist)));
+        if (water >= 1) If(dist.lessThan(2400), () => {
+          const tilt = vec2(-1.45, 0.32).div(128), q = jointUV(p).add(tilt.mul(h)).add(bed.bg.mul(vec2(0.19, 0.045)));
+          joint.assign(band(q, jointUV(gx).add(tilt.mul(hx)), jointUV(gy).add(tilt.mul(hy))).mul(rs(2400, 850, dist)));
+          If(dist.lessThan(500), () => { chip.assign(band(p.div(32).add(joint.bg.mul(0.08)), gx.div(32), gy.div(32)).g.mul(rs(500, 100, dist))); });
+        });
+      });
+      const hollow = shelter.mul(255).sub(128).div(127), exposure = dot(up.xz, vec2(85, -165)).add(hollow.mul(74));
+      const scatter = drift.b.mul(350).add(drift.g.mul(150)).mul(mix(0.38, 1, smoothstep(0.005, 0.07, slope)));
+      const cracks = bed.g.mul(0.62).add(joint.b.mul(0.38)).toVar();
+      const cold = above.add(exposure).add(scatter).add(cracks.mul(90)).add(clamp(lum.sub(0.12), -0.12, 0.10).mul(650)).sub(green.mul(120));
+      const ledge = slope.sub(hollow.mul(0.055)).add(dot(drift.gr, vec2(0.09))).add(bed.b.mul(0.10)).add(cracks.mul(0.19)).add(joint.g.mul(0.085)).add(chip.mul(0.05));
+      const shed = smoothstep(0.035, 0.075, slope).mul(smoothstep(0.112, 0.166, ledge));
+      const face = dry.mul(cliff).toVar(), cleft = abs(cracks.add(drift.r.mul(0.35))).toVar(), seam = rs(0.055, 0.008, cleft);
+      const tone = clamp(drift.b.mul(0.55).add(0.78).add(bed.b.mul(0.63)).add(cleft.mul(1.9)).add(bed.r.mul(0.38)).add(joint.g.mul(0.65)).add(chip).sub(seam.mul(0.27)), 0.30, 1.85);
+      const rock = vec3(0.089, 0.093, 0.106).mul(tone).add(vec3(0.023, 0.008, -0.012).mul(drift.g.add(joint.b)));
+      land.assign(mix(land, rock, face.mul(0.96)));
+      white.assign(dry.mul(smoothstep(-65, 100, cold)).mul(float(1).sub(shed)));
+      const dust = drift.g.mul(0.10).add(0.985).add(bed.b.mul(0.12)).add(joint.g.mul(0.12)).add(chip.mul(0.15));
+      land.assign(mix(land, vec3(0.83, 0.90, 0.98).mul(dust), white.mul(0.95)));
+      bump.assign(drift.r.mul(1.5).add(bed.b.mul(2.4)).add(cleft.mul(1.65)).add(bed.r.mul(0.12)).add(joint.g.mul(0.28)).add(chip.mul(0.06)));
+      strength.assign(mix(face, 0.19, white).mul(rs(8500, 3500, dist)));
+    });
+  });
+  const dh = vec2(dFdx(bump), dFdy(bump)).toVar();
+  If(strength.greaterThan(0), () => {
+    const dx = vec3(gx.x, hx, gx.y), dy = vec3(gy.x, hy, gy.y);
+    const tx = cross(dy, up), ty = cross(up, dx), det = dot(dx, tx);
+    const grad = tx.mul(dh.x).add(ty.mul(dh.y)).mul(sign(det).div(max(abs(det), 1e-6))).toVar();
+    relief.assign(grad.mul(strength.mul(inverseSqrt(dot(grad, grad).mul(3).add(1)))));
+  });
+}
+
 // key: 'sf-terrain-5[o]-w<SF_WATER>' (terrain-material.js customProgramCacheKey)
 registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const nm = convert(m);
@@ -67,6 +127,11 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const vSunVis = varying(attribute('sunVis', 'float'));
   const vSfUv = varying(positionGeometry.xz.mul(uImgXform.xy).add(uImgXform.zw));
   const world = positionWorld;
+  const alpine = m.defines?.SF_ALPINE;
+  const relief = alpine ? vec3(0).toVar('sfRelief') : null;
+  // The anchor is on an 8192 m raster. Every rotated alpine pattern repeats a whole number of times across it.
+  const anchor = alpine && m.userData.uniforms.uSfAnchor ? UD('uSfAnchor', 'vec2') : null;
+  const metres = anchor ? varying(positionGeometry.xz.add(modelWorldMatrix.element(3).xz.sub(anchor))) : world.xz;
   const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN'), white = float(0).toVar('sfSnow');
 
   const waveSlope = (p, d, gx, gy) => {
@@ -101,7 +166,8 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     dist.assign(length(world.sub(cameraPosition)));
     if (water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
       const dfade = float(1).sub(smoothstep(80, 600, dist));
-      const g1 = objTex(m, 'uDetailTex', world.xz.div(23)).r, g2 = objTex(m, 'uDetailTex', world.xz.div(97).add(0.31)).g;
+      const at = (period) => anchor ? metres.div(period).add(fract(anchor.div(period))) : world.xz.div(period);
+      const g1 = objTex(m, 'uDetailTex', at(23)).r, g2 = objTex(m, 'uDetailTex', at(97).add(0.31)).g;
       land.mulAssign(g1.sub(0.5).mul(0.45).add(g2.sub(0.5).mul(0.35)).mul(dfade).add(1));
     }
     const wcol = vec3(0).toVar();
@@ -120,11 +186,12 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
         land.mulAssign(vec3(0.05, 0, -0.06).mul(m1.b).mul(float(1).sub(woods)).mul(mfade).add(1));
       });
     }
-    if (/k/.test(variant) && snow) {   // SF_SNOW
+    if (alpine) {
+      alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img.a, land, lum, white, relief);
+    } else if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 770), () => {
         // (snowRise)
-        const inland = smoothstep(60000, 200000, length(world.xz.sub(vec2(24000, 106000)))), dry = smoothstep(-70000, 10000, world.z).mul(0.5).add(0.5);
-        const rise = inland.mul(dry).mul(700).add(smoothstep(700000, 1250000, world.x).mul(250));
+        const rise = snowRise(world);
         const above = world.y.sub(rise.add(snow)).add(min(lum.sub(0.12), 0.1).mul(900)).toVar();
         If(above.greaterThan(-680), () => {
           const sn = objTex(m, 'uDetailTex', world.xz.div(2300), gx.div(2300), gy.div(2300)).sub(0.5);
@@ -197,7 +264,9 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const far = sea ? mix(0.05, wind.sub(0.5).mul(0.30).add(sea.rough), smoothstep(150, 4500, dist)) : mix(0.05, 0.24, smoothstep(200, 7000, dist));
   nm.roughnessNode = mix(far, m.roughness, landA);
   // FRAG_NORMAL: water normal (world → view) mixed with the surface normal
-  nm.normalNode = normalize(mix(cameraViewMatrix.mul(vec4(waterN, 0)).xyz, normalize(normalViewGeometry), landA));
+  const landN = normalize(normalViewGeometry);
+  nm.normalNode = normalize(mix(cameraViewMatrix.mul(vec4(waterN, 0)).xyz,
+    alpine ? normalize(landN.sub(cameraViewMatrix.mul(vec4(relief, 0)).xyz)) : landN, landA));
   // FRAG_SPEC: land weak non-fresnel-boosted specular, water F0 0.02
   nm.setupSpecular = () => {
     const sc = mix(vec3(0.02), vec3(uLandSpec.mul(0.04)), landA);
