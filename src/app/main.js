@@ -370,6 +370,7 @@ const aircraftShort = () => (state.def ? String(state.def.name || state.def.id).
 function loadLandingCard() {
   landingP = loadCode(() => import('../ui/landing.js')).then((m) => {
     landing = m.createLandingCard({ hud, getWorld: () => state.world, airports: AIRPORTS, resetFlight, openRoute: () => navMap.open('land'),
+      canAct: () => !state.paused && !state.helpVisible && !navMap.isOpen,
       prepareShare: (card) => loadCode(() => import('../ui/share.js')).then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
     state.landing = landing;   // test hook
     if (state.flight) landing.attach(state.view, state.def);   // (sim split: the score card reads the snapshot)

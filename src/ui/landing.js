@@ -94,7 +94,8 @@ html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 
 }
 `;
 
-export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {}, resetFlight = () => pressKey('KeyR'), openRoute = goToMenu } = {}) {
+export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {}, resetFlight = () => pressKey('KeyR'),
+  openRoute = goToMenu, canAct = () => true } = {}) {
   injectCSS('base', BASE_CSS);
   injectCSS('landing', CSS);
   const root = el('div', 'gkls');
@@ -242,7 +243,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     for (const [label, run] of buttons) {
       const b = el('button', null, actions, label);
       b.type = 'button';
-      b.addEventListener('click', (e) => { e.stopPropagation(); if (group === actions) run(); });
+      // A keyboard-opened overlay can leave focus on the gate button underneath it.
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (group === actions && canAct()) run(); });
     }
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', title);
@@ -259,6 +261,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') e.stopPropagation();
     if (e.code !== 'Tab') return;
     e.stopPropagation(); e.preventDefault();
+    if (!canAct()) return;
     const all = [...actions.children];
     all[(all.indexOf(e.target) + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
   });

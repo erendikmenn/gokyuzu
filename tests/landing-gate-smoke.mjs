@@ -81,16 +81,59 @@ try {
 
   await go('&groundOps=1');
   await page.waitForFunction(() => __game.groundOps);
+  // A scored landing starts a series that blocks acceleration. Exercise both histories.
+  const speed = page.getByRole('button', { name: '4×', exact: true });
+  if (fdm === 'wasm') {
+    // As in long-haul-smoke, place the plane at cruise altitude. Skip the descent with land() below.
+    await page.evaluate(() => {
+      __game.view.reset({ x: 0, z: -2500, heading: 0, altitude: 6096, speed: 200 }, __game.world);
+      __game.view.command('autopilot');
+    });
+    await page.waitForFunction(() => !__game.longHaul.cruise.limit());
+    await page.keyboard.press('p');
+    await speed.click();
+    assert.ok(await page.evaluate(() => __game.cruise?.clock.rate === 4 && __game.longHaul.recorder.active));
+    const z = await page.evaluate(() => __game.view.position.z);
+    await page.keyboard.press('p');
+    await page.waitForFunction((z) => __game.view.position.z < z - 80 && __game.cruise?.clock.rate === 4, z);
+    await page.keyboard.press('p');
+    assert.ok(await page.evaluate(() => !__game.cruise && __game.longHaul.recorder.active));
+    await page.keyboard.press('p');
+  } else {
+    const routeLanding = await land();
+    await action('Yeni rota');
+    await page.locator('.gkn.open').waitFor();
+    assert.ok(await page.evaluate(() => __game.navMap.isOpen && !__game.landing.ending && !__game.groundOps.active));
+    await page.keyboard.press('Escape');
+    assert.ok(await page.evaluate(() => !__game.navMap.isOpen && !__game.paused));
+    await page.keyboard.press('r');
+    await checkControls(routeLanding + 1);
+  }
   const resets = await land();
+  assert.ok(await page.evaluate(() => !__game.longHaul.recorder.active && !localStorage.getItem('gokyuzu.long-haul')));
+  // A keyboard selection behind the pause controls must survive until the pilot returns.
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Kapıya ilerle');
+  await page.keyboard.press('p');
+  await page.keyboard.press('Enter');
+  assert.ok(await page.evaluate(() => __game.paused && __game.landing.ending && !__game.groundOps.active));
+  await page.keyboard.press('p');
   // The shortcut must not reserve a stand behind the result and steal the button's request.
   await page.keyboard.press('F8');
   assert.ok(await page.locator('.gk-apron').isHidden());
   assert.ok(!await page.evaluate(() => !!__game.groundOps.active));
-  await action('Kapıya ilerle');
+  if (fdm === 'wasm') await page.keyboard.press('Enter');
+  else await action('Kapıya ilerle');
   await apron.waitFor();
   assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
   assert.match(await apron.innerText(), /KSFO · KAPI B7/);
   await checkControls(resets, true);
+  await page.keyboard.press('p');
+  assert.ok(await speed.isDisabled());
+  assert.equal(await page.getByRole('button', { name: '1×', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('p');
+  await checkControls(resets, true);
+  console.log('PASS', fdm, fdm === 'wasm' ? '4× cruise → touchdown clears save' : 'Yeni rota → map → Escape', '→ taxi at 1×');
 
   // Steer at ~10 kt via the 19R crossing and south apron to B7 in this traffic-free fixture.
   // Run the same control → host → view cycle as ground-chrome between clicks. Never reset at the stand.
