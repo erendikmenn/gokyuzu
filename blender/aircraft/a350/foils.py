@@ -14,7 +14,8 @@ WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
         (32.1, 45.08, 46.37, 8.91, .074), (G.span/2, 45.75, 46.68, G.winglet, .05),
         # Tangent only. Keep the tip rising through the last actual rib.
         (32.56, 46.25, 46.94, 9.94, .04)]
-TAIL = [(0, 53.35, 61.21, 6.29, .115), (4, 56.47, 62.88, 6.81, .104),
+# Keep the stabilizer root aft of the fourth door, including its recessed liner.
+TAIL = [(0, 55.42, 61.21, 6.29, .115), (4, 57.68, 62.88, 6.81, .104),
         (9.8, 61.59, 65.97, 7.62, .09), (10.98, 62.84, G.length, 7.82, .072)]
 FIN = [(7.25, 48, 61.8, 0, .106), (8.72, 51.45, 62.14, 0, .11),
        (9.64, 53.21, 62.49, 0, .102), (16.87, 59.59, 64.91, 0, .082),
@@ -39,6 +40,10 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     xs = [x for x, *_ in tab if a < x < b]
     if tab is WING and a >= 29:
         xs.extend(steps(a, b, 7 if m.lod else 18)[1:-1])
+    elif tab is FIN and m.lod:
+        # The swept face would otherwise bridge 7 m in one flat polygon
+        # and cover the leading half of the roundel at the middle rib.
+        xs.extend(steps(FIN[2][0], FIN[3][0], 6)[1:-1])
     elif not m.lod:
         xs.extend(steps(a, b, max(2, round(b-a)))[1:-1])
     part.patch([[point(tab, d, x, t, f) for t, f in profile] for x in sorted(set([a, b]+xs))],
@@ -81,11 +86,10 @@ def fin_mark(m, rudder, d):
                 width = max(r-l for _, l, r in (first, last))
                 if width < 1e-6:
                     continue
-                if min(r-l for _, l, r in (first, last)) < 1e-6:
-                    paint.fill(part, *[[at(v, l), at(v, r)] for v, l, r in (first, last)], WHITE, d < 0)
-                else:
-                    n = 1+int(width*(7 if m.lod else 15))
-                    part.patch([[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)], WHITE, reverse=d < 0)
+                n = 1+int(width*16)
+                edges = [[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)]
+                for i in range(n):
+                    paint.fill(part, edges[0][i:i+2], edges[1][i:i+2], WHITE, d < 0)
 
 
 def winglet(m, wing, d, label):
