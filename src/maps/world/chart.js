@@ -23,7 +23,7 @@ export function createChart(canvas) {
   const ctx = canvas.getContext('2d'), jet = new Path2D(JET);
   const right = new Vector3(), tmp = new Vector3(), marker = new Vector3(), point = {};
   const trail = Array.from({ length: 256 }, () => new Vector3());
-  let count = 0, head = 0, flight, x, y, radius, scale, width, height, dpr, windowCells, plan;
+  let count = 0, head = 0, flight, x, y, radius, scale, closeRange, width, height, dpr, windowCells, plan;
   const nearby = [];
   const dashed = [5, 6], solid = [];
 
@@ -56,13 +56,13 @@ export function createChart(canvas) {
   }
   function field(a) {
     project(a.center);
-    const cx = x, cy = y, detail = a.strips.length && scale > .009;
+    const cx = x, cy = y, detail = a.strips.length && closeRange;
     if (Math.abs(cx) > width / 2 + 80 || Math.abs(cy) > height / 2 + 80) return;
     ctx.strokeStyle = '#9bdfff';
     ctx.lineWidth = 1.5;
     if (detail) {
       for (const r of a.strips) {
-        ctx.lineWidth = Math.max(2, r.width * scale);
+        ctx.lineWidth = Math.max(width < 610 ? 3 : 2, r.width * scale);
         ctx.beginPath();
         line(r.a, true);
         line(r.b, false);
@@ -153,6 +153,8 @@ export function createChart(canvas) {
   function draw(f, cells, rangeM, from, to) {
     flight = f;
     scale = radius / rangeM;
+    // Keep the 10 km catalogue view legible on short screens, even at the minimum chart radius.
+    closeRange = rangeM <= 10000 || scale > .009;
     right.crossVectors(f.pose.forward, f.pose.up).normalize();
     ctx.setTransform(dpr, 0, 0, dpr, dpr * width / 2, dpr * height / 2);
     ctx.clearRect(-width / 2, -height / 2, width, height);
