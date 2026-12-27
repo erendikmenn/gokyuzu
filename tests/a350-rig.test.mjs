@@ -85,6 +85,31 @@ near(find('oleo_main_R').position.y, -.32);
 near(find('gear_door_nose_L').rotation.z, 0);
 console.log('PASS A350 axle articulation, oleos, steering, wheel spin and folding braces');
 
+// A direct spawn with the gear up must solve the same geometry as a slow
+// retraction, including the final pose before the doors close.
+v.gearCompression.fill(.35);
+step(0, v);
+step(0, { ...v, gear: 0 });
+for (const [key, side] of [['main_L', -1], ['main_R', 1]]) {
+  const leg = find('gear_' + key), truck = find('truck_' + key);
+  near(leg.rotation.z, -side * Math.PI / 2);
+  near(find('oleo_' + key).position.y, -.32);
+  near(truck.rotation.x, -9.3 * Math.PI / 180);
+  const forward = new Vector3(0, 0, -1).applyQuaternion(truck.quaternion).applyQuaternion(leg.quaternion);
+  assert.ok(side * forward.x < -.16);
+  near(forward.y, 0);
+}
+for (const gear of [0, .16, .48, .87, .52, .16, .87]) {
+  step(0, { ...v, gear });
+  near(find('truck_nose').rotation.y, 0);
+  near(find('gear_door_main_L').rotation.z, gear ? Math.PI / 2 : 0);
+  near(find('gear_door_main_R').rotation.z, gear ? -Math.PI / 2 : 0);
+}
+step(0, v);
+near(find('truck_nose').rotation.y, -.25);
+near(find('truck_main_L').rotation.x, 0);
+console.log('PASS A350 toe-down trim, mirrored stowage, steering centring and reversal');
+
 // No mesh decode needed to exercise every generated transform in Node.
 if (existsSync(new URL(model.url))) {
   const glb = glbJson(readFileSync(new URL(model.url)));

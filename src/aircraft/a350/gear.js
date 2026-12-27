@@ -68,27 +68,28 @@ export function bindGear(find) {
     const wheels = (side ? ['_F', '_A'] : ['']).map((suffix) => find('wheel_' + name + suffix));
     const radius = side ? layout.mainRadius : layout.noseRadius;
     let last;
-    return (dt, v, down) => {
-      const raised = 1 - smooth(down, .16, .87);
+    return (dt, v, raised, load) => {
+      if (last === 1 && raised === 1) return;
       if (last !== raised) {
         last = raised;
-        if (side) leg.rotation.z = -side * raised * 88 * D;
+        if (side) leg.rotation.z = -side * raised * 90 * D;
         else leg.rotation.x = raised * 95 * D;
         leg.visible = raised < 1;
         for (const bar of bars) bar.visible = leg.visible;
-        if (leg.visible) solve();
+        solve();
       }
-      if (!leg.visible) return;
       const comp = v.gearCompression;
-      const a = comp?.[index] ?? (v.onGround ? .35 : 0), b = side ? comp?.[index + 1] ?? a : a;
+      const a = (comp?.[index] ?? (v.onGround ? .35 : 0)) * load;
+      const b = side && comp?.[index + 1] != null ? comp[index + 1] * load : a;
       oleo.position.y = rest + ((a + b) * .5 - .35) * stroke;
       if (side) {
-        // Aft wheels hang low in flight. On touchdown follow the difference
-        // between the two axle springs, then level the truck for stowage.
+        // A350-900 pitch trimmer holds the unloaded beam 9.3° toe down.
+        // Folding about Z turns that pitch into mirrored plan angles in the
+        // bay, with the forward axles inboard. No steering of the main axles.
         const tilt = Math.asin((a - b) * stroke / layout.axleSpacing);
         const hang = 1 - smooth(Math.max(a, b), 0, .06);
-        truck.rotation.x = (1 - raised) * MathUtils.lerp(tilt, 9 * D, hang);
-      } else truck.rotation.y = -(v.steer || 0) * (1 - raised);
+        truck.rotation.x = MathUtils.lerp(tilt, -9.3 * D, hang);
+      } else truck.rotation.y = -(v.steer || 0) * load;
       flex();
       if (v.wheelSpeed) {
         for (const wheel of wheels) wheel.rotation.x = (wheel.rotation.x - v.wheelSpeed * dt / radius) % (Math.PI * 2);
@@ -96,16 +97,19 @@ export function bindGear(find) {
     };
   });
   const doors = ['nose_L', 'nose_R', 'main_L', 'main_R'].map((key) => find('gear_door_' + key));
-  let previous;
+  let previous, raised, load;
   return (dt, v) => {
     const down = v.gear ?? 1;
     if (previous !== down) {
-      const open = smooth(down, 0, .16) * (1 - smooth(down, .87, 1));
+      // Centre the nose wheels and unload the oleos before leaving downlock.
+      load = smooth(down, .87, 1);
+      raised = 1 - smooth(down, .16, .87);
+      const open = smooth(down, 0, .16) * (1 - load);
       // Outboard nose hinges, inboard main hinges. The curved main leaves
       // must be vertical at the keel before either truck starts inboard.
       for (let i = 0; i < doors.length; i++) doors[i].rotation.z = (i % 2 ? 1 : -1) * open * (i < 2 ? 87 : -90) * D;
       previous = down;
     }
-    for (const step of legs) step(dt, v, down);
+    for (const step of legs) step(dt, v, raised, load);
   };
 }
