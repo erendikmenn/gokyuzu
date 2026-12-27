@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import layout from '../src/aircraft/a350/layout.json' with { type: 'json' };
 
-async function inspect({ cargo }) {
-  const { Vector3 } = await import('three');
-  const { rig, renderer } = window.__a350;
+async function inspect({ cargo, passenger }) {
+  const { Box3, Matrix4, Vector3 } = await import('three');
+  const { rig, renderer, camera } = window.__a350;
   renderer.setAnimationLoop(null);
   const at = (name) => rig.object.getObjectByName(name);
   const pose = (doors) => rig.update(4, { onGround: true, gear: 1, doors });
@@ -50,6 +50,67 @@ async function inspect({ cargo }) {
     pose(0);
     if (node.rotation.z !== 0) throw Error(key + ' return');
   }
+
+  // Measure the actual pin centres after Draco quantisation. Work in aircraft
+  // coordinates so the preview's parked attitude does not affect the result.
+  function pin(vertices, origin, low, high) {
+    const bounds = new Box3();
+    for (let i = 0; i < vertices.count; i++) {
+      p.fromBufferAttribute(vertices, i).sub(origin);
+      if (Math.min(Math.abs(p.y - low), Math.abs(p.y - high)) > .002) continue;
+      if (Math.abs(Math.hypot(p.x, p.z) - .043) < .002) bounds.expandByPoint(p);
+    }
+    if (bounds.isEmpty() || bounds.max.y - bounds.min.y < .55) throw Error('missing vertical pin');
+    return bounds.translate(origin);
+  }
+  const plugs = passenger.flatMap((_, i) => ['L', 'R'].map((side) => {
+    const node = at('door_' + (i + 1) + side);
+    const fixed = pin(frame, node.position, -.28, .28);
+    const guide = pin(node.geometry.attributes.position, new Vector3(0, 0, .77), -.32, .30);
+    node.geometry.computeBoundingBox();
+    return { node, fixed, guide, jamb: node.position.z + node.geometry.boundingBox.min.z };
+  }));
+  const arms = at('a350_swing_arms'), matrix = new Matrix4(), centre = new Vector3();
+  let draws = 0;
+  arms.onAfterRender = () => draws++;
+  function render(expected) {
+    draws = 0;
+    renderer.render(rig.object.parent, camera);
+    if (draws !== expected) throw Error('swing arm draws ' + draws);
+  }
+  render(0);
+  let gap = 0;
+  for (let step = 1; step <= 240; step++) {
+    pose(step / 240);
+    if (!arms.visible || arms.count !== 2 * plugs.length) throw Error('missing swing arms');
+    if (step % 60 === 0) render(1);
+    for (const { node, fixed, guide, jamb } of plugs) {
+      if (!node.visible || node.rotation.y) throw Error(node.name + ' orientation');
+      if (step === 240 && node.position.z + node.geometry.boundingBox.max.z >= jamb) {
+        throw Error(node.name + ' obstructs opening');
+      }
+      let mates = 0;
+      for (let i = 0; i < arms.count; i++) {
+        arms.getMatrixAt(i, matrix);
+        p.setFromMatrixPosition(matrix);
+        if (!fixed.containsPoint(p)) continue;
+        mates++;
+        fixed.getCenter(centre);
+        gap = Math.max(gap, Math.hypot(p.x - centre.x, p.z - centre.z));
+        p.set(0, 0, .77).applyMatrix4(matrix).sub(node.position);
+        if (!guide.containsPoint(p)) throw Error(node.name + ' guide travel ' + step);
+        guide.getCenter(centre);
+        gap = Math.max(gap, Math.hypot(p.x - centre.x, p.z - centre.z));
+      }
+      if (mates !== 2) throw Error(node.name + ' jamb travel ' + step);
+    }
+  }
+  if (gap > .002) throw Error('arm alignment ' + gap);
+  const triangles = arms.count * arms.geometry.attributes.position.count / 3;
+  rig.update(4, { gear: 1, onGround: true, wheelSpeed: 1, doors: 1 });
+  if (arms.visible || at('door_FWD').rotation.z) throw Error('service interlock');
+  render(0);
+  return { maxPinErrorMm: gap * 1000, armTriangles: triangles };
 }
 
 const base = 'http://127.0.0.1:5853/';
@@ -71,9 +132,9 @@ try {
   assert.ok((await page.locator('#status').textContent()).includes(backend.toUpperCase()));
   await page.click('#service');
   await page.waitForFunction(() => __a350.rig.object.getObjectByName('door_FWD').rotation.z > .02);
-  await page.evaluate(inspect, layout);
+  const result = await page.evaluate(inspect, layout);
   assert.deepEqual(errors, []);
-  console.log('PASS', backend, 'A350 service, decoded hold hinges and overhead clearance');
+  console.log('PASS', backend, 'A350 service, decoded hold hinges, plug arms and clearance', result);
 } finally {
   await browser.close();
 }
