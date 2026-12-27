@@ -1,0 +1,212 @@
+"""Only synthetic CloudFront lines. Run with python3 -B tools/analytics/test_report_legs.py."""
+import datetime as dt
+import gzip
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+sys.modules.setdefault('boto3', types.ModuleType('boto3'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import report as R  # noqa: E402
+
+DAY = dt.date(2026, 12, 5)
+START = R.day_start(DAY + dt.timedelta(days=1)) - dt.timedelta(seconds=30)
+NOW = START + dt.timedelta(hours=1)
+FIELDS = 'date time c-ip cs(User-Agent) sc-status cs-uri-stem cs-uri-query'
+
+
+def line(n, st, seconds=0, ip='192.0.2.1', ua='Chrome', status='204', **fields):
+    at = (START + dt.timedelta(seconds=seconds)).astimezone(dt.timezone.utc)
+    q = dict(t='leg', s='private-page', n=n, lv=1, leg=1, st=st, ac='f16', mp='world',
+             src='LTFM', dst='LTAC', real=0, sim=0, km=0, rate=1)
+    q.update(fields)
+    return f'{at:%Y-%m-%d\t%H:%M:%S}\t{ip}\t{ua}\t{status}\t/_e\t{urlencode(q)}'
+
+
+def write_logs(folder, lines):
+    with gzip.open(Path(folder) / 'synthetic.gz', 'wt') as f:
+        f.write('#Fields: ' + FIELDS + '\n' + '\n'.join(lines) + '\n')
+
+
+def load(lines, since=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        write_logs(tmp, lines)
+        return R.load(Path(tmp), since or START - dt.timedelta(days=2), key_salt='synthetic', mine={'192.0.2.2'})
+
+
+def tables(payload):
+    return {t['id']: t['rows'] for t in payload['tables'] if t['id'].startswith('leg_')}
+
+
+def example():
+    return [line(0, 'start', mid='m1'), line(1, 'rate', 10, real=10, sim=10, km=1, rate=4),
+            line(2, 'tick', 60, real=60, sim=210, km=8.2, rate=4),
+            line(3, 'mission', 65, real=65, sim=230, km=9.2, step='final', outcome='done', rate=4),
+            line(4, 'arrival', 70, real=70, sim=250, km=12.3, outcome='arrived', rate=4),
+            line(5, 'service', 80, real=80, sim=290, km=12.3, step='fuel', rate=4),
+            line(6, 'end', 90, real=90, sim=330, km=12.3, rate=4, outcome='landed')]
+
+
+class LegTests(unittest.TestCase):
+    def test_page_sequence_before_leg_and_independent_maxima(self):
+        rate = line(1, 'rate', 3, rate=4)
+        d = load([line(4, 'end', 65, outcome='landed', real=64, sim=250, km=8.7),
+                  line(3, 'tick', 66, real=60, sim=251, km=8.5), rate, rate,
+                  line(1, 'rate', 4, leg=99, rate=16), line(0, 'start'), line(2, 'mission', 5, step='done'),
+                  line(5, 'start', 70, leg=2), line(0, 'end', 80, s='other-page', outcome='crash')])
+        self.assertEqual(len(d.legs), 3)
+        f = d.legs[0]
+        self.assertEqual((f['real'], f['sim'], f['km10'], f['at']), (64, 251, 87, START))
+        self.assertEqual(f['rates'], {'4': 1})
+        self.assertTrue(f['completed'])
+        self.assertEqual(f['outcome'], 'landed')
+        self.assertFalse(d.beacons or d.visitors or d.sessions)
+        self.assertNotIn('private-page', str(d.legs))
+
+    def test_exclusions_validation_and_projection(self):
+        invalid = [dict(ip='192.0.2.2'), dict(ua='HeadlessChrome'), dict(ua='bot'), dict(status=403),
+                   dict(lv=2), dict(s=''), dict(leg=0), dict(leg='²'), dict(real='9' * 5000),
+                   dict(sim=-1), dict(km='NaN'), dict(km='1.23'), dict(rate=3), dict(mp='else')]
+        d = load([line(i, 'start', **kw) for i, kw in enumerate(invalid)] +
+                 ['broken', '9999-12-31\t23:59:59\t192.0.2.1\tChrome\t204\t/_e\tt=leg', line('?', 'tick'), line(80, 'other'),
+                  line(81, 'end', src='AIR-GGB', dst='text!', mid='bad text', outcome='bad', ac='unknown',
+                       name='secret', lat='12.34', lon='56.78', player='secret')])
+        self.assertEqual(len(d.legs), 1)
+        self.assertEqual(d.legs[0]['events'], {'end': 1})
+        self.assertEqual(d.legs[0]['ac'], 'other')
+        self.assertFalse({'src', 'dst', 'mid', 'outcome', 'player', 'name', 'lat', 'lon'} & d.legs[0].keys())
+
+    def test_tokens_are_bounded_and_never_echo_page_keys(self):
+        count = R.LEG_STEPS * 3
+        d = load([line(0, 'mission', src='START', dst='--', mid='private-page', step='private-page'),
+                  line(1, 'service', src='USER-1', dst='PIN', step='x' * 33)] +
+                 [line(i + 2, 'service', src='', dst='US-1234', step=f'stage{i}') for i in range(count)])
+        f = d.legs[0]
+        self.assertNotIn('src', f)
+        self.assertNotIn('mid', f)
+        self.assertEqual(f['dst'], 'US-1234')
+        self.assertEqual(f['mission'], {'*': 1})
+        self.assertLessEqual(len(f['service']), R.LEG_STEPS + 1)
+        self.assertEqual(sum(f['service'].values()), count + 1)
+        payload, state = R.feed_snapshot(d, NOW)
+        for obj in (payload, state):
+            self.assertNotIn('private-page', json.dumps(obj))
+
+    def test_midnight_overlap_late_end_and_json_round_trip(self):
+        lines = example()
+        _, state = R.feed_snapshot(load(lines[:2]), START + dt.timedelta(seconds=20))
+        more = [line(7, 'end', 120, leg=2, outcome='crash', real=15, sim=15, km=1.2),
+                line(8, 'end', 180, leg=3, outcome='ditched', src='', dst='LTFJ')]
+        d = load(lines[::-1] + lines + more)
+        payload, state = R.feed_snapshot(d, NOW, json.loads(gzip.decompress(R.dump_state(state))))
+        t = tables(payload)
+        self.assertEqual(t['leg_summary'], [[3, 2, 105, 345, 13.5, 1, 1, 1, 3, 1, 0, 0, 0, 1, 1, 1, 1, 1]])
+        self.assertEqual(t['leg_daily'], [['2026-12-06', 2, 1, 15, 15, 1.2, 0, 1, 1],
+                                          ['2026-12-05', 1, 1, 90, 330, 12.3, 1, 0, 0]])
+        self.assertEqual(t['leg_rates'], [[4, 1]])
+        self.assertEqual(t['leg_missions'], [['m1', 1, 1, 1]])
+        self.assertEqual(t['leg_steps'], [['Görev', 'final', 1], ['Yer hizmeti', 'fuel', 1]])
+        self.assertEqual(t['leg_routes'], [['LTFM', 'LTAC', 2, 2, 105, 345, 13.5, 1, 1, 0]])
+        self.assertEqual(len(t['leg_destinations']), 2)
+        self.assertEqual(t['leg_outcomes'], [['landed', 1], ['ditched', 1], ['crash', 1]])
+        self.assertNotIn('private-page', json.dumps(state))
+        self.assertNotIn('private-page', R.dump_payload(payload))
+        # Only Dec 6 can be rewritten. Dec 5's margin includes the first leg. Its totals must stay on Dec 5.
+        partial = load(lines + more, START - dt.timedelta(hours=6))
+        replay, state = R.feed_snapshot(partial, NOW, json.loads(json.dumps(state)))
+        self.assertEqual(tables(replay), t)
+        self.assertEqual(tables(R.build_payload(json.loads(json.dumps(state['days'])), NOW)), t)
+
+    def test_legacy_counts_and_ingest_contract(self):
+        old = [line(20, 'start', t='fly', lv='std'), line(21, 'done', t='mission', id='m1'),
+               line(22, 'tick', t='hb', a=1), line(23, 'end', 100, t='crash')]
+        before, _ = R.feed_snapshot(load(old), NOW)
+        self.assertFalse(tables(before))
+        mixed, _ = R.feed_snapshot(load(old + example()), NOW)
+        self.assertEqual(mixed['cards'], before['cards'])
+        self.assertEqual([t for t in mixed['tables'] if not t['id'].startswith('leg_')], before['tables'])
+        self.assertLessEqual(len(mixed['tables']), 50)
+        self.assertEqual(len({t['id'] for t in mixed['tables']}), len(mixed['tables']))
+        for t in mixed['tables']:
+            self.assertTrue(all(len(row) == len(t['columns']) for row in t['rows']), t['id'])
+            self.assertIn(t['tab'], ('genel', 'saatlik', 'gunluk', 'haftalik', 'toplam'))
+        self.assertLess(len(R.dump_payload(mixed).encode()), 2_000_000)
+
+    def test_page_asleep_longer_than_feed_margin(self):
+        # An old page with no traffic in the six-hour margin wakes to end its first leg and start another.
+        lines = [line(0, 'start', -8*3600, m='0.0'), line(1, 'tick', -8*3600+60, real=60, sim=60, m='1.0'),
+                 line(2, 'end', 60, real=90, sim=90, m='481.0', outcome='landed'),
+                 line(3, 'start', 61, leg=2, m='481.0'), line(4, 'tick', 121, leg=2, m='482.0', real=60, sim=60)]
+        first, state = R.feed_snapshot(load(lines), NOW)
+        shorter = load(lines, START - dt.timedelta(hours=6))
+        second, _ = R.feed_snapshot(shorter, NOW, state)
+        self.assertEqual(tables(second)['leg_summary'][0][:4], [2, 2, 150, 150])
+        self.assertEqual(tables(second), tables(first))
+
+    def test_bounded_groups_preserve_totals(self):
+        n = R.LEG_GROUPS * 3
+        lines = [line(i, 'mission', leg=i+1, dst=f'K{i:03}', step=f's{i}', mid=f'm{i}', real=1) for i in range(n)]
+        payload, state = R.feed_snapshot(load(lines), NOW)
+        rec = state['days'][DAY.isoformat()]['c']['legs']
+        for name in ('missions', 'routes', 'destinations', 'mission'):
+            self.assertLessEqual(len(rec[name]), R.LEG_GROUPS + 1)
+        t = tables(payload)
+        for name, col in (('leg_routes', 2), ('leg_destinations', 1), ('leg_missions', 1), ('leg_steps', 2)):
+            self.assertLessEqual(len(t[name]), R.LEG_SHOWN + 1)
+            self.assertEqual(sum(row[col] for row in t[name]), n)
+        self.assertEqual(t['leg_summary'][0][:3], [n, n, n])
+        self.assertLess(len(json.dumps(t)), 16000)
+
+    def test_new_tables_respect_remaining_snapshot_budget(self):
+        full, state = R.feed_snapshot(load(example()), NOW)
+        old = [t for t in full['tables'] if not t['id'].startswith('leg_')]
+        summary = next(t for t in full['tables'] if t['id'] == 'leg_summary')
+        limit = len(R.dump_payload(dict(full, tables=old + [summary])).encode()) + 1
+        for field, value in [('FEED_BYTE_LIMIT', limit), ('FEED_TABLE_LIMIT', len(old) + 1)]:
+            with patch.object(R, field, value):
+                p = R.build_payload(state['days'], NOW, old[-1]['rows'], START + dt.timedelta(seconds=90))
+                self.assertEqual(p['tables'], old[:-1] + [summary, old[-1]])
+                self.assertLess(len(R.dump_payload(p).encode()), limit)
+
+    def test_opt_in_local_export_only(self):
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return NOW.astimezone(tz)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            output = folder / 'flights.jsonl'
+            lines = example() + [line(7, 'save', 91, leg=77, name='secret', player='private', lat=34.1, lon=11.2),
+                                 line(8, 'resume', 92, leg=77), line(9, 'seek', 93, leg=77),
+                                 line(10, 'end', leg=87, ip='192.0.2.2'), line(11, 'start', t='fly')]
+            write_logs(folder, lines + lines)
+            # No sync, profile, salt, geolocation or legacy report is needed, even with mixed logs.
+            with patch.object(R.dt, 'datetime', Clock), patch.object(R, 'own_ips', return_value={'192.0.2.2'}), \
+                    patch.object(R, 'sync', side_effect=AssertionError), patch.object(R, 'salt', side_effect=AssertionError), \
+                    patch.object(R.deploy_config, 'profile', side_effect=AssertionError), \
+                    patch.object(sys, 'argv', ['report.py', '--logs', tmp, '--legs-jsonl', str(output)]):
+                R.main()
+            self.assertEqual(output.stat().st_mode & 0o077, 0)
+            raw = output.read_text()
+            rows = list(map(json.loads, raw.splitlines()))
+            self.assertEqual([row['index'] for row in rows], [1, 2])
+            self.assertEqual(rows[0]['km'], 12.3)
+            self.assertEqual(rows[0]['rates'], {'4': 1})
+            self.assertEqual(rows[1]['events'], {'save': 1, 'resume': 1, 'seek': 1})
+            for row in rows:
+                self.assertFalse({'at', 's', 'n', 'sid', 'vid', 'leg', 'name', 'lat', 'lon', 'player'} & row.keys())
+            for private in ('private', 'secret', '192.0.2.', 'Chrome', '2026-', '34.1', '11.2'):
+                self.assertNotIn(private, raw)
+            with self.assertRaises(FileExistsError):
+                R.write_legs_jsonl([], output)
+            self.assertEqual(output.read_text(), raw)
+
+
+if __name__ == '__main__':
+    unittest.main()
