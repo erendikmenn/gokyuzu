@@ -1,0 +1,143 @@
+import { BASE_CSS, injectCSS } from '../../ui/styles.js';
+import { fmtDec, fmtDist, fmtInt, KT } from '../../ui/util.js';
+import { createJourney, SPEED_MPS } from './journey.js';
+import { createAirportSource } from './airports.js';
+import { createCellStream } from './cells.js';
+import { chartCell, createChart } from './chart.js';
+
+const byId = id => document.getElementById(id);
+const RANGE = [3000, 10000, 30000, 50000];
+const CROSSINGS = {
+  date: [{ lat: 10, lon: 179 }, { lat: 10, lon: -179 }],
+  pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
+};
+async function read(path) {
+  const res = await fetch(new URL('../../../data/' + path, import.meta.url));
+  if (!res.ok) throw new Error(path + ' ' + res.status);
+  return res.json();
+}
+
+export async function start() {
+  injectCSS('base', BASE_CSS);
+  const airports = await createAirportSource(read);
+  const stream = createCellStream(async id => chartCell(id, await airports.inCell(id)));
+  const chart = createChart(document.querySelector('canvas'));
+  const routes = byId('route'), rate = byId('rate'), progress = byId('progress');
+  for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
+  const preset = new URLSearchParams(location.search).get('route');
+  if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
+  let flight, paused = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
+  const keys = new Set(), held = new Set();
+
+  function reset() {
+    const id = routes.value, [from, to] = id.split('-');
+    const [a, b] = CROSSINGS[id] || [airports.get(from), airports.get(to)];
+    flight = createJourney(a, b);
+    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU';
+    byId('start').textContent = a.id || 'Başlangıç';
+    byId('end').textContent = b.id || 'Hedef';
+    chart.clearTrail();
+    paused = false;
+    last = 0;
+    dirty = true;
+  }
+  function toggle() {
+    if (flight.arrived) return reset();
+    paused = !paused;
+    dirty = true;
+  }
+  function direct() {
+    if (flight.guided) return;
+    flight.direct();
+    byId('start').textContent = 'Konum';
+    dirty = true;
+  }
+  function resize() { chart.resize(); dirty = true; }
+  function changeRange(n) { zoom = Math.max(0, Math.min(RANGE.length - 1, zoom + n)); dirty = true; }
+  routes.onchange = () => { reset(); routes.blur(); };
+  rate.onchange = () => rate.blur();
+  byId('restart').onclick = reset;
+  byId('pause').onclick = toggle;
+  byId('direct').onclick = direct;
+  byId('in').onclick = () => changeRange(-1);
+  byId('out').onclick = () => changeRange(1);
+  byId('retry').onclick = () => { stream.retry(); dirty = true; };
+  progress.oninput = () => {
+    flight.seek(flight.route.distanceM * (progress.valueAsNumber / 10000));
+    chart.clearTrail();
+    paused = true;
+    dirty = true;
+  };
+  progress.onpointerup = () => progress.blur();
+  const buttons = document.querySelectorAll('[data-key]');
+  for (const btn of buttons) {
+    btn.onpointerdown = e => { btn.setPointerCapture(e.pointerId); held.add(btn.dataset.key); };
+    btn.onlostpointercapture = () => held.delete(btn.dataset.key);
+  }
+  const down = key => keys.has(key) || held.has(key);
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select')) return;
+    if (e.target === progress && e.code.startsWith('Arrow')) return;
+    if (e.code.startsWith('Arrow')) keys.add(e.code);
+    else if (e.code === 'Space') { if (!e.repeat) toggle(); }
+    else if (e.code === 'KeyG') direct();
+    else if (e.code === 'KeyR') reset();
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', e => keys.delete(e.code));
+  window.addEventListener('blur', () => { keys.clear(); held.clear(); last = 0; });
+  window.addEventListener('resize', resize);
+  window.addEventListener('pagehide', e => { if (!e.persisted) stream.dispose(); });
+
+  function report() {
+    const { point: p, pose, rebases, guided, arrived } = flight, pos = pose.position;
+    byId('pause').textContent = arrived ? 'Tekrar uç' : paused ? 'Devam et' : 'Duraklat';
+    byId('mode').textContent = arrived ? 'Hedef üzeri' : paused ? 'Duraklatıldı' : guided ? 'Rota takibi' : 'Elle uçuş';
+    byId('direct').disabled = guided;
+    byId('left').textContent = fmtDist(flight.remainingM);
+    byId('speed').textContent = arrived ? '0' : fmtInt(SPEED_MPS * KT);
+    byId('course').textContent = String(Math.round(p.headingDeg) % 360).padStart(3, '0') + '°';
+    byId('alt').textContent = fmtInt(p.altitudeM);
+    byId('lat').textContent = fmtDec(Math.abs(p.lat), 5) + (p.lat < 0 ? '° G' : '° K');
+    byId('lon').textContent = fmtDec(Math.abs(p.lon), 5) + (p.lon < 0 ? '° B' : '° D');
+    byId('xyz').textContent = Math.round(pos.x) + ' / ' + Math.round(pos.y) + ' / ' + Math.round(pos.z);
+    byId('rebases').textContent = fmtInt(rebases);
+    byId('cell').textContent = stream.center + ' · ' + stream.visible.size + ' görünür';
+    byId('retry').hidden = !stream.missing;
+    let runways = 0;
+    for (const cell of stream.visible.values()) for (const a of cell.fields) runways += a.strips.length;
+    byId('source').textContent = stream.current ? (runways ? 'Hücrelerde ' + runways + ' pist' : 'Hücrelerde pist verisi yok') :
+      (stream.missing ? 'Veri eksik' : 'Hücreler yükleniyor') + (stream.visible.size ? ' · Önceki hücreler' : '');
+    byId('range').textContent = fmtDist(RANGE[zoom]);
+    byId('in').disabled = !zoom;
+    byId('out').disabled = zoom === RANGE.length - 1;
+    progress.disabled = !guided;
+    if (guided) progress.value = Math.round(10000 * (1 - flight.remainingM / flight.route.distanceM));
+    for (const btn of buttons) btn.classList.toggle('on', down(btn.dataset.key));
+  }
+
+  function frame(now) {
+    const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
+    last = now;
+    const moving = !paused && !flight.arrived;
+    if (moving) {
+      const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
+      flight.step(dt * Number(rate.value), turn * 55 * dt, climb * 12);
+    }
+    if (moving || dirty) stream.update(flight.point);
+    if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
+    if (moving || dirty) chart.draw(flight, visible, RANGE[zoom]);
+    if (dirty || (moving && (flight.arrived || now - reported >= 100)) || (stream.missing && byId('retry').hidden)) {
+      report();
+      reported = now;
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  document.querySelector('main').hidden = false;
+  reset();
+  resize();
+  requestAnimationFrame(frame);
+}
