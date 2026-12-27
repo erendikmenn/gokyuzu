@@ -93,3 +93,28 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
   }
   return true;
 }
+
+// Follow the real wheel tracks, swept wing and tail instead of checking only
+// the straight lead-in. A clear stand can have a blocked exit on just one side.
+export function clearTowPath(apt,world,spec,path,free) {
+  const start=path.points[0];
+  const paved=pavement(apt,start,path.length+spec.length);
+  const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');
+  const nose=start.nose, half=spec.span/2, tail=nose+spec.length*.5;
+  const hits=(p,r,h=3.5)=>world.hitTest(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
+  for(const p of path.points) {
+    if(free && !free(p)) return false;
+    for(const {position:v} of contacts) {
+      const w=atStand(p,-nose-v.z,v.x);
+      if(world.isWater(w.x,w.z) || !(apt.gate?.paved?.(w) ?? paved(w))) return false;
+    }
+    for(let d=nose-spec.length*.5+1;d<tail;d+=3) if(hits(atStand(p,-d),spec.fuselageRadius+.7))return false;
+    for(let side=-half+1;side<=half;side+=2.7){
+      const sweep=Math.abs(side)*.43;
+      if(hits(atStand(p,-nose-sweep,side),2.7,4.2))return false;
+    }
+    for(let r=-spec.span*.14;r<spec.span*.15;r+=2.5)if(hits(atStand(p,4-tail,r),2.5,6))return false;
+    if(hits(atStand(p,4-tail),3.5,spec.height-3))return false;
+  }
+  return true;
+}

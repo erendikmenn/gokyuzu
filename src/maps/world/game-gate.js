@@ -1,5 +1,6 @@
 // Pure selection. The menu, touchdown flow and renderer must agree on a bay
 // even if none of the airport's streamed map tiles have loaded yet.
+import { taxiNetwork } from '../../ground/tow-path.js';
 import { gatePositions } from '../../../data/world/airfield-gates.js';
 
 const nose = 25.91; // A350 reference point to nose wheel, metres
@@ -34,7 +35,14 @@ export function worldGate(airport, utm) {
     const p = off({ x, z: -north }, dx, dz, -nose);
     if (length > 1 && strips.some(r => r.clear(p) < 5000) &&
         strips.every(r => r.clear(p) > 65 && r.clear(off(p, dx, dz, -65)) > 22)) {
-      return make(id, (bridge ? 'Kapı ' : 'Park ') + id, p, dx, dz, true);
+      const gate = make(id, (bridge ? 'Kapı ' : 'Park ') + id, p, dx, dz, true);
+      // The regional mesh owns the paint. Keep its original chart axes for
+      // guidance even if the camera has just crossed into the local scene.
+      if (['LTFM','KSFO'].includes(icao)) {
+        let paths;
+        Object.defineProperty(gate, 'regionalTaxi', { value: () => paths ??= taxiNetwork(icao, (lon,lat)=>utm.fwd(lon,lat), p) });
+      }
+      return gate;
     }
   }
   // A clearly synthetic off-strip pad, aligned with its own short exit.

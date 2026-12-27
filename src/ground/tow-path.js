@@ -1,0 +1,119 @@
+import { atStand } from './stands.js';
+import { airfieldPlans } from '../../data/world/airfield-plans.js';
+const D = Math.PI / 180;
+const wrap = a => a - 360 * Math.round(a / 360);
+const clamp = (a,b,c) => Math.max(b,Math.min(a,c));
+const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+// The World gate, the native scene and the HUD must use the same projection.
+// Only retain centre lines near the reserved bay, never the runway axes.
+export function taxiNetwork(icao,project,centre) {
+  const plan = Object.hasOwn(airfieldPlans,icao) && airfieldPlans[icao];
+  if (!plan || !project) return [];
+  const result = [];
+  for (const line of plan.taxi) {
+    const path = [];
+    for (let j=0;j<line.length;j+=2) {
+      const lon = (plan.tile[0]+line[j]/4096)*360/16384-180;
+      const lat = Math.atan(Math.sinh(Math.PI*(1-(plan.tile[1]+line[j+1]/4096)/8192)))/D;
+      const [x,n] = project(lon,lat);
+      path.push({x,z:-n});
+    }
+    if (path.some((p,i) => i && separation(centre,path[i-1],p)<250)) result.push(path);
+  }
+  return result;
+}
+
+function separation(p,a,b) {
+  const x=b.x-a.x, z=b.z-a.z;
+  const t=clamp(((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1),0,1);
+  return Math.hypot(p.x-a.x-t*x,p.z-a.z-t*z);
+}
+
+export function wheelbase(spec) {
+  const mains=spec.contacts.filter(c=>c.kind==='main');
+  return mains.reduce((v,c)=>v+c.position.z,0)/mains.length-spec.contacts.find(c=>c.kind==='nose').position.z;
+}
+
+// s is arc length along the centre of the main bogies. The same circular
+// integral is used by the two flight models. Positive curvature increases heading.
+export function advance(axle, length, k) {
+  const yaw=k*length;
+  const mid=axle.h*D+yaw*.5, d=yaw ? 2*Math.sin(yaw*.5)/k : length;
+  return { x:axle.x-d*Math.sin(mid),z:axle.z+d*Math.cos(mid),h:axle.h+yaw/D };
+}
+
+// A short linear steering ramp at either end keeps the tug from snapping
+// sideways. Integrating each interval at its midpoint preserves the exit angle.
+function bend(delta,radius) {
+  const length=Math.abs(delta)*D*radius;
+  const ease=Math.min(9,length*.45), sections=Math.max(2,Math.ceil((length+ease)/1.5));
+  const span=(length+ease)/sections;
+  const weights=Array.from({length:sections},(_,i)=>Math.min(1,(Math.min(i,sections-1-i)+.5)*span/ease));
+  const gain=delta*D/(span*weights.reduce((a,b)=>a+b,0));
+  return weights.map(w=>({length:span,k:w*gain}));
+}
+
+function trace(start,base,parts,kind) {
+  const points=[];
+  let axle={...atStand(start,-base),h:start.h}, metres=0;
+  const sample=()=>points.push({...atStand(axle,base),h:axle.h,nose:start.nose,s:metres,axle});
+  sample();
+  for (const part of parts) {
+    const steps=Math.ceil(part.length/1.55);
+    for(let i=0;i<steps;i++){
+      axle=advance(axle,part.length/steps,part.k);
+      metres+=part.length/steps;
+      sample();
+    }
+    part.end=metres;
+  }
+  return {points,parts,length:metres,base,kind,exit:points.at(-1)};
+}
+
+export const straightTow=(p,base,metres)=>trace(p,base,[{length:metres,k:0}],'apron');
+
+// Solve the length of the first straight section from the lateral residual
+// at the end of the bend. The nose and mains then share the same taxi axis.
+// Test both directions and reject a short spur that only looks aligned at one end.
+export function towOptions(start,spec,paths) {
+  const base=wheelbase(spec), axle={...atStand(start,-base),h:start.h};
+  const options=[], seen=new Set(), legs=[];
+  for (const path of paths) for(let i=1;i<path.length;i++) {
+    const a=path[i-1],b=path[i],len=distance(a,b);
+    if (len>1 && separation(axle,a,b)<195) legs.push({a,b,len});
+  }
+  const err = p => legs.reduce((best,l)=>Math.min(best,separation(p,l.a,l.b)),Infinity);
+  for(const {a,b,len} of legs) {
+    const u=(b.x-a.x)/len,v=(b.z-a.z)/len;
+    const cross=p=>(p.x-a.x)*v-(p.z-a.z)*u;
+    const change=-Math.sin(start.h*D)*v-Math.cos(start.h*D)*u;
+    if (Math.abs(change)<.64) continue;
+    const intercept=-cross(axle)/change;
+    if (intercept<base+9 || intercept>168) continue;
+    const at=atStand(axle,-intercept);
+    if(separation(at,a,b)>20) continue;
+    for (const sign of [1,-1]) {
+      const delta=wrap(Math.atan2(sign*u,-sign*v)/D-start.h);
+      if(Math.abs(delta)>122) continue;
+      for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.86)]) {
+        const turn=bend(delta,radius);
+        const aim=turn.reduce((p,s)=>advance(p,s.length,s.k),axle);
+        const first=-cross(aim)/change;
+        if(first<Math.max(11,spec.length*.22) || first>140) continue;
+        const key=[Math.round(delta),Math.round(first*2),Math.round(radius)].join(',');
+        if(seen.has(key)) continue;
+        seen.add(key);
+        const path=trace(start,base,[{length:first,k:0},...turn,{length:Math.max(9,base*.45),k:0}],'taxi');
+        const end=path.exit;
+        const error=Math.max(err(end),err(end.axle),err(atStand(end,-base*.5)),err(atStand(end,8)));
+        if(error>2.6) continue;
+        // Rank by alignment first, preferring gentler turns and nearby exits.
+        path.score=intercept + error*20 + .28*Math.abs(delta) + (radius<base?12:0);
+        path.offset=error;
+        options.push(path);
+      }
+    }
+  }
+  return options.sort((a,b)=>a.score-b.score);
+}

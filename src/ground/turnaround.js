@@ -1,3 +1,4 @@
+import { straightTow, wheelbase } from './tow-path.js';
 import { guidance, PUSH, stopAssist } from './guidance.js';
 
 // Compressed service times, in simulation seconds. Baggage is part of the actual
@@ -5,19 +6,24 @@ import { guidance, PUSH, stopAssist } from './guidance.js';
 const BAG = 20, BAGS = 60;
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow, manifest = {} }) {
+export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
     phase: 'taxi', stop, guide: guidance(f, stop), reason: '', progress: 0,
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
-    fuelTarget: 0, act, control, cancel,
+    path:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
-  let elapsed = 0, zfw, fuel, start, stopped = false, arriving;
+  let elapsed = 0, zfw, fuel, stopped = false, arriving;
   const enter = (phase) => { t.phase = phase; elapsed = t.progress = 0; };
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
   const atStand = () => guidance(f, stop).ready;
+
+  function plan() {
+    const p=guidance(f,stop).p;
+    return planTow?.(p) ?? (canTow(p,PUSH) ? straightTow(p,wheelbase(f.spec),PUSH) : null);
+  }
 
   function cancel(reason = '') {
     if (t.phase === 'done') return;
@@ -69,8 +75,8 @@ export function turnaround(f, stop, { unlimited, canTow, manifest = {} }) {
       case 'load': enter('loading'); break;
       case 'loaded': enter('disconnect'); break;
       case 'push':
-        start = f.position.clone();
-        if (!canTow(guidance(f, stop).p, PUSH)) return cancel('Geri itme yolu kapalı. Park freni çekili.');
+        t.path=plan();
+        if (!t.path) return cancel('Geri itme yolu kapalı. Park freni çekili.');
         if (cmd('brake', 0) === false) return cancel('Park freni bırakılamadı.');
         enter('towing');
         break;
@@ -102,7 +108,7 @@ export function turnaround(f, stop, { unlimited, canTow, manifest = {} }) {
         else if (elapsed > 15) cancel('Motorlar durmadı.');
         break;
       case 'docking':
-        t.dock = t.carts = time(3);
+        t.dock = t.carts = time(12);
         if (t.progress === 1) enter(arriving ? 'unload' : 'empty');
         break;
       case 'unloading': case 'loading': {
@@ -117,34 +123,54 @@ export function turnaround(f, stop, { unlimited, canTow, manifest = {} }) {
         break;
       }
       case 'refuel': {
-        const k = time(10);
-        t.tanker = Math.min(1, k * 5, (1 - k) * 5);
-        const target = fuel + (t.fuelTarget - fuel) * Math.max(0, Math.min(1, (k - 0.2) / 0.6));
+        const k = time(30);
+        t.tanker = Math.min(1, k * 3, (1 - k) * 3);
+        const target = fuel + (t.fuelTarget - fuel) * Math.max(0, Math.min(1, 3 * k - 1));
         if (target > f.fuel && cmd('fuel', target) === false) { cancel('Yakıt aktarımı durdu.'); break; }
         if (k === 1) enter('load');
         break;
       }
       case 'disconnect':
-        t.dock = t.carts = Math.max(0, t.dock - dt / 3);
-        t.tanker = Math.max(0, t.tanker - dt / 2);
-        if (time(3) === 1) { t.dock = t.carts = t.tanker = 0; enter('hook'); }
+        t.dock = t.carts = Math.max(0, t.dock - dt / 12);
+        t.tanker = Math.max(0, t.tanker - dt / 10);
+        if (time(12) === 1 || !t.dock && !t.tanker) { t.dock = t.carts = t.tanker = 0; enter('hook'); }
         break;
       case 'hook':
-        t.tug = time(2);
-        if (t.progress === 1) enter('push');
+        t.tug = time(8);
+        if (t.progress === 1) { t.path=plan(); enter('push'); }
         break;
       case 'towing': {
-        t.moved = Math.hypot(f.position.x - start.x, f.position.z - start.z);
-        t.progress = Math.min(1, t.moved / PUSH);
-        const left = PUSH - t.moved;
-        if (left < 0.05) { cmd('brake', 1); enter('unhook'); break; }
-        if (elapsed > 32 || (elapsed > 0.6 && f.parkingBrake)) { cancel('Geri itme durdu.'); break; }
-        const speed = Math.min(2.8, 0.4 + elapsed * 2, Math.sqrt(left * 3));
-        if (!f.parkingBrake && dt && cmd('tow', Math.min(left, speed * dt)) === false) cancel('Geri itme durdu.');
+        const {length,parts,base}=t.path;
+        const left=length-t.moved;
+        if (left < .001) {
+          t.towSpeed=t.towAngle=0;
+          if (cmd('brake', 1)===false) { cancel('Park freni uygulanamadı.'); break; }
+          enter('unhook');
+          break;
+        }
+        if (elapsed > 15+length || (elapsed > .6 && f.parkingBrake)) { cancel('Geri itme durdu.'); break; }
+        if (f.parkingBrake || !dt) break;
+        // Smoothly approach walking speed in the bend and brake before
+        // disconnecting. No frame can move the airframe more than 0.7 m.
+        const curve=parts.length>1 && t.moved>parts[0].end-6 && t.moved<parts.at(-2).end+1;
+        const target=Math.min(curve ? 1.48 : 2.35, Math.sqrt(1.45*left));
+        t.towSpeed+=Math.max(-.85*dt,Math.min(.62*dt,target-t.towSpeed));
+        const step=Math.min(left,t.towSpeed*dt);
+        let yaw=0, from=t.moved;
+        for (const part of parts) {
+          const to=Math.min(part.end,t.moved+step);
+          if (to>from) { yaw+=part.k*(to-from); from=to; }
+          if (from>=t.moved+step) break;
+        }
+        const curvature=step>0 ? yaw/step : 0;
+        t.towAngle=-Math.atan(curvature*base);
+        if (step>0 && f.command('ground',{op:'tow',value:step,curvature})===false) { cancel('Geri itme durdu.'); break; }
+        t.moved+=step;
+        t.progress=Math.min(1,t.moved/length);
         break;
       }
       case 'unhook':
-        t.tug = 1 - time(2);
+        t.tug = 1 - time(9);
         if (t.progress === 1) enter('start');
         break;
     }
