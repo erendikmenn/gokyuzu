@@ -45,7 +45,41 @@ function patch(shader) {
     shader.fragmentShader.replace(marker, sample + marker).replace(water, shoals + water);
 }
 
-export function createLagoon(shared, embedded) {
+// Stream one strip per paint. Keep the previous coarse imagery visible until the
+// final strip has populated the mip chain. Nothing is exposed half-uploaded.
+async function upload(renderer, image, signal) {
+  const { width, height } = image;
+  const texture = new THREE.DataTexture(null, width, height);
+  texture.source.dataReady = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.generateMipmaps = true;
+  texture.mipmapsAutoUpdate = false;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  try {
+    renderer.initTexture(texture);
+    for (let y = 0; y < height; y += 256) {
+      const h = Math.min(256, height-y);
+      await new Promise(requestAnimationFrame);
+      signal.throwIfAborted();
+      const part = await createImageBitmap(image, 0, y, width, h, {colorSpaceConversion:'none'});
+      const source = new THREE.Texture(part);
+      try {
+        signal.throwIfAborted();
+        texture.mipmapsAutoUpdate = y+h === height;
+        renderer.copyTextureToTexture(source, texture, null, new THREE.Vector2(0,y));
+      } finally { source.dispose(); part.close(); }
+    }
+    return texture;
+  } catch (err) {
+    texture.dispose();
+    throw err;
+  } finally { image.close(); }
+}
+
+export function createLagoon(shared, embedded, renderer) {
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
   const tex = shared.uLagoon = { value: blank };
@@ -72,11 +106,17 @@ export function createLagoon(shared, embedded) {
       if (!r.ok) throw new Error('Missing terrain asset ' + site.id);
       const bmp = await createImageBitmap(await r.blob(), {colorSpaceConversion:'none'});
       if (signal.aborted) { bmp.close(); return; }
-      const t = new THREE.Texture(bmp);
-      t.flipY = false;
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      t.needsUpdate = true;
+      let t;
+      if (renderer) {
+        t = await upload(renderer, bmp, signal);
+        if (signal.aborted) { t.dispose(); return; }
+      } else {
+        t = new THREE.Texture(bmp);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+      }
       origin.value.set(site.x, site.z);
       tex.value = t;
     } catch (e) {

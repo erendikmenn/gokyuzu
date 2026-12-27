@@ -376,7 +376,7 @@ export async function createTerrain(ctx) {
   const object = new THREE.Group();
   const surface = worldSurvey?.createOverlay(renderer, shared);
   if (surface) terrainMaterialState.alpine.worldSurvey = surface;
-  const lagoon = localSurvey?.createLagoon(shared);
+  const lagoon = localSurvey?.createLagoon(shared, undefined, renderer);
   if (lagoon) terrainMaterialState.alpine.lagoon = lagoon;
   object.name = 'sf-terrain';
   const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)

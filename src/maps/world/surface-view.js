@@ -7,7 +7,7 @@ import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.j
 
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
-  const inset = createLagoon(uniforms,globalThis.irtifaInset);
+  const inset = createLagoon(uniforms,globalThis.irtifaInset,renderer);
   const projection = createUtm('EPSG:32635');
   let inRegion = false;
   const earth = new THREE.TextureLoader().load(globalThis.irtifaEarth || surfaceURL('earth.webp'));
