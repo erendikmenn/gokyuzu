@@ -46,9 +46,9 @@ def tables(payload):
 def example():
     return [line(0, 'start', mid='m1'), line(1, 'rate', 10, real=10, sim=10, km=1, rate=4),
             line(2, 'tick', 60, real=60, sim=210, km=8.2, rate=4),
-            line(3, 'mission', 65, step='final', outcome='done', rate=4),
-            line(4, 'arrival', 70, outcome='arrived', rate=4),
-            line(5, 'service', 80, step='fuel', rate=4),
+            line(3, 'mission', 65, real=65, sim=230, km=9.2, step='final', outcome='done', rate=4),
+            line(4, 'arrival', 70, real=70, sim=250, km=12.3, outcome='arrived', rate=4),
+            line(5, 'service', 80, real=80, sim=290, km=12.3, step='fuel', rate=4),
             line(6, 'end', 90, real=90, sim=330, km=12.3, rate=4, outcome='landed')]
 
 
