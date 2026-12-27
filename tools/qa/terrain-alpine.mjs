@@ -1,29 +1,48 @@
 // Short, local flight smoke. With --shots the two views are saved under .cache/terrain-alpine/.
 // node tools/serve.mjs 5813 --loopback --isolate
 // node tools/qa/terrain-alpine.mjs [--shots] [--wasm] [--mesh] [--classic] [--gpu] [--only]
+// --atlas uses port 5833 and short, fixed views around Türkiye. --low / --high check two views.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { newSilentPage } from './silent-page.mjs';
 
 const flag = (name) => process.argv.includes('--' + name);
-const base = 'http://127.0.0.1:5813', fdm = flag('wasm') ? 'wasm' : 'js';
+const atlas = flag('atlas'), experiment = atlas ? 'atlas' : 'alpine';
+const base = atlas ? 'http://127.0.0.1:5833' : 'http://127.0.0.1:5813', fdm = flag('wasm') ? 'wasm' : 'js';
+const quality = atlas && flag('low') ? 'low' : atlas && flag('high') ? 'high' : 'medium';
 const baseline = new Map();
-const views = [
-  ['erciyes', [568532, 3730, 246943], [570832, 3450, 244643]],
+const summit = ['erciyes', [568532, 3730, 246943], [570832, 3450, 244643]];
+const views = atlas ? [
+  ['cukurova', [585338, 230, 430876], [585960, 12, 430076]],
+  ['adana', [585338, 6200, 430876], [583038, 20, 423076]],
+  ['persembe', [705179, 1650, -5013], [705779, 1430, -5713]],
+  ['kapadokya', [519150, 1470, 237058], [518550, 1110, 236058]],
+  ['oludeniz', [22722, 510, 497337], [23922, 60, 495937]],
+  ['ordu', [761148, 560, -49884], [762000, 30, -50984]],
+  ['pist', [1198870, 1840, -72285], [1199820, 1790, -72975]],
+  summit,
+] : [
+  summit,
   ['ridge', [570032, 3280, 244143], [570732, 3520, 244543]],
 ];
-const dir = '.cache/terrain-alpine';
+const dir = '.cache/terrain-' + experiment + (quality === 'medium' ? '' : '-' + quality);
+const name = atlas && process.argv.find(s => s.startsWith('--view='))?.slice(7);
+const selected = name ? views.filter(v => v[0] === name) : quality === 'medium' ? views : [views[0], summit];
+assert.ok(selected.length, 'unknown atlas view ' + name);
 if (flag('shots')) mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
   '--mute-audio', '--disable-background-networking', '--enable-gpu', '--use-angle=metal',
 ] });
 try {
-  for (const alpine of flag('only') ? [true] : [false, true]) {
+  for (const enabled of flag('only') ? [true] : [false, true]) {
     const p = await newSilentPage(browser, { viewport: { width: 1024, height: 576 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
-    const errors = [], mode = alpine ? 'alpine' : 'base';
-    let chunk = false;
-    p.on('request', (req) => { if (new URL(req.url()).pathname.endsWith('/terrain-alpine.js')) chunk = true; });
+    const errors = [], mode = enabled ? experiment : 'base';
+    const chunks = new Set();
+    p.on('request', (req) => {
+      const name = /\/terrain-(alpine|atlas|climate)\.js$/.exec(new URL(req.url()).pathname);
+      if (name) chunks.add(name[1]);
+    });
     await p.context().route('**/*', (r) => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
     p.on('pageerror', (e) => { console.error(e.message); errors.push(e.message); });
     p.on('response', (res) => {
@@ -40,8 +59,8 @@ try {
     })));
     const url = new URL(flag('gpu') ? 'gpu.html' : 'index.html', base);
     url.search = new URLSearchParams({ aircraft: 'f16', map: 'tr', spawn: 'TR-AIR-ERCIYES', sim: 'worker', fdm,
-      quality: 'medium', pr: '1', telemetry: '0', clouds: '0', ...(flag('gpu') ? { gputime: '1' } : {}), ...(flag('classic') ? {} : { look: 'cinema' }),
-      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(alpine ? { terrainExp: 'alpine' } : {}) });
+      quality, pr: '1', telemetry: '0', clouds: '0', ...(flag('gpu') ? { gputime: '1' } : {}), ...(flag('classic') ? {} : { look: 'cinema' }),
+      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(enabled ? { terrainExp: experiment } : {}) });
     console.log(url.href);
     await p.goto(url.href, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => window.__game?.readyAt && !__game.standIn && __game.view.visual.time > 0.5, null, { timeout: 45000 });
@@ -55,25 +74,41 @@ try {
       return [g.spawn.id, g.fdm || 'js', g.simHost.kind, g.audio.muted, g.view.crashed];
     });
     assert.deepEqual(status, ['TR-AIR-ERCIYES', fdm, 'worker', true, false]);
-    assert.equal(chunk, alpine, 'the optional terrain module is only requested on alpine flights');
+    assert.deepEqual([...chunks].sort(), !enabled ? [] : atlas ? ['alpine', 'atlas', 'climate'] : ['alpine']);
     await p.addStyleTag({ content: 'body > :not(#app) { display: none !important }' });
-    for (const view of views) {
-      await p.evaluate((v) => { window.pose = v; }, view);
+    for (const view of selected) {
+      await p.evaluate(async (v) => {
+        window.pose = v;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, view);
       await p.waitForFunction(() => {
         const g = window.__game, t = g.world.terrain;
-        return g.camera.position.x === pose[1][0] && t.shared.uDetailTex.value.image?.width > 1 &&
-          !t.stats.inflight && !t.stats.pending && t.levelAt(pose[1][0], pose[1][2]) >= 5;
-      }, null, { timeout: 15000 });
-      const result = await p.evaluate(async () => {
+        const [x, y, z] = pose[1];
+        return g.camera.position.x === x && g.camera.position.y === y && t.shared.uDetailTex.value.image?.width > 1 &&
+          !t.stats.inflight && !t.stats.pending && t.levelAt(x, z) >= (pose[0] === 'adana' ? 3 : 5);
+      }, null, { timeout: 25000 });
+      if (view[0] === 'pist') {
+        // The airfield streams independently of the terrain. Wait for actual pavement on the final heights.
+        await p.waitForFunction(() => {
+          const field = __game.world.layers.find(l => l.airports)?.airports.find(p => p.meta.icao === 'LTCF');
+          return field?.root.visible && (!field.draper || field.drapeSig !== undefined && !field.drapeMoved && !field.draper.busy);
+        }, null, { timeout: 30000 });
+        await p.evaluate(() => __game.world.terrain.exactHeights([[pose[1][0], pose[1][2]]]));
+      }
+      const result = await p.evaluate(async (short) => {
         const g = window.__game, r = g.renderer, t = g.world.terrain, frame = () => new Promise(requestAnimationFrame);
-        for (let k = 0; k < 24; k++) await frame();
+        for (let k = 0; k < (short ? 8 : 24); k++) await frame();
         let last = await frame(), count = g.card.count;
         const frames = [], gpu = [], modes = new Set();
-        for (let k = 0; k < 42; k++) {
+        for (let k = 0; k < (short ? 0 : 42); k++) {
           const now = await frame(); frames.push(now - last); last = now;
           if (count !== g.card.count) { gpu.push(g.card.last); count = g.card.count; }
         }
-        t.object.traverseVisible((o) => { if (o.material?.name === 'sf-terrain') modes.add(o.material.defines.SF_ALPINE || 0); });
+        t.object.traverseVisible((o) => {
+          if (o.material?.name !== 'sf-terrain') return;
+          const { SF_ALPINE, SF_ATLAS, SF_WATER } = o.material.defines;
+          modes.add(short ? [SF_ALPINE || 0, SF_ATLAS == null ? 'off' : 'atlas', SF_WATER].join('/') : SF_ALPINE || 0);
+        });
         const median = (a) => {
           if (!a.length) return null;
           a.sort((a, b) => a - b);
@@ -83,10 +118,10 @@ try {
           rafMs: median(frames), gpuMs: median(gpu), timer: g.card.kind, samples: gpu.length,
           width: r.domElement.width, selected: t.stats.selected, batch: t.batch?.().drawn, h: t.getHeight(pose[1][0], pose[1][2]),
           crashed: g.view.crashed, time: g.view.visual.time };
-      });
+      }, atlas);
       console.log(mode, view[0], JSON.stringify(result));
       if (flag('shots')) await p.screenshot({ path: [dir + '/' + view[0], result.backend, mode].join('-') + '.png' });
-      if (!alpine) baseline.set(view[0], result);
+      if (!enabled) baseline.set(view[0], result);
       else if (baseline.has(view[0])) {
         const base = baseline.get(view[0]);
         assert.equal(result.h, base.h);
@@ -97,8 +132,9 @@ try {
       else if (flag('mesh')) assert.equal(result.batch, undefined);
       else assert.ok(result.batch > 0);
       assert.deepEqual(errors, []);
-      assert.deepEqual(result.modes, [alpine ? 1 : 0]);
-      assert.ok(!result.crashed && result.h > 2500 && result.h < view[1][1]);
+      const water = ['low', 'medium', 'high'].indexOf(quality);
+      assert.deepEqual(result.modes, atlas ? [(enabled ? '1/atlas/' : '0/off/') + water] : [enabled ? 1 : 0]);
+      assert.ok(!result.crashed && result.h > (atlas && view !== summit ? -1 : 2500) && result.h < view[1][1]);
     }
     await p.context().close();
   }
