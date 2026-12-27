@@ -1,6 +1,7 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { gameLandmarks } from './game-landmarks.js';
 import { gameCity, gridRotation } from './game-city.js';
 import { createWorldFloor } from './surface-view.js';
 import { gameAirfield } from './game-airfield.js';
@@ -94,7 +95,8 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
-  const city=gameCity(object,utm,getHeight,(x,z)=>fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats);
+  const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
+  const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats);
   uploads.onCity=city.install;
   const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
     (b.x-x)**2+(b.z-z)**2<(a.x-x)**2+(a.z-z)**2?b:a);
@@ -117,6 +119,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     floor.mesh.rotation.y=angle;
     if (field) local.set(c*(field.x-x)-s*(field.z-z),s*(field.x-x)+c*(field.z-z),field.elevation-.35,field.radius);
     floor.update(point, dt, field && local);
+    landmarks?.update(point);
     city.update(point,dt);
   }
   move(focus, 0);
@@ -129,7 +132,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
-      floor.dispose(); city.dispose();
+      floor.dispose(); city.dispose(); landmarks?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
       const resources = new Set();
