@@ -111,11 +111,19 @@ try {
   }
   const resets = await land();
   assert.ok(await page.evaluate(() => !__game.longHaul.recorder.active && !localStorage.getItem('gokyuzu.long-haul')));
+  // A keyboard selection behind the pause controls must survive until the pilot returns.
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Kapıya ilerle');
+  await page.keyboard.press('p');
+  await page.keyboard.press('Enter');
+  assert.ok(await page.evaluate(() => __game.paused && __game.landing.ending && !__game.groundOps.active));
+  await page.keyboard.press('p');
   // The shortcut must not reserve a stand behind the result and steal the button's request.
   await page.keyboard.press('F8');
   assert.ok(await page.locator('.gk-apron').isHidden());
   assert.ok(!await page.evaluate(() => !!__game.groundOps.active));
-  await action('Kapıya ilerle');
+  if (fdm === 'wasm') await page.keyboard.press('Enter');
+  else await action('Kapıya ilerle');
   await apron.waitFor();
   assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
   assert.match(await apron.innerText(), /KSFO · KAPI B7/);
