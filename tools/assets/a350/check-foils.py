@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
-from foils import FIN, RUDDER, WING, build, point
+from foils import FIN, RUDDER, TAIL, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
 
 
@@ -33,11 +33,24 @@ def check_rudder(model):
     assert abs(max(y for _, y, _ in model.skin.verts)-G.height) < .00001
 
 
+def check_elevators(model):
+    for d, label in SIDES:
+        blade = next(p for p in model.parts if p.name == 'ctl_elevator_'+label)
+        assert blade.parent is None and blade.axis.x > 0
+        assert all(1.4 < x*d < 8.71 for x, _, _ in blade.verts)
+        for x in steps(1.4, 8.71, 24):
+            delta = point(TAIL, d, x, .706)-blade.pivot
+            assert delta.cross(blade.axis.normalized()).length < .018
+        tips = [d*x for x, _, z in model.skin.verts if abs(z-G.length) < .00001]
+        assert abs(max(tips)-9.62) < .00001
+
+
 check_tip()
 for lod in (False, True):
     model = Model(lod)
     build(model)
     if not lod:
         check_rudder(model)
+        check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)
     print('PASS A350 foils', 'LOD' if lod else 'near', triangles, 'triangles')

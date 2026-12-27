@@ -16,9 +16,12 @@ WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
         (G.span/2, 46.28, 47.12, G.winglet, .025),
         # Tangent only. The last rib is almost upright in the Boston approach view.
         (32.4, 46.66, 47.23, 9.6, .012)]
-# Keep the stabilizer root aft of the fourth door, including its recessed liner.
-TAIL = [(0, 55.42, 61.21, 6.29, .115), (4, 57.68, 62.88, 6.81, .104),
-        (9.8, 61.59, 65.97, 7.62, .09), (10.98, 62.84, G.length, 7.82, .072)]
+# A350-900 AC 2-2-0 sheet 2. 9.62 m semi-span, heavily tapered
+# stabilizer with a clipped, rounded outer 0.9 m beyond the elevator.
+TAIL = [(-1, 56.44, 63.39, 6.37, .126), (0, 57.18, 63.71, 6.5, .124),
+        (1.8, 58.51, 64.29, 6.73, .118), (5.6, 61.32, 65.51, 7.22, .104),
+        (8.71, 63.62, 66.51, 7.62, .093), (9.08, 64.03, 66.63, 7.67, .09),
+        (9.42, 64.76, 66.74, 7.71, .08), (9.62, 65.6, G.length, 7.73, .047)]
 # Keep both edges straight through the moving span. Their weighted mean
 # is then a true hinge line, even where the roundel crosses the rudder.
 RUDDER = (7.86, 17.02)
@@ -183,6 +186,32 @@ def root_fairing(m, d):
         m.skin.line([row[4] for row in rows[2:-3]], .009, STEEL, 4)
 
 
+def tailplane(m, d, label):
+    end, tip = 8.71, TAIL[-1][0]
+    if m.lod:
+        foil(m, m.skin, TAIL, d, 0, tip, 0, 1, GREY, 20)
+        return
+    # Root glove and outboard horn remain fixed through full pitch travel.
+    start = 1.4
+    foil(m, m.skin, TAIL, d, 0, start, 0, 1, GREY, 12)
+    foil(m, m.skin, TAIL, d, start, end, 0, .704, GREY, 14)
+    foil(m, m.skin, TAIL, d, end, tip, 0, 1, GREY, 14)
+    elevator = control(m, None, 'elevator_'+label, TAIL, d, start, end, .706)
+    foil(m, elevator, TAIL, d, start+.016, end-.016, .708, 1, 'd5dde5', 6)
+    for f in (-1, 1):
+        def at(x, t):
+            return point(TAIL, d, x, t, f)+V((0, f*.006, 0))
+        for a, b, color in [(.002, .041, STEEL), (.698, .704, SEAM)]:
+            m.skin.patch([[at(x, t) for t in steps(a, b, 3)] for x in steps(start, end, 9)],
+                         color, reverse=d*f > 0)
+        for x in (2.22, 4.14, 6.31, 8.33):
+            elevator.patch([[at(u, t) for t in (.709, .733, .755)] for u in (x-.065, x+.065)],
+                           STEEL, reverse=d*f > 0)
+        # Narrow chordwise elevator panel break.
+        elevator.patch([[at(x, t) for t in steps(.712, .995, 5)] for x in (5.6, 5.62)],
+                       STEEL, reverse=d*f > 0)
+
+
 def vertical_tail(m, color):
     low, high = RUDDER
     foil(m, m.skin, FIN, 1, low, high, 0, .685, color, 18)
@@ -265,9 +294,7 @@ def build(m):
                     part.patch([[(p.x+r*depth*sin(t), p.y+depth*(.74*r*cos(t)-.27), p.z+depth*z)
                                  for t in angles(14)] for z, r in profile], WHITE, True, True)
                 wing.tube(p+V((0, -.07, -3*depth)), p+V((0, -.13, .06)), .076, STEEL)
-        foil(m, m.skin, TAIL, d, 0, 10.98, 0, .69, GREY, 18)
-        elevator = control(m, None, 'elevator_'+label, TAIL, d, 0, 10.98, .69)
-        foil(m, elevator, TAIL, d, 0, 10.98, .692, 1, WHITE, 9)
+        tailplane(m, d, label)
     rudder = vertical_tail(m, paint.RED if paint.THY else BLUE)
     if paint.THY:
         for d, _ in SIDES:
