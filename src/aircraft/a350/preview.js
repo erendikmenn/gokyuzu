@@ -151,7 +151,7 @@ async function start() {
   const input = createInput();
   let view, paused = false, doors = false, hud = q.get('hud') !== '0';
   let loading, displays, press;
-  let inspection;
+  let inspection, pendingStow = false;
   const slider = $('travel');
   const canInspect = () => !lod && !inside && !doors && flight.onGround && flight.groundSpeed < .1 && !flight.crashed;
   function inspectionUI() {
@@ -161,9 +161,17 @@ async function start() {
     $('mechanics').textContent = enabled ? 'İncelemeyi bitir' : 'Hareketli parçalar';
     $('pause').disabled = $('service').disabled = !!inspection;
   }
+  // A momentary K press can end while the flight clock is stopped.
+  function resumeInputs() {
+    if (!paused && !inspection && pendingStow) {
+      flight.command('speedbrakeRelease');
+      pendingStow = false;
+    }
+  }
   function endInspection() {
     inspection = null;
     inspectionUI();
+    resumeInputs();
     updateRig(0);
   }
   slider.oninput = () => {
@@ -230,6 +238,7 @@ async function start() {
   function reset(mode = 'ground') {
     const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
     flight.reset(spawn, world);
+    pendingStow = false;
     rig.resetSpeedbrake?.();
     if (inspection) endInspection();
     if (mode === 'final') flight.command('autopilot');
@@ -283,14 +292,22 @@ async function start() {
     if (action) input.on(action, fn);
   }
   bind('view', 'camera', () => look(keys[(keys.indexOf(view) + 1) % keys.length]));
-  bind('pause', 'pause', () => { if (!inspection) paused = !paused; });
+  bind('pause', 'pause', () => {
+    if (inspection) return;
+    paused = !paused;
+    resumeInputs();
+  });
   bind('service', 'canopy', () => { if (!inspection && flight.onGround && flight.groundSpeed < .1) doors = !doors; });
   bind('reset', 'reset', () => reset());
   bind('air', null, () => reset('air'));
   bind('final', null, () => reset('final'));
   if (!lod) input.on('view', () => look(inside ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
-  for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
+  if (!lod) input.on('speedbrakeRelease', () => {
+    pendingStow = true;
+    resumeInputs();
+  });
+  for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'reverser', 'autopilot', 'lights']) {
     input.on(action, () => { if (!paused && !lod && !inspection) flight.command(action); });
   }
   let last = performance.now(), nextHud = 0;
