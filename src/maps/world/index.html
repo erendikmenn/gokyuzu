@@ -130,6 +130,10 @@
     #near-info:not([hidden]) { display:block; margin-top:6px; line-height:1.45 }
     #trip-resume { color:var(--gk-teal) }
     #mode { text-align:right }
+    #history { font-size:12px; line-height:1.6; color:var(--gk-dim); margin-top:6px }
+    #history summary { cursor:pointer; color:var(--gk-teal); font-weight:650; padding:5px 0 }
+    #history ol { list-style:none; padding:0; margin:6px 0; max-height:120px; overflow:auto }
+    #history li { padding:5px 0; border-top:1px solid var(--gk-line) }
     aside { min-width:0 }
     .grid[hidden] { display:none }
     #challenge:not([hidden]) { margin-top:10px }
@@ -204,6 +208,11 @@
         <small id="leg-result" hidden role="status"></small>
         <button id="runway" hidden aria-haspopup="dialog">3B pist denemesi</button>
       </div>
+      <details id="history" hidden>
+        <summary>Uçuş defteri</summary>
+        <small>Son 20 iniş · simülasyon süresi ve temas hızı · yalnızca bu tarayıcıda</small>
+        <ol></ol>
+      </details>
       <div class="stripe">
         <h2>WGS84 · KONUM</h2>
         <dl><dt>Enlem</dt><dd id="lat"></dd><dt>Boylam</dt><dd id="lon"></dd>

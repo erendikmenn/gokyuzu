@@ -91,7 +91,24 @@ export async function start() {
   let terrain, active = false, satellite, controller, service, slot, session, goals, ownsTrip=false;
   const full = byId('full-trip'), arrival = byId('start-arrival'), exitTrip = byId('exit-trip');
   const expedition = byId('expedition'), message = byId('trip-note'), restoreTrip = byId('trip-resume');
+  let book;
+  function refreshHistory() {
+    const rows=book.history(), element=byId('history');
+    element.hidden=!rows.length;
+    const flights=rows.filter(r=>r.from);
+    const total=flights.reduce((m,r)=>m+r.metres,0);
+    element.querySelector('summary').textContent='Uçuş defteri · '+flights.length+' uçuş · '+fmtDist(total);
+    element.querySelector('ol').replaceChildren(...rows.map(r=>{
+      const li=document.createElement('li');
+      li.textContent=(r.from ? r.from+' → ' : 'Yaklaşma · ')+r.to+' · '+fmtDist(r.metres)+' · '+
+        Math.floor(r.sim/60)+' dk · '+fmtDec(r.sink,2)+' m/s';
+      return li;
+    }));
+  }
   if (enabled) {
+    const { flightBook } = await loadCode(()=>import('./logbook.js'));
+    book=flightBook();
+    refreshHistory();
     session = await loadCode(()=>import('./service.js'));
     slot = session.serviceSave();
     const { createChallenges } = await loadCode(()=>import('./challenges.js'));
@@ -725,7 +742,10 @@ export async function start() {
       unsaved ||= dt>0;
       elapsed+=dt;
       if (elapsed>=15 || current.arrived) checkpoint();
-      if (current.arrived) dirty=true;
+      if (current.arrived) {
+        if (book.record(service,runwayFields)) refreshHistory();
+        dirty=true;
+      }
     } else if (moving) {
       const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
       const multiplier = Number(rate.value);
