@@ -1,0 +1,58 @@
+// Run alongside the local WorldCover server, with the experimental preview served at the root.
+// No seek during the measurement. Count crossings of the finest desired cell even if a tile is late.
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const root = 'http://127.0.0.1:5860/';
+for (const profile of ['high','low']) {
+  const browser = await chromium.launch({channel:'chrome',headless:true,args:[
+    '--mute-audio','--disable-background-networking','--disable-extensions',
+    '--force_'+profile+'_performance_gpu']});
+  try {
+    const page = await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1});
+    const errors=[];
+    page.on('pageerror', e=>errors.push(e.message.slice(0,145)));
+    page.on('console', m=>{if(m.type()==='error') errors.push(m.text().slice(0,145));});
+    await page.goto(root+'?probe=1&view=terrain&route=lagoon');
+    await page.waitForSelector('canvas[data-stats]');
+    const adapter = await page.evaluate(()=>{
+      const c=document.querySelector('canvas[data-stats]'),gl=c.getContext('webgl2');
+      return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),c.width,c.height];
+    });
+    console.log(JSON.stringify({profile,adapter}));
+    for(const [route,rate,ms] of [['lagoon',1,13500],['lagoon',4,16500],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
+      await page.selectOption('#route',route);
+      await page.selectOption('#rate',String(rate));
+      await page.click('#restart');
+      const result = await page.evaluate(async ms=>{
+        const c=document.querySelector('canvas[data-stats]'), stats=()=>JSON.parse(c.dataset.stats);
+        const frames=[], boundary=[], samples=[];
+        const start=await new Promise(requestAnimationFrame);
+        let prev=start, before=stats(), active=0, low=0;
+        while(prev-start < ms) {
+          const t=await new Promise(requestAnimationFrame);
+          frames.push(t-prev);
+          const s=stats();
+          if(s.center!==before.center && (s.center.split('/')[0]===before.center.split('/')[0])) {
+            samples.push({at:Math.round(t-start),cell:s.center,loaded:s.loaded}); active=30;
+            boundary.push(...frames.slice(-32,-1));
+          }
+          if(active>0){boundary.push(t-prev);active--;}
+          if(!s.loaded)low++;
+          before=s;prev=t;
+        }
+        const summary=a=>{
+          if(!a.length)return null;
+          a.sort((a,b)=>a-b);
+          return {n:a.length,fps:+(a.length*1000/a.reduce((t,n)=>t+n,0)).toFixed(1),
+            p99:+a[Math.floor(a.length*.99)].toFixed(1),max:+a.at(-1).toFixed(1),
+            over50:a.filter(t=>t>50).length};
+        };
+        return {all:summary(frames),boundary:summary(boundary),samples,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
+      },ms);
+      console.log(JSON.stringify({profile,route,rate,...result}));
+      assert.ok(result.samples.length>0 && result.after.resident<=27);
+    }
+    console.log('errors',JSON.stringify(errors.slice(0,3)));
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+}
