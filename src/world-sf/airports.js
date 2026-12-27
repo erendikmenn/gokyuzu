@@ -113,6 +113,7 @@ export async function createAirports(ctx) {
     const checkpoint = streaming ? airportCheckpoint(frame) : null;
     const { group: ground } = await buildGround(meta, A, ctx, { gridRot, checkpoint });
     apt.ground = ground;
+    ctx.airportGround?.(meta,ground);
     apt.road = ground.getObjectByName('apt-road')?.material;
     apt.root.add(ground);
     if (checkpoint) await checkpoint();
@@ -177,6 +178,7 @@ export async function createAirports(ctx) {
     const k = airports.findIndex((a) => a.meta.icao === icao);
     if (k < 0) return;
     const [apt] = airports.splice(k, 1);
+    ctx.airportGround?.(apt.meta,null);
     group.remove(apt.root);
     for (let i = towers.length; i--;) if (towers[i].icao === icao) towers.splice(i, 1);
     const l = lightMeshes.indexOf(apt.lights);
@@ -218,6 +220,7 @@ export async function createAirports(ctx) {
         if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
+        ctx.airportTerminal?.(apt.meta,b?.object);
       } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
     }
     await frame();

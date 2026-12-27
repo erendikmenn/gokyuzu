@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { movingChart } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
+import { pavement } from '../../ground/guidance.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
 import { createClearZones } from '../../world-sf/clear-zones.js';
@@ -90,7 +91,19 @@ async function assemble(ctx,registry,id,point,factories,fields) {
     }
     return task;
   }};
+  const arrivals=new Map();
   const local={...ctx,loader,closed:false,
+    airportGround(meta,ground) {
+      const record=arrivals.get(meta);
+      if(!record || local.closed)return;
+      const test=ground && pavement({meta,ground},record.stop,260);
+      record.gate.paved=test ? p=>test(grid.position(utm.inv(p.x,-p.z))) : null;
+      if(!ground){record.gate.regionalCab=null;arrivals.delete(meta);}
+    },
+    airportTerminal(meta,object) {
+      const record=arrivals.get(meta);
+      if(record && !local.closed)record.gate.regionalCab=object ? record.cab : null;
+    },
     reserveStand(meta){
       const gate=fields?.find(f=>f.regional===id&&f.gate?.icao===meta.icao.toUpperCase())?.gate;
       if(!gate)return meta;
@@ -99,14 +112,20 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       const h=Math.atan2(stop.x-entry.x,entry.z-stop.z)*180/Math.PI;
       const cab=gate.label.startsWith('Kapı') && arrivalCab(meta,{...stop,h});
       gate.regionalCab=null;
+      const record={gate,stop,cab:null};
       if(cab){
         const {lon,lat}=grid.point(cab.x,cab.z);
         const [x,n]=utm.fwd(lon,lat);
-        gate.regionalCab={x,z:-n};
+        record.cab={x,z:-n};
       }
-      return reserveArrival(meta,{...stop,h});
+      const reserved=reserveArrival(meta,{...stop,h});
+      arrivals.set(reserved,record);
+      return reserved;
     },
-    releaseModels(out){models.clear();for(const t of pictures)out.add(t);pictures.clear();},
+    releaseModels(out){
+      for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;}
+      arrivals.clear();
+      models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
     player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
