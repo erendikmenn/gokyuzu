@@ -65,7 +65,8 @@ skyMap.mapping = THREE.EquirectangularReflectionMapping;
 skyMap.colorSpace = THREE.SRGBColorSpace;
 scene.background = scene.environment = skyMap;
 scene.environmentIntensity = .68;
-scene.fog = new THREE.FogExp2(0xc7d7e4, .000254);
+const defaultFog = .000254;
+scene.fog = new THREE.FogExp2(0xc7d7e4, defaultFog);
 const sun = new THREE.DirectionalLight(0xffefd6, 2.48);
 const direction = new THREE.Vector3(-48, 64, -37);
 sun.castShadow = true;
@@ -218,6 +219,8 @@ async function start() {
   function look(key) {
     press = null;
     view = Object.hasOwn(views, key) ? key : 'apron';
+    // Keep the threshold distinct from the grass at the 4 km final spawn.
+    scene.fog.density = view === 'cockpit' ? .000095 : defaultFog;
     const [label, from, at] = views[view];
     const wasInside = inside;
     inside = from === null;
