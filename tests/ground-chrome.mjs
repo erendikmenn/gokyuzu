@@ -23,11 +23,22 @@ try {
   })), icao);
   const click = (op) => page.locator('.gk-apron [data-op="' + op + '"]:visible').click({ timeout: 4000 });
   const rampCount = (name, count) => page.waitForFunction(({ name, count }) => {
-    const ramp = __game.rig.object.parent.getObjectByName('ground-ops');
+    const ramp = __game.scene.getObjectByName('ground-ops');
     let n = 0;
     ramp?.traverseVisible((o) => { if (o.name === name) n++; });
     return n === count;
   }, { name, count }, { timeout: 4000 });
+  const clearOfSpeedTape = () => page.evaluate(() => {
+    const hud = __game.hud, original = hud.mode;
+    try {
+      return ['compact', 'full'].every((mode) => {
+        hud.setMode(mode);
+        const panel = document.querySelector('.gk-apron').getBoundingClientRect();
+        const tape = document.querySelector('.gkh-tape').getBoundingClientRect();
+        return panel.width > 0 && tape.width > 0 && (panel.left > tape.right || panel.right < tape.left || panel.bottom < tape.top);
+      });
+    } finally { hud.setMode(original); }
+  });
   const snapshot = () => page.evaluate(() => {
     const s = __game, t = s.groundOps?.active;
     return { fdm: s.fdm, phase: t?.phase, ref: t?.stop.ref, left: t?.guide.left, ready: t?.guide.ready,
@@ -62,6 +73,7 @@ try {
     console.log(start);
 
     assert.equal(start.fdm, wasm ? 'wasm' : 'js');
+    assert.ok(await clearOfSpeedTape());
     if (remote) assert.ok(start.panel.includes('PARK ')); else assert.equal(start.ref, ref);
     assert.ok(!await gate('KSFO'));
     await page.keyboard.press('2');
@@ -94,6 +106,7 @@ try {
     console.log(final);
     assert.ok(!final.phase && !final.crash && final.parked && final.fuel > start.fuel && final.route);
     await rampCount('ground-ops', 0);
+    assert.ok(await clearOfSpeedTape());
     assert.ok(!await gate('KOAK') && await gate('KSFO'));
     await click('cancel');
     await rampCount('ground-ops', 0);

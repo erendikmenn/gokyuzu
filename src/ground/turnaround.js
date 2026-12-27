@@ -5,7 +5,7 @@ import { guidance, PUSH, stopAssist } from './guidance.js';
 const BAG = 20, BAGS = 60;
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow }) {
+export function turnaround(f, stop, { unlimited, canTow, manifest = {} }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
@@ -13,7 +13,7 @@ export function turnaround(f, stop, { unlimited, canTow }) {
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
     fuelTarget: 0, act, control, cancel,
   };
-  let elapsed = 0, zfw, fuel, start, stopped = false, lastBag = 0;
+  let elapsed = 0, zfw, fuel, start, stopped = false, arriving;
   const enter = (phase) => { t.phase = phase; elapsed = t.progress = 0; };
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
@@ -51,8 +51,12 @@ export function turnaround(f, stop, { unlimited, canTow }) {
         break;
       case 'connect':
         if (!safe()) return;
-        zfw = f.mass - f.fuel;
-        t.bags = t.count = Math.max(0, Math.min(BAGS, Math.floor((zfw - mass.empty) / BAG)));
+        // Reopening the panel after a cancellation must not unload the same
+        // bags twice. A flight reset, unlike a new reservation, restores the load.
+        if (manifest.resets !== f.resets) { manifest.resets = f.resets; manifest.offloaded = 0; }
+        zfw = f.mass - f.fuel + BAG * (manifest.offloaded || 0);
+        t.count = Math.max(0, Math.min(BAGS, Math.floor((zfw - mass.empty) / BAG)));
+        arriving = t.bags = Math.max(0, t.count - (manifest.offloaded || 0));
         fuel = f.fuel;
         t.fuelTarget = unlimited ? fuel : Math.max(fuel, Math.min(mass.fuelCapacity, mass.mtow - zfw));
         enter('docking');
@@ -99,16 +103,17 @@ export function turnaround(f, stop, { unlimited, canTow }) {
         break;
       case 'docking':
         t.dock = t.carts = time(3);
-        if (t.progress === 1) enter('unload');
+        if (t.progress === 1) enter(arriving ? 'unload' : 'empty');
         break;
       case 'unloading': case 'loading': {
-        const load = t.phase === 'loading', n = Math.floor(time(5) * t.count);
-        if (n !== lastBag) {
-          const aboard = load ? n : t.count - n;
+        const load = t.phase === 'loading', n = Math.floor(time(5) * (load ? t.count : arriving));
+        const aboard = load ? n : arriving - n;
+        if (aboard !== t.bags) {
           if (cmd('zfw', zfw - BAG * (t.count - aboard)) === false) { cancel('Bagaj aktarımı durdu.'); break; }
-          t.bags = aboard; lastBag = n;
+          t.bags = aboard;
+          manifest.offloaded = t.count - aboard;
         }
-        if (t.progress === 1) { lastBag = 0; enter(load ? 'loaded' : 'empty'); }
+        if (t.progress === 1) enter(load ? 'loaded' : 'empty');
         break;
       }
       case 'refuel': {

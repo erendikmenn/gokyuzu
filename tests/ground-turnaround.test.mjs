@@ -24,7 +24,8 @@ function run(make, spec, ref, mode) {
   const unlimited = mode === 'unlimited';
   f.setUnlimitedFuel(unlimited);
   f.reset({ ...atStand(stop, -stop.nose - 32), heading: stop.h * Math.PI / 180 }, world);
-  const t = turnaround(f, stop, { unlimited, canTow: (p, d) => mode !== 'blocked' && (!sf || clearStrip(sf.apt, world, spec, p, d)) });
+  const options = { unlimited, manifest: {}, canTow: (p, d) => mode !== 'blocked' && (!sf || clearStrip(sf.apt, world, spec, p, d)) };
+  let t = turnaround(f, stop, options);
   t.act('next');
   assert.equal(t.phase, 'taxi', 'cannot park 32 m short');
   let throttle = 0.2;
@@ -52,11 +53,33 @@ function run(make, spec, ref, mode) {
   } else {
     next('unload');
     assert.equal(t.dock, 1);
+    if (mode === 'cancel') {
+      t.act('next');
+      until('unloading', () => t.bags < 40);
+      const partial = t.bags;
+      t.act('cancel');
+      assert.ok(partial > 0 && partial < 40 && f.parkingBrake);
+      t = turnaround(f, stop, options);
+      next('parked'); next('connect'); next('unload');
+      assert.equal(t.bags, partial, 'resume the remaining bags');
+    }
     next('empty');
-    assert.equal(f.mass, initial - 1200);
+    assert.equal(f.mass - f.fuel, initial - fuel - 1200);
     if (mode === 'cancel') {
       t.act('cancel');
       assert.ok(t.phase === 'done' && f.parkingBrake && f.engines.every((e) => !e.out));
+      t = turnaround(f, stop, options);
+      next('parked'); next('connect'); next('empty');
+      const current = f.fuel;
+      assert.equal(t.bags, 0);
+      t.act('noFuel'); until('load');
+      next('loaded');
+      assert.equal(f.fuel, current);
+      assert.equal(f.mass - f.fuel, initial - fuel, 'only reload the original complement');
+      next('push');
+      t.act('next'); until('towing', () => t.moved > 4);
+      t.act('cancel');
+      assert.ok(f.parkingBrake && f.engines.every((e) => !e.out));
     } else {
       next('load');
       assert.equal(f.fuel, unlimited ? fuel : spec.mass.fuelCapacity);

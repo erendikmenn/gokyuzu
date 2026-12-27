@@ -18,6 +18,7 @@ assert.equal(a.reserve({ ...airbus, span: 48 }), null);
 const last = a.reserve(airbus);
 assert.equal(last.ref, 'P1');
 assert.equal(last.bridge, false);
+assert.equal(createStandAllocator(meta).reserve(airbus, { from: atStand(last, -last.nose) }).ref, last.ref);
 assert.equal(a.reserve(airbus), null, 'no squeezing into the alternate centre line');
 assert.ok(a.release(first));
 assert.equal(a.release(first), false);
@@ -31,6 +32,13 @@ const crossing = field(stand('P', 0), stand('X', 0, { h: 90, occ: true, z: 69 })
 assert.equal(createStandAllocator(crossing).reserve(airbus).ref, 'P');
 assert.equal(createStandAllocator(crossing).reserve(airbus, { back: 45 }).cls, 'remote');
 assert.equal(createStandAllocator(field(stand('P', 0), stand('X', 35, { occ: true }))).reserve(airbus), null);
+
+const lane = createStandAllocator(field(stand('P', 0), stand('X', 41, { z: 55, occ: true })));
+const lease = lane.reserve(airbus, { back: 55 });
+assert.ok(lane.clearForTow(lease, airbus, lease, 52));
+assert.ok(!lane.clearForTow(lease, airbus, { ...lease, h: 355 }, 52), 'five degrees can swing a wing into a neighbour');
+lane.release(lease);
+assert.ok(!lane.clearForTow(lease, airbus, lease, 52));
 
 const file = new URL('../assets/sf/airports/ksfo.json', import.meta.url);
 if (existsSync(file)) {

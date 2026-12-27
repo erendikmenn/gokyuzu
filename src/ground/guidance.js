@@ -75,15 +75,21 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
   }
   // Overlapping spheres along the body and each wing path. The parked bridge
   // beside the forward door must remain clear of the nose on the way in and out.
-  const hit = (d, side, r) => {
+  const hit = (d, side, r, height = 3.5) => {
     const p = atStand(stop, -d, side);
-    return world.hitTest(p.x, world.getGroundHeight(p.x, p.z) + 3.5, p.z, r);
+    return world.hitTest(p.x, world.getGroundHeight(p.x, p.z) + height, p.z, r);
   };
   for (let d = stop.nose - spec.length / 2 + 1; d <= back + aft; d += 2) {
     if (hit(d, 0, spec.fuselageRadius + 0.9)) return false;
   }
   for (let d = stop.nose - 4; d <= back + stop.nose + 7; d += 3) {
     for (let r = -half + 1; r < half; r += 3) if (hit(d, r, 2.8)) return false;
+  }
+  // Horizontal stabilisers (~12 m span on both airliners) and the fin pass
+  // higher than the wing and go beyond it at the far end of the tow.
+  for (let d = aft - 6; d <= back + aft + 1; d += 2) {
+    for (const side of [-5, -2, 2, 5]) if (hit(d, side, 2.5, 5)) return false;
+    if (hit(d, 0, 3.5, spec.height - 3)) return false;
   }
   return true;
 }

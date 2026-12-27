@@ -23,11 +23,13 @@ if (sf) {
   const { apt, world } = sf;
   for (const spec of [airbus, boeing]) {
     for (const ref of ['A15', 'G6', 'remote']) {
-      const s = createStandAllocator(apt.meta).reserve(spec, { back: PUSH, clear: (s) =>
-        (ref === 'remote' ? s.cls === ref : s.ref === ref) && clearStrip(apt, world, spec, s) });
+      const stands = createStandAllocator(apt.meta);
+      const s = stands.reserve(spec, { back: PUSH + 3, clear: (s) =>
+        (ref === 'remote' ? s.cls === ref : s.ref === ref) && clearStrip(apt, world, spec, s, PUSH + 3) });
       assert.ok(s, ref);
       assert.ok(!clearStrip(apt, { ...world, isWater: () => true }, spec, s));
       assert.ok(!clearStrip(apt, { ...world, hitTest: () => 'kule' }, spec, s));
+      assert.ok(!clearStrip(apt, { ...world, hitTest: (x, y) => y > 11 }, spec, s), 'overhead obstruction at fin height');
       const flight = createFixedWingModel(spec);
       flight.reset({ ...atStand(s, -s.nose - 32), heading: s.h * Math.PI / 180 }, world);
       let lever = 0.2;
@@ -39,6 +41,7 @@ if (sf) {
       }
       const g = guidance(flight, s);
       assert.ok(g.ready, spec.id + ' ' + ref + ' ' + (flight.crashReason || g.left));
+      assert.ok(stands.clearForTow(s, spec, g.p, PUSH), spec.id + ' ' + s.ref + ' ' + JSON.stringify(g));
       assert.ok(clearStrip(apt, world, spec, g.p));
     }
   }
