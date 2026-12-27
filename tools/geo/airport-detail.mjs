@@ -129,32 +129,6 @@ function compress(module, batch) {
   }
 }
 
-// Small additions can use ordinary glTF accessors when the build has no Draco
-// encoder. Existing compressed meshes and their required extension stay intact.
-function plainPrimitive(gltf, binary, material, batch) {
-  const buffer = gltf.buffers[0];
-  function add(values, width, componentType, bounds = {}) {
-    const pad = (4-buffer.byteLength%4)%4;
-    const bytes = Buffer.from(values.buffer);
-    const bufferView = gltf.bufferViews.push({ buffer: 0, byteOffset: buffer.byteLength+pad, byteLength: bytes.length })-1;
-    binary.push(Buffer.alloc(pad), bytes);
-    buffer.byteLength += pad+bytes.length;
-    return gltf.accessors.push({ bufferView, componentType, count: values.length/width,
-      type: width === 1 ? 'SCALAR' : 'VEC'+width, ...bounds })-1;
-  }
-  const positions = Float32Array.from(batch.position);
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  positions.forEach((v, i) => { min[i%3] = Math.min(min[i%3], v); max[i%3] = Math.max(max[i%3], v); });
-  const attributes = {
-    POSITION: add(positions, 3, 5126, { min, max }),
-    NORMAL: add(Float32Array.from(batch.normal), 3, 5126),
-    TEXCOORD_0: add(Float32Array.from(batch.tex), 2, 5126),
-  };
-  const indices = positions.length/3 < 65536 ? add(Uint16Array.from(batch.indices), 1, 5123)
-    : add(Uint32Array.from(batch.indices), 1, 5125);
-  return { attributes, indices, material, mode: 4 };
-}
-
 export function appendPrimitive(gltf, binary, material, batch, module) {
   const { bytes, attributes, vertices, triangles } = compress(module, batch);
   const buffer = gltf.buffers[0], pad = (16-buffer.byteLength%16)%16;
@@ -175,7 +149,7 @@ export function appendPrimitive(gltf, binary, material, batch, module) {
 /** Build a named layer against any compatible version of the airport GLB.
  * New parts hang from the original scene roots and receive the same terrain
  * drape. Reusing a Part shares its compressed mesh across all placements. */
-export async function detailGlb(source, meta, layer, build, { plain = false } = {}) {
+export async function detailGlb(source, meta, layer, build) {
   if (!/^[a-z][a-z0-9_-]*$/.test(layer)) throw new Error('Invalid airport detail layer');
   const { json: gltf, bin } = readGlb(source);
   if (!bin || gltf.buffers?.length !== 1 || !gltf.extensionsRequired?.includes(DRACO))
@@ -199,12 +173,12 @@ export async function detailGlb(source, meta, layer, build, { plain = false } = 
       throw new Error('Different '+layer+' layer already present. Rebuild from the airport before this layer.');
     return { data: source, stats: layers[layer], changed: false };
   }
-  const module = plain ? null : await dracoEncoder();
+  const module = await dracoEncoder();
   const binary = [bin.subarray(0, gltf.buffers[0].byteLength)], first = gltf.meshes.length;
   for (const part of parts.keys()) {
     const primitives = [];
     for (const [id, batch] of batchFaces(gltf, part))
-      primitives.push(plain ? plainPrimitive(gltf, binary, id, batch) : appendPrimitive(gltf, binary, id, batch, module));
+      primitives.push(appendPrimitive(gltf, binary, id, batch, module));
     gltf.meshes.push({ name: layer+'_'+part.name, primitives });
   }
   let triangles = 0;
@@ -222,13 +196,13 @@ export async function detailGlb(source, meta, layer, build, { plain = false } = 
 
 /** Write one finished file atomically. The root must be a private checkout with assets/.
  * No edits to the manifest, collision data, runway metadata or texture sources. */
-export async function addAirportDetail({ root, icao, layer, dryRun = false, plain = false }, build) {
+export async function addAirportDetail({ root, icao, layer, dryRun = false }, build) {
   const id = icao.toLowerCase();
   if (!Object.hasOwn(maps, id)) throw new Error('Unsupported airport '+icao);
   const base = resolve(root, 'assets', maps[id], 'airports', id);
   const file = base+'_buildings.glb';
   const src = readFileSync(file);
-  const { data, stats, changed } = await detailGlb(src, JSON.parse(readFileSync(base+'.json')), layer, build, { plain });
+  const { data, stats, changed } = await detailGlb(src, JSON.parse(readFileSync(base+'.json')), layer, build);
   if (changed && !dryRun) {
     const temp = file+'.'+randomUUID()+'.tmp';
     try {
