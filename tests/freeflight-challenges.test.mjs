@@ -210,18 +210,21 @@ for (const touch of [false, true]) {
 for (const touch of [false, true]) {
   const g = await open('sf', 'a320neo', { touch, liveCard: true });
   const { f, c, landing } = g, e = mainEnd(g);
+  const before = posts.length, sent = () => posts.slice(before).filter((p) => p.mission === 'ff-landing').length;
   Object.assign(f.position, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 });
   Object.assign(f.velocity, { x: e.dx * 65, z: e.dz * 65 });
   f.heading = e.course / DEG;
   f.fire('touchdown', { onRunway: true, verticalSpeed: -1 });
   landing.update(2.6, f); pass(18000); landing.update(18, f);
-  const clear = landing.rolling && !landing.debug().visible && !g.$('.gkf-note.on') && !c.panel.isOpen;
+  await settle();
+  const clear = landing.rolling && !landing.debug().visible && !g.$('.gkf-note.on') && !c.panel.isOpen && !sent();
+  if (touch) { g.key('Enter'); g.press('landing', 'Sıralama'); }   // offered during the roll: no second POST at the stop
   f.velocity.x = f.velocity.z = 0; landing.update(1.2, f); pass(10000);
   const ended = landing.ending && g.$('.gkls-card.end .gkls-note') && c.panel.root.hidden;
   g.$('.gkls-actions button').click(); landing.update(10, f); await settle();
   check(`runway challenge waits for slowdown and never reopens after continuing (${touch ? 'touch' : 'keyboard'})`,
     clear && ended && !landing.ending && !c.panel.isOpen && !c.panel.root.hidden && !g.$('.gkf-note.on')
-    && c.session.filter((r) => r.id === 'landing').length === 1 && stored('sf').landing.runs === 1);
+    && c.session.filter((r) => r.id === 'landing').length === 1 && stored('sf').landing.runs === 1 && sent() === 1);
 }
 
 // ---- every challenge of both maps, with every aircraft that can do it ---------------------------------------------------------------------------

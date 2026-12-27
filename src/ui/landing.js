@@ -171,6 +171,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     pending = null;
     if (!p || !flightRef || flightRef.crashed) return;
     const c = score(p.td, p.bounces);
+    if (!flightRef.onGround) c.touchAndGo = true;
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
     c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
     show(c, p.assisted, collect(c, p.td));
@@ -349,13 +350,18 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       if (!p || !f) return;
       if (f.crashed || f.ditched) { pending = null; return; }
       if (p.final) {
-        if (!f.onGround) { pending = null; return; }
+        if (!f.onGround) {   // brief wheel unload: keep the same rating until a takeoff or a new contact is possible
+          p.slow = 0; p.airT += dt;
+          if (p.airT > 1) pending = null;
+          return;
+        }
+        p.airT = 0;
         const gs = f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z);
         p.slow = gs <= TAXI_SPEED ? p.slow + dt : 0;
         if (p.slow >= 1) {
           pending = null;
-          if (missionMode) p.afterRollout?.();
-          else completeRollout();
+          if (!missionMode) completeRollout();
+          p.afterRollout?.();
         }
         return;
       }
@@ -376,7 +382,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     onEnd(cb) { onEnd = cb; if (actions) cb(true); },
     get ending() { return !!actions; },
     get rolling() { return !!pending?.final; },
-    /** Mission finishing on this runway. A takeoff, crash or reset discards the callback with the rollout. */
+    /** Final mission objective or challenge. A takeoff, crash or reset discards the callback with the rollout. */
     afterRollout(cb) { if (pending?.final) pending.afterRollout = cb; else cb(); },
     addNotes(lines) { for (const line of lines) el('div', 'gkls-note', rows, line); },
     setMissionMode(on) { missionMode = !!on; },

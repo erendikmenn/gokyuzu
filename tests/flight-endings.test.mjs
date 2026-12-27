@@ -136,6 +136,8 @@ assert.equal(landing.last.bounces, 1);
 assert.equal(landing.last.fpm, 394);
 landing.update(20, f);
 assert.ok(!landing.debug().visible && landing.rolling);
+f.onGround = false; landing.update(0.1, f); f.onGround = true;
+assert.ok(landing.rolling && scores === 2, 'brief wheel unload during braking preserves the rated rollout');
 f.groundSpeed = 2; landing.update(0.8, f);
 f.groundSpeed = 20; landing.update(1, f);
 f.groundSpeed = 2; landing.update(0.8, f);
@@ -174,3 +176,33 @@ f._dispatch('touchdown', { verticalSpeed: -1, onRunway: false });
 landing.update(3, f); stop();
 assert.ok(!landing.ending && !landing.rolling && !landing.last.onRunway);
 console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or off-runway landing');
+
+// The other twin, gliding with assistance far from land, then a gear-down water impact on the next attempt.
+{
+  const { default: boeing } = await import('../src/aircraft/b737/spec.js');
+  const sea = { ...world, getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false };
+  const sim = createInThreadHost({ world: sea }), view = sim.attach(createFixedWingModel(boeing));
+  const start = (gearDown) => {
+    view.reset({ x: 60000, z: 3000, heading: 0.4, altitude: gearDown ? 30 : 1500, speed: 250 * KT }, sea, { approach: false, gearDown, flapIndex: 0 });
+    view.setAssist(!gearDown);
+    card.reset();
+  };
+  const card = createLandingCard({ getWorld: () => sea, resetFlight: () => start(true) });
+  card.attach(view, { id: 'b737', spec: boeing });
+  const fly = () => {
+    const stick = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: view.throttle };
+    for (let i = 0; i < 24000 && !view.crashed && !view.ditched; i++) {
+      if (i === 240) assert.ok(view.failures.inject('engineAll', { restartable: false }));
+      if (view.gearHandleDown) stick.pitch = -1;
+      sim.step(1 / 60, stick);
+      sim.frame(); card.update(1 / 60, view);
+    }
+  };
+  start(false); fly();
+  assert.ok(view.ditched && !view.crashed && view.failures.active.has('engineAll') && card.ending, view.crashReason);
+  button('Yeniden başla').click();
+  assert.ok(!view.ditched && !view.crashed && !view.failures.active.size && !card.ending);
+  fly();
+  assert.ok(view.crashed && !view.ditched && !card.ending && !card.debug().visible);
+  console.log('PASS  B737 assisted engineAll ditch, restart, water crash without a landing award');
+}

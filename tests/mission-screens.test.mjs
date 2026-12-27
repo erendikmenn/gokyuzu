@@ -434,13 +434,19 @@ for (const [id, touch] of [['ditch', true], ['sfo-28r', false]]) {
 }
 
 // A rollout in a mission is still live. No early victory or hold, even if the compact card has faded.
-for (const end of ['stop', 'crash', 'takeoff', 'reset']) {
+for (const end of ['stop', 'crash', 'takeoff', 'touch-and-go', 'reset']) {
   const g = await start('sf', 'sfo-28r', { liveCard: true }), { f, rt, landing } = g;
   const e = g.M.ends.find((x) => x.name === 'KSFO 28R');
   Object.assign(f.position, { x: e.x + e.dx * 360, z: e.z + e.dz * 360, y: e.elevation });
   f.onGround = true; f.heading = e.course / DEG;
   Object.assign(f.velocity, { x: e.dx * 60, z: e.dz * 60 });
   f.fire('touchdown', { verticalSpeed: -1, pitch: 3, roll: 0, onRunway: true });
+  if (end === 'touch-and-go') {
+    g.frame(0.6); f.onGround = false; f.fire('takeoff');
+    check('mission: early touch-and-go is rated without freezing the climb',
+      !toResult(g) && rt.phase === 'run' && !rt.hold && landing.last?.onRunway && !landing.rolling);
+    continue;
+  }
   for (let i = 0; i < 150; i++) g.frame(0.1);
   const rolling = landing.rolling && rt.phase === 'run' && !rt.hold && !g.card();
   if (end === 'crash') { f.crashed = true; f.fire('crash'); }
