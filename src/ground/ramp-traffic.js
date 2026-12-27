@@ -65,31 +65,51 @@ export function serviceRoads(stop, id) {
 // Once the towbar releases, keep the departure path tied to the last coupled
 // pose. Neither subsequent aircraft motion nor ending the trip can move its bay.
 export function towVehicle(bay) {
-  let pose = bay, axis, path, distance = 0, linked = false;
+  let pose = bay, axis, path, distance = 0, linked = false, approach;
   function route() {
     const d = Math.hypot(pose.x - bay.x, pose.z - bay.z);
     return drive(bay, pose, Math.min(8, d * .48), Math.min(17, d * .36));
+  }
+  function departure() {
+    const dx = bay.x - pose.x, dz = bay.z - pose.z;
+    if (Math.hypot(dx, dz) < 24) return route();
+    // First reverse into a side lane, clear of the nose and the taxi axis.
+    // Only then follow the service road back, after the crew is free to taxi.
+    const side = Math.sign(dx * Math.cos(axis.h * rad) + dz * Math.sin(axis.h * rad)) || 1;
+    const clear = station(axis, 16, side * 12, 180 + side * 90);
+    const escape = drive(clear, pose, 6.4, 5.9);
+    const home = drive(bay, clear, 7, 8);
+    return {
+      length: escape.length + home.length, clearance: escape.length,
+      at: s => s > home.length ? escape.at(s - home.length) : home.at(s),
+    };
   }
   return function update(t, dt) {
     const k = t?.tug || 0;
     if (t?.guide && (k === 1 || (k > 0 && !linked && t.phase !== 'unhook'))) {
       const p = t.guide.p;
-      axis = { ...p, h: p.h + (t.towAngle || 0) / rad };
-      pose = station(axis, 5.4, 0, 180);
       linked = k === 1;
+      if (linked || !approach) {
+        axis = { ...p, h: p.h + (t.towAngle || 0) / rad };
+        pose = station(axis, 5.4, 0, 180);
+        approach = linked ? null : route();
+      }
       if (linked) path = null;
       else {
-        path = route();
+        path = approach;
         distance = path.length * ease(k / .84);
         pose = path.at(distance);
       }
     } else if (linked || (path && k > 0)) {
-      if (!path) path = route();
-      // The first 9 seconds clear the aircraft. Keep driving after pushback.
-      distance = path.length - Math.min(19, path.length) * ease(1 - k / .84);
+      if (!path) path = departure();
+      approach = null;
+      const u = Math.max(0, 1 - k / .84);
+      distance = path.clearance ? path.length - path.clearance * u * u * (2 - u)
+        : path.length * ease(k / .84);
       pose = path.at(distance);
       if (!k) linked = false;
     } else if (distance > 0) {
+      approach = null;
       distance = Math.max(0, distance - dt * 3.3);
       pose = path.at(distance);
     }
