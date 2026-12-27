@@ -6,22 +6,35 @@ import { uploadContext } from '../../core/canvas-upload.js';
 import { runwayEnds } from '../../flight/fixedwing-autopilot.js';
 import { amber, black, cyan, efis, green, grey, label, magenta, rect, rule, standby, white, yellow } from './efis.js';
 
-function gauge(g, x, engine) {
-  const y = 181, r = 107, v = engine.n1;
+function gauge(g, x, engine, number) {
+  const y = 184, r = 109, v = engine.n1;
+  const status = engine.fire ? ' FIRE' : engine.out ? ' OUT' : '';
+  const color = status ? amber : green;
+  label(g, 'ENG ' + number + status, x, 41, 29, status ? amber : white);
+  // The sector and pointer use the same measured N1. Clip the sweep, never the readout.
+  const a = Math.PI * Math.min(1, Math.max(0, v / 100));
+  g.beginPath();
+  g.moveTo(x, y);
+  g.arc(x, y, r - 5, Math.PI, Math.PI + a);
+  g.fillStyle = status ? '#54381b' : '#114134';
+  g.fill();
   stroke(g, white, 5);
   g.beginPath();
   g.arc(x, y, r, Math.PI, 2 * Math.PI);
   g.stroke();
   for (let j = 0; j <= 10; j++) {
     const a = Math.PI * j / 10, c = Math.cos(a), s = Math.sin(a);
-    rule(g, x - c * r, y - s * r, x - c * 94, y - s * 94, j === 10 ? amber : white);
+    const inner = j % 5 ? 98 : 89;
+    rule(g, x - c * r, y - s * r, x - c * inner, y - s * inner, white);
+    if (j % 5 === 0) label(g, j * 10, x - c * 104, j === 5 ? 67 : 210, 21);
   }
-  const a = Math.PI * v / 100;
-  rule(g, x, y, x - 102 * Math.cos(a), y - 102 * Math.sin(a), green, 7);
-  rect(g, x - 61, y - 19, 122, 53, black);
-  label(g, v.toFixed(1), x, y + 23, 43, engine.out ? amber : green);
-  label(g, Math.round(engine.thrust / 1000), x, 273, 33, green);
-  label(g, Math.round(engine.ff), x, 318, 33, green);
+  rule(g, x, y, x - r * Math.cos(a), y - r * Math.sin(a), color, 7);
+  rect(g, x - 69, y - 22, 138, 58, black);
+  stroke(g, status ? amber : grey, 2);
+  g.strokeRect(x - 69, y - 22, 138, 58);
+  label(g, v.toFixed(1), x, y + 22, 41, color);
+  label(g, Math.round(engine.thrust / 1000), x, 273, 33, color);
+  label(g, Math.round(engine.ff), x, 318, 33, color);
 }
 
 function wheels(g, s) {
@@ -54,9 +67,7 @@ function controls(g, s) {
 }
 
 function ecam(g, s) {
-  label(g, 'ENG 1', 154, 43, 29);
-  label(g, 'ENG 2', 446, 43, 29);
-  for (const [i, x] of [154, 446].entries()) gauge(g, x, s.engines[i]);
+  for (const [i, x] of [154, 446].entries()) gauge(g, x, s.engines[i], i + 1);
   label(g, 'N1 %', 300, 108, 27, cyan);
   label(g, 'THR kN', 300, 273, 24, cyan);
   label(g, 'FF KG/H', 300, 318, 24, cyan);
