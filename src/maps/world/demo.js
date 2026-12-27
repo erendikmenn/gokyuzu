@@ -114,7 +114,7 @@ export async function start() {
   const save = byId('save'), resume = byId('resume'), status = byId('save-status');
   const catalogOption = new Option('', 'catalog');
   let leg, runwayFields;
-  let flightId, unsaved = false, elapsed = 0;
+  let flightId, unsaved = false, elapsed = 0, restarted = false;
 
   function label(id, [a, b]) {
     return a.id ? a.id + ' → ' + b.id : surveys[id]?.[0] ?? (id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU');
@@ -176,7 +176,7 @@ export async function start() {
     leg = worldLeg({ from:a.id, to:b.id, resumed:!!saved });
     flightId = id;
     flight = saved ? saved.flight : createJourney(a, b, surveys[id]?.[1]);
-    if (!flight.guided) progress.value = Math.round(10000 * flight.snapshot().alongM / flight.route.distanceM);
+    progress.value = Math.round(10000 * flight.snapshot().alongM / flight.route.distanceM);
     byId('leg').textContent = label(id, fields);
     byId('start').textContent = saved?.direct ? 'Konum' : a.id || 'Başlangıç';
     byId('end').textContent = b.id || 'Hedef';
@@ -186,6 +186,7 @@ export async function start() {
     if (saved) rate.value = '1';
     unsaved = false;
     elapsed = 0;
+    restarted = false;
     saveStatus(saved ? 'Kayıt açıldı · 1× · Uçmak için “Devam et”e basın.' : '');
     dirty = true;
   }
@@ -193,6 +194,9 @@ export async function start() {
     leg.close('restart');
     store.finish();
     reset();
+    // A new page can replace this document without a final storage write.
+    // Re-arm the cleared slot as soon as this explicit restart gets moving.
+    restarted = true;
   }
   function switchRoute() {
     if (store.owned) checkpoint();
@@ -473,7 +477,10 @@ export async function start() {
       if (flight.arrived) leg.close('arrived');
       if (dt > 0) unsaved = true;
       elapsed += dt;
-      if (flight.arrived || elapsed >= 15) checkpoint();
+      if (flight.arrived || elapsed >= 15 || (restarted && elapsed >= .25)) {
+        restarted = false;
+        checkpoint();
+      }
     }
     if (moving || dirty) stream.update(flight.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
