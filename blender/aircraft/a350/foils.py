@@ -1,7 +1,7 @@
 """Cranked, washed-out supercritical sections and a swept, rolled wing tip."""
 from math import sin, cos, pi, sqrt
 from mathutils import Vector as V
-from mesh import G, SIDES, WHITE, BLUE, TEAL, GOLD, GREY, SEAM, STEEL, DARK, steps, interp, angles
+from mesh import G, SIDES, WHITE, BLUE, TEAL, GOLD, GREY, SEAM, STEEL, steps, interp, angles
 
 # Span station, leading edge, trailing edge, chord line height, thickness ratio.
 WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
@@ -40,8 +40,8 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
                color, True, True, reverse=d > 0 and tab is not FIN)
 
 
-def control(m, parent, name, tab, d, a, b, hinge):
-    p, q = [point(tab, d, x, hinge) for x in (a, b)]
+def control(m, parent, name, tab, d, a, b, hinge, face=0):
+    p, q = [point(tab, d, x, hinge, face) for x in (a, b)]
     return m.part('ctl_'+name, p, parent, axis=(q-p)*d)
 
 
@@ -59,10 +59,15 @@ def build(m):
                         for face in (-1, 1):
                             wing.patch([[point(WING, d, x, t, face)+V((0, face*.014, 0)) for t in steps(start, stop, 4)]
                                         for x in steps(29, G.span/2, 15)], col)
-                    m.part('light_nav_'+label, point(WING, d, 30.9, .02), wing)
-                    m.part('light_strobe_'+label, point(WING, d, 31.4, .8), wing)
+                    m.part('light_nav_'+label, point(WING, d, 30.9, 0)+V((0, 0, -.055)), wing)
+                    m.part('light_strobe_'+label, point(WING, d, 31.4, 1)+V((0, 0, .06)), wing)
                 continue
             foil(m, wing, WING, d, a, b, .137, .732, GREY, 15)
+            if k == 1:
+                port = point(WING, d, 13.8, .36, -1)
+                wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)
+                wing.tube(port-V((0, .05, 0)), port-V((0, .072, 0)), .117, GOLD, 18)
+                m.part('service_fuel_'+label, port-V((0, .072, 0)), wing)
             slat = control(m, wing, f'slat_{label}_{k+1}', WING, d, a, b, .137)
             foil(m, slat, WING, d, a+.008, b-.008, 0, .136, 'dce2e8', 11)
             slat.patch([[point(WING, d, x, t, 1.01) for t in [.002, .006, .014, .022]]
@@ -72,19 +77,24 @@ def build(m):
             foil(m, ctl, WING, d, a+.012, b-.012, .734, 1, 'cfd8e1', 9)
             for j in range(2):
                 left, right = a+(b-a)*j/2+.035, a+(b-a)*(j+1)/2-.035
-                spoiler = control(m, wing, f'spoiler_{label}_{2*k+j+1}', WING, d, left, right, .57)
+                spoiler = control(m, wing, f'spoiler_{label}_{2*k+j+1}', WING, d, left, right, .57, 1)
                 rows = [[point(WING, d, x, t, 1)+V((0, .018, 0)) for t in steps(.57, .73, 6)]
                         for x in steps(left, right, 6)]
                 spoiler.patch(rows, 'abb9c7', reverse=d > 0)
                 spoiler.line(rows[0], .011, SEAM)
                 spoiler.line([r[-1] for r in rows], .012, SEAM)
+            # Split canoes at the hinge. The fixed nose and actuator remain in
+            # the beam, the aft half follows the flap, sharing both draw calls.
+            if k == 3:
+                continue
             for x in ([5.9, 8.1] if k == 0 else [a+.61*(b-a)]):
                 p = point(WING, d, x, .79, -1)
                 depth = (1-x/40)*.39
-                track = m.part(f'track_{label}_{x:g}'.replace('.', '_'), p, wing)
-                track.patch([[(p.x+r*depth*sin(t), p.y+depth*(r*cos(t)+.12), p.z+depth*z)
-                              for t in angles(14)] for z, r in [(-4, .05), (-2, .94), (1, 1), (6, .8), (9, .48), (11, .04)]],
-                            WHITE, True)
+                for part, profile in [(wing, [(-6, .06), (-4, .87), (-2.3, 1)]),
+                                      (ctl, [(-2.3, 1), (1, .95), (6, .69), (9, .34), (10, .02)])]:
+                    part.patch([[(p.x+r*depth*sin(t), p.y+depth*(.74*r*cos(t)-.27), p.z+depth*z)
+                                 for t in angles(14)] for z, r in profile], WHITE, True, True)
+                wing.tube(p+V((0, -.07, -3*depth)), p+V((0, -.13, .06)), .076, STEEL)
         foil(m, m.skin, TAIL, d, 0, 10.98, 0, .69, GREY, 18)
         elevator = control(m, None, 'elevator_'+label, TAIL, d, 0, 10.98, .69)
         foil(m, elevator, TAIL, d, 0, 10.98, .692, 1, WHITE, 9)

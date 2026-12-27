@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { cacheRigidParts } from '../static-parts.js';
 import { bindGear } from './gear.js';
+import { bindLights } from './lights.js';
 import spec from './spec.js';
 
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
@@ -36,7 +37,6 @@ function bindWing(find, id, side) {
   const outer = control(find('ctl_aileron_' + id)), inner = control(find('ctl_flaperon_' + id));
   const elevator = control(find('ctl_elevator_' + id));
   const beam = [1, 2, 3, 4].map((i) => find('flex_' + id + '_' + i));
-  const tracks = ['5_9', '8_1', '13_27', '20_27', '26_66'].map((k) => find('track_' + id + '_' + k));
   const engine = side < 0 ? 0 : 1;
   const fan = find('fan_' + (engine + 1)), sleeve = find('reverser_' + (engine + 1));
   const closed = sleeve.position.z;
@@ -49,7 +49,6 @@ function bindWing(find, id, side) {
     inner(20 * f - roll * 21);
     outer(7 * f - roll * 25);
     elevator(-26 * (v.elevator || 0) - 5 * (v.trim || 0));
-    for (let i = 0; i < tracks.length; i++) tracks[i].rotation.x = (i < 3 ? 18 : 9) * f * D;
     for (let i = 0; i < spoilers.length; i++) {
       const brake = i > 0 && i < 7 ? (v.speedbrake || 0) * .74 : 0;
       const mix = i >= 3 ? Math.max(roll, 0) * .62 : 0;
@@ -87,11 +86,12 @@ function bindDoor(node) {
 export function createRig(scene) {
   const object = new THREE.Group();
   object.add(scene);
-  const nodes = new Map(), moving = new Set(), doors = [];
+  const nodes = new Map(), moving = new Set(), doors = [], service = {};
   scene.traverse((o) => {
     nodes.set(o.name, o);
+    if (o.name.startsWith('service_')) service[o.name.slice(8)] = o;
     if (o.name.startsWith('door_')) doors.push(bindDoor(o));
-    if (/^(door_|gear_|truck_|oleo_|brace_|wheel_|ctl_|flex_|track_|fan_|reverser_)/.test(o.name)) moving.add(o);
+    if (/^(door_|gear_|truck_|oleo_|torque_|damper_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
   });
   const find = (name) => {
     const node = nodes.get(name);
@@ -104,6 +104,7 @@ export function createRig(scene) {
   const bounds = { length: spec.length, span: spec.span, height: spec.height, radius: 38 };
   const gear = bindGear(find), left = bindWing(find, 'L', -1), right = bindWing(find, 'R', 1);
   const rudder = control(find('ctl_rudder'));
+  const lights = bindLights(scene, find);
   cacheRigidParts(scene, moving);
   let cockpit, animateDeck, inside = false;
   const screens = {};
@@ -143,10 +144,11 @@ export function createRig(scene) {
     gear(dt, v);
     left(dt, v);
     right(dt, v);
+    if (scene.visible) lights(v);
     rudder(28 * (v.rudder || 0));
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);
   }
-  return { object, eye, contacts, bounds, screens, update, setView, attachCockpit,
+  return { object, eye, contacts, bounds, service, screens, update, setView, attachCockpit,
     get cockpitReady() { return !!cockpit; } };
 }

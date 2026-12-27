@@ -16,6 +16,9 @@ for (const name of ['nose', 'main_L', 'main_R']) {
   find('brace_' + name + '_upper').position.set(-2 * d, 0, d ? 0 : -2);
   find('brace_' + name + '_lower').position.set(-d * 1.25, -1.25, d ? 0 : -1.25);
   find('brace_' + name + '_pin').position.y = -2;
+  find('torque_' + name + '_upper').position.y = .8;
+  find('pin_' + name + '_upper').position.set(0, -.4, .47);
+  if (d) find('damper_' + name + '_rod').position.set(0, -.67, -.75);
 }
 const step = bindGear(find);
 const v = { gear: 1, gearCompression: [.35, .35, .35, .35, .35], steer: .25, wheelSpeed: 7 };
@@ -61,7 +64,23 @@ if (existsSync(new URL(model.url))) {
   const rig = createRig(scene);
   const at = (name) => scene.getObjectByName(name);
   const pos = (name) => at(name).getWorldPosition(new Vector3());
-  const door = pos('door_1L'), tip = pos('light_nav_R');
+  for (const load of [0, .08, .35, .8, 1]) {
+    rig.update(.1, { gear: 1, gearCompression: [load, load, load * .6, load * .75, load] });
+    for (const name of ['nose', 'main_L', 'main_R']) {
+      near(pos('pin_' + name + '_upper').distanceTo(pos('pin_' + name + '_lower')), 0);
+      if (name === 'nose') continue;
+      const body = at('damper_' + name + '_body'), rod = at('damper_' + name + '_rod');
+      const direction = new Vector3(0, -.67, -.75).normalize();
+      const axis = pos(rod.name).sub(pos(body.name)).normalize();
+      near(direction.clone().transformDirection(body.matrixWorld).distanceTo(axis), 0);
+      near(direction.transformDirection(rod.matrixWorld).distanceTo(axis), 0);
+    }
+  }
+  const door = pos('door_1L'), tip = pos('light_nav_R'), fuel = pos('service_fuel_L');
+  assert.equal(Object.keys(rig.service).length, 17);
+  assert.equal(rig.service.tow.parent.name, 'truck_nose');
+  rig.update(.1, { onGround: true, steer: .5 });
+  assert.ok(pos('service_tow').x > .1);
   rig.update(4, { gear: 1, onGround: true, doors: { '1L': 1, FWD: 1 } });
   assert.ok(at('door_FWD').rotation.z > 2 && pos('door_1L').z < door.z - 1);
   assert.equal(at('door_AFT').rotation.z, 0);
@@ -69,9 +88,20 @@ if (existsSync(new URL(model.url))) {
   near(pos('door_1L').distanceTo(door), 0);
   near(at('door_FWD').rotation.z, 0);
   assert.ok(pos('light_nav_R').y > tip.y + 1.5);
+  assert.ok(pos('service_fuel_L').y > fuel.y + .1);
   assert.ok(at('ctl_flap_R_1').rotation.x > .4 && at('ctl_slat_L_1').rotation.x < -.2);
   assert.ok(at('ctl_spoiler_L_3').rotation.x < -.4 && at('fan_1').rotation.z !== 0);
+  const lamps = at('a350_lamps');
+  assert.ok(!lamps.visible);
+  const lights = { nav: true, beacon: true, strobe: true };
+  rig.update(.1, { time: 0, lights, gear: 0, airspeed: 123 });
+  assert.equal(lamps.geometry.drawRange.count, 7);
+  const lens = new Vector3().fromBufferAttribute(lamps.geometry.attributes.position, 1);
+  near(lens.distanceTo(pos('light_nav_R')), 0);
+  rig.update(.1, { time: .5, lights, gear: 0, airspeed: 123 });
+  assert.equal(lamps.geometry.drawRange.count, 3);
   rig.update(4, { onGround: true, gear: 1 });
+  assert.ok(!lamps.visible);
   for (const c of rig.contacts) {
     const wheel = pos(c.name.replace('contact_', 'wheel_'));
     near(wheel.y - c.position.y, c.kind === 'nose' ? .525 : .7);

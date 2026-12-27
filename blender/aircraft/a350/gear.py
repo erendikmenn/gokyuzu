@@ -1,7 +1,8 @@
 """Twin NLG, two four-wheel MLG trucks. Pivot hierarchy is also the animation rig."""
-from math import cos, sin
+from math import cos, sin, sqrt
 from mathutils import Vector as V
-from mesh import G, SIDES, WHITE, GREY, SEAM, DARK, STEEL, BLACK, angles
+from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, angles, steps
+from hull import BELLY, section
 
 RUBBER = '20232a'
 
@@ -56,6 +57,20 @@ def leg(m, key, d, x, h, z):
         tires(m, truck, tag, x, y, s, pair, .395 if nose else .53)
     if m.lod:
         return
+    # Forked anti-rotation links. Both halves meet on the same pin as the
+    # sliding tube follows compression. Empty ends give the rig its lever arms.
+    elbow = V((x, y+.79, z+r+.47))
+    for name, parent, level in [('upper', upper, 1.19), ('lower', lower, .39)]:
+        mount = V((x, y+level, z+r))
+        link = m.part('torque_'+key+'_'+name, mount, parent, 'satin')
+        m.part('pin_'+key+'_'+name, elbow, link)
+        pin = V((r*.8, 0, 0))
+        link.tube(mount-pin, mount+pin, .051, STEEL)
+        parent.tube(mount-V((0, 0, r)), mount, .071, GREY)
+        for side in [-1, 1]:
+            link.tube(mount+pin*side*.77, elbow+pin*side*.35, .042, GREY, end=.034)
+        if name == 'upper':
+            link.tube(elbow-pin*.67, elbow+pin*.67, .054, SEAM)
     # Drag/side brace, two-bar knee. The rig solves the triangle in the retraction plane.
     anchor = pivot+V((-d*1.99, -.17, -1.43 if nose else 0))
     end = pivot+V((0, -1.13 if nose else -1.65, 0))
@@ -78,15 +93,36 @@ def leg(m, key, d, x, h, z):
             truck.tube((x+sign*.29, y+.12, z-.93), (x+sign*.29, y+.12, z+.93), .047, STEEL)
             lower.tube((x+sign*.13, y, z), (x+sign*.06, y+.44, z), .092, GREY)
     if nose:
+        tug = (0, y, z-.4)
+        truck.tube((0, y, z), tug, .059, STEEL)
+        truck.tube((-.11, y, z-.4), (.11, y, z-.4), .045, GOLD)
+        m.part('service_tow', tug, truck)
         m.part('light_taxi', (0, 1.72, z-.24), upper)
     for sign, name in (SIDES if nose else [(d, key[-1])]):
         a, b = (.72, .04) if nose else (3.04, .11)
         s = z-1.72 if nose else z
-        level = 2.58 if nose else 2.13
-        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, (sign*a, level, s))
-        door.box((sign*(a+b)/2, level, s), (a-b, .068, 2.36 if nose else 3.56), GREY)
-        for offset in [-.85, 0, .85]:
-            door.box((sign*(a+b)/2, level+.056, s+offset), (a-b-.08, .066, .075), STEEL)
+        # Conform to the elliptical belly instead of spanning its chord.
+        def surface(u, station, inside=0):
+            if nose:
+                width, centre, depth = section(station)
+            else:
+                first, last = BELLY[3:5]
+                t = (station-first[0])/(last[0]-first[0])
+                width, centre, depth = [v+(w-v)*t for v, w in zip(first[1:], last[1:])]
+            level = centre-depth*sqrt(1-(u/width)**2)
+            return (sign*u, level-.023+inside, station)
+        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a, s))
+        length = 1.18 if nose else 1.78
+        zs = steps(s-length, s+length, 6)
+        us = steps(b, a, 12)
+        for lift in [0, .058]:
+            door.patch([[surface(u, station, lift) for u in us] for station in zs], GREY)
+        for t in [-length, length]:
+            door.patch([[surface(u, s+t, lift) for u in us] for lift in [0, .058]], SEAM)
+        for u in [b, a]:
+            door.patch([[surface(u, station, lift) for station in zs] for lift in [0, .058]], SEAM)
+        for t in [-.85, 0, .85]:
+            door.line([surface(u, s+t, .073) for u in us], .036, STEEL)
     if not nose:
         # Outboard strut fairing with tapered corners and inspection strip.
         outline = [(-.53, 3.33), (.56, 3.3), (.67, 3.14), (.52, 2.04),
@@ -99,7 +135,15 @@ def leg(m, key, d, x, h, z):
         for side in [-1, 1]:
             lower.line([(x+side*.14, y+.33, z), (x+side*.19, y+.08, z-.34),
                         (x+side*.46, y+.13, z-.91)], .032, DARK)
-        lower.tube((x, y+.58, z+.11), (x, y+.16, z+.64), .062, STEEL)
+        # Telescoping pitch damper, from the moving oleo to the fore axle.
+        a, b = V((x, y+.78, z-.12)), V((x, y+.11, z-.87))
+        for name, parent, start, stop, radius, color in [
+                ('body', lower, a, a.lerp(b, .59), .073, SEAM),
+                ('rod', truck, b, b.lerp(a, .72), .041, 'd0d8e3')]:
+            damper = m.part('damper_'+key+'_'+name, start, parent, 'alloy')
+            damper.tube(start, stop, radius, color, 14)
+            damper.tube(start-V((.122, 0, 0)), start+V((.122, 0, 0)), .068, GREY)
+
         for side in [-1, 1]:
             upper.line([(x+side*.165, h, z-.18) for h in [2.08, 2.54, 3.1]], .018, '846141')
 

@@ -14,6 +14,11 @@ SECTIONS = [
 ]
 
 
+BELLY = [(18, .7, 3, .24), (22, 2.8, 3.27, .9), (27, 3.93, 3.56, 1.46),
+         (32, 4.37, 3.56, 3.56-G.belly), (39, 3.72, 3.48, 1.41),
+         (43, 2.57, 3.4, 1.03), (46, .78, 3, .18)]
+
+
 @lru_cache(None)
 def section(s):
     r, low, high = interp(SECTIONS, s)
@@ -199,17 +204,17 @@ def build(m):
     visor(m)
     # Belly canoe and APU exhaust.
     m.skin.patch([[(r*sin(a), y+v*cos(a), z) for a in angles(20 if m.lod else 56)]
-                  for z, r, y, v in [(18, .7, 3, .24), (22, 2.8, 3.27, .9), (27, 3.93, 3.56, 1.46),
-                                    (32, 4.37, 3.56, 3.56-G.belly), (39, 3.72, 3.48, 1.41),
-                                    (43, 2.57, 3.4, 1.03), (46, .78, 3, .18)]], GREY, True)
+                  for z, r, y, v in BELLY], GREY, True)
     m.skin.tube((0, 7.09, 65.22), (0, 7.09, 65.51), .39, STEEL, 24, .32)
     m.skin.tube((0, 7.09, 65.51), (0, 7.09, 65.52), .286, BLACK, 24)
     if not m.lod:
         m.skin.line([shell(1.78, t, .007) for t in steps(0, 2*pi, 80)], .009, GREY)
-        for key, xyz in [('power', (.7, 2.65, 8.7)), ('water', (-1.6, 3.2, 49)),
-                         ('waste', (1.7, 3.6, 53)), ('tow', (0, .57, G.nose-.42)),
-                         ('fuel_L', (-13.8, 4.35, 32)), ('fuel_R', (13.8, 4.35, 32))]:
-            m.part('service_'+key, xyz)
+        for key, d, z, h in [('power', 1, 8.7, 2.77), ('water', -1, 49, 3.2), ('waste', 1, 53, 3.6)]:
+            m.part('service_'+key, side(d, z, h, .026))
+            for t in [-1, 1]:
+                m.skin.line([side(d, z+t*.178, h+v, .012) for v in steps(-.109, .109, 8)], .01, SEAM)
+                m.skin.line([side(d, z+v, h+t*.109, .012) for v in [-.178, .178]], .01, SEAM)
+            m.skin.line([side(d, z+v, h, .018) for v in [-.064, .064]], .022, GOLD)
         m.part('light_beacon_top', (0, 8.68, 23))
         m.part('light_beacon_bottom', (0, 1.91, 34))
         m.part('light_tail', (0, 7.55, 65))
