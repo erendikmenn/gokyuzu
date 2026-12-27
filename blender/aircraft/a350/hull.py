@@ -137,10 +137,43 @@ def inset_at(z, left, right, cargo):
     return CORNER-sqrt(max(0, CORNER**2-dx**2))
 
 
+def hold_hinges(frame, panel, d, s, top, w):
+    # A straight pin line stands just proud of the curved head rail. The
+    # fixed cheeks straddle the rotating knuckle, even on the tapered hold.
+    x = panel.pivot.x
+    for z in steps(s-w*.32, s+w*.32, 2 if w > 1 else 1):
+        frame.tube((x, top, z-.127), (x, top, z+.127), .026, DARK, 8)
+        for a in (z-.092, z+.092):
+            inner = side(d, a, top+.045, -.042)[0]
+            frame.box(((x+inner)/2, top+.04, a), (abs(x-inner)+.052, .14, .05), STEEL)
+        panel.tube((x, top, z-.064), (x, top, z+.064), .048, SEAM, 8)
+        panel.tube((x, top, z), side(d, z, top-.12, -.035), .044, STEEL, 6, .056)
+
+
+def plug_hinges(frame, panel, d):
+    # The door origin marks the fixed kingpin at rest. Stack two swing arms
+    # between these brackets (doors.js). The second pin slides during lift.
+    x, y, z = panel.pivot
+    guide = z+.77
+    frame.tube((x, y-.28, z), (x, y+.28, z), .043, STEEL, 8)
+    panel.tube((x, y-.32, guide), (x, y+.30, guide), .043, STEEL, 8)
+    for dy in (-.23, .23):
+        frame.box((x, y+dy, z-.056), (.132, .075, .218), SEAM)
+    for dy in (-.27, .25):
+        end = side(d, guide, y+dy, -.052)[0]
+        panel.box(((x+end)/2, y+dy, guide), (abs(x-end)+.044, .066, .136), SEAM)
+
+
 def opening(m, d, key, s, h, w, height, cargo):
     top = h+height
-    panel = m.part('door_'+key, side(d, s if cargo else s-w/2, top if cargo else h+1))
     zs = door_frames(s, w, cargo)
+    if cargo:
+        radius = max(side(1, z, top)[0] for z in zs)
+        pivot = (d*(radius+.032), top, s)
+    else:
+        x, y, z = side(d, s-w/2, h+1, -.275)
+        pivot = (x, y, z+.125)
+    panel = m.part('door_'+key, pivot)
     def grid(depth):
         rows = []
         for z in zs:
@@ -160,6 +193,7 @@ def opening(m, d, key, s, h, w, height, cargo):
         m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5', reverse=not reverse)
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
+        hold_hinges(m.skin, panel, d, s, top, w)
         if paint.THY:
             # Silver recessed latch surrounds on the hold doors.
             panel.patch([[side(d, s+u, h+v, .022) for v in (1.045, .895)]
@@ -167,10 +201,14 @@ def opening(m, d, key, s, h, w, height, cargo):
         # Sill rollers and a ribbed inner liner are visible when the hold opens.
         for z in steps(s-w*.42, s+w*.42, 6):
             m.skin.tube(side(d, z, h+.044, -.52), side(d, z, h+.044, -.086), .036, STEEL)
-            panel.line([side(d, z, b, -.103) for b in steps(h+.12, top-.12, 9)], .028, STEEL)
+            # Continuous rib, without a pair of hidden end caps at each bend.
+            panel.patch([[(x+.028*cos(a), y, z+.028*sin(a)) for a in angles(6)]
+                         for x, y, _ in (side(d, z, b, -.103) for b in steps(h+.12, top-.12, 9))],
+                        STEEL, True, True)
         for z in steps(s-w*.42, s+w*.42, 5):
             panel.line([side(d, z, h+y, .02) for y in [.06, .18]], .019, STEEL)
     else:
+        plug_hinges(m.skin, panel, d)
         # Plug handle, latch marks, arrow and slide-pack cover.
         for y, color in [(h+.023, STEEL), (top-.027, GREY)]:
             m.skin.patch([[side(d, s+u, y, depth) for depth in (-.04, -.83)]

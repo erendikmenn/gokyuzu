@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { moveToward } from '../../flight/fixedwing-util.js';
 import { cacheRigidParts } from '../static-parts.js';
+import { bindDoors } from './doors.js';
 import { bindGear } from './gear.js';
 import { bindLights } from './lights.js';
 import spec from './spec.js';
@@ -66,26 +67,6 @@ function bindWing(find, id, side) {
   };
 }
 
-function bindDoor(node) {
-  const key = node.name.slice(5), side = key.endsWith('L') || key === 'BULK' ? -1 : 1;
-  const rest = node.position.clone();
-  let position = 0;
-  return (dt, v, parked) => {
-    const target = parked ? clamp(typeof v.doors === 'number' ? v.doors : v.doors?.[key] ?? 0) : 0;
-    if (position === target) return;
-    position += THREE.MathUtils.clamp(target - position, -dt / 3, dt / 3);
-    const t = smooth(position, 0, 1);
-    if (key === 'BULK') node.rotation.z = -t * 102 * D;
-    else if (key === 'FWD' || key === 'AFT') node.rotation.z = t * 132 * D;
-    else {
-      // Plug lifts, moves outboard and translates forward on its parallel arm.
-      node.position.y = rest.y + .078 * smooth(t, 0, .2);
-      node.position.x = rest.x + side * (.39 * smooth(t, .09, .5) + .21 * Math.sin(t * Math.PI));
-      node.position.z = rest.z - 1.38 * smooth(t, .28, 1);
-    }
-  };
-}
-
 // Only the parked preview owns this clock. Blend from the last displayed
 // pose, including a partial move, back to the pilot's exact configuration.
 export function createInspection(state, draw) {
@@ -122,11 +103,11 @@ export function createInspection(state, draw) {
 export function createRig(scene) {
   const object = new THREE.Group();
   object.add(scene);
-  const nodes = new Map(), moving = new Set(), doors = [], service = {};
+  const nodes = new Map(), moving = new Set(), panels = [], service = {};
   scene.traverse((o) => {
     nodes.set(o.name, o);
     if (o.name.startsWith('service_')) service[o.name.slice(8)] = o;
-    if (o.name.startsWith('door_')) doors.push(bindDoor(o));
+    if (o.name.startsWith('door_')) panels.push(o);
     if (/^(door_|gear_|truck_|oleo_|torque_|damper_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
   });
   const find = (name) => {
@@ -140,6 +121,7 @@ export function createRig(scene) {
   const bounds = { length: spec.length, span: spec.span, height: spec.height, radius: 38 };
   const gear = bindGear(find), left = bindWing(find, 'L', -1), right = bindWing(find, 'R', 1);
   const rudder = control(find('ctl_rudder'));
+  const doors = bindDoors(scene, panels);
   const lights = bindLights(scene, find);
   cacheRigidParts(scene, moving);
   let cockpit, animateDeck, inside = false, speedbrake = 0;
@@ -197,7 +179,7 @@ export function createRig(scene) {
     surfaces(dt, v, speedbrake * speedbrakeTravel);
     if (scene.visible) lights(v);
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
-    for (const door of doors) door(dt, v, parked);
+    doors(dt, v, parked);
   }
   return { object, eye, contacts, bounds, service, screens, update, inspect, setView, attachCockpit,
     resetSpeedbrake() { speedbrake = 0; },
