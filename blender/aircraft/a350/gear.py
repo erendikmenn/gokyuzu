@@ -5,17 +5,22 @@ import paint
 from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, WHITE, angles, steps
 from hull import BELLY, section
 
-RUBBER = '20232a'
+RUBBER, TREAD, GROOVE = '292a2e', '39393a', '101014'
 
 
 def tires(m, parent, key, x, y, z, pair, width):
     axle = m.part('wheel_'+key, (x, y, z), parent, 'satin')
-    n = 14 if m.lod else 32
-    # Sidewalls, shoulder round and four moulded circumferential grooves.
-    tread = [(-1, .56), (-1, .8), (-.9, .93), (-.74, 1)]
+    n = 12 if m.lod else 32
+    # The casing bulges past the bead and rolls into a slightly crowned tread.
+    # A shaded V saves one entire ring at the bottom of each channel.
+    shoulder = [(-.95, .55), (-1, .755), (-.932, .898), (-.76, .982)]
+    tread = shoulder.copy()
     if not m.lod:
-        for u in [-.48, -.16, .16, .48]:
-            tread.extend([(u-.04, 1), (u-.03, .981), (u+.03, .981), (u+.04, 1)])
+        for u in (-.49, -.165, .165, .49):
+            crown = .995 if abs(u) > .4 else 1
+            tread.extend([(u-.043, crown), (u, crown-.023), (u+.043, crown)])
+    else:
+        tread[-1] = (-.69, 1)
     tread += [(-a, r) for a, r in reversed(tread[:4])]
     for d, _ in SIDES:
         cx = x+d*pair/2
@@ -23,7 +28,12 @@ def tires(m, parent, key, x, y, z, pair, width):
         def turn(profile, color):
             axle.patch([[(cx+d*a*width/2, y+r*y*cos(t), z+r*y*sin(t)) for t in angles(n)]
                         for a, r in profile], color, True, reverse=d > 0)
+        start = len(axle.colors)
         turn(tread, RUBBER)
+        for i, (_, radius) in enumerate(tread):
+            if radius > .94:
+                color = TREAD if radius >= .98 else GROOVE
+                axle.colors[start+i*n:start+(i+1)*n] = [color]*n
         turn([(-1, .57), (.92, .57), (1, .54), (1, .49), (.82, .46), (.82, .01)], GREY)
         if m.lod:
             continue
