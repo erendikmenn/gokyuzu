@@ -32,6 +32,7 @@ export function planNext(state, end) {
  * on exit. No independent animation loop, no polling for a field or a touchdown. */
 export function createGroundOps({ state, hud, scene, loader, input, useControls, demo }) {
   const { view: f, world } = state;
+  const manifest = {};
   const panel = createGroundPanel(hud, act);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
@@ -69,7 +70,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
     allocator = stands; field = apt;
     destination = nextRunway(world, f, icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, manifest });
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power

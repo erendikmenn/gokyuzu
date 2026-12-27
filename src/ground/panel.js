@@ -158,7 +158,7 @@ export function createGroundPanel(hud, act) {
       case 'rundown': label = 'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
       case 'connect': label = 'Motorlar durdu'; action = kind + ' ve bagaj aracı çağır'; note = 'Kuşbakışı görünüm · ' + cameraKeyLabel('birdseye'); break;
       case 'docking': label = kind + ' yanaşıyor'; break;
-      case 'unload': label = kind + ' bağlandı'; line = bags + ' · ' + fmtInt(t.count * 20) + ' kg'; action = 'Bagajı indir'; break;
+      case 'unload': label = kind + ' bağlandı'; line = bags + ' · ' + fmtInt(t.bags * 20) + ' kg'; action = 'Bagajı indir'; break;
       case 'unloading': label = 'Bagaj indiriliyor'; line = 'Uçakta ' + bags; break;
       case 'empty':
         label = 'Bagaj indirildi';
