@@ -77,8 +77,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           // Preserve water colour. The inset itself has no bathymetry.
           float land = uLagoonOrigin.x < 0. ? 1. : 1.-smoothstep(.015,.059,rgb.b-rgb.r*1.3);
           vec3 air = textureGrad(uLagoon,site,dx,dy).rgb;
-          if (uLagoonOrigin.x == -3.) return (ll-vec2(.099927474,.444008240))/vec2(.052145052,.035983576);
-        if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
+          if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
           rgb = mix(rgb,air,near*land);
         }
         #ifdef ROUTE_RELIEF
