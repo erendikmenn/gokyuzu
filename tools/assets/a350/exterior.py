@@ -79,6 +79,20 @@ def visible_rim(m):
 def check_fin():
     assert paint.THY == (os.getenv('IRTIFA_A350_THY') == '1' and paint.brand.enabled())
     for lod in [False, True]:
+        # Check each band at both ends of every interval of constant topology.
+        bands = list(paint.roundel(0, 0, 1, lod))
+        levels = sorted({y for pair in bands for y, _, _ in pair})
+        for lo, hi in zip(levels, levels[1:]):
+            if hi-lo < 1e-8:
+                continue
+            for y in (lo, hi):
+                spans = []
+                for (a, l, r), (b, ll, rr) in bands:
+                    if a <= lo and hi <= b:
+                        t = (y-a)/(b-a)
+                        spans.append((l+t*(ll-l), r+t*(rr-r)))
+                spans.sort()
+                assert all(left >= right-1e-6 for (_, right), (left, _) in zip(spans, spans[1:])), (lo, hi, y, spans)
         m = Model(lod)
         foils.build(m)
         assert any(paint.RED in p.colors for p in m.parts) == paint.THY
