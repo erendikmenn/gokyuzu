@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
 from mathutils import Vector
-from mesh import G, Part, SIDES
+from mesh import G, Model, Part, SIDES, steps
 import hull
 
 
@@ -26,5 +26,27 @@ def check_windows():
                 assert (b-a).cross(c-a).x*d > 0, 'inward pane or seal'
 
 
+def check_nose():
+    profile = [hull.section(s) for s in steps(0, 9.09, 180)]
+    for (r, y, h), (rr, yy, hh) in zip(profile, profile[1:]):
+        assert r < rr and y+h < yy+hh and y-h > yy-hh, (r, rr, y+h, yy+hh, y-h, yy-hh)
+    for v in steps(0, 1, 20):
+        assert hull.windshield(1, 0, v, .018) == hull.windshield(-1, 0, v, .018)
+    m = Model()
+    hull.visor(m)
+    glass = next(p for p in m.parts if p.name == 'glazing')
+    components = {}
+    for face in glass.faces:
+        group = set(face).union(*(components.get(i, ()) for i in face))
+        for i in group:
+            components[i] = group
+    assert len(set(map(id, components.values()))) == 6
+    for x, y, z in glass.verts:
+        r, mid, h = hull.section(z)
+        assert abs(x) > .04 and 6.16 < y < 7.42 and 2.4 < z < 5.5
+        assert abs((x/(r+.035))**2+((y-mid)/(h+.035))**2-1) < 1e-6
+
+
 check_windows()
+check_nose()
 print('PASS A350 exterior geometry')

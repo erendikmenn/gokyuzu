@@ -1,14 +1,15 @@
 """Station loft, wraparound flight deck, cut doorways and the İrtifa ribbon."""
 from functools import lru_cache
-from math import acos, cos, pi, sin, sqrt
+from math import acos, asin, cos, pi, sin, sqrt
 from mesh import G, SIDES, WHITE, INK, SEAM, GREY, BLUE, TEAL, GOLD, STEEL, DARK, BLACK, interp, steps, angles
 
 # Station, half breadth, keel, crown. Independent upper and lower curves at the visor and tail.
 SECTIONS = [
-    (0, .005, 4.65, 4.66), (.06, .317, 4.37, 4.97), (.25, .641, 4.08, 5.27),
-    (.65, 1.02, 3.73, 5.61), (1.35, 1.42, 3.33, 5.97), (2.25, 1.79, 3, 6.34),
-    (2.55, 1.92, 2.92, 6.52), (3.48, 2.25, 2.75, 7.53), (4.8, 2.59, 2.59, 8.22),
-    (6.7, 2.86, 2.48, 8.51), (9.09, G.width/2, 2.42, 8.58), (47, G.width/2, 2.56, 8.65),
+    (0, .004, 4.416, 4.424), (.18, .634, 3.879, 5.014), (.74, 1.22, 3.396, 5.55),
+    (1.55, 1.682, 3.04, 5.963), (2.26, 1.962, 2.852, 6.256),
+    (2.62, 2.073, 2.784, 6.473), (3.56, 2.344, 2.644, 7.443),
+    (4.62, 2.595, 2.538, 8.078), (6.55, 2.866, 2.449, 8.478),
+    (9.09, G.width/2, 2.42, 8.58), (47, G.width/2, 2.56, 8.65),
     (51, 2.95, 2.74, 8.66), (54.5, 2.77, 3.4, 8.62), (57.5, 2.29, 4.31, 8.5),
     (60.8, 1.62, 5.39, 8.21), (63.5, .9, 6.21, 7.91), (65.26, .39, 6.7, 7.48),
 ]
@@ -19,14 +20,14 @@ BELLY = [(18, .7, 3, .24), (22, 2.8, 3.27, .9), (27, 3.93, 3.56, 1.46),
          (43, 2.57, 3.4, 1.03), (46, .78, 3, .18)]
 
 
+# A round tip has infinite station slope. Interpolate in sqrt(station)
+# through the visor, with a reflected first sample for a vertical tangent.
+NOSE = [(-sqrt(.18), -.626, 4.953, 3.834)] + [(sqrt(s), r, lo, hi) for s, r, lo, hi in SECTIONS[:10]]
+
+
 @lru_cache(None)
 def section(s):
-    r, low, high = interp(SECTIONS, s)
-    if s < .65:
-        blend = max(0, 1-s/.65)**2
-        r += blend*(1.29*sqrt(s+.000015)-r)
-        high += blend*(4.655+1.24*sqrt(s+.000015)-high)
-        low += blend*(4.655-1.18*sqrt(s+.000015)-low)
+    r, low, high = interp(NOSE, sqrt(s)) if s < 9.09 else interp(SECTIONS, s)
     return r, (low+high)/2, (high-low)/2
 
 
@@ -40,35 +41,74 @@ def side(d, s, y, offset=0):
     return (d*(r*sqrt(max(0, 1-((y-mid)/h)**2))+offset), y, s)
 
 
+# Developed visor. The lower edge dips by the first post and sweeps up
+# around the aft side pane. Both mask halves meet on the centreline.
+# u, lower/upper height, lower/upper station (front solved below).
+MASK = [(0, 6.26, 7.49, 2.27, 3.62), (.55, 6.18, 7.45, 2.45, 3.74),
+        (1, 6.07, 7.32, 2.92, 3.94), (1.5, 6.046, 7.276, 3.49, 4.27),
+        (2, 6.10, 7.26, 4.02, 4.57), (2.55, 6.22, 7.275, 4.64, 5.00),
+        (3, 6.39, 7.29, 5.06, 5.36), (3.26, 6.57, 7.235, 5.30, 5.54),
+        (3.4, 6.82, 7.08, 5.55, 5.64), (3.43, 6.96, 6.97, 5.638, 5.64)]
+
+
+def windshield(d, u, v, lift):
+    lo, hi, a, b = interp(MASK, u)
+    y = lo+(hi-lo)*v
+    if u < 1:
+        # Intersect the front of the loft at a specified width and height.
+        # Interpolating the lateral angle itself pinches the centre post.
+        a1 = MASK[2][3]+v*(MASK[2][4]-MASK[2][3])
+        goal = u*side(1, a1, y)[0]
+        left, right = 2., a1
+        for _ in range(14):
+            z = (left+right)/2
+            r, mid, h = section(z)
+            if (goal/r)**2+((y-mid)/h)**2 > 1:
+                left = z
+            else:
+                right = z
+        return shell(z, d*asin(goal/r), lift)
+    z = a+(b-a)*v
+    r, mid, h = section(z)
+    return shell(z, d*acos((y-mid)/h), lift)
+
+
 def visor(m):
-    # Develop the six panes and mask on the actual loft. The opaque fairing and
-    # reflective panes are hidden from the pilot; the deck carries its own posts.
     nose = m.skin
     glass = m.part('glazing', parent=nose, finish='glass')
-    # Rake the lower edge further forward than the roof. Stations paired with polar angle.
-    guides = [(0, 2.34, 0, 3.39, 0), (1, 2.97, .82, 3.84, .696),
-              (2, 4.17, 1.19, 4.42, .91), (3, 5.29, 1.29, 5.28, 1.005),
-              (3.35, 5.75, 1.15, 5.75, 1.14)]
-    for d, label in SIDES:
+    for d, _ in SIDES:
         def pt(u, v, lift):
-            a, b, c, e = interp(guides, u)
-            return shell(a+(c-a)*v, d*(b+(e-b)*v), lift)
-        nose.patch([[pt(u, v, .026) for u in steps(0, 3.35, 16 if m.lod else 64)]
-                    for v in steps(0, 1, 5 if m.lod else 14)], BLACK, reverse=d < 0)
-        for k in range(3):
+            return windshield(d, u, v, lift)
+
+        us = steps(0, 3, 18 if m.lod else 48)+[3.12, 3.26, 3.34, 3.4, 3.43]
+        nose.patch([[pt(u, v, .018) for u in us] for v in steps(0, 1, 5 if m.lod else 13)],
+                   '090c11', reverse=d < 0)
+        # Leave a generous black surround and three distinct structural pillars.
+        for k, (start, end) in enumerate([(.048, .946), (1.052, 1.937), (2.06, 2.986)]):
             grid = []
-            for v in steps(0, 1, 4 if m.lod else 12):
-                bevel = .054*max(0, abs(v-.5)*10-4)**2
-                grid.append([pt(u, .105+.79*v, .041) for u in steps(k+.028+bevel, k+.965-bevel, 6 if m.lod else 18)])
-            glass.patch(grid, '24445b', reverse=d < 0)
+            low, top = [(.14, .866), (.165, .833), (.185, .798)][k]
+            for v in steps(0, 1, 5 if m.lod else 12):
+                bevel = .072*max(0, abs(v-.5)*8-3)**2
+                row = []
+                for t in steps(0, 1, 7 if m.lod else 14):
+                    u = start+bevel+(end-start-2*bevel)*t
+                    row.append(pt(u, low+(top-low)*v, .035))
+                grid.append(row)
+            glass.patch(grid, '344950', reverse=d < 0)
+            # Dark foot of the glazing above the glare shield.
+            for i, tint in enumerate(['17232a', '1e303a', '293d45']):
+                start = len(glass.colors)-len(grid)*len(row)+i*len(row)
+                glass.colors[start:start+len(row)] = [tint]*len(row)
             if not m.lod:
                 for edge in (grid[0], grid[-1], [r[0] for r in grid], [r[-1] for r in grid]):
-                    nose.line(edge, .012, SEAM, 5)
+                    nose.line(edge, .013, '566269', 5)
         m.part('eye_'+('pilot' if d < 0 else 'copilot'), (d*.57, 6.91, 4.63))
         if not m.lod:
-            nose.line([pt(.17, .03, .07), pt(.39, .17, .067), pt(.78, .14, .065)], .021, DARK)
-            for h in [4.66, 4.98]:
-                m.skin.tube(side(d, 3.75, h), side(d, 3.39, h, .27), .046, STEEL, end=.018)
+            nose.line([pt(.16, .055, .032), pt(.31, .164, .065), pt(.62, .19, .066)], .019, BLACK)
+            nose.line([pt(u, .184+.019*u, .072) for u in steps(.23, .87, 8)], .017, DARK)
+            for z, h in [(3.21, 4.58), (3.66, 4.92)]:
+                nose.tube(side(d, z, h, -.03), side(d, z-.13, h, .19), .046, STEEL, end=.027)
+                nose.tube(side(d, z-.13, h, .19), side(d, z-.37, h, .24), .027, SEAM, end=.013)
     lite = m.part('interior_lite', finish='satin')
     if not m.lod:
         for d, _ in SIDES:
@@ -200,7 +240,10 @@ def build(m):
     stations = {s for s, *_ in SECTIONS}
     for (s, *_), (t, *_) in zip(SECTIONS, SECTIONS[1:]):
         if t-s < 10:
-            stations.update(steps(s, t, 2 if m.lod else 6))
+            if s == 0:
+                stations.update(t*u*u for u in steps(0, 1, 4 if m.lod else 8))
+            else:
+                stations.update(steps(s, t, 3 if m.lod else 6))
     panels = {-1: [], 1: []}
     if not m.lod:
         for d, name, s, h, w, height, cargo in doors:
@@ -249,7 +292,10 @@ def build(m):
     m.skin.tube((0, 7.09, 65.22), (0, 7.09, 65.51), .39, STEEL, 24, .32)
     m.skin.tube((0, 7.09, 65.51), (0, 7.09, 65.52), .286, BLACK, 24)
     if not m.lod:
-        m.skin.line([shell(1.78, t, .007) for t in steps(0, 2*pi, 80)], .009, GREY)
+        m.skin.patch([[shell(z, t, .006) for t in angles(128)] for z in (1.774, 1.793)], STEEL, True)
+        for phi in angles(8):
+            m.skin.patch([[shell(z, phi+u, .006) for u in (-.006, .006)]
+                          for z in steps(.22, 1.774, 14)], 'd9dfe5')
         for key, d, z, h in [('power', 1, 8.7, 2.77), ('water', -1, 49, 3.2), ('waste', 1, 53, 3.6)]:
             m.part('service_'+key, side(d, z, h, .026))
             for t in [-1, 1]:
