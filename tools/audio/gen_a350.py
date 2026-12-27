@@ -1,4 +1,4 @@
-"""Original A350-900 game effects. Run gen_a350.py, then encode.py --check a350.
+"""Original A350-900 game effects. Run gen_a350.py and gen_a350_alerts.py, then encode.py --check a350.
 Shaft references: EASA E.111 section 4 (Trent XWB-84), 2700/8200/12600 rpm.
 22 blades as in blender/aircraft/a350/trent.py. Spectra, transfer functions and
 timings are artistic estimates, not measured cockpit or OEM recordings.
@@ -18,7 +18,7 @@ XWB = dict(fan_max=2700 / 60, fan_blades=22, hp_max=12600 / 60, n2_idle=.59,
            apu=dict(shaft=697, whine=(4880, 7630), exhaust=870))
 LOOPS = {'fan_lo', 'fan_mid', 'fan_hi', 'ip', 'hp', 'buzzsaw', 'jet_lo', 'jet_hi',
          'reverse', 'apu', 'gear_motor', 'flap_motor', 'roll', 'squeal',
-         'brake_moan', 'crc', 'c_chord_loop', 'avionics', 'wind_deck'}
+         'brake_moan', 'crc', 'c_chord_loop', 'cavalry_loop', 'avionics', 'wind_deck'}
 
 
 def emit(name, x, level=-20):
@@ -78,7 +78,7 @@ def gen():
         ('reverser', air.reverser_unlock), ('thrust_notch', mech.thrust_notch),
         ('engine_out', mech.engine_out), ('engine_light', mech.engine_light)]):
         emit(name, make(3521+i), -24)
-    # Caution, warning and altitude cues. Speech remains in the shared Airbus bank.
+    # Caution, warning and altitude cues. Speech and AP disconnect are built in gen_a350_alerts.py.
     chime = tones.chime_partial(1046.5, .58, ((1, 1, .143), (2, .19, .09), (3, .08, .05)))
     emit('single_chime', cabin(fade(chime, .002, .06)), -19)
     pulse = tones.chime_partial(1046.5, .25, ((1, 1, .094), (2, .24, .058), (3, .08, .047)))

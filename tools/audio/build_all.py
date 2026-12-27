@@ -52,6 +52,10 @@ def main():
         for k, fn in steps.items():
             if only is None or k in only:
                 fn()
+        if only is None or 'a350' in only:
+            # The A350 announcement mix needs the licensed masters from the voices step.
+            import gen_a350_alerts
+            gen_a350_alerts.gen()
         print(f'generated in {time.time() - t0:.1f} s')
     manifest(only)
     if '--no-encode' not in sys.argv:
