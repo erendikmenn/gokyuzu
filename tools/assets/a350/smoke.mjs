@@ -121,10 +121,15 @@ try {
       await page.waitForFunction(() => __a350.camera.fov === 100);
       await page.keyboard.press('c');
       await page.waitForFunction(() => __a350.camera.fov === 34 && __a350.rig.object.getObjectByName('interior').parent.visible);
+      for (const fov of [44, 78]) {
+        await page.keyboard.press('c');
+        await page.waitForFunction((n) => __a350.camera.fov === n, fov);
+      }
       assert.equal(await page.evaluate(() => __a350.rig.object.children[0].visible), false);
       assert.deepEqual([...fetched], ['a350.glb', 'a350_cockpit.glb']);
       await page.keyboard.press('t');
       assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('interior').parent.visible), false);
+      assert.equal(await page.evaluate(() => __a350.renderer.getPixelRatio()), 1);
       await page.keyboard.press('p');
       const altitude = await page.evaluate(() => __a350.flight.altitude);
       assert.ok(altitude > 400);

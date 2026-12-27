@@ -112,7 +112,7 @@ export function createRig(scene) {
   function setView(view) {
     inside = view === 'cockpit';
     // The opaque nose and glazing give way to the deck's own seals and frames.
-    scene.visible = !inside || !cockpit;
+    scene.visible = !inside;
     if (cockpit) cockpit.visible = inside;
   }
   function attachCockpit(deck) {

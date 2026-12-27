@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CanvasRecorder, createFlightState, DEG, fontVersion, loadAvionicsFonts, makeCanvas,
   NM, pad, poly, readFlight, stroke } from '../../avionics/core.js';
 import { uploadContext } from '../../core/canvas-upload.js';
+import { runwayEnds } from '../../flight/fixedwing-autopilot.js';
 import { amber, black, cyan, efis, green, grey, label, magenta, rect, rule, standby, white, yellow } from './efis.js';
 
 function gauge(g, x, engine) {
@@ -23,15 +24,7 @@ function gauge(g, x, engine) {
   label(g, Math.round(engine.ff), x, 318, 33, green);
 }
 
-function ecam(g, s) {
-  label(g, 'ENG 1', 154, 43, 29);
-  label(g, 'ENG 2', 446, 43, 29);
-  for (const [i, x] of [154, 446].entries()) gauge(g, x, s.engines[i]);
-  label(g, 'N1 %', 300, 108, 27, cyan);
-  label(g, 'THR kN', 300, 273, 24, cyan);
-  label(g, 'FF KG/H', 300, 318, 24, cyan);
-  rule(g, 6, 350, 590, 350);
-  rule(g, 600, 0, 600, 750);
+function wheels(g, s) {
   label(g, 'WHEEL', 300, 398, 30);
   const lock = s.gearTransit ? amber : s.gearDown ? green : grey;
   for (const [x, y] of [[300, 451], [139, 560], [461, 560]]) {
@@ -45,6 +38,32 @@ function ecam(g, s) {
   }
   label(g, s.gearTransit ? 'TRANSIT' : s.gearDown ? 'DOWN' : 'UP', 300, 605, 29, lock);
   label(g, 'BRAKE ' + Math.round(s.brakes * 100) + '%', 300, 721, 27, green);
+}
+
+function controls(g, s) {
+  label(g, 'F/CTL', 300, 398, 30);
+  for (const [i, key, value] of [[0, 'SLATS', s.slats], [1, 'FLAPS', s.flaps],
+    [2, 'SPLR', s.spoilers], [3, 'SPD BRK', s.speedbrake]]) {
+    const y = 453 + i * 77;
+    label(g, key, 32, y + 9, 26, white, 'left');
+    rule(g, 184, y, 449, y, grey, 5);
+    for (let j = 0; j <= 4; j++) rule(g, 184 + 66 * j, y - 13, 184 + 66 * j, y + 13);
+    rule(g, 184, y, 184 + 264 * value, y, green, 10);
+    label(g, Math.round(100 * value) + '%', 575, y + 9, 28, green, 'right');
+  }
+}
+
+function ecam(g, s) {
+  label(g, 'ENG 1', 154, 43, 29);
+  label(g, 'ENG 2', 446, 43, 29);
+  for (const [i, x] of [154, 446].entries()) gauge(g, x, s.engines[i]);
+  label(g, 'N1 %', 300, 108, 27, cyan);
+  label(g, 'THR kN', 300, 273, 24, cyan);
+  label(g, 'FF KG/H', 300, 318, 24, cyan);
+  rule(g, 6, 350, 590, 350);
+  rule(g, 600, 0, 600, 750);
+  if (!s.onGround && s.gearUp) controls(g, s);
+  else wheels(g, s);
   label(g, 'S', 659, 78, 33);
   label(g, 'F', 1132, 78, 33);
   label(g, s.flapsLabel, 900, 83, 45, green);
@@ -120,8 +139,9 @@ function chart(g, s, rw) {
   for (let i = 1; i < 12; i++) rule(g, 100 * i, 94, 100 * i, 655, '#243844', 2);
   for (let i = 1; i < 6; i++) rule(g, 18, 95 + 92 * i, 1182, 95 + 92 * i, '#243844', 2);
   // North up. Keep both runway ends and ownship in view on approach.
-  const scale = 454 / Math.max(4400, s.z + 4200, -s.z + 500, 2 * Math.abs(s.x));
-  const top = 145 + Math.max(0, -3968 - s.z) * scale, bottom = top + 4096 * scale;
+  const far = rw.z - rw.length;
+  const scale = 454 / Math.max(rw.length, s.z - far, rw.z - s.z, 2 * Math.abs(s.x));
+  const top = 145 + Math.max(0, far - s.z) * scale, bottom = top + rw.length * scale;
   rule(g, 504, top, 504, bottom, white, 32);
   rule(g, 504, top, 504, bottom, black, 25);
   g.setLineDash([11, 12]);
@@ -137,7 +157,7 @@ function chart(g, s, rw) {
   g.fillStyle = magenta;
   g.fill();
   g.restore();
-  for (const [i, title] of ['TEST  18 / 36', '4096 × 64 M', 'ELEV  0 FT', 'HDG ' + pad(s.hdg, 3) + '°', 'GS ' + Math.round(s.gs) + ' KT'].entries()) {
+  for (const [i, title] of ['TEST  18 / 36', rw.length + ' × ' + rw.width + ' M', 'ELEV  0 FT', 'HDG ' + pad(s.hdg, 3) + '°', 'GS ' + Math.round(s.gs) + ' KT'].entries()) {
     label(g, title, 1136, 174 + i * 101, 33, i < 3 ? white : green, 'right');
   }
 }
@@ -175,7 +195,7 @@ const selectable = { ...pages, 'a350.perf': [performancePage, 4] };
 
 export function bindDisplays(screens, types, flight, world) {
   loadAvionicsFonts();
-  const state = createFlightState(), runway = world.runways.airports[0].runways[0].ends[0];
+  const state = createFlightState(), runway = runwayEnds(world.runways)[0];
   const touch = new Map();
   const panels = Object.entries(types).map(([name, type]) => {
     const [, , w = 1200, h = 750] = pages[type];
