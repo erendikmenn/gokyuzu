@@ -32,8 +32,6 @@ RUDDER = (7.86, 17.02)
 FIN = [(y, 54.59+1.09*(y-11.82), 63.22+.426*(y-11.82), 0, ratio)
        for y, ratio in [(7.3, .121), (7.86, .118), (9.2, .109), (12, .097),
                         (15, .089), (17.02, .078), (17.4, .073)]]
-
-
 CAP = [(RUDDER[1]+.012, 60.27, 65.44, 0, .078), (17.15, 60.47, 65.42, 0, .073),
        (17.23, 60.78, 65.36, 0, .06), (G.height, 61.28, 65.22, 0, .038)]
 
@@ -203,6 +201,19 @@ def tailplane(m, d, label):
     if m.lod:
         foil(m, m.skin, TAIL, d, 0, tip, 0, 1, GREY, 20)
         return
+    # Wrap the stabilizer box into the tapering rear fuselage. Both
+    # shoulders die away before the elevator hinge and the door liner.
+    for f in (-1, 1):
+        rows = []
+        for t in (.001, .012, .031, .07, .14, .23, .34, .46, .55, .63, .7):
+            row = []
+            for u in steps(0, 1, 6):
+                x = 1.21+u*(1.03+.44*sin(pi*t))
+                p = point(TAIL, d, x, t, f)
+                weight = (1-u)**2*(1-t/.71)
+                row.append(p+V((0, f*(.46*weight-.014), -.49*weight*(1-t)**6)))
+            rows.append(row)
+        m.skin.patch(rows, 'd9e1e9', reverse=d*f < 0)
     # Root glove and outboard horn remain fixed through full pitch travel.
     start = 1.4
     foil(m, m.skin, TAIL, d, 0, start, 0, 1, GREY, 12)
@@ -279,6 +290,45 @@ def panel(part, d, a, b, section, color):
     return ribs
 
 
+def wing_skin(wing, d, ribs):
+    # Reuse the beam's ribs and chord stations. Straight strips between
+    # analytic endpoints alone can sink through the curved skin.
+    a, b = ribs[0], ribs[-1]
+
+    def at(x, t, f):
+        return point(WING, d, x, t, f)+V((0, f*.006, 0))
+
+    # Upper walkway boundaries and lower spar joints. Keep the paint
+    # width in metres as the wing narrows.
+    for f, stations in [(1, (.16, .565)), (-1, (.21, .59))]:
+        for t in stations:
+            rows = []
+            for x in ribs:
+                le, te, _, _ = interp(WING, x)
+                rows.append([at(x, u, f) for u in (t, t+.022/(te-le))])
+            wing.patch(rows, '75879a' if f == 1 else STEEL, reverse=d*f > 0)
+        # A narrow recessed strap bridges the small wedge that opens
+        # on the tensile side of each flex joint.
+        if a > BEAMS[0]:
+            ts = sorted(t for t, face in BOX if face == f and .1 < t < .7)
+            wing.patch([[point(WING, d, x, t, f*.95) for t in ts] for x in (a-.082, a+.032)],
+                       STEEL, reverse=d*f > 0)
+
+    # Oval inspection panel seals along the lower fuel bay, clear of the
+    # refuelling coupling. Use the local chord to carry them through sweep.
+    for centre in (5.74, 7.23, 8.72, 11.02, 12.42, 15.16, 16.54, 17.92, 19.3, 20.74, 22.14, 23.54):
+        if not a < centre < b:
+            continue
+
+        def rim(theta, scale):
+            x = centre+.152*scale*cos(theta)
+            le, te, _, _ = interp(WING, x)
+            return at(x, .4+.246*scale*sin(theta)/(te-le), -1)
+
+        wing.patch([[rim(theta, r) for theta in angles(14)] for r in (.88, 1)], STEEL,
+                   loop=True, reverse=d < 0)
+
+
 def leading_edge(m, wing, d, label, k, a, b):
     # Fixed cuffs fair into the root shoulder and the top of the Trent
     # pylon. No travelling slat passes through the engine mount.
@@ -322,6 +372,10 @@ def trailing_edge(m, wing, d, label, k, a, b):
         for x in steps(a, b, 3 if k < 2 else 2)[1:-1]:
             ctl.patch([[at(u, t) for t in (.77, .81, .87, .934, .998)] for u in (x, x+.017)],
                       STEEL, reverse=d*f > 0)
+    if k == 3:
+        for x in (26.13, 27.62, 28.72):
+            p = point(WING, d, x, 1)
+            ctl.tube(p-V((0, 0, .05)), p+V((0, 0, .19)), .012, SEAM, 5, end=.005)
     return ctl
 
 
@@ -398,7 +452,8 @@ def build(m):
             if m.lod:
                 foil(m, wing, WING, d, a, b, 0, 1, GREY, 20)
                 continue
-            panel(wing, d, a, b, BOX, GREY)
+            ribs = panel(wing, d, a, b, BOX, GREY)
+            wing_skin(wing, d, ribs)
             if k == 1:
                 port = point(WING, d, 13.8, .36, -1)
                 wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)

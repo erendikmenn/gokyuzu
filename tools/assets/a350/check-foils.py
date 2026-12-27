@@ -1,11 +1,11 @@
 """Blender geometry regression checks for both A350 wing and tail meshes."""
 import sys
+from math import radians
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
-from math import radians
 from mathutils import Quaternion, Vector
 from foils import BEAMS, FIN, RUDDER, TAIL, TRACKS, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
@@ -70,9 +70,7 @@ def check_devices(model):
         return part.pivot+Quaternion(part.axis.normalized(), radians(degrees)) @ (p-part.pivot)
 
     for d, label in SIDES:
-        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:])):
-            if k == 4:
-                break
+        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:-1])):
             beam = model.skin if k == 0 else parts[f'flex_{label}_{k}']
             slat = parts[f'ctl_slat_{label}_{k+1}']
             key = [f'flap_{label}_1', f'flap_{label}_2', 'flaperon_'+label, 'aileron_'+label][k]
@@ -125,4 +123,8 @@ for lod in (False, True):
         check_rudder(model)
         check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)
+    # Leave room for the rest of the exterior within check-paint.mjs.
+    assert triangles <= (7300 if lod else 36900), triangles
+    if lod:
+        assert len(model.parts) == 1
     print('PASS A350 foils', 'LOD' if lod else 'near', triangles, 'triangles')
