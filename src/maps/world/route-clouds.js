@@ -47,6 +47,7 @@ function billows() {
 
 const vertexShader = /* glsl */`
 uniform mat4 uInvProj;
+uniform float uClearance;
 varying vec3 vRay;
 varying vec2 vUv;
 #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
@@ -57,10 +58,10 @@ void main() {
   vec4 eye = uInvProj * vec4(position.xy, 1., 1.);
   vRay = (eye.xyz / -eye.z) * mat3(viewMatrix);
   // Behind the entire aircraft. Fixed vertex depth permits early rejection on opaque parts.
-  vec4 nearCloud = projectionMatrix * vec4(0., 0., -420., 1.);
+  vec4 nearCloud = projectionMatrix * vec4(0., 0., -uClearance, 1.);
   float z = nearCloud.z / nearCloud.w;
   #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-    z = log2(421.) * logDepthBufFC - 1.;
+    z = log2(1.+uClearance) * logDepthBufFC - 1.;
   #endif
   gl_Position = vec4(position.xy, z, 1.);
 }`;
@@ -69,7 +70,7 @@ const fragmentShader = /* glsl */`
 uniform highp sampler3D uVolume;
 uniform mat3 uAxes;
 uniform vec3 uOrigin;
-uniform float uFade;
+uniform float uFade, uPixel;
 varying vec3 vRay;
 const float base = ${BASE}.0, top = ${TOP}.0;
 const vec3 sun = normalize(vec3(-25., 48., 19.));
@@ -96,7 +97,7 @@ float breakup(vec3 q, float footprint) {
   vec2 weight = 1.-smoothstep(vec2(25.,10.), vec2(90.,42.), vec2(footprint));
   return dot(.18-r*r, weight*vec2(275.,158.));
 }
-float sunlight(vec3 p, out float scatter) {
+float sunlight(vec3 p, float footprint, out float scatter) {
   float optical = 0.;
   float stepM = 52.;
   for (int j=0; j<5; j++) {
@@ -104,7 +105,7 @@ float sunlight(vec3 p, out float scatter) {
     float d = body(p + sun*stepM, q);
     if (j < 3) d = skin(d, q);
     if (j == 0) {
-      d += breakup(q,0.);
+      d += breakup(q,footprint);
       scatter = 1.-smoothstep(-15.,135.,d);
     }
     optical += stepM * smoothstep(-25., 125., d);
@@ -132,18 +133,19 @@ void main() {
     if (d < -435.) { t += max(85., -(d+270.)/(1.22+slope)); continue; }
     d = skin(d, q);
     if (d < -80.) { t += max(36., -d/(3.2+slope)); continue; }
-    float footprint = t*.0015;
+    // The sun and the eye must lose the finest octave together at a distance.
+    float footprint = t*uPixel;
     d += breakup(q,footprint);
     float stride = max(23.+footprint, max(-d*.28, d*.19));
     if (d > 0.) {
       float density = smoothstep(0., 106.+footprint, d) * smoothstep(0., .095, h);
       float a = 1.-exp(-.013 * density * stride * smoothstep(650., 1800., t));
       float scatter;
-      float lit = sunlight(p, scatter);
-      float rim = (1.-density) * lit * (.17+forward);
-      vec3 sky = vec3(.105,.153,.241) + h*vec3(.31,.35,.385);
-      sky += (.11*scatter+.055*(1.-density))*vec3(.8,.89,1.);
-      vec3 colour = sky + lit*vec3(.768,.69,.56) + rim*vec3(.85,.92,1.);
+      float lit = sunlight(p, footprint, scatter);
+      float rim = (1.-density) * lit * (.21+forward);
+      vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
+      sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
+      vec3 colour = sky + lit*vec3(.755,.682,.57) + rim*vec3(.85,.92,1.);
       colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
       light += trans*a*colour;
       trans *= 1.-a;
@@ -197,13 +199,12 @@ function reducedPass(renderer, geometry, uniforms) {
   quad.frustumCulled = false;
   const composite = new THREE.ShaderMaterial({
     name:'route-clouds-composite', vertexShader, fragmentShader:compositeShader,
-    uniforms:{ uClouds:{ value:target.texture }, uFade:uniforms.uFade },
+    uniforms:{ uClouds:{ value:target.texture }, uFade:uniforms.uFade, uClearance:uniforms.uClearance },
     transparent:true, depthWrite:false, toneMapped:false,
   });
   return {
-    render(camera, size) {
-      const scale = Math.sqrt(MAX_RAYS/(size.x*size.y));
-      target.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)));
+    render(camera, width, height) {
+      target.setSize(width,height);
       const old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
       try {
         renderer.setRenderTarget(target);
@@ -226,6 +227,7 @@ export function createRouteClouds(renderer, scene) {
   const axes = new THREE.Matrix3(), origin = new THREE.Vector3();
   const uniforms = {
     uAxes:{ value:axes }, uOrigin:{ value:origin }, uInvProj:{ value:null },
+    uClearance:{ value:0 }, uPixel:{ value:0 },
     uVolume:{ value:noise.texture }, uFade:{ value:0 },
   };
   const material = new THREE.ShaderMaterial({
@@ -245,11 +247,18 @@ export function createRouteClouds(renderer, scene) {
     origin.setFromMatrix3Column(axes,1).multiplyScalar(ROUTE_RADIUS_M / PERIOD);
     origin.set(origin.x%1,origin.y%1,origin.z%1);
     uniforms.uInvProj.value = camera.projectionMatrixInverse;
-    uniforms.uFade.value = dt > 0 ? Math.min(1,uniforms.uFade.value + dt*2) : 1;
+    // The chase rig pulls back on narrow canvases. Allow room for the tail and wingtips.
+    const eye = camera.position;
+    uniforms.uClearance.value = Math.max(420, Math.hypot(eye.x,eye.y-point.altitudeM,eye.z)+75);
+    const fade = uniforms.uFade;
+    fade.value = dt > 0 ? Math.min(1,fade.value + dt*2) : fade.value || 1;
     renderer.getDrawingBufferSize(size);
-    if (size.x*size.y > MAX_RAYS) {
+    const scale = Math.min(1,Math.sqrt(MAX_RAYS/(size.x*size.y)));
+    const height = Math.max(1,Math.floor(size.y*scale));
+    uniforms.uPixel.value = 2*camera.projectionMatrixInverse.elements[5]/height;
+    if (scale < 1) {
       reduced ??= reducedPass(renderer,mesh.geometry,uniforms);
-      mesh.material = reduced.render(camera,size);
+      mesh.material = reduced.render(camera,Math.max(1,Math.floor(size.x*scale)),height);
     } else {
       mesh.material = material;
     }

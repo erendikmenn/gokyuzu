@@ -52,6 +52,12 @@ assert.equal(mesh.material.depthTest,true);
 assert.equal(mesh.material.depthWrite,false);
 assert.ok(mesh.renderOrder < 0);
 assert.equal(u.uFade.value,1);
+assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/360);
+
+// The route camera backs away from the aircraft as the canvas narrows.
+camera.position.set(156,point.altitudeM+420,420);
+clouds.update(point,0,camera);
+assert.ok(u.uClearance.value > camera.position.distanceTo(new THREE.Vector3(0,point.altitudeM,0))+40);
 
 // Same cloud on either side of the date line, even if the turn crosses north.
 point.lon = 179.999999;
@@ -75,6 +81,7 @@ draw(10668);
 assert.equal(passes,1);
 assert.equal(active,previous);
 assert.equal(mesh.material.uniforms.uClouds.value,small.texture);
+assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/small.height);
 const composite = mesh.material;
 size.set(1280,960);
 draw(10668);
