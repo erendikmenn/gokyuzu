@@ -137,7 +137,7 @@ def read_logs(folder, since):
                     at = dt.datetime.fromisoformat(f"{row['date']}T{row['time']}+00:00")
                 except (KeyError, ValueError):
                     continue
-                if at >= since:
+                if at.tzinfo is not None and 1 < at.year < 9999 and at >= since:
                     row['at'] = at
                     yield row
 
@@ -1555,6 +1555,9 @@ LEG_OUTCOMES = ('landed', 'ditched', 'crash', 'quit', 'arrived', 'restart', 'don
 LEG_RATES = ('1', '2', '4', '8', '16')
 LEG_MAPS = ('world', 'sf', 'ist', 'tr')
 LEG_STEPS = 32
+LEG_LIMITS = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
+LEG_PLACEHOLDERS = {'AIR', 'AIRBORNE', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN',
+                    'HOME', 'ORIGIN', 'START', 'END', 'TARGET', 'DEST', 'MAP', 'WORLD', 'USER', 'VIRTUAL', 'SYNTH'}
 
 
 def leg_observation(q):
@@ -1563,21 +1566,22 @@ def leg_observation(q):
             or q.get('mp') not in LEG_MAPS or q.get('rate') not in LEG_RATES or not q.get('ac')
             or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', q.get('s', ''))):
         return None
-    limits = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
-    if any(not whole(q.get(k, '')) or int(q[k]) > limit for k, limit in limits.items()) or not int(q['leg']):
+    if any(not whole(q.get(k, '')) or int(q[k]) > limit for k, limit in LEG_LIMITS.items()) or not int(q['leg']):
         return None
     km = q.get('km', '')
     if not re.fullmatch(r'[0-9]{1,7}(?:\.[0-9])?', km) or float(km) > 1_000_000:
         return None
-    event = {k: int(q[k]) for k in limits}
+    event = {k: int(q[k]) for k in LEG_LIMITS}
     event.update(st=q['st'], mp=q['mp'], ac=known_ac(q['ac']), rate=int(q['rate']), km10=round(float(km) * 10))
+    # The world directory is not packaged with the feed. Match its public ident syntax
+    # and filter spawn markers. Never echo a page id as an optional token.
     for k in ('src', 'dst'):
         code = q.get(k, '')
-        if (re.fullmatch(r'[A-Z0-9-]{2,8}', code) and code.strip('-')
-                and code.split('-')[0] not in ('AIR', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN')):
+        if (2 <= len(code) <= 8 and re.fullmatch(r'[A-Z0-9]+(?:-[A-Z0-9]+)*', code)
+                and code.split('-')[0] not in LEG_PLACEHOLDERS and code != q['s']):
             event[k] = code
     for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
-        if re.fullmatch(pattern, q.get(k, '')):
+        if re.fullmatch(pattern, q.get(k, '')) and q[k] != q['s']:
             event[k] = q[k]
     if q.get('outcome') in LEG_OUTCOMES:
         event['outcome'] = q['outcome']

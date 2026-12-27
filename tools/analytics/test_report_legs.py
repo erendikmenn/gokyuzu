@@ -73,13 +73,29 @@ class LegTests(unittest.TestCase):
                    dict(lv=2), dict(s=''), dict(leg=0), dict(leg='²'), dict(real='9' * 5000),
                    dict(sim=-1), dict(km='NaN'), dict(km='1.23'), dict(rate=3), dict(mp='else')]
         d = load([line(i, 'start', **kw) for i, kw in enumerate(invalid)] +
-                 ['broken', line('?', 'tick'), line(80, 'other'),
+                 ['broken', '9999-12-31\t23:59:59\t192.0.2.1\tChrome\t204\t/_e\tt=leg', line('?', 'tick'), line(80, 'other'),
                   line(81, 'end', src='AIR-GGB', dst='text!', mid='bad text', outcome='bad', ac='unknown',
                        name='secret', lat='12.34', lon='56.78', player='secret')])
         self.assertEqual(len(d.legs), 1)
         self.assertEqual(d.legs[0]['events'], {'end': 1})
         self.assertEqual(d.legs[0]['ac'], 'other')
         self.assertFalse({'src', 'dst', 'mid', 'outcome', 'player', 'name', 'lat', 'lon'} & d.legs[0].keys())
+
+    def test_tokens_are_bounded_and_never_echo_page_keys(self):
+        count = R.LEG_STEPS * 3
+        d = load([line(0, 'mission', src='START', dst='--', mid='private-page', step='private-page'),
+                  line(1, 'service', src='USER-1', dst='PIN', step='x' * 33)] +
+                 [line(i + 2, 'service', src='', dst='US-1234', step=f'stage{i}') for i in range(count)])
+        f = d.legs[0]
+        self.assertNotIn('src', f)
+        self.assertNotIn('mid', f)
+        self.assertEqual(f['dst'], 'US-1234')
+        self.assertEqual(f['mission'], {'*': 1})
+        self.assertLessEqual(len(f['service']), R.LEG_STEPS + 1)
+        self.assertEqual(sum(f['service'].values()), count + 1)
+        payload, state = R.feed_snapshot(d, NOW)
+        for obj in (payload, state):
+            self.assertNotIn('private-page', json.dumps(obj))
 
     def test_midnight_overlap_late_end_and_json_round_trip(self):
         lines = example()
