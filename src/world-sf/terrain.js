@@ -279,7 +279,10 @@ export async function createTerrain(ctx) {
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
   Object.assign(terrainMaterialState, await terrainSeason(ctx, q));
   const writeShelter = terrainMaterialState.alpine?.writeShelter;
-  const localSurvey = q.get('lagoon') === '1' && ctx.map?.id === 'tr' && terrainMaterialState.alpine?.atlas &&
+  const worldSurvey = ['1','local'].includes(q.get('worldSurface')) && terrainMaterialState.alpine?.atlas &&
+    !renderer.isWebGPURenderer && !handheld && ctx.daylight
+    ? await loadCode(() => import('./surface-overlay.js')) : null;
+  const localSurvey = (q.get('lagoon') === '1' || worldSurvey) && ctx.map?.id === 'tr' && terrainMaterialState.alpine?.atlas &&
     !renderer.isWebGPURenderer && !handheld && ctx.daylight
     ? await loadCode(() => import('./lagoon.js')) : null;
   let seaZ = NaN, seaX = 0;
@@ -371,6 +374,8 @@ export async function createTerrain(ctx) {
   emptyTex.needsUpdate = true;
 
   const object = new THREE.Group();
+  const surface = worldSurvey?.createOverlay(renderer, shared);
+  if (surface) terrainMaterialState.alpine.worldSurvey = surface;
   const lagoon = localSurvey?.createLagoon(shared);
   if (lagoon) terrainMaterialState.alpine.lagoon = lagoon;
   object.name = 'sf-terrain';
@@ -1015,6 +1020,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
     if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
+    if (surface && !omni) surface.update(cam.position,dt);
     if (lagoon && !omni) lagoon.update(cam.position, dt);
     shared.uTime.value += dt;
     if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
@@ -1194,6 +1200,7 @@ export async function createTerrain(ctx) {
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
+      surface?.dispose();
       lagoon?.dispose();
       for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
       if (batch) batch.dispose();

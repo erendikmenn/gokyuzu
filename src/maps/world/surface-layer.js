@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { planTiles, streamTiles } from './surface-stream.js';
 
 // The optional local preview serves only this fixed path. Source builds use same-origin tiles.
-export const surfaceURL = name => (location.protocol === 'file:' ? 'http://127.0.0.1:5860' : '') + '/surface/' + name;
+const endpoint = () => {
+  const local = ['localhost','127.0.0.1'].includes(location.hostname);
+  return location.protocol === 'file:' || local && new URLSearchParams(location.search).get('worldSurface') === 'local'
+    ? 'http://127.0.0.1:5860' : '';
+};
+export const surfaceURL = name => endpoint() + '/surface/' + name;
 export const surfaceShader = `
 uniform highp sampler2DArray uWorldImages;
 uniform vec3 uWorldCells[27];
@@ -39,7 +44,8 @@ vec3 terrainColor(vec3 base, vec2 uv, float distanceM) {
   vec3 c = withLevel(base,uv,0,1.);
   c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM));
   return withLevel(c,uv*20.,18,1.-smoothstep(3100.,5400.,distanceM));
-}`;
+}
+`;
 
 export function createSurfaceLayer(renderer, shared) {
   const maps = new THREE.DataArrayTexture(null,512,512,27);
