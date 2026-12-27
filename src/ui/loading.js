@@ -298,6 +298,7 @@ export function createLoadingScreen(container) {
       pct.textContent = '100%';
       clearInterval(tipTimer);
       window.removeEventListener('resize', layout);
+      root.inert = true;   // let the HUD receive taps even while the loader fades
       root.classList.add('gkl-out');
       setTimeout(() => root.remove(), 850);
     },
