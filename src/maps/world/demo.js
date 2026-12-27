@@ -3,8 +3,9 @@ import { fmtDec, fmtDist, fmtInt, KT } from '../../ui/util.js';
 import { loadCode } from '../../core/load-code.js';
 import { createJourney, SPEED_MPS } from './journey.js';
 import { createAirportSource } from './airports.js';
-import { createCellStream } from './cells.js';
+import { cellAt, createCellStream } from './cells.js';
 import { chartCell, createChart } from './chart.js';
+import { openRouteSave } from './route-save.js';
 
 const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
@@ -85,11 +86,53 @@ export async function start() {
   if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
+  const presets = new Map(Object.entries(CROSSINGS));
+  for (const { value } of routes.options) {
+    if (!presets.has(value)) presets.set(value, value.split('-').map(id => airports.get(id)));
+  }
+  const store = openRouteSave(presets);
+  const save = byId('save'), resume = byId('resume'), status = byId('save-status');
+  const catalogOption = new Option('', 'catalog');
+  let flightId, unsaved = false, elapsed = 0;
 
-  function reset() {
-    const id = routes.value, [from, to] = id.split('-');
+  function label(id, [a, b]) {
+    return a.id ? a.id + ' → ' + b.id : surveys[id]?.[0] ?? (id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU');
+  }
+  function saveStatus(message = '') {
+    const pending = store.pending;
+    const warning = {
+      invalid: 'Rota kaydı okunamadı.',
+      storage: 'Tarayıcı kayda izin vermedi. Depolama alanını kontrol edin.',
+      changed: 'Kayıt başka bir sekmede değişti. Sayfayı yenileyin.',
+    }[store.problem];
+    const offer = pending ? 'Kayıt · ' + label(pending.id, pending.fields) + ' · ' + fmtDist(pending.flight.remainingM) + ' kaldı' : '';
+    status.classList.toggle('warning', !!warning);
+    status.textContent = warning || offer || message || 'Bu tarayıcıda otomatik kayıt';
+    resume.hidden = !pending;
+    resume.disabled = store.problem === 'changed';
+    save.disabled = flight.arrived || store.problem === 'changed';
+    save.textContent = store.protected ? 'Üzerine kaydet' : 'Kaydet ve duraklat';
+  }
+  function checkpoint(explicit = false) {
+    elapsed = 0;
+    if (flight.arrived) {
+      store.finish();
+      unsaved = false;
+      saveStatus('Rota tamamlandı.');
+    } else if (explicit || (unsaved && !store.protected)) {
+      if (store.save(flightId, flight, source.fields, explicit)) unsaved = false;
+      saveStatus(explicit ? 'Bu tarayıcıya kaydedildi.' : 'Otomatik kaydedildi.');
+    }
+  }
+  function releaseControls() {
+    keys.clear();
+    held.clear();
+    last = 0;
+  }
+  function reset(saved) {
+    const id = routes.value;
     const next = id === 'catalog' ? catalog : airports;
-    const [a, b] = next.fields || CROSSINGS[id] || [airports.get(from), airports.get(to)];
+    const fields = next.fields || presets.get(id), [a, b] = fields;
     // Even the same cell can have different marks in the directory and the preset.
     if (next !== source) {
       stream.dispose();
@@ -99,24 +142,75 @@ export async function start() {
       if (runway) runway.hidden = source === airports;
       resize();
     }
-    flight = createJourney(a, b, surveys[id]?.[1]);
-    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : surveys[id]?.[0] ?? (id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU');
-    byId('start').textContent = a.id || 'Başlangıç';
+    flightId = id;
+    flight = saved ? saved.flight : createJourney(a, b, surveys[id]?.[1]);
+    byId('leg').textContent = label(id, fields);
+    byId('start').textContent = saved?.direct ? 'Konum' : a.id || 'Başlangıç';
     byId('end').textContent = b.id || 'Hedef';
     chart.clearTrail();
-    paused = false;
-    last = 0;
+    releaseControls();
+    paused = !!saved;
+    if (saved) rate.value = '1';
+    unsaved = false;
+    elapsed = 0;
+    saveStatus(saved ? 'Kayıt açıldı · 1× · Uçmak için “Devam et”e basın.' : '');
     dirty = true;
   }
+  function restart() {
+    store.finish();
+    reset();
+  }
+  function switchRoute() {
+    if (store.owned) checkpoint();
+    store.leave();
+    reset();
+  }
+  function selectCatalog(route) {
+    catalog = route;
+    catalogOption.textContent = label('catalog', route.fields);
+    if (!catalogOption.parentNode) routes.add(catalogOption);
+    routes.value = catalogOption.value;
+    byId('catalog-info').textContent = route.summary;
+    if (wide) changeView();
+    zoom = 1;
+  }
+  save.onclick = () => {
+    releaseControls();
+    paused = true;
+    checkpoint(true);
+    save.blur();
+    dirty = true;
+  };
+  resume.onclick = () => {
+    const saved = store.resume();
+    if (!saved) return saveStatus();
+    if (saved.id === 'catalog') {
+      // A saved pair is sufficient for the chart, even without the optional local directory.
+      const fields = saved.fields.map(f => ({ ...f, codes: f.id, runways: [] }));
+      selectCatalog({ fields, inCell: id => fields.filter(f => cellAt(f) === id),
+        summary: 'Kayıtlı rota · Pist bilgileri için meydanları yeniden seçin.' });
+    } else {
+      if (!Array.from(routes.options).some(o => o.value === saved.id))
+        routes.add(new Option(label(saved.id, saved.fields), saved.id));
+      routes.value = saved.id;
+    }
+    reset(saved);
+    byId('pause').focus({ preventScroll: true });
+  };
   function toggle() {
-    if (flight.arrived) return reset();
+    if (flight.arrived) return restart();
     paused = !paused;
+    last = 0;
+    if (paused) checkpoint();
+    else saveStatus();
     dirty = true;
   }
   function direct() {
     if (flight.guided) return;
     flight.direct();
     byId('start').textContent = 'Konum';
+    unsaved = true;
+    checkpoint();
     dirty = true;
   }
   function resize() { if (active) terrain.resize(); else chart.resize(); dirty = true; }
@@ -152,7 +246,7 @@ export async function start() {
     }
   };
   if (params.get('catalog') === '1') {
-    const button = byId('catalog'), option = new Option('', 'catalog');
+    const button = byId('catalog');
     button.hidden = false;
     button.onclick = async () => {
       let picker;
@@ -180,19 +274,13 @@ export async function start() {
         resize();
       }
       if (!route) return;
-      catalog = route;
-      option.textContent = route.fields.map(f => f.id).join(' → ');
-      if (!option.parentNode) routes.add(option);
-      routes.value = option.value;
-      byId('catalog-info').textContent = route.summary;
-      if (wide) changeView();
-      zoom = 1;
-      reset();
+      selectCatalog(route);
+      switchRoute();
     };
   }
-  routes.onchange = () => { reset(); routes.blur(); };
+  routes.onchange = () => { switchRoute(); routes.blur(); };
   rate.onchange = () => rate.blur();
-  byId('restart').onclick = reset;
+  byId('restart').onclick = restart;
   byId('pause').onclick = toggle;
   byId('direct').onclick = direct;
   byId('overview').onclick = changeView;
@@ -203,8 +291,12 @@ export async function start() {
     flight.seek(flight.route.distanceM * (progress.valueAsNumber / 10000));
     chart.clearTrail();
     paused = true;
+    unsaved = true;
+    if (flight.arrived) checkpoint();
+    else saveStatus();
     dirty = true;
   };
+  progress.onchange = () => checkpoint();
   progress.onpointerup = () => progress.blur();
   const buttons = document.querySelectorAll('[data-key]');
   for (const btn of buttons) {
@@ -214,20 +306,34 @@ export async function start() {
   const down = key => keys.has(key) || held.has(key);
   window.addEventListener('keydown', e => {
     // Disabling a search button while loading can leave focus on the body inside a modal session.
-    if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, #runway')) return;
+    if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, #runway, #save, #resume')) return;
     if (e.target === progress && e.code.startsWith('Arrow')) return;
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }
     else if (e.code === 'KeyG') direct();
     else if (e.code === 'KeyV') { if (!e.repeat) changeView(); }
-    else if (e.code === 'KeyR') reset();
+    else if (e.code === 'KeyR') { if (!e.repeat) restart(); }
     else return;
     e.preventDefault();
   });
   window.addEventListener('keyup', e => keys.delete(e.code));
-  window.addEventListener('blur', () => { keys.clear(); held.clear(); last = 0; });
+  window.addEventListener('blur', releaseControls);
   window.addEventListener('resize', resize);
-  window.addEventListener('pagehide', e => { if (!e.persisted) { stream.dispose(); controller?.abort(); terrain?.dispose(); } });
+  document.addEventListener('visibilitychange', () => {
+    releaseControls();
+    if (document.hidden) checkpoint();
+  });
+  window.addEventListener('pagehide', e => {
+    releaseControls();
+    checkpoint();
+    if (!e.persisted) { stream.dispose(); controller?.abort(); terrain?.dispose(); }
+  });
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    releaseControls();
+    paused = dirty = true;
+    rate.value = '1';
+  });
 
   function report() {
     const { point: p, pose, rebases, guided, arrived } = flight, pos = pose.position;
@@ -261,10 +367,13 @@ export async function start() {
   function frame(now) {
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
     last = now;
-    const moving = !paused && !flight.arrived;
+    const moving = !document.hidden && !paused && !flight.arrived;
     if (moving) {
       const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
       flight.step(dt * Number(rate.value), turn * 55 * dt, climb * 12);
+      if (dt > 0) unsaved = true;
+      elapsed += dt;
+      if (flight.arrived || elapsed >= 15) checkpoint();
     }
     if (moving || dirty) stream.update(flight.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }

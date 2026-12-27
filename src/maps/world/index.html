@@ -56,6 +56,12 @@
     #catalog { color: var(--gk-teal) }
     #runway { color: var(--gk-teal); margin-top: 10px; width: 100% }
     #catalog-info { width: 100%; color: #ffbf7e; line-height: 1.5; overflow-wrap: anywhere }
+    #checkpoint { order: 5; grid-column: 1/-1; width: 100%; display: flex; gap: 8px; align-items: center;
+      flex-wrap: wrap; border-top: 1px solid var(--gk-line); padding-top: 10px }
+    #save-status { margin-right: auto; line-height: 1.5; overflow-wrap: anywhere }
+    #save-status.warning { color: #ffbf7e }
+    #resume { background: #a4eee1; color: #0a2528 }
+    #leg, #start, #end { overflow-wrap: anywhere }
     @media(max-width: 850px) {
       main:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 10px; grid-template-rows: auto auto auto auto }
       section { min-height: 370px; height: 54vh; height: 54dvh }
@@ -72,6 +78,8 @@
       #catalog { order: 3; max-width: 120px }
       #catalog:not([hidden]) ~ #rate { padding-inline: 6px }
       #catalog-info { order: 4; grid-column: 1/-1 }
+      #save-status { width: 100% }
+      #checkpoint button { flex: 1 0 auto; padding-inline: 8px }
       aside { display: flex; padding: 16px }
       :is(#surface,#clouds)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
@@ -107,6 +115,11 @@
       </select>
       <button id="pause" title="Boşluk">Duraklat</button>
       <small id="catalog-info" hidden></small>
+      <div id="checkpoint">
+        <small id="save-status" role="status"></small>
+        <button id="resume" hidden>Kaydı aç</button>
+        <button id="save">Kaydet ve duraklat</button>
+      </div>
     </header>
     <section aria-label="Uçuş yönünde yerel izdüşüm">
       <canvas aria-label="WGS84 hücreleri, uçuş izi ve hedef doğrultusu"></canvas>

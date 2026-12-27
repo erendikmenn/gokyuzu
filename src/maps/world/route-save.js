@@ -1,11 +1,12 @@
 // A single browser-local WORLD route. Never serialize the directory, a Three.js frame or a clock.
 import { createJourney } from './journey.js';
-import { distanceM, validPoint } from '../world-airports/geo.js';
+import { greatCircle } from './geo.js';
 
 export const ROUTE_KEY = 'gokyuzu.world-route';
 const MAX_LENGTH = 1024;
 const fix = ({ id, lat, lon }) => ({ id, lat, lon });
-const validFix = f => validPoint(f) && typeof f.id === 'string' && f.id.length <= 16 &&
+const validFix = f => Number.isFinite(f?.lat) && Math.abs(f.lat) <= 90 && Number.isFinite(f.lon) &&
+  Math.abs(f.lon) <= 180 && typeof f.id === 'string' && f.id.length <= 16 &&
   /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(f.id);
 
 function decode(raw, presets) {
@@ -17,7 +18,7 @@ function decode(raw, presets) {
     if (s.id === 'catalog') {
       if (!Array.isArray(s.fields) || s.fields.length !== 2 || !s.fields.every(validFix)) return null;
       fields = s.fields.map(fix);
-      if (fields[0].id === fields[1].id || distanceM(...fields) < 1) return null;
+      if (fields[0].id === fields[1].id || greatCircle(...fields).distanceM < 1) return null;
     } else {
       fields = presets.get(s.id);
       if (!fields || s.fields !== undefined) return null;
