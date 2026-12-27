@@ -1,6 +1,7 @@
 // Standalone flat test strip. No game boot, map, network services or registry mutation.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadCode } from '../../core/load-code.js';
 import { createAssetLoader } from '../../core/assets.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
 import { createInput } from '../../flight/input.js';
@@ -115,7 +116,7 @@ async function start() {
   const wasm = q.get('fdm') === 'wasm';
   let factory = createFixedWingModel;
   if (wasm) {
-    const { loadWasmFactories, fetchBytes } = await import('../../flight/wasm-load.js');
+    const { loadWasmFactories, fetchBytes } = await loadCode(() => import('../../flight/wasm-load.js'));
     factory = (await loadWasmFactories('/.cache/a350-wasm/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', fetchBytes)).fixedWing;
   }
   const flight = factory(spec, { contacts: rig.contacts });
@@ -124,7 +125,7 @@ async function start() {
   let loading;
   const displays = new Set();
   async function loadDeck() {
-    const [deck, { createDisplay }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), import('../../avionics/index.js')]);
+    const [deck, { createDisplay }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('../../avionics/index.js'))]);
     rig.attachCockpit(deck.scene);
     for (const [key, type] of Object.entries(model.displays)) {
       const mesh = rig.screens[key];
