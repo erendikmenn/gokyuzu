@@ -8,6 +8,7 @@
 // A building whose roof would lie under the ground of the high side is lifted first until the roof is 1 m clear of it: the
 // height of its node in the model and `lift` of the building in <icao>.json (the collision box, colliders.js) are one number.
 //   node tools/geo/airport-footings.mjs ltfm ltfj ltba ltac [--dry]     after the building file or the terrain was rebuilt
+//   node tools/geo/airport-footings.mjs ltfm ltfj ltba --plain         offline, without the optional Draco encoder
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -66,12 +67,12 @@ function skirtOf(gltf, node) {
   return Math.max(0, -Math.min(0, ...low));
 }
 
-export async function addFootings(root, icao, dryRun = false) {
+export async function addFootings(root, icao, dryRun = false, plain = false) {
   const id = icao.toLowerCase(), tr = !['ltfm', 'ltfj', 'ltba'].includes(id);
   const ground = tr ? (await import('../../tests/tr-data.mjs')).loadRegionalTerrain().fly
     : (await import('./airport_refine.mjs')).terrainSurface(resolve(root, 'assets/ist/terrain'));
   const done = [], lifts = new Map();
-  const stats = await addAirportDetail({ root, icao, layer: 'footings', dryRun }, ({ meta, gltf, add }) => {
+  const stats = await addAirportDetail({ root, icao, layer: 'footings', dryRun, plain }, ({ meta, gltf, add }) => {
     const [ox, oz] = meta.origin, roots = new Map(gltf.scenes[gltf.scene ?? 0].nodes.map(i => [(gltf.nodes[i].name || ''), gltf.nodes[i]]));
     for (const b of meta.buildings) {
       if (b.minh > 0) continue;   // (stands on columns)
@@ -96,7 +97,7 @@ export async function addFootings(root, icao, dryRun = false) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
   for (const icao of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
-    const s = await addFootings(root, icao, process.argv.includes('--dry'));
+    const s = await addFootings(root, icao, process.argv.includes('--dry'), process.argv.includes('--plain'));
     console.log(icao, `${s.done.length} buildings, ${s.triangles} triangles, ${s.before} -> ${s.after} bytes${s.changed ? '' : ' (was there)'}`);
     if (s.lifts.size) console.log('   lifted:', [...s.lifts].map(([k, v]) => `${k} ${v} m`).join(', '));
     for (const d of s.done.sort((a, b) => a[3]-b[3]).slice(0, 6)) console.log('  ', d[0], d[1], d[2], 'faces, down to', d[3].toFixed(1), 'm');
