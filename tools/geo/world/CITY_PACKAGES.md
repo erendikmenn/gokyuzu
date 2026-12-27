@@ -1,0 +1,86 @@
+# Additional regional city and airport data
+
+The World worker already reads compressed OpenMapTiles vectors at zoom 14. This
+builder adds indexed ranges for locations that have no packaged vector page. It
+leaves every existing key intact and rejects tiles intersecting the original
+İstanbul or San Francisco bounds. Its output can be merged with terrain deltas.
+It writes no game files and performs no deployment.
+
+## Inputs and attribution
+
+* Use a local OpenMapTiles PMTiles v3 archive (gzip MVT) or a dated
+  [OpenFreeMap full planet export](https://github.com/hyperknot/openfreemap#full-planet-downloads).
+  The build reads byte ranges of the export. It never bulk-fetches the public
+  interactive tile API. The retrievable versions are listed in
+  [the archive index](https://btrfs.openfreemap.com/files.txt).
+* Credit [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/),
+  data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+  Keep the modified vector database under ODbL 1.0. For public distribution make the
+  database or its reproducible changes available under that licence. The aircraft
+  and other game assets are separate.
+* The optional global plan uses the local Turkish town catalogue, the current
+  [OurAirports](https://ourairports.com/data/) world-directory revision and the
+  public domain [Natural Earth populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/)
+  simple 1:10m ZIP. City names and positions prioritize downloads. They never
+  substitute generated shapes for a missing building or airfield.
+
+## Build
+
+From the project root, use an isolated Python environment. The game check uses
+the same Node packages as the World worker. Replace BASE with the active input index.
+
+```sh
+python3 -m pip install pmtiles==3.8.2 requests==2.34.2 pyshp==3.2.0
+D=.cache/world-city
+BASE=.cache/world-stage/map.json
+mkdir -p "$D"
+curl -fL https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places_simple.zip -o "$D/places.zip"
+python3 tools/geo/world/city_plan.py "$D/places.zip" .cache/world-airports "$D/plan.json" --pilot 610 1700
+python3 tools/geo/world/city_packages.py 20261220_080001_pt "$BASE" "$D/plan.json" "$D" --limit 285000000
+node tools/geo/world/check-city-packages.mjs "$BASE" "$D"
+python3 tools/geo/world/test_city_packages.py
+```
+
+Omit `--pilot` to generate the full priority list. The first pilot parameter keeps
+square neighbourhoods for that many locations. Up to the second threshold,
+remaining airfields contribute their centre tile. All domestic areas remain
+eligible even after that threshold. For specific areas supply your own ordered
+JSON list, for example
+
+```json
+[{"name":"Ankara","lat":39.925,"lon":32.849,"radius":2},
+ {"name":"KJFK","lat":40.639,"lon":-73.778,"radius":1}]
+```
+
+Radius 1 selects 3 × 3 tiles. Radius 2 selects 5 × 5. These are the same sizes
+as the compact and desktop windows. The planner wraps at the antimeridian and
+follows the worker's 84.95° latitude limit. For long approaches include extra
+positions along the approach. The plan is a list of centres, not a claim of
+complete metropolitan coverage.
+
+The byte limit covers selected payload ranges, including small gaps between
+coalesced neighbours. The compressed directory is cached separately (about
+98 MB for this version). The first pass through a source creates a versioned
+cache. The builder keeps three requests in flight by default, permits at most
+four, and stops on HTTP errors. Retry with the same inputs to reuse completed
+pages. Run with `--cached` for an offline rebuild of available pages. For a
+second pass, merge the first delta into BASE, select a fresh output directory,
+and set `--cache "$D"` to reuse the directory and vector cache.
+
+## Verification and scope
+
+Only the layers used by the day, night, city and airport builders are retained.
+The source geometry and IDs are preserved. The compiler writes immutable
+SHA-256-addressed blocks of at most 6 MiB, plus `pages.json` mapping each
+`osm/x-y` to its block, start byte and length. `coverage.json` records the base
+hash and per-site counts. Sites can share tiles, so count unique keys in the
+delta for total coverage. Empty tiles and pages without useful layers do not
+override a live fallback. Keep the source cache and audit files off the server.
+
+The Node check reads every range with the actual dense worker geometry builders,
+checks hashes, positions, indices, layout round trips and duplicate keys, and
+reports per-page counts in `geometry.csv` plus totals in `geometry.json`.
+The values describe clipped, budgeted game geometry before runway/landmark
+exclusions and any device-specific culling. A page containing taxiways is not
+a complete airport. A tile containing building coordinates is not a surveyed
+3D city. Flight rendering and transition timing are separate tests.
