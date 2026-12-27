@@ -1,4 +1,5 @@
 """A350 centre stack and side-by-side EFIS and OIS units."""
+from math import pi, sin
 import paint
 from mesh import SIDES, BLACK, GREY, STEEL
 from deck_kit import Panel, PANEL, BEZEL, KEY, TRIM, PAD, RUBBER
@@ -22,17 +23,25 @@ def instruments(m, dash):
         side.bezel(m, 'ois_'+role)
         # Sliding table below each main display and its release catch.
         panel.plate(d*.48, -.165, .005, .361, .056, .043, RUBBER)
-        panel.plate(d*.48, -.164, .018, .322, .033, .033, KEY)
-        panel.plate(d*.48, -.18, .049, .14, .026, .034, PANEL)
+        panel.plate(d*.48, -.164, .018, .322, .033, .033, KEY, .008)
+        panel.plate(d*.48, -.168, .021, .167, .027, .008, BLACK, .012)
+        panel.plate(d*.48, -.18, .046, .14, .026, .034, BEZEL, .009, .004)
+        panel.label(d*.48, -.18, .047, 'PULL', .007)
+        for i in (-1, 1):
+            panel.screw(d*.48+i*.148, -.164, .019)
+            for j in range(5):
+                panel.line(d*.48+i*(.031+j*.006), -.18, .047, .0025, .014, KEY)
         panel.plate(d*.239, 0, .003, .086, .252, .008, PANEL)
         for y in (-.117, .117):
             for i in (-1, 1):
                 panel.screw(d*.239+i*.034, y, .003)
         lower.plate(d*.246, -.06, .003, .094, .115, .008, PANEL)
         for i in (-1, 1):
-            lower.plate(d*.246+i*.018, -.032, .009, .024, .023, .009, BEZEL)
+            lower.button(d*.246+i*.018, -.032, .003, '+' if i < 0 else '-', .024, .023, color=BEZEL)
             lower.screw(d*.246+i*.036, -.108, .004)
-    panel.plate(.224, -.05, .009, .024, .121, .009, BLACK)
+    panel.moulding(.224, -.05, .024, .121, .006, [
+        (.003, -.006, RUBBER), (.009, -.005, KEY), (.011, -.003, TRIM),
+        (.011, 0, BEZEL), (.004, .003, BLACK)], 2, True)
     pivot = panel.pt(.224, -.05, .01)
     gear = m.part('gear_handle', pivot, m.skin, 'satin')
     gear.tube(pivot, pivot+(panel.n*.044), .009, STEEL)
@@ -41,17 +50,37 @@ def instruments(m, dash):
         gear.tube(tip-panel.u*span, tip+panel.u*span, r, c, 20)
 
 
+def cowl(dash, d):
+    # Top vents follow the aft slope. The ribs sit below the sightline over the brow.
+    p = Panel(dash, (d*.356, 6.746, 3.783), pi/2+.129)
+    p.moulding(0, 0, .282, .089, .014, [
+        (0, -.009, RUBBER), (.006, -.007, KEY), (.008, -.004, PAD),
+        (.007, -.001, BEZEL), (.003, 0, BLACK)], 3, True)
+    for i in range(-4, 5):
+        p.line(0, .009*i, .005, .257, .003, KEY)
+    for i in range(-5, 6):
+        p.line(.023*i, 0, .006, .002, .081, PAD)
+    for i in (-1, 1):
+        p.screw(.135*i, 0, .004)
+    # Stitched break between the central pad and each outboard return.
+    dash.line([(d*.556, y, z) for y, z in [
+        (6.73, 4.001), (6.746, 4.007), (6.758, 4.001), (6.764, 3.988),
+        (6.761, 3.895), (6.727, 3.641)]], .0023, RUBBER)
+
+
 def glareshield(m, dash):
     # Follow the step down to the OIS wings with a continuous rolled edge.
-    sections = [(0, 0), (.45, 0), (.558, 0), (.582, .004), (.602, .014),
+    sections = [(0, 0), (.115, 0), (.229, 0), (.345, 0), (.45, 0), (.558, 0), (.582, .004), (.602, .014),
                 (.632, .043), (.65, .052), (.675, .055), (.928, .055), (1.18, .055)]
     contours = []
     for x, drop in [(-x, h) for x, h in sections[:0:-1]]+sections:
         z = 3.981+.22*max(abs(x)-.67, 0)
         y = 6.762-drop
+        # Small compressions along the welt, fading out before the flat top.
+        pinch = .0014*sin(x*43)
         contours.append([(x, a, b) for a, b in [
             (6.595, z-.15), (6.604, z-.009), (6.615, z), (y-.035, z),
-            (y-.034, z+.015), (y-.028, z+.024), (y-.015, z+.025), (y-.005, z+.019),
+            (y-.034, z+.015), (y-.028+pinch, z+.024), (y-.015, z+.025+pinch), (y-.005, z+.019),
             (y, z+.006), (y-.003, z-.086), (y-.036, z-.34),
             (6.575, 2.76+.42*abs(x)), (6.52, 2.74+.42*abs(x))]])
     dash.patch(contours, PAD, True, True)
@@ -59,6 +88,8 @@ def glareshield(m, dash):
                                        '485059', '333a41', PAD, '30373e', BEZEL, BLACK]*len(contours)
     dash.line([row[5] for row in contours], .0016, '586069')
     dash.line([row[2] for row in contours], .003, RUBBER)
+    for d, _ in SIDES:
+        cowl(dash, d)
     # Autoflight panel. The four window centres match the AFS canvas.
     afs = Panel(dash, (0, 6.664, 3.986), .09)
     afs.plate(0, .005, 0, .456, .112, .021, PANEL, .008)
@@ -105,7 +136,10 @@ def glareshield(m, dash):
         wing.label(d*.057, .008, .001, 'LOUD SPKR', .006)
         wing.button(d*.149, 0, .001, 'ON')
         wing.line(d*.027, 0, .0009, .001, .051)
-        wing.label(-d*.105, 0, .001, 'A350-900   '+paint.REGISTRATION, .008)
+        wing.plate(-d*.099, 0, .002, .162, .033, .005, BEZEL, .004, .001, 1)
+        wing.label(-d*.099, 0, .003, 'A350-900   '+paint.REGISTRATION, .008)
+        for i in (-1, 1):
+            wing.screw(-d*.099+i*.075, 0, .002)
         for i in range(3):
             # Recessed wash lights tucked under the lip, between display bezels.
             x = d*(.095+.319*i)
