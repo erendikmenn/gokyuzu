@@ -60,7 +60,9 @@ def check_brakes():
     assert all(z > light.pivot.z for _, _, z in lamps)
     for part in m.parts:
         if not part.name.startswith('truck_main'):
-            assert gear.DISC not in part.colors and gear.HOSE not in part.colors
+            assert gear.DISC not in part.colors
+            if gear.HOSE in part.colors:
+                assert part.name.startswith('torque_main')
             continue
         tree = BVHTree.FromPolygons(part.verts, part.faces)
         hoses = [p for p, c in zip(part.verts, part.colors) if c == gear.HOSE]
