@@ -46,7 +46,8 @@ export async function createRunwayView(canvas, strip, signal) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(39, 1, .65, 11000);
   const sun = new THREE.DirectionalLight(0xffefd0, 2.65);
   const direction = new THREE.Vector3(-32, 58, 23), target = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  let rig;
+  const shadowPose = new THREE.Quaternion();
+  let rig, shadowAge = 0, reduced = light, slow = 0;
 
   function dispose() {
     const resources = new Set();
@@ -83,6 +84,7 @@ export async function createRunwayView(canvas, strip, signal) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = light ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     sun.castShadow = true;
+    sun.shadow.autoUpdate = false;
     sun.shadow.mapSize.setScalar(light ? 512 : 1024);
     Object.assign(sun.shadow.camera, { left: -26, right: 26, bottom: -26, top: 26, near: 1, far: 150 });
     sun.shadow.camera.updateProjectionMatrix();
@@ -102,11 +104,15 @@ export async function createRunwayView(canvas, strip, signal) {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    const scale = light ? Math.min(1, 720 / w, 480 / h) : Math.min(devicePixelRatio, 1.5, 1600 / w, 900 / h);
+    const scale = reduced ? Math.min(1, 720 / w, 480 / h) : Math.min(devicePixelRatio, 1.5, 1600 / w, 900 / h);
     renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
   }
 
   function draw(flight, dt, gearView) {
+    if (!reduced) {
+      slow = dt >= .05 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow >= 8) { reduced = true; resize(); }
+    }
     const { position, quaternion, heading } = flight;
     const visual = flight.getVisualState();
     rig.object.position.copy(position);
@@ -114,6 +120,18 @@ export async function createRunwayView(canvas, strip, signal) {
     rig.update(dt, visual);
     sun.target.position.copy(position);
     sun.position.copy(direction).add(position);
+    // Only the aircraft casts. The light follows it in translation, so refresh
+    // depth on attitude changes and periodically for the flaps and struts.
+    shadowAge += dt;
+    if (!sun.shadow.map || shadowAge >= .4 || Math.abs(shadowPose.dot(quaternion)) < .999996) {
+      sun.shadow.needsUpdate = true;
+      shadowPose.copy(quaternion);
+      shadowAge = 0;
+    } else {
+      sun.updateMatrixWorld();
+      sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+    }
     if (gearView) {
       camera.position.set(-13, -2.65, 7);
       target.set(-3, -2.5, 1);

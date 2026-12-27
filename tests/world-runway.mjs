@@ -1,8 +1,9 @@
-// node tools/serve.mjs 5825 --loopback, then node tests/world-runway.mjs
+// node tools/serve.mjs 5825 --loopback, then node tests/world-runway.mjs [--full]
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
+const full = process.argv.includes('--full');
 const base = 'http://127.0.0.1:5825';
 const chart = base + '/src/maps/world/?map=world&experimental=1&catalog=1&telemetry=0';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
@@ -92,11 +93,11 @@ try {
   await page.locator('#trial article').first().getByText('Kalkış', { exact: true }).click();
   await wait('#trial-title', 'LTFM 17R · Kalkış · A320neo · JS');
   await wait('.callout', 'Temas 3/3');
-  await page.waitForFunction(() => window.frames3D.length >= 34);
-  const frames = await page.evaluate(() => window.frames3D.slice(4, 34));
+  await page.waitForFunction(() => window.frames3D.length >= 48);
+  const frames = await page.evaluate(() => window.frames3D.slice(18, 48));
   const calls = frames.map(f => f.calls), ms = frames.map(f => f.ms).sort((a, b) => a - b);
-  assert.ok(Math.min(...calls) > 3 && Math.max(...calls) < 500);
-  console.log('JS  30 frames, draws', Math.min(...calls), Math.max(...calls), 'RAF ms p50/p95', ms[14].toFixed(2), ms[28].toFixed(2));
+  assert.ok(Math.min(...calls) > 3 && Math.max(...calls) < 280 && Math.min(...calls) < 180);
+  console.log('JS  30 frames, draws min/mean/max', Math.min(...calls), (calls.reduce((a, b) => a + b) / calls.length).toFixed(1), Math.max(...calls), 'RAF ms p50/p95', ms[14].toFixed(2), ms[28].toFixed(2));
   console.log('WebGL', await page.locator('#trial canvas').evaluate(c => {
     const gl = c.getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info');
     return [c.width, c.height, ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)];
@@ -118,18 +119,22 @@ try {
   assert.ok(requests.some(p => p.endsWith('/a320neo.glb')));
   await page.evaluate(() => { window.fast = true; });
   await action('Tam gaz').click();
-  await page.locator('.callout').filter({ hasText: 'Burnu kaldır' }).waitFor({ timeout: 35000 });
-  await page.keyboard.down('s');
-  await wait('.callout', 'Tırmanış');
-  await page.keyboard.up('s');
-  await wait('.callout', 'Kalkış tamamlandı');
-  await wait('.callout', 'Temas 0/3');
+  await page.waitForFunction(() => Number(document.querySelector('.instruments b').textContent) > 5);
+  if (full) {
+    await page.locator('.callout').filter({ hasText: 'Burnu kaldır' }).waitFor({ timeout: 35000 });
+    await page.keyboard.down('s');
+    await wait('.callout', 'Tırmanış');
+    await page.keyboard.up('s');
+    await wait('.callout', 'Kalkış tamamlandı');
+    await wait('.callout', 'Temas 0/3');
+    console.log('PASS  JS lift-off');
+  }
   await action('Haritaya dön').click();
   await sameMap();
   assert.equal(await page.textContent('#leg'), 'LTFM → KJFK');
   await page.selectOption('#route', 'LTFM-KJFK');
   assert.ok(await page.isHidden('#runway'));
-  console.log('PASS  JS rig, full power and brakes, pause, camera, reset, lift-off and chart restore');
+  console.log('PASS  JS rig, full power and brakes, pause, camera, reset, takeoff roll and chart restore');
 
   await page.goto(chart + '&runway=1&fdm=wasm');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -148,19 +153,22 @@ try {
   await wait('.callout', 'Elle');
   await page.keyboard.press('r');
   await wait('.callout', 'Otopilot LOC G/S');
-  await page.evaluate(() => { window.fast = true; });
-  await page.locator('.callout').filter({ hasText: 'Pistte yavaşla' }).waitFor({ timeout: 40000 });
-  await wait('.callout', /Fren %[1-9].*Temas 3\/3/);
-  await page.locator('.callout').filter({ hasText: 'İniş tamamlandı' }).waitFor({ timeout: 30000 });
-  await wait('.callout', 'Temas 3/3');
-  assert.equal(await page.locator('.instruments b').first().textContent(), '0');
+  if (full) {
+    await page.evaluate(() => { window.fast = true; });
+    await page.locator('.callout').filter({ hasText: 'Pistte yavaşla' }).waitFor({ timeout: 40000 });
+    await wait('.callout', /Fren %[1-9].*Temas 3\/3/);
+    await page.locator('.callout').filter({ hasText: 'İniş tamamlandı' }).waitFor({ timeout: 30000 });
+    await wait('.callout', 'Temas 3/3');
+    assert.equal(await page.locator('.instruments b').first().textContent(), '0');
+    console.log('PASS  WASM touchdown, brakes and full stop');
+  }
   await action('Yeniden dene').click();
   await wait('.callout', 'Temas 0/3');
   await page.keyboard.press('Escape');
   await sameMap();
   assert.equal(await page.textContent('#leg'), 'RJTT → YSSY');
   assert.deepEqual(errors, []);
-  console.log('PASS  WASM final, manual/AP, touchdown, brakes, full stop, retry, Escape and no offsite requests');
+  console.log('PASS  WASM final, manual/AP, retry, Escape and no offsite requests');
 } finally {
   await browser.close();
 }
