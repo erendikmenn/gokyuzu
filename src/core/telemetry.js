@@ -5,7 +5,7 @@
 // gameplay events (takeoff, landing sink rate, crash cause, tutorial step times) through trackEvent().
 // Returning players are counted without any identifier: this browser keeps only its first-visit day, its last visit day
 // and a count of visit days (localStorage `gokyuzu.visits`), and `open` carries coarse buckets of them (d0, vn, vd, vo).
-// Off on localhost (unless ?telemetry=1), with ?telemetry=0, and when the browser sends Do Not Track / Global Privacy
+// Off on file: URLs, on localhost (unless ?telemetry=1), with ?telemetry=0, and when the browser sends Do Not Track / Global Privacy
 // Control (then nothing is sent and the visit record is neither read nor written; a ?telemetry=1 link does not override
 // the browser's choice).
 import { detectDevice, deviceLabel, gpuLabel, rendererString } from './gpu-device.js';
@@ -15,7 +15,8 @@ const hasDom = typeof location !== 'undefined' && typeof navigator !== 'undefine
 const params = new URLSearchParams(hasDom ? location.search : '');
 const local = hasDom && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const optedOut = hasDom && (navigator.doNotTrack === '1' || (typeof window !== 'undefined' && window.doNotTrack === '1') || navigator.globalPrivacyControl === true);
-const enabled = hasDom && !optedOut && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
+const enabled = hasDom && location.protocol !== 'file:' && !optedOut
+  && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
 /** The statistics are on for this page (the performance probe, src/core/perf-telemetry.js, exists only then). */
 export const telemetryEnabled = () => enabled;
 
