@@ -220,6 +220,7 @@ async function start() {
       const v = flight.getVisualState();
       v.doors = Number(doors);
       v.gForce = flight.gForce;
+      if (inside) v.parkingBrake = flight.parkingBrake;
       rig.update(dt, v);
     }
     const p = flight.position;

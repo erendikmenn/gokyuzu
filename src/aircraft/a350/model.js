@@ -119,7 +119,7 @@ export function createRig(scene) {
     if (cockpit) return;
     cockpit = deck;
     object.add(deck);
-    const levers = ['throttle_L', 'throttle_R', 'stick_L', 'stick_R', 'lever_L', 'lever_R', 'gear_handle']
+    const levers = ['throttle_L', 'throttle_R', 'stick_L', 'stick_R', 'lever_L', 'lever_R', 'gear_handle', 'park_brake']
       .map((name) => deck.getObjectByName(name));
     for (const name in model.displays) {
       const mesh = screens[name] = deck.getObjectByName(name);
@@ -137,6 +137,7 @@ export function createRig(scene) {
       levers[4].rotation.x = -.75 + (v.speedbrake || 0) * 1.45;
       levers[5].rotation.x = -.75 + (v.flaps || 0) * 1.45;
       levers[6].rotation.x = ((v.gear ?? 1) - .5) * 1.25;
+      levers[7].rotation.y = v.parkingBrake ? 0 : Math.PI / 2;
     };
     setView(inside ? 'cockpit' : 'exterior');
   }

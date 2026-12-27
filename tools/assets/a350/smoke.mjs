@@ -109,6 +109,14 @@ try {
       await page.waitForFunction(() => __a350.flight.autopilot.mode.includes('G/S') && __a350.flight.gear === 1);
       await page.keyboard.press('r');
       await page.waitForFunction(() => __a350.flight.onGround && __a350.flight.parkingBrake);
+      await page.keyboard.press('t');
+      await page.waitForFunction(() => __a350.rig.object.getObjectByName('park_brake').rotation.y === 0);
+      await page.keyboard.press('0');
+      await page.waitForFunction(() => {
+        const part = (name) => __a350.rig.object.getObjectByName(name);
+        return part('park_brake').rotation.y > 1 && part('throttle_L').rotation.x < -.5
+          && part('throttle_R').rotation.x < -.5;
+      });
     }
     assert.deepEqual(errors, []);
     console.log('PASS Chrome', variant, 'decoded XYZ', xyz.map((n) => n.toFixed(3)).join(' × '));
