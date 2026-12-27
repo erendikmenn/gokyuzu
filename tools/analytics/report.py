@@ -1635,6 +1635,8 @@ def flight_legs(pages):
 # plus a catch-all. Limit the history merge too so new world routes cannot grow the snapshot.
 LEG_GROUPS = 128
 LEG_SHOWN = 20
+FEED_TABLE_LIMIT = 50
+FEED_BYTE_LIMIT = 2_000_000 - 512  # reserve room for the handler's late stale card under MAX_BODY
 
 
 def leg_group(groups, key, counts, limit=LEG_GROUPS):
@@ -3289,7 +3291,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     for day in days:
         feat_merge(F, R[day]['c'].get('feat', {}))
     tables += feat_tables(F)
-    tables += leg_tables((day.isoformat(), R[day]['c'].get('legs')) for day in reversed(days))
+    before_hourly = len(tables)
     if hourly is not None:
         tables.append({'id': 'hourly', 'title': 'Son 48 saat', 'tab': HOURLY_TAB,
                        'note': 'Türkiye saati, en yeni üstte (bu saat sürüyor); oyuncu = uçuş sinyali ya da uçak modeli indiren; kayıtlar ~1 saat gecikebilir.',
@@ -3301,6 +3303,17 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     if stale:
         mark_stale(payload, f"En yeni kayıt {last_at.astimezone(IST):%d.%m %H:%M}: erişim kayıtları gelmiyor olabilir."
                    if last_at else 'Okunan erişim kaydı yok.')
+    # Keep the legacy tables intact, including the final hourly table. If the existing
+    # snapshot is nearly full, admit the summary first, then as many breakdowns as fit.
+    extra = leg_tables((day.isoformat(), R[day]['c'].get('legs')) for day in reversed(days))
+    if extra:
+        size = len(dump_payload(payload).encode())
+        for table in extra:
+            size += 1 + len(dump_payload(table).encode())  # comma and compact JSON
+            if len(tables) >= FEED_TABLE_LIMIT or size >= FEED_BYTE_LIMIT:
+                break
+            tables.insert(before_hourly, table)
+            before_hourly += 1
     return payload
 
 

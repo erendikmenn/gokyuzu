@@ -162,6 +162,17 @@ class LegTests(unittest.TestCase):
         self.assertEqual(t['leg_summary'][0][:3], [n, n, n])
         self.assertLess(len(json.dumps(t)), 16000)
 
+    def test_new_tables_respect_remaining_snapshot_budget(self):
+        full, state = R.feed_snapshot(load(example()), NOW)
+        old = [t for t in full['tables'] if not t['id'].startswith('leg_')]
+        summary = next(t for t in full['tables'] if t['id'] == 'leg_summary')
+        limit = len(R.dump_payload(dict(full, tables=old + [summary])).encode()) + 1
+        for field, value in [('FEED_BYTE_LIMIT', limit), ('FEED_TABLE_LIMIT', len(old) + 1)]:
+            with patch.object(R, field, value):
+                p = R.build_payload(state['days'], NOW, old[-1]['rows'], START + dt.timedelta(seconds=90))
+                self.assertEqual(p['tables'], old[:-1] + [summary, old[-1]])
+                self.assertLess(len(R.dump_payload(p).encode()), limit)
+
     def test_opt_in_local_export_only(self):
         class Clock(dt.datetime):
             @classmethod
