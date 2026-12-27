@@ -364,6 +364,8 @@ def build(m):
     # Belly canoe and APU exhaust.
     m.skin.patch([[(r*sin(a), y+v*cos(a), z) for a in angles(20 if m.lod else 56)]
                   for z, r, y, v in BELLY], GREY, True)
+    if paint.THY and not m.lod:
+        paint.belly(m, BELLY)
     m.skin.tube((0, 7.09, 65.22), (0, 7.09, 65.51), .39, STEEL, 24, .32)
     m.skin.tube((0, 7.09, 65.51), (0, 7.09, 65.52), .286, BLACK, 24)
     if not m.lod:

@@ -1,8 +1,8 @@
 """Local A350 paint selection and planar outlines in metres. No image files."""
-from math import acos, cos, sin, pi
+from math import acos, cos, sin, pi, sqrt
 from os import getenv
 import brand
-from mesh import WHITE, interp, steps
+from mesh import G, WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
 REGISTRATION = 'TC-LGA' if THY else 'TC-IRF'
@@ -299,3 +299,43 @@ def fuselage(m, d, side, panels):
         lettering(m.skin, at, 'STAR ALLIANCE', -d*5.24, 5.61, .74, .062, False, MARK)
         lettering(m.skin, at, 'AIRBUS A350-900', -d*52.17, 5.08, 2.28, .163, False, MARK)
         lettering(m.skin, at, REGISTRATION, -d*56.55, 7.04, 1.54, .265, False, MARK)
+
+
+def belly(m, stations):
+    """The underside reads from aft to forward, ending at the roundel."""
+    # Match the fairing's straight loft between ribs. A spline here would
+    # put letters through the actual panels at the front and rear slopes.
+    def underside(x, z, lift):
+        for (a, r, y, v), (b, rr, yy, vv) in zip(stations, stations[1:]):
+            if a <= z <= b:
+                t = (z-a)/(b-a)
+                radius = r+t*(rr-r)
+                depth = (v+t*(vv-v))*sqrt(1-(x/radius)**2)
+                return x, y+t*(yy-y)-depth-lift, z
+        raise ValueError(z)
+
+    def at(s, h):
+        # The closed gear covers sit 23 mm proud of the continuous belly.
+        # Taper back to skin height beyond the two ends of the bay.
+        distance = abs(-s-(G.nose+G.wheelbase))
+        cover = max(0, min(1, (2.55-distance)/.55))
+        return underside(h, -s, .012+.023*cover)
+    lettering(m.skin, at, 'TURKISH', -38.04, -.54, 6.74, 1.08, False, MARK)
+    lettering(m.skin, at, 'AIRLINES', -30.76, -.54, 6.95, 1.08, False, MARK)
+
+    center, radius = 24.98, 1.84
+    # The red field stops within the white rim. Subdivide long chords
+    # across the changes of fairing slope, including the white bird.
+    def band(row, nxt, lift, color):
+        n = 1+int(max(b-a for _, a, b in (row, nxt))/.42)
+        def edge(x, a, b):
+            return [underside(x, z, lift) for z in steps(a, b, n)]
+        low, high = edge(*row), edge(*nxt)
+        for i in range(n):
+            fill(m.skin, low[i:i+2], high[i:i+2], color)
+    disk = [(radius*.97*sin(t), center-radius*.97*cos(t), center+radius*.97*cos(t))
+            for t in steps(-pi/2, pi/2, 32)]
+    for row, nxt in zip(disk, disk[1:]):
+        band(row, nxt, .01, RED)
+    for row, nxt in roundel(center, 0, radius, False):
+        band(row, nxt, .022, WHITE)

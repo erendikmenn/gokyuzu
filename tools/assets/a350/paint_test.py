@@ -8,12 +8,15 @@ sys.dont_write_bytecode = True
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mesh import INK, WHITE, Model, SIDES
+import gear
 import hull
 import paint
 
 
 def check_visibility(m):
     # Include the actual skin, glazing and moving panels in the ray tests.
+    if not m.lod:
+        gear.build(m)
     vertices, faces, colors = [], [], []
     for part in m.parts:
         base = len(vertices)
@@ -22,6 +25,18 @@ def check_visibility(m):
             faces.append(tuple(base+i for i in face))
             colors.append(part.colors[face[0]])
     tree = BVHTree.FromPolygons(vertices, faces)
+    if not m.lod:
+        # Check the middle of each underside stroke against the full
+        # closed gear covers, not just the nominal belly loft.
+        count = 0
+        for face, color in zip(faces, colors):
+            if color != paint.MARK or vertices[face[0]][1] > 3:
+                continue
+            x, y, z = sum((Vector(vertices[i]) for i in face), Vector())/len(face)
+            _, _, index, _ = tree.ray_cast((x, 0, z), (0, 1, 0))
+            assert index is not None and colors[index] == color, (x, y, z)
+            count += 1
+        assert count > 100
     for d, _ in SIDES:
         def visible(z, y):
             _, _, index, _ = tree.ray_cast((d*5, y, z), (-d, 0, 0))
