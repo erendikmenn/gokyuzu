@@ -171,6 +171,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     pending = null;
     if (!p || !flightRef || flightRef.crashed) return;
     const c = score(p.td, p.bounces);
+    if (!flightRef.onGround) c.touchAndGo = true;
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
     c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
     show(c, p.assisted, collect(c, p.td));
@@ -349,7 +350,12 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       if (!p || !f) return;
       if (f.crashed || f.ditched) { pending = null; return; }
       if (p.final) {
-        if (!f.onGround) { pending = null; return; }
+        if (!f.onGround) {   // brief wheel unload: keep the same rating until a takeoff or a new contact is possible
+          p.slow = 0; p.airT += dt;
+          if (p.airT > 1) pending = null;
+          return;
+        }
+        p.airT = 0;
         const gs = f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z);
         p.slow = gs <= TAXI_SPEED ? p.slow + dt : 0;
         if (p.slow >= 1) {

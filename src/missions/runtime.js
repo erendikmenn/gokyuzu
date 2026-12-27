@@ -310,11 +310,15 @@ export function createMissionRuntime(plan, ctx) {
     ctx.landing.onResult((card, td) => {
       if (phase !== 'run') return;
       const o = objectives[cur];
-      // Only the final runway objective waits. A crash during braking must still be a crash, and a touch-and-go
-      // after the score card appeared must not freeze the aircraft on its next climb.
-      if (o && cur === objectives.length - 1 && (o.def.type === 'land' || o.def.type === 'ditch') && ctx.landing.rolling) {
-        ctx.landing.afterRollout(() => { if (phase === 'run' && objectives[cur] === o) o.onLanding(card, td); });
-      } else if (o) o.onLanding(card, td);
+      // Only the final runway objective waits. Keep flying after a touch-and-go, even before the score appeared.
+      if (o && cur === objectives.length - 1 && (o.def.type === 'land' || o.def.type === 'ditch')) {
+        if (card.onRunway && card.touchAndGo) return;
+        if (ctx.landing.rolling) {
+          ctx.landing.afterRollout(() => { if (phase === 'run' && objectives[cur] === o) o.onLanding(card, td); });
+          return;
+        }
+      }
+      if (o) o.onLanding(card, td);
       // a later objective may be the one this landing is for (e.g. landing before the hover is complete is ignored)
     });
   }

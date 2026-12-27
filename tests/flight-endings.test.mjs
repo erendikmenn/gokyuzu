@@ -136,6 +136,8 @@ assert.equal(landing.last.bounces, 1);
 assert.equal(landing.last.fpm, 394);
 landing.update(20, f);
 assert.ok(!landing.debug().visible && landing.rolling);
+f.onGround = false; landing.update(0.1, f); f.onGround = true;
+assert.ok(landing.rolling && scores === 2, 'brief wheel unload during braking preserves the rated rollout');
 f.groundSpeed = 2; landing.update(0.8, f);
 f.groundSpeed = 20; landing.update(1, f);
 f.groundSpeed = 2; landing.update(0.8, f);
