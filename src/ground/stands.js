@@ -36,6 +36,11 @@ export function createStandAllocator(meta) {
   const [ox, oz] = meta.origin, stands = meta.stands || [];
   const occupied = stands.filter((s) => s.occ && valid(s)).flatMap(parked);
   const held = new Map();
+  function available(box, own) {
+    if (occupied.some((p) => overlaps(p, box))) return false;
+    for (const [stop, other] of held) if (stop !== own && overlaps(other, box)) return false;
+    return true;
+  }
   return {
     reserve(spec, { from, clear, back = 0 } = {}) {
       const { span, length } = spec;
@@ -60,18 +65,29 @@ export function createStandAllocator(meta) {
           stop.offset = Math.ceil(stop.cab.aft + 1);
           Object.assign(stop, atStand(stop, -stop.offset));
         }
-        const rank = bridge ? 0 : s.cls === 'remote' ? 2 : 1;
-        options.push({ s, stop, rank, dist: from ? Math.hypot(stop.x - from.x, stop.z - from.z) : 0 });
+        // On a second call from the stop, keep the current stand even at a remote bay.
+        const centre = atStand(stop, -nose);
+        const dist = from ? Math.hypot(centre.x - from.x, centre.z - from.z) : 0;
+        const rank = from && dist < 5 ? -1 : bridge ? 0 : s.cls === 'remote' ? 2 : 1;
+        options.push({ s, stop, rank, dist });
       });
       options.sort((a, b) => a.rank - b.rank || a.dist - b.dist);
       for (const { s, stop } of options) {
         const box = footprint(s, length / 2 - nose, length / 2 + nose + back + (stop.offset || 0), span);
-        if (occupied.some((p) => overlaps(p, box)) || [...held.values()].some((p) => overlaps(p, box))) continue;
+        if (!available(box)) continue;
         if (clear && !clear(stop)) continue;
         held.set(stop, box);
         return stop;
       }
       return null;
+    },
+    // The parked fleet can be hidden by the current LOD. Recheck against metadata
+    // as well as the live scene, using the pilot's actual nose-wheel pose.
+    clearForTow(stop, spec, p, back) {
+      if (!held.has(stop) || !valid(p) || !Number.isFinite(back) || back < 0) return false;
+      const pose = { x: p.x - ox, z: p.z - oz, h: p.h };
+      const half = spec.length / 2;
+      return available(footprint(pose, half - stop.nose, half + stop.nose + back, spec.span), stop);
     },
     release(stop) { return held.delete(stop); },
   };

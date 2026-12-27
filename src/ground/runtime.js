@@ -56,11 +56,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (!id || (id !== f.spec.id && id !== f.spec.name)) return false;
     const apt = nearby(world, f);
     if (!apt || apt.meta.icao !== icao || !apt.ground || f.engines.some((e) => e.fire || e.failed)) return false;
-    const canTow = (p, back) => clearStrip(apt, world, f.spec, p, back);
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
-      (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && canTow(s, PUSH + 3) });
+      (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
     if (!stop) return false;
+    const canTow = (p, back) => stands.clearForTow(stop, f.spec, p, back) && clearStrip(apt, world, f.spec, p, back);
     const cab = cabPosition(apt.meta, stop);
     if (start) {
       // Explicit loopback development start only. A gate request never moves the aircraft.
