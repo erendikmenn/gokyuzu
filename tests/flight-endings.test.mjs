@@ -5,6 +5,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { setupPage, Ev } from './small-dom.mjs';
 import { createFixedWingModel } from './fdm.mjs';
 import { createInThreadHost } from '../src/sim/host.js';
+import { createLegMetrics } from '../src/core/leg-metrics.js';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { clamp, KT, FT, DEG } from '../src/missions/util.js';
 
@@ -17,13 +18,20 @@ const host = createInThreadHost({ world });
 const f = host.attach(createFixedWingModel(spec));
 const messages = [];
 let routes = 0, covered = false;
-const landing = createLandingCard({ getWorld: () => world, hud: { showMessage: (t) => messages.push(t) }, openRoute: () => routes++, canAct: () => !covered });
+const landing = createLandingCard({ getWorld: () => world, hud: { showMessage: (t) => messages.push(t) }, openRoute: () => routes++, canAct: () => !covered,
+  onArrival: choice => metrics.arrival(choice) });
 landing.attach(f, { id: 'a320neo', spec });
+const legs = [];
+const metrics = createLegMetrics({ state: { view: f, world, landing, simHost: host, navRoute: {}, def: { id: spec.id } },
+  map: { id: 'sf' }, send: (_, data) => legs.push(data) });
+landing.onResult(metrics.landing);
 const input = createInput();
 let resets = 0, scores = 0, menus = 0;
 function reset() {
+  metrics.restart();
   f.reset({ x: 3000, z: -4000, heading: 100 * DEG, altitude: 2500 * FT, speed: 210 * KT }, world, { gearDown: false, flapIndex: 0 });
   landing.reset();
+  metrics.start();
 }
 input.on('reset', () => { reset(); resets++; });
 landing.onResult(() => scores++);
@@ -42,9 +50,10 @@ function ditch() {
     stick.roll = clamp(-f.roll * 0.05, -1, 1);
     stick.throttle = 0;
     landing.update(dt, f);
+    metrics.frame(dt, dt, false);
   }
   assert.ok(f.ditched && !f.crashed && f.failures.active.has('engineAll'), f.crashReason);
-  for (let i = 0; i < 900; i++) { host.step(dt, stick); host.frame(); landing.update(dt, f); }
+  for (let i = 0; i < 900; i++) { host.step(dt, stick); host.frame(); landing.update(dt, f); metrics.frame(dt, dt, false); }
   assert.ok(landing.debug().visible, 'still floating after 15 seconds: the result disappeared');
   assert.equal(document.querySelectorAll('.gkls-card.on').length, 1);
   assert.match(document.body.textContent, /Kontrollü suya iniş/);
@@ -63,6 +72,8 @@ assert.equal(resets, 1);
 assert.ok(!f.ditched && !f.crashed && !f.failures.active.size && !landing.debug().visible);
 ditch();
 button('Ana menü').click();
+assert.deepEqual(legs.filter(e => e.st === 'end').map(e => [e.leg, e.outcome]), [[1, 'ditched'], [2, 'ditched']]);
+assert.ok(!legs.some(e => e.st === 'arrival'));
 assert.equal(menus, 1);
 reset();
 landing.setMissionMode(true);
@@ -85,6 +96,8 @@ world.isOnRunway = () => true;
 const dist = 6000;
 f.reset({ x: end.x - end.dx * dist, z: end.z - end.dz * dist, heading: end.course, altitude: end.elevation + (dist + 300) * Math.tan(3 * DEG) }, world);
 landing.reset();
+metrics.restart();
+metrics.start();
 const stick = { pitch: 0, roll: 0, yaw: 0, throttle: f.throttle, brake: 0 };
 let fastRoll = 0;
 for (let i = 0; i < 240 * 60 && !f.crashed && !landing.ending; i++) {
@@ -92,6 +105,8 @@ for (let i = 0; i < 240 * 60 && !f.crashed && !landing.ending; i++) {
   if (f.onGround) { stick.throttle = 0; stick.brake = 0.65; }
   host.step(1 / 60, stick); host.frame();
   landing.update(1 / 60, f);
+  metrics.frame(1 / 60, 1 / 60, false);
+  if (landing.rolling) assert.notEqual(legs.at(-1).st, 'end');
   if (f.onGround && f.groundSpeed > 10 * KT && scores) { fastRoll++; assert.ok(!landing.ending); }
 }
 assert.ok(!f.crashed && fastRoll > 60 && landing.ending, JSON.stringify([f.crashReason, fastRoll, f.groundSpeed, landing.debug()]));
@@ -103,6 +118,8 @@ assert.match(result.textContent, /Merkez çizgisi/);
 assert.match(result.textContent, /SFO 28R/);
 assert.ok(result.textContent.includes(`${landing.last.points}/100`));
 button('Devam et').click();
+assert.deepEqual(legs.filter(e => e.leg === 4 && ['arrival', 'end'].includes(e.st)).map(e => [e.st, e.outcome, e.dst]),
+  [['arrival', undefined, 'KSFO'], ['end', 'landed', 'KSFO'], ['arrival', 'continue', 'KSFO']]);
 landing.update(40, f);
 assert.ok(!landing.ending && !landing.debug().visible && scores === 1);
 console.log('PASS  A320 autoland → uninterrupted rollout, final stats once, free continuation');
@@ -191,10 +208,15 @@ console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or of
   const { default: boeing } = await import('../src/aircraft/b737/spec.js');
   const sea = { ...world, getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false };
   const sim = createInThreadHost({ world: sea }), view = sim.attach(createFixedWingModel(boeing));
+  const outcomes = [];
+  const flight = createLegMetrics({ state: { view, world: sea, simHost: sim, navRoute: {}, def: { id: boeing.id } },
+    map: { id: 'sf' }, send: (_, data) => { if (data.st === 'end') outcomes.push(data.outcome); } });
   const start = (gearDown) => {
+    flight.restart();
     view.reset({ x: 60000, z: 3000, heading: 0.4, altitude: gearDown ? 30 : 1500, speed: 250 * KT }, sea, { approach: false, gearDown, flapIndex: 0 });
     view.setAssist(!gearDown);
     card.reset();
+    flight.start();
   };
   const card = createLandingCard({ getWorld: () => sea, resetFlight: () => start(true) });
   card.attach(view, { id: 'b737', spec: boeing });
@@ -205,6 +227,7 @@ console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or of
       if (view.gearHandleDown) stick.pitch = -1;
       sim.step(1 / 60, stick);
       sim.frame(); card.update(1 / 60, view);
+      flight.frame(1 / 60, 1 / 60, false);
     }
   };
   start(false); fly();
@@ -213,5 +236,7 @@ console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or of
   assert.ok(!view.ditched && !view.crashed && !view.failures.active.size && !card.ending);
   fly();
   assert.ok(view.crashed && !view.ditched && !card.ending && !card.debug().visible);
+  flight.pagehide(false);
+  assert.deepEqual(outcomes, ['ditched', 'crash']);
   console.log('PASS  B737 assisted engineAll ditch, restart, water crash without a landing award');
 }

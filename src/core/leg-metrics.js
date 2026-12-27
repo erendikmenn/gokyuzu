@@ -81,7 +81,7 @@ export function createLegMetrics({ state, map, send }) {
     if (!open || view.crashed || view.ditched) return;
     dst = card.onRunway ? airport(runwayCode(card.runway)) || dst : undefined;
     contact = !card.touchAndGo;
-    emit('arrival', contact ? 'landed' : 'continue', 'touchdown');
+    emit('arrival', contact ? undefined : 'continue', 'touchdown');
   }
 
   // Called once per simulated presentation frame, after the model and mission update. flown is
@@ -144,6 +144,9 @@ export function createLegMetrics({ state, map, send }) {
       emit('rate');
     },
     saved() { if (open) emit('save'); },
+    arrival(choice) {
+      if (landed && ['continue', 'gate', 'route'].includes(choice)) emit('arrival', choice, 'choice');
+    },
     service(step) {
       // The turnaround belongs to the arriving leg, with its totals frozen until the next departure.
       if ((!open && !landed) || !SERVICES.has(step) || step === lastService) return;
