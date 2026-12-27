@@ -1,14 +1,15 @@
 """Pre-export exterior checks. Run with Blender as for build.py."""
-import sys
 import os
+import sys
+from math import cos, hypot, sin
 from pathlib import Path
-from math import hypot
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
 from mathutils import Vector
-from mesh import G, Model, Part, SIDES, steps, interp
+from mathutils.bvhtree import BVHTree
+from mesh import G, Model, Part, SIDES, WHITE, angles, steps, interp
 import foils
 import hull
 import paint
@@ -52,12 +53,36 @@ def check_nose():
         assert abs((x/(r+.035))**2+((y-mid)/(h+.035))**2-1) < 1e-6
 
 
+def visible_rim(m):
+    # Project rays at the centre of the white rim from both sides. Checking
+    # analytic foil points alone misses occlusion by large, flat LOD faces.
+    vertices, faces, colors = [], [], []
+    for part in m.parts:
+        for f in part.faces:
+            if max(part.verts[i][1] for i in f) < 9.9:
+                continue
+            faces.append(tuple(range(len(vertices), len(vertices)+len(f))))
+            vertices.extend(part.verts[i] for i in f)
+            colors.append(part.colors[f[0]])
+    tree = BVHTree.FromPolygons(vertices, faces)
+    for d, _ in SIDES:
+        for a in angles(128):
+            y, z = 12.92+2.54*sin(a), 60.18+2.54*cos(a)
+            le, te, _, _ = interp(foils.FIN, y)
+            if abs((z-le)/(te-le)-.6855) < .006:
+                continue
+            _, _, i, _ = tree.ray_cast((2*d, y, z), (-d, 0, 0))
+            assert i is not None and colors[i] == WHITE, (m.lod, d, y, z)
+
+
 def check_fin():
     assert paint.THY == (os.getenv('IRTIFA_A350_THY') == '1' and paint.brand.enabled())
     for lod in [False, True]:
         m = Model(lod)
         foils.build(m)
         assert any(paint.RED in p.colors for p in m.parts) == paint.THY
+        if paint.THY:
+            visible_rim(m)
         if not lod:
             for d, label in SIDES:
                 tip = next(p for p in m.parts if p.name == 'flex_'+label+'_4')

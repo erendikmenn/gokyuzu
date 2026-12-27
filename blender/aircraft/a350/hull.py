@@ -224,9 +224,11 @@ def livery(m, d, panels):
     if m.lod:
         for z, y in G.passenger:
             for u in [-.57, .57]:
-                m.skin.line([side(d, z+u, y+t, .032) for t in steps(0, 2.06, 6)], .019, SEAM, 4)
+                m.skin.patch([[side(d, z+u+k, y+t, .012) for t in steps(2.06, 0, 8)]
+                              for k in (-.019, .019)], SEAM, reverse=d < 0)
             for t in [0, 2.06]:
-                m.skin.line([side(d, z+u, y+t, .032) for u in [-.57, .57]], .019, SEAM, 4)
+                m.skin.patch([[side(d, z+u, y+t+k, .012) for k in (.019, -.019)]
+                              for u in (-.551, .551)], SEAM, reverse=d < 0)
     if paint.THY:
         paint.fuselage(m, d, side, panels)
         return

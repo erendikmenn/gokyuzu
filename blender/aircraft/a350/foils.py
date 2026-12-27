@@ -40,6 +40,10 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     xs = [x for x, *_ in tab if a < x < b]
     if tab is WING and a >= 29:
         xs.extend(steps(a, b, 7 if m.lod else 18)[1:-1])
+    elif tab is FIN and m.lod:
+        # The swept face would otherwise bridge 7 m in one flat polygon
+        # and cover the leading half of the roundel at the middle rib.
+        xs.extend(steps(FIN[2][0], FIN[3][0], 6)[1:-1])
     elif not m.lod:
         xs.extend(steps(a, b, max(2, round(b-a)))[1:-1])
     part.patch([[point(tab, d, x, t, f) for t, f in profile] for x in sorted(set([a, b]+xs))],
@@ -82,11 +86,10 @@ def fin_mark(m, rudder, d):
                 width = max(r-l for _, l, r in (first, last))
                 if width < 1e-6:
                     continue
-                if min(r-l for _, l, r in (first, last)) < 1e-6:
-                    paint.fill(part, *[[at(v, l), at(v, r)] for v, l, r in (first, last)], WHITE, d < 0)
-                else:
-                    n = 1+int(width*(7 if m.lod else 15))
-                    part.patch([[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)], WHITE, reverse=d < 0)
+                n = 1+int(width*16)
+                edges = [[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)]
+                for i in range(n):
+                    paint.fill(part, edges[0][i:i+2], edges[1][i:i+2], WHITE, d < 0)
 
 
 def winglet(m, wing, d, label):
