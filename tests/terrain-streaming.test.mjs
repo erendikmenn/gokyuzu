@@ -2,7 +2,7 @@
 // connections lost, files that are not there, no memory, qualities changed. The card is a stand-in that keeps what is copied to it, and what is drawn is
 // read back from there: every point in view lies on one tile, no hole and no two; every tile has its own heights, its parent's to rise from, and its own
 // picture in its place; what can be had in detail comes; the ground the aircraft stands on is the one drawn; and what was passed is given back.
-// Run: node tests/terrain-streaming.test.mjs [seed]
+// Run: node tests/terrain-streaming.test.mjs [seed] [--alpine]
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { net, seconds, noMemory, NS, NV } from './small-world.mjs';
@@ -10,6 +10,7 @@ import { createTerrain } from '../src/world-sf/terrain.js';
 console.warn = console.info = () => {};
 
 const DEPTH = 6, ROOT = 32768, MIN = -ROOT / 2, Q = 64, TILE = 8 + NS * NS * 2 + ((NS * NS + 7) >> 3) + NV * NV;
+const alpine = process.argv.includes('--alpine');
 const mix = (a, b, c) => { let h = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const land = (x, z) => 260 + 240 * Math.sin(x / 2100) * Math.cos(z / 2900) + 90 * Math.sin(x / 700 + z / 500) + 12 * Math.sin(x / 90) * Math.sin(z / 110);
 const height = (x, z) => Math.max(0, land(x, z));
@@ -58,7 +59,10 @@ function card() {
     copyTextureToTexture(from, to, box, at, l0 = 0, l1 = 0) {
       g.copies++;
       if (from.image?.data instanceof Float32Array) { g.H = to; const s = at.y / NV * (to.image.width / NV) + at.x / NV; g.version.set(s, (g.version.get(s) || 0) + 1); rows(from, to, at); return; }
-      if (from.image?.data instanceof Uint8Array && from.image.width === NV) { g.N = to; rows(from, to, at); return; }
+      if (from.image?.data instanceof Uint8Array && from.image.width === NV) {
+        if (from.format === THREE.RedFormat) { assert.ok(alpine); g.shelter = to; } else g.N = to;
+        rows(from, to, at); return;
+      }
       if (from.isDataArrayTexture && to.image.width > 1 && !l0) g.moved = (g.moved || 0) + 1;
       const m = keep(to), src = held.get(from), name = from.isDataArrayTexture ? src.layers[box.min.z]?.[l0] : src?.name;
       if (to.image.width === 1) return;
@@ -89,6 +93,8 @@ function drawn(t, g) {
   for (const o of t.object.children) {
     if (!o.visible || !/^terrain /.test(o.name)) continue;
     if (o.isInstancedMesh) {
+      assert.equal(o.material.userData.uniforms.uGeoShelter?.value, g.shelter);
+      assert.equal(!!g.shelter, alpine);
       const a = o.geometry.attributes, M = o.instanceMatrix.array;
       for (let k = 0; k < o.count; k++) {
         const s0 = a.iTile.getW(k), slot = s0 < 0 ? -s0 - 1 : s0, ox = (slot % row) * NV, oz = Math.floor(slot / row) * NV, layer = a.iTex.getY(k);
@@ -97,6 +103,7 @@ function drawn(t, g) {
       }
     } else if (o.isMesh) {
       const u = o.material.userData.uniforms, P = o.geometry.attributes.position, Y = o.geometry.attributes.parentY;
+      assert.equal(o.geometry.attributes.shelter?.count, alpine ? P.count : undefined);
       out.push({ x0: o.position.x, z0: o.position.z, size: P.getX(NV - 1), morph: u.uMorph.value, half: false, stamp: o.geometry.uuid, y: (i, j) => P.getY(j * NV + i), py: (i, j) => Y.getX(j * NV + i), mesh: true,
         xf: u.uImgXform.value.toArray(), picture: u.uImgArr ? layers(u.uImgArr.value, u.uImgLayer.value) : new Array(10).fill(g.held.get(u.uImg.value)?.name) });
     }
@@ -105,7 +112,7 @@ function drawn(t, g) {
 }
 
 async function flight(seed, { search = '', phone = false, minutes = 4, tiles = 520, trouble = true } = {}) {
-  location.search = search;
+  location.search = alpine ? search + (search ? '&' : '?') + 'terrainExp=alpine' : search;
   let q = seed * 7919 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, span = (a, b) => a + (b - a) * r();
   Math.random = r;
   const bad = files(r), g = card(), Q0 = { terrainError: 1, imageryMaxLevel: 0, maxImageryTiles: tiles, water: 'high', anisotropy: 8, deviceClass: phone ? 'phone' : 'desktop' };
@@ -204,6 +211,7 @@ async function flight(seed, { search = '', phone = false, minutes = 4, tiles = 5
     if (b) assert.ok(b.layers <= Math.round(tiles * 1.1) + 8, say(`${b.layers} pictures are kept`));
   }
   net.down = false; t.dispose(); await seconds(90);   // (what was on its way comes, and belongs to nobody)
+  if (g.shelter) assert.ok(!g.held.has(g.shelter), say('the shelter atlas stayed on the card'));
   const left = [...g.held.keys()].filter((k) => k.isDataArrayTexture || k.image?.name?.includes('/'));
   assert.equal(left.length, 0, say(`${left.length} pictures stay on the card after the flight`));
   what.moved = g.moved || 0;
