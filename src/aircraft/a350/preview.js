@@ -1,4 +1,5 @@
 // Standalone flat test strip. No game boot, map, network services or registry mutation.
+import { addAirfield } from './airfield.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadCode } from '../../core/load-code.js';
@@ -65,7 +66,7 @@ const strip = document.createElement('canvas');
 strip.width = 256;
 strip.height = 4096;
 const paint = strip.getContext('2d');
-paint.fillStyle = '#555a61';
+paint.fillStyle = '#4c4b4b';
 paint.fillRect(0, 0, 256, 4096);
 // Rubber deposits give the final approach a touchdown reference.
 for (let i = 0; i < 52; i++) {
@@ -94,13 +95,13 @@ function surface(w, h, y, z, mat) {
   mesh.position.set(0, y, z);
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return mesh;
 }
-surface(60000, 60000, -.04, 0, { color: 0x76845e });
-surface(64, 4096, 0, -1920, { map: texture });
+addAirfield(scene, surface(64, 4096, 0, -1920, { map: texture }));
 const views = {
-  apron: ['Apron', [-61, 13, -68], [0, .5, -2]],
+  apron: ['Apron', [-58, 9, -69], [0, .5, -2]],
   chase: ['Takip', [0, 24, 84], [0, 1, -10]],
-  nose: ['Burun', [-10, 2.2, -39], [0, .15, -28]],
+  nose: ['Burun', [-11.6, 2.2, -40], [0, .15, -28]],
   engine: ['Motor', [-13, -1, -19], [-9.4, -2.8, -8]],
   gear: ['Ana takım', [-11, -4.5, 7], [-5.3, -4, 2.8]],
   service: ['Yer hizmetleri', [21, 2, -27], [0, 0, -21]],
