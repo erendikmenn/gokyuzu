@@ -78,6 +78,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       varying vec3 vWorld;
       uniform sampler2D uEarth;
       #ifdef ROUTE_RELIEF
+        #include <logdepthbuf_pars_fragment>
         varying vec3 vTerrainNormal;
         uniform sampler2D uCliff, uStone, uPeak;
         uniform vec4 uPeakArea;
@@ -101,6 +102,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         return inverse(grid)*((ll-at)*vec2(1.,-1.));
       }
       void main() {
+        #ifdef ROUTE_RELIEF
+          #include <logdepthbuf_fragment>
+        #endif
         vec2 offset = vWorld.xz - uWorldAnchor.xy;
         vec2 uv = relativeUV(offset);
         vec2 world = uv+uGeoWhole;

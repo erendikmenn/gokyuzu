@@ -6,6 +6,8 @@ import { planTiles, streamTiles } from './surface-stream.js';
 import { surfaceURL } from './surface-layer.js';
 
 export const reliefVertex = geoGLSL + `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
   varying vec3 vWorld, vTerrainNormal;
   uniform highp sampler2DArray uHeights;
   uniform highp sampler2D uGlobalHeight;
@@ -98,6 +100,7 @@ export const reliefVertex = geoGLSL + `
     }
     vWorld = (modelMatrix * vec4(p,1.)).xyz;
     gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
+    #include <logdepthbuf_vertex>
   }
 `;
 
@@ -109,16 +112,30 @@ export function relief(renderer, uniforms) {
   uniforms.uGlobalHeight={value:base};
   uniforms.uGlobalFade={value:0};
   const source = new AbortController();
-  let ready=false;
+  let ready=false, width=5400, height=2700;
   async function loadBase() {
-    if (renderer.capabilities.maxTextureSize<5400) return;
+    if (renderer.capabilities.maxTextureSize<2048) return;
     const bytes=globalThis.irtifaSurface?.('relief.gz');
     const file=bytes ? new Response(bytes) : await fetch(surfaceURL('relief.gz'),{signal:source.signal,credentials:'omit'});
     if (!file.ok || !file.body) return;
     const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     if (source.signal.aborted || data.byteLength!==5400*2700) return;
     // Texture dimensions are immutable after the first GPU upload.
-    const grid=new THREE.DataTexture(new Uint8Array(data),5400,2700,THREE.RedFormat);
+    let pixels=new Uint8Array(data);
+    if (renderer.capabilities.maxTextureSize<5400) {
+      const factor=renderer.capabilities.maxTextureSize>=2700 ? 2 : 3;
+      width=5400/factor; height=2700/factor;
+      const reduced=new Uint8Array(width*height);
+      for(let line=0;line<height;line++){
+        const row=line*5400*factor;
+        for(let x=0;x<width;x++){
+          const i=row+x*factor;
+          reduced[line*width+x]=(pixels[i]+pixels[i+1]+pixels[i+5400]+pixels[i+5401]+2)>>2;
+        }
+      }
+      pixels=reduced;
+    }
+    const grid=new THREE.DataTexture(pixels,width,height,THREE.RedFormat);
     grid.wrapS=THREE.RepeatWrapping;
     grid.minFilter=grid.magFilter=THREE.LinearFilter;
     grid.needsUpdate=true;
@@ -166,9 +183,9 @@ export function relief(renderer, uniforms) {
       // Estimate the height of the local landscape from the always-resident
       // overview, independent of late detail tiles. Interpolate at cell edges.
       const data=uniforms.uGlobalHeight.value.image.data;
-      const x=(p.lon+180)*15-.5, y=Math.max(0,Math.min(2699,(90-p.lat)*15-.5));
+      const x=(p.lon+180)*(width/360)-.5, y=Math.max(0,Math.min(height-1,(90-p.lat)*(height/180)-.5));
       const i=Math.floor(x),j=Math.floor(y);
-      const code=(u,v)=>data[Math.min(v,2699)*5400+(u+5400)%5400]/255;
+      const code=(u,v)=>data[Math.min(v,height-1)*width+(u+width)%width]/255;
       const row=v=>THREE.MathUtils.lerp(code(i,v),code(i+1,v),x-i);
       stream.stats.meanHeight=9000*THREE.MathUtils.lerp(row(j),row(j+1),y-j)**2;
     }
