@@ -14,7 +14,8 @@ const $ = (id) => document.getElementById(id);
 const status = $('status'), footer = document.querySelector('footer');
 const lod = q.get('lod') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const exteriorRatio = Math.min(devicePixelRatio, 1.5);
+let inside = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -26,6 +27,10 @@ const controls = new OrbitControls(orbit, renderer.domElement);
 controls.minDistance = .5;
 controls.maxDistance = 210;
 function resize() {
+  // Supersample fine panel strokes on 1× screens. Limit the extra pixels on large displays.
+  const budget = Math.sqrt(3600000 / (innerWidth * innerHeight));
+  const ratio = inside ? Math.max(exteriorRatio, Math.min(2, budget, Math.max(1.45, devicePixelRatio))) : exteriorRatio;
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = orbit.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -107,8 +112,11 @@ const views = {
   wing: ['Kanat', [-27, 9, 49], [-10, .5, 1]],
 };
 if (!lod) {
-  views.cockpit = ['Kokpit'];
-  views.instruments = ['Göstergeler'];
+  // Look directions about the actual pilot eye. Angles are pitch and yaw in radians.
+  views.cockpit = ['Kokpit', null, { fov: 100, pitch: -.35, yaw: 0 }];
+  views.instruments = ['Göstergeler', null, { fov: 34, pitch: -.56, yaw: -.15 }];
+  views.pedestal = ['Orta konsol', null, { fov: 44, pitch: -.84, yaw: -1.13 }];
+  views.overhead = ['Tavan paneli', null, { fov: 78, pitch: .85, yaw: -1.16 }];
 }
 const loader = createAssetLoader(renderer);
 async function start() {
@@ -124,29 +132,40 @@ async function start() {
   }
   const flight = factory(spec, { contacts: rig.contacts });
   const input = createInput();
-  let view, inside = false, paused = false, doors = false, hud = q.get('hud') !== '0';
+  let view, paused = false, doors = false, hud = q.get('hud') !== '0';
   let loading, displays, press;
+  function updateRig(dt) {
+    const v = flight.getVisualState();
+    v.doors = Number(doors);
+    v.gForce = flight.gForce;
+    if (inside) v.parkingBrake = flight.parkingBrake;
+    rig.update(dt, v);
+  }
+  function refreshDeck() {
+    if (paused) updateRig(0);
+    displays.update(0, true);
+  }
   async function loadDeck() {
     const [deck, { bindDisplays }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('./displays.js'))]);
     rig.attachCockpit(deck.scene);
     displays = bindDisplays(rig.screens, model.displays, flight, world);
-    if (inside) displays.update(0, true);
+    if (inside) refreshDeck();
   }
   function look(key) {
     press = null;
     view = Object.hasOwn(views, key) ? key : 'apron';
     const [label, from, at] = views[view];
-    const close = view === 'instruments';
-    inside = view === 'cockpit' || close;
+    const wasInside = inside;
+    inside = from === null;
+    if (inside !== wasInside) resize();
     controls.enabled = !inside;
     rig.setView?.(inside ? 'cockpit' : 'exterior');
-    camera.fov = close ? 34 : inside ? 100 : 36;
+    camera.fov = inside ? at.fov : 36;
     camera.updateProjectionMatrix();
     if (inside) {
-      displays?.update(0, true);
+      if (displays) refreshDeck();
       orbit.position.copy(rig.eye.pilot);
-      // Align the runway with the pilot's sight line. Zoom about the same eye.
-      orbit.rotation.set(close ? -.56 : -.35, close ? -.15 : 0, 0, 'YXZ');
+      orbit.rotation.set(at.pitch, at.yaw, 0, 'YXZ');
       loading ??= loadDeck().catch((e) => {
         console.error(e);
         loading = null;
@@ -229,11 +248,7 @@ async function start() {
       input.update(dt);
       if (flight.groundSpeed > .1 || input.state.throttle > .08) doors = false;
       flight.step(dt, input.state, world);
-      const v = flight.getVisualState();
-      v.doors = Number(doors);
-      v.gForce = flight.gForce;
-      if (inside) v.parkingBrake = flight.parkingBrake;
-      rig.update(dt, v);
+      updateRig(dt);
     }
     const p = flight.position;
     rig.object.position.copy(p);
