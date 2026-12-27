@@ -38,3 +38,17 @@ assert.equal(copy.totals.metres,trip.totals.metres);
 assert.deepEqual(copy.state.point,trip.state.point);
 assert.deepEqual(events.at(-1),['route',true]);
 console.log('PASS restored in-flight HUD distance, real/simulated time and per-session counters');
+
+function audit(rate) {
+  const logs=[];
+  const trip=createService(pair,'full',null,({phase})=>{
+    const entry={phase,time:0,metres:0};
+    logs.push(entry);
+    return {frame(dt,sim,distance){entry.time+=sim;entry.metres+=distance;},close(){}};
+  });
+  for (let i=0;!trip.state.arrived&&i<90000;i++) trip.frame(.1,rate);
+  assert.equal(trip.state.phase,'complete');
+  return logs.map(({phase,time,metres})=>[phase,Math.round(time*100),Math.round(metres*10)]);
+}
+assert.deepEqual(audit(1),audit(16));
+console.log('PASS phase duration and distance agree at 1x and 16x');

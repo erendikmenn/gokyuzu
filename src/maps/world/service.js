@@ -60,19 +60,27 @@ export function createService(fields,mode,resume,makeLeg=worldLeg) {
   return { state, mode, totals,
     frame(dt,rate) {
       if (state.arrived || dt<=0) return;
-      const duration = dt*rate;
-      const distance = Math.max(0,state.step(duration));
-      totals.real += dt;
-      totals.sim += duration;
-      totals.metres += distance;
-      leg.frame(dt,duration,distance,rate);
-      if (state.arrived) {
-        leg.close(state.phase==='complete'?'landed':state.physical?.crashed?'crash':'fail',state.touchdown);
-      } else if (phase!==category(state.phase)) {
+      // A render frame may straddle a phase boundary, especially at 16x.
+      // Allocate the time and distance on each side of the actual handoff.
+      function consume(end) {
+        const sim = Math.max(0,end.seconds-totals.sim);
+        if (sim>0) {
+          leg.frame(sim/rate,sim,Math.max(0,end.metres-totals.metres),rate);
+          totals.real += sim/rate;
+        }
+        totals.sim=end.seconds;
+        totals.metres=end.metres;
+      }
+      state.step(dt*rate);
+      if (!state.arrived && phase!==category(state.phase)) {
+        consume(state.boundary);
         leg.close(phase==='takeoff'?'done':'arrived');
         phase = category(state.phase);
         leg = open(false);
       }
+      consume(state);
+      if (state.arrived)
+        leg.close(state.phase==='complete'?'landed':state.physical?.crashed?'crash':'fail',state.touchdown);
     },
     snapshot(){ return state.arrived ? null : {...state.snapshot(),real:totals.real}; },
     save(){ leg.save(); },

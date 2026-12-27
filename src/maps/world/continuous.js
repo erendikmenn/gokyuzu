@@ -78,6 +78,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   let local, climb, arrival, finalTrial, finalAt, scale = 1;
 
   function beginRunway(final) {
+    if (final) state.boundary={seconds:start/HZ,metres:flown};
     state.phase = final ? 'final' : 'takeoff';
     state.strip = final ? destination : departure.strip;
     local = final ? finalTrial : runway(state.strip, false);
@@ -96,6 +97,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     return p;
   }
   function finish(result) {
+    clock = start+local.ticks;
     state.arrived = true;
     state.result = result;
     state.phase = result === 'İniş tamamlandı' ? 'complete' : 'failed';
@@ -136,8 +138,10 @@ export function createContinuous(fields, mode = 'full', restore = null) {
       return false;
     }
     start += local.ticks;
+    state.boundary={seconds:start/HZ,metres:flown};
     const route = plan(state.point, local.flight.verticalSpeed, destination);
     if (!route) {
+      start-=local.ticks;
       finish('Yaklaşma rotası oluşturulamadı.');
       return false;
     }
