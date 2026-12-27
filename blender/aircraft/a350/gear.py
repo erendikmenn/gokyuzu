@@ -59,7 +59,10 @@ def leg(m, key, d, x, h, z):
     # Drag/side brace, two-bar knee. The rig solves the triangle in the retraction plane.
     anchor = pivot+V((-d*1.99, -.17, -1.43 if nose else 0))
     end = pivot+V((0, -1.13 if nose else -1.65, 0))
-    knee = (anchor+end)/2+V((0, -.19, 0))
+    normal = V((d, 0, 0 if d else 1))
+    delta = end-anchor
+    bend = normal*delta.y-V((0, delta.dot(normal), 0))
+    knee = (anchor+end)/2+bend.normalized()*.16
     for name, a, b in [('upper', anchor, knee), ('lower', knee, end)]:
         bar = m.part('brace_'+key+'_'+name, a, finish='satin')
         bar.tube(a, b, r*.56, STEEL, 12, end=r*.44)
