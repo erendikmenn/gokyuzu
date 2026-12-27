@@ -32,5 +32,10 @@ for (const [specId, factory] of [['a320neo', createFixedWingModel], ['uh60', cre
     assert.ok(toEcef(target.toGlobal(pose.position)).distanceTo(toEcef(pose.point)) < 1e-7);
   }
   assert.ok(!view.crashed && pose.point.lon < -179);
+  rebasePose(pose, next, from);
+  assert.ok(pose.position.distanceTo(view.position) < 1e-7 && pose.velocity.distanceTo(view.velocity) < 1e-9);
+  assert.ok(Math.abs(1 - Math.abs(pose.quaternion.dot(view.quaternion))) < 1e-10);
+  assert.ok(new Vector3(0, 0, -1).applyQuaternion(pose.quaternion).distanceTo(pose.forward) < 1e-10);
+  assert.ok(new Vector3(0, 1, 0).applyQuaternion(pose.quaternion).distanceTo(pose.up) < 1e-10);
   console.log(`PASS  ${FDM} ${specId} FlightView across the dateline, attitude, velocity and immutable input`);
 }
