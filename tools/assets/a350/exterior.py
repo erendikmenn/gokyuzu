@@ -11,6 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mesh import G, Model, Part, SIDES, WHITE, angles, steps, interp
 import foils
+import gear
 import hull
 import paint
 import trent
@@ -142,6 +143,10 @@ def check_fans():
 
 
 def check_doors():
+    nose = Part('gear_nose')
+    gear.nose_fittings(nose, G.nose)
+    assert (paint.NAVY in nose.colors) == paint.THY
+    assert all(abs(x) < .72 and z > G.nose-.54 and y > 1.6 for x, y, z in nose.verts)
     for z, h in G.passenger:
         frames = hull.door_frames(z, 1.14, False)
         assert frames == sorted(set(frames))
