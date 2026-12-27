@@ -1,128 +1,114 @@
 import * as THREE from 'three';
 import { airportFiles } from '../world-sf/airports_ground.js';
-import { atStand } from './stands.js';
+import { equipment, markings } from './ramp-equipment.js';
+import { serviceRoads, towVehicle, ease } from './ramp-traffic.js';
+import { vehicle } from './ramp-vehicles.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
-const ease = (x) => x * x * (3 - 2 * x);
-const rad = Math.PI / 180;
-
 export { cabPosition } from './stands.js';
 
-/** Independent scene nodes. The library belongs to the airport loader, never mutate or dispose it. */
+/** The stand owns the vehicles, even before taxi-in and after the trip. */
 export function createRamp({ scene, loader, world, spec }, stop, cab) {
-  const root = new THREE.Group(), gear = new THREE.Group();
+  const root = new THREE.Group();
   root.name = 'ground-ops';
-  root.add(gear);
-  const cube = new THREE.BoxGeometry(), mats = new Map();
-  function box(parent, color, w, h, d, lit = true) {
-    if (!mats.has(color)) mats.set(color, lit ? new THREE.MeshStandardMaterial({ color }) : new THREE.MeshBasicMaterial({ color }));
-    const o = new THREE.Mesh(cube, mats.get(color));
-    o.scale.set(w, h, d);
-    o.castShadow = o.receiveShadow = lit;
-    parent.add(o);
-    return o;
-  }
-  const height = (p) => world.getGroundHeight(p.x, p.z);
-  function place(o, p, h, y = 0) {
-    o.position.set(p.x, height(p) + y, p.z);
-    o.rotation.y = -h * rad;
-  }
-  const line = new THREE.Group();
-  root.add(line);
-  for (let i = 4; i <= 48; i += 4) {
-    const mark = box(line, 0x62f5d0, 0.28, 0.035, 2.1, false);
-    place(mark, atStand(stop, -i), stop.h, 0.11);
-  }
-  place(box(line, 0xffb550, 6.8, 0.05, 0.52, false), stop, stop.h, 0.12);
-  const wide=spec?.id==='a350';
-  const carts=wide?-40.81:-23.3;
-  const vehicles = [];
-  let disposed = false, requested = false;
-  function fetchCarts() {
-    requested = true;
-    // Same absolute cache key as loadLibrary in airports_props.js.
-    loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
-      if (disposed) return;
-      function vehicle(name, factor, along, right, hdg, travel) {
-        const o = scene.getObjectByName(name)?.clone();
-        if (!o) return;
-        o.visible = false;
-        o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-        gear.add(o);
-        vehicles.push({ o, factor, along, right, hdg, travel });
-      }
-      if (!cab) vehicle('stairs_truck', 'dock', wide?1.24:-.6, wide?-7.25:-6.1, -90, -10);
-      vehicle('baggage_tractor', 'carts', carts+3.3, wide?6.4:5.2, 0, 11);
-      vehicle('baggage_cart', 'carts', carts, wide?6.4:5.2, 0, 11);
-      vehicle('baggage_cart', 'carts', carts-3.5, wide?6.4:5.2, 0, 11);
-      vehicle('fuel_truck', 'tanker', -8, 12.5, 180, 15);
-      vehicle('tug', 'tug', 5.4, 0, 180, 8);
-    }).catch((e) => console.warn('[ground] props', e.message));
+  scene.add(root);
+  const height = p => world.getGroundHeight(p.x, p.z);
+  const ground = (p, y) => new THREE.Vector3(p.x, height(p) + y, p.z);
+  const here = p => ({ ...p, y: height(p) });
+  const roads = serviceRoads(stop, spec?.id);
+  const { layout, bays } = roads;
+  const tow = towVehicle(bays.tug);
+  const gear = equipment(root, ground);
+  let stripes;
+  let disposed = false, parked = false, fleet, library, trip, signalling;
+  let nose = stop, path = roads.approach(stop);
+  let dock = 0, carts = 0, tanker = 0, tug = 0;
+  let useStairs = false, stairTravel = 0;
+
+  // A terminal may stream in after the rest of the field. Do not swap a
+  // connected staircase out from underneath the passenger door.
+  const active = () => !!cab && cab.active?.() !== false;
+  function chooseBridge() {
+    const stairs = !active() || (useStairs && stairTravel > 0);
+    if (stripes && stairs === useStairs) return;
+    useStairs = stairs;
+    if (stairs) fleet.stairs = vehicle(library, root, 'stairs_truck', height);
+    else {
+      fleet.stairs?.dispose();
+      fleet.stairs = null;
+    }
+    stripes?.dispose();
+    stripes = markings(root, stop, bays, stairs, ground);
+    parked = false;
   }
 
-  const extension = new THREE.Group();
-  gear.add(extension);
-  if (cab) {
-    box(extension, 0xe5e8e6, 2.65, 2.65, 1);
-    box(extension, 0x405569, 2.68, 0.83, 1).position.y = 0.23;
-    box(extension, 0x89979c, 2.74, 0.18, 1).position.y = -1.31;
-    for (let i = 0; i < 6; i++) box(extension, 0xe5e8e6, 2.7, 0.87, 0.018).position.set(0, 0.23, i / 6 - 0.42);
+  function update(t, f, dt = 1 / 60) {
+    if (disposed) return;
+    trip = t;
+    if (fleet) chooseBridge();
+    const taxi = t?.phase === 'taxi';
+    stripes?.taxi(taxi);
+    if (!fleet) return;
+    const signal = taxi ? (t.guide.ready || t.guide.left < .4 ? 'stop' : 'forward') : 'rest';
+    if (parked && !t?.dock && !t?.carts && !t?.tanker && !t?.tug && signalling === signal) return;
+    signalling = signal;
+    if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {
+      nose = { ...t.guide.p };
+      path = roads.approach(nose);
+    }
+    // Cancellation can end the panel early. Run the return paths anyway.
+    const previousDock = dock;
+    dock = t ? t.dock || 0 : Math.max(0, dock - dt / 12);
+    carts = t ? t.carts || 0 : Math.max(0, carts - dt / 12);
+    tanker = t ? t.tanker || 0 : Math.max(0, tanker - dt / 10);
+    tug = t ? t.tug || 0 : Math.max(0, tug - dt / 9);
+    const tractor = tow(t || { tug, phase: 'unhook' }, dt);
+    const train = path.train(carts), truck = path.tanker(tanker);
+    const origin = here(nose);
+    fleet.tug?.move(tractor.pose);
+    fleet.tanker?.move(truck);
+    fleet.train.forEach((v, i) => v?.move(train[i]));
+    gear.begin();
+    gear.marshal(here(stop), signal);
+    if (useStairs && fleet.stairs) {
+      // If the terminal went away mid-service, drive in from the bay.
+      stairTravel = stairTravel === previousDock ? dock : Math.min(dock, stairTravel + dt / 12);
+      const p = here(path.stairs(stairTravel));
+      const lift = 3.56 + (origin.y + layout.door[2] - p.y - 3.56) * ease(stairTravel / .88);
+      fleet.stairs.move(p, lift);
+      gear.stairs(p, lift);
+    } else if (active()) {
+      gear.bridge(cab, origin, layout.door, dock);
+    }
+    if (fleet.train.every(Boolean)) gear.train(train.map(here), origin, layout.hold, carts, t);
+    if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
+    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout.axle, tractor.bar);
+    gear.finish();
+    parked = !dock && !carts && !tanker && !tug && !tractor.driving;
   }
-  const seal = box(gear, 0x313e4c, 0.68, 2.65, 2.7);
-  const bar = box(gear, 0xeab342, 0.16, 0.15, 2.55);
-  const belt = box(gear, 0x434854, 1, 0.16, 3.8);
-  const bag = box(gear, 0xe68936, 0.6, 0.42, 0.72);
-  const hose = box(gear, 0x303641, 0.095, 0.095, 4);
-  const vec = (p, y) => new THREE.Vector3(p.x, height(p) + y, p.z);
-  function join(o, a, b) {
-    o.position.lerpVectors(a, b, 0.5);
-    o.scale.z = Math.max(0.01, a.distanceTo(b));
-    o.lookAt(b);
-  }
-  scene.add(root);
-  gear.visible = false;
+
+  // Use the same absolute cache key as airports_props.js. Begin loading on
+  // stand allocation, never in response to a service or a panel action.
+  const ready = loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
+    if (disposed) return;
+    library = scene;
+    const clone = name => vehicle(library, root, name, height);
+    fleet = {
+      tug: clone('tug'), tanker: clone('fuel_truck'),
+      train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],
+    };
+    update(trip, null, 0);
+  }, error => console.warn('[ground] props', error.message));
+
   return {
-    update(t, f) {
-      line.visible = t.phase === 'taxi';
-      if (!requested && t.phase !== 'taxi') fetchCarts();
-      gear.visible = !!(t.dock || t.tug || t.tanker);
-      if (!gear.visible) return;
-      const p = t.guide.p, h = p.h;
-      const at = (d, r) => atStand(p, d, r);
-      for (const v of vehicles) {
-        const k = ease(t[v.factor]);
-        v.o.visible = k > 0;
-        if (!v.o.visible) continue;
-        const base = at(v.along, v.right);
-        place(v.o, atStand({ ...base, h: h + v.hdg }, -v.travel * (1 - k)), h + v.hdg);
-      }
-      bar.visible = t.tug === 1;
-      if (bar.visible) place(bar, at(1.2, 0), h, 0.42);
-      extension.visible = seal.visible = !!cab && t.dock > 0;
-      if (extension.visible) {
-        const a = vec(cab, 5.05), door = vec(at(wide?1.24:-.6, -f.spec.fuselageRadius - 0.2), wide?6.2:f.spec.id === 'b737' ? 3.95 : 4.65);
-        const end = a.clone().lerp(door, ease(t.dock));
-        join(extension, a, end);
-        seal.position.copy(end);
-        seal.rotation.y = -h * rad;
-      }
-      belt.visible = t.carts === 1;
-      bag.visible = t.phase === 'loading' || t.phase === 'unloading';
-      if (belt.visible) {
-        const a = vec(at(carts,wide?2.6:1.55),wide?3.31:1.85), b = vec(at(carts,wide?5.65:4.45),.8);
-        join(belt, a, b);
-        const k = t.progress * 9 % 1;
-        bag.position.lerpVectors(a, b, t.phase === 'loading' ? 1 - k : k);
-        bag.position.y += 0.29; bag.rotation.y = -h * rad;
-      }
-      hose.visible = t.tanker === 1;
-      if (hose.visible) join(hose, vec(at(-8, 11.4), 1.5), vec(at(-13, 10), 2.9));
-    },
+    ready, update,
+    setCab(next) { cab = next; parked = false; },
     dispose() {
       disposed = true;
       root.removeFromParent();
-      cube.dispose();
-      for (const m of mats.values()) m.dispose();
+      stripes?.dispose();
+      gear.dispose();
+      if (fleet) for (const v of [fleet.tug, fleet.tanker, fleet.stairs, ...fleet.train]) v?.dispose();
     },
   };
 }

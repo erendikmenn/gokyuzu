@@ -16,11 +16,18 @@ const f = { spec: { id: 'a320neo', fuselageRadius: 2 } }, stop = { x: 10, z: 80,
 const cab = cabPosition({ origin: [0, 80], jetbridges: [{ c: [[-30, 0], [0, 0]] }] }, stop);
 assert.ok(Math.abs(cab.x + 11.4) < 1e-6);
 for (const bridge of [null, cab]) {
-  const ramp = createRamp(options, stop, bridge);
-  const t = { phase: 'taxi', guide: { p: stop }, dock: 0, carts: 0, tanker: 0, tug: 0 };
   const before = loads;
+  const ramp = createRamp({ ...options, spec: f.spec }, stop, bridge);
+  assert.equal(loads, before + 1);
+  await ramp.ready;
+  ramp.update(null, f);
+  const tractor = scene.getObjectByName('baggage_tractor');
+  const parked = tractor.position.clone();
+  assert.ok(tractor.visible);
+  assert.ok(scene.getObjectByName('tug').visible);
+  const t = { phase: 'taxi', guide: { p: stop }, dock: 0, carts: 0, tanker: 0, tug: 0 };
   ramp.update(t, f);
-  assert.equal(loads, before);
+  assert.equal(loads, before + 1);
   t.phase = 'docking';
   ramp.update(t, f);
   await Promise.resolve();
@@ -34,9 +41,10 @@ for (const bridge of [null, cab]) {
   t.guide.p = { ...stop, ...atStand(stop, -30) };
   ramp.update(t, f);
   assert.ok(Math.abs(scene.getObjectByName('tug').position.z - 104.6) < 0.001);
-  assert.ok(!scene.getObjectByName('baggage_tractor').visible);
+  assert.ok(tractor.visible && tractor.position.equals(parked));
+  assert.equal(loads, before + 1);
   assert.ok(source.children.every((m) => m.position.x === 321 && !m.castShadow));
   ramp.dispose();
   assert.ok(!scene.children.length && !disposed);
 }
-console.log('PASS ground ramp: lazy private vehicles, bridge, stairs, tug and shared resource ownership');
+console.log('PASS ground ramp: preloaded private vehicles, bridge, stairs, tug and shared resource ownership');
