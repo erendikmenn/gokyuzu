@@ -22,3 +22,22 @@ assert.equal(calls.length,6);
 life.abort();
 assert.equal(await get({x:1,y:10},one.signal),null);
 console.log('PASS regional shared edges, coalescing, abort, polar fallback and eviction');
+// Hardware applies the half texel centre offset already. The ground query
+// must interpolate the same node, including right on a cell boundary.
+const {reliefSampler}=await import('../src/maps/world/game-terrain.js');
+const T=await import('three');
+const records=Array.from({length:9},()=>new T.Vector3(-1,-1,0)), grids=[];
+for(let x=180;x<182;x++) {
+  const slot=x%3;
+  records[slot].set(x,90,1);
+  grids[slot]=Uint16Array.from({length:91**2},(_,j)=>T.DataUtils.toHalfFloat((x-180)*90+j%91+Math.floor(j/91)*2));
+}
+const sample=reliefSampler({
+  uRegional:{value:new Float32Array(9).fill(1)}, uRelief:{value:records},
+  uGlobalFade:{value:0},uPeakArea:{value:new T.Vector4(0,0,0,0)},uHeadroom:{value:9000}
+},{tiles:grids});
+for(const lon of [.4, .999999,1,1.000001,1.4]) {
+  assert.ok(Math.abs(sample({lon,lat:-.5})-(lon*90+90))<1e-6);
+  assert.equal(sample({lon,lat:-.5},true),1);
+}
+console.log('PASS CPU ground and rendered shared-node grid agree across longitude boundary');

@@ -43,7 +43,7 @@ function bilinear(data, w, h, x, y, decode, repeat = false) {
 const code = v => v;
 // Mirror reliefVertex's texel centres, slot validity, neighbouring edge
 // fades and summit blend, including while the overview is still loading.
-function reliefSampler(u, { tiles, summits }) {
+export function reliefSampler(u, { tiles, summits }) {
   const cells = u.uRelief.value;
   function fade(x, y, kind) {
     x = mod(x, 360);
@@ -67,7 +67,7 @@ function reliefSampler(u, { tiles, summits }) {
     }
     if (!levelOnly && f > 0) {
       const data = tiles[i % 3 + 3 * (j % 3)];
-      const m = kind ? bilinear(data,91,91,s*90+.5,t*90+.5,THREE.DataUtils.fromHalfFloat)
+      const m = kind ? bilinear(data,91,91,s*90,t*90,THREE.DataUtils.fromHalfFloat)
         : bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
       if (Number.isFinite(m)) h = lerp(h, m, f);
     }
