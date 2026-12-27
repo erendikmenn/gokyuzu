@@ -237,7 +237,7 @@ export async function createAirports(ctx) {
   function refine(apt) {
     if (apt.refined) return;
     apt.refined = true;
-    const here = () => airports.includes(apt);
+    const here = () => !ctx.closed && airports.includes(apt);
     const pause = async () => { await frame(); if (!here()) throw new Error('unloaded'); };
     for (const step of [() => apt.props && addPropLevels(apt.props, pause), () => apt.ground.getObjectByName('apt-marks')?.userData.cut?.(pause)]) {
       refining = refining.then(() => here() && step()).catch((e) => { if (here()) console.warn('[airports] refine', apt.meta.icao, e); });
@@ -302,6 +302,7 @@ export async function createAirports(ctx) {
   // flight: unlike with a lost connection every try downloads its arrays (megabytes) from the beginning.
   const MIXED_TRIES = 8, mixed = {};
   async function loadField(a) {
+    if (ctx.closed) return false;
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
       if (!apt) {
@@ -311,6 +312,7 @@ export async function createAirports(ctx) {
         apt.cold = !!warmup;
         await frame();
       }
+      if (ctx.closed) return false;
       const retry = await buildHeavy(apt);
       await frame();
       return retry;
@@ -328,6 +330,7 @@ export async function createAirports(ctx) {
     // start after the first game frame (or after 12 s on pages that never call update)
     await Promise.race([started, new Promise((r) => setTimeout(r, 12000))]);
     await frame();
+    if (ctx.closed) return;
     if (streamRadius) {
       const mobile = ['phone', 'tablet'].includes(ctx.quality?.deviceClass);
       stream = createAirportStream(order, mobile ? Math.min(22000, streamRadius) : streamRadius, {
@@ -340,7 +343,7 @@ export async function createAirports(ctx) {
     }
     // airports (or their buildings) that failed on a lost connection, or came as two releases, are tried again in later rounds
     let todo = order;
-    for (let round = 1; todo.length; round++) {
+    for (let round = 1; todo.length && !ctx.closed; round++) {
       const again = [];
       for (const a of todo) {
         if (await loadField(a)) again.push(a);
