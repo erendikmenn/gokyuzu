@@ -3,7 +3,7 @@
 import { Matrix3, Vector3 } from 'three';
 
 const RAD = Math.PI / 180, A = 6378137, F = 1 / 298.257223563, E2 = F * (2 - F);
-const R = 6371008.8;   // mean radius for spherical great-circle routes
+export const ROUTE_RADIUS_M = 6371008.8;   // mean radius for spherical great-circle routes
 
 export function longitude(lon) {
   const d = lon % 360;
@@ -39,17 +39,33 @@ export function fromEcef({ x, y, z }, out = {}) {
   return out;
 }
 
-/** x east, y up, -z north, relative to the full origin including height. Longitude sets east at a pole. */
-export function localFrame(point) {
-  const origin = toEcef(point), lat = point.lat * RAD, lon = longitude(point.lon) * RAD;
+/** Rotate game directions into ECEF. Longitude sets east at a pole. */
+export function surfaceAxes(point, out = new Matrix3()) {
+  const lat = point.lat * RAD, lon = longitude(point.lon) * RAD;
   const s = Math.sin(lat), c = Math.cos(lat), u = Math.sin(lon), v = Math.cos(lon);
-  const axes = new Matrix3().set(-u, c * v, s * v, v, c * u, s * u, 0, s, -c);
+  return out.set(-u, c * v, s * v, v, c * u, s * u, 0, s, -c);
+}
+
+/** x east, y up, -z north, relative to the full origin including height. */
+export function localFrame(point) {
+  const origin = toEcef(point), axes = surfaceAxes(point);
   const inverse = axes.clone().transpose(), scratch = new Vector3();
   return {
     origin, axes, inverse,
     toLocal(p, out = new Vector3()) { return toEcef(p, out).sub(origin).applyMatrix3(inverse); },
     toGlobal(v, out = {}) { return fromEcef(scratch.copy(v).applyMatrix3(axes).add(origin), out); },
   };
+}
+
+/** Geodetic normal and tangent (ECEF) to degrees. */
+export function readCourse(here, forward, out) {
+  const lat = Math.atan2(here.z, Math.hypot(here.x, here.y)), lon = Math.atan2(here.y, here.x);
+  out.lat = lat / RAD;
+  out.lon = longitude(lon / RAD);
+  const east = forward.y * Math.cos(lon) - forward.x * Math.sin(lon);
+  const north = forward.z * Math.cos(lat) - (forward.x * Math.cos(lon) + forward.y * Math.sin(lon)) * Math.sin(lat);
+  out.headingDeg = (Math.atan2(east, north) / RAD + 360) % 360;
+  return out;
 }
 
 /** Move a local pose (Vector3 fields) in place. Translate only the position. Keep roll via the up vector. */
@@ -68,7 +84,7 @@ export function greatCircle(a, b) {
   const start = localFrame(a), end = localFrame(b);
   const p = new Vector3().setFromMatrix3Column(start.axes, 1), q = new Vector3().setFromMatrix3Column(end.axes, 1);
   const normal = new Vector3().crossVectors(p, q), sin = normal.length(), cos = p.dot(q);
-  const angle = Math.atan2(sin < 1e-15 ? 0 : sin, cos), distanceM = angle * R;
+  const angle = Math.atan2(sin < 1e-15 ? 0 : sin, cos), distanceM = angle * ROUTE_RADIUS_M;
   if (sin < 1e-15) normal.setFromMatrix3Column(start.axes, 0).negate();
   else normal.divideScalar(sin);
   const tangent = new Vector3().crossVectors(normal, p), here = new Vector3(), forward = new Vector3();
@@ -77,15 +93,8 @@ export function greatCircle(a, b) {
     const t = distanceM ? Math.max(0, Math.min(1, metres / distanceM)) : 0;
     here.copy(p).multiplyScalar(Math.cos(t * angle)).addScaledVector(tangent, Math.sin(t * angle));
     forward.crossVectors(normal, here);
-    const lat = Math.atan2(here.z, Math.hypot(here.x, here.y));
-    const lon = Math.atan2(here.y, here.x);
-    out.lat = lat / RAD;
-    out.lon = longitude(lon / RAD);
     out.altitudeM = ha + t * (hb - ha);
-    const east = forward.y * Math.cos(lon) - forward.x * Math.sin(lon);
-    const north = forward.z * Math.cos(lat) - (forward.x * Math.cos(lon) + forward.y * Math.sin(lon)) * Math.sin(lat);
-    out.headingDeg = (Math.atan2(east, north) / RAD + 360) % 360;
-    return out;
+    return readCourse(here, forward, out);
   }
   return { distanceM, at };
 }
