@@ -9,16 +9,26 @@ function grid(p) {
   const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
   return [(180+p.lon)*n/360,(1-Math.asinh(Math.tan(a))/Math.PI)*n/2];
 }
-export function coverPlan(p,side,active=true,shift=0) {
+// Bias a 5x5 window by at most one tile in the direction of flight.
+// Preserve the full 3x3 safety neighbourhood at the aircraft. The reduced
+// 3x3 path and the polar fallback retain their symmetric coverage.
+export function coverLead(heading,side) {
+  if(side<5||!Number.isFinite(heading))return [0,0];
+  const yaw=heading*Math.PI/180;
+  return [.94*Math.sin(yaw),-.94*Math.cos(yaw)];
+}
+export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
   if (!active || Math.abs(p.lat)>84.95) return [];
   const [x,y]=grid(p), az=(p.headingDeg||0)*Math.PI/180;
   const r=(side-1)/2;
+  const cx=Math.floor(x+lead[0]),cy=Math.max(r,Math.min(n-1-r,Math.floor(y+lead[1])));
   const list=[];
   for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) {
-    const a=Math.floor(x)+i,b=Math.floor(y)+j;
+    const a=cx+i,b=cy+j;
     const dx=a+.5-x,dy=b+.5-y;
     const along=dx*Math.sin(az)-dy*Math.cos(az);
-    const score=!i&&!j ? 0 : 4+Math.hypot(dx,dy)-along*.63;
+    const center=a===Math.floor(x)&&b===Math.floor(y);
+    const score=center ? 0 : 4+Math.hypot(dx,dy)-along*.48;
     const tx=mod(a,n);
     list.push({x:tx,y:b,key:tx+'-'+b,n:14,score,slot:mod(a+shift,side)+side*mod(b,side)});
   }
@@ -38,6 +48,7 @@ export function coverLayer(renderer,shared) {
   const anchor=new T.Vector4();
   shared.uCoverMap={value:maps};
   shared.uCoverSlots={value:cells};
+  shared.uCoverLead={value:new T.Vector2()};
   shared.uCoverAnchor={value:anchor};
   shared.uCoverSide={value:side};
   shared.uSlotShift={value:0};
@@ -104,11 +115,13 @@ export function coverLayer(renderer,shared) {
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
     const allowed=shared.uLandscape.value>.5 && agl<4750 && Math.abs(point.lat)<84.95;
+    const lead=coverLead(point.headingDeg,side);
+    shared.uCoverLead.value.set(...lead);
     const cell=allowed ? Math.floor(u)+'/'+Math.floor(v) : 'off';
     age+=dt;
     if (live!==online) { stream.plan([]);online=live;age=1; }
     if(last!==cell || age>=.3) {
-      stream.plan(coverPlan(point,side,allowed,shift));
+      stream.plan(coverPlan(point,side,allowed,shift,lead));
       last=cell;age=0;
     }
     stream.tick(dt);
@@ -127,6 +140,7 @@ uniform vec3 uCoverSlots[25];
 uniform vec4 uCoverAnchor;
 uniform int uCoverSide;
 uniform float uSlotShift;
+uniform vec2 uCoverLead;
 float coverOpacity(vec2 index) {
   float side=float(uCoverSide);
   vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
@@ -153,10 +167,10 @@ vec4 vectorDetail(vec2 uv,float dist) {
   // Keep the forward neighbourhood readable through the middle distance.
   // Incoming rows already have neighbour feathering. Only fade in the
   // outer part of the window, with no second distance cut in the land shader.
-  vec2 edge=abs(rel-uCoverAnchor.zw);
+  vec2 edge=abs(rel-uCoverAnchor.zw-uCoverLead);
   float radius=length(edge);
-  float outer=.5*s-.42;
-  float fade=1.-smoothstep(outer-.61,outer+.08,radius);
+  float outer=.5*s-.29;
+  float fade=1.-smoothstep(outer-.73,outer+.26,radius);
   layer.a*=opacity*fade*(1.-smoothstep(3300.,6600.,dist));
   return layer;
 }

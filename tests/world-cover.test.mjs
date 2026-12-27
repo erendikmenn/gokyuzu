@@ -27,3 +27,18 @@ for(let i=0;i<12;i++){await new Promise(r=>setImmediate(r));q.tick(.016);}
 assert.deepEqual(arrived,[3,4,5,6,7,8]);
 q.dispose();
 console.log('PASS all six local tiles installed while remote jobs are stalled');
+
+import {coverLead} from '../src/maps/world/cover.js';
+for(const headingDeg of [0,30,42,90,137,180,230,270,340,359.9]){
+ for(const lat of [-84.94,-42,0,41.045,84.94]){
+  for(const lon of [-180,29.035,179.999]){
+   const p={lat,lon,headingDeg}, lead=coverLead(headingDeg,5);
+   const ahead=coverPlan(p,5,true,0,lead), center=coverPlan(p,3);
+   assert.equal(ahead[0].key,center[0].key);
+   assert.equal(new Set(ahead.map(t=>t.slot)).size,25);
+   assert.ok(center.every(t=>ahead.some(s=>s.key===t.key)));
+   assert.deepEqual(coverLead(headingDeg,3),[0,0]);
+  }
+ }
+}
+console.log('PASS forward coverage preserves centre and all eight neighbours');
