@@ -150,6 +150,20 @@ def hold_hinges(frame, panel, d, s, top, w):
         panel.tube((x, top, z), side(d, z, top-.12, -.035), .044, STEEL, 6, .056)
 
 
+def plug_hinges(frame, panel, d):
+    # The door origin marks the fixed kingpin at rest. Stack two swing arms
+    # between these brackets (doors.js). The second pin slides during lift.
+    x, y, z = panel.pivot
+    guide = z+.77
+    frame.tube((x, y-.28, z), (x, y+.28, z), .043, STEEL, 8)
+    panel.tube((x, y-.32, guide), (x, y+.30, guide), .043, STEEL, 8)
+    for dy in (-.23, .23):
+        frame.box((x, y+dy, z-.056), (.132, .075, .218), SEAM)
+    for dy in (-.27, .25):
+        end = side(d, guide, y+dy, -.052)[0]
+        panel.box(((x+end)/2, y+dy, guide), (abs(x-end)+.044, .066, .136), SEAM)
+
+
 def opening(m, d, key, s, h, w, height, cargo):
     top = h+height
     zs = door_frames(s, w, cargo)
@@ -157,7 +171,8 @@ def opening(m, d, key, s, h, w, height, cargo):
         radius = max(side(1, z, top)[0] for z in zs)
         pivot = (d*(radius+.032), top, s)
     else:
-        pivot = side(d, s-w/2, h+1)
+        x, y, z = side(d, s-w/2, h+1, -.275)
+        pivot = (x, y, z+.125)
     panel = m.part('door_'+key, pivot)
     def grid(depth):
         rows = []
@@ -193,6 +208,7 @@ def opening(m, d, key, s, h, w, height, cargo):
         for z in steps(s-w*.42, s+w*.42, 5):
             panel.line([side(d, z, h+y, .02) for y in [.06, .18]], .019, STEEL)
     else:
+        plug_hinges(m.skin, panel, d)
         # Plug handle, latch marks, arrow and slide-pack cover.
         for y, color in [(h+.023, STEEL), (top-.027, GREY)]:
             m.skin.patch([[side(d, s+u, y, depth) for depth in (-.04, -.83)]
