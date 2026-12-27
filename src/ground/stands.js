@@ -114,3 +114,41 @@ export function createStandAllocator(meta) {
     release(stop) { return held.delete(stop); },
   };
 }
+
+// The unoccupied bridge model stops 62% along the last straight arm
+// (blender/airports/structures.py). Start the moving section inside that cab.
+export function cabPosition(meta, stop) {
+  if (!stop.cab) return null;
+  const [ox, oz] = meta.origin;
+  const j = meta.jetbridges.find(({ c }) => c.at(-1)[0] + ox === stop.cab.x && c.at(-1)[1] + oz === stop.cab.z);
+  if (!j || j.fixed || j.c.length < 2) return null;
+  const c = j.c, end = c.at(-1), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let i = c.length - 2, length = dist(c[i], end);
+  while (i > 0) {
+    length += dist(c[i], c[i - 1]);
+    if (length > 1.06 * dist(c[i - 1], end)) break;
+    i--;
+  }
+  return { x: ox + c[i][0] * 0.38 + end[0] * 0.62, z: oz + c[i][1] * 0.38 + end[1] * 0.62 };
+}
+
+// Match the surveyed nose stop to the arms built into the terminal.
+// An unrelated gate across the apron is never a valid anchor.
+export function arrivalCab(meta, stop) {
+  const [ox,oz] = meta.origin;
+  const door = atStand(stop,1.24,-3.2);
+  const angle = stop.h * Math.PI / 180;
+  let closest = null, reach = 32;
+  for (const j of meta.jetbridges || []) {
+    if (j.fixed || j.occ || !j.sp || !j.c?.length) continue;
+    if (Math.hypot(j.sp[0]+ox-stop.x,j.sp[1]+oz-stop.z)>8) continue;
+    const [u,v] = j.c.at(-1);
+    const cab = cabPosition(meta,{cab:{x:u+ox,z:v+oz}});
+    if (!cab) continue;
+    const dx = cab.x-door.x, dz = cab.z-door.z;
+    const side = dx*Math.cos(angle)+dz*Math.sin(angle);
+    const length = Math.hypot(dx,dz);
+    if (side < -1 && length < reach) { closest = cab; reach = length; }
+  }
+  return closest;
+}

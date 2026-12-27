@@ -25,6 +25,6 @@ export function worldApron(field,airport,group,spec) {
   // pavement. The live wheel, water and swept-body checks still apply.
   children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
   const cab=gate.label.startsWith('Kapı') ? atStand({...gate,h},nose+9,-15) : null;
-  return {gate,cab,meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands},
+  return {gate,get cab(){ return field.regional ? gate.regionalCab || null : cab; },meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands},
     ground:{children}};
 }

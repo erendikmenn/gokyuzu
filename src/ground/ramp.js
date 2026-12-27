@@ -6,22 +6,7 @@ const ROOT = new URL('../../', import.meta.url).href;
 const ease = (x) => x * x * (3 - 2 * x);
 const rad = Math.PI / 180;
 
-// The unoccupied bridge model stops 62% along the last straight arm
-// (blender/airports/structures.py). Start the moving section inside that cab.
-export function cabPosition(meta, stop) {
-  if (!stop.cab) return null;
-  const [ox, oz] = meta.origin;
-  const j = meta.jetbridges.find(({ c }) => c.at(-1)[0] + ox === stop.cab.x && c.at(-1)[1] + oz === stop.cab.z);
-  if (!j || j.fixed || j.c.length < 2) return null;
-  const c = j.c, end = c.at(-1), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  let i = c.length - 2, length = dist(c[i], end);
-  while (i > 0) {
-    length += dist(c[i], c[i - 1]);
-    if (length > 1.06 * dist(c[i - 1], end)) break;
-    i--;
-  }
-  return { x: ox + c[i][0] * 0.38 + end[0] * 0.62, z: oz + c[i][1] * 0.38 + end[1] * 0.62 };
-}
+export { cabPosition } from './stands.js';
 
 /** Independent scene nodes. The library belongs to the airport loader, never mutate or dispose it. */
 export function createRamp({ scene, loader, world, spec }, stop, cab) {

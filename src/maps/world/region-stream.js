@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { movingChart } from './game-chart.js';
-import { reserveArrival } from '../../ground/stands.js';
+import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
 import { createClearZones } from '../../world-sf/clear-zones.js';
@@ -97,6 +97,13 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       const toLocal=p=>grid.position(utm.inv(p.x,-p.z));
       const stop=toLocal(gate.stop),entry=toLocal(gate.entry);
       const h=Math.atan2(stop.x-entry.x,entry.z-stop.z)*180/Math.PI;
+      const cab=gate.label.startsWith('Kapı') && arrivalCab(meta,{...stop,h});
+      gate.regionalCab=null;
+      if(cab){
+        const {lon,lat}=grid.point(cab.x,cab.z);
+        const [x,n]=utm.fwd(lon,lat);
+        gate.regionalCab={x,z:-n};
+      }
       return reserveArrival(meta,{...stop,h});
     },
     releaseModels(out){models.clear();for(const t of pictures)out.add(t);pictures.clear();},

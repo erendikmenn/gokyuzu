@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {reserveArrival, atStand} from '../src/ground/stands.js';
+import {reserveArrival, arrivalCab, atStand} from '../src/ground/stands.js';
 import {gatePositions} from '../data/world/airfield-gates.js';
 import {regionalGrid} from '../src/maps/world/region-grid.js';
 
@@ -11,6 +11,10 @@ for(const [id,icao] of [['ist','LTFM'],['sf','KSFO']]){
   const [ref,,lon,lat,x,y]=gatePositions[icao];
   const stop=grid.position({lon,lat}),back=grid.position({lon:x,lat:y});
   const h=Math.atan2(stop.x-back.x,back.z-stop.z)*180/Math.PI;
+  const cab=arrivalCab(meta,{...stop,h});
+  if (icao==='KSFO') {
+    assert.ok(cab && Math.hypot(cab.x-stop.x,cab.z-stop.z)<35);
+  } else assert.equal(cab,null,'D16 must use stairs without a matching arm');
   const reserved=reserveArrival(meta,{...stop,h});
   let count=0;
   meta.stands.forEach((s,i)=>{
