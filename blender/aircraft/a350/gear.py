@@ -138,6 +138,82 @@ def nose_fittings(upper, z):
             paint.lettering(upper, at, 'GA', 0, 2.052, .485, .237, True)
 
 
+MAIN_INNER, MAIN_OUTER, MAIN_HALF = .11, 3.04, 1.78
+
+
+def well_ceiling(u):
+    return 5.38-2.85*(u-2.58)
+
+
+def cut_well(skin, door, d, z):
+    # Clip the assembled barrel, canoe and fixed wing root together. The
+    # shoulder above the folded tyre narrows to stay inside the wing fillet.
+    planes = [lambda p: p[2]-(z-MAIN_HALF), lambda p: (z+MAIN_HALF)-p[2],
+              lambda p: d*p[0]-MAIN_INNER, lambda p: MAIN_OUTER-d*p[0],
+              lambda p: 5.38-p[1], lambda p: well_ceiling(d*p[0])-p[1]]
+    verts = skin.verts
+    faces, shading = skin.faces, skin.smooth
+    skin.faces, skin.smooth = [], []
+
+    def keep(indices):
+        if len(indices) >= 3:
+            skin.faces.append(tuple(indices))
+            skin.smooth.append(smooth)
+
+    for face, smooth in zip(faces, shading):
+        if any(all(plane(verts[i]) <= 0 for i in face) for plane in planes):
+            keep(face)
+            continue
+        poly = face
+        for plane in planes:
+            inside, outside = [], []
+            prev = poly[-1]
+            a = plane(verts[prev])
+            for i in poly:
+                b = plane(verts[i])
+                if a*b < 0:
+                    inside.append(len(verts))
+                    outside.append(len(verts))
+                    verts.append(V(verts[prev]).lerp(V(verts[i]), a/(a-b)))
+                    skin.colors.append(skin.colors[i])
+                if b >= 0:
+                    inside.append(i)
+                if b <= 0:
+                    outside.append(i)
+                prev, a = i, b
+            keep(outside)
+            poly = inside
+            if len(poly) < 3:
+                break
+        else:
+            # Split the underside title at the jambs and the keel. Its
+            # outboard fragments now travel with their respective doors.
+            if skin.colors[face[0]] == paint.MARK:
+                base = len(door.verts)
+                door.verts.extend(verts[i] for i in poly)
+                door.colors.extend([paint.MARK]*len(poly))
+                door.faces.append(tuple(range(base, base+len(poly))))
+                door.smooth.append(smooth)
+
+
+def main_well(skin, door, d, z, surface, us, zs):
+    cut_well(skin, door, d, z)
+    # The unloaded, pitched bogie folds on its side. Allow both tyre
+    # shoulders above the pivot, then drop the roof near the wing root.
+    def roof(u, s):
+        return d*u, min(5.38, well_ceiling(u)), s
+
+    us = sorted(us+[2.58])
+    for s in (zs[0], zs[-1]):
+        skin.patch([[surface(u, s) for u in us], [roof(u, s) for u in us]],
+                   DARK, reverse=(s < z) == (d > 0))
+    for u in (us[0], us[-1]):
+        skin.patch([[surface(u, s) for s in zs], [roof(u, s) for s in zs]],
+                   DARK, reverse=(u == us[-1]) == (d > 0))
+    skin.patch([[roof(u, s) for u in (MAIN_INNER, 2.58, MAIN_OUTER)]
+                for s in (zs[0], zs[-1])], '161f29', reverse=d > 0, smooth=False)
+
+
 def leg(m, key, d, x, h, z):
     nose = d == 0
     y = G.noseRadius if nose else G.mainRadius
@@ -224,7 +300,7 @@ def leg(m, key, d, x, h, z):
         m.part('service_tow', tug, truck)
         m.part('light_taxi', (0, 1.72, z-.24), upper)
     for sign, name in (SIDES if nose else [(d, key[-1])]):
-        a, b = (.81, .04) if nose else (3.04, .11)
+        a, b = (.81, .04) if nose else (MAIN_OUTER, MAIN_INNER)
         s = z-1.72 if nose else z
         # Conform to the elliptical belly instead of spanning its chord.
         def surface(u, station, inside=0):
@@ -239,9 +315,11 @@ def leg(m, key, d, x, h, z):
         # The main leaves hang from the keel, between the two retracting
         # trucks. Only the forward nose leaves hinge on the outboard edge.
         door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a if nose else b, s))
-        length = 1.18 if nose else 1.78
+        length = 1.18 if nose else MAIN_HALF
         zs = steps(s-length, s+length, 6)
         us = steps(b, a, 5 if nose else 12)
+        if not nose:
+            main_well(m.skin, door, sign, s, surface, us, zs)
         for lift in [0, .058]:
             door.patch([[surface(u, station, lift) for u in us] for station in zs], GREY)
         for t in [-length, length]:

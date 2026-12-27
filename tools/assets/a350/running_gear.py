@@ -8,7 +8,10 @@ sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common'
 sys.dont_write_bytecode = True
 from mesh import G, Model, SIDES
 from mathutils.bvhtree import BVHTree
+import foils
 import gear
+import hull
+import paint
 
 
 def check_tires():
@@ -78,6 +81,26 @@ def check_brakes():
                     assert hit and normal.y > .9 and part.colors[part.faces[index][0]] == gear.DISC
 
 
+def check_main_wells():
+    m = Model()
+    for module in (hull, foils, gear):
+        module.build(m)
+    tree = BVHTree.FromPolygons(m.skin.verts, m.skin.faces)
+    z = G.nose+G.wheelbase
+    for d, label in SIDES:
+        door = next(p for p in m.parts if p.name == 'gear_door_main_'+label)
+        closed = BVHTree.FromPolygons(door.verts, door.faces)
+        assert (paint.MARK in door.colors) == paint.THY
+        for u in (.32, .86, 1.65, 2.49, 2.9):
+            for end in (-1, 0, 1):
+                origin = d*u, 0, z+end*G.axleSpacing/2
+                hit, normal, _, _ = tree.ray_cast(origin, (0, 1, 0))
+                assert hit and hit.y > (5.2 if u < 2.5 else 4) and normal.y < 0, (origin, hit)
+                cover, _, _, _ = closed.ray_cast(origin, (0, 1, 0))
+                assert cover and 1.9 < cover.y < 2.7, (origin, cover)
+
+
+check_main_wells()
 check_tires()
 check_brakes()
-print('PASS A350 ten tyres, groove depth, ground contacts and eight brake stacks')
+print('PASS A350 ten tyres, groove depth, ground contacts eight brake stacks and recessed main wells')
