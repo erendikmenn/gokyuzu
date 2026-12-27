@@ -2,6 +2,7 @@
 import sys
 import os
 from pathlib import Path
+from math import hypot
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
@@ -11,6 +12,7 @@ from mesh import G, Model, Part, SIDES, steps, interp
 import foils
 import hull
 import paint
+import trent
 
 
 def check_windows():
@@ -100,8 +102,23 @@ def check_titles():
                 assert marked and all(abs(s-z) <= w/2+1e-6 and h <= y <= h+height for x, y, s in marked)
 
 
+def check_fans():
+    m = Model()
+    trent.build(m)
+    for i in (1, 2):
+        fan = next(p for p in m.parts if p.name == 'fan_'+str(i))
+        radii = [hypot(x-fan.pivot.x, y-fan.pivot.y) for x, y, _ in fan.verts]
+        assert abs(max(radii)-118*.0254/2) < 1e-5
+        edges = [r for r, col in zip(radii, fan.colors) if col == 'adb8c4']
+        assert sum(r > 1.49 for r in edges) == 2*22
+        sleeve = next(p for p in m.parts if p.name == 'reverser_'+str(i))
+        assert min(y for _, y, _ in sleeve.verts) >= G.engineClearance
+        assert (paint.NAVY in m.skin.colors) == paint.THY
+
+
 check_windows()
 check_nose()
 check_fin()
 check_titles()
+check_fans()
 print('PASS A350 exterior geometry')

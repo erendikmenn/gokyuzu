@@ -1,6 +1,31 @@
 """Twin annular cowls, twisted fan blades, translating reverser sleeves and hot sections."""
-from math import cos, sin, tau
+from math import cos, sin, tau, pi
+import paint
 from mesh import G, SIDES, WHITE, INK, STEEL, TEAL, DARK, BLACK, GREY, SEAM, angles, steps
+
+
+# Rolls-Royce Trent XWB, 118-inch fan inside the acoustic liner.
+FAN_RADIUS = 118*.0254/2
+BLADES = 22
+
+
+def badge(part, x, y, z, d):
+    # Small twin R monogram on the fixed part of the cowling.
+    def at(u, v, lift):
+        a = d*(pi/2-(v-.5)*.164)
+        r = 1.970+lift
+        return x+r*sin(a), y+r*cos(a), z+1.83-d*.24*(u-.5)
+
+    for u, v, lift, col in [(.5, .5, .006, STEEL), (.455, .465, .010, paint.NAVY)]:
+        part.patch([[at(.5+i, .5+j*v, lift) for i in (-u, u)] for j in steps(-1, 1, 6)], col, reverse=True)
+    for ox, oy, lift in [(.188, .28, .014), (.35, .185, .018)]:
+        paths = [[(ox+.005*i, oy+.005*j) for i, j in path] for path in paint.CAPS['R']]
+        for a, b in paint.strips(paths, .12):
+            def edge(h, left, right):
+                return [at(t, h, lift) for t in (left, right)]
+            paint.fill(part, edge(*a), edge(*b), GREY, True)
+    for v in (.14, .84):
+        part.patch([[at(u, j, .016) for u in (.06, .94)] for j in (v, v+.02)], GREY, reverse=True)
 
 
 def build(m):
@@ -16,44 +41,66 @@ def build(m):
         def ring(part, profile, col):
             part.patch([[(x+r*sin(t), y+r*cos(t), z+s) for t in angles(n)] for s, r in profile], col, True)
 
-        ring(alloy, [(.44, 1.625), (.18, 1.64), (.051, 1.67), (0, 1.73), (.012, 1.78),
-                     (.08, 1.831), (.17, 1.87), (.37, 1.91)], 'c6cdd7')
-        ring(m.skin, [(.37, 1.91), (.78, 1.949), (1.45, 1.969), (2.19, 1.97), (2.9, 1.957)], WHITE)
-        ring(alloy, [(2.88, 1.948), (3.8, 1.86), (4.57, 1.69), (4.57, 1.65), (1.9, 1.57),
-                     (1.24, 1.61), (.44, 1.625)], DARK)
+        # The upper lip projects forward, the lower lip recedes. Blend to
+        # circular sections before the spinner rather than raking the fan.
+        def inlet(part, profile, col):
+            part.patch([[(x+r*sin(t), y+r*cos(t), z+s-.165*cos(t)*(1-s/.78))
+                         for t in angles(n)] for s, r in profile], col, True)
+
+        inlet(alloy, [(.32, 1.575), (.18, 1.594), (.051, 1.644), (0, 1.712), (.012, 1.78),
+                      (.08, 1.831), (.17, 1.87), (.37, 1.91)], 'b1bac4')
+        inlet(m.skin, [(.37, 1.91), (.78, 1.949)], WHITE)
+        ring(m.skin, [(.78, 1.949), (1.45, 1.969), (2.19, 1.97), (2.9, 1.957)], WHITE)
+        ring(alloy, [(2.88, 1.883), (3.8, 1.789), (4.57, 1.69), (4.57, 1.65), (1.9, 1.573),
+                     (1.24, 1.515), (.78, 1.53)], DARK)
+        inlet(alloy, [(.78, 1.53), (.32, 1.575)], '47505c')
         ring(rev, [(2.916, 1.958), (3.4, 1.92), (4.2, 1.805), (4.48, 1.725), (4.48, 1.685)], WHITE)
-        ring(rev, [(3.76, 1.874), (3.84, 1.864)], TEAL)
-        ring(alloy, [(1.64, .035), (1.64, 1.635)], BLACK)
+        if not paint.THY:
+            ring(rev, [(3.76, 1.874), (3.84, 1.864)], TEAL)
+        ring(alloy, [(1.64, .035), (1.64, 1.567)], BLACK)
         ring(alloy, [(1.65, 1.21), (3.68, 1.18), (4.46, 1.075), (5.35, .907)], SEAM)
         ring(alloy, [(5.35, .907), (5.81, .816), (5.84, .762), (5.12, .724)], '847f78')
         ring(alloy, [(5.15, .78), (5.15, .43), (5.76, .414), (6.35, .237), (6.68, .02)], DARK)
         ring(fan, [(.56, .003), (.6, .14), (.73, .267), (1.04, .394), (1.51, .46)], INK)
         if not m.lod:
-            for s, r in [(1.43, 1.971), (2.37, 1.97)]:
-                ring(m.skin, [(s, r), (s+.015, r)], STEEL)
+            for s, r in [(.78, 1.953), (1.43, 1.974), (2.37, 1.972), (2.88, 1.963)]:
+                ring(m.skin, [(s, r), (s+.014, r)], STEEL)
+            ring(rev, [(4.435, 1.744), (4.48, 1.731)], STEEL)
+            ring(alloy, [(.801, 1.525), (.768, 1.528)], SEAM)
+            ring(alloy, [(4.88, 1.003), (4.94, .991)], '98948d')
             # Inboard strake, inlet warning bars and split-cowl latches.
             m.skin.patch([[(x-d*offset, y+v, z+s) for s, v in [(.83, .37), (1.15, .55), (2.41, .52), (2.7, .41)]]
                           for offset in [1.84, 2.17]], GREY)
             for side in [-1, 1]:
+                if paint.THY:
+                    badge(m.skin, x, y, z, side)
+                for a in [.65, 2.61]:
+                    m.skin.patch([[(x+r*sin(t), y+r*cos(t), z+s) for t in [side*a, side*(a+.009)]]
+                                  for s, r in [(.78, 1.956), (1.45, 1.976), (2.19, 1.977), (2.9, 1.964)]],
+                                 STEEL, reverse=side < 0)
+                for s in steps(2.53, 2.75, 5):
+                    m.skin.patch([[(x+1.968*sin(a), y+1.968*cos(a), z+b) for a in [side*1.96, side*2.01]]
+                                  for b in (s, s+.022)], SEAM, reverse=side < 0)
                 for t in [-1.91, -1.35]:
                     a = side*t
-                    m.skin.patch([[(x+1.951*sin(b), y+1.951*cos(b), z+s) for b in [a-.039, a, a+.039]]
+                    m.skin.patch([[(x+1.939*sin(b), y+1.939*cos(b), z+s-.042*cos(b)) for b in [a-.039, a, a+.039]]
                                   for s in [.54, .58]], 'c43028')
                 for s in [1.63, 1.93, 2.22, 2.58]:
                     a = side*2.76
                     alloy.tube((x+1.968*sin(a), y+1.968*cos(a), z+s),
                                (x+1.968*sin(a), y+1.968*cos(a), z+s+.118), .024, SEAM)
+            # Stow the cascade bars between the fixed core and sliding sleeve.
             for a in angles(40):
-                alloy.tube((x+1.95*sin(a), y+1.95*cos(a), z+2.92),
-                           (x+1.883*sin(a), y+1.883*cos(a), z+3.63), .023, STEEL, 5)
-            for a in angles(24):
-                # The twist changes sign from root to swept tip, with a bright leading edge.
+                alloy.tube((x+1.915*sin(a), y+1.915*cos(a), z+2.92),
+                           (x+1.846*sin(a), y+1.846*cos(a), z+3.53), .019, STEEL, 5)
+            for a in angles(BLADES):
                 def blade(r, u):
-                    b = a+.42*r-.226*r*r+(.37-.121*r)*u
+                    b = a+.57*r-.343*r*r+(.38-.103*r)*u
                     return (x+r*sin(b), y+r*cos(b), z+1.045+.136*r+.34*u-.078*r*r)
-                rows = [[blade(r, u) for u in steps(0, 1, 5)] for r in steps(.397, 1.598, 9)]
-                fan.patch(rows, '657788')
-                fan.line([r[0] for r in rows], .009, GREY, 5)
+                radii = steps(.387, FAN_RADIUS, 12)
+                # Shared edges avoid tubes projecting through neighbouring blades.
+                fan.patch([[blade(r, u) for u in (0, .046)] for r in radii], 'adb8c4')
+                fan.patch([[blade(r, u) for u in steps(.046, 1, 4)] for r in radii], '596371')
             fan.patch([[(x+r*sin(a), y+r*cos(a), z+.554+1.45*r*r)
                         for r in (.03+.038*a, .06+.038*a)] for a in steps(0, tau*1.32, 48)], WHITE)
             m.skin.tube((x, y-1.95, z+2.5), (x, .60, z+2.76), .051, SEAM, end=.023)
