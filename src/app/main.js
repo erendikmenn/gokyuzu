@@ -32,7 +32,9 @@ import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createInput } from '../flight/input.js';
 import { freeCruise } from '../flight/long-haul.js';
-import { mountCruise } from '../ui/long-haul.js';
+import { askToResume, mountCruise } from '../ui/long-haul.js';
+import { offerCheckpoint, openCruiseStore, createRecorder } from '../flight/long-haul-store.js';
+import { onMap, restoreCheckpoint } from '../flight/long-haul-save.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
@@ -103,6 +105,20 @@ if (resume && resume.crash) {   // the previous page of this tab died without un
     if (detectDevice().kind !== 'desktop') setQualityCap(lower);   // a lasting cap only where memory kills are real (phones/tablets)
   }
 }
+// Choose before renderer setup: the saved weather participates in the same cloud/depth gates as a normal start.
+const cruiseStore = openCruiseStore();
+let savedCruise = null;
+if ((!resume || resume.longHaulUsed) && offerCheckpoint(params, cruiseStore.latest)) {
+  const proceed = await askToResume(uiRoot, cruiseStore.latest, cruiseStore.recovered);
+  resume = null;
+  clearResume();
+  if (proceed && cruiseStore.current()) {
+    savedCruise = cruiseStore.latest;
+    const clouds = savedCruise.weather?.clouds;
+    params.set('hava', clouds?.kind || 'acik');
+    if (clouds) params.set('tohum', String(clouds.seed));
+  } else if (!proceed) cruiseStore.clear();
+}
 let quality = shared.quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
 // phones: no backdrop blur behind the HUD / menus (index.html; ?blur=1 / ?blur=0 force it on / off)
 if (params.get('blur') === '0' || (quality.deviceClass === 'phone' && params.get('blur') !== '1')) document.documentElement.classList.add('gk-noblur');
@@ -111,7 +127,7 @@ if (params.get('blur') === '0' || (quality.deviceClass === 'phone' && params.get
 const handheld = quality.deviceClass === 'phone' || quality.deviceClass === 'tablet';
 if (handheld) hudRoot.style.visibility = 'hidden';
 // maps hook (src/maps/index.js): ?map=, a deep link's mission / spawn, a resumed flight, else the menu's last choice
-let mapId = pickMap(params, resume);
+let mapId = savedCruise?.map || pickMap(params, resume);
 setTelemetryMap(mapId);
 Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TOWERS, setNavData });   // tables a map module switches over
 
@@ -364,7 +380,7 @@ async function start() {
   let { runways, spawns, map } = await loadMap(mapId, loader);
   let choice, plan = null;
   const direct = AIRCRAFT.find((a) => a.id === params.get('aircraft'));   // ?aircraft=<id>&spawn=<id> skips the menu
-  const resumed = resume && AIRCRAFT.some((a) => a.id === resume.aircraft) ? resume : null;   // robustness hook: same flight
+  const resumed = savedCruise || (resume && AIRCRAFT.some((a) => a.id === resume.aircraft) ? resume : null);   // robustness hook: same flight
   const missionReq = !resumed && params.get('mission') ? { id: params.get('mission'), daily: params.get('daily') } : null;   // missions hook: ?mission=<id>(&daily=YYYYMMDD)
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   // (in the menu when it stands: the browser's drawing waits 0.2 s for this once)
@@ -418,7 +434,7 @@ async function start() {
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
-    const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z }, madeFor = quality;   // robustness hook: load around the resumed aircraft
+    const focus = resumed && (!savedCruise || onMap(savedCruise, map)) ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z }, madeFor = quality;
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine(),
       lights: !backend.isNode && (params.get('link') ?? (quality.deviceClass === 'desktop' && !switchedOff('link', detectDevice()) ? '1' : '0')) === '1' ? aircraftP : null,
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
@@ -455,9 +471,16 @@ async function start() {
   }
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
+  if (savedCruise) { state.paused = true; audio.setPaused(true); }
   resetFlight();
   let resumeNote = null;
-  if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
+  if (savedCruise) {
+    const restore = (s) => cruiseStore.current() && restoreCheckpoint(state, s, resetFlight);
+    if (restore(savedCruise)) resumeNote = cruiseStore.recovered ? 'rollback' : 'saved';
+    else if (cruiseStore.backup && restore(cruiseStore.backup)) resumeNote = 'rollback';
+    else { resumeNote = 'invalid'; cruiseStore.clear(); }
+    syncRig();
+  } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
   loading.setProgress(0.95, 'Görüntü hazırlanıyor');
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
@@ -477,8 +500,16 @@ async function start() {
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
-  state.longHaulUsed = !!resumed?.longHaulUsed;
-  if (freeCruise(state) && !shared.retentionIntent) state.longHaul = mountCruise(state);
+  state.longHaulUsed = !!(savedCruise || resumed?.longHaulUsed);
+  if (freeCruise(state) && !shared.retentionIntent) {
+    const recorder = createRecorder(state, cruiseStore, !!savedCruise && resumeNote !== 'invalid');
+    state.longHaul = mountCruise(state, recorder);
+    for (const event of ['crash', 'ditch', 'touchdown']) state.view.on(event, () => {
+      if (recorder.active) { recorder.end(); clearResume(); }
+    });
+    addEventListener('pagehide', () => recorder.flush());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
+  }
   prepareRefuel();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
@@ -488,6 +519,13 @@ async function start() {
     smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed, mission: !!state.mission || state.missionResumed });   // (statistics off: never started, every hook a no-op)
   trackFlight(choice.aircraftId, spawn.id, (performance.now() - t0) / 1000, settings.quality, { in: touchUI.active ? 'touch' : input.kind, tilt: touchUI.active && settings.tilt ? 1 : undefined, mi: state.mission ? state.mission.mission.id : undefined, pw: state.prewarmMs >= 0 ? (state.prewarmMs / 1000).toFixed(1) : undefined });
   forgetRecovery();
+  if (savedCruise) {
+    onboarding.track({ flight: state.view, def: state.def, spawn });
+    state.paused = true; hud.setPaused(true); audio.setPaused(true);
+    state.longHaul.refresh(resumeNote);
+    loadChallenges();
+    return;
+  }
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
@@ -1408,6 +1446,7 @@ function checkDisplayTip(fv, dt) {
 }
 
 function resetFlight() {
+  state.longHaul?.recorder.end();
   state.cruise?.stop();
   const s = state.spawn;
   state.refuel?.reset(); state.refuelSoon?.forget();
@@ -1479,10 +1518,11 @@ for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, ()
 input.on('lookBack', () => cameraRig.lookBack(true));
 input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
 input.on('pause', () => {
+  if (savedCruise && !state.readyAt) return;
   state.paused = !state.paused;
   simAcc = 0;
   hud.setPaused(state.paused); audio.setPaused(state.paused);
-  if (state.paused) { state.cruise?.stop(); state.longHaul?.refresh(); }
+  if (state.paused) { state.cruise?.stop(); state.longHaul?.refresh(state.longHaul.recorder.flush()); }
   else if (state.helpVisible) hud.showHelp(input.bindings, state.helpVisible = false);
 });
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
@@ -1495,7 +1535,7 @@ input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else if (sta
 input.on('refuelPilot', () => state.refuel?.swap());
 input.on('refuelFilm', () => state.refuel?.toggleFilm());
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight
-guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robustness: the graphics-failure reload is not asked about; missions: "Sonraki görev")
+guardUnload(() => !!state.flight && !state.halted && !state.leaving, () => state.longHaul?.recorder.end());
 
 // ---- loop ----
 const timer = new THREE.Timer();

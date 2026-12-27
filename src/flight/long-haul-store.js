@@ -5,6 +5,12 @@ import { checkpoint, validCheckpoint } from './long-haul-save.js';
 export const SAVE_KEY = 'gokyuzu.long-haul';
 const BACKUP = SAVE_KEY + '.previous';
 const MAX = 160000;
+
+// Keep deep links to other flights, missions and duels independent of the saved free flight.
+export function offerCheckpoint(params, s) {
+  if (!s || params.has('mission') || params.has('mode') || params.has('daily') || params.get('sim') === 'worker') return false;
+  return ['map', 'aircraft', 'spawn'].every((k) => !params.has(k) || params.get(k) === s[k]);
+}
 function decode(raw) {
   try {
     if (!raw || raw.length > MAX) return null;

@@ -4,7 +4,7 @@ import { createFixedWingModel } from './fdm.mjs';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { createRoute } from '../src/nav/route.js';
-import { openCruiseStore, createRecorder, SAVE_KEY } from '../src/flight/long-haul-store.js';
+import { openCruiseStore, createRecorder, offerCheckpoint, SAVE_KEY } from '../src/flight/long-haul-store.js';
 
 const data = new Map(), timers = new Set();
 globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
@@ -26,6 +26,10 @@ assert.equal(r.save(), 'saved');
 assert.ok(state.longHaulUsed);
 assert.equal(timers.size, 1);
 const oldTab = openCruiseStore();
+for (const q of ['', 'aircraft=a320neo&spawn=AIR-CITY', 'map=sf']) assert.ok(offerCheckpoint(new URLSearchParams(q), oldTab.latest));
+for (const q of ['map=ist', 'mission=fly', 'mode=dogfight', 'aircraft=f16', 'sim=worker', 'daily=20261227']) {
+  assert.ok(!offerCheckpoint(new URLSearchParams(q), oldTab.latest));
+}
 simHost.step(0.1, state.input.state); simHost.frame();
 for (const tick of timers) tick();
 const nextDay = openCruiseStore();
@@ -60,6 +64,20 @@ for (const key of ['crashed', 'onGround', 'ditched']) {
   assert.equal(timers.size, 0);
   view[key] = false;
 }
+// The game's own "Ana menü" ends the flight. Browser close / refresh keeps it for another day.
+const { guardUnload, goToMenu } = await import('../src/core/leave.js');
+let before;
+globalThis.window = { addEventListener: (event, cb) => { if (event === 'beforeunload') before = cb; } };
+globalThis.location = { pathname: '/', replace() {} };
+globalThis.sessionStorage = { removeItem() {} };
+const closing = createRecorder(state, openCruiseStore());
+assert.equal(closing.save(), 'saved');
+guardUnload(() => true, closing.end);
+before({ preventDefault() {} });
+assert.ok(openCruiseStore().latest);
+goToMenu();
+before({});
+assert.equal(openCruiseStore().latest, null);
 Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('blocked'); } });
 assert.equal(openCruiseStore().latest, null);
 assert.equal(r.save(), 'storage');

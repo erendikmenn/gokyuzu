@@ -21,9 +21,10 @@ export function goToMenu() {
   goTo(location.pathname);
 }
 
-export function guardUnload(isFlying) {
+export function guardUnload(isFlying, onLeave) {
   window.addEventListener('beforeunload', (e) => {
-    if (intentional || !isFlying()) return;
+    if (intentional) { onLeave?.(); return; }
+    if (!isFlying()) return;
     e.preventDefault();
     e.returnValue = '';   // older Safari / Chrome need a value to show the dialog
   });
