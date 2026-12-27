@@ -53,12 +53,28 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_delayed_start_crosses_midnight_without_freezing_the_feed(self):
+        end = line(2, 'end', 60, outcome='arrived', real=60, sim=960, km=230)
+        _, stored = R.feed_snapshot(load([end]), NOW)
+        rows = [line(1, 'start'), end, line(3, 'start', 70, leg=2)]
+        after, _ = R.feed_snapshot(load(rows), NOW, stored)
+        clean, _ = R.feed_snapshot(load(rows), NOW)
+        self.assertFalse(after['stale'])
+        self.assertEqual(tables(after), tables(clean))
+        self.assertEqual(tables(after)['leg_summary'][0][0], 2)
+
+    def test_terminal_landing_survives_lost_mission_result(self):
+        d = load([line(1, 'start', mid='m1'), line(3, 'end', 20, step='done', outcome='landed', mid='m1'),
+                  line(4, 'end', 25, leg=2, outcome='landed', mid='m2')])
+        self.assertEqual([r['completed'] for r in d.legs], [True, False])
+        self.assertEqual(d.legs[0]['outcome'], 'landed')
+
     def test_mission_rates_match_starters_and_retries_once(self):
         x = line(1, 'start', t='mission', id='m1')
         y = line(2, 'done', 1, t='mission', id='m1')
         z = line(1, 'done', 2, ip='192.0.2.3', s='second', t='mission', id='m1')
         b = line(2, 'start', 3, ip='192.0.2.3', s='second', t='mission', id='m2')
-        payload, _ = R.feed_snapshot(load([x, y, y, z, b]), NOW)
+        payload, _ = R.feed_snapshot(load([x, y, y, y.replace('192.0.2.1', '192.0.2.4'), z, b]), NOW)
         rows = next(t['rows'] for t in payload['tables'] if t['id'] == 'missions')
         m1 = next(r for r in rows if r[0] == 'm1')
         self.assertEqual(m1[6:8], [1, 2])

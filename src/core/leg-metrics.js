@@ -56,12 +56,12 @@ export function createLegMetrics({ state, map, send }) {
     anchor();
     emit(resumed ? 'resume' : 'start', undefined, final ? 'final' : undefined);
   }
-  function close(outcome) {
+  function close(outcome, result) {
     if (!open) return;
     if (view.crashed) outcome = 'crash';
     else if (view.ditched) outcome = 'ditched';
     else if (contact && view.onGround && outcome === 'quit') outcome = 'landed';
-    emit('end', outcome);
+    emit('end', outcome, result);
     open = false;
     landed = outcome === 'landed';
     lastApproach = navRoute.approach;
@@ -125,7 +125,7 @@ export function createLegMetrics({ state, map, send }) {
     if (mission?.result) {
       const result = mission.result.ok ? 'done' : 'fail';
       emit('mission', result, 'result');
-      close(contact && view.onGround && mission.result.ok ? 'landed' : result);
+      close(contact && view.onGround && mission.result.ok ? 'landed' : result, result);
     } else if (view.crashed || view.ditched) close(view.crashed ? 'crash' : 'ditched');
     else if (!mission && contact && view.onGround && !state.landing?.awaitingResult) close('landed');
     else {

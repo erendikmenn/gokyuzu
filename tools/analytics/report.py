@@ -1621,7 +1621,7 @@ def flight_legs(pages):
             if st in ('mission', 'service'):
                 leg_count(f[st], e.get('step') or outcome or '*')
             if ((st == 'mission' and (outcome == 'done' or e.get('step') == 'done'))
-                    or (st == 'end' and outcome == 'done' and 'mid' in f)):
+                    or (st == 'end' and 'mid' in f and (outcome == 'done' or e.get('step') == 'done'))):
                 f['completed'] = True
             if outcome == 'arrived' or (st == 'arrival' and outcome not in ('fail', 'aborted', 'timeout')):
                 f['arrived'] = True
@@ -1840,7 +1840,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
                 orphans.append((row['at'], q, vid))
             elif q.get('s'):
                 if q.get('t') == 'mission' and q.get('n'):
-                    key = (vid, q['s'], q['n'])
+                    key = (q['s'], q['n'])
                     if key in mission_seen:
                         continue
                     mission_seen.add(key)
@@ -3463,6 +3463,13 @@ def feed_snapshot(d, now, state=None):
     # not authorize replacing earlier days with a partial download. Compare
     # the entire window before mutating any day, including midnight crossings.
     records = day_records(d, days, skip)
+    def totals(c):
+        legs = c.get('legs', {}).get('total', {})
+        return Counter(fl=c.get('fl', 0), act=c.get('act', 0), **{
+            k: legs.get(k, 0) for k in ('flights', 'real', 'sim')})
+
+    before, after = Counter(), Counter()
+    missing = False
     for day, r in records.items():
         previous = stored.get(day)
         if previous and previous.get('final'):
@@ -3472,18 +3479,15 @@ def feed_snapshot(d, now, state=None):
             r['coverage'] = [d.coverage.get(first + i, 0) for i in range(24)]
         if not previous:
             continue
-        missing = any(a < b for a, b in zip(r.get('coverage', ()), previous.get('coverage', ())))
-        old_counts, counts = previous['c'], r['c']
-        # A legacy state has no hourly counters. Also catch lost gameplay
-        # requests masked by unrelated traffic in the same hour.
-        fewer = any(counts.get(k, 0) < old_counts.get(k, 0) for k in ('fl', 'act'))
-        old_legs = old_counts.get('legs', {}).get('total', {})
-        legs = counts.get('legs', {}).get('total', {})
-        fewer |= any(legs.get(k, 0) < old_legs.get(k, 0) for k in ('flights', 'real', 'sim'))
-        if missing or fewer:
-            payload = build_payload(stored, now, last_at=d.last_at)
-            mark_stale(payload, 'Eksik günlükler nedeniyle son doğrulanmış uçuş toplamları korundu.')
-            return payload, state
+        missing |= any(a < b for a, b in zip(r.get('coverage', ()), previous.get('coverage', ())))
+        # The start can arrive after the end and move the entire flight to
+        # yesterday. Guard the same mutable window as a whole, not each date.
+        before.update(totals(previous['c']))
+        after.update(totals(r['c']))
+    if missing or any(after[k] < v for k, v in before.items()):
+        payload = build_payload(stored, now, last_at=d.last_at)
+        mark_stale(payload, 'Eksik günlükler nedeniyle son doğrulanmış uçuş toplamları korundu.')
+        return payload, state
     for day, r in records.items():
         if stored.get(day, {}).get('final'):
             continue

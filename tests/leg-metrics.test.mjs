@@ -120,6 +120,7 @@ const totals = d => [d.real, d.sim, d.km];
   move(.1, .1, 1); move(.1, .1, 1); m.pagehide(false);
   assert.deepEqual(events.map(d => [d.leg, d.st, d.outcome]), [[1, 'start', undefined], [1, 'end', 'restart'],
     [2, 'start', undefined], [2, 'mission', 'done'], [2, 'end', 'ditched']]);
+  assert.equal(events.at(-1).step, 'done');
   assert.ok(events.every(d => d.src === 'LTFM' && d.dst === 'LTAC' && d.mid === 'tr-landing_1' && !d.real));
 }
 {
