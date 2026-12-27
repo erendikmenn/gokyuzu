@@ -2,6 +2,7 @@
 // downloading the catalogue or contacting an external map server.
 import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three';
+import { worldGate } from '../src/maps/world/game-gate.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { localFrame } from '../src/maps/world/geo.js';
 
@@ -37,6 +38,18 @@ for (const [icao, lat, lon, n1, a, b, n2, c, d] of cases) {
   assert.equal(strip.name, icao + ' ' + n1 + '/' + n2);
   assert.equal(mapped.name, 'airfield-' + icao);
   assert.equal(mapped.children.length, 4);
+  assert.deepEqual(site.gate, worldGate(airport, utm));
+  const target = strip.getObjectByName('world-gate-' + icao);
+  assert.ok(target.getObjectByName(site.gate.label));
+  const at = target.localToWorld(new Vector3(0, 0, 0));
+  assert.ok(Math.hypot(at.x - site.gate.x, at.z - site.gate.z) < .001);
+  const stop = target.localToWorld(new Vector3(0, 0, -25.91));
+  assert.ok(Math.hypot(stop.x - site.gate.stop.x, stop.z - site.gate.stop.z) < .001);
+  const locator = target.getObjectByName('gate-locator');
+  site.update({ x: site.gate.x + 320, z: site.gate.z + 80 });
+  assert.ok(target.visible && locator.visible);
+  site.update(site.gate.entry);
+  assert.ok(target.visible && !locator.visible);
   assert.equal(mapped.position.y, site.elevation);
   const course = strip.children[1];
   for (const [i, end] of ends.entries()) {
@@ -87,5 +100,7 @@ const field = gameAirfield(group, { id: 'LOCAL' }, [{ icao: 'LOCAL', runways: [{
   { x: 10, z: 500, ident: '36' }, { x: 10, z: -500, ident: '18' },
 ] }] }]);
 assert.equal(group.children.length, 1);
+assert.ok(group.getObjectByName('Park 01'));
+assert.ok(field.excludes(field.gate.x, field.gate.z));
 assert.ok(field.excludes(10, 100) && !field.excludes(210, 100));
 console.log('PASS unknown airfield leaves surrounding buildings available to the city stream');

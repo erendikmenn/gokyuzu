@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { runwaySurface } from './runway-surface.js';
+import { worldGate } from './game-gate.js';
+import { installGateSign } from './game-gate-sign.js';
 import { grainMap } from './airfield-material.js';
 import { fixtureMesh } from './airfield-lights.js';
 
@@ -179,8 +181,21 @@ function mappedSurfaces(plan, utm, field, night) {
   root.position.set(x, elevation, z);
   const apron = batch(), taxi = batch(), halls = batch();
   const lamps = [], types = [];
+  // A mapped parking line can cross a narrow unclassified strip between
+  // the taxiway and the apron. Pave beneath the assigned lead-in only.
+  if (field.gate?.mapped) {
+    const gate = field.gate, c = Math.cos(gate.heading), s = Math.sin(gate.heading);
+    const at = (along, right) => new THREE.Vector2(gate.x - x + s * along + c * right,
+      gate.z - z - c * along + s * right);
+    apron.polygon([[at(-66, -15), at(-66, 15), at(26, 15), at(26, -15)]], -.075);
+  }
   for (const p of plan.apron) apron.polygon(p.map(project), -.065);
-  for (const p of plan.stands) apron.guide(project(p));
+  for (const p of plan.stands) {
+    const line = project(p);
+    // Suppress the estimated stand under the assigned, surveyed stop.
+    if (field.gate && Math.hypot(x + line[0].x - field.gate.stop.x, z + line[0].y - field.gate.stop.z) < 25) continue;
+    apron.guide(line);
+  }
   for (const p of plan.taxi) {
     const path = project(p);
     taxi.path(path, 13);
@@ -237,16 +252,23 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     strips.push(surface);
     for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
   }
+  const gate = worldGate(airport, utm);
+  const showGate = gate && installGateSign(strips[0], gate);
+  if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
-  const mapped = plan && mappedSurfaces(plan, utm, { x, z, elevation, icao, inStrip }, nightK);
+  const mapped = plan && mappedSurfaces(plan, utm, { x, z, elevation, icao, inStrip, gate }, nightK);
   if (mapped) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
   return {
-    x, z, elevation, radius,
-    excludes(u, v) { return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z)); },
+    x, z, elevation, radius, gate,
+    excludes(u, v) {
+      if (gate && !mapped && (u - gate.x) ** 2 + (v - gate.z) ** 2 < 100 ** 2) return true;
+      return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z));
+    },
     update(position) {
+      showGate?.(position);
       const d = Math.hypot(x - position.x, z - position.z) - radius;
       for (const strip of strips) {
         strip.visible = d < 40000;
