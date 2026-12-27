@@ -2,9 +2,10 @@
 // compressed source and cancellation lifetime as the visible streets.
 import { VectorTile, classifyRings } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { placement } from './building-layout.js';
 import { Earcut } from 'three/src/extras/Earcut.js';
 
-export function cityGeometry(bytes, { lat, size, night }) {
+export function cityGeometry(bytes, { lat, size, night, x=0 }) {
   const layer = new VectorTile(new PbfReader(bytes)).layers.building;
   if (!layer) return null;
   const extent = layer.extent, span = 40030228.88 * Math.cos(lat * Math.PI / 180) / 16384;
@@ -32,13 +33,17 @@ export function cityGeometry(bytes, { lat, size, night }) {
     }
   }
   candidates.sort((a,b)=>b.score-a.score);
-  const pos=[], rgb=[], uv=[], faces=[], anchors=[];
+  const houses=[], pos=[], rgb=[], uv=[], faces=[], anchors=[];
   const maxVertices = dense ? 54000 : 18000;
   const vertex=(x,y,z,col,u,v)=>{
     pos.push(x,y,z); rgb.push(...col); uv.push(u,v);
   };
   for (const { rings, key, cx, cy, height, base } of candidates) {
-    if (pos.length/3 >= maxVertices || anchors.length >= (dense ? 1550 : 500)*3) break;
+    const budget=dense?2000:600;
+    if (anchors.length/3+houses.length/8>=budget) break;
+    const house=!base && placement(rings,scale,extent,height,key,lat,(x+.5)*360/16384-180);
+    if(house) {houses.push(...house);continue;}
+    if(pos.length/3>=maxVertices || anchors.length>=(dense?1550:500)*3) continue;
     const begin = pos.length/3;
     const shade = .74 + (key%27)*.01, glass = height>40 && key%3!==1;
     const roof = night ? [4,5,7] : (height<21 && key%5<2 ? [134,74,48] : [153,148,136]).map(c=>c*shade);
@@ -76,7 +81,7 @@ export function cityGeometry(bytes, { lat, size, night }) {
     }
     if (pos.length/3>begin) anchors.push((cx-extent/2)*scale,(cy-extent/2)*scale,pos.length/3);
   }
-  if (!pos.length) return null;
-  return { pos:new Float32Array(pos), rgb:new Uint8Array(rgb), uv:new Float32Array(uv),
+  if (!pos.length && !houses.length) return null;
+  return { houses:new Float32Array(houses), pos:new Float32Array(pos), rgb:new Uint8Array(rgb), uv:new Float32Array(uv),
     faces:new Uint16Array(faces), anchors:new Float32Array(anchors) };
 }

@@ -1,3 +1,4 @@
+import { buildingKit } from './building-kit.js';
 import * as T from 'three';
 
 // Measured relative to local geographic east. Keep all geometry in the same
@@ -9,7 +10,7 @@ export function gridRotation(utm, lon, lat) {
 }
 
 export function gameCity(group, utm, getHeight, excluded, night, stats) {
-  const tiles=new Map();
+  const tiles=new Map(),kit=buildingKit(night);
   const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
   material.onBeforeCompile=s=>{
     s.vertexShader='varying vec2 cityUV;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityUV=uv;');
@@ -31,6 +32,7 @@ export function gameCity(group, utm, getHeight, excluded, night, stats) {
     if (!entry) return;
     entry.mesh.removeFromParent();
     entry.mesh.geometry.dispose();
+    entry.blocks?.geo.dispose();
     tiles.delete(slot);
   }
   function settle(entry,first) {
@@ -52,6 +54,20 @@ export function gameCity(group, utm, getHeight, excluded, night, stats) {
       }
       start=end;
     }
+    const batch=entry.blocks;
+    if(batch) {
+      let moved=false;
+      const data=batch.place.array;
+      for(let j=0;j<batch.count;j++) {
+        const i=j*4;
+        if(data[i+1]===-10000)continue;
+        const u=x+c*data[i]+s*data[i+2],v=z-s*data[i]+c*data[i+2];
+        const height=first&&excluded(u,v)?-10000:getHeight(u,v);
+        if(height===-10000)entry.count--;
+        if(Math.abs(height-data[i+1])>.15){data[i+1]=height;moved=true;}
+      }
+      if(moved)batch.place.needsUpdate=true;
+    }
     if(changed) { attr.needsUpdate=true; mesh.geometry.boundingSphere=null; }
   }
   function install(t,city) {
@@ -68,12 +84,13 @@ export function gameCity(group, utm, getHeight, excluded, night, stats) {
     mesh.name='world-city-'+t.key;
     mesh.position.set(x,0,-north); mesh.rotation.y=gridRotation(utm,lon,lat);
     const count=city.anchors.length/3;
-    const entry={mesh,anchors:city.anchors,levels:new Float32Array(count),count,age:0};
+    const blocks=kit.attach(mesh,city.houses || []);
+    const entry={mesh,blocks,anchors:city.anchors,levels:new Float32Array(count),count:count+(blocks?.count||0),age:0};
     settle(entry,true); tiles.set(t.slot,entry); group.add(mesh);
   }
   let cursor=0;
   function update(point,dt) {
-    let count=0, calls=0;
+    let count=0, calls=0, reused=0;
     const refresh=cursor++%Math.max(1,tiles.size);
     let index=0;
     for (const entry of tiles.values()) {
@@ -83,12 +100,12 @@ export function gameCity(group, utm, getHeight, excluded, night, stats) {
       entry.age+=dt;
       if (entry.mesh.visible) {
         if(index===refresh && entry.age>.32) { settle(entry,false); entry.age=0; }
-        count+=entry.count; calls++;
+        count+=entry.count; calls++; reused+=entry.blocks?.count||0;
       }
       index++;
     }
-    stats.buildings=count; stats.buildingTiles=calls;
+    stats.buildings=count; stats.kitInstances=reused; stats.buildingTiles=calls;
   }
-  function dispose() { for(const slot of tiles.keys()) remove(slot); material.dispose(); }
+  function dispose() { for(const slot of tiles.keys()) remove(slot); material.dispose(); kit.dispose(); }
   return {install,update,dispose};
 }
