@@ -13,6 +13,7 @@ export function createDeparture(start, verticalSpeed, destination) {
   const mean = (start.speedMps + SPEED_MPS) / 2;
   const durationS = clamp((range - INBOUND_M) / mean, 200, 720);
   const altitudeM = Math.min(CRUISE_M, start.altitudeM + durationS * 15);
+  const incidence = start.pitchRad - Math.atan2(verticalSpeed, start.speedMps);
   const speed = t => lerp(start.speedMps, SPEED_MPS, smoothstep(0, durationS, t));
   // Integral of horizontal speed.
   function distance(t) {
@@ -34,6 +35,7 @@ export function createDeparture(start, verticalSpeed, destination) {
     const v = speed(t);
     const bank = clamp(-Math.atan(error * v / (8 * G0)), -.37, .37) * smoothstep(3, 12, t);
     nodes.push({ up: up.clone(), forward: forward.clone(), bank });
+    if (t === join) break;
     const half = .5 * G0 * Math.tan(bank) / v;
     forward.applyAxisAngle(up, half);
     axis.crossVectors(up, forward).normalize();
@@ -50,13 +52,22 @@ export function createDeparture(start, verticalSpeed, destination) {
     let point, bankRad = 0;
     if (t < join) {
       const i = Math.floor(t), a = nodes[i], b = nodes[i + 1];
-      point = readCourse(up.lerpVectors(a.up, b.up, t - i), forward.lerpVectors(a.forward, b.forward, t - i), {});
+      // Hermite interpolation keeps the path tangent to the displayed
+      // heading, including at sub-second frame boundaries.
+      const f = t - i, s = 1 - f;
+      const va = speed(i) / ROUTE_RADIUS_M, vb = speed(i + 1) / ROUTE_RADIUS_M;
+      up.lerpVectors(a.up, b.up, smoothstep(0, 1, f))
+        .addScaledVector(a.forward, f * s * s * va).addScaledVector(b.forward, -s * f * f * vb);
+      forward.subVectors(b.up, a.up).multiplyScalar(6 * f * s)
+        .addScaledVector(a.forward, s * (1 - 3 * f) * va).addScaledVector(b.forward, f * (3 * f - 2) * vb);
+      point = readCourse(up, forward, {});
       bankRad = lerp(a.bank, b.bank, t - i);
     } else point = arc.at(alongM - joinM);
     // Cubic Hermite height matches vertical speed at release and level-off.
     point.altitudeM = lerp(start.altitudeM, altitudeM, smoothstep(0, 1, u)) + verticalSpeed * t * (1 - u) ** 2;
     point.speedMps = speed(t);
-    point.pitchRad = lerp(start.pitchRad, 2 * DEG, smoothstep(0, 1, u));
+    const vs = (1 - u) * (6 * u * (altitudeM - start.altitudeM) / durationS + verticalSpeed * (1 - 3 * u));
+    point.pitchRad = Math.atan2(vs, point.speedMps) + lerp(incidence, 2 * DEG, smoothstep(0, 1, u));
     point.bankRad = bankRad;
     point.gear = 1 - smoothstep(0, 15, t);
     point.flap = start.flap * (1 - smoothstep(20, 60, t));

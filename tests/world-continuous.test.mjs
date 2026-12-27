@@ -30,6 +30,7 @@ function fly(fields, mode = 'full', short = false) {
   for (let i = 0; i < 100000 && !f.arrived; i++) {
     const { point: p, phase, remainingM, strip, physical } = f;
     assert.ok(Number.isFinite(p.headingDeg) && Math.abs(p.bankRad) <= .381);
+    assert.ok(Number.isFinite(p.pitchRad) && remainingM > 0);
     assert.ok(p.gear >= 0 && p.gear <= 1 && p.flap >= 0 && p.flap <= 1);
     if (physical) {
       assert.ok(!physical.crashed);
@@ -49,6 +50,11 @@ function fly(fields, mode = 'full', short = false) {
       if (phase === 'descent' && !short) {
         assert.ok(Math.abs(distanceM(p, strip.origin) - 80000) < 250);
       }
+      if (phase === 'takeoff') {
+        assert.equal(strip.field, fields[0]);
+        assert.ok(physical.onGround && physical.groundSpeed === 0);
+        assert.equal(physical.flapsIndex, spec.takeoffFlapIndex);
+      }
     }
     if (phase === 'cruise') {
       assert.equal(p.speedMps, 240);
@@ -62,6 +68,8 @@ function fly(fields, mode = 'full', short = false) {
     assert.ok(Math.abs(distanceM(p, next) - moved) < 2, phase + ' horizontal discontinuity');
     assert.ok(Math.abs(next.altitudeM - p.altitudeM) < 26 * dt + .1);
     assert.ok(Math.abs(next.speedMps - p.speedMps) < 5 * dt + .1);
+    assert.ok(Math.abs(next.pitchRad - p.pitchRad) < .2 * dt + .002);
+    assert.ok(Math.abs(next.bankRad - p.bankRad) < .09 * dt + .002);
     assert.ok(Math.abs(wrap180(next.headingDeg - p.headingDeg)) < 3 * dt + .1);
     if (phase === 'climb' || phase === 'descent' || phase === 'cruise') assert.ok(moved > 65);
     metres += moved;
@@ -70,6 +78,7 @@ function fly(fields, mode = 'full', short = false) {
     short ? ['takeoff', 'climb', 'descent', 'final'] : ['takeoff', 'climb', 'cruise', 'descent', 'final'];
   assert.deepEqual([...phases], expected);
   assert.equal(f.phase, 'complete', f.result);
+  assert.ok(Math.abs(metres - f.distanceM) < .05 * metres);
   assert.equal(f.result, 'İniş tamamlandı');
   assert.equal(f.remainingM, 0);
   assert.equal(airborne, mode === 'full');
@@ -84,17 +93,34 @@ function fly(fields, mode = 'full', short = false) {
 
 fly(pair);
 fly([{ ...from, runways: [] }, to], 'arrival');
+fly([field('NEAR', 38.1, -177), to], 'arrival');
+
+// A short high-altitude strip passes the catalog checks, but the A350
+// cannot lift off in time. The real trial must end the route as a failure.
+const high = field('HIGH', 41, 178, 5000);
+high.runways[0].b.lat = 41.021;
+high.runways[0].lengthM = 2335;
+const failed = createContinuous([high, to]);
+assert.ok(failed.step(86400) > 0);
+assert.ok(failed.arrived && failed.phase === 'failed');
+assert.ok(failed.result && !failed.touchdown && failed.remainingM > 0);
+assert.equal(failed.step(1), 0);
+assert.equal(failed.snapshot(), null);
 
 const flight = createContinuous(pair);
-for (const seconds of [25.125, 160, 920]) {
-  flight.step(seconds);
+function roundTrip() {
   const saved = JSON.parse(JSON.stringify(flight.snapshot()));
   const restored = createContinuous(pair, 'full', saved);
   assert.deepEqual(restored.point, flight.point);
   assert.equal(restored.phase, flight.phase);
-  assert.ok(Math.abs(restored.remainingM - flight.remainingM) < 1e-6);
-  assert.ok(Math.abs(restored.step(.25) - flight.step(.25)) < 1e-6);
+  assert.deepEqual(restored.touchdown, flight.touchdown);
+  assert.equal(restored.remainingM, flight.remainingM);
+  assert.equal(restored.step(.25), flight.step(.25));
   assert.deepEqual(restored.point, flight.point);
+}
+for (const seconds of [25.125, 160, 920]) {
+  flight.step(seconds);
+  roundTrip();
 }
 assert.equal(flight.phase, 'cruise');
 const saved = flight.snapshot();
@@ -103,8 +129,27 @@ assert.ok(createContinuous(pair, 'arrival', saved).error);
 assert.ok(createContinuous([to, from], 'full', saved).error);
 assert.equal(flight.step(NaN), 0);
 assert.equal(flight.step(-1), 0);
+while (flight.phase === 'cruise') flight.step(30);
+assert.equal(flight.phase, 'descent');
+roundTrip();
+while (flight.phase === 'descent') flight.step(5);
+assert.equal(flight.phase, 'final');
+roundTrip();
+while (!flight.touchdown && !flight.arrived) flight.step(1);
+assert.ok(flight.touchdown);
+roundTrip();
 assert.ok(flight.step(86400) > 0);
 assert.equal(flight.phase, 'complete');
+
+// A large time slice must account for all intermediate phases and rollout.
+const batch = createContinuous(pair), split = createContinuous(pair);
+const total = batch.step(86400);
+let partial = 0;
+for (const dt of [.03125, 3, 33, 800, 1500, 500, 60, 86400]) partial += split.step(dt);
+assert.ok(Math.abs(partial - total) < 1e-6);
+assert.deepEqual(batch.touchdown, split.touchdown);
+assert.deepEqual(batch.point, split.point);
+console.log('PASS fixed-step handoffs, terminal failure, save and resume in all phases');
 
 if (process.argv.includes('--snapshot')) {
   const db = createWorldAirports({ baseURL: '.cache/world-airports',

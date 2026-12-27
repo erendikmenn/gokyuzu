@@ -1,7 +1,7 @@
 import spec from '../../aircraft/a350/spec.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
-import { DEG, wrap360 } from '../../flight/fixedwing-util.js';
-import { validPoint } from '../world-airports/geo.js';
+import { DEG, lerp, smoothstep } from '../../flight/fixedwing-util.js';
+import { advance as project, validPoint } from '../world-airports/geo.js';
 import { createArrival } from './arrival.js';
 import { createDeparture, CRUISE_M, INBOUND_M } from './departure.js';
 import { greatCircle, localFrame } from './geo.js';
@@ -17,7 +17,7 @@ function runway(strip, final) {
   const flight = createFixedWingModel(spec, { contacts: spec.contacts });
   const trial = createTrial(strip, flight, spec.contacts, final);
   const input = { throttle: 1, brake: 0, pitch: 0, yaw: 0, roll: 0 };
-  let ticks = 0;
+  let ticks = 0, metres = 0;
 
   function point() {
     const p = frame.toGlobal(flight.position);
@@ -26,7 +26,6 @@ function runway(strip, final) {
       flap: flight.flaps, gear: flight.gear };
   }
   function advance(until) {
-    let metres = 0;
     while (ticks + 1 <= until && !trial.result && ticks < MAX_RUNWAY_TICKS) {
       if (flight.pendingThrottle != null) {
         input.throttle = flight.pendingThrottle;
@@ -48,8 +47,14 @@ function runway(strip, final) {
   return { flight, trial, point, advance, get ticks() { return ticks; } };
 }
 
+function plan(start, verticalSpeed, destination) {
+  const climb = createDeparture(start, verticalSpeed, destination.origin);
+  const arrival = createArrival(climb.cruise(climb.cruiseM), destination);
+  return arrival && { climb, arrival, airborneM: climb.climbM + climb.cruiseM + arrival.distanceM };
+}
+
 export function createContinuous(fields, mode = 'full', restore = null) {
-  const [from, to] = fields ?? [];
+  const [from, to] = Array.isArray(fields) ? fields : [];
   if (!validPoint(from) || !validPoint(to) || (from.id && from.id === to.id) ||
       !['full', 'arrival'].includes(mode)) return { error: 'Geçerli iki farklı meydan ve uçuş modu seçin.' };
   const landing = chooseStrip(to, spec);
@@ -61,16 +66,27 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   if (reverse.distanceM < (departure ? 50000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
 
   const state = { phase: '', point: null, arrived: false, result: '', touchdown: null,
-    strip: null, physical: null, distanceM: reverse.distanceM + FINAL_M, remainingM: 0, step, snapshot };
-  let clock = 0, start = 0, flown = 0, along = 0;
-  let local, climb, arrival, scale = 1;
+    strip: null, physical: null, distanceM: 0, remainingM: 0, step, snapshot };
+  let clock = 0, start = 0, flown = 0, offset = 0;
+  let local, climb, arrival, finalTrial, finalAt, scale = 1;
 
   function beginRunway(final) {
     state.phase = final ? 'final' : 'takeoff';
     state.strip = final ? destination : departure.strip;
-    local = runway(state.strip, final);
+    local = final ? finalTrial : runway(state.strip, false);
     state.physical = local.flight;
     state.point = local.point();
+  }
+  function beginDescent() {
+    state.phase = 'descent';
+    state.strip = destination;
+    // Match the actual trimmed pitch at the handoff, also on high runways.
+    finalTrial = runway(destination, true);
+  }
+  function descent(t) {
+    const p = arrival.sample(t), u = t / arrival.durationS;
+    p.pitchRad ??= lerp(2 * DEG * (1 - smoothstep(0, .2, u)), finalTrial.flight.pitch * DEG, smoothstep(.65, 1, u));
+    return p;
   }
   function finish(result) {
     state.arrived = true;
@@ -78,24 +94,32 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     state.phase = result === 'İniş tamamlandı' ? 'complete' : 'failed';
     if (state.phase === 'complete') state.remainingM = 0;
   }
-  if (departure) beginRunway(false);
-  else {
-    const p = reverse.at(Math.min(reverse.distanceM, INBOUND_M));
-    arrival = createArrival({ ...p, headingDeg: wrap360(p.headingDeg + 180),
+  if (departure) {
+    beginRunway(false);
+    // Budget for the approach turns even on short sectors. This estimate
+    // uses the initial runway heading and V2, never a pre-run of the FDM.
+    const estimate = plan({ ...state.point, altitudeM: state.strip.elevation + 35, speedMps: spec.v2 }, 0, destination);
+    if (!estimate) return { error: 'Bu rota için yaklaşma planı oluşturulamadı.' };
+    state.distanceM = estimate.airborneM + FINAL_M;
+  } else {
+    const entry = project(destination.origin, reverse.at(0).headingDeg * DEG, INBOUND_M);
+    arrival = createArrival({ ...greatCircle(entry, destination.origin).at(0),
       altitudeM: CRUISE_M, speedMps: SPEED_MPS }, destination);
     if (!arrival) return { error: 'Bu pist için yaklaşma rotası oluşturulamadı.' };
-    state.distanceM = arrival.distanceM + FINAL_M;
-    state.phase = 'descent';
-    state.strip = destination;
-    state.point = arrival.sample(0);
+    finalAt = arrival.distanceM;
+    state.distanceM = finalAt + FINAL_M;
+    beginDescent();
+    state.point = descent(0);
   }
   state.remainingM = state.distanceM;
 
   function runPhysical() {
     const final = state.phase === 'final';
-    const moved = local.advance(clock - start);
-    flown += moved;
-    state.remainingM = Math.max(0, state.remainingM - moved);
+    const along = local.advance(clock - start);
+    flown = offset + along;
+    // On a high runway the rollout can exceed the estimate. Keep a lower
+    // bound for stopping distance under strong braking (5 m/s²).
+    state.remainingM = final ? Math.max(FINAL_M - along, local.flight.groundSpeed ** 2 / 10) : state.distanceM - flown;
     state.point = local.point();
     state.touchdown = local.trial.touchdown;
     const result = local.trial.result;
@@ -105,14 +129,16 @@ export function createContinuous(fields, mode = 'full', restore = null) {
       return false;
     }
     start += local.ticks;
-    climb = createDeparture(state.point, local.flight.verticalSpeed, destination.origin);
-    arrival = createArrival(climb.cruise(climb.cruiseM), destination);
-    if (!arrival) {
+    const route = plan(state.point, local.flight.verticalSpeed, destination);
+    if (!route) {
       finish('Yaklaşma rotası oluşturulamadı.');
       return false;
     }
     // The exact turn and descent lengths become known only after liftoff.
-    scale = (state.remainingM - FINAL_M) / (climb.climbM + climb.cruiseM + arrival.distanceM);
+    ({ climb, arrival } = route);
+    offset = flown;
+    finalAt = flown + route.airborneM;
+    scale = (state.remainingM - FINAL_M) / route.airborneM;
     state.phase = 'climb';
     state.physical = local = null;
     return true;
@@ -123,17 +149,16 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     const duration = rising ? climb.durationS : level ? climb.cruiseM / SPEED_MPS : arrival.durationS;
     const end = start + duration * HZ;
     const t = clock >= end ? duration : (clock - start) / HZ;
-    const p = rising ? climb.sample(t) : level ? climb.cruise(t * SPEED_MPS) : arrival.sample(t);
+    const p = rising ? climb.sample(t) : level ? climb.cruise(t * SPEED_MPS) : descent(t);
     state.point = p;
     state.strip = rising ? departure.strip : level ? null : destination;
-    flown += p.alongM - along;
-    state.remainingM -= (p.alongM - along) * scale;
-    along = p.alongM;
+    flown = offset + p.alongM;
+    state.remainingM = FINAL_M + (finalAt - flown) * scale;
     if (clock < end) return false;
     start = end;
-    along = 0;
+    offset = flown;
     if (rising) state.phase = 'cruise';
-    else if (level) state.phase = 'descent';
+    else if (level) beginDescent();
     else beginRunway(true);
     return true;
   }
