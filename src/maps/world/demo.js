@@ -16,6 +16,7 @@ const CROSSINGS = {
   lagoon: [{ lat: 36.53, lon: 29.105 }, { lat: 36.68, lon: 29.12 }],
   bay: [{ lat:37.606, lon:-122.371 }, { lat:37.69, lon:-122.401 }],
   zurich: [{ lat:47.445, lon:8.551 }, { lat:47.538, lon:8.53 }],
+  ice: [{ lat:46.535, lon:8.108 }, { lat:46.552, lon:8.209 }],
   alps: [{ lat:45.905, lon:6.83 }, { lat:45.983, lon:7.146 }],
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
@@ -23,6 +24,7 @@ const surveys = {
   lagoon:['Ölüdeniz → Fethiye',1250],
   bay:['San Francisco · Körfez',1200],
   zurich:['Zürih · Kloten',1650],
+  ice:['İsviçre · Bern Alpleri',5080],
   alps:['Mont Blanc · Alpler',5600],
 };
 async function read(path) {
@@ -483,7 +485,7 @@ export async function start() {
       report();
       if (active) {
         const s = terrain.stats;
-        byId('source').textContent = (s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+        byId('source').textContent = (s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
         else if (!s.survey && !s.loaded && s.skipped && !s.pending)

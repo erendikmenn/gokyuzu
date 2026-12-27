@@ -50,6 +50,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniform float uLagoonBlend;
       // Local affine bases are the geodetic corners of the two original 4096 m surveys.
       vec2 surveyUV(vec2 ll) {
+        if (uLagoonOrigin.x == -3.) return (ll-vec2(.099927474,.444008240))/vec2(.052145052,.035983576);
         if (uLagoonOrigin.x == -1.) return (ll-vec2(.602346076,.362980269))/vec2(.045307848,.036039517);
         if (uLagoonOrigin.x == -2.) return (ll-vec2(.522476081,.524011144))/vec2(.053047838,.035977768);
         bool south = uLagoonOrigin.y > 490000.;
@@ -76,7 +77,8 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           // Preserve water colour. The inset itself has no bathymetry.
           float land = uLagoonOrigin.x < 0. ? 1. : 1.-smoothstep(.015,.059,rgb.b-rgb.r*1.3);
           vec3 air = textureGrad(uLagoon,site,dx,dy).rgb;
-          if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
+          if (uLagoonOrigin.x == -3.) return (ll-vec2(.099927474,.444008240))/vec2(.052145052,.035983576);
+        if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
           rgb = mix(rgb,air,near*land);
         }
         #ifdef ROUTE_RELIEF

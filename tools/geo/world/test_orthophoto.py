@@ -36,7 +36,7 @@ class OrthophotoTests(unittest.TestCase):
 
     def test_four_km_geographic_footprints(self):
         earth = Geod(ellps='WGS84')
-        for site, lon, lat in [('ksfo', -122.375, 37.619), ('lszh', 8.549, 47.458)]:
+        for site, lon, lat in [('ksfo', -122.375, 37.619), ('lszh', 8.549, 47.458), ('aletsch', 8.126, 46.538)]:
             west, south, east, north = ortho.BOUNDS[site]
             self.assertLess(west, lon)
             self.assertLess(lon, east)

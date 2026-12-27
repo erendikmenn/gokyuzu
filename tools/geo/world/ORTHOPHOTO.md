@@ -2,7 +2,7 @@
 
 Run from the repository root with Python, Rasterio and NumPy. Tests also use
 pyproj for WGS84 distances. Only an explicit bake contacts the provider.
-The game does not load these files automatically.
+The game uses separately packaged WebP tiles, leaving these PNGs outside the build.
 
 ```sh
 python3 -B tools/geo/world/orthophoto.py ksfo
@@ -71,3 +71,24 @@ were at (0, 0) in the reference grid. This checks relative placement only.
 | --- | --- | ---: |
 | KSFO | [USGS Imagery Only](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) centre tile, EPSG:3857, level 16, row 25366, column 10490, 256 × 256 | 0.692 |
 | LSZH | SWISSIMAGE WMS, EPSG:2056, 2681927.5634, 1255149.4851, 2685527.5634, 1258749.4851, 1024 × 1024 | 0.991 |
+
+## Experimental route assets
+
+The route and runway renderers stream the selected WebP, one survey at a time.
+Bake the two airports and the Bernese Alps separately. For each site run
+the following from the repo root, replacing SITE with ksfo, lszh or aletsch.
+
+```sh
+python3 -B tools/geo/world/orthophoto.py SITE
+rio convert .cache/ortho/SITE.png assets/lagoon/SITE.webp --driver WEBP --co quality=93
+```
+
+The Bernese Alps sample uses SWISSIMAGE © swisstopo, the same source as LSZH.
+Rock relief uses two generic CC0 textures from Poly Haven, Rock Face and Rocky Terrain 03.
+Their 1K JPG colour maps are optional. If missing, the shader uses only geographic imagery.
+
+```sh
+for name in rock_face rocky_terrain_03; do
+  curl -fL "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/${name}/${name}_diff_1k.jpg" -o "assets/lagoon/${name}.jpg"
+done
+```

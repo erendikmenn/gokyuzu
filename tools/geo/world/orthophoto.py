@@ -16,10 +16,12 @@ LIMIT = 18_000_000
 USGS = 'https://imagery.nationalmap.gov/arcgis/rest/'
 # WGS84 geodesic offsets of 2 km from each centre, in west/south/east/north order.
 BOUNDS = {
+    'aletsch': (8.099927474, 46.520008184, 8.152072526, 46.55599176),
     'ksfo': (-122.397653924, 37.600980214, -122.352346076, 37.637019731),
     'lszh': (8.522476081, 47.440011088, 8.575523919, 47.475988856),
 }
 CREDITS = {
+    'aletsch': 'SWISSIMAGE, Federal Office of Topography swisstopo',
     'ksfo': ('USDA NAIP. Map services and data available from U.S. Geological Survey, '
              'National Geospatial Program.'),
     'lszh': 'SWISSIMAGE, Federal Office of Topography swisstopo',

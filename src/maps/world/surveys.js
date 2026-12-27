@@ -5,6 +5,7 @@ import { createUtm } from '../utm.js';
 import { metres } from './precision.js';
 
 const photos = [
+  { id:'aletsch', lat:46.538, lon:8.126, x:-3, z:0 },
   { id:'ksfo', lat:37.619, lon:-122.375, x:-1, z:0 },
   { id:'lszh', lat:47.458, lon:8.549, x:-2, z:0 },
 ];
