@@ -18,12 +18,12 @@ try {
     return r.continue();
   });
   await page.goto(base+'/cloud-test?experimental=1&telemetry=0');
-  const result = await page.evaluate(async () => {
+  const check = async ([w,h]) => {
     const THREE = await import('three');
     const { createRouteClouds } = await import('/src/maps/world/route-clouds.js');
     const renderer = new THREE.WebGLRenderer({ logarithmicDepthBuffer:true });
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48,16/9,.5,118000);
-    const gl = renderer.getContext(), w = 480, h = 270;
+    const gl = renderer.getContext();
     renderer.setSize(w,h);
     scene.background = new THREE.Color(0x16496e);
     const point = { lat:36.59, lon:29.12, headingDeg:0, altitudeM:10668 };
@@ -68,21 +68,25 @@ try {
     plane.material.dispose();
     const low = draw(), calls = renderer.info.render.calls;
     clouds.dispose();
-    const clear = difference(low,draw()), error = gl.getError();
+    const clear = difference(low,draw()), error = gl.getError(), textures = renderer.info.memory.textures;
     renderer.dispose();
     renderer.forceContextLoss();
-    return { repeat, moved, white:white/(w*h), covered, obscured, clear, calls, error };
-  });
-  console.log(result);
-  assert.deepEqual(errors,[]);
-  assert.equal(result.error,0);
-  assert.ok(result.white > .04 && result.white < .45);
-  assert.equal(result.repeat,0);
-  assert.ok(result.moved > 0 && result.moved < 2);
-  assert.ok(result.covered > 50);
-  assert.equal(result.obscured,0);
-  assert.equal(result.clear,0);
-  assert.equal(result.calls,0);
+    return { repeat, moved, white:white/(w*h), covered, obscured, clear, calls, error, textures };
+  };
+  for (const size of [[480,270],[1280,720]]) {
+    const result = await page.evaluate(check,size);
+    console.log(size,result);
+    assert.deepEqual(errors,[]);
+    assert.equal(result.error,0);
+    assert.ok(result.white > .04 && result.white < .45);
+    assert.equal(result.repeat,0);
+    assert.ok(result.moved > 0 && result.moved < 2);
+    assert.ok(result.covered > 50);
+    assert.equal(result.obscured,0);
+    assert.equal(result.clear,0);
+    assert.equal(result.calls,0);
+    assert.equal(result.textures,0);
+  }
   console.log('PASS  sparse coverage, stable motion, foreground depth and empty low flight');
 } finally {
   await browser.close();

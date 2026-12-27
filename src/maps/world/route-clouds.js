@@ -5,6 +5,7 @@ import { ROUTE_RADIUS_M, surfaceAxes } from './geo.js';
 
 const BASE = 2100, TOP = 4700, PERIOD = 65536;
 const SIZE = 96, SEEDS = 820;
+const MAX_RAYS = 864 * 486;
 
 // Distance to scattered centres, truncated in clear air. Splat each ball through the tile
 // boundaries instead of searching the neighbourhood of every voxel. Build a few per update.
@@ -47,10 +48,12 @@ function billows() {
 const vertexShader = /* glsl */`
 uniform mat4 uInvProj;
 varying vec3 vRay;
+varying vec2 vUv;
 #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
   uniform float logDepthBufFC;
 #endif
 void main() {
+  vUv = position.xy*.5+.5;
   vec4 eye = uInvProj * vec4(position.xy, 1., 1.);
   vRay = (eye.xyz / -eye.z) * mat3(viewMatrix);
   // Behind the entire aircraft. Fixed vertex depth permits early rejection on opaque parts.
@@ -160,10 +163,63 @@ void main() {
     trans *= 1.-a;
   }
   float alpha = 1.-trans;
-  if (alpha < .002) discard;
-  gl_FragColor = vec4(light/alpha, alpha*uFade);
+  #ifdef CLOUD_BUFFER
+    // Premultiply for interpolation through clear air. Square root keeps the blue shadows
+    // out of the bottom few codes in RGBA8. Write every pixel even with autoClear off.
+    gl_FragColor = vec4(sqrt(light * alpha), alpha);
+  #else
+    if (alpha < .002) discard;
+    gl_FragColor = vec4(light/alpha, alpha*uFade);
+    #include <colorspace_fragment>
+  #endif
+}`;
+
+const compositeShader = /* glsl */`
+uniform sampler2D uClouds;
+uniform float uFade;
+varying vec2 vUv;
+void main() {
+  vec4 c = texture2D(uClouds,vUv);
+  if (c.a < .002) discard;
+  vec3 colour = c.rgb/c.a;
+  gl_FragColor = vec4(colour*colour,c.a*uFade);
   #include <colorspace_fragment>
 }`;
+
+// Large canvases only. Render the cloud mesh in isolation, never the aircraft or the terrain.
+function reducedPass(renderer, geometry, uniforms) {
+  const target = new THREE.WebGLRenderTarget(1,1,{ depthBuffer:false });
+  const march = new THREE.ShaderMaterial({
+    name:'route-clouds-reduced', uniforms, vertexShader, fragmentShader, defines:{ CLOUD_BUFFER:1 },
+    depthTest:false, depthWrite:false, blending:THREE.NoBlending, toneMapped:false,
+  });
+  const quad = new THREE.Mesh(geometry,march);
+  quad.frustumCulled = false;
+  const composite = new THREE.ShaderMaterial({
+    name:'route-clouds-composite', vertexShader, fragmentShader:compositeShader,
+    uniforms:{ uClouds:{ value:target.texture }, uFade:uniforms.uFade },
+    transparent:true, depthWrite:false, toneMapped:false,
+  });
+  return {
+    render(camera, size) {
+      const scale = Math.sqrt(MAX_RAYS/(size.x*size.y));
+      target.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)));
+      const old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+      try {
+        renderer.setRenderTarget(target);
+        renderer.render(quad,camera);
+      } finally {
+        renderer.setRenderTarget(old,face,mip);
+      }
+      return composite;
+    },
+    dispose() {
+      target.dispose();
+      march.dispose();
+      composite.dispose();
+    },
+  };
+}
 
 export function createRouteClouds(renderer, scene) {
   const noise = billows();
@@ -180,7 +236,8 @@ export function createRouteClouds(renderer, scene) {
   mesh.frustumCulled = mesh.visible = false;
   mesh.renderOrder = -1;
   scene.add(mesh);
-  let disposed = false;
+  const size = new THREE.Vector2();
+  let reduced, disposed = false;
   function update(point, dt, camera) {
     mesh.visible = false;
     if (disposed || camera.position.y <= BASE || !noise.ready()) return;
@@ -188,13 +245,22 @@ export function createRouteClouds(renderer, scene) {
     origin.setFromMatrix3Column(axes,1).multiplyScalar(ROUTE_RADIUS_M / PERIOD);
     origin.set(origin.x%1,origin.y%1,origin.z%1);
     uniforms.uInvProj.value = camera.projectionMatrixInverse;
-    uniforms.uFade.value = Math.min(1,uniforms.uFade.value + Math.max(0,dt)*2);
+    uniforms.uFade.value = dt > 0 ? Math.min(1,uniforms.uFade.value + dt*2) : 1;
+    renderer.getDrawingBufferSize(size);
+    if (size.x*size.y > MAX_RAYS) {
+      reduced ??= reducedPass(renderer,mesh.geometry,uniforms);
+      mesh.material = reduced.render(camera,size);
+    } else {
+      mesh.material = material;
+    }
     mesh.visible = true;
   }
   function dispose() {
     if (disposed) return;
     disposed = true;
+    mesh.visible = false;
     scene.remove(mesh);
+    reduced?.dispose();
     mesh.geometry.dispose();
     material.dispose();
     noise.texture.dispose();
