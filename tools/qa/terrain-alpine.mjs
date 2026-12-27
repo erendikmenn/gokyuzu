@@ -2,13 +2,15 @@
 // node tools/serve.mjs 5813 --loopback --isolate
 // node tools/qa/terrain-alpine.mjs [--shots] [--wasm] [--mesh] [--classic] [--gpu] [--only]
 // --atlas uses port 5833 and short, fixed views around Türkiye. --low / --high check two views.
+// --lagoon checks the optional WebGL ground texture on the atlas server (port 5833).
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { newSilentPage } from './silent-page.mjs';
 
 const flag = (name) => process.argv.includes('--' + name);
-const atlas = flag('atlas'), experiment = atlas ? 'atlas' : 'alpine';
+const coast = flag('lagoon');
+const atlas = coast || flag('atlas'), experiment = atlas ? 'atlas' : 'alpine';
 const base = atlas ? 'http://127.0.0.1:5833' : 'http://127.0.0.1:5813', fdm = flag('wasm') ? 'wasm' : 'js';
 const quality = atlas && flag('low') ? 'low' : atlas && flag('high') ? 'high' : 'medium';
 const baseline = new Map();
@@ -26,9 +28,14 @@ const views = atlas ? [
   summit,
   ['ridge', [570032, 3280, 244143], [570732, 3520, 244543]],
 ];
-const dir = '.cache/terrain-' + experiment + (quality === 'medium' ? '' : '-' + quality);
+const dir = '.cache/terrain-' + (coast ? 'lagoon' : experiment) + (quality === 'medium' ? '' : '-' + quality);
 const name = atlas && process.argv.find(s => s.startsWith('--view='))?.slice(7);
-const selected = name ? views.filter(v => v[0] === name) : quality === 'medium' ? views : [views[0], summit];
+const sites = coast ? [
+  views.find(v => v[0] === 'oludeniz'),
+  ['beach', [23350, 230, 497700], [24320, 13, 496940]],
+  ['fethiye', [22920, 230, 488430], [23480, 10, 488060]],
+] : views;
+const selected = name ? sites.filter(v => v[0] === name) : coast ? sites : quality === 'medium' ? views : [views[0], summit];
 assert.ok(selected.length, 'unknown atlas view ' + name);
 if (flag('shots')) mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
@@ -60,7 +67,7 @@ try {
     const url = new URL(flag('gpu') ? 'gpu.html' : 'index.html', base);
     url.search = new URLSearchParams({ aircraft: 'f16', map: 'tr', spawn: 'TR-AIR-ERCIYES', sim: 'worker', fdm,
       quality, pr: '1', telemetry: '0', clouds: '0', ...(flag('gpu') ? { gputime: '1' } : {}), ...(flag('classic') ? {} : { look: 'cinema' }),
-      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(enabled ? { terrainExp: experiment } : {}) });
+      ...(flag('mesh') ? { terrainbatch: '0' } : {}), ...(enabled ? { terrainExp: experiment } : {}), ...(coast && enabled ? { lagoon: '1' } : {}) });
     console.log(url.href);
     await p.goto(url.href, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => window.__game?.readyAt && !__game.standIn && __game.view.visual.time > 0.5, null, { timeout: 45000 });
@@ -87,6 +94,17 @@ try {
         return g.camera.position.x === x && g.camera.position.y === y && t.shared.uDetailTex.value.image?.width > 1 &&
           !t.stats.inflight && !t.stats.pending && t.levelAt(x, z) >= (pose[0] === 'adana' ? 3 : 5);
       }, null, { timeout: 25000 });
+      if (coast) {
+        if (enabled && !flag('classic') && !flag('gpu')) {
+          await p.waitForFunction(() => {
+            const s = __game.world.terrain.shared;
+            return s.uLagoonBlend?.value === 1 && s.uLagoon.value.image.width === 2048 &&
+              s.uLagoonOrigin.value.y === (pose[0] === 'fethiye' ? 486400 : 494592);
+          }, null, { timeout: 15000 });
+        } else {
+          assert.equal(await p.evaluate(() => !!__game.world.terrain.shared.uLagoon), false);
+        }
+      }
       if (view[0] === 'pist') {
         // The airfield streams independently of the terrain. Wait for actual pavement on the final heights.
         await p.waitForFunction(() => {
