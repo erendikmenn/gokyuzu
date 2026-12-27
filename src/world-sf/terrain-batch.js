@@ -127,11 +127,12 @@ export function terrainBatchSupported(renderer) {
  * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
  * @param {() => boolean} [o.smallAllocations] limit newly allocated arrays during flight
  * @param {object} [o.encoder]      block encoder (src/core/gpu-bc.js blockEncoder, already tested: ok)
+ * @param {function} [o.writeShelter] optional alpine curvature mask from the bordered grid
  * @param {() => number} o.aniso
  * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
  * @param {THREE.Object3D} o.parent
  */
-export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null }) {
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null, writeShelter = null }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
   const ij = new Float32Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
@@ -166,6 +167,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const geoN = atlas(THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);   // (the half grids read it per pixel: terrain-material.js LIGHT_B)
   const tmpH = new THREE.DataTexture(new Float32Array(NV * NV * 2), NV, NV, THREE.RGFormat, THREE.FloatType);
   const tmpN = new THREE.DataTexture(new Uint8Array(NV * NV * 4), NV, NV, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const geoS = writeShelter ? atlas(THREE.RedFormat, THREE.UnsignedByteType, THREE.LinearFilter) : null;
+  const tmpS = geoS && new THREE.DataTexture(new Uint8Array(NV * NV), NV, NV, THREE.RedFormat);
+  if (geoS) geoS.unpackAlignment = 1;   // 65 bytes per row
   const freeSlots = [];
   for (let s = slots - 1; s >= 0; s--) freeSlots.push(s);
   const slotPos = new THREE.Vector2();
@@ -199,7 +203,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     tex.source.dataReady = false;
     tex.needsUpdate = true;
     if (bc) clearLayer(tex);
-    const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
+    const uniforms = { uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } };
+    if (geoS) uniforms.uGeoShelter = { value: geoS };
+    const mat = makeMaterial(uniforms, { row: ROW });
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
     const name = `terrain batch ${chunks.length}`;
@@ -404,7 +410,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
 
   /** Geometry slot for a tile: h = heights (NV*NV), py = parent surface (NV*NV), nor = int8 normals (3 per vertex),
    *  sv = sun visibility (uint8, NV*NV) or null. */
-  function addGeometry(pos, py, nor, sv) {
+  function addGeometry(pos, py, nor, sv, heights, spacing) {
     if (!freeSlots.length) return -1;
     const s = freeSlots.pop();
     const H = tmpH.image.data, N = tmpN.image.data;
@@ -418,6 +424,10 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     // the RG32F copy would read a float framebuffer, which needs EXT_color_buffer_float)
     renderer.copyTextureToTexture(tmpH, geoH, null, slotPos);
     renderer.copyTextureToTexture(tmpN, geoN, null, slotPos);
+    if (geoS) {
+      writeShelter(heights, spacing, tmpS.image.data);
+      renderer.copyTextureToTexture(tmpS, geoS, null, slotPos);
+    }
     return s;
   }
   function freeGeometry(s) { freeSlots.push(s); }
@@ -498,6 +508,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       for (const c of chunks) { c.mat.dispose(); c.tex.dispose(); }
       chunks.length = 0;
       geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();
+      if (geoS) { geoS.dispose(); tmpS.dispose(); }
       if (sink) sink.dispose();
     },
   };

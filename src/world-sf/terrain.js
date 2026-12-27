@@ -80,6 +80,17 @@ function perimeter() {
   return p;
 }
 
+/** The regional spring line and any winter mission override. The experimental shader is a separate, optional chunk. */
+export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
+  const tr = ctx.map?.id === 'tr';
+  // ctx.daylight means the cinema/golden grade. The local classic day should also accept the switch by itself.
+  const alpine = q.get('terrainExp') === 'alpine' && !ctx.night && !ctx.nightK && !ctx.renderer?.isWebGPURenderer
+    ? (await loadCode(() => import('./terrain-alpine.js'))).alpineMaterial(tr) : null;
+  const line = ctx.quality?.deviceClass === 'phone' ? 0 : tr ? SNOW_LINE : 2850;
+  const snow = snowOn && ((ctx.daylight && tr) || alpine) ? ctx.air?.snowLine ?? line : 0;
+  return { snow, alpine };
+}
+
 export async function createTerrain(ctx) {
   const { renderer, loader } = ctx;
   const focus = ctx.focus || { x: 0, z: 0 };
@@ -261,7 +272,8 @@ export async function createTerrain(ctx) {
   terrainMaterialState.sea = sea;
   const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
-  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' ? ctx.air?.snowLine ?? (handheld ? 0 : SNOW_LINE) : 0;   // (a winter mission's line, on phones too)
+  Object.assign(terrainMaterialState, await terrainSeason(ctx, q));
+  const writeShelter = terrainMaterialState.alpine?.writeShelter;
   let seaZ = NaN, seaX = 0;
   const colourSea = (z, x) => {
     if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
@@ -362,7 +374,7 @@ export async function createTerrain(ctx) {
   // full: linkTileMeshes() links its programs before that.)
   const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !switchedOff('terrain', detectDevice()) && !terrainMaterialState.exp
     ? createTerrainBatch({
-      renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
+      renderer, encoder, writeShelter, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
       smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,
       maxSlots: Math.floor(queryNumber(q, 'terrainslots', Infinity, 1, 1e6)),   // (test switch: a small atlas, tile meshes when it is full)
       aniso: () => Math.min(qual.aniso, maxAniso), parent: object,
@@ -670,7 +682,7 @@ export async function createTerrain(ctx) {
     // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
     let place = tilePlacement(batch, src);
     if (place === 'batch') {
-      const slot = batch.addGeometry(pos, py, nor, n.sunVis);
+      const slot = batch.addGeometry(pos, py, nor, n.sunVis, h, d);
       if (slot >= 0) {
         n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel; n.bflat = flatTile(pos, py, n.sunVis); n.bhalf = n.bcoarse = n.bflat; n.berr = halfGridError(pos, (k) => dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)); n.bsink = onPavement(n) ? fieldHalfSink(n.berr.over) : 0; n.bfine = false; n.bfold = 0;
         n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
@@ -695,6 +707,7 @@ export async function createTerrain(ctx) {
       for (let k = 0; k < PERIM; k++) sv[NV * NV + k] = n.sunVis[perim[k]];
     }
     g.setAttribute('sunVis', new THREE.BufferAttribute(sv, 1, true));
+    if (writeShelter) g.setAttribute('shelter', new THREE.BufferAttribute(writeShelter(h, d, new Uint8Array(VERT_COUNT), perim), 1, true));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
     g.setIndex(getSharedIndex());
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, hmin, 0), new THREE.Vector3(n.size, hmax, n.size));
@@ -733,6 +746,7 @@ export async function createTerrain(ctx) {
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
       g.setAttribute('parentY', new THREE.BufferAttribute(new Float32Array(3), 1));
       g.setAttribute('sunVis', new THREE.BufferAttribute(new Uint8Array(3), 1, true));
+      if (writeShelter) g.setAttribute('shelter', new THREE.BufferAttribute(new Uint8Array(3), 1, true));
       g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
       const one = () => ({ value: new THREE.Vector4(1, 1, 0, 0) });
       tileMeshes = [{ uImg: { value: emptyTex } }, { uImgArr: { value: null }, uImgLayer: { value: 0 } }].map((img) => {
