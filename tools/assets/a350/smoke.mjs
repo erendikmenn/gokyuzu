@@ -103,6 +103,14 @@ async function checkBrakes(page) {
   await page.click('#reset');
   await page.waitForFunction(() => document.getElementById('movement').hidden && __a350.flight.parkingBrake
     && !__a350.rig.object.getObjectByName('ctl_spoiler_R_1').rotation.x);
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => __a350.rig.object.getObjectByName('ctl_spoiler_L_3').rotation.x < -.08);
+  assert.ok(await page.evaluate(() => {
+    document.getElementById('reset').click();
+    document.getElementById('pause').click();
+    return !__a350.rig.object.getObjectByName('ctl_spoiler_L_3').rotation.x && !__a350.flight.speedbrake;
+  }));
+  await page.keyboard.press('p');
 }
 
 const base = 'http://127.0.0.1:' + Number(process.env.A350_PORT || 5832) + '/';

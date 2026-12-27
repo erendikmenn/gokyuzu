@@ -240,13 +240,15 @@ async function start() {
     flight.reset(spawn, world);
     pendingStow = false;
     rig.resetSpeedbrake?.();
-    if (inspection) endInspection();
     if (mode === 'final') flight.command('autopilot');
     input.setAircraft(spec);
     input.setThrottle(flight.pendingThrottle);
     flight.pendingThrottle = null;
     doors = paused = false;
     look(mode === 'ground' ? 'apron' : 'chase');
+    // A pause before the next frame must not leave the old panels visible.
+    if (inspection) endInspection();
+    else if (!lod) updateRig(0);
   }
   if (!lod && q.get('final') === '1') reset('final');
   else if (!lod && q.get('air') === '1') reset('air');
