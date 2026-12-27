@@ -288,7 +288,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         if (uShowers>.001) {
           float transmit=exp(-max(dist-820.,0.)*.000085);
           vec3 wetLand=rgb*vec3(.54,.611,.69);
-          rgb=mix(rgb,mix(vec3(.24,.292,.36),wetLand,transmit),uShowers);
+          rgb=mix(rgb,mix(vec3(.277,.336,.407),wetLand,transmit),uShowers);
         }
         gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>

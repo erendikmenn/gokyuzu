@@ -201,7 +201,7 @@ function transport(ctx, layer, size, ppm, counts) {
     const width = (p.ramp === 1 ? 5 : widths.get(kind)) * ppm;
     const dirt = kind === 'track' || p.surface === 'unpaved';
     const colour = rail ? '#665f56d9' : dirt ? '#ad957497' : kind === 'path' ? '#b6aa947e'
-      : width >= 8 * ppm ? '#686866e0' : '#908e88d0';
+      : width >= 8 * ppm ? '#797870bf' : '#96928ab3';
     roads.push({ path:pathFor(f.loadGeometry(), size / f.extent, f.type === 3),
       area:f.type === 3, colour, rail, bridge, width, level:+p.layer || +bridge });
     if (rail) counts.rail++;
@@ -225,7 +225,7 @@ function transport(ctx, layer, size, ppm, counts) {
       const { path, area, colour, bridge, width } = roads[i];
       if (area) fill(ctx, path, colour);
       else if (width > 3 * ppm) {
-        stroke(ctx, path, bridge ? '#c4bba7d6' : '#37393252', width + 2.6 * ppm);
+        stroke(ctx, path, bridge ? '#c4bba7d6' : '#37393234', width + 1.75 * ppm);
         if (width >= 10 * ppm) stroke(ctx, path, '#c5beafaa', width + 1.1 * ppm);
       }
     }
