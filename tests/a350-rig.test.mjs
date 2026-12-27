@@ -3,9 +3,46 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Group, Vector3 } from 'three';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 import { bindGear } from '../src/aircraft/a350/gear.js';
-import { createRig, model } from '../src/aircraft/a350/model.js';
+import { createInspection, createRig, model } from '../src/aircraft/a350/model.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < .00001, a + ' vs ' + b);
+const parked = Object.freeze({ flaps: .28, slats: .6, spoilers: 0, speedbrake: 0, elevator: -.1, rudder: .2,
+  engines: [Object.freeze({ n1: .22, reverser: 0 }), Object.freeze({ n1: .23, reverser: .1 })] });
+for (const hz of [20, 60, 120]) {
+  let pose;
+  const inspection = createInspection(parked, (v) => { pose = v; });
+  const advance = (seconds) => {
+    for (let i = 0; i < Math.round(hz * seconds); i++) inspection.step(1 / hz);
+  };
+  inspection.aim(1);
+  inspection.step(0);
+  assert.deepEqual(pose, parked);
+  advance(.6);
+  near(pose.spoilers, .5);
+  near(pose.flaps, .64);
+  near(pose.engines[0].reverser, .5);
+  advance(.7);
+  near(pose.spoilers, 1);
+  inspection.aim(0);
+  advance(.6);
+  near(pose.speedbrake, .5);
+  inspection.aim(.8);
+  inspection.step(0);
+  near(pose.spoilers, .5);
+  advance(.1);
+  assert.ok(pose.spoilers > .5 && pose.spoilers < .8);
+  advance(.3);
+  near(pose.spoilers, .8);
+  inspection.aim(null);
+  assert.equal(inspection.done, false);
+  advance(.4);
+  assert.ok(pose.spoilers > 0 && pose.spoilers < .8);
+  advance(.6);
+  assert.equal(inspection.done, true);
+  assert.deepEqual(pose, parked);
+}
+console.log('PASS A350 parked inspection at 20/60/120 Hz, retargeting and exact restoration');
+
 const nodes = new Map();
 function find(name) {
   if (!nodes.has(name)) nodes.set(name, new Group());
@@ -64,6 +101,50 @@ if (existsSync(new URL(model.url))) {
   const rig = createRig(scene);
   const at = (name) => scene.getObjectByName(name);
   const pos = (name) => at(name).getWorldPosition(new Vector3());
+  const spoiler = (side, i) => 2 * Math.acos(at('ctl_spoiler_' + side + '_' + i).quaternion.w) / (51 * Math.PI / 180);
+  const out = Object.freeze({ speedbrake: 1 }), stowed = Object.freeze({ speedbrake: 0 });
+  for (const hz of [20, 60, 120]) {
+    const advance = (v, seconds) => {
+      for (let i = 0; i < Math.round(hz * seconds); i++) rig.update(1 / hz, v);
+    };
+    advance(out, .3);
+    near(spoiler('L', 3), .74 * .3 / .66);
+    near(spoiler('R', 7), spoiler('L', 3));
+    near(spoiler('L', 1), 0);
+    rig.update(0, stowed);
+    near(spoiler('L', 3), .74 * .3 / .66);
+    advance(stowed, .1);
+    near(spoiler('L', 3), .74 * .2 / .66);
+    advance(out, .7);
+    near(spoiler('L', 3), .74);
+    advance(stowed, .3);
+    near(spoiler('L', 3), .74 * (1 - .3 / .66));
+    advance(stowed, .4);
+    near(spoiler('L', 3), 0);
+  }
+  rig.update(.3, out);
+  const partial = spoiler('L', 3);
+  const demo = rig.inspect({ ...parked, speedbrake: 1, onGround: true });
+  demo.aim(1);
+  demo.step(.6);
+  near(spoiler('L', 3), (partial + 1) / 2);
+  near(spoiler('L', 1), .5);
+  demo.aim(null);
+  demo.step(1);
+  near(spoiler('L', 3), partial);
+  rig.update(0, out);
+  near(spoiler('L', 3), partial);
+  rig.resetSpeedbrake();
+  rig.update(0, stowed);
+  near(spoiler('R', 3), 0);
+  for (const spoilers of [.24, .8, 1, .35, 0]) {
+    rig.update(.01, { onGround: true, spoilers });
+    for (const side of ['L', 'R']) for (let i = 1; i <= 8; i++) near(spoiler(side, i), spoilers);
+  }
+  rig.update(.01, { aileron: 1 });
+  near(spoiler('R', 4), .62);
+  near(spoiler('L', 4), 0);
+  console.log('PASS A350 K travel, reversal, reset, roll and direct touchdown spoilers');
   for (const load of [0, .08, .35, .8, 1]) {
     rig.update(.1, { gear: 1, gearCompression: [load, load, load * .6, load * .75, load] });
     for (const name of ['nose', 'main_L', 'main_R']) {
