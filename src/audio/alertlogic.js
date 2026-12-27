@@ -224,8 +224,9 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
  * cricket + STALL, SPEED SPEED SPEED (FAC), C-chord altitude alert, CRC (overspeed, L/G GEAR NOT DOWN, T.O CONFIG),
  * single chime (A/THR OFF, FUEL WING TK LO LVL). The cavalry charge is played by the A/P-disconnect logic in index.js.
  */
-export function fwcA320(dir, { dh = 200, heights = [2500, 1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10, 5] } = {}) {
-  const v = (n) => `${dir}/${n}`;
+export function fwcA320(dir, { toneDir = dir, dh = 200, heights = [2500, 1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10, 5] } = {}) {
+  // Keep spoken callouts shared while each deck can use its own electronic tones.
+  const v = (n) => `${n.startsWith('v_') ? dir : toneDir}/${n}`;
   const INTER = [];
   for (let h = 60; h < 400; h += 10) if (h % 100) INTER.push(h);
   const files = [...heights.map((h) => v(`v_${h}`)), v('v_hundredabove'), v('v_minimum'), v('v_retard'), v('v_20_retard'),
