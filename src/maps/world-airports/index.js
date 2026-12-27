@@ -1,0 +1,149 @@
+// Opt-in reader for tools/geo/world/build.py. No registry hooks, background work or data until the first query.
+import { RAD, R, validPoint, deltaLon, distanceM } from './geo.js';
+export { distanceM };
+export { runwaySuitability, runwayStart } from './runways.js';
+
+// Bounding box of a spherical cap. At a pole all longitudes meet. Test tile centres modulo 360 at the date line.
+function nearbyTiles(index, point, radiusM, country) {
+  const step = index.tileDegrees, cols = 360 / step, arc = radiusM / R;
+  const dy = arc / RAD;
+  const dx = Math.abs(point.lat) + dy >= 90 ? 180 : Math.asin(Math.min(1, Math.sin(arc) / Math.cos(point.lat * RAD))) / RAD;
+  const keys = country ? index.countries[country] || [] : Object.keys(index.tiles);
+  return keys.filter(key => {
+    const lat = (Math.floor(key / cols) + 0.5) * step - 90, lon = (key % cols + 0.5) * step - 180;
+    return Math.abs(lat - point.lat) <= dy + step / 2 && Math.abs(deltaLon(lon, point.lon)) <= dx + step / 2;
+  });
+}
+
+async function fetchJSON(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`World airports: ${response.status} ${path}`);
+  return response.json();
+}
+
+function countryCode(country) {
+  if (country == null) return null;
+  if (typeof country !== 'string' || !/^[a-z]{2}$/i.test(country)) throw new RangeError('Invalid country');
+  return country.toUpperCase();
+}
+
+function checkLimit(limit) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid result limit');
+}
+
+const fold = text => text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+const words = text => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** A reader pins a single revision. The loader takes a URL and returns parsed JSON as in loadMap. */
+export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJSON = fetchJSON } = {}) {
+  const root = String(baseURL).replace(/\/?$/, '/');
+  const cache = new Map(), pending = new Map();
+  let index;
+
+  // Coalesce concurrent requests, allow retries and bound the number of resident tiles on long flights.
+  async function read(path, decode) {
+    if (cache.has(path)) {
+      const value = cache.get(path);
+      cache.delete(path);
+      cache.set(path, value);
+      return value;
+    }
+    if (!pending.has(path)) {
+      const job = Promise.resolve().then(() => loadJSON(root + path)).then(decode).then(value => {
+        cache.set(path, value);
+        if (cache.size > 16) cache.delete(cache.keys().next().value);
+        return value;
+      }).finally(() => pending.delete(path));
+      pending.set(path, job);
+    }
+    return pending.get(path);
+  }
+
+  async function manifest() {
+    if (!index) index = await read('manifest.json', data => {
+      if (data?.schema !== 1 || !/^[0-9a-f]{64}$/.test(data.revision) || data.tileDegrees !== 4 ||
+          !data.tiles || !data.countries || !Array.isArray(data.codes)) throw new Error('Invalid world airport manifest');
+      return data;
+    });
+    return index;
+  }
+
+  function tile(key) {
+    if (!/^\d+$/.test(key) || !Object.hasOwn(index.tiles, key)) throw new Error('Invalid airport tile key');
+    return read(`${index.revision}/tiles/${key}.json`, rows => {
+      if (!Array.isArray(rows) || rows.length !== index.tiles[key]) throw new Error('Invalid airport tile');
+      const fields = new Map();
+      for (const f of rows) {
+        if (!validPoint(f) || !f.id || fields.has(f.id) || !Array.isArray(f.runways)) throw new Error('Invalid airport');
+        fields.set(f.id, { ...f, provenance: index.provenance });
+      }
+      return fields;
+    });
+  }
+
+  // The compact directories share [label, id, country, tile, localOnly?]. Resolve just the visible results.
+  async function resolve(rows, limit) {
+    const found = [];
+    for (let i = 0; i < Math.min(rows.length, limit); i += 4) {
+      const batch = rows.slice(i, Math.min(i + 4, limit));
+      const fields = await Promise.all(batch.map(async ([, id, , key]) => (await tile(key)).get(id)));
+      if (fields.some(f => !f)) throw new Error('Missing airport in indexed tile');
+      found.push(...fields);
+    }
+    return found;
+  }
+
+  /** Exact IATA, ICAO or ident first. A miss falls through to a name substring search unless by is specified. */
+  async function search(query, { country, limit = 10, by = 'auto' } = {}) {
+    const iso = countryCode(country);
+    checkLimit(limit);
+    if (!['auto', 'code', 'id', 'name'].includes(by)) throw new RangeError('Invalid airport search mode');
+    const needle = typeof query === 'string' && words(query);
+    if (!needle) return [];
+    const code = fold(query.trim()).toUpperCase(), letter = code[0];
+    const data = await manifest();
+    if (iso && !data.countries[iso]) return [];
+    if (by !== 'name' && /^[A-Z0-9-]+$/.test(code) && data.codes.includes(letter)) {
+      const rows = await read(`${data.revision}/codes/${letter}.json`);
+      const hits = rows.filter(([label, id, c]) => label === code && (!iso || c === iso) && (by !== 'id' || id === code));
+      if (hits.length) return resolve(hits.sort((a, b) => a[4] - b[4]), limit);
+    }
+    if (by === 'id' || by === 'code') return [];
+
+    const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]));
+    const buckets = [[], [], [], []];
+    for (const row of names) {
+      if (iso && row[2] !== iso) continue;
+      const label = row[0], pos = label.indexOf(needle);
+      if (pos < 0) continue;
+      const rank = label === needle ? 0 : pos === 0 ? 1 : label[pos - 1] === ' ' ? 2 : 3;
+      if (buckets[rank].length < limit) buckets[rank].push(row);
+    }
+    return resolve(buckets.flat(), limit);
+  }
+
+  async function get(id) {
+    const [field] = await search(id, { by: 'id', limit: 1 });
+    return field || null;
+  }
+
+  /** Nearest reference points, ordered by great-circle distance, with distanceM on each result. */
+  async function nearby({ lat, lon, radiusKm = 50, limit = 20, country } = {}) {
+    const point = { lat, lon }, radiusM = radiusKm * 1000, iso = countryCode(country);
+    if (!validPoint(point) || !Number.isFinite(radiusKm) || radiusKm < 0 || radiusKm > 500) throw new RangeError('Invalid nearby query');
+    checkLimit(limit);
+    const keys = nearbyTiles(await manifest(), point, radiusM, iso), found = [];
+    for (let i = 0; i < keys.length; i += 4) {
+      const batch = await Promise.all(keys.slice(i, i + 4).map(tile));
+      for (const fields of batch) for (const f of fields.values()) {
+        if (iso && f.country !== iso) continue;
+        const d = distanceM(point, f);
+        if (d <= radiusM) found.push({ ...f, distanceM: d });
+      }
+    }
+    found.sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id, 'en'));
+    return found.slice(0, limit);
+  }
+
+  return { manifest, nearby, search, get };
+}
