@@ -15,6 +15,22 @@ function fixture({ mission, mp = 'tr', distance, ac = 'a320neo' } = {}) {
 }
 const totals = d => [d.real, d.sim, d.km];
 {
+  const { metrics: m, events, view, move, handlers } = fixture();
+  m.start();
+  move(1, 1, 200);
+  view.position.x += 500000;
+  view.resets++;
+  m.seekFinal('LTBJ');
+  move(1, 1, 200);
+  m.saved();
+  assert.deepEqual(events.map(d => [d.st, d.dst, d.km]), [['start', 'LTAC', 0], ['seek', 'LTBJ', .2], ['save', 'LTBJ', .4]]);
+  view.onGround = true;
+  handlers.touchdown({});
+  move(.1, .1, 1);
+  m.seekFinal('LTFM');
+  assert.deepEqual([events.at(-1).leg, events.at(-1).step, events.at(-1).src, events.at(-1).dst], [2, 'final', undefined, 'LTFM']);
+}
+{
   const { metrics: m, events, state, view, move } = fixture({ mp: 'ist' });
   state.simHost.kind = 'worker';
   view.simTime = 10;

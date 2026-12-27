@@ -92,6 +92,7 @@ async function open(map, ac, { touch = false, liveCard = false, fresh = true, in
     g.landing.attach(f, g.state.def);
   }
   const c = g.c = createFreeFlightChallenges({ state: g.state, scene, camera, hud: { showMessage: (t) => g.said.push(t) }, touch, aircraft: ac, set: M.set, leave: (u) => { g.left = u; }, compile: async () => {}, canToggle: () => !g.paused,
+    onFinal: airport => { g.finalAirport = airport; },
     landing: g.landing || { reset() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; }, debug: () => ({ pending: null }) } });
   g.$ = (s) => document.body.querySelector(s);
   g.text = (s) => g.$(s)?.textContent ?? null;
@@ -430,6 +431,7 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     const pre = map === 'sf' ? '' : 'ist-', g = await open(map, ac); g.key('Enter'); g.frame(0.2);
     say(`${map} ${ac}: the day's final`, g.press(`${pre}daily-land`, 'Son yaklaşmaya git') && g.resets.length === 1);
     const s = g.resets[0], end = g.c.tracker.byId[`${pre}daily-land`].targetEnd, D = Math.hypot(end.x - s.x, end.z - s.z);
+    say('final approach reports only the selected airport code', g.finalAirport && g.finalAirport === end.airport);
     say(`${map} ${ac}: before the runway, on the glide path (${s && Math.round(s.altitude)} m at ${Math.round(D)} m)`, (end.x - s.x) * end.dx + (end.z - s.z) * end.dz > 900 && Math.abs(s.altitude - (end.elevation || 0) - (D + 300) * end.gsTan) < 40 && Math.abs(s.heading - end.course) < 1e-6);
     say(`${map} ${ac}: the nearest final`, g.press(`${pre}land-series`, 'Son yaklaşmaya git') && g.resets.length === 2 && !g.bad);
     g.f.crashed = true; g.press(`${pre}land-series`, 'Son yaklaşmaya git'); say('not out of a wreck', g.resets.length === 2 && g.said.at(-1) === 'Önce yeniden başla (R)');

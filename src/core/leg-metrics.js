@@ -21,7 +21,7 @@ export function createLegMetrics({ state, map, send }) {
   const approach = () => airport(navRoute.approach?.rw?.airport);
   const metres = map.distance || distance;
   let leg = 0, open = false, src, dst, rate, real, sim, way, lastTick;
-  let resets, finished, contact, landed, landedApproach, lastService;
+  let resets, finished, contact, landed, lastApproach, lastService;
   const previous = { x: 0, z: 0 };
   let pending = 0, published = 0;
   function anchor() {
@@ -40,19 +40,21 @@ export function createLegMetrics({ state, map, send }) {
     if (step) data.step = step;
     try { send('leg', data); } catch { /* statistics must never interrupt flight */ }
   }
-  function start(resumed = false, departure = state.spawn?.airport || runwayCode(task?.start?.runway)) {
+  function start(resumed = false, departure = state.spawn?.airport || runwayCode(task?.start?.runway), final) {
     if (open) return;
     open = true;
     leg++;
     src = airport(departure);
-    dst = approach() || target;
+    // A takeoff after a completed landing may still have the old approach on the chart.
+    dst = airport(final) || (landed && navRoute.approach === lastApproach ? undefined : approach()) || target;
+    lastApproach = navRoute.approach;
     rate = 1;
     real = sim = way = lastTick = 0;
     contact = landed = false;
     lastService = null;
     finished = navRoute.finished;
     anchor();
-    emit(resumed ? 'resume' : 'start');
+    emit(resumed ? 'resume' : 'start', undefined, final ? 'final' : undefined);
   }
   function close(outcome) {
     if (!open) return;
@@ -62,7 +64,7 @@ export function createLegMetrics({ state, map, send }) {
     emit('end', outcome);
     open = false;
     landed = outcome === 'landed';
-    landedApproach = navRoute.approach;
+    lastApproach = navRoute.approach;
   }
   function depart() {
     if (!landed || mission) return;
@@ -88,10 +90,13 @@ export function createLegMetrics({ state, map, send }) {
   // actual integrated time (cruise can stop part way through its ticks), never elapsed * rate.
   function frame(elapsed, flown, hidden) {
     if (!open) {
-      if (landed && !mission && navRoute.hasActive && navRoute.approach !== landedApproach && approach()) depart();
+      if (landed && !mission && navRoute.hasActive && navRoute.approach !== lastApproach && approach()) depart();
       return;
     }
-    if (!contact) dst = approach() || target;
+    if (!contact && lastApproach !== navRoute.approach) {
+      lastApproach = navRoute.approach;
+      dst = approach() || target;
+    }
     // A worker can coalesce or drop requested steps. Count only the time it published.
     if (state.simHost.kind === 'worker') {
       flown = view.simTime - published;
@@ -131,6 +136,15 @@ export function createLegMetrics({ state, map, send }) {
   }
   return {
     start, frame, landing,
+    seekFinal(code) {
+      // The free-flight challenge resets the view directly, even after a completed landing.
+      if (!open) { start(false, null, code); return; }
+      contact = false;
+      lastApproach = navRoute.approach;
+      dst = airport(code);
+      anchor();
+      emit('seek', undefined, 'final');
+    },
     restart() { close('restart'); landed = false; },
     pagehide(persisted) {
       if (!open) return;
