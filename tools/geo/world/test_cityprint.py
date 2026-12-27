@@ -46,9 +46,37 @@ class CityPrintTests(unittest.TestCase):
                 np.testing.assert_array_equal(src.read(4), pixels[:, :, 3])
 
     def test_missing_geometry_does_not_make_blank_overlay(self):
-        with patch.object(cp, 'sources', return_value=([], [])):
+        with patch.object(cp, 'sources', return_value=([], [])), patch.object(cp, 'landmarks', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'No city geometry'):
                 cp.render(cp.centre('ist'), size=32)
+
+    def test_road_park_sea_pier_and_roof_occlusion(self):
+        data = np.array([[[64, 4, 0, 14, 160]], [[106, 255, 0, 200, 116]],
+                         [[212, 244, 0, 100, 210]]], dtype=np.uint8)
+        asphalt, grass, water, pier, paving = cp.street_color(data, np.zeros((1, 5)))[0]
+        self.assertGreater(asphalt[3], 210)
+        self.assertGreater(paving[0], asphalt[0])
+        self.assertGreater(grass[1], grass[0])
+        self.assertEqual(water[3], 0)
+        self.assertGreater(pier[3], 200)
+        top = np.zeros((1, 5, 4), np.uint8)
+        top[0, 0] = [180, 120, 110, 255]
+        result = cp.over_ground(top, data)
+        np.testing.assert_array_equal(result[0, 0], top[0, 0])
+        self.assertEqual(result[0, 2, 3], 0)
+        np.testing.assert_array_equal(result, cp.over_ground(top, data))
+
+    @unittest.skipUnless(Path('assets/ist/landmarks/galata_bridge.glb').is_file(), 'local bridges')
+    def test_galata_deck_geographic_alignment(self):
+        site = cp.centre('ist')
+        with patch.object(cp, 'sources', return_value=([], [])), patch.object(cp, 'daylight', return_value=None):
+            pixels = cp.render(site, size=1024)
+        x = int(512+(28.973185-site['lon'])*cp.METRES*math.cos(math.radians(site['lat']))*1024/4000)
+        y = int(512+(site['lat']-41.020037)*cp.METRES*1024/4000)
+        self.assertGreater(pixels[y, x, 3], 235)
+        self.assertGreater(pixels[y, x, 0], 60)
+        self.assertEqual(pixels[y, x+28, 3], 0)
+        self.assertEqual(pixels[y, x-28, 3], 0)
 
     def test_manifest_keeps_previous_centres_and_replaces_same_id(self):
         previous = [cp.centre('ank'), cp.centre('ist')]

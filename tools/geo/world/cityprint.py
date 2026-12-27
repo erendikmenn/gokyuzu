@@ -2,7 +2,7 @@
 
 From the repo root: .cache/geo-python/bin/python3 -B tools/geo/world/cityprint.py
 Pass towns.json IDs or id,lat,lon to add more centres. Requires local Node and
-meshoptimizer, pyproj, numpy and rasterio with WebP support. No downloads.
+meshoptimizer, draco3dgltf, pyproj, numpy and rasterio with WebP support. No downloads.
 """
 import argparse
 import json
@@ -15,6 +15,8 @@ import warnings
 import numpy as np
 from pyproj import Transformer
 import rasterio as rio
+from rasterio.transform import from_bounds, from_origin
+from rasterio.warp import reproject, Resampling
 
 OUT = Path('.cache/cityprint')
 SIZE = 2048
@@ -75,13 +77,36 @@ def sources(origin):
     return meshes, trees
 
 
+def landmarks(origin):
+    """The Türkiye index also includes the İstanbul landmarks and bridge decks."""
+    x, z = origin
+    for region in ('tr', 'ist'):
+        index = Path('assets')/region/'landmarks/index.json'
+        if not index.is_file():
+            continue
+        for t in json.loads(index.read_text())['landmarks']:
+            o, bounds = t['origin'], t['bounds']
+            reach = math.hypot(*(max(abs(bounds['min'][i]), abs(bounds['max'][i])) for i in (0, 2)))
+            if max(abs(o['x']-x), abs(o['z']-z)) > 2600+reach:
+                continue
+            path = Path(t['lods'][0]['url'])
+            if (path.parent not in (Path('assets/ist/landmarks'), Path('assets/tr/landmarks'))
+                    or not path.is_file()):
+                continue
+            # Absolute models without per-vertex ground anchors may have buried foundations.
+            base = max(0, bounds['min'][1]) if t['base'] == 'absolute' else 0
+            yield dict(path=str(path), x=o['x'], z=o['z'], angle=t['heading'], base=base)
+        return
+
+
 # Decode in the same process as the scan converter to avoid transporting millions
 # of vertices across the Node/Python boundary. The pipe carries just the final RGBA.
 RENDER = r"""
 import fs from 'node:fs';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { createRequire } from 'node:module';
 await MeshoptDecoder.ready;
-const {origin, coeff, meshes, trees, size, span} = JSON.parse(fs.readFileSync(0));
+const {origin, coeff, meshes, trees, models, size, span} = JSON.parse(fs.readFileSync(0));
 const scale = 2*size/span, pad = 128, N = size*2 + 2*pad;
 const height = new Float32Array(N*N), rgb = new Uint8ClampedArray(N*N*3);
 function project(x,z) {
@@ -110,10 +135,13 @@ function triangle(p,a,b,c,r,g,blue) {
 }
 // city_mesh.py atlas layers 27..33: gravel, membrane, tar, shingle, tile, metal, concrete.
 const roofs = [[175,163,146],[199,194,184],[127,121,116],[155,117,97],
-               [194,116,83],[171,177,180],[189,179,165]];
-for (const path of meshes) {
+               [184,124,98],[171,177,180],[189,179,165]];
+function glb(path) {
     const file=fs.readFileSync(path), end=20+file.readUInt32LE(12);
-    const doc=JSON.parse(file.subarray(20,end)), bin=file.subarray(end+8);
+    return [JSON.parse(file.subarray(20,end)),file.subarray(end+8)];
+}
+for (const path of meshes) {
+    const [doc,bin]=glb(path);
     function read(index) {
         const acc=doc.accessors[index];
         const ext=doc.bufferViews[acc.bufferView].extensions.EXT_meshopt_compression;
@@ -133,6 +161,60 @@ for (const path of meshes) {
         const channel=j=>color[j]*k*(.36+.72*tint[4*a+j]/255);
         triangle(p,3*a,3*idx[i+1],3*idx[i+2],channel(0),channel(1),channel(2));
     }
+}
+// Landmark GLBs have separate Draco primitives per material. Read only positions,
+// anchor heights and tints. No textures or external buffers are loaded.
+function landmarkColor(material) {
+    const name=material.name, pbr=material.pbrMetallicRoughness;
+    if (/lead|steel|metal/.test(name)) return [144,152,157];
+    if (/grass|field|garden|foliage/.test(name)) return [92,113,68];
+    if (/road/.test(name)) return [97,97,95];
+    if (/paint|white/.test(name)) return [221,215,195];
+    if (/tile|brick/.test(name)) return [182,118,87];
+    if (pbr?.baseColorFactor) return pbr.baseColorFactor.map(t=>218*Math.sqrt(t));
+    return pbr?.baseColorTexture ? [191,183,164] : [216,212,204];
+}
+if (models.length) {
+    const draco=createRequire(import.meta.url)('draco3dgltf');
+    const D=await draco.createDecoderModule(), decoder=new D.Decoder();
+    for(const model of models) {
+        const [doc,bin]=glb(model.path), cs=Math.cos(model.angle), sn=Math.sin(model.angle);
+        for(const part of doc.meshes) for(const prim of part.primitives) {
+            const ext=prim.extensions?.KHR_draco_mesh_compression;
+            if(!ext) continue;
+            const view=doc.bufferViews[ext.bufferView], start=view.byteOffset||0;
+            const mesh=new D.Mesh();
+            const status=decoder.DecodeArrayToMesh(bin.subarray(start,start+view.byteLength),view.byteLength,mesh);
+            if(!status.ok()) throw Error(status.error_msg());
+            function attribute(name) {
+                if(!(name in ext.attributes)) return null;
+                const attr=decoder.GetAttributeByUniqueId(mesh,ext.attributes[name]);
+                const data=new D.DracoFloat32Array();
+                decoder.GetAttributeFloatForAllPoints(mesh,attr,data);
+                const values=new Float32Array(data.size());
+                for(let i=0;i<values.length;i++) values[i]=data.GetValue(i);
+                D.destroy(data);
+                return values;
+            }
+            const p=attribute('POSITION'), anchor=attribute('_ANCHOR'), tint=attribute('COLOR_0');
+            for(let i=0;i<p.length;i+=3) {
+                const x=p[i], z=p[i+2];
+                [p[i],p[i+2]]=project(model.x+cs*x-sn*z,model.z+sn*x+cs*z);
+                p[i+1]-=anchor && anchor[i+1]>-99 ? anchor[i+1] : model.base;
+            }
+            const face=new D.DracoInt32Array(), color=landmarkColor(doc.materials[prim.material]);
+            const channels=tint?.length/mesh.num_points();
+            for(let i=0;i<mesh.num_faces();i++) {
+                decoder.GetFaceFromMesh(mesh,i,face);
+                const a=face.GetValue(0);
+                const channel=j=>color[j]*(tint ? .15+.85*Math.sqrt(tint[channels*a+j]) : 1);
+                triangle(p,3*a,3*face.GetValue(1),3*face.GetValue(2),channel(0),channel(1),channel(2));
+            }
+            D.destroy(face);
+            D.destroy(mesh);
+        }
+    }
+    D.destroy(decoder);
 }
 for (const path of trees) {
     const d=fs.readFileSync(path);
@@ -176,15 +258,103 @@ process.stdout.write(out);
 """
 
 
+def daylight(site, origin, size):
+    """Sample the existing 2 m OSM ground and signed distances (mapexp.js).
+
+    Keep discrete classes separate from distances. In overlaps prefer the source
+    with the greatest margin, so clipped roads don't end at a tile boundary.
+    """
+    x, z = origin
+    lat, lon = site['lat'], site['lon']
+    dy = SPAN/2/METRES
+    dx = dy/math.cos(math.radians(lat))
+    target = from_bounds(lon-dx, lat-dy, lon+dx, lat+dy, size, size)
+    region = json.loads(Path('data/tr/region.json').read_text())
+    east, north = region['originUTM']
+    sources = []
+    for path in sorted(Path('assets/ist/daylight').glob('*_rgb.json')):
+        meta = json.loads(path.read_text())
+        x0, z0 = meta['x0'], meta['z0']
+        margin = min(x-x0, z-z0, x0+meta['sizeX']-x, z0+meta['sizeZ']-z)
+        if margin >= -2200 and path.with_suffix('.png').exists():
+            sources.append((margin, path.with_suffix('.png'),
+                            from_origin(east+x0, north-z0, meta['res'], meta['res'])))
+    if not sources:
+        return None
+    data = np.zeros((3, size, size), np.uint8)
+    for _, path, transform in sorted(sources):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', rio.errors.NotGeoreferencedWarning)
+            with rio.open(path) as src:
+                packed = src.read()
+        for channel in range(3):
+            reproject(packed[channel], data[channel], src_transform=transform,
+                      src_crs=region['crs'], dst_transform=target, dst_crs='EPSG:4326',
+                      init_dest_nodata=False,
+                      resampling=Resampling.bilinear if channel else Resampling.nearest)
+    return data
+
+
+def street_color(data, grain):
+    """Straight RGBA underlay. Leave open water and unclassified land clear."""
+    packed, road, coast = data
+    cls, kind = packed % 32, packed // 32
+    rd = (road.astype('f')-128)/8
+    cd = (coast.astype('f')-128)/4
+    land = (cd > 0) | (cls == 14)
+    rgba = np.zeros((*cls.shape, 4), np.float32)
+    palette = {
+        1: (146, 137, 125, 64), 2: (148, 141, 132, 75), 3: (141, 138, 136, 80),
+        4: (111, 124, 76, 162), 5: (70, 89, 54, 145), 6: (103, 112, 85, 147),
+        7: (183, 170, 150, 196), 8: (105, 104, 103, 172), 9: (128, 113, 99, 156),
+        10: (91, 129, 79, 169), 11: (210, 192, 159, 142), 12: (178, 153, 128, 118),
+        14: (171, 164, 151, 230), 16: (157, 148, 133, 86),
+    }
+    for code, color in palette.items():
+        rgba[(cls == code) & land] = color
+    rgba[land & (rd > 0) & (rd < 2.4) & (kind < 5)] = [177, 169, 156, 165]
+    asphalt = np.array([[108, 105, 100], [84, 86, 88], [94, 94, 93],
+                        [108, 105, 101], [119, 115, 108], [181, 170, 149]], np.float32)
+    coverage = np.clip(.55-.5*rd, 0, 1) * land
+    rgba[:, :, :3] += (asphalt[kind]-rgba[:, :, :3])*coverage[:, :, None]
+    rgba[:, :, 3] = np.maximum(rgba[:, :, 3], coverage*224)
+    rgba[(cd > 0) & (cd <= 1.75)] = [195, 193, 178, 192]
+    rgba[:, :, :3] += grain[:, :, None]
+    return rgba
+
+
+def over_ground(pixels, ground):
+    """Composite in strips to keep working memory bounded."""
+    if ground is None:
+        return pixels
+    result = np.empty_like(pixels)
+    rng = np.random.default_rng(127)
+    for start in range(0, len(pixels), 128):
+        rows = slice(start, start+128)
+        top = pixels[rows].astype('f')
+        grain = rng.standard_normal(top.shape[:2], dtype='f') * 10
+        bottom = street_color(ground[:, rows], grain)
+        a = top[:, :, 3:]
+        b = bottom[:, :, 3:] * (1-a/255)
+        alpha = a+b
+        color = (top[:, :, :3]*a + bottom[:, :, :3]*b) / np.maximum(1, alpha)
+        result[rows, :, :3] = np.clip(color+.5, 0, 255)
+        result[rows, :, 3:] = alpha+.5
+    return result
+
+
 def render(site, size=SIZE):
     origin, coeff = frame(site['lat'], site['lon'])
     meshes, trees = sources(origin)
-    if not meshes:
+    models = list(landmarks(origin))
+    if not meshes and not models:
         raise ValueError(f"No city geometry around {site['id']}")
-    payload = dict(origin=origin, coeff=coeff, meshes=meshes, trees=trees, size=size, span=SPAN)
+    payload = dict(origin=origin, coeff=coeff, meshes=meshes, trees=trees, models=models,
+                   size=size, span=SPAN)
     raw = subprocess.check_output(['node', '--input-type=module', '-e', RENDER],
                                   input=json.dumps(payload).encode())
-    return np.frombuffer(raw, np.uint8).reshape(size, size, 4)
+    pixels = np.frombuffer(raw, np.uint8).reshape(size, size, 4)
+    return over_ground(pixels, daylight(site, origin, size))
 
 
 def webp(rgba):
