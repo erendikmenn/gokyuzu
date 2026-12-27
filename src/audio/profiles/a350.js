@@ -1,5 +1,5 @@
 // A350-900. The fan follows N1 per engine. IP and HP spool speeds are estimates
-// because the sim exposes only N1. Shared Airbus phrases keep the same voice.
+// because the sim exposes only N1. The voice and alert mix is rendered offline in gen_a350_alerts.py.
 import { clamp, db, linDb, sstep } from '../util.js';
 import { airlinerEngineLayers } from './a320neo.js';
 import { airframeLayers, COMMON_SHOTS, GEAR_SHOTS } from './common.js';
@@ -51,8 +51,9 @@ export default {
   },
   alerts: {
     style: 'airbus', chime: 'a350/single_chime',
-    apDisconnect: 'a320neo/cavalry', apDisconnectLoop: 'a320neo/cavalry_loop', apButton: 'a320neo/ap_button',
-    systems: [() => fwcA320('a320neo', { toneDir: 'a350' }), () => egpws('a320neo', { tad: 'v_terrainahead_pullup' })],
+    // One deliberate handover plays the short low-level pair. Involuntary AP OFF repeats at high level.
+    apDisconnect: 'a350/cavalry', apDisconnectLoop: 'a350/cavalry_loop', apButton: 'a350/ap_button',
+    systems: [() => fwcA320('a350'), () => egpws('a350', { tad: 'v_terrainahead_pullup' })],
   },
   mech: {
     gearClunkInt: .55, flapLever: true, reverser: true, spoilers: true, canopy: false,
