@@ -27,6 +27,9 @@ def check_visibility(m):
             _, _, index, _ = tree.ray_cast((d*5, y, z), (-d, 0, 0))
             assert index is not None
             return colors[index]
+        # Flag hoist towards the cockpit, star aft of the crescent.
+        for u, color in [(.3, WHITE), (.55, paint.RED), (.895, WHITE), (1.3, paint.RED)]:
+            assert visible(31.28+.54*(u-.75), 6.92) == color, (d, u)
         for z in hull.cabin_stations():
             assert visible(z, 6.18+.004*(z-7)) == INK
         for z, y in [(50.38, 8.18), (51.38, 8.16), (52.2, 7.52), (48, 4.97)]:
@@ -35,9 +38,25 @@ def check_visibility(m):
             assert visible(48.6, y) == WHITE, (m.lod, d, y)
 
 
-def check_tulip(lod):
+def check_marks(m):
+    assert paint.REGISTRATION == ('TC-LGA' if paint.THY else 'TC-IRF')
+    for d, _ in SIDES:
+        marks = [(z, y) for (x, y, z), col in zip(m.skin.verts, m.skin.colors)
+                 if col == paint.MARK and x*d > 0]
+        if not paint.THY or m.lod:
+            assert not marks
+            continue
+        for left, right, bottom, top in [(4.86, 5.62, 5.6, 5.68), (51, 53.34, 5.07, 5.26),
+                                         (55.76, 57.34, 7.03, 7.32)]:
+            points = [(z, y) for z, y in marks if left < z < right]
+            assert points and all(bottom < y < top for z, y in points)
+            assert max(z for z, _ in points)-min(z for z, _ in points) > .95*(right-left)
+
+
+def check_paint(lod):
     m = Model(lod)
     hull.build(m)
+    check_marks(m)
     for d, _ in SIDES:
         points = [p for p, col in zip(m.skin.verts, m.skin.colors) if col == paint.SILVER and d*p[0] > 0]
         if not paint.THY:
@@ -64,5 +83,5 @@ def check_tulip(lod):
 
 
 for lod in (False, True):
-    check_tulip(lod)
+    check_paint(lod)
 print('PASS A350 fuselage paint')

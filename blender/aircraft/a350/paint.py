@@ -6,7 +6,7 @@ from mesh import WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
 REGISTRATION = 'TC-LGA' if THY else 'TC-IRF'
-RED = 'c4071c'
+RED = 'c80b1b'
 # Optional closed contours in the private brand directory. Coordinates are
 # forward/up in a unit circle for the emblem and right/up in [0,1] for text.
 OUTLINES = brand.load_json('liveries/a350/outlines.json') if THY else {}
@@ -86,7 +86,8 @@ def roundel(s, h, radius, lod):
 
 # Geometric capitals in hundredths of the cap height. Scan-convert each
 # outline, including its counters, into short bands following the skin.
-NAVY = '182b4e'
+NAVY = '112962'
+MARK = '20293e'
 CAPS = {
     'T': [[(0, 100), (79, 100), (79, 81), (51, 81), (51, 0), (28, 0), (28, 81), (0, 81)]],
     'U': [[(0, 100), (23, 100), (23, 39), (24, 29), (30, 21), (41, 18), (52, 21),
@@ -111,6 +112,25 @@ CAPS = {
            (63, 0), (22, 65), (22, 0)]],
     'E': [[(0, 0), (0, 100), (68, 100), (68, 82), (23, 82), (23, 60), (63, 60), (63, 42),
            (23, 42), (23, 19), (69, 19), (69, 0)]],
+    'B': [[(0, 0), (0, 100), (47, 100), (64, 96), (74, 86), (77, 73), (73, 61), (63, 53),
+           (76, 45), (81, 30), (78, 16), (68, 6), (50, 0)],
+          [(23, 60), (43, 60), (52, 63), (55, 71), (52, 78), (43, 81), (23, 81)],
+          [(23, 19), (46, 19), (55, 22), (58, 31), (55, 39), (46, 42), (23, 42)]],
+    '3': [[(2, 95), (20, 100), (44, 100), (60, 94), (69, 82), (69, 68), (63, 57), (54, 52),
+           (66, 46), (73, 34), (72, 20), (63, 7), (46, 0), (19, 0), (0, 6), (3, 25),
+           (23, 19), (40, 19), (49, 23), (51, 32), (46, 39), (36, 42), (18, 42), (18, 59),
+           (36, 59), (46, 64), (47, 74), (40, 81), (23, 81), (5, 76)]],
+    '5': [[(6, 100), (68, 100), (68, 81), (26, 81), (25, 64), (44, 64), (61, 59), (72, 46),
+           (74, 29), (68, 13), (55, 4), (40, 0), (16, 0), (0, 5), (3, 24), (22, 19),
+           (40, 19), (49, 25), (51, 34), (46, 43), (35, 46), (4, 46)]],
+    '0': [[(0, 50), (3, 75), (14, 93), (29, 100), (48, 100), (63, 93), (74, 75), (77, 50),
+           (74, 25), (63, 7), (48, 0), (29, 0), (14, 7), (3, 25)],
+          [(22, 50), (25, 28), (32, 19), (45, 19), (52, 28), (55, 50), (52, 72),
+           (45, 81), (32, 81), (25, 72)]],
+    '9': [[(4, 5), (6, 24), (21, 19), (38, 19), (49, 27), (54, 43), (40, 36), (22, 36),
+           (8, 44), (0, 58), (0, 76), (8, 91), (24, 100), (50, 100), (66, 91), (75, 73),
+           (76, 44), (71, 23), (58, 7), (41, 0), (20, 0)],
+          [(22, 68), (26, 57), (36, 53), (48, 56), (54, 66), (50, 78), (39, 83), (27, 80)]],
     '-': [[(0, 40), (0, 56), (44, 56), (44, 40)]],
     'C': [[(80, 95), (58, 101), (37, 100), (19, 93), (5, 77), (0, 51), (4, 28), (15, 12),
            (32, 2), (55, -1), (79, 5), (76, 25), (58, 19), (43, 20), (31, 27), (24, 40),
@@ -121,7 +141,7 @@ CAPS = {
 }
 
 
-def lettering(part, at, text, center, sill, width, height, lod):
+def lettering(part, at, text, center, sill, width, height, lod, color=NAVY):
     wordmark = outlines('wordmark', lod) if text in ('TURKISH', 'AIRLINES') else None
     if wordmark:
         # The second exit separates the words. Each glyph has one or more
@@ -133,7 +153,7 @@ def lettering(part, at, text, center, sill, width, height, lod):
             return [at(center + (x-mid)*width/span, sill+y*height) for x in (a, b)]
         for paths in wordmark:
             for a, b in strips(paths, .16 if lod else .08):
-                fill(part, row(*a), row(*b), NAVY, True)
+                fill(part, row(*a), row(*b), color, True)
         return
     glyphs = []
     cursor = 0
@@ -148,14 +168,19 @@ def lettering(part, at, text, center, sill, width, height, lod):
     for origin, paths in glyphs:
         def edge(y, left, right):
             return [at(center-width/2+(origin+x)*scale, sill+y*height/100) for x in (left, right)]
-        for a, b in strips(paths, 16 if lod else 8):
-            fill(part, edge(*a), edge(*b), NAVY, True)
+        for a, b in strips(paths, 100 if height < .35 else (16 if lod else 8)):
+            fill(part, edge(*a), edge(*b), color, True)
 
 
-def flag(part, at):
+def flag(part, d, side):
+    # The hoist is forward on both sides. Unlike the titles, the star
+    # points towards the nose even when seen from starboard.
+    def at(x, y, lift):
+        return side(d, 31.28+.54*(x-.75), 6.65+.54*y, lift)
+
     levels = steps(0, 1, 8)
     for y, yy in zip(levels, levels[1:]):
-        fill(part, [at(x, y, .009) for x in (0, 1.5)], [at(x, yy, .009) for x in (0, 1.5)], RED, True)
+        fill(part, [at(x, y, .009) for x in (0, 1.5)], [at(x, yy, .009) for x in (0, 1.5)], RED, d < 0)
     # Outer radius 1/4, inner radius 1/5 and centre offset 1/16 of hoist.
     dx = (.25**2-.20**2+.0625**2)/.125
     def arc(x, r):
@@ -166,7 +191,7 @@ def flag(part, at):
     def edge(y, left, right):
         return [at(x, y, .018) for x in [left, right]]
     for a, b in strips([moon, star]):
-        fill(part, edge(*a), edge(*b), WHITE, True)
+        fill(part, edge(*a), edge(*b), WHITE, d < 0)
 
 
 SILVER = 'c2c7ca'
@@ -256,18 +281,21 @@ def fuselage(m, d, side, panels):
         return side(d, -d*s, y, .012)
     # Stations estimated from the two side views of TC-LGA. Keep the names
     # readable on both sides, clear of door 2 and above the tops of the panes.
-    lettering(m.skin, at, 'TURKISH', -d*(13.96 if d < 0 else 23.93), 6.69, 8.19, 1.095, m.lod)
-    lettering(m.skin, at, 'AIRLINES', -d*(23.93 if d < 0 else 13.96), 6.69, 8.42, 1.095, m.lod)
-    flag(m.skin, lambda x, y, lift: side(d, 30.84-d*.63*(x-.75), 6.80+.63*y, lift))
+    words = ('TURKISH', 'AIRLINES') if d < 0 else ('AIRLINES', 'TURKISH')
+    for text, start, end in [(words[0], 9.83, 18.25), (words[1], 19.55, 28.07)]:
+        lettering(m.skin, at, text, -d*(start+end)/2, 6.59, end-start, 1.085, m.lod)
+    flag(m.skin, d, side)
     tulip(m, d, side, panels)
     if not m.lod:
         # Faceted five-point alliance badge under the aft flight deck pane.
         for i in range(5):
             a = i*2*pi/5
             def point(u, v):
-                return at(-d*5.34+.31*(u*cos(a)-v*sin(a)), 5.83+.31*(v*cos(a)+u*sin(a)))
+                return at(-d*5.24+.35*(u*cos(a)-v*sin(a)), 6.04+.35*(v*cos(a)+u*sin(a)))
             for b, c, tint in [((0, 1), (-.47, .35), '2e3541'), ((-.47, .35), (.26, .366), '5b616b'),
                                ((.26, .366), (0, 1), '959da7')]:
                 p = point(.025, .55)
                 fill(m.skin, [p, p], [point(*b), point(*c)], tint)
-        lettering(m.skin, at, REGISTRATION, -d*56.74, 6.945, 1.64, .281, False)
+        lettering(m.skin, at, 'STAR ALLIANCE', -d*5.24, 5.61, .74, .062, False, MARK)
+        lettering(m.skin, at, 'AIRBUS A350-900', -d*52.17, 5.08, 2.28, .163, False, MARK)
+        lettering(m.skin, at, REGISTRATION, -d*56.55, 7.04, 1.54, .265, False, MARK)
