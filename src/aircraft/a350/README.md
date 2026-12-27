@@ -2,7 +2,7 @@
 
 Ana oyun modülü yüklenmeden önce `globalThis.irtifaStageGame === true` ise uçak seçiminde Airbus A350-900 kartı görünür. Oyun ayrıntılı gövdeyi ve kendi uçuş motorunu kullanır. Sekiz kokpit ekranı oyunun gösterge sistemiyle güncellenir. Pist bilgisi etkin haritadan gelir. Ayrı geliştirme önizlemesi ise TEST 36 pistinde çalışır. TC-IRF oyun içi bir işarettir.
 
-`node tests/a350-stage.test.mjs` ile kartın etkinleşmesini, kokpit ekranlarını ve SF, İstanbul ve Türkiye haritalarının pist verileriyle kalkışı sınayın. Denemede arazi pist yüksekliğinde düz kabul edilir.
+`node tests/a350-stage.test.mjs` ile kartın etkinleşmesini, kokpit ekranlarını, rotayı, kalkışı ve otomatik inişi sınayın. Deneme SF, İstanbul ve Türkiye haritalarının başlangıçlarını ve pist verilerini kullanır. Arazi pist yüksekliğinde düz kabul edilir. Hazır WASM dosyası varsa aynı denemeyi `GK_FDM=wasm node tests/a350-stage.test.mjs` ile çalıştırabilirsiniz.
 
 ## Yerel deneme
 

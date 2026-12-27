@@ -1,9 +1,16 @@
 // Adapt the A350's own pages to the game's shared canvas, clock and flight view.
 import { pages } from '../aircraft/a350/displays.js';
-import { black, rect } from '../aircraft/a350/efis.js';
+import { black, green, rect, white } from '../aircraft/a350/efis.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { DEG, wrap180 } from './core.js';
-import { ilsFor } from './nav.js';
+import { drawRouteND, ilsFor, MapView, routeIdent } from './nav.js';
+
+const routeColors = { active: green, legs: green, sym: green, toSym: white, label: green, toLabel: white };
+const view = new MapView();
+function drawPlan(g, s, scale) {
+  view.set(300, 503, s.x, s.z, s.hdg, scale);
+  drawRouteND(g, s, view, routeColors, 'diamond');
+}
 
 function runway(s, { world, nav, flight }) {
   const ends = runwayEnds(world?.runways);
@@ -34,7 +41,12 @@ export const A350 = Object.fromEntries(Object.entries(pages).map(([type, [draw, 
     vw, vh, size: vw, hz,
     create: () => (g, s, ctx) => {
       rect(g, 0, 0, vw, vh, black);
-      draw(g, s, navigation ? runway(s, ctx) : null);
+      const to = navigation && s.route?.activeWaypoint;
+      if (type === 'a350.mfd' && to) {
+        draw(g, s, { name: routeIdent(s.route, to), x: to.x, z: to.z });
+      } else {
+        draw(g, s, navigation ? runway(s, ctx) : null, to ? drawPlan : null);
+      }
     },
   }];
 }));

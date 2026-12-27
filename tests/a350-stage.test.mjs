@@ -2,9 +2,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { Scene } from 'three';
-import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createFixedWingModel } from './fdm.mjs';
 import { createInThreadHost } from '../src/sim/host.js';
-import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { createRoute } from '../src/nav/route.js';
+import { approachGeometry, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { createFlightState, readFlight } from '../src/avionics/core.js';
+import { deviation } from '../src/aircraft/a350/efis.js';
 import { parseSkeleton } from '../src/app/aircraft-lod.js';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 
@@ -65,12 +68,21 @@ if (existsSync(new URL(def.model.url))) {
 }
 
 const panels = Object.fromEntries(Object.values(def.model.displays).map(type => [type, createDisplay(type)]));
-for (const [map, id] of [['sf', 'KSFO-28R'], ['ist', 'LTFM-35L'], ['tr', 'TR-LTAC-03R']]) {
+for (const [map, id, finalId, arrival] of [
+  ['sf', 'KSFO-28R', 'AIR-SFO-FINAL', 'KSFO 28L'],
+  ['ist', 'LTFM-35L', 'IST-AIR-LTFJ-FINAL', 'LTFJ 06L'],
+  ['tr', 'TR-LTAC-03R', 'TR-FINAL-ANK', 'LTAC 03R'],
+]) {
   const { buildSpawns } = await import(map === 'sf' ? '../src/app/spawns.js' : '../src/maps/' + map + '.js');
   const runways = JSON.parse(readFileSync(new URL('../data/' + map + '/runways.json', import.meta.url)));
-  const start = buildSpawns(runways).find(s => s.id === id);
-  const rw = runwayEnds(runways).find(r => r.name === id.replace(/^TR-/, '').replace('-', ' '));
-  const world = { runways, getGroundHeight: () => rw.elevation, isOnRunway: () => true,
+  const spawns = buildSpawns(runways), start = spawns.find(s => s.id === id);
+  let rw = runwayEnds(runways).find(r => r.name === id.replace(/^TR-/, '').replace('-', ' '));
+  const world = { runways, getGroundHeight: () => rw.elevation,
+    isOnRunway(x, z) {
+      const { distThreshold, lateral } = approachGeometry(rw, x, z);
+      const along = rw.displaced - distThreshold;
+      return along >= 0 && along <= rw.length && Math.abs(lateral) <= rw.width / 2;
+    },
     isWater: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
   const host = createInThreadHost({ world });
   const view = host.attach(createFixedWingModel(def.spec, { contacts: rig?.contacts, failureSeed: 1 }));
@@ -96,5 +108,47 @@ for (const [map, id] of [['sf', 'KSFO-28R'], ['ist', 'LTFM-35L'], ['tr', 'TR-LTA
   }
   assert.ok(!view.onGround && view.agl > 100 && view.gear === 0, id);
   assert.ok(words('ecam').includes('F/CTL'));
+  const route = createRoute();
+  route.setPosition(view.position.x, view.position.z, rw.course);
+  route.add(view.position.x + rw.dx * 4000, view.position.z + rw.dz * 4000);
+  view.setRoute(route);
+  for (const panel of ['capt', 'fo', 'mfd']) assert.ok(words(panel).includes('WPT01'), panel);
+  view.setRoute(null);
+  assert.ok(!words('mfd').includes('WPT01'));
   console.log('PASS staged A350', id, 'eight displays, five axles, takeoff and retraction');
+
+  // Restart on the map's own final. The FDM flies the glide path while the
+  // avionics independently select the runway, including among parallel strips.
+  rw = runwayEnds(runways).find(r => r.name === arrival);
+  const final = spawns.find(s => s.id === finalId);
+  assert.ok(final?.airborne);
+  view.reset({ ...final, speed: def.spec.spawnSpeed }, world);
+  view.command('autopilot');
+  let touchdown;
+  view.on('touchdown', e => { touchdown ??= { ...e }; });
+  input.pitch = 0;
+  for (let i = 0; i < 180 * 30; i++) {
+    if (view.pendingThrottle != null) {
+      input.throttle = view.pendingThrottle;
+      view.clearPendingThrottle();
+    }
+    host.step(1 / 30, input);
+    const state = host.frame();
+    rig?.update(1 / 30, state);
+    assert.ok(!view.crashed && !view.tailStrike, view.crashReason);
+    if (i !== 30 * 60) continue;
+    const labels = words('capt');
+    for (const value of [arrival, 'AP 1', 'LOC', 'G/S', 'FLAPS FULL']) assert.ok(labels.includes(value), value);
+    assert.ok(words('mfd').includes(arrival));
+    const s = createFlightState();
+    readFlight(s, view, world, .03);
+    const path = deviation(s, rw);
+    assert.ok(Math.abs(path.lateral) < .01 && Math.abs(path.vertical) < .1);
+    const highRight = deviation({ ...s, x: s.x - 100 * rw.dz, z: s.z + 100 * rw.dx, alt: s.alt + 100 }, rw);
+    assert.ok(highRight.lateral < 0 && highRight.vertical < 0);
+  }
+  assert.ok(touchdown?.onRunway && Math.abs(touchdown.verticalSpeed) < 2, arrival);
+  assert.ok(view.onGround && view.groundSpeed < 1 && world.isOnRunway(view.position.x, view.position.z));
+  host.model.dispose?.();
+  console.log('PASS staged A350', arrival, 'localizer, glide slope and autoland');
 }

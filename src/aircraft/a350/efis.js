@@ -157,7 +157,7 @@ function pfd(g, s, runway) {
   label(g, (s.onGround ? 'VR ' + Math.round(s.vsp.vr) : 'VLS ' + Math.round(s.vsp.vls)), 510, 716, 26, cyan);
 }
 
-function nd(g, s, runway) {
+function nd(g, s, runway, drawPlan) {
   const nm = runway ? Math.hypot(runway.x - s.x, runway.z - s.z) / NM : 0;
   label(g, 'GS ' + Math.round(s.gs) + ' TAS ' + Math.round(s.tas), 15, 35, 26, green, 'left');
   label(g, runway?.name || '---', 580, 35, 26, green, 'right');
@@ -165,6 +165,11 @@ function nd(g, s, runway) {
   const range = nm > 4 ? 10 : 5, scale = 400 / (range * NM);
   g.save();
   clip(g, 4, 77, 592, 462);
+  if (drawPlan) {
+    g.save();
+    drawPlan(g, s, scale);
+    g.restore();
+  }
   g.translate(300, 503);
   for (let i = 1; i <= 4; i++) {
     g.setLineDash(i === 4 ? [] : [11, 9]);
@@ -216,13 +221,13 @@ function nd(g, s, runway) {
   label(g, Math.round(s.agl) + ' FT', 568, 598, 24, white, 'right');
 }
 
-export function efis(g, s, runway, right) {
+export function efis(g, s, runway, right, drawPlan) {
   for (let i = 0; i < 2; i++) {
     g.save();
     g.translate(i * 600, 0);
     clip(g, 0, 0, 600, 750);
     if (i === Number(right)) pfd(g, s, runway);
-    else nd(g, s, runway);
+    else nd(g, s, runway, drawPlan);
     g.restore();
   }
   rule(g, 600, 0, 600, 750, grey, 4);

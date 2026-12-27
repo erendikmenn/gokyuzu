@@ -150,12 +150,12 @@ function fields(g, x, values) {
   });
 }
 
-function mfd(g, s, rw) {
+function mfd(g, s, to) {
   tabs(g, s, 'FMS 1      F-PLN     /     PERF', 0);
   rule(g, 600, 76, 600, 677);
   label(g, 'FROM  PPOS', 300, 123, 29, cyan);
   label(g, s.onGround ? 'TAKE OFF' : 'APPR', 900, 123, 29, cyan);
-  fields(g, 0, [['TO', rw?.name || '---'], ['DIST', rw ? (Math.hypot(rw.x - s.x, rw.z - s.z) / NM).toFixed(2) + ' NM' : '---'],
+  fields(g, 0, [['TO', to?.name || '---'], ['DIST', to ? (Math.hypot(to.x - s.x, to.z - s.z) / NM).toFixed(2) + ' NM' : '---'],
     ['TRK', pad(s.trackMag, 3) + '°'], ['GS', Math.round(s.gs) + ' KT'], ['ALT', Math.round(s.alt) + ' FT'], ['GW', (s.mass / 1000).toFixed(1) + ' T']]);
   const v = s.vsp;
   fields(g, 600, [['CONF', s.flapsLabel], ['VR', Math.round(v.vr)], ['V2', Math.round(v.v2)],
@@ -310,8 +310,8 @@ function fcu(g, s) {
 }
 
 export const pages = {
-  'a350.capt': [(g, s, rw) => efis(g, s, rw, false), 30],
-  'a350.fo': [(g, s, rw) => efis(g, s, rw, true), 30],
+  'a350.capt': [(g, s, rw, plan) => efis(g, s, rw, false, plan), 30],
+  'a350.fo': [(g, s, rw, plan) => efis(g, s, rw, true, plan), 30],
   'a350.ecam': [ecam, 10], 'a350.mfd': [mfd, 4], 'a350.chart': [chart, 5], 'a350.data': [data, 4],
   'a350.isis': [standby, 30, 400, 400], 'a350.fcu': [fcu, 10, 1200, 105],
 };
