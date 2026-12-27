@@ -46,6 +46,7 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response(r.body, { status: r.statusCode, headers: r.headers });
 };
 const { loadMissionCatalog, AIRCRAFT_SHORT } = await import('../src/missions/catalog.js');
+const { createLandingCard } = await import('../src/ui/landing.js');
 const { planMission, createMissionRuntime } = await import('../src/missions/runtime.js');
 page.window.dispatchEvent(new Ev('pagehide'));   // (the statistics no longer wait for the version)
 const { missionMaxScore } = await import('../src/missions/score-max.js');
@@ -71,7 +72,7 @@ const until = async (f, ms = 4000) => { for (let t = 0; t < ms; t += 5) { if (f(
 const NONSENSE = /undefined|NaN|\bnull\b|Infinity|\[object|\bfunction\b/;
 
 /** One mission on a page: the runtime with its real screens. */
-async function open(map, id, { day = null, touch = false, search = '' } = {}) {
+async function open(map, id, { day = null, touch = false, search = '', liveCard = false } = {}) {
   for (const n of [...document.body.children]) n.remove();
   page.window._l = []; document._l = []; shared.modalOpen = 0;
   document.documentElement.className = '';
@@ -81,11 +82,15 @@ async function open(map, id, { day = null, touch = false, search = '' } = {}) {
   const f = g.f = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, spec: SPEC[plan.mission.aircraft], agl: 0, ias: 0, verticalSpeed: 0, heading: 0, pitch: 0, roll: 0, gear: 0, flaps: 0, onGround: false,
     crashed: false, crashReason: '', assist: { on: false }, autopilot: { on: false }, failures: { inject: () => true, clear() {}, active: new Set(), random: {} },
     on(t, h) { (on[t] ||= []).push(h); }, fire(t, i) { for (const h of on[t] || []) h(i); }, setWeather() {}, command() {},
-    reset(s) { Object.assign(f.position, { x: s.x, y: s.altitude ?? 3, z: s.z }); f.velocity = { x: 0, y: 0, z: 0 }; f.crashed = false; f.crashReason = ''; f.onGround = s.altitude == null; f.heading = s.heading / DEG; } };
+    reset(s) { Object.assign(f.position, { x: s.x, y: s.altitude ?? 3, z: s.z }); f.velocity = { x: 0, y: 0, z: 0 }; if (liveCard) f.ditched = false; f.crashed = false; f.crashReason = ''; f.onGround = s.altitude == null; f.heading = s.heading / DEG; } };
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 60000);
   const state = g.state = { flight: f, def: { spec: f.spec }, get paused() { return g.paused; }, world: { runways: M.runways, region: M.region, getGroundHeight: () => 0, getObstacleHeight: () => -Infinity, isWater: () => true, isOnRunway: () => true } };
+  if (liveCard) {
+    g.landing = createLandingCard({ getWorld: () => state.world });
+    g.landing.attach(f, state.def);
+  }
   const rt = g.rt = createMissionRuntime(plan, { state, scene: new THREE.Scene(), camera, hud: { showMessage: (t) => g.said.push(t) }, input: null, touch, map: { id: map, shareTitle: 'Uçuş simülatörü' }, via: 'menu', navRoute: null,
-    audio: { setPaused: (v, who) => g.audio.push(`${who}:${v}`) }, landing: { reset() {}, setMissionMode() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; } },
+    audio: { setPaused: (v, who) => g.audio.push(`${who}:${v}`) }, landing: g.landing || { reset() {}, setMissionMode() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; } },
     resetFlight() { g.resets++; rt.resetFlight(); }, goToMenu() { g.menu++; }, leave(u) { g.left = u; }, snapshot: () => null });
   g.$ = (s) => document.body.querySelector(s);
   g.card = () => g.$('.gkq-back.on .gkq-card');
@@ -94,6 +99,7 @@ async function open(map, id, { day = null, touch = false, search = '' } = {}) {
   g.key = (code) => { const e = new Ev('keydown', { code, target: document.body }); document.body.dispatchEvent(e); return e; };
   g.frame = (dt = 0.05) => {   // as main.js: the camera follows the flight; a held flight is not stepped
     camera.position.set(f.position.x, f.position.y + 5, f.position.z + 20); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    g.landing?.update(dt, f);
     rt.update(dt, { paused: g.paused });
     const t = document.body.textContent;
     if (!g.bad && NONSENSE.test(t)) g.bad = t.match(new RegExp(`.{0,60}(?:${NONSENSE.source}).{0,40}`))?.[0];
@@ -404,6 +410,47 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
     }
   }
   check('120 random games of 40 steps: card, hold, sound and result always agree', !no.length && seen.run > 300 && seen.ok > 100 && seen.fail > 300 && seen.brief > 300, no.length ? no.join(' | ') : JSON.stringify(seen));
+}
+
+// A surviving aircraft is distinct from a water crash. The mission alone owns the card and its hold.
+for (const [id, touch] of [['ditch', true], ['sfo-28r', false]]) {
+  const g = await start('sf', id, { liveCard: true, touch }), { f, rt } = g;
+  const ok = [];
+  for (let n = 0; n < 2; n++) {
+    g.to(3000, 10, -4000, 20, 4);
+    f.ditched = f.onGround = true;
+    const info = { verticalSpeed: -1, pitch: 9, roll: 1, ias: 125 * KT };
+    f.fire('ditch', info); f.fire('touchdown', { ...info, water: true, ditched: true }); g.frame();
+    ok.push(toResult(g) && rt.hold && rt.result.ok === (id === 'ditch') && !g.landing.debug().visible && shared.modalOpen === 1
+      && g.card().textContent.includes('Kontrollü suya iniş') && !g.card().textContent.includes('Kaza'));
+    ok.push(g.press('Ana menü') && g.menu === n + 1);
+    if (touch) ok.push(g.press('Yeniden başla'));
+    else { g.key('Tab'); ok.push(document.activeElement.getAttribute('aria-label') === 'Yeniden başla'); g.key('Enter'); }
+    ok.push(rt.phase === 'brief' && g.resets === n + 1 && !f.ditched);
+    g.key('Enter'); g.frame();
+    ok.push(rt.phase === 'run' && !rt.hold && !rt.result && shared.modalOpen === 0);
+  }
+  check(`${id}: two water landings, one mission result each, retry releases the hold`, ok.every(Boolean));
+}
+
+// A rollout in a mission is still live. No early victory or hold, even if the compact card has faded.
+for (const end of ['stop', 'crash', 'takeoff', 'reset']) {
+  const g = await start('sf', 'sfo-28r', { liveCard: true }), { f, rt, landing } = g;
+  const e = g.M.ends.find((x) => x.name === 'KSFO 28R');
+  Object.assign(f.position, { x: e.x + e.dx * 360, z: e.z + e.dz * 360, y: e.elevation });
+  f.onGround = true; f.heading = e.course / DEG;
+  Object.assign(f.velocity, { x: e.dx * 60, z: e.dz * 60 });
+  f.fire('touchdown', { verticalSpeed: -1, pitch: 3, roll: 0, onRunway: true });
+  for (let i = 0; i < 150; i++) g.frame(0.1);
+  const rolling = landing.rolling && rt.phase === 'run' && !rt.hold && !g.card();
+  if (end === 'crash') { f.crashed = true; f.fire('crash'); }
+  if (end === 'takeoff') { f.onGround = false; f.fire('takeoff'); }
+  if (end === 'reset') rt.resetFlight();
+  f.velocity.x = f.velocity.z = 0;
+  const shown = toResult(g);
+  const ok = end === 'stop' ? shown && rt.result.ok && g.card().textContent.includes('Uçuş tamamlandı')
+    : end === 'crash' ? shown && !rt.result.ok && !rt.result.runway : !shown && !rt.result && rt.phase === (end === 'reset' ? 'brief' : 'run');
+  check(`mission rollout → ${end}: no early hold or duplicate ending`, rolling && ok && !landing.ending && !landing.rolling);
 }
 
 console.log(`\n${count - failed}/${count} passed`);

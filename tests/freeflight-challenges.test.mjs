@@ -47,6 +47,7 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response(r.body, { status: r.statusCode, headers: r.headers });
 };
 
+const { createLandingCard } = await import('../src/ui/landing.js');
 const { createFreeFlightChallenges, loadChallengeSet } = await import('../src/missions/ff-runtime.js');
 page.window.dispatchEvent(new Ev('pagehide'));   // (the statistics no longer wait for the version)
 const { boardScoreRange } = await import('../src/missions/challenges.js');
@@ -71,7 +72,7 @@ const NONSENSE = /undefined|NaN|\bnull\b|Infinity|\[object|\bfunction\b/;
 const stored = (map) => JSON.parse(localStorage.getItem(map === 'sf' ? 'gokyuzu.ffc' : `gokyuzu.ffc.${map}`) || '{"e":{}}').e;
 
 /** A free flight with its challenges. fresh: a player who has not been here. */
-async function open(map, ac, { touch = false, fresh = true, intent = null, ground = () => 0, water = () => true, state: more = {} } = {}) {
+async function open(map, ac, { touch = false, liveCard = false, fresh = true, intent = null, ground = () => 0, water = () => true, state: more = {} } = {}) {
   for (const n of [...document.body.children]) n.remove();
   page.window._l = []; document._l = []; timers = []; shared.modalOpen = 0; shared.hudVisible = true; shared.mapOpen = false; shared.retentionIntent = intent;
   document.documentElement.className = '';
@@ -86,8 +87,12 @@ async function open(map, ac, { touch = false, fresh = true, intent = null, groun
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 60000), scene = new THREE.Scene();
   const spanAt = null;
   g.state = { flight: f, def: { id: ac, spec: f.spec }, world: { runways: M.runways, getGroundHeight: ground, getObstacleHeight: () => -Infinity, isWater: water, isOnRunway: () => true, getObstacleSpan: spanAt }, input: { setThrottle: (v) => { g.lever = v; } }, ...more };
+  if (liveCard) {
+    g.landing = createLandingCard({ getWorld: () => g.state.world });
+    g.landing.attach(f, g.state.def);
+  }
   const c = g.c = createFreeFlightChallenges({ state: g.state, scene, camera, hud: { showMessage: (t) => g.said.push(t) }, touch, aircraft: ac, set: M.set, leave: (u) => { g.left = u; }, compile: async () => {}, canToggle: () => !g.paused,
-    landing: { reset() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; }, debug: () => ({ pending: null }) } });
+    landing: g.landing || { reset() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; }, debug: () => ({ pending: null }) } });
   g.$ = (s) => document.body.querySelector(s);
   g.text = (s) => g.$(s)?.textContent ?? null;
   g.row = (id) => { const t = M.set.challenges.concat(c.entries.map((e) => e.def)).find((d) => d.id === id).title; return document.body.querySelectorAll('.gkf-item').find((n) => n.querySelector('.gkf-ti').textContent === t); };
@@ -177,6 +182,47 @@ async function fly(g, id, sloppy = 0, upTo = Infinity) {
 const rowsOf = (g) => g.$('.gkf-res').querySelectorAll('.gkq-row').map((r) => Number(r.querySelector('b').textContent.replace(/\./g, '').replace('−', '-').replace('+', '')) || 0);
 const today = istanbulDay();
 const keyOf = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
+
+// The two water events belong to one ending, even with a challenge and an earlier result still on screen.
+for (const touch of [false, true]) {
+  newService();
+  const g = await open('sf', 'a320neo', { touch, liveCard: true });
+  const { f, c, landing } = g;
+  await fly(g, 'ditch', 0, 1);
+  await fly(g, 'bridge');   // a delayed desktop result or a still-open phone notification
+  g.to(f.position.x, 5, f.position.z, touch ? 22 : 20, 4);
+  const sent = posts.length;
+  const info = { verticalSpeed: -1, pitch: 9, roll: 1, ias: 125 * KT };
+  f.ditched = f.onGround = true;
+  f.fire('ditch', info); f.fire('touchdown', { ...info, water: true, ditched: true }); f.fire('ditch', info);
+  pass(15000); landing.update(15, f); await settle();
+  g.key('Enter');
+  const water = c.session.filter((r) => r.id === 'ditch');
+  const ok = water.length === 1 && water[0].ok && posts.slice(sent).filter((p) => p.mission === 'ff-ditch').length === 1
+    && !c.panel.isOpen && !g.$('.gkf-note.on') && c.panel.root.hidden && g.$('.gkls-card.end')?.textContent.includes(water[0].title)
+    && f.failures.active.has('engineAll') && stored('sf').ditch.runs === 1;
+  landing.reset(); g.reset(); pass(15000); g.key('Enter');
+  check(`one persistent water result with a running challenge, then a fresh panel (${touch ? 'touch' : 'keyboard'})`,
+    ok && !landing.ending && !c.panel.root.hidden && c.panel.isOpen && c.panel.view === 'list' && !document.documentElement.classList.contains('gk-result-open'));
+}
+
+// The tracker still gets one rating at contact + 2.5 s, but never puts a panel on the rollout.
+for (const touch of [false, true]) {
+  const g = await open('sf', 'a320neo', { touch, liveCard: true });
+  const { f, c, landing } = g, e = mainEnd(g);
+  Object.assign(f.position, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 });
+  Object.assign(f.velocity, { x: e.dx * 65, z: e.dz * 65 });
+  f.heading = e.course / DEG;
+  f.fire('touchdown', { onRunway: true, verticalSpeed: -1 });
+  landing.update(2.6, f); pass(18000); landing.update(18, f);
+  const clear = landing.rolling && !landing.debug().visible && !g.$('.gkf-note.on') && !c.panel.isOpen;
+  f.velocity.x = f.velocity.z = 0; landing.update(1.2, f); pass(10000);
+  const ended = landing.ending && g.$('.gkls-card.end .gkls-note') && c.panel.root.hidden;
+  g.$('.gkls-actions button').click(); landing.update(10, f); await settle();
+  check(`runway challenge waits for slowdown and never reopens after continuing (${touch ? 'touch' : 'keyboard'})`,
+    clear && ended && !landing.ending && !c.panel.isOpen && !c.panel.root.hidden && !g.$('.gkf-note.on')
+    && c.session.filter((r) => r.id === 'landing').length === 1 && stored('sf').landing.runs === 1);
+}
 
 // ---- every challenge of both maps, with every aircraft that can do it ---------------------------------------------------------------------------
 let runs = 0;
