@@ -2,6 +2,7 @@
 // One periodic volume in Earth-fixed axes follows the ground, including across the date line.
 import * as THREE from 'three';
 import { ROUTE_RADIUS_M, surfaceAxes } from './geo.js';
+import { createRouteRain, rainField } from './route-rain.js';
 
 const BASE = 2100, TOP = 4700, PERIOD = 65536;
 const SIZE = 96, SEEDS = 820;
@@ -92,13 +93,14 @@ const fragmentShader = /* glsl */`
 uniform highp sampler3D uVolume;
 uniform mat3 uAxes;
 uniform vec3 uOrigin;
-uniform float uFade, uPixel, uLandscape;
+uniform float uFade, uPixel, uLandscape, uRain;
 varying vec3 vRay;
 ${depthShader}
 const float base = ${BASE}.0, top = ${TOP}.0;
 const vec3 sun = normalize(vec3(-25., 48., 19.));
 
 float lobe(vec3 q) { return textureLod(uVolume, q, 0.).r; }
+${rainField}
 float body(vec3 p, out vec3 q) {
   float h = (p.y-base) / (top-base);
   vec3 world = uOrigin + uAxes * (p / ${PERIOD}.0);
@@ -111,10 +113,12 @@ float body(vec3 p, out vec3 q) {
   if (uLandscape>.5) {
     float front = smoothstep(.28,.81,lobe(centre.yzx+vec3(.51,.15,.26)));
     wet = clamp(wet+front*.62-.31,.0,1.);
+    // Wind shear tilts the towers while keeping the condensation level anchored.
+    centre += uAxes[0] * (.34*h*(top-base)/${PERIOD}.0);
   }
   float crown = max(h-.17, 0.);
-  float d = (lobe(centre * vec3(1.,2.,2.))-.797) * 4450.;
-  return d + (wet-.6)*1240. - (5350.-wet*2390.)*crown*crown;
+  float d = (lobe(centre * vec3(1.,2.,2.))-.806) * 4450.;
+  return d + (wet-.6)*1910. + uRain*490. - (5950.-wet*3210.)*crown*crown;
 }
 float skin(float d, vec3 q) {
   // Compression of the largest lobes keeps their crests round and opens deep creases.
@@ -145,16 +149,24 @@ float sunlight(vec3 p, float footprint, out float scatter) {
 // A broken higher sheet visible through the gaps between cumulus banks.
 // Sample on a common world plane so turns and rapid playback never reseed the sky.
 vec4 sheet(vec3 ray) {
-  float t = (4150.-cameraPosition.y)/max(.001,ray.y);
+  float level = mix(4150.,base+480.,uRain);
+  float t = (level-cameraPosition.y)/(ray.y>0. ? max(.001,ray.y) : min(-.001,ray.y));
   if (t <= 0. || t >= 68000.) return vec4(0.);
   vec3 p = cameraPosition + ray*t;
   vec3 q = uOrigin + uAxes*(p/${PERIOD}.0);
-  vec3 bands = q*vec3(1.,2.,3.);
-  float mass = .57*lobe(bands) + .27*lobe(3.*q+.27) + .16*lobe(8.*q);
+  float mass = water(q);
   float detail = lobe(19.*q+.42)-.55;
   mass += detail*.08;
-  float a = smoothstep(.45,.67,mass) * smoothstep(900.,4000.,t) *
-            (1.-smoothstep(37000.,68000.,t));
+  float fade = smoothstep(650.,2600.,t) * (1.-smoothstep(37000.,68000.,t));
+  if (uRain>.5) {
+    float wet = smoothstep(.37,.74,mass);
+    float above = step(ray.y,0.);
+    vec3 slate = mix(vec3(.34,.403,.472),vec3(.075,.102,.143),wet);
+    slate += .13*detail + above*(.18+.26*wet);
+    float a = mix(.69+.3*wet,.71*wet,above);
+    return vec4(mix(vec3(.277,.346,.428),slate,exp(-t*.000036)),a*fade);
+  }
+  float a = smoothstep(.45,.67,mass)*fade;
   float glow = 1.-smoothstep(.50,.73,mass);
   vec3 colour = mix(vec3(.20,.268,.37),vec3(1.,.962,.898),glow) + detail*.18;
   return vec4(mix(vec3(.61,.727,.844),colour,exp(-t*.000026)),a*.86);
@@ -165,7 +177,7 @@ void main() {
   float down = max(-ray.y, .001);
   float t = max(650., (cameraPosition.y-top)/down);
   float end = min(72000., (cameraPosition.y-base)/down);
-  if (up && uLandscape>.5) {
+  if (up && (uLandscape>.5 || uRain>.5)) {
     t = max(650.,(base-cameraPosition.y)/max(.001,ray.y));
     end = min(62000.,(top-cameraPosition.y)/max(.001,ray.y));
   }
@@ -190,32 +202,42 @@ void main() {
     float stride = max(23.+footprint, max(-d*.28, d*.19));
     if (d > 0.) {
       // Vary the condensation boundary to break up the flat underside.
-      float floorH = .115*(.82-lobe(q*3.));
-      float density = smoothstep(0., 84.+footprint, d) * smoothstep(floorH,floorH+.072,h);
+      float floorH = .21*(.88-lobe(q*3.));
+      float density = smoothstep(0., 84.+footprint, d) * smoothstep(floorH,floorH+.065,h);
       if (density < .001) { t += stride; continue; }
       float a = 1.-exp(-.013 * density * stride * smoothstep(650., 1800., t));
       float scatter;
       float lit = sunlight(p, footprint, scatter);
       float rim = (1.-density) * lit * (.21+forward);
-      vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
-      sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
-      vec3 colour = sky + lit*vec3(.755,.682,.57) + rim*vec3(.85,.92,1.);
-      if (uLandscape>.5) {
+      float indirect = (1.-smoothstep(.08,.32,h))*(1.-smoothstep(0.,1360.,d));
+      vec3 colour;
+      if (uRain>.5) {
+        vec3 ambient = mix(vec3(.06,.082,.116),vec3(.29,.361,.44),h);
+        float direct = lit*(.24+.37*h)+.07*scatter+.058*indirect;
+        colour = ambient + vec3(.99,.96,.92)*direct;
+        colour = mix(vec3(.277,.346,.428),colour,exp(-t*.000028));
+      } else if (uLandscape>.5) {
         // Sun-facing edges get a warm highlight. In shadow, attenuate the
         // second scattering order more slowly through the lower cloud deck.
         float facing = max(0.,dot(ray,sun));
         float edge = scatter*(.13+.28*pow(facing,6.));
-        float bounce = .11*sqrt(lit)*(1.-lit);
+        float bounce = .11*sqrt(lit)*(1.-lit) + .125*indirect;
         vec3 ambient = mix(vec3(.081,.122,.194),vec3(.31,.386,.482),clamp(h,0.,1.));
         colour = ambient + vec3(1.,.939,.831)*(lit*(.65+edge)+bounce+.14*rim);
         colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000014));
-      } else colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
+      } else {
+        vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
+        sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
+        colour = sky + lit*vec3(.755,.682,.57) + rim*vec3(.85,.92,1.);
+        colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
+      }
+      a *= 1.-smoothstep(36000.,61000.,t);
       light += trans*a*colour;
       trans *= 1.-a;
     }
     t += stride;
   }
-  if (up && uLandscape>.5 && trans>.02) {
+  if (((up && uLandscape>.5) || uRain>.5) && trans>.02) {
     vec4 layer = sheet(ray);
     light += trans*layer.a*layer.rgb;
     trans *= 1.-layer.a;
@@ -312,7 +334,7 @@ export function createRouteClouds(renderer, scene) {
   const axes = new THREE.Matrix3(), origin = new THREE.Vector3();
   const uniforms = {
     uLandscape:{ value:1 }, uAxes:{ value:axes }, uOrigin:{ value:origin }, uInvProj:{ value:null },
-    uClearance:{ value:0 }, uPixel:{ value:0 },
+    uClearance:{ value:0 }, uPixel:{ value:0 }, uRain:{ value:0 },
     uVolume:{ value:noise.texture }, uFade:{ value:0 },
   };
   const material = new THREE.ShaderMaterial({
@@ -324,9 +346,16 @@ export function createRouteClouds(renderer, scene) {
   mesh.renderOrder = -1;
   scene.add(mesh);
   const size = new THREE.Vector2();
-  let reduced, disposed = false;
+  let reduced, rain, disposed = false;
+  function setRain(on) {
+    if (disposed) return;
+    uniforms.uRain.value = on ? 1 : 0;
+    if (on) rain ??= createRouteRain(scene,uniforms,BASE,PERIOD,size);
+    else rain?.hide();
+  }
   function update(point, dt, camera, elevation=0) {
     mesh.visible = false;
+    rain?.hide();
     if (disposed) return;
     // A low cumulus deck must not be drawn over the top of a summit.
     const cover=1.-THREE.MathUtils.smoothstep(elevation,1950,4250);
@@ -334,7 +363,9 @@ export function createRouteClouds(renderer, scene) {
     // The highest frustum corner can see sky even when the wing camera is banked.
     const view = camera.matrixWorld.elements, inv = camera.projectionMatrixInverse.elements;
     const highest = Math.abs(view[1]*inv[0]) + Math.abs(view[5]*inv[5]) - view[9];
-    if (camera.position.y <= BASE && (!uniforms.uLandscape.value || highest <= 0)) {
+    const raining = uniforms.uRain.value;
+    const seeDeck = camera.position.y > BASE || (highest > 0 && (uniforms.uLandscape.value || raining));
+    if (!seeDeck && !raining) {
       noise.pause();
       return;
     }
@@ -347,8 +378,10 @@ export function createRouteClouds(renderer, scene) {
     const eye = camera.position;
     uniforms.uClearance.value = Math.max(420, Math.hypot(eye.x,eye.y-point.altitudeM,eye.z)+75);
     const fade = uniforms.uFade;
-    fade.value = dt > 0 ? Math.min(cover,fade.value + dt*2) : fade.value || cover;
+    fade.value = Math.min(cover,dt > 0 ? fade.value + dt*2 : fade.value || cover);
     renderer.getDrawingBufferSize(size);
+    if (raining) rain.update(point,dt,camera,elevation);
+    if (!seeDeck) return;
     const scale = Math.min(1,Math.sqrt(MAX_RAYS/(size.x*size.y)));
     const height = Math.max(1,Math.floor(size.y*scale));
     uniforms.uPixel.value = 2*camera.projectionMatrixInverse.elements[5]/height;
@@ -366,6 +399,7 @@ export function createRouteClouds(renderer, scene) {
     mesh.visible = false;
     scene.remove(mesh);
     noise.pause();
+    rain?.dispose();
     reduced?.dispose();
     mesh.geometry.dispose();
     material.dispose();
@@ -383,5 +417,5 @@ export function createRouteClouds(renderer, scene) {
       await renderer.compileAsync(mesh,camera,scene);
     }
   }
-  return { update, dispose, warm, setLandscape(on){ uniforms.uLandscape.value = Number(on); } };
+  return { update, dispose, warm, setRain, setLandscape(on){ uniforms.uLandscape.value = Number(on); } };
 }
