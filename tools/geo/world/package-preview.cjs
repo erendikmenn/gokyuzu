@@ -17,6 +17,9 @@ for (const file of ['draco/gltf/draco_wasm_wrapper.js','draco/gltf/draco_decoder
 for (const key of ['city-ist','city-ank','city-izm','city-antalya','city-bogaz','city-kadikoy','city-bursa','city-bodrum','city-eskisehir','city-konya','city-gaziantep','city-trabzon','oludeniz','fethiye','ksfo','lszh','aletsch'])rawAssets[key]='assets/lagoon/'+key+'.webp';
 for(const key of ['rock_face','rocky_terrain_03'])rawAssets[key]='assets/lagoon/'+key+'.jpg';
 rawAssets['relief.gz']='.cache/global/relief.gz';
+if (process.env.PACK==='1' && fs.existsSync('.cache/peaks')) {
+ for (const f of fs.readdirSync('.cache/peaks')) if (/^[a-z]+\.gz$/.test(f)) rawAssets['peaks/'+f]='.cache/peaks/'+f;
+}
 rawAssets.earth='.cache/global/earth.webp';
 if(process.env.PACK==='1')for(const name of fs.readdirSync('.cache/global/v1')){
  if(/^dem-\d+-\d+\.gz$/.test(name)){

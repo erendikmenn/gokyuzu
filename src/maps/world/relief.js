@@ -10,6 +10,16 @@ export const reliefVertex = geoGLSL + `
   uniform highp sampler2DArray uHeights;
   uniform highp sampler2D uGlobalHeight;
   uniform float uGlobalFade;
+  uniform sampler2D uPeak;
+  uniform vec4 uPeakArea;
+  varying float vOcclusion;
+  float horizon(vec3 tc,float h,float lengthM,float cf) {
+    vec2 offset=vec2(-.9015/cf,.4327)*lengthM/111195.;
+    vec2 uv=tc.xy+offset;
+    if (min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y))<.001) return 0.;
+    float rise=(textureLod(uHeights,vec3(uv,tc.z),0.).r-h)/lengthM;
+    return smoothstep(.45,.71,rise);
+  }
   float baseHeight(vec2 st) {
     float code = textureLod(uGlobalHeight,st,0.).r;
     return code*code*9000.*uGlobalFade;
@@ -48,6 +58,7 @@ export const reliefVertex = geoGLSL + `
     float gz=baseHeight(worldUV-2.*delta.yx)-baseHeight(worldUV+2.*delta.yx);
     vTerrainNormal=normalize(vec3(gx/scale.x,14826.,gz));
     float ground=coarse;
+    vOcclusion=0.;
     vec3 rec = uRelief[layer];
     if (rec.z > .0 && all(equal(rec.xy,cell))) {
       vec2 st = fract(uv);
@@ -63,6 +74,19 @@ export const reliefVertex = geoGLSL + `
       float west = textureLod(uHeights,tc-dx,0.).r - textureLod(uHeights,tc+dx,0.).r;
       float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,tc+dz,0.).r;
       vTerrainNormal = mix(vTerrainNormal,normalize(vec3(west/scale.x,185.325,north)),fade);
+      if (h>40. && length(p.xz)<46000.) {
+        float a=max(horizon(tc,h,170.,scale.x),horizon(tc,h,430.,scale.x));
+        float b=max(horizon(tc,h,960.,scale.x),horizon(tc,h,2330.,scale.x));
+        vOcclusion=max(a,b)*fade;
+      }
+    }
+    if (uPeakArea.w>.0) {
+      vec2 st=(uv-uPeakArea.xy)*uPeakArea.z+.5;
+      float margin=.5-max(abs(st.x-.5),abs(st.y-.5));
+      if (margin>.0) {
+        vec4 code=textureLod(uPeak,st,0.);
+        ground=mix(ground,dot(code.rg,vec2(65280.,255.))-500.,smoothstep(.0,.13,margin)*uPeakArea.w);
+      }
     }
     p.y += clamp(ground,-450.,uHeadroom);
     // The local flight model uses one level strip. Feather visual relief out

@@ -1,6 +1,7 @@
 // Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis } from './surveys.js';
+import { summitLayer } from './summit-layer.js';
 import { coverLayer, coverShader } from './cover.js';
 import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
@@ -25,6 +26,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   earth.wrapS = THREE.RepeatWrapping;
   uniforms.uEarth = { value:earth };
   const cover = coverLayer(renderer,uniforms);
+  const peaks = !origin && summitLayer(renderer,uniforms);
   const mountain = !origin && relief(renderer,uniforms);
   // Two repeating CC0 materials, streamed only for the route. Keep a neutral
   // multiplier until both have uploaded. No additional geographic tiles.
@@ -55,7 +57,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniform sampler2D uEarth;
       #ifdef ROUTE_RELIEF
         varying vec3 vTerrainNormal;
-        uniform sampler2D uCliff, uStone;
+        uniform sampler2D uCliff, uStone, uPeak;
+        uniform vec4 uPeakArea;
+        varying float vOcclusion;
         uniform float uRockFade;
       #endif
       uniform sampler2D uLagoon;
@@ -171,7 +175,47 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           rgb = mix(rgb,firn,accumulation*.74);
           vec3 bounce = mix(vec3(.37,.48,.64),vec3(.64,.67,.72),smoothstep(-.32,.24,light));
           vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
-          rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
+          if (uLandscape<.5) {
+            rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
+          } else {
+            // Directional light and horizon obstruction work on every streamed DEM.
+            float up=normal.y;
+            float energy=.16+.72*(1.-vOcclusion)*max(0.,dot(normal,normalize(vec3(-.90,.585,.43))));
+            vec2 puv=(uv-uPeakArea.xy)*uPeakArea.z+.5;
+            float fine=uPeakArea.w*smoothstep(.0,.13,.5-max(abs(puv.x-.5),abs(puv.y-.5)));
+            if (fine>.001) {
+              vec4 sampleDEM=textureLod(uPeak,puv,0.);
+              up=mix(up,sampleDEM.b,fine);
+              energy=mix(energy,sampleDEM.a,fine);
+            }
+            float solar=smoothstep(.12,.84,energy);
+            vec3 irradiance=mix(vec3(.315,.419,.568),vec3(1.46,1.32,1.16),solar);
+            float tilt=max(rock,smoothstep(.015,.26,1.-up));
+            float relief=max(tilt,smoothstep(80.,1650.,vWorld.y));
+            float alpine=smoothstep(1750.,3400.,vWorld.y)*(1.-near*.95);
+            float high=smoothstep(3300.,5350.,vWorld.y);
+            if (alpine>.001) {
+              vec2 fractureUV=mat2(49.,23.,-17.,59.)*uv+vec2(.000096,.00048)*vWorld.y;
+              float facets=textureLod(uCliff,fractureUV,clamp(log2(max(dist,850.)/1100.),.0,5.)).g;
+              float grit=textureGrad(uStone,bUV,dc,dd).g;
+              float detail=clamp((facets-.44)*1.65+(grit-.47)*.86,-.58,.58)*uRockFade;
+              // Infer the local snow signal from brightness and cool highlights.
+              // Vary the snow line by latitude, keep lower dry ridges exposed.
+              float line=5550.-3200.*smoothstep(20.,67.,abs(90.-world.y));
+              float altitude=smoothstep(line-390.,line+780.,vWorld.y+detail*430.);
+              float signal=smoothstep(.17,.73,iceGrey);
+              float shelf=smoothstep(.51,.86,up+detail*.21+.05*altitude);
+              float cover=max(signal*.93,altitude*shelf);
+              cover*=smoothstep(.20,.66,up+.15*detail);
+              vec3 stoneCol=mix(vec3(.07,.069,.066),vec3(.23,.211,.188),clamp(.32+detail+.24*up,0.,1.));
+              stoneCol*=clamp(.84+.87*detail,.39,1.43);
+              vec3 snowy=vec3(.765,.842,.92)*(.92+.21*detail);
+              vec3 mountainColor=mix(stoneCol,snowy,cover);
+              float restore=max(max(high,signal*.72),max(falseWater,tilt*.58));
+              rgb=mix(rgb,mountainColor,alpine*restore);
+            }
+            rgb*=mix(vec3(.92,.935,.964),irradiance,relief*(1.-.5*near));
+          }
         #endif
         if (uLandscape>.5 && near<.999) {
           vec4 mapped = vectorDetail(uv,dist);
@@ -236,6 +280,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       mesh.renderOrder = field ? -2 : 2;
       mat.depthWrite = !field;
       mountain.update(point,dt);
+      peaks.update(point,dt,stream.stats);
       stream.stats.globalRelief = mountain.stats.globalRelief;
       stream.stats.meanHeight = mountain.stats.meanHeight;
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
@@ -252,7 +297,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     cover.dispose();
     inset.dispose();
     for (const tile of detail) tile.dispose();
-    if (mountain) mountain.dispose();
+    if (mountain) { peaks.dispose(); mountain.dispose(); }
     scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); stream.dispose(); earth.dispose();
   } };
 }
