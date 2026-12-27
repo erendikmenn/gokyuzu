@@ -93,6 +93,14 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         uniform float uRockFade;
         ${fieldShader}
         ${seaShader}
+        // Limit the final linear exposure, after both local overlays and
+        // sunlight. A single gain keeps coloured highlights on the same hue.
+        // Unit slope at the knee, asymptotic to .97 with no hard white plateau.
+        vec3 exposeLand(vec3 colour, float strength) {
+          float peak=max(colour.r,max(colour.g,colour.b));
+          float excess=max(0.,peak-.34);
+          return colour*(1.-strength*excess*excess/((.63+excess)*max(.34,peak)));
+        }
       #endif
       uniform sampler2D uLagoon;
       uniform vec2 uLagoonOrigin;
@@ -192,13 +200,16 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             vec3 tint=mix(vec3(1.05,.94,.76),vec3(.69,1.04,.68),green);
             float mid = dot(rgb,vec3(.235,.68,.085));
             float agri = soil*(1.-smoothstep(.26,.54,mid));
-            rgb = max(vec3(.001),rgb+agri*(rgb-vec3(mid))*.28);
-            rgb *= mix(vec3(1.),tint,agri*max(green,brown)*.54);
+            // Keep the unmodified satellite for the far end of the blend.
+            // Applying these gains to rgb made even a tiny rangeFactor switch
+            // the entire soil treatment on at once, including during upload.
+            vec3 land = max(vec3(.001),rgb+agri*(rgb-vec3(mid))*.28);
+            land *= mix(vec3(1.),tint,agri*max(green,brown)*.54);
             // No synthetic field boundaries in unmapped countryside.
-            rgb*=1.+agri*.32*bark;
+            land*=1.+agri*.32*bark;
             float dry = (1.-deep)*(1.-white);
             float sparkle = .94+.21*stone;
-            vec3 land = rgb*(1.+dry*(.21+.69*canopy)*bark);
+            land *= 1.+dry*(.21+.69*canopy)*bark;
             land *= mix(vec3(1.),vec3(.88,1.015,.94),canopy*.91);
             float ridge = smoothstep(.06,.43,slope+.11*bark);
             land = mix(land,land*vec3(.68,.71,.77),ridge*white);
@@ -348,6 +359,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             daylight+=.13*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
             daylight*=mix(.93,1.10,smoothstep(.035,.29,L));
             rgb=mix(rgb,max(vec3(.002),daylight),lowland*(1.-.64*near));
+            rgb=exposeLand(rgb,1.-smoothstep(1750.,2900.,vWorld.y));
             rgb=mix(rgb,sea,ocean)*shade;
           #endif
         }
