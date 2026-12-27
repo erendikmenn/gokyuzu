@@ -10,7 +10,7 @@ export function runwaySurface(strip) {
   const root = new THREE.Group();
   root.position.y = strip.elevation;
   root.rotation.y = -strip.heading;
-  const plan = layoutFor(strip), grain = grainMap(strip);
+  const plan = layoutFor(strip), grain = strip.grain ?? grainMap(strip);
 
   function plane(w, l, y, map, layout) {
     const surface = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2),
@@ -18,7 +18,7 @@ export function runwaySurface(strip) {
     surface.position.set(0, y, -length / 2);
     // Both floors must contribute before the feathered verge, including
     // the route relief (order 2). Pavement always wins at equal depth.
-    surface.renderOrder = y < 0 ? 3 : 4;
+    surface.renderOrder = y < 0 ? 3 : 5;
     surface.receiveShadow = true;
     root.add(surface);
   }

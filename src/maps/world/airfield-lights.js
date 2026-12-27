@@ -79,7 +79,7 @@ export function airfieldLights(strip, plan) {
   }
   // Reserve the remaining instance budget for blue lights along the parallel
   // taxiway. Leave the apron front and runway exits clear of raised fixtures.
-  const intervals = Math.min(55, Math.ceil(length / 55), Math.floor((328 - positions.length / 3) / 2));
+  const intervals = plan.mapped ? 0 : Math.min(55, Math.ceil(length / 55), Math.floor((328 - positions.length / 3) / 2));
   for (let i = 1; i < intervals; i++) {
     const at = length * i / intervals;
     if (at < 65 || at > length - 65) continue;

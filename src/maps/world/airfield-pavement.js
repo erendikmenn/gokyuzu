@@ -73,9 +73,10 @@ function rubber(c, strip, random) {
 export function pavement(strip, plan) {
   const { width, length, ends } = strip;
   const random = randomFor(strip, 'touchdown');
-  return paintMap(512, 4096, c => {
-    c.translate(256, 4096);
-    c.scale(512 / width, 4096 / length);
+  const w = plan.mapped ? 256 : 512, h = plan.mapped && length < 2450 ? 2048 : 4096;
+  return paintMap(w, h, c => {
+    c.translate(w / 2, h);
+    c.scale(w / width, h / length);
     courses(c, strip);
     leadLines(c, plan);
     const white = '#e8e6da';

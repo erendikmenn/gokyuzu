@@ -5,6 +5,9 @@ import { paintMap, randomFor } from './airfield-material.js';
 // metres. The same paths cross both canvases without coplanar decal meshes.
 export function layoutFor(strip) {
   const { length, width, margin, field } = strip;
+  // In the game, mapped aeroways belong to the whole airport. Do not
+  // invent a parallel taxiway and a row of stands on every runway.
+  if (strip.mapped) return { mapped: true, side: 1, edge: width / 2, start: 0, end: 0, length };
   const random = randomFor(strip, 'layout');
   const small = field?.type === 'small_airport' || width < 32 || length < 1800;
   const large = !small && (field?.type === 'large_airport' || length > 3200);
@@ -58,6 +61,7 @@ function taxiPaths(c, plan, width, color) {
 
 const yellow = '#f4bd3c';
 export function leadLines(c, plan) {
+  if (plan.mapped) return;
   c.save();
   c.scale(plan.side, -1);
   taxiPaths(c, plan, 1.06, '#29292a9e');
@@ -135,9 +139,10 @@ export function groundMap(strip, plan) {
   const { side, edge, span, links } = plan;
   const across = width + 2 * margin, along = length + 2 * extension;
   const random = randomFor(strip, 'verge');
-  return paintMap(768, 4096, c => {
-    c.translate(384, 4096 * (length + extension) / along);
-    c.scale(768 / across, 4096 / along);
+  const w = plan.mapped ? 192 : 768, h = plan.mapped ? 2048 : 4096;
+  return paintMap(w, h, c => {
+    c.translate(w / 2, h * (length + extension) / along);
+    c.scale(w / across, h / along);
     c.save();
     c.scale(side, -1);
     c.fillStyle = ['#787950', '#88805b', '#71794e', '#928764'][Math.floor(random() * 4)];
@@ -182,6 +187,7 @@ export function groundMap(strip, plan) {
       c.restore();
     }
     blastPads(c, strip);
+    if (plan.mapped) { c.restore(); return; }
     taxiPaths(c, plan, span + 6, '#8b8267');
     taxiPaths(c, plan, span + 3, '#474749');
     taxiPaths(c, plan, span, '#c9a34b');

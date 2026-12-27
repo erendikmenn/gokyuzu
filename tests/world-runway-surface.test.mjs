@@ -47,3 +47,20 @@ for (const plane of [grass, pavement]) {
 assert.equal(grass.material.transparent, false, 'underlay must draw before opaque runway');
 assert.ok(paint.flat().every(Number.isFinite));
 console.log('PASS  shared mipmapped grain, shadow receivers and bounded atlases');
+
+// Native world aeroways are kept separate from the demonstration layout.
+globalThis.document = { createElement: () => ({ getContext: () => ({
+  translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+  beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, fillText() {},
+  quadraticCurveTo() { assert.fail('spurious stand'); },
+  bezierCurveTo() { assert.fail('spurious high-speed exit'); },
+}) }) };
+const mapped = runwaySurface({ ...strip, mapped: true, grain: tile });
+delete globalThis.document;
+const [verge, course, lights] = mapped.children;
+assert.equal(course.material.roughnessMap, tile);
+assert.equal(verge.material.map.image.width, 192);
+assert.equal(course.material.map.image.width, 256);
+const fixtures = lights.geometry.getAttribute('fixture');
+for (let i = 0; i < lights.count; i++) assert.notEqual(fixtures.getX(i), 3);
+console.log('PASS  native runway has no uncharted taxiway, apron or blue edge fixtures');
