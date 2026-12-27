@@ -293,6 +293,11 @@ def aerials(m):
 
 
 def build(m):
+    if paint.THY:
+        # Vertex colours alone cannot be identified by the public pack scan.
+        # Export a scene extra on both exterior GLBs, never on the separate deck.
+        import bpy
+        bpy.context.scene['localLivery'] = 'Turkish Airlines'
     doors = [(d, str(i+1)+name, s, h, 1.14, 2.06, False)
              for d, name in SIDES for i, (s, h) in enumerate(G.passenger)]
     doors += [(d, name, s, h, w, height, True) for name, d, s, h, w, height in G.cargo]
