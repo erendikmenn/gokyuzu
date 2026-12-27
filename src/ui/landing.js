@@ -95,7 +95,7 @@ html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 
 `;
 
 export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {}, resetFlight = () => pressKey('KeyR'),
-  openRoute = goToMenu, canAct = () => true } = {}) {
+  openRoute = goToMenu, canAct = () => true, onArrival } = {}) {
   injectCSS('base', BASE_CSS);
   injectCSS('landing', CSS);
   const root = el('div', 'gkls');
@@ -268,14 +268,15 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
 
   function completeRollout() {
     const icao = shown.runway?.split(' ')[0], aircraft = def?.id || flightRef.spec?.id;
-    const buttons = [['Devam et', hide]];
+    const buttons = [['Devam et', () => { onArrival?.('continue'); hide(); }]];
     if (icao && aircraft && cat !== 'helicopter') buttons.push(['Kapıya ilerle', () => {
+      onArrival?.('gate');
       hide();
       const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
       if (window.dispatchEvent(request)) hud?.showMessage?.('Taksiye devam et. Kapıya ilerlemek için pisti terk edip aprona yönel.', 4500);
       else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
-    buttons.push(['Yeni rota', () => { hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
+    buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
     finish('Uçuş tamamlandı', buttons);
   }
 

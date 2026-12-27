@@ -36,7 +36,7 @@ const css = `
 @media (max-height: 530px) { .gkh-pause:has(.gkl-panel) { gap:7px; } .gkl-panel { gap:4px; } }
 `;
 
-export function mountCruise(state, recorder) {
+export function mountCruise(state, recorder, metrics) {
   injectCSS('long-haul', css);
   const { hud } = state;
   const pause = hud.element.querySelector('.gkh-pause');
@@ -52,10 +52,18 @@ export function mountCruise(state, recorder) {
   back.hidden = true;
   back.setAttribute('aria-label', 'Normal hıza dön');
   hud.mountLayer(back);
+  // Only a successful save requested by the player (including the first speed choice).
+  // The recorder's periodic, visibility and unload flushes are not additional actions.
+  function saveFlight() {
+    const result = recorder.save();
+    if (result === 'saved') metrics?.saved();
+    return result;
+  }
   const cruise = createCruise(state, (rate, reason) => {
+    metrics?.rate(rate);
     back.hidden = rate === 1;
     back.textContent = rate + '× → 1×';
-    if (state.paused) refresh(rate > 1 && !recorder.active ? recorder.save() : '');
+    if (state.paused) refresh(rate > 1 && !recorder.active ? saveFlight() : '');
     else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 3000);
   });
   back.addEventListener('click', () => cruise.stop());
@@ -65,7 +73,7 @@ export function mountCruise(state, recorder) {
     return b;
   });
   const save = el('button', 'gkh-pbtn', controls, 'Uçuşu kaydet');
-  save.addEventListener('click', () => { if (state.paused) refresh(recorder.save()); });
+  save.addEventListener('click', () => { if (state.paused) refresh(saveFlight()); });
   function refresh(result = '') {
     const reason = cruise.limit();
     buttons.forEach((b, i) => {

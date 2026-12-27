@@ -38,9 +38,9 @@ check('local day format YYYYMMDD', /^\d{8}$/.test(localDay()) && localDay(new Da
 {
   const { execFileSync } = await import('node:child_process');
   const mod = new URL('../src/core/telemetry.js', import.meta.url).href;
-  const beaconsFor = ({ host, search, dnt = null, gpc = false }) => Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
+  const beaconsFor = ({ host, search, protocol = 'https:', dnt = null, gpc = false }) => Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
     let n = 0;
-    globalThis.location = { search: ${JSON.stringify(search)}, hostname: ${JSON.stringify(host)}, origin: 'https://' + ${JSON.stringify(host)}, pathname: '/' };
+    globalThis.location = { protocol: ${JSON.stringify(protocol)}, search: ${JSON.stringify(search)}, hostname: ${JSON.stringify(host)}, origin: 'https://' + ${JSON.stringify(host)}, pathname: '/' };
     Object.defineProperty(globalThis, 'navigator', { value: { language: 'tr', doNotTrack: ${JSON.stringify(dnt)}, globalPrivacyControl: ${gpc}, userAgent: '' }, configurable: true });
     globalThis.document = { referrer: '', hidden: false }; globalThis.window = globalThis; globalThis.addEventListener = () => {};
     globalThis.innerWidth = 800; globalThis.innerHeight = 600; globalThis.devicePixelRatio = 1; globalThis.setInterval = () => 0;
@@ -52,6 +52,7 @@ check('local day format YYYYMMDD', /^\d{8}$/.test(localDay()) && localDay(new Da
     console.log(n);`], { encoding: 'utf8' }).trim());
   const site = 'game.example';
   check('beacons: sent on the site by default (control)', beaconsFor({ host: site, search: '' }) > 0);
+  check('beacons: local files always off', ['', '?telemetry=1'].every((search) => beaconsFor({ protocol: 'file:', host: '', search }) === 0));
   check('beacons: none under Do Not Track, even with ?telemetry=1', beaconsFor({ host: site, search: '?telemetry=1', dnt: '1' }) === 0);
   check('beacons: none under Global Privacy Control, even with ?telemetry=1', beaconsFor({ host: site, search: '?telemetry=1', gpc: true }) === 0);
   check('beacons: none with ?telemetry=0; localhost only with ?telemetry=1', beaconsFor({ host: site, search: '?telemetry=0' }) === 0

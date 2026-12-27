@@ -196,6 +196,7 @@ export function createMissionRuntime(plan, ctx) {
     s.first = true;   // no gate / bridge crossing against a stale previous position
     each('begin');
     trackEvent('mission', { id: mission.id, st: 'start', ac: mission.aircraft, d: mission.day ? 1 : undefined, run: runs });   // (run: the attempt on this page; `n` is the envelope's sequence)
+    ctx.onRun?.();
     ui.flash(objectives[0] ? objectives[0].label : mission.goal, 'go');
   }
 
