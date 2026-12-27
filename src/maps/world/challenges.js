@@ -103,7 +103,13 @@ export function createChallenges(root) {
   shoot.setAttribute('aria-keyshortcuts', 'F');
   const result = el('div', '', root);
   result.setAttribute('role', 'status');
-  let current, nextId;
+  let current, nextId, tookPhoto = false;
+
+  function resetAttempt() {
+    current = null;
+    tookPhoto = false;
+    result.textContent = '';
+  }
 
   function refreshAlbum(id) {
     record.textContent = `En iyi ${album.best(id)}★ · Albüm ${album.total()}/${ids.length * 3}`;
@@ -115,12 +121,15 @@ export function createChallenges(root) {
     rate = Number(rate);
     const frame = active && gradePhoto(id, point, rate);
     root.hidden = !frame;
-    if (!frame) { current = null; return; }
-    if (current?.id !== id) {
+    if (current && current.id !== id) resetAttempt();
+    if (!frame) return;
+    // R and the flight slider can start another approach without clicking restart.
+    // Switching to the chart and back at the same position keeps the last shot.
+    if (tookPhoto && !arrived && !frame.stars && !frame.behind) resetAttempt();
+    if (!current) {
       const target = missions[id];
       name.textContent = target.name;
       goal.textContent = `3★ ≤${centre} m · İrtifa ${fmtInt(target.altitudeM)} m · Baş ${target.headingDeg}° · 1×`;
-      result.textContent = '';
       refreshAlbum(id);
     }
     current = { id, point, rate, arrived };
@@ -131,25 +140,29 @@ export function createChallenges(root) {
       preview.textContent = score;
       preview.setAttribute('aria-label', score ? `Şimdi çekersen ${frame.stars} yıldız` : 'Kadraj dışında');
     }
-    tip.textContent = arrived ? (result.textContent ? 'Uçuş bitti' : 'Kareyi kaçırdın') : hint(frame, rate, paused);
+    tip.textContent = arrived ? (tookPhoto ? 'Uçuş bitti' : 'Kareyi kaçırdın') : hint(frame, rate, paused);
     shoot.disabled = arrived || !frame.stars;
-    retry.hidden = !arrived && !result.textContent && (frame.stars > 0 || !frame.behind);
+    retry.hidden = !arrived && !tookPhoto && (frame.stars > 0 || !frame.behind);
   }
   shoot.onclick = () => {
-    if (!current || current.arrived) return;
+    if (root.hidden || !current || current.arrived) return;
     // Journey mutates its point between reports. Sample again at the actual button press.
     const { id, point, rate } = current;
     const frame = gradePhoto(id, point, rate);
     if (!frame) return;
+    tookPhoto = true;
+    const previous = album.best(id);
     album.best(id, frame.stars);
     refreshAlbum(id);
-    result.textContent = `Son kare · ${frame.stars} yıldız · ${fmtDist(frame.distanceM)}`;
+    const award = album.total() === ids.length * 3 ? ' · Albüm tamam!' : frame.stars > previous ? ' · Yeni rekor!' : '';
+    result.textContent = `Son kare · ${frame.stars} yıldız · ${fmtDist(frame.distanceM)}${award}`;
     retry.hidden = false;
   };
-  retry.onclick = () => { current = null; restart.click(); };
+  restart.addEventListener('click', resetAttempt);
+  retry.onclick = () => restart.click();
   next.onclick = () => {
     if (!nextId) return;
-    current = null;
+    resetAttempt();
     route.value = nextId;
     route.dispatchEvent(new Event('change', { bubbles: true }));
   };

@@ -146,12 +146,43 @@ if (process.argv.includes('--chrome')) {
     assert.equal(await page.evaluate(() => localStorage.length), 0);
     await page.keyboard.press('f');
     assert.match(await panel.innerText(), /Son kare · 3 yıldız/);
+    assert.match(await panel.innerText(), /Yeni rekor!/);
+    await page.evaluate(() => {
+      reportPhoto('istanbul', { active: false });
+      reportPhoto('istanbul');
+    });
+    assert.match(await panel.innerText(), /Son kare · 3 yıldız/);
     await panel.getByText('Tekrar').click();
     assert.equal(await page.evaluate(() => window.restarts), 1);
-    await page.evaluate(() => reportPhoto('istanbul'));
+    await page.evaluate(() => reportPhoto('istanbul', { rate: 8 }));
+    assert.doesNotMatch(await panel.innerText(), /Son kare/);
+    await page.keyboard.press('f');
+    assert.match(await panel.innerText(), /Son kare · 1 yıldız/);
+    assert.match(await panel.innerText(), /En iyi 3★/);
+    assert.doesNotMatch(await panel.innerText(), /Yeni rekor!/);
+    await page.locator('#restart').click();
+    await page.evaluate(() => reportPhoto('istanbul', {
+      point: { lat: 41.006, lon: 28.956, altitudeM: 1100, headingDeg: 50 },
+    }));
+    assert.doesNotMatch(await panel.innerText(), /Son kare/);
+    assert.match(await panel.innerText(), /En iyi 3★/);
+    await page.evaluate(() => reportPhoto('istanbul', { arrived: true }));
+    assert.match(await panel.innerText(), /Kareyi kaçırdın/);
     await panel.getByText(/Sonraki/).click();
     assert.equal(await page.evaluate(() => window.changes), 1);
     assert.equal(await page.locator('#route').inputValue(), 'ankara');
+    // Exercise the mutable Journey pose between two reports, then rewind without a button click.
+    await page.evaluate(() => {
+      const point = { lat: 39.92544, lon: 32.84952, headingDeg: 42, altitudeM: 1810 };
+      reportPhoto('ankara', { paused: false, point });
+      point.altitudeM -= 40;
+    });
+    await page.keyboard.press('f');
+    assert.match(await panel.innerText(), /Son kare · 2 yıldız/);
+    await page.evaluate(() => reportPhoto('ankara', {
+      point: { lat: 39.914, lon: 32.836, altitudeM: 1770, headingDeg: 42 },
+    }));
+    assert.doesNotMatch(await panel.innerText(), /Son kare/);
     await page.evaluate(() => reportPhoto('ankara', { arrived: true }));
     assert.ok(await panel.locator('button').first().isDisabled());
     await page.evaluate(() => reportPhoto('catalog'));
@@ -164,6 +195,8 @@ if (process.argv.includes('--chrome')) {
         return [root, ...root.querySelectorAll('*')].some(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1);
       }), ids);
       assert.deepEqual(overflow, [], String(width));
+      assert.match(await panel.innerText(), /Albüm 27\/27/);
+      assert.match(await panel.innerText(), /Albüm tamam!/);
     }
     assert.deepEqual(errors, []);
     console.log('PASS  Chrome: terrain gating, paused shutter, retry, route change and narrow screens');
