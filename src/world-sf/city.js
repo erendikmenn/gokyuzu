@@ -92,7 +92,10 @@ function inLmZones(zones, x, z) {
 
 export async function createCity(ctx, options = {}) {
   const opt = { ...DEFAULTS, ...options };
-  const q0 = ctx.quality;
+  const atlas = ctx.map?.id === 'tr' && typeof location !== 'undefined' && new URLSearchParams(location.search).get('cityExp') === 'atlas'
+    ? await import('./city-atlas.js') : null;
+  const policy = atlas?.atlasPolicy(opt);
+  const q0 = policy ? policy(ctx.quality) : ctx.quality;
   if (q0) {   // CONTRACTS-SF §8: pick the LOD scale before the first request so low never loads tiles it won't show
     if (q0.cityLodScale != null && options.lodScale == null) opt.lodScale = q0.cityLodScale;
     if (q0.cityShadows != null) opt.shadows = !!q0.cityShadows;
@@ -874,7 +877,7 @@ export async function createCity(ctx, options = {}) {
   const mobile = !!(q0 && (q0.deviceClass === 'phone' || q0.deviceClass === 'tablet'));
   let flightT = 0, frameN = 0, treesStarted = false, uploadCredit = 0; const share = streamShare();
 
-  return {
+  const city = {
     object: group,
     ready,
     material,
@@ -900,6 +903,7 @@ export async function createCity(ctx, options = {}) {
     /** CONTRACTS-SF §8 (live): cityLodScale, cityShadows, treeDensity, treeDistance, anisotropy. */
     setQuality(q) {
       if (!q) return;
+      if (policy) q = policy(q);
       lastQuality = q;
       if (q.cityLodScale != null) this.setLodScale(q.cityLodScale);
       if (q.cityUnloadAfter != null) opt.unloadAfter = q.cityUnloadAfter;   // robustness (GPU budget)
@@ -963,4 +967,6 @@ export async function createCity(ctx, options = {}) {
     hitTest(x, y, z, r) { return obstacles.hitTest(x, y, z, r); },
     query: obstacles.query,   // (sim worker's world mirror)
   };
+  if (atlas) atlas.attachDetails(ctx, city);
+  return city;
 }
