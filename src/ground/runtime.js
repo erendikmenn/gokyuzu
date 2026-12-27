@@ -91,6 +91,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, manifest });
+    if (apt.gate && f.parkingBrake && trip.guide.ready) trip.act('next');
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power

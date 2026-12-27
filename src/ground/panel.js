@@ -155,7 +155,7 @@ export function createGroundPanel(hud, act) {
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
         else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
           'Yönün ' + deg(g.p.h) + '. Q / E ile hizalan.';
-        else if (g.ready) { action = 'Park frenini çek'; note = 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
+        else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
         else note = '2 ile %20 gaz ver. B ile yavaşla. Hizalanınca durma desteği devrede.';
         if (!g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && g.left < 60 && !f.reverserCmd) {

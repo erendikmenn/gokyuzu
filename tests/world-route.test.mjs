@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRoute } from '../src/nav/route.js';
-import { routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
+import spec from '../src/aircraft/a350/spec.js';
+import { routeLoad, routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
 import { distanceM } from '../src/maps/world-airports/geo.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 globalThis.window=globalThis;
@@ -23,6 +24,11 @@ for (const id of ['LTFM','KJFK','RJTT']) {
     assert.ok(Math.abs(distanceM(a,p)-distance*j/100)<.01);
   }
   const {runways,spawns,region}=worldAnchor(a,b),route=createRoute();
+  const load=routeLoad(spec,runways,spawns[0]);
+  assert.ok(load.fuel>30000 && load.mass<=spec.mass.mtow && !load.rangeWarning);
+  assert.equal(load.mass-load.fuel,spec.mass.typical-spec.mass.fuelTypical);
+  assert.equal(routeLoad(spec,runways,spawns.at(-1)),undefined);
+  assert.ok(routeLoad(spec,runways,{x:-2e7,z:-2e7}).rangeWarning);
   const target=startWorldRoute(route,runways,spawns[0],'KSFO','airliner',{region});
   assert.equal(target.id,'KSFO'); assert.equal(route.approach.name,'KSFO 28R');
   assert.ok(route.hasActive && route.user.length>=4 && route.waypoints.every(p=>Number.isFinite(p.x+p.z)));

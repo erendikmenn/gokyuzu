@@ -465,6 +465,7 @@ async function start() {
     const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world);
     if (target) state.choice.destination = target.id;
   }
+  state.dispatch=map.module?.routeLoad?.(state.def.spec,runways,spawn);
   perf.mark('aircraft');
   if (choice.duel) {
     const { createDuel } = await loadCode(() => import('../duel/runtime.js'));
@@ -509,6 +510,9 @@ async function start() {
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
+  if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
+    hud.showMessage('Tahmini menzil yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
+  }
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -1487,7 +1491,7 @@ function resetFlight() {
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   state.engineSmoke?.clear();
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
-  else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
+  else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world, state.dispatch || {});
   if (landing) landing.reset();
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
