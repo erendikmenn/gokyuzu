@@ -16,18 +16,19 @@ function board(gate) {
   });
 }
 
-function guidancePaint(gate) {
+function guidancePaint(gate, base = false) {
   // World metres on the pad, -Z towards the terminal. Keep the nose bar
   // separate: docking assistance supplies its own aircraft-specific stop.
   const reach = gate.link ? 132 : 65;
-  const map = paintMap(512, 1024, c => {
-    c.scale(512 / 88, 1024 / (reach + 48));
+  const width = base ? 256 : 512;
+  const map = paintMap(width, 2 * width, c => {
+    c.scale(width / 88, 2 * width / (reach + 48));
     c.translate(44, 48);
-    if (gate.mapped && !['KJFK', 'LTFM', 'KSFO'].includes(gate.icao)) {
+    if (base && gate.mapped) {
       c.fillStyle = '#999990';
       c.fillRect(-35, -32, 70, 70);
       c.fillRect(-12, 38, 24, 27);
-    } else if (!gate.mapped) {
+    } else if (base) {
       c.fillStyle = '#827f77';
       c.fillRect(-44, -48, 88, 104);
       for (let x = -44; x < 44; x += 8) for (let z = -48; z < 56; z += 8) {
@@ -42,6 +43,7 @@ function guidancePaint(gate) {
       for (const s of [-1, 1]) c.fillRect(s * 40, -39, .45, 79);
       c.fillRect(-40, -39, 80, .45);
     }
+    if (base) return;
     c.fillStyle = '#27251f';
     c.fillRect(-.64, -25, 1.28, reach + 25);
     c.fillStyle = '#ffd034';
@@ -65,15 +67,17 @@ function guidancePaint(gate) {
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: .42, roughness: .87 });
   const paint = new THREE.Mesh(new THREE.PlaneGeometry(88, reach + 48).rotateX(-Math.PI / 2), material);
   paint.receiveShadow = true;
-  paint.renderOrder = 6;
-  paint.position.set(0, -.018, (reach - 48) / 2);
-  paint.name = 'gate-lead-in';
+  // Real apron and taxi meshes always cover the provisional pad. Keep
+  // only the thin gameplay lead-in and text above surveyed pavement.
+  paint.renderOrder = base ? 3.5 : 6;
+  paint.position.set(0, base ? -.095 : -.018, (reach - 48) / 2);
+  paint.name = base ? 'gate-underlay' : 'gate-lead-in';
   return paint;
 }
 
 // A field-local fixture, attached to the first strip for the same lifetime,
 // plus a camera-facing locator that yields to the physical sign up close.
-export function installGateSign(strip, gate) {
+export function installGateSign(strip, gate, detailed = false) {
   const root = new THREE.Group();
   root.name = 'world-gate-' + gate.icao;
   root.position.set(gate.x - strip.position.x, 0, gate.z - strip.position.z);
@@ -99,6 +103,7 @@ export function installGateSign(strip, gate) {
     new THREE.Float32BufferAttribute([-1.4, 1.4, 0, 0, 0, 0, 1.4, 1.4, 0], 3)),
     new THREE.MeshBasicMaterial({ color: 0xffce31, toneMapped: false, fog: false }));
   locator.add(plate, arrow);
+  if (!detailed) root.add(guidancePaint(gate, true));
   root.add(guidancePaint(gate), support, sign, locator);
   return p => {
     const dx = p.x - gate.x, dz = p.z - gate.z, d = Math.hypot(dx, dz);

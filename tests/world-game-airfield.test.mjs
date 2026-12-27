@@ -124,6 +124,10 @@ generic.install(tile, fixture);
 const detail = testMap.getObjectByName('aeroways-' + key);
 assert.ok(!fallback.visible && detail.getObjectByName('taxiways'));
 assert.ok(detail.getObjectByName('aprons') && detail.getObjectByName('taxi-centerline'));
+const pavement = detail.getObjectByName('taxiways');
+const pad = testMap.getObjectByName('gate-underlay');
+assert.ok(pad.renderOrder < pavement.renderOrder && pad.position.y < -.065);
+assert.ok(testMap.getObjectByName('gate-lead-in').position.y > -.035);
 assert.ok(!detail.getObjectByName('terminals'), 'real city footprint belongs to the city layer');
 let freed = 0;
 detail.traverse(o => {
@@ -138,5 +142,6 @@ generic.install(tile, fixture);
 generic.install(tile, fixture);
 assert.equal(testMap.children.length, 2, 'replace the same slot in place');
 generic.dispose();
+generic.install(tile, fixture); // late worker completion
 assert.equal(testMap.children.length, 1);
 console.log('PASS airfield stream replaces fallback scenery, reuses slots and disposes survey meshes');

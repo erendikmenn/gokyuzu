@@ -329,7 +329,7 @@ function airportStream(object, utm, field, strip, night) {
   const { gate, x, z, radius, inStrip } = field;
   const fallback = stationFallback(strip, gate, inStrip, night, field.runways);
   const slots = new Map();
-  let surveyed = 0;
+  let surveyed = 0, stopped = false;
   function clear(slot) {
     const entry = slots.get(slot);
     if (!entry) return;
@@ -339,6 +339,7 @@ function airportStream(object, utm, field, strip, night) {
     fallback.visible = surveyed === 0;
   }
   function install(t, plan) {
+    if (stopped) return;
     clear(t.slot);
     if (!plan || !utm?.fwd || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= 25 ||
         plan.tile[0] !== t.x || plan.tile[1] !== t.y) return;
@@ -366,7 +367,7 @@ function airportStream(object, utm, field, strip, night) {
         if (detail.centerline) detail.centerline.visible = d < 4500;
       }
     },
-    dispose() { for (const slot of slots.keys()) clear(slot); },
+    dispose() { stopped = true; for (const slot of slots.keys()) clear(slot); },
   };
 }
 
@@ -394,9 +395,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
   }
   const gate = worldGate(airport, utm);
-  const showGate = gate && installGateSign(strips[0], gate);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
+  const showGate = gate && installGateSign(strips[0], gate, !!plan);
   const mapped = plan && mappedSurfaces(plan, utm, { x, z, elevation, icao, inStrip, gate }, nightK);
   if (mapped) {
     radius = Math.max(radius, mapped.reach + 80);
