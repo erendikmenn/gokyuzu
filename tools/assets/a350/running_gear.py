@@ -52,15 +52,23 @@ def check_tires():
 def check_brakes():
     m = Model()
     gear.build(m)
+    parts = {p.name: p for p in m.parts}
+    light = parts['light_taxi']
+    assert light.parent is parts['gear_nose']
+    lamps = [p for p, c in zip(light.parent.verts, light.parent.colors) if c == gear.LENS]
+    assert {round(x, 1) for x, _, _ in lamps} == {-.2, 0, .2}
+    assert all(z > light.pivot.z for _, _, z in lamps)
     for part in m.parts:
         if not part.name.startswith('truck_main'):
-            assert gear.DISC not in part.colors
+            assert gear.DISC not in part.colors and gear.HOSE not in part.colors
             continue
         tree = BVHTree.FromPolygons(part.verts, part.faces)
+        hoses = [p for p, c in zip(part.verts, part.colors) if c == gear.HOSE]
         for d, _ in SIDES:
             for end in (-1, 1):
                 z = part.pivot.z+end*G.axleSpacing/2
                 cx = part.pivot.x+d*G.mainPair/2
+                assert any(abs(x-cx) < .42 and abs(s-z) < .15 for x, _, s in hoses)
                 # Each separator must be exposed at the top of the stack.
                 for a in (-1.397, -1.242, -1.087):
                     x = cx+d*a*.53/2
