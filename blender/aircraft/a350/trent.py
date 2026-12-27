@@ -1,6 +1,6 @@
 """Twin annular cowls, twisted fan blades, translating reverser sleeves and hot sections."""
 from math import cos, sin, tau
-from mesh import G, SIDES, WHITE, INK, STEEL, TEAL, BLUE, DARK, BLACK, GREY, SEAM, angles, steps
+from mesh import G, SIDES, WHITE, INK, STEEL, TEAL, DARK, BLACK, GREY, SEAM, angles, steps
 
 
 def build(m):
@@ -31,6 +31,18 @@ def build(m):
         if not m.lod:
             for s, r in [(1.43, 1.971), (2.37, 1.97)]:
                 ring(m.skin, [(s, r), (s+.015, r)], STEEL)
+            # Inboard strake, inlet warning bars and split-cowl latches.
+            m.skin.patch([[(x-d*offset, y+v, z+s) for s, v in [(.83, .37), (1.15, .55), (2.41, .52), (2.7, .41)]]
+                          for offset in [1.84, 2.17]], GREY)
+            for side in [-1, 1]:
+                for t in [-1.91, -1.35]:
+                    a = side*t
+                    m.skin.patch([[(x+1.951*sin(b), y+1.951*cos(b), z+s) for b in [a-.039, a, a+.039]]
+                                  for s in [.54, .58]], 'c43028')
+                for s in [1.63, 1.93, 2.22, 2.58]:
+                    a = side*2.76
+                    alloy.tube((x+1.968*sin(a), y+1.968*cos(a), z+s),
+                               (x+1.968*sin(a), y+1.968*cos(a), z+s+.118), .024, SEAM)
             for a in angles(40):
                 alloy.tube((x+1.95*sin(a), y+1.95*cos(a), z+2.92),
                            (x+1.883*sin(a), y+1.883*cos(a), z+3.63), .023, STEEL, 5)

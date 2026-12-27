@@ -1,7 +1,6 @@
 // Standalone flat test strip. No game boot, map, network services or registry mutation.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createAssetLoader } from '../../core/assets.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
 import { createInput } from '../../flight/input.js';
@@ -34,22 +33,32 @@ function resize() {
 resize();
 addEventListener('resize', resize);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-const room = new RoomEnvironment();
-scene.environment = pmrem.fromScene(room).texture;
-room.dispose();
-pmrem.dispose();
-scene.environmentIntensity = .43;
-scene.background = new THREE.Color(0x95bada);
-scene.fog = new THREE.FogExp2(0x95bada, .00017);
-const sun = new THREE.DirectionalLight(0xfff2e0, 2.35);
+// Soft horizon for the paint and glazing. Use the same sky for reflections
+// and background, without loading an environment map.
+const sky = document.createElement('canvas');
+sky.width = 256;
+sky.height = 128;
+const skyPen = sky.getContext('2d');
+const gradient = skyPen.createLinearGradient(0, 0, 0, 128);
+for (const [at, color] of [[0, '#396cb3'], [.34, '#72ade9'], [.5, '#d2e3f1'], [.52, '#aaa698'], [1, '#60646a']]) {
+  gradient.addColorStop(at, color);
+}
+skyPen.fillStyle = gradient;
+skyPen.fillRect(0, 0, 256, 128);
+const skyMap = new THREE.CanvasTexture(sky);
+skyMap.mapping = THREE.EquirectangularReflectionMapping;
+skyMap.colorSpace = THREE.SRGBColorSpace;
+scene.background = scene.environment = skyMap;
+scene.environmentIntensity = .84;
+scene.fog = new THREE.FogExp2(0xc7d7e4, .00017);
+const sun = new THREE.DirectionalLight(0xfff2e0, 2.6);
 const direction = new THREE.Vector3(-48, 64, -37);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -47, right: 47, bottom: -47, top: 47, near: 1, far: 180 });
 sun.shadow.bias = -.00014;
 sun.shadow.normalBias = .018;
-scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x909190, 1.02));
+scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x909190, .87));
 
 const strip = document.createElement('canvas');
 strip.width = 256;
@@ -57,9 +66,21 @@ strip.height = 4096;
 const paint = strip.getContext('2d');
 paint.fillStyle = '#555a61';
 paint.fillRect(0, 0, 256, 4096);
+// Rubber deposits give the final approach a touchdown reference.
+for (let i = 0; i < 52; i++) {
+  paint.fillStyle = 'rgba(18,22,27,.054)';
+  const sign = i % 2 ? 1 : -1;
+  paint.fillRect(128 + sign * (15 + i * 13 % 19), 3080 + i * 29 % 480, 3, 206 + i * 53 % 170);
+}
 paint.fillStyle = '#e8e7e3';
 for (const x of [7, 247]) paint.fillRect(x, 0, 2, 4096);
-for (let z = 0; z < 4096; z += 60) paint.fillRect(126, z, 4, 32);
+for (let z = 120; z < 3960; z += 60) paint.fillRect(126, z, 4, 32);
+paint.save();
+paint.textAlign = 'center';
+paint.font = 'bold 36px system-ui';
+paint.scale(3, 1);
+paint.fillText('36', 128 / 3, 4000);
+paint.restore();
 for (const x of [22, 178]) {
   for (let i = 0; i < 6; i++) paint.fillRect(x + i * 10, 4024, 6, 46);
   paint.fillRect(x + 16, 3750, 25, 52);
@@ -183,7 +204,7 @@ async function start() {
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
     input.on(action, () => { if (!paused && !lod) flight.command(action); });
   }
-  let last = performance.now();
+  let last = performance.now(), nextHud = 0;
   function frame(now) {
     const dt = Math.min(Math.max(0, (now - last) / 1000), .1);
     last = now;
@@ -206,8 +227,10 @@ async function start() {
     sun.position.copy(p).add(direction);
     sun.target.position.copy(p);
     camera.position.copy(orbit.position).applyQuaternion(flight.quaternion).add(p);
+    camera.position.y = Math.max(.16, camera.position.y);
     camera.quaternion.multiplyQuaternions(flight.quaternion, orbit.quaternion);
-    if (hud) {
+    if (hud && now >= nextHud) {
+      nextHud = now + 90;
       const kt = (v) => Math.round(v / .514444);
       const info = [wasm ? 'WASM' : 'JS', kt(flight.ias) + ' kt', Math.round(flight.agl / .3048) + ' ft',
         'Gaz %' + Math.round(input.state.throttle * 100), 'Flap ' + flight.flapsLabel, 'Takım %' + Math.round(flight.gear * 100)];

@@ -43,7 +43,7 @@ def side(d, s, y, offset=0):
 def visor(m):
     # Develop the six panes and mask on the actual loft. The opaque fairing and
     # reflective panes are hidden from the pilot; the deck carries its own posts.
-    nose = m.part('visor')
+    nose = m.skin
     glass = m.part('glazing', parent=nose, finish='glass')
     # Rake the lower edge further forward than the roof. Stations paired with polar angle.
     guides = [(0, 2.34, 0, 3.39, 0), (1, 2.97, .82, 3.84, .696),
@@ -94,9 +94,21 @@ def opening(m, d, key, s, h, w, height, cargo):
         m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5')
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
+        # Sill rollers and a ribbed inner liner are visible when the hold opens.
+        for z in steps(s-w*.42, s+w*.42, 6):
+            m.skin.tube(side(d, z, h+.044, -.52), side(d, z, h+.044, -.086), .036, STEEL)
+            panel.line([side(d, z, b, -.103) for b in steps(h+.12, top-.12, 9)], .028, STEEL)
         for z in steps(s-w*.42, s+w*.42, 5):
             panel.line([side(d, z, h+y, .02) for y in [.06, .18]], .019, STEEL)
     else:
+        # Plug handle, latch marks, arrow and slide-pack cover.
+        for z in [s-.45, s+.45]:
+            for y in [h+.27, h+.8, h+1.73]:
+                panel.line([side(d, z, b, .018) for b in [y, y+.091]], .012, STEEL)
+        panel.line([side(d, s+z, h+y, .028) for z, y in [(-.21, .86), (-.25, 1.04), (-.19, 1.17),
+                    (-.187, 1.109), (-.19, 1.17), (-.239, 1.145)]], .011, 'c64837', 5)
+        panel.patch([[side(d, a, y, -.16) for y in steps(h+.09, h+.81, 5)]
+                     for a in [s-.45, s+.45]], GREY)
         pane(panel, d, s, h+1.49, .103, .15, 16)
         panel.line([side(d, s+z, h+.41, .02) for z in [-.34, .34]], .014, 'd74837')
     m.part('service_'+key, side(d, s, h))
@@ -129,7 +141,11 @@ def livery(m, d, panels):
                 rows.append([side(d, s, hi+(lo-hi)*t, .026) for t in steps(a, b, 3)])
             part.patch(rows, col, reverse=d < 0)
     if m.lod:
-        return
+        for z, y in G.passenger:
+            for u in [-.57, .57]:
+                m.skin.line([side(d, z+u, y+t, .032) for t in steps(0, 2.06, 6)], .019, SEAM, 4)
+            for t in [0, 2.06]:
+                m.skin.line([side(d, z+u, y+t, .032) for u in [-.57, .57]], .019, SEAM, 4)
     # Custom single-line lettering. Read from left to right on either side.
     letters = [
         [[(.32, 0), (.32, 1)], [(.32, 1.16), (.32, 1.22)]],
@@ -139,14 +155,24 @@ def livery(m, d, panels):
         [[(0, 0), (0, 1), (.69, 1)], [(0, .51), (.53, .51)]],
         [[(0, 0), (.38, 1), (.45, 1), (.83, 0)], [(.14, .31), (.67, .31)]],
     ]
-    for i, strokes in enumerate(letters):
-        for stroke in strokes:
-            pts = []
-            for a, b in zip(stroke, stroke[1:]):
-                pts += [side(d, 13.1-d*(i-2.85+a[0]+(b[0]-a[0])*u), 6.64+.88*(a[1]+(b[1]-a[1])*u), .011)
-                        for u in steps(0, 1, 5)[:-1]]
-            pts.append(side(d, 13.1-d*(i-2.85+b[0]), 6.64+.88*b[1], .011))
-            m.skin.line(pts, .058, BLUE, 7)
+    def mark(glyphs, center, sill, size):
+        for i, strokes in enumerate(glyphs):
+            for stroke in strokes:
+                for (x0, y0), (x1, y1) in zip(stroke, stroke[1:]):
+                    # Conformal strokes instead of floating letters or a texture atlas.
+                    length = max(.001, sqrt((x1-x0)**2+(y1-y0)**2))
+                    dx, dy = .062*(x1-x0)/length, .062*(y1-y0)/length
+                    rows = []
+                    for t in steps(0, 1, 3 if m.lod else 6):
+                        x = i-len(glyphs)/2+.12+x0-dx+(x1-x0+2*dx)*t
+                        y = y0-dy+(y1-y0+2*dy)*t
+                        rows.append([side(d, center-d*size*(x+u*dy), sill+size*(y-u*dx), .025) for u in [-1, 1]])
+                    m.skin.patch(rows, BLUE)
+    mark(letters, 13.1, 6.64, .86)
+    if not m.lod:
+        # Fictional TC-IRF registration.
+        c = [[(.7, .9), (.57, 1), (.15, 1), (0, .84), (0, .16), (.15, 0), (.57, 0), (.7, .1)]]
+        mark([letters[2], c, [[(0, .5), (.66, .5)]], [letters[0][0]], letters[1], letters[4]], 51, 6.91, .335)
 
 
 def build(m):
@@ -167,7 +193,6 @@ def build(m):
     # Equal polar sample counts keep the skin watertight. Redistribute each
     # jamb's vertices to hit the exact head and sill without T junctions.
     stations = sorted(stations)
-    crown = m.part('nose_crown')
     n = 18 if m.lod else 64
     for d, _ in SIDES:
         cuts = []
@@ -189,11 +214,11 @@ def build(m):
             phis = [a for (i, u), (j, v) in zip(knots, knots[1:]) for a in steps(u, v, j-i)[:-1]]
             return [shell(z, d*t) for t in phis+[pi]]
 
-        for part, zs in [(crown, [s for s in stations if s <= 6.7]), (m.skin, [s for s in stations if s >= 6.7])]:
-            def opening_at(i, j):
-                z = (zs[i]+zs[i+1])/2
-                return any(a < z < b and top <= j < bottom for a, b, top, bottom, _, _ in cuts)
-            part.patch([ring(z) for z in zs], WHITE, reverse=d < 0, omit=opening_at)
+        def opening_at(i, j):
+            z = (stations[i]+stations[i+1])/2
+            return any(a < z < b and top <= j < bottom for a, b, top, bottom, _, _ in cuts)
+
+        m.skin.patch([ring(z) for z in stations], WHITE, reverse=d < 0, omit=opening_at)
         for i in range(77):
             s = 7.62+i*.611
             if all(abs(s-z) > .83 for z, _ in G.passenger):

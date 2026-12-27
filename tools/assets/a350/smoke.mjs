@@ -8,6 +8,9 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true,
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
   const errors = [];
+  page.setDefaultTimeout(10000);
+  const fetched = new Set();
+  page.on('request', (r) => { if (r.url().endsWith('.glb') || r.url().includes('.glb?')) fetched.add(new URL(r.url()).pathname.split('/').pop()); });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('draw error')) errors.push(m.text()); });
   page.on('response', (r) => { if (r.status() >= 400) errors.push(r.url()); });
@@ -19,6 +22,7 @@ try {
   const variants = ['fdm=js', 'lod=1'];
   if (process.argv.includes('--wasm')) variants.push('fdm=wasm');
   for (const variant of variants) {
+    fetched.clear();
     await page.goto(base + 'src/aircraft/a350/preview.html?mute=1&telemetry=0&' + variant);
     await page.waitForFunction(() => window.__a350?.renderer.info.render.frame > 2, null, { timeout: 12000 });
     const xyz = await page.evaluate(async () => {
@@ -27,7 +31,12 @@ try {
       return new Box3().setFromObject(rig.object, true).getSize(new Vector3()).toArray();
     });
     assert.ok(Math.abs(xyz[0] - 64.75) < .02 && Math.abs(xyz[2] - 66.8) < .02, 'decoded bounds ' + xyz);
+    assert.deepEqual([...fetched], [variant === 'lod=1' ? 'a350_lod.glb' : 'a350.glb']);
     if (variant !== 'lod=1') {
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => !__a350.rig.object.getObjectByName('a350_lamps').visible);
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => __a350.rig.object.getObjectByName('a350_lamps').visible);
       await page.keyboard.press('u');
       await page.waitForFunction(() => __a350.rig.object.getObjectByName('door_FWD').rotation.z > .05);
       await page.keyboard.press('0');
@@ -45,6 +54,7 @@ try {
           Object.values(screens).filter((m) => m.material.map?.isCanvasTexture && m.geometry.attributes.uv).length];
       });
       assert.deepEqual(deck, [true, 8]);
+      assert.deepEqual([...fetched], ['a350.glb', 'a350_cockpit.glb']);
       await page.keyboard.press('t');
       assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('interior').parent.visible), false);
       await page.keyboard.press('p');
