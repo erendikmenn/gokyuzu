@@ -7,7 +7,7 @@ sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common'
 sys.dont_write_bytecode = True
 from math import radians
 from mathutils import Quaternion, Vector
-from foils import BEAMS, FIN, RUDDER, TAIL, WING, build, point
+from foils import BEAMS, FIN, RUDDER, TAIL, TRACKS, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
 
 
@@ -96,6 +96,24 @@ def check_devices(model):
         assert max(abs(v[0]) for v in parts['ctl_slat_'+label+'_1'].verts) < G.engineX-.55
 
 
+def check_tracks(model):
+    # Check actual moving vertices, including the stations out past the
+    # clean trailing edge, rather than just checking the constant table.
+    assert TRACKS == (7.86, 12.75, 17.02)
+    for d, label in SIDES:
+        for x in TRACKS:
+            key = 'ctl_flap_'+label+('_1' if x < 10.5 else '_2')
+            flap = next(p for p in model.parts if p.name == key)
+            hinge = point(WING, d, x, .75, -1)
+            te = point(WING, d, x, 1)
+            pts = [Vector(p) for p in flap.verts if abs(p[0]-d*x) < .4]
+            tip = max(pts, key=lambda v: v.z)
+            assert .8 < tip.z-te.z < 1.4
+            assert min(v.y for v in pts) < hinge.y-.38
+            extended = flap.pivot+Quaternion(flap.axis.normalized(), radians(33)) @ (tip-flap.pivot)
+            assert tip.y-extended.y > 1.2
+
+
 check_tip()
 for lod in (False, True):
     model = Model(lod)
@@ -103,6 +121,7 @@ for lod in (False, True):
     if not lod:
         check_wing(model)
         check_devices(model)
+        check_tracks(model)
         check_rudder(model)
         check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)

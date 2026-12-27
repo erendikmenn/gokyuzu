@@ -349,6 +349,41 @@ def spoiler_panel(m, wing, d, label, index, left, right):
                 for x in ribs], '8291a1', reverse=d > 0)
 
 
+# Three flap supports per wing, AC 2-2-0 sheet 2. The pivoting aft
+# fairing tapers past the trailing edge, visible even in clean flight.
+TRACKS = (7.86, 12.75, 17.02)
+
+
+def flap_track(wing, flap, d, x):
+    p = point(WING, d, x, .75, -1)
+    chord = point(WING, d, x, 1).z-p.z
+    size = 1.22-.031*x
+    length = chord+1.28*size
+
+    def ring(z, width, low, high):
+        return [(p.x+width*size*sin(t), p.y+size*(low+high+(high-low)*cos(t))/2, p.z+z)
+                for t in angles(14)]
+
+    # Shallow top, deep rounded keel and a separate sliding collar. Start
+    # each half inside the host skin so there is no daylight at the saddle.
+    nose = [(-2.9*size, .035, -.09, .01), (-2.55*size, .17, -.26, .07),
+            (-1.8*size, .28, -.43, .13), (-.87, .336, -.56, .17), (-.07, .35, -.59, .18)]
+    tail = [(-.045, .35, -.59, .18), (.19*length, .345, -.58, .19),
+            (.43*length, .318, -.53, .195), (.68*length, .267, -.441, .153),
+            (.82*length, .205, -.36, .047), (.94*length, .107, -.259, -.077),
+            (length, .018, -.202, -.17)]
+    for part, stations in ((wing, nose), (flap, tail)):
+        part.patch([ring(*row) for row in stations], 'e1e6eb', True, True)
+    flap.patch([ring(z, .353, -.595, .183) for z in (-.044, .008)], STEEL, True)
+    # The short fixed slide bridges the Fowler translation. Its end sits
+    # inside the moving shell at both limits of travel.
+    wing.tube(p+V((0, -.25*size, -.42)), p+V((0, -.31*size, .14)), .127*size, SEAM, 10)
+    wing.tube(p+V((0, -.31*size, .13)), p+V((0, -.39*size, .77)), .082*size, STEEL, 10)
+    for side in (-1, 1):
+        pin = p+V((side*.327*size, -.23*size, -.31))
+        wing.tube(pin, pin+V((side*.032, 0, 0)), .067*size, STEEL, 8)
+
+
 def build(m):
     for d, label in SIDES:
         wing = m.skin
@@ -375,18 +410,9 @@ def build(m):
             for j in range(2):
                 left, right = start+(b-start)*j/2+.018, start+(b-start)*(j+1)/2-.018
                 spoiler_panel(m, wing, d, label, 2*k+j+1, left, right)
-            # Split canoes at the hinge. The fixed nose and actuator remain in
-            # the beam, the aft half follows the flap, sharing both draw calls.
-            if k == 3:
-                continue
-            for x in ([5.9, 8.1] if k == 0 else [a+.61*(b-a)]):
-                p = point(WING, d, x, .79, -1)
-                depth = (1-x/40)*.39
-                for part, profile in [(wing, [(-6, .06), (-4, .87), (-2.3, 1)]),
-                                      (ctl, [(-2.3, 1), (1, .95), (6, .69), (9, .34), (10, .02)])]:
-                    part.patch([[(p.x+r*depth*sin(t), p.y+depth*(.74*r*cos(t)-.27), p.z+depth*z)
-                                 for t in angles(14)] for z, r in profile], WHITE, True, True)
-                wing.tube(p+V((0, -.07, -3*depth)), p+V((0, -.13, .06)), .076, STEEL)
+            for x in TRACKS:
+                if a < x < b:
+                    flap_track(wing, ctl, d, x)
         tailplane(m, d, label)
     rudder = vertical_tail(m, paint.RED if paint.THY else BLUE)
     if paint.THY:
