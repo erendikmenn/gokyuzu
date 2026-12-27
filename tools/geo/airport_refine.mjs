@@ -5,6 +5,7 @@
 // Heights stay out of the file: src/world-sf/airports_ground.js drapes every vertex at run time as before.
 //   node tools/geo/airport_refine.mjs --map sf --src data/sf/cache/apt_orig [--icao ksfo,koak] [--apply]
 //   node tools/geo/airport_refine.mjs --map ist --src data/ist/cache/apt_orig --icao ltfm,ltfj,ltba [--apply]
+// Add --legacy-kngz only for the old Alameda layout with two fences (airport-kngz.mjs).
 // Always starts from the untouched files in --src (<icao>.bin/.json as airports_build.py wrote them): repeatable.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -211,10 +212,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const meta = JSON.parse(fs.readFileSync(path.join(src, `${id}.json`), 'utf8')), raw = fs.readFileSync(path.join(src, `${id}.bin`)), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), A = {};
     for (const [k, [off, n, t]] of Object.entries(meta.arrays)) A[k] = new TYPES[t](buf, off, n);
     const [ox, oz] = meta.origin;
-    const { table, bin } = packArrays(refineAirport(A, (x, z) => surface(x + ox, z + oz), { log: (...m) => console.log(id, ...m) }));
+    const fence = map === 'sf' && id === 'kngz' && process.argv.includes('--legacy-kngz')
+      ? (await import('./airport-kngz.mjs')).repairAlameda(meta, A) : null;
+    // At Alameda the grade changes sharply at the dike and beside the apron.
+    // Allow one more split there even on triangles the size of a terrain cell.
+    const fit = fence ? { ...FIT, edge: 1 } : FIT;
+    const { table, bin } = packArrays(refineAirport(A, (x, z) => surface(x + ox, z + oz), { fit, log: (...m) => console.log(id, ...m) }));
     console.log(id, 'bytes', raw.length, '->', bin.length);
     if (!process.argv.includes('--apply')) continue;
-    const json = JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(dir, 'airports', `${id}.json`), 'utf8')), arrays: table });
+    const layout = JSON.parse(fs.readFileSync(path.join(dir, 'airports', `${id}.json`), 'utf8'));
+    if (fence) layout.fence = fence;
+    const json = JSON.stringify({ ...layout, arrays: table });
     for (const [f, data] of [[`${id}.bin`, bin], [`${id}.json`, json]]) { const p = path.join(dir, 'airports', f); fs.writeFileSync(p + '.tmp', data); fs.renameSync(p + '.tmp', p); }
   }
 }
