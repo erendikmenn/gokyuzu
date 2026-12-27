@@ -72,6 +72,22 @@ try {
     assert.deepEqual([...fetched], [variant === 'lod=1' ? 'a350_lod.glb' : 'a350.glb']);
     assert.equal(modules.size, 0);
     if (variant !== 'lod=1') {
+      await page.click('#mechanics');
+      await page.waitForFunction(() => !document.getElementById('movement').hidden);
+      const [closed, opened] = await page.evaluate(() => [0, 100].map(value => {
+        const slider = document.getElementById('travel');
+        slider.value = value;
+        slider.dispatchEvent(new Event('input'));
+        return { z: __a350.rig.object.getObjectByName('reverser_1').position.z,
+          flap: __a350.flight.getVisualState().flaps };
+      }));
+      assert.ok(Math.abs(opened.z - closed.z - .62) < .001);
+      assert.equal(opened.flap, closed.flap);
+      await page.selectOption('#presets', 'reverse');
+      await page.waitForFunction(() => __a350.camera.position.y - __a350.flight.position.y < -3);
+      await page.click('#mechanics');
+      await page.selectOption('#presets', 'apron');
+      await page.waitForFunction(z => Math.abs(__a350.rig.object.getObjectByName('reverser_1').position.z - z) < .001, closed.z);
       await page.keyboard.press('l');
       await page.waitForFunction(() => !__a350.rig.object.getObjectByName('a350_lamps').visible);
       await page.keyboard.press('l');
@@ -81,6 +97,7 @@ try {
       await page.keyboard.press('0');
       await page.waitForFunction(() => __a350.input.state.throttle === 1 && !__a350.flight.parkingBrake);
       await page.click('#air');
+      await page.waitForFunction(() => document.getElementById('mechanics').disabled);
       await page.keyboard.press('g');
       await page.keyboard.press('f');
       await page.waitForFunction(() => __a350.flight.gear > .01 && __a350.flight.getVisualState().slats > 0);
