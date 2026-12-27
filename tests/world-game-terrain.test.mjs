@@ -21,10 +21,15 @@ globalThis.irtifaWorldLive = true;
 // A ridge north of the airport, a 24 m survey error along the runway.
 const heights = new Uint16Array(1200 * 1200).fill(THREE.DataUtils.toHalfFloat(150));
 heights.fill(THREE.DataUtils.toHalfFloat(865), 0, 500 * 1200);
+heights.fill(0, 800 * 1200);
 const dem = gzipSync(heights);
+const n = 96 * 96, summit = new Uint8Array(n * 4);
+summit.fill(16, 0, n);
+summit.fill(27, n, 2 * n);
 const asked = [];
 globalThis.irtifaSurface = id => {
   asked.push(id);
+  if (id === 'peaks/erciyes.gz') return gzipSync(summit);
   return id === 'v1/dem/208/48.gz' ? dem : null;
 };
 const renderer = card();
@@ -78,11 +83,20 @@ for (const [k, r] of strips.entries()) {
 assert.ok(world.isOnRunway(-470, 1460));
 assert.ok(!world.isOnRunway(-440, 1460));
 assert.equal(world.getGroundHeight(15000, 0), 0);
+assert.equal(world.terrain.levelAt(15000, 0), -1);
+assert.equal(world.isWater(15000, 0), false);
+assert.equal(world.terrain.levelAt(center.x, center.z), 2);
 world.setPlayable();
 camera.position.set(15000, 150, -20000);
 await seconds(1);
 world.update(2, camera);
 assert.equal(world.getGroundHeight(15000, -20000), 865, 'a ridge stays above a low camera');
+assert.equal(world.terrain.levelAt(15000, -20000), 2);
+assert.ok(world.isWater(15000, 25000));
+assert.ok(Math.abs(world.getGroundHeight(15000, -100.5 / 1200 * 111000) - 507.5) < 1e-6,
+  'the DEM transition is interpolated between the same two pixel centres');
+assert.ok(Math.abs(world.getGroundHeight(.498 * 83000, -20000) - 432.5) < 1e-6,
+  'feather a missing neighbour at the one-degree boundary');
 const strike = createFixedWingModel(wide, { contacts: wide.contacts });
 strike.reset({ x: 15000, z: -20000, altitude: 860, heading: 0 }, world);
 strike.step(1 / 60, { throttle: .5, brake: 0, pitch: 0, roll: 0, yaw: 0 }, world);
@@ -90,6 +104,7 @@ assert.ok(strike.crashed, 'the flight model detects contact inside the ridge');
 strike.dispose?.();
 assert.equal(world.getGroundHeight(-470, 1460), elevation, 'DEM cannot bury the strip');
 assert.equal(world.getGroundHeight(3 * 83000 + 15000, -20000), 0, 'no stale modulo slot');
+assert.equal(world.terrain.levelAt(3 * 83000 + 15000, -20000), -1);
 assert.equal(u.uAirfield.value.x + mesh.position.x, center.x);
 assert.equal(u.uAirfield.value.y + mesh.position.z, center.z);
 assert.deepEqual(u.uWorldAnchor.value.toArray(), [15000, -20000, ...Object.values(map.utm.inv(15000, 20000))]);
@@ -127,6 +142,21 @@ for (const final of [false, true]) {
   if (final) assert.ok(event.onRunway);
   flight.dispose?.();
 }
+const x = (35.447 - origin.lon) * 83000, z = (origin.lat - 38.531) * 111000;
+camera.position.set(x, 4200, z);
+world.update(1, camera);
+await seconds(1);
+world.update(1, camera);
+assert.equal(world.terrain.stats.summit, null, 'one band cannot replace the full DEM');
+world.update(1, camera);
+assert.equal(world.terrain.stats.summit, 'erciyes');
+assert.equal(world.getGroundHeight(x, z), 16 * 256 + 27 - 500);
+assert.equal(world.terrain.levelAt(x, z), 3);
+camera.position.set(center.x, 200, center.z);
+world.update(1, camera);
+assert.equal(world.terrain.stats.summit, null);
+assert.equal(world.getGroundHeight(x, z), 0);
+assert.deepEqual(net.log, []);
 world.terrain.dispose();
 assert.ok(!scene.children.includes(object));
 console.log('PASS A350 lift-off and touchdown on game pavement');

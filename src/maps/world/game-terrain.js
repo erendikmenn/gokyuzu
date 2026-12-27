@@ -47,19 +47,19 @@ function reliefSampler(u, { tiles, summits }) {
     const c = cells[x % 3 + 3 * (y % 3)];
     return c && c.x === x && c.y === y ? smoothstep(c.z, 0, 1) : 0;
   }
-  return ({ lon, lat }) => {
+  return ({ lon, lat }, levelOnly = false) => {
     const x = mod(lon + 180, 360), y = clamp(90 - lat, 0, 180);
     const i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j;
     let f = fade(i, j), h = 0;
     const ex = Math.min(s, 1 - s), ey = Math.min(t, 1 - t);
     if (ex < .004) f *= lerp(fade(i + Math.sign(s - .5), j), 1, smoothstep(ex, 0, .004));
     if (ey < .004) f *= lerp(fade(i, j + Math.sign(t - .5)), 1, smoothstep(ey, 0, .004));
-    if (f < 1 && u.uGlobalFade.value) {
+    if (!levelOnly && f < 1 && u.uGlobalFade.value) {
       const { data, width, height } = u.uGlobalHeight.value.image;
       const raw = bilinear(data, width, height, x * width / 360 - .5, y * height / 180 - .5, code, true);
       h = 9000 * (raw / 255) ** 2 * u.uGlobalFade.value;
     }
-    if (f > 0) {
+    if (!levelOnly && f > 0) {
       const data = tiles[i % 3 + 3 * (j % 3)];
       const m = bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
       if (Number.isFinite(m)) h = lerp(h, m, f);
@@ -69,12 +69,16 @@ function reliefSampler(u, { tiles, summits }) {
       const whole = u.uGeoWhole.value;
       const a = (x - whole.x - peak.x) * peak.z, b = (y - whole.y - peak.y) * peak.z;
       const edge = .5 - Math.max(Math.abs(a), Math.abs(b));
-      if (edge > 0) {
+      const blend = smoothstep(edge, 0, .13) * peak.w;
+      if (levelOnly && blend === 1) return 3;
+      if (!levelOnly && blend > 0) {
         const texture = u.uPeak.value, n = texture.image.width;
         const raw = bilinear(summits.get(texture), n, n, (a + .5) * n - .5, (b + .5) * n - .5, code);
-        h = lerp(h, raw - 500, smoothstep(edge, 0, .13) * peak.w);
+        h = lerp(h, raw - 500, blend);
       }
     }
+    // HUD look-ahead and cruise checks only use fully established coverage.
+    if (levelOnly) return f === 1 ? 2 : u.uGlobalFade.value === 1 ? 0 : -1;
     return clamp(h, -450, u.uHeadroom.value);
   };
 }
@@ -92,7 +96,8 @@ function airfield(object, field, airports) {
   for (const { width, ends } of airport.runways) {
     const [a, b] = ends, dx = b.x - a.x, dz = b.z - a.z;
     const length = Math.hypot(dx, dz), heading = Math.atan2(dx, -dz);
-    const surface = runwaySurface({ field, width, length, elevation, ends, heading, margin: 100, extension: 300 });
+    const origin = field?.runways?.find(r => r.aIdent === a.ident && r.bIdent === b.ident)?.a;
+    const surface = runwaySurface({ field, origin, width, length, elevation, ends, heading, margin: 100, extension: 300 });
     surface.name = airport.icao + ' ' + a.ident + '/' + b.ident;
     surface.position.set(a.x, elevation, a.z);
     object.add(surface);
@@ -106,7 +111,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   object.name = 'world-terrain';
   const uploads = heightUploads(renderer);
   const floor = createWorldFloor(renderer, object, 0, null, uploads);
-  floor.setNight(nightK > 0);
+  floor.setNight(nightK > .5);
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
   const field = airfield(object, map.field, runways.airports);
   const local = new THREE.Vector4();
@@ -118,6 +123,9 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     const h = sample(utm.inv(x, -z));
     return d >= 1800 ? h : lerp(field.elevation, h, smoothstep(d, 0, 1800));
   }
+  function levelAt(x, z) {
+    return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
+  }
   function move({ x, y, z }, dt) {
     const point = { ...utm.inv(x, -z), x, z, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
@@ -128,11 +136,14 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
   // The normal main-thread host runs composeQueries against this same surface.
   return {
-    object, stats: floor.stats, getHeight,
-    isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0,
+    object, stats: floor.stats, getHeight, levelAt,
+    // No separate water mask in the WorldDEM stream. A missing tile or
+    // a sea-level airport must not be interpreted as a ditching.
+    isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
       floor.dispose();
+      uploads.tiles.length = 0;
       const resources = new Set();
       object.traverse(o => {
         if (o.isInstancedMesh) resources.add(o);

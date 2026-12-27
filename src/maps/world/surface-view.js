@@ -76,10 +76,22 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       detail.push(tile);
     }
   }
+  // The native sky patches three's fog chunks. Project the moving grid in
+  // view space so large map coordinates never enter the local UV calculation.
+  if (game) Object.assign(uniforms, THREE.UniformsUtils.clone(THREE.UniformsLib.fog));
+  const vertex = game ? `
+    #include <fog_pars_vertex>
+    varying vec2 vLocalGround;
+  ` + reliefVertex.replace('gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);', `
+    vLocalGround = p.xz;
+    vec4 mvPosition = modelViewMatrix * vec4(p,1.);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  `) : reliefVertex;
   const mat = new THREE.ShaderMaterial({
     defines: mountain ? { ROUTE_RELIEF:1 } : {},
     uniforms,
-    vertexShader: mountain ? reliefVertex : `
+    vertexShader: mountain ? vertex : `
       varying vec3 vWorld;
       void main() {
         vWorld = (modelMatrix * vec4(position,1.)).xyz;
@@ -87,6 +99,10 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       }`,
     fragmentShader: surfaceShader + coverShader + atmosphere + `
       varying vec3 vWorld;
+      #ifdef USE_FOG
+        #include <fog_pars_fragment>
+        varying vec2 vLocalGround;
+      #endif
       uniform sampler2D uEarth;
       ${nightShader}
       #ifdef ROUTE_RELIEF
@@ -127,7 +143,11 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         #ifdef ROUTE_RELIEF
           #include <logdepthbuf_fragment>
         #endif
-        vec2 offset = vWorld.xz - uWorldAnchor.xy;
+        #ifdef USE_FOG
+          vec2 offset = vLocalGround;
+        #else
+          vec2 offset = vWorld.xz - uWorldAnchor.xy;
+        #endif
         vec2 uv = relativeUV(offset);
         vec2 world = uv+uGeoWhole;
         vec3 rgb = texture2D(uEarth,vec2(world.x/360.,1.-world.y/180.)).rgb;
@@ -368,6 +388,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             rgb=mix(rgb,sea,ocean)*shade;
           #endif
         }
+        #ifndef USE_FOG
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(2400.,96000.,dist);
         if (uLandscape>.5) {
@@ -385,10 +406,14 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
           vec3 wetLand=rgb*vec3(.54,.611,.69);
           rgb=mix(rgb,mix(vec3(.277,.336,.407),wetLand,transmit),uShowers);
         }
+        #endif
         gl_FragColor = vec4(rgb,1.);
+        #ifdef USE_FOG
+          #include <tonemapping_fragment>
+        #endif
         #include <colorspace_fragment>
       }`,
-    toneMapped:false,
+    fog:!!game, toneMapped:!!game,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000,mountain?288:1,mountain?288:1).rotateX(-Math.PI/2),mat);
   mesh.position.y = game ? 0 : elevation - .35;
