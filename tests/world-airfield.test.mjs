@@ -1,6 +1,7 @@
 // Synthetic strips exercise the layout without a catalogue or GPU.
 import assert from 'node:assert/strict';
 import { layoutFor } from '../src/maps/world/airfield-ground.js';
+import { airfieldLights } from '../src/maps/world/airfield-lights.js';
 import { grainMap } from '../src/maps/world/airfield-material.js';
 
 function strip(type, width, length, id = 'LOCAL') {
@@ -33,3 +34,33 @@ const pixels = s => grainMap(s).image.data;
 assert.deepEqual(pixels(large), pixels(structuredClone(large)));
 assert.notDeepEqual(pixels(large), pixels(other));
 console.log('PASS  deterministic airfield variation, small and large taxiway and apron bounds');
+
+for (const sample of [...samples, strip('large_airport', 75, 8000)]) {
+  const lamps = airfieldLights(sample, layoutFor(sample));
+  const fixture = lamps.geometry.getAttribute('fixture');
+  assert.ok(lamps.count < 330 && lamps.count === fixture.count);
+  assert.ok(lamps.material.transparent && !lamps.material.depthWrite);
+  const thresholds = [0, 0], approach = [0, 0];
+  let taxi = 0;
+  for (let i = 0; i < lamps.count; i++) {
+    const kind = fixture.getX(i), facing = fixture.getY(i);
+    const x = lamps.instanceMatrix.array[i * 16 + 12], station = -lamps.instanceMatrix.array[i * 16 + 14];
+    assert.ok(Math.abs(x) <= sample.width / 2 + sample.margin);
+    assert.ok(station >= -sample.extension && station <= sample.length + sample.extension);
+    const end = facing === 1 ? 0 : 1;
+    if (kind === 1) {
+      assert.ok(station === (end ? sample.length : 0));
+      thresholds[end]++;
+    } else if (kind === 2) {
+      assert.ok(end ? station > sample.length : station < 0);
+      approach[end]++;
+    } else if (kind === 3) {
+      assert.ok(Math.abs(x) > sample.width / 2);
+      taxi++;
+    }
+  }
+  assert.deepEqual(thresholds, [13, 13]);
+  assert.deepEqual(approach, [35, 35]);
+  assert.ok(taxi > 0);
+}
+console.log('PASS  bidirectional thresholds, approach bars and bounded taxi lights');
