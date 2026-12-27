@@ -9,7 +9,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('draw error')) errors.push(m.text()); });
   page.on('response', (r) => { if (r.status() >= 400) errors.push(r.url()); });
   await page.route('**/*', (route) => {
     if (route.request().url().startsWith(base)) return route.continue();
@@ -36,6 +36,17 @@ try {
       await page.keyboard.press('g');
       await page.keyboard.press('f');
       await page.waitForFunction(() => __a350.flight.gear > .01 && __a350.flight.getVisualState().slats > 0);
+      assert.equal(await page.evaluate(() => __a350.rig.cockpitReady), false);
+      await page.keyboard.press('t');
+      await page.waitForFunction(() => __a350.rig.cockpitReady);
+      const deck = await page.evaluate(() => {
+        const { object, screens } = __a350.rig;
+        return [object.getObjectByName('interior').parent.visible,
+          Object.values(screens).filter((m) => m.material.map?.isCanvasTexture && m.geometry.attributes.uv).length];
+      });
+      assert.deepEqual(deck, [true, 8]);
+      await page.keyboard.press('t');
+      assert.equal(await page.evaluate(() => __a350.rig.object.getObjectByName('interior').parent.visible), false);
       await page.keyboard.press('p');
       const altitude = await page.evaluate(() => __a350.flight.altitude);
       assert.ok(altitude > 400);

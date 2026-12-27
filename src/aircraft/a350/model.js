@@ -5,7 +5,14 @@ import { bindGear } from './gear.js';
 import spec from './spec.js';
 
 const url = (suffix) => new URL('../../../assets/aircraft/a350/a350' + suffix + '.glb', import.meta.url).href;
-export const model = { url: url(''), lodUrl: url('_lod') };
+export const model = {
+  url: url(''), lodUrl: url('_lod'), cockpitUrl: url('_cockpit'),
+  // Shared Airbus instrument pages for the first playable deck.
+  displays: {
+    screen_pfd_capt: 'a320.pfd', screen_nd_capt: 'a320.nd', screen_ewd: 'a320.ewd', screen_sd: 'a320.sd',
+    screen_nd_fo: 'a320.nd', screen_pfd_fo: 'a320.pfd', screen_isis: 'a320.isis', screen_fcu: 'a320.fcu',
+  },
+};
 const D = THREE.MathUtils.DEG2RAD;
 const clamp = (n) => THREE.MathUtils.clamp(n, 0, 1);
 const smooth = THREE.MathUtils.smoothstep;
@@ -98,7 +105,41 @@ export function createRig(scene) {
   const gear = bindGear(find), left = bindWing(find, 'L', -1), right = bindWing(find, 'R', 1);
   const rudder = control(find('ctl_rudder'));
   cacheRigidParts(scene, moving);
+  let cockpit, animateDeck, inside = false;
+  const screens = {};
+  function setView(view) {
+    inside = view === 'cockpit';
+    // The opaque nose and glazing give way to the deck's own seals and frames.
+    scene.visible = !inside || !cockpit;
+    if (cockpit) cockpit.visible = inside;
+  }
+  function attachCockpit(deck) {
+    if (cockpit) return;
+    cockpit = deck;
+    object.add(deck);
+    const levers = ['throttle_L', 'throttle_R', 'stick_L', 'stick_R', 'lever_L', 'lever_R', 'gear_handle']
+      .map((name) => deck.getObjectByName(name));
+    for (const name in model.displays) {
+      const mesh = screens[name] = deck.getObjectByName(name);
+      const uv = mesh.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+      uv.needsUpdate = true;
+    }
+    cacheRigidParts(deck, new Set(levers));
+    animateDeck = (v) => {
+      for (let i = 0; i < 2; i++) {
+        const e = v.engines?.[i];
+        levers[i].rotation.x = (.4 - (e?.throttle ?? 0) + .31 * (e?.reverser || 0));
+        levers[i + 2].rotation.set(.24 * (v.elevator || 0), 0, -.26 * (v.aileron || 0));
+      }
+      levers[4].rotation.x = -.75 + (v.speedbrake || 0) * 1.45;
+      levers[5].rotation.x = -.75 + (v.flaps || 0) * 1.45;
+      levers[6].rotation.x = ((v.gear ?? 1) - .5) * 1.25;
+    };
+    setView(inside ? 'cockpit' : 'exterior');
+  }
   function update(dt, v) {
+    if (inside && animateDeck) animateDeck(v);
     gear(dt, v);
     left(dt, v);
     right(dt, v);
@@ -106,5 +147,6 @@ export function createRig(scene) {
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);
   }
-  return { object, eye, contacts, bounds, screens: {}, update, setView() {} };
+  return { object, eye, contacts, bounds, screens, update, setView, attachCockpit,
+    get cockpitReady() { return !!cockpit; } };
 }

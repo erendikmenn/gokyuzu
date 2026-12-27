@@ -86,6 +86,7 @@ const views = {
   service: ['Yer hizmetleri', [21, 2, -27], [0, 0, -21]],
   wing: ['Kanat', [-27, 9, 49], [-10, .5, 1]],
 };
+if (!lod) views.cockpit = ['Kokpit'];
 const loader = createAssetLoader(renderer);
 async function start() {
   const { scene: exterior } = await loader.loadGLTF(lod ? model.lodUrl : model.url);
@@ -101,12 +102,40 @@ async function start() {
   const flight = factory(spec, { contacts: rig.contacts });
   const input = createInput();
   let view, paused = false, doors = false, hud = q.get('hud') !== '0';
+  let loading;
+  const displays = new Set();
+  async function loadDeck() {
+    const [deck, { createDisplay }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), import('../../avionics/index.js')]);
+    rig.attachCockpit(deck.scene);
+    for (const [key, type] of Object.entries(model.displays)) {
+      const mesh = rig.screens[key];
+      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object });
+      mesh.material = new THREE.MeshBasicMaterial({ map: display.texture, toneMapped: false });
+      displays.add(display);
+      display.update(0, flight, world, true);
+    }
+  }
   function look(key) {
     view = Object.hasOwn(views, key) ? key : 'apron';
     const [label, from, at] = views[view];
-    orbit.position.fromArray(from);
-    controls.target.fromArray(at);
-    controls.update();
+    const inside = view === 'cockpit';
+    controls.enabled = !inside;
+    rig.setView?.(inside ? 'cockpit' : 'exterior');
+    camera.fov = inside ? 68 : 36;
+    camera.updateProjectionMatrix();
+    if (inside) {
+      orbit.position.copy(rig.eye.pilot);
+      orbit.rotation.set(-.24, -.105, 0, 'YXZ');
+      loading ??= loadDeck().catch((e) => {
+        console.error(e);
+        loading = null;
+        look('chase');
+      });
+    } else {
+      orbit.position.fromArray(from);
+      controls.target.fromArray(at);
+      controls.update();
+    }
     $('view').textContent = 'C · ' + label;
   }
   function reset(air = false) {
@@ -121,6 +150,16 @@ async function start() {
   reset(!lod && q.get('air') === '1');
   if (q.has('view')) look(q.get('view'));
   doors = q.get('doors') === '1';
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (view !== 'cockpit' || !(e.buttons & 1)) return;
+    orbit.rotation.y = THREE.MathUtils.clamp(orbit.rotation.y - e.movementX * .004, -1.4, 1.4);
+    orbit.rotation.x = THREE.MathUtils.clamp(orbit.rotation.x - e.movementY * .004, -1.24, 1.2);
+  });
+  renderer.domElement.addEventListener('wheel', (e) => {
+    if (view !== 'cockpit') return;
+    camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * .07, 32, 82);
+    camera.updateProjectionMatrix();
+  });
   const keys = Object.keys(views);
   function toggleHud() {
     status.hidden = footer.hidden = !hud;
@@ -137,6 +176,7 @@ async function start() {
   bind('service', 'canopy', () => { if (flight.onGround && flight.groundSpeed < .1) doors = !doors; });
   bind('reset', 'reset', () => reset());
   bind('air', null, () => reset(true));
+  if (!lod) input.on('view', () => look(view === 'cockpit' ? 'chase' : 'cockpit'));
   input.on('hud', () => { hud = !hud; toggleHud(); });
   for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
     input.on(action, () => { if (!paused && !lod) flight.command(action); });
@@ -175,6 +215,7 @@ async function start() {
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
       $('service').setAttribute('aria-pressed', String(doors));
     }
+    if (view === 'cockpit') for (const display of displays) display.update(dt, flight, world);
     renderer.render(scene, camera);
   }
   frame(last);

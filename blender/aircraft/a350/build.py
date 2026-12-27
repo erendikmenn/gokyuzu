@@ -32,3 +32,9 @@ for lod in (False, True):
     for module in (hull, foils, trent, gear):
         module.build(model)
     export(model, '_lod' if lod else '')
+
+import deck
+util.reset_scene()
+model = Model()
+deck.build(model)
+export(model, '_cockpit')
