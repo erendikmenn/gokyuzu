@@ -146,8 +146,13 @@ def hold_hinges(frame, panel, d, s, top, w):
         for a in (z-.092, z+.092):
             inner = side(d, a, top+.045, -.042)[0]
             frame.box(((x+inner)/2, top+.04, a), (abs(x-inner)+.052, .14, .05), STEEL)
+            # Return the fixed cheek under the lintel, visible from the ramp.
+            frame.box((x-d*.12, top-.028, a), (.28, .098, .054), SEAM)
         panel.tube((x, top, z-.064), (x, top, z+.064), .048, SEAM, 8)
         panel.tube((x, top, z), side(d, z, top-.12, -.035), .044, STEEL, 6, .056)
+        # The inboard leaf sweeps down from the pin as the outer skin rises.
+        panel.tube((x, top, z), (x-d*.205, top-.054, z), .041, GREY, 6)
+        panel.tube((x-d*.205, top-.054, z), side(d, z, top-.23, -.061), .041, GREY, 6)
 
 
 def plug_hinges(frame, panel, d):
@@ -189,7 +194,12 @@ def opening(m, d, key, s, h, w, height, cargo):
             return [(x-d*depth, y, z) for x, y, z in edge]
         reverse = (i in (0, 3)) == (d > 0)
         panel.patch([edge, inset(.086)], SEAM, reverse=reverse)
-        panel.line(edge, .014, SEAM, 4)
+        if i < 2:
+            # One continuous seal per vertical edge, no internal end caps.
+            panel.patch([[(x+a, y, z+b) for a, b in [(-.01, -.01), (-.01, .01), (.01, .01), (.01, -.01)]]
+                         for x, y, z in edge], SEAM, True, True)
+        else:
+            panel.line(edge, .014, SEAM, 4)
         m.skin.patch([inset(.008), inset(.86)], DARK if cargo else '8394a5', reverse=not reverse)
     panel.line([side(d, s+z, h+.97, .04) for z in [-.14, .14]], .035, SEAM)
     if cargo:
@@ -229,8 +239,10 @@ def opening(m, d, key, s, h, w, height, cargo):
                 panel.line([side(d, z, b, .018) for b in [y, y+.091]], .012, STEEL)
         panel.line([side(d, s+z, h+y, .028) for z, y in [(-.21, .86), (-.25, 1.04), (-.19, 1.17),
                     (-.187, 1.109), (-.19, 1.17), (-.239, 1.145)]], .011, 'c64837', 5)
-        panel.patch([[side(d, a, y, -.16) for y in steps(h+.09, h+.81, 5)]
-                     for a in [s-.45, s+.45]], GREY)
+        # Close the slide pack against the liner, including its exposed ends.
+        panel.patch([[side(d, a, y, depth) for a, depth in
+                      [(s-.45, -.16), (s+.45, -.16), (s+.45, -.061), (s-.45, -.061)]]
+                     for y in steps(h+.09, h+.81, 5)], GREY, True, True, reverse=d > 0, smooth=False)
         pane(panel, d, s, h+1.49, .103, .15, 16)
         panel.line([side(d, s+z, h+.41, .02) for z in [-.34, .34]], .014, 'd74837')
     m.part('service_'+key, side(d, s, h))
