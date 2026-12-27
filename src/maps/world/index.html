@@ -126,6 +126,8 @@
     #expedition button { flex: 1 1 95px; padding:8px 5px; font-size:13px }
     #full-trip { background:#87e4ce; color:#062320 }
     #trip-note { display:block; flex-basis:100%; line-height:1.45; color:#ffd6a5 }
+    #nearby { width:100%; margin-top:9px; color:var(--gk-teal); border-color:#377f78 }
+    #near-info:not([hidden]) { display:block; margin-top:6px; line-height:1.45 }
     #trip-resume { color:var(--gk-teal) }
     #mode { text-align:right }
     aside { min-width:0 }
@@ -191,6 +193,8 @@
           <button data-key="ArrowUp">↑ Yüksel</button><button data-key="ArrowDown">↓ Alçal</button>
         </div>
         <div id="challenge" hidden></div>
+        <button id="nearby" hidden>Yakında uygun pist ara</button>
+        <small id="near-info" hidden role="status"></small>
         <div id="expedition" hidden>
           <button id="full-trip">Tam uçuş</button>
           <button id="arrival">Alçalmadan başla</button>
@@ -213,7 +217,7 @@
       <small id="credits" hidden><a href="https://registry.opendata.aws/esa-worldcover-vito-composites/">ESA WorldCover · Copernicus Sentinel-2, 2021 (işlendi)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Natural Earth · <a href="https://registry.opendata.aws/copernicus-dem/" title="produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.">Copernicus DEM</a> · <a href="https://www.usgs.gov/the-national-map-data-delivery" title="Map services and data available from U.S. Geological Survey, National Geospatial Program.">USDA NAIP / USGS</a> · <a href="https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10">SWISSIMAGE © swisstopo</a></small>
       <button id="overview" aria-pressed="false" title="V">Tüm rota</button>
       <b id="start"></b><input id="progress" type="range" min="0" max="10000" value="0" aria-label="Rotada ilerle"><b id="end"></b>
-      <small>Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
+      <small id="tips">Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
     </footer>
   </main>
   <script type="module" src="./boot.js"></script>

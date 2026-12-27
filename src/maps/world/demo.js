@@ -116,6 +116,9 @@ export async function start() {
             terrain = null;
             surface.textContent = 'Zemini yeniden dene';
           },{ once:true });
+          satellite.addEventListener('webglcontextlost',()=>{
+            if (active) { paused=true; checkpoint(); releaseControls(); dirty=true; }
+          });
         }
         if (wide) changeView();
         active = !active;
@@ -250,12 +253,48 @@ export async function start() {
     service=null;
     ownsTrip=false;
     surface.disabled=false;
+    byId('tips').textContent='Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat';
     byId('direct').parentElement.hidden=false;
     exitTrip.hidden=true;
     full.hidden=arrival.hidden=false;
     message.textContent='';
   }
+  const nearby=byId('nearby'),nearInfo=byId('near-info');
+  let suggestion, query=0;
+  nearby.onclick=async()=>{
+    if (suggestion) {
+      const route=directory.catalogRoute(...suggestion);
+      if (!route) return;
+      route.summary='Yakın piste otomatik yaklaşma · A350-900';
+      selectCatalog(route);
+      switchRoute();
+      beginService('arrival');
+      return;
+    }
+    const id=++query;
+    nearby.disabled=true;
+    nearInfo.hidden=false;
+    nearInfo.textContent='Pist genişliği, uzunluğu ve eşikleri kontrol ediliyor…';
+    try {
+      const result=session.nearestPavement(await directory.nearbyFields(flight.point,180));
+      if (query!==id) return;
+      if (!result) { nearInfo.textContent='180 km içinde uygun pist bulunamadı.'; return; }
+      const {field,strip}=result;
+      const from=airports.get(field.id==='LTFM'?'KJFK':'LTFM');
+      suggestion=[from,field];
+      nearby.textContent=field.id+' '+strip.ends[0].ident+' · Yaklaşmayı uç';
+      nearInfo.textContent=[field.name,fmtDist(field.distanceM)+' uzakta','Yeni bir alçalma denemesi başlatır.'].filter(Boolean).join(' · ');
+    } catch {
+      if (query===id) nearInfo.textContent='Meydan verileri açılamadı.';
+    } finally { if (query===id) nearby.disabled=false; }
+  };
   function serviceButtons() {
+    ++query;
+    suggestion=null;
+    nearby.hidden=!enabled || !active || !!runwayFields;
+    nearby.disabled=false;
+    nearby.textContent='Yakında uygun pist ara';
+    nearInfo.hidden=true;
     expedition.hidden= !enabled || !runwayFields || !active;
     if (!expedition.hidden && !service) {
       message.textContent='A350-900 · Otomatik kalkış, seyir ve iniş. Alçalmadan başlarsan yalnızca son bölümü uçarsın.';
@@ -275,6 +314,7 @@ export async function start() {
     byId('direct').parentElement.hidden=true;
     runway.hidden=true;
     surface.disabled=true;
+    byId('tips').textContent='Otomatik uçuş · C Kamera · R Yeniden uç · Boşluk Duraklat';
     elapsed=0;
     unsaved=false;
     paused=!!record;
@@ -291,7 +331,7 @@ export async function start() {
     picking=true;
     restoreTrip.disabled=true;
     try {
-      const fields=await Promise.all([lookup(record.from),lookup(record.to)]);
+      const fields=await Promise.all([directory.airportById(record.from),directory.airportById(record.to)]);
       if (!fields.every(Boolean)) throw Error('catalog');
       const route=directory.catalogRoute(...fields);
       if (!route) throw Error('route');
@@ -379,7 +419,7 @@ export async function start() {
       route.fields = fields;
       route.fixesOnly = false;
       byId('catalog-info').textContent = fields.map(f => f.id + ' · ' + f.runways.length + ' pist').join(' → ') +
-        ' — Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.';
+        (enabled ? ' · Uygun pistlerde A350 ile tam uçuş.' : ' — Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.');
       if (source !== route) return;
       stream.dispose();
       stream = makeStream(route);

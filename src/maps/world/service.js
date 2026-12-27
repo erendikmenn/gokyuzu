@@ -1,8 +1,19 @@
 // Automatic A350 service. A separate save slot protects the pilot's chart
 // route. Resolve both identifiers against the installed catalogue on resume.
 import { createContinuous } from './continuous.js';
+import { chooseStrip } from './runway.js';
+import spec from '../../aircraft/a350/spec.js';
 import { worldLeg } from './leg.js';
 
+export function nearestPavement(fields) {
+  // 'nearby' is already in distance order. Ignore heliports, unreliable
+  // geometry and narrow strips until a compatible destination is found.
+  for (const field of fields) {
+    const { strip } = chooseStrip(field,spec);
+    if (strip) return { field, strip };
+  }
+  return null;
+}
 const key = 'irtifa.world.service.1';
 const valid = id => typeof id==='string' && /^[A-Z0-9-]{2,16}$/.test(id);
 export function serviceSave(storage=()=>localStorage) {

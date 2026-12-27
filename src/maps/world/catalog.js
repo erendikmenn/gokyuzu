@@ -4,6 +4,10 @@ import { validPoint } from '../world-airports/geo.js';
 import { cellAt } from './cells.js';
 
 const local = createWorldAirports();
+export async function nearbyFields(point,radiusKm=125) {
+  return local.nearby({lat:point.lat,lon:point.lon,radiusKm,limit:750});
+}
+export const airportById = id => local.get(id);
 const coords = ({ lat, lon }) => ({ lat, lon });
 const code = (s, n) => s == null || (typeof s === 'string' && s.length === n && /^[A-Z]+$/.test(s));
 
