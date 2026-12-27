@@ -29,7 +29,8 @@ try {
       <link rel="icon" href="data:,"><script type="importmap">{"imports":{
         "three":"/node_modules/three/build/three.module.js",
         "three/addons/":"/node_modules/three/examples/jsm/"}}</script>` });
-    if (/^\/(src|node_modules\/three)\/[\w./-]+\.js$/.test(pathname))
+    if (['/data/world/airfield-plans.js','/data/world/airfield-gates.js'].includes(pathname) ||
+        /^\/(src|node_modules\/three)\/[\w./-]+\.js$/.test(pathname))
       return route.fulfill({ path: '.' + pathname, contentType: 'text/javascript' });
     if (/^\/(earth\.webp|relief\.gz|stone\/\w+\.jpg|v1\/(dem|\d+)\/\d+\/\d+\.(webp|gz))$/.test(pathname)) {
       const path = pathname.replace(/^\/v1\/(\w+)\/(\d+)\/(\d+)/, '/v1/$1-$2-$3');
