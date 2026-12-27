@@ -123,6 +123,7 @@ export function pilotSeat(scene, renderer) {
     if (backlight) backlight.emissiveIntensity = night ? 1 : 0;
     draw(point, object.quaternion, dt, refresh, trip);
     refresh = false;
+    return deck;
   }
 
   function dispose() {

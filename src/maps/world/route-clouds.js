@@ -384,7 +384,7 @@ export function createRouteClouds(renderer, scene, rayBudget=MAX_RAYS) {
     if (on) rain ??= createRouteRain(scene,uniforms,BASE,PERIOD,size);
     else rain?.hide();
   }
-  function update(point, dt, camera, elevation=0) {
+  function update(point, dt, camera, elevation=0, cockpit) {
     mesh.visible = false;
     rain?.hide();
     if (disposed) return;
@@ -411,7 +411,7 @@ export function createRouteClouds(renderer, scene, rayBudget=MAX_RAYS) {
     const fade = uniforms.uFade;
     fade.value = Math.min(cover,dt > 0 ? fade.value + dt*2 : fade.value || cover);
     renderer.getDrawingBufferSize(size);
-    if (raining) rain.update(point,dt,camera,elevation);
+    if (raining) rain.update(point,dt,camera,elevation,cockpit);
     if (!seeDeck) return;
     const scale = Math.min(1,Math.sqrt(rayBudget/(size.x*size.y)));
     const height = Math.max(1,Math.floor(size.y*scale));

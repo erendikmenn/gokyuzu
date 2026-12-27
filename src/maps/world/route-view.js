@@ -258,7 +258,7 @@ export async function routeView(canvas, signal) {
     target.add(rig.object.position);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    seat.update(rig,camera,point,dt,perspective==='pilot',trip,night);
+    const cockpit = seat.update(rig,camera,point,dt,perspective==='pilot',trip,night);
     floor.update(point,dt,field);
     const height=Math.max(point.altitudeM,floor.stats.meanHeight||0);
     const wet=rain ? 1.-THREE.MathUtils.smoothstep(height,2700,4700) : 0;
@@ -266,7 +266,7 @@ export async function routeView(canvas, signal) {
     floor.setRain(overcast);
     sun.intensity=night ? .52-.32*overcast : 2.58-2.02*overcast;
     scene.environmentIntensity=night ? .063 : .65-.31*overcast;
-    clouds?.update(point,dt,camera,floor.stats.meanHeight);
+    clouds?.update(point,dt,camera,floor.stats.meanHeight,cockpit);
     renderer.render(scene,camera);
   }
   return { draw, resize, dispose, supported, setClouds, setRain, setNight, setLandscape, setPerspective, get stats(){return floor.stats;} };
