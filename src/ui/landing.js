@@ -381,6 +381,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     /** Free-flight challenges share the ending instead of opening a second result above it. */
     onEnd(cb) { onEnd = cb; if (actions) cb(true); },
     get ending() { return !!actions; },
+    get awaitingResult() { return !!pending; },   // includes the bounce window before rollout
     get rolling() { return !!pending?.final; },
     /** Final mission objective or challenge. A takeoff, crash or reset discards the callback with the rollout. */
     afterRollout(cb) { if (pending?.final) pending.afterRollout = cb; else cb(); },

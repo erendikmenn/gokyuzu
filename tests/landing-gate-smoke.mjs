@@ -44,8 +44,13 @@ try {
   const card = page.getByRole('dialog', { name: 'Uçuş tamamlandı' });
   const apron = page.locator('.gk-apron article');
   const resets = await land();
+  // The shortcut must not reserve a stand behind the result and steal the button's request.
+  await page.keyboard.press('F8');
+  assert.ok(await page.locator('.gk-apron').isHidden());
+  assert.ok(!await page.evaluate(() => !!__game.groundOps.active));
   await card.getByRole('button', { name: 'Kapıya ilerle' }).click({ timeout: 4000 });
   await apron.waitFor({ timeout: 4000 });
+  assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
   assert.match(await apron.innerText(), /KSFO · (KAPI|PARK) /);
   assert.deepEqual(await page.evaluate(() => {
     const { view, landing, groundOps, paused } = __game;

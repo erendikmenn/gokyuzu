@@ -125,6 +125,7 @@ function finish() {
 }
 contact();
 landing.update(1, f);
+assert.ok(landing.awaitingResult && !landing.rolling);
 f.onGround = false;
 landing.update(0.5, f);
 contact(-2);
@@ -135,7 +136,7 @@ assert.equal(scores, 2);
 assert.equal(landing.last.bounces, 1);
 assert.equal(landing.last.fpm, 394);
 landing.update(20, f);
-assert.ok(!landing.debug().visible && landing.rolling);
+assert.ok(!landing.debug().visible && landing.rolling && landing.awaitingResult);
 f.onGround = false; landing.update(0.1, f); f.onGround = true;
 assert.ok(landing.rolling && scores === 2, 'brief wheel unload during braking preserves the rated rollout');
 f.groundSpeed = 2; landing.update(0.8, f);
@@ -143,7 +144,7 @@ f.groundSpeed = 20; landing.update(1, f);
 f.groundSpeed = 2; landing.update(0.8, f);
 assert.ok(!landing.ending);
 stop();
-assert.ok(landing.ending);
+assert.ok(landing.ending && !landing.awaitingResult);
 button('Kapıya ilerle').click();
 assert.ok(!landing.ending && messages.length === 1 && /Taksi/.test(messages[0]));
 finish();

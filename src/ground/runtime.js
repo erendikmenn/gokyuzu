@@ -37,7 +37,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap.isOpen ||
-    state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
+    state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
   function finish(show = true) {
     if (trip) {
@@ -82,6 +82,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
   function call(start) {
     if (busy()) return;
+    if (state.landing?.awaitingResult) return tell('Yer hizmetleri için iniş sonucunu bekle.');
     const apt = nearby(world, f);
     if (!request(apt?.meta.icao, f.spec.id, start)) tell('Uygun ve boş park yeri bulunamadı.');
   }
