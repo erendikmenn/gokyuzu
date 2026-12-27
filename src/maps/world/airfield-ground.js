@@ -1,3 +1,4 @@
+import { localFrame } from './geo.js';
 import { paintMap, randomFor } from './airfield-material.js';
 
 // Decorative only. Positive X is the apron side, positive Y is station in
@@ -7,7 +8,14 @@ export function layoutFor(strip) {
   const random = randomFor(strip, 'layout');
   const small = field?.type === 'small_airport' || width < 32 || length < 1800;
   const large = !small && (field?.type === 'large_airport' || length > 3200);
-  const side = random() > .5 ? 1 : -1;
+  // At a perimeter runway, favour the airport interior over e.g. a coast.
+  // Centreline or missing reference points give no preference.
+  let side = random() > .5 ? 1 : -1;
+  if (strip.origin && Number.isFinite(field?.lat) && Number.isFinite(field?.lon)) {
+    const { x, z } = localFrame(strip.origin).toLocal(field);
+    const offset = x * Math.cos(strip.heading) + z * Math.sin(strip.heading);
+    if (Math.abs(offset) > margin) side = Math.sign(offset);
+  }
   const edge = width / 2, taxi = edge + margin * (small ? .42 : .51);
   const span = small ? 15 : width >= 55 ? 23 : 20;
   const stands = small ? 3 : large ? 8 : 5, spacing = small ? 29 : 44;
@@ -150,6 +158,28 @@ export function groundMap(strip, plan) {
       c.fillStyle = '#2425258a';
       c.fillRect(sign * (edge + .5), 0, sign * .28, length);
       for (let y = 0; y < length; y += 12) c.fillRect(sign * edge, y, sign * 6, .28);
+    }
+    // Graded approach-light pads and the narrow maintenance tracks beside them.
+    for (const dir of [1, -1]) {
+      c.save();
+      c.translate(0, dir === 1 ? 0 : length);
+      c.scale(1, -dir);
+      for (const x of [-5.5, -3.9]) {
+        c.fillStyle = '#604f384e';
+        c.fillRect(x, 63, .73, extension - 63);
+      }
+      for (let y = 90; y <= Math.min(extension, 270); y += 30) {
+        const half = y === 150 ? 11.5 : 3.2;
+        c.fillStyle = '#4c473da3';
+        c.fillRect(-half, y - 1.6, 2 * half, 3.2);
+        c.fillStyle = '#a8a194';
+        c.fillRect(-half + .2, y - 1.3, 2 * half - .4, 2.45);
+        c.fillStyle = '#403f39';
+        for (let x = y === 150 ? -5 : -1; x <= (y === 150 ? 5 : 1); x++) {
+          c.fillRect(2.1 * x - .36, y - .55, .72, 1.1);
+        }
+      }
+      c.restore();
     }
     blastPads(c, strip);
     taxiPaths(c, plan, span + 6, '#8b8267');

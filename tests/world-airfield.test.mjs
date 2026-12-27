@@ -64,3 +64,9 @@ for (const sample of [...samples, strip('large_airport', 75, 8000)]) {
   assert.ok(taxi > 0);
 }
 console.log('PASS  bidirectional thresholds, approach bars and bounded taxi lights');
+
+const coastal = { ...large, origin: { lat: 0, lon: 179.999 }, heading: 0,
+  field: { ...large.field, lat: .01, lon: -179.995 } };
+assert.equal(layoutFor(coastal).side, 1);
+assert.equal(layoutFor({ ...coastal, heading: Math.PI }).side, -1);
+console.log('PASS  airport-side placement follows heading across the date line');
