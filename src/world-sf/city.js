@@ -92,7 +92,9 @@ function inLmZones(zones, x, z) {
 
 export async function createCity(ctx, options = {}) {
   const opt = { ...DEFAULTS, ...options };
-  const q0 = ctx.quality;
+  const atlas = ctx.map?.id === 'tr' && typeof location !== 'undefined' && new URLSearchParams(location.search).get('cityExp') === 'atlas'
+    ? (await import('./city-atlas.js')).atlasPolicy(opt) : null;
+  const q0 = atlas ? atlas(ctx.quality) : ctx.quality;
   if (q0) {   // CONTRACTS-SF §8: pick the LOD scale before the first request so low never loads tiles it won't show
     if (q0.cityLodScale != null && options.lodScale == null) opt.lodScale = q0.cityLodScale;
     if (q0.cityShadows != null) opt.shadows = !!q0.cityShadows;
@@ -900,6 +902,7 @@ export async function createCity(ctx, options = {}) {
     /** CONTRACTS-SF §8 (live): cityLodScale, cityShadows, treeDensity, treeDistance, anisotropy. */
     setQuality(q) {
       if (!q) return;
+      if (atlas) q = atlas(q);
       lastQuality = q;
       if (q.cityLodScale != null) this.setLodScale(q.cityLodScale);
       if (q.cityUnloadAfter != null) opt.unloadAfter = q.cityUnloadAfter;   // robustness (GPU budget)
