@@ -1,3 +1,4 @@
+import { roofSurvey } from './roof-survey.js';
 import { buildingKit } from './building-kit.js';
 import * as T from 'three';
 
@@ -9,8 +10,9 @@ export function gridRotation(utm, lon, lat) {
   return Math.atan2(N-n,X-x);
 }
 
-export function gameCity(group, utm, getHeight, excluded, night, stats) {
-  const tiles=new Map(),kit=buildingKit(night);
+export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms) {
+  const roof=roofSurvey(utm,uniforms,night);
+  const tiles=new Map(),kit=buildingKit(night,roof);
   const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
   material.onBeforeCompile=s=>{
     s.vertexShader='varying vec2 cityUV;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityUV=uv;');
@@ -23,8 +25,9 @@ export function gameCity(group, utm, getHeight, excluded, night, stats) {
         float windows=pane.x*pane.y*windowMask;
         ${night ? `float lit=step(.76,fract(sin(dot(floor(cityUV),vec2(35.2,74.6)))*871.2));
           diffuseColor.rgb+=windows*lit*vec3(.94,.55,.23);` :
-          'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.064,.10,.14),windows*.78);'}
+          'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.063,.11),windows*.92);'}
       }`);
+    roof?.(s,'cityUV.x<0.');
   };
   material.customProgramCacheKey=()=>night?'world-night':'world-day';
   function remove(slot) {

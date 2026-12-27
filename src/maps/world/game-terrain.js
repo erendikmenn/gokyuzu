@@ -96,7 +96,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const utm = map.utm || map.module.utm;
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
   const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
-  const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats);
+  const city=gameCity(object,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
   uploads.onCity=(t,buildings,airport)=>{
     for(const f of fields) f.install(t,airport);
     city.install(t,buildings);

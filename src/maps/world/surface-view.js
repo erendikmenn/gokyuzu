@@ -1,6 +1,6 @@
 // Shared surface for the route, exercise runway and native game.
 import { createLagoon } from '../../world-sf/lagoon.js';
-import { surveyAt, cityBasis } from './surveys.js';
+import { surveyAt, cityBasis, paris } from './surveys.js';
 import { summitLayer } from './summit-layer.js';
 import { fieldShader } from './field-detail.js';
 import { seaShader } from './day-sea.js';
@@ -129,6 +129,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       uniform float uLagoonBlend;
       // Local affine bases are the geodetic corners of the two original 4096 m surveys.
       vec2 surveyUV(vec2 ll) {
+        if (uLagoonOrigin.x == -5.) return (ll-uCityBasis.xy)*uCityBasis.zw+.5;
         if (uLagoonOrigin.x == -4.) return (ll-uCityBasis.xy)*uCityBasis.zw+.5;
         if (uLagoonOrigin.x == -3.) return (ll-vec2(.099927474,.444008240))/vec2(.052145052,.035983576);
         if (uLagoonOrigin.x == -1.) return (ll-vec2(.602346076,.362980269))/vec2(.045307848,.036039517);
@@ -447,6 +448,11 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
   function update(point,dt,field) {
     inset.update(point,dt);
     const site = uniforms.uLagoonOrigin.value;
+    if (site.x === -5) {
+      const p=origin||point,k=111319.49/paris.span;
+      uniforms.uCityBasis.value.set(paris.lon+180-Math.floor(p.lon+180),90-paris.lat-Math.floor(90-p.lat),
+        Math.cos(paris.lat*Math.PI/180)*k,k);
+    }
     if (site.x === -4) cityBasis(site.y,origin || point,uniforms.uCityBasis.value);
     stream.stats.survey = inset.loaded;
     if (game) mesh.position.set(point.x,0,point.z);

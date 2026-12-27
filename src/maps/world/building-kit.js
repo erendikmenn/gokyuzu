@@ -21,7 +21,7 @@ function template() {
   return {pos:new T.Float32BufferAttribute(pos,3),detail:new T.Float32BufferAttribute(detail,3),index:new T.Uint16BufferAttribute(index,1)};
 }
 
-export function buildingKit(night) {
+export function buildingKit(night,roof) {
   const shape=template(),material=new T.MeshBasicMaterial({side:T.DoubleSide});
   material.customProgramCacheKey=()=>night?'kit-night':'kit-day';
   material.onBeforeCompile=s=>{
@@ -54,7 +54,7 @@ export function buildingKit(night) {
       vec3 top=mix(vec3(.29,.26,.23),vec3(.65,.61,.53),fract(phase*2.7));
       if(kind<1.5)top=mix(vec3(.21,.235,.25),vec3(.52,.205,.106),max(warm,step(.64,phase)));
       if(shed)top=vec3(.58,.61,.64);
-      tint=roof?top*(.91+sun*rise*.072):wall*(.61+sun*.25);
+      tint=roof?top*(.62+sun*rise*.053):wall*(.46+sun*.24)*mix(.52,1.,faceUV.y);
       float units=max(1.,floor((side?dims.y:dims.x)/(glass?2.2:shed?7.:3.2)));
       pane=vec3(faceUV.x*units+floor(phase*23.),p.y/(shed?6.:3.1),roof?-1.:kind);
     `);
@@ -70,6 +70,7 @@ export function buildingKit(night) {
         diffuseColor.rgb=mix(tint,vec3(.055,.093,.14),w*.88);
         if(pane.z>1.5&&pane.z<3.5)diffuseColor.rgb*=1.-.25*mask*smoothstep(.35,.5,edge.y);`}
     `);
+    roof?.(s,'pane.z<0.');
   };
   function attach(parent,rows) {
     const count=rows.length/8;

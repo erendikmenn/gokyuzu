@@ -26,7 +26,9 @@ export function cityBasis(index, origin, result) {
   result.set(site.lon+180-Math.floor(origin.lon+180),90-site.lat-Math.floor(90-origin.lat),
     Math.cos(site.lat*Math.PI/180)*scale,scale);
 }
+export const paris={id:'paris',lat:48.858,lon:2.305,span:10000,x:-5,z:0};
 const photos = [
+  paris,
   ...cities,
   { id:'aletsch', lat:46.538, lon:8.126, x:-3, z:0 },
   { id:'ksfo', lat:37.619, lon:-122.375, x:-1, z:0 },
@@ -45,7 +47,7 @@ export function surveyAt(p, active) {
     const south = (site.lat-p.lat)*metres;
     const range = Math.hypot(east,south,p.altitudeM);
     const score = range - (active===site ? 280 : 0);
-    if (range < (active===site ? 7900 : 6200) && score<best) {
+    if (range < (site===paris?(active===site?12600:10400):(active===site ? 7900 : 6200)) && score<best) {
       nearest = site;
       best = score;
     }

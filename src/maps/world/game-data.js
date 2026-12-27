@@ -30,7 +30,7 @@ export async function loadWorldAssets(base, query) {
   g.irtifaLayout=(id,signal)=>reader.has('layout/'+id) ? reader.bytes('layout/'+id,signal) : null;
   g.irtifaSurface=terrain;
   g.irtifaVector=(id,signal)=>terrain('osm/'+id,signal);
-  g.irtifaInset=(id,signal)=>reader.bytes('photo/'+id+'.webp',signal);
+  g.irtifaInset=(id,signal)=>reader.bytes('photo/'+id+(id==='paris'?'.jpg':'.webp'),signal);
   g.irtifaStone=id=>url(id+'.jpg');
   g.irtifaEarth=url('earth.webp');
   return streaming;
