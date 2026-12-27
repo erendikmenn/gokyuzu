@@ -54,9 +54,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function request(icao, aircraft, start) {
     if (busy() || trip) return false;
     const id = typeof aircraft === 'string' ? aircraft : aircraft?.id;
-    if (!id || (id !== f.spec.id && id !== f.spec.name)) return false;
+    // Both the free-flight id and the landing card's short aircraft name.
+    if (typeof id !== 'string' || typeof icao !== 'string') return false;
+    const names = [f.spec.id, f.spec.name, f.spec.name.replace(/^(Airbus|Boeing) /, '')];
+    if (!names.some((name) => name.toLowerCase() === id.toLowerCase())) return false;
     const apt = nearby(world, f);
-    if (!apt || apt.meta.icao !== icao || !apt.ground || f.engines.some((e) => e.fire || e.failed)) return false;
+    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground || f.engines.some((e) => e.fire || e.failed)) return false;
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
@@ -69,7 +72,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       input.setThrottle(0);
     }
     allocator = stands; field = apt;
-    destination = nextRunway(world, f, icao);
+    destination = nextRunway(world, f, apt.meta.icao);
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, manifest });
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
