@@ -1,0 +1,163 @@
+// A local, opt-in free-flight checkpoint. Separate from the tab's short-lived GPU recovery.
+// Save plain SI values, never sim handles, computed runway geometry, input bindings or a running clock.
+import { AIRCRAFT } from '../aircraft/registry.js';
+import { MAPS, isMapId } from '../maps/index.js';
+import { localToLonLat, REGION } from '../geo.js';
+import { findRunwayEnd } from '../nav/route.js';
+import { CLOUD_KINDS } from './weather.js';
+import { busy } from './long-haul.js';
+
+const range = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+const flag = (v) => typeof v === 'boolean';
+const index = (v, max) => Number.isInteger(v) && range(v, 0, max);
+const point = (p) => p && range(p.x, -3e6, 3e6) && range(p.z, -3e6, 3e6);
+const optional = (v, max) => v === null || range(v, 0, max);
+const id = (v) => typeof v === 'string' && /^[a-z0-9_-]{1,80}$/i.test(v) && !Object.hasOwn(Object.prototype, v);
+const speed = (p) => optional(p.spd, 900) && optional(p.mach, 4) && (p.spd === null || p.mach === null);
+
+function validRoute(r) {
+  return r && Array.isArray(r.user) && r.user.length <= 256 &&
+    r.user.every((p) => point(p) && optional(p.alt, 30000) && speed(p)) &&
+    optional(r.alt, 30000) && speed(r) && (r.origin === null || point(r.origin)) &&
+    (r.approach === null || (typeof r.approach === 'string' && /^[A-Z0-9 -]{2,32}$/.test(r.approach))) &&
+    index(r.active, r.user.length + (r.approach ? 8 : 0)) && flag(r.finished);
+}
+
+function validWeather(w) {
+  if (w === null) return true;
+  if (!w || !range(w.windFromDeg, -360, 360) || !range(w.windKt, 0, 250) || !range(w.gustKt, 0, 300) ||
+      !range(w.turbulence, 0, 1) || !range(w.oatDevC, -40, 40) || !index(w.seed, 0xffffffff)) return false;
+  const c = w.clouds;
+  return c === undefined || (c && CLOUD_KINDS.includes(c.kind) && Number.isInteger(c.seed) && (c.seed | 0) === c.seed &&
+    range(c.share, 0, 1) && Array.isArray(c.keepClear) && c.keepClear.length <= 1000 &&
+    c.keepClear.every((p) => point(p) && range(p.r, 0, 1e6) && range(p.y, -500, 1e4)));
+}
+
+function validFailure(entry) {
+  if (!Array.isArray(entry) || entry.length !== 2) return false;
+  const [kind, o] = entry;
+  if (!o || (o.random !== undefined && !flag(o.random)) ||
+      !Object.keys(o).every((k) => ['random', 'index', 'cause', 'restartable', 'delay', 'systems', 'which', 'alternate'].includes(k))) return false;
+  switch (kind) {
+    case 'engine': case 'engineAll':
+      return (kind === 'engineAll' || index(o.index, 1)) && flag(o.restartable) && id(o.cause);
+    case 'fire': return index(o.index, 1) && range(o.delay, 0, 3600);
+    case 'hydraulic': return typeof o.systems === 'string' && /^[ABGY](\+[ABGY]){0,2}$/.test(o.systems);
+    case 'gear': return ['all', 'left', 'right', 'nose'].includes(o.which) && flag(o.alternate);
+    default: return false;
+  }
+}
+
+export function validCheckpoint(s) {
+  if (!s || s.v !== 1 || s.status !== 'airborne' || s.crashed || s.ended || s.onGround || s.ditched ||
+      !Number.isSafeInteger(s.t) || s.t <= 0 || !isMapId(s.map) || !id(s.spawn) ||
+      !AIRCRAFT.some((a) => a.id === s.aircraft && a.category !== 'helicopter') ||
+      !(s.livery === '' || id(s.livery)) || !flag(s.night) || !flag(s.fuelUnlimited) ||
+      !point(s) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
+      !range(s.speed, 30, 1100) || !range(s.heading, 0, 360) || !range(s.roll, -45, 45) ||
+      !range(s.throttle, 0, 1) || !range(s.lever, 0, 1) || !range(s.mass, 1000, 200000) || !range(s.fuel, 0, s.mass)) return false;
+  const m = s.motion, a = s.ap;
+  if (!Array.isArray(m) || m.length !== 10 || !m.every(Number.isFinite) ||
+      Math.abs(Math.hypot(...m.slice(0, 4)) - 1) > 1e-6 || Math.hypot(...m.slice(7)) > 2 ||
+      Math.abs(m[5]) > 60 || !range(Math.hypot(...m.slice(4, 7)), 20, 1200)) return false;
+  return !!(validRoute(s.route) && (a === null || (a && flag(a.lnav) && range(a.altitude, 0, 30000) &&
+    range(a.heading, 0, 360) && range(a.speed, 20, 1100) && (!a.lnav || (!s.route.finished && s.route.active < s.route.user.length)))) &&
+    validWeather(s.weather) && Array.isArray(s.failures) && s.failures.length <= 5 && s.failures.every(validFailure) &&
+    new Set(s.failures.map(([kind]) => kind)).size === s.failures.length);
+}
+
+// Map loaded, before focusing the world: verify that the local and geographic positions still agree.
+// Use the map's own inverse, including Türkiye's extended UTM frame.
+export function onMap(s, map) {
+  if (s.map !== map.id) return false;
+  const region = map.region, b = region?.local || REGION.bounds;
+  if (!range(s.x, b.minX, b.maxX) || !range(s.z, b.minZ, b.maxZ)) return false;
+  const geo = map.module ? map.module.utm.inv(s.x + region.originUTM[0], region.originUTM[1] - s.z) : localToLonLat(s.x, s.z);
+  return Math.abs(s.lat - geo.lat) < 1e-6 && Math.abs(s.lon - geo.lon) < 1e-6;
+}
+
+export function checkpoint(state) {
+  const f = state.view, a = f.autopilot, r = state.navRoute;
+  // The saved configuration is clean flight. Never approximate an approach, rollout or assisted landing by HDG hold.
+  if (busy(state) || state.ended || state.crashTimer || f.crashed || f.ditched || f.onGround || f.agl < 500 ||
+      f.gearHandleDown || f.gear > 0.01 || f.flapsIndex || f.assist?.app || f.stalled ||
+      (a.on && (!a.athr || !/^(HDG|NAV) (ALT|CLB|DES)$/.test(a.mode) || (a.lnav && r.onApproach)))) return null;
+  const { x, y, z } = f.position;
+  const s = {
+    v: 1, status: 'airborne', t: Date.now(), aircraft: state.def.id, map: state.choice.map, spawn: state.choice.spawnId,
+    livery: state.livery?.spec?.id || '', night: !!state.night, fuelUnlimited: !!state.fuelUnlimited,
+    x, y, z, ...localToLonLat(x, z), heading: f.heading, roll: f.roll, speed: f.airspeed,
+    motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],
+    fuel: f.fuel, mass: f.mass, throttle: f.throttle, lever: state.input.state.throttle,
+    weather: state.simHost.model.weatherConfig || null, failures: [...f.failures.active],
+    ap: a.on ? { lnav: !!a.lnav, altitude: a.altitude, heading: a.heading, speed: a.speed } : null,
+    route: {
+      user: r.user.map(({ x, z, alt, spd, mach }) => ({ x, z, alt, spd, mach })),
+      alt: r.defaultAlt, spd: r.defaultSpd, mach: r.defaultMach, approach: r.approach?.name || null,
+      active: r.active, finished: r.finished, origin: r.fromOrigin ? { ...r.origin } : null,
+    },
+  };
+  return validCheckpoint(s) && onMap(s, MAPS[s.map]) ? s : null;
+}
+
+function restoreRoute(route, r, world, category) {
+  route.setDefaultAlt(r.alt);
+  route.setDefaultSpeed({ ias: r.spd, mach: r.mach });
+  for (const p of r.user) {
+    const w = route.add(p.x, p.z, { alt: p.alt });
+    route.setSpeed(w.id, { ias: p.spd, mach: p.mach });
+  }
+  if (r.approach) {
+    const rw = findRunwayEnd(world.runways, r.approach);
+    if (!rw || !route.setApproach(rw, category, {
+      groundAt: (x, z) => world.getGroundHeight(x, z), bounds: world.region?.local,
+      obstacleAt: world.getObstacleHeight && ((x, z) => world.getObstacleHeight(x, z)),
+    })) throw new Error('runway');
+  }
+  if (r.active > route.length || (route.length && (r.active === route.length) !== r.finished)) throw new Error('route');
+  for (let i = 0; i < r.active; i++) route.sequence();
+  if (r.origin) { route.origin.x = r.origin.x; route.origin.z = r.origin.z; }
+}
+
+/** Called only while paused, before the first playable frame. A failed application rolls back to the
+ *  ordinary fresh spawn with no leftover failures, route, weather change or autopilot command. */
+export function restoreCheckpoint(state, s, reset) {
+  const { world, view: f, navRoute: route, def, input } = state;
+  const m = def.spec.mass, host = state.simHost;
+  if (!state.paused || host.kind !== 'thread' || !validCheckpoint(s) || !onMap(s, MAPS[s.map]) || def.id !== s.aircraft ||
+      state.choice.map !== s.map || state.mission || state.duel || s.fuel > m.fuelCapacity ||
+      s.mass < m.empty + s.fuel || s.mass > m.mtow || !(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
+      (world.terrain?.levelAt && !(world.terrain.levelAt(s.x, s.z) >= 0))) return false;
+  const oldWeather = host.model.weatherConfig || null;
+  try {
+    route.clear();
+    f.setWeather(s.weather);
+    f.reset({ x: s.x, z: s.z, altitude: s.y, heading: s.heading * Math.PI / 180, speed: s.speed }, world,
+      { fuel: s.fuel, mass: s.mass, throttle: s.throttle, verticalSpeed: s.motion[5], bank: s.roll, approach: false, motion: s.motion });
+    if (f.crashed || f.onGround || !(f.agl >= 450 && Math.abs(f.airspeed - s.speed) <= 40 &&
+        Math.abs(f.roll - s.roll) < 1 && Math.abs(f.pitch) < 35 && Math.abs(f.sideslip) < 25 && Math.abs(f.aoa) < 30)) throw new Error('motion');
+    for (const [kind, opts] of s.failures) if (!f.failures.inject(kind, opts)) throw new Error('failure');
+    // HDG must engage before attaching a route or the model selects NAV.
+    if (s.ap && !s.ap.lnav) f.command('autopilot');
+    restoreRoute(route, s.route, world, def.spec.category);
+    f.setRoute(route);
+    if (s.ap) {
+      if (s.ap.lnav && !f.engageNav()) throw new Error('nav');
+      if (!f.autopilot.on || f.autopilot.lnav !== s.ap.lnav) throw new Error('autopilot');
+      if (s.ap.lnav && s.route.origin) {   // engageNav normally starts the leg at the present position
+        route.origin.x = s.route.origin.x; route.origin.z = s.route.origin.z;
+        f.setRoute(route);
+      }
+      f.setAutopilotTargets({ altitude: s.ap.altitude, heading: s.ap.heading, speed: s.ap.speed });
+    }
+    f.clearPendingThrottle();
+    input.setThrottle(s.lever);
+    state.longHaulUsed = true;
+    return true;
+  } catch {
+    route.clear(); route.setDefaultAlt(null); route.setDefaultSpeed();
+    f.setWeather(oldWeather);
+    reset();
+    return false;
+  }
+}
