@@ -274,14 +274,44 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           #include <colorspace_fragment>
           return;
         }
-        if (uLandscape>.5 && near<.999) {
-          vec4 mapped = vectorDetail(uv,dist);
-          // Match local exposure across the edge of a high-resolution supplement.
-          float lum=max(.05,dot(rgb,vec3(.22,.71,.07)));
-          vec3 roofs=mapped.rgb*clamp(.65+.68*lum,.62,1.);
-          vec3 distant=mix(rgb,vec3(lum)*vec3(1.02,.99,.92),.18);
-          rgb=mix(rgb,distant,.55*(1.-near));
-          rgb=mix(rgb,roofs,mapped.a*(1.-near)*.90*(1.-smoothstep(1050.,3400.,dist)*.71));
+        if (uLandscape>.5) {
+          // A daytime tile may contain the full albedo of a roof or road.
+          // Preserve contrast beyond the nose. A second range falloff here
+          // previously exposed blurry 10 m imagery in the middle of a city.
+          vec4 mapped=vectorDetail(uv,dist);
+          float lum=dot(rgb,vec3(.22,.71,.07));
+          float blend=mapped.a*(1.-near);
+          vec3 roofs=mapped.rgb*clamp(.86+.59*lum,.82,1.14);
+          rgb=mix(rgb,roofs,blend*.97);
+          #ifdef ROUTE_RELIEF
+            // The camera moves with the aircraft. Local geographic UVs, not
+            // screen space, keep wavelets and cloud shade fixed to the ground.
+            float surfaceLight=1.-smoothstep(7800.,22000.,dist);
+            vec2 swash=mat2(74.,-98.,102.,71.)*uv;
+            float shimmer=textureGrad(uStone,swash,dFdx(swash),dFdy(swash)).g;
+            float ocean=smoothstep(.007,.046,rgb.b-1.36*rgb.r)*
+              (1.-smoothstep(.038,.099,rgb.r))*(1.-smoothstep(16.,145.,vWorld.y));
+            vec3 sight=normalize(vWorld-cameraPosition);
+            float rim=pow(1.-clamp(-sight.y,0.,1.),4.);
+            vec3 sea=max(vec3(.001,.012,.029),rgb*vec3(.43,.94,1.06)-vec3(.003,.004,.004));
+            float glimmer=pow(max(dot(sight,normalize(vec3(-.83,-.47,.32))),0.),32.);
+            sea*=1.+(.53*(shimmer-.46))*uRockFade*surfaceLight;
+            sea+=vec3(.28,.41,.54)*rim*.40+vec3(.78,.70,.55)*glimmer*(.016+.32*shimmer*shimmer);
+            float shade=1.;
+            if (uHighClouds>.1) {
+              float cloud=vapor(uv*49.)*.69+vapor(uv*133.)*.31;
+              shade=1.-.29*smoothstep(.50,.77,cloud)*(1.-uShowers);
+            }
+            // Compensate for the blue cast and dull whites in the global
+            // satellite composite without tinting the high-altitude snow.
+            float lowland=1.-smoothstep(1400.,2800.,vWorld.y);
+            float L=dot(rgb,vec3(.23,.68,.09));
+            vec3 daylight=max(vec3(.002),rgb*vec3(1.24,1.135,.992)-vec3(.004,.003,.005));
+            daylight+=.13*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
+            daylight*=mix(.93,1.10,smoothstep(.035,.29,L));
+            rgb=mix(rgb,max(vec3(.002),daylight),lowland*(1.-.64*near));
+            rgb=mix(rgb,sea,ocean)*shade;
+          #endif
         }
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(2400.,96000.,dist);

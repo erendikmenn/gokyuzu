@@ -133,7 +133,7 @@ float coverOpacity(vec2 index) {
   return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
 }
 vec4 vectorDetail(vec2 uv,float dist) {
-  if (dist>=5300. || uGeoBasis.x<.087) return vec4(0.);
+  if (dist>=6800. || uGeoBasis.x<.087) return vec4(0.);
   vec2 d=uv-uGeoLocal;
   float rad=d.y*.01745329252;
   float t=uGeoBasis.y/uGeoBasis.x;
@@ -150,9 +150,14 @@ vec4 vectorDetail(vec2 uv,float dist) {
   if (inward.x<.43) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.43,inward.x));
   if (inward.y<.43) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.43,inward.y));
   vec4 layer=textureLod(uCoverMap,vec3(pos,float(k)),0.);
+  // Keep the forward neighbourhood readable through the middle distance.
+  // Incoming rows already have neighbour feathering. Only fade in the
+  // outer part of the window, with no second distance cut in the land shader.
   vec2 edge=abs(rel-uCoverAnchor.zw);
-  float fade=1.-smoothstep(.5*s-.81,.5*s-.36,max(edge.x,edge.y));
-  layer.a*=opacity*fade*(1.-smoothstep(2700.,5200.,dist));
+  float radius=length(edge);
+  float outer=.5*s-.42;
+  float fade=1.-smoothstep(outer-.61,outer+.08,radius);
+  layer.a*=opacity*fade*(1.-smoothstep(3300.,6600.,dist));
   return layer;
 }
 `;
