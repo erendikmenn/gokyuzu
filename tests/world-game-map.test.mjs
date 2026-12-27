@@ -51,6 +51,17 @@ assert.equal(maps.pickMap(new URLSearchParams('from=XY-1')), 'world');
 assert.equal(maps.pickMap(new URLSearchParams()), 'sf'); // keep the established first visit
 assert.equal(maps.pickMap(new URLSearchParams('aircraft=f16')), 'sf');
 
+// Distant local north is not the route grid's north. Confirm a projected
+// true-north vector at the destination, independently of the aircraft model.
+const across = worldAnchor(hub, { ...hub, id: 'KSFO', icao: 'KSFO', lat: 37.61, lon: -122.37,
+  runways: [{ ...strip, a: { lat: 37.595, lon: -122.37 }, b: { lat: 37.625, lon: -122.37 } }] });
+const [sx, sy] = across.utm.fwd(-122.37, 37.61);
+const [nx, ny] = across.utm.fwd(-122.37, 37.61001);
+const off = across.runways.headingOffset(sx, -sy);
+assert.ok(Math.abs(off) > 90);
+close(Math.atan2(nx-sx,ny-sy) * 180/Math.PI + off, 0, .001);
+close(off + across.runways.variationAt(sx, -sy), 0);
+assert.deepEqual(structuredClone(across.runways), across.runways);
 const anchor = worldAnchor(hub);
 assert.deepEqual(anchor.field.runways, [strip, hub.runways[0]]);
 assert.equal(hub.runways.length, 4);

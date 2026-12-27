@@ -989,8 +989,9 @@ export function createHUD(container) {
     stroke(ctx, 2, C.fg);
   }
 
+  let headingOffset = 0;
   function drawHeadingTape(f, apt) {
-    const hdg = att.hdg;
+    const hdg = wrap360(att.hdg + headingOffset);
     const { y0, h } = HDG, w = hdgW;
     const ppd = 3.4;
     const x0 = -w / 2, yb = y0 + h;
@@ -1016,7 +1017,7 @@ export function createHUD(container) {
     const lim = w / 2 - 8;
     // nearest-airport bearing bug
     if (apt) {
-      const rel = wrap180(apt.brg - hdg);
+      const rel = wrap180(apt.brg - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
       if (Math.abs(rel * ppd) <= lim) { ctx.moveTo(bx, yb + 2); ctx.lineTo(bx - 6, yb + 10); ctx.lineTo(bx + 6, yb + 10); ctx.closePath(); }
@@ -1028,14 +1029,14 @@ export function createHUD(container) {
     // navigation hook: bearing to the active route waypoint (magenta diamond)
     const nv = f.nav;
     if (nv && nv.valid) {
-      const bx = clamp(wrap180(nv.brg - hdg) * ppd, -lim, lim);
+      const bx = clamp(wrap180(nv.brg - att.hdg) * ppd, -lim, lim);
       ctx.beginPath(); ctx.moveTo(bx, yb + 1); ctx.lineTo(bx + 5.5, yb + 7.5); ctx.lineTo(bx, yb + 14); ctx.lineTo(bx - 5.5, yb + 7.5); ctx.closePath();
       fill(ctx, C.magenta);
     }
     // AP heading bug
     const ap = f.autopilot;
     if (ap && ap.on && Number.isFinite(ap.heading)) {
-      const rel = wrap180(ap.heading - hdg);
+      const rel = wrap180(ap.heading - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
       ctx.moveTo(bx - 8, yb + 1); ctx.lineTo(bx - 8, yb + 7); ctx.lineTo(bx - 3, yb + 7); ctx.lineTo(bx, yb + 3);
@@ -1316,8 +1317,8 @@ export function createHUD(container) {
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {
-      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${String(Math.round(aptCache.brg) % 360).padStart(3, '0')}°`;
-      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${String(Math.round(aptCache.brg) % 360).padStart(3, '0')}°`); }
+      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${String(Math.round(wrap360(aptCache.brg + headingOffset)) % 360).padStart(3, '0')}°`;
+      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${String(Math.round(wrap360(aptCache.brg + headingOffset)) % 360).padStart(3, '0')}°`); }
     }
     setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
   }
@@ -1352,7 +1353,7 @@ export function createHUD(container) {
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
-    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(n.brg) % 360).padStart(3, '0')}°${spd ? ` · ${spd}` : ''}`;
+    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(wrap360(n.brg + headingOffset)) % 360).padStart(3, '0')}°${spd ? ` · ${spd}` : ''}`;
   }
   function updateFMA(f) {
     const ap = f.autopilot;
@@ -1414,7 +1415,7 @@ export function createHUD(container) {
     if (nc) {                                            // navigation hook
       const n = f.nav, on = !!(n && n.valid);
       setCls(nc.c, 'gkh-hide', !on);
-      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(n.brg) % 360).padStart(3, '0')}°`); }
+      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(wrap360(n.brg + headingOffset)) % 360).padStart(3, '0')}°`); }
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
     set('ias', String(Math.round(kt)));
@@ -1656,6 +1657,7 @@ export function createHUD(container) {
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
       if (!def && f.spec) hud.setAircraft({ spec: f.spec, name: f.spec.name, id: f.spec.id });
       attitude(f, att);
+      headingOffset = infoArg.world?.runways?.headingOffset?.(f.position.x, f.position.z) || 0;
       const iasMs = Number.isFinite(f.ias) ? f.ias : num(f.airspeed);
       const kt = Math.max(0, iasMs * KT);
       const ft = num(f.altitude) * FT;

@@ -118,6 +118,7 @@ export function readFlight(S, f, world, dt) {
   const rwys = world && world.runways;
   S.decl = rwys && rwys.variationAt ? rwys.variationAt(S.x, S.z) : num(rwys && rwys.magneticDeclination, 12.9);   // (a map as large as a country: by place)
   S.hdg = wrap360(num(f.heading));
+  S.geographicHdg = rwys?.headingOffset ? wrap360(S.hdg - S.decl) : S.hdg;
   S.hdgMag = wrap360(S.hdg - S.decl);
   S.pitch = num(f.pitch); S.roll = num(f.roll); S.aoa = num(f.aoa);
   S.beta = clamp(num(f.sideslip), -30, 30);

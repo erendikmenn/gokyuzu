@@ -282,7 +282,7 @@ function chart(g, s, rw) {
   const side = offset ? (dx > 0 ? 'R ' : 'L ') : '';
   label(g, side + (offset < 10000 ? offset + ' M' : (offset / 1000).toFixed(1) + ' KM'), 1153, 374, 31, green, 'right');
   rule(g, 790, 406, 1158, 406);
-  label(g, 'HDG ' + pad(s.hdg, 3) + '°', 974, 462, 32, green);
+  label(g, 'HDG ' + pad(Math.round(s.geographicHdg ?? s.hdg) % 360, 3) + '°', 974, 462, 32, green);
   label(g, 'TRK ' + pad(s.track, 3) + '°', 974, 516, 32, green);
   label(g, 'GS ' + Math.round(s.gs) + ' KT', 974, 570, 32, green);
   label(g, 'VECTOR   30 S', 974, 631, 24, magenta);

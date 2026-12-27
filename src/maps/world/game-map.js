@@ -134,6 +134,17 @@ export function worldAnchor(record,arrival=null) {
   const {field,airport}=airportRecord(record,utm);
   airport.center={x:0,z:0};
   const fields=[field], runways={ magneticDeclination: 0, airports:[airport] };
+  // Keep forces, AP and relative bearing bugs in the route grid. Only
+  // convert the geographic heading shown to the player. Non-enumerable
+  // methods never enter a structured clone or a save.
+  const correction=(x,z)=>{
+    const {lon,lat}=utm.inv(x,-z);
+    return gridRotation(utm,lon,lat)/RAD;
+  };
+  Object.defineProperties(runways,{
+    headingOffset:{value:correction},
+    variationAt:{value:(x,z)=>-correction(x,z)},
+  });
   const spawns=starts(field,{airports:[airport]},utm);
   if (arrival) {
     const dest=airportRecord(arrival,utm);
