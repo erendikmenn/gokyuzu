@@ -16,7 +16,11 @@ export function regionalHeights(fetchPage, life) {
     return data;
   }
   return async ({x,y},signal)=>{
-    if (signal.aborted || life.aborted || y<5 || y>=175) return null;
+    // Low zoom bare-earth data can be the bed beneath an ice sheet.
+    // Keep our surface-height overview in Antarctica and around Greenland.
+    // A higher-priority local Copernicus grid still wins in these regions.
+    if (signal.aborted || life.aborted || y<5 || y>=150 ||
+        (y<31 && x>=105 && x<170)) return null;
     const key='relief42/'+Math.floor(x/5)+'-'+Math.floor(y/5);
     let p=pages.get(key);
     if (p) pages.delete(key);

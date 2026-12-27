@@ -17,6 +17,8 @@ assert.equal(a.length,91*91);
 for(let i=0;i<91;i++) assert.equal(a[91*i+90],b[91*i]);
 assert.equal((await cell(4))[90],(await cell(5))[0]);
 assert.equal(await get({x:0,y:3},life.signal),null);
+assert.equal(await get({x:138,y:17},life.signal),null, 'Greenland ice surface');
+assert.equal(await get({x:239,y:169},life.signal),null, 'Antarctic ice surface');
 await cell(12);await cell(16);await cell(20);await cell(0);
 assert.equal(calls.length,6);
 life.abort();
