@@ -1,0 +1,235 @@
+// Static in the flight model's x/z frame. Mesh positions use doubles and
+// vertex buffers stay local even at the far end of an intercontinental leg.
+import * as THREE from 'three';
+import { airfieldPlans } from '../../../data/world/airfield-plans.js';
+import { runwaySurface } from './runway-surface.js';
+import { grainMap } from './airfield-material.js';
+import { fixtureMesh } from './airfield-lights.js';
+
+function inside(x, z, polygon) {
+  let hit = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    if ((a.y > z) !== (b.y > z) && x < a.x + (z - a.y) * (b.x - a.x) / (b.y - a.y)) hit = !hit;
+  }
+  return hit;
+}
+
+function corridor({ ends: [a, b], width }) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
+  return (x, z, buffer) => {
+    const s = (x - a.x) * dx + (z - a.z) * dz;
+    return s > -buffer && s < length + buffer &&
+      Math.abs((x - a.x) * dz - (z - a.z) * dx) < width / 2 + buffer;
+  };
+}
+
+// One mesh for all roofs and walls, two for the ground. Attribute coordinates
+// are in metres: roof sheets, curtain walls, concrete panels and lane markings
+// keep their scale even on a 400 m concourse.
+function batch() {
+  const vertices = [], faces = [], layers = [];
+  function vertex(p, h, u, v, kind) {
+    vertices.push(p.x, h, p.y);
+    layers.push(u, v, kind);
+    return vertices.length / 3 - 1;
+  }
+  function polygon(rings, height) {
+    const [outer, ...holes] = rings;
+    const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
+    const start = vertices.length / 3;
+    for (const ring of rings) for (const p of ring) vertex(p, height, p.x, p.y, height > 0 ? 2 : 0);
+    for (const [a, b, c] of triangles) faces.push(start + a, start + c, start + b);
+    if (height <= 0) return;
+    for (const ring of rings) {
+      let u = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const k = vertex(a, -.4, u, -.4, 3);
+        vertex(a, height, u, height, 3);
+        u += a.distanceTo(b);
+        vertex(b, -.4, u, -.4, 3);
+        vertex(b, height, u, height, 3);
+        faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+  }
+  function path(points, width) {
+    // Miter shared bends; clamping protects tight switchbacks and reversals.
+    const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
+    let distance = 0;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (i) distance += p.distanceTo(points[i - 1]);
+      if (i + 1 < points.length) next.subVectors(points[i + 1], p).normalize();
+      if (!i) previous.copy(next);
+      offset.addVectors(previous, next).normalize();
+      offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
+      offset.set(-offset.y, offset.x);
+      const k = vertex(p.clone().add(offset), -.035, width, distance, 1);
+      vertex(p.clone().sub(offset), -.035, -width, distance, 1);
+      if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
+      previous.copy(next);
+    }
+  }
+  function mesh(name, order, night) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute('detail', new THREE.Float32BufferAttribute(layers, 3));
+    geometry.setIndex(faces);
+    geometry.computeVertexNormals();
+    const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
+    material.customProgramCacheKey = () => 'world-airport-v1';
+    material.onBeforeCompile = shader => {
+      shader.uniforms.airportNight = { value: night };
+      shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail;');
+      shader.fragmentShader = 'varying vec3 vDetail; uniform float airportNight;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', surfaceShader);
+    };
+    const m = new THREE.Mesh(geometry, material);
+    m.renderOrder = order;
+    m.name = name;
+    m.receiveShadow = true;
+    return m;
+  }
+  return { polygon, path, mesh };
+}
+
+const surfaceShader = `
+  vec2 metres = vDetail.xy;
+  vec2 sizeM = max(fwidth(metres), vec2(.001));
+  float kind = vDetail.z;
+  if (kind < .5) {
+    vec2 grid = metres / 6.;
+    vec2 edge = abs(fract(grid + .5) - .5) * 6.;
+    float seam = 1. - smoothstep(.01,.13,min(edge.x,edge.y));
+    float slab = fract(dot(floor(grid),vec2(.367,.783)));
+    diffuseColor.rgb = vec3(.318,.308,.284) * (1. + (.2*slab-.1-.35*seam)
+                       * (1.-smoothstep(.4,5.,max(sizeM.x,sizeM.y))));
+  } else if (kind < 1.5) {
+    float lateral = abs(metres.x);
+    float line = min(lateral, abs(lateral-11.5));
+    float stripe = 1.-smoothstep(.12,.26+sizeM.x*.38,line);
+    float tire = 1.-smoothstep(1.,4.,abs(lateral-3.8));
+    vec3 tar = vec3(.144,.149,.15)*(1.-.19*tire-.32*smoothstep(11.6,12.,lateral));
+    diffuseColor.rgb = mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
+  } else if (kind < 2.5) {
+    float ribs = abs(fract(metres.x/4.)-.5);
+    float sheet = (1.-smoothstep(.01,.06,ribs))*(1.-smoothstep(.25,2.,sizeM.x));
+    diffuseColor.rgb=vec3(.52,.548,.55) * (1.-.24*sheet);
+  } else {
+    vec2 panel = abs(fract(metres / vec2(3.,4.6))-.5);
+    float glazing = (1.-smoothstep(.26,.32,panel.y))*(1.-smoothstep(.42,.49,panel.x));
+    float shade = smoothstep(-.5,6.,metres.y);
+    glazing = mix(glazing,.52,smoothstep(.6,3.,max(sizeM.x,sizeM.y)));
+    diffuseColor.rgb = mix(vec3(.45,.48,.49),vec3(.062,.128,.17),glazing) * (.57+.43*shade);
+    totalEmissiveRadiance += vec3(.72,.5,.24) * (airportNight * glazing * .65);
+  }
+`;
+
+function mappedSurfaces(plan, utm, field, night) {
+  const { x, z, elevation, inStrip } = field;
+  const [tx, ty] = plan.tile;
+  let reach = 0;
+  function project(coords) {
+    const points = [];
+    for (let i = 0; i < coords.length; i += 2) {
+      const lon = (tx + coords[i] / 4096) * 360 / 16384 - 180;
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - (ty + coords[i + 1] / 4096) / 8192))) * 180 / Math.PI;
+      const [east, north] = utm.fwd(lon, lat);
+      const p = new THREE.Vector2(east - x, -north - z);
+      points.push(p);
+      reach = Math.max(reach, p.length());
+    }
+    return points;
+  }
+  const boundary = project(plan.boundary), bounds = new THREE.Box2().setFromPoints(boundary);
+  reach = 0; // Ignore the perimeter; only real surfaces need a level platform.
+  const root = new THREE.Group();
+  root.name = 'airfield-' + field.icao;
+  root.position.set(x, elevation, z);
+  const apron = batch(), taxi = batch(), halls = batch();
+  const lamps = [], types = [];
+  for (const p of plan.apron) apron.polygon(p.map(project), -.065);
+  for (const p of plan.taxi) {
+    const path = project(p);
+    taxi.path(path, 13);
+    let next = 24;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i], n = a.distanceTo(b);
+      for (; next < n; next += 45) {
+        const u = THREE.MathUtils.lerp(a.x, b.x, next / n);
+        const v = THREE.MathUtils.lerp(a.y, b.y, next / n);
+        if (inStrip(x + u, z + v, 5)) continue;
+        lamps.push(u, .055, v);
+        types.push(5, 0);
+      }
+      next -= n;
+    }
+  }
+  for (const [h, ...footprint] of plan.buildings) {
+    const poly = footprint.map(project);
+    if (poly[0].some(p => inStrip(x + p.x, z + p.y, 35))) continue;
+    halls.polygon(poly, h);
+  }
+  root.add(apron.mesh('aprons', 4, night), taxi.mesh('taxiways', 4, night), halls.mesh('terminals', 6, night));
+  const centerline = fixtureMesh(lamps, types);
+  centerline.name = 'taxi-centerline';
+  root.add(centerline);
+  return {
+    root, centerline, reach,
+    contains(u, v) {
+      return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
+    },
+  };
+}
+
+export function gameAirfield(object, field, airports, utm, nightK = 0) {
+  const airport = airports.find(a => a.icao === (field?.icao || field?.id)) || airports[0];
+  if (!airport?.runways.length) return null;
+  const { icao, runways } = airport;
+  const elevation = airport.elevation ?? field?.elevationM ?? runways[0].elevation ?? 0;
+  const ends = runways.flatMap(r => r.ends);
+  const x = (Math.min(...ends.map(e => e.x)) + Math.max(...ends.map(e => e.x))) / 2;
+  const z = (Math.min(...ends.map(e => e.z)) + Math.max(...ends.map(e => e.z))) / 2;
+  let radius = 0, grain;
+  const strips = [], corridors = runways.map(corridor);
+  const inStrip = (u, v, margin) => corridors.some(test => test(u, v, margin));
+  for (const { width, ends } of runways) {
+    const [a, b] = ends, dx = b.x - a.x, dz = b.z - a.z;
+    const length = Math.hypot(dx, dz), heading = Math.atan2(dx, -dz);
+    const strip = { field, width, length, elevation, ends, heading, margin: 54, extension: 300, mapped: true };
+    strip.grain = grain ??= grainMap(strip);
+    const surface = runwaySurface(strip);
+    surface.name = icao + ' ' + a.ident + '/' + b.ident;
+    surface.position.set(a.x, elevation, a.z);
+    object.add(surface);
+    strips.push(surface);
+    for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
+  }
+  const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
+  const mapped = plan && mappedSurfaces(plan, utm, { x, z, elevation, icao, inStrip }, nightK);
+  if (mapped) {
+    radius = Math.max(radius, mapped.reach + 80);
+    object.add(mapped.root);
+  }
+  return {
+    x, z, elevation, radius,
+    excludes(u, v) { return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z)); },
+    update(position) {
+      const d = Math.hypot(x - position.x, z - position.z) - radius;
+      for (const strip of strips) {
+        strip.visible = d < 40000;
+        strip.children[2].visible = d < 4500;
+      }
+      if (mapped) {
+        mapped.root.visible = d < 30000;
+        mapped.centerline.visible = d < 4500;
+      }
+    },
+    // All GPU resources belong to game-terrain's single disposal traversal.
+    dispose() { strips.length = 0; },
+  };
+}

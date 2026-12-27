@@ -1,0 +1,84 @@
+// Native airport topology, including a distant projected arrival, without
+// downloading the catalogue or contacting an external map server.
+import assert from 'node:assert/strict';
+import { Group, Vector3 } from 'three';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { localFrame } from '../src/maps/world/geo.js';
+
+globalThis.document = { createElement: () => ({ getContext: () => ({
+  translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+  beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, fillText() {},
+}) }) };
+
+// OurAirports public-domain sample. Store only one centreline at each site.
+const cases = [
+  ['LTFM', 41.274874, 28.732136, '17L', 41.298828125, 28.727039337, '35R', 41.261920929, 28.727760315],
+  ['KSFO', 37.619806, -122.374821, '10L', 37.628742, -122.39341, '28R', 37.613538, -122.35716],
+  ['KJFK', 40.639447, -73.779317, '13R', 40.648399, -73.816704, '31L', 40.627899, -73.771599],
+];
+for (const [icao, lat, lon, n1, a, b, n2, c, d] of cases) {
+  const field = { id: icao, lat, lon };
+  const frame = localFrame(field);
+  const utm = {
+    fwd(lon, lat) {
+      const { x, z } = frame.toLocal({ lat, lon });
+      return [x + 9700000, 4400000 - z];
+    },
+  };
+  function end(ident, lat, lon) {
+    const [x, north] = utm.fwd(lon, lat);
+    return { x, z: -north, ident };
+  }
+  const ends = [end(n1, a, b), end(n2, c, d)];
+  const airport = { icao, runways: [{ ends, width: 60 }], elevation: 38 };
+  const group = new Group();
+  const site = gameAirfield(group, field, [{ icao: 'OTHER' }, airport], utm, .85);
+  const [strip, mapped] = group.children;
+  assert.equal(strip.name, icao + ' ' + n1 + '/' + n2);
+  assert.equal(mapped.name, 'airfield-' + icao);
+  assert.equal(mapped.children.length, 4);
+  assert.equal(mapped.position.y, site.elevation);
+  const course = strip.children[1];
+  for (const [i, end] of ends.entries()) {
+    const p = course.localToWorld(new Vector3(0, 0, (.5 - i) * course.geometry.parameters.height));
+    assert.ok(Math.hypot(p.x - end.x, p.z - end.z, p.y - site.elevation) < 1e-6);
+    assert.ok(site.excludes(p.x, p.z));
+  }
+  assert.ok(site.excludes(9700000, -4400000), 'field boundary covers airport reference point');
+  assert.ok(!site.excludes(0, 0));
+  let triangles = 0;
+  for (const name of ['terminals', 'taxiways', 'aprons']) {
+    const mesh = mapped.getObjectByName(name);
+    triangles += mesh.geometry.index.count / 3;
+    const pos = mesh.geometry.getAttribute('position');
+    assert.ok(pos.count > 200 && pos.count === mesh.geometry.getAttribute('detail').count);
+    for (let j = 0; j < pos.count; j++) {
+      assert.ok(Math.hypot(pos.getX(j), pos.getZ(j)) <= site.radius);
+      assert.ok(Number.isFinite(pos.getY(j)));
+      if (name === 'terminals') {
+        const [a, b] = ends;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const u = pos.getX(j) + site.x - a.x, v = pos.getZ(j) + site.z - a.z;
+        const t = Math.max(0, Math.min(1, (u * dx + v * dz) / (dx * dx + dz * dz)));
+        assert.ok(Math.hypot(u - dx * t, v - dz * t) > 60, 'no buildings on runway shoulders');
+      }
+    }
+  }
+  const lamps = mapped.getObjectByName('taxi-centerline');
+  assert.ok(lamps.count > 500 && lamps.count < 3000);
+  assert.ok(triangles < 16000);
+  site.update({ x: 0, z: 0 });
+  assert.ok(!mapped.visible && !strip.visible);
+  site.update({ x: site.x, z: site.z });
+  assert.ok(mapped.visible && strip.visible && lamps.visible);
+  site.dispose();
+  console.log('PASS', icao, 'arrival alignment, perimeter, clear runway,', triangles, 'triangles,', lamps.count, 'inset lamps');
+}
+assert.equal(gameAirfield(new Group(), {}, []), null);
+const group = new Group();
+const field = gameAirfield(group, { id: 'LOCAL' }, [{ icao: 'LOCAL', runways: [{ width: 18, ends: [
+  { x: 10, z: 500, ident: '36' }, { x: 10, z: -500, ident: '18' },
+] }] }]);
+assert.equal(group.children.length, 1);
+assert.ok(field.excludes(10, 100) && !field.excludes(210, 100));
+console.log('PASS unknown airfield leaves surrounding buildings available to the city stream');

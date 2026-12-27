@@ -20,6 +20,7 @@ const vertexShader = `
     if (kind == 1.) tint = mix(vec3(1., .025, .008), vec3(.045, 1., .41), front);
     if (kind == 2.) strength = front;
     if (kind == 3.) { tint = vec3(.025, .28, 1.); strength = .79; }
+    if (kind == 5.) { tint = vec3(.02, 1., .48); strength = .68; }
     if (kind == 4.) tint = mix(vec3(1., .5, .04), tint, front);
     float beam = abs(along) / max(distanceM, 1.);
     float scale = kind == 3. ? .73 : 1.;
@@ -90,6 +91,10 @@ export function airfieldLights(strip, plan) {
     }
   }
 
+  return fixtureMesh(positions, fixtures);
+}
+
+export function fixtureMesh(positions, fixtures) {
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.setAttribute('fixture', new THREE.InstancedBufferAttribute(new Float32Array(fixtures), 2));
   const material = new THREE.ShaderMaterial({
