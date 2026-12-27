@@ -55,6 +55,8 @@ try {
     });
     assert.ok(pixels > 30, code + ' runway pixels: ' + pixels);
   }
+  await page.goto(base + '/src/maps/world/?map=world&catalog=1&telemetry=0');
+  assert.ok(await page.isHidden('main'));
   await page.goto(url + '&catalog=true');
   await wait('leg', 'KSFO → KLAX');
   assert.ok(await page.isHidden('#catalog'));
@@ -97,8 +99,76 @@ try {
   await checkWidth();
   await page.click('#overview');
   await wait('source', 'Büyük daire');
-  assert.deepEqual(errors, []);
   console.log('PASS  mobile name and IATA selection, RJTT → YSSY runway strokes and overview');
+
+  await page.setViewportSize({ width: 320, height: 665 });
+  await seek(5000);
+  await wait('mode', 'Duraklatıldı');
+  const stillOnRoute = async () => {
+    assert.equal(await page.textContent('#leg'), 'RJTT → YSSY');
+    assert.equal(await page.inputValue('#progress'), '5000');
+    assert.equal(await page.textContent('#mode'), 'Duraklatıldı');
+    assert.equal(await page.getAttribute('#overview', 'aria-pressed'), 'true');
+  };
+  await open();
+  await page.fill('#arrival', '');
+  await page.keyboard.type('rg v');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.inputValue('#arrival'), 'rg v');
+  await query('arrival', 'Böyle bir meydan yok 12345');
+  await wait('picker', 'Meydan bulunamadı');
+  assert.ok(await page.isDisabled('.fly'));
+  await choose('arrival', 'HND', 'RJTT');
+  await wait('picker', 'İki farklı meydan seçin');
+  assert.ok(await page.isDisabled('.fly'));
+  await checkWidth();
+  await page.getByRole('button', { name: 'Kapat' }).click();
+  await stillOnRoute();
+  console.log('PASS  typing, no matches, duplicate via IATA, narrow layout and cancellation preserve the flight');
+
+  await open();
+  assert.equal(await page.inputValue('#arrival'), 'YSSY');
+  await page.route('**/codes/E.json', r => r.fulfill({ status: 503, body: '' }), { times: 1 });
+  await page.fill('#departure', 'EGLL');
+  await page.locator('form:has(#departure)').getByRole('button', { name: 'Ara' }).click();
+  await wait('picker', 'Yerel katalog okunamadı');
+  assert.ok(await page.isDisabled('.fly'));
+  // Disabling the clicked submit button may move focus outside the text input.
+  await page.keyboard.press('v');
+  await page.keyboard.press('Space');
+  await stillOnRoute();
+  await page.getByRole('button', { name: 'Tekrar dene' }).click();
+  await page.locator('.results button').filter({ hasText: 'EGLL' }).click();
+  assert.ok(await page.isEnabled('.fly'));
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  await stillOnRoute();
+  console.log('PASS  failed code request, explicit retry, and Escape with no route replacement');
+
+  // Delay the first code response until a later search on the same side has already won.
+  await open();
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.route('**/codes/L.json', async r => { await hold; await r.fallback(); }, { times: 1 });
+  const pending = page.waitForRequest('**/codes/L.json');
+  await query('departure', 'LTFM');
+  await pending;
+  await choose('departure', 'KJFK', 'KJFK');
+  release();
+  // This query shares the delayed code shard. LTFD has an unlocated runway in the local snapshot.
+  await choose('arrival', 'LTFD', 'LTFD');
+  assert.equal(await page.locator('.results button').count(), 0);
+  assert.equal(await page.inputValue('#departure'), 'KJFK');
+  await wait('picker', 'Pist çizgisi yok');
+  await page.click('.fly');
+  await wait('leg', 'KJFK → LTFD');
+  await wait('catalog-info', 'LTFD · Pist çizgisi yok');
+  await seek(10000);
+  await wait('mode', 'Hedef üzeri');
+  await wait('source', 'pist verisi yok');
+  await checkWidth();
+  assert.deepEqual(errors, []);
+  console.log('PASS  stale results ignored, unlocated LTFD remains a chart point, no telemetry or external requests');
 } finally {
   await browser.close();
 }

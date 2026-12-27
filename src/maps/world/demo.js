@@ -22,7 +22,7 @@ export async function start() {
   injectCSS('base', BASE_CSS);
   const airports = await createAirportSource(read);
   const makeStream = source => createCellStream(async id => chartCell(id, await source.inCell(id)));
-  let source = airports, stream = makeStream(source), catalog;
+  let source = airports, stream = makeStream(source), catalog, picking = false;
   const chart = createChart(document.querySelector('canvas'));
   const routes = byId('route'), rate = byId('rate'), progress = byId('progress');
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
@@ -92,10 +92,15 @@ export async function start() {
       const wasPaused = paused;
       keys.clear();
       held.clear();
-      paused = dirty = true;
-      const route = await picker.chooseRoute(catalog);
-      paused = wasPaused;
-      resize();
+      picking = paused = dirty = true;
+      let route;
+      try {
+        route = await picker.chooseRoute(catalog);
+      } finally {
+        picking = false;
+        paused = wasPaused;
+        resize();
+      }
       if (!route) return;
       catalog = route;
       option.textContent = route.fields.map(f => f.id).join(' → ');
@@ -130,7 +135,8 @@ export async function start() {
   }
   const down = key => keys.has(key) || held.has(key);
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog, dialog, dialog *')) return;
+    // Disabling a search button while loading can leave focus on the body inside a modal session.
+    if (picking || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, #catalog')) return;
     if (e.target === progress && e.code.startsWith('Arrow')) return;
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }
