@@ -422,7 +422,7 @@ export function boeing737(dir) {
 
 // ================================================================================================ F-16 VMS
 /** F-16 voice message system + LG warning horn + low-speed warning tone. VMS inoperative with weight on wheels. */
-export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {}) {
+export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295, approachTone = true } = {}) {
   const v = (n) => `${dir}/${n}`;
   const files = ['v_warning', 'v_caution', 'v_altitude', 'v_bingo', 'v_pullup'].map(v);
   const loops = { lgHorn: { file: v('lg_horn'), db: 0 }, lowSpeed: { file: v('low_speed'), db: 0 } };
@@ -476,7 +476,8 @@ export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {
       // lowSpeed flag (FLCS limiter, out of energy) is HUD/hint only: the real jet has no tone for it
       const lsFlag = FLAGS.fighterLowSpeed.find((k) => s.wHas[k]);
       const gearDownLs = s.gearHandle || s.flapsIndex >= 1;
-      const lowSpeed = air && (gearDownLs ? (lsFlag ? !!s.w[lsFlag] : s.aoa >= 15)
+      // The Phantom supplies its own pulsed AoA cue on approach. Keep its gear-up pitch warning.
+      const lowSpeed = air && (gearDownLs ? approachTone && (lsFlag ? !!s.w[lsFlag] : s.aoa >= 15)
         : s.pitch >= 45 && s.pitch <= 90 && s.kt < 2.22 * s.pitch);
       const hornCond = air && gearNotDown && s.kt < 190 && s.altFt < 10000 && s.fpm < -250;
       if (hornCond) { if (S.hornT === null) S.hornT = now; } else S.hornT = null;

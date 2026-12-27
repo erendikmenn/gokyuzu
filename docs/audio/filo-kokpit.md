@@ -60,6 +60,9 @@ Altı jette art yakıcının kokpit seviyesi, gövde uğultusu ve kanopi rüzgâ
 İkazların ses düzeyi ayarı değişmedi. Tablo bir konuşma anlaşılırlığı testi değildir. Yolcu uçaklarında
 ve helikopterde anons seviyesi için bir iyileşme iddia etmiyoruz.
 
+F-4E yaklaşmasında düşük hızda iki farklı ses üst üste biniyordu. Uçağın kendi darbeli hücum açısı
+ikazı ve pedal titreşimi korunurken F-16'dan gelen sabit yaklaşma tonu kaldırıldı.
+
 Dar gövdeli iki uçakta eski fan döngüsü %42,5 N1'de takılırken diğer katman %58'e kadar hızlanıyordu.
 Artık aynı şafta ait iki katman geçiş boyunca aynı perdeyi izliyor. UH-60'ta iki türbin tek kayıtta.
 Eskiden birinci motor durunca iki türbin birden susuyordu. İki taraftan biri durduğunda çalışan türbinin
@@ -74,6 +77,7 @@ node tools/audio/check_profiles.mjs
 node tests/audio-narrowbody-fan.test.mjs
 node tests/audio-uh60-turbines.test.mjs
 node tests/audio-fleet-calls.test.mjs
+node tests/audio-f4-aoa.test.mjs
 node tests/cockpit-warnings.test.mjs
 node tools/audio/offline.mjs --out renders/filo/states --sc states
 python3 tools/audio/measure.py renders/filo/states
