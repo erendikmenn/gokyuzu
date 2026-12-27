@@ -214,3 +214,19 @@ if (existsSync(new URL(model.url))) {
   }
   console.log('PASS generated A350 rig returns to rest after flight and ground service');
 }
+
+// The airborne scrubber must never edit the FDM or actuate another surface.
+for (const initial of [0, .37, 1]) {
+  const state = { gear: initial, engines: [], flaps: .25, onGround: false };
+  let pose;
+  const study = createInspection(state, p=>{ pose=p; }, true);
+  for (const target of [1,.48,0,null]) {
+    study.aim(target);
+    for (let i=0;i<90;i++) study.step(1/60);
+    assert.equal(pose.gear, target ?? initial);
+    assert.equal(state.gear, initial);
+    assert.equal(pose.flaps,.25);
+  }
+  assert.ok(study.done);
+}
+console.log('PASS A350 airborne gear inspection and return to the flight pose');

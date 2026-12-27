@@ -132,6 +132,10 @@ if (!lod) {
   views.flaps = ['Flap ve spoiler', [-22, 8.7, 19], [-13, .2, 2.7], [36, 1.44]];
   views.brakes = ['Teker ve fren', [-7.6, -4.45, 6.5], [-5.35, -4.65, 3.15], [34, 1.3]];
   views.reverse = ['Ters itki', [-18, -3.56, -2.6], [-9.4, -2.8, -6.6], [31, 1.5]];
+  views.entry = ['1L · Yolcu kapısı', [-7.45, .7, -24.8], [-2.93, .58, -27.70], [38, 1.28]];
+  views.hold = ['Ön kargo kapağı', [8.2, -2.5, -23.8], [2.85, -1.28, -21.4], [38, 1.45]];
+  views.retract = ['İniş takımı · Alttan', [0, -13.5, -5.4], [0, -2.5, 2.75], [38, 1.85]];
+  views.nosewheel = ['Burun takımı', [-5.4, -4.1, -24.8], [0, -3.7, -25.55], [45, 1.35]];
   views.cockpit = ['Kokpit', null, { fov: 100, pitch: -.35, yaw: 0 }];
   views.instruments = ['Göstergeler', null, { fov: 34, pitch: -.56, yaw: -.15 }];
   views.pedestal = ['Orta konsol', null, { fov: 44, pitch: -.84, yaw: -1.13 }];
@@ -156,12 +160,12 @@ async function start() {
   let loading, displays, press;
   let inspection, pendingStow = false;
   const slider = $('travel');
-  const canInspect = () => !lod && !inside && !doors && flight.onGround && flight.groundSpeed < .1 && !flight.crashed;
+  const canInspect = () => !lod && !inside && !doors && !flight.crashed && (flight.onGround ? flight.groundSpeed < .1 : flight.agl > 30);
   function inspectionUI() {
     const enabled = !!inspection && !inspection.closing;
     $('movement').hidden = !hud || !enabled;
     $('mechanics').setAttribute('aria-pressed', String(enabled));
-    $('mechanics').textContent = enabled ? 'İncelemeyi bitir' : 'Hareketli parçalar';
+    $('mechanics').textContent = enabled ? 'İncelemeyi bitir' : flight.onGround ? 'Hareketli parçalar' : 'Takımı incele';
     $('pause').disabled = $('service').disabled = !!inspection;
   }
   // A momentary K press can end while the flight clock is stopped.
@@ -183,7 +187,12 @@ async function start() {
   $('mechanics').onclick = () => {
     if (inspection && !inspection.closing) inspection.aim(null);
     else if (canInspect()) {
-      inspection ??= rig.inspect(flight.getVisualState());
+      const inAir = !flight.onGround;
+      if (inAir && !inspection) {
+        if (view !== 'nosewheel') look('retract');
+        slider.value = flight.gear > .5 ? '0' : '100';
+      }
+      inspection ??= rig.inspect(flight.getVisualState(), inAir);
       inspection.aim(slider.valueAsNumber / 100);
       if (view === 'apron') look('flaps');
     }
@@ -349,9 +358,13 @@ async function start() {
       if (flight.autopilot.on) info.push('AP ' + flight.autopilot.mode);
       if (flight.crashed) info.push(flight.crashReason);
       status.textContent = 'A350-900 · ' + (lod ? 'Uzak model' : info.join(' · '));
+      if (!inspection) {
+        const label = flight.onGround ? 'Hareketli parçalar' : 'Takımı incele';
+        if ($('mechanics').textContent !== label) $('mechanics').textContent = label;
+      }
       $('mechanics').disabled = !inspection && !canInspect();
       if (inspection) {
-        const mode = inspection.closing ? 'Park konumuna dönüş' : 'Parça inceleme';
+        const mode = inspection.closing ? 'Önceki konuma dönüş' : flight.onGround ? 'Parça inceleme' : 'İniş takımı';
         status.textContent = mode + ' · Hareket %' + Math.round(inspection.travel * 100) + ' · Simülasyon durdu';
       }
       $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';

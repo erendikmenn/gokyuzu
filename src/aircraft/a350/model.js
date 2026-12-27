@@ -69,7 +69,7 @@ function bindWing(find, id, side) {
 
 // Only the parked preview owns this clock. Blend from the last displayed
 // pose, including a partial move, back to the pilot's exact configuration.
-export function createInspection(state, draw) {
+export function createInspection(state, draw, gearOnly = false) {
   const pose = { ...state, engines: state.engines.map((e) => ({ ...e })) };
   let parked = 1, travel = 0, from, start, target, closing = false, elapsed = 0, duration = 0;
   function aim(value) {
@@ -87,6 +87,11 @@ export function createInspection(state, draw) {
     const t = smooth(elapsed, 0, duration);
     parked = THREE.MathUtils.lerp(start, closing ? 1 : 0, t);
     travel = THREE.MathUtils.lerp(from, target, t);
+    if (gearOnly) {
+      pose.gear = parked * state.gear + travel;
+      draw(pose);
+      return;
+    }
     pose.flaps = parked * state.flaps + travel;
     pose.slats = parked * state.slats + travel;
     pose.spoilers = parked * state.spoilers + travel;
@@ -163,7 +168,8 @@ export function createRig(scene) {
     right(dt, v, brake);
     rudder(28 * (v.rudder || 0));
   }
-  function inspect(v) {
+  function inspect(v, gearOnly = false) {
+    if (gearOnly) return createInspection(v, (pose) => gear(0, pose), true);
     // Interpolate from the displayed panel angle, even mid-K. The live lever,
     // wheels, fans and flight clock stay frozen until inspection ends.
     const parked = { ...v, speedbrake: speedbrake * speedbrakeTravel };
