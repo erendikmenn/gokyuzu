@@ -55,6 +55,14 @@ export async function start() {
           satellite.setAttribute('aria-label','A350 ile deneysel dünya uçuşu');
           chartCanvas.after(satellite);
           terrain = await routeView(satellite,controller.signal);
+          satellite.addEventListener('terrain-unavailable', () => {
+            if (active) surface.click();
+            controller.abort();
+            terrain.dispose();
+            satellite.remove();
+            terrain = null;
+            surface.textContent = 'Zemini yeniden dene';
+          },{ once:true });
         }
         if (wide) changeView();
         active = !active;
@@ -403,7 +411,10 @@ export async function start() {
     }
     if (moving || dirty) stream.update(flight.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
-    if (active && !picking) terrain.draw(flight.point, dt);
+    if (active && !picking) {
+      terrain.draw(flight.point, dt);
+      if (params.has('probe')) satellite.dataset.stats = JSON.stringify(terrain.stats);
+    }
     if (!active && (moving || dirty)) chart.draw(flight, visible, RANGE[zoom], wide && byId('start').textContent, wide && byId('end').textContent);
     if (dirty || (active && now-reported >= 200) || (moving && (flight.arrived || now - reported >= 100)) || (stream.missing && byId('retry').hidden)) {
       report();
@@ -411,7 +422,9 @@ export async function start() {
         const s = terrain.stats;
         byId('source').textContent = (s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
-        if (params.has('probe')) satellite.dataset.stats = JSON.stringify(s);
+        if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
+        else if (!s.survey && !s.loaded && s.skipped && !s.pending)
+          byId('source').textContent = s.fallback ? 'Düşük çözünürlük · Yakın veri yok' : 'Genel harita · Uydu verisi yok';
       }
       reported = now;
       dirty = false;

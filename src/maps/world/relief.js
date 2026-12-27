@@ -69,7 +69,8 @@ export function relief(renderer, uniforms) {
     const id = 'v1/dem/'+tile.x+'/'+tile.y+'.gz';
     const bytes = globalThis.irtifaSurface?.(id);
     const res = bytes ? new Response(bytes) : await fetch(surfaceURL(id),{signal,credentials:'omit'});
-    if (!res.ok || !res.body) return null;
+    if (res.status === 204 || res.status === 404) return null;
+    if (!res.ok || !res.body) throw Error('Elevation '+res.status);
     const block = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     if (block.byteLength !== 1200*1200*2) throw Error('DEM size');
     return { block, close(){} };
@@ -82,7 +83,7 @@ export function relief(renderer, uniforms) {
     for (const c of cells) if (c.x >= 0) c.z = Math.min(1,c.z+dt*.74);
   });
   let age = 1;
-  return { update(p,dt) {
+  return { stats:stream.stats, update(p,dt) {
     uniforms.uHeadroom.value = p.altitudeM-260;
     age += dt;
     if (age > .3) {

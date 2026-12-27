@@ -33,7 +33,7 @@ try {
     for(let i=0;i<35;i++)render(0,0,.05);
     gl.readPixels(0,0,960,540,gl.RGBA,gl.UNSIGNED_BYTE,before);
     const { uLagoonBlend, uRelief } = scene.children[0].material.uniforms;
-    if (uLagoonBlend.value < 1 || !uRelief.value.some(v=>v.z===1)) throw Error('Missing inset or DEM');
+    if (uLagoonBlend.value < 1 || floor.stats.dem!=='1/209/53' || !uRelief.value.some(v=>v.x===209 && v.y===53 && v.z===1)) throw Error('Missing inset or DEM');
     const deltas=[];
     for(let n=1;n<=40;n++) {
       render(.37*n,-1.13*n,0);
@@ -54,5 +54,5 @@ try {
   console.log(JSON.stringify(score));
   assert.deepEqual(errors,[]);
   assert.equal(score.loaded,20);
-  assert.ok(score.mean < .05 && score.changed < .05,'moving origin causes visible colour changes');
+  assert.ok(score.mean < .05 && score.changed < .05 && score.max < .1,'moving origin causes visible colour changes');
 } finally { await browser.close(); }

@@ -122,7 +122,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     inset.update(point,dt);
     stream.stats.survey = inset.loaded;
     stream.update(point, dt, 0, 0, null, origin || point);
-    if (mountain) mountain.update(point,dt);
+    if (mountain) {
+      mountain.update(point,dt);
+      stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
+    }
     if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.

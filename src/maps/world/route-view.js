@@ -14,7 +14,7 @@ export async function routeView(canvas, signal) {
   scene.environmentIntensity = .65;
   scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
   sun.position.set(-25,48,19);
-  const floor = createWorldFloor(renderer,scene,0);
+  let floor = createWorldFloor(renderer,scene,0);
   const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
   const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
   const device = detectDevice();
@@ -27,7 +27,40 @@ export async function routeView(canvas, signal) {
     floor.stats.clouds = !!clouds;
   }
   setClouds(new URLSearchParams(location.search).get('clouds') !== '0');
+  // Array slots and the uploaded aerial strips live only on the GPU. After a
+  // loss the original texture objects no longer represent resident cells.
+  let lost = false, timer, disposed = false, recoveries = 0;
+  function lostContext(event) {
+    event.preventDefault();
+    lost = true;
+    clearTimeout(timer);
+    floor.stats.recovering = true;
+    timer = setTimeout(fallback,8000);
+  }
+  function fallback() {
+    if (!disposed && lost) canvas.dispatchEvent(new Event('terrain-unavailable'));
+  }
+  function restoredContext() {
+    if (disposed || !lost) return;
+    clearTimeout(timer);
+    const enabled = !!clouds;
+    try {
+      const replacement = createWorldFloor(renderer,scene,0);
+      clouds?.dispose(); clouds = null;
+      floor.dispose(); floor = replacement;
+      setClouds(enabled);
+      floor.stats.recoveries = ++recoveries;
+      resize();
+      lost = false;
+    } catch { fallback(); }
+  }
+  canvas.addEventListener('webglcontextlost',lostContext);
+  canvas.addEventListener('webglcontextrestored',restoredContext);
   function dispose() {
+    disposed = true;
+    clearTimeout(timer);
+    canvas.removeEventListener('webglcontextlost',lostContext);
+    canvas.removeEventListener('webglcontextrestored',restoredContext);
     clouds?.dispose(); floor.dispose(); env.dispose();
     const resources = new Set();
     scene.traverse(o => {
@@ -53,6 +86,7 @@ export async function routeView(canvas, signal) {
   }
   let previousHeading, bank=0;
   function draw(point, dt) {
+    if (lost || disposed) return;
     const angle = -point.headingDeg*Math.PI/180;
     const turn = ((point.headingDeg-(previousHeading ?? point.headingDeg)+540)%360)-180;
     previousHeading = point.headingDeg;
@@ -69,5 +103,5 @@ export async function routeView(canvas, signal) {
     clouds?.update(point,dt,camera);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, supported, setClouds, stats:floor.stats };
+  return { draw, resize, dispose, supported, setClouds, get stats(){return floor.stats;} };
 }

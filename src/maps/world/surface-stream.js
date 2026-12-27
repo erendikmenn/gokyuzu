@@ -82,6 +82,13 @@ export function streamTiles(read, install, progress) {
     progress(dt);
     stats.pending = jobs.size + ready.length;
     stats.resident = loaded.size;
+    stats.fallback = 0;
+    stats.neighbours = 0;
+    for (const t of wanted) {
+      if (loaded.get(t.slot) !== t.key) continue;
+      if (t.n === wanted[0].n) stats.neighbours++;
+      if (t.score < 3 && t.n < wanted[0].n) stats.fallback = Math.max(stats.fallback,t.n);
+    }
     stats.loaded = wanted.length && loaded.get(wanted[0].slot) === stats.center ? wanted[0].n : 0;
   }
   function dispose() {
