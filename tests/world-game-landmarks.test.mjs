@@ -31,6 +31,15 @@ for(const p of sites) {
   g.computeBoundingBox();
   if(p.id==='eiffel') assert.equal(g.boundingBox.max.y,330);
   if(p.id==='liberty') assert.equal(g.boundingBox.max.y,93);
+  if(p.id==='golden-gate') {
+    assert.equal(p.span,1280);
+    assert.equal(p.sideSpan,343);
+    const bearing=p.bearing*Math.PI/180, pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++) if(pos.getY(i)<0) {
+      const along=Math.abs(pos.getX(i)*Math.sin(bearing)-pos.getZ(i)*Math.cos(bearing));
+      assert.ok(along<=656 || along>=961,'no intermediate pier in suspended side spans');
+    }
+  }
   if(p.span) {
     const az=p.bearing*Math.PI/180-angle;
     assert.ok(layer.excludes(p.x+500*Math.sin(az),p.z-500*Math.cos(az)));

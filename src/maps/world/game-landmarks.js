@@ -225,7 +225,7 @@ function sanctuary({box,tower,dome,arch,night},site) {
 }
 
 function crossing({box,beam,face,night},site) {
-  const gate=site.id==='golden-gate', steel=gate?0xe24726:0x8b9fae, road=0x4d5359;
+  const gate=site.id==='golden-gate', steel=gate?0xd8492e:0x8b9fae, road=0x4d5359;
   const {halfWidth:w, ends:[start,end], tower:h}=site, half=site.span/2;
   const depth=gate?7.6:3, top=gate?222:164, low=gate?78:71;
   const crest=s=>gate ? (Math.abs(s)<=half ? 76.2-3*(s/half)**2 : 73.2-(Math.abs(s)-half)*.021)
@@ -246,12 +246,12 @@ function crossing({box,beam,face,night},site) {
         beam([x,ya,-a],[x,y,-mid],.55,steel);
         beam([x,y,-mid],[x,yb,-b],.55,steel);
       } else face(steel,[x,ya,-a],[x,yb,-b],[x,yb-depth,-b],[x,ya-depth,-a]);
-      if(night) box(x,ya+.6,-a,1.6,1.7,1.6,amber);
+      if(night) beam([x,ya+.6,-a],[x,ya+2.3,-a],.75,amber);
     }
     beam([0,ya+.1,-a],[0,yb+.1,-b],.28,limestone);
   }
   for(const dir of sides) {
-    const z=-dir*half, anchor=gate?(dir>0?1005:1120):(dir>0?end:-start);
+    const z=-dir*half, anchor=gate?half+site.sideSpan:(dir>0?end:-start);
     box(0,-12,z,2*w+20,21,30,0x797775,2*w+13,23);
     for(const y of gate?[26,48,100,126,153,181,209]:[48,102,152]) {
       box(0,y,z,2*w,gate?5:7,6,steel);
@@ -265,24 +265,32 @@ function crossing({box,beam,face,night},site) {
           beam([x,y,z],[-x,y+17,z],1.35,steel);
           beam([-x,y,z],[x,y+17,z],1.35,steel);
         }
-        box(x-2*side,84,z+5,1.6,126,1.8,0xf07943);
+        // Stepped Art Deco ribs follow the tapered tower legs.
+        for (const edge of sides) {
+          beam([x+edge*3,9,z+7.8],[x+edge*1.8,222,z+4.6],.63,0xee6948);
+          beam([x+edge*3,9,z-7.8],[x+edge*1.8,222,z-4.6],.63,0xc53d28);
+          beam([x+side*5,9,z+edge*4],[x+side*3,222,z+edge*2.5],.64,0xe86340);
+        }
+        box(x,220,z,7.2,4,10,steel);
       }
-      for (let i=0;i<32;i++) {
-        const a=i/32, b=(i+1)/32, y=low+(top-low)*a*a;
+      const inner=gate?42:32, outerCount=gate?22:15;
+      for (let i=0;i<inner;i++) {
+        const a=i/inner, b=(i+1)/inner, y=low+(top-low)*a*a;
         beam([x,y,z*a],[x,low+(top-low)*b*b,z*b],.95,accent);
         if (i || dir>0) beam([x,crest(half*a),z*a],[x,y,z*a],.43,steel);
       }
       const outer=t=>top+(crest(anchor)-top)*t-45*t*(1-t);
-      for(let i=0;i<15;i++) {
-        const a=i/15,b=(i+1)/15, s=half+a*(anchor-half);
+      for(let i=0;i<outerCount;i++) {
+        const a=i/outerCount,b=(i+1)/outerCount, s=half+a*(anchor-half);
         beam([x,outer(a),-dir*s],[x,outer(b),-dir*(half+b*(anchor-half))],.95,accent);
         if(gate && i>0) beam([x,crest(s),-dir*s],[x,outer(a),-dir*s],.4,steel);
       }
-      for(let a=half+105;a<(dir>0?end:-start);a+=100) {
+      for(let a=gate?anchor+95:half+105;a<(dir>0?end:-start);a+=100) {
         box(x*.71,-8,-dir*a,5,crest(a)-depth+8,7,0x989691);
       }
     }
-    box(0,crest(anchor)-depth-12,-dir*anchor,w*2+6,17,22,0x9c9589);
+    if(gate) box(0,-8,-dir*anchor,w*2+18,crest(anchor)+7,43,0xb0a69b,w*2+6,25);
+    else box(0,crest(anchor)-depth-12,-dir*anchor,w*2+6,17,22,0x9c9589);
   }
 }
 
@@ -294,7 +302,12 @@ function galataBridge({box,beam,face,night}) {
     for(const side of sides) {
       const x=side*17;
       beam([x,y-.6,a],[x,h-.6,b],.95,0xb8bec1);
-      beam([side*3,y+.08,a],[side*3,h+.08,b],.15,0xbaa484);
+      for(const rail of [1.08,2.52]) beam([side*rail,y+.08,a],[side*rail,h+.08,b],.12,0xc4b69f);
+      if(a===40 || a===-50) {
+        box(x,y,a+5,5,4.2,7,limestone);
+        box(x,y+4.2,a+5,5.3,2.8,7.5,night?amber:0x476477);
+        box(x,y+7,a+5,6,.9,8,lead);
+      }
       if(a%20===0) {
         box(x,y,a,.35,6,.35,shadow);
         box(x,y+6,a,1,1,1,night?amber:limestone);
