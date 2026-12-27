@@ -103,7 +103,8 @@ export function installGateSign(strip, gate) {
   return p => {
     const dx = p.x - gate.x, dz = p.z - gate.z, d = Math.hypot(dx, dz);
     root.visible = d < 3300;
-    locator.visible = d > 105 && d < 3200;
+    locator.visible = d > 160 && d < 3200;
+    sign.visible = support.visible = !locator.visible;
     if (!locator.visible) return;
     const s = THREE.MathUtils.clamp(d / 193, .85, 13);
     locator.scale.setScalar(s);

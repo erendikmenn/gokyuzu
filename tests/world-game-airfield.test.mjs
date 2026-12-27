@@ -104,3 +104,39 @@ assert.ok(group.getObjectByName('Park 01'));
 assert.ok(field.excludes(field.gate.x, field.gate.z));
 assert.ok(field.excludes(10, 100) && !field.excludes(210, 100));
 console.log('PASS unknown airfield leaves surrounding buildings available to the city stream');
+
+// Exercise the streamed path separately, using no resident high-detail plan.
+const testMap = new Group(), key = '8192-8192', tile = { slot: 4, key, x: 8192, y: 8192 };
+const frame = localFrame({ lon: .0109863, lat: -.0109863 });
+const utm = { fwd(lon, lat) { const p = frame.toLocal({ lon, lat }); return [p.x, -p.z]; } };
+const generic = gameAirfield(testMap, { id: 'ZZZZ' }, [{ icao: 'ZZZZ', elevation: 4, runways: [
+  { width: 45, ends: [{ x: 0, z: 1400, ident: '36' }, { x: 0, z: -1400, ident: '18' }] },
+] }], utm);
+const fixture = {
+  tile: [8192, 8192], taxi: [[2530, 2250, 2470, 2200, 2470, 1400]],
+  apron: [[[2090, 1590, 2380, 1590, 2380, 2350, 2090, 2350]]],
+};
+const fallback = testMap.getObjectByName('regional-station');
+assert.ok(generic.needsTiles && fallback.visible && fallback.getObjectByName('terminals'));
+assert.ok(fallback.getObjectByName('regional-apron'));
+assert.ok(fallback.children.some(m => m.isInstancedMesh));
+generic.install(tile, fixture);
+const detail = testMap.getObjectByName('aeroways-' + key);
+assert.ok(!fallback.visible && detail.getObjectByName('taxiways'));
+assert.ok(detail.getObjectByName('aprons') && detail.getObjectByName('taxi-centerline'));
+assert.ok(!detail.getObjectByName('terminals'), 'real city footprint belongs to the city layer');
+let freed = 0;
+detail.traverse(o => {
+  if (o.isInstancedMesh) o.addEventListener('dispose', () => freed++);
+  o.geometry?.addEventListener('dispose', () => freed++);
+  o.material?.addEventListener('dispose', () => freed++);
+});
+generic.install({ ...tile, key: 'different' }, null);
+assert.ok(fallback.visible && !detail.parent);
+assert.equal(freed, 7, 'release all old slot buffers, materials and instances');
+generic.install(tile, fixture);
+generic.install(tile, fixture);
+assert.equal(testMap.children.length, 2, 'replace the same slot in place');
+generic.dispose();
+assert.equal(testMap.children.length, 1);
+console.log('PASS airfield stream replaces fallback scenery, reuses slots and disposes survey meshes');

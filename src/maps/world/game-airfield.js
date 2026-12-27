@@ -116,7 +116,7 @@ function batch() {
     m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, path, guide, mesh };
+  return { polygon, path, guide, mesh, count: () => faces.length };
 }
 
 const surfaceShader = `
@@ -174,7 +174,7 @@ function mappedSurfaces(plan, utm, field, night) {
     }
     return points;
   }
-  const boundary = project(plan.boundary), bounds = new THREE.Box2().setFromPoints(boundary);
+  const boundary = project(plan.boundary || []), bounds = new THREE.Box2().setFromPoints(boundary);
   reach = 0; // Ignore the perimeter; only real surfaces need a level platform.
   const root = new THREE.Group();
   root.name = 'airfield-' + field.icao;
@@ -183,14 +183,18 @@ function mappedSurfaces(plan, utm, field, night) {
   const lamps = [], types = [];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
-  if (field.gate?.mapped) {
+  if (plan.boundary && field.gate?.mapped) {
     const gate = field.gate, c = Math.cos(gate.heading), s = Math.sin(gate.heading);
     const at = (along, right) => new THREE.Vector2(gate.x - x + s * along + c * right,
       gate.z - z - c * along + s * right);
     apron.polygon([[at(-66, -15), at(-66, 15), at(26, 15), at(26, -15)]], -.075);
   }
-  for (const p of plan.apron) apron.polygon(p.map(project), -.065);
-  for (const p of plan.stands) {
+  for (const p of plan.apron) {
+    const rings = p.map(project);
+    if (!plan.boundary && rings[0].some(v => v.length() > field.radius)) continue;
+    apron.polygon(rings, -.065);
+  }
+  for (const p of plan.stands || []) {
     const line = project(p);
     // Suppress the estimated stand under the assigned, surveyed stop.
     if (field.gate && Math.hypot(x + line[0].x - field.gate.stop.x, z + line[0].y - field.gate.stop.z) < 25) continue;
@@ -198,11 +202,12 @@ function mappedSurfaces(plan, utm, field, night) {
   }
   for (const p of plan.taxi) {
     const path = project(p);
+    if (!plan.boundary && path.some(v => v.length() > field.radius - 20)) continue;
     taxi.path(path, 13);
     let next = 24;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], n = a.distanceTo(b);
-      for (; next < n; next += 45) {
+      for (; next < n && lamps.length < 3 * (plan.boundary ? 3200 : 330); next += 45) {
         const u = THREE.MathUtils.lerp(a.x, b.x, next / n);
         const v = THREE.MathUtils.lerp(a.y, b.y, next / n);
         if (inStrip(x + u, z + v, 5)) continue;
@@ -212,20 +217,156 @@ function mappedSurfaces(plan, utm, field, night) {
       next -= n;
     }
   }
-  for (const [h, ...footprint] of plan.buildings) {
+  for (const [h, ...footprint] of plan.buildings || []) {
     const poly = footprint.map(project);
     if (poly[0].some(p => inStrip(x + p.x, z + p.y, 35))) continue;
     halls.polygon(poly, h);
   }
-  root.add(apron.mesh('aprons', 4, night), taxi.mesh('taxiways', 4, night), halls.mesh('terminals', 6, night));
-  const centerline = fixtureMesh(lamps, types);
-  centerline.name = 'taxi-centerline';
-  root.add(centerline);
+  if (apron.count()) root.add(apron.mesh('aprons', 4, night));
+  if (taxi.count()) root.add(taxi.mesh('taxiways', 4, night));
+  if (halls.count()) root.add(halls.mesh('terminals', 6, night));
+  const centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  if (centerline) {
+    centerline.name = 'taxi-centerline';
+    root.add(centerline);
+  }
   return {
     root, centerline, reach,
     contains(u, v) {
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
     },
+  };
+}
+
+// The stand frame points down -Z. Keep the terminal, hangar, roof lights and
+// short parallel taxiway together so a loaded aeroway tile can replace them
+// without leaving props on a surveyed taxiway.
+function stationFallback(strip, gate, inStrip, night, runways) {
+  const sign = strip.getObjectByName('world-gate-' + gate.icao);
+  const root = new THREE.Group();
+  root.name = 'regional-station';
+  root.position.copy(sign.position);
+  root.rotation.copy(sign.rotation);
+  strip.add(root);
+  const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
+  const clear = (x, z, buffer) => !inStrip(gate.x + c * x - s * z, gate.z + s * x + c * z, buffer);
+  const size = strip.children[1].geometry.parameters.height;
+  const major = size > 2500, small = size < 1300;
+  const span = small ? 34 : major ? 92 : 67;
+  const buildings = batch(), ground = batch(), lights = [], types = [];
+  const v = (x, z) => new THREE.Vector2(x, z);
+  const box = (x, z, w, d) => [v(x-w, z-d), v(x+w, z-d), v(x+w, z+d), v(x-w, z+d)];
+  function lamp(x, z, kind = 3, h = .18) {
+    lights.push(x, h, z);
+    types.push(kind, 0);
+  }
+  function block(x, z, w, d, height) {
+    if (!clear(x, z, Math.hypot(w, d) + 12)) return;
+    buildings.polygon([box(x, z, w, d)], height);
+    for (const side of [-1, 1]) lamp(x + side * (w - 2), z + d, 0, height + .5);
+  }
+  block(0, -69, span, 17, small ? 8 : major ? 19 : 13);
+  if (!small) {
+    block(-span * .36, -86, 21, 16, major ? 24 : 17);
+    block(span - 13, -62, 5, 5, major ? 38 : 27);
+    block(span - 13, -62, 7, 7, 7);
+  }
+  const direction = gate.icao.charCodeAt(0) % 2 ? -1 : 1;
+  const shed = (span + 41) * direction;
+  block(shed, -55, 27, 21, small ? 10 : 15);
+  const reach = Math.min(span + 67, size * .32);
+  if (reach > 28 && clear(0, -12, 36)) {
+    const apronWidth = Math.min(reach, 116);
+    ground.polygon([box(0, -1, apronWidth, 52)], -.078);
+    for (const side of [-1, 1]) {
+      const x = side * reach;
+      if (!clear(x, 73, 22) || !clear(x, 0, 37)) continue;
+      const path = [v(0, 73), v(x - side * 23, 73), v(x - side * 7, 80), v(x, 95)];
+      if (gate.link) path.push(v(x, 132));
+      ground.path(path, 13);
+      for (let a = 26; a < reach - 22; a += 35) {
+        lamp(side * a, 59); lamp(side * a, 87);
+      }
+      for (let a = 48; a < apronWidth - 8; a += 49) ground.guide([v(side * a, -32), v(side * a, 43)]);
+    }
+    // An indexed regional stand can be far from the centreline and face any
+    // heading. Link to the nearest strip only when it lies behind the stand.
+    if (!gate.link) {
+      let best, distance = 1200;
+      for (const { ends: [a, b], width } of runways) {
+        const x = b.x - a.x, z = b.z - a.z;
+        const t = THREE.MathUtils.clamp(((gate.x - a.x) * x + (gate.z - a.z) * z) / (x*x + z*z), .12, .88);
+        const u = a.x + t * x - gate.x, w = a.z + t * z - gate.z;
+        const p = v(c * u + s * w, -s * u + c * w);
+        if (p.y < 95 || p.length() > distance) continue;
+        distance = p.length();
+        best = p.multiplyScalar(1 - width / (2 * distance));
+      }
+      const path = [v(0, 43), v(0, 73)];
+      if (best) path.push(best);
+      ground.path(path, 13);
+    }
+  }
+  if (ground.count()) root.add(ground.mesh('regional-apron', 4, night));
+  if (buildings.count()) root.add(buildings.mesh('terminals', 6, night));
+  if (lights.length) root.add(fixtureMesh(lights, types));
+  return root;
+}
+
+function removeTile(detail) {
+  detail.root.removeFromParent();
+  detail.root.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    o.geometry?.dispose();
+    o.material?.dispose();
+  });
+}
+
+// Resident geometry follows the same modulo slots as the cover and city
+// streams. No extra requests, redraw loops, per-frame triangulation or
+// permanent growth while flying away from a distant destination.
+function airportStream(object, utm, field, strip, night) {
+  const { gate, x, z, radius, inStrip } = field;
+  const fallback = stationFallback(strip, gate, inStrip, night, field.runways);
+  const slots = new Map();
+  let surveyed = 0;
+  function clear(slot) {
+    const entry = slots.get(slot);
+    if (!entry) return;
+    if (entry.near) surveyed--;
+    if (entry.detail) removeTile(entry.detail);
+    slots.delete(slot);
+    fallback.visible = surveyed === 0;
+  }
+  function install(t, plan) {
+    clear(t.slot);
+    if (!plan || !utm?.fwd || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= 25 ||
+        plan.tile[0] !== t.x || plan.tile[1] !== t.y) return;
+    const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
+    const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
+    const half = 1224 * Math.cos(lat * Math.PI / 180);
+    if (Math.hypot(east - x, -north - z) > radius + 1.43 * half) return;
+    const near = Math.hypot(east - gate.x, -north - gate.z) < 1.43 * half + 290;
+    let detail;
+    if (plan.taxi.length || plan.apron.length) {
+      detail = mappedSurfaces(plan, utm, field, night);
+      detail.root.name = 'aeroways-' + t.key;
+      object.add(detail.root);
+    }
+    if (near) surveyed++;
+    slots.set(t.slot, { detail, near });
+    fallback.visible = surveyed === 0;
+  }
+  return {
+    install,
+    clearRadius() { return surveyed ? 36 : 100; },
+    update(d) {
+      for (const { detail } of slots.values()) if (detail) {
+        detail.root.visible = d < 8000;
+        if (detail.centerline) detail.centerline.visible = d < 4500;
+      }
+    },
+    dispose() { for (const slot of slots.keys()) clear(slot); },
   };
 }
 
@@ -261,25 +402,29 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
+  const stream = !mapped && gate ? airportStream(object, utm,
+    { x, z, elevation, icao, inStrip, gate, radius, runways }, strips[0], nightK) : null;
   return {
-    x, z, elevation, radius, gate,
+    x, z, elevation, radius, gate, needsTiles: !!stream,
+    install(t, data) { stream?.install(t, data); },
     excludes(u, v) {
-      if (gate && !mapped && (u - gate.x) ** 2 + (v - gate.z) ** 2 < 100 ** 2) return true;
+      if (stream && (u - gate.x) ** 2 + (v - gate.z) ** 2 < stream.clearRadius() ** 2) return true;
       return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z));
     },
     update(position) {
       showGate?.(position);
       const d = Math.hypot(x - position.x, z - position.z) - radius;
+      stream?.update(d);
       for (const strip of strips) {
         strip.visible = d < 40000;
         strip.children[2].visible = d < 4500;
       }
       if (mapped) {
         mapped.root.visible = d < 30000;
-        mapped.centerline.visible = d < 4500;
+        if (mapped.centerline) mapped.centerline.visible = d < 4500;
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.
-    dispose() { strips.length = 0; },
+    dispose() { stream?.dispose(); strips.length = 0; },
   };
 }
