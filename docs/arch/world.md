@@ -28,6 +28,26 @@ positions. In the overview the orange meridian is 180° when visible. The circul
 clip. The graticule is geographic, with no terrain or coastline layer. True heading and longitude show
 a dash at a pole. The physical forward vector continues through it.
 
+## Local airport catalog
+
+With an existing read-only `.cache/world-airports/manifest.json` and its snapshot, run
+`node tools/serve.mjs 5822 --loopback`. Open the
+[chart with the picker](http://127.0.0.1:5822/src/maps/world/?map=world&experimental=1&catalog=1&telemetry=0).
+The extra `catalog=1` switch enables **Meydan seç**. The selected preset still uses the bundled data.
+
+1. For a close look at the departure, set the time multiplier to 1×. Open **Meydan seç**.
+2. Under **Kalkış**, enter `LTFM` or `IST`, press **Ara** or Enter and select the result.
+   Repeat under **Varış** with `KJFK` or `JFK`. For Tokyo to Sydney try `Tokyo Haneda` (RJTT) and `SYD` (YSSY).
+3. **Rotayı uç** starts the selected flight in the local 10 km view. Move the slider to either end
+   to pause over the airport. The header counts the runway lines for each endpoint.
+   **Pist çizgisi yok** means the field is a point on the chart. Arrival is an overflight at the
+   selected altitude. This mode neither simulates a landing nor verifies runway suitability.
+
+The dialog pauses the flight and suspends its shortcuts. Editing invalidates that side's selection
+and pending results. Two distinct fields are required. **Tekrar dene** retries a failed read.
+**Kapat** discards the draft and restores the previous flight and pause state. The last confirmed
+pair stays in the route selector until replacement or reload.
+
 ## Coordinates and motion
 
 - `src/maps/world/geo.js` uses geodetic degrees and ellipsoid height `altitudeM` in metres.
@@ -66,23 +86,32 @@ KLAX, LGAV and KJFK are approximate example fixes with empty runway lists. A run
 plan geometry only. Published `elevationM` is field metadata, with no geoid correction or surface model.
 See the source notes in the local files for attribution. This experiment is unsuitable for navigation.
 
-The optional `createAirportSource(read, lookup)` callback accepts one ID and returns a record or
-promise. Once `../world-airports/index.js` exists, bind its lookup through a lazy `loadCode` import
-at the demo boundary. The current checkout makes no speculative import or HTTP probe.
-A missing or invalid record keeps the local example. Coordinates are in degrees.
-
-```js
-{ id, lat, lon, elevationM, runways: [{ a: { lat, lon }, b: { lat, lon }, lengthM, widthM }] }
-```
+Opening the picker loads `catalog-ui.js` through `loadCode`. The first submitted query reads the
+directory via `createWorldAirports()` from `../world-airports/index.js`. Exact code hits skip the name
+index. Each search requests at most six results. Both inputs share one reader and snapshot revision.
+`catalog.js` keeps only chart coordinates, labels and precise strips with two valid recorded ends,
+consistent lengths and known positive widths. Estimated and unlocated strips are omitted.
+The catalog cell source contains only the two chosen fields. Switching sources replaces the cell
+stream so cached cells cannot mix directory and preset geometry, even for identical airport IDs.
+Neither a lookup nor a failed query modifies `createAirportSource` or the local examples.
 
 ## Checks
 
 ```sh
-for suite in geo journey cells journey-airports flight-pose chart preview; do
+for suite in geo journey cells journey-airports flight-pose chart preview airports airport-runways catalog; do
   node "tests/world-$suite.test.mjs" || exit 1
 done
 node tests/maps.test.mjs
-node tests/world-preview.mjs  # with the loopback server above and system Chrome
+node tests/world-preview.mjs  # loopback port 5812 and system Chrome
+```
+
+With the local snapshot and the catalog server on port 5822, run the following from the repository root.
+The last command sends the existing preview test to the same port without modifying its source.
+
+```sh
+node tests/world-catalog.test.mjs --snapshot
+node tests/world-catalog.mjs
+sed 's/127[.]0[.]0[.]1:5812/127.0.0.1:5822/g' tests/world-preview.mjs | node --input-type=module
 ```
 
 For the same pose test with the existing Rust toolchain and wasm32 target, build offline or use
