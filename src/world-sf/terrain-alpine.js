@@ -28,7 +28,7 @@ function patch(sh, batch) {
 if (dot(sfRelief, sfRelief) > 0.0) normal = normalize(normal - mat3(viewMatrix) * sfRelief);`);
 }
 
-export function alpineMaterial(tr) {
+export function alpineMaterial(tr, lowland = '') {
   return { region: tr ? 1 : 2, patch, writeShelter, land: /* glsl */`
   // All derivatives outside the land / distance branches. Texture coordinates use metres, never tile UVs.
   float hx = dFdx(vSfWorld.y), hy = dFdy(vSfWorld.y);
@@ -110,7 +110,7 @@ export function alpineMaterial(tr) {
       strength = mix(face, 0.19, sfSnow) * (1.0 - smoothstep(3500.0, 8500.0, sfDist));
     }
   }
-  vec2 dh = vec2(dFdx(relief), dFdy(relief));
+${lowland}  vec2 dh = vec2(dFdx(relief), dFdy(relief));
   if (strength > 0.0) {
     // Map the height differential back onto the surface. No tangent attribute, no change to geometry or water.
     vec3 dx = vec3(sfGx.x, hx, sfGx.y), dy = vec3(sfGy.x, hy, sfGy.y);
