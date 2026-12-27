@@ -21,7 +21,9 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   `real` ile anlaşılıyorsa başlangıcı eksik bölüm geçmişe tekrar eklenmez. Aynı sayfada
   yeni `start` ile başlayan bölüm sayılır. `m` uçuş süresine eklenmez. Başlangıç günü
   yeniden okunamayacak kadar geç ulaşan sonuçlar eksik kalabilir.
-- Haritalar `world`, `sf`, `ist` ve `tr`. Hız çarpanları 1, 2, 4, 8 ve 16. Bilinmeyen
+- Haritalar `world`, `sf`, `ist` ve `tr`. Uçuş çarpanları 1, 2, 4, 8 ve 16.
+  Düz rota haritasında ayrıca 32, 128, 512 ve 1024 ile önizleme yapılabilir.
+  Bu ek değerler yalnızca dünya haritası için geçerlidir. Bilinmeyen
   uçaklar `other` altında toplanır. Aşırı değerleri elemek için üst sınırlar bölüm
   numarasında 65535, gerçek sürede 7 gün, simülasyonda 112 gün ve mesafede 1 milyon km.
   Geçersiz zorunlu alanlar gözlemi, geçersiz isteğe bağlı alanlar yalnızca o alanı eler.
@@ -41,7 +43,21 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
 
 Özet ayrıca kayıt, sürdürme, atlama, hizmet ve varış olaylarını sayar. `arrived` sonucu
 veya başarısızlık, iptal ya da zaman aşımı içermeyen `arrival` bir bölümde tek varış sayılır.
-Kaza ve suya iniş için bitiş sonucu kullanılır.
+Kaza ve suya iniş için bitiş sonucu kullanılır. Bir görevde sonucun ayrı bildirimi
+kaybolursa bitiş kaydındaki görev sonucu, iniş şeklinden bağımsız olarak korunur.
+Görev bitirme oranında aynı göreve başlamış ve o görevi bitirmiş oyuncular sayılır.
+
+Hedef meydanlar tablosu, kaydedilen iniş sayısını ve ayrıca tam temas ölçümü bulunan
+yaklaşma sayısını gösterir. Başarılı dünya yaklaşmalarında alçalma hızının büyüklüğü
+(`sinkCms`, cm/s), merkez hattına mutlak uzaklık (`offsetDm`, dm) ve temas noktasının
+pist eşiğine mesafesi (`thresholdM`, m) birlikte geçerli olmalıdır. Üç ortalama sadece
+bu alt küme üzerinden, m/s ve metre olarak hesaplanır. Cihazdaki en yumuşak temas
+rekoru piste, uçak tipine ve temas sırasındaki kumanda moduna göre ayrı tutulur.
+Kişisel rekor sunucuya gönderilmez.
+
+Saatlik günlük satırı sayıları gerilerse veya güncellenebilir günlerin toplam uçuş
+sayısı ve sürelerinde kayıp olursa son sağlıklı pano korunur. Geç bir başlangıç olayı
+uçuşu gece yarısından önceki güne taşıyabilir. Bu kontrol günler arası kaymaya izin verir.
 
 Her türde bölüm başına en fazla 32 adım adı, günlük kırılım başına 128 ve geçmiş
 birleştirmesinde en yeni günlerden başlayarak 512 ad tutulur. Panoda en fazla 20 ad
