@@ -14,8 +14,8 @@ export default {
   exteriorDb: 3.5,
   layers: [
     ...fighterEngineLayers('f35', { abeamDb: 3, inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
-      whineDb: -1, whineIntDb: -11, rumbleIntDb: -7, ecsDb: -13 }),
-    ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -11, windLp: 2200, windLpSlope: 28, flapMotor: 'flap_fighter',
+      whineDb: -1, whineIntDb: -11, rumbleIntDb: -14, abIntDb: -12, ecsDb: -13 }),
+    ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -12, windLp: 2100, windLpSlope: 23, flapMotor: 'flap_fighter',
       flapMotorDb: -21, gearMotorRate: 1, refuel: true, canopy: { rate: 0.66, intDb: -17 }, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f35/ab_lightoff', abOut: 'f35/ab_out' },
