@@ -3,19 +3,24 @@ import { RAD, advance, bearing, distanceM, validPoint } from './geo.js';
 
 // Match tr-fields.js without loading the Türkiye start and sight tables.
 const NEED = { airliner: 2300, fighter: 1800 };
+// A category-only picker has no spec yet. Use the largest span in its fleet (A320neo and F-22).
+const MAX_SPAN = { airliner: 35.80, fighter: 13.56 };
 const PAVED = /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i;
 const positive = n => Number.isFinite(n) && n > 0;
+const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
 
-function assess(r, need, span) {
+function assess(r, category, span) {
   if (!validPoint(r?.a) || !validPoint(r.b) || !['precise', 'estimated'].includes(r.geometry)) return null;
   const warnings = [];
   const length = Math.min(distanceM(r.a, r.b), r.lengthM);
   if (!positive(r.lengthM) || !positive(length)) return null;
   // Check the actual space between the ends too. A rounded published length can exceed the mapped strip.
-  const short = length < need;
-  if (short) warnings.push(`Pist kısa. Bu uçak için en az ${need} m gerekiyor.`);
+  const short = length < NEED[category];
+  if (short) warnings.push(shortWarning(NEED[category]));
   if (!positive(r.widthM)) warnings.push('Pist genişliği bilinmiyor.');
-  else if (positive(span) && r.widthM < span) warnings.push('Pist, uçağın kanat açıklığından dar.');
+  else if (r.widthM < (positive(span) ? span : MAX_SPAN[category])) {
+    warnings.push(positive(span) ? 'Pist, uçağın kanat açıklığından dar.' : 'Pist bu sınıftaki bazı uçaklar için dar olabilir.');
+  }
   if (!PAVED.test(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
   if (r.geometry === 'estimated') warnings.push('Pist uçlarından biri tahmini.');
   if (r.lengthSource === 'endpoints') warnings.push('Pist uzunluğu uçlardan hesaplandı.');
@@ -34,11 +39,15 @@ export function runwaySuitability(airport, airframe) {
     return result;
   }
   const rank = { ok: 0, warning: 1, short: 2 };
-  const options = (airport?.runways || []).map(r => assess(r, NEED[category], spec.span)).filter(Boolean);
+  const options = (airport?.runways || []).map(r => assess(r, category, spec.span)).filter(Boolean);
   options.sort((a, b) => rank[a.status] - rank[b.status] || a.warnings.length - b.warnings.length || b.length - a.length);
   const best = options[0];
   if (!best) {
-    warnings.push(airport?.unlocated?.length ? 'Pist uçlarının konumu belirsiz.' : 'Kayıtlı kara pisti yok.');
+    const unknown = airport?.unlocated || [];
+    warnings.push(unknown.length ? 'Pist uçlarının konumu belirsiz.' : 'Kayıtlı kara pisti yok.');
+    if (unknown.length && unknown.every(r => positive(r?.lengthM) && r.lengthM < NEED[category])) {
+      warnings.push(shortWarning(NEED[category]));
+    }
     return result;
   }
   warnings.push(...best.warnings);
