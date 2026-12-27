@@ -4,7 +4,10 @@ import { telemetryEnabled, trackEvent } from '../../core/telemetry.js';
 
 let sequence = 0;
 const code = id => typeof id === 'string' && /^[A-Z0-9-]{2,8}$/.test(id) ? id : undefined;
-const rates = [1,2,4,8,16];
+export const CRUISE_RATES = Object.freeze([1,2,4,8,16]);
+// The stand-alone 2D navigation chart also offers accelerated route previews.
+export const CHART_RATES = Object.freeze([1,8,32,128,512,1024]);
+const rates = new Set([...CRUISE_RATES, ...CHART_RATES]);
 
 export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   send = telemetryEnabled() ? trackEvent : null) {
@@ -13,7 +16,7 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   function event(st, outcome, step=phase) {
     if (closed) return;
     try {
-      send?.('leg', { ...header, st, outcome, step, real:Math.round(real), sim:Math.round(sim),
+      send?.('leg', { ...header, st, outcome, step, real:Math.floor(real + 1e-8), sim:Math.floor(sim + 1e-8),
         km:Math.round(metres/100)/10, rate, jumps });
     } catch { /* stats cannot block an approach */ }
     if (st === 'end') closed = true;
@@ -21,7 +24,7 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   event(resumed ? 'resume' : 'start');
   return {
     frame(dt,seconds,distance,speed=1) {
-      if (closed || !rates.includes(speed) || !(dt>0 && dt<=1 && seconds>=0 && seconds<=dt*16+.001 &&
+      if (closed || !rates.has(speed) || !(dt>0 && dt<=1 && seconds>=0 && seconds<=dt*speed+.001 &&
           distance>=0 && distance<=seconds*500+1)) return;
       if (rate !== speed) { rate = speed; event('rate'); }
       real += dt;

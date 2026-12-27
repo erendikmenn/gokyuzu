@@ -1552,7 +1552,7 @@ def report_features(beacons, visitors, top):
 LEG_STATES = ('start', 'tick', 'end', 'rate', 'save', 'resume', 'service', 'mission', 'arrival', 'seek')
 LEG_OUTCOMES = ('landed', 'ditched', 'crash', 'quit', 'arrived', 'restart', 'done', 'fail', 'continue',
                 'gate', 'route', 'parked', 'timeout', 'aborted')
-LEG_RATES = ('1', '2', '4', '8', '16')
+LEG_RATES = ('1', '2', '4', '8', '16', '32', '128', '512', '1024')
 LEG_MAPS = ('world', 'sf', 'ist', 'tr')
 LEG_STEPS = 32
 LEG_LIMITS = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
@@ -1567,6 +1567,8 @@ def leg_observation(q):
             or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', q.get('s', ''))):
         return None
     if any(not whole(q.get(k, '')) or int(q[k]) > limit for k, limit in LEG_LIMITS.items()) or not int(q['leg']):
+        return None
+    if q['mp'] != 'world' and int(q['rate']) > 16:
         return None
     km = q.get('km', '')
     if not re.fullmatch(r'[0-9]{1,7}(?:\.[0-9])?', km) or float(km) > 1_000_000:

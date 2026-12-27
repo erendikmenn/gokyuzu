@@ -20,3 +20,13 @@ assert.equal(rows.at(-1).sim,0);
 b.close('quit');
 assert.doesNotThrow(()=>worldLeg({},()=>{throw Error('offline');}).close('quit'));
 console.log('PASS WORLD clocks, 16x, skipped distance, duplicates, anonymous resume, no transport');
+for (const speed of [1,2,4,8,16,32,128,512,1024]) {
+  const chart=worldLeg({from:'RJTT',to:'YSSY'},send);
+  chart.frame(.6,.6*speed,144*speed,speed);
+  chart.close('arrived');
+  const end=rows.at(-1);
+  assert.equal(end.real,0);
+  assert.equal(end.sim,Math.floor(.6*speed));
+  assert.equal(end.km,Math.round(144*speed/100)/10);
+  assert.equal(end.rate,speed);
+}

@@ -53,6 +53,13 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_fast_chart_previews_are_world_only(self):
+        rows = [line(i, 'end', rate=r, leg=i+1, real=58, sim=1856, km=444.8, outcome='arrived')
+                for i, r in enumerate([32, 128, 512, 1024])]
+        data = load(rows + [line(6, 'end', leg=5, mp='tr', rate=32)])
+        self.assertEqual([r['rate'] for r in data.legs], [32, 128, 512, 1024])
+        self.assertTrue(all(r['km10'] == 4448 and r['arrived'] for r in data.legs))
+
     def test_delayed_start_crosses_midnight_without_freezing_the_feed(self):
         end = line(2, 'end', 60, outcome='arrived', real=60, sim=960, km=230)
         _, stored = R.feed_snapshot(load([end]), NOW)

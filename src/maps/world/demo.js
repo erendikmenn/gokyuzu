@@ -1,4 +1,4 @@
-import { worldLeg } from './leg.js';
+import { worldLeg, CHART_RATES, CRUISE_RATES } from './leg.js';
 import { startTelemetry, setTelemetryMap, telemetryEnabled } from '../../core/telemetry.js';
 import { BASE_CSS, injectCSS } from '../../ui/styles.js';
 import { fmtDec, fmtDist, fmtInt, KT } from '../../ui/util.js';
@@ -46,13 +46,14 @@ export async function start() {
   const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
   const experiment = ['1','local'].includes(params.get('worldSurface'));
   let terrain, active = false, satellite, controller;
+  const speeds = experiment ? CRUISE_RATES : CHART_RATES;
+  const initial = speeds.includes(Number(rate.value)) ? rate.value : '1';
+  rate.replaceChildren(...speeds.map(n=>new Option(n+'×',String(n))));
+  rate.value = initial;
   if (experiment) {
     surface.hidden = false;
     const camera = byId('perspective');
     camera.onchange = () => { terrain?.setPerspective(camera.value); camera.blur(); };
-    const initial = [1,2,4,8,16].includes(Number(rate.value)) ? rate.value : '1';
-    rate.replaceChildren(...[1,2,4,8,16].map(n=>new Option(n+'×',String(n))));
-    rate.value = initial;
     for (const [id,[label]] of Object.entries(surveys)) routes.add(new Option(label,id));
     surface.onclick = async () => {
       surface.disabled = true;
