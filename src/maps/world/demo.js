@@ -59,6 +59,14 @@ export async function start() {
         active = !active;
         surface.setAttribute('aria-pressed',String(active));
         surface.textContent = active ? 'Haritaya dön' : 'Uydu zemini · Deneysel';
+        const clouds = byId('clouds');
+        clouds.hidden = !active || !terrain.supported;
+        clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
+        clouds.onclick = () => {
+          terrain.setClouds(!terrain.stats.clouds);
+          clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
+          clouds.blur();
+        };
         satellite.hidden = !active;
         chartCanvas.hidden = active;
         byId('credits').hidden = !active;

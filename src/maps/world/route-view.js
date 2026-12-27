@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createRouteClouds } from './route-clouds.js';
+import { detectDevice } from '../../core/gpu-device.js';
 import { exterior, sky } from './runway-view.js';
 import { createWorldFloor } from './surface-view.js';
 import { model, createRig } from '../../aircraft/a350/model.js';
@@ -15,9 +17,18 @@ export async function routeView(canvas, signal) {
   const floor = createWorldFloor(renderer,scene,0);
   const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
   const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
-  let rig;
+  const device = detectDevice();
+  const supported = device.kind === 'desktop' &&
+    ['apple','apple-pro','midrange','discrete'].includes(device.tier);
+  let rig, clouds;
+  function setClouds(on) {
+    if (on && supported) clouds ??= createRouteClouds(renderer,scene);
+    else { clouds?.dispose(); clouds = null; }
+    floor.stats.clouds = !!clouds;
+  }
+  setClouds(new URLSearchParams(location.search).get('clouds') !== '0');
   function dispose() {
-    floor.dispose(); env.dispose();
+    clouds?.dispose(); floor.dispose(); env.dispose();
     const resources = new Set();
     scene.traverse(o => {
       if (o.geometry) resources.add(o.geometry);
@@ -55,7 +66,8 @@ export async function routeView(canvas, signal) {
     target.set(0,6,-17).applyAxisAngle(axis,angle).add(rig.object.position);
     camera.lookAt(target);
     floor.update(point,dt);
+    clouds?.update(point,dt,camera);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, stats:floor.stats };
+  return { draw, resize, dispose, supported, setClouds, stats:floor.stats };
 }

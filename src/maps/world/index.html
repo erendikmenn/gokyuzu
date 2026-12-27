@@ -38,7 +38,7 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px }
     .grid button { touch-action: none; user-select: none; -webkit-user-select: none }
     .stripe { border-top: 1px solid var(--gk-line); padding-top: 16px }
-    #surface[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+    :is(#surface,#clouds)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { position: absolute; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
@@ -73,7 +73,7 @@
       #catalog:not([hidden]) ~ #rate { padding-inline: 6px }
       #catalog-info { order: 4; grid-column: 1/-1 }
       aside { display: flex; padding: 16px }
-      #surface[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+      :is(#surface,#clouds)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { left: 8px; right: 8px }
@@ -100,6 +100,7 @@
         <option value="pole">Kuzey Kutbu geçişi</option>
       </select>
       <button id="surface" hidden aria-pressed="false">Uydu zemini · Deneysel</button>
+      <button id="clouds" hidden aria-pressed="false" title="2.100 m üzerinde hacimli bulutlar">Bulutlar</button>
       <button id="catalog" hidden aria-haspopup="dialog">Meydan seç</button>
       <select id="rate" aria-label="Zaman çarpanı">
         <option>1</option><option>8</option><option selected>32</option><option>128</option><option>512</option><option>1024</option>
