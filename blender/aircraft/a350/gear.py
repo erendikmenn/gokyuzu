@@ -167,9 +167,12 @@ def leg(m, key, d, x, h, z):
     lower.tube((x, y+.313, z), (x, y+.393, z), r*.97, SEAM, 12)
     # Forked anti-rotation links. Both halves meet on the same pin as the
     # sliding tube follows compression. Empty ends give the rig its lever arms.
-    elbow = V((x, y+.79, z+r+.47))
+    # Keep the fixed nose scissors above the swept tyre crown at full lock.
+    # Raise both mounts and their hinge equally to preserve link travel.
+    base = y+(.24 if nose else 0)
+    elbow = V((x, base+.79, z+r+.47))
     for name, parent, level in [('upper', upper, 1.19), ('lower', lower, .39)]:
-        mount = V((x, y+level, z+r))
+        mount = V((x, base+level, z+r))
         link = m.part('torque_'+key+'_'+name, mount, parent, 'satin')
         m.part('pin_'+key+'_'+name, elbow, link)
         pin = V((r*.8, 0, 0))

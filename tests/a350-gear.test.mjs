@@ -7,6 +7,7 @@ import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 import { bindGear } from '../src/aircraft/a350/gear.js';
 import layout from '../src/aircraft/a350/layout.json' with { type: 'json' };
 import { model } from '../src/aircraft/a350/model.js';
+import spec from '../src/aircraft/a350/spec.js';
 
 // Read just the Draco POSITION streams using Three's bundled glTF decoder.
 async function decode(file) {
@@ -130,6 +131,7 @@ function sweep(scene) {
         if (gear >= .16 && gear <= .87) assert.equal(Math.abs(p.rotation.z), Math.PI / 2);
       }
       const axes = directions.concat(directions.slice(0, 3).map((v) => v.clone().transformDirection(leg.matrixWorld)),
+        new Vector3(1, 0, 0).transformDirection(truck.matrixWorld),
         new Vector3(0, 0, 1).transformDirection(truck.matrixWorld));
       const volumes = new Map();
       const volume = (p) => {
@@ -174,7 +176,13 @@ function sweep(scene) {
     const [, left, right] = legs.map((measure) => measure(gear));
     check('opposite trucks', [left], [right], gear, 1.2);
   }
-  console.log('PASS A350 retract/extend, 401 poses, minimum projected gaps (m)',
+  // Check the nose scissors through the full taxi steering range at static load.
+  for (let degrees = -spec.gear.steerMax; degrees <= spec.gear.steerMax; degrees++) {
+    update(0, { gear: 1, onGround: true, steer: degrees * Math.PI / 180 });
+    scene.updateMatrixWorld();
+    legs[0](1);
+  }
+  console.log('PASS A350 retract/extend, 401 poses + taxi steering, minimum projected gaps (m)',
     Object.fromEntries([...minima].map(([k, v]) => [k, v.toFixed(3)])));
 }
 
