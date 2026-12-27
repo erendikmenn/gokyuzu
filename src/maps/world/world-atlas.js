@@ -14,8 +14,8 @@ async function load(url, page) {
   page.image = image;
 }
 
-export function createAtlas() {
-  const base = new URL('./atlas/', document.baseURI);
+export function createAtlas(root = document.baseURI) {
+  const base = new URL('./atlas/', root);
   const pages = new Map();
   let ctx;
 
