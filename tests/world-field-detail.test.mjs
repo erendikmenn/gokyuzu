@@ -84,21 +84,24 @@ try {
       return { mean,rms,x,y };
     }
     const full = draw(), off = draw({mask:0}), half = draw({mask:.5});
-    const excluded = [{mask:0},{up:.92},{dist:9000},{rgb:[.12,.12,.12]},
+    const excluded = [{up:.92},{dist:9000},{rgb:[.12,.12,.12]},
       {rgb:[.01,.07,.16]},{rgb:[.8,.69,.62]},{rgb:[.008,.02,.004]}];
     return {
+      masked:delta(off,off.map((_,i) => Math.round(255*(dry[i%4]??1)))),
       excluded:excluded.map(o => delta(draw(o),draw({...o,mask:0}))),
       half:delta(half,full.map((v,i) => Math.round((v+off[i])/2))),
       // Each patch straddles both seams. Shift the local origin only.
       wraps:[[1,0],[0,-1],[-1,1]].map(origin => delta(full,draw({origin}))),
       grain:delta(full,draw({fade:0})),
       dry:stats({fade:0}), green:stats({rgb:green,fade:0}),
+      muted:stats({rgb:[.082,.092,.091],fade:0}),
       coarse:stats({pixel:1/8192,fade:0}),
       light:stats({rgb:dry.map(c=>c*1.2),fade:0}),
       error:gl.getError(),
     };
   },fieldShader);
   assert.equal(result.error,0);
+  assert.equal(result.masked,0);
   assert.ok(result.excluded.every(d=>d===0));
   assert.ok(result.half<=1);
   assert.ok(result.wraps.every(d=>d<=1), JSON.stringify(result.wraps));
@@ -109,6 +112,7 @@ try {
   assert.equal(coarse.rms,0);
   assert.ok(dry.mean[0]-dry.mean[2] > .08*255);
   assert.ok(green.mean[1]-green.mean[0] > .04*255);
+  assert.ok(result.muted.mean[1]-result.muted.mean[2] > 2);
   assert.ok(light.mean[1]-dry.mean[1] > .145*.2*255);
   console.log('PASS  field detail, WebGL2 masks, wrap, contrast, row orientation and minification');
 } finally {
