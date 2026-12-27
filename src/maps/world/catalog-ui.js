@@ -36,12 +36,20 @@ export function chooseRoute(current, service=null) {
     <div class="fields"></div>
     <small class="warning" role="status"></small>
     <button class="fly" disabled>Rotayı uç</button>`;
+  const full=document.createElement('button');
+  if (service) {
+    full.textContent='A350 ile pistten kalk';
+    full.className='fly service';
+    dialog.append(full);
+    dialog.querySelector('.fly').textContent='Havadan rota önizlemesi';
+  }
   const selected = current ? [...current.fields] : [];
   const fly = dialog.querySelector('.fly'), warning = dialog.querySelector('.warning');
   let route, result;
   function update() {
     route = catalogRoute(...selected);
     fly.disabled = !route;
+    if (service) full.disabled=!route || !route.fields.every(f=>service(f).startsWith('A350 · '));
     warning.textContent = !route && selected[0] && selected[1] ? 'İki farklı meydan seçin.' : notice;
   }
   function addField(id, label, index) {
@@ -109,6 +117,7 @@ export function chooseRoute(current, service=null) {
   addField('departure', 'Kalkış', 0);
   addField('arrival', 'Varış', 1);
   dialog.querySelector('button').onclick = () => dialog.close();
+  full.onclick=()=>{ if (route && !full.disabled) { route.takeoff=true; fly.click(); } };
   fly.onclick = () => {
     result = route;
     result.summary = route.fields.map(f => f.id + ' · ' + strips(f)).join(' → ') + '  —  ' + notice;

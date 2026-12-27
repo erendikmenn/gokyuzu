@@ -52,3 +52,12 @@ function audit(rate) {
 }
 assert.deepEqual(audit(1),audit(16));
 console.log('PASS phase duration and distance agree at 1x and 16x');
+
+const older=slot();
+const writer=slot();
+assert.ok(writer.save(snap));
+assert.equal(older.read(),null);
+assert.deepEqual(older.refresh(),snap);
+assert.ok(writer.finish());
+assert.equal(older.read(),null);
+console.log('PASS outdated tabs do not re-open a replaced or retired flight');

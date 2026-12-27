@@ -111,6 +111,13 @@ export async function start() {
     refreshHistory();
     session = await loadCode(()=>import('./service.js'));
     slot = session.serviceSave();
+    window.addEventListener('storage',event=>{
+      if (event.key && event.key!=='irtifa.world.service.1') return;
+      if (service) {
+        ownsTrip=false;
+        saveStatus('Kayıt başka sekmede değişti. Uçuş bu sekmede devam ediyor.');
+      } else { slot.refresh(); offerTrip(); }
+    });
     const { createChallenges } = await loadCode(()=>import('./challenges.js'));
     goals = createChallenges(byId('challenge'));
   }
@@ -278,6 +285,7 @@ export async function start() {
   function endService() {
     service?.close();
     service=null;
+    slot?.refresh();
     ownsTrip=false;
     surface.disabled=false;
     byId('tips').textContent='Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat';
@@ -360,12 +368,14 @@ export async function start() {
   exitTrip.onclick=()=>{ checkpoint(); reset(); paused=true; };
   restoreTrip.onclick=async()=>{
     const record=slot?.read();
-    if (!record || picking) return;
+    if (!record) { slot.refresh(); offerTrip(); return; }
+    if (picking) return;
     picking=true;
     restoreTrip.disabled=true;
     try {
       const fields=await Promise.all([directory.airportById(record.from),directory.airportById(record.to)]);
       if (!fields.every(Boolean)) throw Error('catalog');
+      if (!slot.read()) { slot.refresh(); offerTrip(); return; }
       const route=directory.catalogRoute(...fields);
       if (!route) throw Error('route');
       route.summary='A350-900 · Kayıtlı uçuş';
@@ -573,7 +583,12 @@ export async function start() {
       if (!route) return;
       selectCatalog(route);
       switchRoute();
+      rate.value='1';
       button.blur();
+      if (route.takeoff) {
+        if (!active) await surface.onclick();
+        if (active) beginService('full');
+      }
     };
   }
   routes.onchange = () => { switchRoute(); routes.blur(); };

@@ -33,9 +33,14 @@ export function serviceSave(storage=()=>localStorage) {
     } catch { return false; }
   }
   return {
+    refresh() {
+      try { raw=storage().getItem(key); } catch { raw=undefined; }
+      return this.read();
+    },
     read() {
       if (!raw || raw.length>512) return null;
       try {
+        if (storage().getItem(key)!==raw) return null;
         const s = JSON.parse(raw);
         return s?.v===1 && ['full','arrival'].includes(s.mode) && valid(s.from) && valid(s.to)
           && Number.isFinite(s.ticks) && s.ticks>=0 && s.ticks<=86400*60 ? s : null;
