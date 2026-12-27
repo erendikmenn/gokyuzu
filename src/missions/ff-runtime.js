@@ -124,7 +124,7 @@ export function createFreeFlightChallenges(ctx) {
   }));
   panel.setEntries(views);
   updateCount();
-  let endCount = 0;
+  let endCount = 0, rolloutBoard = null;
   landing?.onEnd?.((on) => {
     if (on) endCount++;   // discard any delayed result still due from this flight
     panel.setEnding(on);
@@ -248,6 +248,7 @@ export function createFreeFlightChallenges(ctx) {
     const offer = again ? again.o : stored;
     const k = again ? again.k : sk;
     const day = again && again.day ? again.day : today;
+    if (k && k === rolloutBoard) rolloutBoard = null;   // opened manually while braking: the panel owns this submission
     const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
     panel.showResult(r, {
       best, onPlay: () => playMission(id), onSubmitted: (res) => { if (k) submitted.add(k, res && res.best ? res.best.score : null); },
@@ -376,7 +377,8 @@ export function createFreeFlightChallenges(ctx) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
     // A runway rollout keeps the controls clear. Put these lines on the final card, even if the compact score fades.
     const together = landing?.rolling || landing?.ending;
-    const primary = together ? null : list.find(opens) || null;
+    const first = list.find(opens);
+    const primary = together ? null : first;
     const lines = [...list.filter((x) => x !== primary).map((x) => {
       // The card already has the landing's own points and stars. Name its challenge separately.
       if (together && x.e.def.kind === 'landing') return `${x.r.title} · ${fmtInt(x.r.score)} puan${x.prog.newBest && x.prog.prevBest > 0 ? ' · yeni rekor!' : ''}`;
@@ -394,10 +396,18 @@ export function createFreeFlightChallenges(ctx) {
       if (worth && !x.r.submitted) {
         // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
         const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
-        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
-        r.submitted = true;
-        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
-          .then((res) => { if (!res) r.submitted = false; });
+        const send = () => {
+          if (submitted.has(k)) return;
+          const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
+          r.submitted = true;
+          submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
+            .then((res) => { if (!res) r.submitted = false; });
+        };
+        // The main award goes out when its card opens. The other boards keep their immediate, quiet submissions.
+        if (landing?.rolling && x === first) {
+          rolloutBoard = k;
+          landing.afterRollout(() => { if (rolloutBoard === k) { rolloutBoard = null; send(); } });
+        } else send();
       }
     }
   }
