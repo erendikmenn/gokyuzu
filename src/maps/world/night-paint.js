@@ -1,6 +1,6 @@
 // Sparse emission in the same Web Mercator grid as the daytime surfaces.
 // Lamp intervals and colours are illustrative, never a survey of individual lamps.
-import {VectorTile} from '@mapbox/vector-tile';
+import {VectorTile,classifyRings} from '@mapbox/vector-tile';
 import {PbfReader} from 'pbf';
 
 const roads=new Map([
@@ -12,7 +12,7 @@ function sample(id){
   h=Math.imul(h^(h>>>15),0x45d9f3b);
   return ((h^(h>>>16))>>>0)/4294967296;
 }
-export function paintLamps(ctx,bytes,{size,z,lat}){
+export function paintLamps(ctx,bytes,{x,y,size,z,lat}){
   const {layers}=new VectorTile(new PbfReader(new Uint8Array(bytes)));
   const scale=size*2**z/(40075016.686*Math.cos(lat*Math.PI/180));
   const counts={buildings:0,roads:0,bridges:0,lamps:0};
@@ -54,20 +54,26 @@ export function paintLamps(ctx,bytes,{size,z,lat}){
     for(let i=0;i<homes?.length;i++){
       const f=homes.feature(i);
       if(f.type!==3)continue;
-      const q=sample(f.id??i),k=size/f.extent;
-      if(q<.18)continue;
-      const [a,b,c,d]=f.bbox().map(v=>v*k);
-      if(c-a<1.1||d-b<1.1)continue;
-      const dots=Math.min(16,Math.max(1,Math.round((c-a)*(d-b)*.029)));
-      counts.buildings++;
-      for(let j=0;j<dots;j++){
-        const r=sample((f.id??i)+j*371+17),v=sample((f.id??i)+j*317+51);
-        const x=a+(.08+.84*r)*(c-a),y=b+(.08+.84*v)*(d-b);
-        const w=.95+q*1.6;
-        ctx.fillStyle=inks[Math.floor(sample((f.id??i)+j+9)*inks.length)];
-        ctx.globalAlpha=.038*q;ctx.fillRect(x-3.6,y-3.6,7.2,7.2);
-        ctx.globalAlpha=.24+.60*r;ctx.fillRect(x-w/2,y-w/2,w,w);
-        counts.lamps++;
+      // Equal-height buildings share a feature. A single bounding box here
+      // would put thousands of lights over water and in the gaps between blocks.
+      const k=size/f.extent;
+      for(const [ring] of classifyRings(f.loadGeometry())){
+        if(!ring?.length)continue;
+        const id=Math.imul(x*f.extent+ring[0].x,73856093)^Math.imul(y*f.extent+ring[0].y,19349663);
+        const q=sample(id);
+        counts.buildings++;
+        if(q<.28)continue;
+        const dots=Math.min(9,1+Math.floor(ring.length*.14));
+        for(let j=0;j<dots;j++){
+          const r=sample(id+j*371+17),v=sample(id+j*317+51);
+          const index=Math.floor(v*(ring.length-1)),a=ring[index],b=ring[index+1]||a;
+          const u=(a.x+(b.x-a.x)*r)*k,w=(a.y+(b.y-a.y)*r)*k;
+          const width=.83+q*1.26;
+          ctx.fillStyle=inks[Math.floor(sample(id+j+9)*inks.length)];
+          ctx.globalAlpha=.037*q;ctx.fillRect(u-3.2,w-3.2,6.4,6.4);
+          ctx.globalAlpha=.12+.71*r*r;ctx.fillRect(u-width/2,w-width/2,width,width);
+          counts.lamps++;
+        }
       }
     }
     return counts;

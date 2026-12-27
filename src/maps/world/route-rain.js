@@ -27,7 +27,7 @@ const curtainFragment = /* glsl */`
 uniform highp sampler3D uVolume;
 uniform mat3 uAxes;
 uniform vec3 uOrigin;
-uniform float uBase, uPeriod, uStrength, uGround;
+uniform float uBase, uPeriod, uStrength, uGround, uNight;
 varying vec3 vPosition;
 float lobe(vec3 q) { return textureLod(uVolume,q,0.).r; }
 ${rainField}
@@ -44,7 +44,7 @@ void main() {
   float a = density * smoothstep(-300.,110.,fall) * (1.-.32*smoothstep(200.,2400.,fall));
   a *= smoothstep(uGround,uGround+480.,vPosition.y);
   vec3 colour = mix(vec3(.315,.391,.457),vec3(.069,.104,.151),wet);
-  gl_FragColor = vec4(colour,a*.44*uStrength);
+  gl_FragColor = vec4(colour*mix(vec3(1.),vec3(.069,.085,.114),uNight),a*.44*uStrength);
   #include <colorspace_fragment>
 }`;
 
@@ -82,13 +82,13 @@ void main() {
 
 const dropFragment = /* glsl */`
 #include <logdepthbuf_pars_fragment>
-uniform float uStrength;
+uniform float uStrength, uNight;
 varying float vAlpha;
 varying vec2 vCorner;
 void main() {
   #include <logdepthbuf_fragment>
   float a = vAlpha*(1.-abs(vCorner.x))*(1.-vCorner.y*vCorner.y);
-  gl_FragColor = vec4(.69,.795,.88,uStrength*a);
+  gl_FragColor = vec4(.69,.795,.88,uStrength*a*(1.-.61*uNight));
   #include <colorspace_fragment>
 }`;
 
@@ -110,10 +110,10 @@ export function createRouteRain(scene, cloud, base, period, size) {
   }
   const curtains = instances('route-rain-shafts',new THREE.CylinderGeometry(1,1,1,64,1,true),3,{
     uVolume:cloud.uVolume, uOrigin:cloud.uOrigin, uAxes:cloud.uAxes,
-    uBase:{ value:base }, uPeriod:{ value:period }, uGround:ground, uStrength:strength,
+    uNight:cloud.uNight, uBase:{ value:base }, uPeriod:{ value:period }, uGround:ground, uStrength:strength,
   },curtainVertex,curtainFragment,THREE.BackSide);
   const drops = instances('route-rain-streaks',new THREE.PlaneGeometry(2,2),2048,{
-    uSize:{ value:size }, uTravel:{ value:travel }, uVelocity:{ value:velocity }, uStrength:strength,
+    uNight:cloud.uNight, uSize:{ value:size }, uTravel:{ value:travel }, uVelocity:{ value:velocity }, uStrength:strength,
   },dropVertex,dropFragment,THREE.FrontSide);
   drops.renderOrder = 1;
 

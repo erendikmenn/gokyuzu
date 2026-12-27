@@ -211,6 +211,15 @@ export async function start() {
           live.textContent = globalThis.irtifaWorldLive ? 'Canlı doku açık' : 'Canlı doku';
           live.blur();
         };
+        const night=byId('night');
+        night.hidden=!active;
+        night.setAttribute('aria-pressed',String(terrain.stats.night));
+        night.onclick=()=>{
+          terrain.setNight(!terrain.stats.night);
+          night.setAttribute('aria-pressed',String(terrain.stats.night));
+          night.blur();
+          dirty=true;
+        };
         const clouds = byId('clouds');
         clouds.hidden = !active || !terrain.supported;
         clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));

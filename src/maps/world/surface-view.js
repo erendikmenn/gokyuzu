@@ -2,6 +2,7 @@
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis } from './surveys.js';
 import { summitLayer } from './summit-layer.js';
+import { nightLights, nightShader, nightSky } from './route-night.js';
 import { coverLayer, coverShader } from './cover.js';
 import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
@@ -10,7 +11,8 @@ import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.j
 // Sky and distant terrain share a directional extinction colour. Their
 // intersection stays invisible at all camera pitches, including FL350.
 const atmosphere = `
-uniform float uShowers, uHighClouds;
+uniform float uShowers, uHighClouds, uNight;
+${nightSky}
 float vapor(vec2 p) {
   vec2 cell=floor(p), f=fract(p);
   f=f*f*(3.-2.*f);
@@ -21,6 +23,7 @@ float vapor(vec2 p) {
 vec3 skyRadiance(vec3 ray) {
   float h = max(0.,ray.y);
   float path = exp(-h*9.6);
+  if(uNight>.5)return nightSky(ray,path);
   float thin = smoothstep(2300.,10500.,cameraPosition.y);
   float halo = pow(max(0.,dot(ray,normalize(vec3(-.56,.69,.44)))),9.);
   vec3 clear = mix(mix(vec3(.043,.162,.39),vec3(.012,.064,.204),thin),
@@ -47,6 +50,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   earth.colorSpace = THREE.SRGBColorSpace;
   earth.wrapS = THREE.RepeatWrapping;
   uniforms.uEarth = { value:earth };
+  const lamps=nightLights(uniforms);
   const cover = coverLayer(renderer,uniforms);
   const peaks = !origin && summitLayer(renderer,uniforms);
   const mountain = !origin && relief(renderer,uniforms);
@@ -77,6 +81,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     fragmentShader: surfaceShader + coverShader + atmosphere + `
       varying vec3 vWorld;
       uniform sampler2D uEarth;
+      ${nightShader}
       #ifdef ROUTE_RELIEF
         #include <logdepthbuf_pars_fragment>
         varying vec3 vTerrainNormal;
@@ -264,6 +269,11 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             rgb*=mix(vec3(1.),mix(vec3(.65,.79,1.025),vec3(1.03,.98,.91),solar),alpine);
           }
         #endif
+        if(uNight>.5){
+          gl_FragColor=vec4(nightGround(rgb,uv,offset,dist),1.);
+          #include <colorspace_fragment>
+          return;
+        }
         if (uLandscape>.5 && near<.999) {
           vec4 mapped = vectorDetail(uv,dist);
           // Match local exposure across the edge of a high-resolution supplement.
@@ -306,7 +316,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   let sky;
   if (mountain) {
     sky = new THREE.Mesh(new THREE.SphereGeometry(80000,24,16),new THREE.ShaderMaterial({
-      uniforms:{uShowers:uniforms.uShowers,uHighClouds:uniforms.uHighClouds},
+      uniforms:{uNight:uniforms.uNight,uShowers:uniforms.uShowers,uHighClouds:uniforms.uHighClouds},
       side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
       vertexShader:`varying vec3 dir;
         void main(){
@@ -343,6 +353,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       stream.stats.meanHeight = mountain.stats.meanHeight;
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
     }
+    lamps.update(origin||point);
     cover.update(point,dt,origin||point,stream.stats);
     if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);
     if (origin) {
@@ -350,8 +361,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
-  return { update, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
+  return { update, setNight:lamps.setNight, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
+    lamps.dispose();
     cover.dispose();
     inset.dispose();
     for (const tile of detail) tile.dispose();

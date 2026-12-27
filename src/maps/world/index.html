@@ -38,7 +38,7 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px }
     .grid button { touch-action: none; user-select: none; -webkit-user-select: none }
     .stripe { border-top: 1px solid var(--gk-line); padding-top: 16px }
-    :is(#surface,#clouds,#live-tiles,#rain)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+    :is(#surface,#clouds,#live-tiles,#rain,#night)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { position: absolute; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
@@ -81,7 +81,7 @@
       #save-status { width: 100% }
       #checkpoint button { flex: 1 0 auto; padding-inline: 8px }
       aside { display: flex; padding: 16px }
-      :is(#surface,#clouds,#live-tiles,#rain)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+      :is(#surface,#clouds,#live-tiles,#rain,#night)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { left: 8px; right: 8px }
@@ -160,6 +160,7 @@
         <option value="nature">Doğal doku</option><option value="classic">Klasik doku</option>
       </select>
       <button id="live-tiles" title="OpenFreeMap yol ve arazi verilerini, yerel harita sunucusu açıksa uydu ve yükseklik verilerini alır" hidden aria-pressed="false">Canlı doku</button>
+      <button id="night" hidden aria-pressed="false" title="Gece uçuşu ve şehir ışıkları">Gece</button>
       <button id="clouds" hidden aria-pressed="false" title="Hacimli bulutlar">Bulutlar</button>
       <button id="rain" hidden aria-pressed="false" title="Alçak irtifada sağanak ve görüş kaybı">Yağmur</button>
       <button id="catalog" hidden aria-haspopup="dialog">Meydan seç</button>

@@ -15,7 +15,8 @@ export async function routeView(canvas, signal) {
   scene.background = env;
   scene.environment = env;
   scene.environmentIntensity = .65;
-  scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
+  const hemi=new THREE.HemisphereLight(0xe5f5ff,0x908172,.74);
+  scene.add(sun,hemi);
   sun.position.set(-45,29,22);
   const airfield = new THREE.Vector4(), localPosition = new THREE.Vector3();
   let ground, runway, frame;
@@ -84,7 +85,18 @@ export async function routeView(canvas, signal) {
     clouds?.setLandscape(on);
     floor.stats.landscape = on;
   }
-  let rain=false, overcast=0;
+  let rain=false, overcast=0, lightTime=0;
+  let night=new URLSearchParams(location.search).get('night')==='1';
+  function setNight(on){
+    night=!!on;
+    floor.setNight(night);
+    floor.stats.night=night;
+    clouds?.setNight(night);
+    sun.color.set(night ? 0xa8ccff : 0xffe2bc);
+    hemi.color.set(night ? 0x99bfff : 0xe5f5ff);
+    hemi.groundColor.set(night ? 0xf2a36d : 0x908172);
+    hemi.intensity=night ? .21 : .74;
+  }
   function setRain(on) {
     rain=on && supported;
     if (rain && !clouds) setClouds(true);
@@ -97,6 +109,7 @@ export async function routeView(canvas, signal) {
     if (on && supported) clouds ??= createRouteClouds(renderer,scene,lightGPU?480*270:undefined);
     else { clouds?.dispose(); clouds = null; }
     floor.stats.clouds = !!clouds;
+    setNight(night);
     floor.setCloudCover(!!clouds);
     floor.stats.weatherPixels=clouds ? (lightGPU?480*270:800*450) : 0;
     floor.stats.rain = rain;
@@ -216,7 +229,11 @@ export async function routeView(canvas, signal) {
     else rig.object.rotation.set(point.pitchRad ?? .04,angle,point.bankRad ?? bank,'YXZ');
     visual.gear = point.gear ?? 0;
     visual.flaps = visual.slats = point.flap ?? 0;
-    rig.update(dt,fit ? fit.getVisualState() : visual);
+    lightTime+=dt;
+    const state=fit ? fit.getVisualState() : visual;
+    rig.update(dt,night ? {...state,time:lightTime,lights:{
+      nav:true,beacon:true,landing:altitude<2000,taxi:state.gear>.98
+    }} : state);
     floor.stats.phase = trip?.phase || null;
     floor.stats.field = field ? trip.strip.field.id : null;
     const d = Math.max(1,1.42/camera.aspect);
@@ -247,10 +264,10 @@ export async function routeView(canvas, signal) {
     const wet=rain ? 1.-THREE.MathUtils.smoothstep(height,2700,4700) : 0;
     overcast+=(wet-overcast)*(1.-Math.exp(-3.2*dt));
     floor.setRain(overcast);
-    sun.intensity=2.58-2.02*overcast;
-    scene.environmentIntensity=.65-.31*overcast;
+    sun.intensity=night ? .52-.32*overcast : 2.58-2.02*overcast;
+    scene.environmentIntensity=night ? .063 : .65-.31*overcast;
     clouds?.update(point,dt,camera,floor.stats.meanHeight);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, supported, setClouds, setRain, setLandscape, setPerspective, get stats(){return floor.stats;} };
+  return { draw, resize, dispose, supported, setClouds, setRain, setNight, setLandscape, setPerspective, get stats(){return floor.stats;} };
 }

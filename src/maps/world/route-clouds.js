@@ -93,7 +93,7 @@ const fragmentShader = /* glsl */`
 uniform highp sampler3D uVolume;
 uniform mat3 uAxes;
 uniform vec3 uOrigin;
-uniform float uFade, uPixel, uLandscape, uRain;
+uniform float uFade, uPixel, uLandscape, uRain, uNight;
 varying vec3 vRay;
 ${depthShader}
 const float base = ${BASE}.0, top = ${TOP}.0;
@@ -273,6 +273,7 @@ void main() {
     light += trans*a*vec3(.008,.025,.059);
     trans *= 1.-a;
   }
+  if(uNight>.5)light=light*vec3(.038,.057,.102)+vec3(.015,.011,.010)*(1.-trans);
   float alpha = 1.-trans;
   #ifdef CLOUD_BUFFER
     // Premultiply for interpolation through clear air. Square root keeps the blue shadows
@@ -352,7 +353,7 @@ export function createRouteClouds(renderer, scene, rayBudget=MAX_RAYS) {
   const axes = new THREE.Matrix3(), origin = new THREE.Vector3();
   const uniforms = {
     uLandscape:{ value:1 }, uAxes:{ value:axes }, uOrigin:{ value:origin }, uInvProj:{ value:null },
-    uClearance:{ value:0 }, uPixel:{ value:0 }, uRain:{ value:0 },
+    uClearance:{ value:0 }, uPixel:{ value:0 }, uNight:{ value:0 }, uRain:{ value:0 },
     uVolume:{ value:noise.texture }, uFade:{ value:0 },
   };
   const material = new THREE.ShaderMaterial({
@@ -435,5 +436,5 @@ export function createRouteClouds(renderer, scene, rayBudget=MAX_RAYS) {
       await renderer.compileAsync(mesh,camera,scene);
     }
   }
-  return { update, dispose, warm, setRain, setLandscape(on){ uniforms.uLandscape.value = Number(on); } };
+  return { update, dispose, warm, setRain, setNight(on){uniforms.uNight.value=Number(on);}, setLandscape(on){ uniforms.uLandscape.value = Number(on); } };
 }
