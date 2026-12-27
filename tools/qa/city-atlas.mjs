@@ -60,30 +60,33 @@ try {
     for (const view of views) {
       await p.evaluate(v => { window.pose = v; window.since = performance.now(); }, view);
       // A jump starts three independent streams. A quiet terrain queue alone does not imply a city.
-      await p.waitForFunction(() => {
+      await p.waitForFunction(wantRoads => {
         const g = __game, t = g.world.terrain, s = city.stats, [x, , z] = pose[1];
         return performance.now() - since > 1600 && g.camera.position.x === x && t.levelAt(x, z) >= 5 &&
           !t.stats.inflight && !t.stats.pending && !s.queued && !s.active && !s.placing && s.trees &&
+          (!wantRoads || city.roads?.settled && city.object.children.some(o => o.name === 'city_arterial' && Math.hypot(o.position.x - x, o.position.z - z) < 2600)) &&
           (pose[0] === 'oludeniz' || s.trees.instances > 0 && s.visible > 0);
-      }, null, { timeout: 25000 });
+      }, enabled, { timeout: 25000 });
       const result = await p.evaluate(async () => {
         const g = __game, t = g.world.terrain, [x, y, z] = pose[1];
         const drawn = new Set(), original = new Map();
         city.object.traverseVisible(o => {
-          if (!/^city_L/.test(o.name)) return;
+          if (!/^city_L|^city_arterial$/.test(o.name)) return;
           original.set(o, o.onBeforeRender);
-          o.onBeforeRender = function (...args) { if (args[2] === g.camera) drawn.add(this.name); original.get(this).apply(this, args); };
+          o.onBeforeRender = function (...args) { if (args[2] === g.camera) drawn.add(this); original.get(this).apply(this, args); };
         });
         for (let k = 0; k < 8; k++) await new Promise(requestAnimationFrame);
         for (const [o, f] of original) o.onBeforeRender = f;
         const { visible, tris, trees, shadowBatch } = city.stats;
         return { agl: y - t.getHeight(x, z), width: g.renderer.domElement.width, visible, tris, trees, casters: shadowBatch?.vertices,
-          drawn: [0, 1, 2, 3].map(l => [...drawn].filter(n => n.startsWith('city_L' + l)).length), crashed: g.view.crashed };
+          roads: [...drawn].filter(o => o.name === 'city_arterial').reduce((n, o) => n + o.geometry.index.count / 3, 0),
+          drawn: [0, 1, 2, 3].map(l => [...drawn].filter(o => o.name.startsWith('city_L' + l)).length), crashed: g.view.crashed };
       });
       console.log(mode, view[0], result);
       if (flag('shots')) await p.screenshot({ path: dir + '/' + view[0] + '-' + mode + '.png' });
       assert.deepEqual(errors, []);
       assert.ok(!result.crashed && result.agl > 0);
+      assert.equal(result.roads > 0, enabled);
       if (view[0] === 'fethiye') assert.ok(result.agl >= 150 && result.agl <= 350 && result.drawn[0] > 0);
       if (!enabled) before.set(view[0], result);
       else {
