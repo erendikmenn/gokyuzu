@@ -186,7 +186,7 @@ export function createGroundPanel(hud, act) {
       case 'start': label = 'Geri itme tamam'; action = 'Motorları çalıştır'; break;
       case 'route':
         label = 'Kalkış hazırlığı';
-        note = 'J ile rotanı düzenle. Gaz verince park freni bırakılır.';
+        note = 'Serbest taksiye geç, ardından gaz ver. J ile rotanı düzenleyebilirsin.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
     }
@@ -194,6 +194,7 @@ export function createGroundPanel(hud, act) {
     track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
     alt.hidden = !extra; write(alt, extra);
+    close.dataset.op=t.phase==='route'?'next':'cancel';
     write(close, t.phase === 'route' ? 'Serbest taksi' : 'İptal');
     if (last !== t.phase || primary.dataset.op !== op) {
       primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
