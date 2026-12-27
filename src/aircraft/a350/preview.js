@@ -27,6 +27,13 @@ const orbit = camera.clone();
 const controls = new OrbitControls(orbit, renderer.domElement);
 controls.minDistance = .5;
 controls.maxDistance = 210;
+let framing;
+function fitView() {
+  if (!framing || inside) return;
+  const [degrees, minAspect] = framing;
+  const scale = Math.max(1, minAspect / camera.aspect);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(degrees/2)) * scale));
+}
 function resize() {
   // Supersample fine panel strokes on 1× screens. Limit the extra pixels on large displays.
   const budget = Math.sqrt(3600000 / (innerWidth * innerHeight));
@@ -34,6 +41,7 @@ function resize() {
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = orbit.aspect = innerWidth / innerHeight;
+  fitView();
   camera.updateProjectionMatrix();
   orbit.updateProjectionMatrix();
 }
@@ -56,16 +64,16 @@ const skyMap = new THREE.CanvasTexture(sky);
 skyMap.mapping = THREE.EquirectangularReflectionMapping;
 skyMap.colorSpace = THREE.SRGBColorSpace;
 scene.background = scene.environment = skyMap;
-scene.environmentIntensity = .84;
-scene.fog = new THREE.FogExp2(0xc7d7e4, .00017);
-const sun = new THREE.DirectionalLight(0xfff2e0, 2.6);
+scene.environmentIntensity = .68;
+scene.fog = new THREE.FogExp2(0xc7d7e4, .000254);
+const sun = new THREE.DirectionalLight(0xffefd6, 2.48);
 const direction = new THREE.Vector3(-48, 64, -37);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -47, right: 47, bottom: -47, top: 47, near: 1, far: 180 });
 sun.shadow.bias = -.00014;
 sun.shadow.normalBias = .018;
-scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x909190, .87));
+scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x797065, .69));
 
 const strip = document.createElement('canvas');
 strip.width = 256;
@@ -104,7 +112,11 @@ function surface(w, h, y, z, mat) {
 }
 addAirfield(scene, surface(64, 4096, 0, -1920, { map: texture }));
 const views = {
-  apron: ['Apron', [-58, 9, -69], [0, .5, -2]],
+  apron: ['Apron', [-75, 6.8, -91], [0, .7, -1], [24.5, 1.41]],
+  port: ['Sol profil', [-165, 1.6, -3], [0, 2.4, 0], [16, 1.61]],
+  starboard: ['Sağ profil', [165, 1.6, 8], [0, 2.4, 0], [16, 1.61]],
+  front: ['Ön görünüş', [-.5, 1, -69], [0, 1.4, -8], [29, 1.34]],
+  tail: ['Kuyruk', [-26, 7, 24], [0, 6.7, 24], [31, 1.27]],
   chase: ['Takip', [0, 24, 84], [0, 1, -10]],
   nose: ['Burun', [-11.6, 2.2, -40], [0, .15, -28]],
   engine: ['Motor', [-13, -1, -19], [-9.4, -2.8, -8]],
@@ -118,6 +130,7 @@ if (!lod) {
   views.instruments = ['Göstergeler', null, { fov: 34, pitch: -.56, yaw: -.15 }];
   views.pedestal = ['Orta konsol', null, { fov: 44, pitch: -.84, yaw: -1.13 }];
   views.overhead = ['Tavan paneli', null, { fov: 78, pitch: .85, yaw: -1.16 }];
+  views.center = ['Kokpit bütünü', null, { fov: 73, pitch: -.48, yaw: .03, eye: [.57, .17, .42] }];
 }
 const loader = createAssetLoader(renderer);
 async function start() {
@@ -149,7 +162,7 @@ async function start() {
   async function loadDeck() {
     const [deck, { bindDisplays }] = await Promise.all([loader.loadGLTF(model.cockpitUrl), loadCode(() => import('./displays.js'))]);
     rig.attachCockpit(deck.scene);
-    displays = bindDisplays(rig.screens, model.displays, flight, world);
+    displays = bindDisplays(rig.screens, model.displays, flight, world, deck.scene.userData.registration);
     if (inside) refreshDeck();
   }
   function look(key) {
@@ -161,11 +174,14 @@ async function start() {
     if (inside !== wasInside) resize();
     controls.enabled = !inside;
     rig.setView?.(inside ? 'cockpit' : 'exterior');
-    camera.fov = inside ? at.fov : 36;
+    framing = inside ? null : views[view][3] || [36, view === 'chase' ? 1.36 : 1.2];
+    if (inside) camera.fov = at.fov;
+    else fitView();
     camera.updateProjectionMatrix();
     if (inside) {
       if (displays) refreshDeck();
       orbit.position.copy(rig.eye.pilot);
+      if (at.eye) orbit.position.add(new THREE.Vector3(...at.eye));
       orbit.rotation.set(at.pitch, at.yaw, 0, 'YXZ');
       loading ??= loadDeck().catch((e) => {
         console.error(e);
@@ -177,7 +193,8 @@ async function start() {
       controls.target.fromArray(at);
       controls.update();
     }
-    $('view').textContent = 'C · ' + label;
+    $('presets').value = view;
+    $('view').textContent = 'C · Sonraki';
   }
   function reset(mode = 'ground') {
     const spawn = mode === 'final' ? final : mode === 'air' ? { x: 0, z: 5800, altitude: 600, speed: spec.spawnSpeed } : { x: 0, z: 0 };
@@ -216,6 +233,10 @@ async function start() {
     camera.updateProjectionMatrix();
   });
   const keys = Object.keys(views);
+  const presets = $('presets');
+  for (const key of keys) presets.add(new Option(views[key][0], key));
+  presets.value = view;
+  presets.onchange = () => { look(presets.value); presets.blur(); };
   function toggleHud() {
     status.hidden = footer.hidden = !hud;
     for (const id of ['service', 'air', 'final', 'reset', 'pause']) $(id).hidden = lod;

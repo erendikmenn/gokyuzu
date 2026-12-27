@@ -1,4 +1,5 @@
 """A350 centre stack and side-by-side EFIS and OIS units."""
+import paint
 from mesh import SIDES, BLACK, GREY, STEEL
 from deck_kit import Panel, PANEL, BEZEL, KEY, TRIM, PAD, RUBBER
 
@@ -104,7 +105,7 @@ def glareshield(m, dash):
         wing.label(d*.057, .008, .001, 'LOUD SPKR', .006)
         wing.button(d*.149, 0, .001, 'ON')
         wing.line(d*.027, 0, .0009, .001, .051)
-        wing.label(-d*.105, 0, .001, 'A350-900   TC-IRF', .008)
+        wing.label(-d*.105, 0, .001, 'A350-900   '+paint.REGISTRATION, .008)
         for i in range(3):
             # Recessed wash lights tucked under the lip, between display bezels.
             x = d*(.095+.319*i)

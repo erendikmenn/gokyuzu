@@ -123,7 +123,7 @@ try {
       await page.waitForFunction(() => __a350.camera.fov === 100);
       await page.keyboard.press('c');
       await page.waitForFunction(() => __a350.camera.fov === 34 && __a350.rig.object.getObjectByName('interior').parent.visible);
-      for (const fov of [44, 78]) {
+      for (const fov of [44, 78, 73]) {
         await page.keyboard.press('c');
         await page.waitForFunction((n) => __a350.camera.fov === n, fov);
       }

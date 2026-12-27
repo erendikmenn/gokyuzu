@@ -1,6 +1,7 @@
 """Six window reveals, overhead liner, crew stations and side consoles."""
 from math import cos, sin, pi
 from mathutils import Vector as V
+import paint
 from mesh import BLACK, GREY, WHITE, STEEL, SIDES, angles, steps
 from deck_kit import Panel, PANEL, KEY, BEZEL, RUBBER, TRIM, PAD, EDGE, loft
 
@@ -82,7 +83,7 @@ def surround(shell):
     post.plate(0, 0, .049, .105, 1.19, .095, LINER, .029, .012)
     post.plate(0, .057, .055, .079, .46, .012, KEY, .016)
     post.label(0, .079, .056, 'A350-900', .007)
-    post.label(0, .061, .056, 'TC-IRF', .006)
+    post.label(0, .061, .056, paint.REGISTRATION, .006)
     post.plate(0, -.018, .061, .091, .041, .018, BEZEL)
     for i in range(-1, 2):
         post.dial(.028*i, -.018, [(.06, .012, BLACK), (.073, .011, WHITE if i else 'dc3632'),

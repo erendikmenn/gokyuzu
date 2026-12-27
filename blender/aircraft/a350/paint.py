@@ -5,6 +5,7 @@ import brand
 from mesh import WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
+REGISTRATION = 'TC-LGA' if THY else 'TC-IRF'
 RED = 'c4071c'
 # Optional closed contours in the private brand directory. Coordinates are
 # forward/up in a unit circle for the emblem and right/up in [0,1] for text.
@@ -214,4 +215,4 @@ def fuselage(m, d, side, panels):
                                ((.26, .366), (0, 1), '959da7')]:
                 p = point(.025, .55)
                 fill(m.skin, [p, p], [point(*b), point(*c)], tint)
-        lettering(m.skin, at, 'TC-LGA', -d*56.74, 6.945, 1.64, .281, False)
+        lettering(m.skin, at, REGISTRATION, -d*56.74, 6.945, 1.64, .281, False)

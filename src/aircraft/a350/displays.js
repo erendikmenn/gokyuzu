@@ -90,10 +90,10 @@ function ecam(g, s) {
   label(g, 'KG', 1114, 717, 26, cyan);
 }
 
-function tabs(g, title, page) {
+function tabs(g, s, title, page) {
   rect(g, 0, 0, 1200, 73, '#263745');
   label(g, title, 36, 49, 32, white, 'left');
-  label(g, 'A350-900   TC-IRF', 1166, 49, 27, cyan, 'right');
+  label(g, 'A350-900   ' + (s.registration || 'TC-IRF'), 1166, 49, 27, cyan, 'right');
   rect(g, 0, 681, 1200, 69, '#1c2d38');
   for (const [i, name] of ['F-PLN', 'PERF', 'CHARTS', 'DATA'].entries()) {
     if (i === page) rect(g, 301 * i + 4, 686, 286, 59, '#366373');
@@ -111,7 +111,7 @@ function fields(g, x, values) {
 }
 
 function mfd(g, s, rw) {
-  tabs(g, 'FMS 1      F-PLN     /     PERF', 0);
+  tabs(g, s, 'FMS 1      F-PLN     /     PERF', 0);
   rule(g, 600, 76, 600, 677);
   label(g, 'FROM  PPOS', 300, 123, 29, cyan);
   label(g, s.onGround ? 'TAKE OFF' : 'APPR', 900, 123, 29, cyan);
@@ -123,7 +123,7 @@ function mfd(g, s, rw) {
 }
 
 function performancePage(g, s) {
-  tabs(g, 'FMS     /     PERF     TEST 36', 1);
+  tabs(g, s, 'FMS     /     PERF     TEST 36', 1);
   label(g, 'SPEEDS   KT', 300, 124, 29, cyan);
   label(g, 'LIMITS   KT', 900, 124, 29, cyan);
   const v = s.vsp, speed = (n) => n > 0 ? Math.round(n) : '---';
@@ -134,7 +134,7 @@ function performancePage(g, s) {
 }
 
 function chart(g, s, rw) {
-  tabs(g, 'OIS   /   TEST     AIRPORT', 2);
+  tabs(g, s, 'OIS   /   TEST     AIRPORT', 2);
   rect(g, 18, 94, 1164, 561, '#142630');
   for (let i = 1; i < 12; i++) rule(g, 100 * i, 94, 100 * i, 655, '#243844', 2);
   for (let i = 1; i < 6; i++) rule(g, 18, 95 + 92 * i, 1182, 95 + 92 * i, '#243844', 2);
@@ -163,7 +163,7 @@ function chart(g, s, rw) {
 }
 
 function data(g, s) {
-  tabs(g, 'OIS   /   FLIGHT DATA', 3);
+  tabs(g, s, 'OIS   /   FLIGHT DATA', 3);
   label(g, 'WEIGHT   /   FUEL', 300, 124, 29, cyan);
   label(g, 'CONFIGURATION', 900, 124, 29, cyan);
   fields(g, 0, [['GW KG', Math.round(s.mass)], ['ZFW KG', Math.round(s.mass - s.fuel)], ['FOB KG', Math.round(s.fuel)],
@@ -193,9 +193,10 @@ export const pages = {
 const tabsByType = ['a350.mfd', 'a350.perf', 'a350.chart', 'a350.data'];
 const selectable = { ...pages, 'a350.perf': [performancePage, 4] };
 
-export function bindDisplays(screens, types, flight, world) {
+export function bindDisplays(screens, types, flight, world, registration = 'TC-IRF') {
   loadAvionicsFonts();
   const state = createFlightState(), runway = runwayEnds(world.runways)[0];
+  state.registration = registration;
   const touch = new Map();
   const panels = Object.entries(types).map(([name, type]) => {
     const [, , w = 1200, h = 750] = pages[type];
