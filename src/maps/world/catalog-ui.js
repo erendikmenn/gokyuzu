@@ -115,6 +115,15 @@ export function chooseRoute(current, service=null) {
     dialog.close();
   };
   document.body.append(dialog);
+  // Native search fields consume Escape when they contain a value. Give
+  // the picker the same single-key dismissal both empty and pre-filled.
+  dialog.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close();
+    }
+  });
   dialog.showModal();
   dialog.querySelector(selected[0] && !selected[1] ? '#arrival' : 'input').focus();
   return new Promise(resolve => {
