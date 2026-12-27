@@ -37,7 +37,10 @@ for (const kind of ['mesh', 'layer', 'batch']) for (const far of [false, true]) 
   assert.equal(new Set([base.key, alt.key, generic.key]).size, 3);
   assert.equal(base.defines.SF_ALPINE, undefined);
   assert.equal(alt.defines.SF_ALPINE, 1);
-  assert.equal(alt.vertexShader, base.vertexShader);
+  assert.ok(!base.vertexShader.includes('vShelter'));
+  assert.equal(alt.vertexShader.includes('texelFetch(uGeoShelter, sfTexel'), kind === 'batch');
+  assert.equal(alt.vertexShader.includes('attribute float shelter;'), kind !== 'batch');
+  assert.equal(alt.vertexShader.replace(/^(?:varying float vShelter;|uniform highp sampler2D uGeoShelter;|attribute float shelter;|vShelter = .*;)\n/gm, ''), base.vertexShader);
   assert.deepEqual(Object.keys(alt.uniforms), Object.keys(base.uniforms));
   assert.ok(!base.fragmentShader.includes('float cliff') && base.fragmentShader.includes('float bare'));
   const f = alt.fragmentShader;

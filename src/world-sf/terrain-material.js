@@ -503,6 +503,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       if (!sh.fragmentShader.includes(LIGHT_B)) throw new Error('terrain batch: no main() in the fragment shader');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
+    if (alpine) alpine.patch(sh, !!batch);
     if (shared.uSfAnchor) farGround(sh, !!batch);
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
