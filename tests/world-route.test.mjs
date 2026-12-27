@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRoute } from '../src/nav/route.js';
 import spec from '../src/aircraft/a350/spec.js';
-import { routeLoad, routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
+import { routeWarning, routeLoad, routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
 import { distanceM } from '../src/maps/world-airports/geo.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 globalThis.window=globalThis;
@@ -35,3 +35,12 @@ for (const id of ['LTFM','KJFK','RJTT']) {
   for (const r of runways.airports[1].runways) for(const e of r.ends) assert.ok(distanceM(e,utm.inv(e.x,-e.z))<.01);
   console.log('PASS',id,'→ KSFO',Math.round(distance/1000),'km',route.approach.name,route.length,'fixes');
 }
+
+const short=sample('TINY',42,30);
+short.runways[0].widthM=18;
+const check=worldAnchor(sample('BASE',42,14),short);
+const trip=createRoute();
+assert.ok(routeWarning(check.runways,spec));
+startWorldRoute(trip,check.runways,check.spawns[0],'TINY','airliner',{},'a350');
+assert.ok(!trip.approach && trip.hasActive);
+console.log('PASS narrow strip is an overflight without an automatic approach');

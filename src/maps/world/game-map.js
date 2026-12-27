@@ -1,6 +1,6 @@
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
 import { worldGate } from './game-gate.js';
-import { routeProjection, startWorldRoute, routeLoad } from './game-route.js';
+import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
 import { gridRotation } from './game-city.js';
 import { airportChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
@@ -69,8 +69,8 @@ function starts(field, data, utm) {
   const city = new Map([
     ['LTFM', ['İstanbul · Haliç ve Boğaz', 41.017,28.94,76,670]],
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
-    ['LFPG', ['Paris · Eyfel Kulesi',48.847,2.277,53,685]],
-    ['LFPO', ['Paris · Eyfel Kulesi',48.847,2.277,53,685]],
+    ['LFPG', ['Paris · Eyfel Kulesi',48.841,2.266,56,670]],
+    ['LFPO', ['Paris · Eyfel Kulesi',48.841,2.266,56,670]],
     ['EGLL', ['Londra · Thames',51.504,-.143,90,680]],
     ['RJTT', ['Tokyo · Minato',35.645,139.733,36,780]],
     ['OMDB', ['Dubai · Downtown',25.184,55.263,37,1060]],
@@ -85,6 +85,12 @@ function starts(field, data, utm) {
     const [label,lat,lon,deg,altitude]=city, [x,north]=utm.fwd(lon,lat);
     out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
       x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
+  }
+  if(icao==='KSFO'||icao==='LTFM') {
+    const [lat,lon,deg,label]=icao==='KSFO'?[37.798,-122.5,45,'Golden Gate']:[41.021,29.021,30,'Boğaz Köprüsü'];
+    const [x,north]=utm.fwd(lon,lat);
+    out.push({id:'WORLD-BRIDGE-'+field.id, name:'Havada · '+label, airborne:true,
+      x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude:520});
   }
   // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
   const [e] = landingEnds(data);
@@ -164,7 +170,7 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate, routeLoad, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
+  Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
     creditsLine: '© OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }

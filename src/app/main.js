@@ -462,7 +462,7 @@ async function start() {
   await loadAircraft(await aircraftP, openDeck);
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
     const destination = choice.destination || (direct && params.get('to'));
-    const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world);
+    const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
     if (target) state.choice.destination = target.id;
   }
   state.dispatch=map.module?.routeLoad?.(state.def.spec,runways,spawn);
@@ -510,6 +510,8 @@ async function start() {
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
+  const runwayWarning=map.module?.routeWarning?.(runways,state.def);
+  if (runwayWarning && state.choice.destination && !resumed) hud.showMessage(runwayWarning,8500);
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
     hud.showMessage('Tahmini menzil yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
   }

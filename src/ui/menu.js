@@ -885,6 +885,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       search.type = 'search'; search.maxLength = 64; search.autocomplete = 'off';
       search.placeholder = arrival ? 'Varış meydanı (isteğe bağlı)' : 'Kalkış meydanı';
       search.setAttribute('aria-label', arrival ? 'Varış meydanı ara' : 'Kalkış meydanı ara');
+      const warning=el('small',null,fieldBox);
+      warning.style.color='#ffbf87';
       const results = el('div', 'gkm-world-results', fieldBox);
       results.setAttribute('aria-live', 'polite');
       let fieldRequest = 0, queueSearch;
@@ -937,7 +939,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           next?.focus();
         }
       });
-      return {setAirportLabel,search,results,clearFields};
+      return {setAirportLabel,search,results,clearFields,warning};
     }
     const departurePicker=fieldPicker(false), arrivalPicker=fieldPicker(true);
     function setAirportLabel() {
@@ -1193,6 +1195,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       }
       if (mapId==='world') {
         destination=s?.final ? '' : mapInfo?.arrival?.id || '';
+        arrivalPicker.warning.textContent=s?.final && mapInfo?.arrival ? 'Son yaklaşma, kalkış meydanında başlar. Varış rotası devre dışı.' :
+          mapInfo.module?.routeWarning?.(mapInfo.runways,a)||'';
         arrivalPicker.search.disabled=!!s?.final;
         arrivalPicker.search.title=s?.final ? 'Kalkış meydanının son yaklaşmasındasın' : '';
       } else if (s?.final || destination === s?.city) destination = '';
