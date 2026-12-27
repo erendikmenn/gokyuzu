@@ -54,11 +54,41 @@ try {
         if (alpha(x,y)<50) gaps++;
       }
       for (let y=138; y<154; y++) for (let x=0; x<w; x++) far += alpha(x,y);
+      clouds.setRain(true);
+      clouds.update(point,0,camera);
+      deck.visible = false;
+      scene.getObjectByName('route-rain-streaks').visible = false;
+      draw();
+      // The left shower spans the horizon. Straight streaks reproduce the
+      // same horizontal gradients lower down, up to a shift from the wind.
+      function profile(y,offset) {
+        return Array.from({length:230},(_,i)=>alpha(34+i+offset,y)-alpha(26+i+offset,y));
+      }
+      function dot(a,b) { return a.reduce((s,v,i)=>s+v*b[i],0); }
+      const upper = profile(134,0), lower = profile(190,0);
+      const contrast = Math.sqrt(dot(lower,lower)/lower.length);
+      let correlation = 0;
+      for (let dx=-22; dx<=22; dx++) {
+        const shifted = profile(190,dx);
+        const scale = Math.sqrt(dot(upper,upper)*dot(shifted,shifted));
+        correlation = Math.max(correlation,dot(upper,shifted)/scale);
+      }
+      // Switching lights should darken the same rain without moving it.
+      const day = pixels.slice();
+      clouds.setNight(true);
+      draw();
+      let dayLight = 0, nightLight = 0, moved = 0;
+      for (let i=0; i<pixels.length; i+=4) {
+        dayLight += day[i];
+        nightLight += pixels[i];
+        if (pixels[i+3]!==day[i+3]) moved++;
+      }
       clouds.dispose();
       const error = gl.getError();
       renderer.dispose();
       renderer.forceContextLoss();
-      return { width,height,towers:towers/(100*w), gaps:gaps/(100*w), far:far/(16*w*255), error };
+      return { width,height,towers:towers/(100*w), gaps:gaps/(100*w), far:far/(16*w*255),
+        contrast,correlation,nightRatio:nightLight/dayLight,moved,error };
     },integrated);
     console.log(result);
     assert.deepEqual(errors,[]);
@@ -66,6 +96,10 @@ try {
     assert.deepEqual([result.width,result.height],integrated ? [480,270] : [800,450]);
     assert.ok(result.towers>.2 && result.gaps>.1,'varied near cover');
     assert.ok(result.far>.02 && result.far<.16,'distant banks fade without vanishing');
+    assert.ok(result.contrast>3,'shower retains visible strands');
+    assert.ok(result.correlation<.45,'falling strands disperse with height');
+    assert.ok(result.nightRatio>0 && result.nightRatio<.5,'night lighting reaches the shafts');
+    assert.equal(result.moved,0);
   }
 } finally {
   await browser.close();

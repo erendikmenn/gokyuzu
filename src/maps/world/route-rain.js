@@ -33,16 +33,24 @@ float lobe(vec3 q) { return textureLod(uVolume,q,0.).r; }
 ${rainField}
 void main() {
   #include <logdepthbuf_fragment>
-  // Slanted fall lines extend the wet patches downward, with finer streaks
-  // evaporating before the large ones. No screen noise or time-dependent reseeding.
+  // Trace the fall back to the same wet layer used by the overcast. Wind
+  // turns below the cloud, so the lower part of the shower trails behind.
   float fall = uBase-vPosition.y;
-  vec3 source = vec3(vPosition.x-.14*fall, uBase+480., vPosition.z+.046*fall);
+  float descent = max(0.,fall)*.001;
+  vec3 source = vec3(vPosition.x-fall*(.07+.055*descent), uBase+480.,
+                     vPosition.z+fall*(.09-.035*descent));
   vec3 q = uOrigin + uAxes*(source/uPeriod);
-  float wet = smoothstep(.44,.70,water(q));
-  float filaments = .59*lobe(16.*q) + .41*lobe(47.*q);
-  float density = wet * (.19 + 1.04*filaments);
-  float a = density * smoothstep(-300.,110.,fall) * (1.-.32*smoothstep(200.,2400.,fall));
-  a *= smoothstep(uGround,uGround+480.,vPosition.y);
+  // As the rain descends, broad wisps deflect the fine strands and open
+  // gaps. Both use the existing volume with different vertical scales.
+  vec3 vertical = uAxes[1]*(fall/uPeriod);
+  float wisp = lobe(9.*q-5.*vertical);
+  float gust = (wisp-.55)*descent;
+  float wet = smoothstep(.42,.74,water(q)+.10*gust);
+  float strand = lobe(59.*q-20.*vertical+uAxes[0]*(.16*gust));
+  float density = wet*(.30+.48*wisp+.39*strand);
+  float a = density*smoothstep(-300.,80.+560.*(1.-wisp),fall);
+  a *= 1.-smoothstep(.35,2.35,descent)*(.75-.62*wisp);
+  a *= smoothstep(uGround,uGround+mix(1500.,500.,wisp),vPosition.y);
   vec3 colour = mix(vec3(.315,.391,.457),vec3(.069,.104,.151),wet);
   gl_FragColor = vec4(colour*mix(vec3(1.),vec3(.069,.085,.114),uNight),a*.44*uStrength);
   #include <colorspace_fragment>
