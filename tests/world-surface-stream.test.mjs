@@ -33,4 +33,29 @@ for(const r of requests)r.finish();
 await step();
 assert.ok(requests.every(r=>r.signal.aborted||other.some(t=>t.key===r.tile.key)));
 assert.equal(closed,requests.length);
+// Switching daytime and night content must invalidate even the same tile
+// keys, dispose queued images, and reject late images from a cancelled read.
+const reads=[],ids=[],releases=[];
+const switching=streamTiles((tile,signal)=>new Promise(resolve=>{
+  const id=reads.length;
+  reads.push({signal,finish:()=>resolve({id,close(){releases.push(id);}})});
+}),(_,image)=>ids.push(image.id),()=>{});
+const local=start.slice(0,3);
+switching.plan(local);
+reads[0].finish(); reads[1].finish();
+await step();
+switching.tick(.03);
+assert.deepEqual(ids,[0]);
+switching.reset();
+assert.equal(reads[2].signal.aborted,true);
+assert.equal(switching.stats.resident,0);
+switching.plan(local);
+assert.equal(reads.length,6);
+for(const r of reads.slice(2))r.finish();
+await step();
+for(let i=0;i<3;i++)switching.tick(.03);
+assert.deepEqual(ids,[0,3,4,5]);
+assert.deepEqual(releases.sort(),[0,1,2,3,4,5]);
+assert.equal(switching.stats.crossings,0);
+switching.dispose();
 console.log('PASS global cells, poles, wrap, request cap, cancellation, one upload/frame, disposal');

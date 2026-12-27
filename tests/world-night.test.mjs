@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import {nightLights} from '../src/maps/world/route-night.js';
+
+const city={lat:41.016,lon:28.972}, elsewhere={lat:36.5,lon:29};
+const u={}, lamps=nightLights(u);
+const bytes=gzipSync(new Uint8Array(2048*2048*2));
+let reads=0;
+globalThis.irtifaSurface=id=>{
+  assert.equal(id,'istanbul-lamps.gz');
+  reads++;
+  return bytes;
+};
+lamps.update(city);
+assert.equal(u.uNight.value,0);
+lamps.setNight(true);
+lamps.update(elsewhere);
+assert.equal(reads,0);
+lamps.update(city);
+lamps.update(city);
+assert.equal(reads,1);
+for(let i=0;i<200&&!u.uCityLamp.value;i++)await new Promise(r=>setTimeout(r,10));
+lamps.update(city);
+assert.equal(u.uCityLamp.value.image.width,2048);
+assert.ok(Math.abs(u.uLampPos.value.x)<5000 && Math.abs(u.uLampPos.value.y)<5000);
+lamps.update(elsewhere);
+assert.ok(u.uLampPos.value.x>1e6);
+lamps.setNight(false);
+assert.equal(u.uNight.value,0);
+let released=false;
+u.uCityLamp.value.addEventListener('dispose',()=>released=true);
+lamps.dispose();
+assert.ok(released);
+delete globalThis.irtifaSurface;
+console.log('PASS night defaults, lazy atlas, one decode, regional limits and disposal');

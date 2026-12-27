@@ -55,6 +55,15 @@ const shafts = scene.getObjectByName('route-rain-shafts');
 const drops = scene.getObjectByName('route-rain-streaks');
 assert.equal(scene.children.length,3);
 assert.equal(uniforms.uRain.value,1);
+assert.equal(uniforms.uNight.value,0);
+clouds.setNight(true);
+for(const mesh of [shafts,drops]){
+  assert.equal(mesh.material.uniforms.uNight,uniforms.uNight);
+  assert.equal(mesh.material.uniforms.uNight.value,1);
+}
+clouds.setNight(false);
+assert.equal(uniforms.uNight.value,0);
+assert.equal(uniforms.uRain.value,1);
 assert.equal(shafts.material.uniforms.uVolume,uniforms.uVolume);
 for (const mesh of [shafts,drops]) {
   assert.ok(mesh.visible && mesh.material.depthTest && !mesh.material.depthWrite);
