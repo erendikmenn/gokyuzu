@@ -79,7 +79,7 @@ async function upload(renderer, image, signal) {
   } finally { image.close(); }
 }
 
-export function createLagoon(shared, embedded, renderer) {
+export function createLagoon(shared, embedded, renderer, select = siteAt) {
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
   const tex = shared.uLagoon = { value: blank };
@@ -125,12 +125,12 @@ export function createLagoon(shared, embedded, renderer) {
   }
   function update(p, dt) {
     if (stop) return;
-    const site = siteAt(p, current);
+    const site = select(p, current);
     if (site !== current && (site || current)) {
       unload();
       if (site) stream(site);
     }
     if (tex.value !== blank) blend.value = Math.min(1, blend.value + dt*2);
   }
-  return { update, patch, dispose() { stop = true; unload(); blank.dispose(); } };
+  return { update, patch, get loaded(){ return blend.value === 1 ? current?.id : null; }, dispose() { stop = true; unload(); blank.dispose(); } };
 }

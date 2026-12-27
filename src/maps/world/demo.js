@@ -11,7 +11,16 @@ const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
   date: [{ lat: 10, lon: 179 }, { lat: 10, lon: -179 }],
   lagoon: [{ lat: 36.53, lon: 29.105 }, { lat: 36.68, lon: 29.12 }],
+  bay: [{ lat:37.606, lon:-122.371 }, { lat:37.69, lon:-122.401 }],
+  zurich: [{ lat:47.445, lon:8.551 }, { lat:47.538, lon:8.53 }],
+  alps: [{ lat:45.905, lon:6.83 }, { lat:45.983, lon:7.146 }],
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
+};
+const surveys = {
+  lagoon:['Ölüdeniz → Fethiye',1250],
+  bay:['San Francisco · Körfez',1200],
+  zurich:['Zürih · Kloten',1650],
+  alps:['Mont Blanc · Alpler',5600],
 };
 async function read(path) {
   const res = await fetch(new URL('../../../data/' + path, import.meta.url));
@@ -34,7 +43,7 @@ export async function start() {
   let terrain, active = false, satellite, controller;
   if (experiment) {
     surface.hidden = false;
-    routes.add(new Option('Ölüdeniz → Fethiye','lagoon'));
+    for (const [id,[label]] of Object.entries(surveys)) routes.add(new Option(label,id));
     surface.onclick = async () => {
       surface.disabled = true;
       try {
@@ -82,8 +91,8 @@ export async function start() {
       if (runway) runway.hidden = source === airports;
       resize();
     }
-    flight = createJourney(a, b, id === 'lagoon' ? 1250 : undefined);
-    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : id === 'lagoon' ? 'Ölüdeniz → Fethiye' : id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU';
+    flight = createJourney(a, b, surveys[id]?.[1]);
+    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : surveys[id]?.[0] ?? (id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU');
     byId('start').textContent = a.id || 'Başlangıç';
     byId('end').textContent = b.id || 'Hedef';
     chart.clearTrail();
@@ -257,7 +266,7 @@ export async function start() {
       report();
       if (active) {
         const s = terrain.stats;
-        byId('source').textContent = (s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+        byId('source').textContent = (s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (params.has('probe')) satellite.dataset.stats = JSON.stringify(s);
       }

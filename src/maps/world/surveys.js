@@ -1,0 +1,23 @@
+// North-up EPSG:4326 exports, from tools/geo/world/orthophoto.py. Each site is
+// wholly contained in one degree. Keep the shader's UVs small even on the GPU.
+import { siteAt } from '../../world-sf/lagoon.js';
+import { createUtm } from '../utm.js';
+import { metres } from './precision.js';
+
+const photos = [
+  { id:'ksfo', lat:37.619, lon:-122.375, x:-1, z:0 },
+  { id:'lszh', lat:47.458, lon:8.549, x:-2, z:0 },
+];
+const turkey = createUtm('EPSG:32635');
+export function surveyAt(p, active) {
+  if (Math.abs(p.lon-29.12)<.2 && Math.abs(p.lat-36.59)<.2) {
+    const [e,n] = turkey.fwd(p.lon,p.lat);
+    return siteAt({x:e-665970.929, z:4543471.274-n, y:p.altitudeM}, active?.x>0 ? active : null);
+  }
+  for (const site of photos) {
+    const east = (p.lon-site.lon)*metres*Math.cos(site.lat*Math.PI/180);
+    const south = (site.lat-p.lat)*metres;
+    if (Math.hypot(east,south,p.altitudeM) < (active===site ? 7900 : 6200)) return site;
+  }
+  return null;
+}
