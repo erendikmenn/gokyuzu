@@ -11,7 +11,9 @@ WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
         (23, 37.71, 43.03, 6.04, .095), (26, 39.88, 44.01, 6.48, .092),
         (29, 42.01, 44.97, 6.97, .087), (30.1, 42.83, 45.28, 7.19, .082),
         (31, 43.58, 45.61, 7.6, .08), (31.65, 44.38, 46, 8.19, .078),
-        (32.1, 45.08, 46.37, 8.91, .074), (G.span/2, 45.75, 46.68, G.winglet, .05)]
+        (32.1, 45.08, 46.37, 8.91, .074), (G.span/2, 45.75, 46.68, G.winglet, .05),
+        # Tangent only. Keep the tip rising through the last actual rib.
+        (32.56, 46.25, 46.94, 9.94, .04)]
 TAIL = [(0, 53.35, 61.21, 6.29, .115), (4, 56.47, 62.88, 6.81, .104),
         (9.8, 61.59, 65.97, 7.62, .09), (10.98, 62.84, G.length, 7.82, .072)]
 FIN = [(7.25, 48, 61.8, 0, .106), (8.72, 51.45, 62.14, 0, .11),
@@ -35,7 +37,9 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     ts = [start+(stop-start)*(.5-.5*cos(pi*i/n)) for i in range(n+1)]
     profile = [(t, 1) for t in ts]+[(t, -1) for t in reversed(ts) if t > 0]
     xs = [x for x, *_ in tab if a < x < b]
-    if not m.lod:
+    if tab is WING and a >= 29:
+        xs.extend(steps(a, b, 7 if m.lod else 18)[1:-1])
+    elif not m.lod:
         xs.extend(steps(a, b, max(2, round(b-a)))[1:-1])
     part.patch([[point(tab, d, x, t, f) for t, f in profile] for x in sorted(set([a, b]+xs))],
                color, True, True, reverse=d > 0 and tab is not FIN)
@@ -84,22 +88,87 @@ def fin_mark(m, rudder, d):
                     part.patch([[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)], WHITE, reverse=d < 0)
 
 
+def winglet(m, wing, d, label):
+    tip = G.span/2
+    if paint.THY:
+        foil(m, wing, WING, d, 29, 30.75, 0, 1, GREY, 16)
+        foil(m, wing, WING, d, 30.75, tip, 0, 1, paint.RED, 16)
+    else:
+        foil(m, wing, WING, d, 29, tip, 0, 1, BLUE, 22)
+    for f in [-1, 1]:
+        reverse = d*f > 0
+        def at(x, t):
+            return point(WING, d, x, t, f)+V((0, f*.012, 0))
+        if not m.lod:
+            wing.patch([[at(x, t) for t in (.001, .006, .015, .036)] for x in steps(29, tip, 30)],
+                       STEEL, reverse=reverse)
+        if paint.THY:
+            # Project the roundel across the bend in elevation. Chord fraction
+            # and span both change rapidly over the last metre of the tip.
+            def edge(y, left, right, n):
+                a, b = 31, tip
+                for _ in range(12):
+                    x = (a+b)/2
+                    le, te, h, _ = interp(WING, x)
+                    if h < y:
+                        a = x
+                    else:
+                        b = x
+                assert le < left and right < te
+                return [at(x, (z-le)/(te-le)) for z in steps(left, right, n)]
+            for row, nxt in paint.roundel(45.54, 8.6, .456, m.lod):
+                width = max(r-l for _, l, r in (row, nxt))
+                n = 1+int(width*(6 if m.lod else 11))
+                left, right = edge(*row, n), edge(*nxt, n)
+                for i in range(n):
+                    paint.fill(wing, left[i:i+2], right[i:i+2], WHITE, reverse)
+        else:
+            for start, stop, col in [(.16, .22, GOLD), (.27, .5, TEAL)]:
+                wing.patch([[at(x, t) for t in steps(start, stop, 4)]
+                            for x in steps(29, tip, 24)], col, reverse=reverse)
+    nav = point(WING, d, 30.9, 0)+V((0, 0, -.055))
+    strobe = point(WING, d, 31.4, 1)+V((0, 0, .06))
+    m.part('light_nav_'+label, nav, wing)
+    m.part('light_strobe_'+label, strobe, wing)
+    if not m.lod:
+        wing.tube(nav, nav+V((0, 0, .16)), .047, 'be2321' if d < 0 else '009464', end=.075)
+        wing.tube(strobe, strobe-V((0, 0, .14)), .037, WHITE, end=.054)
+
+
+def root_fairing(m, d):
+    # Wrap the upper wing root into the centre section. The outer edge is
+    # buried just inside the wing profile, the inner edge inside the barrel.
+    rows = []
+    for t in steps(.005, .99, 15 if m.lod else 36):
+        x = 3.62+.72*sin(pi*t)
+        p = point(WING, 1, x, t, 1)
+        # Ease the shoulder down from the sidewall to the upper skin.
+        crown = p.y+.35+.12*cos(pi*t)
+        rows.append([(d*(2.52+u*(x-2.52)), p.y-.06+(crown-p.y)*(1-u)**2,
+                      p.z+(1-u)*(-2.3*(1-t)**6+2.6*t**6)) for u in steps(0, 1, 5 if m.lod else 10)])
+    m.skin.patch(rows, 'd8dfe6', reverse=d < 0)
+    # Close both lips into the belly, including with slats and flaps down.
+    for edge, sign in [(rows[0], -1), (rows[-1], 1)]:
+        lip = [[(x*(1-.31*t*t), y-t*.85, z+sign*.16*sin(pi*t)) for x, y, z in edge]
+               for t in steps(0, 1, 5)]
+        m.skin.patch(lip, 'd8dfe6', reverse=d*sign < 0)
+    if not m.lod:
+        m.skin.line([row[4] for row in rows[2:-3]], .009, STEEL, 4)
+
+
 def build(m):
     for d, label in SIDES:
         wing = m.skin
+        root_fairing(m, d)
         # Nested beam segments carry the outboard panels, spoilers and lights.
         for k, (a, b) in enumerate([(2.25, 9), (9, 16), (16, 23), (23, 29), (29, G.span/2)]):
             if k:
                 wing = m.part(f'flex_{label}_{k}', point(WING, d, a, .43), wing)
-            if m.lod or k == 4:
-                foil(m, wing, WING, d, a, b, 0, 1, BLUE if k == 4 else GREY, 26)
-                if k == 4:
-                    for start, stop, col in [(.16, .22, GOLD), (.27, .5, TEAL)]:
-                        for face in (-1, 1):
-                            wing.patch([[point(WING, d, x, t, face)+V((0, face*.014, 0)) for t in steps(start, stop, 4)]
-                                        for x in steps(29, G.span/2, 15)], col)
-                    m.part('light_nav_'+label, point(WING, d, 30.9, 0)+V((0, 0, -.055)), wing)
-                    m.part('light_strobe_'+label, point(WING, d, 31.4, 1)+V((0, 0, .06)), wing)
+            if k == 4:
+                winglet(m, wing, d, label)
+                continue
+            if m.lod:
+                foil(m, wing, WING, d, a, b, 0, 1, GREY, 26)
                 continue
             foil(m, wing, WING, d, a, b, .137, .732, GREY, 15)
             if k == 1:
@@ -109,8 +178,12 @@ def build(m):
                 m.part('service_fuel_'+label, port-V((0, .072, 0)), wing)
             slat = control(m, wing, f'slat_{label}_{k+1}', WING, d, a, b, .137)
             foil(m, slat, WING, d, a+.008, b-.008, 0, .136, 'dce2e8', 11)
-            slat.patch([[point(WING, d, x, t, 1.01) for t in [.002, .006, .014, .022]]
-                        for x in steps(a, b, 10)], STEEL)
+            # Use the same rib positions as the slat, with clearance over
+            # the triangulated leading edge on both wings.
+            ribs = steps(a+.008, b-.008, round(b-a))
+            ribs.extend(x for x, *_ in WING if a < x < b)
+            slat.patch([[point(WING, d, x, t, 1)+V((0, .012, 0))
+                         for t in [.002, .005, .011, .021]] for x in sorted(set(ribs))], STEEL, reverse=d > 0)
             kind = ['flap', 'flap', 'flaperon', 'aileron'][k]
             ctl = control(m, wing, kind+'_'+label+(f'_{k+1}' if k < 2 else ''), WING, d, a, b, .735)
             foil(m, ctl, WING, d, a+.012, b-.012, .734, 1, 'cfd8e1', 9)

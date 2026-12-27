@@ -56,6 +56,13 @@ def check_fin():
         m = Model(lod)
         foils.build(m)
         assert any(paint.RED in p.colors for p in m.parts) == paint.THY
+        if not lod:
+            for d, label in SIDES:
+                tip = next(p for p in m.parts if p.name == 'flex_'+label+'_4')
+                for light in ('light_strobe_', 'light_nav_'):
+                    assert next(p for p in m.parts if p.name == light+label).parent is tip
+                assert abs(max(d*x for x, y, z in tip.verts)-G.span/2) < 1e-5
+                assert (paint.RED in tip.colors) == paint.THY
         for d, _ in SIDES:
             m = Model(lod)
             rudder = Part('rudder')
