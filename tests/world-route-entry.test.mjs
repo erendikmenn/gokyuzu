@@ -1,4 +1,4 @@
-// node tests/world-route-entry.test.mjs [--snapshot] [--chrome]
+// node tests/world-route-entry.test.mjs [--snapshot | --all] [--chrome]
 // --chrome needs the snapshot and node tools/serve.mjs 5822 --loopback.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -38,12 +38,20 @@ for (const code of ['BAD', 'DUO', 'NONE'])
 assert.match((await open('from=XX-01&to=00A', { get() { throw Error('offline'); } })).error, /okunamadı/);
 console.log('PASS  exact idents, ICAO, collisions, non-runway fields and invalid route links');
 
-if (process.argv.includes('--snapshot')) {
+const all = process.argv.includes('--all');
+if (all || process.argv.includes('--snapshot')) {
+  const baseURL = '.cache/world-airports';
+  const codes = new Map();
   const loadJSON = async path => {
     assert.ok(!path.endsWith('/names.json'));
-    return JSON.parse(await readFile(path, 'utf8'));
+    // The full sweep visits tiles in geographic order. Avoid repeatedly
+    // parsing the same code shards as they rotate out of the reader cache.
+    if (codes.has(path)) return codes.get(path);
+    const data = JSON.parse(await readFile(path, 'utf8'));
+    if (all && path.includes('/codes/')) codes.set(path, data);
+    return data;
   };
-  const db = createWorldAirports({ baseURL: '.cache/world-airports', loadJSON });
+  const db = createWorldAirports({ baseURL, loadJSON });
   configureWidths(regionalWidths((await loadJSON('data/tr/airfields.json')).airfields));
   const { route } = await open('from=LTFM&to=KJFK', db);
   assert.deepEqual(ids({ route }), ['LTFM', 'KJFK']);
@@ -58,6 +66,23 @@ if (process.argv.includes('--snapshot')) {
   assert.deepEqual(ids(await open('from=IS-0016&to=LTBJ', db)), ['IS-0016', 'LTBJ']);
   assert.match((await open('from=NO-SUCH-ID&to=LTBJ', db)).error, /bulunamadı/);
   console.log('PASS  local snapshot, global destinations, IATA, chart cells and enriched runway widths');
+
+  if (all) {
+    const { revision, tiles, stats } = await db.manifest();
+    let count = 0;
+    for (const key of Object.keys(tiles)) {
+      const rows = await loadJSON(baseURL + '/' + revision + '/tiles/' + key + '.json');
+      for (const { id, lon } of rows) {
+        const to = lon < 0 ? 'LTFM' : 'KJFK'; // avoid colocated endpoints
+        const result = await open({ from: id, to }, db);
+        assert.ok(result.route, id + ' ' + result.error);
+        assert.deepEqual(ids(result), [id, to]);
+        count++;
+      }
+    }
+    assert.equal(count, stats.airports.kept);
+    console.log('PASS  all', count, 'catalog idents resolve to their own records');
+  }
 }
 
 if (process.argv.includes('--chrome')) {
