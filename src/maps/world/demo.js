@@ -30,7 +30,7 @@ export async function start() {
   const params = new URLSearchParams(location.search), preset = params.get('route');
   const runway = params.get('catalog') === '1' && params.get('runway') === '1' && byId('runway');
   const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
-  const experiment = params.get('worldSurface') === '1';
+  const experiment = ['1','local'].includes(params.get('worldSurface'));
   let terrain, active = false, satellite, controller;
   if (experiment) {
     surface.hidden = false;
