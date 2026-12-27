@@ -28,8 +28,11 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   event(resumed ? 'resume' : 'start');
   return {
     frame(dt,seconds,distance,speed=1) {
+      // A final physics tick can span the rendered phase boundary. Permit
+      // one fixed step only on physical legs, never on a kinematic route.
+      const carry = phase==='takeoff' || phase==='approach' ? 1/60 : 0;
       if (closed || !rates.has(speed) || !(dt>0 && dt<=1 && seconds>=0 && seconds<=dt*speed+(phase==='route' ? .001 : 1/60) &&
-          distance>=0 && distance<=seconds*500+1)) return;
+          distance>=0 && distance<=(seconds+carry)*500+1)) return;
       if (rate !== speed) { rate = speed; event('rate'); }
       real += dt;
       sim += seconds;
