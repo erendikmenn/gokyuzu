@@ -6,6 +6,14 @@ from mesh import WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
 RED = 'd50921'
+# Optional closed contours in the private brand directory. Coordinates are
+# forward/up in a unit circle for the emblem and right/up in [0,1] for text.
+OUTLINES = brand.load_json('liveries/a350/outlines.json') if THY else {}
+
+
+def outlines(key, lod):
+    return OUTLINES.get('far' if lod else 'near', {}).get(key)
+
 
 
 def fill(part, row, nxt, color, reverse=False):
@@ -49,6 +57,11 @@ def bezier(a, b, c, d, n):
 
 def roundel(s, h, radius, lod):
     """White rim and swept goose. Local x points forward on both sides."""
+    emblem = outlines('emblem', lod)
+    if emblem:
+        for pair in strips(emblem, .12 if lod else .06):
+            yield tuple((h+radius*y, s-radius*b, s-radius*a) for y, a, b in pair)
+        return
     n = 12 if lod else 24
     def circle(r):
         return [(r*sin(a), r*cos(a)) for a in steps(0, pi, n)]+[
@@ -102,6 +115,14 @@ CAPS = {
 
 
 def lettering(part, at, text, center, sill, width, height, lod):
+    wordmark = outlines('wordmark', lod) if text == 'TURKISH AIRLINES' else None
+    if wordmark:
+        def row(y, a, b):
+            return [at(center + (x-.5)*width, sill+y*height) for x in (a, b)]
+        for paths in wordmark:
+            for a, b in strips(paths, .16 if lod else .08):
+                fill(part, row(*a), row(*b), NAVY, True)
+        return
     glyphs = []
     cursor = 0
     for letter in text:
