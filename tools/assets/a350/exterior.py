@@ -1,0 +1,100 @@
+"""Pre-export exterior checks. Run with Blender as for build.py."""
+import sys
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
+sys.dont_write_bytecode = True
+from mathutils import Vector
+from mesh import G, Model, Part, SIDES, steps, interp
+import foils
+import hull
+import paint
+
+
+def check_windows():
+    stations = list(hull.cabin_stations())
+    assert len(stations) == len(set(stations)) == 66
+    assert all(b-a > .63 for a, b in zip(stations, stations[1:]))
+    assert all(abs(s-z) > 1 for s in stations for z, _ in G.passenger)
+    for d, _ in SIDES:
+        for n in (8, 16):
+            p = Part('window')
+            hull.pane(p, d, stations[0], 6.18, .153, .214, n)
+            assert len(p.colors) == len(p.verts)
+            assert len(p.faces) == len(p.smooth) == (n if n == 8 else 3*n)
+            for f in p.faces:
+                a, b, c = (Vector(p.verts[i]) for i in f[:3])
+                assert (b-a).cross(c-a).x*d > 0, 'inward pane or seal'
+
+
+def check_nose():
+    profile = [hull.section(s) for s in steps(0, 9.09, 180)]
+    for (r, y, h), (rr, yy, hh) in zip(profile, profile[1:]):
+        assert r < rr and y+h < yy+hh and y-h > yy-hh, (r, rr, y+h, yy+hh, y-h, yy-hh)
+    for v in steps(0, 1, 20):
+        assert hull.windshield(1, 0, v, .018) == hull.windshield(-1, 0, v, .018)
+    m = Model()
+    hull.visor(m)
+    glass = next(p for p in m.parts if p.name == 'glazing')
+    components = {}
+    for face in glass.faces:
+        group = set(face).union(*(components.get(i, ()) for i in face))
+        for i in group:
+            components[i] = group
+    assert len(set(map(id, components.values()))) == 6
+    for x, y, z in glass.verts:
+        r, mid, h = hull.section(z)
+        assert abs(x) > .04 and 6.16 < y < 7.42 and 2.4 < z < 5.5
+        assert abs((x/(r+.035))**2+((y-mid)/(h+.035))**2-1) < 1e-6
+
+
+def check_fin():
+    assert paint.THY == (os.getenv('IRTIFA_A350_THY') == '1' and paint.brand.enabled())
+    for lod in [False, True]:
+        m = Model(lod)
+        foils.build(m)
+        assert any(paint.RED in p.colors for p in m.parts) == paint.THY
+        for d, _ in SIDES:
+            m = Model(lod)
+            rudder = Part('rudder')
+            foils.fin_mark(m, rudder, d)
+            for part in (m.skin, rudder):
+                assert part.faces and len(part.colors) == len(part.verts)
+                for x, y, z in part.verts:
+                    le, te, _, _ = interp(foils.FIN, y)
+                    t = (z-le)/(te-le)
+                    assert t <= .68501 if part is m.skin else t >= .68599
+                    assert abs(x-foils.point(foils.FIN, 1, y, t, d).x-d*.009) < 1e-5
+                    assert (z-60.18)**2+(y-12.92)**2 < 2.65**2
+
+
+def check_titles():
+    for lod in (False, True):
+        m = Model(lod)
+        hull.build(m)
+        skin = m.skin
+        assert (paint.NAVY in skin.colors) == paint.THY
+        if not paint.THY:
+            continue
+        for d, _ in SIDES:
+            title = [(x, y, z) for (x, y, z), color in zip(skin.verts, skin.colors)
+                     if color == paint.NAVY and d*x > 0 and z < 20]
+            assert min(z for _, _, z in title) > G.passenger[0][0]+.57
+            assert max(z for _, _, z in title) < G.passenger[1][0]-.57
+            assert all(abs(x-hull.side(d, z, y)[0]-d*.012) < 1e-6 for x, y, z in title)
+            assert any(d*x > 0 and color == paint.RED and 20 < z < 22
+                       for (x, y, z), color in zip(skin.verts, skin.colors))
+        if not lod:
+            for key, d, z, h, w, height in G.cargo[1:]:
+                door = next(p for p in m.parts if p.name == 'door_'+key)
+                marked = [p for p, col in zip(door.verts, door.colors) if col == 'b5bec9']
+                assert marked and all(abs(s-z) <= w/2+1e-6 and h <= y <= h+height for x, y, s in marked)
+
+
+check_windows()
+check_nose()
+check_fin()
+check_titles()
+print('PASS A350 exterior geometry')

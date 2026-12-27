@@ -1,6 +1,7 @@
 """Cranked, washed-out supercritical sections and a swept, rolled wing tip."""
 from math import sin, cos, pi, sqrt
 from mathutils import Vector as V
+import paint
 from mesh import G, SIDES, WHITE, BLUE, TEAL, GOLD, GREY, SEAM, STEEL, steps, interp, angles
 
 # Span station, leading edge, trailing edge, chord line height, thickness ratio.
@@ -43,6 +44,44 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
 def control(m, parent, name, tab, d, a, b, hinge, face=0):
     p, q = [point(tab, d, x, hinge, face) for x in (a, b)]
     return m.part('ctl_'+name, p, parent, axis=(q-p)*d)
+
+
+def fin_mark(m, rudder, d):
+    # Cut every horizontal band at the actual moving hinge. Subdivide the
+    # chord so the mark wraps the airfoil even close to the leading edge.
+    def band(y, left, right):
+        le, te, _, _ = interp(FIN, y)
+        a, b = [(s-le)/(te-le) for s in (left, right)]
+        assert 0 < a <= b+1e-8 < 1
+        return a, b
+
+    def at(y, t):
+        return point(FIN, 1, y, t, d)+V((d*.009, 0, 0))
+
+    for row, nxt in paint.roundel(60.18, 12.92, 2.64, m.lod):
+        y, yy = row[0], nxt[0]
+        a, b = band(*row)
+        c, e = band(*nxt)
+        # Insert exact intersections before clipping to avoid a notch
+        # where a diagonal edge passes from the fin onto the rudder.
+        ts = {0, 1}
+        for l, r in [(a, c), (b, e)]:
+            for hinge in [.685, .686]:
+                if min(l, r) < hinge < max(l, r):
+                    ts.add((hinge-l)/(r-l))
+        for part, lo, hi in [(m.skin, 0, .685), (rudder, .686, 1)]:
+            def span(t):
+                return y+t*(yy-y), max(lo, min(hi, a+t*(c-a))), max(lo, min(hi, b+t*(e-b)))
+            rows = [span(t) for t in sorted(ts)]
+            for first, last in zip(rows, rows[1:]):
+                width = max(r-l for _, l, r in (first, last))
+                if width < 1e-6:
+                    continue
+                if min(r-l for _, l, r in (first, last)) < 1e-6:
+                    paint.fill(part, *[[at(v, l), at(v, r)] for v, l, r in (first, last)], WHITE, d < 0)
+                else:
+                    n = 1+int(width*(7 if m.lod else 15))
+                    part.patch([[at(v, t) for t in steps(l, r, n)] for v, l, r in (first, last)], WHITE, reverse=d < 0)
 
 
 def build(m):
@@ -98,9 +137,14 @@ def build(m):
         foil(m, m.skin, TAIL, d, 0, 10.98, 0, .69, GREY, 18)
         elevator = control(m, None, 'elevator_'+label, TAIL, d, 0, 10.98, .69)
         foil(m, elevator, TAIL, d, 0, 10.98, .692, 1, WHITE, 9)
-    foil(m, m.skin, FIN, 1, FIN[0][0], G.height, 0, .685, BLUE, 20)
+    fin_color = paint.RED if paint.THY else BLUE
+    foil(m, m.skin, FIN, 1, FIN[0][0], G.height, 0, .685, fin_color, 20)
     rudder = control(m, None, 'rudder', FIN, 1, 7.25, G.height, .685)
-    foil(m, rudder, FIN, 1, 7.25, G.height, .686, 1, BLUE, 10)
+    foil(m, rudder, FIN, 1, 7.25, G.height, .686, 1, fin_color, 10)
+    if paint.THY:
+        for d, _ in SIDES:
+            fin_mark(m, rudder, d)
+        return
     for d, label in SIDES:
         for start, end, col in [(.03, .1, GOLD), (.15, .43, TEAL), (.49, .54, WHITE)]:
             m.skin.patch([[point(FIN, 1, y, .67-(y-8.35)*.072-t*(17.26-y)*.069, d*1.045)
