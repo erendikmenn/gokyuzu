@@ -49,6 +49,7 @@ for (const [cause, change] of [
   ['pilot', () => f.command('autopilot')],
   ['terrain', () => { world.terrain.levelAt = (x, z) => z < -500 ? -1 : 4; }],
   ['terrain', () => { world.terrain.stats.pending = 25; }],
+  ['terrain', () => { world.terrain.levelAt = () => 1; world.terrain.stats.inflight = 12; }],
   ['failure', () => f.failures.inject('engine', { index: 0 })],
 ]) {
   reset();
