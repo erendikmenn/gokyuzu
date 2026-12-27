@@ -7,7 +7,7 @@ import { loadCode } from '../../core/load-code.js';
 import { detectDevice } from '../../core/gpu-device.js';
 import { runwaySurface } from './runway-surface.js';
 
-async function exterior(renderer, signal, model) {
+export async function exterior(renderer, signal, model) {
   const libs = '/node_modules/three/examples/jsm/libs/';
   const response = await fetch(model.url, { signal });
   if (!response.ok) throw new Error('Uçak ' + response.status);
@@ -23,7 +23,7 @@ async function exterior(renderer, signal, model) {
   }
 }
 
-function sky() {
+export function sky() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
@@ -50,9 +50,11 @@ export async function createRunwayView(canvas, strip, signal, spec) {
   const sun = new THREE.DirectionalLight(0xffefd0, 2.65);
   const direction = new THREE.Vector3(-32, 58, 23), target = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const shadowPose = new THREE.Quaternion();
+  let floor, local;
   let rig, shadowAge = 0, reduced = light, slow = 0;
 
   function dispose() {
+    floor?.dispose();
     const resources = new Set();
     scene.traverse(o => {
       if (o.geometry) resources.add(o.geometry);
@@ -98,6 +100,12 @@ export async function createRunwayView(canvas, strip, signal, spec) {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       o.castShadow = o.geometry.boundingSphere.radius > (light ? 3 : 1) || o.name.startsWith('wheel_');
     });
+    if (document.getElementById('surface')?.getAttribute('aria-pressed') === 'true' && strip.origin) {
+      const [{ createWorldFloor }, { localFrame }] = await Promise.all([import('./surface-view.js'), import('./geo.js')]);
+      signal.throwIfAborted();
+      local = localFrame(strip.origin);
+      floor = createWorldFloor(renderer, scene, strip.elevation, strip.origin);
+    }
     scene.add(runwaySurface(strip), sun, sun.target, new THREE.HemisphereLight(0xdeedff, 0xb3ab99, .75));
   } catch (e) {
     dispose();
@@ -153,6 +161,11 @@ export async function createRunwayView(canvas, strip, signal, spec) {
     camera.position.applyAxisAngle(up, yaw).add(position);
     target.applyAxisAngle(up, yaw).add(position);
     camera.lookAt(target);
+    if (floor) {
+      const point = local.toGlobal(position);
+      point.altitudeM = Math.max(0,position.y-strip.elevation);
+      floor.update(point,dt);
+    }
     renderer.render(scene, camera);
     return visual;
   }

@@ -58,6 +58,6 @@ export function chooseStrip(field, spec) {
     getGroundHeight: (x, z) => inside(x, z) ? elevation : elevation - 1000,
     getObstacleHeight: () => -Infinity, isWater: () => false, hitTest: () => null,
   };
-  return { strip: { field, ends, heading, length, width, elevation, runwayHeight: r.elevationM != null,
+  return { strip: { field, origin: r.a, ends, heading, length, width, elevation, runwayHeight: r.elevationM != null,
     margin, extension, at, station, offset, inside, world } };
 }

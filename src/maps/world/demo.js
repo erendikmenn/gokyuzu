@@ -10,6 +10,7 @@ const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
   date: [{ lat: 10, lon: 179 }, { lat: 10, lon: -179 }],
+  lagoon: [{ lat: 36.53, lon: 29.105 }, { lat: 36.68, lon: 29.12 }],
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 async function read(path) {
@@ -28,6 +29,42 @@ export async function start() {
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
   const params = new URLSearchParams(location.search), preset = params.get('route');
   const runway = params.get('catalog') === '1' && params.get('runway') === '1' && byId('runway');
+  const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
+  const experiment = params.get('worldSurface') === '1';
+  let terrain, active = false, satellite, controller;
+  if (experiment) {
+    surface.hidden = false;
+    routes.add(new Option('Ölüdeniz → Fethiye','lagoon'));
+    surface.onclick = async () => {
+      surface.disabled = true;
+      try {
+        if (!terrain) {
+          controller = new AbortController();
+          const { routeView } = await import('./route-view.js');
+          satellite = document.createElement('canvas');
+          satellite.setAttribute('aria-label','A350 ile deneysel dünya uçuşu');
+          chartCanvas.after(satellite);
+          terrain = await routeView(satellite,controller.signal);
+        }
+        if (wide) changeView();
+        active = !active;
+        surface.setAttribute('aria-pressed',String(active));
+        surface.textContent = active ? 'Haritaya dön' : 'Uydu zemini · Deneysel';
+        satellite.hidden = !active;
+        chartCanvas.hidden = active;
+        byId('credits').hidden = !active;
+        byId('overview').hidden = active;
+        document.querySelector('.zoom').hidden = active;
+        if (active) terrain.resize();
+        else chart.resize();
+        dirty = true;
+      } catch (err) {
+        console.error(err);
+        satellite?.remove();
+        surface.textContent = 'Zemini yeniden dene';
+      } finally { surface.disabled = false; surface.blur(); }
+    };
+  }
   if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
@@ -45,8 +82,8 @@ export async function start() {
       if (runway) runway.hidden = source === airports;
       resize();
     }
-    flight = createJourney(a, b);
-    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU';
+    flight = createJourney(a, b, id === 'lagoon' ? 1250 : undefined);
+    byId('leg').textContent = a.id ? a.id + ' → ' + b.id : id === 'lagoon' ? 'Ölüdeniz → Fethiye' : id === 'date' ? 'TARİH ÇİZGİSİ' : 'KUZEY KUTBU';
     byId('start').textContent = a.id || 'Başlangıç';
     byId('end').textContent = b.id || 'Hedef';
     chart.clearTrail();
@@ -65,8 +102,9 @@ export async function start() {
     byId('start').textContent = 'Konum';
     dirty = true;
   }
-  function resize() { chart.resize(); dirty = true; }
+  function resize() { if (active) terrain.resize(); else chart.resize(); dirty = true; }
   function changeView() {
+    if (active) return;
     wide = !wide;
     byId('overview').setAttribute('aria-pressed', String(wide));
     byId('overview').textContent = wide ? 'Yerel' : 'Tüm rota';
@@ -172,7 +210,7 @@ export async function start() {
   window.addEventListener('keyup', e => keys.delete(e.code));
   window.addEventListener('blur', () => { keys.clear(); held.clear(); last = 0; });
   window.addEventListener('resize', resize);
-  window.addEventListener('pagehide', e => { if (!e.persisted) stream.dispose(); });
+  window.addEventListener('pagehide', e => { if (!e.persisted) { stream.dispose(); controller?.abort(); terrain?.dispose(); } });
 
   function report() {
     const { point: p, pose, rebases, guided, arrived } = flight, pos = pose.position;
@@ -213,9 +251,16 @@ export async function start() {
     }
     if (moving || dirty) stream.update(flight.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
-    if (moving || dirty) chart.draw(flight, visible, RANGE[zoom], wide && byId('start').textContent, wide && byId('end').textContent);
-    if (dirty || (moving && (flight.arrived || now - reported >= 100)) || (stream.missing && byId('retry').hidden)) {
+    if (active && !picking) terrain.draw(flight.point, dt);
+    if (!active && (moving || dirty)) chart.draw(flight, visible, RANGE[zoom], wide && byId('start').textContent, wide && byId('end').textContent);
+    if (dirty || (active && now-reported >= 200) || (moving && (flight.arrived || now - reported >= 100)) || (stream.missing && byId('retry').hidden)) {
       report();
+      if (active) {
+        const s = terrain.stats;
+        byId('source').textContent = (s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+          s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
+        if (params.has('probe')) satellite.dataset.stats = JSON.stringify(s);
+      }
       reported = now;
       dirty = false;
     }
@@ -225,5 +270,6 @@ export async function start() {
   document.querySelector('main').hidden = false;
   reset();
   resize();
+  if (experiment && params.get('view') === 'terrain') surface.click();
   requestAnimationFrame(frame);
 }

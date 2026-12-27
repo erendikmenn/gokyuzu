@@ -1,0 +1,61 @@
+import * as THREE from 'three';
+import { exterior, sky } from './runway-view.js';
+import { createWorldFloor } from './surface-view.js';
+import { model, createRig } from '../../aircraft/a350/model.js';
+
+export async function routeView(canvas, signal) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer:true });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48,1,.5,118000);
+  const env = sky(), sun = new THREE.DirectionalLight(0xfff1d9,2.1);
+  scene.background = new THREE.Color(0xcbdfea);
+  scene.environment = env;
+  scene.environmentIntensity = .65;
+  scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
+  sun.position.set(-25,48,19);
+  const floor = createWorldFloor(renderer,scene,0);
+  const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
+  const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
+  let rig;
+  function dispose() {
+    floor.dispose(); env.dispose();
+    const resources = new Set();
+    scene.traverse(o => {
+      if (o.geometry) resources.add(o.geometry);
+      if (o.material) for (const m of [].concat(o.material)) resources.add(m);
+    });
+    for (const r of resources) r.dispose();
+    renderer.dispose(); renderer.forceContextLoss();
+  }
+  try {
+    const aircraft = await exterior(renderer,signal,model);
+    signal.throwIfAborted();
+    rig = createRig(aircraft);
+    rig.setView('exterior');
+    scene.add(rig.object);
+  } catch (err) { dispose(); throw err; }
+  function resize() {
+    const w = Math.max(1,canvas.clientWidth), h = Math.max(1,canvas.clientHeight);
+    const s = Math.min(devicePixelRatio,1920/w,1080/h);
+    renderer.setSize(Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s)),false);
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+  }
+  let previousHeading, bank=0;
+  function draw(point, dt) {
+    const angle = -point.headingDeg*Math.PI/180;
+    const turn = ((point.headingDeg-(previousHeading ?? point.headingDeg)+540)%360)-180;
+    previousHeading = point.headingDeg;
+    bank += (THREE.MathUtils.clamp(-turn/Math.max(dt,.001)*.006,-.38,.38)-bank)*(1-Math.exp(-4*dt));
+    const altitude = point.altitudeM;
+    rig.object.position.set(0,altitude,0);
+    rig.object.rotation.set(.04,angle,bank,'YXZ');
+    rig.update(dt,visual);
+    const d = Math.max(1,1.42/camera.aspect);
+    camera.position.set(39*d,105*d,105*d).applyAxisAngle(axis,angle).add(rig.object.position);
+    target.set(0,6,-17).applyAxisAngle(axis,angle).add(rig.object.position);
+    camera.lookAt(target);
+    floor.update(point,dt);
+    renderer.render(scene,camera);
+  }
+  return { draw, resize, dispose, stats:floor.stats };
+}

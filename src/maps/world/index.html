@@ -38,6 +38,9 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px }
     .grid button { touch-action: none; user-select: none; -webkit-user-select: none }
     .stripe { border-top: 1px solid var(--gk-line); padding-top: 16px }
+    #surface[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+    #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
+    #credits a{color:inherit}
     .overlay { position: absolute; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
     .top { top: 15px; pointer-events: none }
     .bottom { bottom: 15px }
@@ -70,7 +73,10 @@
       #catalog:not([hidden]) ~ #rate { padding-inline: 6px }
       #catalog-info { order: 4; grid-column: 1/-1 }
       aside { display: flex; padding: 16px }
-      .overlay { left: 8px; right: 8px }
+      #surface[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+    #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
+    #credits a{color:inherit}
+    .overlay { left: 8px; right: 8px }
       .top { top: 8px }
       .bottom { bottom: 8px }
       .tag { padding: 5px 7px }
@@ -93,7 +99,8 @@
         <option value="date">Tarih çizgisi geçişi</option>
         <option value="pole">Kuzey Kutbu geçişi</option>
       </select>
-      <button id="catalog" hidden aria-haspopup="dialog">Meydan seç</button>
+      <button id="surface" hidden aria-pressed="false">Uydu zemini · Deneysel</button>
+      <button id="catalog"  hidden aria-haspopup="dialog">Meydan seç</button>
       <select id="rate" aria-label="Zaman çarpanı">
         <option>1</option><option>8</option><option selected>32</option><option>128</option><option>512</option><option>1024</option>
       </select>
@@ -135,7 +142,8 @@
       <small id="note">Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.</small>
     </aside>
     <footer>
-      <button id="overview" aria-pressed="false" title="V">Tüm rota</button>
+      <small id="credits" hidden><a href="https://registry.opendata.aws/esa-worldcover-vito-composites/">ESA WorldCover · Copernicus Sentinel-2, 2021 (işlendi)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Natural Earth</small>
+      <button id="overview"  aria-pressed="false" title="V">Tüm rota</button>
       <b id="start"></b><input id="progress" type="range" min="0" max="10000" value="0" aria-label="Rotada ilerle"><b id="end"></b>
       <small>Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
     </footer>
