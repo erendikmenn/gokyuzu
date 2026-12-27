@@ -90,6 +90,8 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
     clear();
     leg.close('restart');
     trial.reset();
+    landingSummary = undefined;
+    assistedTouch = false;
     leg = attempt();
     input.setAircraft(spec);
     syncThrottle();
@@ -140,6 +142,24 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
   window.addEventListener('blur', () => { if (!paused && !trial.result) toggle(); }, { signal });
   window.addEventListener('resize', () => { view.resize(); schedule(); }, { signal });
 
+  let landingSummary, assistedTouch = false;
+  function landingReport() {
+    const t = trial.touchdown;
+    const sink = Math.abs(t.verticalSpeed);
+    const info = 'Eşikten ' + fmtInt(t.stationM) + ' m · Merkezden ' + fmtDec(t.offsetM) +
+      ' m · İniş ' + fmtDec(t.verticalSpeed) + ' m/s';
+    // Local-only best, separate by strip, model and mode at contact.
+    const key = ['irtifa.world.best.v1',strip.field.id,strip.ends[0].ident,spec.id,
+      assistedTouch ? 'auto' : 'manual'].join('.');
+    try {
+      const old = Number.parseFloat(localStorage.getItem(key));
+      const better = !Number.isFinite(old) || sink < old;
+      if (better) localStorage.setItem(key, String(sink));
+      return info + ' · ' + (assistedTouch ? 'Otopilot' : 'Elle') +
+        (better && Number.isFinite(old) ? ' · Yeni rekor' : ' · En yumuşak temas') +
+        ' ' + fmtDec(better ? sink : old) + ' m/s';
+    } catch { return info; }
+  }
   function report(visual) {
     const { x, y, z } = flight.position, along = strip.station(x, z);
     const vr = flight.vSpeeds.vr, ap = flight.autopilot.on;
@@ -154,6 +174,10 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
     detail.textContent = 'Gaz %' + fmtInt(flight.throttle * 100) + ' · Fren %' + fmtInt(flight.brakes * 100) +
       ' · Temas ' + visual.gearCompression.filter(v => v > 0).length + '/' + view.contacts.length +
       (trial.touchdown ? ' · İniş ' + fmtDec(trial.touchdown.verticalSpeed) + ' m/s' : '');
+    if (trial.result === 'İniş tamamlandı' && trial.touchdown) {
+      landingSummary ??= landingReport();
+      detail.textContent = 'Temas ' + visual.gearCompression.filter(v => v > 0).length + '/' + view.contacts.length + ' · ' + landingSummary;
+    }
     auto.setAttribute('aria-pressed', String(ap));
     pause.textContent = paused ? 'Devam et' : 'Duraklat';
     pause.disabled = !!trial.result;
@@ -175,7 +199,9 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
         elapsed -= STEP;
         syncThrottle();
         input.update(STEP);
+        const previousTouch = trial.touchdown, wasAuto = flight.autopilot.on;
         trial.step(STEP, input.state);
+        if (trial.touchdown !== previousTouch) assistedTouch = wasAuto;
         seconds += STEP;
       }
       if (!document.hidden) leg.frame(dt,seconds,Math.hypot(flight.position.x-x,flight.position.z-z));

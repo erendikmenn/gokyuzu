@@ -159,6 +159,8 @@ try {
     await wait('.callout', /Fren %[1-9].*Temas 3\/3/);
     await page.locator('.callout').filter({ hasText: 'İniş tamamlandı' }).waitFor({ timeout: 30000 });
     await wait('.callout', 'Temas 3/3');
+    await wait('.callout', 'Merkezden');
+    await wait('.callout', /En yumuşak temas|Yeni rekor/);
     assert.equal(await page.locator('.instruments b').first().textContent(), '0');
     console.log('PASS  WASM touchdown, brakes and full stop');
   }

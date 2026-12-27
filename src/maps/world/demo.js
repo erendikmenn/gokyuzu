@@ -428,7 +428,7 @@ export async function start() {
     byId('mode').textContent = arrived ? 'Hedef üzeri' : paused ? 'Duraklatıldı' : guided ? 'Rota takibi' : 'Elle uçuş';
     byId('direct').disabled = guided;
     byId('left').textContent = fmtDist(flight.remainingM);
-    byId('speed').textContent = arrived ? '0' : fmtInt(SPEED_MPS * KT);
+    byId('speed').textContent = arrived ? '—' : fmtInt(SPEED_MPS * KT);
     const pole = Math.abs(p.lat) > 89.999999;
     byId('course').textContent = pole ? '—' : String(Math.round(p.headingDeg) % 360).padStart(3, '0') + '°';
     byId('alt').textContent = fmtInt(p.altitudeM);
@@ -452,7 +452,7 @@ export async function start() {
     if (arrived) {
       const totals = leg.totals;
       const duration = sec => Math.floor(sec/3600)+' sa '+Math.floor(sec/60)%60+' dk '+Math.floor(sec)%60+' sn';
-      summary.textContent = (totals.jumps ? 'Sarma kullanıldı. ' : '')+'Bu bölümde '+fmtDist(totals.metres)+' uçuldu. Gerçek süre '+duration(totals.real)+', simülasyon '+duration(totals.sim)+'.';
+      summary.textContent = (runwayFields && runway ? 'Seyir tamamlandı. Yaklaşma için varış pistini seç. ' : '') + (totals.jumps ? 'Sarma kullanıldı. ' : '')+'Bu bölümde '+fmtDist(totals.metres)+' uçuldu. Gerçek süre '+duration(totals.real)+', simülasyon '+duration(totals.sim)+'.';
     }
     if (runway && runwayFields && !picking && !runway.disabled)
       runway.textContent = arrived ? 'Varış pistinde iniş dene' : 'Kalkış ve iniş';

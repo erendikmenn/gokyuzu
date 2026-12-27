@@ -73,6 +73,7 @@ for (const code of snapshot ? ['LTFM', 'KJFK', 'RJTT', 'YSSY', 'LTCG'] : ['TEST'
       assert.ok(roll && station() < strip.length);
       if (final) {
         assert.ok(trial.touchdown.onRunway && touchAt > 0 && touchAt < 900);
+        assert.ok(trial.touchdown.offsetM < .1 && trial.touchdown.stationM > 0 && trial.touchdown.stationM < 900);
         assert.ok(trial.touchdown.verticalSpeed < 0 && trial.touchdown.verticalSpeed > -spec.gear.maxSink);
         assert.ok(flight.groundSpeed < .25 && braked && station() > touchAt + 300);
       } else {

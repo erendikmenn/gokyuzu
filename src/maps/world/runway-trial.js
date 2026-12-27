@@ -11,7 +11,10 @@ export function createTrial(strip, flight, contacts, final) {
   const wheel = new Vector3();
   let result, touchdown, liftoff;
 
-  flight.on('touchdown', event => { touchdown = event; });
+  flight.on('touchdown', event => {
+    const { x, z } = flight.position;
+    touchdown = { ...event, offsetM: Math.abs(strip.offset(x, z)), stationM: strip.station(x, z) };
+  });
   flight.on('takeoff', event => { liftoff = event; });
 
   function reset() {

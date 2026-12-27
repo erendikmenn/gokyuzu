@@ -74,6 +74,10 @@ export async function showTrials(fields, wasm, widebody = false, arrived = false
   const status = dialog.querySelector('[role=status]');
   const select = dialog.querySelector('select');
   select.parentElement.hidden = !wide;
+  if (arrived && wide) {
+    select.value = wide.id;
+    dialog.querySelector('h2').textContent = fields[1].id + ' · Varış ve yaklaşma';
+  }
   const choose = async (strip, final) => {
     const buttons = dialog.querySelectorAll('article button:not(:disabled)');
     for (const b of buttons) b.disabled = true;
