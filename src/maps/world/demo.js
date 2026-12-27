@@ -730,7 +730,10 @@ export async function start() {
       const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
       const multiplier = Number(rate.value);
       const seconds = flight.guided && !turn ? Math.min(dt*multiplier,flight.remainingM/SPEED_MPS) : dt*multiplier;
-      flight.step(dt * multiplier, turn * 55 * dt, climb * 12);
+      // Coordinated 22-degree bank at cruise speed. The 2D chart retains
+      // its quicker cursor-like steering for route planning.
+      const yaw = active && enabled ? 9.81*Math.tan(.38)/SPEED_MPS*180/Math.PI*multiplier : 55;
+      flight.step(dt * multiplier, turn * yaw * dt, climb * 12);
       leg.frame(dt,seconds,seconds*SPEED_MPS,multiplier);
       if (flight.arrived) leg.close('arrived');
       if (dt > 0) unsaved = true;
@@ -767,6 +770,9 @@ export async function start() {
     setTelemetryMap('world');
     startTelemetry({build:{ version:'world-exp' }, quality:'auto', state:()=>null});
   }
+  // A mission panel or a saved-flight banner can change the canvas size
+  // without firing window.resize. Keep a 1:1 aspect on mobile and desktop.
+  if (enabled && globalThis.ResizeObserver) new ResizeObserver(resize).observe(chartCanvas.parentElement);
   document.querySelector('main').hidden = false;
   reset();
   resize();

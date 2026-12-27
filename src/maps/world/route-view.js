@@ -56,6 +56,23 @@ export async function routeView(canvas, signal) {
   const device = detectDevice();
   const supported = device.kind === 'desktop' &&
     ['apple','apple-pro','midrange','discrete'].includes(device.tier);
+  // Back off only after sustained slow frames. Do not sacrifice sharpness
+  // for a single upload, a background tab or a GL context restoration.
+  let scale=1, slow=0, fast=0;
+  function adapt(dt) {
+    if (!dt || document.hidden) return;
+    slow=dt>.038 ? slow+1 : Math.max(0,slow-2);
+    fast=dt<.019 ? fast+1 : 0;
+    if (slow>=24 && scale>.65) {
+      scale=scale===1?.82:.65;
+      slow=fast=0;
+      resize();
+    } else if (fast>=450 && scale<1) {
+      scale=scale===.65?.82:1;
+      slow=fast=0;
+      resize();
+    }
+  }
   let rig, clouds, lost = false, timer, disposed = false, rebuilding = false, recoveries = 0;
   let landscape = new URLSearchParams(location.search).get('look') !== 'classic';
   function setLandscape(on) {
@@ -138,7 +155,8 @@ export async function routeView(canvas, signal) {
   } catch (err) { dispose(); throw err; }
   function resize() {
     const w = Math.max(1,canvas.clientWidth), h = Math.max(1,canvas.clientHeight);
-    const s = Math.min(devicePixelRatio,1920/w,1080/h);
+    const s = Math.min(devicePixelRatio,1920/w,1080/h)*scale;
+    floor.stats.scale=scale;
     renderer.setSize(Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s)),false);
     camera.aspect = w/h;
     camera.updateProjectionMatrix();
@@ -147,6 +165,7 @@ export async function routeView(canvas, signal) {
   function setPerspective(view) { perspective = view; }
   function draw(point, dt, trip) {
     if (lost || disposed) return;
+    adapt(dt);
     const angle = -point.headingDeg*Math.PI/180;
     const turn = ((point.headingDeg-(previousHeading ?? point.headingDeg)+540)%360)-180;
     previousHeading = point.headingDeg;
