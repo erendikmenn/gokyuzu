@@ -25,7 +25,7 @@ assert.equal(count('tick'), 90);
 assert.ok(count('rate') > 0 && count('rate') < 500);
 assert.equal(sent.at(-1).q.get('outcome'), 'landed');
 for (const [i, { url, options, q }] of sent.entries()) {
-  assert.ok(url.startsWith('_e?'));
+  assert.equal(new URL(url, 'https://example.invalid/src/maps/world/').pathname, '/_e');
   assert.equal(options.credentials, 'omit');
   assert.equal(options.keepalive, true);
   assert.equal(q.get('t'), 'leg');

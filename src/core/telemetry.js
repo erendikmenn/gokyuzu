@@ -49,7 +49,7 @@ let versionKnown = false, earlyTimer = 0;
 
 function dispatch(q) {
   // keepalive lets the last beacon leave while the page unloads; failures are irrelevant to the player
-  try { fetch(`_e?${q}`, { keepalive: true, cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch { /* ignore */ }
+  try { fetch(`/_e?${q}`, { keepalive: true, cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch { /* ignore */ }
 }
 function send(type, data = {}) {
   if (!enabled) return;
