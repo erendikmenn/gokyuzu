@@ -35,7 +35,7 @@ export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
   return list.sort((a,b)=>a.score-b.score);
 }
 
-export function coverLayer(renderer,shared) {
+export function coverLayer(renderer,shared,game=null) {
   const compact=renderer.capabilities.maxTextureSize<8192 || matchMedia('(pointer:coarse)').matches;
   const side=compact?3:5,size=compact?512:768;
   const cells=Array.from({length:25},()=>new T.Vector3(-1,-1,0));
@@ -64,11 +64,11 @@ export function coverLayer(renderer,shared) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,city,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,close(){this.pixels=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,city,close(){this.pixels=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -82,7 +82,7 @@ export function coverLayer(renderer,shared) {
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,night,size,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+      worker.postMessage({id,bytes,night,size,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
     });
   }
   const offset=new T.Vector3(), features=new Map();
@@ -93,6 +93,7 @@ export function coverLayer(renderer,shared) {
     src.dispose();
     cells[t.slot].set(t.x,t.y,0);
     features.set(t.slot,image.counts);
+    game?.onCity?.(t,image.city);
   },dt=>{
     for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);

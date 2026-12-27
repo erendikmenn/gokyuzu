@@ -1,6 +1,7 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { gameCity } from './game-city.js';
 import { createWorldFloor } from './surface-view.js';
 import { runwaySurface } from './runway-surface.js';
 
@@ -116,6 +117,8 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const field = airfield(object, map.field, runways.airports);
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
+  const city=gameCity(object,utm,getHeight,(x,z)=>field?.excludes?.(x,z),nightK>.5,floor.stats);
+  uploads.onCity=city.install;
   const distance = (x, z) => field ? Math.hypot(x - field.x, z - field.z) - field.radius : Infinity;
   function getHeight(x, z) {
     const d = distance(x, z);
@@ -131,6 +134,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     // Keep the satellite a little below the feathered grass and pavement.
     if (field) local.set(field.x - x, field.z - z, field.elevation - .35, field.radius);
     floor.update(point, dt, field && local);
+    city.update(point,dt);
   }
   move(focus, 0);
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
@@ -142,7 +146,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
-      floor.dispose();
+      floor.dispose(); city.dispose();
       uploads.tiles.length = 0;
       const resources = new Set();
       object.traverse(o => {

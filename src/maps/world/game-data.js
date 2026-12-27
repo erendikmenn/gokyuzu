@@ -10,7 +10,7 @@ export async function loadWorldAssets(base, query) {
   const reader=stageReader(await response.json(),base);
   const g=globalThis;
   g.irtifaStage={catalog:reader.catalog,libs:url('libs/'),wasm:url('flight.wasm')};
-  g.irtifaWorkerURL=url('map-worker.js');
+  g.irtifaWorkerURL=globalThis.__GK_COVER__ || url('map-worker.js');
   const streaming=response.headers.get('X-Irtifa-Stream')==='v1';
   g.irtifaWorldLive=streaming && query.get('live')!=='0';
   async function terrain(id,signal){

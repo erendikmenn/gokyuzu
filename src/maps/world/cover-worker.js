@@ -1,3 +1,4 @@
+import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
 import {paintSurface} from './surface-paint.js';
 
@@ -38,7 +39,11 @@ self.onmessage=async ({data:job})=>{
     c.reset();
     const counts=(job.night ? paintLamps : paintSurface)(c,bytes,job);
     const rgba=c.getImageData(0,0,size,size).data.buffer;
-    self.postMessage({id,rgba,counts},[rgba]);
+    let city;
+    if (job.city) {
+      try { city=cityGeometry(bytes,job); } catch { counts.cityFailed=true; }
+    }
+    self.postMessage({id,rgba,counts,city},[rgba,...Object.values(city || {}).map(a=>a.buffer)]);
   } catch {
     self.postMessage({id,failed:!job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }
