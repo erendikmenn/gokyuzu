@@ -19,9 +19,13 @@ class CityPrintTests(unittest.TestCase):
             site = cp.centre(key)
             lat, lon = site['lat'], site['lon']
             (x, z), coeff = cp.frame(lat, lon)
+            grid = cp.target_grid(site, cp.SIZE)
             for dx, dy in [(-2000, -2000), (2000, 2000), (-2000, 2000), (0, 0)]:
-                e, n = project.transform(lon + dx/(111319.49079327358*math.cos(math.radians(lat))),
-                                         lat - dy/111319.49079327358)
+                lng = lon + dx/(111319.49079327358*math.cos(math.radians(lat)))
+                phi = lat - dy/111319.49079327358
+                pixel = (1024 + dx*2048/4000, 1024 + dy*2048/4000)
+                np.testing.assert_allclose(grid @ pixel, [lng, phi], atol=1e-12, rtol=0)
+                e, n = project.transform(lng, phi)
                 u = (e-665970.929-x)/1000
                 v = (4543471.274-n-z)/1000
                 xy = np.dot(coeff, [u, v, u*u, u*v, v*v])
@@ -45,6 +49,19 @@ class CityPrintTests(unittest.TestCase):
                 self.assertEqual(src.driver, 'WEBP')
                 np.testing.assert_array_equal(src.read(4), pixels[:, :, 3])
 
+    def test_reject_symlinks_before_writing(self):
+        with patch.object(cp, 'render') as render, patch.object(Path, 'write_bytes') as write:
+            for checks in ([True], [False, True], [False, False, True]):
+                with patch.object(Path, 'is_symlink', side_effect=checks):
+                    with self.assertRaisesRegex(ValueError, 'symlink'):
+                        cp.bake([cp.centre('ist')])
+            for checks in ([True], [False, True]):
+                with patch.object(Path, 'is_symlink', side_effect=checks):
+                    with self.assertRaisesRegex(ValueError, 'symlink'):
+                        cp.save(cp.OUT/'ist.webp', b'')
+            render.assert_not_called()
+            write.assert_not_called()
+
     def test_missing_geometry_does_not_make_blank_overlay(self):
         with patch.object(cp, 'sources', return_value=([], [])), patch.object(cp, 'landmarks', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'No city geometry'):
@@ -65,6 +82,15 @@ class CityPrintTests(unittest.TestCase):
         np.testing.assert_array_equal(result[0, 0], top[0, 0])
         self.assertEqual(result[0, 2, 3], 0)
         np.testing.assert_array_equal(result, cp.over_ground(top, data))
+
+    def test_coarse_street_tint_leaves_background_transparent(self):
+        data = np.array([[[0, 12, 30, 0]], [[0, 0, 0, 29]]], np.uint8)
+        empty, ambient, minor, main = cp.street_color(data, np.zeros((1, 4)))[0]
+        self.assertEqual(empty[3], 0)
+        self.assertEqual(ambient[3], 0)
+        self.assertGreater(minor[3], 0)
+        self.assertGreater(main[3], minor[3])
+        self.assertLess(main[3], 128)
 
     @unittest.skipUnless(Path('assets/ist/landmarks/galata_bridge.glb').is_file(), 'local bridges')
     def test_galata_deck_geographic_alignment(self):

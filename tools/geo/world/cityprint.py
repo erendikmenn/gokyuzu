@@ -1,8 +1,12 @@
 """Bake transparent, north-up 4 km city overlays from local game geometry.
 
 From the repo root: .cache/geo-python/bin/python3 -B tools/geo/world/cityprint.py
-Pass towns.json IDs or id,lat,lon to add more centres. Requires local Node and
-meshoptimizer, draco3dgltf, pyproj, numpy and rasterio with WebP support. No downloads.
+Pass data/tr/towns.json IDs or id,lat,lon to add more centres, e.g.
+    .cache/geo-python/bin/python3 -B tools/geo/world/cityprint.py bursa bogaz,41.045,29.035
+Each call merges into .cache/cityprint/manifest.json, replacing matching IDs.
+Requires local Node, meshoptimizer, draco3dgltf, pyproj, numpy and rasterio
+with WebP support. No downloads. Source attribution follows the local game
+assets, including © OpenStreetMap contributors (ODbL) and Overture Maps.
 """
 import argparse
 import json
@@ -11,6 +15,7 @@ from pathlib import Path
 import re
 import subprocess
 import warnings
+import zlib
 
 import numpy as np
 from pyproj import Transformer
@@ -157,8 +162,9 @@ for (const path of meshes) {
     for(let i=0;i<p.length;i+=3) [p[i],p[i+2]]=project(ox+p[i],oz+p[i+2]);
     for(let i=0;i<idx.length;i+=3) {
         const a=idx[i], color=roofs[layers[2*a]-27] || [164,156,145];
-        const k=.91+.18*layers[2*a+1]/255;
-        const channel=j=>color[j]*k*(.36+.72*tint[4*a+j]/255);
+        const seed=layers[2*a+1], k=.86+.28*seed/255;
+        const warm=((seed*71)%255-127)*.08;
+        const channel=j=>color[j]*k*(.36+.72*tint[4*a+j]/255)+warm*(1-j);
         triangle(p,3*a,3*idx[i+1],3*idx[i+2],channel(0),channel(1),channel(2));
     }
 }
@@ -222,40 +228,101 @@ for (const path of trees) {
     for(let i=16;i<d.length;i+=12) {
         const [u,v]=project(d.readFloatLE(i),d.readFloatLE(i+4)), h=d[i+9]/4;
         const radius=Math.max(1, h*scale*([.36,.39,.23,.105,.31,.22,.28,.25,.55][d[i+8]] ?? .3));
-        const shade=.72+d[i+11]/470;
+        const shade=.72+d[i+11]/470, warmth=d[i+10]/255-.5;
         for(let y=Math.max(0,Math.ceil(v-radius));y<=Math.min(N-1,v+radius);y++)
             for(let x=Math.max(0,Math.ceil(u-radius));x<=Math.min(N-1,u+radius);x++) {
-                const a=(x-u)/radius, b=(y-v)/radius, q=1-a*a-b*b;
+                const a=(x-u)/radius, b=(y-v)/radius, q=1-a*a-b*b+.3*grain(y*N+x);
                 if(q<=0) continue;
                 const top=Math.sqrt(q), f=shade*(.57+.55*top+.35*(b-a));
-                paint(y*N+x,h*(.62+.38*top),77*f,99*f,52*f);
+                paint(y*N+x,h*(.62+.38*top),(77+warmth*36)*f,99*f,(52-warmth*16)*f);
             }
     }
+}
+function grain(i) {
+    let n=Math.imul(i^(i>>>16),0x7feb352d);
+    n=Math.imul(n^(n>>>15),0x846ca68b);
+    return (n>>>0)/4294967296-.5;
 }
 // Sweep a horizon from the southwest, testing against the receiving surface.
 // Resolve four samples in premultiplied space, then export straight alpha.
 const out=Buffer.alloc(size*size*4), horizon=new Float32Array(N);
+const row=new Float32Array(size*4);
 for(let y=N-1;y>=pad;y--) {
     for(let x=N-1;x>=0;x--) {
         const i=y*N+x, h=height[i], ray=x ? horizon[x-1]-1.7/scale : 0;
         horizon[x]=Math.max(h,ray);
         if(y>=N-pad || x<pad || x>=N-pad) continue;
-        const shadow=Math.min(1,Math.max(0,(ray-h)*.6));
-        const alpha=h>0 ? 246 : Math.round(132*shadow);
-        const noise=(((Math.imul(i,1597334677)>>>24)/255)-.5)*24;
-        const offset=4*(((y-pad)>>1)*size+((x-pad)>>1));
-        const w=alpha/4/255;
+        const west=height[i-1], east=height[i+1], north=height[i-N], south=height[i+N];
+        const high=Math.max(west,east,north,south);
+        if(!h && !high && ray<=0) continue;
+        // Contact occlusion and sun-facing parapets follow actual depth discontinuities.
+        const cast=Math.min(1,Math.max(0,(ray-h)*.55));
+        const contact=Math.min(1,Math.max(0,(high-h)*.26));
+        const shadow=cast+(1-cast)*contact*.43;
+        const alpha=h>0 ? 248 : 127*shadow;
+        const edge=h-Math.min(west,south)>2 ? 23 : h-Math.min(east,north)>2 ? -21 : 0;
+        const mottling=grain((y>>2)*N+(x>>2));
+        const noise=grain(i)*33+mottling*22+edge;
+        const offset=4*((x-pad)>>1);
         for(let j=0;j<3;j++) {
-            const t=h>0 ? (rgb[i*3+j]+noise)*(1-.48*shadow)+shadow*(7+j*4) : 17+j*6;
-            out[offset+j]+=Math.max(0,Math.min(63,Math.round(t*w)));
+            const t=h>0 ? (rgb[i*3+j]+noise)*(1-.5*shadow)+shadow*(9+j*6) : 19+j*7;
+            row[offset+j]+=Math.max(0,Math.min(255,t))*alpha;
         }
-        out[offset+3]+=Math.round(alpha/4);
+        row[offset+3]+=alpha;
+    }
+    if(y<N-pad && y%2===0) {
+        const base=((y-pad)>>1)*size*4;
+        for(let j=0;j<row.length;j+=4) if(row[j+3]) {
+            for(let k=0;k<3;k++) out[base+j+k]=Math.round(row[j+k]/row[j+3]);
+            out[base+j+3]=Math.round(row[j+3]/4);
+        }
+        row.fill(0);
     }
 }
-for(let i=0;i<out.length;i+=4) if(out[i+3])
-    for(let j=0;j<3;j++) out[i+j]=Math.min(255,Math.round(out[i+j]*255/out[i+3]));
 process.stdout.write(out);
 """
+
+
+def target_grid(site, size):
+    lat, lon = site['lat'], site['lon']
+    dy = SPAN/2/METRES
+    dx = dy/math.cos(math.radians(lat))
+    return from_bounds(lon-dx, lat-dy, lon+dx, lat+dy, size, size)
+
+
+def road_density(site, origin, size, region):
+    """Soft asphalt tint outside the 2 m coverage, never synthetic road edges.
+
+    tr/lights.py rasterises OSM arterials into G (no spill) and minor roads
+    plus a diffuse built-up term into R. Remove the low background before use.
+    """
+    terrain = Path('assets/tr/terrain')
+    index = terrain/'night_lights.json'
+    if not index.exists():
+        return None
+    rings = json.loads(index.read_text()).get('rings')
+    if not rings:
+        return None
+    x0, z0 = rings['origin']
+    cell, count = rings['cells'][0], rings['tile']
+    span = cell*count
+    x, z = origin
+    east, north = region['originUTM']
+    target = target_grid(site, size)
+    density = None
+    for i in range(math.floor((x-x0-2600)/span), math.floor((x-x0+2600)/span)+1):
+        for j in range(math.floor((z-z0-2600)/span), math.floor((z-z0+2600)/span)+1):
+            path = terrain/'night/0'/f'{i}_{j}.bin'
+            if not path.is_file():
+                continue
+            if density is None:
+                density = np.zeros((2, size, size), np.uint8)
+            data = np.frombuffer(zlib.decompress(path.read_bytes()), np.uint8)
+            transform = from_origin(east+x0+i*span, north-z0-j*span, cell, cell)
+            reproject(data.reshape(2, count, count), density, src_transform=transform,
+                      src_crs=region['crs'], dst_transform=target, dst_crs='EPSG:4326',
+                      init_dest_nodata=False, resampling=Resampling.bilinear)
+    return density
 
 
 def daylight(site, origin, size):
@@ -265,10 +332,7 @@ def daylight(site, origin, size):
     with the greatest margin, so clipped roads don't end at a tile boundary.
     """
     x, z = origin
-    lat, lon = site['lat'], site['lon']
-    dy = SPAN/2/METRES
-    dx = dy/math.cos(math.radians(lat))
-    target = from_bounds(lon-dx, lat-dy, lon+dx, lat+dy, size, size)
+    target = target_grid(site, size)
     region = json.loads(Path('data/tr/region.json').read_text())
     east, north = region['originUTM']
     sources = []
@@ -280,7 +344,7 @@ def daylight(site, origin, size):
             sources.append((margin, path.with_suffix('.png'),
                             from_origin(east+x0, north-z0, meta['res'], meta['res'])))
     if not sources:
-        return None
+        return road_density(site, origin, size, region)
     data = np.zeros((3, size, size), np.uint8)
     for _, path, transform in sorted(sources):
         with warnings.catch_warnings():
@@ -297,6 +361,11 @@ def daylight(site, origin, size):
 
 def street_color(data, grain):
     """Straight RGBA underlay. Leave open water and unclassified land clear."""
+    if len(data) == 2:
+        minor, main = data.astype('f')/31
+        alpha = np.maximum(86*np.clip(minor**2-.32, 0, 1), 118*main**4)
+        tint = np.array([87, 87, 86], np.float32) + grain[:, :, None]
+        return np.dstack([tint, alpha])
     packed, road, coast = data
     cls, kind = packed % 32, packed // 32
     rd = (road.astype('f')-128)/8
@@ -362,7 +431,7 @@ def webp(rgba):
     with warnings.catch_warnings(), rio.io.MemoryFile() as data:
         warnings.simplefilter('ignore', rio.errors.NotGeoreferencedWarning)
         with data.open(driver='WEBP', width=width, height=height, count=count,
-                       dtype='uint8', QUALITY=92) as dst:
+                       dtype='uint8', QUALITY=90) as dst:
             dst.write(rgba.transpose(2, 0, 1))
         return data.read()
 
