@@ -1,3 +1,5 @@
+import { worldLeg } from './leg.js';
+import { startTelemetry, setTelemetryMap, telemetryEnabled } from '../../core/telemetry.js';
 import { BASE_CSS, injectCSS } from '../../ui/styles.js';
 import { fmtDec, fmtDist, fmtInt, KT } from '../../ui/util.js';
 import { loadCode } from '../../core/load-code.js';
@@ -101,6 +103,7 @@ export async function start() {
   const store = openRouteSave(presets);
   const save = byId('save'), resume = byId('resume'), status = byId('save-status');
   const catalogOption = new Option('', 'catalog');
+  let leg;
   let flightId, unsaved = false, elapsed = 0;
 
   function label(id, [a, b]) {
@@ -128,7 +131,10 @@ export async function start() {
       unsaved = false;
       saveStatus('Rota tamamlandı.');
     } else if (explicit || (unsaved && !store.protected)) {
-      if (store.save(flightId, flight, source.fields, explicit)) unsaved = false;
+      if (store.save(flightId, flight, source.fields, explicit)) {
+        unsaved = false;
+        if (explicit) leg.save();
+      }
       saveStatus(explicit ? 'Bu tarayıcıya kaydedildi.' : 'Otomatik kaydedildi.');
     }
   }
@@ -150,6 +156,8 @@ export async function start() {
       if (runway) runway.hidden = source === airports || source.fixesOnly;
       resize();
     }
+    leg?.close('quit');
+    leg = worldLeg({ from:a.id, to:b.id, resumed:!!saved });
     flightId = id;
     flight = saved ? saved.flight : createJourney(a, b, surveys[id]?.[1]);
     if (!flight.guided) progress.value = Math.round(10000 * flight.snapshot().alongM / flight.route.distanceM);
@@ -166,6 +174,7 @@ export async function start() {
     dirty = true;
   }
   function restart() {
+    leg.close('restart');
     store.finish();
     reset();
   }
@@ -330,7 +339,15 @@ export async function start() {
     else saveStatus();
     dirty = true;
   };
-  progress.onchange = () => checkpoint();
+  progress.onchange = () => {
+    if (leg.closed && !flight.arrived) {
+      const [from,to] = source.fields || presets.get(flightId);
+      leg = worldLeg({ from:from.id, to:to.id });
+    }
+    leg.seek();
+    if (flight.arrived) leg.close('aborted');
+    checkpoint();
+  };
   progress.onpointerup = () => progress.blur();
   const buttons = document.querySelectorAll('[data-key]');
   for (const btn of buttons) {
@@ -360,7 +377,7 @@ export async function start() {
   window.addEventListener('pagehide', e => {
     releaseControls();
     checkpoint();
-    if (!e.persisted) { stream.dispose(); controller?.abort(); terrain?.dispose(); }
+    if (!e.persisted) { leg.close('quit'); stream.dispose(); controller?.abort(); terrain?.dispose(); }
   });
   window.addEventListener('pageshow', e => {
     if (!e.persisted) return;
@@ -404,7 +421,11 @@ export async function start() {
     const moving = !document.hidden && !paused && !flight.arrived;
     if (moving) {
       const turn = down('ArrowRight') - down('ArrowLeft'), climb = down('ArrowUp') - down('ArrowDown');
-      flight.step(dt * Number(rate.value), turn * 55 * dt, climb * 12);
+      const multiplier = Number(rate.value);
+      const seconds = flight.guided && !turn ? Math.min(dt*multiplier,flight.remainingM/SPEED_MPS) : dt*multiplier;
+      flight.step(dt * multiplier, turn * 55 * dt, climb * 12);
+      leg.frame(dt,seconds,seconds*SPEED_MPS,multiplier);
+      if (flight.arrived) leg.close('arrived');
       if (dt > 0) unsaved = true;
       elapsed += dt;
       if (flight.arrived || elapsed >= 15) checkpoint();
@@ -432,6 +453,10 @@ export async function start() {
     requestAnimationFrame(frame);
   }
 
+  if (telemetryEnabled()) {
+    setTelemetryMap('world');
+    startTelemetry({build:{ version:'world-exp' }, quality:'auto', state:()=>null});
+  }
   document.querySelector('main').hidden = false;
   reset();
   resize();

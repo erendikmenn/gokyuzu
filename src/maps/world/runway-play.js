@@ -1,3 +1,4 @@
+import { worldLeg } from './leg.js';
 import { createInput } from '../../flight/input.js';
 import { createFixedWingModel } from '../../flight/fixedwing.js';
 import { loadCode } from '../../core/load-code.js';
@@ -49,8 +50,12 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
     view.dispose();
     throw e;
   }
+  const attempt = () => worldLeg({ac:spec.id, phase:final?'approach':'takeoff',
+    ...(final ? {to:strip.field.id} : {from:strip.field.id})});
+  let leg = attempt();
   let paused = false, gear = false, animation, last = 0, elapsed = 0, reported = 0;
   signal.addEventListener('abort', () => {
+    leg.close('quit');
     cancelAnimationFrame(animation);
     flight.dispose?.();
     view.dispose();
@@ -83,7 +88,9 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
   }
   function reset() {
     clear();
+    leg.close('restart');
     trial.reset();
+    leg = attempt();
     input.setAircraft(spec);
     syncThrottle();
     paused = false;
@@ -161,13 +168,19 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
     last = now;
     if (!paused && !trial.result) {
+      const x = flight.position.x, z = flight.position.z;
+      let seconds = 0;
       elapsed += dt;
       while (elapsed >= STEP && !trial.result) {
         elapsed -= STEP;
         syncThrottle();
         input.update(STEP);
         trial.step(STEP, input.state);
+        seconds += STEP;
       }
+      if (!document.hidden) leg.frame(dt,seconds,Math.hypot(flight.position.x-x,flight.position.z-z));
+      if (trial.result) leg.close(flight.crashed ? 'crash' :
+        trial.result === 'İniş tamamlandı' ? 'landed' : trial.result === 'Kalkış tamamlandı' ? 'done' : 'fail');
     }
     const visual = view.draw(flight, paused ? 0 : dt, gear);
     if (trial.result || paused || !reported || now - reported >= 100) {
