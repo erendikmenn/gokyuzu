@@ -281,8 +281,17 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           vec4 mapped=vectorDetail(uv,dist);
           float lum=dot(rgb,vec3(.22,.71,.07));
           float blend=mapped.a*(1.-near);
-          vec3 roofs=mapped.rgb*clamp(.86+.59*lum,.82,1.14);
-          rgb=mix(rgb,roofs,blend*.97);
+          float roofY=dot(mapped.rgb,vec3(.22,.71,.07));
+          float midrange=smoothstep(1100.,5100.,dist);
+          // Carry the geographic colour and low-frequency exposure of the
+          // source through the drawn detail. Concrete keeps a neutral cast.
+          vec3 roofs=mix(mapped.rgb,vec3(roofY),.14+.29*midrange);
+          vec3 tint=clamp((rgb+.08)/(lum+.08),vec3(.62),vec3(1.43));
+          roofs*=mix(vec3(1.),tint,.36+.34*midrange);
+          roofs*=clamp(.75+.62*lum,.73,1.04);
+          float neighborhood=clamp((lum+.13)/(roofY+.13),.56,1.29);
+          roofs*=mix(1.,neighborhood,.29+.35*midrange);
+          rgb=mix(rgb,roofs,blend*(.97-.07*midrange));
           #ifdef ROUTE_RELIEF
             // The camera moves with the aircraft. Local geographic UVs, not
             // screen space, keep wavelets and cloud shade fixed to the ground.
@@ -297,6 +306,14 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             float glimmer=pow(max(dot(sight,normalize(vec3(-.83,-.47,.32))),0.),32.);
             sea*=1.+(.53*(shimmer-.46))*uRockFade*surfaceLight;
             sea+=vec3(.28,.41,.54)*rim*.40+vec3(.78,.70,.55)*glimmer*(.016+.32*shimmer*shimmer);
+            // Subtle multi-scale shadow variation across the tree canopy,
+            // with the underlying satellite deciding where vegetation lives.
+            float greenStand=smoothstep(.002,.036,rgb.g-max(rgb.r*.995,rgb.b*1.065))*
+                            (1.-smoothstep(.085,.235,rgb.g));
+            vec2 patchUV=mat2(117.,-69.,43.,142.)*uv;
+            float canopyMass=textureGrad(uStone,patchUV,dFdx(patchUV),dFdy(patchUV)).g;
+            float branch=clamp(.83*(shimmer-.48)+1.34*(canopyMass-.47),-.42,.52);
+            rgb*=1.+uRockFade*greenStand*branch*surfaceLight;
             float shade=1.;
             if (uHighClouds>.1) {
               float cloud=vapor(uv*49.)*.69+vapor(uv*133.)*.31;
@@ -306,7 +323,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             // satellite composite without tinting the high-altitude snow.
             float lowland=1.-smoothstep(1400.,2800.,vWorld.y);
             float L=dot(rgb,vec3(.23,.68,.09));
-            vec3 daylight=max(vec3(.002),rgb*vec3(1.24,1.135,.992)-vec3(.004,.003,.005));
+            vec3 daylight=max(vec3(.002),rgb*vec3(1.186,1.122,1.026)-vec3(.004,.003,.005));
             daylight+=.13*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
             daylight*=mix(.93,1.10,smoothstep(.035,.29,L));
             rgb=mix(rgb,max(vec3(.002),daylight),lowland*(1.-.64*near));
