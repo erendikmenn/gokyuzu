@@ -371,7 +371,7 @@ export async function createTerrain(ctx) {
   emptyTex.needsUpdate = true;
 
   const object = new THREE.Group();
-  const lagoon = localSurvey?.createLagoon(shared, object, (x, z) => getHeight(x, z));
+  const lagoon = localSurvey?.createLagoon(shared);
   if (lagoon) terrainMaterialState.alpine.lagoon = lagoon;
   object.name = 'sf-terrain';
   const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)
@@ -1015,7 +1015,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
     if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
-    if (lagoon && !omni) lagoon.update(cam.position, dt, inflight || built.length);
+    if (lagoon && !omni) lagoon.update(cam.position, dt);
     shared.uTime.value += dt;
     if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;

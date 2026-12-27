@@ -1,24 +1,26 @@
-"""Build the opt-in Ölüdeniz scenery from the source crop and an OSM ways extract.
+"""Build the opt-in Ölüdeniz and Fethiye ground textures from the source crop and an OSM ways extract.
 
 From the repo root run .cache/lagoon/.venv/bin/python tools/geo/tr/lagoon.py
-Requires rasterio, pyproj, shapely, scipy, mapbox-earcut, numpy. No network in the game.
+Requires rasterio, pyproj, shapely, scipy, numpy. No network to third-party sources in the game.
 """
 import json
 from pathlib import Path
 
-import mapbox_earcut
+import sys
 import numpy as np
 from pyproj import Transformer
 import rasterio
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.warp import reproject, Resampling
-from scipy.ndimage import gaussian_filter, maximum_filter
+from scipy.ndimage import gaussian_filter
 from shapely import LineString, Polygon, box
 
 SOURCE = Path('.cache/lagoon')
 OUT = Path('assets/lagoon')
-X, Z, WIDTH, PX = 21504, 494592, 4096, 2048
+TOWN = sys.argv[1] if len(sys.argv) > 1 else 'oludeniz'
+X, Z = {'oludeniz': (21504, 494592), 'fethiye': (21504, 486400)}[TOWN]
+WIDTH, PX = 4096, 2048
 E, N = 665970.929, 4543471.274
 GRID = from_origin(E+X, N-Z, WIDTH/PX, WIDTH/PX)
 LOCAL = rasterio.Affine(WIDTH/PX, 0, X, 0, WIDTH/PX, Z)
@@ -47,8 +49,9 @@ def imagery():
 def bake():
     OUT.mkdir(exist_ok=True)
     tone, veg, nir = imagery()
-    streets, paths, zones, footprints, houses = [], [], [], [], []
-    for way in json.loads((SOURCE/'town.json').read_text())['elements']:
+    streets, paths, zones = [], [], []
+    source = SOURCE/('town.json' if TOWN == 'oludeniz' else 'fethiye.json')
+    for way in json.loads(source.read_text())['elements']:
         tags = way['tags']
         geo = way.get('geometry', [])
         if len(geo) < 2 or any(not p for p in geo):
@@ -79,43 +82,32 @@ def bake():
             zones.append((poly, 3))
         elif tags.get('leisure') in ('park', 'pitch', 'garden'):
             zones.append((poly, 4))
-        elif 'building' in tags and tags['building'] != 'no' and BOUNDS.covers(poly) and 12 < poly.area < 18000:
-            footprints.append((poly, 8))
-            hull = poly.simplify(.42, preserve_topology=True)
-            ring = np.array(hull.exterior.coords[:-1])
-            if not 3 <= len(ring) <= 160:
-                continue
-            faces = mapbox_earcut.triangulate_float64(ring, np.uint32([len(ring)]))
-            levels = tags.get('building:levels', '')
-            floors = int(levels) if levels.isdigit() else (1 if poly.area < 70 else 2 + int(RNG.random() < .24))
-            houses.append([min(5, max(1, floors)), ring.ravel().tolist(), faces.tolist()])
-    ink = rasterize(zones+paths+streets+footprints, out_shape=(PX, PX), transform=LOCAL, dtype='uint8')
-    peaks = RNG.random((PX, PX), dtype=np.float32)
-    # Mapped wetlands, paths and buildings remain clear. Canopy positions are
-    # an approximation based on the actual local vegetation index.
-    ii, jj = np.where((maximum_filter(peaks, 5) == peaks) & (veg > .59) & (nir > 1250) &
-                      (maximum_filter(ink, 4) == 0) & (peaks > .963))
-    occupied = np.zeros((PX, PX), dtype=np.float32)
-    occupied[ii, jj] = RNG.uniform(4, 16, len(ii))
-    light = gaussian_filter(occupied, 1.25)
-    tone *= (1+.28*light-.41*np.roll(light, (2, 2), axis=(0, 1)))[:, :, None]
-    palette = [(0, 0, 0), (215, 192, 150), (46, 178, 193), (128, 127, 122), (96, 126, 66),
-               (182, 155, 121), (176, 167, 144), (106, 106, 102), (178, 152, 129)]
+    ink = rasterize(zones+paths+streets, out_shape=(PX, PX), transform=LOCAL, dtype='uint8')
+    # Correlated near-infrared variation at several scales breaks up the
+    # smooth canopy without planting a repeated dot pattern on rocky slopes.
+    shade = RNG.standard_normal(ink.shape, dtype=np.float32)
+    field = np.zeros_like(shade)
+    for sigma, weight in ((.82, .57), (1.85, .32), (3.8, .18)):
+        layer = gaussian_filter(shade, sigma)
+        field += layer * (weight / max(.01, layer.std()))
+    clumps = np.tanh(.95*field)
+    lit = clumps - np.roll(clumps, (1, 1), axis=(0, 1))
+    mask = np.clip((veg-.08)*1.17, 0, 1) * np.clip((nir-740)/900, 0, 1)
+    tone *= (1 + (.18*lit + .088*clumps)*mask)[:, :, None]
+    palette = [(0, 0, 0), (226, 208, 175), (46, 178, 193), (128, 127, 122), (96, 126, 66),
+               (182, 155, 121), (176, 167, 144), (109, 109, 105)]
     for k, color in enumerate(palette[1:], 1):
         mask = ink == k
-        tone[mask] = .16*tone[mask]+.84*np.asarray(color)
+        weight = .52 if k in (5, 6, 7) else .76
+        tone[mask] = (1-weight)*tone[mask]+weight*np.asarray(color)
+    # Local contrast follows the original reflectance at roof/field scale.
+    base = gaussian_filter(tone, (1.65, 1.65, 0))
+    tone += .35*(tone-base)
     tone += RNG.normal(0, 3.5, ink.shape).astype(np.float32)[:, :, None]
     rgb = np.clip(tone, 13, 232).astype(np.uint8)
-    with rasterio.open(OUT/'ground.webp', 'w', driver='WEBP', quality=92, width=PX, height=PX, dtype='uint8', count=3) as dst:
+    with rasterio.open(OUT/(TOWN+'.webp'), 'w', driver='WEBP', quality=92, width=PX, height=PX, dtype='uint8', count=3) as dst:
         dst.write(np.moveaxis(rgb, -1, 0))
-    # Highest priority canopy around the lagoon, falling off toward remote slopes.
-    priority = ((ii-950)**2+(jj-1030)**2) * RNG.uniform(.45, 1.6, len(ii))
-    pick = np.argsort(priority)[:9800]
-    trees = [[int(j*2+1), int(i*2+1), int(occupied[i, j])] for i, j in zip(ii[pick], jj[pick])]
-    payload = {'origin': [X, Z], 'size': WIDTH, 'houses': houses, 'trees': trees,
-               'credit': '© OpenStreetMap contributors, ODbL 1.0 • ESA WorldCover 2021 v200, CC BY 4.0'}
-    (OUT/'objects.json').write_text(json.dumps(payload, separators=(',', ':')))
-    print('buildings', len(houses), 'roads', len(streets)//2, 'paths', len(paths), 'trees', len(trees))
+    print(TOWN, 'roads', len(streets)//2, 'paths', len(paths), 'zones', len(zones))
 
 
 if __name__ == '__main__':
