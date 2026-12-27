@@ -5,17 +5,21 @@ import paint
 from mesh import G, SIDES, WHITE, BLUE, TEAL, GOLD, GREY, SEAM, STEEL, steps, interp, angles
 
 # Span station, leading edge, trailing edge, chord line height, thickness ratio.
-WING = [(2.25, 21.97, 38.99, 4.03, .137), (5, 24.14, 39.17, 4.12, .125),
-        (9, 27.32, 39.5, 4.38, .112), (12, 29.74, 39.68, 4.72, .108),
-        (16, 32.68, 40.87, 5.16, .104), (20, 35.57, 42.08, 5.64, .099),
-        (23, 37.71, 43.03, 6.04, .095), (26, 39.88, 44.01, 6.48, .092),
-        (29, 42.01, 44.97, 6.97, .093), (30.1, 42.78, 45.29, 7.16, .091),
-        (30.75, 43.29, 45.52, 7.34, .09), (31.3, 43.84, 45.78, 7.63, .088),
-        (31.77, 44.46, 46.12, 8.06, .085), (32.08, 45.02, 46.45, 8.53, .08),
-        (32.26, 45.54, 46.77, 8.98, .074), (32.35, 45.99, 47.03, 9.32, .065),
-        (G.span/2, 46.28, 47.12, G.winglet, .025),
+# The landing gear hardpoints in layout.json require a longer inboard
+# trailing edge than the AC drawing. Wash it out into the 10.5 m crank.
+BEAMS = (2.25, 10.5, 20, 24.4, 29, G.span/2)
+WING = [(1, 20.56, 39.45, 3.96, .148), (2.25, 21.39, 39.31, 4.01, .145),
+        (4.2, 22.77, 39.08, 4.07, .138), (7.86, 25.59, 38.77, 4.27, .128),
+        (10.5, 27.65, 38.54, 4.51, .119), (12.75, 29.29, 38.86, 4.76, .115),
+        (17.02, 32.35, 40.02, 5.22, .111), (20, 34.51, 40.9, 5.56, .108),
+        (24.4, 37.67, 42.23, 6.11, .103), (27, 39.55, 43.04, 6.51, .1),
+        (29, 41, 43.69, 6.88, .098), (30.1, 41.81, 44.08, 7.12, .094),
+        (30.75, 42.38, 44.32, 7.33, .09), (31.3, 43, 44.67, 7.62, .088),
+        (31.77, 43.7, 45.1, 8.06, .085), (32.08, 44.33, 45.55, 8.53, .08),
+        (32.26, 44.99, 46.01, 8.98, .074), (32.35, 45.61, 46.44, 9.32, .065),
+        (G.span/2, 46.02, 46.68, G.winglet, .025),
         # Tangent only. The last rib is almost upright in the Boston approach view.
-        (32.4, 46.66, 47.23, 9.6, .012)]
+        (32.4, 46.44, 46.98, 9.6, .012)]
 # A350-900 AC 2-2-0 sheet 2. 9.62 m semi-span, heavily tapered
 # stabilizer with a clipped, rounded outer 0.9 m beyond the elevator.
 TAIL = [(-1, 56.44, 63.39, 6.37, .126), (0, 57.18, 63.71, 6.5, .124),
@@ -49,7 +53,11 @@ def point(table, d, x, t, face=0):
     z = le+t*c
     # Broad upper deck, round leading edge, finite thin trailing edge.
     half = c*thick*(1.4845*sqrt(t)-.63*t-1.758*t**2+1.4215*t**3-.5075*t**4)
-    camber = c*(.021*sin(pi*t)+(.032-.0013*x)*(.45-t)) if table is WING else 0
+    camber = 0
+    if table is WING:
+        # Flatten the forward upper deck, load the aft section and wash
+        # incidence out towards the tip. Leave a small concave lower run.
+        camber = c*((.017+.009*t)*sin(pi*t)+(.034-.00165*x)*(.43-t))
     if table is WING and x > 29:
         return V((d*x, h, z))+tip_normal(d, x)*(face*half+camber*max(0, (31-x)/2))
     y = h+camber+face*half
@@ -130,7 +138,9 @@ def winglet(m, wing, d, label):
         def at(x, t):
             return point(WING, d, x, t, f)+tip_normal(d, x)*(f*.009)
         if not m.lod:
-            wing.patch([[at(x, t) for t in (.001, .006, .015, .036)] for x, *_ in WING if 29 <= x <= 32.35],
+            ribs = [x for x, *_ in WING if 29 <= x <= 32.35]
+            ribs = sorted(ribs+[(a+b)/2 for a, b in zip(ribs, ribs[1:])])
+            wing.patch([[at(x, t) for t in (.001, .017, .038)] for x in ribs],
                        STEEL, reverse=reverse)
         if paint.THY:
             # Project the roundel across the bend in elevation. Chord fraction
@@ -146,7 +156,7 @@ def winglet(m, wing, d, label):
                         b = x
                 assert le < left and right < te
                 return [at(x, (z-le)/(te-le)) for z in steps(left, right, n)]
-            for row, nxt in paint.roundel(45.65, 8.52, .39, m.lod):
+            for row, nxt in paint.roundel(44.85, 8.45, .345, m.lod):
                 width = max(r-l for _, l, r in (row, nxt))
                 n = 1+int(width*(6 if m.lod else 11))
                 left, right = edge(*row, n), edge(*nxt, n)
@@ -170,12 +180,12 @@ def root_fairing(m, d):
     # buried just inside the wing profile, the inner edge inside the barrel.
     rows = []
     for t in steps(.005, .99, 15 if m.lod else 36):
-        x = 3.62+.72*sin(pi*t)
+        x = 3.83+.92*sin(pi*t)
         p = point(WING, 1, x, t, 1)
         # Ease the shoulder down from the sidewall to the upper skin.
-        crown = p.y+.35+.12*cos(pi*t)
-        rows.append([(d*(2.52+u*(x-2.52)), p.y-.06+(crown-p.y)*(1-u)**2,
-                      p.z+(1-u)*(-2.3*(1-t)**6+2.6*t**6)) for u in steps(0, 1, 5 if m.lod else 10)])
+        crown = p.y+.51+.18*cos(pi*t)
+        rows.append([(d*(2.52+u*(x-2.52)), p.y-.034+(crown-p.y)*(1-u)**2,
+                      p.z+(1-u)*(-2.66*(1-t)**5+3.17*t**5)) for u in steps(0, 1, 5 if m.lod else 10)])
     m.skin.patch(rows, 'd8dfe6', reverse=d < 0)
     # Close both lips into the belly, including with slats and flaps down.
     for edge, sign in [(rows[0], -1), (rows[-1], 1)]:
@@ -183,7 +193,9 @@ def root_fairing(m, d):
                for t in steps(0, 1, 5)]
         m.skin.patch(lip, 'd8dfe6', reverse=d*sign < 0)
     if not m.lod:
-        m.skin.line([row[4] for row in rows[2:-3]], .009, STEEL, 4)
+        # A flush seal along the shoulder instead of a raised pipe.
+        m.skin.patch([[V(p)+V((0, .008, 0)), V(p)+V((d*.021, .008, 0))]
+                      for p in (row[5] for row in rows[2:-3])], STEEL, reverse=d < 0)
 
 
 def tailplane(m, d, label):
@@ -248,16 +260,16 @@ def build(m):
         wing = m.skin
         root_fairing(m, d)
         # Nested beam segments carry the outboard panels, spoilers and lights.
-        for k, (a, b) in enumerate([(2.25, 9), (9, 16), (16, 23), (23, 29), (29, G.span/2)]):
+        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:])):
             if k:
                 wing = m.part(f'flex_{label}_{k}', point(WING, d, a, .43), wing)
             if k == 4:
                 winglet(m, wing, d, label)
                 continue
             if m.lod:
-                foil(m, wing, WING, d, a, b, 0, 1, GREY, 26)
+                foil(m, wing, WING, d, a, b, 0, 1, GREY, 20)
                 continue
-            foil(m, wing, WING, d, a, b, .137, .732, GREY, 15)
+            foil(m, wing, WING, d, a, b, .137, .732, GREY, 11)
             if k == 1:
                 port = point(WING, d, 13.8, .36, -1)
                 wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)

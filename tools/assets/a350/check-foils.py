@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
-from foils import FIN, RUDDER, TAIL, WING, build, point
+from foils import BEAMS, FIN, RUDDER, TAIL, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
 
 
@@ -45,11 +45,28 @@ def check_elevators(model):
         assert abs(max(tips)-9.62) < .00001
 
 
+def check_wing(model):
+    assert abs(interp(WING, G.span/2)[1]-46.68) < .001
+    chord = [te-le for le, te, _, _ in (interp(WING, x) for x in steps(2.25, 29, 60))]
+    assert all(a > b for a, b in zip(chord, chord[1:]))
+    # The fixed pylon crown must lie inside the wing at the handoff.
+    le, te, _, _ = interp(WING, G.engineX)
+    t = (G.engineFront+7.8-le)/(te-le)
+    assert point(WING, 1, G.engineX, t, -1).y < 4.57 < point(WING, 1, G.engineX, t, 1).y
+    for d, label in SIDES:
+        parent = model.skin
+        for i, x in enumerate(BEAMS[1:-1], 1):
+            beam = next(p for p in model.parts if p.name == f'flex_{label}_{i}')
+            assert beam.parent is parent and beam.pivot == point(WING, d, x, .43)
+            parent = beam
+
+
 check_tip()
 for lod in (False, True):
     model = Model(lod)
     build(model)
     if not lod:
+        check_wing(model)
         check_rudder(model)
         check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)
