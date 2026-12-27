@@ -12,6 +12,18 @@ import { openRouteSave } from './route-save.js';
 const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
+  mersin:[{lat:36.77400,lon:34.58700},{lat:36.80600,lon:34.63300}],
+  adana:[{lat:36.98400,lon:35.27700},{lat:37.01600,lon:35.32300}],
+  harran:[{lat:37.09400,lon:38.77700},{lat:37.12600,lon:38.82300}],
+  alacati:[{lat:38.33400,lon:26.28700},{lat:38.36600,lon:26.33300}],
+  step:[{lat:37.54400,lon:32.47700},{lat:37.57600,lon:32.52300}],
+  london:[{lat:51.49400,lon:-0.14600},{lat:51.52600,lon:-0.10000}],
+  paris:[{lat:48.83900,lon:2.31700},{lat:48.87100,lon:2.36300}],
+  tokyo:[{lat:35.64300,lon:139.73300},{lat:35.67500,lon:139.77900}],
+  york:[{lat:40.72400,lon:-74.00300},{lat:40.75600,lon:-73.95700}],
+  amsterdam:[{lat:52.35700,lon:4.86700},{lat:52.38900,lon:4.91300}],
+  ararat:[{lat:39.68400,lon:44.27500},{lat:39.71600,lon:44.32100}],
+  kackar:[{lat:40.83200,lon:41.13400},{lat:40.86400,lon:41.18000}],
   bosphorus:[{lat:41.015,lon:28.930},{lat:41.052,lon:29.111}],
   bogaz:[{lat:41.02900,lon:29.01600},{lat:41.06100,lon:29.05400}],
   kadikoy:[{lat:40.97600,lon:29.01000},{lat:41.00800,lon:29.04800}],
@@ -38,6 +50,18 @@ const CROSSINGS = {
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 const surveys = {
+  mersin:['Mersin · Kıyı',930],
+  adana:['Adana · Seyhan',1020],
+  harran:['Şanlıurfa · Merkez',1420],
+  alacati:['Çeşme · Yarımada',920],
+  step:['Konya Ovası',1900],
+  london:['Londra · Thames',1020],
+  paris:['Paris · Seine',1050],
+  tokyo:['Tokyo · Minato',1100],
+  york:['New York · Manhattan',1050],
+  amsterdam:['Amsterdam · Kanallar',870],
+  ararat:['Ağrı Dağı',6100],
+  kackar:['Kaçkar Dağları',4750],
   bosphorus:['Haliç → Boğaz geçişi',1270],
   bogaz:['İstanbul · Boğaz',1150],
   kadikoy:['İstanbul · Kadıköy',1130],
@@ -129,6 +153,11 @@ export async function start() {
     surface.hidden = false;
     const camera = byId('perspective');
     camera.onchange = () => { terrain?.setPerspective(camera.value); camera.blur(); };
+    const lat=Number(params.get('lat')), lon=Number(params.get('lon'));
+    if (params.get('lat') && params.get('lon') && Math.abs(lat)<89.96 && Math.abs(lon)<179.96) {
+      CROSSINGS.custom=[{lat:lat-.016,lon:lon-.023},{lat:lat+.016,lon:lon+.023}];
+      surveys.custom=[lat.toFixed(3)+'°, '+lon.toFixed(3)+'°',Math.max(1000,Math.min(12000,Number(params.get('height'))||2600))];
+    }
     for (const [id,[label]] of Object.entries(surveys)) routes.add(new Option(label,id));
     surface.onclick = async () => {
       surface.disabled = true;
@@ -163,6 +192,15 @@ export async function start() {
         look.hidden = !active;
         look.value = terrain.stats.landscape ? 'nature' : 'classic';
         look.onchange = () => { terrain.setLandscape(look.value==='nature'); look.blur(); dirty=true; };
+        const live = byId('live-tiles');
+        live.hidden = !active || !terrain.supported;
+        live.setAttribute('aria-pressed',String(!!globalThis.irtifaWorldLive));
+        live.onclick = () => {
+          globalThis.irtifaWorldLive = !globalThis.irtifaWorldLive;
+          live.setAttribute('aria-pressed',String(globalThis.irtifaWorldLive));
+          live.textContent = globalThis.irtifaWorldLive ? 'Canlı doku açık' : 'Canlı doku';
+          live.blur();
+        };
         const clouds = byId('clouds');
         clouds.hidden = !active || !terrain.supported;
         clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));
@@ -789,10 +827,10 @@ export async function start() {
       report();
       if (active) {
         const s = terrain.stats;
-        byId('source').textContent = (s.survey?.startsWith('city-') ? 'Kent dokusu · yol ve çatılar' : s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+        byId('source').textContent = (s.survey?.startsWith('city-') ? 'Kent dokusu · yol ve çatılar' : s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.cover && s.landscape ? 'Yol ve yüzey · OSM' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
-        else if (!s.survey && !s.loaded && s.skipped && !s.pending)
+        else if (!s.survey && !s.cover && !s.loaded && s.skipped && !s.pending)
           byId('source').textContent = s.fallback ? 'Düşük çözünürlük · Yakın veri yok' : (s.globalRelief ? 'Dünya rölyefi · Yerel ayrıntı yok' : 'Genel harita · Uydu verisi yok');
       }
       reported = now;

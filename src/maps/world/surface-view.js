@@ -1,6 +1,7 @@
 // Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
 import { createLagoon } from '../../world-sf/lagoon.js';
 import { surveyAt, cityBasis } from './surveys.js';
+import { coverLayer, coverShader } from './cover.js';
 import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
 import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.js';
@@ -23,6 +24,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   earth.colorSpace = THREE.SRGBColorSpace;
   earth.wrapS = THREE.RepeatWrapping;
   uniforms.uEarth = { value:earth };
+  const cover = coverLayer(renderer,uniforms);
   const mountain = !origin && relief(renderer,uniforms);
   // Two repeating CC0 materials, streamed only for the route. Keep a neutral
   // multiplier until both have uploaded. No additional geographic tiles.
@@ -48,7 +50,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         vWorld = (modelMatrix * vec4(position,1.)).xyz;
         gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
-    fragmentShader: surfaceShader + atmosphere + `
+    fragmentShader: surfaceShader + coverShader + atmosphere + `
       varying vec3 vWorld;
       uniform sampler2D uEarth;
       #ifdef ROUTE_RELIEF
@@ -171,6 +173,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
           rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
         #endif
+        if (uLandscape>.5 && near<.999) {
+          vec4 mapped = vectorDetail(uv,dist);
+          rgb = mix(rgb,mapped.rgb,mapped.a*(1.-near));
+        }
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(300.,85000.,dist);
         if (uLandscape>.5) {
@@ -234,6 +240,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       stream.stats.meanHeight = mountain.stats.meanHeight;
       stream.stats.dem = mountain.stats.loaded ? mountain.stats.center : null;
     }
+    cover.update(point,dt,origin||point,stream.stats);
     if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.
@@ -242,6 +249,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   }
   return { update, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
+    cover.dispose();
     inset.dispose();
     for (const tile of detail) tile.dispose();
     if (mountain) mountain.dispose();

@@ -1,0 +1,41 @@
+import {paintSurface} from './surface-paint.js';
+
+let canvas, source, tiles;
+const jobs=new Map();
+async function vectorData(job,signal) {
+  if (job.bytes) {
+    const block=new Blob([job.bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(block).arrayBuffer();
+  }
+  // Resolve only OpenFreeMap’s versioned planet tiles. Never forward cookies.
+  const fetchData=path=>fetch(path,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+  if (!source) {
+    tiles ??= fetch('https://tiles.openfreemap.org/planet',{credentials:'omit',referrerPolicy:'no-referrer'})
+      .then(r=>r.json()).then(meta=>meta.tiles[0]).finally(()=>{tiles=null;});
+    const provider=await tiles;
+    if (!/^https:\/\/tiles\.openfreemap\.org\/planet\/[a-zA-Z0-9_-]+\/\{z\}\/\{x\}\/\{y\}\.pbf$/.test(provider)) throw Error('Unknown vector provider');
+    source=provider;
+  }
+  const res=await fetchData(source.replace('{z}',job.z).replace('{x}',job.x).replace('{y}',job.y));
+  if (!res.ok || res.status===204) return null;
+  const bytes=await res.arrayBuffer();
+  return bytes.byteLength && bytes.byteLength<6000000 ? bytes : null;
+}
+self.onmessage=async ({data:job})=>{
+  const {id,size}=job;
+  if (job.cancel) { jobs.get(id)?.abort();return; }
+  const controller=new AbortController();
+  jobs.set(id,controller);
+  try {
+    const bytes=await vectorData(job,controller.signal);
+    if (!bytes || controller.signal.aborted) throw Error('No surface');
+    if (!canvas || canvas.width!==size) canvas=new OffscreenCanvas(size,size);
+    const c=canvas.getContext('2d');
+    c.reset();
+    const counts=paintSurface(c,bytes,job);
+    const frame=canvas.transferToImageBitmap();
+    self.postMessage({id,frame,counts},[frame]);
+  } catch {
+    self.postMessage({id});
+  } finally { jobs.delete(id); }
+};

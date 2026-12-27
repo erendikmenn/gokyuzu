@@ -1,0 +1,142 @@
+// One fixed-width window of street, water and land-use coverage. Web Mercator
+// indices live in doubles on the CPU. The shader sees only local offsets.
+import * as T from 'three';
+import {streamTiles} from './surface-stream.js';
+
+const n=16384;
+const mod=(a,b)=>((a%b)+b)%b;
+function grid(p) {
+  const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
+  return [(180+p.lon)*n/360,(1-Math.asinh(Math.tan(a))/Math.PI)*n/2];
+}
+export function coverPlan(p,side,active=true) {
+  if (!active || Math.abs(p.lat)>84.95) return [];
+  const [x,y]=grid(p), az=(p.headingDeg||0)*Math.PI/180;
+  const r=(side-1)/2;
+  const list=[];
+  for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) {
+    const a=Math.floor(x)+i,b=Math.floor(y)+j;
+    const dx=a+.5-x,dy=b+.5-y;
+    const along=dx*Math.sin(az)-dy*Math.cos(az);
+    const score=!i&&!j ? 0 : 4+Math.hypot(dx,dy)-along*.63;
+    const tx=mod(a,n);
+    list.push({x:tx,y:b,key:tx+'-'+b,n:14,score,slot:mod(a,side)+side*mod(b,side)});
+  }
+  return list.sort((a,b)=>a.score-b.score);
+}
+
+export function coverLayer(renderer,shared) {
+  const compact=renderer.capabilities.maxTextureSize<8192 || matchMedia('(pointer:coarse)').matches;
+  const side=compact?3:5,size=compact?512:768;
+  const cells=Array.from({length:25},()=>new T.Vector3(-1,-1,0));
+  const maps=new T.DataArrayTexture(null,size,size,side**2);
+  maps.colorSpace=T.SRGBColorSpace;
+  maps.magFilter=maps.minFilter=T.LinearFilter;
+  maps.source.dataReady=false;
+  maps.needsUpdate=true;
+  renderer.initTexture(maps);
+  const anchor=new T.Vector4();
+  shared.uCoverMap={value:maps};
+  shared.uCoverSlots={value:cells};
+  shared.uCoverAnchor={value:anchor};
+  shared.uCoverSide={value:side};
+  let worker,serial=0,broken=false;
+  const waiting=new Map();
+  function request(t,signal) {
+    const bytes=globalThis.irtifaVector?.(t.key);
+    if (!bytes && (!globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
+    if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
+    if (!worker) {
+      const code=globalThis.irtifaCoverCode;
+      const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : '/.cache/vector/worker.js';
+      worker=new Worker(url);
+      if (code) URL.revokeObjectURL(url);
+      worker.onmessage=({data:{id,frame,counts}})=>{
+        const done=waiting.get(id);
+        if (done) done(frame?{frame,counts,close(){frame.close();}}:null);
+        else frame?.close();
+      };
+      worker.onerror=()=>{
+        broken=true;
+        for (const done of waiting.values()) done(null);
+      };
+    }
+    return new Promise(resolve=>{
+      const id=++serial;
+      const cancel=()=>{worker?.postMessage({id,cancel:true});done(null);};
+      function done(value) { signal.removeEventListener('abort',cancel);waiting.delete(id);resolve(value); }
+      signal.addEventListener('abort',cancel,{once:true});
+      waiting.set(id,done);
+      const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
+      worker.postMessage({id,bytes,size,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+    });
+  }
+  const offset=new T.Vector3(), features=new Map();
+  const stream=streamTiles(async(t,signal)=>request(t,signal),(t,image)=>{
+    const src=new T.Texture(image.frame);
+    src.flipY=false;
+    renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
+    src.dispose();
+    cells[t.slot].set(t.x,t.y,0);
+    features.set(t.slot,image.counts);
+  },dt=>{
+    for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
+  });
+  let age=1,last,online;
+  return {update(point,dt,origin,stats){
+    const [u,v]=grid(origin);
+    anchor.set(Math.floor(u),Math.floor(v),u-Math.floor(u),v-Math.floor(v));
+    const live=!!globalThis.irtifaWorldLive;
+    const agl=point.altitudeM-(stats.meanHeight||0);
+    const allowed=agl<4750 && Math.abs(point.lat)<84.95;
+    const cell=allowed ? Math.floor(u)+'/'+Math.floor(v) : 'off';
+    age+=dt;
+    if (live!==online) { stream.plan([]);online=live;age=1; }
+    if(last!==cell || age>=.3) {
+      stream.plan(coverPlan(point,side,allowed));
+      last=cell;age=0;
+    }
+    stream.tick(dt);
+    stats.cover=stream.stats.loaded===14;
+    stats.coverTiles=stream.stats.neighbours;
+    stats.coverRequests=stream.stats.pending;
+    stats.features=stats.cover ? features.get(mod(anchor.x,side)+side*mod(anchor.y,side)) : null;
+  },dispose(){
+    stream.dispose();worker?.terminate();maps.dispose();
+  }};
+}
+
+export const coverShader = `
+uniform highp sampler2DArray uCoverMap;
+uniform vec3 uCoverSlots[25];
+uniform vec4 uCoverAnchor;
+uniform int uCoverSide;
+float coverOpacity(vec2 index) {
+  float side=float(uCoverSide);
+  vec3 info=uCoverSlots[int(mod(index.x,side))+uCoverSide*int(mod(index.y,side))];
+  return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
+}
+vec4 vectorDetail(vec2 uv,float dist) {
+  if (dist>=5300. || uGeoBasis.x<.087) return vec4(0.);
+  vec2 d=uv-uGeoLocal;
+  float rad=d.y*.01745329252;
+  float t=uGeoBasis.y/uGeoBasis.x;
+  // Third-order Mercator expansion about the local latitude. A single
+  // precision log(tan()) at planetary coordinates moves several pixels.
+  vec2 rel=uCoverAnchor.zw+vec2(d.x,d.y*(1.-.5*t*rad+(1.+2.*t*t)*rad*rad/6.)/uGeoBasis.x)*(16384./360.);
+  vec2 idx=uCoverAnchor.xy+floor(rel);
+  float s=float(uCoverSide);
+  float opacity=coverOpacity(idx);
+  if (opacity<.001) return vec4(0.);
+  int k=int(mod(idx.x,s))+uCoverSide*int(mod(idx.y,s));
+  vec2 pos=fract(rel);
+  vec2 inward=min(pos,1.-pos);
+  if (inward.x<.19) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.19,inward.x));
+  if (inward.y<.19) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.19,inward.y));
+  vec4 layer=textureLod(uCoverMap,vec3(pos,float(k)),0.);
+  vec2 edge=abs(rel-uCoverAnchor.zw);
+  float fade=1.-smoothstep(.5*s-.81,.5*s-.36,max(edge.x,edge.y));
+  layer.a*=opacity*fade*(1.-smoothstep(2700.,5200.,dist));
+  return layer;
+}
+`;

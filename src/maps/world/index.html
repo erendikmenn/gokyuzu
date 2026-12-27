@@ -38,7 +38,7 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px }
     .grid button { touch-action: none; user-select: none; -webkit-user-select: none }
     .stripe { border-top: 1px solid var(--gk-line); padding-top: 16px }
-    :is(#surface,#clouds)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+    :is(#surface,#clouds,#live-tiles,#rain)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { position: absolute; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
@@ -81,7 +81,7 @@
       #save-status { width: 100% }
       #checkpoint button { flex: 1 0 auto; padding-inline: 8px }
       aside { display: flex; padding: 16px }
-      :is(#surface,#clouds)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
+      :is(#surface,#clouds,#live-tiles,#rain)[aria-pressed=true]{background:#a4eee1;color:#0a2528}
     #credits{font:11px/1.25 var(--gk-sans);color:var(--gk-dim)}
     #credits a{color:inherit}
     .overlay { left: 8px; right: 8px }
@@ -159,6 +159,7 @@
       <select id="landscape" hidden aria-label="Zemin ve atmosfer">
         <option value="nature">Doğal doku</option><option value="classic">Klasik doku</option>
       </select>
+      <button id="live-tiles" title="OpenFreeMap üzerinden yakın çevrenin harita verisini alır" hidden aria-pressed="false">Canlı doku</button>
       <button id="clouds" hidden aria-pressed="false" title="2.100 m üzerinde hacimli bulutlar">Bulutlar</button>
       <button id="catalog" hidden aria-haspopup="dialog">Meydan seç</button>
       <select id="rate" aria-label="Zaman çarpanı">
@@ -223,7 +224,7 @@
       <small id="note">Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.</small>
     </aside>
     <footer>
-      <small id="credits" hidden><a href="https://registry.opendata.aws/esa-worldcover-vito-composites/">ESA WorldCover · Copernicus Sentinel-2, 2021 (işlendi)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Natural Earth · <a href="https://doi.org/10.7289/V5J1012Q">NOAA NGDC ETOPO2v2 (2006)</a> · <a href="https://registry.opendata.aws/copernicus-dem/" title="produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.">Copernicus DEM</a> · <a href="https://www.usgs.gov/the-national-map-data-delivery" title="Map services and data available from U.S. Geological Survey, National Geospatial Program.">USDA NAIP / USGS</a> · <a href="https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10">SWISSIMAGE © swisstopo</a></small>
+      <small id="credits" hidden><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://registry.opendata.aws/esa-worldcover-vito-composites/">ESA WorldCover · Copernicus Sentinel-2, 2021 (işlendi)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Natural Earth · <a href="https://doi.org/10.7289/V5J1012Q">NOAA NGDC ETOPO2v2 (2006)</a> · <a href="https://registry.opendata.aws/copernicus-dem/" title="produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.">Copernicus DEM</a> · <a href="https://www.usgs.gov/the-national-map-data-delivery" title="Map services and data available from U.S. Geological Survey, National Geospatial Program.">USDA NAIP / USGS</a> · <a href="https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10">SWISSIMAGE © swisstopo</a></small>
       <button id="overview" aria-pressed="false" title="V">Tüm rota</button>
       <b id="start"></b><input id="progress" type="range" min="0" max="10000" value="0" aria-label="Rotada ilerle"><b id="end"></b>
       <small id="tips">Yön tuşları · G Hedef · R Baştan · Boşluk Duraklat</small>
