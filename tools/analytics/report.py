@@ -314,7 +314,7 @@ def report_missions(beacons, visitors, top):
         sc = f"{med(score)} / {max(x for x in score if x is not None):.0f}" if any(x is not None for x in score) else '-'
         secs = [num(q.get('sec')) for q in dn]
         print(f"  {i[:14]:<14} {len(people(e, st('brief'))):>7} {len(started):>6} {len(done):>6} {len(people(e, st('fail'))):>9} {len(people(e, st('quit'))):>6} "
-              f"{pct(len(done), len(started)):>7} {med([num(q.get('stars')) for q in dn]):>6} {(fmt_sec(statistics.median([x for x in secs if x is not None])) if any(x is not None for x in secs) else '-'):>6}  "
+              f"{pct(len(started & done), len(started)):>7} {med([num(q.get('stars')) for q in dn]):>6} {(fmt_sec(statistics.median([x for x in secs if x is not None])) if any(x is not None for x in secs) else '-'):>6}  "
               f"{sc:<20} {f'{daily_p}/{len(started) - daily_p}':<13} {'/'.join(map(str, vias))}")
 
     daily = [(at, vid, q) for at, vid, _, q in evs if is_daily(q)]
@@ -1749,6 +1749,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
     if key_salt is None and not legs_only:
         key_salt = salt()
     mine = own_ips() if mine is None else mine
+    mission_seen = set()  # one entry per numbered mission receipt in a page session
     beacons = defaultdict(list)          # sid -> [(at, event dict, visitor)]
     leg_pages = defaultdict(dict)        # transient only: page -> n -> (earliest receipt, validated observation)
     orphans = []                         # tutorial beacons of old builds whose session id was overwritten
@@ -1838,6 +1839,11 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
                 q['sec'] = q['s']
                 orphans.append((row['at'], q, vid))
             elif q.get('s'):
+                if q.get('t') == 'mission' and q.get('n'):
+                    key = (vid, q['s'], q['n'])
+                    if key in mission_seen:
+                        continue
+                    mission_seen.add(key)
                 beacons[q['s']].append((row['at'], q, vid))
         else:
             requests[vid].append((row['at'], uri))
@@ -3194,14 +3200,16 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     def n_people(key):
         return len(keys.get(key, ()))
     m_ids = sorted(ids('m:'), key=lambda i: (-n_people(f'm:start:{i}'), i))
+    completed = {i: keys.get(f'm:start:{i}', set()) & keys.get(f'm:done:{i}', set()) for i in m_ids}
+    total_done = set().union(*completed.values())
     rows = [[i, n_people(f'm:brief:{i}'), n_people(f'm:start:{i}'), n_people(f'm:done:{i}'), n_people(f'm:fail:{i}'),
-             n_people(f'm:quit:{i}'), C_ev[f'm:start:{i}'], C_ev[f'm:done:{i}'], share(n_people(f'm:done:{i}'), n_people(f'm:start:{i}'))]
+             n_people(f'm:quit:{i}'), C_ev[f'm:start:{i}'], C_ev[f'm:done:{i}'], share(len(completed[i]), n_people(f'm:start:{i}'))]
             for i in m_ids]
     rows.append(['Tümü (kişi)', len(people_of('m:brief:')), len(people_of('m:start:')), len(people_of('m:done:')),
                  len(people_of('m:fail:')), len(people_of('m:quit:')), sum(C_ev[f'm:start:{i}'] for i in m_ids),
-                 sum(C_ev[f'm:done:{i}'] for i in m_ids), share(len(people_of('m:done:')), len(people_of('m:start:')))])
+                 sum(C_ev[f'm:done:{i}'] for i in m_ids), share(len(total_done), len(people_of('m:start:')))])
     tables.append({'id': 'missions', 'title': 'Görevler (görev modu)', 'tab': 'toplam',
-                   'note': '(kişi) sütunları tekil oyuncu, Başlatma ve Bitirme olay sayısı; bitirme oranı = bitiren / başlayan.',
+                   'note': 'Başlatma ve Bitirme olay sayılarını gösterir. Oran, aynı göreve başlayıp bitiren tekil oyuncuların başlayanlar içindeki payıdır.',
                    'columns': ['Görev', 'Brifing (kişi)', 'Başlayan (kişi)', 'Bitiren (kişi)', 'Başarısız (kişi)', 'Bırakan (kişi)',
                                'Başlatma', 'Bitirme', 'Bitirme oranı (%)'], 'rows': rows})
     c_ids = sorted(ids('c:') | ids('cp:track:'), key=lambda i: (-(n_people(f'c:start:{i}') + n_people(f'c:done:{i}')), i))

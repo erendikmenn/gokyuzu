@@ -53,6 +53,18 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_mission_rates_match_starters_and_retries_once(self):
+        x = line(1, 'start', t='mission', id='m1')
+        y = line(2, 'done', 1, t='mission', id='m1')
+        z = line(1, 'done', 2, ip='192.0.2.3', s='second', t='mission', id='m1')
+        b = line(2, 'start', 3, ip='192.0.2.3', s='second', t='mission', id='m2')
+        payload, _ = R.feed_snapshot(load([x, y, y, z, b]), NOW)
+        rows = next(t['rows'] for t in payload['tables'] if t['id'] == 'missions')
+        m1 = next(r for r in rows if r[0] == 'm1')
+        self.assertEqual(m1[6:8], [1, 2])
+        self.assertEqual(m1[8], 100)
+        self.assertEqual(rows[-1][8], 50)  # m2 starter only finished m1
+
     def test_partial_window_cannot_erase_the_last_good_history(self):
         rows = [line(1, 'start', ac='a350'), line(2, 'end', 40, ac='a350', real=40, sim=80, km=12)]
         d = load(rows)
