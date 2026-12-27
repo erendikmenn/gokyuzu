@@ -4,6 +4,7 @@ Run from the repository root with Python, Rasterio and NumPy. Only an explicit
 bake contacts the provider. The game does not load these files automatically.
 
 ```sh
+python3 -B tools/geo/world/orthophoto.py ksfo
 python3 -B tools/geo/world/orthophoto.py lszh
 python3 -B -m unittest discover -s tools/geo/world -p test_orthophoto.py
 ```
@@ -16,7 +17,22 @@ fixed windows around the requested centres and can clip runway ends.
 
 | File | Centre (lat, lon) | West | South | East | North |
 | --- | --- | ---: | ---: | ---: | ---: |
+| ksfo.png | 37.619, -122.375 | -122.397653924 | 37.600980214 | -122.352346076 | 37.637019731 |
 | lszh.png | 47.458, 8.549 | 8.522476081 | 47.440011088 | 8.575523919 | 47.475988856 |
+
+## KSFO · San Francisco International, San Mateo County, California, USA
+
+[USGS NAIP ImageServer](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer)
+provides the current USDA NAIP natural-colour mosaic. Request a bilinear
+PNG24 export with aspect adjustment disabled. Check the returned CRS, pixel
+dimensions and extent before reading the image. No basemap layers are mixed in.
+
+USGS identifies [conterminous US NAIP](https://www.usgs.gov/national-map-supporting-themes)
+as public domain. [The National Map terms](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map)
+place no restrictions on reuse, including changes, redistribution and commercial
+use. USGS requests this acknowledgment, also included in the PNG with USDA NAIP
+credit. “Map services and data available from U.S. Geological Survey, National
+Geospatial Program.”
 
 ## LSZH · Zürich Airport, Kloten, Switzerland
 

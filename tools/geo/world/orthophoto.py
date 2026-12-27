@@ -1,5 +1,6 @@
 """Bake a north-up airport texture on demand. Run from the repo root with -B."""
 import argparse
+import json
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -12,11 +13,15 @@ from rasterio.io import MemoryFile
 ROOT = Path('.cache/ortho')
 SIZE = 2048
 LIMIT = 18_000_000
+USGS = 'https://imagery.nationalmap.gov/arcgis/rest/'
 # WGS84 geodesic offsets of 2 km from each centre, in west/south/east/north order.
 BOUNDS = {
+    'ksfo': (-122.397653924, 37.600980214, -122.352346076, 37.637019731),
     'lszh': (8.522476081, 47.440011088, 8.575523919, 47.475988856),
 }
 CREDITS = {
+    'ksfo': ('USDA NAIP. Map services and data available from U.S. Geological Survey, '
+             'National Geospatial Program.'),
     'lszh': 'SWISSIMAGE, Federal Office of Topography swisstopo',
 }
 
@@ -26,6 +31,12 @@ def bbox(site):
 
 
 def source(site):
+    if site == 'ksfo':
+        # Geographic pixels are not square in degrees. Prevent ArcGIS from padding.
+        return USGS + 'services/USGSNAIPImagery/ImageServer/exportImage?' + urlencode(dict(
+            bbox=bbox(site), bboxSR=4326, imageSR=4326, size=f'{SIZE},{SIZE}',
+            adjustAspectRatio='false', format='png24', interpolation='RSP_BilinearInterpolation',
+            f='json'), safe=',')
     # WMS 1.1.1 uses longitude first for EPSG:4326. Version 1.3.0 reverses it.
     return 'https://wms.geo.admin.ch/?' + urlencode(dict(
         SERVICE='WMS', VERSION='1.1.1', REQUEST='GetMap',
@@ -33,12 +44,26 @@ def source(site):
         BBOX=bbox(site), WIDTH=SIZE, HEIGHT=SIZE, FORMAT='image/png'), safe=':,/')
 
 
-def download(url):
+def download(url, limit=LIMIT):
     with urlopen(url, timeout=60) as response:
-        data = response.read(LIMIT + 1)
-    if len(data) > LIMIT:
+        data = response.read(limit + 1)
+    if len(data) > limit:
         raise ValueError('Oversized response')
     return data
+
+
+def naip_image(meta):
+    """Verify the actual export grid before retrieving the temporary USGS image."""
+    extent = meta.get('extent', {})
+    keys = ('xmin', 'ymin', 'xmax', 'ymax')
+    if (extent.get('spatialReference', {}).get('wkid') != 4326
+            or meta.get('width') != SIZE or meta.get('height') != SIZE
+            or not np.allclose([extent[k] for k in keys], BOUNDS['ksfo'], rtol=0, atol=1e-9)):
+        raise ValueError('Unexpected USGS export extent')
+    url = meta.get('href', '')
+    if not url.startswith(USGS + 'directories/imagery_output/') or not url.endswith('.png'):
+        raise ValueError('Unexpected USGS image URL')
+    return url
 
 
 def texture(site, data):
@@ -68,6 +93,8 @@ def bake(site):
     path = ROOT/f'{site}.png'
     if any(p.is_symlink() for p in (ROOT.parent, ROOT, path)):
         raise ValueError('Refusing to write through a symlink')
+    if site == 'ksfo':
+        url = naip_image(json.loads(download(url, 64_000)))
     result = texture(site, download(url))
     ROOT.mkdir(parents=True, exist_ok=True)
     path.write_bytes(result)
