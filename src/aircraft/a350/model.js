@@ -90,7 +90,7 @@ export function createRig(scene) {
   scene.traverse((o) => {
     nodes.set(o.name, o);
     if (o.name.startsWith('door_')) doors.push(bindDoor(o));
-    if (/^(door_|gear_|truck_|oleo_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
+    if (/^(door_|gear_|truck_|oleo_|torque_|damper_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
   });
   const find = (name) => {
     const node = nodes.get(name);

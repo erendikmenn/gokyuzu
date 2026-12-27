@@ -16,6 +16,9 @@ for (const name of ['nose', 'main_L', 'main_R']) {
   find('brace_' + name + '_upper').position.set(-2 * d, 0, d ? 0 : -2);
   find('brace_' + name + '_lower').position.set(-d * 1.25, -1.25, d ? 0 : -1.25);
   find('brace_' + name + '_pin').position.y = -2;
+  find('torque_' + name + '_upper').position.y = .8;
+  find('pin_' + name + '_upper').position.set(0, -.4, .47);
+  if (d) find('damper_' + name + '_rod').position.set(0, -.67, -.75);
 }
 const step = bindGear(find);
 const v = { gear: 1, gearCompression: [.35, .35, .35, .35, .35], steer: .25, wheelSpeed: 7 };
@@ -61,6 +64,18 @@ if (existsSync(new URL(model.url))) {
   const rig = createRig(scene);
   const at = (name) => scene.getObjectByName(name);
   const pos = (name) => at(name).getWorldPosition(new Vector3());
+  for (const load of [0, .08, .35, .8, 1]) {
+    rig.update(.1, { gear: 1, gearCompression: [load, load, load * .6, load * .75, load] });
+    for (const name of ['nose', 'main_L', 'main_R']) {
+      near(pos('pin_' + name + '_upper').distanceTo(pos('pin_' + name + '_lower')), 0);
+      if (name === 'nose') continue;
+      const body = at('damper_' + name + '_body'), rod = at('damper_' + name + '_rod');
+      const direction = new Vector3(0, -.67, -.75).normalize();
+      const axis = pos(rod.name).sub(pos(body.name)).normalize();
+      near(direction.clone().transformDirection(body.matrixWorld).distanceTo(axis), 0);
+      near(direction.transformDirection(rod.matrixWorld).distanceTo(axis), 0);
+    }
+  }
   const door = pos('door_1L'), tip = pos('light_nav_R');
   rig.update(4, { gear: 1, onGround: true, doors: { '1L': 1, FWD: 1 } });
   assert.ok(at('door_FWD').rotation.z > 2 && pos('door_1L').z < door.z - 1);

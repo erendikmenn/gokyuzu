@@ -32,11 +32,38 @@ function brace(find, name, leg, side) {
   };
 }
 
+// Pivots live in the upper strut / sliding tube / tilting bogie frames.
+// Solve in those frames so retraction and aircraft attitude cancel out.
+function suspension(find, name, oleo, truck, main) {
+  const top = find('torque_' + name + '_upper'), bottom = find('torque_' + name + '_lower');
+  const pin = find('pin_' + name + '_upper').position;
+  const length = pin.length(), restAngle = Math.atan2(pin.z, -pin.y);
+  const body = main && find('damper_' + name + '_body'), rod = main && find('damper_' + name + '_rod');
+  const arm = new Vector3();
+  const rest = main && arm.subVectors(rod.position, body.position).clone().normalize();
+  let lastY, lastPitch;
+  return () => {
+    if (lastY !== oleo.position.y) {
+      lastY = oleo.position.y;
+      const span = top.position.y - bottom.position.y - lastY;
+      bottom.rotation.x = Math.acos(MathUtils.clamp(span / (2 * length), 0, 1)) - restAngle;
+      top.rotation.x = -bottom.rotation.x;
+    }
+    if (main && lastPitch !== truck.rotation.x) {
+      lastPitch = truck.rotation.x;
+      arm.copy(rod.position).applyQuaternion(truck.quaternion).sub(body.position).normalize();
+      body.quaternion.setFromUnitVectors(rest, arm);
+      rod.rotation.x = body.rotation.x - lastPitch;
+    }
+  };
+}
+
 export function bindGear(find) {
   const legs = ['nose', 'main_L', 'main_R'].map((name, i) => {
     const side = [0, -1, 1][i], index = [0, 1, 3][i];
     const leg = find('gear_' + name), oleo = find('oleo_' + name), truck = find('truck_' + name);
     const rest = oleo.position.y, solve = brace(find, name, leg, side);
+    const flex = suspension(find, name, oleo, truck, side);
     const bars = ['upper', 'lower'].map((key) => find('brace_' + name + '_' + key));
     const wheels = (side ? ['_F', '_A'] : ['']).map((suffix) => find('wheel_' + name + suffix));
     const radius = side ? layout.mainRadius : layout.noseRadius;
@@ -62,6 +89,7 @@ export function bindGear(find) {
         const hang = 1 - smooth(Math.max(a, b), 0, .06);
         truck.rotation.x = (1 - raised) * MathUtils.lerp(tilt, 9 * D, hang);
       } else truck.rotation.y = -(v.steer || 0) * (1 - raised);
+      flex();
       if (v.wheelSpeed) {
         for (const wheel of wheels) wheel.rotation.x = (wheel.rotation.x - v.wheelSpeed * dt / radius) % (Math.PI * 2);
       }
