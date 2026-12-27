@@ -167,9 +167,12 @@ def leg(m, key, d, x, h, z):
     lower.tube((x, y+.313, z), (x, y+.393, z), r*.97, SEAM, 12)
     # Forked anti-rotation links. Both halves meet on the same pin as the
     # sliding tube follows compression. Empty ends give the rig its lever arms.
-    elbow = V((x, y+.79, z+r+.47))
+    # Keep the fixed nose scissors above the swept tyre crown at full lock.
+    # Raise both mounts and their hinge equally to preserve link travel.
+    base = y+(.24 if nose else 0)
+    elbow = V((x, base+.79, z+r+.47))
     for name, parent, level in [('upper', upper, 1.19), ('lower', lower, .39)]:
-        mount = V((x, y+level, z+r))
+        mount = V((x, base+level, z+r))
         link = m.part('torque_'+key+'_'+name, mount, parent, 'satin')
         m.part('pin_'+key+'_'+name, elbow, link)
         pin = V((r*.8, 0, 0))
@@ -187,16 +190,22 @@ def leg(m, key, d, x, h, z):
                       .016, HOSE, 5)
             link.tube(mount+pin*d*.78, mount+pin*d*1.07, .048, RIM, 8)
     # Drag/side brace, two-bar knee. The rig solves the triangle in the retraction plane.
-    anchor = pivot+V((-d*1.99, -.17, -1.43 if nose else 0))
-    end = pivot+V((0, -1.13 if nose else -1.65, 0))
+    # Anchor above the folded leg. The knee folds up into the bay, away
+    # from the sliding tube, and the lower link lands on an inboard lug.
+    anchor = pivot+V((-d*1.99, .76 if nose else .75, -1.43 if nose else 0))
     normal = V((d, 0, 0 if d else 1))
+    shaft = pivot+V((0, -.62 if nose else -1.65, 0))
+    end = shaft-normal*(.355 if nose else .42)
+    axle = V((r, 0, 0) if nose else (0, 0, r))
+    upper.tube(shaft, end, r*.64, GREY)
+    upper.tube(end-axle, end+axle, r*.69, STEEL)
     delta = end-anchor
     bend = normal*delta.y-V((0, delta.dot(normal), 0))
-    knee = (anchor+end)/2+bend.normalized()*.16
+    knee = (anchor+end)/2-bend.normalized()*.16
     for name, a, b in [('upper', anchor, knee), ('lower', knee, end)]:
         bar = m.part('brace_'+key+'_'+name, a, finish='satin')
         bar.tube(a, b, r*.56, STEEL, 12, end=r*.44)
-        bar.tube(a-V((r, 0, 0)), a+V((r, 0, 0)), r*.69, GREY)
+        bar.tube(a-axle, a+axle, r*.69, GREY)
     m.part('brace_'+key+'_pin', end, upper)
     upper.tube((x, y+1.12, z), (x, y+1.27, z), r*1.24, STEEL, 16)
     for i in [1.42, 1.77, 2.01]:
@@ -215,7 +224,7 @@ def leg(m, key, d, x, h, z):
         m.part('service_tow', tug, truck)
         m.part('light_taxi', (0, 1.72, z-.24), upper)
     for sign, name in (SIDES if nose else [(d, key[-1])]):
-        a, b = (.72, .04) if nose else (3.04, .11)
+        a, b = (.81, .04) if nose else (3.04, .11)
         s = z-1.72 if nose else z
         # Conform to the elliptical belly instead of spanning its chord.
         def surface(u, station, inside=0):
@@ -227,7 +236,9 @@ def leg(m, key, d, x, h, z):
                 width, centre, depth = [v+(w-v)*t for v, w in zip(first[1:], last[1:])]
             level = centre-depth*sqrt(1-(u/width)**2)
             return (sign*u, level-.023+inside, station)
-        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a, s))
+        # The main leaves hang from the keel, between the two retracting
+        # trucks. Only the forward nose leaves hinge on the outboard edge.
+        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a if nose else b, s))
         length = 1.18 if nose else 1.78
         zs = steps(s-length, s+length, 6)
         us = steps(b, a, 5 if nose else 12)
