@@ -6,16 +6,26 @@ import { planTiles, streamTiles } from './surface-stream.js';
 import { surfaceURL } from './surface-layer.js';
 
 export const reliefVertex = geoGLSL + `
-  varying vec3 vWorld;
+  varying vec3 vWorld, vTerrainNormal;
   uniform highp sampler2DArray uHeights;
   uniform vec3 uRelief[9];
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
+  // Keep a loaded mountain continuous across a degree boundary. If a grid is
+  // missing, taper only that edge while the neighbour streams in.
+  float neighbour(vec2 cell, vec2 direction) {
+    vec2 other = wrapCell(cell+direction,1.);
+    int i = int(mod(other.x,3.))+3*int(mod(other.y,3.));
+    vec3 r = uRelief[i];
+    return all(equal(r.xy,other)) ? smoothstep(0.,1.,r.z) : 0.;
+  }
   void main() {
+    vTerrainNormal = vec3(0.,1.,0.);
     vec3 p = position;
     vec2 shift = uGeoPhase;
     if (uGeoBasis.x < .34) shift.x = 0.;
-    vec2 q = p.xz*(144./95000.)-shift;
+    vec2 grid = p.xz*(144./95000.);
+    vec2 q = grid-shift*(1.-smoothstep(vec2(75.),vec2(114.),abs(grid)));
     vec2 outer = max(vec2(0.),(abs(q)-76.)/68.);
     vec2 scale = vec2(max(.34,uGeoBasis.x),1.);
     p.xz = q*46.3312834*scale + sign(q)*outer*outer*outer*88400.;
@@ -25,9 +35,18 @@ export const reliefVertex = geoGLSL + `
     vec3 rec = uRelief[layer];
     if (rec.z > .0 && all(equal(rec.xy,cell))) {
       vec2 st = fract(uv);
-      float h = textureLod(uHeights,vec3(st+.5/1200.,float(layer)),0.).r;
-      float edge = min(min(st.x,st.y),min(1.-st.x,1.-st.y));
-      p.y += clamp(h,-450.,uHeadroom)*smoothstep(.0,.004,edge)*smoothstep(.0,1.,rec.z);
+      vec3 tc = vec3(st+.5/1200.,float(layer));
+      float h = textureLod(uHeights,tc,0.).r;
+      vec2 edge = min(st,1.-st);
+      float fade = smoothstep(0.,1.,rec.z);
+      if (edge.x<.004) fade *= mix(neighbour(cell,vec2(sign(st.x-.5),0.)),1.,smoothstep(0.,.004,edge.x));
+      if (edge.y<.004) fade *= mix(neighbour(cell,vec2(0.,sign(st.y-.5))),1.,smoothstep(0.,.004,edge.y));
+      p.y += clamp(h,-450.,uHeadroom)*fade;
+      // Central differences on the DEM instead of per-triangle face normals.
+      vec3 dx = vec3(1./1200.,0.,0.), dz = dx.yxz;
+      float west = textureLod(uHeights,tc-dx,0.).r - textureLod(uHeights,tc+dx,0.).r;
+      float north = textureLod(uHeights,tc-dz,0.).r - textureLod(uHeights,tc+dz,0.).r;
+      vTerrainNormal = normalize(vec3(west*fade/scale.x,185.325,north*fade));
     }
     vWorld = (modelMatrix * vec4(p,1.)).xyz;
     gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);

@@ -40,7 +40,7 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
 vec3 terrainColor(vec3 base, vec2 uv, float distanceM) {
   vec3 c = withLevel(base,uv,0,1.);
   c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM));
-  return withLevel(c,uv*20.,18,1.-smoothstep(3100.,5400.,distanceM));
+  return withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM));
 }
 `;
 

@@ -5,7 +5,7 @@ const mod = (x, n) => ((x % n) + n) % n;
 export function planTiles({ lon, lat }, height, east = 0, south = 0) {
   const result = [];
   for (const [level, n] of levels.entries()) {
-    if (n === 20 && height > 5000 || n === 4 && height > 16000) continue;
+    if (n === 20 && height > 7200 || n === 4 && height > 16000) continue;
     const u = (lon + 180) * n, v = (90 - lat) * n;
     const x = Math.floor(u), y = Math.min(180 * n - 1, Math.floor(v));
     const sx = Math.sign(east), sy = Math.sign(south);

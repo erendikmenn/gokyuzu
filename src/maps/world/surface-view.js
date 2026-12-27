@@ -13,7 +13,23 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   earth.wrapS = THREE.RepeatWrapping;
   uniforms.uEarth = { value:earth };
   const mountain = !origin && relief(renderer,uniforms);
+  // Two repeating CC0 materials, streamed only for the route. Keep a neutral
+  // multiplier until both have uploaded. No additional geographic tiles.
+  const detail = [];
+  uniforms.uRockFade = { value:0 };
+  let loaded = 0;
+  if (mountain) {
+    for (const [key,name] of [['uCliff','rock_face'],['uStone','rocky_terrain_03']]) {
+      const path = globalThis.irtifaStone?.(name) || new URL('../../../assets/lagoon/'+name+'.jpg',import.meta.url).href;
+      const tile = new THREE.TextureLoader().load(path,()=>{loaded++;});
+      tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+      tile.anisotropy = 2;
+      uniforms[key] = { value:tile };
+      detail.push(tile);
+    }
+  }
   const mat = new THREE.ShaderMaterial({
+    defines: mountain ? { ROUTE_RELIEF:1 } : {},
     uniforms,
     vertexShader: mountain ? reliefVertex : `
       varying vec3 vWorld;
@@ -24,6 +40,11 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     fragmentShader: surfaceShader + `
       varying vec3 vWorld;
       uniform sampler2D uEarth;
+      #ifdef ROUTE_RELIEF
+        varying vec3 vTerrainNormal;
+        uniform sampler2D uCliff, uStone;
+        uniform float uRockFade;
+      #endif
       uniform sampler2D uLagoon;
       uniform vec2 uLagoonOrigin;
       uniform float uLagoonBlend;
@@ -54,11 +75,37 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         if (near > .001) {
           // Preserve water colour. The inset itself has no bathymetry.
           float land = uLagoonOrigin.x < 0. ? 1. : 1.-smoothstep(.015,.059,rgb.b-rgb.r*1.3);
-          rgb = mix(rgb,textureGrad(uLagoon,site,dx,dy).rgb,near*land);
+          vec3 air = textureGrad(uLagoon,site,dx,dy).rgb;
+          if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
+          rgb = mix(rgb,air,near*land);
         }
-        vec3 normal = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
-        float shade = dot(normal,normalize(vec3(-.64,.78,.15)));
-        rgb *= clamp(.60+.54*shade,.40,1.20);
+        #ifdef ROUTE_RELIEF
+          vec3 normal = normalize(vTerrainNormal);
+          float slope = 1.-normal.y;
+          float light = dot(normal,normalize(vec3(-.64,.78,.15)));
+          float mountain = smoothstep(210.,1400.,vWorld.y);
+          float rock = smoothstep(.025,.26,slope);
+          float amount = (1.-near)*max(mountain*.74,rock)*uRockFade*(1.-smoothstep(4100.,14500.,dist));
+          // Integer rotations and periods in degree space keep the detail phase
+          // continuous at cell boundaries. Add height to break vertical stretching.
+          vec2 aUV = mat2(117.,41.,-58.,159.)*uv + vWorld.y*vec2(.00021,.0012);
+          vec2 bUV = mat2(262.,-93.,139.,351.)*uv + vWorld.y*vec2(.0017,.0006);
+          vec2 da = dFdx(aUV), db = dFdy(aUV), dc = dFdx(bUV), dd = dFdy(bUV);
+          if (amount > .001) {
+            float cliff = textureGrad(uCliff,aUV,da,db).g;
+            float stone = textureGrad(uStone,bUV,dc,dd).g;
+            float grain = clamp((cliff-.46)*1.48 + (stone-.5)*1.22,-.65,.65);
+            // Retain snow from the satellite and grow highlights on broad ledges.
+            // A dry, dark summit stays bare regardless of latitude or altitude.
+            float ice = smoothstep(.22,.68,min(rgb.r,rgb.g)*.65+rgb.b*.35);
+            float snow = ice*smoothstep(1850.,3400.,vWorld.y)*smoothstep(.26,.76,normal.y+.21*grain);
+            rgb *= 1.+amount*grain*(1.28-.78*ice);
+            rgb = mix(rgb,vec3(.84,.916,.99)*(.93+.19*grain),snow*amount*.61);
+          }
+          vec3 bounce = mix(vec3(.37,.48,.64),vec3(.64,.67,.72),smoothstep(-.32,.24,light));
+          vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
+          rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
+        #endif
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(300.,85000.,dist);
         gl_FragColor = vec4(mix(rgb, fog, a),1.);
@@ -76,6 +123,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
     stream.stats.survey = inset.loaded;
     stream.update(point, dt, 0, 0, null, origin || point);
     if (mountain) mountain.update(point,dt);
+    if (loaded===2) uniforms.uRockFade.value = Math.min(1,uniforms.uRockFade.value+dt*2);
     if (origin) {
       // Follow the camera for prefetch, but keep the runway at its surveyed position.
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
@@ -83,6 +131,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   }
   return { update, stats:stream.stats, dispose(){
     inset.dispose();
+    for (const tile of detail) tile.dispose();
     if (mountain) mountain.dispose();
     scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); stream.dispose(); earth.dispose();
   } };
