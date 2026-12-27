@@ -1587,6 +1587,11 @@ def leg_observation(q):
             event[k] = q[k]
     if q.get('outcome') in LEG_OUTCOMES:
         event['outcome'] = q['outcome']
+    if (event['mp'] == 'world' and event['st'] == 'end' and event.get('step') == 'approach'
+            and event.get('outcome') == 'landed'):
+        limits = {'sinkCms': 3000, 'offsetDm': 2000, 'thresholdM': 10000}
+        if all(whole(q.get(k, '')) and int(q[k]) <= ceiling for k, ceiling in limits.items()):
+            event['touch'] = {k: int(q[k]) for k in limits}
     return event
 
 
@@ -1629,6 +1634,8 @@ def flight_legs(pages):
                 f['arrived'] = True
             if st == 'end' and outcome:
                 f['outcome'] = outcome
+                if 'touch' in e:
+                    f['touch'] = e['touch']
         rows.extend(flights.values())
     return sorted(rows, key=lambda f: f['at'])
 
@@ -1662,7 +1669,10 @@ def leg_add(tables, f):
         tables.setdefault('outcomes', Counter())[outcome or '*'] += 1
     leg_group(tables.setdefault('fleet', {}), f"{f['mp']}|{f['ac']}", base)
     if 'dst' in f:
-        leg_group(tables.setdefault('destinations', {}), f['dst'], base)
+        quality = dict(landings=int(outcome == 'landed'))
+        if outcome == 'landed' and 'touch' in f:
+            quality.update(measured=1, **f['touch'])
+        leg_group(tables.setdefault('destinations', {}), f['dst'], {**base, **quality})
         if 'src' in f:
             leg_group(tables.setdefault('routes', {}), f"{f['src']}|{f['dst']}", base)
     if 'mid' in f or events['mission']:
@@ -1727,8 +1737,17 @@ def leg_tables(records):
             labels = k.split('|') if k != '*' else ['Diğer'] + [None] * (len(headings) - 1)
             if name == 'fleet' and k != '*':
                 labels[1] = ac_name(labels[1])
-            rows.append(labels + numbers(c))
-        table(name, title, headings + cols, rows, folded)
+            row = labels + numbers(c)
+            if name == 'destinations':
+                n = c['measured']
+                row.extend([c['landings'], n, *[round(c[k] / scale / n, 2) if n else None
+                            for k, scale in [('sinkCms', 100), ('offsetDm', 10), ('thresholdM', 1)]]])
+            rows.append(row)
+        if name == 'destinations':
+            table(name, title, headings + cols + ['İniş', 'Ölçülen iniş', 'Alçalma (m/s)', 'Eksen farkı (m)',
+                  'Eşikten temas (m)'], rows, 'Varış hedefe ulaşmayı, iniş pistte durmayı gösterir. Son üç değer ölçülen inişlerin ortalamasıdır. ' + folded)
+        else:
+            table(name, title, headings + cols, rows, folded)
     table('missions', 'Uçuş bölümlerinde görevler', ['Görev', 'Bölüm', 'Görev bitiren', 'Adım'],
           [[k if k != '*' else 'Diğer', c['flights'], c['completed'], c['stages']] for k, c in ranked('missions')],
           'Bölüm başına en fazla bir tamamlama sayılır. ' + folded)
@@ -3536,7 +3555,7 @@ def write_json(payload, path):
 def write_legs_jsonl(legs, path):
     """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
     fields = ('mp', 'ac', 'src', 'dst', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
-              'events', 'rates', 'mission', 'service')
+              'events', 'rates', 'mission', 'service', 'touch')
     with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         for index, f in enumerate(legs, 1):
             row = {'index': index, **{k: f[k] for k in fields if k in f}, 'km': f['km10'] / 10}

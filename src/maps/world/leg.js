@@ -13,11 +13,15 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
   send = telemetryEnabled() ? trackEvent : null) {
   const header = { lv:1, leg:++sequence, mp:'world', ac, src:code(from), dst:code(to) };
   let real = 0, sim = 0, metres = 0, rate = 1, next = 60, closed = false, jumps = 0;
-  function event(st, outcome, step=phase) {
+  function event(st, outcome, touch) {
     if (closed) return;
     try {
-      send?.('leg', { ...header, st, outcome, step, real:Math.floor(real + 1e-8), sim:Math.floor(sim + 1e-8),
-        km:Math.round(metres/100)/10, rate, jumps });
+      send?.('leg', { ...header, st, outcome, step:phase, real:Math.floor(real + 1e-8), sim:Math.floor(sim + 1e-8),
+        km:Math.round(metres/100)/10, rate, jumps,
+        ...(st==='end' && phase==='approach' && outcome==='landed' && touch ? {
+          sinkCms:Math.round(Math.abs(touch.verticalSpeed)*100),
+          offsetDm:Math.round(touch.offsetM*10), thresholdM:Math.round(touch.stationM),
+        } : {}) });
     } catch { /* stats cannot block an approach */ }
     if (st === 'end') closed = true;
   }
@@ -34,7 +38,7 @@ export function worldLeg({ from, to, ac='a350', phase='route', resumed=false },
     },
     seek(){ jumps++; event('seek'); },
     save(){ event('save'); },
-    close(outcome){ event('end',outcome); },
+    close(outcome,touch){ event('end',outcome,touch); },
     get closed(){return closed;},
     get totals(){return { real, sim, metres, jumps };},
   };

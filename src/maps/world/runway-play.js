@@ -206,7 +206,7 @@ export async function play(dialog, strip, final, wasm, signal, spec) {
       }
       if (!document.hidden) leg.frame(dt,seconds,Math.hypot(flight.position.x-x,flight.position.z-z));
       if (trial.result) leg.close(flight.crashed ? 'crash' :
-        trial.result === 'İniş tamamlandı' ? 'landed' : trial.result === 'Kalkış tamamlandı' ? 'done' : 'fail');
+        trial.result === 'İniş tamamlandı' ? 'landed' : trial.result === 'Kalkış tamamlandı' ? 'done' : 'fail', trial.touchdown);
     }
     const visual = view.draw(flight, paused ? 0 : dt, gear);
     if (trial.result || paused || !reported || now - reported >= 100) {

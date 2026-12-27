@@ -34,6 +34,10 @@ for (const speed of [1,2,4,8,16,32,128,512,1024]) {
 // A runway frame can complete a fixed step that started during the previous render.
 const approach=worldLeg({to:'KJFK',phase:'approach'},send);
 for(let i=0;i<165;i++)approach.frame(1/165,i%11<4 ? 1/60 : 0,.5);
-approach.close('landed');
+approach.close('landed',{verticalSpeed:-.84, offsetM:1.2, stationM:416.8, lat:43});
+assert.equal(rows.at(-1).sinkCms,84);
+assert.equal(rows.at(-1).offsetDm,12);
+assert.equal(rows.at(-1).thresholdM,417);
+assert.ok(!('lat' in rows.at(-1)));
 assert.equal(rows.at(-1).sim,1);
 assert.equal(rows.at(-1).real,1);

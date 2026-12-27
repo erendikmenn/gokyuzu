@@ -53,6 +53,16 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_arrival_is_distinct_from_measured_landing(self):
+        def result(i, sink, outcome='landed'):
+            return line(i, 'end', i, leg=i, outcome=outcome, step='approach',
+                        sinkCms=sink, thresholdM=410, offsetDm=13)
+        payload, _ = R.feed_snapshot(load([result(1, 70), result(1, 70), result(2, 110),
+                                          result(3, 'nan'), result(4, 12, 'arrived')]), NOW)
+        row = tables(payload)['leg_destinations'][0]
+        self.assertEqual(row[6], 1)
+        self.assertEqual(row[-5:], [3, 2, .9, 1.3, 410])
+
     def test_fast_chart_previews_are_world_only(self):
         rows = [line(i, 'end', rate=r, leg=i+1, real=58, sim=1856, km=444.8, outcome='arrived')
                 for i, r in enumerate([32, 128, 512, 1024])]
