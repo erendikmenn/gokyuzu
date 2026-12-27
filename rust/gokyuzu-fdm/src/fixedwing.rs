@@ -548,6 +548,7 @@ impl FixedWing {
         sys.speedbrake_cmd = false; sys.speedbrake = 0.0; sys.spoilers = 0.0; sys.ground_spoilers = false; sys.gs_armed = false;
         sys.reverser_cmd = false; sys.canopy_cmd = false; sys.canopy = 0.0; sys.alt_flaps = false; sys.autobrake = AB_OFF; sys.autobrake_active = false;
         sys.rto_armed = false; sys.brake = 0.0;
+        for e in &mut self.pp.engines { e.out = false; } // includes apron shutdown
         self.pp.set_spool(0.0, 0.0);
         if let Some(wx) = self.wx.as_mut() { wx.reset(); if wx.air.is_some() { self.low_speed_t = 0.0; } }
         let airborne = matches!(start.altitude, Some(a) if is_finite(a));
@@ -709,6 +710,52 @@ impl FixedWing {
     }
 
     // -------------------------------------------------------------------------------------------- commands
+    /// fixedwing.js _groundService. Op order in fdm-wasm.mjs: brake, engines, tow, fuel, zfw.
+    pub fn ground_service(&mut self, op: u32, value: f64) -> bool {
+        if self.crashed || self.fighter || !value.is_finite() { return false; }
+        if op == 1 && value == 1.0 {
+            for e in &mut self.pp.engines { if !e.failed && !e.fire { e.out = false; } }
+            self.pp.refresh();
+            return true;
+        }
+        if !self.on_ground || self.ditched || self.ground_speed > 0.35 || self.throttle > 0.08 { return false; }
+        if op == 0 {
+            if value != 0.0 && value != 1.0 { return false; }
+            self.last_brake_in = 0.0;
+            self.parking_brake = value == 1.0;
+            self.sys.parking_brake = self.parking_brake;
+            return true;
+        }
+        if self.pp.engines.iter().any(|e| e.fire || e.failed) { return false; }
+        if op == 1 && value == 0.0 && self.sys.parking_brake {
+            for e in &mut self.pp.engines { e.out = true; }
+            self.pp.refresh();
+            return true;
+        }
+        if self.pp.engines.iter().any(|e| !e.out || e.n1 > 0.05) { return false; }
+        if op == 2 {
+            if self.sys.parking_brake || value <= 0.0 || value > 0.75 { return false; }
+            let h = self.heading * DEG;
+            for p in [&mut self.pos, &mut self.prev_pos, &mut self.position] {
+                p.x -= m::sin(h) * value; p.z += m::cos(h) * value;
+            }
+            return true;
+        }
+        if !self.sys.parking_brake { return false; }
+        let limits = self.spec_json.get("mass");
+        let mtow = limits.f_or("mtow", f64::NAN);
+        if op == 3 && !self.fuel_unlimited && value >= self.fuel && value <= self.s.fuel_capacity && self.zfw + value <= mtow {
+            self.fuel = value;
+        } else if op == 4 && value >= limits.f_or("empty", f64::NAN) && value <= limits.f_or("mzfw", f64::NAN) && value + self.fuel <= mtow {
+            self.zfw = value;
+        } else { return false; }
+        self.mass = self.zfw + self.fuel;
+        self.update_inertia();
+        self.setup_struts();
+        self.update_vspeeds();
+        true
+    }
+
     /// A fraction of the currently unused capacity. The model owns both
     /// readouts, including the fuel consumed between consecutive ticks.
     pub fn refill(&mut self, fraction: f64) -> i8 {

@@ -548,6 +548,18 @@ pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
     r
 }
 
+/// Stationary airliner service commands. No change to the flight action codes.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_ground(h: *mut FwHandle, op: u32, value: f64) -> i32 {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let ok = hd.model.ground_service(op, value);
+    hd.publish();
+    ok as i32
+}
+
 /// Apply a partial transfer without changing the action ABI.
 /// # Safety
 /// `h` must be a valid, live fixed-wing model.
