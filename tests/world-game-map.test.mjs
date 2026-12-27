@@ -1,0 +1,148 @@
+// node tests/world-game-map.test.mjs [--snapshot]
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { findApproach, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { createWorldAirports, distanceM } from '../src/maps/world-airports/index.js';
+
+const close = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a - b) < epsilon, a + ' != ' + b);
+const strip = { a: { lat: 41.015, lon: 29 }, b: { lat: 40.985, lon: 29 }, aIdent: '18', bIdent: '36',
+  geometry: 'precise', lengthSource: 'reported', lengthM: 3300, widthM: 45, surface: 'CON', elevationM: 80 };
+const hub = { id: 'LTFM', icao: 'LTFM', iata: 'IST', name: 'İstanbul', lat: 41, lon: 29, elevationM: 99,
+  runways: [{ ...strip, aIdent: '18R', bIdent: '36L', surface: 'GRASS', widthM: 20 },
+    { ...strip, geometry: 'estimated' }, { ...strip, widthM: null }, strip] };
+const alias = { id: 'XY-1', icao: 'XXXX', name: 'Date line', lat: -10, lon: 179.999, elevationM: 1234,
+  runways: [{ ...strip, aIdent: '09', bIdent: '27', a: { lat: -10, lon: 179.984 }, b: { lat: -10, lon: -179.986 },
+    elevationM: null }] };
+const empty = { id: 'ZZ-2', name: 'Empty', lat: 50, lon: -1, elevationM: -25, runways: [hub.runways[1]] };
+const fields = [hub, alias, empty];
+const codes = fields.flatMap(f => [...new Set([f.id, f.icao].filter(Boolean))].map(c => [c, f.id, 'XX', '1']));
+let prepared = 0;
+const catalog = async path => {
+  assert.ok(prepared, 'prepareWorldData must finish before the first catalog read');
+  if (path.endsWith('/manifest.json')) return { schema: 1, revision: 'a'.repeat(64), tileDegrees: 4,
+    countries: {}, codes: ['L', 'X', 'Z'], tiles: { 1: fields.length } };
+  if (path.includes('/codes/')) return codes;
+  if (path.endsWith('/tiles/1.json')) return fields;
+  assert.fail('unexpected catalog read ' + path);
+};
+globalThis.fetch = () => assert.fail('unexpected fetch');
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
+globalThis.irtifaStageGame = 'true';
+assert.equal((await import('../src/maps/index.js?disabled')).isMapId('world'), false);
+globalThis.irtifaStageGame = true;
+globalThis.location = { hostname: 'localhost', pathname: '/', search: '?map=world&experimental=1&from=xxxx&telemetry=0',
+  replace() { assert.fail('game should not redirect to the preview'); } };
+globalThis.window = globalThis;
+const maps = await import('../src/maps/index.js');
+const { worldAnchor } = await import('../src/maps/world/game-map.js');
+const { REGION, localToLonLat, lonLatToLocal } = await import('../src/geo.js');
+const nav = await import('../src/avionics/nav.js');
+const { shared } = await import('../src/ui/shared.js');
+assert.ok(maps.isMapId('world'));
+assert.equal(maps.pickMap(new URLSearchParams(location.search)), 'world');
+assert.equal(maps.pickMap(new URLSearchParams('map=tr&from=xxxx')), 'tr');
+assert.equal(maps.pickMap(new URLSearchParams('from=XY-1')), 'world');
+assert.equal(maps.pickMap(new URLSearchParams()), 'world');
+
+const anchor = worldAnchor(hub);
+assert.deepEqual(anchor.field.runways, [strip, hub.runways[0]]);
+assert.equal(hub.runways.length, 4);
+assert.deepEqual(anchor.region.origin, { lat: 41, lon: 29 });
+assert.deepEqual(anchor.region.originUTM, [0, 0]);
+const [apt] = anchor.runways.airports, [rw] = apt.runways, [a, b] = rw.ends;
+assert.equal(apt.elevation, 99);
+assert.equal(rw.id, '18/36');
+assert.equal(rw.elevation, 80);
+assert.equal(rw.surface, 'CON');
+assert.equal(rw.width, 45);
+assert.ok(a.z < 0 && b.z > 0);
+close(a.headingTrue, 180);
+close(Math.cos(b.headingTrue * Math.PI / 180), 1);
+close(rw.length, Math.hypot(a.x - b.x, a.z - b.z));
+assert.notEqual(rw.length, strip.lengthM);
+assert.deepEqual(structuredClone(anchor.runways), anchor.runways);
+const [start] = anchor.spawns, final = anchor.spawns.at(-1);
+assert.equal(start.airport, 'LTFM');
+close(start.z - a.z, 55);
+assert.ok(final.airborne && final.final);
+const end = findApproach(anchor.runways, final.x, final.z, final.heading);
+assert.equal(end.name, 'LTFM 18');
+close(final.altitude, end.elevation + 9300 * end.gsTan);
+assert.equal(anchor.defaultSpawns.a350, start.id);
+assert.ok(anchor.spawns.every(s => maps.mapOfId(s.id) === 'world'));
+assert.equal(runwayEnds(anchor.runways).length, 4);
+
+// Only replace the parent build's bootstrap. Exercise the real catalog, registry and nav hooks.
+globalThis.prepareTestData = async () => {
+  await new Promise(resolve => setImmediate(resolve));
+  prepared++;
+  globalThis.irtifaStage = { catalog };
+};
+const hook = registerHooks({ resolve(specifier, context, next) {
+  if (specifier === './game-data.js' && context.parentURL.endsWith('/world/game-map.js'))
+    return { shortCircuit: true, url: 'data:text/javascript,export const prepareWorldData = globalThis.prepareTestData' };
+  return next(specifier, context);
+} });
+Object.assign(maps.mapHooks, { AIRPORTS: { KSFO: {} }, AIRPORT_ORDER: ['KSFO'], BRIDGES: [{}],
+  TOWERS: { KSFO: {} }, TIPS: ['Golden Gate', 'test'], TOUCH_TIPS: [], setNavData: nav.setNavData });
+const [first, same] = await Promise.all([maps.loadMap('world'), maps.loadMap('world')]);
+assert.equal(prepared, 1);
+assert.equal(first.runways, same.runways);
+const { map } = first;
+assert.equal(map.field.id, alias.id);
+assert.equal(map.utm, map.module.utm);
+assert.equal(maps.useMap('world'), map);
+assert.equal(maps.activeMap(), map);
+assert.equal(nav.navOrigin.icao, 'XXXX');
+assert.deepEqual(nav.LANDMARKS, []);
+assert.equal(nav.STEERPOINTS[0].name, 'XXXX');
+assert.deepEqual(maps.mapHooks.AIRPORT_ORDER, ['XXXX']);
+assert.deepEqual(maps.mapHooks.BRIDGES, []);
+assert.deepEqual(maps.mapHooks.TOWERS, {});
+assert.deepEqual(maps.mapHooks.TIPS, ['test']);
+const east = lonLatToLocal(-179.986, -10);
+assert.ok(east.x > 1600 && east.x < 1700);
+assert.ok(distanceM(localToLonLat(east.x, east.z), alias.runways[0].b) < .001);
+assert.equal(first.runways.airports[0].runways[0].elevation, alias.elevationM);
+
+const second = await map.selectAirport(empty.id);
+assert.equal(second.map, map);
+assert.equal(map.field.id, empty.id);
+assert.equal(second.spawns.length, 1);
+assert.ok(second.spawns[0].airborne && second.spawns[0].altitude > 0);
+assert.equal(second.runways.airports[0].runways.length, 0);
+assert.equal(REGION.origin.lon, -1);
+assert.equal(nav.navOrigin.icao, empty.id);
+assert.equal(shared.runways, second.runways);
+assert.deepEqual(nav.navData(second).airports.map(a => a.icao), [empty.id]);
+await assert.rejects(map.selectAirport('../bad'));
+const cached = await maps.loadMap('world');
+assert.equal(cached.runways, second.runways);
+assert.equal(cached.spawns, second.spawns);
+assert.equal(prepared, 1);
+await Promise.all([map.selectAirport('LTFM'), map.selectAirport('XY-1')]);
+assert.equal(map.field.id, 'XY-1');
+assert.deepEqual(Object.keys(maps.mapHooks.AIRPORTS), ['XXXX']);
+
+for (const search of ['', '?from=../bad', '?from=XY-1&from=ZZ-2', '?from=ZZ-404', '?from=xy-1']) {
+  location.search = search;
+  const fresh = await import('../src/maps/index.js?case=' + encodeURIComponent(search));
+  const loaded = await fresh.loadMap('world');
+  assert.equal(loaded.map.field.id, search === '?from=xy-1' ? 'XY-1' : 'LTFM');
+}
+hook.deregister();
+console.log('PASS  stage gate, catalog selection, WGS84, native runway starts, approach, HUD and cache');
+
+if (process.argv.includes('--snapshot')) {
+  const db = createWorldAirports({ baseURL: '.cache/world-airports',
+    loadJSON: async path => JSON.parse(await readFile(path, 'utf8')) });
+  for (const id of ['LTFM', 'KJFK', 'RJTT', 'YSSY']) {
+    const data = worldAnchor(await db.get(id));
+    assert.ok(data.spawns.some(s => s.final));
+    for (const r of data.runways.airports[0].runways) for (const e of r.ends) {
+      assert.ok(distanceM(data.utm.inv(e.x, -e.z), e) < .001);
+    }
+    console.log('PASS  snapshot', id, data.spawns.length, 'starts');
+  }
+}

@@ -13,13 +13,14 @@ import { loadCode } from '../core/load-code.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
 
-// Local source preview only. Never register WORLD as a menu, stored, resume or regional map.
+// The standalone loopback preview stays separate from the opt-in game build.
+const stageGame = globalThis.irtifaStageGame === true;
 export function worldPreview({ hostname, search }) {
   if (hostname !== '127.0.0.1' && hostname !== 'localhost' && hostname !== '[::1]') return false;
   const q = new URLSearchParams(search);
   return q.get('map') === 'world' && q.get('experimental') === '1';
 }
-if (typeof window !== 'undefined' && (window.location?.pathname === '/' || window.location?.pathname === '/index.html') &&
+if (!stageGame && typeof window !== 'undefined' && (window.location?.pathname === '/' || window.location?.pathname === '/index.html') &&
     worldPreview(window.location)) window.location.replace('/src/maps/world/' + window.location.search);
 
 const STORE = 'gokyuzu.map';
@@ -28,6 +29,10 @@ export const MAPS = {
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
   ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => loadCode(() => import('./ist.js')) },
   tr: { id: 'tr', name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
+};
+if (stageGame) MAPS.world = {
+  id: 'world', name: 'Dünya', title: 'Dünya', assets: 'assets/world/', data: 'data/world/',
+  load: () => loadCode(() => import('./world/game-map.js')),
 };
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */
@@ -40,17 +45,22 @@ export const mapHooks = {};
 export const isMissing = (e) => !!e && (e.status === 404 || e.status === 403);
 
 /** TR- distinguishes a regional start from an İstanbul-only runway with the same ICAO code. */
-export const mapOfId = (id) => (/^tr-/i.test(id || '') ? 'tr' : /^(LT[A-Z]{2}-|IST-|ist-)/.test(id || '') ? 'ist' : 'sf');
+export const mapOfId = (id) => (stageGame && /^world-/i.test(id || '') ? 'world' :
+  /^tr-/i.test(id || '') ? 'tr' : /^(LT[A-Z]{2}-|IST-|ist-)/.test(id || '') ? 'ist' : 'sf');
 
 export function pickMap(params, resume = null) {
   const q = params.get('map');
   if (isMapId(q)) return q;
   if (params.get('mission')) return mapOfId(params.get('mission'));
   if (resume && resume.aircraft) return isMapId(resume.map) ? resume.map : 'sf';
+  if (stageGame && (params.has('from') || !params.has('spawn') && params.has('aircraft'))) return 'world';
   if (params.get('aircraft')) return mapOfId(params.get('spawn'));
   return storedMap();
 }
-export function storedMap() { try { const v = localStorage.getItem(STORE); return isMapId(v) ? v : 'sf'; } catch { return 'sf'; } }
+export function storedMap() {
+  try { const v = localStorage.getItem(STORE); if (isMapId(v)) return v; } catch { /* private mode */ }
+  return stageGame ? 'world' : 'sf';
+}
 export function rememberMap(id) { try { localStorage.setItem(STORE, id); } catch { /* private mode */ } }
 
 const loaded = {};
@@ -61,6 +71,10 @@ export function loadMap(id, loader) {
     const map = MAPS[id];
     loaded[id] = (async () => {
       if (!map.load) return { map, runways: await loader.loadJSON('data/sf/runways.json'), spawns: null };
+      if (id === 'world') {
+        const mod = await map.load();
+        return mod.loadWorldMap(map, mapHooks, () => { if (active === map) useMap(id); });
+      }
       const [mod, region, runways] = await Promise.all([map.load(), loader.loadJSON(map.data + 'region.json'),
         loader.loadJSON(map.data + 'runways.json').catch((e) => { if (isMissing(e)) return { airports: [] }; throw e; })]);
       if (runways.magneticDeclination == null) runways.magneticDeclination = mod.MAP.declination;
