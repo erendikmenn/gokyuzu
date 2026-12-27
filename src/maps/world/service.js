@@ -8,9 +8,9 @@ const valid = id => typeof id==='string' && /^[A-Z0-9-]{2,16}$/.test(id);
 export function serviceSave(storage=()=>localStorage) {
   let raw;
   try { raw = storage().getItem(key); } catch { /* unavailable */ }
-  function write(next, replace) {
+  function write(next) {
     try {
-      if (!replace && raw !== storage().getItem(key)) return false;
+      if (raw !== storage().getItem(key)) return false;
       if (next) storage().setItem(key,next);
       else storage().removeItem(key);
       raw = next;
@@ -26,8 +26,8 @@ export function serviceSave(storage=()=>localStorage) {
           && Number.isFinite(s.ticks) && s.ticks>=0 && s.ticks<=86400*60 ? s : null;
       } catch { return null; }
     },
-    save(snapshot) { return !!snapshot && write(JSON.stringify(snapshot),false); },
-    finish() { return write(null,false); },
+    save(snapshot) { return !!snapshot && write(JSON.stringify(snapshot)); },
+    finish() { return write(null); },
   };
 }
 const category = phase => phase==='takeoff'?'takeoff':phase==='final'?'approach':'route';
@@ -37,7 +37,11 @@ export function createService(fields,mode,resume,makeLeg=worldLeg) {
   let phase = category(state.phase);
   const open = resumed => makeLeg({from:fields[0].id,to:fields[1].id,phase,resumed});
   let leg = open(!!resume);
-  const totals = { real:0,sim:0,metres:0 };
+  // Recover simulated time and metres from the verified flight itself.
+  // Only elapsed playing time depends on the speed selected before saving.
+  const played = resume?.real;
+  const totals = { real:Number.isFinite(played) && played>=0 && played<=state.seconds+.01 ? played : 0,
+    sim:state.seconds,metres:state.metres };
   return { state, mode, totals,
     frame(dt,rate) {
       if (state.arrived || dt<=0) return;
@@ -55,6 +59,7 @@ export function createService(fields,mode,resume,makeLeg=worldLeg) {
         leg = open(false);
       }
     },
+    snapshot(){ return state.arrived ? null : {...state.snapshot(),real:totals.real}; },
     save(){ leg.save(); },
     close(outcome='quit'){ leg.close(outcome); },
   };

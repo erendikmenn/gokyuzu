@@ -72,6 +72,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   if (reverse.distanceM < (departure ? 12000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
 
   const state = { phase: '', point: null, arrived: false, result: '', touchdown: null,
+    get metres(){return flown;}, get seconds(){return clock/HZ;},
     strip: null, physical: null, distanceM: 0, remainingM: 0, step, snapshot };
   let clock = 0, start = 0, flown = 0, offset = 0;
   let local, climb, arrival, finalTrial, finalAt, scale = 1;

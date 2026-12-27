@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {serviceSave} from '../src/maps/world/service.js';
+import {createService,serviceSave} from '../src/maps/world/service.js';
 const memory = new Map();
 const slot = () => serviceSave(()=>({ getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k) }));
 const a=slot(), b=slot();
@@ -16,3 +16,25 @@ for(const bad of [{to:'x/../y'},{ticks:-1},{ticks:'1'},{mode:'bogus'},{ticks:1e1
   assert.equal(slot().read(),null);
 }
 console.log('PASS service slot validation and concurrent tabs');
+
+function field(id,lat,lon) {
+  const a={lat,lon};
+  return {...a,id,type:'large_airport',elevationM:50,runways:[
+    {a,b:{lat:lat+.03,lon},aIdent:'36',bIdent:'18',geometry:'precise',surface:'ASP',
+      lengthM:3336,widthM:45,lengthSource:'reported'}]};
+}
+const pair=[field('WEST',41,28),field('EAST',40,36)];
+const events=[];
+const makeLeg=({phase,resumed})=>{
+  events.push([phase,resumed]);
+  return {frame(){},close(){},save(){}};
+};
+const trip=createService(pair,'full',null,makeLeg);
+for (let i=0;i<520;i++) trip.frame(.1,16);
+const copy=createService(pair,'full',JSON.parse(JSON.stringify(trip.snapshot())),makeLeg);
+assert.ok(Math.abs(copy.totals.sim-trip.totals.sim)<1e-6);
+assert.equal(copy.totals.real,trip.totals.real);
+assert.equal(copy.totals.metres,trip.totals.metres);
+assert.deepEqual(copy.state.point,trip.state.point);
+assert.deepEqual(events.at(-1),['route',true]);
+console.log('PASS restored in-flight HUD distance, real/simulated time and per-session counters');

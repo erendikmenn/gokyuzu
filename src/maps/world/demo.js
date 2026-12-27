@@ -79,7 +79,7 @@ export async function start() {
   const runway = params.get('catalog') === '1' && params.get('runway') === '1' && byId('runway');
   const surface = byId('surface'), chartCanvas = document.querySelector('section canvas');
   const experiment = ['1','local'].includes(params.get('worldSurface'));
-  let terrain, active = false, satellite, controller, service, slot, session, goals;
+  let terrain, active = false, satellite, controller, service, slot, session, goals, ownsTrip=false;
   const full = byId('full-trip'), arrival = byId('arrival'), exitTrip = byId('exit-trip');
   const expedition = byId('expedition'), message = byId('trip-note'), restoreTrip = byId('trip-resume');
   if (enabled) {
@@ -196,9 +196,9 @@ export async function start() {
     offerTrip();
     if (service) {
       save.disabled = service.state.arrived;
-      save.textContent = 'Kaydet ve duraklat';
+      save.textContent = ownsTrip ? 'Kaydet ve duraklat' : 'A350 kaydının üzerine yaz';
       resume.hidden=true;
-      status.textContent = message || 'Tam uçuş · ayrı yerel kayıt';
+      status.textContent = message || (ownsTrip ? 'Tam uçuş · ayrı yerel kayıt' : 'Önceki A350 kaydı korunuyor · otomatik kayıt kapalı');
       return;
     }
     const pending = store.pending;
@@ -218,9 +218,10 @@ export async function start() {
   function checkpoint(explicit = false) {
     elapsed = 0;
     if (service) {
-      if (service.state.arrived) { slot.finish(); saveStatus(service.state.result); }
-      else if (explicit || unsaved) {
-        const ok = slot.save(service.state.snapshot());
+      if (service.state.arrived) { if (ownsTrip) slot.finish(); saveStatus(service.state.result); }
+      else if (explicit || (ownsTrip && unsaved)) {
+        const ok = slot.save(service.snapshot());
+        if (ok) ownsTrip=true;
         if (ok && explicit) service.save();
         saveStatus(ok ? 'A350 uçuşu bu tarayıcıya kaydedildi.' : 'A350 kaydedilemedi. Diğer sekmeyi ve depolama iznini kontrol et.');
         unsaved=!ok;
@@ -247,6 +248,7 @@ export async function start() {
   function endService() {
     service?.close();
     service=null;
+    ownsTrip=false;
     surface.disabled=false;
     byId('direct').parentElement.hidden=false;
     exitTrip.hidden=true;
@@ -265,6 +267,7 @@ export async function start() {
     if (next.error) { message.textContent=next.error; return; }
     if (service) service.close('restart');
     else { if (store.owned) checkpoint(); store.leave(); leg.close('quit'); }
+    ownsTrip=!!record || !slot.read() || (!!service && ownsTrip);
     service=next;
     releaseControls();
     exitTrip.hidden=false;
