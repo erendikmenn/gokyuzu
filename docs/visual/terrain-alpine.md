@@ -80,3 +80,17 @@ The local `terrain-patch.test.mjs` also checked the shared SF and İstanbul asse
 The KNGZ mound still reached 7.21 m with a 3.13 m edge maximum, and the LTFM taxiway sample at
 X −17600, Z −24800 was 88.29 m. That test, its height decoder, sampler, airport helper and patch
 specifications match `771aac46`. It reads the height files directly, independently of the material.
+
+## Local height verification after rebuilding
+
+In the integrated preview, rerunning the existing terrain corrections on independent copies fixed both
+failures. All eight checks passed, including the unchanged samples outside the affected areas. The
+shared asset store and released files were left untouched. Run these commands on a private copy of
+the generated assets with the geographic build dependencies available.
+
+```sh
+GEO_REGION=sf python3 tools/geo/terrain_patch.py
+GEO_REGION=ist python3 tools/geo/terrain_patch.py
+node tests/terrain-patch.test.mjs
+node tools/assets/packs.mjs --maps sf,ist --only pins
+```
