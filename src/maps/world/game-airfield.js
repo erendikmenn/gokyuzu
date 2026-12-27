@@ -420,16 +420,16 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     marker.name='regional-guidance-'+icao;
     marker.position.set(gate?.x??x,elevation,gate?.z??z);
     object.add(marker);
-    const show=gate&&installGateSign(marker,gate,true);
+    const show=gate&&installGateSign(marker,gate,true,true);
     return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,
       excludes:()=>false, install(){},dispose(){},
       update(p,height){
         if(!gate)return;
-        show(p);
         if(height && Math.hypot(p.x-gate.x,p.z-gate.z)<4000){
-          marker.position.y=height(gate.x,gate.z)+.16;
-          gate.elevation=marker.position.y-.16;
+          gate.elevation=height(gate.x,gate.z);
+          marker.position.y=gate.elevation+.16;
         }
+        show(p,height);
       },
     };
   }
