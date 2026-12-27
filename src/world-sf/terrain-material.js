@@ -460,6 +460,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   if (ground) m.defines.SF_GROUND_SUN = `vec2(${ground.map((x) => x.toFixed(4)).join(',')})`;
   if (snow) m.defines.SF_SNOW = snow.toFixed(1);
   if (alpine) m.defines.SF_ALPINE = alpine.region;
+  if (alpine?.atlas) m.userData.atlas = alpine.atlas;
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
@@ -512,7 +513,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '') + (shared.uDepthB ? 'd' : '');
   const sky = () => (terrainMaterialState.clouds ? 'c' : '');
   // The node graph also bakes in the alpine region and the mission's snow line.
-  const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region + 'l' + snow : '');
+  const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region + 'l' + snow : '') + (alpine?.atlas?.key || '');
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;

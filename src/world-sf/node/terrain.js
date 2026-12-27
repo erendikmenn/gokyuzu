@@ -113,6 +113,26 @@ function alpineLand(m, region, water, snow, p, dist, alpha, land, lum, white, re
   });
 }
 
+// terrain-atlas.js lowland. Use the raw orthophoto for cover, before the day grade and detail.
+function atlasLand({ pole, wet }, dist, img, land, lum, white) {
+  const h = positionWorld.y, shelter = varying(attribute('shelter', 'float'));
+  If(img.a.greaterThan(0.9).and(dist.lessThan(18000)).and(h.lessThan(2600)), () => {
+    const n = normalize(normalWorldGeometry), grade = float(1).sub(n.y);
+    const invL = float(1).div(max(0.025, lum));
+    const leaf = smoothstep(0.12, 0.56, img.g.mul(2).sub(img.r).sub(img.b).mul(invL)).toVar();
+    const straw = smoothstep(0.12, 0.53, img.r.sub(img.b).mul(invL));
+    const bank = smoothstep(0.007, 0.105, grade).toVar(), rural = max(max(leaf, straw), bank);
+    const weight = rural.mul(smoothstep(0.9, 1, img.a)).mul(float(1).sub(white)).mul(rs(2600, 1950, h)).mul(rs(18000, 7500, dist));
+    const bowl = shelter.mul(255).sub(128).div(127);
+    const moisture = clamp(float(wet).sub(n.z.mul(pole).mul(0.42)).add(bowl.mul(0.32)), 0, 1);
+    const canopy = leaf.mul(rs(0.14, 0.045, lum));
+    const soil = vec3(1.13, 1.015, 0.84).sub(vec3(0.16, 0.10, 0.025).mul(moisture));
+    const grass = vec3(1.05, 1.10, 0.87).add(vec3(-0.31, -0.15, 0.13).mul(moisture));
+    const gain = mix(soil, grass, leaf).mul(float(1).sub(bowl.mul(0.24)).sub(bank.mul(0.17).mul(float(1).sub(leaf))));
+    land.assign(mix(land, land.mul(gain).add(vec3(0.004, 0.008, 0.005).mul(canopy)), weight));
+  });
+}
+
 // key: 'sf-terrain-5[o]-w<SF_WATER>' (terrain-material.js customProgramCacheKey)
 registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const nm = convert(m);
@@ -188,6 +208,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     }
     if (alpine) {
       alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img.a, land, lum, white, relief);
+      if (m.userData.atlas) atlasLand(m.userData.atlas, dist, img, land, lum, white);
     } else if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 770), () => {
         // (snowRise)

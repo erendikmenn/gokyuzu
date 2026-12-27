@@ -84,7 +84,12 @@ function perimeter() {
 export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
   const tr = ctx.map?.id === 'tr';
   // ctx.daylight means the cinema/golden grade. The local classic day should also accept the switch by itself.
-  const alpine = q.get('terrainExp') === 'alpine' && !ctx.night && !ctx.nightK
+  const experiment = ctx.night || ctx.nightK ? null : q.get('terrainExp');
+  if (experiment === 'atlas') {
+    const { atlasSeason } = await loadCode(() => import('./terrain-atlas.js'));
+    return atlasSeason(ctx, snowOn);
+  }
+  const alpine = experiment === 'alpine'
     ? (await loadCode(() => import('./terrain-alpine.js'))).alpineMaterial(tr) : null;
   const line = ctx.quality?.deviceClass === 'phone' ? 0 : tr ? SNOW_LINE : 2850;
   const snow = snowOn && ((ctx.daylight && tr) || alpine) ? ctx.air?.snowLine ?? line : 0;
