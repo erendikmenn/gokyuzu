@@ -1,3 +1,4 @@
+import { uploadContext } from '../../core/canvas-upload.js';
 // Metres throughout. Group origin = first recorded end, -Z along the strip.
 // Bake the paint into the pavement so it cannot flicker on short final.
 import * as THREE from 'three';
@@ -6,7 +7,7 @@ function texture(w, h, paint) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  paint(canvas.getContext('2d'));
+  paint(uploadContext(canvas));
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

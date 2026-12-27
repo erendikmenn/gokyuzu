@@ -1,3 +1,4 @@
+import { uploadContext } from '../../core/canvas-upload.js';
 // Dedicated WebGL context, no regional world, cockpit, aircraft registry or asset cache.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -27,7 +28,7 @@ export function sky() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
-  const ctx = c.getContext('2d'), gradient = ctx.createLinearGradient(0, 0, 0, 128);
+  const ctx = uploadContext(c), gradient = ctx.createLinearGradient(0, 0, 0, 128);
   for (const [y, color] of [[0, '#1d5690'], [.39, '#6ba4de'], [.5, '#e2ebf2'], [.54, '#7991a4'], [1, '#24384e']]) {
     gradient.addColorStop(y, color);
   }

@@ -1,3 +1,4 @@
+import { uploadContext } from '../../core/canvas-upload.js';
 // Standalone flat test strip. No game boot, map, network services or registry mutation.
 import { addAirfield } from './airfield.js';
 import * as THREE from 'three';
@@ -53,7 +54,7 @@ addEventListener('resize', resize);
 const sky = document.createElement('canvas');
 sky.width = 256;
 sky.height = 128;
-const skyPen = sky.getContext('2d');
+const skyPen = uploadContext(sky);
 const gradient = skyPen.createLinearGradient(0, 0, 0, 128);
 for (const [at, color] of [[0, '#396cb3'], [.34, '#72ade9'], [.5, '#d2e3f1'], [.52, '#aaa698'], [1, '#60646a']]) {
   gradient.addColorStop(at, color);
@@ -78,7 +79,7 @@ scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x797065, .69));
 const strip = document.createElement('canvas');
 strip.width = 256;
 strip.height = 4096;
-const paint = strip.getContext('2d');
+const paint = uploadContext(strip);
 paint.fillStyle = '#4c4b4b';
 paint.fillRect(0, 0, 256, 4096);
 // Rubber deposits give the final approach a touchdown reference.
