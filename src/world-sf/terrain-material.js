@@ -511,7 +511,8 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
   const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '') + (shared.uDepthB ? 'd' : '');
   const sky = () => (terrainMaterialState.clouds ? 'c' : '');
-  const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region : '');   // (instanced batch / array-layer mesh variants: their own programs)
+  // The node graph also bakes in the alpine region and the mission's snow line.
+  const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region + 'l' + snow : '');
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
