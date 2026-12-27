@@ -239,6 +239,10 @@ if (hasDom && typeof addEventListener === 'function') {
 // loop or a bouncing landing cannot flood the log. Values are short codes and numbers, never anything personal.
 const EVENT_CAP = 40;
 const eventCount = {};
+// A long flight can outlast 40 active minutes. Budget minute samples separately so neither
+// they nor a flurry of rate / service changes can crowd out the terminal flight summaries.
+const LEG_TICK_CAP = 24 * 60;
+const LEG_STAGES = new Set(['start', 'tick', 'end', 'rate', 'save', 'resume', 'service', 'mission', 'arrival', 'seek']);
 // missions hook (CONTRACTS-SF.md §12): a module may add fields to every event of a type, e.g. the landing score
 // (src/ui/landing.js) adds fpm / cl / tdz / st to `land`; fn(data) → { key: value } | null, never throws into the caller
 // owner: one fn per type and owner (a second call replaces it in place, null removes it), so modules add fields side by
@@ -265,8 +269,9 @@ export function trackEvent(type, data = {}) {
   if (!enabled) return;   // (statistics off: not even the extras are computed)
   const t = String(type || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16);
   if (!t) return;
-  eventCount[t] = (eventCount[t] || 0) + 1;
-  if (eventCount[t] > EVENT_CAP) return;
+  const bucket = t === 'leg' && LEG_STAGES.has(data?.st) ? 'leg.' + data.st : t;
+  eventCount[bucket] = (eventCount[bucket] || 0) + 1;
+  if (eventCount[bucket] > (bucket === 'leg.tick' ? LEG_TICK_CAP : EVENT_CAP)) return;
   send(t, withExtras(t, data));
 }
 
