@@ -120,9 +120,27 @@ def pane(part, d, s, y, w, height, n):
         def round_rect(t):
             return t/(abs(t)+.001)**.33
         return [side(d, s+w*k*round_rect(cos(a)), y+height*k*round_rect(sin(a)), lift) for a in angles(n)]
+    # One fan, no flat cap spanning the curved skin. The seal and bevel share
+    # their boundaries with the pane, including on moving passenger doors.
+    rim = curve(1, .014)
     if n > 8:
-        part.patch([curve(1.13, .011), curve(.98, .021)], STEEL, True)
-    part.patch([curve(1, .022), curve(.04, .036)], INK, True, True, reverse=d < 0)
+        bezel = curve(1.09, .019)
+        part.patch([curve(1.17, .008), bezel], STEEL, True, reverse=d < 0)
+        part.patch([bezel, rim], DARK, True, reverse=d < 0)
+    center = len(part.verts)
+    part.verts.extend([side(d, s, y, .018), *rim])
+    part.colors.extend([INK]*(n+1))
+    for i in range(n):
+        face = (center, center+1+i, center+1+(i+1) % n)
+        part.faces.append(face if d < 0 else face[::-1])
+        part.smooth.append(True)
+
+
+def cabin_stations():
+    # Repeat at frame pitch within each cabin, leaving the vestibules clear.
+    for first, count in [(8.27, 16), (20.65, 34), (44.18, 16)]:
+        for i in range(count):
+            yield first+i*.635
 
 
 def livery(m, d, panels):
@@ -219,10 +237,8 @@ def build(m):
             return any(a < z < b and top <= j < bottom for a, b, top, bottom, _, _ in cuts)
 
         m.skin.patch([ring(z) for z in stations], WHITE, reverse=d < 0, omit=opening_at)
-        for i in range(77):
-            s = 7.62+i*.611
-            if all(abs(s-z) > .83 for z, _ in G.passenger):
-                pane(m.skin, d, s, 6.17+.004*(s-7), .163, .229, 8 if m.lod else 20)
+        for s in cabin_stations():
+            pane(m.skin, d, s, 6.18+.004*(s-7), .153, .214, 8 if m.lod else 16)
         livery(m, d, panels[d])
         for z in [26.5, 38.4, 49.4]:
             m.skin.tube(shell(z, d*.04), (d*.11, 8.98, z+.13), .078, GREY, end=.027)
