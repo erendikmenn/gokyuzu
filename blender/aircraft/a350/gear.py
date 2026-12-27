@@ -1,7 +1,8 @@
 """Twin NLG, two four-wheel MLG trucks. Pivot hierarchy is also the animation rig."""
-from math import cos, sin
+from math import cos, sin, sqrt
 from mathutils import Vector as V
-from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, angles
+from mesh import G, SIDES, GREY, SEAM, DARK, STEEL, BLACK, GOLD, angles, steps
+from hull import BELLY, section
 
 RUBBER = '20232a'
 
@@ -92,15 +93,36 @@ def leg(m, key, d, x, h, z):
             truck.tube((x+sign*.29, y+.12, z-.93), (x+sign*.29, y+.12, z+.93), .047, STEEL)
             lower.tube((x+sign*.13, y, z), (x+sign*.06, y+.44, z), .092, GREY)
     if nose:
+        tug = (0, y, z-.4)
+        truck.tube((0, y, z), tug, .059, STEEL)
+        truck.tube((-.11, y, z-.4), (.11, y, z-.4), .045, GOLD)
+        m.part('service_tow', tug, truck)
         m.part('light_taxi', (0, 1.72, z-.24), upper)
     for sign, name in (SIDES if nose else [(d, key[-1])]):
         a, b = (.72, .04) if nose else (3.04, .11)
         s = z-1.72 if nose else z
-        level = 2.58 if nose else 2.13
-        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, (sign*a, level, s))
-        door.box((sign*(a+b)/2, level, s), (a-b, .068, 2.36 if nose else 3.56), GREY)
-        for offset in [-.85, 0, .85]:
-            door.box((sign*(a+b)/2, level+.056, s+offset), (a-b-.08, .066, .075), STEEL)
+        # Conform to the elliptical belly instead of spanning its chord.
+        def surface(u, station, inside=0):
+            if nose:
+                width, centre, depth = section(station)
+            else:
+                first, last = BELLY[3:5]
+                t = (station-first[0])/(last[0]-first[0])
+                width, centre, depth = [v+(w-v)*t for v, w in zip(first[1:], last[1:])]
+            level = centre-depth*sqrt(1-(u/width)**2)
+            return (sign*u, level-.023+inside, station)
+        door = m.part('gear_door_'+('nose_' if nose else 'main_')+name, surface(a, s))
+        length = 1.18 if nose else 1.78
+        zs = steps(s-length, s+length, 6)
+        us = steps(b, a, 12)
+        for lift in [0, .058]:
+            door.patch([[surface(u, station, lift) for u in us] for station in zs], GREY)
+        for t in [-length, length]:
+            door.patch([[surface(u, s+t, lift) for u in us] for lift in [0, .058]], SEAM)
+        for u in [b, a]:
+            door.patch([[surface(u, station, lift) for station in zs] for lift in [0, .058]], SEAM)
+        for t in [-.85, 0, .85]:
+            door.line([surface(u, s+t, .073) for u in us], .036, STEEL)
     if not nose:
         # Outboard strut fairing with tapered corners and inspection strip.
         outline = [(-.53, 3.33), (.56, 3.3), (.67, 3.14), (.52, 2.04),

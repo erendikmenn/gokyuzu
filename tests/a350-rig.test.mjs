@@ -76,7 +76,11 @@ if (existsSync(new URL(model.url))) {
       near(direction.transformDirection(rod.matrixWorld).distanceTo(axis), 0);
     }
   }
-  const door = pos('door_1L'), tip = pos('light_nav_R');
+  const door = pos('door_1L'), tip = pos('light_nav_R'), fuel = pos('service_fuel_L');
+  assert.equal(Object.keys(rig.service).length, 17);
+  assert.equal(rig.service.tow.parent.name, 'truck_nose');
+  rig.update(.1, { onGround: true, steer: .5 });
+  assert.ok(pos('service_tow').x > .1);
   rig.update(4, { gear: 1, onGround: true, doors: { '1L': 1, FWD: 1 } });
   assert.ok(at('door_FWD').rotation.z > 2 && pos('door_1L').z < door.z - 1);
   assert.equal(at('door_AFT').rotation.z, 0);
@@ -84,6 +88,7 @@ if (existsSync(new URL(model.url))) {
   near(pos('door_1L').distanceTo(door), 0);
   near(at('door_FWD').rotation.z, 0);
   assert.ok(pos('light_nav_R').y > tip.y + 1.5);
+  assert.ok(pos('service_fuel_L').y > fuel.y + .1);
   assert.ok(at('ctl_flap_R_1').rotation.x > .4 && at('ctl_slat_L_1').rotation.x < -.2);
   assert.ok(at('ctl_spoiler_L_3').rotation.x < -.4 && at('fan_1').rotation.z !== 0);
   const lamps = at('a350_lamps');

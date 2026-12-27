@@ -86,9 +86,10 @@ function bindDoor(node) {
 export function createRig(scene) {
   const object = new THREE.Group();
   object.add(scene);
-  const nodes = new Map(), moving = new Set(), doors = [];
+  const nodes = new Map(), moving = new Set(), doors = [], service = {};
   scene.traverse((o) => {
     nodes.set(o.name, o);
+    if (o.name.startsWith('service_')) service[o.name.slice(8)] = o;
     if (o.name.startsWith('door_')) doors.push(bindDoor(o));
     if (/^(door_|gear_|truck_|oleo_|torque_|damper_|brace_|wheel_|ctl_|flex_|fan_|reverser_)/.test(o.name)) moving.add(o);
   });
@@ -148,6 +149,6 @@ export function createRig(scene) {
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     for (const door of doors) door(dt, v, parked);
   }
-  return { object, eye, contacts, bounds, screens, update, setView, attachCockpit,
+  return { object, eye, contacts, bounds, service, screens, update, setView, attachCockpit,
     get cockpitReady() { return !!cockpit; } };
 }

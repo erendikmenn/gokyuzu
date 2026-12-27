@@ -63,6 +63,11 @@ def build(m):
                     m.part('light_strobe_'+label, point(WING, d, 31.4, 1)+V((0, 0, .06)), wing)
                 continue
             foil(m, wing, WING, d, a, b, .137, .732, GREY, 15)
+            if k == 1:
+                port = point(WING, d, 13.8, .36, -1)
+                wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)
+                wing.tube(port-V((0, .05, 0)), port-V((0, .072, 0)), .117, GOLD, 18)
+                m.part('service_fuel_'+label, port-V((0, .072, 0)), wing)
             slat = control(m, wing, f'slat_{label}_{k+1}', WING, d, a, b, .137)
             foil(m, slat, WING, d, a+.008, b-.008, 0, .136, 'dce2e8', 11)
             slat.patch([[point(WING, d, x, t, 1.01) for t in [.002, .006, .014, .022]]
