@@ -70,6 +70,17 @@ export const AIRCRAFT_INFO = {
     extra: [['Uzunluk', '19,2 m'], ['Kanat açıklığı', '11,7 m'], ['Mürettebat', '2 kişi']],
     tags: ['Art yakıcı', '2 kişilik'],
   },
+  a350: {
+    short: 'A350-900',
+    blurb: 'Uzun menzilli, geniş gövdeli yolcu uçağı. Türk Hava Yolları boyaması ve altı büyük kokpit ekranı.',
+    specs: [
+      ['Seyir hızı', 'Mach 0,85'],
+      ['Kanat açıklığı', '64,75 m'],
+      ['Motor', '2 × Trent XWB-84 · 2 × 374,5 kN'],
+    ],
+    extra: [['Uzunluk', '66,8 m'], ['Yükseklik', '17,26 m'], ['Azami kalkış ağırlığı', '283 t']],
+    tags: ['Otopilot', 'CONF 1–FULL'],
+  },
   a320neo: {
     short: 'A320neo',
     blurb: 'Yeni nesil motorlu dar gövde yolcu uçağı. Fly-by-wire yan çubuk, sharklet kanat uçları.',
