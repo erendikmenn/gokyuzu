@@ -139,11 +139,12 @@ export async function start() {
       source = next;
       stream = makeStream(source);
       byId('catalog-info').hidden = source === airports;
-      if (runway) runway.hidden = source === airports;
+      if (runway) runway.hidden = source === airports || source.fixesOnly;
       resize();
     }
     flightId = id;
     flight = saved ? saved.flight : createJourney(a, b, surveys[id]?.[1]);
+    if (!flight.guided) progress.value = Math.round(10000 * flight.snapshot().alongM / flight.route.distanceM);
     byId('leg').textContent = label(id, fields);
     byId('start').textContent = saved?.direct ? 'Konum' : a.id || 'Başlangıç';
     byId('end').textContent = b.id || 'Hedef';
@@ -174,6 +175,27 @@ export async function start() {
     if (wide) changeView();
     zoom = 1;
   }
+  // The chart can resume immediately. Only attach optional strips for the same fixes, and
+  // never reset the journey or switch the selected route when the lookup finishes.
+  async function restoreStrips(route) {
+    try {
+      const { searchAirports } = await loadCode(() => import('./catalog.js'));
+      const fields = await Promise.all(route.fields.map(async fix => {
+        const matches = await searchAirports(fix.id);
+        return matches.find(f => f.id === fix.id && f.lat === fix.lat && f.lon === fix.lon);
+      }));
+      if (catalog !== route || !fields.every(Boolean)) return;
+      route.fields = fields;
+      route.fixesOnly = false;
+      byId('catalog-info').textContent = fields.map(f => f.id + ' · ' + f.runways.length + ' pist').join(' → ') +
+        ' — Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.';
+      if (source !== route) return;
+      stream.dispose();
+      stream = makeStream(route);
+      if (runway) runway.hidden = false;
+      resize();
+    } catch { /* The saved fixes still support the whole chart flight. */ }
+  }
   save.onclick = () => {
     releaseControls();
     paused = true;
@@ -186,9 +208,13 @@ export async function start() {
     if (!saved) return saveStatus();
     if (saved.id === 'catalog') {
       // A saved pair is sufficient for the chart, even without the optional local directory.
-      const fields = saved.fields.map(f => ({ ...f, codes: f.id, runways: [] }));
-      selectCatalog({ fields, inCell: id => fields.filter(f => cellAt(f) === id),
-        summary: 'Kayıtlı rota · Pist bilgileri için meydanları yeniden seçin.' });
+      selectCatalog({
+        fields: saved.fields.map(f => ({ ...f, codes: f.id, runways: [] })),
+        fixesOnly: true,
+        inCell(id) { return this.fields.filter(f => cellAt(f) === id); },
+        summary: 'Kayıtlı rota · Harita pist bilgileri olmadan gösteriliyor.',
+      });
+      if (params.get('catalog') === '1') restoreStrips(catalog);
     } else {
       if (!Array.from(routes.options).some(o => o.value === saved.id))
         routes.add(new Option(label(saved.id, saved.fields), saved.id));
