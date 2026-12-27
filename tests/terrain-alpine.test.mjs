@@ -1,4 +1,4 @@
-// ?terrainExp=alpine: the day material, its region and mission line, never a change to geometry or samplers.
+// ?terrainExp=alpine: the day material, its region and mission line, unchanged position and morph.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { terrainSeason } from '../src/world-sf/terrain.js';
@@ -47,9 +47,33 @@ for (const kind of ['mesh', 'layer', 'batch']) for (const far of [false, true]) 
   assert.ok(!f.includes('float bare') && f.includes('float cliff') && f.includes(snowRise.glsl('vSfWorld')));
   assert.ok(!generic.fragmentShader.includes(snowRise.glsl('vSfWorld')));
   assert.ok(f.includes(kind === 'batch' ? 'normalize(sfVertexN)' : 'normalize(vNormal)'));
-  assert.equal(f.includes('SF_R2 * vSfNear / 2048.0'), far);
+  assert.equal(f.includes('SF_R4 * vSfNear / 2048.0'), far);
+  assert.ok(f.includes('dFdx(relief)') && f.includes('normal - mat3(viewMatrix) * sfRelief'));
   assert.ok(f.indexOf('float cliff') < f.indexOf('// water: skipped'));
   assert.equal(build(spring, kind, far).fragmentShader, base.fragmentShader);
+}
+// The strongest possible cold bias must still melt before both height shortcuts. Channel deviations are ±0.5,
+// shelter is signed, and the horizontal part of a unit normal has length at most 1.
+const f = tr.alpine.land;
+const numbers = (re) => { const m = re.exec(f); assert.ok(m, String(re)); return m.slice(1).map(Number); };
+const [east, south, hollow] = numbers(/dot\(up.xz, vec2\(([\d.]+), (-[\d.]+)\)\) \+ hollow \* ([\d.]+)/);
+const [b, g] = numbers(/drift.b \* ([\d.]+) \+ drift.g \* ([\d.]+)/);
+const [cracks, light, gain] = numbers(/cracks \* ([\d.]+) \+ clamp\(l - 0.12, -0.12, ([\d.]+)\) \* ([\d.]+)/);
+const [fade] = numbers(/cover = smoothstep\(-([\d.]+)/);
+const maxRise = Math.hypot(east, south) + hollow + 0.5 * (b + g + cracks) + light * gain + fade;
+assert.ok(east > 0 && south < 0 && hollow > 0, 'east, north and hollows are colder');
+for (const re of [/SF_SNOW - ([\d.]+)/, /above > -([\d.]+)/, /float above = -([\d.]+)/]) assert.ok(numbers(re)[0] >= maxRise);
+
+// No tile input or clock. Re-anchoring a pattern at the next 8 km corner must shift it by whole repeats on both axes.
+const anchored = build(tr, 'batch', true).fragmentShader;
+assert.doesNotMatch(f, /uTime|vSfUv|texture\(/);
+assert.equal(f.match(/textureGrad\(uDetailTex/g).length, 4);
+for (const [name, period, cutoff] of [['SF_R4', 2048, 0], ['SF_R5', 512, 8500], ['SF_R6', 128, 2400], ['', 32, 500]]) {
+  const turn = name ? name + ' * ' : '';
+  assert.ok(anchored.includes(turn + 'vSfNear / ' + period + '.0 + fract(' + turn + 'uSfAnchor / ' + period + '.0)'));
+  const matrix = name ? f.split(name + ' = mat2(')[1].split(')')[0].split(', ').map(Number) : [1, 0, 0, 1];
+  for (const a of matrix) assert.ok(Number.isInteger(8192 * a / period));
+  if (cutoff) assert.ok(f.includes('sfDist < ' + cutoff + '.0') && f.includes(', ' + cutoff + '.0, sfDist)'));
 }
 Object.assign(terrainMaterialState, none);
 console.log('PASS alpine material opt-in, regional snow and mission lines, mesh, layer and batch variants');
