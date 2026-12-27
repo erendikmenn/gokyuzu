@@ -3,7 +3,7 @@ const side = 512;
 const marbleImages = new WeakSet();
 export const isBlueMarble = image => marbleImages.has(image);
 
-async function load(url, page, span, packed, key) {
+async function load(url, page, span, packed, key, coast) {
   const { signal } = page.controller;
   const res = packed
     ? new Response(await packed(key,signal),{headers:{'Content-Type':'image/webp'}})
@@ -15,10 +15,21 @@ async function load(url, page, span, packed, key) {
     image.close();
     return;
   }
-  page.image = image;
+  if (coast) {
+    try {
+      const mask=await coast(key,signal);
+      if (mask && !signal.aborted) {
+        const bitmap=await createImageBitmap(new Blob([mask],{type:'image/png'}),{colorSpaceConversion:'none'});
+        if (!signal.aborted && bitmap.width===bitmap.height && (bitmap.width===1 || bitmap.width===image.width)) page.mask=bitmap;
+        else bitmap.close();
+      }
+    } catch { /* water is supplementary */ }
+  }
+  if (signal.aborted) image.close();
+  else page.image = image;
 }
 
-export function createAtlas(root = document.baseURI, packed = null) {
+export function createAtlas(root = document.baseURI, packed = null, coast=null) {
   const span = packed ? 5 : 15;
   const fallback = packed ? createAtlas(root) : null;
   const base = new URL('./atlas/', root);
@@ -30,6 +41,7 @@ export function createAtlas(root = document.baseURI, packed = null) {
     pages.delete(key);
     page.controller.abort();
     page.image?.close();
+    page.mask?.close();
   }
 
   return async function atlas(tile, signal) {
@@ -43,7 +55,7 @@ export function createAtlas(root = document.baseURI, packed = null) {
       // A 3x3 neighbourhood touches at most four pages, even at the date line.
       if (pages.size === 4) discard(pages.keys().next().value);
       page = { controller:new AbortController(), readers:0 };
-      page.ready = load(new URL(key+'.webp', base), page, span, packed, key).catch(() => null);
+      page.ready = load(new URL(key+'.webp', base), page, span, packed, key, coast).catch(() => null);
     }
     pages.set(key, page);
     if (!page.image) {
@@ -67,6 +79,11 @@ export function createAtlas(root = document.baseURI, packed = null) {
     const ppd = (page.image.width-2)/span, pad = side/ppd;
     ctx.drawImage(page.image, (x%span)*ppd, (y%span)*ppd, ppd+2, ppd+2,
       -pad, -pad, side+2*pad, side+2*pad);
+    if (page.mask) {
+      if (page.mask.width===1) ctx.drawImage(page.mask,0,0,side,side);
+      else ctx.drawImage(page.mask,(x%span)*ppd,(y%span)*ppd,ppd+2,ppd+2,
+        -pad,-pad,side+2*pad,side+2*pad);
+    }
     const image = ctx.canvas.transferToImageBitmap();
     if (packed) marbleImages.add(image);
     return image;

@@ -24,7 +24,8 @@ export async function loadWorldAssets(base, query) {
     return buf.byteLength<=6000000 ? buf : null;
   }
   g.irtifaAtlas=createAtlas(base,reader.has('atlas40/0-0')
-    ? (key,signal)=>reader.bytes('atlas40/'+key,signal) : null);
+    ? (key,signal)=>reader.bytes('atlas40/'+key,signal) : null,
+    (key,signal)=>reader.bytes('water42/'+key,signal));
   g.irtifaHasAsset=reader.has;
   // Only hand-edited blocks need a sidecar. Unedited placements are decoded
   // from the shared source, identically to tools/geo/world/building-layout.mjs.
