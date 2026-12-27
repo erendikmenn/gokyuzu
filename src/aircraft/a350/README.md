@@ -11,6 +11,8 @@ blender -b -t 2 --factory-startup --python-exit-code 1 -P blender/aircraft/a350/
 node tools/assets/a350/check.mjs
 node tests/a350-flight.test.mjs
 node tests/a350-rig.test.mjs
+node tests/a350-deck.test.mjs
+node tests/a350-displays.test.mjs
 node tools/serve.mjs 5832 --loopback
 ```
 
@@ -18,16 +20,29 @@ node tools/serve.mjs 5832 --loopback
 
 - **Kalkış** için C ile takip kamerasına geçin. 0 ile tam gaz verin. Ekrandaki VR hızında S ile burnu kaldırın, yaklaşık 10° konumunda bırakın. Pozitif tırmanışta G ile takımı, hızlanırken V ile flapları toplayın.
 - **Kumandalar** için W/S, A/D ve Q/E tuşlarını kullanın. X/Z gazı değiştirir. F/V flapları indirir ve toplar. K hava frenini, B tekerlek frenlerini çalıştırır. N yerde rölantide ters itkiyi seçer. O otomatik pilotu, L ışıkları değiştirir.
-- **Görünüm** için C kameralar arasında geçer. T kokpit ve takip arasında geçer. Kokpitte C göstergelere yaklaşır. Pilot görüşü 100° ile başlar, tekerlekle 22° değerine kadar daraltılabilir. Fareyle sürükleyerek bakın, tekerlekle yakınlaşın. U dururken kapıları açar. P duraklatır, R başlangıca döner, H bilgi satırlarını gizler.
+- **Görünüm** için C kameralar arasında geçer. T kokpit ve takip arasında geçer. Kokpitte C sırasıyla göstergeleri, orta konsolu ve tavan panelini gösterir. Pilotun dikey görüş açısı 100° ile başlar. Fareyle sürükleyerek bakın, tekerlekle 22° değerine kadar yakınlaşın. U dururken kapıları açar. P duraklatır, R başlangıca döner, H bilgi satırlarını gizler.
 - **Otomatik iniş** düğmesi, TEST 36 eşiğinden 4 km önce 3° yaklaşmada başlatır. Otomatik pilot süzülüşü izler, palyeyi ve pistte yavaşlamayı yönetir. Havada başlat seçeneği temiz konfigürasyonda serbest uçuş içindir.
 
-Sunucu açıkken ayrı terminalde `node tools/assets/a350/smoke.mjs` sistem Chrome'u ile kısa bir kontrol çalıştırır. Sunucuyu Ctrl+C ile kapatın. Rust hedefi kuruluysa aşağıdaki komutlar aynı uçuş senaryolarının WASM karşılaştırmasını ve tarayıcıdaki `&fdm=wasm` seçeneğini etkinleştirir.
+Sunucu açıkken ayrı terminalde `node tools/assets/a350/smoke.mjs` sistem Chrome'u ile kısa bir kontrol çalıştırır. Sunucuyu Ctrl+C ile kapatın. WASM çıktısı paylaşılan bir bağlantıdan geliyorsa ilk satırı atlayın. Yerel bir derleme için Rust hedefinin kurulu olması gerekir. Tarayıcıda `&fdm=wasm` ile deneyin.
 
 ```sh
 cargo build --offline --locked -j 2 --manifest-path rust/Cargo.toml --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math --target-dir .cache/a350-wasm
 GK_FDM_WASM=.cache/a350-wasm/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm node tests/a350-flight.test.mjs
+GK_FDM_WASM=.cache/a350-wasm/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm node tests/a350-displays.test.mjs
 node tools/assets/a350/smoke.mjs --wasm
 ```
+
+## Kokpit
+
+[Pilot koltuğu](http://127.0.0.1:5832/src/aircraft/a350/preview.html?view=cockpit&hud=0&mute=1&telemetry=0) · [Yaklaşma göstergeleri](http://127.0.0.1:5832/src/aircraft/a350/preview.html?final=1&view=instruments&hud=0&mute=1&telemetry=0) · [Orta konsol](http://127.0.0.1:5832/src/aircraft/a350/preview.html?view=pedestal&hud=0&mute=1&telemetry=0) · [Tavan paneli](http://127.0.0.1:5832/src/aircraft/a350/preview.html?view=overhead&hud=0&mute=1&telemetry=0)
+
+[Airbus’ın dokunmatik ekran açıklaması](https://www.airbus.com/sites/g/files/jlcbta136/files/94de923005caadf7827419dddca63e70_EN-Airbus-delivers-first-A350s-with-touchscreens.pdf) altı büyük ekrandan hangilerinin dokunmatik olduğunu ve klavye ile iz topunun yerini tarif ediyor. [João Carlos Medau’nun F-WWYB fotoğrafı](https://commons.wikimedia.org/wiki/File:Airbus_A-350_XWB_F-WWYB_cockpit_view.jpg) ön panelin iki kademeli siperliği, eğimli alt ekran, dar orta dikme, yan kumandalar ve gaz kollarının iki yanındaki klavyeler için görsel referanstır. Fotoğraftaki sol ekran pist krokisini gösteriyor. Buradaki kroki TEST pistine göre çizilir ve uçak simgesi uçuşu izler.
+
+- Beş ekran ön paneldedir. İki pilotun önünde birer geniş ekran vardır. Uçuş göstergesi (PFD) dış tarafta, seyir göstergesi (ND) iç taraftadır. TEST 36 yaklaşmasında mor işaretler pist ekseni ve süzülüş sapmasını gösterir.
+- Üst orta ekran (ECAM) motorları, yakıtı, ikazları ve takım durumunu gösterir. Takım toplandığında kanat kumandalarının konumları görünür. Alt orta ekranda (MFD) uçuş planı ve performans değerleri açılır. Yedek gösterge ve otomatik pilot penceresi altı ekranın dışında kalır.
+- İki dış bilgi ekranında (OIS) veya alt orta ekranda **F-PLN**, **PERF**, **CHARTS** ve **DATA** sekmelerine tıklayın. Seçim yalnızca dokunduğunuz ekranı değiştirir. Sürükleme bakış yönünü değiştirir. Ekranları daha rahat incelemek için P ile duraklatıp H ile bilgi satırlarını kapatabilirsiniz.
+
+Kokpit GLB dosyası ve A350 gösterge kodu ilk iç görünümde yüklenir. Dış görünümde gösterge güncellemeleri durur. Panel ve kumanda yüzeylerindeki gölgeler ile kenar vurguları üretim sırasında köşe renklerine işlenir. Panel yazıları çizgi geometrisidir. Fotoğraf dokusu kullanılmaz.
 
 ## Ölçüler ve hareket
 
@@ -41,4 +56,4 @@ Beş temas sırası burun, sol ön, sol arka, sağ ön, sağ arkadır. Her aks i
 
 ## Kapsam
 
-Kapı ve servis istasyonları, boji aks aralığı, kütle dağılımı, aerodinamik katsayılar, motor eğrileri ve hızlar oyun için yaklaşık değerlerdir. Esneme dört mafsallı görsel bir modeldir. Kapıların arkasında sığ iç yüzeyler bulunur. Kokpit ayrı yüklenir ve oyunun ortak Airbus gösterge sayfalarını kullanır. A350'ye özgü ekran yazılımı, tüm düğmelerin etkileşimi, mürettebat, ayrıntılı gece aydınlatması ve tam kabin henüz yoktur. Uzak model park halinde sabittir. Uçuş doğrulamaları düz, rüzgârsız deneme pistini kapsar.
+Kapı ve servis istasyonları, boji aks aralığı, kütle dağılımı, aerodinamik katsayılar, motor eğrileri ve hızlar oyun için yaklaşık değerlerdir. Esneme dört mafsallı görsel bir modeldir. Kapıların arkasında sığ iç yüzeyler bulunur. Kokpit ölçüleri ve gösterge sayfaları oyun için yorumlanmıştır. Fiziksel klavyeler, telsizler, döner düğmeler ve tavan anahtarları görseldir. Uçuş planı TEST 36 ile sınırlıdır. Mürettebat, ayrıntılı gece aydınlatması ve tam kabin henüz yoktur. Uzak model park halinde sabittir. Uçuş doğrulamaları düz, rüzgârsız deneme pistini kapsar.
