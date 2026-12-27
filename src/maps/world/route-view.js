@@ -21,11 +21,19 @@ export async function routeView(canvas, signal) {
   const supported = device.kind === 'desktop' &&
     ['apple','apple-pro','midrange','discrete'].includes(device.tier);
   let rig, clouds, lost = false, timer, disposed = false, rebuilding = false, recoveries = 0;
+  let landscape = new URLSearchParams(location.search).get('look') !== 'classic';
+  function setLandscape(on) {
+    landscape = on;
+    floor.setLandscape(on);
+    clouds?.setLandscape(on);
+    floor.stats.landscape = on;
+  }
   function setClouds(on) {
     if (lost && !rebuilding) { floor.stats.clouds = on && supported; return; }
     if (on && supported) clouds ??= createRouteClouds(renderer,scene);
     else { clouds?.dispose(); clouds = null; }
     floor.stats.clouds = !!clouds;
+    setLandscape(landscape);
   }
   setClouds(new URLSearchParams(location.search).get('clouds') !== '0');
   // Array slots and the uploaded aerial strips live only on the GPU. After a
@@ -131,9 +139,10 @@ export async function routeView(canvas, signal) {
     camera.position.add(rig.object.position);
     target.add(rig.object.position);
     camera.lookAt(target);
+    camera.updateMatrixWorld();
     floor.update(point,dt);
     clouds?.update(point,dt,camera);
     renderer.render(scene,camera);
   }
-  return { draw, resize, dispose, supported, setClouds, setPerspective, get stats(){return floor.stats;} };
+  return { draw, resize, dispose, supported, setClouds, setLandscape, setPerspective, get stats(){return floor.stats;} };
 }

@@ -111,13 +111,44 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             rgb *= 1.+amount*grain*(1.28-.78*ice);
             rgb = mix(rgb,vec3(.84,.916,.99)*(.93+.19*grain),snow*amount*.61);
           }
+          // Geodetic integer frequencies lock detail at degree and date-line
+          // crossings. Never burn foliage into runways, rooftops, ice or water.
+          float rangeFactor = uLandscape*uRockFade*(1.-near)*(1.-smoothstep(3500.,10200.,dist));
+          vec2 crown = mat2(507.,-232.,191.,639.)*uv;
+          vec2 grout = mat2(82.,105.,-119.,73.)*uv;
+          vec2 cdx = dFdx(crown), cdy = dFdy(crown);
+          vec2 gdx = dFdx(grout), gdy = dFdy(grout);
+          if (rangeFactor>.001) {
+            float forest = smoothstep(.003,.047,rgb.g-max(rgb.r*.87,rgb.b*1.06));
+            float deep = smoothstep(.008,.054,rgb.b-rgb.r*1.55)*(1.-smoothstep(.028,.064,rgb.r));
+            float white = smoothstep(.28,.71,min(rgb.r,min(rgb.g,rgb.b)));
+            float stone = textureGrad(uStone,crown,cdx,cdy).g;
+            float seam = textureGrad(uCliff,grout,gdx,gdy).g;
+            float bark = clamp((stone-.46)*1.9+(seam-.42)*.81,-.61,.55);
+            float canopy = forest*(1.-rock);
+            float dry = (1.-deep)*(1.-white);
+            float sparkle = .94+.21*stone;
+            vec3 land = rgb*(1.+dry*(.21+.69*canopy)*bark);
+            land *= mix(vec3(1.),vec3(.88,1.015,.94),canopy*.91);
+            float ridge = smoothstep(.06,.43,slope+.11*bark);
+            land = mix(land,land*vec3(.68,.71,.77),ridge*white);
+            vec3 water = max(rgb*vec3(.74,.98,1.06),vec3(.004,.045,.089));
+            water *= 1.+(sparkle-1.)*(1.-smoothstep(1800.,4300.,dist));
+            rgb = mix(rgb,mix(land,water,deep),rangeFactor);
+          }
           vec3 bounce = mix(vec3(.37,.48,.64),vec3(.64,.67,.72),smoothstep(-.32,.24,light));
           vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
           rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
         #endif
         vec3 fog = vec3(.60,.735,.84);
         float a = smoothstep(300.,85000.,dist);
-        gl_FragColor = vec4(mix(rgb, fog, a),1.);
+        if (uLandscape>.5) {
+          // Rayleigh-weighted extinction, keeping nearby detail on high ridges.
+          float optical = max(0.,dist-850.)*.000016*exp(-max(0.,vWorld.y)*.00026);
+          vec3 veil = max(vec3(a),1.-exp(-vec3(.69,.91,1.22)*optical));
+          rgb = mix(rgb,vec3(.56,.69,.815),veil);
+        } else rgb = mix(rgb,fog,a);
+        gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>
       }`,
     toneMapped:false,
@@ -146,7 +177,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
-  return { update, stats:stream.stats, dispose(){
+  return { update, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     inset.dispose();
     for (const tile of detail) tile.dispose();
     if (mountain) mountain.dispose();

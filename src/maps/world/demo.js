@@ -92,6 +92,10 @@ export async function start() {
         surface.textContent = active ? 'Haritaya dön' : 'Uydu zemini · Deneysel';
         camera.hidden = !active;
         terrain.setPerspective(camera.value);
+        const look = byId('landscape');
+        look.hidden = !active;
+        look.value = terrain.stats.landscape ? 'nature' : 'classic';
+        look.onchange = () => { terrain.setLandscape(look.value==='nature'); look.blur(); dirty=true; };
         const clouds = byId('clouds');
         clouds.hidden = !active || !terrain.supported;
         clouds.setAttribute('aria-pressed',String(terrain.stats.clouds));

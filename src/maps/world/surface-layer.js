@@ -12,6 +12,7 @@ export const surfaceURL = name => endpoint() + '/surface/' + name;
 export const surfaceShader = geoGLSL + `
 uniform highp sampler2DArray uWorldImages;
 uniform vec3 uWorldCells[27];
+uniform float uLandscape;
 uniform vec4 uWorldAnchor;
 uniform vec4 uWorldAxes;
 vec2 geoAt(vec2 xz) {
@@ -35,7 +36,20 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight) {
     float adj = all(equal(next,other.xy)) ? other.z : 0.;
     weight *= mix(smoothstep(.0,.045,min(near.x,near.y)),1.,adj);
   }
-  return mix(rgb, textureLod(uWorldImages,vec3(f,float(i)),0.).rgb, weight*smoothstep(0.,1.,rec.z));
+  vec3 tc = vec3(f,float(i));
+  vec3 colour = textureLod(uWorldImages,tc,0.).rgb;
+  // A bounded luminance filter keeps coastal water from bleeding onto the land.
+  // Only sample the sharpest resident layer. Never wrap onto an unrelated tile.
+  if (uLandscape>.5 && start==18 && min(near.x,near.y)>.002) {
+    vec3 x = vec3(1./512.,0.,0.);
+    vec3 y = x.yxz;
+    vec3 surround = .25*(textureLod(uWorldImages,tc-x,0.).rgb + textureLod(uWorldImages,tc+x,0.).rgb
+                       + textureLod(uWorldImages,tc-y,0.).rgb + textureLod(uWorldImages,tc+y,0.).rgb);
+    const vec3 weights = vec3(.2126,.7152,.0722);
+    float contrast = dot(colour-surround,weights) / (.047+dot(colour+surround,weights));
+    colour *= 1.+clamp(contrast*1.42,-.24,.33);
+  }
+  return mix(rgb, colour, weight*smoothstep(0.,1.,rec.z));
 }
 vec3 terrainColor(vec3 base, vec2 uv, float distanceM) {
   vec3 c = withLevel(base,uv,0,1.);
@@ -54,6 +68,7 @@ export function createSurfaceLayer(renderer, shared) {
   const cells = Array.from({length:27},()=>new THREE.Vector3(-1,-1,0));
   const anchor = new THREE.Vector4(), axes = new THREE.Vector4();
   const [whole, local, basis, phase] = Array.from({length:4},()=>new THREE.Vector2());
+  shared.uLandscape = { value:1 };
   shared.uGeoWhole = { value:whole };
   shared.uGeoLocal = { value:local };
   shared.uGeoBasis = { value:basis };

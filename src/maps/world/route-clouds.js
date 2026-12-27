@@ -82,7 +82,7 @@ const fragmentShader = /* glsl */`
 uniform highp sampler3D uVolume;
 uniform mat3 uAxes;
 uniform vec3 uOrigin;
-uniform float uFade, uPixel;
+uniform float uFade, uPixel, uLandscape;
 varying vec3 vRay;
 const float base = ${BASE}.0, top = ${TOP}.0;
 const vec3 sun = normalize(vec3(-25., 48., 19.));
@@ -127,9 +127,14 @@ float sunlight(vec3 p, float footprint, out float scatter) {
 }
 void main() {
   vec3 ray = normalize(vRay);
+  bool up = ray.y > .002;
   float down = max(-ray.y, .001);
   float t = max(650., (cameraPosition.y-top)/down);
   float end = min(72000., (cameraPosition.y-base)/down);
+  if (up && uLandscape>.5) {
+    t = max(650.,(base-cameraPosition.y)/ray.y);
+    end = min(62000.,(top-cameraPosition.y)/ray.y);
+  }
   float trans = 1.;
   vec3 light = vec3(0.);
   float forward = pow(.5+.5*dot(ray,sun), 3.);
@@ -158,7 +163,16 @@ void main() {
       vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
       sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
       vec3 colour = sky + lit*vec3(.755,.682,.57) + rim*vec3(.85,.92,1.);
-      colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
+      if (uLandscape>.5) {
+        // Sun-facing edges get a warm highlight. In shadow, attenuate the
+        // second scattering order more slowly through the lower cloud deck.
+        float facing = max(0.,dot(ray,sun));
+        float edge = scatter*(.13+.28*pow(facing,6.));
+        float bounce = .14*sqrt(max(.0,lit))*(1.-lit);
+        vec3 ambient = mix(vec3(.14,.205,.314),vec3(.42,.51,.63),clamp(h,0.,1.));
+        colour = ambient + vec3(1.,.939,.831)*(lit*(.74+edge)+bounce+.14*rim);
+        colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000017));
+      } else colour = mix(vec3(.57,.716,.845), colour, exp(-t*.000021));
       light += trans*a*colour;
       trans *= 1.-a;
     }
@@ -166,7 +180,7 @@ void main() {
   }
   // On the route's sea-level plane estimate the shadow beneath the main updraft.
   // Keep it diffuse: the actual relief isn't available until the scene is drawn.
-  if (trans > .02) {
+  if (trans > .02 && !up) {
     float ground = cameraPosition.y/down;
     vec3 q;
     vec3 p = cameraPosition + ray*ground + sun*((base+650.)/sun.y);
@@ -249,7 +263,7 @@ export function createRouteClouds(renderer, scene) {
   const noise = billows();
   const axes = new THREE.Matrix3(), origin = new THREE.Vector3();
   const uniforms = {
-    uAxes:{ value:axes }, uOrigin:{ value:origin }, uInvProj:{ value:null },
+    uLandscape:{ value:1 }, uAxes:{ value:axes }, uOrigin:{ value:origin }, uInvProj:{ value:null },
     uClearance:{ value:0 }, uPixel:{ value:0 },
     uVolume:{ value:noise.texture }, uFade:{ value:0 },
   };
@@ -266,7 +280,9 @@ export function createRouteClouds(renderer, scene) {
   function update(point, dt, camera) {
     mesh.visible = false;
     if (disposed) return;
-    if (camera.position.y <= BASE) { noise.pause(); return; }
+    // A trail camera can see the underside while flying below the layer.
+    if (camera.position.y <= BASE && (!uniforms.uLandscape.value ||
+        camera.matrixWorld.elements[9] > camera.projectionMatrixInverse.elements[5])) { noise.pause(); return; }
     if (!noise.ready()) return;
     surfaceAxes(point,axes);
     origin.setFromMatrix3Column(axes,1).multiplyScalar(ROUTE_RADIUS_M / PERIOD);
@@ -312,5 +328,5 @@ export function createRouteClouds(renderer, scene) {
       await renderer.compileAsync(mesh,camera,scene);
     }
   }
-  return { update, dispose, warm };
+  return { update, dispose, warm, setLandscape(on){ uniforms.uLandscape.value = Number(on); } };
 }
