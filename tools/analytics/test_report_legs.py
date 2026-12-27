@@ -121,6 +121,17 @@ class LegTests(unittest.TestCase):
             self.assertIn(t['tab'], ('genel', 'saatlik', 'gunluk', 'haftalik', 'toplam'))
         self.assertLess(len(R.dump_payload(mixed).encode()), 2_000_000)
 
+    def test_page_asleep_longer_than_feed_margin(self):
+        # An old page with no traffic in the six-hour margin wakes to end its first leg and start another.
+        lines = [line(0, 'start', -8*3600, m='0.0'), line(1, 'tick', -8*3600+60, real=60, sim=60, m='1.0'),
+                 line(2, 'end', 60, real=90, sim=90, m='481.0', outcome='landed'),
+                 line(3, 'start', 61, leg=2, m='481.0'), line(4, 'tick', 121, leg=2, m='482.0', real=60, sim=60)]
+        first, state = R.feed_snapshot(load(lines), NOW)
+        shorter = load(lines, START - dt.timedelta(hours=6))
+        second, _ = R.feed_snapshot(shorter, NOW, state)
+        self.assertEqual(tables(second)['leg_summary'][0][:4], [2, 2, 150, 150])
+        self.assertEqual(tables(second), tables(first))
+
     def test_bounded_groups_preserve_totals(self):
         n = R.LEG_GROUPS * 3
         lines = [line(i, 'mission', leg=i+1, dst=f'K{i:03}', step=f's{i}', mid=f'm{i}', real=1) for i in range(n)]

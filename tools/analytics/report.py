@@ -1600,7 +1600,8 @@ def flight_legs(pages):
             at, e = events[n]
             leg, st, outcome = e['leg'], e['st'], e.get('outcome')
             if leg not in flights:
-                flights[leg] = {'at': at, 'mp': e['mp'], 'ac': e['ac'], 'real': 0, 'sim': 0, 'km10': 0,
+                flights[leg] = {'at': at, 'prior_page': e.get('prior_page', False), 'mp': e['mp'], 'ac': e['ac'],
+                                'real': 0, 'sim': 0, 'km10': 0,
                                 'events': Counter(), 'rates': Counter(), 'mission': {}, 'service': {},
                                 'completed': False, 'arrived': False}
             f = flights[leg]
@@ -1795,6 +1796,10 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None,
                     if event is not None:
                         page, n = leg_pages[q['s']], event['n']
                         if n not in page or row['at'] < page[n][0]:
+                            # The envelope's m is page age, rounded to 0.1 min. Use it only as a
+                            # window boundary check, never as flight time. Allow for rounding.
+                            window = (row['at'] - since).total_seconds()
+                            event['prior_page'] = (num(q.get('m')) or 0) > (window + 4) / 60 or event['real'] > window + 1
                             page[n] = (row['at'], event)
                 continue
             if legs_only:
@@ -2998,9 +3003,11 @@ def day_records(d, days, skip=frozenset()):
             feat_add(rec(day)['c'].setdefault('feat', {}), f)
     # Group across the whole read window before selecting days, including the look-back margin.
     # A new leg on a page from an earlier day still counts, unlike the page-level 'feat' fields.
-    for f in d.legs:
+    for f in getattr(d, 'legs', ()):
         day = f['at'].astimezone(IST).date()
-        if day in wanted:
+        # After a long suspension even the margin can miss the entire earlier part. Don't
+        # import its cumulative tail again. An explicit new start on that page is independent.
+        if day in wanted and (f['events']['start'] or not f['prior_page']):
             leg_add(rec(day)['c'].setdefault('legs', {}), f)
     for (day, method, uri, status), n in d.api_day.items():
         if day in wanted:
