@@ -5,12 +5,16 @@ import { createWorldAirports, distanceM } from '../src/maps/world-airports/index
 const revision = 'a'.repeat(64), provenance = { source: 'OurAirports' };
 const field = (id, lat, lon, country) => ({ id, lat, lon, country, elevationM: null, runways: [] });
 const files = {
-  'manifest.json': { schema: 1, revision, provenance, tileDegrees: 4, codes: [],
+  'manifest.json': { schema: 1, revision, provenance, tileDegrees: 4, codes: ['A', 'B', 'X'],
     tiles: { 1980: 2, 2069: 1, 2025: 1, 3960: 1 }, countries: { TR: [1980, 2069], XY: [1980, 2025, 3960] } },
-  'tiles/1980.json': [field('B', 0, -179.98, 'TR'), field('C', 0, -179.97, 'XY')],
-  'tiles/2069.json': [field('A', 0, 179.995, 'TR')],
+  'tiles/1980.json': [{ ...field('B', 0, -179.98, 'TR'), name: 'Batı Iğdır' }, field('C', 0, -179.97, 'XY')],
+  'tiles/2069.json': [{ ...field('A', 0, 179.995, 'TR'), icao: 'XXXX', iata: 'ABC', name: 'İstanbul – Gökçen' }],
   'tiles/2025.json': [field('ZERO', 0, 0, 'XY')],
   'tiles/3960.json': [field('NORTH', 89.99, -180, 'XY')],
+  'codes/A.json': [['ABC', 'A', 'TR', 2069, 0], ['A', 'A', 'TR', 2069, 1]],
+  'codes/B.json': [['B', 'B', 'TR', 1980, 1]],
+  'codes/X.json': [['XXXX', 'A', 'TR', 2069, 0]],
+  'names.json': [['Batı Iğdır', 'B', 'TR', 1980], ['İstanbul – Gökçen', 'A', 'TR', 2069], ['Gökçen', 'C', 'XY', 1980]],
 };
 const requests = [];
 function reader() {
@@ -57,4 +61,33 @@ const origin = { lat: 0, lon: 180, radiusKm: 4 };
   await assert.rejects(retry.manifest(), /Invalid/);
   assert.equal((await retry.manifest()).revision, revision);
   console.log('PASS  invalid queries do no I/O and a failed load can be retried');
+}
+{
+  const db = reader();
+  assert.deepEqual(await db.search(null), []);
+  assert.deepEqual(await db.search('  '), []);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(ids(await db.search(' abc ')), ['A']);
+  assert.deepEqual(ids(await db.search('xxxx')), ['A']);
+  assert.equal(await db.get('ABC'), null);
+  assert.equal((await db.get('a')).id, 'A');
+  assert.deepEqual(await db.search('abc', { country: 'xy', by: 'code' }), []);
+  assert.deepEqual(requests, ['manifest.json', 'codes/A.json', 'tiles/2069.json', 'codes/X.json']);
+  assert.deepEqual(ids(await db.search('istanbul gokcen')), ['A']);
+  assert.deepEqual(ids(await db.search('GÖKÇEN')), ['C', 'A']);
+  assert.deepEqual(ids(await db.search('gokcen', { country: 'TR' })), ['A']);
+  assert.deepEqual(ids(await db.search('igdir')), ['B']);
+  assert.deepEqual(ids(await db.search('tanbul')), ['A']);
+  assert.deepEqual(ids(await db.search('gokcen', { by: 'name', limit: 1 })), ['C']);
+  assert.equal(requests.filter(f => f === 'names.json').length, 1);
+  await assert.rejects(db.search('A', { by: 'invalid' }), RangeError);
+  console.log('PASS  exact IATA, ICAO and id, lazy name index, Turkish letters, ranking and country');
+}
+{
+  const db = reader();
+  files['codes/A.json'].unshift(['ABC', 'ABC', 'XY', 1980, 1]);
+  files['tiles/1980.json'][1].id = 'ABC';
+  assert.deepEqual(ids(await db.search('abc')), ['A', 'ABC']);
+  assert.equal((await db.get('ABC')).country, 'XY');
+  console.log('PASS  an unrelated local ident cannot hide an IATA match');
 }
