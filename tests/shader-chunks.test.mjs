@@ -35,7 +35,10 @@ const STR = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\x60((?:[^\x60
 let patched = 0, own = 0;
 const overwritten = new Set();
 // patches on top of the game's own shader patches: file → the files whose injected GLSL it patches
-const LAYERED = { 'src/world-sf/mapexp.js': ['src/world-sf/city_material.js'] };
+const LAYERED = {
+  'src/world-sf/mapexp.js': ['src/world-sf/city_material.js'],
+  'src/world-sf/terrain-material.js': ['src/world-sf/terrain-atlas.js'],
+};
 const codeOf = (f) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 for (const f of files) {
