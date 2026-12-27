@@ -31,7 +31,6 @@ try {
     const end = runwayEnds(world.runways).find((e) => e.name === 'KSFO 28R');
     f.reset({ x: end.x - end.dx * 6000, z: end.z - end.dz * 6000, heading: end.course,
       altitude: end.elevation + 6300 * Math.tan(3 * DEG) }, world);
-    landing.reset();
     const dt = 1 / 60, stick = { pitch: 0, roll: 0, yaw: 0, throttle: f.throttle, brake: 0 };
     for (let i = 0; i < 15000 && !f.crashed && !landing.ending; i++) {
       if (i === 60) f.command('autopilot');
@@ -43,6 +42,19 @@ try {
   });
   const card = page.getByRole('dialog', { name: 'Uçuş tamamlandı' });
   const apron = page.locator('.gk-apron article');
+  const checkControls = async (resets, taxi = false) => {
+    assert.deepEqual(await page.evaluate(() => {
+      const { view, groundOps, scene, landing, paused, navMap, ffc } = __game;
+      const blocked = document.querySelector('.gk-result-open, .gkls-actions, .gkls-card.on, .gkls-card[role="dialog"], .gkh-pause.show');
+      return {
+        resets: view.resets, phase: groundOps.active?.phase, ramp: !!scene.getObjectByName('ground-ops'),
+        result: landing.last, blocked: !!(blocked || landing.ending || landing.awaitingResult || paused || navMap.isOpen ||
+          ffc.panel.isOpen || ffc.panel.root.hidden || document.activeElement.closest('.gkls, .gk-apron')),
+        running: !view.crashed && !view.ditched && view.engines.every((e) => !e.out),
+      };
+    }), { resets, phase: taxi ? 'taxi' : undefined, ramp: taxi, result: null, blocked: false, running: true });
+    assert.equal(await apron.isVisible(), taxi);
+  };
   const resets = await land();
   // The shortcut must not reserve a stand behind the result and steal the button's request.
   await page.keyboard.press('F8');
@@ -51,18 +63,71 @@ try {
   await card.getByRole('button', { name: 'Kapıya ilerle' }).click({ timeout: 4000 });
   await apron.waitFor({ timeout: 4000 });
   assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
-  assert.match(await apron.innerText(), /KSFO · (KAPI|PARK) /);
-  assert.deepEqual(await page.evaluate(() => {
-    const { view, landing, groundOps, paused } = __game;
-    return [view.resets, groundOps.active?.phase, landing.ending, landing.rolling, !!paused,
-      !!document.querySelector('.gk-result-open, .gkls-actions, .gkls-card.on, .gkls-card[role="dialog"]')];
-  }), [resets, 'taxi', false, false, false, false]);
+  assert.match(await apron.innerText(), /KSFO · KAPI B7/);
+  await checkControls(resets, true);
+
+  // Steer at ~10 kt via the 19R crossing and south apron to B7 in this traffic-free fixture.
+  // Run the same control → host → view cycle as ground-chrome between clicks. Never reset at the stand.
+  const advance = (phase) => page.evaluate((phase) => {
+    const { view: f, simHost, groundOps: ops, input, landing } = __game;
+    const path = [[39, -201], [-386, 621], [-495, 554], [-570, 548], [-606, 623]];
+    for (let i = 0; i < (phase === 'taxi' ? 4000 : 350) && ops.active && !f.crashed; i++) {
+      const t = ops.active;
+      if (t.phase === phase && (phase !== 'taxi' || t.guide.ready)) return;
+      let stick = input.state;
+      if (t.phase === 'taxi') {
+        const [x, z] = path[0] || [t.stop.x, t.stop.z];
+        const dx = x - f.position.x, dz = z - f.position.z;
+        if (Math.hypot(dx, dz) < 21) path.shift();
+        const turn = Math.atan2(dx, -dz) * 180 / Math.PI - f.heading;
+        const yaw = Math.max(-1, Math.min(1, (turn - 360 * Math.round(turn / 360)) / 22));
+        stick = { ...stick, yaw, throttle: f.groundSpeed < 5 ? 0.2 : 0, brake: Math.max(0, (f.groundSpeed - 5.5) * 0.2) };
+      }
+      const out = ops.control(stick, 0.1);
+      simHost.step(0.1, out); simHost.frame(); input.setThrottle(out.throttle); landing.update(0.1, f);
+    }
+    throw Error(JSON.stringify([phase, f.crashReason, ops.active?.guide, document.querySelector('.gk-apron').innerText]));
+  }, phase);
+  const next = (name) => apron.getByRole('button', { name }).click({ timeout: 4000 });
+  const load = () => page.evaluate(() => {
+    const f = __game.view;
+    return { parked: f.parkingBrake, fuel: f.fuel, zfw: f.mass - f.fuel };
+  });
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => __game.view.throttle > 0.1, null, { timeout: 4000 });
+  await advance('taxi');
+  await next('Park frenini çek');
+  await next('Motorları durdur');
+  await advance('connect');
+  await next(/bagaj aracı çağır/);
+  await advance('unload');
+  const parked = await load();
+  assert.ok(parked.parked);
+  await next('Bagajı indir');
+  await advance('empty');
+  assert.equal((await load()).zfw, parked.zfw - 1200);
+  await next(/Yakıt al ·/);
+  await advance('load');
+  await next('Bagajı yükle');
+  await advance('loaded');
+  const ready = await load();
+  assert.ok(ready.fuel > parked.fuel && ready.zfw === parked.zfw);
+  await next('Araçları gönder');
+  await advance('push');
+  await next('Freni bırak ve geri it');
+  await advance('start');
+  await next('Motorları çalıştır');
+  await next('KOAK 12 rotasını kur');
+  assert.ok(await page.evaluate(() => __game.navRoute.hasActive && __game.navRoute.approach?.name === 'KOAK 12' && __game.view.parkingBrake));
+  await checkControls(resets);
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => !__game.view.parkingBrake && __game.view.groundSpeed > 0.45, null, { timeout: 8000 });
+  // Reopen services before R to catch a stuck reservation or input owner.
+  await page.keyboard.press('F8');
+  await checkControls(resets, true);
   await page.keyboard.press('r');
-  assert.deepEqual(await page.evaluate(() => {
-    const { view, landing, groundOps, scene, paused } = __game;
-    return [view.resets, view.crashed, !!paused, landing.last, !!groundOps.active, !!scene.getObjectByName('ground-ops')];
-  }), [resets + 1, false, false, null, false, false]);
-  assert.ok(await apron.isHidden());
+  await checkControls(resets + 1);
+  assert.ok(await page.evaluate(() => __game.view.parkingBrake && !__game.input.state.throttle && !__game.crashTimer));
   assert.deepEqual(errors, []);
-  console.log('PASS', fdm, 'A320 KSFO 28R → Kapıya ilerle → taxi → reset');
+  console.log('PASS', fdm, 'A320 KSFO 28R → Kapıya ilerle → B7 → services → pushback → KOAK 12 → taxi → reset');
 } finally { await browser.close(); }
