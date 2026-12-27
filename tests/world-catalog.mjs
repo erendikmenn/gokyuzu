@@ -129,9 +129,13 @@ try {
   await open();
   assert.equal(await page.inputValue('#arrival'), 'YSSY');
   await page.route('**/codes/E.json', r => r.fulfill({ status: 503, body: '' }), { times: 1 });
-  await query('departure', 'EGLL');
+  await page.fill('#departure', 'EGLL');
+  await page.locator('form:has(#departure)').getByRole('button', { name: 'Ara' }).click();
   await wait('picker', 'Yerel katalog okunamadı');
   assert.ok(await page.isDisabled('.fly'));
+  // Disabling the clicked submit button may move focus outside the text input.
+  await page.keyboard.press('v');
+  await page.keyboard.press('Space');
   await stillOnRoute();
   await page.getByRole('button', { name: 'Tekrar dene' }).click();
   await page.locator('.results button').filter({ hasText: 'EGLL' }).click();
