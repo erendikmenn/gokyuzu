@@ -4,7 +4,22 @@ import { siteAt } from '../../world-sf/lagoon.js';
 import { createUtm } from '../utm.js';
 import { metres } from './precision.js';
 
+// Four-kilometre north-up RGBA overlays. z is a stable lookup index,
+// separate from UTM coordinates used by the two coastal surveys.
+export const cities = [
+  { id:'city-ist', lat:41.016, lon:28.972 },
+  { id:'city-ank', lat:39.925, lon:32.849 },
+  { id:'city-izm', lat:38.430, lon:27.143 },
+  { id:'city-antalya', lat:36.88657, lon:30.70302 },
+].map((site,z)=>({...site,x:-4,z}));
+export function cityBasis(index, origin, result) {
+  const site = cities[index];
+  const scale = 111319.49/4000;
+  result.set(site.lon+180-Math.floor(origin.lon+180),90-site.lat-Math.floor(90-origin.lat),
+    Math.cos(site.lat*Math.PI/180)*scale,scale);
+}
 const photos = [
+  ...cities,
   { id:'aletsch', lat:46.538, lon:8.126, x:-3, z:0 },
   { id:'ksfo', lat:37.619, lon:-122.375, x:-1, z:0 },
   { id:'lszh', lat:47.458, lon:8.549, x:-2, z:0 },

@@ -1,12 +1,13 @@
 // Visual layer under the route and exercise runway. No terrain or collision inputs to the FDM.
 import { createLagoon } from '../../world-sf/lagoon.js';
-import { surveyAt } from './surveys.js';
+import { surveyAt, cityBasis } from './surveys.js';
 import { relief, reliefVertex } from './relief.js';
 import * as THREE from 'three';
 import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.js';
 
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
+  uniforms.uCityBasis = { value:new THREE.Vector4() };
   const inset = createLagoon(uniforms,globalThis.irtifaInset,renderer,surveyAt);
   const earth = new THREE.TextureLoader().load(globalThis.irtifaEarth || surfaceURL('earth.webp'));
   earth.colorSpace = THREE.SRGBColorSpace;
@@ -47,9 +48,11 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       #endif
       uniform sampler2D uLagoon;
       uniform vec2 uLagoonOrigin;
+      uniform vec4 uCityBasis;
       uniform float uLagoonBlend;
       // Local affine bases are the geodetic corners of the two original 4096 m surveys.
       vec2 surveyUV(vec2 ll) {
+        if (uLagoonOrigin.x == -4.) return (ll-uCityBasis.xy)*uCityBasis.zw+.5;
         if (uLagoonOrigin.x == -3.) return (ll-vec2(.099927474,.444008240))/vec2(.052145052,.035983576);
         if (uLagoonOrigin.x == -1.) return (ll-vec2(.602346076,.362980269))/vec2(.045307848,.036039517);
         if (uLagoonOrigin.x == -2.) return (ll-vec2(.522476081,.524011144))/vec2(.053047838,.035977768);
@@ -76,7 +79,12 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
         if (near > .001) {
           // Preserve water colour. The inset itself has no bathymetry.
           float land = uLagoonOrigin.x < 0. ? 1. : 1.-smoothstep(.015,.059,rgb.b-rgb.r*1.3);
-          vec3 air = textureGrad(uLagoon,site,dx,dy).rgb;
+          vec4 overlay = textureGrad(uLagoon,site,dx,dy);
+          vec3 air = overlay.rgb;
+          if (uLagoonOrigin.x == -4.) {
+            // The tile can have transparent water and holes. Preserve the satellite below.
+            near *= overlay.a;
+          }
           if (uLagoonOrigin.x == -1.) air = max(vec3(0.),air*vec3(1.12,1.08,1.02)-vec3(.085,.098,.115));
           rgb = mix(rgb,air,near*land);
         }
@@ -124,6 +132,8 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   scene.add(mesh);
   function update(point,dt) {
     inset.update(point,dt);
+    const site = uniforms.uLagoonOrigin.value;
+    if (site.x === -4) cityBasis(site.y,origin || point,uniforms.uCityBasis.value);
     stream.stats.survey = inset.loaded;
     stream.update(point, dt, 0, 0, null, origin || point);
     if (mountain) {

@@ -12,6 +12,12 @@ import { openRouteSave } from './route-save.js';
 const byId = id => document.getElementById(id);
 const RANGE = [3000, 10000, 30000, 50000];
 const CROSSINGS = {
+  istanbul:[{lat:41.006,lon:28.956},{lat:41.026,lon:28.988}],
+  ankara:[{lat:39.914,lon:32.836},{lat:39.936,lon:32.862}],
+  izmir:[{lat:38.419,lon:27.127},{lat:38.441,lon:27.159}],
+  antalya:[{lat:36.87557,lon:30.68702},{lat:36.89757,lon:30.71902}],
+  cappadocia:[{lat:38.621,lon:34.793},{lat:38.682,lon:34.892}],
+  erciyes:[{lat:38.495,lon:35.398},{lat:38.565,lon:35.503}],
   date: [{ lat: 10, lon: 179 }, { lat: 10, lon: -179 }],
   lagoon: [{ lat: 36.53, lon: 29.105 }, { lat: 36.68, lon: 29.12 }],
   bay: [{ lat:37.606, lon:-122.371 }, { lat:37.69, lon:-122.401 }],
@@ -21,6 +27,12 @@ const CROSSINGS = {
   pole: [{ lat: 89, lon: 30 }, { lat: 89, lon: -150 }],
 };
 const surveys = {
+  istanbul:['İstanbul · Tarihî Yarımada',1100],
+  ankara:['Ankara · Kızılay',1770],
+  izmir:['İzmir · Kordon',1060],
+  antalya:['Antalya · Kaleiçi',1080],
+  cappadocia:['Kapadokya · Göreme',2200],
+  erciyes:['Kayseri · Erciyes',4650],
   lagoon:['Ölüdeniz → Fethiye',1250],
   bay:['San Francisco · Körfez',1200],
   zurich:['Zürih · Kloten',1650],
@@ -493,7 +505,7 @@ export async function start() {
       report();
       if (active) {
         const s = terrain.stats;
-        byId('source').textContent = (s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
+        byId('source').textContent = (s.survey?.startsWith('city-') ? 'Kent dokusu · yol ve çatılar' : s.survey === 'ksfo' ? 'Hava fotoğrafı · NAIP' : s.survey === 'lszh' || s.survey === 'aletsch' ? 'Hava fotoğrafı · SWISSIMAGE' : s.loaded ? (s.loaded === 20 ? 'Yakın uydu' : s.loaded === 4 ? 'Bölgesel uydu' : 'Geniş uydu') :
           s.pending ? 'Ayrıntılar yükleniyor…' : 'Genel harita') + ' · ' + s.crossings + ' geçiş';
         if (s.recovering) byId('source').textContent = 'Görüntü yeniden hazırlanıyor…';
         else if (!s.survey && !s.loaded && s.skipped && !s.pending)
