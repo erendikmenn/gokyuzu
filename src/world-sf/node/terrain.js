@@ -87,7 +87,7 @@ function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, reli
           If(dist.lessThan(500), () => { chip.assign(band(p.div(32).add(joint.bg.mul(0.08)), gx.div(32), gy.div(32)).g.mul(rs(500, 100, dist))); });
         });
       });
-      const hollow = shelter.mul(255).sub(128).div(127), exposure = dot(up.xz, vec2(85, -165)).add(hollow.mul(74));
+      const hollow = shelter.mul(255).sub(128).div(127), exposure = dot(up.xz, vec2(85, -165 * (m.userData.atlas?.pole ?? 1))).add(hollow.mul(74));
       const scatter = drift.b.mul(350).add(drift.g.mul(150)).mul(mix(0.38, 1, smoothstep(0.005, 0.07, slope)));
       const cracks = bed.g.mul(0.62).add(joint.b.mul(0.38)).toVar();
       const cold = above.add(exposure).add(scatter).add(cracks.mul(90)).add(clamp(lum.sub(0.12), -0.12, 0.10).mul(650)).sub(green.mul(120));
@@ -116,17 +116,17 @@ function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, reli
 }
 
 // terrain-atlas.js lowland. Use the raw orthophoto for cover, before the day grade and detail.
-function atlasLand({ pole, wet, cap }, water, dist, img, land, lum, white,
+function atlasLand({ pole, wet, cap, top }, water, dist, img, land, lum, white,
   { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up }, { m, uv, texels, size }) {
   const h = positionWorld.y;
-  If(img.a.greaterThan(0.9).and(dist.lessThan(18000)).and(h.lessThan(2600)), () => {
+  If(img.a.greaterThan(0.9).and(dist.lessThan(18000)).and(h.lessThan(top)), () => {
     up.assign(normalize(normalWorldGeometry));
     const grade = float(1).sub(up.y);
     const invL = float(1).div(max(0.025, lum));
     const leaf = smoothstep(0.12, 0.56, img.g.mul(2).sub(img.r).sub(img.b).mul(invL)).toVar();
     const straw = smoothstep(0.12, 0.53, img.r.sub(img.b).mul(invL));
     const bank = smoothstep(0.007, 0.105, grade).toVar(), rural = max(max(leaf, straw), bank);
-    const weight = rural.mul(smoothstep(0.9, 1, img.a)).mul(float(1).sub(white)).mul(rs(2600, 1950, h)).mul(rs(18000, 7500, dist)).toVar();
+    const weight = rural.mul(smoothstep(0.9, 1, img.a)).mul(float(1).sub(white)).mul(rs(top, top - 650, h)).mul(rs(18000, 7500, dist)).toVar();
     const bowl = shelter.mul(255).sub(128).div(127);
     const moisture = clamp(float(wet).sub(up.z.mul(pole).mul(0.42)).add(bowl.mul(0.32)), 0, 1);
     const canopy = leaf.mul(rs(0.14, 0.045, lum));

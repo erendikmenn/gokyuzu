@@ -28,7 +28,7 @@ function patch(sh, batch) {
 if (dot(sfRelief, sfRelief) > 0.0) normal = normalize(normal - mat3(viewMatrix) * sfRelief);`);
 }
 
-export function alpineMaterial(tr, lowland = '') {
+export function alpineMaterial(tr, lowland = '', pole = 1) {
   return { region: tr ? 1 : 2, patch, writeShelter, land: /* glsl */`
   // All derivatives outside the land / distance branches. Texture coordinates use metres, never tile UVs.
   float hx = dFdx(vSfWorld.y), hy = dFdy(vSfWorld.y);
@@ -88,7 +88,7 @@ export function alpineMaterial(tr, lowland = '') {
       }
 #endif
       float hollow = (shelter * 255.0 - 128.0) / 127.0;
-      float exposure = dot(up.xz, vec2(85.0, -165.0)) + hollow * 74.0;
+      float exposure = dot(up.xz, vec2(85.0, ${(-165 * pole).toFixed(1)})) + hollow * 74.0;
       float scatter = (drift.b * 350.0 + drift.g * 150.0) * mix(0.38, 1.0, smoothstep(0.005, 0.07, slope));
       float cracks = bed.g * 0.62 + joint.b * 0.38;
       float cold = above + exposure + scatter + cracks * 90.0 + clamp(l - 0.12, -0.12, 0.10) * 650.0 - green * 120.0;

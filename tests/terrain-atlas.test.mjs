@@ -1,12 +1,13 @@
 // Atlas has its own day programs, but uses the same geometry, sampler set and seasonal switches as alpine.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { findPort } from '../src/core/node-ports.js';
 import '../src/world-sf/node/terrain.js';
-import { atlasRegion } from '../src/world-sf/terrain-atlas.js';
+import { atlasRegion } from '../src/world-sf/terrain-climate.js';
 import { terrainSeason } from '../src/world-sf/terrain.js';
-import { createTerrainMaterial, createTerrainShared, terrainMaterialState, setTerrainWaterQuality, applyWaterDefine } from '../src/world-sf/terrain-material.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState, setTerrainWaterQuality, applyWaterDefine, snowRise } from '../src/world-sf/terrain-material.js';
 
 const season = (extra = {}, exp = 'atlas', snow = true) => terrainSeason({ map: { id: 'tr' }, ...extra },
   new URLSearchParams({ terrainExp: exp }), snow);
@@ -20,13 +21,27 @@ assert.equal((await season({ quality: { deviceClass: 'phone' } })).snow, 0);
 assert.equal((await season({ air: { snowLine: 700 } })).snow, 700);
 assert.equal((await season({ air: { snowLine: 700 } }, 'atlas', false)).snow, 0);
 assert.equal((await season({ air: { snowLine: 0 } })).snow, 0);
-assert.equal((await season({ map: { id: 'world' } })).snow, 0);
+const world = await season({ map: { id: 'world' }, region: { origin: { lat: -15 } } });
+assert.equal(world.snow, 0);
+assert.equal(world.alpine.atlas.pole, -0.5);
+assert.equal(world.alpine.atlas.top, 9000);
 assert.equal((await season({ map: { id: 'sf' } }, 'alpine')).snow, 2850);
 assert.deepEqual(atlasRegion({ latitude: -45, humidity: -1, snowLine: -100 }), { pole: -1, wet: 0, line: 0 });
 assert.deepEqual(atlasRegion({ latitude: NaN, humidity: Infinity, snowLine: NaN }), { pole: 0, wet: 0.5, line: 0 });
 const regional = (latitude, humidity) => season({ map: { id: 'region', terrainClimate: { latitude, humidity, snowLine: 3900 } } });
 const south = await regional(-35, 0.2), north = await regional(35, 0.2), wet = await regional(35, 0.9);
 assert.equal(south.snow, 3900);
+assert.match(south.alpine.land, /dot\(up.xz, vec2\(85.0, 165.0\)\)/);
+assert.match(north.alpine.land, /dot\(up.xz, vec2\(85.0, -165.0\)\)/);
+assert.equal(north.alpine.atlas.top, 4370);
+
+// In normal spring weather all runway ends are below the early snow rejection.
+const { airports } = JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url)));
+const margin = Number(/above > -([\d.]+)/.exec(tr.alpine.land)[1]);
+for (const field of airports) for (const r of field.runways) for (const e of r.ends) {
+  const line = tr.snow + snowRise.at(e.x, e.z);
+  assert.ok((e.endElevation ?? e.elevation ?? field.elevation) < line - margin, field.icao + ' ' + e.ident);
+}
 
 const tex = new THREE.Texture();
 function build(state, kind, far) {
