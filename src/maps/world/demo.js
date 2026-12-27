@@ -106,12 +106,14 @@ export async function start() {
   const params = new URLSearchParams(location.search), preset = params.get('route');
   const enabled = params.get('widebody')==='1' && params.get('catalog')==='1' &&
     params.get('runway')==='1' && ['1','local'].includes(params.get('worldSurface'));
-  const directory = enabled && await loadCode(()=>import('./catalog.js'));
-  if (enabled) {
+  const linked = params.get('catalog') === '1' && (params.has('from') || params.has('to'));
+  const directory = (enabled || linked) && await loadCode(()=>import('./catalog.js'));
+  if (directory) {
     const {regionalWidths}=await loadCode(()=>import('./widths.js'));
     try { directory.configureWidths(regionalWidths((await read('tr/airfields.json')).airfields)); }
     catch { /* still usable with the global measurements */ }
   }
+  const entry = linked && await directory.routeEntry(params);
   const lookup = async id => (await directory.searchAirports(id)).find(f=>f.id===id);
   const airports = await createAirportSource(read,enabled ? lookup : undefined);
   const makeStream = source => createCellStream(async id => chartCell(id, await source.inCell(id)));
@@ -469,11 +471,11 @@ export async function start() {
     serviceButtons();
     byId('leg-result').hidden = true;
     byId('catalog').textContent='Meydan seç';
+    byId('catalog-info').hidden = next === airports;
     if (next !== source) {
       stream.dispose();
       source = next;
       stream = makeStream(source);
-      byId('catalog-info').hidden = source === airports;
       if (runway && !experiment) runway.hidden = source === airports || source.fixesOnly;
       resize();
     }
@@ -509,12 +511,16 @@ export async function start() {
     store.leave();
     reset();
   }
+  function catalogSummary(fields) {
+    return fields.map(f => f.id + ' · ' + f.runways.length + ' pist').join(' → ') +
+      (enabled ? ' · Uygun pistlerde A350 ile tam uçuş.' : ' — Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.');
+  }
   function selectCatalog(route) {
     catalog = route;
     catalogOption.textContent = label('catalog', route.fields);
     if (!catalogOption.parentNode) routes.add(catalogOption);
     routes.value = catalogOption.value;
-    byId('catalog-info').textContent = route.summary;
+    byId('catalog-info').textContent = route.summary || catalogSummary(route.fields);
     if (wide) changeView();
     zoom = 1;
   }
@@ -530,8 +536,7 @@ export async function start() {
       if (catalog !== route || !fields.every(Boolean)) return;
       route.fields = fields;
       route.fixesOnly = false;
-      byId('catalog-info').textContent = fields.map(f => f.id + ' · ' + f.runways.length + ' pist').join(' → ') +
-        (enabled ? ' · Uygun pistlerde A350 ile tam uçuş.' : ' — Yalnızca harita rotası. İniş simüle edilmez, pist uygunluğu doğrulanmaz.');
+      byId('catalog-info').textContent = catalogSummary(fields);
       if (source !== route) return;
       stream.dispose();
       stream = makeStream(route);
@@ -876,7 +881,18 @@ export async function start() {
   // without firing window.resize. Keep a 1:1 aspect on mobile and desktop.
   if (enabled && globalThis.ResizeObserver) new ResizeObserver(resize).observe(chartCanvas.parentElement);
   document.querySelector('main').hidden = false;
+  if (entry?.route) selectCatalog(entry.route);
   reset();
+  // A link previews the pair (or the fallback preset) without claiming either save slot.
+  if (linked) {
+    paused = true;
+    rate.value = '1';
+    if (entry.error) {
+      const info = byId('catalog-info');
+      info.textContent = entry.error;
+      info.hidden = false;
+    }
+  }
   resize();
   if (experiment && params.get('view') === 'terrain') surface.click();
   requestAnimationFrame(frame);
