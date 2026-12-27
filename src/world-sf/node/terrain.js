@@ -60,7 +60,7 @@ function snowRise(world) {
 
 // ?terrainExp=alpine (terrain-alpine.js). The node path always draws tile meshes. Shelter, like sun visibility,
 // is a normalized byte per vertex. The texture and all gradients are shared by the inclined projections.
-function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, relief) {
+function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, relief, photo) {
   const world = positionWorld, h = world.y, alpha = img.a;
   const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), hx = dFdx(h).toVar(), hy = dFdy(h).toVar();
   const bump = float(0).toVar(), strength = float(0).toVar(), up = vec3(0, 1, 0).toVar();
@@ -105,7 +105,7 @@ function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, reli
     });
   });
   if (m.userData.atlas) atlasLand(m.userData.atlas, water, dist, img, land, lum, white,
-    { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up });
+    { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up }, photo);
   const dh = vec2(dFdx(bump), dFdy(bump)).toVar();
   If(strength.greaterThan(0), () => {
     const dx = vec3(gx.x, hx, gx.y), dy = vec3(gy.x, hy, gy.y);
@@ -117,7 +117,7 @@ function alpineLand(m, region, water, snow, p, dist, img, land, lum, white, reli
 
 // terrain-atlas.js lowland. Use the raw orthophoto for cover, before the day grade and detail.
 function atlasLand({ pole, wet, cap }, water, dist, img, land, lum, white,
-  { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up }) {
+  { p, gx, gy, hx, hy, band, rotate, shelter, bump, strength, up }, { m, uv, texels, size }) {
   const h = positionWorld.y;
   If(img.a.greaterThan(0.9).and(dist.lessThan(18000)).and(h.lessThan(2600)), () => {
     up.assign(normalize(normalWorldGeometry));
@@ -140,7 +140,16 @@ function atlasLand({ pole, wet, cap }, water, dist, img, land, lum, white,
       If(weight.greaterThan(0).and(dist.lessThan(9600)).and(span.lessThan(28)), () => {
         const reach = rs(9600, 4000, dist).mul(rs(28, 9, span)).toVar();
         const broad = band(broadUV(p), broadUV(gx), broadUV(gy)).toVar();
-        const tuft = vec3(0).toVar(), grain = float(0).toVar();
+        const tuft = vec3(0).toVar(), grain = float(0).toVar(), contrast = float(0).toVar();
+        if (cap >= 2) If(texels.lessThan(3).and(size.greaterThan(1)), () => {
+          const edge = min(uv, float(1).sub(uv)).mul(512);
+          const mip = objTex(m, 'uImg', uv);
+          mip.levelNode = float(2);
+          const avg = mip.toVar(), y = vec3(0.2126, 0.7152, 0.0722);
+          const delta = dot(img.rgb.sub(avg.rgb), y).div(max(0.055, dot(img.rgb.add(avg.rgb), y)));
+          contrast.assign(clamp(delta, -0.28, 0.28).mul(smoothstep(0.95, 1, avg.a)).mul(smoothstep(2, 5, min(edge.x, edge.y)))
+            .mul(rs(3, 0.8, texels)).mul(smoothstep(1, 4, size)));
+        });
         if (cap >= 2) If(dist.lessThan(3200).and(span.lessThan(7)), () => {
           const dip = vec2(0.19, 1.67).div(256), uv = tuftUV(p).add(dip.mul(h)).add(broad.bg.mul(vec2(0.095, 0.026)));
           tuft.assign(band(uv, tuftUV(gx).add(dip.mul(hx)), tuftUV(gy).add(dip.mul(hy))).mul(rs(3200, 1150, dist)).mul(rs(7, 2.5, span)));
@@ -158,7 +167,7 @@ function atlasLand({ pole, wet, cap }, water, dist, img, land, lum, white,
         const coverColour = mix(field, crown.mul(0.68).add(tuft.r.mul(0.52)).add(broad.b.mul(0.26)).add(grain.mul(0.6)), canopy);
         const colour = mix(coverColour, abs(seam).mul(0.77).sub(0.14).sub(cleft.mul(0.42)).add(broad.r.mul(0.57)).add(tuft.r.mul(0.64)).add(grain), stone);
         const tint = vec3(0.24, 0, -0.27).mul(broad.b).add(vec3(-0.12, -0.055, 0.16).mul(stone));
-        albedo.mulAssign(clamp(tint.add(colour).mul(reach).add(1), 0.42, 1.65));
+        albedo.mulAssign(clamp(tint.add(colour).mul(float(1).sub(abs(contrast).mul(2))).add(contrast).mul(reach).add(1), 0.42, 1.65));
         const mound = mix(broad.g.mul(0.67).add(tuft.g.mul(0.24)), crown.mul(0.68).add(tuft.g.mul(0.23)), canopy);
         const surface = mix(mound, broad.g.mul(1.8).add(abs(seam).mul(0.94)).sub(cleft.mul(0.23)).add(tuft.r.mul(0.13)), stone);
         const amount = reach.mul(weight).mul(rs(0.6, 0, strength)).toVar();
@@ -244,7 +253,8 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
       });
     }
     if (alpine) {
-      alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img, land, lum, white, relief);
+      const photo = m.userData.atlas ? { m, uv: vSfUv, size: uTile.y, texels: texels.toVar() } : null;
+      alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img, land, lum, white, relief, photo);
     } else if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 770), () => {
         // (snowRise)

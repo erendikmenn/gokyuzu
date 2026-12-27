@@ -57,7 +57,18 @@ function lowland(pole, wet) {
       vec3 broad = textureGrad(uDetailTex, SF_R7 * vSfWorld.xz / 1024.0, SF_R7 * sfGx / 1024.0, SF_R7 * sfGy / 1024.0).rgb - 0.5;
       vec3 tuft = vec3(0.0);
       float grain = 0.0;
+      float contrast = 0.0;
 #if SF_ATLAS >= 2
+      // Recover field edges from the photo's own four-texel average. Stay inside the photo,
+      // reject mixed land/water and stop when the projected footprint approaches that mip.
+      if (texels < 3.0 && uTile.y > 1.0) {
+        vec2 edge = min(vSfUv, 1.0 - vSfUv) * 512.0;
+        vec4 avg = textureLod(uImg, vSfUv, 2.0);
+        vec3 y = vec3(0.2126, 0.7152, 0.0722);
+        float delta = dot(img.rgb - avg.rgb, y) / max(0.055, dot(img.rgb + avg.rgb, y));
+        contrast = clamp(delta, -0.28, 0.28) * smoothstep(0.95, 1.0, avg.a) * smoothstep(2.0, 5.0, min(edge.x, edge.y))
+          * (1.0 - smoothstep(0.8, 3.0, texels)) * smoothstep(1.0, 4.0, uTile.y);
+      }
       if (sfDist < 3200.0 && span < 7.0) {
         vec2 dip = vec2(0.19, 1.67) / 256.0;
         vec2 uv = SF_R8 * vSfWorld.xz / 256.0 + dip * vSfWorld.y + broad.bg * vec2(0.095, 0.026);
@@ -82,7 +93,7 @@ function lowland(pole, wet) {
       float colour = mix(field, crown * 0.68 + tuft.r * 0.52 + broad.b * 0.26 + grain * 0.6, canopy);
       colour = mix(colour, abs(seam) * 0.77 - 0.14 - cleft * 0.42 + broad.r * 0.57 + tuft.r * 0.64 + grain, stone);
       vec3 tint = vec3(0.24, 0.0, -0.27) * broad.b + vec3(-0.12, -0.055, 0.16) * stone;
-      albedo *= clamp(1.0 + reach * (colour + tint), 0.42, 1.65);
+      albedo *= clamp(1.0 + reach * (contrast + (colour + tint) * (1.0 - 2.0 * abs(contrast))), 0.42, 1.65);
       float mound = mix(broad.g * 0.67 + tuft.g * 0.24, crown * 0.68 + tuft.g * 0.23, canopy);
       mound = mix(mound, broad.g * 1.8 + abs(seam) * 0.94 - cleft * 0.23 + tuft.r * 0.13, stone);
       // Share alpine's bounded surface gradient. The DEM and the water normal never change.

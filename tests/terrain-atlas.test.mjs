@@ -61,13 +61,18 @@ for (const kind of ['mesh', 'layer', 'batch']) for (const far of [false, true]) 
   assert.match(atlas.fragmentShader, /img.a > 0.9 && sfDist < 18000.0/);
   assert.match(atlas.fragmentShader, /float moisture/);
   assert.doesNotMatch(atlas.fragmentShader, /float [dm]fade/);   // no second coat of grain or crowns
+  const photo = kind === 'mesh' ? 'uImg, vSfUv' : 'uImgArr, vec3(vSfUv, ' + (kind === 'layer' ? 'uImgLayer' : 'vSfLayer') + ')';
+  assert.ok(atlas.fragmentShader.includes('textureLod(' + photo + ', 2.0)'));
+  assert.doesNotMatch(prior.fragmentShader, /textureLod\(uImg/);
   assert.equal(build(none, kind, far).fragmentShader, base.fragmentShader);
 }
 
 // No tile or clock phase. Both axes repeat an integer number of times when the origin moves.
 const f = build(tr, 'batch', true).fragmentShader;
 const local = f.slice(f.indexOf('if (img.a > 0.9'), f.indexOf('vec2 dh ='));
-assert.doesNotMatch(local, /uTime|vSfUv|texture\(|dFdx|dFdy/);
+assert.doesNotMatch(local, /uTime|textureGrad\(uDetailTex, [^;]*vSfUv|texture\(|dFdx|dFdy/);
+assert.match(local, /texels < 3.0 && uTile.y > 1.0/);
+assert.match(local, /smoothstep\(0.95, 1.0, avg.a\) \* smoothstep\(2.0, 5.0, min\(edge.x, edge.y\)\)/);
 assert.equal(local.match(/textureGrad\(uDetailTex/g).length, 3);
 for (const [r, period, distance, footprint] of [[7, 1024, 9600, 28], [8, 256, 3200, 7], [9, 64, 800, 2]]) {
   const turn = 'SF_R' + r;

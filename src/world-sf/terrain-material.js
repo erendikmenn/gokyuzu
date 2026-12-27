@@ -495,7 +495,8 @@ export function createTerrainMaterial(shared, tile, batch = null) {
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
       sh.fragmentShader = sh.fragmentShader
         .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nuniform float uImgLayer;')
-        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, uImgLayer))');
+        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, uImgLayer))')
+        .replace('textureLod(uImg, vSfUv,', 'textureLod(uImgArr, vec3(vSfUv, uImgLayer),');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain array-layer mesh: uImg left in the fragment shader');
     }
     if (batch) {
@@ -504,6 +505,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
         .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nflat varying float vSfLayer;')
         .replace('uniform vec4 uTile;', 'flat varying vec4 vSfTile;\n#define uTile vSfTile\nvarying vec2 vSfGrid;\nuniform highp sampler2D uGeoN;')
         .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))')
+        .replace('textureLod(uImg, vSfUv,', 'textureLod(uImgArr, vec3(vSfUv, vSfLayer),')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin)
         .replace(/void main\(\) \{([^]*)$/, (_, body) => 'void main() {' + LIGHT_B + body.replace(/\bvNormal\b/g, 'sfVertexN').replace(/\bvSunVis\b/g, 'sfVertexSun'));
       if (!sh.fragmentShader.includes(LIGHT_B)) throw new Error('terrain batch: no main() in the fragment shader');
