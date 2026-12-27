@@ -3,7 +3,8 @@
 // bounces, runway). It never blocks flying: no pointer capture outside the card, it fades after a few seconds and sits
 // clear of the attitude / speed area (desktop: under the camera bar, top right; touch: top centre between the tapes).
 // Bounces are counted for 2.5 s after the first contact before the final rating; the telemetry `land` event gains
-// fpm / cl / tdz / st (src/core/telemetry.js setEventExtras). Loaded lazily by src/app/main.js after the start.
+// fpm / cl / tdz / st (src/core/telemetry.js setEventExtras). In free flight the same card becomes a lasting result
+// after slowing to taxi speed, or immediately after a controlled ditching. Loaded lazily by src/app/main.js.
 //
 //   const lc = createLandingCard({ hud, getWorld, prepareShare, airports })   // prepareShare(card) → Promise<{ run(anchor) }> (src/ui/share.js); airports: src/ui/data.js AIRPORTS
 //   lc.attach(flight, def)          // once per flight model
@@ -22,6 +23,7 @@ import { recordField, countFields, fieldOf } from '../retention/airfields.js';
 import { setResultOpen } from '../retention/result-flag.js';
 
 const BOUNCE_WINDOW = 2.5;     // s on the ground after the last contact before the card is final
+const TAXI_SPEED = 10 * KT;    // m/s over the ground, held for a second after scoring
 const SHOW_S = 7;              // compact card visible (s)
 const FIRST_KEY = 'gokyuzu.firstLanding';   // the player's first rated runway landing: a bigger moment (once per browser)
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5L2.6 9.4l6.5-.8z"/></svg>';
@@ -69,21 +71,22 @@ html.gk-touch .gkls-card { right: auto; left: 50%; top: calc(var(--gkx-top, 60px
 html.gk-touch .gkls-card.on { transform: translate(-50%, 0); }
 html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 12px); overflow-y: auto; }
 .gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); cursor: auto;
-  width: min(362px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
+  width: min(390px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
 .gkls-card.end :is(.gkls-foot, .gkls-x, .gkls-sub) { display: none; }
 .gkls-card.end .gkls-tag { color: var(--gk-teal); }
 .gkls-card.end .gkls-lbl { white-space: normal; font-size: 20px; }
 .gkls-note { display: none; }
 .gkls-card.end .gkls-note { display: block; margin-top: 6px; font-size: 13px; color: var(--gk-teal); }
-.gkls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.gkls-actions button { flex: 1 0 auto; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--gk-line);
+.gkls-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.gkls-actions button { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--gk-line);
   background: rgba(255, 255, 255, .08); color: var(--gk-fg); font: 700 14px var(--gk-sans); cursor: pointer; }
 .gkls-actions button:first-child { background: var(--gk-teal); color: #071d1c; }
+.gkls-actions button:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .gkls-actions button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 @media (max-height: 380px) { .gkls-card.end .gkls-row { padding-block: 1px; } }
 `;
 
-export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {} } = {}) {
+export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {}, resetFlight = () => pressKey('KeyR'), openRoute = goToMenu } = {}) {
   injectCSS('base', BASE_CSS);
   injectCSS('landing', CSS);
   const root = el('div', 'gkls');
@@ -138,8 +141,9 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
 
   function onTouchdown(info) {
     const f = flightRef;
-    if (!f || f.crashed || actions) return;
-    if (info && info.water) { pending = null; showDitch(f, info); return; }   // airliner ditching (flight.ditched)
+    if (!f || f.crashed) return;
+    if (info && info.water) { showDitch(f, info); return; }   // airliner ditching (flight.ditched)
+    if (actions) return;
     if (pending && !pending.final) {                 // back on the ground within the window: a bounce
       pending.bounces++;
       const td = sampleTouchdown(f, info);
@@ -162,6 +166,9 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
     c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
     show(c, p.assisted, collect(c, p.td));
+    if (!missionMode && c.onRunway && flightRef.onGround) {
+      p.final = true; p.slow = 0; pending = p;   // keep watching the rollout, never score this contact again
+    }
     for (const cb of listeners) { try { cb(c, p.td); } catch (e) { console.error(e); } }
   }
 
@@ -172,6 +179,10 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     return `${countFields(runways)}/${runways.airports.length}`;
   }
   function fmtNum(v, d = 1) { return v.toFixed(d).replace('.', ',').replace('-', '−'); }
+  function row(label, value, ok) {
+    const r = el('div', 'gkls-row', rows);
+    el('i', ok || '', r); el('span', null, r, label); el('b', null, r, value);
+  }
   function show(c, assisted = false, field = '') {
     shown = c;
     const stars = starsEl.children;
@@ -189,7 +200,6 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       .replace(/^LT[A-Z]{2}/, (m) => (airports[m] ? airports[m].code : m)) : '';   // (İstanbul: IST / SAW / ISL)
     sub.textContent = `−${c.fpm} ft/dk${c.onRunway && rwName ? ` · ${rwName}` : ''}`;
     rows.textContent = '';
-    const row = (label, value, ok) => { const r = el('div', 'gkls-row', rows); el('i', ok || '', r); el('span', null, r, label); el('b', null, r, value); };
     row('Dikey hız', `${c.fpm} ft/dk`, c.ok.sink);
     if (c.cat === 'helicopter') {
       row('Yatay kayma', `${fmtNum(c.drift)} kt`, c.ok.drift);
@@ -244,9 +254,22 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     all[(all.indexOf(e.target) + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
   });
 
+  function completeRollout() {
+    const icao = shown.runway?.split(' ')[0], aircraft = def?.id || flightRef.spec?.id;
+    const buttons = [['Devam et', hide]];
+    if (icao && aircraft && cat !== 'helicopter') buttons.push(['Kapıya ilerle', () => {
+      hide();
+      const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
+      if (window.dispatchEvent(request)) hud?.showMessage?.('Taksiye devam et. Kapıya ilerlemek için pisti terk edip aprona yönel.', 4500);
+    }]);
+    buttons.push(['Yeni rota', () => { hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
+    finish('Uçuş tamamlandı', buttons);
+  }
+
   /** Both flight models emit ditch followed by a water touchdown. Missions have their own result. */
   function showDitch(f, info) {
     pending = null;
+    if (actions && shown) hide();   // rolled from land into water
     if (missionMode || actions || f.crashed) return;
     const kt = (info.ias ?? f.ias ?? 0) / KT;
     const d = { fpm: Math.max(0, -(info.verticalSpeed || 0) * FPM), pitch: info.pitch || 0, roll: info.roll || 0, kt, gear: 0 };
@@ -256,7 +279,6 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     starsEl.setAttribute('aria-label', `${stars} yıldız`);
     for (let i = 0; i < 3; i++) starsEl.children[i].classList.toggle('on', i < stars);
     rows.textContent = '';
-    const row = (label, value, ok) => { const x = el('div', 'gkls-row', rows); el('i', ok || '', x); el('span', null, x, label); el('b', null, x, value); };
     const rate = (v) => (v >= 0.8 ? 'good' : v >= 0.4 ? 'ok' : 'bad');
     row('Suya temas hızı', `${Math.round(d.fpm)} ft/dk`, rate(r.parts.sink));
     row('Burun açısı', `${fmtNum(d.pitch)}°`, rate(r.parts.pitch));
@@ -264,7 +286,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     row('Hız', `${Math.round(kt)} kt`, rate(r.parts.speed));
     row('Puan', `${r.points}/100`, '');
     shown = null;
-    finish('Kontrollü suya iniş', [['Yeniden başla', () => pressKey('KeyR')], ['Ana menü', goToMenu]]);
+    finish('Kontrollü suya iniş', [['Yeniden başla', resetFlight], ['Ana menü', goToMenu]]);
   }
   function hide() {
     if (actions) {
@@ -305,7 +327,11 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       flight.on('ditch', (info) => showDitch(flight, info));
       flight.on('touchdown', onTouchdown);
       flight.on('crash', () => { pending = null; hide(); });
-      flight.on('takeoff', () => { assistUsed = assistOn(flight); });
+      flight.on('takeoff', () => {
+        assistUsed = assistOn(flight);
+        if (pending?.final) pending = null;
+        if (actions) hide();
+      });
       assistUsed = assistOn(flight);
     },
     update(dt, f) {
@@ -313,7 +339,14 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       if (hideT > 0 && (hideT -= dt) <= 0) hide();
       const p = pending;
       if (!p || !f) return;
-      if (f.crashed) { pending = null; return; }
+      if (f.crashed || f.ditched) { pending = null; return; }
+      if (p.final) {
+        if (!f.onGround) { pending = null; return; }
+        const gs = f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z);
+        p.slow = gs <= TAXI_SPEED ? p.slow + dt : 0;
+        if (p.slow >= 1) { pending = null; completeRollout(); }
+        return;
+      }
       p.t += dt;
       if (!f.onGround) {
         p.airT += dt;
@@ -330,6 +363,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     /** Free-flight challenges share the ending instead of opening a second result above it. */
     onEnd(cb) { onEnd = cb; if (actions) cb(true); },
     get ending() { return !!actions; },
+    get rolling() { return !!pending?.final; },
     addNotes(lines) { for (const line of lines) el('div', 'gkls-note', rows, line); },
     setMissionMode(on) { missionMode = !!on; },
     /** Scoring profile for the flight (missions): null or 'autorotation' (helicopter power-off landing). */
@@ -339,6 +373,6 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     /** Assisted flight was on at some moment since the last take-off / reset (mission and challenge results). */
     get assistUsed() { return assistUsed || assistOn(flightRef); },
     get last() { return shown; },
-    debug() { return { pending: pending ? { t: +pending.t.toFixed(2), bounces: pending.bounces } : null, shown, visible: card.classList.contains('on'), open }; },
+    debug() { return { pending: pending && !pending.final ? { t: +pending.t.toFixed(2), bounces: pending.bounces } : null, shown, visible: card.classList.contains('on'), open }; },
   };
 }

@@ -1,5 +1,7 @@
 // The real airliner and landing HUD, including the two events of a single ditching.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { setupPage, Ev } from './small-dom.mjs';
 import { createFixedWingModel } from './fdm.mjs';
 import { createInThreadHost } from '../src/sim/host.js';
@@ -9,10 +11,13 @@ import { clamp, KT, FT, DEG } from '../src/missions/util.js';
 setupPage({ search: '?telemetry=0' });
 const { createLandingCard } = await import('../src/ui/landing.js');
 const { createInput } = await import('../src/flight/input.js');
-const world = { getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
+const runways = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
+const world = { runways, getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const host = createInThreadHost({ world });
 const f = host.attach(createFixedWingModel(spec));
-const landing = createLandingCard({ getWorld: () => world });
+const messages = [];
+let routes = 0;
+const landing = createLandingCard({ getWorld: () => world, hud: { showMessage: (t) => messages.push(t) }, openRoute: () => routes++ });
 landing.attach(f, { id: 'a320neo', spec });
 const input = createInput();
 let resets = 0, scores = 0, menus = 0;
@@ -71,3 +76,101 @@ landing.setMissionMode(false);
 f._dispatch('crash', {});
 assert.ok(!landing.debug().visible);
 console.log('PASS  A320 engineAll → one lasting water result, reset, repeat, menu, mission and crash isolation');
+
+// A real autoland: the first touchdown scores once. Even after that card fades, wait for taxi speed.
+const end = runwayEnds(world.runways).find((r) => r.name === 'KSFO 28R');
+world.getGroundHeight = () => end.elevation;
+world.isWater = () => false;
+world.isOnRunway = () => true;
+const dist = 6000;
+f.reset({ x: end.x - end.dx * dist, z: end.z - end.dz * dist, heading: end.course, altitude: end.elevation + (dist + 300) * Math.tan(3 * DEG) }, world);
+landing.reset();
+const stick = { pitch: 0, roll: 0, yaw: 0, throttle: f.throttle, brake: 0 };
+let fastRoll = 0;
+for (let i = 0; i < 240 * 60 && !f.crashed && !landing.ending; i++) {
+  if (i === 60) f.command('autopilot');
+  if (f.onGround) { stick.throttle = 0; stick.brake = 0.65; }
+  host.step(1 / 60, stick); host.frame();
+  landing.update(1 / 60, f);
+  if (f.onGround && f.groundSpeed > 10 * KT && scores) { fastRoll++; assert.ok(!landing.ending); }
+}
+assert.ok(!f.crashed && fastRoll > 60 && landing.ending, JSON.stringify([f.crashReason, fastRoll, f.groundSpeed, landing.debug()]));
+assert.equal(scores, 1);
+assert.equal(landing.last.runway, end.name);
+const result = document.querySelector('.gkls-card.end');
+assert.match(result.textContent, /Uçuş tamamlandı/);
+assert.match(result.textContent, /Merkez çizgisi/);
+assert.match(result.textContent, /SFO 28R/);
+assert.ok(result.textContent.includes(`${landing.last.points}/100`));
+button('Devam et').click();
+landing.update(40, f);
+assert.ok(!landing.ending && !landing.debug().visible && scores === 1);
+console.log('PASS  A320 autoland → uninterrupted rollout, final stats once, free continuation');
+
+// Script the edges of the bounce window and the player actions on the published view.
+function contact(vs = -1) {
+  f.onGround = true; f.groundSpeed = 62;
+  f._dispatch('touchdown', { verticalSpeed: vs, onRunway: true, pitch: 3, roll: 0 });
+}
+function stop() {
+  f.groundSpeed = 1;
+  landing.update(1.1, f);
+}
+function finish() {
+  contact();
+  landing.update(3, f);
+  assert.ok(landing.rolling && !landing.ending);
+  stop();
+  assert.ok(landing.ending && !landing.rolling);
+}
+contact();
+landing.update(1, f);
+f.onGround = false;
+landing.update(0.5, f);
+contact(-2);
+landing.update(2.4, f);
+assert.equal(scores, 1);
+landing.update(0.2, f);
+assert.equal(scores, 2);
+assert.equal(landing.last.bounces, 1);
+assert.equal(landing.last.fpm, 394);
+landing.update(20, f);
+assert.ok(!landing.debug().visible && landing.rolling);
+f.groundSpeed = 2; landing.update(0.8, f);
+f.groundSpeed = 20; landing.update(1, f);
+f.groundSpeed = 2; landing.update(0.8, f);
+assert.ok(!landing.ending);
+stop();
+assert.ok(landing.ending);
+button('Kapıya ilerle').click();
+assert.ok(!landing.ending && messages.length === 1 && /Taksi/.test(messages[0]));
+finish();
+let request;
+window.addEventListener('irtifa:gate-request', (e) => { request = e; e.preventDefault(); }, { once: true });
+button('Kapıya ilerle').click();
+assert.deepEqual(request.detail, { icao: 'KSFO', aircraft: 'a320neo' });
+assert.ok(request.defaultPrevented && !landing.ending && messages.length === 1);
+finish();
+button('Yeni rota').click();
+assert.ok(!landing.ending && routes === 1);
+assert.equal(scores, 4);
+console.log('PASS  Bounces, late slowdown, manual taxi, claimed gate handoff and route picker');
+
+contact();
+landing.update(0.6, f);
+f.onGround = false; landing.update(4.1, f); f.onGround = true; stop();
+assert.equal(scores, 5);
+assert.ok(!landing.ending && !landing.rolling);
+for (const event of ['takeoff', 'crash', 'reset']) {
+  contact(); landing.update(3, f);
+  if (event === 'reset') landing.reset(); else f._dispatch(event, {});
+  stop();
+  assert.ok(!landing.ending && !landing.rolling);
+}
+assert.equal(scores, 8);
+landing.reset();
+f.position.set(0, 0, 0);
+f._dispatch('touchdown', { verticalSpeed: -1, onRunway: false });
+landing.update(3, f); stop();
+assert.ok(!landing.ending && !landing.rolling && !landing.last.onRunway);
+console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or off-runway landing');
