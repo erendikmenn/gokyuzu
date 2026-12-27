@@ -107,7 +107,35 @@ function crops(ctx, path, outer, kind, scale, tile) {
   ctx.globalAlpha = 1;
 }
 
+// Modelled fields, not property boundaries. The base image still controls
+// colour. Soft headlands and furrows follow the inferred field outline.
+// Draw this before mapped land, water, runways, streets and roofs.
+function fieldOutlines(ctx, layer, tile, ppm, counts) {
+  if(!layer)return;
+  for(let i=0;i<layer.length;i++){
+    const f=layer.feature(i);
+    const confidence=Number(f.properties.confidence_mean);
+    if(f.type!==3||!(confidence>=.16))continue;
+    const k=tile.size/f.extent;
+    for(const polygon of classifyRings(f.loadGeometry())){
+      if(!polygon[0]?.length)continue;
+      const path=pathFor(polygon,k,true);
+      const seed=hash(Math.round(confidence*1e6),23);
+      const ink=['#99713f','#83763a','#625a32','#63682e','#bea062','#96a04e','#a18651','#675d36'][seed&7];
+      const mix=Math.min(.45,.106+.5*confidence);
+      ctx.globalAlpha=mix;
+      fill(ctx,path,ink);
+      ctx.globalAlpha=1;
+      crops(ctx,path,polygon[0],null,k,tile);
+      stroke(ctx,path,'#342e2480',Math.max(.83,2.8*ppm));
+      stroke(ctx,path,'#e4ca9078',Math.max(.41,1.12*ppm));
+      counts.land++;
+      counts.fields=(counts.fields||0)+1;
+    }
+  }
+}
 function ground(ctx, layers, tile, ppm, counts) {
+  fieldOutlines(ctx,layers.fields,tile,ppm,counts);
   const { size } = tile;
   // Combine adjacent woods before applying the canopy. Nonzero winding
   // keeps clearings open and avoids dark overlaps at polygon boundaries.

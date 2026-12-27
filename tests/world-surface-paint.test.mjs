@@ -75,6 +75,10 @@ try {
       [3, {class:'apron'}, [box(410,515,50)]],
       [2, {class:'taxiway'}, [[[450,545],[620,545]]]],
     ]);
+    layer('fields', [
+      [3, {confidence_mean:'0.7'}, [box(26,640,62)]],
+      [3, {confidence_mean:'0.04'}, [box(120,640,62)]],
+    ]);
     layer('landcover', [
       [3, {class:'farmland', subclass:'vineyard'}, [box(80,310,135)]],
       [3, {class:'wood'}, [box(240,310,135)]],
@@ -102,11 +106,12 @@ try {
     return { counts, repeat, scales, cleared:pixels().every(v => !v), alpha:ctx.globalAlpha, offset:ctx.getTransform().e,
       roof:pixel(90,90), courtyard:pixel(125,125), shade:pixel(185,79), west:pixel(75,150),
       water:pixel(450,400), bank:pixel(402,400), island:pixel(530,330), bridge:pixel(450,250),
-      field:pixel(110,360), wood:pixel(315,350), contrast:Math.max(...tones)-Math.min(...tones),
+      inferred:pixel(53,666), uncertain:pixel(147,670), field:pixel(110,360), wood:pixel(315,350), contrast:Math.max(...tones)-Math.min(...tones),
       taxiway:pixel(560,545), apron:pixel(420,530), aerodrome:pixel(550,650),
       tunnel:pixel(100,500), rail:pixel(300,600), background:pixel(720,700) };
   });
-  assert.deepEqual(result.counts, {buildings:2, roads:1, bridges:1, rail:1, aeroways:2, water:2, land:2});
+  assert.deepEqual(result.counts, {buildings:2, roads:1, bridges:1, rail:1, aeroways:2, water:2, land:3, fields:1});
+  assert.ok(result.inferred[3]>25 && result.uncertain[3]===0);
   assert.ok(result.repeat && result.cleared && result.scales);
   assert.equal(result.alpha, .5);
   assert.equal(result.offset, 4);

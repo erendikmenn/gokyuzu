@@ -55,7 +55,13 @@ fs.mkdirSync('.cache/vector',{recursive:true});
 const terms=['@mapbox/vector-tile/LICENSE.txt','@mapbox/point-geometry/LICENSE','pbf/LICENSE'].map(f=>read(mods+'/'+f)).join('\n');
 fs.writeFileSync('.cache/vector/worker.js','/* '+terms+' */\n'+worker);
 if(fs.existsSync('.cache/vector/samples'))for(const name of fs.readdirSync('.cache/vector/samples')){
- if (/^\d+-\d+\.pbf$/.test(name)) bytes['osm/'+name.slice(0,-4)]=zlib.gzipSync(fs.readFileSync('.cache/vector/samples/'+name)).toString('base64');
+ if (!/^\d+-\d+\.pbf$/.test(name))continue;
+ const baseTile=fs.readFileSync('.cache/vector/samples/'+name);
+ const fields='.cache/vector/fields/'+name;
+ // MVT encodes a repeated layer field. Concatenation adds our optional
+ // 'fields' layer at the same z/x/y without changing the base-map cache.
+ const combined=fs.existsSync(fields)?Buffer.concat([baseTile,fs.readFileSync(fields)]):baseTile;
+ bytes['osm/'+name.slice(0,-4)]=zlib.gzipSync(combined).toString('base64');
 }
 const embedded="const files="+JSON.stringify(bytes)+";window.decodeAsset=id=>Uint8Array.fromBase64?Uint8Array.fromBase64(files[id]).buffer:Uint8Array.from(atob(files[id]),x=>x.charCodeAt(0)).buffer;window.assetURL=id=>'data:application/octet-stream;base64,'+files[id];window.irtifaCoverCode="+JSON.stringify(worker)+";window.irtifaVector=id=>files['osm/'+id]?window.decodeAsset('osm/'+id):null;window.irtifaWorldLive=false;window.irtifaCockpit=async()=>window.decodeAsset('deck');window.irtifaCockpit.draco={js:window.assetURL('draco_wasm_wrapper.js'),wasm:window.assetURL('draco_decoder.wasm')};window.irtifaHasAsset=id=>Object.hasOwn(files,id);";
 const plugin={name:'package',setup(b){
