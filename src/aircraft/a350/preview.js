@@ -126,9 +126,9 @@ const views = {
 };
 if (!lod) {
   // Look directions about the actual pilot eye. Angles are pitch and yaw in radians.
-  views.flaps = ['Flap ve spoiler', [-19, 6, 14], [-13, .2, 2], [32, 1.44]];
+  views.flaps = ['Flap ve spoiler', [-22, 8.7, 19], [-13, .2, 2.7], [36, 1.44]];
   views.brakes = ['Teker ve fren', [-7.6, -4.45, 6.5], [-5.35, -4.65, 3.15], [34, 1.3]];
-  views.reverse = ['Ters itki', [-17, -.1, -.1], [-9.4, -2.8, -7], [28, 1.5]];
+  views.reverse = ['Ters itki', [-18, -3.56, -2.6], [-9.4, -2.8, -6.6], [31, 1.5]];
   views.cockpit = ['Kokpit', null, { fov: 100, pitch: -.35, yaw: 0 }];
   views.instruments = ['Göstergeler', null, { fov: 34, pitch: -.56, yaw: -.15 }];
   views.pedestal = ['Orta konsol', null, { fov: 44, pitch: -.84, yaw: -1.13 }];
