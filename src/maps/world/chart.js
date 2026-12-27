@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { cellPoint } from './cells.js';
 import { toEcef } from './geo.js';
+import { overview } from './overview.js';
 
 const N = 8, TAU = Math.PI * 2, RAD = Math.PI / 180;
 const BEARINGS = ['K', '030', '060', 'D', '120', '150', 'G', '210', '240', 'B', '300', '330'];
@@ -22,7 +23,7 @@ export function createChart(canvas) {
   const ctx = canvas.getContext('2d'), jet = new Path2D(JET);
   const right = new Vector3(), tmp = new Vector3(), marker = new Vector3(), point = {};
   const trail = Array.from({ length: 256 }, () => new Vector3());
-  let count = 0, head = 0, flight, x, y, radius, scale, width, height, dpr, windowCells;
+  let count = 0, head = 0, flight, x, y, radius, scale, width, height, dpr, windowCells, plan;
   const nearby = [];
   const dashed = [5, 6], solid = [];
 
@@ -32,7 +33,7 @@ export function createChart(canvas) {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
-    radius = Math.max(70, Math.min(width / 2 - 32, height / 2 - 87));
+    radius = Math.max(70, Math.min(width / 2 - 32, height / 2 - (width < 610 ? 87 : 99)));
   }
   function project(v) {
     tmp.copy(v).sub(flight.frame.origin).applyMatrix3(flight.frame.inverse).sub(flight.pose.position);
@@ -76,13 +77,15 @@ export function createChart(canvas) {
     ctx.fillStyle = '#bce9ff';
     ctx.fillText(a.id, cx + 29, cy + (detail ? 22 : 0));
   }
-  function track() {
+  function record() {
     toEcef(flight.point, marker);
     if (!count || marker.distanceToSquared(trail[(head + trail.length - 1) % trail.length]) > 150 ** 2) {
       trail[head].copy(marker);
       head = (head + 1) % trail.length;
       count = Math.min(count + 1, trail.length);
     }
+  }
+  function track() {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     for (let i = 1; i <= count; i++) line(trail[(head + trail.length - i) % trail.length], false);
@@ -128,7 +131,8 @@ export function createChart(canvas) {
     ctx.arc(0, 0, radius / 2, 0, TAU);
     ctx.stroke();
     ctx.setLineDash(solid);
-    for (let i = 0; i < 72; i++) {
+    const pole = Math.abs(flight.point.lat) > 89.999999;
+    for (let i = 0; !pole && i < 72; i++) {
       const a = (i * 5 - flight.point.headingDeg) * RAD, dx = Math.sin(a), dy = -Math.cos(a);
       const tick = radius - (i % 6 === 0 ? 10 : 4);
       ctx.beginPath();
@@ -146,7 +150,7 @@ export function createChart(canvas) {
     ctx.fillStyle = '#f4fbff';
     ctx.fill(jet);
   }
-  function draw(f, cells, rangeM) {
+  function draw(f, cells, rangeM, from, to) {
     flight = f;
     scale = radius / rangeM;
     right.crossVectors(f.pose.forward, f.pose.up).normalize();
@@ -155,8 +159,14 @@ export function createChart(canvas) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1;
-    // After a long seek, never project a previous window through the far side of the Earth.
+    record();
     if (windowCells !== cells) { windowCells = cells; nearby.length = 0; for (const cell of cells.values()) nearby.push(cell); }
+    if (from) {
+      if (plan?.route !== flight.route) plan = overview(flight.route);
+      plan.draw(ctx, flight, radius, jet, from, to);
+      return;
+    }
+    // After a long seek, never project a previous window through the far side of the Earth.
     for (const cell of nearby) {
       if (cell.grid[0].distanceToSquared(f.frame.origin) < 500000 ** 2) grid(cell);
     }

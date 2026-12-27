@@ -26,7 +26,7 @@ export async function start() {
   for (const option of rate.options) { option.value = option.textContent; option.textContent += '×'; }
   const preset = new URLSearchParams(location.search).get('route');
   if (Array.from(routes.options).some(o => o.value === preset)) routes.value = preset;
-  let flight, paused = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
+  let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
   const keys = new Set(), held = new Set();
 
   function reset() {
@@ -53,12 +53,21 @@ export async function start() {
     dirty = true;
   }
   function resize() { chart.resize(); dirty = true; }
+  function changeView() {
+    wide = !wide;
+    byId('overview').setAttribute('aria-pressed', String(wide));
+    byId('overview').textContent = wide ? 'Yerel' : 'Tüm rota';
+    document.querySelector('.zoom').hidden = wide;
+    document.querySelector('section').setAttribute('aria-label', wide ? 'Kuzey yukarı, tüm rota' : 'Uçuş yönünde yerel izdüşüm');
+    dirty = true;
+  }
   function changeRange(n) { zoom = Math.max(0, Math.min(RANGE.length - 1, zoom + n)); dirty = true; }
   routes.onchange = () => { reset(); routes.blur(); };
   rate.onchange = () => rate.blur();
   byId('restart').onclick = reset;
   byId('pause').onclick = toggle;
   byId('direct').onclick = direct;
+  byId('overview').onclick = changeView;
   byId('in').onclick = () => changeRange(-1);
   byId('out').onclick = () => changeRange(1);
   byId('retry').onclick = () => { stream.retry(); dirty = true; };
@@ -81,6 +90,7 @@ export async function start() {
     if (e.code.startsWith('Arrow')) keys.add(e.code);
     else if (e.code === 'Space') { if (!e.repeat) toggle(); }
     else if (e.code === 'KeyG') direct();
+    else if (e.code === 'KeyV') { if (!e.repeat) changeView(); }
     else if (e.code === 'KeyR') reset();
     else return;
     e.preventDefault();
@@ -97,18 +107,20 @@ export async function start() {
     byId('direct').disabled = guided;
     byId('left').textContent = fmtDist(flight.remainingM);
     byId('speed').textContent = arrived ? '0' : fmtInt(SPEED_MPS * KT);
-    byId('course').textContent = String(Math.round(p.headingDeg) % 360).padStart(3, '0') + '°';
+    const pole = Math.abs(p.lat) > 89.999999;
+    byId('course').textContent = pole ? '—' : String(Math.round(p.headingDeg) % 360).padStart(3, '0') + '°';
     byId('alt').textContent = fmtInt(p.altitudeM);
     byId('lat').textContent = fmtDec(Math.abs(p.lat), 5) + (p.lat < 0 ? '° G' : '° K');
-    byId('lon').textContent = fmtDec(Math.abs(p.lon), 5) + (p.lon < 0 ? '° B' : '° D');
+    byId('lon').textContent = pole ? '—' : fmtDec(Math.abs(p.lon), 5) + (p.lon < 0 ? '° B' : '° D');
     byId('xyz').textContent = Math.round(pos.x) + ' / ' + Math.round(pos.y) + ' / ' + Math.round(pos.z);
     byId('rebases').textContent = fmtInt(rebases);
-    byId('cell').textContent = stream.center + ' · ' + stream.visible.size + ' görünür';
+    byId('cell').textContent = stream.center + ' · ' + stream.visible.size + ' yüklü';
     byId('retry').hidden = !stream.missing;
     let runways = 0;
     for (const cell of stream.visible.values()) for (const a of cell.fields) runways += a.strips.length;
-    byId('source').textContent = stream.current ? (runways ? 'Hücrelerde ' + runways + ' pist' : 'Hücrelerde pist verisi yok') :
-      (stream.missing ? 'Veri eksik' : 'Hücreler yükleniyor') + (stream.visible.size ? ' · Önceki hücreler' : '');
+    byId('source').textContent = !stream.current ?
+      (stream.missing ? 'Veri eksik' : 'Hücreler yükleniyor') + (stream.visible.size ? ' · Önceki hücreler' : '') :
+      wide ? 'Büyük daire · ' + fmtDist(flight.route.distanceM) : runways ? 'Hücrelerde ' + runways + ' pist' : 'Hücrelerde pist verisi yok';
     byId('range').textContent = fmtDist(RANGE[zoom]);
     byId('in').disabled = !zoom;
     byId('out').disabled = zoom === RANGE.length - 1;
@@ -127,7 +139,7 @@ export async function start() {
     }
     if (moving || dirty) stream.update(flight.point);
     if (visible !== stream.visible) { visible = stream.visible; dirty = true; }
-    if (moving || dirty) chart.draw(flight, visible, RANGE[zoom]);
+    if (moving || dirty) chart.draw(flight, visible, RANGE[zoom], wide && byId('start').textContent, wide && byId('end').textContent);
     if (dirty || (moving && (flight.arrived || now - reported >= 100)) || (stream.missing && byId('retry').hidden)) {
       report();
       reported = now;

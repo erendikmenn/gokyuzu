@@ -76,6 +76,10 @@ try {
   await wait('leg', 'LTFM → KJFK');
   await seek(5000);
   await wait('left', '4.012 km');
+  await page.click('#overview');
+  await wait('source', 'Büyük daire · 8.025 km');
+  await page.keyboard.press('v');
+  await wait('overview', 'Tüm rota');
   await seek(10000);
   await wait('mode', 'Hedef üzeri');
   await wait('lon', '73,77810° B');
@@ -91,6 +95,10 @@ try {
   await select('pole');
   await seek(5000);
   await wait('lat', '90,00000° K');
+  assert.equal(await label('lon'), '—');
+  assert.equal(await label('course'), '—');
+  await page.click('#overview');
+  await wait('source', 'Büyük daire · 222 km');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.ok(!requests.includes('/_e'));
   assert.deepEqual(errors, []);
