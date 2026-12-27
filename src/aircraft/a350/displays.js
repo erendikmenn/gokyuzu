@@ -1,6 +1,6 @@
 // Loaded with the cockpit GLB only. One flight snapshot for all six DUs, ISIS and AFS.
 import * as THREE from 'three';
-import { CanvasRecorder, createFlightState, DEG, fontVersion, loadAvionicsFonts, makeCanvas,
+import { CanvasRecorder, circle, createFlightState, DEG, fontVersion, FT, loadAvionicsFonts, makeCanvas,
   NM, pad, poly, readFlight, stroke } from '../../avionics/core.js';
 import { uploadContext } from '../../core/canvas-upload.js';
 import { runwayEnds } from '../../flight/fixedwing-autopilot.js';
@@ -144,33 +144,112 @@ function performancePage(g, s) {
     ['VLE', speed(v.vle)], ['VMO', speed(v.vmo)], ['MMO', v.mmo.toFixed(2)]]);
 }
 
-function chart(g, s, rw) {
-  tabs(g, s, 'OIS   /   TEST     AIRPORT', 2);
-  rect(g, 18, 94, 1164, 561, '#142630');
-  for (let i = 1; i < 12; i++) rule(g, 100 * i, 94, 100 * i, 655, '#243844', 2);
-  for (let i = 1; i < 6; i++) rule(g, 18, 95 + 92 * i, 1182, 95 + 92 * i, '#243844', 2);
-  // North up. Keep both runway ends and ownship in view on approach.
-  const far = rw.z - rw.length;
-  const scale = 454 / Math.max(rw.length, s.z - far, rw.z - s.z, 2 * Math.abs(s.x));
-  const top = 145 + Math.max(0, far - s.z) * scale, bottom = top + rw.length * scale;
-  rule(g, 504, top, 504, bottom, white, 32);
-  rule(g, 504, top, 504, bottom, black, 25);
-  g.setLineDash([11, 12]);
-  rule(g, 504, top, 504, bottom, white);
+// TEST 36 is north-up. These metre offsets follow the local scenery in airfield.js.
+// Widen the painted lines at small scales without moving the taxiway or exits.
+function airportPlan(g, rw, x, top, bottom, scale) {
+  const z = (station) => bottom + (station - rw.z) * scale;
+  if (rw.airport === 'TEST' && rw.ident === '36' && scale > .028) {
+    const taxi = x + 162 * scale;
+    rect(g, x + 212 * scale, z(-2310), 410 * scale, 2800 * scale, '#455863');
+    rect(g, x + 410 * scale, z(-1848), 92 * scale, 1932 * scale, '#91a2ab');
+    if (scale > .07) {
+      for (let i = 0; i < 28; i++) {
+        const y = z(410 - i * 68);
+        rule(g, x + 373 * scale, y, x + 410 * scale, y, '#9aabb0', 3);
+      }
+    }
+    for (const [color, width] of [['#768791', Math.max(4, 32 * scale)], [yellow, 1.5]]) {
+      rule(g, taxi, z(-3970), taxi, z(230), color, width);
+      for (let i = 0; i < 6; i++) {
+        const y = z(52 - i * 753);
+        rule(g, x, y, taxi, y, color, width);
+      }
+    }
+    const edge = x + 622 * scale, y = z(-910);
+    rule(g, edge, y, edge + 36, y, grey, 2);
+    label(g, 'APRON', edge + 45, y + 8, 23, white, 'left');
+  }
+  const width = Math.max(7, rw.width * scale);
+  rule(g, x, top, x, bottom, white, width + 5);
+  rule(g, x, top, x, bottom, black, width);
+  g.setLineDash([9, 8]);
+  rule(g, x, top, x, bottom, white, 2);
   g.setLineDash([]);
-  label(g, '18', 552, top + 17, 30);
-  label(g, '36', 552, bottom, 30);
-  label(g, 'N ↑', 86, 155, 33, white);
+  for (const [id, y, d] of [['18', top, 1], [rw.ident, bottom, -1]]) {
+    rule(g, x - width / 2, y, x + width / 2, y, white, 5);
+    if (bottom - top > 80) {
+      rule(g, x - 42, y, x - 12, y, white, 2);
+      label(g, id, x - 70, y + 10, 29);
+      rule(g, x - 9, y + d * 9, x + 9, y + d * 9, white, 3);
+    }
+  }
+}
+
+function chart(g, s, rw) {
+  tabs(g, s, 'OIS   /   ' + rw.airport + '     AIRPORT', 2);
+  const x = 358, dx = s.x - rw.x, dz = s.z - rw.z;
+  const span = Math.max(rw.length, rw.length + dz, -dz);
+  const scale = 456 / Math.max(span, 1.6 * Math.abs(dx));
+  const top = 373 - span * scale / 2 + Math.max(0, -rw.length - dz) * scale;
+  const bottom = top + rw.length * scale;
+  const px = x + dx * scale, py = bottom + dz * scale;
+  const km = 2 ** Math.ceil(Math.log2(80 / (1000 * scale))), step = km * 1000 * scale;
   g.save();
-  g.translate(504 + scale * s.x, bottom + scale * (s.z - rw.z));
+  g.beginPath();
+  g.rect(16, 88, 732, 576);
+  g.clip();
+  rect(g, 16, 88, 732, 576, '#172e36');
+  for (let i = -4; i <= 4; i++) rule(g, x + i * step, 88, x + i * step, 664, '#2a444b', 2);
+  for (let y = bottom + Math.ceil((88 - bottom) / step) * step; y < 664; y += step) {
+    rule(g, 16, y, 748, y, '#2a444b', 2);
+  }
+  stroke(g, '#45616a', 2);
+  for (let i = 1; i <= 3; i++) {
+    circle(g, x, bottom, step * i);
+    g.stroke();
+  }
+  g.setLineDash([13, 8]);
+  rule(g, x, 88, x, 664, cyan, 2);
+  g.setLineDash([]);
+  airportPlan(g, rw, x, top, bottom, scale);
+
+  // North pointer and a scale bar spanning exactly one grid interval.
+  label(g, 'N', 89, 136, 26);
+  poly(g, [89, 146, 106, 208, 89, 194, 72, 208]);
+  g.fillStyle = white;
+  g.fill();
+  rule(g, 89, 156, 89, 193, black, 3);
+  rect(g, 709 - step, 142, step, 8, white);
+  rect(g, 709 - step, 142, step / 2, 8, grey);
+  label(g, km + ' KM', 709 - step / 2, 131, 22);
+  // Rotate the silhouette by true heading. The ground vector includes drift.
+  if (s.gs > 2) rule(g, px, py, px + 30 * s.vx * scale, py + 30 * s.vz * scale, magenta, 4);
+  g.translate(px, py);
   g.rotate(s.hdg * DEG);
-  poly(g, [0, -33, 25, 28, 0, 15, -25, 28]);
+  poly(g, [0, -35, 5, -24, 5, -8, 34, 8, 34, 14, 5, 7, 4, 24, 13, 30, 13, 34,
+    0, 31, -13, 34, -13, 30, -4, 24, -5, 7, -34, 14, -34, 8, -5, -8, -5, -24]);
+  stroke(g, black, 4);
+  g.stroke();
   g.fillStyle = magenta;
   g.fill();
   g.restore();
-  for (const [i, title] of ['TEST  18 / 36', rw.length + ' × ' + rw.width + ' M', 'ELEV  0 FT', 'HDG ' + pad(s.hdg, 3) + '°', 'GS ' + Math.round(s.gs) + ' KT'].entries()) {
-    label(g, title, 1136, 174 + i * 101, 33, i < 3 ? white : green, 'right');
-  }
+
+  rect(g, 764, 88, 420, 576, '#101e28');
+  label(g, rw.airport + '  18 / ' + rw.ident, 974, 144, 36);
+  label(g, rw.length + ' × ' + rw.width + ' M', 974, 195, 31);
+  label(g, 'ELEV ' + Math.round(rw.elevation * FT) + ' FT', 974, 241, 27, cyan);
+  rule(g, 790, 266, 1158, 266);
+  label(g, 'THR ' + rw.ident, 794, 316, 26, white, 'left');
+  label(g, (Math.hypot(dx, dz) / NM).toFixed(2) + ' NM', 1153, 316, 33, green, 'right');
+  label(g, 'OFFSET', 794, 374, 26, white, 'left');
+  const offset = Math.round(Math.abs(dx));
+  const side = offset ? (dx > 0 ? 'R ' : 'L ') : '';
+  label(g, side + (offset < 10000 ? offset + ' M' : (offset / 1000).toFixed(1) + ' KM'), 1153, 374, 31, green, 'right');
+  rule(g, 790, 406, 1158, 406);
+  label(g, 'HDG ' + pad(s.hdg, 3) + '°', 974, 462, 32, green);
+  label(g, 'TRK ' + pad(s.track, 3) + '°', 974, 516, 32, green);
+  label(g, 'GS ' + Math.round(s.gs) + ' KT', 974, 570, 32, green);
+  label(g, 'VECTOR   30 S', 974, 631, 24, magenta);
 }
 
 function data(g, s) {
