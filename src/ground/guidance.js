@@ -1,0 +1,89 @@
+import { atStand } from './stands.js';
+
+export const PUSH = 52;   // straight tow, in metres
+const wrap = (h) => h - 360 * Math.round(h / 360);
+
+/** The nose wheel, not the camera or the CG, belongs on the stop bar. */
+export function guidance(f, stop) {
+  const h = f.heading, p = atStand({ ...f.position, h }, stop.nose);
+  const dx = stop.x - p.x, dz = stop.z - p.z, a = stop.h * Math.PI / 180;
+  const left = dx * Math.sin(a) - dz * Math.cos(a), right = dx * Math.cos(a) + dz * Math.sin(a);
+  const turn = wrap(stop.h - h), distance = Math.hypot(dx, dz);
+  const lined = Math.abs(turn) < 6 && Math.abs(right) < 1.8;
+  const near = lined && Math.abs(left) <= 2.5;
+  const ready = near && f.onGround && !f.crashed && f.groundSpeed < 0.25 && f.throttle < 0.05 && !f.reverserCmd;
+  const bearing = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  return { p: { ...p, h, nose: stop.nose }, left, right, turn, distance, bearing, lined, near, ready };
+}
+
+// Only retard the lever and brake, never steer or accelerate. The pilot taxis on marked
+// pavement. Outside the final aligned metres there is no assumption of a route to the gate.
+export function stopAssist(f, g, input) {
+  if (!g.lined || g.left < -3 || g.left > 20 || !f.onGround || f.reverserCmd) return input;
+  const v = f.groundSpeed;
+  const limit = Math.sqrt(Math.max(0, 2 * 0.8 * (g.left - 0.7)));
+  if (v < limit && g.left > 1.4) return input;
+  return { ...input, throttle: 0, brake: Math.max(input.brake, g.left <= 1.4 ? 1 : Math.min(1, 0.28 + (v - limit) * 0.4)) };
+}
+
+// Only inspect triangles near the selected strip, from the draped meshes already in the
+// airport. No extra download of the airport binary. Height changes do not change x/z.
+export function pavement(apt, centre, radius) {
+  const [ox, oz] = apt.meta.origin, x0 = centre.x - ox, z0 = centre.z - oz;
+  const tris = [];
+  for (const mesh of apt.ground.children) {
+    if (!['apt-apron', 'apt-taxiway', 'apt-pad'].includes(mesh.name)) continue;
+    const pos = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+      const ax = pos[a], az = pos[a + 2], bx = pos[b], bz = pos[b + 2], cx = pos[c], cz = pos[c + 2];
+      if (Math.min(ax, bx, cx) > x0 + radius || Math.max(ax, bx, cx) < x0 - radius ||
+          Math.min(az, bz, cz) > z0 + radius || Math.max(az, bz, cz) < z0 - radius) continue;
+      if (Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) > 1e-5) tris.push([ax, az, bx, bz, cx, cz]);
+    }
+  }
+  return (p) => {
+    const x = p.x - ox, z = p.z - oz;
+    for (const [ax, az, bx, bz, cx, cz] of tris) {
+      const a = (bx - ax) * (z - az) - (bz - az) * (x - ax);
+      const b = (cx - bx) * (z - bz) - (cz - bz) * (x - bx);
+      const c = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
+      if (Math.min(a, b, c) >= -1e-4 || Math.max(a, b, c) <= 1e-4) return true;
+    }
+    return false;
+  };
+}
+
+/** Check the entire straight strip, including actual wheel tracks, wings and tail.
+ * Repeat at the pilot's actual stopping pose before towing. */
+export function clearStrip(apt, world, spec, stop, back = PUSH) {
+  const [ox, oz] = apt.meta.origin, half = spec.span / 2, aft = spec.length / 2 + stop.nose;
+  const h = stop.h * Math.PI / 180, sin = Math.sin(h), cos = Math.cos(h);
+  for (const p of apt.meta.props || []) {
+    if (p.t !== 'floodlight' && p.t !== 'windsock') continue;
+    const dx = ox + p.x - stop.x, dz = oz + p.z - stop.z;
+    const d = dz * cos - dx * sin;
+    if (d > -9 && d < back + aft + 2 && Math.abs(dx * cos + dz * sin) < half + 2) return false;
+  }
+  const paved = pavement(apt, atStand(stop, -(back + aft) / 2), (back + aft) / 2 + 8);
+  for (const c of spec.contacts) {
+    if (c.kind !== 'nose' && c.kind !== 'main') continue;
+    for (let d = 0; d <= Math.ceil(back); d += 1) {
+      const p = atStand(stop, -d - stop.nose - c.position.z, c.position.x);
+      if (!paved(p) || world.isWater(p.x, p.z)) return false;
+    }
+  }
+  // Overlapping spheres along the body and each wing path. The parked bridge
+  // beside the forward door must remain clear of the nose on the way in and out.
+  const hit = (d, side, r) => {
+    const p = atStand(stop, -d, side);
+    return world.hitTest(p.x, world.getGroundHeight(p.x, p.z) + 3.5, p.z, r);
+  };
+  for (let d = stop.nose - spec.length / 2 + 1; d <= back + aft; d += 2) {
+    if (hit(d, 0, spec.fuselageRadius + 0.9)) return false;
+  }
+  for (let d = stop.nose - 4; d <= back + stop.nose + 7; d += 3) {
+    for (let r = -half + 1; r < half; r += 3) if (hit(d, r, 2.8)) return false;
+  }
+  return true;
+}

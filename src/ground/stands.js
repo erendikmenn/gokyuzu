@@ -48,12 +48,24 @@ export function createStandAllocator(meta) {
         if (!valid(s) || s.occ !== false || !(wide(s) || (!needsWide && ['narrow', 'remote'].includes(s.cls)))) return;
         const bridge = !!s.jb && s.cls !== 'remote' && s.cls !== 'cargo_wide';
         const stop = { x: ox + s.x, z: oz + s.z, h: s.h, nose, bridge, cls: s.cls, ref: s.ref || 'P' + (index + 1) };
+        // Some wide stands have two parked cabs. Put a narrowbody's forward
+        // door beside the aft cab so its wing clears both (KSFO G6).
+        if (bridge) for (const j of meta.jetbridges || []) {
+          if (!j.sp || Math.hypot(j.sp[0] - s.x, j.sp[1] - s.z) > 0.1) continue;
+          const [x, z] = j.c.at(-1), a = s.h * Math.PI / 180;
+          const aft = (z - s.z) * Math.cos(a) - (x - s.x) * Math.sin(a);
+          if (!stop.cab || aft > stop.cab.aft) stop.cab = { x: x + ox, z: z + oz, aft };
+        }
+        if (wide(s) && !needsWide && stop.cab?.aft > 6) {
+          stop.offset = Math.ceil(stop.cab.aft + 1);
+          Object.assign(stop, atStand(stop, -stop.offset));
+        }
         const rank = bridge ? 0 : s.cls === 'remote' ? 2 : 1;
         options.push({ s, stop, rank, dist: from ? Math.hypot(stop.x - from.x, stop.z - from.z) : 0 });
       });
       options.sort((a, b) => a.rank - b.rank || a.dist - b.dist);
       for (const { s, stop } of options) {
-        const box = footprint(s, length / 2 - nose, length / 2 + nose + back, span);
+        const box = footprint(s, length / 2 - nose, length / 2 + nose + back + (stop.offset || 0), span);
         if (occupied.some((p) => overlaps(p, box)) || [...held.values()].some((p) => overlaps(p, box))) continue;
         if (clear && !clear(stop)) continue;
         held.set(stop, box);

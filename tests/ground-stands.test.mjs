@@ -43,7 +43,9 @@ if (existsSync(file)) {
       assert.ok(stop.bridge);
       const s = ksfo.stands.find((s) => s.ref === ref);
       assert.equal(s.occ, false);
-      assert.equal(stop.x, s.x + ksfo.origin[0]);
+      const mark = atStand(stop, stop.offset || 0);
+      assert.ok(Math.abs(mark.x - s.x - ksfo.origin[0]) < 1e-6);
+      assert.equal(stop.offset || 0, ref === 'G6' ? 12 : 0);
     }
     assert.equal(sfo.reserve(spec, { clear: (p) => p.ref === 'A12' }), null);
   }

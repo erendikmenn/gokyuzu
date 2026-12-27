@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { guidance, clearStrip, stopAssist, PUSH } from '../src/ground/guidance.js';
+import { atStand, createStandAllocator } from '../src/ground/stands.js';
+import airbus from '../src/aircraft/a320neo/spec.js';
+import boeing from '../src/aircraft/b737/spec.js';
+import { loadField } from './ground-field.mjs';
+
+const stop = { h: 359, x: 0, z: 0, nose: 11.4 };
+const p = { x: 0, z: 11.4 };
+const f = { position: p, heading: 1, groundSpeed: 0, throttle: 0, onGround: true };
+assert.equal(guidance(f, stop).turn, -2);
+assert.equal(guidance(f, stop).ready, true);
+for (const change of [{ heading: 10 }, { groundSpeed: 1 }, { throttle: 0.15 }, { onGround: false }, { reverserCmd: true }]) {
+  assert.equal(guidance({ ...f, ...change }, stop).ready, false);
+}
+const input = { yaw: 0.4, throttle: 0.9, brake: 0 };
+assert.equal(stopAssist(f, guidance({ ...f, position: { x: -10, z: 15 } }, stop), input), input);
+assert.equal(stopAssist(f, guidance(f, stop), input).yaw, input.yaw);
+
+const sf = loadField('sf', 'KSFO');
+if (sf) {
+  const { apt, world } = sf;
+  for (const spec of [airbus, boeing]) {
+    for (const ref of ['A15', 'G6', 'remote']) {
+      const s = createStandAllocator(apt.meta).reserve(spec, { back: PUSH, clear: (s) =>
+        (ref === 'remote' ? s.cls === ref : s.ref === ref) && clearStrip(apt, world, spec, s) });
+      assert.ok(s, ref);
+      assert.ok(!clearStrip(apt, { ...world, isWater: () => true }, spec, s));
+      assert.ok(!clearStrip(apt, { ...world, hitTest: () => 'kule' }, spec, s));
+      const flight = createFixedWingModel(spec);
+      flight.reset({ ...atStand(s, -s.nose - 32), heading: s.h * Math.PI / 180 }, world);
+      let lever = 0.2;
+      for (let i = 0; i < 300; i++) {
+        const inp = stopAssist(flight, guidance(flight, s), { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 });
+        assert.ok(inp.throttle <= lever && !inp.yaw);
+        lever = inp.throttle;
+        flight.step(0.1, inp, world);
+      }
+      const g = guidance(flight, s);
+      assert.ok(g.ready, spec.id + ' ' + ref + ' ' + (flight.crashReason || g.left));
+      assert.ok(clearStrip(apt, world, spec, g.p));
+    }
+  }
+}
+console.log('PASS ground guidance: nose-wheel alignment, manual thrust and braking on the KSFO apron');
