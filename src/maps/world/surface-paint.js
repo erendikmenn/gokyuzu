@@ -249,19 +249,71 @@ function transport(ctx, layer, size, ppm, counts) {
   }
 }
 
-const roofs = [
-  '#8c8882','#aca59a','#beb7aa','#807e79','#948f85','#a69f92','#b2aaa0','#797a78',
-  '#968a7c','#9fa09e','#8a8180','#b1a18f','#a06e59','#966353','#a77c65','#7f8587',
+// Weathered tile, slate and zinc. Keep the skylight in the shaded plane
+// cooler than the sunlit slope. Build the swatches once per worker.
+const pitched = [
+  '#965f4d','#a96950','#b97c5f','#985e4c','#a96f5b','#896054',
+  '#746862','#655f59','#65676b','#7a7772','#878686','#938474',
+  '#9c9283','#afa392','#898684','#a6a7a2',
 ].map(base => {
-  const rgb = [1, 3, 5].map(i => parseInt(base.slice(i, i + 2), 16));
-  const tint = d => `rgba(${rgb[0]+d},${rgb[1]+d},${rgb[2]+Math.round(d*.8)},.94)`;
-  return { base:base+'eb', sun:tint(32), shade:tint(-34), ridge:tint(52), light:tint(15), dark:tint(-16) };
+  const [r,g,b] = [1,3,5].map(i => parseInt(base.slice(i,i+2),16));
+  const tint = d => `rgb(${r+d} ${g+Math.round(d*.91)} ${b+Math.round(d*.7)})`;
+  return { base, sun:tint(39), shade:tint(-42), ridge:tint(68), light:tint(18), dark:tint(-21) };
 });
+
+// A single repeating fill for a flat roof, including membrane joints,
+// weathering and small groups of skylights and plant with their own shadows.
+// The repeat divides a 768px tile. No clips, image readbacks or per-unit paths.
+const slabs = [
+  '#85847e','#aeaaa1','#bab4a8','#cfc8b8','#a79684','#9e9d97',
+  '#d4d2ca','#b5b6b3','#8b9193','#a8afb0','#c1b7a2','#797b79',
+].map(base => ({ base }));
+function flatRoof(ctx, material) {
+  if (material.paint) return material.paint;
+  const side = 96;
+  const canvas = new OffscreenCanvas(side, side);
+  const brush = canvas.getContext('2d', { willReadFrequently:true });
+  function rect(colour, x, y, w, h) {
+    brush.fillStyle = colour;
+    brush.fillRect(x, y, w, h);
+  }
+  rect(material.base, 0, 0, side, side);
+  for (let y = 0; y < side; y += 12) {
+    for (let x = 0; x < side; x += 16) {
+      const n = hash(x + 1, y + 9);
+      rect(n & 1 ? '#fffaed14' : '#30282015', x, y, 16, 12);
+      rect('#3335322b', x, y, 16, 1);
+      rect('#fff8de32', x, y+1, 16, 1);
+      const u = x + 1 + (n >> 2 & 3), v = y + 3 + (n >> 5 & 3);
+      if (n & 256) {
+        const w = 2 + (n >> 9 & 3), h = 2 + (n >> 11 & 1);
+        rect('#242c36aa', u+1, v-1, w+1, h+1);
+        rect('#555854aa', u, v, w, h+1);
+        rect('#ebe8da', u, v, w, h);
+        rect('#777b7c', u+1, v, 1, 1);
+      } else {
+        for (let j = 0; j < 3; j++) {
+          rect('#444e59c4', u+j*3, v, 2, 3);
+          rect('#fff9e7c7', u+j*3, v+3, 2, 1);
+        }
+      }
+      rect('#303843bb', x+13, y+8, 2, 1);
+      rect('#f7f3e2e0', x+12, y+9, 2, 1);
+    }
+  }
+  material.paint = ctx.createPattern(canvas, 'repeat');
+  return material.paint;
+}
 
 // Project onto the normal of the longest eave. A ridge follows the actual
 // orientation of each house, with the brighter plane always facing the sun.
-function roofPaint(ctx, outer, scale, seed, ppm) {
-  const colour = roofs[seed % roofs.length];
+function roofPaint(ctx, outer, scale, seed, ppm, height, clipped) {
+  const slab = slabs[seed % slabs.length];
+  // A buffered cut can change both the longest edge and the bounding box
+  // across tiles. Use the continuous material in that case.
+  if (clipped || height >= 22) return flatRoof(ctx, slab);
+  const colour = pitched[seed % pitched.length];
+  const gable = (seed & 48) !== 0 && outer.length <= 12;
   let nx = 0, ny = 0, longest = 0;
   for (let i = 1; i < outer.length; i++) {
     const dx = outer[i].x - outer[i-1].x, dy = outer[i].y - outer[i-1].y;
@@ -271,7 +323,8 @@ function roofPaint(ctx, outer, scale, seed, ppm) {
       ny = dx;
     }
   }
-  if (longest * scale * scale < 10) return colour.base;
+  if (longest * scale * scale < 10) return gable ? colour.base : slab.base;
+  if (!gable) return flatRoof(ctx, slab);
   const k = (nx - .4142 * ny < 0 ? -1 : 1) / Math.sqrt(longest);
   nx *= k;
   ny *= k;
@@ -282,35 +335,22 @@ function roofPaint(ctx, outer, scale, seed, ppm) {
     hi = Math.max(hi, d);
   }
   if (hi - lo < 2) return colour.base;
+  if (hi - lo >= 23 * ppm) return flatRoof(ctx, slab);
   const gradient = ctx.createLinearGradient(lo*nx, lo*ny, hi*nx, hi*ny);
-  if (hi - lo < 23 * ppm && (seed & 48) !== 0 && outer.length <= 12) {
-    gradient.addColorStop(0, colour.base);
-    gradient.addColorStop(.42, colour.sun);
-    gradient.addColorStop(.48, colour.ridge);
-    gradient.addColorStop(.53, colour.shade);
-    gradient.addColorStop(1, colour.base);
-  } else {
-    // Flat slabs retain a narrow parapet and a less pronounced falloff.
-    const rim = Math.min(.2, .9 * ppm / (hi - lo));
-    gradient.addColorStop(0, colour.sun);
-    gradient.addColorStop(rim, colour.shade);
-    gradient.addColorStop(rim*2, colour.base);
-    // Broad roofs break up into shallow bays parallel to the eaves.
-    const bays = Math.min(18, Math.floor((hi - lo) / ((9 + (seed % 6)) * ppm)));
-    for (let j = 1; j < bays; j++) {
-      gradient.addColorStop((j - .18) / bays, colour.light);
-      gradient.addColorStop(j / bays, colour.dark);
-      gradient.addColorStop((j + .14) / bays, colour.base);
-    }
-    gradient.addColorStop(1 - rim, colour.base);
-    gradient.addColorStop(1, colour.sun);
-  }
+  const across = nx - .4142 * ny > .5;
+  const ridge = .43 + (seed >>> 24) * .00055;
+  gradient.addColorStop(0, colour.base);
+  gradient.addColorStop(.14, across ? colour.sun : colour.light);
+  gradient.addColorStop(ridge - .05, across ? colour.sun : colour.light);
+  gradient.addColorStop(ridge, colour.ridge);
+  gradient.addColorStop(ridge + .04, across ? colour.shade : colour.dark);
+  gradient.addColorStop(1, colour.dark);
   return gradient;
 }
 
 // The shadow is the footprint swept east-northeast, away from the WSW
 // sun. Add only sun-facing edges to the translated footprint (MVT winding).
-function cast(ctx, rings, scale, dx) {
+function cast(rings, scale, dx) {
   const dy = -.4142 * dx;
   const shade = new Path2D();
   for (const ring of rings) {
@@ -328,40 +368,63 @@ function cast(ctx, rings, scale, dx) {
     }
     shade.closePath();
   }
-  fill(ctx, shade, '#0e1723a0');
+  return shade;
 }
 
 function buildings(ctx, layer, { x, y, size }, ppm, counts) {
-  const footprints = [];
+  // Sort the merged features, not thousands of individual polygons.
+  const features = [], footprints = [];
   for (let i = 0; i < layer?.length; i++) {
     const f = layer.feature(i);
     if (f.type !== 3) continue;
-    const scale = size / f.extent;
     const height = Math.max(1, +f.properties.render_height || 5);
+    features.push({ f, height });
+  }
+  features.sort((a, b) => a.height - b.height);
+  function finishRoofs() {
+    for (const { path, paint } of footprints) fill(ctx, path, paint);
+    counts.buildings += footprints.length;
+    footprints.length = 0;
+  }
+  let towers = false;
+  for (const { f, height } of features) {
+    // Only towers shade neighbouring roofs. Near-equal heights should
+    // not cast their entire ground shadow across the next house.
+    if (!towers && height >= 22) {
+      finishRoofs();
+      towers = true;
+    }
+    const extent = f.extent, scale = size / extent, buffer = extent / 64;
+    // Never project a shadow farther than the provider's geometry buffer.
+    const dx = Math.min(height * .88 * ppm, size / 64);
+    const contact = Math.min(dx * .55, 2.6 * ppm);
     // OpenFreeMap merges thousands of buildings of equal height into a
     // single feature. Split exterior rings, retaining their courtyard holes.
     for (const rings of classifyRings(f.loadGeometry())) {
       if (!rings.length) continue;
       const outer = rings[0];
-      let left = Infinity, top = Infinity;
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
       for (const pt of outer) {
         left = Math.min(left, pt.x);
         top = Math.min(top, pt.y);
+        right = Math.max(right, pt.x);
+        bottom = Math.max(bottom, pt.y);
       }
-      const seed = hash(x * f.extent + left, y * f.extent + top);
+      const clipped = (left < 0 && (left <= -buffer || right >= buffer))
+        || (top < 0 && (top <= -buffer || bottom >= buffer))
+        || (right > extent && (right >= extent+buffer || left <= extent-buffer))
+        || (bottom > extent && (bottom >= extent+buffer || top <= extent-buffer));
+      const seed = clipped ? hash(height, 31) : hash(x * extent + left, y * extent + top);
       const path = pathFor(rings, scale, true);
-      cast(ctx, rings, scale, Math.min(height * .72 * ppm, size / 24));
-      footprints.push({ path, height, paint:roofPaint(ctx, outer, scale, seed, ppm) });
+      fill(ctx, cast(rings, scale, dx), '#1723338e');
+      ctx.translate(contact, -.4142 * contact);
+      fill(ctx, path, '#0c151f70');
+      ctx.resetTransform();
+      const paint = roofPaint(ctx, outer, scale, seed, ppm, height, clipped);
+      footprints.push({ path, paint });
     }
   }
-  footprints.sort((a, b) => a.height - b.height);
-  for (const { path, paint } of footprints) {
-    ctx.translate(-.65 * ppm, .27 * ppm);
-    stroke(ctx, path, '#f9e9cd88', 1.35 * ppm);
-    ctx.resetTransform();
-    fill(ctx, path, paint);
-  }
-  counts.buildings = footprints.length;
+  finishRoofs();
 }
 
 // A repeat divides the 768px tile exactly. Source-atop keeps holes and
