@@ -5,7 +5,7 @@ from mesh import G, SIDES, WHITE, INK, SEAM, GREY, BLUE, TEAL, GOLD, STEEL, DARK
 
 # Station, half breadth, keel, crown. Independent upper and lower curves at the visor and tail.
 SECTIONS = [
-    (0, .005, 4.65, 4.66), (.06, .305, 4.38, 4.96), (.25, .63, 4.1, 5.26),
+    (0, .005, 4.65, 4.66), (.06, .317, 4.37, 4.97), (.25, .641, 4.08, 5.27),
     (.65, 1.02, 3.73, 5.61), (1.35, 1.42, 3.33, 5.97), (2.25, 1.79, 3, 6.34),
     (2.55, 1.92, 2.92, 6.52), (3.48, 2.25, 2.75, 7.53), (4.8, 2.59, 2.59, 8.22),
     (6.7, 2.86, 2.48, 8.51), (9.09, G.width/2, 2.42, 8.58), (47, G.width/2, 2.56, 8.65),
@@ -17,6 +17,11 @@ SECTIONS = [
 @lru_cache(None)
 def section(s):
     r, low, high = interp(SECTIONS, s)
+    if s < .65:
+        blend = max(0, 1-s/.65)**2
+        r += blend*(1.29*sqrt(s+.000015)-r)
+        high += blend*(4.655+1.24*sqrt(s+.000015)-high)
+        low += blend*(4.655-1.18*sqrt(s+.000015)-low)
     return r, (low+high)/2, (high-low)/2
 
 
@@ -36,9 +41,9 @@ def visor(m):
     nose = m.part('visor')
     glass = m.part('glazing', parent=nose, finish='glass')
     # Rake the lower edge further forward than the roof. Stations paired with polar angle.
-    guides = [(0, 2.35, 0, 3.62, 0), (1, 3.16, 1.01, 3.96, .79),
-              (2, 4.42, 1.32, 4.58, .97), (3, 5.68, 1.36, 5.66, 1.04),
-              (3.35, 6.18, 1.18, 6.18, 1.16)]
+    guides = [(0, 2.34, 0, 3.39, 0), (1, 2.97, .82, 3.84, .696),
+              (2, 4.17, 1.19, 4.42, .91), (3, 5.29, 1.29, 5.28, 1.005),
+              (3.35, 5.75, 1.15, 5.75, 1.14)]
     for d, label in SIDES:
         def pt(u, v, lift):
             a, b, c, e = interp(guides, u)
@@ -90,6 +95,7 @@ def opening(m, d, key, s, h, w, height, cargo):
         pane(panel, d, s, h+1.49, .103, .15, 16)
         panel.line([side(d, s+z, h+.41, .02) for z in [-.34, .34]], .014, 'd74837')
     m.part('service_'+key, side(d, s, h))
+    return panel
 
 
 def pane(part, d, s, y, w, height, n):
@@ -102,16 +108,21 @@ def pane(part, d, s, y, w, height, n):
     part.patch([curve(1, .022), curve(.04, .036)], INK, True, True, reverse=d < 0)
 
 
-def livery(m, d):
+def livery(m, d, panels):
     # Rising wave running into the fin. Narrow turquoise and gold pinstripes.
     bands = [(4.3, 4.45, 4.45), (9, 4.27, 4.09), (27, 3.94, 3.2), (44, 4.03, 3.09),
-             (50, 4.45, 3.6), (56, 5.65, 4.32), (61, 7.92, 5.96), (64.9, 7.45, 7.45)]
+             (50, 4.24, 3.6), (52.9, 4.35, 3.81), (56, 5.18, 4.32), (61, 7.92, 5.96), (64.9, 7.45, 7.45)]
     for a, b, col in [(0, .09, GOLD), (.15, .36, TEAL), (.38, 1, BLUE)]:
-        rows = []
-        for s in steps(4.3, 64.9, 55 if m.lod else 160):
-            hi, lo = interp(bands, s)
-            rows.append([side(d, s, hi+(lo-hi)*t, .018) for t in steps(a, b, 3)])
-        m.skin.patch(rows, col, reverse=d < 0)
+        zs = set(steps(4.3, 64.9, 55 if m.lod else 180))
+        for low, high, _ in panels:
+            zs.update([low, high])
+        for left, right in zip(sorted(zs), sorted(zs)[1:]):
+            part = next((p for low, high, p in panels if low <= left and right <= high), m.skin)
+            rows = []
+            for s in (left, right):
+                hi, lo = interp(bands, s)
+                rows.append([side(d, s, hi+(lo-hi)*t, .026) for t in steps(a, b, 3)])
+            part.patch(rows, col, reverse=d < 0)
     if m.lod:
         return
     # Custom single-line lettering. Read from left to right on either side.
@@ -141,33 +152,48 @@ def build(m):
     for (s, *_), (t, *_) in zip(SECTIONS, SECTIONS[1:]):
         if t-s < 10:
             stations.update(steps(s, t, 2 if m.lod else 6))
-    for d, name, s, h, w, height, cargo in doors:
-        if not m.lod:
+    panels = {-1: [], 1: []}
+    if not m.lod:
+        for d, name, s, h, w, height, cargo in doors:
             stations.update(steps(s-w/2, s+w/2, 6))
-            opening(m, d, name, s, h, w, height, cargo)
-    # Split along the sill and jambs. Each horizontal band terminates at the exact
-    # door surface, so open doors reveal a recessed liner instead of painted skin.
+            panel = opening(m, d, name, s, h, w, height, cargo)
+            if cargo:
+                panels[d].append((s-w/2, s+w/2, panel))
+    # Equal polar sample counts keep the skin watertight. Redistribute each
+    # jamb's vertices to hit the exact head and sill without T junctions.
     stations = sorted(stations)
     crown = m.part('nose_crown')
+    n = 18 if m.lod else 64
     for d, _ in SIDES:
-        for a, b in zip(stations, stations[1:]):
-            cuts = sorted((h, h+height) for sign, _, s, h, w, height, _ in doors
-                          if not m.lod and sign == d and abs((a+b)/2-s) < w/2)
-            edges = [None]+[y for pair in cuts for y in pair]+[None]
-            for lo, hi in zip(edges[::2], edges[1::2]):
-                if lo and hi and lo >= hi:
+        cuts = []
+        if not m.lod:
+            for sign, _, s, h, w, height, _ in doors:
+                if sign != d:
                     continue
-                def limits(s):
-                    _, y, r = section(s)
-                    return (acos((hi-y)/r) if hi else 0, acos((lo-y)/r) if lo else pi)
-                n = max(2, round((limits(a)[1]-limits(a)[0])*(5 if m.lod else 17)))
-                target = crown if a < 6.7 else m.skin
-                target.patch([[shell(s, d*t) for t in steps(*limits(s), n)] for s in (a, b)], WHITE, reverse=d < 0)
+                _, y, r = section(s)
+                top, bottom = [round(n*acos((v-y)/r)/pi) for v in (h+height, h)]
+                cuts.append((s-w/2, s+w/2, top, bottom, h, h+height))
+
+        def ring(z):
+            _, y, r = section(z)
+            knots = [(0, 0), (n, pi)]
+            for left, right, top, bottom, lo, hi in cuts:
+                if left-1e-6 <= z <= right+1e-6:
+                    knots.extend([(top, acos((hi-y)/r)), (bottom, acos((lo-y)/r))])
+            knots.sort()
+            phis = [a for (i, u), (j, v) in zip(knots, knots[1:]) for a in steps(u, v, j-i)[:-1]]
+            return [shell(z, d*t) for t in phis+[pi]]
+
+        for part, zs in [(crown, [s for s in stations if s <= 6.7]), (m.skin, [s for s in stations if s >= 6.7])]:
+            def opening_at(i, j):
+                z = (zs[i]+zs[i+1])/2
+                return any(a < z < b and top <= j < bottom for a, b, top, bottom, _, _ in cuts)
+            part.patch([ring(z) for z in zs], WHITE, reverse=d < 0, omit=opening_at)
         for i in range(77):
             s = 7.62+i*.611
             if all(abs(s-z) > .83 for z, _ in G.passenger):
                 pane(m.skin, d, s, 6.17+.004*(s-7), .163, .229, 8 if m.lod else 20)
-        livery(m, d)
+        livery(m, d, panels[d])
         for z in [26.5, 38.4, 49.4]:
             m.skin.tube(shell(z, d*.04), (d*.11, 8.98, z+.13), .078, GREY, end=.027)
     visor(m)

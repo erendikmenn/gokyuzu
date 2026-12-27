@@ -57,7 +57,7 @@ def build(m):
                 if k == 4:
                     for start, stop, col in [(.16, .22, GOLD), (.27, .5, TEAL)]:
                         for face in (-1, 1):
-                            wing.patch([[point(WING, d, x, t, face*1.04) for t in steps(start, stop, 4)]
+                            wing.patch([[point(WING, d, x, t, face)+V((0, face*.014, 0)) for t in steps(start, stop, 4)]
                                         for x in steps(29, G.span/2, 15)], col)
                     m.part('light_nav_'+label, point(WING, d, 30.9, .02), wing)
                     m.part('light_strobe_'+label, point(WING, d, 31.4, .8), wing)

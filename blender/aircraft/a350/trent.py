@@ -27,7 +27,7 @@ def build(m):
         ring(alloy, [(1.65, 1.21), (3.68, 1.18), (4.46, 1.075), (5.35, .907)], SEAM)
         ring(alloy, [(5.35, .907), (5.81, .816), (5.84, .762), (5.12, .724)], '847f78')
         ring(alloy, [(5.15, .78), (5.15, .43), (5.76, .414), (6.35, .237), (6.68, .02)], DARK)
-        ring(fan, [(.56, .018), (.6, .14), (.73, .267), (1.04, .394), (1.51, .46)], INK)
+        ring(fan, [(.56, .003), (.6, .14), (.73, .267), (1.04, .394), (1.51, .46)], INK)
         if not m.lod:
             for s, r in [(1.43, 1.971), (2.37, 1.97)]:
                 ring(m.skin, [(s, r), (s+.015, r)], STEEL)
@@ -37,8 +37,8 @@ def build(m):
             for a in angles(24):
                 # The twist changes sign from root to swept tip, with a bright leading edge.
                 def blade(r, u):
-                    b = a+.27*r-.093*r*r+(.49-.31*r)*u
-                    return (x+r*sin(b), y+r*cos(b), z+1.045+.136*r+.34*u-.14*r*r)
+                    b = a+.42*r-.226*r*r+(.37-.121*r)*u
+                    return (x+r*sin(b), y+r*cos(b), z+1.045+.136*r+.34*u-.078*r*r)
                 rows = [[blade(r, u) for u in steps(0, 1, 5)] for r in steps(.397, 1.598, 9)]
                 fan.patch(rows, '657788')
                 fan.line([r[0] for r in rows], .009, GREY, 5)

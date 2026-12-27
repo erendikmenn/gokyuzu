@@ -56,7 +56,7 @@ class Part:
         self.axis = axis
         self.verts, self.faces, self.colors, self.smooth = [], [], [], []
 
-    def patch(self, rows, color, loop=False, caps=False, reverse=False, smooth=True):
+    def patch(self, rows, color, loop=False, caps=False, reverse=False, smooth=True, omit=None):
         base = len(self.verts)
         n = len(rows[0])
         for row in rows:
@@ -69,6 +69,8 @@ class Part:
         for i in range(len(rows)-1):
             k = base+i*n
             for j in range(n if loop else n-1):
+                if omit and omit(i, j):
+                    continue
                 l = (j+1) % n
                 face((k+j, k+n+j, k+n+l, k+l), smooth)
         if caps:
