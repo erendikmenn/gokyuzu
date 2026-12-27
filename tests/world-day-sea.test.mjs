@@ -44,20 +44,20 @@ try {
     const uniforms = {
       uStone:{value:stone}, uCliff:{value:cliff}, uRockFade:{value:1}, uShowers:{value:0},
       shift:{value:new T.Vector2()}, viewRay:{value:new T.Vector3(0,-1,0)},
-      albedo:{value:new T.Vector3(.006,.037,.073)}, rangeM:{value:1300},
+      albedo:{value:new T.Vector3(.006,.037,.073)}, rangeM:{value:1300}, wetness:{value:1},
     };
     const material = new T.ShaderMaterial({
       uniforms,
       vertexShader:'void main(){ gl_Position = vec4(position,1.); }',
       fragmentShader:`
         uniform sampler2D uStone, uCliff;
-        uniform float uRockFade, uShowers, rangeM;
+        uniform float uRockFade, uShowers, rangeM, wetness;
         uniform vec2 shift;
         uniform vec3 viewRay, albedo;
         ${shader}
         void main(){
           vec2 local = gl_FragCoord.xy/65536. + shift;
-          vec3 sea = daySea(albedo,local,normalize(viewRay),rangeM,1.);
+          vec3 sea = daySea(albedo,local,normalize(viewRay),rangeM,wetness);
           gl_FragColor = vec4(sea,1.);
           #include <colorspace_fragment>
         }`,
@@ -72,13 +72,14 @@ try {
     }
     const mean = pixels => pixels.reduce((a,b)=>a+b,0)/pixels.length;
     const spread = pixels => Math.max(...pixels)-Math.min(...pixels);
-    const base = draw();
-    const errors = [[1,0],[0,-1]].map(([x,y]) => {
+    function shiftError(reference,x,y) {
       uniforms.shift.value.set(x,y);
       const moved = draw();
-      return mean(moved.map((v,i)=>Math.abs(v-base[i])));
-    });
-    uniforms.shift.value.set(0,0);
+      uniforms.shift.value.set(0,0);
+      return mean(moved.map((v,i)=>Math.abs(v-reference[i])));
+    }
+    const base = draw();
+    const errors = [shiftError(base,1,0),shiftError(base,0,-1)];
     uniforms.rangeM.value = 20000;
     const far = draw();
     uniforms.rangeM.value = 1300;
@@ -89,22 +90,36 @@ try {
     const shoal = draw();
     uniforms.albedo.value.set(.066,.097,.133);
     const bank = draw();
+    // Partial coverage belongs to the caller. A neutral offset should
+    // still cancel on the water side of a mixed land/water pixel.
+    uniforms.wetness.value = .4;
+    const paleEdge = draw();
     uniforms.albedo.value.set(.006,.037,.073);
+    const darkEdge = draw();
+    uniforms.wetness.value = 1;
     uniforms.viewRay.value.set(1,-.1,0);
     const rim = draw();
     uniforms.viewRay.value.set(-.56,-.69,.44);
     const sun = draw();
+    // The strongest specular response is also the most prone to aliasing.
+    // Pan one eighth of a pixel across both wave axes at constant incidence.
+    const step = 1/(8*65536);
+    const drift = shiftError(sun,step,-step);
+    errors.push(shiftError(sun,-1,1));
     uniforms.uShowers.value = 1;
     const rain = draw();
-    return { errors, contrast:spread(base), far:spread(far), unloaded:spread(unloaded),
+    return { errors, drift, edgeBleed:Math.abs(mean(paleEdge)-mean(darkEdge)),
+      contrast:spread(base), far:spread(far), unloaded:spread(unloaded),
       deep:mean(base), bank:mean(bank), shoal:mean(shoal), rim:mean(rim), sun:mean(sun), rain:mean(rain) };
   }, seaShader);
   assert.ok(result.errors.every(e=>e<.5), 'integer-degree rebase changed wave phase');
+  assert.ok(result.drift<3, 'unstable glints during a subpixel pan');
   assert.ok(result.contrast>10 && result.contrast<90, 'bounded wind detail');
   assert.equal(result.far,0);
   assert.equal(result.unloaded,0);
   assert.ok(result.shoal>result.deep+15, 'preserve green shoals');
   assert.ok(Math.abs(result.bank-result.deep)<1, 'reject neutral bleed');
+  assert.ok(result.edgeBleed<1, 'leave partial land blending to the caller');
   assert.ok(result.rim>result.deep+20, 'grazing reflection');
   assert.ok(result.sun>result.rain+12, 'rain suppresses direct sun');
   console.log('PASS  daylight water, mip-filtered wind, degree wrap, shores, reflection and rain', result);
