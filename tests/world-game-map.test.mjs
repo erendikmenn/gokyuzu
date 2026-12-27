@@ -1,9 +1,11 @@
-// node tests/world-game-map.test.mjs [--snapshot]
+// node tests/world-game-map.test.mjs [--snapshot | --all]
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { findApproach, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { createWorldAirports, distanceM } from '../src/maps/world-airports/index.js';
+import { landingEnds } from '../src/flight/assist.js';
+import { createWorldAirports, distanceM, runwaySuitability } from '../src/maps/world-airports/index.js';
+import { regionalWidths } from '../src/maps/world/widths.js';
 
 const close = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a - b) < epsilon, a + ' != ' + b);
 const strip = { a: { lat: 41.015, lon: 29 }, b: { lat: 40.985, lon: 29 }, aIdent: '18', bIdent: '36',
@@ -17,13 +19,14 @@ const alias = { id: 'XY-1', icao: 'XXXX', name: 'Date line', lat: -10, lon: 179.
 const empty = { id: 'ZZ-2', name: 'Empty', lat: 50, lon: -1, elevationM: -25, runways: [hub.runways[1]] };
 const fields = [hub, alias, empty];
 const codes = fields.flatMap(f => [...new Set([f.id, f.icao].filter(Boolean))].map(c => [c, f.id, 'XX', '1']));
-let prepared = 0;
+let prepared = 0, nameReads = 0;
 const catalog = async path => {
   assert.ok(prepared, 'prepareWorldData must finish before the first catalog read');
   if (path.endsWith('/manifest.json')) return { schema: 1, revision: 'a'.repeat(64), tileDegrees: 4,
     countries: {}, codes: ['L', 'X', 'Z'], tiles: { 1: fields.length } };
   if (path.includes('/codes/')) return codes;
   if (path.endsWith('/tiles/1.json')) return fields;
+  if (path.endsWith('/names.json')) nameReads++;
   assert.fail('unexpected catalog read ' + path);
 };
 globalThis.fetch = () => assert.fail('unexpected fetch');
@@ -73,6 +76,13 @@ close(final.altitude, end.elevation + 9300 * end.gsTan);
 assert.equal(anchor.defaultSpawns.a350, start.id);
 assert.ok(anchor.spawns.every(s => maps.mapOfId(s.id) === 'world'));
 assert.equal(runwayEnds(anchor.runways).length, 4);
+// When no 45 m strip exists, prefer one usable by a standard airliner over a longer narrow one.
+const narrow = { ...strip, aIdent: '18R', bIdent: '36L', widthM: 30 };
+const normal = { ...strip, lengthM: 3100, widthM: 40 };
+assert.equal(worldAnchor({ ...hub, runways: [narrow, normal] }).field.runways[0], normal);
+const backup = { ...strip, aIdent: '17R', bIdent: '35L' };
+const approach = worldAnchor({ ...hub, runways: [backup, normal] });
+assert.match(approach.spawns.at(-1).name, / 18 son yaklaşma/);
 
 // Only replace the parent build's bootstrap. Exercise the real catalog, registry and nav hooks.
 globalThis.prepareTestData = async () => {
@@ -97,6 +107,7 @@ assert.equal(maps.useMap('world'), map);
 assert.equal(maps.activeMap(), map);
 assert.equal(nav.navOrigin.icao, 'XXXX');
 assert.deepEqual(nav.LANDMARKS, []);
+assert.deepEqual(nav.traffic(0), []);
 assert.equal(nav.STEERPOINTS[0].name, 'XXXX');
 assert.deepEqual(maps.mapHooks.AIRPORT_ORDER, ['XXXX']);
 assert.deepEqual(maps.mapHooks.BRIDGES, []);
@@ -126,24 +137,56 @@ await Promise.all([map.selectAirport('LTFM'), map.selectAirport('XY-1')]);
 assert.equal(map.field.id, 'XY-1');
 assert.deepEqual(Object.keys(maps.mapHooks.AIRPORTS), ['XXXX']);
 
-for (const search of ['', '?from=../bad', '?from=XY-1&from=ZZ-2', '?from=ZZ-404', '?from=xy-1']) {
+for (const search of ['', '?from=../bad', '?from=XY-1&from=ZZ-2', '?from=ZZ-404', '?from=ZZZZ', '?from=xy-1']) {
   location.search = search;
   const fresh = await import('../src/maps/index.js?case=' + encodeURIComponent(search));
   const loaded = await fresh.loadMap('world');
   assert.equal(loaded.map.field.id, search === '?from=xy-1' ? 'XY-1' : 'LTFM');
 }
+assert.equal(nameReads, 0, 'an unknown code must not trigger a global name search');
 hook.deregister();
 console.log('PASS  stage gate, catalog selection, WGS84, native runway starts, approach, HUD and cache');
 
-if (process.argv.includes('--snapshot')) {
-  const db = createWorldAirports({ baseURL: '.cache/world-airports',
-    loadJSON: async path => JSON.parse(await readFile(path, 'utf8')) });
+const all = process.argv.includes('--all');
+if (all || process.argv.includes('--snapshot')) {
+  const loadJSON = async path => JSON.parse(await readFile(path, 'utf8'));
+  const baseURL = '.cache/world-airports';
+  const db = createWorldAirports({ baseURL, loadJSON });
+  const widths = regionalWidths((await loadJSON('data/tr/airfields.json')).airfields);
   for (const id of ['LTFM', 'KJFK', 'RJTT', 'YSSY']) {
-    const data = worldAnchor(await db.get(id));
-    assert.ok(data.spawns.some(s => s.final));
-    for (const r of data.runways.airports[0].runways) for (const e of r.ends) {
-      assert.ok(distanceM(data.utm.inv(e.x, -e.z), e) < .001);
-    }
+    const data = worldAnchor(widths(await db.get(id)));
+    const final = data.spawns.find(s => s.final);
+    const end = findApproach(data.runways, final.x, final.z, final.heading);
+    assert.ok(landingEnds(data.runways).includes(end), id + ' final should be available to assist');
+    if (id === 'LTFM') assert.equal(data.runways.airports[0].runways[0].width, 60);
+    checkAnchor(data);
     console.log('PASS  snapshot', id, data.spawns.length, 'starts');
+  }
+  if (all) {
+    const { tiles, revision, stats } = await db.manifest();
+    let count = 0, strips = 0;
+    for (const key of Object.keys(tiles)) {
+      for (const row of await loadJSON(baseURL + '/' + revision + '/tiles/' + key + '.json')) {
+        const data = worldAnchor(widths(row));
+        checkAnchor(data);
+        count++;
+        strips += data.runways.airports[0].runways.length;
+      }
+    }
+    assert.equal(count, stats.airports.kept);
+    console.log('PASS  full snapshot', count, 'fields,', strips, 'runways');
+  }
+}
+
+function checkAnchor({ field, utm, spawns, runways }) {
+  assert.equal(new Set(spawns.map(s => s.id)).size, spawns.length, field.id);
+  assert.equal(!!spawns[0].airborne, !field.runways.length, field.id);
+  for (const s of spawns) assert.ok(Number.isFinite(s.x + s.z + s.heading + (s.airborne ? s.altitude : 0)), field.id);
+  if (runwaySuitability(field, 'airliner').status === 'ok') {
+    const first = { ...field, runways: [field.runways[0]] };
+    assert.equal(runwaySuitability(first, 'airliner').status, 'ok', field.id);
+  }
+  for (const r of runways.airports[0].runways) for (const e of r.ends) {
+    assert.ok(distanceM(utm.inv(e.x, -e.z), e) < .001, field.id);
   }
 }

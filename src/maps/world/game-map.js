@@ -2,10 +2,11 @@
 import { airportChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
 import { loadCode } from '../../core/load-code.js';
+import { landingEnds } from '../../flight/assist.js';
 import { shared } from '../../ui/shared.js';
-import { runwaySuitability } from '../world-airports/index.js';
+import { createWorldAirports, runwaySuitability } from '../world-airports/index.js';
 import { RAD, validPoint } from '../world-airports/geo.js';
-import { airportById, precise, searchAirports } from './catalog.js';
+import { airportById, precise } from './catalog.js';
 import { localFrame } from './geo.js';
 
 const DEFAULT = 'LTFM';
@@ -46,8 +47,8 @@ function nativeRunway(r, utm, airportElevation) {
     surface: r.surface, elevation, center, ends: [a, b] };
 }
 
-function starts(field, airport) {
-  const { icao, name, elevation, runways } = airport;
+function starts(field, data) {
+  const [{ icao, name, elevation, runways }] = data.airports;
   if (!runways.length) return [{ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true }];
 
@@ -59,10 +60,14 @@ function starts(field, airport) {
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
       airport: icao, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
   }
-  const e = runways[0].ends[0], heading = e.headingTrue * RAD, distance = 9000;
-  out.push({ id: 'WORLD-FINAL-' + field.id, name: 'Havada · ' + name + ' ' + e.ident + ' son yaklaşma',
-    heading, x: e.x - Math.sin(heading) * distance, z: e.z + Math.cos(heading) * distance,
-    altitude: e.elevation + (distance + 300) * Math.tan(3 * RAD), airborne: true, final: true });
+  // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
+  const [e] = landingEnds(data);
+  if (e) {
+    const x = e.x - e.dx * 9000, z = e.z - e.dz * 9000;
+    out.push({ id: 'WORLD-FINAL-' + field.id, name: 'Havada · ' + name + ' ' + e.ident + ' son yaklaşma',
+      heading: e.course, x, z, altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan,
+      airborne: true, final: true });
+  }
   return out;
 }
 
@@ -73,15 +78,22 @@ export function worldAnchor(record) {
   const region = { id: 'world', name: 'Dünya', origin, originUTM: [0, 0],
     local: { minX: -125000, maxX: 125000, minZ: -125000, maxZ: 125000 } };
   const strips = record.runways.filter(r => precise(record, r) && r.aIdent && r.bIdent);
+  // Break equal-length ties by width. Prefer a strip usable by the A350, then a standard airliner.
+  strips.sort((a, b) => b.widthM - a.widthM);
   const field = { ...record, runways: strips };
-  const { runway } = runwaySuitability(field, 'airliner', 45);
-  if (runway) strips.unshift(...strips.splice(strips.indexOf(runway), 1));
-  const elevation = Number.isFinite(field.elevationM) ? field.elevationM : runway?.elevationM ?? 0;
+  const wide = runwaySuitability(field, 'airliner', 45);
+  const { runway } = wide.status === 'ok' ? wide : runwaySuitability(field, 'airliner');
+  if (runway && runway !== strips[0]) {
+    strips.splice(strips.indexOf(runway), 1);
+    strips.unshift(runway);
+  }
+  const elevation = Number.isFinite(field.elevationM) ? field.elevationM :
+    Number.isFinite(runway?.elevationM) ? runway.elevationM : 0;
   const icao = field.icao || field.id, name = field.name || icao;
   const airport = { icao, name, lat, lon, elevation, center: { x: 0, z: 0 },
     runways: strips.map(r => nativeRunway(r, utm, elevation)) };
   const runways = { magneticDeclination: 0, airports: [airport] };
-  const spawns = starts(field, airport);
+  const spawns = starts(field, runways);
   const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id, spawns[0].id]));
   defaultSpawns.a350 = spawns[0].id;
   return { field, region, utm, runways, spawns, defaultSpawns };
@@ -119,8 +131,9 @@ async function lookup(id) {
   const direct = await airportById(id);
   if (direct?.id === id) return direct;
   if (!/^[A-Z]{4}$/.test(id)) return null;
-  const hits = (await searchAirports(id)).filter(f => f.codes.split(' / ').includes(id));
-  if (hits.length !== 1) return null;
+  // Only a link with a separate ICAO alias needs this index. Avoid the picker's fuzzy name fallback.
+  const hits = await createWorldAirports().search(id, { by: 'code', limit: 2 });
+  if (hits.length !== 1 || hits[0].icao !== id) return null;
   const field = await airportById(hits[0].id);
   return field?.icao === id ? field : null;
 }
