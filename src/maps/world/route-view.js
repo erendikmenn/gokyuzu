@@ -20,8 +20,9 @@ export async function routeView(canvas, signal) {
   const device = detectDevice();
   const supported = device.kind === 'desktop' &&
     ['apple','apple-pro','midrange','discrete'].includes(device.tier);
-  let rig, clouds;
+  let rig, clouds, lost = false, timer, disposed = false, rebuilding = false, recoveries = 0;
   function setClouds(on) {
+    if (lost && !rebuilding) { floor.stats.clouds = on && supported; return; }
     if (on && supported) clouds ??= createRouteClouds(renderer,scene);
     else { clouds?.dispose(); clouds = null; }
     floor.stats.clouds = !!clouds;
@@ -29,12 +30,17 @@ export async function routeView(canvas, signal) {
   setClouds(new URLSearchParams(location.search).get('clouds') !== '0');
   // Array slots and the uploaded aerial strips live only on the GPU. After a
   // loss the original texture objects no longer represent resident cells.
-  let lost = false, timer, disposed = false, recoveries = 0;
+
   function lostContext(event) {
     event.preventDefault();
     lost = true;
     clearTimeout(timer);
     floor.stats.recovering = true;
+    // Dispose against the invalidated context. Deleting old handles on the
+    // newly restored context would generate INVALID_OPERATION.
+    clouds?.dispose(); clouds = null;
+    floor.dispose();
+    releaseAircraft();
     timer = setTimeout(fallback,8000);
   }
   function fallback() {
@@ -43,15 +49,15 @@ export async function routeView(canvas, signal) {
   function restoredContext() {
     if (disposed || !lost) return;
     clearTimeout(timer);
-    const enabled = !!clouds;
+    const enabled = floor.stats.clouds;
     try {
       const replacement = createWorldFloor(renderer,scene,0);
-      clouds?.dispose(); clouds = null;
-      floor.dispose(); floor = replacement;
+      floor = replacement;
+      rebuilding = true;
       setClouds(enabled);
       floor.stats.recoveries = ++recoveries;
       resize();
-      lost = false;
+      lost = rebuilding = false;
     } catch { fallback(); }
   }
   canvas.addEventListener('webglcontextlost',lostContext);
@@ -61,14 +67,19 @@ export async function routeView(canvas, signal) {
     clearTimeout(timer);
     canvas.removeEventListener('webglcontextlost',lostContext);
     canvas.removeEventListener('webglcontextrestored',restoredContext);
-    clouds?.dispose(); floor.dispose(); env.dispose();
+    if (!lost || rebuilding) { clouds?.dispose(); floor.dispose(); releaseAircraft(); }
+    renderer.dispose(); renderer.forceContextLoss();
+  }
+  function releaseAircraft() {
+    // Three.js keeps the CPU geometry and the materials. Releasing their old
+    // listeners here lets the next draw lazily rebuild only current handles.
+    env.dispose();
     const resources = new Set();
     scene.traverse(o => {
       if (o.geometry) resources.add(o.geometry);
       if (o.material) for (const m of [].concat(o.material)) resources.add(m);
     });
     for (const r of resources) r.dispose();
-    renderer.dispose(); renderer.forceContextLoss();
   }
   try {
     const aircraft = await exterior(renderer,signal,model);
