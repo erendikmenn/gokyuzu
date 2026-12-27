@@ -1,0 +1,191 @@
+import { injectCSS } from '../ui/styles.js';
+import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
+import { PUSH } from './guidance.js';
+
+const CSS = `
+.gk-apron { position:absolute; top:45%; transform:translateY(-50%); left:max(14px,env(safe-area-inset-left));
+  color:var(--gk-fg); font:600 13px/1.4 var(--gk-sans); font-variant-numeric:tabular-nums; }
+.gk-apron [hidden],.gk-apron[hidden] { display:none!important }
+.gk-apron button,.gk-apron article { border:1px solid #c1e4ff40; border-radius:13px; color:inherit; pointer-events:auto;
+  background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
+.gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }
+.gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); outline:none }
+.gk-apron article { width:224px; padding:12px; overflow:hidden; }
+.gk-apron header,.gk-apron footer { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+.gk-apron header { font:750 11px/1.3 var(--gk-mono); letter-spacing:.07em; color:#72f4d1; }
+.gk-apron strong { display:block; font-size:17px; letter-spacing:-.02em; margin:6px 0 2px; }
+.gk-apron small { display:block; font:600 11.5px/1.5 var(--gk-mono); color:#d4e5f6; }
+.gk-apron p { margin:5px 0 0; color:#c0d0dd; font-size:12px; }
+.gk-apron button.primary { display:block; width:100%; margin-top:10px; color:#092920; background:#75f2cf; border:none; border-radius:8px; font-size:13px; }
+.gk-apron button.primary:hover,.gk-apron button.primary:focus-visible { background:#bffff0; }
+.gk-apron footer button { margin-top:7px; background:#c1e4ff10; padding:6px 8px; border-radius:7px; color:#dfecf6; }
+.gk-apron footer button:last-child { margin-left:auto; }
+.gk-apron .track { height:4px; background:#d0e3f126; margin:9px 0 0; border-radius:2px; overflow:hidden; }
+.gk-apron i { display:block; height:100%; background:#63edc7; transform-origin:left; }
+.gk-apron canvas { display:block; width:100%; height:auto; border-radius:7px; background:#07121f; margin:8px 0; }
+@media(max-height:570px),(max-width:750px) {
+  .gk-apron { top:62px; transform:none; left:9px; }
+  .gk-apron article { width:195px; padding:9px; max-height:calc(100dvh - 150px); overflow-y:auto; }
+  .gk-apron strong { font-size:15px; margin:3px 0; }
+  .gk-apron canvas { width:76%; margin:4px auto; }
+  .gk-apron button { padding:7px; }
+}
+`;
+const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
+const deg = (a) => String(Math.round(a) % 360).padStart(3, '0') + '°';
+
+// A north-up diagram of the loaded pavement, drawn once per request. No straight
+// route is drawn across buildings. White arrow = pilot, amber bar = lead-in.
+function chart(apt, stop, canvas) {
+  const base = document.createElement('canvas');
+  const w = base.width = canvas.width = 560, h = base.height = canvas.height = 310;
+  const c = base.getContext('2d'), top = canvas.getContext('2d');
+  const [ox, oz] = apt.meta.origin, r = apt.meta.radius || 3500;
+  const k = 780 / r, mid = 800;
+  base.width = base.height = 1600;
+  c.translate(mid, mid); c.scale(k, k);
+  for (const mesh of apt.ground.children) {
+    const color = { 'apt-apron': '#405667', 'apt-taxiway': '#637888', 'apt-runway': '#9cb0bf', 'apt-runway2': '#9cb0bf' }[mesh.name];
+    if (!color) continue;
+    const v = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
+    c.fillStyle = color;
+    c.beginPath();
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, d = ix[i + 2] * 3;
+      c.moveTo(v[a], v[a + 2]); c.lineTo(v[b], v[b + 2]); c.lineTo(v[d], v[d + 2]); c.closePath();
+    }
+    c.fill();
+  }
+  c.fillStyle = '#172838';
+  for (const b of apt.meta.buildings || []) {
+    c.beginPath();
+    for (const [x, z] of b.poly) c.lineTo(x, z);
+    c.fill();
+  }
+  c.fillStyle = '#dd9a80';
+  for (const s of apt.meta.stands) if (s.occ) {
+    c.save(); c.translate(s.x, s.z); c.rotate(s.h * Math.PI / 180);
+    c.fillRect(-2.5, -4, 5, 38); c.fillRect(-18, 11, 36, 5);
+    c.restore();
+  }
+  return (g) => {
+    const dx = stop.x - g.p.x, dz = stop.z - g.p.z;
+    const scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
+    const x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
+    top.clearRect(0, 0, w, h);
+    top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
+    top.save(); top.translate(x, y); top.rotate(stop.h * Math.PI / 180);
+    top.strokeStyle = '#ffd179'; top.lineWidth = 4;
+    top.beginPath(); top.arc(0, 0, 10, 0, 2 * Math.PI); top.stroke();
+    top.fillStyle = '#ffd179'; top.fillRect(-2, 9, 4, Math.max(9, PUSH * scale - 9)); top.restore();
+    top.save(); top.translate(w - x, h - y); top.rotate(g.p.h * Math.PI / 180);
+    top.beginPath(); top.moveTo(0, -19); top.lineTo(13, 15); top.lineTo(0, 9); top.lineTo(-13, 15); top.closePath();
+    top.strokeStyle = '#021932'; top.lineWidth = 5; top.stroke(); top.fillStyle = '#fff'; top.fill(); top.restore();
+    top.fillStyle = '#c7deef'; top.font = 'bold 22px system-ui'; top.fillText('↑ K', 12, 30);
+  };
+}
+
+export function createGroundPanel(hud, act) {
+  injectCSS('ground-ops', CSS);
+  const root = el('div', 'gk-apron');
+  hud.mountLayer(root);
+  root.addEventListener('pointerdown', (e) => e.stopPropagation());
+  function button(parent, name, text, cls) {
+    const b = el('button', cls, parent, text);
+    b.dataset.op = name;
+    b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); act(b.dataset.op); });
+    return b;
+  }
+  const call = button(root, 'call', 'Yer hizmetleri · F8');
+  const card = el('article', '', root), head = el('header', '', card);
+  const stand = el('span', '', head), flag = el('span', '', head);
+  const canvas = el('canvas', '', card);
+  const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
+  const track = el('div', 'track', card), bar = el('i', '', track);
+  const primary = button(card, 'next', '', 'primary');
+  const foot = el('footer', '', card);
+  const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
+  let draw = null, field, airport, bridge, route, last = '';
+  function reset(visible) {
+    draw = field = null;
+    root.hidden = !visible;
+    call.hidden = false; card.hidden = true;
+  }
+  function begin(apt, stop, cab, destination) {
+    root.hidden = card.hidden = false; call.hidden = true;
+    field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
+    write(stand, airport + (bridge ? ' · KAPI ' : ' · PARK ') + stop.ref);
+    last = '';
+  }
+  function update(t, f) {
+    const g = t.guide, taxi = t.phase === 'taxi', s = t.stop;
+    const speed = fmtDec(f.groundSpeed * KT) + ' kt';
+    const kind = bridge ? 'Köprü' : 'Merdiven';
+    const bags = t.bags + ' / ' + t.count + ' bagaj';
+    const fuel = fmtInt(f.fuel) + ' kg yakıt';
+    const taking = t.fuelTarget > f.fuel + 0.1;
+    let label, line = fuel + ' · ' + fmtInt(f.mass) + ' kg', note = '', action = '', op = 'next';
+    let extra = '', other = 'skip';
+    write(flag, taxi ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
+    canvas.hidden = !taxi || g.distance < 60;
+    if (!canvas.hidden) {
+      if (!draw) draw = chart(field, s, canvas);
+      draw(g);
+    }
+    if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = 'Hizmeti atla';
+    switch (t.phase) {
+      case 'taxi': {
+        label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
+        line = (g.distance < 60 ? fmtDec(g.left) : fmtInt(g.distance)) + ' m · Park yönü ' + deg(s.h);
+        if (g.distance > 60) note = 'Kapı ' + deg(g.bearing) + ' yönünde. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+        else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
+        else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
+        else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağa' : 'sola') + ' kay. ' : '') +
+          'Q / E ile ' + deg(s.h) + ' yönüne hizalan.';
+        else if (g.ready) { action = 'Park frenini çek'; note = 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
+        else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
+        else note = '2 ile %20 gaz ver. B ile yavaşla. Hizalanınca durma desteği devrede.';
+        if (!g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && g.left < 60 && !f.reverserCmd) {
+          action = 'Taksi gazı · %20'; op = 'throttle';
+        }
+        break;
+      }
+      case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; break;
+      case 'rundown': label = 'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
+      case 'connect': label = 'Motorlar durdu'; action = kind + ' ve bagaj aracı çağır'; break;
+      case 'docking': label = kind + ' yanaşıyor'; break;
+      case 'unload': label = kind + ' bağlandı'; line = bags + ' · ' + fmtInt(t.count * 20) + ' kg'; action = 'Bagajı indir'; break;
+      case 'unloading': label = 'Bagaj indiriliyor'; line = 'Uçakta ' + bags; break;
+      case 'empty':
+        label = 'Bagaj indirildi';
+        if (taking) { action = 'Yakıt al · +' + fmtInt(t.fuelTarget - f.fuel) + ' kg'; extra = 'Yakıt alma'; other = 'noFuel'; }
+        else { action = 'Yüklemeye geç'; note = 'Yakıt ikmali gerekmiyor.'; }
+        break;
+      case 'refuel': label = t.progress < 0.2 ? 'Tanker yanaşıyor' : t.progress > 0.8 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor'; line = fuel + ' / ' + fmtInt(t.fuelTarget) + ' kg'; break;
+      case 'load': label = 'Yüklemeye hazır'; action = 'Bagajı yükle'; break;
+      case 'loading': label = 'Bagaj yükleniyor'; line = 'Uçakta ' + bags; break;
+      case 'loaded': label = 'Yükleme tamam'; action = 'Araçları gönder'; break;
+      case 'disconnect': label = 'Araçlar ayrılıyor'; break;
+      case 'hook': label = 'Çekici bağlanıyor'; break;
+      case 'push': label = 'Çekici hazır'; action = 'Freni bırak ve geri it'; break;
+      case 'towing': label = 'Geri itiliyor'; line = fmtDec(t.moved) + ' / ' + PUSH + ' m'; break;
+      case 'unhook': label = 'Çekici ayrılıyor'; break;
+      case 'start': label = 'Geri itme tamam'; action = 'Motorları çalıştır'; break;
+      case 'route':
+        label = 'Kalkışa hazırla';
+        note = 'J ile rotanı düzenle. Gaz verince park freni bırakılır.';
+        if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
+        break;
+    }
+    write(title, label); write(data, line); write(hint, note); hint.hidden = !note;
+    track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
+    primary.hidden = !action; write(primary, action);
+    alt.hidden = !extra; write(alt, extra);
+    write(close, t.phase === 'route' ? 'Serbest taksi' : 'İptal');
+    if (last !== t.phase || primary.dataset.op !== op) {
+      primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
+    }
+  }
+  reset(false);
+  return { reset, begin, update };
+}
