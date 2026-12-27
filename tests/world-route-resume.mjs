@@ -18,6 +18,8 @@ try {
   context.setDefaultTimeout(5000);
   const errors = [], requests = [];
   const fields = [{ id: 'X-01', lat: 2, lon: 30, runways: [] }, { id: 'X-02', lat: 8, lon: 50, runways: [] }];
+  fields[0].runways.push({ geometry: 'precise', a: { lat: 2, lon: 30 }, b: { lat: 2.01, lon: 30 },
+    lengthM: 1110, widthM: 30 });
   const revision = 'a'.repeat(64);
   const fixtures = new Map([
     ['/data/tr/airfields.json', { airfields: [] }],
@@ -117,12 +119,21 @@ try {
   await seek(6000);
   await wait('mode', 'Duraklatıldı');
   const custom = await pose();
+  assert.doesNotMatch(await raw(), /runways|precise/);
+  await open('&catalog=1&runway=1');
+  await resume();
+  await wait('catalog-info', 'X-01 · 1 pist');
+  assert.deepEqual(await pose(), custom);
+  await page.locator('#runway').waitFor();
+  const directoryReads = () => requests.filter(p => p.startsWith('/.cache/')).length;
+  const reads = directoryReads();
   await open('&route=LTFM-LGAV');
   await page.setViewportSize({ width: 320, height: 665 });
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   assert.ok(await fits());
   await resume();
   assert.deepEqual(await pose(), custom);
+  assert.equal(directoryReads(), reads);
   assert.ok(await fits());
   await click('Başa dön');
   assert.equal(await raw(), null);
