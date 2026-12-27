@@ -304,6 +304,7 @@ let loading = null;   // loading screen (also used by startFailed)
 // missions hook (src/missions/**, CONTRACTS-SF.md §12): the mission runtime is its own lazily loaded chunk (nothing is
 // loaded for free flight); the landing score card (src/ui/landing.js) is a small module loaded after the menu
 let missionMod = null, landing = null, landingP = null;
+let controlOwner = null;   // the mission, or a free-flight ground operation while active
 // free-flight challenges hook (src/missions/ff-runtime.js, CONTRACTS-SF.md §12.1): the missions' objectives detected while
 // flying freely, the "Görevler" panel (Enter / GÖREV); its own chunk, imported when the main thread is idle after the
 // first playable frame; never in mission mode
@@ -470,6 +471,7 @@ async function start() {
       snapshot: () => { renderer.render(scene, camera); return renderer.domElement; },   // share card image (same task as the render)
     });
   }
+  controlOwner = state.mission;
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
   if (savedCruise) { state.paused = true; audio.setPaused(true); }
@@ -512,6 +514,12 @@ async function start() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
   }
   prepareRefuel();
+  if (params.get('groundOps') === '1' && !state.mission && state.def.spec.category === 'airliner') {
+    loadCode(() => import('../ground/runtime.js')).then(({ createGroundOps }) => {
+      state.groundOps = createGroundOps({ state, scene, loader, hud, input, useControls: (owner) => { controlOwner = owner; },
+        demo: direct && !resumed && !spawn.altitude && params.get('groundStart') });
+    }).catch((e) => console.warn('[ground]', e));
+  }
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
@@ -1461,6 +1469,7 @@ function resetFlight() {
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
+    state.groundOps?.reset();
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
     if (state.paused) state.longHaul?.refresh();
     syncRig();
@@ -1768,7 +1777,7 @@ function simulate(dt, t0) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
-        if (state.mission?.control) inp = state.mission.control(inp, dt);   // missions hook: a system may hold the stick
+        if (controlOwner?.control) inp = controlOwner.control(inp, dt);   // a system may hold the stick
         if (state.refuel) inp = state.refuel.control(inp, dt);   // assisted air refuelling: the virtual pilot's stick and lever
         if (simHost.kind === 'worker') sendFailureHost();
         try {
