@@ -48,14 +48,19 @@ export function worldApron(field,airport,group,spec) {
   // A gate number alone is never a physical bridge. Both the mounted GLB
   // and the streamed terminal can arrive or be evicted after this call.
   const currentCab=()=>field.regional ? gate.regionalCab : field.cab;
+  let native, checked;
   function contact() {
     const cab=currentCab();
     if (!cab || cab.active?.()===false) return null;
+    // The ramp watches identity to switch between stairs and the terminal.
+    if (cab===native) return checked;
     const dx=cab.x-door.x, dz=cab.z-door.z;
     const side=dx*Math.cos(gate.heading)+dz*Math.sin(gate.heading);
     if (!(side < -1 && Math.hypot(dx,dz)<=32)) return null;
     if (!field.regional) return cab;
-    return {...cab, floor:cab.floor??3.8, active:()=>currentCab()===cab && cab.active?.()!==false};
+    native=cab;
+    checked={...cab, floor:cab.floor??3.8, active:()=>currentCab()===cab && cab.active?.()!==false};
+    return checked;
   }
   const empty=[];
   const taxiPaths=()=>gate.regionalTaxi?.() ?? field.taxiPaths?.() ?? empty;

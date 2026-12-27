@@ -104,6 +104,7 @@ for (const [id,icao] of [['ist','LTFM'],['sf','KSFO']]) {
     const ll=grid.point(cab.x,cab.z), [x,n]=utm.fwd(ll.lon,ll.lat);
     gate.regionalCab={x,z:-n};
     const active=apt.cab;
+    assert.equal(apt.cab,active,'keep the same cab through adjacent ramp frames');
     assert.ok(active?.active() && active.floor===3.8);
     gate.regionalCab=null;
     assert.ok(!active.active());
