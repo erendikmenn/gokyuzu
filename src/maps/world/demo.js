@@ -171,7 +171,11 @@ export async function start() {
       surveys.custom=[lat.toFixed(3)+'°, '+lon.toFixed(3)+'°',Math.max(1000,Math.min(12000,Number(params.get('height'))||2600))];
     }
     for (const [id,[label]] of Object.entries(surveys)) routes.add(new Option(label,id));
-    surface.onclick = async () => {
+    // A persisted trip can be opened as soon as the chart appears, while
+    // the initial WebGL context is still loading. Join that activation.
+    let pendingSurface;
+    surface.onclick = () => pendingSurface ??= changeSurface().finally(() => { pendingSurface=null; });
+    async function changeSurface() {
       surface.disabled = true;
       try {
         if (!terrain) {
@@ -254,7 +258,7 @@ export async function start() {
         satellite?.remove();
         surface.textContent = 'Zemini yeniden dene';
       } finally { surface.disabled = false; surface.blur(); }
-    };
+    }
   }
 
   let flight, paused = false, wide = false, zoom = 2, last = 0, reported = 0, dirty = true, visible;
