@@ -124,6 +124,16 @@ export function createFreeFlightChallenges(ctx) {
   }));
   panel.setEntries(views);
   updateCount();
+  let endCount = 0;
+  landing?.onEnd?.((on) => {
+    if (on) endCount++;   // discard any delayed result still due from this flight
+    panel.setEnding(on);
+  });
+
+  function afterDelay(fn, ms) {
+    const before = endCount;
+    setTimeout(() => { if (before === endCount && !landing?.ending) fn(); }, ms);
+  }
 
   function updateCount(badge = false) {
     let done = 0;
@@ -350,6 +360,7 @@ export function createFreeFlightChallenges(ctx) {
     }
     if (crashing) return;   // the crash handler shows the flight's results
     if (batch) { batch.push({ e, r, prog }); return; }   // a landing's results: flushBatch() picks the one to show
+    if (landing?.ending) { flushBatch([{ e, r, prog }]); return; }
     if (opens({ e, r, prog })) present(e, r, prog); else if (hud) hud.showMessage(toastText({ e, r, prog }), 2600);
   }
   /** One landing's results: the most important shows, the others are toasts (a new best is submitted quietly). */
@@ -363,12 +374,13 @@ export function createFreeFlightChallenges(ctx) {
   const opens = (x) => !x.r.ok || !(x.e.def.kind === 'landing' || x.e.def.kind === 'daily-land') || x.prog.newBest;   // (a landing's own result: only a new best)
   function flushBatch(list, notes = []) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
-    const primary = list.find(opens) || null;
+    const primary = landing?.ending ? null : list.find(opens) || null;
     const lines = [...list.filter((x) => x !== primary).map(toastText), ...notes].filter(Boolean);
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
     if (!primary && panel.view === 'result') panel.showList();
-    if (primary) present(primary.e, primary.r, primary.prog, lines);
-    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
+    if (landing?.ending) { landing.addNotes(lines); sessionShown = results; }
+    else if (primary) present(primary.e, primary.r, primary.prog, lines);
+    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); afterDelay(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
     for (const x of list) {
       if (x === primary) continue;
       // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
@@ -390,7 +402,7 @@ export function createFreeFlightChallenges(ctx) {
   }
   function streakToast(st) {
     if (batchNotes) { batchNotes.push(streakLine(st)); return; }   // (a landing: folded into its result)
-    if (hud) setTimeout(() => { if (!crashing) hud.showMessage(streakLine(st), 3200); }, 3000);
+    if (hud) afterDelay(() => { if (!crashing) hud.showMessage(streakLine(st), 3200); }, 3000);
   }
   function present(e, r, prog, notes = []) {
     const x = resultExtras(e, r, prog);
@@ -399,7 +411,7 @@ export function createFreeFlightChallenges(ctx) {
     // panel opens beside the view with the result
     if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
     if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
-    setTimeout(() => panel.showResult(r, x), r.ok ? 1200 : 600);
+    afterDelay(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
 
   // ---- flight events ----
@@ -443,7 +455,10 @@ export function createFreeFlightChallenges(ctx) {
         if (Number.isFinite(i.ias)) d.kt = i.ias / KT;
       }
       d.gear = 0; d.survived = true;
-      tracker.onDitch(d);
+      if (!landing?.ending) { tracker.onDitch(d); return; }
+      const list = batch = [], notes = batchNotes = [];
+      try { tracker.onDitch(d); } finally { batch = batchNotes = null; }
+      flushBatch(list, notes);
     });
   }
   function ditchSample() {

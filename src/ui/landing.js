@@ -19,6 +19,7 @@ import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { setEventExtras } from '../core/telemetry.js';
 import { activeMap } from '../maps/index.js';
 import { recordField, countFields, fieldOf } from '../retention/airfields.js';
+import { setResultOpen } from '../retention/result-flag.js';
 
 const BOUNCE_WINDOW = 2.5;     // s on the ground after the last contact before the card is final
 const SHOW_S = 7;              // compact card visible (s)
@@ -72,6 +73,8 @@ html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 
 .gkls-card.end :is(.gkls-foot, .gkls-x, .gkls-sub) { display: none; }
 .gkls-card.end .gkls-tag { color: var(--gk-teal); }
 .gkls-card.end .gkls-lbl { white-space: normal; font-size: 20px; }
+.gkls-note { display: none; }
+.gkls-card.end .gkls-note { display: block; margin-top: 6px; font-size: 13px; color: var(--gk-teal); }
 .gkls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .gkls-actions button { flex: 1 0 auto; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--gk-line);
   background: rgba(255, 255, 255, .08); color: var(--gk-fg); font: 700 14px var(--gk-sans); cursor: pointer; }
@@ -113,7 +116,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   let assistUsed = false;
   let pending = null;          // { td, card0, bounces, air, airT, groundT, t }
   let shown = null, hideT = 0, open = false;
-  let actions = null;
+  let actions = null, onEnd = null;
   let last = null;             // immediate (pre-bounce) card of the latest touchdown, for the telemetry event
   let shareP = null, shareH = null;   // share prepared when a good landing shows (the tap then shares at once)
   const listeners = [];
@@ -227,6 +230,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     card.classList.remove('can-share', 'first');
     card.classList.add('on', 'open', 'end');
     open = true; hideT = 0;
+    setResultOpen('landing', true);
+    onEnd?.(true);
     actions.firstElementChild.focus({ preventScroll: true });
   }
   // Tab normally leaves the game, Space normally brakes. Keep them on the focused result buttons.
@@ -265,6 +270,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     if (actions) {
       actions.remove(); actions = null;
       card.setAttribute('role', 'status'); card.removeAttribute('aria-label');
+      setResultOpen('landing', false);
+      onEnd?.(false);
     }
     if (card.classList.contains('on')) hud?.element?.style.setProperty('--gk-land-h', '0px');
     card.classList.remove('on', 'open', 'end'); open = false; hideT = 0;
@@ -320,6 +327,10 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       }
     },
     onResult(cb) { listeners.push(cb); },
+    /** Free-flight challenges share the ending instead of opening a second result above it. */
+    onEnd(cb) { onEnd = cb; if (actions) cb(true); },
+    get ending() { return !!actions; },
+    addNotes(lines) { for (const line of lines) el('div', 'gkls-note', rows, line); },
     setMissionMode(on) { missionMode = !!on; },
     /** Scoring profile for the flight (missions): null or 'autorotation' (helicopter power-off landing). */
     setProfile(p) { profile = p || null; },
