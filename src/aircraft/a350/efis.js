@@ -1,6 +1,7 @@
 // Each EFIS DU has two panes. Only the order changes across the centreline.
 // Virtual 1200 × 750. S is the shared avionics snapshot in kt, ft and degrees.
-import { clamp, DEG, font, line, NM, pad, poly, stroke, text, wrap180, wrap360 } from '../../avionics/core.js';
+import { clamp, DEG, font, FT, line, NM, pad, poly, stroke, text, wrap180, wrap360 } from '../../avionics/core.js';
+import { glideslopeDots } from '../../flight/fixedwing-autopilot.js';
 
 export const white = '#f5faff', green = '#43ff77', cyan = '#38e3ff', yellow = '#ffed35';
 export const amber = '#ffab2c', grey = '#798590', black = '#04090e', magenta = '#ff70ff';
@@ -80,7 +81,36 @@ function tape(g, value, x, alt, target) {
   if (target != null) label(g, Math.round(target), x + w / 2, 138, 28, cyan);
 }
 
-function pfd(g, s) {
+// The preview has one northbound approach. Use the FDM aim point and slope,
+// and the same localizer convention as the shared avionics (positive right).
+export function deviation(s, rw) {
+  const before = s.z - rw.z;
+  if (s.onGround || before < 0 || before > 18 * NM || Math.abs(wrap180(s.track)) > 35) return null;
+  const lateral = Math.atan2(rw.x - s.x, before + rw.length + 300) / DEG;
+  if (Math.abs(lateral) > 10) return null;
+  const vertical = -glideslopeDots(rw, s.alt / FT - rw.elevation, s.z - rw.aimZ);
+  return { lateral, vertical };
+}
+
+function landingScale(g, x, y, rotation, dots) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rotation);
+  for (const i of [-2, -1, 1, 2]) {
+    stroke(g, white, 2);
+    g.beginPath();
+    g.arc(44 * i, 0, 5, 0, 2 * Math.PI);
+    g.stroke();
+  }
+  rule(g, 0, -12, 0, 12, yellow, 4);
+  g.translate(44 * clamp(dots, -2.35, 2.35), 0);
+  poly(g, [-13, 0, 0, -9, 13, 0, 0, 9]);
+  stroke(g, magenta, 5);
+  g.stroke();
+  g.restore();
+}
+
+function pfd(g, s, runway) {
   const ap = s.ap, toga = s.throttle > .95;
   for (const x of [138, 284, 416]) rule(g, x, 7, x, 87);
   label(g, ap.athr ? 'SPEED' : toga ? 'TOGA' : 'MAN', 68, 39, 28, green);
@@ -91,12 +121,26 @@ function pfd(g, s) {
   if (ap.athr) label(g, 'A/THR', 505, 75, 24);
   rule(g, 8, 94, 582, 94);
   attitude(g, s, 261, 335, 157);
+  const ils = deviation(s, runway);
+  if (ils && (s.gearHandleDown || ap.appArmed || ap.lat === 'LOC')) {
+    landingScale(g, 261, 520, 0, ils.lateral);
+    landingScale(g, 414, 335, -Math.PI / 2, ils.vertical);
+    if (ap.on && ap.lat === 'LOC' && ap.vert === 'G/S') {
+      const x = 261 + clamp(ils.lateral * 17, -70, 70);
+      const y = 335 - clamp(ils.vertical * 12, -70, 70);
+      rule(g, x, 256, x, 414, green, 5);
+      rule(g, 182, y, 340, y, green, 5);
+    }
+  }
   tape(g, s.ias, 12, false, ap.on && ap.hasSpd ? ap.spd : s.onGround ? s.vsp.vr : null);
   tape(g, s.alt, 431, true, ap.on && ap.hasAlt ? ap.alt : null);
   rule(g, 574, 170, 574, 500, grey, 9);
   rule(g, 553, 335 - clamp(s.vs / 20, -160, 160), 591, 335, green, 6);
   label(g, Math.round(s.vs / 10) * 10, 565, 532, 20, green, 'right');
-  if (s.agl < 2500 && !s.onGround) label(g, Math.round(s.agl), 261, 464, 29, yellow);
+  if (s.agl < 2500 && !s.onGround) {
+    rect(g, 215, 437, 92, 35, '#613410');
+    label(g, Math.round(s.agl), 261, 464, 29, yellow);
+  }
   label(g, 'M ' + s.mach.toFixed(3), 12, 562, 25, green, 'left');
   label(g, 'QNH 1013', 577, 562, 25, cyan, 'right');
   rect(g, 99, 582, 368, 62, '#41474d');
@@ -136,7 +180,7 @@ function nd(g, s, runway) {
   rule(g, x, z, x, z + 600, cyan);
   g.setLineDash([]);
   stroke(g, white, 3);
-  g.strokeRect(x - 7, z, 14, -4096 * scale);
+  g.strokeRect(x - 7, z, 14, -runway.length * scale);
   g.restore();
   for (let h = 0; h < 360; h += 5) {
     const a = wrap180(h - s.hdgMag);
@@ -173,7 +217,7 @@ export function efis(g, s, runway, right) {
     g.save();
     g.translate(i * 600, 0);
     clip(g, 0, 0, 600, 750);
-    if (i === Number(right)) pfd(g, s);
+    if (i === Number(right)) pfd(g, s, runway);
     else nd(g, s, runway);
     g.restore();
   }
