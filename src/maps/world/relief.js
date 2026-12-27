@@ -50,6 +50,13 @@ export const reliefVertex = geoGLSL + `
     vec2 outer = max(vec2(0.),(abs(q)-76.)/68.);
     vec2 scale = vec2(max(.34,uGeoBasis.x),1.);
     p.xz = q*46.3312834*scale + sign(q)*outer*outer*outer*88400.;
+    #ifdef WORLD_FLIGHT
+      // Keep the dense central grid and stretch only the distant skirt.
+      // Match the physical horizon used by the simulator camera at FL350.
+      float extent = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
+      float farScale = max(1.,1.18*extent/90000.);
+      p.xz *= mix(1.,farScale,smoothstep(31000.,89000.,length(p.xz)));
+    #endif
     vec2 uv = relativeUV(p.xz);
     vec2 cell = wrapCell(uGeoWhole+floor(uv),1.);
     int layer = int(mod(cell.x,3.))+3*int(mod(cell.y,3.));

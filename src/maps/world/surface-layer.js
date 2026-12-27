@@ -98,7 +98,15 @@ vec3 withLevel(vec3 rgb, vec2 uv, int start, float weight, inout float coarse) {
 }
 vec3 terrainColor(vec3 base, vec2 uv, float distanceM, out float coarse) {
   coarse=1.;
-  vec3 c = withLevel(base,uv,0,1.,coarse);
+  float weight=1.;
+  #ifdef WORLD_FLIGHT
+    // The three-cell footprint narrows towards the poles. Ease into the
+    // global atlas in a circle before crossing any unloaded outer edge.
+    vec2 delta=uv-uGeoLocal;
+    float edge=length(delta*vec2(uGeoBasis.x,1.));
+    weight=1.-smoothstep(.56,1.,edge/max(.0001,uGeoBasis.x));
+  #endif
+  vec3 c = withLevel(base,uv,0,weight,coarse);
   vec3 wide=c;
   c = withLevel(c,uv*4.,9,1.-smoothstep(13000.,27500.,distanceM),coarse);
   c = withLevel(c,uv*20.,18,1.-smoothstep(4000.,6350.,distanceM),coarse);

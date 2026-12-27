@@ -91,7 +91,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
     #include <fog_vertex>
   `) : reliefVertex;
   const mat = new THREE.ShaderMaterial({
-    defines: mountain ? { ROUTE_RELIEF:1 } : {},
+    defines: mountain ? { ROUTE_RELIEF:1, ...(game ? {WORLD_FLIGHT:1} : {}) } : {},
     uniforms,
     vertexShader: mountain ? vertex : `
       varying vec3 vWorld;
@@ -429,12 +429,18 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         }
         #endif
         gl_FragColor = vec4(rgb,1.);
+        #if defined(WORLD_FLIGHT) && defined(USE_FOG)
+          // Fade into the very same sky already drawn by the simulator.
+          // An axis-aligned tile boundary must never become the horizon.
+          float range = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
+          gl_FragColor.a = 1.-smoothstep(.42*range,.92*range,length(vLocalGround));
+        #endif
         #ifdef USE_FOG
           #include <tonemapping_fragment>
         #endif
         #include <colorspace_fragment>
       }`,
-    fog:!!game, toneMapped:!!game,
+    fog:!!game, toneMapped:!!game, transparent:!!game,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000,mountain?288:1,mountain?288:1).rotateX(-Math.PI/2),mat);
   mesh.position.y = game ? 0 : elevation - .35;
@@ -482,7 +488,8 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       const runway = uniforms.uAirfield.value;
       if (field) runway.copy(field);
       else runway.w = 0;
-      mesh.renderOrder = field && !game ? -2 : 2;
+      // First translucent draw, before cloud sprites, canopy and guidance.
+      mesh.renderOrder = game ? -2000 : field ? -2 : 2;
       mat.depthWrite = !field || !!game;
       mountain.update(point,dt);
       // Native aircraft can actually hit a ridge. Never lower it with the camera.
