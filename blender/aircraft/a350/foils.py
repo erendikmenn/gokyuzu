@@ -67,7 +67,7 @@ def fin_mark(m, rudder, d):
     def at(y, t):
         return point(FIN, 1, y, t, d)+V((d*.009, 0, 0))
 
-    for row, nxt in paint.roundel(60.18, 12.92, 2.64, m.lod):
+    for row, nxt in paint.roundel(59.55, 11.82, 3.23, m.lod):
         y, yy = row[0], nxt[0]
         a, b = band(*row)
         c, e = band(*nxt)

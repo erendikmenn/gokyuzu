@@ -5,7 +5,7 @@ import brand
 from mesh import WHITE, interp, steps
 
 THY = getenv('IRTIFA_A350_THY') == '1' and brand.enabled()
-RED = 'd50921'
+RED = 'c4071c'
 # Optional closed contours in the private brand directory. Coordinates are
 # forward/up in a unit circle for the emblem and right/up in [0,1] for text.
 OUTLINES = brand.load_json('liveries/a350/outlines.json') if THY else {}
@@ -85,7 +85,7 @@ def roundel(s, h, radius, lod):
 
 # Geometric capitals in hundredths of the cap height. Scan-convert each
 # outline, including its counters, into short bands following the skin.
-NAVY = '152b50'
+NAVY = '182b4e'
 CAPS = {
     'T': [[(0, 100), (79, 100), (79, 81), (51, 81), (51, 0), (28, 0), (28, 81), (0, 81)]],
     'U': [[(0, 100), (23, 100), (23, 39), (24, 29), (30, 21), (41, 18), (52, 21),
@@ -121,10 +121,15 @@ CAPS = {
 
 
 def lettering(part, at, text, center, sill, width, height, lod):
-    wordmark = outlines('wordmark', lod) if text == 'TURKISH AIRLINES' else None
+    wordmark = outlines('wordmark', lod) if text in ('TURKISH', 'AIRLINES') else None
     if wordmark:
+        # The second exit separates the words. Each glyph has one or more
+        # closed contours. Fit both words without stretching one interletter gap.
+        wordmark = wordmark[:7] if text == 'TURKISH' else wordmark[7:]
+        xs = [x for paths in wordmark for path in paths for x, _ in path]
+        mid, span = (max(xs)+min(xs))/2, max(xs)-min(xs)
         def row(y, a, b):
-            return [at(center + (x-.5)*width, sill+y*height) for x in (a, b)]
+            return [at(center + (x-mid)*width/span, sill+y*height) for x in (a, b)]
         for paths in wordmark:
             for a, b in strips(paths, .16 if lod else .08):
                 fill(part, row(*a), row(*b), NAVY, True)
@@ -193,8 +198,11 @@ def tulip(m, d, side, panels):
 def fuselage(m, d, side, panels):
     def at(s, y):
         return side(d, -d*s, y, .012)
-    lettering(m.skin, at, 'TURKISH AIRLINES', -d*12.76, 6.747, 10.22, .899, m.lod)
-    flag(m.skin, lambda x, y, lift: side(d, 20.82-d*.61*(x-.75), 6.84+.61*y, lift))
+    # Stations estimated from the two side views of TC-LGA. Keep the names
+    # readable on both sides, clear of door 2 and above the tops of the panes.
+    lettering(m.skin, at, 'TURKISH', -d*(13.96 if d < 0 else 23.93), 6.69, 8.19, 1.095, m.lod)
+    lettering(m.skin, at, 'AIRLINES', -d*(23.93 if d < 0 else 13.96), 6.69, 8.42, 1.095, m.lod)
+    flag(m.skin, lambda x, y, lift: side(d, 30.84-d*.63*(x-.75), 6.80+.63*y, lift))
     tulip(m, d, side, panels)
     if not m.lod:
         # Faceted five-point alliance badge under the aft flight deck pane.
@@ -206,4 +214,4 @@ def fuselage(m, d, side, panels):
                                ((.26, .366), (0, 1), '959da7')]:
                 p = point(.025, .55)
                 fill(m.skin, [p, p], [point(*b), point(*c)], tint)
-        lettering(m.skin, at, 'TC-LGA', -d*51, 6.885, 1.98, .318, False)
+        lettering(m.skin, at, 'TC-LGA', -d*56.74, 6.945, 1.64, .281, False)

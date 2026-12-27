@@ -60,7 +60,7 @@ def visible_rim(m):
     vertices, faces, colors = [], [], []
     for part in m.parts:
         for f in part.faces:
-            if max(part.verts[i][1] for i in f) < 9.9:
+            if max(part.verts[i][1] for i in f) < 8.48:
                 continue
             faces.append(tuple(range(len(vertices), len(vertices)+len(f))))
             vertices.extend(part.verts[i] for i in f)
@@ -68,7 +68,7 @@ def visible_rim(m):
     tree = BVHTree.FromPolygons(vertices, faces)
     for d, _ in SIDES:
         for a in angles(128):
-            y, z = 12.92+2.54*sin(a), 60.18+2.54*cos(a)
+            y, z = 11.82+3.13*sin(a), 59.55+3.13*cos(a)
             le, te, _, _ = interp(foils.FIN, y)
             if abs((z-le)/(te-le)-.6855) < .006:
                 continue
@@ -116,7 +116,7 @@ def check_fin():
                     t = (z-le)/(te-le)
                     assert t <= .68501 if part is m.skin else t >= .68599
                     assert abs(x-foils.point(foils.FIN, 1, y, t, d).x-d*.009) < 1e-5
-                    assert (z-60.18)**2+(y-12.92)**2 < 2.65**2
+                    assert (z-59.55)**2+(y-11.82)**2 < 3.25**2
 
 
 def check_titles():
@@ -129,11 +129,13 @@ def check_titles():
             continue
         for d, _ in SIDES:
             title = [(x, y, z) for (x, y, z), color in zip(skin.verts, skin.colors)
-                     if color == paint.NAVY and d*x > 0 and z < 20]
+                     if color == paint.NAVY and d*x > 0 and z < 32]
             assert min(z for _, _, z in title) > G.passenger[0][0]+.57
-            assert max(z for _, _, z in title) < G.passenger[1][0]-.57
+            assert max(z for _, _, z in title) > 28
+            assert all(abs(z-G.passenger[1][0]) > .57 for _, _, z in title)
+            assert 9.7 < min(z for _, _, z in title) < 10
             assert all(abs(x-hull.side(d, z, y)[0]-d*.012) < 1e-6 for x, y, z in title)
-            assert any(d*x > 0 and color == paint.RED and 20 < z < 22
+            assert any(d*x > 0 and color == paint.RED and 30 < z < 32
                        for (x, y, z), color in zip(skin.verts, skin.colors))
         if not lod:
             for key, d, z, h, w, height in G.cargo[1:]:
