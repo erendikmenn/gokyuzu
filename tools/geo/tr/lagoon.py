@@ -1,6 +1,11 @@
 """Build the opt-in Ölüdeniz and Fethiye ground textures from the source crop and an OSM ways extract.
 
-From the repo root run .cache/lagoon/.venv/bin/python tools/geo/tr/lagoon.py
+From the repo root with the geo environment activated:
+  python tools/geo/tr/lagoon_source.py
+  python tools/geo/tr/lagoon.py oludeniz
+  python tools/geo/tr/lagoon.py fethiye
+Serve assets/lagoon/*.webp on the same origin. Use map=tr&look=cinema&terrainExp=atlas&lagoon=1.
+Keep the ESA WorldCover and OpenStreetMap credits in lagoon_source.py with distributed textures.
 Requires rasterio, pyproj, shapely, scipy, numpy. No network to third-party sources in the game.
 """
 import json
