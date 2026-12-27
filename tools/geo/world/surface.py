@@ -158,7 +158,7 @@ def fetch(n, x, y):
                 del requests[path]
                 if len(missing) > 768:
                     missing.clear()
-                if path.exists() and x % 32 == 0:
+                if path.exists():
                     trim()
 
 
@@ -198,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
 
