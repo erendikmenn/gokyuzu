@@ -1,7 +1,9 @@
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { atStand, createStandAllocator } from './stands.js';
-import { clearStrip, PUSH } from './guidance.js';
+import { taxiNetwork, towOptions } from './tow-path.js';
+import { regionalGrid } from '../maps/world/region-grid.js';
+import { clearStrip, clearTowPath, guidance, PUSH } from './guidance.js';
 import { turnaround } from './turnaround.js';
 import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
@@ -50,6 +52,41 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const panel = createGroundPanel(hud, act);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
+  let bay, berth, bridge, timer = 0;
+  const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
+  function setBay(apt,stop) {
+    if (bay===apt && berth?.ref===stop?.ref) return;
+    ramp?.dispose();
+    bay=apt; berth=stop; bridge=apt ? cabAt(apt,stop) : null;
+    ramp=apt ? createRamp({scene,loader,world,spec:f.spec},stop,bridge) : null;
+  }
+
+  // Independent of the F8 panel. Prepare the assigned stand and its parked
+  // vehicles on approach, keep them resident through taxi and disconnection.
+  function frame(vis,dt) {
+    if(!trip && (timer-=dt)<=0) {
+      timer=.5;
+      const apt=nearby(world,f);
+      const close=apt?.gate && Math.hypot(f.position.x-apt.gate.x,f.position.z-apt.gate.z)<(bay===apt?3700:3000);
+      if(!close) setBay(null,null);
+      else if(apt!==bay) {
+        const stop=createStandAllocator(apt.meta).reserve(f.spec);
+        if(stop)setBay(apt,stop);
+      }
+    }
+    if(!ramp)return;
+    if(bay.gate && bridge!==bay.cab && (!trip || ['taxi','parked','rundown','connect'].includes(trip.phase))) {
+      bridge=bay.cab;
+      ramp.setCab?.(bridge);
+      if(trip)panel.setCab(bridge);
+    }
+    if(trip){
+      trip.guide=guidance(f,trip.stop);
+      if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
+      if (f.spec.id==='a350') vis.doors={ '1L':Number(trip.dock>.69), AFT:Number(trip.carts>.35) };
+    } else if(f.spec.id==='a350')vis.doors=0;
+    ramp.update(trip,f,dt);
+  }
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
@@ -58,10 +95,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
       allocator.release(trip.stop);
-      ramp.dispose();
+      if(!field.gate)setBay(null,null);
       if (restoreAssist && state.settings?.assist !== false) f.setAssist(true);
       if (trip.reason) tell(trip.reason);
-      field = allocator = ramp = trip = null;
+      field = allocator = trip = null;
     }
     panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world, f));
   }
@@ -80,7 +117,20 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
     if (!stop) return false;
     const canTow = (p, back) => stands.clearForTow(stop, f.spec, p, back) && clearStrip(apt, world, f.spec, p, back);
-    const cab = apt.cab || cabPosition(apt.meta, stop);
+    let native;
+    const planTow = p => {
+      if(!apt.gate && world.region?.originUTM && !native) {
+        const grid=regionalGrid(world.region);
+        native=taxiNetwork(apt.meta.icao,(lon,lat)=>{
+          const q=grid.position({lon,lat});
+          return [q.x,-q.z];
+        },stop);
+      }
+      const paths=apt.taxiPaths?.() || native || [];
+      const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
+      return towOptions(p,f.spec,paths).find(path=>clearTowPath(apt,world,f.spec,path,free));
+    };
+    const cab=cabAt(apt,stop);
     if (start) {
       // Explicit loopback development start only. A gate request never moves the aircraft.
       f.reset({ ...atStand(stop, -stop.nose - 32), heading: stop.h * Math.PI / 180 }, world);
@@ -90,12 +140,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, manifest });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, manifest });
     if (apt.gate && f.parkingBrake && trip.guide.ready) trip.act('next');
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power
-    ramp = createRamp({ scene, loader, world, spec:f.spec }, stop, cab);
+    setBay(apt,stop);
     panel.begin(apt, stop, cab, destination);
     panel.update(trip, f);
     useControls(api);
@@ -134,8 +184,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if (!stop) return null;
       return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+Math.round(Math.hypot(stop.x-f.position.x,stop.z-f.position.z))+' m';
     },
+    frame,
     get active() { return trip; },
-    reset() { finish(); },
+    reset() { finish(); setBay(null,null);timer=0; },
     control(inp, dt) {
       if (!trip) return inp;
       if (f.resets !== seen || state.view !== f) { finish(); return inp; }
@@ -145,7 +196,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if (trip.phase === 'done') finish();
       else {
         if (phase !== trip.phase) onService?.(trip.phase);
-        ramp.update(trip, f);
         redraw -= dt;
         if (redraw <= 0 || phase !== trip.phase) { panel.update(trip, f); redraw = 0.1; }
       }

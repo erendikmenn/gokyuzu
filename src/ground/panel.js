@@ -72,17 +72,37 @@ function chart(apt, stop, canvas) {
     c.fillRect(-2.5, -4, 5, 38); c.fillRect(-18, 11, 36, 5);
     c.restore();
   }
-  return (g) => {
+  return (g, path, moved) => {
     const dx = stop.x - g.p.x, dz = stop.z - g.p.z;
-    const scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
-    const x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
+    let scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
+    let x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
+    if (path) {
+      const xs=path.points.flatMap(p=>[p.x,p.axle.x]), zs=path.points.flatMap(p=>[p.z,p.axle.z]);
+      const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
+      scale=Math.min((w-50)/(east-west+62),(h-50)/(south-north+62));
+      x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
+    }
     top.clearRect(0, 0, w, h);
     top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
     top.save(); top.translate(x, y); top.rotate(stop.h * Math.PI / 180);
     top.strokeStyle = '#ffd179'; top.lineWidth = 4;
     top.beginPath(); top.arc(0, 0, 10, 0, 2 * Math.PI); top.stroke();
-    top.fillStyle = '#ffd179'; top.fillRect(-2, 9, 4, Math.max(9, PUSH * scale - 9)); top.restore();
-    top.save(); top.translate(w - x, h - y); top.rotate(g.p.h * Math.PI / 180);
+    top.fillStyle = '#ffd179'; if(!path)top.fillRect(-2, 9, 4, Math.max(9, PUSH * scale - 9)); top.restore();
+    if(path) {
+      top.lineJoin='round'; top.lineCap='round'; top.lineWidth=6;
+      for(const done of [false,true]) {
+        top.beginPath();
+        for(const p of path.points) {
+          if(done && p.s>moved)break;
+          top.lineTo(x+(p.x-stop.x)*scale,y+(p.z-stop.z)*scale);
+        }
+        top.strokeStyle=done?'#65ffd0':'#ffc862'; top.stroke();
+      }
+      const end=path.exit;
+      top.beginPath();top.arc(x+(end.x-stop.x)*scale,y+(end.z-stop.z)*scale,8,0,2*Math.PI);
+      top.fillStyle='#65ffd0';top.fill();
+    }
+    top.save(); top.translate(x-dx*scale, y-dz*scale); top.rotate(g.p.h * Math.PI / 180);
     top.beginPath(); top.moveTo(0, -19); top.lineTo(13, 15); top.lineTo(0, 9); top.lineTo(-13, 15); top.closePath();
     top.strokeStyle = '#021932'; top.lineWidth = 5; top.stroke(); top.fillStyle = '#fff'; top.fill(); top.restore();
     top.fillStyle = '#c7deef'; top.font = 'bold 22px system-ui'; top.fillText('↑ K', 12, 30);
@@ -135,10 +155,12 @@ export function createGroundPanel(hud, act) {
     let label, line = fuel + ' · ' + fmtInt(f.mass) + ' kg', note = '', action = '', op = 'next';
     let extra = '', other = 'skip';
     write(flag, taxi ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
-    canvas.hidden = !taxi || g.distance < 60;
+    const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
+    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+deg(t.path.exit.h) : 'Apron · düz çıkış';
+    canvas.hidden = !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas);
-      draw(g);
+      draw(g,departure ? t.path : null,t.moved);
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = 'Hizmeti atla';
     itinerary.hidden=!taxi;
@@ -174,19 +196,22 @@ export function createGroundPanel(hud, act) {
         if (taking) { action = 'Yakıt al · +' + fmtInt(t.fuelTarget - f.fuel) + ' kg'; extra = 'Yakıt alma'; other = 'noFuel'; }
         else { action = 'Yüklemeye geç'; note = 'Yakıt ikmali gerekmiyor.'; }
         break;
-      case 'refuel': label = t.progress < 0.2 ? 'Tanker yanaşıyor' : t.progress > 0.8 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor'; line = fuel + ' / ' + fmtInt(t.fuelTarget) + ' kg'; break;
+      case 'refuel': label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor'; line = fuel + ' / ' + fmtInt(t.fuelTarget) + ' kg'; break;
       case 'load': label = 'Yüklemeye hazır'; action = 'Bagajı yükle'; break;
       case 'loading': label = 'Bagaj yükleniyor'; line = 'Uçakta ' + bags; break;
       case 'loaded': label = 'Yükleme tamam'; action = 'Araçları gönder'; break;
       case 'disconnect': label = 'Araçlar ayrılıyor'; break;
       case 'hook': label = 'Çekici bağlanıyor'; break;
-      case 'push': label = 'Çekici hazır'; action = 'Freni bırak ve geri it'; break;
-      case 'towing': label = 'Geri itiliyor'; line = fmtDec(t.moved) + ' / ' + PUSH + ' m'; break;
-      case 'unhook': label = 'Çekici ayrılıyor'; break;
-      case 'start': label = 'Geri itme tamam'; action = 'Motorları çalıştır'; break;
+      case 'push': label = 'Çekici hazır'; line=t.path ? exit : 'Çıkış kontrol edilecek'; note=t.path ? fmtInt(t.path.length)+' m · Turuncu çizgi çekicinin yolu.' : ''; action = 'Freni bırak ve geri it'; break;
+      case 'towing':
+        label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
+        line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
+        note = exit+' · Güç verme, fren çekici kontrolünde.'; break;
+      case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=exit; break;
+      case 'start': label = 'Geri itme tamam'; line=exit; note='Çekici ayrıldı. Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
         label = 'Kalkış hazırlığı';
-        note = 'Serbest taksiye geç, ardından gaz ver. J ile rotanı düzenleyebilirsin.';
+        line=exit; note = 'Serbest taksiye geç. Park frenini bırak ve sarı çizgiyi izle. J ile rotanı düzenleyebilirsin.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
     }
@@ -201,5 +226,5 @@ export function createGroundPanel(hud, act) {
     }
   }
   reset(false);
-  return { reset, begin, update };
+  return { reset, begin, update, setCab(cab) { bridge=!!cab; } };
 }
