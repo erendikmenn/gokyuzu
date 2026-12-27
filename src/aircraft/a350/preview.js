@@ -126,6 +126,9 @@ const views = {
 };
 if (!lod) {
   // Look directions about the actual pilot eye. Angles are pitch and yaw in radians.
+  views.tulip = ['Lale · sol', [-32, 4.7, 17], [0, .9, 13], [21, 1.58]];
+  views.tulipR = ['Lale · sağ', [32, 4.7, 17], [0, .9, 13], [21, 1.58]];
+  views.titles = ['Gövde yazısı', [-39, 3.2, -18], [0, .8, -14.8], [21.5, 1.64]];
   views.flaps = ['Flap ve spoiler', [-22, 8.7, 19], [-13, .2, 2.7], [36, 1.44]];
   views.brakes = ['Teker ve fren', [-7.6, -4.45, 6.5], [-5.35, -4.65, 3.15], [34, 1.3]];
   views.reverse = ['Ters itki', [-18, -3.56, -2.6], [-9.4, -2.8, -6.6], [31, 1.5]];
