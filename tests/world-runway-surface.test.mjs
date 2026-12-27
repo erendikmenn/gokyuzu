@@ -19,6 +19,7 @@ const root = runwaySurface(strip);
 delete globalThis.document;
 assert.equal(root.children.length, 3);
 const [grass, pavement, lamps] = root.children;
+assert.ok(grass.renderOrder < pavement.renderOrder && !grass.material.depthWrite && pavement.material.depthWrite);
 assert.ok(lamps.isInstancedMesh && lamps.count < 330);
 assert.equal(grass.geometry.parameters.height, strip.length + 2 * strip.extension);
 assert.equal(grass.geometry.parameters.width, strip.width + 2 * strip.margin);

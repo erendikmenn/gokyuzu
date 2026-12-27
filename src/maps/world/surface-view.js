@@ -117,7 +117,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190000,190000,mountain?288:1,mountain?288:1).rotateX(-Math.PI/2),mat);
   mesh.position.y = elevation - .35;
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
+  // On the flat runway the overview is a backdrop. Writing its depth
+  // flickers against the grass a few hundred metres before the threshold.
+  if (origin) { mesh.renderOrder = -2; mat.depthWrite = false; }
+  else mesh.renderOrder = 2;
   scene.add(mesh);
   function update(point,dt) {
     inset.update(point,dt);

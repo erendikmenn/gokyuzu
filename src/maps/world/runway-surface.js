@@ -70,6 +70,9 @@ export function runwaySurface(strip) {
     const surface = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ map, roughness: .96 }));
     surface.position.set(0, y, -length / 2);
+    // Grass sits 8 cm below the pavement, below depth precision on final.
+    // Paint it as a background under the runway, lamps and aircraft.
+    if (y < 0) { surface.renderOrder = -1; surface.material.depthWrite = false; }
     surface.receiveShadow = true;
     root.add(surface);
   }
