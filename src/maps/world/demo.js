@@ -107,9 +107,9 @@ export async function start() {
   const enabled = params.get('widebody')==='1' && params.get('catalog')==='1' &&
     params.get('runway')==='1' && ['1','local'].includes(params.get('worldSurface'));
   const linked = params.get('catalog') === '1' && (params.has('from') || params.has('to'));
-  const directory = (enabled || linked) && await loadCode(()=>import('./catalog.js'));
+  const directory = (enabled || linked) && await loadCode(() => import('./catalog.js'));
   if (directory) {
-    const {regionalWidths}=await loadCode(()=>import('./widths.js'));
+    const {regionalWidths}=await loadCode(() => import('./widths.js'));
     try { directory.configureWidths(regionalWidths((await read('tr/airfields.json')).airfields)); }
     catch { /* still usable with the global measurements */ }
   }
@@ -142,10 +142,10 @@ export async function start() {
     }));
   }
   if (enabled) {
-    const { flightBook } = await loadCode(()=>import('./logbook.js'));
+    const { flightBook } = await loadCode(() => import('./logbook.js'));
     book=flightBook();
     refreshHistory();
-    session = await loadCode(()=>import('./service.js'));
+    session = await loadCode(() => import('./service.js'));
     slot = session.serviceSave();
     window.addEventListener('storage',event=>{
       if (event.key && event.key!=='irtifa.world.service.1') return;
@@ -154,7 +154,7 @@ export async function start() {
         saveStatus('Kayıt başka sekmede değişti. Uçuş bu sekmede devam ediyor.');
       } else { slot.refresh(); offerTrip(); }
     });
-    const { createChallenges } = await loadCode(()=>import('./challenges.js'));
+    const { createChallenges } = await loadCode(() => import('./challenges.js'));
     goals = createChallenges(byId('challenge'));
   }
   const speeds = experiment ? CRUISE_RATES : CHART_RATES;

@@ -1,3 +1,4 @@
+import { loadCode } from '../../core/load-code.js';
 import {loadWorldAssets} from './game-data.js';
 const notice=document.getElementById('notice');
 async function boot(){
@@ -18,7 +19,7 @@ async function boot(){
     return res.arrayBuffer();
   };
   g.irtifaCockpit.draco=url('libs/draco/gltf/');
-  const {start}=await import('./demo.js');
+  const {start}=await loadCode(() => import('./demo.js'));
   await start();
   notice.hidden=true;
 }

@@ -697,6 +697,8 @@ async function buildStandIn(def, airborne) {
 
 /** ?sim=worker: the worker host for this world (started once; null → the in-thread host). */
 async function workerHostFor(world, fdmModule = null) {
+  // Dynamic world elevations currently share the renderer's live tile buffers.
+  if (activeMap().id === 'world' || state.choice?.aircraftId === 'a350') return null;
   if (workerHost && workerWorld === world) return workerHost;
   if (workerHost) { workerHost.stop(); workerHost = null; }
   try {

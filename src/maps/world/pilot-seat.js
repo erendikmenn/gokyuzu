@@ -1,3 +1,4 @@
+import { loadCode } from '../../core/load-code.js';
 // route-view: create once with pilotSeat(scene, renderer). Every frame, after
 // camera.updateMatrixWorld() and before clouds, call update(rig, camera, point,
 // dt, perspective === 'pilot', trip, night). Call dispose() before disposing the renderer.
@@ -18,7 +19,7 @@ async function loadDeck(signal) {
     bytes = await response.arrayBuffer();
   }
   signal.throwIfAborted();
-  const { instruments } = await import('./world-seat-displays.js');
+  const { instruments } = await loadCode(() => import('./world-seat-displays.js'));
   signal.throwIfAborted();
   // This deck has vertex colours and no images. It needs only Draco.
   const path = globalThis.irtifaCockpit?.draco ?? '/node_modules/three/examples/jsm/libs/draco/gltf/';

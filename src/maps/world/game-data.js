@@ -1,3 +1,4 @@
+import { loadCode } from '../../core/load-code.js';
 import {createAtlas} from './world-atlas.js';
 import {stageReader} from './stage-reader.js';
 
@@ -41,7 +42,9 @@ export function prepareWorldData() {
 async function loadGameData() {
   const base = new URL('/js/dunya-2712-v1/', document.baseURI);
   await loadWorldAssets(base, new URLSearchParams(location.search));
-  const [{configureWidths}, {regionalWidths}] = await Promise.all([import('./catalog.js'),import('./widths.js')]);
+  const [{configureWidths}, {regionalWidths}] = await Promise.all([
+    loadCode(() => import('./catalog.js')), loadCode(() => import('./widths.js')),
+  ]);
   try {
     const r = await fetch(new URL('data/tr/airfields.json', base), {credentials:'omit'});
     if (r.ok) configureWidths(regionalWidths((await r.json()).airfields));
