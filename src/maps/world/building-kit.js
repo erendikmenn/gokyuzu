@@ -1,3 +1,4 @@
+import { cityDaylight } from './city-daylight.js';
 import * as T from 'three';
 
 // Six building families share a fixed vertex topology. The vertex shader
@@ -58,7 +59,7 @@ export function buildingKit(night,roof) {
       float units=max(1.,floor((side?dims.y:dims.x)/(glass?2.2:shed?7.:3.2)));
       pane=vec3(faceUV.x*units+floor(phase*23.),p.y/(shed?6.:3.1),roof?-1.:kind);
     `);
-    s.fragmentShader=vary+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=(night?'':cityDaylight)+vary+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 edge=abs(fract(pane.xy)-.5);
       float mask=1.-smoothstep(.05,.48,max(fwidth(pane.x),fwidth(pane.y)));
@@ -67,8 +68,8 @@ export function buildingKit(night,roof) {
       float w=pane.z<0.?0.:fill.x*fill.y*mask;
       ${night?`float lit=step(.72,fract(sin(dot(floor(pane.xy),vec2(13.8,44.6)))*2132.));
         diffuseColor.rgb=tint*.029+w*lit*vec3(.9,.57,.25);`:`
-        diffuseColor.rgb=mix(tint,vec3(.055,.093,.14),w*.88);
-        if(pane.z>1.5&&pane.z<3.5)diffuseColor.rgb*=1.-.25*mask*smoothstep(.35,.5,edge.y);`}
+        vec2 span=fwidth(pane.xy);
+        diffuseColor.rgb=pane.z<0. ? tint*.75 : dayFacade(tint*.91,pane.xy,span,step(4.5,pane.z));`}
     `);
     roof?.(s,'pane.z<0.');
   };

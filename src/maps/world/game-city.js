@@ -1,3 +1,4 @@
+import { cityDaylight } from './city-daylight.js';
 import { roofSurvey } from './roof-survey.js';
 import { buildingKit } from './building-kit.js';
 import * as T from 'three';
@@ -16,7 +17,7 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
   const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
   material.onBeforeCompile=s=>{
     s.vertexShader='varying vec2 cityUV;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityUV=uv;');
-    s.fragmentShader='varying vec2 cityUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=(night?'':cityDaylight)+'varying vec2 cityUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 d=fwidth(cityUV);
       if(cityUV.x>=0.) {
@@ -25,8 +26,11 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
         float windows=pane.x*pane.y*windowMask;
         ${night ? `float lit=step(.76,fract(sin(dot(floor(cityUV),vec2(35.2,74.6)))*871.2));
           diffuseColor.rgb+=windows*lit*vec3(.94,.55,.23);` :
-          'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.063,.11),windows*.92);'}
-      }`);
+          `vec3 wall=diffuseColor.rgb;
+          float facade=smoothstep(.006,.052,wall.b-wall.r);
+          wall*=.26+.58*sqrt(wall);
+          diffuseColor.rgb=dayFacade(wall,cityUV,d,facade);`}
+      } ${night?'':'else { diffuseColor.rgb*=.22+.48*diffuseColor.rgb; }'}`);
     roof?.(s,'cityUV.x<0.');
   };
   material.customProgramCacheKey=()=>night?'world-night':'world-day';
