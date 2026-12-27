@@ -105,7 +105,8 @@ export function createSurfaceLayer(renderer, shared) {
     else axes.set(1/(111320*Math.max(.05,Math.cos(p.lat*Math.PI/180))),0,0,-1/110900);
     if (age >= .18 || Math.abs(p.lon-lastLon)>.025 || Math.abs(p.lat-lastLat)>.025) {
       const dx = ((p.lon-lastLon+540)%360)-180 || 0;
-      stream.plan(planTiles(p,p.altitudeM,dx,(lastLat-p.lat)||0));
+      const clearance=p.altitudeM-Math.max(0,(stream.stats.meanHeight||0)-600);
+      stream.plan(planTiles(p,clearance,dx,(lastLat-p.lat)||0));
       lastLon=p.lon; lastLat=p.lat; age=0;
     }
     stream.tick(dt);

@@ -160,6 +160,13 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
                            * smoothstep(.008,.047,rgb.b-1.22*rgb.r);
           float iceGrey = dot(rgb,vec3(.2126,.7152,.0722));
           rgb = mix(rgb,vec3(.78,.87,1.)*(iceGrey*.72+.118),falseWater);
+          // High, cold terrain may be nearly black in the source composite.
+          // Keep the actual contours and restore shaded snow on gentler slopes.
+          float summit = smoothstep(4850.,6800.,vWorld.y);
+          float accumulation = summit*(1.-smoothstep(.12,.50,slope));
+          float frost = smoothstep(.03,.6,iceGrey);
+          vec3 firn = vec3(.48,.565,.66) + vec3(.28,.265,.23)*frost;
+          rgb = mix(rgb,firn,accumulation*.74);
           vec3 bounce = mix(vec3(.37,.48,.64),vec3(.64,.67,.72),smoothstep(-.32,.24,light));
           vec3 lit = bounce + vec3(.53,.47,.39)*max(light,.0);
           rgb *= mix(vec3(1.),lit,clamp(.45+rock+mountain,.0,1.));
