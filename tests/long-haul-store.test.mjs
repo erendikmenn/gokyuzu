@@ -35,6 +35,12 @@ for (const tick of timers) tick();
 const nextDay = openCruiseStore();
 assert.equal(nextDay.latest.z, view.position.z);
 assert.equal(nextDay.backup.z, 200);
+// A different deep link must not replace an unclaimed save just by choosing a speed.
+assert.equal(createRecorder(state, openCruiseStore()).save(), 'occupied');
+// A contextually invalid primary (e.g. runway no longer available) must not rotate over the good copy.
+nextDay.rolledBack();
+assert.ok(nextDay.write(nextDay.backup));
+assert.equal(openCruiseStore().backup.z, 200);
 assert.equal(oldTab.write(oldTab.latest), false);
 assert.equal(oldTab.clear(), false);
 data.set(SAVE_KEY, JSON.stringify({ ...nextDay.latest, ended: true }));

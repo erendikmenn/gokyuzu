@@ -49,8 +49,8 @@ function validFailure(entry) {
 }
 
 export function validCheckpoint(s) {
-  if (!s || s.v !== 1 || s.status !== 'airborne' || s.crashed || s.ended || s.onGround || s.ditched ||
-      !Number.isSafeInteger(s.t) || s.t <= 0 || !isMapId(s.map) || !id(s.spawn) ||
+  if (!s || s.v !== 1 || s.status !== 'airborne' || s.crashed || s.ended || s.onGround || s.ditched || s.mi || s.mission || s.duel ||
+      !Number.isSafeInteger(s.t) || !range(s.t, 1, 8.64e15) || !isMapId(s.map) || !id(s.spawn) ||
       !AIRCRAFT.some((a) => a.id === s.aircraft && a.category !== 'helicopter') ||
       !(s.livery === '' || id(s.livery)) || !flag(s.night) || !flag(s.fuelUnlimited) ||
       !point(s) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
@@ -125,7 +125,7 @@ export function restoreCheckpoint(state, s, reset) {
   const { world, view: f, navRoute: route, def, input } = state;
   const m = def.spec.mass, host = state.simHost;
   if (!state.paused || host.kind !== 'thread' || !validCheckpoint(s) || !onMap(s, MAPS[s.map]) || def.id !== s.aircraft ||
-      state.choice.map !== s.map || state.mission || state.duel || s.fuel > m.fuelCapacity ||
+      state.choice.map !== s.map || state.choice.spawnId !== s.spawn || state.mission || state.duel || s.fuel > m.fuelCapacity ||
       s.mass < m.empty + s.fuel || s.mass > m.mtow || !(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
       (world.terrain?.levelAt && !(world.terrain.levelAt(s.x, s.z) >= 0))) return false;
   const oldWeather = host.model.weatherConfig || null;
