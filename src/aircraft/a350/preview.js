@@ -1,0 +1,188 @@
+// Standalone flat test strip. No game boot, map, network services or registry mutation.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createAssetLoader } from '../../core/assets.js';
+import { createFixedWingModel } from '../../flight/fixedwing.js';
+import { createInput } from '../../flight/input.js';
+import { model, createRig } from './model.js';
+import spec from './spec.js';
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const status = $('status'), footer = document.querySelector('footer');
+const lod = q.get('lod') === '1';
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, .04, 35000);
+const orbit = camera.clone();
+const controls = new OrbitControls(orbit, renderer.domElement);
+controls.minDistance = .5;
+controls.maxDistance = 210;
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = orbit.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  orbit.updateProjectionMatrix();
+}
+resize();
+addEventListener('resize', resize);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const room = new RoomEnvironment();
+scene.environment = pmrem.fromScene(room).texture;
+room.dispose();
+pmrem.dispose();
+scene.environmentIntensity = .43;
+scene.background = new THREE.Color(0x95bada);
+scene.fog = new THREE.FogExp2(0xb0c4d6, .00028);
+const sun = new THREE.DirectionalLight(0xfff2e0, 2.35);
+const direction = new THREE.Vector3(-48, 64, -37);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -47, right: 47, bottom: -47, top: 47, near: 1, far: 180 });
+sun.shadow.bias = -.00014;
+sun.shadow.normalBias = .018;
+scene.add(sun, sun.target, new THREE.HemisphereLight(0xd6eaff, 0x909190, 1.02));
+
+const strip = document.createElement('canvas');
+strip.width = 256;
+strip.height = 4096;
+const paint = strip.getContext('2d');
+paint.fillStyle = '#555a61';
+paint.fillRect(0, 0, 256, 4096);
+paint.fillStyle = '#e8e7e3';
+for (const x of [7, 247]) paint.fillRect(x, 0, 2, 4096);
+for (let z = 0; z < 4096; z += 60) paint.fillRect(126, z, 4, 32);
+for (const x of [22, 178]) {
+  for (let i = 0; i < 6; i++) paint.fillRect(x + i * 10, 4024, 6, 46);
+  paint.fillRect(x + 16, 3750, 25, 52);
+}
+const texture = new THREE.CanvasTexture(strip);
+texture.colorSpace = THREE.SRGBColorSpace;
+texture.anisotropy = 8;
+function surface(w, h, y, z, mat) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial(mat));
+  mesh.position.set(0, y, z);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+surface(60000, 60000, -.04, 0, { color: 0x76845e });
+surface(64, 4096, 0, -1920, { map: texture });
+const world = { getGroundHeight: () => 0, isWater: () => false, getObstacleHeight: () => -Infinity,
+  isOnRunway: (x, z) => Math.abs(x) < 32 && z < 128 && z > -3968, hitTest: () => null };
+
+const views = {
+  apron: ['Apron', [-61, 13, -68], [0, .5, -2]],
+  chase: ['Takip', [0, 12, 87], [0, 2, -12]],
+  nose: ['Burun', [-10, 2.2, -39], [0, .15, -28]],
+  engine: ['Motor', [-13, -1, -19], [-9.4, -2.8, -8]],
+  gear: ['Ana takım', [-11, -4.5, 7], [-5.3, -4, 2.8]],
+  service: ['Yer hizmetleri', [21, 2, -27], [0, 0, -21]],
+  wing: ['Kanat', [-27, 9, 49], [-10, .5, 1]],
+};
+const loader = createAssetLoader(renderer);
+async function start() {
+  const { scene: exterior } = await loader.loadGLTF(lod ? model.lodUrl : model.url);
+  const rig = lod ? { object: exterior, contacts: spec.contacts } : createRig(exterior);
+  scene.add(rig.object);
+  exterior.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  const wasm = q.get('fdm') === 'wasm';
+  let factory = createFixedWingModel;
+  if (wasm) {
+    const { loadWasmFactories, fetchBytes } = await import('../../flight/wasm-load.js');
+    factory = (await loadWasmFactories('/.cache/a350-wasm/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', fetchBytes)).fixedWing;
+  }
+  const flight = factory(spec, { contacts: rig.contacts });
+  const input = createInput();
+  let view, paused = false, doors = false, hud = q.get('hud') !== '0';
+  function look(key) {
+    view = Object.hasOwn(views, key) ? key : 'apron';
+    const [label, from, at] = views[view];
+    orbit.position.fromArray(from);
+    controls.target.fromArray(at);
+    controls.update();
+    $('view').textContent = 'C · ' + label;
+  }
+  function reset(air = false) {
+    const spawn = air ? { x: 0, z: 5800, altitude: 450, speed: spec.spawnSpeed } : { x: 0, z: 0 };
+    flight.reset(spawn, world);
+    input.setAircraft(spec);
+    input.setThrottle(flight.pendingThrottle);
+    flight.pendingThrottle = null;
+    doors = paused = false;
+    look(air ? 'chase' : 'apron');
+  }
+  reset(!lod && q.get('air') === '1');
+  if (q.has('view')) look(q.get('view'));
+  doors = q.get('doors') === '1';
+  const keys = Object.keys(views);
+  function toggleHud() {
+    status.hidden = footer.hidden = !hud;
+    for (const id of ['service', 'air', 'reset', 'pause']) $(id).hidden = lod;
+    footer.querySelector('small').hidden = lod;
+  }
+  toggleHud();
+  function bind(id, action, fn) {
+    $(id).onclick = fn;
+    if (action) input.on(action, fn);
+  }
+  bind('view', 'camera', () => look(keys[(keys.indexOf(view) + 1) % keys.length]));
+  bind('pause', 'pause', () => { paused = !paused; });
+  bind('service', 'canopy', () => { if (flight.onGround && flight.groundSpeed < .1) doors = !doors; });
+  bind('reset', 'reset', () => reset());
+  bind('air', null, () => reset(true));
+  input.on('hud', () => { hud = !hud; toggleHud(); });
+  for (const action of ['gear', 'flapsUp', 'flapsDown', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'autopilot', 'lights']) {
+    input.on(action, () => { if (!paused && !lod) flight.command(action); });
+  }
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(Math.max(0, (now - last) / 1000), .1);
+    last = now;
+    if (!paused && !lod) {
+      if (flight.pendingThrottle != null) {
+        input.setThrottle(flight.pendingThrottle);
+        flight.pendingThrottle = null;
+      }
+      input.update(dt);
+      if (flight.groundSpeed > .1 || input.state.throttle > .08) doors = false;
+      flight.step(dt, input.state, world);
+      const v = flight.getVisualState();
+      v.doors = Number(doors);
+      v.gForce = flight.gForce;
+      rig.update(dt, v);
+    }
+    const p = flight.position;
+    rig.object.position.copy(p);
+    rig.object.quaternion.copy(flight.quaternion);
+    sun.position.copy(p).add(direction);
+    sun.target.position.copy(p);
+    camera.position.copy(orbit.position).applyQuaternion(flight.quaternion).add(p);
+    camera.quaternion.multiplyQuaternions(flight.quaternion, orbit.quaternion);
+    if (hud) {
+      const kt = (v) => Math.round(v / .514444);
+      const info = [wasm ? 'WASM' : 'JS', kt(flight.ias) + ' kt', Math.round(flight.agl / .3048) + ' ft',
+        'Gaz %' + Math.round(input.state.throttle * 100), 'Flap ' + flight.flapsLabel, 'Takım %' + Math.round(flight.gear * 100)];
+      if (flight.onGround) info.push('VR ' + kt(flight.vSpeeds.vr) + ' kt');
+      if (flight.crashed) info.push(flight.crashReason);
+      status.textContent = 'A350-900 · ' + (lod ? 'Uzak model' : info.join(' · '));
+      $('pause').textContent = paused ? 'P · Devam' : 'P · Duraklat';
+      $('service').setAttribute('aria-pressed', String(doors));
+    }
+    renderer.render(scene, camera);
+  }
+  frame(last);
+  window.__a350 = { rig, flight, renderer, look, input };
+  renderer.setAnimationLoop(frame);
+}
+start().catch((err) => {
+  status.hidden = false;
+  status.textContent = 'A350 yüklenemedi. Yerel model ve uçuş motoru dosyalarını denetleyin.';
+  console.error(err);
+});
