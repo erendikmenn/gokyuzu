@@ -44,7 +44,7 @@ void main() {
   float a = density * smoothstep(-300.,110.,fall) * (1.-.32*smoothstep(200.,2400.,fall));
   a *= smoothstep(uGround,uGround+480.,vPosition.y);
   vec3 colour = mix(vec3(.315,.391,.457),vec3(.069,.104,.151),wet);
-  gl_FragColor = vec4(colour,a*.61*uStrength);
+  gl_FragColor = vec4(colour,a*.44*uStrength);
   #include <colorspace_fragment>
 }`;
 
@@ -73,7 +73,7 @@ void main() {
   float span = clamp(speed*pixels*(.009+.009*seed.y),2.,.052*uSize.y);
   float width = clamp(.018*pixels,1.18,2.3);
   vCorner = position.xy;
-  vAlpha = fade*smoothstep(2.,6.,-eye.z)*(.08+.17*seed.x);
+  vAlpha = fade*smoothstep(2.,6.,-eye.z)*(.105+.21*seed.x);
   gl_Position = projectionMatrix * vec4(eye,1.);
   vec2 offset = axis*span*position.y + vec2(axis.y,-axis.x)*width*position.x;
   gl_Position.xy += offset*gl_Position.w/uSize;

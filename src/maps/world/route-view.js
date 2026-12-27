@@ -11,12 +11,12 @@ import { model, createRig } from '../../aircraft/a350/model.js';
 export async function routeView(canvas, signal) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer:true });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48,1,.5,118000);
-  const env = sky(), sun = new THREE.DirectionalLight(0xfff1d9,2.1);
+  const env = sky(), sun = new THREE.DirectionalLight(0xffe2bc,2.58);
   scene.background = env;
   scene.environment = env;
   scene.environmentIntensity = .65;
   scene.add(sun,new THREE.HemisphereLight(0xe5f5ff,0x908172,.74));
-  sun.position.set(-25,48,19);
+  sun.position.set(-45,29,22);
   const airfield = new THREE.Vector4(), localPosition = new THREE.Vector3();
   let ground, runway, frame;
   function removeStrip() {
@@ -55,8 +55,9 @@ export async function routeView(canvas, signal) {
   const visual = { gear:0, onGround:false, gForce:1, engines:[{ n1:.8 },{ n1:.8 }] };
   const target = new THREE.Vector3(), axis = new THREE.Vector3(0,1,0);
   const device = detectDevice();
+  const lightGPU=['integrated','integrated-fast'].includes(device.tier);
   const supported = device.kind === 'desktop' &&
-    ['apple','apple-pro','midrange','discrete'].includes(device.tier);
+    (lightGPU || ['apple','apple-pro','midrange','discrete'].includes(device.tier));
   // Back off only after sustained slow frames. Do not sacrifice sharpness
   // for a single upload, a background tab or a GL context restoration.
   let scale=1, slow=0, fast=0;
@@ -93,9 +94,11 @@ export async function routeView(canvas, signal) {
   function setClouds(on) {
     if (!on) rain=false;
     if (lost && !rebuilding) { floor.stats.clouds = on && supported; return; }
-    if (on && supported) clouds ??= createRouteClouds(renderer,scene);
+    if (on && supported) clouds ??= createRouteClouds(renderer,scene,lightGPU?480*270:undefined);
     else { clouds?.dispose(); clouds = null; }
     floor.stats.clouds = !!clouds;
+    floor.setCloudCover(!!clouds);
+    floor.stats.weatherPixels=clouds ? (lightGPU?480*270:800*450) : 0;
     floor.stats.rain = rain;
     if (rain) clouds?.setRain(true);
     setLandscape(landscape);
@@ -223,7 +226,7 @@ export async function routeView(canvas, signal) {
     const wet=rain ? 1.-THREE.MathUtils.smoothstep(height,2700,4700) : 0;
     overcast+=(wet-overcast)*(1.-Math.exp(-3.2*dt));
     floor.setRain(overcast);
-    sun.intensity=2.1-1.74*overcast;
+    sun.intensity=2.58-2.02*overcast;
     scene.environmentIntensity=.65-.31*overcast;
     clouds?.update(point,dt,camera,floor.stats.meanHeight);
     renderer.render(scene,camera);

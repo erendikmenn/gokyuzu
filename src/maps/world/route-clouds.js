@@ -240,9 +240,9 @@ void main() {
         float facing = max(0.,dot(ray,sun));
         float edge = scatter*(.10+.28*pow(facing,6.));
         float bounce = .11*sqrt(lit)*(1.-lit) + .125*indirect;
-        vec3 ambient = mix(vec3(.081,.122,.194),vec3(.31,.386,.482),clamp(h,0.,1.));
-        colour = ambient + vec3(1.,.939,.831)*(lit*(.59+edge)+bounce+.14*rim);
-        colour = mix(vec3(.59,.735,.879),colour, exp(-t*.000014));
+        vec3 ambient = mix(vec3(.058,.088,.15),vec3(.27,.321,.43),clamp(h,0.,1.));
+        colour = ambient + vec3(1.,.893,.734)*(lit*(.59+edge)+bounce+.14*rim);
+        colour = mix(vec3(.55,.661,.795),colour, exp(-t*.000020));
       } else {
         vec3 sky = vec3(.089,.138,.231) + h*vec3(.25,.29,.338);
         sky += (.103*scatter+.05*(1.-density))*vec3(.8,.89,1.);
@@ -347,7 +347,7 @@ function reducedPass(renderer, geometry, uniforms) {
   };
 }
 
-export function createRouteClouds(renderer, scene) {
+export function createRouteClouds(renderer, scene, rayBudget=MAX_RAYS) {
   const noise = billows();
   const axes = new THREE.Matrix3(), origin = new THREE.Vector3();
   const uniforms = {
@@ -400,7 +400,7 @@ export function createRouteClouds(renderer, scene) {
     renderer.getDrawingBufferSize(size);
     if (raining) rain.update(point,dt,camera,elevation);
     if (!seeDeck) return;
-    const scale = Math.min(1,Math.sqrt(MAX_RAYS/(size.x*size.y)));
+    const scale = Math.min(1,Math.sqrt(rayBudget/(size.x*size.y)));
     const height = Math.max(1,Math.floor(size.y*scale));
     uniforms.uPixel.value = 2*camera.projectionMatrixInverse.elements[5]/height;
     if (scale < 1) {
@@ -428,7 +428,7 @@ export function createRouteClouds(renderer, scene) {
   async function warm(camera) {
     if (disposed || !renderer.compileAsync) return;
     renderer.getDrawingBufferSize(size);
-    if (size.x*size.y > MAX_RAYS) {
+    if (size.x*size.y > rayBudget) {
       reduced ??= reducedPass(renderer,mesh.geometry,uniforms);
       await reduced.warm(camera,scene);
     } else {

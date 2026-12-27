@@ -10,19 +10,36 @@ import { createSurfaceLayer, surfaceShader, surfaceURL } from './surface-layer.j
 // Sky and distant terrain share a directional extinction colour. Their
 // intersection stays invisible at all camera pitches, including FL350.
 const atmosphere = `
-uniform float uShowers;
+uniform float uShowers, uHighClouds;
+float vapor(vec2 p) {
+  vec2 cell=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec4 h=dot(cell,vec2(57.,113.))+vec4(0.,57.,113.,170.);
+  vec4 v=fract(sin(h)*4375.83);
+  return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+}
 vec3 skyRadiance(vec3 ray) {
   float h = max(0.,ray.y);
-  float path = exp(-h*7.5);
+  float path = exp(-h*9.6);
   float thin = smoothstep(2300.,10500.,cameraPosition.y);
   float halo = pow(max(0.,dot(ray,normalize(vec3(-.56,.69,.44)))),9.);
   vec3 clear = mix(mix(vec3(.043,.162,.39),vec3(.012,.064,.204),thin),
                    mix(vec3(.61,.733,.824),vec3(.38,.463,.592),thin),path);
+  if (h>.014 && uHighClouds>.0) {
+    // Thin ice streaks live in world directions so panning never moves them with the lens.
+    vec2 p=mat2(1.35,.6,-.14,4.7)*ray.xz/(h+.073);
+    float wind=vapor(p*.28);
+    vec2 q=p+vec2(.25,1.6)*wind;
+    float a=.54*vapor(q)+.29*vapor(q*2.58)+.17*vapor(q*5.87);
+    float veil=smoothstep(.39,.80,a)*smoothstep(.014,.145,h)*(.14+.32*wind);
+    clear=mix(clear,vec3(.64,.691,.775),veil);
+  }
   vec3 wet=mix(vec3(.091,.124,.17),vec3(.277,.336,.407),path);
   return mix(clear+vec3(.30,.19,.11)*halo,wet,uShowers);
 }`;
 export function createWorldFloor(renderer, scene, elevation, origin) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms);
+  uniforms.uHighClouds = {value:0};
   uniforms.uShowers = { value:0 };
   uniforms.uCityBasis = { value:new THREE.Vector4() };
   const inset = createLagoon(uniforms,globalThis.irtifaInset,renderer,surveyAt);
@@ -162,13 +179,10 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             vec3 tint=mix(vec3(1.05,.94,.76),vec3(.69,1.04,.68),green);
             float mid = dot(rgb,vec3(.235,.68,.085));
             float agri = soil*(1.-smoothstep(.26,.54,mid));
-            rgb = max(vec3(.001),rgb+agri*(rgb-vec3(mid))*.48);
-            rgb *= mix(vec3(1.),tint,agri*max(green,brown)*.82);
-            // Fine tilled ridges are a material, never synthetic field boundaries.
-            float row = dot(uv,vec2(6240.,3062.));
-            float weave=6.2831853*(row+seam*.43);
-            float ridges=cos(weave)*(1.-smoothstep(.18,.55,fwidth(row)));
-            rgb*=1.+agri*(.12*ridges+.28*bark);
+            rgb = max(vec3(.001),rgb+agri*(rgb-vec3(mid))*.28);
+            rgb *= mix(vec3(1.),tint,agri*max(green,brown)*.54);
+            // No synthetic field boundaries in unmapped countryside.
+            rgb*=1.+agri*.32*bark;
             float dry = (1.-deep)*(1.-white);
             float sparkle = .94+.21*stone;
             vec3 land = rgb*(1.+dry*(.21+.69*canopy)*bark);
@@ -216,6 +230,14 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
             if (alpine>.001) {
               vec2 fractureUV=mat2(49.,23.,-17.,59.)*uv+vec2(.000096,.00048)*vWorld.y;
               float facets=textureLod(uCliff,fractureUV,clamp(log2(max(dist,850.)/1100.),.0,5.)).g;
+              // Blend two vertical projections on cliffs instead of stretching
+              // the ground image down a near-vertical face.
+              float mip=clamp(log2(max(1.,dist*.00175)),0.,6.);
+              vec2 eastFace=vec2(uv.y*144.,vWorld.y*.00128);
+              vec2 northFace=vec2(uv.x*144.,vWorld.y*.00128);
+              float side=mix(textureLod(uCliff,northFace,mip).g,textureLod(uCliff,eastFace,mip).g,
+                             normal.x*normal.x/max(.001,dot(normal.xz,normal.xz)));
+              facets=mix(facets,side,smoothstep(.025,.32,1.-up));
               float grit=textureGrad(uStone,bUV,dc,dd).g;
               float detail=clamp((facets-.44)*1.65+(grit-.47)*.86,-.58,.58)*uRockFade;
               // Infer the local snow signal from brightness and cool highlights.
@@ -223,12 +245,12 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
               float line=5550.-3200.*smoothstep(20.,67.,abs(90.-world.y));
               float altitude=smoothstep(line-390.,line+780.,vWorld.y+detail*430.);
               float signal=smoothstep(.17,.73,iceGrey);
-              float shelf=smoothstep(.51,.86,up+detail*.21+.05*altitude);
+              float shelf=smoothstep(.59,.875,up+detail*.29+.03*altitude);
               float cover=max(signal*.93,altitude*shelf);
               cover*=smoothstep(.20,.66,up+.15*detail);
               vec3 stoneCol=mix(vec3(.07,.069,.066),vec3(.23,.211,.188),clamp(.32+detail+.24*up,0.,1.));
               stoneCol*=clamp(.84+.87*detail,.39,1.43);
-              vec3 snowy=vec3(.765,.842,.92)*(.92+.21*detail);
+              vec3 snowy=vec3(.765,.842,.92)*(.85+.34*detail);
               vec3 mountainColor=mix(stoneCol,snowy,cover);
               float restore=max(max(high,signal*.72),max(falseWater,tilt*.58));
               rgb=mix(rgb,mountainColor,alpine*restore);
@@ -260,9 +282,9 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
           rgb = mix(rgb,skyRadiance(direction),smoothstep(29800.,67400.,dist));
         #endif
         if (uShowers>.001) {
-          float transmit=exp(-max(dist-200.,0.)*.000197);
-          vec3 wetLand=rgb*vec3(.42,.49,.565);
-          rgb=mix(rgb,mix(vec3(.275,.334,.401),wetLand,transmit),uShowers);
+          float transmit=exp(-max(dist-820.,0.)*.000085);
+          vec3 wetLand=rgb*vec3(.54,.611,.69);
+          rgb=mix(rgb,mix(vec3(.24,.292,.36),wetLand,transmit),uShowers);
         }
         gl_FragColor = vec4(rgb,1.);
         #include <colorspace_fragment>
@@ -280,7 +302,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
   let sky;
   if (mountain) {
     sky = new THREE.Mesh(new THREE.SphereGeometry(80000,24,16),new THREE.ShaderMaterial({
-      uniforms:{uShowers:uniforms.uShowers},
+      uniforms:{uShowers:uniforms.uShowers,uHighClouds:uniforms.uHighClouds},
       side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
       vertexShader:`varying vec3 dir;
         void main(){
@@ -324,7 +346,7 @@ export function createWorldFloor(renderer, scene, elevation, origin) {
       uniforms.uWorldAnchor.value.set(0,0,origin.lon,origin.lat);
     }
   }
-  return { update, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
+  return { update, setCloudCover(on){uniforms.uHighClouds.value=Number(on);}, setRain(value){uniforms.uShowers.value=value;}, setLandscape(on){ uniforms.uLandscape.value = Number(on); }, stats:stream.stats, dispose(){
     if (sky) { scene.remove(sky); sky.geometry.dispose(); sky.material.dispose(); }
     cover.dispose();
     inset.dispose();
