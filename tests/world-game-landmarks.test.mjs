@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { Group } from 'three';
+import { gameLandmarks } from '../src/maps/world/game-landmarks.js';
+import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
+
+const group = new Group(), angle = .42, c = Math.cos(angle), s = Math.sin(angle);
+const utm = { fwd(lon,lat) {
+  const x=lon*85000, n=lat*111000;
+  return [c*x-s*n,s*x+c*n];
+} };
+let elevation=4;
+const layer=gameLandmarks(group,utm,0,()=>elevation);
+const sites=landmarkSites.map(site=>{
+  const [x,n]=utm.fwd(site.lon,site.lat);
+  return {...site,x,z:-n};
+});
+assert.equal(group.children.length,0);
+assert.equal(new Set(sites.map(p=>p.id)).size,sites.length);
+for(const p of sites) {
+  assert.ok(layer.excludes(p.x,p.z),p.id+' before loading');
+  layer.update(p);
+  const mesh=group.getObjectByName('world-landmark-'+p.id);
+  assert.ok(mesh,p.id);
+  assert.equal(mesh.position.y,elevation);
+  assert.ok(Math.abs(mesh.rotation.y-angle)<1e-7);
+  const g=mesh.geometry;
+  assert.ok(g.index.count/3<12000,p.id+' triangle budget');
+  assert.equal(g.attributes.color.count,g.attributes.position.count);
+  assert.ok(g.attributes.position.array.every(Number.isFinite));
+  assert.ok(g.index.array.every(i=>i<g.attributes.position.count));
+  g.computeBoundingBox();
+  if(p.id==='eiffel') assert.equal(g.boundingBox.max.y,330);
+  if(p.id==='liberty') assert.equal(g.boundingBox.max.y,93);
+  if(p.span) {
+    const az=p.bearing*Math.PI/180-angle;
+    assert.ok(layer.excludes(p.x+500*Math.sin(az),p.z-500*Math.cos(az)));
+    assert.ok(!layer.excludes(p.x+75*Math.cos(az),p.z+75*Math.sin(az)));
+  }
+}
+const paris=sites.find(p=>p.id==='eiffel');
+layer.update(paris);
+assert.equal(group.children.length,1);
+const eiffel=group.children[0];
+let released=0;
+eiffel.geometry.addEventListener('dispose',()=>released++);
+elevation=33;
+layer.update(paris);
+assert.equal(eiffel.position.y,33);
+assert.equal(group.children.length,2);
+elevation=NaN;
+layer.update(paris);
+assert.equal(eiffel.position.y,33);
+layer.update({x:0,z:0});
+assert.equal(group.children.length,0);
+assert.equal(released,1);
+layer.update(paris);
+layer.dispose();
+layer.update(paris);
+assert.equal(group.children.length,0);
+assert.ok(!layer.excludes(paris.x,paris.z));
+console.log('PASS twelve world landmarks, bearings, exclusions, deferred DEM and resource release');

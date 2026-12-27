@@ -1,0 +1,451 @@
+// Each site is a single untextured, vertex-coloured mesh. No model downloads,
+// shaders, shadow maps or per-building light objects in the streaming world.
+import * as T from 'three';
+import { landmarkSites } from './game-landmark-sites.js';
+
+const TAU = 2 * Math.PI, sides = [-1, 1];
+const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
+const limestone = 0xe8d6b8, shadow = 0x4b4540, copper = 0x577782, brass = 0xc5974f;
+
+// Local north = -z. Bake the geographic bearing into vertices and rotate the
+// finished mesh only by grid convergence. Two-sided faces also cover open skirts.
+function masonry(bearing, night) {
+  const vertices = [], indices = [], colours = [], palette = new Map();
+  const cs = Math.cos(bearing), sn = Math.sin(bearing);
+  const colour = code => {
+    if (!palette.has(code)) palette.set(code, new T.Color(code));
+    return palette.get(code);
+  };
+  function face(code, a, b, c, d) {
+    const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+    const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+    const x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
+    const sun = ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4) / (Math.hypot(x,y,z) || 1);
+    const lit = code === amber || code === red || code === ice;
+    const k = lit ? 1 : (.55 + .45 * sun) * (1 - .88 * night);
+    const col = colour(code), start = vertices.length / 3;
+    for (const [px,py,pz] of d ? [a,b,c,d] : [a,b,c]) {
+      vertices.push(cs*px-sn*pz, py, sn*px+cs*pz);
+      colours.push(Math.round(255*k*col.r), Math.round(255*k*col.g), Math.round(255*k*col.b));
+    }
+    indices.push(start,start+1,start+2);
+    if (d) indices.push(start,start+2,start+3);
+  }
+  function skin(a,b,code,cap=true) {
+    for (let i=0; i<a.length; i++) {
+      const j=(i+1)%a.length;
+      face(code,a[i],a[j],b[j],b[i]);
+    }
+    if (cap) for (let j=2;j<b.length;j++) face(code,b[0],b[j-1],b[j]);
+  }
+  const rect = (x,y,z,w,d) => [[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],[x-w/2,y,z-d/2]];
+  function box(x,y,z,w,h,d,col,topW=w,topD=d) {
+    skin(rect(x,y,z,w,d),rect(x,y+h,z,topW,topD),col);
+  }
+  function ring(x,y,z,r,n) {
+    return Array.from({length:n},(_,i)=>[x+r*Math.sin(i*TAU/n),y,z+r*Math.cos(i*TAU/n)]);
+  }
+  function tower(x,y,z,r,h,top,col,n=12) {
+    skin(ring(x,y,z,r,n),ring(x,y+h,z,top,n),col);
+  }
+  function dome(x,y,z,r,h) {
+    let prev = ring(x,y,z,r,16);
+    for (let j=1;j<=5;j++) {
+      const a=j*Math.PI/10, next=ring(x,y+h*Math.sin(a),z,r*Math.cos(a),16);
+      skin(prev,next,copper,false);
+      prev=next;
+    }
+  }
+  function beam(a,b,r,col) {
+    const u = new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a)).normalize();
+    const v = new T.Vector3().crossVectors(u,Math.abs(u.y)>.95 ? new T.Vector3(1,0,0) : new T.Vector3(0,1,0)).normalize();
+    const w = new T.Vector3().crossVectors(u,v);
+    const section = p => [[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t]) => [
+      p[0]+r*(s*v.x+t*w.x),p[1]+r*(s*v.y+t*w.y),p[2]+r*(s*v.z+t*w.z)]);
+    skin(section(a),section(b),col,false);
+  }
+  function finish() {
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geometry.setAttribute('color',new T.Uint8BufferAttribute(colours,3,true));
+    geometry.setIndex(indices);
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+  return { face, skin, rect, box, tower, dome, beam, finish, night };
+}
+
+function galata({tower,box,night}) {
+  const stone=0xc5ac8b;
+  tower(0,-9,0,9,50,8.55,stone,24);
+  for (const y of [8,23,36,41]) tower(0,y,0,8.94,.75,8.94,limestone,24);
+  tower(0,41,0,8.6,3,10.35,0x948474,24);
+  tower(0,44,0,10.45,1,10.45,limestone,24);
+  tower(0,45,0,8.6,5.4,8.6,stone,24);
+  for (const y of [14,27,37,46]) for (let j=0;j<12;j++) {
+    const a=j*TAU/12;
+    box(8.45*Math.cos(a),y,8.45*Math.sin(a),1.15,2.65,1.15,night && y>35 ? amber : shadow);
+  }
+  tower(0,50,0,10.5,15.4,.15,0x3e5665,24);
+  tower(0,65,0,.32,2,.08,brass);
+}
+
+function sanctuary({box,tower,dome,night},site) {
+  const old=site.id==='ayasofya', wall=old?0xd59070:0xd8c8ae, roof=old?39:37;
+  const window=night ? amber : shadow;
+  box(0,-10,0,66,31,63,wall);
+  box(0,21,0,41,12,45,wall);
+  for (const side of sides) {
+    for (let j=-2;j<=2;j++) {
+      box(31*side,0,j*12,8,27,6,wall,4,5);
+      dome(side*25,21,j*12,5.8,4.5);
+    }
+    tower(0,21,side*21,15,8,15,wall,16);
+    dome(0,29,side*21,15,11);
+    for (let i=-5;i<=5;i++) box(i*4.9,12,side*31.5,1.9,5,1,window);
+  }
+  tower(0,31,0,17.4,roof-31,17.4,wall,24);
+  for(let i=0;i<28;i++) {
+    const a=TAU*i/28;
+    box(17.3*Math.cos(a),roof-5,17.3*Math.sin(a),1.15,4,1.15,window);
+  }
+  dome(0,roof,0,17.8,14);
+  tower(0,roof+13,0,.7,4,.12,brass);
+  if (!old) {
+    box(0,-9,56,66,10,51,limestone);
+    for(const x of [-30,30]) box(x,1,56,7,8,51,wall);
+    box(0,1,79,65,8,6,wall);
+    for (let j=0;j<=8;j++) {
+      for(const side of sides) dome(30*side,9,35+j*5.5,3,2.5);
+      dome(j*6-24,9,79,3,2.5);
+    }
+  }
+  for (const side of sides) for (const far of [false,true]) {
+    const x=side*35, z=old?(far?52:-49):(far?79:33);
+    const h=old?(far?60:57):(far?56:76), n=old?1:(far?2:3);
+    tower(x,-8,z,4,19,2.5,wall);
+    tower(x,11,z,2.35,h-22,1.35,limestone);
+    for(let j=0;j<n;j++) tower(x,h-17-j*9,z,2.35,1.9,3.25,night?amber:limestone);
+    tower(x,h-11,z,2.1,11,.15,0x44545e);
+  }
+}
+
+function crossing({box,beam,face,night},site) {
+  const gate=site.id==='golden-gate', steel=gate?0xe24726:0x8b9fae, road=0x4d5359;
+  const {halfWidth:w, ends:[start,end], tower:h}=site, half=site.span/2;
+  const depth=gate?7.6:3, top=gate?222:164, low=gate?78:71;
+  const crest=s=>gate ? (Math.abs(s)<=half ? 76.2-3*(s/half)**2 : 73.2-(Math.abs(s)-half)*.021)
+    : 67-s*s/35800;
+  const accent=night ? (gate?amber:ice) : steel;
+  // Thin, continuous road panels follow the vertical alignment. The truss,
+  // suspension and approaches all meet the same profile at each station.
+  for(let a=start;a<end;a+=30) {
+    const b=Math.min(a+30,end), ya=crest(a), yb=crest(b);
+    face(road,[-w,ya,-a],[w,ya,-a],[w,yb,-b],[-w,yb,-b]);
+    face(steel,[-w,ya-depth,-a],[w,ya-depth,-a],[w,yb-depth,-b],[-w,yb-depth,-b]);
+    for (const side of sides) {
+      const x=w*side;
+      beam([x,ya,-a],[x,yb,-b],.75,steel);
+      if (gate) {
+        const mid=(a+b)/2, y=(ya+yb)/2-depth;
+        beam([x,ya-depth,-a],[x,yb-depth,-b],.65,steel);
+        beam([x,ya,-a],[x,y,-mid],.55,steel);
+        beam([x,y,-mid],[x,yb,-b],.55,steel);
+      } else face(steel,[x,ya,-a],[x,yb,-b],[x,yb-depth,-b],[x,ya-depth,-a]);
+      if(night) box(x,ya+.6,-a,1.6,1.7,1.6,amber);
+    }
+    beam([0,ya+.1,-a],[0,yb+.1,-b],.28,limestone);
+  }
+  for(const dir of sides) {
+    const z=-dir*half, anchor=gate?(dir>0?1005:1120):(dir>0?end:-start);
+    box(0,-12,z,2*w+20,21,30,0x797775,2*w+13,23);
+    for(const y of gate?[26,48,100,126,153,181,209]:[48,102,152]) {
+      box(0,y,z,2*w,gate?5:7,6,steel);
+    }
+    for(const side of sides) {
+      const x=w*side;
+      box(x,7,z,gate?10:5.3,h-7,gate?16:7,steel,gate?6:3,gate?9:6);
+      box(x,h,z,3,2.3,3,red);
+      if (gate) {
+        for(const y of [9,28,51]) {
+          beam([x,y,z],[-x,y+17,z],1.35,steel);
+          beam([-x,y,z],[x,y+17,z],1.35,steel);
+        }
+        box(x-2*side,84,z+5,1.6,126,1.8,0xf07943);
+      }
+      for (let i=0;i<32;i++) {
+        const a=i/32, b=(i+1)/32, y=low+(top-low)*a*a;
+        beam([x,y,z*a],[x,low+(top-low)*b*b,z*b],.95,accent);
+        if (i || dir>0) beam([x,crest(half*a),z*a],[x,y,z*a],.43,steel);
+      }
+      const outer=t=>top+(crest(anchor)-top)*t-45*t*(1-t);
+      for(let i=0;i<15;i++) {
+        const a=i/15,b=(i+1)/15, s=half+a*(anchor-half);
+        beam([x,outer(a),-dir*s],[x,outer(b),-dir*(half+b*(anchor-half))],.95,accent);
+        if(gate && i>0) beam([x,crest(s),-dir*s],[x,outer(a),-dir*s],.4,steel);
+      }
+      for(let a=half+105;a<(dir>0?end:-start);a+=100) {
+        box(x*.71,-8,-dir*a,5,crest(a)-depth+8,7,0x989691);
+      }
+    }
+    box(0,crest(anchor)-depth-12,-dir*anchor,w*2+6,17,22,0x9c9589);
+  }
+}
+
+function galataBridge({box,beam,face,night}) {
+  for(let a=-230;a<230;a+=10) {
+    const deck=z=>8.5-Math.max(0,Math.abs(z)-140)*.055;
+    const b=a+10, y=deck(a), h=deck(b);
+    face(0x5c5a54,[-17,y,a],[-17,h,b],[17,h,b],[17,y,a]);
+    for(const side of sides) {
+      const x=side*17;
+      beam([x,y-.6,a],[x,h-.6,b],.95,0xb8bec1);
+      beam([side*3,y+.08,a],[side*3,h+.08,b],.15,0xbaa484);
+      if(a%20===0) {
+        box(x,y,a,.35,6,.35,shadow);
+        box(x,y+6,a,1,1,1,night?amber:limestone);
+      }
+    }
+    if(Math.abs(a+5)>40) {
+      box(0,-5,a+5,29,5+y,8,0x526369);
+      if(Math.abs(a+5)<150) {
+        box(0,1,a+5,34,4.5,10,0xdacfb0);
+        for (const side of sides) box(17*side,2,a+5,.35,2.4,8,night?amber:0x285269);
+      }
+    }
+  }
+}
+
+function pyramid({box,beam,night}) {
+  const quartz=0xf1e7d7;
+  box(0,-10,0,43,29,43,0x535a62);
+  for (const side of sides) for (let i=-2;i<2;i++) {
+    beam([21*side,0,i*10],[21*side,20,(i+1)*10],1.35,quartz);
+    beam([i*10,0,21*side],[(i+1)*10,20,21*side],1.35,quartz);
+    beam([i*10,20,21*side],[(i+1)*10,0,21*side],1.35,quartz);
+  }
+  box(0,19,0,46,188,46,quartz,8,8);
+  for(let i=0;i<44;i++) {
+    const y=22+i*4.2, w=46.4-(y-19)*38/188;
+    box(0,y,0,w,1.65,w,night && i%5===1 ? amber : 0x405363,w-.3,w-.3);
+  }
+  for(const side of sides) box(side*10,98,0,9,72,12,quartz,5,11);
+  box(0,207,0,8,52,8,0xc7c5bb,.55,.55);
+  box(0,259,0,1.3,1.2,1.3,red);
+}
+
+function worldTrade({box,beam,face,tower,rect,night}) {
+  const steel=0xc5d9e7;
+  box(0,-12,0,62,73,62,0x59819a);
+  const a=rect(0,61,0,62,62), b=[[0,417,32],[32,417,0],[0,417,-32],[-32,417,0]];
+  for (let i=0;i<4;i++) {
+    const j=(i+1)%4;
+    face(0x70b3dc,a[i],a[j],b[i]);
+    face(0x4984a2,b[i],a[j],b[j]);
+    beam(a[i],b[i],.65,steel);
+    beam(a[j],b[i],.65,steel);
+    // Horizontal mullions and mechanical floors on the eight triangular facets.
+    for(let k=1;k<81;k++) {
+      const t=k/81, lerp=(p,q)=>p.map((v,n)=>v+(q[n]-v)*t);
+      const l=lerp(a[i],b[i]), m=lerp(a[j],b[i]), r=lerp(a[j],b[j]);
+      const colour=night && (k*3+i)%7<2 ? amber : k>75 ? 0x28455a : 0x426782;
+      beam(l,m,k>75?1.35:.38,colour);
+      beam(m,r,k>75?1.35:.38,colour);
+    }
+  }
+  face(steel,...b);
+  tower(0,417,0,15,9,15,0x3d5865);
+  tower(0,426,0,3,78,1.9,steel);
+  tower(0,504,0,1.85,36,.6,ice);
+  for (let y=437;y<509;y+=12) tower(0,y,0,2.7,2,2.7,shadow);
+  tower(0,540,0,1.1,1.3,1.1,red);
+}
+
+function liberty({box,beam,tower,night}) {
+  const stone=0xb99f81, patina=0x66ab96, fold=0x417e6e;
+  box(0,-8,0,47,15,47,0x8d826e,39,39);
+  box(0,7,0,33,10,33,stone,25,25);
+  box(0,17,0,25,22,25,limestone,19,19);
+  for(let i=-2;i<=2;i++) for(const s of sides) {
+    box(i*3.7,25,s*10.5,2,9,1.8,shadow);
+    box(s*10.5,25,i*3.7,1.8,9,2,shadow);
+  }
+  for (const y of [17,37,41]) box(0,y,0,24,2,24,stone);
+  box(0,43,0,18,5,18,shadow);
+  tower(0,48,0,8.4,21,4.2,patina);
+  tower(0,67,0,4.4,7,5.7,patina);
+  for(let i=0;i<13;i++) {
+    const a=i*TAU/13;
+    beam([8*Math.sin(a),49,8*Math.cos(a)],[4.3*Math.sin(a+.35),70,4.3*Math.cos(a+.35)],.62,fold);
+  }
+  tower(0,74,0,2.3,6,2.8,patina);
+  tower(0,79,0,3.6,1.7,2.9,fold);
+  for(let i=-3;i<=3;i++) {
+    const a=i*.54;
+    beam([2*Math.sin(a),80,2*Math.cos(a)],[5.6*Math.sin(a),82,5.6*Math.cos(a)],.34,patina);
+  }
+  beam([-4,72,0],[-8,80,2],1.95,patina);
+  beam([-8,80,2],[-8.8,87,3],1.15,patina);
+  tower(-8.8,86,3,.8,3,2.1,fold);
+  tower(-8.8,89,3,1.65,4,.18,night?amber:brass);
+  beam([4,72,0],[7,64,2],1.9,patina);
+  beam([7,64,2],[4,68,5],1.6,patina);
+  box(5,65,4,5,7,1.65,fold);
+}
+
+// Open lattice, four curved piers and the decorative arches under the first floor.
+function eiffel({box,beam,rect,tower,night}) {
+  const iron = night ? amber : 0x926b50, edge = night ? 0xc57d30 : 0x604535;
+  function lattice(a,b,r,brace) {
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4;
+      beam(a[i],b[i],r,iron);
+      beam(b[i],b[j],brace,iron);
+      beam(a[i],b[j],brace,edge);
+      beam(a[j],b[i],brace,edge);
+    }
+  }
+  for (const sx of sides) for(const sz of sides) {
+    box(54*sx,-9,54*sz,19,14,19,limestone,16,16);
+    let prev;
+    for(const [y,x,w] of [[4,54,14],[15,49,14],[27,43,13],[40,38,13],[56,32,12],[66,29,11],[79,25,10],[92,21,10],[104,18,9],[115,15,9]]) {
+      const next=rect(sx*x,y,sz*x,w,w);
+      if (prev) lattice(prev,next,y<60?1.15:.95,.49);
+      prev=next;
+    }
+  }
+  for(const side of sides) for(const flip of [0,1]) {
+    let prev;
+    for(let i=0;i<=24;i++) {
+      const x=43*Math.cos(i*Math.PI/24), y=18+31*Math.sin(i*Math.PI/24);
+      const point=(a,b,z)=>flip?[z,b,a]:[a,b,z];
+      const next=point(x,y,side*(54-.4*y));
+      if(prev) beam(prev,next,1.3,iron);
+      if(i%2===0) beam(next,point(x*.83,55,side*33),.65,edge);
+      prev=next;
+    }
+  }
+  let prev=rect(0,115,0,36,36);
+  for(let j=1;j<=18;j++) {
+    const t=j/18, w=10+26*(1-t)**2;
+    const next=rect(0,115+161*t,0,w,w);
+    lattice(prev,next,1.25,.48);
+    prev=next;
+  }
+  for(const [y,w] of [[57,72],[115,41],[276,18]]) {
+    box(0,y-4,0,w,4,w,iron);
+    box(0,y,0,w-1,3,w-1,night?amber:0x434344);
+    box(0,y+3,0,w,1,w,iron);
+  }
+  box(0,280,0,13,16,13,iron,7,7);
+  tower(0,296,0,4,8,3,iron);
+  tower(0,304,0,1.85,25,.8,limestone);
+  tower(0,329,0,1.1,1,.7,red);
+}
+
+function triumph({box,face,night}) {
+  const stone=0xdac5a7;
+  for (const sign of sides) {
+    box(sign*15.8,-8,0,13.4,45,21,stone);
+    for(const z of [-11,11]) {
+      box(sign*15.8,4,z,10,17,1.8,0xac936e,8,1.8);
+      box(sign*15.8,22,z,11,1.5,2,limestone);
+    }
+  }
+  for(let i=0;i<20;i++) {
+    const p=(j,z)=>[9.1*Math.cos(j*Math.PI/20),28+9.1*Math.sin(j*Math.PI/20),z];
+    for (const z of [-10.5,10.5]) {
+      const a=p(i,z), b=p(i+1,z);
+      face(stone,a,b,[b[0],38,z],[a[0],38,z]);
+    }
+    face(0x998976,p(i,-10.5),p(i+1,-10.5),p(i+1,10.5),p(i,10.5));
+  }
+  box(0,37,0,45,13,21,stone);
+  for(const y of [37,41,49]) box(0,y,0,47,1.2,23,night?amber:limestone);
+  for(let j=-7;j<=7;j++) for(const side of sides) box(j*2.9,43,side*10.5,1.8,4,1,0xc2ad91);
+}
+
+function elizabeth({box,beam,face,night}) {
+  const sandstone=0xd6af70, roof=0x354952;
+  box(0,-8,0,12,73,12,sandstone);
+  for (const y of [13,24,35,46,52,64,71]) box(0,y,0,13,1,13,limestone);
+  for(const side of sides) for(const flip of [0,1]) {
+    const on=(x,y,r)=>flip?[r*side,y,x]:[x,y,r*side];
+    for(let i=-2;i<=2;i++) box(...on(i*1.85,5,6),.72,41,.72,shadow);
+    const dial=j=>on(3.9*Math.sin(j*TAU/24),58+3.9*Math.cos(j*TAU/24),6.1);
+    for(let i=0;i<24;i++) face(night?amber:0xfff6df,on(0,58,6.1),dial(i),dial(i+1));
+    beam(on(0,58,6.25),on(-2.1,59.5,6.25),.27,shadow);
+    beam(on(0,58,6.25),on(2.9,59.7,6.25),.18,shadow);
+    box(5.5*side,64,5.5*(flip?1:-1),2,12,2,brass,.15,.15);
+  }
+  box(0,65,0,12,7,12,roof,8,8);
+  box(0,72,0,8,7,8,brass);
+  box(0,79,0,9,17,9,roof,.25,.25);
+}
+
+const build = {
+  'galata-tower': galata, 'galata-bridge': galataBridge, ayasofya: sanctuary, suleymaniye: sanctuary,
+  bosphorus: crossing, 'golden-gate': crossing, transamerica: pyramid, liberty, 'one-wtc': worldTrade,
+  eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
+};
+
+export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
+  const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
+  const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const sites=landmarkSites.map(site=>{
+    const {lon,lat,bearing}=site;
+    const [x,north]=utm.fwd(lon,lat);
+    const [a,n]=utm.fwd(lon-.00001,lat), [b,N]=utm.fwd(lon+.00001,lat);
+    const angle=Math.atan2(N-n,b-a), az=bearing*Math.PI/180;
+    return {site,x,z:-north,angle,az,cos:Math.cos(angle-az),sin:Math.sin(angle-az),mesh:null};
+  });
+  // Exclusions are independent of mesh loading. A worker tile can arrive before
+  // the first city frame, and is only cut once by the city geometry installer.
+  function excludes(x,z) {
+    for(const s of sites) {
+      const dx=x-s.x, dz=z-s.z;
+      if (Math.abs(dx)>1500 || Math.abs(dz)>1500) continue;
+      const [w,d,offset=0]=s.site.bounds;
+      if(Math.abs(dx*s.cos-dz*s.sin)<=w && Math.abs(dx*s.sin+dz*s.cos-offset)<=d) return true;
+    }
+    return false;
+  }
+  function remove(s) {
+    s.mesh.removeFromParent();
+    s.mesh.geometry.dispose();
+    s.mesh=null;
+  }
+  function settle(s) {
+    const height=getHeight(s.x,s.z);
+    if(Number.isFinite(height)) s.mesh.position.y=height;
+  }
+  function update(point) {
+    let next, closest=Infinity;
+    for(const s of sites) {
+      const d=(point.x-s.x)**2+(point.z-s.z)**2;
+      if(s.mesh) {
+        if(d>24000**2) { remove(s); continue; }
+        s.mesh.visible=d<20000**2;
+        if(s.mesh.visible) settle(s);
+      } else if(d<18000**2 && d<closest) {
+        next=s;
+        closest=d;
+      }
+    }
+    if(!next) return;
+    const model=masonry(next.az,night);
+    build[next.site.id](model,next.site);
+    const mesh=next.mesh=new T.Mesh(model.finish(),material);
+    mesh.name='world-landmark-'+next.site.id;
+    mesh.position.set(next.x,0,next.z);
+    mesh.rotation.y=next.angle;
+    settle(next);
+    group.add(mesh);
+  }
+  function dispose() {
+    for(const s of sites) if(s.mesh) remove(s);
+    sites.length=0;
+    material.dispose();
+  }
+  return {update,excludes,dispose};
+}
