@@ -11,7 +11,9 @@
 //   lc.onResult(cb)                 // cb(card, touchdown) when a landing is final (missions)
 //   lc.setMissionMode(on)           // missions: no share button on the card (the results screen has it)
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el } from './util.js';
+import { el, pressKey } from './util.js';
+import { goToMenu } from '../core/leave.js';
+import { FPM, KT } from '../missions/util.js';
 import { sampleTouchdown, scoreLanding, landingFields, scoreDitch } from '../missions/landing-score.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { setEventExtras } from '../core/telemetry.js';
@@ -65,6 +67,17 @@ html.gk-touch .gkls-card { right: auto; left: 50%; top: calc(var(--gkx-top, 60px
   width: min(300px, var(--gkx-top-w, 300px)); }
 html.gk-touch .gkls-card.on { transform: translate(-50%, 0); }
 html.gk-touch .gkls-card.open { max-height: calc(100vh - var(--gkx-top, 60px) - 12px); overflow-y: auto; }
+.gkls .gkls-card.end.on, html.gk-touch .gkls-card.end.on { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); cursor: auto;
+  width: min(362px, 94vw); max-height: 92vh; overflow-y: auto; padding: 16px; background-color: rgba(6, 11, 20, .9); }
+.gkls-card.end :is(.gkls-foot, .gkls-x, .gkls-sub) { display: none; }
+.gkls-card.end .gkls-tag { color: var(--gk-teal); }
+.gkls-card.end .gkls-lbl { white-space: normal; font-size: 20px; }
+.gkls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gkls-actions button { flex: 1 0 auto; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--gk-line);
+  background: rgba(255, 255, 255, .08); color: var(--gk-fg); font: 700 14px var(--gk-sans); cursor: pointer; }
+.gkls-actions button:first-child { background: var(--gk-teal); color: #071d1c; }
+.gkls-actions button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+@media (max-height: 380px) { .gkls-card.end .gkls-row { padding-block: 1px; } }
 `;
 
 export function createLandingCard({ hud, getWorld = () => null, prepareShare = null, airports = {} } = {}) {
@@ -100,6 +113,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   let assistUsed = false;
   let pending = null;          // { td, card0, bounces, air, airT, groundT, t }
   let shown = null, hideT = 0, open = false;
+  let actions = null;
   let last = null;             // immediate (pre-bounce) card of the latest touchdown, for the telemetry event
   let shareP = null, shareH = null;   // share prepared when a good landing shows (the tap then shares at once)
   const listeners = [];
@@ -121,7 +135,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
 
   function onTouchdown(info) {
     const f = flightRef;
-    if (!f || f.crashed) return;
+    if (!f || f.crashed || actions) return;
     if (info && info.water) { pending = null; showDitch(f, info); return; }   // airliner ditching (flight.ditched)
     if (pending && !pending.final) {                 // back on the ground within the window: a bounce
       pending.bounces++;
@@ -198,16 +212,44 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     card.classList.add('on'); tell();
     hideT = first ? SHOW_S + 5 : SHOW_S;
   }
-  /** Water landing card (airliner ditching): the ditching rating instead of the runway score; not a landing for missions. */
+  // Use the same card, with no timer or close button. The simulation keeps running behind it.
+  function finish(title, buttons) {
+    lbl.textContent = title;
+    actions = el('div', 'gkls-actions', card);
+    const group = actions;
+    for (const [label, run] of buttons) {
+      const b = el('button', null, actions, label);
+      b.type = 'button';
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (group === actions) run(); });
+    }
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', title);
+    card.classList.remove('can-share', 'first');
+    card.classList.add('on', 'open', 'end');
+    open = true; hideT = 0;
+    actions.firstElementChild.focus({ preventScroll: true });
+  }
+  // Tab normally leaves the game, Space normally brakes. Keep them on the focused result buttons.
+  card.addEventListener('keydown', (e) => {
+    if (!actions || !actions.contains(e.target)) return;
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') e.stopPropagation();
+    if (e.code !== 'Tab') return;
+    e.stopPropagation(); e.preventDefault();
+    const all = [...actions.children];
+    all[(all.indexOf(e.target) + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+  });
+
+  /** Both flight models emit ditch followed by a water touchdown. Missions have their own result. */
   function showDitch(f, info) {
-    const kt = (Number.isFinite(f.ias) ? f.ias : 0) / 0.514444;
-    const d = { fpm: Math.max(0, -(info.verticalSpeed || 0) * 196.85), pitch: info.pitch || 0, roll: info.roll || 0, kt, gear: 0 };
+    pending = null;
+    if (missionMode || actions || f.crashed) return;
+    const kt = (info.ias ?? f.ias ?? 0) / KT;
+    const d = { fpm: Math.max(0, -(info.verticalSpeed || 0) * FPM), pitch: info.pitch || 0, roll: info.roll || 0, kt, gear: 0 };
     const r = scoreDitch(d);
     const stars = Math.max(1, r.stars);
-    card.classList.remove('first'); tagEl.textContent = 'İniş puanı';
+    tagEl.textContent = 'Acil iniş';
+    starsEl.setAttribute('aria-label', `${stars} yıldız`);
     for (let i = 0; i < 3; i++) starsEl.children[i].classList.toggle('on', i < stars);
-    lbl.textContent = r.survivable ? r.label : 'Suya iniş';
-    sub.textContent = `−${Math.round(d.fpm)} ft/dk · suya iniş`;
     rows.textContent = '';
     const row = (label, value, ok) => { const x = el('div', 'gkls-row', rows); el('i', ok || '', x); el('span', null, x, label); el('b', null, x, value); };
     const rate = (v) => (v >= 0.8 ? 'good' : v >= 0.4 ? 'ok' : 'bad');
@@ -217,16 +259,21 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     row('Hız', `${Math.round(kt)} kt`, rate(r.parts.speed));
     row('Puan', `${r.points}/100`, '');
     shown = null;
-    card.classList.remove('can-share', 'open');
-    open = false;
-    card.classList.add('on'); tell();
-    hideT = SHOW_S + 3;
+    finish('Kontrollü suya iniş', [['Yeniden başla', () => pressKey('KeyR')], ['Ana menü', goToMenu]]);
   }
-  function hide() { if (card.classList.contains('on')) hud?.element?.style.setProperty('--gk-land-h', '0px'); card.classList.remove('on', 'open'); open = false; hideT = 0; }
+  function hide() {
+    if (actions) {
+      actions.remove(); actions = null;
+      card.setAttribute('role', 'status'); card.removeAttribute('aria-label');
+    }
+    if (card.classList.contains('on')) hud?.element?.style.setProperty('--gk-land-h', '0px');
+    card.classList.remove('on', 'open', 'end'); open = false; hideT = 0;
+  }
   /** The closed card's room, for the mission's words below it (touch: src/ui/missions-hud.js). */
   function tell() { if (missionMode) hud?.element?.style.setProperty('--gk-land-h', `${card.offsetHeight + 8}px`); }
 
   card.addEventListener('click', (e) => {
+    if (actions) return;
     if (e.target === xBtn) { hide(); return; }
     if (e.target === shareBtn) return;
     open = !open;
@@ -234,7 +281,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     hideT = open ? 25 : SHOW_S;
   });
   // keep the keyboard for flying: the card's buttons never keep the focus
-  card.addEventListener('pointerup', () => { if (document.activeElement && card.contains(document.activeElement)) document.activeElement.blur(); });
+  card.addEventListener('pointerup', () => { if (!actions && document.activeElement && card.contains(document.activeElement)) document.activeElement.blur(); });
   shareBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (shareH) shareH.run(shareBtn);
@@ -248,6 +295,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       flightRef = flight; def = d || null;
       const c = (d && d.spec && d.spec.category) || (flight.spec && flight.spec.category) || 'airliner';
       cat = c === 'fighter' || c === 'helicopter' ? c : 'airliner';
+      flight.on('ditch', (info) => showDitch(flight, info));
       flight.on('touchdown', onTouchdown);
       flight.on('crash', () => { pending = null; hide(); });
       flight.on('takeoff', () => { assistUsed = assistOn(flight); });
@@ -276,7 +324,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     /** Scoring profile for the flight (missions): null or 'autorotation' (helicopter power-off landing). */
     setProfile(p) { profile = p || null; },
     /** Clear a pending touchdown and the card (flight reset / mission restart). */
-    reset() { pending = null; hide(); assistUsed = assistOn(flightRef); },
+    reset() { pending = shown = last = null; hide(); assistUsed = assistOn(flightRef); },
     /** Assisted flight was on at some moment since the last take-off / reset (mission and challenge results). */
     get assistUsed() { return assistUsed || assistOn(flightRef); },
     get last() { return shown; },
