@@ -4,6 +4,7 @@ from deck_overhead import overhead
 from deck_cabin import surround, sidewall, crew
 from deck_pedestal import pedestal
 from deck_panel import instruments, glareshield, switching
+from deck_shade import shade
 
 
 def build(m):
@@ -24,3 +25,4 @@ def build(m):
 
     overhead(m)
     pedestal(m, shell, keys)
+    shade(m)
