@@ -13,6 +13,10 @@ export function slapAmount(s) {
 
 const rr = (s) => Math.max(0.12, s.rotor);
 
+// One loop contains both T700s. Sum their powers relative to the two-engine
+// recording and let the surviving shaft keep its pitch during a shutdown.
+const turbineGain = e => e.on * linDb(e.pow, 0, 1, -7, 0);
+
 export default {
   id: 'uh60', category: 'helicopter', engines: 2, idleN1: 0.6, idleRef: 0.6,
   emitters: {
@@ -31,8 +35,9 @@ export default {
     { id: 'tail', file: 'uh60/tail', emitter: 'tail', dir: 'omni', ext: db(-4), int: db(-20),
       gain: (s) => (s.dead ? 0 : s.rotor * s.rotor * (0.8 + 0.3 * clamp(s.torque))), rate: rr },
     { id: 'turbine', file: 'uh60/turbine', emitter: 'eng', dir: { front: 0.7, side: 1, rear: 0.9 },
-      ext: db(-6), int: db(-14), gain: (s, e) => e.on * linDb(e.pow, 0, 1, -7, 0),
-      rate: (s, e) => clamp(0.55 + 0.45 * e.n1s / 0.9, 0.2, 1.1) },
+      ext: db(-6), int: db(-14),
+      gain: s => Math.sqrt((turbineGain(s.eng[0]) ** 2 + turbineGain(s.eng[1]) ** 2) / 2),
+      rate: s => clamp(0.55 + 0.45 * Math.max(s.eng[0].n1s, s.eng[1].n1s) / 0.9, 0.2, 1.1) },
     { id: 'gearbox', file: 'uh60/gearbox', int: db(-9), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : Math.pow(s.rotor, 1.5) * (0.8 + 0.3 * s.torque)), rate: rr },
     { id: 'wash', file: 'uh60/wash', emitter: 'air', dir: 'omni', ext: db(-3), int: (s) => db(-12 + 7 * s.canopy), intPath: 'direct',
