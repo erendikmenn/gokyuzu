@@ -2,9 +2,10 @@
 // state. Use the aircraft's DU drawing primitives without the TEST runway.
 import * as THREE from 'three';
 import { amber, black, cyan, green, grey, label, magenta, rect, rule, white, yellow } from '../../aircraft/a350/efis.js';
-import { circle, pad, poly, stroke } from '../../avionics/core.js';
+import { circle, NM, pad, poly, stroke } from '../../avionics/core.js';
 import { uploadContext } from '../../core/canvas-upload.js';
-import { DEG, FT, KT, wrap360 } from '../../flight/fixedwing-util.js';
+import { DEG, FPM, FT, KT, wrap360 } from '../../flight/fixedwing-util.js';
+import { bearing, distanceM, validPoint } from '../world-airports/geo.js';
 import { SPEED_MPS } from './journey.js';
 
 const dash = '---';
@@ -14,6 +15,34 @@ const gearText = gear => gear == null ? dash : gear === 0 ? 'UP' : gear === 100 
 const gearColor = gear => gear === 0 || gear === 100 ? green : amber;
 const percent = value => value == null ? dash : value + '%';
 const travel = v => Number.isFinite(v) && v >= 0 && v <= 1 ? v : null;
+const measured = (v, unit = 1) => Number.isFinite(v) && v >= 0 ? Math.round(v / unit) : null;
+const signed = v => v > 0 ? '+' + v : digits(v);
+
+// Sample at EFIS cadence. Continuous legs expose simulated seconds. A free
+// journey instead advances over the sphere at SPEED_MPS even in time warp.
+// Discard discontinuities and reset on camera entry.
+function verticalRate() {
+  const last = {};
+  return (p, trip, reset) => {
+    let rate = trip?.physical?.verticalSpeed;
+    if (!trip?.physical && !reset && last.source === (trip ?? p)) {
+      let seconds;
+      if (trip) seconds = trip.seconds - last.seconds;
+      else if (p.speedMps === undefined && validPoint(p) && validPoint(last)) seconds = distanceM(last, p) / SPEED_MPS;
+      if (seconds > .001 && seconds < 5) {
+        const slope = (p.altitudeM - last.altitudeM) / seconds;
+        if (Number.isFinite(p.altitudeM) && Number.isFinite(last.altitudeM) && Math.abs(slope) < 100) rate = slope;
+      } else if (seconds === 0 && p.altitudeM === last.altitudeM) rate = last.rate;
+    }
+    last.lat = p.lat;
+    last.lon = p.lon;
+    last.altitudeM = p.altitudeM;
+    last.source = trip ?? p;
+    last.seconds = trip?.seconds;
+    last.rate = rate;
+    return Number.isFinite(rate) ? Math.round(rate / FPM / 10) * 10 : null;
+  };
+}
 
 function coordinate(value, lat) {
   if (!Number.isFinite(value) || Math.abs(value) > (lat ? 90 : 180)) return dash;
@@ -97,13 +126,13 @@ function tape(g, value, alt) {
     }
     g.restore();
   }
-  rect(g, x - 2, 146, w + 4, 36, black);
+  rect(g, x - 2, 144, w + 4, 40, black);
   stroke(g, yellow, 2);
-  g.strokeRect(x - 2, 146, w + 4, 36);
-  label(g, digits(value), x + w / 2, 172, alt ? 22 : 25, value == null ? amber : green);
+  g.strokeRect(x - 2, 144, w + 4, 40);
+  label(g, digits(value), x + w / 2, 173, alt ? (digits(value).length > 4 ? 23 : 28) : 29, value == null ? amber : green);
 }
 
-function navigation(g, hdg, gs) {
+function navigation(g, hdg, gs, strip, miles, azimuth) {
   label(g, 'HDG', 352, 33, 21, cyan);
   label(g, course(hdg), 448, 36, 35, hdg == null ? amber : green);
   label(g, 'TRUE', 552, 33, 20, cyan);
@@ -118,7 +147,7 @@ function navigation(g, hdg, gs) {
   const range = nm == null || nm > 14 ? 40 : nm > 7 ? 20 : 10;
   for (let i = 1; i <= 4; i++) {
     g.setLineDash(i === 4 ? [] : [7, 5]);
-    stroke(g, i === 4 ? white : grey, 2);
+    stroke(g, i === 4 ? white : '#93a9bc', 2.5);
     g.beginPath();
     g.arc(0, 0, i * 50, Math.PI, 2 * Math.PI);
     g.stroke();
@@ -133,15 +162,35 @@ function navigation(g, hdg, gs) {
       g.restore();
     }
     rule(g, 0, -213, 0, -186, yellow, 4);
-    rule(g, 0, -146, 0, -20, white, 1.5);
+    rule(g, 0, -146, 0, -20, white, 2);
   }
   const radius = nm == null ? 0 : nm / range * 200;
   if (radius >= 30 && radius <= 145) {
+    // Mark each minute of ground distance along the heading reference.
+    // These are range graduations, independent of track or flight plan.
+    for (let i = 1; i < 3 && radius >= 90; i++) {
+      const y = -radius * i / 3;
+      rule(g, -8, y, 8, y, green, 4);
+      label(g, i, 20, y + 6, 18, green);
+    }
     stroke(g, green, 4);
     g.beginPath();
     g.arc(0, 0, radius, -1.95, -1.19);
     g.stroke();
-    label(g, '3 MIN', 99, 21, 18, green);
+    label(g, '3 MIN', 99, 21, 21, green);
+  }
+  // Only plot the actual strip in use. Rotate from the true bearing
+  // to the recorded runway axis and scale the pavement in nautical miles.
+  if (strip && hdg != null && miles < range) {
+    const scale = 200 / range, angle = (azimuth - hdg) * DEG;
+    g.save();
+    g.translate(scale * miles * Math.sin(angle), -scale * miles * Math.cos(angle));
+    g.rotate(strip.heading - hdg * DEG);
+    stroke(g, magenta, 3);
+    g.strokeRect(-4, -scale * strip.length / NM, 8, scale * strip.length / NM);
+    g.setLineDash([6, 5]);
+    rule(g, 0, 0, 0, 3 * scale, magenta, 2);
+    g.restore();
   }
   for (const [a, b, c, d] of [[0, -20, 0, 18], [-18, -3, 18, -3], [-7, 13, 7, 13]]) {
     rule(g, a, b, c, d, yellow, 4);
@@ -152,16 +201,16 @@ function navigation(g, hdg, gs) {
   label(g, range + ' NM', 351, 288, 17, cyan);
 }
 
-function primary(g, hdg, gs, alt, pitch, bank) {
+function primary(g, hdg, gs, alt, pitch, bank, ias, tas, vs, strip, miles, azimuth) {
   rule(g, 300, 0, 300, 375, grey, 2);
   rule(g, 6, 46, 594, 46, grey, 2);
-  label(g, 'GS', 32, 33, 22, cyan);
+  label(g, ias == null ? 'GS' : 'IAS', 38, 33, 25, cyan);
   label(g, 'KT', 96, 33, 18);
   rule(g, 145, 5, 145, 40, grey, 2);
   label(g, 'ALT', 194, 33, 22, cyan);
   label(g, 'FT', 263, 33, 18);
   horizon(g, 140, 164, 79, pitch, bank);
-  tape(g, gs, false);
+  tape(g, ias ?? gs, false);
   tape(g, alt, true);
   rect(g, 43, 277, 216, 38, '#414c58');
   if (hdg != null) {
@@ -173,11 +222,12 @@ function primary(g, hdg, gs, alt, pitch, bank) {
     }
     rule(g, 151, 269, 151, 289, yellow, 4);
   } else label(g, dash, 151, 303, 20);
-  navigation(g, hdg, gs);
+  navigation(g, hdg, gs, strip, miles, azimuth);
   rule(g, 6, 326, 594, 326, grey, 2);
-  label(g, 'IAS ---', 72, 358, 21);
-  label(g, 'V/S ---', 222, 358, 21);
-  label(g, 'GS ' + digits(gs) + ' KT', 450, 360, 26, gs == null ? amber : green);
+  label(g, ias != null || tas != null ? 'TAS ' + digits(tas) : 'IAS ---', 64, 359, 21, tas == null ? white : green);
+  label(g, 'V/S ' + signed(vs), 211, 359, 21, vs == null ? white : green);
+  label(g, 'GS ' + digits(gs) + ' KT', strip ? 365 : 450, 360, strip ? 21 : 26, gs == null ? amber : green);
+  if (strip) label(g, 'RW' + strip.ends[0].ident + ' ' + miles.toFixed(1) + ' NM', 517, 360, 18, magenta);
 }
 
 function tabs(g, title, page) {
@@ -229,10 +279,10 @@ function position(g, lat, lon, hdg) {
   }
 }
 
-function flightData(g, hdg, gs, alt, gear, flap) {
+function flightData(g, hdg, gs, alt, gear, flap, fuel) {
   tabs(g, 'FMS 1  /  DATA', 3);
   for (const [i, key, value] of [[0, 'HDG TRUE', course(hdg)], [1, 'GS KT', digits(gs)], [2, 'ALT FT', digits(alt)],
-    [3, 'GEAR', gearText(gear)], [4, 'FLAPS', percent(flap)], [5, 'FOB KG', dash]]) {
+    [3, 'GEAR', gearText(gear)], [4, 'FLAPS', percent(flap)], [5, 'FOB KG', digits(fuel)]]) {
     const x = 300 * Math.floor(i / 3), y = 115 + i % 3 * 87;
     label(g, key, x + 18, y, 22, white, 'left');
     label(g, value, x + 282, y, 25, i === 3 ? gearColor(gear) : value === dash ? amber : green, 'right');
@@ -264,9 +314,7 @@ function wheels(g, gear) {
   label(g, percent(gear), 150, 346, 24, color);
 }
 
-function configuration(g, gear, flap) {
-  rule(g, 301, 0, 301, 375, grey, 2);
-  // No N1 signal: leave both sectors empty, with no needle or false zero.
+function engines(g, left, right) {
   for (const [n, x] of [[1, 77], [2, 223]]) {
     label(g, 'ENG ' + n, x, 34, 22);
     stroke(g, white, 3);
@@ -277,9 +325,42 @@ function configuration(g, gear, flap) {
       const a = i * Math.PI / 10, c = Math.cos(a), s = Math.sin(a), r = i % 5 ? 50 : 44;
       rule(g, x - 57 * c, 128 - 57 * s, x - r * c, 128 - r * s, white, 2);
     }
-    label(g, dash, x, 134, 29, amber);
+    const n1 = n === 1 ? left : right;
+    if (n1 != null) {
+      const a = Math.min(1, n1 / 1100) * Math.PI;
+      rule(g, x, 128, x - 57 * Math.cos(a), 128 - 57 * Math.sin(a), green, 5);
+      rect(g, x - 41, 113, 82, 30, black);
+    }
+    label(g, n1 == null ? dash : (n1 / 10).toFixed(1), x, 136, 26, n1 == null ? amber : green);
   }
   label(g, 'N1 %', 150, 64, 18, cyan);
+}
+
+// The non-physical rig couples both leading and trailing edges to the
+// same control. Show its actual travel instead of two inactive tachometers.
+function highLift(g, flap) {
+  label(g, 'SLATS / FLAPS', 150, 32, 24);
+  const f = (flap ?? 0) / 100;
+  for (const d of [-1, 1]) {
+    g.save();
+    g.translate(150, 49);
+    g.scale(d, 1);
+    poly(g, [9, 0, 128, 61, 137, 78, 66, 56, 9, 52]);
+    stroke(g, white, 3);
+    g.stroke();
+    if (flap != null) {
+      rule(g, 14, -6 - f * 9, 125, 51 - f * 9, green, 5);
+      rule(g, 14, 60 + f * 20, 61, 64 + f * 20, green, 7);
+      rule(g, 67, 65 + f * 19, 104, 77 + f * 19, green, 7);
+    }
+    g.restore();
+  }
+}
+
+function configuration(g, gear, flap, left, right, fuel) {
+  rule(g, 301, 0, 301, 375, grey, 2);
+  if (left == null && right == null) highLift(g, flap);
+  else engines(g, left, right);
   rule(g, 5, 159, 295, 159, grey, 2);
   wheels(g, gear);
   label(g, 'FLAPS', 450, 34, 22);
@@ -298,23 +379,23 @@ function configuration(g, gear, flap) {
   label(g, 'FLAPS ' + percent(flap), 326, 275, 25, flapColor, 'left');
   rule(g, 307, 305, 595, 305, grey, 2);
   label(g, 'FOB', 360, 349, 23);
-  label(g, dash, 460, 349, 26, amber);
+  label(g, digits(fuel), 458, 349, 26, fuel == null ? amber : green);
   label(g, 'KG', 556, 349, 22, cyan);
 }
 
-function guidance(g, hdg, gs, alt) {
-  for (const [x, key, value] of [[66, 'GS KT', digits(gs)], [218, 'HDG T', course(hdg)],
-    [385, 'ALT FT', digits(alt)], [535, 'V/S', '----']]) {
+function guidance(g, hdg, gs, alt, ias, vs) {
+  for (const [x, key, value] of [[66, ias == null ? 'GS KT' : 'IAS KT', digits(ias ?? gs)], [218, 'HDG T', course(hdg)],
+    [385, 'ALT FT', digits(alt)], [535, 'V/S FPM', signed(vs)]]) {
     label(g, key, x, 16, 15);
     label(g, value, x, 47, 31, '#fff5cf');
   }
 }
 
-function standby(g, pitch, bank, alt) {
+function standby(g, pitch, bank, alt, ias) {
   horizon(g, 100, 89, 77, pitch, bank);
   rect(g, 0, 74, 52, 31, black);
   rect(g, 132, 74, 68, 31, black);
-  label(g, dash, 25, 97, 21, amber);
+  label(g, digits(ias), 25, 97, 21, ias == null ? amber : green);
   label(g, digits(alt), 166, 97, 21, alt == null ? amber : green);
   label(g, 'QNH ---', 100, 194, 18, cyan);
 }
@@ -359,7 +440,8 @@ export function instruments(deck, renderer) {
   const isis = panel(['isis'], standby, 200, 200, .6);
   const fcu = panel(['fcu'], guidance, 600, 53);
   let elapsed = 0, dataTime = 0;
-  return (point, rotation, dt, force) => {
+  const vertical = verticalRate();
+  return (point, rotation, dt, force, trip) => {
     // Match route-view's retracted defaults. Invalid telemetry must not
     // propagate into the model transforms or imply a locked gear.
     const gear = travel(point.gear ?? 0), flap = travel(point.flap ?? 0);
@@ -373,20 +455,26 @@ export function instruments(deck, renderer) {
     const heading = hdg == null ? null : Math.round(hdg) % 360;
     const extension = gear == null ? null : Math.round(100 * gear);
     const flaps = flap == null ? null : Math.round(100 * flap);
+    const flight = trip?.physical, fuel = measured(flight?.fuel);
     if (fast) {
       elapsed = 0;
       attitude.setFromQuaternion(rotation);
       const pitch = Math.round(attitude.x * 1000) / 1000, bank = Math.round(attitude.z * 1000) / 1000;
-      efis(hdg, gs, alt, pitch, bank);
-      isis(pitch, bank, alt);
-      fcu(heading, gs, alt);
-      ecam(extension, flaps);
+      const ias = measured(flight?.ias, KT), tas = measured(flight?.airspeed, KT);
+      const vs = vertical(point, trip, force);
+      const strip = validPoint(trip?.strip?.origin) && validPoint(point) ? trip.strip : null;
+      const miles = strip ? Math.round(distanceM(point, strip.origin) / NM * 100) / 100 : null;
+      const azimuth = strip ? Math.round(bearing(point, strip.origin) / DEG * 10) / 10 : null;
+      efis(hdg, gs, alt, pitch, bank, ias, tas, vs, strip, miles, azimuth);
+      isis(pitch, bank, alt, ias);
+      fcu(heading, gs, alt, ias, vs);
+      ecam(extension, flaps, measured(flight?.engines?.[0]?.n1, .001), measured(flight?.engines?.[1]?.n1, .001), fuel);
     }
     if (slow) {
       // Offset the two data pages by half a tick from the 10 Hz panels.
       dataTime = force ? .05 : 0;
       ois(lat, lon, heading);
-      mfd(heading, gs, alt, extension, flaps);
+      mfd(heading, gs, alt, extension, flaps, fuel);
     }
   };
 }
