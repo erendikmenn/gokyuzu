@@ -1,4 +1,4 @@
-// Chart only. Keep the selected pair separate from both the reader's cache and the bundled fixes.
+// Keep the selected pair separate from both the reader's cache and the bundled fixes.
 import { createWorldAirports, distanceM } from '../world-airports/index.js';
 import { validPoint } from '../world-airports/geo.js';
 import { cellAt } from './cells.js';
@@ -7,7 +7,7 @@ const local = createWorldAirports();
 const coords = ({ lat, lon }) => ({ lat, lon });
 const code = (s, n) => s == null || (typeof s === 'string' && s.length === n && /^[A-Z]+$/.test(s));
 
-function precise(field, r) {
+export function precise(field, r) {
   if (r?.geometry !== 'precise' || r.estimatedEnd || !validPoint(r.a) || !validPoint(r.b) ||
       !Number.isFinite(r.widthM) || r.widthM <= 0 || r.widthM > 304.8 ||
       !Number.isFinite(r.lengthM) || r.lengthM <= 0) return false;
@@ -27,9 +27,12 @@ export async function searchAirports(query, directory = local) {
         (f.elevationM != null && !Number.isFinite(f.elevationM))) continue;
     const runways = f.runways.filter(r => precise(f, r)).map(r => ({
       a: coords(r.a), b: coords(r.b), widthM: r.widthM, lengthM: r.lengthM,
+      geometry: r.geometry, lengthSource: r.lengthSource, surface: r.surface, elevationM: r.elevationM,
+      aIdent: r.aIdent, bIdent: r.bIdent,
     }));
     const codes = [...new Set([f.id, f.icao, f.iata].filter(Boolean))].join(' / ');
-    results.push({ id: f.id, codes, name: f.name, country: f.country, ...coords(f), runways });
+    results.push({ id: f.id, codes, name: f.name, country: f.country, ...coords(f), runways,
+      type: f.type, elevationM: f.elevationM, source: f.provenance?.source });
   }
   return results;
 }

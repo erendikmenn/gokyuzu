@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>İrtifa · Dünya rota deneyi</title>
   <link rel="icon" href="/favicon.svg">
-  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
   <style>
     * { box-sizing: border-box }
     body { margin: 0; color: var(--gk-fg, white); background: #080f1d; font: 15px var(--gk-sans, sans-serif); font-variant-numeric: tabular-nums }
@@ -51,6 +51,7 @@
     input { flex: 1; accent-color: var(--gk-teal); min-width: 90px; cursor: pointer; margin: 0; height: 26px }
     #note { color: #ffbf7e; line-height: 1.55 }
     #catalog { color: var(--gk-teal) }
+    #runway { color: var(--gk-teal); margin-top: 10px; width: 100% }
     #catalog-info { width: 100%; color: #ffbf7e; line-height: 1.5; overflow-wrap: anywhere }
     @media(max-width: 850px) {
       main:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 10px; grid-template-rows: auto auto auto auto }
@@ -122,6 +123,7 @@
           <button data-key="ArrowLeft">← Sola dön</button><button data-key="ArrowRight">Sağa dön →</button>
           <button data-key="ArrowUp">↑ Yüksel</button><button data-key="ArrowDown">↓ Alçal</button>
         </div>
+        <button id="runway" hidden aria-haspopup="dialog">3B pist denemesi</button>
       </div>
       <div class="stripe">
         <h2>WGS84 · KONUM</h2>
