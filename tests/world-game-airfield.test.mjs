@@ -50,6 +50,13 @@ for (const [icao, lat, lon, n1, a, b, n2, c, d] of cases) {
   for (const name of ['terminals', 'taxiways', 'aprons']) {
     const mesh = mapped.getObjectByName(name);
     triangles += mesh.geometry.index.count / 3;
+    if (name === 'terminals') assert.ok(mesh.castShadow);
+    if (name === 'aprons') {
+      const detail = mesh.geometry.getAttribute('detail');
+      let bars = 0;
+      for (let i = 0; i < detail.count; i++) if (detail.getZ(i) === 4) bars++;
+      assert.ok(bars >= 70 * 16, 'mapped gates supply centreline and stop bars');
+    }
     const pos = mesh.geometry.getAttribute('position');
     assert.ok(pos.count > 200 && pos.count === mesh.geometry.getAttribute('detail').count);
     for (let j = 0; j < pos.count; j++) {

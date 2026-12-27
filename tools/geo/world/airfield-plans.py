@@ -10,7 +10,8 @@ from pathlib import Path
 import mapbox_vector_tile
 from shapely import union_all
 from shapely.affinity import translate
-from shapely.geometry import box, shape
+from shapely.geometry import box, shape, LineString
+from shapely.ops import nearest_points
 
 CENTRES = dict(LTFM=(9500, 6126), KJFK=(4834, 6164), KSFO=(2622, 6341))
 EXTENT = 4096
@@ -93,10 +94,31 @@ def extract(cx, cy):
             # long-span sheds and concourses from their footprint, in metres.
             height = h if h > 5 else 20 if g.area > 90000 else 13 if g.area > 10000 else 7
             solids.append([height, *rings(g.simplify(2.5))])
+    # OSM gate points identify the concourse, not the aircraft stop. Infer a
+    # short paint guide towards free apron space only; never place a prop or
+    # a parking spawn at these estimates. Protect every taxiway and building.
+    occupied = union_all([g for group in heights.values() for g in group])
+    open_area = apron.difference(occupied).difference(clear).buffer(-15)
+    targets = open_area.buffer(-22)
+    markers = []
+    for gate, _ in f['gate']:
+        if targets.is_empty or not area.covers(gate):
+            continue
+        _, target = nearest_points(gate, targets)
+        size = target.distance(gate)
+        if not 3 < size < 190:
+            continue
+        dx, dy = (target.x - gate.x) / size, (target.y - gate.y) / size
+        start = (target.x - dx * 16, target.y - dy * 16)
+        for width in (108, 82, 55):
+            line = LineString([start, (start[0] + dx * width, start[1] + dy * width)])
+            if open_area.covers(line) and all(other.distance(line) > 50 for other in markers):
+                markers.append(line)
+                break
     return dict(tile=[cx, cy], boundary=coords(area.exterior.simplify(8))[:-2],
                 taxi=[coords(g.simplify(1.8)) for g in paths if g.length > 3],
                 apron=[rings(g.simplify(2)) for g in parts(apron, 'Polygon') if g.area > 400],
-                buildings=solids)
+                stands=[coords(g) for g in markers], buildings=solids)
 
 
 if __name__ == '__main__':
@@ -109,7 +131,7 @@ if __name__ == '__main__':
             print(code, {k: len(v) for k, v in plan.items()})
             print('  ' + code + ': {', file=out)
             for key, values in plan.items():
-                separator = ',\n      ' if isinstance(values[0], list) else ','
+                separator = ',\n      ' if values and isinstance(values[0], list) else ','
                 rows = separator.join(json.dumps(v, separators=(',', ':')) for v in values)
                 print('    ' + key + ': [' + rows + '],', file=out)
             print('  },', file=out)

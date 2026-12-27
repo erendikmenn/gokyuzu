@@ -39,7 +39,9 @@ function batch() {
     const [outer, ...holes] = rings;
     const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
     const start = vertices.length / 3;
-    for (const ring of rings) for (const p of ring) vertex(p, height, p.x, p.y, height > 0 ? 2 : 0);
+    const phase = Math.abs(outer[0].x * .017 + outer[0].y * .031) % 1;
+    const roof = height > 0 ? 2 + .4 * phase : 0;
+    for (const ring of rings) for (const p of ring) vertex(p, height, p.x, p.y, roof);
     for (const [a, b, c] of triangles) faces.push(start + a, start + c, start + b);
     if (height <= 0) return;
     for (const ring of rings) {
@@ -73,6 +75,23 @@ function batch() {
       previous.copy(next);
     }
   }
+  function guide([a, b]) {
+    const depth = a.distanceTo(b);
+    const side = new THREE.Vector2(a.y - b.y, b.x - a.x).normalize();
+    function bar(left, right, near, far, kind) {
+      const start = a.clone().lerp(b, near / depth);
+      const end = a.clone().lerp(b, far / depth);
+      const k = vertex(start.clone().addScaledVector(side, left), -.045, left, near, kind);
+      vertex(start.clone().addScaledVector(side, right), -.045, right, near, kind);
+      vertex(end.clone().addScaledVector(side, left), -.045, left, far, kind);
+      vertex(end.clone().addScaledVector(side, right), -.045, right, far, kind);
+      faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    bar(-5.6, 5.6, 0, .45, 5);
+    for (const side of [-1, 1]) bar(5.15 * side, 5.6 * side, .45, 7, 5);
+    bar(-.23, .23, 3, depth, 4);
+    for (const stop of [3, 5, 7]) bar(-1.6, 1.6, stop, stop + .36, 4);
+  }
   function mesh(name, order, night) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
@@ -92,9 +111,10 @@ function batch() {
     m.renderOrder = order;
     m.name = name;
     m.receiveShadow = true;
+    m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, path, mesh };
+  return { polygon, path, guide, mesh };
 }
 
 const surfaceShader = `
@@ -116,16 +136,23 @@ const surfaceShader = `
     vec3 tar = vec3(.144,.149,.15)*(1.-.19*tire-.32*smoothstep(11.6,12.,lateral));
     diffuseColor.rgb = mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
   } else if (kind < 2.5) {
+    float variation = clamp((kind-2.) * 2.5, 0., 1.);
+    if (variation > .5) { metres = metres.yx; sizeM = sizeM.yx; }
     float ribs = abs(fract(metres.x/4.)-.5);
     float sheet = (1.-smoothstep(.01,.06,ribs))*(1.-smoothstep(.25,2.,sizeM.x));
-    diffuseColor.rgb=vec3(.52,.548,.55) * (1.-.24*sheet);
-  } else {
+    vec2 section = abs(fract(metres / vec2(18.+9.*variation,34.))-.5);
+    float skylight = (1.-smoothstep(.056,.067,section.x))*(1.-smoothstep(.34,.36,section.y));
+    skylight *= smoothstep(.28,.58,variation)*(1.-smoothstep(2.,9.,max(sizeM.x,sizeM.y)));
+    diffuseColor.rgb = mix(vec3(.47,.5,.512)*(.8+.28*variation-.24*sheet),vec3(.136,.23,.27),skylight);
+  } else if (kind < 3.5) {
     vec2 panel = abs(fract(metres / vec2(3.,4.6))-.5);
     float glazing = (1.-smoothstep(.26,.32,panel.y))*(1.-smoothstep(.42,.49,panel.x));
     float shade = smoothstep(-.5,6.,metres.y);
     glazing = mix(glazing,.52,smoothstep(.6,3.,max(sizeM.x,sizeM.y)));
     diffuseColor.rgb = mix(vec3(.45,.48,.49),vec3(.062,.128,.17),glazing) * (.57+.43*shade);
     totalEmissiveRadiance += vec3(.72,.5,.24) * (airportNight * glazing * .65);
+  } else {
+    diffuseColor.rgb = kind < 4.5 ? vec3(.91,.58,.05) : vec3(.62,.065,.045);
   }
 `;
 
@@ -153,6 +180,7 @@ function mappedSurfaces(plan, utm, field, night) {
   const apron = batch(), taxi = batch(), halls = batch();
   const lamps = [], types = [];
   for (const p of plan.apron) apron.polygon(p.map(project), -.065);
+  for (const p of plan.stands) apron.guide(project(p));
   for (const p of plan.taxi) {
     const path = project(p);
     taxi.path(path, 13);
