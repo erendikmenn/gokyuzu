@@ -6,7 +6,7 @@ import {
   Fn, If, vec2, vec3, vec4, float, attribute, positionLocal, positionGeometry, positionWorld, normalWorldGeometry,
   normalViewGeometry, cameraPosition, cameraViewMatrix, materialReference, varying, texture, smoothstep, clamp, mix,
   max, min, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
-  renderGroup, modelWorldMatrix, cross, sign, inverseSqrt, fract,
+  renderGroup, modelWorldMatrix, cross, sign, inverseSqrt, fract, property,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
 import { terrainMaterialState, SNOW_GAIN, SNOW_LIT, ROCK } from '../terrain-material.js';
@@ -193,12 +193,15 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const vSunVis = varying(attribute('sunVis', 'float'));
   const vSfUv = varying(positionGeometry.xz.mul(uImgXform.xy).add(uImgXform.zw));
   const world = positionWorld;
-  const alpine = m.defines?.SF_ALPINE;
-  const relief = alpine ? vec3(0).toVar('sfRelief') : null;
+  const alpine = m.defines?.SF_ALPINE, atlas = m.userData.atlas;
+  // The atlas writes inside conditional colour blocks, then reads in separate normal and lighting
+  // stacks. A toVar initializer first used inside an If is emitted again outside it by r187.
+  const relief = atlas ? property('vec3', 'sfRelief') : alpine ? vec3(0).toVar('sfRelief') : null;
+  const white = atlas ? property('float', 'sfSnow') : float(0).toVar('sfSnow');
   // The anchor is on an 8192 m raster. Every rotated alpine pattern repeats a whole number of times across it.
   const anchor = alpine && m.userData.uniforms.uSfAnchor ? UD('uSfAnchor', 'vec2') : null;
   const metres = anchor ? varying(positionGeometry.xz.add(modelWorldMatrix.element(3).xz.sub(anchor))) : world.xz;
-  const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN'), white = float(0).toVar('sfSnow');
+  const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN');
 
   const waveSlope = (p, d, gx, gy) => {
     const W = (uv, sx, sy) => objTex(m, 'uWaveTex', uv, sx, sy);
@@ -230,7 +233,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     const l = dot(land, vec3(0.2126, 0.7152, 0.0722));
     land.assign(max(mix(vec3(l), land, uLand.a), 0));
     dist.assign(length(world.sub(cameraPosition)));
-    if (!m.userData.atlas && water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
+    if (!atlas && water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
       const dfade = float(1).sub(smoothstep(80, 600, dist));
       const at = (period) => anchor ? metres.div(period).add(fract(anchor.div(period))) : world.xz.div(period);
       const g1 = objTex(m, 'uDetailTex', at(23)).r, g2 = objTex(m, 'uDetailTex', at(97).add(0.31)).g;
@@ -253,7 +256,8 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
       });
     }
     if (alpine) {
-      const photo = m.userData.atlas ? { m, uv: vSfUv, size: uTile.y, texels: texels.toVar() } : null;
+      if (atlas) { relief.assign(vec3(0)); white.assign(0); }
+      const photo = atlas ? { m, uv: vSfUv, size: uTile.y, texels: texels.toVar() } : null;
       alpineLand(m, alpine, water, +m.defines.SF_SNOW || 0, metres, dist, img, land, lum, white, relief, photo);
     } else if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 770), () => {
