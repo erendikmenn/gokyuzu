@@ -557,44 +557,104 @@ function eiffel({box,beam,rect,tower,night,face}) {
   tower(0,329,0,.8,1,.7,red);
 }
 
-function triumph({box,face,night}) {
-  const stone=0xdac5a7;
+function triumph({box,face,beam,tower,night}) {
+  const stone=0xeadcc4, relief=0xd1bda2;
+  // The great vault and the smaller transverse arch go through the piers.
+  function vault(point,radius,spring,top) {
+    const rim=(j,s,r=radius)=>point(r*Math.cos(j*Math.PI/20),spring+r*Math.sin(j*Math.PI/20),s);
+    for(let i=0;i<20;i++) {
+      for(const s of sides) {
+        const a=rim(i,s), b=rim(i+1,s);
+        face(stone,a,b,[b[0],top,b[2]],[a[0],top,a[2]]);
+        beam(a,b,.42,limestone);
+        beam(rim(i,s,radius+.91),rim(i+1,s,radius+.91),.19,relief);
+      }
+      face(0x998976,rim(i,-1),rim(i+1,-1),rim(i+1,1),rim(i,1));
+    }
+  }
+  vault((x,y,s)=>[x,y,s*10.5],7.3,21.9,32);
   for (const sign of sides) {
-    box(sign*15.8,-8,0,13.4,45,21,stone);
-    for(const z of [-11,11]) {
-      box(sign*15.8,4,z,10,17,1.8,0xac936e,8,1.8);
-      box(sign*15.8,22,z,11,1.5,2,limestone);
+    const cx=sign*14.9;
+    vault((z,y,s)=>[cx+s*7.6,y,z],4.12,14.5,20);
+    box(cx,20,0,15.2,12,21,stone);
+    for(const s of sides) {
+      box(cx,-8,s*7.31,15.2,28,6.38,stone);
+      box(cx,21.3,s*10.7,15.6,.86,1.3,limestone);
+      box(cx,23.9,s*10.59,11,5.8,.7,limestone);
+      box(cx,24.5,s*10.98,10,4.6,.38,relief);
+      box(cx,.3,s*10.62,10,5,2.5,stone);
+      box(cx,5.1,s*10.62,10.5,.6,3,limestone);
+      // Stepped groups stand out from the stone. Back figures are raised.
+      for(let i=-2;i<=2;i++) {
+        const x=cx+i*1.48, z=s*(i%2?11.72:10.97), y=5.65+(i%2?0:3.7);
+        const col=i%2?limestone:relief;
+        for(const k of sides) {
+          beam([x+k*.85,y,z],[x,y+3.5,z],.52,col);
+          beam([x,y+5.95,z],[x+k*1.68,y+5.8+k*sign,z],.45,col);
+        }
+        tower(x,y+2,z,1.29,4.6,.91,col,7);
+        tower(x,y+6.5,z,.65,1.42,.56,col,7);
+      }
+      for(let j=-4;j<=4;j++) {
+        const x=cx+j*1.1;
+        beam([x-.3,24.8,s*11.2],[x+.4,27.7+Math.sin(j*3.65),s*11.25],.42,limestone);
+      }
     }
   }
-  for(let i=0;i<20;i++) {
-    const p=(j,z)=>[9.1*Math.cos(j*Math.PI/20),28+9.1*Math.sin(j*Math.PI/20),z];
-    for (const z of [-10.5,10.5]) {
-      const a=p(i,z), b=p(i+1,z);
-      face(stone,a,b,[b[0],38,z],[a[0],38,z]);
-    }
-    face(0x998976,p(i,-10.5),p(i+1,-10.5),p(i+1,10.5),p(i,10.5));
+  box(0,32,0,45,18,21,stone);
+  for(const y of [32,36,38,41,49]) box(0,y,0,47,1.2,23,night && y===38?amber:limestone);
+  for(let j=-7;j<=7;j++) for(const side of sides) {
+    box(j*2.9,43,side*10.5,1.95,4,1,relief);
+    for(let k=0;k<3;k++) box(j*2.9+k-.98,36.5,side*11.5,.57,1.12,.43,stone);
   }
-  box(0,37,0,45,13,21,stone);
-  for(const y of [37,41,49]) box(0,y,0,47,1.2,23,night?amber:limestone);
-  for(let j=-7;j<=7;j++) for(const side of sides) box(j*2.9,43,side*10.5,1.8,4,1,0xc2ad91);
 }
 
-function elizabeth({box,beam,face,night}) {
-  const sandstone=0xd6af70, roof=0x354952;
+function elizabeth({box,beam,face,night,arch,tower}) {
+  const sandstone=0xd6b581, roof=0x4d586a, navy=0x172f52;
   box(0,-8,0,12,73,12,sandstone);
-  for (const y of [13,24,35,46,52,64,71]) box(0,y,0,13,1,13,limestone);
-  for(const side of sides) for(const flip of [0,1]) {
-    const on=(x,y,r)=>flip?[r*side,y,x]:[x,y,r*side];
-    for(let i=-2;i<=2;i++) box(...on(i*1.85,5,6),.72,41,.72,shadow);
-    const dial=j=>on(3.9*Math.sin(j*TAU/24),58+3.9*Math.cos(j*TAU/24),6.1);
-    for(let i=0;i<24;i++) face(night?amber:0xfff6df,on(0,58,6.1),dial(i),dial(i+1));
-    beam(on(0,58,6.25),on(-2.1,59.5,6.25),.27,shadow);
-    beam(on(0,58,6.25),on(2.9,59.7,6.25),.18,shadow);
-    box(5.5*side,64,5.5*(flip?1:-1),2,12,2,brass,.15,.15);
+  for (const y of [13,24,35,46,50,62,65,71,78]) box(0,y,0,y>=71?9:13,.69,y>=71?9:13,limestone);
+  for(let j=0;j<4;j++) {
+    const angle=j*TAU/4, c=Math.cos(angle), s=Math.sin(angle);
+    const on=(x,y,r)=>[x*c+r*s,y,r*c-x*s];
+    for(let i=-3;i<=3;i++) {
+      arch(...on(i*1.38,5,6.07),angle,.61,40,shadow);
+      for(const y of [47,62.6]) arch(...on(i*1.38,y,6.14),angle,.94,2.22,shadow,limestone);
+      arch(...on(i*.97,72,4.09),angle,.74,5.75,shadow,brass);
+      beam(on(i*1.38+.66,4,6.09),on(i*1.38+.66,46,6.09),.19,limestone);
+    }
+    const dial=(t,r,d=6.18)=>on(r*Math.sin(t*TAU/60),56.36+r*Math.cos(t*TAU/60),d);
+    for(let i=0;i<60;i++) {
+      face(night?amber:0xfff6df,on(0,56.36,6.18),dial(i+1,4.59),dial(i,4.59));
+      for(const r of [3.1,4.35,4.66]) beam(dial(i,r,6.26),dial(i+1,r,6.26),.11,r>4.5?brass:navy);
+      beam(dial(i,2.82,6.23),dial(i,3.03,6.23),.05,navy);
+    }
+    const glyphs=['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];
+    for(let k=0;k<12;k++) {
+      const glyph=glyphs[k];
+      for(let t=0;t<glyph.length;t++) {
+        const n=k*5+(t-(glyph.length-1)/2)*.94;
+        if(glyph[t]==='I') beam(dial(n,3.26,6.26),dial(n,4.23,6.26),.082,navy);
+        else for(const dir of sides) beam(dial(n+(glyph[t]==='V'?0:dir*.4),3.26,6.26),dial(n-dir*.4,4.23,6.26),.077,navy);
+      }
+    }
+    for(const t of [50.83,10]) beam(dial(t,-.53,6.46),dial(t,t>30?2.68:4.03,6.46),t>30?.22:.16,navy);
+    for(const side of sides) {
+      beam(on(side*4.94,51.4,6.18),on(side*4.94,61.36,6.18),.17,brass);
+      beam(on(-4.94,56.36+4.96*side,6.18),on(4.94,56.36+4.96*side,6.18),.17,brass);
+    }
+    beam(on(5.63,0,5.63),on(5.63,66,5.63),.74,sandstone);
+    tower(...on(5.63,65,5.63),.84,6.3,.06,brass,8);
+    beam(on(4.1,78,4.1),[0,94,0],.23,brass);
+    beam(on(6.1,65,6.1),on(4.1,71,4.1),.24,brass);
+    for (let k=-1;k<=1;k++) {
+      box(...on(k*2.7,66.6,5.42),.89,1.5,.89,shadow,.24,.24);
+      box(...on(k*1.74,80,3.64),.78,1.63,.78,shadow,.17,.17);
+    }
   }
   box(0,65,0,12,7,12,roof,8,8);
-  box(0,72,0,8,7,8,brass);
-  box(0,79,0,9,17,9,roof,.25,.25);
+  box(0,72,0,8,7,8,sandstone);
+  box(0,79,0,9,14,9,roof,.72,.72);
+  tower(0,92.4,0,.59,3.6,.07,brass,8);
 }
 
 const build = {
