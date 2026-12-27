@@ -194,6 +194,7 @@ export async function start() {
   const save = byId('save'), resume = byId('resume'), status = byId('save-status');
   const catalogOption = new Option('', 'catalog');
   let leg, runwayFields;
+  let practice=false;
   let flightId, unsaved = false, elapsed = 0, restarted = false;
 
   function label(id, [a, b]) {
@@ -361,6 +362,7 @@ export async function start() {
   };
   function reset(saved) {
     endService();
+    practice=!!saved?.practice;
     const id = routes.value;
     const next = id === 'catalog' ? catalog : airports;
     const fields = next.fields || presets.get(id), [a, b] = fields;
@@ -567,6 +569,8 @@ export async function start() {
   byId('out').onclick = () => changeRange(1);
   byId('retry').onclick = () => { stream.retry(); dirty = true; };
   progress.oninput = () => {
+    practice=true;
+    flight.practice=true;
     flight.seek(flight.route.distanceM * (progress.valueAsNumber / 10000));
     chart.clearTrail();
     paused = true;
@@ -672,7 +676,7 @@ export async function start() {
   }
 
   function report() {
-    goals?.update({id:flightId,point:flight.point,active:active&&!service,paused,rate:Number(rate.value),arrived:flight.arrived});
+    goals?.update({id:flightId,point:flight.point,active:active&&!service,practice,paused,rate:Number(rate.value),arrived:flight.arrived});
     if (service) return reportService();
     const { point: p, pose, rebases, guided, arrived } = flight, pos = pose.position;
     byId('pause').textContent = arrived ? 'Tekrar uç' : paused ? 'Devam et' : 'Duraklat';

@@ -117,7 +117,7 @@ export function createChallenges(root) {
     next.hidden = !nextId;
     if (nextId) next.setAttribute('aria-label', 'Sonraki görev · ' + missions[nextId].name);
   }
-  function update({ id, point, active, paused, rate, arrived }) {
+  function update({ id, point, active, paused, rate, arrived, practice=false }) {
     rate = Number(rate);
     const frame = active && gradePhoto(id, point, rate);
     root.hidden = !frame;
@@ -133,7 +133,7 @@ export function createChallenges(root) {
       refreshAlbum(id);
     }
     current = { id, point, rate, arrived };
-    distance.textContent = fmtDist(frame.distanceM);
+    distance.textContent = fmtDist(Math.ceil(frame.distanceM));
     const score = !arrived && frame.stars ? ` · ${frame.stars}★` : '';
     // Announce changes in the possible score, never the 5 Hz distance feed.
     if (preview.textContent !== score) {
@@ -141,11 +141,12 @@ export function createChallenges(root) {
       preview.setAttribute('aria-label', score ? `Şimdi çekersen ${frame.stars} yıldız` : 'Kadraj dışında');
     }
     tip.textContent = arrived ? (tookPhoto ? 'Uçuş bitti' : 'Kareyi kaçırdın') : hint(frame, rate, paused);
-    shoot.disabled = arrived || !frame.stars;
-    retry.hidden = !arrived && !tookPhoto && (frame.stars > 0 || !frame.behind);
+    if (practice) tip.textContent='Önizleme · Yıldız için tekrar uç';
+    shoot.disabled = practice || arrived || !frame.stars;
+    retry.hidden = !practice && !arrived && !tookPhoto && (frame.stars > 0 || !frame.behind);
   }
   shoot.onclick = () => {
-    if (root.hidden || !current || current.arrived) return;
+    if (root.hidden || !current || current.arrived || shoot.disabled) return;
     // Journey mutates its point between reports. Sample again at the actual button press.
     const { id, point, rate } = current;
     const frame = gradePhoto(id, point, rate);

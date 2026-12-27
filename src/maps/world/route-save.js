@@ -25,7 +25,8 @@ function decode(raw, presets) {
     }
     const flight = createJourney(...fields);
     if (!flight.restore(s.state)) return null;
-    return { id: s.id, fields, flight, direct: !!s.state.directFrom };
+    if (s.practice) flight.practice=true;
+    return { id: s.id, fields, flight, practice:!!s.practice, direct: !!s.state.directFrom };
   } catch { return null; }
 }
 
@@ -65,7 +66,7 @@ export function openRouteSave(presets, storage = () => localStorage) {
       if (this.protected && !replace) return false;
       try {
         const next = JSON.stringify({ v: 1, id, fields: id === 'catalog' ? fields.map(fix) : undefined,
-          state: flight.snapshot() });
+          ...(flight.practice?{practice:true}:{}), state: flight.snapshot() });
         if (!decode(next, presets)) { problem = 'invalid'; return false; }
         if (!current()) return false;
         if (raw !== next) storage().setItem(ROUTE_KEY, next);
