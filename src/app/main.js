@@ -63,6 +63,7 @@ import { reopenWhenBack, siteAnswers } from '../core/reopen.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createFlightLog } from '../core/flight-log.js';   // (places flown to, how far and how long)
+import { createLegMetrics } from '../core/leg-metrics.js';
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
@@ -373,6 +374,7 @@ function loadLandingCard() {
       canAct: () => !state.paused && !state.helpVisible && !navMap.isOpen,
       prepareShare: (card) => loadCode(() => import('../ui/share.js')).then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
     state.landing = landing;   // test hook
+    if (telemetryOn) landing.onResult(card => legMetrics?.landing(card));
     if (state.flight) landing.attach(state.view, state.def);   // (sim split: the score card reads the snapshot)
     return landing;
   }).catch((e) => { console.warn('[landing]', e); landingP = null; return null; });   // (null: a touchdown is told in one line instead, bindFlightEvents)
@@ -465,6 +467,7 @@ async function start() {
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
+      onRun: () => legMetrics?.start(),
       loader, compile: (o) => inTime(compileInScene(o)), quality, earlyDepth: reversedZ,   // (its systems' models and programs, behind the loading screen: half a minute at most)
       // where the player came from (telemetry `mission` brief): the menu / its daily card, a link, or "Görev olarak oyna"
       via: missionReq ? (['ff', 'next'].includes(params.get('from')) ? params.get('from') : 'link') : choice.mission && choice.mission.daily ? 'daily' : 'menu',
@@ -505,6 +508,7 @@ async function start() {
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
   state.longHaulUsed = !!(savedCruise || resumed?.longHaulUsed);
+  if (telemetryOn && !state.duel) legMetrics = createLegMetrics({ state, map, send: trackEvent });
   if (freeCruise(state) && !shared.retentionIntent) {
     const recorder = createRecorder(state, cruiseStore, !!savedCruise && resumeNote !== 'invalid');
     state.longHaul = mountCruise(state, recorder);
@@ -528,6 +532,7 @@ async function start() {
   if (telemetryOn) flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
     smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed, mission: !!state.mission || state.missionResumed });   // (statistics off: never started, every hook a no-op)
   trackFlight(choice.aircraftId, spawn.id, (performance.now() - t0) / 1000, settings.quality, { in: touchUI.active ? 'touch' : input.kind, tilt: touchUI.active && settings.tilt ? 1 : undefined, mi: state.mission ? state.mission.mission.id : undefined, pw: state.prewarmMs >= 0 ? (state.prewarmMs / 1000).toFixed(1) : undefined });
+  if (!state.mission) legMetrics?.start(!!resumed && resumeNote !== null && resumeNote !== 'invalid');
   forgetRecovery();
   if (savedCruise) {
     onboarding.track({ flight: state.view, def: state.def, spawn });
@@ -1375,6 +1380,11 @@ let flareFx = null, flareT = 0;
 // takeoff and ffc to the page's `fly` by the session)
 const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
+let legMetrics = null;
+if (telemetryOn) {
+  addEventListener('pagehide', e => legMetrics?.pagehide(e.persisted));
+  addEventListener('pageshow', e => { if (e.persisted) legMetrics?.pageshow(); });
+}
 for (const t of ['fly', 'land', 'crash', 'end', 'assist']) setEventExtras(t, (d) => flightStats.fields(t, d), 'flight');
 // where the flight went, coarsely; what the page was doing when it was left
 const flightLog = createFlightLog({ state, map: activeMap, send: trackEvent });
@@ -1456,6 +1466,7 @@ function checkDisplayTip(fv, dt) {
 }
 
 function resetFlight() {
+  legMetrics?.restart();
   if (state.longHaulUsed) clearResume();
   state.longHaul?.recorder.end();
   state.cruise?.stop();
@@ -1471,6 +1482,7 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     state.groundOps?.reset();
+    if (!state.mission) legMetrics?.start();
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
     if (state.paused) state.longHaul?.refresh();
     syncRig();
@@ -1705,9 +1717,10 @@ function frame(ts) {
   panelWorkMs = 0;
   const dt = Math.min(simAcc, 0.1);
   if (sim) {
+    const elapsed = simAcc;
     if (state.cruise) state.cruise.elapsed = simAcc;   // uncut foreground time, before the presentation clamp
     simAcc = 0;
-    simulate(dt, t0);
+    simulate(dt, t0, elapsed);
   }
   // robustness hook: a render that throws every frame draws nothing (the canvas shows the page background) → the guard
   // recovers like after a context loss; texture releases, GPU budget and the flight snapshot run in gpu.tick
@@ -1766,7 +1779,7 @@ function partFailed(e) {
   if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; });
 }
 /** One simulation step (flight, rig, camera, world streaming, instruments, HUD, audio); t0 = this refresh's time. */
-function simulate(dt, t0) {
+function simulate(dt, t0, elapsed) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
   if (up && up.compiled && up.textures && !up.textures.left && up.replayed === up.log.length) swapAircraft(up);
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
@@ -1880,6 +1893,7 @@ function simulate(dt, t0) {
       if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
       else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     } catch (e) { partFailed(e); }
+    legMetrics?.frame(elapsed, simDt, document.hidden);
     try {
       touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
       audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
