@@ -14,7 +14,7 @@ export const landmarkSites = [
   { id: 'golden-gate', lon: -122.478562, lat: 37.819759, bearing: 354.7, bounds: [25, 1362, -45],
     span: 1280, ends: [-1316, 1406], tower: 227, halfWidth: 13.72 },
   { id: 'transamerica', lon: -122.40279, lat: 37.79518, bearing: 351, bounds: [32, 29] },
-  { id: 'liberty', lon: -74.0445, lat: 40.689247, bearing: 315, bounds: [29, 29] },
+  { id: 'liberty', lon: -74.0445, lat: 40.689247, bearing: 315, bounds: [32, 32] },
   { id: 'one-wtc', lon: -74.013382, lat: 40.712742, bearing: 331, bounds: [40, 40] },
   // https://www.toureiffel.paris/fr/le-monument/chiffres-cle
   // https://www.imcce.fr/newsletter/medias/2020/07/docs/Arc_de_triomphe_aout2020.pdf

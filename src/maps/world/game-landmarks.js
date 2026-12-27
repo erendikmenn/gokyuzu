@@ -72,7 +72,7 @@ function masonry(bearing, night) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, beam, finish, night };
+  return { face, skin, rect, box, tower, dome, beam, finish, night: night > .5 };
 }
 
 function galata({tower,box,night}) {
@@ -93,16 +93,40 @@ function galata({tower,box,night}) {
 function sanctuary({box,tower,dome,night},site) {
   const old=site.id==='ayasofya', wall=old?0xd59070:0xd8c8ae, roof=old?39:37;
   const window=night ? amber : shadow;
+  // Extend below the sampled centre to seat the perimeter on sloping streets.
+  box(0,-11,old?0:25,82,12,old?113:121,0xb8aa91);
   box(0,-10,0,66,31,63,wall);
+  if (old) {
+    for (const side of sides) {
+      box(0,0,side*38,57,12,14,wall);
+      box(0,12,side*38,58,1,15,copper);
+      for (let i=-4;i<=4;i++) {
+        box(i*6,5,side*45,2.4,5,1,window);
+        dome(i*6,13,side*40,3,2.3);
+      }
+      for(const end of sides) {
+        box(side*32,1,end*39,11,15,19,wall);
+        dome(side*32,16,end*39,5.3,4);
+      }
+    }
+  }
   box(0,21,0,41,12,45,wall);
   for (const side of sides) {
     for (let j=-2;j<=2;j++) {
       box(31*side,0,j*12,8,27,6,wall,4,5);
       dome(side*25,21,j*12,5.8,4.5);
+      if (j<2) {
+        for(const y of [5,13]) box(side*33,y,j*12+6,1,4,2.6,window);
+        box(side*33,19,j*12+6,1,1,7,limestone);
+      }
     }
     tower(0,21,side*21,15,8,15,wall,16);
     dome(0,29,side*21,15,11);
     for (let i=-5;i<=5;i++) box(i*4.9,12,side*31.5,1.9,5,1,window);
+  }
+  for(const side of sides) {
+    for(let j=-3;j<=3;j++) box(side*20.5,25,j*5,1,5,2,window);
+    box(side*20.5,31,0,2,1,46,limestone);
   }
   tower(0,31,0,17.4,roof-31,17.4,wall,24);
   for(let i=0;i<28;i++) {
@@ -261,9 +285,18 @@ function worldTrade({box,beam,face,tower,rect,night}) {
   tower(0,540,0,1.1,1.3,1.1,red);
 }
 
-function liberty({box,beam,tower,night}) {
+function liberty({box,beam,tower,night,face}) {
   const stone=0xb99f81, patina=0x66ab96, fold=0x417e6e;
-  box(0,-8,0,47,15,47,0x8d826e,39,39);
+  // Eleven-point Fort Wood perimeter, with the pedestal rising from the centre.
+  const star=(i,h)=>{
+    const r=(i%2?23:31)+(h<0?2:0);
+    return [r*Math.sin(i*TAU/22),h,r*Math.cos(i*TAU/22)];
+  };
+  for(let i=0;i<22;i++) {
+    face(0x998e7e,star(i,-8),star(i+1,-8),star(i+1,6),star(i,6));
+    face(0xaba18d,[0,6,0],star(i,6),star(i+1,6));
+  }
+  box(0,6,0,36,2,36,0x8d826e,34,34);
   box(0,7,0,33,10,33,stone,25,25);
   box(0,17,0,25,22,25,limestone,19,19);
   for(let i=-2;i<=2;i++) for(const s of sides) {
@@ -278,7 +311,15 @@ function liberty({box,beam,tower,night}) {
     const a=i*TAU/13;
     beam([8*Math.sin(a),49,8*Math.cos(a)],[4.3*Math.sin(a+.35),70,4.3*Math.cos(a+.35)],.62,fold);
   }
-  tower(0,74,0,2.3,6,2.8,patina);
+  tower(0,73.7,0,2.1,3,1.6,fold);
+  tower(0,75.2,0,1.55,2.8,2.5,patina);
+  tower(0,78,0,2.5,1.55,2.7,patina);
+  box(0,76.6,2.06,.7,1.5,.52,patina);
+  for (const side of sides) box(side*.95,77.6,2.13,.85,.27,.42,fold);
+  for (let j=0;j<3;j++) {
+    beam([4.4,73-j,3.1],[-4.3,68-j,3.6],.35,fold);
+    beam([-4.3,68-j,3.6],[-1.7,50,7.55],.45,patina);
+  }
   tower(0,79,0,3.6,1.7,2.9,fold);
   for(let i=-3;i<=3;i++) {
     const a=i*.54;
@@ -291,6 +332,7 @@ function liberty({box,beam,tower,night}) {
   beam([4,72,0],[7,64,2],1.9,patina);
   beam([7,64,2],[4,68,5],1.6,patina);
   box(5,65,4,5,7,1.65,fold);
+  for(let i=0;i<4;i++) box(5,68+i*.95,4.85,3.3,.18,.2,patina);
 }
 
 // Open lattice, four curved piers and the decorative arches under the first floor.

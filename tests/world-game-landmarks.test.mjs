@@ -58,4 +58,15 @@ layer.dispose();
 layer.update(paris);
 assert.equal(group.children.length,0);
 assert.ok(!layer.excludes(paris.x,paris.z));
-console.log('PASS twelve world landmarks, bearings, exclusions, deferred DEM and resource release');
+
+// Warm structural lighting stays on its own vertex colours at night.
+const atNight=gameLandmarks(group,utm,1,()=>0);
+atNight.update(paris);
+const nightMesh=group.children[0];
+assert.ok(nightMesh.geometry.attributes.color.array.includes(255));
+assert.notDeepEqual(nightMesh.geometry.attributes.color.array,eiffel.geometry.attributes.color.array);
+let releasedMaterial=0;
+nightMesh.material.addEventListener('dispose',()=>releasedMaterial++);
+atNight.dispose();
+assert.equal(releasedMaterial,1);
+console.log('PASS twelve world landmarks, bearings, exclusions, deferred DEM, night and resource release');
