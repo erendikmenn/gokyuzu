@@ -167,7 +167,16 @@ try {
       await page.keyboard.up('b');
       await page.waitForFunction(() => __a350.flight.brakes === 0);
       await page.click('#air');
-      await page.waitForFunction(() => document.getElementById('mechanics').disabled);
+      await page.waitForFunction(() => !__a350.flight.onGround && document.getElementById('mechanics').textContent==='Takımı incele');
+      await page.click('#mechanics');
+      const frozen = await page.evaluate(()=>[...__a350.flight.position.toArray(), __a350.flight.gear]);
+      await page.waitForFunction(() => document.getElementById('service').disabled &&
+        Math.abs(__a350.rig.object.getObjectByName('gear_main_L').rotation.z) < .04);
+      await page.waitForTimeout(220);
+      assert.deepEqual(await page.evaluate(()=>[...__a350.flight.position.toArray(), __a350.flight.gear]), frozen);
+      assert.equal(await page.inputValue('#presets'),'retract');
+      await page.click('#mechanics');
+      await page.waitForFunction(()=>!document.getElementById('pause').disabled && __a350.flight.gear===0);
       await page.keyboard.press('g');
       await page.keyboard.press('f');
       await page.waitForFunction(() => __a350.flight.gear > .01 && __a350.flight.getVisualState().slats > 0);
