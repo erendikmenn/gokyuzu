@@ -290,11 +290,15 @@ export async function loadFdmWasm(source) {
     /** Model.command(action): true / false / undefined like the JS. */
     command(action, fraction = 1) {
       const k = this._actions.indexOf(action);
-      if (k < 0 && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
+      const apron = action === 'ground' && this._actions === FW_ACTIONS;
+      if (k < 0 && !apron && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
       this._enter();
       let r;
       try {
-        if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
+        if (apron) {
+          const op = ['brake', 'engines', 'tow', 'fuel', 'zfw'].indexOf(fraction?.op);
+          r = op >= 0 && Number.isFinite(fraction.value) && this._f.ground ? this._f.ground(this.h, op, fraction.value) : 0;
+        } else if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
           r = Number.isFinite(fraction) && this._f.refill ? this._f.refill(this.h, fraction) : 0;
         } else r = this._f.command(this.h, k < 0 ? 255 : k);
       } finally { this._leave(); }

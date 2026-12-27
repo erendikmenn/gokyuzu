@@ -270,6 +270,7 @@ export class FixedWingModel {
     sys.speedbrakeCmd = false; sys.speedbrake = 0; sys.spoilers = 0; sys.groundSpoilers = false; sys.gsArmed = false;
     sys.reverserCmd = false; sys.canopyCmd = false; sys.canopy = 0; sys.altFlaps = false; sys.autobrake = ''; sys.autobrakeActive = false;
     sys.rtoArmed = false; sys.brake = 0;
+    for (const e of this.pp.engines) e.out = false;   // also clear a normal apron shutdown
     this.pp.setSpool(0);
     if (this._wx) weatherReset(this._wx);
     if (this._wx && this._wx.air) this._lowSpeedT = 0;
@@ -465,6 +466,51 @@ export class FixedWingModel {
   }
 
   // ------------------------------------------------------------------------------------------ commands
+  // Command-only apron changes (same checks in fixedwing.rs). An intentional fuel cut
+  // uses the powerplant's normal run-down without injecting or clearing a failure.
+  _groundService({ op, value } = {}) {
+    if (this.fighter || !Number.isFinite(value)) return false;
+    const engines = this.pp.engines;
+    if (op === 'engines' && value === 1) {
+      for (const e of engines) if (!e.failed && !e.fire) e.out = false;
+      this.pp.refresh();
+      return true;
+    }
+    if (!this.onGround || this.ditched || this.groundSpeed > 0.35 || this.throttle > 0.08) return false;
+    if (op === 'brake') {
+      if (value !== 0 && value !== 1) return false;
+      this._lastBrakeIn = 0;
+      this.parkingBrake = this.sys.parkingBrake = !!value;
+      return true;
+    }
+    if (engines.some((e) => e.fire || e.failed)) return false;
+    if (op === 'engines' && value === 0 && this.sys.parkingBrake) {
+      for (const e of engines) e.out = true;
+      this.pp.refresh();
+      return true;
+    }
+    if (engines.some((e) => !e.out || e.n1 > 0.05)) return false;
+    if (op === 'tow') {
+      // Metres behind the current nose direction. The caller checks the swept path.
+      if (this.sys.parkingBrake || value <= 0 || value > 0.75) return false;
+      const h = this.heading * DEG;
+      for (const p of [this._pos, this._prevPos, this.position]) {
+        p.x -= Math.sin(h) * value; p.z += Math.cos(h) * value;
+      }
+      return true;
+    }
+    if (!this.sys.parkingBrake) return false;
+    const limits = this.spec.mass;
+    if (op === 'fuel' && !this._fuelUnlimited && value >= this.fuel && value <= limits.fuelCapacity && this._zfw + value <= limits.mtow) this.fuel = value;
+    else if (op === 'zfw' && value >= limits.empty && value <= limits.mzfw && value + this.fuel <= limits.mtow) this._zfw = value;
+    else return false;
+    this.mass = this._zfw + this.fuel;
+    this._updateInertia();
+    this._setupStruts();
+    this._updateVSpeeds();
+    return true;
+  }
+
   command(action, fraction = 1) {
     const spec = this.spec, sys = this.sys;
     if (this.crashed && action !== 'lights') return;
@@ -525,6 +571,7 @@ export class FixedWingModel {
         if (!this.fx.apAvail && !this.autopilot.on) { this._emit('warning', { type: 'apUnavailable', on: true }); this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
         this.ap.toggle(); break;
       case 'nav': this.engageNav(); break;
+      case 'ground': return this._groundService(fraction || {});
       case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
       case 'refill':
         // Each confirmed game tick supplies a fraction of the space still

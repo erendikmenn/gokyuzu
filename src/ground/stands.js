@@ -1,0 +1,78 @@
+// Airport metadata uses local metres and a nose-wheel stop, heading clockwise from -Z.
+// Keep a private reservation list: meta.stands also drives static props and the worker's colliders.
+export function atStand({ x, z, h }, along, right = 0) {
+  const a = h * Math.PI / 180;
+  return { x: x + Math.sin(a) * along + Math.cos(a) * right, z: z - Math.cos(a) * along + Math.sin(a) * right };
+}
+
+const wide = (s) => s.cls === 'wide' || s.cls === 'cargo_wide';
+const valid = (s) => [s.x, s.z, s.h].every(Number.isFinite);
+
+// A conservative oriented rectangle swept straight back from the stop. Include the whole
+// span even where a neighbour's narrow fuselage could squeeze past the wing.
+function footprint(s, front, aft, span) {
+  const a = s.h * Math.PI / 180, sin = Math.sin(a), cos = Math.cos(a);
+  return { ...atStand(s, (front - aft) / 2), f: [sin, -cos], r: [cos, sin], l: (front + aft) / 2, w: span / 2 };
+}
+
+function parked(s) {
+  // Enclose the parked boxes in world-sf/airports_props.js, including the nose overhang.
+  // Split the widebody at the wing: at angled stands (e.g. KSFO A12 beside A15)
+  // the wingtips are well behind the nose. Negative front = starts aft of the stop.
+  if (wide(s)) return [footprint(s, 7, 57, 7), footprint(s, -9, 57, 24), footprint(s, -13, 36, 61)];
+  if (s.cls === 'transport') return footprint(s, 6, 25, 41);
+  return footprint(s, 9, 35, 36);
+}
+
+function overlaps(a, b) {
+  const radius = (p, x, z) => p.l * Math.abs(x * p.f[0] + z * p.f[1]) + p.w * Math.abs(x * p.r[0] + z * p.r[1]);
+  return [a.f, a.r, b.f, b.r].every(([x, z]) =>
+    Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < radius(a, x, z) + radius(b, x, z) + 2);
+}
+
+/** One allocator per field. reserve returns a world-space stop, or null if no safe fit.
+ * The optional clear check can reject a lead-in obstructed by scenery. */
+export function createStandAllocator(meta) {
+  const [ox, oz] = meta.origin, stands = meta.stands || [];
+  const occupied = stands.filter((s) => s.occ && valid(s)).flatMap(parked);
+  const held = new Map();
+  return {
+    reserve(spec, { from, clear, back = 0 } = {}) {
+      const { span, length } = spec;
+      const nose = -spec.contacts?.find((p) => p.kind === 'nose')?.position.z;
+      if (![span, length, nose, back].every(Number.isFinite) || nose <= 0 || nose >= length / 2 ||
+          span <= 0 || span > 65 || length > 74 || back < 0) return null;
+      const needsWide = span > 36 || length > 45;
+      const options = [];
+      stands.forEach((s, index) => {
+        if (!valid(s) || s.occ !== false || !(wide(s) || (!needsWide && ['narrow', 'remote'].includes(s.cls)))) return;
+        const bridge = !!s.jb && s.cls !== 'remote' && s.cls !== 'cargo_wide';
+        const stop = { x: ox + s.x, z: oz + s.z, h: s.h, nose, bridge, cls: s.cls, ref: s.ref || 'P' + (index + 1) };
+        // Some wide stands have two parked cabs. Put a narrowbody's forward
+        // door beside the aft cab so its wing clears both (KSFO G6).
+        if (bridge) for (const j of meta.jetbridges || []) {
+          if (!j.sp || Math.hypot(j.sp[0] - s.x, j.sp[1] - s.z) > 0.1) continue;
+          const [x, z] = j.c.at(-1), a = s.h * Math.PI / 180;
+          const aft = (z - s.z) * Math.cos(a) - (x - s.x) * Math.sin(a);
+          if (!stop.cab || aft > stop.cab.aft) stop.cab = { x: x + ox, z: z + oz, aft };
+        }
+        if (wide(s) && !needsWide && stop.cab?.aft > 6) {
+          stop.offset = Math.ceil(stop.cab.aft + 1);
+          Object.assign(stop, atStand(stop, -stop.offset));
+        }
+        const rank = bridge ? 0 : s.cls === 'remote' ? 2 : 1;
+        options.push({ s, stop, rank, dist: from ? Math.hypot(stop.x - from.x, stop.z - from.z) : 0 });
+      });
+      options.sort((a, b) => a.rank - b.rank || a.dist - b.dist);
+      for (const { s, stop } of options) {
+        const box = footprint(s, length / 2 - nose, length / 2 + nose + back + (stop.offset || 0), span);
+        if (occupied.some((p) => overlaps(p, box)) || [...held.values()].some((p) => overlaps(p, box))) continue;
+        if (clear && !clear(stop)) continue;
+        held.set(stop, box);
+        return stop;
+      }
+      return null;
+    },
+    release(stop) { return held.delete(stop); },
+  };
+}
