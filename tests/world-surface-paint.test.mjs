@@ -68,7 +68,11 @@ try {
       [2, {class:'primary', brunnel:'tunnel'}, [[[0,500],[340,500]]]],
       [2, {class:'rail'}, [[[0,600],[768,600]]]],
     ]);
-    layer('landcover', [[3, {class:'farmland'}, [box(80,310,135)]]]);
+    layer('waterway', [[2, {class:'river'}, [[[400,400],[700,400]]]]]);
+    layer('landcover', [
+      [3, {class:'farmland', subclass:'vineyard'}, [box(80,310,135)]],
+      [3, {class:'wood'}, [box(240,310,135)]],
+    ]);
     const bytes = tile.finish().slice().buffer;
     const options = {x:9510, y:6141, z:14, lat:41, size:768};
     const ctx = new OffscreenCanvas(768, 768).getContext('2d', {willReadFrequently:true});
@@ -78,22 +82,26 @@ try {
     const pixels = () => ctx.getImageData(0, 0, 768, 768).data;
     const first = pixels();
     const pixel = (x, y) => Array.from(first.slice((y*768+x)*4, (y*768+x)*4+4));
+    const tones = Array.from({length:100}, (_,i) => pixel(250+i,350)[1]);
     paintSurface(ctx, bytes, options);
     const repeat = pixels().every((v,i) => v === first[i]);
     paintSurface(ctx, new ArrayBuffer(0), options);
     return { counts, repeat, cleared:pixels().every(v => !v), alpha:ctx.globalAlpha, offset:ctx.getTransform().e,
       roof:pixel(90,90), courtyard:pixel(125,125), shade:pixel(185,79), west:pixel(75,150),
-      water:pixel(450,400), island:pixel(530,330), bridge:pixel(450,250), field:pixel(110,360),
+      water:pixel(450,400), bank:pixel(402,400), island:pixel(530,330), bridge:pixel(450,250),
+      field:pixel(110,360), wood:pixel(315,350), contrast:Math.max(...tones)-Math.min(...tones),
       tunnel:pixel(100,500), rail:pixel(300,600), background:pixel(720,700) };
   });
-  assert.deepEqual(result.counts, {buildings:2, roads:1, bridges:1, rail:1, water:1, land:1});
+  assert.deepEqual(result.counts, {buildings:2, roads:1, bridges:1, rail:1, water:2, land:2});
   assert.ok(result.repeat && result.cleared);
   assert.equal(result.alpha, .5);
   assert.equal(result.offset, 4);
   for (const key of ['courtyard','island','tunnel','west','background']) assert.equal(result[key][3], 0, key);
   assert.ok(result.roof[3] > 200 && result.shade[3] > 80 && result.shade[0] < result.roof[0]);
   assert.ok(result.field[3] > 0 && result.field[3] < 90);
+  assert.ok(result.wood[1] > result.wood[0] && result.wood[3] < 150 && result.contrast > 50);
   assert.ok(result.water[2] > result.water[0] && result.water[3] < 180);
+  assert.ok(result.bank[3] > result.water[3] + 35);
   assert.ok(result.bridge[3] > 200 && result.rail[3] > 120);
   console.log('PASS surface PBF footprints, shadows, water, roads, rail, transparent reuse');
 } finally {

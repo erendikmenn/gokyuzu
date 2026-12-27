@@ -32,22 +32,106 @@ function hash(x, y) {
 }
 
 const cover = new Map(Object.entries({
-  grass:'#76834c30', wood:'#253e2a58', wetland:'#465f4430', sand:'#d5be9345',
-  rock:'#82776920', pitch:'#46723f50', park:'#536e3830', cemetery:'#46563b29',
-  industrial:'#847b751a', quarry:'#bdad9050', farmyard:'#ab936a32',
+  grass:'#76834c30', wetland:'#465f4430', sand:'#d5be9358', rock:'#82776930',
+  pitch:'#46723f50', park:'#536e3830', cemetery:'#46563b29', railway:'#534e423c',
+  industrial:'#847b7542', quarry:'#bdad9050', farmyard:'#ab936a32',
+  commercial:'#80767031', residential:'#736c6029',
 }));
 const fields = ['#af95573c','#73793a38','#c7b17a34','#5b713936','#9e824137'];
 
-function ground(ctx, layers, size, ppm, counts) {
+// Lazy worker-local, seamless materials. The bitmap is small enough to keep
+// the canopy lighting calculation off the per-tile path.
+function pattern(ctx, side, sample) {
+  const canvas = new OffscreenCanvas(side, side);
+  const brush = canvas.getContext('2d', { willReadFrequently:true });
+  const image = brush.createImageData(side, side);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) sample(image.data, (y * side + x) * 4, x, y);
+  }
+  brush.putImageData(image, 0, 0);
+  return ctx.createPattern(canvas, 'repeat');
+}
+
+let canopy, furrows, grain;
+function woodland(ctx) {
+  if (canopy) return canopy;
+  const heights = new Float32Array(256 * 256);
+  const at = (x, y) => (y & 255) * 256 + (x & 255);
+  // Overlapping crown profiles. Take the upper envelope and light the
+  // slope from WSW so the shade agrees with buildings across clearings.
+  for (let i = 0; i < 5000; i++) {
+    const n = hash(i, 373), x = n & 255, y = n >>> 8 & 255;
+    const h = 1.5 + (n >>> 16) / 24576;
+    for (let v = -3; v <= 3; v++) {
+      for (let u = -3; u <= 3; u++) {
+        const j = at(x + u, y + v);
+        heights[j] = Math.max(heights[j], h - .42 * (u*u + v*v));
+      }
+    }
+  }
+  canopy = pattern(ctx, 256, (data, i, x, y) => {
+    const light = heights[at(x, y)] - heights[at(x - 2, y + 1)];
+    const tone = 46 + light * 15 + (hash(x, y) & 15);
+    data[i] = tone;
+    data[i+1] = tone + 18;
+    data[i+2] = tone * .67 + 6;
+    data[i+3] = 115;
+  });
+  return canopy;
+}
+
+function crops(ctx, path, outer, kind, scale, tile) {
+  if (!outer) return;
+  // Align rows with a field boundary, excluding artificial tile cut lines.
+  let dx = 0, dy = 0;
+  for (let i = 1; i < outer.length; i++) {
+    const a = outer[i-1], b = outer[i];
+    if (a.x === b.x && (a.x * scale <= 0 || a.x * scale >= tile.size)) continue;
+    if (a.y === b.y && (a.y * scale <= 0 || a.y * scale >= tile.size)) continue;
+    const u = b.x - a.x, v = b.y - a.y;
+    if (u*u + v*v > dx*dx + dy*dy) { dx = u; dy = v; }
+  }
+  if (Math.hypot(dx, dy) * scale < 8) return;
+  furrows ??= pattern(ctx, 96, (data, i, x, y) => {
+    const lit = y % 4 < 2;
+    data[i] = lit ? 192 : 47;
+    data[i+1] = lit ? 169 : 56;
+    data[i+2] = lit ? 113 : 28;
+    data[i+3] = 10 + (hash(x, y) & 15);
+  });
+  const rows = kind === 'vineyard' || kind === 'orchard';
+  const matrix = new DOMMatrix().translate(-tile.x * tile.size, -tile.y * tile.size);
+  furrows.setTransform(matrix.rotate(Math.atan2(dy, dx) * 180 / Math.PI));
+  ctx.globalAlpha = rows ? 1 : .52;
+  fill(ctx, path, furrows);
+  ctx.globalAlpha = 1;
+}
+
+function ground(ctx, layers, tile, ppm, counts) {
+  const { size } = tile;
+  // Combine adjacent woods before applying the canopy. Nonzero winding
+  // keeps clearings open and avoids dark overlaps at polygon boundaries.
+  let woods;
   for (const layer of [layers.landuse, layers.landcover]) {
     for (let i = 0; i < layer?.length; i++) {
       const f = layer.feature(i), kind = f.properties.class;
+      if (f.type !== 3) continue;
+      if (kind === 'wood') {
+        woods ??= new Path2D();
+        woods.addPath(pathFor(f.loadGeometry(), size / f.extent, true));
+        counts.land++;
+        continue;
+      }
       const colour = kind === 'farmland' ? fields[hash(f.id, 7) % fields.length] : cover.get(kind);
-      if (f.type !== 3 || !colour) continue;
-      fill(ctx, pathFor(f.loadGeometry(), size / f.extent, true), colour);
+      if (!colour) continue;
+      const lines = f.loadGeometry(), scale = size / f.extent;
+      const path = pathFor(lines, scale, true);
+      fill(ctx, path, colour);
+      if (kind === 'farmland') crops(ctx, path, lines[0], f.properties.subclass, scale, tile);
       counts.land++;
     }
   }
+  if (woods) fill(ctx, woods, woodland(ctx));
   for (const layer of [layers.waterway, layers.water]) {
     for (let i = 0; i < layer?.length; i++) {
       const f = layer.feature(i), p = f.properties;
@@ -61,8 +145,19 @@ function ground(ctx, layers, size, ppm, counts) {
         ctx.globalCompositeOperation = 'destination-out';
         fill(ctx, path, '#000');
         ctx.globalCompositeOperation = 'source-over';
-        fill(ctx, path, p.class === 'ocean' ? '#143a504f' : '#20465388');
-        stroke(ctx, path, '#48706948', ppm * 3);
+        const sea = p.class === 'ocean';
+        fill(ctx, path, sea ? '#123b516c' : '#24465399');
+        if (sea) {
+          // Suppress blurry land pixels bleeding out to sea. Fade entirely
+          // inside the bank, within the 64/4096 OpenFreeMap tile buffer.
+          ctx.save();
+          ctx.clip(path);
+          const width = Math.min(48 * ppm, size / 34);
+          stroke(ctx, path, '#17445743', width);
+          stroke(ctx, path, '#23566854', width * .46);
+          ctx.restore();
+        }
+        stroke(ctx, path, '#56736550', Math.min(ppm * 3, size / 100));
       }
       counts.water++;
     }
@@ -225,21 +320,12 @@ function buildings(ctx, layer, { x, y, size }, ppm, counts) {
 
 // A repeat divides the 768px tile exactly. Source-atop keeps holes and
 // unmapped ground transparent and avoids reading the whole tile back.
-let grain;
 function texture(ctx, size) {
-  if (!grain) {
-    const canvas = new OffscreenCanvas(192, 192);
-    const brush = canvas.getContext('2d');
-    const image = brush.createImageData(192, 192);
-    for (let i = 0; i < image.data.length; i += 4) {
-      const n = hash(i, 127);
-      const tone = n & 1 ? 246 : 17;
-      image.data[i] = image.data[i+1] = image.data[i+2] = tone;
-      image.data[i+3] = (n >>> 8) % 22;
-    }
-    brush.putImageData(image, 0, 0);
-    grain = ctx.createPattern(canvas, 'repeat');
-  }
+  grain ??= pattern(ctx, 192, (data, i, x, y) => {
+    const n = hash(x, y);
+    data[i] = data[i+1] = data[i+2] = n & 1 ? 246 : 17;
+    data[i+3] = (n >>> 8) % 22;
+  });
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = grain;
   ctx.fillRect(0, 0, size, size);
@@ -257,7 +343,7 @@ export function paintSurface(ctx, bytes, { x, y, z, lat, size }) {
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.setLineDash([]);
     ctx.clearRect(0, 0, size, size);
-    ground(ctx, layers, size, ppm, counts);
+    ground(ctx, layers, { x, y, size }, ppm, counts);
     transport(ctx, layers.transportation, size, ppm, counts);
     buildings(ctx, layers.building, { x, y, size }, ppm, counts);
     if (counts.buildings || counts.roads || counts.land || counts.rail || counts.water) texture(ctx, size);
