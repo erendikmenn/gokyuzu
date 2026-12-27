@@ -32,8 +32,6 @@ RUDDER = (7.86, 17.02)
 FIN = [(y, 54.59+1.09*(y-11.82), 63.22+.426*(y-11.82), 0, ratio)
        for y, ratio in [(7.3, .121), (7.86, .118), (9.2, .109), (12, .097),
                         (15, .089), (17.02, .078), (17.4, .073)]]
-
-
 CAP = [(RUDDER[1]+.012, 60.27, 65.44, 0, .078), (17.15, 60.47, 65.42, 0, .073),
        (17.23, 60.78, 65.36, 0, .06), (G.height, 61.28, 65.22, 0, .038)]
 
@@ -53,6 +51,12 @@ def point(table, d, x, t, face=0):
     z = le+t*c
     # Broad upper deck, round leading edge, finite thin trailing edge.
     half = c*thick*(1.4845*sqrt(t)-.63*t-1.758*t**2+1.4215*t**3-.5075*t**4)
+    if table is FIN and x < 9.94 and t < .3:
+        # Ease the dorsal extension directly into the leading quarter.
+        # The hinge and the full extent of the roundel remain unwarped.
+        flare = max(0, (9.94-x)/1.3)**2*(1-t/.3)**2
+        z -= 1.46*flare
+        half *= 1+.83*flare
     camber = 0
     if table is WING:
         # Flatten the forward upper deck, load the aft section and wash
@@ -69,6 +73,8 @@ def foil(m, part, tab, d, a, b, start, stop, color, n):
     ts = [start+(stop-start)*(.5-.5*cos(pi*i/n)) for i in range(n+1)]
     profile = [(t, 1) for t in ts]+[(t, -1) for t in reversed(ts) if t > 0]
     xs = [x for x, *_ in tab if a < x < b]
+    if tab is FIN and start == 0:
+        xs.extend((8.43, 8.64, 8.78, 9.04, 9.43, 9.94))
     if tab is WING and a >= 29:
         if not m.lod:
             # Bisect the curved bays only, keeping dense ribs at the crown.
@@ -203,6 +209,19 @@ def tailplane(m, d, label):
     if m.lod:
         foil(m, m.skin, TAIL, d, 0, tip, 0, 1, GREY, 20)
         return
+    # Wrap the stabilizer box into the tapering rear fuselage. Both
+    # shoulders die away before the elevator hinge and the door liner.
+    for f in (-1, 1):
+        rows = []
+        for t in (.001, .012, .031, .07, .14, .23, .34, .46, .55, .63, .7):
+            row = []
+            for u in steps(0, 1, 6):
+                x = 1.21+u*(1.03+.44*sin(pi*t))
+                p = point(TAIL, d, x, t, f)
+                weight = (1-u)**2*(1-t/.71)
+                row.append(p+V((0, f*(.46*weight-.014), -.49*weight*(1-t)**6)))
+            rows.append(row)
+        m.skin.patch(rows, 'd9e1e9', reverse=d*f < 0)
     # Root glove and outboard horn remain fixed through full pitch travel.
     start = 1.4
     foil(m, m.skin, TAIL, d, 0, start, 0, 1, GREY, 12)
@@ -234,17 +253,9 @@ def vertical_tail(m, color):
     # and close the tip above the moving blade.
     foil(m, m.skin, CAP, 1, CAP[0][0], G.height, 0, 1, color, 13)
 
-    # Dorsal fillet sweeps out onto the curved barrel ahead of the spar.
-    # Tuck the aft edge into the fixed section below the emblem.
-    stations = [(8.43, 48.95, 56.2, 1.52), (8.64, 49.65, 56, 1.24),
-                (8.78, 50.49, 55.8, .93), (9.04, 51.28, 55.5, .69),
-                (9.43, 51.98, 55.2, .53), (9.94, 52.63, 54.8, .42)]
+    if m.lod:
+        return rudder
     for d, _ in SIDES:
-        m.skin.patch([[(d*w*sqrt(t)*(1-.82*t), y, z+t*(end-z))
-                       for t in (.0, .018, .06, .15, .28, .5, .73, 1)]
-                      for y, z, end, w in stations], color, reverse=d < 0)
-        if m.lod:
-            continue
         # Narrow red joint seals, with interruptions at the hinge knuckles.
         for a, b in [(8.22, 9.5), (9.66, 11.47), (11.63, 13.52), (13.68, 15.39), (15.55, 16.97)]:
             m.skin.patch([[point(FIN, 1, y, t, d)+V((d*.004, 0, 0)) for t in (.681, .685)]
@@ -277,6 +288,45 @@ def panel(part, d, a, b, section, color):
     part.patch([[point(WING, d, x, t, f) for t, f in section] for x in ribs],
                color, True, True, reverse=d > 0)
     return ribs
+
+
+def wing_skin(wing, d, ribs):
+    # Reuse the beam's ribs and chord stations. Straight strips between
+    # analytic endpoints alone can sink through the curved skin.
+    a, b = ribs[0], ribs[-1]
+
+    def at(x, t, f):
+        return point(WING, d, x, t, f)+V((0, f*.006, 0))
+
+    # Upper walkway boundaries and lower spar joints. Keep the paint
+    # width in metres as the wing narrows.
+    for f, stations in [(1, (.16, .565)), (-1, (.21, .59))]:
+        for t in stations:
+            rows = []
+            for x in ribs:
+                le, te, _, _ = interp(WING, x)
+                rows.append([at(x, u, f) for u in (t, t+.022/(te-le))])
+            wing.patch(rows, '75879a' if f == 1 else STEEL, reverse=d*f > 0)
+        # A narrow recessed strap bridges the small wedge that opens
+        # on the tensile side of each flex joint.
+        if a > BEAMS[0]:
+            ts = sorted(t for t, face in BOX if face == f and .1 < t < .7)
+            wing.patch([[point(WING, d, x, t, f*.95) for t in ts] for x in (a-.082, a+.032)],
+                       STEEL, reverse=d*f > 0)
+
+    # Oval inspection panel seals along the lower fuel bay, clear of the
+    # refuelling coupling. Use the local chord to carry them through sweep.
+    for centre in (5.74, 7.23, 8.72, 11.02, 12.42, 15.16, 16.54, 17.92, 19.3, 20.74, 22.14, 23.54):
+        if not a < centre < b:
+            continue
+
+        def rim(theta, scale):
+            x = centre+.152*scale*cos(theta)
+            le, te, _, _ = interp(WING, x)
+            return at(x, .4+.246*scale*sin(theta)/(te-le), -1)
+
+        wing.patch([[rim(theta, r) for theta in angles(14)] for r in (.88, 1)], STEEL,
+                   loop=True, reverse=d < 0)
 
 
 def leading_edge(m, wing, d, label, k, a, b):
@@ -322,6 +372,10 @@ def trailing_edge(m, wing, d, label, k, a, b):
         for x in steps(a, b, 3 if k < 2 else 2)[1:-1]:
             ctl.patch([[at(u, t) for t in (.77, .81, .87, .934, .998)] for u in (x, x+.017)],
                       STEEL, reverse=d*f > 0)
+    if k == 3:
+        for x in (26.13, 27.62, 28.72):
+            p = point(WING, d, x, 1)
+            ctl.tube(p-V((0, 0, .05)), p+V((0, 0, .19)), .012, SEAM, 5, end=.005)
     return ctl
 
 
@@ -349,6 +403,41 @@ def spoiler_panel(m, wing, d, label, index, left, right):
                 for x in ribs], '8291a1', reverse=d > 0)
 
 
+# Three flap supports per wing, AC 2-2-0 sheet 2. The pivoting aft
+# fairing tapers past the trailing edge, visible even in clean flight.
+TRACKS = (7.86, 12.75, 17.02)
+
+
+def flap_track(wing, flap, d, x):
+    p = point(WING, d, x, .75, -1)
+    chord = point(WING, d, x, 1).z-p.z
+    size = 1.22-.031*x
+    length = chord+1.28*size
+
+    def ring(z, width, low, high):
+        return [(p.x+width*size*sin(t), p.y+size*(low+high+(high-low)*cos(t))/2, p.z+z)
+                for t in angles(14)]
+
+    # Shallow top, deep rounded keel and a separate sliding collar. Start
+    # each half inside the host skin so there is no daylight at the saddle.
+    nose = [(-2.9*size, .035, -.09, .01), (-2.55*size, .17, -.26, .07),
+            (-1.8*size, .28, -.43, .13), (-.87, .336, -.56, .17), (-.07, .35, -.59, .18)]
+    tail = [(-.045, .35, -.59, .18), (.19*length, .345, -.58, .19),
+            (.43*length, .318, -.53, .195), (.68*length, .267, -.441, .153),
+            (.82*length, .205, -.36, .047), (.94*length, .107, -.259, -.077),
+            (length, .018, -.202, -.17)]
+    for part, stations in ((wing, nose), (flap, tail)):
+        part.patch([ring(*row) for row in stations], 'e1e6eb', True, True)
+    flap.patch([ring(z, .353, -.595, .183) for z in (-.044, .008)], STEEL, True)
+    # The short fixed slide bridges the Fowler translation. Its end sits
+    # inside the moving shell at both limits of travel.
+    wing.tube(p+V((0, -.25*size, -.42)), p+V((0, -.31*size, .14)), .127*size, SEAM, 10)
+    wing.tube(p+V((0, -.31*size, .13)), p+V((0, -.39*size, .77)), .082*size, STEEL, 10)
+    for side in (-1, 1):
+        pin = p+V((side*.327*size, -.23*size, -.31))
+        wing.tube(pin, pin+V((side*.032, 0, 0)), .067*size, STEEL, 8)
+
+
 def build(m):
     for d, label in SIDES:
         wing = m.skin
@@ -363,7 +452,8 @@ def build(m):
             if m.lod:
                 foil(m, wing, WING, d, a, b, 0, 1, GREY, 20)
                 continue
-            panel(wing, d, a, b, BOX, GREY)
+            ribs = panel(wing, d, a, b, BOX, GREY)
+            wing_skin(wing, d, ribs)
             if k == 1:
                 port = point(WING, d, 13.8, .36, -1)
                 wing.tube(port+V((0, .04, 0)), port-V((0, .05, 0)), .21, SEAM, 18)
@@ -375,18 +465,9 @@ def build(m):
             for j in range(2):
                 left, right = start+(b-start)*j/2+.018, start+(b-start)*(j+1)/2-.018
                 spoiler_panel(m, wing, d, label, 2*k+j+1, left, right)
-            # Split canoes at the hinge. The fixed nose and actuator remain in
-            # the beam, the aft half follows the flap, sharing both draw calls.
-            if k == 3:
-                continue
-            for x in ([5.9, 8.1] if k == 0 else [a+.61*(b-a)]):
-                p = point(WING, d, x, .79, -1)
-                depth = (1-x/40)*.39
-                for part, profile in [(wing, [(-6, .06), (-4, .87), (-2.3, 1)]),
-                                      (ctl, [(-2.3, 1), (1, .95), (6, .69), (9, .34), (10, .02)])]:
-                    part.patch([[(p.x+r*depth*sin(t), p.y+depth*(.74*r*cos(t)-.27), p.z+depth*z)
-                                 for t in angles(14)] for z, r in profile], WHITE, True, True)
-                wing.tube(p+V((0, -.07, -3*depth)), p+V((0, -.13, .06)), .076, STEEL)
+            for x in TRACKS:
+                if a < x < b:
+                    flap_track(wing, ctl, d, x)
         tailplane(m, d, label)
     rudder = vertical_tail(m, paint.RED if paint.THY else BLUE)
     if paint.THY:

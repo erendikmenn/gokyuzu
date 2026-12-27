@@ -1,13 +1,13 @@
 """Blender geometry regression checks for both A350 wing and tail meshes."""
 import sys
+from math import radians
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'blender/aircraft/a350'), str(ROOT / 'blender/common')]
 sys.dont_write_bytecode = True
-from math import radians
 from mathutils import Quaternion, Vector
-from foils import BEAMS, FIN, RUDDER, TAIL, WING, build, point
+from foils import BEAMS, FIN, RUDDER, TAIL, TRACKS, WING, build, point
 from mesh import G, Model, SIDES, interp, steps
 
 
@@ -26,6 +26,10 @@ def check_tip():
 
 
 def check_rudder(model):
+    # Dorsal sweep progressively relaxes into the straight leading edge.
+    nose = [point(FIN, 1, y, 0).z for y in steps(8.5, 10, 10)]
+    rates = [b-a for a, b in zip(nose, nose[1:])]
+    assert all(a > b > 0 for a, b in zip(rates, rates[1:]))
     rudder = next(p for p in model.parts if p.name == 'ctl_rudder')
     axis = rudder.axis.normalized()
     for y in steps(*RUDDER, 30):
@@ -70,9 +74,7 @@ def check_devices(model):
         return part.pivot+Quaternion(part.axis.normalized(), radians(degrees)) @ (p-part.pivot)
 
     for d, label in SIDES:
-        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:])):
-            if k == 4:
-                break
+        for k, (a, b) in enumerate(zip(BEAMS, BEAMS[1:-1])):
             beam = model.skin if k == 0 else parts[f'flex_{label}_{k}']
             slat = parts[f'ctl_slat_{label}_{k+1}']
             key = [f'flap_{label}_1', f'flap_{label}_2', 'flaperon_'+label, 'aileron_'+label][k]
@@ -96,6 +98,24 @@ def check_devices(model):
         assert max(abs(v[0]) for v in parts['ctl_slat_'+label+'_1'].verts) < G.engineX-.55
 
 
+def check_tracks(model):
+    # Check actual moving vertices, including the stations out past the
+    # clean trailing edge, rather than just checking the constant table.
+    assert TRACKS == (7.86, 12.75, 17.02)
+    for d, label in SIDES:
+        for x in TRACKS:
+            key = 'ctl_flap_'+label+('_1' if x < 10.5 else '_2')
+            flap = next(p for p in model.parts if p.name == key)
+            hinge = point(WING, d, x, .75, -1)
+            te = point(WING, d, x, 1)
+            pts = [Vector(p) for p in flap.verts if abs(p[0]-d*x) < .4]
+            tip = max(pts, key=lambda v: v.z)
+            assert .8 < tip.z-te.z < 1.4
+            assert min(v.y for v in pts) < hinge.y-.38
+            extended = flap.pivot+Quaternion(flap.axis.normalized(), radians(33)) @ (tip-flap.pivot)
+            assert tip.y-extended.y > 1.2
+
+
 check_tip()
 for lod in (False, True):
     model = Model(lod)
@@ -103,7 +123,12 @@ for lod in (False, True):
     if not lod:
         check_wing(model)
         check_devices(model)
+        check_tracks(model)
         check_rudder(model)
         check_elevators(model)
     triangles = sum(len(f)-2 for p in model.parts for f in p.faces)
+    # Leave room for the rest of the exterior within check-paint.mjs.
+    assert triangles <= (7300 if lod else 36900), triangles
+    if lod:
+        assert len(model.parts) == 1
     print('PASS A350 foils', 'LOD' if lod else 'near', triangles, 'triangles')
