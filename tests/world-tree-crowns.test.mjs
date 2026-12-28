@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { BufferAttribute, Color, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial } from 'three';
-import { canopyShadows,shapeCrown } from '../src/maps/world/tree-crowns.js';
+import { canopyShadows,shapeCrown,seatCrown } from '../src/maps/world/tree-crowns.js';
 
 function tree(name='tree_pine_lod1',material='leaves_pine_far'){
   const geometry=new IcosahedronGeometry(5,0).translate(0,14,0);
@@ -51,3 +51,24 @@ const seen=near.material.color.g;
 leafDetail(pack);
 assert.equal(near.material.color.g,seen);
 assert.equal(bark.material.normalMap,null);
+
+// The near pack is streamed separately. Only close the visible gap on a
+// matching far trunk, keeping its root, thickness and bounds consistent.
+const stem=tree('tree_pine_lod1','bark_broadleaf'),untouched=tree('tree_pine_lod0','bark_broadleaf');
+for(const m of [stem,untouched]){
+  m.geometry.translate(0,-14,0).scale(.08,.47,.08).translate(0,2,0);
+  m.geometry.computeBoundingBox();
+  pack.add(m);
+}
+const before=stem.geometry.boundingBox.clone();
+assert.ok(before.max.y<g.boundingBox.min.y);
+seatCrown(pack);
+const joined=stem.geometry.boundingBox.clone();
+assert.ok(joined.max.y>g.boundingBox.min.y&&joined.max.y<g.boundingBox.max.y);
+assert.ok(Math.abs(joined.min.y-before.min.y)<1e-6);
+assert.equal(joined.max.x,before.max.x);
+assert.equal(joined.max.z,before.max.z);
+assert.ok(untouched.geometry.boundingBox.equals(before));
+seatCrown(pack);
+assert.ok(stem.geometry.boundingBox.equals(joined));
+console.log('PASS distant disconnected stems anchored once to the matching World crown');

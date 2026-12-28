@@ -84,6 +84,24 @@ export function shapeCrown(mesh) {
   }
 }
 
+// Some distant trunks in the source pack stop several metres below the
+// foliage. On the World stream's private meshes, extend only a detached
+// trunk to the lower third of its own crown. Preserve its root and width.
+export function seatCrown(group) {
+  for(const mesh of group.children) {
+    if(!mesh.name?.endsWith('_lod1')||!mesh.material?.name?.startsWith('bark_'))continue;
+    const crown=group.children.find(o=>o.name===mesh.name&&o.geometry?.userData.worldCrown);
+    if(!crown)continue;
+    const {min,max}=crown.geometry.boundingBox,g=mesh.geometry;
+    g.computeBoundingBox();
+    const base=g.boundingBox.min.y,top=g.boundingBox.max.y;
+    if(top>=min.y||top-base<.01)continue;
+    const target=min.y+.30*(max.y-min.y);
+    g.translate(0,-base,0).scale(1,(target-base)/(top-base),1).translate(0,base,0);
+    g.computeBoundingSphere();
+  }
+}
+
 export function canopyShadows(group,quality) {
   for(const mesh of group.children)if(mesh.geometry?.userData.worldCrown)
     mesh.castShadow=!!quality?.cityShadows;

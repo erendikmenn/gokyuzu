@@ -1,6 +1,6 @@
 import { createCityTrees } from '../../world-sf/city_trees.js';
 import { surfaceFrame } from './surface-frame.js';
-import { shapeCrown, canopyShadows, leafDetail } from './tree-crowns.js';
+import { shapeCrown, seatCrown, canopyShadows, leafDetail } from './tree-crowns.js';
 import { species } from './city-canopy.js';
 
 // Feed the same SF tree loader, two model LODs, projected 250 m bins,
@@ -47,6 +47,7 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
       if(closed){trees.disposeStream();return;}
       quality=ctx.quality;
       for(const mesh of trees.object.children)shapeCrown(mesh);
+      seatCrown(trees.object);
       canopyShadows(trees.object,quality);
       trees.object.name='world-vegetation';
       // The distant canopy can arrive after the loading scene. Link its
