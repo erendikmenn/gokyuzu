@@ -13,8 +13,11 @@ const aircraft = {
   // A350 GLB service_* nodes relative to contact_nose. The tow eye
   // turns with the truck, 40 cm ahead of the axle.
   a350: { door: [1.24, -2.838, 5.04], hold: [-40.81, 1.933, 3.31], fuel: [-25.52, 13.8, 4.465], axle: .525, towOffset: .4 },
-  a320neo: { door: [.03, -1.9, 3.5], hold: [-17.62, 1.15, 2.18], fuel: [-12.5, 9.2, 3.45], axle: .36 },
-  b737: { door: [-.98, -1.82, 2.71], hold: [-24.11, 1.45, 1.72], fuel: [-13.6, 9.2, 3.05], axle: .325 },
+  // The narrow bodies have painted doors. Use the GLB skin at each
+  // sill and let the top of the coupling meet the underside of the wing.
+  // The 737 cap is at 12.8 m spanwise and 35% chord (b737/textures.py).
+  a320neo: { door: [.03, -1.925, 3.5], hold: [-17.62, 1.099, 2.18], fuel: [-12.5, 9.2, 3.383], axle: .36 },
+  b737: { door: [-.98, -1.659, 2.71], hold: [-24.11, 1.108, 1.72], fuel: [-17.883, 12.8, 2.962], axle: .325 },
 };
 
 export const serviceLayout = id => aircraft[id] || aircraft.a320neo;
