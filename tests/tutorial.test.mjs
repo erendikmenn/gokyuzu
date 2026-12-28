@@ -12,7 +12,7 @@ function flight(spawn, over = {}) {
   page.store.delete('gokyuzu.tutorial');
   const on = {}, input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, on() {}, touchMode: false };
   const f = { spec, onGround: true, agl: 0, altitude: 0, ias: 0, heading: 0, pitch: 0, roll: 0, groundSpeed: 0, verticalSpeed: 0, velocity: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0 }, warnings: {}, engines: [{}], vSpeeds: {},
-    gearHandleDown: true, flapsIndex: 1, assist: { on: true, app: null, cue: '', requestApproach() {} }, setAssist() {}, on(e, cb) { (on[e] ??= []).push(cb); }, ...over };
+    fuel: 15000, gearHandleDown: true, flapsIndex: 1, assist: { on: true, app: null, cue: '', requestApproach() {} }, setAssist() {}, on(e, cb) { (on[e] ??= []).push(cb); }, ...over };
   const o = createOnboarding(page.document.body, { input });
   o.begin({ flight: f, def: { id: 'a320neo', spec }, spawn });
   const seen = [];
@@ -76,6 +76,31 @@ function flight(spawn, over = {}) {
   delete globalThis.__game;
 }
 
+// F8 can take over a first flight, including its takeoff lesson.
+{
+  const g = flight({ id: 'KSFO-28R' });
+  g.go(.2);
+  const root = [...page.document.body.querySelectorAll('.gkt')].at(-1);
+  const keys = shared.tutorialChips;
+  assert.ok(keys);
+  globalThis.__game = { groundOps: { active: { phase: 'taxiOut' } } };
+  g.input.state.throttle = .95;
+  g.go(3);
+  assert.equal(shared.tutorialChips, '', 'no pulsing throttle key during taxi');
+  assert.ok(root.classList.contains('gkt-hide'));
+  assert.equal(g.seen.at(-1), 'thr', 'automatic thrust does not advance the lesson');
+  g.input.state.throttle = 0;
+  globalThis.__game.groundOps.active = null;
+  g.go(.2);
+  assert.equal(shared.tutorialChips, keys);
+  assert.ok(!root.classList.contains('gkt-hide'));
+  Object.assign(g.f, { onGround: false, agl: 16, verticalSpeed: 6 });
+  g.f.assist.climbout = true;
+  g.go(.1);
+  assert.equal(g.o.debug().assist.button, false, 'even the first lesson waits to offer landing');
+  delete globalThis.__game;
+}
+
 // take-off, with and without a wheel that touches once more: the same steps
 for (const hop of [false, true]) {
   const g = flight({ id: 'KSFO-28R' });
@@ -84,6 +109,8 @@ for (const hop of [false, true]) {
   if (hop) { g.f.onGround = true; g.f.agl = 0; g.emit('touchdown', { verticalSpeed: -1, onRunway: true }); g.f.onGround = false; g.go(0.5); }
   for (let i = 0; i < 12; i++) { g.f.agl = 10 + i * 30; g.speed(85); if (i === 3) g.f.gearHandleDown = false; g.go(1); }
   assert.equal(g.seen.at(-1), 'app', `hop ${hop}: ${g.seen}`); assert.ok(g.seen.includes('gear'));
+  g.f.assist.climbout = true; g.go(.1);
+  assert.equal(g.o.debug().assist.button, true, 'the landing lesson can still ask for an approach');
   // the real landing: the assist's approach, the touchdown, the stop
   g.f.assist.app = { stage: 'in', dist: 9000, along: 8000, lateral: 0 }; g.go(3); assert.equal(g.seen.at(-1), 'land');
   g.f.agl = 0; g.f.onGround = true; g.emit('touchdown', { verticalSpeed: -1, onRunway: true }); g.go(3); assert.equal(g.seen.at(-1), 'stop', `hop ${hop}: ${g.seen}`);

@@ -123,11 +123,12 @@ export function groundTask() {
 /** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
  *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
  *  down anywhere: only a holiday's flight without a landing keeps quiet, and a step that is all in the air (`aloft`: over a fire, at the hoist). */
-function invitesNot(f, heli, trouble, tutorial) {
+function invitesNot(f, heli, trouble, lesson) {
   const r = globalThis.__game?.mission, m = r && r.mission;
   if (!m) {
     // A departure can outlast the initial climb, especially with the gear already up.
-    return !trouble && !tutorial && f.spec?.category === 'airliner' &&
+    const landingLesson = lesson === 'land' || (lesson === 'app' && f.agl > 120);
+    return !trouble && !landingLesson && f.spec?.category === 'airliner' &&
       (f.assist.climbout || f.assist.cue === 'gearUp' || (f.verticalSpeed > 0 && !!f.nav?.route?.activeWaypoint?.departure));
   }
   if (m.tribute) return true;
@@ -751,6 +752,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (f !== flightRef) attach(f, def);
     now += dt;
     const a = f.assist, on = !!(a && a.on);
+    const ground = f.onGround && groundTask();
     const paused = !!info.paused;
     const hide = paused || f.crashed || (shared.modalOpen || 0) > 0 || shared.mapOpen || !!info.hidden;
     if (hide !== hideOn) { hideOn = hide; toggle(root, 'gka-hide', hide); }
@@ -766,7 +768,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (startT > 0) startT -= dt;
     if (callStartT > 0) callStartT -= dt;
     tipPending = !stats.tip && stats.landed >= TIP_AFTER && on && !callKind;
-    if (tipPending && !tipOn && !info.tutorial && (tipCheckT -= dt) <= 0) {
+    if (tipPending && !ground && !tipOn && !info.tutorial && (tipCheckT -= dt) <= 0) {
       tipCheckT = 0.5;
       const stopped = f.onGround && Math.hypot(f.velocity.x, f.velocity.z) < 2;
       tipTxt.textContent = `İnişlerin çok iyi! Kendin uçmak istersen üstteki “Destekli uçuş” düğmesine ${device === 'touch' ? 'dokun' : 'tıkla'}; istediğinde aynı düğmeyle yeniden açarsın. Ayarlar’dan da olur.`;
@@ -779,11 +781,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (tipOn) {   // (a result panel opening meanwhile closes it: the tip has been seen)
       tipT -= dt;
       if ((tipCheckT -= dt) <= 0) { tipCheckT = 0.5; if (resultOnScreen()) tipT = 0; }
-      if (tipT <= 0 || !on) { tipOn = false; tip.classList.remove('on'); }
+      if (tipT <= 0 || !on || ground) { tipOn = false; tip.classList.remove('on'); }
     }
     // ---- "DESTEKLİ UÇUŞ" chip: every flight but a hand-flown mission, while the layer shows; on or off per the setting
     const setOn = settingOn();
-    const ground = f.onGround && groundTask();
     const showChip = !hide && !ground && !manualMission();
     if (showChip !== chipOn) { chipOn = showChip; toggle(chip, 'show', showChip); placeT = 0; }
     chipState(setOn);
@@ -846,7 +847,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
     const dead = noThrust(f);
     const trouble = dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || f.spec?.mass?.fuel || 0);
-    const still = invitesNot(f, heli, trouble, info.tutorial);
+    const still = invitesNot(f, heli, trouble, info.tutorialStep);
     const mayLand = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const showBtn = mayLand && !still;
     const route = !heli && !info.tutorial && f.nav?.route;
