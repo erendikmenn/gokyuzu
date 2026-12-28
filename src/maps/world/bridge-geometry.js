@@ -22,8 +22,8 @@ function batch(night) {
       // Illuminate the portals above the traffic without flooding the
       // foundations. The two structures have different stone and steel.
       const h=Math.max(0,Math.min(1,(y-tower.deck+9)/20));
-      const gain=.055+h*.49;
-      const r=tower.stone?1:.48,g=tower.stone?.76:.86,b=tower.stone?.51:1.22;
+      const gain=.075+h*(tower.stone?.85:.69);
+      const r=tower.stone?1:.50,g=tower.stone?.96:.88,b=tower.stone?.89:1.16;
       color.push(Math.round(linear[c>>16]*gain*r),Math.round(linear[(c>>8)&255]*gain*g),
         Math.round(linear[c&255]*gain*b));
     } else color.push(Math.round(linear[c>>16]*k),Math.round(linear[(c>>8)&255]*k),Math.round(linear[c&255]*k));

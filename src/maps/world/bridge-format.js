@@ -5,11 +5,12 @@
 // stations: x, z, fraction along span, nominal lift, end vertex.
 // seams: one tag per end (3 * layer + mode) or 0 at an interior endpoint.
 // band: signed half width in 1/32 m (zero off road, |x| > 32000
-// for a suspension cable), station in 1/4 m. One pair per vertex.
+// for a suspension cable followed by the lamp spacing in 1/8 m),
+// station in 1/4 m. One pair per vertex.
 // footprints: centres of exact OSM buildings replaced by the mesh (x, z).
 // docks (optional): station, landmark lon/lat, model east/south offset.
 export const SPAN=12, STATION=5;
-export const CABLE=1023; // band tag before conversion to 1/32 m
+export const CABLE=32000;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
 export const CLEARANCE=6.2, RAMP=.16;
 export const layerLift=(level,length)=>Math.min(CLEARANCE*(level-1),length*.12);

@@ -64,19 +64,26 @@ if(available) {
   for(const cityProfile of ['software','low','medium','high'])for(const night of [false,true]) {
     const g=bridgeGeometry(data,{...t,night,cityProfile,size:cityProfile==='low'?512:768});
     assert.equal(g.band.length*3,g.position.length*2);
-    let spans=0;
+    let spans=0,necklace=0;
     for(let i=0;i<g.spans.length;i+=SPAN) {
       if(g.spans[i+3]!==3)continue;
       spans++;
-      let cable=0,road=0;
+      let cable=0,road=0,start=Infinity,end=-Infinity,period;
       for(let j=g.spans[i+4];j<g.spans[i+5];j++) {
         const tag=Math.abs(g.band[2*g.index[j]]);
-        if(tag===CABLE*32)cable++;
-        else if(tag>0)road++;
+        if(tag>CABLE) {
+          const station=g.band[2*g.index[j]+1]/4;
+          period=(tag-CABLE)/8;
+          start=Math.min(start,station);
+          end=Math.max(end,station);
+          cable++;
+        } else if(tag>0)road++;
       }
+      if(period<20)necklace+=2*Math.round((end-start)/period);
       assert.ok(cable>0 && road>0,'both deck and cable survive far LOD '+cityProfile);
     }
     assert.equal(spans,2);
+    assert.equal(necklace,166,'Brooklyn Bridge necklace spacing at '+cityProfile);
   }
   console.log('PASS the two East River spans retain deck and cable light bands in all eight budgets');
 }

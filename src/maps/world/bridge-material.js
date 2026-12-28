@@ -49,7 +49,7 @@ if(uBridgeNight > .5) {
     // Keep lamps in metres and integrate the light footprint over
     // the screen pixel. Thin lamps become a continuous faint line,
     // without stepping or an extra pass over the water.
-    float period = cable>0. ? 22. : 34.;
+    float period = cable>0. ? max(1.,width) : 34.;
     float along = abs(mod(vBridge.z,period)-.5*period);
     float x = cable>0. ? 0. : margin - .77;
     vec2 radius = vec2(cable>0. ? .95 : 1.12,1.36);
@@ -69,7 +69,7 @@ if(uBridgeNight > .5) {
     float centre = exp2(-across*across/48.) * arterial;
     float road = mix(.008,.030,arterial) + centre*(.005+.013*exp2(-along*along/34.));
     vec3 spill = colour * (road+.63*core+.072*halo+.032*pool);
-    vec3 cableGlow = vec3(1.,.72,.43) * (.049 + 1.92*core+.13*halo);
+    vec3 cableGlow = vec3(1.,.82,.63) * (.029 + 1.65*core+.063*halo);
     totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
   }
 }

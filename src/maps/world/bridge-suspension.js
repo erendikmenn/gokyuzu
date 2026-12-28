@@ -1,6 +1,6 @@
 // Original low-poly construction for the two positively identified spans.
 // Tower positions, heights, widths and deck axes come from bridge-east-river.
-// Profiles, cables, truss panels, colours and light spacing are illustrative.
+// Profiles, trusses, lamp colours and Manhattan light spacing are illustrative.
 import { CABLE } from './bridge-format.js';
 import { masonryBlock } from './bridge-anchorages.js';
 
@@ -187,6 +187,12 @@ export function suspension(r,g,detail) {
       else right=block.lo;
     }
   }
+  // NYC DOT reports 166 necklace LEDs on Brooklyn Bridge. Assign 83
+  // intervals per modelled side. Store their pitch on the cable itself
+  // so it survives changes to panel count and lower-detail approaches.
+  // https://www.nyc.gov/html/dot/html/pr2024/brooklyn-bridge-glow-up.shtml
+  const period=masonry?(right-left)/83:22;
+  const necklace=(CABLE+Math.round(period*8))/32;
   for(const sign of [-1,1]) {
     const u=sign*(masonry?14.2:w-.35);
     const crown=Math.min(a.height,b.height)-2.2,sag=deck(center)+(masonry?5.5:11.5);
@@ -202,17 +208,17 @@ export function suspension(r,g,detail) {
         const s=s0+(s1-s0)*i/steps,t=s0+(s1-s0)*(i+1)/steps;
         const p=at(s),q=at(t),y=cableY(s),Y=cableY(t);
         if(last<0) {
-          last=vertex(p,u,y-.72,cable,0,-CABLE,s);
-          vertex(p,u,y+.72,cable,0,CABLE,s);
+          last=vertex(p,u,y-.72,cable,0,-necklace,s);
+          vertex(p,u,y+.72,cable,0,necklace,s);
         }
-        const end=vertex(q,u,Y-.72,cable,0,-CABLE,t);
-        vertex(q,u,Y+.72,cable,0,CABLE,t);
+        const end=vertex(q,u,Y-.72,cable,0,-necklace,t);
+        vertex(q,u,Y+.72,cable,0,necklace,t);
         quad(0,last,last+1,end+1,end);
         last=end;
         if(detail===2) {
           // A second face preserves the cable when seen from above.
-          const j=vertex(p,u-.53,y,cable,0,-CABLE,s);
-          vertex(p,u+.53,y,cable,0,CABLE,s);vertex(q,u+.53,Y,cable,0,CABLE,t);vertex(q,u-.53,Y,cable,0,-CABLE,t);
+          const j=vertex(p,u-.53,y,cable,0,-necklace,s);
+          vertex(p,u+.53,y,cable,0,necklace,s);vertex(q,u+.53,Y,cable,0,necklace,t);vertex(q,u-.53,Y,cable,0,-necklace,t);
           quad(2,j,j+1,j+2,j+3);
         }
         if(i && y>deck(s)+2)vertical(1,p,u,deck(s),y,.22,metal);
