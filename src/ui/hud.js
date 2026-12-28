@@ -483,7 +483,11 @@ export function createHUD(container) {
   const settingsMode = (() => { try { return loadSettings().hudMode; } catch { return null; } })();
   let hudMode = MODES.includes(settingsMode) ? settingsMode : MODES.includes(storageGet(MODE_KEY)) ? storageGet(MODE_KEY) : 'compact';
   let visible = hudMode !== 'off', view = 'exterior', paused = false, cinematic = false;
-  const compact = () => hudMode === 'compact';
+  // At minimum scale the full speed column can fall off a portrait window
+  // or behind the corner panels. Borrow the edge columns during ground ops
+  // without changing the saved HUD mode. Touch has its own clearances.
+  const compact = () => hudMode === 'compact' ||
+    (hudMode === 'full' && groundFocus && !touchInsets && (vw < 540 || vh < 390));
   let lastT = performance.now(), pulse = 0;
   let lastKt = 0, ktTrend = 0, maxG = 1, gLoad = 0;
   let infoTimer = 0;
@@ -1794,8 +1798,12 @@ export function createHUD(container) {
         holdDue = now + 250;
       }
       const focus = servicing || !!holdEnd;
-      if (groundOps !== servicing || groundFocus !== focus) { infoTimer = 0; redrawAll = true; }
-      groundOps = servicing; groundFocus = focus;
+      if (groundOps !== servicing || groundFocus !== focus) {
+        const wasCompact = compact();
+        groundOps = servicing; groundFocus = focus;
+        infoTimer = 0; redrawAll = true;
+        if (wasCompact !== compact()) { layout(); applyVisibility(); }
+      }
       if ((groundedAirliner || groundOps) && toast.classList.contains('gkh-quality-tip')) {
         clearTimeout(toastTimer);
         toast.classList.remove('show', 'gkh-quality-tip');

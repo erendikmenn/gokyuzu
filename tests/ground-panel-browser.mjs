@@ -348,43 +348,77 @@ try {
   assert.ok(rolling.phase==='taxiIn' && !rolling.brake && rolling.speed>.25,JSON.stringify(rolling));
   // Read actual glyph bounds while the driver accelerates through 10 kt.
   // The panel, tape and cockpit strip should all show the same sample.
-  await page.setViewportSize({width:1366,height:768});
-  for(const ticks of [0,50])for(const mode of ['full','compact']){
-    if(mode==='full')await advance(ticks);
-    const values=await page.evaluate(mode=>{
-      const {hud,view,ops,advance}=window.groundPanel;
-      const t=ops.active,gs=(view.groundSpeed*3600/1852).toFixed(1).replace('.',',');
-      const gas=Math.round(view.throttle*100)+'%',paint=[];
-      const contexts=[...document.querySelectorAll('.gkh-cv,.gkh-sys canvas')].map(c=>c.getContext('2d'));
-      for(const ctx of contexts){
-        const draw=ctx.fillText;
-        ctx.fillText=function(text,x,y,...rest){
-          const m=this.measureText(text);
-          paint.push({text,y,left:x-m.actualBoundingBoxLeft,right:x+m.actualBoundingBoxRight});
-          draw.call(this,text,x,y,...rest);
-        };
+  const readGroundValues=mode=>page.evaluate(mode=>{
+    const {hud,view,ops,advance}=window.groundPanel;
+    const t=ops.active,gs=(view.groundSpeed*3600/1852).toFixed(1).replace('.',',');
+    const gas=Math.round(view.throttle*100)+'%',paint=[];
+    const blocked=[];
+    const contexts=[...document.querySelectorAll('.gkh-cv,.gkh-sys canvas')].map(c=>c.getContext('2d'));
+    for(const ctx of contexts){
+      const draw=ctx.fillText;
+      ctx.fillText=function(text,x,y,...rest){
+        const m=this.measureText(text);
+        paint.push({text,y,left:x-m.actualBoundingBoxLeft,right:x+m.actualBoundingBoxRight});
+        if(x<0 && ['YER HIZI','KT','GS',gs].includes(text)){
+          const r=this.canvas.getBoundingClientRect(),tr=this.getTransform();
+          const px=v=>r.left+(v*tr.a+tr.e)*r.width/this.canvas.width;
+          const py=v=>r.top+(v*tr.d+tr.f)*r.height/this.canvas.height;
+          const left=px(x-m.actualBoundingBoxLeft),right=px(x+m.actualBoundingBoxRight);
+          const top=py(y-m.actualBoundingBoxAscent),bottom=py(y+m.actualBoundingBoxDescent);
+          if(left<0 || right>innerWidth || top<0 || bottom>innerHeight)blocked.push(text+' outside');
+          for(const e of document.querySelectorAll('.gkh-map,.gkh-info,.gkh-sys,.gkc,.gk-apron article')){
+            const b=e.getBoundingClientRect();
+            if(b.width && b.left<right && b.right>left && b.top<bottom && b.bottom>top)
+              blocked.push(text+' under '+e.className);
+          }
+        }
+        draw.call(this,text,x,y,...rest);
+      };
+    }
+    try{hud.setMode(mode);advance(0);}
+    finally{for(const ctx of contexts)delete ctx.fillText;}
+    function separate(label,value){
+      const a=paint.find(p=>p.text===label);
+      return !!a && paint.some(b=>b.text===value && b.y===a.y && b.left>a.right);
+    }
+    const bar=document.querySelector('.gk-apron .track i');
+    const ratio=bar.getBoundingClientRect().width/bar.parentElement.getBoundingClientRect().width;
+    const panel=document.querySelector('.gk-apron header span:last-child').innerText;
+    const distance=document.querySelector('.gk-ground-data').innerText;
+    advance(0,'cockpit');
+    const strip=[...document.querySelectorAll('.gkh-st')].map(s=>s.textContent);
+    return {gs,gas,blocked,tape:separate('GS',gs) && separate('YER HIZI','KT'),lever:separate('GAZ',gas),
+      panel:panel===gs+' kt' && distance.endsWith(Math.round(t.remaining)+' m'),
+      progress:Math.abs(ratio-t.progress)<1e-6,
+      strip:strip.includes('GS KT'+gs) && strip.includes('GAZ'+gas)};
+  },mode);
+  for(const ticks of [0,50]){
+    await advance(ticks);
+    for(const [width,height] of sizes){
+      await page.setViewportSize({width,height});
+      for(const mode of ['full','compact']){
+        const values=await readGroundValues(mode);
+        if(values.blocked.length)problems.push({width,height,mode,blocked:values.blocked});
+        assert.equal(values.gs.length,ticks?4:3);
+        assert.ok(values.tape && values.lever && values.panel && values.progress && values.strip,
+          mode+' '+JSON.stringify(values));
       }
-      try{hud.setMode(mode);advance(0);}
-      finally{for(const ctx of contexts)delete ctx.fillText;}
-      function separate(label,value){
-        const a=paint.find(p=>p.text===label);
-        return !!a && paint.some(b=>b.text===value && b.y===a.y && b.left>a.right);
-      }
-      const bar=document.querySelector('.gk-apron .track i');
-      const ratio=bar.getBoundingClientRect().width/bar.parentElement.getBoundingClientRect().width;
-      const panel=document.querySelector('.gk-apron header span:last-child').innerText;
-      const distance=document.querySelector('.gk-ground-data').innerText;
-      advance(0,'cockpit');
-      const strip=[...document.querySelectorAll('.gkh-st')].map(s=>s.textContent);
-      return {gs,gas,tape:separate('GS',gs) && separate('YER HIZI','KT'),lever:separate('GAZ',gas),
-        panel:panel===gs+' kt' && distance.endsWith(Math.round(t.remaining)+' m'),
-        progress:Math.abs(ratio-t.progress)<1e-6,
-        strip:strip.includes('GS KT'+gs) && strip.includes('GAZ'+gas)};
-    },mode);
-    assert.equal(values.gs.length,ticks?4:3);
-    assert.ok(values.tape && values.lever && values.panel && values.progress && values.strip,
-      mode+' '+JSON.stringify(values));
+    }
   }
+  await page.setViewportSize({width:568,height:320});
+  await page.keyboard.press('F8');
+  await panel.waitFor({state:'hidden'});
+  const folded=await readGroundValues('full');
+  assert.ok(folded.tape && !folded.blocked.length,JSON.stringify(folded));
+  await page.keyboard.press('F8');
+  await panel.waitFor({state:'visible'});
+  assert.ok(await page.evaluate(()=>{
+    const {hud,view,world,advance}=window.groundPanel;
+    hud.update({...view,onGround:false},{world,view:'exterior',ground:true});
+    const restored=hud.mode==='full' && !hud.element.classList.contains('gkh-compact');
+    advance(0);
+    return restored && hud.mode==='full' && hud.element.classList.contains('gkh-compact');
+  }),'ground columns never overwrite the selected flight HUD');
   await button('Kontrolü devral').click();
   await advance(5);
   assert.equal((await motion()).brake,false);
