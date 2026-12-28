@@ -1,6 +1,7 @@
 // node tests/world-challenges.test.mjs
 import assert from 'node:assert/strict';
-import { gradePhoto, missions, photoAlbum } from '../src/maps/world/challenges.js';
+import { createChallenges, gradePhoto, missions, photoAlbum } from '../src/maps/world/challenges.js';
+import { setupPage, Ev } from './small-dom.mjs';
 import { createJourney, SPEED_MPS } from '../src/maps/world/journey.js';
 import { greatCircle, ROUTE_RADIUS_M } from '../src/maps/world/geo.js';
 
@@ -98,6 +99,44 @@ for (const source of [denied, () => ({ getItem: () => null, setItem: denied })])
 }
 console.log('PASS  local best per site, next available mission, malformed and unavailable storage');
 
+// The photo component needs only these two controls and its own container.
+// Exercise its live pose and scoring even when no browser is installed.
+{
+  const { document } = setupPage();
+  const route = document.createElement('select'), restart = document.createElement('button');
+  const root = document.createElement('div');
+  root.ownerDocument = document;
+  document.getElementById = id => ({ route, restart })[id];
+  route.options = ids.map(value => ({ value }));
+  document.body.append(route, restart, root);
+  const goals = createChallenges(root);
+  const [shoot, retry, next] = root.querySelectorAll('button');
+  shoot.addEventListener('click', shoot.onclick);
+  const shutter = () => document.body.dispatchEvent(new Ev('keydown', { code: 'KeyF' }));
+  const point = { ...missions.ankara };
+  const report = options => goals.update({ id: 'ankara', active: true, paused: true, point, rate: 1, ...options });
+  report({ active: false });
+  shutter();
+  report({ practice: true });
+  shutter();
+  assert.equal(localStorage.length, 0);
+  report();
+  point.altitudeM -= 40;
+  shutter();
+  assert.match(root.textContent, /Son kare · 2 yıldız/);
+  retry.onclick();
+  assert.doesNotMatch(root.textContent, /Son kare/);
+  report({ point: missions.ankara });
+  shutter();
+  assert.equal(photoAlbum().best('ankara'), 3);
+  let changes = 0;
+  route.addEventListener('change', () => changes++);
+  next.onclick();
+  assert.equal(changes, 1);
+  assert.equal(route.value, 'izmir');
+  console.log('PASS  photo controls, practice lockout, live pose, retry and next mission');
+}
+
 // Optional local DOM check. Serve only this component and its dependencies from memory.
 // HOME="$PWD/.cache" TMPDIR="$PWD/.cache" node tests/world-challenges.test.mjs --chrome
 if (process.argv.includes('--chrome')) {
@@ -111,7 +150,9 @@ if (process.argv.includes('--chrome')) {
     page.on('pageerror', error => errors.push(error.message));
     const files = ['/src/maps/world/challenges.js', '/src/maps/world/geo.js', '/src/ui/styles.js', '/src/ui/util.js',
       '/node_modules/three/build/three.module.js', '/node_modules/three/build/three.core.js'];
-    const html = (await readFile('src/maps/world/index.html', 'utf8')).replace(/<script type="module"[^>]*><\/script>/g, '');
+    const [imports] = (await readFile('index.html', 'utf8')).match(/<script type="importmap">[^]*?<\/script>/);
+    const html = `<!doctype html><html lang="tr"><meta charset="utf-8">${imports}
+      <body><select id="route"></select><button id="restart">Tekrar</button><div id="challenge" hidden></div></body></html>`;
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== 'http://127.0.0.1') return route.abort();
@@ -125,9 +166,6 @@ if (process.argv.includes('--chrome')) {
       const { injectCSS, BASE_CSS } = await import('/src/ui/styles.js');
       injectCSS('base', BASE_CSS);
       const byId = id => document.getElementById(id);
-      byId('notice').hidden = true;
-      document.querySelector('main').hidden = false;
-      if (!byId('challenge')) document.querySelector('aside').insertAdjacentHTML('afterbegin', '<div id="challenge" hidden></div>');
       for (const id of Object.keys(missions)) byId('route').add(new Option(id, id));
       window.restarts = window.changes = 0;
       byId('restart').onclick = () => window.restarts++;
