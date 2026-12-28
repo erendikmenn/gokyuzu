@@ -83,16 +83,33 @@ export function taxiSpace(lanes,pads,field) {
 // identical mitres, but the two intersecting strips cannot erase each
 // other's centre line. Runways and stop bars win the final depth test.
 export function taxiMarkings(lanes,space,night) {
-  const pos=[], kind=[], indices=[];
+  // Most surveyed legs contribute a centre plus one or two exposed edges.
+  // Write directly to upload buffers. A long line cut by many branches can
+  // still grow, without a second full copy for each attribute on every hub.
+  const legs=lanes.reduce((sum,line)=>sum+line.length-1,0);
+  let count=0, capacity=Math.max(8,Math.ceil(legs*2.25));
+  let pos=new Float32Array(capacity*12), edges=new Uint8Array(capacity);
+  function corner(a,b,w,t,i) {
+    const x=a.x+a.nx*w,z=a.z+a.nz*w;
+    pos[i]=x+(b.x+b.nx*w-x)*t;
+    pos[i+1]=-.027;
+    pos[i+2]=z+(b.z+b.nz*w-z)*t;
+  }
   function ribbon(a,b,offset,t0,t1) {
-    const start=pos.length/3;
-    for (const t of [t0,t1]) for (const side of [-1,1]) {
-      const w=offset+side*.325;
-      const x=a.x+a.nx*w, z=a.z+a.nz*w;
-      pos.push(x+(b.x+b.nx*w-x)*t,-.027,z+(b.z+b.nz*w-z)*t);
-      kind.push(side,offset===0?0:1);
+    if (count>=capacity) {
+      capacity=Math.ceil(capacity*1.5);
+      const p=new Float32Array(capacity*12),e=new Uint8Array(capacity);
+      p.set(pos);
+      e.set(edges);
+      pos=p;
+      edges=e;
     }
-    indices.push(start,start+1,start+2,start+2,start+1,start+3);
+    const i=count*12;
+    edges[count++]=offset===0?0:1;
+    corner(a,b,offset-.325,t0,i);
+    corner(a,b,offset+.325,t0,i+3);
+    corner(a,b,offset-.325,t1,i+6);
+    corner(a,b,offset+.325,t1,i+9);
   }
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
@@ -114,13 +131,25 @@ export function taxiMarkings(lanes,space,night) {
       if (from>=0 && n>from) ribbon(a,b,edge,from/n,1);
     }
   }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  g.setAttribute('stripe',new THREE.Int8BufferAttribute(kind,2));
-  const normal=new Int8Array(pos.length);
-  for (let i=1;i<normal.length;i+=3) normal[i]=127;
+  const g=new THREE.BufferGeometry(),normal=new Int8Array(count*12),kind=new Int8Array(count*8);
+  const indices=count*4>65535 ? new Uint32Array(count*6) : new Uint16Array(count*6);
+  for (let i=0;i<count;i++) {
+    const k=i*4, j=i*6;
+    indices[j]=k;
+    indices[j+1]=indices[j+4]=k+1;
+    indices[j+2]=indices[j+3]=k+2;
+    indices[j+5]=k+3;
+    for (let p=k;p<k+4;p++) {
+      kind[p*2]=p%2?1:-1;
+      kind[p*2+1]=edges[i];
+      normal[p*3+1]=127;
+    }
+  }
+  const vertices=count*1.25<capacity ? pos.slice(0,count*12) : pos.subarray(0,count*12);
+  g.setAttribute('position',new THREE.BufferAttribute(vertices,3));
+  g.setAttribute('stripe',new THREE.BufferAttribute(kind,2));
   g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
-  g.setIndex(indices);
+  g.setIndex(new THREE.BufferAttribute(indices,1));
   const m=new THREE.MeshStandardMaterial({roughness:.74,side:THREE.DoubleSide});
   m.customProgramCacheKey=()=>'world-taxi-paint';
   m.onBeforeCompile=shader=>{

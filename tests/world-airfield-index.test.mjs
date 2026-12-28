@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Vector2 } from 'three';
-import { taxiSpace } from '../src/maps/world/world-airfield-taxi.js';
+import { taxiMarkings, taxiSpace } from '../src/maps/world/world-airfield-taxi.js';
 import { inside } from '../src/maps/world/world-airfield-clearance.js';
 
 const lanes=[
@@ -34,3 +34,25 @@ for (let i=0;i<18000;i++) {
   assert.equal(clear(x,z,r,m),brute(x,z,r,m),'lane or apron clearance at '+[x,z]);
 }
 console.log('PASS 18,000 taxi apron, hole, ramp, seam and long diagonal clearance comparisons');
+
+// Multiple edge runs on a single long leg can exceed the initial estimate.
+// Also exercise the WebGL element-index boundary on a synthetic dense chart.
+const path=[{x:0,z:7,nx:0,nz:1},{x:640,z:7,nx:0,nz:1}];
+const split={clear:x=>x%40<=20};
+for (const n of [1,530]) {
+  const m=taxiMarkings(Array(n).fill(path),split,0);
+  const {index,attributes:{position,normal,stripe}}=m.geometry;
+  assert.equal(position.count,4*33*n);
+  assert.equal(normal.count,position.count);
+  assert.equal(stripe.count,position.count);
+  assert.equal(index.array.at(-1),position.count-1);
+  assert.equal(index.array.BYTES_PER_ELEMENT,n===1?2:4);
+  assert.equal(stripe.getY(0),0);
+  assert.equal(stripe.getY(4),1);
+  assert.equal(stripe.getX(5),1);
+  assert.equal(normal.getY(5),1);
+  assert.equal(position.getX(position.count-1),620);
+  m.geometry.dispose();
+  m.material.dispose();
+}
+console.log('PASS fragmented long edges and 16/32 bit taxi paint indices');
