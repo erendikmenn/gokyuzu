@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
 import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
-import { groundGame } from './ground-game.mjs';
+import { airportFiles } from '../src/world-sf/airports_ground.js';
+import { groundGame, models } from './ground-game.mjs';
+import { loadProps } from './ground-vehicles.mjs';
 
-// Use the runtime's actual service equipment and door state with a small
-// in-memory vehicle library. The bridge comes from the native airport.
-const library=new Group();
-for(const name of ['stairs_truck','baggage_tractor','baggage_cart','tug','fuel_truck']){
-  const model=new Group();model.name=name;library.add(model);
+// Use real apron vehicles when present. A missing external library still
+// permits the door interlock and cancellation checks on small stand-ins.
+const props=new URL('../'+airportFiles.props,import.meta.url);
+const library=existsSync(props) ? await loadProps(props) : new Group();
+if(!library.children.length){
+  console.log('SKIP real vehicle bodies, using stand-ins');
+  for(const name of ['stairs_truck','baggage_tractor','baggage_cart','tug','fuel_truck']){
+    const model=new Group();model.name=name;library.add(model);
+  }
 }
 const loader={loadGLTF:async()=>({scene:library})};
 // Bind the GLB's own sill, cargo roller, fuel receptacle and tow eye
@@ -35,14 +41,25 @@ function contact(g,name,tint,end){
   assert.ok(gap<.04,message);
   console.log('PASS',message);
 }
-for(const id of ['LTFM','KSFO']){
-  const g=groundGame(id,{loader});
+for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
+  const g=groundGame(id,{loader,make:taxi?models.at(-1):models[0],spawn:taxi?({ends})=>{
+    const [ident,s]=id==='LTFM'?['36',1350]:['28L',1850];
+    const r=ends.find(e=>e.ident===ident);
+    return {x:r.px+s*r.dx,z:r.pz+s*r.dz,heading:r.course};
+  }:undefined});
   const {f,gate,scene,press,until,step,document}=g;
   const caption=()=>document.querySelector('.gk-apron').textContent;
   const door=()=>f.visual.doors['1L'];
   const stairs=()=>scene.getObjectByName('stairs_truck');
   assert.ok(g.request());
-  await Promise.resolve();
+  await g.ops.prepareBay();
+  const resets=f.resets;
+  if(taxi){
+    press('planIn');until('vacate');
+    for(const leg of g.ops.active.lane.legs)g.permit(leg.phase,'autoIn');
+    until('parked');
+    assert.ok(g.ops.active.guide.ready && g.ops.active.guide.distance<1.2);
+  }
   press('next');until('connect');press('next');until('unload');
   assert.equal(door(),1);
   assert.equal(f.visual.doors.AFT,1);
@@ -69,9 +86,9 @@ for(const id of ['LTFM','KSFO']){
   assert.equal(f.visual.doors.AFT,0);
   until('push');
   contact(g,'tow',0xf6b430,.5);
-  assert.ok(!door() && f.parkingBrake);
+  assert.ok(!door() && f.parkingBrake && f.resets===resets);
   g.dispose();
-  console.log('PASS',id,'door interlock, real stand contact and stairs');
+  console.log('PASS',id,taxi?'taxi-in':'initial park','door interlock, real stand contact and stairs');
 }
 
 // A partially loaded prop library must not expose an open hold above
