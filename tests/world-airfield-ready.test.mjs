@@ -35,16 +35,16 @@ for (const id of ['SBGR','KJFK','EGLL','LFPG']) {
   initialBoard(object,site);
   site.dispose();
 }
-function fixture(lon) {
-  const utm=freeGrid({lon,lat:-.0003});
+function fixture(lon,lat=-.0003,half=1400,ctx) {
+  const utm=freeGrid({lon,lat});
   const airport={icao:'TEST',runways:[{width:45,surface:'ASP',ends:[
-    {x:-154.5,z:1400,ident:'36'},{x:-154.5,z:-1400,ident:'18'},
+    {x:-154.5,z:half,ident:'36'},{x:-154.5,z:-half,ident:'18'},
   ]}]};
-  const object=new Group(), site=gameAirfield(object,{id:airport.icao},[airport],utm);
+  const object=new Group(), site=gameAirfield(object,{id:airport.icao},[airport],utm,0,ctx);
   initialBoard(object,site);
   const t=coverPlan(utm.inv(site.gate.x,-site.gate.z),3);
   assert.ok(Math.hypot(site.gate.x,site.gate.z)<1e-8);
-  return {object,site,t};
+  return {object,site,t,utm};
 }
 for (const lon of [.0003,-179.9997]) {
   // The nearest four slots meet at the stand. Slot ids and completion
@@ -79,3 +79,51 @@ assert.ok(site.surveyReady,'offline areas without staged OSM cannot delay a star
 site.dispose();
 delete globalThis.irtifaHasAsset;
 console.log('PASS resident, regional, offline and streamed stand readiness across both tile seams');
+
+// Wait for a staged terminal on the other side of the airport too. A
+// live request outside the gate area, an off-chart building or a slot
+// the renderer never asks for must not delay a parked start.
+for (const live of [false,true]) for (const max of [4096,16384]) {
+  globalThis.irtifaWorldLive=live;
+  const renderer={capabilities:{maxTextureSize:max}};
+  const halfTile=180/16384;
+  const {site,utm}=fixture(halfTile,halfTile,3250,{renderer});
+  const pos=utm.inv(site.gate.x,-site.gate.z);
+  const all=coverPlan(pos,5),main=all[0];
+  const tile=(i,j)=>all.find(t=>t.x===main.x+i && t.y===main.y+j);
+  const inner=tile(1,0), outer=tile(2,0), outside=tile(2,2);
+  const staged=new Set([main,inner,outer,outside].map(t=>'osm/'+t.key));
+  globalThis.irtifaHasAsset=key=>staged.has(key);
+  const plan=coverPlan(pos,max<8192 ? 3 : 5);
+  const submit=(tile,survey)=>{
+    site.install(plan.find(t=>t.key===tile.key),survey);
+    site.update(site.gate);
+  };
+  submit(main,null);
+  assert.equal(site.surveyReady,false,'a staged terminal outside the immediate gate tile is pending');
+  submit(inner,undefined);
+  assert.equal(site.surveyReady,false,'a city-only pass did not finish the airport survey');
+  submit(inner,null);
+  if (max>=8192) {
+    assert.equal(site.surveyReady,false,'wide viewport also streams the far concourse');
+    submit(outer,null);
+  }
+  assert.ok(site.surveyReady,'ignore unavailable coverage and distant buildings');
+  site.dispose();
+}
+delete globalThis.irtifaWorldLive;
+delete globalThis.irtifaHasAsset;
+{
+  const focus={x:65,z:0}, renderer={capabilities:{maxTextureSize:4096}};
+  const {site,utm}=fixture(-.0002,180/16384,3250,{renderer,focus});
+  const chart=coverPlan(utm.inv(focus.x,-focus.z),3);
+  const start=coverPlan(utm.inv(site.gate.x,-site.gate.z),3);
+  assert.notEqual(chart[0].key,start[0].key);
+  globalThis.irtifaHasAsset=()=>true;
+  for (const t of chart) site.install(t,null);
+  site.update(focus);
+  assert.ok(site.surveyReady,'parked camera across a seam uses its actual cover slots');
+  site.dispose();
+  delete globalThis.irtifaHasAsset;
+}
+console.log('PASS staged terminal window follows the renderer without waiting for distant network requests');

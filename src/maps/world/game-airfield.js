@@ -707,14 +707,14 @@ function removeTile(detail,field) {
 // Resident geometry follows the same modulo slots as the cover and city
 // streams. No extra requests, redraw loops, per-frame triangulation or
 // permanent growth while flying away from a distant destination.
-function airportStream(object, utm, field, strip, night, bridge, surveys) {
+function airportStream(object, utm, field, strip, night, bridge, surveys, focus) {
   const { gate, x, z, radius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
-  // warmStart can poll this after each terrain tick. Only wait for the
-  // stand's own cover slots (including a seam), never an arrival field,
-  // the entire 5x5 window or data absent from the offline manifest.
+  // Warm start can poll this after each terrain tick. A staged concourse
+  // across the airport should be present on the first frame. Only remote
+  // data right by the stand is worth waiting for. No extra requests.
   const delivered=[];
   let required;
   function tileBounds(t) {
@@ -726,11 +726,19 @@ function airportStream(object, utm, field, strip, night, bridge, surveys) {
   }
   function standTiles() {
     if (!utm?.inv || !utm?.fwd) return [];
-    const point=utm.inv(gate.x,-gate.z);
+    const origin=focus && Math.hypot(focus.x-gate.x,focus.z-gate.z)<200 ? focus : gate;
+    const point=utm.inv(origin.x,-origin.z);
     if (!Number.isFinite(point?.lat) || !Number.isFinite(point.lon)) return [];
-    const offline=globalThis.irtifaHasAsset && !globalThis.irtifaWorldLive;
-    return coverPlan(point,3).filter(t=>tileBounds(t).near &&
-      (!offline || globalThis.irtifaHasAsset('osm/'+t.key))).map(t=>t.key);
+    const local=globalThis.irtifaHasAsset;
+    const live=globalThis.irtifaWorldLive && globalThis.navigator?.onLine!==false;
+    // Match coverLayer, whose actual window may differ from our LOD.
+    const wide=local && field.renderer?.capabilities?.maxTextureSize>=8192 &&
+      !globalThis.matchMedia?.('(pointer:coarse)').matches;
+    return coverPlan(point,wide?5:3).filter(t=>{
+      const bounds=tileBounds(t);
+      if (local?.('osm/'+t.key)) return bounds.local;
+      return bounds.near && (!local || live);
+    }).map(t=>t.key);
   }
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
@@ -964,7 +972,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     const stand=strips[0].getObjectByName('world-gate-'+icao);
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
   }
-  const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys) : null;
+  const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys, ctx?.focus) : null;
   if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,stock);
   const masks=new Map(), blocked=new Set();
   let disposed=false;
