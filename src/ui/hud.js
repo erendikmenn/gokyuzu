@@ -936,7 +936,13 @@ export function createHUD(container) {
     stroke(ctx, 1.2, C.fg);
     ctx.font = F(600, 13, 1);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < nl; i++) { const y = LAB[i * 2 + 1]; if (Math.abs(y) > 19 && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 25, y, C.fg); }
+    // Decimal taxi speeds can park the zero mark just under the box.
+    // Leave room for the complete tick label, including its outline.
+    const labelGap = taxi ? 26 : 19;
+    for (let i = 0; i < nl; i++) {
+      const y = LAB[i * 2 + 1];
+      if (Math.abs(y) > labelGap && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 25, y, C.fg);
+    }
     // bugs: VR (ground), VREF (approach), AP speed
     const vsp = f.vSpeeds || NO_VSP;
     if (category !== 'helicopter') {

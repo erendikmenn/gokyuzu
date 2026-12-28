@@ -133,6 +133,8 @@ if (!only || only === 'a350' || only === 'ground') {
   for (const mode of ['full', 'compact']) {
     hud.setMode(mode); paint('exterior', 120);
     checkSpeed(mode + ' taxi uses actual GS, separate IAS', 'YER HIZI', '7,5', 7.5, 'IAS', '13');
+    check(mode + ' no partial zero tick under the taxi value box',
+      !speedTape().some(w => w.text === '0' && Math.abs(w.y) < 26));
     readFlight(avionics, f, world, .03);
     check(mode + ' panel GS and unmodified PFD airspeed', /7,5 kt/.test(document.querySelector('article').textContent) && Math.abs(avionics.ias - 13) < .001);
     f.onGround = false; paint('exterior', 1);
