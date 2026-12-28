@@ -11,13 +11,13 @@ const fuelShots={
 };
 
 export function serviceShot(t,id,actors,aspect=16/9) {
-  const nose=t.guide.p, {hold,door}=serviceLayout(id);
+  const nose=t.guide.p, {hold,door,fuel}=serviceLayout(id);
   const point=(d,r,y,origin=nose)=>({...atStand(origin,d,r),y});
   const mix=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
-  const shot=(eye,focus)=>{
+  const shot=(eye,focus,anchor=focus)=>{
     // Back out on narrow screens without changing the pilot's lens.
     const scale=Math.max(1,1.76/aspect);
-    return {eye:scale===1?eye:mix(focus,eye,scale),focus};
+    return {eye:scale===1?eye:mix(anchor,eye,scale),focus};
   };
   const wide=id==='a350';
   switch(t.phase){
@@ -34,7 +34,10 @@ export function serviceShot(t,id,actors,aspect=16/9) {
         return shot(point(-10,10,5.8,{...vehicle,h:nose.h}),{...vehicle,y:1.62});
       }
       const [eye,target]=fuelShots[id]||fuelShots.a320neo;
-      return shot(point(...eye),point(...target));
+      // Keep the horizontal bearing to the socket while backing out.
+      // Pivoting about the frame centre lines up the rising head with
+      // the 737 main wheels on a 4:3 display.
+      return shot(point(...eye),point(...target),point(fuel[0],fuel[1],target[2]));
     }
     case 'hook': case 'push': case 'towing': case 'unhook': {
       const v=actors?.tug;

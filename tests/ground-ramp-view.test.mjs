@@ -83,10 +83,13 @@ for(const id of ['a350','a320neo','b737']){
     film(t);
     const hose=scene.getObjectByName('refuelling-hose'), points=hose.geometry.attributes.position;
     const truck=scene.getObjectByName('fuel_truck-close').children[0], line=[];
-    for(let i=0;i<points.count;i+=12){
+    function ring(i){
       const p=new T.Vector3();
       for(let j=i;j<i+12;j++)p.add(new T.Vector3().fromBufferAttribute(points,j));
-      p.divideScalar(12);
+      return p.divideScalar(12);
+    }
+    for(let i=0;i<points.count;i+=12){
+      const p=ring(i);
       project(p,'hose');
       clear(p,[truck],id+' outlet '+i,.05);
       line.push(p);
@@ -114,6 +117,22 @@ for(const id of ['a350','a320neo','b737']){
       }
       console.log(id+suffix,line.length,'clear sightlines, screen span',
         project(line[0]).distanceTo(project(line.at(-1))).toFixed(0),'px');
+      // Verify the moving nozzle too. Mid-lift, the 737 strut used
+      // to sit directly behind the head, despite a clear final shot.
+      camera.aspect=4/3;
+      camera.updateProjectionMatrix();
+      for(const frame of [31,54,58,62,64,65,78,85,96]){
+        film({...t,tanker:.76+.24*frame/96});
+        const p=ring(48*12);
+        project(p,'rising nozzle');
+        clear(p,[truck,...model.tris],'rising nozzle',.05);
+        cast.far=Infinity;
+        const first=cast.intersectObjects(model.tris,false)[0];
+        if(first)assert.doesNotMatch(first.object.parent.name,/^(nacelle|engine|fan_|reverser|gear_|truck_|wheel_|oleo_)/);
+      }
+      camera.aspect=aspect;
+      camera.updateProjectionMatrix();
+      film(t);
       if(id==='a320neo'){
         camera.aspect=4/3;
         camera.updateProjectionMatrix();
