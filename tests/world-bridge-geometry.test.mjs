@@ -145,6 +145,29 @@ assert.ok(floors[1].side.length>=8 && floors[1].side.every(z=>Math.abs(z)>5.5),
   'the upper support straddles the mapped lower carriageway');
 console.log('PASS two coincident levels with portal columns outside the lower road');
 
+const upper=[[1450,2048],[2646,2048]];
+const mainRoad=[{class:'primary'},upper];
+const boulevard=bridgeGeometry(vectors([[road,upper],mainRoad]),tile);
+const legs=[];
+for(let i=0;i<boulevard.position.length;i+=3)if(boulevard.position[i+1]<-20)legs.push(boulevard.position[i+2]);
+assert.ok(legs.length>=6*8,'a viaduct over a street needs repeated two-legged frames even at layer one');
+assert.ok(legs.every(z=>Math.abs(z)>5.5));
+const blocked=bridgeGeometry(vectors([[road,upper],mainRoad,
+  [{class:'primary'},[[1450,2066],[2646,2066]]]]),tile);
+assert.ok(!blocked.position.some((v,i)=>i%3===1&&v<-20),'a second street blocks a portal leg');
+console.log('PASS long urban viaduct and blocked shoulder at layer one');
+
+const offset=bridgeGeometry(vectors([
+  [{...road,class:'motorway'},[[1450,2036],[2646,2036]]],
+  [{...road,class:'motorway'},[[1450,2060],[2646,2060]]],
+  [{class:'primary'},[[1450,2028],[2646,2028]]],
+  [{class:'path',subclass:'cycleway'},upper],
+]),tile);
+const sideFeet=[];
+for(let i=0;i<offset.position.length;i+=3)if(offset.position[i+1]<-20)sideFeet.push(offset.position[i+2]);
+assert.ok(sideFeet.length>=6*4 && sideFeet.every(z=>z>1.35 && z<14.5),'only the clear shoulder can carry the pier');
+console.log('PASS offset piers avoid both the cycleway and the parallel street');
+
 const denseWay=Array.from({length:650},(_,i)=>[450+i*5,i<325?2048:2048+(i-325)]);
 const compact=bridgeGeometry(vectors([[road,denseWay]]),{...tile,cityProfile:'software'});
 assert.ok(compact,'a densely sampled street fits by retaining its bend and pier locations');

@@ -44,7 +44,8 @@ export function supports(routes) {
       for(const p of group) {
         if(level>=p.r.level)continue;
         const radius=p.foot+width/2;
-        if(!near(p.x,p.z,x,z,u,v,radius+2*p.step))continue;
+        const reach=Math.max(p.foot+2*p.step,p.r.width/2+5);
+        if(!near(p.x,p.z,x,z,u,v,reach+width/2))continue;
         (p.obstacles??=[]).push(x,z,u,v,radius);
       }
     }
@@ -78,11 +79,25 @@ export function supports(routes) {
       }
       // A road can run under the entire elevated route. Use a portal
       // only if there is room for both legs outside the carriageway.
-      if(placed||r.level<2||r.width>30)continue;
-      const {u,v}=section(r,s),w=r.width/2+2.1;
-      if(!clear(p.x-v*w,p.z+u*w,1.5)||!clear(p.x+v*w,p.z-u*w,1.5))continue;
-      (r.portals??=new Map()).set(s,w);
-      r.piers.push(s);
+      if(placed||r.width>30||r.level===1&&(r.wet||r.kind==='walk'))continue;
+      const {u,v}=section(r,s);
+      for(const margin of [2.1,.5,3.5]) {
+        const w=r.width/2+margin;
+        if(!clear(p.x-v*w,p.z+u*w,1.5)||!clear(p.x+v*w,p.z-u*w,1.5))continue;
+        (r.portals??=new Map()).set(s,w);
+        r.piers.push(s);placed=true;
+        break;
+      }
+      // A parallel street can block an entire shoulder. Look for a seat
+      // under the other half of the slab for a narrow hammerhead pier.
+      if(placed||r.width<9||r.length<140)continue;
+      for(const t of [.16,-.16,.24,-.24,.33,-.33]) {
+        const offset=r.width*t;
+        if(!clear(p.x-v*offset,p.z+u*offset,2))continue;
+        (r.offsets??=new Map()).set(s,offset);
+        r.piers.push(s);
+        break;
+      }
     }
   }
   return {segment,resolve};

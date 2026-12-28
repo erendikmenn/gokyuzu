@@ -130,7 +130,17 @@ function sections(r,detail) {
   // separation through short stacked crossings without creating spikes
   // on tiny stair fragments. Keep the actual grade at connected ends.
   const extra=layerLift(r.level,total);
-  const piers=r.seine?.piers||r.piers;
+  let piers=r.seine?.piers||r.piers;
+  if(!detail && r.sparse && !r.wet && !r.seine && piers?.length>2) {
+    // Under pressure, use fewer supports on land viaducts.
+    // Retain the surveyed axis and never enlarge an already long gap.
+    let last=0;
+    piers=piers.filter((s,i)=>{
+      if(i && (piers[i+1]??length)-last<=112)return false;
+      last=s;
+      return true;
+    });
+  }
   const arch=r.seine?[0,...r.seine.piers,length]:null;
   if(arch) {
     for(let i=1;i<arch.length;i++) {
@@ -276,8 +286,9 @@ function deck(r,g,detail) {
         box(0,p,-w-1.8,w+1.8,FOOT,-.35,1.78,0xc0b39e,0x897967);
         if(detail)box(1,p,-w-2,w+2,-1.3,-.7,1.94,0xd1c7b3,0x9d8d7c);
       } else {
-        const foot=Math.max(.65,w*.37);
-        box(0,p,-foot,foot,FOOT,-depth,1.05,0x928f82,0x706e66);
+        const offset=r.offsets?.get(p.s)||0;
+        const foot=offset?1.1:Math.max(.65,w*.37);
+        box(0,p,offset-foot,offset+foot,FOOT,-depth,1.05,0x928f82,0x706e66);
         if(detail)box(1,p,-w*.86,w*.86,-depth-.74,-depth,1.26,concrete,0x918f86);
       }
     }
@@ -315,6 +326,7 @@ export function bridgeGeometry(bytes,job) {
     if(remaining<8)break;
     reserve-=r.cost;
     const extra=remaining-reserve;
+    r.sparse=extra<r.cost;
     let detail=r.suspension?(vertices>=12000?2:vertices>=5000?1:0):extra>=r.cost*2?2:extra>=r.cost*1.3?1:0;
     if(extra<=0)detail=0;
     while(detail && !g.add(r,vertices-reserve,detail))detail--;

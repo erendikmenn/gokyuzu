@@ -48,6 +48,9 @@ for(const [name,positions] of [['Pont Louis-Philippe',[32,67]],['Pont Notre-Dame
 console.log('PASS opposing Seine pier outlines, including one unobstructed Saint-Louis span');
 
 const ny=paths(4824,6160);
+const waterfront=ny.find(r=>r.kind==='road' && r.level===1 && r.length>860 && r.length<880);
+assert.ok(waterfront && waterfront.piers.length>=10,'waterfront viaduct supports avoid the parallel streets');
+console.log('PASS waterfront viaduct carries the road past the cycleway and parallel streets');
 for(const [name,expected,tall] of [['Brooklyn Bridge',486,83],['Manhattan Bridge',446,102]]) {
   const sites=ny.filter(r=>r.suspension?.name===name);
   assert.equal(sites.length,1,'one mapped '+name);
