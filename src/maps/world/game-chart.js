@@ -62,7 +62,7 @@ export function airportChart(field,regions,utm,spawns) {
 const names={
   'sydney-opera':'Sydney Opera Binası',
   'liberty':'Özgürlük Heykeli','one-wtc':'One World Trade Center',
-  'us-bank-tower':'U.S. Bank Tower',
+  'us-bank-tower':'U.S. Bank Tower','wilshire-grand':'Wilshire Grand Center',
   eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',

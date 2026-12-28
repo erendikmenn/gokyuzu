@@ -90,5 +90,34 @@ for(const detail of [false,true]) {
   assert.ok(us.lights((y,r,g,b)=>y>10&&y<275&&r>.5&&g>.2&&b<.3)>12,'occupied offices');
   checkGrade(bank.site,detail);
   bank.dispose();
+
+  const grand=measure('wilshire-grand',detail);
+  close(grand.site.lat,34.050113,.0000001);
+  close(grand.site.lon,-118.259937,.0000001);
+  close(grand.site.bearing,37.5,.05);
+  close(grand.max.y,335.28,.001);
+  close(grand.roof(-18.2,7.15),335.28,.001,'offset mast');
+  close(grand.roof(10,11),268,.01,'hotel roof');
+  close(grand.roof(5,-8),268,.01,'rear roof');
+  close(grand.roof(-10,0),268,.01,'terrace crossing');
+  for(const x of [1,27])close(grand.roof(x,0),245,.01,'recessed plant deck');
+  close(grand.roof(-72,33),26,.01,'glass podium');
+  for(const [x,z] of [[-42.8,66.4],[-83.8,53.9],[0,25],[24.8,5],[27,-10]])
+    assert.equal(grand.roof(x,z),undefined,'service drives and pedestrian plaza');
+  const crest=x=>Math.max(...grand.points.filter(p=>p.z>8.7&&Math.abs(p.x-x)<2).map(p=>p.y));
+  close(crest(-18),268+29.5656,.001,'sail above the hotel');
+  assert.ok(crest(-2)>290&&crest(7)>282&&crest(7)<285&&crest(17)<277,'curving LED edge');
+  const curve=x=>grand.hit([x,130,30],[0,0,-1]).z;
+  assert.ok(curve(0)>curve(-18)+1.45&&curve(0)>curve(23)+1.45,'bowed hotel facade');
+  const floors=detail?72:9;
+  const facade=y=>grand.hit([.57,y,28],[0,0,-1]).z;
+  for(let i=0;i<floors;i++)
+    assert.ok(facade(5+263*i/floors+1.02)>facade(5+263*(i+1)/floors-.18)+.08,'glass course '+i);
+  const wg=inspect(grand.site,detail,'Wilshire Grand Center');
+  assert.ok(wg.lights((y,r,g,b)=>y>=270&&y<298&&b>.35&&b>r&&b>g)>24,'blue sail');
+  assert.ok(wg.lights((y,r,g,b)=>y>=240&&y<=268&&b>.65&&r>.2&&g<.2)>6,'violet uprights');
+  assert.ok(wg.lights((y,r,g,b)=>y>330&&r>.8&&g<.1&&b<.1)>=6,'mast beacon');
+  checkGrade(grand.site,detail);
+  grand.dispose();
 }
-console.log('PASS Los Angeles setbacks, helipad, windows, lighting and late terrain');
+console.log('PASS Los Angeles setbacks, helipad, sail, spire, lights and late terrain');

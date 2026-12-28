@@ -134,3 +134,191 @@ export function usBankTower(m) {
   bankOffices(m,3,250,280,8);
   bankCrown(m);
 }
+
+// Wilshire Grand. A bowed hotel wing and a straight curtain wall flank the
+// lower central service volume. Its two projecting ends stay visible to 245 m.
+const aluminium=0xc5d5de, ink=0x21394e, sky=[0x355b78,0x436e8d,0x5685a3,0x6698b4,0x80b0c9,0x9fc5d5];
+const violet=0x9463ff, blue=0x508cff;
+const bow=x=>16.04-.0043*(x-2.2)**2;
+
+function bay(a,b) {
+  const dx=b[0]-a[0],dz=b[1]-a[1],w=Math.hypot(dx,dz);
+  const p=(t,y,d=0)=>[a[0]+dx*t-d*dz/w,y,a[1]+dz*t+d*dx/w];
+  return {p,w};
+}
+
+function curtain(m,a,b,i,shade) {
+  const {p,w}=bay(a,b), {night,detail,face}=m;
+  const strip=(l,r,y,Y,d,col)=>face(col,p(l,y,d),p(r,y,d),p(r,Y,d),p(l,Y,d));
+  strip(0,1,-14,268,0,ink);
+  strip(0,1,1,5,.11,night?glow(0xe8bf87):sky[1]);
+  // One lobby level followed by the remaining 72 storeys. Shift
+  // the reflection up the glass, with darker spandrels at the plant floors.
+  const rows=detail?72:9;
+  for(let j=0;j<rows;j++) {
+    const y=5+263*j/rows,Y=5+263*(j+1)/rows;
+    const code=(13*i+11*j+i*j*3+j*j)%43;
+    const level=Math.floor(2.6*j/rows)+shade+(code<9?1:0);
+    const plant=detail&&(j===29||j===50||j===65);
+    strip(0,1,y,Y-(plant?1.34:detail?.4:1.65),.095,plant?steel:sky[Math.min(5,level)]);
+    if(w>40&&!plant) {
+      // Split the long flat elevation at the lift core. The two groups
+      // of rooms beyond it catch a different part of the sky.
+      const offset=Math.floor(j*11/rows)/28;
+      strip(.105+offset,.43+offset,y,Y-(detail?.4:1.65),.13,sky[Math.min(5,level+1)]);
+      if(code%3||!detail) {
+        const t=(code%13+.13)/14;
+        strip(t,t+.056,y+.3,y+(detail?2.56:4.15),.17,night?glow(0xe9c289):sky[1]);
+      }
+    }
+    if(!plant&&code<(detail?9:14)) {
+      const rooms=Math.max(2,Math.round(w/3.5)),k=(j*17+i*3)%rooms;
+      const light=code%3?0xf4c187:0xbcdff2;
+      strip((k+.07)/rooms,(k+.93)/rooms,y+.34,y+(detail?2.64:4.7),.158,
+        night?glow(light):sky[Math.min(5,level+1)]);
+    }
+  }
+  if(i===1||i===(detail?6:4)||w>40) {
+    const u=i===1?.09:w>40?.84:.83;
+    strip(u,u+.49/w,5,268,.28,night?glow(i===1?blue:violet):aluminium);
+  }
+  if(!detail)return;
+  const n=Math.round(w/1.8);
+  for(let k=0;k<n;k++)strip(k/n,k/n+.108/w,1,268,.21,0x456982);
+  for(const y of [114.54,191.25,246.05])strip(0,1,y,y+.42,.23,aluminium);
+}
+
+function wilshirePodium(m) {
+  const {detail,night,face,box}=m;
+  // An inset at the end of the service drive keeps its turning head clear.
+  const plan=[[-84.5,-16.1],[-85,50.2],[-82.1,50.2],[-82.1,77.7],[-47.7,68.1],
+    [-46.4,64.9],[-39.2,64.2],[9.6,52.9],[5.35,44.9],[-1.08,37.18],[-8.15,33.8],
+    [-6.9,15.2],[-26.45,12.45],[-24.1,3.2],[-28.3,.55],[-28.3,-16.1]];
+  prism(m,plan,-17,26,ink,granite);
+  footing(m,plan,-54,25);
+  for(let i=0;i<plan.length;i++) {
+    if(i>=11&&i<plan.length-1)continue;
+    const {p,w}=bay(plan[i],plan[(i+1)%plan.length]);
+    const panel=(y,Y,col,d)=>face(col,p(0,y,d),p(1,y,d),p(1,Y,d),p(0,Y,d));
+    panel(1.1,24.8,night?glow(i%3?0x796955:0x947e61):sky[(i+1)%4],.08);
+    if(!detail)continue;
+    for(const y of [6.3,11.67,17.04,22.41,25.48])panel(y,y+.48,aluminium,.21);
+    const n=Math.round(w/3.58);
+    for(let k=0;k<n;k++) {
+      const t=k/n,u=t+.28/w;
+      face(steel,p(t,1,.26),p(u,1,.26),p(u,24.9,.26),p(t,24.9,.26));
+    }
+  }
+  box(-55,26,20,32,2.4,27,steel);
+  if(detail)for(let j=0;j<6;j++) {
+    const x=-68+j*5.2;
+    box(x,28.4,20,3.7,.93,23.3,trim);
+    for(const z of [12.7,20,27.3])face(steel,...m.rect(x,29.38,z,2.9,5.9));
+  }
+}
+
+// A pair of curved screens, with a real return at the rim and an open
+// service terrace between them. The higher leading edge meets the mast.
+function sail(m,front) {
+  const {detail,night,face}=m;
+  const stations=[[-26.2,13],[-25.6,19],[-24.3,24.1],[-22.1,27.9],[-19,29.5656],
+    [-15.6,29.4],[-11.5,28.4],[-7,26.3],[-2.4,23.5],[2.4,20],[7.3,15.9],
+    [12,11.64],[16.6,7.94],[21.1,5.18],[24.8,3.56]];
+  const ribs=detail?stations:stations.filter((_,i)=>i%2===0);
+  const side=front?1:-1;
+  const at=([x,h],t,d=0)=>{
+    const X=front?x:x*.95-2.9, z=front?bow(X): -16.85;
+    return [X-t*.045*(x+2),268+t*h*(front?1:.79),z+side*(d-t*h*.185)];
+  };
+  for(let i=0;i<ribs.length-1;i++) {
+    const a=ribs[i],b=ribs[i+1];
+    const fill=night?glow([0x3653ba,0x4447c3,0x5851d0,0x375ed4][Math.floor(i*4/(ribs.length-1))]):sky[2+i%3];
+    const edge=night?glow(i<ribs.length/2?0x83c6ff:0xbc91ff):aluminium;
+    const band=(l,r,d,col)=>face(col,at(a,l,d),at(b,l,d),at(b,r,d),at(a,r,d));
+    band(0,1,0,fill);
+    band(.958,1,.21,edge);
+    face(edge,at(a,1,.21),at(b,1,.21),at(b,1,-1.22),at(a,1,-1.22));
+    if(detail) {
+      band(0,1,-1.22,night?glow(0x243b76):steel);
+      for(const f of [.32,.66])band(f,f+.018,.18,night?glow(blue):trim);
+      if(i%2===0)m.beam(at(a,0,.17),at(a,.993,.17),.108,aluminium);
+    }
+  }
+  for(const p of [ribs[0],ribs.at(-1)])face(steel,at(p,0),at(p,1),at(p,1,-1.22),at(p,0,-1.22));
+  return ribs.filter(([x])=>x<=-11.5).map(p=>at(p,1,-1.22));
+}
+
+function wilshireRoof(m) {
+  const {tower,box,night,detail}=m;
+  // Walkway across the 245 m slot, a small bar and a roof plant enclosure.
+  box(-10,266.2,1,11,1.8,12,steel);
+  box(-7,268,-9,20,4.48,7,steel);
+  box(13,268,8.4,13,1.4,4.6,night?glow(0xd3ab73):sky[2]);
+  if(detail) {
+    for(let i=0;i<4;i++)box(-14.6+5*i,272.48,-9,3.8,.97,5.8,trim);
+    for(let i=0;i<6;i++)box(7.2+2.3*i,268,-10,1.15,1.05,5.3,aluminium);
+  }
+  // Fold the two leading edges over the mast house. The other end of
+  // the sail stays open above the bar so the terrace is visible from above.
+  const a=sail(m,true),b=sail(m,false);
+  for(let i=1;i<a.length;i++)m.face(steel,a[i-1],a[i],b[i],b[i-1]);
+  const base=([x,,z])=>[x,268,z];
+  for(const i of [0,a.length-1]) {
+    const u=a[i],v=b[i];
+    m.face(night?glow(0x4357bd):sky[2],base(u),base(v),v,u);
+  }
+  const n=detail?10:6;
+  const pole=(y,Y,r,R,col)=>tower(-18.2,y,7.15,r,Y-y,R,col,n);
+  pole(268,289,2.05,1.56,steel);
+  pole(289,298.3,1.56,1.13,night?glow(violet):trim);
+  pole(298.3,334.27,1.13,.21,night?glow(0xb5c9ed):aluminium);
+  pole(334.27,335.28,.34,.22,night?glow(0xff4425):0xb6493b);
+  if(detail)for(const y of [297,307,317,327]) {
+    const r=1.43-(y-297)*.025;
+    pole(y,y+.53,r,r,night?glow(0x7d9bce):steel);
+  }
+}
+
+export function wilshireGrand(m) {
+  const {detail,night,face}=m,n=detail?6:4;
+  const front=[],inner=[];
+  for(let i=0;i<=n;i++) {
+    const x=-26.45+51.25*i/n,u=-24.1+46.95*i/n;
+    front.push([x,bow(x)]);
+    inner.push([u,i===n?2.53:7.13-.00682*u*u]);
+  }
+  const east=[inner[n],[29.22,1.97],[29.21,-4.05],[22.55,-3.23]];
+  const west=[[-28.32,-4.04],[-28.3,.55],inner[0]];
+  const back=[[22.66,-16.85],[-27.8,-16.85]];
+  const lower=[...inner,...east.slice(1),...west.slice(0,2)];
+  prism(m,lower,-14,245,ink,steel);
+  footing(m,[...front,...east,...back,...west]);
+  const side=[inner[0],...front,inner[n]], rear=[east[3],...back,west[0]];
+  for(const wall of [side,rear])for(let j=0;j<wall.length-1;j++)
+    curtain(m,wall[j],wall[j+1],wall===side?j:j+12,wall===side?(j===2||j===3?2:1):0);
+  // Close each occupied wing above the open slot, preserving its inset ends.
+  const wing=(a,b,c,d)=>{
+    face(steel,point(a,268),point(b,268),point(c,268),point(d,268));
+    face(ink,point(c,245),point(d,245),point(d,268),point(c,268));
+  };
+  for(let j=0;j<n;j++)wing(front[j],front[j+1],inner[j+1],inner[j]);
+  wing(back[0],back[1],west[0],east[3]);
+  for(const end of [east,west])for(let j=1;j<end.length;j++) {
+    const {p,w}=bay(end[j-1],end[j]);
+    const line=night?glow(j===1?violet:blue):aluminium;
+    const stripe=(u,r,col,d)=>face(col,p(u,0,d),p(r,0,d),p(r,245,d),p(u,245,d));
+    stripe(.07,.93,sky[1],.12);
+    stripe(.05,.05+.47/w,line,.26);
+    const slots=j===2&&end===east?34:9;
+    if(detail)for(let k=1;k<slots;k++) {
+      const y=k*245/slots;
+      face(ink,p(.1,y,.19),p(.9,y,.19),p(.9,y+.53,.19),p(.1,y+.53,.19));
+    }
+  }
+  for(const wall of [front,back])for(const p of [wall[0],wall.at(-1)]) {
+    const col=night?glow(wall===front?blue:violet):aluminium;
+    m.beam(point(p,1),point(p,268),.34,col);
+  }
+  wilshirePodium(m);
+  wilshireRoof(m);
+}

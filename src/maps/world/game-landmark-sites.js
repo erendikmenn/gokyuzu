@@ -8,6 +8,8 @@ export const landmarkSites = [
   { id: 'liberty', lon: -74.0445, lat: 40.689247, bearing: 315, bounds: [32, 32] },
   { id: 'one-wtc', lon: -74.013382, lat: 40.712742, bearing: 331, bounds: [40, 40] },
   { id: 'us-bank-tower', lon: -118.2544246, lat: 34.0510683, bearing: 37.5, bounds: [21,22], detailM: 3200 },
+  { id: 'wilshire-grand', lon: -118.259937, lat: 34.050113, bearing: 37.5, bounds: [29,17], detailM: 3450,
+    parts: [[-56.2,32.2,28,39]] },
   // https://www.toureiffel.paris/fr/le-monument/chiffres-cle
   // https://www.imcce.fr/newsletter/medias/2020/07/docs/Arc_de_triomphe_aout2020.pdf
   // https://www.parliament.uk/about/living-heritage/building/palace/big-ben/facts-figures/
