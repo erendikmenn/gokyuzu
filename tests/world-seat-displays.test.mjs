@@ -1,109 +1,103 @@
 // node tests/world-seat-displays.test.mjs
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
-import { instruments, readPoint } from '../src/maps/world/world-seat-displays.js';
-import { model } from '../src/aircraft/a350/model.js';
+import { aircraft, def, loadDeck } from './world-a350-fixture.mjs';
+import { panelClock, panelFactory } from '../src/app/flight-deck.js';
+import { createFlightState, readFlight } from '../src/avionics/core.js';
+import { pages } from '../src/aircraft/a350/displays.js';
+const { createDisplay } = await import('./small-canvas.mjs');
 
-const point = Object.freeze({ lat: 41.045, lon: 29.035, headingDeg: 42, altitudeM: 1150 });
-assert.deepEqual(readPoint(point), { gs: 467, alt: 3773, hdg: 42, lat: "N41°02.70'", lon: "E029°02.10'" });
-assert.deepEqual(readPoint({ lat: -1.999999, lon: -179.999999, altitudeM: -30.48, headingDeg: -1, speedMps: 0 }),
-  { lat: "S02°00.00'", lon: "W180°00.00'", alt: -100, hdg: 359, gs: 0 });
-assert.deepEqual(readPoint({ lat: 90, lon: 40, headingDeg: 33, speedMps: NaN }),
-  { lat: "N90°00.00'", lon: '---', hdg: null, gs: null, alt: null });
-assert.equal(readPoint({ speedMps: 51.4444 }).gs, 100);
-assert.equal(readPoint({}).gs, null);
+const { world, host, view, rig } = await aircraft();
+const deck = await loadDeck();
+rig.attachCockpit(deck);
+rig.setView('cockpit');
+rig.update(0,host.frame());
+const make = panelFactory(createDisplay,def.id,false);
+const screens = Object.entries(def.model.displays).map(([name,type]) => {
+  const mesh = rig.screens[name], display = make(type);
+  assert.equal(mesh, deck.getObjectByName(name));
+  assert.ok(display.texture.flipY && display.texture.image === display.canvas);
+  assert.ok(mesh.geometry.attributes.uv.version > 0);
+  return { mesh, type, display };
+});
+assert.equal(screens.length, 8);
+const screen = id => screens.find(s => s.type === 'a350.'+id).display;
+const clock = panelClock(screens);
+let time = 1000;
+function tick(urgent = false) {
+  clock(1/60,.05,view,world,urgent,time);
+  time += 1000/60;
+}
+for (let i=0; i<180; i++) tick();
+const words = id => screen(id).canvas.getContext().texts.map(t=>t.s);
+const capt = words('capt'), fo = words('fo');
+for (const row of [capt,fo]) {
+  for (const item of ['VR 141','GS 0 TAS 0','KJFK 13R','GEAR DN','5 NM']) assert.ok(row.includes(item),item);
+}
+assert.ok(capt.indexOf('VR 141') < capt.indexOf('KJFK 13R'));
+assert.ok(fo.indexOf('VR 141') > fo.indexOf('KJFK 13R'));
+assert.ok(words('chart').includes('THR 13R'));
+assert.ok(words('data').includes('205000'));
+assert.ok(words('ecam').includes('PARK BRK'));
+assert.ok(words('mfd').includes('KJFK 13R'));
+assert.ok(words('isis').includes('1013 HPA'));
+assert.ok(words('fcu').includes('FD'));
 
-// Exercise the real material bindings without a browser. Record text before
-// rasterisation so these checks are independent of the installed typefaces.
-const deck = new THREE.Group();
-for (const name of [...Object.keys(model.displays), 'gear_handle', 'lever_R']) {
-  const node = new THREE.Object3D();
-  node.name = name;
-  deck.add(node);
+// Primary panels and the standby instrument are staggered. Drawing an
+// identical set of commands must not upload another texture.
+const versions = () => screens.map(s=>s.display.texture.version);
+const start = versions(), draws = screens.map(s=>s.display.draws);
+for (let i=0; i<60; i++) {
+  const a = screen('capt').draws, b = screen('isis').draws;
+  tick();
+  assert.ok(screen('capt').draws === a || screen('isis').draws === b);
 }
-const renderer = { capabilities: { getMaxAnisotropy: () => 8 } };
-const original = globalThis.document;
-let draw;
-try {
-  globalThis.document = { createElement(name) {
-    assert.equal(name, 'canvas');
-    const labels = [], tyres = [], arcs = [], turns = [];
-    const ctx = new Proxy({
-      fillText(text) { labels.push(text); },
-      roundRect(x, y) { tyres.push(y); },
-      arc(x, y, radius) { arcs.push(radius); },
-      rotate(angle) { turns.push(angle); },
-    }, { get: (o, k) => o[k] ?? ((...args) => {
-      for (const a of args) if (typeof a === 'number') assert.ok(Number.isFinite(a), k);
-    }) });
-    return { labels, tyres, arcs, turns, getContext: () => ctx };
-  } };
-  draw = instruments(deck, renderer);
-} finally {
-  if (original === undefined) delete globalThis.document;
-  else globalThis.document = original;
+assert.deepEqual(versions(),start);
+for (const [i,{type,display}] of screens.entries()) {
+  const rate = display.draws - draws[i];
+  const limit = Math.min(15,pages[type][1]);
+  assert.ok(rate >= Math.floor(limit*.7) && rate <= limit, type+' '+rate);
 }
-const map = name => deck.getObjectByName('screen_' + name).material.map;
-const capt = map('efis_capt'), fo = map('efis_fo'), ois = map('ois_capt'), ecam = map('ecam');
-assert.equal(capt.source, fo.source);
-assert.equal(capt.flipY, false);
-assert.equal(fo.flipY, false);
-assert.equal(fo.offset.x, .5);
-assert.equal(fo.wrapS, THREE.RepeatWrapping);
-assert.equal(ois, map('ois_fo'));
-const rotation = new THREE.Quaternion();
-draw(point, rotation, 0, true);
-for (const text of ['IAS ---', 'V/S ---', 'GS', '467', '3773', '042', 'TRUE']) {
-  assert.ok(capt.image.labels.includes(text), text);
+view.reset(world.spawns.find(s=>s.final),world,{approach:true});
+view.command('autopilot');
+host.step(1/60,{ throttle:.5,pitch:0,yaw:0,roll:0,brake:0 });
+const visual = host.frame();
+rig.update(1/60,visual);
+tick(true);
+assert.ok(screen('capt').texture.version > start[1]);
+assert.ok(words('fcu').includes('AP 1'));
+assert.ok(words('capt').includes('FLAPS FULL'));
+for (const {display} of screens) {
+  const {texts} = display.canvas.getContext();
+  assert.doesNotMatch(texts.map(t=>t.s).join(' '), /NaN|Infinity|undefined|TEST 36|NO DATA/);
+  assert.ok(texts.every(t=>Number.isFinite(t.x) && Number.isFinite(t.y)));
+  display.dispose();
 }
-assert.ok(ois.image.labels.includes("N41°02.70'"));
-assert.ok(ecam.image.labels.includes('L/G UP'));
-assert.ok(ecam.image.labels.includes('---'));
-const rows = Object.values(Object.groupBy(ecam.image.tyres, y => y));
-assert.deepEqual(rows.map(row => row.length), [2, 4, 4]);
-assert.ok(capt.image.labels.includes('40 NM'));
-assert.ok(capt.image.labels.includes('3 MIN'));
-assert.ok(capt.image.arcs.includes(467 * 3 / 60 / 40 * 200));
-const versions = () => [capt.version, fo.version, ois.version, ecam.version];
-const initial = versions();
-draw(point, rotation, .5, false);
-assert.deepEqual(versions(), initial, 'no redundant uploads for steady flight');
-const landing = { ...point, gear: .5, flap: .75, headingDeg: 359.9, speedMps: 0, lat: 40 };
-draw(landing, rotation, .02, false);
-assert.deepEqual(versions(), initial);
-assert.equal(deck.getObjectByName('gear_handle').rotation.x, 0);
-assert.equal(deck.getObjectByName('lever_R').rotation.x, -.75 + .75 * 1.45);
-const from = capt.image.labels.length;
-draw(landing, rotation, .09, false);
-assert.deepEqual(versions(), initial.map((n, i) => i === 2 ? n : n + 1));
-assert.ok(capt.image.labels.includes('000'));
-assert.ok(capt.image.labels.includes('GS 0 KT'));
-assert.ok(!capt.image.labels.slice(from).includes('3 MIN'), 'no projection at rest');
-assert.ok(ecam.image.labels.includes('L/G TRANSIT'));
-assert.ok(ecam.image.labels.includes('50%'));
-assert.ok(ecam.image.labels.includes('FLAPS 75%'));
-draw(landing, rotation, .4, false);
-assert.equal(ois.version, initial[2] + 1);
-draw({ ...point, gear: NaN, flap: Infinity, speedMps: NaN, altitudeM: NaN, headingDeg: NaN }, rotation, 0, true);
-assert.ok(ecam.image.labels.includes('L/G ---'));
-assert.ok(ecam.image.labels.includes('FLAPS ---'));
-assert.equal(deck.getObjectByName('gear_handle').rotation.x, 0);
-for (const name of Object.keys(model.displays)) {
-  const { image } = deck.getObjectByName(name).material.map;
-  assert.doesNotMatch(image.labels.join(' '), /NaN|Infinity|undefined|TEST 36|AP 1|QNH 1013/);
+console.log('PASS  eight A350 screens, captain/FO layout, shared clock, upload suppression and AP refresh');
+
+// Record the application's actual A350 pages before rasterization.
+const state = createFlightState(), tyres = [], turns = [], labels = [];
+const ctx = new Proxy({
+  roundRect(x,y,w,h) { if (h === 22 || h === 32) tyres.push(y); },
+  rotate(angle) { turns.push(angle); },
+  fillText(text) { labels.push(String(text)); },
+}, { get: (o,k) => o[k] ?? ((...args) => {
+  for (const a of args) if (typeof a === 'number') assert.ok(Number.isFinite(a),k);
+}) });
+readFlight(state,{ gear:.5,roll:18,flaps:.75,gearHandleDown:true },world,.01);
+pages['a350.ecam'][0](ctx,state);
+assert.deepEqual(Object.values(Object.groupBy(tyres,y=>y)).map(r=>r.length).sort(),[2,4,4]);
+assert.ok(labels.includes('50%'));
+pages['a350.data'][0](ctx,state);
+assert.ok(labels.includes('TRANSIT'));
+for (const id of ['capt','isis']) {
+  turns.length = 0;
+  pages['a350.'+id][0](ctx,state,null);
+  assert.ok(turns.some(t=>Math.abs(t+Math.PI/10)<1e-8));
 }
-rotation.setFromEuler(new THREE.Euler(.07, -1.4, -.32, 'YXZ'));
-draw({ ...point, gear: 1 }, rotation, 0, true);
-assert.ok(capt.image.turns.includes(-.32));
-assert.ok(map('isis').image.turns.includes(-.32));
-assert.ok(ecam.image.labels.includes('L/G DOWN'));
-const start = versions();
-let simultaneous = 0;
-for (let i = 1; i <= 60; i++) {
-  const before = versions();
-  draw({ ...point, headingDeg: i, lat: i }, rotation, 1 / 60, false);
-  if (capt.version !== before[0] && ois.version !== before[2]) simultaneous++;
-}
-assert.deepEqual(versions().map((n, i) => n - start[i]), [10, 10, 2, 1]);
-assert.equal(simultaneous, 0, 'stagger position and EFIS uploads at 60 fps');
-console.log('PASS world A350 units, missing data, DU orientation, upload cadence and independent levers');
+rig.update(.1,{ ...visual, gear:.5, flaps:.75 });
+assert.equal(deck.getObjectByName('gear_handle').rotation.x,0);
+assert.equal(deck.getObjectByName('lever_R').rotation.x,-.75 + .75*1.45);
+rig.update(.1,{ ...visual, gear:1, flaps:0 });
+assert.equal(deck.getObjectByName('gear_handle').rotation.x,.625);
+assert.equal(deck.getObjectByName('lever_R').rotation.x,-.75);
+console.log('PASS  five axles, attitude rotations, gear transit, flap and gear levers');
