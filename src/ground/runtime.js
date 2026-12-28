@@ -103,7 +103,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
       const apt=nearby(world,f);
-      const close=apt?.gate && Math.hypot(f.position.x-apt.gate.x,f.position.z-apt.gate.z)<(bay===apt?3700:3000);
+      // Use the actual stand elevation. Cruising over the airport
+      // should not load its fleet. Retain the existing 700 m release
+      // margin to keep the same paint and poses on a circling approach.
+      const gate=apt?.gate;
+      const close=gate && Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
+        f.position.y-(gate.elevation??f.position.y))<(bay?.gate===gate?3700:3000);
       if(!close) setBay(null,null);
       else if(apt!==bay) {
         const stop=createStandAllocator(apt.meta).reserve(f.spec);
