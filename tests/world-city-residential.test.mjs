@@ -4,6 +4,7 @@ import { cityZones } from '../src/maps/world/city-zones.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { footprints } from '../src/maps/world/city-footprints.js';
 import { fitToGrade } from '../src/maps/world/building-grade.js';
+import { styleFor } from '../src/maps/world/city-styles.js';
 
 const span=2048;
 const box=(a,b,c,d)=>[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}];
@@ -42,6 +43,34 @@ for (const h of plans.slice(1)) {
   boxes.push(b);heights.add(h.height);
 }
 assert.ok(heights.size>10);
+// The same streets can receive a different mix of house plans without
+// changing the measured neighbour. Test a dry latitude and a temperate
+// one at actual z14 columns, including the notch on flat roofs.
+const plansAt=(lon,lat)=>{
+  const next=initial();
+  const local={...job,x:Math.floor((lon+180)/360*16384),lat};
+  const n=addHouses(next,site,span,local,span);
+  assert.deepEqual(next.slice(0,1),measured);
+  assert.ok(n>=500 && n<=1500);
+  const roofs=new Map();
+  let recessed=0;
+  for (const h of next.slice(1)){
+    const r=h.rings[0];
+    const area=r.slice(1).reduce((a,p,i)=>a+p.y*r[i].x-p.x*r[i].y,0)/2;
+    assert.ok(Math.abs(h.area-area)<.000001);
+    assert.equal(h.corners,r.length-1);
+    const style=styleFor(h,lat,lon);
+    if(h.corners>4){recessed++;assert.ok(!style.pitched);}
+    roofs.set(style.roof.name,(roofs.get(style.roof.name)||0)+1);
+  }
+  const city=makeCityMesh(next,cityZones(site,span),local,span,span);
+  assert.ok(city.pos.every(Number.isFinite));
+  return {recessed,roofs,n};
+};
+const gulf=plansAt(55.3,25.2),med=plansAt(27.1,38.4);
+assert.ok(gulf.recessed>.25*gulf.n);
+assert.ok(gulf.roofs.get('roof_gravel')+gulf.roofs.get('roof_membrane')>.9*gulf.n);
+assert.ok(med.roofs.get('roof_tile')>.4*med.n);
 for(const profile of ['high','medium','low','software']){
   const again=initial();
   addHouses(again,site,span,{...job,cityProfile:profile,night:true},span);

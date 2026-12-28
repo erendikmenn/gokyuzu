@@ -8,6 +8,8 @@ import { waterWidth } from './city-water.js';
 
 const N=768;
 const house={building:'house'},flat={building:'house','roof:shape':'flat'};
+const terrace={...flat,'roof:material':'gravel'};
+const pale={...flat,'roof:material':'membrane'};
 const residential=p=>p.class==='residential';
 const other=p=>!residential(p)&&!['suburb','neighbourhood','quarter'].includes(p.class);
 const all=()=>true;
@@ -110,25 +112,42 @@ export function addHouses(plans,layers,span,job,extent) {
   const seed=featureSeed(job.x||0,job.y||0);
   const ratio=extent/span,fill=[];
   const warm=Math.abs(job.lat)<32;
+  // Only a fallback for streets with missing outlines. Keep the texture
+  // atlas shared with the original cities and vary the mix by region.
+  const lon=((job.x||0)+.5)*360/16384-180;
+  const dry=job.lat>=16 && job.lat<=34 && lon>-17 && lon<60;
+  const clay=job.lat>=32 && job.lat<=45 && lon>-10 && lon<43;
   // Each block shares a setback and storey range. Local variations use
   // only world coordinates, independent of load order, weather and time.
   for(const {x,z,dx,dz,length} of roads.result) {
-    const n=Math.max(1,Math.floor(length/19));
     const block=featureSeed(seed^Math.round(x+length*dx*.5),Math.round(z+length*dz*.5));
+    const pitch=(dry?18:17)+((block>>>8)&7);
+    const n=Math.max(1,Math.floor(length/pitch));
+    const compact=(block>>>17)%5<(dry?3:1);
+    const depth=(dry?5.7:4.2)+((block>>>22)&3)*.61;
+    const setback=8.8+(compact?0:2)+.93*(block&3);
     for(let j=0;j<n;j++)for(const side of [-1,1]) {
       const u=x+dx*length*(j+.5)/n,v=z+dz*length*(j+.5)/n;
       const key=featureSeed(seed^Math.round(4*u),Math.round(4*v)^side);
-      const w=4+((key>>>4)&31)/13,d=4+((key>>>11)&31)/10;
-      const offset=side*(11+(block&3)+(key&3)*.45+d);
-      const cx=u-dz*offset,cz=v+dx*offset;
+      const variation=featureSeed(block,key);
+      const w=Math.min(.42*pitch,(dry?5:3.9)+((key>>>4)&31)/10);
+      const d=depth+((key>>>11)&31)/13;
+      const offset=side*(setback+(key&7)*.42+d);
+      const shift=((variation>>>12)&31)/10-1.55;
+      const cx=u-dz*offset+dx*shift,cz=v+dx*offset+dz*shift;
       if(!vacant(cx,cz,Math.abs(dx)*w+Math.abs(dz)*d,Math.abs(dz)*w+Math.abs(dx)*d))continue;
       const at=(a,b)=>({x:(cx+a*dx-b*dz)*ratio,y:(cz+a*dz+b*dx)*ratio});
-      const ring=[at(-w,-d),at(w,-d),at(w,d),at(-w,d)];
+      const level=(variation>>>24)<(dry?243:clay?67:warm?145:25);
+      const tags=level?(dry?(key%3?terrace:pale):flat):house;
+      // Recess a corner on larger, level roof plans. Keep the entire
+      // shape inside the tested box and preserve the winding of a quad.
+      const wing=level && w*d>30 && (variation&3)<2;
+      const ring=wing ? [at(-w,-d),at(w,-d),at(w,.1*d),at(.28*w,.1*d),at(.28*w,d),at(-w,d)] :
+        [at(-w,-d),at(w,-d),at(w,d),at(-w,d)];
       ring.push(ring[0]);
-      const floors=1+((block>>>4)%3===0?1:0)+((key>>>18)%5===0?1:0);
-      const tags=(key>>>24)<(warm?145:25)?flat:house;
+      const floors=1+((block>>>4)%3===0||compact?1:0)+((key>>>18)%5===0?1:0);
       const height=floors*2.95+((key>>>16)&7)*.09+(tags===house?1.7:.5);
-      fill.push({rings:[ring],tags,area:4*w*d,corners:4,cx:cx-span/2,cz:cz-span/2,
+      fill.push({rings:[ring],tags,area:(wing?4-.72*.9:4)*w*d,corners:ring.length-1,cx:cx-span/2,cz:cz-span/2,
         key,zone:'residential',height,base:0,score:0,inferred:true});
     }
   }
