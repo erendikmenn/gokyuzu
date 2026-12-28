@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Stand equipment is built once, in metres (+x right, -z forward). Bake
 // paint and steelwork into a single indexed body. Glazing shares the contact
@@ -12,6 +11,7 @@ function builder(){
   const v=new T.Vector3(),n=new T.Vector3(),rot=new T.Euler(),rgb=new T.Color();
   const block=new T.BoxGeometry(), drum=new T.CylinderGeometry(.5,.5,1,24);
   const pipe=new T.CylinderGeometry(.5,.5,1,12);
+  let fillet,grid;
   function shape(g,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     const {position:p,normal:a}=g.attributes, offset=positions.length/3;
     rot.set(rx,ry,rz);rgb.setHex(color);
@@ -27,15 +27,34 @@ function builder(){
     else for(let i=0;i<p.count;i++)indices.push(offset+i);
   }
   function rounded(c,x,y,z,w,h,d,r){
-    const g=new RoundedBoxGeometry(w,h,d,1,r);
-    shape(g,c,x,y,z,1,1,1);g.dispose();
+    // Keep the 4 × 4 grid per face indexed. The two middle stations mark
+    // the straight span and the outer pair describe the rounded corners.
+    if(!fillet){
+      fillet=new T.BoxGeometry(1,1,1,3,3,3);
+      const {normal}=fillet.attributes;
+      grid=fillet.attributes.position.clone();
+      for(let i=0;i<grid.count;i++){
+        v.fromBufferAttribute(grid,i);
+        n.set(Math.round(2*v.x),Math.round(2*v.y),Math.round(2*v.z)).normalize();
+        normal.setXYZ(i,n.x,n.y,n.z);
+      }
+    }
+    const {position,normal}=fillet.attributes;
+    const radius=Math.min(r,w*.5,h*.5,d*.5);
+    for(let i=0;i<position.count;i++){
+      v.fromBufferAttribute(grid,i);
+      n.fromBufferAttribute(normal,i);
+      position.setXYZ(i,Math.sign(v.x)*(w*.5-radius)+n.x*radius,
+        Math.sign(v.y)*(h*.5-radius)+n.y*radius,Math.sign(v.z)*(d*.5-radius)+n.z*radius);
+    }
+    shape(fillet,c,x,y,z,1,1,1);
   }
   function finish(){
     const g=new T.BufferGeometry();
     for(const [k,data] of [['position',positions],['color',colors],['normal',normals]])
       g.setAttribute(k,new T.Float32BufferAttribute(data,3));
     g.setIndex(indices);
-    block.dispose();drum.dispose();pipe.dispose();
+    block.dispose();drum.dispose();pipe.dispose();fillet?.dispose();
     return g;
   }
   function tube(c,x,y,z,w,h,d,...angles){
@@ -66,6 +85,55 @@ function wheel(r,w) {
     }
   }
   return finish();
+}
+
+// Bake one seated ramp agent into the chassis. Hand positions follow the
+// pitched steering wheel, including the lower driving position in the tug.
+function operator({box,shape},name,x,seat,back,wy,wz){
+  const [skin,uniform,ear]={
+    tug:[0xbd805b,0x23334d,0xe15e16],
+    fuel_truck:[0x975b39,0x2b4353,0xf2ad15],
+    stairs_truck:[0xe0ac84,0x32384c,0xd74924],
+    baggage_tractor:[0xc58962,0x204742,0xff9a21],
+  }[name];
+  const vest=0xe5f23b,tape=0xf3f5e2;
+  const ball=new T.SphereGeometry(.5,8,5);
+  const sleeve=new T.CylinderGeometry(.47,.5,1,8,1,true);
+  const hip=back-.18,shoulder=seat+.446,face=shoulder+.176,head=hip-.062;
+  function arm(c,from,to,size){
+    const [a,b,k]=from,dx=to[0]-a,dy=to[1]-b,dz=to[2]-k;
+    const span=Math.hypot(dx,dy,dz);
+    shape(sleeve,c,a+dx*.5,b+dy*.5,k+dz*.5,size,span+.022,size,
+      Math.atan2(dz,dy),0,-Math.asin(dx/span));
+  }
+  shape(sleeve,vest,x,seat+.224,hip-.018,.354,.456,.225,-.094);
+  shape(ball,vest,x,shoulder-.005,hip-.04,.388,.133,.21);
+  shape(sleeve,tape,x,seat+.184,hip-.015,.359,.041,.234,-.094);
+  box(0x30363d,x,seat+.283,hip-.139,.039,.419,.017,-.094,0,.604);
+  shape(sleeve,skin,x,shoulder+.071,head,.102,.143,.097);
+  shape(ball,skin,x,face,head,.177,.222,.204);
+  shape(ball,uniform,x,face+.071,head+.002,.198,.109,.216);
+  box(uniform,x,face+.056,head-.121,.172,.016,.116);
+  box(rubber,x,face+.012,head-.085,.163,.042,.033);
+  box(skin,x,face-.012,head-.101,.034,.045,.031,-.28);
+  box(0x71463c,x,face-.052,head-.082,.049,.008,.012);
+  const band=new T.TorusGeometry(.114,.011,4,10,pi);
+  shape(band,rubber,x,face+.005,head+.012,1,1.15,1);
+  for(const s of sides){
+    const sx=x+s*.193;
+    box(tape,x+s*.085,seat+.334,hip-.119,.042,.236,.021,-.094);
+    box(uniform,x+s*.095,seat+.018,hip-.108,.16,.128,.369);
+    if(name!=='tug')box(uniform,x+s*.095,seat-.069,hip-.258,.131,.219,.122,.21);
+    box(rubber,x+s*.078,face+.012,head-.033,.013,.018,.099);
+    shape(ball,ear,x+s*.102,face-.004,head+.012,.065,.138,.106);
+    const elbow=[sx+s*.014,wy-.139,hip-.19];
+    const grip=[x+s*.142,wy+.052,wz-.058];
+    arm(uniform,[sx,shoulder-.02,hip-.046],elbow,.107);
+    arm(uniform,elbow,grip.map((p,i)=>p*.88+elbow[i]*.12),.077);
+    shape(ball,uniform,...elbow,.095,.095,.1);
+    shape(ball,skin,...grip,.089,.098,.116,.35);
+  }
+  ball.dispose();sleeve.dispose();band.dispose();
 }
 
 function model(name,[width,r,w,stations],panes){
@@ -118,6 +186,7 @@ function model(name,[width,r,w,stations],panes){
     const box=at(tools.box),tube=at(tools.tube),rounded=at(tools.rounded);
     const x=breadth*.5,y=level+h*.5,front=z-d*.5,rear=z+d*.5;
     const low=level+.109,high=level+h-.04,seatX=x>.82?x*.49:0;
+    const seatTop=level+h-.846,back=z+Math.min(.375,d*.243);
     const inset=.09*(high-low),pillar=.068;
     rounded(paint,0,level,z,breadth+.05,.23,d+.06,.06);
     rounded(paint,0,level+h,z+.006,breadth+.106,.105,d+.114,.035);
@@ -150,21 +219,23 @@ function model(name,[width,r,w,stations],panes){
       }
       box(amber,s*x*.81,level+h,front-.059,.106,.049,.02);
       if(s>0 && !seatX)continue;
-      const seat=s*seatX,back=z+d*.243;
-      box(0x202930,seat,level+.195,z+.116*d,.414,.147,.415);
-      box(0x303f4b,seat,level+.404,back,.431,.489,.124,.121);
-      box(0x596975,seat,level+.431,back-.065,.31,.372,.047,.121);
-      box(steel,seat,level+.68,back+.036,.17,.132,.025);
-      box(0x29353e,seat,level+.736,back+.04,.289,.155,.129,.121);
+      const seat=s*seatX;
+      if(seatTop>low+.045)box(0x202930,seat,(low+seatTop)/2,back-.188,.414,seatTop-low,.415);
+      box(0x303f4b,seat,seatTop+.191,back,.431,.463,.124,.121);
+      box(0x596975,seat,seatTop+.218,back-.065,.31,.372,.047,.121);
+      box(steel,seat,seatTop+.453,back+.036,.17,.157,.025);
+      box(0x29353e,seat,seatTop+.538,back+.04,.289,.155,.129,.121);
     }
     // Pitched steering column and a slim rim rather than a solid disc.
-    const wz=front+.424,wy=level+.41;
-    tube(seam,-seatX,wy-.112,wz-.101,.046,.31,.046,.737);
+    const wz=back-.651,wy=seatTop+.337;
+    const drop=wy-level-.192,reach=wz-front-.225;
+    tube(seam,-seatX,wy-drop*.5,wz-reach*.5,.046,Math.hypot(drop,reach),.046,Math.atan2(reach,drop));
     const rim=new T.TorusGeometry(.162,.016,5,16);
     shape(rim,rubber,cx-seatX,wy,wz,1,1,1,-.834);
     rim.dispose();
     box(seam,-seatX,wy,wz,.321,.035,.029,-.834);
     box(rubber,-seatX,wy,wz,.105,.082,.058,-.834);
+    operator(tools,name,cx-seatX,seatTop,back,wy,wz);
     tube(rubber,-x*.54,level+h+.08,z,.17,.061,.17);
     tube(amber,-x*.54,level+h+.171,z,.132,.129,.132);
     tube(0xffce56,-x*.54,level+h+.234,z,.108,.022,.108);
@@ -276,7 +347,17 @@ function model(name,[width,r,w,stations],panes){
       for(const z of [-1.08,-.68,.68,1.08])box(amber,s*.795,.645,z,.042,.049,.292);
       box(0x314b60,-.751,.819,s*1.041,.056,.254,.652);
     }
-    for(const s of sides)box(steel,s*.29,.46,-1.728,.07,.085,.77,0,-s*.82);
+    // The moving drawbar in ramp-equipment ends at (0,.45,-2.03).
+    // Run each brace from the crossmember towards that single pivot.
+    for(const s of sides){
+      box(steel,s*.28,.45,-1.725,.071,.085,Math.hypot(.56,.53),0,s*Math.atan2(.56,.53));
+      box(seam,s*.56,.45,-1.486,.104,.144,.112);
+    }
+    const eye=new T.TorusGeometry(.066,.026,5,12);
+    shape(eye,bright,0,.45,-2.03,1,1,1,half);
+    eye.dispose();
+    tube(seam,0,.45,-2.03,.077,.142,.077);
+    tube(gold,0,.528,-2.03,.101,.024,.101);
     box(seam,0,.706,0,1.433,.036,2.718);
     for(let i=0;i<11;i++)box(steel,0,.725,-1.2+i*.24,1.407,.009,.029);
     box(0x314b60,.741,.827,0,.069,.28,2.733);
