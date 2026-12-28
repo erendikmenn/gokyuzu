@@ -19,7 +19,7 @@ if (index >= 0) {
 }
 const result = await withWorldPage(page=>page.evaluate(async ({ field,logDepth,capture })=>{
   const T = await import('three');
-  const { worldScene,runwayViews } = await import('/tools/qa/world-scene.mjs');
+  const { worldScene,runwayViews,surveyReady } = await import('/tools/qa/world-scene.mjs');
   const { scene,renderer,camera,world,map,floor,settle,dispose } = await worldScene({
     field,width:1120,height:650,fov:39,altitude:300,logDepth,
   });
@@ -29,7 +29,8 @@ const result = await withWorldPage(page=>page.evaluate(async ({ field,logDepth,c
   const local = (x,y,z) => root.localToWorld(new T.Vector3(x,y,z));
   camera.position.copy(local(0,300,300));
   camera.lookAt(local(0,0,-180));
-  await settle(s=>s.loaded > 0 && !s.pending);
+  await settle(s=>s.loaded > 0 && surveyReady(s));
+  const loaded = floor.stats.loaded;
   const shots = {}, calls = [], length = strip.length;
   const gl = renderer.getContext(), pixel = new Uint8Array(4);
   const centre = () => {
@@ -55,7 +56,9 @@ const result = await withWorldPage(page=>page.evaluate(async ({ field,logDepth,c
     samples.push([before,centre()]);
     if (capture) shots[name] = renderer.domElement.toDataURL('image/jpeg',.95).split(',')[1];
   }
-  const output = { calls,samples,shots,loaded:floor.stats.loaded,glError:gl.getError() };
+  // The reverse view can cross into a different survey cell.
+  await settle(surveyReady);
+  const output = { calls,samples,shots,loaded,glError:gl.getError() };
   dispose();
   return output;
 },{field,logDepth,capture}),{serve:archiveRoute()});

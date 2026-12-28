@@ -31,6 +31,24 @@ try {
 assert.equal(floor.object.parent,null);
 console.log('PASS  native SF scene, five runway centre rays, visible markings and disposal');
 
+const { surveyReady } = await import('../tools/qa/world-scene.mjs');
+const offshore = { center:'20/6623/2479',dem:'1/331/123',colourSource:'s2-4',loaded:0,fallback:4 };
+const previous = globalThis.irtifaHasAsset;
+try {
+  globalThis.irtifaHasAsset = ()=>false;
+  assert.ok(surveyReady(offshore));
+  for (const state of [{pending:1},{warming:true},{dem:null},{colourSource:'overview'},{fallback:0}])
+    assert.equal(surveyReady({...offshore,...state}),false);
+  for (const dir of ['s2','v1']) {
+    globalThis.irtifaHasAsset = name=>name===dir+'/'+offshore.center+'.webp';
+    assert.equal(surveyReady(offshore),false);
+    assert.ok(surveyReady({...offshore,loaded:20,colourSource:'s2-20'}));
+  }
+} finally {
+  if (previous===undefined) delete globalThis.irtifaHasAsset;
+  else globalThis.irtifaHasAsset = previous;
+}
+console.log('PASS  only absent cells can fall back to a loaded parent');
 
 const origin = {lat:36.53,lon:29.105}, target = {lat:36.68,lon:29.12};
 const survey = await worldScene({renderer,archive:false,origin,altitude:1250});

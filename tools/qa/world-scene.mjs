@@ -51,6 +51,14 @@ export function runwayViews(length) {
   ];
 }
 
+// The small archive can omit offshore cells. A parent is acceptable only
+// for an absent centre, never when a present tile fails to decode.
+export function surveyReady(s) {
+  if (!s.center || !s.dem || s.pending || s.warming || !s.colourSource || s.colourSource==='overview') return false;
+  if (s.loaded) return true;
+  return s.fallback>0 && !['s2','v1'].some(dir=>globalThis.irtifaHasAsset(dir+'/'+s.center+'.webp'));
+}
+
 // Follow a geodesic with the host camera. The terrain stays in the
 // flight's coordinates while the survey grid follows the eye.
 export function surveyFlight({camera,map,render},start,end,altitude) {
