@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
 import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 import { airportFiles } from '../src/world-sf/airports_ground.js';
+import { createFlightState, readFlight } from '../src/avionics/core.js';
 import { groundGame, models } from './ground-game.mjs';
 import { loadProps } from './ground-vehicles.mjs';
 
@@ -87,6 +88,14 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   until('push');
   contact(g,'tow',0xf6b430,.5);
   assert.ok(!door() && f.parkingBrake && f.resets===resets);
+  g.permit('push','next');
+  until('towing',()=>g.ops.active.towSpeed>1);
+  const instruments=createFlightState();
+  readFlight(instruments,f,g.world,.03);
+  assert.ok(Math.abs(instruments.gs-g.ops.active.towSpeed*1.943844)<.001);
+  until('start');
+  readFlight(instruments,f,g.world,.03);
+  assert.ok(instruments.gs<.1 && f.parkingBrake);
   g.dispose();
   console.log('PASS',id,taxi?'taxi-in':'initial park','door interlock, real stand contact and stairs');
 }

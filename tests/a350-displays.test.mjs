@@ -35,6 +35,15 @@ function exercise(create) {
   assert.ok(draw('chart').includes('GS 0 KT'));
   assert.equal(deviation(state, runway), null);
 
+  // The service tug drives the wheels while the flight velocity remains zero.
+  const tow = { spec, onGround: true, velocity: { x: 0, y: 0, z: 0 }, visual: { wheelSpeed: -1.5 } };
+  readFlight(state, tow, world, .03);
+  assert.ok(draw('chart').includes('GS 3 KT'));
+  assert.equal(state.ias, 0);
+  tow.onGround = false;
+  readFlight(state, tow, world, .03);
+  assert.equal(state.gs, 0, 'ignore a spinning wheel in flight');
+
   f.reset(final, world);
   f.command('autopilot');
   f.step(.03, { throttle: .5, pitch: 0, yaw: 0, roll: 0, brake: 0 }, world);

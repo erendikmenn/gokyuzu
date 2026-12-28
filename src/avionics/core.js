@@ -109,7 +109,10 @@ export function readFlight(S, f, world, dt) {
   const tasMs = num(f.airspeed, num(f.ias, Math.hypot(S.vx, S.vy, S.vz)));
   S.tas = tasMs * KT;
   S.ias = num(f.ias, tasMs) * KT;
-  S.gs = Math.hypot(S.vx, S.vz) * KT;
+  // During pushback the tug moves the jet, with negative wheel travel
+  // and no flight velocity. Only the cockpit GS indication uses its speed.
+  const wheel = f.onGround && f.spec?.category === 'airliner' ? num(f.visual?.wheelSpeed) : 0;
+  S.gs = (wheel < 0 ? -wheel : Math.hypot(S.vx, S.vz)) * KT;
   S.mach = num(f.mach, tasMs / 340.3);
   S.alt = num(f.altitude, S.y) * FT;
   S.agl = Math.max(0, num(f.agl, num(f.altitude, S.y)) * FT);
