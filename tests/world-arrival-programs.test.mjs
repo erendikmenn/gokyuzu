@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Mesh, InstancedMesh, BoxGeometry, MeshBasicMaterial } from 'three';
-import { arrivalField, linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
+import { arrivalField, arrivalUpload, linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
 
 function arrival(options={}) {
   const calls=[],ctx={renderer:{isWebGLRenderer:true},playable:true,
@@ -111,4 +111,45 @@ test('A stalled driver releases the runway and finishes only the partial texture
   late();
   await flush();
   assert.equal(issued,1);
+});
+
+test('City uploads link all shared-material variants only on their 1px target, then release it before yielding',async()=>{
+  const ctx={playable:true},target={},previous={},shared={},meshA={},meshB={};
+  const scene={overrideMaterial:shared};
+  const list=[{material:meshA},{material:meshB},{material:meshB}];
+  let current=previous,pass=0,last;
+  const seen=[];
+  const variants=['plain','batch'].map(name=>({program:{},isReady:()=>true,getUniforms(){
+    assert.equal(current,previous);
+    seen.push(name);
+  }}));
+  ctx.renderer={isWebGLRenderer:true,extensions:{has:()=>true},getContext:()=>({isContextLost:()=>false}),
+    getRenderTarget:()=>current,setRenderTarget:t=>{current=t;},
+    properties:{get:m=>{assert.equal(m,shared);return {currentProgram:last};}},
+    compile(mesh,camera,g){
+      assert.equal(current,target);
+      assert.equal(g,scene);
+      assert.equal(mesh.material,shared);
+      last=variants[Math.min(pass++,1)];
+    }};
+  const load=arrivalUpload(ctx,()=>true);
+  const linked=load({target,scene},list);
+  assert.equal(current,previous);
+  assert.deepEqual(list.map(m=>m.material),[meshA,meshB,meshB]);
+  await linked;
+  assert.deepEqual(seen,['plain','batch']);
+  seen.length=0;
+  const cancelled=load({target,scene},list);
+  ctx.closed=true;
+  await cancelled;
+  assert.deepEqual(seen,[]);
+  assert.equal(current,previous);
+  ctx.closed=false;
+  ctx.renderer.compile=()=>{throw Error('driver');};
+  await load({target,scene},list);
+  assert.equal(current,previous);
+  assert.equal(list[0].material,meshA);
+  assert.equal(arrivalUpload({...ctx,playable:false},()=>true),null);
+  ctx.renderer.extensions.has=()=>false;
+  assert.equal(arrivalUpload(ctx,()=>true),null);
 });

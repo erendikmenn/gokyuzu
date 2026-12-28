@@ -60,3 +60,42 @@ export function arrivalField(ctx,wanted) {
     }
   };
 }
+
+// City vertex buffers are uploaded on a separate 1 px linear target. Their
+// unlit material uses different programs from the actual city, even with
+// the same geometry. Querying the first still-linking one from warmDraw
+// blocks a whole simulation frame. Use the same tiny meshes and target,
+// and collect *all* variants that share that one material.
+export function arrivalUpload(ctx,wanted) {
+  const r=ctx.renderer;
+  if(!ctx.playable||!r?.isWebGLRenderer||!r.extensions?.has('KHR_parallel_shader_compile'))return null;
+  return async ({scene,camera,target},meshes)=>{
+    if(ctx.closed||!wanted())return;
+    const previous=r.getRenderTarget(),programs=new Set();
+    try {
+      r.setRenderTarget(target);
+      for(const mesh of meshes) {
+        const material=mesh.material;
+        try {
+          mesh.material=scene.overrideMaterial;
+          r.compile(mesh,camera,scene);
+          const p=r.properties.get(mesh.material).currentProgram;
+          if(p)programs.add(p);
+        } finally { mesh.material=material; }
+      }
+    } catch { return; } finally { r.setRenderTarget(previous); }
+    const deadline=performance.now()+450;
+    // No render target, object or light state is held across an await.
+    while(programs.size&&performance.now()<deadline) {
+      await new Promise(resolve=>setTimeout(resolve,16));
+      if(ctx.closed||!wanted()||r.getContext().isContextLost())return;
+      for(const program of programs) {
+        if(!program.program) {programs.delete(program);continue;}
+        if(!program.isReady())continue;
+        program.getUniforms();
+        programs.delete(program);
+        break;
+      }
+    }
+  };
+}

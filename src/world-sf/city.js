@@ -482,6 +482,20 @@ export async function createCity(ctx, options = {}) {
       for (const o of list) warm.scene.remove(o);
     }
   }
+  function uploadMeshes() {
+    const made = [];
+    for (const names of [['position', 'normal'], ['position'], ['position', 'normal']]) {
+      const g = new THREE.BufferGeometry();
+      for (const n of names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
+      made.push(new THREE.Mesh(g, material));
+      if (farBatch || createShadowBatchOk()) { const b = new THREE.BatchedMesh(1, 3, 3, material); b.addInstance(b.addGeometry(g)); made.push(b); }
+    }
+    return made;
+  }
+  // Only a region that arrives during a World flight missed the loading
+  // screen. Start its upload programs alongside the first tile downloads.
+  const arrivalMeshes = opt.warmUpload && ctx.regionFrame?.primeUpload ? uploadMeshes() : null;
+  const uploadReady = arrivalMeshes && ctx.regionFrame.primeUpload(warm, arrivalMeshes).catch(() => {});
   // the city shaders for the screen, compiled in the background before the first tile shows (not in the frame that
   // first draws a near / far tile)
   if (ctx.precompile) {
@@ -854,6 +868,7 @@ export async function createCity(ctx, options = {}) {
     };
     const t0 = performance.now();
     const obst = obstacles.preload(focus.x, focus.z, 1200);
+    if (uploadReady) { pump(); await uploadReady; }
     while (need() > 0 && performance.now() - t0 < 45000) {
       pump();
       processJobs(25, 64);
@@ -866,13 +881,7 @@ export async function createCity(ctx, options = {}) {
     // at 4K). three makes one for meshes with normals (tiles, the far batch) and one without (the shadow batch's parts), but asks for
     // the right one only when a batch follows a mesh or the reverse: the first kind twice, or it may keep what a part has left behind
     if (ctx.renderer && opt.warmUpload) {
-      const made = [];
-      for (const names of [['position', 'normal'], ['position'], ['position', 'normal']]) {
-        const g = new THREE.BufferGeometry();
-        for (const n of names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
-        made.push(new THREE.Mesh(g, material));
-        if (farBatch || createShadowBatchOk()) { const b = new THREE.BatchedMesh(1, 3, 3, material); b.addInstance(b.addGeometry(g)); made.push(b); }
-      }
+      const made = arrivalMeshes || uploadMeshes();
       try { warmDraw(...made); } catch { /* at the first tile */ }
       for (const m of made) { if (m.isBatchedMesh) m.dispose(); else m.geometry.dispose(); }
     }

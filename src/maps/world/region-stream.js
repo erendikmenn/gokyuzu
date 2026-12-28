@@ -1,6 +1,6 @@
 import { nativeCities as cities } from './native-areas.js';
 import * as T from 'three';
-import { arrivalField, linkArrivalTerrain } from './arrival-programs.js';
+import { arrivalField, arrivalUpload, linkArrivalTerrain } from './arrival-programs.js';
 import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
@@ -162,6 +162,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
   const terrain=local.terrain=await factories.terrain(local);
   linkArrivalTerrain(terrain,local,wanted);
   local.regionFrame.primeField=arrivalField(local,wanted);
+  local.regionFrame.primeUpload=arrivalUpload(local,wanted);
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local,
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
