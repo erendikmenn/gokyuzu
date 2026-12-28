@@ -20,9 +20,11 @@ if (index >= 0) {
 const result = await withWorldPage(page=>page.evaluate(async ({ field,logDepth,capture })=>{
   const T = await import('three');
   const { worldScene,runwayViews,surveyReady } = await import('/tools/qa/world-scene.mjs');
-  const { scene,renderer,camera,world,map,floor,settle,dispose } = await worldScene({
+  const { runwayFrames } = await import('/tests/world-deck-scene.mjs');
+  const game = await worldScene({
     field,width:1120,height:650,fov:39,altitude:300,logDepth,
   });
+  const { scene,renderer,camera,world,map,floor,settle,dispose } = game;
   const [airport] = map.runways.airports, [strip] = airport.runways;
   const root = scene.getObjectByName(airport.icao+' '+strip.id);
   if (!root?.getObjectByName('runway-markings')) throw Error('Missing game runway '+strip.id);
@@ -58,7 +60,8 @@ const result = await withWorldPage(page=>page.evaluate(async ({ field,logDepth,c
   }
   // The reverse view can cross into a different survey cell.
   await settle(surveyReady);
-  const output = { calls,samples,shots,loaded,glError:gl.getError() };
+  const frames = await runwayFrames(game);
+  const output = { calls,samples,shots,loaded,frames,glError:gl.getError() };
   dispose();
   return output;
 },{field,logDepth,capture}),{serve:archiveRoute()});
@@ -66,6 +69,12 @@ assert.equal(result.glError,0);
 assert.deepEqual(result.calls,[3,3,3,3,3]);
 assert.ok(result.samples.every(([a,b])=>a.some((value,i)=>value!==b[i])));
 assert.ok(result.loaded>0);
+const {spawn,calls,times} = result.frames;
+assert.equal(calls.length,30);
+times.sort((a,b)=>a-b);
+console.log(spawn,'30 frames, draws min/mean/max',Math.min(...calls),
+  (calls.reduce((a,b)=>a+b)/calls.length).toFixed(1),Math.max(...calls),'ms p50/p95',times[15],times[28]);
+assert.ok(Math.min(...calls)>3 && Math.max(...calls)<280 && Math.min(...calls)<180);
 if (capture) {
   await mkdir('.cache/tek51/airfield',{recursive:true});
   for (const [key,bytes] of Object.entries(result.shots))

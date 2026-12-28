@@ -91,6 +91,10 @@ const result = await withWorldPage(page=>page.evaluate(async ()=>{
       }
       await settle(surveyReady);
       sites[id] = {...game.snapshot(),approach,hits,markings:!!root.getObjectByName('runway-markings')};
+      if (id==='LTFM') {
+        const {runwayFrames} = await import('/tests/world-deck-scene.mjs');
+        sites[id].frames = await runwayFrames(game);
+      }
     } finally { game.dispose(); }
   }
 
@@ -131,4 +135,7 @@ for (const id of ['YSSY','LTFM','KSFO']) {
 }
 assert.notEqual(result.cruise.start,result.cruise.center);
 assert.ok(result.cruise.crossings>0);
+assert.equal(result.LTFM.frames.times.length,30);
+assert.deepEqual(result.LTFM.frames.calls,[]);
+console.log('PASS ',result.LTFM.frames.spawn,'30 A320 chase frames with all wheels down and brakes held');
 console.log('PASS ',ranges,'ranges,',workers,'worker requests, 15 runway rays,',result.cruise.crossings,'cruise crossings');
