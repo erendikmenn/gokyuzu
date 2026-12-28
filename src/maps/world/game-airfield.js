@@ -267,7 +267,7 @@ const surfaceShader = `
 // Fill only the reserved service box and the existing lead-in. Airport
 // polygons sometimes stop short of the bag train or of the taxi centre.
 // Keep this visual patch out of the ground planner's indexed pavement.
-function standApron(parent,field,paths,resident,night) {
+function standApron(parent,field,paths,stand,night) {
   const {gate,x,z} = field;
   if (!gate?.mapped) return;
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
@@ -293,9 +293,30 @@ function standApron(parent,field,paths,resident,night) {
   // The game's pushback reservation ends 94 m behind the centre. Never
   // project a line across an unmapped gap beyond that limit.
   const link = crossing>65 && Number.isFinite(crossing);
-  if (!resident && !link) return;
+  if (!stand && !link) return;
   const pad = batch();
-  if (resident) pad.polygon([[at(-39,-39),at(-39,39),at(39,39),at(39,-39)]],-.086);
+  if (stand) {
+    pad.polygon([[at(-39,-39),at(-39,39),at(39,39),at(39,-39)]],-.086);
+    // A surveyed apron can stop under the bridge (CDG A38) or short
+    // of the two sign posts. Follow only the actual installed feet,
+    // leaving the rest of the terminal frontage and tow graph alone.
+    const part=new THREE.Box3(), matrix=new THREE.Matrix4();
+    for (const name of ['gate-sign-support','gate-fixed-bridge']) {
+      const mesh=stand.getObjectByName(name);
+      if (!mesh?.isInstancedMesh || mesh.parent!==stand) continue;
+      mesh.updateMatrix();
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const feet=new THREE.Box3();
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        part.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.premultiply(mesh.matrix));
+        if (part.min.y<.02 && part.min.z<-39) feet.union(part);
+      }
+      if (feet.isEmpty()) continue;
+      const front=feet.min.z-.6, left=feet.min.x-.6, right=feet.max.x+.6;
+      pad.polygon([[at(front,left),at(front,right),at(-39,right),at(-39,left)]],-.086);
+    }
+  }
   if (link) {
     const end=Math.min(94,crossing);
     pad.polygon([[at(65,-13),at(65,13),at(end,13),at(end,-13)]],-.086);
@@ -405,7 +426,7 @@ function mappedSurfaces(plan, utm, field, night) {
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night);
     root.add(pavement);
-    standApron(pavement,field,taxiPaths,resident,night);
+    if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
       const space = taxiSpace(lanes,pads.concat(walls.map(w=>w.rings)),field);
       pavement.add(taxiMarkings(lanes,space,night));
@@ -763,6 +784,10 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (hall && !mapped.blockedContact) bridge?.connect([hall]);
+  if (mapped && gate?.mapped) {
+    const stand=strips[0].getObjectByName('world-gate-'+icao);
+    standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
+  }
   const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,

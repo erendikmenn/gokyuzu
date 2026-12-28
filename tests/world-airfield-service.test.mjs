@@ -1,7 +1,7 @@
 // Sample the actual fleet service paths, stand and tow geometry. No changes
 // to the stop allocator, vehicle control, pavement query or ATC in this layer.
 import assert from 'node:assert/strict';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Group, Matrix4, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
@@ -34,6 +34,19 @@ for (const id of ['EGLL','LFPG','KJFK','SBGR','RJTT','OMDB','LFPO','YSSY']) {
     ray.ray.origin.set(x,site.elevation+115,z);
     return ray.intersectObjects(objects,false).some(hit=>
       (hit.object.geometry.attributes.detail?.getZ(hit.face.a)??0)<3.5);
+  }
+  for (const name of ['gate-sign-support','gate-fixed-bridge']) {
+    const mesh=object.getObjectByName(name);
+    if (!mesh) continue;
+    const matrix=new Matrix4();
+    for (let j=0;j<mesh.count;j++) {
+      mesh.getMatrixAt(j,matrix);
+      matrix.premultiply(mesh.matrixWorld);
+      for (const x of [-.49,.49]) for (const z of [-.49,.49]) {
+        const foot=new Vector3(x,-.5,z).applyMatrix4(matrix);
+        if (foot.y<=site.elevation+.01) assert.ok(over(foot,ground),id+' unsupported '+name+' '+j);
+      }
+    }
   }
   const path = site.taxiPaths();
   for (const spec of [a350,a320,b737]) {
