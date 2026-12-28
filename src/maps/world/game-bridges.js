@@ -10,12 +10,14 @@ function latitude(y) {
   return Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI;
 }
 
-function buffer(slots,limits) {
+function buffer(slots,limits,stats) {
   const g=new T.BufferGeometry(),n=slots*limits.vertices;
   const dynamic=(array,size,normalized=false)=>new T.BufferAttribute(array,size,normalized).setUsage(T.DynamicDrawUsage);
   g.setAttribute('position',dynamic(new Float32Array(n*3),3));
   g.setAttribute('color',dynamic(new Uint8Array(n*3),3,true));
   g.setIndex(dynamic(new Uint32Array(3*limits.triangles),1));
+  stats.bridgeBufferBytes=g.index.array.byteLength+g.attributes.position.array.byteLength+
+    g.attributes.color.array.byteLength;
   g.setDrawRange(0,0);
   // Per-span culling below. Do not let Three scan every unused slot to
   // find a sort centre on the first draw.
@@ -78,6 +80,16 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   const revision=terrainRevision(u);
   let epoch=revision(),check=.2,cursor=0;
   let mesh,clock=0,dirty=false,closed=false,replaced=null;
+  stats.bridgePlanBytes=stats.bridgeBufferBytes=0;
+
+  function forget(i) {
+    const e=slots[i];
+    if(!e)return;
+    if(e===replaced)replaced=null;
+    stats.bridgePlanBytes-=e.bytes;
+    slots[i]=null;
+    dirty=true;
+  }
 
   function project(e) {
     const {x,y,plan,base}=e,lat=latitude(y+.5),lon=(x+.5)*360/16384-180;
@@ -187,15 +199,15 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     limits=next;
     if(!mesh)return;
     const old=mesh.geometry;
-    mesh.geometry=buffer(slots.length,limits);
+    mesh.geometry=buffer(slots.length,limits,stats);
     old.dispose();
     for(let i=0;i<slots.length;i++) {
       const e=slots[i];
       if(!e)continue;
       // coverLayer requests smaller replacement plans after a downgrade.
       if(e.plan.position.length>limits.vertices*3) {
-        if(e===replaced)replaced=null;
-        slots[i]=null;continue;
+        forget(i);
+        continue;
       }
       e.base=i*limits.vertices*3;
       project(e);
@@ -207,8 +219,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   function install(t,plan) {
     if(closed||!Number.isInteger(t.slot)||t.slot<0||t.slot>=slots.length)return;
     quality();
-    if(slots[t.slot]===replaced)replaced=null;
-    slots[t.slot]=null;
+    forget(t.slot);
     dirty=true;
     if(!plan?.spans?.length||plan.position.length>3*limits.vertices) {
       joinSeams(slots,mesh,fit);
@@ -216,7 +227,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     }
     if(!mesh) {
       const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-      mesh=new T.Mesh(buffer(slots.length,limits),material);
+      mesh=new T.Mesh(buffer(slots.length,limits,stats),material);
       mesh.name='world-bridges';
       mesh.frustumCulled=false;
       mesh.visible=false;
@@ -225,7 +236,10 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       mesh.updateMatrix();
       group.add(mesh);
     }
-    const e=slots[t.slot]={x:t.x,y:t.y,plan,base:t.slot*limits.vertices*3,
+    let bytes=0;
+    for(const key in plan)bytes+=plan[key].byteLength;
+    stats.bridgePlanBytes+=bytes;
+    const e=slots[t.slot]={x:t.x,y:t.y,plan,bytes,base:t.slot*limits.vertices*3,
       anchors:new Float64Array(plan.stations.length),...ranges[t.slot],
       wanted:new Uint8Array(plan.spans.length/SPAN)};
     project(e);
@@ -283,7 +297,11 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     if(!mesh)return;
     quality();
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
-    const active=group.visible && agl<4750 && (u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5;
+    const active=group.visible && agl<4750 && Math.abs(point.lat??0)<84.95 &&
+      (u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5;
+    const anchor=u.uCoverAnchor?.value,lead=u.uCoverLead?.value,radius=(side-1)*.5;
+    const cx=anchor?anchor.x+Math.floor(anchor.z+(lead?.x||0)):0;
+    const cy=anchor?Math.max(radius,Math.min(16383-radius,anchor.y+Math.floor(anchor.w+(lead?.y||0)))):0;
     if(active&&Math.hypot(mesh.position.x-point.x,mesh.position.z-point.z)>12000)reproject(point);
     const cull=active&&camera?.isPerspectiveCamera;
     if(cull) {
@@ -293,14 +311,22 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       frustum.setFromProjectionMatrix(view);
     }
     if(active && clock>=check) { epoch=revision();check=clock+.18; }
-    let budget=144;
+    let budget=144,evicted=false;
     for(let step=0;step<slots.length;step++) {
       const i=(cursor+step)%slots.length;
       const e=slots[i];
       if(!e)continue;
       const cell=u.uCoverSlots?.value[i];
-      const shown=active && (!cell || cell.x===e.x && cell.y===e.y) &&
-        Math.hypot(point.x-e.x0,point.z-e.z0)<limits.range+2000;
+      if(cell && (cell.x!==e.x || cell.y!==e.y)) {
+        forget(i);
+        evicted=true;
+        continue;
+      }
+      // A previous cell can remain resident until its replacement arrives.
+      // At high latitude several old rows still pass a metric range test.
+      const dx=Math.abs(e.x-cx);
+      const inside=!anchor||Math.min(dx,16384-dx)<=radius&&Math.abs(e.y-cy)<=radius;
+      const shown=active && inside && Math.hypot(point.x-e.x0,point.z-e.z0)<limits.range+2000;
       if(shown && budget>0 && (e.refresh||e.epoch!==epoch))budget=settle(e,budget);
       const spans=e.plan.spans,axes=e.axes;
       for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
@@ -321,6 +347,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         if(lod!==e.wanted[k]) { e.wanted[k]=lod;dirty=true; }
       }
     }
+    if(evicted)joinSeams(slots,mesh,fit);
     cursor=(cursor+1)%slots.length;
     if(dirty)draw();
   }
@@ -338,6 +365,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     closed=true;
     replaced=null;
     slots.fill(null);
+    stats.bridgePlanBytes=stats.bridgeBufferBytes=0;
     if(!mesh)return;
     mesh.removeFromParent();
     mesh.geometry.dispose();mesh.material.dispose();

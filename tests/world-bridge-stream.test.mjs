@@ -142,3 +142,48 @@ dem.z=.2;steady.update(point(),.7);
 assert.ok(samples>initial);
 steady.dispose();
 console.log('PASS no repeated terrain queries against stable relief');
+
+const polar={...tile,y:2450,slot:3};
+const location=at(polar.x+.4,polar.y+.5);
+const polarPoint={...location,x:0,z:0,altitudeM:120},source=freeGrid(location);
+const windowGroup=new T.Group(),windowStats={};
+const anchor=new T.Vector4(polar.x,polar.y,.4,.5),lead=new T.Vector2();
+const owner=new T.Vector3(polar.x+3,polar.y,1);
+const cover={uCoverAnchor:{value:anchor},uCoverLead:{value:lead},uCoverSide:{value:5},
+  uCoverSlots:{value:Array.from({length:25},(_,i)=>i===3?owner:new T.Vector3(-1,-1,0))}};
+const resident=gameBridges(windowGroup,source,()=>10,windowStats,cover,ctx);
+const cold=bridgeGeometry(bytes,polar);
+resident.install({...polar,x:owner.x},cold);
+resident.update(polarPoint,.1);
+assert.equal(windowStats.bridgeTriangles,0,'a nearby old owner outside the z14 plan must not show at high latitude');
+lead.x=.94;
+resident.update(polarPoint,.1);
+assert.equal(windowStats.bridgeTiles,1,'the actual ahead-biased row is included');
+resident.update({...polarPoint,lat:84.96},.1);
+assert.equal(windowStats.bridgeTriangles,0,'follow the cover polar fallback');
+resident.update(polarPoint,.1);
+assert.equal(windowStats.bridgeTiles,1);
+const transferred=Object.values(cold).reduce((n,v)=>n+v.byteLength,0);
+assert.equal(windowStats.bridgePlanBytes,transferred);
+const storage=windowStats.bridgeBufferBytes;
+assert.ok(storage>transferred && storage<6*1024*1024);
+owner.set(-1,-1,0);
+resident.update(polarPoint,.1);
+assert.equal(windowStats.bridgeTriangles,0);
+assert.equal(windowStats.bridgePlanBytes,0,'a reset releases the old day/night plan');
+assert.equal(windowStats.bridgeBufferBytes,storage,'retain and reuse the single mesh');
+resident.dispose();
+assert.equal(windowStats.bridgeBufferBytes,0);
+console.log('PASS exact polar cover window, lead row and invalidated owner');
+
+const wrapStats={},wrapScene=new T.Group();
+const wrapOrigin=at(16383.8,tile.y+.5);
+const dateLine=gameBridges(wrapScene,freeGrid(wrapOrigin),()=>10,wrapStats,{
+  uCoverAnchor:{value:new T.Vector4(16383,tile.y,.8,.5)},uCoverLead:{value:new T.Vector2(.94,0)},
+  uCoverSide:{value:5},
+},ctx);
+dateLine.install({...tile,x:0},plan);
+dateLine.update({...wrapOrigin,x:0,z:0,altitudeM:75},.1);
+assert.equal(wrapStats.bridgeSpans,1,'the biased cover row crosses longitude 180');
+dateLine.dispose();
+console.log('PASS date-line wrapping of the geographic cover window');
