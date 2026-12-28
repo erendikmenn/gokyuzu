@@ -386,8 +386,8 @@ export function releaseArrayBuffer(buf) {
 
 /** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
  *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
-export async function loadDeflated(url) {
-  const raw = await assetData(url, 'arrayBuffer');
+export async function loadDeflated(url, init) {
+  const raw = await assetData(url, 'arrayBuffer', init);
   if (typeof DecompressionStream === 'undefined') {
     const { unzlibSync } = await loadCode(() => import('three/addons/libs/fflate.module.js'));
     const u = unzlibSync(new Uint8Array(raw));

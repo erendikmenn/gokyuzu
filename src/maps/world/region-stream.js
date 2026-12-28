@@ -65,13 +65,37 @@ function releasePack(pack){
   pack.local.releaseModels(resources);
   for(const x of resources)x.dispose?.();
 }
-async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
-  const {region,runways,grid}=await ctx.map.regions.read(id);
+// Start the directory, manifests and first terrain reads together. The
+// directory is shared with navigation: cancelling the approaching region
+// releases its private requests only, even when that directory is late.
+function regionStart(ctx,def,id,factories) {
+  const controller=new AbortController(),{signal}=controller;
+  let claimed=false;
+  const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}));
+  const sources=Promise.all([
+    ()=>ctx.map.regions.read(id),()=>def.load?.(),
+    ()=>ctx.loader.loadJSON(def.assets+'packs.json',{signal}),
+    ()=>ctx.loader.loadJSON(def.data+'landmarks.json',{signal}),
+    ()=>ctx.playable ? factories.terrainInputs?.(def.assets,signal) : undefined,
+  ].map(async read=>read()));
+  return {
+    async read(){
+      const result=await Promise.race([sources,cancelled]);
+      if(signal.aborted)return null;
+      claimed=true;
+      return result;
+    },
+    // Once handed to the scene, the regular releasePack path owns it.
+    cancel(){if(!claimed)controller.abort();},
+    close(){controller.abort();},
+    signal,
+  };
+}
+async function assemble(ctx,registry,id,point,factories,fields,pages,wanted,start) {
+  const sources=await start.read();
+  if(!sources)return null;
+  const [{region,runways,grid},mod,packs,landmarks,terrainInputs]=sources;
   const def=registry[id];
-  const [mod,packs,landmarks]=await Promise.all([
-    def.load?.(),ctx.loader.loadJSON(def.assets+'packs.json'),
-    ctx.loader.loadJSON(def.data+'landmarks.json'),
-  ]);
   const map={...def,...mod?.MAP,module:mod,region};
   const utm=ctx.map.utm;
   const focus=grid.position(point);
@@ -157,7 +181,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
       for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;gate.regionalPaint=null;gate.openTaxi=null;}
       arrivals.clear();grounds.clear();
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
-    assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
+    assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,terrainInputs,
     nativeDetail:id==='tr' && pages ? regionalSurface(grid,pages) : null,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
     regionFrame:{matrix:view,visible:()=>root.visible&&!local.closed},
@@ -165,6 +189,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
     get playable(){return ctx.playable;},get early(){return ctx.early;}};
   if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
   const terrain=local.terrain=await factories.terrain(local);
+  local.terrainInputs=null;
   linkArrivalTerrain(terrain,local,wanted);
   if(ctx.playable&&id==='sf') {
     local.regionFrame.approachOrder=order=>arrivalOrder(order,ctx.runways?.airports);
@@ -287,7 +312,7 @@ function frame(pack,utm,position,camera){
 
 export function streamRegions(ctx,base,registry,factories){
   const {map,focus}=ctx,utm=map.utm,stats=base.stats;
-  let pack=null,pending=null,desired=null,active=null,stopped=false;
+  let pack=null,pending=null,desired=null,active=null,stopped=false,opening=null;
   const retryAt=new Map();
   let districts=null;
   const fields=map.fields.filter(f=>f.regional==='tr').map(f=>({...f,radius:30000}));
@@ -360,14 +385,18 @@ export function streamRegions(ctx,base,registry,factories){
         loadBayMap('ist-map');
       else if(registry[id]?.includesIstanbul)loadBayMap('tr-map');
     }
-    pending=assemble(ctx,registry,id,point,factories,base.fields,base.surveyPages,()=>!stopped&&desired===id).then(result=>{
+    const start=opening=regionStart(ctx,registry[id],id,factories);
+    pending=assemble(ctx,registry,id,point,factories,base.fields,base.surveyPages,()=>!stopped&&desired===id,start).then(result=>{
+      if(!result)return;
       if(stopped||desired!==id){releasePack(result);return;}
       pack=result;
       pack.root.visible=false;
       base.object.add(pack.root);
       retryAt.delete(id);
       stats.regionError=null;
-    }).finally(()=>{pending=null;stats.regionLoading=null;});
+    }).catch(error=>{
+      if(!start.signal.aborted)throw error;
+    }).finally(()=>{start.close();opening=null;pending=null;stats.regionLoading=null;});
     return pending;
   }
   function toggle(next){
@@ -451,6 +480,7 @@ export function streamRegions(ctx,base,registry,factories){
     const point=geo(position);
     const match=select(point,position,dt);
     desired=match?.id||null;
+    if(ctx.playable && opening && stats.regionLoading!==desired)opening.cancel();
     // An Istanbul preload can interrupt a Turkish district while it is
     // still on screen. Finish the outgoing fade before recycling that pack.
     const outgoing=blend && pack?.id==='tr' && desired==='ist' && progress>0;
@@ -602,6 +632,6 @@ export function streamRegions(ctx,base,registry,factories){
       if(!near(x,z))return original.isWater(x,z);
       const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
     },
-    dispose(){stopped=true;approach.close();skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
+    dispose(){stopped=true;opening?.cancel();approach.close();skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
   });
 }

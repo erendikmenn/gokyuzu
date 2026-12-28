@@ -61,7 +61,7 @@ async function loadTexture(url, picture = assetImage) {
 }
 
 /** Compact index (tools/geo/terrain_pinpack.py, tools/geo/tr/treeindex.py) -> the tree (terrain-tree.js). */
-const loadIndexBin = async (BASE) => parseTree(await loadDeflated(BASE + 'index.bin'));
+const loadIndexBin = async (BASE, inputs) => parseTree(await (inputs ? inputs.index() : loadDeflated(BASE + 'index.bin')));
 async function loadIndexJson(BASE) { const { nodes, ...header } = await assetData(BASE + 'index.json', 'json'); return treeFromRecords(header, nodes); }
 
 function flatPlaceholder({ region }) {
@@ -113,7 +113,7 @@ export async function createTerrain(ctx) {
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
   let tree;
   try {
-    tree = await loadIndexBin(BASE).catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(BASE); });
+    tree = await loadIndexBin(BASE, ctx.terrainInputs).catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(BASE); });
   } catch (e) {
     if (isNetworkError(e)) throw e;   // connection lost: the game shows its connection error screen (not a flat world)
     if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await loadCode(() => import('./terrain-placeholder.js'))).seaPlaceholder(ctx); }
@@ -252,7 +252,7 @@ export async function createTerrain(ctx) {
     .catch((e) => { if (isNetworkError(e)) throw e; console.warn('[terrain] water_depth', e); return null; });
   waterP.catch(() => {});
   let waveTex;
-  try { waveTex = setupWaves(await loadTexture(BASE + 'waves_lo.png')); } catch (e) {
+  try { waveTex = setupWaves(await loadTexture(BASE + 'waves_lo.png', ctx.terrainInputs?.waves)); } catch (e) {
     if (isNetworkError(e)) throw e;
     waveTex = setupWaves(await style('waves.png'));   // data built before waves_lo.png existed
   }

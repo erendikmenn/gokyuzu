@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createEnvironment } from './environment.js';
 import { createTerrain } from './terrain.js';
+import { terrainInputs } from './terrain-inputs.js';
 import { createCity } from './city.js';
 import { prepareTreeMaterial } from './city_trees.js';
 import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
@@ -158,7 +159,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       loadCode(() => import('../maps/index.js')),
     ]);
     terrain = streamRegions(ctx, terrain, MAPS, {
-      terrain: createTerrain, shipTraffic, layers: [createAirports, c => {
+      terrain: createTerrain, terrainInputs, shipTraffic, layers: [createAirports, c => {
         const large = ['desktop', 'integrated'].includes(c.quality?.deviceClass);
         return createCity(c, large && !c.slowLine ? { readyRadius: 1650, maxLoads: 6 } : {});
       }, createLandmarks],
