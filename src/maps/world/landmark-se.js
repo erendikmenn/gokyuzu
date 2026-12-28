@@ -11,8 +11,8 @@ const crossing=-1.6;
 function cross(m,x,y,z,h) {
   const width=h*.24, tone=m.night?glow(0xe0bb6e):bronze;
   m.tower(x,y,z,.19,h,.1,tone,5);
+  m.beam([x-width,y+h*.62,z],[x+width,y+h*.62,z],.16,tone);
   if(m.detail) {
-    m.beam([x-width,y+h*.62,z],[x+width,y+h*.62,z],.16,tone);
     m.tower(x,y+.16,z,.37,.62,.2,tone,6);
   }
 }
@@ -28,7 +28,11 @@ function bellTower(m,x) {
     const angle=i*tau/4, nx=Math.sin(angle), nz=Math.cos(angle);
     const p=wall(x+6*nx,z+6*nz,nx,nz);
     if(!detail) {
-      panel(m,p,0,18,3.7,10,.07,pane);
+      for(const [y,w,h] of [[5.45,3.13,9.05],[17,4.4,12.82]])
+        lancet(m,p,0,y,w,h,pane,undefined,0,1);
+      panel(m,p,0,17,.3,9.58,.14,granite);
+      const [u,,v]=p(5.17,0,-.83);
+      tower(u,31.8,v,1.39,9.55,.09,line,4);
       continue;
     }
     lancet(m,p,0,5.45,3.13,9.05,pane,pale,.34,3);
@@ -70,7 +74,10 @@ function bellTower(m,x) {
     const peak=p(0,64.3),a=p(-2.197,58.83),b=p(2.197,58.83);
     face(granite,a,b,peak);
     if(!detail) {
-      panel(m,p,0,39,2.84,17.6,.09,pane);
+      lancet(m,p,0,38.6,3.05,18.84,pane,undefined,0,1);
+      panel(m,p,0,38.7,.22,17,.19,window);
+      face(line,p(-.84,59.45,.13),p(0,58.62,.13),p(.84,59.45,.13),p(0,60.28,.13));
+      face(rib,foot[i],p(-1.78,58.81,-.5),shoulder[i]);
       continue;
     }
     lancet(m,p,0,38.6,3.05,18.84,slate,pale,.33,3);
@@ -89,31 +96,50 @@ function bellTower(m,x) {
   }
 }
 
-function front(m) {
-  const {box,face,detail,night,beam}=m,p=wall(0,49.35);
-  box(0,-12,44.6,18.2,43.75,9.5,granite);
-  gable(m,p,18.2,17.1,31.75,11.5,copper,granite);
+function portal(m,p) {
+  const {box,face,detail,night,beam}=m;
   const door=night?glow(0xd58639):0x261e20;
   lancet(m,p,0,1.65,11.42,13.36,line,pale,.64,4);
-  rose(m,p,24.7,4.42,pale,detail?24:12);
-  for(const s of sides)bellTower(m,s*14.95);
-  if(!detail)return;
-  for(let i=0;i<8;i++)box(0,-7,52-i*.367,14.3,7.26+i*.21,.39,ash);
+  const n=detail?8:4;
+  for(let i=0;i<n;i++)box(0,-7,52-i*2.936/n,14.3,7.26+i*1.68/n,3.12/n,i%2?ash:line);
   for(const s of sides) {
-    beam(p(s*9,31.74,.21),p(0,43.45,.21),.3,ash);
-    for(let j=1;j<=5;j++)panel(m,p,s*j*1.19,31.8,.27,10.6-j*1.42,.13,ash);
-    lancet(m,p,s*5.3,17,1.5,3.1,window,ash);
     panel(m,p,s*1.78,1.7,3.3,6.55,.59,door);
+    if(!detail)continue;
+    for(let i=0;i<3;i++)for(let j=0;j<4;j++) {
+      const u=s*(.894+i*.955),v=2.02+j*1.483;
+      panel(m,p,u,v,.839,1.35,.62,bronze);
+      panel(m,p,u,v+.116,.65,1.11,.651,0x3d3430);
+    }
+    for(const v of [7.85,11.47]) {
+      lancet(m,p,s*7.52,v,1.217,3.11,line,pale,.18);
+      m.tower(...p(s*7.52,v+.15,.206),.389,1.96,.281,pale,5);
+      m.tower(...p(s*7.52,v+2.11,.206),.24,.454,.128,granite,5);
+    }
     for(let j=0;j<4;j++) {
       const x=s*(4.18+j*.46);
       beam(p(x,1.68,.8-j*.15),p(x,7.2,.8-j*.15),.21,pale);
     }
   }
+  if(!detail)return;
   for(const [x,w,d] of [[0,9.7,.26],[0,8.2,.48]])lancet(m,wall(x,49.35+d),0,1.7,w,w+1.83,ash,granite,.31,3);
   box(0,1.64,50.1,.64,7.33,.68,pale);
   face(pale,p(-2,8.2,.68),p(2,8.2,.68),p(0,11.4,.68));
+}
+
+function front(m) {
+  const {box,detail,beam}=m,p=wall(0,49.35);
+  box(0,-12,44.6,18.2,43.75,9.5,granite);
+  gable(m,p,18.2,17.1,31.75,11.5,copper,granite);
+  m.footing(()=>portal(m,p),0,52,1.81,16.05);
+  rose(m,p,24.7,4.42,pale,detail?24:12);
+  for(const s of sides)bellTower(m,s*14.95);
   box(0,16.05,49.66,18,.68,1.3,ash);
-  for(let k=-7;k<=7;k++)panel(m,p,k,16.71,.36,.93,.26,granite);
+  for(const s of sides) {
+    beam(p(s*9,31.74,.21),p(0,43.45,.21),.3,ash);
+    for(let j=1;j<=5;j++)panel(m,p,s*j*1.19,31.8,.27,10.6-j*1.42,.13,ash);
+    lancet(m,p,s*5.3,17,1.5,3.1,window,detail?ash:undefined);
+  }
+  if(detail)for(let k=-7;k<=7;k++)panel(m,p,k,16.71,.36,.93,.26,granite);
 }
 
 // The published diameter is 27 m. Eight shallowly bowed webs, each with
@@ -146,8 +172,13 @@ function cupola(m) {
         beam(point(a),point(b),.091,rib);
       }
     }
-    if(!detail)continue;
     const drum=wall(13.39*Math.sin(a),z+13.39*Math.cos(a),Math.sin(a),Math.cos(a));
+    if(!detail) {
+      for(let j=-2;j<=2;j++)panel(m,drum,j*1.94,39.3,1.13,3.19,.083,line);
+      for(let j=0;j<rows;j++)
+        face(rib,cloth(j/rows,0),cloth(j/rows,.043),cloth((j+1)/rows,.043),cloth((j+1)/rows,0));
+      continue;
+    }
     for(let j=-2;j<=2;j++) {
       lancet(m,drum,j*1.94,39.3,1.1,3.19,night?glow(0xc98442):line,pale,.15,1);
       face(pale,drum(j*1.94-.99,44.1,.41),drum(j*1.94+.99,44.1,.41),drum(j*1.94,45.6,.41));
@@ -171,12 +202,15 @@ function body(m) {
       [w*.3,h,z-.83*w],[-w*.3,h,z-.83*w],[-w*.78,h,z-.55*w],[-w,h,z]];
     m.skin(ring(r,y),ring(r,top),col,false);
     m.skin(ring(r+.03,top),ring(r*.91,top+1.28),cap);
-    if(!detail)return;
     const rim=ring(r,top);
     for(let i=2;i<7;i++) {
       const [x,,a]=rim[i],[X,,b]=rim[i+1],w=Math.hypot(x-X,a-b);
       const p=wall((x+X)/2,(a+b)/2,(a-b)/w,(X-x)/w);
       const sill=Math.max(3,y+.43),h=top-sill-.88;
+      if(!detail) {
+        for(const s of sides)lancet(m,p,s*w*.22,sill,w*.29,h,pane,undefined,0,1);
+        continue;
+      }
       for(const s of sides)lancet(m,p,s*w*.22,sill,w*.29,h,pane,pale,.24);
       beam(p(-w/2,top,.12),p(w/2,top,.12),.21,pale);
       beam(p(-w/2,sill,.07),p(-w/2,top,.07),.37,granite);
@@ -197,16 +231,23 @@ function body(m) {
       m.tower(...p(a*6.25,33.5,-.69),1.08,9.79,.06,slate,6);
     }
     lancet(m,p,0,17,7.66,15.8,pane,pale,.39,3);
-    if(!detail)continue;
     const gate=wall(s*22.5,crossing,s,0);
-    lancet(m,gate,0,1,6.28,12.75,line,pale,.31,3);
+    lancet(m,gate,0,1,6.28,12.75,line,pale,.31,detail?3:1);
     for(const a of sides)panel(m,gate,a*1.22,1,2.21,6.21,.25,bronze);
-    rose(m,gate,10.4,1.51,pale,10);
+    if(detail)rose(m,gate,10.4,1.51,pale,10);
     for(let k=-2;k<=2;k++)panel(m,p,k*1.34,17,.25,11.6,.17,pale);
     for(const a of sides)beam(p(a*6.5,33.28,.14),p(0,41.8,.14),.25,ash);
     for(let j=0;j<10;j++) {
       const z=j<5?-36.85+6.32*j:8.47+(j-5)*6.97;
       const lower=wall(22.5*s,z,s,0),gallery=wall(18*s,z,s,0),upper=wall(13.25*s,z,s,0);
+      if(!detail) {
+        lancet(m,lower,0,3,3.45,10.67,pane,undefined,0,1);
+        lancet(m,gallery,0,16.65,4.31,6.56,pane,undefined,0,1);
+        for(const d of sides)panel(m,upper,d*1.07,25.4,1.57,5.8,.096,pane);
+        panel(m,lower,3*s,0,1.46,15.31,.39,granite);
+        beam([s*22.24,14.68,z-3],[s*13.4,30,z-3],.62,granite);
+        continue;
+      }
       lancet(m,lower,0,3,3.45,10.67,pane,pale,.36,3);
       panel(m,lower,0,3,.21,8,.18,pale);
       lancet(m,gallery,0,16.65,4.31,6.56,pane,ash,.29);

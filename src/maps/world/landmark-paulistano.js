@@ -67,14 +67,19 @@ export function altinoArantes(m) {
   const {box,detail,beam}=m;
   // The hidden parent footprint includes the 48 m skewed corner. Keep it
   // inside the diagonal party wall, clear of the 35 m block on the next lot.
-  const base=[[-8.1,-21.5],[8.2,-16.1],[6.7,-13],[6.5,11.9],[3.6,14.1],[1.5,14.5],
+  const base=[[-8.1,-21.1],[8.2,-15.56],[6.7,-13],[6.5,11.9],[3.6,14.1],[1.5,14.5],
     [1.3,16.8],[-2.7,17],[-2.8,18.9],[-1.1,20.7],[-4.8,24.1],[-8.55,20.6]];
   function tier(plan,y,h,n,col) {
     prism(m,plan,y,h,col,shadow);
     streets(plan,(p,w,i)=>{
       const bottom=Math.max(2,y), step=(h-bottom)/n;
       if(!detail) {
-        if(w>5)panel(m,p,0,bottom+1,w*.67,h-bottom-2,.1,0xc2b9a7);
+        const columns=Math.max(1,Math.round(w/3.29));
+        const rows=Math.ceil(n/3);
+        for(let k=0;k<columns;k++)for(let j=0;j<rows;j++) {
+          const u=w*((k+.5)/columns-.5),h0=(h-bottom)/rows;
+          panel(m,p,u,bottom+h0*(j+.17),w*.49/columns,h0*.66,.1,pane(m,k+i,j));
+        }
         return;
       }
       const count=Math.max(1,Math.floor(w/2.52)),dx=w/count;
@@ -136,10 +141,11 @@ function oval(detail) {
 export function edificioItalia(m) {
   const {detail,night,beam,tower}=m;
   const podium=[[-27.4,3.96],[-8.44,-27.4],[-4.63,-30.68],[.11,-30.87],[3.6,-29.6],
-    [5.98,-27.35],[26.02,13.67],[11.31,20.96],[4.9,19.91],[-.2,20.4],[-7,24.1],[-11.1,9.31],[-16.24,10.91]];
+    [5.98,-27.35],[26.02,13.67],[11.31,20.91],[4.9,19.82],[-.2,20.4],[-6.71,24.1],[-10.81,9.22],[-16.24,10.8]];
   prism(m,podium,-17,14.8,cream,0xb0aaa0);
-  if(detail)streets(podium,(p,w)=>{
+  streets(podium,(p,w)=>{
     for(const y of [1.1,6.72])panel(m,p,0,y,w-.16,4.47,.075,night?glow(0xad844e):glass[2]);
+    if(!detail)return;
     const count=Math.ceil(w/3.6);
     for(let j=0;j<count;j++)panel(m,p,w*((j+.5)/count-.5),1,.24,10.4,.17,marble);
   });
@@ -150,7 +156,8 @@ export function edificioItalia(m) {
   streets(ring,(p,w,i)=>{
     const count=Math.max(1,Math.round(w/1.59));
     if(!detail) {
-      panel(m,p,0,19,w,137,.06,night?glow(0x8b724e):0x877f72);
+      for(let j=0;j<13;j++)
+        panel(m,p,0,19+10.5*j,w,9.58,.06,night&&(i+2*j)%5<2?glow(0xaa8659):glass[(i+j)%7]);
       beam(p(-w/2,19,.1),p(-w/2,157,.1),.32,cream);
       return;
     }
@@ -165,9 +172,12 @@ export function edificioItalia(m) {
       const u=w*(j/count-.5);
       beam(p(u,17.33,.23),p(u,157.98,.23),.157,white);
     }
-    beam(p(-w/2,18,.34),p(w/2,18,.34),.52,white);
+    // The adjoining 40 m block wraps around the south curve. Its shared
+    // cornice needs a narrower return than the exposed upper terrace.
+    const inset=Math.max(p(-w/2,0)[2],p(w/2,0)[2])>9, edge=inset?.08:.34;
+    beam(p(-w/2,18,edge),p(w/2,18,edge),inset?.19:.52,white);
     beam(p(-w/2,157.42,.27),p(w/2,157.42,.27),.45,marble);
-    if(i%2===0)beam(p(-w/2,0,.12),p(-w/2,17.85,.12),.43,cream);
+    if(i%2===0)beam(p(-w/2,0,.12),p(-w/2,17.85,.12),inset?.28:.43,cream);
   });
   tower(9.7,13,.6,3.16,144.4,3.16,0xb0a58d,detail?14:8);
   const deck=[[-4.3,-22.6],[1.83,-22.6],[6.46,-3],[6.46,3.1],[1.69,23.17],[-4.39,23.17],[-9.12,3.6],[-9.12,-3.2]];
@@ -188,9 +198,9 @@ export function martinelli(m) {
   const {detail,box,beam,tower,face}=m;
   const plan=[[-35.38,-14.65],[-24.9,-14.65],[-24.91,-8.71],[-16.54,-8.71],[-16.54,-14.64],
     [-6.57,-14.64],[-6.57,-8.55],[1.81,-8.55],[1.81,-14.44],[11.88,-14.44],[11.88,-8.22],
-    [20.29,-8.22],[20.29,-14.44],[30.85,-14.44],[32.97,-12.02],[34.28,15.18],[20.51,15.75],
-    [20.21,7.42],[12,7.42],[12,16.1],[1.82,16.36],[1.82,7.32],[-6.46,7.32],[-6.46,16.54],
-    [-16.36,16.38],[-16.36,4.38],[-37.28,4.38],[-38.18,-12.36]];
+    [20.29,-8.22],[20.29,-14.44],[30.85,-14.44],[32.97,-12.02],[34.28,14.72],[20.51,15.34],
+    [20.21,7.42],[12,7.42],[12,15.64],[1.82,15.97],[1.82,7.32],[-6.46,7.32],[-6.46,16.12],
+    [-16.36,16.07],[-16.36,3.93],[-37.28,3.93],[-38.18,-12.36]];
   prism(m,plan,-17,14.55,clay);
   prism(m,plan,14.55,74.9,salmon);
   prism(m,plan,74.9,87.9,white,0xac8b76);
@@ -200,6 +210,11 @@ export function martinelli(m) {
     const main=i%4===0&&i<=12||i===15||i===18||i===22||i===26;
     if(!detail) {
       if(main)for(let j=0;j<4;j++)panel(m,p,w*(j-1.5)/4,76.2,w*.14,8.2,.084,pane(m,i,j));
+      const columns=Math.max(1,Math.round(w/4.25));
+      for(let j=0;j<columns;j++)for(let k=0;k<8;k++) {
+        const u=w*((j+.5)/columns-.5);
+        panel(m,p,u,2.14+k*8.86,w*.48/columns,5.45,.084,pane(m,i+j,k));
+      }
       return;
     }
     const n=Math.max(1,Math.floor(w/2.64)),step=w/n;

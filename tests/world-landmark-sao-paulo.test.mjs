@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, measure } from './world-landmark-measure.mjs';
+import { checkThresholds, close, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   function survey(id,x,y,bearing,top) {
@@ -24,6 +24,15 @@ for(const detail of [false,true]) {
   assert.ok(se.count(p=>Math.abs(p.y-44)<.01&&Math.abs(Math.hypot(p.x,p.z+1.6)-13.5)<.01)>=8,'27 m cupola');
   assert.ok(se.count(p=>p.z>49.35&&Math.abs(Math.hypot(p.x,p.y-24.7)-4.42)<.01)>10,'rose window');
   assert.ok(se.roof(0,-58)>14&&!se.roof(13,-58),'apse narrows');
+  for(let j=0;j<10;j++) {
+    const z=j<5?-36.85+6.32*j:8.47+(j-5)*6.97;
+    for(const s of [-1,1]) {
+      const pane=se.hit([s*30,6,z],[-s,0,0]);
+      assert.ok(Math.abs(pane.x)>22.55,'aisle glazing');
+      close(se.hit([s*22,19,z],[-s,0,0]).x,s*18.065,.01,'aisle gallery');
+    }
+  }
+  close(se.roof(0,52),.26,.01,'first step');
   se.dispose();
 
   const masp=survey('masp',-46.6559635,-23.5614993,44,25);
@@ -41,6 +50,9 @@ for(const detail of [false,true]) {
     close(copan.roof(x,z),110,.1,'S ribbon');
   for(const [x,z] of [[22,-23],[-53,-6]])assert.equal(copan.roof(x,z),undefined,'outside S curve');
   close(copan.roof(47,11),20,.1,'arcade behind the tower');
+  // Samples on the actual party walls of the retained neighbouring lots.
+  for(const [x,z] of [[-27.12,38.21],[54.87,32.01],[-27.68,40.65],[-57.77,33.8],[-44.14,43.14],[-58.21,40.74]])
+    assert.equal(copan.roof(x,z),undefined,'gallery clear of adjoining façades');
   if(detail)assert.ok(copan.count(p=>p.z<-13&&p.y>15&&p.y<108)>3000,'sun-breaker slabs');
   copan.dispose();
 
@@ -48,6 +60,7 @@ for(const detail of [false,true]) {
   for(const [x,z,y] of [[-6,18,48],[0,13,94.4],[0,8,131],[4.4,6,135],[0,4.7,140.52],[0,0,161.22]])
     close(farol.roof(x,z),y,.04,'stepped tower and flagpole');
   assert.ok(farol.count(p=>p.y>155&&p.x>6)>3,'projecting flag');
+  assert.equal(farol.roof(8.07,-16.5),undefined,'diagonal boundary');
   farol.dispose();
 
   const italia=survey('edificio-italia',-46.6435714,-23.5455273,15,165);
@@ -56,6 +69,8 @@ for(const detail of [false,true]) {
   close(italia.roof(8,0),158,.1,'wide waist');
   close(italia.roof(8,20),14.8,.1,'podium');
   assert.equal(italia.roof(-13,10),undefined,'adjacent lot');
+  for(const [x,z] of [[4.54,23.67],[-8.05,21.6],[-10.89,10.72]])
+    assert.equal(italia.roof(x,z),undefined,'clear return around the podium');
   italia.dispose();
 
   const mart=survey('martinelli',-46.6352222,-23.5455273,30,105);
@@ -63,6 +78,9 @@ for(const detail of [false,true]) {
   for(const x of [-21,-2,16])assert.equal(mart.roof(x,-12),undefined,'north light well');
   assert.equal(mart.roof(16,12),undefined,'south light well');
   close(mart.roof(-8,0),105,.01,'rooftop villa');
+  for(const [x,z] of [[-6.47,17.05],[12.01,16.61],[-36.65,4.89]])
+    assert.equal(mart.roof(x,z),undefined,'projecting ledges clear of neighbours');
   mart.dispose();
 }
+checkThresholds('catedral-da-se',[[0,52,14.3,.26]]);
 console.log('PASS São Paulo twin spires and cupola, MASP span, Copan ribbon, Farol, Itália and Martinelli sections');

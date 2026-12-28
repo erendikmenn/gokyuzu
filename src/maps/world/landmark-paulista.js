@@ -28,13 +28,13 @@ export function masp(m) {
   box(0,21.77,0,2*r-1,.29,2*d-1,0x767470);
   for(const sign of sides)for(const end of [false,true]) {
     const p=end?wall(sign*r,0,sign,0):wall(0,sign*d,0,sign);
-    const half=end?d:r, n=detail?(end?21:50):1;
+    const half=end?d:r, n=detail?(end?21:50):(end?6:13);
     const dx=2*half/n;
     for(let j=0;j<n;j++) {
       const u=(j+.5)*dx-half;
       for(let k=0;k<2;k++) {
         const colour=night && (k===0||(Math.floor(j/6)*7+sign)%5!==1)?glow(k?0xd6be92:0xa9733c):
-          panes[(Math.floor(j/4)+k+(end?3:0))%panes.length];
+          panes[((detail?Math.floor(j/4):j)+k+(end?3:0))%panes.length];
         panel(m,p,u,8.68+5.65*k,dx,5.65,-.08,colour);
       }
       if(detail) {
@@ -44,13 +44,16 @@ export function masp(m) {
           panel(m,p,x,20,.055,1.99,.015,0x716b61);
           panel(m,p,u,20.41,.14,.09,.03,0x736b62);
         }
-      }
+      } else panel(m,p,u-dx*.5,8.68,.156,11.32,.013,black);
     }
     for(const y of [8.69,14.31,19.9])panel(m,p,0,y,2*half,.19,.043,black);
   }
-  if(!detail)return;
-  // The offset stair at the east end leaves a view through the free span.
   box(20.2,-5,-3.6,3.45,13,4.92,black);
+  if(!detail) {
+    face(concrete,[8.5,.1,.8],[19,8.1,.8],[19,8.1,-1.9],[8.5,.1,-1.9]);
+    return;
+  }
+  // The offset stair at the east end leaves a view through the free span.
   for(let i=0;i<19;i++) {
     const x=8.8+i*.54, y=.41*(i+1);
     box(x,y-.46,-.55,.56,.46,2.85,concrete);
@@ -75,7 +78,7 @@ export function masp(m) {
 // offset along the normal, not translated in Z. This preserves the narrow
 // west return and the long tangent on the east end. Third column = yaw.
 const ribbon=[
-  [-59.6,32.5,-69],[-53.6,17,-69],[-47.6,1.4,-61],[-44.8,-2.8,-51],
+  [-59.36,31.88,-69],[-53.6,17,-69],[-47.6,1.4,-61],[-44.8,-2.8,-51],
   [-41,-6.3,-40],[-33.4,-11.8,-26],[-25.2,-14.5,-11],[-17.5,-15.6,0],
   [-9,-14.4,8.5],[0,-13.1,8.5],[8.2,-11.8,0],[13.9,-12.1,-9],
   [18.6,-13.4,-19],[23.2,-15.6,-30],[27.3,-18.3,-40],[36.8,-28.6,-47.4],[46.5,-39.1,-47.4],
@@ -91,13 +94,18 @@ export function copan(m) {
   const stations=(detail?ribbon:ribbon.filter((_,i)=>i%2===0)).map(station);
   // The 20 m gallery follows the lot edge behind the tower. Preserve the
   // recessed south-west corner occupied by the adjoining cinema.
-  const plinth=[[-58,40.6],[-44,43],[-29,47],[-22,11],[-12,13.8],[55,31.8],[59,30.7],
+  const plinth=[[-57.48,40.04],[-44,42.31],[-29.55,46.56],[-28.41,39.44],[-22.68,10.9],
+    [-12,13.3],[55,31.39],[59,30.7],
     [70.7,-3],[64,-29.8],[60.5,-38],[54,-41.7],[49.5,-40.5],[46.8,-38],[58.8,-27],
-    [39,-5.7],[20,5],[8.9,6],[-16,2],[-23,2.6],[-31.8,9.3],[-42.8,38.5],[-55.8,34]];
+    [39,-5.7],[20,5],[8.9,6],[-16,2],[-23,2.6],[-31.8,9.3],[-42.8,38.5],[-55.33,33.92]];
   prism(m,plinth,-16,20,ceramic,0x9f9486);
-  if(detail)for(let i=0;i<13;i++) {
+  for(let i=0;i<14;i++) {
     const [x,z]=plinth[i],[X,Z]=plinth[i+1],length=Math.hypot(X-x,Z-z);
     const p=wall((x+X)/2,(z+Z)/2,(z-Z)/length,(X-x)/length);
+    if(!detail) {
+      for(const y of [1,11.5])panel(m,p,0,y,length-.16,7.65,.085,black);
+      continue;
+    }
     for(const y of [1,6,11.5,16.6]) {
       const fill=night&&y===1?glow(0xb68a50):y===11.5?0x56564e:black;
       panel(m,p,0,y,length-.16,y<12?3.37:2.44,.085,fill);
@@ -115,8 +123,13 @@ export function copan(m) {
     face(ivory,b(109.03,.22),a(109.03,.22),a(110.2,.22),b(110.2,.22));
     face(ceramic,a(-16,17.84),b(-16,17.84),b(110,17.84),a(110,17.84));
     if(!detail) {
-      face(night?glow(0xb88a56):0x717575,b(13.2,.26),a(13.2,.26),a(109.05,.26),b(109.05,.26));
-      for(let j=1;j<16;j++)face(ivory,b(13+j*6,0),a(13+j*6,0),a(13.65+j*6,0),b(13.65+j*6,0));
+      face(night?glow(0x876444):0x617076,b(13.2,.26),a(13.2,.26),a(109.05,.26),b(109.05,.26));
+      for(let j=0;j<32;j++) {
+        const y=13.2+j*3;
+        if(j!==20&&j!==26)face(ivory,b(y,0),a(y,0),a(y+1.43,0),b(y+1.43,0));
+        if(j%2===0)face(night&&(i+j)%3?glow(0xddad69):panes[i%6],
+          a(y,17.94),b(y,17.94),b(y+2.73,17.94),a(y+2.73,17.94));
+      }
       continue;
     }
     beam(a(-16,1.48),a(11.9,1.48),.65,concrete);

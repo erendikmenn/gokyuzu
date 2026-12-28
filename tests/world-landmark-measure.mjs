@@ -32,11 +32,10 @@ export function checkThresholds(id,locations) {
     for(let j=0;j<pos.count;j++) {
       const y=original[j*3+1];
       if(!slope||y>=17)close(pos.getY(j),y,.0001,'fixed upper masonry');
-      if(Math.abs(y)>.001)continue;
       const [u,v]=local(pos.getX(j),pos.getZ(j));
-      locations.forEach(([x,z,width],k)=>{
-        if(Math.abs(x-u)>width/2||Math.abs(v-z)>.7)return;
-        close(pos.getY(j),-slope*(.09*z+.112*x),.001,'portal on changing terrain');
+      locations.forEach(([x,z,width,step=0],k)=>{
+        if(Math.abs(y-step)>.001||Math.abs(x-u)>width/2+.001||Math.abs(v-z)>.7)return;
+        close(pos.getY(j),step-slope*(.09*z+.112*x),.001,'portal on changing terrain');
         found[k]++;
       });
     }

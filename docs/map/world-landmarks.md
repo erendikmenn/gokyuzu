@@ -36,6 +36,8 @@ Görsel karşılaştırma için [güney görünüşü](https://commons.wikimedia
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.
 
+Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda. Basamaklar meydan kotunu birlikte izler, kapı çevresindeki düzeltme 16,05 m silmesinde sonlanır. Uzak modelde de iki haç, üç pencere dizisi, kemerler ve kasnak korunur. Korunan OSM parsellerine en yakın yerlerde Copan galerisi ve batı ucu, Farol'un eğik duvarı, Itália'nın güney saçakları ve Martinelli'nin arka çıkmalarını yaklaşık 0,3–0,7 m içeri aldım. Testte bu dört yapıda komşu taraftaki 13 sınır noktasını ayrıca denetledim.
+
 ### Catedral da Sé
 
 [OSM ekseni](https://www.openstreetmap.org/#map=19/-23.551256/-46.634364) 203,7°. Meydana bakan 12 × 12 m'lik kulelerin merkezleri yaklaşık (±14,95, 46,25) m. Beş bina parçası içinde kuleler 92 m, orta hacim 40 m. Ana iz yaklaşık 46,2 × 111,6 m. [Başpiskoposluk](https://arquisp.org.br/igrejas/catedral-da-se/) 111 × 46 m plan ve kuleler hariç 65 m yükseklik veriyor. [Katedralin kuruluş dosyası](https://osaopaulo.org.br/wp-content/uploads/2024/09/Catedral-da-Se.pdf#page=3) ve [başpiskoposluk gazetesi](https://osaopaulo.org.br/sao-paulo/um-patrimonio-cultural-e-de-fe-no-coracao-da-cidade/) sekizgen kubbenin 27 m çapını, 62 m kotunu ve 92 m kuleleri belgeliyor. Paketteki 70 m kubbe etiketini 65 m'ye kadar çıkan fenerle değiştirdim.
