@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { createRamp } from '../src/ground/ramp.js';
+import { towPin } from '../src/ground/ramp-fleet.js';
 import { serviceCamera } from '../src/ground/ramp-view.js';
 import { serviceLayout, station, rad } from '../src/ground/ramp-traffic.js';
 import { airframe } from './ground-airframe.mjs';
@@ -73,7 +74,7 @@ for(const id of ['a350','a320neo','b737']){
     for(const phase of ['push','towing'])for(const towAngle of [-.97,0,.97]){
       film({guide,phase,towAngle,tug:1});
       const axis={...nose,h:towAngle/rad};
-      const a=local(ramp.actors.tug,3.12,0,.865), b=local(axis,towOffset,0,axle);
+      const a=local(ramp.actors.tug,towPin,0,.865), b=local(axis,towOffset,0,axle);
       assert.ok(project(a,'pin').distanceTo(project(b,'tow eye'))>90,'readable bar');
       clear(a,[scene.getObjectByName('tug-close').children[0]],'pin',.065);
       for(const d of [-3.2,3.2])for(const x of [-1.5,1.5])

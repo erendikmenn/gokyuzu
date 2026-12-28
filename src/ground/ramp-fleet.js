@@ -10,6 +10,7 @@ const sides=[-1,1], pi=Math.PI, half=pi/2;
 // during the reversing arc. Shorten only the straight chassis/tank run.
 // Cab, wheels, tank heads, ladder and delivery cabinet keep their sizes.
 export const tankerTrim = aircraft => aircraft === 'a320neo' ? 1.65 : 0;
+export const towPin = 3.19;
 
 export function rampGeometry(){
   const positions=[],normals=[],colors=[],indices=[];
@@ -141,6 +142,27 @@ function operator({box,shape},name,x,seat,back,wy,wz){
   ball.dispose();sleeve.dispose();band.dispose();
 }
 
+// The tractor carries the telescopic bar in a captive eye. Bore the two
+// clevis plates and the eye on the same axis. Only the pin itself moves.
+function clevis({shape,box}){
+  function bore(profile,thickness){
+    const hole=new T.Path();
+    hole.absarc(0,0,.054,0,2*pi,false);
+    profile.holes.push(hole);
+    return new T.ExtrudeGeometry(profile,{depth:thickness,bevelEnabled:false,curveSegments:10});
+  }
+  const plate=bore(new T.Shape([[-.255,.212],[.255,.212],[.255,-.05],
+    [.177,-.118],[-.177,-.118],[-.255,-.05]].map(([x,z])=>new T.Vector2(x,z))),.067);
+  for(const y of [.45,.744])shape(plate,steel,0,y+.0335,-towPin,1,1,1,half);
+  plate.dispose();
+  const lug=new T.Shape();
+  lug.absarc(0,0,.101,0,2*pi,true);
+  const eye=bore(lug,.108);
+  shape(eye,bright,0,.654,-towPin,1,1,1,half);
+  eye.dispose();
+  box(steel,0,.6,-towPin-.122,.142,.108,.104);
+}
+
 function model(name,[width,r,w,stations],panes,trim){
   const tools=rampGeometry();
   const {box,tube,shape,rounded,finish}=tools;
@@ -247,13 +269,16 @@ function model(name,[width,r,w,stations],panes,trim){
   }
   if(tug){
     // Counterweight decks with recessed wheel arches and a tow-pin pocket.
+    clevis(tools);
     for(const s of sides){
       const z=s*2.78;
       rounded(gold,0,.842,z,2.9,.79,.414,.07);
       chevrons(s*3.009,.996,2.26);
-      box(rubber,0,.6,s*3.027,.63,.32,.146);
-      for(const h of [.45,.744])box(steel,0,h,s*3.105,.51,.067,.22);
-      tube(bright,0,.61,s*3.12,.077,.4,.077);
+      box(rubber,0,.6,s*3.014,.63,.32,.126);
+      if(s>0){
+        for(const h of [.45,.744])box(steel,0,h,3.105,.51,.067,.22);
+        tube(bright,0,.61,3.12,.077,.4,.077);
+      }
       rounded(gold,1.16*s,.836,0,.568,.888,2.59,.05);
       box(0x373e41,1.453*s,.72,-.61,.04,.54,.67);
       for(const y of [.48,.697,.915])box(steel,1.48*s,y,-.61,.12,.052,.67);

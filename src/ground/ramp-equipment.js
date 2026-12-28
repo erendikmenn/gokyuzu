@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { workLamps } from './ramp-lights.js';
 import { fuelLine } from './ramp-fuel.js';
-import { tankerTrim } from './ramp-fleet.js';
+import { tankerTrim, towPin } from './ramp-fleet.js';
 import { baggage } from './ramp-bags.js';
 import { rad, station, ease } from './ramp-traffic.js';
 
@@ -523,24 +523,25 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
     }
-    if (!k || !axis) return;
-    for(const s of [-1,1])lamps.add(local(p,3.081,1.226*s,.936),p.h,1.56,.205);
-    // The pin pocket is part of the tractor. The opposite end follows the
-    // steering axle (not the aircraft heading) even on the tightest bend.
-    const a=local(p,3.12,0,.6), eye=ground(station(axis,towOffset),axle);
-    const length=ease(k/.86), lock=ease((k-.83)/.17);
-    const b=lerp(a,eye,length), h=axis.h;
-    const at=(t,x=0,y=0)=>local({...lerp(a,b,t),h},0,x,y);
-    const rod=(c,t,u,d)=>tubes.beam(c,at(t),at(u),d,d);
     const orange=0xe6471b, rubber=0x202529, zinc=0xc8d2d7;
-    // Tractor clevis, captive draw pin, pull handle and keeper.
-    const pin=(x,y,d=0)=>local(p,3.12+d,x,y);
-    const rise=.17*(1-lock);
+    // The draw pin stays captive in the top plate as the eye unlocks.
+    // Its lower end clears the eye before the hydraulic ram extends.
+    const pin=(x,y)=>local(p,towPin,x,y);
+    const lock=ease((k-.83)/.17), rise=.293*ease(k/.13)*(1-lock);
     tubes.beam(zinc,pin(0,.403+rise),pin(0,.873+rise),.094,.094);
     tubes.beam(orange,pin(0,.793+rise),pin(0,.865+rise),.188,.188);
     beam(orange,pin(0,.861+rise),pin(-.199,.931+rise),.054,.057);
     box(rubber,pin(-.213,.934+rise),.143,.063,.069,p.h);
+    if (!k || !axis) return;
+    for(const s of [-1,1])lamps.add(local(p,3.081,1.226*s,.936),p.h,1.56,.205);
+    // The ram joins the eye's neck, clear of the pin bore. The opposite
+    // end follows the steering axle even on the tightest bend.
+    const a=local(p,towPin+.145,0,.6), eye=ground(station(axis,towOffset),axle);
+    const length=ease((k-.13)/.7);
     if(length<.035)return;
+    const b=lerp(a,eye,length), h=axis.h;
+    const at=(t,x=0,y=0)=>local({...lerp(a,b,t),h},0,x,y);
+    const rod=(c,t,u,d)=>tubes.beam(c,at(t),at(u),d,d);
     // The telescoping ram seats before the lock goes down. Keep the
     // throat narrow enough to reach the axle between the two 737 tyres.
     rod(yellow,.71,1,.105);
