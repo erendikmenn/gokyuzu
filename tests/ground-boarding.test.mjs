@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { Group } from 'three';
+import { existsSync, readFileSync } from 'node:fs';
+import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
+import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 import { groundGame } from './ground-game.mjs';
 
 // Use the runtime's actual service equipment and door state with a small
@@ -9,6 +11,30 @@ for(const name of ['stairs_truck','baggage_tractor','baggage_cart','tug','fuel_t
   const model=new Group();model.name=name;library.add(model);
 }
 const loader={loadGLTF:async()=>({scene:library})};
+// Bind the GLB's own sill, cargo roller, fuel receptacle and tow eye
+// to the live flight pose. Measure the emitted geometry in world space.
+const file=new URL('../assets/aircraft/a350/a350.glb',import.meta.url);
+const points=existsSync(file) && nodePositions(glbJson(readFileSync(file)),/^service_/);
+if(!points)console.log('SKIP A350 GLB contact measurements');
+function contact(g,name,tint,end){
+  if(!points)return;
+  const p=new Vector3().fromArray(points['service_'+name]).applyQuaternion(g.f.quaternion).add(g.f.position);
+  const mesh=g.scene.getObjectByName(end==null?'service-equipment':'hoses-and-hitches');
+  const m=new Matrix4(),c=new Color(),q=new Vector3();
+  const unit=new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5));
+  let gap=Infinity;
+  for(let i=0;i<mesh.count;i++){
+    mesh.getColorAt(i,c);
+    if(c.getHex()!==tint)continue;
+    mesh.getMatrixAt(i,m);
+    if(end==null)unit.clampPoint(q.copy(p).applyMatrix4(m.clone().invert()),q);
+    else q.set(0,0,end);
+    gap=Math.min(gap,q.applyMatrix4(m).distanceTo(p));
+  }
+  const message=[g.gate.id,name,'contact',gap.toFixed(3),'m'].join(' ');
+  assert.ok(gap<.04,message);
+  console.log('PASS',message);
+}
 for(const id of ['LTFM','KSFO']){
   const g=groundGame(id,{loader});
   const {f,gate,scene,press,until,step,document}=g;
@@ -20,6 +46,8 @@ for(const id of ['LTFM','KSFO']){
   press('next');until('connect');press('next');until('unload');
   assert.equal(door(),1);
   assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
+  contact(g,'1L',id==='KSFO'?0x181e26:0x212832);
+  contact(g,'AFT',0x79838a,0);
   if(id==='KSFO'){
     assert.ok(!stairs() && /Köprü bağlandı/.test(caption()));
     const head=gate.regionalCab;
@@ -32,10 +60,13 @@ for(const id of ['LTFM','KSFO']){
     for(let i=0;i<25;i++)step(.1);
   }
   assert.ok(stairs() && door() && /Merdiven bağlandı/.test(caption()));
-  press('next');until('empty');press('noFuel');until('load');press('next');until('loaded');
+  press('next');until('empty');press('next');until('refuel',()=>g.ops.active.tanker===1);
+  contact(g,'fuel_R',0xf6b430,-.5);
+  until('load');press('next');until('loaded');
   press('next');step();
   assert.equal(door(),0);
   until('push');
+  contact(g,'tow',0xf6b430,.5);
   assert.ok(!door() && f.parkingBrake);
   g.dispose();
   console.log('PASS',id,'door interlock, real stand contact and stairs');
