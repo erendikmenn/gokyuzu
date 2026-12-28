@@ -45,6 +45,29 @@ export const elevationInputs = `
     vec3 r = uRelief[i];
     return all(equal(r.xy,other)) && uRegional[i]==uRegional[layer] ? smoothstep(0.,1.,r.z) : 0.;
   }
+  // Interpolate the compact grid in highp. Some R16F filter units
+  // round the result back to a half, even when the sampler is highp.
+  // Clamp all four taps to this page's populated 91×91 rectangle.
+  float regionalHeight(vec2 st,int layer) {
+    vec2 p=clamp(st*90.,vec2(0.),vec2(90.));
+    ivec3 a=ivec3(ivec2(min(p,vec2(89.))),layer);
+    vec2 t=p-vec2(a.xy);
+    float top=mix(texelFetch(uHeights,a,0).r,texelFetch(uHeights,a+ivec3(1,0,0),0).r,t.x);
+    float bottom=mix(texelFetch(uHeights,a+ivec3(0,1,0),0).r,texelFetch(uHeights,a+ivec3(1,1,0),0).r,t.x);
+    return mix(top,bottom,t.y);
+  }
+  // A Mapzen page includes its last sample. Both sides of a
+  // mixed-resolution join meet at exactly that edge instead of
+  // sinking to the overview. If either fades, retain its base share.
+  float regionalJoin(vec2 cell, vec2 st, int layer, vec2 dir, float base) {
+    vec2 other=wrapCell(cell+dir,1.);
+    int i=reliefSlot(other);
+    vec3 r=uRelief[i];
+    if(any(notEqual(r.xy,other)) || uRegional[i]==uRegional[layer])return 0.;
+    bool local=uRegional[layer]>.5;
+    vec2 edge=mix(st,.5+dir*(local?.5:-.5),abs(dir));
+    return (regionalHeight(edge,local?layer:i)-base)*smoothstep(0.,1.,r.z);
+  }
   // Mirror reliefSampler. The first texel in the adjacent 1200-wide
   // page closes the last interval. 91-wide pages share their endpoints.
   float joinedHeight(vec2 cell,vec2 st,vec2 uv,float h,float here,vec2 adjacent,float corner) {
@@ -82,7 +105,7 @@ export const displaceGround = `
       bool regional=uRegional[layer]>.5;
       float steps=regional?90.:1200.;
       vec3 tc = vec3((st*steps+.5)/1200.,float(layer));
-      float h = textureLod(uHeights,tc,0.).r;
+      float h = regional ? regionalHeight(st,layer) : textureLod(uHeights,tc,0.).r;
       vec2 edge = min(st,1.-st);
       float here=smoothstep(0.,1.,rec.z),fade=here,corner=0.;
       vec2 adjacent=vec2(0.);
@@ -91,10 +114,13 @@ export const displaceGround = `
         vec2 dir=sign(st-.5);
         if(edge.x<.004) { adjacent.x=neighbour(cell,vec2(dir.x,0.),layer);fade*=mix(1.,adjacent.x,amount.x); }
         if(edge.y<.004) { adjacent.y=neighbour(cell,vec2(0.,dir.y),layer);fade*=mix(1.,adjacent.y,amount.y); }
+        // Leave the original four-way blend intact at a corner.
+        if(amount.x>0. && adjacent.x==0.)ground+=here*amount.x*(1.-amount.y)*regionalJoin(cell,st,layer,vec2(dir.x,0.),coarse);
+        if(amount.y>0. && adjacent.y==0.)ground+=here*amount.y*(1.-amount.x)*regionalJoin(cell,st,layer,vec2(0.,dir.y),coarse);
         if(max(edge.x,edge.y)<.004){corner=neighbour(cell,dir,layer);fade*=mix(1.,corner,amount.x*amount.y);}
         if(!regional && max(st.x,st.y)>1199./1200.)h=joinedHeight(cell,st,tc.xy,h,here,adjacent,corner);
       }
-      ground = mix(coarse,h,fade);
+      ground += (h-coarse)*fade;
       // Central differences on the DEM instead of per-triangle face normals.
       vec3 dx = vec3(1./1200.,0.,0.), dz = dx.yxz;
       vec3 limit=vec3((steps+.5)/1200.,(steps+.5)/1200.,tc.z);

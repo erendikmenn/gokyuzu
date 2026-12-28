@@ -9,26 +9,41 @@ import { geoGLSL } from '../src/maps/world/precision.js';
 import { elevationInputs, displaceGround } from '../src/maps/world/relief.js';
 
 const slots=[8,6,2,0],heights=[100,200,300,500].map(h=>DataUtils.toHalfFloat(h));
-const tiles=[];
-for(const [i,k] of slots.entries())tiles[k]=new Uint16Array(1200*1200).fill(heights[i]);
+const fine=[],regional=[];
+for(const [i,k] of slots.entries()) {
+  // A variable slope exposes reversed, transposed and stale edge reads.
+  // At the higher nodes a rounded R16F filter result can err by 25 cm.
+  const origin=180+(i%2)*90+Math.floor(i/2)*180;
+  regional[k]=Uint16Array.from({length:91*91},
+    (_,p)=>DataUtils.toHalfFloat(origin+p%91+2*Math.floor(p/91)));
+}
+for(const [i,k] of slots.entries())fine[k]=new Uint16Array(1200*1200).fill(heights[i]);
 const coords=[];
-for(const x of [-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5])
-  for(const y of [-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5])coords.push([x/1200,y/1200]);
+for(const x of [-190,-5,-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5,480])
+  for(const y of [-190,-5,-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5,480])coords.push([x/1200,y/1200]);
 const runs=[];
+// Exercise the same grid, all four orientations of a mixed boundary,
+// diagonal corners and a delayed global overview.
+for(const mask of [0,5,10,3,12,6,9,15])for(const globalFade of [1,0])
 for(const ages of [[1,1,1,1],[1,.4,1,.7],[.6,.13,.51,.83],[1,1,1,-1],[1,-1,-1,1],[-1,-1,-1,1]]) {
+  const tiles=[],kinds=new Array(9).fill(0);
+  for(const [i,k] of slots.entries()){
+    kinds[k]=Number(!!(mask&(1<<i)));
+    tiles[k]=kinds[k]?regional[k]:fine[k];
+  }
   const cells=Array.from({length:9},()=>({x:-1,y:-1,z:0}));
   for(const [i,k] of slots.entries()) {
     if(ages[i]<0)continue;
     cells[k]={x:i%2?0:359,y:i<2?89:90,z:ages[i]};
   }
   const uniforms={
-    uRelief:{value:cells},uRegional:{value:new Float32Array(9)},uGlobalFade:{value:1},
+    uRelief:{value:cells},uRegional:{value:kinds},uGlobalFade:{value:globalFade},
     uGlobalHeight:{value:{image:{data:new Uint8Array([17]),width:1,height:1}}},
     uPeakArea:{value:{w:0}},uHeadroom:{value:8000},
   };
   const sample=reliefSampler(uniforms,{tiles});
   const expected=coords.map(([x,y])=>sample({lon:180+x,lat:-y}));
-  runs.push({ages,expected,cells:cells.flatMap(({x,y,z})=>[x,y,z])});
+  runs.push({ages,expected,globalFade,kinds,cells:cells.flatMap(({x,y,z})=>[x,y,z])});
 }
 // Supply known angular offsets in place of the map projection.
 const vertex=[
@@ -43,7 +58,7 @@ const vertex=[
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-networking','--disable-component-update','--host-resolver-rules=MAP * ~NOTFOUND']});
 try {
   const p=await newSilentPage(browser,{serviceWorkers:'block',viewport:{width:1,height:1}});
-  const samples=await p.evaluate(({vertex,coords,runs,slots,heights})=>{
+  const samples=await p.evaluate(({vertex,coords,runs,slots,heights,regional})=>{
     const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
     const gl=canvas.getContext('webgl2'),program=gl.createProgram();
     function compile(kind,code) {
@@ -60,7 +75,6 @@ try {
     gl.useProgram(program);
     const uniform=name=>gl.getUniformLocation(program,name);
     gl.uniform2f(uniform('uGeoWhole'),360,90);
-    gl.uniform1f(uniform('uGlobalFade'),1);
     gl.uniform1f(uniform('uHeadroom'),8000);
     gl.uniform1i(uniform('uHeights'),1);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
@@ -89,19 +103,31 @@ try {
     const values=new Float32Array(coords.length);
     gl.bufferData(dst,values.byteLength,gl.STREAM_READ);
     gl.bindBufferBase(dst,0,buffer);gl.enable(gl.RASTERIZER_DISCARD);
+    const active=new Array(9).fill(0);
     return runs.map(run=>{
+      for(const [i,k] of slots.entries()){
+        if(active[k]===run.kinds[k])continue;
+        active[k]=run.kinds[k];
+        // Real regional uploads occupy just the first 91² samples of a
+        // recycled 1200² slot. The rest deliberately retains old texels.
+        const n=active[k]?91:1200;
+        const bytes=active[k]?new Uint16Array(regional[k]):data.fill(heights[i]);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,k,n,n,1,gl.RED,gl.HALF_FLOAT,bytes);
+      }
+      gl.uniform1f(uniform('uGlobalFade'),run.globalFade);
+      gl.uniform1fv(uniform('uRegional[0]'),run.kinds);
       gl.uniform3fv(uniform('uRelief[0]'),run.cells);
       gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,coords.length);gl.endTransformFeedback();
       gl.getBufferSubData(dst,0,values);
       const e=gl.getError();if(e)throw Error('GL '+e);
       return Array.from(values);
     });
-  },{vertex,coords,runs,slots,heights});
+  },{vertex,coords,runs,slots,heights,regional:regional.map(a=>Array.from(a))});
   let worst=0;
   for(const [i,run] of runs.entries())for(const [k,target] of run.expected.entries()){
     const error=Math.abs(samples[i][k]-target);
     worst=Math.max(worst,error);
-    assert.ok(error<.08,JSON.stringify({ages:run.ages,coord:coords[k],actual:samples[i][k],target,error}));
+    assert.ok(error<.08,JSON.stringify({kinds:run.kinds,globalFade:run.globalFade,ages:run.ages,coord:coords[k],actual:samples[i][k],target,error}));
   }
   console.log('PASS',coords.length*runs.length,'GPU/flight DEM joins, max error (m)',worst);
 } finally { await browser.close(); }

@@ -76,18 +76,41 @@ export function reliefSampler(u, { tiles, summits }) {
     if(c)value+=c*THREE.DataUtils.fromHalfFloat(tiles[next+down][0]);
     return value/total;
   }
+  // A regional (91×91) grid includes both of its degree boundaries.
+  // Where it meets a 1200-wide page use that exact edge from either
+  // direction. Keep the ordinary overview blend at four-way corners.
+  function edgeNode(x,y,s,t,kind,dx,dz) {
+    const slot=kind ? x%3+3*(y%3) : mod(x+dx,3)+3*((y+dz)%3);
+    const sign=kind ? .5 : -.5;
+    const a=dx ? .5+dx*sign : s, b=dz ? .5+dz*sign : t;
+    return bilinear(tiles[slot],91,91,a*90,b*90,THREE.DataUtils.fromHalfFloat);
+  }
   return ({ lon, lat }, levelOnly = false) => {
     const x = mod(lon + 180, 360), y = clamp(90 - lat, 0, 180);
     const i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j;
     const kind=u.uRegional.value[i%3+3*(j%3)];
     const here=fade(i,j,kind);
     let f=here,h=0,side=0,end=0,corner=0;
+    let edgeX=0,edgeY=0,joined=false;
     const ex = Math.min(s, 1 - s), ey = Math.min(t, 1 - t);
     if(ex<.004 || ey<.004) {
       const a=1-smoothstep(ex,0,.004),b=1-smoothstep(ey,0,.004);
       const ix=i+Math.sign(s-.5),jy=j+Math.sign(t-.5);
       if(ex<.004){side=fade(ix,j,kind);f*=lerp(1,side,a);}
       if(ey<.004){end=fade(i,jy,kind);f*=lerp(1,end,b);}
+      // Only the weight missing from the ordinary same-resolution
+      // blend can use a different grid. Incomplete data keeps its
+      // overview weight and cannot qualify as coverage for cruise.
+      if(here && a && !side){
+        const other=fade(ix,j,1-kind);
+        edgeX=a*(1-b)*here*other;
+        joined=here===1 && other===1 && !b;
+      }
+      if(here && b && !end){
+        const other=fade(i,jy,1-kind);
+        edgeY=b*(1-a)*here*other;
+        joined=here===1 && other===1 && !a;
+      }
       // Both sides must approach the same overview blend, even when
       // the fourth page is missing or has another resolution.
       if(ex<.004&&ey<.004){corner=fade(ix,jy,kind);f*=lerp(1,corner,a*b);}
@@ -97,12 +120,15 @@ export function reliefSampler(u, { tiles, summits }) {
       const raw = bilinear(data, width, height, x * width / 360 - .5, y * height / 180 - .5, code, true);
       h = 9000 * (raw / 255) ** 2 * u.uGlobalFade.value;
     }
-    if (!levelOnly && f > 0) {
+    if (!levelOnly && (f > 0 || edgeX || edgeY)) {
       const data = tiles[i % 3 + 3 * (j % 3)];
       let m = kind ? bilinear(data,91,91,s*90,t*90,THREE.DataUtils.fromHalfFloat)
         : bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
       if(!kind && (s>1199/1200||t>1199/1200))m=across(i,j,s*1200,t*1200,m,here,side,end,corner);
-      if (Number.isFinite(m)) h = lerp(h, m, f);
+      const base=h;
+      if (Number.isFinite(m)) h = lerp(base, m, f);
+      if(edgeX)h+=edgeX*(edgeNode(i,j,s,t,kind,Math.sign(s-.5),0)-base);
+      if(edgeY)h+=edgeY*(edgeNode(i,j,s,t,kind,0,Math.sign(t-.5))-base);
     }
     const peak = u.uPeakArea.value;
     if (peak.w > 0) {
@@ -118,7 +144,7 @@ export function reliefSampler(u, { tiles, summits }) {
       }
     }
     // HUD look-ahead and cruise checks only use fully established coverage.
-    if (levelOnly) return f === 1 ? (kind ? 1 : 2) : u.uGlobalFade.value === 1 ? 0 : -1;
+    if (levelOnly) return f === 1 ? (kind ? 1 : 2) : joined ? 1 : u.uGlobalFade.value === 1 ? 0 : -1;
     return clamp(h, -450, u.uHeadroom.value);
   };
 }
