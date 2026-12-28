@@ -308,6 +308,21 @@ class LegTests(unittest.TestCase):
         self.assertEqual(tables(second)['leg_summary'][0][:4], [2, 2, 150, 150])
         self.assertEqual(tables(second), tables(first))
 
+    def test_checkpoint_starts_from_zero_and_bfcache_keeps_one_section(self):
+        # Counter deltas mirror the two in-memory pages in leg-world-resume.test.mjs.
+        first = [line(0, 'start'), line(1, 'save', 4, real=4, sim=4, km=1),
+                 line(2, 'end', 4, real=4, sim=4, km=1, outcome='quit')]
+        restored = [line(0, 'resume', 20, s='restored'),
+                    line(1, 'save', 22, s='restored', step='pagehide', real=2, sim=2, km=.5),
+                    line(2, 'resume', 200, s='restored', step='bfcache', real=2, sim=2, km=.5),
+                    line(3, 'end', 203, s='restored', real=5, sim=5, km=1.2, outcome='landed')]
+        d = load(restored[::-1] + first + restored + first[::-1])
+        payload, _ = R.feed_snapshot(d, NOW)
+        self.assertEqual(len(d.legs), 2)
+        self.assertEqual(tables(payload)['leg_summary'][0][:12], [2, 2, 9, 9, 2.2, 0, 0, 0, 2, 0, 2, 2])
+        self.assertEqual(tables(payload)['leg_routes'][0][:7], ['LTFM', 'LTAC', 2, 2, 9, 9, 2.2])
+        self.assertNotIn('restored', json.dumps(d.legs, default=str))
+
     def test_bounded_groups_preserve_totals(self):
         n = R.LEG_GROUPS * 3
         lines = [line(i, 'mission', leg=i+1, dst=f'K{i:03}', step=f's{i}', mid=f'm{i}', real=1) for i in range(n)]

@@ -15,6 +15,16 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   sayaçlarının birbirinden bağımsız en büyük değerleri alınır. Mesafe 100 metrelik
   birimlerle toplanır. Duraklama, gizli sekme, zaman boşluğu ve konum atlamalarının
   sayaçlardan çıkarılması ve 60 aktif saniyede en fazla bir `tick` gönderilmesi istemcinin işidir.
+- Etkin bekleme süresi `real` sayacına girer. `sim` yalnızca modelin işlediği
+  süreyi içerir. Örneğin 16× seyir alçalma için bir karenin ortasında biterse
+  son işlenen adıma kadar sayılır. Mesafe, modelin yatay düzlemde katettiği
+  metredir. Dünya zeminini yeniden merkezlemek ve tarih çizgisinden geçmek
+  bu düzlemde bir sıçrama yaratmaz. Coğrafi konum okunmaz veya gönderilmez.
+- Tarayıcının geri dönüş önbelleğinden (`bfcache`) dönülünce aynı bölümün
+  toplamları korunur ve konum yeniden sabitlenir. Kaydı yeni sayfada açmak
+  `resume` ile 1× hızda, sıfır km ve sıfır süreyle **ayrı bir bölüm** başlatır.
+  Kayıt dosyasına ölçüm eklenmez. Sayfalar birbirine bağlanmaz. Önceki mesafe
+  yeniden eklenmez. Her bölümün km değeri ayrı ayrı 100 metreye yuvarlanır.
 - Bölüm ilk görüldüğü İstanbul gününe yazılır. Altı saatlik ön okuma da birleştirmeye
   girer. Gün yeniden işlenirken eski toplamın yerine yenisi geçer. İlk sinyal eksikse
   mevcut ölçümler kullanılabilir. Sayfanın okuma aralığından önce açıldığı `m` veya
@@ -139,6 +149,8 @@ mkdir -p .cache/analytics-tests
 TMPDIR="$PWD/.cache/analytics-tests" python3 -B tools/analytics/test_report_legs.py -v
 TMPDIR="$PWD/.cache/analytics-tests" node tests/analytics-report.test.mjs
 node tests/leg-world.test.mjs
+node tests/leg-world-clock.test.mjs
+node tests/leg-world-resume.test.mjs
 node tests/leg-world-flight.test.mjs --report
 ```
 

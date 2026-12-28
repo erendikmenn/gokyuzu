@@ -78,7 +78,7 @@ export function createLegMetrics({ state, map, send }) {
   let resets, finished, contact, landed, lastApproach, lastRequest, lastService, hadDestination;
   let tookOff, depRwy, lastClearance;
   const previous = { x: 0, z: 0 };
-  let pending = 0, published = 0;
+  let pending = 0, published = 0, suspended = false;
   function rememberApproach() {
     lastApproach = navRoute.approach;
     lastRequest = requested();
@@ -115,6 +115,7 @@ export function createLegMetrics({ state, map, send }) {
   function start(resumed = false, departure, final) {
     if (open) return;
     open = true;
+    suspended = false;
     leg++;
     const spawn = state.spawn;
     // A streamed arrival may already have left the active terrain window.
@@ -223,6 +224,7 @@ export function createLegMetrics({ state, map, send }) {
   // Called once per simulated presentation frame, after the model and mission update. flown is
   // actual integrated time (cruise can stop part way through its ticks), never elapsed * rate.
   function frame(elapsed, flown, hidden) {
+    if (suspended) return;
     if (globe && (open || landed) && !hidden && !state.paused) readback();
     if (!open) {
       if (landed && !mission && navRoute.hasActive && navRoute.approach !== lastApproach && approach()) depart();
@@ -231,12 +233,13 @@ export function createLegMetrics({ state, map, send }) {
     const cancelled = lastApproach && !navRoute.approach;
     updateTarget();
     // A worker can coalesce or drop requested steps. Count only the time it published.
-    if (state.simHost.kind === 'worker') {
+    const worker = state.simHost.kind === 'worker';
+    if (worker) {
       flown = view.simTime - published;
       published = view.simTime;
     }
     if (hidden || state.paused || state.halted || state.warming || mission?.hold || state.simHost.resetting ||
-        !(elapsed > 0 && elapsed <= 1 && flown >= 0 && flown <= 1)) {
+        !Number.isFinite(elapsed) || !Number.isFinite(flown) || !(elapsed > 0 && elapsed <= 1 && flown >= 0 && flown <= 1)) {
       anchor();
     } else if (resets !== view.resets) {
       anchor();
@@ -245,13 +248,15 @@ export function createLegMetrics({ state, map, send }) {
     } else {
       real += elapsed;
       sim += flown;
-      // Worker views may repeat between publications. Carry the motion allowance only until
-      // the next position, and discard jumps beyond even the fastest aircraft's speed.
-      pending = Math.min(1, pending + flown);
+      // Only a worker can publish the same view over several frames. A parked
+      // aircraft on the main thread earns no credit towards a later jump.
+      pending = worker ? Math.min(1, pending + flown) : flown;
       const p = view.position;
       if (p.x !== previous.x || p.z !== previous.z) {
+        // World keeps the flight model in continuous metres through a freeGrid
+        // recenter or date-line crossing. Never difference geographic positions.
         const d = metres(previous, p);
-        if (d >= 0 && d <= 1300 * pending + 2) way += d;
+        if (pending > 0 && Number.isFinite(d) && d >= 0 && d <= 1300 * pending + 2) way += d;
         anchor();
       }
     }
@@ -275,17 +280,25 @@ export function createLegMetrics({ state, map, send }) {
       contact = null;
       tookOff = true;
       rememberApproach();
-      dst = airport(code);
+      finished = navRoute.finished;
+      dst = airport(code, true);
       anchor();
       emit('seek', undefined, 'final');
     },
     restart() { close('restart'); landed = false; },
     pagehide(persisted) {
       if (!open) return;
-      if (persisted) emit('save', undefined, 'pagehide');
-      else close('quit');
+      if (!persisted) { close('quit'); return; }
+      if (suspended) return;
+      suspended = true;
+      emit('save', undefined, 'pagehide');
     },
-    pageshow() { if (open) { anchor(); emit('resume', undefined, 'bfcache'); } },
+    pageshow() {
+      if (!open || !suspended) return;
+      suspended = false;
+      anchor();
+      emit('resume', undefined, 'bfcache');
+    },
     rate(next) {
       if (!open || rate === next || !CRUISE_RATES.includes(next)) return;
       rate = next;
