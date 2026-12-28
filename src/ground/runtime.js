@@ -1,4 +1,5 @@
 import { createGroundATC } from './atc.js';
+import { flightCaption } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
 import { holdPosition } from './hold-position.js';
@@ -66,7 +67,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const { view: f, world } = state;
   const manifest = {};
   const panel = createGroundPanel(hud, act, world);
-  const atc=createGroundATC(state);
+  const atc=createGroundATC(state,undefined,flightCaption(hud));
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
@@ -83,7 +84,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   // vehicles on approach, keep them resident through taxi and disconnection.
   function frame(vis,dt) {
     if(gatePending && !busy())api.beginGate();
-    if(trip)atc.update(trip,dt);
+    atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
       const apt=nearby(world,f);
@@ -115,8 +116,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
   function finish(show = true, completed = false) {
+    atc.reset();
     if (trip) {
-      atc.reset();
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
       director.end();
@@ -330,9 +331,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     e.preventDefault();
     if (trip) panel.toggle(); else call();
   });
-  f.on('takeoff', () => finish(false));
+  f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
-  f.on('touchdown', () => queueMicrotask(() => { if (!trip) finish(); }));
+  f.on('touchdown', info => {
+    if(trip)return;
+    atc.announce(true,info);
+    queueMicrotask(() => {
+      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(!!nearby(world,f));
+    });
+  });
   finish();
   if (atGate) call();
   if (demo && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) call(demo);

@@ -10,8 +10,34 @@ const CSS=`
 .gk-apron .gk-atc button { margin-top:7px; width:100%; padding:7px 4px; color:#a0fbeb; border-color:#62ded2a8; border-radius:7px; }
 .gk-apron .gk-atc button:disabled { color:#b4cbdb; border-color:#a3c4d72b; cursor:default; }
 .gk-apron article:has(.gk-atc:not([hidden])) { max-height:calc(100dvh - 150px); overflow-y:auto; }
+.gk-flight-atc { position:absolute; top:calc(112px * var(--ps,1)); left:50%; transform:translateX(-50%);
+  box-sizing:border-box; width:max-content; max-width:min(520px,70vw); padding:8px 13px; border-radius:9px;
+  background:#061629e8; color:#f0f6ff; text-align:center; font:600 13px/1.4 var(--gk-sans); pointer-events:none; }
+.gk-flight-atc b { color:#ffce87; margin-right:8px; font:700 11px var(--gk-mono); }
+.gk-flight-atc small { display:block; color:#a8f4e3; margin-top:2px; font-size:12px; }
+.gk-flight-atc[hidden],body:has(.gkn.open) .gk-flight-atc { display:none!important; }
+@media(max-height:520px) { .gk-flight-atc { top:54px; font-size:11px; padding:5px 8px; } }
 `;
 const write=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
+
+// Flight events occur with the F8 panel closed. Keep the short exchange
+// separate from the landing card, flight warnings and the pilot's controls.
+export function flightCaption(hud) {
+  const box=el('div','gk-flight-atc');
+  box.hidden=true;
+  box.setAttribute('role','status');
+  const role=el('b','',box),line=el('span','',box),hint=el('small','',box);
+  line.lang='en';
+  hint.lang='tr';
+  hud.mountLayer(box);
+  return row=>{
+    box.hidden=!row;
+    if(!row)return;
+    write(role,row.role.toUpperCase());
+    write(line,row.line);
+    write(hint,row.hint);
+  };
+}
 
 export function createATCStrip(card,act) {
   injectCSS('ground-atc',CSS);

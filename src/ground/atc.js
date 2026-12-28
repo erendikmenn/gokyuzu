@@ -1,4 +1,6 @@
 import { createATCRadio } from '../audio/atc-radio.js';
+import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { clearance } from './taxi-graph.js';
 
 // Simplified game exchanges, not operational clearances. No invented
 // frequencies, taxiway names, crossing permissions or real traffic service.
@@ -53,12 +55,67 @@ function exchange(trip,state){
   }
 }
 
-export function createGroundATC(state,radio=createATCRadio(state)) {
+// Resolve the actual runway at contact. A changed flight plan, diversion
+// or an event over water must never speak the original destination.
+function handoff(state,landing,info) {
+  const f=state.view;
+  if(landing && (!info?.onRunway || info.belly || info.water))return;
+  const p=Number.isFinite(info?.x+info?.z) ? info : f.position;
+  const h=f.heading*Math.PI/180;
+  const strip=runwayEnds(state.world.runways).find(r=>r.ident && r.airport &&
+    Math.cos(h-r.course)>.94 && clearance(r,p)<=r.width/2);
+  if(!strip)return;
+  const call=aircraft[f.spec.id]||'Irtifa 1';
+  const tower=(airports[strip.airport]||strip.airport)+' Tower';
+  const runway='runway '+strip.ident;
+  const hint=landing ? 'B ile yavaşla. İniş kartından kapını seç.' :
+    'Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
+  const rows=landing ? [
+    {role:'Tower',line:call+', '+runway+', slow to taxi speed. Report ready to vacate.',hint},
+    {role:'Pilot',line:'Wilco, '+tower+', '+call+'.',hint},
+  ] : [
+    {role:'Pilot',line:tower+', '+call+', airborne, '+runway+'.',hint},
+    {role:'Tower',line:call+', contact Departure. Good day.',hint},
+  ];
+  return {rows,landing,resets:f.resets,index:-1,time:0};
+}
+
+export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
   let owner,atc,exit,heading,runway,airport,stand,turn,elapsed=0;
+  let flight;
   function reset(){
     radio.stop();
+    if(flight){flight=null;caption(null);}
     if(owner)owner.atc=null;
     owner=atc=null;
+  }
+  function announce(landing,info){
+    reset();
+    flight=handoff(state,landing,info);
+  }
+  function updateFlight(dt){
+    if(!flight)return;
+    const f=state.view;
+    if(state.leaving || f.resets!==flight.resets || f.crashed || f.ditched || state.landing?.ending)return reset();
+    if(state.paused || state.halted){radio.stop();return;}
+    if(!(dt>0))return;
+    if(f.onGround!==flight.landing){
+      if(flight.index>=0)return reset();
+      flight.time=0;
+      return;
+    }
+    flight.time+=dt;
+    // Let the bounce window and the existing lift-off message pass.
+    // Caption timing never depends on the availability of a voice.
+    if(flight.index<0) {
+      if(flight.time<(flight.landing?2.6:1.6))return;
+    } else if((radio.busy() && flight.time<10) || flight.time<3.4)return;
+    const row=flight.rows[++flight.index];
+    if(!row)return reset();
+    flight.time=0;
+    radio.stop();
+    caption(row);
+    radio.play(row.role,row.line);
   }
   function sync(t){
     const arriving=t.lane?.inbound;
@@ -110,6 +167,8 @@ export function createGroundATC(state,radio=createATCRadio(state)) {
     return last?.id==='ready' && audio.context.currentTime-last.t<2.65;
   }
   function update(t,dt){
+    if(!t)return updateFlight(dt);
+    if(flight)reset();
     sync(t);
     if(!atc)return;
     if(state.paused || state.halted || state.leaving){radio.stop();return;}
@@ -132,5 +191,5 @@ export function createGroundATC(state,radio=createATCRadio(state)) {
     else if(atc.stage==='receiving')atc.stage='reply';
     else if(atc.stage==='reading'){atc.stage='clear';atc.cleared=true;}
   }
-  return {update,intercept,reset};
+  return {update,intercept,reset,announce};
 }
