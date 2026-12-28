@@ -458,28 +458,31 @@ function lettering(name,group){
 
 // Local soft contact shadows stay with each axle on low settings too.
 // A shared pass per chassis fades to transparent at its footprint edge.
-function contact([width,r,w,stations],panes){
+function contact([width,r,w,stations],panes,train){
   const p=[],colors=[],indices=[];
+  const level=train ? .024 : .094;
   function oval(x,z,sx,sz,alpha){
     const start=p.length/3;
-    for(const [rad,a] of [[.04,alpha],[.68,alpha*.78],[1,0]]){
+    for(const [rad,a] of [[.29,alpha],[.63,alpha*.68],[1,0]]){
       for(let i=0;i<20;i++){
         const angle=i*pi/10;
-        p.push(x+Math.sin(angle)*rad*sx,.094,z+Math.cos(angle)*rad*sz);
+        p.push(x+Math.sin(angle)*rad*sx,level,z+Math.cos(angle)*rad*sz);
         colors.push(.005,.008,.017,a);
       }
     }
     for(let i=0;i<20;i++){
       const j=(i+1)%20;
-      indices.push(start,start+i,start+j);
+      if(i && j)indices.push(start,start+i,start+j);
       for(let k=0;k<2;k++){
         const q=start+20*k;
         indices.push(q+i,q+20+i,q+j,q+j,q+20+i,q+20+j);
       }
     }
   }
-  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,.32);
-  for(const d of stations)for(const s of sides)oval((width-w)*s*.5,-d,w*1.23,r*1.151,.55);
+  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,train ? .47 : .32);
+  // Centre the dark core on the actual tread, not on the axle tube.
+  for(const d of stations)for(const s of sides)
+    oval(((width-w)*.5+.012)*s,-d,w*(train?1.68:1.23),r*(train?1.48:1.15),train ? .86 : .55);
   // Only outward-facing glass is visible. A light sky reflection at the
   // roof edge and a darker sill leave the cabin readable without depth writes.
   for(const corners of panes){
@@ -510,7 +513,7 @@ export function nearFleet(name,axles){
     obj.castShadow=obj.receiveShadow=true;
     group.add(obj);
   }
-  const shadow=contact(axles,panes);
+  const shadow=contact(axles,panes,name.startsWith('baggage_'));
   group.add(shadow);
   const freePlate=lettering(name,group);
   const wheelPose=new T.Object3D();

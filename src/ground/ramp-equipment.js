@@ -81,7 +81,7 @@ export function equipment(root, ground) {
   rgba[3]=1;
   disc.setAttribute('color',new THREE.BufferAttribute(rgba,4));
   const shade = new THREE.InstancedMesh(disc,new THREE.MeshBasicMaterial({
-    transparent:true,opacity:.48,depthWrite:false,vertexColors:true,
+    transparent:true,opacity:.68,depthWrite:false,vertexColors:true,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
   }),12);
   shade.name='apron-contact'; shade.count=0;
@@ -358,8 +358,8 @@ export function equipment(root, ground) {
         tubes.beam(0x44505f,jack,lerp(jack,upper,.58),.171,.171);
         tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
         for (const t of [.13,.63]) {
-          const rim = r=>deck(t,r*x,.294*w);
-          shadow(deck(t,.68*x,0),h,.52*w,.31*w);
+          const rim = r=>deck(t,r*x,.282*w);
+          shadow(deck(t,.65*x,0),h,.47*w,.38*w);
           tubes.beam(0x20242c,rim(.532),rim(.771),.575*w,.575*w);
           tubes.beam(steel,rim(.759),rim(.787),.32*w,.32*w);
           tubes.beam(bright,rim(.782),rim(.812),.172*w,.172*w);

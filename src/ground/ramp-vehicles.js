@@ -73,7 +73,7 @@ export function vehicle(library, root, name, height) {
   lod.addLevel(far, 185, .12);
   o.add(lod);
   o.visible = true;
-  o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+  o.traverse(m => { if (m.isMesh && m.name !== 'tyre-contact') m.castShadow = m.receiveShadow = true; });
   root.add(o);
   let last;
   function move(p, floor = 3.56) {

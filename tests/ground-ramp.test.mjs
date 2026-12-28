@@ -50,6 +50,39 @@ for (const bridge of [null, cab]) {
   ramp.dispose();
   assert.ok(!scene.children.length && !disposed);
 }
+// A belt, two trolleys and their loads must move together even when a
+// World stand has a different surface height from the flight model.
+for (const [regional,level] of [['tr',.05],['sf',.05],[null,-.065]]) {
+  const gate={x:stop.x,z:stop.z,id:'D16'};
+  const world={...options.world,terrain:{fields:[{gate,regional}]}};
+  const ramp=createRamp({...options,world,spec:f.spec},{...stop,ref:gate.id},null);
+  await ramp.ready;
+  ramp.update({phase:'empty',guide:{p:stop},carts:1,count:60,bags:0},f);
+  const floor=4+level;
+  const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
+  for(const cart of scene.getObjectsByProperty('name','baggage_cart')) {
+    const tyres=cart.getObjectByName('baggage_cart-close').children[1];
+    const contact=cart.getObjectByName('tyre-contact');
+    assert.ok(!contact.castShadow && !contact.material.depthWrite);
+    assert.ok(Math.max(...contact.geometry.attributes.color.array)>.8);
+    const vertices=tyres.geometry.attributes.position;
+    for(let i=0;i<tyres.count;i++) {
+      tyres.getMatrixAt(i,matrix);
+      let lowest=Infinity;
+      for(let j=0;j<vertices.count;j++)
+        lowest=Math.min(lowest,point.fromBufferAttribute(vertices,j).applyMatrix4(matrix).y);
+      assert.ok(Math.abs(cart.position.y+lowest-floor)<.002,'tyre touches pavement');
+    }
+  }
+  const trim=scene.getObjectByName('baggage-fittings');
+  trim.getMatrixAt(0,matrix);
+  assert.ok(Math.abs(matrix.elements[13]-floor-.731)<.001,'baggage follows the trolley');
+  const shadows=scene.getObjectByName('apron-contact');
+  shadows.getMatrixAt(shadows.count-1,matrix);
+  const dy=matrix.elements[13]-floor;
+  assert.ok(dy>0 && dy<.03,'belt wheel shadow stays on the same slab');
+  ramp.dispose();
+}
 // Resolve a load after the pilot has already left the airport.
 let complete;
 const pending = new Promise(resolve => { complete = resolve; });
