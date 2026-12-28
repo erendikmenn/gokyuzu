@@ -24,7 +24,7 @@ function swingArms(root, capacity) {
   return arms;
 }
 
-export function bindDoors(root, panels) {
+export function bindDoors(root, panels, { prewarm = false } = {}) {
   const doors = panels.map((node) => {
     const key = node.name.slice(5);
     const side = key.endsWith('L') || key === 'BULK' ? -1 : 1;
@@ -35,6 +35,13 @@ export function bindDoors(root, panels) {
   const plugs = doors.filter((door) => !door.tilt);
   const matrix = new THREE.Matrix4();
   let arms, active = false;
+  // A closed passenger door should contribute no draw calls. Register its
+  // instanced material for the loading pass before a bridge opens the plug.
+  if (prewarm && plugs.length) {
+    arms = swingArms(root, plugs.length * 2);
+    arms.visible = false;
+    arms.count = 0;
+  }
   return (dt, v, parked) => {
     const request = parked && v.doors;
     if (!request && !active) return;

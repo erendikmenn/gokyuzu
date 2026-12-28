@@ -132,7 +132,7 @@ export function createRig(scene) {
   const bounds = { length: spec.length, span: spec.span, height: spec.height, radius: 38 };
   const gear = bindGear(find), left = bindWing(find, 'L', -1), right = bindWing(find, 'R', 1);
   const rudder = control(find('ctl_rudder'));
-  const doors = bindDoors(scene, panels);
+  const doors = bindDoors(scene, panels, { prewarm: staged });
   const lights = bindLights(scene, find);
   const landingSpot = staged ? bindLandingSpot(object, contacts[0].position) : null;
   let skin;

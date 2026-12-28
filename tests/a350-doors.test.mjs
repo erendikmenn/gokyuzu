@@ -75,4 +75,15 @@ for (const hz of [20, 60, 120]) {
     near(node.rotation.z, 0);
   }
 }
+const parked = new Group();
+const ready = bindDoors(parked, plugs, { prewarm: true });
+const prepared = parked.getObjectByName('a350_swing_arms');
+assert.ok(prepared.isInstancedMesh && !prepared.visible && prepared.count === 0);
+ready(1, { doors: 1 }, false);
+assert.equal(prepared.count, 0);
+ready(1, { doors: { '1L': 1 } }, true);
+assert.equal(parked.getObjectByName('a350_swing_arms'), prepared);
+assert.ok(prepared.visible && prepared.count === 2);
+ready(4, {}, true);
+assert.ok(!prepared.visible && prepared.count === 0);
 console.log('PASS A350 paired door arms, independent travel, parking interlock and exact stow at 20/60/120 Hz');
