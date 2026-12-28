@@ -39,8 +39,18 @@ try {
     assert.equal(reads-before,1);
     assert.equal(stats.cityAtlas,'loading');
     const interim=materials.select(false);
-    assert.ok(interim.visible && interim.vertexColors,'the survey stays visible on a slow connection');
-    assert.equal(interim,materials.select(true));
+    assert.equal(interim.name,'city_atlas_far');
+    assert.equal(materials.select(true).name,'city_atlas');
+    assert.ok(interim.visible && interim.userData.uniforms.uCityNight.value===1);
+    assert.equal(interim.userData.uniforms,materials.select(true).userData.uniforms);
+    assert.equal(interim,materials.select(false));
+    let released=0;
+    for(const name of ['tCityAlbedo','tCityMat','tCityNrm']) {
+      const t=interim.userData.uniforms[name].value;
+      assert.equal(t.image.depth,42);
+      t.addEventListener('dispose',()=>released++);
+    }
+    assert.equal(reads-before,1,'preview did not request a second texture set');
     delay.shift()();
     await first;
     assert.equal(reads-before,4);
@@ -48,17 +58,22 @@ try {
       assert.equal(uploads.length,1,'no further uploads after the map is closed');
       assert.equal(disposed,1);
       assert.equal(materials.load(),undefined);
+      assert.equal(released,3);
+      assert.equal(materials.select(true),undefined);
       continue;
     }
     assert.equal(stats.cityAtlas,'sf-1');
     assert.ok(Number.isFinite(stats.cityAtlasMs));
     assert.equal(uploads.length,3);
+    assert.notEqual(materials.select(false),interim);
+    assert.equal(interim.customProgramCacheKey(),materials.select(false).customProgramCacheKey());
     assert.equal(materials.select(false).name,'city_atlas_far');
     assert.equal(materials.select(true).name,'city_atlas');
     assert.equal(materials.select(true).userData.uniforms.uCityNight.value,1);
     assert.equal(materials.load(),first);
     materials.dispose();
     assert.equal(disposed,3);
+    assert.equal(released,3);
   }
 } finally {
   for(const [k,v] of Object.entries(old))if(v===undefined)delete globalThis[k];else globalThis[k]=v;

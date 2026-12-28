@@ -1,4 +1,5 @@
-import * as T from 'three';
+import { cityPreview } from './city-preview.js';
+import { ktx2Wanted } from '../../core/ktx2-textures.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { createCityMaterial } from '../../world-sf/city_material.js';
 
@@ -13,12 +14,21 @@ function release(atlas) {
 // mutate cityMaterialState or share ownership of the native scene's textures.
 export function cityMaterials(ctx,night,stats) {
   const {renderer,quality,loader}=ctx;
-  // Keep the same measured footprints, roofs and colours in the scene
-  // during a slow atlas transfer. The tint mask is close to white, so
-  // use the brightness of concrete rather than a luminous white wall.
-  const placeholder=new T.MeshStandardMaterial({color:0x93908d,vertexColors:true,roughness:.9});
-  placeholder.name='world-city-survey';
-  let atlas,pending,closed=false;
+  const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night};
+  let atlas,preview,pending,closed=false,packed=false;
+  function lighting(next) {
+    next.uniforms.uCityNight.value=night?1:0;
+    if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
+      m.color.setRGB(.83,.9,1.02);
+      m.envMapIntensity=.88;
+    }
+    return next;
+  }
+  function select(near) {
+    if(closed)return;
+    const active=atlas||(preview??=lighting(cityPreview(state,packed)));
+    return near?active.material:active.materialFar;
+  }
   stats.cityAtlas='idle';
   function load() {
     if(!closed&&renderer)return pending??=prepare();
@@ -28,18 +38,14 @@ export function cityMaterials(ctx,night,stats) {
     stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
+    packed=!!encoder&&!ktx2Wanted();
     const cls=quality?.deviceClass;
     const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
     for(const url of new Set([base,tiny])) {
       try {
-        const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,
-          {nightWin:night,litSpread:true,winGain:1.02,streetBounce:night});
+        const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,state);
         if(closed){release(next);return;}
-        next.uniforms.uCityNight.value=night?1:0;
-        if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
-          m.color.setRGB(.83,.9,1.02);
-          m.envMapIntensity=.88;
-        }
+        lighting(next);
         // Follow the native city's startup path. Submit each texture in
         // its own task while the loading screen is covering the scene.
         if(!ctx.playable&&renderer.initTexture)for(const texture of next.textures) {
@@ -59,7 +65,7 @@ export function cityMaterials(ctx,night,stats) {
   }
   return {
     load,
-    select:near=>atlas?(near?atlas.material:atlas.materialFar):placeholder,
-    dispose(){closed=true;placeholder.dispose();release(atlas);atlas=null;},
+    select,
+    dispose(){closed=true;release(preview);release(atlas);preview=atlas=null;},
   };
 }

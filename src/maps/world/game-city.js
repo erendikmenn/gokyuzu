@@ -31,10 +31,8 @@ function geometry(city,device,count) {
   // The same half-float workaround as native city tiles on ANGLE/D3D11.
   const layer=city.layer.subarray(0,n*2);
   g.setAttribute('uv2',attr(hardwareD3D11(device)?new Uint16Array(layer):layer,2));
-  const tint=attr(city.tint,4,true);
-  g.setAttribute('color',tint);
+  g.setAttribute('color',attr(city.tint,4,true));
   prepareCityGeometry(g,device);
-  g.setAttribute('color',tint); // shared by the offline material
   const indices=city.faces.subarray(0,end);
   const Index=n<=65535?Uint16Array:Uint32Array;
   const index=city.ranks?indices:new Index(indices);
