@@ -89,10 +89,11 @@ function uniform(){
   const v=new T.Vector3(),rot=new T.Euler(),q=new T.Quaternion();
   position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage);
   let index;
-  function piece(start,dx=0,dy=-1,dz=0,length=0){
+  function piece(start,dx=0,dy=-1,dz=0,length=0,rotation){
     const stop=starts[++index];
     const dir=new T.Vector3(dx,dy,dz).normalize();
-    q.setFromEuler(rot.set(Math.atan2(-dz,-dy),0,Math.asin(dir.x)));
+    if(rotation)q.copy(rotation);
+    else q.setFromEuler(rot.set(Math.atan2(-dz,-dy),0,Math.asin(dir.x)));
     for(let i=starts[index-1];i<stop;i++){
       v.fromBufferAttribute(points,i).applyQuaternion(q).add(start);
       position.setXYZ(i,v.x,v.y,v.z);
@@ -102,18 +103,22 @@ function uniform(){
     return dir.multiplyScalar(length).add(start);
   }
 
+  const hip=new T.Vector3(),reach=new T.Vector3(),thigh=new T.Vector3();
   function pose(signal,bob,feet){
     index=0;
     const stop=signal==='stop',rest=signal==='rest';
     for(const [i,s] of sides.entries()){
-      const {z,lift}=feet[i];
-      const ankle=new T.Vector3(.133*s,.11+lift-bob,z);
-      // Bend the knee forward, preserving the thigh and shin lengths.
-      const y=.929-ankle.y,span=Math.hypot(y,z);
-      const bend=Math.sqrt(Math.max(0,leg**2-span*span*.25))/span;
-      const knee=piece(new T.Vector3(ankle.x,.929,0),0,-y*.5-z*bend,z*.5-y*bend,leg);
-      piece(knee,0,ankle.y-knee.y,z-knee.z);
-      piece(ankle);
+      const {z,ankle,tilt}=feet[i];
+      ankle.y-=bob;
+      // Both leg segments have the same length. Solve in the forward
+      // plane of the leg, allowing the boot to tilt sideways on a slope.
+      hip.set(.133*s,.929,0);
+      reach.subVectors(ankle,hip);
+      thigh.set(0,0,-1).projectOnPlane(reach).setLength(Math.sqrt(Math.max(0,leg**2-reach.lengthSq()*.25)));
+      thigh.addScaledVector(reach,.5);
+      const knee=piece(hip,thigh.x,thigh.y,thigh.z,leg);
+      piece(knee,ankle.x-knee.x,ankle.y-knee.y,ankle.z-knee.z);
+      piece(ankle,0,-1,0,0,tilt);
       const shoulder=new T.Vector3(.203*s,1.399,0);
       const swing=(z-feet[1-i].z)*.52;
       const elbow=rest ? piece(shoulder,s*.077,-1,.07-swing,.305)
@@ -149,8 +154,26 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
   const forward=wide?-7.2:5.72, across=wide?-1.16:1.94;
   const stride=Math.hypot(forward,across)/(steps-1);
   const direction=Math.atan2(across,forward)/rad;
-  const feet=[{},{}];
-  let last,previous;
+  const feet=sides.map(()=>({ankle:new T.Vector3(),tilt:new T.Quaternion(),grade:{right:0,aft:0}}));
+  const normal=new T.Vector3(),up=new T.Vector3(0,1,0);
+  let last,previous,slab;
+  // A planted heel can be on the next terrain facet while the torso
+  // is still above the previous one. Fit each rigid sole separately.
+  // Cache in stand coordinates so only the swinging foot needs probes.
+  function footprint(foot,p,refresh){
+    const {base,grade,tilt}=foot;
+    if(!refresh && base && Math.abs(p.h-base.h)<.0001 && Math.hypot(p.x-base.x,p.z-base.z)<.00001)return;
+    const half=.074,front=.187,back=.093;
+    const level=(d,x)=>ground(station(p,d,x),pavement).y;
+    const fl=level(front,-half),fr=level(front,half),rl=level(-back,-half),rr=level(-back,half);
+    grade.right=(fr-fl+rr-rl)/(4*half);
+    grade.aft=(rl+rr-fl-fr)/(2*(front+back));
+    const twist=Math.abs(fl-fr-rl+rr)*.25;
+    p.y=(fl+fr+rl+rr)*.25+(front-back)*.5*grade.aft+twist;
+    normal.set(-grade.right,1,-grade.aft).normalize();
+    tilt.setFromUnitVectors(up,normal);
+    foot.base=p;
+  }
   function draw(stop,signal,k=0,returning=false){
     const phase=T.MathUtils.clamp((k-.08)/.68,0,1)*steps;
     const step=Math.min(steps-1,Math.floor(phase)),u=phase-step;
@@ -163,23 +186,45 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
     const facing=turn+((wide?74:163)-turn)*ease((k-.76)/.08);
     const p=station(stop,8.1+forward*fraction,-4.5+across*fraction,facing);
     const floor=ground(p,pavement);
+    // Keep the torso upright. Tilt just the soles about the ground
+    // plane and project their shadows onto the same patch of pavement.
+    const moved=!slab || slab.x!==p.x || slab.z!==p.z || slab.h!==p.h || slab.y!==floor.y;
+    const refresh=slab && slab.x===p.x && slab.z===p.z && slab.y!==floor.y;
+    if(moved)slab={...p,y:floor.y};
     const before=Math.max(0,step-1),after=Math.min(steps-1,step+1);
     for(let i=0;i<2;i++){
       const swing=step%2===i;
       const foot=swing?before+(after-before)*ease(u):step;
       feet[i].z=(centre-foot)*stride*(returning?-1:1);
       feet[i].lift=swing?.112*Math.sin(Math.PI*u)**2:0;
-      const boot=station(p,.045-feet[i].z,.133*sides[i]);
-      boot.y=floor.y;
-      shadow(boot,p.h,.132,.23,.81-4*feet[i].lift);
+      const x=.133*sides[i],{lift,z,ankle,tilt,grade}=feet[i];
+      footprint(feet[i],station(p,-z,x),refresh);
+      const {base}=feet[i];
+      ankle.copy(up).applyQuaternion(tilt).multiplyScalar(.11);
+      ankle.x+=x;ankle.y+=base.y-floor.y+lift;ankle.z+=z;
+      const boot=station(base,.045);
+      boot.y=base.y-.045*grade.aft;
+      shadow(boot,p.h,.132,.23,.81-4*lift,grade);
     }
-    const bob=-.055*((feet[0].z-feet[1].z)/stride)**2;
-    if(last!==signal || previous!==phase)pose(signal,bob,feet);
+    // Keep the knees flexed during the stride. Allow for the slope
+    // before the downhill foot lands so the pelvis needn't drop in
+    // the last two frames to bring an extended leg into reach.
+    const walking=ease(Math.min(phase,steps-phase)/.72);
+    const [a,b]=feet;
+    const drop=.30*stride*Math.abs(a.grade.aft+b.grade.aft)+.067*Math.abs(a.grade.right+b.grade.right);
+    let bob=-(.032+drop)*walking-.032*((a.z-b.z)/stride)**2;
+    // Lower the hips enough to reach the downhill ankle without
+    // stretching the shin or detaching the heel on a long stride.
+    for(const [i,{ankle}] of feet.entries()){
+      const lateral=ankle.x-.133*sides[i];
+      bob=Math.min(bob,ankle.y-.929+Math.sqrt(Math.max(0,(2*leg-.001)**2-lateral**2-ankle.z**2)));
+    }
+    if(moved || last!==signal || previous!==phase)pose(signal,bob,feet);
     previous=phase;last=signal;
     lod.position.copy(floor);lod.position.y+=bob;
     lod.rotation.y=-p.h*rad;
     lod.visible=true;
-    shadow(floor,p.h,.45,.397,.31);
+    shadow(floor,p.h,.45,.397,.31,feet[0].grade);
   }
   return {
     draw,
