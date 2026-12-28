@@ -17,9 +17,20 @@ ${geoGLSL}
 ${coverShader}
 ${streetSamples}
 uniform sampler2D uDetailTex;
+uniform bool uSeam;
 out vec4 result;
 void main() {
   float u=gl_FragCoord.x/256.;
+  if(uSeam) {
+    // Move by exactly one bilinear footprint across the date line.
+    float side=uCoverAnchor.x>1. ? .5 : -.5;
+    vec2 at=uGeoLocal+vec2((side+(u-.5)/30.)*(360./16384.),0.);
+    float opacity;
+    vec3 tap;
+    vectorSample(at,0.,opacity,tap);
+    result=vec4(surveyClasses(tap).yzw,opacity);
+    return;
+  }
   float row=floor(gl_FragCoord.y);
   vec3 streetTap=vec3(1.+u,1.+3.*mod(row,5.)+.25,0.);
   if(row<5.) {
@@ -42,7 +53,7 @@ const browser=await chromium.launch({headless:true,args:[
 ]});
 try {
   const page=await browser.newPage({viewport:{width:256,height:10}});
-  const {pixels,device}=await page.evaluate(({vertex,fragment,masks})=>{
+  const {pixels,device,edges}=await page.evaluate(({vertex,fragment,masks})=>{
     const canvas=document.createElement('canvas');
     canvas.width=256;canvas.height=10;
     const gl=canvas.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
@@ -78,7 +89,41 @@ try {
     const bytesOut=new Uint8Array(256*10*4);
     gl.readPixels(0,0,256,10,gl.RGBA,gl.UNSIGNED_BYTE,bytesOut);
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL sampling failed');
-    return {pixels:Array.from(bytesOut),device};
+    // A motorway in the last z14 column touches a raised deck in the
+    // first. Each has the other one's border texel in its own gutter.
+    const edges=[];
+    const uniform=name=>gl.getUniformLocation(program,name);
+    gl.uniform1i(uniform('uSeam'),1);
+    gl.uniform2f(uniform('uGeoBasis'),1,0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.viewport(0,0,256,1);
+    for(const side of [3,5])for(let shift=0;shift<side;shift++) {
+      gl.uniform1i(uniform('uCoverSide'),side);
+      const cells=new Float32Array(25*3).fill(-1);
+      const layers=new Uint8Array(side*side*32*32*4);
+      const offset=side*(8192%side);
+      const left=offset+(16383+shift)%side,right=offset+(16384+shift)%side;
+      cells.set([16383,8192,1],left*3);
+      cells.set([0,8192,1],right*3);
+      for(let i=0;i<32*32;i++) {
+        layers[4*(left*1024+i)+3]=32*(i%32===31?6:1);
+        layers[4*(right*1024+i)+3]=32*(i%32===0?1:6);
+      }
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.SRGB8_ALPHA8,32,32,side*side,0,gl.RGBA,gl.UNSIGNED_BYTE,layers);
+      for(const crossed of [false,true])for(const stale of [false,true]) {
+        cells[3*right]=stale?3:0;
+        gl.uniform3fv(uniform('uCoverSlots[0]'),cells);
+        gl.uniform4f(uniform('uCoverAnchor'),crossed?0:16383,8192,.5,.5);
+        gl.uniform2f(uniform('uGeoLocal'),crossed?.01:.99,.5);
+        gl.uniform1f(uniform('uSlotShift'),(shift+(crossed?16384:0))%side);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        const row=new Uint8Array(256*4);
+        gl.readPixels(0,0,256,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+        if(gl.getError()!==gl.NO_ERROR)throw Error('Street seam sampling failed');
+        edges.push({side,shift,crossed,stale,row:Array.from(row)});
+      }
+    }
+    return {pixels:Array.from(bytesOut),device,edges};
   },{vertex,fragment,masks});
   const at=(row,x,channel)=>pixels[(row*256+x)*4+channel];
   for(let x=0;x<256;x++) {
@@ -93,4 +138,17 @@ try {
     assert.ok(at(5,x,0)<21,'no spurious paving along a highway transition');
   }
   console.log('PASS 2560 WebGL samples, no false sidewalk, intact paint and water',device);
+  assert.equal(edges.length,32);
+  for(const {row,stale,side,shift,crossed} of edges)for(let i=0;i<256;i++) {
+    const info=side+'x'+side+' slot '+shift+' after wrap '+crossed+' pixel '+i;
+    const u=(i+.5)/256,j=i*4;
+    if(stale)assert.ok(row[j+3]<=2,'unrelated tile visible at '+info);
+    else {
+      assert.ok(Math.abs(row[j]-255*u)<=1,'bridge sample at '+info);
+      assert.equal(row[j+1],0,'phantom sidewalk at '+info);
+      assert.ok(Math.abs(row[j+2]-255*(1-u))<=1,'paint sample at '+info);
+      assert.ok(row[j+3]>=251,'opacity at '+info);
+    }
+  }
+  console.log('PASS 8192 date line gutter samples in 3×3 and 5×5 windows, before and after reprojection and with a stale neighbour');
 } finally { await browser.close(); }
