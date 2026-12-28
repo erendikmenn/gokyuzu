@@ -274,7 +274,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       onArrival?.('gate');
       hide();
       const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
-      if (window.dispatchEvent(request)) hud?.showMessage?.('Park yeri ayrılamadı. Uçak durduğunda F8 ile tekrar dene.', 4500);
+      if (window.dispatchEvent(request)) hud?.showMessage?.('Park yeri ayrılamadı. Taksi kontrolü sende. Durunca F8 ile tekrar dene.', 4500);
       else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
     buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
