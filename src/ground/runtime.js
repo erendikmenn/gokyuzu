@@ -13,7 +13,8 @@ import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
 import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
-import { createGroundPanel } from './panel.js';
+import { canEndAtGate, createGroundPanel } from './panel.js';
+import { goToMenu } from '../core/leave.js';
 import { cabPosition, createRamp } from './ramp.js';
 import { KT } from '../ui/util.js';
 import { keySet } from '../ui/tutorial-keys.js';
@@ -261,6 +262,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // parking pads do not imply a surveyed route to a runway.
     trip.canPlanIn=()=>!load && !start && navigation().strips.length>0 && lines().length>0;
     trip.icao=apt.meta.icao;
+    // The landing card clears its score after this synchronous handover.
+    trip.arrival=!load && !!state.landing?.last?.onRunway;
     atc.update(trip,0);
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
       trip.act('next');
@@ -287,6 +290,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (busy()) return;
     if (action === 'call') return call();
     if (!trip) return;
+    if (action === 'end') {
+      if (canEndAtGate(trip, f)) goToMenu();
+      return;
+    }
     if (action === 'watch') { director.toggle(); return; }
     if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(taxiKey(f) / 10); return; }
     if (action === 'route' && trip.phase === 'route' && destination) {

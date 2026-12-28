@@ -161,6 +161,7 @@ function run(make,region,id,spec,mode='full') {
   };
   if(!planned){assert.equal(trip.phase,'parked');press('next');}
   until('connect');
+  assert.ok(!button('end'),'no arrival action while preparing a departure');
   if(planned){
     assert.ok(f.engines.every(e=>e.out && e.n1<.051));
     assert.equal(trip.bags,0);

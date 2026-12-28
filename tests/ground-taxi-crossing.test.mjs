@@ -68,6 +68,25 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
   }
   assert.equal(t.phase,'parked');
   assert.ok(t.guide.ready && t.guide.distance<1.2);
+  assert.ok(!button('end'));
+  press('next');until('connect');
+  assert.ok(button('end') && button('next'), 'finish at shutdown or call the crew');
+  let exits=0;
+  g.window.location.replace=path=>{assert.equal(path,g.window.location.pathname);exits++;};
+  g.state.paused=true;
+  press('end');
+  assert.equal(exits,0);
+  g.state.paused=false;
+  if(id==='LTFM'){
+    press('next');
+    assert.ok(!button('end'),'no end action in the middle of docking');
+    until('unload');press('next');until('empty');
+    assert.match(g.document.body.textContent,/Park tamamlandı/);
+    assert.ok(button('end').classList.contains('primary') && button('next'));
+  }
+  press('end');
+  assert.equal(exits,1);
+  assert.ok(f.parkingBrake && f.engines.every(e=>e.out) && f.resets===resets);
   assert.ok(sequence.includes('cross28L')===(ident==='28R'));
   if(ident==='16R')assert.deepEqual(sequence.filter(p=>p.startsWith('cross')),['cross34R','cross35L','cross35R']);
   console.log('PASS',id,ident,sequence.join(' → '),'→',t.stop.ref,t.guide.distance.toFixed(2),'m');
