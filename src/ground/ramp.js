@@ -80,7 +80,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
       const p = here(path.stairs(stairTravel));
       const lift = 3.56 + (origin.y + layout.door[2] - p.y - 3.56) * ease(stairTravel / .88);
       fleet.stairs.move(p, lift);
-      gear.stairs(p, lift);
+      gear.stairs(p, lift, stairTravel);
     } else if (active()) {
       gear.bridge(cab, origin, layout.door, dock);
     }

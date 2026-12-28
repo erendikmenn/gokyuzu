@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rad, station, ease } from './ramp-traffic.js';
 
-const yellow = 0xf6b430, steel = 0x79838a, dark = 0x303641, white = 0xe5e8e6;
+const bright=0xc3cfd1, yellow = 0xf6b430, steel = 0x79838a, dark = 0x303641, white = 0xe5e8e6;
 
 // One instanced draw per shape and material. No shared resource here belongs
 // to the GLB cache. The batch fills only when a service actually moves.
@@ -70,8 +70,8 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground) {
-  const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 160);
-  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 10).rotateX(Math.PI / 2), 36);
+  const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 340);
+  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 46);
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -140,30 +140,61 @@ export function equipment(root, ground) {
     }
   }
 
-  function stairs(p, floor) {
-    for (let i = 1; i <= 20; i++) {
-      const y = 1.05 + (floor - 1.05) * i / 20;
-      box(steel, local(p, 1.525 - .25 * i, 0, y), 1.19, .08, .25, p.h);
-    }
-    for (const s of [-1, 1]) {
-      const r = s * .63;
-      beam(yellow, local(p, 1.2, r, 2), local(p, -3.6, r, floor + 1), .065, .065);
-      box(yellow, local(p, -3.91, r, floor + 1), .07, .07, .68, p.h);
-      box(yellow, local(p, -4.2, r, floor + .5), .065, 1, .065, p.h);
-      beam(steel, local(p, -2.5, r, 1.03), local(p, -3.88, r, floor - .08), .14, .14);
+  function stairs(p, floor, k) {
+    const rise = (floor - 1.05) / 20;
+    const deploy = ease((k - .85) / .15);
+    const foot = 1.4 + deploy * 1.82;
+    const start = 1.05 - .89 * deploy;
+    const step = (d,y,h,depth) => {
+      box(steel,local(p,d,0,y-.035),1.25,.07,depth,p.h);
+      box(yellow,local(p,d+depth/2,0,y-.023),1.247,.047,.024,p.h);
+      box(bright,local(p,d-depth/2,0,y+h/2),1.18,h,.022,p.h);
+    };
+    for (let i=0;i<6;i++) step(foot-i*.29*deploy,start+i*.15*deploy,.15*deploy+.001,.29);
+    for (let i=1;i<=20;i++) step(1.525-i*.25,1.05+rise*i,i===20?.01:rise,.25);
+    box(steel,local(p,-3.933,0,floor-.055),1.31,.11,.751,p.h);
+    for (const s of [-1,1]) {
+      const r=s*.63;
+      const at=(d,y)=>local(p,d,r,y);
+      for(const h of [-.126,.5,1]){
+        const w=h<0?.12:.052;
+        beam(h>0?yellow:steel,at(foot,start+h),at(1.4,1.05+h),w,w);
+        beam(h>0?yellow:steel,at(1.4,1.05+h),at(-3.55,floor+h),w,w);
+        beam(h>0?yellow:steel,at(-3.55,floor+h),at(-4.26,floor+h),w,w);
+      }
+      for(const [d,y] of [[foot,start],[1.4,1.05],[.17,1.05+rise*5],[-1.08,1.05+rise*10],
+                          [-2.33,1.05+rise*15],[-3.55,floor],[-4.22,floor]])
+        box(bright,at(d,y+.464),.054,1.15,.055,p.h);
+      beam(steel,at(-2.6,.917),at(-.63,1+rise*8),.13,.14);
+      beam(steel,at(.1,.93),at(-3.46,floor-.12),.146,.132);
+      beam(steel,at(-2.5,1.03),at(-3.88,floor-.086),.14,.14);
+      for(const d of [-1.39,1.39]){
+        const offset=.962*s, bottom=.49*(1-deploy);
+        box(steel,local(p,d,offset,.516+bottom/2),.1,1-bottom,.1,p.h);
+        box(dark,local(p,d,offset,bottom+.044),.264,.086,.251,p.h);
+      }
     }
   }
 
   function train(vehicles, nose, hold, k, t) {
     const [tractor, first, second] = vehicles;
+    const palette=[0x325987,0x454143,0xad4435,0x244348,0xe3a14b,0x656c77];
+    let remaining = t?.phase==='unloading'? Math.floor(t.progress*16)
+      : t?.phase==='loading'? Math.ceil((1-t.progress)*16)
+      : ['empty','refuel','load'].includes(t?.phase)?16:0;
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
       beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
-      for (const d of [-1.3, -.43, .43, 1.3])
-        for (const r of [-.79, .79]) box(white, local(cart, d, r, 1.28), .04, 1.35, .05, cart.h);
+      // A clear opening on the aircraft side. Cargo leaves with the train.
+      for (let i=0;i<8 && remaining>0;i++,remaining--){
+        const d=(i%4-1.5)*.603, y=.913+Math.floor(i/4)*.416;
+        box(palette[(i+(lead===tractor?0:2))%6],local(cart,d,.267,y),.699,.378,.564,cart.h);
+        box(dark,local(cart,d,.267,y+.21),.211,.053,.054,cart.h);
+        box(bright,local(cart,d-.13,.267,y),.719,.382,.032,cart.h);
+      }
     }
     const unfold = ease((k - .78) / .22);
     if (!unfold) return;
-    const a = local(first, 0, -.76, .8);
+    const a = local(first, 0, -.74, .789);
     const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
     beam(dark, a, b, 1, .17);
@@ -209,14 +240,16 @@ export function equipment(root, ground) {
       tubes.beam(i === 1 || i === 16 ? yellow : dark, prev, next, .13, .13);
       prev = next;
     }
-    tubes.beam(steel, raised(end, -.18), end, .25, .25);
+    tubes.beam(steel, raised(end, -.18), raised(end, .09), .199, .199);
+    tubes.beam(yellow, end, raised(end, .082), .29, .29);
+    tubes.beam(dark, raised(end,.082),raised(end,.18),.331,.331);
   }
 
   function drawbar(p, axis, axle, k) {
     for (const s of [-1, 1]) {
       box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
-      box(dark, local(p, -.19, 1.46 * s, 1.04), .04, .14, 1.5, p.h);
+
     }
     if (!k || !axis) return;
     const a = local(p, 3.12, 0, .6);

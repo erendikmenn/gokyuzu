@@ -99,12 +99,27 @@ async function exercise(source, id) {
   assert.equal(disposed,1);
   assert.ok(!scene.getObjectByName('stairs_truck'));
   ramp.update(t);
-  const extended=boxes.count;
+  // Count actual bridge sleeves. The replacement stairs now have more
+  // individual treads and balusters than the bridge has windows.
+  const sleeves=()=>{
+    const color=new THREE.Color();
+    let total=0;
+    for(let i=0;i<boxes.count;i++){
+      boxes.getColorAt(i,color);
+      if(color.getHex()===0x38516b)total++;
+    }
+    return total;
+  };
+  assert.equal(sleeves(),3);
+  const near=scene.getObjectByName('tug-close');
+  assert.ok(near && near.parent.isLOD && near.children[1].isInstancedMesh);
+  assert.equal(near.children[1].count,4);
+  assert.ok(near.children[0].geometry.attributes.position.array.every(Number.isFinite));
   validate();
   active=false;
   ramp.update(t,null,.1);
   assert.ok(scene.getObjectByName('stairs_truck'));
-  assert.ok(boxes.count<extended, 'suspended bridge removed on terminal unload');
+  assert.equal(sleeves(),0, 'suspended bridge removed on terminal unload');
   ramp.dispose();
   assert.equal(disposed,6);
   assert.ok(!scene.children.length);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nearFleet } from './ramp-fleet.js';
 import { rad } from './ramp-traffic.js';
 
 // blender/airports/build_props.py wheels4: track envelope, tyre radius,
@@ -13,7 +14,7 @@ const axles = {
 
 // Keep the original vertices as an immutable bind pose. No extra draw per
 // wheel, and neither the static apron nor the second trailer gets deformed.
-function rig(body, name) {
+function rig(body, name, near) {
   const [width, r, w, stations] = axles[name];
   const source = body.geometry.attributes, original = source.position;
   const geometry = body.geometry = body.geometry.clone();
@@ -37,6 +38,7 @@ function rig(body, name) {
     if (ds || turn || front.y) {
       front.y = ds ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1]) * turn / ds), -.55, .55) : 0;
       front.x = rear.x = (rear.x - ds / r) % (2 * Math.PI);
+      near.roll(front.x, front.y);
       for (const { i, d, hub } of tyres) {
         const angles = d === stations[0] ? front : rear;
         v.set(original.getX(i) - hub, original.getY(i) - r, original.getZ(i) + d).applyEuler(angles);
@@ -63,7 +65,13 @@ export function vehicle(library, root, name, height) {
   const o = library.getObjectByName(name)?.clone();
   if (!o) return null;
   const body = o.getObjectByName(name + '_body');
-  const wheels = body?.isMesh ? rig(body, name) : null;
+  const near = nearFleet(name, axles[name]);
+  const wheels = body?.isMesh ? rig(body, name, near) : null;
+  const lod = new THREE.LOD(), far = new THREE.Group();
+  if(o.children.length)far.add(...o.children);
+  lod.addLevel(near.group, 0);
+  lod.addLevel(far, 185, .12);
+  o.add(lod);
   o.visible = true;
   o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
   root.add(o);
@@ -78,5 +86,5 @@ export function vehicle(library, root, name, height) {
     o.rotation.y = -h;
     last = p;
   }
-  return { move, dispose() { o.removeFromParent(); wheels?.dispose(); } };
+  return { move, dispose() { o.removeFromParent(); near.dispose(); wheels?.dispose(); } };
 }
