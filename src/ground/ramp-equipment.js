@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { workLamps } from './ramp-lights.js';
 import { marshaller } from './ramp-crew.js';
+import { bridgeCanopy } from './ramp-canopy.js';
 import { contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
@@ -106,6 +107,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
   const crew=marshaller(root,ground,pavement,aircraft,shadow);
+  let collar;
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -166,20 +168,25 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       for(const side of [-1,1])box(color,at(.44+side*1.72,x,1.23),depth,2.54,w,h);
       box(color,at(.44,x,2.5),depth,w,3.45+w,h);
     };
-    box(steel, at(.44,1.25,-.127), 2.5, .21, 3.52, h);
+    box(steel, at(.44,1.125,-.127), 2.25, .21, 3.52, h);
     surround(white,.975,1.85,.107);
     surround(0x2a435a,1.154,1.38,.119);
-    // Bellows around an opening wide enough for the forward jamb and
-    // the open door together. Keep the seal below the lifting lower edge.
-    surround(0x1e232c,2.126,.565,.09);
-    for (let i = 0; i < 6; i++) {
-      surround(0x444d58,1.891+.094*i,.041,.17-.009*i);
-    }
-    surround(0x181e26,2.438,.102,.136);
-    box(0x181e26, at(.44,2.472,-.083), .11, .119, 3.48, h);
-    box(yellow, at(.44,2.292,-.056), .24, .065, 3.44, h);
+    surround(0x242c33,1.842,.079,.176);
+    collar??=bridgeCanopy(root,aircraft,lamps);
+    collar.draw(head,k);
+    box(0x181e26,at(0,2.336,-.082),.37,.133,.164,h);
+    box(yellow,at(.44,2.147,-.056),.198,.065,3.44,h);
     box(steel, at(0,.04,-.145), 1.04, .19, 2.79, h);
     for (const s of [-1,1]) {
+      const panel=(x,y,z)=>at(.44+s*z,x,y);
+      box(white,panel(1.142,.527,1.72),1.389,1.062,.14,h);
+      box(white,panel(1.142,2.345,1.72),1.389,.385,.14,h);
+      box(steel,panel(1.142,1.062,1.72),1.407,.078,.17,h);
+      box(white,panel(1.046,1.609,1.72),.069,1.104,.135,h);
+      box(0x404d5a,panel(1.142,.178,1.72),1.395,.083,.155,h);
+      box(yellow,panel(1.142,.306,1.72),1.392,.066,.146,h);
+      box(steel,panel(1.86,1.863,1.81),.102,.141,.075,h);
+      box(0xffa521,panel(1.864,1.863,1.853),.081,.092,.038,h);
       box(bright, at(1.329*s,-.232,1.52), .037, 1.06, .052, h);
       box(0x233547, at(1.324*s,0,.525), .047, .39, .368, h);
       box(yellow, at(1.351*s,0,.525), .025, .263, .257, h);
@@ -633,9 +640,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
 
   return {
     lamps,
-    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); },
+    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); collar?.begin(); },
     finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.finish(); },
-    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); crew.dispose(); },
+    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); crew.dispose(); collar?.dispose(); },
     aircraftContact, marshal:crew.draw, stairs, bridge, train, tanker, drawbar,
   };
 }
