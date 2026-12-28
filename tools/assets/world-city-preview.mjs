@@ -11,7 +11,7 @@ sharp.concurrency(1);
 sharp.cache(false);
 const directory=new URL('../../assets/sf/city/atlas/',import.meta.url);
 const {grid,cell,size,layers,images}=JSON.parse(readFileSync(new URL('atlas.json',directory)));
-const side=Number(process.argv.slice(2).find(arg=>arg!=='--check')??4);
+const side=Number(process.argv.slice(2).find(arg=>arg!=='--check')??8);
 if(![4,8].includes(side)||cell%side||size!==cell*grid)throw Error('Unexpected atlas size');
 if(layers.length!==cells.length||layers.some((l,i)=>l.name!==cells[i].name||l.index!==i))
   throw Error('Global city styles and SF atlas have different layer orders');
