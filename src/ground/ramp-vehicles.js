@@ -76,7 +76,7 @@ export function vehicle(library, root, name, height, lamps, aircraft) {
   if (!o) return null;
   const body = o.getObjectByName(name + '_body');
   const trim = name === 'fuel_truck' ? tankerTrim(aircraft) : 0;
-  const near = nearFleet(name, axles[name], trim);
+  const near = nearFleet(name, axles[name], trim, aircraft);
   lamps?.apply(near.group);
   const wheels = body?.isMesh ? rig(body, name, near, trim) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();

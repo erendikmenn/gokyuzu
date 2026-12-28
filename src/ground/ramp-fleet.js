@@ -114,39 +114,49 @@ function operator({box,shape},name,x,seat,back,wy,wz){
   const vest=0xe5f23b,tape=0xf3f5e2;
   const ball=new T.SphereGeometry(.5,8,5);
   const sleeve=new T.CylinderGeometry(.47,.5,1,8,1,true);
-  const hip=back-.18,shoulder=seat+.446,face=shoulder+.176,head=hip-.062;
+  // Seated shoulder height, eye and cap crown are measured from the
+  // cushion, not from the (higher) window sill on a low-profile tractor.
+  const hip=back-.18,shoulder=seat+.54,face=shoulder+.178,head=hip-.067;
   function arm(c,from,to,size){
     const [a,b,k]=from,dx=to[0]-a,dy=to[1]-b,dz=to[2]-k;
     const span=Math.hypot(dx,dy,dz);
     shape(sleeve,c,a+dx*.5,b+dy*.5,k+dz*.5,size,span+.022,size,
       Math.atan2(dz,dy),0,-Math.asin(dx/span));
   }
-  shape(sleeve,vest,x,seat+.224,hip-.018,.354,.456,.225,-.094);
-  shape(ball,vest,x,shoulder-.005,hip-.04,.388,.133,.21);
-  shape(sleeve,tape,x,seat+.184,hip-.015,.359,.041,.234,-.094);
-  box(0x30363d,x,seat+.283,hip-.139,.039,.419,.017,-.094,0,.604);
+  shape(sleeve,vest,x,seat+.273,hip-.021,.38,.538,.253,-.094);
+  shape(ball,vest,x,shoulder-.012,hip-.045,.411,.144,.236);
+  for(const y of [.193,.287])shape(sleeve,tape,x,seat+y,hip-.023,.387,.041,.259,-.094);
+  box(0x30363d,x,seat+.343,hip-.153,.046,.482,.019,-.094,0,.574);
   shape(sleeve,skin,x,shoulder+.071,head,.102,.143,.097);
-  shape(ball,skin,x,face,head,.177,.222,.204);
-  shape(ball,uniform,x,face+.071,head+.002,.198,.109,.216);
-  box(uniform,x,face+.056,head-.121,.172,.016,.116);
-  box(rubber,x,face+.012,head-.085,.163,.042,.033);
+  shape(ball,skin,x,face,head,.185,.231,.213);
+  shape(ball,skin,x,face-.044,head-.032,.15,.137,.159);
+  shape(ball,uniform,x,face+.079,head+.005,.205,.115,.224);
+  box(uniform,x,face+.057,head-.123,.177,.015,.116,.068);
+  box(0x374f5b,x,face+.012,head-.091,.164,.041,.03);
   box(skin,x,face-.012,head-.101,.034,.045,.031,-.28);
-  box(0x71463c,x,face-.052,head-.082,.049,.008,.012);
+  box(0x71463c,x,face-.052,head-.109,.049,.008,.012);
   const band=new T.TorusGeometry(.114,.011,4,10,pi);
-  shape(band,rubber,x,face+.005,head+.012,1,1.15,1);
+  shape(band,rubber,x,face+.006,head+.012,1,1.18,1);
+  // The boom is fixed to the outboard ear cup.
+  arm(rubber,[x-.12,face-.022,head],[x-.074,face-.064,head-.128],.014);
+  box(rubber,x-.068,face-.064,head-.128,.037,.022,.024);
   for(const s of sides){
     const sx=x+s*.193;
-    box(tape,x+s*.085,seat+.334,hip-.119,.042,.236,.021,-.094);
+    box(tape,x+s*.092,seat+.418,hip-.141,.048,.246,.017,-.094);
     box(uniform,x+s*.095,seat+.018,hip-.108,.16,.128,.369);
     if(name!=='tug')box(uniform,x+s*.095,seat-.069,hip-.258,.131,.219,.122,.21);
     box(rubber,x+s*.078,face+.012,head-.033,.013,.018,.099);
-    shape(ball,ear,x+s*.102,face-.004,head+.012,.065,.138,.106);
-    const elbow=[sx+s*.014,wy-.139,hip-.19];
+    shape(ball,rubber,x+s*.098,face-.004,head+.012,.067,.148,.115);
+    shape(ball,ear,x+s*.118,face-.004,head+.012,.057,.119,.092);
+    const elbow=[sx+s*.021,wy-.173,hip-.232];
     const grip=[x+s*.142,wy+.052,wz-.058];
     arm(uniform,[sx,shoulder-.02,hip-.046],elbow,.107);
-    arm(uniform,elbow,grip.map((p,i)=>p*.88+elbow[i]*.12),.077);
+    const wrist=grip.map((p,i)=>p*.83+elbow[i]*.17);
+    arm(uniform,elbow,wrist,.084);
+    arm(tape,wrist,grip.map((p,i)=>p*.78+elbow[i]*.22),.091);
     shape(ball,uniform,...elbow,.095,.095,.1);
     shape(ball,skin,...grip,.089,.098,.116,.35);
+    box(skin,grip[0]-s*.035,grip[1]+.024,grip[2]+.019,.034,.032,.052,-.44);
   }
   ball.dispose();sleeve.dispose();band.dispose();
 }
@@ -172,10 +182,14 @@ function clevis({shape,box}){
   box(steel,0,.6,-towPin-.122,.142,.108,.104);
 }
 
-function model(name,[width,r,w,stations],panes,trim,meter){
+function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
   const tools=rampGeometry();
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
+  // Keep the same wheelbase and draw pin. The short nose and low
+  // radome of the 737 and A320 require the cab behind the front axle.
+  const narrow=aircraft==='b737'||aircraft==='a320neo';
+  const cabZ=narrow?.075:-1.045;
   const paint=tug?gold:body;
   const z0=tug?-3:fuel?-4.65:cart?-1.48:name==='stairs_truck'?-2.78:-1.43;
   const z1=tug?3:fuel?4.48-trim:cart?1.48:name==='stairs_truck'?3.07:1.4;
@@ -198,7 +212,12 @@ function model(name,[width,r,w,stations],panes,trim,meter){
     }
   }
   // Leave the folding landing and first tread of the stairs above the deck.
-  rounded(paint,0,name==='stairs_truck'?.913:top+.045,mid,width,.13,length,.044);
+  if(tug){
+    const front=cabZ-.73,rear=cabZ+.73;
+    box(gold,0,top+.045,(z0+front)/2,width,.13,front-z0);
+    box(gold,0,top+.045,(z1+rear)/2,width,.13,z1-rear);
+    for(const s of sides)box(gold,s*1.263,top+.045,cabZ,.374,.13,1.46);
+  }else rounded(paint,0,name==='stairs_truck'?.913:top+.045,mid,width,.13,length,.044);
   for(const side of sides){
     const z=side===-1?z0:z1;
     const y=cart?.44:tug?.7:top*.66;
@@ -222,12 +241,17 @@ function model(name,[width,r,w,stations],panes,trim,meter){
     const box=at(tools.box),tube=at(tools.tube),rounded=at(tools.rounded);
     const x=breadth*.5,y=level+h*.5,front=z-d*.5,rear=z+d*.5;
     const low=level+.109,high=level+h-.04,seatX=x>.82?x*.49:0;
-    const seatTop=level+h-.846,back=z+Math.min(.375,d*.243);
+    const seatTop=level+h-1.028,back=z+Math.min(.375,d*.243);
+    const floor=tug?1.058:fuel?1.832:cx?1.322:.884;
     const inset=.09*(high-low),pillar=.068;
-    rounded(paint,0,level,z,breadth+.05,.23,d+.06,.06);
+    // Open seat well: the old solid plinth passed through the driver.
+    for(const s of sides){
+      box(paint,0,level,z+s*(d*.5-.014),breadth+.05,.23,.086);
+      box(paint,s*(x-.021),level,z,.092,.23,d);
+    }
     rounded(paint,0,level+h,z+.006,breadth+.106,.105,d+.114,.035);
     box(rubber,0,high,z,breadth,.042,d);
-    box(seam,0,low,z,breadth-.056,.036,d-.02);
+    box(seam,0,floor-.018,z,breadth-.056,.036,d-.02);
     // Windshield and backlight. Counter-clockwise from outside, lower edge first.
     const l=cx-x+.024,u=cx+x-.024;
     panes.push([[u,low,front],[l,low,front],[l,high,front+inset],[u,high,front+inset]],
@@ -248,22 +272,22 @@ function model(name,[width,r,w,stations],panes,trim,meter){
       box(rubber,s*x*.48,level+h*.314,front-.031,x*.73,.024,.021,0,0,s*.18);
       box(rubber,s*x*.37,level+h*.23,front-.037,x*.444,.018,.018,0,0,s*.63);
       if(!cx || s<0){
-        box(rubber,s*(x+.086),y+.32*h,front+.132,.228,.035,.038);
-        box(rubber,s*(x+.182),y+.164*h,front+.132,.128,.334,.099);
-        box(bright,s*(x+.182),y+.164*h,front+.185,.109,.293,.017);
-        box(seam,s*(x+.182),y+.098*h,front+.199,.116,.016,.011);
+        box(rubber,s*(x+.086),y+.32*h,front+.03,.228,.035,.038);
+        box(rubber,s*(x+.182),y+.19*h,front+.03,.128,.262,.093);
+        box(bright,s*(x+.182),y+.19*h,front+.081,.109,.228,.017);
+        box(seam,s*(x+.182),y+.14*h,front+.093,.116,.016,.011);
       }
       box(amber,s*x*.81,level+h,front-.059,.106,.049,.02);
       if(s>0 && !seatX)continue;
       const seat=s*seatX;
-      if(seatTop>low+.045)box(0x202930,seat,(low+seatTop)/2,back-.188,.414,seatTop-low,.415);
-      box(0x303f4b,seat,seatTop+.191,back,.431,.463,.124,.121);
-      box(0x596975,seat,seatTop+.218,back-.065,.31,.372,.047,.121);
-      box(steel,seat,seatTop+.453,back+.036,.17,.157,.025);
-      box(0x29353e,seat,seatTop+.538,back+.04,.289,.155,.129,.121);
+      box(0x202930,seat,(floor+seatTop)/2,back-.188,.414,seatTop-floor,.415);
+      box(0x303f4b,seat,seatTop+.231,back,.431,.51,.124,.121);
+      box(0x596975,seat,seatTop+.246,back-.065,.31,.421,.047,.121);
+      box(steel,seat,seatTop+.525,back+.036,.17,.157,.025);
+      box(0x29353e,seat,seatTop+.618,back+.04,.289,.155,.129,.121);
     }
-    // Pitched steering column and a slim rim rather than a solid disc.
-    const wz=back-.651,wy=seatTop+.337;
+    // Pitched steering column and a slim rim.
+    const wz=back-.611,wy=seatTop+.462;
     const drop=wy-level-.192,reach=wz-front-.225;
     tube(seam,-seatX,wy-drop*.5,wz-reach*.5,.046,Math.hypot(drop,reach),.046,Math.atan2(reach,drop));
     const rim=new T.TorusGeometry(.162,.016,5,16);
@@ -272,9 +296,10 @@ function model(name,[width,r,w,stations],panes,trim,meter){
     box(seam,-seatX,wy,wz,.321,.035,.029,-.834);
     box(rubber,-seatX,wy,wz,.105,.082,.058,-.834);
     operator(tools,name,cx-seatX,seatTop,back,wy,wz);
-    tube(rubber,-x*.54,level+h+.08,z,.17,.061,.17);
-    tube(amber,-x*.54,level+h+.171,z,.132,.129,.132);
-    tube(0xffce56,-x*.54,level+h+.234,z,.108,.022,.108);
+    const beacon=z+(tug?.398:0);
+    tube(rubber,-x*.54,level+h+.08,beacon,.17,.061,.17);
+    tube(amber,-x*.54,level+h+.171,beacon,.132,.129,.132);
+    tube(0xffce56,-x*.54,level+h+.234,beacon,.108,.022,.108);
   }
   if(tug){
     // Counterweight decks with recessed wheel arches and a tow-pin pocket.
@@ -301,10 +326,12 @@ function model(name,[width,r,w,stations],panes,trim,meter){
       for(const z of [.78,2.54])tube(steel,1.3*s,1.59,z,.05,.51,.05);
       tube(steel,1.3*s,1.845,1.66,.05,1.81,.05,half);
     }
-    cab(-1.285,1.344,2.14,.89,1.46);
-    rounded(0xd79214,0,1.412,1.15,2.42,.255,3.27,.075);
-    for(let i=0;i<14;i++)box(0x373d43,0,1.55,.362+i*.144,1.96,.054,.086);
-    for(const x of [-.78,.78])box(bright,x,1.578,1.284,.036,.043,2.18);
+    cab(cabZ,1.306,2.14,.954,1.46);
+    const start=cabZ+.813, end=2.785, grille=narrow?10:14;
+    const centre=(start+end)*.5;
+    rounded(0xd79214,0,1.412,centre,2.42,.255,end-start,.075);
+    for(let i=0;i<grille;i++)box(0x373d43,0,1.55,centre+(i-(grille-1)*.5)*.144,1.96,.054,.086);
+    for(const x of [-.78,.78])box(bright,x,1.578,centre,.036,.043,grille*.144+.058);
   }else if(fuel){
     rounded(body,0,1.31,-3.574,2.43,1.04,2.17,.126);
     cab(-3.558,1.855,2.381,1.18,2.04);
@@ -583,8 +610,8 @@ function contact([width,r,w,stations],panes,train){
   for(const corners of panes){
     const start=p.length/3;
     for(const corner of corners)p.push(...corner);
-    for(let i=0;i<2;i++)colors.push(.019,.046,.064,.28);
-    for(let i=0;i<2;i++)colors.push(.212,.351,.437,.43);
+    for(let i=0;i<2;i++)colors.push(.019,.046,.064,.21);
+    for(let i=0;i<2;i++)colors.push(.212,.351,.437,.32);
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
   const g=new T.BufferGeometry();
@@ -598,13 +625,13 @@ function contact([width,r,w,stations],panes,train){
   return shadow;
 }
 
-export function nearFleet(name,axles,trim=0){
+export function nearFleet(name,axles,trim=0,aircraft){
   if(trim)axles=[...axles.slice(0,3),axles[3].map(d=>d<0?d+trim:d)];
   const group=new T.Group(), [,r,w,stations]=axles;
   group.name=name+'-close';
   const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.115});
   const panes=[],meter=[];
-  const shell=new T.Mesh(model(name,axles,panes,trim,meter),paint);
+  const shell=new T.Mesh(model(name,axles,panes,trim,meter,aircraft),paint);
   const wheels=new T.InstancedMesh(wheel(r,w),paint,stations.length*2);
   for(const obj of [shell,wheels]){
     obj.castShadow=obj.receiveShadow=true;
