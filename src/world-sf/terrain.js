@@ -259,6 +259,8 @@ export async function createTerrain(ctx) {
   const encoder = await encoderP;
   if (encoder && (index.depthInset || index.depthInsets || /uDepthTex.*\.b\b/.test(terrainMaterialState.ocean || ''))) shared.uDepthB = { value: depthTex };   // (as flat as the depth until it is there)
   if (ctx.regionView) shared.uRegionView = ctx.regionView;
+  const nativeDetail = ctx.regionView && !renderer.isWebGPURenderer && ctx.nativeDetail;
+  if (nativeDetail) Object.defineProperty(shared,'nativeDetail',{value:nativeDetail});
   else if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
   // Optional local shore inside an unused margin of the *same* depth atlas.
   // Pixel-centre offsets stay aligned when the phone texture is downsampled.
@@ -1043,6 +1045,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
     if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
+    if (nativeDetail && !omni) nativeDetail.update(cam.position);
     if (surface && !omni) surface.update(cam.position,dt);
     if (lagoon && !omni) lagoon.update(cam.position, dt);
     shared.uTime.value += dt;

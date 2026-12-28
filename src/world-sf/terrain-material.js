@@ -516,6 +516,7 @@ export function createTerrainMaterial(shared, tile, batch = null, state = terrai
     if (alpine) alpine.patch(sh, !!batch);
     alpine?.worldSurvey?.patch(sh);
     alpine?.lagoon?.patch(sh);
+    shared.nativeDetail?.patch(sh);
     if (shared.uSfAnchor) farGround(sh, !!batch);
     // Regional imagery, coast distances and night maps are all in local
     // metres. mvPosition has already cancelled the long-route translation
@@ -548,6 +549,7 @@ export function createTerrainMaterial(shared, tile, batch = null, state = terrai
     const key = m.customProgramCacheKey;
     m.customProgramCacheKey = () => key() + state.survey.key;
   }
+  if (shared.nativeDetail) { const plain=m.customProgramCacheKey; m.customProgramCacheKey=()=>plain()+(shared.nativeDetail.night?'rn1':'rd1'); }
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   if (shared.uSfAnchor) { const near = m.customProgramCacheKey; m.customProgramCacheKey = () => near() + 'f'; }   // (terrain-far.js: programs of their own)

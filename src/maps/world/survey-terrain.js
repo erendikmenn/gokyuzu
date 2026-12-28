@@ -1,3 +1,4 @@
+import { geoParts } from './precision.js';
 import * as T from 'three';
 import { assetImage } from '../../core/assets.js';
 import { createTerrainShared } from '../../world-sf/terrain-material.js';
@@ -129,6 +130,10 @@ export function createSurveyTerrain(ctx, parent, uploads) {
     peaks.update(p,dt,stats);
     grid.update(p,p.altitudeM-(stats.meanHeight||0),ctx.quality);
     stats.gridTiles=grid.geometry.instanceCount;
+    updatePhotos(p,dt);
+    cover.update(p,dt,p,stats);
+  }
+  function updatePhotos(p,dt) {
     images.update(p,dt);
     inset.update(p,dt);
     const site=u.uLagoonOrigin.value;
@@ -139,11 +144,12 @@ export function createSurveyTerrain(ctx, parent, uploads) {
     }
     if(site.x===-4)cityBasis(site.y,p,u.uCityBasis.value);
     stats.survey=inset.loaded;
-    cover.update(p,dt,p,stats);
   }
   function updateCover(p,dt,height) {
     if(!pending)warm();
     stats.meanHeight=height;
+    if(!u.uNight.value)updatePhotos(p,dt);
+    else geoParts(p,u.uGeoWhole.value,u.uGeoLocal.value,u.uGeoBasis.value,u.uGeoPhase.value);
     cover.update(p,dt,p,stats);
   }
   return {mesh,stats,update,updateCover,warm,water:images.water,dispose(){

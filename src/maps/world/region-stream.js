@@ -7,6 +7,7 @@ import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab, openTaxiPaths } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
 import { bayDistance, fieldMargin } from './sf-survey.js';
+import { regionalSurface } from './regional-surface.js';
 import { outsideInset, trOccupancy, regionalDetails } from './tr-occupancy.js';
 import { surveyDistance } from './tr-survey.js';
 import { edgeDistance } from './region-grid.js';
@@ -64,7 +65,7 @@ function releasePack(pack){
   pack.local.releaseModels(resources);
   for(const x of resources)x.dispose?.();
 }
-async function assemble(ctx,registry,id,point,factories,fields) {
+async function assemble(ctx,registry,id,point,factories,fields,pages) {
   const {region,runways,grid}=await ctx.map.regions.read(id);
   const def=registry[id];
   const [mod,packs,landmarks]=await Promise.all([
@@ -146,6 +147,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       arrivals.clear();
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
+    nativeDetail:id==='tr' && pages ? regionalSurface(grid,pages) : null,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
     regionFrame:{matrix:view,visible:()=>root.visible&&!local.closed},
     player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
@@ -312,7 +314,7 @@ export function streamRegions(ctx,base,registry,factories){
         loadBayMap('ist-map');
       else if(registry[id]?.includesIstanbul)loadBayMap('tr-map');
     }
-    pending=assemble(ctx,registry,id,point,factories,base.fields).then(result=>{
+    pending=assemble(ctx,registry,id,point,factories,base.fields,base.surveyPages).then(result=>{
       if(stopped||desired!==id){releasePack(result);return;}
       pack=result;
       pack.root.visible=false;

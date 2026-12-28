@@ -221,6 +221,7 @@ export function createGameTerrain(ctx) {
   // The normal main-thread host runs composeQueries against this same surface.
   return {
     object, stats: floor.stats, getHeight, levelAt, fields,
+    surveyPages:floor.mesh.material.uniforms,
     async warmStart(position) {
       // Kick the queue during loading. Waiting for the moving camera's
       // first frames can temporarily place coarse peaks inside a valley.
