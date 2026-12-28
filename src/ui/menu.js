@@ -903,7 +903,11 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         clearFields();
         fieldBox.hidden = mapId !== 'world';
         const f = arrival ? mapInfo?.arrival : mapInfo?.field;
-        search.value = f ? (f.icao || f.id) + ' · ' + f.name : '';
+        const prefix = f ? (f.icao || f.id) + ' · ' : '';
+        const full = f ? prefix + f.name : '';
+        search.title = full;
+        search.value = full.length > 29 ? full.replace(/ (International )?Airport$/i, '') : full;
+        search.style.textOverflow = 'ellipsis';
         search.disabled = false;
         if (arrival && f) {
           const {x,z}=mapInfo.runways.airports[1].center;
@@ -1197,7 +1201,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       selDetail.textContent = '';
       if (s) {
         el('i', null, selDetail, `${String(Math.round(((((s.heading || 0) * 180 / Math.PI) % 360) + 360) % 360)).padStart(3, '0')}°`);
-        const where = [s.gate ? (mapInfo?.arrival ? 'Yer hizmetleri · Otomatik veya elle taksi' : 'Parkta başla') : apt ? apt.name : s.airborne ? 'Havada başla' : s.airport, lab.detail].filter(Boolean).join(' · ');
+        const where = [s.gate ? (mapInfo?.arrival ? 'Yer hizmetleri ve taksi' : '') : apt ? apt.name : s.airborne ? 'Havada başla' : s.airport, lab.detail].filter(Boolean).join(' · ');
         selDetail.append(` · ${where}`);
       }
       if (mapId==='world') {
@@ -1205,7 +1209,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         arrivalPicker.warning.textContent=s?.final && mapInfo?.arrival ? 'Son yaklaşma, kalkış meydanında başlar. Varış rotası devre dışı.' :
           mapInfo.module?.routeWarning?.(mapInfo.runways,a)||'';
         arrivalPicker.search.disabled=!!s?.final;
-        arrivalPicker.search.title=s?.final ? 'Kalkış meydanının son yaklaşmasındasın' : '';
+        arrivalPicker.search.title=s?.final ? 'Kalkış meydanının son yaklaşmasındasın' :
+          mapInfo?.arrival ? (mapInfo.arrival.icao||mapInfo.arrival.id)+' · '+mapInfo.arrival.name : '';
       } else if (s?.final || destination === s?.city) destination = '';
       compactStart.value = spawnId;
       updatePicker(mapInfo, s, spawns, destination, a?.category);
