@@ -93,6 +93,7 @@ function handoff(state,landing,info) {
 
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
   let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
+  let goal,short,via,clearOf;
   let flight,standbyClock;
   function reset(){
     radio.stop();
@@ -129,23 +130,34 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     radio.play(row.role,row.line);
   }
   function sync(t){
+    if(!gates[t.phase] || t.aborting){
+      if(owner)reset();
+      return;
+    }
     const arriving=t.lane?.inbound;
     const strip=t.leg?.strip || (arriving ? t.leg?.clearOf || t.lane.end : t.departure);
     const valid=t.phase==='push' ? Number.isFinite(t.path?.exit?.h) :
       t.phase==='inbound' ? arriving && t.stop?.ref :
       t.phase==='cross' ? t.leg?.phase==='cross' && t.leg.strip?.ident :
       t.phase==='vacate' ? arriving && strip?.ident && ['left','right'].includes(t.lane.turn) : strip?.ident;
-    if(!gates[t.phase] || t.aborting || !valid){
+    const segment=t.leg;
+    if(!valid || (segment?.short && !segment.short.ident) || (segment?.clearOf && !segment.clearOf.ident) ||
+        segment?.via?.some(r=>!r?.ident)){
       if(owner)reset();
       return;
     }
+    // A navigation refresh can change an intermediate runway or move
+    // the stop point without replacing the enclosing leg object.
+    const crossings=segment?.via?.map(r=>r.ident).join(',');
     const end=t.phase==='push'?t.path?.exit:null;
     const ident=strip?.ident,code=strip?.airport||t.icao;
     if(t===owner && atc.phase===t.phase && end===exit && end?.h===heading && ident===runway && code===airport &&
-        stand===t.stop?.ref && turn===t.lane?.turn && leg===t.leg)return;
+        stand===t.stop?.ref && turn===t.lane?.turn && leg===segment && goal===segment?.goal &&
+        short===segment?.short?.ident && via===crossings && clearOf===segment?.clearOf?.ident)return;
     reset();
     owner=t;exit=end;heading=end?.h;runway=ident;airport=code;
-    stand=t.stop?.ref;turn=t.lane?.turn;leg=t.leg;
+    stand=t.stop?.ref;turn=t.lane?.turn;leg=segment;
+    goal=segment?.goal;short=segment?.short?.ident;via=crossings;clearOf=segment?.clearOf?.ident;
     atc=t.atc=exchange(t,state);
   }
   function send(stage,role,line){
