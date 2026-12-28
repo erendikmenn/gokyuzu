@@ -18,6 +18,12 @@ export function suspension(r,g,detail) {
   const metal=masonry?0x6c7472:steel;
   const cable=masonry?0x9a8873:0x7a94a8;
   const panels=detail===2?36:detail===1?16:10;
+  const marks=[-12.5,-4.2,4.2,12.5];
+  function stripe(p,u,y,j,prev) {
+    const k=vertex(p,u-.115,y+.07,0xd1cbbc);
+    vertex(p,u+.115,y+.07,0xd1cbbc);
+    if(prev>=0)quad(2,prev+k-j,k,k+1,prev+k-j+1);
+  }
 
   // Each tier is an indexed continuous box girder. The two upper roads
   // on Manhattan leave a void down the middle over the lower level.
@@ -32,22 +38,17 @@ export function suspension(r,g,detail) {
       const j=vertex(p,left,y,asphalt);
       vertex(p,right,y,asphalt);
       vertex(p,left,y-depth,metal);vertex(p,right,y-depth,dark);
-      if(lane) {
-        for(const edge of [left,right]) {
-          const k=vertex(p,edge,y,rim);
-          vertex(p,edge,y+1.1,rim);
-          if(i)quad(1,prev+k-j,k,k+1,prev+k-j+1);
-        }
-        if(detail===2) {
-          const k=vertex(p,offset-.115,y+.07,0xd1cbbc);
-          vertex(p,offset+.115,y+.07,0xd1cbbc);
-          if(i)quad(2,prev+k-j,k,k+1,prev+k-j+1);
-        }
+      vertex(p,left,y+1.1,rim);vertex(p,right,y+1.1,rim);
+      if(detail===2) {
+        if(lane)stripe(p,offset,y,j,prev);
+        else if(masonry)for(const u of marks)stripe(p,u,y,j,prev);
       }
       if(i) {
         quad(0,prev,j,j+1,prev+1);
         quad(0,prev,j,j+2,prev+2);
         quad(0,prev+1,prev+3,j+3,j+1);
+        quad(1,prev,j,j+4,prev+4);
+        quad(1,prev+1,j+1,j+5,prev+5);
         quad(1,prev+2,prev+3,j+3,j+2);
       }
       prev=j;
@@ -58,33 +59,25 @@ export function suspension(r,g,detail) {
 
   // The surveyed promenade divides around the centre leg of both
   // Brooklyn towers. Keep this split even in the medium-distance mesh.
-  function strip(samples,u1,u2,h1,h2,c,lod) {
-    let prev=-1;
-    for(const s of samples) {
-      const p=at(s),y=deck(s);
-      const j=vertex(p,u1(s),y+h1,c);
-      vertex(p,u2(s),y+h2,c);
-      if(prev>=0)quad(lod,prev,j,j+1,prev+1);
-      prev=j;
-    }
-  }
-  const steps=Array.from({length:panels+1},(_,i)=>length*i/panels);
   if(masonry) {
-    const walk=[...steps];
+    const walk=Array.from({length:panels+1},(_,i)=>length*i/panels);
     for(const {s} of [a,b])walk.push(s-16,s-8.6,s+8.6,s+16);
     walk.sort((x,y)=>x-y);
     const gap=s=>2.55*Math.min(1,Math.max(0,(16-Math.min(Math.abs(s-a.s),Math.abs(s-b.s)))/7.4));
     for(const sign of [-1,1]) {
-      const outer=s=>sign*(2.45+.72*gap(s));
-      strip(walk,s=>sign*gap(s),outer,3.7,3.7,0xb8a58d,1);
-      strip(walk,outer,outer,2.7,3.7,metal,1);
-      if(detail===2)strip(walk,outer,outer,3.7,4.7,0x827763,2);
-    }
-  }
-  if(detail===2 && masonry)for(const sign of [-1,1]) {
-    for(const offset of [4.2,12.5]) {
-      const u=sign*offset;
-      strip(steps,()=>u-.115,()=>u+.115,.07,.07,0xd1cbbc,2);
+      let prev=-1;
+      for(const s of walk) {
+        const p=at(s),y=deck(s),outer=sign*(2.45+.72*gap(s));
+        const j=vertex(p,sign*gap(s),y+3.7,0xb8a58d);
+        vertex(p,outer,y+3.7,0xb8a58d);vertex(p,outer,y+2.7,metal);
+        if(detail===2)vertex(p,outer,y+4.7,0x827763);
+        if(prev>=0) {
+          quad(1,prev,j,j+1,prev+1);
+          quad(1,prev+1,j+1,j+2,prev+2);
+          if(detail===2)quad(2,prev+1,j+1,j+3,prev+3);
+        }
+        prev=j;
+      }
     }
   }
 
@@ -110,22 +103,24 @@ export function suspension(r,g,detail) {
     box(0,p,-20,20,-6,h-3,8.1,stone,shade);
     box(0,p,-19,19,h-3.15,h-.1,8.6,cap,stone);
     for(const u of [-15,0,15])box(0,p,u-2.35,u+2.35,h-.2,top-4,7.5,cap,stone);
-    for(const u of [-7.5,7.5])for(const side of [-1,1]) {
-      const y=top-22;
-      for(let j=-4;j<4;j++) {
-        const arch=k=>y+11*Math.sqrt(1-Math.abs(k/4));
-        const lo=u+j*1.3,hi=lo+1.3,d=side*7.54;
-        const k=vertex(p,lo,arch(j),stone,d);
-        vertex(p,hi,arch(j+1),stone,d);vertex(p,hi,top-4,stone,d);vertex(p,lo,top-4,stone,d);
-        quad(0,k,k+1,k+2,k+3);
-        if(detail && side>0) {
-          vertex(p,hi,arch(j+1),shade,-d);vertex(p,lo,arch(j),shade,-d);
-          quad(1,k,k+1,k+4,k+5);
+    for(const u of [-7.5,7.5]) {
+      const n=detail?4:2,d=7.54,step=5.2/n;
+      let prev=-1,low;
+      for(let j=-n;j<=n;j++) {
+        const x=u+j*step,y=top-22+11*Math.sqrt(1-Math.abs(j/n));
+        const k=vertex(p,x,y,stone,-d);
+        vertex(p,x,top-4,stone,-d);
+        vertex(p,x,y,stone,d);vertex(p,x,top-4,stone,d);
+        if(prev>=0) {
+          quad(0,prev,k,k+1,prev+1);
+          quad(0,prev+2,k+2,k+3,prev+3);
+          quad(1,prev,prev+2,k+2,k);
+          if(detail===2)for(const sign of [-1,1]) {
+            const q={...p,x:p.x+dx*sign*d*1.006,z:p.z+dz*sign*d*1.006};
+            band(2,q,q,x-step,x,low+.65,y+.65,.65,j%2?0xc4b7a0:cap);
+          }
         }
-        if(detail===2) {
-          const q={...p,x:p.x+dx*d*1.006,z:p.z+dz*d*1.006};
-          band(2,q,q,lo,hi,arch(j)+.65,arch(j+1)+.65,.65,j%2?0xc4b7a0:cap);
-        }
+        prev=k;low=y;
       }
     }
     box(0,p,-17.8,17.8,top-5,top,8,cap,stone);
@@ -198,11 +193,19 @@ export function suspension(r,g,detail) {
       return sag+(crown-sag)*((s-center)*2/span)**2;
     };
     const n=detail===2?16:detail===1?8:6;
+    let last=-1;
     for(const [s0,s1,steps] of [[left,a.s,n/2],[a.s,b.s,n],[b.s,right,n/2]]) {
       for(let i=0;i<steps;i++) {
         const s=s0+(s1-s0)*i/steps,t=s0+(s1-s0)*(i+1)/steps;
         const p=at(s),q=at(t),y=cableY(s),Y=cableY(t);
-        band(0,p,q,u,u,y,Y,.72,cable);
+        if(last<0) {
+          last=vertex(p,u,y-.72,cable);
+          vertex(p,u,y+.72,cable);
+        }
+        const end=vertex(q,u,Y-.72,cable);
+        vertex(q,u,Y+.72,cable);
+        quad(0,last,last+1,end+1,end);
+        last=end;
         if(detail===2) {
           // A second face preserves the cable when seen from above.
           const j=vertex(p,u-.53,y,cable);
@@ -219,7 +222,6 @@ export function suspension(r,g,detail) {
     for(let i=0;i<panels;i++) {
       const s=length*i/panels,t=length*(i+1)/panels,p=at(s),q=at(t);
       const y=deck(s),Y=deck(t),side=sign*(w-.15);
-      band(1,p,q,side,side,y+.65,Y+.65,.65,rim);
       const truss=masonry?3:6.35;
       if(detail===2) {
         band(2,p,q,u,u,y+truss,Y+truss,.3,metal);
@@ -229,6 +231,11 @@ export function suspension(r,g,detail) {
         const h=y+1.3;
         const j=vertex(p,side-.88,h,amber,-1.4);
         vertex(p,side-.88,h,amber,1.4);
+        if(!detail) {
+          vertex(p,side+.88,h+1.2,amber);
+          g.triangle(0,j,j+1,j+2);
+          continue;
+        }
         vertex(p,side+.88,h+1.2,amber,1.4);
         vertex(p,side+.88,h+1.2,amber,-1.4);
         quad(0,j,j+1,j+2,j+3);

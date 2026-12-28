@@ -144,3 +144,11 @@ assert.ok(floors[1].y-floors[0].y>6 && floors[1].end-floors[0].end>6,
 assert.ok(floors[1].side.length>=8 && floors[1].side.every(z=>Math.abs(z)>5.5),
   'the upper support straddles the mapped lower carriageway');
 console.log('PASS two coincident levels with portal columns outside the lower road');
+
+const denseWay=Array.from({length:650},(_,i)=>[450+i*5,i<325?2048:2048+(i-325)]);
+const compact=bridgeGeometry(vectors([[road,denseWay]]),{...tile,cityProfile:'software'});
+assert.ok(compact,'a densely sampled street fits by retaining its bend and pier locations');
+assert.ok(compact.stations.length/STATION<90);
+assert.ok(compact.stations.some((x,i)=>i%STATION===0 && Math.abs(x-16.1)<.8 &&
+  Math.abs(compact.stations[i+1])<.3),'the actual corner survives simplification');
+console.log('PASS compact a collinear survey without losing a turn');

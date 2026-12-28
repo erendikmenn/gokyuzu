@@ -147,7 +147,11 @@ try {
       return n;
     }
     assert.equal(fixedEnds(g),10,'retain the ten land connectors on '+profile);
-    if(profile==='software')assert.equal(fixedEnds((await read(4824,6160,true,profile)).g),10);
+    if(profile==='software') {
+      const night=(await read(4824,6160,true,profile)).g;
+      assert.equal(fixedEnds(night),10);
+      assert.ok(night.spans.length/SPAN>=ny.length/2,'leave room for at least half of the East River corridors');
+    }
     else assert.equal(g.spans.length/SPAN,ny.length,'all admitted East River routes on '+profile);
     const view=scene(tile,-73.99637,40.70569);
     const grid=freeGrid(view.point);

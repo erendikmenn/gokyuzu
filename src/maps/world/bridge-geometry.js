@@ -78,6 +78,25 @@ function batch(night) {
 
 // Preserve the survey line through bends. Bounded mitres keep a hairpin
 // from sending a vertex across the street.
+function bends(points,path,stops,tolerance) {
+  // Short look-ahead keeps the work linear even for an oversampled way.
+  // Compare at cumulative distances to protect reversals and small bends.
+  for(let i=0;i<points.length-2;) {
+    const a=points[i];
+    let j=i+2;
+    test:for(;j<points.length&&j-i<=16;j++) {
+      const b=points[j],d=path[j]-path[i];
+      for(let k=i+1;k<j;k++) {
+        const t=(path[k]-path[i])/d;
+        const x=points[k].x-a.x-t*(b.x-a.x),z=points[k].z-a.z-t*(b.z-a.z);
+        if(x*x+z*z>tolerance*tolerance)break test;
+      }
+    }
+    i=j-1;
+    if(i<points.length-1)stops.push(path[i]);
+  }
+}
+
 function sections(r,detail) {
   const {points,length}=r,stops=[0,length];
   const from=r.start.approach,to=r.end.approach;
@@ -111,8 +130,14 @@ function sections(r,detail) {
     const a=points[i-1],b=points[i];
     const s=path[i-1]+Math.hypot(b.x-a.x,b.z-a.z);
     path.push(s);
-    if(i<points.length-1)stops.push(s);
+    if(detail && i<points.length-1) {
+      const c=points[i+1],dx=b.x-a.x,dz=b.z-a.z,u=c.x-b.x,v=c.z-b.z;
+      // PBFs sometimes sample a ruler-straight path every few metres.
+      // Keep distance for support placement but no redundant cross sections.
+      if(dx*u+dz*v<=0||Math.abs(dx*v-dz*u)>1e-6)stops.push(s);
+    }
   }
+  if(!detail)bends(points,path,stops,Math.min(.36,.065*r.width));
   stops.sort((a,b)=>a-b);
   const slices=[];
   if(lead)slices.push({...from,s:-lead,tip:true});
