@@ -68,6 +68,8 @@ const names={
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame',
   'tokyo-tower':'Tokyo Kulesi','tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:'Kocatepe Camii',
+  'izmir-clock':'İzmir Saat Kulesi','konak-yali':'Yalı Camii','konak-pier':'Konak Pier',
+  'izmir-hilton':'Eski Hilton','folkart':'Folkart Towers',
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[

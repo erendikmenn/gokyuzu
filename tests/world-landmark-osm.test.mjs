@@ -48,6 +48,11 @@ const surveyed={
   'anitkabir':[13,18,19,22,24,45,52,126,126,133,174,178,978,1030,2554,3152,3152],
   'atakule':[76,401,5741],
   'kocatepe':[26,29,33,34,602,2546],
+  'izmir-clock':[28,29,30,49,54,82,97],
+  'konak-yali':[94],
+  'konak-pier':[6390],
+  'izmir-hilton':[1207],
+  'folkart':[1547,1561,5561,5751],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));

@@ -46,6 +46,12 @@ export const landmarkSites = [
   { id: 'atakule', lon: 32.8561377, lat: 39.8861358, bearing: 0, bounds: [11.5,11.5], detailM: 1650 },
   { id: 'kocatepe', lon: 32.860778, lat: 39.91655, bearing: 159.55, bounds: [27,24.5,1.6], detailM: 1950,
     parts: [[-28.7,-23.2,3.5,3.3],[32.9,-22.1,3.4,3.3],[-30.5,28.2,3.1,3.1],[32.7,30.3,3.3,3.2]] },
+  { id: 'izmir-clock', lon: 27.1287176, lat: 38.4188848, bearing: 329.05, bounds: [6.25,6.65], detailM: 1050 },
+  { id: 'konak-yali', lon: 27.1293184, lat: 38.4190613, bearing: 138, bounds: [5.8,5.8], detailM: 850 },
+  { id: 'konak-pier', lon: 27.1292623, lat: 38.4231046, bearing: 307.85, bounds: [16.5,102.2], detailM: 2050 },
+  { id: 'izmir-hilton', lon: 27.1372515, lat: 38.4258386, bearing: 39, bounds: [17.5,18.6], detailM: 1950 },
+  { id: 'folkart', lon: 27.1766407, lat: 38.4543008, bearing: 334.2, bounds: [14,28.7],
+    parts: [[-19,-.4,4,4],[-3.5,110.9,14,28.5],[-24.4,110.7,4,4]], detailM: 2900 },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
   // width, surviving height and a plateau offset. See egymonuments.gov.eg
   // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
