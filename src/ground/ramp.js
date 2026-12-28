@@ -57,7 +57,9 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const here = p => ({ ...relative(p), y: apronHeight(p) });
   const roads = serviceRoads(stop, spec?.id);
   const { layout, bays } = roads;
-  const actors={};
+  // The camera needs the live cab, not the stand's nominal bridge. A
+  // late terminal must leave the stair camera in place during service.
+  const actors={get bridge(){return !useStairs && active() ? cab : null;}};
   const tow = towVehicle(bays.tug);
   const gear = equipment(bay, ground, spec?.id, pavement);
   gear.lamps.apply(bay);

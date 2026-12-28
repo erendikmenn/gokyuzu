@@ -69,6 +69,22 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0) {
     case 'start': case 'starting': case 'route':
       return shot(point(17,18,11),point(-1.5,1,1.89));
     case 'docking': case 'disconnect': {
+      const cab=actors?.bridge;
+      if(cab) {
+        // Face the moving head across the sleeve. Aft-rooted bridges
+        // (Ankara 116, Izmir 42) otherwise put the lens inside the cab.
+        const dx=cab.x-nose.x,dz=cab.z-nose.z,h=nose.h*rad;
+        const along=dx*Math.sin(h)-dz*Math.cos(h)-door[0];
+        const side=along<0 ? 1 : -1;
+        const travel=ease(t.dock||0);
+        const end=point(door[0],door[1]-2.53,door[2]);
+        const head=mix({...cab,y:cab.floor??3.8},end,travel);
+        const target=mix(point(...door),head,.57);
+        target.y+=.52;
+        const extent=Math.min(6,Math.hypot(cab.x-end.x,cab.z-end.z)*.32)*(1-travel);
+        const eye=point(door[0]+side*(10.6+extent),door[1]-10.4-extent,door[2]+3.4+extent*.55);
+        return shot(eye,target);
+      }
       const close=ease(((t.dock||0)-.3)/.7);
       return shot(point(door[0]-11.6+2.15*close,door[1]-16.6+6.2*close,door[2]+2.25-close),
         point(door[0],door[1]-9.2+4.82*close,door[2]*.68));
