@@ -86,3 +86,24 @@ tick(at(2,48));
 assert.equal(root.parent,null);
 terrain.dispose();
 console.log('PASS',frames,'continuous samples, one terrain mount, original city sheet, all surveyed airports, foreign runway protection');
+
+// Fly across different offshore notches. A straight departure used to
+// fade in and back out again on the way to the same coverage boundary.
+const {freeGrid}=await import('../src/maps/world/free-grid.js');
+const departure=freeGrid(utm.inv(ist.x,-ist.z));
+let count=0;
+for(let hdg=315;hdg<=375;hdg++){
+  const angle=hdg*Math.PI/180;
+  let last=1;
+  for(let metres=0;metres<=215000;metres+=250){
+    const point=departure.inv(metres*Math.sin(angle),metres*Math.cos(angle));
+    const coverage=surveyDistance(point,1);
+    const weight=Math.min(1,Math.max(0,(10000-coverage)/12500));
+    assert.ok(weight<=last+.00001,'coastal reversal '+hdg+'° at '+metres);
+    assert.ok(last-weight<.035,'abrupt coastal exit '+hdg+'° at '+metres);
+    last=weight;
+    count++;
+  }
+  assert.equal(last,0);
+}
+console.log('PASS',count,'continuous cruise samples across 61 Black Sea departure headings');
