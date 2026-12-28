@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { setupPage } from './small-dom.mjs';
+import { el } from '../src/ui/util.js';
+
+const { document } = setupPage({ search: '?telemetry=0' });
+const { mountCruise } = await import('../src/ui/long-haul.js');
+const root = document.body;
+el('div', 'gkh-pause', root);
+const view = {
+  autopilot: { on: true, athr: true, mode: 'NAV CLB', altitude: 5000 },
+  warnings: {}, failures: { active: new Map() }, engines: [{}], fuel: 30000,
+  agl: 2000, altitude: 2000, ias: 150, pitch: 5, roll: 0, verticalSpeed: 9,
+  position: { x: 0, y: 2000, z: 0 }, velocity: { x: 0, z: -150 },
+};
+const state = {
+  view, paused: true, readyAt: 1, input: { state: { throttle: .7 } }, def: { spec: { category: 'airliner' } },
+  simHost: { kind: 'thread', model: view, step() {} },
+  hud: { element: root, mountLayer: node => root.append(node), showMessage() {} },
+  world: { playable: true, terrain: { levelAt: () => 4 }, getGroundHeight: () => 0 },
+};
+const { cruise, refresh, update } = mountCruise(state, { active: true });
+const controls = root.querySelector('.gkl-controls');
+const button = rate => controls.querySelectorAll('button').find(b => b.textContent === rate + '×');
+const note = () => root.querySelector('.gkl-panel').querySelector('small').textContent;
+const back = root.querySelector('.gkl-return');
+refresh();
+button(16).click();
+assert.equal(cruise.clock.rate, 1);
+assert.equal(cruise.armed, 16);
+assert.match(note(), /Etkin 1×.*Bekleyen 16×.*sabitlenince/);
+assert.equal(button(16).getAttribute('aria-pressed'), 'true');
+assert.equal(button(1).getAttribute('aria-current'), 'true');
+assert.ok(!button(16).classList.contains('primary'));
+state.paused = false;
+update(300);
+assert.match(back.textContent, /1×.*16×.*İptal/);
+back.click();
+assert.equal(cruise.armed, 0);
+assert.equal(state.cruise, null);
+
+state.paused = true;
+refresh();
+button(4).click();
+view.autopilot.mode = 'NAV ALT';
+view.autopilot.altitude = view.altitude;
+view.verticalSpeed = 0;
+state.paused = false;
+cruise.elapsed = 1 / 60;
+cruise.advance(1 / 60, state.input.state);
+update(600);
+assert.equal(cruise.clock.rate, 4);
+assert.match(back.textContent, /^4×.*→ 1×/);
+cruise.stop();
+state.paused = true;
+refresh();
+button(16).click();
+assert.match(note(), /16×/);
+assert.doesNotMatch(note(), /Bekleyen/);
+assert.equal(controls.querySelector('.primary'), button(16));
+assert.equal(button(16).getAttribute('aria-current'), 'true');
+button(1).click();
+assert.equal(controls.querySelector('.primary'), button(1));
+assert.equal(cruise.clock.rate, 1);
+console.log('PASS cruise panel distinguishes queued, active and cancelled speeds');

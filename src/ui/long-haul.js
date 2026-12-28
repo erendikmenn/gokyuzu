@@ -32,6 +32,9 @@ const css = `
 .gkl-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; }
 .gkl-controls span { color:var(--gk-dim); font:650 13px var(--gk-sans); margin-right:6px; }
 .gkl-controls .gkh-pbtn { min-height:36px; padding:7px 12px; border-radius:9px; font-size:14px; }
+/* A crossfade can leave the old rate lit after the status has changed. */
+.gkl-controls [aria-pressed] { transition-property:transform; }
+.gkl-controls [aria-pressed=true]:not(.primary) { color:#ffce87; border:1px dashed currentColor; background:#302413cc; }
 .gkl-controls .gkh-pbtn[hidden] { display:none; }
 .gkl-controls button:disabled { opacity:.42; cursor:default; transform:none; }
 .gkl-panel small { color:var(--gk-dim); font:500 12px var(--gk-sans); text-align:center; }
@@ -95,11 +98,11 @@ export function mountCruise(state, recorder, metrics) {
     }
     const actual = clock.effectiveRate;
     const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
-    const label = armed ? '1× · Seyirde ' + armed + '× · İptal'
-      : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Seyir · 1×';
+    const label = armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
+      : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Hız · 1×';
     if (back.textContent !== label) {
       back.textContent = label;
-      back.setAttribute('aria-label', armed ? 'Seyir hızını iptal et' : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
+      back.setAttribute('aria-label', armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
     }
   }
   const buttons = CRUISE_RATES.map((rate) => {
@@ -120,13 +123,15 @@ export function mountCruise(state, recorder, metrics) {
     const reason = lastReason = cruise.limit();
     engage.hidden = reason !== 'pilot' || state.view.autopilot.on;
     buttons.forEach((b, i) => {
-      const active = (cruise.armed || cruise.clock.rate) === CRUISE_RATES[i];
+      const active = cruise.clock.rate === CRUISE_RATES[i];
+      const selected = cruise.armed ? cruise.armed === CRUISE_RATES[i] : active;
       b.disabled = i > 0 && !!reason && !canArm(reason);
       b.classList.toggle('primary', active);
-      b.setAttribute('aria-pressed', String(active));
+      b.setAttribute('aria-current', String(active));
+      b.setAttribute('aria-pressed', String(selected));
     });
-    note.textContent = cruise.armed ? 'Şimdi 1× · İrtifa sabitlenince ' + cruise.armed + '× başlayacak.'
-      : cruise.clock.rate > 1 ? 'Devam ettiğinde ' + cruise.clock.rate + '× hızda uçacaksın.'
+    note.textContent = cruise.armed ? 'Etkin 1× · Bekleyen ' + cruise.armed + '× · İrtifa sabitlenince başlar.'
+      : cruise.clock.rate > 1 ? 'Devam edince hızın ' + cruise.clock.rate + '× olacak.'
       : reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırmayı seçince otomatik kayıt açılır.');
     if (result === 'storage') status.textContent = 'Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.';
     else if (result === 'occupied') status.textContent = 'Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.';
@@ -134,7 +139,7 @@ export function mountCruise(state, recorder, metrics) {
     else if (result === 'rollback') status.textContent = 'Son kayıt açılamadı. Önceki kayıt yüklendi.';
     else if (result === 'invalid') status.textContent = 'Kayıt açılamadı. Başlangıç noktasına dönüldü, kayıt korundu.';
     else if (recorder.active) status.textContent = 'Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.';
-    else status.textContent = 'Aynı tarayıcıda 1× hızda devam edebilirsin. Kayıt ve hızlandırma skoru kapatır.';
+    else status.textContent = 'Kayıtlar aynı tarayıcıda 1× hızda açılır. Kayıt ve hızlandırma skoru kapatır.';
   }
   return { cruise, refresh, recorder, update };
 }
