@@ -55,7 +55,7 @@ function flight(name,x,y,profile,steady=false) {
   assert.equal(mesh.geometry.index.version,version,'no index rewrite with an unchanged pose');
   assert.equal(samples,settled,'no static relief resampling');
 
-  let maxTriangles=0,maxDraws=0;
+  let maxTriangles=0,maxDraws=0,maxStrips=0,skipped=0;
   function pose(angle) {
     point.altitudeM=110+limit.range*.22*(1+Math.cos(3*angle));
     point.x=140*Math.sin(angle);point.z=250*Math.cos(angle);
@@ -70,6 +70,10 @@ function flight(name,x,y,profile,steady=false) {
     times[i]=performance.now()-start;
     maxTriangles=Math.max(maxTriangles,stats.bridgeTriangles);
     maxDraws=Math.max(maxDraws,stats.bridgeDrawCalls);
+    maxStrips=Math.max(maxStrips,stats.bridgeStrips);
+    skipped+=stats.bridgeSkipped;
+    assert.ok(stats.bridgeStrips+stats.bridgeNear<=stats.bridgeSpans);
+    assert.ok(stats.bridgeSpans+stats.bridgeSkipped<=spans);
     assert.equal(drawnTriangles(),stats.bridgeTriangles);
   }
   if(steady) {
@@ -85,9 +89,11 @@ function flight(name,x,y,profile,steady=false) {
   }
   assert.equal(samples,settled);
   assert.equal(maxDraws,1);
+  assert.equal(skipped,0,name+' '+profile+' lost complete spans to the index limit');
+  if(name==='Hong Kong' && spans>=1800)assert.ok(maxStrips>0,'dense camera sweep exercised the distant pavement tier');
   assert.ok(maxTriangles>0 && maxTriangles<=limit.triangles);
   times.sort();
-  const report={name,profile,side,tiles,spans,sections,maxTriangles,maxDraws,
+  const report={name,profile,side,tiles,spans,sections,maxTriangles,maxDraws,maxStrips,skipped,
     planKiB:Math.ceil(stats.bridgePlanBytes/1024),bufferKiB:Math.ceil(stats.bridgeBufferBytes/1024),
     p95ms:+times[Math.floor(frames*.95)].toFixed(4)};
   point.altitudeM=8000;
