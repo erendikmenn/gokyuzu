@@ -483,35 +483,54 @@ export function blockEncoder(renderer, family = 'bc') {
  * like: colorSpace, flipY, anisotropy.
  * gentle: in flight, in strips over several frames (2048² in one piece: a frame of 25-30 ms, a 3584² atlas 90 ms).
  */
-export async function uploadPicture(renderer, image, like = {}, gentle = false) {
+export async function uploadPicture(renderer, image, like = {}, gentle = false, { wrapS, signal } = {}) {
   const t = new THREE.Texture(image), { width: w, height: h } = image;
   t.colorSpace = like.colorSpace || THREE.NoColorSpace;
   t.flipY = !!like.flipY; t.premultiplyAlpha = !!like.premultiplyAlpha;
   if (like.anisotropy > 1) t.anisotropy = like.anisotropy;   // (for a picture that is drawn as it is)
+  // Set longitude wrap before allocation. Reconfiguring the sampler later
+  // would request the source again, after its bitmap has been released.
+  if (wrapS !== undefined) t.wrapS = wrapS;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
-  if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
-  else {
-    const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);
-    t.image = { width: w, height: h };
-    t.source.dataReady = false;   // (storage only)
-    renderer.initTexture(t);
-    const bind = () => { renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); };
-    for (let y = 0; y < h; y += rows) {
-      const strip = await createImageBitmap(image, 0, y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  try {
+    signal?.throwIfAborted();
+    if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
+    else await uploadBands(renderer, image, t, signal);
+    t.image = { width: w, height: h };   // (a closed bitmap has no size)
+    return t;
+  } catch (error) {
+    t.dispose();
+    throw error;
+  } finally {
+    image.close?.();
+  }
+}
+
+async function uploadBands(renderer, image, t, signal) {
+  const { width: w, height: h } = image;
+  const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);
+  t.image = { width: w, height: h };
+  t.source.dataReady = false;   // (storage only)
+  renderer.initTexture(t);
+  const bind = () => { renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); };
+  for (let y = 0; y < h; y += rows) {
+    signal?.throwIfAborted();
+    const strip = await createImageBitmap(image, 0, y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    try {
+      signal?.throwIfAborted();
       bind();
       // (through three, which remembers them: set behind its back, its next canvas would go up upside down)
       for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4]]) renderer.state.pixelStorei(k, v);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, strip.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+    } finally {
       strip.close();
-      await nextFrame();
     }
-    bind();
-    gl.generateMipmap(gl.TEXTURE_2D);
+    await nextFrame();
   }
-  if (image.close) image.close();
-  t.image = { width: w, height: h };   // (a closed bitmap has no size)
-  return t;
+  signal?.throwIfAborted();
+  bind();
+  gl.generateMipmap(gl.TEXTURE_2D);
 }
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
