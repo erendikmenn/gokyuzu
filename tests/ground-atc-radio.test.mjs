@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createATCRadio, speakable } from '../src/audio/atc-radio.js';
+import { createApronMix } from '../src/audio/apron.js';
+import { cues, mp3 } from '../src/audio/apron-clips.js';
+import { createGroundATC } from '../src/ground/atc.js';
 
 assert.equal(speakable('Turkish 350 Heavy, stand D16, runway 09L.'),
   'Turkish three five zero Heavy, stand Delta one six, runway zero niner left.');
@@ -79,3 +82,31 @@ state.audio.context.state='running';
 assert.ok(call());
 radio.stop();
 console.log('PASS recorded ramp priority and inactive audio contexts');
+
+// Reproduce an immediate click on the pushback request. The real apron
+// scheduler starts its recorded voice only *after* the pin cue, when the
+// pilot's button has already been pressed. Both audio APIs remain mocks.
+await import('./small-audio.mjs');
+const clock=new AudioContext(),trace=[],heard=[];
+const game={def:{id:'a350'},audio:{context:clock,trace}};
+const mix=createApronMix(clock,clock.destination,(kind,id)=>trace.push({kind,id,t:clock.currentTime}),
+  async()=>({cues,mp3}));
+env.speechSynthesis.speak=u=>{heard.push({line:u.text,t:clock.currentTime});u.onend();};
+const tower=createGroundATC(game,createATCRadio(game,env));
+const t={phase:'disconnect',icao:'LTFM',stop:{ref:'D16'},path:{exit:{x:0,z:0,h:90}},dock:0,progress:0};
+const sound=()=>mix.update(t,true,false,{voice:1,ambient:1},true,false,{onGround:true});
+sound();await new Promise(resolve=>setImmediate(resolve));
+t.phase='push';
+tower.update(t,0);sound();
+tower.intercept(t,'atc');
+for(let i=0;i<200 && !t.atc.cleared;i++){
+  clock.currentTime+=.05;
+  tower.update(t,.05);sound();
+  if(t.atc.stage==='reply')tower.intercept(t,'atc-readback');
+}
+assert.ok(t.atc.cleared);
+assert.deepEqual(trace.map(e=>e.id),['pin','ready']);
+assert.ok(trace[1].t>=.24 && heard[0].t>trace[1].t+cues.ready[1]+.13);
+assert.deepEqual(heard.map(e=>e.line),[t.atc.request,t.atc.instruction,t.atc.readback].map(speakable));
+tower.reset();mix.reset();
+console.log('PASS delayed ready clip and all three dynamic pushback lines in sequence');
