@@ -27,6 +27,7 @@ export async function loadWorldAssets(base, query) {
     ? (key,signal)=>reader.bytes('atlas40/'+key,signal) : null,
     (key,signal)=>reader.bytes('water42/'+key,signal));
   g.irtifaHasAsset=reader.has;
+  g.irtifaTaxi=(id,signal)=>reader.has('taxi/'+id) ? reader.bytes('taxi/'+id,signal) : null;
   g.irtifaSurface=terrain;
   g.irtifaVector=(id,signal)=>terrain('osm/'+id,signal);
   g.irtifaInset=(id,signal)=>reader.bytes('photo/'+id+(id==='paris'?'.jpg':'.webp'),signal);

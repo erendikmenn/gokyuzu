@@ -109,6 +109,8 @@ export function createGameTerrain(ctx) {
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
+  // A cold departure must not depend on which direction the pilot looked.
+  fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
   const fixed=fields.length, airportTiles=new Map();
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
