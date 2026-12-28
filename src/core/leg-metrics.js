@@ -76,20 +76,29 @@ export function createLegMetrics({ state, map, send }) {
   const metres = map.distance || distance;
   let leg = 0, open = false, src, dst, sp, rate, real, sim, way, lastTick;
   let resets, finished, contact, landed, lastApproach, lastRequest, lastService, hadDestination;
-  let tookOff, depRwy, lastClearance, pendingSrc, pendingDst;
+  let tookOff, depRwy, lastClearance, pendingSrc, pendingDst, overflight;
   const previous = { x: 0, z: 0 };
   let pending = 0, published = 0, suspended = false;
   function rememberApproach() {
     lastApproach = navRoute.approach;
     lastRequest = requested();
   }
+  // startWorldRoute ends at the exact field centre when no strip is usable.
+  // A pilot can move or delete that last waypoint without changing approach.
+  function dispatchOverflight() {
+    const last = navRoute.user?.at(-1), centre = world.runways?.airports?.[1]?.center;
+    return !!last && !!centre && last.x === centre.x && last.z === centre.z;
+  }
   function selectTarget(code, selection) {
     dst = airport(code, true) || target || airport(selection);
     const candidate = code || selection;
     pendingDst = globe && !dst && validCode(candidate) ? candidate : undefined;
+    overflight = selection && !code && dispatchOverflight();
   }
   function updateTarget() {
-    if (!open || contact || (lastApproach === navRoute.approach && lastRequest === requested())) return;
+    if (!open || contact) return;
+    if (lastApproach === navRoute.approach && lastRequest === requested() &&
+        (!overflight || dispatchOverflight())) return;
     rememberApproach();
     selectTarget(lastRequest);
   }
@@ -137,8 +146,10 @@ export function createLegMetrics({ state, map, send }) {
       const origin = airport(codeOf(map.field || map.fields?.[0]));
       if (!spawn?.airport && (spawn?.gate || (spawn?.runwayEnd && !spawn.final))) src = origin;
       sp = worldSpawn(map, spawn);
-      selection = spawn?.final ? origin : airport(state.choice?.destination) ||
-        codeOf(map.arrival || map.fields?.[1]) || state.choice?.destination;
+      if (spawn?.final) selection = origin;
+      else if (!navRoute.user || (leg === 1 && !navRoute.user.length) || dispatchOverflight()) {
+        selection = airport(state.choice?.destination) || codeOf(map.arrival || map.fields?.[1]) || state.choice?.destination;
+      }
     }
     // A takeoff after a completed landing may still have the old approach on the chart.
     selectTarget(final || (landed && navRoute.approach === lastApproach ? undefined : requested()), selection);

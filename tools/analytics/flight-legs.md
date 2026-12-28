@@ -61,6 +61,9 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   ve dokunup kalkma bölümü bitirmez. İniş başka piste yapıldıysa o meydan
   geçerlidir. Hedefin kaldırılması veya pist dışında durulması halinde `noDst=1`
   önceki hedefi siler. Eski kayıtlarda yalnızca alanın eksik olması hedefi silmez.
+  Uygun pisti olmayan bir meydana uçuşta son rota noktası meydan merkezidir.
+  Oyuncu bu noktayı siler, taşır veya başka bir noktayla değiştirirse yeniden
+  başlatma da eski meydanı hedef olarak kullanmaz.
 - Kapıdan başlayan uçuşta etkin ilk hizmet aşaması ve sonraki geçişler birer kez
   sayılır. Durup devam eden taksi tekrar sayılır. Dünya'da yer kontrolü ve kule
   teyitleri `cleared_push`, `cleared_taxi`, `cleared_lineup`, `cleared_takeoff`,

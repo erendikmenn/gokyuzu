@@ -77,6 +77,26 @@ function flight(map, spawn, { mission, ac = 'a350', destination } = {}) {
     assert.deepEqual([events[0].st, events[0].src, events[0].dst], [resume ? 'resume' : 'start', 'KJFK', 'EGLL']);
   }
 }
+for (const edit of ['clear', 'direct', 'move', 'restart']) {
+  const map = anchor('KJFK', 'EGLL');
+  for (const r of map.runways.airports[1].runways) r.width = 20;
+  const { metrics, events, navRoute } = flight(map, map.spawns[0], { destination: 'EGLL' });
+  assert.ok(navRoute.hasActive && !navRoute.approach);
+  metrics.start();
+  navRoute.setDefaultAlt(11000);
+  metrics.saved();
+  assert.equal(events.at(-1).dst, 'EGLL');
+  if (edit === 'clear') navRoute.clear();
+  if (edit === 'direct') navRoute.directToPoint(400, 600);
+  if (edit === 'move') assert.ok(navRoute.move(navRoute.user.at(-1).id, 400, 600));
+  metrics.restart();
+  const kept = edit === 'restart';
+  assert.equal(events.at(-1).dst, kept ? 'EGLL' : undefined);
+  assert.equal(events.at(-1).noDst, kept ? undefined : 1);
+  navRoute.restart(0, 0, 0);
+  metrics.start();
+  assert.equal(events.at(-1).dst, kept ? 'EGLL' : undefined, 'restart follows the edited chart');
+}
 {
   // The selected fields can be installed before the sim's runway list.
   const map = { id: 'world', runways: { airports: [] },
