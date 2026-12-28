@@ -24,6 +24,22 @@ export const serviceLayout = id => aircraft[id] || aircraft.a320neo;
 export const station = (p, d, r = 0, heading = 0) => ({ ...atStand(p, d, r), h: p.h + heading });
 const point = (p) => new THREE.Vector2(p.x, p.z);
 
+// The wheels sit on a slope, while the trucks follow a horizontal stand
+// frame. Rotate each attachment with the airframe before resolving it in
+// that frame. The rear hold can be over 40 m behind the nose wheel.
+export function serviceMounts(layout, contact, flight, anchor, level) {
+  const pos=flight?.position, q=flight?.quaternion;
+  if (!contact || !pos || !q) return layout;
+  const s=Math.sin(anchor.h*rad), c=Math.cos(anchor.h*rad);
+  const v=new THREE.Vector3();
+  function mount([d,r,y]) {
+    v.set(contact.x+r,contact.y+y,contact.z-d).applyQuaternion(q);
+    const x=pos.x-anchor.x+v.x, z=pos.z-anchor.z+v.z;
+    return [s*x-c*z,c*x+s*z,pos.y-level+v.y];
+  }
+  return {door:mount(layout.door),hold:mount(layout.hold),fuel:mount(layout.fuel)};
+}
+
 // Signed controls let a truck drive in reverse while keeping its cab facing
 // the exit. Sample by metres, including each trailer's own distance and tangent.
 function drive(start, end, a, b, straight = 0) {

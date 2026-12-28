@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { airportFiles, LAYERS } from '../world-sf/airports_ground.js';
 import { equipment, markings } from './ramp-equipment.js';
-import { serviceRoads, towVehicle, ease, rad } from './ramp-traffic.js';
+import { serviceRoads, serviceMounts, towVehicle, ease, rad } from './ramp-traffic.js';
 import { vehicle } from './ramp-vehicles.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
@@ -57,6 +57,9 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const here = p => ({ ...relative(p), y: apronHeight(p) });
   const roads = serviceRoads(stop, spec?.id);
   const { layout, bays } = roads;
+  const contactNose=spec?.contacts?.find(p=>p.kind==='nose')?.position;
+  const fittedPosition=new THREE.Vector3(), fittedRotation=new THREE.Quaternion();
+  let fitted=false;
   // The camera needs the live cab, not the stand's nominal bridge. A
   // late terminal must leave the stair camera in place during service.
   const actors={get bridge(){return !useStairs && active() ? cab : null;}};
@@ -108,7 +111,11 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const sameTug = locked ? coupled && Math.abs(coupled.x-locked.x)<.0005 &&
       Math.abs(coupled.z-locked.z)<.0005 && Math.abs(coupled.h-locked.h)<.002 &&
       coupled.angle===t.towAngle : !t?.tug && !tug;
-    if (stable && !folding && !loading && sameTug && signalling === signal &&
+    const serving=!!(dock || carts || tanker || t?.dock || t?.carts || t?.tanker);
+    const follow=serving && contactNose && f?.position && f?.quaternion;
+    const moved=follow && (!fitted || fittedPosition.distanceToSquared(f.position)>.000004 ||
+      1-Math.abs(fittedRotation.dot(f.quaternion))>5e-10);
+    if (stable && !moved && !folding && !loading && sameTug && signalling === signal &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     levels.clear();
     signalling = signal;
@@ -126,6 +133,12 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const train = path.train(carts), truck = path.tanker(tanker);
     // Door, port and tow-eye heights use the aircraft datum.
     const origin = { ...relative(nose), y: height(nose) };
+    const mounts=follow ? serviceMounts(layout,contactNose,f,nose,origin.y) : layout;
+    if (follow) {
+      fittedPosition.copy(f.position);
+      fittedRotation.copy(f.quaternion);
+    }
+    fitted=!!follow;
     actors.tug=tractor.pose; actors.tanker=truck;
     fleet.tug?.move(tractor.pose);
     fleet.tanker?.move(truck);
@@ -135,15 +148,22 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     if (useStairs && fleet.stairs) {
       // If the terminal went away mid-service, drive in from the bay.
       stairTravel = stairTravel === previousDock ? dock : Math.min(dock, stairTravel + dt / 12);
-      const p = path.stairs(stairTravel), base=here(p);
-      const lift = 3.56 + (origin.y + layout.door[2] - base.y - 3.56) * ease(stairTravel / .88);
+      const p = path.stairs(stairTravel);
+      if (follow) {
+        const k=ease(stairTravel/.88), h=nose.h*rad;
+        const along=mounts.door[0]-layout.door[0], side=mounts.door[1]-layout.door[1];
+        p.x+=k*(Math.sin(h)*along+Math.cos(h)*side);
+        p.z+=k*(-Math.cos(h)*along+Math.sin(h)*side);
+      }
+      const base=here(p);
+      const lift = 3.56 + (origin.y + mounts.door[2] - base.y - 3.56) * ease(stairTravel / .88);
       fleet.stairs.move(p, lift);
       gear.stairs(base, lift, stairTravel);
     } else if (active()) {
-      gear.bridge({...relative(cab),floor:cab.floor}, origin, layout.door, dock);
+      gear.bridge({...relative(cab),floor:cab.floor}, origin, mounts.door, dock);
     }
-    if (hasTrain()) gear.train(train.map(here), origin, layout.hold, carts, t);
-    if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
+    if (hasTrain()) gear.train(train.map(here), origin, mounts.hold, carts, t);
+    if (fleet.tanker) gear.tanker(here(truck), origin, mounts.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis && relative(tractor.axis), layout, tractor.bar, leadIn);
     gear.finish();
     coupled = locked && { ...locked, angle:t.towAngle };
