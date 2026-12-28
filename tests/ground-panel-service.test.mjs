@@ -61,10 +61,12 @@ function gate({planned=true,unlimited=false}={}) {
   assert.match(card.textContent,/Ekip çağrılmadı/);
   assert.match(note(),/30\.000 kg yakıt.*60 bagaj/);
   assert.match(button('skip').textContent,/Hızlı yükle.*çekici/);
-  assert.match(button('watch').textContent,/kamera/);
+  assert.ok(card.classList.contains('service'));
+  assert.equal(button('watch').textContent,'Hizmet kamerasını aç');
   button('watch').click();
   assert.equal(t.phase,'connect');
   assert.equal(button('watch').getAttribute('aria-pressed'),'true');
+  assert.equal(button('watch').textContent,'Uçuş kamerasına dön');
   assert.match(button('next').textContent,/Köprü ve bagaj aracı çağır/);
   const call = button('next');
   call.click();

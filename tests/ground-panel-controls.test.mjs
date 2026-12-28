@@ -75,6 +75,7 @@ Object.assign(t,{phase:'push',path:straightTow(stop,28,52),moved:0,tug:1,
   atc:{stage:'idle',role:'Ground',action:'Geri itme izni iste',request:'Request pushback'}});
 render('kb');
 const send=button('atc'), shortcut=send.querySelector('kbd');
+assert.ok(card.classList.contains('push') && !card.classList.contains('service'));
 assert.equal(send.getAttribute('aria-keyshortcuts'),'F9');
 assert.ok(!shortcut.hidden && !button('next'));
 for(const kind of ['pad','touch']){
@@ -100,6 +101,7 @@ Object.assign(t,{phase:'route',atc:null,tug:0});
 for(const [kind,steer,brake] of [['kb','Q / E','B'],['pad','LB / RB','A'],['touch','Çubuk','FREN']]){
   render(kind);
   const free=button('next');
+  assert.ok(!card.classList.contains('service'));
   assert.ok(free.classList.contains('primary') && !button('cancel'));
   assert.equal(free.textContent,'Serbest taksiye geç');
   assert.equal(button('route').textContent,'TEST 01 rotasını kur');

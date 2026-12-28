@@ -98,7 +98,7 @@ html.gk-touch .gkh:not(.gkh-compact) .gk-apron {
   --panel-top:max(var(--gkx-top,62px) + var(--apron-strip,0px),50dvh - 245px * var(--s));
   left:max(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2,50% - 310px * var(--s)); }
 html.gk-touch .gk-apron article { max-height:calc(100dvh - var(--panel-top) - var(--gkx-mid-b,12px)); }
-html.gk-touch .gk-apron button { min-height:44px; }
+html.gk-touch .gk-apron button { min-width:44px; min-height:44px; }
 html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { display:none; }
 /* Keep the next action above the fold. The chart remains in this panel. */
 @media(max-height:650px) {
@@ -118,7 +118,16 @@ html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { disp
   html.gk-touch .gk-apron article { padding:5px; }
   html.gk-touch .gk-apron .brief { display:flex; align-items:center; justify-content:space-between; gap:0 5px; flex-wrap:wrap; }
   html.gk-touch .gk-apron strong { margin:1px 0; }
+  /* Keep the job on its own row. Camera, shortcut and cancel share the next. */
+  html.gk-touch .gk-apron article.service:has(footer button:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); column-gap:5px; }
+  html.gk-touch .gk-apron .service > * { grid-column:1/-1; }
+  html.gk-touch .gk-apron .service > :is([data-op="watch"],footer) { grid-column:auto; }
+  html.gk-touch .gk-apron .service footer button { padding-inline:4px; }
   .gk-apron article .gk-atc { margin-top:2px; padding:3px 5px; }
+}
+@media(max-height:360px) {
+  html.gk-touch .gk-apron .service .status { order:1; }
 }
 @media(max-height:440px),(max-width:370px) {
   .gk-apron article:has(.gk-atc:not([hidden])) > p { order:2; }
@@ -405,7 +414,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const primary = button(card, 'next', '', 'primary');
   const end = button(card, 'end', 'Uçuşu bitir', 'watch');
   const itinerary=el('p','status',card);
-  const watch = button(card,'watch','Hizmet kamerası','watch');
+  const cameraAction = 'Hizmet kamerasını aç';
+  const watch = button(card,'watch',cameraAction,'watch');
   watch.setAttribute('aria-pressed','false');
   const foot = el('footer', '', card);
   const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
@@ -495,7 +505,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
     liveSpeed = taxi || moving;
     if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
-    const departure=!t.aborting && t.path && ['push','towing','unhook','start','starting','route'].includes(t.phase);
+    const departurePhase=['push','towing','unhook','start','starting','route'].includes(t.phase);
+    const departure=!t.aborting && t.path && departurePhase;
     const exit=departure ? (t.path.kind==='taxi' ? 'Taksi hattı' : t.path.kind==='link' ? 'Apron çıkışı' : 'Düz çıkış')+
       ' · '+bearing(t.path.exit) : '';
     // The driver measures to the next full stop. That can be a crossing
@@ -804,7 +815,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
       card.classList.toggle('push',t.phase==='push');
-      card.classList.toggle('service',!taxi && !automatic && !departure);
+      card.classList.toggle('service',!taxi && !automatic && !departurePhase);
       // Keep the visual and keyboard order together as the primary action changes.
       card.insertBefore(end, parked ? primary : itinerary);
       primary.className = parked ? 'watch' : 'primary';
@@ -830,7 +841,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){
       watch.setAttribute('aria-pressed',String(on));
-      write(watch,on?'Uçuş kamerasına dön':'Hizmet kamerası');
+      write(watch,on?'Uçuş kamerasına dön':cameraAction);
     },
     setCab(cab) { bridge=!!cab; } };
 }
