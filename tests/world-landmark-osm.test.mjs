@@ -20,6 +20,7 @@ import { checkClearance } from './world-landmark-clearance.mjs';
 const surveyed={
   'us-bank-tower':[77,78,81,84,167,172,175,188,201,204,867,1028],
   'wilshire-grand':[528,541,679,6455],
+  'crypto-arena':[13952],
   'notre-dame':[12,12,24,84,84,100,151,192,205,512,658,1344,2427,2912,6248],
   'louvre-pyramid':[63,63,67,1342],
   'catedral-da-se':[144,144,519,666,2507],

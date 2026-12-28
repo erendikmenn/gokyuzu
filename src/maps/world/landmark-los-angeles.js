@@ -322,3 +322,158 @@ export function wilshireGrand(m) {
   wilshirePodium(m);
   wilshireRoof(m);
 }
+
+// Crypto.com Arena. The round OSM footprint is the base of the bowl.
+// The office nose follows the wedge between the two oblique pavements.
+const span=153.01, eaves=33.2, halfLength=77.35, baseRadius=67.2;
+const white=0xf4f3ea, concrete=0xa6a39e, smoke=0x3a5160, cherry=0xc52735;
+function arenaRoof({face,detail},n) {
+  // Each chord follows a shallow parabola. Share the two end stations with
+  // the fascia. At the poles there is just one vertex, not a collapsed quad.
+  const intervals=n/2, bays=detail?8:6, rail=detail?2:1;
+  const rows=Array.from({length:intervals+1},(_,j)=>{
+    const a=Math.PI*j/intervals,s=Math.sin(a),r=s*span/2;
+    const stop=Math.min(30.5,.9*r);
+    return Array.from({length:bays+1},(_,i)=>{
+      const k=i-bays/2,u=Math.abs(k);
+      const x=Math.sign(k)*(u<=rail?stop*u/rail:stop+(r-stop)*(u-rail)/2);
+      return [x,eaves+(45.28-eaves)*(s*s-(2*x/span)**2),halfLength*Math.cos(a)];
+    });
+  });
+  for(let j=0;j<intervals;j++)for(let i=0;i<bays;i++) {
+    const a=rows[j],b=rows[j+1],col=j%2?0xe9e9e5:0xf4f3ed;
+    if(j===0)face(col,a[0],b[i+1],b[i]);
+    else if(j===intervals-1)face(col,a[i],a[i+1],b[0]);
+    else face(col,a[i],a[i+1],b[i+1],b[i]);
+  }
+  // Keep the two parallel maintenance walks at ±30.5 m in both models.
+  for(const side of sides) {
+    const i=bays/2+rail*side;
+    const at=(j,d)=>{
+      const [x,y,z]=rows[j][i],q=rows[j][i-side];
+      return [x-d*side,y+d*(q[1]-y)/Math.abs(q[0]-x)+.065,z];
+    };
+    const end=Math.floor(intervals/6);
+    for(let j=end;j<intervals-end;j++) {
+      const strip=(l,r,col)=>{
+        if(side>0)[l,r]=[r,l];
+        face(col,at(j,l),at(j,r),at(j+1,r),at(j+1,l));
+      };
+      strip(0,1.55,0x778890);
+      if(detail)strip(1.55,2.25,0xbac3c8);
+    }
+  }
+  // Folded white ribs spring directly from the neighbouring roof panels.
+  // The central truss runs the full 153.01 m, including the two bearings.
+  for(let j=2;j<intervals;j+=2) {
+    const mid=j===intervals/2;
+    const crest=rows[j].map(([x,y,z])=>[x,y+(mid?.44:.33),z]);
+    const toe=k=>rows[j].map((p,i)=>{
+      const q=rows[j+k][i],t=(mid?1.13:.49)/Math.abs(q[2]-p[2]);
+      return p.map((v,d)=>v+t*(q[d]-v));
+    });
+    const front=toe(-1),back=toe(1);
+    for(let i=0;i<bays;i++) {
+      face(white,front[i],front[i+1],crest[i+1],crest[i]);
+      face(0xa3abb2,crest[i],crest[i+1],back[i+1],back[i]);
+    }
+  }
+}
+
+function concourse(m,n) {
+  const {night,detail,face,beam}=m;
+  const at=(i,y,r,d=r)=>[r*Math.sin(tau*i/n),y,d*Math.cos(tau*i/n)];
+  const ring=(y,r,d=r)=>Array.from({length:n},(_,i)=>at(i,y,r,d));
+  const base=ring(6.4,baseRadius), lintel=ring(24.35,72.6),rim=ring(27.2,73.9);
+  m.skin(ring(-18,baseRadius),base,granite,false);
+  footing(m,base.map(([x,,z])=>[x,z]));
+  m.skin(lintel,rim,night?glow(0xed2734):cherry,false);
+  m.skin(rim,ring(eaves,span/2,halfLength),concrete,false);
+  if(detail)m.skin(ring(32.08,76.15,76.87),ring(32.65,76.4,77.2),white,false);
+  const panes=[0x415b71,0xc39764,0x6a94aa,0xe1b479,0x795b40,0x375166,0x8c765a];
+  const tint=k=>night?glow(panes[k%panes.length]):sky[k%4];
+  for(let i=0;i<n;i++) {
+    const j=(i+1)%n;
+    if(detail) {
+      const a=at(i,14.94,69.78),b=at(i+1,14.94,69.78);
+      face(tint(3*i+1),base[i],base[j],b,a);
+      face(tint(i+2),a,b,lintel[j],lintel[i]);
+    } else {
+      face(tint(i+2),base[i],base[j],lintel[j],lintel[i]);
+      face(trim,at(i,5,67.6),at(i+.068,5,67.6),at(i+.068,26,73.8),at(i,26,73.8));
+    }
+    const stripe=(lo,hi,r,R,col)=>face(col,at(i,lo,r),at(i+1,lo,r),at(i+1,hi,R),at(i,hi,R));
+    stripe(14.3,15.5,69.84,70.21,aluminium);
+    if(detail) {
+      stripe(27.38,28.2,74.17,74.53,smoke);
+      stripe(10.62,10.95,68.72,68.82,steel);
+      stripe(19.58,19.97,71.45,71.59,steel);
+      const p=(t,y,r)=>{
+        const a=at(i,y,r),b=at(i+1,y,r);
+        return [a[0]+t*(b[0]-a[0]),y,a[2]+t*(b[2]-a[2])];
+      };
+      for(const t of [.32,.65])
+        face(steel,p(t,6.4,67.36),p(t+.022,6.4,67.36),p(t+.022,24.35,72.76),p(t,24.35,72.76));
+      if(i%2===0)beam(at(i,3.4,67.35),at(i,27.35,74.23),.55,white);
+      else stripe(1.15,5.46,67.31,67.31,night?glow(0xdeb378):smoke);
+    }
+    // Swept entry canopy on the L.A. Live side, clear of the promenade.
+    if(i/n>=.6&&i/n<.76) {
+      const a=at(i,8.8,76.05),b=at(i+1,8.8,76.05);
+      face(white,a,b,at(i+1,9.6,67.9),at(i,9.6,67.9));
+      stripe(7.94,8.8,75.85,76.05,night?glow(0xffd68e):cherry);
+      if(detail) {
+        beam(at(i,2,66.95),a,.35,trim);
+        beam(a,at(i,15.65,69.87),.15,steel);
+      }
+    }
+  }
+}
+
+function arenaAnnex(m,plan,height,end,cx,cz) {
+  const {detail,night,face}=m;
+  prism(m,plan,-18,height,concrete);
+  footing(m,plan,cx,cz);
+  const cap=plan.map(([x,z])=>[cx+(x-cx)*1.014,Math.abs(z-end)<1?end:cz+(z-cz)*1.013]);
+  prism(m,cap,height,height+.61,trim,0xc9c8c2);
+  for(let i=0;i<plan.length;i++) {
+    const a=plan[i],b=plan[(i+1)%plan.length];
+    if(Math.max(Math.hypot(...a),Math.hypot(...b))<baseRadius-1)continue;
+    const {p,w}=bay(a,b);
+    const strip=(y,Y,d,col)=>face(col,p(0,y,d),p(1,y,d),p(1,Y,d),p(0,Y,d));
+    const rows=detail?3:1;
+    for(let k=0;k<rows;k++) {
+      const y=3+(height-4)*k/rows;
+      const tint=night?glow((i+3*k)%4?0x475e70:0xe8b776):sky[(i+k)%3];
+      strip(y,y+(height-4)/rows-.8,.08,tint);
+    }
+    if(detail) {
+      strip(height-1.1,height-.47,.16,night?glow(0xd32c35):cherry);
+      for(let u=1.6;u<w;u+=3.6)
+        face(steel,p(u/w,3,.14),p((u+.2)/w,3,.14),p((u+.2)/w,height-1.2,.14),p(u/w,height-1.2,.14));
+    }
+  }
+}
+
+export function cryptoArena(m) {
+  const n=m.detail?40:24;
+  concourse(m,n);
+  arenaRoof(m,n);
+  const nose=[[-4,-145.25],[-11,-133],[-13,-112],[-5.6,-87],[-15,-57],
+    [50,-39],[44,-73],[26,-106],[12,-134],[4,-145.25]];
+  const rear=[[-47,41],[-34,73],[-6,83.2],[2,86.1],[23,86.1],[32,79],[45,65],[48,41]];
+  arenaAnnex(m,nose,20.4,-146,10,-97);
+  arenaAnnex(m,rear,14.3,232.8672-146,0,62);
+  if(!m.detail)return;
+  // Clerestory glazing at the office tip and screened plant on both wings.
+  m.box(.4,21.01,-125,13.4,1.22,13.7,trim);
+  for(let i=0;i<5;i++)m.face(m.night?glow(0xb98c57):sky[1],...m.rect(.4,22.29,-130+2.5*i,11.9,1.73));
+  for(const [x,z] of [[3,-110],[8,-87],[25,-85],[9,81]]) {
+    const y=z>0?14.91:21.01;
+    m.box(x,y,z,10,1.21,5.7,steel);
+    for(const s of sides) {
+      m.face(trim,...m.rect(x+s*2.37,y+1.27,z,3.84,4.62));
+      for(let j=-1;j<=1;j++)m.face(steel,...m.rect(x+s*2.37,y+1.33,z+j*1.21,3.1,.67));
+    }
+  }
+}

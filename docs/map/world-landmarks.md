@@ -32,6 +32,14 @@ Yerleşim ölçüleri yerel z14 paketinden, mimari ölçüler proje için sağla
 
 [AISC](https://www.aisc.org/awards-and-honors/ideas-awards-archive/wilshire-grand-center/), [California Geological Survey](https://conservation.ca.gov/cgs/documents/program-smi/seminar/SMIP18_P8_Paper%20by%20Huang.pdf) ve [yapı kesiti](https://terra-petra.com/wp-content/uploads/2017/08/WG-LA-Times-2017-0627.pdf#page=21) için verilen 73 katı giriş ve 72 sıra cam olarak dağıttım. 268 m ana çatı üstünde [LED yelken](https://la.urbanize.city/post/watch-wilshire-grands-led-crown-action) 29,5656 m daha yükselir. Metal iğnenin ikaz ışığıyla tepe 335,28 m’dir. İğnenin plandaki yeri, iki eğrisel ekranın kesitleri, mekanik katlar ve teras köprüsü yaklaşık. Gökyüzü yansımasını ve gece mavi ile eflatun arasındaki geçişi sabit yüz renkleri verir.
 
+### Crypto.com Arena, eski Staples Center
+
+2809-6542 karesindeki 311 numaralı planın merkezi 34,0430698° K, 118,2671624° B. Verilen 34,04307° K, 118,26725° B konumunun yaklaşık 8,1 m doğusunda kalan bu merkezi kullandım. Tek bina izi 19 köşeli, 13.952 m² ve 46 m yüksekliğinde. Köşelerin ortalama yarıçapı 67,25 m. Dairesel iz tek başına yön vermiyor. Ofis ucuna doğru daralan iki yaya yolunun açıortayından yaklaşık 66,5° seçtim. Giriş saçağı L.A. Live tarafında.
+
+[İşletmenin ölçülerinden](https://www.cryptoarena.com/arena-info/vital-stats) ana makas açıklığını 153,01 m, ofis ucundan arkaya toplam boyu 232,8672 m aldım. OSM halkası alt gövdeyi belirler. Ana makas X ekseninde, ofis ve servis saçakları Z = −146 ve +86,8672 m’dedir. Saha ile harita zeminini aynı kotta varsayarak ortadaki kaburga tepesini 45,72 m’ye koydum. Ofis ve servis kanatlarının ayrı planları pakette bulunmuyor. Uçların dağılımı, kat kotları, 33,2 m saçak, oluklu çatının eğrisi, bakım yolları, giriş destekleri ve aydınlatma yaklaşık.
+
+Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hareketli harita izdüşümünde denetledim. Kuleler ve arena sırasıyla 12, 4 ve 1 bina parçasının yerini alır. Üçgen sınırı üçü birlikte yakında 12.000, uzakta 2.400’dür. Eğim değiştiğinde beton etekler çevreden yeni yükseklik örnekleri alır. Gerçek arazi üzerindeki tüm görüş açıları bu çevrimdışı testin kapsamı dışındadır.
+
 ## Paris
 
 Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.

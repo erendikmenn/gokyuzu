@@ -19,9 +19,7 @@ function inspect(site,detail,name) {
       if(test(p.getY(i),c.getX(i),c.getY(i),c.getZ(i),p.getX(i),p.getZ(i)))n++;
     return n;
   };
-  const count=g.index.count/3;
-  g.dispose();
-  return {lights,count};
+  return {lights,count:g.index.count/3,dispose:()=>g.dispose()};
 }
 
 // Late terrain data can change at the curb without changing the centre.
@@ -89,6 +87,7 @@ for(const detail of [false,true]) {
   assert.ok(us.lights((y,r,g,b)=>y>310&&r>.8&&g<.1&&b<.1)>=16,'red beacons');
   assert.ok(us.lights((y,r,g,b)=>y>10&&y<275&&r>.5&&g>.2&&b<.3)>12,'occupied offices');
   checkGrade(bank.site,detail);
+  us.dispose();
   bank.dispose();
 
   const grand=measure('wilshire-grand',detail);
@@ -118,6 +117,48 @@ for(const detail of [false,true]) {
   assert.ok(wg.lights((y,r,g,b)=>y>=240&&y<=268&&b>.65&&r>.2&&g<.2)>6,'violet uprights');
   assert.ok(wg.lights((y,r,g,b)=>y>330&&r>.8&&g<.1&&b<.1)>=6,'mast beacon');
   checkGrade(grand.site,detail);
+  wg.dispose();
   grand.dispose();
+
+  const arena=measure('crypto-arena',detail);
+  close(arena.site.lat,34.0430698,.0000001);
+  close(arena.site.lon,-118.2671624,.0000001);
+  close(arena.site.bearing,66.5,.05);
+  close(arena.max.y,45.72,.001);
+  close(arena.roof(0,0),45.72,.001,'centre truss');
+  close(arena.max.z-arena.min.z,232.8672,.001,'office nose to rear');
+  const truss=arena.points.filter(p=>Math.abs(p.z)<.01&&p.y>33.5);
+  const xs=truss.map(p=>p.x);
+  close(Math.max(...xs)-Math.min(...xs),153.01,.001,'clear roof span');
+  for(const sign of [-1,1]) {
+    close(arena.roof(sign*65,0),36.7,.16,'shallow roof section');
+    close(arena.roof(0,sign*76),33.6,.13,'eaves');
+    const wall=y=>sign*arena.hit([100*sign,y,2],[-sign,0,0]).x;
+    close(wall(3),67.2,.35,'OSM base radius');
+    assert.ok(wall(23.5)>wall(10)+3.8,'flared glass concourse');
+  }
+  // Probe across each raised rib rather than only counting roof vertices.
+  const ribs=detail?10:6;
+  for(let j=1;j<ribs;j++) {
+    const z=77.35*Math.cos(j*Math.PI/ribs);
+    const sheet=(arena.roof(0,z-1.3)+arena.roof(0,z+1.3))/2;
+    assert.ok(arena.roof(0,z)>sheet+.25,'roof rib '+j);
+  }
+  close(arena.roof(0,-145),21.01,.01,'office roof');
+  close(arena.roof(15,85),14.91,.01,'rear service block');
+  assert.ok(arena.hit([-90,8.35,2],[1,0,0]).x< -75,'L.A. Live entrance canopy');
+  for(const [x,z] of [[-9.1,-87.5],[69.38,-37.95],[-70.49,-38.67],[4.94,-155.76],[-35,82]])
+    assert.equal(arena.roof(x,z),undefined,'keep arena walks clear');
+  if(detail)assert.ok(arena.roof(3,-110)>22&&arena.roof(9,81)>16,'roof plant at both ends');
+  const la=inspect(arena.site,detail,'Crypto.com Arena');
+  assert.ok(la.lights((y,r,g,b)=>y>24&&y<28&&r>.7&&g<.06&&b<.06)>=96,'continuous red fascia');
+  assert.ok(la.lights((y,r,g,b,x,z)=>y>6&&y<24.4&&Math.hypot(x,z)<73&&r>.45&&g>.2&&b<.25)>8,
+    'occupied concourse');
+  checkGrade(arena.site,detail);
+  la.dispose();
+  arena.dispose();
+
+  const total=us.count+wg.count+la.count;
+  assert.ok(total<(detail?12000:2400),'combined LA triangle budget '+total);
+  console.log('PASS Los Angeles',detail?'near':'far',total,'triangles, surveys, skyline, lights and terrain');
 }
-console.log('PASS Los Angeles setbacks, helipad, sail, spire, lights and late terrain');
