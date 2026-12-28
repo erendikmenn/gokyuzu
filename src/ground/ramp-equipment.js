@@ -100,6 +100,48 @@ export function markings(root, stop, bays, stairs, ground) {
   return { taxi: line.show, dispose() { road.dispose(); line.dispose(); } };
 }
 
+// Guidance gives a horizontal station. At LTAC the pitch of the A350
+// moves its real coupling over 25 cm ahead of that point. Bind once to
+// the nearby player rig, leaving the layout as fallback during an LOD swap.
+function towSocket(bay,spec){
+  const contact=spec?.contacts?.find(c=>c.kind==='nose')?.position;
+  if(!contact)return;
+  const wide=spec.id==='a350', node=wide?'service_tow':'gear_nose_piston';
+  const v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),right=new THREE.Vector3();
+  const turn=new THREE.Quaternion();
+  let rig,socket;
+  return (nose,eye)=>{
+    const scene=bay.parent?.parent;
+    if(!scene)return;
+    const near=o=>o.isGroup && o.visible &&
+      v.copy(contact).applyQuaternion(o.quaternion).add(o.position).sub(bay.position).distanceToSquared(nose)<2.25;
+    if(rig?.parent!==scene || !near(rig)){
+      rig=socket=null;
+      for(const o of scene.children){
+        if(o===bay.parent || !near(o))continue;
+        const found=o.getObjectByName(node);
+        if(found && (!wide || found.parent?.name==='truck_nose')){
+          rig=o;socket=found;break;
+        }
+      }
+      if(!socket)return;
+    }
+    // syncRig has set this frame's body pose. The truck itself gets its
+    // new steer just after ground operations, so use the live tow angle
+    // about the strut instead of last frame's truck yaw.
+    const axle=wide?socket.parent:socket;
+    axle.getWorldPosition(v);
+    bay.worldToLocal(v);
+    if(v.distanceToSquared(eye)>2.25)return;
+    nose.x=v.x;nose.z=v.z;
+    eye.copy(v);
+    v.set(0,0,-1).applyQuaternion(rig.quaternion);
+    turn.setFromAxisAngle(up,Math.atan2(v.x,-v.z)-nose.h*rad).premultiply(rig.quaternion);
+    if(wide)eye.add(v.copy(socket.position).applyQuaternion(turn));
+    return right.set(1,0,0).applyQuaternion(turn);
+  };
+}
+
 export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const lamps=workLamps(root);
   const bags = baggage(root), hose = fuelLine(root,aircraft,lamps,slab);
@@ -107,6 +149,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
+  const socket=towSocket(root,spec);
   const crew=marshaller(root,ground,pavement,aircraft,shadow);
   let collar,tractor;
   const { beam, box } = parts;
@@ -673,28 +716,35 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // belongs to that axle, not the pavement 40 cm ahead of it.
     const nose={...axis,y:ground(axis,0).y};
     const eye=local(nose,towOffset,0,axle);
+    const lateral=socket?.(nose,eye);
+    if(lateral)nose.y=ground(nose,0).y;
     const length=ease((k-.13)/.7);
     if(length<.41)noseShadow(nose,{axle,towOffset},leadIn);
     if(length<.035)return;
     const b=lerp(a,eye,length), h=axis.h;
     const at=(t,x=0,y=0)=>local({...lerp(a,b,t),h},0,x,y);
     const rod=(c,t,u,d)=>tubes.beam(c,at(t),at(u),d,d);
+    // Pitch hinge through the captive eye's neck. The cheeks pivot with
+    // the shaft while the transverse bolt stays square to the clevis.
+    tubes.beam(zinc,pin(-.136,.6,.145),pin(.136,.6,.145),.082,.082,0);
+    for(const s of [-1,1])
+      beam(steel,pin(s*.098,.6,.145),at(.104,s*.071),.048,.111);
     // The telescoping ram seats before the lock goes down. Keep the
     // throat narrow enough to reach the axle between the two 737 tyres.
     tubes.beam(yellow,at(.71),b,.105,.105,0);
     rod(zinc,.09,.82,.132);
     rod(orange,.096,.624,.193);
-    rod(dark,.055,.143,.207);
+    rod(dark,.055,.17,.207);
     rod(steel,0,.073,.168);
     for(const i of [.173,.284,.551])rod(white,i,i+.046,.199);
-    for(const i of [.145,.498,.603])rod(rubber,i,i+.025,.212);
+    for(const i of [.498,.603])rod(rubber,i,i+.025,.212);
     rod(steel,.622,.68,.188);
-    rod(orange,.776,.81,.158);
     // Put the shear joint on the exposed shoulder of the shaft. Only the
     // slim fork and its cross-pin go between the two aircraft tyres.
     const shoulder=(x,y=0)=>at(.729,x,y);
-    const head=Math.min(.18,a.distanceTo(b)*.18);
-    box(0x485967,shoulder(0),.187,.157,head,h);
+    const size=a.distanceTo(b),head=Math.min(.18,size*.18);
+    const half=size>0?head/(2*size):0;
+    beam(0x485967,at(.729-half),at(.729+half),.187,.157,0);
     for(const s of [-1,1]){
       const hub=x=>shoulder(x*s);
       tubes.beam(zinc,hub(.088),hub(.112),.147,.147);
@@ -705,13 +755,15 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     beam(orange,shoulder(0,.065),shoulder(0,latch),.063,.052);
     beam(yellow,shoulder(0,latch),at(.626,0,latch),.043,.042);
     box(rubber,at(.627,0,latch),.056,.051,head*.54,h);
-    const fork=towOffset ? .106 : axle>.34 ? .083 : .049;
+    // Both arms run from the exposed shear joint to bearing bosses
+    // concentric with the actual truck pin, inside the tyre sidewalls.
+    const fork=towOffset ? .116 : axle>.34 ? .083 : .049;
+    const jaw=x=>lateral ? b.clone().addScaledVector(lateral,x) : at(1,x);
     for(const s of [-1,1]){
-      const tip=at(1,s*fork);
-      beam(steel,at(.815,s*fork*.55),tip,.053,.073);
-      box(orange,tip,.046,.118,.119,h);
+      beam(steel,shoulder(s*Math.min(.084,fork)),jaw(s*fork),.048,.089);
+      tubes.beam(orange,jaw(s*(fork-.024)),jaw(s*(fork+.024)),.137,.137,0);
     }
-    tubes.beam(bright,at(1,-fork-.024),at(1,fork+.024),.062,.062);
+    tubes.beam(bright,jaw(-fork-.035),jaw(fork+.035),.09,.09,0);
     if(length<.41)return;
     // As the pin seats, the trailing links fold towards the tractor.
     // Carry the axle under the shaft, with room for a raised stop bar.
@@ -747,7 +799,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const pump=at(.536,0,-.087), axleEnd=axleAt(0);
     tubes.beam(dark,pump,lerp(pump,axleEnd,.56),.095,.095);
     tubes.beam(zinc,lerp(pump,axleEnd,.55),axleEnd,.058,.058);
-    shadow(centre,h,.34,a.distanceTo(b)*.72,.33,grade);
+    shadow(centre,h,.34,size*.72,.33,grade);
   }
 
   return {
