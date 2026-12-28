@@ -110,7 +110,8 @@ export function groundField(id) {
   return {airport,world,gate,ends,field,loaded};
 }
 
-export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBrake=true,assist=false}={}) {
+export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBrake=true,assist=false,
+    loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
   const site = groundField(id), {gate,world} = site;
   const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
@@ -122,7 +123,8 @@ export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBr
   const state = {view:f,world,readyAt:1,def:{id:spec.id},navMap:{},spawn:start,settings:{},audio:{muted:true}};
   configure?.(state,site);
   const messages=[],phases=[];
-  const ops=createGroundOps({state,scene:new Scene(),loader:{loadGLTF:async()=>({scene:new Scene()})},
+  const scene=new Scene();
+  const ops=createGroundOps({state,scene,loader,
     hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m)},
     input:{setThrottle:v=>lever.throttle=v},useControls:o=>state.owner=o,onService:p=>phases.push(p)});
   const request=()=>{
@@ -165,5 +167,5 @@ export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBr
     press(action);
   };
   const dispose=()=>{ops.reset();site.field.dispose();host.model.dispose?.();};
-  return {...site,ops,f,state,lever,request,button,press,step,until,permit,dispose,phases,messages,document,window,Ev,host};
+  return {...site,ops,f,state,lever,request,button,press,step,until,permit,dispose,phases,messages,document,window,Ev,host,scene};
 }
