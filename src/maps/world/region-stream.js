@@ -155,7 +155,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
   // The in-flight charts use the original landmarks and typography,
   // independent of the menu's overview and the current flight's active fields.
-  function citySymbols(chart,fields,info,bounds) {
+  function sheetSymbols(chart,fields,info,bounds) {
     const inBounds = p => !bounds || (p.x>=bounds.minX && p.x<=bounds.maxX && p.z>=bounds.minZ && p.z<=bounds.maxZ);
     chart.landmarks=(landmarks.landmarks||[]).filter(inBounds);
     chart.fields=fields.airports;
@@ -164,18 +164,24 @@ async function assemble(ctx,registry,id,point,factories,fields) {
     chart.labels=[];
   }
   try {
-    if(id==='sf'||id==='ist')citySymbols(pack.chart,runways,mod);
+    if(id==='sf'||id==='ist')sheetSymbols(pack.chart,runways,mod);
     // The city chart and airport data share the Galata datum with the
     // country. Switch only the sheet, never the live scene or its queries.
     if(def.includesIstanbul){
       const [info,city]=await Promise.all([registry.ist.load(),ctx.map.regions.read('ist')]);
       const axes=pack.chart.axes;
+      // Use the same country bake, quadtree, labels and ICAO aliases as
+      // Türkiye mode. Isolate its registration from the flight directory.
+      sheetSymbols(pack.chart,runways,mod);
+      pack.chart.country=true;
+      pack.chart.airportNames={};
+      mod?.register?.({AIRPORTS:pack.chart.airportNames,AIRPORT_ORDER:[]},runways);
       pack.cityBounds=city.region.local;
       // Inset nodes carry their original IST URL. The rest of the tree,
       // visible on extended approaches, belongs to the TR asset directory.
       pack.cityChart={terrain,inset:map.terrainInset,assets:def.assets,image:info.MAP.mapImage,axes,
         ...legendFor('ist',info.MAP,axes)};
-      citySymbols(pack.cityChart,city.runways,info,pack.cityBounds);
+      sheetSymbols(pack.cityChart,city.runways,info,pack.cityBounds);
     }
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);
@@ -302,6 +308,7 @@ export function streamRegions(ctx,base,registry,factories){
       if(id==='sf')loadBayMap('bay-map');
       if(id==='ist'||(registry[id]?.includesIstanbul&&edgeDistance(point,cities[0][1])<40000))
         loadBayMap('ist-map');
+      else if(registry[id]?.includesIstanbul)loadBayMap('tr-map');
     }
     pending=assemble(ctx,registry,id,point,factories,base.fields).then(result=>{
       if(stopped||desired!==id){releasePack(result);return;}
@@ -434,7 +441,8 @@ export function streamRegions(ctx,base,registry,factories){
       const {x,z}=sample(p.x,p.z), {map,landmarks,region}=active.local;
       const bounds=region.local;
       if(!bounds || x<bounds.minX || x>bounds.maxX || z<bounds.minZ || z>bounds.maxZ)return null;
-      const city=active.cityChart||active.chart;
+      const b=active.cityBounds;
+      const city=b&&x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ?active.cityChart:active.chart;
       return {x,z,regionName:map.regionName,airportNames:city.airportNames,landmarks:landmarks.landmarks};
     },
     chartAround:vicinity,
@@ -446,19 +454,32 @@ export function streamRegions(ctx,base,registry,factories){
       // Keep the moving chart until a whole HUD square fits, even at the
       // rotated end of a transcontinental route. Reserve more room at cruise.
       const {x,z}=sample(p.x,p.z),e=active.view.elements;
-      const reach=Math.min(
-        Math.min(x-bounds.minX,bounds.maxX-x)/(Math.abs(e[0])+Math.abs(e[8])),
-        Math.min(z-bounds.minZ,bounds.maxZ-z)/(Math.abs(e[2])+Math.abs(e[10])));
       const halfSpan=T.MathUtils.clamp(3700+(p.y||0),3700,9000);
-      const gap=reach-halfSpan;
+      const clearance=box=>Math.min(
+        Math.min(x-box.minX,box.maxX-x)/(Math.abs(e[0])+Math.abs(e[8])),
+        Math.min(z-box.minZ,box.maxZ-z)/(Math.abs(e[2])+Math.abs(e[10])))-halfSpan;
+      const gap=clearance(bounds);
       active.onSheet=gap>(active.onSheet?0:650);
       if(!active.onSheet){
-        if(active.cityChart&&gap>-16000&&!active.chartWarmed&&typeof document!=='undefined'){
-          loadBayMap(active.cityChart.image);active.chartWarmed=true;
+        if(active.cityChart){
+          if(gap>-16000&&!active.chartWarmed&&typeof document!=='undefined'){
+            loadBayMap(active.cityChart.image);active.chartWarmed=true;
+          }
+          // Istanbul is an inset of the national sheet. The country's
+          // bake is rounded down by less than one pixel (600 metres).
+          const outer=clearance(active.local.region.local)-600;
+          active.onCountry=outer>(active.onCountry?0:650);
+          if(active.onCountry){
+            if(outer<3000&&ctx.playable&&typeof document!=='undefined')moving(p).image();
+            return active.chart;
+          }
         }
         return moving(p);
       }
-      if(gap<3000 && ctx.playable && typeof document!=='undefined')moving(p).image();
+      if(gap<3000 && ctx.playable && typeof document!=='undefined'){
+        if(active.cityChart)loadBayMap(active.chart.image);
+        else moving(p).image();
+      }
       return active.cityChart||active.chart;
     },
     update(dt,camera){

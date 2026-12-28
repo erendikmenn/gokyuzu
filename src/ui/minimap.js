@@ -238,11 +238,16 @@ export function createMinimap() {
     }
     // The whole-country chart is too coarse at 5–12 km. Reuse the streamed
     // terrain's colour tiles and keep a small, single-request canvas cache.
-    if (world?.terrain?.nodes && activeMap().cities) {
+    const country = drawnChart?.country ? drawnChart : null;
+    if (country || (world?.terrain?.nodes && activeMap().cities)) {
       if (!detail) detail = createDetailTiles({ compact: true, changed: () => { version++; } });
-      detail.setWorld(world);
+      detail.setWorld(country || world);
       const half = span / 2;
-      detail.draw(ctx, px-half, pz-half, px+half, pz+half, X, Y, sc, 1/sc, span < 9000 ? 7 : 6);
+      // The loaded chart can lag a survey handoff. Project into its own
+      // coordinates just like its bake, never the next flight's route grid.
+      const cx = country ? frame.gridX(px,pz) : px, cz = country ? frame.gridZ(px,pz) : pz;
+      const projX = x => M/2 + (x-cx)*sc, projY = z => M/2 + (z-cz)*sc;
+      detail.draw(ctx, cx-half, cz-half, cx+half, cz+half, projX, projY, sc, 1/sc, span < 9000 ? 7 : 6);
     }
     // 2 km grid
     const grid = span > 14000 ? 5000 : 2000;
