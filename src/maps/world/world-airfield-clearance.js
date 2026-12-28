@@ -46,6 +46,62 @@ export function protectedAreas(x,z,frames,gate) {
   return { service, tunnel, onRunway: ring => zones.some(zone=>zone.overlaps(ring)) };
 }
 
+// The city culls by centre, which can leave half a hangar on the wing.
+// Inspect the existing worker buffers before gameCity settles them. Keep
+// only conflicting keys, never the city geometry or the placement arrays.
+export function cityConflicts(field,grid,{houses,anchors,pos,faces}) {
+  const {unit,key,a,b,k,d}=grid, tx=grid.x-field.x, tz=grid.z-field.z;
+  const zone=field.clearance.service, det=a*d-k*b;
+  let left=Infinity, right=-Infinity, north=Infinity, south=-Infinity;
+  for (const p of zone.outline(0)) {
+    const x=p.x-tx, z=p.y-tz;
+    const u=(x*d-z*k)/det, v=(z*a-x*b)/det;
+    left=Math.min(left,u); right=Math.max(right,u);
+    north=Math.min(north,v); south=Math.max(south,v);
+  }
+  // Include the buffered tile margin and long buildings across a seam.
+  const limit=unit*4096;
+  if (left>limit || right<-limit || north>limit || south<-limit) return;
+  const result=[], ring=[new Vector2(),new Vector2(),new Vector2(),new Vector2()];
+  const set=(i,u,v)=>ring[i].set(tx+a*u+k*v,tz+b*u+d*v);
+  for (let i=0;i<houses?.length;i+=8) {
+    const u=houses[i+1],v=houses[i+2],w=houses[i+4]/2,h=houses[i+5]/2;
+    if (u+w+h<left || u-w-h>right || v+w+h<north || v-w-h>south) continue;
+    const yaw=houses[i+3]*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+    set(0,u-w*c+h*s,v-w*s-h*c);
+    set(1,u+w*c+h*s,v+w*s-h*c);
+    set(2,u+w*c-h*s,v+w*s+h*c);
+    set(3,u-w*c-h*s,v-w*s+h*c);
+    if (zone.overlaps(ring)) result.push(key(u,v));
+  }
+  // Indexed shapes include courtyards and concave outlines. A bounding
+  // box alone would remove the clear sides of a U-shaped terminal.
+  ring.length=3;
+  let cursor=0;
+  for (let i=0;i<anchors?.length;i+=3) {
+    const end=anchors[i+2];
+    let hit=false;
+    for (;cursor<faces.length && faces[cursor]<end;cursor+=3) {
+      if (hit) continue;
+      const p=3*faces[cursor],q=3*faces[cursor+1],r=3*faces[cursor+2];
+      if (Math.min(pos[p],pos[q],pos[r])>right || Math.max(pos[p],pos[q],pos[r])<left ||
+          Math.min(pos[p+2],pos[q+2],pos[r+2])>south || Math.max(pos[p+2],pos[q+2],pos[r+2])<north) continue;
+      set(0,pos[p],pos[p+2]); set(1,pos[q],pos[q+2]); set(2,pos[r],pos[r+2]);
+      hit=zone.overlaps(ring);
+    }
+    if (hit) {
+      // OSM also contains elevated floors, walkways and roof additions.
+      // Inspect their lowest wall before reserving an aircraft-height gap.
+      const start=i ? anchors[i-1] : 0;
+      for (let j=3*start+1;j<3*end;j+=3) if (pos[j]<20) {
+        result.push(key(anchors[i],anchors[i+1]));
+        break;
+      }
+    }
+  }
+  return result.length ? result : null;
+}
+
 export function inside(x, z, polygon) {
   let hit = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {

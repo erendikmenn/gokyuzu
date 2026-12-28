@@ -31,7 +31,7 @@ for (const [origin,id] of pairs) {
     const job={...t,size:768,night:true}, raw=gunzipSync(t.bytes);
     const plan=airportGeometry(raw,job);
     const blocks=cityGeometry(raw,job);
-    site.install(t,plan);
+    site.install(t,plan,blocks);
     const entry=city.install(t,blocks);
     if (!blocks || !plan?.anchors) continue;
     // Exercise the deferred batches at close range. At install time the

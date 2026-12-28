@@ -9,7 +9,7 @@ import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
 import { ownStrips } from './world-airfield-ownership.js';
-import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
+import { cityConflicts, clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms } from './world-airfield-runway.js';
@@ -64,7 +64,7 @@ function cityKeys(utm,tx,ty) {
   const lon = (tx+.5)*360/16384-180, [x,n] = utm.fwd(lon,lat);
   const [a,b,k,d] = surfaceFrame(utm,lon,lat);
   const unit = 40030228.88*Math.cos(lat*Math.PI/180)/16384/4096;
-  return {unit, key:(u,v)=>anchorKey(x+a*u+k*v,-n+b*u+d*v)};
+  return {unit,x,z:-n,a,b,k,d,key:(u,v)=>anchorKey(x+a*u+k*v,-n+b*u+d*v)};
 }
 
 function residentOwners(plan,utm) {
@@ -640,8 +640,6 @@ function airportStream(object, utm, field, strip, night, bridge) {
     fallback.visible = surveyed === 0;
   }
   function install(t, plan) {
-    if (stopped || !Number.isInteger(t?.slot) || t.slot < 0 || t.slot >= 25) return;
-    if (plan && (plan.tile?.[0] !== t.x || plan.tile?.[1] !== t.y)) return;
     // null is the worker's explicit negative result. undefined can also
     // mean the tile was requested without airport extraction.
     delivered[t.slot]=plan===undefined ? null : t.x+'-'+t.y;
@@ -824,19 +822,38 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   }
   const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
   if (gate && (!stream || !bridge)) standLighting(strips[0],nightK);
+  const masks=new Map(), blocked=new Set();
+  let disposed=false;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
     get surveyReady() { return !stream || stream.surveyReady; },
     get cab() { return bridge?.cab || null; },
     apronMeshes() {return stream?.apronMeshes() || [];},
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
-    install(t, data) { stream?.install(t, data); },
+    install(t,data,city) {
+      if (disposed || !Number.isInteger(t?.slot) || t.slot<0 || t.slot>=25 ||
+          (data && (data.tile?.[0]!==t.x || data.tile?.[1]!==t.y))) return;
+      stream?.install(t,data);
+      if (!utm?.fwd || (!city && !masks.size)) return;
+      // Optional third argument from uploads.onCity, before city.install.
+      // Reuse only the slot's centre keys after settling the building mesh.
+      const removed=masks.delete(t.slot);
+      const keys=city && cityConflicts(site,cityKeys(utm,t.x,t.y),city);
+      if (keys) masks.set(t.slot,keys);
+      if (keys || removed) {
+        blocked.clear();
+        for (const list of masks.values()) for (const key of list) blocked.add(key);
+      }
+    },
     excludes(u, v) {
+      if (disposed) return false;
+      if (blocked.size && blocked.has(anchorKey(u,v))) return true;
       if (stream?.excludes(u,v)) return true;
       return inStrip(u, v, 55) || !!(mapped && (clearance.service.contains(u-x,v-z) ||
         mapped.contains(u - x, v - z)));
     },
     update(position) {
+      if (disposed) return;
       showGate?.(position);
       const d = Math.hypot(x - position.x, z - position.z) - radius;
       stream?.update(d);
@@ -850,6 +867,15 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.
-    dispose() { release(); bridge?.dispose(); stream?.dispose(); strips.length = markings.length = 0; },
+    dispose() {
+      if (disposed) return;
+      disposed=true;
+      release();
+      bridge?.dispose();
+      stream?.dispose();
+      masks.clear();
+      blocked.clear();
+      strips.length = markings.length = 0;
+    },
   };
 }
