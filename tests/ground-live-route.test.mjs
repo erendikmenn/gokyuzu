@@ -57,6 +57,28 @@ for(const granted of [false,true]){
 }
 console.log('PASS only a current, approved line can guide manual taxi after takeover');
 
+{
+  const g=atExit(models[0]),t=g.ops.active;
+  const stop=t.stop;
+  g.permit('vacate','autoIn');
+  g.until('taxiIn',()=>t.driver.travelled>20);
+  g.press('manual');
+  assert.ok(t.manualGuide);
+  // Steer deliberately away from the cleared route. Keep the reservation
+  // and controls, but do not suggest that an offset shortcut is cleared.
+  g.lever.yaw=.85;
+  g.lever.throttle=.26;
+  g.until('taxi',()=>!t.manualGuide);
+  assert.ok(!t.driver && !t.atc && t.stop===stop && !g.f.assist.on);
+  assert.ok(g.f.groundSpeed>0 && g.lever.throttle===.26);
+  g.lever.yaw=g.lever.throttle=0;
+  g.lever.brake=1;
+  g.until('taxi',()=>g.f.groundSpeed<.15 && g.button('planIn'));
+  assert.match(g.document.body.textContent,/yeniden izin/);
+  g.dispose();
+  console.log('PASS manual deviation clears the approved line without seizing controls');
+}
+
 // The A350 nose swings outside the centreline in a bend. Keep the
 // actual wheel paths and the nominal line protected at the same time.
 for(const kind of ['main','nose']){
