@@ -7,6 +7,7 @@ import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } fr
 import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
+import { taxiJoins } from './taxi-joins.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -465,8 +466,10 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     apron.guide(line);
   }
   const lanes = [];
+  const routes=plan.taxi.map(project);
+  const join=!resident && plan.taxiRefs && taxiJoins(routes,pads);
   for (const [i,p] of plan.taxi.entries()) {
-    const path = project(p);
+    const path = routes[i];
     if (path.length<2 || (!resident && path.some(v => v.length() > field.radius - 20))) continue;
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     if (plan.omitTaxi?.includes(i)) continue;
@@ -486,7 +489,8 @@ function mappedSurfaces(plan, utm, field, night, prior) {
         // Clipping can leave a ~1e-14 tile-unit residue instead of zero.
         const boundary=v=>Math.min(Math.abs(v),Math.abs(v-4096))<1e-8;
         const alongX=boundary(v), alongY=boundary(u);
-        if (alongX===alongY) return;
+        if (!alongX && !alongY) return join(path[index],offset,width,!index);
+        if (alongX && alongY) return;
         const [x,n]=projectTile(utm,tx+(u+(alongX ? 1:0))/4096,ty+(v+(alongY ? 1:0))/4096);
         const edge=new THREE.Vector2(x-field.x-path[index].x,-n-field.z-path[index].y).normalize();
         const dot=edge.dot(offset)/width;
