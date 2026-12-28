@@ -1,3 +1,5 @@
+import { isPavedSurface } from '../maps/world-airports/runways.js';
+
 // Taxi on recorded centre lines only. Directions on either side of a junction
 // have different costs: the aeroplane cannot follow a shortest path by pivoting.
 const D=Math.PI/180;
@@ -125,8 +127,7 @@ function trace(exit,last,end,station) {
 export function planTaxi(paths,exit,ends,spec,requested) {
   const choices=[];
   if(!exit || !paths?.length || !ends?.length)return null;
-  const paved=/^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i;
-  const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && paved.test(r.surface));
+  const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
   if(!targets.length)return null;
   const queue=network(paths,exit);
   const margin=spec.span/2+4;

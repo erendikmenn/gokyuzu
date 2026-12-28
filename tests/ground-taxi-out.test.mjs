@@ -186,6 +186,9 @@ function run(make,region,id,spec,mode='full') {
   assert.equal(assigned.ident,trip.departure.ident);
   assert.ok(!planTaxi([],trip.guide.p,[trip.departure],spec));
   assert.ok(!planTaxi(gate.regionalTaxi(),trip.guide.p,[{...trip.departure,width:15}],spec));
+  const taxiOn=surface=>planTaxi(gate.regionalTaxi(),trip.guide.p,[{...trip.departure,surface}],spec);
+  assert.ok(taxiOn('PEM'));
+  assert.ok(!taxiOn('GRASS'));
   permit('route','autoTaxi');
   const taxiStart=time;
   until('taxiOut',()=>trip.driver.travelled>55);
