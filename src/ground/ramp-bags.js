@@ -34,6 +34,16 @@ export function baggage(root) {
     const i=Number(item.soft);
     parts[i].setColorAt(used[i]++,tint.setHex(item.color));
   }
+  // Each manifest ID retains its two instance slots. Most are stationary
+  // while the moving end of the queue travels from the rack to the hold.
+  const last=cases.map(()=>({position:new T.Vector3()}));
+  const changes=parts.map(()=>({start:Infinity,end:0}));
+  function write(i,index){
+    parts[i].setMatrixAt(index,pose.matrix);
+    const range=changes[i];
+    range.start=Math.min(range.start,index*16);
+    range.end=(index+1)*16;
+  }
   const detail=new T.Group(), lod=new T.LOD();
   detail.add(parts[2]);
   lod.addLevel(detail,0);
@@ -49,23 +59,36 @@ export function baggage(root) {
     halfWidth(id) { return .178*cases[id].w; },
     place(id,p,yaw,pitch=0,roll=0) {
       const {soft,w,h,d}=cases[id];
+      const i=Number(soft), solid=parts[i].count++, fittings=parts[2].count++;
+      const prev=last[id];
+      if(prev.yaw===yaw && prev.pitch===pitch && prev.roll===roll && prev.position.equals(p))return;
+      prev.yaw=yaw;prev.pitch=pitch;prev.roll=roll;prev.position.copy(p);
       pose.position.copy(p);
       pose.rotation.set(pitch,yaw,roll,'YXZ');
       pose.scale.set(w,h,d);
       pose.updateMatrix();
-      const solid=parts[soft?1:0];
-      solid.setMatrixAt(solid.count++,pose.matrix);
-      parts[2].setMatrixAt(parts[2].count++,pose.matrix);
+      write(i,solid);
+      write(2,fittings);
     },
     begin() { for(const m of parts)m.count=0; },
     finish() {
-      for(const m of parts) {
+      for(let i=0;i<parts.length;i++){
+        const m=parts[i], range=changes[i];
         m.visible=!!m.count;
         if(!m.visible)continue;
         m.boundingSphere=null;
-        m.instanceMatrix.clearUpdateRanges();
-        m.instanceMatrix.addUpdateRange(0,m.count*16);
-        m.instanceMatrix.needsUpdate=true;
+        if(!range.end)continue;
+        // A culled batch (in particular the fittings LOD) may still have
+        // a pending upload. Keep it even when the visible queue shrinks.
+        const attr=m.instanceMatrix, pending=attr.updateRanges[0];
+        if(pending){
+          range.start=Math.min(range.start,pending.start);
+          range.end=Math.max(range.end,pending.start+pending.count);
+          attr.clearUpdateRanges();
+        }
+        attr.addUpdateRange(range.start,range.end-range.start);
+        attr.needsUpdate=true;
+        range.start=Infinity;range.end=0;
       }
     },
     dispose() {

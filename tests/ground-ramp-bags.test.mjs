@@ -97,6 +97,48 @@ for(const id of ['a350','a320neo','b737']) {
   assert.equal(draw('loading',.5,0,1),1);
   assert.equal(draw('loading',1,1,1),0);
 }
+// Replay only the submitted BufferAttribute ranges on a CPU mirror. A
+// culled batch can skip several frames, including a shrinking prefix.
+// Every rendered matrix must still match its current full-buffer value.
+{
+  const nose={x:0,y:0,z:0,h:0}, roads=serviceRoads(nose,'a350');
+  const vehicles=roads.approach(nose).train(1).map(p=>({...p,y:0}));
+  const run=baggageRun('a350',60), steps=60*run.duration;
+  const mirror=batches.map(m=>new Float32Array(m.instanceMatrix.array.length));
+  for(const m of batches)m.instanceMatrix.clearUpdateRanges();
+  let changed=0,full=0;
+  function update(phase,bags,transfer){
+    gear.begin();
+    gear.train(vehicles,nose,roads.layout.hold,1,{phase,bags,count:60,transfer});
+    gear.finish();
+  }
+  function flush(frame){
+    for(const [index,m] of batches.entries()){
+      if(!m.visible || (index===2 && frame>steps*.31 && frame<steps*.47))continue;
+      const a=m.instanceMatrix, copy=mirror[index], length=m.count*16;
+      assert.ok(a.updateRanges.length<=1);
+      for(const {start,count} of a.updateRanges){
+        assert.ok(start>=0 && count>0 && start+count<=a.array.length);
+        copy.set(a.array.subarray(start,start+count),start);
+        changed+=count;
+      }
+      a.clearUpdateRanges();
+      full+=length;
+      for(let i=0;i<length;i++)if(copy[i]!==a.array[i])assert.fail('stale '+m.name+' matrix '+i);
+    }
+  }
+  update('empty',0);
+  flush(0);
+  const versions=batches.map(m=>m.instanceMatrix.version);
+  update('load',0);
+  assert.deepEqual(batches.map(m=>m.instanceMatrix.version),versions,'stationary racks require no upload');
+  for(const loading of [true,false])for(let n=0;n<=steps;n++){
+    update(loading?'loading':'unloading',run.seek(loading,n/steps),run);
+    flush(n);
+  }
+  assert.ok(changed<full*.3,'limit updates to the moving end of the stream');
+  console.log('PASS baggage matrix update ranges',changed*4,'of',full*4,'bytes, including fittings LOD re-entry');
+}
 // Cross the convex crest in both directions. The case starts on the
 // inboard rollers, stays outside the rear liner, and clears the final shaft.
 {
