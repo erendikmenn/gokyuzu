@@ -89,7 +89,8 @@ try {
   const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
   const panel=page.getByRole('article');
   const problems=[];
-  const sizes=[[1920,1080],[1440,900],[1366,768],[1180,720],[1024,600],[950,540],[844,390],[667,375],[568,320],[390,844],[320,568]];
+  const sizes=[[1920,1080],[1440,900],[1366,768],[1180,720],[1024,600],[950,540],[844,390],[667,375],[568,320],[531,340],[390,844],[320,568]];
+  const apronSizes=[...sizes,[540,320],[480,360],[479,537],[390,390],[320,480]];
 
   // Use the real stand allocator and result handlers at the end of rollout.
   await page.evaluate(async()=>{
@@ -134,13 +135,17 @@ try {
   await shortcut('Pisti terk izni iste');
   await button('Pisti terk izni iste').click();
   await advance(50);
+  await page.setViewportSize({width:390,height:390});
+  const map=page.locator('.gkh-map'),systems=page.locator('.gkh-sys');
+  assert.ok(await map.isHidden() && await systems.isHidden());
   await page.keyboard.press('F8');
   await panel.waitFor({state:'hidden'});
+  assert.ok(await map.isVisible() && await systems.isVisible());
   await page.keyboard.press('F8');
   await panel.waitFor({state:'visible'});
   assert.match(await panel.innerText(),/vacate runway 28R/);
   await shortcut('İzni tekrar et');
-  for(const [width,height] of sizes){
+  for(const [width,height] of apronSizes){
     await page.setViewportSize({width,height});
     for(const mode of ['full','compact']){
       await page.evaluate(mode=>window.groundPanel.hud.setMode(mode),mode);
@@ -161,15 +166,21 @@ try {
   }
   await button('İzni tekrar et').click();
   await advance(20);
+  const inReach=async(op,width,height)=>assert.ok(await panel.evaluate((card,op)=>{
+    card.scrollTop=0;
+    const button=card.querySelector('[data-op="'+op+'"]'),b=button.getBoundingClientRect();
+    const r=card.getBoundingClientRect();
+    return b.height>0 && b.top>=r.top && b.bottom<=r.bottom && document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===button;
+  },op),op+' must be in view without scrolling at '+width+'×'+height);
+  for(const [width,height] of apronSizes){
+    await page.setViewportSize({width,height});
+    await inReach('autoIn',width,height);
+  }
   await button('Pisti terk et').click();
   await advance(25);
-  for(const [width,height] of sizes){
+  for(const [width,height] of apronSizes){
     await page.setViewportSize({width,height});
-    assert.ok(await panel.evaluate(card=>{
-      const stop=card.querySelector('[data-op="stop"]').getBoundingClientRect();
-      const r=card.getBoundingClientRect();
-      return stop.height>0 && stop.top>=r.top && stop.bottom<=r.bottom;
-    }),'Dur must be in view without scrolling at '+width+'×'+height);
+    await inReach('stop',width,height);
   }
   const motion=()=>page.evaluate(()=>{
     const {ops,view}=window.groundPanel;
@@ -283,7 +294,7 @@ try {
     window.groundPanel.speed=mountCruise({...state,hud,view:f,input:{state:{}}},{active:true});
     window.groundPanel.time=0;
   });
-  for(const [width,height] of [...sizes,[531,340]]){
+  for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     problems.push(...await page.evaluate(()=>{
       const {plane:f,hud,world,onboarding,radio,speed:cruise}=window.groundPanel;
@@ -565,7 +576,7 @@ try {
   assert.match(await phone.getByRole('article').innerText(),/Çekici ayrılıyor[\s\S]*Park freni çekili/);
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
-  console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
+  console.log('PASS silent HUD,',sizes.length,'window sizes,',apronSizes.length,'apron sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
   console.log('PASS touch,',touchSizes.length,'sizes × 2 modes × 2 views × 10 steps, 44 px targets, takeover and tug release');
 } finally {
   await browser.close();
