@@ -93,6 +93,33 @@ if (!only || only === 'a350' || only === 'ground') {
   panel.reset(false);
   tick(120); hud.update(f, { world, view: 'cockpit' });
   check('handover restores the regular airspeed strip', /HIZ KT/.test(document.querySelector('.gkh-strip').textContent));
+
+  // The approach can arm, capture and disengage between two otherwise
+  // identical samples. Neither a route nor APP alone means autoland.
+  f.onGround = false;
+  f.nav = { valid: true, index: 0, count: 2, dist: 7408, brg: 282, rw: { ident: '28R' } };
+  const readMode = (mode, view = 'exterior', lnav = true) => {
+    Object.assign(f.autopilot, { on: !!mode, mode, lnav, athr: !!mode, speed: 70, altitude: 762 });
+    tick(120); hud.update(f, { world, view });
+    const line = document.querySelector(view === 'cockpit' ? '.gkh-strip' : '.gkh-fma');
+    return line.classList.contains('on') || view === 'cockpit' ? line.textContent : '';
+  };
+  for (const view of ['exterior', 'cockpit']) {
+    const route = readMode('NAV CLB', view);
+    const armed = readMode('LOC ALT APP', view);
+    const land = ['LOC G/S', 'LAND', 'FLARE'].map(m => readMode(m, view));
+    const rollout = readMode('ROLLOUT', view);
+    const hdg = readMode('HDG ALT', view, false);
+    const manual = readMode('', view, false);
+    check(view + ' names the pilot responsible for the route', /Otopilot rotayı izliyor/.test(route) &&
+      /Otopilot yönü tutuyor/.test(hdg) && !/Otopilot|Otomatik iniş/.test(manual), route + ' / ' + hdg + ' / ' + manual);
+    check(view + ' separates armed approach from captured autoland', /süzülüşü bekliyor/.test(armed) &&
+      !/Otomatik iniş/.test(armed) && land.every(s => s.includes('Otomatik iniş etkin')), armed + ' / ' + land.join(' / '));
+    check(view + ' ends the approach target on the runway', /Otopilot yönü tutuyor/.test(rollout) &&
+      !/SPD|NM|Otomatik iniş/.test(rollout), rollout);
+  }
+  f.nav = null;
+  check('cockpit also names autoland without a route', /Otomatik iniş etkin/.test(readMode('LOC G/S', 'cockpit', false)));
 }
 
 for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {

@@ -205,6 +205,7 @@ html.gk-touch .gka-row .gka-btn,html.gk-touch .gka-x { flex-shrink:0; }
   html.gk-touch .gka-row .gka-btn { padding-inline:10px;font-size:12px }
 }
 html.gk-touch .gka-txt { min-width: 0; }
+html.gk-touch .gka-t1 { white-space: normal; letter-spacing: .04em; }
 html.gk-touch .gka-t2, html.gk-touch .gka-t3 { overflow: hidden; text-overflow: ellipsis; }
 .gka-app { display: none; align-items: center; gap: calc(10px * var(--as)); padding: calc(6px * var(--as)) calc(12px * var(--as)); border-radius: calc(14px * var(--as)); }
 .gka-app.on { display: flex; }
@@ -899,7 +900,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         if (lastDot !== 0) { lastDot = 0; gsDot.style.transform = 'translateY(0px)'; }
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }
       } else {
-        setText(t1, `İNİŞ · ${rwLabel(ap.name)}`, c1);
+        setText(t1, `DESTEKLİ İNİŞ · ${rwLabel(ap.name)}`, c1);
         const side = ap.dir < 0 ? 'Sola dön' : ap.dir > 0 ? 'Sağa dön' : glide && ap.stage !== 'final' ? 'Düz devam et' : 'Hizadasın';
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;

@@ -53,6 +53,10 @@ function flight(spawn, over = {}) {
   assert.equal(read().button, false, 'still climbing along the departure');
   route.activeWaypoint = {}; f.verticalSpeed = 0;
   assert.equal(read().button, true);
+  f.assist.app = { stage: 'final', name: 'LTFJ 06', dist: 2000, vert: 0 };
+  assert.equal(read().button, false);
+  assert.match(page.document.body.querySelector('.gka-t1').textContent, /^DESTEKLİ İNİŞ · .*06$/);
+  f.assist.app = null;
   // Manual flight has a separate idle timer. It must not recommend power
   // with the parking brake set during service, even after a long wait.
   [...page.document.body.querySelectorAll('.gkt-skip')].at(-1).click();

@@ -494,7 +494,7 @@ export function createHUD(container) {
   // What the canvases show, as numbers: a canvas drawn after the last change is not redrawn (paused, a mission card, a
   // frozen crash, parked with the engines steady: nothing is drawn at all). Written into a fixed array (no garbage).
   const SIG_N = 40, sigA = new Float64Array(SIG_N), sigB = new Float64Array(SIG_N);
-  let sigCur = sigA, sigPrev = sigB, sigDirty = true;
+  let sigCur = sigA, sigPrev = sigB, sigDirty = true, sigMode;
   let flarePill = null;
   let helpExtra = null;    // extra F1 help sections: [{ title, rows: [[keys, label], …] }] (display aircraft: src/app/display-tips.js)   // fighters: { text, state } (src/app/flares.js via hud.setFlares), null: none
   function signature(f) {
@@ -521,7 +521,8 @@ export function createHUD(container) {
     const cam = compact() ? null : shared.camera, cq = cam && cam.quaternion;   // (camera: the full HUD's pitch ladder)
     q[i++] = cq ? cq.x : 0; q[i++] = cq ? cq.y : 0; q[i++] = cq ? cq.z : 0; q[i++] = cq ? cq.w : 0; q[i++] = cam ? num(cam.fov) : 0;
     q[i++] = (shared.lookingBack ? 1 : 0) + 2 * minimap.version;
-    let same = !sigDirty;
+    let same = !sigDirty && sigMode === ap?.mode;
+    sigMode = ap?.mode;
     if (same) for (let k = 0; k < i; k++) if (q[k] !== sigPrev[k]) { same = false; break; }
     sigCur = sigPrev; sigPrev = q; sigDirty = false;
     return !same;
@@ -1392,14 +1393,22 @@ export function createHUD(container) {
   function safeVal(fn) { try { return fn(); } catch { return null; } }
 
   // ---------- FMA ----------
+  // APP is armed. Only glide-slope capture starts the automatic landing.
+  function pilotTask(ap) {
+    if (category !== 'airliner' || !ap?.on || groundOps) return '';
+    if (ap.mode === 'ROLLOUT') return 'Otopilot yönü tutuyor';
+    if (/G\/S|LAND|FLARE/.test(ap.mode)) return 'Otomatik iniş etkin';
+    if (/APP/.test(ap.mode)) return 'Otopilot süzülüşü bekliyor';
+    return ap.lnav ? 'Otopilot rotayı izliyor' : 'Otopilot yönü tutuyor';
+  }
   /** Navigation hook: active route leg, e.g. "LNAV → 2/4 · 3,2 NM · 287° · 250 kt" ('' without an active leg). */
   function navLine(f) {
     const n = f.nav;
     const leg = hudRouteLeg(n, groundOps, headingOffset);
-    if (!leg) return '';
+    if (!leg || f.autopilot?.mode === 'ROLLOUT') return '';
     const ap = f.autopilot, lnav = ap && ap.on && ap.lnav;
     // on a route approach the localizer flies the final: "ILS 28R → …"
-    const ils = lnav && n.rw && /^(LOC|LAND|FLARE|ROLLOUT)/.test(String(ap.mode || ''));
+    const ils = lnav && n.rw && /^(LOC|LAND|FLARE)/.test(String(ap.mode || ''));
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
@@ -1426,7 +1435,7 @@ export function createHUD(container) {
       parts.push(['ap', 'AFCS']);
     } else {
       const spd = Number.isFinite(ap.speed) && ap.speed > 0 ? Math.round(ap.speed * KT) : null;
-      if (spd != null) parts.push(['v', ap.athr === false ? 'MAN THR' : `A/THR SPD ${spd}`]);   // MAN THR: route A/THR taken over (fighter)
+      if (spd != null && ap.mode !== 'ROLLOUT') parts.push(['v', ap.athr === false ? 'MAN THR' : `A/THR SPD ${spd}`]);   // MAN THR: route A/THR taken over (fighter)
       const modes = String(ap.mode || '').split(/\s+/).filter(Boolean);
       const lat = modes.find((m) => /^(HDG|LOC|NAV|ROLLOUT|FLARE|LAND)$/.test(m)) || 'HDG';
       const vert = modes.find((m) => /^(ALT|CLB|DES|G\/S|VS|FLARE|LAND)$/.test(m) && m !== lat);
@@ -1434,7 +1443,7 @@ export function createHUD(container) {
       if (vert === 'G/S') parts.push(['v', vert]);   // (down the path to the runway, not to the selected altitude)
       else if (Number.isFinite(ap.altitude) && !/LAND|FLARE|ROLLOUT/.test(lat)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
       if (modes.includes('APP')) parts.push(['v', 'APP']);
-      parts.push(['ap', category === 'airliner' ? 'AP1' : 'AP']);
+      parts.push(['ap', pilotTask(ap) || (category === 'airliner' ? 'AP1' : 'AP')]);
     }
     if (nav) parts.push(['nav', nav]);
     const key = parts.map((p) => p[1]).join('|');
@@ -1463,9 +1472,11 @@ export function createHUD(container) {
   function updateStrip(f, kt, ft) {
     const nc = stripCells.get('nav');
     if (nc) {                                            // navigation hook
-      const leg = hudRouteLeg(f.nav, groundOps, headingOffset, true);
-      setCls(nc.c, 'gkh-hide', !leg);
-      if (leg) setText(nc.b, leg);
+      const task = pilotTask(f.autopilot);
+      const leg = f.autopilot?.mode === 'ROLLOUT' ? '' : hudRouteLeg(f.nav, groundOps, headingOffset, true);
+      setCls(nc.c, 'gkh-hide', !leg && !task);
+      setText(nc.i, task || 'ROTA');
+      setText(nc.b, leg || (task && f.autopilot.mode));
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
     const taxi = groundOps ? groundDisplay?.(f, 'speed') : null;
