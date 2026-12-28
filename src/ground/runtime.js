@@ -125,7 +125,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(!field.gate)setBay(null,null);
       // Assisted flight interprets >12% throttle as takeoff power. Returning
       // a taxiing jet to the pilot must never launch it across the apron.
-      if (restoreAssist && !trip.manual && state.settings?.assist !== false) f.setAssist(true);
+      const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
+      if (restoreAssist && !trip.manual && !rolling && state.settings?.assist !== false) f.setAssist(true);
       if (trip.reason) tell(trip.reason);
       field = allocator = trip = null;
     }
@@ -200,6 +201,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return lane && {lane,driver:taxiDriver(f,lane,world)};
     };
     const planTow = p => {
+      if(apt.gate?.mapped===false)return;
       const paths=lines();
       const options=towOptions(p,f.spec,paths,target);
       const first=options.find(usable);

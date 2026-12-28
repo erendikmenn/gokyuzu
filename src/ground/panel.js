@@ -265,7 +265,7 @@ export function createGroundPanel(hud, act, world) {
         if (g.distance >= 60) {
           const diff=((g.bearing-g.p.h+540)%360)-180;
           const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
-          note='Turuncu hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+          note='Otomatik taksi yolu yok. Hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Kaplamada kal. Q / E ile dön, B ile frenle.';
           if(f.reverserCmd)note='N ile ters itkiyi kapat. B ile yavaşla.';
           else if(t.canPlanIn?.()) {
             if(f.throttle>=.05 || f.groundSpeed>5.5)note='Otomatik taksi için Z ile gazı kes, B ile 10 kt altına yavaşla.';

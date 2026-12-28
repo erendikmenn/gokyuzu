@@ -70,7 +70,9 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
     const d = dz * cos - dx * sin;
     if (d > -9 && d < back + aft + 2 && Math.abs(dx * cos + dz * sin) < half + 2) return false;
   }
-  const paved = pavement(apt, atStand(stop, -(back + aft) / 2), (back + aft) / 2 + 8);
+  // A gate diagram has a rectangular pad even if the mounted regional
+  // pavement ends earlier. Trust the actual wheel surface when available.
+  const paved = apt.gate?.paved ?? pavement(apt, atStand(stop, -(back + aft) / 2), (back + aft) / 2 + 8);
   for (const c of spec.contacts) {
     if (c.kind !== 'nose' && c.kind !== 'main') continue;
     for (let d = 0; d <= Math.ceil(back); d += 1) {
