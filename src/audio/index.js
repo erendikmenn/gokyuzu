@@ -1683,6 +1683,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     },
     /** The way in for sounds made elsewhere (the weather's): the mix before mute, pause, limiter and the user's volume, which hold for them too. */
     get input() { return G ? G.mix : null; },
+    radioEvent(role, detail) { traceAdd('cut' in detail ? 'atc-' : 'atc', role, detail); },
     /** For players made elsewhere: one sound of assets/audio, decoded (loop points in `__loop`), or null; it may be asked for before the first tap. */
     buffer: getBuffer,
     forget(rel) { bufCache.delete(rel); },              // (one of them is not needed again soon)

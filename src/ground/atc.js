@@ -102,6 +102,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   function announce(landing,info){
     reset();
     flight=handoff(state,landing,info);
+    if(flight)for(const row of flight.rows)radio.warm?.(row.role);
     if(landing && flight)return {strip:flight.strip,resets:flight.resets};
   }
   // Only after an observed landing without a taxi network. This is a
@@ -136,7 +137,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     // Caption timing never depends on the availability of a voice.
     if(flight.index<0) {
       if(flight.time<(flight.landing?2.6:1.6))return;
-    } else if((radio.busy() && flight.time<10) || flight.time<3.4)return;
+    } else if((radio.busy() && flight.time<20) || flight.time<3.4)return;
     const row=flight.rows[++flight.index];
     if(!row)return reset();
     flight.time=0;
@@ -174,6 +175,8 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     stand=t.stop?.ref;turn=t.lane?.turn;leg=segment;
     goal=segment?.goal;short=segment?.short?.ident;via=crossings;clearOf=segment?.clearOf?.ident;
     atc=t.atc=exchange(t,state);
+    radio.warm?.('Pilot');
+    radio.warm?.(atc.role);
   }
   function send(stage,role,line){
     atc.stage=stage;
@@ -234,7 +237,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     elapsed+=dt;
     // Give captions minimum reading time even with no local English voice.
     // A stuck platform utterance cannot block a phase indefinitely.
-    if(radio.busy() && elapsed<voiceLimit)return;
+    if(radio.busy() && elapsed<Math.max(voiceLimit,radio.grace?.()||0))return;
     if(elapsed<(atc.stage==='calling'?1.9:1.3))return;
     radio.stop();
     if(atc.stage==='calling')send('receiving',atc.role,atc.instruction);
