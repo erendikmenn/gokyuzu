@@ -92,6 +92,7 @@ node tests/ground-world-flight.mjs LTFM KSFO
 node tests/ground-world-flight.mjs KSFO LTFM --wasm
 node tests/ground-world-flight.mjs LTFJ LTFM
 node tests/ground-world-flight.mjs SBGR KJFK --wasm
+node tests/ground-world-flight.mjs SBGR LTFM --arrival=17L
 node tests/ground-panel-browser.mjs
 ```
 
@@ -102,6 +103,11 @@ ve geri itmeye kadar ilerler. LTFJ ve SBGR'de kalkış doğrudan pistten başlar
 varışta elle devri doğruladıktan sonra test biter. Bu iki meydandaki ayrı park
 ve geri itme denemeleri `ground-fallback.test.mjs` dosyasındadır. Meydan yükseklikleri
 düz kabul edilir. Yol boyunca arazi veya kent çizilmez.
+
+Uçuş testi varış pistini bölgesel paketteki iniş izniyle karşılaştırır. SBGR–LTFM
+planı 09'u seçerse test durur. İstanbul paketinde 09/27 yalnız kalkışa açıktır.
+`--arrival=17L` ile yapılan ayrı denemede pilot, varışa 410 km kala haritadaki
+yaklaşma komutuyla 17L'yi seçer. Bu seçenek yalnızca test uçuşuna uygulanır.
 
 `ground-panel-browser.mjs` sunucusuz, çevrimdışı, sesi ve GPU'su kapalı tek bir
 Playwright tarayıcısında HUD düğmelerini ve krokiyi denetler. Tam sahne için ayrı
