@@ -88,8 +88,9 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     // The pilot can wait for pushback clearance with the pin locked.
     // Preserve the last pose by value: guidance may reuse its point.
     const locked = t?.phase === 'push' && t.tug === 1 && t.guide?.p;
-    const sameTug = locked ? coupled && coupled.x===locked.x && coupled.z===locked.z &&
-      coupled.h===locked.h && coupled.angle===t.towAngle : !t?.tug && !tug;
+    const sameTug = locked ? coupled && Math.abs(coupled.x-locked.x)<.0005 &&
+      Math.abs(coupled.z-locked.z)<.0005 && Math.abs(coupled.h-locked.h)<.002 &&
+      coupled.angle===t.towAngle : !t?.tug && !tug;
     if (stable && !folding && !loading && sameTug && signalling === signal &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     signalling = signal;

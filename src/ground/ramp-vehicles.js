@@ -36,7 +36,10 @@ function rig(body, name, near) {
   let lift = 0;
   function animate(ds, turn, floor) {
     if (ds || turn || front.y) {
-      front.y = ds ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1]) * turn / ds), -.55, .55) : 0;
+      // Below half a millimetre a change in the parked pose is not a
+      // steering arc. Dividing by that residual can snap to full lock.
+      front.y = Math.abs(ds)>.0005
+        ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1]) * turn / ds), -.55, .55) : 0;
       front.x = rear.x = (rear.x - ds / r) % (2 * Math.PI);
       near.roll(front.x, front.y);
       for (const { i, d, hub } of tyres) {

@@ -81,6 +81,22 @@ async function exercise(source, id) {
   assert.equal(near.children[1].count,4);
   assert.ok(near.children[0].geometry.attributes.position.array.every(Number.isFinite));
   validate();
+  // The approach ends at a fixed pose. Updating it from the live nose can
+  // introduce sub-millimetre changes as the brakes settle on a slope.
+  const tyres=near.children[1], wheel=new THREE.Matrix4();
+  function steering(phase,k,d,yaw){
+    ramp.update({phase,guide:{p:station(stop,d,0,yaw)},tug:k,towAngle:0});
+    tyres.getMatrixAt(0,wheel);
+    return Math.atan2(-wheel.elements[2],wheel.elements[0]);
+  }
+  steering('hook',.77,0,0);
+  steering('hook',.97,0,0);
+  steering('hook',.99,0,0);
+  assert.ok(Math.abs(steering('push',1,.00001,.0001))<.001,'pin seats with wheels straight');
+  const version=hoses.instanceMatrix.version;
+  assert.ok(Math.abs(steering('push',1,.00002,.0002))<.001);
+  assert.equal(hoses.instanceMatrix.version,version,'no matrix upload for contact noise');
+  assert.ok(Math.abs(steering('towing',1,-.03,.08))>.05,'front wheels follow a real turn');
   active=false;
   ramp.update(t,null,.1);
   assert.ok(scene.getObjectByName('stairs_truck'));
