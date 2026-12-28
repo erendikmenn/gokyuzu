@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { createAtlas } from '../src/maps/world/world-atlas.js';
 import { createSurveyImagery, photoPlan } from '../src/maps/world/survey-imagery.js';
 
 const p={lon:179.99998,lat:5.88,altitudeM:1400};
@@ -86,3 +87,28 @@ for(let i=0;i<20;i++){headless.update(center(0),.17);await new Promise(resolve=>
 assert.equal(headless.water(center(2)),null);
 headless.dispose();
 console.log('PASS exact coast masks, 1 px islands, slot reuse, dry parent override and missing canvas');
+
+// Advertised local survey unavailable. A successful atlas crop must
+// behave like its real neighbours even while the native key is known.
+globalThis.irtifaHasAsset=id=>id.startsWith('s2/1/');
+globalThis.irtifaSurface=async id=>id==='s2/1/184/39.webp'?new Uint8Array([1]):null;
+globalThis.createImageBitmap=async bytes=>{
+  const size=bytes.size===2?1202:512;
+  return {width:size,height:size,close(){}};
+};
+globalThis.OffscreenCanvas=class {
+  getContext(){return {canvas:this,drawImage(){}};}
+  transferToImageBitmap(){return {width:512,height:512,close(){}};}
+};
+globalThis.irtifaAtlas=createAtlas('https://local.invalid/',async()=>new Uint8Array([2,3]));
+const view={}, border=createSurveyImagery(renderer,view,{id:'high'});
+const belgium={lon:3.79,lat:50.9,altitudeM:8488};
+for(let i=0;i<48;i++){border.update(belgium,.17);await new Promise(resolve=>setImmediate(resolve));}
+assert.equal(border.stats.colourSource,'bmng');
+const adjacent=view.uPhotoPage.value;
+assert.equal(adjacent[183%3+3*(39%3)].w,1);
+assert.equal(adjacent[184%3+3*(39%3)].w,2);
+border.dispose();
+delete globalThis.irtifaAtlas;
+delete globalThis.OffscreenCanvas;
+console.log('PASS actual atlas fallback and neighbouring survey remain distinguishable');

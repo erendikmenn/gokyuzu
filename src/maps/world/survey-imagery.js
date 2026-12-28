@@ -98,13 +98,19 @@ export function createSurveyImagery(renderer, u, quality) {
   u.uLandscape = {value:1};
   const has = globalThis.irtifaHasAsset;
   const survey = tile => has?.(geoKey(tile.key));
+  // The catalogue can advertise a survey page whose payload failed.
+  // Track the delivered image so the fallback keeps its true colour and mask.
+  const surveyed = new WeakSet();
   const source = async (tile,signal) => {
     if (tile.wide) return globalThis.irtifaAtlas({n:1,x:tile.x*5+2,y:tile.y*5+2,wholePage:true},signal);
     const native=survey(tile);
     const bytes=await globalThis.irtifaSurface?.(native?geoKey(tile.key):tileKey(tile.key),signal);
     if(!bytes)return tile.n===1 ? globalThis.irtifaAtlas?.(tile,signal) ?? null : null;
     const image=await createImageBitmap(new Blob([bytes],{type:'image/webp'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-    if(image.width===side && image.height===side)return image;
+    if(image.width===side && image.height===side){
+      if(native)surveyed.add(image);
+      return image;
+    }
     image.close();
     throw new Error('Unexpected survey image size');
   };
@@ -113,7 +119,7 @@ export function createSurveyImagery(renderer, u, quality) {
     tex.colorSpace=T.SRGBColorSpace;
     try {renderer.copyTextureToTexture(tex,maps,null,offsets.set(0,0,tile.slot));}
     finally {tex.dispose();}
-    const kind=survey(tile)?2:isBlueMarble(image)?1:0;
+    const kind=surveyed.has(image)?2:isBlueMarble(image)?1:0;
     const previous=masks[tile.slot];
     const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous):null;
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
