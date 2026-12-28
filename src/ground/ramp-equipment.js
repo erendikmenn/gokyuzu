@@ -506,7 +506,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
 
   // When returning to a partially unloaded aircraft the apron already has
   // cases. Only animate the remainder. The manifest still owns all weights.
-  let onArrival=0;
+  let onArrival=0, yard=0;
   function train(vehicles, nose, hold, k, t) {
     const [tractor, first, second] = vehicles;
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
@@ -514,8 +514,11 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     }
     // Keep the manifest in ID order, even while the two trailers turn
     // independently. A resumed unload starts after the last parked case.
-    const total = k>0 ? Math.min(t?.count || 0,bags.capacity) : 0;
-    const parked = Math.max(0,total-(t?.bags ?? total));
+    const total = k>0 ? Math.min(t?.count || 0,bags.capacity) : yard;
+    const parked = k>0 ? Math.max(0,total-(t?.bags ?? total)) : yard;
+    // An aborted service returns loaded trailers to the marshalling bay.
+    // Keep those cases on the vehicles between reservations at this stand.
+    if(k>0)yard=t?.aborting ? parked : 0;
     const loading = t?.phase==='loading', unloading = t?.phase==='unloading';
     if(t?.phase==='unload')onArrival=parked;
     let run=t?.transfer;
