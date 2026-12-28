@@ -6,6 +6,16 @@ import fs from 'node:fs';
 import { createUtm } from '../../../src/maps/utm.js';
 
 const load = path => JSON.parse(fs.readFileSync(path, 'utf8'));
+// DHMİ PRKG. Require a single stop near the published INS reference
+// with a paved lead-in. Stand numbers can repeat across aprons.
+const preferred = {
+  // LTBH 06/26, apron 2. Stand 3 needs a turn and push-back to C (AD 2.20).
+  LTBH: ['1', 40 + 8 / 60 + 18.61 / 3600, 26 + 25 / 60 + 25.87 / 3600, 7],
+  // LTBR 06/26. 11–14 are C206 positions. Stand 5 is marked A321.
+  LTBR: ['5', 40 + 15 / 60 + 21.07 / 3600, 29 + 32 / 60 + 38.20 / 3600, 6],
+  // LTCM 03/26. The interior B737-800 mark keeps the entry on the apron.
+  LTCM: ['3', 42 + 1 / 60 + 8.80 / 3600, 35 + 4 / 60 + 42.78 / 3600, 3],
+};
 const result = new Map();
 for (const map of ['ist', 'sf', 'tr']) {
   const dir = (process.argv[2] || 'assets') + '/' + map + '/airports/';
@@ -21,6 +31,15 @@ for (const map of ['ist', 'sf', 'tr']) {
     const score = s => (s.cls === 'wide' ? 4 : s.cls === 'narrow' ? 2 : 0) + (s.jb ? 1 : 0);
     let stand = stands.filter(s => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,3})?$/.test(s.ref) &&
       ['wide', 'narrow', 'remote', 'small'].includes(s.cls)).sort((a, b) => score(b) - score(a))[0];
+    if (map === 'tr' && preferred[icao]) {
+      const [ref, lat, lon, tolerance] = preferred[icao];
+      const [e, n] = converter.fwd(lon, lat);
+      const x = e - originUTM[0] - origin[0], z = originUTM[1] - n - origin[1];
+      const matches = stands.filter(s => s.ref === ref && !s.jb && s.cls === 'narrow' &&
+        Math.hypot(s.x - x, s.z - z) < tolerance);
+      if (matches.length !== 1) throw Error('Check ' + icao + ' stand ' + ref + ' against the PRKG chart');
+      stand = matches[0];
+    }
     // DHMİ AD 2 LTBU PRKG-1 (AIRAC 12/26), apron 1. The regional
     // extract has no refs. Require a unique wide lead-in at the INS mark.
     if (!stand && map === 'tr' && icao === 'LTBU') {

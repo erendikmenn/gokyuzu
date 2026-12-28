@@ -20,6 +20,17 @@ assert.deepEqual(gatePositions.LTBU?.slice(0, 2), ['6A', false]);
 // leave via B. The generic stand facing towards the terminal is off-axis.
 const siirt = { lat: 37 + 58 / 60 + 42.48 / 3600, lon: 41 + 50 / 60 + 30.05 / 3600 };
 
+// Check the published apron as well as the number. Çanakkale has two 1s.
+for (const [icao, ref, lat, lon, tolerance] of [
+  ['LTBH', '1', 40.1385028, 26.4238528, 7],
+  ['LTBR', '5', 40.2558528, 29.5439444, 6],
+  ['LTCM', '3', 42.0191111, 35.07855, 3],
+]) {
+  const [number, bridge, x, y] = gatePositions[icao];
+  assert.deepEqual([number, bridge], [ref, false], icao);
+  assert.ok(distanceM({ lat, lon }, { lat: y, lon: x }) < tolerance, icao);
+}
+
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const grid = regionalGrid(read('data/tr/region.json'));
 const utm = { fwd(lon, lat) {
@@ -27,7 +38,7 @@ const utm = { fwd(lon, lat) {
   return [x, -z];
 } };
 const fields = read('data/tr/runways.json').airports;
-for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD']) {
+for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM']) {
   const field = fields.find(f => f.icao === icao);
   const gate = worldGate(field, utm);
   assert.ok(gate?.mapped, icao);
