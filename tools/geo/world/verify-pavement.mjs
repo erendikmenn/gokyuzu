@@ -84,7 +84,7 @@ for (const id of Object.keys(aip.airfields)) {
     Math.hypot(layout.origin[0] + s.x - x, layout.origin[1] + s.z - z) < .02);
   assert.equal(hits.length, 1, id);
   assert.equal(!!hits[0].jb, bridge, id);
-  if (!['LTBJ', 'LTBU'].includes(icao)) assert.equal(hits[0].ref, ref, id);
+  if (!['LTBJ', 'LTBU'].includes(icao)) assert.equal(hits[0].ref, icao === 'LTAC' ? '16' : ref, id);
   marks++;
   const gate = worldGate({ icao, elevation: elevationM, center: project(field), runways }, chart);
   if (!gate?.mapped) {

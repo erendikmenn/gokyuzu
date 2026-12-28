@@ -10,6 +10,12 @@ const load = path => JSON.parse(fs.readFileSync(path, 'utf8'));
 // DHMİ PRKG. Require a single stop near the published INS reference
 // with a paved lead-in. Stand numbers can repeat across aprons.
 const preferred = {
+  // LTAC PRKG-2 13/26, apron 1. The local bridge still says 16.
+  // PRKG-1 now places 16 on a separate apron 1.6 km away.
+  LTAC: ['116', 40 + 6 / 60 + 59.78 / 3600, 32 + 59 / 60 + 37.21 / 3600, 4,
+    { ref: '16', cls: 'wide', bridge: true }],
+  // LTAL 03/26. Two regional marks carry 2. Only one is on the INS point.
+  LTAL: ['2', 41 + 19 / 60 + .44 / 3600, 33 + 47 / 60 + 58.34 / 3600, .1],
   // LTBH 06/26, apron 2. Stand 3 needs a turn and push-back to C (AD 2.20).
   LTBH: ['1', 40 + 8 / 60 + 18.61 / 3600, 26 + 25 / 60 + 25.87 / 3600, 7],
   // LTBR 06/26. 11–14 are C206 positions. Stand 5 is marked A321.
@@ -35,13 +41,13 @@ for (const map of ['ist', 'sf', 'tr']) {
     let stand = stands.filter(s => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,3})?$/.test(s.ref) &&
       ['wide', 'narrow', 'remote', 'small'].includes(s.cls)).sort((a, b) => score(b) - score(a))[0];
     if (map === 'tr' && preferred[icao]) {
-      const [ref, lat, lon, tolerance] = preferred[icao];
+      const [ref, lat, lon, tolerance, mark = { ref, cls: 'narrow', bridge: false }] = preferred[icao];
       const [e, n] = converter.fwd(lon, lat);
       const x = e - originUTM[0] - origin[0], z = originUTM[1] - n - origin[1];
-      const matches = stands.filter(s => s.ref === ref && !s.jb && s.cls === 'narrow' &&
+      const matches = stands.filter(s => s.ref === mark.ref && !!s.jb === mark.bridge && s.cls === mark.cls &&
         Math.hypot(s.x - x, s.z - z) < tolerance);
       if (matches.length !== 1) throw Error('Check ' + icao + ' stand ' + ref + ' against the PRKG chart');
-      stand = matches[0];
+      stand = { ...matches[0], ref };
     }
     // DHMİ AD 2 LTBU PRKG-1 (AIRAC 12/26), apron 1. The regional
     // extract has no refs. Require a unique wide lead-in at the INS mark.

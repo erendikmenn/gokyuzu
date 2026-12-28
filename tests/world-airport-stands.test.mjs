@@ -21,8 +21,15 @@ assert.deepEqual(gatePositions.LTBU?.slice(0, 2), ['6A', false]);
 // leave via B. The generic stand facing towards the terminal is off-axis.
 const siirt = { lat: 37 + 58 / 60 + 42.48 / 3600, lon: 41 + 50 / 60 + 30.05 / 3600 };
 
+// LTAC PRKG-2. The old regional "16" is 116 on apron 1. Today's 16
+// appears on PRKG-1, over 1.6 km from that bridge.
+assert.deepEqual(gatePositions.LTAC.slice(0, 2), ['116', true]);
+assert.ok(distanceM({ lat: 40.1166056, lon: 32.9936694 },
+  { lat: gatePositions.LTAC[3], lon: gatePositions.LTAC[2] }) < 4);
+
 // Check the published apron as well as the number. Çanakkale has two 1s.
 for (const [icao, ref, lat, lon, tolerance] of [
+  ['LTAL', '2', 41.3167889, 33.7995389, .02],
   ['LTBH', '1', 40.1385028, 26.4238528, 7],
   ['LTBR', '5', 40.2558528, 29.5439444, 6],
   ['LTCM', '3', 42.0191111, 35.07855, 3],
@@ -40,7 +47,7 @@ const utm = { fwd(lon, lat) {
   return [x, -z];
 } };
 const fields = read('data/tr/runways.json').airports;
-for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM', 'LTCU']) {
+for (const icao of ['LTAC', 'LTAL', 'LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM', 'LTCU']) {
   const field = fields.find(f => f.icao === icao);
   const gate = worldGate(field, utm);
   assert.ok(gate?.mapped, icao);
@@ -74,6 +81,9 @@ for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTF
   if (icao === 'LTBJ') {
     assert.ok(s.jb && s.cls === 'wide');
     assert.ok(jetbridges.some(j => j.sp?.[0] === s.x && j.sp[1] === s.z && !j.fixed && !j.occ));
+  } else if (icao === 'LTAC') {
+    assert.ok(s.jb && s.cls === 'wide' && s.ref === '16');
+    assert.equal(gate.label, 'Kapı 116');
   } else if (icao === 'LTBU') assert.ok(!s.jb && s.cls === 'wide');
   else assert.equal(s.ref, gate.id, icao);
 }
