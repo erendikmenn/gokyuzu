@@ -212,7 +212,22 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     skyline.update(point,agl,scale,dt,group.visible,covered,visible);
     if(visible.length)materials.load();
     visible.sort((a,b)=>a.distant-b.distant||a.distance-b.distance);
-    const deadline=performance.now()+1.45;
+    const start=performance.now(),deadline=start+1.45;
+    // Relief can arrive after a whole downtown mesh. Give already visible
+    // blocks close to the camera part of the existing budget even while
+    // distant tiles are growing. Only revisit the prefix placed so far.
+    function refresh(e,limit,batch) {
+      const count=Math.min(e.ready,e.target);
+      while(e.refresh<count&&performance.now()<limit) {
+        const end=Math.min(e.refresh+batch,count);
+        settle(e,e.refresh,end);e.refresh=end;
+      }
+      if(e.refresh>=count) {e.refresh=0;e.next=clock+(e.near ? .48 : 1.65);}
+    }
+    for(const e of visible) {
+      if(e.distant||e.distance>1800||performance.now()>=start+.48)break;
+      if(e.ready&&clock>=e.next)refresh(e,start+.48,32);
+    }
     for(const e of visible) {
       while(e.ready<e.target&&performance.now()<deadline) {
         const end=Math.min(e.ready+96,e.target);
@@ -222,11 +237,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     }
     for(const e of visible) {
       if(clock<e.next||performance.now()>=deadline)continue;
-      while(e.refresh<e.target&&performance.now()<deadline) {
-        const end=Math.min(e.refresh+96,e.target);
-        settle(e,e.refresh,end);e.refresh=end;
-      }
-      if(e.refresh>=e.target) {e.refresh=0;e.next=clock+(e.near ? .48 : 1.65);}
+      refresh(e,deadline,96);
     }
     let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0;
     for(const e of visible) {
