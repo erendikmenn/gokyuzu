@@ -52,10 +52,11 @@ export function groundPage() {
   return dom;
 }
 
-export async function land(g,ident,{pedal=.65,onFrame}={}) {
+export async function land(g,ident,{pedal=.65,onFrame,expectGate=true}={}) {
   const {createLandingCard}=await import('../src/ui/landing.js');
   const {world,f,ends,state,lever,ops,step,document}=g;
-  const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
+  const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id),
+    hud:{showMessage:m=>g.messages.push(m)}});
   landing.attach(f,{id:f.spec.id,spec:f.spec});
   const r=ends.find(e=>e.ident===ident);
   let touchdown;
@@ -78,7 +79,9 @@ export async function land(g,ident,{pedal=.65,onFrame}={}) {
   const before={...f.position},resets=f.resets;
   b.click();
   lever.brake=0;
-  assert.ok(ops.active && !landing.ending && ops.active.stop.ref===g.gate.id);
+  assert.ok(!landing.ending);
+  if(expectGate)assert.ok(ops.active && ops.active.stop.ref===g.gate.id);
+  else assert.ok(!ops.active && !state.owner);
   assert.ok(distance(before,f.position)<.01 && f.resets===resets);
   return touchdown;
 }

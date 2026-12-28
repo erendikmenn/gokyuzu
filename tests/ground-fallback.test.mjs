@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { distance, groundGame, models } from './ground-game.mjs';
+import { distance, groundGame, land, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 
 for (const id of ['LTFJ','ZZGR']) {
@@ -70,6 +70,25 @@ for(const id of ['LTFJ','ZZGR']){
   assert.ok(!g.request() && !g.ops.active && !g.state.owner);
   g.dispose();
   console.log('PASS reject missing native pavement behind Park 14');
+}
+
+// The landing result can stay on screen while a tile is replaced. Recheck
+// the stand on click. A failed reservation must dismiss the result without
+// losing the pilot's controls or the ability to try F8 again.
+{
+  const g=groundGame('LTFJ'),paved=g.gate.paved;
+  await land(g,'06R',{expectGate:false,onFrame(){
+    if(g.state.landing.ending)g.gate.paved=()=>false;
+  }});
+  assert.match(g.messages.at(-1),/Park yeri ayrılamadı.*Taksi kontrolü sende.*F8/);
+  const before={...g.f.position},resets=g.f.resets;
+  g.gate.paved=paved;
+  g.window.dispatchEvent(new g.Ev('keydown',{code:'F8'}));
+  assert.ok(g.ops.active?.stop.ref==='14' && g.ops.active.phase==='taxi' && !g.button('planIn'));
+  assert.ok(distance(before,g.f.position)<.01 && g.f.resets===resets);
+  g.press('cancel');
+  g.dispose();
+  console.log('PASS landing card slot lost after rollout, Turkish handoff and F8 retry at Park 14');
 }
 
 // Fly the last, visibly aligned 40 m under pilot power. This is a separate
