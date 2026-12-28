@@ -5,6 +5,7 @@ import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { runwayLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
+import { taxiSigns } from './world-airfield-signs.js';
 import { protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
@@ -331,7 +332,7 @@ function mappedSurfaces(plan, utm, field, night) {
     apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
     taxiPaths.push(link);
   }
-  const anchors = Array.from(plan.covered || []);
+  const anchors = Array.from(plan.covered || []), walls=[];
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
     if (!resident && poly[0].some(p => p.length() > field.radius)) continue;
@@ -339,16 +340,25 @@ function mappedSurfaces(plan, utm, field, night) {
     // obstruct the stand and cannot safely be installed.
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
     if (field.clearance.blocks(poly[0])) continue;
+    walls.push(poly);
     halls.polygon(poly, h);
   }
+  let signs;
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night);
     root.add(pavement);
     standApron(pavement,field,taxiPaths,resident,night);
     if (lanes.length) {
-      const space = taxiSpace(lanes,pads,field);
+      const space = taxiSpace(lanes,pads.concat(walls),field);
       pavement.add(taxiMarkings(lanes,space,night));
+      // At most one atlas in the streaming grid. Its owning slot follows
+      // the assigned gate, not whichever tile reached the client first.
+      const g = field.gate;
+      if (resident || inside(g.x-x,g.z-z,project([0,0,4096,0,4096,4096,0,4096]))) {
+        signs = taxiSigns(lanes,space,field,night);
+        if (signs) pavement.add(signs);
+      }
     }
   }
   if (halls.count()) root.add(halls.mesh('terminals', 6, night));
@@ -358,7 +368,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, reach, taxiPaths, anchors,
+    root, centerline, signs, reach, taxiPaths, anchors,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -449,11 +459,15 @@ function stationFallback(strip, gate, inStrip, night, runways) {
 
 function removeTile(detail) {
   detail.root.removeFromParent();
+  const textures = new Set();
   detail.root.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     o.geometry?.dispose();
+    if (o.material?.map) textures.add(o.material.map);
+    if (o.material?.emissiveMap) textures.add(o.material.emissiveMap);
     o.material?.dispose();
   });
+  for (const texture of textures) texture.dispose();
 }
 
 // Resident geometry follows the same modulo slots as the cover and city
@@ -560,6 +574,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
         if (detail.centerline) detail.centerline.visible = d < 4500;
+        if (detail.signs) detail.signs.visible = d < 3500;
       }
     },
     dispose() { stopped = true; paths = null; for (const slot of slots.keys()) clear(slot); },
@@ -621,13 +636,13 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const plan = residentPlan(icao,utm,frames);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance };
+  const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
-  const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const lights = runwayLights(strips[0], frames, { x, z, elevation, radius, icao, gate },
     nightK, mapped?.taxiPaths, compact);
   const bridge = gateBridge(strips[0], gate);
@@ -655,6 +670,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       if (mapped) {
         mapped.root.visible = d < 30000;
         if (mapped.centerline) mapped.centerline.visible = d < 4500;
+        if (mapped.signs) mapped.signs.visible = d < 3500;
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.

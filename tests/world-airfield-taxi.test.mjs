@@ -47,13 +47,17 @@ ray.ray.origin.set(-590,300,246);
 const course=group.children[0].children[1];
 assert.equal(ray.intersectObjects([course,paint,taxi],false)[0].object,course,'the runway covers taxi paint');
 const ref=field.taxiPaths();
+const signs=group.getObjectByName('apt-signs-JUNCTION');
+assert.ok(signs?.material.map,'one atlas in the tile containing the assigned stand');
 assert.equal(ref.length,4);
 assert.deepEqual(ref.map(line=>line.length),[2,2,2,4]);
 field.install(tile,survey);
 assert.equal(field.taxiPaths(),ref);
 let released=0;
-for (const r of [paint.material,paint.geometry]) r.addEventListener('dispose',()=>released++);
+for (const r of [paint.material,paint.geometry,signs.material.map,signs.material,signs.geometry]) {
+  r.addEventListener('dispose',()=>released++);
+}
 field.install(tile,null);
-assert.equal(released,2);
+assert.equal(released,5,'shared map and emissiveMap are released exactly once');
 field.dispose();
 console.log('PASS taxi centre and edge strokes at junctions, runway priority, bend continuity and slot disposal');
