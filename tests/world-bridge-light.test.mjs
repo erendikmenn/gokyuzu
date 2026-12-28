@@ -53,11 +53,33 @@ assert.ok(mesh.material.isMeshStandardMaterial && mesh.material.flatShading);
 const shader={...T.ShaderLib.standard,uniforms:{}};
 mesh.material.onBeforeCompile(shader);
 assert.equal(shader.uniforms.uBridgeNight,u.uNight);
-assert.ok(shader.vertexShader.includes('vColor.a=1.;'));
+assert.ok(shader.fragmentShader.includes('diffuseColor.a=1.;'),'opaque geometry through the portal');
 assert.ok(shader.fragmentShader.includes('onDeck*spill + cable*cableGlow'));
 assert.equal(group.children.length,1);
 route.dispose();
 console.log('PASS one bridge draw, shared sun and night uniform, stationary optical data');
+
+// The alpha tags of both portal vertices keep the existing station
+// and carriageway width. Reprojection cannot turn them into cables.
+const bore={class:'primary',brunnel:'tunnel',layer:-1};
+for(const reverse of [true,false]) {
+  const deck=reverse?[...line].reverse():line;
+  const g=bridgeGeometry(vectors([[road,deck],[bore,[line[1],[2940,2048]]]]),tile);
+  const layer=gameBridges(group,grid,()=>0,{},u,{quality:{id:'high'}});
+  layer.install(tile,g);
+  const attr=group.children[0].geometry.attributes.color;
+  const tags=[];
+  for(let i=3;i<attr.array.length;i+=4)if(attr.array[i]>=5)tags.push(i);
+  assert.equal(tags.length,2);
+  const [a,b]=tags;
+  assert.deepEqual([attr.array[a-3],attr.array[a],attr.array[b-3],attr.array[b]],[44,5,44,6]);
+  const version=attr.version;
+  layer.reproject({x:550,z:-252});
+  assert.equal(attr.version,version);
+  layer.dispose();
+  assert.equal(group.children.length,0);
+}
+console.log('PASS tunnel entrance shade at either end in the unchanged upload layout');
 
 if(available) {
   const t=archiveTile(4824,6160),data=gunzipSync(t.bytes);

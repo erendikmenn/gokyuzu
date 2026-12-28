@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { vectors,road,tile } from './world-bridge-fixtures.mjs';
 import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
-import { CLEARANCE, FOOT, RAMP } from '../src/maps/world/bridge-format.js';
+import { CLEARANCE, FOOT, MOUTH, RAMP, STATION } from '../src/maps/world/bridge-format.js';
 import { joinMouths,drawMouth } from '../src/maps/world/bridge-mouths.js';
 
 const begin=[2020,2060],end=[2070,2060],bore=[2140,2060];
@@ -65,7 +65,14 @@ for(const profile of ['high','medium','low','software'])for(const night of [true
   const g=bridgeGeometry(bytes(),job),plain=bridgeGeometry(vectors([[road,[begin,end]]]),job);
   assert.equal(g.stations.length,plain.stations.length);
   assert.equal(g.spans.length,plain.spans.length);
-  assert.ok(g.position.length>=plain.position.length+(night?30:22)*3);
+  // The two guide lamps replace the final pair of kerb lamps at night.
+  assert.ok(g.position.length>=plain.position.length+22*3);
+  const last=g.stations.length-STATION,start=g.stations[last-1]*2;
+  assert.equal(g.band[start],-MOUTH-5.5*32);
+  assert.equal(g.band[start+2],MOUTH+5.5*32);
+  assert.equal(g.band.filter((v,i)=>!(i%2)&&Math.abs(v)>=MOUTH).length,2);
+  const ramp=Math.hypot(g.stations[last]-g.stations[last-STATION],g.stations[last+1]-g.stations[last+1-STATION]);
+  assert.ok(ramp>7.9&&ramp<=8.01,'bounded gradient before the covered way');
   // The covered approach descends along the surveyed road for 11 m.
   const far=Math.max(...g.position.filter((v,i)=>i%3===0));
   const tip=[];

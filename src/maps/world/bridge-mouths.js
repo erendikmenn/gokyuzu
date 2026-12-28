@@ -66,7 +66,7 @@ export function joinMouths(routes,tunnels,step,half) {
 // The survey supplies the entrance and axis, not the bore height.
 // Recess a dark roadway under a tapered lip. The mouth shares
 // the last measured deck station, including on a fresh DEM revision.
-export function drawMouth(g,p,w,dir,mouth) {
+export function drawMouth(g,p,w,dir,mouth,shaded=true) {
   // Eleven pairs, plus two reflective markers at night.
   const {vertex,quad,triangle}=g;
   const {depth,lift,alignment,turn}=mouth;
@@ -80,7 +80,7 @@ export function drawMouth(g,p,w,dir,mouth) {
     return i;
   };
   const join=(a,b)=>quad(0,a,a+1,b+1,b);
-  const road=pair(w,0,0x444342,0);
+  const road=pair(w,0,shaded?0x242526:0x444342,0);
   const recess=pair(w-.09,floor,0x15171a,inside);
   const bottom=pair(w-.09,-lift-.95,0x121519,depth);
   const back=pair(w-.09,brow-.26,0x191b1b,inside);

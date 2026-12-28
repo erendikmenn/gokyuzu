@@ -9,7 +9,7 @@ const deckVertex = /* glsl */`
 // station is biased so a short approach before station zero is valid.
 vec4 encoded = floor(color * 255. + .5);
 bool cable = encoded.a == 3.;
-float side = (encoded.a == 1. ? -1. : 1.) * encoded.r / 8.;
+float side = (encoded.a == 1. || encoded.a == 5. ? -1. : 1.) * encoded.r / 8.;
 float station = (encoded.g + 256.*encoded.b - 32768.) / 4.;
 vBridge = encoded.a == 0. ? vec4(0.) :
           vec4(side,abs(side),station,cable ? -1. : 1.);
@@ -20,10 +20,14 @@ if (encoded.a == 4.) {
   vec3 albedo = cable ? vec3(.26,.242,.212) : vec3(.058,.056,.054);
   vColor.rgb = albedo * mix(1.,.115,uBridgeNight);
 }
-vColor.a=1.;
+// The geometry is opaque. Interpolate the sunlight and lamp return
+// in its unused opacity channel, then restore opacity in the fragment.
+vColor.a=encoded.a >= 5. ? .24 : 1.;
 `;
 
 const dayPaint = /* glsl */`
+diffuseColor.rgb *= vColor.a;
+diffuseColor.a=1.;
 vec2 spanPx = max(vec2(.03), fwidth(vBridge.xz));
 float width = vBridge.y;
 float across = abs(vBridge.x);
@@ -56,7 +60,7 @@ if (onDeck > 0. && width > 2.6) {
   float dash = 1.-smoothstep(.95,1.35+.5*spanPx.y,abs(mod(vBridge.z,8.)-4.));
   float paint = max(rim, divider*dash*step(6.51,width));
   paintReturn = .78*onDeck*paint*paintOpacity;
-  if (uBridgeNight < .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49),paintReturn);
+  if (uBridgeNight < .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49)*vColor.a,paintReturn);
 }
 `;
 
@@ -90,7 +94,7 @@ if(uBridgeNight > .5) {
     float centre = exp2(-across*across/48.) * arterial;
     float road = mix(.012,.058,arterial) + centre*(.006+.018*exp2(-along*along/34.));
     road += paintReturn * (.093 + .15*halo);
-    vec3 spill = colour * (road+.63*core+.072*halo+.032*pool);
+    vec3 spill = vColor.a * colour * (road+.63*core+.072*halo+.032*pool);
     vec3 cableGlow = vec3(1.,.82,.63) * (.026 + 1.99*core+.034*halo);
     totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
   }
@@ -110,6 +114,6 @@ export function bridgeMaterial(u) {
       .replace('#include <color_fragment>','#include <color_fragment>\n'+dayPaint)
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+nightLights);
   };
-  material.customProgramCacheKey=()=> 'world-bridge-street-v1';
+  material.customProgramCacheKey=()=> 'world-bridge-street-v2';
   return material;
 }

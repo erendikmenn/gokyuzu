@@ -2,7 +2,7 @@
 // is a contiguous run of vertices with a common DEM anchor. Only index ranges
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
-import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, SPAN, STATION, STONE } from './bridge-format.js';
+import { bridgeLimits, CLEARANCE, FOOT, layerLift, MOUTH, RAMP, SPAN, STATION, STONE } from './bridge-format.js';
 import { drawMouth } from './bridge-mouths.js';
 import { suspension } from './bridge-suspension.js';
 import { seinePier } from './bridge-seine.js';
@@ -162,8 +162,9 @@ function sections(r,detail) {
     }
   } else {
     const approach=Math.min(length*.31,46);
-    if(detail && !r.start.seam&&!r.start.joint)stops.push(approach);
-    if(detail && !r.end.seam&&!r.end.joint)stops.push(length-approach);
+    // Reuse the existing approach sections to shade a tunnel lip.
+    if(detail && !r.start.seam&&!r.start.joint)stops.push(r.start.mouth?Math.min(8,approach):approach);
+    if(detail && !r.end.seam&&!r.end.joint)stops.push(length-(r.end.mouth?Math.min(8,approach):approach));
     if(piers)for(const s of piers)stops.push(s);
     if(!piers?.length && (!detail||total>16))stops.push(length/2);
   }
@@ -246,11 +247,19 @@ function deck(r,g,detail) {
   const bed=rail?0x6a6158:road?asphalt:0x99948a;
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
   let prev=-1,bank=-1,nextLight=0;
-  for(const p of sections(r,detail)) {
+  const rows=sections(r,detail);
+  // A sparse span need not have a nearby station. Do not stretch
+  // the shadow across the whole crossing or displace another span.
+  const darkStart=r.start.mouth&&rows[1].s<=9;
+  const darkEnd=r.end.mouth&&r.length-rows.at(-2).s<=9;
+  for(const p of rows) {
     const w=p.half;
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
-    const j=vertex(p,-w,0,bed,0,road?-w:0,p.s);
-    vertex(p,w,0,bed,0,road?w:0,p.s);
+    const mouth=p.s===0&&r.start.mouth||p.s===r.length&&r.end.mouth;
+    const covered=p.s===0&&darkStart||p.s===r.length&&darkEnd;
+    const band=road?w+(covered?MOUTH/32:0):0;
+    const j=vertex(p,-w,0,bed,0,-band,p.s);
+    vertex(p,w,0,bed,0,band,p.s);
     vertex(p,-w,-depth,stone?0x9f9282:steel);vertex(p,w,-depth,stone?0x827665:shade);
     if(prev>=0) {
       quad(0,prev,prev+1,j+1,j);
@@ -297,8 +306,9 @@ function deck(r,g,detail) {
       if(detail===2 && (rail||road&&r.width>6.4)) {
         const track=Math.min(.72,w*.6),stroke=Math.min(.094,w*.18);
         for(const s of rail?[-track,track]:[0]) {
-          const i=vertex(p,s-stroke,.064,rail?concrete:stripe);
-          vertex(p,s+stroke,.064,rail?concrete:stripe);
+          const line=rail?concrete:covered?0x77746f:stripe;
+          const i=vertex(p,s-stroke,.064,line);
+          vertex(p,s+stroke,.064,line);
           if(linked)quad(2,prev+i-j,i,i+1,prev+i-j+1);
         }
       }
@@ -326,8 +336,8 @@ function deck(r,g,detail) {
       const width=r.seine?w+.3:w*.93;
       box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }
-    if(p.s===0&&r.start.mouth)drawMouth(g,p,w,-1,r.start.mouth);
-    if(p.s===r.length&&r.end.mouth)drawMouth(g,p,w,1,r.end.mouth);
+    if(p.s===0&&r.start.mouth)drawMouth(g,p,w,-1,r.start.mouth,darkStart);
+    if(p.s===r.length&&r.end.mouth)drawMouth(g,p,w,1,r.end.mouth,darkEnd);
     if(p.pier) {
       const portal=r.portals?.get(p.s);
       if(portal) {
@@ -345,7 +355,7 @@ function deck(r,g,detail) {
       }
     }
     const lit=metal?!p.tip && p.s>=nextLight:road && (p.pier||r.length<90);
-    if(g.night && detail && lit) {
+    if(g.night && detail && lit && !mouth) {
       nextLight=p.s+10;
       for(const s of [-1,1]) {
         const l=Math.min(metal?.26:.36,w*.3),u=s*(w-l*2/3);
