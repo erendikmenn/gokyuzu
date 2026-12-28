@@ -1,5 +1,17 @@
 import { cells } from './city-styles.js';
-import { makeCityMesh } from './city-mesh.js';
+import { DataUtils,ShapeUtils,Vector2 } from 'three';
+import { extrudeCity } from './city-extrusion.js';
+
+// The flight page already has Three's public ShapeUtils and DataUtils.
+// A far block carries one simplified exterior, without interior rings.
+const algorithms={
+  toHalfFloat:DataUtils.toHalfFloat,
+  cut(flat) {
+    const ring=[];
+    for(let i=0;i<flat.length;i+=2)ring.push(new Vector2(flat[i],flat[i+1]));
+    return ShapeUtils.triangulateShape(ring,[]).flat();
+  }
+};
 
 const limit=64*26700;
 export const pageSpan=lat=>40030228.88*Math.cos(lat*Math.PI/180)/2048;
@@ -95,7 +107,7 @@ export function skylineMesh({x,y,data,count},length=count) {
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area:(x1-x0)*(y1-y0)*(span/1024)**2,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
-  const city=makeCityMesh(plans,null,{lat,x,size:512},span,1024,ranks);
+  const city=extrudeCity(algorithms,plans,null,{lat,x,size:512},span,1024,ranks);
   if(!city)return null;
   city.ranks=ranks.subarray(0,city.ends.length);
   return city;

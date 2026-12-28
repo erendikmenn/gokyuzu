@@ -53,13 +53,3 @@ export function footprints(layer,span,x,y,zones) {
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
   return result;
 }
-
-export function flatten(rings,scale,half) {
-  const flat=[],holes=[];
-  for(const r of rings) {
-    if(r.length<4)continue;
-    if(flat.length)holes.push(flat.length/2);
-    for(let j=0;j<r.length-1;j++)flat.push((r[j].x-half)*scale,(r[j].y-half)*scale);
-  }
-  return {flat,holes};
-}
