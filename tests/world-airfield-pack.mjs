@@ -123,7 +123,7 @@ function stitchRoofs(buildings, estimated) {
 
 export async function extract(id) {
   const field = await directory.get(id), tile = tileOf(field).map(Math.floor);
-  const taxi=[], taxiRefs=[], omitTaxi=[], apron=[], buildings=[], estimated=[], gates=[], centers=[];
+  const taxi=[], taxiRefs=[], omitTaxi=[], apron=[], buildings=[], plain=[], estimated=[], gates=[], centers=[];
   const grid=freeGrid(field), ways=[];
   for (const t of tiles(field)) {
     const bytes=gunzipSync(t.bytes);
@@ -147,8 +147,14 @@ export async function extract(id) {
     apron.push(...plan.apron.map(rings=>rings.map(pack)));
     gates.push(...plan.gates.map(([u,v,ref])=>[x+u,y+v,ref]));
     const unit=40030228.88*Math.cos(t.lat*Math.PI/180)/16384/4096;
-    for (const [h,...rings] of plan.buildings||[]) buildings.push([h,...rings.map(pack)]);
-    if (plan.estimated) estimated.push(...plan.estimated);
+    for (const [i,[h,...rings]] of (plan.buildings||[]).entries()) {
+      const shell=[h,...rings.map(pack)];
+      if (plan.ribbed.includes(i)) plain.push(shell);
+      else {
+        buildings.push(shell);
+        estimated.push(plan.estimated[i]);
+      }
+    }
     for (const coords of [plan.anchors,plan.covered]) {
       for (let i=0; i<coords?.length; i+=2) {
         const u = Math.round(coords[i]/unit*2)/2+2048;
@@ -169,6 +175,10 @@ export async function extract(id) {
   const axes = field.runways.filter(r=>r.geometry==='precise' && r.lengthM>=1800)
     .map(r=>[...threshold(r.a),...threshold(r.b),...physicalEnds(r,grid,ways)]);
   const plan={tile,axes,taxi,taxiRefs,apron,buildings,centers,gates};
+  if (plain.length) {
+    plan.ribbed=plain.map((_,i)=>buildings.length+i);
+    buildings.push(...plain);
+  }
   if (omitTaxi.length) plan.omitTaxi=omitTaxi;
   return plan;
 }

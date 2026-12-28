@@ -87,6 +87,20 @@ const finish=/* glsl */`
     diffuseColor.rgb=mix(metal,vec3(.113,.215,.25),light*pane);
     totalEmissiveRadiance += vec3(.14,.09,.045)*airportNight*light*pane;
     roughSurface=.76-.38*light;
+  } else if (vDetail.z>3.5) {
+    // Plain apron-facing shell. As in airports_facades.py's corrugated
+    // cladding, use 4 m panels, 2 m stiffeners and a high window strip.
+    float y=vMapUv.y*(metres.y+.4)-.4;
+    vec2 d=max(fwidth(vec2(metres.x,y)),vec2(.001));
+    vec2 seam=abs(fract(vec2(metres.x*.25,y*.5)+.5)-.5)*vec2(4.,2.);
+    vec2 line=(1.-smoothstep(vec2(.018),vec2(.048)+d*.42,seam))*(1.-smoothstep(.1,.75,d));
+    float rib=.06*cos(23.56*metres.x)*(1.-smoothstep(.04,.21,d.x));
+    vec3 metal=vec3(.45,.49,.53)*(1.+rib-.31*line.x-.16*line.y);
+    float glass=(1.-smoothstep(.032,.046,abs(vMapUv.y-.86)))*(1.-line.x);
+    glass*=1.-smoothstep(.6,2.5,d.y);
+    diffuseColor.rgb=mix(metal,vec3(.063,.097,.126),glass)*(.67+.33*smoothstep(.1,2.,y));
+    totalEmissiveRadiance+=vec3(.18,.14,.086)*airportNight*glass;
+    roughSurface=.78-.36*glass;
   } else {
     float height=metres.y;
     float y=vMapUv.y*(height+.4)-.4;

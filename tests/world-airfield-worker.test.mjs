@@ -8,7 +8,7 @@ import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { PbfWriter } from 'pbf';
 import { airportGeometry } from '../src/maps/world/airport-geometry.js';
 
-function vectorTile(envelope=false) {
+function vectorTile(envelope=false,frontage) {
   const writer = new PbfWriter();
   function layer(name,features) {
     writer.writeMessage(3,(_,l)=>{
@@ -41,6 +41,21 @@ function vectorTile(envelope=false) {
         });
       }
     });
+  }
+  if (frontage) {
+    const rect=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
+    layer('aeroway',[
+      ...(envelope ? [[{class:'aerodrome'},3,rect(450,180,2000,1800)]] : []),
+      [{class:frontage},3,rect(50,972,845,650)],
+    ]);
+    layer('building',[
+      [{render_height:14},3,rect(540,800,270,170)],
+      [{render_height:15},3,rect(100,800,280,170)], // outside airport
+      [{render_height:11},3,rect(1040,800,350,170)], // not on apron
+      [{render_height:8},3,rect(842,950,18,20)], // small kiosk
+      [{render_height:30,render_min_height:12},3,rect(540,800,270,170)],
+    ]);
+    return writer.finish();
   }
   const hall = [[820,1200],[1510,1200],[1510,1360],[820,1360]];
   layer('aeroway',[
@@ -98,6 +113,13 @@ if (!isMainThread) {
     const input = vectorTile();
     for (const size of [512,768]) {
       const job = {x:8192,y:8192,z:14,lat:-.0109863,airport:true,city:true,id:size,size,night:size===512};
+      const face=airportGeometry(vectorTile(true,'apron'),job);
+      assert.equal(face.buildings?.length,1,'only a full outline facing an airport apron');
+      assert.equal(face.buildings[0][0],14);
+      assert.deepEqual(face.ribbed,[0]);
+      assert.deepEqual(face.gates,[],'a plain hall cannot generate a gate');
+      assert.ok(!airportGeometry(vectorTile(false,'apron'),job).buildings?.length);
+      assert.ok(!airportGeometry(vectorTile(true,'taxiway'),job).buildings?.length);
       const pier = airportGeometry(vectorTile(true), job);
       assert.equal(pier.buildings.length,2,'reconstruct terminal core and entire pier once');
       assert.deepEqual(pier.estimated,[true,true]);

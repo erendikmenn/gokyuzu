@@ -110,13 +110,13 @@ function batch(capacity=0) {
     const i=count*3;
     vertices[i]=p.x; vertices[i+1]=h; vertices[i+2]=p.y;
     layers[i]=u; layers[i+1]=v; layers[i+2]=kind;
-    if (kind===3) {
+    if (uv && kind>=3) {
       uv[count*2]=u/18;
       uv[count*2+1]=h>0 ? 1 : 0;
     }
     return count++;
   }
-  function polygon(rings, height) {
+  function polygon(rings, height, wallKind=3) {
     const [outer, ...holes] = rings;
     if (height>0) {
       if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
@@ -141,12 +141,12 @@ function batch(capacity=0) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         // Height is constant over the wall. The shader can tile the upper
         // floors without repeating apron doors or adding any triangles.
-        const k = vertex(a, -.4, u, height, 3);
+        const k = vertex(a, -.4, u, height, wallKind);
         walls.push(k);
-        vertex(a, height, u, height, 3);
+        vertex(a, height, u, height, wallKind);
         u += a.distanceTo(b);
-        vertex(b, -.4, u, height, 3);
-        vertex(b, height, u, height, 3);
+        vertex(b, -.4, u, height, wallKind);
+        vertex(b, height, u, height, wallKind);
         faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
     }
@@ -437,15 +437,16 @@ function mappedSurfaces(plan, utm, field, night) {
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
     const {service,tunnel,onRunway}=field.clearance;
     if (onRunway(poly[0])) continue;
-    const cut=service.overlaps(poly[0]);
-    const candidate=(cut || (resident && field.gate?.mapped)) && tunnel.overlaps(poly[0]);
-    if (cut && candidate) blockedContact=true;
+    const cut=service.overlaps(poly[0]), ribbed=plan.ribbed?.includes(i);
+    const candidate=(cut || ribbed || (resident && field.gate?.mapped)) && tunnel.overlaps(poly[0]);
+    // A plain service hall can obstruct a bridge but cannot support one.
+    if ((cut || ribbed) && candidate) blockedContact=true;
     const start=halls.count();
     for (const rings of cut ? clearStand(poly,service) : [poly]) {
-      walls.push({rings,ring:rings[0],h,cut});
-      halls.polygon(rings, h);
+      walls.push({rings,ring:rings[0],h,cut,ribbed});
+      halls.polygon(rings,h,ribbed ? 4 : 3);
     }
-    if (candidate && !cut) {
+    if (candidate && !cut && !ribbed) {
       contactRange ??= {start};
       contactRange.count=halls.count()-contactRange.start;
     }

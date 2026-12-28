@@ -108,8 +108,10 @@ function inside(ring,x,y) {
   return hit;
 }
 
-function inPolygon([ring,...holes],x,y) {
-  return inside(ring,x,y) && !holes.some(h=>inside(h,x,y));
+function inPolygon(rings,x,y) {
+  if (!inside(rings[0],x,y)) return false;
+  for (let i=1;i<rings.length;i++) if (inside(rings[i],x,y)) return false;
+  return true;
 }
 
 // Some terminals are a parent outline (hidden in the generic 3D layer)
@@ -121,15 +123,59 @@ function encloses(parent,part) {
   return part.rings[0].every(({x,y})=>inPolygon(parent.rings,x,y) || touchesGate(outer,x,y,1));
 }
 
+const round=n=>Math.round(n*100)/100 || 0;
+
+function hallFrame(rings,scale,extent,height) {
+  if (rings.length!==1 || rings[0].length<5 || rings[0].length>21) return;
+  const points=rings[0];
+  let u=0,v=0,length=0,area=0;
+  for(let i=1;i<points.length;i++) {
+    const p=points[i-1],q=points[i], dx=q.x-p.x,dy=q.y-p.y;
+    area+=p.x*q.y-p.y*q.x;
+    if(dx*dx+dy*dy>length) {u=dx;v=dy;length=u*u+v*v;}
+  }
+  if(length<1)return;
+  length=Math.sqrt(length);u/=length;v/=length;
+  let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
+  for(const {x,y} of points) {
+    const ns=x*u+y*v,ew=y*u-x*v;
+    a=Math.min(a,ns); b=Math.max(b,ns); c=Math.min(c,ew); d=Math.max(d,ew);
+  }
+  const width=(b-a)*scale,depth=(d-c)*scale;
+  // Leave courtyards, irregular blocks and narrow slivers on their real footprint.
+  if(width<4||depth<3||height<3||Math.abs(area)<1.84*(b-a)*(d-c))return;
+  const x=((a+b)*u-(c+d)*v-extent)/2*scale, z=((a+b)*v+(c+d)*u-extent)/2*scale;
+  return [round(x),round(z),round(Math.atan2(v,u)*180/Math.PI),round(width),round(depth)];
+}
+
+// No gate record is required for a plain, rectangular apron building.
+// Keep the actual outline. Require it entirely inside airport land with
+// one long face opening onto the same mapped apron at two depths.
+function facesApron([x,z,yaw,w,d],ring,extent,scale,boundaries,pads) {
+  if (w*d<750 || Math.min(w,d)<16 || Math.max(w,d)>6*Math.min(w,d)) return false;
+  if (!boundaries.some(b=>ring.every(p=>inPolygon(b.rings,p.x*b.extent/extent,p.y*b.extent/extent)))) return false;
+  const a=yaw*Math.PI/180, u=Math.cos(a), v=Math.sin(a);
+  for (const [m,n] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+    if ((m?d:w)<22) continue;
+    for (const pad of pads) {
+      const onPad=(f,s)=>{
+        const dx=m?m*(w/2+s):f*w, dz=n?n*(d/2+s):f*d;
+        const k=pad.extent/(scale*extent);
+        return inPolygon(pad.rings,pad.extent/2+(x+dx*u-dz*v)*k,pad.extent/2+(z+dz*u+dx*v)*k);
+      };
+      if ([-.32,0,.32].every(f=>onPad(f,5) && onPad(f,13))) return true;
+    }
+  }
+  return false;
+}
+
 // In OpenMapTiles a single "building" feature can contain an entire
-// district of equal-height footprints. Keep only real ground-level shells
-// close to a mapped gate. Retain the original bounding-box centre in city
-// metres so gameCity can suppress exactly the shell we take ownership of.
-function gateHalls(layer, gates, boundaries, lat, compact) {
+// district of equal-height footprints. Evaluate the shells individually.
+function airportHalls(layer, gates, boundaries, pads, lat, compact) {
   const candidates = new Map(), extent = layer.extent;
   const scale = 40030228.88 * Math.cos(lat*Math.PI/180) / 16384 / extent;
   const k = extent/4096, near = 42/scale, core = 150/scale;
-  let remaining = compact ? 16000 : 36000;
+  let remaining = gates.length ? (compact ? 16000 : 36000) : (compact ? 6000 : 12000);
   for (let i = 0; i < layer.length && remaining > 0; i++) {
     const f = layer.feature(i), props = f.properties;
     if (f.type !== 3 || +props.render_min_height > 0) continue;
@@ -153,28 +199,34 @@ function gateHalls(layer, gates, boundaries, lat, compact) {
       // A satellite terminal can have a central check-in hall set well
       // back from the gate ring (e.g. CDG T1). Require airport land, a
       // large outline and several gates before extending the search.
-      if (hidden || !gates.some(([x,y])=>beside(x*k,y*k,near))) {
-        if (area<8000 || gates.length<3 || !boundaries.some(({rings,extent:lim})=>
-          inPolygon(rings,cx*lim/extent,cy*lim/extent))) continue;
+      let terminal=!hidden && gates.some(([x,y])=>beside(x*k,y*k,near));
+      if (!terminal && area>=8000 && gates.length>=3 && boundaries.some(({rings,extent:lim})=>
+          inPolygon(rings,cx*lim/extent,cy*lim/extent))) {
         let count=0;
         for (const [x,y] of gates) if (beside(x*k,y*k,hidden ? near : core) && ++count===3) break;
-        if (count<3) continue;
+        terminal=count>=3;
       }
+      if (!terminal && (hidden || !pads.length || !boundaries.length || area<750 ||
+          w<=0 || n<=0 || e>=extent || s>=extent)) continue;
       // The provider's one-storey default is common on long concourses.
       // Follow the footprint estimate used by tools/geo/world/airfield-plans.py.
       const measured = +(props.render_height || props.height) || 0;
       const h = measured > 0 && measured !== 5 ? Math.min(measured,105) : area > 18000 ? 20 : area > 2000 ? 13 : 7;
-      const key = [w,n,e,s,twice].join(',');
-      if ((candidates.get(key)?.measured ?? -1) >= measured) continue;
+      const row = !hidden && hallFrame(rings,scale,extent,measured || h);
+      if (!terminal && (!row || h<4 || h>30 || !facesApron(row,ring,extent,scale,boundaries,pads))) continue;
+      const key = [w,n,e,s,twice].join(','), previous=candidates.get(key);
+      if (previous && previous.measured >= measured) continue;
       const clipped = rings.map(r=>clipRing(r,extent));
       if (clipped[0].length < 6) continue;
       const shell = clipped.filter(r=>r.length>=6).map(r=>Float32Array.from(r,v=>v/k));
-      candidates.set(key,{h,measured,area,rings,shell,w,e,n,s,cx:(cx-extent/2)*scale,cz:(cy-extent/2)*scale});
+      candidates.set(key,{h,measured,terminal,area,rings,shell,w,e,n,s,cx:(cx-extent/2)*scale,cz:(cy-extent/2)*scale});
     }
   }
-  const buildings = [], anchors = [], selected = [], covered = [], estimated = [];
+  const buildings = [], anchors = [], selected = [], covered = [], estimated = [], ribbed = [];
   let budget = compact ? 650 : 1500;
-  for (const b of [...candidates.values()].sort((a,b)=>b.area-a.area)) {
+  const ordered=[...candidates.values()].sort((a,b)=>b.terminal-a.terminal || b.area-a.area);
+  for (const b of ordered) {
+    if (!b.terminal && ribbed.length>=(compact?8:16)) break;
     if (selected.some(p=>p.h>=b.h && encloses(p,b))) {
       covered.push(b.cx,b.cz);
       continue;
@@ -183,11 +235,12 @@ function gateHalls(layer, gates, boundaries, lat, compact) {
     if (n > budget) continue;
     budget -= n;
     selected.push(b);
+    if (!b.terminal) ribbed.push(buildings.length);
     buildings.push([b.h,...b.shell]);
     estimated.push(b.measured<=0 || b.measured===5);
     anchors.push(b.cx,b.cz);
   }
-  return {buildings, estimated, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
+  return {buildings, estimated, ribbed, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
 }
 
 export function airportGeometry(bytes, { x, y, size, lat }) {
@@ -195,7 +248,7 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   const layer = layers.aeroway;
   if (!layer) return null;
   let budget = size <= 512 ? 1450 : 3600;
-  const taxi = [], taxiRefs = [], apron = [], gates = [], areas = [], surfaces = new Set();
+  const taxi = [], taxiRefs = [], apron = [], gates = [], areas = [], pads = [], surfaces = new Set();
   let mapped = false;
   for (let i = 0; i < Math.min(layer.length, 1200); i++) {
     const feature = layer.feature(i), kind = feature.properties.class;
@@ -236,6 +289,7 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
         if (!surfaces.has(key)) {
           surfaces.add(key);
           apron.push(polygon);
+          if (kind==='apron') pads.push({rings,extent});
         }
         budget -= total;
       }
@@ -245,15 +299,15 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   const plan = {tile:[x,y], taxi, taxiRefs, apron, gates};
   const omitTaxi=repeatedTaxi(taxi,taxiRefs);
   if (omitTaxi.length) plan.omitTaxi=omitTaxi;
-  if (gates.length && layers.building?.extent) {
+  if ((gates.length || (areas.length && pads.length)) && layers.building?.extent) {
     const latitude = lat ?? Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
     const boundaries = [];
-    if (gates.length>=3) for (const feature of areas) {
+    if (gates.length>=3 || pads.length) for (const feature of areas) {
       for (const rings of classifyRings(feature.loadGeometry(),16)) {
         boundaries.push({rings,extent:feature.extent});
       }
     }
-    Object.assign(plan,gateHalls(layers.building,gates,boundaries,latitude,size<=512));
+    Object.assign(plan,airportHalls(layers.building,gates,boundaries,pads,latitude,size<=512));
   }
   return plan;
 }

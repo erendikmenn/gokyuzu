@@ -40,6 +40,12 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
     assert.equal(shader.uniforms.airportNight.value,night);
     assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance +='));
     const {position,normal,detail,uv}=hall.geometry.attributes;
+    if (id==='SBGR') {
+      let ribbed=0;
+      for (let i=0;i<detail.count;i++) if (detail.getZ(i)===4) ribbed++;
+      assert.ok(ribbed>=16,'one existing draw also carries the plain apron walls');
+      assert.ok(shader.fragmentShader.includes('corrugated'));
+    }
     assert.equal(uv.count,position.count);
     let walls=0, roofs=0;
     for (let i=0;i<position.count;i++) {
