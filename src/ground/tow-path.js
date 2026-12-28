@@ -6,8 +6,8 @@ const clamp = (a,b,c) => Math.max(b,Math.min(a,c));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
 // The World gate, the native scene and the HUD must use the same projection.
-// Only retain centre lines near the reserved bay, never the runway axes.
-export function taxiNetwork(icao,project,centre) {
+// Keep the full centre lines for outbound taxi. towOptions clips its own search.
+export function taxiNetwork(icao,project) {
   const plan = Object.hasOwn(airfieldPlans,icao) && airfieldPlans[icao];
   if (!plan || !project) return [];
   const result = [];
@@ -19,7 +19,7 @@ export function taxiNetwork(icao,project,centre) {
       const [x,n] = project(lon,lat);
       path.push({x,z:-n});
     }
-    if (path.some((p,i) => i && separation(centre,path[i-1],p)<250)) result.push(path);
+    if (path.length>1) result.push(path);
   }
   return result;
 }

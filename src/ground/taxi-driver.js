@@ -1,0 +1,105 @@
+import { atStand } from './stands.js';
+
+const D=Math.PI/180;
+const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+const wrap=a=>a-2*Math.PI*Math.round(a/(2*Math.PI));
+const idle={pitch:0,roll:0,yaw:0,throttle:0,brake:0};
+
+export function sampleLane(points,s,from=1) {
+  let i=from;
+  while(i<points.length-1 && s>points[i].s)i++;
+  const a=points[i-1],b=points[i],t=clamp((s-a.s)/(b.s-a.s),0,1);
+  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+}
+
+// Track the steerable wheel along the mapped line. The fuselage turns more
+// slowly; forcing its heading to match each segment cuts inside every bend.
+// No position resets or towing commands. Flight physics owns the entire roll.
+export function taxiDriver(f,route,world) {
+  const {points,hold,length}=route;
+  let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
+  let goal=hold,stop='',blocked=false,safety=0;
+  const at=s=>sampleLane(points,s,index);
+  const brake=value=>f.command('ground',{op:'brake',value})!==false;
+  function start(lineUp=false) {
+    if(blocked || !f.parkingBrake || f.groundSpeed>.25 || f.throttle>.05 || !brake(0))return false;
+    goal=lineUp?length:hold;
+    previous=yaw=stalled=safety=0;
+    integral=.105;
+    stop='';
+    return true;
+  }
+  function pause(reason='Durma isteği',lock=false) { stop=reason;blocked||=lock; }
+  function locate(nose) {
+    let best=Infinity;
+    for(let i=index;i<points.length && points[i-1].s<travel+24;i++){
+      const a=points[i-1],b=points[i],x=b.x-a.x,z=b.z-a.z;
+      const t=clamp(((nose.x-a.x)*x+(nose.z-a.z)*z)/(x*x+z*z),0,1);
+      const err=Math.hypot(nose.x-a.x-x*t,nose.z-a.z-z*t);
+      if(err<best) {
+        best=err;index=i;
+        travel=Math.max(travel,a.s+(b.s-a.s)*t);
+      }
+    }
+    return best;
+  }
+  function clear(nose,speed) {
+    const spec=f.spec,half=spec.span/2;
+    const span=Math.max(12,speed*speed*.6+6);
+    const hit=(p,r,h)=>world.hitTest?.(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
+    for(let d=0;d<span;d+=4){
+      const p=at(Math.min(goal,travel+d));
+      if(world.isWater?.(p.x,p.z) || hit(p,spec.fuselageRadius+1,4))return false;
+      for(let r=-half+1;r<=half;r+=4.5){
+        const wing=atStand(nose,d-nose.nose-.43*Math.abs(r),r);
+        if(hit(wing,2.8,4.2))return false;
+      }
+    }
+    return true;
+  }
+  function control(nose,dt) {
+    const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
+    const aim=at(travel+10+speed);
+    const angle=wrap(Math.atan2(aim.x-nose.x,nose.z-aim.z)-nose.h*D);
+    const a=at(travel+5), b=at(travel+36);
+    const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
+    if(!stop) {
+      if(err>9 || speed>7.1)pause('Taksi sınırı aşıldı',true);
+      else if(f.engines.some(e=>e.out||e.failed||e.fire) || f.reverserCmd)pause('Motorları kontrol et',true);
+      else if((safety-=dt)<=0) {
+        safety=.2;
+        if(!clear(nose,speed))pause('Taksi yolu kapalı',true);
+      }
+      stalled=speed<.08 ? stalled+dt : 0;
+      if(stalled>14)pause('Uçak hareket edemiyor',true);
+    }
+    if(stop || left<1.1) {
+      previous=0;
+      if(speed<.09 && f.throttle<.05) {
+        if(!f.parkingBrake && !brake(1))pause('Park freni uygulanamadı',true);
+        return {...idle};
+      }
+      return {...idle,brake:stop?1:.6};
+    }
+    const target=Math.min(clamp(5.3-4*bend,2.35,5.3),Math.sqrt(1.10*(left-.6)));
+    const delta=target-speed;
+    const maxSteer=(f.spec.gear?.steerMax??70)*D/(1+(speed/6)**2);
+    const demand=clamp(angle/maxSteer,-1,1);
+    yaw+=clamp(demand-yaw,-dt*1.8,dt*1.8);
+    integral=clamp(integral+clamp(delta,-1,1)*dt*.012,.01,.19);
+    const power=clamp(integral+delta*.115,0,.29);
+    previous=clamp(power,Math.max(0,previous-dt*.6),previous+dt*.17);
+    const pedal=clamp(-delta*.45-.05,0,.7);
+    if(pedal)previous=0;
+    return {...idle,yaw,throttle:previous,brake:pedal};
+  }
+  return {start,pause,control,
+    get power(){return previous;},
+    get lineUp(){return goal===length;},
+    get reason(){return stop;},
+    get blocked(){return blocked;},
+    get travelled(){return travel;},
+    get remaining(){return Math.max(0,goal-travel);},
+    get parked(){return !!(stop||goal-travel<1.1) && f.parkingBrake && f.groundSpeed<.12;}
+  };
+}

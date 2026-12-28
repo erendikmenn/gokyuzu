@@ -6,7 +6,7 @@ import { guidance, PUSH, stopAssist } from './guidance.js';
 const BAG = 20, BAGS = 60;
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} }) {
+export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture, manifest = {} }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
@@ -40,6 +40,25 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
 
   function act(action) {
     if (t.phase === 'done') return;
+    if (t.driver) {
+      const d=t.driver;
+      if (action==='manual') { t.manual=true;return enter('done'); }
+      if (action==='depart' && t.phase==='ready') return enter('done');
+      if ((action==='stop'||action==='cancel') && (t.phase==='taxiOut'||t.phase==='lineUp')) {
+        d.pause();
+        return;
+      }
+      if ((action==='autoTaxi' && t.phase==='route') ||
+          (action==='lineUp' && t.phase==='holdShort') ||
+          (action==='resume' && t.phase==='taxiStop')) {
+        const lineUp=action==='lineUp' || d.lineUp;
+        if (d.start(lineUp)) {
+          t.remaining=d.remaining;
+          enter(lineUp?'lineUp':'taxiOut');
+        }
+        return;
+      }
+    }
     if (action === 'direction') {
       if (t.phase === 'push' && t.alternate && safe())
         [t.path,t.alternate]=[t.alternate,t.path];
@@ -123,6 +142,23 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
     if (f.crashed || !f.onGround || f.ditched) { cancel(); return input; }
     t.guide = guidance(f, stop);
     if (t.phase === 'taxi') return stopAssist(f, t.guide, input);
+    if (t.phase==='taxiOut' || t.phase==='lineUp') {
+      const d=t.driver;
+      // main.js feeds the last automatic lever position back into the input.
+      // Only a change to that position is a new pilot throttle command.
+      const lever=Math.abs((input.throttle??d.power)-d.power)>.0001;
+      if (lever || Math.abs(input.yaw)>.10 || input.brake>.05) {
+        enter('done');
+        t.manual=true;
+        t.reason='Taksi kontrolü sende.';
+        return {...input,throttle:lever && !input.brake ? input.throttle : 0};
+      }
+      const cmd=d.control(t.guide.p,dt);
+      t.remaining=d.remaining;
+      t.progress=d.travelled/t.lane.length;
+      if (d.parked) enter(d.reason?'taxiStop':d.lineUp?'ready':'holdShort');
+      return cmd;
+    }
     if (f.engines.some((e) => e.fire || e.failed)) { cancel('Motor arızası. Yer hizmetleri durdu.'); return input; }
     if (f.reverserCmd) f.command('reverser');
     dt = Math.min(0.25, Math.max(0, dt));
@@ -214,6 +250,15 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         if (k===1) {
           if(cmd('engines',1)===false) return cancel('Motorlar çalıştırılamadı.') || idle;
           stopped=false;
+          if(!t.aborting && planDeparture) {
+            const plan=planDeparture(t.guide.p);
+            if(plan) {
+              t.lane=plan.lane;
+              t.departure=plan.lane.end;
+              t.driver=plan.driver;
+              t.remaining=t.driver.remaining;
+            }
+          }
           enter(t.aborting?'done':'route');
         }
         break;

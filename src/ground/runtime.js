@@ -1,3 +1,6 @@
+import { createGroundATC } from './atc.js';
+import { planTaxi } from './departure-path.js';
+import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
@@ -53,7 +56,8 @@ export function planNext(state, end) {
 export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService, atGate=false }) {
   const { view: f, world } = state;
   const manifest = {};
-  const panel = createGroundPanel(hud, act);
+  const panel = createGroundPanel(hud, act, world);
+  const atc=createGroundATC(state);
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
@@ -69,6 +73,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   // Independent of the F8 panel. Prepare the assigned stand and its parked
   // vehicles on approach, keep them resident through taxi and disconnection.
   function frame(vis,dt) {
+    if(trip)atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
       const apt=nearby(world,f);
@@ -100,12 +105,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
 
   function finish(show = true, completed = false) {
     if (trip) {
+      atc.reset();
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
       director.end();
       allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
-      if (restoreAssist && state.settings?.assist !== false) f.setAssist(true);
+      // Assisted flight interprets >12% throttle as takeoff power. Returning
+      // a taxiing jet to the pilot must never launch it across the apron.
+      if (restoreAssist && !trip.manual && state.settings?.assist !== false) f.setAssist(true);
       if (trip.reason) tell(trip.reason);
       field = allocator = trip = null;
     }
@@ -127,23 +135,43 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (!stop) return false;
     const canTow = (p, back) => stands.clearForTow(stop, f.spec, p, back) && clearStrip(apt, world, f.spec, p, back);
     let native;
-    // A gate start has no assigned departure. Use the nearest suitable
-    // threshold as a tie-breaker only. A runway spawn retains its own end.
+    // A planned gate can nominate a departure. Preserve a runway spawn's
+    // end too, but reject routes needing an unapproved crossing.
     const dist=r=>Math.hypot(stop.x-r.x,stop.z-r.z);
-    const ends=runwayEnds(world.runways).filter(r=>r.airport===apt.meta.icao &&
+    const airport=world.runways.airports.find(a=>a.icao===apt.meta.icao) ||
+      world.runways.nearby?.find(a=>a.icao===apt.meta.icao);
+    const strips=airport?.runways.flatMap(strip=>runwayEnds({
+      airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
+    }).map(r=>({...r,surface:strip.surface,strip:strip.id}))) || [];
+    const ends=strips.filter(r=>r.airport===apt.meta.icao &&
       r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
-    const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident);
+    const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident ||
+      (!world.departureRunway?.provisional && r.airport===world.departureRunway?.airport &&
+        r.ident===world.departureRunway.ident));
     const target=assigned ? {...assigned,assigned:true} :
       ends.sort((a,b)=>dist(a)-dist(b))[0];
-    const planTow = p => {
+    const lines = () => {
       if(!apt.gate && world.region?.originUTM && !native) {
         const grid=regionalGrid(world.region);
         native=taxiNetwork(apt.meta.icao,(lon,lat)=>{
           const q=grid.position({lon,lat});
           return [q.x,-q.z];
-        },stop);
+        });
       }
-      const paths=apt.taxiPaths?.() || native || [];
+      return apt.taxiPaths?.() || native || [];
+    };
+    const planDeparture = exit => {
+      const lane=planTaxi(lines(),exit,strips,f.spec,assigned?.ident);
+      if(!lane)return null;
+      const r=lane.end;
+      if(world.terrain?.fields) {
+        world.departureRunway={...r,x:r.px,z:r.pz,heading:r.course,headingTrue:r.course*180/Math.PI};
+        state.onDepartureRunway?.(world.departureRunway);
+      }
+      return {lane,driver:taxiDriver(f,lane,world)};
+    };
+    const planTow = p => {
+      const paths=lines();
       const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
       const options=towOptions(p,f.spec,paths,target);
       const usable=path=>clearTowPath(apt,world,f.spec,path,free);
@@ -151,7 +179,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(!first)return;
       const other=options.find(o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5 &&
         o.run>=Math.min(180,first.run) && usable(o));
-      return other ? [first,other] : first;
+      if(!other)return first;
+      // The highest-ranked push may lead to a dead end for a large jet.
+      // Offer the connected exit first, retaining the pilot's other option.
+      if(!planTaxi(paths,first.exit,strips,f.spec,assigned?.ident) &&
+          planTaxi(paths,other.exit,strips,f.spec,assigned?.ident))return [other,first];
+      return [first,other];
     };
     const cab=cabAt(apt,stop);
     if (start) {
@@ -163,7 +196,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, manifest });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, manifest });
+    trip.icao=apt.meta.icao;
+    atc.update(trip,0);
     if (apt.gate && f.parkingBrake && trip.guide.ready) trip.act('next');
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
@@ -192,9 +227,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       tell(destination.name + ' rotası hazır. J ile haritayı aç.');
       action = 'next';
     }
+    if (atc.intercept(trip,action)) { panel.update(trip,f);return; }
     const phase = trip.phase;
+    if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
-    if (trip.phase === 'done') finish(true, phase === 'route' && action === 'next');
+    atc.update(trip,0);
+    if (trip.phase === 'done') {
+      finish(true, action==='manual' || action==='depart' || (phase==='route' && action==='next'));
+      if(action==='manual') tell('Taksi kontrolü sende. Q / E ile dön, B ile frenle.');
+      if(action==='depart') tell('Kalkış iznin var. Kontrol sende. Gaz verince park freni çözülür.');
+    }
     else {
       if (phase !== trip.phase) onService?.(trip.phase);
       panel.update(trip, f);
@@ -225,7 +267,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const out = trip.control(inp, dt);
       if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);
       else {
-        if (phase !== trip.phase) onService?.(trip.phase);
+        if (phase !== trip.phase) {
+          if(trip.phase==='route') director.end();
+          atc.update(trip,0);
+          onService?.(trip.phase);
+        }
         redraw -= dt;
         if (redraw <= 0 || phase !== trip.phase) { panel.update(trip, f); redraw = 0.1; }
       }

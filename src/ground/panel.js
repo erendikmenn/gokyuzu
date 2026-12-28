@@ -1,3 +1,5 @@
+import { createATCStrip } from './atc-panel.js';
+import { sampleLane } from './taxi-driver.js';
 import { injectCSS } from '../ui/styles.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 
@@ -42,7 +44,7 @@ const deg = (a) => String((Math.round(a) % 360 + 360) % 360).padStart(3, '0') + 
 
 // A north-up diagram of the loaded pavement, drawn once per request. No straight
 // route is drawn across buildings. White arrow = pilot, amber bar = lead-in.
-function chart(apt, stop, canvas) {
+function chart(apt, stop, canvas, world) {
   const base = document.createElement('canvas');
   const w = base.width = canvas.width = 560, h = base.height = canvas.height = 310;
   const c = base.getContext('2d'), top = canvas.getContext('2d');
@@ -74,11 +76,40 @@ function chart(apt, stop, canvas) {
     c.fillRect(-2.5, -4, 5, 38); c.fillRect(-18, 11, 36, 5);
     c.restore();
   }
-  return (g, path, moved) => {
+  // The World parking adapter clips pavement triangles around the gate.
+  // Draw the remaining surveyed lanes once for the departure diagram.
+  if(apt.taxiPaths) {
+    c.lineWidth=18; c.strokeStyle='#53677a'; c.lineJoin='round';
+    c.beginPath();
+    for(const line of apt.taxiPaths()) {
+      for(let i=0;i<line.length;i++) {
+        const p=line[i];
+        if(!i)c.moveTo(p.x-ox,p.z-oz);else c.lineTo(p.x-ox,p.z-oz);
+      }
+    }
+    c.stroke();
+  }
+  // Rasterizing a whole airport and then enlarging its pixels turns
+  // taxiways into fuzzy blocks. Keep the same vectors at both zooms.
+  const routes=apt.taxiPaths && typeof Path2D==='function' ? new Path2D() : null;
+  if(routes) for(const line of apt.taxiPaths()) {
+    if(line.length<2)continue;
+    routes.moveTo(line[0].x-stop.x,line[0].z-stop.z);
+    for(let i=1;i<line.length;i++)routes.lineTo(line[i].x-stop.x,line[i].z-stop.z);
+  }
+  return (g, path, moved, lane, travelled, overview) => {
     const dx = stop.x - g.p.x, dz = stop.z - g.p.z;
     let scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
     let x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
-    if (path) {
+    if (lane) {
+      const pts=lane.points;
+      const ahead=overview?lane.length:Math.min(lane.length,travelled+390);
+      const shown=[g.p,...pts.filter(p=>p.s>=travelled && p.s<=ahead),sampleLane(pts,ahead)];
+      const xs=shown.map(p=>p.x),zs=shown.map(p=>p.z);
+      const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
+      scale=Math.min((w-90)/(east-west+90),(h-70)/(south-north+90));
+      x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
+    } else if (path) {
       const xs=path.points.flatMap(p=>[p.x,p.axle.x]), zs=path.points.flatMap(p=>[p.z,p.axle.z]);
       const a=path.exit.h*Math.PI/180;
       xs.push(path.exit.x+34*Math.sin(a)); zs.push(path.exit.z-34*Math.cos(a));
@@ -87,7 +118,38 @@ function chart(apt, stop, canvas) {
       x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
     }
     top.clearRect(0, 0, w, h);
-    top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
+    if(lane && routes) {
+      top.save();top.translate(x,y);top.scale(scale,scale);
+      top.lineCap='round';top.lineJoin='round';
+      top.lineWidth=Math.max(3,Math.min(11,scale*12))/scale;
+      top.strokeStyle='#4c7087';top.stroke(routes);
+      const r=lane.end;
+      top.lineCap='butt';
+      top.beginPath();top.moveTo(r.px-stop.x,r.pz-stop.z);
+      top.lineTo(r.px+r.dx*r.length-stop.x,r.pz+r.dz*r.length-stop.z);
+      top.strokeStyle='#8298aa';top.lineWidth=Math.max(7/scale,r.width);top.stroke();
+      top.setLineDash([12/scale,8/scale]);top.strokeStyle='#eef5ff';top.lineWidth=2/scale;top.stroke();
+      top.restore();
+    } else top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
+    if(lane) {
+      const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
+      const hold=sampleLane(lane.points,lane.hold);
+      const next=sampleLane(lane.points,lane.hold+3);
+      top.lineJoin='round';top.lineCap='round';
+      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,lane.hold),'#66ffcc'],[Math.max(travelled,lane.hold),lane.length,'#ffcf70']]){
+        if(to<=from)continue;
+        const start=sampleLane(lane.points,from),end=sampleLane(lane.points,to);
+        top.beginPath();top.moveTo(u(start),v(start));
+        for(const p of lane.points)if(p.s>from && p.s<to)top.lineTo(u(p),v(p));
+        top.lineTo(u(end),v(end));
+        top.strokeStyle='#061527';top.lineWidth=14;top.stroke();
+        top.strokeStyle=color;top.lineWidth=8;top.stroke();
+      }
+      top.save();top.translate(u(hold),v(hold));
+      top.rotate(Math.atan2(next.x-hold.x,hold.z-next.z));
+      top.fillStyle='#061527';top.fillRect(-23,-8,46,16);
+      top.fillStyle='#ffb85b';top.fillRect(-20,-5,40,10);top.restore();
+    } else {
     top.save(); top.translate(x, y); top.rotate(stop.h * Math.PI / 180);
     top.strokeStyle = '#ffd179'; top.lineWidth = 4;
     top.beginPath(); top.arc(0, 0, 10, 0, 2 * Math.PI); top.stroke();
@@ -114,14 +176,19 @@ function chart(apt, stop, canvas) {
       top.lineWidth=7;top.strokeStyle='#65ffd0';top.stroke();
       top.restore();
     }
+    }
     top.save(); top.translate(x-dx*scale, y-dz*scale); top.rotate(g.p.h * Math.PI / 180);
     top.beginPath(); top.moveTo(0, -19); top.lineTo(13, 15); top.lineTo(0, 9); top.lineTo(-13, 15); top.closePath();
     top.strokeStyle = '#021932'; top.lineWidth = 5; top.stroke(); top.fillStyle = '#fff'; top.fill(); top.restore();
-    top.fillStyle = '#c7deef'; top.font = 'bold 22px system-ui'; top.fillText('↑ K', 12, 30);
+    const north=-(world?.runways?.headingOffset?.(g.p.x,g.p.z)||0)*Math.PI/180;
+    top.fillStyle='#c7deef';top.font='bold 24px system-ui';
+    top.save();top.translate(22,24);top.rotate(north);top.fillText('↑',-7,8);top.restore();
+    top.fillText('K',39,32);
   };
 }
 
-export function createGroundPanel(hud, act) {
+export function createGroundPanel(hud, act, world) {
+  const bearing=p=>deg(p.h+(world?.runways?.headingOffset?.(p.x,p.z)||0));
   injectCSS('ground-ops', CSS);
   const root = el('div', 'gk-apron');
   hud.mountLayer(root);
@@ -139,6 +206,7 @@ export function createGroundPanel(hud, act) {
   const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
   const direction = button(card, 'direction', '', 'watch');
+  const strip=createATCStrip(card,act);
   const primary = button(card, 'next', '', 'primary');
   const itinerary=el('p','',card);
   itinerary.style.color='#82ecd1';
@@ -169,31 +237,34 @@ export function createGroundPanel(hud, act) {
     const taking = t.fuelTarget > f.fuel + 0.1;
     let label, line = fuel + ' · ' + fmtInt(f.mass) + ' kg', note = '', action = '', op = 'next';
     let extra = '', other = 'skip';
-    write(flag, taxi ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
+    const automatic=!!t.lane;
+    const moving=t.phase==='taxiOut' || t.phase==='lineUp';
+    const runway=t.departure?.ident;
+    write(flag, taxi || moving ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
-    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+deg(t.path.exit.h) : t.path?.kind==='link' ? 'Apron çıkışı · '+deg(t.path.exit.h) : 'Apron · düz çıkış';
+    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
     direction.hidden=t.phase!=='push' || !t.alternate;
-    if(!direction.hidden)write(direction,'Burnu '+deg(t.alternate.exit.h)+' yönüne çevir');
-    canvas.hidden = !departure && (!taxi || g.distance < 60);
+    if(!direction.hidden)write(direction,'Burnu '+bearing(t.alternate.exit)+' yönüne çevir');
+    canvas.hidden = !automatic && !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
-      if (!draw) draw = chart(field, s, canvas);
-      draw(g,departure ? t.path : null,t.moved);
+      if (!draw) draw = chart(field, s, canvas, world);
+      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,t.phase==='route');
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = 'Hizmeti atla';
     itinerary.hidden=!taxi;
     switch (t.phase) {
       case 'taxi': {
         label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
-        line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + deg(s.h);
+        line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
         if (g.distance >= 60) {
           const diff=((g.bearing-g.p.h+540)%360)-180;
           const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
-          note='Turuncu hedef '+side+' · '+deg(g.bearing)+'. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+          note='Turuncu hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
         }
         else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
         else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
-          'Yönün ' + deg(g.p.h) + '. Q / E ile hizalan.';
+          'Yönün ' + bearing(g.p) + '. Q / E ile hizalan.';
         else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
         else if (key === 3) note = '3 ile hareket et, sonra 2 ile gazı azalt. B ile yavaşla.';
@@ -222,9 +293,9 @@ export function createGroundPanel(hud, act) {
       case 'hook': label = 'Çekici bağlanıyor'; break;
       case 'push':
         label = t.replanned ? 'Çıkış değişti' : 'Çekici hazır';
-        line=t.path ? fmtInt(t.path.length)+' m · Burun '+deg(t.path.exit.h) : 'Çıkış kontrol edilecek';
+        line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
         note=t.path ? (t.alternate ? '' : 'Tek uygun çıkış. ') + 'Turuncu çizgi geri itme yolunu, yeşil ok taksi yönünü gösterir.' : '';
-        action = 'Freni bırak ve geri it'; break;
+        action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
       case 'towing':
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
         line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
@@ -233,24 +304,55 @@ export function createGroundPanel(hud, act) {
       case 'starting': label='Motorlar başlatılıyor'; line='N1 · %'+fmtInt(100*Math.max(...f.engines.map(e=>e.n1)));note='Rölanti bekleniyor. Park freni çekili.'; break;
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note='Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
-        label = 'Kalkış hazırlığı';
-        line = exit;
+        if(automatic) {
+          label='Pist '+runway+' · Taksi';
+          line=fmtInt(t.remaining)+' m · Bekleme noktası';
+          note='Yeşil hat taksi yolu. Uçak turuncu çizgide durur.';
+          action='Otomatik taksiyi başlat';op='autoTaxi';
+          if(route){extra=route.name+' rotasını kur';other='route';}
+          break;
+        }
+        label = 'Elle taksi';
+        line = 'Kesintisiz taksi yolu yok.';
         note = key === 3
           ? 'Serbest taksiye geç. 3 ile hareket et, sonra 2 ile gazı azalt. Q/E ile dön, B ile yavaşla.'
           : 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
+      case 'taxiOut': case 'lineUp':
+        label=t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
+        line='Pist '+runway+' · '+fmtInt(t.remaining)+' m';
+        note='Q / E, fren veya gazla kontrolü devralabilirsin.';
+        if(t.driver.reason)note='Fren yapılıyor.';
+        else {action='Dur';op='stop';}
+        break;
+      case 'taxiStop':
+        label='Taksi durdu';line='Pist '+runway+' · '+fmtInt(t.remaining)+' m';
+        if(!t.driver.blocked){action='Taksiye devam et';op='resume';}
+        else note=t.driver.reason+'. Yolu kontrol et ve elle devam et.';
+        break;
+      case 'holdShort':
+        label='Pist '+runway+' · Bekleme';
+        line='Park freni çekili';
+        note='Kule izniyle piste gir ve hizalan.';
+        action='Piste gir ve hizalan';op='lineUp';break;
+      case 'ready':
+        label='Pist '+runway+' · Hizalandın';
+        line='Park freni çekili';
+        note='Kalkış için kontrol sana geçecek. Gazı sen vereceksin.';
+        action='Kalkış kontrolünü al';op='depart';break;
     }
-    watch.hidden = taxi;
+    if(strip.update(t))action='';
+    watch.hidden = taxi || automatic;
     if(['refuel','unloading','loading'].includes(t.phase))note='Hızlandırılmış yer hizmeti';
     write(title, label); write(data, line); write(hint, note); hint.hidden = !note;
     track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
     alt.hidden = !extra; write(alt, extra);
     close.hidden=!!t.aborting || t.phase==='starting';
-    close.dataset.op=t.phase==='route'?'next':'cancel';
-    write(close, t.phase === 'route' ? 'Serbest taksi' : 'İptal');
-    if (last !== t.phase || primary.dataset.op !== op) {
+    close.dataset.op=automatic?'manual':t.phase==='route'?'next':'cancel';
+    write(close,automatic?'Kontrolü devral':t.phase === 'route' ? 'Serbest taksi' : 'İptal');
+    if (last !== t.phase || primary.dataset.op !== op || alt.dataset.op!==other) {
       primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
     }
   }
