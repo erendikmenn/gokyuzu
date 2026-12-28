@@ -32,9 +32,20 @@ export function rampPrograms(geometry) {
   attachments.instanceColor=new T.InstancedBufferAttribute(new Float32Array(0),3);
   const cab=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true}));
   // The low-detail GLB keeps its original unmodified material.
-  const distant=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true}));
+  const distant=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}));
   illuminateEquipment(attachments.material,sources);
   illuminateEquipment(cab.material,sources);
   for(const mesh of [attachments,cab,distant])mesh.castShadow=mesh.receiveShadow=true;
-  return [attachments,cab,distant];
+  // Model the contact shadow's RGBA instance alpha without allocating
+  // a fleet, a canvas, or any pixels. A shared RGB-only layout selects
+  // a different program and would still compile on the first approach.
+  const contactShape=new T.BufferGeometry();
+  contactShape.setAttribute('position',geometry.getAttribute('position'));
+  contactShape.setAttribute('uv',geometry.getAttribute('uv'));
+  contactShape.setAttribute('color',new T.InstancedBufferAttribute(new Uint8Array(0),4,true));
+  const shade=new T.InstancedMesh(contactShape,new T.MeshBasicMaterial({
+    map:new T.Texture(),transparent:true,depthWrite:false,vertexColors:true,
+  }),0);
+  const beacons=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({toneMapped:false}),0);
+  return [attachments,cab,distant,shade,beacons];
 }

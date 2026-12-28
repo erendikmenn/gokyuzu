@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DoubleSide } from 'three';
 import { airfieldPrograms } from '../src/maps/world/game-airfield.js';
 import { runwayPrograms } from '../src/maps/world/world-airfield-runway.js';
 const root=runwayPrograms();
@@ -75,7 +76,7 @@ assert.equal(airfieldPrograms(0,{isWebGPURenderer:true}).children.length,6);
 console.log('PASS streamed compact pavement and zero-instance station and approach lights on WebGL');
 
 // Warm the actual equipment layout, including the shared lamp hook.
-const [attached,cab,distant]=airfieldPrograms(0,{isWebGLRenderer:true}).children.slice(9);
+const [attached,cab,distant,shade,beacons]=airfieldPrograms(0,{isWebGLRenderer:true}).children.slice(9);
 assert.ok(attached.isInstancedMesh && attached.instanceColor.isInstancedBufferAttribute);
 assert.equal(attached.count,0);
 assert.equal(attached.instanceMatrix.count,0);
@@ -83,6 +84,20 @@ assert.equal(attached.instanceColor.count,0);
 assert.equal(attached.geometry,cab.geometry);
 assert.equal(cab.geometry,distant.geometry);
 assert.equal(attached.material.vertexColors,false);
+assert.equal(distant.material.side,DoubleSide,'the far GLB is two-sided');
+assert.equal(shade.geometry.getAttribute('color').itemSize,4);
+assert.equal(shade.geometry.getAttribute('color').count,0);
+assert.equal(shade.material.vertexColors,true);
+assert.equal(shade.material.transparent,true);
+assert.equal(shade.material.depthWrite,false);
+assert.equal(shade.material.map.image,null);
+assert.equal(beacons.material.toneMapped,false);
+for(const mesh of [shade,beacons]){
+  assert.ok(mesh.isInstancedMesh && mesh.material.isMeshBasicMaterial);
+  assert.equal(mesh.instanceMatrix.count,0);
+  assert.equal(mesh.count,0);
+  assert.equal(mesh.castShadow,false);
+}
 assert.ok(cab.material.vertexColors && distant.material.vertexColors);
 for(const mesh of [attached,cab,distant]){
   assert.ok(mesh.castShadow && mesh.receiveShadow);
