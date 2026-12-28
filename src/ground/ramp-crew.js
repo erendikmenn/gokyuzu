@@ -154,14 +154,14 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
   const forward=wide?-7.2:5.72, across=wide?-1.16:1.94;
   const stride=Math.hypot(forward,across)/(steps-1);
   const direction=Math.atan2(across,forward)/rad;
-  const feet=sides.map(()=>({ankle:new T.Vector3(),tilt:new T.Quaternion(),grade:{right:0,aft:0}}));
+  const feet=sides.map(()=>({ankle:new T.Vector3(),tilt:new T.Quaternion(),align:new T.Quaternion(),grade:{right:0,aft:0}}));
   const normal=new T.Vector3(),up=new T.Vector3(0,1,0);
   let last,previous,slab;
   // A planted heel can be on the next terrain facet while the torso
   // is still above the previous one. Fit each rigid sole separately.
   // Cache in stand coordinates so only the swinging foot needs probes.
   function footprint(foot,p,refresh){
-    const {base,grade,tilt}=foot;
+    const {base,grade,align}=foot;
     if(!refresh && base && Math.abs(p.h-base.h)<.0001 && Math.hypot(p.x-base.x,p.z-base.z)<.00001)return;
     const half=.074,front=.187,back=.093;
     const level=(d,x)=>ground(station(p,d,x),pavement).y;
@@ -171,8 +171,32 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
     const twist=Math.abs(fl-fr-rl+rr)*.25;
     p.y=(fl+fr+rl+rr)*.25+(front-back)*.5*grade.aft+twist;
     normal.set(-grade.right,1,-grade.aft).normalize();
-    tilt.setFromUnitVectors(up,normal);
+    align.setFromUnitVectors(up,normal);
     foot.base=p;
+  }
+  // Step around the planted boot while turning in place. On a large
+  // turn, take a half step on either side of the trailing foot's turn.
+  // Offsets are relative to the body, which still follows the stand path.
+  function pivot(foot,s,from,to,t,facing,leaving){
+    const arc=to-from,lead=s===Math.sign(arc),large=Math.abs(arc)>85,edge=.28;
+    let u,raise,wideStep=0;
+    if(large && lead){
+      const a=ease(t/edge),b=ease((t-1+edge)/edge);
+      u=(a+b)*.5;
+      raise=4*(a*(1-a)+b*(1-b));
+      wideStep=a-b;
+    }else{
+      u=ease(large?(t-edge)/(1-2*edge):2*t-(lead?0:1));
+      raise=4*u*(1-u);
+    }
+    const planted=leaving?1-u:u;
+    // Leave room for the other toe to pass the supporting heel.
+    const x=s*(.133+.025*planted+.017*raise+.09*wideStep),z=s*.068*planted+.065*wideStep;
+    const delta=(from+arc*u-facing)*rad;
+    foot.x=x*Math.cos(delta)-z*Math.sin(delta);
+    foot.z=x*Math.sin(delta)+z*Math.cos(delta);
+    foot.yaw=delta+s*.113*planted;
+    foot.lift=.062*raise;
   }
   function draw(stop,signal,k=0,returning=false){
     const phase=T.MathUtils.clamp((k-.08)/.68,0,1)*steps;
@@ -183,7 +207,8 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
     const fraction=centre/(steps-1);
     const walk=direction+(wide ? (returning?180:360) : (returning?180:0));
     const turn=151+(walk-151)*ease(k/.08);
-    const facing=turn+((wide?74:163)-turn)*ease((k-.76)/.08);
+    const watch=wide?74:163;
+    const facing=turn+(watch-turn)*ease((k-.76)/.08);
     const p=station(stop,8.1+forward*fraction,-4.5+across*fraction,facing);
     const floor=ground(p,pavement);
     // Keep the torso upright. Tilt just the soles about the ground
@@ -193,18 +218,25 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
     if(moved)slab={...p,y:floor.y};
     const before=Math.max(0,step-1),after=Math.min(steps-1,step+1);
     for(let i=0;i<2;i++){
-      const swing=step%2===i;
-      const foot=swing?before+(after-before)*ease(u):step;
-      feet[i].z=(centre-foot)*stride*(returning?-1:1);
-      feet[i].lift=swing?.112*Math.sin(Math.PI*u)**2:0;
-      const x=.133*sides[i],{lift,z,ankle,tilt,grade}=feet[i];
-      footprint(feet[i],station(p,-z,x),refresh);
-      const {base}=feet[i];
+      const foot=feet[i],s=sides[i];
+      if(phase===0)pivot(foot,s,151,walk,k/.08,facing,true);
+      else if(phase===steps)pivot(foot,s,walk,watch,(k-.76)/.08,facing,false);
+      else{
+        const swing=step%2===i;
+        const at=swing?before+(after-before)*ease(u):step;
+        foot.x=.133*s;foot.yaw=0;
+        foot.z=(centre-at)*stride*(returning?-1:1);
+        foot.lift=swing?.112*Math.sin(Math.PI*u)**2:0;
+      }
+      const {x,lift,z,ankle,tilt,grade,yaw}=foot;
+      footprint(foot,station(p,-z,x,yaw/rad),refresh);
+      const {base}=foot;
+      tilt.setFromAxisAngle(up,-yaw).multiply(foot.align);
       ankle.copy(up).applyQuaternion(tilt).multiplyScalar(.11);
       ankle.x+=x;ankle.y+=base.y-floor.y+lift;ankle.z+=z;
       const boot=station(base,.045);
       boot.y=base.y-.045*grade.aft;
-      shadow(boot,p.h,.132,.23,.81-4*lift,grade);
+      shadow(boot,base.h,.132,.23,.81-4*lift,grade);
     }
     // Keep the knees flexed during the stride. Allow for the slope
     // before the downhill foot lands so the pelvis needn't drop in
@@ -224,7 +256,7 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
     lod.position.copy(floor);lod.position.y+=bob;
     lod.rotation.y=-p.h*rad;
     lod.visible=true;
-    shadow(floor,p.h,.45,.397,.31,feet[0].grade);
+    shadow(floor,feet[0].base.h,.45,.397,.31,feet[0].grade);
   }
   return {
     draw,
