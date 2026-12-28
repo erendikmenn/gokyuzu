@@ -3,7 +3,7 @@ import { vectors,road,tile } from './world-bridge-fixtures.mjs';
 import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
 import { CLEARANCE, FOOT, RAMP } from '../src/maps/world/bridge-format.js';
-import { joinMouths } from '../src/maps/world/bridge-mouths.js';
+import { joinMouths,drawMouth } from '../src/maps/world/bridge-mouths.js';
 
 const begin=[2020,2060],end=[2070,2060],bore=[2140,2060];
 const tunnel={class:'primary',brunnel:'tunnel',layer:-1};
@@ -35,19 +35,43 @@ for(const flag of [{seam:true},{height:6},{joint:1},{approach:{x:50,z:0}}]) {
   joinMouths([{...roadToCut,end:flag}],[[cut,14]],1,200);
   assert.equal(flag.mouth,undefined);
 }
+// The mouth follows the tunnel axis even if the span ends at a bend.
+// Check that the dark recess sits behind the brow, and that the body
+// budget is unchanged. Both directions have the same terrain contact.
+for(const dir of [-1,1]) {
+  const turn=mouth(tunnel,[end,[2140,2070]]);
+  const rows=[],faces=[];
+  const g={
+    vertex:(p,x,y,color,t)=>rows.push({x,y,t,color})-1,
+    quad:(tier,...face)=>faces.push(face),
+    triangle:(tier,...face)=>faces.push(face)
+  };
+  drawMouth(g,{},5,dir,turn);
+  assert.equal(rows.length,22);
+  assert.ok(faces.flat().every(v=>v>=0&&v<rows.length));
+  const [edge,,inside,,far,other,,rear,,lintel]=rows;
+  assert.equal(Math.abs(edge.t),0);
+  assert.ok(Math.abs((far.x+other.x)/2-dir*11/Math.sqrt(50))<1e-6);
+  assert.ok(Math.abs(far.t-dir*77/Math.sqrt(50))<1e-6);
+  assert.ok(Math.abs(inside.t)>Math.abs(lintel.t)&&Math.abs(inside.t)<Math.abs(far.t));
+  assert.ok(rear.y-inside.y>3.9&&lintel.y-inside.y<4.3);
+  assert.ok(inside.color<edge.color);
+  const roof=rows.filter(r=>Math.abs(r.t)===Math.abs(rear.t)&&r.y>rear.y);
+  assert.equal(roof.length,2,'the back wall must stay inside the cover');
+  assert.ok(roof.every(r=>r.y-rear.y>.3));
+}
 for(const profile of ['high','medium','low','software'])for(const night of [true,false]) {
   const job={...tile,night,cityProfile:profile};
   const g=bridgeGeometry(bytes(),job),plain=bridgeGeometry(vectors([[road,[begin,end]]]),job);
   assert.equal(g.stations.length,plain.stations.length);
   assert.equal(g.spans.length,plain.spans.length);
-  assert.ok(g.position.length>=plain.position.length+20*3);
+  assert.ok(g.position.length>=plain.position.length+(night?30:22)*3);
   // The covered approach descends along the surveyed road for 11 m.
   const far=Math.max(...g.position.filter((v,i)=>i%3===0));
   const tip=[];
   for(let j=0;j<g.position.length;j+=3)if(g.position[j]===far)tip.push(g.position[j+1]);
-  assert.equal(tip.filter(y=>y===FOOT).length,4);
-  assert.equal(tip.filter(y=>y>1).length,4,'two double-sided retaining walls');
-  assert.equal(tip.filter(y=>y<0&&y!==FOOT).length,2,'pavement reaches below the terrain');
+  assert.equal(tip.filter(y=>y===FOOT).length,2,'two anchored retaining walls');
+  assert.equal(tip.filter(y=>y<-.24&&y!==FOOT).length,4,'both the road and cover end below terrain');
   assert.equal(g.position.length,g.color.length);
   assert.equal(g.band.length*3,g.position.length*2);
   assert.ok(g.position.every(Number.isFinite));

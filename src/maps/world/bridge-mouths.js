@@ -30,7 +30,7 @@ export function joinMouths(routes,tunnels,step,half) {
     if(alignment<.96||Math.hypot(a.x*step-half-entry.a.x,a.y*step-half-entry.a.z)>.5)return;
     // Two openings on a short covered way must never meet in its middle.
     const depth=Math.min(11,length*.42);
-    if(Math.max(Math.abs(entry.a.x+u*depth),Math.abs(entry.a.z+v*depth))+r.width*.5+1>=half)return;
+    if(Math.max(Math.abs(entry.a.x+dx*depth/length),Math.abs(entry.a.z+dz*depth/length))+r.width*.5+1>=half)return;
     // A level tag is not an elevation measurement. At a closely spaced
     // pair of junctions, keep the final slab within the usual ramp grade
     // instead of dropping straight from the adjacent deck to bare ground.
@@ -46,7 +46,8 @@ export function joinMouths(routes,tunnels,step,half) {
       limits.set(id,Math.min(limits.get(id)??Infinity,lift+r.length*RAMP));
     }
     if(lift>5.5)return;
-    if(!edge.mouth||edge.mouth.alignment<alignment)edge.mouth={depth,lift,alignment};
+    const turn=(u*dz-v*dx)/length;
+    if(!edge.mouth||edge.mouth.alignment<alignment)edge.mouth={depth,lift,alignment,turn};
   }
   for(const [f,width] of tunnels)for(const line of f.loadGeometry())if(line.length>1) {
     match(line[0],line[1],width);
@@ -62,33 +63,49 @@ export function joinMouths(routes,tunnels,step,half) {
   }
 }
 
-// A covered road disappears into the ground. The survey locates its
-// entrance but has no bore cross-section or hill height. Taper the lane
-// into its own terrain sample, retaining the side walls either side of
-// the cut. Never place an invented box or mound across the tunnel.
-export function drawMouth(g,p,w,dir,mouth,detail) {
-  const {vertex,quad}=g;
-  const depth=mouth.depth,drop=mouth.lift+.95;
-  const at=(x,y,c,t=0)=>vertex(p,x,y,c,dir*t);
-  const road=0x444342,night=0x161818,wall=0x70726e,cap=0x9f9d96;
-  const j=at(-w,0,road);
-  at(w,0,road);at(w,-drop,night,depth);at(-w,-drop,night,depth);
-  quad(0,j,j+1,j+2,j+3);
-  for(const s of [-1,1]) {
-    const x=s*w,outer=s*(w+.37);
-    const k=at(x,FOOT,wall);
-    at(x,1.09,cap);at(x,1.24-mouth.lift,cap,depth);at(x,FOOT,wall,depth);
-    at(outer,FOOT,wall);at(outer,1.09,cap);at(outer,1.24-mouth.lift,cap,depth);at(outer,FOOT,wall,depth);
-    quad(0,k,k+1,k+2,k+3);
-    quad(0,k+4,k+7,k+6,k+5);
-    quad(0,k+1,k+5,k+6,k+2);
-    quad(0,k,k+4,k+5,k+1);
-    quad(0,k+3,k+2,k+6,k+7);
-    if(g.night&&detail) {
-      const mark=(x,t)=>at(x,1.11+(.15-mouth.lift)*t/depth,0xffca76,t);
-      const light=mark(x,.15);
-      mark(outer,.15);mark(outer,.6);mark(x,.6);
-      quad(1,light,light+1,light+2,light+3);
+// The survey supplies the entrance and axis, not the bore height.
+// Recess a dark roadway under a tapered lip. The mouth shares
+// the last measured deck station, including on a fresh DEM revision.
+export function drawMouth(g,p,w,dir,mouth) {
+  // Eleven pairs, plus two reflective markers at night.
+  const {vertex,quad,triangle}=g;
+  const {depth,lift,alignment,turn}=mouth;
+  const at=(x,y,color,t)=>vertex(p,x+dir*t*turn,y,color,dir*t*alignment);
+  const lip=.29*depth,inside=.53*depth;
+  const floor=-.09-Math.min(.74*lift,.23*depth);
+  const brow=floor+Math.min(4.2,Math.max(2.2,depth*.4));
+  const pair=(x,y,color,t)=>{
+    const i=at(-x,y,color,t);
+    at(x,y,color,t);
+    return i;
+  };
+  const join=(a,b)=>quad(0,a,a+1,b+1,b);
+  const road=pair(w,0,0x444342,0);
+  const recess=pair(w-.09,floor,0x15171a,inside);
+  const bottom=pair(w-.09,-lift-.95,0x121519,depth);
+  const back=pair(w-.09,brow-.26,0x191b1b,inside);
+  const soffit=pair(w,brow,0x696c67,lip);
+  const crown=pair(w+.34,brow+.37,0x73765e,lip);
+  const ridge=pair(w+.44,brow+.14,0x63684e,inside);
+  const slope=pair(w+.57,-lift-.53,0x555c46,depth);
+  join(road,recess);join(recess,bottom);join(recess,back);
+  join(back,soffit);join(soffit,crown);join(crown,ridge);join(ridge,slope);
+  const start=pair(w+.34,FOOT,0x616461,0);
+  const rail=pair(w+.34,1.09,0x9f9d96,0);
+  const end=pair(w+.57,FOOT,0x65685f,depth);
+  for(let s=0;s<2;s++) {
+    quad(0,start+s,rail+s,crown+s,end+s);
+    quad(0,end+s,crown+s,ridge+s,slope+s);
+    quad(0,road+s,recess+s,back+s,soffit+s);
+    triangle(0,road+s,soffit+s,rail+s);
+    triangle(0,rail+s,soffit+s,crown+s);
+    triangle(0,road+s,rail+s,start+s);
+    if(g.night) {
+      const side=s?1:-1;
+      const marker=(x,y)=>at(side*(w-x),brow+y,0xffca76,lip-.07);
+      const j=marker(.23,.05);
+      marker(1.21,.05);marker(1.21,.28);marker(.23,.28);
+      quad(1,j,j+1,j+2,j+3);
     }
   }
 }

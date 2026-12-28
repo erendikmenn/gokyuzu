@@ -326,8 +326,8 @@ function deck(r,g,detail) {
       const width=r.seine?w+.3:w*.93;
       box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }
-    if(p.s===0&&r.start.mouth)drawMouth(g,p,w,-1,r.start.mouth,detail);
-    if(p.s===r.length&&r.end.mouth)drawMouth(g,p,w,1,r.end.mouth,detail);
+    if(p.s===0&&r.start.mouth)drawMouth(g,p,w,-1,r.start.mouth);
+    if(p.s===r.length&&r.end.mouth)drawMouth(g,p,w,1,r.end.mouth);
     if(p.pier) {
       const portal=r.portals?.get(p.s);
       if(portal) {
@@ -371,8 +371,8 @@ export function bridgeGeometry(bytes,job,coverage) {
     r.priority=r.suspension?4:r.start.height!=null||r.end.height!=null?3:r.seine?2:r.wet?1:0;
     r.cost=(r.points.length+(r.piers?.length?0:1))*6+(r.piers?.length||0)*14;
     if(r.portals)r.cost+=16*r.portals.size;
-    if(r.start.mouth)r.cost+=20;
-    if(r.end.mouth)r.cost+=20;
+    if(r.start.mouth)r.cost+=job.night?30:22;
+    if(r.end.mouth)r.cost+=job.night?30:22;
     if(r.start.approach)r.cost+=14;
     if(r.end.approach)r.cost+=14;
     // Keep the water crossings first. Within a class, prefer coverage
