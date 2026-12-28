@@ -537,20 +537,22 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     ramp.visible=visible>0;
   }
   if (ramp) root.add(ramp);
+  const spill=visible && pads.length>coveredPads.length && fronts?.length && night>.04;
+  const space=lanes.length || spill ?
+    taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
+  if (spill) {
+    pools=apronSpill(fronts,space,field,resident,night);
+    if (pools) ramp.add(pools);
+  }
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
-      const space = taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls);
       if (resident) offLane=space.offLane;
       ink=taxiMarkings(lanes,space,night,field);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
-      if (ramp && pads.length) {
-        pools=apronSpill(fronts,space,field,resident,night);
-        if (pools) ramp.add(pools);
-      }
       // At most one atlas in the streaming grid. Its owning slot follows
       // the assigned gate, not whichever tile reached the client first.
       const g = field.gate;
