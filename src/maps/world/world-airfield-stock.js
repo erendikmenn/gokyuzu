@@ -59,8 +59,9 @@ export function stockPaving(geometry,night) {
 
 // Preserve the 24 m side and 34 m end fades without a per-runway alpha
 // texture. Place the interior samples at the measured pavement edge.
-export function stockVerge(w,h,width,span,soft,material) {
-  const geometry=new THREE.PlaneGeometry(w,h,7,7).rotateX(-Math.PI/2);
+export function stockVerge(w,h,width,span,soft,material,rows=1) {
+  const last=6+rows;
+  const geometry=new THREE.PlaneGeometry(w,h,7,last).rotateX(-Math.PI/2);
   const {position}=geometry.attributes;
   const rgba=new Uint8Array(position.count*4);
   const edge=width/2+Math.min(5.8,width*.14), end=span/2;
@@ -69,8 +70,9 @@ export function stockVerge(w,h,width,span,soft,material) {
   const gravel=new THREE.Color(.088,.086,.083);
   for (let i=0;i<position.count;i++) {
     const col=i%8,row=Math.floor(i/8);
-    const a=Math.min(col,7-col),b=Math.min(row,7-row);
-    position.setXYZ(i,col<4 ? -x[a] : x[a],0,row<4 ? -z[b] : z[b]);
+    const a=Math.min(col,7-col),b=Math.min(row,last-row,3);
+    const along=b===3 ? z[3]*(2*(row-3)/rows-1) : row<3 ? -z[b] : z[b];
+    position.setXYZ(i,col<4 ? -x[a] : x[a],0,along);
     const color=!soft && a===3 && b===3 ? gravel : material.color;
     rgba[i*4]=Math.round(255*color.r);
     rgba[i*4+1]=Math.round(255*color.g);

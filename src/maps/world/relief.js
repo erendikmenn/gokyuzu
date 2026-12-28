@@ -273,6 +273,7 @@ export function relief(renderer, uniforms, decodeHeight) {
   uniforms.uOtherFields = {value:Array.from({length:4},()=>new THREE.Vector4())};
   uniforms.uOtherCount = {value:0};
   uniforms.uGradeCount = { value:0 };
+  uniforms.uGradeBend = { value:new THREE.Vector3(-1,0,0) };
   uniforms.uGradeBase = { value:Array.from({length:6},()=>new THREE.Vector4()) };
   uniforms.uGradeAxis = { value:Array.from({length:6},()=>new THREE.Vector4()) };
   uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };

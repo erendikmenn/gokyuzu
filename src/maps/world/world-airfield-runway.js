@@ -107,6 +107,22 @@ function subtract(points, planes, out) {
     if (inside.length < 3) return;
     points = inside;
   }
+  return points;
+}
+
+// A few local strips bend through an intersection. Cut their pavement
+// and paint on the same stations. Otherwise a long edge stripe could
+// run straight through a hump in the concrete.
+const section=5;
+function sections(pieces){
+  const out=[];
+  for(let p of pieces){
+    const stations=p.map(q=>q[1]);
+    const lo=section*(1+Math.floor(Math.min(...stations)/section)), hi=Math.max(...stations);
+    for(let s=lo;p && s<hi;s+=section)p=subtract(p,[[0,1,-s]],out);
+    if(p)out.push(p);
+  }
+  return out;
 }
 
 function stripGeometry(frame, crossings, paint) {
@@ -119,10 +135,11 @@ function stripGeometry(frame, crossings, paint) {
       for (const p of pieces) subtract(p, planes, out);
       pieces = out;
     }
+    if(frame.offset)pieces=sections(pieces);
     for (const p of pieces) {
       const i = pos.length/3;
       for (const [x,s] of p) {
-        pos.push(x, 0, length/2-s);
+        pos.push(x, frame.offset?.(s)??0, length/2-s);
         uv.push(x/width+.5, s/length);
         normals.push(0,1,0);
       }
@@ -305,12 +322,17 @@ export function taxiShoulder(geometry,grain,stock) {
   return material;
 }
 
-function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
+function vergeMesh({width,finish,start,soft,surface,offset},grain,stock=false,warm) {
   const span=finish-start;
   const w=Math.max(54,width+14)+48,h=span+50+68;
   const material=vergeMaterial({width,span,w,h,soft,surface},grain,stock);
-  const geometry=warm ?? (stock ? stockVerge(w,h,width,span,soft,material) :
-    new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2));
+  const rows=offset?Math.ceil(h/section):1;
+  const geometry=warm ?? (stock ? stockVerge(w,h,width,span,soft,material,rows) :
+    new THREE.PlaneGeometry(w,h,1,rows).rotateX(-Math.PI/2));
+  if(offset){
+    const p=geometry.attributes.position;
+    for(let i=0;i<p.count;i++)p.setY(i,offset((finish+start)/2-p.getZ(i)));
+  }
   const verge=new THREE.Mesh(geometry,material);
 
   // Below the short exit of an open stand (-.095), above terrain (-.35).

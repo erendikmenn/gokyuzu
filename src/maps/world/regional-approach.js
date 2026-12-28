@@ -39,6 +39,7 @@ export function regionalApproach(object,field,runways,site,grainMap,night) {
         if(frame.hidden)continue;
         const axis=grade?.axes[i];
         frame.elevation=axis?.start??elevation;
+        if(grade?.bend)frame.offset=s=>grade.height(axis.x+s*axis.dx,axis.z+s*axis.dz)-axis.start-s*axis.slope;
         const dominant=frames.filter((other,j)=>!other.hidden&&(other.soft===frame.soft?j<i:!other.soft));
         const strip=worldRunway(frame,dominant,grain,night,site.renderer);
         const [a,b]=frame.ends;

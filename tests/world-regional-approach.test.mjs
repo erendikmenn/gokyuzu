@@ -12,7 +12,7 @@ globalThis.document={createElement:()=>({getContext:()=>({
 })})};
 const data=region=>readFile('data/'+region+'/runways.json','utf8').then(x=>JSON.parse(x).airports);
 const vec=()=>Array.from({length:6},()=>new Vector4());
-const u={uGradeCount:{value:0},uGradeAxis:{value:vec()},uGradeBase:{value:vec()}};
+const u={uGradeBend:{value:new Vector3()},uGradeCount:{value:0},uGradeAxis:{value:vec()},uGradeBase:{value:vec()}};
 const dx=12005000,dz=-4571000;
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,a+' != '+b);
 for(const region of ['tr','ist','sf'])for(const a of await data(region)){
@@ -22,6 +22,7 @@ for(const region of ['tr','ist','sf'])for(const a of await data(region)){
   const grade=regionalGrade(frames,a.elevation);
   uploadGrade(u,grade,dx,dz);
   assert.equal(u.uGradeCount.value,grade?frames.length:0);
+  assert.equal(u.uGradeBend.value.x,grade?.bend?.i??-1);
   if(!grade)continue;
   for(const [i,f] of frames.entries()){
     const b=u.uGradeBase.value[i],ax=u.uGradeAxis.value[i];
@@ -29,10 +30,50 @@ for(const region of ['tr','ist','sf'])for(const a of await data(region)){
     close(ax.x,f.length);close(ax.y,f.width/2+24);
     for(const [k,e] of f.ends.entries()){
       close(ax.z+ax.w*ax.x*k,e.elevation);
-      close(grade.height(e.x,e.z),e.elevation);
+      if(!grade.bend)close(grade.height(e.x,e.z),e.elevation);
     }
   }
 }
+// Independent samples from the deepest published terrain height packets.
+// On short strips the baked 450 m easing can extend to a runway end.
+const baked={
+  LTBP:['18',3.66,5.7189,6.9058,10.7355,11.9019],
+  LTFN:['13',875.9787,872.2291,870.548,865.8564,863.0184],
+  LTBX:['04',126.4764,126.0025,125.6557,125.2227,124.9565],
+};
+for(const apt of await data('tr')){
+  const ref=baked[apt.icao];
+  if(!ref)continue;
+  for(const renderer of [null,{isWebGPURenderer:true}]){
+    const world=new Group();
+    const site=gameAirfield(world,{id:apt.icao,regional:'tr'},[structuredClone(apt)],null,1,{renderer});
+    const frames=apt.runways.map(stripFrame);
+    const f=frames.find(a=>a.ends[0].ident===ref[0]);
+    for(const [i,k] of [0,.26,.41,.78,1].entries()){
+      const {x,z}=f.at(0,k*f.length);
+      close(site.grade.height(x,z),ref[i+1],.06);
+    }
+    const reverse=regionalGrade(apt.runways.map(r=>stripFrame({...r,ends:[...r.ends].reverse()})).reverse(),apt.elevation);
+    site.approach.show(100);
+    for(const f of frames){
+      const strip=world.getObjectByName(apt.icao+' '+f.ends.map(e=>e.ident).join('/'));
+      const course=strip.children[1],paint=course.getObjectByName('runway-markings');
+      for(const mesh of [course,paint]){
+        const pos=mesh.geometry.attributes.position;
+        assert.ok(pos.count>100);
+        for(let i=0;i<pos.count;i++){
+          const p=mesh.localToWorld(new Vector3().fromBufferAttribute(pos,i));
+          const {x,z}=f.at(0,f.along(p.x,p.z));
+          const h=site.grade.height(x,z);
+          close(h,reverse.height(x,z),.0001);
+          close(p.y,h+(mesh===paint ? .014 : 0),.0002);
+        }
+      }
+    }
+    site.dispose();
+  }
+}
+console.log('PASS short regional crossings follow baked terrain, paint and real sloped pavement');
 console.log('PASS all surveyed grades survive camera rebasing and both threshold elevations');
 for(const [region,code,id] of [['ist','LTFM','tr'],['sf','KSFO','sf']]){
   const a=(await data(region)).find(f=>f.icao===code);
