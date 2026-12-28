@@ -8,6 +8,15 @@ export async function loadWorldAssets(base, query) {
   const response=await fetch(url('map.json'),{credentials:'omit'});
   if(!response.ok)throw Error('World index unavailable');
   const reader=stageReader(await response.json(),base);
+  // An interrupted supplemental download must not disable the regional
+  // fields, legacy installations or the complete low-resolution globe.
+  if(reader.has('survey52')) {
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try { await reader.openSurveys(controller.signal); }
+    catch { console.warn('[world] detailed survey index unavailable'); }
+    finally { clearTimeout(timer); }
+  }
   const g=globalThis;
   g.irtifaStage={catalog:reader.catalog,libs:url('libs/'),wasm:url('flight.wasm')};
   g.irtifaWorkerURL=globalThis.__GK_COVER__ || url('map-worker.js');
