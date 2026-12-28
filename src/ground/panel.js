@@ -1,7 +1,7 @@
 import { injectCSS } from '../ui/styles.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 
-import { PUSH } from './guidance.js';
+import { PUSH, taxiKey } from './guidance.js';
 
 const CSS = `
 .gk-apron { position:absolute; top:45%; transform:translateY(-50%); left:max(14px,env(safe-area-inset-left));
@@ -150,6 +150,7 @@ export function createGroundPanel(hud, act) {
   }
   function update(t, f) {
     const g = t.guide, taxi = t.phase === 'taxi', s = t.stop;
+    const key = taxiKey(f);
     const speed = fmtDec(f.groundSpeed * KT) + ' kt';
     const kind = bridge ? 'Köprü' : 'Merdiven';
     const bags = t.bags + ' / ' + t.count + ' bagaj';
@@ -182,9 +183,10 @@ export function createGroundPanel(hud, act) {
           'Yönün ' + deg(g.p.h) + '. Q / E ile hizalan.';
         else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
+        else if (key === 3) note = '3 ile hareket et, sonra 2 ile gazı azalt. B ile yavaşla.';
         else note = '2 ile %20 gaz ver. B ile yavaşla. Hizalanınca durma desteği devrede.';
         if (!g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && g.left < 60 && !f.reverserCmd) {
-          action = 'Taksi gazı · %20'; op = 'throttle';
+          action = 'Taksi gazı · %' + key * 10; op = 'throttle';
         }
         break;
       }
@@ -215,7 +217,10 @@ export function createGroundPanel(hud, act) {
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note='Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
         label = 'Kalkış hazırlığı';
-        line=exit; note = 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
+        line = exit;
+        note = key === 3
+          ? 'Serbest taksiye geç. 3 ile hareket et, sonra 2 ile gazı azalt. Q/E ile dön, B ile yavaşla.'
+          : 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
     }

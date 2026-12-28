@@ -1,6 +1,11 @@
 import { atStand } from './stands.js';
 
 export const PUSH = 52;   // straight tow, in metres
+// Breakaway thrust for a stationary aircraft. Never command it automatically.
+export function taxiKey(f) {
+  return f.spec?.id === 'a350' && f.groundSpeed < 0.25 ? 3 : 2;
+}
+
 const wrap = (h) => h - 360 * Math.round(h / 360);
 
 /** The nose wheel, not the camera or the CG, belongs on the stop bar. */

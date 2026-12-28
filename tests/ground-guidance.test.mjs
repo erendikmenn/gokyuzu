@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { guidance, clearStrip, stopAssist, PUSH } from '../src/ground/guidance.js';
+import { guidance, clearStrip, stopAssist, PUSH, taxiKey } from '../src/ground/guidance.js';
 import { atStand, createStandAllocator } from '../src/ground/stands.js';
 import airbus from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
 import { loadField } from './ground-field.mjs';
+
+const heavy = { spec: { id: 'a350' }, mass: 283000, groundSpeed: 0 };
+assert.equal(taxiKey(heavy), 3);
+assert.equal(taxiKey({ ...heavy, groundSpeed: 1.59 }), 2);
+for (const spec of [airbus, boeing]) assert.equal(taxiKey({ spec, groundSpeed: 0 }), 2);
 
 const stop = { h: 359, x: 0, z: 0, nose: 11.4 };
 const p = { x: 0, z: 11.4 };

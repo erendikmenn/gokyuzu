@@ -4,7 +4,7 @@ import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
-import { clearStrip, clearTowPath, guidance, PUSH } from './guidance.js';
+import { clearStrip, clearTowPath, guidance, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
 import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
@@ -169,7 +169,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (action === 'call') return call();
     if (!trip) return;
     if (action === 'watch') { director.toggle(); return; }
-    if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(0.2); return; }
+    if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(taxiKey(f) / 10); return; }
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);
       tell(destination.name + ' rotası hazır. J ile haritayı aç.');
