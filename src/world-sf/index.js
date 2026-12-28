@@ -264,6 +264,9 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       // altitude. Give the sky the very same frame as the visible coast.
       if (terrain.skyFrame) terrain.update(dt, cam);
       environment.update(dt, cam, terrain.skyFrame);
+      // Atmosphere may have changed the clip plane. Fit only the final
+      // projection, keeping the camera pose and all simulation units intact.
+      terrain.skyFrame?.lens?.apply(cam, terrain.skyFrame);
       if (!terrain.skyFrame) terrain.update(dt, cam);
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);

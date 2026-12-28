@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
 import { chartPlaces } from '../../ui/chart-symbols.js';
@@ -266,7 +267,7 @@ export function streamRegions(ctx,base,registry,factories){
   const original={...base};
   const blend=base.setRegionBlend?.bind(base);
   let progress=0;
-  const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0};
+  const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0,lens:createSurveyLens()};
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
   function select(p,position) {
@@ -447,7 +448,10 @@ export function streamRegions(ctx,base,registry,factories){
       if(gap<3000 && ctx.playable && typeof document!=='undefined')moving(p).image();
       return active.cityChart||active.chart;
     },
-    update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
+    update(dt,camera){
+      skyFrame.lens.restore();
+      if(!stopped)tick(camera.position,dt,camera);
+    },
     setQuality(q){pack?.setQuality(q);},
     getHeight(x,z){
       if(!near(x,z))return original.getHeight(x,z);
@@ -461,6 +465,6 @@ export function streamRegions(ctx,base,registry,factories){
       if(!near(x,z))return original.isWater(x,z);
       const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
     },
-    dispose(){stopped=true;toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
+    dispose(){stopped=true;skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
   });
 }
