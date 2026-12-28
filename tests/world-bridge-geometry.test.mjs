@@ -85,3 +85,19 @@ const footings=[];
 for(let i=0;i<urban.position.length;i+=3)if(urban.position[i+1]<-20)footings.push(urban.position[i]);
 assert.ok(footings.some(x=>x<-14) && footings.some(x=>x>14),'abutments at the two bridge limits');
 console.log('PASS connected land ramps and abutments on a short overpass');
+
+const crossing=[[2048,1930],[2048,2166]],long=[[1960,2048],[2136,2048]];
+for(const lower of [{class:'primary'},road,{class:'primary',brunnel:'tunnel'}]) {
+  const g=bridgeGeometry(vectors([ [{...road,layer:2},long],[lower,crossing] ]),tile);
+  const feet=[];
+  for(let i=0;i<g.spans.length;i+=12) {
+    const a=g.spans[i+8]*5,b=g.spans[i+9]*5;
+    if(Math.abs(g.stations[a+1])>1)continue;
+    for(let j=a?g.stations[a-1]*3:0;j<g.stations[b-1]*3;j+=3)
+      if(g.position[j+1]<-20)feet.push(g.position[j]);
+  }
+  assert.equal(feet.length,4,'keep the centre support on a two-bay viaduct');
+  if(lower.brunnel==='tunnel')assert.ok(feet.every(x=>Math.abs(x)<3),'no displacement above a tunnel');
+  else assert.ok(feet.every(x=>Math.abs(x)>5.5),'no column on the lower roadway');
+}
+console.log('PASS pier placement clears streets and low decks without following buried lines');

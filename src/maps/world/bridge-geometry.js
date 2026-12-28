@@ -78,7 +78,7 @@ function sections(r) {
   const lead=from?Math.hypot(points[0].x-from.x,points[0].z-from.z):0;
   const tail=to?Math.hypot(points.at(-1).x-to.x,points.at(-1).z-to.z):0;
   const total=length+lead+tail;
-  const bays=Math.max(1,Math.round(length/(r.wet?95:52)));
+  const piers=r.seine?.piers||r.piers;
   const arch=r.seine?[0,...r.seine.piers,length]:null;
   if(arch) {
     for(let i=1;i<arch.length;i++) {
@@ -90,8 +90,8 @@ function sections(r) {
     const approach=Math.min(length*.31,46);
     if(!r.start.seam&&!r.start.joint)stops.push(approach);
     if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
-    for(let i=1;i<bays;i++)stops.push(length*i/bays);
-    if(bays===1 && total>16)stops.push(length/2);
+    if(piers)for(const s of piers)stops.push(s);
+    if(!piers?.length && total>16)stops.push(length/2);
   }
   const path=[0];
   for(let i=1;i<points.length;i++) {
@@ -105,11 +105,10 @@ function sections(r) {
   if(lead)slices.push({...from,s:-lead,tip:true});
   let j=1;
   for(const s of stops) {
-    if(s>0 && s<length && (s-slices.at(-1).s<.8||length-s<.8))continue;
+    const pier=piers?.includes(s);
+    if(s>0 && s<length && (s===slices.at(-1).s||!pier&&(s-slices.at(-1).s<.8||length-s<.8)))continue;
     while(j<path.length-1 && s>path[j])j++;
     const a=points[j-1],b=points[j],t=(s-path[j-1])/(path[j]-path[j-1]);
-    const pier=arch?r.seine.piers.includes(s):
-      s>4 && s<length-4 && Math.abs(s*bays/length-Math.round(s*bays/length))<1e-5;
     const p={s,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,pier};
     if(arch&&!r.seine.steel) {
       const i=arch.findIndex(d=>d>s);
@@ -228,7 +227,7 @@ export function bridgeGeometry(bytes,job) {
   let reserve=0;
   for(const r of paths) {
     r.score=r.suspension?1e7:r.width*r.length*(r.wet?5:1);
-    r.cost=(r.points.length+3)*4+Math.floor(r.length/(r.wet?95:52))*12;
+    r.cost=(r.points.length+3)*4+(r.piers?.length||0)*12;
     if(r.start.approach)r.cost+=12;
     if(r.end.approach)r.cost+=12;
     reserve+=r.cost;

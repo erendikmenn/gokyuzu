@@ -7,6 +7,7 @@ import { bounds, corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
 import { eastRiver } from './bridge-east-river.js';
 import { seine } from './bridge-seine.js';
+import { supports } from './bridge-supports.js';
 
 // Fallback widths include the edges of the slab. The transport class
 // alone never indicates a crossing.
@@ -28,8 +29,8 @@ const carriesTraffic=p=>widths.has(p.class) && p.subclass!=='platform' &&
 
 // Bridge ways often stop at the quay or at the edge of an underpass.
 // Carry a ramp along a confirmed continuation of the same mode only.
-function approaches(routes,layer,step,half) {
-  const candidates=new Map();
+function traffic(routes,surface,step,half) {
+  const candidates=new Map(),piers=supports(routes);
   const cell=(x,z)=>Math.floor(x/4)*2048+Math.floor(z/4);
   for(const r of routes) {
     if(r.level!==1||r.length<9||r.kind==='walk'&&(!r.wet||r.length<24))continue;
@@ -45,7 +46,7 @@ function approaches(routes,layer,step,half) {
       }
     }
   }
-  if(!candidates.size)return;
+  if(!candidates.size&&!piers)return;
   function match(p,q,kind) {
     const x=p.x*step-half,z=p.y*step-half;
     const targets=candidates.get(cell(x,z));
@@ -65,14 +66,20 @@ function approaches(routes,layer,step,half) {
       edge.approach={x:u,z:v};edge.alignment=alignment;
     }
   }
-  for(let i=0;i<layer.length;i++) {
-    const f=layer.feature(i),p=f.properties;
-    if(f.type!==2||p.brunnel||+p.layer||p.indoor||!carriesTraffic(p))continue;
+  for(const f of surface) {
+    const p=f.properties,kind=kindOf(p),width=widths.get(p.class);
     for(const line of f.loadGeometry())if(line.length>1) {
-      match(line[0],line[1],kindOf(p));
-      match(line.at(-1),line.at(-2),kindOf(p));
+      if(candidates.size) {
+        match(line[0],line[1],kind);
+        match(line.at(-1),line.at(-2),kind);
+      }
+      if(piers)for(let i=1;i<line.length;i++) {
+        const a=line[i-1],b=line[i];
+        piers.segment(a.x*step-half,a.y*step-half,b.x*step-half,b.y*step-half,width,0);
+      }
     }
   }
+  piers?.resolve();
 }
 
 function local(line,step,half) {
@@ -168,9 +175,11 @@ export function bridgePaths(bytes,job) {
   const layer=layers.transportation;
   if(!layer?.extent)return [];
   const span=40030228.88/16384/Math.cosh(Math.PI*(1-(job.y+.5)/8192));
-  const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[];
+  const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[],surface=[];
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i),p=f.properties;
+    // Keep the lazy feature, not a second set of decoded road coordinates.
+    if(f.type===2&&!p.brunnel&&!+p.layer&&!p.indoor&&carriesTraffic(p))surface.push(f);
     if(p.brunnel!=='bridge'||+p.layer<0||+p.indoor===1||p.indoor==='yes')continue;
     const level=Math.min(8,Math.max(1,Math.round(+p.layer||1)));
     if(f.type===3 && p.class==='bridge') {
@@ -191,8 +200,9 @@ export function bridgePaths(bytes,job) {
   if(routes.length) {
     const shapes=waters(layers,span);
     for(const r of routes)r.wet=crossesWater(r.points,shapes);
-    approaches(routes,layer,step,half);
   }
   seine(routes,job,span,layers);
-  return eastRiver(unclaimed(routes,job,span),job,span,layers);
+  const visible=eastRiver(unclaimed(routes,job,span),job,span,layers);
+  if(visible.length)traffic(visible,surface,step,half);
+  return visible;
 }

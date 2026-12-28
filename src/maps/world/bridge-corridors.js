@@ -77,7 +77,7 @@ function offset(points,px,pz,tolerance) {
 // Sections across a long way recover the width (and the offset of a
 // one-way lane) from a mapped bridge outline. Reject flared junctions,
 // transverse polygons and the wide cut at a pier.
-function section(r,distance) {
+export function section(r,distance) {
   for(let j=1;j<r.points.length;j++) {
     const a=r.points[j-1],b=r.points[j],length=Math.hypot(b.x-a.x,b.z-a.z);
     if(distance>length) { distance-=length;continue; }
