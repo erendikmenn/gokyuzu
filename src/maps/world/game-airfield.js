@@ -2,7 +2,7 @@
 // vertex buffers stay local even at the far end of an intercontinental leg.
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
-import { runwaySurface } from './runway-surface.js';
+import { stripFrame, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -17,16 +17,6 @@ function inside(x, z, polygon) {
     if ((a.y > z) !== (b.y > z) && x < a.x + (z - a.y) * (b.x - a.x) / (b.y - a.y)) hit = !hit;
   }
   return hit;
-}
-
-function corridor({ ends: [a, b], width }) {
-  const length = Math.hypot(b.x - a.x, b.z - a.z);
-  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
-  return (x, z, buffer) => {
-    const s = (x - a.x) * dx + (z - a.z) * dz;
-    return s > -buffer && s < length + buffer &&
-      Math.abs((x - a.x) * dz - (z - a.z) * dx) < width / 2 + buffer;
-  };
 }
 
 // Some directories carry a second measurement with reversed ends. Compare
@@ -477,19 +467,18 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       },
     };
   }
-  const strips = [], corridors = runways.map(corridor);
-  const inStrip = (u, v, margin) => corridors.some(test => test(u, v, margin));
-  for (const { width, ends } of runways) {
-    const [a, b] = ends, dx = b.x - a.x, dz = b.z - a.z;
-    const length = Math.hypot(dx, dz), heading = Math.atan2(dx, -dz);
-    const strip = { field, width, length, elevation, ends, heading, margin: 54, extension: 300, mapped: true };
-    strip.grain = grain ??= grainMap(strip);
-    const surface = runwaySurface(strip);
+  const strips = [], frames = runways.map(stripFrame);
+  const inStrip = (u, v, margin) => frames.some(f => f.contains(u, v, margin));
+  for (const [i, frame] of frames.entries()) {
+    const { ends: [a, b], width } = frame;
+    frame.elevation = elevation;
+    grain ??= grainMap({ ...frame, field: { ...field, streamed: true } });
+    const dominant = frames.filter((f, j) => f.soft === frame.soft ? j < i : !f.soft);
+    const surface = worldRunway(frame, dominant, field, grain, nightK);
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
-    surface.position.set(a.x, elevation, a.z);
     object.add(surface);
     strips.push(surface);
-    for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
+    for (const e of frame.ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
   }
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
@@ -522,7 +511,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       bridge?.update();
       for (const strip of strips) {
         strip.visible = d < 40000;
-        strip.children[2].visible = d < 4500;
+        if (strip.children[2]?.isInstancedMesh) strip.children[2].visible = d < 4500;
       }
       if (mapped) {
         mapped.root.visible = d < 30000;

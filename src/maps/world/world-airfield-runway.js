@@ -1,0 +1,176 @@
+import * as THREE from 'three';
+import { depthBias } from '../../world-sf/airports_ground.js';
+import { fieldMaterial } from './airfield-material.js';
+import { groundMap, layoutFor } from './airfield-ground.js';
+import { airfieldLights } from './airfield-lights.js';
+import { runwayPaint } from './world-airfield-paint.js';
+
+const natural = /^(?:GRASS|GRS|TURF|DIRT|EARTH|SAND|SOIL|GRAVEL|GRVL|GVL|GRE|SNOW|ICE|CLAY|SOD|LATERITE)(?:$|[ /-])/i;
+
+export function stripFrame({ ends, width, surface }) {
+  const [a,b] = ends, length = Math.hypot(b.x-a.x, b.z-a.z);
+  const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
+  const along = (x,z) => (x-a.x)*dx + (z-a.z)*dz;
+  const across = (x,z) => (z-a.z)*dx - (x-a.x)*dz;
+  return {
+    ends, width, length, surface, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
+    dx, dz, along, across,
+    at: (u,s) => ({x:a.x - dz*u + dx*s, z:a.z + dx*u + dz*s}),
+    contains(x,z,margin) {
+      const s = along(x,z);
+      return s > -margin && s < length+margin && Math.abs(across(x,z)) < width/2+margin;
+    },
+  };
+}
+
+// A secondary runway loses only its intersection with a dominant strip.
+// Express the four half-planes in the secondary strip's local coordinates
+// before making Float32 buffers, even for remote arrival fields.
+function crossing(frame, other) {
+  const [a] = frame.ends, c = frame.dx*other.dx + frame.dz*other.dz;
+  const s = frame.dx*other.dz - frame.dz*other.dx;
+  const x = other.across(a.x,a.z), y = other.along(a.x,a.z);
+  const planes = [
+    [c,-s, x + other.width/2], [-c,s, other.width/2 - x],
+    [s,c, y], [-s,-c,other.length - y],
+  ];
+  if (planes.some(([u,v,k]) => k + Math.abs(u)*frame.width/2 + Math.max(0,v)*frame.length <= 0)) return null;
+  return planes;
+}
+
+function subtract(points, planes, out) {
+  for (const [u,v,k] of planes) {
+    const inside = [], outside = [];
+    let a = points.at(-1), da = u*a[0]+v*a[1]+k;
+    for (const b of points) {
+      const db = u*b[0]+v*b[1]+k;
+      if ((da < 0) !== (db < 0)) {
+        const t = da/(da-db), p = [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+        inside.push(p);
+        outside.push(p);
+      }
+      (db < 0 ? outside : inside).push(b);
+      a = b;
+      da = db;
+    }
+    if (outside.length >= 3) out.push(outside);
+    if (inside.length < 3) return;
+    points = inside;
+  }
+}
+
+function stripGeometry(frame, crossings, paint) {
+  const {width,length} = frame;
+  const pos = [], uv = [], normals = [], faces = [];
+  function quad(points) {
+    let pieces = [points];
+    for (const planes of crossings) {
+      const out = [];
+      for (const p of pieces) subtract(p, planes, out);
+      pieces = out;
+    }
+    for (const p of pieces) {
+      const i = pos.length/3;
+      for (const [x,s] of p) {
+        pos.push(x, 0, length/2-s);
+        uv.push(x/width+.5, s/length);
+        normals.push(0,1,0);
+      }
+      for (let k = 2; k < p.length; k++) faces.push(i,i+k-1,i+k);
+    }
+  }
+  if (paint) runwayPaint(frame, quad);
+  else quad([[-width/2,0],[width/2,0],[width/2,length],[-width/2,length]]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.parameters = {width,height:length};
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals,3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(faces);
+  return geometry;
+}
+
+// One shared two-channel aggregate tile instead of a 4096 px baking target
+// per runway. Macro wear, longitudinal pours, touchdown rubber and paint
+// retain their metre scale on a long runway and through mip transitions.
+const wear = /* glsl */`
+  vec2 metres = (vRoughnessMapUv - vec2(.5,0.)) * stripSize;
+  vec2 pixel = max(fwidth(metres),vec2(.001));
+  float grit = texture2D(roughnessMap,metres/8.2).r - .5;
+  float cloud = texture2D(roughnessMap,metres/137.).g - .5;
+  float roughnessFactor = clamp(roughness + .18*grit + .17*cloud,.54,1.);
+  diffuseColor.rgb *= 1. + .39*grit + .43*cloud;
+  #ifdef WORLD_SOFT
+    float row = smoothstep(.03,.07,fract(metres.x/5.));
+    diffuseColor.rgb *= .93 + .07 * row;
+  #else
+    float lateral = abs(metres.x);
+    float along = min(metres.y,stripSize.y-metres.y);
+    float streak = texture2D(roughnessMap,metres/vec2(6.2,119.)).g;
+    float bogies = 1. - smoothstep(.65,3.7,abs(lateral - min(4.,stripSize.x*.127)));
+    float rub = smoothstep(82.,315.,along)*(1.-smoothstep(385.,1240.,along));
+    rub *= (.18 + .82*bogies) * (1.-smoothstep(7.,15.,lateral)) * (.18 + .82*streak);
+    #ifdef WORLD_PAINT
+      diffuseColor.rgb *= 1. - .72*rub;
+    #else
+      vec2 span = vec2(7.62,worldJoint);
+      vec2 seam = abs(fract(metres/span+.5)-.5)*span;
+      vec2 joint = (1.-smoothstep(vec2(.015),vec2(.075)+pixel*.36,seam))*(1.-smoothstep(vec2(.1),vec2(.7),pixel));
+      float lane = fract(dot(floor(metres/span),vec2(.351,.719)));
+      float cut = (1.-smoothstep(.055,.22,abs(fract(metres.y*5.)-.5)))*(1.-smoothstep(.03,.16,pixel.y));
+      diffuseColor.rgb *= .958 + .084*lane - .14*max(joint.x,joint.y) - .15*cut;
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.018,.018,.02),rub*.93);
+      roughnessFactor = mix(roughnessFactor,.63,rub);
+    #endif
+  #endif
+`;
+
+function courseMaterial(frame, grain, night, paint) {
+  const concrete = /^CON/i.test(frame.surface);
+  const grass = /^(?:GRASS|GRS|TURF|SOD)/i.test(frame.surface);
+  const color = paint ? 0xe6e5db : frame.soft ? (grass ? 0x767a4f : 0x998365) : concrete ? 0x928e86 : 0x595b5d;
+  const mat = new THREE.MeshStandardMaterial({color, roughness:paint ? .68 : .91, roughnessMap:grain});
+  if (paint) mat.emissive.setHex(0xfff4da).multiplyScalar(.034*night);
+  mat.name = paint ? 'world-strip-paint' : frame.soft ? 'world-strip-soft' : 'world-strip-course';
+  mat.defines = {...mat.defines, ...(paint ? { WORLD_PAINT:1 } : frame.soft ? { WORLD_SOFT:1 } : {})};
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.stripSize = {value:new THREE.Vector2(frame.width,frame.length)};
+    shader.uniforms.worldJoint = {value:concrete ? 7.5 : 167};
+    shader.fragmentShader = 'uniform vec2 stripSize; uniform float worldJoint;\n' +
+      shader.fragmentShader.replace('#include <roughnessmap_fragment>',wear);
+  };
+  if (paint) depthBias(mat,5);
+  return mat;
+}
+
+export function worldRunway(frame, dominant, field, grain, night) {
+  const {width,length,ends,heading,soft} = frame;
+  const root = new THREE.Group();
+  root.rotation.y = -heading;
+  root.position.set(ends[0].x, frame.elevation, ends[0].z);
+  const margin = soft ? 3 : 54, extension = soft ? 4 : 300;
+  const strip = {...frame, field:{...field,streamed:true}, margin, extension, mapped:true};
+  const plan = layoutFor(strip), w = width+2*margin, l = length+2*extension;
+  const verge = new THREE.Mesh(new THREE.PlaneGeometry(w,l).rotateX(-Math.PI/2),
+    soft ? new THREE.MeshStandardMaterial({color:0x767552}) :
+      fieldMaterial(groundMap(strip,plan), grain, w, l, plan));
+  verge.position.set(0,-.08,-length/2);
+  verge.receiveShadow = true;
+  verge.renderOrder = 3;
+  const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);
+  const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false));
+  course.position.z = -length/2;
+  course.renderOrder = 5;
+  course.receiveShadow = true;
+  root.add(verge,course);
+  if (!soft) {
+    const paint = new THREE.Mesh(stripGeometry(frame,crossings,true), courseMaterial(frame,grain,night,true));
+    paint.name = 'runway-markings';
+    paint.position.y = .014;
+    paint.receiveShadow = true;
+    paint.renderOrder = 6;
+    course.add(paint);
+    root.add(airfieldLights(strip,plan));
+  }
+  return root;
+}

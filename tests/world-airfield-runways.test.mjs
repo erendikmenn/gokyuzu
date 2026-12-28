@@ -1,7 +1,7 @@
 // Render-only ownership. A route can carry a second strip survey and the
 // reverse of the first record. Neither the menu nor its gate may move.
 import assert from 'node:assert/strict';
-import { Group, Vector3 } from 'three';
+import { Group, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 
@@ -33,7 +33,45 @@ for (const [i, r] of [first, parallel, cross].entries()) {
     assert.ok(Math.hypot(v.x - end.x, v.y - site.elevation, v.z - end.z) < 1e-6);
   }
 }
-site.dispose();
 assert.equal(gameAirfield(new Group(), { id: 'MISSING' }, [airport]), null);
 assert.equal(gameAirfield(new Group(), { id: 'TEST' }, [{ ...airport, runways: [{ ...first, ends: [a, a] }] }]), null);
 console.log('PASS one runway per alignment, parallel and crossing thresholds, immutable gate and flight records');
+
+// A crossing has a single wearing course. Test the rendered triangles,
+// including an off-centre point that cannot be on either diagonal.
+const lanes = group.children.map(g => g.children[1]);
+group.updateMatrixWorld();
+const probe = new Raycaster(new Vector3(x + 3, 200, z + 551), new Vector3(0, -1, 0));
+assert.equal(probe.intersectObjects(lanes, false).length, 1, 'one surface at the crossing');
+const markings = group.getObjectByName('runway-markings');
+assert.ok(markings, 'vector threshold and touchdown paint');
+assert.ok(markings.receiveShadow && markings.material.polygonOffset);
+// Markings use the same local station axis as the aircraft and lights.
+const ink = (right, station) => {
+  probe.ray.origin.set(x - right, 200, z + station);
+  return probe.intersectObject(markings, false).length > 0;
+};
+assert.ok(ink(2.5,20) && ink(-2.5,20) && !ink(0,20), 'paired threshold stripes with a central gap');
+assert.ok(ink(12,320) && !ink(9,320), 'aiming point blocks');
+assert.ok(ink(2.5,2980) && !ink(0,2980), 'reciprocal threshold');
+assert.ok(ink(21.9,1400) && !ink(21,1400), 'edge stripe');
+let dashes = 0, prev = false;
+for (let station = 150; station < 2850; station += 5) {
+  const painted = ink(.05,station);
+  if (painted && !prev) dashes++;
+  prev = painted;
+}
+assert.ok(dashes >= 44 && dashes <= 46);
+for (const lane of lanes) {
+  assert.equal(lane.material.roughnessMap, lanes[0].material.roughnessMap);
+  assert.equal(lane.material.map, null, 'paint does not need a per-strip texture');
+}
+site.dispose();
+const surface = new Group();
+const grass = { ...first, surface: 'GRASS', ends: [a, { ...b, z: z + 443 }] };
+const soft = gameAirfield(surface, {id:'TEST'}, [{ ...airport, runways: [grass] }]);
+assert.equal(surface.getObjectByName('runway-markings'), undefined);
+assert.equal(surface.getObjectByName('TEST 18L/36R').children[1].material.map, null);
+assert.ok(!surface.children[0].children.some(m => m.geometry?.getAttribute('fixture')));
+soft.dispose();
+console.log('PASS runway crossing priority and no paved markings or approach array on turf');
