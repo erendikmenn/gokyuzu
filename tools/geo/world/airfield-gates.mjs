@@ -36,7 +36,7 @@ result.set('LFPG', ['A38', true, 2.5591042, 49.0017582, 2.558743, 49.0008286]); 
 result.set('LFPO', ['E42', false, 2.3651404, 48.7239272, 2.3648298, 48.7246933]); // way 964427851, parking ref only
 result.set('RJTT', ['6', true, 139.7847953, 35.5449026, 139.7838986, 35.5444816]); // way 500718456
 result.set('OMDB', ['B22', true, 55.3632107, 25.2467727, 55.3628286, 25.2462]); // way 264962196
-result.set('YSSY', ['51', true, 151.1659099, -33.9383371, 151.165973, -33.9383221]); // way 641629824
+result.set('YSSY', ['53', true, 151.1661499, -33.9389598, 151.166192, -33.9389499]); // way 641629825
 // Guarulhos T3. Parking node https://www.openstreetmap.org/node/13328475688
 // and approach from https://www.openstreetmap.org/way/1257306654.
 result.set('SBGR', ['511', true, -46.4740038, -23.4282983, -46.4749565, -23.4285716]);

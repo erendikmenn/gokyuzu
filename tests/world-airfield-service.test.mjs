@@ -83,10 +83,7 @@ for (const id of ['EGLL','LFPG','KJFK','SBGR','RJTT','OMDB','LFPO','YSSY']) {
     assert.ok(clearStrip(apt,flat,spec,stop),id+' straight pushback');
     if (g.mapped) {
       const clear = towOptions(stop,spec,path).some(p=>clearTowPath(apt,flat,spec,p));
-      // The 51 stop is beyond the end of the OSM segment. Its A350
-      // turn needs additional surveyed apron in the ground chart.
-      if (!clear && id==='YSSY' && spec===a350) console.log('NOTE YSSY 51 A350 straight push only');
-      else assert.ok(clear,id+' '+spec.id+' retains its existing exit on the measured apron');
+      assert.ok(clear,id+' '+spec.id+' retains its existing exit on the measured apron');
     }
     assert.equal(site.taxiPaths(),path);
   }

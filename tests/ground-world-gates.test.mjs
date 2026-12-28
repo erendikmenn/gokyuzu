@@ -12,11 +12,11 @@ const db=createWorldAirports({baseURL,loadJSON:async url=>JSON.parse(readFileSyn
 if(!existsSync(new URL('manifest.json',baseURL))){
   console.log('SKIP optional offline airport catalogue');
 } else {
-  for(const id of ['SBGR','LFPG','EGLL','OMDB','RJTT','LFPO','LTAC']){
+  for(const id of ['SBGR','LFPG','EGLL','OMDB','RJTT','LFPO','YSSY','LTAC']){
     const g=groundGame(id,{record:await db.get(id),assist:true});
     const {ops,press,until,permit,gate,f}=g;
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
-    const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L',OMDB:'12L',RJTT:'34L',LFPO:'07'})[id];
+    const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L',OMDB:'12L',RJTT:'34L',LFPO:'07',YSSY:'16R'})[id];
     assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
     press('next');until('connect');press('skip');permit('push','next');
     assert.equal(gate.departing,true,id+' must retire its inbound arrow before the first drawn pushback frame');
@@ -49,23 +49,28 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     console.log('PASS',id,gate.id,'no automatic route over provisional taxi paths');
     g.dispose();
   }
-  const guarulhos=await db.get('SBGR');
-  for (const [i,ident] of ['10L','10R','28L','28R'].entries()) {
-    const g=groundGame('SBGR',{record:guarulhos,make:models[i%models.length]});
-    await land(g,ident);
-    const t=g.ops.active,resets=g.f.resets;
-    g.press('planIn');g.until('vacate');
-    assert.equal(t.stop.ref,'511');
-    for(const {phase} of t.lane.legs) {
-      g.until(phase);
-      assert.equal(t.atc.role,phase==='inbound'?'Ground':'Tower');
-      g.permit(phase,'autoIn');
+  for (const [id,stand,directions] of [
+    ['SBGR','511',['10L','10R','28L','28R']],
+    ['YSSY','53',['07','25','34L','34R']],
+  ]) {
+    const record=await db.get(id);
+    for (const [i,ident] of directions.entries()) {
+      const g=groundGame(id,{record,make:models[i%models.length]});
+      await land(g,ident);
+      const t=g.ops.active,resets=g.f.resets;
+      g.press('planIn');g.until('vacate');
+      assert.equal(t.stop.ref,stand);
+      for(const {phase} of t.lane.legs) {
+        g.until(phase);
+        assert.equal(t.atc.role,phase==='inbound'?'Ground':'Tower');
+        g.permit(phase,'autoIn');
+      }
+      g.until('parked');
+      assert.ok(t.guide.ready && t.guide.distance<1.2 && g.f.parkingBrake);
+      assert.ok(!g.f.crashed && g.f.resets===resets);
+      console.log('PASS',id,ident,'→',stand,t.guide.distance.toFixed(2),'m');
+      g.dispose();
     }
-    g.until('parked');
-    assert.ok(t.guide.ready && t.guide.distance<1.2 && g.f.parkingBrake);
-    assert.ok(!g.f.crashed && g.f.resets===resets);
-    console.log('PASS SBGR',ident,'→ 511',t.guide.distance.toFixed(2),'m');
-    g.dispose();
   }
   const record=await db.get('KJFK');
   for(const [ident,make] of [['04R',models[0]],['22L',models.at(-1)]]){

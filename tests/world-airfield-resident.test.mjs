@@ -32,7 +32,7 @@ for (const [id,bay,n,contact,probes] of [
   ['KJFK','B47',207,true,[]],
   ['RJTT','6',790,false,[]],
   ['OMDB','B22',399,true,[]],
-  ['YSSY','51',350,false,[]],
+  ['YSSY','53',350,false,[]],
   ['LFPO','E42',180,false,[]],
 ]) {
   if (available) assert.ok(JSON.stringify(worldAirfieldPlan(id))===JSON.stringify(await extract(id)),id+' differs from the archive');
