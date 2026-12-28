@@ -28,19 +28,19 @@ function trace(exit,last,end,station) {
   return {points,hold,length,end};
 }
 
-export function planTaxi(paths,exit,ends,spec,requested) {
+export function planTaxi(paths,exit,ends,spec,requested,prepare) {
   if(!exit || !paths?.length || !ends?.length)return null;
   const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
   if(!targets.length)return null;
   // Prefer a direct route to the assigned runway. A shorter path to a
   // different threshold must not silently override a reachable assignment.
-  const direct=search(paths,exit,ends,spec,requested,targets,false);
+  const direct=search(paths,exit,ends,spec,requested,targets,false,prepare);
   if (direct && (!requested || direct.end.ident===requested)) return direct;
-  const permitted=search(paths,exit,ends,spec,requested,targets,true);
+  const permitted=search(paths,exit,ends,spec,requested,targets,true,prepare);
   return permitted?.end.ident===requested && requested ? permitted : direct || permitted;
 }
 
-function search(paths,exit,ends,spec,requested,targets,crossings) {
+function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
   const choices=[];
   const queue=network(paths,[exit]);
   const margin=spec.span/2+4;
@@ -87,5 +87,11 @@ function search(paths,exit,ends,spec,requested,targets,crossings) {
     }
   }
   choices.sort((a,b)=>a.score-b.score);
-  return choices[0]?.path||null;
+  // At parallel runways a surveyed stop bar can leave less room than
+  // the nominal hold. Test candidates in order before committing to one.
+  for(const {path} of choices) {
+    const lane=prepare ? prepare(path) : path;
+    if(lane)return lane;
+  }
+  return null;
 }

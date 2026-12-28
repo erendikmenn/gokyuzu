@@ -197,16 +197,19 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const follow=(lane,paths,strips)=>({
       lane,driver:taxiDriver(f,lane,world,()=>navigation().strips===strips && lines()===paths),
     });
-    const planDeparture = exit => {
-      const {strips,assigned}=navigation(),paths=lines();
-      const route=planTaxi(paths,exit,strips,f.spec,assigned?.ident);
-      if(!route)return null;
+    const prepareHold = route => {
       const lane=holdPosition(route,apt,f.spec);
       if(lane.hold<5)return null;
       if(lane.legs) {
         if(lane.hold-lane.legs.at(-2).goal<20)return null;
         lane.legs.at(-1).goal=lane.hold;
       }
+      return lane;
+    };
+    const planDeparture = exit => {
+      const {strips,assigned}=navigation(),paths=lines();
+      const lane=planTaxi(paths,exit,strips,f.spec,assigned?.ident,prepareHold);
+      if(!lane)return null;
       const r=lane.end;
       if(world.terrain?.fields) {
         world.departureRunway={...r,x:r.px,z:r.pz,heading:r.course,headingTrue:r.course*180/Math.PI};
@@ -242,8 +245,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(!other)return first;
       // The highest-ranked push may lead to a dead end for a large jet.
       // Offer the connected exit first, retaining the pilot's other option.
-      if(!planTaxi(paths,first.exit,strips,f.spec,assigned?.ident) &&
-          planTaxi(paths,other.exit,strips,f.spec,assigned?.ident))return [other,first];
+      if(!planTaxi(paths,first.exit,strips,f.spec,assigned?.ident,prepareHold) &&
+          planTaxi(paths,other.exit,strips,f.spec,assigned?.ident,prepareHold))return [other,first];
       return [first,other];
     };
     const cab=cabAt(apt,stop);
