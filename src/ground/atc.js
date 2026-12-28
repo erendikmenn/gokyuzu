@@ -1,5 +1,6 @@
 import { apronSpeaking, createATCRadio, speakable } from '../audio/atc-radio.js';
 import { contactStrip } from './runways.js';
+import { occupies } from './taxi-graph.js';
 
 // Simplified game exchanges, not operational clearances. No invented
 // frequencies, taxiway names or real traffic service. Crossings refer only
@@ -85,7 +86,7 @@ function handoff(state,landing,info) {
     {role:'Pilot',line:tower+', '+call+', airborne, '+runway+'.',hint},
     {role:'Tower',line:call+', contact Departure. Good day.',hint},
   ];
-  return {rows,landing,resets:f.resets,index:-1,time:0};
+  return {rows,strip,landing,resets:f.resets,index:-1,time:0};
 }
 
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
@@ -101,6 +102,23 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   function announce(landing,info){
     reset();
     flight=handoff(state,landing,info);
+    if(landing && flight)return {strip:flight.strip,resets:flight.resets};
+  }
+  // Only after an observed landing without a taxi network. This is a
+  // position report, never a movement approval or a step in the panel.
+  function observeExit(trip,arrival,strips,current){
+    const f=state.view,{strip,resets}=arrival;
+    if(trip.phase!=='taxi' || resets!==f.resets || strip.airport!==trip.icao ||
+        !trip.stop?.ref || !occupies(strip,f.position,f.spec) ||
+        !strips.some(r=>r.ident===strip.ident && r.px===strip.px && r.pz===strip.pz))return;
+    const call=aircraft[f.spec.id]||'Irtifa 1',station=airports[trip.icao]||trip.icao;
+    const ref=trip.stop.ref;
+    const hint=ref+' park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.';
+    const rows=[
+      {role:'Pilot',line:station+' Ground, '+call+', clear of runway '+strip.ident+'.',hint},
+      {role:'Ground',line:call+', parking position '+ref+' assigned. Hold short of all runways.',hint},
+    ];
+    flight={trip,strips,current,ref,rows,landing:true,resets,index:-1,time:0};
   }
   function updateFlight(dt){
     if(!flight)return;
@@ -188,6 +206,15 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   }
   function update(t,dt){
     if(!t)return updateFlight(dt);
+    if(flight?.trip===t){
+      const f=state.view;
+      if(t.phase!=='taxi' || t.aborting || t.stop?.ref!==flight.ref || !flight.current())reset();
+      else if(flight.strips.some(r=>occupies(r,f.position,f.spec))){
+        if(flight.index>=0)reset();
+        else flight.time=0;
+        return;
+      }else return updateFlight(dt);
+    }
     if(flight)reset();
     sync(t);
     if(!atc)return;
@@ -214,5 +241,5 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     else if(atc.stage==='receiving')atc.stage='reply';
     else if(atc.stage==='reading'){atc.stage='clear';atc.cleared=true;}
   }
-  return {update,intercept,reset,announce};
+  return {update,intercept,reset,announce,observeExit};
 }

@@ -76,7 +76,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
-  let bay, berth, bridge, timer = 0, gatePending=false;
+  let bay, berth, bridge, arrival, timer = 0, gatePending=false;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -137,6 +137,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
 
   function finish(show = true, completed = false) {
     atc.reset();
+    arrival=null;
     if (trip) {
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
@@ -265,6 +266,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // The landing card clears its score after this synchronous handover.
     trip.arrival=!load && !!state.landing?.last?.onRunway;
     atc.update(trip,0);
+    if(arrival && !load && !start && !lines().length){
+      const {strips}=navigation();
+      atc.observeExit(trip,arrival,strips,()=>navigation().strips===strips && !lines().length);
+    }
+    arrival=null;
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
       trip.act('next');
       if(load)trip.act('next');
@@ -407,7 +413,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
     if(trip)return;
-    atc.announce(true,info);
+    arrival=atc.announce(true,info);
     queueMicrotask(() => {
       if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(!!nearby(world,f));
     });
