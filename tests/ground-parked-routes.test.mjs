@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { openTaxiPaths } from '../src/ground/stands.js';
+import { openTaxiPaths, reserveArrival } from '../src/ground/stands.js';
 
 const origin = [100, -7800];
 const local = p => ({x: p.z - 2100, z: -p.x + 6200});
@@ -26,3 +26,19 @@ const near = [[at(-200,49),at(300,49)]];
 assert.equal(openTaxiPaths(field,near,local,36)[0],near[0]);
 assert.equal(openTaxiPaths(field,near,local,65).length,2);
 console.log('PASS plan around occupied stands in the native grid, preserve the free lane and parked fleet');
+
+// A non-contact decoration was positioned on the A7 alley itself. Assign
+// it before spawning props, keeping numbered and neighbouring stands intact.
+const stop = {x:500,z:800,h:0};
+const ramp = {origin:[500,800],stands:[
+  {...occupied(70),z:146}, {...occupied(-80),z:146,ref:'N5'},
+  {...occupied(300),z:146,occ:false}, {...occupied(450),z:420,occ:false},
+]};
+const before = structuredClone(ramp);
+const survey = () => [[{x:300,z:959},{x:1150,z:959}]];
+const assigned = reserveArrival(ramp,stop,survey);
+assert.deepEqual(assigned.stands.map(s=>s.occ),[false,true,false,true]);
+assert.deepEqual(ramp,before);
+assert.deepEqual(reserveArrival(ramp,stop).stands,ramp.stands);
+assert.deepEqual(reserveArrival({...ramp,stands:ramp.stands.slice(0,3)},stop,survey).stands,ramp.stands.slice(0,3));
+console.log('PASS only the unnamed stand on a known centre line moves, and only to an empty compatible bay');

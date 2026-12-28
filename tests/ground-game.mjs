@@ -113,8 +113,8 @@ export function groundField(id,record) {
     gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
       origin:apt.meta.origin,position:p=>p};
     gate.regionalCab = arrivalCab(apt.meta,stop);
-    const reserved = reserveArrival(apt.meta,stop);
-    if(gate.chartPaths)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,p=>p,span);
+    const reserved = loaded.reserved = reserveArrival(apt.meta,stop,gate.regionalTaxi);
+    if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,p=>p,span);
     colliders.addAirport(reserved,{terrain:{getHeight:ground}});
   }
   const ends = runwayEnds({airports:[airport]});

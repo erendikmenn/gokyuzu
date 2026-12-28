@@ -84,9 +84,46 @@ export function openTaxiPaths(meta, paths, toLocal, span = 65) {
   return result;
 }
 
+// The stand generator may leave an anonymous aircraft exactly on the painted
+// taxi centre line behind a named gate. Set up the fleet once, before either
+// props or their colliders exist. Only use an existing, unoccupied remote bay.
+function assignRemoteParking(meta, stop, survey) {
+  const [ox,oz] = meta.origin;
+  const stands = meta.stands;
+  const remote = s => s.cls === 'narrow' && !s.jb && !s.ref && valid(s);
+  const centre = s => atStand({...s,x:s.x+ox,z:s.z+oz},-13);
+  const distance = p => Math.hypot(p.x-stop.x,p.z-stop.z);
+  const nearby = stands.filter(s=>remote(s) && s.occ && distance(centre(s))<240);
+  if (!nearby.length) return;
+  const lines = survey();
+  function onLane(s, margin) {
+    const c = centre(s);
+    for (const line of lines) for (let i=1;i<line.length;i++) {
+      const a=line[i-1],b=line[i],x=b.x-a.x,z=b.z-a.z;
+      const t=Math.max(0,Math.min(1,((c.x-a.x)*x+(c.z-a.z)*z)/(x*x+z*z||1)));
+      if (Math.hypot(c.x-a.x-x*t,c.z-a.z-z*t)<margin) return true;
+    }
+    return false;
+  }
+  for (const from of nearby) {
+    if (!onLane(from,3)) continue;
+    const occupied = stands.filter(s=>s.occ && valid(s)).flatMap(parked);
+    const to = stands.find(s=>{
+      if (!remote(s) || s.occ!==false || distance(centre(s))<240) return false;
+      const box = parked(s);
+      // 65 m moving wing, 36 m parked wing and room for drift. The route
+      // planner still tests the full, rotated boxes on all affected lanes.
+      return !occupied.some(other=>overlaps(other,box)) && !onLane(s,55);
+    });
+    if (!to) continue;
+    stands[stands.indexOf(from)] = {...from,occ:false};
+    stands[stands.indexOf(to)] = {...to,occ:true};
+  }
+}
+
 // Only the mounted World scene reserves this lead-in. Both the parked
 // meshes and their collision boxes are built from the returned copy.
-export function reserveArrival(meta, stop) {
+export function reserveArrival(meta, stop, survey) {
   if (!stop || !meta.origin) return meta;
   const [ox, oz] = meta.origin;
   // The largest supported airliner is 65 m across. Its tow continues
@@ -98,6 +135,7 @@ export function reserveArrival(meta, stop) {
     const conflict = Array.isArray(boxes) ? boxes.some(b => overlaps(lane,b)) : overlaps(lane,boxes);
     return conflict ? { ...s, occ: false } : s;
   });
+  if (survey) assignRemoteParking({...meta,stands},stop,survey);
   // The light pool is positioned separately from its mast. Keep both
   // outside the same reserved span, including the full pushback path.
   const clear = (x,z) => !overlaps(lane,footprint({x,z,h:0},.5,.5,1));

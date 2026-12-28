@@ -134,8 +134,9 @@ async function assemble(ctx,registry,id,point,factories,fields) {
         const [x,n]=utm.fwd(lon,lat);
         record.cab={x,z:-n};
       }
-      const reserved=reserveArrival(meta,{...stop,h});
-      if(gate.chartPaths)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,toLocal,span);
+      const survey=gate.regionalTaxi && (()=>gate.regionalTaxi().map(line=>line.map(toLocal)));
+      const reserved=reserveArrival(meta,{...stop,h},survey);
+      if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,toLocal,span);
       arrivals.set(reserved,record);
       return reserved;
     },

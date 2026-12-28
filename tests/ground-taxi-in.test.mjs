@@ -55,6 +55,10 @@ function run(make,id,ident,spec,station,mode='full') {
     assert.equal(lever.throttle,mode==='throttle'?.6:0);
     assert.ok(!f.assist?.on);
     if(mode==='manual'){
+      // The physical throttle reflects the preceding automatic command
+      // until the host consumes the newly idle lever on its next frame.
+      for(let i=0;i<9 && !button('planIn');i++)step(1/30);
+      assert.ok(f.throttle<.05 && f.groundSpeed<=5.5 && button('planIn'));
       press('planIn');until('inbound');
       assert.doesNotMatch(t.atc.request,/clear of runway/);
       permit('inbound','autoIn');

@@ -77,12 +77,12 @@ export function worldApron(field,airport,group,spec) {
     gate.prepareTaxi?.();
     const paths=gate.regionalTaxi?.() ?? gate.chartPaths?.();
     if (!paths) return field.taxiPaths?.() ?? empty;
-    if (!field.regional || gate.regionalTaxi || !gate.paved) return paths;
+    if (!field.regional || !gate.paved) return paths;
     if (chart!==paths || pavement!==gate.paved || openTaxi!==gate.openTaxi) {
       openTaxi=gate.openTaxi;
       chart=paths;
       pavement=gate.paved;
-      const link=sideApronLink(gate,paths,airport.runways);
+      const link=!gate.regionalTaxi && sideApronLink(gate,paths,airport.runways);
       const survey=link ? [...paths,link] : paths;
       connections=openTaxi ? openTaxi(survey,spec.span) : survey;
     }
