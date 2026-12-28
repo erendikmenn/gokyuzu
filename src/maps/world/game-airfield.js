@@ -11,6 +11,7 @@ import { taxiJoins } from './taxi-joins.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
+import { regionalApproach } from './regional-approach.js';
 import { ownStrips, surveyOwner } from './world-airfield-ownership.js';
 import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
@@ -953,8 +954,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const z = (Math.min(...ends.map(e => e.z)) + Math.max(...ends.map(e => e.z))) / 2;
   let radius = 0;
   if (field?.regional) {
-    // Keep gameplay guidance, but never create a second apron, synthetic
-    // terminal, runway surface or lighting on top of a surveyed field.
+    // Keep gameplay guidance. No strip geometry is allocated while the
+    // original field is in view, even on the first frame at the gate.
     const gate=worldGate(airport,utm);
     for (const e of ends) radius=Math.max(radius,Math.hypot(e.x-x,e.z-z)+500);
     const marker=new THREE.Group();
@@ -963,7 +964,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     object.add(marker);
     const show=gate&&installGateSign(marker,gate,true,true);
     return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,surveyReady:true,
-      excludes:()=>false, install(){},dispose:ownStrips(object,field,runways),
+      ...regionalApproach(object,field,runways,{icao,x,z,elevation,radius,
+        renderer:ctx?.renderer??ctx?.nightRenderer},runwayGrain,nightK),
+      excludes:()=>false, install(){},
       update(p,height){
         if(!gate)return;
         if(height && Math.hypot(p.x-gate.x,p.z-gate.z)<4000){

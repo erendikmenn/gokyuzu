@@ -1,5 +1,6 @@
 // Geographic height sources. The flight CPU samples these exact uploads via reliefSampler.
 import * as THREE from 'three';
+import { gradeGLSL } from './regional-grade.js';
 import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
 import { regionalHeights } from './relief-pages.js';
@@ -28,6 +29,7 @@ export const elevationInputs = `
   uniform float uHeadroom;
   #ifdef WORLD_FLIGHT
     uniform float uSurfaceFade;
+    ${gradeGLSL}
   #endif
   uniform vec4 uAirfield;
   uniform vec4 uOtherFields[4];
@@ -114,15 +116,19 @@ export const displaceGround = `
       }
     }
     p.y += clamp(ground,-450.,uHeadroom);
-    // The local flight model uses one level strip. Feather visual relief out
-    // to its surroundings so low-resolution DSM peaks cannot bury a runway.
+    // Feather the landing area into local relief so a low-resolution
+    // DSM cannot bury the pavement during the approach.
     vec2 planar=p.xz;
     #ifdef WORLD_FLIGHT
       planar=(mat3(modelMatrix)*p).xz;
     #endif
     if (uAirfield.w>0.) {
       float planarMix = 1.-smoothstep(uAirfield.w,uAirfield.w+1800.,distance(planar,uAirfield.xy));
-      p.y = mix(p.y,uAirfield.z,planarMix);
+      float level=uAirfield.z;
+      #ifdef WORLD_FLIGHT
+        if (uGradeCount>0 && planarMix>0.) level=surveyGrade(planar)-.35;
+      #endif
+      p.y = mix(p.y,level,planarMix);
       vTerrainNormal = mix(vTerrainNormal,vec3(0.,1.,0.),planarMix);
     }
     for(int i=0; i<uOtherCount; ++i) {
@@ -240,6 +246,9 @@ export function relief(renderer, uniforms, decodeHeight) {
   uniforms.uHeights = { value:heights };
   uniforms.uOtherFields = {value:Array.from({length:4},()=>new THREE.Vector4())};
   uniforms.uOtherCount = {value:0};
+  uniforms.uGradeCount = { value:0 };
+  uniforms.uGradeBase = { value:Array.from({length:6},()=>new THREE.Vector4()) };
+  uniforms.uGradeAxis = { value:Array.from({length:6},()=>new THREE.Vector4()) };
   uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };
   uniforms.uHeadroom = { value:8000 };
   const heightPage=t=>'h52/'+t.x+'-'+t.y;

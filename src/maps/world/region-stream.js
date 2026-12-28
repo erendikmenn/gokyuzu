@@ -1,5 +1,6 @@
 import { nativeCities as cities } from './native-areas.js';
 import * as T from 'three';
+import { approachHandoff } from './regional-approach.js';
 import { arrivalField, arrivalOrder, arrivalUpload, linkArrivalTerrain } from './arrival-programs.js';
 import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
@@ -100,14 +101,18 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
     }
     return task;
   }};
-  const arrivals=new Map();
+  const arrivals=new Map(),grounds=new Map();
   // Only a stand start waits for a terminal. Do not block en-route
   // surveying or an airborne approach on building downloads.
   const gateStart=fields?.find(f=>f.gate && Math.hypot(f.gate.x-ctx.focus.x,f.gate.z-ctx.focus.z)<2);
   const local={...ctx,loader,closed:false,initialTerminal:!ctx.playable&&gateStart?.gate.icao,
     airportGround(meta,ground) {
+      if(local.closed)return;
+      const code=meta.icao.toUpperCase();
+      if(ground)grounds.set(code,ground);
+      else grounds.delete(code);
       const record=arrivals.get(meta);
-      if(!record || local.closed)return;
+      if(!record)return;
       const test=ground && pavement({meta,ground},record.stop,record.wideApron ? 520 : 260,{indexed:record.wideApron});
       record.gate.paved=test ? p=>test(grid.position(utm.inv(p.x,-p.z))) : null;
       // Keep the existing paint mesh in its native frame. Only a planned
@@ -150,7 +155,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
     },
     releaseModels(out){
       for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;gate.regionalPaint=null;gate.openTaxi=null;}
-      arrivals.clear();
+      arrivals.clear();grounds.clear();
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
     nativeDetail:id==='tr' && pages ? regionalSurface(grid,pages) : null,
@@ -167,7 +172,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
   local.regionFrame.primeField=arrivalField(local,wanted);
   local.regionFrame.primeUpload=arrivalUpload(local,wanted);
   const layers=[];
-  const pack={root,cam,view,grid,id,terrain,layers,local,
+  const pack={root,cam,view,grid,id,terrain,layers,local,grounds,
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
   // The in-flight charts use the original landmarks and typography,
   // independent of the menu's overview and the current flight's active fields.
@@ -289,7 +294,7 @@ export function streamRegions(ctx,base,registry,factories){
   const local=new T.Vector3();
   const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
   const geo=p=>utm.inv(p.x,-p.z);
-  const original={...base};
+  const original={...base},approach=approachHandoff();
   const blend=base.setRegionBlend?.bind(base);
   let progress=0;
   const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0,lens:createSurveyLens()};
@@ -472,6 +477,8 @@ export function streamRegions(ctx,base,registry,factories){
       else base.updateSigns(position);
     }
     present(dt,camera,match?.d);
+    if(camera&&ctx.playable)
+      stats.arrivalStrips=approach.update(base.fields,position,desired,registry[desired]?.includesIstanbul,pack,active,stats.regionBlend);
     if(!pack&&!continuous)country(point);
   }
   const obstacle={
@@ -561,7 +568,8 @@ export function streamRegions(ctx,base,registry,factories){
     setQuality(q){pack?.setQuality(q);},
     getHeight(x,z){
       if(!near(x,z))return original.getHeight(x,z);
-      const p=sample(x,z);return active.terrain.getHeight(p.x,p.z);
+      const p=sample(x,z), y=active.terrain.getHeight(p.x,p.z);
+      return stats.regionBlend<1 ? approach.height(x,z,original.getHeight,y,stats.regionBlend) : y;
     },
     levelAt(x,z){
       if(!near(x,z))return original.levelAt(x,z);
@@ -571,6 +579,6 @@ export function streamRegions(ctx,base,registry,factories){
       if(!near(x,z))return original.isWater(x,z);
       const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
     },
-    dispose(){stopped=true;skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
+    dispose(){stopped=true;approach.close();skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
   });
 }

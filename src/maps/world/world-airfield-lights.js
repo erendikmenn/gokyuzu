@@ -320,7 +320,8 @@ export function runwayLights(strip, frames, field, night, survey) {
   const arrays = { 'lights.pos':pos, 'lights.type':types, 'lights.hdg':headings,
     'lights.param':params, 'lights.mode':new Uint8Array(types.length) };
   const meta = {icao,origin:[0,0],radius,papi};
-  const ctx = {terrain:{getHeight:()=>0}, nightK:night, renderer:field.renderer};
+  const ground=field.grade ? (u,v)=>field.grade.height(x+u,z+v)-field.elevation : ()=>0;
+  const ctx = {terrain:{getHeight:ground}, nightK:night, renderer:field.renderer};
   const lights = buildLights(meta,arrays,ctx);
   // The chart-aligned parent cancels the first strip rotation. All of
   // the airport's directional lenses share one draw and the SF shader.

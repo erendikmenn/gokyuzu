@@ -10,6 +10,7 @@ import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
 import { gameBridges } from './game-bridges.js';
 import { createSurveyTerrain } from './survey-terrain.js';
+import { uploadGrade } from './regional-grade.js';
 import { gameAirfield, airfieldPrograms } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
@@ -200,9 +201,10 @@ export function createGameTerrain(ctx) {
   const distance = (x,z,field=nearest(x,z)) => field ? Math.hypot(x-field.x,z-field.z)-field.radius : Infinity;
   function getHeight(x, z) {
     const field=nearest(x,z), d=distance(x,z,field);
-    if (d <= 0) return field.elevation;
+    const level=d<1800 && (field.grade?.height(x,z) ?? field.elevation);
+    if (d <= 0) return level;
     const h = sample(utm.inv(x, -z));
-    return d >= 1800 ? h : lerp(field.elevation, h, smoothstep(d, 0, 1800));
+    return d >= 1800 ? h : lerp(level, h, smoothstep(d, 0, 1800));
   }
   function levelAt(x, z) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
@@ -231,6 +233,7 @@ export function createGameTerrain(ctx) {
       return;
     }
     // Keep the satellite a little below the feathered grass and pavement.
+    uploadGrade(floor.mesh.material.uniforms,field?.grade,x,z);
     if (field) local.set(field.x-x,field.z-z,field.elevation-.35,field.radius);
     // Flatten every visible airport, not only whichever is closest
     // to the camera. The extra uniforms stay in camera-local metres.
