@@ -388,9 +388,9 @@ export function createHUD(container) {
   const stripCells = new Map();
   function stripCell(key, label) {
     const c = el('div', 'gkh-st', stripBar);
-    el('i', null, c, label);
+    const i = el('i', null, c, label);
     const b = el('b', null, c, '—');
-    stripCells.set(key, { c, b });
+    stripCells.set(key, { c, i, b });
   }
 
   // ---------- warnings / effects ----------
@@ -509,6 +509,9 @@ export function createHUD(container) {
     q[i++] = num(f.fuel); q[i++] = num(f.torque) + 3 * num(f.rotorRPM) + 9 * num(f.collective);
     const e0 = Array.isArray(f.engines) && f.engines[0];
     q[i++] = e0 ? num(e0.n1) + 2 * num(e0.afterburner) : 0;
+    q[i++] = num(f.engines?.[1]?.n1);
+    q[i++] = groundOps ? num(f.mass) : 0;
+    q[i++] = groundOps ? num(f.groundSpeed) : 0;
     q[i++] = ap ? (ap.on ? 1 : 0) + 2 * (ap.athr ? 1 : 0) + 4 * (ap.lnav ? 1 : 0) : 0;
     q[i++] = ap ? num(ap.altitude) : 0; q[i++] = ap ? num(ap.heading) : 0; q[i++] = ap ? num(ap.speed) : 0;
     q[i++] = w ? (w.stall ? 1 : 0) + (w.overspeed ? 2 : 0) : 0;
@@ -1134,7 +1137,8 @@ export function createHUD(container) {
         text(ctx, ra < 1500 ? String(Math.round(ra)) : '----', ax1 - 7, yy + 1, ra < 50 ? C.caution : C.fg, false);
       }
     } else {
-      ro('GS', String(Math.round(gs)), sx0, sx1, y);
+      const taxi = groundOps && wantL ? groundDisplay?.(f, 'speed') : null;
+      ro('GS', taxi ?? String(Math.round(gs)), sx0, sx1, y);
       ro('M', (Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340).toFixed(2), sx0, sx1, y + 24, C.dim);
       ro('FT/DK', vsStr, ax0, ax1, y);
       if (agl != null && agl * FT < 2500 && !f.onGround) readout('RA', String(Math.round(agl * FT / 10) * 10), ax0, ax1, y + 24, agl < 60 ? C.caution : C.accent);
@@ -1216,6 +1220,7 @@ export function createHUD(container) {
   }
 
   function drawSystems(f) {
+    if (groundOps) groundDisplay?.(f, 'systems');
     const c = sctx, W = sysW / pscale, H = sysH / pscale;
     c.setTransform(dpr * pscale, 0, 0, dpr * pscale, 0, 0);
     c.clearRect(0, 0, W, H);
@@ -1223,7 +1228,7 @@ export function createHUD(container) {
     const eng = Array.isArray(f.engines) ? f.engines : [];
     const thr = clamp(num(f.throttle), 0, 1);
     const fuel = num(f.fuel, NaN);
-    const fuelStr = Number.isFinite(fuel) ? (fuel > 1.5 ? `${fmtInt(fuel)} kg` : `${Math.round(fuel * 100)}%`) : '—';
+    const fuelStr = Number.isFinite(fuel) ? (category === 'airliner' || fuel > 1.5 ? `${fmtInt(fuel)} kg` : `${Math.round(fuel * 100)}%`) : '—';
     const brakes = num(f.brakes) > 0.1 || f.brakes === true;
     if (category === 'fighter') {
       const det = clamp(num(spec.abDetent, 0.9), 0.5, 1);
@@ -1463,7 +1468,9 @@ export function createHUD(container) {
       if (leg) setText(nc.b, leg);
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
-    set('ias', String(Math.round(kt)));
+    const taxi = groundOps ? groundDisplay?.(f, 'speed') : null;
+    setText(stripCells.get('ias').i, taxi != null ? 'GS KT' : 'HIZ KT');
+    set('ias', taxi ?? String(Math.round(kt)));
     set('alt', fmtInt(Math.round(ft / 10) * 10));
     const fpm = num(f.verticalSpeed) * FPM;
     set('vs', `${fpm > 5 ? '+' : ''}${fmtInt(Math.round(fpm / 10) * 10)}`, fpm < -2000 && num(f.agl, 1e9) < 600 ? 'warn' : '');
@@ -1699,7 +1706,7 @@ export function createHUD(container) {
       lastT = now;
       pulse += dt;
       if (groundOps !== !!infoArg.ground) { groundOps = !!infoArg.ground; redrawAll = true; }
-      if (f.onGround) groundDisplay?.(f);
+      if (f.onGround && !groundOps) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
@@ -1736,6 +1743,7 @@ export function createHUD(container) {
       // DOM text (cockpit strip, autopilot FMA) at HZ_TEXT: formatted and compared 10 times a second, not every frame,
       // and once more after the flight stops changing (pause) so the frozen values are the last ones
       const textDue = due(T_TEXT, HZ_TEXT, now);
+      if (groundOps && textDue && (!panels || view === 'cockpit')) groundDisplay?.(f, 'systems');
       if (view === 'cockpit') { if (textDue) updateStrip(f, kt, ft); redrawAll = false; return; }
       if (cinematic && textDue) updateStrip(f, kt, ft);
 

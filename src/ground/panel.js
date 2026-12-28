@@ -220,16 +220,41 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   const foot = el('footer', '', card);
   const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
   let draw = null, field, airport, bridge, route, last = '';
+  let trip, liveData, liveSpeed;
   function reset(visible) {
-    draw = field = null;
+    draw = field = trip = null;
     root.hidden = !visible;
     call.hidden = !visible || !!callBlocked(); card.hidden = true;
   }
-  hud.onGroundDisplay?.(() => {
-    if (root.hidden || !card.hidden) return;
-    const blocked = !!callBlocked();
-    if (call.hidden !== blocked) call.hidden = blocked;
-  });
+  // The HUD samples GS and the engine panel at different rates. Use each
+  // actual reading here too, even when a control tick falls between draws.
+  function instruments(f, part) {
+    const t = trip;
+    if (!t) {
+      if (!root.hidden) {
+        const blocked = !!callBlocked();
+        if (call.hidden !== blocked) call.hidden = blocked;
+      }
+      return;
+    }
+    const towing = t.phase === 'towing';
+    if (part !== 'speed' && liveData && !towing) {
+      if (t.phase === 'starting' || t.phase === 'rundown') {
+        write(data, 'N1 % · ' + f.engines.map(e => fmtDec(e.n1 * 100)).join(' / '));
+      } else {
+        const target = t.phase === 'refuel' ? ' / ' + fmtInt(t.fuelTarget) + ' kg' : '';
+        write(data, 'Yakıt ' + fmtInt(f.fuel) + ' kg' + target + ' · Toplam ' + fmtInt(f.mass) + ' kg');
+      }
+    }
+    if (part !== 'systems') {
+      // The tug moves the airframe directly. Its speed never belongs on the IAS tape.
+      const gs = fmtDec((towing ? t.towSpeed : f.groundSpeed) * KT);
+      if (liveSpeed) write(flag, gs + ' kt');
+      if (towing) write(data, fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+gs+' kt');
+      return gs;
+    }
+  }
+  hud.onGroundDisplay?.(instruments);
   function begin(apt, stop, cab, destination) {
     root.hidden = card.hidden = false; call.hidden = true;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
@@ -239,12 +264,10 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   function update(t, f) {
     const g = t.guide, taxi = t.phase === 'taxi', s = t.stop;
     const key = taxiKey(f);
-    const speed = fmtDec(f.groundSpeed * KT) + ' kt';
     const kind = bridge ? 'Köprü' : 'Merdiven';
     const bags = t.bags + ' / ' + t.count + ' bagaj';
-    const fuel = fmtInt(f.fuel) + ' kg yakıt';
     const taking = t.fuelTarget > f.fuel + 0.1;
-    let label, line = fuel + ' · ' + fmtInt(f.mass) + ' kg', note = '', action = '', op = 'next';
+    let label, line, note = '', action = '', op = 'next';
     let extra = '', other = 'skip';
     const automatic=!!t.lane || t.phase==='brakeIn';
     const moving=t.phase==='taxiOut' || t.phase==='lineUp' || t.phase==='taxiIn' || t.phase==='brakeIn';
@@ -252,7 +275,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     const short=t.leg?.short?.ident;
     const approved=!!t.atc?.cleared;
     const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
-    write(flag, taxi || moving ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
+    liveSpeed = taxi || moving;
+    if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
     direction.hidden=t.phase!=='push' || !t.alternate;
@@ -329,7 +353,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         note='Otomatik takside uçak '+(short ? stopAt : 'park çizgisinde durur.');
         action=t.leg.short?'Bekleme noktasına git':'Kapıya otomatik taksi';op='autoIn';break;
       case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; note='Motorlar durunca '+(bridge?'köprüyü':'merdiveni')+' ve bagaj aracını çağırabilirsin.'; break;
-      case 'rundown': label = t.planned?'Kapı hazırlanıyor':'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
+      case 'rundown': label = t.planned?'Kapı hazırlanıyor':'Motorlar yavaşlıyor'; break;
       case 'connect':
         label=t.planned?'Uçuş hazırlığı':'Motorlar durdu';
         action=kind+' ve bagaj aracı çağır';
@@ -348,7 +372,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         }
         else { action = 'Yüklemeye geç'; note = 'Yakıt ikmali gerekmiyor.'; }
         break;
-      case 'refuel': label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor'; line = fuel + ' / ' + fmtInt(t.fuelTarget) + ' kg'; break;
+      case 'refuel': label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor'; break;
       case 'load': label = 'Yüklemeye hazır'; action = 'Bagajı yükle'; break;
       case 'loading': label = 'Bagaj yükleniyor'; line = 'Uçakta ' + bags; break;
       case 'loaded': label = 'Yükleme tamam'; action = 'Araçları gönder'; break;
@@ -361,10 +385,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
       case 'towing':
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
-        line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
         note = exit+' · Güç verme, fren çekici kontrolünde.'; break;
       case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=t.reason || exit; break;
-      case 'starting': label='Motorlar başlatılıyor'; line='N1 · %'+fmtInt(100*Math.max(...f.engines.map(e=>e.n1)));note='Rölanti bekleniyor. Park freni çekili.'; break;
+      case 'starting': label='Motorlar başlatılıyor'; note='Rölanti bekleniyor. Park freni çekili.'; break;
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note='Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
         if(automatic) {
@@ -413,7 +436,11 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     }
     watch.hidden = taxi || automatic;
     if(['refuel','unloading','loading'].includes(t.phase))note='Hızlandırılmış yer hizmeti';
-    write(title, label); write(data, line); write(hint, note); hint.hidden = !note;
+    trip = t;
+    liveData = line == null;
+    if (!liveData) write(data, line);
+    if (last !== t.phase || !hud.onGroundDisplay || hud.mode === 'off') instruments(f);
+    write(title, label); write(hint, note); hint.hidden = !note;
     track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
     alt.hidden = !extra; write(alt, extra);

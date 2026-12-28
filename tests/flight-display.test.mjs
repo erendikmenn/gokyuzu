@@ -46,6 +46,55 @@ let failed = 0, count = 0;
 const check = (name, ok, detail = '') => { count++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && (!ok || detail.length < 80) ? `  ${detail}` : ''}`); };
 const only = process.argv[2];
 
+// Services publish at simulation time. Check the text actually left on both
+// instruments between draws, including the last sample after motion stops.
+if (!only || only === 'a350' || only === 'ground') {
+  const { createGroundPanel } = await import('../src/ground/panel.js');
+  const { straightTow } = await import('../src/ground/tow-path.js');
+  const { default: spec } = await import('../src/aircraft/a350/spec.js');
+  const world = { ...MAPS[0], getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false };
+  const f = createFixedWingModel(spec), stop = { x: 0, z: 0, h: 0, ref: 'A7' };
+  f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: true });
+  const hud = createHUD(document.body);
+  hud.setAircraft({ id: spec.id, spec }, { quiet: true });
+  const panel = createGroundPanel(hud, () => {}, world);
+  panel.begin({ meta: { icao: 'KSFO', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
+  const data = document.querySelector('article').querySelector('small');
+  const t = { phase: 'refuel', guide: { p: stop }, stop, progress: .4, fuelTarget: 35000, tanker: 1 };
+  const paint = (view = 'exterior', ms = 17) => { tick(ms); hud.update(f, { world, view, ground: true }); };
+  const systems = () => drawn.get(document.querySelector('.gkh-sys').querySelector('canvas'));
+  const fuel = () => systems()[systems().indexOf('YAKIT') + 1];
+  f.fuel = 24362;
+  let matched = true;
+  for (let i = 0; i < 50; i++) {
+    if (i % 6 === 0) panel.update(t, f);
+    f.fuel += 13; f.mass += 13;
+    paint();
+    matched &&= data.textContent.includes(fuel());
+  }
+  paint('exterior', 150);
+  check('service and HUD show the same fuel throughout refuelling', matched && data.textContent.includes(fuel()) && fuel() === '25.012 kg', data.textContent + ' / ' + fuel());
+  t.phase = 'starting'; panel.update(t, f);
+  f.engines[0].n1 = .137; f.engines[1].n1 = .151; paint('exterior', 120);
+  f.engines[1].n1 = .187; paint('exterior', 120);
+  check('both N1 values advance independently', /13,7.*18,7/.test(data.textContent) && systems().includes('18.7'), data.textContent);
+  t.phase = 'towing'; t.path = straightTow(stop, 28, 52); t.moved = 12; t.towSpeed = 1.5;
+  f.parkingBrake = false; f.velocity.set(0, 0, 0); f.groundSpeed = 0;
+  panel.update(t, f);
+  for (const mode of ['full', 'compact']) {
+    hud.setMode(mode); paint('exterior', 120);
+    const speed = [...drawn].find(([c,w]) => c.classList.contains('gkh-cv') && c.style.display !== 'none' && w.includes('GS'))?.[1];
+    check(mode + ' GS follows the tow, not the idle engines', speed?.[speed.indexOf('GS')+1] === '2,9' && /2,9 kt/.test(data.textContent));
+  }
+  paint('cockpit', 120);
+  check('cockpit labels ground speed during towing', /GS KT2,9/.test(document.querySelector('.gkh-strip').textContent));
+  t.phase = 'load'; t.path = null; f.fuel = 1; panel.update(t, f); paint('exterior', 120);
+  check('last kg of fuel and gross weight have distinct labels', fuel() === '1 kg' && /Yakıt 1 kg.*Toplam/.test(data.textContent), data.textContent);
+  panel.reset(false);
+  tick(120); hud.update(f, { world, view: 'cockpit' });
+  check('handover restores the regular airspeed strip', /HIZ KT/.test(document.querySelector('.gkh-strip').textContent));
+}
+
 for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {
   const spec = (await import(`../src/aircraft/${A.id}/spec.js`)).default, heli = spec.category === 'helicopter', keys = heli ? HE_ACTIONS : FW_ACTIONS, wrong = new Map(), did = {};
   const note = (k, where) => { if (!wrong.has(k)) wrong.set(k, where); };
