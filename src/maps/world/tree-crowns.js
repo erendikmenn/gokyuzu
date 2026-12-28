@@ -60,8 +60,11 @@ export function shapeCrown(mesh) {
       position.setXYZ(j,dx*w+width*(sx*c*x-sz*s*z),min.y+h*y,dz*d+width*(sx*s*x+sz*c*z));
       // A crown is a canopy of translucent leaves. Favour skylight on
       // lateral faces and retain the original ambient shading at its core.
-      const a=normal.getX(j)/sx,b=normal.getZ(j)/sz;
-      const ny=normal.getY(j)/(high-low)+.31,inv=1/Math.hypot(a,b,ny);
+      // Blend the authored face normal toward the continuous branch
+      // envelope. Adjacent faces share the same light across UV seams.
+      const a=(normal.getX(j)*.13+.87*x/w)/sx,b=(normal.getZ(j)*.13+.87*z/d)/sz;
+      const ny=(normal.getY(j)*.13+.87*(2*t-1))/(high-low)+.51;
+      const inv=1/Math.max(.001,Math.hypot(a,b,ny));
       normal.setXYZ(j,(a*c-b*s)*inv,ny*inv,(a*s+b*c)*inv);
       const light=(.96+.055*variation)*(i ? .94 : 1);
       color.setXYZ(j,(.2+.8*color.getX(j))*light,(.2+.8*color.getY(j))*light,(.18+.82*color.getZ(j))*light);
@@ -69,12 +72,45 @@ export function shapeCrown(mesh) {
   }
   // The darker needle texture needs slightly more diffuse reflection.
   // No emissive term: trees must still disappear into a moonless night.
-  m.color.multiplyScalar(needle?1.78:1.24);
+  m.color.multiplyScalar(needle?1.96:1.37);
   g.computeBoundingBox();g.computeBoundingSphere();
   g.userData.worldCrown=true;
+  if(lobes.length>1) {
+    // At shadow-map resolution the two branches cover one silhouette.
+    // Draw just the upper one per cascade. Restore the full colour pass.
+    const count=(g.index?.count||position.count)/lobes.length;
+    mesh.onBeforeShadow=()=>{g.drawRange.count=count;};
+    mesh.onAfterShadow=()=>{g.drawRange.count=Infinity;};
+  }
 }
 
 export function canopyShadows(group,quality) {
   for(const mesh of group.children)if(mesh.geometry?.userData.worldCrown)
     mesh.castShadow=!!quality?.cityShadows;
+}
+
+// The SF near pack contains the matching foliage detail maps and shares
+// its albedo with the distant model. Reuse its normals when it arrives.
+// This is per stream, after the near pass has been precompiled. No new
+// texture, request, program permutation or change to the SF map.
+export function leafDetail(group) {
+  const normals=new Map();
+  for(const mesh of group.children) {
+    const m=mesh.material;
+    if(!mesh.name?.endsWith('_lod0')||!m?.name?.startsWith('leaves_')||!m.normalMap)continue;
+    if(!m.userData.worldLeafLight) {
+      m.color.multiplyScalar(1.19);
+      m.userData.worldLeafLight=true;
+    }
+    normals.set(m.name,m);
+  }
+  for(const mesh of group.children) {
+    const m=mesh.material;
+    if(!mesh.geometry?.userData.worldCrown||m.normalMap||!mesh.geometry.attributes.uv)continue;
+    const near=normals.get(m.name.replace(/_far$/,''));
+    if(!near)continue;
+    m.normalMap=near.normalMap;
+    m.normalScale.copy(near.normalScale).multiplyScalar(.73);
+    m.needsUpdate=true;
+  }
 }
