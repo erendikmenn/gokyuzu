@@ -63,6 +63,42 @@ for(const rolling of [false,true]){
 }
 console.log('PASS nav loss during readback and taxi, same gate after reacquisition');
 
+// A full scene eviction loses the reservation as well as the route. The
+// host has copied the last automatic thrust setting back into the lever.
+for(const make of models){
+  const g=atExit(make),t=g.ops.active;
+  g.permit('vacate','autoIn');
+  g.until('taxiIn',()=>t.driver.travelled>35 && g.lever.throttle>.08);
+  const before={...g.f.position};
+  g.world.terrain.fields=[];
+  g.step(.1);
+  assert.equal(g.lever.throttle,0,'do not hand back the last auto thrust');
+  for(let i=0;i<120;i++)g.step(.1);
+  assert.ok(!g.state.owner && !g.ops.active && !t.atc);
+  assert.ok(g.f.parkingBrake && g.f.groundSpeed<.1 && distance(before,g.f.position)<22);
+  assert.match(g.messages.at(-1),/Park yeri/);
+  g.dispose();
+}
+console.log('PASS full field loss brakes to a stop before handover');
+
+for(const phase of ['unload','towing']){
+  const g=groundGame('LTFM');
+  assert.ok(g.request());
+  g.press('next');g.until('connect');
+  if(phase==='unload'){g.press('next');g.until('unload');}
+  else {g.press('skip');g.permit('push','next');g.until('towing',()=>g.ops.active.moved>5);}
+  const t=g.ops.active,before={...g.f.position};
+  g.world.terrain.fields=[];
+  for(let i=0;i<220;i++){
+    g.step(.1);
+    if(t.tug || t.dock || t.carts)assert.ok(g.f.engines.every(e=>e.out),'keep engines off until detached');
+  }
+  assert.ok(!t.tug && !t.dock && !t.carts && !g.ops.active && !g.state.owner);
+  assert.ok(g.f.parkingBrake && distance(before,g.f.position)<.2);
+  g.dispose();
+}
+console.log('PASS full field loss disconnects vehicles before releasing the aircraft');
+
 // A runway may arrive without an identifier or direction. Its absence
 // must not be interpreted as a clearance, including the other direction.
 for(const key of ['ident','headingTrue']){
