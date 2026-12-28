@@ -1,4 +1,5 @@
 import { createATCStrip, flightCaption } from './atc-panel.js';
+import { BAG } from './gate-load.js';
 import { sampleLane } from './taxi-driver.js';
 import { injectCSS } from '../ui/styles.js';
 import { keySet } from '../ui/tutorial-keys.js';
@@ -20,6 +21,7 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
   overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
 @media(min-width:951px) and (min-height:571px) {
   .gkh:not(.gkh-compact) .gk-apron article { max-width:max(180px, calc(50vw - 424px * var(--s) - 24px)); }
+  .gk-apron article.service { width:214px; padding:9px; }
 }
 .gk-apron header,.gk-apron footer { display:flex; align-items:center; gap:6px; justify-content:space-between; }
 .gk-apron header { font:750 11px/1.3 var(--gk-mono); letter-spacing:.07em; color:#72f4d1; }
@@ -28,6 +30,9 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
 .gk-apron p { margin:5px 0 0; color:#c0d0dd; font-size:12px; }
 .gk-apron button.primary { display:block; width:100%; margin-top:10px; color:#092920; background:#75f2cf; border:none; border-radius:8px; font-size:13px; }
 .gk-apron button.primary:hover,.gk-apron button.primary:focus-visible { background:#bffff0; }
+.gk-apron .service button.primary { padding-inline:5px; }
+.gk-apron .service :is(p,button) { text-wrap:balance; }
+.gk-apron .gk-ground-data > span { display:block; }
 .gk-apron footer button { margin-top:7px; background:#c1e4ff10; padding:6px 8px; border-radius:7px; color:#dfecf6; }
 .gk-apron footer button:last-child { margin-left:auto; }
 .gk-apron .watch { margin-top:7px; width:100%; color:#86f2db; padding:6px 4px; border-radius:7px; }
@@ -315,10 +320,14 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
   function button(parent, name, text, cls) {
     const b = el('button', cls, parent, text);
+    b.type = 'button';
     b.dataset.op = name;
     b.addEventListener('click', (e) => {
       e.stopPropagation(); b.blur();
-      if (!b.hidden && !root.hidden && !parent.hidden) act(b.dataset.op);
+      // A second click on the reused primary must not start the next job.
+      if (b.hidden || root.hidden || parent.hidden || (card.hidden && b!==call) ||
+          (b.dataset.op==='next' && e.detail>1)) return;
+      act(b.dataset.op);
     });
     return b;
   }
@@ -341,6 +350,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   }
   const brief = el('div', 'brief', card);
   const title = el('strong', '', brief), data = el('small', 'gk-ground-data', brief), hint = el('p', '', card);
+  title.setAttribute('aria-live','polite');
+  const fuel = el('span'), mass = el('span');
   const track = el('div', 'track', card), bar = el('i', '', track);
   const direction = button(card, 'direction', '', 'watch');
   const strip=createATCStrip(card,act);
@@ -348,7 +359,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const end = button(card, 'end', 'Uçuşu bitir', 'watch');
   const itinerary=el('p','',card);
   itinerary.style.color='#82ecd1';
-  const watch = button(card,'watch','Hizmeti izle','watch');
+  const watch = button(card,'watch','Hizmet kamerası','watch');
+  watch.setAttribute('aria-pressed','false');
   const foot = el('footer', '', card);
   const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
   let draw = null, field, airport, bridge, route, last = '';
@@ -379,7 +391,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         write(data, 'N1 % · ' + f.engines.map(e => fmtDec(e.n1 * 100)).join(' / '));
       } else {
         const target = t.phase === 'refuel' ? ' / ' + fmtInt(t.fuelTarget) + ' kg' : '';
-        write(data, 'Yakıt ' + fmtInt(f.fuel) + ' kg' + target + ' · Toplam ' + fmtInt(f.mass) + ' kg');
+        if (fuel.parentNode!==data) data.replaceChildren(fuel,mass);
+        write(fuel, 'Yakıt ' + fmtInt(f.fuel) + ' kg' + target);
+        write(mass, ' Toplam ' + fmtInt(f.mass) + ' kg');
       }
     }
     if (part !== 'systems') {
@@ -459,7 +473,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       });
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load'].includes(t.phase))
-      extra = t.planned ? 'Hızlı yükle' : t.arrival ? 'Çekiciye geç' : 'Hizmeti atla';
+      extra = t.planned ? 'Hızlı yükle → çekici' : t.arrival ? 'Çekiciye geç' : 'Hizmeti atla';
     if (['docking','unload','unloading','empty','refuel','load','loading','loaded'].includes(t.phase))
       status = connections(t, f, kind);
     switch (t.phase) {
@@ -544,23 +558,30 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       case 'connect':
         label=t.arrival?'Park tamamlandı':t.planned?'Uçuş hazırlığı':'Yer hizmetleri';
         action=kind+' ve bagaj aracı çağır';
-        note=t.planned?'Planlanan yük · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':
+        note=t.planned?'Hedef · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':
           t.arrival?'İstersen bagajı indirmek için ekibi çağır.':keys.touch?'':'F8 paneli gizler. İşlem devam eder.';
-        status = 'Motorlar kapalı · '+kind+' seçildi';
+        status = 'Motorlar kapalı · Ekip çağrılmadı';
         break;
       case 'docking':
-        label = 'Ekip yanaşıyor';
-        note = 'Park frenini çekili tut. Bağlantılar hazırlanıyor.'; break;
+        label = t.carts===1 ? 'Ekip yerinde' : 'Ekip çağrıldı';
+        note = t.carts===1 ? 'Bağlantılar hazırlanıyor.' : 'Bagaj aracı yanaşıyor. Park frenini çekili tut.'; break;
       case 'unload':
         label = 'Bagaj indirilebilir';
         if (f.visual?.doors && !f.visual.doors.AFT) note = 'Bagaj bandı görünmüyor. İşleme devam edebilirsin.';
-        line = bags + ' · ' + fmtInt(t.bags * 20) + ' kg'; action = 'Bagajı indir'; break;
-      case 'unloading': label = 'Bagaj indiriliyor'; line = 'Uçakta ' + bags; break;
+        line = bags + ' · ' + fmtInt(t.bags * BAG) + ' kg'; action = 'Bagajı indir'; break;
+      case 'unloading': case 'loading': {
+        const loading = t.phase==='loading';
+        label = loading ? 'Bagaj yükleniyor' : 'Bagaj indiriliyor';
+        line = 'Uçakta ' + bags;
+        note = (loading ? 'Araç → uçak' : 'Uçak → araç') + ' · ' + (loading ? t.count-t.bags : t.bags) + ' bagaj kaldı';
+        break;
+      }
       case 'empty':
         label = t.planned?'Yer hizmetleri hazır':'Bagaj indirildi';
         if (taking) {
           action = t.fuelTarget-f.fuel < .5 ? 'Yakıtı tamamla' : 'Yakıt al · +' + fmtInt(t.fuelTarget - f.fuel) + ' kg';
-          if(!t.planned){ extra = 'Yakıtı atla'; other = 'noFuel'; }
+          if (t.planned) note = 'Hedef · '+fmtInt(t.fuelTarget)+' kg yakıt.';
+          else { extra = 'Yakıtı atla'; other = 'noFuel'; }
         }
         else { action = 'Yüklemeye geç'; note = 'Yakıt ikmali gerekmiyor.'; }
         if (t.arrival) {
@@ -574,19 +595,32 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
           t.progress < 1/3 ? 'Hortum bağlanınca ikmal başlar.' : 'İkmal bitti. Tankerin ayrılmasını bekle.';
         break;
       case 'load':
-        label = 'Yüklemeye hazır'; action = 'Bagajı yükle';
         if (last === 'refuel') refueled = true;
-        note = refueled ? 'Tanker ayrıldı. Bagaj yüklenebilir.' : taking ? 'Yakıt ikmali atlandı.' : 'İkmal gerekmiyor.'; break;
-      case 'loading': label = 'Bagaj yükleniyor'; line = 'Uçakta ' + bags; break;
+        label = refueled ? 'Yakıt ikmali tamam' : 'Yüklemeye hazır';
+        action = 'Bagajı yükle';
+        note = (refueled ? 'Tanker ayrıldı.' : taking ? 'Yakıt ikmali atlandı.' : 'İkmal gerekmiyor.') +
+          (t.count ? ' '+t.count+' bagaj hazır.' : ''); break;
       case 'loaded':
         label = 'Yükleme tamam'; action = 'Araçları gönder';
-        note = 'Önce kapılar kapanır, sonra araçlar ayrılır.'; break;
+        note = bags+' uçakta. Kapılar kapanınca araçlar ayrılır.'; break;
       case 'disconnect':
-        label = t.dock && t.progress<.214 ? 'Kapılar kapanıyor':'Araçlar ayrılıyor';
-        note = t.aborting ? 'Hizmet iptal ediliyor. Park frenini çekili tut.' : 'Araçlar ayrılınca çekici bağlanır.'; break;
+        if (t.aborting) {
+          label = 'Hizmet durduruluyor';
+          note = 'İptal alındı. Araçların ayrılmasını bekle.';
+        } else if (t.dock || t.tanker) {
+          label = t.dock===1 ? 'Kapılar kapanıyor' : 'Araçlar ayrılıyor';
+          note = 'Araçlar ayrılınca çekici bağlanır.';
+        } else {
+          label = t.planned ? 'Yükleme tamam' : 'Çekici hazırlanıyor';
+          note = 'Park frenini çekili tut.';
+        }
+        if (t.count) status = 'Uçakta '+bags;
+        break;
       case 'hook':
         label = 'Çekici bağlanıyor';
-        note = 'Kapılar kapalı. Çekici bağlanana kadar park frenini çekili tut.'; break;
+        note = 'Kapılar kapalı. Park frenini çekili tut.';
+        if (t.count) status = 'Uçakta '+bags;
+        break;
       case 'push':
         label = t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
         line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
@@ -676,29 +710,32 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     else if (approved) step ??= action;
     hud.setGroundInfo?.(place, step || label);
     watch.hidden = taxi || automatic;
-    if (['unloading','loading'].includes(t.phase)) note='Hızlandırılmış yer hizmeti';
     write(itinerary,status); itinerary.hidden=!status;
     trip = t;
     liveData = line == null;
     if (!liveData) write(data, line);
     if (last !== t.phase || !hud.onGroundDisplay || hud.mode === 'off') instruments(f);
     write(title, label); write(hint, note); hint.hidden = !note;
-    track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
+    track.hidden = !t.progress && !['docking','refuel','unloading','loading','disconnect','hook','towing','unhook','starting'].includes(t.phase);
+    bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
     end.hidden = !canEndAtGate(t, f);
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
       card.classList.toggle('push',t.phase==='push');
+      card.classList.toggle('service',!taxi && !automatic && !departure);
       // Keep the visual and keyboard order together as the primary action changes.
       card.insertBefore(end, parked ? primary : itinerary);
       primary.className = parked ? 'watch' : 'primary';
       end.className = parked ? 'primary' : 'watch';
     }
     alt.hidden = !extra; write(alt, extra);
+    alt.title = t.planned && other==='skip' ? 'Planlanan yakıtı ve bagajı hemen yükle, çekiciye geç.' : '';
     close.hidden=!!t.aborting || t.phase==='starting' || (t.phase==='ready' && !!t.atc?.cleared);
     close.dataset.op=automatic?'manual':t.phase==='route'?'next':'cancel';
     close.title=moving ? 'Dönüş, fren veya gazla da devralabilirsin.' : '';
-    write(close,automatic?'Kontrolü devral':t.phase === 'route' ? 'Serbest taksi' : 'İptal');
+    write(close,automatic?'Kontrolü devral':t.phase === 'route' ? 'Serbest taksi' :
+      t.phase==='loaded' ? 'İptal · Yük kalır, çekici gelmez' : 'İptal');
     if (last !== t.phase || primary.dataset.op !== op || alt.dataset.op!==other) {
       if (last !== t.phase) card.scrollTop = 0;
       primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
@@ -710,7 +747,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){
       watch.setAttribute('aria-pressed',String(on));
-      write(watch,on?'Uçuş kamerasına dön':'Hizmeti izle');
+      write(watch,on?'Uçuş kamerasına dön':'Hizmet kamerası');
     },
     setCab(cab) { bridge=!!cab; } };
 }
