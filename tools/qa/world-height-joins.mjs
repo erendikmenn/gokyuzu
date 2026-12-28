@@ -1,31 +1,12 @@
 // node tools/qa/world-height-joins.mjs path/to/map.json [files.json|-] [map-dirs...]
 // Offline. files.json resolves the survey parts as recorded by survey_index.py.
 // Additional directories hold base stage binaries, named <content-id>.bin.
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { surveyFiles } from './world-survey-files.mjs';
 import { gunzipSync } from 'node:zlib';
 import { reliefSampler } from '../../src/maps/world/game-terrain.js';
-import { readSurveys } from '../../src/maps/world/survey-index.js';
 import { decodeHeights } from '../../src/maps/world/survey-heights.js';
 
-const [path,manifest,...dirs]=process.argv.slice(2);
-if(!path)throw Error('Expected staged map.json');
-dirs.push(join(dirname(path),'map'),dirname(path));
-const index=JSON.parse(readFileSync(path,'utf8'));
-const files=manifest&&manifest!=='-'?JSON.parse(readFileSync(manifest,'utf8')):{};
-function read([hash,offset,size]) {
-  if(!/^[0-9a-f]{24}$/.test(hash)||!Number.isSafeInteger(offset)||!Number.isSafeInteger(size)||
-      offset<0||size<=0||offset+size>24*1024**2)throw Error('Invalid stage range');
-  const name=hash+'.bin';
-  const file=[files[hash],...dirs.map(d=>join(d,name))].find(f=>f&&existsSync(f));
-  if(!file)throw Error('Missing '+name);
-  const target=Buffer.alloc(size),fd=openSync(file,'r');
-  try {
-    if(readSync(fd,target,0,size,offset)!==size)throw Error('Short read '+file);
-  } finally { closeSync(fd); }
-  return target;
-}
-const surveys=index.survey52?await readSurveys(read(index.survey52)):null;
+const {index,read,surveys}=await surveyFiles(process.argv.slice(2));
 const pages=new Map(),cache=new Map();
 for(let x=0;x<360;x++)for(let y=0;y<180;y++){
   const key='h52/'+x+'-'+y;
