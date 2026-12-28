@@ -55,30 +55,39 @@ if (available) for (const [id,u,v] of [
   const group=new Group(),site=gameAirfield(group,field,[airport],utm,1);
   const city=gameCity(group,utm,()=>site.elevation,(x,z)=>site.excludes(x,z),true,{});
   const g=site.gate,c=Math.cos(g.heading),s=Math.sin(g.heading);
-  let total=0;
+  let total=0,hangars=0;
   for (const t of tiles(record,1)) {
     const job={...t,size:768,night:true},raw=gunzipSync(t.bytes);
     const blocks=cityGeometry(raw,job);
     site.install(t,airportGeometry(raw,job),blocks);
-    city.install(t,blocks);
+    const e=city.install(t,blocks);
+    if(e) {
+      const focus={...e.mesh.position,altitudeM:site.elevation};
+      for(let k=0;k<120 && e.ready<blocks.ends.length;k++)city.update(focus,.05);
+      assert.equal(e.ready,blocks.ends.length,id+' full tile settled');
+      if(id==='NZWN' && t.key==='16147-10260') {
+        const {pos,anchors:a}=blocks;
+        for(let i=0;i<a.length;i+=3)if(Math.abs(a[i]-88.25)<.01 && Math.abs(a[i+1]-889.04)<.01) {
+          assert.ok(e.hidden.has(i/3),'remove blocking hangar from the settled mesh');
+          const first=i?a[i-1]:0;
+          assert.ok(a[i+2]>first);
+          for(let j=first;j<a[i+2];j++)assert.ok(pos[3*j+1]<site.elevation-100);
+          hangars++;
+        }
+      }
+    }
     if (blocks?.pos.some(Boolean)) total++;
   }
+  if(id==='NZWN')assert.equal(hangars,1);
+  for(let i=0;i<5;i++)city.update({...g,altitudeM:site.elevation},.1);
   const walls=[];
   group.traverse(m=>{if(m.name.startsWith('world-city-'))walls.push(m);});
   group.updateMatrixWorld();
-  const ray=new Raycaster(new Vector3(g.x+c*u-s*v,site.elevation+100,g.z+s*u+c*v),new Vector3(0,-1,0));
+  // Buried meshes are outside the service corridor. Include the pavement,
+  // plus everything from a parked aircraft up to the tallest local tower.
+  const ray=new Raycaster(new Vector3(g.x+c*u-s*v,site.elevation+500,g.z+s*u+c*v),new Vector3(0,-1,0),0,500.1);
   assert.ok(total>0 && walls.length,id+' city is still present');
   assert.equal(ray.intersectObjects(walls,false).length,0,id+' city shell across the service corridor');
-  if (id==='NZWN') {
-    const mesh=group.getObjectByName('world-city-16147-10260').getObjectByName('world-blocks');
-    const p=mesh.geometry.attributes.place;
-    let count=0;
-    for (let i=0;i<p.count;i++) if (Math.abs(p.getX(i)-88.25)<.01 && Math.abs(p.getZ(i)-889.04)<.01) {
-      assert.equal(p.getY(i),-10000,'remove blocking instanced hangar');
-      count++;
-    }
-    assert.equal(count,1);
-  }
   city.dispose();
   release(site,group);
   console.log('PASS',id,'open stand and retained city');

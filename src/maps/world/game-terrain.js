@@ -125,7 +125,7 @@ export function createGameTerrain(ctx) {
       group.name='nearby-'+airport.icao;
       const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK);
       if(!value)return null;
-      for(const {t,plan} of airportTiles.values())value.install(t,plan);
+      for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
       object.add(group);
       return {airport,group,value};
     },
@@ -146,10 +146,13 @@ export function createGameTerrain(ctx) {
     fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
-      if(airport)airportTiles.set(t.slot,{t,plan:airport});
+      // A neighbouring cell can contribute a long wall to a stand even
+      // when there is no taxi geometry in that cell. Share the city's
+      // existing arrays until the same bounded slot is overwritten.
+      if(airport || buildings)airportTiles.set(t.slot,{t,plan:airport,buildings});
       else airportTiles.delete(t.slot);
     }
-    for(const f of fields) f.install(t,airport);
+    for(const f of fields) f.install(t,airport,buildings);
     city.install(t,buildings);
   };
   const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
