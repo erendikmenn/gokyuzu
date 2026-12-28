@@ -90,6 +90,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   let epoch=revision(),check=.2,cursor=0;
   let mesh,clock=0,dirty=false,closed=false,replaced=null;
   stats.bridgePlanBytes=stats.bridgeBufferBytes=0;
+  stats.bridgeStrips=stats.bridgeSkipped=0;
 
   function forget(i) {
     const e=slots[i];
@@ -305,9 +306,30 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     dirty=true;
   }
 
-  function draw(reserve) {
+  // Keep the whole width and all surveyed bends when dense cities fill
+  // the index buffer. A regular cross section starts with both pavement
+  // edges. The two triangles between consecutive pairs cover its full
+  // surface. Nearby decks and modelled landmarks keep their side faces.
+  function stripCost(spans,j,lod) {
+    if(lod===3||spans[j+3]===3||spans[j+10]>=0||spans[j+11]>=0)return spans[j+5]-spans[j+4];
+    return (spans[j+9]-spans[j+8]-1)*6;
+  }
+  function strip(out,n,e,j) {
+    const {stations,spans}=e.plan,base=e.base/3;
+    const first=spans[j+8],end=spans[j+9];
+    let a=base+(first?stations[first*STATION-1]:0);
+    for(let r=first+1;r<end;r++) {
+      const b=base+stations[r*STATION-1];
+      out[n++]=a;out[n++]=a+1;out[n++]=b+1;
+      out[n++]=a;out[n++]=b+1;out[n++]=b;
+      a=b;
+    }
+    return n;
+  }
+
+  function draw(reserve,minimum) {
     const g=mesh.geometry;
-    let n=0,tiles=0,count=0,near=0;
+    let n=0,tiles=0,count=0,near=0,strips=0,skipped=0;
     // Fixed bins avoid a sort and an allocation for every pose. Prefer a
     // complete nearby water crossing to a distant pedestrian overpass.
     for(let rank=9;rank>=2;rank--)for(let i=0;i<slots.length;i++) {
@@ -320,17 +342,27 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         if(!lod)continue;
         const priority=spans[j+3]===3?9:spans[j+10]>=0||spans[j+11]>=0?8:lod*2+spans[j+3];
         if(priority!==rank)continue;
-        const first=spans[j+4];
-        // Protect near detail and landmark approaches. Spend remaining
-        // triangles on complete silhouettes before mid-distance upgrades.
-        reserve-=spans[j+5]-first;
-        if(lod===2 && priority<8 && n+spans[j+6]-first+reserve>g.index.count)lod=1;
-        while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
-        if(!lod)continue;
+        const first=spans[j+4],full=spans[j+5]-first;
+        const floor=stripCost(spans,j,lod);
+        reserve-=full;
+        minimum-=floor;
+        if(lod<3 && priority<8 && n+full+minimum>g.index.count && n+floor<=g.index.count) {
+          n=strip(g.index.array,n,e,j);
+          strips++;
+        } else {
+          // Upgrade only after reserving the other visible crossings.
+          // Never remove a near deck or a tower to pay for a distant kerb.
+          if(lod===3 && spans[j+3]!==3 && spans[j+10]<0 && spans[j+11]<0) {
+            while(lod>1 && n+spans[j+4+lod]-first+minimum>g.index.count)lod--;
+          } else if(lod===2 && priority<8 && n+spans[j+6]-first+reserve>g.index.count)lod=1;
+          while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
+          if(!lod){skipped++;continue;}
+          if(lod===3)near++;
+          const end=spans[j+4+lod],base=e.base/3;
+          for(let f=first;f<end;f++)g.index.array[n++]=index[f]+base;
+        }
         if(!e.drawn) { tiles++;e.drawn=true; }
-        count++;if(lod===3)near++;
-        const end=spans[j+4+lod],base=e.base/3;
-        for(let f=first;f<end;f++)g.index.array[n++]=index[f]+base;
+        count++;
       }
     }
     if(n)mark(g.index,indexRange,0,n);
@@ -338,6 +370,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     mesh.visible=!!n;dirty=false;
     stats.bridgeTiles=tiles;stats.bridgeTriangles=n/3;stats.bridgeDrawCalls=+mesh.visible;
     stats.bridgeSpans=count;stats.bridgeNear=near;
+    stats.bridgeStrips=strips;stats.bridgeSkipped=skipped;
   }
 
   function update(point,dt,camera,supplement) {
@@ -361,7 +394,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       frustum.setFromProjectionMatrix(view);
     }
     if(active && clock>=check) { epoch=supplement?clock:revision();check=clock+(supplement ? .65 : .18); }
-    let reserve=0,budget=144,evicted=false;
+    let reserve=0,minimum=0,budget=144,evicted=false;
     for(let step=0;step<slots.length;step++) {
       const i=(cursor+step)%slots.length;
       const e=slots[i];
@@ -394,13 +427,16 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
             }
           }
         }
-        if(lod)reserve+=spans[j+5]-spans[j+4];
+        if(lod) {
+          reserve+=spans[j+5]-spans[j+4];
+          minimum+=stripCost(spans,j,lod);
+        }
         if(lod!==e.wanted[k]) { e.wanted[k]=lod;dirty=true; }
       }
     }
     if(evicted)joinSeams(slots,mesh,fit);
     cursor=(cursor+1)%slots.length;
-    if(dirty)draw(reserve);
+    if(dirty)draw(reserve,minimum);
   }
 
   // Only confirmed tower and anchorage centres replace city extrusions.
@@ -422,6 +458,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     mesh.geometry.dispose();mesh.material.dispose();
     mesh=null;
     stats.bridgeTiles=stats.bridgeTriangles=stats.bridgeDrawCalls=stats.bridgeSpans=stats.bridgeNear=0;
+    stats.bridgeStrips=stats.bridgeSkipped=0;
   }
   return {install,update,reproject,excludes,dispose};
 }
