@@ -1,5 +1,5 @@
 // Private staging only. Group static assets into bounded, range-readable bundles.
-// The external game module, workers and data are all served from the same origin.
+// Build the data archive and its worker. The game page comes from tools/build/private-world.mjs.
 const fs=require('node:fs'),path=require('node:path'),z=require('node:zlib'),esbuild=require('esbuild');
 const {createHash}=require('node:crypto');
 const out=process.env.STAGE_DIR || '.cache/world-stage';
@@ -80,15 +80,4 @@ terms.push(read('node_modules/three/LICENSE'),read('.cache/offline/DRACO-LICENSE
 write('notices.txt',terms.join('\n'));
 const opts={bundle:true,minify:true,legalComments:'inline',target:'es2022',nodePaths:[mods]};
 esbuild.buildSync({...opts,entryPoints:['src/maps/world/cover-worker.js'],outfile:out+'/map-worker.js',format:'iife'});
-esbuild.buildSync({...opts,entryPoints:['src/maps/world/stage.js'],outfile:out+'/src/maps/world/game.js',format:'esm'});
-const html=read('src/maps/world/index.html')
- .replace('href="/favicon.svg"','href="./favicon.svg"').replace(/<script type="importmap">.*?<\/script>/,'')
- .replace(/<p id="notice">.*?<\/p>/,'<p id="notice">Dünya haritası hazırlanıyor…</p>')
- .replace('<title>İrtifa · Dünya rota deneyi</title>','<title>İrtifa · Dünya ve A350-900</title>')
- .replace('Kinematik rota deneyi. Arazi ve yer teması yok. İrtifa WGS84 elipsoidine göre ölçülür.','A350-900 · Deneysel dünya. Görsel arazi. Katalogdaki her meydanda inişe uygun pist bulunmaz.')
- .replace('src="./boot.js"','src="./src/maps/world/game.js"')
- .replace('OpenFreeMap yol ve arazi verilerini, yerel harita sunucusu açıksa uydu ve yükseklik verilerini alır','Rotada eksik olan uydu, arazi yüksekliği ve sokak verilerini yükler')
- .replace('</small>\n      <button id="overview"',' · <a href="./notices.txt">Lisanslar</a></small>\n      <button id="overview"');
-if(!html.includes('src="./src/maps/world/game.js"')||html.includes('type="importmap"'))throw Error('boot');
-write('index.html',html);
 console.log({out,parts,entries:Object.keys(entries).length,airports:manifest.stats.airports.kept});
