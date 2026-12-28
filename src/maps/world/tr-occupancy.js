@@ -1,4 +1,5 @@
 import { loadCode } from '../../core/load-code.js';
+import { featureSeed } from './city-styles.js';
 import { assetsAt } from '../tr-grid.js';
 
 // Two 32x32 masks, on the obstacle grid (1 km) and the vegetation grid
@@ -49,6 +50,19 @@ export function outsideInset(x,z,margin=0) {
   return !assetsAt(x,z)||!assetsAt(x-margin,z-margin)||!assetsAt(x+margin,z+margin);
 }
 
+// The OSM woodland polygons can span both a wooded valley and its
+// exposed rock faces. Thin the stand progressively on the native DEM,
+// using the survey coordinates so a flight-grid rebase cannot reshuffle it.
+export function steepTree(terrain,x,z) {
+  const a=terrain.getHeight(x+12,z)-terrain.getHeight(x-12,z);
+  const b=terrain.getHeight(x,z+12)-terrain.getHeight(x,z-12);
+  const grade2=(a*a+b*b)/576;
+  const start=.45*.45,end=.95*.95;
+  if(grade2<=start)return false;
+  if(grade2>=end)return true;
+  return featureSeed(Math.floor(x),Math.floor(z))/4294967296<(grade2-start)/(end-start);
+}
+
 export function regionalDetails(pack,mask) {
   // view is re-written in place as the flight grid follows the aircraft.
   const e=pack.view.elements,terrain=pack.terrain;
@@ -68,7 +82,7 @@ export function regionalDetails(pack,mask) {
     // Protect slivers along a survey cell edge as well as its centre.
     if(!tree&&(mask.building(u-7,v)||mask.building(u+7,v)||mask.building(u,v-7)||mask.building(u,v+7)))return true;
     for(const p of sites)if((p.x-u)**2+(p.z-v)**2<Math.max(100,p.excludeRadius||0)**2)return true;
-    return terrain.isWater(u,v);
+    return terrain.isWater(u,v)||!!tree&&steepTree(terrain,u,v);
   }
   return {
     excludes,

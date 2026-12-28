@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4 } from 'three';
-import { decodeOccupancy, outsideInset, regionalDetails } from '../src/maps/world/tr-occupancy.js';
+import { decodeOccupancy, outsideInset, regionalDetails, steepTree } from '../src/maps/world/tr-occupancy.js';
 
 function sample() {
   const data=new ArrayBuffer(8+2*132),v=new DataView(data);
@@ -43,4 +43,19 @@ test('survey ownership, local water, monuments and bridge approaches survive a g
   assert.ok(detail.excludes(12,0));
   assert.equal(detail.excludes(70,0,false),false);
   assert.equal(detail.height(5,12),-98983);
+});
+
+test('sloped tree thinning follows elevation, not altitude or flight coordinates',()=>{
+  const gentle={getHeight:(x,z)=>3150+.14*x+.16*z};
+  const cliff={getHeight:(x,z)=>12+.81*x+.72*z};
+  const hillside={getHeight:(x,z)=>640+.71*z};
+  let skipped=0;
+  for(let i=-500;i<500;i++) {
+    assert.equal(steepTree(gentle,i,12),false);
+    assert.equal(steepTree(cliff,i,12),true);
+    const skip=steepTree(hillside,i,12);
+    assert.equal(steepTree(hillside,i,12),skip);
+    if(skip)skipped++;
+  }
+  assert.ok(skipped>350&&skipped<510);
 });
