@@ -839,13 +839,14 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     };
   }
   const strips = [], frames = runways.map(stripFrame), grain=runwayGrain();
+  const renderer=ctx?.renderer, air=ctx?.air, stock=!!renderer?.isWebGPURenderer;
   const plan = residentPlan(icao,utm,frames);
   const inStrip = (u, v, margin, paved) => frames.some(f => f.contains(u, v, margin, paved));
   for (const [i, frame] of frames.entries()) {
     const { ends: [a, b], width } = frame;
     frame.elevation = elevation;
     const dominant = frames.filter((f, j) => f.soft === frame.soft ? j < i : !f.soft);
-    const surface = worldRunway(frame, dominant, grain, nightK);
+    const surface = worldRunway(frame, dominant, grain, nightK, stock);
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
     object.add(surface);
     strips.push(surface);
@@ -858,11 +859,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
-  const renderer=ctx?.renderer, air=ctx?.air;
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
-  const stock=!!renderer?.isWebGPURenderer;
   const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {

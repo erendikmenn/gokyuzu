@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { depthBias } from '../../world-sf/airports_ground.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 import { runwayPaint } from './world-airfield-paint.js';
+import { stockVerge } from './world-airfield-stock.js';
 
 // The catalogue mixes three-letter surface codes with full names and
 // condition suffixes. Match the leading material only. Asphalt with a
@@ -173,12 +174,13 @@ const wear = /* glsl */`
   #endif
 `;
 
-function courseMaterial(frame, grain, night, paint) {
+function courseMaterial(frame, grain, night, paint, stock) {
   const concrete = /^CON/i.test(frame.surface);
   const color = paint ? 0xe6e5db : frame.soft ? soilColor(frame.surface) : concrete ? 0x928e86 : 0x595b5d;
   const mat = new THREE.MeshStandardMaterial({color, roughness:paint ? .68 : .91, roughnessMap:grain});
   if (paint) mat.emissive.setHex(0xfff4da).multiplyScalar(.034*night);
   mat.name = paint ? 'world-strip-paint' : frame.soft ? 'world-strip-soft' : 'world-strip-course';
+  if (stock) return mat;
   mat.defines = {...mat.defines, ...(paint ? { WORLD_PAINT:1 } : frame.soft ? { WORLD_SOFT:1 } : {})};
   mat.onBeforeCompile = shader => {
     shader.uniforms.stripSize = {value:new THREE.Vector2(frame.width,frame.length)};
@@ -204,12 +206,13 @@ export function runwayPrograms() {
     mesh.receiveShadow=true;
     root.add(mesh);
   }
-  root.add(vergeMesh({width:45,start:0,finish:3000,soft:false},grain,geometry));
+  root.add(vergeMesh({width:45,start:0,finish:3000,soft:false},grain,false,geometry));
   return root;
 }
 
 // Feather the physical strip into the imagery without extending pavement.
-function vergeMesh({width,finish,start,soft,surface},grain,geometry) {
+function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
+
   const span=finish-start;
   const w=Math.max(54,width+14)+48, h=span+50+68;
   const color=soft ? soilColor(surface) : 0x797c55;
@@ -222,7 +225,7 @@ function vergeMesh({width,finish,start,soft,surface},grain,geometry) {
   material.blendSrc=THREE.SrcAlphaFactor;
   material.blendDst=THREE.OneMinusSrcAlphaFactor;
   material.blendSrcAlpha=THREE.OneFactor;
-  material.onBeforeCompile=shader=>{
+  if (!stock) material.onBeforeCompile=shader=>{
     shader.uniforms.vergeSize={value:new THREE.Vector4(w,h,width,span)};
     shader.uniforms.shoulderWidth={value:soft?0:Math.min(5.8,width*.14)};
     shader.fragmentShader='uniform vec4 vergeSize; uniform float shoulderWidth;\n'+
@@ -245,7 +248,10 @@ function vergeMesh({width,finish,start,soft,surface},grain,geometry) {
         float roughnessFactor=roughness;
       `);
   };
-  const verge=new THREE.Mesh(geometry ?? new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),material);
+  const geometry=warm ?? (stock ? stockVerge(w,h,width,span,soft,material) :
+    new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2));
+  const verge=new THREE.Mesh(geometry,material);
+
   // Below the short exit of an open stand (-.095), above terrain (-.35).
   verge.position.set(0,-.14,-(finish+start)/2);
   verge.receiveShadow=true;
@@ -253,20 +259,20 @@ function vergeMesh({width,finish,start,soft,surface},grain,geometry) {
   return verge;
 }
 
-export function worldRunway(frame, dominant, grain, night) {
+export function worldRunway(frame, dominant, grain, night, stock=false) {
   const {length,ends,heading,soft} = frame;
   const root = new THREE.Group();
   root.rotation.y = -heading;
   root.position.set(ends[0].x, frame.elevation, ends[0].z);
-  const verge=vergeMesh(frame,grain);
+  const verge=vergeMesh(frame,grain,stock);
   const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);
-  const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false));
+  const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false,stock));
   course.position.z = -length/2;
   course.renderOrder = 5;
   course.receiveShadow = true;
   root.add(verge,course);
   if (!soft) {
-    const paint = new THREE.Mesh(stripGeometry(frame,crossings,true), courseMaterial(frame,grain,night,true));
+    const paint = new THREE.Mesh(stripGeometry(frame,crossings,true), courseMaterial(frame,grain,night,true,stock));
     paint.name = 'runway-markings';
     paint.position.y = .014;
     paint.receiveShadow = true;

@@ -7,6 +7,7 @@ import { airportRecord } from '../src/maps/world/game-map.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { sample } from './world-airfield-fixtures.mjs';
+import { available, directory } from './world-airfield-archive.mjs';
 import { budget, release, resources } from './world-airfield-resources.mjs';
 
 const library=new StandardNodeLibrary();
@@ -28,11 +29,13 @@ function paving(mesh) {
     return data.slice(i,i+3);
   };
 }
-for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const night of [0,1]) {
-  const record=sample(id),utm=freeGrid(record),{airport,field}=airportRecord(record,utm);
-  const root=new Group(),compact=!night;
+for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const compact of [false,true]) for (const night of [0,1]) {
+  const record=available ? await directory.get(id) : sample(id);
+  const utm=freeGrid(record),{airport,field}=airportRecord(record,utm);
+  const root=new Group();
   const ctx={renderer:{isWebGPURenderer:true,capabilities:{maxTextureSize:compact?4096:16384}}};
   const site=gameAirfield(root,field,[airport],utm,night,ctx);
+  site.update(site.gate);
   const taxi=root.getObjectByName('taxiways'),apron=root.getObjectByName('aprons');
   const ink=root.getObjectByName('taxi-markings');
   const taxiColor=paving(taxi),concrete=paving(apron),paint=paving(ink);
@@ -51,6 +54,14 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const night of [0,1]) {
     for (const d of [0,1]) assert.ok(sample(d)[0]<40,'dark outer stroke');
   }
   assert.equal(ink.material.emissive.r>0,!!night);
+  const [verge,course]=root.children[0].children;
+  const skirt=convert(verge),strip=convert(course),markings=convert(course.children[0]);
+  assert.ok(strip.color.r<markings.color.r && (markings.emissive.r>0)===!!night);
+  assert.ok(skirt.vertexColors && !skirt.depthWrite);
+  const rgba=verge.geometry.attributes.color;
+  assert.equal(rgba.itemSize,4);
+  assert.equal(rgba.getW(0),0,'fade the outside of the strip into the ground');
+  assert.ok(rgba.array.some((v,i)=>i%4===3 && v===255),'cover the underlying OSM stroke');
   const hall=root.getObjectByName('terminals'),facade=convert(hall);
   const attributes=hall.geometry.attributes;
   assert.ok(facade.map?.isDataTexture);
@@ -75,7 +86,8 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const night of [0,1]) {
   }
   const costs=budget(root);
   assert.ok(costs.textures<(compact?6:7.1)*1048576 && costs.buffers<3*1048576);
+  assert.ok(costs.draws<=30 && costs.triangles<(compact?55000:66000));
   release(site,root);
   for (const [item,n] of released) assert.equal(n,1,item.name||item.type);
-  console.log('PASS',id,night?'night':'day','stock material conversion and disposal');
+  console.log('PASS',id,night?'night':'day',compact?'compact':'full','stock material conversion and disposal');
 }
