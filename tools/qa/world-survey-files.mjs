@@ -1,3 +1,4 @@
+import { inflateLimited } from '../../src/maps/world/deflate.js';
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readSurveys } from '../../src/maps/world/survey-index.js';
@@ -24,4 +25,29 @@ export async function surveyFiles([path,manifest,...dirs]) {
   const raw=index.survey52?read(index.survey52):null;
   const surveys=raw?await readSurveys(raw):null;
   return {index,read,surveys,raw};
+}
+
+export async function vectorSample(args) {
+  const {index,surveys,read,raw}=await surveyFiles(args);
+  // readSurveys has already validated sizes, codes, ordering and offsets.
+  // Enumerate only the first layer, z14 OSM, in the survey52 delta table.
+  const keys=new Set(Object.keys(index).filter(key=>/^osm\/\d+-\d+$/.test(key)));
+  if(raw){
+    const dv=new DataView(await inflateLimited(raw,24*1024**2));
+    const start=12+12*dv.getUint32(8,true);
+    let id=0;
+    for(let i=0;i<surveys.count;i++){
+      id+=dv.getUint32(start+4*i,true);
+      if(id>>>29)break;
+      keys.add('osm/'+(id>>>14)+'-'+(id&16383));
+    }
+  }
+  const list=[...keys].sort(),limit=Number(process.env.SAMPLE??list.length);
+  if(!Number.isSafeInteger(limit)||limit<1||!list.length)throw Error('Expected a non-empty vector sample');
+  const count=Math.min(limit,list.length);
+  return {
+    available:list.length,
+    keys:Array.from({length:count},(_,i)=>list[Math.floor((i+.5)*list.length/count)]),
+    bytes:key=>read(index[key]??surveys.range(key)),
+  };
 }

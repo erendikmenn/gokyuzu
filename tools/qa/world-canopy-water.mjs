@@ -4,30 +4,13 @@
 import { gunzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { inflateLimited } from '../../src/maps/world/deflate.js';
 import { cityZones } from '../../src/maps/world/city-zones.js';
 import { footprints } from '../../src/maps/world/city-footprints.js';
 import { canopy } from '../../src/maps/world/city-canopy.js';
-import { surveyFiles } from './world-survey-files.mjs';
+import { vectorSample } from './world-survey-files.mjs';
 
-const {index,surveys,read,raw}=await surveyFiles(process.argv.slice(2));
-// readSurveys has already validated sizes, codes, ordering and offsets.
-// Enumerate only the first layer, z14 OSM, in the survey52 delta table.
-const keys=new Set(Object.keys(index).filter(key=>/^osm\/\d+-\d+$/.test(key)));
-if(raw){
-  const dv=new DataView(await inflateLimited(raw,24*1024**2));
-  const start=12+12*dv.getUint32(8,true);
-  let id=0;
-  for(let i=0;i<surveys.count;i++){
-    id+=dv.getUint32(start+4*i,true);
-    if(id>>>29)break;
-    keys.add('osm/'+(id>>>14)+'-'+(id&16383));
-  }
-}
-const list=[...keys].sort(),limit=Number(process.env.SAMPLE??list.length);
-if(!Number.isSafeInteger(limit)||limit<1||!list.length)throw Error('Expected a non-empty vector sample');
-const count=Math.min(limit,list.length);
-const result={available:list.length,tiles:0,withTrees:0,roots:0,removed:0,backfilled:0,wet:0,dryLost:0,errors:[]};
+const sample=await vectorSample(process.argv.slice(2));
+const result={available:sample.available,tiles:0,withTrees:0,roots:0,removed:0,backfilled:0,wet:0,dryLost:0,errors:[]};
 
 // Independent oracle: no row index, sorted spans, grid centre or GPU
 // masks. Intersect rays with the original feature and test the nearest
@@ -82,7 +65,7 @@ function waterAt(layers,span) {
 }
 
 function inspect(key) {
-  const raw=read(index[key]??surveys.range(key));
+  const raw=sample.bytes(key);
   const bytes=raw[0]===31?gunzipSync(raw,{maxOutputLength:32*1024**2}):raw;
   const {layers}=new VectorTile(new PbfReader(bytes));
   result.tiles++;
@@ -116,6 +99,6 @@ function inspect(key) {
     if(result.errors.length<12)result.errors.push({key,px,pz,active});
   }
 }
-for(let i=0;i<count;i++)inspect(list[Math.floor((i+.5)*list.length/count)]);
+for(const key of sample.keys)inspect(key);
 console.log(JSON.stringify(result));
 if(!result.roots||result.wet||result.dryLost)process.exitCode=1;
