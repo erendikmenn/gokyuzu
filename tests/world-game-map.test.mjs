@@ -136,6 +136,11 @@ assert.equal(prepared, 1);
 assert.equal(first.runways, same.runways);
 const { map } = first;
 assert.equal(map.field.id, alias.id);
+for (const credits of [map.creditsLine, map.credits.flat().join(' ')]) {
+  assert.equal(credits.split('SWISSIMAGE © swisstopo').length, 2);
+  for (const text of ['USGS 3DEP', 'USDA NAIP', 'OpenStreetMap', 'Microsoft Global ML Building Footprints', 'CDLA-Permissive-2.0'])
+    assert.ok(credits.includes(text), text);
+}
 assert.equal(map.utm, map.module.utm);
 assert.equal(maps.useMap('world'), map);
 assert.equal(maps.activeMap(), map);

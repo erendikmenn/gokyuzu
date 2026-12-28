@@ -37,6 +37,7 @@ if (stageGame) MAPS.world = {
     ['Arazi', 'Copernicus DEM GLO-30 ve GLO-90 · DLR e.V. ve Airbus Defence and Space · Avrupa Birliği ve ESA', 'https://doi.org/10.5270/ESA-c5d3d65'],
     ['ABD', 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF', 'https://www.usgs.gov/3d-elevation-program'],
     ['Meydanlar', 'DHMİ · OurAirports · © OpenStreetMap katkıcıları', 'https://ourairports.com/data/'],
+    ['İsviçre', 'SWISSIMAGE © swisstopo', 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10'],
     ['Paris', '© IGN BD ORTHO® (27.12.2026, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0)'],
     ['Kıyılar ve deniz', 'Natural Earth · EMODnet Bathymetry Consortium (2024), yeniden örneklenmiş DTM 2024 (CC BY 4.0)', 'https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1'],
     ['Yeryüzü', 'Blue Marble (Temmuz 2004), Reto Stöckli, NASA Earth Observatory'],
