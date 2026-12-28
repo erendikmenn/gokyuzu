@@ -1,4 +1,4 @@
-import { createATCStrip } from './atc-panel.js';
+import { createATCStrip, flightCaption } from './atc-panel.js';
 import { sampleLane } from './taxi-driver.js';
 import { injectCSS } from '../ui/styles.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
@@ -214,6 +214,11 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   const card = el('article', '', root), head = el('header', '', card);
   const stand = el('span', '', head), flag = el('span', '', head);
   const canvas = el('canvas', '', card);
+  const {box,show}=flightCaption();
+  function placeCaption(){
+    if(!root.hidden && !card.hidden)card.insertBefore(box,canvas);
+    else if(!box.parentNode || box.parentNode===card)hud.mountLayer(box);
+  }
   const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
   const direction = button(card, 'direction', '', 'watch');
@@ -231,6 +236,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     draw = field = trip = null;
     root.hidden = !visible;
     call.hidden = !visible || !!callBlocked(); card.hidden = true;
+    placeCaption();
   }
   // The HUD samples GS and the engine panel at different rates. Use each
   // actual reading here too, even when a control tick falls between draws.
@@ -263,6 +269,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   hud.onGroundDisplay?.(instruments);
   function begin(apt, stop, cab, destination) {
     root.hidden = card.hidden = false; call.hidden = true;
+    placeCaption();
+    card.scrollTop=0;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
     write(stand,airport+' · '+(apt.gate?.label || ((bridge?'KAPI ':'PARK ')+stop.ref)));
     last = '';
@@ -468,8 +476,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     }
   }
   reset(false);
-  return { reset, begin, update,
-    toggle(){root.hidden=!root.hidden;},
+  return { reset, begin, update,caption:show,
+    toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){
       watch.setAttribute('aria-pressed',String(on));
       write(watch,on?'Uçuş kamerasına dön':'Hizmeti izle');

@@ -1,5 +1,4 @@
 import { createGroundATC } from './atc.js';
-import { flightCaption } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
 import { holdPosition } from './hold-position.js';
@@ -72,7 +71,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const { view: f, world } = state;
   const manifest = {};
   const panel = createGroundPanel(hud, act, world, callBlocked);
-  const atc=createGroundATC(state,undefined,flightCaption(hud));
+  const atc=createGroundATC(state,undefined,panel.caption);
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
