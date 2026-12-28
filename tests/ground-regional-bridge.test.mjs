@@ -8,7 +8,7 @@ import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { loadField } from './ground-field.mjs';
 import { gatePositions } from '../data/world/airfield-gates.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
-import { arrivalCab, atStand, parkBridges, reserveArrival } from '../src/ground/stands.js';
+import { arrivalCab, atStand, parkBridges, reserveArrival, openTaxiPaths } from '../src/ground/stands.js';
 import { clearStrip, PUSH } from '../src/ground/guidance.js';
 import { retractTunnel } from '../src/world-sf/airports_buildings.js';
 import { Colliders } from '../src/world-sf/colliders.js';
@@ -60,6 +60,27 @@ for (const id of ['LTBJ','LTBS','LTAC','LTDB','LTFE','LTAJ','LCEN']) {
   const front=grid.position({lon,lat}), back=grid.position({lon:bx,lat:by});
   const mark={...front,h:Math.atan2(front.x-back.x,back.z-front.z)*180/Math.PI};
   const reserved=reserveArrival(parkBridges(source,mark),mark);
+  if (id==='LTBJ') {
+    const parked=m=>m.stands.filter(s=>s.occ);
+    const before=reserveArrival({...source,icao:'NONE'},mark);
+    assert.equal(parked(reserved).length,parked(before).length,'preserve the static fleet');
+    const row=parked(reserved).filter(s=>Number(s.ref)>=8 && Number(s.ref)<=13);
+    assert.equal(row.length,6);
+    assert.equal(source.stands.filter(s=>s.ref).length,0,'never rewrite the airport asset');
+    // Independent WGS84 checks at both ends of the published parking row.
+    for (const [ref,lat,lon] of [['8',27.35,11.16],['13',33.82,9.21]]) {
+      const p=grid.position({lat:38+17/60+lat/3600,lon:27+9/60+lon/3600});
+      const s=row.find(s=>s.ref===ref), [x,z]=source.origin;
+      assert.ok(Math.hypot(s.x+x-p.x,s.z+z-p.z)<.03,ref);
+    }
+    const route=[atStand(mark,-118),atStand(mark,-126,371)];
+    route.apronExit=true;
+    assert.equal(openTaxiPaths(before,[route],p=>p,wide.span).length,0);
+    assert.equal(openTaxiPaths(reserved,[route],p=>p,wide.span).length,1,'apron to TWY E');
+    const blocked=[atStand(mark,-192),atStand(mark,-197,300)];
+    blocked.apronExit=true;
+    assert.equal(openTaxiPaths(reserved,[blocked],p=>p,wide.span).length,0,'new row remains solid');
+  }
   const changed=reserved.jetbridges.filter((j,i)=>j!==source.jetbridges[i]);
   assert.equal(changed.length,1,id);
   const [arm]=changed;

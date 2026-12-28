@@ -140,6 +140,39 @@ function assignRemoteParking(meta, stop, survey) {
   }
 }
 
+// DHMİ AD 2 LTBJ PRKG (19 MAR 26) and PRKG-A (24 DEC 26).
+// Six anonymous B737-sized props in the İzmir bake sit at the entrance
+// to the parking lines, in one case on taxiway E itself. The published
+// nose stops 8–13 are on the opposite, east-facing side of that apron.
+// Pairs are (imported mark, published stop), in the native mesh's metres.
+const izmirRow=[
+  [-313.15,158.26,-246.43,142.01],
+  [-404.30,-144.24,-256.21,102.27],
+  [-417.21,-200.41,-265.51,62.22],
+  [-340.18,37.50,-275.05,22.48],
+  [-349.87,-1.49,-284.59,-17.57],
+  [-406.13,-85.71,-294.13,-57.32],
+];
+function alignIzmirStands(stands) {
+  if (stands.some(s=>Number(s.ref)>=8 && Number(s.ref)<=13)) return;
+  const plans=new Map();
+  for (const [i,[u,v,x,z]] of izmirRow.entries()) {
+    const bay=stands.find(s=>s.occ && !s.ref && !s.jb && (s.cls==='remote'||s.cls==='narrow') &&
+        Math.hypot(s.x-u,s.z-v)<.15);
+    if (!bay) return;
+    plans.set(bay,{...bay,ref:String(8+i),x,z,h:76.58});
+  }
+  // If the scenery is replaced, keep all original obstacles until the
+  // new parking arrangement and positions have been surveyed together.
+  const boxes=stands.filter(s=>s.occ && !plans.has(s) && valid(s)).flatMap(parked);
+  for (const bay of plans.values()) {
+    const box=parked(bay);
+    if (boxes.some(b=>overlaps(b,box))) return;
+    boxes.push(box);
+  }
+  for (const [before,after] of plans) stands[stands.indexOf(before)]=after;
+}
+
 // Only the mounted World scene reserves this lead-in. Both the parked
 // meshes and their collision boxes are built from the returned copy.
 export function reserveArrival(meta, stop, survey) {
@@ -154,6 +187,7 @@ export function reserveArrival(meta, stop, survey) {
     const conflict = Array.isArray(boxes) ? boxes.some(b => overlaps(lane,b)) : overlaps(lane,boxes);
     return conflict ? { ...s, occ: false } : s;
   });
+  if (meta.icao==='LTBJ' && Math.hypot(stop.x-ox+430.11,stop.z-oz-263.25)<2) alignIzmirStands(stands);
   if (survey) assignRemoteParking({...meta,stands},stop,survey);
   // The light pool is positioned separately from its mast. Keep both
   // outside the same reserved span, including the full pushback path.
