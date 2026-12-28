@@ -266,6 +266,7 @@ export function streamRegions(ctx,base,registry,factories){
   const original={...base};
   const blend=base.setRegionBlend?.bind(base);
   let progress=0;
+  const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0};
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
   function select(p,position) {
@@ -329,6 +330,18 @@ export function streamRegions(ctx,base,registry,factories){
     base.showGlobe(progress<1);
     stats.regionBlend=T.MathUtils.smoothstep(progress,0,1);
     blend?.(stats.regionBlend);
+    // Use the exact frame that produced this picture for local weather,
+    // night lights and the marine layer, including the end of a long leg.
+    const shown=pack?.root.visible?pack:null;
+    skyFrame.id=shown?.id??null;
+    skyFrame.blend=stats.regionBlend;
+    skyFrame.camera=shown?.cam??null;
+    skyFrame.matrix=shown?.root.matrix??null;
+    skyFrame.city=0;
+    if(shown?.cityBounds){
+      const {minX,maxX,minZ,maxZ}=shown.cityBounds,{x,z}=shown.cam.position;
+      skyFrame.city=1-T.MathUtils.smoothstep(Math.max(minX-x,x-maxX,minZ-z,z-maxZ),0,15000);
+    }
   }
   function preparePosition(position){
     if (utm.follow?.(position,base.fields?.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000))) {
@@ -398,7 +411,7 @@ export function streamRegions(ctx,base,registry,factories){
   })();
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
-    ready,obstacle,preparePosition,
+    ready,obstacle,preparePosition,skyFrame,
     chartAround:vicinity,
     chartAt(p){
       if(!active)return moving(p);

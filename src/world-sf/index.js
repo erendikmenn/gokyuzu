@@ -260,8 +260,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         const k = prewarmLater.findIndex(([, x]) => x.at.some(([ax, az]) => Math.hypot(ax - cam.position.x, az - cam.position.z) < 20000));
         if (k >= 0) { const [o, x] = prewarmLater.splice(k, 1)[0]; const m = prewarmMake(o, x); freeze(m); prewarmGroup.add(m); ctx.precompile(m); }
       }
-      environment.update(dt, cam);
-      terrain.update(dt, cam);
+      // A World update can change the chart frame even at a fixed
+      // altitude. Give the sky the very same frame as the visible coast.
+      if (terrain.skyFrame) terrain.update(dt, cam);
+      environment.update(dt, cam, terrain.skyFrame);
+      if (!terrain.skyFrame) terrain.update(dt, cam);
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },

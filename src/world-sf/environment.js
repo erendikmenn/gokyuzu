@@ -10,7 +10,7 @@ import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
-import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, carryGlow, cityGlow, glowCentres, nightSkyUniforms, createStars } from './night_sky.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, carryGlow, cityGlow, glowCentres, regionalGlow, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -347,7 +347,7 @@ ${NIGHT_SKY_DITHER}
     /** Show/hide the Golden Gate fog bank (also removes the in-fog visibility effect). */
     setFogBank(on) { if (bank) bank.mesh.visible = !!on; },
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
-    update(dt, camera) {
+    update(dt, camera, frame) {
       viewer = camera;
       if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
       if (nodeRedo > 0) redoNode(dt);
@@ -356,7 +356,8 @@ ${NIGHT_SKY_DITHER}
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
-      if (nightAir) {
+      if (nightAir && frame) regionalGlow(skyUniforms, frame);
+      else if (nightAir) {
         const id = ctx.map && ctx.map.id, { x, z } = camera.position;
         glowCentres(id, x, z, skyUniforms.uGlowC.value);
         skyUniforms.uGlowAir.value = cityGlow(id, x, z, skyUniforms.uGlowC.value);

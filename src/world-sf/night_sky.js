@@ -54,13 +54,44 @@ export function carryGlow(color) {
 }
 
 /** City light in the air around a camera at x, z: the mean over all directions of the dome's own sum (nightSky below). */
-export function cityGlow(mapId, x, z, centres) {
-  let g = GLOW_ISO[mapId] ?? 0.8;
+export function cityGlow(mapId, x, z, centres, base = GLOW_ISO[mapId] ?? 0.8) {
+  let g = base;
   for (const c of centres) {
     const w = c.z, d = Math.hypot(c.x - x, c.y - z), k = Math.min(1, Math.max(0, (d - 3000) / 12000)), far = k * k * (3 - 2 * k);
     g += w * Math.exp(-d / 30000) * (1 - far * (1 - 0.3125));
   }
   return Math.min(g, 1.2);
+}
+
+/** Reuse the local sky and atmosphere without moving the flight frame. */
+export function regionalGlow(uniforms, frame) {
+  const { id, camera, matrix, blend, city } = frame;
+  const centres = uniforms.uGlowC.value;
+  if (!camera || !matrix || !GLOW_CENTRES[id]) {
+    for (const c of centres) c.set(0, 0, 0);
+    uniforms.uGlowIso.value = uniforms.uGlowAir.value = 0.8;
+    return;
+  }
+  const { x, z } = camera.position;
+  if (id === 'tr') glowCentres(id, x, z, centres);
+  else for (let i = 0; i < centres.length; i++) centres[i].fromArray(GLOW_CENTRES[id][i]);
+  let iso = GLOW_ISO[id];
+  // The country layer shares Galata's metre grid, with a different set
+  // of lights. Ease into the original city pattern outside its edges.
+  if (id === 'tr' && city > 0) {
+    iso += city * (GLOW_ISO.ist - iso);
+    for (let i = 0; i < centres.length; i++) {
+      const c = centres[i], p = GLOW_CENTRES.ist[i];
+      c.set(c.x + city*(p[0]-c.x), c.y + city*(p[1]-c.y), c.z + city*(p[2]-c.z));
+    }
+  }
+  const e = matrix.elements;
+  for (const c of centres) {
+    c.set(e[0]*c.x + e[8]*c.y + e[12], e[2]*c.x + e[10]*c.y + e[14], c.z * blend);
+  }
+  const base = 0.8 + blend * (iso - 0.8);
+  uniforms.uGlowIso.value = base;
+  uniforms.uGlowAir.value = cityGlow(id, e[0]*x+e[8]*z+e[12], e[2]*x+e[10]*z+e[14], centres, base);
 }
 
 export const NIGHT_SKY_PARS = /* glsl */`
