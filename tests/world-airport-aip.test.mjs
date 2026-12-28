@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWorldAirports, distanceM, runwayStart, runwaySuitability } from '../src/maps/world-airports/index.js';
 import { precise, searchAirports } from '../src/maps/world/catalog.js';
+import { regionCatalog } from '../src/maps/world/region-grid.js';
 
 const revision = 'f97cfec47c17f59994b6d01bd597bfda99e2de1461895af9f2face54b0847067';
 const source = { source: 'OurAirports' };
@@ -96,4 +97,30 @@ if (process.argv.includes('--snapshot')) {
   assert.equal(runwayStart(gazipasa, 'airliner', 'b'), null);
   assert.equal(gazipasa.runways[0].arrivalIdent, '08');
   console.log('PASS  six AIP fields, pavement, threshold heights and WGS84 headings');
+
+  const regions = regionCatalog({ loadJSON: path => JSON.parse(readFileSync(path)) });
+  const tr = await regions.read('tr');
+  for (const id of ['LTDB', 'LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTFD', 'LTAC', 'LTAL', 'LTFG', 'LTFN', 'LTCN', 'TR-0028']) {
+    const field = await db.get(id);
+    const aligned = await regions.align(field);
+    assert.equal(aligned.regional, 'tr', id);
+    assert.equal(aligned.elevationM, field.elevationM, id);
+    const published = f => f.runways.map(r => [r.id, r.aIdent, r.bIdent, r.lengthM, r.widthM, r.surface,
+      r.a.displacedM, r.b.displacedM, r.a.threshold, r.b.threshold, r.departureIdent]);
+    assert.deepEqual(published(aligned), published(field), id);
+    const pack = tr.runways.airports.find(f => f.icao === field.icao);
+    for (const r of aligned.runways) for (const end of ['a', 'b']) {
+      const native = pack.runways.flatMap(s => s.ends).find(e => e.ident === r[end + 'Ident']);
+      const { x, z } = tr.grid.position(r[end]);
+      assert.ok(Math.hypot(x - native.x, z - native.z) < .001, id);
+      assert.equal(r[end].elevationM, native.endElevation ?? native.elevation, id);
+      assert.equal(r[end].headingDeg, native.headingGeo, id);
+    }
+  }
+  const izmir = await db.get('LTBJ');
+  for (const other of [{ ...izmir, country: 'CY' }, { ...izmir, id: 'TR-9999', provenance: source },
+    { ...izmir, runways: [{ ...izmir.runways[0], a: igdir }] }]) {
+    assert.equal(await regions.align(other), other);
+  }
+  console.log('PASS  surveyed regional ends retain the published runway set, displacement, surface and dimensions');
 }

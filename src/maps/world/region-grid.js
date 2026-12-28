@@ -28,10 +28,36 @@ export function regionalGrid(region) {
   };
 }
 const ident=s=>String(s).replace(/^0(?=\d)/,'');
+
+// LTAC/LTBJ were modelled on a separate survey (up to 14.25 m difference).
+// Snap the published set to the paint, preserving order, dimensions and use.
+function alignPublished(field, pack, apt) {
+  const runways=[];
+  for(const r of field.runways) {
+    const native=apt.runways.find(s=>s.ends.some(e=>e.ident===r.aIdent)&&s.ends.some(e=>e.ident===r.bIdent));
+    if(!native)return field;
+    const snap=(p,id)=>{
+      const e=native.ends.find(e=>e.ident===id);
+      return {...p,...pack.grid.point(e.x,e.z),headingDeg:e.headingGeo,elevationM:e.endElevation??e.elevation};
+    };
+    const a=snap(r.a,r.aIdent), b=snap(r.b,r.bIdent);
+    if(!(distanceM(a,r.a)<20&&distanceM(b,r.b)<20&&distanceM(a,field)<10000&&distanceM(b,field)<10000))return field;
+    runways.push({...r,a,b,elevationM:native.elevation});
+  }
+  return {...field,runways,regional:pack.id};
+}
+
 export function alignThresholds(field, pack) {
   const code=field.icao||field.id;
   const apt=pack.runways.airports.find(a=>a.icao===code);
   if (!apt) return field;
+  if(pack.id==='tr' && code.startsWith('LT') && field.provenance) {
+    // An indexed owner must have passed the directory join. Only the two
+    // OSM surveys use the legacy alignment without an AD 2 position set.
+    if(field.country!=='TR')return field;
+    if(field.provenance.source?.startsWith('AIP Türkiye AD 2 '+code+','))return alignPublished(field,pack,apt);
+    if(field.id!==code||(code!=='LTBK'&&code!=='LTBX'))return field;
+  }
   const strips=[];
   for (const r of apt.runways) {
     const key=s=>r.ends.find(e=>ident(e.ident)===ident(s));
