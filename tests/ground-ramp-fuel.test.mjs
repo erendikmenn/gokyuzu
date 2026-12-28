@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { equipment } from '../src/ground/ramp-equipment.js';
 import { serviceRoads } from '../src/ground/ramp-traffic.js';
+import { serviceShot } from '../src/ground/ramp-view.js';
 import { createRig } from '../src/aircraft/a350/model.js';
 import { airframe } from './ground-airframe.mjs';
 
@@ -43,6 +44,10 @@ for(const id of ['a350','a320neo','b737']){
   const root=new T.Group(), gear=equipment(root,null,id), nose={x:0,y:0,z:0,h:0};
   const roads=serviceRoads(nose,id), path=roads.approach(nose);
   const hose=root.getObjectByName('refuelling-hose'), envelope=new T.Box3();
+  const cart=root.getObjectByName('coupler-lift'), hardware=root.getObjectByName('hoses-and-hitches');
+  const view=new T.Vector3().copy(serviceShot({guide:{p:nose},phase:'refuel',tanker:1},id).eye);
+  const ray=new T.Raycaster(), centre=new T.Vector3(), matrix=new T.Matrix4();
+  cart.geometry.computeBoundingBox();
   const segments=Array.from({length:48*8},()=>new T.Box3()), v=new T.Vector3();
   const {position,normal}=hose.geometry.attributes;
   for(const y of [-.065,0,.05])for(let i=0;i<=96;i++){
@@ -50,8 +55,25 @@ for(const id of ['a350','a320neo','b737']){
     gear.begin();
     gear.tanker({...path.tanker(k),y},nose,roads.layout.fuel,k);
     gear.finish();
+    assert.ok(cart.visible && Math.abs(cart.position.y+cart.geometry.boundingBox.min.y-y)<.001);
     assert.equal(hose.visible,i!==0);
     if(!i)continue;
+    if(i%8===0){
+      root.updateMatrixWorld();
+      for(let ring=0;ring<=48;ring++){
+        centre.setScalar(0);
+        for(let j=0;j<12;j++)centre.add(v.fromBufferAttribute(position,ring*12+j));
+        centre.divideScalar(12);
+        ray.set(view,v.subVectors(centre,view).normalize());
+        ray.far=view.distanceTo(centre)-.021;
+        // Six telescoping sleeves with one collar each precede the hose clamps.
+        assert.ok(!ray.intersectObjects([cart,hardware],false)
+          .some(hit=>hit.object===cart || hit.instanceId<12),id+' mast eclipses hose');
+      }
+      hardware.getMatrixAt(10,matrix);
+      const saddle=v.set(0,0,.5).applyMatrix4(matrix);
+      assert.ok(Math.abs(saddle.y-centre.y-.124)<.008,'lift follows nozzle');
+    }
     assert.ok(position.array.every(Number.isFinite) && normal.array.every(Number.isFinite));
     hose.geometry.computeBoundingBox();
     const box=hose.geometry.boundingBox;
@@ -100,7 +122,7 @@ for(const id of ['a350','a320neo','b737']){
   }
   gear.begin();
   gear.finish();
-  assert.ok(!hose.visible);
+  assert.ok(!hose.visible && !cart.visible);
   gear.dispose();
   assert.equal(root.children.length,0);
 }

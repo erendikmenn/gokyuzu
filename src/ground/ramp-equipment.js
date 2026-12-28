@@ -72,7 +72,7 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground, aircraft, pavement = 0) {
-  const bags = baggage(root), hose = fuelLine(root);
+  const bags = baggage(root), hose = fuelLine(root,aircraft);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   // One instanced, feathered contact shadow for equipment outside the

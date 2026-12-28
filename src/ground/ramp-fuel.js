@@ -1,11 +1,45 @@
 import * as T from 'three';
 import { ease, rad, station } from './ramp-traffic.js';
+import { rampGeometry } from './ramp-fleet.js';
+
+// The coupler is too high for an operator on the apron. A compact rolling
+// hose lift travels with the outlet, with the mast on the aft handle side.
+// Bake the fixed undercarriage, four casters and pump into one body.
+function hoseLift(root) {
+  const {rounded,box,tube,finish}=rampGeometry();
+  const frame=0x44525b, yellow=0xf3ad21, rim=0xc8d3d6;
+  rounded(frame,0,.223,0,.692,.136,.803,.025);
+  rounded(yellow,0,.33,.118,.638,.164,.501,.033);
+  box(0x283440,0,.417,.118,.511,.025,.39);
+  tube(frame,0,.562,-.154,.215,.565,.215);
+  tube(yellow,0,.584,-.154,.221,.375,.221);
+  tube(rim,0,.819,-.154,.225,.055,.225);
+  for(const s of [-1,1]){
+    box(rim,.325*s,.331,.118,.014,.061,.442);
+    box(0xb33a20,.328*s,.331,.118,.016,.066,.122);
+    for(const z of [-.303,.303]){
+      const axle=(x,d,w,c)=>tube(c,s*x,.129,z,d,w,d,0,0,Math.PI/2);
+      axle(.301,.258,.102,0x232930);
+      axle(.354,.152,.016,rim);
+      axle(.364,.064,.02,frame);
+      box(frame,s*.244,.199,z,.027,.175,.08);
+    }
+    tube(frame,.242*s,.511,.31,.039,.279,.039);
+  }
+  tube(rim,0,.65,.31,.042,.515,.042,0,0,Math.PI/2);
+  const lift=new T.Mesh(finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.54}));
+  lift.castShadow=lift.receiveShadow=true;
+  lift.name='coupler-lift';
+  root.add(lift);
+  return lift;
+}
 
 // One continuous rubber jacket. Reuse the rings, including while the hose
 // pays out. Transport a radial vector along the bend to avoid twisting the
 // weave (or flipping the last ring when the tangent becomes vertical).
 const steps=48, sides=12, radius=.067;
-export function fuelLine(root) {
+export function fuelLine(root,aircraft) {
+  const cart=hoseLift(root);
   const geometry=new T.BufferGeometry(), indices=[];
   const attribute=name=>{
     const a=new T.Float32BufferAttribute(new Float32Array((steps+1)*sides*3),3);
@@ -20,7 +54,7 @@ export function fuelLine(root) {
   for(let i=0;i<=steps;i++)for(let j=0;j<sides;j++){
     const a=i*sides+j, b=i*sides+(j+1)%sides;
     if(i<steps)indices.push(a,b,a+sides,b,b+sides,a+sides);
-    color.setHex(j%6===0?0x686b68:0x212631);
+    color.setHex(j%6===0?0xf2b441:0x272d36);
     colors.setXYZ(a,color.r,color.g,color.b);
   }
   geometry.setIndex(indices);
@@ -34,8 +68,7 @@ export function fuelLine(root) {
   const first=new T.CubicBezierCurve3(), last=new T.CubicBezierCurve3();
   const mix=(a,b,t)=>a.clone().lerp(b,t);
   function draw(p,nose,fuel,k,wide,parts,tubes,shadow) {
-    if(k<=.76)return;
-    const reach=(k-.76)/.24, extend=ease(reach/.82), lift=ease((reach-.42)/.58);
+    const reach=Math.max(0,(k-.76)/.24), extend=ease(reach/.82), lift=ease((reach-.42)/.58);
     const point=(o,d,x,y)=>{
       const q=station(o,d,x);
       return new T.Vector3(q.x,o.y+y,q.z);
@@ -45,16 +78,41 @@ export function fuelLine(root) {
     const outlet=point(p,-4.738,.806,1.38);
     const port=point(nose,...fuel);
     if(!wide)port.y+=.18;
-    const neck=mix(outlet,port,extend);
-    const paid=ease(reach/.48);
-    neck.y=T.MathUtils.lerp(outlet.y-.43*paid,port.y-.42,lift);
+    const neck=mix(point(p,-5.158,.806,.95),port,extend);
+    neck.y=T.MathUtils.lerp(outlet.y-.43,port.y-.42,lift);
+    // The A320 socket is port of the truck. Roll the cradle up beside
+    // that short line so the mast cannot cross the rubber as it lifts.
+    const heading=p.h+(aircraft==='a320neo'?78:0);
+    const at=(d,x,y)=>point({...neck,h:heading},d,x,y);
+    cart.visible=true;
+    cart.position.copy(at(-.725,0,0)).setY(p.y);
+    cart.rotation.y=-heading*rad;
+    shadow(cart.position,heading,.58,.667);
+    if(!reach){
+      // Transit lock on the collapsed mast, just behind the rear bumper.
+      parts.box(0x455361,at(-.397,0,-.031),.195,.176,.419,heading);
+      parts.box(0xf1af21,at(-.123,0,.113),.283,.391,.284,heading);
+      return;
+    }
+    // Concentric sleeves have a fixed length and overlap even at the
+    // highest A350 socket. The saddle grips the handle, clear of the hose.
+    const travel=neck.y+.124-p.y-.846;
+    for(let i=1;i<=6;i++){
+      const top=at(-.571,0,.124-travel*(1-i/6));
+      const diameter=.2-i*.019;
+      tubes.beam(i%2?0xa3b6bf:0x657681,top.clone().setY(top.y-.706),top,diameter,diameter);
+      tubes.beam(0x303840,top.clone().setY(top.y-.038),top,diameter+.019,diameter+.019);
+    }
+    parts.beam(0xffb421,at(-.571,0,.119),at(-.234,0,.119),.095,.076);
+    parts.beam(0x596e76,at(-.571,0,-.068),at(-.315,0,.102),.052,.049);
+    parts.box(0x424f5b,at(-.234,0,.111),.141,.103,.118,heading);
     const span=Math.hypot(neck.x-outlet.x,neck.z-outlet.z);
     const low=mix(outlet,neck,.46);
     const aft=new T.Vector3(-Math.sin(p.h*rad),0,Math.cos(p.h*rad));
     low.addScaledVector(aft,.36*extend);
     // The long line takes its weight on the apron. The short A320 run
     // hangs free. Neither curve continues down through the concrete.
-    low.y=Math.max(p.y+radius+.004,neck.y-.8*span,outlet.y-.39*span);
+    low.y=Math.max(p.y+radius+.004,neck.y-.8*span,Math.min(neck.y-.275,outlet.y-.39*span));
     const horizontal=neck.clone().sub(outlet).setY(0);
     first.v0.copy(outlet);
     first.v1.copy(outlet).addScaledVector(aft,Math.min(.86,.38*span));
@@ -97,7 +155,6 @@ export function fuelLine(root) {
         if(q.y-p.y<.32)shadow({x:q.x,y:p.y,z:q.z},line,.125,.105*span);
       }
     }
-    const at=(d,x,y)=>point({...neck,h:nose.h},d,x,y);
     const band=(c,lo,hi,d)=>tubes.beam(c,at(0,0,lo),at(0,0,hi),d,d);
     band(black,-.04,.122,.174);
     band(steel,.042,.086,.196);
@@ -118,7 +175,13 @@ export function fuelLine(root) {
     tubes.beam(steel,at(-.07,.094,.282),at(-.07,.15,.282),.077,.077);
   }
   return {
-    begin(){mesh.visible=false;},draw,
-    dispose(){mesh.removeFromParent();geometry.dispose();mesh.material.dispose();},
+    begin(){mesh.visible=cart.visible=false;},draw,
+    dispose(){
+      for(const object of [mesh,cart]){
+        object.removeFromParent();
+        object.geometry.dispose();
+        object.material.dispose();
+      }
+    },
   };
 }
