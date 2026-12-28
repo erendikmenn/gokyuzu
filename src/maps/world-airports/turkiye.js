@@ -5,11 +5,18 @@ import { distanceM } from './geo.js';
 
 const land = new Set(['small_airport', 'medium_airport', 'large_airport']);
 
+export function localAirport(id, version) {
+  return version === revision && Object.hasOwn(airfields, id) ? airfields[id] : null;
+}
+
+export function localIdent(icao, version) {
+  if (version === revision) return Object.keys(airfields).find(id => id !== icao && airfields[id].icao === icao);
+}
+
 export function applyAip(field, version) {
-  if (version !== revision || field.country !== 'TR' || !land.has(field.type) ||
-      !Object.hasOwn(airfields, field.id)) return field;
-  const local = airfields[field.id];
-  if (field.sourceId !== local.sourceId || (field.icao && field.icao !== local.icao) ||
+  if (field.country !== 'TR' || !land.has(field.type)) return field;
+  const local = localAirport(field.id, version);
+  if (!local || field.sourceId !== local.sourceId || (field.icao && field.icao !== local.icao) ||
       distanceM(field, local) > 1000) return field;
 
   // Keep the indexed reference point, stable ident and all code links.

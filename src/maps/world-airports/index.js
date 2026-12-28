@@ -34,6 +34,10 @@ function checkLimit(limit) {
 
 const fold = text => text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/ı/g, 'i');
 const words = text => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function nameRank(label, needle) {
+  const pos = label.indexOf(needle);
+  return pos < 0 ? 4 : label === needle ? 0 : pos === 0 ? 1 : label[pos - 1] === ' ' ? 2 : 3;
+}
 
 /** A reader pins a single revision. The loader takes a URL and returns parsed JSON as in loadMap. */
 export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJSON = fetchJSON } = {}) {
@@ -106,20 +110,30 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     const code = fold(query.trim()).toUpperCase(), letter = code[0];
     const data = await manifest();
     if (iso && !data.countries[iso]) return [];
+    const includeTR = (!iso || iso === 'TR') && data.countries.TR;
     if (by !== 'name' && /^[A-Z0-9-]+$/.test(code) && data.codes.includes(letter)) {
       const rows = await read(`${data.revision}/codes/${letter}.json`);
       const hits = rows.filter(([label, id, c]) => label === code && (!iso || c === iso) && (by !== 'id' || id === code));
       if (hits.length) return resolve(hits.sort((a, b) => a[4] - b[4]), limit);
+      // Keşan has a separate stable ident. Resolve that same row and
+      // require the tile's ownership checks to have accepted its ICAO.
+      if (includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
+        const id = (await import('./turkiye.js')).localIdent(code, data.revision);
+        const field = id && await get(id);
+        if (field?.icao === code && field.country === 'TR') return [field];
+      }
     }
     if (by === 'id' || by === 'code') return [];
 
     const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]));
+    const local = includeTR ? await import('./turkiye.js') : null;
     const buckets = [[], [], [], []];
     for (const row of names) {
       if (iso && row[2] !== iso) continue;
-      const label = row[0], pos = label.indexOf(needle);
-      if (pos < 0) continue;
-      const rank = label === needle ? 0 : pos === 0 ? 1 : label[pos - 1] === ' ' ? 2 : 3;
+      let rank = nameRank(row[0], needle);
+      const f = row[2] === 'TR' && local?.localAirport(row[1], data.revision);
+      if (f) rank = Math.min(rank, nameRank(words(f.name), needle), nameRank(words(f.city), needle));
+      if (rank === 4) continue;
       if (buckets[rank].length < limit) buckets[rank].push(row);
     }
     return resolve(buckets.flat(), limit);

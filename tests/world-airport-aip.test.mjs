@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWorldAirports, distanceM, runwayStart, runwaySuitability } from '../src/maps/world-airports/index.js';
-import { precise, searchAirports } from '../src/maps/world/catalog.js';
+import { precise, routeEntry, searchAirports } from '../src/maps/world/catalog.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
 
 const revision = 'f97cfec47c17f59994b6d01bd597bfda99e2de1461895af9f2face54b0847067';
@@ -123,4 +123,21 @@ if (process.argv.includes('--snapshot')) {
     assert.equal(await regions.align(other), other);
   }
   console.log('PASS  surveyed regional ends retain the published runway set, displacement, surface and dimensions');
+
+  for (const [query, id] of [['İzmir', 'LTBJ'], ['izmir adnan menderes', 'LTBJ'], ['Sırnak', 'LTCV'],
+    ['Iğdır Bülent Aydın', 'LTCT'], ['Hakkari', 'LTCW'], ['Keşan', 'TR-0028']]) {
+    const results = await searchAirports(query, db);
+    assert.equal(results[0]?.id, id, query);
+    assert.equal(results.filter(f => f.id === id).length, 1);
+    assert.equal((await db.search(query, { by: 'name', country: 'TR', limit: 1 }))[0].id, id);
+    assert.ok(!(await db.search(query, { country: 'US' })).some(f => f.id === id));
+  }
+  assert.equal(await db.get('LTFL'), null); // stable id remains TR-0028
+  const kesan = await db.get('TR-0028');
+  assert.equal(kesan.icao, 'LTFL');
+  assert.deepEqual(await db.search('ltfl', { by: 'code' }), [kesan]);
+  assert.deepEqual(await db.search('LTFL', { by: 'code', country: 'US' }), []);
+  const { route } = await routeEntry(new URLSearchParams('from=LTFL&to=ADB'), db);
+  assert.deepEqual(route.fields.map(f => f.id), ['TR-0028', 'LTBJ']);
+  console.log('PASS  local names and Keşan alias resolve to the existing airport id');
 }
