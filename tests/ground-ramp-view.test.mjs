@@ -54,6 +54,8 @@ for(const id of ['a350','a320neo','b737']){
     film({guide,phase:'connect'});
     for(const d of [-3.2,3.2])for(const x of [-1.5,1.5])
       project(local(ramp.actors.tug,d,x,0),'parked tractor');
+    for(const d of [-4.75,4.75])for(const x of [-1.3,1.3])
+      project(local(ramp.actors.tanker,d,x,0),'parked tanker');
     film({guide,phase:'docking',carts:1,dock:1});
     project(local(nose,...door),'1L');
     project(local(nose,door[0],door[1]-9,0),'bottom step');
@@ -92,6 +94,7 @@ for(const id of ['a350','a320neo','b737']){
     assert.ok(project(line[0]).distanceTo(project(line.at(-1)))>230,'both hose ends readable');
     const cap=local(nose,...fuel);
     project(cap,'coupler');
+    project(scene.getObjectByName('coupler-lift').position,'lift');
     if(aspect!==1360/768)continue;
     for(const suffix of id==='a350'?['']:['','.phone']){
       const file=new URL('../assets/aircraft/'+id+'/'+id+suffix+'.glb',import.meta.url);
@@ -106,6 +109,7 @@ for(const id of ['a350','a320neo','b737']){
           const {x,y,z}=hit.point, name=hit.object.parent.name;
           const cowl=name==='airframe' && Math.abs(x-model.engine)<2.1 && z>15 && z<24 && y<4.9;
           assert.ok(!cowl && !/^(nacelle|engine|fan_|reverser)/.test(name),id+' exhaust silhouette');
+          if(id==='a350')assert.ok(!/^(gear|truck|wheel|oleo)_/.test(name),'gear silhouette');
         }
       }
       console.log(id+suffix,line.length,'clear sightlines, screen span',
