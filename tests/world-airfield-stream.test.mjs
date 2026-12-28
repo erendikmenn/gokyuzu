@@ -77,6 +77,21 @@ for (const side of [-33,-15,0,15,33]) {
   const ray = new Raycaster(new Vector3(p.x,100,p.z),new Vector3(0,-1,0));
   assert.equal(ray.intersectObjects(visible,false).length,0,'unobstructed wing and service corridor');
 }
+function underRoof(side,aft) {
+  const halls=object.getObjectByName('aeroways-'+t.key)?.getObjectByName('terminals');
+  object.updateMatrixWorld();
+  const p=at(side,aft);
+  const ray=new Raycaster(new Vector3(p.x,100,p.z),new Vector3(0,-1,0));
+  return halls && ray.intersectObject(halls,false).length;
+}
+assert.ok(underRoof(-94,6) && underRoof(94,6),'retain both distant ends of an intersected pier');
+const clash=ring([[-101,-132],[96,-132],[96,-21],[-101,-21]]);
+const court=ring([[-78,-93],[-78,-71],[-49,-71],[-49,-93]]);
+site.install(t,{...plan,buildings:[[18,clash,court]]});
+site.update(gate);
+assert.ok(!underRoof(-17,-32) && !underRoof(-68,-78),'preserve the service notch and courtyard');
+assert.ok(underRoof(-17,-80) && underRoof(51,-25),'retain the rest of the roof');
+assert.equal(site.cab,null,'a new cut edge is not a surveyed bridge attachment');
 site.install(t,null);
 assert.ok(!site.excludes(...anchor));
 site.dispose();

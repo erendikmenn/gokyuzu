@@ -7,8 +7,8 @@ function faces(walls) {
   const grid=new Map();
   const cell=x=>Math.floor(x/64);
   const key=(i,j)=>i*65536+j;
-  for (const {ring,h} of walls) {
-    if (h<6) continue;
+  for (const {ring,h,cut} of walls) {
+    if (cut || h<6) continue;
     for (let i=0; i<ring.length; i++) {
       const a=ring[i], b=ring[(i+1)%ring.length], d=a.distanceTo(b);
       if (d<4.5) continue;

@@ -8,7 +8,7 @@ import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
-import { protectedAreas } from './world-airfield-clearance.js';
+import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
@@ -66,15 +66,6 @@ function residentOwners(plan,utm) {
     owners.add(grid.key(Math.fround((x-i*4096-2048)*grid.unit),Math.fround((y-j*4096-2048)*grid.unit)));
   }
   return owners;
-}
-
-function inside(x, z, polygon) {
-  let hit = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i], b = polygon[j];
-    if ((a.y > z) !== (b.y > z) && x < a.x + (z - a.y) * (b.x - a.x) / (b.y - a.y)) hit = !hit;
-  }
-  return hit;
 }
 
 // Some directories carry a second measurement with reversed ends. Compare
@@ -341,15 +332,21 @@ function mappedSurfaces(plan, utm, field, night) {
     taxiPaths.push(link);
   }
   const anchors = Array.from(plan.covered || []), walls=[];
+  let blockedContact=false;
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
     if (!resident && poly[0].some(p => p.length() > field.radius)) continue;
     // Suppress the duplicate city shell even when the mapped wall would
     // obstruct the stand and cannot safely be installed.
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
-    if (field.clearance.blocks(poly[0])) continue;
-    walls.push({rings:poly,ring:poly[0],h});
-    halls.polygon(poly, h);
+    const {service,tunnel,onRunway}=field.clearance;
+    if (onRunway(poly[0])) continue;
+    const cut=service.overlaps(poly[0]);
+    if (cut && tunnel.overlaps(poly[0])) blockedContact=true;
+    for (const rings of cut ? clearStand(poly,service) : [poly]) {
+      walls.push({rings,ring:rings[0],h,cut});
+      halls.polygon(rings, h);
+    }
   }
   const gates=(plan.gates||[]).map(([u,v,ref])=>{
     const [e,n]=projectTile(utm,tx+u/4096,ty+v/4096);
@@ -385,7 +382,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, signs, trim, reach, taxiPaths, anchors,
+    root, centerline, signs, trim, reach, taxiPaths, anchors, blockedContact,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -504,6 +501,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
     if (fallback.visible) walls.push(fallback.getObjectByName('terminals'));
     else for (const entry of slots.values()) {
       if (entry.near) {
+        if (entry.detail?.blockedContact) { walls.length=0; break; }
         const hall = entry.detail?.root.getObjectByName('terminals');
         if (hall) walls.push(hall);
         else if (!entry.detail?.anchors.length) walls.push(object.getObjectByName('world-city-' + entry.key));
@@ -678,7 +676,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     nightK, mapped?.taxiPaths, compact);
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
-  if (hall) bridge?.connect([hall]);
+  if (hall && !mapped.blockedContact) bridge?.connect([hall]);
   const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
