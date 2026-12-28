@@ -88,10 +88,33 @@ export function fuelLine(root,aircraft,lamps) {
     cart.position.copy(at(-.725,0,0)).setY(p.y);
     cart.rotation.y=-heading*rad;
     shadow(cart.position,heading,.58,.667);
+    const steel=0xb8c7cc, brass=0xf6b430, black=0x212833, red=0xee3822;
+    const band=(c,lo,hi,d)=>tubes.beam(c,at(0,0,lo),at(0,0,hi),d,d);
+    function handles(){
+      for(const s of [-1,1]){
+        const d=.231*s;
+        parts.beam(steel,at(.08*s,0,.134),at(d,0,.09),.051,.047);
+        parts.beam(brass,at(d,0,.09),at(d,0,.347),.053,.068);
+        parts.beam(steel,at(d,0,.347),at(.113*s,0,.347),.049,.062);
+        (reach?tubes:parts).beam(black,at(d,0,.146),at(d,0,.292),.078,.078);
+      }
+      parts.beam(red,at(-.07,.106,.282),at(.137,.188,.185),.048,.056);
+    }
     if(!reach){
-      // Transit lock on the collapsed mast, just behind the rear bumper.
-      parts.box(0x455361,at(-.397,0,-.031),.195,.176,.419,heading);
-      parts.box(0xf1af21,at(-.123,0,.113),.283,.391,.284,heading);
+      // A folding A-frame keeps the trolley captive during transit. The
+      // capped head stays in its saddle, connected to the short pump tail.
+      const pin=point(p,-4.524,.806,.637);
+      for(const s of [-1,1])
+        parts.beam(0xe9a928,at(-.492,s*.218,-.703),pin,.068,.079);
+      parts.box(steel,pin,.128,.21,.138,p.h);
+      parts.beam(0x637381,at(-.571,0,-.14),at(-.571,0,.119),.133,.133);
+      parts.beam(brass,at(-.571,0,.119),at(-.234,0,.119),.095,.076);
+      parts.beam(0x596e76,at(-.571,0,-.068),at(-.315,0,.102),.052,.049);
+      tubes.beam(black,outlet,neck,.134,.134);
+      band(steel,-.052,.32,.211);
+      band(brass,.301,.354,.308);
+      band(black,.354,.414,.331);
+      handles();
       return;
     }
     // Concentric sleeves have a fixed length and overlap even at the
@@ -145,7 +168,6 @@ export function fuelLine(root,aircraft,lamps) {
     vertices.needsUpdate=normals.needsUpdate=true;
     geometry.boundingSphere=null;
     mesh.visible=true;
-    const steel=0xb8c7cc, brass=0xf6b430, black=0x212833, red=0xee3822;
     if(span>.55) {
       for(const i of [2,10,35,45]){
         const a=path[i], b=path[i+1];
@@ -157,7 +179,6 @@ export function fuelLine(root,aircraft,lamps) {
         if(q.y-p.y<.32)shadow({x:q.x,y:p.y,z:q.z},line,.125,.105*span);
       }
     }
-    const band=(c,lo,hi,d)=>tubes.beam(c,at(0,0,lo),at(0,0,hi),d,d);
     band(black,-.04,.122,.174);
     band(steel,.042,.086,.196);
     band(0x627887,.11,.32,.223);
@@ -166,14 +187,7 @@ export function fuelLine(root,aircraft,lamps) {
     band(brass,wide?.413:.354,.301,.308);
     if(!wide)band(0x303641,.354,.414,.331);
     // Twin guarded handles, locking lever and a captive swivel.
-    for(const s of [-1,1]){
-      const d=.231*s;
-      parts.beam(steel,at(.08*s,0,.134),at(d,0,.09),.051,.047);
-      parts.beam(brass,at(d,0,.09),at(d,0,.347),.053,.068);
-      parts.beam(steel,at(d,0,.347),at(.113*s,0,.347),.049,.062);
-      tubes.beam(black,at(d,0,.146),at(d,0,.292),.078,.078);
-    }
-    parts.beam(red,at(-.07,.106,.282),at(.137,.188,.185),.048,.056);
+    handles();
     tubes.beam(steel,at(-.07,.094,.282),at(-.07,.15,.282),.077,.077);
   }
   return {

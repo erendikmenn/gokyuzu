@@ -11,6 +11,10 @@ async function exercise(source, id) {
   const options = { scene, spec, world:{getGroundHeight:()=>2}, loader:{async loadGLTF(){return {scene:source};}} };
   const ramp = createRamp(options,stop,null);
   await ramp.ready;
+  const jacket=scene.getObjectByName('refuelling-hose');
+  const hoses = scene.getObjectByName('hoses-and-hitches');
+  const parked=hoses.count;
+  assert.ok(!jacket.visible);
   const pose = station(stop, .4, .05, -2);
   const t = {phase:'docking',guide:{p:pose},dock:.43,carts:.43,tanker:.43,tug:.43};
   ramp.update(t);
@@ -43,7 +47,6 @@ async function exercise(source, id) {
   const positions=scene.getObjectsByProperty('name','baggage_cart_body').map(o=>o.geometry.attributes.position);
   assert.notEqual(positions[0],positions[1]);
   const boxes = scene.getObjectByName('service-equipment');
-  const hoses = scene.getObjectByName('hoses-and-hitches');
   const validate=()=>{
     for (const batch of [boxes,hoses]) {
       assert.ok(batch.count<=batch.instanceMatrix.count, 'instance capacity');
@@ -51,9 +54,10 @@ async function exercise(source, id) {
     }
   };
   validate();
-  assert.ok(hoses.count>=17,'fuel line deployed');
+  assert.ok(jacket.visible && hoses.count>=parked+17,'fuel line deployed');
   for (let i=0;i<125;i++) ramp.update(null,null,.1);
-  assert.ok(hoses.count<5,'fuel line withdrawn');
+  assert.ok(!jacket.visible,'fuel line withdrawn');
+  assert.equal(hoses.count,parked,'only the parked hardware remains');
   let active=true;
   ramp.setCab({...station(stop,7,-17),floor:3.8,active:()=>active});
   ramp.update(null,null,.1);
