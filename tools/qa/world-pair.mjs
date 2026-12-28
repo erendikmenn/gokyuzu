@@ -5,6 +5,7 @@
 // record requests only. The Web Audio graph always ends in memory.
 // QA_MIX=1 samples the signal after ATC filtering, before the common mix.
 // QA_NOSHOTS=1 repeats the same controls without screenshot capture.
+// QA_AIRFRAMES=N also captures up to N stills spaced by distance along the route.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeBuffers } from './radio-probe.mjs';
+import { tagPair, airborneShots } from './pair-track.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
@@ -19,6 +21,7 @@ import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
 const [from = 'LTFM', to = 'LTFJ', base = 'http://localhost:5173/'] = process.argv.slice(2);
 const { QA_REV, QA_STREAM, QA_OUT, QA_TTS, QA_MIX, QA_NOSHOTS, QA_RATE = '16' } = process.env;
 const rate = Number(QA_RATE);
+const routeShot = airborneShots(Number(process.env.QA_AIRFRAMES || 0));
 assert.ok([1,2,4,8,16].includes(rate));
 assert.ok(from !== to && [from, to].every(id => /^[A-Z0-9]{3,8}$/.test(id)));
 const dir = join(QA_OUT || tmpdir(), ['world', from, to, Date.now()].join('-'));
@@ -34,12 +37,21 @@ const pause = ms => page.waitForTimeout(ms);
 const action = op => page.locator('.gk-apron [data-op="' + op + '"]:visible').first();
 const press = (op = 'next') => action(op).click({ timeout: 9000 });
 
+function exposure() {
+  const s = window.__game, f = s?.view, p = f?.position;
+  const wall = performance.now();
+  if (!p || !s.readyAt) return { wall };
+  const offset = s.world?.runways?.headingOffset?.(p.x,p.z) || 0;
+  return { wall, pose: { t: f.simTime, x: p.x, z: p.z, altitude: f.altitude,
+    trueHeading: (f.heading + offset + 360) % 360, rate: s.longHaul?.cruise?.clock?.rate } };
+}
+
 async function shot(label) {
   if (QA_NOSHOTS === '1') return;
-  const start = await page.evaluate(() => performance.now());
+  const { wall: start, pose: before } = await page.evaluate(exposure);
   const data = await page.screenshot({ type: 'jpeg', quality: 92, timeout: 12000 });
-  const end = await page.evaluate(() => performance.now());
-  report.screenshots.push({ label, start, end });
+  const { wall: end, pose: after } = await page.evaluate(exposure);
+  report.screenshots.push({ label, start, end, before, after });
   if (QA_STREAM) emit('shot', { label, data: data.toString('base64') });
   else writeFileSync(join(dir, label + '.jpg'), data);
   report.captures.push(label);
@@ -201,6 +213,7 @@ function monitor() {
       rec.samples.push({ t, wall: round(now / 1000), phase, ap: ap.mode, region, ground: f.onGround, rate: c.clock.rate,
         effective: round(c.clock.effectiveRate), why: c.clock.reason, x: round(f.position.x), z: round(f.position.z),
         agl: round(f.agl), altitude: round(f.altitude), iasKt: round(f.ias * 1.94384), remaining: round(s.navRoute.remaining()),
+        trueHeading: round((f.heading + (s.world.runways.headingOffset?.(f.position.x,f.position.z) || 0) + 360) % 360) % 360,
         heading: round(f.heading), pitch: round(f.pitch), roll: round(f.roll), xtk: round(f.nav?.xtk), speed: round(f.groundSpeed) });
     }
     requestAnimationFrame(frame);
@@ -365,6 +378,8 @@ async function navigate() {
     }
     if (f.ground) { await shot('touchdown'); return; }
     assert.ok(f.ap, 'Autopilot disconnected in flight');
+    const label = routeShot(f.remaining);
+    if (label) await shot(label);
     if (attempts < 5 && Date.now() > retry && rate > 1 && f.rate === 1 && !f.level) {
       await key('p'); await pause(340);
       const button = page.getByRole('button', { name: rate + '×', exact: true });
@@ -458,6 +473,8 @@ page.on('requestfailed', r => {
 });
 try {
   await openFlight();
+  report.anchors = await page.evaluate(() => window.__game.world.runways.airports.slice(0,2)
+    .map(({ icao, lon, lat }) => ({ icao, lon, lat })));
   await page.evaluate(monitor);
   await depart();
   await takeOff();
@@ -471,6 +488,7 @@ try {
   const m = report.metrics;
   if (!m) issues.add('Missing journey metrics');
   else {
+    try { tagPair(report); } catch (e) { issues.add(e.message); }
     const td = m.events.find(e => e.ev === 'touchdown');
     if (m.events.filter(e => e.ev === 'takeoff').length !== 1 ||
         m.events.filter(e => e.ev === 'touchdown').length !== 1) issues.add('Expected one takeoff and one touchdown');
