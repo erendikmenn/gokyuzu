@@ -35,6 +35,21 @@ for (let i=0;i<18000;i++) {
 }
 console.log('PASS 18,000 taxi apron, hole, ramp, seam and long diagonal clearance comparisons');
 
+// Each edge has three stations. The shared middle is exposed on the
+// right, blocked on the left. Do not repeat the full clearance query.
+const joins=new Set();
+const line=[0,8,16].map(x=>({x,z:0,nx:0,nz:1}));
+const bend=taxiMarkings([line],{clear(x,z) {
+  const key=x+','+z;
+  assert.ok(!joins.has(key),'repeated edge test at '+key);
+  joins.add(key);
+  return x!==8 || z>0;
+}},0);
+assert.equal(joins.size,6);
+assert.equal(bend.geometry.index.count,24,'two centre segments, two right edges, no left edge');
+bend.geometry.dispose();
+bend.material.dispose();
+
 // Multiple edge runs on a single long leg can exceed the initial estimate.
 // Also exercise the WebGL element-index boundary on a synthetic dense chart.
 const path=[{x:0,z:7,nx:0,nz:1},{x:640,z:7,nx:0,nz:1}];

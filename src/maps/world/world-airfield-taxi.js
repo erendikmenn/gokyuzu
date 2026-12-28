@@ -132,15 +132,19 @@ export function taxiMarkings(lanes,space,night) {
     corner(a,b,offset-.325,t1,i+6);
     corner(a,b,offset+.325,t1,i+9);
   }
+  // Adjacent legs share their exact mitre and its clearance result.
+  const open=[false,false];
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
     ribbon(a,b,0,0,1);
-    for (const edge of [-11.5,11.5]) {
+    for (let side=0;side<2;side++) {
+      const edge=side ? 11.5 : -11.5;
       const x=a.x+edge*a.nx, z=a.z+edge*a.nz;
       const u=b.x+edge*b.nx-x, v=b.z+edge*b.nz-z;
-      const n=Math.max(1,Math.ceil(Math.hypot(u,v)/10));
-      let from=-1;
-      for (let j=0; j<=n; j++) {
+      const n=Math.max(1,Math.ceil(Math.sqrt(u*u+v*v)/10));
+      const initial=i===1 ? space.clear(x,z,11) : open[side];
+      let from=initial ? 0 : -1;
+      for (let j=1; j<=n; j++) {
         const t=j/n;
         if (space.clear(x+t*u,z+t*v,11)) {
           if (from<0) from=j;
@@ -149,6 +153,7 @@ export function taxiMarkings(lanes,space,night) {
           from=-1;
         }
       }
+      open[side]=from>=0;
       if (from>=0 && n>from) ribbon(a,b,edge,from/n,1);
     }
   }
