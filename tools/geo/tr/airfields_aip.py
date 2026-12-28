@@ -60,6 +60,18 @@ def elevation_ft(text):
     return num(ft) if ft else None
 
 
+def declared_distances(ends, table):
+    """AD 2.13. Takeoff and landing can be on opposite ends (LTFG)."""
+    for row in table:
+        ident = IDENT.match(row[0])
+        if not ident or ident[1] not in ends or re.search('intersec', ' '.join(row), re.I):
+            continue
+        end = ends[ident[1]]
+        for key, col in (('tora', 1), ('lda', 4)):
+            if col < len(row) and re.fullmatch(r'\d{3,4}', row[col]):
+                end[key] = max(end.get(key, 0), int(row[col]))
+
+
 def surface(text):
     """The pavement of most of the runway; `ends` lists concrete ends of an asphalt runway in metres when published."""
     body = re.split(r'SWY', text, flags=re.I)[0]
@@ -181,14 +193,7 @@ def field(path):
                     if m:
                         out['ends'][ident]['stopway'] = int(m[1])
             elif re.search('TORA', flat):
-                for row in r[1:]:
-                    ident = IDENT.match(row[0])
-                    v = [int(x) if re.fullmatch(r'\d{3,4}', x) else None for x in row[1:5]]
-                    if ident and ident[1] in out['ends'] and v[0] and not re.search('intersec', ' '.join(row), re.I):
-                        e = out['ends'][ident[1]]
-                        if v[0] > e.get('tora', 0):
-                            e['tora'] = v[0]
-                            e['lda'] = v[3] if len(v) > 3 else None
+                declared_distances(out['ends'], r[1:])
             elif re.search('APCH', flat) and re.search('THR', flat):
                 for row in r[1:]:
                     ident = IDENT.match(row[0])

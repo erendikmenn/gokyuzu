@@ -1,7 +1,7 @@
 """AD 2.2 source samples. No PDFs or optional geo dependencies needed."""
 import unittest
 
-from airfields_aip import elevation_ft
+from airfields_aip import declared_distances, elevation_ft
 
 
 class FieldElevation(unittest.TestCase):
@@ -23,3 +23,25 @@ class FieldElevation(unittest.TestCase):
         self.assertIsNone(elevation_ft('AD 2.2\n4 Geoid Undulation at AD ELEV PSN\n115 FT\n'))
         self.assertIsNone(elevation_ft('AD 2.2\n3 Elevation / Reference temperature NIL\n4 Other\n30 FT\n'))
         self.assertIsNone(elevation_ft('AD 2.2\n3 Elevation / Reference temperature NIL\nAD 2.3\n900 FT\n'))
+
+
+class DeclaredDistances(unittest.TestCase):
+    def test_landing_only_and_takeoff_only_are_separate(self):
+        ends = {'08': {}, '26': {}}
+        declared_distances(ends, [
+            ['08', '-', '-', '-', '2350', 'RWY 08 for landing'],
+            ['26', '2350', '2350', '2350', '-', 'RWY 26 for take off'],
+        ])
+        self.assertEqual(ends['08'].get('lda'), 2350)
+        self.assertIsNone(ends['08'].get('tora'))
+        self.assertEqual(ends['26'].get('tora'), 2350)
+        self.assertIsNone(ends['26'].get('lda'))
+
+    def test_exclude_intersection_and_unknown_ends(self):
+        ends = {'23': {}}
+        declared_distances(ends, [
+            ['23', '2300', '2300', '2300', '-', 'Take off from intersection with TWY B'],
+            ['23', '3000', '3000', '3000', '2700', '-'],
+            ['12', '3200', '3200', '3200', '3200', '-'],
+        ])
+        self.assertEqual(ends, {'23': {'tora': 3000, 'lda': 2700}})
