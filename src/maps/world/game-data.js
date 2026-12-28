@@ -27,9 +27,6 @@ export async function loadWorldAssets(base, query) {
     ? (key,signal)=>reader.bytes('atlas40/'+key,signal) : null,
     (key,signal)=>reader.bytes('water42/'+key,signal));
   g.irtifaHasAsset=reader.has;
-  // Only hand-edited blocks need a sidecar. Unedited placements are decoded
-  // from the shared source, identically to tools/geo/world/building-layout.mjs.
-  g.irtifaLayout=(id,signal)=>reader.has('layout/'+id) ? reader.bytes('layout/'+id,signal) : null;
   g.irtifaSurface=terrain;
   g.irtifaVector=(id,signal)=>terrain('osm/'+id,signal);
   g.irtifaInset=(id,signal)=>reader.bytes('photo/'+id+(id==='paris'?'.jpg':'.webp'),signal);
