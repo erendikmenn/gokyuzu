@@ -105,6 +105,7 @@ for(const id of ['a350','a320neo','b737']){
   cart.geometry.computeBoundingBox();
   const segments=Array.from({length:48*8},()=>new T.Box3()), v=new T.Vector3();
   const {position,normal}=hose.geometry.attributes;
+  const tri=new T.Triangle(), outward=new T.Vector3(), indices=hose.geometry.index.array;
   for(const y of [-.065,0,.05])for(let i=0;i<=96;i++){
     const k=.76+.24*i/96;
     gear.begin();
@@ -130,6 +131,15 @@ for(const id of ['a350','a320neo','b737']){
       assert.ok(Math.abs(saddle.y-centre.y-.124)<.008,'lift follows nozzle');
     }
     assert.ok(position.array.every(Number.isFinite) && normal.array.every(Number.isFinite));
+    // Check the actual face winding against the radial normal. In the
+    // first few centimetres of travel a tight bend used to invert faces,
+    // leaving a hole on the inner radius even though all centres cleared.
+    for(let j=0;j<indices.length;j+=3){
+      tri.a.fromBufferAttribute(position,indices[j]);
+      tri.b.fromBufferAttribute(position,indices[j+1]);
+      tri.c.fromBufferAttribute(position,indices[j+2]);
+      assert.ok(tri.getNormal(outward).dot(v.fromBufferAttribute(normal,indices[j]))>.9,'fold in hose wall');
+    }
     hose.geometry.computeBoundingBox();
     const box=hose.geometry.boundingBox;
     assert.ok(box.min.y>=y-.001,'no hose below the apron');

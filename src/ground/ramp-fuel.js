@@ -65,6 +65,7 @@ export function fuelLine(root,aircraft,lamps) {
   mesh.castShadow=mesh.receiveShadow=true;
   root.add(mesh);
   const axis=new T.Vector3(), normal=new T.Vector3(), across=new T.Vector3(), binormal=new T.Vector3();
+  const straight=new T.Vector3();
   const path=Array.from({length:steps+1},()=>new T.Vector3());
   const first=new T.CubicBezierCurve3(), last=new T.CubicBezierCurve3();
   const mix=(a,b,t)=>a.clone().lerp(b,t);
@@ -149,6 +150,20 @@ export function fuelLine(root,aircraft,lamps) {
     last.v2.copy(neck);
     last.v2.y-=.84*(neck.y-low.y);
     last.v3.copy(neck);
+    // The captive tail is only 42 cm long horizontally. Putting the full
+    // sag into that span folds the inside of the jacket over itself. Start
+    // on the stowed line, then pay out slack over the first two metres.
+    // Keep the two tangents at the join parallel throughout the blend.
+    const taut=1-ease((span-.42)/2);
+    if(taut){
+      const pull=(control,t)=>control.lerp(straight.lerpVectors(outlet,neck,t),taut);
+      pull(first.v1,.22);
+      pull(first.v2,.46-.22*2/3);
+      pull(first.v3,.46);
+      last.v0.copy(first.v3);
+      pull(last.v1,.46+.38*2/3);
+      pull(last.v2,.74);
+    }
     for(let i=0;i<=steps;i++){
       const t=i*2/steps;
       (t<=1?first:last).getPoint(t<=1?t:t-1,path[i]);
