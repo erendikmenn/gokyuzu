@@ -44,3 +44,17 @@ authorize(/Kapıya taksi/,/Guarulhos Ground.*request taxi/,/stand B3/);
 assert.doesNotMatch(t.atc.request,/runway|undefined/);
 t.phase='taxi';assert.ok(!tick(0) && !t.atc);
 console.log('PASS explicit Tower exit and Ground taxi, changed turn and stand, off-strip request');
+
+// Cabin announcement during the landing card handover. A frozen or
+// muted audio clock must not block the pilot's captions or readback.
+state.audio={context:{currentTime:2},trace:[{kind:'apron-voice',id:'remain',t:2}]};
+t.phase='inbound';tick(0);
+const count=calls.length;
+button.click();tick(1);
+assert.equal(t.atc.stage,'standby');
+assert.equal(calls.length,count);
+tick(2.5);tick(2);tick(2);
+assert.equal(t.atc.stage,'reply');
+button.click();tick(2);
+assert.ok(t.atc.cleared);
+console.log('PASS no interphone collision on arrival, bounded silent readback');
