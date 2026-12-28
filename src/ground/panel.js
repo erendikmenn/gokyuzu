@@ -316,7 +316,9 @@ export function createGroundPanel(hud, act, world) {
         note=t.planned?'Planlanan yük · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':'F8 paneli gizler. İşlem devam eder.';
         break;
       case 'docking': label = kind + ' yanaşıyor'; break;
-      case 'unload': label = kind + ' bağlandı'; line = bags + ' · ' + fmtInt(t.bags * 20) + ' kg'; action = 'Bagajı indir'; break;
+      case 'unload':
+        label = t.access==='missing' ? 'Bagaj indirilebilir' : kind + (t.access==='moving'?' yanaşıyor':' bağlandı');
+        line = bags + ' · ' + fmtInt(t.bags * 20) + ' kg'; action = 'Bagajı indir'; break;
       case 'unloading': label = 'Bagaj indiriliyor'; line = 'Uçakta ' + bags; break;
       case 'empty':
         label = t.planned?'Yer hizmetleri hazır':'Bagaj indirildi';

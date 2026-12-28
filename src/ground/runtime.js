@@ -107,21 +107,29 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
     }
     if(!ramp)return;
-    if(bay.gate && bridge!==bay.cab && (!trip || ['taxi','parked','rundown','connect'].includes(trip.phase))) {
-      bridge=bay.cab;
-      ramp.setCab?.(bridge);
-      if(trip)panel.setCab(bridge);
+    if(bay.gate && bridge!==bay.cab) {
+      // Loss of a live head immediately requires stairs. A replacement
+      // head must wait until the current service has disconnected.
+      const select=!trip || ['taxi','parked','rundown','connect'].includes(trip.phase);
+      if(select || bridge){
+        bridge=select ? bay.cab : null;
+        ramp.setCab(bridge);
+        if(trip)panel.setCab(bridge);
+      }
     }
     if(trip){
       trip.guide=guidance(f,trip.stop);
       if (bay.gate && trip.phase==='towing') bay.gate.departing=true;
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
+    }
+    ramp.update(trip,f,dt);
+    if(trip) {
+      trip.access=ramp.access;
       if (f.spec.id==='a350') vis.doors={
-        '1L':Number(trip.dock===1 && trip.phase!=='disconnect'),
+        '1L':Number((trip.access==='bridge' || trip.access==='stairs') && trip.phase!=='disconnect'),
         AFT:Number(trip.carts>.44 && trip.phase!=='disconnect')
       };
     } else if(f.spec.id==='a350')vis.doors=0;
-    ramp.update(trip,f,dt);
   }
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap?.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';

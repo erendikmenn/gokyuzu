@@ -104,7 +104,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout.axle, tractor.bar);
     gear.finish();
-    stable = !loading && !tug && !tractor.driving && (!useStairs || stairTravel === dock);
+    stable = !loading && !tug && !tractor.driving && (!fleet.stairs || stairTravel === dock);
   }
 
   // Use the same absolute cache key as airports_props.js. Begin loading on
@@ -122,6 +122,12 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
 
   return {
     ready, update, actors,
+    get access() {
+      if(!fleet)return 'missing';
+      if(!useStairs && active())return dock===1?'bridge':'moving';
+      if(!fleet.stairs)return 'missing';
+      return stairTravel===1?'stairs':'moving';
+    },
     setCab(next) { cab = next; stable = false; },
     dispose() {
       disposed = true;
