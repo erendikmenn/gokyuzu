@@ -9,7 +9,7 @@ import { stockPaving } from './world-airfield-stock.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
-import { ownStrips } from './world-airfield-ownership.js';
+import { ownStrips, surveyOwner } from './world-airfield-ownership.js';
 import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { coverPlan } from './cover.js';
@@ -393,10 +393,14 @@ function standApron(parent,field,paths,stand,night) {
   parent.add(pad.mesh('gate-apron',5,night,field));
 }
 
-function mappedSurfaces(plan, utm, field, night) {
+function mappedSurfaces(plan, utm, field, night, prior) {
   const { x, z, elevation, inStrip } = field;
   const [tx, ty] = plan.tile;
   const resident = !!(plan.boundary || plan.axes);
+  const shared = (points,margin=0) => prior?.length && prior.some(area=>{
+    const dx=x-area.x, dz=z-area.z, r=area.radius-margin;
+    return points.every(p=>(p.x+dx)**2+(p.y+dz)**2<=r*r);
+  });
   const owners = residentOwners(plan,utm);
   let reach = 0;
   function project(coords) {
@@ -417,7 +421,7 @@ function mappedSurfaces(plan, utm, field, night) {
   let facadeSize=0;
   for (const b of plan.buildings || []) for (let i=1;i<b.length;i++) facadeSize+=5*b[i].length/2;
   const apron=batch(), taxi=batch(plan.taxi.reduce((n,p)=>n+p.length,0)), halls=batch(facadeSize);
-  const lamps = [], types = [], taxiPaths = [], pads = [];
+  const lamps = [], types = [], taxiPaths = [], pads = [], coveredPads=[], coveredLanes=[];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
   if (resident && field.gate?.mapped) {
@@ -430,7 +434,8 @@ function mappedSurfaces(plan, utm, field, night) {
     const rings = p.map(project);
     if (!resident && rings[0].some(v => v.length() > field.radius)) continue;
     pads.push(rings);
-    apron.polygon(rings, -.065);
+    if (shared(rings[0])) coveredPads.push(rings);
+    else apron.polygon(rings, -.065);
   }
   for (const p of plan.stands || []) {
     const line = project(p);
@@ -444,6 +449,10 @@ function mappedSurfaces(plan, utm, field, night) {
     if (path.length<2 || (!resident && path.some(v => v.length() > field.radius - 20))) continue;
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     if (plan.omitTaxi?.includes(i)) continue;
+    if (shared(path,20)) {
+      coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
+      continue;
+    }
     if (plan.taxiRefs) {
       const lane = [];
       lane.ref = plan.taxiRefs[i] || '';
@@ -479,7 +488,7 @@ function mappedSurfaces(plan, utm, field, night) {
     // obstruct the stand and cannot safely be installed.
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
     const {service,tunnel,onRunway}=field.clearance;
-    if (onRunway(poly[0])) continue;
+    if (onRunway(poly[0]) || shared(poly[0])) continue;
     const cut=service.overlaps(poly[0]), ribbed=plan.ribbed?.includes(i);
     if (!cut && plan.spans?.[i] && h>=25) {
       // An elevated pedestrian route crosses the lane inside this
@@ -518,14 +527,22 @@ function mappedSurfaces(plan, utm, field, night) {
   });
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
   let ink,signs,pools,offLane,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  // worldApron consumes the complete index, including pavement already
+  // drawn by an adjacent field. Limit only the renderer's draw range.
+  const visible=apron.count();
+  for (const rings of coveredPads) apron.polygon(rings,-.065);
   const ramp=apron.count() && apron.mesh('aprons',4,night,field);
+  if (ramp && coveredPads.length) {
+    ramp.geometry.setDrawRange(0,visible);
+    ramp.visible=visible>0;
+  }
   if (ramp) root.add(ramp);
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
-      const space = taxiSpace(lanes,pads,field,walls);
+      const space = taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls);
       if (resident) offLane=space.offLane;
       ink=taxiMarkings(lanes,space,night,field);
       pavement.add(ink);
@@ -670,7 +687,7 @@ function removeTile(detail,field) {
 // Resident geometry follows the same modulo slots as the cover and city
 // streams. No extra requests, redraw loops, per-frame triangulation or
 // permanent growth while flying away from a distant destination.
-function airportStream(object, utm, field, strip, night, bridge) {
+function airportStream(object, utm, field, strip, night, bridge, surveys) {
   const { gate, x, z, radius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
@@ -722,6 +739,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       if (n > 1) owners.set(key,n-1);
       else owners.delete(key);
     }
+    entry.drop?.();
     if (entry.detail) removeTile(entry.detail,field);
     slots.delete(slot);
     paths = null;
@@ -741,12 +759,21 @@ function airportStream(object, utm, field, strip, night, bridge) {
     if (!plan || !utm?.fwd) return;
     const {near,local}=tileBounds(t);
     if (!local) return;
-    let detail;
     const owned = [];
+    const entry={near, key:t.key, plan, owned};
     if (plan.taxi.length || plan.apron.length || plan.buildings?.length) {
-      detail = mappedSurfaces(plan, utm, field, night);
-      detail.root.name = 'aeroways-' + t.key;
-      object.add(detail.root);
+      entry.drop=surveys.claim(plan,prior=>{
+        const detail=mappedSurfaces(plan,utm,field,night,prior);
+        detail.root.name='aeroways-'+entry.key;
+        if (entry.detail) {
+          detail.taxiPaths=entry.detail.taxiPaths;
+          if (near) surveyChanged=true;
+          removeTile(entry.detail,field);
+        }
+        object.add(detail.root);
+        entry.detail=detail;
+      });
+      const {detail}=entry;
       if (detail.anchors.length) {
         const grid = cityKeys(utm,t.x,t.y);
         for (let j=0; j<detail.anchors.length; j+=2) {
@@ -758,14 +785,14 @@ function airportStream(object, utm, field, strip, night, bridge) {
       }
     }
     if (near) { surveyed++; surveyChanged = true; }
-    slots.set(t.slot, { detail, near, key: t.key, plan, owned });
+    slots.set(t.slot,entry);
     paths = null;
     fallback.visible = surveyed === 0;
   }
   return {
     install,
     get surveyReady() {
-      if (stopped || (bridge && surveyChanged)) return false;
+      if (stopped || surveys.pending || (bridge && surveyChanged)) return false;
       required ??= standTiles();
       return required.every(key=>delivered.includes(key));
     },
@@ -792,6 +819,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
         field.clearance.service.contains(u-x,v-z);
     },
     update(d) {
+      if (surveys.pending) surveys.restore();
       if (bridge && surveyChanged && !stopped) connect();
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
@@ -890,6 +918,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   // The spatial index is only needed during construction. An unusual
   // runway ownership change can still check the retained ground paths.
   if (mapped) mapped.offLane=null;
+  const surveys=!mapped && gate ? surveyOwner(site,field?.streamed) : null;
   const release = ownStrips(object,field,runways,hidden=>{
     for (const [i,hide] of hidden.entries()) {
       frames[i].hidden=hide;
@@ -899,7 +928,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     if (field?.streamed) object.visible=!hidden.every(Boolean);
     lights?.dispose();
     lights=lighting();
-  });
+  },surveys);
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (bridge && hall && !mapped.blockedContact && mapped.contactRange) {
@@ -914,7 +943,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     const stand=strips[0].getObjectByName('world-gate-'+icao);
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
   }
-  const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
+  const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys) : null;
   if (gate && (!stream || !bridge)) standLighting(strips[0],nightK);
   const masks=new Map(), blocked=new Set();
   let disposed=false;
