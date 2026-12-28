@@ -59,16 +59,21 @@ vec4 surveyClasses(vec3 tap) {
   ivec3 p=ivec3(floor(tap));
   vec2 f=fract(tap.xy);
   vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
-  vec4 c=floor(vec4(texelFetch(uCoverMap,p,0).a,
-                    texelFetch(uCoverMap,p+ivec3(1,0,0),0).a,
-                    texelFetch(uCoverMap,p+ivec3(0,1,0),0).a,
-                    texelFetch(uCoverMap,p+ivec3(1,1,0),0).a)*(255./32.)+.5);
+  vec2 a=texelFetch(uCoverMap,p,0).ra;
+  vec2 b=texelFetch(uCoverMap,p+ivec3(1,0,0),0).ra;
+  vec2 d=texelFetch(uCoverMap,p+ivec3(0,1,0),0).ra;
+  vec2 e=texelFetch(uCoverMap,p+ivec3(1,1,0),0).ra;
+  vec4 c=floor(vec4(a.y,b.y,d.y,e.y)*(255./32.)+.5);
   vec4 roads=w*step(vec4(.5),c)*vec4(lessThan(c,vec4(4.5)));
   float total=dot(roads,vec4(1.));
   // An unclassified paved area keeps its stone finish.
   float way=total>0.?dot(roads,c)/total:5.;
   float raised=dot(w,vec4(equal(c,vec4(6.))));
-  float walks=dot(w,vec4(equal(c,vec4(5.))));
+  // Canvas fills leave alpha at 255 both on a plaza and on bare
+  // ground. Only pavement has a non-zero red channel. Give that area
+  // its own weight before a tiny road sample can claim the whole quad.
+  vec4 plaza=step(vec4(7.5),c)*smoothstep(vec4(.01),vec4(.36),vec4(a.x,b.x,d.x,e.x));
+  float walks=dot(w,vec4(equal(c,vec4(5.)))+plaza);
   float paint=dot(roads,vec4(lessThan(c,vec4(2.5))));
   return vec4(way,raised,walks,paint);
 }

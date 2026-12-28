@@ -53,7 +53,10 @@ function segment(pixels,size,ppm,x,y,X,Y,half,kind,start,kerb) {
       const r=Math.sqrt(d),rd=r/ppm-half;
       const red=encoded[Math.max(0,Math.min(1024,Math.round((6-rd)*(1024/14))))];
       const i=4*(row*size+col);
-      if(red<=pixels[i])continue;
+      // An opaque red plaza has coverage, not a distance to a road.
+      // Preserve a surveyed carriageway and its native kerb across it.
+      // An earlier street has a real class and keeps its nearer edge.
+      if(red<=pixels[i] && !(kind<=4&&pixels[i+3]===255&&rd<2.6))continue;
       // The street shader already paints a sidewalk outside its edge.
       // A second parallel footway in that band must not change the
       // signed carriageway distance or turn lane paint into paving.

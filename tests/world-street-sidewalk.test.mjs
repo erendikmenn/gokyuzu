@@ -49,3 +49,37 @@ for(const m of [1.6,2.4,3.18,3.65,4.8]) {
 
 }
 console.log('PASS road width and lane paint survive 100,800 oblique sidewalk samples in either MVT order');
+
+// A filled pedestrian plaza carries opaque alpha and a non-zero red
+// mask. Neither it nor a second, farther street should cut a notch into
+// the surveyed edge, including at an oblique junction.
+for(const m of [1.6,2.4,4.8])for(const degrees of [0,17,39,62,83]) {
+  const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  function line(kind,offset) {
+    const properties={class:kind};
+    const x=field/2-offset*s/m,y=field/2+offset*c/m;
+    return [{extent:field,properties,loadGeometry:()=>[[{x:x-80*c,y:y-80*s},{x:x+80*c,y:y+80*s}]]},
+      streetWidth(properties)];
+  }
+  const lanes=[line('motorway',0),line('secondary',7)];
+  const blank=new Uint8Array(field*field*4),plaza=blank.slice(),reversed=blank.slice();
+  for(let i=0;i<blank.length;i+=4) {
+    blank[i+3]=plaza[i+3]=reversed[i+3]=255;
+    plaza[i]=reversed[i]=235;
+  }
+  streetField(blank,field,1/m,lanes);
+  streetField(plaza,field,1/m,lanes);
+  streetField(reversed,field,1/m,lanes.reverse());
+  for(let j=0;j<blank.length;j+=4) {
+    const d=6-14*texels[blank[j]];
+    if(d<=2.5) {
+      assert.equal(plaza[j],blank[j]);
+      assert.equal(plaza[j+3],blank[j+3]);
+      assert.equal(reversed[j],blank[j]);
+    } else if(d>2.7) {
+      assert.equal(plaza[j],235);
+      assert.equal(plaza[j+3],255);
+    }
+  }
+}
+console.log('PASS an opaque plaza preserves overlapping road and kerb samples in either order');

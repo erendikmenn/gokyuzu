@@ -32,8 +32,8 @@ void main() {
     return;
   }
   float row=floor(gl_FragCoord.y);
-  vec3 streetTap=vec3(1.+u,1.+3.*mod(row,5.)+.25,0.);
-  if(row<5.) {
+  vec3 streetTap=vec3(1.+u,1.+3.*mod(row,7.)+.25,0.);
+  if(row<7.) {
     result=surveyClasses(streetTap);
     result.x/=6.;
     return;
@@ -47,15 +47,17 @@ void main() {
 ${surveyStreets}
   result=image;
 }`;
-const masks=[[1,6],[3,5],[4,1],[6,6],[1,1]];
+// Code 8 is the untouched alpha of an opaque canvas. Both a filled
+// pedestrian polygon and blank ground share it, with different red.
+const masks=[[1,6],[3,5],[4,1],[6,6],[1,1],[1,8],[3,8]];
 const browser=await chromium.launch({headless:true,args:[
   '--disable-background-networking','--mute-audio','--disable-gpu','--use-angle=swiftshader',
 ]});
 try {
-  const page=await browser.newPage({viewport:{width:256,height:10}});
+  const page=await browser.newPage({viewport:{width:256,height:14}});
   const {pixels,device,edges}=await page.evaluate(({vertex,fragment,masks})=>{
     const canvas=document.createElement('canvas');
-    canvas.width=256;canvas.height=10;
+    canvas.width=256;canvas.height=14;
     const gl=canvas.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
     if(!gl)throw Error('WebGL2 missing');
     const ext=gl.getExtension('WEBGL_debug_renderer_info');
@@ -71,9 +73,11 @@ try {
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
-    const width=768,height=16,bytes=new Uint8Array(width*height*4);
-    for(let k=0;k<masks.length;k++)for(let i=0;i<2;i++)for(let j=0;j<2;j++)
-      bytes.set([209,0,k===3?255:0,masks[k][i]*32],4*(i+1+width*(1+3*k+j)));
+    const width=768,height=22,bytes=new Uint8Array(width*height*4);
+    for(let k=0;k<masks.length;k++)for(let i=0;i<2;i++)for(let j=0;j<2;j++) {
+      const red=masks[k][i]===8?(k===5?235:0):209;
+      bytes.set([red,0,k===3?255:0,Math.min(255,masks[k][i]*32)],4*(i+1+width*(1+3*k+j)));
+    }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
     gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.SRGB8_ALPHA8,width,height,1,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
@@ -86,8 +90,8 @@ try {
     gl.uniform2f(gl.getUniformLocation(program,'uGeoBasis'),.76,.65);
     gl.disable(gl.DITHER);
     gl.drawArrays(gl.TRIANGLES,0,3);
-    const bytesOut=new Uint8Array(256*10*4);
-    gl.readPixels(0,0,256,10,gl.RGBA,gl.UNSIGNED_BYTE,bytesOut);
+    const bytesOut=new Uint8Array(256*14*4);
+    gl.readPixels(0,0,256,14,gl.RGBA,gl.UNSIGNED_BYTE,bytesOut);
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL sampling failed');
     // A motorway in the last z14 column touches a raised deck in the
     // first. Each has the other one's border texel in its own gutter.
@@ -133,11 +137,14 @@ try {
     assert.ok(Math.abs(at(1,x,2)-255*u)<=1);
     assert.ok(Math.abs(at(2,x,3)-255*u)<=1);
     assert.equal(at(3,x,1),255);
-    assert.equal(at(8,x,3),0,'water under an elevated deck');
-    assert.ok(at(9,x,0)>=10&&at(9,x,0)<=18,'ordinary asphalt');
-    assert.ok(at(5,x,0)<21,'no spurious paving along a highway transition');
+    assert.ok(Math.abs(at(5,x,2)-255*u)<=1,'walkway fill keeps its coverage');
+    assert.equal(at(6,x,2),0,'empty background does not add pavement');
+    assert.equal(at(10,x,3),0,'water under an elevated deck');
+    assert.ok(at(11,x,0)>=10&&at(11,x,0)<=18,'ordinary asphalt');
+    assert.ok(at(7,x,0)<21,'no spurious paving along a highway transition');
   }
-  console.log('PASS 2560 WebGL samples, no false sidewalk, intact paint and water',device);
+  for(let x=1;x<256;x++)assert.ok(Math.abs(at(12,x,0)-at(12,x-1,0))<3,'continuous paved transition');
+  console.log('PASS 3584 WebGL samples, no false sidewalk, intact paint and water',device);
   assert.equal(edges.length,32);
   for(const {row,stale,side,shift,crossed} of edges)for(let i=0;i<256;i++) {
     const info=side+'x'+side+' slot '+shift+' after wrap '+crossed+' pixel '+i;
