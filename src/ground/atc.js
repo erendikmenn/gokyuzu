@@ -93,7 +93,7 @@ function handoff(state,landing,info) {
 
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
   let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
-  let flight;
+  let flight,standbyClock;
   function reset(){
     radio.stop();
     if(flight){flight=null;caption(null);}
@@ -160,6 +160,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       if(action==='atc' && atc.stage==='idle'){
         if((t.phase==='push' && state.audio?.context && !state.audio.muted) || apronSpeaking(state.audio)){
           atc.stage='standby';elapsed=0;
+          standbyClock=state.audio.context?.currentTime;
         } else send('calling','Pilot',atc.request);
       }
       if(action==='atc-readback' && atc.stage==='reply')send('reading','Pilot',atc.readback);
@@ -181,9 +182,12 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(!(dt>0))return;
     if(atc.stage==='standby'){
       elapsed+=dt;
-      // A pin click delays the existing tug operator's clip by 240 ms.
-      // A suspended AudioContext must not leave the channel blocked.
-      if(elapsed>=3.4 || (elapsed>=.45 && !apronSpeaking(state.audio)))send('calling','Pilot',atc.request);
+      // The 240 ms pin delay can put the start of 'ready' *after* the
+      // button press. Give the live clip its whole guard interval. Still
+      // advance captions on a frozen audio clock or an occupied channel.
+      const frozen=state.audio?.context?.currentTime===standbyClock;
+      if(elapsed>=(frozen?3.4:4.2) || (elapsed>=.45 && !apronSpeaking(state.audio)))
+        send('calling','Pilot',atc.request);
       return;
     }
     if(atc.stage==='idle' || atc.stage==='reply' || atc.cleared)return;
