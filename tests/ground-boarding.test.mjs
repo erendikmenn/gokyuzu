@@ -61,9 +61,19 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
     until('parked');
     assert.ok(g.ops.active.guide.ready && g.ops.active.guide.distance<1.2);
   }
-  press('next');until('connect');press('next');until('unload');
+  press('next');
+  assert.match(caption(),/N1.*%5/);
+  assert.ok(!g.button('next') && !g.button('skip'));
+  until('connect');
+  assert.match(caption(),/Motorlar kapalı/);
+  assert.match(g.button('next').textContent,id==='KSFO'?/Köprü/:/Merdiven/);
+  press('next');until('docking',()=>g.ops.active.dock>.2);
+  assert.match(caption(),/1L kapısı kapalı/);
+  assert.ok(!g.button('next') && !g.button('atc'));
+  until('unload');
   assert.equal(door(),1);
   assert.equal(f.visual.doors.AFT,1);
+  assert.match(caption(),/1L kapısı açık.*Bagaj kapağı açık/);
   assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
   contact(g,'1L',id==='KSFO'?0x181e26:0x212832);
   contact(g,'AFT',0x79838a,0);
@@ -74,18 +84,30 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
     step(.15);step(.15);
     assert.equal(door(),0,'close the passenger door when the terminal disappears');
     assert.ok(stairs() && !/bağlandı/.test(caption()));
+    assert.match(caption(),/Merdiven yanaşıyor.*1L kapısı kapalı/);
     gate.regionalCab=head;
     for(let i=0;i<100;i++){step(.1);assert.ok(stairs() && !door());}
     for(let i=0;i<25;i++)step(.1);
   }
   assert.ok(stairs() && door() && /Merdiven bağlandı/.test(caption()));
   press('next');until('empty');press('next');until('refuel',()=>g.ops.active.tanker===1);
+  until('refuel',()=>caption().includes('Hortum bağlı'));
+  assert.ok(!g.button('next'));
   contact(g,'fuel_R',0xf6b430,-.5);
-  until('load');press('next');until('loaded');
+  until('load');step(.15);step(.15);
+  assert.match(caption(),/Tanker ayrıldı/);
+  press('next');until('loaded');
   press('next');step();
   assert.equal(door(),0);
   assert.equal(f.visual.doors.AFT,0);
+  assert.match(caption(),/Kapılar kapanıyor/);
+  assert.ok(!g.button('next') && !g.button('atc'));
+  until('hook');
+  assert.match(caption(),/Kapılar kapalı/);
+  assert.ok(!g.button('atc'));
   until('push');
+  assert.match(caption(),/Çekici bağlı/);
+  assert.match(caption(),/Yer ekibi hazır/);
   contact(g,'tow',0xf6b430,.5);
   assert.ok(!door() && f.parkingBrake && f.resets===resets);
   g.permit('push','next');
@@ -94,6 +116,7 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   readFlight(instruments,f,g.world,.03);
   assert.ok(Math.abs(instruments.gs-g.ops.active.towSpeed*1.943844)<.001);
   until('start');
+  assert.match(caption(),/Çekici ayrıldı/);
   readFlight(instruments,f,g.world,.03);
   assert.ok(instruments.gs<.1 && f.parkingBrake);
   g.dispose();
@@ -111,12 +134,50 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   g.press('next');g.until('connect');g.press('next');g.until('unload');
   assert.equal(g.f.visual.doors['1L'],1);
   assert.equal(g.f.visual.doors.AFT,0);
+  assert.match(g.document.body.textContent,/Bagaj kapağı kapalı/);
+  assert.doesNotMatch(g.document.body.textContent,/Bagaj kapağı açık/);
   g.press('next');g.until('empty');
   assert.equal(g.ops.active.bags,0);
   g.press('noFuel');g.until('load');g.press('next');g.until('loaded');
+  assert.doesNotMatch(g.document.body.textContent,/Tanker ayrıldı/);
   assert.ok(g.ops.active.bags>0 && !g.f.visual.doors.AFT);
   g.press('next');g.until('push');
   assert.ok(g.f.parkingBrake && g.button('atc'));
   g.dispose();
   console.log('PASS unavailable baggage belt leaves hold closed and service usable');
+}
+
+// A button left over from the preceding display update must also check
+// the brake and the current equipment, even if a click is already queued.
+{
+  const g=groundGame('LTFM',{loader});
+  assert.ok(g.request());
+  await g.ops.prepareBay();
+  const t=g.ops.active;
+  g.press('next');g.until('connect');
+  const call=g.button('next');
+  g.f.command('ground',{op:'brake',value:0});
+  call.click();
+  assert.ok(t.phase==='connect' && !g.button('next') && !g.button('skip'));
+  assert.match(g.document.body.textContent,/Park frenini çek/);
+  g.f.command('ground',{op:'brake',value:1});
+  g.until('connect',()=>g.button('next'));
+  g.press('next');g.until('unload');
+  t.carts=.8;
+  g.button('next').click();
+  assert.ok(t.phase==='unload' && !g.button('next'));
+  t.carts=1;
+  g.until('unload',()=>g.button('next'));
+  g.press('skip');g.until('push');
+  t.tug=.8;
+  g.button('atc').click();
+  assert.ok(t.atc.stage==='idle' && !g.button('atc') && g.f.parkingBrake);
+  t.tug=1;
+  g.until('push',()=>g.button('atc'));
+  g.permit('push','next');g.until('start');
+  t.tug=.1;
+  g.button('next').click();
+  assert.ok(t.phase==='start' && !g.button('next') && g.f.engines.every(e=>e.out));
+  g.dispose();
+  console.log('PASS service controls recheck the brake, baggage train and tug at the click');
 }

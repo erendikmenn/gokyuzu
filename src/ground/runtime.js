@@ -12,7 +12,7 @@ import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
 import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
-import { canEndAtGate, createGroundPanel } from './panel.js';
+import { canEndAtGate, createGroundPanel, serviceHold } from './panel.js';
 import { goToMenu } from '../core/leave.js';
 import { cabPosition, createRamp } from './ramp.js';
 import { KT } from '../ui/util.js';
@@ -300,6 +300,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return;
     }
     if (action === 'watch') { director.toggle(); return; }
+    // The previous button can still be on screen when a brake or coupling changes.
+    if (action !== 'cancel' && serviceHold(trip, f)) { panel.update(trip, f); return; }
     if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(taxiKey(f) / 10); return; }
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);

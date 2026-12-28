@@ -103,6 +103,7 @@ for(const make of models)for(const id of ['LTFJ','ZZGR','SBGR']){
   window.dispatchEvent(new Ev('keydown',{code:'F8'}));
   const t=ops.active;
   assert.ok(t && !button('next') && !button('planIn') && !f.assist.on);
+  assert.match(g.document.body.textContent,/Yer ekibi · Yavaş ilerle/);
   press('throttle');
   assert.equal(lever.throttle,.3);
   let peak=0;
@@ -112,6 +113,7 @@ for(const make of models)for(const id of ['LTFJ','ZZGR','SBGR']){
     peak=Math.max(peak,f.groundSpeed);
   }
   assert.ok(t.guide.ready && t.guide.distance<2.5 && peak<5.5);
+  assert.match(g.document.body.textContent,/Yer ekibi · DUR/);
   press('next');
   assert.ok(f.parkingBrake && t.phase==='parked');
   press('next');until('connect');
