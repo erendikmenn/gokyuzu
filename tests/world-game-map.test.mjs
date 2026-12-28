@@ -38,6 +38,7 @@ assert.equal((await import('../src/maps/index.js?disabled')).isMapId('world'), f
 globalThis.irtifaStageGame = true;
 globalThis.location = { hostname: 'localhost', pathname: '/', search: '?map=world&experimental=1&from=xxxx&telemetry=0',
   replace() { assert.fail('game should not redirect to the preview'); } };
+const { hudHeading } = await import('../src/ui/hud.js');
 globalThis.window = globalThis;
 const maps = await import('../src/maps/index.js');
 const { worldAnchor } = await import('../src/maps/world/game-map.js');
@@ -61,6 +62,12 @@ const off = across.runways.headingOffset(sx, -sy);
 assert.ok(Math.abs(off) > 90);
 close(Math.atan2(nx-sx,ny-sy) * 180/Math.PI + off, 0, .001);
 close(off + across.runways.variationAt(sx, -sy), 0);
+const north = Math.atan2(nx-sx,ny-sy) * 180/Math.PI;
+assert.equal(hudHeading(north, off), '000');
+assert.equal(hudHeading(north - .2, off), '000');
+assert.equal(hudHeading(north + 90, off), '090');
+assert.equal(hudHeading(north - 90, off), '270');
+assert.equal(hudHeading(44.9), '045');
 assert.deepEqual(structuredClone(across.runways), across.runways);
 const anchor = worldAnchor(hub);
 assert.deepEqual(anchor.field.runways, [strip, hub.runways[0]]);

@@ -279,6 +279,12 @@ const _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _d = new THREE.Vector3();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
+// Absolute headings share the tape's local north. Relative bugs use the
+// difference between two grid headings, so the offset cancels there.
+export function hudHeading(grid, offset = 0) {
+  return String(Math.round(wrap360(num(grid) + offset)) % 360).padStart(3, '0');
+}
+
 function attitude(f, out) {
   const q = f.quaternion;
   if (!q) { out.pitch = num(f.pitch); out.roll = num(f.roll); out.hdg = wrap360(num(f.heading)); return out; }
@@ -1049,7 +1055,7 @@ export function createHUD(container) {
     ctx.beginPath(); ctx.moveTo(-6, yb - 2); ctx.lineTo(0, yb + 5); ctx.lineTo(6, yb - 2);
     ctx.fillStyle = C.accent; ctx.fill();
     ctx.font = F(700, 19, 1); ctx.textAlign = 'center';
-    text(ctx, String(Math.round(hdg) % 360).padStart(3, '0'), 0, y0 + h / 2 - 1, C.fg, false);
+    text(ctx, hudHeading(hdg), 0, y0 + h / 2 - 1, C.fg, false);
   }
 
   function readout(label, value, x0, x1, y, color = C.fg, big = false) {
@@ -1318,8 +1324,8 @@ export function createHUD(container) {
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {
-      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${String(Math.round(wrap360(aptCache.brg + headingOffset)) % 360).padStart(3, '0')}°`;
-      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${String(Math.round(wrap360(aptCache.brg + headingOffset)) % 360).padStart(3, '0')}°`); }
+      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`;
+      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`); }
     }
     setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
   }
@@ -1354,7 +1360,7 @@ export function createHUD(container) {
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
-    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(wrap360(n.brg + headingOffset)) % 360).padStart(3, '0')}°${spd ? ` · ${spd}` : ''}`;
+    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(n.brg, headingOffset)}°${spd ? ` · ${spd}` : ''}`;
   }
   function updateFMA(f) {
     const ap = f.autopilot;
@@ -1372,7 +1378,7 @@ export function createHUD(container) {
       const mode = String(ap.mode || '').toLowerCase();
       parts.push(['v', mode === 'hover' ? 'HOVER' : mode === 'nav' ? 'NAV' : 'CRUISE']);
       if (mode !== 'hover' && Number.isFinite(ap.speed)) parts.push(['v', `SPD ${Math.round(ap.speed * KT)}`]);
-      parts.push(['v', `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}`]);
+      parts.push(['v', `HDG ${hudHeading(ap.heading, headingOffset)}`]);
       if (Number.isFinite(ap.altitude)) parts.push(['v', ap.radar ? `RALT ${Math.round(ap.altitude * FT)}` : `ALT ${Math.round(ap.altitude * FT / 10) * 10}`]);
       parts.push(['ap', 'AFCS']);
     } else {
@@ -1381,7 +1387,7 @@ export function createHUD(container) {
       const modes = String(ap.mode || '').split(/\s+/).filter(Boolean);
       const lat = modes.find((m) => /^(HDG|LOC|NAV|ROLLOUT|FLARE|LAND)$/.test(m)) || 'HDG';
       const vert = modes.find((m) => /^(ALT|CLB|DES|G\/S|VS|FLARE|LAND)$/.test(m) && m !== lat);
-      parts.push(['v', lat === 'HDG' ? `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}` : lat]);
+      parts.push(['v', lat === 'HDG' ? `HDG ${hudHeading(ap.heading, headingOffset)}` : lat]);
       if (vert === 'G/S') parts.push(['v', vert]);   // (down the path to the runway, not to the selected altitude)
       else if (Number.isFinite(ap.altitude) && !/LAND|FLARE|ROLLOUT/.test(lat)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
       if (modes.includes('APP')) parts.push(['v', 'APP']);
@@ -1416,14 +1422,14 @@ export function createHUD(container) {
     if (nc) {                                            // navigation hook
       const n = f.nav, on = !!(n && n.valid);
       setCls(nc.c, 'gkh-hide', !on);
-      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(wrap360(n.brg + headingOffset)) % 360).padStart(3, '0')}°`); }
+      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(n.brg, headingOffset)}°`); }
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
     set('ias', String(Math.round(kt)));
     set('alt', fmtInt(Math.round(ft / 10) * 10));
     const fpm = num(f.verticalSpeed) * FPM;
     set('vs', `${fpm > 5 ? '+' : ''}${fmtInt(Math.round(fpm / 10) * 10)}`, fpm < -2000 && num(f.agl, 1e9) < 600 ? 'warn' : '');
-    set('hdg', `${String(Math.round(att.hdg) % 360).padStart(3, '0')}°`);
+    set('hdg', `${hudHeading(att.hdg, headingOffset)}°`);
     if (category === 'fighter') {
       const mach = Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340;
       set('mach', mach.toFixed(2), mach > 1 ? 'hot' : '');
