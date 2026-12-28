@@ -1,4 +1,4 @@
-import { across, along, clearance, dist, enters, insert, network, occupies, offset, otherStrips } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, occupies, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
 import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { arrivalLegs } from './arrival-legs.js';
 import { atStand } from './stands.js';
@@ -127,7 +127,8 @@ function search(paths,seeds,nose,end,other,spec,crossings) {
       if(enters(prev,p,[end],margin) && (clearance(end,p)>clearance(end,prev)+1 ||
           (across(end,p)*across(end,prev)<0 && clearance(end,p)>6)))continue;
       const s=along(end,p),dot=-edge.u*end.dx-edge.v*end.dz;
-      if(s>station+15 && s<end.length-10 && dot>=-.02 && (crossings || !enters(nose,p,other,margin))) {
+      const perpendicular=isPavedSurface(end.surface) && thresholdTurn(end,edge,spec,true);
+      if(s>station+15 && ((s<end.length-10 && dot>=-.02) || perpendicular) && (crossings || !enters(nose,p,other,margin))) {
         const value=cost+s-station+175*(1-dot);
         if(Math.abs(across(end,p))<=6) {
           if(value<score) {

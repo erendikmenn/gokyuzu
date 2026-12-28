@@ -10,6 +10,21 @@ export const offset=(r,s)=>({x:r.px+s*r.dx,z:r.pz+s*r.dz});
 // the tail and wing tips even while turning across the edge of the strip.
 export const occupies=(r,center,spec)=>clearance(r,center)<r.width/2+Math.max(spec.length,spec.span)/2+3;
 
+// A measured end taxiway may meet a threshold square-on. Require a
+// single unbroken straight from outside the protected strip, full truck
+// clearance, and enough apron inside the surveyed pavement for the turn.
+// Do not synthesize turns at arbitrary side spurs or on a backtrack.
+export function thresholdTurn(r,edge,spec,inbound=false) {
+  const p=edge.b, side=Math.abs(across(r,p)), s=along(r,p);
+  const inset=inbound?r.length-s:s;
+  if (!(r.width>=45 && inset>=5 && inset<=42 && side<5 && edge.len>=90 &&
+      Math.abs(edge.u*r.dx+edge.v*r.dz)<=Math.sin(2*D))) return false;
+  const halfTrack=Math.max(...spec.contacts.filter(c=>c.kind==='main').map(c=>Math.abs(c.position.x)));
+  if (!Number.isFinite(halfTrack) || side+halfTrack+6>r.width/2) return false;
+  const outside={x:p.x-edge.len*edge.u,z:p.z-edge.len*edge.v};
+  return Math.abs(across(r,outside))>=r.width/2+Math.max(spec.span,spec.length)/2+12;
+}
+
 // Deduplicate the two threshold directions of the same physical strip.
 export function otherStrips(ends,end) {
   function same(r,e) {

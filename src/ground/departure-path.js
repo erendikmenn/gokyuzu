@@ -1,5 +1,5 @@
 import { isPavedSurface } from '../maps/world-airports/runways.js';
-import { across, along, clearance, dist, enters, insert, network, offset, otherStrips } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
 import { departureLegs } from './arrival-legs.js';
 
 function trace(exit,last,end,station) {
@@ -52,7 +52,7 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
       const s=along(end,p);
       if(s<0||s>300||Math.abs(across(end,p))>6)continue;
       const dot=edge.u*end.dx+edge.v*end.dz;
-      if(dot<.54)continue;
+      if(dot<.54 && !thresholdTurn(end,edge,spec))continue;
       const station=s+Math.max(88,spec.length*2.27);
       if(end.length-station<2300)continue;
       const other=otherStrips(ends,end);
