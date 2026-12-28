@@ -36,6 +36,8 @@ for(const make of models)for(const resume of [false,true]){
   }
   press('manual');
   assert.ok(ops.active===t && t.phase==='taxi' && !f.assist.on && !t.manualGuide);
+  assert.ok(f.parkingBrake);
+  assert.match(g.messages.at(-1),/Kontrol sende.*Park freni çekili/);
   g.dispose();
 }
 console.log('PASS recheck before first brake release and on resume,',models.length,'models');
@@ -50,7 +52,11 @@ for(const granted of [false,true]){
   } else g.press('manual');
   assert.ok(!t.driver && t.phase==='taxi' && !t.atc);
   assert.equal(!!t.manualGuide,granted);
-  if(!granted)assert.match(g.messages.at(-1),/Kontrol sende.*izin yok/i);
+  if(!granted){
+    assert.match(g.messages.at(-1),/Kontrol sende.*izin yok/i);
+    assert.ok(g.f.parkingBrake);
+    assert.match(g.messages.at(-1),/Park freni çekili/);
+  }
   g.world.runways=null;
   g.step();
   assert.ok(!t.manualGuide && !g.button('autoIn') && !g.button('planIn'));

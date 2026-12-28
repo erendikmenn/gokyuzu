@@ -159,12 +159,26 @@ try {
       return stop.height>0 && stop.top>=r.top && stop.bottom<=r.bottom;
     }),'Dur must be in view without scrolling at '+width+'×'+height);
   }
+  const motion=()=>page.evaluate(()=>{
+    const {ops,view}=window.groundPanel;
+    return {phase:ops.active.phase,brake:view.parkingBrake,speed:view.groundSpeed};
+  });
+  assert.match(await panel.innerText(),/Durunca park freni çekilir.*Devralınca fren sende/);
   await button('Dur').click();
+  assert.match(await panel.innerText(),/Fren yapılıyor/);
+  assert.ok(await button('Taksiye devam et').isHidden());
   await advance(80);
+  const stopped=await motion();
+  assert.ok(stopped.phase==='taxiStop' && stopped.brake && stopped.speed<.12);
+  assert.match(await panel.innerText(),/Park freni çekili.*Devam.*çözülür.*devralınca çekili/);
   await button('Taksiye devam et').click();
   await advance(15);
+  const released=await motion();
+  assert.ok(released.phase==='taxiIn' && !released.brake && released.speed<.12,JSON.stringify(released));
   await button('Kontrolü devral').click();
   await advance(5);
+  assert.equal((await motion()).brake,false);
+  assert.match(await page.locator('.gkh-toast.show').innerText(),/Kontrol sende.*Park freni bırakıldı/);
   assert.match(await panel.innerText(),/Elle taksi[\s\S]*Yeşil hattı/);
   const chart=panel.locator('canvas');
   assert.ok(await chart.isVisible());
@@ -318,6 +332,14 @@ try {
     const {ops,view}=window.groundPanel;
     return ops.active.phase==='vacate' && view.parkingBrake && view.groundSpeed<.12;
   }),'readback never releases the brake or starts taxi');
+  await button('Pisti terk et').click();
+  await advance(60);
+  const rolling=await motion();
+  assert.ok(rolling.phase==='taxiIn' && !rolling.brake && rolling.speed>.25,JSON.stringify(rolling));
+  await button('Kontrolü devral').click();
+  await advance(5);
+  assert.equal((await motion()).brake,false);
+  assert.match(await page.locator('.gkh-toast.show').innerText(),/Kontrol sende.*B ile dur/);
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
   console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');

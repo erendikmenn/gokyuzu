@@ -199,13 +199,20 @@ function run(make,region,id,spec,mode='full') {
   permit('route','autoTaxi');
   const taxiStart=time;
   until('taxiOut',()=>trip.driver.travelled>55);
+  const hint=()=>document.querySelector('article').querySelector('p').textContent;
+  assert.match(hint(),/Dur.*park freni.*Devral.*fren sende/);
   if(mode==='full'||mode==='cold') {
-    press('stop');until('taxiStop');
+    press('stop');
+    assert.match(hint(),/Durunca park freni çekilir/);
+    assert.ok(!button('resume') && !button('stop'));
+    until('taxiStop');
     assert.ok(f.parkingBrake && !trip.driver.blocked);
+    assert.match(hint(),/Park freni çekili.*Devam.*çözülür.*devral.*çekili/);
     const p={...f.position};
     for(let i=0;i<30;i++)tick();
     assert.ok(distance(f.position,p)<.15);
     press('resume');
+    assert.equal(trip.phase,'taxiOut');
     until('holdShort');
     const r=trip.departure;
     const pos=trip.guide.p;
@@ -244,13 +251,20 @@ function run(make,region,id,spec,mode='full') {
     console.log('PASS',spec.id,id,gate.id,r.ident,'hold s',holdTime.toFixed(1),'max kt',(peak*1.94384).toFixed(2),
       'max nose error m',lateral.toFixed(2),'heading error deg',hdg.toFixed(2));
   } else {
-    if(mode==='manual')press('manual');
+    if(mode==='manual'){
+      press('manual');
+      assert.ok(!f.parkingBrake && f.groundSpeed>.25);
+      assert.match(message,/Kontrol sende.*B ile dur/);
+    }
     else if(mode==='blocked') {
       const flooded=sampleLane(trip.lane.points,trip.driver.travelled+22);
       world.isWater=(x,z)=>distance({x,z},flooded)<4;
       until('taxiStop');
       assert.ok(f.parkingBrake && trip.driver.blocked && !button('resume'));
+      assert.match(hint(),/Park freni çekili/);
       press('manual');
+      assert.ok(f.parkingBrake);
+      assert.match(message,/Kontrol sende.*Park freni çekili/);
     } else {input[mode]=.65;tick();}
     assert.ok(!owner && !ops.active);
     if(mode!=='throttle')assert.equal(input.throttle,0);
