@@ -117,6 +117,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   };
   // The landing outriggers can be several metres from the chassis datum.
   // A moving belt or fuel meter must not resample stationary feet.
+  // Two bridge wheels, six stair contacts, four castors and two jacks.
   const feet=[];
   function slab(i,q,base){
     if(!ground)return base;
@@ -363,6 +364,68 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     }
   }
 
+  // Two pairs of castors travel lengthwise under the first dolly. Slide
+  // the axles apart before swivelling, then lower the tyres to the slab.
+  // The tyres, forks and bearings keep their real size throughout the fold.
+  function beltDeck(first,a,b,unfold){
+    const slide=ease(unfold/.125), turn=ease((unfold-.115)/.127);
+    const lower=ease((unfold-.192)/.094), lift=.104*(1-lower);
+    const levels=[];
+    const deck=(t,d,y)=>{
+      const p=lerp(a,b,t);
+      p.y=first.y;
+      if(levels.length===4){
+        const k=(t-.13)/.5;
+        const left=levels[0]+k*(levels[1]-levels[0]);
+        const right=levels[2]+k*(levels[3]-levels[2]);
+        p.y=left+(right-left)*(.5+d/1.28);
+      }
+      return local({...p,h:first.h},d,0,y);
+    };
+    for(const s of [-1,1])for(const t of [.13,.63]){
+      const bay=t===.13?.599:.198;
+      const centre=lerp(local(first,s*bay,-.671,0),deck(t,s*(bay+(.64-bay)*turn),0),slide);
+      const q={...centre,h:first.h+90*s*turn};
+      q.y=first.y;
+      if(lower)q.y+=(slab(8+levels.length,q,first.y)-first.y)*lower;
+      levels.push(q.y);
+      const hub=r=>local(q,0,-r,.1775+lift);
+      const bearing=local(q,0,.064,.47+.79*lift);
+      beam(steel,hub(-.064),bearing,.066,.071);
+      beam(steel,local(first,s*bay,-.655,.564),bearing,.083,.084);
+      tubes.beam(0x20242c,hub(-.053),hub(.053),.354,.354);
+      tubes.beam(steel,hub(.049),hub(.072),.218,.218);
+      tubes.beam(dark,hub(.067),hub(.076),.122,.122);
+      box(bright,hub(.083),.014,.055,.055,q.h);
+      if(lower)shadow(q,q.h,.158,.246,.38+.5*lower);
+    }
+    if(unfold<=.08)return;
+    const h=first.h,level=.469+lift*.79;
+    const span=Math.hypot(b.x-a.x,b.z-a.z);
+    const pivot=raised(lerp(a,b,.67),-.14);
+    shadow(deck(.38,0,0),h,span*.48,.976,.42);
+    beam(0x536577,deck(.03,0,level),deck(.71,0,level),1.06,.153);
+    for(const s of [-1,1]){
+      const jack=deck(.16,.45*s,level+.061),upper=local({...pivot,h},.45*s,0,0);
+      beam(white,deck(.05,.544*s,level),deck(.70,.544*s,level),.125,.18);
+      beam(yellow,deck(.05,.611*s,level+.014),deck(.70,.611*s,level+.014),.025,.061);
+      beam(steel,deck(.68,.45*s,level+.055),local({...a,h},.45*s,0,-.115),.116,.15);
+      tubes.beam(0x44505f,jack,lerp(jack,upper,.58),.171,.171);
+      tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
+      box(0x991e15,deck(.05,.49*s,level),.153,.081,.092,h);
+      // Set down two independent shoes once the wheelbase is extended.
+      const press=ease((unfold-.84)/.16);
+      const base=deck(.373,.588*s,0);
+      const floor=press?slab(s<0?12:13,base,first.y):base.y;
+      const pad=raised(base,.201*(1-press)+(floor-base.y)*press);
+      box(0x282f36,raised(pad,.029),.28,.056,.225,h);
+      box(yellow,raised(pad,.079),.25,.044,.205,h);
+      tubes.beam(bright,raised(pad,.086),raised(base,level),.087,.087);
+      box(dark,raised(base,level-.105),.186,.188,.156,h);
+      if(press)shadow({...base,y:floor},h,.276,.204,.38+.48*press);
+    }
+  }
+
   // When returning to a partially unloaded aircraft the apron already has
   // cases. Only animate the remainder. The manifest still owns all weights.
   let onArrival=0;
@@ -435,6 +498,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     }
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
+    const a = local(first,0,-.772-.59*unfold,.748);
+    const b = lerp(a, local(nose, ...hold), unfold);
+    beltDeck(first,a,b,unfold);
     if (!unfold) return;
     // The level feed passes through the open side of the first cart.
     // Its rollers and the main belt pivot together at the inboard edge.
@@ -452,8 +518,6 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       }
       for(const x of [-.35,.35])box(yellow,local(first,-1.39-gap*unfold/2,lane+x,.793),.038,.048,gap*unfold,nose.h);
     }
-    const a = local(first,0,-.772-.59*unfold,.748);
-    const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
     // Lights ride the folding side rails, just outside the case path.
     if(unfold>.36)for(const t of [.075,.77]){
@@ -494,36 +558,6 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     beam(steel,mount,raised(a,-.22),.24,.119);
     beam(steel, raised(a, -.22), pivot, .09, .09);
     beam(steel, raised(a, -.22), a, .12, .12);
-    // A wheeled, telescoping support under the belt. The deck rolls out
-    // with the folding beam. Its top stays below the case path.
-    if (unfold > .08) {
-      const deck = (t,x,y) => {
-        const p=lerp(a,b,t);
-        p.y=first.y;
-        return local({...p,h:nose.h},x,0,y);
-      };
-      const w=Math.min(1,span/2.6);
-      const h=nose.h;
-      shadow(deck(.38,0,0),h,span*.48,1.19*w,.48);
-      beam(0x536577,deck(.03,0,.445),deck(.71,0,.445),1.15*w,.194);
-      for (const side of [-1,1]) {
-        const x=side*w;
-        const jack=deck(.16,.45*x,.53), upper=local({...pivot,h},.45*x,0,0);
-        beam(white,deck(.05,.58*x,.46),deck(.70,.58*x,.46),.125,.262);
-        beam(yellow,deck(.05,.65*x,.51),deck(.70,.65*x,.51),.025,.069);
-        beam(steel,deck(.68,.45*x,.54),local({...a,h},.45*x,0,-.115),.116,.15);
-        tubes.beam(0x44505f,jack,lerp(jack,upper,.58),.171,.171);
-        tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
-        for (const t of [.13,.63]) {
-          const rim = r=>deck(t,r*x,.282*w);
-          shadow(deck(t,.65*x,0),h,.445*w,.327*w,.88);
-          tubes.beam(0x20242c,rim(.532),rim(.771),.575*w,.575*w);
-          tubes.beam(steel,rim(.759),rim(.787),.32*w,.32*w);
-          tubes.beam(bright,rim(.782),rim(.812),.172*w,.172*w);
-        }
-        box(0x991e15,deck(.05,.49*x,.455),.153*w,.094,.092,h);
-      }
-    }
     // Belt cleats move with the cases. Wrap at the axles, not in the
     // middle of the visible deck. Keep the cleats tangent to the incline.
     const level=feed.distanceTo(a);
