@@ -1,0 +1,135 @@
+// The same cell order, physical repeat lengths and storey counts as the
+// SF packs at all resolutions. A small table lets the paint worker build
+// UVs while the main renderer is still fetching the texture arrays.
+export const cells = [
+  ['glass_blue',6,8,2],
+  ['glass_dark',6,8,2],
+  ['glass_green',6,7.6,2],
+  ['office_stone',6,7.6,2],
+  ['office_concrete',6,7.6,2],
+  ['office_granite',6,7.6,2],
+  ['apartment_stucco',7.6,6.2,2],
+  ['apartment_brick',7.6,6.2,2],
+  ['modern_midrise',8,6.4,2],
+  ['highrise_res',8,6.2,2],
+  ['victorian',7.6,7,2],
+  ['edwardian',7.6,6.8,2],
+  ['sunset_house',7.6,3.4,1],
+  ['house_siding',8,3,1],
+  ['brick_warehouse',8,9,2],
+  ['industrial_metal',8,8,0],
+  ['industrial_concrete',9,8,0],
+  ['parking',8,6,2],
+  ['civic_stone',8,9,2],
+  ['blank_stucco',8,6,0],
+  ['blank_brick',8,6,0],
+  ['hvac',4,3,0],
+  ['gf_storefront',8,4.5,1],
+  ['gf_lobby',6,5,1],
+  ['gf_garage',7.6,3,1],
+  ['gf_victorian',7.6,3.2,1],
+  ['gf_warehouse',9,4.5,1],
+  ['roof_gravel',12,12,0],
+  ['roof_membrane',16,16,0],
+  ['roof_tar',12,12,0],
+  ['roof_shingle',8,8,0],
+  ['roof_tile',6,6,0],
+  ['roof_metal',8,8,0],
+  ['roof_concrete',12,12,0],
+  ['rear_stucco',7.6,6,2],
+  ['piers_light',6,8,2],
+  ['grid_precast',6,7.6,2],
+  ['ribbon_light',6,7.6,2],
+  ['glass_sky',6,8,2],
+  ['glass_res',8,6.2,2],
+  ['deco_stone',6,7.4,2],
+  ['pier_shed',9,9,0],
+].map(([name,width,height,floors],index)=>({name,width,height,floors,index}));
+const named=Object.fromEntries(cells.map(c=>[c.name,c]));
+const choices=(...names)=>names.map(name=>named[name]);
+const office=choices('glass_blue','glass_blue','glass_dark','glass_green','office_stone','office_concrete',
+                     'office_granite','glass_sky','piers_light','grid_precast','ribbon_light');
+const flats=choices('highrise_res','highrise_res','glass_res','modern_midrise','apartment_stucco');
+const low=choices('apartment_stucco','apartment_stucco','apartment_brick','modern_midrise','rear_stucco');
+const small=choices('house_siding','sunset_house','apartment_stucco','house_siding');
+const masonry=choices('edwardian','victorian','apartment_brick','apartment_stucco');
+const factory=choices('brick_warehouse','industrial_metal','industrial_concrete','pier_shed');
+const deck=choices('roof_gravel','roof_membrane','roof_tar','roof_concrete','roof_concrete');
+const white=[255,255,255], plaster=[white,[250,242,224],[242,235,219],[235,235,235],[250,240,204],[245,230,224],[224,219,209]];
+const house=[white,[217,219,219],[237,224,199],[199,217,235],[250,235,179],[194,209,184],[213,183,165]];
+const neutral=[white,[242,242,240],[235,237,242],[247,242,235],[230,230,230]];
+const asphalt=[[107,107,110],[84,84,89],[133,117,102],[153,153,153],[102,112,107]];
+const tile=[white,[235,217,204],[255,230,199],[217,184,168]];
+const concrete=[white,[230,230,230],[204,204,204],[255,245,230],[217,222,230],[184,184,184],[242,230,209]];
+const pick=(values,key)=>values[key%values.length];
+
+// Stable across the order of the merged features and across day/night.
+// World coordinates distinguish two different cells with the same local plan.
+export function featureSeed(x,y) {
+  let h=Math.imul(x|0,0x85ebca6b)^Math.imul(y|0,0xc2b2ae35);
+  h=Math.imul(h^(h>>>16),0x7feb352d);
+  h=Math.imul(h^(h>>>15),0x846ca68b);
+  return (h^(h>>>16))>>>0;
+}
+
+// A measured render height is the top of the *whole* structure, including
+// the roof. Fall back to levels and then the floor-area rules from city_prep.
+export function dimensions(tags,area,key,zone) {
+  const base=Math.max(0,Number(tags.render_min_height)||Number(tags.min_height)||3*Number(tags['building:min_level'])||0);
+  const levels=Number(tags['building:levels']);
+  let height=Number(tags.render_height)||Number(tags.height)||3*levels;
+  if (!(height>0)) {
+    const r=(key&65535)/65536;
+    height=base+(zone==='industrial' ? (area>300?6.5+5*r:4+2*r)
+      : area<45 ? 2.8+r : area<330 ? (r<.5 ? 3.4+.6*r : 5.8+.8*r)
+      : area<1200 ? 6+5*r : 7+5*r);
+  }
+  height=Math.min(1000,height);
+  return Number.isFinite(height)&&height>base+.1 ? {height,base} : null;
+}
+
+// World tiles do not include San Francisco's neighbourhood names or LiDAR
+// labels. Use their own land-use polygons, footprint area and building tags.
+export function styleFor({area,height,base,key,zone,tags},lat,lon) {
+  const kind=tags.building||zone;
+  const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
+  const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
+  const civic=/^(school|hospital|university|college|library|church|public|civic|government)$/.test(kind);
+  const brick=lat>44&&lat<61&&lon>-11&&lon<32;
+  const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
+  let wall,ground,roof,paint=plaster;
+  if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
+    wall=named.blank_stucco;
+  } else if(kind==='parking'||tags.amenity==='parking') {
+    wall=named.parking; paint=neutral;
+  } else if(height>=38) {
+    wall=pick(kind==='residential'||kind==='apartments'||(!commercial&&key%4===0)?flats:office,key>>>5);
+    ground=named.gf_lobby;paint=neutral;
+  } else if(industrial||(!civic&&area>1700&&height<=12)) {
+    wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=named.roof_metal;paint=neutral;
+  } else if(civic) {
+    wall=named.civic_stone;
+  } else if(commercial) {
+    wall=height>23 ? pick(office,key>>>5) : key%3===0 ? named.deco_stone : named.modern_midrise;
+    ground=named.gf_storefront;paint=neutral;
+  } else if(area<380&&height<13.5) {
+    wall=pick(brick?masonry:small,key>>>4);paint=house;
+    ground=wall===named.victorian||wall===named.edwardian ? named.gf_victorian : named.gf_garage;
+    roof=(key>>>8)%10<(clay?8:2) ? named.roof_tile : named.roof_shingle;
+  } else {
+    wall=pick(low,key>>>3);ground=named.gf_storefront;
+  }
+  roof??=pick(deck,key>>>11);
+  if (tags['roof:material']==='tiles') roof=named.roof_tile;
+  if (tags['roof:material']==='metal') roof=named.roof_metal;
+  const pitched=!base && height>=4 && height<=14 && area<380 &&
+    tags['roof:shape']!=='flat' && (roof===named.roof_tile || roof===named.roof_shingle);
+  const side=wall===named.apartment_brick||wall===named.brick_warehouse ? named.blank_brick : named.blank_stucco;
+  return {wall,side,ground,roof,pitched,tint:pick(paint,key>>>13),
+    roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:concrete,key>>>17)};
+}
+
+// Port of tools/geo/city_mesh.py wall_u and wall_v. Narrow edges retain
+// their true width and windows end at whole storeys instead of being cut.
+export const repeats=(cell,length)=>length<.55*cell.width ? length/cell.width : Math.max(1,Math.round(length/cell.width));
+export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;
