@@ -38,3 +38,12 @@ export function chartPlaces(draw, axes) {
     }, zoom, big);
   };
 }
+
+// Marker and text slots share the same packed screen-space rectangles.
+// Allow touching edges so a dot with its own padding can still be named.
+export function chartOccupied(placed, x0, y0, x1, y1) {
+  for (let k = 0; k < placed.length; k += 4) {
+    if (x0 < placed[k + 2] && x1 > placed[k] && y0 < placed[k + 3] && y1 > placed[k + 1]) return true;
+  }
+  return false;
+}

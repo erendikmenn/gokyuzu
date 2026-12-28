@@ -26,7 +26,7 @@ import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } fr
 import { createDetailTiles } from './map-tiles.js';
 import { createChartPages } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
-import { chartAirports, chartAirportCenter } from './chart-symbols.js';
+import { chartAirports, chartAirportCenter, chartOccupied } from './chart-symbols.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 import { landedFields, countFields } from '../retention/airfields.js';
@@ -1021,9 +1021,7 @@ export function createNavMap({ hud, route }) {
       let x0 = dx < 0 ? x + dx - w : dx > 0 ? x + dx : x - w / 2;
       if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < 210 ? 65 : 5));
       if (x0 < 4 || x0 + w > W - 4 || y0 < 4 || y0 + h > H - 4) continue;
-      let hit = false;
-      for (let k = 0; k < placed.length; k += 4) if (x0 < placed[k + 2] && x0 + w > placed[k] && y0 < placed[k + 3] && y0 + h > placed[k + 1]) { hit = true; break; }
-      if (hit) continue;
+      if (chartOccupied(placed, x0, y0, x0 + w, y0 + h)) continue;
       placed.push(x0, y0, x0 + w, y0 + h);
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round'; ctx.lineWidth = 3.2; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
@@ -1248,6 +1246,12 @@ export function createNavMap({ hud, route }) {
       if (!major && s < 0.045) continue;
       const [x,y] = localPoint([l.x,l.z]);
       if (x < 2 || x > W - 2 || y < 2 || y > H - 2) continue;
+      // At route scale even a tiny point (e.g. Golden Gate) can land
+      // directly on an airport code. Keep that code and its halo clear.
+      if (planned) {
+        if (chartOccupied(placed, x - 7, y - 7, x + 7, y + 7)) continue;
+        placed.push(x - 7, y - 7, x + 7, y + 7);
+      }
       ctx.beginPath(); ctx.arc(x, y, major ? 3 : 2.4, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,190,150,0.9)'; ctx.fill();
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();

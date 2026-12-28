@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Group, PerspectiveCamera } from 'three';
 import { createChartFrame } from '../src/ui/chart-frame.js';
-import { chartAirports, chartAirportCenter } from '../src/ui/chart-symbols.js';
+import { chartAirports, chartAirportCenter, chartOccupied } from '../src/ui/chart-symbols.js';
 import { streamRegions } from '../src/maps/world/region-stream.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
@@ -100,3 +100,13 @@ for (const [id,from,to] of [['ist',sf,ist],['sf',ist,sf]]){
   world.dispose();
 }
 console.log('PASS original landmarks, city labels and all six local airport symbols on rotated charts');
+
+// KSFO → KLAX at 1360×768. The bridge marker falls on the first two
+// letters even though its text fits to their left.
+const occupied=[286,145,318,177, 288,125,320,138];
+assert.ok(chartOccupied(occupied,293-7,134-7,293+7,134+7));
+assert.ok(chartOccupied(occupied,296-7,141-7,296+7,141+7));
+assert.equal(chartOccupied(occupied,230,94,244,108),false);
+occupied.push(230,94,244,108);
+assert.equal(chartOccupied(occupied,244,94,380,108),false);
+assert.equal(chartOccupied(occupied,243,94,380,108),true);
