@@ -102,7 +102,9 @@ def requests(places, windows, exclude, existing):
                     continue
                 seen.add(key)
                 left, top = x/n - 180, 90-y/n
-                if any(left < east and left+1/n > west and top > south and top-1/n < north
+                # A coarse tile can straddle the edge of the authored pack.
+                # Keep the part facing the next flight region available.
+                if any(left >= west and left+1/n <= east and top <= north and top-1/n >= south
                        for west, south, east, north in exclude):
                     continue
                 groups[x//n, y//n].append((n, x, y, key))

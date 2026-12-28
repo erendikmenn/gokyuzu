@@ -31,6 +31,8 @@ class TestSurvey(unittest.TestCase):
         self.assertIn((20, 0, 1800), tiles)
         homes = [dict(lon=1.448, lat=21.12)]*2
         self.assertFalse(ni.requests(homes, [(20, 0)], [(1, 21, 2, 22)], {}))
+        edge = ni.requests(homes, [(1, 0)], [(1.2, 21.1, 1.7, 21.9)], {})
+        self.assertEqual(len(edge[181,68]), 1)
         self.assertEqual(len(ni.requests(homes, [(20, 0)], [], {})[181, 68]), 1)
         with tempfile.TemporaryDirectory() as tmp:
             pages = ni.write_pack(Path(tmp), [('x', b'abc'), ('y', b'fghi')])
