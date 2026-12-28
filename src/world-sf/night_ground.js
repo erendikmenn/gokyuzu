@@ -27,6 +27,14 @@ const report = (state, w = 0, h = 0, rings = null) => { globalThis.__gkNightGrou
 let lamps = null;
 export function groundLight(x, z) {
   if (!lamps) return 0;
+  // Aircraft are in route metres, even over an active UTM survey. Use
+  // the current transform, including rebases and distant arrivals.
+  if (lamps.region) {
+    if (!lamps.region.visible()) return 0;
+    const e = lamps.region.matrix.elements, u = x;
+    x = e[0]*u + e[8]*z + e[12];
+    z = e[2]*u + e[10]*z + e[14];
+  }
   const { data, side, w, h, box } = lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
   if (!(i >= 0 && j >= 0 && i < w && j < h)) return 0;
   const o = (j * side + i) * 2, r = data[o] / 255, g = data[o + 1] / 255; return r * r + g * g;
@@ -63,6 +71,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     return null;
   }
   const meta = rm.value;
+  if (io.closed?.()) return null;
   const N = meta && meta.size;
   const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
   if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
@@ -133,6 +142,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     }
     if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
+  if (io.closed?.()) return null;
   // (with rings the map is a quarter of an atlas, night_rings.js fills the others)
   const rings = shared.uNightInsets && meta.rings, side = rings ? 2 * w : w;
   let data = rg;
@@ -156,7 +166,11 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     if (meta.coast) coastRows(meta.coast).forEach((row, i) => u[3 + i].set(...row));
     if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated });
   }
-  lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box };
+  const current = lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box, region:io.region };
+  t.addEventListener('dispose', () => {
+    if (lamps === current) lamps = null;
+    t.userData.rings?.dispose?.();
+  });
   shared.uNightTex.value = t;
   report('loaded', w, h, t.userData.rings || null);
   return t;

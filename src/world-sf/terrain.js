@@ -336,9 +336,9 @@ export async function createTerrain(ctx) {
     const mobile = (device === 'phone' || device === 'tablet') && ctx.packs?.terrain?.nightSmall;
     // The phone pack is already at the upload size. Decode it once without a
     // further reduction. A missing optional pair falls back to the main pair.
-    const io = { inflated: loadDeflated, ringBase: BASE };
+    const io = { inflated: loadDeflated, ringBase: BASE, region:ctx.regionFrame, closed:()=>ctx.closed };
     const lights = mobile
-      ? loadNightGround(ctx.assets + mobile, renderer, shared, null, io).then(t => t || loadNightGround(BASE, renderer, shared, device, io))
+      ? loadNightGround(ctx.assets + mobile, renderer, shared, null, io).then(t => t || (!ctx.closed && loadNightGround(BASE, renderer, shared, device, io)))
       : loadNightGround(BASE, renderer, shared, device, io);
     lights.then((t) => { nightRings = t?.userData.rings || null; }).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }

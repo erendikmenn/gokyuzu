@@ -146,6 +146,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
     regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
+    regionFrame:{matrix:view,visible:()=>root.visible&&!local.closed},
     player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
     get playable(){return ctx.playable;},get early(){return ctx.early;}};
   if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
