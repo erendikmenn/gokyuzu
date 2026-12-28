@@ -285,6 +285,38 @@ export function hudHeading(grid, offset = 0) {
   return String(Math.round(wrap360(num(grid) + offset)) % 360).padStart(3, '0');
 }
 
+// A generated turn has many short chords. Follow LNAV's forward guidance
+// on those curves instead of chasing the bearing to each hidden sample.
+function hudCourse(n) {
+  const w = n.route?.waypoints?.[n.index];
+  return (w?.via || w?.departure) && Number.isFinite(n.trackCmd) ? n.trackCmd / DEG : n.brg;
+}
+
+// Group the same fixes as the J chart. Distance starts at the aircraft
+// and includes every remaining chord up to the next visible waypoint.
+export function hudRouteLeg(n, ground, offset, compact = false) {
+  if (ground || !n?.valid) return '';
+  let index = n.index + 1, count = n.count, distance = n.dist;
+  const W = n.route?.waypoints;
+  let name = n.kind && n.kind !== 'wpt' ? n.name : '';
+  if (W?.[n.index]) {
+    index = 1; count = 0;
+    for (let i = 0; i < W.length; i++) {
+      if (W[i].hiddenFix) continue;
+      if (i < n.index) index++;
+      count++;
+    }
+    let end = n.index;
+    while (W[end].hiddenFix && end + 1 < W.length) {
+      const a = W[end], b = W[++end];
+      distance += Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    name = W[end].via || W[end].departure || name;
+  }
+  const d = distance / 1852;
+  return `${name && !compact ? name + ' ' : ''}${index}/${count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(hudCourse(n), offset)}°`;
+}
+
 function attitude(f, out) {
   const q = f.quaternion;
   if (!q) { out.pitch = num(f.pitch); out.roll = num(f.roll); out.hdg = wrap360(num(f.heading)); return out; }
@@ -341,6 +373,7 @@ export function createHUD(container) {
   const fma = el('div', 'gkh-panel gkh-fma', center);
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
   const mapCv = el('canvas', null, mapPanel);
+  let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
   const minimap = createMinimap();
@@ -501,7 +534,7 @@ export function createHUD(container) {
   }
   function drawMinimap(f, world) {
     mctx.setTransform(dpr * pscale, 0, 0, dpr * pscale, 0, 0);
-    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, navHooks && navHooks.overlay);
+    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, !groundOps && navHooks && navHooks.overlay);
   }
 
   // ---------- layout ----------
@@ -1034,8 +1067,8 @@ export function createHUD(container) {
     }
     // navigation hook: bearing to the active route waypoint (magenta diamond)
     const nv = f.nav;
-    if (nv && nv.valid) {
-      const bx = clamp(wrap180(nv.brg - att.hdg) * ppd, -lim, lim);
+    if (!groundOps && nv && nv.valid) {
+      const bx = clamp(wrap180(hudCourse(nv) - att.hdg) * ppd, -lim, lim);
       ctx.beginPath(); ctx.moveTo(bx, yb + 1); ctx.lineTo(bx + 5.5, yb + 7.5); ctx.lineTo(bx, yb + 14); ctx.lineTo(bx - 5.5, yb + 7.5); ctx.closePath();
       fill(ctx, C.magenta);
     }
@@ -1351,16 +1384,15 @@ export function createHUD(container) {
   /** Navigation hook: active route leg, e.g. "LNAV → 2/4 · 3,2 NM · 287° · 250 kt" ('' without an active leg). */
   function navLine(f) {
     const n = f.nav;
-    if (!n || !n.valid) return '';
+    const leg = hudRouteLeg(n, groundOps, headingOffset);
+    if (!leg) return '';
     const ap = f.autopilot, lnav = ap && ap.on && ap.lnav;
-    const d = n.dist / 1852;
-    const name = n.kind && n.kind !== 'wpt' ? `${n.name} ` : '';
     // on a route approach the localizer flies the final: "ILS 28R → …"
     const ils = lnav && n.rw && /^(LOC|LAND|FLARE|ROLLOUT)/.test(String(ap.mode || ''));
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
-    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(n.brg, headingOffset)}°${spd ? ` · ${spd}` : ''}`;
+    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${leg}${spd ? ` · ${spd}` : ''}`;
   }
   function updateFMA(f) {
     const ap = f.autopilot;
@@ -1420,9 +1452,9 @@ export function createHUD(container) {
   function updateStrip(f, kt, ft) {
     const nc = stripCells.get('nav');
     if (nc) {                                            // navigation hook
-      const n = f.nav, on = !!(n && n.valid);
-      setCls(nc.c, 'gkh-hide', !on);
-      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(n.brg, headingOffset)}°`); }
+      const leg = hudRouteLeg(f.nav, groundOps, headingOffset, true);
+      setCls(nc.c, 'gkh-hide', !leg);
+      if (leg) setText(nc.b, leg);
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
     set('ias', String(Math.round(kt)));
@@ -1659,6 +1691,7 @@ export function createHUD(container) {
       const dt = clamp((now - lastT) / 1000, 0, 0.25);
       lastT = now;
       pulse += dt;
+      if (groundOps !== !!infoArg.ground) { groundOps = !!infoArg.ground; redrawAll = true; }
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }

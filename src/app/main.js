@@ -1951,7 +1951,7 @@ function simulate(dt, t0) {
     perf.lap(2);
     try {
       state.refuel?.update();
-      hud.update(fv, { world, spawn: state.spawn, view });
+      hud.update(fv, { world, spawn: state.spawn, view, ground: !!state.groundOps?.active });
       navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     } catch (e) { partFailed(e); }
     try {

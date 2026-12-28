@@ -38,7 +38,7 @@ assert.equal((await import('../src/maps/index.js?disabled')).isMapId('world'), f
 globalThis.irtifaStageGame = true;
 globalThis.location = { hostname: 'localhost', pathname: '/', search: '?map=world&experimental=1&from=xxxx&telemetry=0',
   replace() { assert.fail('game should not redirect to the preview'); } };
-const { hudHeading } = await import('../src/ui/hud.js');
+const { hudHeading, hudRouteLeg } = await import('../src/ui/hud.js');
 globalThis.window = globalThis;
 const maps = await import('../src/maps/index.js');
 const { worldAnchor } = await import('../src/maps/world/game-map.js');
@@ -68,6 +68,17 @@ assert.equal(hudHeading(north - .2, off), '000');
 assert.equal(hudHeading(north + 90, off), '090');
 assert.equal(hudHeading(north - 90, off), '270');
 assert.equal(hudHeading(44.9), '045');
+
+// Consecutive LNAV samples are a single chart leg. A stationary handoff
+// restores that same leg without requiring takeoff or a new flight plan.
+const curve = { valid:true, index:0, count:4, kind:'wpt', dist:926, brg:150, trackCmd:Math.PI/2,
+  route:{ waypoints:[{via:'DÖNÜŞ', hiddenFix:true, x:0, z:0}, {via:'DÖNÜŞ', hiddenFix:true, x:1852, z:0},
+    {via:'DÖNÜŞ', x:1852, z:3704}, {kind:'if', x:100, z:100}] } };
+assert.equal(hudRouteLeg(curve, true, 9), '');
+assert.equal(hudRouteLeg(curve, false, 9), 'DÖNÜŞ 1/2 · 3,5 NM · 099°');
+assert.equal(hudRouteLeg({...curve, index:1}, false, 9, true), '1/2 · 2,5 NM · 099°');
+assert.equal(hudRouteLeg({...curve, index:3, kind:'if', name:'IF'}, false, 9), 'IF 2/2 · 0,5 NM · 159°');
+assert.equal(hudRouteLeg({...curve, route:null}, false, 9), '1/4 · 0,5 NM · 159°');
 assert.deepEqual(structuredClone(across.runways), across.runways);
 const anchor = worldAnchor(hub);
 assert.deepEqual(anchor.field.runways, [strip, hub.runways[0]]);
