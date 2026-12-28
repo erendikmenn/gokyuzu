@@ -1,4 +1,5 @@
 import { bearing, distanceM, R, RAD } from '../world-airports/geo.js';
+import { departureVectors } from '../../nav/arrival.js';
 import { landingEnds } from '../../flight/assist.js';
 
 // Oblique spherical coordinates: the selected great circle is the equator.
@@ -49,7 +50,8 @@ export function routeWarning(runways,aircraft) {
 export function startWorldRoute(route,runways,spawn,destination,category,world,aircraftId) {
   const [origin,target]=runways.airports;
   if (!target || spawn?.final || !spawn || !destination) return null;
-  const dx=target.center.x-spawn.x, dz=target.center.z-spawn.z, length=Math.hypot(dx,dz);
+  const start = spawn.gate && world?.departureRunway || spawn;
+  const dx=target.center.x-start.x, dz=target.center.z-start.z, length=Math.hypot(dx,dz);
   const heli=category==='helicopter', airliner=category==='airliner';
   const ends=candidates(runways,category,aircraftId);
   const score=e=>(target.icao==='KSFO' && e.ident==='28R'?5:0)+Math.min(e.length,3300)/1500+
@@ -57,24 +59,42 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   const end=ends.sort((a,b)=>score(b)-score(a))[0];
 
   route.clear();
-  route.setPosition(spawn.x,spawn.z,spawn.heading);
+  route.setPosition(start.x,start.z,start.heading);
   const rise=heli?680:1450, gate=heli?15000:44000;
   const cruise=Math.min(heli?5600:airliner?11900:12500,
     Math.max(origin.elevation,target.elevation)+Math.min(heli?2900:airliner?10700:8000,length*.021));
-  if(length>gate*2) {
-    if(!spawn.airborne && !spawn.gate) {
-      const runway=heli?4000:14500;
-      const w=route.add(spawn.x+Math.sin(spawn.heading)*runway,spawn.z-Math.cos(spawn.heading)*runway,
-        {alt:origin.elevation+rise*.56});
-      if(airliner) route.setSpeed(w.id,{ias:250*1852/3600});
+  const extended = length > gate * 2;
+  if (extended) {
+    const climb = Math.min(285000, length * .35);
+    const point = (d,alt) => ({ x:start.x+dx*d/length, z:start.z+dz*d/length, alt });
+    const mark = p => route.add(p.x,p.z,{alt:p.alt});
+    if (!spawn.airborne && (!spawn.gate || start !== spawn)) {
+      if (airliner) {
+        for (const p of departureVectors(start,point(climb,cruise),origin.elevation)) {
+          Object.assign(mark(p),p,{fixedSpd:true,fixedAlt:true});
+        }
+      } else {
+        const runway=heli?4000:14500;
+        route.add(start.x+Math.sin(start.heading)*runway,start.z-Math.cos(start.heading)*runway,
+          {alt:origin.elevation+rise*.56});
+      }
     }
-    const climb=Math.min(285000,length*.35);
-    const mark=(d,alt)=>route.add(spawn.x+dx*d/length,spawn.z+dz*d/length,{alt});
-    mark(climb,cruise);
-    if(length>climb*2+gate) mark(length-climb-gate,cruise);
-    if(end)route.add(end.x-end.dx*gate,end.z-end.dz*gate,{alt:end.elevation+rise});
+    mark(point(climb,cruise));
+    if(length>climb*2+gate) mark(point(length-climb-gate,cruise));
+    if(end && !airliner)route.add(end.x-end.dx*gate,end.z-end.dz*gate,{alt:end.elevation+rise});
   }
-  if(end) route.setApproach(end,category,{bounds:world?.region?.local});
+  if (end && airliner) {
+    for (const w of route.user) w.dispatch=true;
+    // A distant airport is outside the local launch chart. The arrival is
+    // constructed in the common projected world, never clipped to that chart.
+    const altitude = extended ? cruise : spawn.altitude ?? origin.elevation;
+    const speed = extended ? (altitude>7000?235:165) : spawn.speed || 130;
+    route.setApproach(end,category,{dispatched:true,flight:{
+      altitude, groundSpeed:speed, ias:extended?140:speed,
+      agl:extended?Infinity:Math.max(0,altitude-origin.elevation), onGround:!extended&&!spawn.airborne,
+      cruise:extended?cruise:Math.max(altitude,cruise)
+    }});
+  } else if(end) route.setApproach(end,category,{bounds:world?.region?.local});
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
   return {id:target.icao,airport:target.icao,name:target.name};
 }

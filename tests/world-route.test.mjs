@@ -44,3 +44,22 @@ assert.ok(routeWarning(check.runways,spec));
 startWorldRoute(trip,check.runways,check.spawns[0],'TINY','airliner',{},'a350');
 assert.ok(!trip.approach && trip.hasActive);
 console.log('PASS narrow strip is an overflight without an automatic approach');
+
+// The gate pose faces the building. Dispatch must use the selected runway
+// threshold and replace the whole procedure if taxi switches to its reciprocal.
+const departure = { x: 500, z: 3150, heading: Math.PI, ident: '18' };
+const dep = worldAnchor(sample('BASE',42,14),sample('DEST',47,16));
+const chart = createRoute();
+const gate = { gate: true, x: 1200, z: 790, heading: .2 };
+for (const heading of [Math.PI, 0]) {
+  startWorldRoute(chart, dep.runways, gate, 'DEST', 'airliner',
+    {departureRunway:{ ...departure, heading }}, 'a350');
+  assert.equal(chart.origin.x, departure.x);
+  assert.equal(chart.origin.z, departure.z);
+  assert.equal(chart.activeWaypoint.name, 'TIRMAN');
+  assert.ok(Math.abs(chart.activeWaypoint.x-departure.x)<.01);
+  assert.equal(chart.activeWaypoint.z, departure.z-14500*Math.cos(heading));
+  assert.ok(chart.user.length <= 256 && chart.user.some(w=>w.via));
+  assert.equal(chart.user.filter(w=>w.departure==='TIRMAN').length,1);
+}
+console.log('PASS departure vectors start at selected runway and replace prior taxi assignment');
