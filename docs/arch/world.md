@@ -1,54 +1,35 @@
-# WORLD continuity experiment
+# World in the game
 
-Run `node tools/serve.mjs 5812 --loopback` from the repository root. Open
-[the local flight](http://127.0.0.1:5812/?map=world&experimental=1&telemetry=0).
-The source page redirects to [the standalone chart](http://127.0.0.1:5812/src/maps/world/?map=world&experimental=1&telemetry=0).
-The direct URL avoids loading the regional app's module graph. Both entries require an explicit
-`map=world` and `experimental=1` on localhost, 127.0.0.1 or [::1]. The registry, saved map choice, resume
-and ordinary map selection stay regional. No WORLD data, chart code or frame loop starts on an ordinary flight.
+World uses the same `index.html`, `src/app/main.js` and `createSFWorld` as San Francisco,
+İstanbul and Türkiye. The registry adds Dünya only when the staging build sets
+`globalThis.irtifaStageGame` to the boolean `true`. A normal build has three maps.
+Localhost follows the same rules. The first visit still defaults to San Francisco.
 
-## Fly the chart
+In a World-enabled build, `?map=world&from=LTFM&to=KJFK` selects an airport pair.
+Use the **Kalkış** and **Varış** fields in the game menu for code or name searches.
+The departure can stand alone. An unusable arrival leaves the valid departure available.
+The game uses its own [runway starts](world-runway.md), flight model, navigation chart,
+weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
 
-Choose a leg, or append `&route=LTFM-KJFK`. The default example is KSFO–KLAX. The other presets
-are `LTFM-LGAV`, `date` and `pole`. The last two cross the date line at about 10° N and the north pole.
-The route slider seeks and pauses. Use 1× for real time or up to 1024× to cross the Atlantic in about 33 seconds.
-The flight stops over the destination at the selected height.
+## Scene and directory
 
-| Control | Action |
-| --- | --- |
-| Left / right or hold the turn buttons | Leave guidance, steer along a new great circle |
-| Up / down or hold the climb / descent buttons | Change ellipsoid height, bounded to 1–18 km |
-| G | Fly directly to the original destination from here. Resets the slider origin |
-| Space / R | Pause or resume / restart the selected example |
-| + / − buttons | Change the local range. Zoom in at KSFO or LTFM for runway lines |
-| V or “Tüm rota” | Toggle the local heading-up chart and the fixed whole-route projection |
+- `game-map.js` projects the selected records into the game's runway and spawn format.
+  Free flight uses `free-grid.js`. A pair uses `game-route.js`. The menu and in-flight
+  charts in `game-chart.js` share the flight grid, including the original regional artwork.
+- `game-terrain.js` assembles the streamed survey and airports. `survey-terrain.js`
+  uses the SF terrain material. `region-stream.js` brings the original regional layers
+  into the flight. The main-thread flight model queries the same ground.
+- `game-data.js` opens the staged data with `stage-reader.js`. The catalog reader in
+  `src/maps/world-airports/` pins a revision and loads only the requested shards.
+  Exact codes skip the name index. The menu shows up to six results. The selected pair
+  stays separate from nearby streamed fields. See [data preparation](../../tools/geo/world/README.md).
+- `tools/geo/world/stage.cjs` prepares the data archive and worker. The staging game
+  build is separate in `tools/build/private-world.mjs`. The local surface overlay can
+  build its fallback worker with `node tools/geo/world/local-worker.cjs`.
 
-The teal line shows guidance or a dashed target pointer during manual flight. Orange tracks recent
-positions. In the overview the orange meridian is 180° when visible. The circular boundary is a chart
-clip. The graticule is geographic, with no terrain or coastline layer. True heading and longitude show
-a dash at a pole. The physical forward vector continues through it.
+## Coordinate and flight checks
 
-## Local airport catalog
-
-With an existing read-only `.cache/world-airports/manifest.json` and its snapshot, run
-`node tools/serve.mjs 5822 --loopback`. Open the
-[chart with the picker](http://127.0.0.1:5822/src/maps/world/?map=world&experimental=1&catalog=1&telemetry=0).
-The extra `catalog=1` switch enables **Meydan seç**. The selected preset still uses the bundled data.
-
-1. For a close look at the departure, set the time multiplier to 1×. Open **Meydan seç**.
-2. Under **Kalkış**, enter `LTFM` or `IST`, press **Ara** or Enter and select the result.
-   Repeat under **Varış** with `KJFK` or `JFK`. For Tokyo to Sydney try `Tokyo Haneda` (RJTT) and `SYD` (YSSY).
-3. **Rotayı uç** starts the selected flight in the local 10 km view. Move the slider to either end
-   to pause over the airport. The header counts the runway lines for each endpoint.
-   **Pist çizgisi yok** means the field is a point on the chart. Arrival is an overflight at the
-   selected altitude. This mode neither simulates a landing nor verifies runway suitability.
-
-The dialog pauses the flight and suspends its shortcuts. Editing invalidates that side's selection
-and pending results. Two distinct fields are required. **Tekrar dene** retries a failed read.
-**Kapat** discards the draft and restores the previous flight and pause state. The last confirmed
-pair stays in the route selector until replacement or reload.
-
-## Coordinates and motion
+The following utilities also support the offline accuracy tests. They do not start a page.
 
 - `src/maps/world/geo.js` uses geodetic degrees and ellipsoid height `altitudeM` in metres.
   WGS84 has semi-major axis 6,378,137 m and inverse flattening 298.257223563. ECEF positions
@@ -62,57 +43,39 @@ pair stays in the route selector until replacement or reload.
   independently of the endpoints. Manual turns rotate the tangent about the geodetic normal.
   Time scaling accelerates travel and vertical speed while steering remains in pilot time.
   At 16 km displacement a new tangent frame takes over. Only position receives a translation.
-  The chart projects the aircraft, fixed marks and a 256-sample trail through the same frame.
 - `createFlightPoseReader()(view, sourceFrame, renderFrame)` reads the JS or Rust/WASM FlightView
   and reuses one output pose, preserving orientation, velocity and the original snapshot. Supply
   a WORLD tangent frame for the simulated coordinates. Regional UTM origins, grid convergence
-  and MSL heights need their own conversion. The preview does not run or move the regional FDM,
-  drive the worker, model landing or supply ground, collision or water queries.
+  and MSL heights need their own conversion.
 
-## Cells and airport data
+`cells.js` maps the geodetic normal to one of six cube faces with 128 × 128 cells each.
+Its bounded stream keeps matching cells and aborts obsolete reads. The previous window
+stays in its original coordinates until a complete new window is ready.
 
-`cells.js` maps the geodetic normal to one of six cube faces with 128 × 128 cells each. Neighbours
-are generated on demand across face boundaries. The stream takes a provider `load(id, signal)`
-and an optional release callback. It keeps up to nine visible cells, nine staged cells and three
-outstanding loads including cancelled requests. Payload size must be bounded by the provider.
-The chart samples 9 × 9 points per cell. A move keeps matching cells and aborts obsolete work.
-The previous window stays in its original coordinates until a complete new window is ready.
-`current` is undefined during that fallback. Null or failed loads allow explicit retry.
-The in-memory chart is the only consumer. Nothing reads ground height from stale cells.
+## Verification
 
-`airports.js` adapts `data/sf/region.json` and `data/sf/runways.json` via inverse UTM, and
-`data/tr/airfields.json` directly. These small datasets load near their regions and are reused.
-KLAX, LGAV and KJFK are approximate example fixes with empty runway lists. A runway line is
-plan geometry only. Published `elevationM` is field metadata, with no geoid correction or surface model.
-See the source notes in the local files for attribution. This experiment is unsuitable for navigation.
-
-Opening the picker loads `catalog-ui.js` through `loadCode`. The first submitted query reads the
-directory via `createWorldAirports()` from `../world-airports/index.js`. Exact code hits skip the name
-index. Each search requests at most six results. Both inputs share one reader and snapshot revision.
-`catalog.js` keeps only chart coordinates, labels and precise strips with two valid recorded ends,
-consistent lengths and known positive widths. Estimated and unlocated strips are omitted.
-The catalog cell source contains only the two chosen fields. Switching sources replaces the cell
-stream so cached cells cannot mix directory and preset geometry, even for identical airport IDs.
-Neither a lookup nor a failed query modifies `createAirportSource` or the local examples.
-
-## Checks
+Run from the repository root. The game directory fixture uses compressed, in-memory
+byte ranges and the normal data reader. The default checks need no browser or service.
 
 ```sh
-for suite in geo journey cells journey-airports flight-pose chart preview airports airport-runways catalog; do
+for suite in entry game-map game-menu route-entry catalog game-flight game-terrain route-save \
+  geo journey cells journey-airports flight-pose chart; do
   node "tests/world-$suite.test.mjs" || exit 1
 done
 node tests/maps.test.mjs
-node tests/world-preview.mjs  # loopback port 5812 and system Chrome
+node tests/menu-choice.test.mjs
 ```
 
-With the local snapshot and the catalog server on port 5822, run the following from the repository root.
-The last command sends the existing preview test to the same port without modifying its source.
+With a read-only local airport snapshot, `node tests/world-route-entry.test.mjs --all`
+checks every ident. `node tests/world-catalog.test.mjs --snapshot` checks two international
+pairs. `node tests/world-catalog.mjs` is an optional silent browser check of the real
+menu and keyboard interaction at three viewport sizes.
 
-```sh
-node tests/world-catalog.test.mjs --snapshot
-node tests/world-catalog.mjs
-sed 's/127[.]0[.]0[.]1:5812/127.0.0.1:5822/g' tests/world-preview.mjs | node --input-type=module
-```
+The former `world-preview.test.mjs` and `world-preview.mjs` entry checks live in
+`world-entry.test.mjs`. The game menu, range retry, route changes and takeoff checks
+are in `world-game-menu.test.mjs`, `world-route-entry.test.mjs` and `world-game-flight.test.mjs`.
+The moving origin, manual control, date line and pole are exercised by the journey,
+chart and pair-flight tests.
 
 For the same pose test with the existing Rust toolchain and wasm32 target, build offline or use
 a local host-math binary as described in [rust-core.md](rust-core.md).

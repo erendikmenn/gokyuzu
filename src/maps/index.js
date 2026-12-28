@@ -13,15 +13,8 @@ import { loadCode } from '../core/load-code.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
 
-// The standalone loopback preview stays separate from the opt-in game build.
+// Only the staged game registers World. A query string cannot enable it.
 const stageGame = globalThis.irtifaStageGame === true;
-export function worldPreview({ hostname, search }) {
-  if (hostname !== '127.0.0.1' && hostname !== 'localhost' && hostname !== '[::1]') return false;
-  const q = new URLSearchParams(search);
-  return q.get('map') === 'world' && q.get('experimental') === '1';
-}
-if (!stageGame && typeof window !== 'undefined' && (window.location?.pathname === '/' || window.location?.pathname === '/index.html') &&
-    worldPreview(window.location)) window.location.replace('/src/maps/world/' + window.location.search);
 
 const STORE = 'gokyuzu.map';
 export const MAPS = {

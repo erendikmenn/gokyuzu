@@ -37,7 +37,7 @@ try {
     return route.abort();
   });
   for (const staged of [false, true]) {
-    await page.goto(base + '/?map=world&telemetry=0');
+    await page.goto(base + '/?map=world&experimental=1&telemetry=0');
     await page.evaluate(async staged => {
       if (staged) globalThis.irtifaStageGame = true;
       localStorage.setItem('gokyuzu.onboarded', '1');
