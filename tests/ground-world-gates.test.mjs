@@ -14,7 +14,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     const g=groundGame(id,{record:await db.get(id),assist:true});
     const {ops,press,until,permit,gate,f}=g;
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
-    const runway=({LFPG:'08L',EGLL:'27L'})[id];
+    const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L'})[id];
     assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
     press('next');until('connect');press('skip');permit('push','next');
     until('start');press('next');until('route');
@@ -41,6 +41,24 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     press('next');
     assert.ok(!ops.active && !g.state.owner && !f.assist.on);
     console.log('PASS',id,gate.id,'no automatic route over provisional taxi paths');
+    g.dispose();
+  }
+  const guarulhos=await db.get('SBGR');
+  for (const [i,ident] of ['10L','10R','28L','28R'].entries()) {
+    const g=groundGame('SBGR',{record:guarulhos,make:models[i%models.length]});
+    await land(g,ident);
+    const t=g.ops.active,resets=g.f.resets;
+    g.press('planIn');g.until('vacate');
+    assert.equal(t.stop.ref,'511');
+    for(const {phase} of t.lane.legs) {
+      g.until(phase);
+      assert.equal(t.atc.role,phase==='inbound'?'Ground':'Tower');
+      g.permit(phase,'autoIn');
+    }
+    g.until('parked');
+    assert.ok(t.guide.ready && t.guide.distance<1.2 && g.f.parkingBrake);
+    assert.ok(!g.f.crashed && g.f.resets===resets);
+    console.log('PASS SBGR',ident,'→ 511',t.guide.distance.toFixed(2),'m');
     g.dispose();
   }
   const record=await db.get('KJFK');

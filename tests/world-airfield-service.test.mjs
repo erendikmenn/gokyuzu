@@ -41,7 +41,7 @@ for (const id of ['EGLL','LFPG','KJFK','SBGR']) {
     const nose = -spec.contacts.find(c=>c.kind==='nose').position.z;
     const stop = {...atStand(origin,nose),h:g.headingDeg,nose};
     const roads = serviceRoads(stop,spec.id), vehicles = roads.approach(stop);
-    assert.equal(!!apt.cab,id!=='SBGR');
+    assert.ok(apt.cab,id+' bridge at the assigned stand');
     for (let i=0; i<=8; i++) {
       const k = i/8;
       const traffic = [roads.bays.tug,vehicles.tanker(k),...vehicles.train(k)];

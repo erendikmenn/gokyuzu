@@ -69,10 +69,10 @@ export async function land(g,ident,{pedal=.65,onFrame}={}) {
   return touchdown;
 }
 
-// Runway endpoints from the offline airport catalogue. This field does
-// not have a packaged gate or taxi network.
-function guarulhos() {
-  const record = {id:'SBGR',icao:'SBGR',type:'large_airport',lat:-23.431274,lon:-46.469954,elevationM:750.113,
+// Reuse Guarulhos runway endpoints with a synthetic ID. This fixture
+// intentionally has no gate or taxi chart even when SBGR is installed.
+function unmappedField() {
+  const record = {id:'ZZGR',icao:'ZZGR',type:'large_airport',lat:-23.431274,lon:-46.469954,elevationM:750.113,
     runways:[
       ['10L','28R',-23.434059,-46.482548,-23.425043,-46.449203,3699.967],
       ['10R','28L',-23.438801,-46.487,-23.4312,-46.4589,3000.146],
@@ -82,11 +82,11 @@ function guarulhos() {
 }
 
 export function groundField(id,record) {
-  const region = record ? null : id==='KSFO' ? 'sf' : id==='SBGR' ? null : 'ist';
+  const region = record ? null : id==='KSFO' ? 'sf' : id==='ZZGR' ? null : 'ist';
   const grid = region && regionalGrid(read('data/'+region+'/region.json'));
   const {runways,utm} = region ? {runways:read('data/'+region+'/runways.json'),utm:{
     fwd(lon,lat) {const {x,z}=grid.position({lon,lat});return [x,-z];},
-  }} : record ? worldAnchor(record) : guarulhos();
+  }} : record ? worldAnchor(record) : unmappedField();
   const airport = runways.airports.find(a=>a.icao===id);
   const object = new Scene(), field = gameAirfield(object,{id,regional:region},[airport],utm);
   const gate = field.gate, stop = {...gate.stop,h:gate.headingDeg};

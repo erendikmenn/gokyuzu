@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { distance, groundGame, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 
-for (const id of ['LTFJ','SBGR']) {
+for (const id of ['LTFJ','ZZGR']) {
   const g=groundGame(id,{assist:true});
   const {ops,f,press,permit,until,lever,gate}=g;
   assert.equal(g.request(),true);
@@ -38,7 +38,7 @@ for (const id of ['LTFJ','SBGR']) {
 
 // The visible lead-in at Park 14 ends on the apron. The next parallel
 // taxiway is across a gap in the native ground mesh, not a straight exit.
-for(const id of ['LTFJ','SBGR']){
+for(const id of ['LTFJ','ZZGR']){
   const g=groundGame(id,{assist:true,spawn({ends}){
     const r=ends.find(e=>e.ident===(id==='LTFJ'?'06R':'10L'));
     return {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course};

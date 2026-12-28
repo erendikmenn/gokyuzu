@@ -13,7 +13,7 @@ import { sample } from './world-airfield-fixtures.mjs';
 // Points inside the two Guarulhos piers, Heathrow satellites and CDG
 // central hall / eastern concourses, in the local frame of each record.
 for (const [id,bay,n,contact,probes] of [
-  ['SBGR',null,315,false,[[-1320,-255],[-1030,-290],[-1764,-603]]],
+  ['SBGR','511',315,true,[[-1320,-255],[-1030,-290],[-1764,-603]]],
   ['EGLL','417',450,true,[[-1484,-52],[-1125,-88]]],
   ['LFPG','A38',850,true,[[-897,-605],[2254,514],[2666,486]]],
   ['KJFK','B47',207,true,[]],
