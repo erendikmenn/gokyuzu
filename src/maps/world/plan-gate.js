@@ -9,7 +9,7 @@ export function plannedDeparture(airport,id) {
   // The ground planner can offer a different threshold when the initial
   // one would require a crossing or cannot be reached via the taxi graph.
   const end=r.ends[0];
-  return {...end,airport:airport.icao,width:r.width,length:r.length,heading:end.headingTrue*Math.PI/180};
+  return {...end,provisional:true,airport:airport.icao,width:r.width,length:r.length,heading:end.headingTrue*Math.PI/180};
 }
 
 export function planGate(spawns,airport,id,hasDestination) {
