@@ -53,6 +53,10 @@ const surveyed={
   'konak-pier':[6390],
   'izmir-hilton':[1207],
   'folkart':[1547,1561,5561,5751],
+  'yivli-minare':[27,375],
+  'antalya-clock':[69],
+  'hadrian-gate':[116,123,185],
+  'hidirlik':[297],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));

@@ -23,6 +23,10 @@ import { konakYali } from './landmark-konak-yali.js';
 import { konakPier } from './landmark-konak-pier.js';
 import { izmirHilton } from './landmark-izmir-hilton.js';
 import { folkart } from './landmark-folkart.js';
+import { yivliMinare } from './landmark-yivli.js';
+import { antalyaClock } from './landmark-antalya-clock.js';
+import { hadrianGate } from './landmark-hadrian.js';
+import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
@@ -665,6 +669,10 @@ const build = {
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
   'izmir-hilton': izmirHilton,
   folkart,
+  'yivli-minare': yivliMinare,
+  'antalya-clock': antalyaClock,
+  'hadrian-gate': hadrianGate,
+  hidirlik,
 };
 
 // Reusable, metre-scale asset. The caller owns the result. A site with

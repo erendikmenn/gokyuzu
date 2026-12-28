@@ -70,6 +70,8 @@ const names={
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:'Kocatepe Camii',
   'izmir-clock':'İzmir Saat Kulesi','konak-yali':'Yalı Camii','konak-pier':'Konak Pier',
   'izmir-hilton':'Eski Hilton','folkart':'Folkart Towers',
+  'yivli-minare':'Yivli Minare','antalya-clock':'Antalya Saat Kulesi',
+  'hadrian-gate':'Hadrian Kapısı','hidirlik':'Hıdırlık Kulesi',
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[

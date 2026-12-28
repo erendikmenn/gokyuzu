@@ -52,6 +52,12 @@ export const landmarkSites = [
   { id: 'izmir-hilton', lon: 27.1372515, lat: 38.4258386, bearing: 39, bounds: [17.5,18.6], detailM: 1950 },
   { id: 'folkart', lon: 27.1766407, lat: 38.4543008, bearing: 334.2, bounds: [14,28.7],
     parts: [[-19,-.4,4,4],[-3.5,110.9,14,28.5],[-24.4,110.7,4,4]], detailM: 2900 },
+  { id: 'yivli-minare', lon: 30.7044751, lat: 36.8866103, bearing: 26.6, bounds: [13.3,7.3],
+    parts: [[20.89,2.85,2.69,2.64]], detailM: 1350 },
+  { id: 'antalya-clock', lon: 30.705851, lat: 36.8868377, bearing: 336, bounds: [5.1,3.6], detailM: 850 },
+  { id: 'hadrian-gate', lon: 30.7085466, lat: 36.8852653, bearing: 48.4, bounds: [9.5,5.1],
+    parts: [[-13.7,2.6,4.3,7.35],[13.7,2.3,4.3,7.1]], detailM: 1200 },
+  { id: 'hidirlik', lon: 30.7036519, lat: 36.8812536, bearing: 222, bounds: [8.7,8.7], detailM: 1100 },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
   // width, surviving height and a plateau offset. See egymonuments.gov.eg
   // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
