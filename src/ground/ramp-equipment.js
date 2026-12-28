@@ -109,25 +109,55 @@ export function equipment(root, ground) {
       }
     }
     // The rubber collar faces the fuselage independently of the bridge azimuth.
-    box(dark, raised(end, 1.28), .72, 2.62, 2.62, h);
-    for (let i = 0; i < 5; i++)
-      box(i % 2 ? 0x515a63 : dark, local(head, 0, .37 + .082 * i, 1.28), .083, 2.74, 2.72, h);
-    box(yellow, local(head, 0, .38, -.035), .76, .07, 2.48, h);
+    const at = (d,r,y) => local(head,d,r,y);
+    box(white, raised(end, 1.28), .68, 2.62, 2.62, h);
+    box(0x2a435a, at(0,0,1.52), .69, 1.05, 2.66, h);
+    box(steel, at(0,.302,1.28), .09, 2.77, 2.77, h);
+    // Alternating folds and a padded seal at the sill, all in door axes.
+    box(0x1e232c, at(0,.54,1.28), .41, 2.6, 2.49, h);
+    for (let i = 0; i < 6; i++) {
+      const taper = i * .026;
+      box(0x444d58, at(0,.358 + .063*i,1.28), .033, 2.77-taper, 2.72-taper, h);
+    }
+    box(0x181e26, at(0,.738,1.28), .095, 2.69, 2.62, h);
+    box(yellow, at(0,.38,-.035), .76, .07, 2.68, h);
+    box(steel, at(0,.04,-.145), 1.04, .19, 2.79, h);
+    for (const s of [-1,1]) {
+      box(bright, at(1.329*s,-.232,1.52), .037, 1.06, .052, h);
+      box(0x233547, at(1.324*s,0,.525), .047, .39, .368, h);
+      box(yellow, at(1.351*s,0,.525), .025, .263, .257, h);
+      box(0xcd3119, at(1.38*s,0,.525), .061, .139, .134, h);
+      box(0xffb21e, at(1.12*s,0,2.653), .16, .17, .16, h);
+      box(steel, at(1.12*s,0,2.582), .24, .067, .233, h);
+    }
     const foot = ground(head, 0);
     const base={...foot,h};
     for(const s of [-1,1]){
       const a=local(base,.681*s,0,.65),b=local(head,.681*s,0,-.02);
       tubes.beam(0x566775,a,lerp(a,b,.64),.388,.388);
       tubes.beam(bright,lerp(a,b,.62),b,.257,.257);
+      tubes.beam(dark,lerp(a,b,.595),lerp(a,b,.647),.432,.432);
+      beam(dark,local(base,s*.681,-.226,.78),local(head,s*.681,-.226,-.15),.055,.066);
       for(const k of [.08,.147,.214])tubes.beam(k===.147?dark:yellow,lerp(a,b,k),lerp(a,b,k+.065),.403,.403);
       box(steel,local(head,s*.682,0,-.17),.796,.23,.46,h);
     }
     beam(steel,local(base,.68,0,.97),local(base,-.68,0,1.66),.102,.102);
     beam(steel,local(base,-.68,0,.97),local(base,.68,0,1.66),.102,.102);
-    box(steel, raised(foot, .58), .65, .31, 2.2, h);
+    box(steel, raised(foot, .662), .65, .245, 2.2, h);
+    box(white, raised(foot,.48), .57,.243,1.12,h);
+    for (const r of [-.33,.33]) {
+      box(yellow, local(base,0,r,.661),.022,.186,2.11,h);
+      for (let i=-4; i<=4; i++) {
+        const d=i*.232;
+        beam(dark,local(base,d-.05,r*1.046,.574),local(base,d+.05,r*1.046,.748),.022,.083);
+      }
+    }
     for (const s of [-1, 1]) {
       const axle = { ...foot, h };
-      tubes.beam(dark, local(axle, .87 * s, -.3, .32), local(axle, .87 * s, .3, .32), .64, .64);
+      const hub = r => local(axle,.87*s,r,.32);
+      tubes.beam(0x202229, hub(-.324), hub(.324), .64, .64);
+      tubes.beam(bright, hub(-.341), hub(.341), .397,.397);
+      tubes.beam(0x526071, hub(-.379), hub(.379), .25,.25);
     }
   }
 
@@ -136,20 +166,35 @@ export function equipment(root, ground) {
     const at = (x, y, d = 0) => local(stop, 8.1 + d, x - 4.5, y);
     const vest = 0xd8ed3a, navy = 0x273545, skin = 0xa67151;
     const ready = signal === 'stop', rest = signal === 'rest';
-    box(vest, at(0, 1.15), .42, .58, .26, stop.h);
+    box(navy,at(0,.915),.37,.24,.238,stop.h);
+    box(vest, at(0, 1.184), .42, .502, .26, stop.h);
+    box(navy,at(0,1.416),.226,.145,.213,stop.h);
+    box(dark,at(0,1.19,-.137),.024,.48,.014,stop.h);
     for (const y of [1, 1.13]) box(white, at(0, y), .435, .055, .27, stop.h);
-    box(skin, at(0, 1.56), .22, .26, .23, stop.h);
-    box(yellow, at(0, 1.71, -.03), .29, .095, .35, stop.h);
+    tubes.beam(skin,at(0,1.45),at(0,1.696),.224,.231);
+    box(dark,at(0,1.59,-.119),.214,.059,.024,stop.h);
+    box(yellow, at(0, 1.69, -.03), .29, .035, .35, stop.h);
+    tubes.beam(0xf8c947,at(0,1.7),at(0,1.781),.251,.263);
+    box(white,at(0,1.787),.061,.035,.196,stop.h);
     for (const s of [-1, 1]) {
       box(navy, at(.123 * s, 1.57), .065, .15, .12, stop.h);
-      beam(navy, at(.11 * s, .89), at(.19 * s, .09), .17, .19);
-      box(dark, at(.19 * s, .08, -.04), .16, .15, .29, stop.h);
+      box(yellow,at(.162*s,1.57),.031,.115,.1,stop.h);
+      box(white,at(.133*s,1.286),.053,.309,.273,stop.h);
+      const knee = at(.158*s,.507,-.033), heel = at(.19*s,.109);
+      beam(navy,at(.109*s,.89),knee,.173,.198);
+      beam(navy,knee,heel,.149,.169);
+      beam(bright,lerp(knee,heel,.55),lerp(knee,heel,.66),.158,.178);
+      box(0x202631, at(.19 * s, .08, -.04), .167, .136, .29, stop.h);
+      box(dark, at(.19*s,.028,-.042),.174,.055,.304,stop.h);
       const elbow = at((rest ? .29 : .44) * s, rest ? 1.05 : 1.57);
       const hand = at((rest ? .31 : ready ? .23 : .61) * s, rest ? .77 : 1.8, -.13);
       beam(navy, at(.19 * s, 1.36), elbow, .14, .14);
       beam(navy, elbow, hand, .12, .12);
+      beam(vest,lerp(elbow,hand,.55),lerp(elbow,hand,.73),.131,.131);
       box(white, hand, .105, .12, .12, stop.h);
-      tubes.beam(0xff521b, hand, at((rest ? .38 : ready ? -.06 : .78) * s, rest ? .37 : 2.14, -.2), .055, .055);
+      const tip = at((rest ? .38 : ready ? -.06 : .78)*s,rest ? .37 : 2.14,-.2+s*.041);
+      beam(dark,hand,lerp(hand,tip,.23),.058,.058);
+      beam(0xff521b,lerp(hand,tip,.23),tip,.054,.054);
     }
   }
 
@@ -164,9 +209,12 @@ export function equipment(root, ground) {
       box(bright,local(p,d-depth/2,0,y+h/2),1.18,h,.022,p.h);
     };
     box(steel,local(p,2.165,0,1.018),1.26,.071,1.54,p.h);
-    for (let i=0;i<6;i++) step(foot-i*.286*deploy,start+i*.15*deploy,.15*deploy+.001,.284);
+    if(deploy>.001) for (let i=0;i<6;i++) step(foot-i*.286*deploy,start+i*.15*deploy,.15*deploy+.001,.284);
     for (let i=1;i<=20;i++) step(1.525-i*.25,1.05+rise*i,i===20?.01:rise,.25);
     box(steel,local(p,-3.933,0,floor-.055),1.31,.11,.751,p.h);
+    // The rubber landing lip moves with the sill, clear of the fuselage.
+    box(0x212832,local(p,-4.302,0,floor-.074),1.34,.14,.054,p.h);
+    box(yellow,local(p,-3.623,0,floor+.006),1.23,.015,.092,p.h);
     for (const s of [-1,1]) {
       const r=s*.63;
       const at=(d,y)=>local(p,d,r,y);
@@ -183,10 +231,30 @@ export function equipment(root, ground) {
       beam(steel,at(-2.6,.917),at(-.63,1+rise*8),.13,.14);
       beam(steel,at(.1,.93),at(-3.46,floor-.12),.146,.132);
       beam(steel,at(-2.5,1.03),at(-3.88,floor-.086),.14,.14);
+      // A sliding ram braces each stringer. Its sleeve stays fixed at the
+      // chassis end while the piston extends to the moving upper landing.
+      const ram = (d,y) => local(p,d,r*.78,y);
+      const a=ram(-1.86,1.028), b=ram(-3.541,floor-.216);
+      beam(0x4a5762,a,lerp(a,b,1.46/a.distanceTo(b)),.16,.16);
+      tubes.beam(bright,a,b,.091,.091);
+      box(dark,at(-3.54,floor-.161),.39,.17,.16,p.h);
+      beam(white,at(1.4,1.116),at(-3.55,floor+.068),.068,.183);
+      beam(0xc93728,at(1.4,1.096),at(-3.55,floor+.048),.073,.042);
+      box(white,at(-3.901,floor+.28),.062,.511,.647,p.h);
+      box(0xc93728,at(-3.901,floor+.154),.076,.092,.648,p.h);
+      box(0x282e34,at(-4.231,floor+.504),.094,1.06,.094,p.h);
+      box(yellow,at(-4.231,floor+.799),.103,.081,.103,p.h);
+      box(steel,at(2.17,.899),.135,.16,1.58,p.h);
+      if(deploy>.001) {
+        beam(white,at(foot,start-.077),at(2.94,.98),.134,.115);
+        box(0x252d32,at(foot,start-.13),.182,.069,.258,p.h);
+        box(bright,at((foot+2.94)*.5,(start+1.05)*.5+.449),.053,1.13,.053,p.h);
+      }
       for(const d of [-1.39,1.39]){
         const offset=.962*s, bottom=.49*(1-deploy);
         box(steel,local(p,d,offset,.516+bottom/2),.1,1-bottom,.1,p.h);
         box(dark,local(p,d,offset,bottom+.044),.264,.086,.251,p.h);
+        box(yellow,local(p,d,offset,bottom+.123),.126,.066,.126,p.h);
       }
     }
   }
@@ -207,25 +275,53 @@ export function equipment(root, ground) {
     }
     const unfold = ease((k - .78) / .22);
     if (!unfold) return;
-    const a = local(first, 0, -.74, .789);
+    // The level feed passes through the open side of the first cart.
+    // Its rollers and the main belt pivot together at the inboard edge.
+    const feed = local(first,0,-.392,.748);
+    const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
+    beam(dark,feed,a,1,.133);
     beam(dark, a, b, 1, .17);
+    for(const roller of [a,b]) {
+      const shaft = {...roller,h:first.h};
+      tubes.beam(steel,local(shaft,-.561,0,0),local(shaft,.561,0,0),.187,.187);
+    }
     for (const side of [-.52, .52]) {
       const edge = q => local({ ...q, h: nose.h }, side, 0, .06);
       beam(steel, edge(a), edge(b), .07, .19);
+      beam(steel,edge(feed),edge(a),.074,.166);
+      beam(yellow,raised(edge(a),.105),raised(edge(b),.105),.048,.033);
+      box(yellow,edge(a),.221,.22,.097,nose.h);
+      box(0xba3021,raised(edge(a),.145),.11,.086,.095,nose.h);
     }
-    const pivot = lerp(a, b, .67);
-    beam(steel, raised(a, -.22), raised(pivot, -.14), .09, .09);
+    for(let i=1;i<=5;i++) box(bright,raised(lerp(feed,a,i/6),.072),.053,.027,.92,nose.h);
+    const pivot = raised(lerp(a, b, .67), -.14);
+    const mount = local(first,0,-.62,.439);
+    beam(steel,mount,raised(a,-.22),.24,.119);
+    beam(steel, raised(a, -.22), pivot, .09, .09);
     beam(steel, raised(a, -.22), a, .12, .12);
-    for (let i = 1; i <= Math.floor(span / .27); i++)
+    beam(0x465361,mount,lerp(mount,pivot,.41),.161,.164);
+    beam(bright,lerp(mount,pivot,.39),pivot,.091,.093);
+    const bars = Math.min(27, Math.floor(span / .27));
+    for (let i = 1; i <= bars; i++)
       box(steel, raised(lerp(a, b, i * .27 / span), .09), .054, .034, .92, nose.h);
-    if (t?.phase === 'loading' || t?.phase === 'unloading') {
-      for (const [i, color] of [0xb14936, 0x205288, 0xe48336].entries()) {
-        const f = (t.progress * 4 + i / 3) % 1;
-        const bag = lerp(a, b, t.phase === 'loading' ? f : 1 - f);
-        box(color, raised(bag, .31), .58, .38, .66, nose.h);
-        box(dark, raised(bag, .53), .08, .06, .25, nose.h);
+    if (span>.1 && (t?.phase === 'loading' || t?.phase === 'unloading')) {
+      const level=feed.distanceTo(a);
+      const point=d=>d<level ? lerp(feed,a,d/level) : lerp(a,b,(d-level)/span);
+      // Allow the last case to clear the belt before the phase ends.
+      const cases=Math.min(t.count || 16,16), cycle=t.progress*(cases+2);
+      for (let i=Math.max(0,Math.floor(cycle)-2);i<Math.min(cases,cycle);i++) {
+        const color=palette[i%palette.length];
+        const f = (cycle-i)/3;
+        const d=(level+span)*(t.phase==='loading'?f:1-f);
+        // Pitch each case with the belt, easing flat over the transfer roller.
+        const lo=point(d-.255), hi=point(d+.255);
+        const slope=(hi.y-lo.y)/Math.max(.1,Math.hypot(hi.x-lo.x,hi.z-lo.z));
+        const height=.277*Math.hypot(1,slope);
+        beam(color,raised(lo,height),raised(hi,height),.635,.319);
+        beam(dark,raised(lerp(lo,hi,.431),height+.185),raised(lerp(lo,hi,.569),height+.185),.205,.066);
+        beam(bright,raised(lerp(lo,hi,.212),height),raised(lerp(lo,hi,.27),height),.645,.329);
       }
     }
   }
@@ -242,12 +338,17 @@ export function equipment(root, ground) {
     for (const d of [-2.4, -.62, 1.1]) box(steel, local(p, d, 0, 2.99), .69, .09, .69, p.h);
     const reach = ease((k - .76) / .24);
     if (!reach) return;
-    const port = local(nose, ...fuel), end = lerp(socket, port, reach);
+    const socketFace = local(p,-3.65,-1.335,1.28);
+    const outlet = local(p,-3.65,-1.397,1.28);
+    const port = local(nose, ...fuel), end = lerp(outlet, port, reach);
+    const joint = (d,r,y) => local({...end,h:nose.h},d,r,y);
+    tubes.beam(steel,socket,socketFace,.304,.304);
+    tubes.beam(0x273039,socketFace,outlet,.246,.246);
     // Pay out the flexible line before raising the coupling to the wing.
-    const path = new THREE.CubicBezierCurve3(socket,
-      lerp(socket, local(p, -4, -2.35, .42), reach),
-      lerp(socket, raised(port, -2.8), reach), end);
-    let prev = socket;
+    const path = new THREE.CubicBezierCurve3(outlet,
+      lerp(outlet, local(p, -4, -2.35, .42), reach),
+      lerp(outlet, raised(port, -2.8), reach), end);
+    let prev = outlet;
     for (let i = 1; i <= 16; i++) {
       const next = path.getPoint(i / 16);
       tubes.beam(i === 1 || i === 16 ? yellow : dark, prev, next, .13, .13);
@@ -256,6 +357,14 @@ export function equipment(root, ground) {
     tubes.beam(steel, raised(end, -.18), raised(end, .09), .199, .199);
     tubes.beam(yellow, end, raised(end, .082), .29, .29);
     tubes.beam(dark, raised(end,.082),raised(end,.18),.331,.331);
+    tubes.beam(bright,raised(end,-.148),raised(end,-.11),.227,.227);
+    tubes.beam(0x39444d,raised(end,-.272),raised(end,-.178),.169,.169);
+    for(const s of [-1,1]){
+      const x=.218*s;
+      beam(steel,joint(.083*s,0,-.143),joint(x,0,-.196),.045,.046);
+      beam(0xe18c16,joint(x,0,-.199),joint(x,0,.012),.048,.061);
+      beam(steel,joint(x,0,.013),joint(.114*s,0,.013),.043,.048);
+    }
   }
 
   function drawbar(p, axis, axle, k) {
