@@ -1,6 +1,7 @@
 // The block encoder's bookkeeping (src/core/gpu-bc.js) and the rule its pictures live by: they exist only on the card, so
 // nothing may mark them for a new upload (three would make an empty texture: black trees, black walls).
 import fs from 'node:fs';
+import { depthTextures } from '../src/world-sf/terrain-depth.js';
 import * as THREE from 'three';
 import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
@@ -73,10 +74,39 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
   const none = new Uint8Array(16); none.set(FAMILIES.astc.none);
   const low = new DataView(none.buffer).getBigUint64(0, true), high = new DataView(none.buffer).getBigUint64(8, true);
   check('its clear block is clear', (low & 0x1ffn) === 0x1fcn && ((low >> 9n) & 1n) === 0n && low >> 10n === (1n << 54n) - 1n && high === 0n, low.toString(16));
-  for (const f of ['terrain-batch', 'city_material', 'terrain']) {
-    const src = fs.readFileSync(new URL(`../src/world-sf/${f}.js`, import.meta.url), 'utf8'), calls = src.match(/compressedTexture\([^)]*\)/g) || [];
-    check(`${f}.js: every compressed texture has the encoder's family`, calls.length > 0 && calls.every((c) => /\.family\)$/.test(c)), calls.join(' '));
+  // Depth encoding moved out of terrain.js. Require all three owners
+  // while checking every other SF module that starts an upload as well.
+  const owners = new Set(['terrain-batch.js', 'city_material.js', 'terrain-depth.js']);
+  const root = new URL('../src/world-sf/', import.meta.url);
+  for (const file of fs.readdirSync(root).filter(f => f.endsWith('.js'))) {
+    const src = fs.readFileSync(new URL(file, root), 'utf8');
+    const calls = src.match(/\bcompressedTexture\s*\([^)]*\)/g) || [];
+    if (!calls.length) continue;
+    owners.delete(file);
+    check(file + ': every compressed texture has the encoder\'s family',
+      calls.every(c => /\.family\s*\)$/.test(c)), calls.join(' '));
   }
+  check('terrain imagery, city and depth uploads are all covered', owners.size === 0, [...owners].join(', '));
+}
+// 3c. A phone must keep both depth/distance and the half-sized offshore
+// mask in EAC. Verify the actual allocations and both copy destinations.
+for (const [family, format] of [['bc', THREE.RED_GREEN_RGTC2_Format], ['astc', THREE.RG11_EAC_Format]]) {
+  let freed = 0, released = 0;
+  const copied = {}, renderer = { initTexture(t) { t.addEventListener('dispose', () => released++); } };
+  const encoder = { family, start(kind, [source], options) {
+    return { done: Promise.resolve(), copyTo(output) { copied[kind] = { source, output, options }; }, free() { freed++; } };
+  } };
+  const pair = await depthTextures({ renderer }, { width: 64, height: 32 }, encoder, true, false);
+  for (const [name, kind, base] of [['uDepthTex', 'bc5', 0], ['uDepthB', 'bc5blue', 1]]) {
+    const output = pair[name], copy = copied[kind];
+    check(family + ' ' + name + ': encoder family and mip match the destination',
+      output && copy?.output === output && output.format === format && output.source.dataReady === false &&
+      output.image.width === (64 >> base) && output.image.height === (32 >> base) &&
+      copy.options.base === base && copy.options.levels === 7 - base);
+    output?.dispose();
+  }
+  check(family + ': one shared source, both jobs and their input released',
+    freed === 2 && released === 1 && copied.bc5?.source === copied.bc5blue?.source);
 }
 // 4. anisotropy goes to the card without a new upload
 {
