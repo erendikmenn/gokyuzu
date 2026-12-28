@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Group, Mesh, ShaderMaterial, PerspectiveCamera } from 'three';
+import { Group, PerspectiveCamera } from 'three';
 import { streamRegions } from '../src/maps/world/region-stream.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
@@ -14,28 +14,22 @@ function point(lat,lon=sf.lon,y=10330){
 }
 function create(focus,fields=[]){
   const object=new Group(),globe=new Group();
-  const mat=new ShaderMaterial({
-    defines:{WORLD_FLIGHT:1},transparent:true,
-    vertexShader:'#include <logdepthbuf_vertex>',
-    fragmentShader:'#include <colorspace_fragment>',
-  });
-  globe.name='global-surface';
-  globe.add(new Mesh(undefined,mat));
+  let weight;
   object.add(globe);
   const ctx={focus,map:{utm,fields,regions},loader:{loadJSON:async()=>({})}};
   const registry=Object.fromEntries(['sf','ist','tr'].map(id=>[id,{id,assets:id+'/',data:id+'/'}]));
   const world=streamRegions(ctx,{object,stats:{},showGlobe(v){globe.visible=v;},getHeight:()=>1,
-    update(){},dispose(){},updateSigns(){}},registry,{
+    setRegionBlend(w){weight=w;},update(){},dispose(){},updateSigns(){}},registry,{
     async terrain(){return {object:new Group(),tree:{},getHeight:()=>45,update(){},dispose(){}};},
     layers:[],
   });
   const tick=(p,dt=.05)=>{
     camera.position.copy(p);
     world.update(dt,camera);
-    assert.equal(mat.uniforms.uRegionBlend.value,world.stats.regionBlend);
+    assert.equal(weight,world.stats.regionBlend);
     return world.stats.regionBlend;
   };
-  return {world,tick,globe,mat};
+  return {world,tick,globe};
 }
 async function settle(world){
   for(let i=0;i<100 && world.stats.regionLoading;i++)await new Promise(ok=>setTimeout(ok,5));
@@ -44,7 +38,7 @@ async function settle(world){
 }
 
 const approach=point(37.45),entry=point(37.52),exit=point(37.48);
-const {world,tick,globe,mat}=create(approach);
+const {world,tick,globe}=create(approach);
 await world.ready;
 tick(approach);await settle(world);
 const native=world.object.getObjectByName('native-region-sf');
@@ -58,7 +52,6 @@ for(let i=1;i<=32;i++){
   if(i===16)assert.equal(w,.5);
   assert.equal(globe.visible,i<32);
   assert.ok(native.visible);
-  assert.equal(mat.depthWrite,i===32);
   assert.equal(world.stats.region,'sf');
 }
 const afterHitch=tick(exit,4);
@@ -72,7 +65,7 @@ const halfway=tick(entry);
 assert.ok(halfway>.5&&halfway<.55);
 for(let i=0;i<18;i++)tick(exit);
 assert.equal(world.stats.regionBlend,0);
-assert.ok(globe.visible&&!native.visible&&mat.depthWrite);
+assert.ok(globe.visible&&!native.visible);
 tick(point(37.2));
 assert.equal(native.parent,null);
 world.dispose();
