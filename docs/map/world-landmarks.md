@@ -14,6 +14,8 @@ Akış katmanı 18 km içinde kare başına en çok bir üretim yapar. 20 km'de 
 
 `node tests/world-landmark-stream.test.mjs` geometri, üçgen bütçesi, gece, harita etiketi, yükleme ve tahliyeyi sınar. `node tests/world-landmark-osm.test.mjs` yerel `.cache/simge51/map.json` ve `map/` mevcutsa arşivi salt okunur açar, değişen bina parçalarını alanlarıyla karşılaştırır. Bu paket bulunmadığında yalnız arşiv testi atlanır.
 
+Arşiv testi ayrıca kalkış ve hareketli harita izdüşümlerinde, düz zeminde, en az 240 m içindeki komşuların dış duvarlarını ve iç avlularını kontrol eder. Yakın ve uzak modellerin üçgenlerini her komşunun temel eteği ile çatı kotu arasında keser. İki ortak taşıyıcı tabanı alan, yükseklik ve konuma göre ayırır. Tokyo Skytree'nin ayakları 12.515 m² alana sahip Solamachi çatısının içinden yükselir. Kocatepe'nin temel duvarları 22.249 m² kaideye oturur. Her iki durumda da temel dış duvarı geçemez. Bu denetim tüm arazi eğimlerini ve başka tarihli OSM paketlerini kapsamaz.
+
 ## Paris
 
 Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.

@@ -13,6 +13,7 @@ import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { gameLandmarks } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
+import { checkClearance } from './world-landmark-clearance.mjs';
 
 // Rounded plan areas in square metres distinguish the surveyed parts even
 // where several neighbours share a single render_height and MVT feature.
@@ -90,19 +91,24 @@ function anchors(x,y) {
   const layers=new VectorTile(new PbfReader(bytes)).layers;
   const lat=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
   const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+  const extent=layers.building?.extent;
   const result=footprints(layers.building,span,x,y,cityZones(layers,span))
-    .map(({cx,cz,area})=>[cx,cz,Math.round(area)]);
+    .map(({cx,cz,area,rings,height,base})=>({
+      cx,cz,area:Math.round(area),rings,height,base,scale:span/extent,half:extent/2,
+    }));
   cache.set(key,result);
   return result;
 }
 
-function audit(site) {
-  const grid=freeGrid(site), layer=gameLandmarks(new Group(),grid);
+function audit(site,moving) {
+  const grid=freeGrid(site);
+  if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle:0},{...site,x:0,z:0}));
+  const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
   if(extra[key]&&!manifest[key]&&!existsSync(extra[key])) {
     layer.dispose();
-    console.log('SKIP',site.id,'without optional reference tile',key);
+    if(!moving)console.log('SKIP',site.id,'without optional reference tile',key);
     return;
   }
   // Include both distant entrance towers at the end of the Road of Lions.
@@ -113,24 +119,34 @@ function audit(site) {
   // to its nearest site, retaining at least 240 m for neighbouring lots.
   const nearby=landmarkSites.filter(s=>s!==site).map(s=>grid.fwd(s.lon,s.lat))
     .filter(([x,n])=>Math.hypot(x,n)<2*radius);
-  let kept=0;
+  const kept=[];
   for(let i=Math.floor(x-margin);i<=x+margin;i++)for(let j=Math.floor(y-margin);j<=y+margin;j++) {
     const lon=(i+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-(j+.5)/8192)))*180/Math.PI;
     const [X,N]=grid.fwd(lon,lat),[a,b,k,d]=surfaceFrame(grid,lon,lat);
-    for(const [u,v,area] of anchors(i,j)) {
+    for(const {cx:u,cz:v,area,rings,height,base,scale,half} of anchors(i,j)) {
       const east=X+a*u+k*v, south=-N+b*u+d*v;
       const distance=Math.hypot(east,south);
       if(distance>radius)continue;
-      if(!layer.excludes(east,south))kept++;
+      if(!layer.excludes(east,south)) {
+        const project=p=>{
+          const u=(p.x-half)*scale,v=(p.y-half)*scale;
+          return [X+a*u+k*v,0,-N+b*u+d*v];
+        };
+        kept.push({area,height,base,rings:rings.map(r=>r.map(project))});
+      }
       else if(!nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))masked.push(area);
     }
   }
   layer.dispose();
   assert.deepEqual(masked.sort((a,b)=>a-b),surveyed[site.id],site.id+' replaced polygons');
-  assert.ok(kept>0,site.id+' neighbouring buildings');
-  console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept,'neighbours retained');
+  assert.ok(kept.length>0,site.id+' neighbouring buildings');
+  checkClearance(site,kept);
+  if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
 }
 const sites=landmarkSites.filter(s=>s.detailM);
 assert.deepEqual(Object.keys(surveyed).sort(),sites.map(s=>s.id).sort());
-if(manifest)for(const site of sites)audit(site);
+if(manifest)for(const site of sites) {
+  audit(site,true);
+  audit(site,false);
+}
 else console.log('SKIP no local landmark OSM archive');
