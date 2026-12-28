@@ -106,16 +106,20 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     for(let j=from;j<to;j++) {
       const i=j*3,u=anchors[i],v=anchors[i+1],end=anchors[i+2];
       const X=x+a*u+k*v,Z=z+b*u+d*v;
-      const skip=excluded(X,Z);
-      if(!!skip!==hidden.has(j)) {
-        if(skip)hidden.add(j);else hidden.delete(j);
-        entry.exclusionRevision++;
-      }
+      let skip=excluded(X,Z);
       let h=skip?-12000:getHeight(X,Z),extend=0;
       const previous=levels[j];
       if(!skip&&!entry.distant&&(j>=checked||Math.abs(h-previous)>.12)) {
-        fitToGrade(grade,entry,start,end,previous,h,getHeight);
-        h=grade.height;extend=grade.extend;
+        // Inferred houses are optional. Omit steep lots and keep the
+        // original terrain-fitting behaviour for measured buildings.
+        const extra=j>=(entry.source.inferred?.[0]??Infinity);
+        const rise=fitToGrade(grade,entry,start,end,previous,h,getHeight,extra);
+        if(extra && rise>3.5) {skip=true;h=-12000;}
+        else {h=grade.height;extend=grade.extend;}
+      }
+      if(!!skip!==hidden.has(j)) {
+        if(skip)hidden.add(j);else hidden.delete(j);
+        entry.exclusionRevision++;
       }
       const dh=h-previous;
       if(Number.isFinite(h)&&(Math.abs(dh)>.12||extend>.05)) {

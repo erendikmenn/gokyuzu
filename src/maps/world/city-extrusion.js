@@ -30,7 +30,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
   const faces=new Index(3*capacity),anchors=new Float32Array(3*buildings.length),ends=new Uint32Array(buildings.length);
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
   const roofs=[];
-  let n=0,f=0,count=0,seed=0;
+  let n=0,f=0,count=0,seed=0,inferred=-1;
 
   function vertex(x,y,z,nx,ny,nz,u,v,cell,col) {
     pos[n*3]=x;pos[n*3+1]=y;pos[n*3+2]=z;
@@ -138,6 +138,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     }
     if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit,axis);
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
+    if(b.inferred&&inferred<0)inferred=count;
     if(ranks)ranks[count]=b.rank;
     ends[count++]=f;
   }
@@ -145,5 +146,6 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
   const trim=(array,len)=>array.length===len?array:array.slice(0,len);
   return {pos:trim(pos,n*3),normal:trim(normal,n*3),uv:trim(uv,n*2),layer:trim(layer,n*2),
     tint:trim(tint,n*4),faces:n<=65535&&Index===Uint32Array?new Uint16Array(faces.subarray(0,f)):trim(faces,f),
+    ...(inferred>=0?{inferred:Uint32Array.of(inferred)}:{}),
     anchors:trim(anchors,3*count),ends:trim(ends,count),...(roofs.length?{roofs:new Float32Array(roofs)}:{})};
 }

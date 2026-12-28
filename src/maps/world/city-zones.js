@@ -7,7 +7,7 @@ const N=256;
 const dry=()=>false;
 const zones=['','residential','commercial','industrial','school','hospital','university','college','library','parking','railway','retail'];
 const zoneId=new Map(zones.map((name,i)=>[name,i]));
-function polygons(layer,select,draw,banks) {
+export function polygons(layer,select,draw,banks,N=256) {
   if (!layer) return;
   const ratio=N/layer.extent;
   const rows=Array.from({length:N},()=>[]);

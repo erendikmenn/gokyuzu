@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { addHouses } from '../src/maps/world/city-residential.js';
+import { cityZones } from '../src/maps/world/city-zones.js';
+import { makeCityMesh } from '../src/maps/world/city-mesh.js';
+import { footprints } from '../src/maps/world/city-footprints.js';
+import { fitToGrade } from '../src/maps/world/building-grade.js';
+
+const span=2048;
+const box=(a,b,c,d)=>[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}];
+const area=(kind,...rings)=>({type:3,properties:{class:kind},loadGeometry:()=>rings});
+const road=(kind,paths,props={})=>({type:2,properties:{class:kind,...props},loadGeometry:()=>paths});
+const layer=(...items)=>({extent:span,length:items.length,feature:i=>items[i]});
+const streets=Array.from({length:32},(_,i)=>[{x:-24,y:32+i*64},{x:2072,y:32+i*64}]);
+const site={landuse:layer(area('residential',box(0,0,span,span),box(260,90,340,1400).reverse()),
+                           area('school',box(10,1610,2010,1820))),
+  building:layer(area('house',box(900,45,935,85))),
+  water:layer(area('lake',box(128,300,248,1600))),
+  waterway:layer(road('river',[[{x:580,y:-20},{x:580,y:2100}]])),
+  landcover:layer(area('wood',box(679,110,855,1600))),
+  transportation:layer(road('minor',streets),road('rail',[[{x:435,y:-20},{x:435,y:2100}]]))};
+const job={x:8964,y:7378,lat:32,size:1024,cityProfile:'high'};
+const initial=()=>{
+  const zones=cityZones(site,span);
+  return footprints(site.building,span,job.x,job.y,zones);
+};
+const plans=initial(),measured=structuredClone(plans);
+assert.equal(plans.length,1);
+const count=addHouses(plans,site,span,job,span);
+assert.ok(count>500 && count<=1500);
+assert.deepEqual(plans.slice(0,1),measured);
+const boxes=[],heights=new Set(),near=(a,b)=>a[0]<b[2]&&a[1]<b[3]&&b[0]<a[2]&&b[1]<a[3];
+const excluded=[[260,90,340,1400],[10,1610,2010,1820],[128,300,248,1600],[574.5,0,585.5,2048],
+  [679,110,855,1600],[433,0,437,2048],[879,24,956,106],...streets.map(([a,b])=>[a.x,a.y-2.8,b.x,b.y+2.8])];
+for (const h of plans.slice(1)) {
+  assert.ok(h.inferred);
+  const r=h.rings[0];
+  const b=[Math.min(...r.map(p=>p.x)),Math.min(...r.map(p=>p.y)),
+           Math.max(...r.map(p=>p.x)),Math.max(...r.map(p=>p.y))];
+  assert.ok(Math.min(b[0],b[1],span-b[2],span-b[3])>=5);
+  assert.ok(!excluded.some(other=>near(b,other)));
+  assert.ok(!boxes.some(other=>near(b,other)));
+  boxes.push(b);heights.add(h.height);
+}
+assert.ok(heights.size>10);
+for(const profile of ['high','medium','low','software']){
+  const again=initial();
+  addHouses(again,site,span,{...job,cityProfile:profile,night:true},span);
+  assert.deepEqual(again,plans.slice(0,again.length));
+  const zones=cityZones(site,span);
+  const city=makeCityMesh(again,zones,{...job,cityProfile:profile},span,span);
+  assert.equal(city.inferred[0],1);
+  const original=makeCityMesh(measured,zones,job,span,span);
+  assert.deepEqual(city.anchors.subarray(0,3),original.anchors);
+  assert.deepEqual(city.pos.subarray(0,original.pos.length),original.pos);
+  assert.ok(Object.values(city).every(a=>a.buffer instanceof ArrayBuffer));
+  const entry={source:city,mesh:{position:{x:0,z:0}},axes:[1,0,0,1]};
+  const grade={};
+  assert.equal(fitToGrade(grade,entry,city.anchors[2],city.anchors[5],0,5,()=>5,true),0);
+  assert.ok(fitToGrade(grade,entry,city.anchors[2],city.anchors[5],0,5,x=>x-city.anchors[3]+5,true)>3.5);
+}
+for(const replacement of [{landuse:null},{landuse:layer(area('retail',box(0,0,span,span)))},
+  {transportation:null},{aeroway:layer(area('apron',box(900,300,1100,400)))},
+  ...['primary','rail','service','track'].map(c=>({transportation:layer(road(c,streets))})),
+  ...['tunnel','bridge'].map(brunnel=>({transportation:layer(road('minor',streets,{brunnel}))}))]){
+  assert.equal(addHouses([],{...site,...replacement},span,job,span),0);
+}
+assert.equal(addHouses(Array(200),site,span,job,span),0);
+console.log('PASS residential lots, polygon holes, surveyed neighbours, water, rail, apron, steep terrain, device prefixes and original mesh');

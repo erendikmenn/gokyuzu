@@ -1,0 +1,143 @@
+// Fill only surveyed residential streets for which the vector source has
+// almost no house outlines. This runs inside the cover worker. Generated
+// homes are scenery only and never enter the map, labels or flight model.
+import { polygons } from './city-zones.js';
+import { featureSeed } from './city-styles.js';
+import { streetWidth } from './street-field.js';
+import { waterWidth } from './city-water.js';
+
+const N=768;
+const house={building:'house'},flat={building:'house','roof:shape':'flat'};
+const residential=p=>p.class==='residential';
+const other=p=>!residential(p)&&!['suburb','neighbourhood','quarter'].includes(p.class);
+const all=()=>true;
+const front=p=>p.class==='minor' && !p.brunnel && +p.layer!==1 && !+p.ramp &&
+  p.access!=='private' && p.access!=='no' && p.subclass!=='pedestrian' && streetWidth(p)>0;
+
+function streets(layer,span) {
+  const result=[],ratio=span/layer.extent;
+  let metres=0;
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i);
+    if(f.type!==2 || !front(f.properties))continue;
+    for(const line of f.loadGeometry())for(let j=1;j<line.length;j++) {
+      const a=line[j-1],b=line[j];
+      const dx=(b.x-a.x)*ratio,dz=(b.y-a.y)*ratio,length=Math.hypot(dx,dz);
+      if(length<19)continue;
+      result.push({x:a.x*ratio,z:a.y*ratio,dx:dx/length,dz:dz/length,length});
+      metres+=length;
+      if(result.length>12000)return null;
+    }
+  }
+  return {result,metres};
+}
+
+// Every occupied mask cell represents its full area. Cover the line between
+// samples, including both round ends, and protect polygon holes and banks.
+// The accepted axis-aligned box encloses all four rotated roof corners.
+function lots(layers,span) {
+  const mask=new Uint8Array(N*N),grid=N/span;
+  function block(a,b,c,d) {
+    const l=Math.max(0,Math.floor(a)),r=Math.min(N,Math.floor(c)+1);
+    if(l>=r)return;
+    const t=Math.max(0,Math.floor(b)),end=Math.min(N,Math.floor(d)+1);
+    for(let y=t;y<end;y++)mask.fill(0,y*N+l,y*N+r);
+  }
+  function stroke(line,k,r) {
+    for(let j=1;j<line.length;j++) {
+      const a=line[j-1],b=line[j],x=a.x*k,z=a.y*k;
+      const ux=b.x*k-x,uz=b.y*k-z;
+      const n=Math.min(3*N,Math.ceil(Math.max(Math.abs(ux),Math.abs(uz))))||1;
+      for(let i=0;i<=n;i++) {
+        const u=x+ux*i/n,v=z+uz*i/n;
+        block(u-r,v-r,u+r,v+r);
+      }
+    }
+  }
+  const clear=(a,b)=>mask.fill(0,a,b);
+  polygons(layers.landuse,residential,(a,b)=>mask.fill(1,a,b),null,N);
+  polygons(layers.landuse,other,clear,null,N);
+  // Protect even the thin parts that contain no mask cell centre.
+  for(const layer of [layers.landuse,layers.landcover,layers.water,layers.waterway,layers.transportation]) {
+    if(!layer)continue;
+    if(layer!==layers.landuse)polygons(layer,all,clear,null,N);
+    for(let i=0;i<layer.length;i++){
+      const f=layer.feature(i),p=f.properties;
+      if(f.type<2||p.brunnel==='tunnel')continue;
+      const width=layer===layers.transportation?streetWidth(p)||2:
+        layer===layers.waterway?waterWidth(p):0;
+      const radius=.51+grid*(1.2+width/2);
+      for(const line of f.loadGeometry())stroke(line,N/layer.extent,radius);
+    }
+  }
+  const outlines=layers.building;
+  // Keep a wider buffer around real footprints, including ones owned by
+  // the adjacent cell. Do not fill their courtyards or suburban gardens.
+  for(let i=0;i<(outlines?.length||0);i++) {
+    const f=outlines.feature(i),ratio=N/outlines.extent;
+    if(f.type!==3)continue;
+    for(const ring of f.loadGeometry()) {
+      let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+      for(const p of ring) {
+        a=Math.min(a,p.x);b=Math.min(b,p.y);c=Math.max(c,p.x);d=Math.max(d,p.y);
+      }
+      block(a*ratio-21*grid,b*ratio-21*grid,c*ratio+21*grid,d*ratio+21*grid);
+    }
+  }
+  return (x,z,w,d)=>{
+    const a=(x-w)*grid,b=(z-d)*grid,c=(x+w)*grid,e=(z+d)*grid;
+    if(Math.min(a,b,N-c,N-e)<grid*5)return false;
+    const x0=Math.floor(a),x1=Math.floor(c),z1=Math.floor(e);
+    for(let y=Math.floor(b);y<=z1;y++)for(let u=x0;u<=x1;u++)if(!mask[y*N+u])return false;
+    const pad=1.6*grid;
+    block(a-pad,b-pad,c+pad,e+pad);
+    return true;
+  };
+}
+
+export function addHouses(plans,layers,span,job,extent) {
+  if(plans.length>180 || layers.aeroway?.length || !layers.transportation ||
+     !layers.landuse || !(span>300) || !(extent>0))return 0;
+  let homes=false;
+  for(let i=0;i<layers.landuse.length && !homes;i++) {
+    const f=layers.landuse.feature(i);
+    homes=f.type===3 && residential(f.properties);
+  }
+  if(!homes)return 0;
+  const roads=streets(layers.transportation,span);
+  if(!roads||roads.metres<Math.max(170,plans.length*64))return 0;
+  const vacant=lots(layers,span);
+  const seed=featureSeed(job.x||0,job.y||0);
+  const ratio=extent/span,fill=[];
+  const warm=Math.abs(job.lat)<32;
+  // Each block shares a setback and storey range. Local variations use
+  // only world coordinates, independent of load order, weather and time.
+  for(const {x,z,dx,dz,length} of roads.result) {
+    const n=Math.max(1,Math.floor(length/19));
+    const block=featureSeed(seed^Math.round(x+length*dx*.5),Math.round(z+length*dz*.5));
+    for(let j=0;j<n;j++)for(const side of [-1,1]) {
+      const u=x+dx*length*(j+.5)/n,v=z+dz*length*(j+.5)/n;
+      const key=featureSeed(seed^Math.round(4*u),Math.round(4*v)^side);
+      const w=4+((key>>>4)&31)/13,d=4+((key>>>11)&31)/10;
+      const offset=side*(11+(block&3)+(key&3)*.45+d);
+      const cx=u-dz*offset,cz=v+dx*offset;
+      if(!vacant(cx,cz,Math.abs(dx)*w+Math.abs(dz)*d,Math.abs(dz)*w+Math.abs(dx)*d))continue;
+      const at=(a,b)=>({x:(cx+a*dx-b*dz)*ratio,y:(cz+a*dz+b*dx)*ratio});
+      const ring=[at(-w,-d),at(w,-d),at(w,d),at(-w,d)];
+      ring.push(ring[0]);
+      const floors=1+((block>>>4)%3===0?1:0)+((key>>>18)%5===0?1:0);
+      const tags=(key>>>24)<(warm?145:25)?flat:house;
+      const height=floors*2.95+((key>>>16)&7)*.09+(tags===house?1.7:.5);
+      fill.push({rings:[ring],tags,area:4*w*d,corners:4,cx:cx-span/2,cz:cz-span/2,
+        key,zone:'residential',height,base:0,score:0,inferred:true});
+    }
+  }
+  // Thin across the whole tile, with the same prefixes on slower devices.
+  // All measured structures keep their original rank and vertex budget.
+  const limit=job.cityProfile==='software'?240:job.size<=512||job.cityProfile==='low'?480:
+    job.cityProfile==='medium'?960:1500;
+  fill.sort((a,b)=>a.key-b.key);
+  const count=Math.min(limit,fill.length);
+  for(let i=0;i<count;i++)plans.push(fill[i]);
+  return count;
+}

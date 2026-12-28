@@ -4,7 +4,7 @@ import { clearOfSlope } from './grade-bounds.js';
 // footprint. Keep the roof level, expose the uphill eave and extend only
 // the existing foundation skirt on the downhill side. Elevated decks keep
 // their authored clearance. No change to the flight or runway surface.
-export function fitToGrade(out,entry,start,end,previous,height,getHeight) {
+export function fitToGrade(out,entry,start,end,previous,height,getHeight,checkLot=false) {
   out.height=height;
   out.extend=0;
   const {pos,normal}=entry.source,axes=entry.axes,origin=entry.mesh.position;
@@ -17,11 +17,11 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight) {
   // inside a raised band is not a foundation.
   if(wall===stop||wall===first||(stop-wall)%12)return;
   const skirt=pos[wall+1]-previous;
-  if(entry.bounds&&clearOfSlope(entry.bounds,pos,first,wall,previous,height,skirt))return;
+  if(!checkLot&&entry.bounds&&clearOfSlope(entry.bounds,pos,first,wall,previous,height,skirt))return;
   // Pitched roofs repeat the same corner for each face. Sample each
   // geometric point once. Never use a quadratic search on a long outline.
   const pitched=wall-first<=54&&normal[first+1]!==127;
-  let lowest=height,level=height;
+  let lowest=height,highest=height,level=height;
   vertex: for(let k=first;k<wall;k+=3) {
     const u=pos[k],v=pos[k+2];
     if(pitched)for(let p=first;p<k;p+=3) {
@@ -31,10 +31,12 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight) {
     if(!Number.isFinite(ground))continue;
     const roof=pos[k+1]-previous;
     lowest=Math.min(lowest,ground);
+    if(checkLot)highest=Math.max(highest,ground);
     level=Math.max(level,ground+Math.min(1.65,roof*.65)-roof);
   }
   out.height=level;
   out.extend=Math.max(0,level+skirt-lowest+.25);
+  return highest-lowest;
 }
 
 // Corner elevations remain valid between height uploads, airport changes
