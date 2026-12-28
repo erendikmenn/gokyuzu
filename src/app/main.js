@@ -1856,8 +1856,9 @@ function simulate(dt, t0) {
     updateFlares(rig, fv, effectDt);
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
+    const apronView=state.groundOps?.film(cameraRig,camera);
     guardCamera();   // robustness hook
-    const view = state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
+    const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit

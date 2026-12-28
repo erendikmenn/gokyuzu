@@ -1,3 +1,4 @@
+import { serviceCamera } from './ramp-view.js';
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { atStand, createStandAllocator } from './stands.js';
@@ -50,6 +51,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const { view: f, world } = state;
   const manifest = {};
   const panel = createGroundPanel(hud, act);
+  const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, timer = 0;
@@ -94,6 +96,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (trip) {
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
+      director.end();
       allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
       if (restoreAssist && state.settings?.assist !== false) f.setAssist(true);
@@ -162,6 +165,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (busy()) return;
     if (action === 'call') return call();
     if (!trip) return;
+    if (action === 'watch') { director.toggle(); return; }
     if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(0.2); return; }
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);
@@ -185,6 +189,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+Math.round(Math.hypot(stop.x-f.position.x,stop.z-f.position.z))+' m';
     },
     frame,
+    film(rig,camera){return director.film(rig,camera,trip,ramp?.actors);},
     prepareBay() {
       frame({},0);
       return ramp?.ready;
@@ -215,7 +220,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'F8' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
     e.preventDefault();
-    if (trip) act('cancel'); else call();
+    if (trip) panel.toggle(); else call();
   });
   f.on('takeoff', () => finish(false));
   f.on('crash', () => finish(false));

@@ -17,6 +17,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const here = p => ({ ...p, y: height(p) });
   const roads = serviceRoads(stop, spec?.id);
   const { layout, bays } = roads;
+  const actors={};
   const tow = towVehicle(bays.tug);
   const gear = equipment(root, ground);
   let stripes;
@@ -69,6 +70,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const tractor = tow(t || { tug, phase: 'unhook' }, dt);
     const train = path.train(carts), truck = path.tanker(tanker);
     const origin = here(nose);
+    actors.tug=tractor.pose; actors.tanker=truck;
     fleet.tug?.move(tractor.pose);
     fleet.tanker?.move(truck);
     fleet.train.forEach((v, i) => v?.move(train[i]));
@@ -105,7 +107,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   }, error => console.warn('[ground] props', error.message));
 
   return {
-    ready, update,
+    ready, update, actors,
     setCab(next) { cab = next; stable = false; },
     dispose() {
       disposed = true;
