@@ -2,7 +2,8 @@
 // its own normal. The corner piers follow the surveyed skewed footprint.
 import { glow, panel, prism, wall } from './landmark-architecture.js';
 
-const plan=[[-18.5,17.7],[15.4,17.9],[17,-19.5],[-15.4,-17.9]];
+// Leave the top of the adjoining 19 m roof clear of the projecting rear piers.
+const plan=[[-18.5,17.7],[15.4,17.9],[17,-19.06],[-15.4,-17.46]];
 const ivory=0xe0dccc, ash=0xc7c5ba, grey=0x96999b, brown=0x827867;
 const dark=0x303942, glass=0x4c5963;
 

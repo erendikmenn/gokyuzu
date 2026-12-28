@@ -55,6 +55,9 @@ for(const detail of [false,true]) {
   close(h.max.y,142);
   close(h.roof(0,-1),142);
   close(h.site.bearing,39);
+  for(const [x,z] of [[13.91,-19.47],[-14,-17.86]])
+    assert.equal(h.roof(x,z),undefined,'19 m neighbour behind the hotel');
+  close(h.hit([0,10,-32],[0,0,1]).z,-18.22,.04,'shared wall clearance');
   assert.ok(h.count(p=>Math.abs(p.y-37.34)<.001)>20,'lower transition');
   const north=x=>h.hit([x,65,30],[0,0,-1]).z;
   assert.ok(Math.abs(north(0)-north(1.87))>.19,'folded curtain');

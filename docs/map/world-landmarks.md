@@ -172,6 +172,8 @@ Paketin yaya yolları basamaklarda Z = 31–65 m, kuleli kanatlar X = ±48 m, g�
 
 ### Eski İzmir Hilton
 
+Kuzeydeki [19 m komşu çatı](https://www.openstreetmap.org/#map=20/38.426282/27.1376941) ile arka duvarın iki köşesi çakışıyor. Söve ve pencere payı için arka duvarı yerel +Z yönünde 44 cm geri aldım.
+
 [OSM 9427-6295](https://www.openstreetmap.org/#map=19/38.4258386/27.1372515) içinde 39° eksende 35,5 × 37,4 m sınırlara sahip yamuk plan, 1.207 m² ve 142 m. [The Skyscraper Center](https://www.skyscrapercenter.com/building/wd/4260) yükseklikle örtüşüyor. [Belediye meclisinde işletme bilgisi](https://www.izmir.bel.tr/YuklenenDosyalar/MeclisToplantiTutanak/17042025154228.pdf#page=16) ile [kat sayısı](https://izmir.bel.tr/YuklenenDosyalar/MeclisToplantiTutanak/15082025135652.pdf#page=21) 33 katlı eski oteli tanımlıyor. [Cephe fotoğrafına](https://commons.wikimedia.org/wiki/File:Hilton_%C4%B0zmir%2C_December_2018_%282%29.jpg) göre dişli pencere kuşağında 20 sıra, altta kademeli açıklıklar, üstte geri çekilmiş iki kat ve çatı kutusu işlendi. Kuşak derinliği ve ara kotlar yaklaşık.
 
 ### Folkart Towers
