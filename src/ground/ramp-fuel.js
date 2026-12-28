@@ -66,6 +66,17 @@ function hoseLift(root) {
 // pays out. Transport a radial vector along the bend to avoid twisting the
 // weave (or flipping the last ring when the tangent becomes vertical).
 const steps=48, sides=12, radius=.067;
+// The outlet shoulder settles first, then a length of rubber lies
+// flat before turning up to the mast. All rings use the same profile
+// throughout payout and rewind, including the two painted stripes.
+const profile=Array.from({length:steps+1},(_,i)=>{
+  const t=2*i/steps, climb=Math.max(0,(t-1.25)/.75);
+  return {
+    t, bow:.36*Math.sin(Math.PI*t*.5)**2*Math.sin(Math.PI*t),
+    settle:ease(t/.71), rise:climb*climb*(.48+.52*climb),
+    align:t>1.25?0:ease((i-10)/7),
+  };
+});
 
 // Tangent of the underside at each refuel panel (rise per metre right
 // and aft). The A350 socket already projects below its wing skin.
@@ -97,15 +108,20 @@ function socket(parts,port,h,aircraft,open){
 // Sample the projected tangent, not a single line between truck and
 // wing. A suspended span has a wider, much fainter penumbra than rubber
 // resting on the slab. Adjacent footprints overlap at the Bezier join.
-function hoseContact(path,floor,shadow){
+function hoseContact(path,floor,shadow,side){
+  const grade={right:0,aft:0};
   for(let i=6;i<=42;i+=2){
     const p=path[i],y=floor(p),gap=Math.max(0,p.y-y-radius);
     if(gap>=.85)continue;
     const a=path[i-1],b=path[i+1],dx=b.x-a.x,dz=b.z-a.z;
-    const width=.127+gap*.42, length=Math.hypot(dx,dz);
-    const density=.55*ease((.85-gap)/.55)/(1+5.2*gap);
+    const width=.119+gap*.45, length=Math.hypot(dx,dz);
+    if(length<.0001)continue;
+    side.set(p.x-.2*dz/length,0,p.z+.2*dx/length);
+    grade.right=(floor(side)-y)/.2;
+    grade.aft=(floor(a)-floor(b))/length;
+    const density=.69*ease((.85-gap)/.55)/(1+6*gap);
     shadow({x:p.x,y,z:p.z},Math.atan2(dx,-dz)/rad,
-      width,length*1.38+width*.59,density*Math.min(1,length/.14));
+      width,length*1.38+width*.59,density*Math.min(1,length/.14),grade);
   }
 }
 
@@ -143,6 +159,22 @@ export function fuelLine(root,aircraft,lamps,slab) {
   const bed=new T.Plane(),up=new T.Vector3(0,1,0),tilt=new T.Quaternion();
   const slope=q=>-(bed.normal.x*q.x+bed.normal.z*q.z)/bed.normal.y;
   const floor=q=>slope(q)-bed.constant/bed.normal.y;
+  // A long delivery line can cross a seam in the terrain tiles. Only
+  // probe when the truck datum disagrees with the trolley plane. Sample
+  // fixed stations so payout and retrieval reuse the same cached heights.
+  const residual=new Float64Array(7),sample=new T.Vector3();
+  function hoseBed(outlet,port,base){
+    const dx=port.x-outlet.x,dz=port.z-outlet.z,scale=6/Math.max(.01,dx*dx+dz*dz);
+    for(let i=0;i<=6;i++){
+      sample.lerpVectors(outlet,port,i/6);
+      residual[i]=slab(17+i,sample,base)-floor(sample);
+    }
+    return q=>{
+      const u=T.MathUtils.clamp(((q.x-outlet.x)*dx+(q.z-outlet.z)*dz)*scale,0,6);
+      const i=Math.min(5,Math.floor(u));
+      return floor(q)+T.MathUtils.lerp(residual[i],residual[i+1],u-i);
+    };
+  }
   function draw(p,nose,fuel,k,wide,parts,tubes,shadow) {
     const reach=Math.max(0,(k-.76)/.24), extend=ease(reach/.82);
     // Finish rolling, seat the head, then throw the lock. Reverse that
@@ -249,6 +281,7 @@ export function fuelLine(root,aircraft,lamps,slab) {
       shadow(foot(0),heading,.214,.214,.82*brace);
     }
     const span=Math.hypot(neck.x-outlet.x,neck.z-outlet.z);
+    const surface=aircraft!=='a320neo' && Math.abs(floor(p)-p.y)>.002 ? hoseBed(outlet,port,p.y) : floor;
     const low=mix(outlet,neck,.46);
     const aft=new T.Vector3(-Math.sin(p.h*rad),0,Math.cos(p.h*rad));
     low.addScaledVector(aft,.36*extend);
@@ -282,13 +315,33 @@ export function fuelLine(root,aircraft,lamps,slab) {
       pull(last.v1,.46+.38*2/3);
       pull(last.v2,.74);
     }
+    // The heavy hose settles progressively onto the apron. Keep a
+    // rounded shoulder at the manifold, a broad sideways bight on the
+    // ground, and a vertical take-off to the mast. The short A320 span
+    // stays clear. Both tangents meet the floor without a hard kink.
+    const weight=aircraft==='a320neo'?0:ease((span-2.42)/3.6);
+    const sideways=across.set(horizontal.z,0,-horizontal.x).normalize();
     for(let i=0;i<=steps;i++){
-      const t=i*2/steps;
-      (t<=1?first:last).getPoint(t<=1?t:t-1,path[i]);
+      const {t,bow,settle,rise}=profile[i];
+      const v=(t<=1?first:last).getPoint(t<=1?t:t-1,path[i]);
+      if(weight){
+        v.addScaledVector(sideways,weight*bow);
+        const bedY=surface(v)+(radius+.004)/bed.normal.y;
+        const y=t<1 ? T.MathUtils.lerp(outlet.y,bedY,settle) : T.MathUtils.lerp(bedY,neck.y,rise);
+        v.y=T.MathUtils.lerp(v.y,y,weight);
+      }
     }
     across.set(Math.cos(p.h*rad),0,Math.sin(p.h*rad));
     for(let i=0;i<=steps;i++){
       axis.subVectors(path[Math.min(steps,i+1)],path[Math.max(0,i-1)]).normalize();
+      // Set the bottom rib of the twelve-sided jacket on the slab.
+      // Ease the small rotation in before contact, then transport it
+      // through the upward bend without twisting the painted stripes.
+      if(weight && profile[i].align){
+        straight.crossVectors(bed.normal,axis).normalize();
+        if(straight.dot(across)<0)straight.negate();
+        across.lerp(straight,weight*profile[i].align);
+      }
       binormal.crossVectors(axis,across).normalize();
       across.crossVectors(binormal,axis);
       const v=path[i];
@@ -307,7 +360,7 @@ export function fuelLine(root,aircraft,lamps,slab) {
         const a=path[i], b=path[i+1];
         tubes.beam(i===2||i===45?steel:0xf4ad1c,a,mix(a,b,.65),.148,.148);
       }
-      hoseContact(path,floor,shadow);
+      hoseContact(path,surface,shadow,straight);
     }
     band(black,-.04,.122,.174);
     band(steel,.042,.086,.196);
