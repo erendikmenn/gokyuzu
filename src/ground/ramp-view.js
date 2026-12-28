@@ -10,7 +10,7 @@ export function serviceShot(t,id,actors) {
   const wide=id==='a350';
   switch(t.phase){
     case 'unloading': case 'empty': case 'load': case 'loading': case 'loaded':
-      return shot(point(hold[0]-9.8,wide?11:10,4.6),point(hold[0],wide?5.5:4.6,hold[2]*.63));
+      return shot(point(hold[0]-11.5,wide?12:10.7,5.05),point(hold[0],wide?5.5:4.6,hold[2]*.63));
     case 'refuel': {
       const vehicle=actors?.tanker;
       const d=fuel[0]+(wide?6.7:4.9);
