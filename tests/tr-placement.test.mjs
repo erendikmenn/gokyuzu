@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Colliders, fieldColliders } from '../src/world-sf/colliders.js';
-import { initialPin, pinDistance, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from '../src/world-sf/terrain-address.js';
+import { initialPin, pinDistance, pinCovers, fieldBoxes, fieldSurfaces, fieldNeedsFiner, fieldSink } from '../src/world-sf/terrain-address.js';
 
 const focus = { x: -151872, z: 306779 };
 const home = [{ x0: -154302, z0: 302128, x1: -150372, z1: 308315 }];
@@ -36,6 +36,12 @@ const runways = JSON.parse(readFileSync(new URL('../data/tr/runways.json', impor
 assert.equal(boxes.length, runways.airports.length);
 runways.airports.forEach((a, k) => { for (const e of a.runways.flatMap(r => r.ends)) assert.ok(Math.min(e.x - boxes[k].x0, boxes[k].x1 - e.x, e.z - boxes[k].z0, boxes[k].z1 - e.z) > 999.9, a.icao); });
 assert.deepEqual(fieldBoxes(null, 1), []);
+const bases=(await import('../src/maps/tr.js')).MAP.airportBases;
+assert.deepEqual(fieldSurfaces(runways,0),{fields:[],paved:boxes});
+assert.deepEqual(fieldSurfaces(runways,4),{fields:boxes,paved:boxes});
+const world=fieldSurfaces(runways,4,bases);
+assert.deepEqual(world.paved,boxes);
+assert.deepEqual(world.fields,boxes.filter((_,i)=>!['LTFM','LTBA','LTFJ'].includes(runways.airports[i].icao)));
 
 // a parked aircraft keeps its own box on every visit, also when another one's model failed to load the first time
 const owner = new Colliders(), plane = [900000.25, 1000.5, .3, 18, 2, 0, 12, 'uçak'], light = [900040, 1000, 0, 4, .6, 0, 3, 'uçak'];

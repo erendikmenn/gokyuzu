@@ -19,7 +19,7 @@ import { switchedOff } from '../core/switches.js';
 import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldSurfaces, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
@@ -840,9 +840,8 @@ export async function createTerrain(ctx) {
   }
 
   // (the fields of San Francisco and İstanbul stand on ground flat enough for the coarse tiles; those of the big map do not)
-  const fields = levelOffset ? fieldBoxes(ctx.runways, 1000) : [];
+  const {fields,paved} = fieldSurfaces(ctx.runways, levelOffset, ctx.regionView && ctx.map?.airportBases);
   const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
-  const paved = levelOffset ? fields : fieldBoxes(ctx.runways, 1000);   // (the half grid respects the pavement on every map)
   const onPavement = (n) => n.paved ??= n.size < 5000 && paved.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
 
   function traverse(n, omni) {
