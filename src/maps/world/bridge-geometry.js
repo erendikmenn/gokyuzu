@@ -4,6 +4,7 @@
 import { bridgePaths } from './bridge-paths.js';
 import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION, STONE } from './bridge-format.js';
 import { suspension } from './bridge-suspension.js';
+import { seinePier } from './bridge-seine.js';
 
 const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
 const asphalt=0x444342, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
@@ -321,8 +322,8 @@ function deck(r,g,detail) {
         for(const u of [-portal,portal])box(0,p,u-.68,u+.68,FOOT,-depth,.8,concrete,0x706e66);
         box(0,p,-portal-.78,portal+.78,-depth-.7,-depth+.12,.95,concrete,0x918f86);
       } else if(stone) {
-        box(0,p,-w-1.8,w+1.8,FOOT,-.35,1.78,0xc0b39e,0x897967);
-        if(detail)box(1,p,-w-2,w+2,-1.3,-.7,1.94,0xd1c7b3,0x9d8d7c);
+        if(detail)seinePier(r,p,g,detail);
+        else box(0,p,-w-1.8,w+1.8,FOOT,-.35,1.78,0xc0b39e,0x897967);
       } else {
         const offset=r.offsets?.get(p.s)||0;
         const foot=offset?1.1:Math.max(.65,w*.37);

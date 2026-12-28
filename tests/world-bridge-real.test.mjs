@@ -10,7 +10,7 @@ import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { gameBridges } from '../src/maps/world/game-bridges.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
-import { bridgeLimits, SPAN, STATION } from '../src/maps/world/bridge-format.js';
+import { bridgeLimits, FOOT, SPAN, STATION } from '../src/maps/world/bridge-format.js';
 
 if(!available) {
   console.log('SKIP World bridge archive unavailable');
@@ -94,6 +94,22 @@ try {
   const paris=await read(8299,5636);
   const {g}=paris;
   assert.ok(g.spans.length>=6*SPAN);
+  for(const name of ['Pont Marie','Pont de la Tournelle','Pont Louis-Philippe']) {
+    const r=seine.find(q=>q.seine?.name===name);
+    const [a,b]=r.points,u=(b.x-a.x)/r.length,v=(b.z-a.z)/r.length;
+    for(const s of r.seine.piers)for(const sign of [-1,1]) {
+      let tip,outer=0;
+      for(const q of r.outline.ring) {
+        const x=q.x-a.x,z=q.z-a.z,d=sign*(z*u-x*v);
+        if(Math.abs(x*u+z*v-s)>5.6 || d<=outer)continue;
+        outer=d;tip=q;
+      }
+      assert.ok(tip&&outer>r.width/2+1);
+      assert.ok(g.position.some((x,i)=>i%3===0 && g.position[i+1]===FOOT &&
+        Math.hypot(x-tip.x,g.position[i+2]-tip.z)<.002),name+' cutwater tip follows its actual surveyed corner');
+    }
+  }
+  console.log('PASS measured opposing cutwater tips on three Seine structures');
   const {at,height,layer}=scene(paris,2.35277,48.85276);
   let matched=0;
   for(let i=0;i<g.spans.length;i+=SPAN) {

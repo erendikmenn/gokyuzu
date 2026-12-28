@@ -1,6 +1,8 @@
 // Paris: distinguish the modern single girder from neighbouring masonry
 // spans. Cross-check the road name and the actual bridge footprint before
 // using its opposing cutwaters. No extra map pages or landmark models.
+import { FOOT } from './bridge-format.js';
+
 const girder='Pont Saint-Louis';
 const names=new Set([girder,'Pont Louis-Philippe','Pont Marie','Pont Neuf',
   'Pont Notre-Dame','Pont de la Tournelle']);
@@ -49,6 +51,53 @@ function cutwaters(r,a,u,v) {
     if(Math.abs(s-t)<5 && !piers.some(p=>Math.abs(p-center)<8))piers.push(center);
   }
   return piers.sort((a,b)=>a-b);
+}
+
+// Preserve the two independently surveyed ends of each pier. Project
+// the nearby outline into this section's frame and connect the convex
+// sides under the road. This keeps the pointed and rounded tips distinct.
+export function seinePier(r,p,g,detail) {
+  const points=[];
+  for(const q of r.outline.ring) {
+    const x=q.x-p.x,z=q.z-p.z,s=x*p.nz-z*p.nx,u=x*p.nx+z*p.nz;
+    if(Math.abs(s)<=5.6 && Math.abs(u)>=p.half-.25 && Math.abs(u)<p.half+7)points.push({s,u});
+  }
+  for(const u of [-p.half,p.half])for(const s of [-1.65,1.65])points.push({s,u});
+  points.sort((a,b)=>a.s-b.s||a.u-b.u);
+  function side(line) {
+    const path=[];
+    for(const c of line) {
+      while(path.length>1) {
+        const a=path.at(-2),b=path.at(-1);
+        if((b.s-a.s)*(c.u-a.u)>(b.u-a.u)*(c.s-a.s))break;
+        path.pop();
+      }
+      path.push(c);
+    }
+    path.pop();
+    return path;
+  }
+  const rim=side(points).concat(side(points.reverse()));
+  const {vertex,quad,triangle}=g;
+  let first,prev;
+  for(const {u,s} of rim) {
+    const j=vertex(p,u,FOOT,0x897967,s);
+    vertex(p,u,-.24,0xc0b39e,s);
+    if(detail===2) {
+      vertex(p,u*1.008,-.96,0x998769,s*1.025);
+      vertex(p,u*1.008,-.33,0xd1c7b3,s*1.025);
+    }
+    if(first!=null) {
+      wall(prev,j);
+      if(prev!==first)triangle(1,first+1,prev+1,j+1);
+    } else first=j;
+    prev=j;
+  }
+  wall(prev,first);
+  function wall(a,b) {
+    quad(0,a,b,b+1,a+1);
+    if(detail===2)quad(2,a+2,b+2,b+3,a+3);
+  }
 }
 
 export function seine(routes,job,span,layers) {
