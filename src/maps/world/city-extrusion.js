@@ -1,6 +1,7 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
 import { styleFor, repeats, storeys } from './city-styles.js';
+import { roofPlan } from './city-roof.js';
 import { vertexBudget } from './city-profile.js';
 
 function flatten(rings,scale,half) {
@@ -50,6 +51,8 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
   const uv=new Uint16Array(2*capacity),layer=new Uint8Array(2*capacity),tint=new Uint8Array(4*capacity);
   const Index=capacity>65535?Uint32Array:Uint16Array;
   const faces=new Index(3*capacity),anchors=new Float32Array(3*buildings.length),ends=new Uint32Array(buildings.length);
+  const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
+  const roofs=[];
   let n=0,f=0,count=0,seed=0;
 
   function vertex(x,y,z,nx,ny,nz,u,v,cell,col) {
@@ -147,6 +150,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
       }
       begin=end;
     }
+    if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit);
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
     if(ranks)ranks[count]=b.rank;
     ends[count++]=f;
@@ -155,5 +159,5 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
   const trim=(array,len)=>array.length===len?array:array.slice(0,len);
   return {pos:trim(pos,n*3),normal:trim(normal,n*3),uv:trim(uv,n*2),layer:trim(layer,n*2),
     tint:trim(tint,n*4),faces:n<=65535&&Index===Uint32Array?new Uint16Array(faces.subarray(0,f)):trim(faces,f),
-    anchors:trim(anchors,3*count),ends:trim(ends,count)};
+    anchors:trim(anchors,3*count),ends:trim(ends,count),...(roofs.length?{roofs:new Float32Array(roofs)}:{})};
 }

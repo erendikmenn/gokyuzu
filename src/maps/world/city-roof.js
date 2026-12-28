@@ -1,0 +1,51 @@
+// Surveyed outlines only. As in city_prep and city_towers_osm, infer small
+// mechanical rooms and rooftop units on flat buildings. Adaptive positions
+// must clear every perimeter and never cross a courtyard or a party wall.
+function clearance(x,z,p) {
+  let hit=false,d2=Infinity;
+  for(let i=0,j=p.length-2;i<p.length;j=i,i+=2) {
+    const ax=p[j],az=p[j+1],bx=p[i],bz=p[i+1];
+    if((az>z)!==(bz>z)&&x<ax+(bx-ax)*(z-az)/(bz-az))hit=!hit;
+    const ux=bx-ax,uz=bz-az,vx=x-ax,vz=z-az;
+    const t=Math.max(0,Math.min(1,(ux*vx+uz*vz)/Math.max(.001,ux*ux+uz*uz)));
+    const dx=vx-ux*t,dz=vz-uz*t;
+    d2=Math.min(d2,dx*dx+dz*dz);
+  }
+  return hit?Math.sqrt(d2):0;
+}
+export function roofPlan(out,flat,b,style,index,limit) {
+  if(out.length>=limit*8||b.base||b.height<10||b.area<250||b.area>32000||
+    flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||
+    style.roof.name==='roof_shingle'||b.tags?.['roof:shape']&&b.tags['roof:shape']!=='flat')return;
+  let edge=0,dx=1,dz=0;
+  for(let i=0,j=flat.length-2;i<flat.length;j=i,i+=2) {
+    const u=flat[i]-flat[j],v=flat[i+1]-flat[j+1],d=u*u+v*v;
+    if(d>edge){edge=d;dx=u;dz=v;}
+  }
+  const length=Math.sqrt(edge),yaw=Math.atan2(dz,dx),ux=dx/length,uz=dz/length;
+  const {key,height,cx,cz}=b;
+  // Every point of the rectangle must fit inside the inscribed circle.
+  // Leave at least a metre of uninterrupted perimeter around equipment.
+  let room=clearance(cx,cz,flat)-1.15;
+  const tower=height>=30;
+  const size=Math.min(tower?10:3.2,Math.sqrt(b.area)*(tower?.22:.12));
+  let x=cx,z=cz;
+  if(room<size) {
+    const shift=Math.min(length*.19,7.5);
+    for(const delta of [shift,-shift]) {
+      const a=cx+ux*delta,c=cz+uz*delta;
+      const r=clearance(a,c,flat)-1.15;
+      if(r>room){x=a;z=c;room=r;}
+    }
+  }
+  if(room<1.45)return;
+  const radius=Math.min(room,size*(.8+(key&31)*.01));
+  const width=radius*1.58,depth=radius*(.78+((key>>>8)&31)*.013);
+  const rise=tower?Math.min(4.5,1.8+width*.22):1.1+((key>>>17)&255)/250;
+  out.push(index,x,z,height,yaw,width,depth,rise);
+  // An independent condenser alongside a mechanical room on wide roofs.
+  if(room>radius+4.8&&out.length<limit*8) {
+    const delta=(key&1?-1:1)*(radius+2.4);
+    out.push(index,x-uz*delta,z+ux*delta,height,yaw,3.4,2.3,1.55);
+  }
+}

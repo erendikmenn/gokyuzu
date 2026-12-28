@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { cityPrefix,radialCoverage } from './city-density.js';
+import { gameRoofs } from './game-roof.js';
 import { gameCanopy } from './game-canopy.js';
 import { gameSkyline } from './game-skyline.js';
 import { skylineStart } from './skyline.js';
@@ -72,10 +73,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,excluded,stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
+  const roofs=gameRoofs(device);
   let closed=false,clock=0;
   function remove(slot) {
     const entry=tiles.get(slot);
     if(!entry)return;
+    roofs.remove(entry);
     entry.mesh.removeFromParent();
     entry.mesh.geometry.dispose();
     tiles.delete(slot);
@@ -107,6 +110,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       start=end;
     }
     if(changed) {
+      entry.groundVersion++;
       // Three clears these on upload. Coalesce in case a cell spends
       // several updates outside the camera frustum before its first draw.
       const old=attr.updateRanges[0];
@@ -144,7 +148,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     mesh.receiveShadow=true;
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
-    const entry={mesh,source:city,key:t.key,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
+    const entry={mesh,source:city,key:t.key,groundVersion:0,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
@@ -197,7 +201,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       }
       if(e.refresh>=e.target) {e.refresh=0;e.next=clock+(e.near ? .48 : 1.65);}
     }
-    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0;
+    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
       if(!e.distant)covered.set(e.key,n);
@@ -209,6 +213,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
       const skip=e.distant?0:radialCoverage(e,n,agl,scale);
       const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
+      units+=roofs.update(e,n,mask,agl,scale,clock);
       culled+=skip;
       let shown=n-first-skip;
       for(const j of e.hidden)if(j>=first&&j<n&&!mask?.[j])shown--;
@@ -216,7 +221,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       else {buildings+=shown;drawn++;triangles+=count/3;}
       if(e.near)near++;
     }
-    stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
+    stats.roofUnits=units;stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
     stats.buildings=buildings;stats.buildingTiles=drawn;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
     let bytes=0,planBytes=0;
@@ -234,7 +239,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function dispose() {
     closed=true;
     for(const slot of tiles.keys())remove(slot);
-    skyline.dispose();materials.dispose();canopy.dispose();
+    roofs.dispose();skyline.dispose();materials.dispose();canopy.dispose();
   }
   return {install,update,reproject,dispose};
 }
