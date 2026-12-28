@@ -3,6 +3,7 @@
 // All smoothing is exponential and frame-rate independent; nothing allocates per frame.
 import * as THREE from 'three';
 import { shared, loadRunways } from './shared.js';
+import { activeMap } from '../maps/index.js';
 import { clamp, damp, smoothstep, DEG, storageGet, storageSet } from './util.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT } from './camera-modes.js';
 
@@ -97,7 +98,7 @@ export function createCameraRig(camera, dom, world) {
 
   shared.camera = camera;
   shared.cameraMode = mode;
-  loadRunways();
+  let requestedRunways = false;
 
   // ---------- pointer input on the canvas ----------
   let dragging = false, pid = null, lx = 0, ly = 0, sx = 0, sy = 0;
@@ -277,7 +278,10 @@ export function createCameraRig(camera, dom, world) {
     return Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 1.9) * 0.4;
   }
   function airports() {
-    const rw = (world && world.runways) || (globalThis.__game && globalThis.__game.world && globalThis.__game.world.runways) || shared.runways;
+    // The camera is built before the menu has selected a map. The old
+    // eager fallback loaded the Bay even for Istanbul or a World flight.
+    const rw = world?.runways || globalThis.__game?.world?.runways || activeMap().runways || shared.runways;
+    if (!rw && !requestedRunways) { requestedRunways = true; loadRunways(); }
     if (rw && !shared.runways) shared.runways = rw;
     return rw && Array.isArray(rw.airports) ? rw.airports : [];
   }

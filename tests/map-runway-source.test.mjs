@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadMap, useMap, mapHooks } from '../src/maps/index.js';
 import { loadRunways } from '../src/ui/shared.js';
+import { PerspectiveCamera } from 'three';
+import { createCameraRig } from '../src/ui/camera.js';
+
+// The application constructs this before the map is selected.
+const previous = globalThis.fetch;
+let stray = 0;
+globalThis.fetch = async () => { stray++; return Response.json({ airports: [] }); };
+try {
+  createCameraRig(new PerspectiveCamera(), null, {});
+  assert.equal(stray, 0);
+} finally { globalThis.fetch = previous; }
 
 Object.assign(mapHooks, { AIRPORTS:{}, AIRPORT_ORDER:[], BRIDGES:[], TIPS:[], TOUCH_TIPS:[], TOWERS:{}, setNavData(){} });
 const reads = [];
