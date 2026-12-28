@@ -1,4 +1,4 @@
-// node tools/geo/world/verify-network.mjs [--all]
+// node tools/geo/world/verify-network.mjs [--catalog-only | --all]
 // Offline WORLD A350 audit. --all also flies each eligible field in each role,
 // all 12–48 km pairs and the most distant pair. No browser or network needed.
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import spec from '../../../src/aircraft/a350/spec.js';
 import { createWorldAirports, distanceM, runwaySuitability } from '../../../src/maps/world-airports/index.js';
 import { validPoint } from '../../../src/maps/world-airports/geo.js';
 import { configureWidths, precise, searchAirports } from '../../../src/maps/world/catalog.js';
-import { createContinuous } from '../../../src/maps/world/continuous.js';
 import { greatCircle } from '../../../src/maps/world/geo.js';
 import { chooseStrip } from '../../../src/maps/world/runway.js';
 import { regionalWidths } from '../../../src/maps/world/widths.js';
@@ -21,12 +20,14 @@ configureWidths(adjust);
 
 const ids = new Set(), eligible = new Map(), origins = [];
 const geometry = { precise: 0, estimated: 0, unknown: 0 };
+const rawGeometry = { ...geometry };
 const widths = { matched: 0, changed: 0, gained: [], lost: [] };
+const aip = { fields: 0, gained: [], lost: [] };
 const byCountry = {}, byType = {}, rejected = {};
 const rawCountries = new Set();
 let shortestM = Infinity, narrowestM = Infinity, highestM = -Infinity;
 const count = (obj, key) => { obj[key] = (obj[key] ?? 0) + 1; };
-let located = 0, validated = 0, validatedFields = 0, suitableRunways = 0, rawEligible = 0;
+let rawLocated = 0, located = 0, validated = 0, validatedFields = 0, suitableRunways = 0, rawEligible = 0;
 for (const [key, size] of Object.entries(index.tiles)) {
   assert.match(key, /^\d+$/);
   const tile = read(index.revision + '/tiles/' + key + '.json');
@@ -34,14 +35,23 @@ for (const [key, size] of Object.entries(index.tiles)) {
   for (const raw of tile) {
     assert.ok(validPoint(raw) && raw.id && !ids.has(raw.id), raw.id);
     ids.add(raw.id);
-    const field = adjust(raw);
+    // The manifest accounts for the raw CSVs. Compare width-only and
+    // reviewed AD 2 coverage separately, with the actual indexed owner.
+    if (raw.runways.length) rawLocated++;
+    rawGeometry.unknown += raw.unlocated?.length ?? 0;
+    for (const r of raw.runways) count(rawGeometry, r.geometry);
+    const baseline = adjust(raw);
+    const field = raw.country === 'TR' ? adjust(await db.get(raw.id)) : baseline;
+    if (field.provenance?.catalog) aip.fields++;
+    for (const [i, r] of baseline.runways.entries()) {
+      if (r.widthSource) widths.matched++;
+      if (r.widthM !== raw.runways[i].widthM) widths.changed++;
+    }
     if (field.runways.length) located++;
     geometry.unknown += field.unlocated?.length ?? 0;
     const before = validated;
-    for (const [i, r] of field.runways.entries()) {
+    for (const r of field.runways) {
       count(geometry, r.geometry);
-      if (r.widthSource) widths.matched++;
-      if (r.widthM !== raw.runways[i].widthM) widths.changed++;
       if (precise(field, r)) validated++;
       if (chooseStrip({ ...field, runways: [r] }, spec).strip) suitableRunways++;
     }
@@ -54,8 +64,11 @@ for (const [key, size] of Object.entries(index.tiles)) {
       rawEligible++;
       rawCountries.add(field.country);
     }
-    if (strip && !original) widths.gained.push(field.id);
-    if (!strip && original) widths.lost.push(field.id);
+    const widthOnly = baseline === raw ? original : chooseStrip(baseline, spec).strip;
+    if (widthOnly && !original) widths.gained.push(field.id);
+    if (!widthOnly && original) widths.lost.push(field.id);
+    if (strip && !widthOnly) aip.gained.push(field.id);
+    if (!strip && widthOnly) aip.lost.push(field.id);
     if (!strip) {
       count(rejected, reason);
       continue;
@@ -74,7 +87,9 @@ for (const [key, size] of Object.entries(index.tiles)) {
     // missing width correction must not silently inflate reachable coverage.
     const result = (await searchAirports(field.id, db)).find(f => f.id === field.id);
     const picked = chooseStrip(result, spec).strip;
-    assert.deepEqual(picked?.origin, strip.origin, field.id);
+    assert.deepEqual(picked?.origin, { lat: strip.origin.lat, lon: strip.origin.lon }, field.id);
+    assert.deepEqual(picked.ends, strip.ends, field.id);
+    assert.equal(picked.elevation, strip.elevation, field.id);
     assert.equal(picked.width, strip.width, field.id);
     assert.equal(picked.length, strip.length, field.id);
     eligible.set(field.id, result);
@@ -82,9 +97,17 @@ for (const [key, size] of Object.entries(index.tiles)) {
   }
 }
 assert.equal(ids.size, index.stats.airports.kept);
-assert.equal(located, index.stats.runways.airportsWithGeometry);
-for (const [kind, total] of Object.entries(geometry)) assert.equal(total, index.stats.runways[kind] ?? 0, kind);
+assert.equal(rawLocated, index.stats.runways.airportsWithGeometry);
+for (const [kind, total] of Object.entries(rawGeometry)) assert.equal(total, index.stats.runways[kind] ?? 0, kind);
 
+// Pure catalogue audit. No simulation, route sweep or report file.
+if (process.argv.includes('--catalog-only')) {
+  console.log('PASS', ids.size, 'fields,', eligible.size, 'A350 selections');
+  console.log({ located, geometry, validated, validatedFields, suitableRunways, rawEligible, widths, aip });
+  process.exit(0);
+}
+
+const { createContinuous } = await import('../../../src/maps/world/continuous.js');
 // Use the selected thresholds, as in createContinuous. The later short-sector
 // decision uses the liftoff position, so these are distance bins only.
 const fields = [...eligible.values()], shortPairs = [];
@@ -209,7 +232,7 @@ const report = {
   revision: index.revision, source: index.provenance.source, aircraft: spec.name,
   catalog: { tiles: Object.keys(index.tiles).length, airports: ids.size, countries: Object.keys(index.countries).length,
     airportsWithGeometry: located, geometry, validatedPreciseRunways: validated, airportsWithValidatedRunways: validatedFields },
-  rawEligible: { airports: rawEligible, countries: rawCountries.size }, widths,
+  rawEligible: { airports: rawEligible, countries: rawCountries.size }, widths, aip,
   eligible: { airports: eligible.size, countries: Object.keys(byCountry).length, runways: suitableRunways,
     selected: { shortestM, narrowestM, highestM }, byType, byCountry, tooClosePairs,
     pairs12To48Km: shortPairs.length, longestPair: longest },
