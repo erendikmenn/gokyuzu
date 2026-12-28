@@ -158,7 +158,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     fleet.train.forEach((v, i) => v?.move(train[i]));
     gear.begin();
     if(contact)gear.aircraftContact(origin,layout,leadIn,fleet.tug && tractor.bar);
-    gear.marshal(here(stop), signal);
+    gear.marshal(relative(stop), signal, tug, !t || t.phase==='unhook');
     if (useStairs && fleet.stairs) {
       // If the terminal went away mid-service, drive in from the bay.
       stairTravel = stairTravel === previousDock ? dock : Math.min(dock, stairTravel + dt / 12);

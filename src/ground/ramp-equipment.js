@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { workLamps } from './ramp-lights.js';
+import { marshaller } from './ramp-crew.js';
 import { contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
@@ -104,6 +105,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
+  const crew=marshaller(root,ground,pavement,aircraft,shadow);
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -215,44 +217,6 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       tubes.beam(0x202229, hub(-.324), hub(.324), .64, .64);
       tubes.beam(bright, hub(-.341), hub(.341), .397,.397);
       tubes.beam(0x526071, hub(-.379), hub(.379), .25,.25);
-    }
-  }
-
-  function marshal(stop, signal) {
-    // Hold the marshaller to port of the tug's approach and the lead-in.
-    const at = (x, y, d = 0) => local(stop, 8.1 + d, x - 4.5, y);
-    const vest = 0xd8ed3a, navy = 0x273545, skin = 0xa67151;
-    shadow(at(0,0),stop.h,.66,.48);
-    const ready = signal === 'stop', rest = signal === 'rest';
-    box(navy,at(0,.915),.37,.24,.238,stop.h);
-    box(vest, at(0, 1.184), .42, .502, .26, stop.h);
-    box(navy,at(0,1.416),.226,.145,.213,stop.h);
-    box(dark,at(0,1.19,-.137),.024,.48,.014,stop.h);
-    for (const y of [1, 1.13]) box(white, at(0, y), .435, .055, .27, stop.h);
-    tubes.beam(skin,at(0,1.45),at(0,1.696),.224,.231);
-    box(dark,at(0,1.59,-.119),.214,.059,.024,stop.h);
-    box(yellow, at(0, 1.69, -.03), .29, .035, .35, stop.h);
-    tubes.beam(0xf8c947,at(0,1.7),at(0,1.781),.251,.263);
-    box(white,at(0,1.787),.061,.035,.196,stop.h);
-    for (const s of [-1, 1]) {
-      box(navy, at(.123 * s, 1.57), .065, .15, .12, stop.h);
-      box(yellow,at(.162*s,1.57),.031,.115,.1,stop.h);
-      box(white,at(.133*s,1.286),.053,.309,.273,stop.h);
-      const knee = at(.158*s,.507,-.033), heel = at(.19*s,.109);
-      beam(navy,at(.109*s,.89),knee,.173,.198);
-      beam(navy,knee,heel,.149,.169);
-      beam(bright,lerp(knee,heel,.55),lerp(knee,heel,.66),.158,.178);
-      box(0x202631, at(.19 * s, .08, -.04), .167, .136, .29, stop.h);
-      box(dark, at(.19*s,.028,-.042),.174,.055,.304,stop.h);
-      const elbow = at((rest ? .29 : .44) * s, rest ? 1.05 : 1.57);
-      const hand = at((rest ? .31 : ready ? .23 : .61) * s, rest ? .77 : 1.8, -.13);
-      beam(navy, at(.19 * s, 1.36), elbow, .14, .14);
-      beam(navy, elbow, hand, .12, .12);
-      beam(vest,lerp(elbow,hand,.55),lerp(elbow,hand,.73),.131,.131);
-      box(white, hand, .105, .12, .12, stop.h);
-      const tip = at((rest ? .38 : ready ? -.06 : .78)*s,rest ? .37 : 2.14,-.2+s*.041);
-      beam(dark,hand,lerp(hand,tip,.23),.058,.058);
-      beam(0xff521b,lerp(hand,tip,.23),tip,.054,.054);
     }
   }
 
@@ -647,9 +611,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
 
   return {
     lamps,
-    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); },
+    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); },
     finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.finish(); },
-    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); },
-    aircraftContact, marshal, stairs, bridge, train, tanker, drawbar,
+    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); crew.dispose(); },
+    aircraftContact, marshal:crew.draw, stairs, bridge, train, tanker, drawbar,
   };
 }
