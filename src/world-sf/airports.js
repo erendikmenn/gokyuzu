@@ -141,7 +141,7 @@ export async function createAirports(ctx) {
       if (apt.pools) apt.root.add(apt.pools);
     } catch (e) { console.warn('[airports] extras', e); }
     try {
-      const signs = buildSigns(meta, ctx);
+      const signs = buildSigns(meta, ctx, A);
       if (signs) { apt.root.add(signs); apt.fixtures.push(signs); signs.userData.lodDist = 3500; apt.signMat = signs.material; }
     } catch (e) { console.warn('[airports] signs', e); }
     // buildings / towers / jet bridges collide from here on (footprints from the json); a field that comes back finds
