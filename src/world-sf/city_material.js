@@ -164,7 +164,26 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
     const url = from + m.images[k], srgb = k === 'albedo';
     return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);
   }));
-  const textures = packed || await slices(base, meta, aniso), [tAlbedo, tMat, tNrm] = textures;
+  const textures = packed || await slices(base, meta, aniso);
+  const layers = cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce }, !!packed);
+  const { uniforms } = layers;
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
+  const swap = async (from) => {
+    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
+    if (!next) return;
+    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
+    const old = textures.splice(0, 3, ...next);
+    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
+    for (const t of old) t.dispose();
+  };
+  return { ...layers, meta, swap };
+}
+
+/** Build the same shader and per-city uniforms for any resolution of the atlas.
+ * Every caller owns its texture arrays. No network or global settings here. */
+export function cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce = false }, packed = false) {
+  const [tAlbedo, tMat, tNrm] = textures;
   const uniforms = {
     tCityAlbedo: { value: tAlbedo },
     tCityMat: { value: tMat },
@@ -341,17 +360,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   // (materialFarBatch: the far shading for the far-tile BatchedMesh, src/world-sf/city.js; its own instance, as one
   // material drawn by batched and plain meshes alike would switch programs every object)
   const material = make(false), materialFar = make(true), materialFarBatch = make(true);
-  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
-  const swap = async (from) => {
-    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
-    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
-    if (!next) return;
-    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
-    const old = textures.splice(0, 3, ...next);
-    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
-    for (const t of old) t.dispose();
-  };
-  return { material, materialFar, materialFarBatch, uniforms, meta, textures, swap };
+  return { material, materialFar, materialFarBatch, uniforms, textures };
 }
 
 let halves = null;   // whole number → the same as a half float

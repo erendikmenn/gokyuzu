@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {cityMaterialState,createCityMaterial} from '../src/world-sf/city_material.js';
+import {ShaderLib} from 'three';
+import {cityMaterialLayers,cityMaterialState,createCityMaterial} from '../src/world-sf/city_material.js';
 
 // Let four sets of material requests overlap their first await. A
 // regional map can start while the global city atlas is still decoding.
@@ -47,6 +48,23 @@ try{
     }
     assert.equal(keys.size,4,'night variants and day must not reuse the wrong program key');
   }
+  // Building a local mip level must produce the same shader without
+  // borrowing the active regional map's uniforms or loading its data.
+  const shader=mat=>{
+    const sh={...ShaderLib.standard,uniforms:{}};
+    mat.onBeforeCompile(sh);
+    return [sh.vertexShader,sh.fragmentShader,mat.defines,mat.customProgramCacheKey()];
+  };
+  const local=cityMaterialLayers(bundles[2].textures,
+    {nightWin:true,litSpread:true,winGain:1.02,streetBounce:true});
+  assert.notEqual(local.uniforms,bundles[2].uniforms);
+  local.uniforms.uCityNight.value=1;
+  assert.equal(bundles[2].uniforms.uCityNight.value,0);
+  for(const name of ['material','materialFar','materialFarBatch']) {
+    assert.deepEqual(shader(local[name]),shader(bundles[2][name]));
+    local[name].dispose();
+  }
+  assert.equal(queue.length,4,'the material factory needs no additional request');
   for(const b of bundles)for(const tex of b.textures)tex.dispose();
 }finally{
   Object.assign(cityMaterialState,original);
