@@ -14,7 +14,10 @@ function release(atlas) {
 // mutate cityMaterialState or share ownership of the native scene's textures.
 export function cityMaterials(ctx,night,stats) {
   const {renderer,quality,loader}=ctx;
-  const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night};
+  // The full atlas may finish decoding after the loading screen is gone.
+  // Pace those uploads, including on first departure from a native region.
+  const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
+    gentleUpload:()=>!!ctx.playable};
   let atlas,preview,pending,closed=false,packed=false;
   function lighting(next) {
     next.uniforms.uCityNight.value=night?1:0;
