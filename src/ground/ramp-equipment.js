@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fuelLine } from './ramp-fuel.js';
 import { baggage } from './ramp-bags.js';
 import { rad, station, ease } from './ramp-traffic.js';
 
@@ -71,9 +72,9 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground, aircraft, pavement = 0) {
-  const bags = baggage(root);
+  const bags = baggage(root), hose = fuelLine(root);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
-  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 62);
+  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   // One instanced, feathered contact shadow for equipment outside the
   // aircraft shadow frustum. The centre and perimeter share one material.
   const disc = new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
@@ -83,7 +84,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
   const shade = new THREE.InstancedMesh(disc,new THREE.MeshBasicMaterial({
     transparent:true,opacity:.68,depthWrite:false,vertexColors:true,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-  }),12);
+  }),24);
   shade.name='apron-contact'; shade.count=0;
   root.add(shade);
   const contact = new THREE.Object3D();
@@ -430,43 +431,13 @@ export function equipment(root, ground, aircraft, pavement = 0) {
   }
 
   function tanker(p, nose, fuel, k) {
-    const socket = local(p, -3.65, -1.18, 1.28);
-    box(steel, socket, .21, .56, .75, p.h);
     for (const s of [-1, 1]) {
       box(white, local(p, 4.71, .94 * s, .84), .24, .18, .055, p.h);
       box(0xc63824, local(p, -4.42, .95 * s, .87), .24, .19, .07, p.h);
       box(steel, local(p, -.62, .44 * s, 2.96), .045, .06, 5.4, p.h);
     }
     for (const d of [-2.4, -.62, 1.1]) box(steel, local(p, d, 0, 2.99), .69, .09, .69, p.h);
-    const reach = ease((k - .76) / .24);
-    if (!reach) return;
-    const socketFace = local(p,-3.65,-1.335,1.28);
-    const outlet = local(p,-3.65,-1.397,1.28);
-    const port = local(nose, ...fuel), end = lerp(outlet, port, reach);
-    const joint = (d,r,y) => local({...end,h:nose.h},d,r,y);
-    tubes.beam(steel,socket,socketFace,.304,.304);
-    tubes.beam(0x273039,socketFace,outlet,.246,.246);
-    // Pay out the flexible line before raising the coupling to the wing.
-    const path = new THREE.CubicBezierCurve3(outlet,
-      lerp(outlet, local(p, -4, -2.35, .42), reach),
-      lerp(outlet, raised(port, -2.8), reach), end);
-    let prev = outlet;
-    for (let i = 1; i <= 16; i++) {
-      const next = path.getPoint(i / 16);
-      tubes.beam(i === 1 || i === 16 ? yellow : dark, prev, next, .13, .13);
-      prev = next;
-    }
-    tubes.beam(steel, raised(end, -.18), raised(end, .09), .199, .199);
-    tubes.beam(yellow, end, raised(end, .082), .29, .29);
-    tubes.beam(dark, raised(end,.082),raised(end,.18),.331,.331);
-    tubes.beam(bright,raised(end,-.148),raised(end,-.11),.227,.227);
-    tubes.beam(0x39444d,raised(end,-.272),raised(end,-.178),.169,.169);
-    for(const s of [-1,1]){
-      const x=.218*s;
-      beam(steel,joint(.083*s,0,-.143),joint(x,0,-.196),.045,.046);
-      beam(0xe18c16,joint(x,0,-.199),joint(x,0,.012),.048,.061);
-      beam(steel,joint(x,0,.013),joint(.114*s,0,.013),.043,.048);
-    }
+    hose.draw(p,nose,fuel,k,aircraft==='a350',parts,tubes,shadow);
   }
 
   function drawbar(p, axis, {axle, towOffset = 0}, k) {
@@ -488,9 +459,9 @@ export function equipment(root, ground, aircraft, pavement = 0) {
   }
 
   return {
-    begin() { bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
+    begin() { hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
     finish() { bags.finish(); parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
-    dispose() { bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
+    dispose() { hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
     marshal, stairs, bridge, train, tanker, drawbar,
   };
 }

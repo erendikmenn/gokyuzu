@@ -334,7 +334,25 @@ function model(name,[width,r,w,stations],panes){
     box(amber,-1.301,1.566,3.72,.039,.049,.424);
     for(const x of [-.304,.304])tube(steel,x,2.124,4.39,.044,1.94,.044);
     for(let i=0;i<8;i++)tube(bright,0,1.323+.24*i,4.39,.043,.627,.043,0,0,half);
-    box(stripe,.729,1.935,4.296,.39,.39,.042,0,0,pi/4);
+    box(stripe,-.729,1.935,4.296,.39,.39,.042,0,0,pi/4);
+    // Rear delivery manifold, clear of the service ladder. The side
+    // metering cabinet stays plumbed to this fixed horizontal spigot.
+    rounded(seam,.806,1.487,4.376,.846,.819,.362,.063);
+    box(rubber,.806,1.498,4.562,.741,.704,.036);
+    box(steel,.806,1.72,4.59,.665,.207,.024);
+    for(const s of sides){
+      const x=.806+s*.217;
+      tube(rubber,x,1.721,4.613,.18,.042,.18,half);
+      tube(body,x,1.721,4.639,.142,.017,.142,half);
+      box(rubber,x,1.74,4.651,.012,.098,.009,0,0,s*.58);
+      tube(s<0?stripe:0x5cb26c,x,1.344,4.608,.09,.062,.09,half);
+      box(gold,x,1.202,4.6,.158,.043,.028);
+    }
+    for(const [color,z,d,l] of [[bright,4.604,.363,.07],[rubber,4.659,.261,.06],
+        [gold,4.692,.267,.042],[steel,4.723,.195,.052]])
+      tube(color,.806,1.38,z,d,l,d,half);
+    box(stripe,.806,1.87,4.562,.758,.057,.074);
+    box(body,.806,1.923,4.539,.873,.055,.143);
   }else if(cart){
     // A low, open baggage dolly. The belt delivers to x=-.74; keep the
     // middle clear on that side, including the sightline from above.
