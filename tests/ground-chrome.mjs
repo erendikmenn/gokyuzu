@@ -1,5 +1,7 @@
 // Short optional browser check. Run the local server with node tools/serve.mjs 5816 --loopback.
+// Add --departure to exercise all four ATC exchanges, right through takeoff clearance.
 import assert from 'node:assert/strict';
+import { acknowledgeDeparture } from './ground-atc-browser.mjs';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
@@ -50,7 +52,8 @@ try {
   const advance = async (phase) => {
     const seen = await page.evaluate((phase) => {
       const s = __game, { simHost: host, groundOps: ops, view, input } = s;
-      for (let i = 0; i < 350 && ops.active && !view.crashed; i++) {
+      const limit = { start: 1500, holdShort: 15000, ready: 2500 }[phase] || 350;
+      for (let i = 0; i < limit && ops.active && !view.crashed; i++) {
         if (ops.active.phase === phase && (phase !== 'taxi' || ops.active.guide.ready)) return true;
         const raw = ops.control(input.state, 0.1);
         host.step(0.1, raw);
@@ -98,24 +101,42 @@ try {
     await click('next');
     await advance('push');
     await rampCount('tug', 1);
+    await acknowledgeDeparture(page);
     await click('next');
+    assert.equal((await snapshot()).phase, 'towing', 'No new clearance for the same parked exit');
     await advance('start');
     await click('next');
-    await click('route');
-    const final = await snapshot();
-    console.log(final);
-    assert.ok(!final.phase && !final.crash && final.parked && final.fuel > start.fuel && final.route);
-    await rampCount('ground-ops', 0);
-    assert.ok(await clearOfSpeedTape());
-    assert.ok(!await gate('KOAK') && await gate('KSFO'));
-    await click('cancel');
-    await rampCount('ground-ops', 0);
-    await page.keyboard.press('r');
-    await page.keyboard.press('F8');
-    assert.ok((await snapshot()).phase === 'taxi');
-    await page.keyboard.press('r');
-    assert.ok(!(await snapshot()).phase);
-    await rampCount('ground-ops', 0);
+    await advance('route');
+    if (process.argv.includes('--departure')) {
+      await acknowledgeDeparture(page, 'autoTaxi');
+      await click('autoTaxi');
+      await advance('holdShort');
+      await acknowledgeDeparture(page, 'lineUp');
+      await click('lineUp');
+      await advance('ready');
+      await acknowledgeDeparture(page, 'depart');
+      assert.equal(await page.locator('.gk-apron [data-op="manual"]:visible').count(), 0);
+      await click('depart');
+      const final = await snapshot();
+      assert.ok(!final.phase && !final.crash && final.parked && final.speed < .15);
+      await rampCount('ground-ops', 0);
+    } else {
+      await click('route');
+      const final = await snapshot();
+      console.log(final);
+      assert.ok(!final.phase && !final.crash && final.parked && final.fuel > start.fuel && final.route);
+      await rampCount('ground-ops', 0);
+      assert.ok(await clearOfSpeedTape());
+      assert.ok(!await gate('KOAK') && await gate('KSFO'));
+      await click('cancel');
+      await rampCount('ground-ops', 0);
+      await page.keyboard.press('r');
+      await page.keyboard.press('F8');
+      assert.ok((await snapshot()).phase === 'taxi');
+      await page.keyboard.press('r');
+      assert.ok(!(await snapshot()).phase);
+      await rampCount('ground-ops', 0);
+    }
     assert.deepEqual(errors, []);
     console.log('PASS ground Chrome', ref);
   } catch (e) {

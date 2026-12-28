@@ -1,6 +1,7 @@
 // node tools/serve.mjs 5823 --loopback, then node tests/landing-gate-smoke.mjs [--wasm]
 // Real KSFO scenery, in-thread flight model and UI. No groundStart or synthetic gate request.
 import assert from 'node:assert/strict';
+import { acknowledgeDeparture } from './ground-atc-browser.mjs';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
@@ -65,8 +66,9 @@ try {
   page.on('request', watch);
   await go(fdm === 'js' ? '' : '&groundOps=0');
   const before = await land();
-  await action('Kapıya ilerle');
-  assert.match(await page.locator('.gkh-toast.show').innerText(), /^Taksiye devam et/);
+  await card.waitFor();
+  assert.equal(await card.getByRole('button', { name: /Kapıya ilerle/ }).count(), 0);
+  await action('Devam et');
   await page.keyboard.press('Enter');
   assert.ok(await page.evaluate(() => __game.ffc.panel.isOpen && !__game.landing.ending && !__game.paused));
   await page.keyboard.press('Enter');
@@ -116,7 +118,8 @@ try {
   assert.ok(await page.evaluate(() => !__game.longHaul.recorder.active && !localStorage.getItem('gokyuzu.long-haul')));
   // A keyboard selection behind the pause controls must survive until the pilot returns.
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Kapıya ilerle');
+  const gateAction = await page.evaluate(() => document.activeElement.textContent);
+  assert.match(gateAction, /^Kapıya ilerle · Kapı B7 · [0-9]+ m$/);
   await page.keyboard.press('p');
   await page.keyboard.press('Enter');
   assert.ok(await page.evaluate(() => __game.paused && __game.landing.ending && !__game.groundOps.active));
@@ -126,7 +129,7 @@ try {
   assert.ok(await page.locator('.gk-apron').isHidden());
   assert.ok(!await page.evaluate(() => !!__game.groundOps.active));
   if (fdm === 'wasm') await page.keyboard.press('Enter');
-  else await action('Kapıya ilerle');
+  else await action(gateAction);
   await apron.waitFor();
   assert.equal(await page.getByText(/^Taksiye devam et/).count(), 0);
   assert.match(await apron.innerText(), /KSFO · KAPI B7/);
@@ -143,7 +146,7 @@ try {
   const advance = (phase) => page.evaluate((phase) => {
     const { view: f, simHost, groundOps: ops, input, landing } = __game;
     const path = [[39, -201], [-386, 621], [-495, 554], [-570, 548], [-606, 623]];
-    for (let i = 0; i < (phase === 'taxi' ? 4000 : 350) && ops.active && !f.crashed; i++) {
+    for (let i = 0; i < (phase === 'taxi' ? 4000 : phase === 'start' ? 1500 : 350) && ops.active && !f.crashed; i++) {
       const t = ops.active;
       if (t.phase === phase && (phase !== 'taxi' || t.guide.ready)) return;
       let stick = input.state;
@@ -189,9 +192,11 @@ try {
   assert.ok(ready.fuel > parked.fuel && ready.zfw === parked.zfw);
   await next('Araçları gönder');
   await advance('push');
+  await acknowledgeDeparture(page);
   await next('Freni bırak ve geri it');
   await advance('start');
   await next('Motorları çalıştır');
+  await advance('route');
   await next('KOAK 12 rotasını kur');
   assert.ok(await page.evaluate(() => __game.navRoute.hasActive && __game.navRoute.approach?.name === 'KOAK 12' && __game.view.parkingBrake));
   await checkControls(resets);
