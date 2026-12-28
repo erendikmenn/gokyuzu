@@ -180,3 +180,12 @@ assert.equal(plaza.length,1);
 assert.ok(plaza[0].width<5,'a short side passage cannot establish the width of the whole station');
 assert.ok(Math.abs(plaza[0].points[0].z+20.88)<.1,'a turn stays on its actual surveyed axis');
 console.log('PASS a short passage does not inherit the enclosing plaza');
+
+const retraced=[[1600,2048],[2048,2048],[2048,1930],[2048,2048],[2500,2048]];
+for(const line of [retraced,retraced.slice().reverse()]) {
+  const r=bridgePaths(vectors([[footway,line]]),tile);
+  const metres=r.reduce((n,s)=>n+s.length,0);
+  assert.ok(Math.abs(metres-1018*40030228.88/16384/4096)<.05,'a dead end is one span, not two coincident directions');
+  assert.equal(r.filter(s=>s.points.some(p=>p.z< -60)).length,1);
+}
+console.log('PASS a retraced spur has one physical slab in either direction');

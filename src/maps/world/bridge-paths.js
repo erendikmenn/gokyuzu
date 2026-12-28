@@ -23,6 +23,36 @@ function lengthOf(points) {
   return length;
 }
 
+// A grouped footway can walk out to a dead end and retrace the same
+// deck. Split at the base of the overlap, retaining the spur only once.
+// Require opposite directions and less than one metre of lateral error.
+function addWay(ways,line,kind,width,level) {
+  function emit(points) {
+    const length=lengthOf(points);
+    if(length>=2)ways.push({points,length,width,level,kind});
+  }
+  let run=[];
+  for(const c of line) {
+    if(run.length>1) {
+      const a=run.at(-2),b=run.at(-1);
+      const x=a.x-b.x,z=a.z-b.z,u=c.x-b.x,v=c.z-b.z,dot=x*u+z*v;
+      if(dot>0 && Math.abs(x*v-z*u)<dot*.08) {
+        const d=x*x+z*z,e=u*u+v*v;
+        if((x*v-z*u)**2<Math.max(d,e)*Math.min(.81,(width*.24)**2)) {
+          const base=d<=e?a:c;
+          run.pop();
+          if(base===c)run.push(c);
+          emit(run);emit([base,b]);
+          run=[base];
+          if(base.x===c.x && base.z===c.z)continue;
+        }
+      }
+    }
+    run.push(c);
+  }
+  emit(run);
+}
+
 const kindOf=p=>p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'rail':'road';
 const carriesTraffic=p=>widths.has(p.class) && p.subclass!=='platform' &&
   p.subclass!=='corridor' && p.subclass!=='stop_area';
@@ -221,8 +251,7 @@ export function bridgePaths(bytes,job) {
     const kind=kindOf(p);
     const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
     for(const line of f.loadGeometry()) {
-      const points=local(line,step,half),length=lengthOf(points);
-      if(length>=2)ways.push({points,length,width,level,kind});
+      addWay(ways,local(line,step,half),kind,width,level);
     }
   }
   for(const r of corridors(ways,outlines))clip(r,half,routes);
