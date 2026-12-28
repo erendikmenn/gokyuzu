@@ -100,6 +100,21 @@ export function createSurveyTerrain(ctx, parent, uploads) {
         stats.warmMs=Math.round(performance.now()-started);
       }).catch(()=>{stats.warming=false;});
   }
+  function updateHeights(p,dt) {
+    heights.update(p,dt);
+    u.uHeadroom.value=10000;
+    stats.globalRelief=heights.stats.globalRelief;
+    stats.meanHeight=heights.stats.meanHeight;
+    stats.heightSource=heights.stats.heightSource;
+    stats.dem=heights.stats.loaded ? heights.stats.center : null;
+  }
+  // Keep all native scenery and the sky frame intact while preparing only
+  // the hidden survey arrays. Daytime regional cover already updates photos.
+  function prepareOutside(p,dt,withCover) {
+    if(!pending)warm();
+    updateHeights(p,dt);
+    if(!withCover||u.uNight.value)images.update(p,dt);
+  }
   function update(p,dt,field) {
     if (!pending)warm();
     mesh.position.set(p.x,0,p.z);
@@ -121,12 +136,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
       }
       previousSea={lat:p.lat,lon:p.lon};
     }
-    heights.update(p,dt);
-    u.uHeadroom.value=10000;
-    stats.globalRelief=heights.stats.globalRelief;
-    stats.meanHeight=heights.stats.meanHeight;
-    stats.heightSource=heights.stats.heightSource;
-    stats.dem=heights.stats.loaded ? heights.stats.center : null;
+    updateHeights(p,dt);
     peaks.update(p,dt,stats);
     grid.update(p,p.altitudeM-(stats.meanHeight||0),ctx.quality);
     stats.gridTiles=grid.geometry.instanceCount;
@@ -152,7 +162,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
     else geoParts(p,u.uGeoWhole.value,u.uGeoLocal.value,u.uGeoBasis.value,u.uGeoPhase.value);
     cover.update(p,dt,p,stats);
   }
-  return {mesh,stats,update,updateCover,warm,water:images.water,dispose(){
+  return {mesh,stats,update,updateCover,prepareOutside,warm,water:images.water,dispose(){
     closed=true;
     abort.abort();
     peaks.dispose();heights.dispose();cover.dispose();inset.dispose();images.dispose();

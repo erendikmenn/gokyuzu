@@ -390,6 +390,17 @@ export function streamRegions(ctx,base,registry,factories){
     }
     return pack.supplement||null;
   }
+  // Signed distance to the nearest surveyed edge increases only on the
+  // outbound leg. Use real metres per wall second, so an accelerated leg
+  // has the same time to fetch elevation, decode imagery and fade pages in.
+  let edgeX,edgeZ,lastEdge;
+  function approachingExit(position,d,dt) {
+    const travel=Math.hypot(position.x-edgeX,position.z-edgeZ);
+    const closing=Math.min(travel,d-lastEdge);
+    edgeX=position.x;edgeZ=position.z;lastEdge=d;
+    if(!(d<-3500 && position.y>=1500 && dt>0 && travel<6500*dt && closing>0))return false;
+    return -2500-d<=5.5*closing/dt;
+  }
   function tick(position,dt,camera){
     preparePosition(position);
     const point=geo(position);
@@ -424,9 +435,14 @@ export function streamRegions(ctx,base,registry,factories){
     const extra=active&&supplement;
     base.setSupplement?.(extra);
     stats.regionalDetails=extra?'active':pack?.detailPending?'loading':'off';
+    const outbound=approachingExit(position,match?.d,dt);
+    stats.regionPreparing=!!(outbound&&camera&&active&&progress===1&&original.prepareOutside);
     if(!active||(camera&&progress<1)||match.d>-3500)original.update(dt,camera||{position});
-    else if(extra&&camera)base.updateSupplement(dt,camera);
-    else base.updateSigns(position);
+    else {
+      if(stats.regionPreparing)original.prepareOutside(point,position.y,dt,!!extra);
+      if(extra&&camera)base.updateSupplement(dt,camera);
+      else base.updateSigns(position);
+    }
     present(dt,camera,match?.d);
     if(!pack&&!continuous)country(point);
   }

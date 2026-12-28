@@ -279,6 +279,9 @@ export function createGameTerrain(ctx) {
       city.reproject(true);
       bridges?.reproject();
     },
+    prepareOutside(point,altitudeM,dt,withCover) {
+      floor.prepareOutside({...point,altitudeM},dt,withCover);
+    },
     updateSupplement(dt,cam) { move(cam.position,dt,cam,true); },
     setRegionBlend(weight) {
       const material=floor.mesh.material;
