@@ -619,6 +619,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   }
   reset(false);
   return { reset, begin, update,caption:show,
+    transmit(){return !root.hidden && !card.hidden && strip.transmit();},
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){
       watch.setAttribute('aria-pressed',String(on));

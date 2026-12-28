@@ -34,7 +34,7 @@ try {
   });
   await page.goto(origin);
   const read=async name=>JSON.parse(await readFile('data/sf/'+name+'.json','utf8'));
-  await page.evaluate(async ({region,runways})=>{
+  const start=async()=>page.evaluate(async ({region,runways})=>{
     const {Scene}=await import('three');
     const {createHUD}=await import('/src/ui/hud.js');
     const {createOnboarding}=await import('/src/ui/tutorial.js');
@@ -72,6 +72,7 @@ try {
     }};
     window.groundPanel.advance(10);
   },{region:await read('region'),runways:await read('runways')});
+  await start();
   const button=name=>page.getByRole('button',{name,exact:true});
   const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
   const panel=page.getByRole('article');
@@ -112,6 +113,13 @@ try {
   assert.match(await panel.innerText(),/Park freni çekili\. Taksi yolunu/);
   await button('Otomatik taksiyi hazırla').click();
   await advance(10);
+  const shortcut=async name=>{
+    const b=button(name);
+    assert.equal(await b.getAttribute('aria-keyshortcuts'),'F9');
+    assert.equal(await b.locator('kbd').innerText(),'F9');
+    assert.ok(await b.locator('kbd').isVisible());
+  };
+  await shortcut('Pisti terk izni iste');
   await button('Pisti terk izni iste').click();
   await advance(50);
   await page.keyboard.press('F8');
@@ -119,6 +127,7 @@ try {
   await page.keyboard.press('F8');
   await panel.waitFor({state:'visible'});
   assert.match(await panel.innerText(),/vacate runway 28R/);
+  await shortcut('İzni tekrar et');
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     for(const mode of ['full','compact']){
@@ -270,9 +279,48 @@ try {
       return bad;
     }));
   }
+  // Start the same exchange from F8, independent of the landing card.
+  // Only the two active radio actions accept the shortcut.
+  await page.reload();
+  await start();
+  await page.keyboard.press('F8');
+  await button('Otomatik taksiyi hazırla').click();
+  await advance(10);
+  const stage=()=>page.evaluate(()=>window.groundPanel.ops.active.atc.stage);
+  assert.equal(await stage(),'idle');
+  await page.keyboard.press('Shift+F9');
+  await page.keyboard.press('Control+F9');
+  await page.evaluate(()=>document.body.appendChild(document.createElement('input')).focus());
+  await page.keyboard.press('F9');
+  await page.evaluate(()=>document.querySelector('input:focus').remove());
+  await page.evaluate(()=>window.groundPanel.state.paused=true);
+  await page.keyboard.press('F9');
+  await page.evaluate(()=>window.groundPanel.state.paused=false);
+  assert.equal(await stage(),'idle','no transmission while typing, paused or with modifiers');
+  await page.keyboard.down('F9');
+  assert.equal(await stage(),'calling');
+  assert.ok(await panel.locator('.gk-atc kbd').isHidden());
+  await advance(50);
+  await page.keyboard.down('F9');
+  await page.keyboard.up('F9');
+  assert.equal(await stage(),'reply','holding the key cannot answer the clearance');
+  await page.keyboard.press('F8');
+  await page.keyboard.press('F9');
+  assert.equal(await stage(),'reply','no readback behind a closed panel');
+  await page.keyboard.press('F8');
+  await page.keyboard.press('F9');
+  assert.equal(await stage(),'reading');
+  await advance(25);
+  await page.keyboard.press('F9');
+  assert.equal(await stage(),'clear');
+  assert.ok(await button('Pisti terk et').isVisible());
+  assert.ok(await page.evaluate(()=>{
+    const {ops,view}=window.groundPanel;
+    return ops.active.phase==='vacate' && view.parkingBrake && view.groundSpeed<.12;
+  }),'readback never releases the brake or starts taxi');
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
-  console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
+  console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
 } finally {
   await browser.close();
 }

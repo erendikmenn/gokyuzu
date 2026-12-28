@@ -1,6 +1,7 @@
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 
+export const ATC_KEY='F9';
 const CSS=`
 .gk-apron .gk-atc { margin-top:8px; padding:8px; border-radius:8px; background:#031022b8; border:1px solid #91cbef30; }
 .gk-apron .gk-atc header { font-size:10px; letter-spacing:.04em; }
@@ -9,6 +10,9 @@ const CSS=`
 .gk-apron .gk-atc .air { color:#ffce87; }
 .gk-apron .gk-atc button { margin-top:7px; width:100%; padding:7px 4px; color:#a0fbeb; border-color:#62ded2a8; border-radius:7px; }
 .gk-apron .gk-atc button:disabled { color:#b4cbdb; border-color:#a3c4d72b; cursor:default; }
+.gk-apron .gk-atc kbd { display:inline-block; margin-left:5px; padding:0 3px; font:700 11px/1.25 var(--gk-mono);
+  border:1px solid #a0fbeb80; border-radius:4px; }
+html.gk-touch .gk-apron .gk-atc kbd { display:none; }
 .gk-flight-atc { position:absolute; top:calc(112px * var(--ps,1)); left:50%; transform:translateX(-50%);
   box-sizing:border-box; width:max-content; max-width:min(520px,70vw); padding:8px 13px; border-radius:9px;
   background:#061629e8; color:#f0f6ff; text-align:center; font:600 13px/1.4 var(--gk-sans); pointer-events:none; }
@@ -78,9 +82,17 @@ export function createATCStrip(card,act) {
   text.setAttribute('aria-live','polite');
   const send=el('button','',box);
   send.type='button';
+  const label=el('span','',send),key=el('kbd','',send,ATC_KEY);
+  key.setAttribute('aria-hidden','true');
+  send.setAttribute('aria-keyshortcuts',ATC_KEY);
+  function transmit(){
+    if(box.hidden || send.disabled || send.hidden)return false;
+    act(send.dataset.op);
+    return true;
+  }
   send.addEventListener('click',e=>{
     e.stopPropagation();send.blur();
-    if(!send.disabled && !send.hidden)act(send.dataset.op);
+    transmit();
   });
   function update(t){
     const a=t.atc;
@@ -97,10 +109,11 @@ export function createATCStrip(card,act) {
     write(text,caption);
     send.hidden=a.cleared;
     send.disabled=stage!=='idle' && stage!=='reply';
+    key.hidden=send.disabled;
     send.dataset.op=stage==='reply'?'atc-readback':'atc';
-    write(send,a.cleared?'':stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
+    write(label,a.cleared?'':stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
       stage==='standby'?'Yer ekibi konuşuyor…':stage==='calling'?'Çağrı iletiliyor…':'İzin dinleniyor…');
     return !a.cleared;
   }
-  return {update};
+  return {update,transmit};
 }

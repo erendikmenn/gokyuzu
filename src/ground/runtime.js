@@ -1,4 +1,5 @@
 import { createGroundATC } from './atc.js';
+import { ATC_KEY } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
 import { holdPosition } from './hold-position.js';
@@ -409,7 +410,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (request(e.detail.icao, e.detail.aircraft)) e.preventDefault();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'F8' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
+    if ((e.code !== 'F8' && e.code !== ATC_KEY) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
+    if (e.code === ATC_KEY) {
+      if (e.defaultPrevented || e.shiftKey || e.isComposing || e.target?.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+      if (trip && panel.transmit()) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     if (trip) panel.toggle(); else call();
   });
