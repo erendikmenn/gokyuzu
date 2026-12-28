@@ -20,6 +20,17 @@ function airportAt(world, icao) {
   return world.runways?.airports?.find(a=>a.icao===icao) ||
     world.runways?.nearby?.find(a=>a.icao===icao);
 }
+
+// Do not silently drop an unknown strip from the crossing checks, or
+// let runwayEnds' defaults turn a missing heading into a northbound taxi.
+function taxiStrips(airport) {
+  const strips=airport?.runways;
+  if(!strips?.length || strips.some(r=>!(r.width>0) || r.ends?.length!==2 ||
+    r.ends.some(e=>!e?.ident || ![e.x,e.z,e.headingTrue].every(Number.isFinite))))return [];
+  return strips.flatMap((strip,i)=>runwayEnds({
+    airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
+  }).map(r=>({...r,surface:strip.surface,strip:strip.id || i+1})));
+}
 function nearby(world, f) {
   let best = null, distance = Infinity;
   let airports=world.layers?.find((l) => l.airports)?.airports;
@@ -151,17 +162,18 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // A planned gate can nominate a departure. Preserve a runway spawn's
     // end too, but reject routes needing an unapproved crossing.
     const dist=r=>Math.hypot(stop.x-r.x,stop.z-r.z);
-    const airport=airportAt(world,apt.meta.icao);
-    const strips=airport?.runways?.flatMap(strip=>runwayEnds({
-      airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
-    }).map(r=>({...r,surface:strip.surface,strip:strip.id}))) || [];
-    const ends=strips.filter(r=>r.airport===apt.meta.icao &&
-      r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
-    const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident ||
-      (!world.departureRunway?.provisional && r.airport===world.departureRunway?.airport &&
-        r.ident===world.departureRunway.ident));
-    const target=assigned ? {...assigned,assigned:true} :
-      ends.sort((a,b)=>dist(a)-dist(b))[0];
+    let nav;
+    function navigation() {
+      const airport=airportAt(world,apt.meta.icao);
+      if(nav && nav.data===airport?.runways)return nav;
+      const strips=taxiStrips(airport);
+      const ends=strips.filter(r=>r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
+      const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident ||
+        (!world.departureRunway?.provisional && r.airport===world.departureRunway?.airport &&
+          r.ident===world.departureRunway.ident));
+      const target=assigned ? {...assigned,assigned:true} : ends.sort((a,b)=>dist(a)-dist(b))[0];
+      return nav={data:airport?.runways,strips,assigned,target};
+    }
     const lines = () => {
       if(!apt.gate && world.region?.originUTM && world.region.crs && !native) {
         const grid=regionalGrid(world.region);
@@ -172,8 +184,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       return apt.taxiPaths?.() || native || [];
     };
+    const follow=(lane,paths,strips)=>({
+      lane,driver:taxiDriver(f,lane,world,()=>navigation().strips===strips && lines()===paths),
+    });
     const planDeparture = exit => {
-      const route=planTaxi(lines(),exit,strips,f.spec,assigned?.ident);
+      if(apt.gate?.mapped===false)return null;
+      const {strips,assigned}=navigation(),paths=lines();
+      const route=planTaxi(paths,exit,strips,f.spec,assigned?.ident);
       if(!route)return null;
       const lane=holdPosition(route,apt,f.spec);
       if(lane.hold<5)return null;
@@ -182,11 +199,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
         world.departureRunway={...r,x:r.px,z:r.pz,heading:r.course,headingTrue:r.course*180/Math.PI};
         state.onDepartureRunway?.(world.departureRunway);
       }
-      return {lane,driver:taxiDriver(f,lane,world)};
+      return follow(lane,paths,strips);
     };
     const usable=path=>clearTowPath(apt,world,f.spec,path,pose=>stands.clearForTow(stop,f.spec,pose,0));
     const planInbound = nose => {
-      const paths=lines();
+      const paths=lines(),{strips}=navigation();
       // Check the whole stand turn in reverse before letting the driver
       // follow it forward. No tractor movement or position reset on arrival.
       const approaches=towOptions(stop,f.spec,paths);
@@ -198,11 +215,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
         const blocked=lane.leadIn;
         lane=choose(approaches.filter(p=>p!==blocked && usable(p)));
       }
-      return lane && {lane,driver:taxiDriver(f,lane,world)};
+      return lane && follow(lane,paths,strips);
     };
     const planTow = p => {
       if(apt.gate?.mapped===false)return;
-      const paths=lines();
+      const paths=lines(),{target,strips,assigned}=navigation();
       const options=towOptions(p,f.spec,paths,target);
       const first=options.find(usable);
       if(!first)return;
@@ -229,7 +246,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, planInbound, manifest, load });
     // Query late-streamed paths again when the pilot stops. Synthetic
     // parking pads do not imply a surveyed route to a runway.
-    trip.canPlanIn=()=>!load && !start && apt.gate?.mapped!==false && strips.length>0 && lines().length>0;
+    trip.canPlanIn=()=>!load && !start && apt.gate?.mapped!==false && navigation().strips.length>0 && lines().length>0;
     trip.icao=apt.meta.icao;
     atc.update(trip,0);
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
@@ -314,7 +331,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     control(inp, dt) {
       if (!trip) return inp;
       if (f.resets !== seen || state.view !== f) { finish(); return inp; }
-      if (nearby(world, f) !== field) { trip.cancel(); finish(false); return inp; }
+      const current=nearby(world,f);
+      // Rebuilding the navigation adapter need not evict the mounted gate.
+      if (current!==field && !(field.gate && current?.gate===field.gate)) {
+        trip.cancel();finish(false);return inp;
+      }
       const phase = trip.phase;
       const out = trip.control(inp, dt);
       if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);

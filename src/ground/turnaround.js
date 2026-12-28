@@ -24,6 +24,12 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
     t.inboundHint=note;
     enter('taxi');
   }
+  function routeChanged() {
+    if(!t.driver || t.driver.blocked || t.driver.current())return false;
+    t.driver.pause('Taksi yolu verisi değişti',true);
+    if(!['taxiOut','lineUp','taxiIn'].includes(t.phase))enter('taxiStop');
+    return true;
+  }
   function nextLeg() {
     const legs=t.lane.legs;
     t.leg=legs[legs.indexOf(t.leg)+1];
@@ -71,6 +77,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
     if (t.driver) {
       const d=t.driver;
       if (action==='manual') { t.manual=true;return enter('done'); }
+      if (routeChanged())return;
       if (action==='depart' && t.phase==='ready') return enter('done');
       if ((action==='stop'||action==='cancel') && ['taxiOut','lineUp','taxiIn'].includes(t.phase)) {
         d.pause();
@@ -184,6 +191,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
     if (t.phase === 'done') return input;
     if (f.crashed || !f.onGround || f.ditched) { cancel(); return input; }
     t.guide = guidance(f, stop);
+    routeChanged();
     if (t.phase === 'taxi') return stopAssist(f, t.guide, input);
     if (t.phase==='brakeIn') {
       // The player requested an automatic taxi. Bring the rollout to a

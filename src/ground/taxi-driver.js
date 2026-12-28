@@ -15,7 +15,7 @@ export function sampleLane(points,s,from=1) {
 // Track the steerable wheel along the mapped line. The fuselage turns more
 // slowly; forcing its heading to match each segment cuts inside every bend.
 // No position resets or towing commands. Flight physics owns the entire roll.
-export function taxiDriver(f,route,world) {
+export function taxiDriver(f,route,world,current=()=>true) {
   const {points,hold,length}=route;
   let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
   let goal=hold,stop='',blocked=false,safety=0;
@@ -102,7 +102,7 @@ export function taxiDriver(f,route,world) {
     if(pedal)previous=0;
     return {...idle,yaw,throttle:previous,brake:pedal};
   }
-  return {start,pause,control,
+  return {start,pause,control,current,
     get power(){return previous;},
     get lineUp(){return goal===length;},
     get reason(){return stop;},
