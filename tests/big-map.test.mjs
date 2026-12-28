@@ -64,6 +64,28 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
+// Picking, panning and zooming must be the exact inverse of the drawn
+// chart at a rotated transcontinental arrival, with both signs of turn.
+for (const yaw of [-2.38,2.35]) {
+  const g=open('a320neo',MAPS[0]), {map,route}=g;
+  const c=Math.cos(yaw), s=Math.sin(yaw);
+  const chart={image:'bay-map',axes:[c,-s,s,c,2000,-9000],fields:[]};
+  g.world.terrain={chartAt:()=>chart};
+  map.lookAt(2000,-9000,.05);g.frame();
+  const point=g.at(2000+1000*c,-9000-1000*s);
+  const upright=near(point[0],500,1e-6)&&near(point[1],320,1e-6);
+  g.tap(330,210);
+  const w=route.waypoints[0];
+  const at=(x,y)=>near(g.at(w.x,w.z)[0],x,1e-6)&&near(g.at(w.x,w.z)[1],y,1e-6);
+  const click=at(330,210);
+  g.drag(330,210,410,270);const move=at(410,270);
+  g.fire('wheel',410,270,{deltaY:-220,deltaMode:0});g.frame();
+  const zoom=at(410,270);
+  g.drag(95,535,141,505);const pan=at(456,240);
+  check('rotated arrival chart '+yaw, upright&&click&&move&&zoom&&pan,
+    [upright,click,move,zoom,pan].join(' '));
+}
+
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); }, g = open('a320neo', MAPS[0]), { map, route } = g;
   map.lookAt(2000, -9000, 0.05); g.frame();

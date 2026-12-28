@@ -22,7 +22,9 @@ export function chartPlaces(draw, axes) {
   const identity = v => v;
   return (ctx, X, Y, label, zoom, big) => {
     const [a,b,c,d,tx,tz] = axes;
-    draw(ctx, identity, identity, (name,x,z,colour,font) =>
-      label(name, X(tx+a*x+c*z), Y(tz+b*x+d*z), colour, font), zoom, big);
+    draw(ctx, identity, identity, (name,x,z,colour,font) => {
+      const u=tx+a*x+c*z, v=tz+b*x+d*z;
+      return label(name, X(u,v), Y(v,u), colour, font);
+    }, zoom, big);
   };
 }

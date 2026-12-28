@@ -1,6 +1,6 @@
 // Canvas drawing shared by the navigation map (src/ui/map.js) and the HUD minimap overlay: the route (legs,
 // waypoints, approach points), the aircraft symbol and its track trail. Coordinates go through projection closures
-// X(x) / Y(z) (local meters → CSS px), so both maps keep their own view. No allocations per call.
+// X(x,z) / Y(z,x) (the second argument turns the chart, local meters → CSS px), so both maps keep their own view. No allocations per call.
 
 export const ROUTE_COLOR = '#ff6ee7';          // magenta: the route (HUD / avionics convention)
 export const ROUTE_DIM = 'rgba(255,110,231,0.34)';
@@ -53,7 +53,7 @@ function crossesLabel(route, X, Y, x, y, w, h) {
   for (let i = 0; i < route.waypoints.length; i++) {
     const a = route.legStart(i), b = route.waypoints[i];
     if (!a) continue;
-    const ax = X(a.x) - cx, ay = Y(a.z) - cy, bx = X(b.x) - cx, by = Y(b.z) - cy;
+    const ax = X(a.x, a.z) - cx, ay = Y(a.z, a.x) - cy, bx = X(b.x, b.z) - cx, by = Y(b.z, b.x) - cy;
     if (Math.min(ax, bx) > rx || Math.max(ax, bx) < -rx || Math.min(ay, by) > ry || Math.max(ay, by) < -ry) continue;
     if (Math.abs(ax * by - ay * bx) <= rx * Math.abs(by - ay) + ry * Math.abs(bx - ax)) return true;
   }
@@ -80,7 +80,7 @@ export function chartLeg(route, index, low = []) {
 // screen space. Keep directional chevrons on the unflown path, well clear
 // of the aircraft, labels and fixes. At most one per sampled segment.
 function drawVectorArrows(ctx, route, X, Y, opts, act) {
-  const W = route.waypoints, px = X(opts.player.x), py = Y(opts.player.z);
+  const W = route.waypoints, px = X(opts.player.x, opts.player.z), py = Y(opts.player.z, opts.player.x);
   reserve(px - 18, py - 18, px + 18, py + 18);
   let gap = 68;
   for (let i = act; i < W.length; i++) {
@@ -88,7 +88,7 @@ function drawVectorArrows(ctx, route, X, Y, opts, act) {
     if (!b.via && !b.departure) { gap = 68; continue; }
     const a = route.legStart(i);
     if (!a) continue;
-    const ax = X(a.x), ay = Y(a.z), dx = X(b.x) - ax, dy = Y(b.z) - ay;
+    const ax = X(a.x, a.z), ay = Y(a.z, a.x), dx = X(b.x, b.z) - ax, dy = Y(b.z, b.x) - ay;
     const len = Math.hypot(dx, dy);
     if (len < 0.01) continue;
     const u = dx / len, v = dy / len;
@@ -126,7 +126,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   if (A && big) {
     const rw = A.rw, len = 11 * 1852;
     ctx.beginPath();
-    ctx.moveTo(X(rw.x), Y(rw.z)); ctx.lineTo(X(rw.x - rw.dx * len), Y(rw.z - rw.dz * len));
+    ctx.moveTo(X(rw.x, rw.z), Y(rw.z, rw.x)); ctx.lineTo(X(rw.x - rw.dx * len, rw.z - rw.dz * len), Y(rw.z - rw.dz * len, rw.x - rw.dx * len));
     ctx.setLineDash([10, 8]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(236,244,255,0.55)'; ctx.stroke(); ctx.setLineDash([]);
   }
   // legs: done (dim, dashed), active (thick), ahead
@@ -136,7 +136,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       if (!from) continue;
       const ax = from.x, az = from.z;
       const done = i < act, active = i === act;
-      ctx.beginPath(); ctx.moveTo(X(ax), Y(az)); ctx.lineTo(X(W[i].x), Y(W[i].z));
+      ctx.beginPath(); ctx.moveTo(X(ax, az), Y(az, ax)); ctx.lineTo(X(W[i].x, W[i].z), Y(W[i].z, W[i].x));
       const low = opts.low && opts.low[i];
       if (pass === 0) {
         if (done) continue;
@@ -151,11 +151,11 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   }
   // waypoints (their symbols block label space)
   nRects = 0;
-  if (big) for (let i = 0; i < W.length; i++) { if (W[i].hiddenFix) continue; const x = X(W[i].x), y = Y(W[i].z); reserve(x - 11, y - 11, x + 11, y + 11); }
+  if (big) for (let i = 0; i < W.length; i++) { if (W[i].hiddenFix) continue; const x = X(W[i].x, W[i].z), y = Y(W[i].z, W[i].x); reserve(x - 11, y - 11, x + 11, y + 11); }
   if (big && opts.player && !opts.occupied) drawVectorArrows(ctx, route, X, Y, opts, act);
   for (let i = 0; i < W.length; i++) {
     if (W[i].hiddenFix) continue;
-    const w = W[i], x = X(w.x), y = Y(w.z);
+    const w = W[i], x = X(w.x, w.z), y = Y(w.z, w.x);
     const done = i < act, active = i === act;
     if (!big) {
       ctx.beginPath(); ctx.arc(x, y, active ? 3.6 : 2.6, 0, Math.PI * 2);
@@ -168,8 +168,8 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       // The route itself remains continuous. Let the player and the last
       // symbol in a cluster of approach fixes occupy their own pixels.
       const p = opts.player, next = W[i + 1];
-      if (p && Math.hypot(x - X(p.x), y - Y(p.z)) < 25) continue;
-      if (next && Math.hypot(x - X(next.x), y - Y(next.z)) < 22) continue;
+      if (p && Math.hypot(x - X(p.x, p.z), y - Y(p.z, p.x)) < 25) continue;
+      if (next && Math.hypot(x - X(next.x, next.z), y - Y(next.z, next.x)) < 22) continue;
     }
     if (w.kind === 'wpt' && !w.fixedAlt) {
       const r = sel || hov ? 11 : 9.5;
@@ -274,7 +274,7 @@ export function drawTrail(ctx, buf, head, count, cap, X, Y, width = 2.4) {
     ctx.beginPath();
     for (let k = i0; k <= i1; k++) {
       const idx = (head - count + k + cap) % cap;
-      const px = X(buf[idx * 2]), py = Y(buf[idx * 2 + 1]);
+      const px = X(buf[idx * 2], buf[idx * 2 + 1]), py = Y(buf[idx * 2 + 1], buf[idx * 2]);
       if (k === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.lineWidth = width; ctx.strokeStyle = TRAIL_COLORS[b];

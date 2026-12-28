@@ -24,6 +24,7 @@ import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
 import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
+import { createChartFrame } from './chart-frame.js';
 import { chartAirports } from './chart-symbols.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
@@ -314,7 +315,8 @@ export function createNavMap({ hud, route }) {
   let refuel = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
-  let fitted = null, headerControls = false;
+  let fitted = null, headerControls = false, useSheet = true;
+  const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
   let localChart, localImage, overview, wideSheet, wideImage, requestedWide;
@@ -406,6 +408,11 @@ export function createNavMap({ hud, route }) {
   let gesture = null;                            // { mode: 'pan' | 'drag' | 'pinch' | 'maybe', … }
   const X = (x) => W / 2 + (x - view.cx) * view.s;
   const Y = (z) => H / 2 + (z - view.cz) * view.s;
+  // X/Y are the unturned units for the backing and all pointer gestures.
+  // PX/PY project pairs to the upright screen for text, pins and routes.
+  const PX = (x,z=view.cz) => W/2 + frame.dx(x-view.cx,z-view.cz)*view.s;
+  const PY = (z,x=view.cx) => H/2 + frame.dz(x-view.cx,z-view.cz)*view.s;
+  PX.heading = frame.heading;
   const wx = (px) => view.cx + (px - W / 2) / view.s;
   const wz = (py) => view.cz + (py - H / 2) / view.s;
   const bounds = REGION.bounds;
@@ -431,6 +438,10 @@ export function createNavMap({ hud, route }) {
     dirty = true;
   }
   function fit(x0, z0, x1, z1, pad = 90) {
+    // A fit spans the entire route chart, potentially half the Earth.
+    // Return to the local survey when the pilot centres the aircraft.
+    useSheet = false;
+    if (frame.set(null)) chartRevision++;
     const w = Math.max(x1 - x0, 1500), h = Math.max(z1 - z0, 1500);
     // The desktop margin can consume almost the whole phone canvas. Leave
     // space for the plane, the scale and any controls still over the map.
@@ -696,7 +707,7 @@ export function createNavMap({ hud, route }) {
     let x, z;
     if (popFor.type === 'wpt') { const w = route.byId(popFor.id); if (!w) { closePop(); return; } x = w.x; z = w.z; }
     else { x = popFor.rw.x; z = popFor.rw.z; }
-    const px = X(x), py = Y(z);
+    const px = PX(x,z), py = PY(z,x);
     const pw = pop.offsetWidth || 240, ph = pop.offsetHeight || 120;
     let left = px + 22, top = py - ph / 2;
     if (left + pw > W - 56) left = px - 22 - pw;
@@ -877,7 +888,10 @@ export function createNavMap({ hud, route }) {
   }
 
   // ---------------------------------------------------------------- pointer input
-  function localXY(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function localXY(e) {
+    const r = cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, z=e.clientY-r.top-H/2;
+    return [W/2+frame.east(x,z), H/2+frame.south(x,z)];
+  }
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -972,7 +986,7 @@ export function createNavMap({ hud, route }) {
   mapEl.addEventListener('contextmenu', (e) => e.preventDefault());
   zIn.addEventListener('click', () => { zoomAt(W / 2, H / 2, 1.6); placePop(); });
   zOut.addEventListener('click', () => { zoomAt(W / 2, H / 2, 1 / 1.6); placePop(); });
-  bFollow.addEventListener('click', () => { follow = true; bFollow.classList.add('on'); if (view.s < 0.05) view.s = 0.07; clampView(); dirty = true; });
+  bFollow.addEventListener('click', () => { useSheet = follow = true; bFollow.classList.add('on'); if (view.s < 0.05) view.s = 0.07; clampView(); dirty = true; });
   bFit.addEventListener('click', () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
   closeBtn.addEventListener('click', () => api.close());
   // Esc closes the popup, then the map (before the game's pause); Delete / Backspace removes the selected point
@@ -1028,8 +1042,13 @@ export function createNavMap({ hud, route }) {
     c.setTransform(dpr, 0, 0, dpr, pad, pad);
     c.fillStyle = '#0a1729';
     c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
-    x0 -= pad * mpp; x1 += pad * mpp;
-    z0 -= pad * mpp; z1 += pad * mpp;
+    // Full screen extent in route metres, including the panned border.
+    const w=(x1-x0)/2+pad*mpp, h=(z1-z0)/2+pad*mpp;
+    const ex=Math.abs(frame.east(w,0))+Math.abs(frame.east(0,h));
+    const ez=Math.abs(frame.south(w,0))+Math.abs(frame.south(0,h));
+    x0=view.cx-ex; x1=view.cx+ex; z0=view.cz-ez; z1=view.cz+ez;
+    c.save();
+    frame.apply(c,W/2,H/2);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     if(overview) {
       const m=overview.meta;
@@ -1049,11 +1068,14 @@ export function createNavMap({ hud, route }) {
     }
     if(localChart && localImage) localLayer(c,x0,z0,x1,z1,s,mpp);
     else if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+    c.restore();
   }
 
   function draw() {
     if (baseName !== bakeOf()) loadBase(bakeOf());
-    currentCharts(); wideLayer();
+    currentCharts();
+    if (!gesture && useSheet && frame.set(localChart,world?.runways,view.cx,view.cz)) chartRevision++;
+    wideLayer();
     if (!localChart && !tiles.available && world) tiles.setWorld(world);
     const s = view.s;
     const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
@@ -1068,11 +1090,12 @@ export function createNavMap({ hud, route }) {
         sheet.width = cv.width + 2 * pad; sheet.height = cv.height + 2 * pad;
         savedRevision = -1;
       }
-      let left = chartOffset(view.cx, anchorX, s * dpr, pad);
-      let top = chartOffset(view.cz, anchorZ, s * dpr, pad);
+      const x=frame.gridX(view.cx,view.cz), z=frame.gridZ(view.cx,view.cz);
+      let left = chartOffset(x, anchorX, s * dpr, pad);
+      let top = chartOffset(z, anchorZ, s * dpr, pad);
       if (savedRevision !== chartRevision || left < 0 || top < 0) {
         chart(background, x0, z0, x1, z1, s, pad);
-        anchorX = view.cx; anchorZ = view.cz;
+        anchorX = x; anchorZ = z;
         left = top = pad;
         savedRevision = chartRevision;
       }
@@ -1084,15 +1107,21 @@ export function createNavMap({ hud, route }) {
     // grid (km)
     const grid = s > 0.25 ? 500 : s > 0.08 ? 1000 : s > 0.03 ? 2000 : [5000,10000,20000,50000,100000,200000,500000,1000000].find(m=>m*s>=54) || 2000000;
     ctx.beginPath();
-    for (let x = Math.ceil(x0 / grid) * grid; x < x1; x += grid) { ctx.moveTo(Math.round(X(x)) + 0.5, 0); ctx.lineTo(Math.round(X(x)) + 0.5, H); }
-    for (let z = Math.ceil(z0 / grid) * grid; z < z1; z += grid) { ctx.moveTo(0, Math.round(Y(z)) + 0.5); ctx.lineTo(W, Math.round(Y(z)) + 0.5); }
+    const gx = frame.gridX(view.cx,view.cz), gz = frame.gridZ(view.cx,view.cz);
+    for (let x = Math.ceil((gx-W/(2*s))/grid)*grid; x < gx+W/(2*s); x += grid) {
+      const px = Math.round(W/2+(x-gx)*s)+.5; ctx.moveTo(px,0); ctx.lineTo(px,H);
+    }
+    for (let z = Math.ceil((gz-H/(2*s))/grid)*grid; z < gz+H/(2*s); z += grid) {
+      const py = Math.round(H/2+(z-gz)*s)+.5; ctx.moveTo(0,py); ctx.lineTo(W,py);
+    }
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.stroke();
     // bridges
     ctx.lineCap = 'round';
     const localPoint=([x,z])=>{
-      if(!localChart)return [X(x),Y(z)];
+      if(!localChart)return [PX(x,z),PY(z,x)];
       const [a,b,c,d,u,v]=localChart.axes;
-      return [X(u+a*x+c*z),Y(v+b*x+d*z)];
+      const i=u+a*x+c*z, j=v+b*x+d*z;
+      return [PX(i,j),PY(j,i)];
     };
     for (const br of (localChart?localChart.bridges||[]:BRIDGES)) {
       ctx.beginPath(); ctx.moveTo(...localPoint(br.a)); ctx.lineTo(...localPoint(br.b));
@@ -1104,7 +1133,7 @@ export function createNavMap({ hud, route }) {
     for (const a of apts) for (const r of a.runways || []) {
       const [e0, e1] = r.ends || [];
       if (!e0 || !e1) continue;
-      ctx.beginPath(); ctx.moveTo(X(e0.x), Y(e0.z)); ctx.lineTo(X(e1.x), Y(e1.z));
+      ctx.beginPath(); ctx.moveTo(PX(e0.x,e0.z), PY(e0.z,e0.x)); ctx.lineTo(PX(e1.x,e1.z), PY(e1.z,e1.x));
       const w = Math.max(2.4, r.width * s);
       if (w < 14 || !tilesOn) {
         ctx.lineWidth = w + 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
@@ -1113,8 +1142,8 @@ export function createNavMap({ hud, route }) {
         // zoomed in over the aerial imagery: the real runway shows, outlined
         const ux = (e1.x - e0.x) / r.length, uz = (e1.z - e0.z) / r.length, hw = r.width / 2;
         ctx.beginPath();
-        ctx.moveTo(X(e0.x - uz * hw), Y(e0.z + ux * hw)); ctx.lineTo(X(e1.x - uz * hw), Y(e1.z + ux * hw));
-        ctx.lineTo(X(e1.x + uz * hw), Y(e1.z - ux * hw)); ctx.lineTo(X(e0.x + uz * hw), Y(e0.z - ux * hw)); ctx.closePath();
+        ctx.moveTo(PX(e0.x - uz * hw,e0.z + ux * hw), PY(e0.z + ux * hw,e0.x - uz * hw)); ctx.lineTo(PX(e1.x - uz * hw,e1.z + ux * hw), PY(e1.z + ux * hw,e1.x - uz * hw));
+        ctx.lineTo(PX(e1.x + uz * hw,e1.z - ux * hw), PY(e1.z - ux * hw,e1.x + uz * hw)); ctx.lineTo(PX(e0.x + uz * hw,e0.z - ux * hw), PY(e0.z - ux * hw,e0.x + uz * hw)); ctx.closePath();
         ctx.fillStyle = 'rgba(233,238,245,0.08)'; ctx.fill();
         ctx.lineWidth = 1.6; ctx.strokeStyle = a.military ? 'rgba(207,227,255,0.85)' : 'rgba(233,238,245,0.85)'; ctx.stroke();
       }
@@ -1133,7 +1162,7 @@ export function createNavMap({ hud, route }) {
     if (worldChart && !headerControls) placed.push(nx - 14, 10, nx + 14, 44);
     else if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
     if (overview && flight?.position) {
-      const x = X(flight.position.x), y = Y(flight.position.z);
+      const x = PX(flight.position.x,flight.position.z), y = PY(flight.position.z,flight.position.x);
       placed.push(x - 16, y - 16, x + 16, y + 16);
     }
     // At country scale, reserve the symbols first. City names take priority
@@ -1141,11 +1170,11 @@ export function createNavMap({ hud, route }) {
     for (const [i, w] of route.waypoints.entries()) {
       if (w.hiddenFix) continue;
       const prev = route.legStart(i);
-      const x = X(w.x), y = Y(w.z);
+      const x = PX(w.x,w.z), y = PY(w.z,w.x);
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
       if (overview && prev) {
         // Protect the route line too, especially on diagonal city pairs.
-        const dx = X(prev.x) - x, dy = Y(prev.z) - y;
+        const dx = PX(prev.x,prev.z) - x, dy = PY(prev.z,prev.x) - y;
         const n = Math.min(256, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8));
         for (let i = 1; i < n; i++) {
           const px = x + dx * i / n, py = y + dy * i / n;
@@ -1153,13 +1182,13 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
-    if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
+    if (hubs) for (const c of hubs) label(c.name, PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
     if (s > 0.018) {
       for (const e of rwEnds()) {
         const hl = e === hovRw || e === selRw, app = e.name === appRw;
-        const tx = X(e.x), ty = Y(e.z);
+        const tx = PX(e.x,e.z), ty = PY(e.z,e.x);
         if (tx < -40 || tx > W + 40 || ty < -40 || ty > H + 40) continue;
         if (hl || app) {
           ctx.beginPath(); ctx.arc(tx, ty, 9, 0, Math.PI * 2);
@@ -1167,7 +1196,7 @@ export function createNavMap({ hud, route }) {
         }
         if (s > 0.045 || hl || app) {
           const off = 16 + Math.min(e.width * s, 30);
-          label(e.ident, tx - e.dx * off, ty - e.dz * off, hl ? '#5cf2c8' : app ? '#ffc6f5' : 'rgba(236,244,255,0.82)', `800 ${hl ? 12.5 : 11}px ${MONO}`, 'center');
+          label(e.ident, tx - frame.dx(e.dx,e.dz) * off, ty - frame.dz(e.dx,e.dz) * off, hl ? '#5cf2c8' : app ? '#ffc6f5' : 'rgba(236,244,255,0.82)', `800 ${hl ? 12.5 : 11}px ${MONO}`, 'center');
         }
       }
     }
@@ -1177,7 +1206,7 @@ export function createNavMap({ hud, route }) {
     note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
     for (const a of apts) {
       const c = a.center; if (!c) continue;
-      const x = X(c.x), y = Y(c.z);
+      const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
       const info = airportInfo(a.icao) || (a.name && {name:a.name,code:a.icao});
       const off = 26 + Math.min(s * 900, 60);
@@ -1207,33 +1236,33 @@ export function createNavMap({ hud, route }) {
       label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
     }
     const places = localChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
-    if (places) places(ctx, X, Y, (t, x, y, color, font) => {
+    if (places) places(ctx, PX, PY, (t, x, y, color, font) => {
       if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
     }, s / 0.012, true);
     // track trail, route, aircraft
     const f = flight;
-    drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, X, Y, 2.6);
-    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
+    drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, PX, PY, 2.6);
+    drawRoute(ctx, route, PX, PY, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
       hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
       occupied: overview ? placed : null, player: f?.position,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
-      const px = X(f.position.x), py = Y(f.position.z);
-      if (refuel) refuel(ctx, X, Y, W, H);
+      const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
+      if (refuel) refuel(ctx, PX, PY, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + f.velocity.x * 60 * s, py + f.velocity.z * 60 * s);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + frame.dx(f.velocity.x,f.velocity.z) * 60 * s, py + frame.dz(f.velocity.x,f.velocity.z) * 60 * s);
         ctx.setLineDash([4, 5]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(92,242,200,0.75)'; ctx.stroke(); ctx.setLineDash([]);
       }
-      drawAircraft(ctx, px, py, f.heading || 0, 28, heli());
+      drawAircraft(ctx, px, py, frame.heading((f.heading || 0) * DEG) / DEG, 28, heli());
     }
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
     // Grid bearings gain the local offset for the heading strip. True north
     // on that grid turns the other way. Sample the chart centre when panned.
-    const north = worldChart ? -(world?.runways?.headingOffset?.(view.cx, view.cz) || 0) * DEG : 0;
+    const north = worldChart ? frame.heading(-(world?.runways?.headingOffset?.(view.cx, view.cz) || 0) * DEG) : 0;
     // The letter stays upright as it turns with the tip inside a 28 px box.
     const kx = nx + 6 * Math.sin(north), ky = 28 - 6 * Math.cos(north);
     ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', kx, ky);
@@ -1369,8 +1398,10 @@ export function createNavMap({ hud, route }) {
       if (!isOpen) return;
       if (f && f.crashed) { api.close(); return; }          // the crash card (under the map) takes over
       if (follow && f && !gesture) {
-        view.cx = followCentre(f.position.x, view.s * dpr);
-        view.cz = followCentre(f.position.z, view.s * dpr);
+        const x = followCentre(frame.gridX(f.position.x,f.position.z), view.s*dpr);
+        const z = followCentre(frame.gridZ(f.position.x,f.position.z), view.s*dpr);
+        view.cx = frame.routeX(x,z);
+        view.cz = frame.routeZ(x,z);
         clampView();
       }
       clearT -= dt;
@@ -1396,7 +1427,7 @@ export function createNavMap({ hud, route }) {
     /** Test hook: centre the open map on (x, z) at scale s (CSS px per m), follow off. */
     lookAt(x, z, s) { follow = false; bFollow.classList.remove('on'); if (s) view.s = s; centerOn(x, z); },
     /** Test hook: client (page) coordinates of a world point on the open map. */
-    project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
+    project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
     drawMinimapOverlay(c, PX, PY) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Group, PerspectiveCamera } from 'three';
+import { createChartFrame } from '../src/ui/chart-frame.js';
 import { chartAirports } from '../src/ui/chart-symbols.js';
 import { streamRegions } from '../src/maps/world/region-stream.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
@@ -25,6 +26,25 @@ for (const [id,from,to] of [['ist',sf,ist],['sf',ist,sf]]){
   assert.deepEqual(chart.landmarks.map(l=>l.id).sort(),original.landmarks.map(l=>l.id).sort());
   assert.deepEqual(chart.labels,[]);
   const [a,b,c,d,u,v]=chart.axes;
+  const frame=createChartFrame();frame.set(chart);
+  // From each distant departure the route's grid is more than 130° from
+  // the sheet. Labels and picks still recover the survey's exact metres.
+  assert.ok(Math.abs(Math.atan2(b,a))>2);
+  for (const p of chart.landmarks.concat(runways.airports.map(f=>f.center))) {
+    const x=u+a*p.x+c*p.z, z=v+b*p.x+d*p.z;
+    assert.ok(Math.hypot(frame.gridX(x,z)-p.x,frame.gridZ(x,z)-p.z)<1e-6);
+    assert.ok(Math.hypot(frame.routeX(p.x,p.z)-x,frame.routeZ(p.x,p.z)-z)<1e-6);
+  }
+  for (const theta of [-3,-1,0,.7,2.9]) {
+    const dx=Math.sin(theta), dz=-Math.cos(theta);
+    const sceneHeading=Math.atan2(a*dx+c*dz,-(b*dx+d*dz));
+    assert.ok(Math.abs(frame.heading(sceneHeading)-theta)<1e-8);
+  }
+  frame.set({}, { headingOffset:()=>135 }, x,-n);
+  assert.ok(Math.abs(frame.heading(-135*Math.PI/180))<1e-8);
+  frame.set(null);
+  assert.equal(frame.dx(75,-9),75);
+  assert.equal(frame.dz(75,-9),-9);
   const first={icao:runways.airports[0].icao,center:{x:0,z:0},runways:[]};
   const existing=[first],displayed=chartAirports(existing,chart);
   assert.equal(displayed.length,runways.airports.length);

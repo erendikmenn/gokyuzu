@@ -42,7 +42,8 @@ export const ktBucket = (kt) => (kt < 10 ? '0-10' : kt < 30 ? '10-30' : kt < 60 
 export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 10000 ? '5-10' : m < 20000 ? '10-20' : '20+');
 
 function mark(ctx, X, Y, w, h, p, heading, name, live) {
-  const x = X(p.x), y = Y(p.z);
+  const x = X(p.x,p.z), y = Y(p.z,p.x);
+  if (X.heading) heading = X.heading(heading);
   if (!Number.isFinite(x + y) || (w && (x < 0 || x > w || y < 0 || y > h))) return;
   ctx.save();
   ctx.translate(x, y); ctx.rotate(heading);
