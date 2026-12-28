@@ -20,6 +20,15 @@ import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
 import { fixtureMesh } from './airfield-lights.js';
 
+// The 128² RG aggregate contains noise only. Keep a deterministic CPU
+// source across nearby mounts. Each field owns a separate texture handle
+// so leaving one chart never disposes another chart's roughness map.
+let aggregate;
+function runwayGrain() {
+  aggregate ??= grainMap({field:{id:'world',streamed:true},ends:[{}],length:128});
+  return aggregate.clone();
+}
+
 function projectTile(utm, tx, ty) {
   const lon = tx*360/16384-180;
   const lat = Math.atan(Math.sinh(Math.PI*(1-ty/8192)))*180/Math.PI;
@@ -796,7 +805,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const ends = runways.flatMap(r => r.ends);
   const x = (Math.min(...ends.map(e => e.x)) + Math.max(...ends.map(e => e.x))) / 2;
   const z = (Math.min(...ends.map(e => e.z)) + Math.max(...ends.map(e => e.z))) / 2;
-  let radius = 0, grain;
+  let radius = 0;
   if (field?.regional) {
     // Keep gameplay guidance, but never create a second apron, synthetic
     // terminal, runway surface or lighting on top of a surveyed field.
@@ -819,13 +828,12 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
       },
     };
   }
-  const strips = [], frames = runways.map(stripFrame);
+  const strips = [], frames = runways.map(stripFrame), grain=runwayGrain();
   const plan = residentPlan(icao,utm,frames);
   const inStrip = (u, v, margin, paved) => frames.some(f => f.contains(u, v, margin, paved));
   for (const [i, frame] of frames.entries()) {
     const { ends: [a, b], width } = frame;
     frame.elevation = elevation;
-    grain ??= grainMap({ ...frame, field: { ...field, streamed: true } });
     const dominant = frames.filter((f, j) => f.soft === frame.soft ? j < i : !f.soft);
     const surface = worldRunway(frame, dominant, grain, nightK);
     surface.name = icao + ' ' + a.ident + '/' + b.ident;

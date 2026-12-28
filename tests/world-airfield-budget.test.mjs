@@ -10,6 +10,29 @@ import { available, directory, tiles } from './world-airfield-archive.mjs';
 import { sample } from './world-airfield-fixtures.mjs';
 import { budget, release, resources } from './world-airfield-resources.mjs';
 
+// A nearby field can be evicted while the departure and arrival are
+// still being drawn. Share only immutable stone samples, never a handle
+// that disappears during another scene's disposal traversal.
+function mounted(id,streamed) {
+  const f=sample(id),utm=freeGrid(f),{field,airport}=airportRecord(f,utm);
+  const group=new Group(),site=gameAirfield(group,{...field,streamed},[airport],utm,1);
+  const map=group.getObjectByName('runway-markings').material.roughnessMap;
+  let n=0;
+  map.addEventListener('dispose',()=>n++);
+  return {map,group,site,disposed:()=>n};
+}
+const nearby=mounted('EGLL',true), departure=mounted('SBGR',false);
+const samples=departure.map.image.data;
+assert.notEqual(nearby.map,departure.map);
+assert.ok(samples===nearby.map.image.data && samples.byteLength===32768,'one shared two-channel grain source');
+release(nearby.site,nearby.group);
+assert.equal(nearby.disposed(),1);
+assert.equal(departure.disposed(),0);
+assert.equal(departure.map.image.data,samples);
+release(departure.site,departure.group);
+assert.equal(departure.disposed(),1);
+console.log('PASS shared runway aggregate with independent eviction and departure lifetime');
+
 const fields=['KJFK','SBGR','EGLL','LFPG','OMDB','YSSY','LFPO','RJTT'];
 if (available) fields.push('KORD','EDDF','NZWU','SBSP');
 for (const id of fields) {
