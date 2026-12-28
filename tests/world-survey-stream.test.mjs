@@ -38,6 +38,7 @@ const terrain=streamRegions({focus,map:{utm,regions,fields:[]},loader:{loadJSON:
   registry,{async terrain(){builds++;return {object:new Group(),tree:{},update(){},getHeight:()=>43,dispose(){}};},layers:[]});
 await terrain.ready;
 assert.equal(terrain.chartAt(focus).image,'ist-map');
+assert.equal(terrain.chartAt(focus).assets,'tr/');
 const root=object.getObjectByName('native-region-tr');
 let frames=0;
 function tick(p){camera.position.copy(p);terrain.update(.05,camera);}
