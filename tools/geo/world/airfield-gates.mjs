@@ -30,7 +30,19 @@ for (const map of ['ist', 'sf', 'tr']) {
       if (hits.length === 1) stand = { ...hits[0], ref: '6A' };
     }
     if (!stand) continue;
-    const { x, z, h, jb, ref } = stand, a = h * Math.PI / 180;
+    const { x, z, jb, ref } = stand;
+    let heading = stand.h;
+    if (map === 'tr' && icao === 'LTCL') {
+      // DHMİ LTCL PRKG 03/26 requires parking parallel to 06/24,
+      // entering from TWY A in the west and leaving via B. The regional
+      // fallback points towards the terminal. Use the runway's grid angle.
+      const [e, n] = converter.fwd(41 + 50 / 60 + 30.05 / 3600, 37 + 58 / 60 + 42.48 / 3600);
+      if (ref !== '1' || Math.hypot(originUTM[0] + origin[0] + x - e, originUTM[1] - origin[1] - z - n) > .1)
+        throw Error('Check LTCL stand 1 against the PRKG chart');
+      const field = load('data/tr/runways.json').airports.find(f => f.icao === icao);
+      heading = field.runways.find(r => r.id === '06/24').ends.find(end => end.ident === '06').headingTrue;
+    }
+    const a = heading * Math.PI / 180;
     result.set(icao, [ref, !!jb, ...geo(x, z), ...geo(x - 90 * Math.sin(a), z + 90 * Math.cos(a))]);
   }
 }
