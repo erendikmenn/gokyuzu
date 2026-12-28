@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { nearFleet, tankerTrim } from './ramp-fleet.js';
-import { rad } from './ramp-traffic.js';
+import { rad, station } from './ramp-traffic.js';
 
 // blender/airports/build_props.py wheels4: track envelope, tyre radius,
 // tyre width, axle stations. The library bakes every wheel into one mesh.
@@ -12,9 +12,33 @@ const axles = {
   stairs_truck: [2.2, .42, .32, [2.2, -2.2]],
 };
 
+// Fit the rigid tractor to all four contact patches, in its own heading
+// frame. On a twisted slab the remaining diagonal displacement belongs to
+// the suspension. Keep the same frame for both LODs and the draw pin.
+function tugBed(height) {
+  const [width,,w,[front,rear]]=axles.tug, track=(width-w)/2+.012;
+  const up=new THREE.Vector3(0,1,0), normal=new THREE.Vector3(), tilt=new THREE.Quaternion();
+  let base,centre,twist;
+  return (o,p,y,moved)=>{
+    if(moved || y!==base){
+      base=y;
+      const fl=height(station(p,front,-track)),fr=height(station(p,front,track));
+      const rl=height(station(p,rear,-track)),rr=height(station(p,rear,track));
+      const right=(fr-fl+rr-rl)/(4*track), aft=(rl-fl+rr-fr)/(2*(front-rear));
+      normal.set(-right,1,-aft).normalize();
+      tilt.setFromUnitVectors(up,normal);
+      centre=(fl+fr+rl+rr)/4;
+      twist=(fl-fr-rl+rr)*.25*normal.y;
+    }
+    o.position.y=centre;
+    o.quaternion.multiply(tilt);
+    return twist;
+  };
+}
+
 // Keep the original vertices as an immutable bind pose. No extra draw per
 // wheel, and neither the static apron nor the second trailer gets deformed.
-function rig(body, name, near, trim) {
+function rig(body, name, trim) {
   const [width, r, w, stations] = axles[name];
   const source = body.geometry.attributes, original = source.position;
   const geometry = body.geometry = body.geometry.clone();
@@ -41,18 +65,15 @@ function rig(body, name, near, trim) {
   }
   const v = new THREE.Vector3(), front = new THREE.Euler(0, 0, 0, 'YXZ'), rear = front.clone();
   let lift = 0;
-  function animate(ds, turn, floor) {
-    if (ds || turn || front.y) {
-      // Below half a millimetre a change in the parked pose is not a
-      // steering arc. Dividing by that residual can snap to full lock.
-      front.y = Math.abs(ds)>.0005
-        ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1] - trim) * turn / ds), -.55, .55) : 0;
-      front.x = rear.x = (rear.x - ds / r) % (2 * Math.PI);
-      near.roll(front.x, front.y);
+  function animate(angle, steer, floor, twist, rolling) {
+    if (rolling) {
+      front.y=steer;
+      front.x=rear.x=angle;
       for (const { i, d, hub } of tyres) {
         const angles = d === stations[0] ? front : rear;
         v.set(original.getX(i) - hub, original.getY(i) - r, original.getZ(i) + d).applyEuler(angles);
-        position.setXYZ(i, v.x + hub, v.y + r, v.z - d - (d < 0 ? trim : 0));
+        const offset=hub*d<0 ? twist : -twist;
+        position.setXYZ(i, v.x + hub, v.y + r + offset, v.z - d - (d < 0 ? trim : 0));
         if (normal) {
           v.fromBufferAttribute(source.normal, i).applyEuler(angles);
           normal.setXYZ(i, v.x, v.y, v.z);
@@ -71,14 +92,16 @@ function rig(body, name, near, trim) {
   return { animate, dispose: () => geometry.dispose() };
 }
 
-export function vehicle(library, root, name, height, lamps, aircraft) {
+export function vehicle(library, root, name, height, mounts, aircraft) {
   const o = library.getObjectByName(name)?.clone();
   if (!o) return null;
   const body = o.getObjectByName(name + '_body');
   const trim = name === 'fuel_truck' ? tankerTrim(aircraft) : 0;
   const near = nearFleet(name, axles[name], trim, aircraft);
-  lamps?.apply(near.group);
-  const wheels = body?.isMesh ? rig(body, name, near, trim) : null;
+  mounts?.apply(near.group);
+  const bed=name==='tug' ? tugBed(height) : null;
+  if(bed)mounts?.bindTug?.(o);
+  const wheels = body?.isMesh ? rig(body, name, trim) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
   if(o.children.length)far.add(...o.children);
   // The close model sets its own per-part flags, including transparent
@@ -89,16 +112,32 @@ export function vehicle(library, root, name, height, lamps, aircraft) {
   o.add(lod);
   o.visible = true;
   root.add(o);
-  let last;
+  const [,r,,stations]=axles[name];
+  let last,angle=0,steer=0,twist=0;
   function move(p, floor = 3.56) {
     const h = p.h * rad;
     const ds = last ? (p.x - last.x) * Math.sin(h) - (p.z - last.z) * Math.cos(h) : 0;
     const delta = last ? (p.h - last.h) * rad : 0;
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
-    wheels?.animate(ds, turn, floor);
     o.position.set(p.x, height(p), p.z);
-    o.rotation.y = -h;
-    last = p;
+    o.rotation.set(0,-h,0);
+    const offset=bed ? bed(o,p,o.position.y,!last || p.x!==last.x || p.z!==last.z || p.h!==last.h) : 0;
+    const rolling=ds!==0 || turn!==0 || steer!==0 || offset!==twist;
+    if(rolling){
+      // Below half a millimetre a change in the parked pose is not a
+      // steering arc. Dividing by that residual can snap to full lock.
+      steer=Math.abs(ds)>.0005
+        ? -THREE.MathUtils.clamp(Math.atan((stations[0]-stations[1]-trim)*turn/ds),-.55,.55) : 0;
+      angle=(angle-ds/r)%(2*Math.PI);
+      twist=offset;
+      near.roll(angle,steer,twist);
+    }
+    wheels?.animate(angle,steer,floor,twist,rolling);
+    last ??= {};
+    last.x=p.x;last.z=p.z;last.h=p.h;
   }
-  return { move, delivered:near.delivered, dispose() { o.removeFromParent(); near.dispose(); wheels?.dispose(); } };
+  return { move, delivered:near.delivered, dispose() {
+    if(bed)mounts?.bindTug?.(null);
+    o.removeFromParent(); near.dispose(); wheels?.dispose();
+  } };
 }

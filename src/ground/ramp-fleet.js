@@ -606,8 +606,10 @@ function contact([width,r,w,stations],panes,train){
   const base=stations[0]-stations.at(-1);
   oval(0,-(stations[0]+stations.at(-1))*.5,width*.747,base*.5+2.31*r,train?.59:.53,true);
   // Centre the dark core on the actual tread, not on the axle tube.
+  const first=p.length/3;
   for(const d of stations)for(const s of sides)
     oval(((width-w)*.5+.012)*s,-d,w*(train?1.84:1.59),r*(train?1.64:1.43),.94);
+  const end=p.length/3;
   // Only outward-facing glass is visible. A light sky reflection at the
   // roof edge and a darker sill leave the cabin readable without depth writes.
   for(const corners of panes){
@@ -625,7 +627,17 @@ function contact([width,r,w,stations],panes,train){
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   const shadow=new T.Mesh(g,m);
   shadow.name='tyre-contact';
-  return shadow;
+  let last=0;
+  function flex(twist){
+    if(Math.abs(twist-last)<.00025)return;
+    last=twist;
+    const a=g.attributes.position;
+    for(let i=first;i<end;i++)a.setY(i,level+(a.getX(i)*a.getZ(i)>0?twist:-twist));
+    a.clearUpdateRanges();
+    a.addUpdateRange(first*3,(end-first)*3);
+    a.needsUpdate=true;
+  }
+  return {shadow,flex};
 }
 
 export function nearFleet(name,axles,trim=0,aircraft){
@@ -640,7 +652,7 @@ export function nearFleet(name,axles,trim=0,aircraft){
     obj.castShadow=obj.receiveShadow=true;
     group.add(obj);
   }
-  const shadow=contact(axles,panes,name.startsWith('baggage_'));
+  const {shadow,flex}=contact(axles,panes,name.startsWith('baggage_'));
   group.add(shadow);
   const freePlate=lettering(name,group,trim);
   let reading=0;
@@ -660,10 +672,11 @@ export function nearFleet(name,axles,trim=0,aircraft){
     color.needsUpdate=true;
   }
   const wheelPose=new T.Object3D();
-  function roll(angle,steer){
+  function roll(angle,steer,twist=0){
+    flex(twist);
     let i=0;
     for(const d of stations)for(const side of sides){
-      wheelPose.position.set(side*((axles[0]-w)*.5+.012),r,-d);
+      wheelPose.position.set(side*((axles[0]-w)*.5+.012),r+(side*d<0?twist:-twist),-d);
       // Reversing the axle must not reverse the tread at the pavement.
       wheelPose.rotation.set(side>0?-angle:angle,(d===stations[0]?steer:0)+(side>0?pi:0),0,'YXZ');
       wheelPose.updateMatrix();wheels.setMatrixAt(i++,wheelPose.matrix);

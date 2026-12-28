@@ -13,6 +13,14 @@ tractor.name='tug';library.add(tractor);
 const loader={loadGLTF:async()=>({scene:library})};
 const height=({x,z})=>.027*x-.019*z;
 const world={getGroundHeight:(x,z)=>height({x,z})};
+const up=new T.Vector3(0,1,0);
+const slope=new T.Quaternion().setFromUnitVectors(up,new T.Vector3(-.027,1,.019).normalize());
+// Independently rotate the clevis about the chassis datum. A vertical
+// pin at the centre height misses the actual bore on inclines.
+function pin(p,y,offset=0){
+  return new T.Vector3(0,y,-towPin-offset).applyAxisAngle(up,-p.h*rad)
+    .applyQuaternion(slope).add(new T.Vector3(p.x,height(p),p.z));
+}
 const ray=new T.Raycaster(),v=new T.Vector3(),m=new T.Matrix4(),color=new T.Color();
 const camera=new T.PerspectiveCamera(57,1360/768,.5,6000);
 for(const id of ['a350','a320neo','b737']){
@@ -32,7 +40,7 @@ for(const id of ['a350','a320neo','b737']){
     ramp.update(t);
     const eye=station({...p,h:p.h+towAngle/rad},towOffset);
     const target=new T.Vector3(eye.x,height(p)+axle,eye.z);
-    const tug=ramp.actors.tug,pin=station(tug,towPin);
+    const tug=ramp.actors.tug;
     let wheels=0,rod=0;
     const bogie=new T.Vector3();
     for(let i=0;i<tubes.count;i++){
@@ -43,8 +51,9 @@ for(const id of ['a350','a320neo','b737']){
         rod++;
       }
       if(color.getHex()===0xc8d2d7 && Math.abs(v.setFromMatrixColumn(m,0).length()-.094)<.0001){
-        v.setFromMatrixPosition(m);
-        assert.ok(Math.hypot(v.x-pin.x,v.y-height(tug)-.638,v.z-pin.z)<.00005);
+        assert.ok(v.setFromMatrixPosition(m).distanceTo(pin(tug,.638))<.00005);
+        for(const s of [-1,1])
+          assert.ok(v.set(0,0,s*.5).applyMatrix4(m).distanceTo(pin(tug,.638+s*.241))<.00005);
         rod++;
       }
       if(color.getHex()===0x202529 && v.setFromMatrixColumn(m,0).length()>.3){
@@ -65,11 +74,9 @@ for(const id of ['a350','a320neo','b737']){
       t.phase=phase;ramp.update(t);scene.updateMatrixWorld();
       const {eye,focus}=serviceShot(t,id,ramp.actors,camera.aspect);
       camera.position.copy(eye);camera.lookAt(focus.x,focus.y,focus.z);camera.updateMatrixWorld();
-      const pivot=station(ramp.actors.tug,towPin);
-      const joint=station(ramp.actors.tug,towPin+.145);
-      const end=station({...stop,h:towAngle/rad},towOffset),h=height(ramp.actors.tug);
-      const a=new T.Vector3(pivot.x,h+.83,pivot.z);
-      const b=new T.Vector3(joint.x,h+.6,joint.z).lerp(new T.Vector3(end.x,axle,end.z),.729);
+      const end=station({...stop,h:towAngle/rad},towOffset);
+      const a=pin(ramp.actors.tug,.83);
+      const b=pin(ramp.actors.tug,.6,.145).lerp(new T.Vector3(end.x,axle,end.z),.729);
       assert.ok(Math.abs(a.clone().project(camera).x-b.clone().project(camera).x)*680>90);
       for(const point of [a,b]){
         ray.set(camera.position,v.subVectors(point,camera.position).normalize());

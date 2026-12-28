@@ -45,7 +45,8 @@ export function batch(root, name, geometry, count, lit = true, cast = lit) {
   return {
     box(c, p, w, h, d, heading = 0) {
       obj.position.copy(p);
-      obj.rotation.set(0, -heading * rad, 0);
+      if(heading.isQuaternion)obj.quaternion.copy(heading);
+      else obj.rotation.set(0, -heading * rad, 0);
       emit(c, w, h, d);
     },
     beam(c, a, b, w, h, overlap=.012) {
@@ -107,7 +108,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
   const crew=marshaller(root,ground,pavement,aircraft,shadow);
-  let collar;
+  let collar,tractor;
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -640,26 +641,34 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   }
 
   function drawbar(p, axis, {axle, towOffset = 0}, k, leadIn) {
+    // The chassis carries the clevis. Reuse its full attitude and height
+    // but keep translations in the stand's small coordinate frame.
+    const mounted=(d,x,y)=>{
+      if(!tractor)return local(p,d,x,y);
+      const v=new THREE.Vector3(x,y,-d).applyQuaternion(tractor.quaternion);
+      return v.set(p.x+v.x,tractor.position.y+v.y,p.z+v.z);
+    };
+    const attitude=tractor?.quaternion??p.h;
     for (const s of [-1, 1]) {
-      box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
-      box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
+      box(white, mounted(3.03, 1.23 * s, .93), .27, .18, .08, attitude);
+      box(0xb52616, mounted(-3.03, 1.23 * s, .91), .24, .15, .08, attitude);
     }
     const orange=0xe6471b, rubber=0x202529, zinc=0xc8d2d7;
     // The draw pin stays captive in the top plate as the eye unlocks.
     // Its lower end clears the eye before the hydraulic ram extends.
-    const pin=(x,y,d=0)=>local(p,towPin+d,x,y);
+    const pin=(x,y,d=0)=>mounted(towPin+d,x,y);
     const lock=ease((k-.83)/.17), rise=.293*ease(k/.13)*(1-lock);
     tubes.beam(zinc,pin(0,.403+rise),pin(0,.873+rise),.094,.094);
     tubes.beam(orange,pin(0,.784+rise),pin(0,.865+rise),.188,.188);
     // The bail tips out towards the operator, away from the bumper.
     beam(orange,pin(0,.851+rise),pin(-.123,.979+rise,.118),.041,.054);
     beam(rubber,pin(-.123,.979+rise,.108),pin(-.123,.979+rise,.261),.067,.066);
-    box(zinc,pin(-.123,.979+rise,.268),.071,.072,.023,p.h);
+    box(zinc,pin(-.123,.979+rise,.268),.071,.072,.023,attitude);
     if (!k || !axis) return;
-    for(const s of [-1,1])lamps.add(local(p,3.081,1.226*s,.936),p.h,1.56,.205);
+    for(const s of [-1,1])lamps.add(mounted(3.081,1.226*s,.936),p.h,1.56,.205);
     // The ram joins the eye's neck, clear of the pin bore. The opposite
     // end follows the steering axle even on the tightest bend.
-    const a=local(p,towPin+.145,0,.6);
+    const a=pin(0,.6,.145);
     // The eye turns about the nose contact. On a slope its height still
     // belongs to that axle, not the pavement 40 cm ahead of it.
     const nose={...axis,y:ground(axis,0).y};
@@ -734,7 +743,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   }
 
   return {
-    lamps,
+    lamps:{...lamps,bindTug(o){tractor=o;}},
     begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); collar?.begin(); },
     finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.finish(); },
     dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); crew.dispose(); collar?.dispose(); },
