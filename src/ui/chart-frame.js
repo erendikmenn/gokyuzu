@@ -19,6 +19,20 @@ export function createChartFrame() {
     dx,dz,east,south,heading,
     gridX:(x,z)=>dx(x-u,z-v), gridZ:(x,z)=>dz(x-u,z-v),
     routeX:(x,z)=>u+east(x,z), routeZ:(x,z)=>v+south(x,z),
+    // Clip in the image's frame. Bounding the screen in route metres
+    // before turning it back to local metres made a 45° arrival request
+    // four times the visible tile area and evict its own detail tiles.
+    bounds(x,z,w,h,axes) {
+      if (!axes) {
+        const u=Math.abs(a*w)+Math.abs(c*h), v=Math.abs(b*w)+Math.abs(d*h);
+        return [x-u,z-v,x+u,z+v];
+      }
+      const [A,B,C,D,X,Z]=axes, det=A*D-B*C;
+      const cx=(D*(x-X)-C*(z-Z))/det, cz=(A*(z-Z)-B*(x-X))/det;
+      const u=(Math.abs((D*a-C*b)*w)+Math.abs((D*c-C*d)*h))/Math.abs(det);
+      const v=(Math.abs((A*b-B*a)*w)+Math.abs((A*d-B*c)*h))/Math.abs(det);
+      return [cx-u,cz-v,cx+u,cz+v];
+    },
     // Centre and scale are handled by the caller, here we turn the
     // backing artwork around the same point as every symbol.
     apply(ctx, x, z) {

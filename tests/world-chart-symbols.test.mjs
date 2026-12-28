@@ -40,7 +40,21 @@ for (const [id,from,to] of [['ist',sf,ist],['sf',ist,sf]]){
     const sceneHeading=Math.atan2(a*dx+c*dz,-(b*dx+d*dz));
     assert.ok(Math.abs(frame.heading(sceneHeading)-theta)<1e-8);
   }
+  // The local chart should only request the visible tiles, even if
+  // its route-grid bounding box is twice as wide and twice as tall.
+  const expectBounds=(left,right)=>left.forEach((v,k)=>assert.ok(Math.abs(v-right[k])<1e-6));
+  const cx=frame.routeX(300,-200),cz=frame.routeZ(300,-200);
+  expectBounds(frame.bounds(cx,cz,500,320,chart.axes),[-200,-520,800,120]);
   frame.set({}, { headingOffset:()=>135 }, x,-n);
+  const delta=Math.SQRT1_2*820;
+  expectBounds(frame.bounds(300,-200,500,320),[300-delta,-200-delta,300+delta,-200+delta]);
+  const corners=[];
+  for(const dx of [-500,500])for(const dz of [-320,320]){
+    const ex=cx+frame.east(dx,dz)-u,ez=cz+frame.south(dx,dz)-v;
+    corners.push([(d*ex-c*ez)/(a*d-b*c),(a*ez-b*ex)/(a*d-b*c)]);
+  }
+  const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
+  expectBounds(frame.bounds(cx,cz,500,320,chart.axes),[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]);
   assert.ok(Math.abs(frame.heading(-135*Math.PI/180))<1e-8);
   frame.set(null);
   assert.equal(frame.dx(75,-9),75);

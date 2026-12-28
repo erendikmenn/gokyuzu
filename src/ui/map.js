@@ -368,15 +368,12 @@ export function createNavMap({ hud, route }) {
   }
   function localLayer(c, x0,z0,x1,z1,s,mpp) {
     const [a,b,k,d,x,z]=localChart.axes;
-    const det=a*d-b*k;
-    const uv=[x0,x1].flatMap(i=>[z0,z1].map(j=>[(d*(i-x)-k*(j-z))/det,(a*(j-z)-b*(i-x))/det]));
-    const u=uv.map(p=>p[0]),v=uv.map(p=>p[1]);
     const px=t=>t*s;
-    const args=[c, Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),px,px,s,mpp];
+    const args=[c,x0,z0,x1,z1,px,px,s,mpp];
     c.save();
     c.transform(a,b,k,d,X(x),Y(z));
     const m=localImage.meta;
-    if(isOpen && s>=.009) localImage.refine?.(Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),()=>{
+    if(isOpen && s>=.009) localImage.refine?.(x0,z0,x1,z1,()=>{
       sourceChart=null; chartRevision++; dirty=true;
     });
     // The bay artwork fades in the outer 12%. Keep its backing there too.
@@ -1042,11 +1039,9 @@ export function createNavMap({ hud, route }) {
     c.setTransform(dpr, 0, 0, dpr, pad, pad);
     c.fillStyle = '#0a1729';
     c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
-    // Full screen extent in route metres, including the panned border.
+    // Full extent of the source artwork including the panned border.
     const w=(x1-x0)/2+pad*mpp, h=(z1-z0)/2+pad*mpp;
-    const ex=Math.abs(frame.east(w,0))+Math.abs(frame.east(0,h));
-    const ez=Math.abs(frame.south(w,0))+Math.abs(frame.south(0,h));
-    x0=view.cx-ex; x1=view.cx+ex; z0=view.cz-ez; z1=view.cz+ez;
+    [x0,z0,x1,z1]=frame.bounds(view.cx,view.cz,w,h,localChart?.axes);
     c.save();
     frame.apply(c,W/2,H/2);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
