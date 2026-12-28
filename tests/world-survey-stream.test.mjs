@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Group, PerspectiveCamera, Mesh, ShaderMaterial } from 'three';
+import { Group, PerspectiveCamera } from 'three';
 import { surveyDistance } from '../src/maps/world/tr-survey.js';
 import { streamRegions } from '../src/maps/world/region-stream.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
@@ -25,16 +25,15 @@ function at(lon,lat){
   const [x,n]=utm.fwd(lon,lat);return {x,z:-n,y:6096};
 }
 const object=new Group(),globe=new Group(),camera=new PerspectiveCamera();
-globe.name='global-surface';
-globe.add(new Mesh(undefined,new ShaderMaterial({transparent:true,defines:{WORLD_FLIGHT:1},
-  vertexShader:'#include <logdepthbuf_vertex>',fragmentShader:'#include <colorspace_fragment>'})));
+let regionWeight;
 object.add(globe);
 const registry=Object.fromEntries(['sf','ist','tr'].map(id=>[id,{id,assets:id+'/',data:id+'/',
   includesIstanbul:id==='tr',load:async()=>({MAP:{mapImage:id+'-map'}})}]));
 let builds=0;
 const focus=at(28.97,41.02),fields=[];
 const terrain=streamRegions({focus,map:{utm,regions,fields:[]},loader:{loadJSON:async()=>({})}},
-  {fields,object,stats:{},showGlobe(v){globe.visible=v;},getHeight:()=>1,update(){},updateSigns(){},dispose(){}},
+  {fields,object,stats:{},showGlobe(v){globe.visible=v;},setRegionBlend(w){regionWeight=w;},
+    getHeight:()=>1,update(){},updateSigns(){},dispose(){}},
   registry,{async terrain(){builds++;return {object:new Group(),tree:{},update(){},getHeight:()=>43,dispose(){}};},layers:[]});
 await terrain.ready;
 assert.equal(terrain.chartAt(focus).image,'ist-map');
@@ -75,6 +74,8 @@ const mounts=terrain.stats.regionMounts;
 for(let m=0;m<=145000;m+=160){
   tick({x:ist.x-.392*m,z:ist.z-.92*m,y:ist.y});
   const weight=terrain.stats.regionBlend;
+  assert.equal(regionWeight,weight);
+  assert.equal(globe.visible,weight<1);
   if(m<90000)assert.equal(weight,1,'premature coastal fade at '+m);
   assert.ok(weight<=previous && previous-weight<.05,'unexpected imagery change at '+m);
   if(m>120000)assert.equal(weight,0,'outside survey at '+m);

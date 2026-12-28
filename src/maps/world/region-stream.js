@@ -238,37 +238,6 @@ function frame(pack,utm,position,camera){
   cam.updateMatrixWorld(true);
 }
 
-// The transparent globe is already the first translucent pass after native
-// terrain. Fade that one draw over the live region, including at night. Keep
-// the original clip w for UV interpolation and fog. Only during overlap, bias
-// distant ground towards the eye so small DEM differences can't punch holes
-// in the fade. Near cockpit and aircraft depth stays untouched.
-function globeBlend(object){
-  const group=object.getObjectByName('global-surface');
-  const mat=group?.children.find(o=>o.material?.defines?.WORLD_FLIGHT)?.material;
-  const depth='#include <logdepthbuf_vertex>',color='#include <colorspace_fragment>';
-  if(!mat?.transparent || !mat.vertexShader.includes(depth) || !mat.fragmentShader.includes(color))return null;
-  const write=mat.depthWrite;
-  const blend=mat.uniforms.uRegionBlend={value:0};
-  const uniform='uniform float uRegionBlend;\n';
-  mat.vertexShader=uniform+mat.vertexShader.replace(depth,`
-    ${depth}
-    if(uRegionBlend>0. && isPerspectiveMatrix(projectionMatrix)){
-      float bias = 1.-.42*smoothstep(300.,1400.,gl_Position.w);
-      #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-        vFragDepth = 1.+gl_Position.w*bias;
-      #else
-        gl_Position.z += projectionMatrix[3].z*(1./bias-1.);
-      #endif
-    }
-  `);
-  mat.fragmentShader=uniform+mat.fragmentShader.replaceAll(color,color+'\n gl_FragColor.a*=1.-uRegionBlend;');
-  return weight=>{
-    blend.value=weight;
-    mat.depthWrite=write && (weight===0 || weight===1);
-  };
-}
-
 export function streamRegions(ctx,base,registry,factories){
   const {map,focus}=ctx,utm=map.utm,stats=base.stats;
   let pack=null,pending=null,desired=null,active=null,stopped=false,retryAt=0;
@@ -278,7 +247,7 @@ export function streamRegions(ctx,base,registry,factories){
   const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
   const geo=p=>utm.inv(p.x,-p.z);
   const original={...base};
-  const blend=globeBlend(base.object);
+  const blend=base.setRegionBlend?.bind(base);
   let progress=0;
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
