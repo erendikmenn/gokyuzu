@@ -175,6 +175,33 @@ try {
       assert.deepEqual(replaced.sort((a,b)=>a-b),[12,14,15,20,20,25,32,32,83,83,102,102],
         'replace exactly the bridge structures returned by the real city worker');
       console.log('PASS only confirmed bridge blocks replace city extrusions');
+      // Two independent eight-metre buildings lie under the lower road
+      // just south of the Manhattan cut. Check actual indexed faces at
+      // their centres with the city's real DEM placement.
+      const {axis}=ny.find(r=>r.suspension?.upper).suspension;
+      let roofs=0;
+      for(let j=0;j<anchors.length;j+=3) {
+        const u=anchors[j],v=anchors[j+1],s=axis.along(u,v);
+        if(s<35||s>90||Math.abs(axis.cross(u,v))>4)continue;
+        const x=x0+a*u+c*v,z=-n0+b*u+d*v;
+        const roof=view.height(x,z)+pos[(j?anchors[j-1]:0)*3+1];
+        assert.ok(!view.layer.excludes(x,z));
+        let floor=Infinity;
+        const p=g.position;
+        for(let i=0;i<g.spans.length;i+=SPAN)if(g.spans[i+3]===3) {
+          for(let k=g.spans[i+4];k<g.spans[i+5];k+=3) {
+            const l=3*g.index[k],m=3*g.index[k+1],n=3*g.index[k+2];
+            const dx=p[m]-p[l],dz=p[m+2]-p[l+2],ex=p[n]-p[l],ez=p[n+2]-p[l+2];
+            const det=dx*ez-dz*ex;
+            if(Math.abs(det)<1e-4)continue;
+            const t=((u-p[l])*ez-(v-p[l+2])*ex)/det,h=((v-p[l+2])*dx-(u-p[l])*dz)/det;
+            if(t>=0&&h>=0&&t+h<=1)floor=Math.min(floor,p[l+1]*(1-t-h)+p[m+1]*t+p[n+1]*h);
+          }
+        }
+        assert.ok(floor>roof+.5 && floor<roof+6,'the lower road clears each retained roof');
+        roofs++;
+      }
+      assert.equal(roofs,2);
       const ends=[];
       const west=grid.fwd(-74.000669,40.709121),east=grid.fwd(-73.992048,40.702265);
       assert.ok(view.height(west[0],-west[1])>5 && view.height(east[0],-east[1])>10,
@@ -209,11 +236,15 @@ try {
           const k=base+(j?rows[j-1]:0),p=view.at(k).lerp(view.at(k+1),.5);
           if(prev)assert.ok(Math.abs(p.y-prev.y)<p.distanceTo(prev)*.18,'smooth Manhattan approach');
           prev=p;
+          if(j===first&&spans[i+10]<0 || j===end-STATION&&spans[i+11]<0) {
+            assert.ok(Math.abs(view.at(k).distanceTo(view.at(k+1))-11)<.1,'land at the primary road width');
+            assert.ok(Math.abs(p.y-view.height(p.x,p.z))<.5,'land at the measured ground');
+          }
           if(Math.abs(rows[j+1])<925.7)continue;
           joined++;
           for(const v of [view.at(k),view.at(k+1)]) {
             assert.ok(fixed.some(p=>p.distanceTo(v)<.65),'the surveyed Manhattan road meets both deck edges');
-            if(v.y>30) {
+            if(v.y>34) {
               v.y+=1.1;
               assert.ok(guards.some(p=>p.distanceTo(v)<.65),'both upper rails follow each measured carriageway');
             }

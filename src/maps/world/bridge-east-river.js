@@ -5,9 +5,11 @@
 import { classifyRings } from '@mapbox/vector-tile';
 import { anchorage, anchorages } from './bridge-anchorages.js';
 
+// East/west grades are visual estimates. The western lower road must
+// clear the two retained warehouse roofs at the northern Manhattan cut.
 const sites=[
   {name:'Brooklyn Bridge',level:3,span:486,tower:83,stone:true,west:31,east:30},
-  {name:'Manhattan Bridge',level:2,span:446,tower:102,stone:false,west:26.5,east:21.3},
+  {name:'Manhattan Bridge',level:2,span:446,tower:102,stone:false,west:31,east:21.3},
 ];
 function hasName(layer,name,axis,span) {
   for(let i=0;i<layer?.length;i++) {

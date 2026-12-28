@@ -33,12 +33,13 @@ function traffic(routes,surface,step,half) {
   const candidates=new Map(),piers=supports(routes);
   const cell=(x,z)=>Math.floor(x/4)*2048+Math.floor(z/4);
   for(const r of routes) {
-    if(r.level!==1||r.length<9||r.kind==='walk'&&(!r.wet||r.length<24))continue;
+    const fixed=r.start.height!=null||r.end.height!=null;
+    if((r.level!==1&&!fixed)||r.length<9||r.kind==='walk'&&(!r.wet||r.length<24))continue;
     const p=r.points;
     for(const [edge,a,b] of [[r.start,p[0],p[1]],[r.end,p.at(-1),p.at(-2)]]) {
-      if(edge.seam||edge.joint)continue;
+      if(edge.seam||edge.joint||edge.height!=null)continue;
       const d=Math.hypot(b.x-a.x,b.z-a.z);
-      const q={a,edge,dx:(a.x-b.x)/d,dz:(a.z-b.z)/d,kind:r.kind,limit:r.wet?14:24};
+      const q={a,edge,dx:(a.x-b.x)/d,dz:(a.z-b.z)/d,kind:r.kind,limit:r.wet?14:24,fixed};
       for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++) {
         const key=cell(a.x,a.z)+2048*x+z;
         if(!candidates.has(key))candidates.set(key,[]);
@@ -47,7 +48,7 @@ function traffic(routes,surface,step,half) {
     }
   }
   if(!candidates.size&&!piers)return;
-  function match(p,q,kind) {
+  function match(p,q,kind,width) {
     const x=p.x*step-half,z=p.y*step-half;
     const targets=candidates.get(cell(x,z));
     if(!targets)return;
@@ -64,14 +65,17 @@ function traffic(routes,surface,step,half) {
       const u=x+dx*f,v=z+dz*f;
       if(Math.max(Math.abs(u),Math.abs(v))>=half)continue;
       edge.approach={x:u,z:v};edge.alignment=alignment;
+      // Only the known split-level approaches narrow to the mapped
+      // arterial. A single footway often represents a much wider quay.
+      if(target.fixed)edge.approach.half=width/2;
     }
   }
   for(const f of surface) {
     const p=f.properties,kind=kindOf(p),width=widths.get(p.class);
     for(const line of f.loadGeometry())if(line.length>1) {
       if(candidates.size) {
-        match(line[0],line[1],kind);
-        match(line.at(-1),line.at(-2),kind);
+        match(line[0],line[1],kind,width);
+        match(line.at(-1),line.at(-2),kind,width);
       }
       if(piers)for(let i=1;i<line.length;i++) {
         const a=line[i-1],b=line[i];
