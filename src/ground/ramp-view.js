@@ -46,7 +46,10 @@ export function serviceShot(t,id,actors,aspect=16/9) {
       // around the steered axle so that the tractor never hides the fork.
       const axis={...nose,h:nose.h+(t.towAngle||0)/rad};
       const moving=t.phase==='towing';
-      return shot(point(moving?1.3:-.25,moving?9.3:7.52,moving?3.46:2.32,axis),
+      // A tight right turn on a narrow display can place the eye
+      // behind the A320's intake. Stay forward of its leading lip.
+      const ahead=id==='a320neo' ? 1.55*ease(((t.towAngle||0)-.48)/.46) : 0;
+      return shot(point(moving?1.3+ahead:-.25,moving?9.3:7.52,moving?3.46+ahead*.82:2.32,axis),
         point(moving?2.66:2.36,0,moving?1.68:1.36,axis));
     }
     case 'start': case 'starting': case 'route':

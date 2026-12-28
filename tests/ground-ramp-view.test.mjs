@@ -110,6 +110,22 @@ for(const id of ['a350','a320neo','b737']){
       }
       console.log(id+suffix,line.length,'clear sightlines, screen span',
         project(line[0]).distanceTo(project(line.at(-1))).toFixed(0),'px');
+      if(id==='a320neo'){
+        camera.aspect=4/3;
+        camera.updateProjectionMatrix();
+        for(const towAngle of [.59,.78,.9,.97,1.04]){
+          film({guide,phase:'towing',towAngle,tug:1});
+          const axis={...nose,h:towAngle/rad};
+          for(const d of [1.25,2.33,5.4]){
+            const p=local(axis,d,0,d===5.4?1.1:.68);
+            project(p,'tight turn');
+            clear(p,model.tris,'turning drawbar',.08);
+          }
+        }
+        camera.aspect=aspect;
+        camera.updateProjectionMatrix();
+        film(t);
+      }
       model.dispose();
     }
   }
