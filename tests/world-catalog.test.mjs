@@ -5,11 +5,12 @@ import { createWorldAirports, distanceM } from '../src/maps/world-airports/index
 import { catalogRoute, searchAirports } from '../src/maps/world/catalog.js';
 import { createJourney } from '../src/maps/world/journey.js';
 import { cellAt } from '../src/maps/world/cells.js';
-import { chartCell } from '../src/maps/world/chart.js';
+import { airportRecord } from '../src/maps/world/game-map.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 import { toEcef } from '../src/maps/world/geo.js';
 
 const a = { lat: 41, lon: 29 }, b = { lat: 41.01, lon: 29 };
-const strip = { geometry: 'precise', a, b, lengthM: 1110, widthM: 35 };
+const strip = { aIdent: '01', bIdent: '19', geometry: 'precise', a, b, lengthM: 1110, widthM: 35 };
 const field = { id: 'TR-123', ...a, iata: 'ABC', name: 'Alan', elevationM: null, runways: [strip] };
 const lookup = (...rows) => searchAirports('abc', { search: async () => rows });
 assert.deepEqual(await lookup(null, {}, ...[
@@ -31,9 +32,22 @@ assert.equal(catalogRoute(from, null), null);
 const pair = catalogRoute(from, to);
 assert.deepEqual(pair.inCell(cellAt(from)), [from, to]);
 assert.deepEqual(pair.inCell(cellAt({ lat: 0, lon: 0 })), []);
-const cell = chartCell(cellAt(from), pair.fields);
-assert.deepEqual(cell.fields[0].strips, [{ a: toEcef(a), b: toEcef(b), width: 35 }]);
-assert.deepEqual(cell.fields[1].strips, []);
+// Check both ends after projection. The game's preferred runway can come first.
+function checkRunways(record, expected) {
+  const grid = freeGrid(record);
+  const { airport } = airportRecord(record, grid);
+  assert.equal(airport.runways.length, expected.length);
+  for (const strip of expected) {
+    const runway = airport.runways.find(r => r.id === strip.aIdent + '/' + strip.bIdent);
+    assert.equal(runway.width, strip.widthM);
+    for (const [i, point] of [strip.a, strip.b].entries()) {
+      const { x, z } = runway.ends[i];
+      assert.ok(toEcef(point).distanceTo(toEcef(grid.inv(x, -z))) < .001);
+    }
+  }
+}
+checkRunways(from, [strip]);
+checkRunways(to, []);
 console.log('PASS  invalid fields, colocated fixes, hyphenated IDs and only precise chart geometry');
 
 if (process.argv.includes('--snapshot')) {
@@ -48,10 +62,10 @@ if (process.argv.includes('--snapshot')) {
       if (f === target) flight.seek(flight.route.distanceM);
       assert.ok(distanceM(flight.point, f) < .01);
       assert.equal(flight.point.altitudeM, 10668);
-      const id = cellAt(f), [mark] = chartCell(id, route.inCell(id)).fields;
+      const [mark] = route.inCell(cellAt(f));
       const strips = (await db.get(f.id)).runways.filter(r => r.geometry === 'precise' && r.widthM > 0);
       assert.ok(strips.length);
-      assert.deepEqual(mark.strips, strips.map(r => ({ a: toEcef(r.a), b: toEcef(r.b), width: r.widthM })));
+      checkRunways(mark, strips);
     }
     assert.ok(flight.arrived);
     console.log('PASS  snapshot overflight', ...route.fields.map(f => f.id + '/' + f.runways.length));
