@@ -6,6 +6,7 @@ import { apronSink, contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
 import { baggage } from './ramp-bags.js';
+import { baggageOperator } from './baggage-operator.js';
 import { baggageRun, clearance, LANE } from './baggage-transfer.js';
 import { bridgeEdge, moveBaggage } from './baggage-motion.js';
 import { rad, station, ease } from './ramp-traffic.js';
@@ -164,7 +165,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const mains=mainGearShadows(spec,ground,pavement,shadow);
   const {socket,aircraftRotation}=serviceRig(root,spec);
   const crew=marshaller(root,(q,y)=>ground(q,y-settled),pavement,aircraft,shadow);
-  let collar,tractor;
+  let collar,tractor,operator;
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -534,6 +535,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const aft = aircraft==='a350' || aircraft==='a320neo' || aircraft==='b737';
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
+    operator?.(run,loading,unfold);
     if (aircraft==='a350' && k>.4) aftBay(nose,hold,unfold);
     else if(aft && k>.4){
       // The 737 plug swings inwards. Close the gaps between the slats
@@ -791,6 +793,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
 
   return {
     lamps:{...lamps,bindTug(o){tractor=o;},sink},
+    bindTrain(lead){operator=baggageOperator(lead.children[0]);},
     begin() {
       settled=sink();
       lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); collar?.begin();
