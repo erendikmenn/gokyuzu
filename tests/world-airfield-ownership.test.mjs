@@ -58,8 +58,29 @@ assert.equal(current.f.gate,keep);
 current.f.dispose();
 console.log('PASS one visible strip per scene across vicinity mount, shared threshold, eviction and independent views');
 
+// Two independent catalogues of one paved strip can differ in length,
+// bearing and assigned width. Require the same reciprocal identifiers.
+const field=new Group(), fixed=mount(field,first,false);
+const other={...line(250),width:35,ends:[
+  {x:237,z:1115,ident:'36'}, {x:264,z:-1113,ident:'18'},
+]};
+for (const [r,expected] of [
+  [other,1], [{...other,surface:'TURF'},2],
+  [{...other,ends:other.ends.map(p=>({...p,ident:p.ident+'L'}))},2],
+  [line(277),2], [line(319),2],
+  [{...other,ends:other.ends.map(p=>({...p,z:p.z*1.14}))},2],
+]) {
+  const {group,f}=mount(field,{...repeated,runways:[r]},true);
+  assert.equal(count(field)[0]+softCount(field),expected,'survey alias vs distinct strip '+JSON.stringify(r));
+  f.dispose();
+  group.removeFromParent();
+}
+fixed.f.dispose();
+console.log('PASS shifted thresholds, counter-surveys, separate parallel and grass strip');
+
 if (available) {
-  for (const [id,alias,expected] of [['K1M2','MS10',1],['12NC','NC54',3],['NC54','12NC',3]]) {
+  for (const [id,alias,expected] of [['K1M2','MS10',1],['12NC','NC54',3],['NC54','12NC',3],
+    ['FL34','KZ01',1],['KZ01','FL34',1]]) {
     const start=await directory.get(id), utm=freeGrid(start);
     const a=airportRecord(start,utm), b=airportRecord(await directory.get(alias),utm);
     const root=new Group(), group=new Group();
@@ -73,7 +94,7 @@ if (available) {
     assert.equal(count(group)[0]+softCount(group),b.airport.runways.length);
     neighbour.dispose();
   }
-  console.log('PASS shared runway aliases in both catalogue pairs');
+  console.log('PASS shared runway aliases in all three catalogue pairs');
 }
 
 function softCount(root) {
