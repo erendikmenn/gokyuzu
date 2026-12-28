@@ -10,6 +10,38 @@ const geoKey = key => 's2/' + key + '.webp';
 const tileKey = key => 'v1/' + key + '.webp';
 const side = 512;
 
+// At 16× a 20/° page can pass beneath the aircraft before a live request
+// returns. Walk the actual ground track, including corner crossings and the
+// date line. Future pages have no right to overwrite an occupied modulo slot.
+export function flightCorridor(point,height,vx,vy,latency) {
+  const result=[];
+  const lead=Math.min(8,Math.max(4,latency*2+1));
+  for(const n of [4,20]) {
+    if(height>(n===20?7200:16000))continue;
+    const u=(point.lon+180)*n,v=(90-point.lat)*n;
+    const dx=vx*n,dy=vy*n;
+    let i=Math.floor(u),j=Math.min(180*n-1,Math.floor(v)),eta=0;
+    const sx=Math.sign(dx),sy=Math.sign(dy);
+    for(let step=0;step<10 && eta<lead && j>=0 && j<180*n;step++) {
+      const ex=dx?(i+(sx>0?1:0)-u)/dx:Infinity;
+      const ey=dy?(j+(sy>0?1:0)-v)/dy:Infinity;
+      const exit=Math.min(ex,ey),x=wrap(i,360*n);
+      if(exit-eta>.015) {
+        // Keep the medium page underneath an entire group of fine ones.
+        // Prefer a fine page with time to fade in over one about to expire.
+        const slack=eta-latency-.6;
+        const short=Math.max(0,.8-(exit-eta));
+        const priority=n===4 ? eta-10 : Math.max(.55*slack,-1.2*slack)+1.5*short;
+        result.push({x,y:j,n,slot:(n===20?18:9)+x%3+3*(j%3),key:n+'/'+x+'/'+j,priority});
+      }
+      if(ex<=ey)i+=sx;
+      if(ey<=ex)j+=sy;
+      eta=exit;
+    }
+  }
+  return result.sort((a,b)=>a.priority-b.priority);
+}
+
 export function photoPlan(point, height, dx, dy, has, high = true) {
   const list = planTiles(point,height,dx,dy);
   // 5-degree atlas pages provide a full horizon while passing tile borders.
@@ -89,7 +121,7 @@ export function createSurveyImagery(renderer, u, quality) {
     cells[tile.slot].set(tile.x,tile.y,0,kind);
   },dt=>{
     for (const c of cells) if(c.x>=0 && c.z<1)c.z=Math.min(1,c.z+dt*1.65);
-  },has?t=>t.wide||survey(t)||has(tileKey(t.key)):null);
+  },has?t=>t.wide||t.n===1||survey(t)||has(tileKey(t.key)):null);
   const stats=stream.stats;
   stats.imageryMiB=maps.image.depth;
   stats.waterMaskKiB=0;
@@ -100,7 +132,15 @@ export function createSurveyImagery(renderer, u, quality) {
     age+=dt;
     if(age>.17 || Math.abs(p.lon-lastLon)>.01 || Math.abs(p.lat-lastLat)>.01){
       const height=p.altitudeM-Math.max(0,(stats.meanHeight||0)-500);
-      stream.plan(photoPlan(p,height,wrap(p.lon-lastLon+180,360)-180||0,lastLat-p.lat||0,has,high));
+      const east=wrap(p.lon-lastLon+180,360)-180||0,south=lastLat-p.lat||0;
+      const list=photoPlan(p,height,east,south,has,high);
+      // Measure actual travel per wall second, including accelerated flight.
+      // A teleport or a camera cut carries no useful ground velocity.
+      const speed=111195*Math.hypot(east*Math.cos(p.lat*Math.PI/180),south)/age;
+      const fast=live && has && speed>500 && speed<6500 && age>.004;
+      const corridor=fast ? flightCorridor(p,height,east/age,south/age,stats.liveSeconds??1) : null;
+      stream.plan(list,corridor);
+      stats.corridor=!!corridor;
       lastLon=p.lon;lastLat=p.lat;age=0;
     }
     stream.tick(dt);
