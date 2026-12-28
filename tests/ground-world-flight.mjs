@@ -14,7 +14,7 @@ import { openTaxiPaths } from '../src/ground/stands.js';
 import { distance, groundField, groundGame, models } from './ground-game.mjs';
 import spec from '../src/aircraft/a350/spec.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { gateLoad } from '../src/ground/gate-load.js';
+import { BAG, gateLoad } from '../src/ground/gate-load.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { worldAnchor } from '../src/maps/world/game-map.js';
@@ -140,6 +140,7 @@ for(const {phase} of ops.active.lane.legs || [{phase:'route'}]){
 permit('holdShort','lineUp');permit('ready','depart');
 assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
 const km=Math.round(state.navRoute.remaining()/1000);
+const caption=document.querySelector('.gk-flight-atc'),calls=[];
 lever.throttle=1;
 let engaged=false,seconds=0;
 while(seconds<62000 && !landing.ending){
@@ -155,6 +156,7 @@ while(seconds<62000 && !landing.ending){
   if(touchdown){lever.throttle=0;lever.brake=.65;}
   const dt=!engaged || f.agl<600 ? 1/30 : f.agl<3200 ? .08 : .18;
   step(dt);
+  if(!caption.hidden && calls.at(-1)!==caption.textContent)calls.push(caption.textContent);
   landing.update(dt,f);
   seconds+=dt;
 }
@@ -162,6 +164,12 @@ assert.ok(engaged && takeoffs===1 && touchdown?.onRunway && f.onGround && landin
 assert.ok(Math.abs(touchdown.verticalSpeed)<2 && f.fuel>0);
 const arrival=landing.last.runway;
 assert.ok(arrival.startsWith(to+' '));
+assert.equal(calls.length,4,calls.join(' / '));
+assert.ok(calls[0].includes('airborne, runway '+runway+'.'));
+assert.ok(calls[1].includes('contact Departure'));
+assert.ok(calls[2].includes('runway '+arrival.split(' ')[1]+', slow to taxi speed') && calls[2].includes('yavaşla'));
+assert.ok(calls[3].includes('Wilco'));
+const fuelLeft=Math.round(f.fuel);
 await Promise.resolve();
 const card=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Kapıya ilerle'));
 const before={...f.position};
@@ -185,9 +193,24 @@ if(manual.includes(to) && !(to==='LTFJ' && charts)){
   result=t.guide.distance.toFixed(2)+' m';
   press('next');until('connect');press('next');until('unload');
   assert.ok(t.dock===1 && t.bags===state.gateLoad.count);
+  const dry=f.mass-f.fuel,bags=t.bags;
+  press('next');until('empty');
+  assert.equal(t.bags,0);
+  assert.ok(Math.abs(f.mass-f.fuel-dry+bags*BAG)<1 && t.fuelTarget>f.fuel);
+  press('next');until('refuel',()=>t.tanker===1 && f.fuel>fuelLeft+10);
+  assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
+  until('load');
+  assert.ok(!t.tanker && Math.abs(t.fuelTarget-f.fuel)<1);
+  press('next');until('loaded');
+  assert.ok(t.bags===bags && Math.abs(f.mass-f.fuel-dry)<1 && f.mass<=spec.mass.mtow+1);
+  press('next');until('push');
+  assert.ok(!t.dock && !t.carts && t.tug===1 && t.path);
+  permit('push','next');until('start');
+  assert.ok(f.parkingBrake && !t.tug && t.moved>50 && f.engines.every(e=>e.out));
+  result+=' + '+bags+' bags, fuel, push';
 }
 assert.equal(f.resets,resets);
 console.log('PASS',wasm?'WASM':'JS',from,mounted[0].gate.id,runway,'→',arrival,
-  t.stop.ref,km+' km',touchdown.verticalSpeed.toFixed(2)+' m/s',result,Math.round(f.fuel)+' kg');
+  t.stop.ref,km+' km',touchdown.verticalSpeed.toFixed(2)+' m/s',result,fuelLeft+' kg on arrival');
 g.dispose();
 for(const site of mounted)site.dispose();
