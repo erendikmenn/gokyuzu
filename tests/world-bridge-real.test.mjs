@@ -162,6 +162,48 @@ try {
       }
       assert.equal(ends.length,4);
       assert.ok(Math.max(...ends)<.1,'both carriageways meet both Brooklyn anchorages');
+      const north=await read(4824,6159);
+      view.layer.install({...north.t,slot:1},north.g);
+      for(let n=0;n<24;n++)view.layer.update(view.point,.05);
+      const fixed=[],guards=[];
+      for(let i=0;i<g.spans.length;i+=SPAN)if(g.spans[i+3]===3) {
+        for(let j=g.spans[i+4];j<g.spans[i+5];j++)fixed.push(view.at(g.index[j]));
+        for(let j=g.spans[i+5];j<g.spans[i+6];j++)guards.push(view.at(g.index[j]));
+      }
+      const rows=north.g.stations,spans=north.g.spans,base=bridgeLimits('high').vertices;
+      let joined=0;
+      for(let i=0;i<spans.length;i+=SPAN) {
+        if(spans[i+10]<0 && spans[i+11]<0)continue;
+        const first=spans[i+8]*STATION,end=spans[i+9]*STATION;
+        let prev;
+        for(let j=first;j<end;j+=STATION) {
+          const k=base+(j?rows[j-1]:0),p=view.at(k).lerp(view.at(k+1),.5);
+          if(prev)assert.ok(Math.abs(p.y-prev.y)<p.distanceTo(prev)*.18,'smooth Manhattan approach');
+          prev=p;
+          if(Math.abs(rows[j+1])<925.7)continue;
+          joined++;
+          for(const v of [view.at(k),view.at(k+1)]) {
+            assert.ok(fixed.some(p=>p.distanceTo(v)<.65),'the surveyed Manhattan road meets both deck edges');
+            if(v.y>30) {
+              v.y+=1.1;
+              assert.ok(guards.some(p=>p.distanceTo(v)<.65),'both upper rails follow each measured carriageway');
+            }
+          }
+        }
+      }
+      assert.equal(joined,3);
+      const eastRamps=[];
+      const landing=grid.fwd(-73.986433,40.699750);
+      for(let i=0;i<g.spans.length;i+=SPAN) {
+        for(const k of [g.spans[i+8],g.spans[i+9]-1]) {
+          const j=k?g.stations[k*STATION-1]:0;
+          const p=view.at(j).lerp(view.at(j+1),.5);
+          if(p.y>27 && Math.hypot(p.x-landing[0],p.z+landing[1])<14)eastRamps.push(p);
+        }
+      }
+      assert.equal(eastRamps.length,2,'retain both upper ramps beyond the Manhattan lower deck');
+      assert.ok(eastRamps[0].distanceTo(eastRamps[1])>19);
+      console.log('PASS Manhattan upper and lower roads at the seam and both eastern ramps');
     }
     view.layer.dispose();
     let suspension=0;

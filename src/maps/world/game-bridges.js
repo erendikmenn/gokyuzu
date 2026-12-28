@@ -137,16 +137,19 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     }
     const lo=spans[i+10],hi=spans[i+11];
     const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
-    const left=lo<0?0:lo-h-st[first+3],right=hi<0?0:hi-h-delta-st[end-STATION+3];
     const low=a?.peer?Math.min(a.cap,a.peer.cap):st[first+3];
     const high=b?.peer?Math.min(b.cap,b.peer.cap):st[end-STATION+3];
     const slope=a?.peer?a.grade:b?.peer?b.grade:0;
+    const startHeight=lo<0?h+low:lo,endHeight=hi<0?h+delta+high:hi;
     for(let j=first;j<end;j+=STATION) {
       const ground=anchors[j+2],last=st[j+4]*3;
       // Span a valley instead of draping the deck over the river bed.
       const t=st[j+2];
-      const lift=(slope?Math.min(st[j+3],low+slope*t,high+slope*(1-t)):st[j+3])+left*(1-t)+right*t;
-      const top=spans[i+3]===3?0:Math.max(ground+.16,Math.max(ground,h+delta*t)+lift);
+      const lift=slope?Math.min(st[j+3],low+slope*t,high+slope*(1-t)):st[j+3];
+      // An approach to a known deck has a fixed end elevation. Adding a
+      // second generic ramp here would introduce a hump at the anchorage.
+      const grade=lo>=0||hi>=0?startHeight+(endHeight-startHeight)*t:Math.max(ground,h+delta*t)+lift;
+      const top=spans[i+3]===3?0:Math.max(ground+.16,grade);
       if(force||Math.abs(top-anchors[j+3])>.06||Math.abs(ground-anchors[j+4])>.1) {
         const edge=j===first?a:j===end-STATION?b:null;
         row(e,j,start,top,ground,edge);

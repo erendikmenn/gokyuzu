@@ -5,13 +5,13 @@ const stone=0xb2a18b, cap=0xd2c4ac, shade=0x766a60, steel=0x597487, rim=0x8fa4ad
 const asphalt=0x68696b, dark=0x36444c, amber=0xffca76;
 
 export function suspension(r,g,detail) {
-  const {a,b,axis,stone:masonry,west,east}=r.suspension;
+  const {a,b,axis,stone:masonry,west,east,upper}=r.suspension;
   const {vertex,quad,box,night}=g,{dx,dz,length}=axis;
   const w=r.width/2,span=b.s-a.s,center=(a.s+b.s)/2;
   const at=s=>({x:axis.x+s*dx,z:axis.z+s*dz,nx:-dz,nz:dx});
   const deck=s=>{
     const t=s/length;
-    return west+(east-west)*t+(masonry?14:17)*4*t*(1-t);
+    return west+(east-west)*t+(44.5-(west+east)/2)*4*t*(1-t);
   };
   const metal=masonry?0x6c7472:steel;
   const cable=masonry?0x9a8873:0x7a94a8;
@@ -19,25 +19,40 @@ export function suspension(r,g,detail) {
 
   // Each tier is an indexed continuous box girder. The two upper roads
   // on Manhattan leave a void down the middle over the lower level.
-  function girder(left,right,dy,depth,c,tier) {
+  function girder(lane,dy,depth) {
     let prev=-1;
     for(let i=0;i<=panels;i++) {
-      const cut=!masonry && !i?-.5*(left+right)*dx/dz:0;
-      const s=length*i/panels,p=at(s+cut),y=deck(s)+dy;
-      const j=vertex(p,left,y,c);
-      vertex(p,right,y,c);
+      const t=i/panels,s=length*t;
+      const offset=lane?lane.u0+(lane.u1-lane.u0)*t:0;
+      const half=lane?(!i||i===panels?lane.width/2:4.75):w;
+      const left=offset-half,right=offset+half;
+      const p=at(lane?lane.s0+(lane.s1-lane.s0)*t:s),y=deck(s)+dy;
+      const j=vertex(p,left,y,asphalt);
+      vertex(p,right,y,asphalt);
       vertex(p,left,y-depth,metal);vertex(p,right,y-depth,dark);
+      if(lane) {
+        for(const edge of [left,right]) {
+          const k=vertex(p,edge,y,rim);
+          vertex(p,edge,y+1.1,rim);
+          if(i)quad(1,prev+k-j,k,k+1,prev+k-j+1);
+        }
+        if(detail===2) {
+          const k=vertex(p,offset-.115,y+.07,0xd1cbbc);
+          vertex(p,offset+.115,y+.07,0xd1cbbc);
+          if(i)quad(2,prev+k-j,k,k+1,prev+k-j+1);
+        }
+      }
       if(i) {
-        quad(tier,prev,j,j+1,prev+1);
-        quad(tier,prev,j,j+2,prev+2);
-        quad(tier,prev+1,prev+3,j+3,j+1);
+        quad(0,prev,j,j+1,prev+1);
+        quad(0,prev,j,j+2,prev+2);
+        quad(0,prev+1,prev+3,j+3,j+1);
         quad(1,prev+2,prev+3,j+3,j+2);
       }
       prev=j;
     }
   }
-  girder(-w,w,0,masonry?3.3:3.8,asphalt,0);
-  if(!masonry)for(const d of [-1,1])girder(11*d-4.75,11*d+4.75,7.6,1.4,asphalt,0);
+  girder(null,0,masonry?3.3:3.8);
+  if(upper)for(const lane of upper)girder(lane,7.6,1.4);
 
   // The surveyed promenade divides around the centre leg of both
   // Brooklyn towers. Keep this split even in the medium-distance mesh.
@@ -64,11 +79,10 @@ export function suspension(r,g,detail) {
       if(detail===2)strip(walk,outer,outer,3.7,4.7,0x827763,2);
     }
   }
-  if(detail===2)for(const sign of [-1,1]) {
-    const y=masonry?.07:7.67;
-    for(const offset of (masonry?[4.2,12.5]:[6.8,14])) {
+  if(detail===2 && masonry)for(const sign of [-1,1]) {
+    for(const offset of [4.2,12.5]) {
       const u=sign*offset;
-      strip(steps,()=>u-.115,()=>u+.115,y,y,0xd1cbbc,2);
+      strip(steps,()=>u-.115,()=>u+.115,.07,.07,0xd1cbbc,2);
     }
   }
 
@@ -131,19 +145,24 @@ export function suspension(r,g,detail) {
   function manhattan(p,top,h) {
     box(0,p,-20.2,20.2,-6,6.8,6,0x939087,shade);
     for(const u of [-16,16]) {
-      box(0,p,u-2.35,u+2.35,5.8,top,3.9,rim,steel);
+      const edge=Math.sign(u)*17.7;
+      box(0,p,u-2.35,u+2.35,5.8,h-3,3.9,rim,steel);
+      box(0,p,edge-.72,edge+.72,h-3,h+13,3.9,rim,steel);
+      box(0,p,u-2.35,u+2.35,h+13,top,3.9,rim,steel);
       if(detail)box(1,p,u-3.1,u+3.1,top-4,top,5,night?amber:rim,steel);
       if(detail===2) {
         for(const z of [-4,4]) {
           const q={...p,x:p.x+dx*z,z:p.z+dz*z};
-          vertical(2,q,u,7,top-4,1.62,0x43576c);
+          vertical(2,q,u,7,h-3,1.62,0x43576c);
+          vertical(2,q,u,h+13,top-4,1.62,0x43576c);
           q.x+=dx*z*.03;q.z+=dz*z*.03;
           for(let i=0;i<12;i++) {
             const y=8+i*7.4,s=i%2?1.55:-1.55;
+            if(y<h+13 && y+7.4>h-3)continue;
             band(2,q,q,u-s,u+s,y,y+7.4,.63,rim);
           }
         }
-        for(const y of [8,h-6,h+9,top-29,top-14])box(2,p,u-2.7,u+2.7,y,y+1.4,4.3,steel,dark);
+        for(const y of [8,h-6,h+13,top-29,top-14])box(2,p,u-2.7,u+2.7,y,y+1.4,4.3,steel,dark);
       }
     }
     for(const y of [h-4,top-29,top-14,top-3])box(0,p,-15,15,y,y+2.9,3.6,rim,steel);
@@ -166,7 +185,7 @@ export function suspension(r,g,detail) {
     for(const u of [-15,15])box(1,at(s),u-2,u+2,deck(s)-4,deck(s)+10,15,rim,steel);
   }
   for(const sign of [-1,1]) {
-    const u=sign*(masonry?14.2:15.1);
+    const u=sign*(masonry?14.2:w-.35);
     const crown=Math.min(a.height,b.height)-2.2,sag=deck(center)+(masonry?5.5:11.5);
     const cableY=s=>{
       if(s<a.s)return deck(left)+4+(crown-deck(left)-4)*((s-left)/(a.s-left))**1.6;
@@ -179,6 +198,12 @@ export function suspension(r,g,detail) {
         const s=s0+(s1-s0)*i/steps,t=s0+(s1-s0)*(i+1)/steps;
         const p=at(s),q=at(t),y=cableY(s),Y=cableY(t);
         band(0,p,q,u,u,y,Y,.72,cable);
+        if(detail===2) {
+          // A second face preserves the cable when seen from above.
+          const j=vertex(p,u-.53,y,cable);
+          vertex(p,u+.53,y,cable);vertex(q,u+.53,Y,cable);vertex(q,u-.53,Y,cable);
+          quad(2,j,j+1,j+2,j+3);
+        }
         if(i && y>deck(s)+2)vertical(1,p,u,deck(s),y,.22,metal);
         if(detail===2 && masonry && i%2===0) {
           const tower=s0===a.s && i>=steps/2 || s0===b.s ? b:a;
@@ -190,14 +215,13 @@ export function suspension(r,g,detail) {
       const s=length*i/panels,t=length*(i+1)/panels,p=at(s),q=at(t);
       const y=deck(s),Y=deck(t),side=sign*(w-.15);
       band(1,p,q,side,side,y+.65,Y+.65,.65,rim);
-      const upper=masonry?3:6.35;
-      if(!masonry)band(1,p,q,u,u,y+8.24,Y+8.24,.65,rim);
+      const truss=masonry?3:6.35;
       if(detail===2) {
-        band(2,p,q,u,u,y+upper,Y+upper,.3,metal);
-        band(2,p,q,u,u,y+(i%2?upper:0),Y+(i%2?0:upper),.3,rim);
+        band(2,p,q,u,u,y+truss,Y+truss,.3,metal);
+        band(2,p,q,u,u,y+(i%2?truss:0),Y+(i%2?0:truss),.3,rim);
       }
       if(night && i%2===0) {
-        const h=y+(masonry?1.3:8.9);
+        const h=y+1.3;
         const j=vertex(p,side-.88,h,amber,-1.4);
         vertex(p,side-.88,h,amber,1.4);
         vertex(p,side+.88,h+1.2,amber,1.4);
