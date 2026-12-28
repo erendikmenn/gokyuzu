@@ -437,6 +437,17 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const toHold=manual && manual.leg.goal<manual.lane.length;
     const nearStand = g.distance < 60 && !toHold;
     canvas.hidden = !automatic && !departure && (!taxi || nearStand);
+    // Prepare a loaded field after servicing, before pathfinding and
+    // radio clearance need the same animation frame. The first canvas
+    // copy forces deferred vector rasterization on several browsers.
+    if (!draw && canvas.hidden && t.phase==='disconnect' && last!==t.phase &&
+        !field.provisional && (!field.gate?.prepareTaxi || field.gate.chartPaths?.()?.length)) {
+      globalThis.requestIdleCallback?.(()=>{
+        if (draw || trip!==t || !canvas.hidden || t.stop!==s || field.provisional) return;
+        draw=chart(field,s,canvas,world);
+        draw(t.guide,null,0,null,0,{});
+      });
+    }
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
       draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,{
