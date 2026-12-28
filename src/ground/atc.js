@@ -1,6 +1,5 @@
 import { apronSpeaking, createATCRadio } from '../audio/atc-radio.js';
-import { runwayEnds } from '../flight/fixedwing-autopilot.js';
-import { clearance } from './taxi-graph.js';
+import { contactStrip } from './runways.js';
 
 // Simplified game exchanges, not operational clearances. No invented
 // frequencies, taxiway names or real traffic service. Crossings refer only
@@ -72,14 +71,12 @@ function handoff(state,landing,info) {
   const f=state.view;
   if(landing && (!info?.onRunway || info.belly || info.water))return;
   const p=Number.isFinite(info?.x+info?.z) ? info : f.position;
-  const h=f.heading*Math.PI/180;
-  const strip=runwayEnds(state.world.runways).find(r=>r.ident && r.airport &&
-    Math.cos(h-r.course)>.94 && clearance(r,p)<=r.width/2);
+  const strip=contactStrip(state.world.runways,p,f.heading);
   if(!strip)return;
   const call=aircraft[f.spec.id]||'Irtifa 1';
   const tower=(airports[strip.airport]||strip.airport)+' Tower';
   const runway='runway '+strip.ident;
-  const hint=landing ? 'B ile yavaşla. İniş kartından kapını seç.' :
+  const hint=landing ? 'B ile yavaşla. İniş kartında kapı seçeneğini kontrol et.' :
     'Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
   const rows=landing ? [
     {role:'Tower',line:call+', '+runway+', slow to taxi speed. Report ready to vacate.',hint},

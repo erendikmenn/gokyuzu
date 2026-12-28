@@ -7,6 +7,7 @@ import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { taxiStrips } from './runways.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
@@ -21,16 +22,6 @@ function airportAt(world, icao) {
     world.runways?.nearby?.find(a=>a.icao===icao);
 }
 
-// Do not silently drop an unknown strip from the crossing checks, or
-// let runwayEnds' defaults turn a missing heading into a northbound taxi.
-function taxiStrips(airport) {
-  const strips=airport?.runways;
-  if(!strips?.length || strips.some(r=>!(r.width>0) || r.ends?.length!==2 ||
-    r.ends.some(e=>!e?.ident || ![e.x,e.z,e.headingTrue].every(Number.isFinite))))return [];
-  return strips.flatMap((strip,i)=>runwayEnds({
-    airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
-  }).map(r=>({...r,surface:strip.surface,strip:strip.id || i+1})));
-}
 function nearby(world, f) {
   let best = null, distance = Infinity;
   let airports=world.layers?.find((l) => l.airports)?.airports;
