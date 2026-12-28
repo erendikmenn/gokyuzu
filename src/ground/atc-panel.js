@@ -27,8 +27,8 @@ html.gk-touch .gk-apron .gk-atc kbd { display:none; }
 @media(max-height:520px) { .gk-flight-atc { top:54px; font-size:11px; padding:5px 8px; } }
 /* Stack the call with the gear cue. Leave the touch controls and the full HUD's horizon clear. */
 .gka-col .gk-flight-atc { position:static; transform:none; max-width:100%; flex-shrink:0; }
-.gka-col${guidance} { width:max-content; }
-.gkh${guidance} .gkh-chip { bottom:max(6px,var(--gk-bottom,0px) + 4px,var(--gkx-mid-b,0px)); }
+.gka-col${guidance} { width:max-content; padding-bottom:var(--gkl-room,0px); }
+.gkh${guidance} .gkh-chip { bottom:max(6px,var(--gk-bottom,0px) + 4px,var(--gkx-mid-b,0px)); margin-bottom:var(--gkl-room,0px); }
 .gkh:has(.gkh-chip.show) .gka-col${guidance} { margin-bottom:calc(42px * var(--ps)); }
 html:not(.gk-touch) .gka-col .gk-flight-atc { order:-1; }
 html:not(.gk-touch) .gka-col${guidance} { top:max(105px,124px * var(--ps),var(--fma-top,0px) + 42px * var(--s)); }

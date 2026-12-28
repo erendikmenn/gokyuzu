@@ -279,11 +279,14 @@ try {
     const radio=flightCaption();
     box.replaceWith(radio.box);
     window.groundPanel.radio=radio.show;
+    const {mountCruise}=await import('/src/ui/long-haul.js');
+    window.groundPanel.speed=mountCruise({...state,hud,view:f,input:{state:{}}},{active:true});
+    window.groundPanel.time=0;
   });
-  for(const [width,height] of sizes){
+  for(const [width,height] of [...sizes,[531,340]]){
     await page.setViewportSize({width,height});
     problems.push(...await page.evaluate(()=>{
-      const {plane:f,hud,world,onboarding,radio}=window.groundPanel;
+      const {plane:f,hud,world,onboarding,radio,speed:cruise}=window.groundPanel;
       const bad=[];
       for(const mode of ['full','compact'])for(const view of ['exterior','cockpit']){
         hud.setMode(mode);
@@ -294,6 +297,7 @@ try {
         f.gearHandleDown=true; hud.update(f,{world,view});
         f.gearHandleDown=false; hud.update(f,{world,view});
         onboarding.assist.update(.1,f,{view});
+        cruise.update(window.groundPanel.time+=300);
         const assist=document.querySelector('.gka-chip-main'),a=assist.getBoundingClientRect();
         const help=document.querySelector('.gkt-f1').getBoundingClientRect();
         if(a.left<0 || a.right>innerWidth || (a.right>help.left && a.top<help.bottom && a.bottom>help.top) ||
@@ -301,7 +305,7 @@ try {
           bad.push({width:innerWidth,height:innerHeight,mode,view,assist:a.right});
         const check=box=>{
           const r=box.getBoundingClientRect();
-          const collision=[...document.querySelectorAll('.gka-cue,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{
+          const collision=[...document.querySelectorAll('.gka-cue,.gka-app,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{
             if(el===box || el.closest('.gkh-off,.gkc-off'))return false;
             const b=el.getBoundingClientRect();
             return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
@@ -317,13 +321,15 @@ try {
         radio(null);
         check(cue);
         // The approach display needs room for the speed and automatic throttle at the same time.
-        Object.assign(f,{agl:440,altitude:440,verticalSpeed:-4,gearHandleDown:true,
-          nav:{valid:true,index:5,count:7,dist:8300,brg:64,kind:'faf',name:'FAF',legSpeed:81},
-          assist:{on:true,at:{on:true,tgt:81},app:{stage:'final',name:'LTFJ 06R',dir:0,trackCmd:0,glide:0,dist:8300,vert:0}}});
+        Object.assign(f,{agl:625,altitude:625,verticalSpeed:-4,gearHandleDown:true,
+          nav:{valid:true,index:5,count:7,dist:11800,brg:64,kind:'faf',name:'FAF',legSpeed:81},
+          assist:{on:true,at:{on:true,tgt:81},app:{stage:'final',name:'LTFJ 06R',dir:0,trackCmd:0,glide:0,dist:11800,vert:0}}});
         hud.update(f,{world,view});
         onboarding.assist.update(.1,f,{view});
+        cruise.update(window.groundPanel.time+=300);
         const app=document.querySelector('.gka-app.on');
         check(app);
+        check(document.querySelector('.gkl-return'));
         const speed=app.querySelector('.gka-t3'),s=speed.getBoundingClientRect();
         const tag=app.querySelector('.gka-at').getBoundingClientRect();
         if(!speed.textContent.includes('kt') || !tag.width || app.scrollWidth>app.clientWidth+1 ||

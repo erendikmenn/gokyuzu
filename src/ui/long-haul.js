@@ -43,6 +43,11 @@ const css = `
   font:700 14px var(--gk-mono); color:var(--gk-teal); background:rgba(4,15,24,.9); border:1px solid currentColor;
   padding:8px 16px; border-radius:12px; cursor:pointer; pointer-events:auto; }
 html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w,94%); }
+.gkh:has(.gkl-return:not([hidden])) { --gkl-room:52px; }
+@media (min-width:531px) and (max-height:400px) {
+  .gkh:not(.gkh-touch):has(.gkl-return:not([hidden])) { --gkl-room:36px; }
+  html:not(.gk-touch) .gkh .gkl-return { bottom:calc(6px + var(--gk-bottom,0px)); padding-block:5px; }
+}
 @media (max-width:820px) {
   .gkh-pause:has(.gkl-panel) .gkh-pt { font-size:clamp(23px,6vw,32px); }
   .gkh-pause:has(.gkl-panel) .gkh-pbtns { max-width:96%; flex-wrap:wrap; justify-content:center; gap:6px; }
@@ -51,7 +56,7 @@ html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w
   html:not(.gk-touch) .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return {
     left:calc(50% - 45px * var(--ps)); max-width:calc(100% - 574px * var(--ps)); padding-inline:6px; font-size:12px; }
 }
-@media (max-width:539px) {
+@media (max-width:530px) {
   .gkh-pause:has(.gkl-panel) .gkh-pinfo { grid-template-columns:repeat(2,auto); gap:6px 16px; }
   html:not(.gk-touch) .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return {
     left:50%; max-width:94%; bottom:calc(242px * var(--ps)); }
