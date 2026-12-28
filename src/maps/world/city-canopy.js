@@ -18,6 +18,18 @@ function choose(lat,lon,wood,rank) {
 }
 const low=[7,4,13,9,11,12,6,10,1],spread=[11,6,13,7,12,12,7,8,2];
 
+// More and less open stands share a continuous 16-cell lattice. Use
+// global tile coordinates so adjacent and independently loaded trees
+// agree at every border, even at the antimeridian.
+function stand(x,z) {
+  const i=x>>4,j=z>>4,k=(i+1)&262143;
+  const u=(x&15)/16,v=(z&15)/16;
+  const a=u*u*(3-2*u),b=v*v*(3-2*v);
+  const h0=(1-a)*featureSeed(i,j)+a*featureSeed(k,j);
+  const h1=(1-a)*featureSeed(i,j+1)+a*featureSeed(k,j+1);
+  return ((1-b)*h0+b*h1)/4294967296;
+}
+
 export function canopy(zones,job) {
   const {width:N,step,vegetation}=zones;
   const {lat,x=0,y=0,size}=job;
@@ -49,9 +61,11 @@ export function canopy(zones,job) {
       const a=east+(u+.5-N/2)*step,b=south+(v+.5-N/2)*step;
       if(a>-620&&a<786&&b>-644&&b<1023)continue;
     }
-    const key=featureSeed(x*N+u,y*N+v);
-    if((key&65535)/65536 >= (wood?cover:garden))continue;
-    const rank=featureSeed(key,91271),s=choose(lat,lon,wood,rank%100);
+    const gx=x*N+u,gz=y*N+v,key=featureSeed(gx,gz);
+    const scrub=type===3;
+    const probability=wood?cover*(.25+1.5*stand(gx,gz)):garden;
+    if((key&65535)/65536>=probability)continue;
+    const rank=featureSeed(key,91271),s=scrub?8:choose(lat,lon,wood,rank%100);
     const j=16+n*12;
     view.setFloat32(j,(u-N/2+.19+.62*((key>>>16)&255)/255)*step,true);
     view.setFloat32(j+4,(v-N/2+.19+.62*(key>>>24)/255)*step,true);

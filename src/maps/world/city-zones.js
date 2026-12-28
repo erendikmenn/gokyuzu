@@ -42,9 +42,13 @@ export function cityZones(layers,span) {
   const land=new Uint8Array(N*N), vegetation=new Uint8Array(N*N), roads=new Uint8Array(N*N);
   polygons(layers.landuse,t=>zoneId.get(t.class),(a,b,type)=>land.fill(type,a,b));
   polygons(layers.landcover,t=>t.class==='wood'?2:
-    t.class==='grass'&&/^(park|garden|scrub|orchard)$/.test(t.subclass)?1:0,(a,b,type)=>vegetation.fill(type,a,b));
+    t.class==='grass'&&/^(park|garden|orchard)$/.test(t.subclass)?1:0,(a,b,type)=>vegetation.fill(type,a,b));
+  // A large tree polygon often contains mapped scrub, scree and beach
+  // patches. Honour those even if the wood feature is last in the tile.
+  polygons(layers.landcover,t=>t.class==='grass'&&t.subclass==='scrub',(a,b)=>vegetation.fill(3,a,b));
   // Never infer forests from open lawns, airport grass or recreation pitches.
   const clear=(a,b)=>vegetation.fill(0,a,b);
+  polygons(layers.landcover,t=>/^(rock|sand|ice|wetland|water)$/.test(t.class),clear);
   polygons(layers.landuse,t=>/^(pitch|railway|parking|airport)$/.test(t.class),clear);
   polygons(layers.aeroway,()=>1,clear);
   polygons(layers.water,()=>1,clear);

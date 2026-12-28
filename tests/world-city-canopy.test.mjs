@@ -57,3 +57,29 @@ function points(data) {
 }
 assert.deepEqual(points(half),points(full),'unrelated woods never change the density of this forest');
 console.log('PASS deterministic SF tree records, quality budgets, distributed coverage, road, airport, water, building and field exclusions');
+
+const cover=[
+  [{class:'grass',subclass:'scrub'},ring(8,12,70,228)],
+  [{class:'rock',subclass:'scree'},ring(80,12,70,228)],
+  [{class:'sand',subclass:'beach'},ring(150,12,75,228)],
+  [{class:'wood'},ring(0,0,256,256)],
+];
+const mixed=cover=>cityZones({landcover:{extent:256,length:cover.length,feature(i){
+  const [properties,area]=cover[i];
+  return {type:3,properties,loadGeometry:()=>[area]};
+}}},span);
+const mix=canopy(mixed(cover),job);
+assert.deepEqual(mix,canopy(mixed([...cover].reverse()),job));
+const view=new DataView(mix.buffer);
+let shrubs=0;
+for(let i=16;i<mix.length;i+=12){
+  const x=view.getFloat32(i,true)/8+128,y=view.getFloat32(i+4,true)/8+128;
+  if(y<12||y>=240)continue;
+  assert.ok(x<80||x>=225,'scree and beach must stay clear');
+  if(x>=8&&x<78) {
+    assert.equal(species[mix[i+8]],'shrub');
+    assert.ok(mix[i+9]/4<=3);
+    shrubs++;
+  }
+}
+assert.ok(shrubs>60);
