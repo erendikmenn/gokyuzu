@@ -481,7 +481,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       // Keep 13 m measured normal to the lane, with the same miter limit.
       function seam(index,offset,width) {
         const u=p[index*2],v=p[index*2+1];
-        const alongX=v===0 || v===4096, alongY=u===0 || u===4096;
+        // Clipping can leave a ~1e-14 tile-unit residue instead of zero.
+        const boundary=v=>Math.min(Math.abs(v),Math.abs(v-4096))<1e-8;
+        const alongX=boundary(v), alongY=boundary(u);
         if (alongX===alongY) return;
         const [x,n]=projectTile(utm,tx+(u+(alongX ? 1:0))/4096,ty+(v+(alongY ? 1:0))/4096);
         const edge=new THREE.Vector2(x-field.x-path[index].x,-n-field.z-path[index].y).normalize();

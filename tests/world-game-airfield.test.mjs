@@ -145,7 +145,7 @@ assert.equal(testMap.children.length, 2, 'replace the same slot in place');
 // coordinate at the cut. A perpendicular end cap leaves a thin crack even
 // under a main wheel near the centre of a 26 m lane (LTAI 18L).
 const seamY = tile.y+1;
-for (const [side, line] of [[0,[2420,3800,2450.85,4096]],[1,[2450.23,0,2481,296]]]) {
+for (const [side, line] of [[0,[2420,3800,2450.85,4096]],[1,[2450.23,1.42e-14,2481,296]]]) {
   const y=tile.y+side, key=tile.x+'-'+y;
   generic.install({...tile,key,y,slot:tile.slot+side},
     {tile:[tile.x,y],taxi:[line],taxiRefs:['A'],apron:[]});
