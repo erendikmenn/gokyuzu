@@ -303,10 +303,13 @@ export function streamRegions(ctx,base,registry,factories){
     stats.regionBlend=T.MathUtils.smoothstep(progress,0,1);
     blend?.(stats.regionBlend);
   }
-  function tick(position,dt,camera){
-    if (utm.follow?.(position,base.fields.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000))) {
+  function preparePosition(position){
+    if (utm.follow?.(position,base.fields?.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000))) {
       original.reproject?.();
     }
+  }
+  function tick(position,dt,camera){
+    preparePosition(position);
     const point=geo(position);
     const match=select(point);
     desired=match?.id||null;
@@ -367,7 +370,7 @@ export function streamRegions(ctx,base,registry,factories){
   })();
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
-    ready,obstacle,
+    ready,obstacle,preparePosition,
     chartAround:vicinity,
     chartAt(p){
       if(!active)return moving(p);

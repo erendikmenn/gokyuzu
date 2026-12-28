@@ -38,3 +38,16 @@ for(let i=0;i<20000;i++) {
 }
 assert.ok(moves>50);
 console.log('PASS',moves,'continuous frame changes, 10 far fields, 4km radial error',largest,'m');
+import { FlightView } from '../src/sim/view.js';
+// A jump must refresh the local chart before the host's first terrain query.
+const travel=freeGrid(start);
+const world={terrain:{preparePosition:p=>travel.follow(p)}};
+for(const [lon,lat] of [[151.18,-33.94],[139.78,35.55],[174.78,-37.01],[126.45,37.46]]) {
+  const [x,n]=base.fwd(lon,lat);
+  const view={_resets:0,_host:{exec(op,p){
+    assert.equal(op,'reset');
+    assert.ok(distanceM(travel.inv(p.x,-p.z),{lon,lat})<.01);
+  }}};
+  FlightView.prototype.reset.call(view,{x,z:-n},world);
+}
+console.log('PASS terrain frame ready before the first host contact after a distant reset');
