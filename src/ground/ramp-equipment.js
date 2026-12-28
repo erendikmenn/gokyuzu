@@ -349,7 +349,9 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     const slot=i=>(i%4-1.5)*.622;
     const trainStep=Math.hypot(first.x-second.x,first.z-second.z);
     const along=i=>slot(i)-(i<8?0:trainStep);
-    const beltTime=3, slideTime=.87, runSpeed=1.52;
+    // Time is measured in intervals between cases. The near lift has to
+    // stow before the following handle reaches the throat of the belt.
+    const beltTime=3, slideTime=.56, runSpeed=1.52;
     const finish=i=>beltTime+Math.abs(along(i))/runSpeed+slideTime;
     const active=loading || unloading;
     const fraction=loading ? 1-t.progress : t?.progress;
@@ -364,16 +366,19 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       } else if(time>=beltTime){
         const dist=along(i), run=Math.min(Math.abs(dist),(time-beltTime)*runSpeed);
         const u=1+(time-finish(i))/slideTime;
-        const slide=ease((u-.22)/.78), side=lane+slide*(stack-lane);
+        const slide=ease((u-.14)/.86), side=lane+slide*(stack-lane);
         const height=.834+Math.max(0,y-.834)*ease(u/.26)
           +Math.min(0,y-.834)*ease((u-.64)/.36)+.06*4*slide*(1-slide);
         const centre=local(first,Math.sign(dist)*run,side,height);
         bags.place(i,centre,Math.PI/2-first.h*rad);
         if(u>0){
-          // A short lifting tray clears the lower tier before sliding in.
-          const pad=raised(centre,-.025);
-          box(steel,pad,.52,.044,.43,first.h);
-          beam(yellow,local(first,slot(i)-(i<8?0:trainStep),lane,.788),pad,.081,.054);
+          // Withdraw the lifting tray horizontally before lowering it.
+          // Otherwise its underside cuts into the case below the stack.
+          const reach=slide*(1-ease((slide-.43)/.27));
+          const lift=(height-.834)*(1-ease((slide-.69)/.18));
+          const pad=local(first,Math.sign(dist)*run,lane+reach*(stack-lane),.819+lift);
+          box(steel,pad,.48,.026,.43,first.h);
+          beam(yellow,local(first,slot(i)-(i<8?0:trainStep),lane,.758),raised(pad,-.018),.081,.042);
         }
       }
     }

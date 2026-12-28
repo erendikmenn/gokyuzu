@@ -57,14 +57,16 @@ function hardware() {
   tyre.dispose();hub.dispose();
   box(black,.262,.158,0,.024,.031,.145);
   box(black,0,.123,.352,.165,.034,.028);
-  box(webbing,0,.308,.115,.383,.008,.045);
+  // Recess the clasp and label under the stacking plane. A second
+  // case rests on the fabric and ribs without swallowing the buckle.
+  box(webbing,0,.306,.115,.383,.008,.045);
   for(const s of [-1,1])
-    box(webbing,s*.211,.284,.115,.074,.011,.045,0,0,-s*.74);
-  box(black,.087,.314,.115,.058,.007,.052);
-  box(steel,.087,.318,.115,.042,.004,.036);
-  box(0xfff4df,-.09,.313,-.145,.081,.006,.173);
-  box(0xe86a25,-.09,.317,-.214,.081,.003,.03);
-  for(let i=0;i<5;i++)box(black,-.09,.317,-.146+i*.012,.066,.003,i%2 ? .008 : .004);
+    box(webbing,s*.211,.282,.115,.074,.011,.045,0,0,-s*.74);
+  box(black,.087,.308,.115,.058,.006,.052);
+  box(steel,.087,.3114,.115,.042,.001,.036);
+  box(0xfff4df,-.09,.308,-.145,.081,.005,.173);
+  box(0xe86a25,-.09,.311,-.214,.081,.0015,.03);
+  for(let i=0;i<5;i++)box(black,-.09,.311,-.146+i*.012,.066,.0015,i%2 ? .008 : .004);
   return finish();
 }
 

@@ -107,15 +107,32 @@ for(const id of ['a350','a320neo','b737']) {
   const nose={x:0,y:0,z:0,h:0}, roads=serviceRoads(nose,id);
   const train=roads.approach(nose).train(1).map(q=>({...q,y:0}));
   const hardware=root.getObjectByName('baggage-fittings');
+  const equipmentBoxes=root.getObjectByName('service-equipment');
+  const envelope=new T.Box3(), tray=new T.Box3(), overlap=new T.Box3(), delta=new T.Vector3();
+  for(const name of ['baggage-fittings','baggage-shell','baggage-fabric']){
+    const {geometry}=root.getObjectByName(name);
+    geometry.computeBoundingBox();
+    envelope.union(geometry.boundingBox);
+  }
+  const bounds=Array.from({length:16},()=>new T.Box3());
+  equipmentBoxes.geometry.computeBoundingBox();
+  function clear(box,other,label){
+    if(!box.intersectsBox(other))return;
+    overlap.copy(box).intersect(other).getSize(delta);
+    assert.ok(Math.min(delta.x,delta.y,delta.z)<.0001,id+' '+label+' crosses a case');
+  }
   const [d,x]=roads.layout.hold, lane=train[1].x-.375;
   for(const phase of ['unloading','loading']){
     const previous=[], crossed=new Set(), belted=new Set();
+    let trays=0;
     for(let step=0;step<=1000;step++){
       loader.begin();
       loader.train(train,nose,roads.layout.hold,1,{phase,progress:step/1000,count:60,bags:phase==='loading'?0:60});
       loader.finish();
       for(let i=0;i<hardware.count;i++){
         hardware.getMatrixAt(i,matrix);
+        bounds[i].copy(envelope).applyMatrix4(matrix);
+        for(let j=0;j<i;j++)clear(bounds[i],bounds[j],'case');
         const p=new T.Vector3().setFromMatrixPosition(matrix);
         if(previous[i])assert.ok(previous[i].distanceTo(p)<.066,id+' discontinuous case '+i);
         if(p.x<x+.15 && Math.abs(p.z+d)<.01)belted.add(i);
@@ -125,9 +142,22 @@ for(const id of ['a350','a320neo','b737']) {
         }
         previous[i]=p;
       }
+      // At zero heading identify each transverse lifting tray by its
+      // footprint. It and the ram immediately below must clear both tiers.
+      for(let j=0;j<equipmentBoxes.count;j++){
+        equipmentBoxes.getMatrixAt(j,matrix);
+        if(Math.abs(matrix.elements[0]-.48)>.0001 || Math.abs(matrix.elements[5]-.026)>.0001)continue;
+        trays++;
+        for(const k of [j,j+1]){
+          equipmentBoxes.getMatrixAt(k,matrix);
+          tray.copy(equipmentBoxes.geometry.boundingBox).applyMatrix4(matrix);
+          for(let i=0;i<hardware.count;i++)clear(tray,bounds[i],'tray');
+        }
+      }
     }
     assert.equal(belted.size,16);
     assert.equal(crossed.size,8);
+    assert.ok(trays>100);
   }
   loader.dispose();
 }
