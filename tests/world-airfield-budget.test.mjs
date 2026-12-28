@@ -61,6 +61,18 @@ for (const id of fields) {
     }
     site.update(gate);
     assert.deepEqual(site.gate,gate,id+' stable initial position');
+    root.traverse(m=>{
+      if (!['aprons','regional-apron','taxiways','gate-apron','terminals'].includes(m.name)) return;
+      const {attributes:{position,normal},index}=m.geometry;
+      for (let j=0;j<index.count;j+=3) {
+        const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);
+        if (position.getY(a)!==position.getY(b) || position.getY(c)!==position.getY(a)) continue;
+        const dx=position.getX(b)-position.getX(a),dz=position.getZ(b)-position.getZ(a);
+        const ny=dz*(position.getX(c)-position.getX(a))-dx*(position.getZ(c)-position.getZ(a));
+        assert.ok(ny>=0 && normal.getY(a)===1 && normal.getY(b)===1 && normal.getY(c)===1,
+          id+' '+m.name+' level triangles must face up, even inside tight bends');
+      }
+    });
     const {draws,triangles,lights,textures,buffers}=budget(root);
     const stamp=id+' '+(compact?'compact':'full');
     assert.ok(textures<(compact?6:7.1)*1048576,stamp+' textures');

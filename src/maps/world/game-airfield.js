@@ -84,7 +84,7 @@ function residentOwners(plan,utm) {
 // are in metres: roof sheets, curtain walls, concrete panels and lane markings
 // keep their scale even on a 400 m concourse.
 function batch() {
-  const vertices = [], faces = [], layers = [], uv=[];
+  const vertices = [], faces = [], layers = [], uv=[], walls=[];
   function vertex(p, h, u, v, kind) {
     vertices.push(p.x, h, p.y);
     layers.push(u, v, kind);
@@ -116,6 +116,7 @@ function batch() {
         // Height is constant over the wall. The shader can tile the upper
         // floors without repeating apron doors or adding any triangles.
         const k = vertex(a, -.4, u, height, 3);
+        walls.push(k);
         vertex(a, height, u, height, 3);
         uv.push(u/18,0,u/18,1);
         u += a.distanceTo(b);
@@ -164,11 +165,38 @@ function batch() {
   }
   function mesh(name, order, night, field) {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    const position=new THREE.Float32BufferAttribute(vertices,3);
+    geometry.setAttribute('position',position);
     geometry.setAttribute('detail', new THREE.Float32BufferAttribute(layers, 3));
     if (uv.length) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+    // Inside a bend tighter than the taxiway width the inner mitres
+    // can reverse one triangle. Keep the upward winding in the actual
+    // uploaded coordinates so adjacent normals do not cancel to black.
+    const p=position.array;
+    for (let i=0;i<faces.length;i+=3) {
+      const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
+      if ((p[b+2]-p[a+2])*(p[c]-p[a]) < (p[b]-p[a])*(p[c+2]-p[a+2])) {
+        const j=faces[i+1];
+        faces[i+1]=faces[i+2];
+        faces[i+2]=j;
+      }
+    }
+    // Planar roofs and paving share an exact up vector. The four
+    // vertices of each wall are independent of the roof and next face.
+    const normals=new Int16Array(p.length);
+    for (let i=1;i<p.length;i+=3) normals[i]=32767;
+    for (const k of walls) {
+      const i=k*3, dx=p[i+6]-p[i],dz=p[i+8]-p[i+2];
+      const scale=32767/(Math.hypot(dx,dz)||1);
+      const nx=Math.round(dz*scale),nz=Math.round(-dx*scale);
+      for (let j=i;j<i+12;j+=3) {
+        normals[j]=nx;
+        normals[j+1]=0;
+        normals[j+2]=nz;
+      }
+    }
+    geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
-    geometry.computeVertexNormals();
     const material = field ? field.facade ??= terminalMaterial(night) : pavementMaterial(night);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
