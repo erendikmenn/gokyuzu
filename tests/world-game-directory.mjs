@@ -12,6 +12,8 @@ export function gameDirectory() {
     { ...sample('KJFK'), iata: 'JFK', name: 'John F Kennedy' },
     { ...sample('RJTT'), iata: 'HND', name: 'Tokyo Haneda' },
     { ...sample('YSSY'), iata: 'SYD', name: 'Sydney' },
+    // regionCatalog supplies KSFO's native thresholds when the menu loads them.
+    { id: 'KSFO', iata: 'SFO', name: 'San Francisco', lat: 37.619, lon: -122.375, runways: [] },
     { ...sample('EGLL'), iata: 'LHR', name: 'London Heathrow' },
     { id: 'LTFD', name: 'Edremit', lat: 39.554, lon: 27.013, runways: [] },
   ];

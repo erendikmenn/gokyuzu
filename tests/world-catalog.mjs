@@ -2,18 +2,13 @@
 // The real menu runs on the game's page, without starting a renderer or a server.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
-import { newSilentPage } from '../tools/qa/silent-page.mjs';
+import { withWorldDOM } from './world-dom-page.mjs';
+import { SEEN_KEY } from '../src/retention/news.js';
 import { gameDirectory } from './world-game-directory.mjs';
 
 const base = 'http://127.0.0.1:5822';
 const html = (await readFile('index.html', 'utf8')).replace(/<script type="module"[^>]*><\/script>/, '');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
-  '--mute-audio', '--disable-background-networking', '--disable-component-update', '--disable-gpu',
-  '--disable-webgl', '--disable-software-rasterizer', '--disable-features=WebGPU',
-] });
-try {
-  const page = await newSilentPage(browser, { serviceWorkers: 'block' });
+await withWorldDOM(async page=>{
   const errors = [], directory = gameDirectory();
   page.setDefaultTimeout(6000);
   page.on('pageerror', e => errors.push(String(e)));
@@ -26,8 +21,10 @@ try {
         const r = await directory.respond(pathname, route.request().headers().range);
         return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
       }
-      if (/^\/(?:src\/data|data\/(?:sf|ist|tr))\/[\w./-]+\.json$/.test(pathname))
+      if (/^\/(?:src\/(?:data|ui\/assets|aircraft\/a350)|data\/(?:sf|ist|tr))\/[\w./-]+\.json$/.test(pathname))
         return route.fulfill({ path: '.' + pathname, contentType: 'application/json' });
+      if (/^\/src\/ui\/assets\/(bay|ist|tr)-map\.jpg$/.test(pathname))
+        return route.fulfill({ path: '.' + pathname, contentType: 'image/jpeg' });
       if (/^\/(src|node_modules\/three|data\/world)\/[\w./-]+\.js$/.test(pathname))
         return route.fulfill({ path: '.' + pathname, contentType: 'text/javascript' });
       if (/^\/(build\.json|manifest\.json|favicon|assets\/|renders\/|apple-touch-icon)/.test(pathname))
@@ -44,6 +41,17 @@ try {
       const { MAPS, loadMap, pickMap } = await import('/src/maps/index.js');
       const { AIRCRAFT } = await import('/src/aircraft/registry.js');
       const { createMenu } = await import('/src/ui/menu.js');
+      // Trace the source image through the native projection and the
+      // menu's canvas copy. Leave the browser's real 2D draws in place.
+      const source = new WeakMap(), proto = CanvasRenderingContext2D.prototype;
+      const draw = proto.drawImage;
+      proto.drawImage = function (image,...args) {
+        const result = draw.call(this,image,...args);
+        const url = source.get(image) || image.currentSrc;
+        if (url) source.set(this.canvas,url);
+        return result;
+      };
+      window.mapSource = canvas => source.get(canvas);
       const id = pickMap(new URLSearchParams(location.search));
       const load = key => loadMap(key, { loadJSON: async path => (await fetch(path)).json() });
       const { spawns } = await load(id);
@@ -56,11 +64,47 @@ try {
     if (staged) labels.push('Dünya');
     assert.deepEqual(await page.locator('.gkm-maps button').allTextContents(), labels);
     if (!staged) {
+      // The muted test profile counts as a return visit. Finish the normal
+      // menu's news cycle before testing Escape in the airport picker.
+      await page.waitForFunction(key=>localStorage.getItem(key),SEEN_KEY);
+      if (await page.locator('.gkr-news').isVisible()) await page.keyboard.press('Escape');
       assert.deepEqual(directory.reads, []);
       assert.ok(await page.locator('.gkm-world-input').isHidden());
+      await page.waitForFunction(()=>document.querySelector('img.gkm-map-img')?.naturalWidth>0);
+      assert.match(await page.locator('img.gkm-map-img').first().getAttribute('src'),/\/bay-map\.jpg$/);
     }
   }
   const from = page.getByLabel('Kalkış meydanı ara'), to = page.getByLabel('Varış meydanı ara');
+  async function artwork(field,name) {
+    await page.waitForFunction(id=>{
+      const input = document.querySelector('.gkm-world-input input');
+      return !input.disabled && input.value.startsWith(id+' · ');
+    },field);
+    const card = page.locator('canvas.gkm-map-img');
+    await card.waitFor({state:'attached'});
+    const result = await card.evaluate(c=>{
+      // The centre of the Bay is open water. Sample the whole map.
+      const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const colours = new Set();
+      let opaque = 0, total = 0;
+      for (let y=8; y<c.height; y+=16) for (let x=8; x<c.width; x+=16) {
+        const k = (y*c.width+x)*4;
+        total++;
+        if (pixels[k+3]!==255) continue;
+        opaque++;
+        colours.add(pixels[k]*65536+pixels[k+1]*256+pixels[k+2]);
+      }
+      return {source:window.mapSource(c),colours:colours.size,coverage:opaque/total};
+    });
+    assert.equal(new URL(result.source).pathname,'/src/ui/assets/'+name+'-map.jpg');
+    assert.ok(result.colours>100 && result.coverage>.8,JSON.stringify(result));
+    console.log('PASS  native artwork',field,name,result.colours,Math.round(result.coverage*100)+'%');
+  }
+  await artwork('LTFM','ist');
+  await from.fill('KSFO');
+  await page.locator('.gkm-world-input button').filter({ hasText: 'KSFO' }).waitFor();
+  await from.press('Enter');
+  await artwork('KSFO','bay');
   for (const [width, height] of [[1200, 780], [390, 844], [320, 665]]) {
     await page.setViewportSize({ width, height });
     await from.fill('Tokyo Haneda');
@@ -86,6 +130,4 @@ try {
   assert.equal(choice.destination, 'YSSY');
   assert.deepEqual(errors, []);
   console.log('PASS  normal and staged menu, narrow picker, keyboard selection, Escape and no external requests');
-} finally {
-  await browser.close();
-}
+});
