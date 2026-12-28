@@ -33,6 +33,10 @@ for (const id of ['a350', 'a320neo', 'b737']) {
   assert.ok(power > 0);
   const cone = beam.angle;
   const nose = rig.contacts.find(c => c.kind === 'nose').position;
+  const lamps = beam.userData.forwardLights;
+  assert.ok(lamps.wing.x > 2 && lamps.wing.x < 5);
+  assert.ok(lamps.nose.y - nose.y > 1 && lamps.nose.y - nose.y < 2);
+  assert.ok(lamps.wing.y > lamps.nose.y && lamps.wing.z > lamps.nose.z);
   assert.ok(beam.position.y - nose.y > .8 && beam.position.y - nose.y < 2);
   assert.ok(Math.abs(beam.position.z - nose.z) < 1.2);
   assert.equal(beam.decay, 2);
@@ -55,6 +59,7 @@ for (const id of ['a350', 'a320neo', 'b737']) {
     }
   }
   const high = show({ ...landing, ...taxi }, 1, .8);
+  assert.ok(lamps.landing && lamps.taxi && lamps.steer > 0);
   assert.ok(high > power && beam.angle < cone);
   assert.equal(beam.target.position.x, beam.position.x, 'landing axes stay fixed on the airframe');
   assert.equal(show(landing, 1), high);

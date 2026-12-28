@@ -18,6 +18,7 @@ import { STRIP_BYTES, textureStrips } from '../core/texture-strips.js';
 import { preparePanels, prepareAtlases, panelClock, panelFactory, displayLimit } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
+import { updateFieldView } from '../world-sf/airfield-night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
@@ -1794,6 +1795,7 @@ function frame(ts) {
     if (state.readyAt && mode === 'flight') card.begin();
     try {
       env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
+      if (state.night && NIGHTFX.apt && !backend.isNode) updateFieldView(state.rig, state.def?.spec, camera);
       if (state.deckStrips && cameraRig.view === 'cockpit') { state.deckStrips.finish(); state.deckStrips = null; }   // (an atlas half up: setupCockpit)
       renderer.render(scene, camera);
       gpu.renderOk();

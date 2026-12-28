@@ -5,6 +5,14 @@ export function bindForwardLights(spot, fixedLanding = false) {
   const { angle, penumbra } = spot;
   const day = spot.target.position.clone().sub(spot.position);
   const lamps = spot.userData.forwardLights = { taxi: false, landing: false, steer: 0 };
+  // Read the extended gear and wing sockets before the first animation.
+  // Airport surfaces resolve them separately instead of using the proxy.
+  const mount = name => {
+    const socket = spot.parent.getObjectByName(name);
+    return socket && spot.parent.worldToLocal(socket.getWorldPosition(day.clone()));
+  };
+  lamps.nose = mount('light_taxi');
+  lamps.wing = mount('light_landing_R');
   return (v, legs = v.gear ?? 1) => {
     let root = spot.parent;
     while (root.parent) root = root.parent;

@@ -1,0 +1,152 @@
+// The player and camera can be millions of metres from the World origin.
+// Compose view -> aircraft once in double precision. All the receivers use
+// that small transform, including sloping, re-draped and rotated fields.
+import * as THREE from 'three';
+import { NIGHTFX } from './night.js';
+
+const view = new THREE.Matrix4(), body = new THREE.Vector4(), gear = new THREE.Vector4();
+const nose = new THREE.Vector4(0, 0, 0, -1), wing = new THREE.Vector4();
+const uniforms = {
+  uFieldView: { value: view }, uFieldBody: { value: body }, uFieldGear: { value: gear },
+  uFieldNose: { value: nose }, uFieldWing: { value: wing },
+};
+let current, lights, spot;
+
+function bind(rig, spec) {
+  current = rig;
+  lights = rig?.__lights;
+  spot = lights?.find(l => l.isSpotLight && l.userData.forwardLights);
+  nose.w = -1; // conventional spot, including a steerable helicopter searchlight
+  body.x = 0;
+  if (!rig?.contacts || !spec || spec.category === 'helicopter') return;
+  const front = rig.contacts.find(c => c.kind === 'nose')?.position;
+  const trucks = rig.contacts.filter(c => c.kind === 'main');
+  if (!front || !trucks.length || !(spec.length > 0 && spec.span > 0)) return;
+  let z = 0, x = 0;
+  for (const { position: p } of trucks) { z += p.z; x += Math.abs(p.x); }
+  gear.set(x / trucks.length, z / trucks.length, front.z, front.y);
+  body.set(spec.span / 2, spec.length / 2, spec.fuselageRadius || 1, spec.chord || spec.length * .13);
+}
+
+export function updateFieldView(rig, spec, camera) {
+  if (rig !== current || rig?.__lights !== lights) bind(rig, spec);
+  if (!rig || !body.x) return;
+  rig.object.updateWorldMatrix(true, false);
+  camera.updateWorldMatrix(true, false);
+  view.copy(rig.object.matrixWorld).invert().multiply(camera.matrixWorld);
+  const lamps = spot?.userData.forwardLights;
+  if (!lamps?.nose || !lamps.wing) return;
+  // Relative to the intensity already carried by Three's one light. In a
+  // combined setting the taxi beam still steers beneath the fixed pair.
+  const k = spot.intensity > 0 ? 1 / spot.intensity : 0;
+  nose.set(lamps.nose.y, lamps.nose.z, lamps.steer, lamps.taxi ? 11000 * k : 0);
+  wing.set(lamps.wing.x, lamps.wing.y, lamps.wing.z, lamps.landing ? 68000 * k : 0);
+}
+
+const fieldHead = `
+uniform mat4 uFieldView;
+uniform vec4 uFieldBody, uFieldGear, uFieldNose, uFieldWing;
+
+// A soft sky occlusion footprint. Each receiver measures its own clearance
+// in the model frame: the wheels lift first at rotation, not all at once.
+float fieldVisibility(vec3 p) {
+  float gap = abs(p.y - uFieldGear.w);
+  if (uFieldBody.x == 0. || gap > 4. || abs(p.z) > uFieldBody.y * 1.2) return 1.;
+  float x = abs(p.x), r = uFieldBody.z;
+  float tube = (1. - smoothstep(.4*r, 2.5*r, x)) *
+               (1. - smoothstep(.72, 1.08, abs(p.z) / uFieldBody.y));
+  float span = x / uFieldBody.x;
+  float chord = uFieldBody.w * (1. - .6*min(1., span));
+  float foil = (1. - smoothstep(.45, 1.1, span)) *
+               (1. - smoothstep(.2*chord, 1.4*chord, abs(p.z - (.55*x - .42*uFieldBody.w))));
+  vec2 a = vec2(x, p.z) - uFieldGear.xy;
+  vec2 b = vec2(x, p.z - uFieldGear.z);
+  float wheel = 1. - smoothstep(.12, 1., min(dot(a,a)/(.6*r*r), dot(b,b)/(.23*r*r)));
+  return (1. - max(.51*tube,.32*foil)*(1. - smoothstep(.3,4.,gap))) *
+         (1. - .62*wheel*(1. - smoothstep(.15,1.1,gap)));
+}
+`;
+
+// An incident flux vector per socket. Adding vectors retains the cosine
+// response on a slope with just one BRDF evaluation. The effective source
+// areas soften the near field, where a point light would burn out the paint.
+// The two axes and cutoffs are in aircraft space, never locked to the eye.
+const forward = `
+#if NUM_SPOT_LIGHTS == 1
+vec3 fieldLanding(vec3 d) {
+  float rr = dot(d,d);
+  vec3 L = d * inversesqrt(max(.01,rr));
+  float az = 1. - smoothstep(.035,.265,abs(L.x));
+  float el = 1. - smoothstep(.036,.16,abs(L.y - .073));
+  return L * (az * el * smoothstep(.85,.96,L.z) * uFieldWing.w / (rr + 3000.));
+}
+void fieldSpot(const in SpotLight lamp, const in vec3 pos, out IncidentLight light) {
+  if (uFieldNose.w < 0.) { getSpotLightInfo(lamp,pos,light); return; }
+  light.color = vec3(0.);
+  light.direction = lamp.direction;
+  light.visible = false;
+  if (uFieldNose.w + uFieldWing.w == 0.) return;
+  vec3 p = (uFieldView * vec4(pos,1.)).xyz;
+  if (p.z > 0. || p.z < -560.) return;
+  vec3 flux = vec3(0.);
+  if (uFieldNose.w > 0. && p.z < uFieldNose.y && p.z > uFieldNose.y - 115.) {
+    vec3 d = vec3(0.,uFieldNose.xy) - p;
+    float rr = dot(d,d);
+    vec3 L = d * inversesqrt(max(.01, rr));
+    float el = 1. - smoothstep(.04,.19,abs(L.y - .09));
+    float az = 1. - smoothstep(.14,.73,abs(L.x + uFieldNose.z*L.z));
+    float turnoff = smoothstep(.42,.91,L.z);
+    flux = L * (el * (.74*az + .26*turnoff) * smoothstep(.32,.68,L.z) *
+                (1. - smoothstep(3600.,13225.,rr)) * uFieldNose.w / (rr + 260.));
+  }
+  if (uFieldWing.w > 0.) {
+    vec3 d = uFieldWing.xyz - p;
+    vec3 pair = fieldLanding(d);
+    d.x -= 2.*uFieldWing.x;
+    flux += (pair + fieldLanding(d)) * (1. - smoothstep(310.,560.,-p.z));
+  }
+  float energy = length(flux);
+  if (energy > 0.) {
+    light.direction = (flux / energy) * mat3(uFieldView);
+    light.color = lamp.color * energy;
+    light.visible = true;
+  }
+}
+#define getSpotLightInfo fieldSpot
+#endif
+`;
+
+const groundLight = `
+  vec3 fieldP = (uFieldView * vec4(-vViewPosition, 1.)).xyz;
+  float visibilityBelow = fieldVisibility(fieldP);
+  // Local sky adaptation after dusk. Keep the rubber, slab joints, paint
+  // wear and colour in the response, including where the lamps are off.
+  float nearby = 1. - smoothstep(90.,640.,length(vViewPosition));
+  vec3 fieldSky = vec3(.092,.102,.127) * (.16 + .84*nearby);
+  vec3 albedo = material.diffuseColor;
+  reflectedLight.indirectDiffuse += albedo * fieldSky / (.61 + max3(albedo));
+  reflectedLight.indirectDiffuse *= visibilityBelow;
+  reflectedLight.indirectSpecular *= visibilityBelow;
+  reflectedLight.directDiffuse *= visibilityBelow;
+  reflectedLight.directSpecular *= visibilityBelow;
+`;
+
+export function fieldNight(ctx) {
+  return ctx.nightK > 0 && NIGHTFX.apt && !ctx.renderer?.isWebGPURenderer;
+}
+
+// Wrap the original material last. Keep depth bias, rubber and cloud
+// hooks intact. No changes to global chunks, geometry, daytime or WebGPU.
+export function fieldReceiver(mat) {
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + '/field-night';
+  mat.onBeforeCompile = (sh, renderer) => {
+    compile.call(mat, sh, renderer);
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = fieldHead + sh.fragmentShader
+      .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + forward)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + groundLight);
+  };
+  return mat;
+}

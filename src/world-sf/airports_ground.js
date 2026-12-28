@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
+import { fieldNight, fieldReceiver } from './airfield-night.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { compressInto, textureEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
@@ -451,6 +452,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     group.add(m);
     meshes.marks = m;
   }
+  if (fieldNight(ctx)) for (const m of Object.values(meshes)) fieldReceiver(m.material);
   return { group, meshes };
 }
 
