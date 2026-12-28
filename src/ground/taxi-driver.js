@@ -21,9 +21,14 @@ export function taxiDriver(f,route,world) {
   let goal=hold,stop='',blocked=false,safety=0;
   const at=s=>sampleLane(points,s,index);
   const brake=value=>f.command('ground',{op:'brake',value})!==false;
-  function start(lineUp=false,until) {
-    if(blocked || !f.parkingBrake || f.groundSpeed>.25 || f.throttle>.05 || !brake(0))return false;
+  const engineUnsafe=()=>f.engines.some(e=>e.out||e.failed||e.fire) || f.reverserCmd;
+  function start(nose,lineUp=false,until) {
+    if(blocked || !f.parkingBrake || f.groundSpeed>.25 || f.throttle>.05)return false;
     goal=until ?? (lineUp?length:hold);
+    // Re-check after the radio exchange, before releasing the brake.
+    if(engineUnsafe())return pause('Motorları kontrol et',true);
+    if(locate(nose)>9 || !clear(nose,f.groundSpeed))return pause('Taksi yolu kapalı',true);
+    if(!brake(0))return pause('Park freni bırakılamadı',true);
     previous=yaw=stalled=safety=0;
     integral=.105;
     stop='';
@@ -65,7 +70,7 @@ export function taxiDriver(f,route,world) {
     const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
     if(!stop) {
       if(err>9 || speed>7.1)pause('Taksi sınırı aşıldı',true);
-      else if(f.engines.some(e=>e.out||e.failed||e.fire) || f.reverserCmd)pause('Motorları kontrol et',true);
+      else if(engineUnsafe())pause('Motorları kontrol et',true);
       else if((safety-=dt)<=0) {
         safety=.2;
         if(!clear(nose,speed))pause('Taksi yolu kapalı',true);

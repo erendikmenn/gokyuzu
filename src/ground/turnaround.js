@@ -81,10 +81,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
           (action==='lineUp' && t.phase==='holdShort') ||
           (action==='resume' && t.phase==='taxiStop')) {
         const final=action==='lineUp' || d.lineUp;
-        if (d.start(final,t.leg?.goal)) {
+        if (d.start(guidance(f,stop).p,final,t.leg?.goal)) {
           t.remaining=d.remaining;
           enter(t.lane.inbound?'taxiIn':final?'lineUp':'taxiOut');
-        }
+        } else if(d.blocked)enter('taxiStop');
         return;
       }
     }
