@@ -46,6 +46,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
   const record=await db.get('KJFK');
   for(const [ident,make] of [['04R',models[0]],['22L',models.at(-1)]]){
     const g=groundGame('KJFK',{record,make});
+    g.world.departureRunway={airport:'KJFK',ident:'22L'};
     const {ops,press,until,permit,f,field}=g;
     await land(g,ident);
     const t=ops.active,resets=f.resets;

@@ -32,10 +32,12 @@ export function planTaxi(paths,exit,ends,spec,requested) {
   if(!exit || !paths?.length || !ends?.length)return null;
   const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
   if(!targets.length)return null;
-  // Even a longer route without crossings takes precedence. Retry only
-  // when a continuous lane needs independent Tower clearances en route.
-  return search(paths,exit,ends,spec,requested,targets,false) ||
-    search(paths,exit,ends,spec,requested,targets,true);
+  // Prefer a direct route to the assigned runway. A shorter path to a
+  // different threshold must not silently override a reachable assignment.
+  const direct=search(paths,exit,ends,spec,requested,targets,false);
+  if (direct && (!requested || direct.end.ident===requested)) return direct;
+  const permitted=search(paths,exit,ends,spec,requested,targets,true);
+  return permitted?.end.ident===requested && requested ? permitted : direct || permitted;
 }
 
 function search(paths,exit,ends,spec,requested,targets,crossings) {
