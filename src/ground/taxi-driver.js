@@ -81,7 +81,11 @@ export function taxiDriver(f,route,world) {
       }
       return {...idle,brake:stop?1:.6};
     }
-    const target=Math.min(clamp(5.3-4*bend,2.35,5.3),Math.sqrt(1.10*(left-.6)));
+    // Enter the apron at walking speed. Slow down before turning onto
+    // the stand, not halfway through the final alignment.
+    const approach=route.inbound ? Math.min(5.3,1.45+Math.max(0,left-25)*.022,
+      2.15+Math.max(0,route.apron-travel)*.055) : 5.3;
+    const target=Math.min(approach,clamp(5.3-4*bend,2.35,5.3),Math.sqrt(1.10*(left-.6)));
     const delta=target-speed;
     const maxSteer=(f.spec.gear?.steerMax??70)*D/(1+(speed/6)**2);
     const demand=clamp(angle/maxSteer,-1,1);

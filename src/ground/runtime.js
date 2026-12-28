@@ -1,4 +1,5 @@
 import { createGroundATC } from './atc.js';
+import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
 import { holdPosition } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
@@ -160,7 +161,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const target=assigned ? {...assigned,assigned:true} :
       ends.sort((a,b)=>dist(a)-dist(b))[0];
     const lines = () => {
-      if(!apt.gate && world.region?.originUTM && !native) {
+      if(!apt.gate && world.region?.originUTM && world.region.crs && !native) {
         const grid=regionalGrid(world.region);
         native=taxiNetwork(apt.meta.icao,(lon,lat)=>{
           const q=grid.position({lon,lat});
@@ -181,11 +182,18 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       return {lane,driver:taxiDriver(f,lane,world)};
     };
+    const usable=path=>clearTowPath(apt,world,f.spec,path,pose=>stands.clearForTow(stop,f.spec,pose,0));
+    const planInbound = nose => {
+      const paths=lines();
+      // Check the whole stand turn in reverse before letting the driver
+      // follow it forward. No tractor movement or position reset on arrival.
+      const approaches=towOptions(stop,f.spec,paths).filter(usable);
+      const lane=planArrival(paths,nose,strips,f.spec,approaches);
+      return lane && {lane,driver:taxiDriver(f,lane,world)};
+    };
     const planTow = p => {
       const paths=lines();
-      const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
       const options=towOptions(p,f.spec,paths,target);
-      const usable=path=>clearTowPath(apt,world,f.spec,path,free);
       const first=options.find(usable);
       if(!first)return;
       const other=options.find(o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5 &&
@@ -208,7 +216,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, manifest, load });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, planInbound, manifest, load });
+    // Query late-streamed paths again when the pilot stops. Synthetic
+    // parking pads do not imply a surveyed route to a runway.
+    trip.canPlanIn=()=>!load && !start && apt.gate?.mapped!==false && strips.length>0 && lines().length>0;
     trip.icao=apt.meta.icao;
     atc.update(trip,0);
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
@@ -253,6 +264,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(action==='depart') tell('Kalkış iznin var. Kontrol sende. Gaz verince park freni çözülür.');
     }
     else {
+      if(action==='manual')tell('Kapı ayrıldı. Q / E ile dön, B ile frenle.');
       if (phase !== trip.phase) onService?.(trip.phase);
       panel.update(trip, f);
     }

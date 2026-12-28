@@ -124,20 +124,23 @@ function chart(apt, stop, canvas, world) {
       top.lineWidth=Math.max(3,Math.min(11,scale*12))/scale;
       top.strokeStyle='#4c7087';top.stroke(routes);
       const r=lane.end;
-      top.lineCap='butt';
-      top.beginPath();top.moveTo(r.px-stop.x,r.pz-stop.z);
-      top.lineTo(r.px+r.dx*r.length-stop.x,r.pz+r.dz*r.length-stop.z);
-      top.strokeStyle='#8298aa';top.lineWidth=Math.max(7/scale,r.width);top.stroke();
-      top.setLineDash([12/scale,8/scale]);top.strokeStyle='#eef5ff';top.lineWidth=2/scale;top.stroke();
+      if(r) {
+        top.lineCap='butt';
+        top.beginPath();top.moveTo(r.px-stop.x,r.pz-stop.z);
+        top.lineTo(r.px+r.dx*r.length-stop.x,r.pz+r.dz*r.length-stop.z);
+        top.strokeStyle='#8298aa';top.lineWidth=Math.max(7/scale,r.width);top.stroke();
+        top.setLineDash([12/scale,8/scale]);top.strokeStyle='#eef5ff';top.lineWidth=2/scale;top.stroke();
+      }
       top.restore();
     } else top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
     if(lane) {
       const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
-      const mark=lane.mark ?? lane.hold;
+      const mark=lane.inbound && travelled>=lane.hold-1.1 ? lane.length : lane.mark ?? lane.hold;
       const hold=sampleLane(lane.points,mark);
       const next=sampleLane(lane.points,mark+3);
       top.lineJoin='round';top.lineCap='round';
-      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,lane.hold),'#66ffcc'],[Math.max(travelled,lane.hold),lane.length,'#ffcf70']]){
+      const limit=lane.inbound ? mark : lane.hold;
+      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,limit),'#66ffcc'],[Math.max(travelled,limit),lane.length,'#ffcf70']]){
         if(to<=from)continue;
         const start=sampleLane(lane.points,from),end=sampleLane(lane.points,to);
         top.beginPath();top.moveTo(u(start),v(start));
@@ -147,7 +150,7 @@ function chart(apt, stop, canvas, world) {
         top.strokeStyle=color;top.lineWidth=8;top.stroke();
       }
       top.save();top.translate(u(hold),v(hold));
-      top.rotate(Math.atan2(next.x-hold.x,hold.z-next.z));
+      top.rotate(mark===lane.length ? stop.h*Math.PI/180 : Math.atan2(next.x-hold.x,hold.z-next.z));
       top.fillStyle='#061527';top.fillRect(-23,-8,46,16);
       top.fillStyle='#ffb85b';top.fillRect(-20,-5,40,10);top.restore();
     } else {
@@ -238,8 +241,8 @@ export function createGroundPanel(hud, act, world) {
     const taking = t.fuelTarget > f.fuel + 0.1;
     let label, line = fuel + ' · ' + fmtInt(f.mass) + ' kg', note = '', action = '', op = 'next';
     let extra = '', other = 'skip';
-    const automatic=!!t.lane;
-    const moving=t.phase==='taxiOut' || t.phase==='lineUp';
+    const automatic=!!t.lane || t.phase==='brakeIn';
+    const moving=t.phase==='taxiOut' || t.phase==='lineUp' || t.phase==='taxiIn' || t.phase==='brakeIn';
     const runway=t.departure?.ident;
     write(flag, taxi || moving ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
@@ -249,7 +252,7 @@ export function createGroundPanel(hud, act, world) {
     canvas.hidden = !automatic && !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
-      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,t.phase==='route');
+      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,['route','vacate','inbound'].includes(t.phase));
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = t.planned?'Hızlı yükle':'Hizmeti atla';
     if(t.planned && t.phase==='loaded')extra='';
@@ -262,6 +265,14 @@ export function createGroundPanel(hud, act, world) {
           const diff=((g.bearing-g.p.h+540)%360)-180;
           const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
           note='Turuncu hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Taksi yollarını izle. Q / E ile dön, B ile frenle.';
+          if(f.reverserCmd)note='N ile ters itkiyi kapat. B ile yavaşla.';
+          else if(t.canPlanIn?.()) {
+            if(f.throttle>=.05 || f.groundSpeed>5.5)note='Otomatik taksi için Z ile gazı kes, B ile 10 kt altına yavaşla.';
+            else {
+              action='Otomatik taksiyi hazırla';op='planIn';
+              note=(t.inboundHint || 'Önce durup yolu ve izinleri kontrol et.')+' Elle taksi için Q / E ve B.';
+            }
+          }
         }
         else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
@@ -276,6 +287,19 @@ export function createGroundPanel(hud, act, world) {
         }
         break;
       }
+      case 'brakeIn':
+        label='Uçak yavaşlıyor';line='Park freni bekleniyor';
+        note='Durunca taksi yolu kontrol edilecek.';break;
+      case 'vacate':
+        label='Pist '+t.lane.end.ident+' · Çıkış';
+        line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?'Sol':'Sağ')+' çıkış';
+        note='Kule izniyle pisti terk et. Uçak pist dışında tekrar durur.';
+        action='Pisti terk et';op='autoIn';break;
+      case 'inbound':
+        label='Kapıya taksi · '+s.ref;
+        line=fmtInt(t.remaining)+' m · Park freni çekili';
+        note='Yer kontrolünden izin al. Uçak park çizgisinde durur.';
+        action='Kapıya otomatik taksi';op='autoIn';break;
       case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; note='Motorlar durunca '+(bridge?'köprüyü':'merdiveni')+' ve bagaj aracını çağırabilirsin.'; break;
       case 'rundown': label = t.planned?'Kapı hazırlanıyor':'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
       case 'connect':
@@ -328,15 +352,16 @@ export function createGroundPanel(hud, act, world) {
           : 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
-      case 'taxiOut': case 'lineUp':
-        label=t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
-        line='Pist '+runway+' · '+fmtInt(t.remaining)+' m';
+      case 'taxiOut': case 'lineUp': case 'taxiIn':
+        label=t.lane.inbound ? (t.driver.lineUp?'Kapıya taksi':'Pist terk ediliyor') :
+          t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
+        line=(t.lane.inbound ? (t.driver.lineUp?s.ref:'Pist '+t.lane.end.ident) : 'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
         note='Q / E, fren veya gazla kontrolü devralabilirsin.';
         if(t.driver.reason)note='Fren yapılıyor.';
         else {action='Dur';op='stop';}
         break;
       case 'taxiStop':
-        label='Taksi durdu';line='Pist '+runway+' · '+fmtInt(t.remaining)+' m';
+        label='Taksi durdu';line=(t.lane.inbound?s.ref:'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
         if(!t.driver.blocked){action='Taksiye devam et';op='resume';}
         else note=t.driver.reason+'. Yolu kontrol et ve elle devam et.';
         break;
