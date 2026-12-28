@@ -47,10 +47,10 @@ export function batch(root, name, geometry, count, lit = true, cast = lit) {
       obj.rotation.set(0, -heading * rad, 0);
       emit(c, w, h, d);
     },
-    beam(c, a, b, w, h) {
+    beam(c, a, b, w, h, overlap=.012) {
       obj.position.lerpVectors(a, b, .5);
       obj.lookAt(b.x, b.y, b.z);
-      emit(c, w, h, a.distanceTo(b) + .012);
+      emit(c, w, h, a.distanceTo(b) + overlap);
     },
     finish(show = true) {
       mesh.visible = show && mesh.count > 0;
@@ -545,19 +545,24 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const orange=0xe6471b, rubber=0x202529, zinc=0xc8d2d7;
     // The draw pin stays captive in the top plate as the eye unlocks.
     // Its lower end clears the eye before the hydraulic ram extends.
-    const pin=(x,y)=>local(p,towPin,x,y);
+    const pin=(x,y,d=0)=>local(p,towPin+d,x,y);
     const lock=ease((k-.83)/.17), rise=.293*ease(k/.13)*(1-lock);
     tubes.beam(zinc,pin(0,.403+rise),pin(0,.873+rise),.094,.094);
-    tubes.beam(orange,pin(0,.793+rise),pin(0,.865+rise),.188,.188);
-    beam(orange,pin(0,.861+rise),pin(-.199,.931+rise),.054,.057);
-    box(rubber,pin(-.213,.934+rise),.143,.063,.069,p.h);
+    tubes.beam(orange,pin(0,.784+rise),pin(0,.865+rise),.188,.188);
+    // The bail tips out towards the operator, away from the bumper.
+    beam(orange,pin(0,.851+rise),pin(-.123,.979+rise,.118),.041,.054);
+    beam(rubber,pin(-.123,.979+rise,.108),pin(-.123,.979+rise,.261),.067,.066);
+    box(zinc,pin(-.123,.979+rise,.268),.071,.072,.023,p.h);
     if (!k || !axis) return;
     for(const s of [-1,1])lamps.add(local(p,3.081,1.226*s,.936),p.h,1.56,.205);
     // The ram joins the eye's neck, clear of the pin bore. The opposite
     // end follows the steering axle even on the tightest bend.
-    const a=local(p,towPin+.145,0,.6), eye=ground(station(axis,towOffset),axle);
+    const a=local(p,towPin+.145,0,.6);
+    // The eye turns about the nose contact. On a slope its height still
+    // belongs to that axle, not the pavement 40 cm ahead of it.
+    const nose={...axis,y:ground(axis,0).y};
+    const eye=local(nose,towOffset,0,axle);
     const length=ease((k-.13)/.7);
-    const nose={...axis,y:eye.y-axle};
     if(length<.41)noseShadow(nose,{axle,towOffset},leadIn);
     if(length<.035)return;
     const b=lerp(a,eye,length), h=axis.h;
@@ -565,7 +570,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const rod=(c,t,u,d)=>tubes.beam(c,at(t),at(u),d,d);
     // The telescoping ram seats before the lock goes down. Keep the
     // throat narrow enough to reach the axle between the two 737 tyres.
-    rod(yellow,.71,1,.105);
+    tubes.beam(yellow,at(.71),b,.105,.105,0);
     rod(zinc,.09,.82,.132);
     rod(orange,.096,.624,.193);
     rod(dark,.055,.143,.207);
@@ -574,6 +579,21 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     for(const i of [.145,.498,.603])rod(rubber,i,i+.025,.212);
     rod(steel,.622,.68,.188);
     rod(orange,.776,.81,.158);
+    // Put the shear joint on the exposed shoulder of the shaft. Only the
+    // slim fork and its cross-pin go between the two aircraft tyres.
+    const shoulder=(x,y=0)=>at(.729,x,y);
+    const head=Math.min(.18,a.distanceTo(b)*.18);
+    box(0x485967,shoulder(0),.187,.157,head,h);
+    for(const s of [-1,1]){
+      const hub=x=>shoulder(x*s);
+      tubes.beam(zinc,hub(.088),hub(.112),.147,.147);
+      tubes.beam(orange,hub(.111),hub(.138),.102,.102);
+      tubes.beam(dark,hub(.136),hub(.151),.056,.056);
+    }
+    const latch=.131+.089*(1-lock);
+    beam(orange,shoulder(0,.065),shoulder(0,latch),.063,.052);
+    beam(yellow,shoulder(0,latch),at(.626,0,latch),.043,.042);
+    box(rubber,at(.627,0,latch),.056,.051,head*.54,h);
     const fork=towOffset ? .106 : axle>.34 ? .083 : .049;
     for(const s of [-1,1]){
       const tip=at(1,s*fork);
@@ -585,7 +605,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // Hydraulic transport bogie. Lift both small wheels a few centimetres
     // when the pin takes the load. Their tyres are separate from the ram.
     // The nose is on the stop bar before the support wheels reach it.
-    const bogie=at(.435), surface=p.y+(leadIn?.(bogie)??0);
+    const bogie=at(.435), surface=ground(bogie,pavement+(leadIn?.(bogie)??0)).y;
     const wheelAxis={...bogie,h,y:surface+.153+.064*lock};
     const axleAt=x=>local(wheelAxis,0,x,0);
     tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
@@ -595,7 +615,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       beam(steel,at(.48,.096*s),hub(.2),.047,.052);
       tubes.beam(rubber,hub(.226),hub(.339),.304,.304);
       tubes.beam(zinc,hub(.337),hub(.359),.181,.181);
-      tubes.beam(orange,hub(.355),hub(.377),.082,.082);
+      tubes.beam(dark,hub(.353),hub(.365),.134,.134);
+      tubes.beam(orange,hub(.362),hub(.378),.084,.084);
+      tubes.beam(zinc,hub(.376),hub(.389),.044,.044);
       const pad=hub(.28);
       pad.y=surface;
       shadow(pad,h,.175+.07*lock,.235+.05*lock,.83-.42*lock);

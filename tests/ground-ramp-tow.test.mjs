@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import * as T from 'three';
+import { createRamp } from '../src/ground/ramp.js';
+import { serviceLayout, rad, station } from '../src/ground/ramp-traffic.js';
+import { serviceShot } from '../src/ground/ramp-view.js';
+import { towPin } from '../src/ground/ramp-fleet.js';
+import { airframe } from './ground-airframe.mjs';
+
+const stop={x:0,z:0,h:0};
+const library=new T.Group(),tractor=new T.Group();
+tractor.name='tug';library.add(tractor);
+const loader={loadGLTF:async()=>({scene:library})};
+const height=({x,z})=>.027*x-.019*z;
+const world={getGroundHeight:(x,z)=>height({x,z})};
+const ray=new T.Raycaster(),v=new T.Vector3(),m=new T.Matrix4(),color=new T.Color();
+const camera=new T.PerspectiveCamera(57,1360/768,.5,6000);
+for(const id of ['a350','a320neo','b737']){
+  const scene=new T.Scene(),ramp=createRamp({scene,loader,world,spec:{id}},stop);
+  await ramp.ready;
+  const tubes=scene.getObjectByName('hoses-and-hitches');
+  const {axle,towOffset=0}=serviceLayout(id);
+  const file=new URL('../assets/aircraft/'+id+'/'+id+'.glb',import.meta.url);
+  const model=existsSync(file)?airframe(file):null;
+  if(!model)console.log('SKIP external nose occlusion',id);
+  const swivel=model?.root.getObjectByName(id==='a350'?'truck_nose':'gear_nose_piston');
+  const rest=swivel?.quaternion.clone();
+  for(let frame=0;frame<=240;frame++){
+    const towAngle=(frame-120)*1.1/120;
+    const p=station(stop,-frame*.24,Math.sin(frame*.037)*7,frame*.42);
+    const t={phase:'towing',tug:1,guide:{p},towAngle};
+    ramp.update(t);
+    const eye=station({...p,h:p.h+towAngle/rad},towOffset);
+    const target=new T.Vector3(eye.x,height(p)+axle,eye.z);
+    const tug=ramp.actors.tug,pin=station(tug,towPin);
+    let wheels=0,rod=0;
+    const bogie=new T.Vector3();
+    for(let i=0;i<tubes.count;i++){
+      tubes.getColorAt(i,color);
+      tubes.getMatrixAt(i,m);
+      if(color.getHex()===0xf6b430){
+        assert.ok(v.set(0,0,.5).applyMatrix4(m).distanceTo(target)<.00005,'eye on the steered axle');
+        rod++;
+      }
+      if(color.getHex()===0xc8d2d7 && Math.abs(v.setFromMatrixColumn(m,0).length()-.094)<.0001){
+        v.setFromMatrixPosition(m);
+        assert.ok(Math.hypot(v.x-pin.x,v.y-height(tug)-.638,v.z-pin.z)<.00005);
+        rod++;
+      }
+      if(color.getHex()===0x202529 && v.setFromMatrixColumn(m,0).length()>.3){
+        bogie.add(v.setFromMatrixPosition(m));wheels++;
+      }
+    }
+    assert.equal(rod,2);assert.equal(wheels,2);
+    bogie.multiplyScalar(.5);
+    assert.ok(Math.abs(bogie.y-height(bogie)-.152-.065)<.00005,'bogie lift relative to the local pavement');
+    if(frame%60)continue;
+    // Check the visible shear joint and pin against the actual exterior.
+    t.guide.p=stop;
+    if(swivel){
+      swivel.quaternion.copy(rest);swivel.rotateY(-towAngle);
+      model.root.updateMatrixWorld();
+    }
+    for(const phase of ['push','towing']){
+      t.phase=phase;ramp.update(t);scene.updateMatrixWorld();
+      const {eye,focus}=serviceShot(t,id,ramp.actors,camera.aspect);
+      camera.position.copy(eye);camera.lookAt(focus.x,focus.y,focus.z);camera.updateMatrixWorld();
+      const pivot=station(ramp.actors.tug,towPin);
+      const joint=station(ramp.actors.tug,towPin+.145);
+      const end=station({...stop,h:towAngle/rad},towOffset),h=height(ramp.actors.tug);
+      const a=new T.Vector3(pivot.x,h+.83,pivot.z);
+      const b=new T.Vector3(joint.x,h+.6,joint.z).lerp(new T.Vector3(end.x,axle,end.z),.729);
+      assert.ok(Math.abs(a.clone().project(camera).x-b.clone().project(camera).x)*680>90);
+      for(const point of [a,b]){
+        ray.set(camera.position,v.subVectors(point,camera.position).normalize());
+        const hit=ray.intersectObjects([tubes,scene.getObjectByName('tug-close'),...(model?.tris??[])],true)[0];
+        assert.ok(hit.object===tubes && hit.point.distanceTo(point)<.17,'joint clear of tyre and bumper');
+      }
+    }
+  }
+  ramp.dispose();model?.dispose();
+}
+console.log('PASS 723 inclined tow poses and both visible joints in 30 service views');
