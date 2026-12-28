@@ -468,8 +468,15 @@ async function start() {
   }
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
     const destination = choice.destination || (direct && params.get('to'));
-    const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
-    if (target) state.choice.destination = target.id;
+    const planRoute = () => map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
+    const atGate = destination && spawn.gate && map.module.plannedDeparture;
+    const assigned = atGate && map.module.plannedDeparture(runways.airports[0], state.def.id);
+    if (assigned) state.world.departureRunway = assigned;
+    const target = planRoute();
+    if (target) {
+      state.choice.destination = target.id;
+      if (atGate) map.module.followDeparture(state, assigned, planRoute);
+    }
   }
   state.dispatch=map.module?.routeLoad?.(state.def.spec,runways,spawn);
   perf.mark('aircraft');

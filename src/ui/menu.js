@@ -550,7 +550,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const defSpawn = (a) => (a ? (mapId === 'sf' ? a.defaultSpawn : (mapInfo.defaultSpawns || {})[a.id]) : null);
     const stored = storageGet(storeKey()) || {};
     let acIndex = Math.max(0, list.findIndex((a) => a.id === (stored.aircraftId || (storageGet(STORE_KEY) || {}).aircraftId)));
-    let spawnManual, spawnId, destination;
+    let spawnManual, spawnId, destination, pickedStart = false;
     function initSpawn(st) {
       spawnManual = !!st.spawnManual && spawns.some((s) => s.id === st.spawnId);
       spawnId = spawnManual ? st.spawnId : defSpawn(list[acIndex]) || (spawns[0] && spawns[0].id);
@@ -962,7 +962,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const data = await mapInfo.selectAirport(from,to);
         if (closed || n !== switching) return;
         wanted = ''; spawns = data.spawns;
-        initSpawn(arrival && !currentSpawn()?.final ? {spawnId,spawnManual} : {}); sub.textContent = mapInfo.title;
+        if (!arrival) pickedStart = false;
+        initSpawn(arrival && pickedStart && !currentSpawn()?.final ? {spawnId,spawnManual:true} : {});
+        sub.textContent = mapInfo.title;
         setAirportLabel();
         const next = makeStartMap();
         spawnMap.el.replaceWith(next.el); spawnMap = next;
@@ -1195,7 +1197,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       selDetail.textContent = '';
       if (s) {
         el('i', null, selDetail, `${String(Math.round(((((s.heading || 0) * 180 / Math.PI) % 360) + 360) % 360)).padStart(3, '0')}°`);
-        const where = [apt ? apt.name : 'Havada başla', lab.detail].filter(Boolean).join(' · ');
+        const where = [s.gate ? (mapInfo?.arrival ? 'Yer hizmetleri · Otomatik veya elle taksi' : 'Parkta başla') : apt ? apt.name : s.airborne ? 'Havada başla' : s.airport, lab.detail].filter(Boolean).join(' · ');
         selDetail.append(` · ${where}`);
       }
       if (mapId==='world') {
@@ -1241,6 +1243,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!spawns.some((s) => s.id === id)) return;
       spawnId = id;
       const a = currentAircraft();
+      if (user && mapId === 'world') pickedStart = true;
       if (user) spawnManual = !!mapInfo?.cities || !(a && defSpawn(a) === id);
       refresh();
       showSpawn(true);
@@ -1292,6 +1295,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         wanted = ''; mapId = id; mapInfo = maps.list.find((m) => m.id === id); spawns = d.spawns;
         setAirportLabel();
         rememberMap(id);
+        pickedStart = false;
         initSpawn(storageGet(storeKey()) || {});
         sub.textContent = mapInfo.title;
         creditText(); sceneArt();

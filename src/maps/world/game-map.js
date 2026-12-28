@@ -2,6 +2,7 @@ import { freeGrid } from './free-grid.js';
 import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
+import { planGate, plannedDeparture, followDeparture } from './plan-gate.js';
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
 import { gridRotation } from './game-city.js';
@@ -138,8 +139,11 @@ export function worldAnchor(record,arrival=null) {
   const {x,z}=runways.airports.at(-1).center, pad=125000;
   const region={id:'world',name:'Dünya',origin,originUTM:[0,0],local:{
     minX:Math.min(x,0)-pad,maxX:Math.max(x,0)+pad,minZ:Math.min(z,0)-pad,maxZ:Math.max(z,0)+pad}};
-  const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id, spawns[0].id]));
-  defaultSpawns.a350 = spawns[0].id;
+  const planned=arrival && new URLSearchParams(globalThis.location?.search).get('groundOps')!=='0';
+  const airlinerStart=id=>planGate(spawns,airport,id,planned)||spawns[0].id;
+  const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id,
+    a.category==='airliner'?airlinerStart(a.id):spawns[0].id]));
+  defaultSpawns.a350 = airlinerStart('a350');
   return { field, fields, arrival:fields[1] || null, region, utm, runways, spawns, defaultSpawns };
 }
 
@@ -166,7 +170,7 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate, practiceStart, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
+  Object.assign(map, anchor, { module: { utm, activate, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
