@@ -66,6 +66,10 @@ function flight(spawn, over = {}, hud = null) {
   g.go(21);
   assert.equal(o.debug().hint, null);
   game.groundOps.active = null;
+  game.groundOps.manualTaxi = true;
+  g.go(21);
+  assert.equal(o.debug().hint, null, 'waiting in manual taxi is not a takeoff clearance');
+  game.groundOps.manualTaxi = false;
   g.go(21);
   assert.equal(o.debug().hint?.id, 'idle');
   game.landing = { awaitingResult: true };

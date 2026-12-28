@@ -85,7 +85,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     tell('Kontrol sende. ' + status + (warning ? ' ' + warning : ''));
   }
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
-  let bay, berth, bridge, arrival, timer = 0, gatePending=false;
+  let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -151,6 +151,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function finish(show = true, completed = false) {
     atc.reset();
     arrival=null;
+    manualTaxi = false;
     if (trip) {
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
@@ -160,7 +161,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // Assisted flight interprets >12% throttle as takeoff power. Returning
       // a taxiing jet to the pilot must never launch it across the apron.
       const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
-      if (restoreAssist && !trip.manual && !rolling && state.settings?.assist !== false) f.setAssist(true);
+      manualTaxi = !!trip.manual || rolling;
+      if (restoreAssist && !manualTaxi && state.settings?.assist !== false) f.setAssist(true);
       if (trip.reason) {
         if (trip.manual) handover();
         else tell(trip.reason);
@@ -382,6 +384,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
     },
     get active() { return trip; },
+    get manualTaxi() { return manualTaxi && !trip && f.onGround && f.resets===seen; },
+    // A late HUD attach or a change in Ayarlar must not give the takeoff
+    // assist a taxi driver's throttle. Keep the preference for handover.
+    deferAssist(view, enabled) {
+      if (!trip || view !== f) return false;
+      restoreAssist = enabled;
+      return true;
+    },
     reset() {
       if (bay?.gate) bay.gate.departing=false;
       gatePending=false; finish(); setBay(null,null);timer=0;

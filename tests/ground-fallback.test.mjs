@@ -2,6 +2,48 @@ import assert from 'node:assert/strict';
 import { distance, groundGame, land, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 import { sample } from './world-airfield-fixtures.mjs';
+import { createOnboarding } from '../src/ui/tutorial.js';
+import { patchSettings } from '../src/core/settings.js';
+import { gateLoad } from '../src/ground/gate-load.js';
+import jet from '../src/aircraft/a350/spec.js';
+
+// A gate start skips the runway lesson. The assist HUD may attach after
+// the ground panel, and the player can also change the setting during taxi.
+for(const make of models)for(const manual of [true,false]){
+  const g=groundGame('LTFM',{make,configure(state){ state.gateLoad=gateLoad(jet,null,false); }});
+  const {ops,state,document,f,until,press,permit,step}=g;
+  state.groundOps=ops;globalThis.__game=state;
+  const o=createOnboarding(document.body,{input:{on(){},state:g.lever}});
+  const update=()=>{o.update(.1,f,{view:'exterior'});step(.1);};
+  state.settings=patchSettings({assist:manual});
+  if(!manual)update();
+  ops.beginGate();update();
+  if(!manual){state.settings=patchSettings({assist:true});update();}
+  assert.ok(!f.assist?.on,'late attach or a settings change must respect ground control');
+  until('connect');press('skip');permit('push','next');
+  until('start');press('next');permit('route','autoTaxi');
+  until('taxiOut',()=>ops.active.driver.travelled>20);
+  assert.ok(!f.assist?.on);
+  if(manual){
+    press('manual');update();
+    assert.ok(!f.assist?.on && ops.manualTaxi && state.settings.assist);
+    assert.equal(o.assist.debug().chip.state,'off','saved preference is not active during manual taxi');
+    state.settings=patchSettings({tutorial:false});update();
+    assert.ok(!f.assist?.on,'an unrelated setting must not reapply the saved preference');
+    const chip=document.querySelector('.gka-chip-main');
+    chip.dispatchEvent(new g.Ev('click',{isTrusted:false}));update();
+    assert.ok(!f.assist?.on);
+    chip.click();update();
+    assert.ok(f.assist?.on,'the player can explicitly re-enable the paused assist');
+    assert.equal(o.assist.debug().chip.state,'on');
+  } else {
+    permit('holdShort','lineUp');permit('ready','depart');update();
+    assert.ok(!ops.manualTaxi && f.assist.on);
+    assert.equal(o.assist.debug().chip.state,'on');
+  }
+  delete globalThis.__game;g.dispose();
+}
+console.log('PASS assist setting waits for the runway handover and stays off in manual taxi');
 
 for (const id of ['LTFJ','ZZGR']) {
   const g=groundGame(id,{assist:true});

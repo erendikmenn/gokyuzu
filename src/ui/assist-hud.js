@@ -433,8 +433,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // (the start line waits for the flight's opening cards and toasts: the key card is up for 10 s on every start)
   const CALL_WAIT = 20, CALL_START_WINDOW = 30;
   const flow = createAssistChipFlow({ patch: (p) => patchSettings(p), track: (d) => trackEvent('assist', { ...d, ac: def && def.id }) });
-  /** The player's setting (the chip shows it; a hand-flown mission hides the chip). */
+  /** Free taxi can leave a saved assist preference inactive. */
   const settingOn = () => (settings || storedSettings()).assist === true;
+  const chipEnabled = (selected) => selected && (!globalThis.__game?.groundOps || !!flightRef?.assist?.on);
   const manualMission = () => { const m = currentMission(); return !!(m && m.manual); };
   // (a tip earned in an earlier visit but not shown yet waits for this flight's start)
   const toggle = (node, cls, on) => node.classList.toggle(cls, on);
@@ -459,10 +460,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const f = flight();
     // (only a change of this setting: M, H and the volume come here, too, and the layer may be resting for the virtual pilot of
     // src/refuel/runtime.js, which it would fight for the stick)
-    if (!attaching && want === wanted) { byChip = false; return; }
-    const was = attaching ? !!(f && f.assist && f.assist.on) : wanted;
+    if (!attaching && want === wanted && !byChip) return;
+    const was = attaching || byChip ? !!f?.assist?.on : wanted;
     wanted = want;
-    if (f && f.setAssist) f.setAssist(want);
+    if (f?.setAssist && !globalThis.__game?.groundOps?.deferAssist?.(f, want)) f.setAssist(want);
     // On initial touch attach the persistent chip already announces this
     // state. Keep the runway clear and retain feedback for user changes.
     if (f && was !== want && hud && hud.showMessage && f.assist && !groundTask() && !(attaching && input?.touchMode)) {
@@ -489,7 +490,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   chipMain.addEventListener('click', (e) => {
     e.preventDefault(); chipMain.blur();
     if (!chipOn) return;
-    const on = settingOn();
+    const on = chipEnabled(settingOn());
     if (!on && !e.isTrusted) return;
     byChip = !on;                       // (apply() shows the chip's own message)
     const r = flow.tap(on);
@@ -787,7 +788,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const setOn = settingOn();
     const showChip = !hide && !ground && !manualMission();
     if (showChip !== chipOn) { chipOn = showChip; toggle(chip, 'show', showChip); placeT = 0; }
-    chipState(setOn);
+    chipState(chipEnabled(setOn));
     if (flow.state === 'ask' && (!showChip || !setOn)) flow.cancel(setOn ? 'hide' : 'off');
     flow.tick();
     syncChip();
