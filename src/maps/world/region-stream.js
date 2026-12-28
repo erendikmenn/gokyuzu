@@ -129,7 +129,9 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted,star
   // Only a stand start waits for a terminal. Do not block en-route
   // surveying or an airborne approach on building downloads.
   const gateStart=fields?.find(f=>f.gate && Math.hypot(f.gate.x-ctx.focus.x,f.gate.z-ctx.focus.z)<2);
-  const local={...ctx,loader,closed:false,initialTerminal:!ctx.playable&&gateStart?.gate.icao,
+  // Ramp vehicles and the parked airport vehicles read one immutable
+  // library. Keep mutable landmark scenes in the per-mount loader above.
+  const local={...ctx,loader,airportPropsLoader:ctx.loader,closed:false,initialTerminal:!ctx.playable&&gateStart?.gate.icao,
     airportGround(meta,ground) {
       if(local.closed)return;
       const code=meta.icao.toUpperCase();

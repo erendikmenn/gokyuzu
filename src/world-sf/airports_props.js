@@ -106,7 +106,10 @@ function normColorGeo(geo, fallback) {
 }
 
 // ---------------------------------------------------------------- props.glb library
-let libP = null, extraP = null, extraLost = 0, loggedMissing = false;
+// The host owns the source GLB. Region-local batches, lit materials and
+// optional country models have the lifetime of their own map loader.
+const libraries = new WeakMap();
+let loggedMissing = false;
 /** Prop types of one GLB by name, into `lib`; returns the material most of them share. */
 function readLibrary(gltf, lib) {
       let shared = null;
@@ -122,35 +125,46 @@ function readLibrary(gltf, lib) {
           const lamp = /_lamp/.test(name);
           if (!lamp && !o.material.map && !shared) shared = o.material;
           geo.userData.shared = true;
-          parts.push({ geo, mat: o.material, tail: /_tail/.test(name), lamp });
+          parts.push({ geo, mat: lamp ? o.material.clone() : o.material, tail: /_tail/.test(name), lamp });
         });
         lib.set(node.name, parts);
       }
       return shared;
 }
 /** The light and military aircraft of a country with many small fields: only downloaded by a field that parks one. */
-function loadExtra(ctx, lib) {
-  if (!extraP) {
-    extraP = ctx.loader.loadGLTF(ROOT + airportFiles.propsExtra).then((gltf) => { readLibrary(gltf, lib); });
-    extraP.catch((e) => { if (isNetworkError(e)) extraP = null; else console.info('[airports] propsExtra', e.message); });
+function loadExtra(ctx, entry) {
+  const url = ROOT + airportFiles.propsExtra;
+  if (!entry.extra || url !== entry.extraUrl) {
+    entry.extraUrl = url;
+    const task = ctx.loader.loadGLTF(url).then((gltf) => { readLibrary(gltf, entry.lib); });
+    entry.extra = task;
+    task.catch((e) => {
+      if (isNetworkError(e)) { if (entry.extra === task) entry.extra = null; }
+      else console.info('[airports] propsExtra', e.message);
+    });
   }
-  return extraP;
+  return entry.extra;
 }
 function loadLibrary(ctx) {
-  if (!libP) {
-    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
-      const lib = new Map(), shared = readLibrary(gltf, lib);
-      // the batch material: vertex colours x per-instance colour
-      const bmat = new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
-      });
-      bmat.name = 'apt-props';
-      if (ctx.night) nightCoat(bmat);   // (sky and city on what stands on the apron: src/aircraft/night-skin.js)
-      return { lib, bmat };
+  const url = ROOT + airportFiles.props;
+  const cached = libraries.get(ctx.loader);
+  if (cached?.url === url) return cached.task;
+  const source = ctx.airportPropsLoader ?? ctx.loader;
+  const task = source.loadGLTF(url).then((gltf) => {
+    const lib = new Map(), shared = readLibrary(gltf, lib);
+    // the batch material: vertex colours x per-instance colour
+    const bmat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
     });
-    libP.catch((e) => { if (isNetworkError(e)) libP = null; });   // a failed download is tried again by the next airport (a missing file is not)
-  }
-  return libP;
+    bmat.name = 'apt-props';
+    if (ctx.night) nightCoat(bmat);
+    return { lib, bmat, extraLost: 0 };
+  });
+  libraries.set(ctx.loader, { url, task });
+  task.catch((e) => {
+    if ((isNetworkError(e) || e.name === 'AbortError') && libraries.get(ctx.loader)?.task === task) libraries.delete(ctx.loader);
+  });
+  return task;
 }
 
 // ---------------------------------------------------------------- agent LODs (optional)
@@ -397,7 +411,7 @@ export async function buildProps(meta, ctx, colliders, clear = () => true) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch((e) => { if (isNetworkError(e) && ++extraLost < 5) throw e; });   // (a file that never comes does not keep the others)
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, L).catch(() => loadExtra(ctx, L)).catch((e) => { if (isNetworkError(e) && ++L.extraLost < 5) throw e; });   // (a file that never comes does not keep the others)
   if (!clear()) return undefined;
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
