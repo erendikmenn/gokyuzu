@@ -375,8 +375,13 @@ export function equipment(root, ground, aircraft, pavement = 0) {
         }
       }
     }
-    const aft = aircraft==='a350';
-    if (aft && k>.4) aftBay(nose,hold);
+    const aft = aircraft==='a350' || aircraft==='a320neo' || aircraft==='b737';
+    if (aircraft==='a350' && k>.4) aftBay(nose,hold);
+    else if(aft && k>.75 && t?.phase!=='disconnect'){
+      // Follow the lower sill into the narrow-body hold.
+      for(let i=0;i<5;i++)
+        box(steel,local(nose,hold[0],hold[1]-.13-i*.118,hold[2]+.075),.087,.06,.905,nose.h);
+    }
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
     if (!unfold) return;

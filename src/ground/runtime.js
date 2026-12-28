@@ -5,6 +5,7 @@ import { planTaxi } from './departure-path.js';
 import { holdPosition } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
+import { rampDoors } from './ramp-doors.js';
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { taxiStrips } from './runways.js';
@@ -75,6 +76,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const panel = createGroundPanel(hud, act, world, callBlocked, controls);
   const atc=createGroundATC(state,undefined,panel.caption);
   const director=serviceCamera(world,f.spec.id,panel);
+  const doors=rampDoors(f.spec.id);
   const tell = (s) => hud.showMessage(s, 3200);
   function handover(warning = '') {
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
@@ -87,6 +89,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop) {
     if (bay===apt && berth?.ref===stop?.ref) return;
+    doors.reset();
     ramp?.dispose();
     bay=apt; berth=stop; bridge=apt ? cabAt(apt,stop) : null;
     ramp=apt ? createRamp({scene,loader,world,spec:f.spec},stop,bridge) : null;
@@ -123,13 +126,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
     }
     ramp.update(trip,f,dt);
+    let openings=0;
     if(trip) {
       trip.access=ramp.access;
-      if (f.spec.id==='a350') vis.doors={
+      openings={
         '1L':Number((trip.access==='bridge' || trip.access==='stairs') && trip.phase!=='disconnect'),
         AFT:Number(ramp.cargoAccess && trip.phase!=='disconnect')
       };
-    } else if(f.spec.id==='a350')vis.doors=0;
+    }
+    if(f.spec.id==='a350')vis.doors=openings;
+    else doors.update(state.rig?.object,openings,dt);
   }
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap?.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
