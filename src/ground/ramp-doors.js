@@ -93,10 +93,13 @@ function lining(geometry,door,moving,flange=false) {
   }
   const rim=i=>new T.Vector3().fromBufferAttribute(position,i);
   const inner=p=>p.clone().setX(flange?p.x-side*.27:moving?p.x-side*.065:side*.16);
+  // The cargo lining is a light scuff panel behind the conveyor.
+  // Keep the deeper passenger doorway in shadow.
+  const backing=door.name==='AFT'?0x637484:0x101923;
   for(let i=0;i<indices.length;i+=3){
     const points=[rim(indices[i]),rim(indices[i+1]),rim(indices[i+2])];
     const [a,b,c]=points;
-    if(!flange)face(moving?0x8995a1:0x101923,inner(a),inner(c),inner(b));
+    if(!flange)face(moving?0x8995a1:backing,inner(a),inner(c),inner(b));
     for(let j=0;j<3;j++){
       const p=points[j],q=points[(j+1)%3];
       if(!planes.some(f=>Math.abs(f(p))<.00001 && Math.abs(f(q))<.00001))continue;

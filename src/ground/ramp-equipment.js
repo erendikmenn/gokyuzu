@@ -332,19 +332,25 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const at=(side,depth,y)=>local(nose,d+side,r-depth,sill+y);
     const panel=(c,x,z,y,w,h,l)=>box(c,at(x,z,y),l,h,w,nose.h);
     // Shadowed recess, two padded returns and a short flush roller bed.
-    panel(0x101720,0,.746,.82,2.59,1.56,.032);
-    panel(0x35404c,0,.484,.051,2.43,.069,.482);
-    panel(0x283440,0,.43,1.538,2.52,.075,.63);
+    panel(0x5a6976,0,.746,.82,2.59,1.56,.032);
+    panel(0x45545f,0,.484,.051,2.43,.069,.482);
+    panel(0x748391,0,.43,1.538,2.52,.075,.63);
+    // Padded liner panels with recessed seams. Leave the central roller
+    // channel and the rising plug sweep unobstructed.
+    for(const y of [.604,1.05,1.412])panel(0x36495a,0,.726,y,2.38,.023,.012);
     for (const side of [-1,1]) {
-      panel(0x384559,side*1.246,.44,.819,.087,1.424,.627);
-      panel(0x515d67,side*1.189,.221,.8,.046,1.39,.048);
-      panel(0x242e39,side*.74,.69,.822,.089,1.379,.098);
+      panel(0x788999,side*1.246,.44,.819,.087,1.424,.627);
+      panel(0xa1afb6,side*1.189,.221,.8,.046,1.39,.048);
+      panel(0x394d60,side*.74,.69,.822,.089,1.379,.098);
       panel(0x77848c,side*.624,.468,.119,.053,.113,.487);
       panel(yellow,side*.624,.436,.178,.047,.012,.413);
-      panel(0xdbdbbc,side*.813,.299,1.49,.493,.026,.099);
+      panel(0x384354,side*.835,.31,1.31,.614,.128,.116);
+      panel(0xf8edd3,side*.835,.246,1.31,.525,.066,.024);
+      for(const y of [.324,.432])panel(yellow,side*1.184,.188,y,.054,.054,.033);
       // Two stowed restraint straps hang clear of the centre channel.
-      beam(0x50657a,at(side*1.08,.592,.146),at(side*.78,.669,1.43),.046,.031);
-      panel(steel,side*.923,.638,.799,.087,.074,.06);
+      beam(0xda7929,at(side*1.08,.592,.146),at(side*.78,.669,1.43),.071,.034);
+      panel(bright,side*.923,.618,.799,.105,.096,.069);
+      panel(dark,side*.923,.58,.799,.062,.044,.016);
     }
     for(let i=0;i<5;i++) {
       const z=.145+i*.117;
@@ -375,7 +381,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const along=i=>slot(i)-(i<8?0:trainStep);
     // Time is measured in intervals between cases. The near lift has to
     // stow before the following handle reaches the throat of the belt.
-    const beltTime=3, slideTime=.56, runSpeed=1.52;
+    // Keep the carousel and the ramp moving at comparable speeds. Five
+    // case intervals on the conveyor leave a readable gap in both directions.
+    const beltTime=5, slideTime=.56, runSpeed=1.52;
     const finish=i=>beltTime+Math.abs(along(i))/runSpeed+slideTime;
     const active=loading || unloading;
     const fraction=loading ? 1-t.progress : t?.progress;
@@ -412,6 +420,11 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       // Follow the lower sill into the narrow-body hold.
       for(let i=0;i<5;i++)
         box(steel,local(nose,hold[0],hold[1]-.13-i*.118,hold[2]+.075),.087,.06,.905,nose.h);
+      for(const s of [-1,1]){
+        const edge=local(nose,hold[0]+.477*s,hold[1]-.354,hold[2]+.092);
+        box(bright,edge,.573,.109,.047,nose.h);
+        box(yellow,raised(edge,.061),.548,.015,.046,nose.h);
+      }
     }
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
@@ -425,8 +438,11 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     if(unfold>.01){
       const start=local(first,-1.39,lane,.764), tip=local(first,-1.39-gap*unfold,lane,.764);
       beam(dark,start,tip,.689,.081);
-      for(let i=0;i<6;i++)
-        box(bright,raised(lerp(start,tip,(i+.5)/6),.052),.659,.031,.061*unfold,nose.h);
+      for(let i=0;i<6;i++){
+        const q={...lerp(start,tip,(i+.5)/6),h:first.h};
+        const diameter=.095*unfold, y=.069-diameter*.5;
+        tubes.beam(bright,local(q,0,-.327,y),local(q,0,.327,y),diameter,diameter);
+      }
       for(const x of [-.35,.35])box(yellow,local(first,-1.39-gap*unfold/2,lane+x,.793),.038,.048,gap*unfold,nose.h);
     }
     const a = local(first,0,-.772-.59*unfold,.748);
@@ -434,6 +450,12 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const span = a.distanceTo(b);
     // Lights ride the folding side rails, just outside the case path.
     if(unfold>.36)for(const t of [.075,.77]){
+      // The widebody has its own illuminated hold header. Use the same
+      // second lamp slot for it, keeping both tanker lamps available.
+      if(aircraft==='a350' && t>.5){
+        lamps.add(local(nose,hold[0]+.835,hold[1]-.218,hold[2]+1.31),nose.h+90,2.68,.5);
+        continue;
+      }
       const holder={...lerp(a,b,t),h:nose.h};
       const tip=local(holder,.57,0,.91*unfold);
       beam(steel,local(holder,.54,0,.067),tip,.05,.044);
@@ -454,7 +476,12 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(yellow,edge(a),.221,.22,.097,nose.h);
       box(0xba3021,raised(edge(a),.145),.11,.086,.095,nose.h);
     }
-    for(let i=1;i<=5;i++) box(bright,raised(lerp(throat,a,i/6),.072),.053,.027,.92,nose.h);
+    for(let i=1;i<=5;i++){
+      const q={...lerp(throat,a,i/6),h:first.h};
+      const diameter=.084*unfold;
+      const axis=d=>local(q,d,0,.085-diameter*.5);
+      tubes.beam(bright,axis(-.462),axis(.462),diameter,diameter);
+    }
     const pivot = raised(lerp(a, b, .67), -.14);
     const mount = local(first,0,-.62,.439);
     beam(steel,mount,raised(a,-.22),.24,.119);
@@ -494,8 +521,12 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // middle of the visible deck. Keep the cleats tangent to the incline.
     const level=feed.distanceTo(a);
     const runLength=level+span+(aft ? .33 : 0);
+    // The powered rollers take a case clear of the moving transfer tray
+    // before the next one turns across it. Match the incline's speed at
+    // the hinge and carry that same speed through to the last roller.
+    const feedTime=level/1.84, beltSpeed=(runLength-level)/(beltTime-feedTime);
     const pitch=.27;
-    const offset=active ? (runLength*cursor/beltTime)%pitch : 0;
+    const offset=active ? (beltSpeed*cursor)%pitch : 0;
     for(let d=pitch-offset;d<span && d<7.29;d+=pitch){
       const from=Math.max(0,d-.027),to=Math.min(span,d+.027);
       beam(steel,raised(lerp(a,b,from/span),.09),raised(lerp(a,b,to/span),.09),.906,.031);
@@ -513,7 +544,8 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       for (let i=0;i<transfers;i++) {
         const time=cursor-i;
         if(time<=0 || time>=beltTime)continue;
-        const d=runLength*(1-time/beltTime);
+        const travel=beltTime-time, u=Math.min(1,travel/feedTime);
+        const d=beltSpeed*travel+(level-beltSpeed*feedTime)*u*(2-u);
         const lo=point(d-.29), hi=point(d+.29);
         const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
         const pitch=Math.atan2(hi.y-lo.y,run);

@@ -413,13 +413,13 @@ function model(name,[width,r,w,stations],panes,trim,meter){
       // Tubular top rails, corner sockets and striped latch plates. The
       // aircraft-facing bay is kept clear of the moving belt and handles.
       for(const x of [.018,.738]){
-        tube(steel,x,1.1,z,.064,.803,.064);
+        tube(steel,x,1.033,z,.054,.666,.054);
         box(rubberEdge,x,.895,z,.094,.252,.092);
         box(caution,x,1.025,z,.085,.046,.093);
-        tube(rubberEdge,x,1.506,z,.074,.03,.074);
+        tube(rubberEdge,x,1.364,z,.068,.028,.068);
         for (const y of [.824,.95])tube(bright,x,y,z+s*.049,.024,.015,.024,half);
       }
-      for(const y of [1.047,1.266,1.49])tube(bright,.375,y,z,.052,.762,.052,0,0,half);
+      for(const y of [1.102,1.343])tube(bright,.375,y,z,.037,.762,.037,0,0,half);
       for(const x of [.142,.609]){
         box(rubberEdge,x,.853,s*1.445,.226,.093,.026);
         box(amber,x,.853,s*1.461,.196,.059,.015);
@@ -455,18 +455,21 @@ function model(name,[width,r,w,stations],panes,trim,meter){
     box(seam,0,.706,0,1.433,.036,2.718);
     for(let i=0;i<11;i++)box(steel,0,.725,-1.2+i*.24,1.407,.009,.029);
     box(rubber,-.37,.758,0,.71,.065,2.787);
-    for(let j=-8;j<=8;j++){
-      box(steel,-.37,.801,j*.163,.667,.052,.083);
-      box(bright,-.37,.828,j*.163,.667,.01,.029);
-    }
+    // Only the upper arc of each roller projects above the chain bed.
+    // Its six facets catch the light while a case crosses the junction.
+    const roller=new T.CylinderGeometry(.5,.5,1,6,1,true,0,pi);
+    for(let j=-8;j<=8;j++)shape(roller,bright,-.37,.781,j*.163,.104,.667,.104,0,0,half);
+    roller.dispose();
     for(const x of [-.711,-.03])box(caution,x,.792,0,.035,.051,2.807);
-    box(0x314b60,.741,.827,0,.069,.28,2.733);
-    for(const z of [-.64,.64])box(steel,.741,1.092,z,.046,.816,.051);
-    for(const y of [1.045,1.271,1.493])tube(bright,.741,y,0,.049,2.835,.049,half);
+    // Keep the top tube level with the second tier. The old third rail
+    // projected across the labels from the elevated service viewpoint.
+    box(navy,.741,.789,0,.069,.204,2.733);
+    for(const z of [-.64,.64])box(steel,.741,1.022,z,.043,.674,.046);
+    for(const y of [1.024,1.343])tube(bright,.741,y,0,.037,2.835,.037,half);
     for(const z of [-.64,.64]){
       box(navy,.748,.965,z,.076,.201,.117);
       tube(steel,.792,.987,z,.042,.023,.042,0,0,half);
-      box(caution,.764,1.395,z,.022,.097,.064);
+      box(caution,.764,1.283,z,.022,.097,.064);
     }
   }else if(name==='stairs_truck'){
     // Offset operator's cab clears the stringer at x=-.63, so the entry and
