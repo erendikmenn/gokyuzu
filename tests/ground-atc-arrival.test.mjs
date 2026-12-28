@@ -45,6 +45,29 @@ assert.doesNotMatch(t.atc.request,/runway|undefined/);
 t.phase='taxi';assert.ok(!tick(0) && !t.atc);
 console.log('PASS explicit Tower exit and Ground taxi, changed turn and stand, off-strip request');
 
+// A streamed update may retain the object identity of the taxi leg.
+// Permission covers every runway named, and only up to the announced hold.
+t.phase='vacate';t.icao='KSFO';t.lane.end={airport:'KSFO',ident:'28L'};
+t.leg={phase:'vacate',goal:150,via:[{ident:'01L'}],short:{ident:'28R'}};
+authorize(/Pisti terk/,/Tower.*28L/,/cross runway 01L.*hold short of runway 28R/);
+t.leg.via[0].ident='01R';
+assert.ok(atc.intercept(t,'autoIn'),'crossing changed under an approved exit');
+authorize(/Pisti terk/,/Tower.*28L/,/cross runway 01R.*hold short of runway 28R/);
+t.leg.short.ident='10L';
+assert.ok(atc.intercept(t,'autoIn'),'hold runway changed under an approved exit');
+authorize(/Pisti terk/,/Tower.*28L/,/cross runway 01R.*hold short of runway 10L/);
+t.leg.goal+=60;
+assert.ok(atc.intercept(t,'autoIn'),'moving a hold point requires another clearance');
+for(const r of [t.leg.short,t.leg.via[0]]){
+  const ident=r.ident;
+  r.ident='';
+  assert.ok(!tick(0) && !t.atc && atc.intercept(t,'autoIn'));
+  assert.ok(!atc.intercept(t,'manual'));
+  r.ident=ident;
+}
+t.leg=null;
+console.log('PASS changes to via, hold or limit revoke approval, anonymous crossings never start');
+
 // Cabin announcement during the landing card handover. A frozen or
 // muted audio clock must not block the pilot's captions or readback.
 state.audio={context:{currentTime:2},trace:[{kind:'apron-voice',id:'remain',t:2}]};
