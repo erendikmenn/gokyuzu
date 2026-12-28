@@ -40,8 +40,17 @@ function terminalPanels() {
     for (let y=107;y<229;y++) {
       const t=(y-107)/122, band=(i*7%11)-5;
       const sky=Math.round((.34*t+.66*t*t)*66+band-9);
-      const glow=Math.round(intensity[i]*(.7+.3*t));
+      const glow=Math.min(255,Math.round(intensity[i]*(.45+.55*t)*(t>.88 ? 1.23 : 1)));
       rect(x,y,w,1,76+sky,108+sky,129+sky,glow);
+    }
+    // Low silhouettes behind lit glazing, as in SF's terminal_panels.
+    // Keep the daytime reflection continuous and vary only the mask.
+    if (intensity[i]) for (let k=0;k<1+i%3;k++) {
+      const span=2+(i+3*k)%5, h=8+(7*i+11*k)%14;
+      const left=x+1+(5*i+7*k)%(w-span-2);
+      for (let v=107;v<107+h;v++) for (let u=left;u<left+span;u++) {
+        data[4*(v*W+u)+3]=16;
+      }
     }
     rect(x,117,1,103,157,180,193,Math.round(intensity[i]*.6));
     rect(x,137,w,2,58,68,78);
@@ -113,7 +122,7 @@ const finish=/* glsl */`
     else if (y>=top) coord.y=.9+.1*(y-top)/(height-top);
     else {
       coord.y=.4+.5*fract(storey);
-      coord.x+=.5*floor(storey);
+      coord.x+=floor(storey)*(5./12.);
     }
     vec4 wall=texture2D(map,coord);
     float shade=.63+.37*smoothstep(-.4,3.6,y);
@@ -126,8 +135,10 @@ const finish=/* glsl */`
     // converge to the average instead of flickering between lit bays.
     float level=floor(clamp(storey,0.,floors-.001));
     float occupancy=.32+.68*smoothstep(.05,.42,fract(bay*3.42+level*.618));
-    occupancy=mix(occupancy,.82,smoothstep(1.5,6.,max(pixel.x,pixel.y)));
-    vec3 lamps=mix(vec3(.95,.63,.34),vec3(.61,.76,.85),step(.8,bay));
+    float farGlass=smoothstep(1.5,6.,max(pixel.x,pixel.y));
+    occupancy=mix(occupancy,.82,farGlass);
+    float cool=smoothstep(.68,.95,fract(bay+.382*level));
+    vec3 lamps=mix(vec3(.95,.63,.34),vec3(.61,.76,.85),mix(cool,.18,farGlass));
     vec3 spill=diffuseColor.rgb*vec3(.095,.081,.067)*(1.-smoothstep(base-.5,base+1.,y));
     totalEmissiveRadiance += airportNight*(lamps*wall.a*occupancy*scale+spill);
     roughSurface=.79-.49*glass;

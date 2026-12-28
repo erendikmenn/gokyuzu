@@ -35,6 +35,16 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
       if (v>.42 && v<.88 && !alpha) dark++;
     }
     assert.ok(lit>width*height*.1 && dark>width*height*.04);
+    // The SF interior has a brighter ceiling and a few dark shapes
+    // behind the lower glazing. A flat emissive quadrilateral loses both.
+    let ceiling=0,sill=0,shadows=0;
+    for (let x=0;x<width;x++) {
+      const at=y=>data[4*(y*width+x)+3];
+      ceiling+=at(219);
+      sill+=at(119);
+      if (at(119)<=24 && at(185)>50) shadows++;
+    }
+    assert.ok(ceiling>1.7*sill && shadows>=15,'ceiling wash and silhouettes stay in the window mask');
     const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
     hall.material.onBeforeCompile(shader);
     assert.equal(shader.uniforms.airportNight.value,night);
