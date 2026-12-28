@@ -45,10 +45,15 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
       const trees=await createCityTrees({...ctx,assets,base,packs,treeOptions,treeTiles:stream,
         indexUrl:base+'trees/trees.json',getH:getHeight,treeClear:null});
       if(closed){trees.disposeStream();return;}
-      layer=trees;quality=ctx.quality;
-      for(const mesh of layer.object.children)shapeCrown(mesh);
-      canopyShadows(layer.object,quality);
-      layer.object.name='world-vegetation';
+      quality=ctx.quality;
+      for(const mesh of trees.object.children)shapeCrown(mesh);
+      canopyShadows(trees.object,quality);
+      trees.object.name='world-vegetation';
+      // The distant canopy can arrive after the loading scene. Link its
+      // actual materials off-scene, just like the near-tree pack.
+      await ctx.precompile?.(trees.object);
+      if(closed){trees.disposeStream();return;}
+      layer=trees;
       group.add(layer.object);
       stats.treePack='sf';
     } catch {
