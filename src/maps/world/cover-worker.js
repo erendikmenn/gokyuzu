@@ -1,7 +1,7 @@
 import {airportGeometry} from './airport-geometry.js';
 import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
-import {paintSurface} from './surface-paint.js';
+import {surveyCover} from './survey-cover.js';
 
 let canvas, source, tiles;
 const jobs=new Map();
@@ -38,7 +38,7 @@ self.onmessage=async ({data:job})=>{
     // texSubImage3D can synchronously stall the game thread on D3D11.
     const c=canvas.getContext('2d',{willReadFrequently:true});
     c.reset();
-    const counts=(job.night ? paintLamps : paintSurface)(c,bytes,job);
+    const counts=(job.night ? paintLamps : surveyCover)(c,bytes,job);
     const rgba=c.getImageData(0,0,size,size).data.buffer;
     let city,airport;
     if(job.airport) {

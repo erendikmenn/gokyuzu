@@ -7,7 +7,7 @@ import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
-import { createWorldFloor } from './surface-view.js';
+import { createSurveyTerrain } from './survey-terrain.js';
 import { gameAirfield } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
@@ -103,8 +103,7 @@ export function createGameTerrain(ctx) {
     globe.name = 'global-surface';
     object.add(globe);
   }
-  const floor = createWorldFloor(renderer, globe, 0, null, uploads);
-  floor.setNight(nightK > .5);
+  const floor = createSurveyTerrain(ctx,globe,uploads);
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
@@ -156,13 +155,23 @@ export function createGameTerrain(ctx) {
   function levelAt(x, z) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
+  let heading, previous;
   function move({ x, y, z }, dt) {
     const geo=utm.inv(x,-z);
     windowed?.update({x,z},geo);
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z});
-    const point = { ...geo, x, z, altitudeM: y ?? field?.elevation ?? 0 };
+    if (previous) {
+      const east=(mod(geo.lon-previous.lon+180,360)-180)*Math.cos(geo.lat*Math.PI/180);
+      const north=geo.lat-previous.lat;
+      const dist=Math.hypot(east,north)*111195;
+      if (dist>=10) {
+        heading=dist<10000 ? Math.atan2(east,north)*180/Math.PI : undefined;
+        previous=geo;
+      }
+    } else previous=geo;
+    const point = { ...geo, x, z, headingDeg:heading, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
     if (field) local.set(field.x-x,field.z-z,field.elevation-.35,field.radius);
     // Flatten every visible airport, not only whichever is closest
@@ -210,12 +219,17 @@ export function createGameTerrain(ctx) {
       material.depthWrite=weight===0 || weight===1;
     },
     updateSigns(position) {
+      if(ctx.playable)floor.warm();
       if(windowed) windowed.update(position,utm.inv(position.x,-position.z));
       for(const f of fields) f.update(position,this.getHeight);
     },
-    // No separate water mask in the WorldDEM stream. A missing tile or
-    // a sea-level airport must not be interpreted as a ditching.
-    isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
+    isWater(x,z) {
+      if(distance(x,z)<=0)return false;
+      const wet=floor.water(utm.inv(x,-z));
+      // Explicit lake and coast masks win. Without a survey never treat
+      // an unloaded tile, a plateau or a level strip as the ocean.
+      return wet ?? (getHeight(x,z)===0 && levelAt(x,z)>=0);
+    },
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
       windowed?.dispose(); airportTiles.clear();

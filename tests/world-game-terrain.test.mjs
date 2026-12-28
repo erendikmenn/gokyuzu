@@ -17,6 +17,8 @@ globalThis.document = { createElement: () => ({ getContext: () => ({
 THREE.TextureLoader.prototype.load = () => new THREE.Texture();
 globalThis.irtifaStage = {};
 globalThis.irtifaEarth = 'data:,';
+const materials=['assets/sf/terrain/detail.png','assets/sf/terrain/waves.png'];
+for(const name of materials)net.files.set(name, new Uint8Array(8));
 globalThis.irtifaWorldLive = true;
 // A ridge north of the airport, a 24 m survey error along the runway.
 const heights = new Uint16Array(1200 * 1200).fill(THREE.DataUtils.toHalfFloat(150));
@@ -68,6 +70,15 @@ assert.equal(object.parent, scene);
 assert.equal(object.children.length, 3, 'one relief mesh and two strips, no second sky');
 const [mesh, ...surfaces] = object.children, u = mesh.material.uniforms;
 assert.equal(u.uNight.value, 1);
+assert.equal(mesh.material.name,'sf-terrain');
+assert.ok(mesh.material.isMeshStandardMaterial);
+assert.ok(mesh.geometry.isInstancedBufferGeometry);
+assert.ok(mesh.geometry.instanceCount>0);
+const program={...THREE.ShaderLib.standard,uniforms:{}};
+mesh.material.onBeforeCompile(program);
+assert.ok(program.fragmentShader.includes('worldPhoto()') && program.fragmentShader.includes('sfWaveSlope'));
+assert.ok(program.vertexShader.includes('iGroundBox') && program.vertexShader.includes('uHeights'));
+assert.ok(!program.fragmentShader.includes('texture2D(uImg,'));
 assert.ok(mesh.material.depthWrite);
 for (const weight of [0, .15, .75, 1, .5, 0]) {
   world.terrain.setRegionBlend(weight);
@@ -118,7 +129,8 @@ world.update(1, camera);
 await seconds(.5);
 assert.ok(asked.includes('v1/dem/209/48.gz'));
 assert.ok(asked.some(id => id.startsWith('v1/20/')));
-assert.deepEqual(net.log, [], 'no regional requests at startup or in flight');
+const textures=()=>net.log.filter(path=>!path.endsWith('/build.json')).sort();
+assert.deepEqual(textures(), materials, 'reuse only the original wave and detail textures outside surveyed cities');
 assert.equal(scene.getObjectByName('sf-ships'), undefined);
 console.log('PASS native world tiles, field elevation, orientation, night and main-thread fallback');
 
@@ -161,7 +173,7 @@ camera.position.set(center.x, 200, center.z);
 world.update(1, camera);
 assert.equal(world.terrain.stats.summit, null);
 assert.equal(world.getGroundHeight(x, z), 0);
-assert.deepEqual(net.log, []);
+assert.deepEqual(textures(), materials, 'crossing a boundary never reloads the shared textures');
 world.terrain.dispose();
 assert.ok(!scene.children.includes(object));
 console.log('PASS A350 lift-off and touchdown on game pavement');
