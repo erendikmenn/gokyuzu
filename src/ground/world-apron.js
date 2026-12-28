@@ -1,4 +1,5 @@
 import { atStand } from './stands.js';
+import { sideApronLink } from './apron-join.js';
 import { serviceLayout } from './ramp-traffic.js';
 
 // Adapt the world field's centre stop and surveyed ground to the existing
@@ -71,9 +72,19 @@ export function worldApron(field,airport,group,spec) {
     return checked;
   }
   const empty=[];
+  let chart, pavement, connections;
   const taxiPaths=()=>{
     gate.prepareTaxi?.();
-    return gate.regionalTaxi?.() ?? gate.chartPaths?.() ?? field.taxiPaths?.() ?? empty;
+    const paths=gate.regionalTaxi?.() ?? gate.chartPaths?.();
+    if (!paths) return field.taxiPaths?.() ?? empty;
+    if (!field.regional || gate.regionalTaxi || !gate.paved) return paths;
+    if (chart!==paths || pavement!==gate.paved) {
+      chart=paths;
+      pavement=gate.paved;
+      const link=sideApronLink(gate,paths,airport.runways);
+      connections=link ? [...paths,link] : paths;
+    }
+    return connections;
   };
   // Native airports can finish loading after this adapter was cached. A
   // streamed slot replacement also invalidates the old pavement snapshot.
