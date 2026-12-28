@@ -79,7 +79,7 @@ for(const id of ['a350','a320neo','b737']){
   scene.traverse(o=>{if(o.isLOD)o.update(camera);});
   scene.traverseVisible(o=>{if(o.isMesh && !o.material.transparent)geometry.push(o);});
 
-  // Sample the real five-second transfer at 20 Hz. Test a point above
+  // Sample the full transfer at each percentage point. Test a point above
   // the lid of each moving case against the open GLB, rails, trailer,
   // other bags and lamp posts. A completed flight must show an empty belt.
   for(const phase of ['loading','unloading']){

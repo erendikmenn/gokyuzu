@@ -52,7 +52,7 @@ try {
   const advance = async (phase) => {
     const seen = await page.evaluate((phase) => {
       const s = __game, { simHost: host, groundOps: ops, view, input } = s;
-      const limit = { start: 1500, holdShort: 15000, ready: 2500 }[phase] || 350;
+      const limit = { start: 1500, holdShort: 15000, ready: 2500, empty:550, loaded:550 }[phase] || 350;
       for (let i = 0; i < limit && ops.active && !view.crashed; i++) {
         if (ops.active.phase === phase && (phase !== 'taxi' || ops.active.guide.ready)) return true;
         const raw = ops.control(input.state, 0.1);

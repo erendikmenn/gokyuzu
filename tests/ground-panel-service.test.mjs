@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setupPage } from './small-dom.mjs';
 import spec from '../src/aircraft/a350/spec.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { gateLoad } from '../src/ground/gate-load.js';
+import { BAG, gateLoad, transferSeconds } from '../src/ground/gate-load.js';
 import { createGroundPanel } from '../src/ground/panel.js';
 import { atStand } from '../src/ground/stands.js';
 import { turnaround } from '../src/ground/turnaround.js';
@@ -34,7 +34,8 @@ function gate({planned=true,unlimited=false}={}) {
     update();
   },world);
   function until(phase, check=()=>true) {
-    for (let i=0; i<400; i++) {
+    const limit = ['empty','loaded','loading','unloading'].includes(phase) ? 550 : 400;
+    for (let i=0; i<limit; i++) {
       if (t.phase===phase && check()) return;
       f.step(.1,t.control({},.1),world);
       assert.notEqual(t.phase,'done',t.reason);
@@ -169,5 +170,42 @@ function gate({planned=true,unlimited=false}={}) {
   assert.equal(f.mass,mass);
   assert.equal(t.tug,0);
   assert.match(title(),/iptal edildi/);
+}
+// Drive the actual panel and model. A five-second transfer used to be over
+// before the service camera got its first close-up of the moving belt.
+assert.equal(transferSeconds(0),0);
+assert.equal(transferSeconds(1),8);
+assert.ok(transferSeconds(20)<transferSeconds(60));
+assert.equal(transferSeconds(60),52.25);
+for (const cancel of [false,true]) {
+  const {t,f,until,button,update} = gate({unlimited:true});
+  button('next').click(); until('empty');
+  button('next').click(); until('load');
+  const base=f.mass, fuel=f.fuel;
+  button('next').click();
+  let moved=0, seconds=0;
+  const dt=[.016,.05,.125,.24,.1];
+  for (let i=0; t.phase==='loading' && i<560; i++) {
+    const step=dt[i%dt.length];
+    f.step(step,t.control({},step),world);
+    seconds+=step;
+    update();
+    assert.ok(t.bags===moved || t.bags===moved+1);
+    assert.equal(f.mass,base+BAG*t.bags);
+    assert.equal(f.fuel,fuel);
+    moved=t.bags;
+    if(seconds>=5 && seconds<6)assert.ok(moved>0 && moved<10);
+    if(seconds>=26 && seconds<27)assert.ok(moved>=29 && moved<=31);
+    if(cancel && moved===31)button('cancel').click();
+  }
+  assert.equal(t.phase,cancel?'disconnect':'loaded');
+  if(cancel) {
+    until('start');
+    assert.equal(f.mass,base+31*BAG);
+    assert.equal(t.tug,0);
+  } else {
+    assert.ok(seconds>=52.25 && seconds<52.50);
+    assert.equal(moved,60);
+  }
 }
 console.log('PASS gate panel, camera, loading, fuel, fast service and cancellation');

@@ -12,6 +12,7 @@ gizler veya yeniden gösterir. **İptal** hizmeti sonlandırır. Bağlı araçla
 
 1. Kapıdan başlayan planlı uçuşta motorlar kapalıyken yer ekibini çağır.
    Planlanan yakıtı ve bagajı yükle. **Hızlı yükle** de aynı kalkış ağırlığını hazırlar.
+   Normal yüklemede bant 60 bagajı yaklaşık 52 saniyede taşır. Daha az bagajla süre kısalır.
 2. **Araçları gönder**. Çekici bağlanınca turuncu geri itme yolunu ve yeşil çıkış
    yönünü kontrol et. İki uygun çıkış varsa yönü seç. Yön değişirse yeniden izin iste.
 3. **Geri itme izni iste** → **İzni tekrar et** → **Freni bırak ve geri it**.

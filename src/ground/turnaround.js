@@ -1,4 +1,4 @@
-import { BAG, BAGS } from './gate-load.js';
+import { BAG, BAGS, transferSeconds } from './gate-load.js';
 import { straightTow, wheelbase } from './tow-path.js';
 import { guidance, PUSH, stopAssist } from './guidance.js';
 
@@ -194,7 +194,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         if (!unlimited && fuel < t.fuelTarget && action !== 'noFuel') enter('refuel');
         else enter('load');
         break;
-      case 'load': enter('loading'); break;
+      case 'load': enter(t.count ? 'loading' : 'loaded'); break;
       case 'loaded': enter('disconnect'); break;
       case 'push': {
         if (!safe()) return;
@@ -310,7 +310,8 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         if (t.progress === 1) enter(arriving ? 'unload' : 'empty');
         break;
       case 'unloading': case 'loading': {
-        const load = t.phase === 'loading', n = Math.floor(time(5) * (load ? t.count : arriving));
+        const load = t.phase === 'loading', count = load ? t.count : arriving;
+        const n = Math.floor(time(transferSeconds(count)) * count);
         const aboard = load ? n : arriving - n;
         if (aboard !== t.bags) {
           if (cmd('zfw', zfw - BAG * (t.count - aboard)) === false) { cancel('Bagaj aktarımı durdu.'); break; }

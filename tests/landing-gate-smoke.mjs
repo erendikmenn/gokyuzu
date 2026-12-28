@@ -151,7 +151,8 @@ try {
   const advance = (phase) => page.evaluate((phase) => {
     const { view: f, simHost, groundOps: ops, input, landing } = __game;
     const path = [[39, -201], [-386, 621], [-495, 554], [-570, 548], [-606, 623]];
-    for (let i = 0; i < (phase === 'taxi' ? 4000 : phase === 'start' ? 1500 : 350) && ops.active && !f.crashed; i++) {
+    const limit = { taxi:4000, start:1500, empty:550, loaded:550 }[phase] || 350;
+    for (let i = 0; i < limit && ops.active && !f.crashed; i++) {
       const t = ops.active;
       if (t.phase === phase && (phase !== 'taxi' || t.guide.ready)) return;
       let stick = input.state;

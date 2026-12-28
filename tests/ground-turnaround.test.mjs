@@ -30,7 +30,8 @@ function run(make, spec, ref, mode) {
   assert.equal(t.phase, 'taxi', 'cannot park 32 m short');
   let throttle = 0.2;
   function until(phase, ready = () => true) {
-    for (let i = 0; i < 400; i++) {
+    const limit = ['empty','loaded'].includes(phase) ? 550 : 400;
+    for (let i = 0; i < limit; i++) {
       const input = t.control({ throttle, brake: 0, yaw: 0, roll: 0, pitch: 0 }, 0.1);
       throttle = input.throttle;
       host.step(0.1, input); host.frame();
