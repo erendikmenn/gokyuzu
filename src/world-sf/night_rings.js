@@ -44,7 +44,7 @@ export function halve(tile, T) {
  * meta: night_lights.json with `rings`; atlas: the RG texture (its first quarter holds the country); uniforms: shared.uNightInsets
  * (0 and 1 the rings' transforms, 2 their quarters and the country's share of its own). load(url) → inflated bytes.
  */
-export function createNightRings({ base, meta, atlas, renderer, uniforms, load }) {
+export function createNightRings({ base, meta, atlas, renderer, uniforms, load, inset }) {
   const { path, tile, cells, origin: [x0, z0], tiles } = meta.rings;
   const W = atlas.image.width >> 1, half = W < tile * 4, T = half ? tile >> 1 : tile;
   const rings = cells.map((c, k) => ({ k, T, cell: half ? c * 2 : c, side: W * (half ? c * 2 : c), x0, z0, has: tileSet(tiles[k]), at: null, slot: 0, wait: 0 }));
@@ -53,6 +53,31 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
   strip.unpackAlignment = 2;
   let spare = 1, job = null, tick = 0;
   const place = new THREE.Vector2();
+
+  // A local map has one RG page of exactly W² texels. It replaces
+  // the fine ring inside its bounds, using the existing spare quarter
+  // and strip budget. No extra sampler or full-texture upload.
+  let fixed = null, fetching = false, retryAt = 0, disposed = false;
+  function nativePage(x, z, now) {
+    if (!inset || !inset.near(x,z)) {
+      if (!rings[0].fixed) fixed = null;
+      return null;
+    }
+    if (!fixed && !fetching && now >= retryAt) {
+      fetching = true;
+      Promise.resolve().then(inset.load).then(page => {
+        if (!disposed && page?.w === W && page.h === W && page.data.length === W*W*2) fixed = page;
+      }).catch(()=>{}).finally(() => {
+        fetching = false;
+        if (!fixed) retryAt = performance.now() + 30000;
+      });
+    }
+    if (!fixed) return null;
+    const [left,top,right,bottom] = fixed.box;
+    // Restore the moving ring early enough to cover a 16× departure.
+    const edge = Math.min(x-left,right-x,z-top,bottom-z);
+    return edge > (rings[0].fixed ? 4000 : 6500) ? fixed : null;
+  }
 
   function tilesOf(ring, at) {
     const s = T * ring.cell, out = [];
@@ -76,12 +101,15 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
     const need = tilesOf(ring, at), mine = job = { ring, at, need, tiles: null, y: 0 };
     tick++;
     Promise.all(need.map(([i, j]) => get(ring, i, j))).then((t) => { mine.tiles = t; },
-      () => { if (job === mine) job = null; ring.wait = performance.now() + 5000; });   // (the ring in use, or the country's own light, stays)
+      () => { if (job === mine) { job = null; ring.wait = performance.now() + 5000; } });   // (the ring in use, or the country's own light, stays)
   }
   function write() {
     const { ring, at, need, tiles: bytes } = job, rows = W / STRIP, out = strip.image.data;
-    out.fill(0);
-    need.forEach(([i, j], k) => copyTile(out, W, job.y, rows, ring, at, i, j, bytes[k]));
+    if (job.fixed) out.set(job.fixed.data.subarray(job.y*W*2, (job.y+rows)*W*2));
+    else {
+      out.fill(0);
+      need.forEach(([i, j], k) => copyTile(out, W, job.y, rows, ring, at, i, j, bytes[k]));
+    }
     strip.needsUpdate = true;
     const last = job.y + rows >= W;
     atlas.mipmapsAutoUpdate = last;    // once, with the last strip
@@ -89,8 +117,11 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
     job.y += rows;
     if (!last) return;
     const was = ring.slot;
-    ring.slot = spare; ring.at = at;
-    uniforms[ring.k].set(1 / ring.side, 1 / ring.side, -at[0] / ring.side, -at[1] / ring.side);
+    ring.slot = spare;
+    ring.fixed = job.fixed || null;
+    ring.at = ring.fixed ? null : at;
+    const w = ring.fixed ? at[2]-at[0] : ring.side, h = ring.fixed ? at[3]-at[1] : ring.side;
+    uniforms[ring.k].set(1 / w, 1 / h, -at[0] / w, -at[1] / h);
     uniforms[2].setComponent(ring.k, ring.slot);
     spare = was || [1, 2, 3].find((s) => rings.every((r) => r.slot !== s));
     job = null;
@@ -98,12 +129,29 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
   }
   return {
     rings,
-    get busy() { return !!job; },
+    get busy() { return !!job || fetching; },
+    get inset() { return rings[0].fixed || null; },
+    dispose() {
+      disposed = true;
+      fixed = rings[0].fixed = job = null;
+      cache.clear();
+      strip.dispose();
+    },
     /** Once per frame with the camera's place. */
     update(x, z) {
+      if (disposed) return;
+      const now = performance.now(), page = nativePage(x,z,now);
+      // Turning back mid-upload must never expose the wrong page.
+      if (job?.ring.k === 0 && (job.fixed || null) !== page) job = null;
       if (job) { if (job.tiles) write(); return; }
-      const now = performance.now();
       for (const ring of rings) {
+        if (ring.k === 0 && page) {
+          if (ring.fixed === page) continue;
+          job = { ring, fixed:page, at:page.box, tiles:[], y:0 };
+          write();
+          return;
+        }
+        if (ring.k === 0 && fetching && !ring.slot) continue;
         const at = now >= ring.wait && ringOrigin(ring, x, z);   // (a lost connection is asked again; the other ring goes on meanwhile)
         if (at) { start(ring, at); return; }
       }

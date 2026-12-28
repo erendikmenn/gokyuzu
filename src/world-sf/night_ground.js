@@ -35,7 +35,7 @@ export function groundLight(x, z) {
     x = e[0]*u + e[8]*z + e[12];
     z = e[2]*u + e[10]*z + e[14];
   }
-  const { data, side, w, h, box } = lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
+  const { data, side, w, h, box } = lamps.rings?.inset || lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
   if (!(i >= 0 && j >= 0 && i < w && j < h)) return 0;
   const o = (j * side + i) * 2, r = data[o] / 255, g = data[o + 1] / 255; return r * r + g * g;
 }
@@ -50,11 +50,9 @@ export async function pngHeader(blob) {
   return { w: dv.getUint32(16), h: dv.getUint32(20), colorType: b[25] };
 }
 
-/**
- * Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map).
- * io: the browser APIs it uses (tests pass fakes).
- */
-export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
+// Validate and pack the R/G texels once, also when a native city page
+// will occupy a quarter of the country atlas rather than its own texture.
+async function nightPage(base, deviceClass, io, notify) {
   const getAsset = io.assetData || assetData, decode = io.createImageBitmap || decodePicture;
   const Canvas = io.OffscreenCanvas || globalThis.OffscreenCanvas;
   // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
@@ -67,19 +65,19 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const e = errs.find((x) => isNetworkError(x)) || errs[0];
     if (isNetworkError(e)) throw e;
     console.info('[night] no night_lights map: the ground stays dark', e && e.message);
-    report('missing');
+    notify('missing');
     return null;
   }
   const meta = rm.value;
   if (io.closed?.()) return null;
   const N = meta && meta.size;
   const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
-  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
+  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); notify('rejected'); return null; }
   // the image's own size from its header, against the sidecar, before any decode (a resized decode hides it)
   const hd = await pngHeader(rb.value).catch(() => null);
-  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); report('missing'); return null; }
+  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); notify('missing'); return null; }
   const preImg = nightPairError(meta, hd.w, hd.h);
-  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); report('rejected', hd.w, hd.h); return null; }
+  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); notify('rejected', hd.w, hd.h); return null; }
   // phones / tablets take half the size. Asked of the decoder (createImageBitmap resizeWidth / resizeHeight: decoded
   // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB), only for an opaque
   // PNG (grey / RGB: a scaled image with varying alpha has its colours weighted by it); a browser that ignores the
@@ -96,7 +94,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
       bmp = await decode(rb.value, opts);
     } catch (e) {
       console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
-      report('missing');
+      notify('missing');
       return null;
     }
   }
@@ -106,7 +104,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const bw = bmp.width, bh = bmp.height;
     if (bmp.close) bmp.close();
     console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
-    report('rejected', bw, bh);
+    notify('rejected', bw, bh);
     return null;
   }
   const W = bmp.width, H = bmp.height;
@@ -143,6 +141,14 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
   if (io.closed?.()) return null;
+  return {data:rg, w, h, side:w, box:meta.box, meta};
+}
+
+/** Fills shared.uNightTex / uNightXform when the map has loaded. */
+export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
+  const page = await nightPage(base, deviceClass, io, report);
+  if (!page || io.closed?.()) return null;
+  const {data:rg,w,h,meta} = page;
   // (with rings the map is a quarter of an atlas, night_rings.js fills the others)
   const rings = shared.uNightInsets && meta.rings, side = rings ? 2 * w : w;
   let data = rg;
@@ -164,12 +170,17 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const u = shared.uNightInsets.value;
     u[2].set(0, 0, meta.rows / meta.size, 0);
     if (meta.coast) coastRows(meta.coast).forEach((row, i) => u[3 + i].set(...row));
-    if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated });
+    const inset = io.inset && {
+      near:io.inset.near,
+      load:()=>nightPage(io.inset.base, io.inset.device, io, ()=>{}),
+    };
+    if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated, inset });
   }
-  const current = lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box, region:io.region };
+  const current = lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box, region:io.region, rings:t.userData.rings };
   t.addEventListener('dispose', () => {
     if (lamps === current) lamps = null;
-    t.userData.rings?.dispose?.();
+    if (current.rings && current.rings === globalThis.__gkNightGround?.rings) report('released');
+    current.rings?.dispose();
   });
   shared.uNightTex.value = t;
   report('loaded', w, h, t.userData.rings || null);

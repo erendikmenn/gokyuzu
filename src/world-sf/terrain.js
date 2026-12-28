@@ -337,6 +337,10 @@ export async function createTerrain(ctx) {
     // The phone pack is already at the upload size. Decode it once without a
     // further reduction. A missing optional pair falls back to the main pair.
     const io = { inflated: loadDeflated, ringBase: BASE, region:ctx.regionFrame, closed:()=>ctx.closed };
+    if (coast) io.inset = {
+      base: new URL('../../'+inset.base, import.meta.url).href, device,
+      near: (x,z) => coast.use({x,z}, true),
+    };
     const lights = mobile
       ? loadNightGround(ctx.assets + mobile, renderer, shared, null, io).then(t => t || (!ctx.closed && loadNightGround(BASE, renderer, shared, device, io)))
       : loadNightGround(BASE, renderer, shared, device, io);
