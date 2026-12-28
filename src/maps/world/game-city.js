@@ -126,8 +126,10 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   // when flying a circuit around a distance boundary.
   function resize(entry) {
     const {target,capacity,mesh,source}=entry;
-    if(target<=capacity&&(target*3>=capacity||clock<entry.shrinkAfter))return;
-    const next=Math.min(source.ends.length,2**Math.ceil(Math.log2(Math.max(256,target*1.2))));
+    if(target<=capacity&&(target*2.4>=capacity||clock<entry.shrinkAfter))return;
+    // A few extra buildings on a dense approach must not double every
+    // vertex buffer. Keep geometric growth and align small allocations.
+    const next=Math.min(source.ends.length,Math.max(256,Math.ceil(target*1.47/128)*128));
     if(next===capacity)return;
     const old=mesh.geometry;
     mesh.geometry=geometry(source,device,next);
@@ -207,11 +209,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(!e.distant)covered.set(e.key,n);
       const first=e.distant?skylineStart(e.source.ranks,covered.get(e.key)||0):0;
       if(n<=first){e.mesh.visible=false;continue;}
-      const start=first?e.ends[first-1]:0,count=e.ends[n-1]-start;
-      e.mesh.geometry.setDrawRange(start,count);
+      const start=first?e.ends[first-1]:0;
+      if(e.distant)e.mesh.geometry.setDrawRange(start,e.ends[n-1]-start);
       e.mesh.material=materials.select(e.near);
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
       const skip=e.distant?0:radialCoverage(e,n,agl,scale);
+      const count=e.mesh.geometry.drawRange.count;
       const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
       units+=roofs.update(e,n,mask,agl,scale,clock);
       culled+=skip;

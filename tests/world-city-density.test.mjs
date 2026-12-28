@@ -16,15 +16,31 @@ assert.equal(cityPrefix(800,7000),160);
 const skipped=radialCoverage(entry,n,250,1);
 assert.ok(skipped>0&&skipped<n/2);
 const index=geometry.index;
-assert.deepEqual([...index.array.subarray(-6)],[0,0,0,2397,2398,2399]);
+function checkDraw(count) {
+  const expected=[],{mask}=geometry.userData.visibility;
+  for(let i=0;i<count;i++)if(!mask[i])expected.push(3*i,3*i+1,3*i+2);
+  assert.equal(geometry.drawRange.count,expected.length);
+  assert.deepEqual([...index.array.subarray(0,expected.length)],expected);
+  assert.ok(expected.every((v,i)=>v===faces[v]&&v%3===i%3));
+}
+checkDraw(n);
+assert.equal(geometry.drawRange.count,3*(n-skipped));
+assert.equal(index.array[geometry.drawRange.count-1],2399);
 const version=index.version;
 assert.equal(radialCoverage(entry,n,250,1),skipped);
 assert.equal(index.version,version);
 entry.cameraX=-1050;
 radialCoverage(entry,n,250,1);
-assert.deepEqual([...index.array.subarray(-6)],[2394,2395,2396,0,0,0]);
+checkDraw(n);
+assert.equal(index.array[geometry.drawRange.count-1],2396);
 assert.equal(index.updateRanges.length,1,'staged ranges merge before the next render');
-assert.equal(index.updateRanges[0].start+index.updateRanges[0].count,index.count);
+assert.ok(index.updateRanges[0].start+index.updateRanges[0].count>=geometry.drawRange.count);
+for(let i=0;i<60;i++) {
+  entry.cameraX=1450*Math.sin(i);
+  const count=[430,230,160,800,580,240][i%6];
+  radialCoverage(entry,count,180+i*17,.7+.2*Math.sin(.4*i));
+  checkDraw(count);
+}
 entry.cameraX=0;
 assert.equal(radialCoverage(entry,n,250,1),0);
 assert.deepEqual(index.array,faces);
