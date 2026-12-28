@@ -182,6 +182,10 @@ for(const id of ['a350','a320neo','b737']) {
       for(let j=0;j<equipmentBoxes.count;j++){
         equipmentBoxes.getMatrixAt(j,matrix);
         if(Math.abs(matrix.elements[5]-.02)>.0001 || Math.abs(matrix.elements[10]-.036)>.0001)continue;
+        const shoulder=matrix.elements[12]+matrix.elements[0]*.5, top=matrix.elements[13];
+        equipmentBoxes.getMatrixAt(j+1,matrix);
+        assert.ok(Math.abs(shoulder-matrix.elements[12]+matrix.elements[0]*.5)<.00001);
+        assert.equal(top,matrix.elements[13],'tine and end cap form a level, non-overlapping support');
         trays++;
         for(const k of [j-2,j-1,j,j+1]){
           equipmentBoxes.getMatrixAt(k,matrix);

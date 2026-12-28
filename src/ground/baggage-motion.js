@@ -26,13 +26,16 @@ function lift(slot, t, cart, local, box) {
   const top=lerp(lerp(parked,y,stroke(-.12,0))-.005*stroke(seat,free),parked,stroke(withdraw,stow));
   const centre=lerp(x,LANE,stroke(free,withdraw));
   const base=LANE+.146, start=Math.min(x-.166,base-.06), end=centre+.211;
+  // A separate yellow tip shares a bearing plane with the tine. Keep
+  // the two top faces disjoint to avoid flicker in the close-up.
+  const shoulder=end-.052;
   for(const s of [-1,1]){
     const at=(r,y)=>local(cart,d+s*PITCH/6,r,y);
     const length=top-.02-.704;
     box(0x97a6b2,at(base,.704+length*.5),.092,length,.034,cart.h);
     box(0xec9724,at(base,.704+length*.22),.117,length*.44,.038,cart.h);
-    box(0x384859,at((start+end)*.5,top-.01),end-start,.02,.036,cart.h);
-    box(0xffbf37,at(end-.048,top-.009),.097,.018,.04,cart.h);
+    box(0x384859,at((start+shoulder)*.5,top-.01),shoulder-start,.02,.036,cart.h);
+    box(0xffbf37,at((shoulder+end)*.5,top-.01),end-shoulder,.02,.04,cart.h);
   }
   return local(cart,d,x,y);
 }
