@@ -290,11 +290,22 @@ export function airfieldPrograms(night=0,renderer) {
   geometry.setAttribute('detail',geometry.getAttribute('position'));
   const map=new THREE.Texture();
   map.colorSpace=THREE.SRGBColorSpace;
-  for (const material of [pavementMaterial(night,map,false,renderer),terminalMaterial(0,false,map)]) {
+  const materials=[pavementMaterial(night,map,false,renderer),terminalMaterial(0,false,map)];
+  // Streamed stations use a different fragment program even on a high
+  // preset. Reuse the same empty texture and geometry for that variant.
+  if (renderer?.isWebGLRenderer) materials.push(pavementMaterial(night,map,true,renderer));
+  for (const material of materials) {
     const mesh=new THREE.Mesh(geometry,material);
     mesh.receiveShadow=true;
     mesh.castShadow=material.map===map;
     root.add(mesh);
+  }
+  if (renderer?.isWebGLRenderer) {
+    // Empty instance lists link the station billboard and the original
+    // runway candela program. No actual lamp or extra sampler is resident.
+    for (const stock of [false,true]) {
+      root.add(fieldFixtures([],[],{stock,renderer,icao:'',elevation:0,radius:1},night));
+    }
   }
   return root;
 }

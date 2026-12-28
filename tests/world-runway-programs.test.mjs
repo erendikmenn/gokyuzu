@@ -47,3 +47,29 @@ for (const mesh of [apron,terminal]){
   assert.match(shader.fragmentShader,mesh===terminal?/texture2D\(map,coord\)/:/vec3 tar/);
 }
 console.log('PASS streamed apron and terminal retain hidden shader references without building panel textures');
+
+for(const night of [0,1]) {
+  const group=airfieldPrograms(night,{isWebGLRenderer:true});
+  assert.equal(group.visible,false);
+  const [apron,terminal,compact,station,runway]=group.children.slice(4);
+  assert.equal(compact.geometry,apron.geometry);
+  assert.equal(compact.material.defines.WORLD_COMPACT,1);
+  assert.equal(apron.material.defines.WORLD_COMPACT,undefined);
+  assert.equal(compact.material.map,null);
+  assert.equal(compact.receiveShadow,true);
+  assert.equal(compact.castShadow,false);
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>\n#include <roughnessmap_fragment>'};
+  compact.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.pavingGrain.value,terminal.material.map);
+  assert.equal(station.geometry.attributes.fixture.count,0);
+  assert.equal(station.count,0);
+  assert.equal(runway.geometry.instanceCount,0);
+  assert.equal(runway.material.name,'apt-lights');
+  assert.ok(runway.material.isShaderMaterial && station.material.isShaderMaterial);
+  for(const lamp of [runway,station]){
+    assert.equal(lamp.castShadow,false);
+    assert.ok(!Object.values(lamp.material.uniforms).some(u=>u.value?.isTexture));
+  }
+}
+assert.equal(airfieldPrograms(0,{isWebGPURenderer:true}).children.length,6);
+console.log('PASS streamed compact pavement and zero-instance station and approach lights on WebGL');
