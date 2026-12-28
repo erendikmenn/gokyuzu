@@ -23,11 +23,11 @@ const dense=canopy(zones,job);
 assert.deepEqual(dense,canopy(zones,{...job,night:true}));
 assert.equal(canopy(cityZones({},span),job),undefined);
 assert.equal(canopy(cityZones({landcover:layer({class:'grass',subclass:'grass'},[ring(0,0,256,256)])},span),job),undefined);
-for(const [data,max] of [[dense,16500],[canopy(zones,{...job,size:512}),5600]]) {
+for(const [data,max] of [[dense,23600],[canopy(zones,{...job,size:512}),6500]]) {
   assert.ok(wholeTreeTile(data.buffer));
   assert.equal(String.fromCharCode(...data.slice(0,4)),'TRE1');
   const d=new DataView(data.buffer),n=d.getUint32(12,true);
-  assert.ok(n<=max&&n>max*.88);
+  assert.ok(n<=max&&n>max*.70);
   const quadrants=[0,0,0,0];
   for(let i=0;i<n;i++) {
     const off=16+12*i;
@@ -45,4 +45,15 @@ for(const [data,max] of [[dense,16500],[canopy(zones,{...job,size:512}),5600]]) 
   }
   assert.ok(quadrants.every(q=>q>.15*n));
 }
+const half=canopy(cityZones({landcover:layer({class:'wood'},[ring(0,0,128,256)])},span),job);
+const full=canopy(cityZones({landcover:layer({class:'wood'},[ring(0,0,256,256)])},span),job);
+function points(data) {
+  const view=new DataView(data.buffer),result=[];
+  for(let i=16;i<data.length;i+=12) {
+    const x=view.getFloat32(i,true);
+    if(x<0)result.push([x,view.getFloat32(i+4,true)]);
+  }
+  return result;
+}
+assert.deepEqual(points(half),points(full),'unrelated woods never change the density of this forest');
 console.log('PASS deterministic SF tree records, quality budgets, distributed coverage, road, airport, water, building and field exclusions');

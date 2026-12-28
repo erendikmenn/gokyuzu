@@ -8,6 +8,8 @@ function choose(lat,lon,wood,rank) {
   if(!wood&&rank<24)return 1;
   if(!wood&&rank<35)return 8;
   if(Math.abs(lat)<29&&!wood&&rank<49)return rank%2?6:7;
+  if(wood&&Math.abs(lat)<29&&rank<5)return 7;
+  if(wood&&lat<-16&&lon<-34&&lon>-62&&rank<19)return 2;
   if(lat<0&&lon>110&&lon<158&&rank<60)return 2;
   if(Math.abs(lat)>54&&rank<74)return rank%2?4:5;
   if(Math.abs(lat)>35&&rank<36)return 4;
@@ -25,12 +27,14 @@ export function canopy(zones,job) {
   const south=(48.85837-lat)*111319.49;
   // Thin a whole forest proportionally across the cell. Never fill a
   // quota from the upper-left corner and leave the remaining land bare.
-  const cover=Math.min(.84,step*step/100), garden=cover*.21;
+  // A woodland crossing a tile boundary must have the same density on
+  // both sides. Do not base its spacing on the rest of either tile.
+  const max=size>512?23600:6500;
+  const cover=Math.min(max*.96/(N*N),step*step/210);
+  const garden=Math.min(cover*.52,step*step/510);
   let expected=0;
   for(let i=0;i<vegetation.length;i++)expected+=vegetation[i]===2?cover:vegetation[i]?garden:0;
   if(!expected)return;
-  const max=size>512?16500:5600;
-  const ratio=Math.min(1,(max*.96)/expected);
   const limit=Math.min(max,Math.ceil(expected*1.3)+16);
   const data=new Uint8Array(16+12*limit),view=new DataView(data.buffer);
   data.set([84,82,69,49]); // TRE1 in tools/geo/city_trees.py
@@ -46,7 +50,7 @@ export function canopy(zones,job) {
       if(a>-620&&a<786&&b>-644&&b<1023)continue;
     }
     const key=featureSeed(x*N+u,y*N+v);
-    if((key&65535)/65536 >= ratio*(wood?cover:garden))continue;
+    if((key&65535)/65536 >= (wood?cover:garden))continue;
     const rank=featureSeed(key,91271),s=choose(lat,lon,wood,rank%100);
     const j=16+n*12;
     view.setFloat32(j,(u-N/2+.19+.62*((key>>>16)&255)/255)*step,true);

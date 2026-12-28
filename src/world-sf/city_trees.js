@@ -395,7 +395,13 @@ export async function createCityTrees(ctx) {
         t.lastUsed = performance.now();
         if (c.ox !== origin.x || c.oz !== origin.z) moveCell(c);
         for (let s = 0; s < nS; s++) {
-          const rel = t.density ? Math.min(1, qual.density / t.density) : 1;
+          let rel = t.density ? Math.min(1, qual.density / t.density) : 1;
+          if (treeTiles && d > R1 * 0.44) {
+            // The forest below remains in the imagery. Thin the sorted
+            // instance subset smoothly into it, not in a hard line at R1.
+            const p = (d / R1 - 0.44) / 0.56;
+            rel *= 1 - p * p * (3 - 2 * p);
+          }
           const n = rel >= 1 ? c.counts[s] : Math.floor(c.counts[s] * rel + 0.5);
           if (!n) continue;
           const shrub = species[s] === 'shrub';
@@ -413,7 +419,8 @@ export async function createCityTrees(ctx) {
             const P = c.pts[s];
             for (let i = 0; i < n; i++) {
               const ex = P[i * 4] - cx, ey = P[i * 4 + 1] - cy, ez = P[i * 4 + 2] - cz;
-              const lod = nearOk && ex * ex + ey * ey + ez * ez < r0sq ? 0 : 1;
+              const nearRoom = !treeTiles || counts0[s] < opt.maxNearPerSpecies;
+              const lod = nearOk && nearRoom && ex * ex + ey * ey + ez * ez < r0sq ? 0 : 1;
               const cap = lod === 0 ? opt.maxNearPerSpecies : opt.maxPerSpecies;
               const cnt = lod === 0 ? counts0 : counts1;
               if (cnt[s] >= cap || !ensure(s, lod, cnt[s] + 1)) continue;

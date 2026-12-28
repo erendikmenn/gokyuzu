@@ -40,7 +40,7 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
       const packs=await ctx.loader.loadJSON(assets+'packs.json');
       if(closed)return;
       if(packs.city?.trees?.species?.join(',')!==species.join(','))throw Error('Unexpected SF tree species');
-      const treeOptions={frameBudgetMs:.85,maxNearPerSpecies:220,maxPerSpecies:15000,r0:185};
+      const treeOptions={frameBudgetMs:.85,maxNearPerSpecies:420,maxPerSpecies:18000,r0:340,r1:2350,tileRadius:2650};
       const trees=await createCityTrees({...ctx,assets,base,packs,treeOptions,treeTiles:stream,
         indexUrl:base+'trees/trees.json',getH:getHeight,treeClear:null});
       if(closed){trees.disposeStream();return;}
