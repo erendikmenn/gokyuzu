@@ -314,8 +314,10 @@ export function createGameTerrain(ctx) {
     updateSupplement(dt,cam) { move(cam.position,dt,cam,true); },
     setRegionBlend(weight) {
       const material=floor.mesh.material;
+      // The regional mesh has already rendered. Keep depth writes on
+      // for this transparent pass so a distant skirt cannot paint a
+      // vertical wall through the terrain drawn just in front of it.
       material.uniforms.uSurfaceFade.value=weight;
-      material.depthWrite=weight===0 || weight===1;
     },
     updateSigns(position) {
       if(ctx.playable)floor.warm();

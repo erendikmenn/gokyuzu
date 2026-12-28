@@ -19,6 +19,14 @@ test('empty summit data and a moving survey grid leave the first flight intact',
   try {
     assert.equal(ground.material.name, 'sf-terrain');
     const u = ground.material.uniforms;
+    // Real 1× KSFO exit. At this point the rounded telemetry blend was
+    // already zero, but the actual fractional weight still disabled
+    // depth writes and drew the back skirts across nearer terrain.
+    for (const weight of [0,.0000475385297,.19129415,.5,.92,1,.5,0]) {
+      terrain.setRegionBlend(weight);
+      assert.equal(u.uSurfaceFade.value, weight);
+      assert.equal(ground.material.depthWrite, true, 'occlude skirts at '+weight);
+    }
     assert.equal(u.uPeak.value, null);
     assert.equal(u.uPeakArea.value.w, 0);
     assert.equal(u.uLandscape.value, 1);
