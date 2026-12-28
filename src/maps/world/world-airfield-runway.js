@@ -142,6 +142,23 @@ function courseMaterial(frame, grain, night, paint) {
   return mat;
 }
 
+// A regional departure can have no World runway in view. Keep the three
+// programs linked even when the last nearby airport has left the window.
+// No tarmac canvas, mesh data or airport records are needed to compile.
+export function runwayPrograms() {
+  const root=new THREE.Group();
+  root.visible=false;
+  root.name='world-runway-programs';
+  const grain=new THREE.Texture(), geometry=new THREE.PlaneGeometry(1,1);
+  for (const [soft,paint] of [[false,false],[false,true],[true,false]]) {
+    const frame={width:45,length:3000,surface:soft?'GRS':'ASP',soft};
+    const mesh=new THREE.Mesh(geometry,courseMaterial(frame,grain,0,paint));
+    mesh.receiveShadow=true;
+    root.add(mesh);
+  }
+  return root;
+}
+
 export function worldRunway(frame, dominant, field, grain, night) {
   const {width,length,ends,heading,soft} = frame;
   const root = new THREE.Group();

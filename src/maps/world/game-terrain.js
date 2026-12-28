@@ -9,6 +9,7 @@ import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
 import { createSurveyTerrain } from './survey-terrain.js';
 import { gameAirfield } from './game-airfield.js';
+import { runwayPrograms } from './world-airfield-runway.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
 
@@ -104,6 +105,11 @@ export function createGameTerrain(ctx) {
     object.add(globe);
   }
   const floor = createSurveyTerrain(ctx,globe,uploads);
+  if (map.findFields && ctx.precompile && renderer.compileAsync) {
+    const programs=runwayPrograms();
+    object.add(programs);
+    ctx.precompile(programs);
+  }
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
