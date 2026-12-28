@@ -2,6 +2,7 @@
 // node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
 // node tests/ground-world-flight.mjs LFPG LFPO [--wasm]
+// node tests/ground-world-flight.mjs SBGR SBGL [--wasm]
 // node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
 // node tests/ground-world-flight.mjs YSSY KSFO --chart=path/to/taxi-pages [--wasm]
 // A pilot-selected approach can be tested with --arrival=17L.
@@ -34,7 +35,7 @@ const externalCharts=await loadTaxiCharts(charts);
 const selection=args.find(arg=>arg.startsWith('--arrival='))?.slice(10);
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT','YSSY'];
-const fieldsInTest=[...automatic,'LTFJ'];
+const fieldsInTest=[...automatic,'LTFJ','SBGL'];
 const gateStart=automatic.includes(from) || (from==='LTFJ' && !!charts);
 assert.ok(from!==to && fieldsInTest.includes(from) && fieldsInTest.includes(to));
 const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
@@ -130,6 +131,7 @@ if(gateStart){
   ops.beginGate();
   assert.equal(ops.active.stop.ref,mounted[0].gate.id);
   until('connect');
+  assert.ok(!g.button('end'),'a gate departure is not the end of an arrival');
   press('next');until('empty');
   press('next');until('load');
   press('next');until('loaded');
@@ -202,13 +204,17 @@ await Promise.resolve();
 const card=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Kapıya ilerle'));
 const before={...f.position};
 assert.ok(card?.textContent.includes(mounted[1].gate.id));
+assert.equal(document.activeElement,card);
+assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Uçuşu bitir' && !b.hidden));
+assert.ok(!g.button('call'),'F8 waits for the pilot’s decision');
 card.click();lever.brake=0;
 assert.ok(distance(f.position,before)<.01 && !landing.ending);
 const t=ops.active;
+assert.ok(t.arrival && !g.button('end'),'finish or continue at the stand, not while taxiing');
 assert.equal(t.icao,to);
 assert.equal(t.stop.ref,mounted[1].gate.id);
 let result='manual taxi';
-if(to==='LTFJ' && !charts){
+if((to==='LTFJ'||to==='SBGL') && !charts){
   assert.ok(!g.button('planIn') && !t.atc && t.phase==='taxi');
   press('cancel');
   assert.ok(!state.owner && !ops.active);
@@ -219,13 +225,17 @@ if(to==='LTFJ' && !charts){
   until('parked');
   assert.ok(t.guide.ready && f.parkingBrake && t.guide.distance<1.2);
   result=t.guide.distance.toFixed(2)+' m';
-  press('next');until('connect');press('next');until('unload');
+  press('next');until('connect');
+  assert.ok(g.button('end') && g.button('next'));
+  press('next');until('unload');
   assert.ok(t.dock===1 && t.bags===gateLoad(spec,state.dispatch,false).count);
   const dry=f.mass-f.fuel,bags=t.bags;
   press('next');until('empty');
   assert.equal(t.bags,0);
+  assert.equal(g.button('end').className,'primary');
   assert.ok(Math.abs(f.mass-f.fuel-dry+bags*BAG)<1 && t.fuelTarget>f.fuel);
   press('next');until('refuel',()=>t.tanker===1 && f.fuel>fuelLeft+10);
+  assert.ok(!g.button('end'));
   assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
   until('load');
   assert.ok(!t.tanker && Math.abs(t.fuelTarget-f.fuel)<1);
