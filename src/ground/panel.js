@@ -122,8 +122,30 @@ html.gk-touch .gk-apron > button span { display:none; }
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
 const deg = (a) => String((Math.round(a) % 360 + 360) % 360).padStart(3, '0') + '°';
 
-// A north-up diagram of the loaded pavement, drawn once per request. No straight
-// route is drawn across buildings. White arrow = pilot, amber bar = lead-in.
+const amber = '#ffb34e', clearedInk = '#66ffcc', past = '#6d8f95', padColor = '#647682';
+const towKeyHeight = 64;
+
+// On a straight push the nose points back along the entire tow line.
+// Keep the direction in the key, in the same map frame as the north arrow.
+function towKey(c, width, heading) {
+  c.save();
+  c.fillStyle='#07121f';
+  c.fillRect(0,0,width,towKeyHeight);
+  c.font='bold 30px system-ui';
+  c.fillStyle=amber;
+  c.fillRect(108,27,42,10);
+  c.fillText('Geri itme',161,42);
+  c.fillStyle=clearedInk;
+  c.fillText('Çıkış',451,42);
+  c.translate(409,32);
+  c.rotate(heading*Math.PI/180);
+  c.beginPath(); c.moveTo(0,19); c.lineTo(0,-19);
+  c.moveTo(-13,-5); c.lineTo(0,-19); c.lineTo(13,-5);
+  c.strokeStyle=clearedInk; c.lineWidth=8; c.stroke();
+  c.restore();
+}
+
+// Reuse the loaded pavement. Routes follow actual nose-wheel samples only.
 function chart(apt, stop, canvas, world) {
   const base = document.createElement('canvas');
   const w = base.width = canvas.width = 560, h = base.height = canvas.height = 310;
@@ -132,19 +154,22 @@ function chart(apt, stop, canvas, world) {
   const k = 780 / r, mid = 800;
   base.width = base.height = 1600;
   c.translate(mid, mid); c.scale(k, k);
+  let pad;
   for (const mesh of apt.ground.children) {
-    const color = { 'apt-pad':'#647682','apt-building':'#15283a','apt-apron': '#405667', 'apt-taxiway': '#637888', 'apt-runway': '#9cb0bf', 'apt-runway2': '#9cb0bf' }[mesh.name];
+    const color = { 'apt-pad':padColor,'apt-building':'#15283a','apt-apron': '#405667', 'apt-taxiway': '#637888', 'apt-runway': '#9cb0bf', 'apt-runway2': '#9cb0bf' }[mesh.name];
     if (!color) continue;
     const v = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
-    c.fillStyle = color;
-    c.beginPath();
+    // The small gate pad can span just a few pixels on the airport bitmap.
+    // Keep its triangles at chart resolution when zooming in for a tow.
+    const shape = mesh.name==='apt-pad' && typeof Path2D==='function' ? (pad ??= new Path2D()) : c;
+    if (shape===c) c.beginPath();
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i] * 3, b = ix[i + 1] * 3, d = ix[i + 2] * 3;
       // fill() closes every subpath. Closing each triangle explicitly
       // repeatedly walks the growing path on dense terminal charts.
-      c.moveTo(v[a], v[a + 2]); c.lineTo(v[b], v[b + 2]); c.lineTo(v[d], v[d + 2]);
+      shape.moveTo(v[a], v[a + 2]); shape.lineTo(v[b], v[b + 2]); shape.lineTo(v[d], v[d + 2]);
     }
-    c.fill();
+    if (shape===c) { c.fillStyle=color; c.fill(); }
   }
   c.fillStyle = '#172838';
   for (const b of apt.meta.buildings || []) {
@@ -192,12 +217,11 @@ function chart(apt, stop, canvas, world) {
       scale=Math.min((w-90)/(east-west+90),(h-70)/(south-north+90));
       x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
     } else if (path) {
-      const xs=path.points.flatMap(p=>[p.x,p.axle.x]), zs=path.points.flatMap(p=>[p.z,p.axle.z]);
-      const a=path.exit.h*Math.PI/180;
-      xs.push(path.exit.x+34*Math.sin(a)); zs.push(path.exit.z-34*Math.cos(a));
+      const xs=path.points.map(p=>p.x), zs=path.points.map(p=>p.z);
       const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
-      scale=Math.min((w-50)/(east-west+62),(h-50)/(south-north+62));
-      x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
+      scale=Math.min((w-70)/(east-west+32),(h-towKeyHeight-30)/(south-north+24),6);
+      x=w/2+(stop.x-(west+east)/2)*scale;
+      y=(h+towKeyHeight)/2+(stop.z-(north+south)/2)*scale;
     }
     top.clearRect(0, 0, w, h);
     if(lane && routes) {
@@ -215,63 +239,61 @@ function chart(apt, stop, canvas, world) {
         top.setLineDash([12/scale,8/scale]);top.strokeStyle='#eef5ff';top.lineWidth=2/scale;top.stroke();
       }
       top.restore();
-    } else top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
+    } else {
+      if (pad) {
+        top.save(); top.translate(x-(stop.x-ox)*scale,y-(stop.z-oz)*scale); top.scale(scale,scale);
+        top.fillStyle=padColor; top.fill(pad); top.restore();
+      }
+      top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
+    }
+    const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
+    top.lineJoin='round'; top.lineCap='round';
+    function trace(points,from,to,color,dashed=false) {
+      if (!(to>from)) return;
+      const start=sampleLane(points,from),end=sampleLane(points,to);
+      top.beginPath(); top.moveTo(u(start),v(start));
+      for(const p of points)if(p.s>from && p.s<to)top.lineTo(u(p),v(p));
+      top.lineTo(u(end),v(end));
+      if (dashed) top.setLineDash([16,24]);
+      top.strokeStyle='#061527'; top.lineWidth=18; top.stroke();
+      top.strokeStyle=color; top.lineWidth=10; top.stroke();
+      if (dashed) top.setLineDash([]);
+    }
     if(lane) {
-      const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
       const mark=leg?.goal ?? lane.mark ?? lane.hold;
       const hold=sampleLane(lane.points,mark);
       const next=sampleLane(lane.points,mark+3);
-      top.lineJoin='round';top.lineCap='round';
       // A route preview is not a clearance. Green stops at the current limit.
       const limit=leg ? mark : liningUp ? lane.length : lane.hold;
-      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,limit),cleared?'#66ffcc':'#95c5e4'],[Math.max(travelled,limit),lane.length,'#ffcf70']]){
-        if(to<=from)continue;
-        const start=sampleLane(lane.points,from),end=sampleLane(lane.points,to);
-        top.beginPath();top.moveTo(u(start),v(start));
-        for(const p of lane.points)if(p.s>from && p.s<to)top.lineTo(u(p),v(p));
-        top.lineTo(u(end),v(end));
-        top.strokeStyle='#061527';top.lineWidth=14;top.stroke();
-        top.strokeStyle=color;top.lineWidth=8;top.stroke();
-      }
+      trace(lane.points,0,travelled,past);
+      trace(lane.points,Math.max(travelled,limit),lane.length,amber,true);
+      trace(lane.points,travelled,limit,cleared?clearedInk:amber);
       top.save();top.translate(u(hold),v(hold));
       top.rotate(mark===lane.length ? stop.h*Math.PI/180 : Math.atan2(next.x-hold.x,hold.z-next.z));
-      top.fillStyle='#061527';top.fillRect(-23,-8,46,16);
-      top.fillStyle='#ffb85b';top.fillRect(-20,-5,40,10);top.restore();
+      top.fillStyle='#061527';top.fillRect(-30,-10,60,20);
+      top.fillStyle=amber;top.fillRect(-26,-6,52,12);top.restore();
+    } else if (path) {
+      trace(path.points,0,moved,past);
+      trace(path.points,moved,path.length,amber);
+      top.beginPath(); top.arc(u(path.exit),v(path.exit),10,0,2*Math.PI);
+      top.fillStyle='#061527'; top.fill();
+      top.strokeStyle=moved<path.length ? amber : past; top.lineWidth=6; top.stroke();
+      towKey(top,w,path.exit.h);
     } else {
-    top.save(); top.translate(x, y); top.rotate(stop.h * Math.PI / 180);
-    top.strokeStyle = '#ffd179'; top.lineWidth = 4;
-    top.beginPath(); top.arc(0, 0, 10, 0, 2 * Math.PI); top.stroke();
-    top.fillStyle = '#ffd179'; if(!path)top.fillRect(-2, 9, 4, Math.max(9, PUSH * scale - 9)); top.restore();
-    if(path) {
-      top.lineJoin='round'; top.lineCap='round'; top.lineWidth=6;
-      for(const done of [false,true]) {
-        top.beginPath();
-        for(const p of path.points) {
-          if(done && p.s>moved)break;
-          top.lineTo(x+(p.x-stop.x)*scale,y+(p.z-stop.z)*scale);
-        }
-        top.strokeStyle=done?'#65ffd0':'#ffc862'; top.stroke();
-      }
-      const end=path.exit;
-      // The aircraft reverses on the amber trace. This separate arrow
-      // points forward along its nose after release, not along the tow.
-      top.save(); top.translate(x+(end.x-stop.x)*scale,y+(end.z-stop.z)*scale);
-      top.rotate(end.h*Math.PI/180);
-      const tip=Math.max(41,34*scale);
-      top.beginPath(); top.moveTo(0,-4);top.lineTo(0,-tip);
-      top.moveTo(-12,13-tip);top.lineTo(0,-tip);top.lineTo(12,13-tip);
-      top.lineWidth=12;top.strokeStyle='#062338';top.stroke();
-      top.lineWidth=7;top.strokeStyle='#65ffd0';top.stroke();
-      top.restore();
-    }
+      top.save(); top.translate(x, y); top.rotate(stop.h * Math.PI / 180);
+      top.strokeStyle = amber; top.lineWidth = 4;
+      top.beginPath(); top.arc(0, 0, 10, 0, 2 * Math.PI); top.stroke();
+      top.fillStyle = amber; top.fillRect(-2, 9, 4, Math.max(9, PUSH * scale - 9)); top.restore();
     }
     top.save(); top.translate(x-dx*scale, y-dz*scale); top.rotate(g.p.h * Math.PI / 180);
+    if (path || lane) top.scale(.8,.8);
     top.beginPath(); top.moveTo(0, -19); top.lineTo(13, 15); top.lineTo(0, 9); top.lineTo(-13, 15); top.closePath();
     top.strokeStyle = '#021932'; top.lineWidth = 5; top.stroke(); top.fillStyle = '#fff'; top.fill(); top.restore();
     const north=-(world?.runways?.headingOffset?.(g.p.x,g.p.z)||0)*Math.PI/180;
-    top.fillStyle='#c7deef';top.font='bold 24px system-ui';
-    top.save();top.translate(22,24);top.rotate(north);top.fillText('↑',-7,8);top.restore();
-    top.fillText('K',39,32);
+    const compassY=path ? towKeyHeight/2 : 24;
+    top.fillStyle='#c7deef';top.font='bold 27px system-ui';
+    top.save();top.translate(22,compassY);top.rotate(north);top.fillText('↑',-8,9);top.restore();
+    top.fillText('K',39,compassY+9);
   };
 }
 
@@ -336,6 +358,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const card = el('article', '', root), head = el('header', '', card);
   const stand = el('span', '', head), flag = el('span', '', head);
   const canvas = el('canvas', '', card);
+  canvas.setAttribute('role','img');
   const {box,show}=flightCaption(()=>{
     const keys=controls();
     return keys.kb ? 'B' : keys.label('brake');
@@ -437,7 +460,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
     liveSpeed = taxi || moving;
     if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
-    const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
+    const departure=!t.aborting && t.path && ['push','towing','unhook','start'].includes(t.phase);
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
     // The driver measures to the next full stop. That can be a crossing
     // well before the assigned runway or the stand.
@@ -450,7 +473,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const manual=t.manualGuide;
     const toHold=manual && manual.leg.goal<manual.lane.length;
     const nearStand = g.distance < 60 && !toHold;
-    canvas.hidden = !automatic && !departure && (!taxi || nearStand);
+    const towChart=departure && (t.phase==='push' || t.phase==='towing');
+    canvas.hidden = !automatic && !towChart && (!taxi || nearStand);
     // Prepare a loaded field after servicing, before pathfinding and
     // radio clearance need the same animation frame. The first canvas
     // copy forces deferred vector rasterization on several browsers.
@@ -466,10 +490,15 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     }
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
-      draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,{
+      const lane=t.lane || manual?.lane;
+      const cleared=approved || !!manual || (t.driver && !t.driver.blocked && (moving || t.phase==='taxiStop'));
+      const description = towChart ? 'Turuncu hat geri itme yolu. Yeşil ok çıkış yönü '+bearing(t.path.exit)+'.' :
+        lane ? (cleared ? 'Yeşil hat izinli bölüm.' : 'Turuncu hat taksi planı.')+' Turuncu çubuk duruş noktası.' :
+        'Park yeri ve yaklaşma çizgisi';
+      if (canvas.getAttribute('aria-label')!==description) canvas.setAttribute('aria-label',description);
+      draw(g,towChart ? t.path : null,t.moved,lane,t.driver?.travelled ?? manual?.travelled,{
         overview:['route','vacate','inbound','cross'].includes(t.phase), leg:t.leg || manual?.leg,
-        cleared:approved || manual || (t.driver && !t.driver.blocked && (moving || t.phase==='taxiStop')),
-        liningUp:t.phase==='holdShort' || t.driver?.lineUp,
+        cleared, liningUp:t.phase==='holdShort' || t.driver?.lineUp,
       });
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load'].includes(t.phase))
@@ -622,14 +651,20 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         if (t.count) status = 'Uçakta '+bags;
         break;
       case 'push':
-        label = t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
+        label = approved ? 'Geri itmeye hazır' : t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
         line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
-        note=t.path ? 'Yer ekibi hazır. Turuncu hat geri itme yolu, yeşil ok taksi yönü.' : 'Geri itme yolu henüz açık değil.';
+        note=!t.path ? 'Geri itme yolu henüz açık değil.' : approved ?
+          'Çekici bağlı. Başlatınca park freni çözülür.' :
+          'Yer ekibi hazır. Teyitten sonra geri itmeyi sen başlatırsın.';
         action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
       case 'towing':
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
-        note = exit+' · Güç verme, fren çekici kontrolünde.'; break;
-      case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=t.reason || (t.aborting?'Geri itme iptal edildi.':exit); break;
+        note = exit+' · Yön ve fren çekicide. Gaz verme.'; break;
+      case 'unhook':
+        label = 'Çekici ayrılıyor';
+        line = f.parkingBrake ? 'Park freni çekili' : 'Park freni bırakıldı';
+        note = t.reason || (t.aborting ? 'Geri itme iptal edildi.' : 'Geri itme tamam. Çekicinin ayrılmasını bekle.');
+        break;
       case 'starting': label='Motorlar başlatılıyor'; note='Rölanti bekleniyor. Park freni çekili.'; break;
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note=t.aborting?'Park freni çekili.':'Çekici ayrıldı. Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
