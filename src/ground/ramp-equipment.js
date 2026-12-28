@@ -713,33 +713,41 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     }
     tubes.beam(bright,at(1,-fork-.024),at(1,fork+.024),.062,.062);
     if(length<.41)return;
-    // Hydraulic transport bogie. Lift both small wheels a few centimetres
-    // when the pin takes the load. Their tyres are separate from the ram.
-    // The nose is on the stop bar before the support wheels reach it.
-    const bogie=at(.435), surface=ground(bogie,pavement+(leadIn?.(bogie)??0)).y;
-    const wheelAxis={...bogie,h,y:surface+.153+.064*lock};
-    const axleAt=x=>local(wheelAxis,0,x,0);
+    // As the pin seats, the trailing links fold towards the tractor.
+    // Carry the axle under the shaft, with room for a raised stop bar.
+    // Sample both treads: a level cross axle buries the uphill tyre.
+    const level=q=>ground(q,pavement+(leadIn?.(q)??0)).y;
+    const span=.435-.084*lock, bogie=at(span), centre=at(.51);
+    const track=(.226+.339)/2;
+    const left=level(at(span,-track)), right=level(at(span,track));
+    const surface=(left+right)/2, cross=(right-left)/(2*track), scale=1/Math.hypot(1,cross);
+    const down=surface+.153/scale, up=Math.max(bogie.y-.24,surface+.285/scale);
+    const wheelAxis={...bogie,h,y:THREE.MathUtils.lerp(down,up,lock)};
+    const axleAt=x=>local(wheelAxis,0,x*scale,x*scale*cross);
+    centre.y=level(centre);
+    // On crossfall the tilted pin also moves sideways. Resolve that
+    // component before taking the longitudinal slope of the footprint.
+    const dx=centre.x-bogie.x,dz=centre.z-bogie.z, sin=Math.sin(h*rad),cos=Math.cos(h*rad);
+    const grade={right:cross,aft:(centre.y-surface-cross*(dx*cos+dz*sin))/Math.max(.01,dz*cos-dx*sin)};
     tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
     for(const s of [-1,1]){
       const hub=x=>axleAt(x*s);
-      beam(orange,at(.36,.091*s),hub(.2),.065,.067);
-      beam(steel,at(.48,.096*s),hub(.2),.047,.052);
+      beam(orange,at(.546,.091*s),hub(.2),.065,.067);
+      beam(steel,at(.309,.096*s),hub(.2),.047,.052);
       tubes.beam(rubber,hub(.226),hub(.339),.304,.304);
       tubes.beam(zinc,hub(.337),hub(.359),.181,.181);
       tubes.beam(dark,hub(.353),hub(.365),.134,.134);
       tubes.beam(orange,hub(.362),hub(.378),.084,.084);
       tubes.beam(zinc,hub(.376),hub(.389),.044,.044);
-      const pad=hub(.28);
-      pad.y=surface;
-      shadow(pad,h,.175+.07*lock,.235+.05*lock,.83-.42*lock);
+      const pad=hub(track);
+      pad.y=surface+s*track*scale*cross;
+      shadow(pad,h,.175+.098*lock,.235+.083*lock,.83-.65*lock,grade);
     }
     noseShadow(nose,{axle,towOffset},leadIn);
     const pump=at(.536,0,-.087), axleEnd=axleAt(0);
     tubes.beam(dark,pump,lerp(pump,axleEnd,.56),.095,.095);
     tubes.beam(zinc,lerp(pump,axleEnd,.55),axleEnd,.058,.058);
-    const centre=at(.51);
-    centre.y=surface;
-    shadow(centre,h,.34,a.distanceTo(b)*.72,.33);
+    shadow(centre,h,.34,a.distanceTo(b)*.72,.33,grade);
   }
 
   return {
