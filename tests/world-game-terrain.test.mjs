@@ -69,6 +69,11 @@ assert.equal(object.children.length, 3, 'one relief mesh and two strips, no seco
 const [mesh, ...surfaces] = object.children, u = mesh.material.uniforms;
 assert.equal(u.uNight.value, 1);
 assert.ok(mesh.material.depthWrite);
+for (const weight of [0, .15, .75, 1, .5, 0]) {
+  world.terrain.setRegionBlend(weight);
+  assert.equal(u.uSurfaceFade.value, weight, 'night and day share the same district fade');
+  assert.equal(mesh.material.depthWrite, weight === 0 || weight === 1, 'no occlusion during handoff');
+}
 assert.equal(u.uHeadroom.value, 10000);
 for (const [k, r] of strips.entries()) {
   const pavement = surfaces[k].children[1];
