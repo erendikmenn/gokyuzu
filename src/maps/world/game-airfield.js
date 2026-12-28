@@ -691,13 +691,39 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   };
 }
 
+// A survey tile may leave the streaming window before the runway itself.
+// Hold the last colour on the field and fade in with the actual page.
+const grass=new THREE.Color(0x797c55), drySoil=new THREE.Color(0xad8b61);
+const sand=new THREE.Color(0xd8c5a6), snow=new THREE.Color(0xdde7ef);
+function infieldPalette(sample,point,strips,frames) {
+  const paved=strips.filter((_,i)=>!frames[i].soft).map(strip=>strip.children[0].material);
+  const color=grass.clone(),target=grass.clone();
+  let mix=0;
+  return {color,opacity:1,update(){
+    if(!point||mix===1)return;
+    const tone=sample(point);
+    if(!tone||tone.mix<=mix)return;
+    mix=tone.mix;
+    target.copy(grass).lerp(drySoil,tone.dry).lerp(sand,tone.pale).lerp(snow,tone.snow);
+    color.copy(grass).lerp(target,mix);
+    this.opacity=1-mix*Math.max(.45*tone.pale,.74*tone.snow);
+    for(const material of paved) {
+      // The stock runway embeds its gravel and grass colours in vertices.
+      // Let the actual land through there, without tinting the aggregate.
+      if(material.vertexColors)material.opacity=1-mix*Math.max(.7*tone.dry,.96*tone.pale);
+      else material.color.copy(color);
+    }
+  }};
+}
+
 // Distance from the field's outside edge, never from its centre. At
 // 4.5 km a 65 cm paint ribbon covers less than .1 px at 600 px/radian.
-function showDetails(detail,d,compact) {
+function showDetails(detail,d,compact,palette) {
   if (detail.verge) {
     const limit = compact ? 12000 : 18000;
     detail.verge.visible = d < limit;
-    detail.verge.material.opacity = 1 - THREE.MathUtils.smoothstep(d, limit * .75, limit);
+    detail.verge.material.color.copy(palette.color);
+    detail.verge.material.opacity = palette.opacity * (1 - THREE.MathUtils.smoothstep(d, limit * .75, limit));
   }
   if (detail.ink) detail.ink.visible = d < (compact ? 4500 : 6500);
   if (detail.centerline) detail.centerline.visible = d < 4500;
@@ -968,7 +994,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       if (bridge && surveyChanged && !stopped) connect();
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
-        showDetails(detail,d,field.compact);
+        showDetails(detail,d,field.compact,field.palette);
       }
     },
     dispose() {
@@ -1056,7 +1082,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock, grain };
+  const point=ctx?.infield && utm?.inv?.(gate?.x??x,-(gate?.z??z));
+  const palette=infieldPalette(ctx?.infield,point,strips,frames);
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock, grain, palette };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);
@@ -1128,6 +1156,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
       if (disposed) return;
       showGate?.(position);
       const d = Math.hypot(x - position.x, z - position.z) - radius;
+      if(d<12000)palette.update();
       stream?.update(d);
       bridge?.update();
       lights?.(d);
@@ -1135,7 +1164,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
       for (const paint of markings) paint.visible = d < (compact ? 16000 : 22000);
       if (mapped) {
         mapped.root.visible = d < 30000;
-        showDetails(mapped,d,compact);
+        showDetails(mapped,d,compact,palette);
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.

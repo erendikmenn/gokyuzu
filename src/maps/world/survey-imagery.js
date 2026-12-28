@@ -60,14 +60,36 @@ export function photoPlan(point, height, dx, dy, has, high = true) {
   return list.sort((a,b)=>a.score-b.score);
 }
 
+// The 20/degree sample covers several kilometres around the stand.
+// Reuse the existing water-mask readback. 1/64 of the pixels is
+// enough for a field-wide palette. Ignore open water and tiny islands.
+function groundTone(rgba) {
+  let land=0,red=0,green=0,ice=0;
+  for(let y=4;y<side;y+=8) for(let x=4;x<side;x+=8) {
+    const i=(y*side+x)*4;
+    if(rgba[i+3]<80)continue;
+    const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+    land++;red+=r;green+=g;
+    if(Math.min(r,g,b)>191 && b>=r-9)ice++;
+  }
+  if(land<256)return null;
+  return {
+    dry:T.MathUtils.smoothstep((red-green)/land,4,13),
+    pale:T.MathUtils.smoothstep((red+green)/(2*land),163,197),
+    snow:T.MathUtils.smoothstep(ice/land,.36,.78),
+    mix:0,
+  };
+}
+
 // Match the exact source texel. Averaging a 4x4 block erased narrow
 // banks and piers. Read each arriving page once on a CPU canvas and
 // retain a boolean for uniform pages or one bit per pixel on coasts.
-function maskOf(image,canvas,previous) {
+function maskOf(image,canvas,previous,tones,tile) {
   if(!canvas)return null;
   canvas.clearRect(0,0,side,side);
   canvas.drawImage(image,0,0);
   const rgba=canvas.getImageData(0,0,side,side).data;
+  if(tile.n===20)tones[tile.slot]=groundTone(rgba);
   const wet=rgba[3]<80;
   let i=7;
   while(i<rgba.length&&(rgba[i]<80)===wet)i+=4;
@@ -90,7 +112,7 @@ export function createSurveyImagery(renderer, u, quality) {
   maps.needsUpdate = true;
   renderer.initTexture(maps);
   const cells = Array.from({length:40},()=>new T.Vector4(-1,-1,0,0));
-  const masks = Array(40).fill(null), offsets=new T.Vector3();
+  const masks = Array(40).fill(null), tones=Array(27).fill(null), offsets=new T.Vector3();
   const coverage = globalThis.OffscreenCanvas ? new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true}) : null;
   const parts = ['uGeoWhole','uGeoLocal','uGeoBasis','uGeoPhase'].map(k=>(u[k]={value:new T.Vector2()}).value);
   u.uWorldImages = {value:maps};
@@ -132,7 +154,8 @@ export function createSurveyImagery(renderer, u, quality) {
     installed[tile.slot]=source;
     const kind=source?.kind ?? (isBlueMarble(image)?1:0);
     const previous=masks[tile.slot];
-    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous):null;
+    if(tile.n===20)tones[tile.slot]=null;
+    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous,tones,tile):null;
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
     masks[tile.slot]=next;
     cells[tile.slot].set(tile.x,tile.y,0,kind);
@@ -185,5 +208,12 @@ export function createSurveyImagery(renderer, u, quality) {
     // A uniform dry page is authoritative over a coarser wet page.
     return covered(lon,lat,50,31)??covered(lon,lat,20,18);
   }
-  return {stats,update,water,dispose(){stream.dispose();maps.dispose();masks.fill(null);stats.waterMaskKiB=0;}};
+  function infield({lon,lat}) {
+    const x=wrap(Math.floor((lon+180)*20),7200),y=Math.floor((90-lat)*20);
+    const slot=18+x%3+3*(y%3),c=cells[slot],tone=tones[slot];
+    if(!tone||c.x!==x||c.y!==y)return null;
+    tone.mix=c.z;
+    return tone;
+  }
+  return {stats,update,water,infield,dispose(){stream.dispose();maps.dispose();masks.fill(null);tones.fill(null);stats.waterMaskKiB=0;}};
 }

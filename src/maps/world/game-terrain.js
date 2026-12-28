@@ -175,7 +175,7 @@ export function createGameTerrain(ctx) {
   const utm = map.utm || map.module.utm;
   // Pass the lighting backend only after dark. Keep the existing field
   // density selection for both the resident and streamed surveys.
-  const lighting=nightK>0 ? {nightRenderer:renderer} : undefined;
+  const lighting={nightRenderer:nightK>0 ? renderer : undefined,infield:floor.infield};
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK,lighting)).filter(Boolean);
   // A cold departure must not depend on which direction the pilot looked.
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
