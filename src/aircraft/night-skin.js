@@ -176,8 +176,11 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   object.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material)) {
-      if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
-      if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
+      // The invisible LOD skeleton also has a named formation material.
+      // Its basic shader has no emissive stage, even during compileAsync.
+      if (done.has(m) || !m.isMeshStandardMaterial) continue;
+      if (strips && m.name === strips.name) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; continue; }
+      if (m.transparent || leave.test(m.name)) continue; done.add(m);
       const lit = skin.test(m.name); if (lit) m.onBeforeRender = look;
       const air = { uNightPaint: tint, uNightView: lit ? gain : small, uNightApron: apron };
       const mine = lamps.filter((l) => !l.on || l.on.test(m.name)), text = lit && beams(mine);      // (a fuselage that no lamp reaches does not pay for them)
