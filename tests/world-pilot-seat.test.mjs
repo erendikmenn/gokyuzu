@@ -1,4 +1,4 @@
-// node tests/world-pilot-seat.test.mjs [--chrome]
+// node tests/world-pilot-seat.test.mjs [--dom | --chrome]
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { aircraft, def, loadDeck } from './world-a350-fixture.mjs';
@@ -91,24 +91,30 @@ loader.draco.dispose();
 loader.ktx2.dispose();
 console.log('PASS  lazy load, 404, cancellation, retry, late attachment and cockpit reuse');
 
-if (process.argv.includes('--chrome')) {
+if (process.argv.includes('--dom') || process.argv.includes('--chrome')) {
+  const domOnly = process.argv.includes('--dom');
   const { withWorldPage } = await import('../tools/qa/world-page.mjs');
-  const result = await withWorldPage(page => page.evaluate(async () => {
+  const result = await withWorldPage(page => page.evaluate(async domOnly => {
     const T = await import('three');
     const { deckScene } = await import('/tests/world-deck-scene.mjs');
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(48,16/9,.5,118000);
-    const renderer = new T.WebGLRenderer({ logarithmicDepthBuffer:true });
-    renderer.setSize(960,540);
+    const renderer = domOnly ? null : new T.WebGLRenderer({ logarithmicDepthBuffer:true });
+    renderer?.setSize(960,540);
     scene.add(new T.HemisphereLight());
     const { rig, deck, body, cached, hidden, panels, flight, world, frame, dispose } =
       await deckScene(renderer, scene, camera);
-    renderer.render(scene, camera);
+    renderer?.render(scene, camera);
     const inside = deck.visible && !body.visible;
     const ray = new T.Raycaster();
-    const blocked = [.12,0,-.2].filter(y => {
+    function sightline(y) {
       ray.set(camera.position,new T.Vector3(0,y,-1).normalize().applyQuaternion(rig.object.quaternion));
-      return ray.intersectObject(deck,true).length;
-    });
+      return ray.intersectObject(deck,true);
+    }
+    // The game uses the aircraft's own pilot eye. The lower sightline
+    // reaches the coaming without a separate upward shift of the seat.
+    const blocked = [.12,0,-.14].filter(y=>sightline(y).length);
+    const [lower] = sightline(-.2);
+    const panelBelow = lower?.object.name==='instrument_panel' && lower.distance>.6 && lower.distance<.75;
     const screen = rig.screens.screen_efis_capt, map = screen.material.map;
     const vertices = screen.geometry.attributes.position, clipped = [];
     for (const aspect of [16/9,390/620]) {
@@ -119,12 +125,14 @@ if (process.argv.includes('--chrome')) {
         if (Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) > 1) clipped.push([aspect,i]);
       }
     }
-    const before = map.version;
     const panel = panels.find(p => p.type === 'a350.capt');
-    panel.update(0,flight,world,true);
-    const unchanged = map.version === before;
+    await document.fonts.ready;
+    panel.update(0,flight,world,true,1000);
+    const before = map.version, skips = panel.skips;
+    panel.update(0,flight,world,true,1000);
+    const unchanged = map.version === before && panel.skips===skips+1;
     flight.reset({x:0,z:0,altitude:2000,heading:1,speed:120},world);
-    panel.update(.1,flight,world,true);
+    panel.update(.1,flight,world,true,1100);
     const changed = map.version > before;
     frame(false);
     const outside = !deck.visible && body.visible && camera.near >= .1;
@@ -134,12 +142,12 @@ if (process.argv.includes('--chrome')) {
       resource.addEventListener('dispose',()=>released++);
     dispose();
     const disposed = !rig.object.parent && camera.far === 118000;
-    const error = renderer.getContext().getError();
-    renderer.dispose();
-    renderer.forceContextLoss();
-    return { cached,hidden,inside,blocked,clipped,unchanged,changed,outside,released,disposed,error };
-  }));
-  assert.deepEqual(result, { cached:true,hidden:true,inside:true,blocked:[],clipped:[],
-    unchanged:true,changed:true,outside:true,released:3,disposed:true,error:0 });
+    const error = renderer?.getContext().getError() ?? null;
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+    return { cached,hidden,inside,blocked,panelBelow,clipped,unchanged,changed,outside,released,disposed,error };
+  },domOnly),{domOnly});
+  assert.deepEqual(result, { cached:true,hidden:true,inside:true,blocked:[],panelBelow:true,clipped:[],
+    unchanged:true,changed:true,outside:true,released:3,disposed:true,error:domOnly?null:0 });
   console.log('PASS  Chrome A350 GLBs, windshield, EFIS, texture updates, deck reuse and disposal');
 }
