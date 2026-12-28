@@ -752,7 +752,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (f !== flightRef) attach(f, def);
     now += dt;
     const a = f.assist, on = !!(a && a.on);
-    const ground = f.onGround && groundTask();
+    const ground = f.onGround && (hud?.groundGuidance || groundTask());
     const paused = !!info.paused;
     const hide = paused || f.crashed || (shared.modalOpen || 0) > 0 || shared.mapOpen || !!info.hidden;
     if (hide !== hideOn) { hideOn = hide; toggle(root, 'gka-hide', hide); }

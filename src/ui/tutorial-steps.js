@@ -407,7 +407,7 @@ function assistedScenario(cat, air, finalStart) {
  */
 export function pickScenario(category, spawn, flight, { assist = false } = {}) {
   const cat = category === 'fighter' || category === 'helicopter' ? category : 'airliner';
-  const air = !!(spawn && spawn.altitude != null);
+  const air = spawn?.altitude != null && !flight?.onGround;
   if (assist) return assistedScenario(cat, air, air && cat !== 'helicopter' && (spawn.id === 'AIR-SFO-FINAL' || spawn.final) && flight && flight.gearHandleDown);
   if (cat === 'helicopter') return air ? { id: 'heli-air', steps: airborneSteps(cat) } : { id: 'heli-ground', steps: HELI_GROUND };
   if (air && (spawn.id === 'AIR-SFO-FINAL' || spawn.final) && flight && flight.gearHandleDown) return { id: `${cat}-final`, steps: landingSteps(cat) };

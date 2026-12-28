@@ -8,12 +8,12 @@ const { shared } = await import('../src/ui/shared.js');
 const { patchSettings } = await import('../src/core/settings.js');
 const spec = (await import('../src/aircraft/a320neo/spec.js')).default;
 
-function flight(spawn, over = {}) {
+function flight(spawn, over = {}, hud = null) {
   page.store.delete('gokyuzu.tutorial');
   const on = {}, input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, on() {}, touchMode: false };
   const f = { spec, onGround: true, agl: 0, altitude: 0, ias: 0, heading: 0, pitch: 0, roll: 0, groundSpeed: 0, verticalSpeed: 0, velocity: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0 }, warnings: {}, engines: [{}], vSpeeds: {},
     fuel: 15000, gearHandleDown: true, flapsIndex: 1, assist: { on: true, app: null, cue: '', requestApproach() {} }, setAssist() {}, on(e, cb) { (on[e] ??= []).push(cb); }, ...over };
-  const o = createOnboarding(page.document.body, { input });
+  const o = createOnboarding(page.document.body, { input, hud });
   o.begin({ flight: f, def: { id: 'a320neo', spec }, spawn });
   const seen = [];
   return { f, o, input, seen, emit: (e, i) => (on[e] || []).forEach((cb) => cb(i)), speed(v) { f.ias = f.groundSpeed = v; f.velocity.z = -v; },
@@ -99,6 +99,27 @@ function flight(spawn, over = {}) {
   g.go(.1);
   assert.equal(g.o.debug().assist.button, false, 'even the first lesson waits to offer landing');
   delete globalThis.__game;
+}
+
+// A saved runway-side view may include altitude and gear-down without
+// being an airborne approach. No services have been called yet.
+{
+  const messages = [], hud = { groundGuidance: true, showMessage: text => messages.push(text) };
+  const spawn = { id: 'LTFJ', altitude: 95, final: true };
+  const g = flight(spawn, { parkingBrake: true }, hud);
+  g.f.assist.cue = 'thr';
+  g.go(1);
+  assert.equal(g.o.debug().assist.cue, '');
+  assert.equal(shared.tutorialChips, '');
+  hud.groundGuidance = false;
+  g.go(.2);
+  assert.equal(g.seen.at(-1), 'thr', 'the runway lesson resumes instead of a landing lesson');
+  patchSettings({ tutorial: false });
+  flight(spawn, { parkingBrake: true }, hud);
+  assert.doesNotMatch(messages.join(' '), /ILS|otomatik iniş/i);
+  flight(spawn, { onGround: false, agl: 900 }, hud);
+  assert.match(messages.join(' '), /otomatik ILS inişi/);
+  patchSettings({ tutorial: true });
 }
 
 // take-off, with and without a wheel that touches once more: the same steps

@@ -58,7 +58,7 @@ if (!only || only === 'a350' || only === 'ground') {
   const f = createFixedWingModel(spec), stop = { x: 0, z: 0, h: 0, ref: 'A7' };
   f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: true });
   const hud = createHUD(document.body);
-  hud.setAircraft({ id: spec.id, spec }, { quiet: true });
+  hud.setAircraft({ id: spec.id, spec });
   const panel = createGroundPanel(hud, () => {}, world);
   panel.begin({ meta: { icao: 'KSFO', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
   const data = document.querySelector('.gk-ground-data');
@@ -76,6 +76,9 @@ if (!only || only === 'a350' || only === 'ground') {
   }
   paint('exterior', 150);
   check('service and HUD show the same fuel throughout refuelling', matched && data.textContent.includes(fuel()) && fuel() === '25.012 kg', data.textContent + ' / ' + fuel());
+  const tipKey = 'gokyuzu.qualityHintSeen', toast = document.querySelector('.gkh-toast');
+  tick(7100);
+  check('a delayed graphics tip waits through ground service', !page.store.has(tipKey) && !toast.classList.contains('show'));
   t.phase = 'starting'; panel.update(t, f);
   f.engines[0].n1 = .137; f.engines[1].n1 = .151; paint('exterior', 120);
   f.engines[1].n1 = .187; paint('exterior', 120);
@@ -139,6 +142,32 @@ if (!only || only === 'a350' || only === 'ground') {
   tick(120); hud.update(f, { world, view: 'cockpit' });
   check('handover restores the regular airspeed strip', /HIZ KT/.test(document.querySelector('.gkh-strip').textContent));
 
+  // Standalone runway views have no service trip and no assigned departure.
+  // LTFJ has two parallel strips. Use the nearby end only as a landmark.
+  const field = MAPS[1].runways.airports.find(a => a.icao === 'LTFJ');
+  const end = field.runways[1].ends.find(e => e.ident === '24L');
+  const local = { ...world, runways: { airports: [field], headingOffset: () => 1.5 } };
+  f.position.set(end.x, end.elevation, end.z - 110);
+  f.groundSpeed = 0; f.parkingBrake = true;
+  f.nav = { valid: true, index: 0, count: 2, dist: 7408, brg: 282 };
+  Object.assign(f.autopilot, { on: true, mode: 'LAND', lnav: true });
+  const info = () => document.querySelector('.gkh-info').textContent;
+  const fmaOn = () => document.querySelector('.gkh-fma').classList.contains('on');
+  tick(260); hud.update(f, { world: local });
+  check('parked off 24L sees its true heading, no city or clearance claim',
+    /LTFJ.*24L.*yakını.*244°/.test(info()) && /[İi]zin.*dur/.test(info()) && !/üzeri|06L|iznin var/.test(info()), info());
+  check('a waiting aircraft has no approach or route prompt', !fmaOn());
+  hud.showMessage('Park frenini çek.', 2500);
+  tick(20); hud.update(f, { world: local });
+  check('requested messages remain visible during a hold', toast.classList.contains('show') && toast.textContent === 'Park frenini çek.');
+  local.isOnRunway = () => true;
+  local.runwayAt = () => ({ id: '06R/24L', airport: 'LTFJ' });
+  f.position.set(end.x, end.elevation, end.z);
+  f.autopilot.mode = 'HDG ALT';
+  tick(260); hud.update(f, { world: local });
+  check('normal runway start keeps flight cues and no guessed hold', /Pist 06R\/24L/.test(info()) && !/çizgide dur/.test(info()) && fmaOn(), info());
+  f.parkingBrake = false;
+
   // The approach can arm, capture and disengage between two otherwise
   // identical samples. Neither a route nor APP alone means autoland.
   f.onGround = false;
@@ -165,6 +194,16 @@ if (!only || only === 'a350' || only === 'ground') {
   }
   f.nav = null;
   check('cockpit also names autoland without a route', /Otomatik iniş etkin/.test(readMode('LOC G/S', 'cockpit', false)));
+
+  const holder = document.createElement('div'), next = createHUD(holder);
+  next.setAircraft({ id: spec.id, spec });
+  next.update(f, { world, view: 'cockpit' });
+  tick(7100);
+  const tip = holder.querySelector('.gkh-toast');
+  check('the deferred graphics tip can still appear in flight', tip.classList.contains('show') && tip.classList.contains('gkh-quality-tip'));
+  f.onGround = true;
+  next.update(f, { world, view: 'cockpit', ground: true });
+  check('service removes even an already visible graphics suggestion', !tip.classList.contains('show'));
 }
 
 for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {

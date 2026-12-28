@@ -389,6 +389,7 @@ export function createHUD(container) {
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
   const mapCv = el('canvas', null, mapPanel);
   let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
+  let groundFocus = false, groundedAirliner = false, holdEnd = null, holdDue = 0;
   let groundDisplay, groundSpeed, taxiKt = null;
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
@@ -554,7 +555,7 @@ export function createHUD(container) {
   }
   function drawMinimap(f, world) {
     mctx.setTransform(dpr * pscale, 0, 0, dpr * pscale, 0, 0);
-    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, !groundOps && navHooks && navHooks.overlay);
+    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, !groundFocus && navHooks && navHooks.overlay);
   }
 
   // ---------- layout ----------
@@ -1093,7 +1094,7 @@ export function createHUD(container) {
     ctx.restore();
     const lim = w / 2 - 8;
     // nearest-airport bearing bug
-    if (apt) {
+    if (apt && !groundFocus) {
       const rel = wrap180(apt.brg - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
@@ -1105,14 +1106,14 @@ export function createHUD(container) {
     }
     // navigation hook: bearing to the active route waypoint (magenta diamond)
     const nv = f.nav;
-    if (!groundOps && nv && nv.valid) {
+    if (!groundFocus && nv && nv.valid) {
       const bx = clamp(wrap180(hudCourse(nv) - att.hdg) * ppd, -lim, lim);
       ctx.beginPath(); ctx.moveTo(bx, yb + 1); ctx.lineTo(bx + 5.5, yb + 7.5); ctx.lineTo(bx, yb + 14); ctx.lineTo(bx - 5.5, yb + 7.5); ctx.closePath();
       fill(ctx, C.magenta);
     }
     // AP heading bug
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.heading)) {
+    if (!groundFocus && ap && ap.on && Number.isFinite(ap.heading)) {
       const rel = wrap180(ap.heading - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
@@ -1368,7 +1369,20 @@ export function createHUD(container) {
     }
     if (!best) return null;
     const brg = wrap360(Math.atan2(best.center.x - p.x, -(best.center.z - p.z)) / DEG);
-    return { icao: best.icao, name: best.name, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
+    return { icao: best.icao, name: best.name, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg, runways: best.runways };
+  }
+  // With no taxi plan an adjacent threshold is only a landmark. Never infer
+  // a clearance or interrupt an ordinary start on the runway itself.
+  function nearbyThreshold(world, p) {
+    const onStrip = world?.runwayAt || world?.isOnRunway;
+    if (!onStrip || onStrip.call(world, p.x, p.z)) return null;
+    const apt = nearestAirport(world, p);
+    let end = null, dist = 400;
+    for (const r of apt?.runways || []) for (const e of r.ends || []) {
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (d < dist && e.ident && Number.isFinite(e.headingTrue)) { end = e; dist = d; }
+    }
+    return end && { icao: apt.icao, end };
   }
   let aptCache = null;
   function landingField(f) {
@@ -1377,6 +1391,13 @@ export function createHUD(container) {
   }
   function updateInfo(f, world, shown = true) {
     const p = f.position;
+    if (shown) setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    if (holdEnd) {
+      const { icao, end } = holdEnd;
+      setText(iLoc, `${icao} · Pist ${end.ident} yakını · ${hudHeading(end.headingTrue, headingOffset)}°`);
+      setText(iApt, 'İzin yoksa çizgide dur');
+      return;
+    }
     aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
     if (!shown) return;                                 // info panel hidden (touch layout) or under the map
     const survey = world?.terrain?.surveyAt?.(p);
@@ -1405,7 +1426,7 @@ export function createHUD(container) {
       const s2 = `${code} ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`;
       if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, code); iApt.append(` ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`); }
     }
-    setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    else setText(iApt, '');
   }
   // coarse Bay Area regions in the local frame (x east, z south; SFO at the origin)
   function regionName(x, z, water) {
@@ -1428,7 +1449,7 @@ export function createHUD(container) {
   // ---------- FMA ----------
   // APP is armed. Only glide-slope capture starts the automatic landing.
   function pilotTask(ap) {
-    if (category !== 'airliner' || !ap?.on || groundOps) return '';
+    if (category !== 'airliner' || !ap?.on || groundFocus) return '';
     if (ap.mode === 'ROLLOUT') return 'Otopilot yönü tutuyor';
     if (/G\/S|LAND|FLARE/.test(ap.mode)) return 'Otomatik iniş etkin';
     if (/APP/.test(ap.mode)) return 'Otopilot süzülüşü bekliyor';
@@ -1437,7 +1458,7 @@ export function createHUD(container) {
   /** Navigation hook: active route leg, e.g. "LNAV → 2/4 · 3,2 NM · 287° · 250 kt" ('' without an active leg). */
   function navLine(f) {
     const n = f.nav;
-    const leg = hudRouteLeg(n, groundOps, headingOffset);
+    const leg = hudRouteLeg(n, groundFocus, headingOffset);
     if (!leg || f.autopilot?.mode === 'ROLLOUT') return '';
     const ap = f.autopilot, lnav = ap && ap.on && ap.lnav;
     // on a route approach the localizer flies the final: "ILS 28R → …"
@@ -1449,7 +1470,7 @@ export function createHUD(container) {
   }
   function updateFMA(f) {
     const ap = f.autopilot;
-    const on = !!(ap && ap.on);
+    const on = !groundFocus && !!(ap && ap.on);
     const nav = navLine(f);
     const active = on || !!nav;
     setCls(fma, 'on', active);
@@ -1506,7 +1527,7 @@ export function createHUD(container) {
     const nc = stripCells.get('nav');
     if (nc) {                                            // navigation hook
       const task = pilotTask(f.autopilot);
-      const leg = f.autopilot?.mode === 'ROLLOUT' ? '' : hudRouteLeg(f.nav, groundOps, headingOffset, true);
+      const leg = f.autopilot?.mode === 'ROLLOUT' ? '' : hudRouteLeg(f.nav, groundFocus, headingOffset, true);
       setCls(nc.c, 'gkh-hide', !leg && !task);
       setText(nc.i, task || 'ROTA');
       setText(nc.b, leg || (task && f.autopilot.mode));
@@ -1717,6 +1738,7 @@ export function createHUD(container) {
   }
 
   const hud = {
+    get groundGuidance() { return groundFocus; },
     onGroundDisplay(fn, speed) { groundDisplay = fn; groundSpeed = speed; },
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
@@ -1724,7 +1746,7 @@ export function createHUD(container) {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
           const text = qualityHintText();
-          if (!text || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
+          if (!text || groundedAirliner || groundOps || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
           hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
@@ -1750,12 +1772,25 @@ export function createHUD(container) {
       lastT = now;
       pulse += dt;
       const servicing = !!(f.onGround && infoArg.ground);
-      if (groundOps !== servicing) { groundOps = servicing; redrawAll = true; }
-      if (f.onGround && !groundOps) groundDisplay?.(f);
+      if (f.onGround && !servicing) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
       if (!def && f.spec) hud.setAircraft({ spec: f.spec, name: f.spec.name, id: f.spec.id });
+      groundedAirliner = category === 'airliner' && f.onGround;
+      if (servicing || !groundedAirliner || !f.parkingBrake || f.groundSpeed > .25) {
+        holdEnd = null; holdDue = 0;
+      } else if (now >= holdDue) {
+        holdEnd = nearbyThreshold(infoArg.world, f.position);
+        holdDue = now + 250;
+      }
+      const focus = servicing || !!holdEnd;
+      if (groundOps !== servicing || groundFocus !== focus) { infoTimer = 0; redrawAll = true; }
+      groundOps = servicing; groundFocus = focus;
+      if ((groundedAirliner || groundOps) && toast.classList.contains('gkh-quality-tip')) {
+        clearTimeout(toastTimer);
+        toast.classList.remove('show', 'gkh-quality-tip');
+      }
       taxiKt = groundOps && category === 'airliner' ? num(groundSpeed?.(f), num(f.groundSpeed)) * KT : null;
       attitude(f, att);
       headingOffset = infoArg.world?.runways?.headingOffset?.(f.position.x, f.position.z) || 0;

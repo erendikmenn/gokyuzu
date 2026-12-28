@@ -503,12 +503,12 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.sinkFpm = -(f.verticalSpeed || 0) * 196.85;
     c.airborne = !f.onGround && f.agl > 3;
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
-    const servicing = f.onGround && !!globalThis.__game?.groundOps?.active;
+    const servicing = f.onGround && !!(hud?.groundGuidance || globalThis.__game?.groundOps?.active);
     if (servicing !== c.servicing) {
       c.servicing = servicing;
       if (tut.active) shared.tutorialChips = servicing ? '' : tut.chips;
     }
-    c.stay = f.onGround && (groundTask() || missionStays());
+    c.stay = f.onGround && (servicing || groundTask() || missionStays());
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));
     if (f.vSpeeds && f.vSpeeds.vr > 0) {
       c.vr = Math.round(f.vSpeeds.vr * KT);
@@ -576,7 +576,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       c.k = keySet(device, c.cat);
       shared.keyDevice = device;       // crash tips on the HUD use the same labels
       c.f = flight || null;
-      const onFinal = !!(sp && sp.altitude != null && c.cat === 'airliner' && flight && flight.gearHandleDown);
+      const onFinal = sp?.altitude != null && c.cat === 'airliner' && !flight?.onGround && flight?.gearHandleDown;
       if (enabled && !tutorialStatus(c.cat)) { startTutorial(false); return true; }
       if (enabled) showKeyCard(); else setF1(true);
       if (hud) hud.showMessage(onFinal ? `Takım ve flaplar iniş konumunda · ${c.k.label('autopilot')}: otomatik ILS inişi` : 'İyi uçuşlar!', onFinal ? 4000 : 2000);
