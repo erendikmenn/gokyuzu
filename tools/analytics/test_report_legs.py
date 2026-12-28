@@ -356,6 +356,16 @@ class LegTests(unittest.TestCase):
         self.assertEqual(tables(payload)['leg_routes'][0][:7], ['LTFM', 'LTAC', 2, 2, 9, 9, 2.2])
         self.assertNotIn('restored', json.dumps(d.legs, default=str))
 
+    def test_resumed_return_never_derives_origin_from_menu_id(self):
+        rows = [line(0, 'resume', src='', dst='RJTT', sp='WORLD-GATE-RJTT'),
+                line(1, 'end', 5, src='', dst='RJTT', sp='WORLD-GATE-RJTT', outcome='landed',
+                     real=5, sim=5, km=1.2, arrRwy='22')]
+        payload, _ = R.feed_snapshot(load(rows + rows[::-1]), NOW)
+        t = tables(payload)
+        self.assertNotIn('leg_routes', t)
+        self.assertEqual(t['leg_destinations'][0][:6], ['RJTT', 1, 1, 5, 5, 1.2])
+        self.assertEqual(t['leg_destinations'][0][-5:], [1, 0, None, None, None])
+
     def test_bounded_groups_preserve_totals(self):
         n = R.LEG_GROUPS * 3
         lines = [line(i, 'mission', leg=i+1, dst=f'K{i:03}', step=f's{i}', mid=f'm{i}', real=1) for i in range(n)]

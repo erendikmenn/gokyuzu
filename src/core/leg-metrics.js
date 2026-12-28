@@ -153,6 +153,10 @@ export function createLegMetrics({ state, map, send }) {
     }
     // A takeoff after a completed landing may still have the old approach on the chart.
     selectTarget(final || (landed && navRoute.approach === lastApproach ? undefined : requested()), selection);
+    // A checkpoint retains the initial pair and spawn even after a turnaround.
+    // An approach to the first field could be either a diversion back to it or
+    // a new flight from the second one. Do not invent a same-field flight.
+    if (globe && resumed && src && src === dst && (map.arrival || map.fields?.[1])) src = undefined;
     rememberApproach();
     hadDestination = false;
     rate = 1;

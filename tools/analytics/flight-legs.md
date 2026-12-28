@@ -25,6 +25,11 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   `resume` ile 1× hızda, sıfır km ve sıfır süreyle **ayrı bir bölüm** başlatır.
   Kayıt dosyasına ölçüm eklenmez. Sayfalar birbirine bağlanmaz. Önceki mesafe
   yeniden eklenmez. Her bölümün km değeri ayrı ayrı 100 metreye yuvarlanır.
+- Oyun kaydı iki meydanlı uçuşta ilk menü seçimini ve güncel yaklaşmayı korur.
+  Ara park sonrasındaki son kalkış meydanını saklamaz. Kayıt ilk meydana
+  yaklaşırken açılırsa aynı yere geri dönen uçuş ile ikinci meydandan kalkan
+  dönüş uçuşu ayırt edilemez. Bu durumda `dst` korunur, `src` boş bırakılır.
+  Aynı sayfadaki dönüşte gözlenen kalkış ve varış kodları birlikte kullanılır.
 - Bölüm ilk görüldüğü İstanbul gününe yazılır. Altı saatlik ön okuma da birleştirmeye
   girer. Gün yeniden işlenirken eski toplamın yerine yenisi geçer. İlk sinyal eksikse
   mevcut ölçümler kullanılabilir. Sayfanın okuma aralığından önce açıldığı `m` veya

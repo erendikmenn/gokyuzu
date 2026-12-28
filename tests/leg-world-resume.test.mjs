@@ -15,6 +15,7 @@ const { map } = await loadMap('world');
 useMap('world');
 const { createInThreadHost } = await import('../src/sim/host.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
+const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { default: spec } = await import('../src/aircraft/a350/spec.js');
 const { createRoute } = await import('../src/nav/route.js');
 const { restoreCheckpoint } = await import('../src/flight/long-haul-save.js');
@@ -98,3 +99,35 @@ for (const pair of [false, true]) {
   assert.ok(!store.has(SAVE_KEY));
 }
 console.log('PASS World free-grid and dispatched saves, paused restore, 1× continuation with fresh counters');
+
+{
+  // A later return from YSSY and an airborne turn back to RJTT can have the
+  // same saved menu pair, original spawn and current approach. The checkpoint
+  // has no last-takeoff airport. Only the live page knows a return's origin.
+  await map.selectAirport('RJTT', 'YSSY');
+  const trip = page();
+  trip.advance(4);
+  const { navRoute, view } = trip.state;
+  const rw = runwayEnds(map.runways).find(r => r.airport === 'RJTT');
+  navRoute.setApproach(rw, 'airliner', { flight: view });
+  trip.state.paused = true;
+  assert.equal(trip.recorder.save(), 'saved');
+  trip.metrics.saved();
+  const airborne = trip.events.at(-1);
+  assert.deepEqual([airborne.src, airborne.dst], ['RJTT', 'RJTT']);
+  const saved = openCruiseStore().latest;
+  assert.deepEqual(saved.worldFields, ['RJTT', 'YSSY']);
+  assert.equal(saved.spawn, trip.state.spawn.id);
+  assert.equal(saved.route.approach, rw.name);
+  trip.metrics.pagehide(false);
+  await map.selectAirport(...saved.worldFields);
+  const resumed = page(saved);
+  resumed.state.paused = false;
+  resumed.advance(5);
+  resumed.metrics.pagehide(false);
+  assert.deepEqual(resumed.events.map(e => [e.st, e.src, e.dst, e.km]),
+    [['resume', undefined, 'RJTT', 0], ['end', undefined, 'RJTT', 1.2]]);
+  resumed.recorder.end();
+  assert.ok(!store.has(SAVE_KEY));
+}
+console.log('PASS World in-page return and restored return without a guessed departure');
