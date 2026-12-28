@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fromHalfFloat } from 'three/src/extras/DataUtils.js';
 import { PbfWriter } from 'pbf';
+import { heightSurvey,heightTags } from '../src/maps/world/city-height-survey.js';
 import { cityGeometry } from '../src/maps/world/city-geometry.js';
 import { cells, dimensions, repeats, storeys } from '../src/maps/world/city-styles.js';
 import { cityProfile, vertexBudget } from '../src/maps/world/city-profile.js';
@@ -18,6 +19,20 @@ assert.ok(Math.abs(repeats(cell('glass_blue'),2.4)-.4)<1e-9);
 assert.equal(storeys(cell('glass_blue'),11.9),1.5);
 assert.deepEqual(dimensions({'building:levels':4,'building:min_level':1},60,0,''),{height:12,base:3});
 assert.equal(dimensions({render_height:2,render_min_height:3},60,0,''),null);
+
+assert.equal(dimensions({height:'26,512'},280,0,'').height,26.512);
+assert.equal(dimensions({'building:levels':'2,4,6'},700,0,'').height,18);
+const ladyDiana=heightSurvey(6066,9294).get(3772038431);
+assert.equal(heightTags({render_height:512},ladyDiana).render_height,26.512);
+const updated={render_height:27};
+assert.equal(heightTags(updated,ladyDiana),updated,'a newer survey supersedes an old correction');
+const elsewhere={render_height:512};
+assert.equal(heightTags(elsewhere,heightSurvey(6066,9295)?.get(3772038431)),elsewhere);
+assert.equal(heightTags({render_height:901},heightSurvey(9687,6209).get(2557566667)).render_height,18);
+assert.equal(dimensions({render_height:710},148,0,'').height,710,'do not cap real towers');
+const badPart=heightTags({render_height:2240,render_min_height:27},heightSurvey(10902,6417).get(3452160639));
+const estimate=dimensions(badPart,1087,3452160639,'');
+assert.ok(estimate.height>27&&estimate.height<40&&estimate.base===27);
 
 const extent=4096, span=40030228.88/16384;
 const rect=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];

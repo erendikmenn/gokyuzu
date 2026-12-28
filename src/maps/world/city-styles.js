@@ -76,8 +76,12 @@ export function featureSeed(x,y) {
 // the roof. Fall back to levels and then the floor-area rules from city_prep.
 export function dimensions(tags,area,key,zone) {
   const base=Math.max(0,Number(tags.render_min_height)||Number(tags.min_height)||3*Number(tags['building:min_level'])||0);
-  const levels=Number(tags['building:levels']);
-  let height=Number(tags.render_height)||Number(tags.height)||3*levels;
+  const value=tags['building:levels'];
+  const levels=typeof value==='string'&&/^,?\d+(,\d+)+$/.test(value)
+    ? value.split(',').reduce((n,v)=>Math.max(n,Number(v)),0) : Number(value);
+  const raw=tags.height;
+  const metres=typeof raw==='string'&&/^\d+,\d+$/.test(raw)?Number(raw.replace(',','.')):Number(raw);
+  let height=Number(tags.render_height)||metres||3*levels;
   if (!(height>0)) {
     const r=(key&65535)/65536;
     height=base+(zone==='industrial' ? (area>300?6.5+5*r:4+2*r)

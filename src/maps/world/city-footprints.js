@@ -1,6 +1,7 @@
 // Decode *each* polygon, not each MVT feature. OpenMapTiles groups
 // unrelated buildings by render height; one feature can contain an entire
 // neighbourhood. Keep the original rings, including interior courtyards.
+import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
 
@@ -12,7 +13,7 @@ function signedArea(ring) {
 
 export function footprints(layer,span,x,y,zones) {
   if(!layer)return [];
-  const {extent}=layer, scale=span/extent, result=[];
+  const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
     if(f.type!==3||tags.hide_3d===true||tags.hide_3d===1)continue;
@@ -42,7 +43,7 @@ export function footprints(layer,span,x,y,zones) {
       const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
       const key=featureSeed(2*x*extent+x0+x1,2*y*extent+z0+z1);
       const zone=zones.landUse(cx,cz);
-      const dims=dimensions(tags,area,key,zone);
+      const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
