@@ -36,8 +36,8 @@ function rectangle(x,z,dx,dz,half,depth) {
 // full straight sweep behind the tail (see ground/stands.js).
 export function protectedAreas(x,z,frames,gate) {
   const zones = frames.map(f => {
-    const p = f.at(0,f.length/2);
-    return rectangle(p.x-x,p.z-z,-f.dz,f.dx,f.width/2+35,f.length/2+35);
+    const p = f.at(0,(f.start+f.finish)/2);
+    return rectangle(p.x-x,p.z-z,-f.dz,f.dx,f.width/2+35,(f.finish-f.start)/2+35);
   });
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
   const service = rectangle(gate.x-x-s*28,gate.z-z+c*28,c,s,38,72);

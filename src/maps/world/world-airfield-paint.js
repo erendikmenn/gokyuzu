@@ -51,18 +51,36 @@ function legend(line, text, start, scale) {
 
 // Local axes [right, station]. Pass every quad through the same crossing
 // clip as the wearing course, including both edge lines and the designators.
-export function runwayPaint({ width, length, ends }, quad) {
+export function runwayPaint({ width, length, ends, start=0, finish=length }, quad) {
   if (width < 8 || length < 160) return;
   const half = width / 2, scale = Math.min(width >= 29 ? 1 : .6, (width-2)/16, length/260);
   function rectangle(draw, x, s, w, h) {
     draw([[x,s],[x+w,s],[x+w,s+h],[x,s+h]]);
   }
   if (width >= 30) for (const side of [-1,1]) {
-    rectangle(quad, side * (half - .6) - .45, .2, .9, length-.4);
+    rectangle(quad, side * (half - .6) - .45, start+.2, .9, finish-start-.4);
   }
   const from = [];
   for (const [index, end] of ends.entries()) {
     const draw = index ? points => quad(points.map(([x,s]) => [-x, length-s])) : quad;
+    const offset=index?finish-length:-start;
+    if (offset>=25 && width>=29) {
+      // SF's threshold bar and white chevrons on the displaced portion.
+      rectangle(draw,1.2-half,-3.05,width-2.4,3.05);
+      const count=width<50?4:6, spacing=(width-12)/count;
+      for (let i=0;i<count;i++) {
+        const x=(i+.5-count/2)*spacing;
+        for (const side of [-1,1]) {
+          const u=x+side*3.4, base=[[u-.46,-18.2],[u+.46,-18.2]];
+          const joint=[[x,-6.25],[x,-3.1]];
+          draw(base.concat(side<0?joint:joint.reverse()));
+        }
+      }
+      for (let s=-42.2;s>20-offset;s-=61) {
+        rectangle(draw,-.45,s,.9,29.1);
+        draw([[-2.1,s+29.1],[2.1,s+29.1],[0,s+36.6]]);
+      }
+    }
     const n = width >= 58 ? 8 : width >= 44 ? 6 : width >= 29 ? 4 : width >= 22 ? 3 : 2;
     const pitch = Math.min(3.5, (half - 1.4)/n), h = Math.min(45.7, length*.12);
     for (const side of [-1,1]) for (let k = 0; k < n; k++) {

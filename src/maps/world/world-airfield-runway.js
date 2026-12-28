@@ -12,15 +12,17 @@ export function stripFrame({ ends, width, surface, lit }) {
   const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
   const along = (x,z) => (x-a.x)*dx + (z-a.z)*dz;
   const across = (x,z) => (z-a.z)*dx - (x-a.x)*dz;
-  return {
-    ends, width, length, surface, lit, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
+  const frame = {
+    ends, width, length, start:0, finish:length, surface, lit, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
     dx, dz, along, across,
     at: (u,s) => ({x:a.x - dz*u + dx*s, z:a.z + dx*u + dz*s}),
-    contains(x,z,margin) {
+    contains(x,z,margin,paved=true) {
       const s = along(x,z);
-      return s > -margin && s < length+margin && Math.abs(across(x,z)) < width/2+margin;
+      return s > (paved?frame.start:0)-margin && s < (paved?frame.finish:length)+margin &&
+        Math.abs(across(x,z)) < width/2+margin;
     },
   };
+  return frame;
 }
 
 const hard = surface => isPavedSurface(surface) || /^PAVED$/i.test(surface);
@@ -66,9 +68,9 @@ function crossing(frame, other) {
   const x = other.across(a.x,a.z), y = other.along(a.x,a.z);
   const planes = [
     [c,-s, x + other.width/2], [-c,s, other.width/2 - x],
-    [s,c, y], [-s,-c,other.length - y],
+    [s,c, y-other.start], [-s,-c,other.finish - y],
   ];
-  if (planes.some(([u,v,k]) => k + Math.abs(u)*frame.width/2 + Math.max(0,v)*frame.length <= 0)) return null;
+  if (planes.some(([u,v,k]) => k + Math.abs(u)*frame.width/2 + v*(v>0?frame.finish:frame.start) <= 0)) return null;
   return planes;
 }
 
@@ -94,7 +96,7 @@ function subtract(points, planes, out) {
 }
 
 function stripGeometry(frame, crossings, paint) {
-  const {width,length} = frame;
+  const {width,length,start,finish} = frame;
   const pos = [], uv = [], normals = [], faces = [];
   function quad(points) {
     let pieces = [points];
@@ -114,7 +116,7 @@ function stripGeometry(frame, crossings, paint) {
     }
   }
   if (paint) runwayPaint(frame, quad);
-  else quad([[-width/2,0],[width/2,0],[width/2,length],[-width/2,length]]);
+  else quad([[-width/2,start],[width/2,start],[width/2,finish],[-width/2,finish]]);
   const geometry = new THREE.BufferGeometry();
   geometry.parameters = {width,height:length};
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
@@ -200,13 +202,13 @@ export function worldRunway(frame, dominant, field, grain, night) {
   root.rotation.y = -heading;
   root.position.set(ends[0].x, frame.elevation, ends[0].z);
   const margin = soft ? 3 : 54, extension = soft ? 4 : 300;
-  const strip = {...frame, field:{...field,streamed:true}, margin, extension, mapped:true};
-  const plan = layoutFor(strip), w = width+2*margin, l = length+2*extension;
+  const strip = {...frame, length:frame.finish-frame.start, field:{...field,streamed:true}, margin, extension, mapped:true};
+  const plan = layoutFor(strip), w = width+2*margin, l = strip.length+2*extension;
   const verge = new THREE.Mesh(new THREE.PlaneGeometry(w,l).rotateX(-Math.PI/2),
     soft ? new THREE.MeshStandardMaterial({color:0x767552}) :
       fieldMaterial(groundMap(strip,plan), grain, w, l, plan));
   // Below the short exit of an open stand (-.095), above terrain (-.35).
-  verge.position.set(0,-.14,-length/2);
+  verge.position.set(0,-.14,-(frame.finish+frame.start)/2);
   verge.receiveShadow = true;
   verge.renderOrder = 3;
   const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);

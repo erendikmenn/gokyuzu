@@ -35,13 +35,23 @@ function residentPlan(icao, utm, frames) {
   // A reused ident or another survey must not flatten a distant city.
   // Check both ends of a measured strip, independently of runway order.
   const [tx,ty] = extra.tile;
-  for (const [u,v,r,s] of extra.axes) {
+  let found=false;
+  for (const [u,v,r,s,before,after] of extra.axes) {
     const [x,n] = projectTile(utm,tx+u/4096,ty+v/4096);
     const [y,m] = projectTile(utm,tx+r/4096,ty+s/4096);
-    const near = (a,b) => Math.hypot(a.x-x,a.z+n)<80 && Math.hypot(b.x-y,b.z+m)<80;
-    if (frames.some(({ends:[a,b]})=>near(a,b)||near(b,a))) return extra;
+    const gap = (a,b) => Math.max(Math.hypot(a.x-x,a.z+n),Math.hypot(b.x-y,b.z+m));
+    for (const frame of frames) {
+      const [a,b]=frame.ends, fwd=gap(a,b), rev=gap(b,a);
+      if (Math.min(fwd,rev)<80) found=true;
+      // Use a tighter match for displaced thresholds. Neither the
+      // directed landing axis nor the planner's strip test changes.
+      if (before && after && !frame.soft && Math.min(fwd,rev)<4) {
+        frame.start=-(fwd<rev?before:after);
+        frame.finish=frame.length+(fwd<rev?after:before);
+      }
+    }
   }
-  return null;
+  return found ? extra : null;
 }
 
 // Match gameCity's tangent plane and Float32 local anchors. Merely testing
@@ -314,7 +324,7 @@ function mappedSurfaces(plan, utm, field, night) {
       next -= n;
     }
   }
-  const link = apronLink(field.gate, taxiPaths, p => !inStrip(p.x,p.z,45) &&
+  const link = apronLink(field.gate, taxiPaths, p => !inStrip(p.x,p.z,45,false) &&
     pads.some(([outer,...holes])=>inside(p.x-x,p.z-z,outer) && !holes.some(h=>inside(p.x-x,p.z-z,h))));
   if(link) {
     apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
@@ -637,7 +647,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     };
   }
   const strips = [], frames = runways.map(stripFrame);
-  const inStrip = (u, v, margin) => frames.some(f => f.contains(u, v, margin));
+  const plan = residentPlan(icao,utm,frames);
+  const inStrip = (u, v, margin, paved) => frames.some(f => f.contains(u, v, margin, paved));
   for (const [i, frame] of frames.entries()) {
     const { ends: [a, b], width } = frame;
     frame.elevation = elevation;
@@ -647,11 +658,13 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
     object.add(surface);
     strips.push(surface);
-    for (const e of frame.ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
+    for (const station of [frame.start,frame.finish]) {
+      const e=frame.at(0,station);
+      radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
+    }
   }
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
-  const plan = residentPlan(icao,utm,frames);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
   const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;

@@ -92,7 +92,7 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
   const share = Math.floor(budget/paved.length);
   for (const [index,frame] of paved.entries()) {
     const limit = (index+1)*share;
-    const {width,length,ends} = frame, half = width/2;
+    const {width,length,ends,start,finish} = frame, half = width/2, span=finish-start;
     const precision = length >= 1800 && width >= 29 && isPavedSurface(frame.surface);
     const heading = frame.heading*180/Math.PI+360;
     const forward = heading%360, back = (heading+180)%360;
@@ -110,17 +110,19 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
     for (const [end,e] of ends.entries()) {
       const dir = end ? forward : back, reverse = end ? back : forward;
       const at = (u,s) => end ? frame.at(-u,length-s) : frame.at(u,s);
+      const offset=end?finish-length:-start;
       const n = THREE.MathUtils.clamp(Math.floor(width/3),4,share < 180 ? 8 : 22);
       for (let i=0; i<=n; i++) {
-        const p = at((i/n-.5)*(width-2),.3);
-        lamp(p,.10,THRESHOLD,dir);
-        lamp(p,.10,END,reverse);
+        const u=(i/n-.5)*(width-2);
+        lamp(at(u,.3),.10,THRESHOLD,dir);
+        lamp(at(u,.3-offset),.10,END,reverse);
       }
       for (let s=30; s<=270; s+=30) {
+        if (Math.abs(s-offset)<2) continue; // Keep clear of the red end bar.
         const count = share < 400 ? (s === 150 ? 2 : 0) : (s === 150 ? 5 : 1);
         for (let j=-count; j<=count; j++) {
           const p = at(2.1*j,-s);
-          if (!frames.some(f=>f!==frame && f.contains(p.x,p.z,3))) lamp(p,.32,APPROACH,dir);
+          if (!frames.some(f=>f!==frame && f.contains(p.x,p.z,3))) lamp(p,s<=offset ? .05 : .32,APPROACH,dir);
         }
       }
       if (!precision) continue;
@@ -142,12 +144,12 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
         break;
       }
     }
-    const n = Math.max(2, Math.min(Math.ceil(length/(share < 400 ? 90 : 60)),
+    const n = Math.max(2, Math.min(Math.ceil(span/(share < 400 ? 90 : 60)),
       1 + Math.floor((limit-types.length)/3)));
-    const amber = Math.min(length/3,610);
+    const amber = Math.min(span/3,610);
     for (let i=1; i<n; i++) for (const side of [-1,1]) {
-      const s = length*i/n, p = frame.at(side*(half+1),s);
-      if (Math.min(s,length-s) >= amber) lamp(p,.34,EDGE);
+      const s = span*i/n, p = frame.at(side*(half+1),start+s);
+      if (Math.min(s,span-s) >= amber) lamp(p,.34,EDGE);
       else {
         lamp(p,.34,s<amber ? AMBER : DIRECTIONAL,forward);
         lamp(p,.34,s<amber ? DIRECTIONAL : AMBER,back);
@@ -155,13 +157,13 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
     }
     if (!precision || width < 44) continue;
     const ideal = sparse ? 30.48 : 15.24;
-    const count = Math.min(Math.floor(length/ideal), 1 + Math.floor((limit-types.length)/2));
-    if (count < length/61) continue;
-    const step = length/count;
+    const count = Math.min(Math.floor(span/ideal), 1 + Math.floor((limit-types.length)/2));
+    if (count < span/61) continue;
+    const step = span/count;
     for (let i=1; i<count; i++) {
-      const s = i*step, p = frame.at(.6,s);
+      const s = i*step, p = frame.at(.6,start+s);
       const color = rem => rem < 305 || (rem < 914 && i%2) ? RED : WHITE;
-      lamp(p,.05,color(length-s),back);
+      lamp(p,.05,color(span-s),back);
       lamp(p,.05,color(s),forward);
     }
     if (sparse) continue;
