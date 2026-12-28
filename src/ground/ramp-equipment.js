@@ -323,8 +323,6 @@ export function equipment(root, ground) {
     beam(steel,mount,raised(a,-.22),.24,.119);
     beam(steel, raised(a, -.22), pivot, .09, .09);
     beam(steel, raised(a, -.22), a, .12, .12);
-    beam(0x465361,mount,lerp(mount,pivot,.41),.161,.164);
-    beam(bright,lerp(mount,pivot,.39),pivot,.091,.093);
     // A wheeled, telescoping support under the belt. The deck rolls out
     // with the folding beam. Its top stays below the case path.
     if (unfold > .08) {
@@ -347,6 +345,7 @@ export function equipment(root, ground) {
         tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
         for (const t of [.13,.63]) {
           const rim = r=>deck(t,r*x,.294*w);
+          shadow(deck(t,.68*x,0),h,.52*w,.31*w);
           tubes.beam(0x20242c,rim(.532),rim(.771),.575*w,.575*w);
           tubes.beam(steel,rim(.759),rim(.787),.32*w,.32*w);
           tubes.beam(bright,rim(.782),rim(.812),.172*w,.172*w);
