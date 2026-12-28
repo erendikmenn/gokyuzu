@@ -16,7 +16,7 @@ Akış katmanı 18 km içinde kare başına en çok bir üretim yapar. 20 km'de 
 
 ## Paris
 
-Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir.
+Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
 
 ### Notre-Dame de Paris
 

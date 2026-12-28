@@ -33,7 +33,7 @@ function entrance(m,p,r) {
 
 function pyramid(m,x,z,r,height,small) {
   const {face,beam,night,detail}=m;
-  const n=small?4:18, base=.35, bevel=small?.2:.78, turn=small?tau/8:0;
+  const n=small?4:detail?18:6, base=.35, bevel=small?.2:.78, turn=small?tau/8:0;
   const frame=night?0xb0b4b4:steel;
   for(let side=0;side<4;side++) {
     const a=side*tau/4+turn;
@@ -43,9 +43,9 @@ function pyramid(m,x,z,r,height,small) {
     const u=r+bevel;
     face(0x9b9386,p(-u,-7,u),p(u,-7,u),p(u,base,u),p(-u,base,u));
     face(coping,p(-u,base,u),p(u,base,u),p(r,base,r),p(-r,base,r));
-    if(!detail) {
+    if(!detail&&small) {
       face(night?glow(0xc69760):sky[side],pt(0,0),pt(0,n),pt(n,0));
-      beam(edge,pt(n,0),small?.085:.157,frame);
+      beam(edge,pt(n,0),.085,frame);
       continue;
     }
     // Discrete diamond panes and half panes at the base. At the entrance
@@ -63,13 +63,19 @@ function pyramid(m,x,z,r,height,small) {
     // Each whole diagonal is one member; the crossing points need no
     // additional scene objects. Both families meet a four-sided sill.
     for(let j=1;j<n;j++) {
-      const radius=small?.05:.065;
+      const radius=small?.05:detail?.065:.119;
       beam(pt(j,0,.04),pt(j,n-j,.04),radius,frame);
       beam(pt(0,j,.04),pt(n-j,j,.04),radius,frame);
     }
     beam(edge,pt(n,0),small?.075:.15,steel);
     beam(pt(0,n),pt(n,0),small?.075:.15,night?glow(0xffd07b):steel);
-    if(!small&&side===3)entrance(m,p,r);
+    if(!small&&side===3) {
+      if(detail)entrance(m,p,r);
+      else {
+        panel(m,p,0,.3,5.84,3.9,r+.91,night?glow(0xffdea1):0x283949);
+        face(steel,p(-2.92,4.2,r+.91),p(2.92,4.2,r+.91),p(2.92,4.2,r-3.22),p(-2.92,4.2,r-3.22));
+      }
+    }
   }
 }
 

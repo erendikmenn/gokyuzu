@@ -111,13 +111,25 @@ function masonry(bearing, night, detail) {
   }
   // Some plazas span several DEM samples. An outbuilding moves as one
   // rigid range. Paving without a fixed centre follows its individual corners.
-  function footing(draw,x,z) {
+  // For an entrance against a fixed wall the threshold follows the square.
+  // Fade just its jambs back to the measured elevation at the first gallery.
+  function footing(draw,x,z,threshold,gallery) {
     const first=vertices.length;
     draw();
     if(x===undefined) {
       for(let i=first;i<vertices.length;i+=3)
         footings.push({x:vertices[i],z:vertices[i+2],first:i,end:i+3});
-    } else footings.push({x:cs*x-sn*z,z:sn*x+cs*z,first,end:vertices.length});
+      return;
+    }
+    const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:vertices.length};
+    if(gallery!==undefined) {
+      const span=gallery-threshold;
+      range.maxRise=span*.4;
+      range.weights=new Float32Array((vertices.length-first)/3);
+      for(let i=first+1,k=0;i<vertices.length;i+=3,k++)
+        range.weights[k]=T.MathUtils.clamp((gallery-vertices[i])/span,0,1);
+    }
+    footings.push(range);
   }
   function finish() {
     const geometry=new T.BufferGeometry();
@@ -737,10 +749,11 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     const pos=g.attributes.position;
     let changed=false;
     for(const b of bases) {
-      const h=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
+      const sample=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
+      const h=b.weights ? Math.min(b.maxRise,sample) : sample;
       const delta=h-(b.offset||0);
       if(!Number.isFinite(delta)||Math.abs(delta)<.03)continue;
-      for(let i=b.first+1;i<b.end;i+=3)pos.array[i]+=delta;
+      for(let i=b.first+1,k=0;i<b.end;i+=3,k++)pos.array[i]+=delta*(b.weights?.[k]??1);
       b.offset=h;
       changed=true;
     }

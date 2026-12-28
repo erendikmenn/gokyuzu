@@ -7,10 +7,18 @@ const stone=0xe0ceb1, trim=0xf7e8ca, weather=0xb7a38a, shade=0x887463;
 const lead=0x697988, seam=0x9eacb3, glass=0x38404a, dark=0x221f21;
 const crossing=-3.1, choir=-41.5;
 
+function greatRose(m,p,y,r,segments) {
+  rose(m,p,y,r,trim,m.detail?24:segments);
+  if(m.detail)return;
+  const pt=(i,f)=>p(r*f*Math.sin(tau*i/segments),y+r*f*Math.cos(tau*i/segments),.21);
+  for(let i=0;i<segments;i++)
+    m.face(stone,pt(i-.08,.96),pt(i+.08,.96),pt(i+.31,.16),pt(i-.31,.16));
+}
+
 function belfry(m,x,width) {
   const {box,detail,night}=m, z=55;
   box(x,44.6,z,width,23.6,13,stone);
-  box(x,67.6,z,width+.9,detail?.66:1.4,13.9,trim);
+  box(x,67.6,z,width+.9,detail?.66:1.32,13.9,trim);
   // Flat lead terrace, low octagonal belfry cover and parapet. The west
   // towers never received the tall pointed roofs proposed in the Middle Ages.
   if(detail) {
@@ -20,7 +28,7 @@ function belfry(m,x,width) {
       box(x+s*width/2,68.2,z,.46,.8,13.45,stone);
       box(x,68.2,z+s*6.5,width-.46,.8,.46,stone);
     }
-  }
+  } else m.face(lead,...m.rect(x,69,z,width-1.02,12));
   for(let j=0;j<4;j++) {
     const nx=Math.sin(j*tau/4), nz=Math.cos(j*tau/4);
     const w=j%2?13:width, r=j%2?width/2:6.5;
@@ -28,14 +36,19 @@ function belfry(m,x,width) {
     for(const s of sides) {
       const u=s*w*.182;
       if(!detail) {
-        panel(m,p,u,46.5,w*.258,18,.1,dark);
+        lancet(m,p,u,45.9,w*.275,19.6,dark,undefined,0,1);
+        panel(m,p,u,46.7,w*.257,.7,.13,night?glow(0xcc8439):shade);
         continue;
       }
       lancet(m,p,u,45.9,w*.275,19.6,dark,weather,.48,4);
       for(let k=0;k<9;k++)panel(m,p,u,46.5+1.64*k,w*.25,.24,.16,night&&k===1?glow(0xcc8439):0x504b45);
       m.beam(p(u-s*w*.148,46,.26),p(u-s*w*.148,64,.26),.2,trim);
     }
-    if(!detail)continue;
+    if(!detail) {
+      panel(m,p,0,66.1,w,.67,.1,shade);
+      panel(m,p,w*.44,45,w*.097,20.64,.1,trim);
+      continue;
+    }
     panel(m,p,0,66.1,w,.67,.1,shade);
     for(let k=-4;k<=4;k++)panel(m,p,k*w*.1,66.1,.55,.76,.15,trim);
     // Projecting piers and crocket-like caps produce a broken corner profile.
@@ -64,10 +77,13 @@ function west(m) {
       for(const y of [13.9,20.5,29.5,35.5,43.3])box(x,y,61.2,2.33,.65,y<21?4.6:3.9,trim);
     }
   }
-  for(const [x,w] of [[-14,8.3],[0,10.7],[13.7,8.3]]) {
+  for(const [x,w] of [[-14,8.3],[0,10.7],[13.7,8.3]])m.footing(()=>{
     const h=x===0?13.1:11.7;
     lancet(m,p,x,0,w,h,shade,trim,.65,detail?4:1);
-    if(!detail)continue;
+    if(!detail) {
+      for(const s of sides)panel(m,p,x+s*w*.161,0,w*.29,5.7,.34,0x493a31);
+      return;
+    }
     // Splayed portal with a carved tympanum, central trumeau and two doors.
     const inner=wall(x,61.7);
     lancet(m,inner,0,.1,w*.8,h-1.72,weather,stone,.44,3);
@@ -75,12 +91,42 @@ function west(m) {
       panel(m,inner,s*w*.161,0,w*.29,5.7,.15,0x493a31);
       panel(m,inner,s*w*.161,4.3,w*.28,.28,.2,shade);
       box(x+s*w*.41,0,62.07,.33,5.1,.68,trim);
+      // Recessed archivolt between the stepped stone reveals.
+      const arc=(i,r)=>{
+        const a=i*Math.PI/24;
+        return inner(s*w*r*(2*Math.cos(a)-1),h-.725*w+w*r*1.67*Math.sin(a),.283);
+      };
+      for(let i=0;i<8;i++)m.face(i%2?weather:stone,arc(i,.435),arc(i,.466),arc(i+1,.466),arc(i+1,.435));
+      panel(m,inner,s*w*.452,0,w*.033,h-.725*w,.283,stone);
     }
     box(x,0,62.04,.46,6.3,.72,stone);
     for(let k=0;k<3;k++)panel(m,inner,0,6+k*.98,w*(.64-k*.12),.32,.26,trim);
+  },x,62,0,14.6);
+  greatRose(m,p,27.64,4.85,12);
+  if(!detail) {
+    // Preserve the two dark galleries and the pointed pairs flanking the
+    // rose at approach distances, where the nave roof is already legible.
+    panel(m,p,0,15,43.4,4.9,1.32,shade);
+    for(let i=0;i<28;i++)panel(m,p,(i-13.5)*1.53,15.31,.88,4.02,1.48,stone);
+    for(const y of [14.44,19.9,21.4,34.1,35.2,44.46])
+      panel(m,p,0,y,43.5,.6,1.52,night&&y===21.4?glow(0xb68953):trim);
+    for(const x of [-14,13.7]) {
+      for(const s of sides)lancet(m,p,x+s*2.18,22.3,3.22,7.5,light,undefined,0,1);
+      rose(m,wall(x,61.5),31.28,1.55,weather,8);
+    }
+    for(const s of sides) {
+      const flank=wall(s*21.75,55,s,0);
+      for(const u of [-3,0,3]) {
+        panel(m,flank,u,22,1.9,10,.087,glass);
+        panel(m,flank,u,35.6,1.8,8,.087,shade);
+      }
+    }
+    for(let i=-9;i<=9;i++) {
+      if(Math.abs(i)>=3)panel(m,p,2.19*i,35.6,1.59,7.8,.13,shade);
+      else panel(m,p,2.19*i-1,35,.61,8.9,.38,trim);
+    }
+    return;
   }
-  rose(m,p,27.64,4.85,trim,detail?24:12);
-  if(!detail)return;
   for(const y of [14.8,19.95,21.4,34,35.1,44.6])box(0,y,61.9,43.7,.52,1.65,night&&y===21.4?glow(0x95622a):trim);
   for(const s of sides) {
     const side=wall(s*21.75,55,s,0);
@@ -106,6 +152,11 @@ function west(m) {
     panel(m,fig,0,15.4,.16,2.36,.4,weather);
   }
   for(const x of [-14,13.7]) {
+    // Relieving arch over each group of paired lancets and oculus.
+    const curve=(i,r)=>p(x+r*Math.cos(i*Math.PI/10),27.48+r*Math.sin(i*Math.PI/10),.23);
+    for(let j=0;j<10;j++)
+      m.face(trim,curve(j,5.56),curve(j,6.08),curve(j+1,6.08),curve(j+1,5.56));
+    for(const t of sides)panel(m,p,x+t*5.82,22.3,.52,5.18,.23,trim);
     for(const s of sides)lancet(m,p,x+s*2.18,22.3,3.22,7.5,light,trim,.37,3);
     rose(m,wall(x,61.5),31.28,1.55,weather,10);
   }
@@ -128,7 +179,10 @@ function buttress(m,p,apse) {
   const pier=apse?20.86:22.78;
   if(!detail) {
     m.beam(p(0,17,pier),p(0,30.4,7.4),.83,stone);
-    m.beam(p(0,10,pier),p(0,21,pier),.89,stone);
+    m.beam(p(0,0,pier),p(0,21,pier),.89,stone);
+    const apex=p(0,apse?27.7:24,pier);
+    const base=[p(-.81,21,pier+.8),p(.81,21,pier+.8),p(.81,21,pier-.8),p(-.81,21,pier-.8)];
+    for(let i=0;i<4;i++)face(apse?weather:lead,base[i],base[(i+1)%4],apex);
     return;
   }
   const arch=(i,a,b)=>{
@@ -187,12 +241,17 @@ function nave(m) {
     }
   }
   function bay(p,w,round=false) {
-    if(!detail)return;
     const upper=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*7.45+d);
     const lower=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*22+d);
     const gallery=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*14.4+d);
-    const width=round?4.62:w*.74;
-    lancet(m,upper,0,21.8,width,9.5,pane,trim,.27);
+    const width=round?2.39:w*.74;
+    if(!detail) {
+      lancet(m,upper,0,21.8,width,9.5,pane,undefined,0,1);
+      panel(m,gallery,0,13.5,w*.61,4.85,.08,glass);
+      for(const s of sides)lancet(m,lower,s*w*.19,2.1,w*.31,8.3,pane,undefined,0,1);
+      return;
+    }
+    lancet(m,upper,0,21.8,width,9.5,pane,trim,round?.19:.27);
     panel(m,upper,0,21.8,.28,6.6,.15,stone);
     lancet(m,gallery,0,13.5,w*.61,4.85,glass);
     for(const s of sides)lancet(m,lower,s*w*.19,2.1,w*.31,8.3,pane,trim,.16,1);
@@ -221,7 +280,7 @@ function transept(m) {
   gable(m,wall(23.49,crossing,1,0),15.5,46.98,33.2,11.8,lead,stone);
   for(const s of sides) {
     const p=wall(s*23.49,crossing,s,0);
-    rose(m,p,25.25,6.55,trim,detail?24:10);
+    greatRose(m,p,25.25,6.55,10);
     for(const a of sides) {
       const u=a*7.15;
       m.tower(...p(u,1,-.84),1.27,32.7,.86,trim,detail?8:4);
@@ -231,8 +290,16 @@ function transept(m) {
         beam(p(u,34,.16),p(u,40.6,.16),.14,stone);
       }
     }
-    if(!detail)continue;
     const light=night?glow(0xe9ab5c):glass;
+    if(!detail) {
+      for(let j=-5;j<=5;j++)panel(m,p,j*1.13,12.45,.78,5.32,.08,light);
+      lancet(m,p,0,0,8.8,10.72,shade,trim,.43,1);
+      for(const a of sides) {
+        const q=wall(s*15.5,crossing+a*7.75,0,a);
+        for(const u of [-3.4,0,3.4])lancet(m,q,u,21.6,2.63,9.9,light,undefined,0,1);
+      }
+      continue;
+    }
     rose(m,p,37.38,2.36,stone,12);
     for(let j=-5;j<=5;j++)lancet(m,p,j*1.13,12.45,.78,5.32,light,trim,.14,1);
     for(const y of [11.6,18,32.66])beam(p(-7.5,y,.15),p(7.5,y,.15),.25,trim);
@@ -261,7 +328,10 @@ function fleche(m) {
   tower(0,57.3,z,2.8,6,2.4,lead,8);
   tower(0,63.3,z,2.44,29.4,.14,lead,8);
   tower(0,92.7,z,.19,3.3,.11,night?glow(0xffcb62):0xc79e4c,6);
-  if(!detail)return;
+  if(!detail) {
+    for(const [y,r] of [[46,4],[57.25,3.54],[63,2.9]])tower(0,y,z,r,.49,r*.93,seam,8);
+    return;
+  }
   beam([-.81,94.4,z],[.81,94.4,z],.088,edge);
   for(const [y,r] of [[46,4],[52,3.92],[57.25,3.54],[63,2.9],[72,1.99],[84,1.03]])tower(0,y,z,r,.46,r*.93,seam,8);
   for(let i=0;i<8;i++) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, measure } from './world-landmark-measure.mjs';
+import { close, measure, checkThresholds } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   const nd=measure('notre-dame',detail);
@@ -19,6 +19,15 @@ for(const detail of [false,true]) {
   assert.ok(nd.count(p=>p.z>=61.55 && Math.abs(Math.hypot(p.x,p.y-27.64)-4.85)<.01)>=12,'9.7 m west rose');
   for(const s of [-1,1]) {
     assert.ok(nd.count(p=>p.x*s>23.55 && Math.abs(Math.hypot(p.z+3.1,p.y-25.25)-6.55)<.01)>=10,'13.1 m transept rose');
+    // Far geometry must retain the smaller openings as well as the big
+    // massing. Check on the walls themselves, between successive flyers.
+    for(let j=0;j<7;j++) {
+      const z=4.9+(48-4.9)*(j+.5)/7;
+      close(nd.hit([s*25,4,z+1.17],[-s,0,0]).x,22.065*s,.01,'paired aisle windows');
+      assert.ok(Math.abs(nd.hit([s*12,24.2,z],[-s,0,0]).x)>7.51,'clerestory');
+    }
+    assert.ok(nd.hit([s*14,17.2,66],[0,0,-1]).z>62.75,'gallery of kings');
+    assert.ok(nd.hit([s*11.82,24.2,66],[0,0,-1]).z>61.55,'paired lancets');
     const beneath=nd.hit([s*17,19,48],[0,0,-1]);
     assert.ok(beneath && beneath.z<6,'open passage under nave flyers');
     assert.ok(nd.roof(s*17,23.37)>22,'stone flyer above aisle roof');
@@ -46,10 +55,9 @@ for(const detail of [false,true]) {
   for(const [x,z] of [[28,0],[0,26],[0,-26],[27,29],[27,-29],[-21,31],[-21,-31]])
     close(lp.roof(x,z),.46,.01,'triangular basin');
   assert.equal(lp.roof(-32,0),undefined,'approach kept clear');
-  if(detail) {
-    assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>2000,'diamond glazing and steel ribs');
-    close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');
-  }
+  assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>(detail?2000:340),'diamond glazing and steel ribs');
+  close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');
   lp.dispose();
 }
+checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
 console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins');

@@ -1,11 +1,48 @@
 // Local geometry probes independent of the renderer, map archive and GPU.
 import assert from 'node:assert/strict';
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
-import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 
 export function close(actual,expected,tolerance=.01,label='measurement') {
   assert.ok(Math.abs(actual-expected)<=tolerance,label+' expected '+expected+' ± '+tolerance+', got '+actual);
+}
+
+// A high centre DEM sample used to leave the portals floating above the
+// square. Change the grade after creation, with the centre height unchanged.
+export function checkThresholds(id,locations) {
+  const site=landmarkSites.find(s=>s.id===id), a=site.bearing*Math.PI/180;
+  const group=new Group(),grid=freeGrid(site);
+  const local=(x,z)=>[x*Math.cos(a)+z*Math.sin(a),z*Math.cos(a)-x*Math.sin(a)];
+  let slope=0;
+  const terrain=(x,z)=>{
+    const [u,v]=local(x,z);
+    return 80-slope*(.09*v+.112*u);
+  };
+  const layer=gameLandmarks(group,grid,0,terrain);
+  const tick=()=>layer.update({x:0,z:0,altitudeM:95});
+  tick();
+  const mesh=group.getObjectByName('world-landmark-'+id),pos=mesh.geometry.attributes.position;
+  const original=pos.array.slice();
+  for(const grade of [1,-.43,0]) {
+    slope=grade;
+    for(let i=0;i<=60;i++)tick();
+    const found=new Array(locations.length).fill(0);
+    for(let j=0;j<pos.count;j++) {
+      const y=original[j*3+1];
+      if(!slope||y>=17)close(pos.getY(j),y,.0001,'fixed upper masonry');
+      if(Math.abs(y)>.001)continue;
+      const [u,v]=local(pos.getX(j),pos.getZ(j));
+      locations.forEach(([x,z,width],k)=>{
+        if(Math.abs(x-u)>width/2||Math.abs(v-z)>.7)return;
+        close(pos.getY(j),-slope*(.09*z+.112*x),.001,'portal on changing terrain');
+        found[k]++;
+      });
+    }
+    assert.ok(found.every(n=>n>=4),'each doorstep sampled');
+  }
+  layer.dispose();
 }
 
 export function measure(id,detail=true) {
