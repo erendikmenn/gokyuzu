@@ -58,7 +58,7 @@ export async function loadBank(role,env=globalThis,spoken='') {
 
 // Longest matching phrases keep the pilot's cadence intact. A clearance
 // is atomic — one unknown token discards the whole recorded line.
-export function planSpeech(spoken,cues,parallel) {
+export function planSpeech(spoken,cues,parallel,take=0) {
   const parts=[];
   let gap=.052;
   for(const clause of spoken.toLowerCase().split(/[,.]/)) {
@@ -72,7 +72,10 @@ export function planSpeech(spoken,cues,parallel) {
         count--;
       }
       if(!count)return null;
-      const [p,n]=(extra?parallel:cues)[key];
+      const sheet=extra?parallel:cues;
+      // Alternate complete callsigns, never a runway, direction or digit.
+      const alt=key+'@'+take;
+      const [p,n]=sheet[take && Object.hasOwn(sheet,alt)?alt:key];
       parts.push({p,n,extra,space:Math.round(gap*rate)});
       gap=.012;
       i+=count;
@@ -84,9 +87,9 @@ export function planSpeech(spoken,cues,parallel) {
   return length>rate*19 ? null : {length,parts};
 }
 
-export function assembleSpeech(ctx,spoken,bank) {
+export function assembleSpeech(ctx,spoken,bank,take=0) {
   if(!bank)return null;
-  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues);
+  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues,take);
   if(!plan)return null;
   const buffer=ctx.createBuffer(1,plan.length,rate),out=buffer.getChannelData(0);
   let cursor=0;

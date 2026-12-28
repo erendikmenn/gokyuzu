@@ -17,7 +17,7 @@ const lines=[
   ['Pilot','Orly Ground, Irtifa 320, clear of runway 07, request taxi to stand E42.'],
   ['Ground','Irtifa 320, taxi to stand E42.'],
   ['Tower','Irtifa 737, runway 11L, slow to taxi speed. Report ready to vacate.'],
-  ['Pilot','San Francisco Tower, Irtifa one, lined up on runway 11R.']
+  ['Pilot','San Francisco Tower, Irtifa one, lined up on runway 10R.']
 ];
 const output=process.env.GK_RADIO_OUTPUT;
 const browser=await (process.argv.includes('--webkit') ? webkit.launch():chromium.launch({args:['--mute-audio']}));
@@ -33,12 +33,14 @@ try {
   const results=await page.evaluate(async([lines,save])=>{
     const {loadBank,assembleSpeech,transmit}=await import('/src/audio/atc-bank.js');
     const {speakable}=await import('/src/audio/atc-radio.js');
-    const rows=[];
+    const rows=[],takes=new Map();
     for(const [role,line] of lines){
       const bank=await loadBank(role,globalThis,speakable(line));
       if(!bank)throw Error(role+' did not decode');
       if(!!bank.extra!==/\brunway \d{2}[LCR]\b/i.test(line))throw Error('Unexpected side module for '+line);
-      const buffer=assembleSpeech(new OfflineAudioContext(1,1,24000),speakable(line),bank);
+      const take=takes.get(role)??0;
+      const buffer=assembleSpeech(new OfflineAudioContext(1,1,24000),speakable(line),bank,take);
+      takes.set(role,(take+1)%3);
       if(!buffer)throw Error(line);
       const ctx=new OfflineAudioContext(1,buffer.length+2400,24000);
       const trace=[];

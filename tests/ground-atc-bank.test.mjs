@@ -17,6 +17,15 @@ for(const role of ['Pilot','Ground','Tower']){
   (side?sides:sets)[role]=cues;
  }
  assert.equal(Object.keys(sides[role]).length,108);
+ const ids=[0,1,2].map(i=>planSpeech(speakable('Turkish 350 Heavy.'),sets[role],null,i).parts[0].p);
+ assert.equal(new Set(ids).size,3);
+ if(role!=='Tower'){
+   for(const ref of ['D16','A7','E42','A38','53','6','B47','511','417','14','B22']){
+     const line=speakable('taxi to stand '+ref);
+     assert.equal(planSpeech(line,sets[role]).parts.length,1,role+' '+ref);
+     if(role==='Pilot')assert.equal(planSpeech('request '+line,sets[role]).parts.length,1);
+   }
+ }
 }
 const state={def:{},view:{spec:{}},world:{}};
 const atc=createGroundATC(state,{stop(){}});

@@ -31,6 +31,7 @@ function volume(state,env) {
 // A stale decode or onend signal never releases the next taxi plan.
 // With incomplete records, speak the complete text via a local voice.
 export function createATCRadio(state,env=globalThis,readBank=loadBank) {
+  const takes=new Map();
   let current=null;
   function release(call){
     if(current!==call)return;
@@ -91,8 +92,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
       env.clearTimeout(call.timer);
       call.timer=null;
       if(!busy())return;
-      const buffer=assembleSpeech(call.audio.context,call.spoken,bank);
+      const take=takes.get(role)??0;
+      const buffer=assembleSpeech(call.audio.context,call.spoken,bank,take);
       if(!buffer)return local(call);
+      takes.set(role,(take+1)%3);
       call.grace=buffer.duration+2.2;
       call.cancel=transmit(call.audio,role,buffer,()=>release(call));
     }).catch(()=>local(call));
