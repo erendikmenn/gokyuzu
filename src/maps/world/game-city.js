@@ -136,7 +136,13 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       entry.near=range<1300;
       // Keep the full nearby plan, then progressively retain larger
       // silhouettes. One drawRange ends at a whole-building boundary.
-      const share=Math.min(1,Math.pow(1300/Math.max(1,range),1.55));
+      // A z14 cell is up to 2.44 km across. Its nearest edge sets
+      // shading quality, but using that edge to budget every roof in
+      // the cell overdraws even far streets at full density. Preserve
+      // the immediate neighbourhood across both sides of a tile seam.
+      const inset=Math.min(.65*entry.half,distance);
+      const densityRange=Math.hypot(distance+inset,agl)/scale;
+      const share=Math.min(1,Math.pow(1300/Math.max(1,densityRange),2.5));
       entry.target=Math.min(entry.ends.length,Math.max(160,Math.ceil(entry.ends.length*share)));
       visible.push(entry);
     }
