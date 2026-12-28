@@ -1,0 +1,114 @@
+// Optional UI-only smoke test. One muted, offline headless shell. No
+// renderer, web server, downloads, audio assets or saved browser profile.
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { newSilentPage } from '../tools/qa/silent-page.mjs';
+
+const scratch=resolve('.cache/yer51/panel');
+await mkdir(scratch,{recursive:true});
+process.env.TMPDIR=scratch;
+const {chromium}=await import('playwright');
+const browser=await chromium.launch({headless:true,downloadsPath:scratch,
+  env:{...process.env,HOME:scratch,XDG_CACHE_HOME:scratch,XDG_CONFIG_HOME:scratch},
+  args:['--mute-audio','--disable-gpu','--disable-background-networking','--disable-breakpad','--disable-crash-reporter']});
+try {
+  const errors=[];
+  const page=await newSilentPage(browser,{offline:true,serviceWorkers:'block',viewport:{width:1280,height:720}});
+  page.setDefaultTimeout(4500);
+  page.on('pageerror',e=>errors.push(e.message));
+  const origin='http://127.0.0.1';
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html>
+      <html lang="tr"><style>body{margin:0;background:#20374a}main{position:fixed;inset:0}</style>
+      <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js",
+      "three/addons/":"/node_modules/three/examples/jsm/"}}</script><main></main></html>`});
+    if(url.pathname==='/src/aircraft/a350/layout.json'){
+      return route.fulfill({path:resolve('.'+url.pathname),contentType:'application/json'});
+    }
+    if(!/^\/(src|data|node_modules\/three)\/[\w./-]+\.js$/.test(url.pathname))return route.abort();
+    await route.fulfill({path:resolve('.'+url.pathname),contentType:'text/javascript'});
+  });
+  await page.goto(origin);
+  const read=async name=>JSON.parse(await readFile('data/sf/'+name+'.json','utf8'));
+  await page.evaluate(async ({region,runways})=>{
+    const {Scene}=await import('three');
+    const {createHUD}=await import('/src/ui/hud.js');
+    const {createGroundOps}=await import('/src/ground/runtime.js');
+    const {createFixedWingModel}=await import('/src/flight/fixedwing.js');
+    const {runwayEnds}=await import('/src/flight/fixedwing-autopilot.js');
+    const {createInThreadHost}=await import('/src/sim/host.js');
+    const {gameAirfield}=await import('/src/maps/world/game-airfield.js');
+    const {regionalGrid}=await import('/src/maps/world/region-grid.js');
+    const {default:spec}=await import('/src/aircraft/a350/spec.js');
+    const hud=createHUD(document.querySelector('main')),scene=new Scene();
+    const grid=regionalGrid(region),utm={fwd(lon,lat){const p=grid.position({lon,lat});return [p.x,-p.z];}};
+    const field=gameAirfield(scene,{id:'KSFO',regional:'sf'},runways.airports,utm);
+    const r=runwayEnds(runways).find(e=>e.airport==='KSFO' && e.ident==='28R');
+    const world={runways,terrain:{object:scene,fields:[field]},layers:[],getGroundHeight:()=>r.elevation,
+      isOnRunway:()=>true,isWater:()=>false,hitTest:()=>null};
+    const host=createInThreadHost({world}),view=host.attach(createFixedWingModel(spec));
+    view.reset({x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
+    const def={id:spec.id,spec};
+    hud.setAircraft(def,{quiet:true});
+    const state={view,world,def,readyAt:1,audio:{muted:true},navMap:{},settings:{}};
+    const lever={throttle:0,brake:0,yaw:0,pitch:0,roll:0};
+    const ops=createGroundOps({state,scene,hud,input:{setThrottle:v=>lever.throttle=v},
+      loader:{loadGLTF:async()=>({scene:new Scene()})},useControls:owner=>state.owner=owner});
+    window.groundPanel={hud,ops,advance(n){
+      for(let i=0;i<n;i++){
+        const input=state.owner?.control(lever,.1)||lever;
+        host.step(.1,input);
+        lever.throttle=input.throttle;
+        ops.frame(host.frame(),.1);
+      }
+    }};
+    window.groundPanel.advance(10);
+  },{region:await read('region'),runways:await read('runways')});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
+  const panel=page.getByRole('article');
+  await page.keyboard.press('F8');
+  await button('Otomatik taksiyi hazırla').click();
+  await advance(10);
+  await button('Pisti terk izni iste').click();
+  await advance(50);
+  await page.keyboard.press('F8');
+  await panel.waitFor({state:'hidden'});
+  await page.keyboard.press('F8');
+  await panel.waitFor({state:'visible'});
+  assert.match(await panel.innerText(),/vacate runway 28R/);
+  const problems=[];
+  for(const [width,height] of [[1366,768],[1180,720],[1024,600],[844,390],[667,375],[390,844],[320,568]]){
+    await page.setViewportSize({width,height});
+    for(const mode of ['full','compact']){
+      await page.evaluate(mode=>window.groundPanel.hud.setMode(mode),mode);
+      await button('İzni tekrar et').click({trial:true});
+      const result=await panel.evaluate(card=>{
+        const r=card.getBoundingClientRect();
+        const tape=document.querySelector('.gkh-tape').getBoundingClientRect();
+        return {inView:r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth,
+          clipped:card.scrollWidth>card.clientWidth+1,
+          tape:innerWidth>=1150 && r.left<tape.right && r.right>tape.left && r.top<tape.bottom && r.bottom>tape.top};
+      });
+      if(!result.inView || result.clipped || result.tape)problems.push({width,height,mode,...result});
+    }
+  }
+  await button('İzni tekrar et').click();
+  await advance(20);
+  await button('Pisti terk et').click();
+  await advance(25);
+  await button('Dur').click();
+  await advance(80);
+  await button('Taksiye devam et').click();
+  await advance(15);
+  await button('Kontrolü devral').click();
+  assert.equal(await page.evaluate(()=>window.groundPanel.ops.active.phase),'taxi');
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(problems,[]);
+  console.log('PASS silent HUD, 14 layouts, F8, Tower captions, readback, stop, resume and pilot takeover');
+} finally {
+  await browser.close();
+}
