@@ -22,6 +22,12 @@ export function planGate(spawns,airport,id,hasDestination) {
 export function followDeparture(state,initial,replan) {
   const {world,navRoute}=state;
   let current=initial?.ident, version=navRoute.version;
+  // resetFlight calls Route.restart() after dispatch in both JS and WASM.
+  // It changes version, but contains no pilot edit. Consume only contiguous
+  // resets, so restarting after a real edit does not discard that edit.
+  navRoute.on?.(kind=>{
+    if(kind==='restart' && version+1===navRoute.version)version++;
+  });
   world.departureRunway=initial;
   state.onDepartureRunway=end=>{
     if(!end || end.airport!==state.spawn.airport || end.ident===current)return;
