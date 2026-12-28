@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { addHouses } from '../src/maps/world/city-residential.js';
+import { addHouses, measuredGardens } from '../src/maps/world/city-residential.js';
 import { cityZones } from '../src/maps/world/city-zones.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { footprints } from '../src/maps/world/city-footprints.js';
@@ -116,4 +116,43 @@ for(const replacement of [{landuse:null},{landuse:layer(area('retail',box(0,0,sp
   assert.equal(addHouses([],{...site,...replacement},span,job,span),0);
 }
 assert.equal(addHouses(Array(200),site,span,job,span),0);
-console.log('PASS residential lots, polygon holes, surveyed neighbours, water, rail, apron, steep terrain, device prefixes and original mesh');
+
+// A surveyed neighbourhood can be densely mapped but still contain only
+// a few explicit park trees. Preserve every measured lot and forest byte.
+const yards=[];
+for(let v=0;v<32;v++)for(let u=0;u<60;u++){
+  const x=16+u*33,y=9+v*64;
+  yards.push(area('house',box(x,y,x+11,y+12)));
+}
+const district={...site,building:layer(...yards,area('house',box(-30,5,9,1000)))};
+const suburban={...job,x:15063,lat:-33.8};
+const boundaries=cityZones(district,span);
+const surveyed=footprints(district.building,span,suburban.x,suburban.y,boundaries);
+const prior=structuredClone(surveyed);
+const vacantGardens=(job,site=district)=>{
+  const trees=[];
+  measuredGardens(surveyed,site,span,job,span,trees);
+  return trees;
+};
+const planted=vacantGardens(suburban);
+assert.ok(planted.length>600 && planted.length<=2100,planted.length);
+assert.deepEqual(surveyed,prior);
+assert.deepEqual(planted,vacantGardens({...suburban,night:true}));
+assert.deepEqual(planted.slice(0,120),vacantGardens({...suburban,cityProfile:'software'}));
+assert.ok(vacantGardens({...suburban,x:10700,lat:25}).length<planted.length);
+assert.deepEqual(vacantGardens(suburban,{...district,aeroway:layer({})}),[]);
+const original=canopy(boundaries,suburban);
+const withGardens=canopy(boundaries,suburban,planted);
+assert.ok(withGardens.length>original.length);
+assert.deepEqual(withGardens.slice(16,original.length),original.slice(16));
+for(const g of planted) {
+  const x=g.x+span/2,y=g.z+span/2;
+  assert.ok(!g.dry);
+  assert.ok(x>=5&&x<=span-5&&y>=5&&y<=span-5);
+  assert.ok(!near([x-2,y-2,x+2,y+2],[0,5,9,1000]));
+  assert.ok(Math.abs(y%64-32)>=4.8);
+  assert.ok(!excluded.some((b,i)=>i!==6 && near([x-2,y-2,x+2,y+2],b)));
+  const others=surveyed.some(h=>Math.abs(g.x-h.cx)<7.5 && Math.abs(g.z-h.cz)<8);
+  assert.ok(!others);
+}
+console.log('PASS residential lots, surveyed yards, polygon holes, water, rail, apron, steep terrain, profile prefixes and original mesh');

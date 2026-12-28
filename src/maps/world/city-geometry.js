@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { cityZones } from './city-zones.js';
 import { footprints } from './city-footprints.js';
-import { addHouses } from './city-residential.js';
+import { addHouses, measuredGardens } from './city-residential.js';
 import { canopy } from './city-canopy.js';
 import { makeCityMesh } from './city-mesh.js';
 
@@ -17,7 +17,9 @@ export function cityGeometry(bytes,job) {
   const plans=footprints(layers.building,span,job.x||0,job.y||0,zones);
   const extent=layers.building?.extent||4096;
   const gardens=[];
-  addHouses(plans,layers,span,job,extent,gardens);
+  if(!addHouses(plans,layers,span,job,extent,gardens)) {
+    measuredGardens(plans,layers,span,job,extent,gardens);
+  }
   const city=makeCityMesh(plans,zones,job,span,extent);
   const trees=canopy(zones,job,gardens);
   if(!trees)return city;

@@ -37,7 +37,7 @@ function streets(layer,span) {
 // Every occupied mask cell represents its full area. Cover the line between
 // samples, including both round ends, and protect polygon holes and banks.
 // The accepted axis-aligned box encloses all four rotated roof corners.
-function lots(layers,span) {
+function lots(layers,span,clearance=21) {
   const mask=new Uint8Array(N*N),grid=N/span;
   function block(a,b,c,d) {
     const l=Math.max(0,Math.floor(a)),r=Math.min(N,Math.floor(c)+1);
@@ -72,7 +72,7 @@ function lots(layers,span) {
       for(const line of f.loadGeometry())stroke(line,N/layer.extent,radius);
     }
   }
-  const outlines=layers.building;
+  const outlines=layers.building,gap=clearance*grid;
   // Keep a wider buffer around real footprints, including ones owned by
   // the adjacent cell. Do not fill their courtyards or suburban gardens.
   for(let i=0;i<(outlines?.length||0);i++) {
@@ -83,7 +83,7 @@ function lots(layers,span) {
       for(const p of ring) {
         a=Math.min(a,p.x);b=Math.min(b,p.y);c=Math.max(c,p.x);d=Math.max(d,p.y);
       }
-      block(a*ratio-21*grid,b*ratio-21*grid,c*ratio+21*grid,d*ratio+21*grid);
+      block(a*ratio-gap,b*ratio-gap,c*ratio+gap,d*ratio+gap);
     }
   }
   return (x,z,w,d)=>{
@@ -95,6 +95,51 @@ function lots(layers,span) {
     block(a-pad,b-pad,c+pad,e+pad);
     return true;
   };
+}
+
+function dryRegion(job) {
+  const lon=((job.x||0)+.5)*360/16384-180;
+  return job.lat>=16 && job.lat<=34 && lon>-17 && lon<60;
+}
+
+// Surveyed suburbs also have vacant yards. Sample a short distance from
+// actual exterior walls, using a different clearance from house infill.
+// The occupancy mask includes roofs clipped into the tile from next door.
+// It also keeps the whole crown away from roads, paths and water.
+export function measuredGardens(plans,layers,span,job,extent,gardens) {
+  if(!layers.landuse || !layers.transportation || !layers.building ||
+     layers.aeroway?.length || !(span>300) || !(extent>0))return;
+  const dry=dryRegion(job);
+  const limit=job.cityProfile==='software'?120:job.size<=512||job.cityProfile==='low'?420:
+    job.cityProfile==='medium'?960:2100;
+  const half=span/2,k=span/extent;
+  let vacant;
+  for(const h of plans) {
+    if(h.zone!=='residential'||h.base>0||h.height>18||h.area<42||h.area>520||h.inferred)continue;
+    const hash=featureSeed(h.key,43497);
+    if((hash&255)>(dry?87:234))continue;
+    const ring=h.rings[0];
+    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+    for(const p of ring) {
+      l=Math.min(l,p.x);r=Math.max(r,p.x);
+      t=Math.min(t,p.y);b=Math.max(b,p.y);
+    }
+    const w=(r-l)*k*.5,d=(b-t)*k*.5;
+    if(w>23||d>23)continue;
+    vacant??=lots(layers,span,1.2);
+    let remaining=dry||hash&256?1:2;
+    for(let i=0;i<6;i++) {
+      const seed=featureSeed(hash,i+137),side=((hash>>>12)+i)&3;
+      const edge=4.4+((seed>>>10)&63)*.108;
+      const u=(seed&511)/255.5-1;
+      const x=h.cx+(side&1?(side===1?1:-1)*(w+edge):u*(w+3));
+      const z=h.cz+(side&1?u*(d+3):(side===0?1:-1)*(d+edge));
+      if(!vacant(x+half,z+half,2.4,2.4))continue;
+      gardens.push({x,z,seed,dry});
+      if(gardens.length>=limit)return;
+      if(!--remaining)break;
+    }
+  }
 }
 
 // Reserve garden crowns last. Calling vacant during house placement would
@@ -141,7 +186,7 @@ export function addHouses(plans,layers,span,job,extent,gardens) {
   // Only a fallback for streets with missing outlines. Keep the texture
   // atlas shared with the original cities and vary the mix by region.
   const lon=((job.x||0)+.5)*360/16384-180;
-  const dry=job.lat>=16 && job.lat<=34 && lon>-17 && lon<60;
+  const dry=dryRegion(job);
   const clay=job.lat>=32 && job.lat<=45 && lon>-10 && lon<43;
   // Each block shares a setback and storey range. Local variations use
   // only world coordinates, independent of load order, weather and time.
