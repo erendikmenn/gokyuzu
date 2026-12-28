@@ -65,7 +65,7 @@ self.onmessage=async ({data:job})=>{
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }
     }
     if (job.city) {
-      try { city=cityGeometry(bytes,job); } catch { counts.cityFailed=true; }
+      try { city=cityGeometry(bytes,job,rgba); } catch { counts.cityFailed=true; }
     }
     const transfer=[rgba];
     for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);

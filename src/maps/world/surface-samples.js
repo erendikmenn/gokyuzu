@@ -99,6 +99,20 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
     image.a=mix(image.a,1.,max(green,landRoad)*coverage);
     float light=clamp(.5+dot(image.rgb,vec3(.85,1.45,.7)),.7,1.35);
     vec3 land=mix(image.rgb,vec3(.082,.135,.048)*light,.32*green*coverage);
+    // The daylight worker writes lot distance only on empty terrain.
+    // No roof or garden may turn the underlying water mask into land.
+    if(features.a<.999 && features.a>=.875 && features.r==0.) {
+      float lot=clamp((1.-features.a)*(255./31.),0.,1.);
+      float body=smoothstep(.68,.825,lot);
+      float contact=smoothstep(.28,.62,lot)*(1.-body);
+      float lawn=smoothstep(0.,.28,lot)*(1.-smoothstep(.29,.53,lot));
+      float tanSoil=smoothstep(.006,.072,land.r-land.g);
+      vec3 verge=mix(vec3(.13,.162,.076),vec3(.354,.274,.179),tanSoil);
+      vec3 base=mix(land,verge*light,lawn*.43)*(1.-contact*.43);
+      vec3 top=mix(vec3(.13,.121,.112),vec3(.42,.393,.354),smoothstep(.78,1.,lot));
+      base=mix(base,top,body*mix(.35,.8,smoothstep(980.,2450.,range)));
+      land=mix(land,base,coverage*image.a*(1.-green)*(1.-features.b));
+    }
     // An open meadow keeps its photo colour. The understorey of a mapped
     // forest receives filtered light and the SF detail grain. Integer
     // repeats per degree keep both texture phases stable at grid changes,
