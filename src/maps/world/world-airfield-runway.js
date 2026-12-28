@@ -146,7 +146,13 @@ function stripGeometry(frame, crossings, paint) {
       for (let k = 2; k < p.length; k++) faces.push(i,i+k-1,i+k);
     }
   }
-  if (paint) runwayPaint(frame, quad);
+  if (paint && frame.aids?.some(end=>end.offset)) {
+    // Only the landing threshold and its stencil move. The physical
+    // pavement, runway-end lights and reported runway length stay put.
+    const [a,b]=frame.aids;
+    runwayPaint({...frame,start:-a.offset,finish:finish-a.offset,length:length-a.offset-b.offset},
+      p=>quad(p.map(([x,s])=>[x,s+a.offset])));
+  } else if (paint) runwayPaint(frame, quad);
   else quad([[-width/2,start],[width/2,start],[width/2,finish],[-width/2,finish]]);
   const geometry = new THREE.BufferGeometry();
   geometry.parameters = {width,height:length};

@@ -2,6 +2,7 @@ import { Group } from 'three';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
 import { runwayLights } from './world-airfield-lights.js';
 import { ownStrips } from './world-airfield-ownership.js';
+import { runwayAids, arrivalLamps } from './arrival-lamps.js';
 import { regionalGrade } from './regional-grade.js';
 
 // A cold arrival can reach final before the local airport's meshes join
@@ -39,6 +40,7 @@ export function regionalApproach(object,field,runways,site,grainMap,night) {
         if(frame.hidden)continue;
         const axis=grade?.axes[i];
         frame.elevation=axis?.start??elevation;
+        frame.aids=runwayAids(icao,frame);
         if(grade?.bend)frame.offset=s=>grade.height(axis.x+s*axis.dx,axis.z+s*axis.dz)-axis.start-s*axis.slope;
         const dominant=frames.filter((other,j)=>!other.hidden&&(other.soft===frame.soft?j<i:!other.soft));
         const strip=worldRunway(frame,dominant,grain,night,site.renderer);
@@ -58,7 +60,9 @@ export function regionalApproach(object,field,runways,site,grainMap,night) {
       const anchor=new Group(), first=live[0];
       anchor.rotation.y=-first.heading;
       anchor.position.set(first.ends[0].x,elevation,first.ends[0].z);
-      lights=runwayLights(anchor,live,{...site,grade,compact:true},night);
+      const lightSite={...site,grade,compact:true};
+      const plan=live.every(f=>f.aids)?arrivalLamps(live,lightSite):null;
+      lights=runwayLights(anchor,live,lightSite,night,null,plan);
       if(lights)root.add(anchor);
       object.add(root);
     }

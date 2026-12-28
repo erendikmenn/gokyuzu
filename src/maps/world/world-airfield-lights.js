@@ -220,8 +220,9 @@ function papiStructures(meta,ctx) {
   return group;
 }
 
-export function runwayLights(strip, frames, field, night, survey) {
-  const {x,z,icao,radius,gate,compact} = field;
+export function runwayLights(strip, frames, field, night, survey, plan) {
+  if(plan)return plan.types.length?placeRunwayLights(strip,frames,field,night,plan):null;
+  const {x,z,gate,compact} = field;
   // Only the stand link is absent from the indexed taxi lanes.
   const offLane=survey?.offLane, paths=survey?.taxiPaths, last=paths?.at(-1);
   const check=offLane ? (last?.apronExit ? [last] : null) : paths;
@@ -317,6 +318,11 @@ export function runwayLights(strip, frames, field, night, survey) {
       }
     }
   }
+  return placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi});
+}
+
+function placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi}){
+  const {x,z,icao,radius}=field;
   const arrays = { 'lights.pos':pos, 'lights.type':types, 'lights.hdg':headings,
     'lights.param':params, 'lights.mode':new Uint8Array(types.length) };
   const meta = {icao,origin:[0,0],radius,papi};

@@ -1040,7 +1040,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     object.add(marker);
     const show=gate&&installGateSign(marker,gate,true,true);
     return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,surveyReady:true,
-      ...regionalApproach(object,field,runways,{icao,x,z,elevation,radius,
+      ...regionalApproach(object,field,runways,{icao,x,z,elevation,radius,air:ctx?.air,
         renderer:ctx?.renderer??ctx?.nightRenderer},runwayGrain,nightK),
       excludes:()=>false, install(){},
       update(p,height){
