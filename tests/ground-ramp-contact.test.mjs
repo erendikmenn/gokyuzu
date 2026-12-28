@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { createRamp } from '../src/ground/ramp.js';
+import { contactShadows, mainGearShadows } from '../src/ground/ramp-shadows.js';
 import { station, rad } from '../src/ground/ramp-traffic.js';
 import { airframe } from './ground-airframe.mjs';
 import wide from '../src/aircraft/a350/spec.js';
@@ -17,7 +18,8 @@ const m=new T.Matrix4(),v=new T.Vector3();
 
 // Recover individual tyre centres from the lowest tread vertices. Wide
 // wheels are exported as two tyres in a single mesh, narrow tyres separately.
-function prints(id) {
+function prints(spec) {
+  const {id}=spec;
   const url=new URL('../assets/aircraft/'+id+'/'+id+'.glb',import.meta.url);
   if(!existsSync(url))return;
   const model=airframe(url), centres=[];
@@ -34,13 +36,66 @@ function prints(id) {
     }
     for(const box of feet)if(!box.isEmpty())centres.push(box.getCenter(new T.Vector3()));
   }
+  // The centres of the larger footprints belong under the hull and
+  // the lowest part of each intake, well ahead of the exhaust.
+  const ray=new T.Raycaster(),up=new T.Vector3(0,1,0);
+  const skin=model.tris.filter(o=>['airframe','fuselage','belly_fairing'].includes(o.parent.name));
+  let engines=0,hull=0;
+  const project=mainGearShadows(spec,p=>({...p,y:0}),0,(p,h,w,d,alpha)=>{
+    if(d<2)return;
+    const intake=Math.abs(p.x)>3;
+    // Probe alongside the open nose wheel well at station zero.
+    ray.set(v.set(intake?p.x:p.z===0?.88:.04,0,p.z),up);
+    const [hit]=ray.intersectObjects(intake?model.tris:skin,false);
+    assert.ok(hit,id+' missing aircraft above footprint');
+    if(intake){
+      engines++;
+      assert.ok(Math.abs(Math.abs(p.x)-model.engine)<.09);
+      assert.ok(Math.abs(hit.distance-spec.structure.nacelle.clearance)<.09);
+      assert.ok(alpha>.23 && alpha<.33);
+    }else{
+      hull++;
+      assert.ok(hit.distance>1 && hit.distance<3 && w>spec.fuselageRadius);
+      assert.ok(alpha>.075 && alpha<.25);
+    }
+  });
+  project({x:0,z:0,h:0,y:0});
+  assert.equal(engines,2);
+  assert.equal(hull,4);
   model.dispose();
   assert.equal(centres.length,id==='a350'?10:6);
   return centres;
 }
 
 for(const spec of [wide,airbus,boeing]){
-  const tyres=prints(spec.id);
+  const tyres=prints(spec);
+  // Check every corner of each patch, not just the pivot. A level
+  // quad can disappear halfway through a sloping apron.
+  {
+    let reads=0;
+    const scene=new T.Group(),pass=contactShadows(scene);
+    const shade=scene.getObjectByName('apron-contact');
+    const terrain=p=>2+.019*p.x-.012*p.z;
+    const ground=(p,y)=>{reads++;return {...p,y:terrain(p)+y};};
+    const project=mainGearShadows(spec,ground,-.065,pass.shadow);
+    const axles=spec.contacts.filter(c=>c.kind==='main').length;
+    for(let h=0;h<360;h+=15){
+      const p={x:Math.sin(h)*10,z:Math.cos(h)*15,h};
+      p.y=terrain(p);
+      const before=reads;
+      for(let i=0;i<2;i++){pass.begin();project(p);pass.finish();}
+      assert.equal(reads-before,axles,'only one read per moving axle');
+      assert.equal(shade.count,6+3*axles);
+      for(let i=0;i<shade.count;i++){
+        shade.getMatrixAt(i,m);
+        for(const x of [-1,1])for(const z of [-1,1]){
+          v.set(x,0,z).applyMatrix4(m);
+          assert.ok(Math.abs(v.y-terrain(v)+.065-.026)<.00001,'shadow clipped by pavement');
+        }
+      }
+    }
+    pass.dispose();
+  }
   if(!tyres)console.log('SKIP external tread vertices',spec.id);
   for(const regional of [null,'tr']){
     const stop={x:regional?-6280.097:-9425313.23,z:regional?478593.904:6987865.55,h:285.095,ref:'25'};

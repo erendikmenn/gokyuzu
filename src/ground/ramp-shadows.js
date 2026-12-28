@@ -31,12 +31,18 @@ export function contactShadows(root) {
   root.add(shade);
   const contact=new T.Object3D();
   let changed=false;
-  function shadow(p,h,x,z,opacity=.68) {
+  function shadow(p,h,x,z,opacity=.68,grade) {
     const i=shade.count++;
     contact.position.set(p.x,p.y+.026,p.z);
     contact.scale.set(x,1,z);
     contact.rotation.y=-h*rad;
     contact.updateMatrix();
+    if(grade){
+      // Preserve the footprint in plan view. Local +X is starboard,
+      // +Z runs aft. Lift all four corners onto the same tangent plane.
+      contact.matrix.elements[1]=x*grade.right;
+      contact.matrix.elements[9]=z*grade.aft;
+    }
     shade.setMatrixAt(i,contact.matrix);
     const alpha=Math.round(opacity*255);
     if(tint.array[4*i+3]!==alpha){
@@ -69,6 +75,25 @@ export function contactShadows(root) {
 // The flight model reports one contact per axle. Tyre centres within that
 // pair are measured on wheel_main_* in the three exterior GLBs.
 const spacing={a350:.87,a320neo:.465,b737:.435};
+
+// Broad, low-contrast ambient occlusion under the keel, fairing and low
+// nacelles. It supplements the directional shadow, including in shade.
+// Longitudinal offsets from structure.nacelle to the low part of each
+// intake were measured on the exterior meshes.
+function underbody({id,length,fuselageRadius:r,structure},front){
+  if(!length || !r || !structure?.belly || !structure.nacelle)return [];
+  const {belly,nacelle}=structure,step=length*.19,depth=.36/(1+belly.height);
+  const engine=nacelle.z-front.z+({a350:.21,a320neo:.7,b737:2.02})[id];
+  const radius=id==='a350'?2.54:id==='a320neo'?1.91:1.67;
+  return [
+    [0,0,r*1.53,step,depth*.7],
+    [step,0,r*1.8,step*1.18,depth],
+    [2*step,0,r*2.16,step*1.22,depth*1.32],
+    [3*step,0,r*1.77,step*1.14,depth*.82],
+    ...[-1,1].map(s=>[engine,nacelle.x*s,radius,radius*1.62,.44/(1+nacelle.clearance)]),
+  ];
+}
+
 export function mainGearShadows(spec,ground,pavement,shadow){
   const contacts=spec?.contacts || [];
   const front=contacts.find(c=>c.kind==='nose')?.position;
@@ -77,24 +102,45 @@ export function mainGearShadows(spec,ground,pavement,shadow){
   const main=contacts.filter(c=>c.kind==='main').map(({position:p})=>({
     d:front.z-p.z, side:p.x-front.x,
   }));
-  const wide=spec.id==='a350';
+  if(!main.length)return;
+  const wide=spec.id==='a350',body=underbody(spec,front);
+  const grade={aft:0,right:0};
+  const wheelbase=main.reduce((n,a)=>n-a.d,0);
+  const track=main.reduce((n,a)=>n+Math.abs(a.side),0);
   // Cache terrain under each axle, separate from the steered nose wheel.
   // The fuel truck and the moving cases do not move the aircraft.
   let previous;
   return nose=>{
     const moved=!previous || Math.hypot(nose.x-previous.x,nose.z-previous.z)>.01 ||
       Math.abs(nose.h-previous.h)>.01 || nose.y!==previous.y;
+    const base=nose.y+pavement;
+    if(moved){
+      // Symmetric axles give us the along-track slope and crossfall
+      // without any extra terrain reads while towing.
+      let aft=0,right=0;
+      for(const axle of main){
+        axle.y=ground(station(nose,axle.d,axle.side),pavement).y;
+        aft+=axle.y-base;
+        right+=Math.sign(axle.side)*(axle.y-base);
+      }
+      grade.aft=aft/wheelbase;
+      grade.right=right/track;
+      previous={...nose};
+    }
+    for(const [aft,side,x,z,opacity] of body){
+      const p=station(nose,-aft,side);
+      p.y=base+grade.aft*aft+grade.right*side;
+      shadow(p,p.h,x,z,opacity,grade);
+    }
     for(const axle of main){
-      if(moved)axle.y=ground(station(nose,axle.d,axle.side),pavement).y;
       const p=station(nose,axle.d,axle.side);
       p.y=axle.y;
-      shadow(p,p.h,wide?1.92:1.27,wide?1.45:1.22,.29);
+      shadow(p,p.h,wide?1.92:1.27,wide?1.45:1.22,.29,grade);
       for(const s of [-1,1]){
         const centre=station(p,0,s*half);
-        centre.y=p.y;
-        shadow(centre,p.h,wide?.58:.44,wide?.79:.64,.88);
+        centre.y=p.y+grade.right*s*half;
+        shadow(centre,p.h,wide?.58:.44,wide?.79:.64,.88,grade);
       }
     }
-    if(moved)previous={...nose};
   };
 }
