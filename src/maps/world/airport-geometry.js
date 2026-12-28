@@ -143,7 +143,7 @@ function gateHalls(layer, gates, boundaries, lat, compact) {
       candidates.set(key,{h,measured,area,rings,shell,w,e,n,s,cx:(cx-extent/2)*scale,cz:(cy-extent/2)*scale});
     }
   }
-  const buildings = [], anchors = [], selected = [], covered = [];
+  const buildings = [], anchors = [], selected = [], covered = [], estimated = [];
   let budget = compact ? 650 : 1500;
   for (const b of [...candidates.values()].sort((a,b)=>b.area-a.area)) {
     if (selected.some(p=>p.h>=b.h && encloses(p,b))) {
@@ -155,9 +155,10 @@ function gateHalls(layer, gates, boundaries, lat, compact) {
     budget -= n;
     selected.push(b);
     buildings.push([b.h,...b.shell]);
+    estimated.push(b.measured<=0 || b.measured===5);
     anchors.push(b.cx,b.cz);
   }
-  return {buildings, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
+  return {buildings, estimated, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
 }
 
 export function airportGeometry(bytes, { x, y, size, lat }) {

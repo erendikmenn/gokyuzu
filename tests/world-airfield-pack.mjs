@@ -79,9 +79,51 @@ function duplicateRoofs(original, survey) {
   return omit;
 }
 
+// A roof split by the z14 grid shares its larger outline's height
+// estimate. Require a complete reversed edge and both adjoining walls
+// to line up to within one source unit. No steps between measured floors
+// are removed. City ownership stays with the individual source tiles.
+function stitchRoofs(buildings, estimated) {
+  function* seams(ring) {
+    for (let i=0;i<ring.length;i+=2) {
+      const [x,y,u,v]=ring.slice(i,i+4).concat(ring.slice(0,2));
+      if (!(x===u && x%4096===0 || y===v && y%4096===0) || Math.hypot(u-x,v-y)<8) continue;
+      const rest=ring.slice(i+2).concat(ring.slice(0,i)).slice(2);
+      yield {x,y,u,v,rest};
+    }
+  }
+  function aligned(a,b) {
+    if (Math.hypot(a.x-b.u,a.y-b.v)>1) return false;
+    const x=a.rest.at(-2), y=a.rest.at(-1), dx=b.rest[0]-x, dy=b.rest[1]-y;
+    const length=Math.hypot(dx,dy);
+    const fits=(u,v)=>Math.abs((u-x)*dy-(v-y)*dx)<=length &&
+      (u-x)*dx+(v-y)*dy>0 && (u-b.rest[0])*dx+(v-b.rest[1])*dy<0;
+    return fits(a.x,a.y) && fits(b.u,b.v);
+  }
+  // Recheck a joined polygon: a single concourse can have two wings
+  // across the same seam, or extend into a third tile.
+  outer: for (;;) {
+    const edges=[];
+    for (const [i,[h,ring,...holes]] of buildings.entries()) {
+      for (const a of seams(ring)) {
+        for (const {j,b} of edges) {
+          if (i===j || estimated[i]!==estimated[j] || !estimated[i] && h!==buildings[j][0]) continue;
+          if (!aligned(a,b) || !aligned(b,a)) continue;
+          buildings[j]=[Math.max(h,buildings[j][0]),b.rest.concat(a.rest),...buildings[j].slice(2),...holes];
+          buildings.splice(i,1);
+          estimated.splice(i,1);
+          continue outer;
+        }
+        edges.push({j:i,b:a});
+      }
+    }
+    return;
+  }
+}
+
 export async function extract(id) {
   const field = await directory.get(id), tile = tileOf(field).map(Math.floor);
-  const taxi=[], taxiRefs=[], apron=[], buildings=[], gates=[], centers=[];
+  const taxi=[], taxiRefs=[], apron=[], buildings=[], estimated=[], gates=[], centers=[];
   const grid=freeGrid(field), ways=[];
   for (const t of tiles(field)) {
     const bytes=gunzipSync(t.bytes);
@@ -105,6 +147,7 @@ export async function extract(id) {
     gates.push(...plan.gates.map(([u,v,ref])=>[x+u,y+v,ref]));
     const unit=40030228.88*Math.cos(t.lat*Math.PI/180)/16384/4096;
     for (const [h,...rings] of plan.buildings||[]) buildings.push([h,...rings.map(pack)]);
+    if (plan.estimated) estimated.push(...plan.estimated);
     for (const coords of [plan.anchors,plan.covered]) {
       for (let i=0; i<coords?.length; i+=2) {
         const u = Math.round(coords[i]/unit*2)/2+2048;
@@ -120,6 +163,7 @@ export async function extract(id) {
       omitRoofs:duplicateRoofs(original.buildings,buildings)};
   }
   if (!buildings.length || !apron.length || !taxi.length) throw Error('Missing airport '+id);
+  stitchRoofs(buildings,estimated);
   const threshold = p => tileOf(p).map((v,i)=>round((v-tile[i])*4096));
   const axes = field.runways.filter(r=>r.geometry==='precise' && r.lengthM>=1800)
     .map(r=>[...threshold(r.a),...threshold(r.b),...physicalEnds(r,grid,ways)]);

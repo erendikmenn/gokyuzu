@@ -27,13 +27,13 @@ function startup(object,field,airport,utm) {
 // central hall / eastern concourses, in the local frame of each record.
 for (const [id,bay,n,contact,probes] of [
   ['SBGR','511',315,true,[[-1320,-255],[-1030,-290],[-1764,-603]]],
-  ['EGLL','417',450,true,[[-1484,-52],[-1125,-88]]],
+  ['EGLL','417',450,true,[[-1484,-52],[-1125,-88],[-163.5,-231.4,20],[-266.7,126.5,20],[39,10.4,20]]],
   ['LFPG','A38',850,true,[[-897,-605],[2254,514],[2666,486]]],
   ['KJFK','B47',207,true,[[-1119.4,-1203.7,12]]],
-  ['RJTT','6',790,false,[]],
-  ['OMDB','B22',399,true,[]],
+  ['RJTT','6',790,false,[[-490,-226.3,22],[-251.8,105.4,22]]],
+  ['OMDB','B22',399,true,[[-101.6,550.5,20],[-68.6,629.6,20],[237.6,778.6,20]]],
   ['YSSY','53',350,false,[]],
-  ['LFPO','E42',180,false,[]],
+  ['LFPO','E42',180,false,[[870,129,20],[1127.7,25.7,20]]],
 ]) {
   if (available) assert.ok(JSON.stringify(worldAirfieldPlan(id))===JSON.stringify(await extract(id)),id+' differs from the archive');
   for (const record of available ? [sample(id),await directory.get(id)] : [sample(id)]) {
@@ -63,7 +63,7 @@ for (const [id,bay,n,contact,probes] of [
       const ray = new Raycaster(new Vector3(x,site.elevation+180,z),new Vector3(0,-1,0));
       const hits=ray.intersectObject(hall,false);
       assert.equal(hits.length,1,id+' single roof above '+[x,z]);
-      if (height) assert.ok(Math.abs(hits[0].point.y-site.elevation-height)<.01,id+' surveyed roof height');
+      if (height) assert.ok(Math.abs(hits[0].point.y-site.elevation-height)<.01,id+' roof height at '+[x,z]);
     }
     assert.ok(hub.getObjectByName('aprons').geometry.index.count>300);
     const initial = site.gate;

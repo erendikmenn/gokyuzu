@@ -97,6 +97,7 @@ if (!isMainThread) {
       const job = {x:8192,y:8192,z:14,lat:-.0109863,airport:true,city:true,id:size,size,night:size===512};
       const pier = airportGeometry(vectorTile(true), job);
       assert.equal(pier.buildings.length,2,'reconstruct terminal core and entire pier once');
+      assert.deepEqual(pier.estimated,[true,true]);
       assert.equal(pier.covered.length,2,'retain city ownership of the overlapping interior part');
       assert.ok(pier.buildings.some(([,outline])=>outline.includes(1560)));
       const direct = airportGeometry(input,job);
@@ -114,6 +115,7 @@ if (!isMainThread) {
       assert.deepEqual(gates,[[1050,1380,'A5']],'no second reference from the tile margin');
       assert.equal(buildings.length,1,'exclude distant blocks, raised parts and the duplicate low outline');
       assert.equal(buildings[0][0],19);
+      assert.deepEqual(reply.airport.estimated,[false],'keep measured heights distinct from area estimates');
       assert.ok(buildings[0][1] instanceof Float32Array);
       assert.equal(Math.max(...buildings[0][1]),1510);
     }
