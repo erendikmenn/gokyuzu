@@ -47,6 +47,29 @@ function trace(nose,end,item,spec,others,join) {
   return lane.legs && lane;
 }
 
+// A measured crossing can be a single long taxi segment (KSFO 01L).
+// Recover only the point where that segment crosses the landing axis.
+// Never join two taxiways, infer a missing link or extend the runway.
+function axisExits(paths,nose,end,spec) {
+  if(!end || !isPavedSurface(end.surface))return;
+  const min=along(end,nose)+spec.length,max=end.length-spec.length;
+  let split;
+  for(let n=0;n<paths.length;n++) {
+    const line=paths[n];
+    for(let i=1;i<line.length;i++) {
+      const a=line[i-1],b=line[i],u=across(end,a),v=across(end,b);
+      if(u*v>=0 || Math.min(Math.abs(u),Math.abs(v))<end.width/2 ||
+          Math.abs(u-v)<.7*dist(a,b))continue;
+      const s=along(end,a)+(along(end,b)-along(end,a))*u/(u-v);
+      if(s<min || s>max)continue;
+      split ??= paths.slice();
+      if(split[n]===line)split[n]=line.slice();
+      split[n].splice(i+split[n].length-line.length,0,offset(end,s));
+    }
+  }
+  return split;
+}
+
 // Search backwards from swept, paved gate entries. The aircraft will drive
 // *forward* along their nose-wheel samples. Never join across a gap, a
 // disconnected apron or a different runway without an explicit hold.
@@ -67,7 +90,12 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   const seeds=approaches.map(final=>({...final.exit,h:final.exit.h+180,cost:final.length,final}));
   // Always prefer a route without crossings. A second search can only
   // return a route with independently validated and separated holds.
-  const lane=search(paths,seeds,nose,end,other,spec,false) || search(paths,seeds,nose,end,other,spec,true);
+  const traceLines=lines=>search(lines,seeds,nose,end,other,spec,false) || search(lines,seeds,nose,end,other,spec,true);
+  let lane=traceLines(paths);
+  if(!lane) {
+    const split=axisExits(paths,nose,end,spec);
+    if(split)lane=traceLines(split);
+  }
   return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? lane : null;
 }
 

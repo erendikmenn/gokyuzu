@@ -76,3 +76,27 @@ for(const [id,ident,station] of [['LTFM','36',1350],['KSFO','28L',1850]]) {
   assert.equal(solve([line()],r,{...start,x:300}),null,'not enough runway to track the offset');
   console.log('PASS tangent entry on the landing strip, no off-strip connectors');
 }
+
+// Simplification can leave a *single* uninterrupted taxi segment across
+// the whole runway. Verify the exact intersection, never project a nearby
+// dead end onto a strip or onto an unrecorded section between two pieces.
+{
+  const r={px:0,pz:0,dx:1,dz:0,width:60,length:2300,ident:'09',surface:'ASP'};
+  const start={x:100,z:0,h:90};
+  const solve=(x,from=-80,strip=r)=>{
+    const exit={x:x+95,z:260,h:90},final={exit,length:100,points:[{x:x+195,z:260},exit]};
+    const line=[{x,z:from},{x,z:180},{x:x+46,z:251},exit];
+    const route=planArrival([Object.freeze(line)],start,[strip],jet,[final]);
+    assert.equal(line.length,4,'never edit the shared survey');
+    return route;
+  };
+  const lane=solve(400);
+  assert.deepEqual(lane.points[1],{x:400,z:0,s:300});
+  assert.ok(lane.hold>300 && lane.legs[0].phase==='vacate');
+  assert.equal(solve(400,31),null,'no connector to a dead end');
+  assert.equal(solve(400,-15),null,'require a full crossing');
+  assert.equal(solve(2290),null,'insufficient room ahead');
+  assert.equal(solve(132),null,'insufficient room to turn');
+  assert.equal(solve(400,-80,{...r,surface:'WATER'}),null,'unverified surface');
+  console.log('PASS preserve the exact runway crossing inside a simplified taxi line');
+}
