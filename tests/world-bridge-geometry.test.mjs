@@ -101,3 +101,34 @@ for(const lower of [{class:'primary'},road,{class:'primary',brunnel:'tunnel'}]) 
   else assert.ok(feet.every(x=>Math.abs(x)>5.5),'no column on the lower roadway');
 }
 console.log('PASS pier placement clears streets and low decks without following buried lines');
+
+for(const wet of [false,true]) {
+  const g=bridgeGeometry(vectors([
+    [road,[[2000,2048],[2096,2048]]],
+    [{...road,layer:2},[[2048,2000],[2048,2096]]]],
+  wet?{water:[[{class:'river'},[[2020,2020],[2075,2020],[2075,2075],[2020,2075]],3]]}:{}),tile);
+  const centers=[];
+  for(let i=0;i<g.stations.length;i+=5) {
+    if(Math.hypot(g.stations[i],g.stations[i+1])<.1)centers.push(g.stations[i+3]);
+  }
+  assert.equal(centers.length,2);
+  assert.ok(Math.abs(centers[1]-centers[0])>6,'short stacked spans retain vertical clearance');
+}
+console.log('PASS layer separation at short road crossings over water and land');
+
+const double=bridgeGeometry(vectors([[road,long],[{...road,layer:2},long.slice().reverse()]]),tile);
+assert.equal(double.spans.length,24);
+const floors=[];
+for(let i=0;i<double.spans.length;i+=12) {
+  const a=double.spans[i+8]*5,b=double.spans[i+9]*5;
+  const side=[];
+  for(let j=a?double.stations[a-1]*3:0;j<double.stations[b-1]*3;j+=3)
+    if(double.position[j+1]<-20)side.push(double.position[j+2]);
+  floors.push({y:double.stations[a+3],end:double.stations[b-2],side});
+}
+floors.sort((a,b)=>a.y-b.y);
+assert.ok(floors[1].y-floors[0].y>6 && floors[1].end-floors[0].end>6,
+  'the upper deck does not drop through the lower carriageway at coincident ends');
+assert.ok(floors[1].side.length>=8 && floors[1].side.every(z=>Math.abs(z)>5.5),
+  'the upper support straddles the mapped lower carriageway');
+console.log('PASS two coincident levels with portal columns outside the lower road');

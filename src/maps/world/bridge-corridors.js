@@ -116,8 +116,22 @@ function measure(r,outlines) {
   }
 }
 
+const same=(u,v)=>u.x===v.x&&u.z===v.z;
+function stacked(a,b) {
+  const start=a.points[0],end=a.points.at(-1),p=b.points[0],q=b.points.at(-1);
+  if(!(same(start,p)&&same(end,q)||same(start,q)&&same(end,p)))return;
+  const c=section(a,a.length/2),d=section(b,b.length/2);
+  if(Math.hypot(d.x-c.x,d.z-c.z)>1.5)return;
+  const upper=a.level>b.level?a:b;
+  upper.start.joint??=upper.level-1;
+  upper.end.joint??=upper.level-1;
+}
+
 function parallel(deck,way) {
-  if(deck.level!==way.level)return false;
+  if(deck.level!==way.level) {
+    stacked(deck,way);
+    return false;
+  }
   // Sidewalks turn out at the abutments. Compare the interior when the
   // polygon confirms that the lanes and tracks belong to the same slab.
   if(deck.outline && deck.outline===way.outline && way.length<=deck.length*1.24) {

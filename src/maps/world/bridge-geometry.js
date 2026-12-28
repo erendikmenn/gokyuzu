@@ -2,7 +2,7 @@
 // is a contiguous run of vertices with a common DEM anchor. Only index ranges
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
-import { bridgeLimits, FOOT, STATION } from './bridge-format.js';
+import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION } from './bridge-format.js';
 import { suspension } from './bridge-suspension.js';
 
 const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
@@ -57,7 +57,7 @@ function batch(night) {
     }
     spans.push(first,stations.length/STATION,r.start.height??-1,r.end.height??-1);
     const tag=r.level*3+(r.kind==='walk'?0:r.kind==='road'?1:2);
-    seams.push(r.start.seam?tag:0,r.end.seam?tag:0);
+    seams.push(r.start.seam&&!r.suspension?tag:0,r.end.seam&&!r.suspension?tag:0);
     return true;
   }
   function finish() {
@@ -78,6 +78,13 @@ function sections(r) {
   const lead=from?Math.hypot(points[0].x-from.x,points[0].z-from.z):0;
   const tail=to?Math.hypot(points.at(-1).x-to.x,points.at(-1).z-to.z):0;
   const total=length+lead+tail;
+  const h=CLEARANCE*r.level;
+  const lift=edge=>edge.seam?h:CLEARANCE*(edge.joint||0);
+  const lo=lift(r.start),hi=lift(r.end);
+  // Layer is an ordering, not a surveyed height. Preserve a storey of
+  // separation through short stacked crossings without creating spikes
+  // on tiny stair fragments. Keep the actual grade at connected ends.
+  const extra=layerLift(r.level,total);
   const piers=r.seine?.piers||r.piers;
   const arch=r.seine?[0,...r.seine.piers,length]:null;
   if(arch) {
@@ -124,16 +131,16 @@ function sections(r) {
     const dx=(p.x-a.x)/d,dz=(p.z-a.z)/d,ex=(b.x-p.x)/e,ez=(b.z-p.z)/e;
     const k=Math.max(.72,1+dx*ex+dz*ez);
     p.nx=-(dz+ez)/k;p.nz=(dx+ex)/k;
-    // OSM layer is an ordering, not a measured height. Use the same
-    // nominal clearance at both copies of every joint, even when one
-    // clipped approach is much shorter than a normal ramp.
-    const h=6.2*r.level,lo=r.start.seam?h:6.2*(r.start.joint||0),hi=r.end.seam?h:6.2*(r.end.joint||0);
     const s=lead+p.s;
     p.t=s/total;
     const grade=lo+(hi-lo)*p.t;
     if(r.wet && !lo && !hi && total<180) {
-      p.rise=.24+Math.min(h,total*.044)*4*p.t*(1-p.t);
-    } else p.rise=.24+Math.max(grade,Math.min(h,lo+s*.16,hi+(total-s)*.16));
+      p.rise=.24+(Math.min(CLEARANCE,total*.044)+extra)*4*p.t*(1-p.t);
+    } else {
+      const left=lo+s*RAMP+Math.max(0,extra-lo)*Math.min(1,3*p.t);
+      const right=hi+(total-s)*RAMP+Math.max(0,extra-hi)*Math.min(1,3*(1-p.t));
+      p.rise=.24+Math.max(grade,Math.min(h,left,right));
+    }
   }
   return slices;
 }
@@ -198,7 +205,11 @@ function deck(r,g,detail) {
       box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }
     if(p.pier) {
-      if(stone) {
+      const portal=r.portals?.get(p.s);
+      if(portal) {
+        for(const u of [-portal,portal])box(0,p,u-.68,u+.68,FOOT,-depth,.8,concrete,0x706e66);
+        box(0,p,-portal-.78,portal+.78,-depth-.7,-depth+.12,.95,concrete,0x918f86);
+      } else if(stone) {
         box(0,p,-w-1.8,w+1.8,FOOT,-.35,1.78,0xc0b39e,0x897967);
         if(detail)box(1,p,-w-2,w+2,-1.3,-.7,1.94,0xd1c7b3,0x9d8d7c);
       } else {
@@ -228,6 +239,7 @@ export function bridgeGeometry(bytes,job) {
   for(const r of paths) {
     r.score=r.suspension?1e7:r.width*r.length*(r.wet?5:1);
     r.cost=(r.points.length+3)*4+(r.piers?.length||0)*12;
+    if(r.portals)r.cost+=16*r.portals.size;
     if(r.start.approach)r.cost+=12;
     if(r.end.approach)r.cost+=12;
     reserve+=r.cost;

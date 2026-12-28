@@ -62,14 +62,27 @@ export function supports(routes) {
     for(const p of rows) {
       const {r,s,obstacles}=p;
       if(!obstacles) { r.piers.push(s);continue; }
-      candidate:for(const shift of [0,1,-1,2,-2]) {
-        const d=s+p.step*shift,{x,z}=shift?section(r,d):p;
+      function clear(x,z,foot=p.foot) {
         for(let j=0;j<obstacles.length;j+=5) {
-          if(near(x,z,obstacles[j],obstacles[j+1],obstacles[j+2],obstacles[j+3],obstacles[j+4]))continue candidate;
+          const radius=obstacles[j+4]-p.foot+foot;
+          if(near(x,z,obstacles[j],obstacles[j+1],obstacles[j+2],obstacles[j+3],radius))return false;
         }
-        r.piers.push(d);
+        return true;
+      }
+      let placed=false;
+      for(const shift of [0,1,-1,2,-2]) {
+        const d=s+p.step*shift,{x,z}=shift?section(r,d):p;
+        if(!clear(x,z))continue;
+        r.piers.push(d);placed=true;
         break;
       }
+      // A road can run under the entire elevated route. Use a portal
+      // only if there is room for both legs outside the carriageway.
+      if(placed||r.level<2||r.width>30)continue;
+      const {u,v}=section(r,s),w=r.width/2+2.1;
+      if(!clear(p.x-v*w,p.z+u*w,1.5)||!clear(p.x+v*w,p.z-u*w,1.5))continue;
+      (r.portals??=new Map()).set(s,w);
+      r.piers.push(s);
     }
   }
   return {segment,resolve};

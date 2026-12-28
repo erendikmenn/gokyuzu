@@ -1,7 +1,7 @@
 // Adjacent OpenMapTiles buffers can be rounded differently, even on the
 // same bridge. Keep both raw surveys so evicting, replacing or rotating a
 // tile never repeatedly averages a previously welded position.
-import { SPAN, STATION } from './bridge-format.js';
+import { layerLift, RAMP, SPAN, STATION } from './bridge-format.js';
 
 export function endpoints(e,metres) {
   const {seams,stations:s,spans,position:p}=e.plan;
@@ -15,7 +15,8 @@ export function endpoints(e,metres) {
     let length=0;
     for(let a=first;a<last;a+=STATION)length+=Math.hypot(s[a+STATION]-s[a],s[a+STATION+1]-s[a+1]);
     // Share the shallower of two ramps when a shore is close to the cut.
-    const grade=length*.16,cap=Math.min(s[j+3],s[other+3]+grade);
+    const extra=layerLift(Math.floor(seams[k]/3),length);
+    const grade=length*RAMP+extra,cap=Math.min(s[j+3],s[other+3]+grade);
     ends??=new Array(seams.length);
     ends[k]={owner:e,tag:seams[k],i,j,start,grade,cap,sign:k%2?-1:1,dx,dz,width:Math.hypot(dx,dz),
       tx:e.x+.5+s[j]/metres,ty:e.y+.5+s[j+1]/metres,metres,

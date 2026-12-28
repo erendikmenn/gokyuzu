@@ -6,6 +6,8 @@
 // seams: one tag per end (3 * layer + mode) or 0 at an interior endpoint.
 export const SPAN=12, STATION=5;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
+export const CLEARANCE=6.2, RAMP=.16;
+export const layerLift=(level,length)=>Math.min(CLEARANCE*(level-1),length*.12);
 
 const high={vertices:14336,triangles:28000,near:1550,mid:3350,range:6750};
 const medium={vertices:9216,triangles:16500,near:1100,mid:2600,range:5550};
