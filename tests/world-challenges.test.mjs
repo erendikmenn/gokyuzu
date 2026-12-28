@@ -138,14 +138,11 @@ console.log('PASS  local best per site, next available mission, malformed and un
 }
 
 // Optional local DOM check. Serve only this component and its dependencies from memory.
-// HOME="$PWD/.cache" TMPDIR="$PWD/.cache" node tests/world-challenges.test.mjs --chrome
+// node tests/world-challenges.test.mjs --chrome
 if (process.argv.includes('--chrome')) {
-  const { chromium } = await import('playwright');
+  const { withWorldDOM } = await import('./world-dom-page.mjs');
   const { readFile } = await import('node:fs/promises');
-  const browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--mute-audio', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
-  try {
-    const page = await browser.newPage({ serviceWorkers: 'block' });
+  await withWorldDOM(async page=>{
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const files = ['/src/maps/world/challenges.js', '/src/maps/world/geo.js', '/src/ui/styles.js', '/src/ui/util.js',
@@ -178,10 +175,11 @@ if (process.argv.includes('--chrome')) {
       reportPhoto('istanbul', { active: false });
     });
     const panel = page.locator('#challenge');
+    const initial = await page.evaluate(() => ({...localStorage}));
     assert.ok(await panel.isHidden());
     await page.keyboard.press('f');
     await page.evaluate(() => reportPhoto('istanbul'));
-    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    assert.deepEqual(await page.evaluate(() => ({...localStorage})), initial);
     await page.keyboard.press('f');
     assert.match(await panel.innerText(), /Son kare · 3 yıldız/);
     assert.match(await panel.innerText(), /Yeni rekor!/);
@@ -238,5 +236,5 @@ if (process.argv.includes('--chrome')) {
     }
     assert.deepEqual(errors, []);
     console.log('PASS  Chrome: terrain gating, paused shutter, retry, route change and narrow screens');
-  } finally { await browser.close(); }
+  });
 }
