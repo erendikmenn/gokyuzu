@@ -33,7 +33,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const { layout, bays } = roads;
   const actors={};
   const tow = towVehicle(bays.tug);
-  const gear = equipment(root, ground);
+  const gear = equipment(root, ground, spec?.id);
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);

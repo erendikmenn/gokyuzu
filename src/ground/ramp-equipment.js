@@ -70,7 +70,7 @@ export function markings(root, stop, bays, stairs, ground) {
   return { taxi: line.show, dispose() { road.dispose(); line.dispose(); } };
 }
 
-export function equipment(root, ground) {
+export function equipment(root, ground, aircraft) {
   const bags = baggage(root);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 62);
@@ -283,6 +283,35 @@ export function equipment(root, ground) {
     }
   }
 
+  // A350 AFT, 2.79 × 1.70 m. The loft narrows at the rear jamb, leaving
+  // .77 m between the belt end and the innermost raised liner strip.
+  // Keep everything behind the closed door. No extra batches or cylinders.
+  function aftBay(nose, hold) {
+    const [d,r,sill]=hold;
+    const at=(side,depth,y)=>local(nose,d+side,r-depth,sill+y);
+    const panel=(c,x,z,y,w,h,l)=>box(c,at(x,z,y),l,h,w,nose.h);
+    // Shadowed recess, two padded returns and a short flush roller bed.
+    panel(0x101720,0,.746,.82,2.59,1.56,.032);
+    panel(0x35404c,0,.407,.051,2.43,.069,.636);
+    panel(0x283440,0,.43,1.538,2.52,.075,.63);
+    for (const side of [-1,1]) {
+      panel(0x384559,side*1.246,.44,.819,.087,1.424,.627);
+      panel(0x515d67,side*1.189,.221,.8,.046,1.39,.048);
+      panel(0x242e39,side*.74,.69,.822,.089,1.379,.098);
+      panel(0x77848c,side*.624,.371,.119,.053,.113,.681);
+      panel(yellow,side*.624,.339,.178,.047,.012,.607);
+      panel(0xdbdbbc,side*.813,.299,1.49,.493,.026,.099);
+      // Two stowed restraint straps hang clear of the centre channel.
+      beam(0x50657a,at(side*1.08,.592,.146),at(side*.78,.669,1.43),.046,.031);
+      panel(steel,side*.923,.638,.799,.087,.074,.06);
+    }
+    for(let i=0;i<5;i++) {
+      const z=.145+i*.117;
+      panel(steel,0,z,.094,1.157,.024,.073);
+      panel(bright,0,z,.106,1.158,.004,.023);
+    }
+  }
+
   // When returning to a partially unloaded aircraft the apron already has
   // cases. Only animate the remainder. The manifest still owns all weights.
   let onArrival=0;
@@ -309,6 +338,8 @@ export function equipment(root, ground) {
       const y = .731 + (i%8<4 ? 0 : bags.stackHeight(i-4));
       bags.place(i,local(cart,slot,.304,y),Math.PI/2-cart.h*rad);
     }
+    const aft = aircraft==='a350';
+    if (aft && k>.4) aftBay(nose,hold);
     const unfold = ease((k - .78) / .22);
     if (!unfold) return;
     // The level feed passes through the open side of the first cart.
@@ -374,16 +405,26 @@ export function equipment(root, ground) {
       const level=feed.distanceTo(a);
       // Follow the two contact patches under each case as it rocks over
       // the hinge. Both endpoints include the height of the metal treads.
+      const end=level+span;
       const point=d=>{
+        if (aft && d>end) return local({...b,h:nose.h},0,end-d,.107);
         const p=d<level ? lerp(feed,a,d/level) : lerp(a,b,(d-level)/span);
         p.y+=.086+.021*ease((d-level+.09)/.18);
         return p;
       };
       for (let i=stowed-initial; i<Math.min(transfers,cursor); i++) {
-        const d=(level+span)*(1-(cursor-i)/travel);
+        const d=(end+(aft ? .33 : 0))*(1-(cursor-i)/travel);
         const lo=point(d-.29), hi=point(d+.29);
-        const pitch=Math.atan2(hi.y-lo.y,Math.hypot(hi.x-lo.x,hi.z-lo.z));
-        bags.place(initial+i,lerp(lo,hi,.5),Math.PI/2-first.h*rad,pitch);
+        const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
+        const pitch=Math.atan2(hi.y-lo.y,run);
+        const centre=lerp(lo,hi,.5);
+        // At the convex upper hinge the case balances on the last roller.
+        // The chord between its ends otherwise cuts through the belt.
+        if (aft && Math.abs(d-end)<.29 && run>0) {
+          const u=Math.hypot(lo.x-b.x,lo.z-b.z)/run;
+          centre.y+=Math.max(0,b.y+.107-lo.y-u*(hi.y-lo.y));
+        }
+        bags.place(initial+i,centre,Math.PI/2-first.h*rad,pitch);
       }
     }
   }

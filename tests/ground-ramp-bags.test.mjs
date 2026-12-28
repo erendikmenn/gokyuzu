@@ -70,6 +70,36 @@ for(const id of ['a350','a320neo','b737']) {
   assert.equal(draw('loading',.5,0,1),1);
   assert.equal(draw('loading',1,1,1),0);
 }
+// Cross the convex crest in both directions. The case starts on the
+// inboard rollers, stays outside the rear liner, and clears the final shaft.
+{
+  const bay=new T.Scene(), feeder=equipment(bay,undefined,'a350');
+  const nose={x:0,y:0,z:0,h:0}, roads=serviceRoads(nose,'a350');
+  const train=roads.approach(nose).train(1).map(p=>({...p,y:0}));
+  const hold=roads.layout.hold, fittings=bay.getObjectByName('baggage-fittings');
+  const point=new T.Vector3(), vertices=fittings.geometry.attributes.position;
+  const centre=new T.Vector3(), direction=new T.Vector3();
+  for(const phase of ['unloading','loading']) for(let k=1;k<=120;k++) {
+    const progress=phase==='unloading'?k/1000:1-k/1000;
+    feeder.begin();
+    feeder.train(train,nose,hold,1,{phase,progress,bags:1-k/1000,count:1});
+    feeder.finish();
+    assert.equal(fittings.count,1);
+    fittings.getMatrixAt(0,matrix);
+    centre.setFromMatrixPosition(matrix);
+    direction.setFromMatrixColumn(matrix,2);
+    if(k===1) {
+      assert.ok(centre.x<hold[1]-.3 && Math.abs(centre.y-hold[2]-.107)<.002);
+      for(let i=0;i<vertices.count;i++)
+        assert.ok(point.fromBufferAttribute(vertices,i).applyMatrix4(matrix).x>hold[1]-.73);
+    }
+    const u=(hold[1]-centre.x)/direction.x;
+    if(Math.abs(u)<.28)
+      assert.ok(Math.abs(centre.y+u*direction.y-hold[2]-.107)<.002,'case rests on the crest');
+  }
+  feeder.dispose();
+  assert.equal(bay.children.length,0);
+}
 assert.ok(peak<18000);
 gear.dispose();
 assert.equal(scene.children.length,0);
