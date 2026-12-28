@@ -15,6 +15,8 @@ import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from '.
 import { turnaround } from './turnaround.js';
 import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
+import { KT } from '../ui/util.js';
+import { keySet } from '../ui/tutorial-keys.js';
 
 const adapters = new WeakMap();
 function airportAt(world, icao) {
@@ -68,7 +70,7 @@ export function planNext(state, end) {
 export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService, atGate=false }) {
   const { view: f, world } = state;
   const manifest = {};
-  const panel = createGroundPanel(hud, act, world);
+  const panel = createGroundPanel(hud, act, world, callBlocked);
   const atc=createGroundATC(state,undefined,flightCaption(hud));
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
@@ -124,6 +126,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap?.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
+  // The landing card owns the first choice, even if the aircraft has already stopped.
+  function callBlocked() {
+    if (f.groundSpeed * KT > 10) return 'Yer hizmetleri 10 kt ve altında açılır.';
+    if (state.landing?.awaitingResult || state.landing?.ending) return 'Yer hizmetleri için iniş sonucunu bekle.';
+    if (f.engines.some(e => e.fire || e.failed)) return 'Motor arızası nedeniyle yer hizmetleri kullanılamıyor.';
+    return '';
+  }
+
   function finish(show = true, completed = false) {
     atc.reset();
     if (trip) {
@@ -143,14 +153,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
 
   function request(icao, aircraft, start, load) {
-    if (busy() || trip) return false;
+    if (busy() || trip || callBlocked()) return false;
     const id = typeof aircraft === 'string' ? aircraft : aircraft?.id;
     // Both the free-flight id and the landing card's short aircraft name.
     if (typeof id !== 'string' || typeof icao !== 'string') return false;
     const names = [f.spec.id, f.spec.name, f.spec.name.replace(/^(Airbus|Boeing) /, '')];
     if (!names.some((name) => name.toLowerCase() === id.toLowerCase())) return false;
     const apt = nearby(world, f);
-    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground || f.engines.some((e) => e.fire || e.failed)) return false;
+    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground) return false;
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
@@ -268,7 +278,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
   function call(start) {
     if (busy()) return;
-    if (state.landing?.awaitingResult) return tell('Yer hizmetleri için iniş sonucunu bekle.');
+    const reason = callBlocked();
+    if (reason) return tell(reason);
     const apt = nearby(world, f);
     if (!request(apt?.meta.icao, f.spec.id, start)) tell('Uygun ve boş park yeri bulunamadı.');
   }
@@ -292,9 +303,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(field.gate && trip.phase==='towing') field.gate.departing=true;
     atc.update(trip,0);
     if (trip.phase === 'done') {
-      finish(true, action==='manual' || action==='depart' || (phase==='route' && action==='next'));
+      finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
       if(action==='manual') tell('Taksi kontrolü sende. Q / E ile dön, B ile frenle.');
-      if(action==='depart') tell('Kalkış iznin var. Kontrol sende. Gaz verince park freni çözülür.');
+      if(action==='depart') {
+        const keys = keySet(input.gamepadConnected ? 'pad' : input.touchMode ? 'touch' : 'kb');
+        tell('Kalkış iznin var. Kontrol sende. ' + keys.label('thrUp') + ' ile gaz verince park freni çözülür.');
+      }
     }
     else {
       if(action==='manual')tell('Kapı ayrıldı. Q / E ile dön, B ile frenle.');

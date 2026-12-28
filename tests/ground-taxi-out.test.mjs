@@ -231,6 +231,8 @@ function run(make,region,id,spec,mode='full') {
     assert.ok(peak<6 && lateral<5,peak+' / '+lateral);
     permit('ready','depart');
     assert.ok(!owner && !ops.active && f.parkingBrake && !input.throttle);
+    assert.match(message,/Kalkış iznin var.*Kontrol sende.*(X|Shift)/);
+    assert.ok(!button('call'),'no ground service prompt after takeoff clearance');
     assert.ok(events.includes('taxiStop') && events.includes('holdShort') && events.includes('ready'));
     console.log('PASS',spec.id,id,gate.id,r.ident,'hold s',holdTime.toFixed(1),'max kt',(peak*1.94384).toFixed(2),
       'max nose error m',lateral.toFixed(2),'heading error deg',hdg.toFixed(2));

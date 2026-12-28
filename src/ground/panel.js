@@ -192,7 +192,7 @@ function chart(apt, stop, canvas, world) {
   };
 }
 
-export function createGroundPanel(hud, act, world) {
+export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   const bearing=p=>deg(p.h+(world?.runways?.headingOffset?.(p.x,p.z)||0));
   injectCSS('ground-ops', CSS);
   const root = el('div', 'gk-apron');
@@ -222,8 +222,13 @@ export function createGroundPanel(hud, act, world) {
   function reset(visible) {
     draw = field = null;
     root.hidden = !visible;
-    call.hidden = false; card.hidden = true;
+    call.hidden = !visible || !!callBlocked(); card.hidden = true;
   }
+  hud.onGroundDisplay?.(() => {
+    if (root.hidden || !card.hidden) return;
+    const blocked = !!callBlocked();
+    if (call.hidden !== blocked) call.hidden = blocked;
+  });
   function begin(apt, stop, cab, destination) {
     root.hidden = card.hidden = false; call.hidden = true;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;

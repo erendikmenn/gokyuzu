@@ -374,6 +374,7 @@ export function createHUD(container) {
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
   const mapCv = el('canvas', null, mapPanel);
   let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
+  let groundDisplay;
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
   const minimap = createMinimap();
@@ -1665,6 +1666,7 @@ export function createHUD(container) {
   }
 
   const hud = {
+    onGroundDisplay(fn) { groundDisplay = fn; },
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
         setTimeout(() => {
@@ -1697,6 +1699,7 @@ export function createHUD(container) {
       lastT = now;
       pulse += dt;
       if (groundOps !== !!infoArg.ground) { groundOps = !!infoArg.ground; redrawAll = true; }
+      if (f.onGround) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
