@@ -3,6 +3,10 @@ import { createLegMetrics } from '../src/core/leg-metrics.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
 import { createCruiseClock } from '../src/flight/long-haul-clock.js';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createInThreadHost } from '../src/sim/host.js';
+import { KT } from '../src/missions/util.js';
+import boeing from '../src/aircraft/b737/spec.js';
 
 function flight(utm, x = 0) {
   const events = [], handlers = {};
@@ -104,3 +108,41 @@ console.log('PASS World east/west date line, repeated free-grid recenter and rou
     [[1, 'restart', 'RJTT', 1, 13, 3.1], [2, 'quit', 'KSFO', 1, 1, .1]]);
 }
 console.log('PASS World waiting, gaps, page cache, partial 16× cutoff, final seek and restart');
+
+{
+  // Same B737 emergency as flight-endings.test.mjs, this time with a World
+  // destination and the actual ditch + water touchdown on the same leg.
+  const world = { getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false,
+    hitTest: () => null, runways: { airports: ['RJTT', 'KSFO'].map(icao => ({ icao, runways: [] })) } };
+  const simHost = createInThreadHost({ world });
+  const view = simHost.attach(createFixedWingModel(boeing, { failureSeed: 7 }));
+  const events = [], water = [];
+  const state = { view, world, simHost, navRoute: {}, def: { id: boeing.id }, spawn: { airport: 'RJTT' },
+    choice: { destination: 'KSFO' } };
+  const metrics = createLegMetrics({ state, map: { id: 'world' }, send: (_, row) => events.push(row) });
+  view.on('ditch', () => water.push('ditch'));
+  view.on('touchdown', info => { if (info.water) water.push('touchdown'); });
+  for (const gearDown of [false, true]) {
+    metrics.restart();
+    view.reset({ x: 60000, z: 3000, heading: .4, altitude: gearDown ? 30 : 1500, speed: 250 * KT },
+      world, { approach: false, gearDown, flapIndex: 0 });
+    view.setAssist(!gearDown);
+    metrics.start();
+    const lever = { pitch: gearDown ? -1 : 0, roll: 0, yaw: 0, brake: 0, throttle: view.throttle };
+    for (let i = 0; i < 24000 && !view.ditched && !view.crashed; i++) {
+      if (i === 240) assert.ok(view.failures.inject('engineAll', { restartable: false }));
+      simHost.step(1 / 60, lever);
+      simHost.frame();
+      metrics.frame(1 / 60, 1 / 60, false);
+    }
+    assert.ok(gearDown ? view.crashed && !view.ditched : view.ditched && !view.crashed);
+    metrics.frame(1, 1, false);
+    metrics.service('parked');
+    metrics.pagehide(false);
+  }
+  assert.deepEqual(water, ['ditch', 'touchdown']);
+  assert.deepEqual(events.filter(e => e.st === 'end').map(e => [e.leg, e.outcome, e.src, e.dst]),
+    [[1, 'ditched', 'RJTT', 'KSFO'], [2, 'crash', 'RJTT', 'KSFO']]);
+  assert.ok(!events.some(e => e.st === 'arrival' || e.st === 'service' || e.arrRwy || 'sinkCms' in e));
+}
+console.log('PASS World B737 forced ditch, exit, restart and water crash without a landing award');
