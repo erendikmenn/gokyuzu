@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as T from 'three';
 import {earthCoverage} from '../src/maps/world/earth-texture.js';
 
+let session=0;
 function harness(t,initial=200) {
   let now=0,closed=0,uploaded=0,mips=0,writes=0,disposed=0;
   const abort=new AbortController(),requests=[],stats={},state={code:initial,online:true};
@@ -11,12 +12,13 @@ function harness(t,initial=200) {
     Object.defineProperty(globalThis,name,{value,configurable:true});
     t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name]);
   }
+  replace('irtifaEarth','memory:overview-'+(++session));
   replace('navigator',{userAgent:'test',get onLine(){return state.online;}});
   replace('performance',{now:()=>now});
   replace('setTimeout',(callback,ms)=>{now+=ms;queueMicrotask(callback);});
   replace('fetch',async (url,init)=>{
     if(String(url).endsWith('build.json'))return Response.json({});
-    assert.equal(init.signal,abort.signal);
+    assert.equal(init.signal.aborted,false);
     requests.push(state.code);
     return state.code===200?new Response(new Uint8Array(14)):new Response(null,{status:state.code});
   });

@@ -1,5 +1,6 @@
 import { landmarkSites } from './game-landmark-sites.js';
 import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
+import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
 import { chartWater } from '../../ui/chart-water.js';
@@ -244,15 +245,7 @@ export function routeChart({utm,region:{local:r},arrival}){
   return ()=>ready ||= background().catch(()=>{ready=null;return null;});
   async function background(){
     if(!globalThis.irtifaEarth || !arrival)return null;
-    const source=new Image();
-    source.src=globalThis.irtifaEarth;
-    await source.decode();
-    const input=document.createElement('canvas');
-    const w=input.width=Math.min(source.width,4096), h=input.height=Math.round(w*source.height/source.width);
-    const src=input.getContext('2d');
-    src.drawImage(source,0,0,w,h);
-    const pixels=src.getImageData(0,0,w,h).data;
-    input.width=0;
+    const planet=await chartEarth(globalThis.irtifaEarth);
     const pad=.84*Math.max(r.maxX-r.minX,r.maxZ-r.minZ);
     const minX=r.minX-pad,maxX=r.maxX+pad,minZ=r.minZ-pad,maxZ=r.maxZ+pad;
     const img=document.createElement('canvas');
@@ -262,7 +255,7 @@ export function routeChart({utm,region:{local:r},arrival}){
     const ctx=img.getContext('2d'), out=ctx.createImageData(width,height);
     const meta={minX,maxX,minZ,maxZ,width,height};
     const blocks=routeBlocks(utm,meta);
-    await paintRoute(blocks,{data:pixels,width:w,height:h},{data:out.data,width,height});
+    await paintRoute(blocks,planet,{data:out.data,width,height});
     ctx.putImageData(out,0,0);
     const result={img,meta};
     if(Math.max(maxX-minX,maxZ-minZ)<3400000)routeDetail(result,blocks);

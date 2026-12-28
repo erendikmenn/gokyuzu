@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { assetBitmap, retryIn } from '../../core/assets.js';
+import { retryIn } from '../../core/assets.js';
+import { earthBitmap } from './earth-source.js';
 import { uploadPicture } from '../../core/gpu-bc.js';
 import { palette, rows } from './earth-preview-data.js';
 
@@ -40,10 +41,7 @@ export function earthCoverage(renderer,stats,signal) {
   stats.overview='preview';
   async function prepare() {
     try {
-      const {image,flipY}=await assetBitmap(url,{
-        maxSize:renderer.capabilities?.maxTextureSize||4096,
-        init:{signal,credentials:'omit'},
-      });
+      const {image,flipY}=await earthBitmap(url,signal,renderer.capabilities?.maxTextureSize||4096);
       if(signal.aborted){image.close?.();return;}
       const started=performance.now();
       const next=await uploadPicture(renderer,image,{colorSpace:T.SRGBColorSpace,flipY},
