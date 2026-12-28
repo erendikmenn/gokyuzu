@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // only needs one cell, including at a tile cut.
 const cell = v => Math.floor(v/64);
 const key = (i,j) => i*65536+j;
-export function taxiSpace(lanes,pads,field) {
+export function taxiSpace(lanes,pads,field,walls=[]) {
   const grid = new Map(), rows=new Map();
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
@@ -29,7 +29,9 @@ export function taxiSpace(lanes,pads,field) {
       }
     }
   }
-  for (const rings of pads) {
+  // Query buildings first, including where a mapped apron goes under
+  // a roof. Light spill requires an uncovered apron, edge stripes neither.
+  for (const [index,rings] of walls.map(w=>w.rings).concat(pads).entries()) {
     const {min,max}=new THREE.Box2().setFromPoints(rings[0]);
     // Each ray only crosses edges in its own 64 m north/south band.
     // Include every courtyard in the same even/odd parity test.
@@ -43,7 +45,7 @@ export function taxiSpace(lanes,pads,field) {
           if (!band) {
             let bucket=rows.get(row);
             if (!bucket) rows.set(row,bucket=[]);
-            band=bands[row-first]={min,max,edges:[]};
+            band=bands[row-first]={min,max,edges:[],surface:index<walls.length?2:1};
             bucket.push(band);
           }
           band.edges.push(a,b);
@@ -54,8 +56,7 @@ export function taxiSpace(lanes,pads,field) {
   }
   // Test against *all* centre lines. A normal edge is 11.5 m from its
   // own line, so 11 m detects an overlapping branch or a tight reversal.
-  function clear(x,z,radius,margin=0) {
-    if (field.clearance.service.contains(x,z,margin)) return false;
+  function offLane(x,z,radius) {
     const row=cell(z),bucket = grid.get(key(cell(x),row));
     if (bucket) for (let i=0;i<bucket.length;i++) {
       const p=bucket[i];
@@ -63,7 +64,10 @@ export function taxiSpace(lanes,pads,field) {
       const t=Math.min(1,Math.max(0,(dx*p.u+dz*p.v)*p.inv));
       if ((dx-t*p.u)**2+(dz-t*p.v)**2 < radius*radius) return false;
     }
-    const bands=rows.get(row);
+    return true;
+  }
+  function surface(x,z) {
+    const bands=rows.get(cell(z));
     if (bands) for (let i=0;i<bands.length;i++) {
       const {min,max,edges}=bands[i];
       if (x<min.x || x>max.x || z<min.y || z>max.y) continue;
@@ -72,11 +76,14 @@ export function taxiSpace(lanes,pads,field) {
         const a=edges[j],b=edges[j+1];
         if ((a.y>z)!==(b.y>z) && x<a.x+(z-a.y)*(b.x-a.x)/(b.y-a.y)) inside=!inside;
       }
-      if (inside) return false;
+      if (inside) return bands[i].surface;
     }
-    return true;
+    return 0;
   }
-  return {clear};
+  function clear(x,z,radius,margin=0) {
+    return !field.clearance.service.contains(x,z,margin) && offLane(x,z,radius) && !surface(x,z);
+  }
+  return {clear,offLane,apron:(x,z)=>surface(x,z)===1};
 }
 
 // One narrow, opaque paint pass for the entire survey. Paving and ink use

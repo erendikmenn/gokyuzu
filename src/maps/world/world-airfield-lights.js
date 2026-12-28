@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildLights, updateLights } from '../../world-sf/airports_lights.js';
 import { buildStructures } from '../../world-sf/airports_ground.js';
+import { buildFloodPools } from '../../world-sf/airports_extras.js';
 import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 
@@ -9,6 +10,39 @@ import { isPavedSurface } from '../world-airports/runways.js';
 const EDGE = 0, AMBER = 1, WHITE = 2, RED = 3, TOUCH = 4, THRESHOLD = 5;
 const END = 6, APPROACH = 7, PAPI = 10, DIRECTIONAL = 21;
 const BLUE = 11, GREEN = 12;
+
+// Borrow the SF falloff for light escaping from a terminal onto the ramp.
+// z14 does not provide surveyed mast locations. Do not install any mast or
+// point source. Only an open, measured apron can receive this illumination.
+export function apronSpill(fronts,space,field,resident,night) {
+  if (!(night>.04) || !fronts?.length) return;
+  const {compact,gate,x,z}=field;
+  const limit=resident ? (compact?12:36) : (compact?3:7);
+  const floods=[];
+  function add(u,v) {
+    if (!space.apron(u,v) || !space.offLane(u,v,14) || field.inStrip(x+u,z+v,50)) return false;
+    if (floods.some(([a,b])=>(u-a)**2+(v-b)**2<70**2)) return false;
+    if (!space.apron(u+5,v) || !space.apron(u-5,v) || !space.apron(u,v-5) || !space.apron(u,v+5)) return false;
+    floods.push([u,v]);
+    return true;
+  }
+  if (resident && gate.mapped) add(gate.stop.x-x,gate.stop.z-z);
+  for (const hit of fronts) {
+    if (floods.length>=limit) break;
+    const {u,v}=hit.edge;
+    for (const d of [31,43,20]) if (add(hit.x+d*v,hit.z-d*u)) break;
+  }
+  if (!floods.length) return;
+  if (!globalThis.CanvasRenderingContext2D?.prototype?.createRadialGradient &&
+      !globalThis.document?.createElement('canvas')?.getContext?.('2d')?.createRadialGradient) return;
+  const mesh=buildFloodPools({origin:[0,0],floods},{terrain:{getHeight:()=>-.07}});
+  // The SF module caches its texture globally. Keep that handle outside
+  // the World's disposal traversal, sharing just the underlying image.
+  mesh.material.map=field.poolMap ??= mesh.material.map.clone();
+  mesh.name='apron-light-spill';
+  mesh.userData.setNight(night*.62);
+  return mesh;
+}
 
 function photometry(lights,field,night,range) {
   const meshes = [lights], state = {day:1-night};

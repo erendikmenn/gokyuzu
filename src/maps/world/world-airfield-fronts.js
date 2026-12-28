@@ -41,7 +41,7 @@ function faces(walls) {
 
 export function terminalFronts(walls,gates,field,resident) {
   if (!gates.length || !walls.length) return {};
-  const nearest=faces(walls), segments=new Set(), boards=[], counts=new Map();
+  const nearest=faces(walls), segments=new Set(), boards=[], fronts=[], counts=new Map();
   const x=field.gate.x-field.x,z=field.gate.z-field.z;
   for (const {ref} of gates) counts.set(ref,(counts.get(ref)||0)+1);
   gates.sort((a,b)=>(a.x-x)**2+(a.z-z)**2-(b.x-x)**2-(b.z-z)**2);
@@ -49,6 +49,7 @@ export function terminalFronts(walls,gates,field,resident) {
     const hit=nearest(gate.x,gate.z);
     if (!hit) continue;
     segments.add(hit.edge);
+    if (hit.edge.h>=8) fronts.push(hit);
     // A single streamed tile cannot disambiguate repeated numbers in
     // different terminals. Only sign a unique ref on a complete chart.
     const {ref}=gate;
@@ -86,7 +87,7 @@ export function terminalFronts(walls,gates,field,resident) {
       member(d*(j+.5)/pier,(base+top)/2,.06,.18,top-base,.33,0xb8c2c7);
     }
   }
-  if (!pieces.length) return {boards};
+  if (!pieces.length) return {boards,fronts};
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),
     new THREE.MeshStandardMaterial({roughness:.62,metalness:.18}),pieces.length);
   const matrix=new THREE.Matrix4(), tint=new THREE.Color();
@@ -96,5 +97,5 @@ export function terminalFronts(walls,gates,field,resident) {
   });
   mesh.name='terminal-frame';
   mesh.receiveShadow=true;
-  return {trim:mesh,boards};
+  return {trim:mesh,boards,fronts};
 }

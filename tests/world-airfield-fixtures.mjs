@@ -2,6 +2,7 @@
 globalThis.document = {createElement:()=>({getContext:()=>({
   translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
   beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {}, fillText() {},
+  createRadialGradient:()=>({addColorStop(){}}),
   measureText:text=>({width:text.length*43}),
 })})};
 

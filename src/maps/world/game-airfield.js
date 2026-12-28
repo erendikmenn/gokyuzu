@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
-import { runwayLights, taxiLights } from './world-airfield-lights.js';
+import { apronSpill, runwayLights, taxiLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
@@ -420,17 +420,22 @@ function mappedSurfaces(plan, utm, field, night) {
     const [e,n]=projectTile(utm,tx+u/4096,ty+v/4096);
     return {x:e-x,z:-n-z,ref};
   });
-  const {trim,boards}=terminalFronts(walls,gates,field,resident);
-  let signs, centerline = lamps.length ? fixtureMesh(lamps, types) : null;
-  if (apron.count()) root.add(apron.mesh('aprons', 4, night));
+  const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
+  let signs,pools,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  const ramp=apron.count() && apron.mesh('aprons',4,night);
+  if (ramp) root.add(ramp);
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
-      const space = taxiSpace(lanes,pads.concat(walls.map(w=>w.rings)),field);
+      const space = taxiSpace(lanes,pads,field,walls);
       pavement.add(taxiMarkings(lanes,space,night));
       centerline = taxiLights(lanes,space,field,resident,night);
+      if (ramp && pads.length) {
+        pools=apronSpill(fronts,space,field,resident,night);
+        if (pools) ramp.add(pools);
+      }
       // At most one atlas in the streaming grid. Its owning slot follows
       // the assigned gate, not whichever tile reached the client first.
       const g = field.gate;
@@ -450,7 +455,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, signs, trim, reach, taxiPaths, anchors, blockedContact,
+    root, centerline, signs, trim, pools, reach, taxiPaths, anchors, blockedContact,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -540,14 +545,14 @@ function stationFallback(strip, field, night) {
   return { root, taxiPaths };
 }
 
-function removeTile(detail,shared) {
+function removeTile(detail,field) {
   detail.root.removeFromParent();
   const textures = new Set();
   detail.root.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     o.geometry?.dispose();
-    if (o.material===shared) return;
-    if (o.material?.map) textures.add(o.material.map);
+    if (o.material===field.facade) return;
+    if (o.material?.map && o.material.map!==field.poolMap) textures.add(o.material.map);
     if (o.material?.emissiveMap) textures.add(o.material.emissiveMap);
     o.material?.dispose();
   });
@@ -608,7 +613,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       if (n > 1) owners.set(key,n-1);
       else owners.delete(key);
     }
-    if (entry.detail) removeTile(entry.detail,field.facade);
+    if (entry.detail) removeTile(entry.detail,field);
     slots.delete(slot);
     paths = null;
     fallback.visible = surveyed === 0;
@@ -684,6 +689,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
         if (detail.centerline) detail.centerline.visible = d < 4500;
+        if (detail.pools) detail.pools.visible = d < 4500;
         if (detail.signs) detail.signs.visible = d < 3500;
         if (detail.trim) detail.trim.visible = d < 2800;
       }
@@ -693,6 +699,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       stopped = true;
       paths = null;
       for (const slot of slots.keys()) clear(slot);
+      field.poolMap?.dispose();
       // Usually the fallback still owns the field-wide material and is
       // released by game-terrain. A runway can preclude every fallback wall.
       if (field.facade && !fallback.getObjectByName('terminals')) {
@@ -811,6 +818,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       if (mapped) {
         mapped.root.visible = d < 30000;
         if (mapped.centerline) mapped.centerline.visible = d < 4500;
+        if (mapped.pools) mapped.pools.visible = d < 4500;
         if (mapped.signs) mapped.signs.visible = d < 3500;
         if (mapped.trim) mapped.trim.visible = d < 2800;
       }
