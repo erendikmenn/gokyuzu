@@ -27,7 +27,7 @@ export function chartTile(bmp) {
 export function createDetailTiles({ compact = false, changed = null } = {}) {
   const limit = compact ? 9 : MAX_TILES;
   const parallel = compact ? 1 : MAX_INFLIGHT;
-  let nodes = null, root = null, assets;
+  let nodes = null, root = null, assets, overviewKey;
   const cache = new Map();          // key → { state: 'load' | 'ready' | 'fail', canvas, used, L, x0, z0, size }
   let inflight = 0, frame = 0;
   const tries = new Map();          // key → its failures (core/assets.js retryIn)
@@ -37,7 +37,10 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     const t = world && world.terrain;
     assets = world?.assets || activeMap().assets;
     const next = typeof t?.nodes?.get === 'function' ? t.nodes : null;
-    if (nodes === next && (root || !nodes)) return;
+    const inset=world?.inset;
+    const overview=!compact && world?.axes ? inset ? KEY(inset.level,inset.i,inset.j) : 0 : null;
+    if (nodes === next && (root || !nodes) && overview===overviewKey) return;
+    overviewKey=overview;
     if (nodes !== next) {
       // Different maps reuse numeric tile keys. A late decode must not attach
       // to the next world or consume one of its request slots.
@@ -50,7 +53,8 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     // One 512 px overview of the whole native grid (~58 KB for the Bay).
     // Start it when the J chart opens, before a runway click changes scale
     // and queues edge detail. HUDs and the large country tree opt out.
-    if (!compact && world?.axes && root?.img && root.size===131072 && !root.fileL && !cache.has(0)) load(root);
+    const native=overviewKey==null ? null : nodes?.get(overviewKey);
+    if (native?.img && native.size===131072 && !cache.has(overviewKey)) load(native);
     if (root) changed?.();
   }
   const available = () => !!(nodes && root);
@@ -107,10 +111,10 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     if (!onlyLevel && mpp > 15 * (root.size / 131072)) { evict(); return false; }
     const R = root.size, RX = root.x0, RZ = root.z0;
     if (onlyLevel) {
-      const whole=cache.get(0);
+      const whole=cache.get(overviewKey);
       if (whole?.state==='ready') {
         whole.used=frame;
-        ctx.drawImage(whole.canvas, X(RX), Y(RZ), R*s, R*s);
+        ctx.drawImage(whole.canvas, X(whole.x0), Y(whole.z0), whole.size*s, whole.size*s);
       }
     }
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));

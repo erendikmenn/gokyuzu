@@ -108,3 +108,22 @@ assert.ok(drawn.includes('native'));
 await deliver(pending.splice(0),'native');
 tiles.setWorld(null);
 console.log('PASS native overview precedes late approach tiles without HUD requests');
+
+// An Istanbul inset has city-sized coordinates in the larger country's grid.
+const inset={level:4,i:2,j:2};
+const tr={...root,size:2097152,fileL:-1,img:true,x0:-325632,z0:-335872};
+const ist={...root,x0:-63488,z0:-73728,L:4,fileL:3,i:2,j:2,img:true,
+  inset:{L:0,i:0,j:0,base:'assets/ist/terrain/'}};
+const country={axes:bay.axes,assets:'assets/tr/',terrain:{nodes:new Map([[0,tr],[key(4,2,2),ist]])}};
+tiles.setWorld(country);
+await flush();
+assert.equal(pending.length,0);
+tiles.setWorld({...country,inset});
+await flush();
+assert.equal(pending.length,1);
+assert.match(pending[0].url,/ist\/terrain\/img\/0\/0_0\.webp/);
+await deliver(pending.splice(0),'istanbul');
+const boxes=[];
+tiles.draw({drawImage:(c,...box)=>boxes.push([c.id,...box])},0,0,8000,8000,project,project,.01,100,4,mask);
+assert.deepEqual(boxes[0],['istanbul',project(ist.x0),project(ist.z0),1310.72,1310.72]);
+console.log('PASS warm Istanbul sheet in country coordinates');

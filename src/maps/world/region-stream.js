@@ -156,7 +156,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       pack.cityBounds=city.region.local;
       // Inset nodes carry their original IST URL. The rest of the tree,
       // visible on extended approaches, belongs to the TR asset directory.
-      pack.cityChart={terrain,assets:def.assets,image:info.MAP.mapImage,axes,
+      pack.cityChart={terrain,inset:map.terrainInset,assets:def.assets,image:info.MAP.mapImage,axes,
         ...legendFor('ist',info.MAP,axes)};
     }
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
