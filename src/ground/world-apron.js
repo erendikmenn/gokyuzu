@@ -1,3 +1,7 @@
+import { ShapeUtils, Vector2 } from 'three';
+import { pavement as pavementProbe } from './guidance.js';
+import { chartExit } from './chart-exit.js';
+import { taxiStrips } from './runways.js';
 import { atStand } from './stands.js';
 import { sideApronLink } from './apron-join.js';
 import { serviceLayout } from './ramp-traffic.js';
@@ -10,16 +14,34 @@ function quad(name,a,b,width) {
   return {name,geometry:{attributes:{position:{array}},index:{array:[0,1,2,0,2,3]}}};
 }
 
-// Only the 240 m neighbourhood of the lead-in matters to the tug. Clip
+// The chart keeps the original outer rings and holes. Use the renderer's
+// triangulation in the chart projection, independent of tile residency.
+function surveyMesh(polygons, local) {
+  const vertices=[], index=[];
+  for (const poly of polygons) {
+    const rings=poly.map(ring=>ring.map(p=>{
+      const pt=local(p);
+      return new Vector2(pt.x,pt.z);
+    }));
+    const faces=ShapeUtils.triangulateShape(rings[0],rings.slice(1));
+    const offset=vertices.length/3;
+    for (const ring of rings) for (const p of ring) vertices.push(p.x,0,p.y);
+    for (const f of faces) index.push(offset+f[0],offset+f[1],offset+f[2]);
+  }
+  return {name:'apt-apron',geometry:{attributes:{position:{array:vertices}},index:{array:index}}};
+}
+
+// Only the immediate neighbourhood of the lead-in matters to the tug. Clip
 // long segments too: both ends can be outside while the centre crosses it.
-function nearbyPavement(paths,gate,local) {
+function nearbyPavement(paths,gate,local,radius=240) {
   const result=[];
   for (const path of paths) for (let i=1;i<path.length;i++) {
+    if (path.apronExit) continue;
     const a=path[i-1], b=path[i], dx=b.x-a.x, dz=b.z-a.z;
     const length=Math.hypot(dx,dz);
     if (!(length>0)) continue;
     const u=dx/length,v=dz/length,x=gate.x-a.x,z=gate.z-a.z;
-    const offset=x*u+z*v, half=Math.sqrt(240**2-(x*v-z*u)**2);
+    const offset=x*u+z*v, half=Math.sqrt(radius**2-(x*v-z*u)**2);
     const lo=Math.max(0,offset-half), hi=Math.min(length,offset+half);
     if (!(hi>lo)) continue;
     const at=d=>local({x:a.x+u*d,z:a.z+v*d});
@@ -72,11 +94,27 @@ export function worldApron(field,airport,group,spec) {
     return checked;
   }
   const empty=[];
-  let chart, pavement, openTaxi, connections;
+  let chart, pavement, openTaxi, connections, footprint;
   const taxiPaths=()=>{
     gate.prepareTaxi?.();
     const paths=gate.regionalTaxi?.() ?? gate.chartPaths?.();
-    if (!paths) return field.taxiPaths?.() ?? empty;
+    if (!paths) {
+      chart=footprint=null;
+      return field.taxiPaths?.() ?? empty;
+    }
+    if (field.needsTiles && gate.mapped && paths.aprons?.length) {
+      if (chart!==paths || !footprint || openTaxi!==gate.openTaxi) {
+        openTaxi=gate.openTaxi;
+        chart=paths;
+        footprint=[surveyMesh(paths.aprons,local),...nearbyPavement(paths,gate,local,520)];
+        const probe=pavementProbe({ground:{children:footprint},meta:{origin:[x,z]}},gate,520);
+        const link=chartExit(gate,paths,probe,taxiStrips(airport));
+        const survey=link?[...paths,link]:paths;
+        connections=openTaxi ? openTaxi(survey,spec.span) : survey;
+      }
+      return connections;
+    }
+    footprint=null;
     if (!field.regional || !gate.paved) return paths;
     if (chart!==paths || pavement!==gate.paved || openTaxi!==gate.openTaxi) {
       openTaxi=gate.openTaxi;
@@ -97,7 +135,7 @@ export function worldApron(field,airport,group,spec) {
     const visible=gate.chartPaths?.() ? field.taxiPaths?.() : null;
     if (current!==source || tiles!==visible) {
       tiles=visible;
-      snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local),
+      snapshot=footprint ? children.concat(footprint) : mapped ? children : children.concat(nearbyPavement(current,gate,local),
         (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
       source=current;
     }
