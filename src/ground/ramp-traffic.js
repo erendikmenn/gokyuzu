@@ -35,6 +35,32 @@ function drive(start, end, a, b, straight = 0) {
   return { at, length };
 }
 
+// Tangent between two turning circles. At the stand the tractor has to be
+// parallel to its bay, even if the exit was perpendicular to that bay.
+export function yardRoad(start,end,radius=6.5) {
+  let best;
+  const wrap=a=>((a%360)+360)%360;
+  for(const l of [-1,1])for(const r of [-1,1]){
+    const a=station(start,0,l*radius), b=station(end,0,r*radius);
+    const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz), offset=(r-l)*radius;
+    if(dist<=Math.abs(offset))continue;
+    const h=(Math.atan2(dx,-dz)-Math.asin(offset/dist))/rad;
+    const leg=Math.sqrt(dist*dist-offset*offset);
+    const first=wrap(l*(h-start.h))*rad*radius, last=wrap(r*(end.h-h))*rad*radius;
+    const length=first+leg+last;
+    if(best && best.length<=length)continue;
+    function at(s) {
+      if(s<=0)return start;
+      if(s>=length)return end;
+      if(s<first)return station({...a,h:start.h+l*s/(radius*rad)},0,-l*radius);
+      if(s>first+leg)return station({...b,h:end.h-r*(length-s)/(radius*rad)},0,-r*radius);
+      return station({...a,h},s-first,-l*radius);
+    }
+    best={length,at};
+  }
+  return best || drive(start,end,4,4);
+}
+
 export function serviceRoads(stop, id) {
   const wide = id === 'a350', layout = serviceLayout(id);
   const { door, hold } = layout;
@@ -78,7 +104,7 @@ export function towVehicle(bay) {
     const side = Math.sign(dx * Math.cos(axis.h * rad) + dz * Math.sin(axis.h * rad)) || 1;
     const clear = station(axis, 16, side * 12, 180 + side * 90);
     const escape = drive(clear, pose, 6.4, 5.9);
-    const home = drive(bay, clear, 7, 8);
+    const home = yardRoad(bay, clear);
     return {
       length: escape.length + home.length, clearance: escape.length,
       at: s => s > home.length ? escape.at(s - home.length) : home.at(s),
@@ -110,7 +136,7 @@ export function towVehicle(bay) {
       if (!k) linked = false;
     } else if (distance > 0) {
       approach = null;
-      distance = Math.max(0, distance - dt * 3.3);
+      distance = Math.max(0, distance - dt * Math.min(3.3, Math.sqrt(2.1*distance)));
       pose = path.at(distance);
     }
     return { pose, axis, bar: ease((k - .84) / .16), driving: linked || distance > 0 };

@@ -66,6 +66,8 @@ for (const h of [0, 45, 90, 179, 277, 359]) {
       for(let i=0;i<700;i++) {
         const {pose} = tow(null,.1);
         assert.ok(distance(pose,prev)<.34,'no teleport when the panel closes');
+        const delta=Math.abs(Math.atan2(Math.sin((pose.h-prev.h)*rad),Math.cos((pose.h-prev.h)*rad)));
+        assert(delta < .054, 'no pivot on return to bay');
         prev=pose;
       }
       same(prev,bays.tug);

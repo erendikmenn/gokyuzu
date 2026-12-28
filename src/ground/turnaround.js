@@ -157,13 +157,19 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         t.towSpeed+=Math.max(-.85*dt,Math.min(.62*dt,target-t.towSpeed));
         const step=Math.min(left,t.towSpeed*dt);
         let yaw=0, from=t.moved;
+        // Keep the exact integrated angle for the flight model. The visible
+        // bogie follows a continuous steering rack over a 3 m footprint.
+        const mid=t.moved+step*.5, lo=mid-1.5, hi=mid+1.5;
+        let steering=0, start=0;
         for (const part of parts) {
           const to=Math.min(part.end,t.moved+step);
           if (to>from) { yaw+=part.k*(to-from); from=to; }
-          if (from>=t.moved+step) break;
+          steering+=part.k*Math.max(0,Math.min(part.end,hi)-Math.max(start,lo));
+          start=part.end;
+          if (part.end>=hi) break;
         }
         const curvature=step>0 ? yaw/step : 0;
-        t.towAngle=-Math.atan(curvature*base);
+        t.towAngle=-Math.atan(steering/3*base);
         if (step>0 && f.command('ground',{op:'tow',value:step,curvature})===false) { cancel('Geri itme durdu.'); break; }
         t.moved+=step;
         t.progress=Math.min(1,t.moved/length);
