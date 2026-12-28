@@ -97,6 +97,7 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   until('load');step(.15);step(.15);
   assert.match(caption(),/Tanker ayrıldı/);
   press('next');until('loaded');
+  assert.ok(!g.button('skip'),'only one way to send the vehicles away');
   press('next');step();
   assert.equal(door(),0);
   assert.equal(f.visual.doors.AFT,0);

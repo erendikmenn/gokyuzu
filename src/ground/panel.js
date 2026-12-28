@@ -425,8 +425,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         liningUp:t.phase==='holdShort' || t.driver?.lineUp,
       });
     }
-    if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = t.planned?'Hızlı yükle':'Hizmeti atla';
-    if(t.planned && t.phase==='loaded')extra='';
+    if (['connect', 'unload', 'empty', 'refuel', 'load'].includes(t.phase))
+      extra = t.planned ? 'Hızlı yükle' : t.arrival ? 'Çekiciye geç' : 'Hizmeti atla';
     if (['docking','unload','unloading','empty','refuel','load','loading','loaded'].includes(t.phase))
       status = connections(t, f, kind);
     switch (t.phase) {
@@ -646,6 +646,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
       card.classList.toggle('push',t.phase==='push');
+      // Keep the visual and keyboard order together as the primary action changes.
+      card.insertBefore(end, parked ? primary : itinerary);
       primary.className = parked ? 'watch' : 'primary';
       end.className = parked ? 'primary' : 'watch';
     }

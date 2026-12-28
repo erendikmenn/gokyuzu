@@ -71,6 +71,8 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
   assert.ok(!button('end'));
   press('next');until('connect');
   assert.ok(button('end') && button('next'), 'finish at shutdown or call the crew');
+  assert.equal(button('next').nextElementSibling,button('end'));
+  assert.equal(button('skip').textContent,'Çekiciye geç');
   let exits=0;
   g.window.location.replace=path=>{assert.equal(path,g.window.location.pathname);exits++;};
   g.state.paused=true;
@@ -83,6 +85,7 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
     until('unload');press('next');until('empty');
     assert.match(g.document.body.textContent,/Park tamamlandı/);
     assert.ok(button('end').classList.contains('primary') && button('next'));
+    assert.equal(button('end').nextElementSibling,button('next'),'finish comes before refuelling');
   }
   press('end');
   assert.equal(exits,1);
