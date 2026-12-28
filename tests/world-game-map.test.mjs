@@ -7,6 +7,8 @@ import { landingEnds, runwayUnder } from '../src/flight/assist.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import a350 from '../src/aircraft/a350/spec.js';
 import { createWorldAirports, distanceM, runwaySuitability } from '../src/maps/world-airports/index.js';
+import { startOptions } from '../src/maps/world/plan-gate.js';
+import { isPavedSurface } from '../src/maps/world-airports/runways.js';
 import { regionalWidths } from '../src/maps/world/widths.js';
 
 const close = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a - b) < epsilon, a + ' != ' + b);
@@ -186,13 +188,17 @@ if (all || process.argv.includes('--snapshot')) {
   const baseURL = '.cache/world-airports';
   const db = createWorldAirports({ baseURL, loadJSON });
   const widths = regionalWidths((await loadJSON('data/tr/airfields.json')).airfields);
-  for (const id of ['LTFM', 'KJFK', 'RJTT', 'YSSY']) {
+  for (const id of ['LTFM', 'KJFK', 'RJTT', 'YSSY', 'LFPG']) {
     const data = worldAnchor(widths(await db.get(id)));
     const final = data.spawns.find(s => s.final);
     const end = findApproach(data.runways, final.x, final.z, final.heading);
     assert.ok(landingEnds(data.runways).includes(end), id + ' final should be available to assist');
     if (id === 'LTFM') assert.equal(data.runways.airports[0].runways[0].width, 60);
     checkAnchor(data);
+    if (id === 'LFPG') {
+      const list = startOptions(data.spawns, data.runways.airports[0], a350);
+      assert.ok(list.some(s => s.runwayEnd === '08L') && list.every(s => !/^(08H|26H)$/.test(s.runwayEnd)));
+    }
     checkFlight(data);
     console.log('PASS  snapshot', id, data.spawns.length, 'starts');
   }
@@ -231,7 +237,15 @@ function checkFlight({ runways, spawns }) {
   }
 }
 
-function checkAnchor({ field, utm, spawns, runways }) {
+function checkAnchor({ field, utm, spawns, runways, defaultSpawns }) {
+  const [airport] = runways.airports;
+  const offered = startOptions(spawns, airport, a350);
+  assert.ok(offered.some(s => s.id === defaultSpawns.a350), field.id + ' missing A350 start');
+  for (const s of offered) {
+    if (s.airborne && !s.final) continue;
+    assert.ok(airport.runways.some(r => r.length >= 2300 && r.width >= 45 && isPavedSurface(r.surface) &&
+      (s.gate || r.ends.some(e => e.ident === s.runwayEnd))), field.id + ' unsuitable A350 start ' + s.id);
+  }
   assert.equal(new Set(spawns.map(s => s.id)).size, spawns.length, field.id);
   assert.equal(!!spawns[0].airborne, !field.runways.length, field.id);
   for (const s of spawns) assert.ok(Number.isFinite(s.x + s.z + s.heading + (s.airborne ? s.altitude : 0)), field.id);

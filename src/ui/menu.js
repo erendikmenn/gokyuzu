@@ -551,7 +551,18 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const stored = storageGet(storeKey()) || {};
     let acIndex = Math.max(0, list.findIndex((a) => a.id === (stored.aircraftId || (storageGet(STORE_KEY) || {}).aircraftId)));
     let spawnManual, spawnId, destination, pickedStart = false;
+    // World keeps all runway ends available for other aircraft and saved
+    // flights. Re-filter the full source on aircraft changes, never an
+    // already filtered list. The map, radio buttons and keyboard share it.
+    function filterStarts(a) {
+      if (mapId !== 'world' || !mapInfo?.module?.startOptions) return false;
+      const next = mapInfo.module.startOptions(mapInfo.spawns, mapInfo.runways.airports[0], a);
+      if (next.length === spawns.length && next.every((s, i) => s === spawns[i])) return false;
+      spawns = next;
+      return true;
+    }
     function initSpawn(st) {
+      filterStarts(list[acIndex]);
       spawnManual = !!st.spawnManual && spawns.some((s) => s.id === st.spawnId);
       spawnId = spawnManual ? st.spawnId : defSpawn(list[acIndex]) || (spawns[0] && spawns[0].id);
       if (!spawns.some((s) => s.id === spawnId)) spawnId = spawns[0] ? spawns[0].id : null;
@@ -1236,7 +1247,18 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const changed = i !== acIndex;
       acIndex = i;
       const a = currentAircraft();
+      const rebuild = changed && filterStarts(a);
+      if (rebuild && !currentSpawn()) {
+        pickedStart = spawnManual = false;
+        spawnId = spawns[0]?.id;
+      }
       if (!spawnManual && a && defSpawn(a) && spawns.some((s) => s.id === defSpawn(a))) spawnId = defSpawn(a);
+      if (rebuild) {
+        const next = makeStartMap();
+        spawnMap.el.replaceWith(next.el);
+        spawnMap = next;
+        buildSpawnList();
+      }
       refresh();
       showSpawn(false);
       if (changed || !user) { renderHero(changed); renderControls(); }

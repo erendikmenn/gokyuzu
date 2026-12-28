@@ -5,6 +5,21 @@ import { isPavedSurface } from '../world-airports/runways.js';
 const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
   isPavedSurface(r.surface);
 
+// Keep all source starts for helicopters, replays and map rendering. Only
+// offer a jet surveyed, paved thresholds usable by its class. The air
+// start keeps a short field accessible for a local flight.
+export function startOptions(spawns,airport,aircraft) {
+  const {id,category}=aircraft||{};
+  if(!airport || (category!=='airliner' && category!=='fighter'))return spawns;
+  const ends=new Set();
+  for(const strip of airport.runways) {
+    if(category==='airliner' ? !suitable(strip,id) :
+        strip.length<1800 || !isPavedSurface(strip.surface))continue;
+    for(const e of strip.ends)ends.add(e.ident);
+  }
+  return spawns.filter(s=>s.runwayEnd ? ends.has(s.runwayEnd) : !s.gate || ends.size>0);
+}
+
 export function plannedDeparture(airport,id) {
   const r=airport?.runways.find(r=>suitable(r,id));
   if(!r)return null;

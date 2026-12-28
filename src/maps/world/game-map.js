@@ -3,7 +3,7 @@ import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
 import { regionalViews } from './region-starts.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
-import { planGate, plannedDeparture, followDeparture } from './plan-gate.js';
+import { planGate, plannedDeparture, followDeparture, startOptions } from './plan-gate.js';
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
 import { gridRotation } from './game-city.js';
@@ -39,8 +39,9 @@ function nativeRunway(r, utm, airportElevation) {
 
 function starts(field, data, utm, views) {
   const [{ icao, name, elevation, runways }] = data.airports;
-  if (!runways.length) return [{ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
-    x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true }];
+  const orbit={ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
+    x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true };
+  if (!runways.length) return [orbit];
 
   const out = [], seen = new Set();
   for (const r of runways) for (const e of r.ends) {
@@ -48,8 +49,9 @@ function starts(field, data, utm, views) {
     seen.add(e.ident);
     const heading = e.headingTrue * RAD, inset = Math.min(55, r.length / 2);
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
-      airport: icao, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
+      airport: icao, runwayEnd: e.ident, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
   }
+  if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
   const gate=worldGate(data.airports[0],utm);
   if (gate) out.push({id:'WORLD-GATE-'+field.id,name:name+' · '+gate.label+' (Parkta başla)',
     airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
@@ -78,7 +80,7 @@ function starts(field, data, utm, views) {
     const x = e.x - e.dx * 9000, z = e.z - e.dz * 9000;
     out.push({ id: 'WORLD-FINAL-' + field.id, name: 'Havada · ' + name + ' ' + e.ident + ' son yaklaşma',
       heading: e.course, x, z, altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan,
-      airborne: true, final: true, finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
+      airborne: true, final: true, runwayEnd: e.ident, finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
   }
   return out;
 }
@@ -134,10 +136,10 @@ export function worldAnchor(record,arrival=null,views=null) {
   const region={id:'world',name:'Dünya',origin,originUTM:[0,0],local:{
     minX:Math.min(x,0)-pad,maxX:Math.max(x,0)+pad,minZ:Math.min(z,0)-pad,maxZ:Math.max(z,0)+pad}};
   const planned=arrival && new URLSearchParams(globalThis.location?.search).get('groundOps')!=='0';
-  const airlinerStart=id=>planGate(spawns,airport,id,planned)||spawns[0].id;
-  const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id,
-    a.category==='airliner'?airlinerStart(a.id):spawns[0].id]));
-  defaultSpawns.a350 = airlinerStart('a350');
+  const preferred=a=>(a.category==='airliner' && planGate(spawns,airport,a.id,planned)) ||
+    startOptions(spawns,airport,a)[0].id;
+  const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id,preferred(a)]));
+  defaultSpawns.a350 = preferred({category:'airliner',id:'a350'});
   return { field, fields, arrival:fields[1] || null, region, utm, runways, spawns, defaultSpawns };
 }
 
@@ -164,7 +166,7 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
+  Object.assign(map, anchor, { module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }

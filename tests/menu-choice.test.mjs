@@ -109,5 +109,54 @@ for (let seed = 1; seed <= 90; seed++) {
 }
 check(`90 players, ${steps} choices, ${again} next visits: what is marked is what flies`, !wrong.size && again === 90, [...wrong].slice(0, 9).map(([k, v]) => `\n      ${k}  (${v})`).join(''));
 check('on all three maps, with every way to choose', Object.values(flown).every((n) => n > 8) && ['card', 'spawn', 'map', 'tod', 'set', 'paint', 'key', 'city', 'to', 'swap'].every((k) => did[k] > 20), JSON.stringify(flown));
+// Opening an old world choice and switching to a helicopter and back
+// must use the same filtered list as clicking "Uç".
+{
+  const {worldAnchor}=await import('../src/maps/world/game-map.js');
+  const {startOptions}=await import('../src/maps/world/plan-gate.js');
+  const {routeWarning}=await import('../src/maps/world/game-route.js');
+  const {default:assert}=await import('node:assert/strict');
+  const airliner={id:'a350',name:'Airbus A350-900',category:'airliner',role:'Yolcu uçağı'};
+  const record={id:'LFPG',icao:'LFPG',name:'Paris',lat:49.01,lon:2.55,elevationM:120,
+    runways:[
+      ['08H','26H',440,30,'GRASS',2.558572,2.564603],['08L','26R',4215,45,'ASP',2.52,2.578],
+      ['09R','27L',3100,39,'CON',2.52,2.562],
+    ].map(([aIdent,bIdent,lengthM,widthM,surface,x0,x1])=>({aIdent,bIdent,lengthM,widthM,surface,
+      a:{lat:49.015,lon:x0},b:{lat:49.016,lon:x1},geometry:'precise',lengthSource:'reported'}))};
+  const data=worldAnchor(record);
+  const apt=data.runways.airports[0];
+  const choices=a=>startOptions(data.spawns,apt,a);
+  assert.deepEqual(choices(airliner).filter(s=>s.airport&&!s.gate).map(s=>s.runwayEnd),['08L','26R']);
+  assert.equal(choices({id:'a320neo',category:'airliner'}).filter(s=>s.airport&&!s.gate).length,4);
+  assert.equal(choices({category:'helicopter'}).length,data.spawns.length);
+  const grass=worldAnchor({...record,runways:record.runways.slice(0,1)});
+  const short=grass.runways.airports[0];
+  assert.match(routeWarning({airports:[apt,short]},airliner),/uygun iniş pisti/);
+  assert.ok(startOptions(grass.spawns,short,airliner).every(s=>s.airborne&&!s.final));
+  assert.equal(grass.defaultSpawns.a350,'WORLD-AIR-LFPG');
+  const map={...data,id:'world',name:'Dünya',title:'Dünya',module:{startOptions,routeWarning}};
+  const box=document.createElement('div');
+  document.body.replaceChildren(box);
+  Object.assign(shared,{choice:null,modalOpen:0,missionsMenu:null});
+  localStorage.setItem('gokyuzu-sf.menu.world', JSON.stringify({
+    aircraftId:'a350',spawnManual:true,spawnId:'WORLD-LFPG-08H',
+  }));
+  const result=createMenu(box,{aircraft:[airliner,AIRCRAFT.find(a=>a.id==='uh60')],spawns:data.spawns,
+    maps:{id:'world',list:[map],load:async()=>data}});
+  const buttons=()=>box.querySelectorAll('.gkm-spawn');
+  const grassButton=()=>buttons().find(s=>s.title.includes('08H'));
+  const [jet,heli]=box.querySelectorAll('.gkm-card');
+  assert.ok(!grassButton());
+  heli.click();
+  assert.ok(grassButton());
+  grassButton().click();
+  assert.equal(grassButton().getAttribute('aria-checked'),'true');
+  jet.click();
+  assert.ok(!grassButton());
+  assert.ok(buttons().some(s=>s.title.includes('08L') && s.getAttribute('aria-checked')==='true'));
+  box.querySelector('.gkm-fly').click();
+  assert.equal((await result).spawnId,'WORLD-LFPG-08L');
+  check('aircraft changes filter stale world starts, retain helicopter options and fall back to flight over short fields',true);
+}
 console.log(`\n${count - failed}/${count} passed`);
 process.exit(failed ? 1 : 0);
