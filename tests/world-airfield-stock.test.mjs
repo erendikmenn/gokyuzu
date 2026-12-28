@@ -1,0 +1,64 @@
+// Exercise the WebGPURenderer conversion without a device, canvas or
+// shader compiler. The stock node library ignores GLSL patch functions.
+import assert from 'node:assert/strict';
+import { Group, Material } from 'three';
+import StandardNodeLibrary from 'three/src/renderers/webgpu/nodes/StandardNodeLibrary.js';
+import { airportRecord } from '../src/maps/world/game-map.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { sample } from './world-airfield-fixtures.mjs';
+import { budget, release, resources } from './world-airfield-resources.mjs';
+
+const library=new StandardNodeLibrary();
+function convert(mesh) {
+  assert.ok(mesh?.material,mesh?.name);
+  assert.equal(mesh.material.onBeforeCompile,Material.prototype.onBeforeCompile,mesh.name+' needs no GLSL patch');
+  const node=library.fromMaterial(mesh.material);
+  assert.ok(node?.isNodeMaterial);
+  assert.equal(node.map,mesh.material.map);
+  return node;
+}
+function paving(mesh) {
+  const node=convert(mesh), {uv,position}=mesh.geometry.attributes;
+  assert.ok(uv && uv.count===position.count && node.map?.isDataTexture);
+  const {width,data}=node.map.image;
+  assert.ok(data.byteLength<=4096);
+  return u=>{
+    const i=Math.floor(u*width)*4;
+    return data.slice(i,i+3);
+  };
+}
+for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const night of [0,1]) {
+  const record=sample(id),utm=freeGrid(record),{airport,field}=airportRecord(record,utm);
+  const root=new Group(),compact=!night;
+  const ctx={renderer:{isWebGPURenderer:true,capabilities:{maxTextureSize:compact?4096:16384}}};
+  const site=gameAirfield(root,field,[airport],utm,night,ctx);
+  const taxi=root.getObjectByName('taxiways'),apron=root.getObjectByName('aprons');
+  const ink=root.getObjectByName('taxi-markings');
+  const taxiColor=paving(taxi),concrete=paving(apron),paint=paving(ink);
+  const a=apron.geometry.attributes.uv.getX(0);
+  const p=taxi.geometry.attributes.uv;
+  const tar=taxiColor((p.getX(0)+p.getX(1))/2);
+  assert.ok(tar[0]<70 && concrete(a)[0]>tar[0]+24,'asphalt darker than apron');
+  const {uv,stripe}=ink.geometry.attributes;
+  const yellow=c=>c[0]>195 && c[1]>92 && c[2]<35;
+  for (const edge of [0,1]) {
+    const i=stripe.array.findIndex((v,j)=>j%2 && v===edge)>>1;
+    assert.ok(i>=0);
+    const sample=t=>paint(uv.getX(i)*(1-t)+uv.getX(i+1)*t);
+    assert.equal(yellow(sample(.5)),!edge,'solid centre, split edges');
+    for (const d of [.26,.74]) assert.equal(yellow(sample(d)),true);
+    for (const d of [0,1]) assert.ok(sample(d)[0]<40,'dark outer stroke');
+  }
+  assert.equal(ink.material.emissive.r>0,!!night);
+  const released=new Map();
+  for (const item of resources(root)) {
+    released.set(item,0);
+    item.addEventListener('dispose',()=>released.set(item,released.get(item)+1));
+  }
+  const costs=budget(root);
+  assert.ok(costs.textures<(compact?6:7.1)*1048576 && costs.buffers<3*1048576);
+  release(site,root);
+  for (const [item,n] of released) assert.equal(n,1,item.name||item.type);
+  console.log('PASS',id,night?'night':'day','stock material conversion and disposal');
+}

@@ -5,6 +5,7 @@ import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { apronSpill, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
 import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
+import { stockPaving } from './world-airfield-stock.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -239,7 +240,8 @@ function batch(capacity=0) {
     }
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
-    const material = field ? field.facade ??= terminalMaterial(night) : pavementMaterial(night);
+    const material = name==='terminals' ? field.facade ??= terminalMaterial(night) :
+      field.stock ? stockPaving(geometry,night) : pavementMaterial(night);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
     m.name = name;
@@ -367,7 +369,7 @@ function standApron(parent,field,paths,stand,night) {
     pad.polygon([[at(65,-13),at(65,13),at(end,13),at(end,-13)]],-.086);
     pad.path([at(65),at(crossing)],.19,4,-.023);
   }
-  parent.add(pad.mesh('gate-apron',5,night));
+  parent.add(pad.mesh('gate-apron',5,night,field));
 }
 
 function mappedSurfaces(plan, utm, field, night) {
@@ -495,16 +497,16 @@ function mappedSurfaces(plan, utm, field, night) {
   });
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
   let ink,signs,pools,offLane,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
-  const ramp=apron.count() && apron.mesh('aprons',4,night);
+  const ramp=apron.count() && apron.mesh('aprons',4,night,field);
   if (ramp) root.add(ramp);
   if (taxi.count()) {
-    const pavement = taxi.mesh('taxiways',4,night);
+    const pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
       const space = taxiSpace(lanes,pads,field,walls);
       if (resident) offLane=space.offLane;
-      ink=taxiMarkings(lanes,space,night);
+      ink=taxiMarkings(lanes,space,night,field.stock);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
       if (ramp && pads.length) {
@@ -624,7 +626,7 @@ function stationFallback(strip, field, night) {
       taxiway(path);
     }
   }
-  if (ground.count()) root.add(ground.mesh('regional-apron', 4, night));
+  if (ground.count()) root.add(ground.mesh('regional-apron', 4, night,field));
   if (buildings.count()) root.add(buildings.mesh('terminals', 6, night, field));
   if (lights.length) root.add(fixtureMesh(lights, types));
   return { root, taxiPaths };
@@ -852,7 +854,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air };
+  const stock=!!renderer?.isWebGPURenderer;
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stockPaving } from './world-airfield-stock.js';
 
 // Inside a bend tighter than the strip width a mitre can reverse a
 // triangle. Test the Float32 positions uploaded for paving and paint.
@@ -103,7 +104,7 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
 // One narrow, opaque paint pass for the entire survey. Paving and ink use
 // identical mitres, but the two intersecting strips cannot erase each
 // other's centre line. Runways and stop bars win the final depth test.
-export function taxiMarkings(lanes,space,night) {
+export function taxiMarkings(lanes,space,night,stock=false) {
   // Most surveyed legs contribute a centre plus one or two exposed edges.
   // Write directly to upload buffers. A long line cut by many branches can
   // still grow, without a second full copy for each attribute on every hub.
@@ -177,6 +178,14 @@ export function taxiMarkings(lanes,space,night) {
   g.setAttribute('stripe',new THREE.BufferAttribute(kind,2));
   g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
   g.setIndex(new THREE.BufferAttribute(indices,1));
+  const mesh=new THREE.Mesh(g,stock ? stockPaving(g,night) : paintMaterial(night));
+  mesh.name='taxi-markings';
+  mesh.receiveShadow=true;
+  mesh.renderOrder=4.5;
+  return mesh;
+}
+
+function paintMaterial(night) {
   const m=new THREE.MeshStandardMaterial({roughness:.74});
   m.customProgramCacheKey=()=>'world-taxi-paint';
   m.onBeforeCompile=shader=>{
@@ -196,9 +205,5 @@ export function taxiMarkings(lanes,space,night) {
         totalEmissiveRadiance += yellow * (taxiNight * .085 * line);
       `);
   };
-  const mesh=new THREE.Mesh(g,m);
-  mesh.name='taxi-markings';
-  mesh.receiveShadow=true;
-  mesh.renderOrder=4.5;
-  return mesh;
+  return m;
 }
