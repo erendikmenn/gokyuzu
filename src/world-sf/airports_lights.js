@@ -7,7 +7,7 @@ import { NIGHTFX } from './night.js';
 
 // type table (index = light type id from tools/geo/airports_build.py)
 // [r, g, b (linear HDR), glow size m, day intensity, beam half-angle deg (0 = omni), kind]
-// kind: 0 steady, 1 sequenced flasher, 2 PAPI, 3 wig-wag, 4 rotating beacon, 5 slow flash (obstruction)
+// kind: -1 taxi (night only), 0 steady, 1 sequenced flasher, 2 PAPI, 3 wig-wag, 4 rotating beacon, 5 slow flash (obstruction)
 const W = [1.0, 0.93, 0.78], Y = [1.0, 0.72, 0.18], R = [1.0, 0.07, 0.04], G = [0.12, 1.0, 0.38], B = [0.1, 0.22, 1.0];
 export const LIGHT_TYPES = [
   [...W, 1.1, 0.18, 0, 0],      // 0 EDGE_W (omni)
@@ -115,7 +115,14 @@ void main() {
     float w = smoothstep(iPar.z - 0.06, iPar.z + 0.06, el);
     col = mix(vec3(1.0, 0.03, 0.02), vec3(1.0, 0.95, 0.85), w);
   } else if (kind > 2.5 && kind < 3.5) {     // wig-wag
-    I *= 0.08 + 1.1 * step(0.5, fract(uTime * 0.8 + iPar.y));
+    float activeHalf = step(0.5, fract(uTime * 0.8 + iPar.y));
+#ifdef APT_NIGHT
+    // Apply the dark half outside the logarithmic candela response, or
+    // both lamps look continuously lit to a pilot waiting at the line.
+    col *= mix(.027, 1., activeHalf);
+#else
+    I *= 0.08 + 1.1 * activeHalf;
+#endif
   } else if (kind > 3.5 && kind < 4.5) {     // rotating beacon: green / white alternating, ~12 rpm, 2 beams
     float a = atan(toCam.x, toCam.z) / 6.2831853;
     float ph = fract(uTime * 0.2 + a);
@@ -138,6 +145,15 @@ void main() {
     px = max(max(uMinPx * (0.5 + 0.30 * clamp(s, 0.0, 6.0)), 1.2 + 0.2 * clamp(s, 0.0, 6.0)), natural * 0.6);   // (Fable: 1.2 px floor, slower growth: far rows no longer merge into a bar)
     px = min(px, uMinPx * 40.0);   // (near field: a floodlight 20 m away stays a glow, not a quarter of the screen)
     I = clamp(s * 0.8 + 0.6, 0.0, 1.0) * (0.55 + 0.18 * clamp(s, 0.0, 6.0));
+    // The lens core occupies only a quarter of the glow. Keep it sampled
+    // along the closest few taxi lights, even on a reduced drawing buffer.
+    if (kind < -.5) {
+      float nearLane = 1. - smoothstep(90., 380., dist0);
+      float floorPx = max(3.6, 3.2*uMinPx);
+      px = mix(px, clamp(px, floorPx, 2.*floorPx), nearLane);
+      I *= 1. + .28*nearLane;
+    }
+    if (kind == 3.) px = min(px, max(7., 7.*uMinPx));
     I *= 1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist);
   }
 #else
@@ -231,7 +247,8 @@ export function buildLights(meta, A, ctx) {
       const r = hd * Math.PI / 180;
       iDir.set([Math.sin(r), 0, -Math.cos(r), Math.cos(t[5] * Math.PI / 180)], 4 * i);
     } else iDir.set([0, 0, 0, -2], 4 * i);
-    iPar.set([t[6], PR[i], PR[i], t[4]], 4 * i);
+    const kind = night && (T[i] === 11 || T[i] === 12) ? -1 : t[6];
+    iPar.set([kind, PR[i], PR[i], t[4]], 4 * i);
     if (iCd) iCd[i] = LIGHT_CD[T[i]] ?? LIGHT_CD[0];
   }
   const geo = new THREE.InstancedBufferGeometry();
