@@ -15,7 +15,7 @@ if(!available) {
 
 const runs=[];
 for(const cityProfile of ['software','low','medium','high'])for(const night of [false,true]) {
-  runs.push({cityProfile,night,count:0,partial:0,largest:0,slow:[],peak:0});
+  runs.push({cityProfile,night,count:0,sections:0,partial:0,largest:0,slow:[],peak:0});
 }
 let pages=0,populated=0,corridors=0;
 
@@ -24,7 +24,16 @@ function validate(g,limit) {
   assert.equal(g.position.length,g.color.length);
   assert.ok(g.position.every(Number.isFinite)&&g.spans.every(Number.isFinite)&&g.stations.every(Number.isFinite));
   assert.equal(g.seams.length*SPAN,g.spans.length*2);
-  let station=0,index=0,vertex=0;
+  for(const records of [g.forks,g.docks])if(records) {
+    assert.equal(records.length%5,0);
+    assert.ok(records.every(Number.isFinite));
+    for(let j=0;j<records.length;j+=5) {
+      const id=records[j];
+      assert.ok(Number.isInteger(id) && id>=0);
+      assert.ok(records===g.forks?g.seams[id]>0:id*STATION<g.stations.length);
+    }
+  }
+  let station=0,index=0,vertex=0,sections=0;
   for(let i=0;i<g.spans.length;i+=SPAN) {
     const a=g.spans[i+8]*STATION,b=g.spans[i+9]*STATION;
     assert.equal(a,station);
@@ -41,6 +50,15 @@ function validate(g,limit) {
     for(let j=a;j<b;j+=STATION) {
       const end=g.stations[j+4];
       assert.ok(end>vertex && end*3<=g.position.length);
+      if(j>a) {
+        // A nominally valid index can still make the inside of a turn
+        // cross over the previous row. Check both actual Float32 faces.
+        const p=g.position,u=3*(j===STATION?0:g.stations[j-STATION-1]),v=3*vertex;
+        const ax=p[u+3]-p[u],az=p[u+5]-p[u+2],bx=p[v+3]-p[v],bz=p[v+5]-p[v+2];
+        const x=p[v]-p[u],z=p[v+2]-p[u+2];
+        if(ax*(z+bz)-az*(x+bx)>=0 || bx*z-bz*x>=0)assert.fail('Folded deck at station '+j/STATION);
+        sections++;
+      }
       vertex=end;
     }
     station=b;
@@ -48,6 +66,7 @@ function validate(g,limit) {
   assert.equal(index,g.index.length);
   assert.equal(station,g.stations.length);
   assert.equal(vertex*3,g.position.length);
+  return sections;
 }
 
 for(const [x,y] of addresses()) {
@@ -65,7 +84,7 @@ for(const [x,y] of addresses()) {
     r.slow.push(performance.now()-start);
     const n=g?.spans.length/SPAN;
     assert.ok(n>0 && n<=expected,t.key+' '+cityProfile);
-    try { validate(g,bridgeLimits(cityProfile,job.size===512)); }
+    try { r.sections+=validate(g,bridgeLimits(cityProfile,job.size===512)); }
     catch(e) { throw Error(t.key+' '+cityProfile+' night='+night,{cause:e}); }
     r.count+=n;
     r.partial+=+(n<expected);
@@ -80,7 +99,7 @@ assert.ok(populated);
 console.log('PASS',pages,'local z14 tiles,',populated,'populated,',corridors,'clipped corridors');
 console.table(runs.map(r=>{
   const v=r.slow.sort((a,b)=>a-b);
-  return {profile:r.cityProfile,night:r.night,corridors:r.count,partialTiles:r.partial,
+  return {profile:r.cityProfile,night:r.night,corridors:r.count,sections:r.sections,partialTiles:r.partial,
     peakKiB:Math.ceil(r.peak/1024),p95ms:+v[Math.floor(v.length*.95)].toFixed(3),
     maxOmitted:r.largest,tile:r.tile||'-'};
 }));
