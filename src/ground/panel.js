@@ -586,13 +586,13 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         label='Pist '+runway+' · Bekleme';
         line=(course ? course+' · ' : '')+'Park freni çekili';
         note=approved ? 'Piste giriş iznin var. Uçak otomatik hizalanır. Kalkış izni yok.'
-          : 'Kulenin piste giriş iznini bekle. Kalkış izni ayrıca alınır.';
+          : 'Çizgide dur. İzinsiz piste girme.';
         step=approved ? 'Hizalan · Sonra kalkış izni iste' : 'DUR · Piste giriş iznini bekle';
         action='Piste gir ve hizalan';op='lineUp';break;
       case 'ready':
         label='Pist '+runway+' · Hizalandın';
         line=(course ? course+' · ' : '')+'Park freni çekili';
-        note=approved ? 'Kalkış iznin var. Kontrolü alınca gazı sen ver.' : 'Gaz verme. Kalkış iznini bekle.';
+        note=approved ? 'Kalkış iznin var. Kontrolü alınca gazı sen ver.' : 'Gaz verme. Kalkış için ayrı izin gerek.';
         step=approved ? 'Kalkış iznin var · Kontrolü al' : 'DUR · Kalkış iznini bekle';
         action='Kalkış kontrolünü al';op='depart';break;
     }
@@ -615,8 +615,12 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     else if (departure && t.path.exit) place=airport+' · Çıkış yönü '+bearing(t.path.exit);
     if (hold) step=label;
     else if (t.atc && !approved) {
-      if (t.atc.stage==='reply') step='DUR · İzni tekrar et';
-      else step ??= t.atc.stage==='idle' ? t.atc.action : 'DUR · İzin bekleniyor';
+      const {stage,action}=t.atc;
+      if (stage==='idle' || stage==='reply') {
+        step=stage==='reply' ? 'DUR · İzni tekrar et' : (runway ? 'DUR · ' : '')+action;
+        if (root.hidden) step+=' · Panel F8';
+      } else if (stage==='reading') step='DUR · Teyit iletiliyor';
+      else step ??= 'DUR · İzin bekleniyor';
     } else if (moving) step=t.driver?.reason ? 'Fren yapılıyor' : line;
     else if (taxi) step=g.ready ? 'DUR · Park çizgisi' : line;
     else if (approved) step ??= action;

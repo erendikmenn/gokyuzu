@@ -176,14 +176,25 @@ if (!only || only === 'a350' || only === 'ground') {
     /06L.*064°.*24L.*120 m/.test(info()) && /24L.*120 m/.test(fieldData.textContent), info());
   run.leg = null; run.phase = 'holdShort';
   run.atc = { stage: 'idle', action: 'Piste giriş izni iste', role: 'Tower', request: 'Request entry' };
+  refresh();
+  check('a pending call asks for the request before telling the player to wait',
+    /DUR.*Piste giriş izni iste/.test(info()) && !/bekle/.test(info()), info());
+  run.atc.stage = 'calling'; refresh();
+  check('wait only after transmitting', /DUR.*giriş iznini bekle/.test(info()), info());
+  run.atc.stage = 'reply'; run.atc.instruction = 'Line up and wait'; refresh();
+  check('repeat the instruction before moving', /DUR.*İzni tekrar et/.test(info()), info());
+  run.atc.stage = 'idle';
   fieldPanel.toggle(); refresh();
   check('hidden panel still names the assigned hold and entry restriction',
     /06L.*064°.*DUR.*giriş/i.test(info()) && !/24L|yakını|hizalanır/.test(info()) && !fmaOn(), info());
+  check('a folded panel points to the panel key, never a hidden transmission', /Panel F8/.test(info()) && !/F9/.test(info()), info());
   run.atc.cleared = true; run.atc.stage = 'clear'; run.atc.readback = 'Line up and wait'; refresh();
   check('line-up permission does not imply takeoff',
     /Hizalan.*[Kk]alkış izni iste/.test(info()) && !/Kalkış iznin var|Kontrolü al/.test(info()) && !fmaOn(), info());
   run.phase = 'ready'; run.atc.cleared = false; run.atc.stage = 'idle'; run.atc.action = 'Kalkış izni iste'; refresh();
   check('an aligned aircraft waits for separate clearance', /DUR.*Kalkış izni/.test(info()), info());
+  fieldPanel.toggle(); refresh();
+  check('request takeoff before waiting for an answer', /DUR.*Kalkış izni iste/.test(info()), info());
   run.atc.cleared = true; run.atc.stage = 'clear'; refresh();
   check('clearance changes are visible while stationary', /Kalkış iznin var/.test(info()), info());
   fieldPanel.reset(false);
