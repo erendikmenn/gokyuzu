@@ -1,0 +1,101 @@
+// Run the real cover worker (gzip, parsing and postMessage transfer). The
+// raster API is a CPU stub; this exercises vector delivery, not pixel output.
+import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
+import { once } from 'node:events';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { PbfWriter } from 'pbf';
+import { airportGeometry } from '../src/maps/world/airport-geometry.js';
+
+function vectorTile() {
+  const writer = new PbfWriter();
+  function layer(name,features) {
+    writer.writeMessage(3,(_,l)=>{
+      l.writeVarintField(15,2);
+      l.writeStringField(1,name);
+      l.writeVarintField(5,4096);
+      const keys = ['class','ref','render_height','render_min_height'];
+      for (const key of keys) l.writeStringField(3,key);
+      let value = 0;
+      for (const [props,type,points] of features) {
+        const tags = [];
+        for (const [key,v] of Object.entries(props)) {
+          l.writeMessage(4,(_,field)=>field.writeStringField(1,String(v)));
+          tags.push(keys.indexOf(key),value++);
+        }
+        l.writeMessage(2,(_,f)=>{
+          f.writePackedVarint(2,tags);
+          f.writeVarintField(3,type);
+          let x=0, y=0;
+          const commands = [], zig = v=>(v<<1)^(v>>31);
+          for (const [i,[u,v]] of points.entries()) {
+            if (!i) commands.push(9);
+            if (i===1) commands.push(((points.length-1)<<3)|2);
+            commands.push(zig(u-x),zig(v-y));
+            x=u; y=v;
+          }
+          if (type===3) commands.push(15);
+          f.writePackedVarint(4,commands);
+        });
+      }
+    });
+  }
+  const hall = [[820,1200],[1510,1200],[1510,1360],[820,1360]];
+  layer('aeroway',[
+    [{class:'gate',ref:'A5'},1,[[1050,1380]]],
+    [{class:'gate',ref:'X2'},1,[[4096,3000]]],
+    [{class:'taxiway',ref:'B12'},2,[[-22,1680],[1500,1680],[4200,1680]]],
+    [{class:'taxiway',ref:'!@!!'},2,[[245,1880],[1500,1880]]],
+    [{class:'runway',ref:'09/27'},2,[[40,10],[4080,10]]],
+    [{class:'apron'},3,[[102,1370],[1840,1370],[1840,1950],[102,1950]]],
+  ]);
+  layer('building',[
+    [{render_height:5},3,hall],
+    [{render_height:19},3,hall],
+    [{render_height:28,render_min_height:23},3,hall],
+    [{render_height:52},3,[[1980,3000],[3700,3000],[3700,3120],[1980,3120]]],
+  ]);
+  return writer.finish();
+}
+
+if (!isMainThread) {
+  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
+  globalThis.OffscreenCanvas = class {
+    constructor(width,height) { Object.assign(this,{width,height}); }
+    getContext() {
+      const pixels = (w,h) => ({data:new Uint8ClampedArray(w*h*4)});
+      const c = {createImageData:pixels, getImageData:()=>pixels(this.width,this.height)};
+      return new Proxy(c,{get:(target,key)=>target[key] ?? (()=>{})});
+    }
+  };
+  globalThis.self = {postMessage:(data,list)=>parentPort.postMessage(data,list)};
+  await import('../src/maps/world/cover-worker.js');
+  parentPort.on('message',data=>self.onmessage({data}));
+} else {
+  const worker = new Worker(new URL(import.meta.url));
+  try {
+    const input = vectorTile();
+    for (const size of [512,768]) {
+      const job = {x:8192,y:8192,z:14,lat:-.0109863,airport:true,city:true,id:size,size,night:size===512};
+      const direct = airportGeometry(input,job);
+      const bytes = Uint8Array.from(gzipSync(input)).buffer;
+      worker.postMessage({...job,bytes},[bytes]);
+      const [reply] = await once(worker,'message');
+      assert.equal(reply.rgba?.byteLength,4*size*size);
+      assert.ok(reply.city?.pos.length);
+      assert.deepEqual(reply.airport,direct,'the cover worker delivers the same local vectors');
+      const {taxi,apron,taxiRefs,buildings,gates} = reply.airport;
+      assert.equal(taxi.length,2,'a runway never becomes another taxiway');
+      assert.equal(apron.length,1);
+      assert.deepEqual(taxiRefs,['B12','']);
+      assert.deepEqual(gates,[[1050,1380,'A5']],'no second reference from the tile margin');
+      assert.equal(buildings.length,1,'exclude distant blocks, raised parts and the duplicate low outline');
+      assert.equal(buildings[0][0],19);
+      assert.ok(buildings[0][1] instanceof Float32Array);
+      assert.equal(Math.max(...buildings[0][1]),1510);
+    }
+    console.log('PASS compact and full cover worker, airport-only footprints, verified refs and clone safety');
+  } finally {
+    await worker.terminate();
+  }
+}

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { runwayLights } from './world-airfield-lights.js';
+import { protectedAreas } from './world-airfield-clearance.js';
+import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
@@ -239,9 +241,14 @@ function mappedSurfaces(plan, utm, field, night) {
     apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
     taxiPaths.push(link);
   }
-  for (const [h, ...footprint] of plan.buildings || []) {
+  const anchors = [];
+  for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
-    if (poly[0].some(p => inStrip(x + p.x, z + p.y, 35))) continue;
+    if (!plan.boundary && poly[0].some(p => p.length() > field.radius)) continue;
+    // Suppress the duplicate city shell even when the mapped wall would
+    // obstruct the stand and cannot safely be installed.
+    if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
+    if (field.clearance.blocks(poly[0])) continue;
     halls.polygon(poly, h);
   }
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
@@ -253,7 +260,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, reach, taxiPaths,
+    root, centerline, reach, taxiPaths, anchors,
     contains(u, v) {
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
     },
@@ -356,7 +363,8 @@ function removeTile(detail) {
 function airportStream(object, utm, field, strip, night, bridge) {
   const { gate, x, z, radius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip, gate, inStrip, night, field.runways);
-  const slots = new Map();
+  const slots = new Map(), owners = new Map();
+  const anchorKey = (x,z) => Math.round(x)*67108864 + Math.round(z);
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
@@ -364,7 +372,11 @@ function airportStream(object, utm, field, strip, night, bridge) {
     const walls = [];
     if (fallback.visible) walls.push(fallback.getObjectByName('terminals'));
     else for (const entry of slots.values()) {
-      if (entry.near) walls.push(object.getObjectByName('world-city-' + entry.key));
+      if (entry.near) {
+        const hall = entry.detail?.root.getObjectByName('terminals');
+        if (hall) walls.push(hall);
+        else if (!entry.detail?.anchors.length) walls.push(object.getObjectByName('world-city-' + entry.key));
+      }
     }
     bridge.connect(walls.filter(Boolean));
     surveyChanged = false;
@@ -374,29 +386,50 @@ function airportStream(object, utm, field, strip, night, bridge) {
     const entry = slots.get(slot);
     if (!entry) return;
     if (entry.near) { surveyed--; surveyChanged = true; }
+    for (const key of entry.owned) {
+      const n = owners.get(key);
+      if (n > 1) owners.set(key,n-1);
+      else owners.delete(key);
+    }
     if (entry.detail) removeTile(entry.detail);
     slots.delete(slot);
     paths = null;
     fallback.visible = surveyed === 0;
   }
   function install(t, plan) {
-    if (stopped) return;
+    if (stopped || !Number.isInteger(t?.slot) || t.slot < 0 || t.slot >= 25) return;
+    if (plan && (plan.tile?.[0] !== t.x || plan.tile?.[1] !== t.y)) return;
+    const previous = slots.get(t.slot);
+    if (previous && previous.plan === plan && previous.key === t.key) {
+      // The city mesh may have changed even if the survey is unchanged.
+      if (previous.near) surveyChanged = true;
+      return;
+    }
     clear(t.slot);
-    if (!plan || !utm?.fwd || !Number.isInteger(t.slot) || t.slot < 0 || t.slot >= 25 ||
-        plan.tile[0] !== t.x || plan.tile[1] !== t.y) return;
+    if (!plan || !utm?.fwd) return;
     const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
     const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
     const half = 1224 * Math.cos(lat * Math.PI / 180);
     if (Math.hypot(east - x, -north - z) > radius + 1.43 * half) return;
     const near = Math.hypot(east - gate.x, -north - gate.z) < 1.43 * half + 290;
     let detail;
-    if (plan.taxi.length || plan.apron.length) {
+    const owned = [];
+    if (plan.taxi.length || plan.apron.length || plan.buildings?.length) {
       detail = mappedSurfaces(plan, utm, field, night);
       detail.root.name = 'aeroways-' + t.key;
       object.add(detail.root);
+      if (detail.anchors.length) {
+        const [a,b,k,d] = surfaceFrame(utm,(t.x+.5)*360/16384-180,lat);
+        for (let j=0; j<detail.anchors.length; j+=2) {
+          const u=detail.anchors[j], v=detail.anchors[j+1];
+          const key=anchorKey(east+a*u+k*v,-north+b*u+d*v);
+          owners.set(key,(owners.get(key)||0)+1);
+          owned.push(key);
+        }
+      }
     }
     if (near) { surveyed++; surveyChanged = true; }
-    slots.set(t.slot, { detail, near, key: t.key });
+    slots.set(t.slot, { detail, near, key: t.key, plan, owned });
     paths = null;
     fallback.visible = surveyed === 0;
   }
@@ -419,7 +452,11 @@ function airportStream(object, utm, field, strip, night, bridge) {
       }
       return result;
     },
-    clearRadius() { return surveyed ? 36 : 100; },
+    excludes(u,v) {
+      return (owners.size && owners.has(anchorKey(u,v))) ||
+        (!surveyed && (u-gate.x)**2 + (v-gate.z)**2 < 100**2) ||
+        field.clearance.service.contains(u-x,v-z);
+    },
     update(d) {
       if (bridge && surveyChanged && !stopped) connect();
       for (const { detail } of slots.values()) if (detail) {
@@ -485,7 +522,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
   const showGate = gate && installGateSign(strips[0], gate, !!plan);
-  const mapped = plan && mappedSurfaces(plan, utm, { x, z, elevation, icao, inStrip, gate }, nightK);
+  const clearance = protectedAreas(x,z,frames,gate);
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance };
+  const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
@@ -496,8 +535,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (hall) bridge?.connect([hall]);
-  const stream = !mapped && gate ? airportStream(object, utm,
-    { x, z, elevation, icao, inStrip, gate, radius, runways }, strips[0], nightK, bridge) : null;
+  const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
     get cab() { return bridge?.cab || null; },
@@ -505,7 +543,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
     install(t, data) { stream?.install(t, data); },
     excludes(u, v) {
-      if (stream && (u - gate.x) ** 2 + (v - gate.z) ** 2 < stream.clearRadius() ** 2) return true;
+      if (stream?.excludes(u,v)) return true;
       return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z));
     },
     update(position) {
