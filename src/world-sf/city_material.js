@@ -152,8 +152,10 @@ const FLAG = `bool cityFlag(vec3 tint, vec2 uv, float layer) {
  *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
 export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: false };
 
-/** Loads the atlas and returns { material, uniforms, meta }. */
-export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null) {
+/** The global stream can load an atlas beside a regional one. Give each
+ * request its own window settings before any asynchronous texture work. */
+export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null, state = cityMaterialState) {
+  const { nightWin, litSpread, winGain } = state;
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
@@ -173,9 +175,8 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const make = (far) => {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
   material.name = far ? 'city_atlas_far' : 'city_atlas';
-  const nightWin = cityMaterialState.nightWin;
-  const spread = nightWin && cityMaterialState.litSpread;
-  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  const spread = nightWin && litSpread;
+  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
   if (packed) material.defines = { ...material.defines, CITY_PACKED: 1 };   // (metalness: the material map's fourth channel)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
