@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
-import { groundGame, land, models } from './ground-game.mjs';
+import { distance, groundGame, land, models } from './ground-game.mjs';
+import { sampleLane } from '../src/ground/taxi-driver.js';
 
 const baseURL=new URL('../.cache/world-airports/',import.meta.url);
 const db=createWorldAirports({baseURL,loadJSON:async url=>JSON.parse(readFileSync(new URL(url)))});
@@ -12,6 +13,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     const g=groundGame(id,{record:await db.get(id),assist:true});
     const {ops,press,until,permit,gate,f}=g;
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
+    assert.equal(ops.active.canPlanIn(),false,'provisional station at '+id+' is not a taxi chart');
     press('next');until('connect');press('skip');permit('push','next');
     until('start');press('next');until('route');
     assert.ok(!g.button('autoTaxi') && !ops.active.atc && f.parkingBrake);
@@ -35,8 +37,16 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     assert.ok(facing(t.lane.leadIn.exit)>0,'arrive from the connected end of the apron link');
     const {legs}=t.lane;
     assert.ok(legs.some(l=>l.phase==='cross'));
-    for(const {phase} of legs)permit(phase,'autoIn');
+    let peak=0;
+    for(const {phase} of legs){
+      permit(phase,'autoIn');
+      for(let i=0;i<20000 && t.phase==='taxiIn';i++){
+        peak=Math.max(peak,distance(t.guide.p,sampleLane(t.lane.points,t.driver.travelled)));
+        g.step();
+      }
+    }
     until('parked');
+    assert.ok(peak<5,'nose wheel left the B47 approach by '+peak+' m');
     assert.ok(t.guide.ready && t.guide.distance<1.2 && f.parkingBrake);
     const metres=t.guide.distance.toFixed(2);
     press('next');until('connect');press('skip');until('push');
