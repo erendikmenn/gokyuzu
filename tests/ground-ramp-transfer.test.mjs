@@ -48,9 +48,24 @@ for(const id of ['a350','a320neo','b737']){
     ramp.update({...dock,phase,progress,bags});
     scene.updateMatrixWorld(true);
   };
+  ramp.update({guide,phase:'connect',count:60,bags:0});
+  assert.equal(trim.count,0,'no cases until dispatched');
   frame('empty',0,0);
   const foot=scene.getObjectByName('baggage_cart').position.x-1.42;
   assert.equal(trim.count,16);
+  const lod=trim.parent.parent;
+  assert.ok(lod.isLOD);
+  for(const [metres,detail] of [[4,true],[108,false],[99,false],[84,true]]){
+    const eye=camera.position.clone();
+    camera.position.copy(lod.position);camera.position.y+=metres;
+    camera.updateMatrixWorld();lod.update(camera);
+    const shown=[];
+    scene.traverseVisible(o=>{if(o.name.startsWith('baggage-'))shown.push(o.name);});
+    assert.equal(shown.includes('baggage-fittings'),detail);
+    assert.ok(shown.includes('baggage-shell') && shown.includes('baggage-fabric'));
+    assert.ok(trim.matrixWorld.equals(scene.getObjectByName('baggage-fabric').matrixWorld));
+    camera.position.copy(eye);camera.updateMatrixWorld();
+  }
   let clear=0;
   for(let i=0;i<trim.count;i++){
     trim.getMatrixAt(i,m);

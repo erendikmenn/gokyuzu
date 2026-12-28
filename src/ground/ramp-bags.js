@@ -87,8 +87,20 @@ export function baggage(root) {
   });
   const pose=new T.Object3D(), tint=new T.Color();
   const style=id=>styles[(id*3+Math.floor(id/8))%styles.length];
+  // Beyond the service area even the widest label is about one pixel.
+  // Keep the coloured shells and their shadows, cull the entire hardware
+  // pass. The nested group keeps the stand-local instance matrices intact.
+  const detail=new T.Group(), lod=new T.LOD();
+  detail.add(parts[2]);
+  lod.addLevel(detail,0);
+  lod.addLevel(new T.Group(),105,.15);
+  root.add(lod);
   return {
     capacity,
+    locate(cart){
+      lod.position.copy(cart);
+      detail.position.copy(cart).negate();
+    },
     stackHeight(id) { return style(id)[2]*height; },
     place(id,p,yaw,pitch=0) {
       const [colour,w,h,d]=style(id);
@@ -112,6 +124,7 @@ export function baggage(root) {
       }
     },
     dispose() {
+      lod.removeFromParent();
       for(const m of parts){m.removeFromParent();m.dispose();m.geometry.dispose();}
       material.dispose();fabric.dispose();
     },

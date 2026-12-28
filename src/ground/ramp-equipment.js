@@ -338,7 +338,10 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
       beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
     }
-    const total = Math.min(t?.count || 0, bags.capacity);
+    // Stage the cases when the service train is dispatched. A stand
+    // waiting for the call keeps the empty parked trailers.
+    const total = k>0 ? Math.min(t?.count || 0, bags.capacity) : 0;
+    if(total)bags.locate(first);
     const parked = total ? Math.round(total * (1 - (t.bags ?? t.count) / t.count)) : 0;
     const loading = t?.phase === 'loading', unloading = t?.phase === 'unloading';
     if (!unloading) onArrival = parked;
