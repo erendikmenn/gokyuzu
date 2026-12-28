@@ -48,6 +48,11 @@ for (const bridge of [null, cab]) {
   assert.equal(bulbs.filter(v=>v.w>0).length,4);
   assert.equal(mat.onBeforeCompile,originalShader,'shared airport props unaffected');
   scene.traverse(o=>assert.ok(!o.isLight,'no global light count changes'));
+  const fuelQueries=samples;
+  ramp.update({...t,phase:'refuel',tanker:.93},f);
+  // Nose, marshaller, five vehicles and either the stair truck or
+  // the two ends of the boarding bridge.
+  assert.ok(samples-fuelQueries<=(bridge?9:8),'one ground sample per vehicle pose');
   t.tanker=0;
   ramp.update(t,f);
   const count = samples;

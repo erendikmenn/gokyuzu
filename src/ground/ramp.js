@@ -46,7 +46,13 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const x=p.x-stripeOrigin.x,z=p.z-stripeOrigin.z,side=Math.abs(x*c+z*s),ahead=x*s-z*c;
     return (paint-pavement)*ease((1.2-side)/.8)*ease((.9-ahead)/.6);
   }
-  const apronHeight = p => height(p) + pavement;
+  // A chassis and its attachments share one terrain sample for this pose.
+  // Clear between frames so newly streamed pavement can still settle.
+  const levels=new Map();
+  function apronHeight(p) {
+    if(!levels.has(p))levels.set(p,height(p)+pavement);
+    return levels.get(p);
+  }
   const ground = (p, y) => new THREE.Vector3(p.x, world.getGroundHeight(p.x+stop.x,p.z+stop.z) + y, p.z);
   const here = p => ({ ...relative(p), y: apronHeight(p) });
   const roads = serviceRoads(stop, spec?.id);
@@ -102,6 +108,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
       coupled.angle===t.towAngle : !t?.tug && !tug;
     if (stable && !folding && !loading && sameTug && signalling === signal &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
+    levels.clear();
     signalling = signal;
     if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {
       nose = { ...t.guide.p };
