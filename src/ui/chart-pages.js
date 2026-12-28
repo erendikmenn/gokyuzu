@@ -26,12 +26,28 @@ export function visiblePages(geo,bounds,mpp,has) {
       next.push({name:(native?'s2/':'v1/')+key,n,l,t,r,b,rank});
     }
   }
-  // Don't fetch a parent already covered by the entire visible child mosaic.
-  // A single parent under a sparse urban inset is useful at a rural boundary.
-  const covers=next.filter(p=>p.l<=x0&&p.t<=z0&&p.r>=x1&&p.b>=z1);
-  const base=covers.at(-1)?.n ?? 1;
-  const wanted=next.filter(p=>p.n>=base).sort((p,q)=>p.n-q.n||p.rank-q.rank);
-  return wanted.slice(0,MAX_PAGES);
+  const wanted=next.sort((p,q)=>p.n-q.n||p.rank-q.rank);
+  // At the date line or a tile corner no single child covers the view.
+  // Drop a coarser request only when a complete visible mosaic replaces
+  // it. A child may cross a parent edge (50 vs 20 tiles per degree).
+  const area=(p,x0,z0,x1,z1)=>Math.max(0,Math.min(x1,p.r)-Math.max(x0,p.l))*
+                                Math.max(0,Math.min(z1,p.b)-Math.max(z0,p.t));
+  const unique=wanted.filter(p=>{
+    const l=Math.max(x0,p.l),t=Math.max(z0,p.t),r=Math.min(x1,p.r),b=Math.min(z1,p.b);
+    const total=(r-l)*(b-t);
+    if(!(total>0))return false;
+    let n=0,sum=0;
+    for(const q of wanted){
+      if(q.n<=p.n)continue;
+      if(q.n!==n){n=q.n;sum=0;}
+      sum+=area(q,l,t,r,b);
+      if(sum>=total*(1-1e-8))return false;
+    }
+    return true;
+  });
+  // At very wide zoom guarantee a low-resolution backdrop under pages
+  // dropped to stay inside the chart's memory and request budget.
+  return unique.length<=MAX_PAGES ? unique : wanted.slice(0,MAX_PAGES);
 }
 
 export function createChartPages(changed){
@@ -66,7 +82,11 @@ export function createChartPages(changed){
       }finally{bmp.close();}
     }catch{/* Keep the lower imagery level on a failed range. */}
     finally{
-      if(!job.signal.aborted && !cache.has(name))failed.set(name,performance.now()+30000);
+      if(!job.signal.aborted && !cache.has(name)){
+        failed.set(name,performance.now()+30000);
+        if(failed.size>MAX_PAGES)failed.delete(failed.keys().next().value);
+        changed();  // redraw with the coarser parent while its child is unavailable
+      }
       if(active.get(name)===job)active.delete(name);
       pump();
     }
@@ -82,10 +102,12 @@ export function createChartPages(changed){
     }
   }
   function draw(c,geo,bounds,s,mpp){
-    want=visiblePages(geo,bounds,mpp,globalThis.irtifaHasAsset);
+    const now=performance.now();
+    for(const [name,until] of failed)if(until<=now)failed.delete(name);
+    const has=globalThis.irtifaHasAsset;
+    want=visiblePages(geo,bounds,mpp,has && (key=>!failed.has(key)&&has(key)));
     const current=new Set(want.map(p=>p.name));
     for(const [name,job] of active)if(!current.has(name))job.abort();
-    for(const name of failed.keys())if(!current.has(name))failed.delete(name);
     // Subpixel overlap keeps adjoining pages watertight under rotation and at
     // fractional device scales. Shared edges retain the same geographic basis.
     const pad=.55*mpp*s;
