@@ -16,9 +16,16 @@ const optional = (v, max) => v === null || range(v, 0, max);
 const id = (v) => typeof v === 'string' && /^[a-z0-9_-]{1,80}$/i.test(v) && !Object.hasOwn(Object.prototype, v);
 const speed = (p) => optional(p.spd, 900) && optional(p.mach, 4) && (p.spd === null || p.mach === null);
 
+// Keep the guidance and chart characteristics of generated samples across a
+// resume. Only known procedure identifiers can appear on the map.
+const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ'];
+const validVector = p => (p.via === undefined || vectors.includes(p.via)) &&
+  (p.departure === undefined || vectors.includes(p.departure)) &&
+  (p.hiddenFix === undefined || flag(p.hiddenFix)) && (p.dispatch === undefined || flag(p.dispatch));
+
 function validRoute(r,limit) {
   return r && Array.isArray(r.user) && r.user.length <= 256 &&
-    r.user.every((p) => point(p,limit) && optional(p.alt, 30000) && speed(p)) &&
+    r.user.every((p) => point(p,limit) && optional(p.alt, 30000) && speed(p) && validVector(p)) &&
     optional(r.alt, 30000) && speed(r) && (r.origin === null || point(r.origin,limit)) &&
     (r.approach === null || (typeof r.approach === 'string' && /^[A-Z0-9 -]{2,32}$/.test(r.approach))) &&
     index(r.active, r.user.length + (r.approach ? 8 : 0)) && flag(r.finished);
@@ -100,7 +107,8 @@ export function checkpoint(state) {
     weather: state.simHost.model.weatherConfig || null, failures: [...f.failures.active],
     ap: a.on ? { lnav: !!a.lnav, altitude: a.altitude, heading: a.heading, speed: a.speed } : null,
     route: {
-      user: r.user.map(({ x, z, alt, spd, mach }) => ({ x, z, alt, spd, mach })),
+      user: r.user.map(({ x, z, alt, spd, mach, via, departure, hiddenFix, dispatch }) => ({ x, z, alt, spd, mach,
+        ...(via && {via}), ...(departure && {departure}), ...(hiddenFix && {hiddenFix}), ...(dispatch && {dispatch}) })),
       alt: r.defaultAlt, spd: r.defaultSpd, mach: r.defaultMach, approach: r.approach?.name || null,
       active: r.active, finished: r.finished, origin: r.fromOrigin ? { ...r.origin } : null,
     },
@@ -121,6 +129,12 @@ function restoreRoute(route, r, world, category) {
       groundAt: (x, z) => world.getGroundHeight(x, z), bounds: world.region?.id==='world' ? null : world.region?.local,
       obstacleAt: world.getObstacleHeight && ((x, z) => world.getObstacleHeight(x, z)),
     })) throw new Error('runway');
+  }
+  for (const [i, p] of r.user.entries()) {
+    const w = route.user[i];
+    if (p.dispatch) w.dispatch = true;
+    if (p.via || p.departure) Object.assign(w, { via:p.via, departure:p.departure, hiddenFix:!!p.hiddenFix,
+      fixedAlt:true, fixedSpd:true, name:p.via || p.departure });
   }
   if (r.active > route.length || (route.length && (r.active === route.length) !== r.finished)) throw new Error('route');
   for (let i = 0; i < r.active; i++) route.sequence();

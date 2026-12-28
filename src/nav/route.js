@@ -13,6 +13,7 @@
 // active leg, whose FROM point is waypoints[active − 1] or, for the first leg / after a direct-to, `origin` (the
 // present position at that moment). Every edit increments `version` (UI caches) and notifies listeners; LNAV
 // sequencing increments `seq`. Positions are local meters (x east, z south), altitudes meters MSL.
+import { arrivalVectors } from './arrival.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 
 export const NM = 1852;
@@ -115,7 +116,8 @@ export class Route {
   _compile() {
     const list = this.user.slice();
     if (this.approach) list.push(...this.approach.points);
-    this.user.forEach((w, i) => { w.name = String(i + 1); });
+    let number = 0;
+    this.user.forEach((w) => { w.name = w.via || w.departure || String(++number); });
     this.waypoints = list;
     if (this.active > list.length) this.active = list.length;
     if (!list.length) { this.active = 0; this.finished = false; }
@@ -125,6 +127,9 @@ export class Route {
   add(x, z, { index = this.user.length, alt = null } = {}) {
     const w = { id: nextId++, x, z, alt: alt === alt ? alt : null, spd: null, mach: null, kind: 'wpt', name: '' };   // (NaN = none; no clamp here)
     const wasEmpty = !this.hasActive;
+    // Pilot edits belong before the generated arrival.
+    const auto = this.user.findIndex(w => w.via);
+    if (auto >= 0) index = Math.min(index, auto);
     index = Math.max(0, Math.min(this.user.length, index));
     this.user.splice(index, 0, w);
     if (wasEmpty) { this.active = this.finished ? index : Math.min(this.active, index); this.finished = false; this._resetOrigin(); }
@@ -137,7 +142,7 @@ export class Route {
 
   move(id, x, z) {
     const w = this.user.find((p) => p.id === id);
-    if (!w) return false;
+    if (!w || w.via || w.departure) return false;
     w.x = x; w.z = z;
     this._rebuildApproach();
     this._compile();
@@ -147,7 +152,7 @@ export class Route {
 
   remove(id) {
     const i = this.user.findIndex((p) => p.id === id);
-    if (i < 0) return false;
+    if (i < 0 || this.user[i].via || this.user[i].departure) return false;
     const [w] = this.user.splice(i, 1);
     if (i < this.active) {
       if (i === this.active - 1 && !this.fromOrigin) { this.origin.x = w.x; this.origin.z = w.z; }   // (the leg being flown stays as it is)
@@ -198,7 +203,7 @@ export class Route {
   /** "Direkt git" to an existing waypoint: the points before it are dropped, the leg starts at the present position. */
   directTo(id) {
     const i = this.indexOf(id);
-    if (i < 0) return false;
+    if (i < 0 || this.waypoints[i].via || this.waypoints[i].departure) return false;
     const nu = this.user.length;
     if (i < nu) this.user.splice(0, i);
     else {
@@ -248,22 +253,44 @@ export class Route {
    */
   setApproach(rw, category, env = this.env) {
     if (!rw || rw.landing === false) return null;     // departure-only runway end: no approach
-    if (env) this.env = env;
+    if (env) this.env = env.flight ? { groundAt: env.groundAt, obstacleAt: env.obstacleAt, bounds: env.bounds } : env;
     this.category = category || this.category;
+    this._dropVectors();
+    const f = this.category === 'airliner' && env?.flight;
+    if (f) {
+      // A fresh chart request replaces the automatically dispatched trip,
+      // never pilot-entered fixes. Keep the start of a live leg in place.
+      if (this.user.length && this.user.every(w => w.dispatch) && !env.dispatched) {
+        this.user = []; this.active = 0; this.finished = false; this._resetOrigin();
+      }
+      this._compile();
+    }
     this.approach = { rw, category: this.category, name: rw.name, points: [] };
     // idle (nothing to fly, or flown to the end) or flying the old approach: fly the new one from its first point, built
     // from and flown from the present position. A kept active would point past a shorter approach (LNAV invalid for
     // good) or into the middle of a longer one; the user points are behind the aircraft then
     const restart = !this.hasActive || this.active >= this.user.length;
     if (restart) { this.active = this.user.length; this.finished = false; this._resetOrigin(); }
+    if (f) this.approach.profile = { altitude: f.altitude, agl: f.agl, speed: f.groundSpeed || f.airspeed,
+      ias: f.ias, onGround: f.onGround, cruise: f.cruise };
     this._rebuildApproach(true, restart);
     this._compile();
     this._changed('approach');
     return this.approach;
   }
 
+  // Fixed samples live before the four-slot ILS procedure in both cores.
+  // They fly as normal en-route legs, so the takeoff cleanup still runs.
+  _dropVectors() {
+    const i = this.user.findIndex(w => w.via);
+    if (i < 0) return;
+    this.user.length = i;
+    if (this.active >= i) { this.active = i; this._resetOrigin(); }
+  }
+
   clearApproach() {
     if (!this.approach) return;
+    this._dropVectors();
     const nu = this.user.length;
     this.approach = null;
     if (this.active > nu) this.active = nu;
@@ -277,13 +304,32 @@ export class Route {
   _rebuildApproach(force = false, here = false) {
     const A = this.approach;
     if (!A) return;
+    if (A.profile) {
+      if (!force && this.activeWaypoint?.via && this.active > this.user.findIndex(w => w.via)) return;
+      this._dropVectors();
+    }
     const nu = this.user.length;
-    if (!force && this.active >= nu && A.points.length && this.hasActive) return;
+    if (!force && !A.profile && this.active >= nu && A.points.length && this.hasActive) return;
     let from;
     if (nu && !here) {
       const last = this.user[nu - 1], prev = this.active === nu - 1 && this.fromOrigin ? this.origin : nu > 1 ? this.user[nu - 2] : null;
       from = { x: last.x, z: last.z, track: prev ? courseTo(prev.x, prev.z, last.x, last.z) : NaN };
     } else from = { x: this.px, z: this.pz, track: this.pValid ? this.ptrack : NaN };
+    if (A.profile && Number.isFinite(from.track)) {
+      const rw = A.rw, last = nu && !here ? this.user[nu - 1] : null;
+      const f = last ? { altitude: this.altFor(last) ?? A.profile.altitude, agl: Infinity,
+        speed: A.profile.speed || last.spd, ias: last.spd || A.profile.ias } : A.profile;
+      const x = from.x - rw.x, z = from.z - rw.z, ahead = -x * rw.dx - z * rw.dz, side = -x * rw.dz + z * rw.dx;
+      const established = ahead > 2.5 * NM && Math.abs(side) < 250 && Math.abs(wrapPi(from.track - rw.course)) < 8 * DEG &&
+        ahead < 23000 && f.altitude < gsAltAt(rw, ahead) + 60 &&
+        f.ias <= (ahead > 14500 ? 230 : 195) * KT && !f.onGround;
+      if (!established) {
+        const fix = buildApproach(rw, A.category, { x: rw.x - 30000 * rw.dx, z: rw.z - 30000 * rw.dz, track: rw.course }, this.env)[0];
+        const points = arrivalVectors({ ...from, ...f }, rw, fix, this.env);
+        for (const p of points) this.user.push({ ...p, kind: 'wpt', id: nextId++, fixedSpd: true, fixedAlt: true, mach: null });
+        if (points.length) from = { ...points.at(-1), track: rw.course };
+      }
+    }
     const old = A.points;
     A.points = buildApproach(A.rw, A.category, from, this.env);
     A.from = from;
