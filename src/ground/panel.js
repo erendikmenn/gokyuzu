@@ -623,7 +623,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         label='Pist '+runway+' · Bekleme';
         line=(course ? course+' · ' : '')+'Park freni çekili';
         note=approved ? 'Piste giriş iznin var. Uçak otomatik hizalanır. Kalkış izni yok.'
-          : 'Çizgide dur. İzinsiz piste girme.';
+          : 'Çizgide dur. Kulenin piste giriş iznini bekle.';
         step=approved ? 'Hizalan · Sonra kalkış izni iste' : 'DUR · Piste giriş iznini bekle';
         action='Piste gir ve hizalan';op='lineUp';break;
       case 'ready':

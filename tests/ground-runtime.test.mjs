@@ -28,7 +28,8 @@ view.reset({ x: 0, z: 0, heading: 0 }, world);
 const events = [];
 const metrics = createLegMetrics({ state, map: { id: 'sf' }, send: (_, data) => events.push(data) });
 metrics.start();
-const ops = createGroundOps({ state, hud, scene, input: { setThrottle() {} }, loader: { loadGLTF: async () => ({ scene: new Scene() }) },
+const input = { setThrottle() {} };
+const ops = createGroundOps({ state, hud, scene, input, loader: { loadGLTF: async () => ({ scene: new Scene() }) },
   useControls: (c) => { state.controls = c; }, demo: 'A15', onService: metrics.service });
 assert.equal(ops.active.stop.ref, 'A15');
 const cancel = () => [...document.querySelectorAll('button')].find((b) => b.dataset.op === 'cancel').click();
