@@ -49,6 +49,14 @@ export async function createEnvironment(ctx) {
   // night sky (NIGHTFX.sky, src/world-sf/night_sky.js): WebGL only, the node path keeps the LUT sky
   const nightSky = nightK > 0 && NIGHTFX.sky && !renderer.isWebGPURenderer;
 
+  // The sky LUT, environment map, and terrain shadow atlas are baked
+  // once in the survey grid. Turn the live illumination as the route
+  // grid turns, keeping the vectors referenced by cloud and cockpit shaders.
+  const regional = ctx.map?.id === 'world' && !!ctx.map.regions && !renderer.isWebGPURenderer;
+  const up = new THREE.Vector3(0, 1, 0);
+  const sceneSun = regional ? sunDirection.clone() : sunDirection;
+  const lightDirection = nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sceneSun;
+
   // sun color at low altitude (through the whole atmosphere, incl. the haze layer)
   const Tg = sunTransmittance(30, sunDirection.y);
   const sunRGB = Tg.map((t) => t * ATMO.sunE);
@@ -67,10 +75,10 @@ export async function createEnvironment(ctx) {
 
   const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
   const longView = LOOKFX.far && (look.enabled || nightK > 0), nightAir = nightSky && NIGHTFX.air ? NIGHT_AIR : null;   // (the classic day stays as it is)
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover });
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover, rotating: regional && !nightAir });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
-  if (nightAir) carryGlow(scene.fog.color);
+  if (nightAir || regional) carryGlow(scene.fog.color);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // the day look is exposed for sunlit ground, as a camera is: ground of 20 % reflectance comes out in the middle of the
   // range (it lay a stop below), a white fuselage in the sun stays under full white; other sun heights are metered from there
@@ -330,19 +338,33 @@ ${NIGHT_SKY_DITHER}
     return result;
   }
 
+  function orientLight(yaw) {
+    sceneSun.copy(sunDirection).applyAxisAngle(up, yaw);
+    skyUniforms.uSunDir.value.copy(sceneSun);
+    if (lightDirection !== sceneSun) lightDirection.copy(moonDir).applyAxisAngle(up, yaw);
+    if (moon) moon.position.copy(moonDir).applyAxisAngle(up, yaw);
+    if (nightSky) {
+      skyUniforms.uRealSun.value.copy(sceneSun);
+      skyUniforms.uMoonDir.value.copy(moonDir).applyAxisAngle(up, yaw);
+      stars.rotation.y = yaw;
+    }
+    sun.position.copy(lightDirection);
+    scene.environmentRotation.y = yaw;
+  }
+
   const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
     // (for the airliners' flight decks: their finish and the head's pitch, WebGL only as before; the world itself reads ctx.daylight)
     daylight: look.enabled && !renderer.isWebGPURenderer,
-    sunDirection,
+    sunDirection: sceneSun,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
     sun, moon, hemi, dome, get bank() { return bank; },
     /** Whether the light casts shadows at all here (not at night, not with ?shadows=0), whatever the quality. */
     shadowsOn,
     /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
-    lightDirection: nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sunDirection,
+    lightDirection,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),
     skyUniforms,
     lut,
@@ -377,6 +399,8 @@ ${NIGHT_SKY_DITHER}
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
     update(dt, camera, frame) {
       viewer = camera;
+      const yaw = regional ? frame?.yaw || 0 : 0;
+      if (regional) orientLight(yaw);
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
       if (stars) { stars.material.uniforms.uTime.value = time; if (renderer.getPixelRatio) stars.material.uniforms.uPx.value = renderer.getPixelRatio(); }
@@ -389,7 +413,7 @@ ${NIGHT_SKY_DITHER}
         glowCentres(id, x, z, skyUniforms.uGlowC.value);
         skyUniforms.uGlowAir.value = cityGlow(id, x, z, skyUniforms.uGlowC.value);
       }
-      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? skyUniforms.uGlowAir.value : 0);
+      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? skyUniforms.uGlowAir.value : yaw);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       if (farGrows) {

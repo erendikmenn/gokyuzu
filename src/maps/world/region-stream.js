@@ -266,7 +266,7 @@ export function streamRegions(ctx,base,registry,factories){
   const original={...base};
   const blend=base.setRegionBlend?.bind(base);
   let progress=0;
-  const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0};
+  const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0};
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
   function select(p,position) {
@@ -337,6 +337,17 @@ export function streamRegions(ctx,base,registry,factories){
     skyFrame.blend=stats.regionBlend;
     skyFrame.camera=shown?.cam??null;
     skyFrame.matrix=shown?.root.matrix??null;
+    // The route grid can turn by over 120 degrees between Istanbul and
+    // the Bay. Follow geographic east during cruise, then the survey's
+    // exact projected east where its terrain has baked solar shadows.
+    const {x,z}=camera?.position||focus;
+    const course=T.MathUtils.degToRad(ctx.runways?.headingOffset?.(x,z)||0);
+    skyFrame.yaw=course;
+    if(shown){
+      const axes=shown.chart.axes;
+      const delta=Math.atan2(-axes[1],axes[0])-course;
+      skyFrame.yaw+=skyFrame.blend*Math.atan2(Math.sin(delta),Math.cos(delta));
+    }
     skyFrame.city=0;
     if(shown?.cityBounds){
       const {minX,maxX,minZ,maxZ}=shown.cityBounds,{x,z}=shown.cam.position;

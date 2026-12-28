@@ -16,7 +16,7 @@ function create(focus,fields=[]){
   const object=new Group(),globe=new Group();
   let weight;
   object.add(globe);
-  const ctx={focus,map:{utm,fields,regions},loader:{loadJSON:async()=>({})}};
+  const ctx={focus,map:{utm,fields,regions},runways:{headingOffset:()=>179},loader:{loadJSON:async()=>({})}};
   const registry=Object.fromEntries(['sf','ist','tr'].map(id=>[id,{id,assets:id+'/',data:id+'/'}]));
   const world=streamRegions(ctx,{object,stats:{},showGlobe(v){globe.visible=v;},getHeight:()=>1,
     setRegionBlend(w){weight=w;},update(){},dispose(){},updateSigns(){}},registry,{
@@ -43,6 +43,8 @@ await world.ready;
 tick(approach);await settle(world);
 const native=world.object.getObjectByName('native-region-sf');
 assert.ok(globe.visible&&!native.visible);
+const cruiseYaw = 179*Math.PI/180;
+assert.equal(world.skyFrame.yaw,cruiseYaw);
 assert.equal(tick(entry,0),0);
 assert.equal(world.getHeight(entry.x,entry.z),45);
 for(let i=1;i<=32;i++){
@@ -50,6 +52,9 @@ for(let i=1;i<=32;i++){
   const previous=world.stats.regionBlend,w=tick(p);
   assert.ok(w>previous && w-previous<.05);
   if(i===16)assert.equal(w,.5);
+  const axes=native.matrix.elements, localYaw=Math.atan2(-axes[2],axes[0]);
+  const diff=localYaw-cruiseYaw, want=cruiseYaw+w*Math.atan2(Math.sin(diff),Math.cos(diff));
+  assert.ok(Math.abs(world.skyFrame.yaw-want)<1e-9, 'light follows the shortest angle into the survey grid');
   assert.equal(globe.visible,i<32);
   assert.ok(native.visible);
   assert.equal(world.stats.region,'sf');
@@ -66,6 +71,7 @@ assert.ok(halfway>.5&&halfway<.55);
 for(let i=0;i<18;i++)tick(exit);
 assert.equal(world.stats.regionBlend,0);
 assert.ok(globe.visible&&!native.visible);
+assert.equal(world.skyFrame.yaw,cruiseYaw);
 tick(point(37.2));
 assert.equal(native.parent,null);
 world.dispose();

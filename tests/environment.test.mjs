@@ -137,6 +137,28 @@ for (let i = 0; i < 60; i++) {
   assert.equal(ist.env.bank, null);
   ist.env.setFogBank(true); assert.equal(ist.env.fogBankEnabled, false);
 }
+// Day, night, and both directions of a great-circle journey. A changed
+// chart angle should not invalidate the baked sky or accumulate rotation.
+for (const night of [false, true]) {
+  const w = await world('?fogbank=0', { map: { id: 'world', regions: {} }, night });
+  const { env, camera, scene } = w, sun = env.sunDirection.clone(), light = env.lightDirection.clone();
+  const sky = scene.environment, axis = new THREE.Vector3(0, 1, 0), source = env.lut.uniforms.uSunDir.value.clone();
+  const key = env.lightDirection, disk = env.sunDirection;
+  for (const yaw of [0, 2.43, 3.14, -3.14, -1.07, 0]) {
+    env.update(.016, camera, { id: null, yaw });
+    const wantSun = sun.clone().applyAxisAngle(axis, yaw), wantLight = light.clone().applyAxisAngle(axis, yaw);
+    assert.ok(wantSun.distanceTo(disk) < 1e-9 && wantSun.distanceTo(env.skyUniforms.uSunDir.value) < 1e-9);
+    assert.ok(wantLight.distanceTo(key) < 1e-9 && wantLight.distanceTo(env.sun.position) < 1e-9);
+    assert.equal(scene.environmentRotation.y, yaw);
+    assert.equal(scene.environment, sky);
+    assert.ok(env.lut.uniforms.uSunDir.value.equals(source));
+    assert.equal(scene.fog.color.b, night ? .8 : yaw);
+    if (night) {
+      assert.ok(wantLight.distanceTo(env.skyUniforms.uMoonDir.value) < 1e-9);
+      assert.ok(wantSun.distanceTo(env.skyUniforms.uRealSun.value) < 1e-9);
+    }
+  }
+}
 // The World flight crosses the Bay in the rotated arrival frame. The fog
 // footprint and camera-in-cloud test must follow the very same transform.
 {
