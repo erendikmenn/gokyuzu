@@ -42,7 +42,7 @@ const back=.695;
 function canopy(id){
   const wide=id==='a350',line=profiles[id]||profiles.a320neo;
   const left=wide?11:10,right=wide?19:18;
-  const positions=[],colors=[],indices=[];
+  const positions=[],colors=[],indices=[],weights=[];
   const tint=new T.Color(),mix=T.MathUtils.lerp;
   // The cab end is rectangular. Six fabric pleats fan out towards the
   // contoured compression pad. Share vertices along each curved rib.
@@ -57,15 +57,18 @@ function canopy(id){
       // The last two pleats then turn away from the cockpit windows.
       const taper=wide ? Math.max(0,(t-.66)/.34) : t;
       return [(back+x-.009)*t,mix(2.5*high,y,taper)+dx/len*offset,
-        -mix(start,d,taper)+dy/len*offset];
+        -mix(start,d,taper)+dy/len*offset,t];
     });
   }
   function strip(a,b,color){
     const base=positions.length/3;
     tint.setHex(color);
     for(let i=0;i<a.length;i++){
-      positions.push(...a[i],...b[i]);
-      for(let j=0;j<2;j++)colors.push(tint.r,tint.g,tint.b);
+      for(const [x,y,z,t] of [a[i],b[i]]){
+        positions.push(x,y,z);
+        colors.push(tint.r,tint.g,tint.b);
+        weights.push(ease((t-.06)/.78));
+      }
       const n=base+2*i;
       if(i)indices.push(n-2,n-1,n,n,n-1,n+1);
     }
@@ -91,7 +94,7 @@ function canopy(id){
   const floor=wide ? [[-1.24,-.078],[-.6,-.04],[0,0],[.8,.088],[1.47,.185],[2.12,.29]]
     : id==='b737' ? [[-.965,-.089],[-.6,-.056],[0,0],[.8,.114],[1.47,.229],[1.73,.276]]
     : [[-.965,-.013],[-.6,-.01],[0,0],[.8,.061],[1.47,.15],[1.734,.197]];
-  const edge=(dy,t)=>floor.map(([d,x])=>[(back+x-.018)*t,dy,-d]);
+  const edge=(dy,t)=>floor.map(([d,x])=>[(back+x-.018)*t,dy,-d,t]);
   strip(edge(-.035,0),edge(-.035,.84),0x596570);
   strip(edge(-.035,.84),edge(-.035,1),0x212730);
   strip(edge(-.035,1),edge(-.176,1),0x171e27);
@@ -102,12 +105,42 @@ function canopy(id){
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  return g;
+  return {geometry:g,align:fitSeal(g,new Float32Array(weights))};
+}
+
+// The tunnel end stays square. The outer lip and toe plate meet the
+// tilted fuselage in the 1L sill frame. Distribute that difference
+// through the pleats, always starting from the original fabric.
+function fitSeal(geometry,weights){
+  const {position}=geometry.attributes;
+  const up=new T.Vector3(0,1,0),v=new T.Vector3(),turned=new T.Vector3();
+  const last=new T.Quaternion(),relative=new T.Quaternion();
+  let rest;
+  return (h,rotation)=>{
+    if(rotation)relative.setFromAxisAngle(up,h*rad).multiply(rotation).normalize();
+    else relative.identity();
+    if(1-Math.abs(last.dot(relative))<5e-10)return;
+    last.copy(relative);
+    rest??=position.array.slice();
+    if(1-Math.abs(relative.w)<5e-10)position.array.set(rest);
+    else for(let i=0;i<position.count;i++){
+      if(!weights[i])continue;
+      v.fromArray(rest,3*i);
+      turned.copy(v);turned.x-=back;
+      turned.applyQuaternion(relative);turned.x+=back;
+      v.lerp(turned,weights[i]);
+      position.setXYZ(i,v.x,v.y,v.z);
+    }
+    position.needsUpdate=true;
+    geometry.computeVertexNormals();
+    geometry.boundingSphere=geometry.boundingBox=null;
+  };
 }
 
 export function bridgeCanopy(root,id,lamps){
   const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.87});
-  const shell=new T.Mesh(canopy(id),fabric),lod=new T.LOD();
+  const {geometry,align}=canopy(id);
+  const shell=new T.Mesh(geometry,fabric),lod=new T.LOD();
   shell.name='bridge-canopy';
   shell.castShadow=shell.receiveShadow=true;
   lamps.apply(shell);
@@ -117,10 +150,11 @@ export function bridgeCanopy(root,id,lamps){
   root.add(lod);
   return {
     begin(){lod.visible=false;},
-    draw(head,k){
+    draw(head,k,rotation){
       lod.visible=true;
       lod.position.copy(head);
       lod.rotation.y=-head.h*rad;
+      align(head.h,rotation);
       shell.position.x=2.53-back;
       // Extend only over the final approach. Varying this local scale
       // avoids a mesh upload while the tunnel moves.

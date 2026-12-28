@@ -5,7 +5,7 @@ import { airframe } from './ground-airframe.mjs';
 import { bindDoors } from '../src/aircraft/a350/doors.js';
 import { rampDoors } from '../src/ground/ramp-doors.js';
 import { equipment } from '../src/ground/ramp-equipment.js';
-import { serviceLayout } from '../src/ground/ramp-traffic.js';
+import { rad, serviceLayout, serviceMounts, station } from '../src/ground/ramp-traffic.js';
 import { serviceShot } from '../src/ground/ramp-view.js';
 
 const nose={x:0,y:0,z:0,h:0},gate25={x:-11.3776,z:-.1422,floor:4.9};
@@ -35,6 +35,67 @@ function faces(mesh,clip){
     if(!clip||box.intersectsBox(clip))list.push({box:box.clone(),t:tri.clone()});
   }
   return list;
+}
+
+// Express the tilted fabric back in the same contact_nose frame as the
+// exterior triangles. Keep this pose for the complete plug-door sweep.
+async function inclined(model,id,skin,clip,rim){
+  const spec=(await import('../src/aircraft/'+id+'/spec.js')).default;
+  const contact=spec.contacts.find(c=>c.kind==='nose').position;
+  const scene=new T.Scene(),stage=new T.Group(),bay=new T.Group(),body=model.root.clone();
+  const guide={x:-123.5746793865,z:1275.594921583,h:163.83574824},level=951.103;
+  const anchor={x:0,y:level,z:0,h:guide.h},layout=serviceLayout(id);
+  bay.position.set(guide.x,0,guide.z);
+  stage.add(bay);scene.add(stage,body);
+  const gear=equipment(bay,(p,y)=>new T.Vector3(p.x,level+y,p.z),id,.05,spec);
+  const cab={...station(anchor,-.1422,-11.3776),floor:4.9};
+  function draw(k){
+    const {door}=serviceMounts(layout,contact,body,guide,level);
+    gear.begin();gear.bridge(cab,anchor,door,k);gear.finish();
+    scene.updateMatrixWorld(true);
+    return bay.getObjectByName('bridge-canopy');
+  }
+  body.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),-guide.h*rad);
+  body.position.set(guide.x,level,guide.z).sub(v.copy(contact).applyQuaternion(body.quaternion));
+  const shell=draw(1),geometry=shell.geometry,{position,normal,color}=geometry.attributes;
+  const rest=position.array.slice(),paint=color.version;
+  if(id==='a350'){
+    // Recorded gate 116 body pose, including the lateral slope.
+    body.position.set(-130.7878,955.083484,1250.7092);
+    body.quaternion.set(.004198908375704,-.9896110203188033,.030083724009419,.1405253257664);
+  }else{
+    body.quaternion.setFromEuler(new T.Euler(.058,-guide.h*rad,-.021,'YXZ'));
+    body.position.set(guide.x,level,guide.z).sub(v.copy(contact).applyQuaternion(body.quaternion));
+  }
+  const versions=[position.version,normal.version];
+  let cloth;
+  for(const k of [.78,.9,.96,.99,.998,1]){
+    draw(k);
+    const matrixWorld=new T.Matrix4().makeTranslation(-contact.x,-contact.y,-contact.z)
+      .multiply(body.matrixWorld.clone().invert()).multiply(shell.matrixWorld);
+    const local={geometry,matrixWorld};
+    cloth=faces(local);
+    clear(cloth.filter(f=>clip.intersectsBox(f.box)),skin);
+    if(k!==1)continue;
+    let count=0;
+    for(let i=0;i<position.count;i++){
+      if(rest[3*i]===0)assert.ok(v.fromBufferAttribute(position,i).equals(new T.Vector3().fromArray(rest,3*i)),
+        'cab end remains square');
+      if(i%2 && tint.fromBufferAttribute(color,i).getHex()===0x111823)
+        assert.ok(v.fromBufferAttribute(position,i).applyMatrix4(matrixWorld).distanceTo(rim[count++])<.000003,
+          'tilted 1L pressure pad diverged from measured profile');
+    }
+    assert.equal(count,rim.length);
+  }
+  for(let i=0;i<60;i++)draw(1);
+  assert.deepEqual([position.version,normal.version],[versions[0]+1,versions[1]+1],'one update per attitude');
+  assert.equal(color.version,paint);
+  assert.ok(position.count<=1500);
+  scene.remove(body);
+  draw(1);
+  assert.deepEqual(position.array,rest,'unloaded airframe releases the seal');
+  gear.dispose();
+  return cloth;
 }
 
 for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:['','.phone']){
@@ -86,7 +147,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
   service.update(model.root,request,0);
   const panel=model.root.getObjectByName(id==='a350'?'door_1L':'service-door-1L');
   const turn=id==='a350'?bindDoors(model.root,[panel,model.root.getObjectByName('door_AFT')]):null;
-  const cloth=faces(shell);
+  const cloth=[...faces(shell),...await inclined(model,id,skin,clip,rim)];
   for(let i=0;i<=120;i++){
     if(i && turn)turn(.05,{doors:i<=60?1:0},true);
     if(i && !turn)service.update(model.root,i<=60?request:0,.05);

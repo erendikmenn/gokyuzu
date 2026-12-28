@@ -101,21 +101,22 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 // Guidance gives a horizontal station. At LTAC the pitch of the A350
-// moves its real coupling over 25 cm ahead of that point. Bind once to
-// the nearby player rig, leaving the layout as fallback during an LOD swap.
-function towSocket(bay,spec){
+// moves its real coupling over 25 cm ahead of that point and changes
+// the angle of the 1L pressure seal. Bind once to the nearby player rig,
+// leaving the layout as fallback during an LOD swap.
+function serviceRig(bay,spec){
   const contact=spec?.contacts?.find(c=>c.kind==='nose')?.position;
-  if(!contact)return;
+  if(!contact)return {};
   const wide=spec.id==='a350', node=wide?'service_tow':'gear_nose_piston';
   const v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),right=new THREE.Vector3();
   const turn=new THREE.Quaternion();
   let rig,socket;
-  return (nose,eye)=>{
+  function find(nose){
     const scene=bay.parent?.parent;
     if(!scene)return;
     const near=o=>o.isGroup && o.visible &&
       v.copy(contact).applyQuaternion(o.quaternion).add(o.position).sub(bay.position).distanceToSquared(nose)<2.25;
-    if(rig?.parent!==scene || !near(rig)){
+    if(rig?.parent!==scene || !near(rig) || !socket.parent){
       rig=socket=null;
       for(const o of scene.children){
         if(o===bay.parent || !near(o))continue;
@@ -124,8 +125,11 @@ function towSocket(bay,spec){
           rig=o;socket=found;break;
         }
       }
-      if(!socket)return;
     }
+    return rig;
+  }
+  function socketAt(nose,eye){
+    if(!find(nose))return;
     // syncRig has set this frame's body pose. The truck itself gets its
     // new steer just after ground operations, so use the live tow angle
     // about the strut instead of last frame's truck yaw.
@@ -139,7 +143,8 @@ function towSocket(bay,spec){
     turn.setFromAxisAngle(up,Math.atan2(v.x,-v.z)-nose.h*rad).premultiply(rig.quaternion);
     if(wide)eye.add(v.copy(socket.position).applyQuaternion(turn));
     return right.set(1,0,0).applyQuaternion(turn);
-  };
+  }
+  return {socket:socketAt,aircraftRotation:nose=>find(nose)?.quaternion};
 }
 
 export function equipment(root, ground, aircraft, pavement = 0, spec) {
@@ -149,7 +154,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
-  const socket=towSocket(root,spec);
+  const {socket,aircraftRotation}=serviceRig(root,spec);
   const crew=marshaller(root,ground,pavement,aircraft,shadow);
   let collar,tractor;
   const { beam, box } = parts;
@@ -229,7 +234,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     surround(0x2a435a,1.154,1.38,.119);
     surround(0x242c33,1.842,.079,.176);
     collar??=bridgeCanopy(root,aircraft,lamps);
-    collar.draw(head,k);
+    collar.draw(head,k,aircraftRotation?.(nose));
     box(0x181e26,at(0,2.336,-.082),.37,.133,.164,h);
     box(yellow,at(.44,2.147,-.056),.198,.065,3.44,h);
     box(steel, at(0,.04,-.145), 1.04, .19, 2.79, h);
