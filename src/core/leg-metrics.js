@@ -4,7 +4,8 @@ import { AIRCRAFT } from '../aircraft/registry.js';
 import { CRUISE_RATES } from '../flight/long-haul-clock.js';
 
 const SERVICES = new Set(['taxi', 'parked', 'rundown', 'connect', 'docking', 'unload', 'unloading', 'empty',
-  'refuel', 'load', 'loading', 'loaded', 'disconnect', 'hook', 'push', 'towing', 'unhook', 'start', 'route', 'done', 'cancel']);
+  'refuel', 'load', 'loading', 'loaded', 'disconnect', 'hook', 'push', 'towing', 'unhook', 'start', 'route',
+  'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'ready', 'done', 'cancel']);
 const runwayCode = name => typeof name === 'string' ? name.split(' ')[0] : undefined;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 

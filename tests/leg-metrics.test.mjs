@@ -93,8 +93,11 @@ const totals = d => [d.real, d.sim, d.km];
   state.landing.awaitingResult = false;
   move(.1, .1, 1);
   assert.equal(events.at(-1).outcome, 'landed');
-  m.service('taxi'); m.service('taxi'); m.service('parked'); m.service('refuel'); m.service('done');
-  assert.deepEqual(events.filter(d => d.st === 'service').map(d => d.step), ['taxi', 'parked', 'refuel', 'done']);
+  m.service('taxi'); m.service('taxi'); m.service('parked'); m.service('refuel');
+  const departure = ['taxiOut', 'taxiStop', 'taxiOut', 'holdShort', 'lineUp', 'ready'];
+  for (const step of departure) { m.service(step); m.service(step); }
+  m.service('done');
+  assert.deepEqual(events.filter(d => d.st === 'service').map(d => d.step), ['taxi', 'parked', 'refuel', ...departure, 'done']);
   navRoute.approach = { rw: { airport: 'LTBJ' } };
   navRoute.finished = false;
   move(.1, .1, 0);
