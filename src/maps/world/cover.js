@@ -167,7 +167,8 @@ float coverOpacity(vec2 index) {
   vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
   return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
 }
-vec4 vectorSample(vec2 uv,float dist,out float coverage) {
+vec4 vectorSample(vec2 uv,float dist,out float coverage,out vec3 tap) {
+  tap=vec3(0.);
   coverage=0.;
   if (dist>=6800. || uGeoBasis.x<.087) return vec4(0.);
   vec2 d=uv-uGeoLocal;
@@ -189,6 +190,7 @@ vec4 vectorSample(vec2 uv,float dist,out float coverage) {
   // waterways through a boundary without bleeding into another slot.
   vec2 size=vec2(textureSize(uCoverMap,0).xy);
   vec2 st=(1.+pos*(size-2.))/size;
+  tap=vec3(st*size-.5,float(k));
   vec4 layer=textureLod(uCoverMap,vec3(st,float(k)),0.);
   // Keep the forward neighbourhood readable through the middle distance.
   // Incoming rows already have neighbour feathering. Only fade in the
@@ -199,6 +201,10 @@ vec4 vectorSample(vec2 uv,float dist,out float coverage) {
   float fade=1.-smoothstep(outer-.73,outer+.26,radius);
   coverage=opacity*fade*(1.-smoothstep(3300.,6600.,dist));
   return layer;
+}
+vec4 vectorSample(vec2 uv,float dist,out float coverage) {
+  vec3 unused;
+  return vectorSample(uv,dist,coverage,unused);
 }
 vec4 vectorDetail(vec2 uv,float dist) {
   float coverage;

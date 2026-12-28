@@ -50,9 +50,40 @@ vec2 photoUV(vec2 ll) {
 }
 `;
 
+// As in SF's local ground, the distances are linear and the class
+// numbers are categorical. Resolve each of the four classes first:
+// halfway between a motorway and a viaduct there is no new sidewalk.
+// The one-pixel MVT gutter keeps every neighbour in this array layer.
+export const streetSamples = /* glsl */`
+vec4 surveyClasses(vec3 tap) {
+  ivec3 p=ivec3(floor(tap));
+  vec2 f=fract(tap.xy);
+  vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+  vec4 c=floor(vec4(texelFetch(uCoverMap,p,0).a,
+                    texelFetch(uCoverMap,p+ivec3(1,0,0),0).a,
+                    texelFetch(uCoverMap,p+ivec3(0,1,0),0).a,
+                    texelFetch(uCoverMap,p+ivec3(1,1,0),0).a)*(255./32.)+.5);
+  vec4 roads=w*step(vec4(.5),c)*vec4(lessThan(c,vec4(4.5)));
+  float total=dot(roads,vec4(1.));
+  // An unclassified paved area keeps its stone finish.
+  float way=total>0.?dot(roads,c)/total:5.;
+  float raised=dot(w,vec4(equal(c,vec4(6.))));
+  float walks=dot(w,vec4(equal(c,vec4(5.))));
+  float paint=dot(roads,vec4(lessThan(c,vec4(2.5))));
+  return vec4(way,raised,walks,paint);
+}
+vec4 surveyFinish(vec3 land,float rd,float sfExpPx,float sfExpWay,
+                  float gNear,float n1,float sfExpIn,float far) {
+  float rcl=sfExpWay;
+${streetSurface}
+  return vec4(land,onRoad);
+}
+`;
+
 export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
-    float way=features.a*(255./32.);
-    float bridge=step(5.5,way)*(1.-step(6.5,way));
+    vec4 types=vec4(0.);
+    if(features.r>0.)types=surveyClasses(streetTap);
+    float way=types.x,bridge=types.y,walk=types.z;
     float landRoad=(1.-smoothstep(-.2,.2,rd))*(1.-bridge);
     float green=min(1.,features.g*2.)*smoothstep(-.1,1.2,rd);
     image.a=mix(image.a,0.,features.b*coverage);
@@ -82,24 +113,29 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
       // filtering overestimates its distance at the centre line. Integrate
       // the footprint on these fine ways without blurring motorway paint.
       float metresPerTexel=(40030228.88/16384.)*uGeoBasis.x/(float(textureSize(uCoverMap,0).x)-2.);
-      float narrow=smoothstep(3.1,4.4,way)*(1.-smoothstep(5.,5.55,way));
+      float narrow=mix(smoothstep(3.1,4.4,way),1.,walk)*(1.-bridge);
       float pathPixel=narrow*1.05*metresPerTexel;
       rd-=narrow*clamp((metresPerTexel-1.4)*.26,0.,.9);
       float sfExpPx=clamp(max(sqrt(length(gx)*length(gy)),pathPixel),.02,6.);
       float dist=length(vSfWorld-cameraPosition);
       float far=smoothstep(1500.,6000.,dist);
       float gNear=1.-smoothstep(40.,1200.,dist);
-      float sfExpWay=way,rcl=way;
       float sfExpIn=coverage*(1.-bridge*features.b);
       float n1=textureGrad(uDetailTex,vSfWorld.xz/7.,gx/7.,gy/7.).r-.5;
-${streetSurface}
+      vec4 asphalt=surveyFinish(land,rd,sfExpPx,way,gNear,n1,sfExpIn,far);
+      if(walk>0.&&way<4.5) {
+        vec4 paving=surveyFinish(land,rd,sfExpPx,5.,gNear,n1,sfExpIn,far);
+        asphalt.rgb=mix(asphalt.rgb,paving.rgb,walk);
+      }
+      land=asphalt.rgb;
+      float onRoad=asphalt.a;
       // Align the ground transition to the concrete on elevated spans.
       land=mix(land,vec3(.058,.056,.054),bridge*onRoad*sfExpIn);
-      if(way<2.5) {
+      if(types.a>0.) {
         float edge=1.-smoothstep(.06,.18+sfExpPx*.5,abs(rd+.66));
         float paint=features.g*smoothstep(1.2,2.6,-rd);
         paint+=edge*min(.85,.15/sfExpPx);
-        land=mix(land,vec3(.63,.61,.55),paint*onRoad*gNear*sfExpIn);
+        land=mix(land,vec3(.63,.61,.55),paint*types.a*onRoad*gNear*sfExpIn);
       }
     }
     image.rgb=land;`;

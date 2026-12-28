@@ -4,7 +4,7 @@
 import { Vector3,Vector4 } from 'three';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
-import { photoSamples, surveyStreets } from './surface-samples.js';
+import { photoSamples, streetSamples, surveyStreets } from './surface-samples.js';
 import { landLight } from './land-light.js';
 import { outsideInset } from './tr-occupancy.js';
 
@@ -47,6 +47,7 @@ uniform float uLagoonBlend;
 uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 ${photoSamples}
+${streetSamples}
 `;
 
 // A world-only patch of the base colour. Never use the imagery mask to
@@ -73,7 +74,8 @@ const detail = /* glsl */`
       image.rgb=mix(image.rgb,air.rgb,air.a*inset*.97);
     }
     float coverage;
-    vec4 features=vectorSample(geo,range,coverage);
+    vec3 streetTap;
+    vec4 features=vectorSample(geo,range,coverage,streetTap);
     if(coverage>.001) {
 ${surveyStreets.replace('vSfWorld-cameraPosition','vSfWorld - cameraPosition')}
     }

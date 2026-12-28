@@ -3,7 +3,7 @@
 // change outside a prebuilt region.
 import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } from '../../world-sf/terrain-material.js';
 import { NIGHT_GROUND_FRAG } from '../../world-sf/night_ground.js';
-import { photoSamples, surveyStreets } from './surface-samples.js';
+import { photoSamples, streetSamples, surveyStreets } from './surface-samples.js';
 import { landLight } from './land-light.js';
 import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
@@ -69,6 +69,7 @@ vec2 sfNightLod(vec2 xz,float lod) {
 }
 
 ${photoSamples}
+${streetSamples}
 vec4 worldPhoto() {
   vec2 geo=relativeUV(vGroundOffset);
   vec2 absolute=uGeoWhole+geo;
@@ -98,7 +99,8 @@ vec4 worldPhoto() {
   }
   vec2 gx=dFdx(vGroundOffset),gy=dFdy(vGroundOffset);
   float coverage;
-  vec4 features=vectorSample(geo,range,coverage);
+  vec3 streetTap;
+  vec4 features=vectorSample(geo,range,coverage,streetTap);
   if (uNight>.5) {
     streetLights=features.rgb*features.a*coverage;
     image.a*=1.-coverage*(1.-features.a);
