@@ -1559,6 +1559,8 @@ LEG_LIMITS = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 8
 LEG_PLACEHOLDERS = {'AIR', 'AIRBORNE', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN',
                     'HOME', 'ORIGIN', 'START', 'END', 'TARGET', 'DEST', 'MAP', 'WORLD', 'USER', 'VIRTUAL', 'SYNTH'}
 LEG_RUNWAY = r'(?:0[1-9]|[12][0-9]|3[0-6])[LCR]?'
+# Only the ground runtime's mixed-case tokens extend the lowercase v1 vocabulary.
+LEG_GROUND_STEPS = {'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'brakeIn', 'taxiIn'}
 LEG_WORLD_SPAWN = re.compile(r'WORLD-(?:(?:GATE|AIR|FINAL|CITY|BRIDGE|KIZKULESI)-([A-Z0-9-]{2,8})'
                              r'|([A-Z0-9-]{2,8})-' + LEG_RUNWAY + ')')
 
@@ -1601,7 +1603,8 @@ def leg_observation(q):
                 and re.fullmatch(LEG_RUNWAY, q.get('arrRwy', '')) and q['arrRwy'] != q['s']):
             event['arrRwy'] = q['arrRwy']
     for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
-        if re.fullmatch(pattern, q.get(k, '')) and q[k] != q['s']:
+        ground = k == 'step' and event['st'] == 'service' and q.get(k) in LEG_GROUND_STEPS
+        if (ground or re.fullmatch(pattern, q.get(k, ''))) and q[k] != q['s']:
             event[k] = q[k]
     if q.get('outcome') in LEG_OUTCOMES:
         event['outcome'] = q['outcome']

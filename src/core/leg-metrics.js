@@ -5,8 +5,13 @@ import { CRUISE_RATES } from '../flight/long-haul-clock.js';
 import { contactStrip } from '../ground/runways.js';
 
 const SERVICES = new Set(['taxi', 'parked', 'rundown', 'connect', 'docking', 'unload', 'unloading', 'empty',
-  'refuel', 'load', 'loading', 'loaded', 'disconnect', 'hook', 'push', 'towing', 'unhook', 'start', 'route',
-  'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'ready', 'done', 'cancel']);
+  'refuel', 'load', 'loading', 'loaded', 'disconnect', 'hook', 'push', 'towing', 'unhook', 'start', 'starting',
+  'route', 'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'ready', 'brakeIn', 'vacate', 'cross', 'inbound',
+  'taxiIn', 'done', 'cancel']);
+const CLEARANCES = new Map([
+  ['push', 'cleared_push'], ['route', 'cleared_taxi'], ['holdShort', 'cleared_lineup'], ['ready', 'cleared_takeoff'],
+  ['vacate', 'cleared_vacate'], ['cross', 'cleared_cross'], ['inbound', 'cleared_inbound'],
+]);
 const runwayCode = name => typeof name === 'string' ? name.split(' ')[0] : undefined;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const PLACEHOLDERS = /^(?:AIR|AIRBORNE|CUSTOM|FREE|POINT|RANDOM|UNKNOWN|NONE|PIN|SPAWN|HOME|ORIGIN|START|END|TARGET|DEST|MAP|WORLD|USER|VIRTUAL|SYNTH)(?:-|$)/;
@@ -71,7 +76,7 @@ export function createLegMetrics({ state, map, send }) {
   const metres = map.distance || distance;
   let leg = 0, open = false, src, dst, sp, rate, real, sim, way, lastTick;
   let resets, finished, contact, landed, lastApproach, lastRequest, lastService, hadDestination;
-  let tookOff, depRwy;
+  let tookOff, depRwy, lastClearance;
   const previous = { x: 0, z: 0 };
   let pending = 0, published = 0;
   function rememberApproach() {
@@ -133,10 +138,12 @@ export function createLegMetrics({ state, map, send }) {
     depRwy = undefined;
     contact = null;
     landed = false;
-    lastService = null;
+    lastService = lastClearance = null;
     finished = navRoute.finished;
     anchor();
     emit(resumed ? 'resume' : 'start', undefined, final ? 'final' : undefined);
+    // On initial load beginGate runs before start. On restart the order reverses.
+    if (spawn?.gate && departure === undefined && !resumed) service(state.groundOps?.active?.phase);
   }
   function close(outcome, result) {
     if (!open) return;
@@ -194,9 +201,29 @@ export function createLegMetrics({ state, map, send }) {
     emit('arrival', undefined, 'touchdown');
   }
 
+  function service(step) {
+    // The turnaround belongs to the arriving leg, with its totals frozen until the next departure.
+    if ((!open && !landed) || !SERVICES.has(step) || step === lastService) return;
+    lastService = step;
+    emit('service', step === 'cancel' ? 'aborted' : step === 'done' ? 'done' : undefined, step);
+  }
+
+  function readback() {
+    // The panel can wait for a long time after clearance. Count one completed
+    // exchange, not every frame on 'ready', nor an interrupted request.
+    const trip = state.groundOps?.active, atc = trip?.atc;
+    if (!atc?.cleared || atc === lastClearance || atc.phase !== trip.phase) return;
+    const step = CLEARANCES.get(atc.phase);
+    if (step) {
+      lastClearance = atc;
+      emit('service', undefined, step);
+    }
+  }
+
   // Called once per simulated presentation frame, after the model and mission update. flown is
   // actual integrated time (cruise can stop part way through its ticks), never elapsed * rate.
   function frame(elapsed, flown, hidden) {
+    if (globe && (open || landed) && !hidden && !state.paused) readback();
     if (!open) {
       if (landed && !mission && navRoute.hasActive && navRoute.approach !== lastApproach && approach()) depart();
       return;
@@ -241,7 +268,7 @@ export function createLegMetrics({ state, map, send }) {
     }
   }
   return {
-    start, frame, landing,
+    start, frame, landing, service,
     seekFinal(code) {
       // The free-flight challenge resets the view directly, even after a completed landing.
       if (!open) { start(false, null, code); return; }
@@ -267,12 +294,6 @@ export function createLegMetrics({ state, map, send }) {
     saved() { if (open) emit('save'); },
     arrival(choice) {
       if (landed && ['continue', 'gate', 'route'].includes(choice)) emit('arrival', choice, 'choice');
-    },
-    service(step) {
-      // The turnaround belongs to the arriving leg, with its totals frozen until the next departure.
-      if ((!open && !landed) || !SERVICES.has(step) || step === lastService) return;
-      lastService = step;
-      emit('service', step === 'cancel' ? 'aborted' : step === 'done' ? 'done' : undefined, step);
     },
   };
 }

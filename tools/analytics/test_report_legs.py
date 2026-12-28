@@ -104,6 +104,20 @@ class LegTests(unittest.TestCase):
         self.assertEqual([r['rate'] for r in data.legs], [32, 128, 512, 1024])
         self.assertTrue(all(r['km10'] == 4448 and r['arrived'] for r in data.legs))
 
+    def test_ground_steps_keep_the_runtime_names_without_accepting_free_text(self):
+        phases = ['taxiOut', 'taxiStop', 'taxiOut', 'holdShort', 'lineUp', 'ready', 'cleared_takeoff',
+                  'brakeIn', 'vacate', 'taxiIn', 'cross', 'taxiIn', 'inbound', 'taxiIn', 'parked']
+        signals = [line(i, 'service', step=phase) for i, phase in enumerate(phases)]
+        d = load(signals + signals[::-1] + [line(20, 'mission', step='lineUp'), line(21, 'service', step='someName'),
+                                          line(22, 'service', step='taxiOut', s='taxiOut')])
+        f, other = d.legs
+        self.assertEqual(f['service'], {**{s: phases.count(s) for s in phases}, '*': 1})
+        self.assertEqual(f['mission'], {'*': 1})
+        self.assertEqual(other['service'], {'*': 1})
+        payload, _ = R.feed_snapshot(d, NOW)
+        self.assertIn(['Yer hizmeti', 'taxiIn', 3], tables(payload)['leg_steps'])
+        self.assertIn(['Yer hizmeti', 'cleared_takeoff', 1], tables(payload)['leg_steps'])
+
     def test_delayed_start_crosses_midnight_without_freezing_the_feed(self):
         end = line(2, 'end', 60, outcome='arrived', real=60, sim=960, km=230)
         _, stored = R.feed_snapshot(load([end]), NOW)

@@ -31,6 +31,8 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   dünya kataloğu bulunmadığından kod biçimi (2–8 büyük ASCII harf, rakam veya aradaki
   tire) ve bilinen yapay yer işaretleri denetlenir. `mid` ve `step` için yalnızca küçük
   ASCII harf, rakam, alt çizgi ve tire kabul edilir. Uzunluk sınırları sırasıyla 64 ve 32.
+  Yalnızca `service` olayında oyunun `taxiOut`, `taxiStop`, `holdShort`, `lineUp`,
+  `brakeIn` ve `taxiIn` adımları da özgün yazımlarıyla tanınır.
 - Dünya'da oyuncunun kullandığı ortak uçuş kaydedicisi `src` için kalkış meydanını,
   `dst` için seçilen yaklaşmayı veya doğrulanmış varış meydanını kullanır. İki
   meydanın katalog kimliği ile ICAO kodu farklıysa pistlerdeki kod geçerlidir.
@@ -47,6 +49,15 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   ve dokunup kalkma bölümü bitirmez. İniş başka piste yapıldıysa o meydan
   geçerlidir. Hedefin kaldırılması veya pist dışında durulması halinde `noDst=1`
   önceki hedefi siler. Eski kayıtlarda yalnızca alanın eksik olması hedefi silmez.
+- Kapıdan başlayan uçuşta etkin ilk hizmet aşaması ve sonraki geçişler birer kez
+  sayılır. Durup devam eden taksi tekrar sayılır. Dünya'da yer kontrolü ve kule
+  teyitleri `cleared_push`, `cleared_taxi`, `cleared_lineup`, `cleared_takeoff`,
+  `cleared_vacate`, `cleared_cross` ve `cleared_inbound` adımlarıyla izlenir.
+  Yalnızca tamamlanan teyit sayılır. Ses, çağrı metni ve kapı numarası alınmaz.
+  İnişten sonraki taksi ve park varılan bölüme aittir. Uçuş toplamları bu sırada
+  sabit kalır. Yeni yaklaşma seçimi veya tekrar kalkış yeni bölümü başlatır.
+  Mevcut göndericinin sayfa başına 40 hizmet olayı sınırı geçerlidir. Bu sınıra
+  ulaşılırsa yeni hizmet adımları eksik kalabilir. Bitiş olaylarının bütçesi ayrıdır.
 
 ## Mevcut v1 panosu
 

@@ -257,3 +257,42 @@ for (const invalid of [{ fpm: NaN }, { fpm: 6000 }, { cl: null }, { tdz: -5 }, {
   assert.equal(end.outcome, 'landed');
   assert.ok(!('sinkCms' in end || 'offsetDm' in end || 'thresholdM' in end));
 }
+
+{
+  const map = anchor('KJFK', 'EGLL');
+  const f = flight(map, map.spawns.find(s => s.gate), { destination: 'EGLL' });
+  const { metrics, state, events } = f;
+  const trip = { phase: 'connect' };
+  state.groundOps = { active: trip };
+  metrics.service(trip.phase); // main.js calls beginGate() before start()
+  assert.equal(events.length, 0);
+  metrics.start();
+  assert.deepEqual(events.map(e => [e.st, e.step]), [['start', undefined], ['service', 'connect']]);
+  const service = step => {
+    trip.phase = step;
+    metrics.service(step);
+    metrics.service(step);
+  };
+  service('connect');
+  service('starting');
+  service('ready');
+  trip.atc = { phase: 'ready', stage: 'reply', cleared: false, instruction: 'not a signal' };
+  metrics.frame(1, 1, false);
+  assert.equal(events.at(-1).step, 'ready');
+  trip.atc.cleared = true;
+  for (let i = 0; i < 4; i++) metrics.frame(1, 1, false);
+  service('done');
+  state.groundOps.active = null;
+  const [from,, to] = runwayEnds(map.runways);
+  liftoff(f, from);
+  touchdown(f, to);
+  metrics.arrival('gate');
+  const arrival = ['taxi', 'brakeIn', 'vacate', 'taxiIn', 'cross', 'taxiIn', 'inbound', 'taxiIn', 'parked'];
+  for (const step of arrival) { service(step); metrics.frame(1, 1, false); }
+  service('not_a_phase');
+  const steps = events.filter(e => e.st === 'service');
+  assert.deepEqual(steps.map(e => e.step), ['connect', 'starting', 'ready', 'cleared_takeoff', 'done', ...arrival]);
+  assert.ok(steps.slice(-arrival.length).every(e => e.leg === 1 && e.real === 5 && e.sim === 5 && e.dst === 'EGLL'));
+  assert.ok(!JSON.stringify(events).includes('not a signal'));
+}
+console.log('PASS World gate before start, tower readback once and arrival taxi to park');
