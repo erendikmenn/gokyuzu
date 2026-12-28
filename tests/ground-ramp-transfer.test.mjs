@@ -18,6 +18,13 @@ const nose={x:0,z:0,h:0},guide={p:nose};
 const camera=new T.PerspectiveCamera(57,1360/768,.5,6000);
 const m=new T.Matrix4(),v=new T.Vector3(),ray=new T.Raycaster();
 const point=(x,z)=>new T.Vector3(x,.218,z).applyMatrix4(m);
+// Handles can face either way. Sample the same physical end from the
+// outboard camera, including the spinner housings on reversed cases.
+function outboard(x,y) {
+  const toEye=camera.position.clone().sub(new T.Vector3().setFromMatrixPosition(m));
+  const side=toEye.dot(new T.Vector3().setFromMatrixColumn(m,2))<0?-1:1;
+  return new T.Vector3(x,y,side*.274).applyMatrix4(m);
+}
 const visible=(p,meshes)=>{
   ray.set(camera.position,v.subVectors(p,camera.position).normalize());
   ray.far=p.distanceTo(camera.position)-.002;
@@ -84,14 +91,24 @@ for(const id of ['a350','a320neo','b737']){
 
   // Look through the ladder frame from the unmodified service shot. A
   // populated instance buffer alone cannot prove that all 60 are readable.
-  let least=25;
+  const hard=scene.getObjectByName('baggage-shell'), fabric=scene.getObjectByName('baggage-fabric');
+  let least=25,hardIndex=0,fabricIndex=0;
   for(let i=0;i<60;i++){
     trim.getMatrixAt(i,m);
+    const soft=i%3===1;
+    const shell=soft?fabric:hard, index=soft?fabricIndex++:hardIndex++;
     let samples=0;
     for(let u=-2;u<=2;u++)for(let h=0;h<5;h++){
-      const p=new T.Vector3(.075*u,.036+h*.034,.274).applyMatrix4(m);
+      const p=outboard(.075*u,.036+h*.034);
       const ndc=p.clone().project(camera);
-      if(ndc.x>-.52 && ndc.x<.822 && ndc.y<.756 && ndc.y>-.90 && visible(p,geometry))samples++;
+      if(ndc.x<=-.52 || ndc.x>=.822 || ndc.y>=.756 || ndc.y<=-.90)continue;
+      // Require a real first hit on this case. A wheel or grip attached to
+      // the same shell is valid, but a neighbouring case or a gap is not.
+      ray.set(camera.position,v.subVectors(p,camera.position).normalize());
+      ray.far=camera.position.distanceTo(p)+.08;
+      const hit=ray.intersectObjects(geometry,false)[0];
+      if((hit?.object===trim && hit.instanceId===i) ||
+         (hit?.object===shell && hit.instanceId===index))samples++;
     }
     least=Math.min(least,samples);
     assert.ok(samples>=10,[id,i,'only',samples,'outboard samples visible'].join(' '));
@@ -118,7 +135,7 @@ for(const id of ['a350','a320neo','b737']){
         apron++;
         let samples=0;
         points:for(const u of [0,.139,-.139])for(const w of [0,.185,-.185]){
-          for(const p of [point(u,w),new T.Vector3(u,.105+w*.35,.274).applyMatrix4(m)]){
+          for(const p of [point(u,w),outboard(u,.105+w*.35)]){
             const ndc=p.clone().project(camera);
             if(ndc.x>-.52 && ndc.x<.822 && ndc.y<.756 && ndc.y>-.90 && visible(p,geometry)
                 && ++samples===2)break points;
