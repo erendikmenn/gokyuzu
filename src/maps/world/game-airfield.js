@@ -29,6 +29,27 @@ function corridor({ ends: [a, b], width }) {
   };
 }
 
+// Some directories carry a second measurement with reversed ends. Compare
+// the footprint, not the designator (parallel strips often share a number).
+// Keep the first, preferred record and leave the flight data untouched.
+function uniqueStrips(runways) {
+  const result = [];
+  for (const r of runways) {
+    const [a, b] = r.ends;
+    const repeated = result.some(({ ends: [p, q], width }) => {
+      const length = Math.hypot(q.x - p.x, q.z - p.z);
+      const dx = (q.x - p.x) / length, dz = (q.z - p.z) / length;
+      const tolerance = Math.min(width, r.width) * .2;
+      const near = (e, end) =>
+        Math.abs((e.x - end.x) * dz - (e.z - end.z) * dx) < tolerance &&
+        Math.abs((e.x - end.x) * dx + (e.z - end.z) * dz) < Math.min(40, length * .05);
+      return (near(a, p) && near(b, q)) || (near(a, q) && near(b, p));
+    });
+    if (!repeated) result.push(r);
+  }
+  return result;
+}
+
 // One mesh for all roofs and walls, two for the ground. Attribute coordinates
 // are in metres: roof sheets, curtain walls, concrete panels and lane markings
 // keep their scale even on a 400 m concourse.
@@ -420,9 +441,15 @@ function airportStream(object, utm, field, strip, night, bridge) {
 }
 
 export function gameAirfield(object, field, airports, utm, nightK = 0) {
-  const airport = airports.find(a => a.icao === (field?.icao || field?.id)) || airports[0];
-  if (!airport?.runways.length) return null;
-  const { icao, runways } = airport;
+  const code = field?.icao || field?.id;
+  const airport = code ? airports.find(a => a.icao === code) : airports[0];
+  if (!airport?.runways?.length) return null;
+  const { icao } = airport;
+  const usable = airport.runways.filter(r => r?.ends?.length === 2 && r.width > 0 &&
+    Number.isFinite(r.width) && r.ends.every(e => Number.isFinite(e?.x) && Number.isFinite(e?.z)) &&
+    Math.hypot(r.ends[1].x - r.ends[0].x, r.ends[1].z - r.ends[0].z) > 0);
+  if (!usable.length) return null;
+  const runways = field?.regional ? usable : uniqueStrips(usable);
   const elevation = airport.elevation ?? field?.elevationM ?? runways[0].elevation ?? 0;
   const ends = runways.flatMap(r => r.ends);
   const x = (Math.min(...ends.map(e => e.x)) + Math.max(...ends.map(e => e.x))) / 2;
@@ -464,7 +491,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     strips.push(surface);
     for (const e of ends) radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
   }
-  const gate = worldGate(airport, utm);
+  const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
   const showGate = gate && installGateSign(strips[0], gate, !!plan);
