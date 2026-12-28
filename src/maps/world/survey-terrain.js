@@ -38,7 +38,21 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   u.uSfAnchor={value:new T.Vector2()};
   u.uTile={value:new T.Vector4(27,10,0,0)};
   u.uSunVisOn.value=1;
-  const earth = new T.TextureLoader().load(globalThis.irtifaEarth || '/js/dunya-2712-v1/earth.webp');
+  let closed=false, previousSea, pending;
+  // The base globe can be invisible for the first hundred kilometres.
+  // Decode and upload its overview while the native region loads so the
+  // first visible frame never performs a synchronous full-image decode.
+  const earth = new T.TextureLoader().load(globalThis.irtifaEarth || '/js/dunya-2712-v1/earth.webp',
+    texture=>{
+      const ready=async()=>{
+        try {await texture.image?.decode?.();} catch { /* the loader already completed */ }
+        if(closed)return;
+        const t=performance.now();
+        renderer.initTexture(texture);
+        images.stats.overviewMs=Math.round(performance.now()-t);
+      };
+      ready().catch(()=>{if(!closed)images.stats.overviewRetry=true;});
+    });
   earth.colorSpace=T.SRGBColorSpace;
   earth.wrapS=T.RepeatWrapping;
   u.uEarth={value:earth};
@@ -59,7 +73,6 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   const stats=images.stats;
   stats.terrainMaterial='sf-terrain';
   const abort=new AbortController();
-  let closed=false, previousSea, pending;
   function texture(key,file) {
     if(!globalThis.Image)return;
     return assetImage('assets/sf/terrain/'+file,{signal:abort.signal}).then(img=>{

@@ -192,6 +192,9 @@ export function relief(renderer, uniforms) {
     grid.wrapS=THREE.RepeatWrapping;
     grid.minFilter=grid.magFilter=THREE.LinearFilter;
     grid.needsUpdate=true;
+    // This texture is bound through a custom uniform. Three's regular
+    // material texture scan cannot see it behind a native region.
+    renderer.initTexture(grid);
     uniforms.uGlobalHeight.value=grid;
     ready=true;
     base.dispose();
