@@ -225,7 +225,8 @@ function sections(r,detail) {
     p.t=s/total;
     const grade=lo+(hi-lo)*p.t;
     if(r.wet && !lo && !hi && total<180) {
-      p.rise=.24+(Math.min(CLEARANCE,total*.044)+extra)*4*p.t*(1-p.t);
+      const crown=r.seine?.steel?Math.min(2.25,total*.022):Math.min(CLEARANCE,total*.044);
+      p.rise=.24+(crown+extra)*4*p.t*(1-p.t);
     } else {
       const left=lo+s*RAMP+Math.max(0,extra-lo)*Math.min(1,3*p.t);
       const right=hi+(total-s)*RAMP+Math.max(0,extra-hi)*Math.min(1,3*(1-p.t));
@@ -241,7 +242,7 @@ function deck(r,g,detail) {
   const rail=r.kind==='rail',road=r.kind==='road';
   const bed=rail?0x6a6158:road?asphalt:0x99948a;
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
-  let prev=-1;
+  let prev=-1,bank=-1;
   for(const p of sections(r,detail)) {
     const w=p.half;
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
@@ -299,7 +300,18 @@ function deck(r,g,detail) {
         quad(1,prev+1,j+1,j+5,prev+5);
       }
     }
-    if((p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach)) {
+    const landing=(p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach);
+    if(metal&&(p.tip||landing)) {
+      // Retaining walls close the approach over the low-resolution bank.
+      const side=vertex(p,-w,FOOT,shade);
+      vertex(p,w,FOOT,shade);
+      if(bank>=0) {
+        quad(0,prev+2,bank,side,j+2);
+        quad(0,prev+3,j+3,side+1,bank+1);
+      }
+      bank=side;
+    } else bank=-1;
+    if(landing) {
       const width=r.seine?w+.3:w*.93;
       box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }

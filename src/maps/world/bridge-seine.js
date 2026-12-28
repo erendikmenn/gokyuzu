@@ -5,6 +5,32 @@ const girder='Pont Saint-Louis';
 const names=new Set([girder,'Pont Louis-Philippe','Pont Marie','Pont Neuf',
   'Pont Notre-Dame','Pont de la Tournelle']);
 
+// The short pedestrian link on Île Saint-Louis ends in a DEM cell at
+// river level. Use the next vertex of the continuing paved street only
+// when it shares that exact node and follows the girder axis. The actual
+// abutment stays at the surveyed end of the bridge.
+export function quayLanding(r,roads,step,half,width) {
+  for(const [edge,a,b] of [[r.start,r.points[0],r.points[1]],[r.end,r.points[1],r.points[0]]]) {
+    const link=edge.approach;
+    if(!link)continue;
+    const u=(a.x-b.x)/r.length,v=(a.z-b.z)/r.length;
+    for(const f of roads) {
+      if(f.properties.class!=='minor'||f.properties.surface!=='paved')continue;
+      for(const line of f.loadGeometry()) {
+        if(line.length<2)continue;
+        for(const [p,q] of [[line[0],line[1]],[line.at(-1),line.at(-2)]]) {
+          if(Math.hypot(p.x*step-half-link.x,p.y*step-half-link.z)>.1)continue;
+          const x=q.x*step-half,z=q.y*step-half;
+          const dx=x-link.x,dz=z-link.z,d=Math.hypot(dx,dz);
+          if(d<3||dx*u+dz*v<.99*d||Math.hypot(x-a.x,z-a.z)>24)continue;
+          if(Math.max(Math.abs(x),Math.abs(z))>=half)continue;
+          edge.approach={x,z,half:width*.5};
+        }
+      }
+    }
+  }
+}
+
 function cutwaters(r,a,u,v) {
   const {ring}=r.outline,n=ring.length-1;
   const sides=[[],[]];

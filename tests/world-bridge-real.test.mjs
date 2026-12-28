@@ -109,7 +109,16 @@ try {
     assert.ok((end-from)/STATION>10,'a smooth girder profile across the single span');
     const a0=at(from?g.stations[from-1]:0);
     const a1=at(g.stations[end-STATION-1]);
-    assert.ok(a0.distanceTo(a1)>81&&a0.distanceTo(a1)<86,'short transitions follow both surveyed footways');
+    assert.ok(a0.distanceTo(a1)>99&&a0.distanceTo(a1)<104,'the island ramp reaches the verified paved continuation');
+    const bank0=g.stations[from+STATION-1],bank1=g.stations[end-2*STATION-1];
+    assert.ok(Math.abs(at(bank0).distanceTo(at(bank1))-70.4)<.3,'keep the measured girder length');
+    for(const k of [bank0,bank1])assert.ok(at(k+2).y>y+2,'both girder ends sit above the river datum');
+    let prev;
+    for(let j=from;j<end;j+=STATION) {
+      const k=j?g.stations[j-1]:0,point=at(k).lerp(at(k+1),.5);
+      if(prev)assert.ok(Math.abs(point.y-prev.y)<point.distanceTo(prev)*.10,'a shallow Saint-Louis deck and landings');
+      prev=point;
+    }
     for(const k of [from,end-STATION]) {
       const j=k?g.stations[k-1]:0;
       const a=at(j).lerp(at(j+1),.5);

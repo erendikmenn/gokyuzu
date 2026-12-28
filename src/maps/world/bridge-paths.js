@@ -6,7 +6,7 @@ import { PbfReader } from 'pbf';
 import { bounds, corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
 import { eastRiver } from './bridge-east-river.js';
-import { seine } from './bridge-seine.js';
+import { quayLanding, seine } from './bridge-seine.js';
 import { supports } from './bridge-supports.js';
 
 // Fallback widths include the edges of the slab. The transport class
@@ -61,8 +61,10 @@ const carriesTraffic=p=>widths.has(p.class) && p.subclass!=='platform' &&
 // Carry a ramp along a confirmed continuation of the same mode only.
 function traffic(routes,surface,step,half) {
   const candidates=new Map(),piers=supports(routes);
+  let girder;
   const cell=(x,z)=>Math.floor(x/4)*2048+Math.floor(z/4);
   for(const r of routes) {
+    if(r.seine?.steel)girder=r;
     const fixed=r.start.height!=null||r.end.height!=null;
     if((r.level!==1&&!fixed)||r.length<9||r.kind==='walk'&&(!r.wet||r.length<24))continue;
     const p=r.points;
@@ -114,6 +116,7 @@ function traffic(routes,surface,step,half) {
     }
   }
   piers?.resolve();
+  if(girder)quayLanding(girder,surface,step,half,widths.get('minor'));
 }
 
 function local(line,step,half) {
