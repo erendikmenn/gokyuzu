@@ -160,6 +160,23 @@ if (!only || only === 'a350' || only === 'ground') {
     /LTFJ.*24L.*yakını.*244°/.test(info()) && /[İi]zin.*dur/.test(info()) && !/üzeri|06L|iznin var/.test(info()), info());
   check('a waiting aircraft has no approach or route prompt', !fmaOn());
 
+  // A10 and A11 on the original LTFJ grid (© OpenStreetMap contributors,
+  // ODbL, as in ground-ltfj-east). Use the game's actual runway rectangles.
+  const { composeQueries } = await import('../src/sim/world-query.js');
+  const queries = composeQueries({}, [], local.runways);
+  local.runwayAt = queries.runwayAt;
+  for (const [name, x, z] of [['A10', 30987.39, 13249.02], ['A11', 31074.11, 13204.14]]) {
+    f.position.set(x, end.elevation, z);
+    tick(260); hud.update(f, { world: local });
+    check(name + ' identifies nearby 24L without granting entry',
+      !queries.isOnRunway(x, z) && /24L yakını.*İzin yoksa çizgide dur/.test(info()) && !fmaOn(), info());
+  }
+  f.parkingBrake = false;
+  tick(1); hud.update(f, { world: local });
+  check('release ends unplanned holding guidance immediately', !hud.groundGuidance && !/çizgide dur/.test(info()) && fmaOn(), info());
+  f.parkingBrake = true;
+  tick(260); hud.update(f, { world: local });
+
   // A real assignment overrides the nearest end, including with F8 closed.
   // A crossing can require a different stop before the departure runway.
   const assigned = MAPS[1].ends.find(e => e.airport === 'LTFJ' && e.ident === '06L');
