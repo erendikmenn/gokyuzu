@@ -93,6 +93,18 @@ float fieldVisibility(vec3 p) {
 // The two axes and cutoffs are in aircraft space, never locked to the eye.
 const forward = `
 #if NUM_SPOT_LIGHTS == 1
+// Glass beads on painted markings return more light toward the source.
+// Roll off in the strong near beam. The same BRDF, rubber and paint wear
+// still apply, and a side view or an unlit marking gets no extra light.
+vec3 fieldReturn(vec3 incident, vec3 ray, vec3 pos) {
+  #ifdef FIELD_BEADS
+    float aligned = smoothstep(.972, .999, dot(ray, normalize(-pos)));
+    float weak = 1. - smoothstep(2.5, 12., max3(incident));
+    return incident * (1. + 3. * weak * aligned);
+  #else
+    return incident;
+  #endif
+}
 vec3 fieldLanding(vec3 d) {
   float rr = dot(d,d);
   vec3 L = d * inversesqrt(max(.01,rr));
@@ -119,7 +131,8 @@ void fieldSpot(const in SpotLight lamp, const in vec3 pos, out IncidentLight lig
     float az = smoothstep(.79,.99,dot(L.xz,axis.xz));
     float el = 1. - smoothstep(.05,.18,abs(L.y - clamp(axis.y,.055,.16)));
     float falloff = 1. - smoothstep(.36*reach,reach,rr);
-    light.color = lamp.color * (32.*az*el*falloff/(rr + 190.));
+    vec3 incident = lamp.color * (32.*az*el*falloff/(rr + 190.));
+    light.color = fieldReturn(incident, light.direction, pos);
     light.visible = az*el > 0.;
     return;
   }
@@ -146,7 +159,7 @@ void fieldSpot(const in SpotLight lamp, const in vec3 pos, out IncidentLight lig
   float energy = length(flux);
   if (energy > 0.) {
     light.direction = (flux / energy) * mat3(uFieldView);
-    light.color = lamp.color * energy;
+    light.color = fieldReturn(lamp.color * energy, light.direction, pos);
     light.visible = true;
   }
 }
@@ -175,14 +188,15 @@ export function fieldNight(ctx) {
 
 // Wrap the original material last. Keep depth bias, rubber and cloud
 // hooks intact. No changes to global chunks, geometry, daytime or WebGPU.
-export function fieldReceiver(mat) {
+export function fieldReceiver(mat, markings = false) {
   const compile = mat.onBeforeCompile;
-  const key = mat.customProgramCacheKey();
+  const key = mat.customProgramCacheKey() + (markings ? '/beads' : '');
+  const head = markings ? '#define FIELD_BEADS\n' + fieldHead : fieldHead;
   mat.customProgramCacheKey = () => key + '/field-night';
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
     Object.assign(sh.uniforms, uniforms);
-    sh.fragmentShader = fieldHead + sh.fragmentShader
+    sh.fragmentShader = head + sh.fragmentShader
       .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + forward)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + groundLight);
   };

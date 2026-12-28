@@ -454,7 +454,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     meshes.marks = m;
   }
   if (fieldNight(ctx)) {
-    for (const m of Object.values(meshes)) fieldReceiver(m.material);
+    for (const m of Object.values(meshes)) fieldReceiver(m.material, m === meshes.marks);
     group.userData.rampLit = lightRamp(meta.floods, [meshes.apron, meshes.taxiway, meshes.pad, meshes.marks],
       (x, z) => terrain.getHeight(x + ox, z + oz));
   }

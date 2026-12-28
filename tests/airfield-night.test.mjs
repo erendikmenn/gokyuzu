@@ -28,6 +28,8 @@ for (const key of ['marks', 'apron', 'runway']) {
   assert.equal(base.fragmentShader, compile(node[key].material).fragmentShader);
   assert.equal(lit.vertexShader, base.vertexShader);
   assert.ok(!base.fragmentShader.includes('fieldSpot'));
+  assert.equal(lit.fragmentShader.includes('#define FIELD_BEADS'), key === 'marks');
+  assert.equal(night[key].material.customProgramCacheKey().includes('/beads'), key === 'marks');
   assert.match(lit.fragmentShader, /#define getSpotLightInfo fieldSpot/);
   assert.match(lit.fragmentShader, /fieldVisibility\(fieldP\)/);
   assert.match(lit.fragmentShader, /rubberAmount/);
