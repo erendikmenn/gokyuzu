@@ -1,6 +1,7 @@
 import { createCityTrees } from '../../world-sf/city_trees.js';
 import { surfaceFrame } from './surface-frame.js';
 import { shapeCrown, seatCrown, canopyShadows, leafDetail } from './tree-crowns.js';
+import { createLeafEdges } from './tree-edges.js';
 import { species } from './city-canopy.js';
 
 // Feed the same SF tree loader, two model LODs, projected 250 m bins,
@@ -8,7 +9,7 @@ import { species } from './city-canopy.js';
 // map. The only replacement is the source of its TRE1 position records.
 export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
   const pages=new Map();
-  let layer=null,closed=false,loading=false,retryAt=0,quality,parts=0;
+  let layer=null,edges=null,closed=false,loading=false,retryAt=0,quality,parts=0;
   const stream={
     version:0,excluded,
     nearby(x,z,radius) {
@@ -69,17 +70,19 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
       return;
     }
     layer.object.visible=visible;
-    if(!visible){stats.cityTrees=0;return;}
+    if(!visible){stats.cityTrees=0;stats.treeEdges=0;return;}
     if(quality!==ctx.quality){
       quality=ctx.quality;
       layer.setQuality(quality);
       canopyShadows(layer.object,quality);
     }
     if(parts!==layer.object.children.length){
-      parts=layer.object.children.length;
       leafDetail(layer.object);
+      if(!edges&&!(ctx.nightK>.5))edges=createLeafEdges(layer.object);
+      parts=layer.object.children.length;
     }
     layer.update(dt,ctx.camera);
+    stats.treeEdges=edges?.(ctx.camera,quality)||0;
     const detail=layer.stats;
     stats.cityTrees=detail.instances;stats.treeInstanceMB=detail.instMB;
   }
