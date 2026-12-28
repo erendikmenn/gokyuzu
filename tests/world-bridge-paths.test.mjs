@@ -171,3 +171,12 @@ assert.equal(besideModel.length,1);
 assert.equal(besideModel[0].level,2);
 assert.ok(besideModel[0].length>135);
 console.log('PASS a transverse crossing survives outside the owned span and its service links');
+
+const plaza=bridgePaths(vectors([
+  [{class:'bridge',brunnel:'bridge'},[[1900,2008],[2280,2008],[2280,2088],[1900,2088]],3],
+  [footway,[[2110,2013],[2140,2013],[2140,2017],[2120,2018]]],
+]),tile);
+assert.equal(plaza.length,1);
+assert.ok(plaza[0].width<5,'a short side passage cannot establish the width of the whole station');
+assert.ok(Math.abs(plaza[0].points[0].z+20.88)<.1,'a turn stays on its actual surveyed axis');
+console.log('PASS a short passage does not inherit the enclosing plaza');

@@ -110,7 +110,12 @@ function measure(r,outlines) {
     slices.sort((a,b)=>a.width-b.width);
     const m=slices[slices.length-2];
     if(slices.some(s=>s!==m && Math.abs(m.width-s.width)<Math.max(2,m.width*.23))) {
-      r.left=m.left;r.right=m.right;r.outline=box;
+      r.outline=box;
+      // Retain shared ownership with the road, but an edge footway in
+      // a station or plaza does not by itself locate the entire slab.
+      if(r.kind==='walk' && m.width>r.width*2.5 &&
+        (r.length<m.width*1.5||Math.abs(m.left+m.right)>m.width*.48))return;
+      r.left=m.left;r.right=m.right;
       return;
     }
   }
@@ -195,13 +200,21 @@ export function corridors(ways,outlines) {
   }
   for(const r of out) {
     const shift=(r.left+r.right)/2;
-    r.width=r.right-r.left;
-    if(!shift)continue;
-    r.points=r.points.map((p,i,points)=>{
+    if(!shift) { r.width=r.right-r.left;continue; }
+    const shifted=r.points.map((p,i,points)=>{
       const a=points[i-1]||p,b=points[i+1]||p;
       const k=shift/(Math.hypot(b.x-a.x,b.z-a.z)||1);
       return {x:p.x-k*(b.z-a.z),z:p.z+k*(b.x-a.x)};
     });
+    // An inferred offset larger than the inside bend radius reverses a
+    // segment. Fall back to the confirmed way instead of drawing a loop.
+    if(shifted.some((p,i)=>{
+      if(!i)return false;
+      const q=shifted[i-1],x=r.points[i].x-r.points[i-1].x,z=r.points[i].z-r.points[i-1].z;
+      return (p.x-q.x)*x+(p.z-q.z)*z<.12*(x*x+z*z);
+    }))continue;
+    r.width=r.right-r.left;
+    r.points=shifted;
   }
   return out;
 }
