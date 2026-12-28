@@ -24,6 +24,20 @@ export const models = [createFixedWingModel];
 if (existsSync(wasm)) models.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
 export const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
+// Local sections of actual draped mesh, excluding the HUD's synthetic
+// lead-in. The same footprint test works on the regional and World grids.
+export function wheelSurface(g,airport=g.loaded.apt) {
+  const {meta,ground}=airport;
+  const apt={meta,ground:{children:ground.children.filter(c=>!airport.gate || c.name!=='apt-pad')}};
+  const cells=new Map();
+  return p=>{
+    if(g.world.isOnRunway(p.x,p.z))return true;
+    const x=Math.round(p.x/160)*160,z=Math.round(p.z/160)*160,key=x+','+z;
+    if(!cells.has(key))cells.set(key,pavement(apt,{x,z},82));
+    return cells.get(key)(p);
+  };
+}
+
 export function groundPage() {
   const dom = setupPage({host:'127.0.0.1'});
   // Node's native CustomEvent otherwise gets copied into a non-cancelable

@@ -2,8 +2,7 @@
 // the game, plus its runway footprint. Shoulders and grass are excluded.
 // --all covers every landing direction and all three airliners, sequentially.
 import assert from 'node:assert/strict';
-import { groundGame, models } from './ground-game.mjs';
-import { pavement } from '../src/ground/guidance.js';
+import { groundGame, models, wheelSurface } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 import jet from '../src/aircraft/a350/spec.js';
 import narrow from '../src/aircraft/a320neo/spec.js';
@@ -11,16 +10,6 @@ import boeing from '../src/aircraft/b737/spec.js';
 
 const full=process.argv.includes('--all'),make=models[Number(process.argv.includes('--wasm'))];
 assert.ok(make,'WASM flight model required for --wasm');
-
-function surface(g) {
-  const cells=new Map();
-  return p=>{
-    if(g.world.isOnRunway(p.x,p.z))return true;
-    const x=Math.round(p.x/160)*160,z=Math.round(p.z/160)*160,key=x+','+z;
-    if(!cells.has(key))cells.set(key,pavement(g.loaded.apt,{x,z},82));
-    return cells.get(key)(p);
-  };
-}
 
 function taxi(id,ident,spec){
   const g=groundGame(id,{make,spec,spawn({ends}){
@@ -47,7 +36,7 @@ function taxi(id,ident,spec){
     press('next');until('connect');press('skip');permit('push','next');
     until('start');press('next');until('route');
   }
-  const {driver,lane}=t,solid=surface(g);
+  const {driver,lane}=t,solid=wheelSurface(g);
   const wheels=spec.contacts.filter(c=>c.kind==='main' || c.kind==='nose');
   let frames=0;
   for(const leg of ident ? lane.legs : [...(lane.legs||[{phase:'route'}]),{phase:'holdShort'}]){
