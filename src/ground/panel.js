@@ -430,7 +430,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     if(!direction.hidden)write(direction,'Yön seç · '+bearing(t.alternate.exit));
     const manual=t.manualGuide;
     const toHold=manual && manual.leg.goal<manual.lane.length;
-    canvas.hidden = !automatic && !departure && (!taxi || (g.distance < 60 && !toHold));
+    const nearStand = g.distance < 60 && !toHold;
+    canvas.hidden = !automatic && !departure && (!taxi || nearStand);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
       draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,{
@@ -446,16 +447,16 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     switch (t.phase) {
       case 'taxi': {
         status = 'Taksi → park → motorları durdur';
-        if (g.lined && g.distance < 60 && !toHold) {
+        if (g.lined && nearStand) {
           if (g.ready || g.left < .4) status = 'Yer ekibi · DUR';
           else if (!g.near && f.groundSpeed <= 4 && !f.reverserCmd) status = 'Yer ekibi · Yavaş ilerle';
         }
-        label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
-        line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
-        if (g.distance >= 60 || toHold) {
+        label = g.ready ? 'Durma noktasındasın' : 'Durma çizgisine yaklaş';
+        if (!nearStand) {
+          label='Park yerine taksi';
           const diff=((g.bearing-g.p.h+540)%360)-180;
-          const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
-          note='Otomatik taksi yolu yok. Hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Kaplamada kal. '+steer+' dön, '+brake+' ile frenle.';
+          const side=Math.abs(diff)<8 ? 'önünde' : Math.abs(diff)>150 ? 'arkanda' : diff>0?'sağında':'solunda';
+          line=fmtInt(g.distance)+' m · Park '+side+' · '+bearing({...g.p,h:g.bearing});
           if(f.reverserCmd)note=stow+' '+brake+' ile yavaşla.';
           else if(t.canPlanIn?.()) {
             if(f.throttle>=.05 || f.groundSpeed>5.5)note=idle+'. Otomatik taksi için '+brake+' ile 10 kt altına yavaşla.';
@@ -465,6 +466,15 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
                 ? 'Park freni çekili. Taksi yolunu kontrol et, ardından izin iste.'
                 : 'Kontrol sende. Otomatik taksiyi seçince uçak durur ve yolu kontrol eder.');
             }
+          } else if(t.inboundHint != null) {
+            // A previously requested route disappeared. Its clearance cannot carry over.
+            label='Taksi hattı değişti';
+            note='Dur. Şu an yeni izin alınamıyor.';
+          } else {
+            label='Elle taksi';
+            const stopped=f.groundSpeed<.25 && f.throttle<.05;
+            note='Otomatik taksi yolu yok. Taksi çizgilerini izle. '+
+              (stopped ? power : steer+' dön, '+brake+' ile frenle.');
           }
           if(manual && !f.reverserCmd) {
             const left=Math.max(0,manual.leg.goal-manual.travelled);
@@ -482,7 +492,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · '+brake; note = idle+'. Turuncu çizgide dur.'; }
         else note = power+' '+brake+' ile yavaşla.'+(key===2?' Hizalanınca durma desteği devrede.':'');
-        if (!g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && g.left < 60 && !f.reverserCmd) {
+        if (!line) line = (g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
+        if (nearStand && !g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && !f.reverserCmd) {
           action = 'Taksi gazı · %' + key * 10; op = 'throttle';
         }
         break;

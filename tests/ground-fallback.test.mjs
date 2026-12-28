@@ -93,10 +93,15 @@ for(const id of ['LTFJ','ZZGR']){
   } else assert.equal(g.gate.mapped,false);
   assert.ok(g.request() && g.ops.active.phase==='taxi');
   assert.ok(!g.button('planIn') && !g.button('atc'));
-  assert.match(g.document.body.textContent,/Otomatik taksi yolu yok/);
+  const panel=()=>g.document.querySelector('article').textContent;
+  assert.match(panel(),/Elle taksi.*Park (önünde|sağında|solunda|arkanda)/);
+  assert.match(panel(),/Otomatik taksi yolu yok.*3 ile hareket et/);
+  assert.doesNotMatch(panel(),/Park yönü|Yeşil hat/);
   g.lever.throttle=.3;
   for(let i=0;i<40;i++)g.step(.1);
   assert.ok(g.f.groundSpeed>.1 && !g.f.assist.on);
+  assert.match(panel(),/Taksi çizgilerini izle.*Q \/ E.*B ile frenle/);
+  assert.doesNotMatch(panel(),/3 ile hareket et/);
   g.press('cancel');
   assert.ok(!g.ops.active && !g.state.owner && !g.f.assist.on,'no takeoff assist while taxiing');
   g.step(.1);
@@ -145,6 +150,7 @@ for(const make of models)for(const id of ['LTFJ','ZZGR','SBGR']){
   window.dispatchEvent(new Ev('keydown',{code:'F8'}));
   const t=ops.active;
   assert.ok(t && !button('next') && !button('planIn') && !f.assist.on);
+  assert.match(g.document.body.textContent,/Park yönü \d{3}°/);
   assert.match(g.document.body.textContent,/Yer ekibi · Yavaş ilerle/);
   press('throttle');
   assert.equal(lever.throttle,.3);

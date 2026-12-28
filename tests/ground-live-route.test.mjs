@@ -60,6 +60,11 @@ for(const granted of [false,true]){
   g.world.runways=null;
   g.step();
   assert.ok(!t.manualGuide && !g.button('autoIn') && !g.button('planIn'));
+  g.until('taxi',()=>g.f.groundSpeed<.15);
+  g.step(.15);
+  const hint=g.document.querySelector('article').querySelector('p').textContent;
+  assert.match(hint,/Dur.*izin/);
+  assert.doesNotMatch(hint,/hareket et|gaz ver|Yeşil hattı/);
   g.dispose();
 }
 console.log('PASS only a current, approved line can guide manual taxi after takeover');
