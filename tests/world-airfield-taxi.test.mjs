@@ -1,0 +1,59 @@
+// A perpendicular junction, a runway crossing, a bend and a line through
+// an apron, using the same local coordinates delivered by the cover worker.
+import assert from 'node:assert/strict';
+import { Group, Raycaster, Vector3 } from 'three';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import './world-airfield-fixtures.mjs';
+
+const tile={x:8192,y:8192,key:'8192-8192',slot:0};
+const utm=freeGrid({lon:.010986328125,lat:-.01098632805768});
+const encode = points=>new Float32Array(points.flatMap(([x,z])=>{
+  const {lon,lat} = utm.inv(x,-z);
+  return [lon/360*16384*4096, -8192/Math.PI*Math.asinh(Math.tan(lat*Math.PI/180))*4096];
+}));
+const airport={icao:'JUNCTION',elevation:80,runways:[{width:46,surface:'ASP',ends:[
+  {x:-590,z:-1010,ident:'18'}, {x:-590,z:1010,ident:'36'},
+]}]};
+const survey={
+  tile:[tile.x,tile.y], taxiRefs:['D','H5','X',''],
+  taxi:[
+    encode([[-300,0],[360,0]]), encode([[0,-400],[0,400]]),
+    encode([[-765,246],[352,246]]), encode([[80,-90],[175,-90],[224,-125],[235,-210]]),
+  ],
+  apron:[[encode([[140,210],[310,210],[310,285],[140,285]])]], gates:[],
+};
+const group=new Group(), field=gameAirfield(group,{id:airport.icao},[airport],utm,.95);
+field.install(tile,survey);
+field.update(field.gate);
+group.updateMatrixWorld();
+const taxi=group.getObjectByName('taxiways'), paint=taxi.getObjectByName('taxi-markings');
+assert.ok(paint?.geometry.index,'one paint layer independent of pavement draw order');
+assert.ok(taxi.renderOrder<paint.renderOrder && paint.renderOrder<group.children[0].children[1].renderOrder);
+const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+function ink(x,z) {
+  ray.ray.origin.set(x,300,z);
+  return ray.intersectObject(paint,false).length;
+}
+for (let d=-16; d<=16; d+=.5) {
+  assert.ok(ink(d,0) && ink(0,d),'both centre lines survive every junction');
+  if (Math.abs(d)<10 && Math.abs(d)>1) assert.ok(!ink(d,11.5) && !ink(11.5,d),'no transverse edge bars');
+}
+for (const p of [[80,11.5],[80,-11.5],[0,90],[175,-90],[224,-125],[235,-210],[173,246]]) {
+  assert.ok(ink(...p),'missing ink at '+p);
+}
+assert.ok(!ink(190,257.5),'the apron has no false taxiway edge');
+ray.ray.origin.set(-590,300,246);
+const course=group.children[0].children[1];
+assert.equal(ray.intersectObjects([course,paint,taxi],false)[0].object,course,'the runway covers taxi paint');
+const ref=field.taxiPaths();
+assert.equal(ref.length,4);
+assert.deepEqual(ref.map(line=>line.length),[2,2,2,4]);
+field.install(tile,survey);
+assert.equal(field.taxiPaths(),ref);
+let released=0;
+for (const r of [paint.material,paint.geometry]) r.addEventListener('dispose',()=>released++);
+field.install(tile,null);
+assert.equal(released,2);
+field.dispose();
+console.log('PASS taxi centre and edge strokes at junctions, runway priority, bend continuity and slot disposal');

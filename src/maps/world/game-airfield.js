@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { runwayLights } from './world-airfield-lights.js';
+import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
@@ -126,7 +127,7 @@ function batch() {
       }
     }
   }
-  function path(points, width, kind = 1, level = -.035) {
+  function path(points, width, kind = 1, level = -.035, stations) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
@@ -138,6 +139,7 @@ function batch() {
       offset.addVectors(previous, next).normalize();
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
+      if (stations) stations.push({x:p.x,z:p.y,nx:offset.x/width,nz:offset.y/width,distance});
       const k = vertex(p.clone().add(offset), level, width, distance, kind);
       vertex(p.clone().sub(offset), level, -width, distance, kind);
       if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
@@ -168,7 +170,7 @@ function batch() {
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
     const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
-    material.customProgramCacheKey = () => 'world-airport-v1';
+    material.customProgramCacheKey = () => 'world-airport-v2';
     material.onBeforeCompile = shader => {
       shader.uniforms.airportNight = { value: night };
       shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail;\n' +
@@ -203,7 +205,7 @@ const surfaceShader = `
     float stripe = 1.-smoothstep(.12,.26+sizeM.x*.38,line);
     float tire = 1.-smoothstep(1.,4.,abs(lateral-3.8));
     vec3 tar = vec3(.144,.149,.15)*(1.-.19*tire-.32*smoothstep(11.6,12.,lateral));
-    diffuseColor.rgb = mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
+    diffuseColor.rgb = kind>1.25 ? tar : mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
   } else if (kind < 2.5) {
     float variation = clamp((kind-2.) * 2.5, 0., 1.);
     if (variation > .5) { metres = metres.yx; sizeM = sizeM.yx; }
@@ -299,10 +301,16 @@ function mappedSurfaces(plan, utm, field, night) {
     if (field.clearance.service.overlaps(line,5.6)) continue;
     apron.guide(line);
   }
-  for (const p of plan.taxi) {
+  const lanes = [];
+  for (const [i,p] of plan.taxi.entries()) {
     const path = project(p);
-    if (!resident && path.some(v => v.length() > field.radius - 20)) continue;
-    taxi.path(path, 13);
+    if (path.length<2 || (!resident && path.some(v => v.length() > field.radius - 20))) continue;
+    if (plan.taxiRefs) {
+      const lane = [];
+      lane.ref = plan.taxiRefs[i] || '';
+      taxi.path(path,13,1.4,-.035,lane);
+      lanes.push(lane);
+    } else taxi.path(path,13);
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     let next = 24;
     for (let i = 1; i < path.length; i++) {
@@ -334,9 +342,16 @@ function mappedSurfaces(plan, utm, field, night) {
     halls.polygon(poly, h);
   }
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
-  if (taxi.count()) root.add(taxi.mesh('taxiways', 4, night));
+  if (taxi.count()) {
+    const pavement = taxi.mesh('taxiways',4,night);
+    root.add(pavement);
+    standApron(pavement,field,taxiPaths,resident,night);
+    if (lanes.length) {
+      const space = taxiSpace(lanes,pads,field);
+      pavement.add(taxiMarkings(lanes,space,night));
+    }
+  }
   if (halls.count()) root.add(halls.mesh('terminals', 6, night));
-  if (taxi.count()) standApron(root.getObjectByName('taxiways'),field,taxiPaths,resident,night);
   const centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (centerline) {
     centerline.name = 'taxi-centerline';
