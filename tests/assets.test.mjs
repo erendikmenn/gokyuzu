@@ -107,6 +107,40 @@ check('three.js loaders: URL modifier installed on a manager', (() => {
   check('the loader hands on how a file is to be asked for (airport-pack.js: past the browser\'s cache)', calls.map((c) => c.init?.cache || '').join() === 'reload,reload,', calls.map((c) => c.init?.cache || '').join());
 }
 
+// A gateway miss during streaming gets one fast GET retry. Cancellation
+// during or before its delay must not start another fetch.
+{
+  const timer = globalThis.setTimeout, waits = [];
+  globalThis.setTimeout = (fn, ms, ...args) => { waits.push(ms); return timer(fn, ms, ...args); };
+  handler = (url, init, k) => k === 1 ? json({}, 502) : json({ok: 1});
+  calls = [];
+  const retry = await A.assetData('assets/tr/terrain/img/0/0_0.webp', 'json');
+  check('502 GET retries once with brief jitter', retry.ok && calls.length === 2 && waits.length === 1 && waits[0]>=85 && waits[0]<=125);
+  handler = (url, init, k) => k === 1 ? json({}, 502, { 'Retry-After': '2' }) : json({ok: 1});
+  calls = []; waits.length = 0;
+  await A.assetFetch('a.bin', {method:'get'});
+  check('502 respects Retry-After', calls.length === 2 && waits[0] === 2000);
+  for (const status of [401,403,404]) {
+    calls = []; waits.length = 0;
+    handler = () => json({},status);
+    check('no retry on '+status, (await A.assetFetch('a.bin')).status === status && calls.length === 1 && !waits.length);
+  }
+  const controller = new AbortController();
+  calls = [];
+  handler = () => json({},502);
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    queueMicrotask(() => controller.abort());
+    return timer(fn,ms,...args);
+  };
+  let aborted;
+  try { await A.assetFetch('a.bin', {signal:controller.signal}); } catch (e) { aborted=e; }
+  check('abort pending retry', aborted?.name === 'AbortError' && calls.length === 1);
+  calls = [];
+  try { await A.assetFetch('a.bin', {signal:controller.signal}); } catch (e) { aborted=e; }
+  check('cancelled before GET', aborted?.name === 'AbortError' && !calls.length);
+  globalThis.setTimeout = timer;
+}
+
 // ---- withRetry (three.js loader calls) and error classification
 {
   let k = 0;

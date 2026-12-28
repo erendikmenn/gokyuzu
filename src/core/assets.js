@@ -70,8 +70,26 @@ function linkFailed() {
   link.fails++;
   if (link.fails >= 4) link.pauseUntil = Math.max(link.pauseUntil, performance.now() + Math.min(10000, 500 * 2 ** Math.min(5, link.fails - 4)));
 }
-async function linkReady() {
-  for (let w; (w = link.pauseUntil - performance.now()) > 0;) await sleep(w);
+function abortReason(signal) {
+  return signal.reason ?? new DOMException('Aborted', 'AbortError');
+}
+function waitForAsset(ms, signal) {
+  if (!signal) return sleep(ms);
+  if (signal.aborted) return Promise.reject(abortReason(signal));
+  return new Promise((resolve, reject) => {
+    function abort() {
+      clearTimeout(timer);
+      reject(abortReason(signal));
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+async function linkReady(signal) {
+  for (let w; (w = link.pauseUntil - performance.now()) > 0;) await waitForAsset(w, signal);
 }
 
 /**
@@ -94,7 +112,8 @@ export async function withRetry(fn, label = '') {
 async function fetchWithRetry(url, init, read) {
   for (let attempt = 1; ; attempt++) {
     let err, wait = 0;
-    await linkReady();
+    await linkReady(init?.signal);
+    if (init?.signal?.aborted) throw abortReason(init.signal);
     try {
       const r = await fetch(url, init);
       if (transientStatus(r.status)) linkFailed(); else linkOk();
@@ -107,6 +126,12 @@ async function fetchWithRetry(url, init, read) {
       if (r.body) r.body.cancel().catch(() => {});
       const ra = Number(r.headers.get('Retry-After'));      // 429/503 may say how long to wait (capped: a game is waiting)
       if (ra > 0) wait = Math.min(ra, 5) * 1000;
+      // A transient gateway failure on the leading tile can outlive a
+      // 16× approach. Shorten just the first GET retry, retaining the
+      // existing request limit, shared offline backoff and Retry-After.
+      else if (r.status === 502 && attempt === 1 && (init?.method ?? 'GET').toUpperCase() === 'GET') {
+        wait = 85 + Math.random() * 40;
+      }
     } catch (e) {
       if (e instanceof AssetLoadError && !e.transient) throw e;
       if (e && e.name === 'AbortError') throw e;
@@ -115,7 +140,7 @@ async function fetchWithRetry(url, init, read) {
       err = e;
     }
     if (attempt >= ATTEMPTS) throw err instanceof AssetLoadError ? err : new AssetLoadError(url, 0, err);
-    await sleep(wait || backoff(attempt));
+    await waitForAsset(wait || backoff(attempt), init?.signal);
   }
 }
 
