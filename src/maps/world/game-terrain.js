@@ -130,8 +130,8 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
       nearbyRunways(runways,items.map(i=>i.airport));
     },
   });
-  const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
-  const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
+  let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
+  let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
   const city=gameCity(globe,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
@@ -192,6 +192,12 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
         if(sample(utm.inv(position.x,-position.z),true)>=1)break;
         await new Promise(resolve=>setTimeout(resolve,24));
       } while(performance.now()<deadline);
+    },
+    reproject() {
+      // These two small catalogues cache projected coordinates, even
+      // when their actual meshes have not entered the camera yet.
+      if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight);}
+      if(park){park.dispose();park=parisPark(object,utm,nightK,getHeight);}
     },
     showGlobe(visible) { globe.visible=visible; },
     updateSigns(position) {

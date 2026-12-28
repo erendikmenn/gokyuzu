@@ -74,6 +74,7 @@ export function validCheckpoint(s) {
 // Use the map's own inverse, including Türkiye's extended UTM frame.
 export function onMap(s, map) {
   if (s.map !== map.id) return false;
+  if (s.worldFrame) return map.id==='world' && !!map.module?.utm?.restore?.(s.worldFrame,s);
   const region = map.region, b = region?.local || REGION.bounds;
   // World's local rectangle frames the chart, not the streamed terrain.
   if (map.id !== 'world' && (!range(s.x, b.minX, b.maxX) || !range(s.z, b.minZ, b.maxZ))) return false;
@@ -91,6 +92,7 @@ export function checkpoint(state) {
   const s = {
     v: 1, status: 'airborne', t: Date.now(), aircraft: state.def.id, map: state.choice.map, spawn: state.choice.spawnId,
     ...(state.choice.map==='world' && {worldFields: MAPS.world.fields.map(f=>f.id)}),
+    ...(state.choice.map==='world' && MAPS.world.utm?.frame && {worldFrame:MAPS.world.utm.frame}),
     livery: state.livery?.spec?.id || '', night: !!state.night, fuelUnlimited: !!state.fuelUnlimited,
     x, y, z, ...localToLonLat(x, z), heading: f.heading, roll: f.roll, speed: f.airspeed,
     motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],
@@ -116,7 +118,7 @@ function restoreRoute(route, r, world, category) {
   if (r.approach) {
     const rw = findRunwayEnd(world.runways, r.approach);
     if (!rw || !route.setApproach(rw, category, {
-      groundAt: (x, z) => world.getGroundHeight(x, z), bounds: world.region?.local,
+      groundAt: (x, z) => world.getGroundHeight(x, z), bounds: world.region?.id==='world' ? null : world.region?.local,
       obstacleAt: world.getObstacleHeight && ((x, z) => world.getObstacleHeight(x, z)),
     })) throw new Error('runway');
   }

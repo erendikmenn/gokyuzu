@@ -304,6 +304,9 @@ export function streamRegions(ctx,base,registry,factories){
     blend?.(stats.regionBlend);
   }
   function tick(position,dt,camera){
+    if (utm.follow?.(position,base.fields.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000))) {
+      original.reproject?.();
+    }
     const point=geo(position);
     const match=select(point);
     desired=match?.id||null;
