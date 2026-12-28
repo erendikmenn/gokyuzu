@@ -24,9 +24,9 @@ export function paintMap(w, h, paint) {
 // Wrap each lattice independently so all mip levels join at the boundary.
 export function grainMap(strip) {
   const random = randomFor(strip, 'stone');
-  const n = 256, pixels = new Uint8Array(n * n * 2);
+  const n = strip.field?.streamed ? 128 : 256, pixels = new Uint8Array(n * n * 2);
   const noise = Uint8Array.from({ length: n * n }, () => random() * 256);
-  const at = (x, y) => noise[(y & 255) * n + (x & 255)];
+  const at = (x, y) => noise[(y & (n - 1)) * n + (x & (n - 1))];
   const mix = (a, b, t) => a + (b - a) * t;
   function sample(x, y, step) {
     const a = x - x % step, b = y - y % step, f = (x - a) / step;

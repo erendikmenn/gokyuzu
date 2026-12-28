@@ -16,7 +16,7 @@ function courses(c, strip) {
   for (let k = -lanes; k < lanes; k++) {
     const x = k * pitch;
     for (let d = 0; d < length;) {
-      const span = concrete ? 7.5 : 65 + random() * 255;
+      const span = concrete ? (field?.streamed ? 45 : 7.5) : 65 + random() * 255;
       c.fillStyle = random() < .48 ? '#242327' : '#fff2d9';
       c.globalAlpha = random() * (concrete ? .14 : .075);
       if (random() < .018) { c.fillStyle = '#242326'; c.globalAlpha = .22; }
@@ -32,7 +32,7 @@ function courses(c, strip) {
     c.fillRect(x + .1, -length, .07, length);
   }
   // Laid in the direction of travel. Break up the paving without a repeating tile.
-  for (let i = 0; i < 1700; i++) {
+  for (let i = 0; i < (field?.streamed ? 240 : 1700); i++) {
     c.fillStyle = i % 3 ? '#191b200b' : '#efe9d20a';
     c.fillRect(width * (random() - .5), -random() * length, .04 + random() * .53, random() * 210);
   }
@@ -45,7 +45,7 @@ function rubber(c, strip, random) {
   c.scale(scale, scale);
   // Twin main bogies with the same drift and track on each side. Layer the
   // faint, long roll-out over a much shorter pair of dark spin-up prints.
-  for (let i = 0; i < 235; i++) {
+  for (let i = 0; i < (strip.field?.streamed ? 52 : 235); i++) {
     const d = 90 + (random() + random() + random()) * 160;
     const drift = (random() + random() - 1) * 4, track = 2.6 + random() * 2.8;
     const run = 48 + random() * 330;
@@ -73,7 +73,10 @@ function rubber(c, strip, random) {
 export function pavement(strip, plan) {
   const { width, length, ends } = strip;
   const random = randomFor(strip, 'touchdown');
-  const w = plan.mapped ? 256 : 512, h = plan.mapped && length < 2450 ? 2048 : 4096;
+  // Keep centre lines, numbers, thresholds and lead-ins. Only streamed
+  // cross-traffic fields use a smaller paint target and fewer tyre marks.
+  const w = strip.field?.streamed ? 128 : plan.mapped ? 256 : 512;
+  const h = strip.field?.streamed ? (length < 1800 ? 1024 : 2048) : plan.mapped && length < 2450 ? 2048 : 4096;
   return paintMap(w, h, c => {
     c.translate(w / 2, h);
     c.scale(w / width, h / length);

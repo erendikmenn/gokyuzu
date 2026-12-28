@@ -139,7 +139,8 @@ export function groundMap(strip, plan) {
   const { side, edge, span, links } = plan;
   const across = width + 2 * margin, along = length + 2 * extension;
   const random = randomFor(strip, 'verge');
-  const w = plan.mapped ? 192 : 768, h = plan.mapped ? 2048 : 4096;
+  const w = strip.field?.streamed ? 128 : plan.mapped ? 192 : 768;
+  const h = strip.field?.streamed ? 1024 : plan.mapped ? 2048 : 4096;
   return paintMap(w, h, c => {
     c.translate(w / 2, h * (length + extension) / along);
     c.scale(w / across, h / along);
@@ -151,7 +152,7 @@ export function groundMap(strip, plan) {
       c.fillStyle = random() < .5 ? '#30392116' : '#ffeeb60c';
       c.fillRect(x, -extension, 4.3, along);
     }
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < (strip.field?.streamed ? 180 : 1200); i++) {
       c.fillStyle = i % 2 ? '#d8b67515' : '#423e2811';
       c.fillRect(across * (random() - .5), random() * along - extension, random() * 3, random() * 60);
     }
