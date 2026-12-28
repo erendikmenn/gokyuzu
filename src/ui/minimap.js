@@ -307,6 +307,10 @@ export function createMinimap() {
       if (span < 12500) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'side', 'rgba(255,214,190,0.8)', 'rgba(6,12,22,0.7)');
     }
 
+    if(span<16000)for(const l of drawnChart?.labels||[]){
+      const [x,y]=bridgePoint([l.x,l.z]);
+      if(x>2 && x<M-2 && y>2 && y<M-2)label(l.t,x,y,'center','#dce8f8ba','rgba(6,12,22,.8)');
+    }
     const places = activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
     if (places) places(ctx, X, Y, (t, x, y, color, font) => { ctx.font = font; if (x > 2 && x < M - 2 && y > 2 && y < M - 2) label(t, x, y, 'center', color, 'rgba(6,12,22,0.7)'); }, span < 16000 ? 1 : 0);
     // navigation hook: the planned route (src/ui/map.js drawMinimapOverlay)

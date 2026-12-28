@@ -7,12 +7,13 @@ import { AIRPORTS } from './data.js';
 import { activeMap } from '../maps/index.js';
 
 // bridge decks (local meters) — drawn as vectors, too thin for the 24 m/px bake
-export const BRIDGES = [
+export const BAY_BRIDGES = [
   { name: 'Golden Gate', a: [-9153, -21189], b: [-9389, -23617] },
   { name: 'Bay Bridge', a: [-1432, -18777], b: [599, -21231] },
   { name: 'Bay Bridge', a: [1036, -21789], b: [6572, -22847] },
 ];
 
+export const BRIDGES = [...BAY_BRIDGES];
 const mapPromises = {};
 /** Promise<{ img: HTMLImageElement, meta: {minX,maxX,minZ,maxZ,width,height} } | null> of the active (or the given) map's bake. */
 export function loadBayMap(name = activeMap().mapImage || 'bay-map') {
@@ -72,7 +73,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
     return l;
   }
 
-  function build(rw) {
+  function build(rw, legend = map) {
     svg.setAttribute('viewBox', `${meta.minX} ${meta.minZ} ${meta.maxX - meta.minX} ${meta.maxZ - meta.minZ}`);
     if (map?.cities && onCity) {
       // At regional scale a runway would cover less than two pixels. One selectable
@@ -95,7 +96,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       refresh();
       return;
     }
-    for (const b of other ? map.bridges || [] : BRIDGES) line(b.a, b.b, 'gkm-map-bridge');
+    for (const b of other ? legend.bridges || [] : BRIDGES) line(b.a, b.b, 'gkm-map-bridge');
     for (const a of (rw && rw.airports) || []) {
       for (const r of a.runways || []) {
         const [e0, e1] = r.ends || [];
@@ -111,7 +112,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       lab.style.left = `${px + dx}%`; lab.style.top = `${py + dy}%`;
     }
     if (other) {   // another map: its water bodies / districts marked for the menu
-      for (const l of map.labels || []) {
+      for (const l of legend.labels || []) {
         if (!l.menu) continue;
         const [lx, ly] = pct(l.x, l.z);
         const t = el('span', l.k === 'water' ? 'gkm-map-lm' : 'gkm-map-city', labels, l.t);
@@ -136,6 +137,9 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       b.tabIndex = -1;
       b.title = s.name || s.id;
       b.style.left = `${clamp(px, 1, 99)}%`; b.style.top = `${clamp(py, 1, 99)}%`;
+      if(map?.id==='world' && s.altitude){
+        b.style.left=clamp(px,6,94)+'%'; b.style.top=clamp(py,6,94)+'%';
+      }
       const deg = ((s.heading || 0) * 180) / Math.PI;
       const arrow = el('i', 'gkm-mk-dir', b);
       arrow.style.transform = `rotate(${deg + 180}deg)`;
@@ -187,7 +191,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       imgEl.replaceWith(layer);
     }
     inner.style.aspectRatio = `${meta.width} / ${meta.height}`;
-    build(rw);
+    build(rw,m.legend || map);
     root.classList.add('ready');
   });
 

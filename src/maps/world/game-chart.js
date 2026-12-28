@@ -1,4 +1,4 @@
-import { loadBayMap } from '../../ui/baymap.js';
+import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartTile } from '../../ui/map-tiles.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
@@ -9,7 +9,21 @@ export function regionalAxes(grid,utm,x=0,z=0){
   const a=t.d/det,b=-t.c/det,c=-t.b/det,d=t.a/det;
   return [a,b,c,d,x-a*t.u-c*t.v,z-b*t.u-d*t.v];
 }
-function nativeCard({img,meta:m},axes) {
+export function legendFor(id,map,axes){
+  const [a,b,c,d,u,v]=axes;
+  const project=([x,z])=>[a*x+c*z+u,b*x+d*z+v];
+  const bridges=id==='sf'?BAY_BRIDGES:map.bridges||[];
+  const labels=id==='sf'?[
+    {t:'Golden Gate',x:-6400,z:-23100,k:'water',menu:true},
+    {t:'San Francisco',x:-5600,z:-17200,k:'city',menu:true},
+    {t:'Oakland',x:12500,z:-16500,k:'city',menu:true},
+  ]:map.labels || [];
+  return {
+    bridges:bridges.map(br=>({...br,a:project(br.a),b:project(br.b)})),
+    labels:labels.map(l=>{const [x,z]=project([l.x,l.z]);return {...l,x,z};}),
+  };
+}
+function nativeCard({img,meta:m},axes,legend) {
   const [a,b,c,d,x,z]=axes;
   const points=[m.minX,m.maxX].flatMap(u=>[m.minZ,m.maxZ].map(v=>[a*u+c*v+x,b*u+d*v+z]));
   const range=(i)=>[Math.min(...points.map(p=>p[i])),Math.max(...points.map(p=>p[i]))];
@@ -20,15 +34,20 @@ function nativeCard({img,meta:m},axes) {
   const ctx=canvas.getContext('2d');
   ctx.setTransform(a*scale,b*scale,c*scale,d*scale,(x-minX)*scale,(z-minZ)*scale);
   ctx.drawImage(img,m.minX,m.minZ,m.maxX-m.minX,m.maxZ-m.minZ);
-  return {img:canvas,meta:{minX,maxX,minZ,maxZ,width,height}};
+  return {img:canvas,meta:{minX,maxX,minZ,maxZ,width,height},legend};
 }
 export function airportChart(field,regions,utm,spawns) {
   let ready;
   const {regional:id,lon,lat}=field;
   async function load(){
     if(regions && (id==='sf'||id==='ist')) {
-      const [card,pack]=await Promise.all([loadBayMap(id==='sf'?'bay-map':'ist-map'),regions.read(id)]);
-      if(card)return nativeCard(card,regionalAxes(pack.grid,utm));
+      const [card,pack,info]=await Promise.all([
+        loadBayMap(id==='sf'?'bay-map':'ist-map'),regions.read(id),id==='ist'?import('../ist.js'):null
+      ]);
+      if(card){
+        const axes=regionalAxes(pack.grid,utm);
+        return nativeCard(card,axes,legendFor(id,info?.MAP,axes));
+      }
     }
     const span=Math.max(40000,...spawns.map(p=>2.22*Math.max(Math.abs(p.x),Math.abs(p.z))));
     return draw(lon,lat,Math.min(120000,span));
@@ -39,23 +58,24 @@ export function airportChart(field,regions,utm,spawns) {
 // Lateral basis in route metres. The grid can be rotated by more than
 // 90 degrees at the far end of a leg. Keep the previous chart pinned to
 // its old centre while the next one arrives.
-export function movingChart(utm) {
+export function movingChart(utm,span=56000) {
   let current;
   return ({x,z}) => {
-    if (current && Math.hypot(x-current.x,z-current.z) < 9000) return current;
+    if (current && Math.hypot(x-current.x,z-current.z) < (span>150000?50000:9000)) return current;
     const {lon,lat}=utm.inv(x,-z);
     const mx=111320*Math.max(.08,Math.cos(lat*Math.PI/180));
     const [e,n]=utm.fwd(lon+100/mx,lat);
     const [u,v]=utm.fwd(lon,lat-100/111132);
     const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
     let ready;
-    current={x,z,axes,image:()=>ready ||= draw(lon,lat,56000).catch(()=>null)};
+    current={x,z,axes,image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
     return current;
   };
 }
 
 async function draw(lon, lat, span = 30000) {
-  const width = 768, height = 768;
+  const regional = span>150000;
+  const width = regional?1024:768, height = width;
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext('2d', {alpha: false});
@@ -70,10 +90,11 @@ async function draw(lon, lat, span = 30000) {
     for (let j = Math.max(0, Math.floor((v-span/(2*my))*n)); j <= Math.min(180*n-1, Math.floor((v+span/(2*my))*n)); j++)
       for (let i = Math.floor((u-span/(2*mx))*n); i <= Math.floor((u+span/(2*mx))*n); i++) {
         const x = (i+360*n)%(360*n), name = 'v1/'+n+'/'+x+'/'+j+'.webp';
+        if(n<1 && (j<0 || j>=36)) continue;
         if (n > 1 && !globalThis.irtifaHasAsset(name)) continue;
         jobs.push((async () => {
-          const bytes = await globalThis.irtifaSurface(name);
-          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas({x,y:j,n});
+          const bytes = n===1 || n===4 ? await globalThis.irtifaSurface(name) : null;
+          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
           if (!tile) return;
           const left = Math.round(width/2 + (i/n-u)*px);
           const top = Math.round(height/2 + (j/n-v)*py);
@@ -85,10 +106,24 @@ async function draw(lon, lat, span = 30000) {
       }
     await Promise.allSettled(jobs);
   }
-  await layer(1);
-  await layer(4);
+  if(regional)await layer(.2);
+  else {await layer(1);await layer(4);}
   if(!painted)throw new Error('Empty local chart');
-  return {img:chartTile(canvas),meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+  const toned=chartTile(canvas);
+  // The atlas carries the same sea mask as the terrain. Match the original
+  // chart's navy fill beyond the region, including at a zoomed-out coast.
+  const c=toned.getContext('2d'),rgba=c.getImageData(0,0,width,height);
+  const pixels=rgba.data;
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+    if((b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43){
+      pixels[i]=10; pixels[i+1]=24; pixels[i+2]=42;
+    }else if(regional){
+      pixels[i]=r*.66+8;pixels[i+1]=g*.68+10;pixels[i+2]=b*.7+12;
+    }
+  }
+  c.putImageData(rgba,0,0);
+  return {img:toned,meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
 }
 
 // A route can be thousands of kilometres longer than either airport chart.
@@ -98,7 +133,7 @@ export function routeChart({utm,region:{local:r},arrival}){
   let ready;
   return ()=>ready ||= background().catch(()=>{ready=null;return null;});
   async function background(){
-    if(!globalThis.irtifaEarth)return null;
+    if(!globalThis.irtifaEarth || !arrival)return null;
     const source=new Image();
     source.src=globalThis.irtifaEarth;
     await source.decode();
@@ -108,7 +143,7 @@ export function routeChart({utm,region:{local:r},arrival}){
     src.drawImage(source,0,0,w,h);
     const pixels=src.getImageData(0,0,w,h).data;
     input.width=0;
-    const pad=arrival ? .28*Math.max(r.maxX-r.minX,r.maxZ-r.minZ):0;
+    const pad=.66*Math.max(r.maxX-r.minX,r.maxZ-r.minZ);
     const minX=r.minX-pad,maxX=r.maxX+pad,minZ=r.minZ-pad,maxZ=r.maxZ+pad;
     const img=document.createElement('canvas');
     const limit=arrival?1024:288;

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { movingChart } from './game-chart.js';
+import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
 import { edgeDistance } from './region-grid.js';
@@ -134,7 +134,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   const terrain=local.terrain=await factories.terrain(local);
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local,
-    chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],bridges:map.bridges||[]}};
+    chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
   try {
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);
@@ -196,7 +196,7 @@ export function streamRegions(ctx,base,registry,factories){
   const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
   const geo=p=>utm.inv(p.x,-p.z);
   const original={...base};
-  const moving=movingChart(utm);
+  const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   function select(p) {
     return selectRegion(p,districts||fields,pack?.id);
   }
@@ -285,6 +285,7 @@ export function streamRegions(ctx,base,registry,factories){
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
     ready,obstacle,
+    chartAround:vicinity,
     chartAt(p){return active?.chart || moving(p);},
     update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
     setQuality(q){pack?.setQuality(q);},
