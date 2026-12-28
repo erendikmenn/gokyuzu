@@ -20,6 +20,7 @@ import { stripFrame, uniqueStrips, worldRunway, runwayPrograms } from './world-a
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
+import { rampPrograms } from '../../ground/ramp-programs.js';
 import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
 
@@ -307,6 +308,9 @@ export function airfieldPrograms(night=0,renderer) {
     for (const stock of [false,true]) {
       root.add(fieldFixtures([],[],{stock,renderer,icao:'',elevation:0,radius:1},night));
     }
+    // A streamed arrival can be the first time any stand equipment
+    // becomes visible. Warm both the parked and close-up fleet here.
+    root.add(...rampPrograms(geometry));
   }
   return root;
 }

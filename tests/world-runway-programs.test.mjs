@@ -73,3 +73,29 @@ for(const night of [0,1]) {
 }
 assert.equal(airfieldPrograms(0,{isWebGPURenderer:true}).children.length,6);
 console.log('PASS streamed compact pavement and zero-instance station and approach lights on WebGL');
+
+// Warm the actual equipment layout, including the shared lamp hook.
+const [attached,cab,distant]=airfieldPrograms(0,{isWebGLRenderer:true}).children.slice(9);
+assert.ok(attached.isInstancedMesh && attached.instanceColor.isInstancedBufferAttribute);
+assert.equal(attached.count,0);
+assert.equal(attached.instanceMatrix.count,0);
+assert.equal(attached.instanceColor.count,0);
+assert.equal(attached.geometry,cab.geometry);
+assert.equal(cab.geometry,distant.geometry);
+assert.equal(attached.material.vertexColors,false);
+assert.ok(cab.material.vertexColors && distant.material.vertexColors);
+for(const mesh of [attached,cab,distant]){
+  assert.ok(mesh.castShadow && mesh.receiveShadow);
+  assert.equal(mesh.material.map,null);
+  const shader={uniforms:{},fragmentShader:'#include <lights_fragment_end>'};
+  mesh.material.onBeforeCompile(shader);
+  if(mesh===distant){
+    assert.equal(shader.uniforms.apronLamp,undefined);
+    assert.notEqual(mesh.material.customProgramCacheKey(),'apron-work-lamps');
+  } else {
+    assert.equal(shader.uniforms.apronLamp.value.length,4);
+    assert.equal(mesh.material.customProgramCacheKey(),'apron-work-lamps');
+    assert.match(shader.fragmentShader,/float rampIrradiance/);
+  }
+}
+console.log('PASS arrival programs share the stand lamp shader and retain no fleet or vehicle assets');

@@ -1,3 +1,4 @@
+import { illuminateEquipment } from './ramp-programs.js';
 import * as T from 'three';
 import { rad } from './ramp-traffic.js';
 
@@ -28,30 +29,13 @@ export function workLamps(root) {
       sources[i].set(point.x,point.y,point.z,sources[i].w);
     }
   }
-  function light(shader){
-    shader.uniforms.apronLamp={value:sources};
-    shader.fragmentShader='uniform vec4 apronLamp[4];\n'+shader.fragmentShader.replace(
-      '#include <lights_fragment_end>',`#include <lights_fragment_end>
-      float rampIrradiance = 0.;
-      for(int l=0;l<4;l++){
-        vec4 lamp=apronLamp[l];
-        if(lamp.w<=0.)continue;
-        vec3 delta=lamp.xyz+vViewPosition;
-        float d2=max(dot(delta,delta),.001);
-        float cosL=max(0.,dot(delta,normal)*inversesqrt(d2));
-        rampIrradiance+=lamp.w*(.24+.76*cosL)/(2.25+d2);
-      }
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.958,.87)*min(rampIrradiance,.44);
-    `);
-  }
   return {
     // Only privately constructed equipment. Never visit the cached GLB.
     apply(group) {
       group.traverse(o=>{
         if(!o.material?.isMeshStandardMaterial)return;
-        o.material.onBeforeCompile=light;
+        illuminateEquipment(o.material,sources);
         o.material.onBeforeRender=aim;
-        o.material.customProgramCacheKey=()=>'apron-work-lamps';
       });
     },
     begin(){
