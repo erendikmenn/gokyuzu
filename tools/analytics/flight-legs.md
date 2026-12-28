@@ -54,6 +54,9 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   teyitleri `cleared_push`, `cleared_taxi`, `cleared_lineup`, `cleared_takeoff`,
   `cleared_vacate`, `cleared_cross` ve `cleared_inbound` adımlarıyla izlenir.
   Yalnızca tamamlanan teyit sayılır. Ses, çağrı metni ve kapı numarası alınmaz.
+  Teyitler hizmet olayı toplamına bir kez girer. Yedi sabit teyit türü ayrı
+  `clearance` kırılımında tutulur. Böylece yer hizmetinin 32 adımlık sınırı
+  park aşamasına ulaşmadan teyitlerle dolmaz.
   İnişten sonraki taksi ve park varılan bölüme aittir. Uçuş toplamları bu sırada
   sabit kalır. Yeni yaklaşma seçimi veya tekrar kalkış yeni bölümü başlatır.
   Mevcut göndericinin sayfa başına 40 hizmet olayı sınırı geçerlidir. Bu sınıra
@@ -135,4 +138,13 @@ Sentetik testleri proje kökünden çalıştırmak için
 mkdir -p .cache/analytics-tests
 TMPDIR="$PWD/.cache/analytics-tests" python3 -B tools/analytics/test_report_legs.py -v
 TMPDIR="$PWD/.cache/analytics-tests" node tests/analytics-report.test.mjs
+node tests/leg-world.test.mjs
+node tests/leg-world-flight.test.mjs --report
 ```
+
+Son komut A350 ile LFPG–EGLL uçuşunu yerel işlemcide canlandırır. Gerçek
+uçuş modeli, yer hizmeti, kontrol paneli, hız saati ve iniş kartı kullanılır.
+Arazi basitleştirilir, tarayıcı ve ağ yerine bellek içi test nesneleri kullanılır.
+Python aynı olayları ters sırada ve iki kopya olarak alır. Uçuş toplamları ve
+eski sayaçlar karşılaştırılır. Kurulu yerel meydan diziniyle de denemek için
+aynı komuta `--snapshot` eklenebilir.

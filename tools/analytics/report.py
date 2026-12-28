@@ -1561,6 +1561,8 @@ LEG_PLACEHOLDERS = {'AIR', 'AIRBORNE', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNK
 LEG_RUNWAY = r'(?:0[1-9]|[12][0-9]|3[0-6])[LCR]?'
 # Only the ground runtime's mixed-case tokens extend the lowercase v1 vocabulary.
 LEG_GROUND_STEPS = {'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'brakeIn', 'taxiIn'}
+LEG_CLEARANCES = {'cleared_push', 'cleared_taxi', 'cleared_lineup', 'cleared_takeoff',
+                  'cleared_vacate', 'cleared_cross', 'cleared_inbound'}
 LEG_WORLD_SPAWN = re.compile(r'WORLD-(?:(?:GATE|AIR|FINAL|CITY|BRIDGE|KIZKULESI)-([A-Z0-9-]{2,8})'
                              r'|([A-Z0-9-]{2,8})-' + LEG_RUNWAY + ')')
 
@@ -1651,7 +1653,13 @@ def flight_legs(pages):
             if st == 'rate':
                 f['rates'][str(e['rate'])] += 1
             if st in ('mission', 'service'):
-                leg_count(f[st], e.get('step') or outcome or '*')
+                step = e.get('step') or outcome or '*'
+                # An entire gate-to-stand trip can fill the phase budget before parking.
+                # Readbacks have their own seven fixed keys, never arbitrary input.
+                if st == 'service' and e['mp'] == 'world' and step in LEG_CLEARANCES:
+                    leg_count(f.setdefault('clearance', {}), step)
+                else:
+                    leg_count(f[st], step)
             if ((st == 'mission' and (outcome == 'done' or e.get('step') == 'done'))
                     or (st == 'end' and 'mid' in f and (outcome == 'done' or e.get('step') == 'done'))):
                 f['completed'] = True
@@ -1703,8 +1711,8 @@ def leg_add(tables, f):
     if 'mid' in f or events['mission']:
         leg_group(tables.setdefault('missions', {}), f.get('mid', '*'),
                   dict(flights=1, completed=int(f['completed']), stages=events['mission']))
-    for kind in ('mission', 'service'):
-        for step, n in f[kind].items():
+    for kind in ('mission', 'service', 'clearance'):
+        for step, n in f.get(kind, {}).items():
             leg_group(tables.setdefault(kind, {}), step, dict(events=n))
 
 
@@ -1721,7 +1729,7 @@ def leg_tables(records):
         outcomes.update(rec.get('outcomes', {}))
         if len(daily) < 30:
             daily.append((day, Counter(rec['total'])))
-        for name in ('fleet', 'routes', 'destinations', 'missions', 'mission', 'service'):
+        for name in ('fleet', 'routes', 'destinations', 'missions', 'mission', 'service', 'clearance'):
             for key, counts in rec.get(name, {}).items():
                 leg_group(groups[name], key, counts, limit=4 * LEG_GROUPS)
     if not totals:
@@ -1777,8 +1785,9 @@ def leg_tables(records):
           [[k if k != '*' else 'Diğer', c['flights'], c['completed'], c['stages']] for k, c in ranked('missions')],
           'Bölüm başına en fazla bir tamamlama sayılır. ' + folded)
     table('steps', 'Görev ve yer hizmeti adımları', ['Tür', 'Adım', 'Olay'],
-          [[title, k if k != '*' else 'Diğer', c['events']] for name, title in (('mission', 'Görev'), ('service', 'Yer hizmeti'))
-           for k, c in ranked(name, 'events')], 'Her tür için ayrı sayılır. ' + folded)
+          [[title, k if k != '*' else 'Diğer', c['events']] for name, title in
+           (('mission', 'Görev'), ('service', 'Yer hizmeti'), ('clearance', 'İzin teyidi'))
+           for k, c in ranked(name, 'events')], 'Her tür için ayrı sayılır. İzin teyitleri hizmet toplamına dahildir. ' + folded)
     table('rates', 'Simülasyon hızı değişimleri', ['Yeni hız (×)', 'Değişim'],
           [[int(rate), rates[rate]] for rate in LEG_RATES if rates[rate]], 'Yalnızca hız değişimi sinyalleri sayılır.')
     table('outcomes', 'Uçuş bölümü sonuçları', ['Sonuç', 'Bölüm'],
@@ -3580,7 +3589,7 @@ def write_json(payload, path):
 def write_legs_jsonl(legs, path):
     """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
     fields = ('mp', 'ac', 'src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
-              'events', 'rates', 'mission', 'service', 'touch')
+              'events', 'rates', 'mission', 'service', 'clearance', 'touch')
     with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         for index, f in enumerate(legs, 1):
             row = {'index': index, **{k: f[k] for k in fields if k in f}, 'km': f['km10'] / 10}

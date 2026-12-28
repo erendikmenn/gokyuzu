@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -21,10 +22,14 @@ FIELDS = 'date time c-ip cs(User-Agent) sc-status cs-uri-stem cs-uri-query'
 
 
 def line(n, st, seconds=0, ip='192.0.2.1', ua='Chrome', status='204', **fields):
-    at = (START + dt.timedelta(seconds=seconds)).astimezone(dt.timezone.utc)
     q = dict(t='leg', s='private-page', n=n, lv=1, leg=1, st=st, ac='f16', mp='world',
              src='LTFM', dst='LTAC', real=0, sim=0, km=0, rate=1)
     q.update(fields)
+    return receipt(q, seconds, ip, ua, status)
+
+
+def receipt(q, seconds, ip='192.0.2.1', ua='Chrome', status='204'):
+    at = (START + dt.timedelta(seconds=seconds)).astimezone(dt.timezone.utc)
     return f'{at:%Y-%m-%d\t%H:%M:%S}\t{ip}\t{ua}\t{status}\t/_e\t{urlencode(q)}'
 
 
@@ -41,6 +46,50 @@ def load(lines, since=None):
 
 def tables(payload):
     return {t['id']: t['rows'] for t in payload['tables'] if t['id'].startswith('leg_')}
+
+
+def check_replay(signals):
+    """Called by node tests/leg-world-flight.test.mjs --report. No real page or receipts."""
+    case = unittest.TestCase()
+    old, legs = [], []
+    seconds = 0
+    for q in signals:
+        case.assertFalse({'s', 'm', 'v', 'x', 'y', 'z', 'lat', 'lon', 'name'} & q.keys())
+        seconds = int(q.get('real', seconds))
+        (legs if q['t'] == 'leg' else old).append(receipt(dict(q, s='replay'), seconds))
+    before, baseline = R.feed_snapshot(load(old), NOW)
+    data = load(old + legs[::-1] + legs)
+    after, state = R.feed_snapshot(data, NOW)
+    case.assertEqual(after['cards'], before['cards'])
+    case.assertEqual([t for t in after['tables'] if not t['id'].startswith('leg_')], before['tables'])
+    case.assertEqual(len(data.legs), 1)
+    f = data.legs[0]
+    end, = (q for q in signals if q.get('st') == 'end')
+    case.assertEqual((f['mp'], f['ac'], f['sp'], f['src'], f['dst'], f['outcome']),
+                     ('world', 'a350', 'WORLD-GATE-LFPG', 'LFPG', 'EGLL', 'landed'))
+    case.assertEqual((f['depRwy'], f['arrRwy']), (end['depRwy'], end['arrRwy']))
+    case.assertEqual(f['rates'], {'16': 1, '1': 1})
+    case.assertEqual(sum(f['events'].values()), len(legs))
+    steps = Counter(q['step'] for q in signals if q.get('st') == 'service')
+    case.assertEqual(Counter(f['service']) + Counter(f['clearance']), steps)
+    case.assertEqual(f['service']['parked'], 1)
+    case.assertEqual(f['clearance']['cleared_takeoff'], 1)
+    case.assertEqual(f['events']['service'], sum(steps.values()))
+    t = tables(after)
+    case.assertEqual(t['leg_summary'][0][:9], [1, 1, int(end['real']), int(end['sim']), float(end['km']), 1, 0, 0, 1])
+    case.assertEqual(t['leg_destinations'][0][-5:], [1, 1, int(end['sinkCms']) / 100,
+                                                     int(end['offsetDm']) / 10, int(end['thresholdM'])])
+    case.assertEqual(t['leg_routes'][0][:3], ['LFPG', 'EGLL', 1])
+    case.assertEqual(t['leg_outcomes'], [['landed', 1]])
+    # Legacy sessions carry page keys in the overlap window. Mixing in legs
+    # must leave that exact list unchanged. Legs alone retain no page keys.
+    def page_keys(snapshot):
+        return {day: r['sids'] for day, r in snapshot['days'].items() if r.get('sids')}
+    case.assertEqual(page_keys(state), page_keys(baseline))
+    case.assertNotIn('replay', json.dumps(after))
+    anonymous, leg_state = R.feed_snapshot(load(legs[::-1] + legs), NOW)
+    case.assertEqual(tables(anonymous), t)
+    case.assertNotIn('replay', json.dumps(leg_state))
 
 
 def example():
@@ -111,12 +160,13 @@ class LegTests(unittest.TestCase):
         d = load(signals + signals[::-1] + [line(20, 'mission', step='lineUp'), line(21, 'service', step='someName'),
                                           line(22, 'service', step='taxiOut', s='taxiOut')])
         f, other = d.legs
-        self.assertEqual(f['service'], {**{s: phases.count(s) for s in phases}, '*': 1})
+        self.assertEqual(Counter(f['service']) + Counter(f['clearance']), Counter(phases + ['*']))
+        self.assertEqual(f['clearance'], {'cleared_takeoff': 1})
         self.assertEqual(f['mission'], {'*': 1})
         self.assertEqual(other['service'], {'*': 1})
         payload, _ = R.feed_snapshot(d, NOW)
         self.assertIn(['Yer hizmeti', 'taxiIn', 3], tables(payload)['leg_steps'])
-        self.assertIn(['Yer hizmeti', 'cleared_takeoff', 1], tables(payload)['leg_steps'])
+        self.assertIn(['İzin teyidi', 'cleared_takeoff', 1], tables(payload)['leg_steps'])
 
     def test_delayed_start_crosses_midnight_without_freezing_the_feed(self):
         end = line(2, 'end', 60, outcome='arrived', real=60, sim=960, km=230)
