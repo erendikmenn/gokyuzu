@@ -1,4 +1,4 @@
-// Navigation map (J or a click on the minimap): a large north-up map over the running game — the player keeps flying —
+// Navigation map (J or a click on the minimap): a large grid-aligned map over the running game — the player keeps flying —
 // with pan (drag), zoom (wheel / pinch / buttons), the aircraft, its track trail, airports with their real runways
 // (data/sf/runways.json incl. KNGZ), landmarks, bridges, scale bars, and route planning on the shared Route
 // (src/nav/route.js) that the autopilot flies (LNAV):
@@ -1093,7 +1093,13 @@ export function createNavMap({ hud, route }) {
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
     placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
       0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);
-    if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
+    const worldChart = activeMap().id === 'world';
+    // At very short landscape heights the buttons form two columns.
+    const twoColumns = worldChart && window.innerHeight <= 282 && window.innerWidth > window.innerHeight;
+    const inset = headerControls ? 20 : twoColumns ? 106 : 80;
+    const nx = worldChart ? Math.max(14, W - inset) : W - inset;
+    if (worldChart && !headerControls) placed.push(nx - 14, 10, nx + 14, 44);
+    else if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
     if (overview && flight?.position) {
       const x = X(flight.position.x), y = Y(flight.position.z);
       placed.push(x - 16, y - 16, x + 16, y + 16);
@@ -1192,11 +1198,19 @@ export function createNavMap({ hud, route }) {
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
-    const nx = W - (headerControls ? 20 : 80);
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, 22);
-    ctx.beginPath(); ctx.moveTo(nx, 30); ctx.lineTo(nx - 4, 40); ctx.lineTo(nx, 37); ctx.lineTo(nx + 4, 40); ctx.closePath();
-    ctx.fillStyle = '#ff9a6a'; ctx.fill();
+    // Grid bearings gain the local offset for the heading strip. True north
+    // on that grid turns the other way. Sample the chart centre when panned.
+    const north = worldChart ? -(world?.runways?.headingOffset?.(view.cx, view.cz) || 0) * DEG : 0;
+    // The letter stays upright as it turns with the tip inside a 28 px box.
+    const kx = nx + 6 * Math.sin(north), ky = 28 - 6 * Math.cos(north);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', kx, ky);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', kx, ky);
+    ctx.save();
+    ctx.translate(nx, 28);
+    ctx.rotate(north);
+    ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(-4, 12); ctx.lineTo(0, 9); ctx.lineTo(4, 12); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     const edge = headerControls ? 16 : 42;
     scaleBar(16, H - edge - 20, s, 1000, 'km');
     scaleBar(16, H - edge, s, NM, 'NM');
