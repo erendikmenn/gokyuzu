@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
 import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 import { airportFiles } from '../src/world-sf/airports_ground.js';
+import { createRig } from '../src/aircraft/a350/model.js';
 import { createFlightState, readFlight } from '../src/avionics/core.js';
+import { airframe } from './ground-airframe.mjs';
 import { groundGame, models } from './ground-game.mjs';
 import { loadProps } from './ground-vehicles.mjs';
 
@@ -23,9 +25,11 @@ const loader={loadGLTF:async()=>({scene:library})};
 const file=new URL('../assets/aircraft/a350/a350.glb',import.meta.url);
 const points=existsSync(file) && nodePositions(glbJson(readFileSync(file)),/^service_/);
 if(!points)console.log('SKIP A350 GLB contact measurements');
-function contact(g,name,tint,end){
-  if(!points)return;
-  const p=new Vector3().fromArray(points['service_'+name]).applyQuaternion(g.f.quaternion).add(g.f.position);
+const model=points && airframe(file);
+// Restore aircraft coordinates before applying the host's world transform.
+if(model)model.root.position.setScalar(0);
+const rig=model && createRig(model.root);
+function distance(g,p,tint,end){
   const mesh=g.scene.getObjectByName(end==null?'service-equipment':'hoses-and-hitches');
   mesh.updateWorldMatrix(true,false);
   const m=new Matrix4(),c=new Color(),q=new Vector3();
@@ -40,6 +44,12 @@ function contact(g,name,tint,end){
     else q.set(0,0,end);
     gap=Math.min(gap,q.applyMatrix4(m).distanceTo(p));
   }
+  return gap;
+}
+function contact(g,name,tint,end){
+  if(!points)return;
+  const p=new Vector3().fromArray(points['service_'+name]).applyQuaternion(g.f.quaternion).add(g.f.position);
+  const gap=distance(g,p,tint,end);
   const message=[g.gate.id,name,'contact',gap.toFixed(3),'m'].join(' ');
   assert.ok(gap<.04,message);
   console.log('PASS',message);
@@ -118,6 +128,25 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   const instruments=createFlightState();
   readFlight(instruments,f,g.world,.03);
   assert.ok(Math.abs(instruments.gs-g.ops.active.towSpeed*1.943844)<.001);
+  if(rig){
+    // The eye sits ahead of the axle. A fixed contact marker is inaccurate
+    // by several decimetres when the truck steers through the turn.
+    let peak=0, turn=0;
+    const eye=new Vector3();
+    for(let i=0;i<2000 && g.ops.active.phase==='towing';i++){
+      rig.object.position.copy(f.position);
+      rig.object.quaternion.copy(f.quaternion);
+      rig.update(.1,f.visual);
+      rig.object.updateMatrixWorld(true);
+      rig.service.tow.getWorldPosition(eye);
+      turn=Math.max(turn,Math.abs(g.ops.active.towAngle));
+      peak=Math.max(peak,distance(g,eye,0xf6b430,.5));
+      step(.1);
+    }
+    assert.equal(g.ops.active.phase,'unhook');
+    assert.ok(turn>.5 && peak<.02,id+' turn '+turn+' rad, live tow eye '+peak+' m');
+    console.log('PASS',id,'live tow eye',peak.toFixed(4),'m at up to',turn.toFixed(3),'rad');
+  }
   until('start');
   assert.match(caption(),/Çekici ayrıldı/);
   readFlight(instruments,f,g.world,.03);
@@ -125,6 +154,7 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
   g.dispose();
   console.log('PASS',id,taxi?'taxi-in':'initial park','door interlock, real stand contact and stairs');
 }
+if(model)model.dispose();
 
 // A partially loaded prop library must not expose an open hold above
 // an invisible belt. Loss of visuals must not strand the aircraft either.
