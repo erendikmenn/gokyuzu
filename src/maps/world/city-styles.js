@@ -126,10 +126,16 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   roof??=pick(deck,key>>>11);
   if (tags['roof:material']==='tiles') roof=named.roof_tile;
   if (tags['roof:material']==='metal') roof=named.roof_metal;
-  const pitched=!base && height>=4 && height<=14 && area<380 &&
-    tags['roof:shape']!=='flat' && (roof===named.roof_tile || roof===named.roof_shingle);
+  // SF's non-LiDAR branch selects a hip or gable on compact homes.
+  // A source shape and a measured roof rise take priority over inference.
+  const shape=tags['roof:shape'];
+  const stated=shape==='gabled'||shape==='hipped'||shape==='pyramidal';
+  const pitched=!base && height>=2.8 && height<=16 && area>=25 &&
+    (stated?area<=700:!shape&&area<=450&&(roof===named.roof_tile||roof===named.roof_shingle));
+  const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
+  const rise=pitched?Number(tags['roof:height']):0;
   const side=wall===named.apartment_brick||wall===named.brick_warehouse ? named.blank_brick : named.blank_stucco;
-  return {wall,side,ground,roof,pitched,tint:pick(paint,key>>>13),
+  return {wall,side,ground,roof,pitched,gable,pyramid:shape==='pyramidal',rise:rise>0&&rise<=7?rise:0,tint:pick(paint,key>>>13),
     roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:concrete,key>>>17)};
 }
 

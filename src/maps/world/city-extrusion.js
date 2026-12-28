@@ -1,7 +1,8 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
 import { styleFor, repeats, storeys } from './city-styles.js';
-import { roofPlan } from './city-roof.js';
+import { roofPitch } from './city-pitch.js';
+import { roofAxis, roofPlan } from './city-roof.js';
 import { vertexBudget } from './city-profile.js';
 
 function flatten(rings,scale,half) {
@@ -15,30 +16,6 @@ function flatten(rings,scale,half) {
 }
 
 const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
-
-function ridge(flat,top) {
-  if(flat.length!==8)return;
-  const length=(i,j)=>Math.hypot(flat[i]-flat[j],flat[i+1]-flat[j+1]);
-  let a=0,b=2,c=4,d=6;
-  if(length(a,b)<length(b,c))[a,b,c,d]=[b,c,d,a];
-  const width=Math.min(length(a,b),length(c,d)),depth=Math.min(length(a,d),length(b,c));
-  if(depth<3||width<4||width>55||depth>28)return;
-  // Do not square off skewed outlines to make a roof fit. Only inset a
-  // ridge if every corner of the real plan is close to a right angle.
-  for(let i=0;i<8;i+=2) {
-    const j=(i+2)%8,k=(i+4)%8;
-    const dot=(flat[j]-flat[i])*(flat[k]-flat[j])+(flat[j+1]-flat[i+1])*(flat[k+1]-flat[j+1]);
-    if(Math.abs(dot)>length(i,j)*length(j,k)*.27)return;
-  }
-  const x=(flat[a]+flat[d])*.5,z=(flat[a+1]+flat[d+1])*.5;
-  const X=(flat[b]+flat[c])*.5,Z=(flat[b+1]+flat[c+1])*.5;
-  const t=Math.min(.38,.43*depth/width);
-  const eave=top-Math.min(top*.35,depth*.26,3.6);
-  const p=[x+(X-x)*t,top,z+(Z-z)*t],q=[X+(x-X)*t,top,Z+(z-Z)*t];
-  const corner=i=>[flat[i],eave,flat[i+1]];
-  const A=corner(a),B=corner(b),C=corner(c),D=corner(d);
-  return {eave,planes:[[A,p,q],[A,q,B],[B,q,C],[C,q,p],[C,p,D],[D,p,A]]};
-}
 
 export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
@@ -66,14 +43,20 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
   function triangle(a,b,c) { faces[f++]=a;faces[f++]=b;faces[f++]=c; }
   function quad(a) { triangle(a,a+1,a+2);triangle(a,a+2,a+3); }
 
-  function roofPlane(plane,style,cx,cz) {
-    const [a,b,c]=plane;
+  function roofPlane(plane,style) {
+    const [a,b,c,start,end,gable]=plane;
     const ax=b[0]-a[0],ay=b[1]-a[1],az=b[2]-a[2],bx=c[0]-a[0],by=c[1]-a[1],bz=c[2]-a[2];
     const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
     const length=Math.hypot(nx,ny,nz),first=n;
     const u=packed(nx/length),v=packed(ny/length),w=packed(nz/length);
-    const cell=style.roof;
-    for(const [x,y,z] of plane)vertex(x,y,z,u,v,w,(x-cx)/cell.width,(cz-z)/cell.height,cell,style.roofTint);
+    const cell=gable?style.side:style.roof;
+    const dx=end[0]-start[0],dz=end[2]-start[2],edge=Math.hypot(dx,dz);
+    for(let i=0;i<3;i++) {
+      const [x,y,z]=plane[i],s=x-start[0],t=z-start[2];
+      const along=-(dx*s+dz*t)/edge;
+      const slope=gable?y-start[1]:Math.hypot((dx*t-dz*s)/edge,y-start[1]);
+      vertex(x,y,z,u,v,w,along/cell.width,slope/cell.height,cell,gable?style.tint:style.roofTint);
+    }
     triangle(first,first+1,first+2);
   }
 
@@ -90,6 +73,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     quad(i);
   }
 
+  const axis={};
   const scale=span/extent,lon=(x+.5)*360/16384-180;
   for(const b of buildings) {
     if(capacity-n<15)break;
@@ -97,18 +81,20 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     if(n+corners*5>capacity)continue;
     const style=b.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
-    const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&ridge(flat,height);
+    const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&roofPitch(flat,height,style);
     const top=peak?peak.eave:height;
     seed=key>>>24;
     if(peak) {
-      for(const plane of peak.planes)roofPlane(plane,style,cx,cz);
+      for(const plane of peak.planes)roofPlane(plane,style);
     } else {
       const tris=cut(flat,holes);
       if(!tris.length)continue;
       const start=n,cell=style.roof;
+      roofAxis(axis,flat,holes[0]);
       for(let i=0;i<flat.length;i+=2) {
-        const x=flat[i],z=flat[i+1];
-        vertex(x,top,z,0,127,0,(x-cx)/cell.width,(cz-z)/cell.height,cell,style.roofTint);
+        const x=flat[i],z=flat[i+1],dx=x-cx,dz=z-cz;
+        vertex(x,top,z,0,127,0,(dx*axis.ux+dz*axis.uz)/cell.width,
+          (dx*axis.uz-dz*axis.ux)/cell.height,cell,style.roofTint);
       }
       // Check winding after float conversion. Clipped MVT edges can
       // contain collinear corners which round to tiny reversed triangles.
@@ -150,7 +136,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
       }
       begin=end;
     }
-    if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit);
+    if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit,axis);
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
     if(ranks)ranks[count]=b.rank;
     ends[count++]=f;

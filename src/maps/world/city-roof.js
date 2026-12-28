@@ -13,16 +13,24 @@ function clearance(x,z,p) {
   }
   return hit?Math.sqrt(d2):0;
 }
-export function roofPlan(out,flat,b,style,index,limit) {
-  if(out.length>=limit*8||b.base||b.height<10||b.area<250||b.area>32000||
-    flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||
-    style.roof.name==='roof_shingle'||b.tags?.['roof:shape']&&b.tags['roof:shape']!=='flat')return;
+// Corrugations, membrane seams and rooftop units share the longest
+// exterior wall. Interior courtyard edges cannot change the roof bearing.
+export function roofAxis(out,flat,corners=flat.length/2) {
   let edge=0,dx=1,dz=0;
-  for(let i=0,j=flat.length-2;i<flat.length;j=i,i+=2) {
+  for(let i=0,j=corners*2-2;i<corners*2;j=i,i+=2) {
     const u=flat[i]-flat[j],v=flat[i+1]-flat[j+1],d=u*u+v*v;
     if(d>edge){edge=d;dx=u;dz=v;}
   }
-  const length=Math.sqrt(edge),yaw=Math.atan2(dz,dx),ux=dx/length,uz=dz/length;
+  const length=Math.sqrt(edge)||1;
+  const sign=dx<0||dx===0&&dz<0?-1:1;
+  out.length=length;out.ux=sign*dx/length;out.uz=sign*dz/length;
+}
+
+export function roofPlan(out,flat,b,style,index,limit,axis) {
+  if(out.length>=limit*8||b.base||b.height<10||b.area<250||b.area>32000||
+    flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||
+    style.roof.name==='roof_shingle'||b.tags?.['roof:shape']&&b.tags['roof:shape']!=='flat')return;
+  const {ux,uz,length}=axis,yaw=Math.atan2(uz,ux);
   const {key,height,cx,cz}=b;
   // Every point of the rectangle must fit inside the inscribed circle.
   // Leave at least a metre of uninterrupted perimeter around equipment.
