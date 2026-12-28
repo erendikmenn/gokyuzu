@@ -6,8 +6,7 @@ const vest=0xe2f337, tape=0xe9f1e8, skin=0xaf7052, navy=0x293d54;
 const dark=0x1b222b, orange=0xff5518, gold=0xffb71d, sides=[-1,1];
 const leg=.412;
 
-// The body and all the moving pieces share one indexed mesh. Only the
-// vertices below the hips and beyond the shoulders need a moving bind pose.
+// Body, head, limbs and wands share one indexed mesh and a single bind pose.
 function uniform(){
   const {shape,box,finish}=rampGeometry();
   const round=new T.SphereGeometry(.5,8,5);
@@ -32,7 +31,7 @@ function uniform(){
   box(0x7e9195,-.111,1.322,-.164,.056,.034,.01);
   box(dark,-.13,1.409,-.136,.014,.093,.014);
   box(orange,-.153,1.32,-.136,.013,.035,.025);
-  band(skin,0,1.49,-.009,.123,.144,.119);
+  const neck=band(skin,0,1.49,-.009,.123,.144,.119);
   ball(skin,0,1.615,-.024,.186,.241,.216);
   ball(skin,0,1.567,-.058,.16,.165,.155);
   box(skin,0,1.6,-.129,.037,.054,.042,-.28);
@@ -89,26 +88,44 @@ function uniform(){
   const v=new T.Vector3(),rot=new T.Euler(),q=new T.Quaternion();
   position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage);
   let index;
-  function piece(start,dx=0,dy=-1,dz=0,length=0,rotation){
-    const stop=starts[++index];
-    const dir=new T.Vector3(dx,dy,dz).normalize();
-    if(rotation)q.copy(rotation);
-    else q.setFromEuler(rot.set(Math.atan2(-dz,-dy),0,Math.asin(dir.x)));
-    for(let i=starts[index-1];i<stop;i++){
-      v.fromBufferAttribute(points,i).applyQuaternion(q).add(start);
+  function transform(first,stop,start,rotation){
+    for(let i=first;i<stop;i++){
+      v.fromBufferAttribute(points,i).applyQuaternion(rotation).add(start);
       position.setXYZ(i,v.x,v.y,v.z);
-      v.fromBufferAttribute(normals,i).applyQuaternion(q);
+      v.fromBufferAttribute(normals,i).applyQuaternion(rotation);
       normal.setXYZ(i,v.x,v.y,v.z);
     }
-    return dir.multiplyScalar(length).add(start);
+  }
+  const dir=new T.Vector3();
+  function piece(start,dx,dy,dz,length=0){
+    dir.set(dx,dy,dz).normalize();
+    q.setFromEuler(rot.set(Math.atan2(-dz,-dy),0,Math.asin(dir.x)));
+    transform(starts[index],starts[index+1],start,q);
+    index++;
+    if(length)return dir.clone().multiplyScalar(length).add(start);
   }
 
   const hip=new T.Vector3(),reach=new T.Vector3(),thigh=new T.Vector3();
-  function pose(signal,bob,feet){
+  const trunk=new T.Quaternion(),head=new T.Quaternion(),lean=new T.Euler(0,0,0,'YXZ');
+  const pelvis=new T.Vector3(0,.929,0),collar=new T.Vector3(0,1.48,-.009);
+  const waist=new T.Vector3(),chin=new T.Vector3(),shoulder=new T.Vector3();
+  function pose(signal,bob,feet,stance,watch,bearing){
     index=0;
     const stop=signal==='stop',rest=signal==='rest';
+    const stride=(1-stance)*(feet[1].z-feet[0].z);
+    const weight=stance*.068+(feet[1].lift-feet[0].lift)*.26;
+    // Counter-rotate the shoulders on each stride. In the waiting
+    // stance, shift weight to one leg and look down towards the hitch.
+    // Keep taxi signals upright with the gaze raised to the flight deck.
+    if(rest)trunk.setFromEuler(lean.set(-.069,.19*stride+.52*bearing*watch,weight));
+    else trunk.identity();
+    waist.copy(pelvis).applyQuaternion(trunk).negate().add(pelvis);
+    transform(0,neck,waist,trunk);
+    head.setFromEuler(lean.set(rest?-.068+stance*.094-watch*.214:.13,rest?bearing*watch:0,rest?weight*.34:0));
+    chin.copy(collar).applyQuaternion(trunk).add(waist).sub(v.copy(collar).applyQuaternion(head));
+    transform(neck,starts[0],chin,head);
     for(const [i,s] of sides.entries()){
-      const {z,ankle,tilt}=feet[i];
+      const {ankle,tilt}=feet[i];
       ankle.y-=bob;
       // Both leg segments have the same length. Solve in the forward
       // plane of the leg, allowing the boot to tilt sideways on a slope.
@@ -118,19 +135,22 @@ function uniform(){
       thigh.addScaledVector(reach,.5);
       const knee=piece(hip,thigh.x,thigh.y,thigh.z,leg);
       piece(knee,ankle.x-knee.x,ankle.y-knee.y,ankle.z-knee.z);
-      piece(ankle,0,-1,0,0,tilt);
-      const shoulder=new T.Vector3(.203*s,1.399,0);
-      const swing=(z-feet[1-i].z)*.52;
-      const elbow=rest ? piece(shoulder,s*.077,-1,.07-swing,.305)
+      transform(starts[index],starts[index+1],ankle,tilt);
+      index++;
+      shoulder.set(.203*s,1.399,0).applyQuaternion(trunk).add(waist);
+      // One elbow rests nearer the belt, the other hand hangs lower.
+      // Both batons point down and out, clear of the signalling poses.
+      const bend=s>0?stance:0,swing=s*.48*stride;
+      const elbow=rest ? piece(shoulder,s*.14,-1,.085+.094*bend-swing,.305)
         : piece(shoulder,s*(stop?.77:1),stop?1:.18,-.08,.305);
-      const palm=rest ? piece(elbow,s*.13,-1,-.32-swing,.316)
+      const palm=rest ? piece(elbow,s*(.13+.27*bend),-1+.5*bend,-.29-.59*bend-swing,.316)
         : piece(elbow,s*(stop?-.85:.34),1,-.38,.316);
-      if(rest)piece(palm,s*.21,-1,-.26-swing);
+      if(rest)piece(palm,s*(.22+.21*bend),-1,-.26-.32*bend-.58*swing);
       else piece(palm,stop?-.85*s:.23*s,1,-.23+.11*s);
     }
     for(const attr of [position,normal]){
       attr.clearUpdateRanges();
-      attr.addUpdateRange(3*starts[0],3*(attr.count-starts[0]));
+      attr.addUpdateRange(0,3*attr.count);
       attr.needsUpdate=true;
     }
   }
@@ -154,6 +174,10 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
   const forward=wide?-7.2:5.72, across=wide?-1.16:1.94;
   const stride=Math.hypot(forward,across)/(steps-1);
   const direction=Math.atan2(across,forward)/rad;
+  const watch=wide?74:163;
+  // From the final stance, look at the bar on the A350 and the
+  // tractor's rear hitch on the narrow bodies, beyond the low nose.
+  const bearing=watch*rad-Math.atan2(4.5-across,(wide?1.25:8.52)-(8.1+forward));
   const feet=sides.map(()=>({ankle:new T.Vector3(),tilt:new T.Quaternion(),align:new T.Quaternion(),grade:{right:0,aft:0}}));
   const normal=new T.Vector3(),up=new T.Vector3(0,1,0);
   let last,previous,slab;
@@ -206,9 +230,9 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
       steps-1-(1-u)**2*.5 : phase-.5;
     const fraction=centre/(steps-1);
     const walk=direction+(wide ? (returning?180:360) : (returning?180:0));
-    const turn=151+(walk-151)*ease(k/.08);
-    const watch=wide?74:163;
-    const facing=turn+(watch-turn)*ease((k-.76)/.08);
+    const leave=ease(k/.08),arrive=ease((k-.76)/.08);
+    const turn=151+(walk-151)*leave;
+    const facing=turn+(watch-turn)*arrive;
     const p=station(stop,8.1+forward*fraction,-4.5+across*fraction,facing);
     const floor=ground(p,pavement);
     // Keep the torso upright. Tilt just the soles about the ground
@@ -251,7 +275,8 @@ export function marshaller(root,ground,pavement,aircraft,shadow){
       const lateral=ankle.x-.133*sides[i];
       bob=Math.min(bob,ankle.y-.929+Math.sqrt(Math.max(0,(2*leg-.001)**2-lateral**2-ankle.z**2)));
     }
-    if(moved || last!==signal || previous!==phase)pose(signal,bob,feet);
+    if(moved || last!==signal || previous!==phase)
+      pose(signal,bob,feet,1-leave+arrive,arrive,bearing);
     previous=phase;last=signal;
     lod.position.copy(floor);lod.position.y+=bob;
     lod.rotation.y=-p.h*rad;
