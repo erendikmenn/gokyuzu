@@ -30,7 +30,10 @@ function residentPlan(icao, utm, frames) {
   if (!utm?.fwd) return null;
   const extra = worldAirfieldPlan(icao);
   if (Object.hasOwn(airfieldPlans,icao)) {
-    return extra ? { ...airfieldPlans[icao], ...extra } : airfieldPlans[icao];
+    const original=airfieldPlans[icao];
+    if (!extra) return original;
+    const buildings=original.buildings.filter((_,i)=>!extra.omitRoofs.includes(i));
+    return {...original,...extra,buildings};
   }
   if (!extra) return null;
   // A reused ident or another survey must not flatten a distant city.

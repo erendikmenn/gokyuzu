@@ -29,7 +29,7 @@ for (const [id,bay,n,contact,probes] of [
   ['SBGR','511',315,true,[[-1320,-255],[-1030,-290],[-1764,-603]]],
   ['EGLL','417',450,true,[[-1484,-52],[-1125,-88]]],
   ['LFPG','A38',850,true,[[-897,-605],[2254,514],[2666,486]]],
-  ['KJFK','B47',207,true,[]],
+  ['KJFK','B47',207,true,[[-1119.4,-1203.7,12]]],
   ['RJTT','6',790,false,[]],
   ['OMDB','B22',399,true,[]],
   ['YSSY','53',350,false,[]],
@@ -59,9 +59,11 @@ for (const [id,bay,n,contact,probes] of [
     }
     assert.deepEqual(hall.geometry.drawRange,{start:0,count:Infinity},id+' restore all concourses');
     object.updateMatrixWorld();
-    for (const [x,z] of probes) {
+    for (const [x,z,height] of probes) {
       const ray = new Raycaster(new Vector3(x,site.elevation+180,z),new Vector3(0,-1,0));
-      assert.equal(ray.intersectObject(hall,false).length,1,id+' single roof above '+[x,z]);
+      const hits=ray.intersectObject(hall,false);
+      assert.equal(hits.length,1,id+' single roof above '+[x,z]);
+      if (height) assert.ok(Math.abs(hits[0].point.y-site.elevation-height)<.01,id+' surveyed roof height');
     }
     assert.ok(hub.getObjectByName('aprons').geometry.index.count>300);
     const initial = site.gate;
