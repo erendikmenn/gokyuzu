@@ -14,8 +14,11 @@ export function taxiStrips(airport) {
   if(!strips?.length || !strips.every(surveyed))return [];
   return strips.flatMap((strip,i)=>runwayEnds({
     airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
-  }).map(r=>({...r,surface:strip.surface,strip:strip.id || i+1,
-    departure:strip.ends.find(e=>e.ident===r.ident)?.departure!==false})));
+  }).map(r=>{
+    const end=strip.ends.find(e=>e.ident===r.ident);
+    return {...r,surface:strip.surface,strip:strip.id || i+1,
+      departure:end?.departure!==false,intersections:end?.intersections};
+  }));
 }
 
 // A touchdown or lift-off report only refers to the actual occupied

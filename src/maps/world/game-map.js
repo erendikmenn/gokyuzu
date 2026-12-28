@@ -30,7 +30,7 @@ function nativeRunway(r, utm, airportElevation, icao) {
     return { ident, lat, lon, x, z: -north, elevation: point.elevationM ?? elevation, headingGeo: degrees(Math.atan2(v.x, -v.z)) };
   }
   const a = end(r.a, r.b, r.aIdent), b = end(r.b, r.a, r.bIdent);
-  applyRunwayUse(icao, a, b);
+  applyRunwayUse(icao, a, b, utm);
   const dx = b.x - a.x, dz = b.z - a.z;
   a.headingTrue = degrees(Math.atan2(dx, -dz));
   b.headingTrue = (a.headingTrue + 180) % 360;

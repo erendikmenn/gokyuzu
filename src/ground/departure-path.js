@@ -2,6 +2,17 @@ import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { across, along, clearance, dist, enters, insert, network, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
 import { departureLegs } from './arrival-legs.js';
 
+// A runway centreline node alone does not identify the entry. Verify a
+// second point on the published curve, in travel order, before using it.
+function onEntry(item,bend) {
+  let distance=item.edge.len;
+  for(let node=item.prev;node && distance<220;node=node.prev) {
+    if(dist(node.edge.b,bend)<=8)return true;
+    distance+=node.edge.len;
+  }
+  return false;
+}
+
 function trace(exit,last,end,station) {
   const points=[];
   for(let step=last;step;step=step.prev) {
@@ -51,15 +62,26 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
     const p=edge.b;
     for(const end of targets) {
       const s=along(end,p);
-      if(s<0||s>300||Math.abs(across(end,p))>6)continue;
+      if(s<0 || (s>300 && (!end.intersections || requested!==end.ident)) || Math.abs(across(end,p))>6)continue;
       const dot=edge.u*end.dx+edge.v*end.dz;
       if(dot<.54 && !thresholdTurn(end,edge,spec))continue;
       const station=s+Math.max(88,spec.length*2.27);
       if(end.length-station<2300)continue;
+      // A later line-up needs a published departure intersection, a
+      // matching surveyed curve and enough length AFTER the turn.
+      let intersection;
+      if(s>300) {
+        const entry=end.intersections.find(e=>dist(p,e)<=8);
+        if(!entry || dot<.85 || !onEntry(item,entry.bend))continue;
+        const usable=Math.floor(Math.min(entry.tora-entry.minLoss,Math.min(end.length,entry.full)-station));
+        if(!(usable>=2300))continue;
+        intersection={name:entry.name,usable};
+      }
       const other=otherStrips(ends,end);
       if(enters(p,offset(end,station),other,margin))continue;
       const path=trace(exit,item,end,station);
       if(!path)continue;
+      if(intersection)path.intersection=intersection;
       if(parallel)path.parallel=parallel;
       let ok=true;
       for(let i=1;i<path.points.length;i++) {

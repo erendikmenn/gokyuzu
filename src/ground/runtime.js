@@ -217,6 +217,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       lane,driver:taxiDriver(f,lane,world,()=>navigation().strips===strips && lines()===paths),
     });
     const prepareHold = route => {
+      // Reduced-distance departures are tested only through the game's
+      // typical load. Keep heavier or unknown loads on a full-length path.
+      if(route.intersection && !(f.mass>=f.spec.mass.empty &&
+          f.mass<=Math.min(f.spec.mass.typical,f.spec.mass.mtow)))return null;
       const lane=holdPosition(route,apt,f.spec);
       if(lane.hold<5)return null;
       if(lane.legs) {

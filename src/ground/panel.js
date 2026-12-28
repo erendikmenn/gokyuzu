@@ -499,6 +499,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const moving=t.phase==='taxiOut' || t.phase==='lineUp' || t.phase==='taxiIn' || t.phase==='brakeIn';
     const stripEnd=t.leg?.strip || (t.leg?.phase==='vacate' ? t.lane.end : t.departure);
     const runway=stripEnd?.ident;
+    const entry=t.lane?.intersection;
+    const remainingRun=entry ? entry.name+' · '+fmtInt(entry.usable)+' m kullanılabilir' : '';
     const course=Number.isFinite(stripEnd?.course) ? bearing({x:stripEnd.x,z:stripEnd.z,h:stripEnd.course*180/Math.PI}) : '';
     const short=t.leg?.short?.ident;
     const approved=!!t.atc?.cleared;
@@ -717,7 +719,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note=t.aborting?'Park freni çekili.':'Çekici ayrıldı. Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
         if(automatic) {
-          label='Pist '+runway+' · Taksi';
+          label='Pist '+runway+' · Taksi'+(entry ? ' · '+entry.name : '');
           line=limit+' · '+fmtInt(t.remaining)+' m';
           note='Otomatik takside uçak '+(short || runway)+' önünde durur. Piste giriş ayrı izin gerektirir.';
           action='Otomatik taksiyi başlat';op='autoTaxi';
@@ -754,14 +756,14 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         break;
       case 'holdShort':
         label='Pist '+runway+' · Bekleme';
-        line=(course ? course+' · ' : '')+'Park freni çekili';
+        line=remainingRun || (course ? course+' · ' : '')+'Park freni çekili';
         note=approved ? 'Piste giriş iznin var. Uçak otomatik hizalanır. Kalkış izni yok.'
           : 'Çizgide dur. Kulenin piste giriş iznini bekle.';
         step=approved ? 'Hizalan · Sonra kalkış izni iste' : 'DUR · Piste giriş iznini bekle';
         action='Piste gir ve hizalan';op='lineUp';break;
       case 'ready':
         label='Pist '+runway+' · Hizalandın';
-        line=(course ? course+' · ' : '')+'Park freni çekili';
+        line=remainingRun || (course ? course+' · ' : '')+'Park freni çekili';
         note=approved ? 'Kalkış iznin var. Kontrolü alınca gazı sen ver.' : 'Gaz verme. Kalkış için ayrı izin gerek.';
         step=approved ? 'Kalkış iznin var · Kontrolü al' : 'DUR · Kalkış iznini bekle';
         action='Kalkış kontrolünü al';op='depart';break;
