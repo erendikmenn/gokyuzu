@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { baggage } from './ramp-bags.js';
 import { rad, station, ease } from './ramp-traffic.js';
 
 const bright=0xc3cfd1, yellow = 0xf6b430, steel = 0x79838a, dark = 0x303641, white = 0xe5e8e6;
@@ -70,6 +71,7 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground) {
+  const bags = baggage(root);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 62);
   // One instanced, feathered contact shadow for equipment outside the
@@ -281,25 +283,37 @@ export function equipment(root, ground) {
     }
   }
 
+  // When returning to a partially unloaded aircraft the apron already has
+  // cases. Only animate the remainder. The manifest still owns all weights.
+  let onArrival=0;
   function train(vehicles, nose, hold, k, t) {
     const [tractor, first, second] = vehicles;
-    const palette=[0x325987,0x454143,0xad4435,0x244348,0xe3a14b,0x656c77];
-    let remaining = t?.count ? Math.round(16*(t.count-t.bags)/t.count) : 0;
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
       beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
-      // A clear opening on the aircraft side. Cargo leaves with the train.
-      for (let i=0;i<8 && remaining>0;i++,remaining--){
-        const d=(i%4-1.5)*.603, y=.913+Math.floor(i/4)*.416;
-        box(palette[(i+(lead===tractor?0:2))%6],local(cart,d,.267,y),.699,.378,.564,cart.h);
-        box(dark,local(cart,d,.267,y+.21),.211,.053,.054,cart.h);
-        box(bright,local(cart,d-.13,.267,y),.719,.382,.032,cart.h);
-      }
+    }
+    const total = Math.min(t?.count || 0, bags.capacity);
+    const parked = total ? Math.round(total * (1 - (t.bags ?? t.count) / t.count)) : 0;
+    const loading = t?.phase === 'loading', unloading = t?.phase === 'unloading';
+    if (!unloading) onArrival = parked;
+    const initial = unloading ? Math.min(total,onArrival) : 0;
+    const transfers = total - initial;
+    const travel = Math.min(3, transfers);
+    const fraction = loading ? 1-t.progress : t?.progress;
+    // A representative item occupies one position only, on belt OR dolly.
+    // Reach the roller before adding the case to the stack.
+    const cursor = (loading || unloading) ? (fraction || 0)*(transfers+travel-1) : 0;
+    const stowed = travel && (loading || unloading) ? initial+Math.max(0,Math.floor(cursor-travel)+1) : parked;
+    for(let i=0;i<stowed;i++) {
+      const cart = i<8 ? first : second;
+      const slot = (i%4 - 1.5)*.622;
+      const y = .731 + (i%8<4 ? 0 : bags.stackHeight(i-4));
+      bags.place(i,local(cart,slot,.304,y),Math.PI/2-cart.h*rad);
     }
     const unfold = ease((k - .78) / .22);
     if (!unfold) return;
     // The level feed passes through the open side of the first cart.
     // Its rollers and the main belt pivot together at the inboard edge.
-    const feed = local(first,0,-.392,.748);
+    const feed = local(first,0,-.484,.748);
     const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
@@ -356,22 +370,20 @@ export function equipment(root, ground) {
     const bars = Math.min(27, Math.floor(span / .27));
     for (let i = 1; i <= bars; i++)
       box(steel, raised(lerp(a, b, i * .27 / span), .09), .054, .034, .92, nose.h);
-    if (span>.1 && (t?.phase === 'loading' || t?.phase === 'unloading')) {
+    if (travel && span>.1 && (loading || unloading)) {
       const level=feed.distanceTo(a);
-      const point=d=>d<level ? lerp(feed,a,d/level) : lerp(a,b,(d-level)/span);
-      // Allow the last case to clear the belt before the phase ends.
-      const cases=Math.min(t.count || 16,16), cycle=t.progress*(cases+2);
-      for (let i=Math.max(0,Math.floor(cycle)-2);i<Math.min(cases,cycle);i++) {
-        const color=palette[i%palette.length];
-        const f = (cycle-i)/3;
-        const d=(level+span)*(t.phase==='loading'?f:1-f);
-        // Pitch each case with the belt, easing flat over the transfer roller.
-        const lo=point(d-.255), hi=point(d+.255);
-        const slope=(hi.y-lo.y)/Math.max(.1,Math.hypot(hi.x-lo.x,hi.z-lo.z));
-        const height=.277*Math.hypot(1,slope);
-        beam(color,raised(lo,height),raised(hi,height),.635,.319);
-        beam(dark,raised(lerp(lo,hi,.431),height+.185),raised(lerp(lo,hi,.569),height+.185),.205,.066);
-        beam(bright,raised(lerp(lo,hi,.212),height),raised(lerp(lo,hi,.27),height),.645,.329);
+      // Follow the two contact patches under each case as it rocks over
+      // the hinge. Both endpoints include the height of the metal treads.
+      const point=d=>{
+        const p=d<level ? lerp(feed,a,d/level) : lerp(a,b,(d-level)/span);
+        p.y+=.086+.021*ease((d-level+.09)/.18);
+        return p;
+      };
+      for (let i=stowed-initial; i<Math.min(transfers,cursor); i++) {
+        const d=(level+span)*(1-(cursor-i)/travel);
+        const lo=point(d-.29), hi=point(d+.29);
+        const pitch=Math.atan2(hi.y-lo.y,Math.hypot(hi.x-lo.x,hi.z-lo.z));
+        bags.place(initial+i,lerp(lo,hi,.5),Math.PI/2-first.h*rad,pitch);
       }
     }
   }
@@ -435,9 +447,9 @@ export function equipment(root, ground) {
   }
 
   return {
-    begin() { parts.reset(); tubes.reset(); shade.count=0; },
-    finish() { parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
-    dispose() { parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
+    begin() { bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
+    finish() { bags.finish(); parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
+    dispose() { bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
     marshal, stairs, bridge, train, tanker, drawbar,
   };
 }

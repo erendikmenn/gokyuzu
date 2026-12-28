@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { equipment } from '../src/ground/ramp-equipment.js';
+import { serviceRoads } from '../src/ground/ramp-traffic.js';
+
+const scene = new T.Scene();
+const gear = equipment(scene);
+const batches = ['baggage-shell','baggage-fabric','baggage-fittings'].map(name=>scene.getObjectByName(name));
+const [hard,soft,trim] = batches;
+const matrix = new T.Matrix4();
+let peak=0;
+for(const m of batches) {
+  assert.ok(m.isInstancedMesh && m.castShadow && m.receiveShadow);
+  for(const a of Object.values(m.geometry.attributes)) assert.ok(a.array.every(Number.isFinite));
+}
+for(const id of ['a350','a320neo','b737']) {
+  const nose={x:37,y:2,z:95,h:117};
+  const roads=serviceRoads(nose,id);
+  const vehicles=roads.approach(nose).train(1).map(p=>({...p,y:nose.y}));
+  function draw(phase,progress,bags,count=60) {
+    gear.begin();
+    gear.train(vehicles,nose,roads.layout.hold,1,{phase,progress,bags,count});
+    gear.finish();
+    assert.equal(hard.count+soft.count,trim.count);
+    assert.ok(trim.count<=Math.min(count,16));
+    const physical=new Set();
+    let triangles=0;
+    for(const m of batches) {
+      assert.ok(m.count<=m.instanceMatrix.count);
+      assert.equal(m.visible,!!m.count);
+      triangles+=m.count*m.geometry.index.count/3;
+      for(let i=0;i<m.count;i++) {
+        m.getMatrixAt(i,matrix);
+        assert.ok(matrix.elements.every(Number.isFinite) && matrix.determinant()>0);
+        const key=matrix.elements.join(',');
+        if(m!==trim) physical.add(key);
+        else assert.ok(physical.delete(key),'each set of wheels and handles has exactly one shell');
+      }
+    }
+    assert.equal(physical.size,0);
+    peak=Math.max(peak,triangles);
+    return trim.count;
+  }
+  assert.equal(draw('unload',0,60),0);
+  for (const phase of ['unloading','loading']) {
+    let previous=phase==='unloading'?0:16;
+    for(let k=0;k<=100;k++){
+      const n=draw(phase,k/100,phase==='loading' ? .6*k : 60-.6*k);
+      assert.ok(phase==='unloading' ? n>=previous : n<=previous);
+      previous=n;
+    }
+    if(phase==='unloading') {
+      assert.equal(previous,16);
+      assert.equal(draw('empty',0,0),16);
+      const bottom=[];
+      for(let i=0;i<16;i++){
+        trim.getMatrixAt(i,matrix);
+        const y=matrix.elements[13];
+        if(i%8<4){
+          assert.ok(Math.abs(y-nose.y-.731)<.001,'rests on slatted trolley floor');
+          bottom[i]=y+matrix.elements[5]*.312;
+        } else assert.ok(Math.abs(y-bottom[i-4])<.001,'stack height follows case size');
+      }
+    } else assert.equal(previous,0);
+  }
+  assert.equal(draw('unload',0,30),8);
+  assert.equal(draw('unloading',0,30),8,'resume partial unloading');
+  assert.equal(draw('unloading',1,0),16);
+  assert.equal(draw('loading',0,0,0),0);
+  assert.equal(draw('loading',.5,0,1),1);
+  assert.equal(draw('loading',1,1,1),0);
+}
+assert.ok(peak<18000);
+gear.dispose();
+assert.equal(scene.children.length,0);
+console.log('PASS three aircraft, paired fittings, stack contact, 3 instanced draws, peak',peak,'triangles');
