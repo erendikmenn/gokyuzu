@@ -9,7 +9,6 @@ const CSS=`
 .gk-apron .gk-atc .air { color:#ffce87; }
 .gk-apron .gk-atc button { margin-top:7px; width:100%; padding:7px 4px; color:#a0fbeb; border-color:#62ded2a8; border-radius:7px; }
 .gk-apron .gk-atc button:disabled { color:#b4cbdb; border-color:#a3c4d72b; cursor:default; }
-.gk-apron article:has(.gk-atc:not([hidden]),.gk-flight-atc:not([hidden])) { max-height:calc(100dvh - 150px); overflow-y:auto; }
 .gk-flight-atc { position:absolute; top:calc(112px * var(--ps,1)); left:50%; transform:translateX(-50%);
   box-sizing:border-box; width:max-content; max-width:min(520px,70vw); padding:8px 13px; border-radius:9px;
   background:#061629e8; color:#f0f6ff; text-align:center; font:600 13px/1.4 var(--gk-sans); pointer-events:none; }

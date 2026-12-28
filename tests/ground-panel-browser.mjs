@@ -37,6 +37,7 @@ try {
   await page.evaluate(async ({region,runways})=>{
     const {Scene}=await import('three');
     const {createHUD}=await import('/src/ui/hud.js');
+    const {createOnboarding}=await import('/src/ui/tutorial.js');
     const {createGroundOps}=await import('/src/ground/runtime.js');
     const {createFixedWingModel}=await import('/src/flight/fixedwing.js');
     const {runwayEnds}=await import('/src/flight/fixedwing-autopilot.js');
@@ -45,6 +46,7 @@ try {
     const {regionalGrid}=await import('/src/maps/world/region-grid.js');
     const {default:spec}=await import('/src/aircraft/a350/spec.js');
     const hud=createHUD(document.querySelector('main')),scene=new Scene();
+    createOnboarding(document.querySelector('main'),{hud});
     const grid=regionalGrid(region),utm={fwd(lon,lat){const p=grid.position({lon,lat});return [p.x,-p.z];}};
     const field=gameAirfield(scene,{id:'KSFO',regional:'sf'},runways.airports,utm);
     const r=runwayEnds(runways).find(e=>e.airport==='KSFO' && e.ident==='28R');
@@ -73,7 +75,37 @@ try {
   const button=name=>page.getByRole('button',{name,exact:true});
   const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
   const panel=page.getByRole('article');
+  const problems=[];
+  const sizes=[[1920,1080],[1440,900],[1366,768],[1180,720],[1024,600],[950,540],[844,390],[667,375],[568,320],[390,844],[320,568]];
+
+  // Use the real stand allocator and result handlers at the end of rollout.
+  await page.evaluate(async()=>{
+    const {hud,ops,view,state,world}=window.groundPanel;
+    const {createLandingCard}=await import('/src/ui/landing.js');
+    const plane={...view,onGround:true,groundSpeed:0,on(type,fn){this[type]=fn;}};
+    const landing=state.landing=createLandingCard({hud,getWorld:()=>world,gateLabel:id=>ops.label(id)});
+    landing.attach(plane,state.def);
+    plane.touchdown({onRunway:true,verticalSpeed:-1,pitch:2,roll:0});
+    landing.update(3,plane);landing.update(1.1,plane);
+  });
+  const result=page.getByRole('dialog',{name:'İniş tamamlandı'});
+  await result.waitFor();
   await page.keyboard.press('F8');
+  assert.ok(await panel.isHidden() && await button('Yer hizmetleri · F8').isHidden());
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    assert.ok(await result.evaluate(c=>[...c.querySelectorAll('.gkls-actions button')].every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.x>=0 && r.y>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b;
+    })),'landing options at '+width+'×'+height);
+  }
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Uçuşu bitir');
+  await page.keyboard.press('Tab');
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Kapıya ilerle.*A7/);
+  await page.keyboard.press('Enter');
+  await result.waitFor({state:'hidden'});
   await button('Otomatik taksiyi hazırla').click();
   await advance(10);
   await button('Pisti terk izni iste').click();
@@ -83,27 +115,37 @@ try {
   await page.keyboard.press('F8');
   await panel.waitFor({state:'visible'});
   assert.match(await panel.innerText(),/vacate runway 28R/);
-  const problems=[];
-  const sizes=[[1920,1080],[1440,900],[1366,768],[1180,720],[1024,600],[844,390],[667,375],[568,320],[390,844],[320,568]];
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     for(const mode of ['full','compact']){
       await page.evaluate(mode=>window.groundPanel.hud.setMode(mode),mode);
-      await button('İzni tekrar et').click({trial:true});
       const result=await panel.evaluate(card=>{
+        card.scrollTop=0;
         const r=card.getBoundingClientRect();
-        const tape=document.querySelector('.gkh-tape').getBoundingClientRect();
+        const reply=card.querySelector('[data-op="atc-readback"]').getBoundingClientRect();
+        const overlap=[...document.querySelectorAll('.gkh-tape,.gkh-info,.gkh-map,.gkh-sys,.gkc')].some(el=>{
+          const b=el.getBoundingClientRect();
+          return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
+        });
         return {inView:r.top>=0 && r.left>=0 && r.bottom<=innerHeight && r.right<=innerWidth,
-          clipped:card.scrollWidth>card.clientWidth+1,
-          tape:innerWidth>=1150 && r.left<tape.right && r.right>tape.left && r.top<tape.bottom && r.bottom>tape.top};
+          clipped:card.scrollWidth>card.clientWidth+1 || reply.bottom>r.bottom,overlap};
       });
-      if(!result.inView || result.clipped || result.tape)problems.push({width,height,mode,...result});
+      if(!result.inView || result.clipped || result.overlap)problems.push({width,height,mode,...result});
+      await button('İzni tekrar et').click({trial:true});
     }
   }
   await button('İzni tekrar et').click();
   await advance(20);
   await button('Pisti terk et').click();
   await advance(25);
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    assert.ok(await panel.evaluate(card=>{
+      const stop=card.querySelector('[data-op="stop"]').getBoundingClientRect();
+      const r=card.getBoundingClientRect();
+      return stop.height>0 && stop.top>=r.top && stop.bottom<=r.bottom;
+    }),'Dur must be in view without scrolling at '+width+'×'+height);
+  }
   await button('Dur').click();
   await advance(80);
   await button('Taksiye devam et').click();
