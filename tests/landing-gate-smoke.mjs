@@ -119,7 +119,7 @@ try {
   // A known stand has first focus. The crew must not cue another take-off.
   assert.ok(await page.locator('.gka-cue').first().isHidden());
   const gateAction = await page.evaluate(() => document.activeElement.textContent);
-  assert.match(gateAction, /^Kapıya ilerle · Kapı B7 · [0-9]+ m$/);
+  assert.match(gateAction, /^Kapıya ilerle · Kapı B7 · \d{1,3}(?:\.\d{3})* m$/);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent),'Devam et');
   await page.keyboard.press('Shift+Tab');

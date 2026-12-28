@@ -77,11 +77,15 @@ export async function land(g,ident,{pedal=.65,onFrame,expectGate=true}={}) {
   assert.ok(b?.textContent.includes(g.gate.id));
   assert.equal(document.activeElement,b,'post-flight focus should lead to the allocated stand');
   const before={...f.position},resets=f.resets;
+  const gateAction=b.textContent;
   b.click();
   lever.brake=0;
   assert.ok(!landing.ending);
-  if(expectGate)assert.ok(ops.active && ops.active.stop.ref===g.gate.id);
-  else assert.ok(!ops.active && !state.owner);
+  if(expectGate){
+    assert.ok(ops.active && ops.active.stop.ref===g.gate.id);
+    const meters=Math.round(ops.active.guide.distance).toLocaleString('tr-TR');
+    assert.ok(gateAction.endsWith(' · '+meters+' m'),gateAction+' must match the nose-wheel guide ('+meters+' m)');
+  } else assert.ok(!ops.active && !state.owner);
   assert.ok(distance(before,f.position)<.01 && f.resets===resets);
   return touchdown;
 }

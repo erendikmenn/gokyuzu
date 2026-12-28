@@ -17,7 +17,7 @@ import { turnaround } from './turnaround.js';
 import { canEndAtGate, createGroundPanel, serviceHold } from './panel.js';
 import { goToMenu } from '../core/leave.js';
 import { cabPosition, createRamp } from './ramp.js';
-import { KT } from '../ui/util.js';
+import { fmtInt, KT } from '../ui/util.js';
 import { keySet } from '../ui/tutorial-keys.js';
 
 const adapters = new WeakMap();
@@ -366,7 +366,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(!apt || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
       const stop=createStandAllocator(apt.meta).reserve(f.spec,{from:f.position,back:PUSH+3,clear:s=>clearStrip(apt,world,f.spec,s,PUSH+3)});
       if (!stop) return null;
-      return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+Math.round(Math.hypot(stop.x-f.position.x,stop.z-f.position.z))+' m';
+      return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+fmtInt(guidance(f,stop).distance)+' m';
     },
     frame,
     film(rig,camera){return director.film(rig,camera,trip,ramp?.actors);},
