@@ -1,10 +1,24 @@
-import { across, along, clearance, dist, enters, insert, network, occupies, otherStrips } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, occupies, offset, otherStrips } from './taxi-graph.js';
+import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { arrivalLegs } from './arrival-legs.js';
 import { atStand } from './stands.js';
 
 const D=Math.PI/180;
 
-function trace(nose,end,item,spec,others) {
+// Some high-speed exits follow a surveyed centre line a few metres to
+// one side of the runway database axis (Sydney 16L). Only join the end
+// of a tangent inside that same paved strip, with enough straight roll
+// for a shallow transition and room for the outer main tyres.
+function tangent(end,station,edge,dot,spec) {
+  if(edge.b.edges.length!==1 || edge.len<10 || dot<Math.cos(8*D) || !isPavedSurface(end.surface))return null;
+  const side=Math.abs(across(end,edge.b));
+  const halfTrack=Math.max(...spec.contacts.filter(c=>c.kind==='main').map(c=>Math.abs(c.position.x)));
+  if(!Number.isFinite(halfTrack) || !(side+halfTrack+4<=end.width/2))return null;
+  const join=along(end,edge.b)-Math.max(2*spec.length,side*14);
+  return join>station+15 ? offset(end,join) : null;
+}
+
+function trace(nose,end,item,spec,others,join) {
   const points=[];
   let length=0,hold=0;
   function append(p) {
@@ -20,6 +34,7 @@ function trace(nose,end,item,spec,others) {
     if(before<limit && after>=limit)hold=prev.s+step*(limit-before)/(after-before);
   }
   append(nose);
+  if(join)append(join);
   for(let step=end ? item : item.prev;step;step=step.prev)append(step.edge.b);
   const final=item.origin.final;
   append(final.exit);
@@ -60,7 +75,7 @@ function search(paths,seeds,nose,end,other,spec,crossings) {
   const station=end && along(end,nose),margin=spec.span/2+4;
   const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const queue=network(paths,seeds);
-  let best=null,score=Infinity;
+  let best=null,score=Infinity,backup=null,extra=Infinity;
   while(queue.length) {
     const item=queue.pop(),{edge,cost}=item;
     if(cost!==edge.best)continue;
@@ -84,12 +99,18 @@ function search(paths,seeds,nose,end,other,spec,crossings) {
       if(enters(prev,p,[end],margin) && (clearance(end,p)>clearance(end,prev)+1 ||
           (across(end,p)*across(end,prev)<0 && clearance(end,p)>6)))continue;
       const s=along(end,p),dot=-edge.u*end.dx-edge.v*end.dz;
-      if(Math.abs(across(end,p))<=6 && s>station+15 && s<end.length-10 && dot>=-.02 &&
-          (crossings || !enters(nose,p,other,margin))) {
+      if(s>station+15 && s<end.length-10 && dot>=-.02 && (crossings || !enters(nose,p,other,margin))) {
         const value=cost+s-station+175*(1-dot);
-        if(value<score) {
-          const lane=trace(nose,end,item,spec,other);
-          if(lane) { best=lane;score=value; }
+        if(Math.abs(across(end,p))<=6) {
+          if(value<score) {
+            const lane=trace(nose,end,item,spec,other);
+            if(lane) { best=lane;score=value; }
+          }
+        } else if(!best && value<extra) {
+          const join=tangent(end,station,edge,dot,spec);
+          const free=join && (crossings || (!enters(nose,join,other,margin) && !enters(join,p,other,margin)));
+          const lane=free && trace(nose,end,item,spec,other,join);
+          if(lane) { backup=lane;extra=value; }
         }
       }
       // Only approach the occupied strip once, and only on its way out.
@@ -104,5 +125,5 @@ function search(paths,seeds,nose,end,other,spec,crossings) {
       insert(queue,{edge:next,prev:item,cost:value,origin:item.origin});
     }
   }
-  return best;
+  return best || backup;
 }

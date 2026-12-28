@@ -1,11 +1,36 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { Raycaster, Vector3 } from 'three';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { distance, groundGame, land, models, wheelSurface } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 import { worldApron } from '../src/ground/world-apron.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
 import { across, clearance } from '../src/ground/taxi-graph.js';
+
+// The planner's reserved towing rectangle is not proof of visible
+// concrete. The service box and its lead-in are separate rendered meshes.
+function checkSydneyWheels(g) {
+  const {world,field,airport,f}=g;
+  const root=world.terrain.object, shown=[];
+  root.traverseVisible(m=>{
+    if(['gate-underlay','gate-apron'].includes(m.name))shown.push(m);
+  });
+  root.updateMatrixWorld();
+  const paved=wheelSurface(g,worldApron(field,airport,root,f.spec));
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  const wheels=f.spec.contacts.filter(c=>c.kind==='nose'||c.kind==='main');
+  return ()=>{
+    const pose={...f.position,h:f.heading};
+    for(const {position:p,name} of wheels) {
+      const q=atStand(pose,-p.z,p.x);
+      if(paved(q))continue;
+      ray.ray.origin.set(q.x,field.elevation+115,q.z);
+      assert.ok(ray.intersectObjects(shown,false).some(hit=>
+        (hit.object.geometry.attributes.detail?.getZ(hit.face.a)??0)<3.5),name+' off rendered pavement');
+    }
+  };
+}
 
 const baseURL=new URL('../.cache/world-airports/',import.meta.url);
 const db=createWorldAirports({baseURL,loadJSON:async url=>JSON.parse(readFileSync(new URL(url)))});
@@ -51,7 +76,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
   }
   for (const [id,stand,directions] of [
     ['SBGR','511',['10L','10R','28L','28R']],
-    ['YSSY','53',['07','25','34L','34R','16R']],
+    ['YSSY','53',['07','25','34L','34R','16R','16L']],
   ]) {
     const record=await db.get(id);
     for (const [i,ident] of directions.entries()) {
@@ -61,13 +86,19 @@ if(!existsSync(new URL('manifest.json',baseURL))){
       g.press('planIn');g.until('vacate');
       assert.equal(t.stop.ref,stand);
       const twice=id==='YSSY' && ident==='16R';
+      const wideExit=id==='YSSY' && ident==='16L';
+      const check=twice || wideExit ? checkSydneyWheels(g) : null;
+      if(wideExit) {
+        const crossings=t.lane.legs.filter(l=>l.phase==='cross');
+        assert.deepEqual(crossings.map(l=>l.strip.ident),['16R','07']);
+      }
       if(twice) {
         assert.deepEqual(t.lane.legs.map(l=>l.phase),['vacate','inbound','cross','inbound']);
         assert.deepEqual(t.lane.legs[0].via.map(r=>r.ident),['07']);
         assert.equal(t.lane.legs[1].short.ident,'07');
         assert.equal(t.lane.legs[2].strip.ident,'07');
       }
-      for(const {phase} of t.lane.legs) {
+      for(const {phase,strip} of t.lane.legs) {
         g.until(phase);
         assert.equal(t.atc.role,phase==='inbound'?'Ground':'Tower');
         if(twice && phase!=='inbound') {
@@ -75,7 +106,20 @@ if(!existsSync(new URL('manifest.json',baseURL))){
           assert.match(t.atc.instruction,/cross runway 07/i);
           assert.match(t.atc.readback,/cross runway 07/i);
         }
+        if(wideExit && phase==='cross') {
+          assert.ok(g.f.parkingBrake && !g.button('autoIn'));
+          assert.match(t.atc.instruction,new RegExp('cross runway '+strip.ident,'i'));
+          assert.match(t.atc.readback,new RegExp('cross runway '+strip.ident,'i'));
+        }
         g.permit(phase,'autoIn');
+        if(check) {
+          const driver=t.driver;
+          for(let n=0; n<20000 && t.phase==='taxiIn'; n++) {
+            check();
+            g.step();
+          }
+          assert.ok(g.f.parkingBrake && !driver.blocked);
+        }
       }
       g.until('parked');
       assert.ok(t.guide.ready && t.guide.distance<1.2 && g.f.parkingBrake);

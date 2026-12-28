@@ -55,3 +55,24 @@ for(const [id,ident,station] of [['LTFM','36',1350],['KSFO','28L',1850]]) {
   console.log('PASS',id,ident,'→',stop.ref,'clear at',Math.round(route.hold),'m, total',Math.round(route.length),'m');
   field.dispose();
 }
+
+// A disconnected taxi line can be near a threshold in plan. Its only
+// permitted offset join is a tangent wholly inside the active runway.
+{
+  const r={px:0,pz:0,dx:1,dz:0,width:45,length:3000,ident:'09',surface:'ASP'};
+  const start={x:100,z:0,h:90};
+  const exit={x:850,z:220,h:90}, final={exit,length:100,points:[{x:950,z:220},exit]};
+  const at=(x,z)=>({x,z});
+  const line=(offset=10,turn=offset)=>[at(400,offset),at(465,turn),at(550,160),at(650,220),exit];
+  const solve=(paths,strip=r,nose=start)=>planArrival(paths,nose,[strip],jet,[final]);
+  const route=solve([line()]);
+  assert.equal(route.points[1].z,0);
+  assert.ok(route.points[1].x>start.x && route.points[1].x<400);
+  assert.deepEqual([route.points[2].x,route.points[2].z],[400,10]);
+  assert.equal(solve([line(15)]),null,'insufficient clearance at the outer main tyres');
+  assert.equal(solve([line(10,50)]),null,'exit cuts sideways across the runway');
+  assert.equal(solve([line(),[at(400,10),at(380,85)]]),null,'a junction is not a tangent endpoint');
+  assert.equal(solve([line()],{...r,surface:'GRASS'}),null,'unverified pavement');
+  assert.equal(solve([line()],r,{...start,x:300}),null,'not enough runway to track the offset');
+  console.log('PASS tangent entry on the landing strip, no off-strip connectors');
+}
