@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
+import { Group, ShaderLib } from 'three';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { airportRecord } from '../src/maps/world/game-map.js';
+import { airportGeometry } from '../src/maps/world/airport-geometry.js';
+import { coverPlan } from '../src/maps/world/cover.js';
+import { available, directory, tiles } from './world-airfield-archive.mjs';
+import { sample } from './world-airfield-fixtures.mjs';
+import { budget, release, resources } from './world-airfield-resources.mjs';
+
+const fields=['KJFK','SBGR','EGLL','LFPG','OMDB','YSSY','LFPO','RJTT'];
+if (available) fields.push('KORD','EDDF','NZWU','SBSP');
+for (const id of fields) {
+  const record=available?await directory.get(id):sample(id);
+  const utm=freeGrid(record), {field,airport}=airportRecord(record,utm);
+  const source=available ? new Map([...tiles(record,4)].map(t=>[t.key,t])) : new Map();
+  for (const compact of [true,false]) {
+    globalThis.matchMedia=()=>({matches:compact});
+    const root=new Group(), site=gameAirfield(root,field,[airport],utm,1);
+    const tracked=new Map();
+    function observe() {
+      for (const item of resources(root)) {
+        assert.ok(!tracked.get(item),id+' refers to a released resource');
+        if (tracked.has(item)) continue;
+        tracked.set(item,0);
+        item.addEventListener('dispose',()=>tracked.set(item,tracked.get(item)+1));
+        if (item.isBufferGeometry) {
+          const {position}=item.attributes;
+          for (const a of Object.values(item.attributes)) assert.ok(a.array.every(Number.isFinite));
+          assert.ok(!item.index || item.index.array.every(i=>i<position.count));
+          if (!item.boundingSphere) item.computeBoundingSphere();
+          assert.ok(Number.isFinite(item.boundingSphere.radius));
+        } else if (item.isMeshStandardMaterial) {
+          const {vertexShader,fragmentShader}=ShaderLib.standard;
+          const shader={uniforms:{},vertexShader,fragmentShader};
+          item.onBeforeCompile(shader);
+          assert.ok(shader.vertexShader.includes('void main()') && shader.fragmentShader.includes('void main()'));
+          if (item.name.startsWith('world-strip-')) {
+            assert.ok(!shader.fragmentShader.includes('#include <roughnessmap_fragment>'));
+            const dims=shader.uniforms.stripSize||shader.uniforms.vergeSize;
+            assert.ok(dims.value.toArray().every(n=>Number.isFinite(n)&&n>0));
+          }
+        }
+      }
+    }
+    observe();
+    const gate=structuredClone(site.gate);
+    if (site.needsTiles) {
+      const jobs=coverPlan(utm.inv(gate.x,-gate.z),compact?3:5).filter(t=>source.has(t.key)).map(t=>{
+        const {bytes,lat}=source.get(t.key);
+        return [t,airportGeometry(gunzipSync(bytes),{...t,lat,size:compact?512:768})];
+      });
+      assert.ok(jobs.length);
+      for (let k=0;k<3;k++) {
+        for (const [t,p] of jobs) { site.install(t,p); site.update(gate); observe(); }
+        if (k<2) for (const [t] of jobs) site.install(t,null);
+        jobs.reverse();
+      }
+    }
+    site.update(gate);
+    assert.deepEqual(site.gate,gate,id+' stable initial position');
+    const {draws,triangles,lights,textures,buffers}=budget(root);
+    const stamp=id+' '+(compact?'compact':'full');
+    assert.ok(textures<(compact?6:7.1)*1048576,stamp+' textures');
+    assert.ok(buffers<3*1048576,stamp+' buffers');
+    assert.ok(triangles<(compact?55000:66000),stamp+' triangles');
+    assert.ok(lights<=(compact?4200:8300),stamp+' lights');
+    assert.ok(draws<=(site.needsTiles?80:30),stamp+' draws');
+    const count=tracked.size;
+    for (let i=0;i<80;i++) site.update({x:site.x+1000*i,z:gate.z});
+    assert.equal(budget(root).draws,0,stamp+' cull at range');
+    site.update(gate);
+    observe();
+    assert.equal(tracked.size,count,stamp+' create no resources on approach');
+    release(site,root);
+    for (const [item,n] of tracked) assert.equal(n,1,stamp+' '+(item.name||item.type)+' releases');
+    console.log('PASS',stamp,draws,'visible meshes,',count,'resources released once');
+  }
+}
