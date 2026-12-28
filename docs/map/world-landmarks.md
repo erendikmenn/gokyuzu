@@ -76,6 +76,8 @@ Yeni çizimlerin kesitleri `tests/world-landmark-london.test.mjs` ile doğrulan�
 
 ### The Shard
 
+[İstasyon tarafındaki OSM sınırında](https://www.openstreetmap.org/#map=20/51.5045405/-0.0859304) 14 m çatı ile 310 m ve 252 m cam kanatları arasında iki köşe var. Yerel (16,4, −23,4) ve (17,5, −26,7) m ölçülerini izledim. Çatıya girmemek için kısa bir düşey dönüşle camı yarım metre kadar içeri aldım. Lobi ve istasyon tarafında üç noktadan kesit denetlendi.
+
 [OSM 8188-5448](https://www.openstreetmap.org/#map=19/51.5044653/-0.0865085) içinde dokuz kütle, yaklaşık 68 × 73 m düzensiz taban ve 235, 252, 254, 260, 290 ve 310 m bitiş seviyeleri var. Eksen 0°. Tren istasyonu çatısı ve 70–74 m bitişik parçalar maskeye girmez. [Kule yönetimi](https://www.the-shard.com/about/) 309,6 m verir. [Renzo Piano Building Workshop](https://www.rpbw.com/project/the-shard-london-bridge-tower) ile [yapının tasarım sayfası](https://www.the-shard.com/about/vision) sekiz eğik cam düzlemi, aralarındaki açıklıklar ve yaklaşık 240 m seyir kotunu anlatır. [Cam yüzeyler](https://commons.wikimedia.org/wiki/File:Shard_from_Great_Tower_Street.jpg), [çelik tepe](https://commons.wikimedia.org/wiki/File:ShardRadiatorFloors.jpg) ve [gece ışıkları](https://commons.wikimedia.org/wiki/File:The_Shard_at_sunset_2017_%28cropped%29.jpg) üzerinden üstte ayrılan kanatları ve iç platformları çizdim.
 
 ### 30 St Mary Axe, The Gherkin

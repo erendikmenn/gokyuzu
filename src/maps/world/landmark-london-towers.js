@@ -10,8 +10,11 @@ const mix=(a,b,t)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])];
 // clockwise around the core, starting at the short south-west sheet.
 const base=[
   [-34.07,9.49,235],[-16.05,22.53,309.6],[3.74,35.68,254],[20.93,24.98,290],
-  [32.34,-8.72,309.6],[17.15,-26.28,252],[-2.15,-36.49,309.6],[-25.17,-15.78,260],
+  [31.68,-8.76,309.6],[16.86,-26.28,252],[-2.15,-36.49,309.6],[-25.17,-15.78,260],
 ];
+// The station's 14 m roof fits into the return between the two northeast
+// sheets. A chord across the corner would cut through the station canopy.
+const stationReturn=[15.77,-23.29];
 const shardGlass=[0x678ba4,0x81acc2,0x62879c,0x38637f,0x86aec0,0x5d849b,0x91b7c6,0x6c96b3];
 const sheen=[0x88a8bc,0x95becd,0x7799af,0x557e98,0xbed6d8,0x80a2b3,0xb7d0dc,0x90adbc];
 
@@ -19,7 +22,7 @@ const sheen=[0x88a8bc,0x95becd,0x7799af,0x557e98,0xbed6d8,0x80a2b3,0xb7d0dc,0x90
 // garden behind it. The crown breaks into open steel above the viewing decks.
 function shardWall(m,i) {
   const {face,beam,detail,night}=m;
-  const [x,z,top]=base[i],[X,Z]=base[(i+1)%8];
+  const [x,z,top]=base[i],[X,Z]=i===4?stationReturn:base[(i+1)%8];
   const w=Math.hypot(X-x,Z-z), nx=(z-Z)/w,nz=(X-x)/w;
   const p=(u,y,d=0)=>{
     const scale=1-y*.002946;
@@ -95,7 +98,12 @@ function shardWall(m,i) {
 
 export function theShard(m) {
   const {detail,tower,night,beam}=m;
-  prism(m,base.map(([x,z])=>[x*.996,z*.996]),-14,1.14,edge);
+  const lobby=[...base.slice(0,5),stationReturn,...base.slice(5)];
+  prism(m,lobby.map(([x,z])=>[x*.996,z*.996]),-14,1.14,edge);
+  const link=([x,z],y)=>[x*(1-y*.002946),y,z*(1-y*.002946)];
+  const a=y=>link(stationReturn,y),b=y=>link(base[5],y);
+  m.face(shadow,a(0),b(0),b(252),a(252));
+  if(detail)for(let j=1;j<23;j++)beam(a(11*j),b(11*j),.092,alloy);
   for(let i=0;i<8;i++)shardWall(m,i);
   // A real hollow crown with a smaller, visible lift core and access decks.
   tower(0,226,0,7.65,17.92,6.75,shadow,8);

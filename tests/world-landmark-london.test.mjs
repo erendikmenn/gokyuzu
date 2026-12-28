@@ -28,6 +28,9 @@ for(const detail of [false,true]) {
   close(sh.max.z-sh.min.z,72.8,.5);
   close(sh.hit([86,20,0],[-1,0,0]).x,27.82,.5,'office section');
   close(sh.hit([86,240,0],[-1,0,0]).x,8.78,.35,'observation platform');
+  for(const [x,z] of [[19.07,-23.9],[30.73,-3.64],[30.15,-2.54]])
+    assert.equal(sh.roof(x,z),undefined,'station roof outside northeast fold');
+  close(sh.hit([19.07,6,-29],[0,0,1]).z,-19.8,.1,'recessed lobby glass');
   assert.ok(sh.roof(0,0)<290,'open spire');
   for(const [x,z] of [[.18,3.29],[1.69,-2.42],[-2.31,-1.58]])
     assert.ok(sh.count(p=>p.y>309.5&&Math.hypot(p.x-x,p.z-z)<.35),'three separate tips');
