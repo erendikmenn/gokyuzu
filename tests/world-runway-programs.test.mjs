@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { runwayPrograms } from '../src/maps/world/world-airfield-runway.js';
 const root=runwayPrograms();
 assert.equal(root.visible,false);
-assert.deepEqual(root.children.map(m=>m.material.name),['world-strip-course','world-strip-paint','world-strip-soft']);
+assert.deepEqual(root.children.map(m=>m.material.name),['world-strip-course','world-strip-paint','world-strip-soft','world-strip-verge']);
 const programs=new Set(),geometry=new Set(),textures=new Set();
 for (const mesh of root.children) {
   assert.ok(mesh.receiveShadow && !mesh.castShadow);
@@ -14,7 +14,7 @@ for (const mesh of root.children) {
   programs.add(mat.customProgramCacheKey()+JSON.stringify(mat.defines));
   assert.equal(mat.roughnessMap.image,null);
 }
-assert.equal(programs.size,3);
+assert.equal(programs.size,4);
 assert.equal(geometry.size,1);
 assert.equal(textures.size,1);
 console.log('PASS hidden paved, runway paint and soft surface programs share an empty texture');

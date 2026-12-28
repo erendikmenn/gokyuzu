@@ -182,7 +182,7 @@ function courseMaterial(frame, grain, night, paint) {
   return mat;
 }
 
-// A regional departure can have no World runway in view. Keep the three
+// A regional departure can have no World runway in view. Keep all strip
 // programs linked even when the last nearby airport has left the window.
 // No tarmac canvas, mesh data or airport records are needed to compile.
 export function runwayPrograms() {
@@ -196,13 +196,12 @@ export function runwayPrograms() {
     mesh.receiveShadow=true;
     root.add(mesh);
   }
+  root.add(vergeMesh({width:45,start:0,finish:3000,soft:false},grain,geometry));
   return root;
 }
 
-// surface-paint draws a 42 m aeroway stroke even for a narrow turf strip.
-// Cover that stroke and feather into the surrounding terrain. No auxiliary
-// canvas, extra asphalt rectangle or unsurveyed blast pad at either end.
-function vergeMesh({width,finish,start,soft,surface},grain) {
+// Feather the physical strip into the imagery without extending pavement.
+function vergeMesh({width,finish,start,soft,surface},grain,geometry) {
   const span=finish-start;
   const w=Math.max(54,width+14)+48, h=span+50+68;
   const color=soft ? soilColor(surface) : 0x797c55;
@@ -238,7 +237,7 @@ function vergeMesh({width,finish,start,soft,surface},grain) {
         float roughnessFactor=roughness;
       `);
   };
-  const verge=new THREE.Mesh(new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),material);
+  const verge=new THREE.Mesh(geometry ?? new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),material);
   // Below the short exit of an open stand (-.095), above terrain (-.35).
   verge.position.set(0,-.14,-(finish+start)/2);
   verge.receiveShadow=true;
