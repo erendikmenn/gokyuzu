@@ -11,8 +11,9 @@ export function taxiSigns(lanes,space,field,night) {
   // A headless canvas without font metrics should leave the legend absent.
   const canvas = globalThis.document?.createElement('canvas');
   const ctx = canvas && uploadContext(canvas);
-  if (!ctx?.measureText) return;
+  if (typeof ctx?.measureText!=='function') return;
   ctx.font='bold 69px "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
+  if (!(ctx.measureText('A')?.width>0)) return;
   const seen = new Set(), sizes = new Map(), signs=[];
   let column=16, rows=1;
   function panel(line,a,b,t,side) {
