@@ -49,3 +49,31 @@ assert.equal(blocked.exit,undefined,'no crossing an unpaved island');
 assert.ok(!pavement(blocked.apt,blocked.gate,300)(blocked.point(55,71)));
 assert.ok(station({raised:true}).exit?.length>2,'turn onto an offset surveyed branch');
 console.log('PASS chart exits require a clear surveyed apron, a connecting lane and known runway limits');
+
+// An existing regional apron has its own draped triangles and parked
+// aircraft. Keep its surveyed lane and try an open approach to the same
+// chart end if the shortest connection would sweep across a parked wing.
+{
+  const {field,gate,point,paths}=station();
+  const airport={icao:gate.icao,runways:[{width:45,ends:[
+    {...point(-1200,780),headingTrue:90,ident:'09'},
+    {...point(1200,780),headingTrue:270,ident:'27'}]}]};
+  field.regional='tr';
+  field.needsTiles=false;
+  gate.stop=point(0,-25.91);
+  gate.paved=()=>true;
+  gate.openTaxi=lines=>lines.filter(line=>!line.apronExit || line.at(-1).z>point(0,80).z);
+  const apt=worldApron(field,airport,null,spec);
+  const result=apt.taxiPaths();
+  assert.equal(result,apt.taxiPaths());
+  assert.equal(result[0],paths[0]);
+  assert.ok(result.at(-1).apronExit);
+  assert.ok(result.at(-1).at(-1).z>point(0,80).z);
+  gate.paved=p=>Math.abs(p.x-point(42,0).x)>1.5;
+  assert.deepEqual([...apt.taxiPaths()],[...paths],'no guide across a narrow gap in the draped surface');
+  gate.paved=()=>true;
+  gate.openTaxi=lines=>lines.filter(line=>!line.apronExit);
+  assert.deepEqual([...apt.taxiPaths()],[...paths],'a parked plane can block every route');
+  assert.equal(paths.length,1);
+}
+console.log('PASS regional taxi chart respects the mounted apron, parked aircraft and replacement geometry');

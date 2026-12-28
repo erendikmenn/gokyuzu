@@ -9,7 +9,9 @@ function clearLane(line, paved, runways) {
     if (!(length>0)) return false;
     const u=(b.x-a.x)/length, v=(b.z-a.z)/length;
     const count=Math.ceil(length/2);
-    for (let j=0; j<=count; j++) {
+    // Test every eighth station first to reject gaps early. All stations
+    // still have to pass, including the exact end point.
+    for (let k=0; k<8; k++) for (let j=k; j<=count; j+=8) {
       const x=a.x+u*length*j/count, z=a.z+v*length*j/count;
       for (const r of runways) if (clearance(r,{x,z})<r.width/2+46) return false;
       for (const side of [0,13,-13,9,-9,4,-4]) {
@@ -37,7 +39,7 @@ function elbow(point, depth, side, slope, radius) {
   return curve;
 }
 
-export function chartExit(gate, paths, paved, strips) {
+export function chartExit(gate, paths, paved, strips, open) {
   if (!gate?.mapped || !paths?.length || !paved || !strips?.length) return null;
   const runways=otherStrips(strips);
   const c=Math.cos(gate.heading), s=Math.sin(gate.heading);
@@ -90,8 +92,9 @@ export function chartExit(gate, paths, paved, strips) {
     const arc=radius?elbow(point,depth,{x:side,z:back},slope,radius):[];
     if (!arc) continue;
     const line=[point(side,back),...arc,point(tail,depth+(radius?0:tail*slope))];
-    if (!clearLane(line,paved,runways)) continue;
     line.apronExit=true;
+    if (open && !open(line)) continue;
+    if (!clearLane(line,paved,runways)) continue;
     return line;
   }
   return null;

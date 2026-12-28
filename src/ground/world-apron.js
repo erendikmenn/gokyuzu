@@ -50,6 +50,18 @@ function nearbyPavement(paths,gate,local,radius=240) {
   return result;
 }
 
+function crossesApron(gate,paths) {
+  const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
+  const loc=p=>[(p.x-gate.x)*c+(p.z-gate.z)*s,(p.z-gate.z)*c-(p.x-gate.x)*s];
+  for (const path of paths) for(let i=1;i<path.length;i++) {
+    const [x,z]=loc(path[i-1]), [u,v]=loc(path[i]);
+    if (x*u>0 || Math.abs(x-u)<1) continue;
+    const depth=z+x*(v-z)/(x-u);
+    if(depth>32 && depth<170) return true;
+  }
+  return false;
+}
+
 export function worldApron(field,airport,group,spec) {
   const gate=field?.gate, nose=-spec.contacts?.find(c=>c.kind==='nose')?.position.z;
   if (!gate || !Number.isFinite(nose) || nose<=0) return null;
@@ -120,7 +132,11 @@ export function worldApron(field,airport,group,spec) {
       openTaxi=gate.openTaxi;
       chart=paths;
       pavement=gate.paved;
-      const link=!gate.regionalTaxi && sideApronLink(gate,paths,airport.runways);
+      let link=!gate.regionalTaxi && sideApronLink(gate,paths,airport.runways);
+      if (!link && field.regional==='tr' && !gate.regionalTaxi && !crossesApron(gate,paths)) {
+        const open=openTaxi && (line=>openTaxi([line],spec.span).length);
+        link=chartExit(gate,paths,pavement,taxiStrips(airport),open);
+      }
       const survey=link ? [...paths,link] : paths;
       connections=openTaxi ? openTaxi(survey,spec.span) : survey;
     }

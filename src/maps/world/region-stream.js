@@ -106,7 +106,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages) {
     airportGround(meta,ground) {
       const record=arrivals.get(meta);
       if(!record || local.closed)return;
-      const test=ground && pavement({meta,ground},record.stop,260);
+      const test=ground && pavement({meta,ground},record.stop,record.wideApron ? 520 : 260,{indexed:record.wideApron});
       record.gate.paved=test ? p=>test(grid.position(utm.inv(p.x,-p.z))) : null;
       // Keep the existing paint mesh in its native frame. Only a planned
       // taxi to a runway needs to inspect its final approach to the hold.
@@ -132,7 +132,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages) {
       const reserved=reserveArrival(layout,mark,survey);
       const cab=contact && arrivalCab(reserved,mark);
       gate.regionalCab=null;
-      const record={gate,stop,cab:null};
+      const record={gate,stop,cab:null,wideApron:selected.regional==='tr'};
       if(cab){
         const {lon,lat}=grid.point(cab.x,cab.z);
         const [x,n]=utm.fwd(lon,lat);
