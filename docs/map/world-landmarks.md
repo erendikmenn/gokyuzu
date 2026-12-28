@@ -28,6 +28,8 @@ Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit den
 
 Görsel karşılaştırma için [güney görünüşü](https://commons.wikimedia.org/wiki/File:Notre-Dame_de_Paris,_4_October_2017.jpg), [payanda ayrıntısı](https://commons.wikimedia.org/wiki/File:P1180494_Paris_IV_Notre-Dame_d%C3%A9tail_sud_rwk.jpg), [doğu apsisi](https://commons.wikimedia.org/wiki/File:Notre-Dame-Paris_east_2.jpg) ve [batı galerileri](https://commons.wikimedia.org/wiki/File:Facade_of_Notre-Dame_de_Paris_-_2018-06-23.jpg) kullanıldı.
 
+[Targetti'nin portal aydınlatması](https://www.targetti.com/fr/Projets/Notre-Dame-de-Paris), [dış cephe projesi](https://lumieres.filiere-3e.fr/2018/01/05/armand-zadikian-notre-dame/) ve [batı cephesinin gece fotoğrafı](https://commons.wikimedia.org/wiki/File:Paris_-_Notre-Dame_de_Paris_-_west_facade_at_night_in_Christmas_time.jpg) galerideki sıcak beyaz ışığa ve koyu çan yuvalarına örnek oldu. Gece ışığının dağılımı tepe renklerinde yaklaşık olarak hesaplanır.
+
 ### Louvre Piramidi
 
 [OSM avlusu](https://www.openstreetmap.org/#map=19/48.861013/2.335855) için ölçülen eksen 20,55°. Ana plint yaklaşık 36,9 × 36,7 m ve paket yüksekliği 22 m. Üç küçük piramidin merkezleri (0,4, −45,4), (0,1, 45,6) ve (46,0, 0,2) m. Yaklaşık 8 m kenarlı bu kareler 45° dönük ve 5 m yüksekliğindedir. Yedi üçgen havuzun sınırları aynı karenin su katmanından ölçüldü. Küçük piramitler kendi arazi kotlarına, havuz kenarları tek tek köşe kotlarına oturur.

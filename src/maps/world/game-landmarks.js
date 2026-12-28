@@ -43,6 +43,14 @@ function masonry(bearing, night, detail) {
     if (!palette.has(code)) palette.set(code, new T.Color(code));
     return palette.get(code);
   };
+  // Optional local wash on masonry. Sample it only while baking the night
+  // colours. It shares the normal shading and never brightens a lit window.
+  let wash, strength;
+  function floodlight(tint,falloff) {
+    if(night<=.5)return;
+    wash=colour(tint);
+    strength=falloff;
+  }
   function face(code, a, b, c, d) {
     const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
     const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
@@ -54,7 +62,12 @@ function masonry(bearing, night, detail) {
     const col = colour(code < 0 ? ~code : code), start = vertices.length / 3;
     for (const [px,py,pz] of d ? [a,b,c,d] : [a,b,c]) {
       vertices.push(cs*px-sn*pz, py, sn*px+cs*pz);
-      colours.push(Math.round(255*k*col.r), Math.round(255*k*col.g), Math.round(255*k*col.b));
+      const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
+      if(light>0) {
+        colours.push(Math.round(255*col.r*Math.min(1,k+wash.r*light)),
+          Math.round(255*col.g*Math.min(1,k+wash.g*light)),
+          Math.round(255*col.b*Math.min(1,k+wash.b*light)));
+      } else colours.push(Math.round(255*k*col.r), Math.round(255*k*col.g), Math.round(255*k*col.b));
     }
     indices.push(start,start+1,start+2);
     if (d) indices.push(start,start+2,start+3);
@@ -157,7 +170,7 @@ function masonry(bearing, night, detail) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, arch, beam, footing, drape, finish, detail, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, footing, drape, floodlight, finish, detail, night: night > .5 };
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {

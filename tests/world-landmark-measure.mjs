@@ -9,6 +9,25 @@ export function close(actual,expected,tolerance=.01,label='measurement') {
   assert.ok(Math.abs(actual-expected)<=tolerance,label+' expected '+expected+' ± '+tolerance+', got '+actual);
 }
 
+// Compare the front masonry to the dark reveals. An illuminated window or
+// a beacon alone must not pass the exterior lighting check.
+export function checkFacade(id,detail,front) {
+  const site=landmarkSites.find(s=>s.id===id);
+  const g=landmarkGeometry({...site,bearing:0},1,detail);
+  const day=landmarkGeometry({...site,bearing:0},0,detail);
+  const {position:p,color:c}=g.attributes,base=day.attributes.color;
+  let light=0,shade=0;
+  for(let i=0;i<p.count;i++) {
+    if(p.getZ(i)<front||p.getY(i)<9||p.getY(i)>66)continue;
+    const r=c.getX(i),green=c.getY(i),b=c.getZ(i);
+    if(base.getX(i)>.2&&base.getZ(i)>.1&&r>.26&&r>green&&green>b&&b>.09)light++;
+    if(r<.06&&green<.06&&b<.06)shade++;
+  }
+  assert.ok(light>(detail?490:110),id+' floodlit stonework '+light);
+  assert.ok(shade>35,id+' dark recesses '+shade);
+  g.dispose(); day.dispose();
+}
+
 // A high centre DEM sample used to leave the portals floating above the
 // square. Change the grade after creation, with the centre height unchanged.
 export function checkThresholds(id,locations) {

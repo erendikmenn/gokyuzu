@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, measure, checkThresholds } from './world-landmark-measure.mjs';
+import { close, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   const nd=measure('notre-dame',detail);
@@ -37,6 +37,7 @@ for(const detail of [false,true]) {
     for(const x of [-14,0,13.7])assert.ok(nd.count(p=>Math.abs(p.x-x)<4 && p.z>61.6 && p.y>5 && p.y<14)>28,'carved portal');
   }
   nd.dispose();
+  checkFacade('notre-dame',detail,60);
 
   const lp=measure('louvre-pyramid',detail);
   close(lp.site.lon,2.3358551,.000002);

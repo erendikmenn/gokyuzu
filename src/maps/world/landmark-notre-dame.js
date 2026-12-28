@@ -324,7 +324,7 @@ function fleche(m) {
   const z=crossing, patina=0x66a795;
   const edge=night?glow(0xe5b16c):seam;
   tower(0,39,z,4.32,7,3.75,lead,8);
-  tower(0,46,z,3.04,11.3,2.6,glass,8);
+  tower(0,46,z,3.04,11.3,2.6,night&&!detail?glow(0x86694a):glass,8);
   tower(0,57.3,z,2.8,6,2.4,lead,8);
   tower(0,63.3,z,2.44,29.4,.14,lead,8);
   tower(0,92.7,z,.19,3.3,.11,night?glow(0xffcb62):0xc79e4c,6);
@@ -351,6 +351,16 @@ function fleche(m) {
 }
 
 export function notreDame(m) {
+  // Pools of warm white light above the portals and at the bell gallery.
+  // The louvres and lead terraces stay dark against the illuminated stone.
+  m.floodlight(0xffead9,(code,x,y,z)=>{
+    if(code===lead||code===seam)return .06+.33*Math.min(1,Math.max(0,(y-44)/12));
+    if(code!==stone&&code!==trim&&code!==weather&&code!==shade)return 0;
+    const west=Math.min(1,Math.max(0,(z-33)/18));
+    const band=Math.max(0,1-Math.abs(y-36)/31);
+    const pier=Math.abs(Math.abs(x)-14)<4?.92:1.08;
+    return (code===trim?1:code===shade?.38:.85)*(.21+west*(.19+.77*band)*pier);
+  });
   west(m);
   nave(m);
   transept(m);
