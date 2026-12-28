@@ -178,6 +178,7 @@ export function createMinimap() {
 
   function runwaysOf(world) {
     const rw = (world && world.runways) || shared.runways;
+    if (rw?.nearby?.length) return rw.airports.concat(rw.nearby);
     return rw && Array.isArray(rw.airports) ? rw.airports : [];
   }
   function landmarksOf(world) {

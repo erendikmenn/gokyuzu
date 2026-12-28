@@ -403,6 +403,8 @@ export function createNavMap({ hud, route }) {
   function sMin() { return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82; }
   function clampView() {
     view.s = clamp(view.s, sMin(), S_MAX);
+    // On World these bounds describe the launch chart, not the globe.
+    if (activeMap().id === 'world') return;
     const mx = 6000, mz = 6000;
     view.cx = clamp(view.cx, bounds.minX - mx, bounds.maxX + mx);
     view.cz = clamp(view.cz, bounds.minZ - mz, bounds.maxZ + mz);
@@ -458,7 +460,7 @@ export function createNavMap({ hud, route }) {
   window.addEventListener('resize', () => { if (isOpen) layout(); });
 
   // ---------------------------------------------------------------- world data
-  const airports = () => { const r = (world && world.runways) || shared.runways; return r && Array.isArray(r.airports) ? r.airports : []; };
+  const airports = () => { const r = (world && world.runways) || shared.runways; return r?.nearby?.length ? r.airports.concat(r.nearby) : r && Array.isArray(r.airports) ? r.airports : []; };
   const rwEnds = () => runwayEnds((world && world.runways) || shared.runways);
   const landmarks = () => (world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : []);
   const heli = () => category === 'helicopter';
@@ -514,7 +516,7 @@ export function createNavMap({ hud, route }) {
     return {
       groundAt: (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; },
       obstacleAt: world.getObstacleHeight ? (x, z) => world.getObstacleHeight(x, z) : null,
-      bounds: (world.region && world.region.local) || bounds,
+      bounds: activeMap().id === 'world' ? null : (world.region && world.region.local) || bounds,
     };
   }
   /** Engage / switch the autopilot to the route (LNAV). */
@@ -1138,7 +1140,7 @@ export function createNavMap({ hud, route }) {
       const c = a.center; if (!c) continue;
       const x = X(c.x), y = Y(c.z);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-      const info = AIRPORTS[a.icao];
+      const info = AIRPORTS[a.icao] || (a.name && {name:a.name,code:a.icao});
       const off = 26 + Math.min(s * 900, 60);
       const done = !!landed?.[a.icao];
       if (!label((info ? info.code : a.icao) + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, 'center') && done) {

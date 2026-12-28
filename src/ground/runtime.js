@@ -15,12 +15,15 @@ function nearby(world, f) {
   let airports=world.layers.find((l) => l.airports)?.airports;
   if (world.terrain?.fields) {
     let cache=adapters.get(world);
-    if(cache?.spec!==f.spec) {
+    if(cache?.spec!==f.spec || cache.nearby!==world.runways.nearby) {
       const list=world.terrain.fields.map(field=>{
-        const airport=world.runways.airports.find(a=>a.icao===field.gate?.icao);
+        const previous=cache?.spec===f.spec && cache.list.find(a=>a.gate===field.gate);
+        if(previous)return previous;
+        const airport=world.runways.airports.find(a=>a.icao===field.gate?.icao) ||
+          world.runways.nearby?.find(a=>a.icao===field.gate?.icao);
         return airport && worldApron(field,airport,world.terrain.object,f.spec);
       }).filter(Boolean);
-      adapters.set(world,cache={spec:f.spec,list});
+      adapters.set(world,cache={spec:f.spec,list,nearby:world.runways.nearby});
     }
     airports=cache.list;
   }

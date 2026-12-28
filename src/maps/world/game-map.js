@@ -12,7 +12,7 @@ import { landingEnds } from '../../flight/assist.js';
 import { shared } from '../../ui/shared.js';
 import { createWorldAirports, runwaySuitability } from '../world-airports/index.js';
 import { RAD, validPoint } from '../world-airports/geo.js';
-import { airportById, precise } from './catalog.js';
+import { airportById, nearbyFields, precise } from './catalog.js';
 import { localFrame } from './geo.js';
 
 const DEFAULT = 'LTFM';
@@ -190,6 +190,12 @@ export async function loadWorldMap(map, hooks, onChange, loader) {
   }));
   await prepareWorldData();
   if(loader?.loadJSON) map.regions=regionCatalog(loader);
+  // The selected pair stays independent of streamed overflight fields.
+  map.findFields=async point=>{
+    const list=await nearbyFields(point,41);
+    return map.regions ? Promise.all(list.map(r=>map.regions.align(r))) : list;
+  };
+  map.projectField=airportRecord;
   // loadMap caches this object. Each completed choice swaps both arrays together.
   const result = { map };
   let selection = 0;

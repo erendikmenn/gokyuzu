@@ -32,6 +32,8 @@ export const reliefVertex = geoGLSL + `
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
   uniform vec4 uAirfield;
+  uniform vec4 uOtherFields[4];
+  uniform int uOtherCount;
   // Keep a loaded mountain continuous across a degree boundary. If a grid is
   // missing, taper only that edge while the neighbour streams in.
   float neighbour(vec2 cell, vec2 direction, int layer) {
@@ -112,6 +114,15 @@ export const reliefVertex = geoGLSL + `
       p.y = mix(p.y,uAirfield.z,planarMix);
       vTerrainNormal = mix(vTerrainNormal,vec3(0.,1.,0.),planarMix);
     }
+    for(int i=0; i<uOtherCount; ++i) {
+      vec4 field=uOtherFields[i];
+      vec2 d=p.xz-field.xy;
+      if(dot(d,d)<(field.w+1800.)*(field.w+1800.)){
+        float fade=1.-smoothstep(field.w,field.w+1800.,length(d));
+        p.y=mix(p.y,field.z,fade);
+        vTerrainNormal=mix(vTerrainNormal,vec3(0.,1.,0.),fade);
+      }
+    }
     vWorld = (modelMatrix * vec4(p,1.)).xyz;
     gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
     #include <logdepthbuf_vertex>
@@ -172,6 +183,8 @@ export function relief(renderer, uniforms) {
   const secondary=globalThis.irtifaHasAsset?.('relief42/0-1')
     ? regionalHeights(globalThis.irtifaSurface,source.signal) : null;
   uniforms.uHeights = { value:heights };
+  uniforms.uOtherFields = {value:Array.from({length:4},()=>new THREE.Vector4())};
+  uniforms.uOtherCount = {value:0};
   uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };
   uniforms.uHeadroom = { value:8000 };
   const stream = streamTiles(async (tile,signal) => {

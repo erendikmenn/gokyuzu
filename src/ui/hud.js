@@ -1281,7 +1281,7 @@ export function createHUD(container) {
     const rw = (world && world.runways) || shared.runways;
     if (!rw || !Array.isArray(rw.airports)) return null;
     let best = null, bd = Infinity;
-    for (const a of rw.airports) {
+    for (const a of rw.nearby?.length ? rw.airports.concat(rw.nearby) : rw.airports) {
       const c = a.center; if (!c) continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (a.icao === want) { bd = d; best = a; break; }
@@ -1289,7 +1289,7 @@ export function createHUD(container) {
     }
     if (!best) return null;
     const brg = wrap360(Math.atan2(best.center.x - p.x, -(best.center.z - p.z)) / DEG);
-    return { icao: best.icao, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
+    return { icao: best.icao, name: best.name, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
   }
   let aptCache = null;
   function landingField(f) {
@@ -1312,8 +1312,9 @@ export function createHUD(container) {
     let onRunway = null;
     if (world && typeof world.runwayAt === 'function') onRunway = safeVal(() => world.runwayAt(p.x, p.z));
     if (onRunway && f.onGround) loc = `${(AIRPORTS[onRunway.airport] && AIRPORTS[onRunway.airport].code) || onRunway.airport} · Pist ${onRunway.id}`;
-    else if (aptCache && aptCache.dist < 2200) loc = (AIRPORTS[aptCache.icao] && AIRPORTS[aptCache.icao].name) || aptCache.icao;
+    else if (aptCache && aptCache.dist < 2200) loc = (AIRPORTS[aptCache.icao] && AIRPORTS[aptCache.icao].name) || aptCache.name || aptCache.icao;
     else if (lm && ld < 1800) loc = `${LANDMARK_NAMES[lm.id] || lm.name} yakını`;
+    else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? (aptCache.name || aptCache.icao) + ' yakını' : 'Dünya';
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {

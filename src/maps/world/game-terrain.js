@@ -1,6 +1,8 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { fieldWindow } from './vicinity.js';
+import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
 import { gameCity, gridRotation } from './game-city.js';
@@ -105,10 +107,36 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
+  const fixed=fields.length, airportTiles=new Map();
+  const windowed=map.findFields && fieldWindow({
+    anchors:runways.airports,find:map.findFields,stats:floor.stats,
+    project:f=>map.projectField(f,utm),
+    mount({airport,field}) {
+      const group=new THREE.Group();
+      group.name='nearby-'+airport.icao;
+      const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK);
+      if(!value)return null;
+      for(const {t,plan} of airportTiles.values())value.install(t,plan);
+      object.add(group);
+      return {airport,group,value};
+    },
+    remove({group,value}) {
+      value.dispose();
+      release(group);
+    },
+    changed(items) {
+      fields.splice(fixed,fields.length-fixed,...items.map(i=>i.value));
+      nearbyRunways(runways,items.map(i=>i.airport));
+    },
+  });
   const landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
   const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
   const city=gameCity(globe,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms);
   uploads.onCity=(t,buildings,airport)=>{
+    if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
+      if(airport)airportTiles.set(t.slot,{t,plan:airport});
+      else airportTiles.delete(t.slot);
+    }
     for(const f of fields) f.install(t,airport);
     city.install(t,buildings);
   };
@@ -125,14 +153,26 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
   function move({ x, y, z }, dt) {
+    const geo=utm.inv(x,-z);
+    windowed?.update({x,z},geo);
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z});
-    const point = { ...utm.inv(x, -z), x, z, altitudeM: y ?? field?.elevation ?? 0 };
+    const point = { ...geo, x, z, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
     const angle=gridRotation(utm,point.lon,point.lat), c=Math.cos(angle), s=Math.sin(angle);
     floor.mesh.rotation.y=angle;
     if (field) local.set(c*(field.x-x)-s*(field.z-z),s*(field.x-x)+c*(field.z-z),field.elevation-.35,field.radius);
+    // Flatten every visible airport, not only whichever is closest
+    // to the camera. The extra uniforms stay in camera-local metres.
+    const extra=floor.mesh.material.uniforms.uOtherFields.value;
+    let count=0;
+    for(const other of fields)if(other!==field && count<extra.length){
+      const east=other.x-x,south=other.z-z;
+      if(east*east+south*south<46000**2)
+        extra[count++].set(c*east-s*south,s*east+c*south,other.elevation-.35,other.radius);
+    }
+    floor.mesh.material.uniforms.uOtherCount.value=count;
     floor.update(point, dt, field && local);
     landmarks?.update(point);
     park?.update(point);
@@ -154,26 +194,34 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
       } while(performance.now()<deadline);
     },
     showGlobe(visible) { globe.visible=visible; },
-    updateSigns(position) { for(const f of fields) f.update(position,this.getHeight); },
+    updateSigns(position) {
+      if(windowed) windowed.update(position,utm.inv(position.x,-position.z));
+      for(const f of fields) f.update(position,this.getHeight);
+    },
     // No separate water mask in the WorldDEM stream. A missing tile or
     // a sea-level airport must not be interpreted as a ditching.
     isWater: (x, z) => distance(x, z) > 0 && getHeight(x, z) === 0 && levelAt(x, z) >= 0,
     update(dt, cam) { move(cam.position, dt); },
     dispose() {
+      windowed?.dispose(); airportTiles.clear();
       floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
-      const resources = new Set();
-      object.traverse(o => {
-        if (o.isInstancedMesh) resources.add(o);
-        if (o.geometry) resources.add(o.geometry);
-        if (o.material) {
-          resources.add(o.material);
-          for (const value of Object.values(o.material)) if (value?.isTexture) resources.add(value);
-        }
-      });
-      for (const resource of resources) resource.dispose();
-      object.removeFromParent();
+      release(object);
     },
   };
+}
+
+function release(object) {
+  const resources = new Set();
+  object.traverse(o => {
+    if (o.isInstancedMesh) resources.add(o);
+    if (o.geometry) resources.add(o.geometry);
+    if (o.material) {
+      resources.add(o.material);
+      for (const value of Object.values(o.material)) if (value?.isTexture) resources.add(value);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+  object.removeFromParent();
 }

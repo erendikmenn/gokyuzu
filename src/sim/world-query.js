@@ -24,12 +24,17 @@ export function runwayRects(runways) {
 
 /** The sim's world queries over a terrain, obstacle layers and runways (methods; spread into the world object). */
 export function composeQueries(terrain, layers, runways) {
-  const rects = runwayRects(runways);
+  const fixed = runwayRects(runways);
+  let rects=fixed, nearby;
   const spanScratch = { bottom: -Infinity, top: -Infinity };
   return {
     getGroundHeight: (x, z) => terrain.getHeight(x, z),
     isWater: (x, z) => terrain.isWater(x, z),
     runwayAt(x, z) {
+      if (nearby!==runways.nearby) {
+        nearby=runways.nearby;
+        rects=nearby?.length?fixed.concat(runwayRects({airports:nearby})):fixed;
+      }
       for (const r of rects) {
         const px = x - r.ax, pz = z - r.az;
         const along = px * r.ux + pz * r.uz;
