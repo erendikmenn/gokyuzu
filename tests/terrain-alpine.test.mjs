@@ -22,9 +22,10 @@ const tr = await season('alpine'), other = await season('alpine', { map: { id: '
 assert.equal(tr.snow, spring.snow);
 assert.equal(other.snow, 2850);
 
-const build = (state, kind, far) => {
+const build = (state, kind, far, regional = false) => {
   Object.assign(terrainMaterialState, state);
   const shared = createTerrainShared({ rootMinX: 0, rootMinZ: 0 });
+  if (regional) shared.uRegionView = { value: new THREE.Matrix4().makeRotationY(2.4) };
   if (far) shared.uSfAnchor = { value: new THREE.Vector2() };
   const tile = kind === 'layer' ? { uImgArr: { value: null } } : {};
   const m = createTerrainMaterial(shared, tile, kind === 'batch' ? { row: 31 } : null);
@@ -50,6 +51,11 @@ for (const kind of ['mesh', 'layer', 'batch']) for (const far of [false, true]) 
   assert.equal(f.includes('SF_R4 * vSfNear / 2048.0'), far);
   assert.ok(f.includes('dFdx(relief)') && f.includes('normal - mat3(viewMatrix) * sfRelief'));
   assert.ok(f.indexOf('float cliff') < f.indexOf('// water: skipped'));
+  const rotated = build(tr, kind, far, true).fragmentShader;
+  assert.ok(rotated.includes('vec4(sfWaterN, 0.0) * uRegionView'));
+  assert.ok(rotated.includes('normal - sfRelief * mat3(uRegionView)'));
+  assert.ok(rotated.includes(kind === 'batch' ? 'uRegionView * vec4(normalize(sfVertexN)' : 'uRegionView * vec4(normalize(vNormal)'));
+  assert.equal(rotated.includes('vec4(g.xyz * 255.0 - 128.0, 0.0) * uRegionView'), kind === 'batch');
   assert.equal(build(spring, kind, far).fragmentShader, base.fragmentShader);
 }
 // The strongest possible cold bias must still melt before both height shortcuts. Channel deviations are ±0.5,

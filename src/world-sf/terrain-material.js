@@ -525,7 +525,15 @@ export function createTerrainMaterial(shared, tile, batch = null, state = terrai
         sh.vertexShader.replace(/vSfWorld = [^;]+;/, 'vSfWorld = (uRegionView * mvPosition).xyz;');
       sh.fragmentShader = 'uniform mat4 uRegionView;\n' + sh.fragmentShader
         .replaceAll('cameraPosition - vSfWorld', 'uRegionView[3].xyz - vSfWorld')
-        .replaceAll('vSfWorld - cameraPosition', 'vSfWorld - uRegionView[3].xyz');
+        .replaceAll('vSfWorld - cameraPosition', 'vSfWorld - uRegionView[3].xyz')
+        // Water, the half-grid normal atlas and the alpine relief are
+        // defined in survey axes. uRegionView maps the eye to that grid,
+        // so its transpose brings those normals back to the eye. Leave
+        // lighting, cloud shadows and the PBR view matrix in scene space.
+        .replace('viewMatrix * vec4(sfWaterN, 0.0)', 'vec4(sfWaterN, 0.0) * uRegionView')
+        .replace('viewMatrix * vec4(g.xyz * 255.0 - 128.0, 0.0)', 'vec4(g.xyz * 255.0 - 128.0, 0.0) * uRegionView')
+        .replace('mat3(viewMatrix) * sfRelief', 'sfRelief * mat3(uRegionView)')
+        .replaceAll(/vec4\(normalize\((vNormal|sfVertexN)\), 0\.0\) \* viewMatrix/g, 'uRegionView * vec4(normalize($1), 0.0)');
     }
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
