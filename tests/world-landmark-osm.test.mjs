@@ -42,12 +42,18 @@ const surveyed={
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
   'dubai-frame':[45,270,273,845,1387],
+  'tokyo-tower':[46,48,49,49,117,134,150,160,181,381,577,819,1009,3653],
+  'tokyo-skytree':[23,222,532,956,1875],
+  'zojo-ji':[476,2803],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
-// This island falls outside the airport test extract. An optional uncompressed
-// reference tile from the same provider can be checked entirely offline.
-const extra={'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf'};
+// Optional uncompressed reference tiles from the same provider cover
+// buildings outside the airport test extract, also entirely offline.
+const extra={
+  'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
+  'osm/14554-6450':root+'ref/14554-6450.pbf',
+};
 const cache=new Map();
 function readTile(key) {
   if(!manifest[key]) {

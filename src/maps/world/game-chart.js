@@ -66,6 +66,7 @@ const names={
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
   'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali',
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame',
+  'tokyo-tower':'Tokyo Kulesi','tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[

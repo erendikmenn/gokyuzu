@@ -35,6 +35,11 @@ export const landmarkSites = [
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },
   { id: 'dubai-frame', lon: 55.3003666, lat: 25.235456, bearing: 21.55, bounds: [46.5,10], detailM: 1650 },
+  { id: 'tokyo-tower', lon: 139.745444, lat: 35.65859, bearing: 33.55, bounds: [38,27], detailM: 3350,
+    parts: [[-40.6,39.6,4,4],[-40.9,-40.5,4,4],[40.7,40.9,4,4],[43,-43.2,4,4]] },
+  { id: 'tokyo-skytree', lon: 139.810716, lat: 35.710046, bearing: 353.1, bounds: [24,25], detailM: 3850 },
+  { id: 'zojo-ji', lon: 139.7482941, lat: 35.6574275, bearing: 276.4, bounds: [25.9,27.35], detailM: 1450,
+    parts: [[-1.1,155.3,14.2,8.55]] },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
   // width, surviving height and a plateau offset. See egymonuments.gov.eg
   // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
