@@ -37,7 +37,18 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
 
   function act(action) {
     if (t.phase === 'done') return;
-    if (action === 'cancel') return cancel();
+    if (action === 'cancel') {
+      if (t.aborting || t.phase === 'starting') return;
+      if (stopped && (t.dock || t.carts || t.tanker || t.tug)) {
+        // Keep the reservation and engine cut until the last vehicle clears.
+        cmd('brake',1);
+        t.aborting=true;
+        t.releaseFrom=t.tug;
+        enter(t.tug?'unhook':'disconnect');
+        return;
+      }
+      return cancel();
+    }
     if (action === 'skip' && stopped && ['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) {
       enter('disconnect');
       return;
@@ -80,11 +91,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         if (cmd('brake', 0) === false) return cancel('Park freni bırakılamadı.');
         enter('towing');
         break;
-      case 'start':
-        if (cmd('engines', 1) === false) return cancel('Motorlar çalıştırılamadı.');
-        stopped = false;
-        enter('route');
-        break;
+      case 'start': enter('starting'); break;
       case 'route': enter('done'); break;
     }
   }
@@ -108,7 +115,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         else if (elapsed > 15) cancel('Motorlar durmadı.');
         break;
       case 'docking':
-        t.dock = t.carts = time(12);
+        t.dock = t.carts = Math.min(1, time(15.25)*15.25/12);
         if (t.progress === 1) enter(arriving ? 'unload' : 'empty');
         break;
       case 'unloading': case 'loading': {
@@ -131,9 +138,13 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         break;
       }
       case 'disconnect':
+        if(t.dock && elapsed<3.25) { t.progress=elapsed/15.25; break; }
         t.dock = t.carts = Math.max(0, t.dock - dt / 12);
         t.tanker = Math.max(0, t.tanker - dt / 10);
-        if (time(12) === 1 || !t.dock && !t.tanker) { t.dock = t.carts = t.tanker = 0; enter('hook'); }
+        if (time(15.25) === 1 || !t.dock && !t.tanker) {
+          t.dock = t.carts = t.tanker = 0;
+          enter(t.aborting?'start':'hook');
+        }
         break;
       case 'hook':
         t.tug = time(8);
@@ -175,8 +186,18 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         t.progress=Math.min(1,t.moved/length);
         break;
       }
+      case 'starting': {
+        const k=time(9), idleN1=f.spec.engine?.n1Idle ?? .22;
+        if (cmd('starter',idleN1*k*k*(3-2*k))===false) return cancel('Motorlar çalıştırılamadı.') || idle;
+        if (k===1) {
+          if(cmd('engines',1)===false) return cancel('Motorlar çalıştırılamadı.') || idle;
+          stopped=false;
+          enter(t.aborting?'done':'route');
+        }
+        break;
+      }
       case 'unhook':
-        t.tug = 1 - time(9);
+        t.tug = (t.releaseFrom ?? 1)*(1 - time(9));
         if (t.progress === 1) enter('start');
         break;
     }

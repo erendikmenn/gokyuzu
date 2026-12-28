@@ -85,7 +85,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(trip){
       trip.guide=guidance(f,trip.stop);
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
-      if (f.spec.id==='a350') vis.doors={ '1L':Number(trip.dock>.69), AFT:Number(trip.carts>.35) };
+      if (f.spec.id==='a350') vis.doors={
+        '1L':Number(trip.dock===1 && trip.phase!=='disconnect'),
+        AFT:Number(trip.carts>.44 && trip.phase!=='disconnect')
+      };
     } else if(f.spec.id==='a350')vis.doors=0;
     ramp.update(trip,f,dt);
   }
@@ -203,7 +206,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if (nearby(world, f) !== field) { trip.cancel(); finish(false); return inp; }
       const phase = trip.phase;
       const out = trip.control(inp, dt);
-      if (trip.phase === 'done') finish();
+      if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);
       else {
         if (phase !== trip.phase) onService?.(trip.phase);
         redraw -= dt;

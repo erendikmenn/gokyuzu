@@ -474,7 +474,7 @@ export class FixedWingModel {
     if (this.fighter || !Number.isFinite(value)) return false;
     const engines = this.pp.engines;
     if (op === 'engines' && value === 1) {
-      for (const e of engines) if (!e.failed && !e.fire) e.out = false;
+      for (const e of engines) if (!e.failed && !e.fire) { e.out = false; e.startN1 = -1; }
       this.pp.refresh();
       return true;
     }
@@ -487,8 +487,12 @@ export class FixedWingModel {
     }
     if (engines.some((e) => e.fire || e.failed)) return false;
     if (op === 'engines' && value === 0 && this.sys.parkingBrake) {
-      for (const e of engines) e.out = true;
+      for (const e of engines) { e.out = true; e.startN1 = -1; }
       this.pp.refresh();
+      return true;
+    }
+    if (op === 'starter' && this.sys.parkingBrake && value >= 0 && value <= .35 && engines.every(e => e.out)) {
+      for (const e of engines) e.startN1 = value;
       return true;
     }
     if (engines.some((e) => !e.out || e.n1 > 0.05)) return false;

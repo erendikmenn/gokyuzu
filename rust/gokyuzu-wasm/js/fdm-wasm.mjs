@@ -296,7 +296,7 @@ export async function loadFdmWasm(source) {
       let r;
       try {
         if (apron) {
-          const op = ['brake', 'engines', 'tow', 'fuel', 'zfw'].indexOf(fraction?.op);
+          const op = fraction?.op === 'starter' ? 6 : ['brake', 'engines', 'tow', 'fuel', 'zfw'].indexOf(fraction?.op);
           const bend = op === 2 ? fraction.curvature ?? 0 : 0;
           r = op >= 0 && Number.isFinite(fraction.value) && Number.isFinite(bend) && this._f.ground
             ? this._f.ground(this.h, bend ? 5 : op, fraction.value, bend) : 0;

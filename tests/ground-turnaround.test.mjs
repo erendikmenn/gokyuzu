@@ -58,6 +58,8 @@ function run(make, spec, ref, mode) {
       until('unloading', () => t.bags < 40);
       const partial = t.bags;
       t.act('cancel');
+      assert.equal(t.phase,'disconnect');
+      until('start'); next('done');
       assert.ok(partial > 0 && partial < 40 && f.parkingBrake);
       t = turnaround(f, stop, options);
       next('parked'); next('connect'); next('unload');
@@ -67,6 +69,9 @@ function run(make, spec, ref, mode) {
     assert.equal(f.mass - f.fuel, initial - fuel - 1200);
     if (mode === 'cancel') {
       t.act('cancel');
+      until('disconnect',()=>t.progress>.1);
+      assert.ok(t.dock===1 && f.engines.every(e=>e.out));
+      until('start'); next('done');
       assert.ok(t.phase === 'done' && f.parkingBrake && f.engines.every((e) => !e.out));
       t = turnaround(f, stop, options);
       next('parked'); next('connect'); next('empty');
@@ -79,6 +84,9 @@ function run(make, spec, ref, mode) {
       next('push');
       t.act('next'); until('towing', () => t.moved > 4);
       t.act('cancel');
+      assert.equal(t.phase,'unhook');
+      assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
+      until('start'); next('done');
       assert.ok(f.parkingBrake && f.engines.every((e) => !e.out));
     } else {
       next('load');
@@ -89,7 +97,10 @@ function run(make, spec, ref, mode) {
       assert.ok(!t.dock && !t.carts && !t.tanker && t.tug === 1);
       next('start');
       assert.ok(f.parkingBrake && !t.tug && Math.abs(t.moved - PUSH) < 0.1);
-      next('route');
+      t.act('next');
+      until('starting',()=>t.progress>.5);
+      assert.ok(f.engines.every(e=>e.out && e.n1>.04 && e.n1<.17));
+      until('route');
       next('done');
       assert.ok(f.engines.every((e) => !e.out));
     }

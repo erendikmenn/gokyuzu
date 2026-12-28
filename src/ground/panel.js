@@ -203,7 +203,7 @@ export function createGroundPanel(hud, act) {
       case 'load': label = 'Yüklemeye hazır'; action = 'Bagajı yükle'; break;
       case 'loading': label = 'Bagaj yükleniyor'; line = 'Uçakta ' + bags; break;
       case 'loaded': label = 'Yükleme tamam'; action = 'Araçları gönder'; break;
-      case 'disconnect': label = 'Araçlar ayrılıyor'; break;
+      case 'disconnect': label = t.dock && t.progress<.214 ? 'Kapılar kapanıyor':'Araçlar ayrılıyor'; break;
       case 'hook': label = 'Çekici bağlanıyor'; break;
       case 'push': label = 'Çekici hazır'; line=t.path ? exit : 'Çıkış kontrol edilecek'; note=t.path ? fmtInt(t.path.length)+' m · Turuncu çizgi çekicinin yolu.' : ''; action = 'Freni bırak ve geri it'; break;
       case 'towing':
@@ -211,10 +211,11 @@ export function createGroundPanel(hud, act) {
         line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
         note = exit+' · Güç verme, fren çekici kontrolünde.'; break;
       case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=exit; break;
-      case 'start': label = 'Geri itme tamam'; line=exit; note='Çekici ayrıldı. Park freni çekili.'; action = 'Motorları çalıştır'; break;
+      case 'starting': label='Motorlar çalışıyor'; line='N1 · %'+fmtInt(100*Math.max(...f.engines.map(e=>e.n1)));note='Rölanti bekleniyor. Park freni çekili.'; break;
+      case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note='Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':
         label = 'Kalkış hazırlığı';
-        line=exit; note = 'Serbest taksiye geç. Park frenini bırak ve sarı çizgiyi izle. J ile rotanı düzenleyebilirsin.';
+        line=exit; note = 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
     }
@@ -224,6 +225,7 @@ export function createGroundPanel(hud, act) {
     track.hidden = !t.progress; bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
     alt.hidden = !extra; write(alt, extra);
+    close.hidden=!!t.aborting || t.phase==='starting';
     close.dataset.op=t.phase==='route'?'next':'cancel';
     write(close, t.phase === 'route' ? 'Serbest taksi' : 'İptal');
     if (last !== t.phase || primary.dataset.op !== op) {

@@ -712,11 +712,11 @@ impl FixedWing {
     }
 
     // -------------------------------------------------------------------------------------------- commands
-    /// fixedwing.js _groundService. Op order in fdm-wasm.mjs: brake, engines, tow, fuel, zfw, curved tow.
+    /// fixedwing.js _groundService. Op order in fdm-wasm.mjs: brake, engines, tow, fuel, zfw, curved tow, starter.
     pub fn ground_service(&mut self, op: u32, value: f64, bend: f64) -> bool {
         if self.crashed || self.fighter || !value.is_finite() { return false; }
         if op == 1 && value == 1.0 {
-            for e in &mut self.pp.engines { if !e.failed && !e.fire { e.out = false; } }
+            for e in &mut self.pp.engines { if !e.failed && !e.fire { e.out = false; e.start_n1 = -1.0; } }
             self.pp.refresh();
             return true;
         }
@@ -730,8 +730,12 @@ impl FixedWing {
         }
         if self.pp.engines.iter().any(|e| e.fire || e.failed) { return false; }
         if op == 1 && value == 0.0 && self.sys.parking_brake {
-            for e in &mut self.pp.engines { e.out = true; }
+            for e in &mut self.pp.engines { e.out = true; e.start_n1 = -1.0; }
             self.pp.refresh();
+            return true;
+        }
+        if op == 6 && self.sys.parking_brake && (0.0..=0.35).contains(&value) && self.pp.engines.iter().all(|e| e.out) {
+            for e in &mut self.pp.engines { e.start_n1 = value; }
             return true;
         }
         if self.pp.engines.iter().any(|e| !e.out || e.n1 > 0.05) { return false; }
