@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindForwardLights } from '../forward-lights.js';
 
 // Positions in the model frame, estimated from the stabilizer and wing
 // sections in foils.py. The fin and its rudder share the fuselage paint.
@@ -36,13 +37,7 @@ export function bindLandingSpot(object, nose) {
   spot.position.set(0, nose.y + 1.25, nose.z - .8);
   spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -4.2, -60));
   object.add(spot, spot.target);
-  return (v) => {
-    const night = object.parent?.userData.nightK > 0;
-    const landing = v.lights?.landing && v.gear > .5;
-    const taxi = v.lights?.taxi && v.gear > .98;
-    spot.decay = night ? 2 : 1.6;
-    spot.intensity = landing ? (night ? 30000 : 380) : (night && taxi ? 6000 : 0);
-  };
+  return bindForwardLights(spot);
 }
 
 // One batch for the exterior lamps. The lenses at the tips ride the flexible

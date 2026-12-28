@@ -6,7 +6,7 @@
 // `interior_lite` (seen through the windows); attachCockpit() adds `interior` with the screens and the animated
 // thrust levers, side-sticks, speed brake / flap / gear levers and rudder pedals.
 import * as THREE from 'three';
-import { NIGHTFX } from '../../world-sf/night.js';
+import { bindForwardLights } from '../forward-lights.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
@@ -463,15 +463,16 @@ export function createRig(gltfScene) {
   noseMount.set(0, noseMount.y + 1.25, noseMount.z - .8);
   const aim = new THREE.Vector3(0, -.07, -1).normalize().multiplyScalar(60);
   object.add(spot, spot.target);
-  let spotNight = 0;   // (0 = not checked yet, 1 = night position, -1 = day)
+  let spotNight = false;
   // This shadowless beam would shine through the aircraft from behind the
   // pilot and wash out the whole panel on final, even in daylight. Reuse
   // the night mount under the nose while the detailed interior is visible.
   function placeLandingLight(inDeck) {
-    spot.position.copy(inDeck || spotNight > 0 ? noseMount : wingMount);
+    spot.position.copy(inDeck || spotNight ? noseMount : wingMount);
     spot.target.position.copy(spot.position).add(aim);
   }
   placeLandingLight(false);
+  const forwardLights = bindForwardLights(spot);
 
   // ---------------------------------------------------------------- interior / cockpit view
   // `interior_lite` (exterior GLB) is shown from outside and until the detailed `interior` is attached
@@ -487,7 +488,7 @@ export function createRig(gltfScene) {
   function applyView() {
     const inCk = view === 'cockpit';
     if (interior) interior.visible = inCk;
-    placeLandingLight(inCk && interior);
+    if (!spotNight) placeLandingLight(inCk && interior);
     if (lite) lite.visible = !(inCk && interior);
     // The detailed deck puts the blades at rest along the curved lower seal.
     // The outside model and older cached interiors retain their original pair.
@@ -732,13 +733,11 @@ export function createRig(gltfScene) {
       sp.material.opacity = on;
     }
     air?.(!!lt.nav, 0, dt);
-    spot.intensity = lt.landing && legT > 0.5 ? 380 : 0;
-    spot.visible = spot.intensity > 0;
-    if (spot.visible && !spotNight) {
-      let root = object; while (root.parent) root = root.parent;
-      spotNight = root.userData && root.userData.nightK > 0 && NIGHTFX.cockpit ? 1 : -1;
+    if (spotNight !== (nightLevel() > 0)) {
+      spotNight = !spotNight;
       placeLandingLight(view === 'cockpit' && interior);
     }
+    forwardLights(v, legT);
     if (interiorFix) { interiorFix = false; fixInterior(); }
     syncScreenUV();
   }

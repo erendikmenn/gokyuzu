@@ -4,6 +4,7 @@
 // and gear legs towards RETRACTED. Fans spin about their local Z (engine axis).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
+import { bindForwardLights } from '../forward-lights.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts } from '../stowed.js';
@@ -402,6 +403,7 @@ export function createRig(gltfScene) {
   spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -6.5, -60));
   root.add(spot);
   root.add(spot.target);
+  const forwardLights = bindForwardLights(spot, true); // wing roots, independent of gear
 
   // ---------------------------------------------------------------- geometry info
   const eye = {
@@ -543,11 +545,7 @@ export function createRig(gltfScene) {
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
     if (dark) { dark.skin(!!L.nav, 0, dt); dark.cabin.visible = st.view !== 'cockpit'; }
-    if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
-      let top = root; while (top.parent) top = top.parent;
-      const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)
-      spot.intensity = night ? 30000 : 380; spot.decay = night ? 2 : 1.6;
-    } else spot.intensity = 0;
+    forwardLights(v, g);
     setLens('lens_red', L.nav ? 3 : 0);
     setLens('lens_green', L.nav ? 3 : 0);
     setLens('lens_clear', (L.landing || L.taxi || L.nav) ? 3 : 0);
