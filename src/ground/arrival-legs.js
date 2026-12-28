@@ -56,6 +56,16 @@ function crossing(lane,r,spec) {
 // Parallel strips can leave too little room for a separate Ground segment;
 // the intervening hold then belongs directly to the next Tower exchange.
 export function arrivalLegs(lane,others,spec) {
+  return taxiLegs(lane,others,spec,'inbound');
+}
+
+// Ground may take a departure only as far as the final hold. Entry
+// onto that runway is still a separate line-up clearance.
+export function departureLegs(lane,others,spec) {
+  return taxiLegs({...lane,end:null,apron:lane.hold},others,spec,'route');
+}
+
+function taxiLegs(lane,others,spec,phase) {
   const events=[];
   for(const strip of others) {
     const passes=crossing(lane,strip,spec);
@@ -69,10 +79,10 @@ export function arrivalLegs(lane,others,spec) {
     if(via)continue;
     const prev=legs.at(-1);
     if(before<(prev?.goal||0))return null;
-    if(!prev || before-prev.goal>20)legs.push({phase:'inbound',goal:before,clearOf:prev?.strip||lane.end});
+    if(!prev || before-prev.goal>20)legs.push({phase,goal:before,clearOf:prev?.strip||lane.end});
     legs.at(-1).short=strip;
     legs.push({phase:'cross',goal:after,strip});
   }
-  legs.push({phase:'inbound',goal:lane.length,clearOf:legs.at(-1)?.strip||lane.end});
+  legs.push({phase,goal:phase==='route'?lane.hold:lane.length,clearOf:legs.at(-1)?.strip||lane.end});
   return legs;
 }

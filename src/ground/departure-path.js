@@ -1,5 +1,6 @@
 import { isPavedSurface } from '../maps/world-airports/runways.js';
-import { across, along, clearance, dist, enters, insert, network, offset } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, offset, otherStrips } from './taxi-graph.js';
+import { departureLegs } from './arrival-legs.js';
 
 function trace(exit,last,end,station) {
   const points=[];
@@ -28,10 +29,17 @@ function trace(exit,last,end,station) {
 }
 
 export function planTaxi(paths,exit,ends,spec,requested) {
-  const choices=[];
   if(!exit || !paths?.length || !ends?.length)return null;
   const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
   if(!targets.length)return null;
+  // Even a longer route without crossings takes precedence. Retry only
+  // when a continuous lane needs independent Tower clearances en route.
+  return search(paths,exit,ends,spec,requested,targets,false) ||
+    search(paths,exit,ends,spec,requested,targets,true);
+}
+
+function search(paths,exit,ends,spec,requested,targets,crossings) {
+  const choices=[];
   const queue=network(paths,[exit]);
   const margin=spec.span/2+4;
   while(queue.length) {
@@ -45,23 +53,28 @@ export function planTaxi(paths,exit,ends,spec,requested) {
       if(dot<.54)continue;
       const station=s+Math.max(88,spec.length*2.27);
       if(end.length-station<2300)continue;
-      const other=ends.filter(r=>r!==end && (!end.strip || end.strip!==r.strip));
+      const other=otherStrips(ends,end);
       if(enters(p,offset(end,station),other,margin))continue;
       const path=trace(exit,item,end,station);
       if(!path)continue;
       let ok=true;
       for(let i=1;i<path.points.length;i++) {
         const a=path.points[i-1],b=path.points[i];
-        if(enters(a,b,other,margin) || (b.s<path.hold && enters(a,b,[end],margin))) {ok=false;break;}
+        if((!crossings && enters(a,b,other,margin)) || (b.s<path.hold && enters(a,b,[end],margin))) {ok=false;break;}
       }
       if(!ok)continue;
+      if(crossings) {
+        const legs=departureLegs(path,other,spec);
+        if(!legs)continue;
+        if(legs.length>1)path.legs=legs;
+      }
       const score=cost+s*1.5+120*(1-dot)+(spec.id==='a350' ? Math.max(0,2800-end.length+station)*3 : 0)
         -(requested===end.ident ? 20000 : 0);
       choices.push({path,score});
     }
     // No shortcuts across active strips. Reach the centreline only via the
     // last lead-in. Never use a runway as a parallel taxiway.
-    if(ends.some(r=>clearance(r,p)<r.width*.5+6 && along(r,p)>320 && along(r,p)<r.length-320))continue;
+    if(!crossings && ends.some(r=>clearance(r,p)<r.width*.5+6 && along(r,p)>320 && along(r,p)<r.length-320))continue;
     for(const next of p.edges) {
       const dot=next.u*edge.u+next.v*edge.v;
       if(dot<-.03)continue;

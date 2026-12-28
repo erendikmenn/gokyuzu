@@ -14,7 +14,7 @@ const directions=['north','northeast','east','southeast','south','southwest','we
 function exchange(trip,state){
   const id=state.def?.id||state.view?.spec?.id;
   const {phase,stop,path,lane,leg}=trip;
-  const runwayEnd=lane?.inbound ? leg?.strip || leg?.clearOf || lane.end : trip.departure;
+  const runwayEnd=leg?.strip || (lane?.inbound ? leg?.clearOf || lane.end : trip.departure);
   const call=aircraft[id]||'Irtifa 1';
   const code=runwayEnd?.airport||trip.icao;
   const station=airports[code]||code||'';
@@ -52,9 +52,11 @@ function exchange(trip,state){
       const gate=stop?.ref?'stand '+stop.ref+', ':'';
       return make('Geri itme izni iste',gate+'request pushback','pushback approved'+face,'Pushback approved'+face);
     }
-    case 'route':
-      return make('Taksi izni iste','ready to taxi','taxi to and hold short of '+runway,
-        'Taxi to and hold short of '+runway);
+    case 'route': {
+      const taxi=short?'taxi toward '+runway+', '+short:'taxi to and hold short of '+runway;
+      const request=leg?.clearOf?'clear of runway '+leg.clearOf.ident+', ready to continue taxi':'ready to taxi';
+      return make('Taksi izni iste',request,taxi,taxi[0].toUpperCase()+taxi.slice(1));
+    }
     case 'holdShort':
       return make('Piste giriş izni iste','holding short of '+runway+', ready for departure',
         runway+', line up and wait','Line up and wait, '+runway);
@@ -128,10 +130,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   }
   function sync(t){
     const arriving=t.lane?.inbound;
-    const strip=arriving ? t.leg?.strip || t.leg?.clearOf || t.lane.end : t.departure;
+    const strip=t.leg?.strip || (arriving ? t.leg?.clearOf || t.lane.end : t.departure);
     const valid=t.phase==='push' ? Number.isFinite(t.path?.exit?.h) :
       t.phase==='inbound' ? arriving && t.stop?.ref :
-      t.phase==='cross' ? arriving && t.leg?.strip?.ident :
+      t.phase==='cross' ? t.leg?.phase==='cross' && t.leg.strip?.ident :
       t.phase==='vacate' ? arriving && strip?.ident && ['left','right'].includes(t.lane.turn) : strip?.ident;
     if(!gates[t.phase] || t.aborting || !valid){
       if(owner)reset();

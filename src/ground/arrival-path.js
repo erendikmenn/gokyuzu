@@ -1,15 +1,7 @@
-import { across, along, clearance, dist, enters, insert, network } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, otherStrips } from './taxi-graph.js';
 import { arrivalLegs } from './arrival-legs.js';
 
 const D=Math.PI/180;
-
-// Identify the occupied direction from the aircraft, not the planned
-// destination. Two ends of one strip share the same physical pavement.
-function sameStrip(r,end) {
-  return r===end || (r.strip && r.strip===end.strip) ||
-    (Math.abs(r.length-end.length)<1 && Math.abs(across(r,end))<1 &&
-      Math.abs(along(r,{x:end.px,z:end.pz})-r.length)<1);
-}
 
 function trace(nose,end,item,spec,others) {
   const points=[];
@@ -47,8 +39,7 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const end=ends.find(r=>clearance(r,nose)<r.width*.5 && dx*r.dx+dz*r.dz>.96) || null;
   const margin=spec.span/2+4;
-  const other=[];
-  for(const r of ends)if(!(end && sameStrip(r,end)) && !other.some(e=>sameStrip(r,e)))other.push(r);
+  const other=otherStrips(ends,end);
   if(enters(nose,nose,other,margin))return null;
   const seeds=approaches.map(final=>({...final.exit,h:final.exit.h+180,cost:final.length,final}));
   // Always prefer a route without crossings. A second search can only

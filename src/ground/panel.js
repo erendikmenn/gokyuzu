@@ -140,7 +140,7 @@ function chart(apt, stop, canvas, world) {
       const hold=sampleLane(lane.points,mark);
       const next=sampleLane(lane.points,mark+3);
       top.lineJoin='round';top.lineCap='round';
-      const limit=lane.inbound ? mark : lane.hold;
+      const limit=leg ? mark : lane.hold;
       for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,limit),'#66ffcc'],[Math.max(travelled,limit),lane.length,'#ffcf70']]){
         if(to<=from)continue;
         const start=sampleLane(lane.points,from),end=sampleLane(lane.points,to);
@@ -350,7 +350,8 @@ export function createGroundPanel(hud, act, world) {
         if(automatic) {
           label='Pist '+runway+' · Taksi';
           line=fmtInt(t.remaining)+' m · Bekleme noktası';
-          note='Yeşil hat taksi yolu. Uçak turuncu çizgide durur.';
+          note=t.leg?.short ? 'Pist '+t.leg.short.ident+' önünde durup kuleden geçiş izni iste.' :
+            'Yeşil hat taksi yolu. Uçak turuncu çizgide durur.';
           action='Otomatik taksiyi başlat';op='autoTaxi';
           if(route){extra=route.name+' rotasını kur';other='route';}
           break;
@@ -363,7 +364,7 @@ export function createGroundPanel(hud, act, world) {
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
       case 'taxiOut': case 'lineUp': case 'taxiIn':
-        label=t.leg ? ({vacate:'Pist terk ediliyor',cross:'Pist geçiliyor',inbound:'Kapıya taksi'}[t.leg.phase]) :
+        label=t.leg ? ({vacate:'Pist terk ediliyor',cross:'Pist geçiliyor',inbound:'Kapıya taksi',route:'Otomatik taksi'}[t.leg.phase]) :
           t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
         line=(t.leg ? (t.leg.phase==='inbound'?s.ref:'Pist '+(t.leg.strip||t.lane.end).ident) : 'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
         note='Q / E, fren veya gazla kontrolü devralabilirsin.';

@@ -34,6 +34,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
     const legs=t.lane.legs;
     t.leg=legs[legs.indexOf(t.leg)+1];
     if(!t.leg) {
+      if(!t.lane.inbound)return enter('holdShort');
       releaseArrival('Duruş çizgisine elle hizalan.');
       if(t.guide.ready)enter('parked');
       return;
@@ -84,7 +85,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         return;
       }
       if ((action==='autoTaxi' && t.phase==='route') ||
-          (action==='autoIn' && t.phase===t.leg?.phase) ||
+          (action==='autoIn' && t.phase===t.leg?.phase && (t.lane.inbound || t.phase==='cross')) ||
           (action==='lineUp' && t.phase==='holdShort') ||
           (action==='resume' && t.phase==='taxiStop')) {
         const final=action==='lineUp' || d.lineUp;
@@ -238,8 +239,8 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
       t.progress=d.travelled/t.lane.length;
       if (d.parked) {
         if(d.reason)enter('taxiStop');
-        else if(!t.lane.inbound)enter(d.lineUp?'ready':'holdShort');
-        else nextLeg();
+        else if(t.leg)nextLeg();
+        else enter(d.lineUp?'ready':'holdShort');
       }
       return cmd;
     }
@@ -343,7 +344,8 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
               t.remaining=t.driver.remaining;
             }
           }
-          enter(t.aborting?'done':'route');
+          if(t.lane?.legs)nextLeg();
+          else enter(t.aborting?'done':'route');
         }
         break;
       }

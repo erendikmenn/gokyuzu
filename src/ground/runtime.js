@@ -202,6 +202,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(!route)return null;
       const lane=holdPosition(route,apt,f.spec);
       if(lane.hold<5)return null;
+      if(lane.legs) {
+        if(lane.hold-lane.legs.at(-2).goal<20)return null;
+        lane.legs.at(-1).goal=lane.hold;
+      }
       const r=lane.end;
       if(world.terrain?.fields) {
         world.departureRunway={...r,x:r.px,z:r.pz,heading:r.course,headingTrue:r.course*180/Math.PI};

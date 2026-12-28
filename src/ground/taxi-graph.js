@@ -7,6 +7,18 @@ export const across=(r,p)=>(p.z-r.pz)*r.dx-(p.x-r.px)*r.dz;
 export const clearance=(r,p)=>Math.hypot(across(r,p),Math.max(0,-along(r,p),along(r,p)-r.length));
 export const offset=(r,s)=>({x:r.px+s*r.dx,z:r.pz+s*r.dz});
 
+// Deduplicate the two threshold directions of the same physical strip.
+export function otherStrips(ends,end) {
+  function same(r,e) {
+    return r===e || (r.strip && r.strip===e.strip) ||
+      (Math.abs(r.length-e.length)<1 && Math.abs(across(r,e))<1 &&
+        Math.abs(along(r,{x:e.px,z:e.pz})-r.length)<1);
+  }
+  const result=[];
+  for(const r of ends)if(!(end && same(r,end)) && !result.some(e=>same(r,e)))result.push(r);
+  return result;
+}
+
 // Sorted frontier. An entry refers to a directed segment; revisiting an
 // intersection from a different branch may make a turn feasible.
 export function insert(queue,item) {
