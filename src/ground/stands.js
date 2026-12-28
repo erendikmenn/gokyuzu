@@ -94,7 +94,13 @@ function assignRemoteParking(meta, stop, survey) {
   const centre = s => atStand({...s,x:s.x+ox,z:s.z+oz},-13);
   const distance = p => Math.hypot(p.x-stop.x,p.z-stop.z);
   const nearby = stands.filter(s=>remote(s) && s.occ && distance(centre(s))<240);
-  if (!nearby.length) return;
+  // At Istanbul these four mapped parking positions have two entry
+  // branches. The regional importer also treated the join as a stop.
+  // OSM ways 848619949, 848619947, 979902790 and 979902794 continue
+  // east to the real nose marks. If the real mark already has a plane,
+  // try measured bays 401/F7L (OSM ways 1324700262/1324700596).
+  const forks = meta.icao==='LTFM' ? ['K50','K52','K55','K57'] : [];
+  if (!nearby.length && !forks.length) return;
   const lines = survey();
   function onLane(s, margin) {
     const c = centre(s);
@@ -105,19 +111,32 @@ function assignRemoteParking(meta, stop, survey) {
     }
     return false;
   }
-  for (const from of nearby) {
-    if (!onLane(from,3)) continue;
+  function reassign(from, bays) {
     const occupied = stands.filter(s=>s.occ && valid(s)).flatMap(parked);
-    const to = stands.find(s=>{
-      if (!remote(s) || s.occ!==false || distance(centre(s))<240) return false;
+    const to = bays.find(s=>{
+      if (s.occ!==false || distance(centre(s))<240) return false;
       const box = parked(s);
       // 65 m moving wing, 36 m parked wing and room for drift. The route
       // planner still tests the full, rotated boxes on all affected lanes.
       return !occupied.some(other=>overlaps(other,box)) && !onLane(s,55);
     });
-    if (!to) continue;
+    if (!to) return;
     stands[stands.indexOf(from)] = {...from,occ:false};
     stands[stands.indexOf(to)] = {...to,occ:true};
+  }
+  for (const from of nearby) {
+    if (onLane(from,3)) reassign(from,stands.filter(remote));
+  }
+  const named = s => valid(s) && !s.jb && (s.cls==='remote'||s.cls==='narrow');
+  // Only use the full southbound stand at 401. Its northern stub is
+  // a second entrance, just like the short entrance to the K stands.
+  const overflow = s => named(s) && (s.ref==='F7L' || (s.ref==='401' && !onLane(s,90)));
+  for (const ref of forks) {
+    const source=stands.find(s=>s.ref===ref && s.occ && named(s) && onLane(s,35));
+    if (!source) continue;
+    const mark=stands.find(s=>s.ref===ref && s.x>source.x+90 && named(s) && !onLane(s,90));
+    if (!mark) continue;
+    reassign(source,mark.occ ? stands.filter(overflow) : [mark]);
   }
 }
 

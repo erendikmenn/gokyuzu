@@ -3,9 +3,21 @@ import { groundGame, land, models, distance } from './ground-game.mjs';
 import { parkedColliders } from './ground-parked.mjs';
 import { atStand } from '../src/ground/stands.js';
 
-for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-1)],['LTFM','34L',models[0]]]){
+for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-1)],['LTFM','34L',models[0]],['LTFM','16R',models.at(-1)]]){
   const g=groundGame(id,{make});
   const {ops,f,press,permit,until,step,button,world}=g;
+  if(ident==='16R'){
+    const {reserved}=g.loaded, {stands}=reserved;
+    assert.equal(stands.filter(s=>s.occ).length,306);
+    for(const ref of ['K50','K52','K55','K57','401','F7L']){
+      const assigned=stands.filter(s=>s.occ && s.ref===ref);
+      assert.equal(assigned.length,1,ref+' must have one parked aircraft');
+      if(ref.startsWith('K')){
+        const entry=stands.find(s=>s.ref===ref && s.x<assigned[0].x-90);
+        assert.ok(entry && !entry.occ,ref+' entry has to stay clear');
+      }
+    }
+  }
   const parkedFleet=await parkedColliders(g), hit=world.hitTest;
   world.hitTest=(...args)=>hit(...args) || parkedFleet.hitTest(...args);
   await land(g,ident);
@@ -54,6 +66,7 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
   assert.equal(t.phase,'parked');
   assert.ok(t.guide.ready && t.guide.distance<1.2);
   assert.ok(sequence.includes('cross28L')===(ident==='28R'));
+  if(ident==='16R')assert.deepEqual(sequence.filter(p=>p.startsWith('cross')),['cross34R','cross35L','cross35R']);
   console.log('PASS',id,ident,sequence.join(' → '),'→',t.stop.ref,t.guide.distance.toFixed(2),'m');
   g.dispose();
 }
