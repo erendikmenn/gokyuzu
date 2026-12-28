@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { depthBias } from '../../world-sf/airports_ground.js';
 import { fieldMaterial } from './airfield-material.js';
 import { groundMap, layoutFor } from './airfield-ground.js';
+import { isPavedSurface } from '../world-airports/runways.js';
 import { runwayPaint } from './world-airfield-paint.js';
 
 const natural = /^(?:GRASS|GRS|TURF|DIRT|EARTH|SAND|SOIL|GRAVEL|GRVL|GVL|GRE|SNOW|ICE|CLAY|SOD|LATERITE)(?:$|[ /-])/i;
@@ -20,6 +21,40 @@ export function stripFrame({ ends, width, surface, lit }) {
       return s > -margin && s < length+margin && Math.abs(across(x,z)) < width/2+margin;
     },
   };
+}
+
+const hard = surface => isPavedSurface(surface) || /^PAVED$/i.test(surface);
+
+// A reported extension or magnetic renumbering need not have the original
+// pair of endpoints (LFPK, MYIG). Require the centre of the other strip
+// to remain within this strip right through both thresholds. Preserve
+// distinct parallel suffixes, adjacent grass lanes and shallow crossings.
+function repeats(frame,runway) {
+  let [a,b]=runway.ends;
+  if (frame.along(a.x,a.z)>frame.along(b.x,b.z)) [a,b]=[b,a];
+  const shift=Math.max(Math.abs(frame.along(a.x,a.z)),Math.abs(frame.along(b.x,b.z)-frame.length));
+  const u=frame.across(a.x,a.z), v=frame.across(b.x,b.z);
+  const offset=Math.max(Math.abs(u),Math.abs(v));
+  const width=Math.min(frame.width,runway.width);
+  if (shift<1 && offset<1) return true;
+  const old=/^(\d\d?)([LCR]?)$/i.exec(frame.ends[0].ident);
+  const current=/^(\d\d?)([LCR]?)$/i.exec(a.ident);
+  if (old && current && old[2] && current[2] && old[2]!==current[2]) return false;
+  if (shift<Math.min(40,frame.length*.05) && offset<width*.2) return true;
+  if (!old || !current || !hard(frame.surface) || !hard(runway.surface)) return false;
+  const delta=Math.abs(Number(old[1])-Number(current[1]));
+  return (delta<=1 || delta===35) && width>.75*Math.max(frame.width,runway.width) &&
+    shift<frame.length*.15 && offset<width*.44 && Math.abs(u-v)<frame.length*.017;
+}
+
+export function uniqueStrips(runways) {
+  const result=[], frames=[];
+  for (const r of runways) {
+    if (frames.some(f=>repeats(f,r))) continue;
+    result.push(r);
+    frames.push(stripFrame(r));
+  }
+  return result;
 }
 
 // A secondary runway loses only its intersection with a dominant strip.

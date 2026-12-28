@@ -75,3 +75,25 @@ assert.equal(surface.getObjectByName('TEST 18L/36R').children[1].material.map, n
 assert.ok(!surface.children[0].children.some(m => m.geometry?.getAttribute('fixture')));
 soft.dispose();
 console.log('PASS runway crossing priority and no paved markings or approach array on turf');
+
+// Different common names and reported lengths for the same hard surface.
+// A genuinely parallel strip or a neighbouring turf lane stays independent.
+function axis(ident,reverse,offset,drift,station=0,extra=0,width=30,surface='ASP') {
+  return {width,surface,ends:[{x:offset,z:station,ident},{x:drift,z:1400+extra,ident:reverse}]};
+}
+const samples=[
+  [[axis('11C','29C',0,0,0,0,45),axis('11','29',13,12,13,0,45)],1],
+  [[axis('10','28',0,0),axis('09','27',10.5,-10.7,0,0,27)],1],
+  [[axis('09','27',0,0,0,0,20),axis('09C','27C',-2.8,0,-193,0,20,'PAVED')],1],
+  [[axis('18L','36R',0,0),axis('18R','36L',12,12)],2],
+  [[axis('12R','30L',0,-10,0,0,40,'GRS'),axis('12L','30R',0,0,3,0,8)],2],
+  [[axis('18','36',0,0),axis('17','35',12,-32)],2],
+];
+for (const [runways,n] of samples) {
+  const target=new Group(), airport={icao:'PAIR',runways};
+  const site=gameAirfield(target,{id:'PAIR'},[airport]);
+  assert.equal(target.children.length,n,runways.map(r=>r.ends[0].ident).join(','));
+  assert.deepEqual(site.gate,worldGate(airport));
+  site.dispose();
+}
+console.log('PASS named variants and shifted thresholds retain distinct parallel, turf and crossing surfaces');

@@ -10,7 +10,7 @@ import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
 import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
-import { stripFrame, worldRunway } from './world-airfield-runway.js';
+import { stripFrame, uniqueStrips, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -66,27 +66,6 @@ function residentOwners(plan,utm) {
     owners.add(grid.key(Math.fround((x-i*4096-2048)*grid.unit),Math.fround((y-j*4096-2048)*grid.unit)));
   }
   return owners;
-}
-
-// Some directories carry a second measurement with reversed ends. Compare
-// the footprint, not the designator (parallel strips often share a number).
-// Keep the first, preferred record and leave the flight data untouched.
-function uniqueStrips(runways) {
-  const result = [];
-  for (const r of runways) {
-    const [a, b] = r.ends;
-    const repeated = result.some(({ ends: [p, q], width }) => {
-      const length = Math.hypot(q.x - p.x, q.z - p.z);
-      const dx = (q.x - p.x) / length, dz = (q.z - p.z) / length;
-      const tolerance = Math.min(width, r.width) * .2;
-      const near = (e, end) =>
-        Math.abs((e.x - end.x) * dz - (e.z - end.z) * dx) < tolerance &&
-        Math.abs((e.x - end.x) * dx + (e.z - end.z) * dz) < Math.min(40, length * .05);
-      return (near(a, p) && near(b, q)) || (near(a, q) && near(b, p));
-    });
-    if (!repeated) result.push(r);
-  }
-  return result;
 }
 
 // One mesh for all roofs and walls, two for the ground. Attribute coordinates
