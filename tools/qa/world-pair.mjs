@@ -6,6 +6,7 @@
 // QA_MIX=1 samples the signal after ATC filtering, before the common mix.
 // QA_NOSHOTS=1 repeats the same controls without screenshot capture.
 // QA_AIRFRAMES=N also captures up to N stills spaced by distance along the route.
+// QA_SERVICE=1 checks boarding and unloading by progress and dry weight.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeBuffers } from './radio-probe.mjs';
+import { inspectTransfer } from './pair-service.mjs';
 import { tagPair, airborneShots } from './pair-track.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
@@ -20,6 +22,7 @@ import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
 
 const [from = 'LTFM', to = 'LTFJ', base = 'http://localhost:5173/'] = process.argv.slice(2);
 const { QA_REV, QA_STREAM, QA_OUT, QA_TTS, QA_MIX, QA_NOSHOTS, QA_RATE = '16' } = process.env;
+const service = process.env.QA_SERVICE === '1';
 const rate = Number(QA_RATE);
 const routeShot = airborneShots(Number(process.env.QA_AIRFRAMES || 0));
 assert.ok([1,2,4,8,16].includes(rate));
@@ -224,7 +227,8 @@ function monitor() {
 async function record(label) {
   const step = await page.evaluate(() => {
     const s = window.__game, f = s.view, a = s.groundOps.active;
-    return { phase: a?.phase, t: f.simTime, spawn: s.spawn.id, fuel: f.fuel, mass: f.mass, bags: a?.bags,
+    return { phase: a?.phase, progress:a?.progress, guide:a?.guide?.distance, dock:a?.dock, tanker:a?.tanker,
+      t: f.simTime, spawn: s.spawn.id, fuel: f.fuel, mass: f.mass, bags: a?.bags,
       towSpeedKt: a?.towSpeed * 1.94384, moved: a?.moved, flaps: f.flaps, flapsIndex: f.flapsIndex,
       autobrake: f.autobrake, x: f.position.x, z: f.position.z, planned: a?.count, goal: a?.fuelTarget, parking: f.parkingBrake, speedKt: f.groundSpeed * 1.94384,
       runway: s.world.departureRunway?.ident, remaining: a?.remaining, heading: f.heading,
@@ -256,6 +260,36 @@ async function authorize(label, op, role) {
   await press(op);
 }
 
+// The clock and belt keep running while JPEGs are captured. Wait on
+// simulator progress and fail on a missed phase or an interrupted task.
+async function serviceFrame(name, fraction, label) {
+  await phase(name);
+  await page.waitForFunction(([state,goal]) => {
+    const a = window.__game.groundOps.active;
+    return !a || a.phase !== state || a.progress >= goal;
+  }, [name,fraction], { timeout:120000, polling:60 });
+  const item = await record(label);
+  assert.equal(item.phase, name);
+  assert.ok(item.progress >= fraction && item.parking && item.speedKt < .3);
+  return item;
+}
+
+async function transfer(loading) {
+  const state = loading ? 'loading' : 'unloading';
+  const prefix = loading ? 'belt' : 'returnBelt';
+  if (!service) {
+    if (loading) await serviceFrame(state, .5, 'belt');
+    return;
+  }
+  if (loading) {
+    const first = await serviceFrame(state, .017, 'beltFirst');
+    if (!first.panel.includes('Bagaj yükleniyor')) issues.add('Bag loading cue missing');
+  }
+  for (const n of [25,50,75]) await serviceFrame(state, n/100, prefix + n);
+  await serviceFrame(state, .966, prefix + 'Last');
+  for (const problem of inspectTransfer(report.steps, loading)) issues.add(problem);
+}
+
 async function depart() {
   await phase('connect');
   const start = await record('gate');
@@ -266,19 +300,31 @@ async function depart() {
   await pause(1800);
   await shot('groundview');
   await press();
+  if (service) {
+    await serviceFrame('docking', .36, 'sleeve');
+    await serviceFrame('docking', .85, 'contact');
+  }
   await phase('empty');
   await record('equipment');
   await press();
   await phase('refuel|load');
   if (start.fuel < start.goal) {
-    await pause(14500);
-    await record('tanker');
+    await serviceFrame('refuel', .5, 'tanker');
+    if (service) {
+      const off = await serviceFrame('refuel', .78, 'hoseOff');
+      if (Math.abs(off.fuel-start.goal) > 2 || off.bags || off.tanker <= 0) issues.add('Tanker withdrawal sequence');
+    }
   }
   await phase('load');
+  if (service) {
+    const ready = await record('loadReady');
+    if (ready.tanker > 0 || ready.bags || !ready.panel.includes('Bagajı yükle')) issues.add('Load command before tanker leaves or missing');
+    if (start.fuel < start.goal && !ready.panel.includes('Yakıt ikmali tamam')) issues.add('Missing refuel confirmation');
+    await action('next').focus();
+    await shot('loadCommand');
+  }
   await press();
-  await phase('loading');
-  await pause(6000);
-  await shot('belt');
+  await transfer(true);
   await phase('loaded');
   const loaded = await record('bags');
   assert.ok(loaded.bags > 0 && loaded.bags === start.planned);
@@ -407,6 +453,8 @@ async function arrive() {
   await phase('taxi');
   const arriving = await record('arrival');
   assert.ok(arriving.panel.includes(to), 'Missing destination gate');
+  const meters = Math.round(arriving.guide).toLocaleString('tr-TR') + ' m';
+  if (!report.result.includes(' · ' + meters) || !arriving.panel.includes(meters)) issues.add('Landing card and parking guide disagree');
   await action('planIn').waitFor({ state: 'visible', timeout: 10000 });
   await press('planIn');
   let entry = await phase('vacate|inbound|cross', 30000);
@@ -420,9 +468,20 @@ async function arrive() {
   assert.ok(parked.parking && parked.speedKt < .3 && parked.panel.includes(to));
   assert.ok(!parked.flapsIndex && !parked.flaps && !parked.autobrake, 'Approach configuration still active');
   await press(); await phase('connect');
-  await press(); await phase('unload');
+  if (service) {
+    if (await action('watch').getAttribute('aria-pressed') !== 'true') await press('watch');
+    await shot('returnCrew');
+  }
+  await press();
+  if (service) {
+    await serviceFrame('docking', .36, 'returnSleeve');
+    await serviceFrame('docking', .85, 'returnContact');
+  }
+  await phase('unload');
   await record('unload');
-  await press(); await phase('empty');
+  await press();
+  await transfer(false);
+  await phase('empty');
   assert.equal((await record('empty')).bags, 0);
 }
 
