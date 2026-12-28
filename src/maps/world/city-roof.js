@@ -27,14 +27,14 @@ export function roofAxis(out,flat,corners=flat.length/2) {
 }
 
 export function roofPlan(out,flat,b,style,index,limit,axis) {
-  if(out.length>=limit*8||b.base||b.height<10||b.area<250||b.area>32000||
+  if(out.length>=limit*8||b.base||b.height<=8||b.area<250||b.area>32000||
     flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||
     style.roof.name==='roof_shingle'||b.tags?.['roof:shape']&&b.tags['roof:shape']!=='flat')return;
   const {ux,uz,length}=axis,yaw=Math.atan2(uz,ux);
   const {key,height,cx,cz}=b;
   // Every point of the rectangle must fit inside the inscribed circle.
   // Leave at least a metre of uninterrupted perimeter around equipment.
-  let room=clearance(cx,cz,flat)-1.15;
+  let room=clearance(cx,cz,flat)-1.5;
   const tower=height>=30;
   const size=Math.min(tower?10:3.2,Math.sqrt(b.area)*(tower?.22:.12));
   let x=cx,z=cz;
@@ -42,18 +42,37 @@ export function roofPlan(out,flat,b,style,index,limit,axis) {
     const shift=Math.min(length*.19,7.5);
     for(const delta of [shift,-shift]) {
       const a=cx+ux*delta,c=cz+uz*delta;
-      const r=clearance(a,c,flat)-1.15;
+      const r=clearance(a,c,flat)-1.5;
       if(r>room){x=a;z=c;room=r;}
     }
   }
   if(room<1.45)return;
+  // Factories with a broad, clear roof can take parallel rooflights.
+  // Their outermost corner lies within sqrt(.64²+.59²) of the free
+  // radius. A narrow wing or irregular roof keeps the smaller housings.
+  if(!tower&&style.ground?.name==='gf_warehouse'&&b.area>=1200&&room>=8&&key%4!==0) {
+    const rows=Math.min(5,1+Math.floor(room/6),limit-out.length/8);
+    const interval=Math.min(9,room/Math.max(1,rows-1));
+    const width=Math.min(22,room*1.28),depth=Math.min(2.4,room*.18);
+    for(let i=0;i<rows;i++) {
+      const delta=interval*(i-(rows-1)*.5);
+      out.push(index,x-uz*delta,z+ux*delta,height,yaw,width,depth,.54);
+    }
+    return;
+  }
   const radius=Math.min(room,size*(.8+(key&31)*.01));
   const width=radius*1.58,depth=radius*(.78+((key>>>8)&31)*.013);
   const rise=tower?Math.min(4.5,1.8+width*.22):1.1+((key>>>17)&255)/250;
   out.push(index,x,z,height,yaw,width,depth,rise);
-  // An independent condenser alongside a mechanical room on wide roofs.
-  if(room>radius+4.8&&out.length<limit*8) {
-    const delta=(key&1?-1:1)*(radius+2.4);
-    out.push(index,x-uz*delta,z+ux*delta,height,yaw,3.4,2.3,1.55);
+  // Keep the SF limit by floor area and the worker's shared instance
+  // ceiling. Each additional unit fits in its own 2.1 m radius circle.
+  const count=Math.min(tower?4:3,Math.floor(b.area/350),(key>>>16)%4+1);
+  const shift=radius+2.75;
+  if(room<shift+2.1)return;
+  const first=(key>>>8)&3;
+  for(let k=0;k<count&&out.length<limit*8;k++) {
+    const direction=(first+k)&3,sign=direction&2?-1:1;
+    const u=direction&1?-uz:ux,v=direction&1?ux:uz;
+    out.push(index,x+sign*u*shift,z+sign*v*shift,height,yaw,3.4,2.3,1.55);
   }
 }

@@ -5,18 +5,39 @@ import { cells } from './city-styles.js';
 // One unit shape shared by all nearby tiles. Its local matrices remain in
 // the same projected metre frame as the parent facade on a long flight.
 function equipment(device) {
-  const g=new T.BoxGeometry(1,1,1),n=g.attributes.position.count;
-  const tint=new Uint8Array(n*4),layer=new Uint16Array(n*2);
-  const wall=cells.find(c=>c.name==='hvac'),roof=cells.find(c=>c.name==='roof_metal');
-  for(let i=0;i<n;i++) {
-    const top=g.attributes.normal.getY(i)>.5;
-    tint.set(top?[207,209,211,255]:[177,184,185,255],i*4);
-    layer[2*i]=top?roof.index:wall.index;
+  // One louvred curb and a crowned metal frame. The same three panels
+  // serve as rooflights on the shallow industrial modules. No underside:
+  // the casing always sits a few centimetres inside its own roof.
+  const xyz=[],uv=[],tint=[],layer=[],index=[];
+  const wall=cells.find(c=>c.name==='hvac'),metal=cells.find(c=>c.name==='roof_metal');
+  const casing=[191,195,198],frame=[244,244,239],inset=[89,113,132];
+  function quad(a,b,c,d,cell,paint) {
+    const n=xyz.length/3;
+    xyz.push(...a,...b,...c,...d);
+    uv.push(0,0,1,0,1,1,0,1);
+    for(let i=0;i<4;i++){layer.push(cell.index,0);tint.push(...paint,255);}
+    index.push(n,n+1,n+2,n,n+2,n+3);
   }
-  g.setAttribute('uv2',new T.BufferAttribute(layer,2));
-  const colors=new T.BufferAttribute(tint,4,true);
+  const ring=(u,v,h)=>[[-u,h,-v],[u,h,-v],[u,h,v],[-u,h,v]];
+  const bottom=ring(.5,.5,-.5),rim=ring(.5,.5,.38),cap=ring(.45,.39,.5);
+  for(let i=0;i<4;i++) {
+    const j=(i+1)%4;
+    quad(bottom[j],bottom[i],rim[i],rim[j],wall,casing);
+    quad(rim[j],rim[i],cap[i],cap[j],metal,frame);
+  }
+  const cuts=[-.45,-.17,-.13,.13,.17,.45];
+  for(let i=1;i<cuts.length;i++) {
+    const a=cuts[i-1],b=cuts[i];
+    quad([a,.5,-.39],[a,.5,.39],[b,.5,.39],[b,.5,-.39],metal,i%2?inset:frame);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('uv2',new T.Uint16BufferAttribute(layer,2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const colors=new T.Uint8BufferAttribute(tint,4,true);
   g.setAttribute('color',colors);prepareCityGeometry(g,device);g.setAttribute('color',colors);
-  g.clearGroups();
   return g;
 }
 
