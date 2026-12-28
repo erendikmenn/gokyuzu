@@ -26,6 +26,9 @@ export const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
 export function groundPage() {
   const dom = setupPage({host:'127.0.0.1'});
+  // Node's native CustomEvent otherwise gets copied into a non-cancelable
+  // small-dom event, which loses the landing card's synchronous handshake.
+  globalThis.CustomEvent=dom.Ev;
   const make = dom.document.createElement.bind(dom.document);
   dom.document.createElement = tag => {
     const elem = make(tag);
@@ -33,6 +36,36 @@ export function groundPage() {
     return elem;
   };
   return dom;
+}
+
+export async function land(g,ident,{pedal=.65,onFrame}={}) {
+  const {createLandingCard}=await import('../src/ui/landing.js');
+  const {world,f,ends,state,lever,ops,step,document}=g;
+  const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
+  landing.attach(f,{id:f.spec.id,spec:f.spec});
+  const r=ends.find(e=>e.ident===ident);
+  let touchdown;
+  f.on('touchdown',e=>touchdown=e);
+  f.reset({x:r.x-r.dx*1800,z:r.z-r.dz*1800,heading:r.course,
+    altitude:r.elevation+2100*r.gsTan},world,{approach:true});
+  f.command('autopilot');
+  lever.throttle=f.throttle;
+  for(let i=0;i<7000 && !landing.ending;i++){
+    if(f.onGround){lever.throttle=0;lever.brake=pedal;}
+    step(1/45);
+    landing.update(1/45,f);
+    onFrame?.();
+  }
+  assert.ok(touchdown?.onRunway && !f.crashed && landing.ending);
+  await Promise.resolve();
+  const b=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Kapıya ilerle'));
+  assert.ok(b?.textContent.includes(g.gate.id));
+  const before={...f.position},resets=f.resets;
+  b.click();
+  lever.brake=0;
+  assert.ok(ops.active && !landing.ending && ops.active.stop.ref===g.gate.id);
+  assert.ok(distance(before,f.position)<.01 && f.resets===resets);
+  return touchdown;
 }
 
 // Runway endpoints from the offline airport catalogue. This field does
