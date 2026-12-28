@@ -6,6 +6,8 @@ import { vehicle } from './ramp-vehicles.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 export { cabPosition } from './stands.js';
+const atGate = new Set(['parked','rundown','connect','docking','unload','unloading','empty',
+  'refuel','load','loading','loaded','disconnect','hook','push','towing','unhook','start','starting','route']);
 
 // Flight physics uses the runway datum. Roll the vehicles on the visible
 // pavement instead. Regional aprons are draped above that datum, World apron
@@ -64,12 +66,12 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   // late terminal must leave the stair camera in place during service.
   const actors={get bridge(){return !useStairs && active() ? cab : null;}};
   const tow = towVehicle(bays.tug);
-  const gear = equipment(bay, ground, spec?.id, pavement);
+  const gear = equipment(bay, ground, spec?.id, pavement, spec);
   gear.lamps.apply(bay);
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
-  let dock = 0, carts = 0, tanker = 0, tug = 0, coupled;
+  let dock = 0, carts = 0, tanker = 0, tug = 0, coupled, occupied = false;
   let useStairs = false, stairTravel = 0;
 
   // A terminal may stream in after the rest of the field. Do not swap a
@@ -115,9 +117,11 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const follow=serving && contactNose && f?.position && f?.quaternion;
     const moved=follow && (!fitted || fittedPosition.distanceToSquared(f.position)>.000004 ||
       1-Math.abs(fittedRotation.dot(f.quaternion))>5e-10);
-    if (stable && !moved && !folding && !loading && sameTug && signalling === signal &&
+    const contact=atGate.has(t?.phase) && t.guide?.p;
+    if (stable && !moved && !folding && !loading && sameTug && signalling === signal && occupied===!!contact &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     levels.clear();
+    occupied=!!contact;
     signalling = signal;
     if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {
       nose = { ...t.guide.p };
@@ -132,8 +136,11 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const tractor = tow(t || { tug, phase: 'unhook' }, dt);
     const train = path.train(carts), truck = path.tanker(tanker);
     // Door, port and tow-eye heights use the aircraft datum.
-    const origin = { ...relative(nose), y: height(nose) };
-    const mounts=follow ? serviceMounts(layout,contactNose,f,nose,origin.y) : layout;
+    // The aircraft can move independently of the service train once all
+    // doors are shut. Keep main gear beneath the body as the nose steers.
+    const anchor=contact && !dock && !carts && !tanker ? contact : nose;
+    const origin = { ...relative(anchor), y: height(anchor) };
+    const mounts=follow ? serviceMounts(layout,contactNose,f,anchor,origin.y) : layout;
     if (follow) {
       fittedPosition.copy(f.position);
       fittedRotation.copy(f.quaternion);
@@ -144,6 +151,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     fleet.tanker?.move(truck);
     fleet.train.forEach((v, i) => v?.move(train[i]));
     gear.begin();
+    if(contact)gear.aircraftContact(origin,layout,leadIn,fleet.tug && tractor.bar);
     gear.marshal(here(stop), signal);
     if (useStairs && fleet.stairs) {
       // If the terminal went away mid-service, drive in from the bay.

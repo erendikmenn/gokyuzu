@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { workLamps } from './ramp-lights.js';
+import { contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
 import { baggage } from './ramp-bags.js';
@@ -16,13 +17,14 @@ function upload(attribute,count) {
 
 // One instanced draw per shape and material. No shared resource here belongs
 // to the GLB cache. The batch fills only when a service actually moves.
-export function batch(root, name, geometry, count, lit = true) {
+export function batch(root, name, geometry, count, lit = true, cast = lit) {
   const mat = lit ? new THREE.MeshStandardMaterial({ roughness: .68 }) : new THREE.MeshBasicMaterial();
   const mesh = new THREE.InstancedMesh(geometry, mat, count);
   mesh.name = name;
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.castShadow = mesh.receiveShadow = lit;
+  mesh.receiveShadow = lit;
+  mesh.castShadow = cast;
   root.add(mesh);
   const obj = new THREE.Object3D(), color = new THREE.Color();
   const paint=new Int32Array(count).fill(-1);
@@ -68,7 +70,8 @@ export function batch(root, name, geometry, count, lit = true) {
 }
 
 export function markings(root, stop, bays, stairs, ground) {
-  const road = batch(root, 'service-bays', new THREE.BoxGeometry(), 112);
+  // Paint receives the truck's shadow but has no silhouette of its own.
+  const road = batch(root, 'service-bays', new THREE.BoxGeometry(), 112, true, false);
   const line = batch(root, 'nose-stop', new THREE.BoxGeometry(), 13, false);
   const paint = (p, w, d, color = white) => road.box(color, ground(p, .115), w, .015, d, p.h);
   function bay(center, w, l) {
@@ -94,32 +97,13 @@ export function markings(root, stop, bays, stairs, ground) {
   return { taxi: line.show, dispose() { road.dispose(); line.dispose(); } };
 }
 
-export function equipment(root, ground, aircraft, pavement = 0) {
+export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const lamps=workLamps(root);
   const bags = baggage(root), hose = fuelLine(root,aircraft,lamps);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
-  // One instanced, feathered contact shadow for equipment outside the
-  // aircraft shadow frustum. The centre and perimeter share one material.
-  const disc = new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
-  const rgba = new Float32Array(disc.attributes.position.count * 4);
-  rgba[3]=1;
-  disc.setAttribute('color',new THREE.BufferAttribute(rgba,4));
-  const shade = new THREE.InstancedMesh(disc,new THREE.MeshBasicMaterial({
-    transparent:true,opacity:.68,depthWrite:false,vertexColors:true,
-    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-  }),24);
-  shade.name='apron-contact'; shade.count=0;
-  shade.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  root.add(shade);
-  const contact = new THREE.Object3D();
-  function shadow(p,h,x,z) {
-    contact.position.set(p.x,p.y+.026,p.z);
-    contact.scale.set(x,1,z);
-    contact.rotation.y=-h*rad;
-    contact.updateMatrix();
-    shade.setMatrixAt(shade.count++,contact.matrix);
-  }
+  const shade=contactShadows(root), {shadow}=shade;
+  const mains=mainGearShadows(spec,ground,pavement,shadow);
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -127,6 +111,20 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     const q = station(p, d, r);
     return new THREE.Vector3(q.x, p.y + y, q.z);
   };
+
+  function noseShadow(p,{axle,towOffset},leadIn){
+    const offset=towOffset ? .375 : axle>.34 ? .25 : .19;
+    const surface=pavement+(leadIn?.(p)??0);
+    for(const s of [-1,1]){
+      const foot=local(p,0,offset*s,surface);
+      shadow(foot,p.h,towOffset?.435:.258,axle*1.36,.91);
+    }
+  }
+
+  function aircraftContact(p,layout,leadIn,bar) {
+    mains?.(p);
+    if(!bar)noseShadow(p,layout,leadIn);
+  }
 
   function bridge(cab, nose, door, k) {
     if (!k) return;
@@ -189,7 +187,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     }
     const foot = ground(head, pavement);
     const base={...foot,h};
-    shadow(foot,h,1.43,2.22);
+    shadow(foot,h,1.27,2.08,.43);
     for(const s of [-1,1]){
       const a=local(base,.681*s,0,.65),b=local(head,.681*s,0,-.02);
       tubes.beam(0x566775,a,lerp(a,b,.64),.388,.388);
@@ -213,6 +211,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     for (const s of [-1, 1]) {
       const axle = { ...foot, h };
       const hub = r => local(axle,.87*s,r,.32);
+      shadow(local(axle,.87*s,0,0),h,.63,.47,.89);
       tubes.beam(0x202229, hub(-.324), hub(.324), .64, .64);
       tubes.beam(bright, hub(-.341), hub(.341), .397,.397);
       tubes.beam(0x526071, hub(-.379), hub(.379), .25,.25);
@@ -312,6 +311,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       if(deploy>.001) {
         beam(white,at(foot,start-.077),at(2.94,.98),.134,.115);
         box(0x252d32,at(foot,start-.13),.182,.069,.258,p.h);
+        if(deploy>.8)shadow(at(foot,0),p.h,.21,.28,.83*ease((deploy-.8)/.2));
         box(bright,at((foot+2.94)*.5,(start+1.05)*.5+.449),.053,1.13,.053,p.h);
       }
       for(const d of [-1.39,1.39]){
@@ -319,6 +319,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
         box(steel,local(p,d,offset,.516+bottom/2),.1,1-bottom,.1,p.h);
         box(dark,local(p,d,offset,bottom+.044),.264,.086,.251,p.h);
         box(yellow,local(p,d,offset,bottom+.123),.126,.066,.126,p.h);
+        if(deploy>.65)shadow(local(p,d,offset,0),p.h,.31,.32,.84*ease((deploy-.65)/.35));
       }
     }
   }
@@ -469,7 +470,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       };
       const w=Math.min(1,span/2.6);
       const h=nose.h;
-      shadow(deck(.38,0,0),h,span*.48,1.27*w);
+      shadow(deck(.38,0,0),h,span*.48,1.19*w,.48);
       beam(0x536577,deck(.03,0,.445),deck(.71,0,.445),1.15*w,.194);
       for (const side of [-1,1]) {
         const x=side*w;
@@ -481,7 +482,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
         tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
         for (const t of [.13,.63]) {
           const rim = r=>deck(t,r*x,.282*w);
-          shadow(deck(t,.65*x,0),h,.47*w,.38*w);
+          shadow(deck(t,.65*x,0),h,.445*w,.327*w,.88);
           tubes.beam(0x20242c,rim(.532),rim(.771),.575*w,.575*w);
           tubes.beam(steel,rim(.759),rim(.787),.32*w,.32*w);
           tubes.beam(bright,rim(.782),rim(.812),.172*w,.172*w);
@@ -560,6 +561,8 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     // end follows the steering axle even on the tightest bend.
     const a=local(p,towPin+.145,0,.6), eye=ground(station(axis,towOffset),axle);
     const length=ease((k-.13)/.7);
+    const nose={...axis,y:eye.y-axle};
+    if(length<.41)noseShadow(nose,{axle,towOffset},leadIn);
     if(length<.035)return;
     const b=lerp(a,eye,length), h=axis.h;
     const at=(t,x=0,y=0)=>local({...lerp(a,b,t),h},0,x,y);
@@ -587,7 +590,6 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     // when the pin takes the load. Their tyres are separate from the ram.
     // The nose is on the stop bar before the support wheels reach it.
     const bogie=at(.435), surface=p.y+(leadIn?.(bogie)??0);
-    const noseLevel=pavement+(leadIn?.(axis)??0);
     const wheelAxis={...bogie,h,y:surface+.153+.064*lock};
     const axleAt=x=>local(wheelAxis,0,x,0);
     tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
@@ -600,23 +602,22 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       tubes.beam(orange,hub(.355),hub(.377),.082,.082);
       const pad=hub(.28);
       pad.y=surface;
-      shadow(pad,h,.175,.235);
-      const x=towOffset ? .375 : axle>.34 ? .25 : .19;
-      shadow(ground(station(axis,0,x*s),noseLevel),h,towOffset ? .414 : .242,axle*1.31);
+      shadow(pad,h,.175+.07*lock,.235+.05*lock,.83-.42*lock);
     }
+    noseShadow(nose,{axle,towOffset},leadIn);
     const pump=at(.536,0,-.087), axleEnd=axleAt(0);
     tubes.beam(dark,pump,lerp(pump,axleEnd,.56),.095,.095);
     tubes.beam(zinc,lerp(pump,axleEnd,.55),axleEnd,.058,.058);
     const centre=at(.51);
     centre.y=surface;
-    shadow(centre,h,.296,a.distanceTo(b)*.66);
+    shadow(centre,h,.34,a.distanceTo(b)*.72,.33);
   }
 
   return {
     lamps,
-    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
-    finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); upload(shade.instanceMatrix,shade.count); shade.boundingSphere=null; },
-    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
-    marshal, stairs, bridge, train, tanker, drawbar,
+    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); },
+    finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.finish(); },
+    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); },
+    aircraftContact, marshal, stairs, bridge, train, tanker, drawbar,
   };
 }
