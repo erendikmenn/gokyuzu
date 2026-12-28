@@ -2,6 +2,7 @@
 // vertex buffers stay local even at the far end of an intercontinental leg.
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
+import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { runwayLights } from './world-airfield-lights.js';
 import { protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
@@ -12,6 +13,56 @@ import { installGateSign } from './game-gate-sign.js';
 import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
 import { fixtureMesh } from './airfield-lights.js';
+
+function projectTile(utm, tx, ty) {
+  const lon = tx*360/16384-180;
+  const lat = Math.atan(Math.sinh(Math.PI*(1-ty/8192)))*180/Math.PI;
+  return utm.fwd(lon,lat);
+}
+
+function residentPlan(icao, utm, frames) {
+  if (!utm?.fwd) return null;
+  const extra = worldAirfieldPlan(icao);
+  if (Object.hasOwn(airfieldPlans,icao)) {
+    return extra ? { ...airfieldPlans[icao], ...extra } : airfieldPlans[icao];
+  }
+  if (!extra) return null;
+  // A reused ident or another survey must not flatten a distant city.
+  // Check both ends of a measured strip, independently of runway order.
+  const [tx,ty] = extra.tile;
+  for (const [u,v,r,s] of extra.axes) {
+    const [x,n] = projectTile(utm,tx+u/4096,ty+v/4096);
+    const [y,m] = projectTile(utm,tx+r/4096,ty+s/4096);
+    const near = (a,b) => Math.hypot(a.x-x,a.z+n)<80 && Math.hypot(b.x-y,b.z+m)<80;
+    if (frames.some(({ends:[a,b]})=>near(a,b)||near(b,a))) return extra;
+  }
+  return null;
+}
+
+// Match gameCity's tangent plane and Float32 local anchors. Merely testing
+// a projected polygon centre is metres off on a long route, and excludes
+// the wrong city shell when a concourse straddles a z14 seam.
+const anchorKey = (x,z) => Math.round(x)*67108864 + Math.round(z);
+function cityKeys(utm,tx,ty) {
+  const lat = Math.atan(Math.sinh(Math.PI*(1-(ty+.5)/8192)))*180/Math.PI;
+  const lon = (tx+.5)*360/16384-180, [x,n] = utm.fwd(lon,lat);
+  const [a,b,k,d] = surfaceFrame(utm,lon,lat);
+  const unit = 40030228.88*Math.cos(lat*Math.PI/180)/16384/4096;
+  return {unit, key:(u,v)=>anchorKey(x+a*u+k*v,-n+b*u+d*v)};
+}
+
+function residentOwners(plan,utm) {
+  const owners = new Set(), tiles = new Map();
+  for (const center of plan.centers || []) {
+    if (!center) continue;
+    const [x,y] = center, i = Math.floor(x/4096), j = Math.floor(y/4096);
+    const key = i+','+j;
+    if (!tiles.has(key)) tiles.set(key,cityKeys(utm,plan.tile[0]+i,plan.tile[1]+j));
+    const grid = tiles.get(key);
+    owners.add(grid.key(Math.fround((x-i*4096-2048)*grid.unit),Math.fround((y-j*4096-2048)*grid.unit)));
+  }
+  return owners;
+}
 
 function inside(x, z, polygon) {
   let hit = false;
@@ -177,13 +228,13 @@ const surfaceShader = `
 function mappedSurfaces(plan, utm, field, night) {
   const { x, z, elevation, inStrip } = field;
   const [tx, ty] = plan.tile;
+  const resident = !!(plan.boundary || plan.axes);
+  const owners = residentOwners(plan,utm);
   let reach = 0;
   function project(coords) {
     const points = [];
     for (let i = 0; i < coords.length; i += 2) {
-      const lon = (tx + coords[i] / 4096) * 360 / 16384 - 180;
-      const lat = Math.atan(Math.sinh(Math.PI * (1 - (ty + coords[i + 1] / 4096) / 8192))) * 180 / Math.PI;
-      const [east, north] = utm.fwd(lon, lat);
+      const [east, north] = projectTile(utm,tx+coords[i]/4096,ty+coords[i+1]/4096);
       const p = new THREE.Vector2(east - x, -north - z);
       points.push(p);
       reach = Math.max(reach, p.length());
@@ -199,7 +250,7 @@ function mappedSurfaces(plan, utm, field, night) {
   const lamps = [], types = [], taxiPaths = [], pads = [];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
-  if (plan.boundary && field.gate?.mapped) {
+  if (resident && field.gate?.mapped) {
     const gate = field.gate, c = Math.cos(gate.heading), s = Math.sin(gate.heading);
     const at = (along, right) => new THREE.Vector2(gate.x - x + s * along + c * right,
       gate.z - z - c * along + s * right);
@@ -207,7 +258,7 @@ function mappedSurfaces(plan, utm, field, night) {
   }
   for (const p of plan.apron) {
     const rings = p.map(project);
-    if (!plan.boundary && rings[0].some(v => v.length() > field.radius)) continue;
+    if (!resident && rings[0].some(v => v.length() > field.radius)) continue;
     pads.push(rings);
     apron.polygon(rings, -.065);
   }
@@ -219,13 +270,13 @@ function mappedSurfaces(plan, utm, field, night) {
   }
   for (const p of plan.taxi) {
     const path = project(p);
-    if (!plan.boundary && path.some(v => v.length() > field.radius - 20)) continue;
+    if (!resident && path.some(v => v.length() > field.radius - 20)) continue;
     taxi.path(path, 13);
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     let next = 24;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], n = a.distanceTo(b);
-      for (; next < n && lamps.length < 3 * (plan.boundary ? 3200 : 330); next += 45) {
+      for (; next < n && lamps.length < 3 * (resident ? 3200 : 330); next += 45) {
         const u = THREE.MathUtils.lerp(a.x, b.x, next / n);
         const v = THREE.MathUtils.lerp(a.y, b.y, next / n);
         if (inStrip(x + u, z + v, 5)) continue;
@@ -244,7 +295,7 @@ function mappedSurfaces(plan, utm, field, night) {
   const anchors = [];
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
-    if (!plan.boundary && poly[0].some(p => p.length() > field.radius)) continue;
+    if (!resident && poly[0].some(p => p.length() > field.radius)) continue;
     // Suppress the duplicate city shell even when the mapped wall would
     // obstruct the stand and cannot safely be installed.
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
@@ -262,6 +313,7 @@ function mappedSurfaces(plan, utm, field, night) {
   return {
     root, centerline, reach, taxiPaths, anchors,
     contains(u, v) {
+      if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
     },
   };
@@ -364,7 +416,6 @@ function airportStream(object, utm, field, strip, night, bridge) {
   const { gate, x, z, radius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip, gate, inStrip, night, field.runways);
   const slots = new Map(), owners = new Map();
-  const anchorKey = (x,z) => Math.round(x)*67108864 + Math.round(z);
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
@@ -419,10 +470,10 @@ function airportStream(object, utm, field, strip, night, bridge) {
       detail.root.name = 'aeroways-' + t.key;
       object.add(detail.root);
       if (detail.anchors.length) {
-        const [a,b,k,d] = surfaceFrame(utm,(t.x+.5)*360/16384-180,lat);
+        const grid = cityKeys(utm,t.x,t.y);
         for (let j=0; j<detail.anchors.length; j+=2) {
           const u=detail.anchors[j], v=detail.anchors[j+1];
-          const key=anchorKey(east+a*u+k*v,-north+b*u+d*v);
+          const key=grid.key(u,v);
           owners.set(key,(owners.get(key)||0)+1);
           owned.push(key);
         }
@@ -520,8 +571,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   }
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
-  const plan = Object.hasOwn(airfieldPlans, icao) && utm?.fwd && airfieldPlans[icao];
-  const showGate = gate && installGateSign(strips[0], gate, !!plan);
+  const plan = residentPlan(icao,utm,frames);
+  const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
   const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
@@ -544,7 +595,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     install(t, data) { stream?.install(t, data); },
     excludes(u, v) {
       if (stream?.excludes(u,v)) return true;
-      return inStrip(u, v, 55) || !!(mapped && mapped.contains(u - x, v - z));
+      return inStrip(u, v, 55) || !!(mapped && (clearance.service.contains(u-x,v-z) ||
+        mapped.contains(u - x, v - z)));
     },
     update(position) {
       showGate?.(position);
