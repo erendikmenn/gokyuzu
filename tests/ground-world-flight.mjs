@@ -1,0 +1,153 @@
+// Optional long test. Run from the checkout with the offline airport catalogue.
+// node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
+// Real flight host, regional airport colliders, markings, buttons and dispatch.
+// Flat airport elevations instead of a renderer, no en-route terrain or audio.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Scene } from 'three';
+import { distance, groundField, groundGame, models } from './ground-game.mjs';
+import spec from '../src/aircraft/a350/spec.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { gateLoad } from '../src/ground/gate-load.js';
+import { createWorldAirports } from '../src/maps/world-airports/index.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { worldAnchor } from '../src/maps/world/game-map.js';
+import { routeLoad, startWorldRoute } from '../src/maps/world/game-route.js';
+import { followDeparture, plannedDeparture } from '../src/maps/world/plan-gate.js';
+import { regionCatalog } from '../src/maps/world/region-grid.js';
+import { createRoute } from '../src/nav/route.js';
+
+const args=process.argv.slice(2);
+const [from='LTFM',to='KSFO']=args.filter(a=>!a.startsWith('--'));
+const wasm=args.includes('--wasm');
+assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
+assert.ok(['LTFM KSFO','KSFO LTFM','LTFM LTFJ'].includes(from+' '+to));
+const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
+const db=createWorldAirports({baseURL:'.cache/world-airports',...loader});
+const regions=regionCatalog(loader);
+const airport=async id=>regions.align(await db.get(id));
+const data=worldAnchor(await airport(from),await airport(to));
+const {runways,utm,fields,spawns}=data;
+const packs=await Promise.all(fields.map(field=>regions.read(field.regional)));
+const object=new Scene(),ends=runwayEnds(runways);
+const mounted=[];
+
+function setup(state,origin) {
+  const {view:f,world}=state;
+  fields.forEach((field,i)=>mounted.push(gameAirfield(object,field,[runways.airports[i]],utm)));
+  const hits=mounted.map(({gate},i)=>{
+    const {grid}=packs[i];
+    const local=i ? groundField(to) : origin;
+    const hit=local.world.hitTest;
+    const position=p=>grid.position(utm.inv(p.x,-p.z));
+    gate.paved=p=>local.gate.paved(position(p));
+    gate.regionalPaint={...local.gate.regionalPaint,position};
+    const cab=local.gate.regionalCab;
+    if(cab){
+      const {lon,lat}=grid.point(cab.x,cab.z),[x,n]=utm.fwd(lon,lat);
+      gate.regionalCab={x,z:-n};
+    }
+    if(i)local.field.dispose();
+    return (x,y,z,r)=>{
+      const p=position({x,z});
+      return hit(p.x,y,p.z,r);
+    };
+  });
+  const near=p=>distance(p,mounted[0])<distance(p,mounted[1])?0:1;
+  Object.assign(world,{runways,region:data.region,terrain:{object,fields:mounted},
+    getObstacleHeight:()=>-Infinity,
+    getGroundHeight:(x,z)=>mounted[near({x,z})].elevation,
+    hitTest(x,y,z,r){
+      const i=near({x,z}),site=mounted[i];
+      return y-site.elevation>120 || distance({x,z},site)>6000 ? null : hits[i](x,y,z,r);
+    },
+    isOnRunway:(x,z)=>ends.some(r=>{
+      const s=(x-r.px)*r.dx+(z-r.pz)*r.dz;
+      return s>=0 && s<=r.length && Math.abs((x-r.px)*r.dz-(z-r.pz)*r.dx)<r.width/2;
+    }),
+  });
+  const spawn=state.spawn=spawns.find(s=>s.gate && s.airport===from);
+  const route=state.navRoute=createRoute();
+  f.setRoute(route);
+  const plan=()=>startWorldRoute(route,runways,spawn,to,spec.category,world,spec.id);
+  const selected=world.departureRunway=plannedDeparture(runways.airports[0],spec.id);
+  plan();
+  followDeparture(state,selected,plan);
+  const dispatch=state.dispatch=routeLoad(spec,runways,spawn);
+  const load=state.gateLoad=gateLoad(spec,dispatch,false);
+  f.reset(spawn,world,load.initial);
+  load.shutDownAtGate(f);
+  f.setAssist(true);
+}
+
+const g=groundGame(from,{configure:setup,make:models[Number(wasm)]});
+const {state,world,ops,press,step,permit,until,f,lever,document}=g;
+const {createLandingCard}=await import('../src/ui/landing.js');
+const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
+landing.attach(f,{spec,id:spec.id});
+const resets=f.resets;
+let touchdown,takeoffs=0;
+f.on('touchdown',e=>touchdown=e);
+f.on('takeoff',()=>takeoffs++);
+ops.beginGate();
+assert.equal(ops.active.stop.ref,mounted[0].gate.id);
+until('connect');
+press('next');until('empty');
+press('next');until('load');
+press('next');until('loaded');
+assert.ok(Math.abs(f.fuel-state.dispatch.fuel)<1 && Math.abs(f.mass-state.dispatch.mass)<1);
+press('next');permit('push','next');
+until('start');press('next');until('route');
+const runway=ops.active.departure.ident;
+assert.equal(world.departureRunway.ident,runway);
+permit('route','autoTaxi');permit('holdShort','lineUp');permit('ready','depart');
+assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
+const km=Math.round(state.navRoute.remaining()/1000);
+lever.throttle=1;
+let engaged=false,seconds=0;
+while(seconds<62000 && !landing.ending){
+  if(!engaged){
+    if(!f.onGround && f.agl>12)lever.pitch=0;
+    else if(f.ias>=f.vSpeeds.vr)lever.pitch=Math.min(1,lever.pitch+.06);
+    if(!f.onGround && f.agl>80){
+      if(f.gearHandleDown)f.command('gear');
+      f.command('autopilot');
+      engaged=true;
+    }
+  } else if(!f.onGround && f.agl>20)assert.ok(f.autopilot.on,'Autopilot disconnected');
+  if(touchdown){lever.throttle=0;lever.brake=.65;}
+  const dt=!engaged || f.agl<600 ? 1/30 : f.agl<3200 ? .08 : .18;
+  step(dt);
+  landing.update(dt,f);
+  seconds+=dt;
+}
+assert.ok(engaged && takeoffs===1 && touchdown?.onRunway && f.onGround && landing.ending);
+assert.ok(Math.abs(touchdown.verticalSpeed)<2 && f.fuel>0);
+const arrival=landing.last.runway;
+assert.ok(arrival.startsWith(to+' '));
+await Promise.resolve();
+const card=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Kapıya ilerle'));
+const before={...f.position};
+assert.ok(card?.textContent.includes(mounted[1].gate.id));
+card.click();lever.brake=0;
+assert.ok(distance(f.position,before)<.01 && !landing.ending);
+const t=ops.active;
+assert.equal(t.icao,to);
+assert.equal(t.stop.ref,mounted[1].gate.id);
+let result='manual taxi';
+if(to==='LTFJ'){
+  assert.ok(!g.button('planIn') && t.phase==='taxi');
+} else {
+  press('planIn');until('vacate');
+  for(const leg of t.lane.legs)permit(leg.phase,'autoIn');
+  until('parked');
+  assert.ok(t.guide.ready && f.parkingBrake && t.guide.distance<1.2);
+  result=t.guide.distance.toFixed(2)+' m';
+  press('next');until('connect');press('next');until('unload');
+  assert.ok(t.dock===1 && t.bags===state.gateLoad.count);
+}
+assert.equal(f.resets,resets);
+console.log('PASS',wasm?'WASM':'JS',from,mounted[0].gate.id,runway,'→',arrival,
+  t.stop.ref,km+' km',touchdown.verticalSpeed.toFixed(2)+' m/s',result,Math.round(f.fuel)+' kg');
+g.dispose();
+for(const site of mounted)site.dispose();
