@@ -60,6 +60,97 @@ function belfry(m,x,width) {
   }
 }
 
+// The small side oculi have one recessed ring. Reserve the nested tracery
+// and the twenty-four individual lights for the three large roses.
+function oculus(m,p,y,r,n) {
+  const pt=(i,f,d)=>p(r*f*Math.sin(i*tau/n),y+r*f*Math.cos(i*tau/n),d);
+  for(let i=0;i<n;i++) {
+    const pane=m.night?glow(i%2?0xc57648:0x748dbe):glass;
+    m.face(pane,p(0,y,.1),pt(i+1,1,.1),pt(i,1,.1));
+    m.face(weather,pt(i,1,.1),pt(i+1,1,.1),pt(i+1,1.14,.36),pt(i,1.14,.36));
+    m.face(trim,pt(i,.22,.18),pt(i+1,.22,.18),pt(i+1,.33,.26),pt(i,.33,.26));
+    m.face(stone,pt(i-.15,.3,.23),pt(i+.15,.3,.23),pt(i+.06,1,.21),pt(i-.06,1,.21));
+  }
+}
+
+function portal(m,x,w) {
+  const {detail,face}=m,p=wall(x,61.5);
+  const centre=x===0,n=centre?6:4,h=centre?13.1:x<0?11.7:11.3;
+  const radius=w/2,throat=w*(centre?.216:.247),spring=h-1.45*radius;
+  const bands=detail?n:2,steps=detail?5:3;
+  // Concentric pointed archivolts step out towards the square. The
+  // narrowest arc frames the tympanum and the two lintels below.
+  const depth=t=>.31+1.3*t;
+  const u=t=>throat+(radius-throat)*t;
+  lancet(m,p,0,0,w,h,shade,undefined,0,steps);
+  for(const s of sides) {
+    const pt=(i,j)=>{
+      const angle=i*Math.PI/(3*steps),t=j/bands;
+      const d=j>bands?.025:depth(t)+(j%2)*.115, r=j>bands?radius+.21:u(t);
+      return p(s*r*(2*Math.cos(angle)-1),spring+1.45*r*Math.sin(angle)/Math.sin(Math.PI/3),d);
+    };
+    for(let j=0;j<=bands;j++) {
+      const l=s===1?j:j+1,r=s===1?j+1:j;
+      for(let i=0;i<steps;i++) {
+        const paint=j===bands?stone:j%2?i%2?stone:trim:weather;
+        face(paint,pt(i,l),pt(i,r),pt(i+1,r),pt(i+1,l));
+      }
+    }
+    face(stone,p(s*radius,0,depth(1)),p(s*(radius+.21),0,.025),pt(0,bands+1),pt(0,bands));
+    if(x<0)m.beam(p(s*4.53,7.47,1.69),p(0,14.16,1.69),.18,trim);
+    const jamb=(t,y,d=0)=>p(s*u(t),y,depth(t)+d);
+    const l=s===1?0:1,r=1-l;
+    face(weather,jamb(l,0),jamb(r,0),jamb(r,spring),jamb(l,spring));
+    const leaf=throat-.27;
+    panel(m,p,s*(.26+leaf/2),0,leaf,spring-.06,.23,0x382d29);
+    if(!detail)continue;
+    for(const y of [.83,3.86])panel(m,p,s*(.26+leaf/2),y,leaf*.94,.12,.25,0x644c3a);
+    for(const y of [1.82,spring-.36])
+      face(stone,jamb(l,y,.066),jamb(r,y,.066),jamb(r,y+.24,.066),jamb(l,y+.24,.066));
+    // Six apostles on each side of the Last Judgement. The flanking
+    // portals have four figures on each splay, in addition to the trumeau.
+    for(let j=0;j<n;j++) {
+      const t=(j+.5)/n, v=(j%3)*.083;
+      const q=(side,y,d)=>jamb(t+s*side/n,y,d);
+      face(stone,q(-.39,2.06,.12),q(.39,2.06,.12),q(.33,4.21+v,.24),q(-.33,4.21+v,.24));
+      face(trim,q(-.216,4.2+v,.25),q(.216,4.2+v,.25),q(.167,4.7+v,.2),q(-.167,4.7+v,.2));
+      face(trim,q(-.47,spring-.33,.076),q(.47,spring-.33,.076),q(0,spring-.035,.14));
+    }
+  }
+  if(!detail) {
+    panel(m,p,0,0,.56,spring,.42,stone);
+    panel(m,p,0,spring,throat*2,.38,.44,trim);
+    return;
+  }
+  m.box(x,0,62.08,.52,spring,.52,stone);
+  panel(m,p,0,1.97,.37,2.68,.88,trim);
+  panel(m,p,0,4.65,.27,.49,.91,stone);
+  for(let j=0;j<2;j++) {
+    const y=spring+.04+j*.92,span=throat*(1.96-j*.3),count=j?7:9;
+    panel(m,p,0,y,span,.17,.36,trim);
+    for(let i=0;i<count;i++) {
+      const x=span*((i+.5)/count-.5),w=.34*span/count;
+      face(i%2?stone:weather,p(x-w,y+.18,.24),p(x+w,y+.18,.24),p(x+w*.63,y+.77,.28),p(x-w*.63,y+.77,.28));
+    }
+  }
+  for(let j=-1;j<=1;j++) {
+    const x=j*.64,y=spring+1.9,h=j===0?1.04:.67;
+    face(stone,p(x-.29,y,.24),p(x+.29,y,.24),p(x+.15,y+h,.39),p(x-.15,y+h,.39));
+    panel(m,p,x,y+h,.23,.24,.4,trim);
+  }
+}
+
+// Small angular silhouettes on the projecting terrace. The middle group
+// overlaps the bottom of the rose, with two freestanding figures at the sides.
+function galleryFigure(m,p,x,h,winged) {
+  const y=21.92,q=(u,v,d)=>p(x+u,y+v*h,d);
+  for(const s of sides) {
+    m.face(s>0?stone:weather,q(0,0,1.41),q(s*.46,0,.94),q(s*.34,.84,.87),q(0,.84,1.23));
+    if(winged)m.face(trim,q(s*.12,.33,1),q(s*.71,.94,.88),q(s*.23,.79,.88));
+  }
+  m.face(trim,q(-.21,.84,1.29),q(.21,.84,1.29),q(.17,1,1.16),q(-.17,1,1.16));
+}
+
 function west(m) {
   const {box,night,detail}=m, p=wall(0,61.5);
   const light=night?glow(0xe5ac68):glass;
@@ -77,31 +168,8 @@ function west(m) {
       for(const y of [13.9,20.5,29.5,35.5,43.3])box(x,y,61.2,2.33,.65,y<21?4.6:3.9,trim);
     }
   }
-  for(const [x,w] of [[-14,8.3],[0,10.7],[13.7,8.3]])m.footing(()=>{
-    const h=x===0?13.1:11.7;
-    lancet(m,p,x,0,w,h,shade,trim,.65,detail?4:1);
-    if(!detail) {
-      for(const s of sides)panel(m,p,x+s*w*.161,0,w*.29,5.7,.34,0x493a31);
-      return;
-    }
-    // Splayed portal with a carved tympanum, central trumeau and two doors.
-    const inner=wall(x,61.7);
-    lancet(m,inner,0,.1,w*.8,h-1.72,weather,stone,.44,3);
-    for(const s of sides) {
-      panel(m,inner,s*w*.161,0,w*.29,5.7,.15,0x493a31);
-      panel(m,inner,s*w*.161,4.3,w*.28,.28,.2,shade);
-      box(x+s*w*.41,0,62.07,.33,5.1,.68,trim);
-      // Recessed archivolt between the stepped stone reveals.
-      const arc=(i,r)=>{
-        const a=i*Math.PI/24;
-        return inner(s*w*r*(2*Math.cos(a)-1),h-.725*w+w*r*1.67*Math.sin(a),.283);
-      };
-      for(let i=0;i<8;i++)m.face(i%2?weather:stone,arc(i,.435),arc(i,.466),arc(i+1,.466),arc(i+1,.435));
-      panel(m,inner,s*w*.452,0,w*.033,h-.725*w,.283,stone);
-    }
-    box(x,0,62.04,.46,6.3,.72,stone);
-    for(let k=0;k<3;k++)panel(m,inner,0,6+k*.98,w*(.64-k*.12),.32,.26,trim);
-  },x,62,0,14.6);
+  for(const [x,w] of [[-14,8.3],[0,10.7],[13.7,8.3]])
+    m.footing(()=>portal(m,x,w),x,62,0,14.6);
   greatRose(m,p,27.64,4.85,12);
   if(!detail) {
     // Preserve the two dark galleries and the pointed pairs flanking the
@@ -136,10 +204,10 @@ function west(m) {
       lancet(m,side,u,3,2.16,10,shade,weather,.23);
       lancet(m,side,u,22,2.17,10.8,glass,trim,.26);
     }
-    for(let j=-2;j<=2;j++)lancet(m,side,j*1.94,35.6,1.49,7.8,shade,trim,.24);
+    for(let j=-2;j<=2;j++)lancet(m,side,j*1.94,35.6,1.49,7.8,shade,trim,.24,1);
     const rear=wall(s*13.9,48.5,0,-1);
     for(const u of [-4.3,0,4.3])lancet(m,rear,u,22.2,2.92,10,glass,trim,.33);
-    for(let j=-3;j<=3;j++)lancet(m,rear,j*1.79,35.6,1.32,7.7,shade,trim,.2);
+    for(let j=-3;j<=3;j++)lancet(m,rear,j*1.79,35.6,1.32,7.7,shade,trim,.2,1);
   }
   // Gallery of Kings. Twenty-eight distinct niches with shoulders and heads.
   panel(m,p,0,15.25,43.4,4.62,1.34,shade);
@@ -149,7 +217,13 @@ function west(m) {
     lancet(m,fig,0,15.28,1.26,4.35,0x635546,stone,.135,1);
     m.face(stone,fig(-.42,15.45,.22),fig(.42,15.45,.22),fig(.32,18,.32),fig(-.32,18,.32));
     panel(m,fig,0,18,.48,.61,.31,trim);
-    panel(m,fig,0,15.4,.16,2.36,.4,weather);
+    m.face(stone,fig(-.33,18.56,.37),fig(.33,18.56,.37),fig(0,18.93,.31));
+    panel(m,fig,(i%3-1)*.14,15.4,.16,2.36,.4,weather);
+  }
+  galleryFigure(m,p,0,3.52,false);
+  for(const s of sides) {
+    galleryFigure(m,p,1.58*s,2.84,true);
+    galleryFigure(m,p,13.86*s,2.68,false);
   }
   for(const x of [-14,13.7]) {
     // Relieving arch over each group of paired lancets and oculus.
@@ -158,7 +232,7 @@ function west(m) {
       m.face(trim,curve(j,5.56),curve(j,6.08),curve(j+1,6.08),curve(j+1,5.56));
     for(const t of sides)panel(m,p,x+t*5.82,22.3,.52,5.18,.23,trim);
     for(const s of sides)lancet(m,p,x+s*2.18,22.3,3.22,7.5,light,trim,.37,3);
-    rose(m,wall(x,61.5),31.28,1.55,weather,10);
+    oculus(m,wall(x,61.5),31.28,1.55,10);
   }
   // Openwork gallery between towers, with slim recessed columns in front
   // of the blind side bays. The central arcade has real air behind it.
@@ -300,7 +374,7 @@ function transept(m) {
       }
       continue;
     }
-    rose(m,p,37.38,2.36,stone,12);
+    oculus(m,p,37.38,2.36,12);
     for(let j=-5;j<=5;j++)lancet(m,p,j*1.13,12.45,.78,5.32,light,trim,.14,1);
     for(const y of [11.6,18,32.66])beam(p(-7.5,y,.15),p(7.5,y,.15),.25,trim);
     lancet(m,p,0,0,8.8,10.72,shade,trim,.43,3);

@@ -33,8 +33,23 @@ for(const detail of [false,true]) {
     assert.ok(nd.roof(s*17,23.37)>22,'stone flyer above aisle roof');
   }
   if(detail) {
+    for(const x of [-13.86,-1.58,0,1.58,13.86])
+      assert.ok(nd.hit([x,23.36,67],[0,0,-1]).z>62.58,'statue in front of the rose gallery');
     assert.ok(nd.count(p=>p.y>50&&p.y<63&&p.z>61.52)>90,'high recessed belfry openings');
     for(const x of [-14,0,13.7])assert.ok(nd.count(p=>Math.abs(p.x-x)<4 && p.z>61.6 && p.y>5 && p.y<14)>28,'carved portal');
+    for(const [x,w,n] of [[-14,8.3,4],[0,10.7,6],[13.7,8.3,4]]) {
+      const throat=w*(x===0?.216:.247);
+      for(const s of [-1,1]) {
+        let prev=61.5;
+        for(let i=0;i<n;i++) {
+          const u=x+s*(throat+(w/2-throat)*(i+.5)/n);
+          const front=y=>nd.hit([u,y,66],[0,0,-1]).z;
+          assert.ok(front(3.3)>front(1.48)+.07,'projecting jamb figure');
+          assert.ok(front(3.3)>prev+.08,'splayed row of statues');
+          prev=front(3.3);
+        }
+      }
+    }
   }
   nd.dispose();
   checkFacade('notre-dame',detail,60);
