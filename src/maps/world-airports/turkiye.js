@@ -1,8 +1,9 @@
 // Loaded on demand for tiles shared with Türkiye. Never claim an airport
 // on the strength of a matching ICAO or a nearby position alone.
-import { airfields, revision } from '../../../data/world/airfield-aip.js';
+import aip from '../../../data/world/airfield-aip.json' with { type: 'json' };
 import { distanceM } from './geo.js';
 
+const { airfields, revision } = aip;
 const land = new Set(['small_airport', 'medium_airport', 'large_airport']);
 
 export function localAirport(id, version) {
