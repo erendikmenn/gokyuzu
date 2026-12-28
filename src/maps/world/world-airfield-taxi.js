@@ -104,7 +104,7 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
 // One narrow, opaque paint pass for the entire survey. Paving and ink use
 // identical mitres, but the two intersecting strips cannot erase each
 // other's centre line. Runways and stop bars win the final depth test.
-export function taxiMarkings(lanes,space,night,stock=false) {
+export function taxiMarkings(lanes,space,night,{stock,grain}={}) {
   // Most surveyed legs contribute a centre plus one or two exposed edges.
   // Write directly to upload buffers. A long line cut by many branches can
   // still grow, without a second full copy for each attribute on every hub.
@@ -178,21 +178,22 @@ export function taxiMarkings(lanes,space,night,stock=false) {
   g.setAttribute('stripe',new THREE.BufferAttribute(kind,2));
   g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
   g.setIndex(new THREE.BufferAttribute(indices,1));
-  const mesh=new THREE.Mesh(g,stock ? stockPaving(g,night) : paintMaterial(night));
+  const mesh=new THREE.Mesh(g,stock ? stockPaving(g,night) : paintMaterial(night,grain));
   mesh.name='taxi-markings';
   mesh.receiveShadow=true;
   mesh.renderOrder=4.5;
   return mesh;
 }
 
-function paintMaterial(night) {
+function paintMaterial(night,grain) {
   const m=new THREE.MeshStandardMaterial({roughness:.74});
-  m.customProgramCacheKey=()=>'world-taxi-paint';
+  m.customProgramCacheKey=()=>'world-taxi-paint-v2';
   m.onBeforeCompile=shader=>{
     shader.uniforms.taxiNight={value:night};
-    shader.vertexShader='attribute vec2 stripe; varying vec2 vStripe;\n'+
-      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStripe = stripe;');
-    shader.fragmentShader='varying vec2 vStripe; uniform float taxiNight;\n'+
+    shader.uniforms.pavingGrain={value:grain};
+    shader.vertexShader='attribute vec2 stripe; varying vec2 vStripe; varying vec2 vPaving;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStripe = stripe; vPaving = position.xz;');
+    shader.fragmentShader='varying vec2 vStripe; varying vec2 vPaving; uniform sampler2D pavingGrain; uniform float taxiNight;\n'+
       shader.fragmentShader.replace('#include <color_fragment>',`
         float radius = abs(vStripe.x);
         float blur = clamp(fwidth(vStripe.x)*.55,.04,.47);
@@ -200,7 +201,8 @@ function paintMaterial(night) {
         float width = mix(.55,.24,vStripe.y);
         float line = 1. - smoothstep(width-blur,width+blur,dist);
         line = mix(line,.52,smoothstep(.25,.47,blur));
-        vec3 yellow = vec3(.95,.60,.052);
+        vec2 wear = texture2D(pavingGrain,vPaving/4.).rg-.5;
+        vec3 yellow = vec3(.95,.60,.052)*clamp(.94+.28*wear.r+.21*wear.g,.7,1.);
         diffuseColor.rgb = mix(vec3(.044,.046,.043),yellow,line);
         totalEmissiveRadiance += yellow * (taxiNight * .085 * line);
       `);

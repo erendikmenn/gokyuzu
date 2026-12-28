@@ -1,7 +1,7 @@
 // A perpendicular junction, a runway crossing, a bend and a line through
 // an apron, using the same local coordinates delivered by the cover worker.
 import assert from 'node:assert/strict';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Group, Raycaster, ShaderLib, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import './world-airfield-fixtures.mjs';
@@ -48,6 +48,16 @@ assert.equal(ink(66,0),1,'one visual centre line for the coincident reversed pat
 ray.ray.origin.set(-590,300,246);
 const course=group.children[0].children[1];
 assert.equal(ray.intersectObjects([course,paint,taxi],false)[0].object,course,'the runway covers taxi paint');
+const grain=course.material.roughnessMap;
+let disposedGrain=0;
+grain.addEventListener('dispose',()=>disposedGrain++);
+for (const mesh of [group.getObjectByName('aprons'),taxi,paint]) {
+  const shader={...ShaderLib.standard,uniforms:{}};
+  mesh.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.pavingGrain?.value===grain,true,mesh.name+' uses this field’s runway aggregate');
+  assert.match(shader.vertexShader,/vPaving\s*=\s*position\.xz/);
+  assert.match(shader.fragmentShader,/texture2D\(pavingGrain,\s*vPaving/);
+}
 const ref=field.taxiPaths();
 const signs=group.getObjectByName('apt-signs-JUNCTION');
 assert.ok(signs?.material.map,'one atlas in the tile containing the assigned stand');
@@ -62,5 +72,6 @@ for (const r of [paint.material,paint.geometry,signs.material.map,signs.material
 }
 field.install(tile,null);
 assert.equal(released,5,'shared map and emissiveMap are released exactly once');
+assert.equal(disposedGrain,0,'the runway still owns the texture after tile eviction');
 field.dispose();
 console.log('PASS taxi centre and edge strokes at junctions, runway priority, bend continuity and slot disposal');

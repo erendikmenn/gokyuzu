@@ -248,7 +248,7 @@ function batch(capacity=0) {
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
     const material = name==='terminals' ? field.facade ??= terminalMaterial(night,field.stock) :
-      field.stock ? stockPaving(geometry,night) : pavementMaterial(night);
+      field.stock ? stockPaving(geometry,night) : pavementMaterial(night,field.grain,field.compact);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
     m.name = name;
@@ -269,7 +269,7 @@ export function airfieldPrograms() {
   geometry.setAttribute('detail',geometry.getAttribute('position'));
   const map=new THREE.Texture();
   map.colorSpace=THREE.SRGBColorSpace;
-  for (const material of [pavementMaterial(0),terminalMaterial(0,false,map)]) {
+  for (const material of [pavementMaterial(0,map,false),terminalMaterial(0,false,map)]) {
     const mesh=new THREE.Mesh(geometry,material);
     mesh.receiveShadow=true;
     mesh.castShadow=material.map===map;
@@ -278,36 +278,50 @@ export function airfieldPrograms() {
   return root;
 }
 
-function pavementMaterial(night) {
+function pavementMaterial(night,grain,compact) {
   const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
-  material.customProgramCacheKey = () => 'world-airport-v3';
+  material.customProgramCacheKey = () => 'world-airport-v4';
+  if (compact) material.defines.WORLD_COMPACT=1;
   material.onBeforeCompile = shader => {
     shader.uniforms.airportNight = { value: night };
-    shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail;');
-    shader.fragmentShader = 'varying vec3 vDetail; uniform float airportNight;\n' +
-      shader.fragmentShader.replace('#include <color_fragment>', surfaceShader);
+    shader.uniforms.pavingGrain = { value: grain };
+    shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail; varying vec2 vPaving;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail; vPaving = position.xz;');
+    shader.fragmentShader = 'varying vec3 vDetail; varying vec2 vPaving; uniform sampler2D pavingGrain; uniform float airportNight;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', surfaceShader)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + .15*(stone.r+stone.g),.62,.98);');
   };
   return material;
 }
 
+// SF's 512 m colour variation, 20 ft slabs and fine aggregate, sampled
+// in metres across the whole field so the grid survives slot changes.
 const surfaceShader = `
   vec2 metres = vDetail.xy;
   vec2 sizeM = max(fwidth(metres), vec2(.001));
+  vec2 stone = texture2D(pavingGrain,vPaving/8.2).rg-.5;
+  float tone = 1.+.19*stone.r+.11*stone.g;
+  #ifndef WORLD_COMPACT
+    float broad = texture2D(pavingGrain,vPaving/512.).g-.5;
+    float fine = texture2D(pavingGrain,vPaving/70.+.37).g-.5;
+    tone += .60*broad+.24*fine;
+  #endif
   float kind = vDetail.z;
   if (kind < .5) {
-    vec2 grid = metres / 6.;
-    vec2 edge = abs(fract(grid + .5) - .5) * 6.;
+    vec2 grid = metres / 6.096;
+    vec2 edge = abs(fract(grid + .5) - .5) * 6.096;
     float seam = 1. - smoothstep(.01,.13,min(edge.x,edge.y));
-    float slab = fract(dot(floor(grid),vec2(.367,.783)));
-    diffuseColor.rgb = vec3(.318,.308,.284) * (1. + (.2*slab-.1-.35*seam)
+    vec2 cell = fract(floor(grid)*vec2(.367,.783));
+    cell += dot(cell,cell.yx+13.7);
+    float slab = fract(cell.x*cell.y);
+    diffuseColor.rgb = vec3(.318,.308,.284) * tone * (1. + (.2*slab-.1-.35*seam)
                        * (1.-smoothstep(.4,5.,max(sizeM.x,sizeM.y))));
   } else if (kind < 1.5) {
     float lateral = abs(metres.x);
     float line = min(lateral, abs(lateral-11.5));
     float stripe = 1.-smoothstep(.12,.26+sizeM.x*.38,line);
     float tire = 1.-smoothstep(1.,4.,abs(lateral-3.8));
-    vec3 tar = vec3(.144,.149,.15)*(1.-.19*tire-.32*smoothstep(11.6,12.,lateral));
+    vec3 tar = vec3(.144,.149,.15)*tone*(1.-(.19+.1*stone.g)*tire-.32*smoothstep(11.6,12.,lateral));
     diffuseColor.rgb = kind>1.25 ? tar : mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
   } else {
     diffuseColor.rgb = kind < 4.5 ? vec3(.91,.58,.05) : vec3(.62,.065,.045);
@@ -513,7 +527,7 @@ function mappedSurfaces(plan, utm, field, night) {
     if (lanes.length) {
       const space = taxiSpace(lanes,pads,field,walls);
       if (resident) offLane=space.offLane;
-      ink=taxiMarkings(lanes,space,night,field.stock);
+      ink=taxiMarkings(lanes,space,night,field);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
       if (ramp && pads.length) {
@@ -865,7 +879,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock };
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock, grain };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);
