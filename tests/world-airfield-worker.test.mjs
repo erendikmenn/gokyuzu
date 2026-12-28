@@ -1,7 +1,8 @@
 // Run the real cover worker (gzip, parsing and postMessage transfer). The
 // raster API is a CPU stub; this exercises vector delivery, not pixel output.
 import assert from 'node:assert/strict';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { isDeepStrictEqual } from 'node:util';
 import { once } from 'node:events';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { PbfWriter } from 'pbf';
@@ -72,12 +73,14 @@ function vectorTile(envelope=false) {
 }
 
 if (!isMainThread) {
-  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
+  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} addPath() {} };
+  globalThis.DOMMatrix = class { translate() { return this; } rotate() { return this; } };
   globalThis.OffscreenCanvas = class {
     constructor(width,height) { Object.assign(this,{width,height}); }
     getContext() {
       const pixels = (w,h) => ({data:new Uint8ClampedArray(w*h*4)});
-      const c = {createImageData:pixels, getImageData:()=>pixels(this.width,this.height)};
+      const c = {createImageData:pixels, getImageData:()=>pixels(this.width,this.height),
+        createPattern:()=>({setTransform(){}}), createLinearGradient:()=>({addColorStop(){}})};
       return new Proxy(c,{get:(target,key)=>target[key] ?? (()=>{})});
     }
   };
@@ -112,6 +115,33 @@ if (!isMainThread) {
       assert.equal(Math.max(...buildings[0][1]),1510);
     }
     console.log('PASS compact and full cover worker, airport-only footprints, verified refs and clone safety');
+    const {available,directory,tiles}=await import('./world-airfield-archive.mjs');
+    if (available) for (const icao of ['SBGR','KJFK','EGLL','LFPG','KORD']) {
+      const source=[...tiles(await directory.get(icao))];
+      let completed=0, buildings=0, lines=0;
+      for (const size of [768,512]) for (const t of source) {
+        const job={...t,size,id:size+'-'+t.key,airport:true,city:true,night:size===512};
+        const direct=airportGeometry(gunzipSync(t.bytes),job);
+        if (!direct) continue;
+        const bytes=Uint8Array.from(t.bytes).buffer;
+        worker.postMessage({...job,bytes},[bytes]);
+        const [reply]=await once(worker,'message');
+        const stamp=icao+' '+job.id;
+        assert.equal(reply.id,job.id);
+        assert.equal(reply.rgba?.byteLength,4*size*size,stamp+' raster failed');
+        assert.ok(!reply.counts.airportFailed && !reply.counts.cityFailed,stamp+' worker decode');
+        assert.ok(isDeepStrictEqual(reply.airport,direct),stamp+' worker lost survey data');
+        assert.equal(direct.taxi.length,direct.taxiRefs.length);
+        if (direct.buildings) {
+          assert.equal(direct.anchors.length,2*direct.buildings.length);
+          buildings+=direct.buildings.length;
+        }
+        lines+=direct.taxi.length;
+        completed++;
+      }
+      assert.ok(buildings>0 && lines>100 && completed>=4,icao+' archiving coverage');
+      console.log('PASS',icao,completed,'z14 jobs,',buildings,'footprints,',lines,'polylines');
+    }
   } finally {
     await worker.terminate();
   }
