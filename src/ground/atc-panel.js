@@ -17,8 +17,33 @@ const CSS=`
 .gk-apron .gk-flight-atc { position:static; transform:none; width:100%; margin-top:6px; padding:6px;
   font-size:11px; line-height:1.3; text-align:left; }
 .gk-apron .gk-flight-atc small { font:600 11px/1.3 var(--gk-sans); }
-.gk-flight-atc[hidden],body:has(.gkn.open) .gk-flight-atc { display:none!important; }
+.gk-flight-atc[hidden],html.gk-result-open .gk-flight-atc,body:has(.gkn.open) .gk-flight-atc { display:none!important; }
 @media(max-height:520px) { .gk-flight-atc { top:54px; font-size:11px; padding:5px 8px; } }
+/* Stack the call with the gear cue. Leave the touch controls and the full HUD's horizon clear. */
+.gka-col .gk-flight-atc { position:static; transform:none; max-width:100%; flex-shrink:0; }
+.gka-col:has(> .gk-flight-atc.on) { width:max-content; }
+.gkh:has(.gk-flight-atc.on) .gkh-chip { bottom:max(6px,var(--gk-bottom,0px) + 4px,var(--gkx-mid-b,0px)); }
+.gkh:has(.gkh-chip.show) .gka-col:has(> .gk-flight-atc.on) { margin-bottom:calc(42px * var(--ps)); }
+html:not(.gk-touch) .gka-col .gk-flight-atc { order:-1; }
+html:not(.gk-touch) .gka-col:has(> .gk-flight-atc.on) { top:max(105px,124px * var(--ps),var(--fma-top,0px) + 42px * var(--s)); }
+.gkh:not(.gkh-top,.gkh-touch) .gka-col:has(> .gk-flight-atc.on) {
+  top:auto; bottom:max(12px * var(--ps),var(--gk-bottom,0px) + 8px); max-width:min(100vw - 670px * var(--ps),550px * var(--s)); }
+@media(max-width:760px) {
+  html:not(.gk-touch) .gka-col:has(> .gk-flight-atc.on) { top:112px; max-width:min(100vw - 164px,420px); }
+  .gk-flight-atc { font-size:11px; padding:4px 7px; line-height:1.25; }
+  .gk-flight-atc small { font-size:11px; }
+}
+@media(max-width:530px) {
+  .gkh:not(.gkh-top,.gkh-touch) .gka-col:has(> .gk-flight-atc.on) { bottom:184px; max-width:min(240px,100% - 90px); }
+}
+@media(min-width:531px) and (max-width:760px),(min-width:531px) and (max-height:490px) {
+  .gkh:not(.gkh-touch):has(> .gkh-layer:not(.gkh-off) .gkh-map) .gka-col:has(> .gk-flight-atc.on) {
+    top:auto; bottom:8px; left:calc(50% - 36px); max-width:min(100% - 366px,280px); }
+}
+@media(min-width:531px) and (max-width:760px) {
+  .gkh:not(.gkh-touch):has(.gk-flight-atc.on) .gkh-sys { scale:.75; transform-origin:bottom right; }
+  .gkh:not(.gkh-touch):has(.gk-flight-atc.on) .gkh-map { scale:.75; transform-origin:bottom left; }
+}
 `;
 const write=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
 
@@ -32,6 +57,7 @@ export function flightCaption() {
   hint.lang='tr';
   function show(row){
     box.hidden=!row;
+    box.classList.toggle('on',!!row);
     if(!row)return;
     write(role,row.role.toUpperCase());
     write(line,row.line);

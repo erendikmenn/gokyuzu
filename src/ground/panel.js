@@ -289,7 +289,11 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   const {box,show}=flightCaption();
   function placeCaption(){
     if(!root.hidden && !card.hidden)card.insertBefore(box,canvas);
-    else if(!box.parentNode || box.parentNode===card)hud.mountLayer(box);
+    else if(!box.parentNode || box.parentNode===card){
+      const column=hud.element?.querySelector('.gka-col');
+      if(column)column.appendChild(box);
+      else hud.mountLayer(box);
+    }
   }
   const title = el('strong', '', card), data = el('small', 'gk-ground-data', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);

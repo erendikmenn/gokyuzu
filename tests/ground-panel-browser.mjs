@@ -46,7 +46,7 @@ try {
     const {regionalGrid}=await import('/src/maps/world/region-grid.js');
     const {default:spec}=await import('/src/aircraft/a350/spec.js');
     const hud=createHUD(document.querySelector('main')),scene=new Scene();
-    createOnboarding(document.querySelector('main'),{hud});
+    const onboarding=createOnboarding(document.querySelector('main'),{hud});
     const grid=regionalGrid(region),utm={fwd(lon,lat){const p=grid.position({lon,lat});return [p.x,-p.z];}};
     const field=gameAirfield(scene,{id:'KSFO',regional:'sf'},runways.airports,utm);
     const r=runwayEnds(runways).find(e=>e.airport==='KSFO' && e.ident==='28R');
@@ -61,7 +61,7 @@ try {
     const lever={throttle:0,brake:0,yaw:0,pitch:0,roll:0};
     const ops=createGroundOps({state,scene,hud,input:{setThrottle:v=>lever.throttle=v},
       loader:{loadGLTF:async()=>({scene:new Scene()})},useControls:owner=>state.owner=owner});
-    window.groundPanel={hud,ops,view,world,state,advance(n){
+    window.groundPanel={hud,ops,view,world,state,onboarding,advance(n){
       for(let i=0;i<n;i++){
         const input=state.owner?.control(lever,.1)||lever;
         host.step(.1,input);
@@ -222,6 +222,46 @@ try {
         if(!bar.textContent.includes('süzülüşü bekliyor') || overlap || r.left<0 || r.top<0 ||
           r.right>innerWidth || r.bottom>innerHeight || bar.scrollWidth>bar.clientWidth+1)
           bad.push({width:innerWidth,height:innerHeight,mode,camera,overlap});
+      }
+      return bad;
+    }));
+  }
+  // A takeoff call, the departure leg and the gear cue are all live at 50 ft.
+  await page.evaluate(async()=>{
+    const {view,hud,state,onboarding}=window.groundPanel;
+    const box=document.querySelector('.gka-col > .gk-flight-atc');
+    const f=window.groundPanel.climb={...view,spec:view.spec,engines:view.engines,fuel:30000,
+      onGround:false,agl:16,altitude:16,ias:85,verticalSpeed:5,
+      nav:{valid:true,index:0,count:7,dist:12964,brg:359,kind:'dep',name:'TIRMAN',legSpeed:108},
+      assist:{on:false},on(){},setAssist(){}};
+    onboarding.assist.attach(f,state.def);
+    Object.assign(f.assist,{on:true,cue:'gearUp',climbout:true});
+    box.querySelector('b').textContent='PILOT';
+    box.querySelector('span').textContent='Istanbul Tower, Turkish 350 Heavy, airborne, runway 36.';
+    box.querySelector('small').textContent='Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
+    box.classList.add('on');
+    box.hidden=false;
+  });
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    problems.push(...await page.evaluate(()=>{
+      const {climb:f,hud,world,onboarding}=window.groundPanel;
+      const bad=[];
+      for(const mode of ['full','compact'])for(const view of ['exterior','cockpit']){
+        hud.setMode(mode);
+        f.gearHandleDown=true; hud.update(f,{world,view});
+        f.gearHandleDown=false; hud.update(f,{world,view});
+        onboarding.assist.update(.1,f,{view});
+        const caption=document.querySelector('.gk-flight-atc:not([hidden])');
+        const r=caption.getBoundingClientRect();
+        const collision=[...document.querySelectorAll('.gka-cue,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{
+          if(el.closest('.gkh-off,.gkc-off'))return false;
+          const b=el.getBoundingClientRect();
+          return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
+        });
+        if(collision || r.left<0 || r.top<0 || r.right>innerWidth || r.bottom>innerHeight || !r.width ||
+          getComputedStyle(caption).visibility!=='visible' || onboarding.assist.debug().button || !document.querySelector('.gka-cue.on'))
+          bad.push({width:innerWidth,height:innerHeight,mode,view,caption:collision?.className});
       }
       return bad;
     }));
