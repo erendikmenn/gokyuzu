@@ -72,7 +72,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
   let dock = 0, carts = 0, tanker = 0, tug = 0, coupled, occupied = false;
-  let useStairs = false, stairTravel = 0;
+  let useStairs = false, stairTravel = 0, startFuel;
 
   // A terminal may stream in after the rest of the field. Do not swap a
   // connected staircase out from underneath the passenger door.
@@ -100,6 +100,12 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const taxi = t?.phase === 'taxi';
     stripes?.taxi(taxi);
     if (!fleet) return;
+    // The truck's delivery register follows actual fuel, even on a
+    // stationary frame. A paused or interrupted transfer cannot advance it.
+    if(t?.phase!=='refuel')startFuel=undefined;
+    else if(startFuel===undefined && Number.isFinite(f?.fuel))startFuel=f.fuel;
+    fleet.tanker?.delivered(t?.fuelTarget>startFuel && Number.isFinite(f?.fuel)
+      ? (f.fuel-startFuel)/(t.fuelTarget-startFuel) : 0);
     const signal = taxi ? (t.guide.ready || t.guide.left < .4 ? 'stop' : 'forward') : 'rest';
     // Avoid rebuilding all service equipment while waiting for pilot input,
     // including during a stationary refuel. The live tow and bags always tick.

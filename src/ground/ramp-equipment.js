@@ -537,7 +537,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(steel, local(p, -.62+trim/2, .44 * s, 2.96), .045, .06, 5.4-trim, p.h);
     }
     for (const d of [-2.4+trim, -.62+trim/2, 1.1]) box(steel, local(p, d, 0, 2.99), .69, .09, .69, p.h);
-    if(k>.02)lamps.add(local(p,-4.622+trim,.806,1.915),p.h,1.998,.565);
+    if(k>.02)lamps.add(local(p,-4.622+trim,.806,1.963),p.h,1.998,.565);
     hose.draw(p,nose,fuel,k,aircraft==='a350',parts,tubes,shadow);
   }
 

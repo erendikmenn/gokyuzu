@@ -38,6 +38,49 @@ function hoseLift(root) {
 // pays out. Transport a radial vector along the bend to avoid twisting the
 // weave (or flipping the last ring when the tangent becomes vertical).
 const steps=48, sides=12, radius=.067;
+
+// Tangent of the underside at each refuel panel (rise per metre right
+// and aft). The A350 socket already projects below its wing skin.
+const socketPlanes={
+  a350:[.104,.042,.073],
+  a320neo:[.096,.013,.006],
+  b737:[.079,.05,.006],
+};
+
+// The fixed adapter has a real opening. A solid disc would cover the
+// aircraft's socket and bury the top of the moving pressure coupling.
+function socket(parts,port,h,aircraft,open){
+  const [sx,sz,offset]=socketPlanes[aircraft]||socketPlanes.a320neo;
+  const rim=(i,r=.318,down=.041)=>{
+    const a=i*Math.PI/6, x=r*Math.cos(a), z=r*Math.sin(a);
+    const p=station({...port,h},-z,x);
+    const camber=aircraft==='a350'?0:.052*z*z;
+    return new T.Vector3(p.x,port.y+offset+sx*x+sz*z+camber-down+.125*(1-open),p.z);
+  };
+  for(let i=0;i<12;i++){
+    parts.beam(i%3===0?0x8f9eaa:0x33404a,rim(i),rim(i+1),.062,.088);
+    if(i%3===0){
+      parts.beam(0xffbd32,rim(i,.318,.092),rim(i+1,.318,.092),.066,.017);
+      parts.box(0x24313c,rim(i+.5,.308,.107),.034,.025,.034,h);
+    }
+  }
+}
+
+// Sample the projected tangent, not a single line between truck and
+// wing. A suspended span has a wider, much fainter penumbra than rubber
+// resting on the slab. Adjacent footprints overlap at the Bezier join.
+function hoseContact(path,floor,shadow){
+  for(let i=6;i<=42;i+=2){
+    const p=path[i],gap=Math.max(0,p.y-floor-radius);
+    if(gap>=.85)continue;
+    const a=path[i-1],b=path[i+1],dx=b.x-a.x,dz=b.z-a.z;
+    const width=.127+gap*.42, length=Math.hypot(dx,dz);
+    const density=.55*ease((.85-gap)/.55)/(1+5.2*gap);
+    shadow({x:p.x,y:floor,z:p.z},Math.atan2(dx,-dz)/rad,
+      width,length*1.38+width*.59,density*Math.min(1,length/.14));
+  }
+}
+
 export function fuelLine(root,aircraft,lamps) {
   const trim=tankerTrim(aircraft);
   const cart=hoseLift(root);
@@ -70,7 +113,11 @@ export function fuelLine(root,aircraft,lamps) {
   const first=new T.CubicBezierCurve3(), last=new T.CubicBezierCurve3();
   const mix=(a,b,t)=>a.clone().lerp(b,t);
   function draw(p,nose,fuel,k,wide,parts,tubes,shadow) {
-    const reach=Math.max(0,(k-.76)/.24), extend=ease(reach/.82), lift=ease((reach-.42)/.58);
+    const reach=Math.max(0,(k-.76)/.24), extend=ease(reach/.82);
+    // Finish rolling, seat the head, then throw the lock. Reverse that
+    // order on departure so the latch never moves sideways in the socket.
+    const brace=ease((reach-.82)/.12);
+    const lift=ease((reach-.42+.06*brace)/.58), lock=ease((reach-.94)/.06);
     const point=(o,d,x,y)=>{
       const q=station(o,d,x);
       return new T.Vector3(q.x,o.y+y,q.z);
@@ -89,7 +136,9 @@ export function fuelLine(root,aircraft,lamps) {
     cart.visible=true;
     cart.position.copy(at(-.725,0,0)).setY(p.y);
     cart.rotation.y=-heading*rad;
-    shadow(cart.position,heading,.58,.667);
+    shadow(cart.position,heading,.584,.675,.48);
+    for(const s of [-1,1])for(const d of [-.303,.303])
+      shadow(point({...cart.position,h:heading},d,s*.301,0),heading,.154,.204,.83);
     const steel=0xb8c7cc, brass=0xf6b430, black=0x212833, red=0xee3822;
     const band=(c,lo,hi,d)=>tubes.beam(c,at(0,0,lo),at(0,0,hi),d,d);
     function handles(){
@@ -100,8 +149,12 @@ export function fuelLine(root,aircraft,lamps) {
         parts.beam(steel,at(d,0,.347),at(.113*s,0,.347),.049,.062);
         (reach?tubes:parts).beam(black,at(d,0,.146),at(d,0,.292),.078,.078);
       }
-      parts.beam(red,at(-.07,.106,.282),at(.137,.188,.185),.048,.056);
+      const angle=-.86+lock*1.03;
+      const arm=u=>at(-.07+.193*u*Math.cos(angle),.139+.031*u,.269+.193*u*Math.sin(angle));
+      parts.beam(red,arm(0),arm(1),.056,.059);
+      parts.beam(black,arm(.72),arm(1.06),.071,.071);
     }
+    if(k>.70)socket(parts,port,nose.h,aircraft,ease((k-.70)/.06));
     if(!reach){
       // A folding A-frame keeps the trolley captive during transit. The
       // capped head stays in its saddle, connected to the short pump tail.
@@ -133,6 +186,17 @@ export function fuelLine(root,aircraft,lamps) {
     parts.box(0x424f5b,at(-.234,0,.111),.141,.103,.118,heading);
     parts.box(0x333e45,at(-.584,.086,.125),.099,.116,.18,heading);
     lamps.add(at(-.584,.145,.129),heading+90,1.42,.131);
+    // Extend the two drop legs only when the caster base is under the
+    // socket. Pad tops follow the piston, soles stop exactly on the slab.
+    if(brace>0)for(const s of [-1,1]){
+      const side=(.285+.247*brace)*s,bottom=.23*(1-brace);
+      const foot=y=>at(-.725,side,0).setY(p.y+y);
+      parts.beam(brass,at(-.725,.24*s,0).setY(p.y+.33),foot(.33),.109,.097);
+      tubes.beam(steel,foot(.047+bottom),foot(.42),.082,.082);
+      tubes.beam(black,foot(.006+bottom),foot(.045+bottom),.193,.193);
+      parts.box(red,foot(.368),.121,.087,.125,heading);
+      shadow(foot(0),heading,.214,.214,.82*brace);
+    }
     const span=Math.hypot(neck.x-outlet.x,neck.z-outlet.z);
     const low=mix(outlet,neck,.46);
     const aft=new T.Vector3(-Math.sin(p.h*rad),0,Math.cos(p.h*rad));
@@ -189,22 +253,26 @@ export function fuelLine(root,aircraft,lamps) {
         const a=path[i], b=path[i+1];
         tubes.beam(i===2||i===45?steel:0xf4ad1c,a,mix(a,b,.65),.148,.148);
       }
-      const line=Math.atan2(horizontal.x,-horizontal.z)/rad;
-      for(let i=15;i<34;i+=3){
-        const q=path[i];
-        if(q.y-p.y<.32)shadow({x:q.x,y:p.y,z:q.z},line,.125,.105*span);
-      }
+      hoseContact(path,p.y,shadow);
     }
     band(black,-.04,.122,.174);
     band(steel,.042,.086,.196);
     band(0x627887,.11,.32,.223);
-    band(steel,.154,.201,.25);
     band(red,.218,.258,.236);
-    band(brass,wide?.413:.354,.301,.308);
-    if(!wide)band(0x303641,.354,.414,.331);
+    band(brass,wide?.414:.354,.301,.308);
+    if(!wide){
+      // Tilt the compressible face, not the entire hose or mast.
+      const [sx,sz]=socketPlanes[aircraft]||socketPlanes.a320neo;
+      const bottom=point({...neck,h:nose.h},-.066*sz*lift,.066*sx*lift,.354);
+      tubes.beam(0x303641,bottom,at(0,0,.42),.331,.331);
+    }
     // Twin guarded handles, locking lever and a captive swivel.
     handles();
-    tubes.beam(steel,at(-.07,.094,.282),at(-.07,.15,.282),.077,.077);
+    tubes.beam(steel,at(-.07,.083,.269),at(-.07,.167,.269),.081,.081);
+    // The green band is exposed by the sliding interlock sleeve only
+    // once the hose is seated and the handle has moved across the detent.
+    band(0x48df97,.148,.204,.253);
+    band(steel,.143-.068*lock,.21-.068*lock,.263);
   }
   return {
     begin(){mesh.visible=cart.visible=false;},draw,

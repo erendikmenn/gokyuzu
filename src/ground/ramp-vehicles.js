@@ -100,5 +100,5 @@ export function vehicle(library, root, name, height, lamps, aircraft) {
     o.rotation.y = -h;
     last = p;
   }
-  return { move, dispose() { o.removeFromParent(); near.dispose(); wheels?.dispose(); } };
+  return { move, delivered:near.delivered, dispose() { o.removeFromParent(); near.dispose(); wheels?.dispose(); } };
 }

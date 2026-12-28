@@ -31,6 +31,7 @@ export function rampGeometry(){
     }
     if(g.index)for(const i of g.index.array)indices.push(offset+i);
     else for(let i=0;i<p.count;i++)indices.push(offset+i);
+    return offset;
   }
   function rounded(c,x,y,z,w,h,d,r){
     // Keep the 4 × 4 grid per face indexed. The two middle stations mark
@@ -171,7 +172,7 @@ function clevis({shape,box}){
   box(steel,0,.6,-towPin-.122,.142,.108,.104);
 }
 
-function model(name,[width,r,w,stations],panes,trim){
+function model(name,[width,r,w,stations],panes,trim,meter){
   const tools=rampGeometry();
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
@@ -395,8 +396,13 @@ function model(name,[width,r,w,stations],panes,trim){
     for(const [color,z,d,l] of [[bright,4.604,.363,.07],[rubber,4.659,.261,.06],
         [gold,4.692,.267,.042],[steel,4.723,.195,.052]])
       tube(color,.806,1.38,z,d,l,d,half);
-    box(stripe,.806,1.87,4.562,.758,.057,.074);
-    box(body,.806,1.923,4.539,.873,.055,.143);
+    // Mechanical gauges below, delivered quantity across the top. Bake
+    // the display into the cabinet so it needs no separate glass pass.
+    box(0x182630,.806,1.88,4.562,.758,.114,.074);
+    const cell=new T.PlaneGeometry(.046,.054);
+    for(let i=0;i<12;i++)meter.push(shape(cell,0x37434a,.806+(i-5.5)*.059,1.868,4.602,1,1,1));
+    cell.dispose();
+    box(body,.806,1.963,4.539,.873,.055,.143);
   }else if(cart){
     // The inboard half is a roller lane. Half-width end gates retain the
     // stacked cases while leaving a straight run through both dollies.
@@ -594,8 +600,8 @@ export function nearFleet(name,axles,trim=0){
   const group=new T.Group(), [,r,w,stations]=axles;
   group.name=name+'-close';
   const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.115});
-  const panes=[];
-  const shell=new T.Mesh(model(name,axles,panes,trim),paint);
+  const panes=[],meter=[];
+  const shell=new T.Mesh(model(name,axles,panes,trim,meter),paint);
   const wheels=new T.InstancedMesh(wheel(r,w),paint,stations.length*2);
   for(const obj of [shell,wheels]){
     obj.castShadow=obj.receiveShadow=true;
@@ -604,6 +610,22 @@ export function nearFleet(name,axles,trim=0){
   const shadow=contact(axles,panes,name.startsWith('baggage_'));
   group.add(shadow);
   const freePlate=lettering(name,group,trim);
+  let reading=0;
+  function delivered(fraction){
+    const count=Math.floor(T.MathUtils.clamp(fraction,0,1)*meter.length);
+    if(count===reading)return;
+    reading=count;
+    const color=shell.geometry.attributes.color, tint=new T.Color();
+    for(let i=0;i<meter.length;i++){
+      tint.setHex(i<count?0x4eeaa4:0x37434a);
+      for(let j=0;j<4;j++)color.setXYZ(meter[i]+j,tint.r,tint.g,tint.b);
+    }
+    // Two simulation ticks may precede one upload. Always cover the
+    // entire 48-vertex row, never resend the rest of the tanker body.
+    color.clearUpdateRanges();
+    color.addUpdateRange(meter[0]*3,meter.length*12);
+    color.needsUpdate=true;
+  }
   const wheelPose=new T.Object3D();
   function roll(angle,steer){
     let i=0;
@@ -617,7 +639,7 @@ export function nearFleet(name,axles,trim=0){
     wheels.boundingSphere=null;
   }
   roll(0,0);
-  return {group,roll,dispose(){
+  return {group,roll,delivered,dispose(){
     shadow.geometry.dispose();shadow.material.dispose();
     freePlate?.();shell.geometry.dispose();wheels.geometry.dispose();wheels.dispose();paint.dispose();
   }};
