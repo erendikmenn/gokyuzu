@@ -1,7 +1,7 @@
 // Usage: node tools/geo/world/airfield-gates.mjs [assets] [--check]
 // Convert the regional OSM/AIP parking positions (tools/geo/airports_build.py,
 // tools/geo/tr/airfields_build.py) to a stop point and a point behind it.
-// The native game has no static parked fleet. Ignore occupancy in regional art.
+// World reserves the matching regional lead-in before placing the static fleet.
 import fs from 'node:fs';
 import { createUtm } from '../../../src/maps/utm.js';
 import { freeGrid } from '../../../src/maps/world/free-grid.js';
@@ -15,6 +15,16 @@ const preferred = {
   // PRKG-1 now places 16 on a separate apron 1.6 km away.
   LTAC: ['116', 40 + 6 / 60 + 59.78 / 3600, 32 + 59 / 60 + 37.21 / 3600, 4,
     { ref: '16', cls: 'wide', bridge: true }],
+  // LTAI PRKG-2A 08/25 + PRKG-2 13/26. Remote position 233 is on
+  // apron 2's wide-body row. The old 219 lead-in crossed both arms
+  // of the 219/219B combination and faced along the concourse.
+  LTAI: ['233',36.8985444,30.79785,2,{ref:'233',cls:'remote',bridge:false}],
+  // Konya PRKG 07/26. 9 backed towards the fire station. Use one
+  // of the central stops, still on the published B737-800 row.
+  LTAN: ['7',37.9859833,32.5758972,6],
+  // Gazipaşa PRKG 03/26. Keep the swept wing away from the terminal
+  // beside angled stand 2A and align with the straight B737-900 row.
+  LTFG: ['6',36.2979861,32.3043306,2,{ref:'6',cls:'remote',bridge:false}],
   // LTAL 03/26. Two regional marks carry 2. Only one is on the INS point.
   LTAL: ['2', 41 + 19 / 60 + .44 / 3600, 33 + 47 / 60 + 58.34 / 3600, .1],
   // LTBH 06/26, apron 2. Stand 3 needs a turn and push-back to C (AD 2.20).

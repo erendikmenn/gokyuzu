@@ -30,6 +30,9 @@ assert.ok(distanceM({ lat: 40.1166056, lon: 32.9936694 },
 // Check the published apron as well as the number. Çanakkale has two 1s.
 for (const [icao, ref, lat, lon, tolerance] of [
   ['LTAL', '2', 41.3167889, 33.7995389, .02],
+  ['LTAI', '233', 36.8985444, 30.79785, 2],
+  ['LTAN', '7', 37.9859833, 32.5758972, 6],
+  ['LTFG', '6', 36.2979861, 32.3043306, 2],
   ['LTBH', '1', 40.1385028, 26.4238528, 7],
   ['LTBR', '5', 40.2558528, 29.5439444, 6],
   ['LTCM', '3', 42.0191111, 35.07855, 3],
