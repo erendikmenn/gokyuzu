@@ -1,6 +1,7 @@
 import { freeGrid } from './free-grid.js';
 import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
+import { regionalViews } from './region-starts.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
 import { planGate, plannedDeparture, followDeparture } from './plan-gate.js';
 import { worldGate } from './game-gate.js';
@@ -36,7 +37,7 @@ function nativeRunway(r, utm, airportElevation) {
     surface: r.surface, elevation, center, ends: [a, b] };
 }
 
-function starts(field, data, utm) {
+function starts(field, data, utm, views) {
   const [{ icao, name, elevation, runways }] = data.airports;
   if (!runways.length) return [{ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true }];
@@ -53,7 +54,6 @@ function starts(field, data, utm) {
   if (gate) out.push({id:'WORLD-GATE-'+field.id,name:name+' · '+gate.label+' (Parkta başla)',
     airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
-    ['LTFM', ['İstanbul · Haliç ve Boğaz', 41.017,28.94,76,670]],
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
     ['LFPG', ['Paris · Eyfel Kulesi',48.841,2.266,67,670]],
     ['LFPO', ['Paris · Eyfel Kulesi',48.841,2.266,67,670]],
@@ -65,19 +65,13 @@ function starts(field, data, utm) {
     ['LTAC', ['Ankara · Kızılay',39.922,32.847,52,1780]],
     ['LTBJ', ['İzmir · Körfez',38.42,27.118,60,630]],
     ['LTBS', ['Ölüdeniz · Belcekız',36.541,29.103,45,1020]],
-    ['KSFO', ['San Francisco · Körfez',37.772,-122.409,25,720]],
   ]).get(icao);
   if (city) {
     const [label,lat,lon,deg,altitude]=city, [x,north]=utm.fwd(lon,lat);
     out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
       x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
   }
-  if(icao==='KSFO'||icao==='LTFM') {
-    const [lat,lon,deg,label]=icao==='KSFO'?[37.798,-122.5,45,'Golden Gate']:[41.021,29.021,30,'Boğaz Köprüsü'];
-    const [x,north]=utm.fwd(lon,lat);
-    out.push({id:'WORLD-BRIDGE-'+field.id, name:'Havada · '+label, airborne:true,
-      x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude:520});
-  }
+  if (views) out.push(...views(utm));
   // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
   const [e] = landingEnds(data);
   if (e) {
@@ -110,7 +104,7 @@ export function airportRecord(record,utm) {
   return {airport,field};
 }
 
-export function worldAnchor(record,arrival=null) {
+export function worldAnchor(record,arrival=null,views=null) {
   for(const r of arrival?[record,arrival]:[record]) {
     if (!validPoint(r) || !validId(r.id) || !Array.isArray(r.runways)) throw new Error('Geçersiz meydan');
   }
@@ -130,7 +124,7 @@ export function worldAnchor(record,arrival=null) {
     headingOffset:{value:correction},
     variationAt:{value:(x,z)=>-correction(x,z)},
   });
-  const spawns=starts(field,{airports:[airport]},utm);
+  const spawns=starts(field,{airports:[airport]},utm,views);
   if (arrival) {
     const dest=airportRecord(arrival,utm);
     if (dest.airport.icao===airport.icao || !landingEnds({airports:[dest.airport]}).length) throw new Error('İniş pisti bulunamadı');
@@ -210,7 +204,9 @@ export async function loadWorldMap(map, hooks, onChange, loader) {
     if (ticket !== selection) return { ...result };
     const pair = map.regions ? await Promise.all([field,arrival].map(map.regions.align)) : [field,arrival];
     if(ticket !== selection)return {...result};
-    const anchor = worldAnchor(...pair);
+    const views = await regionalViews(map.regions,pair[0]);
+    if(ticket !== selection)return {...result};
+    const anchor = worldAnchor(...pair,views);
     install(map, hooks, anchor);
     Object.assign(result, { runways: anchor.runways, spawns: anchor.spawns });
     onChange();
