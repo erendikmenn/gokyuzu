@@ -3,6 +3,7 @@
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
 // node tests/ground-world-flight.mjs LFPG LFPO [--wasm]
 // node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
+// node tests/ground-world-flight.mjs YSSY KSFO --chart=path/to/taxi-pages [--wasm]
 // A pilot-selected approach can be tested with --arrival=17L.
 // Real flight host, markings, buttons and dispatch. Native airport colliders
 // for Istanbul and San Francisco. No city collisions at other airports.
@@ -30,8 +31,10 @@ const args=process.argv.slice(2);
 const [from='LTFM',to='KSFO']=args.filter(a=>!a.startsWith('--'));
 const wasm=args.includes('--wasm');
 const charts=args.find(a=>a.startsWith('--chart='))?.slice(8);
+const externalCharts=new Set();
 if(charts){
   const pages=JSON.parse(await readFile(join(charts,'pages.json'),'utf8'));
+  for(const key of Object.keys(pages))if(key.startsWith('taxi/'))externalCharts.add(key.slice(5));
   globalThis.irtifaTaxi=async(id,signal)=>{
     const slot=pages['taxi/'+id];
     if(!slot)return null;
@@ -45,7 +48,7 @@ if(charts){
 }
 const selection=args.find(arg=>arg.startsWith('--arrival='))?.slice(10);
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
-const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT'];
+const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT','YSSY'];
 const fieldsInTest=[...automatic,'LTFJ'];
 const gateStart=automatic.includes(from) || (from==='LTFJ' && !!charts);
 assert.ok(from!==to && fieldsInTest.includes(from) && fieldsInTest.includes(to));
@@ -126,9 +129,16 @@ let touchdown,takeoffs=0;
 f.on('touchdown',e=>touchdown=e);
 f.on('takeoff',()=>takeoffs++);
 if(charts){
-  for(const {gate} of mounted)if(gate.prepareTaxi) {
+  for(const field of mounted)if(field.gate.prepareTaxi) {
+    const {gate}=field;
     await gate.prepareTaxi();
-    assert.ok(gate.chartPaths()?.length,'Missing chart for '+gate.icao);
+    if(externalCharts.has(gate.icao))assert.ok(gate.chartPaths()?.length,'Unreadable chart for '+gate.icao);
+    else {
+      // Resident layouts can supply the whole taxi graph themselves.
+      // Never accept an empty external directory as a successful run.
+      assert.equal(gate.icao,'SBGR','Missing chart for '+gate.icao);
+      assert.ok(field.taxiPaths().length,'Resident centre lines unavailable for '+gate.icao);
+    }
   }
 }
 if(gateStart){
