@@ -1,126 +1,104 @@
-// TMPDIR="$PWD/.cache" node tests/world-day-sea.test.mjs
+// node tests/world-day-sea.test.mjs [--webgl]
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
-import { newSilentPage } from '../tools/qa/silent-page.mjs';
-import { seaShader } from '../src/maps/world/day-sea.js';
+import test from 'node:test';
+import { seaColours, glintGLSL } from '../src/world-sf/sea.js';
+import { materialFixture } from './world-material-fixture.mjs';
 
-assert.doesNotMatch(seaShader, /\bsampler\w*\b/);
-assert.ok((seaShader.match(/\btexture\w*\s*\(/g) || []).length <= 2);
+test('the flight surface uses SF and Turkish sea colours, including through the date line', t=>{
+  const { terrain,u,shader,material } = materialFixture(t);
+  const sample = (lon,lat,dt=0)=>{
+    terrain.update({lon,lat,altitudeM:300,x:0,z:0},dt);
+    return ['Deep','Ocean','Shallow'].map(k=>u['uWater'+k].value.toArray());
+  };
+  const match = (actual,{deep,ocean,shallow})=>{
+    for (const [i,colour] of [deep,ocean,shallow].entries())
+      for (const [j,v] of colour.entries()) assert.ok(Math.abs(v-actual[i][j])<1e-9);
+  };
+  match(sample(-122.45,37.77),seaColours('sf'));
+  match(sample(28.97,41.02),seaColours('ist'));
+  match(sample(29.1,36.53),seaColours('tr',500000));
+  assert.deepEqual(sample(179.99999,10),sample(-179.99999,10));
+  let previous = sample(12,39);
+  for (let lon=12.05;lon<30;lon+=.05) {
+    const next = sample(lon,39);
+    assert.ok(next.flat().every((v,i)=>Math.abs(v-previous.flat()[i])<.001));
+    previous = next;
+  }
+  assert.equal(material.defines.SF_WATER,2);
+  assert.equal(material.defines.WORLD_FLIGHT,1);
+  assert.equal(shader.uniforms.uWaterOcean,u.uWaterOcean);
+  const source = shader.fragmentShader;
+  assert.ok(source.includes(glintGLSL('sfDist')));
+  assert.ok(source.includes('mix(uWaterShallow, deep'));
+  assert.ok(source.includes('coastHint=clamp(1.-image.a,0.,1.)'));
+  assert.ok(source.includes('sfLandA < 1.0'));
+  assert.ok(source.includes('smoothstep(maxSlope, maxSlope * 1.8, faceSlope)'));
+  assert.ok(!source.includes('texture2D(uImg, vSfUv)'));
+});
 
-const browser = await chromium.launch({ channel:'chrome', headless:true, args:[
-  '--mute-audio', '--disable-background-networking', '--disable-component-update',
-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-] });
-try {
-  const page = await newSilentPage(browser, { serviceWorkers:'block' });
-  const origin = 'http://127.0.0.1';
-  const files = new Map([
-    ['/three.module.js','node_modules/three/build/three.module.js'],
-    ['/three.core.js','node_modules/three/build/three.core.js'],
-    ['/stone.jpg','assets/lagoon/rocky_terrain_03.jpg'],
-    ['/cliff.jpg','assets/lagoon/rock_face.jpg'],
-  ]);
-  await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/') return route.fulfill({ contentType:'text/html', body:'<link rel="icon" href="data:,">' });
-    const path = files.get(url.pathname);
-    return path ? route.fulfill({ path }) : route.abort();
-  });
-  await page.goto(origin+'/?telemetry=0');
-  const result = await page.evaluate(async shader => {
-    const T = await import('/three.module.js');
-    const renderer = new T.WebGLRenderer();
-    const size = 128;
-    renderer.setSize(size,size);
-    const gl = renderer.getContext();
-    const loader = new T.TextureLoader();
-    const [stone, cliff] = await Promise.all(['/stone.jpg','/cliff.jpg'].map(async path => {
-      const map = await loader.loadAsync(path);
-      map.wrapS = map.wrapT = T.RepeatWrapping;
-      map.anisotropy = 2;
-      return map;
-    }));
-    const uniforms = {
-      uStone:{value:stone}, uCliff:{value:cliff}, uRockFade:{value:1}, uShowers:{value:0},
-      shift:{value:new T.Vector2()}, viewRay:{value:new T.Vector3(0,-1,0)},
-      albedo:{value:new T.Vector3(.006,.037,.073)}, rangeM:{value:1300}, wetness:{value:1},
-    };
-    const material = new T.ShaderMaterial({
-      uniforms,
-      vertexShader:'void main(){ gl_Position = vec4(position,1.); }',
-      fragmentShader:`
-        uniform sampler2D uStone, uCliff;
-        uniform float uRockFade, uShowers, rangeM, wetness;
-        uniform vec2 shift;
-        uniform vec3 viewRay, albedo;
-        ${shader}
-        void main(){
-          vec2 local = gl_FragCoord.xy/65536. + shift;
-          vec3 sea = daySea(albedo,local,normalize(viewRay),rangeM,wetness);
-          gl_FragColor = vec4(sea,1.);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const quad = new T.Mesh(new T.PlaneGeometry(2,2),material);
-    const camera = new T.Camera();
-    function draw() {
-      renderer.render(quad,camera);
-      const pixels = new Uint8Array(size*size*4);
-      gl.readPixels(0,0,size,size,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-      return pixels.filter((_,i)=>i%4===1);
+test('native wave phase and time survive an origin change even with an unloaded overview', t=>{
+  const { terrain,u,shader } = materialFixture(t);
+  assert.equal(u.uWaveTex.value.image.width,1);
+  assert.equal(u.uNight.value,0);
+  const code = shader.fragmentShader;
+  const samples = code.split('\n').filter(line=>line.includes('textureGrad(uWaveTex'));
+  assert.equal(samples.filter(line=>/foamN|float sets/.test(line)).length,2);
+  assert.equal(samples.length,8);
+  assert.ok(samples.every(line=>line.includes('fract(') && line.includes('uSfAnchor')));
+  assert.ok(code.includes('sfWaveSlope(vSfNear, sfDist, sfGx, sfGy)'));
+  const p = {lon:179.999999,lat:10,altitudeM:1400,x:8192*1132+4096-.1,z:-4096-.1};
+  terrain.update(p,.25);
+  const first = u.uSfAnchor.value.clone();
+  const phase = (x,a,w)=>(x-a)/w+(a/w-Math.floor(a/w));
+  terrain.update({...p,lon:-179.999999,x:p.x+.2,z:p.z+.2},0);
+  const second = u.uSfAnchor.value;
+  assert.equal(u.uTime.value,.25);
+  for (const k of ['x','y']) {
+    assert.equal(second[k]-first[k],8192);
+    for (const period of [2900,1100,67,23.3,241,7.9,31,610]) {
+      const x = k==='x'?p.x:p.z;
+      const shift = phase(x,first[k],period)-phase(x,second[k],period);
+      assert.ok(Math.abs(shift-Math.round(shift))<1e-9);
     }
-    const mean = pixels => pixels.reduce((a,b)=>a+b,0)/pixels.length;
-    const spread = pixels => Math.max(...pixels)-Math.min(...pixels);
-    function shiftError(reference,x,y) {
-      uniforms.shift.value.set(x,y);
-      const moved = draw();
-      uniforms.shift.value.set(0,0);
-      return mean(moved.map((v,i)=>Math.abs(v-reference[i])));
-    }
-    const base = draw();
-    const errors = [shiftError(base,1,0),shiftError(base,0,-1)];
-    uniforms.rangeM.value = 20000;
-    const far = draw();
-    uniforms.rangeM.value = 1300;
-    uniforms.uRockFade.value = 0;
-    const unloaded = draw();
-    uniforms.uRockFade.value = 1;
-    uniforms.albedo.value.set(.006,.12,.13);
-    const shoal = draw();
-    uniforms.albedo.value.set(.066,.097,.133);
-    const bank = draw();
-    // Partial coverage belongs to the caller. A neutral offset should
-    // still cancel on the water side of a mixed land/water pixel.
-    uniforms.wetness.value = .4;
-    const paleEdge = draw();
-    uniforms.albedo.value.set(.006,.037,.073);
-    const darkEdge = draw();
-    uniforms.wetness.value = 1;
-    uniforms.viewRay.value.set(1,-.1,0);
-    const rim = draw();
-    uniforms.viewRay.value.set(-.56,-.69,.44);
-    const sun = draw();
-    // The strongest specular response is also the most prone to aliasing.
-    // Pan one eighth of a pixel across both wave axes at constant incidence.
-    const step = 1/(8*65536);
-    const drift = shiftError(sun,step,-step);
-    errors.push(shiftError(sun,-1,1));
-    uniforms.uShowers.value = 1;
-    const rain = draw();
-    return { errors, drift, edgeBleed:Math.abs(mean(paleEdge)-mean(darkEdge)),
-      contrast:spread(base), far:spread(far), unloaded:spread(unloaded),
-      deep:mean(base), bank:mean(bank), shoal:mean(shoal), rim:mean(rim), sun:mean(sun), rain:mean(rain) };
-  }, seaShader);
-  assert.ok(result.errors.every(e=>e<.5), 'integer-degree rebase changed wave phase');
-  assert.ok(result.drift<3, 'unstable glints during a subpixel pan');
-  assert.ok(result.contrast>10 && result.contrast<90, 'bounded wind detail');
-  assert.equal(result.far,0);
-  assert.equal(result.unloaded,0);
-  assert.ok(result.shoal>result.deep+15, 'preserve green shoals');
-  assert.ok(Math.abs(result.bank-result.deep)<1, 'reject neutral bleed');
-  assert.ok(result.edgeBleed<1, 'leave partial land blending to the caller');
-  assert.ok(result.rim>result.deep+20, 'grazing reflection');
-  assert.ok(result.sun>result.rain+12, 'rain suppresses direct sun');
-  console.log('PASS  daylight water, mip-filtered wind, degree wrap, shores, reflection and rain', result);
-} finally { await browser.close(); }
+  }
+  terrain.update(p,.125);
+  assert.equal(u.uTime.value,.375);
+});
+
+if (process.argv.includes('--webgl')) test('day sea pixels on the game material',async()=>{
+  const { withWorldPage } = await import('../tools/qa/world-page.mjs');
+  const { archiveRoute } = await import('../tools/qa/world-archive.mjs');
+  const result = await withWorldPage(page=>page.evaluate(async()=>{
+    const { surfacePixels } = await import('/tests/world-surface-pixels.mjs');
+    const {u,gl,scene,camera,read,color,texture,mean,diff,dispose} = await surfacePixels();
+    color(2,6,100);
+    const deep = read(), still = diff(deep,read());
+    camera.position.x += .015;
+    const drift = diff(deep,read());
+    camera.position.x -= .015;
+    u.uTime.value += .3;
+    const waves = read();
+    const scale = u.uWaveScale.value;
+    u.uWaveScale.value = 0;
+    const flat = read();
+    u.uWaveScale.value = scale;
+    u.uDepthTex.value = texture([0,255,0]);
+    const shoal = read();
+    u.uDepthTex.value = texture([159,255,0]);
+    color(1,3,65);
+    const bleed = diff(waves,read());
+    camera.rotation.x = -.52;
+    const rim = read();
+    scene.traverse(o=>{ if (o.isDirectionalLight) o.intensity=0; });
+    const shade = read();
+    const result = {error:gl.getError(),still,drift,bleed,contrast:diff(waves,flat),motion:diff(deep,waves),
+      deep:mean(waves,1),shoal:mean(shoal,1),rim:mean(rim,2),blue:mean(waves,2),sun:diff(rim,shade)};
+    dispose();
+    return result;
+  }),{serve:archiveRoute()});
+  assert.equal(result.error,0);
+  assert.equal(result.still,0);
+  assert.ok(result.bleed<1 && result.drift<3);
+  assert.ok(result.contrast>0 && result.contrast<90 && result.motion>0);
+  assert.ok(result.shoal>result.deep && result.rim>result.blue && result.sun>0);
+});
