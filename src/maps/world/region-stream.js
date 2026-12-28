@@ -4,7 +4,7 @@ import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
 import { chartPlaces } from '../../ui/chart-symbols.js';
 import { movingChart, legendFor } from './game-chart.js';
-import { reserveArrival, arrivalCab } from '../../ground/stands.js';
+import { reserveArrival, arrivalCab, openTaxiPaths } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
 import { bayDistance, fieldMargin } from './sf-survey.js';
 import { surveyDistance } from './tr-survey.js';
@@ -114,7 +114,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       const paint=ground?.getObjectByName?.('apt-marks');
       record.gate.regionalPaint=paint ? {geometry:paint.geometry,origin:meta.origin,
         position:p=>grid.position(utm.inv(p.x,-p.z))} : null;
-      if(!ground){record.gate.regionalCab=null;arrivals.delete(meta);}
+      if(!ground){record.gate.regionalCab=null;record.gate.openTaxi=null;arrivals.delete(meta);}
     },
     airportTerminal(meta,object) {
       const record=arrivals.get(meta);
@@ -135,11 +135,12 @@ async function assemble(ctx,registry,id,point,factories,fields) {
         record.cab={x,z:-n};
       }
       const reserved=reserveArrival(meta,{...stop,h});
+      if(gate.chartPaths)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,toLocal,span);
       arrivals.set(reserved,record);
       return reserved;
     },
     releaseModels(out){
-      for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;gate.regionalPaint=null;}
+      for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;gate.regionalPaint=null;gate.openTaxi=null;}
       arrivals.clear();
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,

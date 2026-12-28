@@ -72,17 +72,19 @@ export function worldApron(field,airport,group,spec) {
     return checked;
   }
   const empty=[];
-  let chart, pavement, connections;
+  let chart, pavement, openTaxi, connections;
   const taxiPaths=()=>{
     gate.prepareTaxi?.();
     const paths=gate.regionalTaxi?.() ?? gate.chartPaths?.();
     if (!paths) return field.taxiPaths?.() ?? empty;
     if (!field.regional || gate.regionalTaxi || !gate.paved) return paths;
-    if (chart!==paths || pavement!==gate.paved) {
+    if (chart!==paths || pavement!==gate.paved || openTaxi!==gate.openTaxi) {
+      openTaxi=gate.openTaxi;
       chart=paths;
       pavement=gate.paved;
       const link=sideApronLink(gate,paths,airport.runways);
-      connections=link ? [...paths,link] : paths;
+      const survey=link ? [...paths,link] : paths;
+      connections=openTaxi ? openTaxi(survey,spec.span) : survey;
     }
     return connections;
   };

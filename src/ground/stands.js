@@ -24,10 +24,64 @@ function parked(s) {
   return footprint(s, 9, 35, 36);
 }
 
+function radius(p, x, z) {
+  return p.l * Math.abs(x * p.f[0] + z * p.f[1]) + p.w * Math.abs(x * p.r[0] + z * p.r[1]);
+}
+
 function overlaps(a, b) {
-  const radius = (p, x, z) => p.l * Math.abs(x * p.f[0] + z * p.f[1]) + p.w * Math.abs(x * p.r[0] + z * p.r[1]);
   return [a.f, a.r, b.f, b.r].every(([x, z]) =>
     Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < radius(a, x, z) + radius(b, x, z) + 2);
+}
+
+// World charts contain taxilanes into neighbouring occupied rows too. Remove
+// only the intervals under a parked footprint plus the moving wing, before
+// searching the graph. Keep every aircraft and its live collider in place.
+export function openTaxiPaths(meta, paths, toLocal, span = 65) {
+  const occupied = (meta.stands || []).filter(s => s.occ && valid(s)).flatMap(parked);
+  if (!occupied.length) return paths;
+  const [ox, oz] = meta.origin;
+  const result = [];
+  for (const line of paths) {
+    if (line.length < 2) continue;
+    let a = toLocal(line[0]), piece = [], clipped = false;
+    const finish = () => {
+      if (piece.length > 1 && !line.apronExit) result.push(piece);
+      piece = [];
+    };
+    for (let i = 1; i < line.length; i++) {
+      const b = toLocal(line[i]), len = Math.hypot(b.x-a.x,b.z-a.z);
+      if (len < .01) { a = b; continue; }
+      const u = (b.x-a.x)/len, v = (b.z-a.z)/len;
+      const cuts = [];
+      for (const box of occupied) {
+        const dx = box.x + ox - a.x, dz = box.z + oz - a.z;
+        if (Math.abs(dx*v-dz*u) > span/2 + radius(box,v,-u) + 2) continue;
+        const d = dx*u + dz*v, w = radius(box,u,v) + 2;
+        if (d+w > 0 && d-w < len) cuts.push([d-w,d+w]);
+      }
+      // Project cuts back onto the world line. Keep true corners unchanged
+      // so neither a shortcut nor a new junction is introduced by rounding.
+      const p = line[i-1], q = line[i];
+      const at = d => d===0 ? p : d===len ? q : {x:p.x+(q.x-p.x)*d/len,z:p.z+(q.z-p.z)*d/len};
+      const trace = (start,end) => {
+        if (!piece.length) piece.push(at(start));
+        piece.push(at(end));
+      };
+      let start = 0;
+      for (const [left,right] of cuts.sort(([a],[b]) => a-b)) {
+        if (start < left) trace(start,left);
+        clipped = true;
+        finish();
+        start = Math.max(start,right);
+      }
+      if (start < len) trace(start,len);
+      a = b;
+    }
+    // An unsurveyed connector must remain clear over its entire length.
+    if (clipped) finish();
+    else result.push(line);
+  }
+  return result;
 }
 
 // Only the mounted World scene reserves this lead-in. Both the parked

@@ -14,7 +14,7 @@ import { worldAnchor } from '../src/maps/world/game-map.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { createGroundOps } from '../src/ground/runtime.js';
 import { Colliders } from '../src/world-sf/colliders.js';
-import { arrivalCab, reserveArrival } from '../src/ground/stands.js';
+import { arrivalCab, reserveArrival, openTaxiPaths } from '../src/ground/stands.js';
 import { pavement } from '../src/ground/guidance.js';
 import jet from '../src/aircraft/a350/spec.js';
 
@@ -99,7 +99,9 @@ export function groundField(id,record) {
     gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
       origin:apt.meta.origin,position:p=>p};
     gate.regionalCab = arrivalCab(apt.meta,stop);
-    colliders.addAirport(reserveArrival(apt.meta,stop),{terrain:{getHeight:ground}});
+    const reserved = reserveArrival(apt.meta,stop);
+    if(gate.chartPaths)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,p=>p,span);
+    colliders.addAirport(reserved,{terrain:{getHeight:ground}});
   }
   const ends = runwayEnds({airports:[airport]});
   const world = {layers:[],runways,terrain:{object,fields:[field]},getGroundHeight:ground,
