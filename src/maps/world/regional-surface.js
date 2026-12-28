@@ -5,6 +5,7 @@ import { Vector3,Vector4 } from 'three';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { photoSamples, surveyStreets } from './surface-samples.js';
+import { landLight } from './land-light.js';
 import { outsideInset } from './tr-occupancy.js';
 
 // Quadratic inverse of each native survey at the camera. Coefficients are
@@ -85,8 +86,13 @@ const lights = /* glsl */`
   float blend=regionalWeight(vSfWorld.xz);
   if(blend>0.) {
     float w;
-    vec4 road=vectorSample(regionalUV(vSfWorld.xz),length(vSfWorld - cameraPosition),w);
+    float range=length(vSfWorld - cameraPosition);
+    vec4 road=vectorSample(regionalUV(vSfWorld.xz),range,w);
     nl=mix(nl,road.rg*road.a,blend*w*.96);
+    // Keep the native far city and the original İstanbul survey intact.
+    // The indirect channel follows the same feathering as the real roads.
+    vec3 ambient=surveyBounce(diffuseColor.rgb,road.b*road.a*w);
+    totalEmissiveRadiance+=ambient*sfLandA*blend*(1.-smoothstep(8000.,24000.,range));
   }
 }
 `;
@@ -118,7 +124,7 @@ export function regionalSurface(grid,source) {
     Object.assign(shader.uniforms,uniforms);
     const marker=night?'nl *= nl;':'float texels = length(fwidth(vSfUv * 512.0));';
     if(!shader.fragmentShader.includes(marker))return;
-    shader.fragmentShader=declarations+(night?'':daylight)+shader.fragmentShader.replace(
+    shader.fragmentShader=declarations+(night?landLight:daylight)+shader.fragmentShader.replace(
       marker,night?marker+lights:detail+marker);
   }
   // The whole degree can change after the regional grid has updated in

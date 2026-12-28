@@ -3,6 +3,7 @@ import { Vector2 } from 'three';
 import { fitRegion, regionalSurface } from '../src/maps/world/regional-surface.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { assetsAt } from '../src/maps/tr-grid.js';
+import { NIGHT_GROUND_FRAG } from '../src/world-sf/night_ground.js';
 const grid=regionalGrid({crs:'EPSG:32635',originUTM:[665970.929,4543471.274]});
 let worst=0,cases=0;
 for(const [lat,lon] of [[36.55,29.12],[41.02,28.97],[37.53,27.58],[38.20,31.92],
@@ -21,12 +22,17 @@ for(const [lat,lon] of [[36.55,29.12],[41.02,28.97],[37.53,27.58],[38.20,31.92],
 for(const night of [false,true]){
   const source={uNight:{value:+night},uGeoWhole:{value:new Vector2(209,53)},uWorldImages:{value:{}},uCoverMap:{value:{}}};
   const r=regionalSurface(grid,source);
-  const shader={uniforms:{},fragmentShader:night?'nl *= nl;':'float texels = length(fwidth(vSfUv * 512.0));'};
+  const shader={uniforms:{},fragmentShader:night?NIGHT_GROUND_FRAG:'float texels = length(fwidth(vSfUv * 512.0));'};
   r.patch(shader);
   const u=shader.uniforms;
   assert.equal(u.uWorldImages,source.uWorldImages);assert.equal(u.uCoverMap,source.uCoverMap);
   assert.match(shader.fragmentShader,night?/nl=mix\(nl,road/:/float onRoad/);
   assert.doesNotMatch(shader.fragmentShader,/img\.a\s*=/);
+  if (night) {
+    assert.match(shader.fragmentShader,/surveyBounce\(diffuseColor.rgb,road.b\*road.a\*w\)/);
+    assert.match(shader.fragmentShader,/ambient\*sfLandA\*blend/);
+    assert.ok(shader.fragmentShader.indexOf('nl *= nl;') < shader.fragmentShader.indexOf('nl=mix(nl,road'));
+  } else assert.doesNotMatch(shader.fragmentShader,/surveyBounce/);
   r.update({x:0,z:0});assert.equal(u.uRegionalCross.value.z,0);
   assert.ok(assetsAt(0,0));
   r.update({x:22574,z:496921});assert.equal(u.uRegionalCross.value.z,1);

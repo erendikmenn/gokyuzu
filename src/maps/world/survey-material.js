@@ -4,6 +4,7 @@
 import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } from '../../world-sf/terrain-material.js';
 import { NIGHT_GROUND_FRAG } from '../../world-sf/night_ground.js';
 import { photoSamples, surveyStreets } from './surface-samples.js';
+import { landLight } from './land-light.js';
 import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
@@ -50,6 +51,7 @@ uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
 vec3 streetLights = vec3(0.);
+${landLight}
 
 // SF night lighting expects square-root lamp channels. Our sRGB array
 // has already been decoded to linear power. For reflected rays use the
@@ -120,10 +122,7 @@ ${NIGHT_GROUND_FRAG}
 #undef SF_NIGHT_WATER
 #undef SF_NIGHT_GAIN
 #undef SF_NIGHT_LAND
-  vec3 moon=vec3(.019,.025,.041);
-  vec3 bounce=streetLights.b*vec3(.213,.144,.071);
-  vec3 base=min(diffuseColor.rgb,vec3(.32))+.035;
-  totalEmissiveRadiance+=base*(moon+bounce)*sfLandA;
+  totalEmissiveRadiance+=surveyBounce(diffuseColor.rgb,streetLights.b)*sfLandA;
   totalEmissiveRadiance+=vec3(.001,.003,.008)*(1.-sfLandA);
 }
 `;
