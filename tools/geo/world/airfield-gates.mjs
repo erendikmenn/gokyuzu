@@ -1,4 +1,4 @@
-// Usage: node tools/geo/world/airfield-gates.mjs [assets]
+// Usage: node tools/geo/world/airfield-gates.mjs [assets] [--check]
 // Convert the regional OSM/AIP parking positions (tools/geo/airports_build.py,
 // tools/geo/tr/airfields_build.py) to a stop point and a point behind it.
 // The native game has no static parked fleet. Ignore occupancy in regional art.
@@ -7,6 +7,7 @@ import { createUtm } from '../../../src/maps/utm.js';
 import { freeGrid } from '../../../src/maps/world/free-grid.js';
 
 const load = path => JSON.parse(fs.readFileSync(path, 'utf8'));
+const assets = process.argv.slice(2).find(arg => arg !== '--check') || 'assets';
 // DHMİ PRKG. Require a single stop near the published INS reference
 // with a paved lead-in. Stand numbers can repeat across aprons.
 const preferred = {
@@ -18,8 +19,14 @@ const preferred = {
   LTAL: ['2', 41 + 19 / 60 + .44 / 3600, 33 + 47 / 60 + 58.34 / 3600, .1],
   // LTBH 06/26, apron 2. Stand 3 needs a turn and push-back to C (AD 2.20).
   LTBH: ['1', 40 + 8 / 60 + 18.61 / 3600, 26 + 25 / 60 + 25.87 / 3600, 7],
+  // LTBJ PRKG-A 13/26, apron 1. The regional OSM marks have no number.
+  LTBJ: ['42', 38 + 17 / 60 + 23.46 / 3600, 27 + 9 / 60 + 3.65 / 3600, 2,
+    { ref: '', cls: 'wide', bridge: true }],
   // LTBR 06/26. 11–14 are C206 positions. Stand 5 is marked A321.
   LTBR: ['5', 40 + 15 / 60 + 21.07 / 3600, 29 + 32 / 60 + 38.20 / 3600, 6],
+  // LTBU PRKG-1 12/26, apron 1. Wide position between 6 and 7.
+  LTBU: ['6A', 41 + 7 / 60 + 41.34 / 3600, 27 + 54 / 60 + 33.94 / 3600, 3,
+    { ref: '', cls: 'wide', bridge: false }],
   // LTCM 03/26. The interior B737-800 mark keeps the entry on the apron.
   LTCM: ['3', 42 + 1 / 60 + 8.80 / 3600, 35 + 4 / 60 + 42.78 / 3600, 3],
   // LTCU 03/26, apron A. There is another 2 on B without ground service.
@@ -27,7 +34,7 @@ const preferred = {
 };
 const result = new Map();
 for (const map of ['ist', 'sf', 'tr']) {
-  const dir = (process.argv[2] || 'assets') + '/' + map + '/airports/';
+  const dir = assets + '/' + map + '/airports/';
   const { originUTM, crs } = load('data/' + map + '/region.json');
   const converter = createUtm(crs);
   for (const file of fs.readdirSync(dir).filter(s => /^[a-z]{4}\.json$/.test(s))) {
@@ -49,16 +56,16 @@ for (const map of ['ist', 'sf', 'tr']) {
       if (matches.length !== 1) throw Error('Check ' + icao + ' stand ' + ref + ' against the PRKG chart');
       stand = { ...matches[0], ref };
     }
-    // DHMİ AD 2 LTBU PRKG-1 (AIRAC 12/26), apron 1. The regional
-    // extract has no refs. Require a unique wide lead-in at the INS mark.
-    if (!stand && map === 'tr' && icao === 'LTBU') {
-      const [e, n] = converter.fwd(27 + 54 / 60 + 33.94 / 3600, 41 + 7 / 60 + 41.34 / 3600);
-      const x = e - originUTM[0] - origin[0], z = originUTM[1] - n - origin[1];
-      const hits = stands.filter(s => !s.ref && !s.jb && s.cls === 'wide' && Math.hypot(s.x - x, s.z - z) < 3);
-      if (hits.length === 1) stand = { ...hits[0], ref: '6A' };
-    }
     if (!stand) continue;
     const { x, z, jb, ref } = stand;
+    if (map === 'tr' && icao === 'LTBJ') {
+      // OSM way 739787824. Keep the measured straight segment into the
+      // bridge. Its end is 1.78 m from the PRKG-A INS position.
+      const [lon, lat] = geo(x, z);
+      if (lon !== 27.1509973 || lat !== 38.2898407) throw Error('Check LTBJ 42 against way 739787824');
+      result.set(icao, [ref, true, lon, lat, 27.1520996, 38.290062]);
+      continue;
+    }
     if (map === 'tr' && icao === 'LTCU') {
       // PRKG 03/26, yellow line into stand 2. From the regional stop
       // follow the last straight segment backwards (PDF points, 1:5000).
@@ -87,11 +94,6 @@ for (const map of ['ist', 'sf', 'tr']) {
 // Retain the final straight segment of verified aeroway=parking_position
 // ways or taxilanes ending at named parking positions. © OpenStreetMap contributors.
 result.set('LTFM', ['D16', true, 28.7437026, 41.2679209, 28.7439668, 41.2679968]); // way 1333487844
-// İzmir's OSM stands have no ref. DHMİ AD 2 LTBJ PRKG-A (AIRAC 13/26,
-// 24 DEC 26), apron 1 stand 42: 38°17′23.46″N 027°09′03.65″E.
-// Way 739787824 ends within 2 m at the regional wide stand with a bridge.
-// Follow its straight inbound segment to the model's nose-wheel mark.
-result.set('LTBJ', ['42', true, 27.1509973, 38.2898407, 27.1520996, 38.290062]);
 result.set('KJFK', ['B47', true, -73.7803833, 40.6362086, -73.7789219, 40.6363419]); // way 1009805341
 result.set('KSFO', ['A7', true, -122.388676, 37.6127366, -122.3880984, 37.6124172]); // way 735028755
 result.set('EGLL', ['417', true, -.444432, 51.4617964, -.443169, 51.4614539]); // way 405711675
@@ -110,4 +112,7 @@ const out = [
   ...[...result.keys()].sort().map(id => '  ' + id + ': ' + JSON.stringify(result.get(id)) + ','),
   '};', '',
 ];
-fs.writeFileSync('data/world/airfield-gates.js', out.join('\n'));
+const file = 'data/world/airfield-gates.js';
+if (process.argv.includes('--check')) {
+  if (fs.readFileSync(file, 'utf8') !== out.join('\n')) throw Error('Rebuild ' + file);
+} else fs.writeFileSync(file, out.join('\n'));
