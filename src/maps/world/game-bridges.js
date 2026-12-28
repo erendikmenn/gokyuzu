@@ -4,6 +4,7 @@ import * as T from 'three';
 import { cityProfile } from './city-profile.js';
 import { surfaceFrame } from './surface-frame.js';
 import { bridgeLimits, FOOT, STATION, SPAN } from './bridge-format.js';
+import { endpoints, joinSeams } from './bridge-seams.js';
 
 function latitude(y) {
   return Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI;
@@ -110,43 +111,69 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     }
     color.array.set(plan.color,base);
     mark(color,e.paint,base,plan.color.length);
+    e.ends=endpoints(e,span);
     e.ready=e.refresh=0;
     settle(e,96);
   }
 
-  function settle(e,budget) {
-    const {plan,base,anchors}=e,{stations:st,spans,position:pos}=plan;
-    const attr=mesh.geometry.attributes.position,p=attr.array;
-    if(!e.refresh)e.epoch=epoch;
-    const firstVertex=e.refresh?st[spans[e.refresh+8]*STATION-1]*3:0;
+  function row(e,j,start,top,ground,edge) {
+    const {base,anchors,plan}=e,pos=plan.position,p=mesh.geometry.attributes.position.array;
+    const last=plan.stations[j+4]*3;
+    for(let k=start+1;k<last;k+=3)p[base+k]=pos[k]===FOOT?ground-4:top+pos[k];
+    if(edge?.peer)p[base+start+7]=p[base+start+10]=top+(edge.depth+edge.peer.depth)*.5;
+    anchors[j+3]=top;anchors[j+4]=ground;
+  }
+
+  function fit(e,i,force) {
+    const {plan,base,anchors}=e,{stations:st,spans}=plan;
+    const a=e.ends?.[i/SPAN*2],b=e.ends?.[i/SPAN*2+1];
+    const attr=mesh.geometry.attributes.position;
+    const first=spans[i+8]*STATION,end=spans[i+9]*STATION;
+    const firstVertex=first?st[first-1]*3:0;
     let start=firstVertex,changed=false;
-    while(e.refresh<spans.length && budget>0) {
-      const i=e.refresh,force=i>=e.ready;
-      const first=spans[i+8]*STATION,end=spans[i+9]*STATION;
-      budget-=(end-first)/STATION;
-      for(let j=first;j<end;j+=STATION) {
-        const height=getHeight(anchors[j],anchors[j+1]);
-        anchors[j+2]=Number.isFinite(height)?height:0;
-      }
-      const lo=spans[i+10],hi=spans[i+11];
-      const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
-      const left=lo<0?0:lo-h-st[first+3],right=hi<0?0:hi-h-delta-st[end-STATION+3];
-      for(let j=first;j<end;j+=STATION) {
-        const ground=anchors[j+2],last=st[j+4]*3;
-        // Span a valley instead of draping the deck over the river bed.
-        const t=st[j+2],lift=st[j+3]+left*(1-t)+right*t;
-        const top=spans[i+3]===3?0:Math.max(ground+.16,Math.max(ground,h+delta*t)+lift);
-        if(force||Math.abs(top-anchors[j+3])>.06||Math.abs(ground-anchors[j+4])>.1) {
-          for(let k=start+1;k<last;k+=3)p[base+k]=pos[k]===FOOT?ground-4:top+pos[k];
-          anchors[j+3]=top;anchors[j+4]=ground;changed=true;
+    for(let j=first;j<end;j+=STATION) {
+      const height=getHeight(anchors[j],anchors[j+1]);
+      anchors[j+2]=Number.isFinite(height)?height:0;
+    }
+    const lo=spans[i+10],hi=spans[i+11];
+    const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
+    const left=lo<0?0:lo-h-st[first+3],right=hi<0?0:hi-h-delta-st[end-STATION+3];
+    const low=a?.peer?Math.min(a.cap,a.peer.cap):st[first+3];
+    const high=b?.peer?Math.min(b.cap,b.peer.cap):st[end-STATION+3];
+    const slope=a?.peer?a.grade:b?.peer?b.grade:0;
+    for(let j=first;j<end;j+=STATION) {
+      const ground=anchors[j+2],last=st[j+4]*3;
+      // Span a valley instead of draping the deck over the river bed.
+      const t=st[j+2];
+      const lift=(slope?Math.min(st[j+3],low+slope*t,high+slope*(1-t)):st[j+3])+left*(1-t)+right*t;
+      const top=spans[i+3]===3?0:Math.max(ground+.16,Math.max(ground,h+delta*t)+lift);
+      if(force||Math.abs(top-anchors[j+3])>.06||Math.abs(ground-anchors[j+4])>.1) {
+        const edge=j===first?a:j===end-STATION?b:null;
+        row(e,j,start,top,ground,edge);
+        // A relief fade can consume several frames of the station budget.
+        // Share this sample immediately, without visiting the opposite tile.
+        const q=edge?.peer;
+        if(q && q.peer===edge && q.owner.ready>q.i) {
+          const f=q.owner;
+          row(f,q.j,q.start,top,ground,q);
+          mark(attr,f.heights,f.base+q.start,f.plan.stations[q.j+4]*3-q.start);
         }
-        start=last;
+        changed=true;
       }
-      e.refresh+=SPAN;
+      start=last;
     }
     if(changed)mark(attr,e.heights,base+firstVertex,start-firstVertex);
+    return (end-first)/STATION;
+  }
+
+  function settle(e,budget) {
+    if(!e.refresh)e.epoch=epoch;
+    while(e.refresh<e.plan.spans.length && budget>0) {
+      budget-=fit(e,e.refresh,e.refresh>=e.ready);
+      e.refresh+=SPAN;
+    }
     e.ready=Math.max(e.ready,e.refresh);
-    if(e.refresh===spans.length)e.refresh=0;
+    if(e.refresh===e.plan.spans.length)e.refresh=0;
     return budget;
   }
 
@@ -169,6 +196,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       e.base=i*limits.vertices*3;
       project(e);
     }
+    joinSeams(slots,mesh,fit);
     dirty=true;
   }
 
@@ -178,7 +206,10 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     if(slots[t.slot]===towerTile)towerTile=null;
     slots[t.slot]=null;
     dirty=true;
-    if(!plan?.spans?.length||plan.position.length>3*limits.vertices)return;
+    if(!plan?.spans?.length||plan.position.length>3*limits.vertices) {
+      joinSeams(slots,mesh,fit);
+      return;
+    }
     if(!mesh) {
       const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
       mesh=new T.Mesh(buffer(slots.length,limits),material);
@@ -194,6 +225,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       anchors:new Float64Array(plan.stations.length),...ranges[t.slot],
       wanted:new Uint8Array(plan.spans.length/SPAN)};
     project(e);
+    joinSeams(slots,mesh,fit);
   }
 
   function reproject(anchor) {
@@ -207,6 +239,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     }
     mesh.updateMatrix();
     for(const e of slots)if(e)project(e);
+    joinSeams(slots,mesh,fit);
     dirty=true;
   }
 

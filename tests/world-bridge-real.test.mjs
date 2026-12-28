@@ -9,7 +9,7 @@ import { available, archiveTile, relief } from './world-bridge-archive.mjs';
 import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { gameBridges } from '../src/maps/world/game-bridges.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
-import { SPAN, STATION } from '../src/maps/world/bridge-format.js';
+import { bridgeLimits, SPAN, STATION } from '../src/maps/world/bridge-format.js';
 
 if(!available) {
   console.log('SKIP World bridge archive unavailable');
@@ -104,6 +104,21 @@ try {
     }
   }
   assert.equal(matched,1,'exactly one deck crosses Pont Saint-Louis');
+  const south=await read(8299,5637);
+  layer.install({...south.t,slot:1},south.g);
+  for(let i=0;i<16;i++)layer.update({x:0,z:0,altitudeM:120},.1);
+  function shore(plan,side) {
+    const s=plan.stations;
+    for(let i=0;i<s.length;i+=STATION) {
+      if(Math.abs(s[i]+507)<1 && Math.abs(s[i+1]-804*side)<1)return i?s[i-1]:0;
+    }
+    assert.fail('Tournelle shore missing');
+  }
+  const north=shore(g,1),other=bridgeLimits('high').vertices+shore(south.g,-1);
+  for(let i=0;i<4;i++)assert.ok(at(north+i).distanceTo(at(other+i))<.003,'a continuous Tournelle joint');
+  const tip=at(north).lerp(at(north+1),.5);
+  assert.ok(tip.y-height(tip.x,tip.z)<2.6,'the 13 m approach avoids a steep step');
+  console.log('PASS Pont de la Tournelle across two z14 surveys');
   layer.dispose();
   for(const profile of ['software','low','medium','high']) {
     const tile=await read(4824,6160,profile==='low',profile);

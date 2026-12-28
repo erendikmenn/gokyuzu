@@ -3,6 +3,7 @@
 // spans: local x, z, radius, importance, first index, far/mid/near ends,
 //        first station, station end, optional two approach elevations (-1 = automatic).
 // stations: x, z, fraction along span, nominal lift, end vertex.
+// seams: one tag per end (3 * layer + mode) or 0 at an interior endpoint.
 export const SPAN=12, STATION=5;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
 
