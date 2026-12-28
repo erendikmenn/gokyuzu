@@ -17,6 +17,10 @@ for (const [id,bay,n,contact,probes] of [
   ['EGLL','417',450,true,[[-1484,-52],[-1125,-88]]],
   ['LFPG','A38',850,true,[[-897,-605],[2254,514],[2666,486]]],
   ['KJFK','B47',207,true,[]],
+  ['RJTT','6',790,false,[]],
+  ['OMDB','B22',399,true,[]],
+  ['YSSY','51',350,false,[]],
+  ['LFPO','E42',180,false,[]],
 ]) {
   if (available) assert.ok(JSON.stringify(worldAirfieldPlan(id))===JSON.stringify(await extract(id)),id+' differs from the archive');
   for (const record of available ? [sample(id),await directory.get(id)] : [sample(id)]) {
