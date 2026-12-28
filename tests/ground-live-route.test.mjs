@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { distance, groundGame, models } from './ground-game.mjs';
 import { sampleLane } from '../src/ground/taxi-driver.js';
+import { atStand } from '../src/ground/stands.js';
 
 function atExit(make) {
   const g=groundGame('LTFM',{make,assist:true,spawn({ends}){
@@ -38,6 +39,42 @@ for(const make of models)for(const resume of [false,true]){
   g.dispose();
 }
 console.log('PASS recheck before first brake release and on resume,',models.length,'models');
+
+// The A350 nose swings outside the centreline in a bend. Keep the
+// actual wheel paths and the nominal line protected at the same time.
+for(const kind of ['main','nose']){
+  const g=atExit(models[0]),t=g.ops.active;
+  g.permit('vacate','autoIn');
+  g.until('taxiIn',()=>t.driver.travelled>110);
+  g.press('stop');g.until('taxiStop');
+  const c=g.f.spec.contacts.find(c=>c.kind===kind).position;
+  const tyre=atStand({...g.f.position,h:g.f.heading},-c.z,c.x);
+  const station=t.driver.travelled;
+  for(let s=station;s<=station+12;s++)assert.ok(distance(tyre,sampleLane(t.lane.points,s))>1.5);
+  g.world.isWater=(x,z)=>distance({x,z},tyre)<1;
+  g.press('resume');
+  assert.ok(g.f.parkingBrake && t.driver.blocked && !g.button('resume'),kind);
+  g.press('manual');
+  assert.ok(t.phase==='taxi' && !t.driver);
+  g.dispose();
+}
+console.log('PASS live water check under the main and outer nose-wheel tracks');
+
+{
+  const g=atExit(models[0]),t=g.ops.active;
+  g.permit('vacate','autoIn');
+  g.until('taxiIn',()=>t.driver.travelled>40);
+  const paved=g.gate.paved;
+  g.gate.paved=null; // regional ground unloaded, static taxi lines still resident
+  g.until('taxiStop');
+  assert.ok(g.f.parkingBrake && t.driver.blocked && !t.atc);
+  g.press('manual');
+  assert.ok(!g.button('planIn') && t.phase==='taxi');
+  g.gate.paved=paved;
+  g.until('taxi',()=>g.button('planIn'));
+  g.dispose();
+  console.log('PASS regional pavement eviction requires a new taxi request');
+}
 
 for(const rolling of [false,true]){
   const g=atExit(models[0]);
