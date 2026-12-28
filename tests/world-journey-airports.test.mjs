@@ -1,53 +1,76 @@
 // node tests/world-journey-airports.test.mjs
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createAirportSource } from '../src/maps/world/airports.js';
-import { cellAt } from '../src/maps/world/cells.js';
+import { regionCatalog } from '../src/maps/world/region-grid.js';
+import { precise, searchAirports } from '../src/maps/world/catalog.js';
 import { greatCircle } from '../src/maps/world/geo.js';
 
 const reads = [];
-async function read(path) {
-  reads.push(path);
-  return JSON.parse(await readFile(new URL('../data/' + path, import.meta.url)));
+let offline = false;
+const loader = {
+  async loadJSON(path) {
+    reads.push(path);
+    if (offline) throw Error('offline');
+    return JSON.parse(await readFile(new URL('../' + path, import.meta.url)));
+  },
+};
+const regions = regionCatalog(loader);
+const field = (id, lat, lon) => ({ id, lat, lon, runways: [] });
+for (const f of [field('KLAX', 33.94, -118.41), field('LGAV', 37.94, 23.94), field('KJFK', 40.64, -73.78)]) {
+  assert.equal(await regions.align(f), f);
+  assert.deepEqual(f.runways, []);
 }
-const airports = await createAirportSource(read);
-const fields = id => airports.inCell(cellAt(airports.get(id)));
-for (const id of ['KLAX', 'LGAV', 'KJFK']) {
-  const a = (await fields(id)).find(f => f.id === id);
-  assert.ok(a && !a.runways.length);
-}
+assert.equal(await regions.align(null), null);
 assert.deepEqual(reads, []);
-for (const [id, count] of [['KSFO', 4], ['LTFM', 5]]) {
-  const [list] = await Promise.all([fields(id), fields(id)]);
-  const a = list.find(f => f.id === id);
-  assert.equal(list.filter(f => f.id === id).length, 1);
+
+for (const [id, region, count, lat, lon] of [
+  ['KSFO', 'sf', 4, 37.618972, -122.374889],
+  ['LTFM', 'ist', 6, 41.280044, 28.725083],
+  ['LTAI', 'tr', 3, 36.899, 30.801],
+]) {
+  const source = field(id, lat, lon);
+  const [a, b] = await Promise.all([regions.align(source), regions.align(source)]);
+  assert.deepEqual(a, b);
+  assert.equal(a.regional, region);
+  assert.equal(a.id, id);
   assert.equal(a.runways.length, count);
+  assert.equal(new Set(a.runways.map(r => r.aIdent)).size, count);
+  assert.deepEqual(source.runways, []);
   assert.ok(Number.isFinite(a.elevationM));
-  assert.ok(greatCircle(a, airports.get(id)).distanceM < .01);
-  for (const r of a.runways) {
-    assert.ok(Math.abs(greatCircle(r.a, r.b).distanceM - r.lengthM) < 40);
+  assert.ok(greatCircle(a, source).distanceM < .01);
+  const pack = await regions.read(region);
+  const strips = pack.runways.airports.find(f => f.icao === id).runways;
+  for (const [i, r] of a.runways.entries()) {
+    assert.ok(precise(a, r));
+    assert.ok(Math.abs(greatCircle(r.a, r.b).distanceM - strips[i].length) < 40);
     assert.ok(r.widthM > 0 && greatCircle(r.a, a).distanceM < 5000);
   }
+  // A supplied choice retains its order and orientation, with local thresholds.
+  const { aIdent, bIdent } = a.runways.at(-1);
+  const selected = await regions.align({ ...source, runways: [{ aIdent: bIdent, bIdent: aIdent }] });
+  assert.equal(selected.runways[0].aIdent, bIdent);
+  assert.deepEqual(selected.runways[0].a, a.runways.at(-1).b);
+  const unrelated = field(id, 0, 0);
+  assert.equal(await regions.align(unrelated), unrelated);
 }
-assert.deepEqual(reads.sort(), ['sf/region.json', 'sf/runways.json', 'tr/airfields.json']);
-console.log('PASS  existing SF thresholds and TR fields as geodetic runways, no invented destination runways');
+assert.deepEqual(reads, ['sf','ist','tr'].flatMap(id => ['region','runways'].map(k => 'data/'+id+'/'+k+'.json')));
+console.log('PASS  SF, İstanbul and TR share reads, preserve choices and reject unrelated thresholds');
 
-const example = { ...airports.get('KSFO'), elevationM: 5, runways: [{ a: { lat: 37.61, lon: -122.37 },
-  b: { lat: 37.62, lon: -122.37 }, lengthM: 1110, widthM: 35 }] };
-const supplied = await createAirportSource(read, async id => {
-  if (id === 'KSFO') return example;
-  if (id === 'LTFM') return { ...example, id, runways: [{}] };
-  throw new Error('missing');
-});
-assert.equal(supplied.get('KSFO'), example);
-assert.equal((await supplied.inCell(cellAt(example))).find(a => a.id === 'KSFO'), example);
-for (const id of ['LTFM', 'KJFK']) assert.deepEqual(supplied.get(id), airports.get(id));
-console.log('PASS  supplied airport contract wins per ID, malformed or unavailable entries fall back');
+const jfk = field('KJFK', 40.6413, -73.7781);
+const strip = { geometry: 'precise', aIdent: '01', bIdent: '19', a: jfk,
+  b: { lat: 40.6513, lon: jfk.lon }, widthM: 35, lengthM: 1110 };
+const [supplied] = await searchAirports(jfk.id, { search: async () => [
+  { ...jfk, runways: [{}, strip, { ...strip, widthM: -1 }] }, { ...jfk, runways: null },
+] });
+assert.equal(supplied.runways.length, 1);
+assert.equal(await regions.align(supplied), supplied);
+assert.equal(supplied.runways[0].widthM, strip.widthM);
+console.log('PASS  valid catalog geometry survives, missing or malformed runways are never invented');
 
-let down = true;
-const offline = await createAirportSource(path => down ? Promise.reject(new Error('offline')) : read(path));
-const key = cellAt(offline.get('LTFM'));
-await assert.rejects(offline.inCell(key), /offline/);
-down = false;
-assert.ok((await offline.inCell(key)).some(a => a.id === 'LTFM' && a.runways.length));
-console.log('PASS  local cell data retries after a failed read');
+offline = true;
+const retry = regionCatalog(loader);
+const ist = field('LTFM', 41.28, 28.725);
+await assert.rejects(retry.align(ist), /offline/);
+offline = false;
+assert.equal((await retry.align(ist)).runways.length, 6);
+console.log('PASS  local region data retries after a failed read');
