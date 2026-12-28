@@ -1,7 +1,9 @@
+import { isPavedSurface } from '../world-airports/runways.js';
+
 // World flight planning only. Keep free flight, explicit starts, saved
 // flights and non-airliners independent of passenger ground services.
 const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
-  /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i.test(r.surface);
+  isPavedSurface(r.surface);
 
 export function plannedDeparture(airport,id) {
   const r=airport?.runways.find(r=>suitable(r,id));

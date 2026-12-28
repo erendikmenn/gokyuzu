@@ -1,3 +1,4 @@
+import { isPavedSurface } from '../world-airports/runways.js';
 import { bearing, distanceM, R, RAD } from '../world-airports/geo.js';
 import { departureVectors } from '../../nav/arrival.js';
 import { landingEnds } from '../../flight/assist.js';
@@ -35,7 +36,7 @@ function candidates(runways,category,id) {
   if(!target)return [];
   const width=id==='a350'?45:category==='airliner'?35.8:0;
   const usable=new Set(target.runways.filter(r=>r.width>=width &&
-    (category==='helicopter'||/^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i.test(r.surface)))
+    (category==='helicopter'||isPavedSurface(r.surface)))
     .flatMap(r=>r.ends.map(e=>e.ident)));
   return landingEnds(runways,min).filter(e=>e.airport===target.icao&&usable.has(e.ident));
 }

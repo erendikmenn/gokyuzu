@@ -18,6 +18,13 @@ for (const spec of [airliner, fighter]) {
   assert.equal(short.status, 'short');
   assert.match(short.warnings[0], /Pist kısa/);
 }
+for (const surface of ['PEM', 'pem', 'CONC/ASP', 'Asphalt']) {
+  assert.equal(runwaySuitability(withStrip({ surface }), airliner).status, 'ok', surface);
+  assert.ok(runwayStart(withStrip({ surface }), airliner));
+}
+for (const surface of ['PEMM', 'OTHER', 'GRASS', null]) {
+  assert.equal(runwaySuitability(withStrip({ surface }), airliner).status, 'warning', surface);
+}
 assert.equal(runwaySuitability(withStrip({ widthM: 25 }), airliner).status, 'warning');
 assert.equal(runwaySuitability(withStrip({ widthM: 25 }), fighter).status, 'ok');
 for (const spec of [airliner, f22]) {

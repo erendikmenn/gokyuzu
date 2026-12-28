@@ -5,7 +5,9 @@ import { RAD, advance, bearing, distanceM, validPoint } from './geo.js';
 const NEED = { airliner: 2300, fighter: 1800 };
 // A category-only picker has no spec yet. Use the largest span in its fleet (A320neo and F-22).
 const MAX_SPAN = { airliner: 35.80, fighter: 13.56 };
-const PAVED = /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE)(?:$|[ /-])/i;
+// FAA Chart Supplement, "Runway Surface and Surface Treatment": PEM
+// indicates a mix of asphalt and concrete. KSEA uses it on all three strips.
+export const isPavedSurface = surface => /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE|PEM)(?:$|[ /-])/i.test(surface);
 const positive = n => Number.isFinite(n) && n > 0;
 const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
 
@@ -22,7 +24,7 @@ function assess(r, category, span, pavement) {
   else if (!positive(pavement) && r.widthM < (positive(span) ? span : MAX_SPAN[category])) {
     warnings.push(positive(span) ? 'Pist, uçağın kanat açıklığından dar.' : 'Pist bu sınıftaki bazı uçaklar için dar olabilir.');
   }
-  if (!PAVED.test(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
+  if (!isPavedSurface(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
   if (r.geometry === 'estimated') warnings.push('Pist uçlarından biri tahmini.');
   if (r.lengthSource === 'endpoints') warnings.push('Pist uzunluğu uçlardan hesaplandı.');
   return { runway: r, length, warnings, status: short ? 'short' : warnings.length ? 'warning' : 'ok' };

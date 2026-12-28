@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { plannedDeparture } from '../src/maps/world/plan-gate.js';
 import { createRoute } from '../src/nav/route.js';
 import spec from '../src/aircraft/a350/spec.js';
 import { routeWarning, routeLoad, routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
@@ -63,3 +64,17 @@ for (const heading of [Math.PI, 0]) {
   assert.equal(chart.user.filter(w=>w.departure==='TIRMAN').length,1);
 }
 console.log('PASS departure vectors start at selected runway and replace prior taxi assignment');
+
+// KSEA and other fields have only mixed asphalt/concrete strips. A strip
+// offered at the gate must be eligible for an approach on the return leg.
+for (const [surface,width,ok] of [['PEM',45,true],['PEM',40,false],['PEMM',60,false]]) {
+  const field=sample('MIXD',47,-122);
+  Object.assign(field.runways[0],{surface,widthM:width});
+  const peer=sample('PEER',49,-123);
+  const {runways,spawns}=worldAnchor(peer,field), plan=createRoute();
+  assert.equal(!!plannedDeparture(runways.airports[1],'a350'),ok);
+  assert.equal(!routeWarning(runways,spec),ok);
+  startWorldRoute(plan,runways,spawns[0],'MIXD','airliner',{},'a350');
+  assert.equal(plan.approach?.rw.airport==='MIXD',ok);
+}
+console.log('PASS mixed-pavement departure and arrival respect width and surface limits');
