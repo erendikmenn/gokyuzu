@@ -333,7 +333,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   // A350 AFT, 2.79 × 1.70 m. The loft narrows at the rear jamb, leaving
   // .77 m between the belt end and the innermost raised liner strip.
   // Keep everything behind the closed door. No extra batches or cylinders.
-  function aftBay(nose, hold) {
+  function aftBay(nose, hold, unfold) {
     const [d,r,sill]=hold;
     const at=(side,depth,y)=>local(nose,d+side,r-depth,sill+y);
     const panel=(c,x,z,y,w,h,l)=>box(c,at(x,z,y),l,h,w,nose.h);
@@ -347,21 +347,39 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     for (const side of [-1,1]) {
       panel(0x788999,side*1.246,.44,.819,.087,1.424,.627);
       panel(0xa1afb6,side*1.189,.221,.8,.046,1.39,.048);
-      panel(0x394d60,side*.74,.69,.822,.089,1.379,.098);
-      panel(0x77848c,side*.624,.468,.119,.053,.113,.487);
-      panel(yellow,side*.624,.436,.178,.047,.012,.413);
+      if(side>0){
+        panel(0x394d60,.74,.69,.822,.089,1.379,.098);
+        panel(0x77848c,.624,.468,.119,.053,.113,.487);
+        panel(yellow,.624,.436,.178,.047,.012,.413);
+      }else panel(0x394d60,-.74,.69,1.002,.089,1.019,.098);
       panel(0x384354,side*.835,.31,1.31,.614,.128,.116);
       panel(0xf8edd3,side*.835,.246,1.31,.525,.066,.024);
       for(const y of [.324,.432])panel(yellow,side*1.184,.188,y,.054,.054,.033);
       // Two stowed restraint straps hang clear of the centre channel.
-      beam(0xda7929,at(side*1.08,.592,.146),at(side*.78,.669,1.43),.071,.034);
-      panel(bright,side*.923,.618,.799,.105,.096,.069);
-      panel(dark,side*.923,.58,.799,.062,.044,.016);
+      const bottom=side<0?.523:.146, buckle=(bottom+1.43)*.5;
+      beam(0xda7929,at(side*1.08,.592,bottom),at(side*.78,.669,1.43),.071,.034);
+      panel(bright,side*.93,.618,buckle,.105,.096,.069);
+      panel(dark,side*.93,.58,buckle,.062,.044,.016);
     }
     for(let i=0;i<5;i++) {
       const z=.145+i*.117;
       panel(steel,0,z,.094,1.157,.024,.073);
-      panel(bright,0,z,.106,1.158,.004,.023);
+      panel(bright,0,z,.105,1.158,.004,.023);
+      // The last bed transfers bags aft, clear of the next arrival.
+      const side=-.64-i*.119;
+      panel(steel,side,.37,.094,.075,.024,.66);
+      panel(bright,side,.37,.105,.023,.004,.66);
+    }
+    // A sliding retaining skirt closes the open edge of that bed.
+    // Stow it below the door sweep while the belt is folded.
+    const guard=ease((unfold-.16)/.63);
+    if(guard){
+      const top=.077+.57*guard;
+      panel(0x3b4956,-.891,.012,.077+.285*guard,.61,.57*guard,.022);
+      panel(0x3b4956,-1.204,.084,.077+.285*guard,.03,.57*guard,.162);
+      panel(yellow,-.891,.012,top,.62,.035,.035);
+      for(const side of [-1.145,-.625])
+        panel(0xa1afb6,side,.001,.077+.285*guard,.026,.57*guard,.026);
     }
   }
 
@@ -452,9 +470,10 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const along=i=>slot(i)-(i<8?0:trainStep);
     // Time is measured in intervals between cases. The near lift has to
     // stow before the following handle reaches the throat of the belt.
-    // Keep the carousel and the ramp moving at comparable speeds. Five
-    // case intervals on the conveyor leave a readable gap in both directions.
-    const beltTime=5, slideTime=.56, runSpeed=1.52;
+    // Keep the carousel and the ramp moving at comparable speeds.
+    // Allow an extra half-interval for the taller, longer A350 incline.
+    const wide=aircraft==='a350', slideTime=.56, runSpeed=wide?2:1.52;
+    const lateral=wide?slideTime:0, beltTime=(wide?5.5:5)+lateral;
     const finish=i=>beltTime+Math.abs(along(i))/runSpeed+slideTime;
     const active=loading || unloading;
     const fraction=loading ? 1-t.progress : t?.progress;
@@ -486,7 +505,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       }
     }
     const aft = aircraft==='a350' || aircraft==='a320neo' || aircraft==='b737';
-    if (aircraft==='a350' && k>.4) aftBay(nose,hold);
+    const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
+    const unfold = ease(Math.min((k - .78) / .22,retract));
+    if (aircraft==='a350' && k>.4) aftBay(nose,hold,unfold);
     else if(aft && k>.75 && t?.phase!=='disconnect'){
       // Follow the lower sill into the narrow-body hold.
       for(let i=0;i<5;i++)
@@ -497,8 +518,6 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
         box(yellow,raised(edge,.061),.548,.015,.046,nose.h);
       }
     }
-    const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
-    const unfold = ease(Math.min((k - .78) / .22,retract));
     const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
     beltDeck(first,a,b,unfold);
@@ -562,11 +581,13 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // Belt cleats move with the cases. Wrap at the axles, not in the
     // middle of the visible deck. Keep the cleats tangent to the incline.
     const level=feed.distanceTo(a);
-    const runLength=level+span+(aft ? .33 : 0);
+    // Park between the projecting side rail and the rear liner before
+    // translating. Include the handle and caster envelope at both ends.
+    const runLength=level+span+(wide ? .379 : aft ? .33 : 0);
     // The powered rollers take a case clear of the moving transfer tray
     // before the next one turns across it. Match the incline's speed at
     // the hinge and carry that same speed through to the last roller.
-    const feedTime=level/1.84, beltSpeed=(runLength-level)/(beltTime-feedTime);
+    const feedTime=level/1.84, beltSpeed=(runLength-level)/(beltTime-lateral-feedTime);
     const pitch=.27;
     const offset=active ? (beltSpeed*cursor)%pitch : 0;
     for(let d=pitch-offset;d<span && d<7.29;d+=pitch){
@@ -586,7 +607,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       for (let i=0;i<transfers;i++) {
         const time=cursor-i;
         if(time<=0 || time>=beltTime)continue;
-        const travel=beltTime-time, u=Math.min(1,travel/feedTime);
+        const travel=beltTime-Math.max(lateral,time), u=Math.min(1,travel/feedTime);
         const d=beltSpeed*travel+(level-beltSpeed*feedTime)*u*(2-u);
         const lo=point(d-.29), hi=point(d+.29);
         const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
@@ -598,7 +619,10 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
           const u=Math.hypot(lo.x-b.x,lo.z-b.z)/run;
           centre.y+=Math.max(0,b.y+.107-lo.y-u*(hi.y-lo.y));
         }
-        bags.place(initial+i,centre,Math.PI/2-first.h*rad,pitch);
+        // The A350's shallow recess ends at a bulkhead. Turn the motion
+        // across the second bed only once the whole case clears the sill.
+        const load=time<lateral ? local({...centre,h:nose.h},-.912*ease(1-time/lateral),0,0) : centre;
+        bags.place(initial+i,load,Math.PI/2-first.h*rad,pitch);
       }
     }
   }

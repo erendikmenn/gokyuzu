@@ -110,6 +110,56 @@ for(const id of ['a350','a320neo','b737']){
     assert.equal(trim.count,phase==='loading'?0:16);
     console.log('PASS',id,phase,occupied,'frames with cases,',four,'with at least four');
   }
+  if(id==='a350'){
+    // Follow the first incoming and last outgoing case on the cross-bed.
+    // Test the complete bounding envelope, including the handle and wheels.
+    const unit=new T.Box3(),bounds=new T.Box3(),part=new T.Box3(),other=new T.Matrix4();
+    for(const name of ['baggage-shell','baggage-fabric','baggage-fittings']){
+      const g=scene.getObjectByName(name).geometry;
+      g.computeBoundingBox();unit.union(g.boundingBox);
+    }
+    const bed=scene.getObjectByName('service-equipment');
+    bed.geometry.computeBoundingBox();
+    for(const loading of [true,false]){
+      frame(loading?'load':'unload',0,loading?0:60);
+      let previous=1;
+      for(let k=1;k<=125;k++){
+        const u=k/5000;
+        frame(loading?'loading':'unloading',loading?1-u:u,loading?Math.floor((1-u)*60):60-Math.floor(u*60));
+        assert.equal(trim.count,1);
+        trim.getMatrixAt(0,m);
+        const shift=m.elements[14]+d;
+        assert.ok(shift>=-.00001 && shift<=previous+.00001);
+        previous=shift;
+        bounds.copy(unit).applyMatrix4(m);
+        assert.ok(bounds.max.x<x-.03 && bounds.min.x>x-.73,'inside the sill, outside the liner');
+        let support=0;
+        for(let i=0;i<bed.count;i++){
+          bed.getMatrixAt(i,other);
+          part.copy(bed.geometry.boundingBox).applyMatrix4(other);
+          if(!part.expandByScalar(.00001).intersectsBox(bounds))continue;
+          if(Math.abs(part.max.y-bounds.min.y)<.0001)support++;
+          part.intersect(bounds).getSize(v);
+          assert.ok(Math.min(v.x,v.y,v.z)<.0001,'cross-bed clearance');
+        }
+        assert.ok(support>=2,'case spanning rollers');
+        if(k!==1)continue;
+        assert.ok(shift>.89);
+        // A test of the eight corners alone misses slits at the jamb.
+        // The case must leave the picture before its instance is retired.
+        const size=bounds.getSize(new T.Vector3()),p=new T.Vector3();
+        for(const aspect of [4/3,1360/768,21/9]){
+          const {eye}=serviceShot({...dock,phase:'loading'},id,ramp.actors,aspect);
+          camera.position.copy(eye);
+          for(const h of [0,.5,1])for(let a=0;a<=20;a++)for(let b=0;b<=20;b++){
+            p.set(a/20,h,b/20).multiply(size).add(bounds.min);
+            assert.ok(!visible(p,[bed]),'case appeared in the open doorway');
+          }
+        }
+      }
+      assert.ok(previous<.01,'centreline reached');
+    }
+  }
   ramp.dispose();
   service.reset();
   model?.dispose();
