@@ -7,7 +7,7 @@ import {gunzipSync} from 'node:zlib';
 import {cityGeometry} from '../../../src/maps/world/city-geometry.js';
 import {airportGeometry} from '../../../src/maps/world/airport-geometry.js';
 import {cells} from '../../../src/maps/world/city-styles.js';
-import {vertexBudget} from '../../../src/maps/world/city-mesh.js';
+import {vertexBudget} from '../../../src/maps/world/city-profile.js';
 
 const [base,dir] = process.argv.slice(2);
 const existing = JSON.parse(readFileSync(base));

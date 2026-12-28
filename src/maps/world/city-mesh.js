@@ -4,8 +4,8 @@ import { toHalfFloat } from 'three/src/extras/DataUtils.js';
 import { Earcut } from 'three/src/extras/Earcut.js';
 import { styleFor, repeats, storeys } from './city-styles.js';
 import { flatten } from './city-footprints.js';
+import { vertexBudget } from './city-profile.js';
 
-export const vertexBudget=compact=>compact?65535:360000;
 const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 
 function ridge(flat,top) {
@@ -32,9 +32,9 @@ function ridge(flat,top) {
   return {eave,planes:[[A,p,q],[A,q,B],[B,q,C],[C,q,p],[C,p,D],[D,p,A]]};
 }
 
-export function makeCityMesh(buildings,zones,{lat,x=0,size},span,extent) {
+export function makeCityMesh(buildings,zones,{lat,x=0,size,cityProfile},span,extent) {
   if(!buildings.length)return null;
-  const capacity=Math.min(vertexBudget(size<=512),buildings.reduce((n,b)=>n+9*b.corners+14,0));
+  const capacity=Math.min(vertexBudget(size<=512,cityProfile),buildings.reduce((n,b)=>n+9*b.corners+14,0));
   // Two signed-byte normal channels would require a different shader.
   // Use three, and keep exact unsigned layer and seed values for the atlas.
   const pos=new Float32Array(3*capacity),normal=new Int8Array(3*capacity);

@@ -4,7 +4,7 @@ import { fromHalfFloat } from 'three/src/extras/DataUtils.js';
 import { PbfWriter } from 'pbf';
 import { cityGeometry } from '../src/maps/world/city-geometry.js';
 import { cells, dimensions, repeats, storeys } from '../src/maps/world/city-styles.js';
-import { vertexBudget } from '../src/maps/world/city-mesh.js';
+import { cityProfile, vertexBudget } from '../src/maps/world/city-profile.js';
 
 for(const base of ['atlas','packs/atlas_256','packs/atlas_128']) {
   const path='assets/sf/city/'+base+'/atlas.json';
@@ -122,5 +122,19 @@ for(const compact of [false,true]) {
   assert.ok(out.faces instanceof (compact?Uint16Array:Uint32Array));
   assert.equal(out.ends.length,compact?3276:4000);
   validate(out);
+}
+assert.equal(cityProfile(), 'high');
+assert.equal(cityProfile({id:'ultra',deviceClass:'software'}),'software');
+assert.equal(cityProfile({id:'ultra'}), 'high');
+const mega=tile([{tags:{render_height:18},rings:Array.from({length:12000},(_,i)=>rect(12+i%120*33,12+Math.floor(i/120)*37,20,24))}]);
+let last;
+for(const [id,expected] of [['software',1800],['low',4800],['medium',9000],['high',12000]]) {
+  const profile=cityProfile({id,deviceClass:id==='software'?'software':'desktop'});
+  const out=cityGeometry(mega,{...job,size:768,cityProfile:profile});
+  assert.equal(out.ends.length,expected);
+  assert.ok(out.pos.length/3<=vertexBudget(false,profile));
+  if(last)assert.deepEqual(last.anchors,out.anchors.subarray(0,last.anchors.length));
+  assert.ok(out.faces instanceof (id==='software'?Uint16Array:Uint32Array));
+  last=out;
 }
 console.log('PASS world MVT polygons, heights, atriums, street fronts, roof slopes, atlas UVs, winding and bounded LOD geometry');

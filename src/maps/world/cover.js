@@ -1,6 +1,7 @@
 // One fixed-width window of street, water and land-use coverage. Web Mercator
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
+import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
 const n=16384;
@@ -35,7 +36,7 @@ export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
   return list.sort((a,b)=>a.score-b.score);
 }
 
-export function coverLayer(renderer,shared,game=null) {
+export function coverLayer(renderer,shared,game=null,ctx=null) {
   const compact=renderer.capabilities.maxTextureSize<8192 || matchMedia('(pointer:coarse)').matches;
   const side=compact?3:5,size=compact?512:768;
   const cells=Array.from({length:25},()=>new T.Vector3(-1,-1,0));
@@ -53,6 +54,7 @@ export function coverLayer(renderer,shared,game=null) {
   shared.uCoverSide={value:side};
   shared.uSlotShift={value:0};
   let worker,night=false,serial=0,broken=false;
+  let profile=cityProfile(ctx?.quality);
   const waiting=new Map();
   async function request(t,signal) {
     const bytes=await globalThis.irtifaVector?.(t.key,signal);
@@ -82,7 +84,7 @@ export function coverLayer(renderer,shared,game=null) {
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,night,size,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+      worker.postMessage({id,bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
     });
   }
   const offset=new T.Vector3(), features=new Map();
@@ -105,14 +107,20 @@ export function coverLayer(renderer,shared,game=null) {
     shared.uSlotShift.value=shift;
     anchor.set(Math.floor(u),Math.floor(v),u-Math.floor(u),v-Math.floor(v));
     const dark=!!shared.uNight?.value;
+    const next=cityProfile(ctx?.quality);
+    if(profile!==next||night!==dark){
+      // Keep the current surface visible while replacement plans arrive.
+      // A colour-space change also needs to hide the previous pixels.
+      stream.reset();
+      profile=next;
+      age=1;
+    }
     if(night!==dark){
       // Reuse the same bounded texture array. Day colours must never be
       // interpreted as light intensities, including during a fast toggle.
-      stream.reset();
       for(const c of cells)c.set(-1,-1,0);
       features.clear();
       night=dark;
-      age=1;
     }
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
