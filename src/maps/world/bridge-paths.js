@@ -134,6 +134,31 @@ function crossesWater(points,shapes) {
   return false;
 }
 
+// Only exactly two distinct, surveyed intersections can prove a fork.
+// Width alone cannot distinguish a dual carriageway from a wider road.
+function boundary(route,p,half) {
+  const edge={seam:true};
+  if(!route.sources)return edge;
+  const vertical=Math.abs(p.x)>=half-1e-5;
+  const u=vertical?'x':'z',v=vertical?'z':'x';
+  let first,second;
+  for(const line of route.sources)for(let i=1;i<line.length;i++) {
+    const a=line[i-1],b=line[i],d=b[u]-a[u];
+    if(!d)continue;
+    const t=(p[u]-a[u])/d;
+    if(t<0||t>1)continue;
+    const q=a[v]+t*(b[v]-a[v]);
+    if(Math.abs(q-p[v])>2*route.width||Math.abs(q)>half)continue;
+    if(first==null)first=q;
+    else if(Math.abs(q-first)>.75) {
+      if(second==null)second=q;
+      else if(Math.abs(q-second)>.75)return edge;
+    }
+  }
+  if(second!=null)edge.fork=vertical?[p.x,first,p.x,second]:[first,p.z,second,p.z];
+  return edge;
+}
+
 // MVT has a buffer on all four sides. Keep the intersections but assign
 // lines *on* a boundary to the tile to its east / south. A winding line
 // may enter several times. Never bridge the space between visits.
@@ -143,8 +168,8 @@ function clip(route,half,result) {
   function finish() {
     const length=lengthOf(run);
     if(length>.01) {
-      const start=edge(run[0])?{seam:true}:route.start;
-      const end=edge(run.at(-1))?{seam:true}:route.end;
+      const start=edge(run[0])?boundary(route,run[0],half):route.start;
+      const end=edge(run.at(-1))?boundary(route,run.at(-1),half):route.end;
       result.push({...route,points:run,length,start,end});
     }
     run=[];

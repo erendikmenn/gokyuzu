@@ -302,6 +302,59 @@ try {
     assert.equal(suspension,2);
   }
   console.log('PASS both complete East River structures in all four worker profiles');
+  {
+    const south=await read(14552,6454),north=await read(14552,6453);
+    const view=scene(south,139.75708,35.639441);
+    view.layer.install({...north.t,slot:1},north.g);
+    for(let n=0;n<40;n++)view.layer.update(view.point,.02);
+    // In this Tokyo survey both paired roads and paired tracks become
+    // separate z14 corridors as they turn north into the next tile.
+    for(const [tag,x] of [[13,66],[11,-651]]) {
+      function corners({g},slot,depth) {
+        const points=[];
+        for(let i=0;i<g.seams.length;i++) {
+          if(g.seams[i]!==tag)continue;
+          const k=(g.spans[(i>>1)*SPAN+8+i%2]-i%2)*STATION;
+          if(Math.abs(g.stations[k]-x)>6||Math.abs(g.stations[k+1]-(slot?993:-993))>1)continue;
+          const j=(k?g.stations[k-1]:0)+slot*bridgeLimits('high').vertices+depth;
+          points.push(view.at(j),view.at(j+1));
+        }
+        return points.sort((a,b)=>a.x-b.x);
+      }
+      for(const depth of [0,2]) {
+        const a=corners(south,0,depth),b=corners(north,1,depth);
+        assert.equal(a.length,2);
+        assert.equal(b.length,4);
+        assert.ok(a[0].distanceTo(b[0])<.003 && b[1].distanceTo(b[2])<.003 && b[3].distanceTo(a[1])<.003);
+      }
+    }
+    view.layer.dispose();
+    console.log('PASS both split road and split rail sections join across the Tokyo survey boundary');
+  }
+  {
+    // A railway crosses into a second London tile at an acute angle.
+    // One approach has another station less than two metres inland.
+    const a=await read(8188,5448),b=await read(8188,5449);
+    const view=scene(a,-.076904,51.495065);
+    view.layer.install({...b.t,slot:1},b.g);
+    for(let n=0;n<40;n++)view.layer.update(view.point,.02);
+    let checked=0;
+    const {stations,spans,seams}=a.g;
+    for(let i=0;i<spans.length;i+=SPAN) {
+      const j=(spans[i+9]-1)*STATION;
+      if(seams[2*i/SPAN+1]!==5 || Math.abs(stations[j]-752)>4 || stations[j+1]<760)continue;
+      const k=stations[j-1],m=j===STATION?0:stations[j-1-STATION];
+      const left=view.at(k),across=view.at(k+1).sub(left);
+      for(const v of [m,m+1]) {
+        const q=view.at(v).sub(left);
+        assert.ok(across.x*q.z-across.z*q.x>0,'an oblique rail joint must not fold over its last turn');
+      }
+      checked++;
+    }
+    assert.equal(checked,2);
+    view.layer.dispose();
+    console.log('PASS no folded edge on a shallow rail crossing near a London tile corner');
+  }
   for(const [x,y] of [[8186,5447],[14553,6453],[10707,7006],[15073,9831],[4824,6160]]) {
     const {g}=await read(x,y,true,'low');
     assert.ok(g.position.length>0 && g.position.length<=3*5632);

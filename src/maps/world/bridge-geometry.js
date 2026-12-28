@@ -10,7 +10,7 @@ const asphalt=0x444342, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
 const stripe=0xdad3bf, amber=0xffca76;
 
 function batch(night) {
-  const position=[],color=[],band=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[],docks=[];
+  const position=[],color=[],band=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[],docks=[],forks=[];
   let tower=null,stationScale=4;
   function vertex(p,side,y,c,along=0,edge=0,s=0) {
     const k=(c===amber?1:night?.115:1);
@@ -83,6 +83,10 @@ function batch(night) {
     spans.push(first,stations.length/STATION,r.start.height??-1,r.end.height??-1);
     const tag=r.level*3+(r.kind==='walk'?0:r.kind==='road'?1:2);
     seams.push(r.start.seam&&!r.suspension?tag:0,r.end.seam&&!r.suspension?tag:0);
+    if(!r.suspension) {
+      if(r.start.fork)forks.push(seams.length-2,...r.start.fork);
+      if(r.end.fork)forks.push(seams.length-1,...r.end.fork);
+    }
     if(r.start.dock)attach(first,r.start.dock);
     if(r.end.dock)attach(stations.length/STATION-1,r.end.dock);
     return true;
@@ -94,7 +98,8 @@ function batch(night) {
     if(!index.length)return null;
     return {position:new Float32Array(position),color:new Uint8Array(color),band:new Int16Array(band),index:new Uint16Array(index),
       spans:new Float32Array(spans),stations:new Float32Array(stations),footprints:new Float32Array(footprints),
-      seams:new Uint8Array(seams),...(docks.length?{docks:new Float64Array(docks)}:{})};
+      seams:new Uint8Array(seams),...(docks.length?{docks:new Float64Array(docks)}:{}),
+      ...(forks.length?{forks:new Float32Array(forks)}:{})};
   }
   const api={vertex,triangle,quad,box,station,night,tower(v){tower=v;}};
   return {add,finish,get used(){return position.length/3;}};

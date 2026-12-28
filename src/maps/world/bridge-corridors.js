@@ -183,7 +183,13 @@ export function corridors(ways,outlines) {
   joined.sort((a,b)=>(a.kind==='walk')-(b.kind==='walk')||b.width-a.width||b.length-a.length);
   for(const r of joined) {
     measure(r,outlines);
-    if(out.some(d=>parallel(d,r)))continue;
+    const owner=out.find(d=>parallel(d,r));
+    if(owner) {
+      // Keep the original ways until the cut. The next survey can
+      // separate the same lanes where they diverge outside our buffer.
+      if(owner.kind===r.kind)(owner.sources??=[owner.points]).push(r.points);
+      continue;
+    }
     r.bounds=bounds(r.points);
     out.push(r);
   }

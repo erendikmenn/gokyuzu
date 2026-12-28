@@ -168,7 +168,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     const {base,anchors,plan}=e,pos=plan.position,p=mesh.geometry.attributes.position.array;
     const last=plan.stations[j+4]*3;
     for(let k=start+1;k<last;k+=3)p[base+k]=pos[k]===FOOT?ground-4:top+pos[k];
-    if(edge?.peer)p[base+start+7]=p[base+start+10]=top+(edge.depth+edge.peer.depth)*.5;
+    if(edge?.joint)p[base+start+7]=p[base+start+10]=top+edge.joint.depth;
     anchors[j+3]=top;anchors[j+4]=ground;
   }
 
@@ -190,9 +190,9 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       if(to)hi+=getHeight(to.x,to.z)||0;
     }
     const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
-    const low=a?.peer?Math.min(a.cap,a.peer.cap):st[first+3];
-    const high=b?.peer?Math.min(b.cap,b.peer.cap):st[end-STATION+3];
-    const slope=a?.peer?a.grade:b?.peer?b.grade:0;
+    const low=a?.joint?.cap??st[first+3];
+    const high=b?.joint?.cap??st[end-STATION+3];
+    const slope=a?.joint?a.grade:b?.joint?b.grade:0;
     const startHeight=lo<0?h+low:lo,endHeight=hi<0?h+delta+high:hi;
     for(let j=first;j<end;j+=STATION) {
       const ground=anchors[j+2],last=st[j+4]*3;
@@ -208,8 +208,10 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         row(e,j,start,top,ground,edge);
         // A relief fade can consume several frames of the station budget.
         // Share this sample immediately, without visiting the opposite tile.
-        const q=edge?.peer;
-        if(q && q.peer===edge && q.owner.ready>q.i) {
+        const ports=edge?.joint?.ports;
+        for(let k=0;k<ports?.length;k++) {
+          const q=ports[k];
+          if(q===edge||q.joint!==edge.joint||q.owner.ready<=q.i)continue;
           const f=q.owner;
           row(f,q.j,q.start,top,ground,q);
           mark(attr,f.heights,f.base+q.start,f.plan.stations[q.j+4]*3-q.start);

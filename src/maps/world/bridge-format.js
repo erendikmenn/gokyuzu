@@ -10,6 +10,7 @@
 // quarters and vertical half metres relative to each tower. One pair per vertex.
 // footprints: centres of exact OSM buildings replaced by the mesh (x, z).
 // docks (optional): station, landmark lon/lat, model east/south offset.
+// forks (optional): seam number, x/z of each raw same-mode boundary cut.
 export const SPAN=12, STATION=5;
 export const STONE=16000,CABLE=32000;
 export const FOOT=-32; // seat at the local terrain even in a deep valley

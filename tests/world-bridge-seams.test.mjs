@@ -85,3 +85,70 @@ for(let i=0;i<50;i++) {
 }
 layer.dispose();
 console.log('PASS shared seam height through asynchronous relief updates');
+
+// One survey combines the two oncoming ways. The other keeps them
+// separate because they diverge farther inland, beyond the shared buffer.
+function fork(x,reverse) {
+  const left={...tile,x},right={...tile,x:(x+1)%16384,slot:1};
+  const origin={lon:(x+1)*360/16384-180,lat:tile.lat},scene=new T.Group();
+  const dem=new T.Vector3(0,0,1);
+  const layer=gameBridges(scene,freeGrid(origin),(x,z)=>dem.z*(10+z*.2),{},
+    {uRelief:{value:[dem]}},{quality:{id:'high'}});
+  const merged=bridgeGeometry(vectors([
+    [road,[[3900,2048],[4160,2048]]],
+    [road,[[4160,2068],[3900,2068]]],
+  ]),left);
+  function branches(delta,props=road) {
+    return bridgeGeometry(vectors([
+      [road,[[-64,2048],[140,2048],[860,1960]]],
+      [props,[[28,2068+delta],[-64,2068+delta]]],
+    ]),right);
+  }
+  const split=branches(0);
+  assert.equal(merged.spans.length,12);
+  assert.equal(split.spans.length,24);
+  if(reverse)layer.install(right,split);
+  layer.install(left,merged);
+  if(!reverse)layer.install(right,split);
+  const mesh=scene.children[0],point={...origin,x:0,z:0,altitudeM:40};
+  const at=i=>new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i).add(mesh.position);
+  const m=station(merged,true);
+  const lanes=plan=>{
+    const starts=[];
+    for(let i=0;i<plan.seams.length;i++)if(plan.seams[i]) {
+      const s=plan.spans[(i>>1)*12+8+(i%2)]-i%2;
+      starts.push(stride+(s?plan.stations[s*STATION-1]:0));
+    }
+    return starts;
+  };
+  function measure(plan) {
+    const ends=lanes(plan);
+    const dist=[];
+    for(const dy of [0,2]) {
+      const outer=[at(m+dy),at(m+dy+1)].sort((a,b)=>a.z-b.z);
+      const inner=ends.flatMap(j=>[at(j+dy),at(j+dy+1)]).sort((a,b)=>a.z-b.z);
+      dist.push(outer[0].distanceTo(inner[0]),inner[1].distanceTo(inner[2]),outer[1].distanceTo(inner[3]));
+    }
+    return Math.max(...dist);
+  }
+  for(let i=0;i<6;i++) {
+    dem.z=i%2?.4:1;
+    layer.update(point,.3);
+    assert.ok(measure(split)<.003,'join both outer edges, the centre and the soffit at one sampled elevation');
+    assert.ok(at(m).y<10*dem.z+2*dem.z+3.1,'the shorter branch controls the grade');
+    layer.reproject();
+  }
+  for(const wrong of [branches(0,{...road,layer:2}),branches(0,{...road,class:'rail'}),branches(5)]) {
+    layer.install(right,wrong);layer.update(point,.3);
+    assert.ok(measure(wrong)>1,'do not absorb a different level, mode or offset neighbour');
+  }
+  layer.install(right,split);layer.update(point,.3);
+  assert.ok(measure(split)<.003,'the next matching plan can be joined again');
+  layer.install(right,null);layer.update(point,.3);
+  assert.ok(at(m).y>10*dem.z+6,'removing both neighbours restores the original grade');
+  layer.dispose();
+}
+fork(tile.x,false);
+fork(tile.x,true);
+fork(16383,false);
+console.log('PASS measured one-to-two seam, opposite directions, different grades, evictions and rejected branches');
