@@ -5,16 +5,17 @@ function rectangle(x,z,dx,dz,half,depth) {
     return Math.abs((u-x)*dx+(v-z)*dz) < half+margin &&
       Math.abs((v-z)*dx-(u-x)*dz) < depth+margin;
   }
-  function overlaps(ring) {
+  function overlaps(ring,margin=0) {
+    const w = half+margin, h = depth+margin;
     let a = ring.at(-1), inside = false;
     let u = (a.x-x)*dx+(a.y-z)*dz, v = (a.y-z)*dx-(a.x-x)*dz;
     for (const point of ring) {
       const r = (point.x-x)*dx+(point.y-z)*dz, s = (point.y-z)*dx-(point.x-x)*dz;
       if ((v>0)!==(s>0) && u + v*(r-u)/(v-s) > 0) inside = !inside;
       // Separating axes of the box and the line segment.
-      if (Math.min(u,r) < half && Math.max(u,r) > -half &&
-          Math.min(v,s) < depth && Math.max(v,s) > -depth &&
-          Math.abs(u*s-v*r) <= half*Math.abs(s-v)+depth*Math.abs(r-u)) return true;
+      if (Math.min(u,r) < w && Math.max(u,r) > -w &&
+          Math.min(v,s) < h && Math.max(v,s) > -h &&
+          Math.abs(u*s-v*r) <= w*Math.abs(s-v)+h*Math.abs(r-u)) return true;
       u = r;
       v = s;
     }

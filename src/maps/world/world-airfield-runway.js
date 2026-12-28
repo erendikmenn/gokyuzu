@@ -153,7 +153,8 @@ export function worldRunway(frame, dominant, field, grain, night) {
   const verge = new THREE.Mesh(new THREE.PlaneGeometry(w,l).rotateX(-Math.PI/2),
     soft ? new THREE.MeshStandardMaterial({color:0x767552}) :
       fieldMaterial(groundMap(strip,plan), grain, w, l, plan));
-  verge.position.set(0,-.08,-length/2);
+  // Below the short exit of an open stand (-.095), above terrain (-.35).
+  verge.position.set(0,-.14,-length/2);
   verge.receiveShadow = true;
   verge.renderOrder = 3;
   const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);

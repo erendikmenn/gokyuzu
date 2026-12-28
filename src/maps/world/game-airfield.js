@@ -126,7 +126,7 @@ function batch() {
       }
     }
   }
-  function path(points, width, kind = 1) {
+  function path(points, width, kind = 1, level = -.035) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
@@ -138,8 +138,8 @@ function batch() {
       offset.addVectors(previous, next).normalize();
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
-      const k = vertex(p.clone().add(offset), -.035, width, distance, kind);
-      vertex(p.clone().sub(offset), -.035, -width, distance, kind);
+      const k = vertex(p.clone().add(offset), level, width, distance, kind);
+      vertex(p.clone().sub(offset), level, -width, distance, kind);
       if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
       previous.copy(next);
     }
@@ -225,6 +225,37 @@ const surfaceShader = `
   }
 `;
 
+// Fill only the reserved service box and the existing lead-in. Airport
+// polygons sometimes stop short of the bag train or of the taxi centre.
+// Keep this visual patch out of the ground planner's indexed pavement.
+function standApron(parent,field,paths,resident,night) {
+  const {gate,x,z} = field;
+  if (!gate?.mapped) return;
+  const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
+  const at = (back,side=0) => new THREE.Vector2(
+    gate.x-x-s*back+c*side, gate.z-z+c*back+s*side);
+  const lateral = p => (p.x-gate.x)*c+(p.z-gate.z)*s;
+  const aft = p => (p.z-gate.z)*c-(p.x-gate.x)*s;
+  let crossing = Infinity;
+  for (const path of paths) for (let i=1; i<path.length; i++) {
+    const a=path[i-1], b=path[i], u=lateral(a), v=lateral(b);
+    if (u*v>0 || Math.abs(u-v)<.01) continue;
+    const d = THREE.MathUtils.lerp(aft(a),aft(b),u/(u-v));
+    if (d>38) crossing=Math.min(d,crossing);
+  }
+  // The game's pushback reservation ends 94 m behind the centre. Never
+  // project a line across an unmapped gap beyond that limit.
+  const link = crossing>65 && crossing<=94;
+  if (!resident && !link) return;
+  const pad = batch();
+  if (resident) pad.polygon([[at(-39,-39),at(-39,39),at(39,39),at(39,-39)]],-.086);
+  if (link) {
+    pad.polygon([[at(65,-13),at(65,13),at(crossing,13),at(crossing,-13)]],-.086);
+    pad.path([at(65),at(crossing)],.19,4,-.023);
+  }
+  parent.add(pad.mesh('gate-apron',5,night));
+}
+
 function mappedSurfaces(plan, utm, field, night) {
   const { x, z, elevation, inStrip } = field;
   const [tx, ty] = plan.tile;
@@ -265,7 +296,7 @@ function mappedSurfaces(plan, utm, field, night) {
   for (const p of plan.stands || []) {
     const line = project(p);
     // Suppress the estimated stand under the assigned, surveyed stop.
-    if (field.gate && Math.hypot(x + line[0].x - field.gate.stop.x, z + line[0].y - field.gate.stop.z) < 25) continue;
+    if (field.clearance.service.overlaps(line,5.6)) continue;
     apron.guide(line);
   }
   for (const p of plan.taxi) {
@@ -305,6 +336,7 @@ function mappedSurfaces(plan, utm, field, night) {
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
   if (taxi.count()) root.add(taxi.mesh('taxiways', 4, night));
   if (halls.count()) root.add(halls.mesh('terminals', 6, night));
+  if (taxi.count()) standApron(root.getObjectByName('taxiways'),field,taxiPaths,resident,night);
   const centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (centerline) {
     centerline.name = 'taxi-centerline';
