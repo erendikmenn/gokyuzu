@@ -32,19 +32,26 @@ for (const [origin,id] of pairs) {
     const plan=airportGeometry(raw,job);
     const blocks=cityGeometry(raw,job);
     site.install(t,plan);
-    city.install(t,blocks);
+    const entry=city.install(t,blocks);
     if (!blocks || !plan?.anchors) continue;
-    // gameCity zeroes an excluded footprint as a range in its position
-    // buffer. Check the selected outline and its covered lower parts.
+    // Exercise the deferred batches at close range. At install time the
+    // renderer has only sampled its nearest prefix of 64 buildings.
+    const focus={...entry.mesh.position,altitudeM:site.elevation};
+    for(let i=0;i<120 && entry.ready<blocks.ends.length;i++)city.update(focus,.05);
+    assert.equal(entry.ready,blocks.ends.length,'all footprint exclusions evaluated');
+    // Check both the selected outline and its covered lower parts.
     const owned=new Set();
     for (const a of [plan.anchors,plan.covered]) {
       for (let j=0;j<a.length;j+=2) owned.add(a[j]+','+a[j+1]);
     }
     let start=0;
     for (let j=0;j<blocks.anchors.length;j+=3) {
-      const a=blocks.anchors, end=a[j+2]*3;
+      const a=blocks.anchors, end=a[j+2];
       if (owned.has(a[j]+','+a[j+1])) {
-        assert.ok(!blocks.pos.subarray(start,end).some(Boolean),id+' duplicated city shell at '+t.key);
+        const where=id+' duplicated city shell at '+t.key+' building '+j/3;
+        assert.ok(entry.hidden.has(j/3),where);
+        // Anchors count vertices. Positions have three components per vertex.
+        for(let i=3*start+1;i<end*3;i+=3)assert.ok(blocks.pos[i]<site.elevation-100,where);
         checked++;
       }
       start=end;
@@ -52,12 +59,14 @@ for (const [origin,id] of pairs) {
   }
   site.update(gate);
   city.update({...gate,altitudeM:site.elevation},1);
-  assert.equal(!!site.cab,['EGLL','KJFK','OMDB','LFPG'].includes(id));
+  assert.equal(!!site.cab,['EGLL','KJFK','OMDB','LFPG','SBGR'].includes(id));
   assert.equal(site.cab,cab,'no bridge exchange on city arrival');
   assert.deepEqual(gate,initial);
   if (available) assert.ok(checked>0,id+' actual city footprint overlap');
   root.updateMatrixWorld();
-  const walls=[],ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  // A hidden shell sits below the terrain. Restrict the test to the actual
+  // stand from its pavement through and above a parked aircraft.
+  const walls=[],ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,500.1);
   root.traverseVisible(m=>{
     if (m.name.startsWith('world-city-') || m.name==='terminals') walls.push(m);
   });
