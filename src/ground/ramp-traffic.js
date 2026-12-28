@@ -10,7 +10,9 @@ export function ease(value) {
 // Stations measured from nose-gear ground contact in the Blender layouts.
 // [forward, starboard, height] in metres. The fuel point is under the right wing.
 const aircraft = {
-  a350: { door: [1.24, -2.86, 5.04], hold: [-40.81, 1.93, 3.31], fuel: [-25, 14.5, 4.47], axle: .525 },
+  // A350 GLB service_* nodes relative to contact_nose. The tow eye
+  // turns with the truck, 40 cm ahead of the axle.
+  a350: { door: [1.24, -2.838, 5.04], hold: [-40.81, 1.933, 3.31], fuel: [-25.52, 13.8, 4.465], axle: .525, towOffset: .4 },
   a320neo: { door: [.03, -1.9, 3.5], hold: [-17.62, 1.15, 2.18], fuel: [-12.5, 9.2, 3.45], axle: .36 },
   b737: { door: [-.98, -1.82, 2.71], hold: [-24.11, 1.45, 1.72], fuel: [-13.6, 9.2, 3.05], axle: .325 },
 };

@@ -102,7 +102,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     }
     if (fleet.train.every(Boolean)) gear.train(train.map(p=>({...p,y:trainHeight(p)})), origin, layout.hold, carts, t);
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
-    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout.axle, tractor.bar);
+    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar);
     gear.finish();
     stable = !loading && !tug && !tractor.driving && (!fleet.stairs || stairTravel === dock);
   }

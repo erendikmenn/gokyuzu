@@ -469,7 +469,7 @@ export function equipment(root, ground, aircraft) {
     }
   }
 
-  function drawbar(p, axis, axle, k) {
+  function drawbar(p, axis, {axle, towOffset = 0}, k) {
     for (const s of [-1, 1]) {
       box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
@@ -477,7 +477,7 @@ export function equipment(root, ground, aircraft) {
     }
     if (!k || !axis) return;
     const a = local(p, 3.12, 0, .6);
-    const b = lerp(a, ground(axis, axle), k);
+    const b = lerp(a, ground(station(axis, towOffset), axle), k);
     tubes.beam(yellow, a, b, .16, .16);
     const fork = { ...b, h: axis.h };
     for (const s of [-1, 1]) {
