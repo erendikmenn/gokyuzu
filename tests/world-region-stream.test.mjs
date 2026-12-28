@@ -78,18 +78,30 @@ console.log('PASS native region ownership, delayed activation, disposal, re-entr
 // requesting the local assets and reaching the switch to the local map.
 wait=null;
 const edge=point({lon:-122.4,lat:37.45}), warm=[];
-let release;
+let release,finished=0;
 const block=new Promise(resolve=>{release=resolve;});
 const flight=create(sea,{playable:true,precompile(object,soon){
-  assert.equal(soon,true); warm.push(object); return block;
+  assert.equal(soon.stopped,false); soon.upload={finish(){finished++;}}; warm.push(object); return block;
 }});
 await flight.ready;
 tick(flight,edge);await settle(flight);tick(flight,edge);tick(flight,edge);
 await Promise.resolve();
 assert.equal(warm.length,1);
 assert.ok(globe);
-tick(flight,b);assert.equal(flight.stats.region,'sf');
+tick(flight,b);assert.equal(flight.stats.region,'sf');assert.equal(finished,1);
 tick(flight,sea);release();
 await new Promise(resolve=>setTimeout(resolve,55));
 assert.equal(warm.length,1,'no scheduled work after the scene was released');
 flight.dispose();
+
+const ordered=[];
+const retry=create(sea,{playable:true,async precompile(o) {
+  ordered.push(o.name);
+  if(ordered.length===1)throw new Error('test shader failure');
+}});
+await retry.ready;
+tick(retry,edge);await settle(retry);tick(retry,edge);
+for(let n=0;n<60 && ordered.length<4;n++) await new Promise(r=>setTimeout(r,5));
+assert.deepEqual(ordered,['','airports','city','landmarks']);
+tick(retry,b);assert.equal(retry.stats.region,'sf');
+retry.dispose();

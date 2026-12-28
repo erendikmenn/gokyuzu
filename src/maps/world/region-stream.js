@@ -39,6 +39,7 @@ export function regionMatrix(out,t) {
 function releasePack(pack){
   if(!pack)return;
   pack.local.closed=true;
+  pack.warm?.stop();
   pack.root.removeFromParent();
   pack.terrain.dispose();
   // Only release resources created for this scene, not shared loader images
@@ -166,16 +167,25 @@ async function assemble(ctx,registry,id,point,factories,fields) {
 // hidden pack has selected tiles, give each layer a turn in the same
 // shader and texture queue as the local maps. Visibility never waits on it.
 function prepareRegion(pack) {
-  if (pack.preparing || !pack.local.precompile || !pack.local.playable) return;
-  pack.preparing = true;
+  if (pack.warm || !pack.local.precompile || !pack.local.playable) return;
+  pack.warm = {
+    stopped: false,
+    // The texture queue may have sent only part of a compressed mip.
+    // Complete that picture synchronously before it can be drawn.
+    stop() {
+      this.stopped = true;
+      try { this.upload?.finish(); } catch { /* three retries on draw */ }
+      this.upload = null;
+    },
+  };
   const parts = [pack.terrain, ...pack.layers];
   const next = () => {
-    if (pack.local.closed || pack.root.visible || !parts.length) return;
+    if (pack.warm.stopped || !parts.length) return;
     const part = parts.shift();
     Promise.resolve().then(() => {
-      if (!pack.local.closed && !pack.root.visible) return pack.local.precompile(part.object, true);
+      if (!pack.warm.stopped) return pack.local.precompile(part.object, pack.warm);
     }).catch(() => {}).then(() => {
-      if (parts.length && !pack.local.closed) setTimeout(next, 24);
+      if (parts.length && !pack.warm.stopped) setTimeout(next, 24);
     });
   };
   next();
@@ -241,6 +251,7 @@ export function streamRegions(ctx,base,registry,factories){
   }
   function toggle(next){
     if(next===active)return;
+    next?.warm?.stop();
     active=next;
     base.showGlobe(!active);
     if(pack)pack.root.visible=!!next;
