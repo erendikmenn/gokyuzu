@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { gameCanopy } from '../src/maps/world/game-canopy.js';
+import { species } from '../src/maps/world/city-canopy.js';
 import { createCityTrees } from '../src/world-sf/city_trees.js';
 
 // Keep this independent of staging URLs and GLTF availability. The native
@@ -49,6 +51,40 @@ try {
   let releases=0;
   mesh.geometry.addEventListener('dispose',()=>releases++);
   layer.disposeStream();assert.equal(releases,1);
+
+  // A tile may arrive after loading, or the player may leave during GPU
+  // preparation. Do not expose a half-linked material in either case.
+  for (const outcome of ['complete','leave','failure']) {
+    const group=new T.Group(), stats={};
+    let resolve,reject,waiting,released=0,calls=0;
+    const linking=new Promise((yes,no)=>{resolve=yes;reject=no;});
+    const canopy=gameCanopy(group,{fwd:(x,y)=>[x*111000,y*111000]},()=>0,()=>false,stats,{
+      camera,renderer:{},quality:{deviceClass:'software'},
+      loader:{gltf:{},loadGLTF:model,loadJSON:async()=>({city:{trees:{species,lod1:'far.glb',lod0:'near.glb'}}})},
+      precompile(root) {
+        calls++;
+        waiting=root;
+        root.children[0].geometry.addEventListener('dispose',()=>released++);
+        return linking;
+      },
+    });
+    canopy.install({slot:0,x:8192,y:8192},{buffer});
+    canopy.update(20,.1);
+    for(let i=0;i<30&&!waiting;i++)await new Promise(done=>setImmediate(done));
+    assert.equal(waiting?.name,'world-vegetation');
+    assert.ok(waiting.children[0].isInstancedMesh && waiting.children[0].instanceColor);
+    canopy.update(20,.1);
+    assert.equal(calls,1);
+    assert.equal(group.children.length,0);
+    if(outcome==='leave')canopy.dispose();
+    if(outcome==='failure')reject(Error('GPU unavailable'));else resolve();
+    await new Promise(done=>setImmediate(done));
+    assert.equal(group.children.length,outcome==='complete'?1:0);
+    if(outcome==='complete')assert.equal(group.children[0],waiting);
+    if(outcome==='failure')assert.equal(stats.treePack,'offline');
+    canopy.dispose();
+    assert.equal(released,1);
+  }
 } finally {
   layer?.disposeStream();globalThis.fetch=originalFetch;
 }

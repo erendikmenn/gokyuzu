@@ -51,7 +51,8 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
       trees.object.name='world-vegetation';
       // The distant canopy can arrive after the loading scene. Link its
       // actual materials off-scene, just like the near-tree pack.
-      await ctx.precompile?.(trees.object);
+      try { await ctx.precompile?.(trees.object); }
+      catch(error) { trees.disposeStream(); throw error; }
       if(closed){trees.disposeStream();return;}
       layer=trees;
       group.add(layer.object);
