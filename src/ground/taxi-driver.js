@@ -54,9 +54,10 @@ export function taxiDriver(f,route,world,current=()=>true) {
     }
     // Metres on the mapped taxiway. Reserve the wider offsets for
     // tight bends, returning to the centre on straights and the runway.
-    // Keep a small margin for the inside bogie as it straightens out
-    // (LTFJ B, 24L). The maximum nose offset stays at 8.1 m.
-    const limit=5.05+clamp((.4-cos)*22,0,3.05);
+    // Allow the inside truck more room when turning off the runway.
+    // On departure, keep the narrower lead for lining up on centre.
+    const lead=route.inbound?5.05:4.9;
+    const limit=clamp(lead+(.4-cos)*22,lead,8.1);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
     return {x:p.x+(b.z-a.z)*d,z:p.z-(b.x-a.x)*d};
