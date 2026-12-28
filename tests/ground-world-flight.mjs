@@ -11,8 +11,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Scene } from 'three';
-import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { loadTaxiCharts } from './ground-charts.mjs';
 import { parkedColliders } from './ground-parked.mjs';
 import { openTaxiPaths } from '../src/ground/stands.js';
 import { distance, groundField, groundGame, models } from './ground-game.mjs';
@@ -31,21 +30,7 @@ const args=process.argv.slice(2);
 const [from='LTFM',to='KSFO']=args.filter(a=>!a.startsWith('--'));
 const wasm=args.includes('--wasm');
 const charts=args.find(a=>a.startsWith('--chart='))?.slice(8);
-const externalCharts=new Set();
-if(charts){
-  const pages=JSON.parse(await readFile(join(charts,'pages.json'),'utf8'));
-  for(const key of Object.keys(pages))if(key.startsWith('taxi/'))externalCharts.add(key.slice(5));
-  globalThis.irtifaTaxi=async(id,signal)=>{
-    const slot=pages['taxi/'+id];
-    if(!slot)return null;
-    const [hash,offset,n]=slot;
-    assert.match(hash,/^[a-f0-9]{24}$/);
-    const page=await readFile(join(charts,hash+'.bin'),{signal});
-    assert.equal(createHash('sha256').update(page).digest('hex').slice(0,24),hash);
-    assert.ok(Number.isSafeInteger(offset) && Number.isSafeInteger(n) && offset>=0 && n>0 && offset+n<=page.length);
-    return page.subarray(offset,offset+n);
-  };
-}
+const externalCharts=await loadTaxiCharts(charts);
 const selection=args.find(arg=>arg.startsWith('--arrival='))?.slice(10);
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT','YSSY'];
