@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { bindDoors } from '../src/aircraft/a350/doors.js';
 import { rampDoors } from '../src/ground/ramp-doors.js';
+import { baggageRun } from '../src/ground/baggage-transfer.js';
 import { createRamp } from '../src/ground/ramp.js';
 import { serviceLayout } from '../src/ground/ramp-traffic.js';
 import { serviceShot } from '../src/ground/ramp-view.js';
@@ -16,7 +17,7 @@ const loader={loadGLTF:async()=>({scene:library})};
 const nose={x:0,z:0,h:0},guide={p:nose};
 const camera=new T.PerspectiveCamera(57,1360/768,.5,6000);
 const m=new T.Matrix4(),v=new T.Vector3(),ray=new T.Raycaster();
-const point=(x,z)=>new T.Vector3(x,.316,z).applyMatrix4(m);
+const point=(x,z)=>new T.Vector3(x,.218,z).applyMatrix4(m);
 const visible=(p,meshes)=>{
   ray.set(camera.position,v.subVectors(p,camera.position).normalize());
   ray.far=p.distanceTo(camera.position)-.002;
@@ -52,7 +53,7 @@ for(const id of ['a350','a320neo','b737']){
   assert.equal(trim.count,0,'no cases until dispatched');
   frame('empty',0,0);
   const foot=scene.getObjectByName('baggage_cart').position.x-1.42;
-  assert.equal(trim.count,16);
+  assert.equal(trim.count,60);
   const lod=trim.parent.parent;
   assert.ok(lod.isLOD);
   for(const [metres,detail] of [[4,true],[108,false],[99,false],[84,true]]){
@@ -69,25 +70,44 @@ for(const id of ['a350','a320neo','b737']){
   let clear=0;
   for(let i=0;i<trim.count;i++){
     trim.getMatrixAt(i,m);
-    if(m.elements[13]<1)continue;
+    if(m.elements[13]<1.86)continue;
     for(let u=-2;u<=2;u++)for(let w=-2;w<=2;w++)
       if(visible(point(u*.085,w*.1),carts))clear++;
   }
-  assert.equal(clear,200,'top tier labels clear both cart rails');
+  assert.equal(clear,300,'top tier labels clear both cart rails');
   const geometry=[];
-  model?.root.traverseVisible(o=>{if(o.isMesh)geometry.push(o);});
+  model?.root.traverseVisible(o=>{
+    if(o.isMesh){o.geometry.computeBoundingBox();geometry.push(o);}
+  });
   scene.traverse(o=>{if(o.isLOD)o.update(camera);});
   scene.traverseVisible(o=>{if(o.isMesh && !o.material.transparent)geometry.push(o);});
+
+  // Look through the ladder frame from the unmodified service shot. A
+  // populated instance buffer alone cannot prove that all 60 are readable.
+  let least=25;
+  for(let i=0;i<60;i++){
+    trim.getMatrixAt(i,m);
+    let samples=0;
+    for(let u=-2;u<=2;u++)for(let h=0;h<5;h++){
+      const p=new T.Vector3(.075*u,.036+h*.034,.274).applyMatrix4(m);
+      const ndc=p.clone().project(camera);
+      if(ndc.x>-.52 && ndc.x<.822 && ndc.y<.756 && ndc.y>-.90 && visible(p,geometry))samples++;
+    }
+    least=Math.min(least,samples);
+    assert.ok(samples>=10,[id,i,'only',samples,'outboard samples visible'].join(' '));
+  }
+  console.log('PASS',id,'60 individually visible cases, at least',least,'of 25 outboard samples');
 
   // Sample the full transfer at each percentage point. Test a point above
   // the lid of each moving case against the open GLB, rails, trailer,
   // other bags and lamp posts. A completed flight must show an empty belt.
   for(const phase of ['loading','unloading']){
     let occupied=0,four=0;
-    const crossed=new Set();
+    const crossed=new Set(), clock=baggageRun(id,60);
+    let narrowest=Infinity;
     if(phase==='unloading')frame('unload',0,60);
     for(let k=0;k<=100;k++){
-      frame(phase,k/100,phase==='loading'?Math.floor(k*.6):60-Math.floor(k*.6));
+      frame(phase,k/100,clock.seek(phase==='loading',k/100));
       let count=0;
       for(let j=0;j<trim.count;j++){
         trim.getMatrixAt(j,m);
@@ -95,8 +115,9 @@ for(const id of ['a350','a320neo','b737']){
         assert.ok(Math.abs(m.elements[14]+d)<.001,'centred on incline');
         const lid=point(0,0), ndc=lid.clone().project(camera);
         assert.ok(ndc.x>-.52 && ndc.x<.822 && ndc.y<.756 && ndc.y>-.90);
-        const delta=point(-.21,0).project(camera).sub(point(.21,0).project(camera));
+        const delta=point(-.2,0).project(camera).sub(point(.2,0).project(camera));
         const width=Math.hypot(delta.x*680,delta.y*384);
+        narrowest=Math.min(narrowest,width);
         assert.ok(width>15,'case narrower than 15 pixels');
         assert.ok(visible(lid,geometry),[id,phase,k,j,'lid blocked'].join(' '));
         count++;
@@ -105,12 +126,12 @@ for(const id of ['a350','a320neo','b737']){
       if(count)occupied++;
       if(count>=4)four++;
     }
-    assert.equal(crossed.size,16);
-    assert.ok(occupied>=83 && four>=52,'sustained stream on the visible incline');
-    assert.equal(trim.count,phase==='loading'?0:16);
-    console.log('PASS',id,phase,occupied,'frames with cases,',four,'with at least four');
+    assert.equal(crossed.size,60);
+    assert.ok(occupied>=90 && four>=65,'sustained stream on the visible incline');
+    assert.equal(trim.count,phase==='loading'?0:60);
+    console.log('PASS',id,phase,occupied,'frames with cases,',four,'with at least four, min width',narrowest.toFixed(2),'px');
   }
-  if(id==='a350'){
+  {
     // Follow the first incoming and last outgoing case on the cross-bed.
     // Test the complete bounding envelope, including the handle and wheels.
     const unit=new T.Box3(),bounds=new T.Box3(),part=new T.Box3(),other=new T.Matrix4();
@@ -123,16 +144,19 @@ for(const id of ['a350','a320neo','b737']){
     for(const loading of [true,false]){
       frame(loading?'load':'unload',0,loading?0:60);
       let previous=1;
+      const clock=baggageRun(id,60);
       for(let k=1;k<=125;k++){
-        const u=k/5000;
-        frame(loading?'loading':'unloading',loading?1-u:u,loading?Math.floor((1-u)*60):60-Math.floor(u*60));
+        const u=k/125*clock.line.turn/(clock.duration*clock.rate);
+        const progress=loading?1-u:u;
+        frame(loading?'loading':'unloading',progress,clock.seek(loading,progress));
         assert.equal(trim.count,1);
         trim.getMatrixAt(0,m);
         const shift=m.elements[14]+d;
         assert.ok(shift>=-.00001 && shift<=previous+.00001);
         previous=shift;
         bounds.copy(unit).applyMatrix4(m);
-        assert.ok(bounds.max.x<x-.03 && bounds.min.x>x-.73,'inside the sill, outside the liner');
+        const liner=id==='a350'?x-.73:.16;
+        assert.ok(bounds.max.x<x-.03 && bounds.min.x>liner,'inside the sill, outside the liner');
         let support=0;
         for(let i=0;i<bed.count;i++){
           bed.getMatrixAt(i,other);
@@ -144,7 +168,7 @@ for(const id of ['a350','a320neo','b737']){
         }
         assert.ok(support>=2,'case spanning rollers');
         if(k!==1)continue;
-        assert.ok(shift>.89);
+        assert.ok(shift>(id==='a350'?.89:id==='a320neo'?.64:.37));
         // A test of the eight corners alone misses slits at the jamb.
         // The case must leave the picture before its instance is retired.
         const size=bounds.getSize(new T.Vector3()),p=new T.Vector3();

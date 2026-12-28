@@ -6,6 +6,8 @@ import { apronSink, contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
 import { baggage } from './ramp-bags.js';
+import { baggageRun, clearance, LANE } from './baggage-transfer.js';
+import { bridgeEdge, moveBaggage } from './baggage-motion.js';
 import { rad, station, ease } from './ramp-traffic.js';
 
 const bright=0xc3cfd1, yellow = 0xf6b430, steel = 0x79838a, dark = 0x303641, white = 0xe5e8e6;
@@ -510,90 +512,58 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
       beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
     }
-    // Stage the cases when the service train is dispatched. A stand
-    // waiting for the call keeps the empty parked trailers.
-    const total = k>0 ? Math.min(t?.count || 0, bags.capacity) : 0;
-    if(total)bags.locate(first);
-    const parked = total ? Math.round(total * (1 - (t.bags ?? t.count) / t.count)) : 0;
-    const loading = t?.phase === 'loading', unloading = t?.phase === 'unloading';
-    if (!unloading) onArrival = parked;
-    const initial = unloading ? Math.min(total,onArrival) : 0;
-    const transfers = total - initial;
-    // Run the same path backwards to load. Each visible case has its own
-    // slot and leaves it only once. Keep a case on the intermediate rollers
-    // until it reaches the transverse feed instead of swapping carts in air.
-    const slot=i=>(i%4-1.5)*.622;
-    const trainStep=Math.hypot(first.x-second.x,first.z-second.z);
-    const along=i=>slot(i)-(i<8?0:trainStep);
-    // Time is measured in intervals between cases. The near lift has to
-    // stow before the following handle reaches the throat of the belt.
-    // Keep the carousel and the ramp moving at comparable speeds.
-    // Allow an extra half-interval for the taller, longer A350 incline.
-    const wide=aircraft==='a350', slideTime=.56, runSpeed=wide?2:1.52;
-    const lateral=wide?slideTime:0, beltTime=(wide?5.5:5)+lateral;
-    const finish=i=>beltTime+Math.abs(along(i))/runSpeed+slideTime;
-    const active=loading || unloading;
-    const fraction=loading ? 1-t.progress : t?.progress;
-    const cursor=active ? (fraction||0)*(transfers-1+finish(total-1)) : 0;
-    const lane=-.375, stack=.354;
-    for(let i=0;i<(active?total:parked);i++){
-      const cart=i<8 ? first : second;
-      const y=.731+(i%8<4?0:bags.stackHeight(i-4));
-      const time=cursor-(i-initial);
-      if(!active || i<initial || time>=finish(i)) {
-        bags.place(i,local(cart,slot(i),stack,y),Math.PI/2-cart.h*rad);
-      } else if(time>=beltTime){
-        const dist=along(i), run=Math.min(Math.abs(dist),(time-beltTime)*runSpeed);
-        const u=1+(time-finish(i))/slideTime;
-        const slide=ease((u-.14)/.86), side=lane+slide*(stack-lane);
-        const height=.834+Math.max(0,y-.834)*ease(u/.26)
-          +Math.min(0,y-.834)*ease((u-.64)/.36)+.06*4*slide*(1-slide);
-        const centre=local(first,Math.sign(dist)*run,side,height);
-        bags.place(i,centre,Math.PI/2-first.h*rad);
-        if(u>0){
-          // Withdraw the lifting tray horizontally before lowering it.
-          // Otherwise its underside cuts into the case below the stack.
-          const reach=slide*(1-ease((slide-.43)/.27));
-          const lift=(height-.834)*(1-ease((slide-.69)/.18));
-          const pad=local(first,Math.sign(dist)*run,lane+reach*(stack-lane),.819+lift);
-          box(steel,pad,.48,.026,.43,first.h);
-          beam(yellow,local(first,slot(i)-(i<8?0:trainStep),lane,.758),raised(pad,-.018),.081,.042);
-        }
-      }
+    // Keep the manifest in ID order, even while the two trailers turn
+    // independently. A resumed unload starts after the last parked case.
+    const total = k>0 ? Math.min(t?.count || 0,bags.capacity) : 0;
+    const parked = Math.max(0,total-(t?.bags ?? total));
+    const loading = t?.phase==='loading', unloading = t?.phase==='unloading';
+    if(t?.phase==='unload')onArrival=parked;
+    let run=t?.transfer;
+    if(!run && total && (loading || unloading)){
+      run=baggageRun(aircraft,total,unloading?Math.min(total,onArrival):0);
+      run.seek(loading,t.progress||0);
     }
+    const lane=LANE;
     const aft = aircraft==='a350' || aircraft==='a320neo' || aircraft==='b737';
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
     if (aircraft==='a350' && k>.4) aftBay(nose,hold,unfold);
     else if(aft && k>.75 && t?.phase!=='disconnect'){
-      // Follow the lower sill into the narrow-body hold.
-      for(let i=0;i<5;i++)
-        box(steel,local(nose,hold[0],hold[1]-.13-i*.118,hold[2]+.075),.087,.06,.905,nose.h);
-      for(const s of [-1,1]){
-        const edge=local(nose,hold[0]+.477*s,hold[1]-.354,hold[2]+.092);
-        box(bright,edge,.573,.109,.047,nose.h);
-        box(yellow,raised(edge,.061),.548,.015,.046,nose.h);
-      }
+      // A smaller cross-bed turns the last case behind the aft jamb.
+      // Keep the guard clear of the belt shaft and the 737 inward plug.
+      const edge=aircraft==='b737'?.594:.884;
+      const at=(d,x,y)=>local(nose,hold[0]-d,hold[1]-x,hold[2]+y);
+      for(let i=0;i<7;i++)
+        box(steel,at((edge-.45)/2,.13+i*.118,.077),.087,.06,.45+edge,nose.h);
+      box(bright,at(-.477,.468,.092),.779,.109,.047,nose.h);
+      box(yellow,at(-.477,.468,.153),.768,.015,.046,nose.h);
+      const guard=aircraft==='b737'?.23:.35;
+      box(0x394d60,at((edge+guard)/2,.111,.389),.022,.564,edge-guard,nose.h);
+      box(0x394d60,at(edge,.506,.389),.812,.564,.014,nose.h);
+      box(yellow,at((edge+guard)/2,.111,.67),.03,.027,edge-guard,nose.h);
     }
     const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
+    const feed = local(first,0,lane,.748);
+    if(total){
+      bags.locate(first);
+      moveBaggage(bags,run?total:parked,run,first,second,nose,a,b,feed,local,box);
+    }
     beltDeck(first,a,b,unfold);
     if (!unfold) return;
-    // The level feed passes through the open side of the first cart.
-    // Its rollers and the main belt pivot together at the inboard edge.
-    const feed = local(first,0,lane,.748);
     const throat = local(first,0,-.756,.748);
     // Rollers bridge the couplers only after both frames have straightened.
-    const gap=trainStep-2.78;
     if(unfold>.01){
-      const start=local(first,-1.39,lane,.764), tip=local(first,-1.39-gap*unfold,lane,.764);
+      const start=local(first,-bridgeEdge,lane,.764);
+      const tip=lerp(start,local(second,bridgeEdge,lane,.764),unfold);
       beam(dark,start,tip,.689,.081);
-      for(let i=0;i<6;i++){
-        const q={...lerp(start,tip,(i+.5)/6),h:first.h};
-        const diameter=.095*unfold, y=.069-diameter*.5;
+      for(let i=0;i<7;i++){
+        const q={...lerp(start,tip,(i+.5)/7),h:first.h};
+        const diameter=.095*unfold, y=.07-diameter*.5;
         tubes.beam(bright,local(q,0,-.327,y),local(q,0,.327,y),diameter,diameter);
       }
-      for(const x of [-.35,.35])box(yellow,local(first,-1.39-gap*unfold/2,lane+x,.793),.038,.048,gap*unfold,nose.h);
+      for(const x of [-.35,.35])
+        beam(yellow,local({...start,h:first.h},0,x,.029),local({...tip,h:first.h},0,x,.029),.038,.048);
     }
     const span = a.distanceTo(b);
     // Lights ride the folding side rails, just outside the case path.
@@ -637,50 +607,12 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     beam(steel, raised(a, -.22), a, .12, .12);
     // Belt cleats move with the cases. Wrap at the axles, not in the
     // middle of the visible deck. Keep the cleats tangent to the incline.
-    const level=feed.distanceTo(a);
-    // Park between the projecting side rail and the rear liner before
-    // translating. Include the handle and caster envelope at both ends.
-    const runLength=level+span+(wide ? .379 : aft ? .33 : 0);
-    // The powered rollers take a case clear of the moving transfer tray
-    // before the next one turns across it. Match the incline's speed at
-    // the hinge and carry that same speed through to the last roller.
-    const feedTime=level/1.84, beltSpeed=(runLength-level)/(beltTime-lateral-feedTime);
     const pitch=.27;
-    const offset=active ? (beltSpeed*cursor)%pitch : 0;
+    const speed=run ? (span-clearance)/(run.line.foot-run.line.outside) : 0;
+    const offset=run ? (speed*(run.clock+run.rewind))%pitch : 0;
     for(let d=pitch-offset;d<span && d<7.29;d+=pitch){
       const from=Math.max(0,d-.027),to=Math.min(span,d+.027);
       beam(steel,raised(lerp(a,b,from/span),.09),raised(lerp(a,b,to/span),.09),.906,.031);
-    }
-    if(transfers && span>.1 && active) {
-      // Follow the two contact patches under each case as it rocks over
-      // the hinge. Both endpoints include the height of the metal treads.
-      const end=level+span;
-      const point=d=>{
-        if (aft && d>end) return local({...b,h:nose.h},0,end-d,.107);
-        const p=d<level ? lerp(feed,a,d/level) : lerp(a,b,(d-level)/span);
-        p.y+=.086+.021*ease((d-level+.09)/.18);
-        return p;
-      };
-      for (let i=0;i<transfers;i++) {
-        const time=cursor-i;
-        if(time<=0 || time>=beltTime)continue;
-        const travel=beltTime-Math.max(lateral,time), u=Math.min(1,travel/feedTime);
-        const d=beltSpeed*travel+(level-beltSpeed*feedTime)*u*(2-u);
-        const lo=point(d-.29), hi=point(d+.29);
-        const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
-        const pitch=Math.atan2(hi.y-lo.y,run);
-        const centre=lerp(lo,hi,.5);
-        // At the convex upper hinge the case balances on the last roller.
-        // The chord between its ends otherwise cuts through the belt.
-        if (aft && Math.abs(d-end)<.29 && run>0) {
-          const u=Math.hypot(lo.x-b.x,lo.z-b.z)/run;
-          centre.y+=Math.max(0,b.y+.107-lo.y-u*(hi.y-lo.y));
-        }
-        // The A350's shallow recess ends at a bulkhead. Turn the motion
-        // across the second bed only once the whole case clears the sill.
-        const load=time<lateral ? local({...centre,h:nose.h},-.912*ease(1-time/lateral),0,0) : centre;
-        bags.place(initial+i,load,Math.PI/2-first.h*rad,pitch);
-      }
     }
   }
 

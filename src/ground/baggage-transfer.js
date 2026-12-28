@@ -19,8 +19,8 @@ export const slots = Array.from({ length: BAGS }, (_, id) => {
   const run = Math.abs(d - (rear ? spacing : 0)) - PITCH / 2;
   const arrive = run / runSpeed;
   const high = Math.max(shelf, DECK) + .012;
-  const rise = .06 + (high - DECK) * .58;
-  const slide = rise + .56, seat = slide + .13, free = seat + .06;
+  const rise = .09 + (high - DECK);
+  const slide = rise + .37, seat = slide + .13, free = seat + .06;
   const withdraw = free + .4, stow = withdraw + .08 + (shelf - shelves[0]) * .41;
   return { id, rear, d, shelf, high, arrive, rise, slide, seat, free, withdraw, stow };
 });

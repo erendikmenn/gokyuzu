@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { transferSeconds } from '../src/ground/gate-load.js';
+import { baggageRun } from '../src/ground/baggage-transfer.js';
+import { nearFleet } from '../src/ground/ramp-fleet.js';
 import { equipment } from '../src/ground/ramp-equipment.js';
 import { serviceRoads } from '../src/ground/ramp-traffic.js';
 
@@ -11,6 +14,9 @@ const shellColors=[hard.instanceColor,soft.instanceColor];
 assert.ok(shellColors.every(c=>c?.isInstancedBufferAttribute));
 assert.ok(!trim.instanceColor && batches.every(m=>!m.visible && !m.count));
 const matrix = new T.Matrix4();
+const cart=nearFleet('baggage_cart',[1.6,.22,.16,[1.1,-1.1]]);
+const rack=cart.group.children[0], down=new T.Vector3(0,-1,0), ray=new T.Raycaster();
+const worldToCart=new T.Matrix4(), p=new T.Vector3();
 let peak=0;
 for(const m of batches) {
   assert.ok(m.isInstancedMesh && m.castShadow && m.receiveShadow);
@@ -27,7 +33,7 @@ for(const id of ['a350','a320neo','b737']) {
     assert.equal(hard.count+soft.count,trim.count);
     assert.equal(hard.instanceColor,shellColors[0]);
     assert.equal(soft.instanceColor,shellColors[1]);
-    assert.ok(trim.count<=Math.min(count,16));
+    assert.ok(trim.count<=count);
     const physical=new Set();
     let triangles=0;
     for(const m of batches) {
@@ -48,30 +54,46 @@ for(const id of ['a350','a320neo','b737']) {
   }
   assert.equal(draw('unload',0,60),0);
   for (const phase of ['unloading','loading']) {
-    let previous=phase==='unloading'?0:16;
+    let previous=phase==='unloading'?0:60;
     for(let k=0;k<=100;k++){
       const n=draw(phase,k/100,phase==='loading' ? .6*k : 60-.6*k);
       assert.ok(phase==='unloading' ? n>=previous : n<=previous);
       previous=n;
     }
     if(phase==='unloading') {
-      assert.equal(previous,16);
-      assert.equal(draw('empty',0,0),16);
-      const bottom=[];
-      for(let i=0;i<16;i++){
+      assert.equal(previous,60);
+      assert.equal(draw('empty',0,0),60);
+      // Resolve the actual underside against both cantilevered runners.
+      // Include the lowest slats and the uppermost shelves of each dolly.
+      const seats=new Set();
+      for(let i=0;i<60;i++){
         trim.getMatrixAt(i,matrix);
-        const y=matrix.elements[13];
-        if(i%8<4){
-          assert.ok(Math.abs(y-nose.y-.731)<.001,'rests on slatted trolley floor');
-          bottom[i]=y+matrix.elements[5]*.312;
-        } else assert.ok(Math.abs(y-bottom[i-4])<.001,'stack height follows case size');
+        const c=vehicles.slice(1).find(q=>Math.hypot(q.x-matrix.elements[12],q.z-matrix.elements[14])<1.5);
+        assert.ok(c);
+        worldToCart.makeRotationY(-c.h*Math.PI/180).setPosition(c.x,c.y,c.z).invert();
+        p.setFromMatrixPosition(matrix).applyMatrix4(worldToCart);
+        assert.ok(Math.abs(p.x-.354)<.0001);
+        seats.add([vehicles.indexOf(c),p.y.toFixed(3),p.z.toFixed(3)].join('/'));
+        for(const d of [-.14,.14])for(const x of [-.205,.205]){
+          ray.set(new T.Vector3(p.x+x,p.y+.01,p.z+d),down);
+          const hit=ray.intersectObject(rack,false)[0];
+          assert.ok(hit && Math.abs(hit.distance-.01)<.0001,'both runners touch the case');
+        }
       }
+      assert.equal(seats.size,60);
     } else assert.equal(previous,0);
   }
-  assert.equal(draw('unload',0,30),8);
-  assert.equal(draw('unloading',0,30),8,'resume partial unloading');
-  assert.equal(draw('unloading',1,0),16);
-  assert.equal(draw('loading',0,0,0),0);
+  assert.equal(draw('unload',0,30),30);
+  assert.equal(draw('unloading',0,30),30,'resume partial unloading');
+  assert.equal(draw('unloading',1,0),60);
+  for(let count=0;count<=60;count++){
+    assert.equal(draw('load',0,0,count),count);
+    assert.equal(draw('loading',0,0,count),count);
+    assert.equal(draw('loading',1,count,count),0);
+    assert.equal(draw('unload',0,count,count),0);
+    assert.equal(draw('unloading',0,count,count),0);
+    assert.equal(draw('unloading',1,0,count),count);
+  }
   assert.equal(draw('loading',.5,0,1),1);
   assert.equal(draw('loading',1,1,1),0);
 }
@@ -119,7 +141,7 @@ for(const id of ['a350','a320neo','b737']) {
     geometry.computeBoundingBox();
     envelope.union(geometry.boundingBox);
   }
-  const bounds=Array.from({length:16},()=>new T.Box3());
+  const bounds=Array.from({length:60},()=>new T.Box3());
   equipmentBoxes.geometry.computeBoundingBox();
   function clear(box,other,label){
     if(!box.intersectsBox(other))return;
@@ -129,17 +151,25 @@ for(const id of ['a350','a320neo','b737']) {
   const [d,x]=roads.layout.hold, lane=train[1].x-.375;
   for(const phase of ['unloading','loading']){
     const previous=[], crossed=new Set(), belted=new Set();
-    let trays=0;
-    for(let step=0;step<=1000;step++){
+    const lifted=new Set(), transfer=baggageRun(id,60);
+    const steps=transferSeconds(60)*200;
+    let trays=0,peakStep=0;
+    for(let step=0;step<=steps;step++){
+      const progress=step/steps;
+      const bags=transfer.seek(phase==='loading',progress);
       loader.begin();
-      loader.train(train,nose,roads.layout.hold,1,{phase,progress:step/1000,count:60,bags:phase==='loading'?0:60});
+      loader.train(train,nose,roads.layout.hold,1,{phase,progress,count:60,bags,transfer});
       loader.finish();
       for(let i=0;i<hardware.count;i++){
         hardware.getMatrixAt(i,matrix);
         bounds[i].copy(envelope).applyMatrix4(matrix);
-        for(let j=0;j<i;j++)clear(bounds[i],bounds[j],'case');
+        for(let j=0;j<i;j++)if(bounds[i].intersectsBox(bounds[j]))clear(bounds[i],bounds[j],'case '+i+' vs '+j+' step '+step);
         const p=new T.Vector3().setFromMatrixPosition(matrix);
-        if(previous[i])assert.ok(previous[i].distanceTo(p)<.066,id+' discontinuous case '+i);
+        if(previous[i]){
+          const move=previous[i].distanceTo(p);
+          peakStep=Math.max(peakStep,move);
+          assert.ok(move<.02,id+' discontinuous case '+i+' at '+step+' delta '+move);
+        }
         if(p.x<x+.15 && Math.abs(p.z+d)<.01)belted.add(i);
         if(Math.abs(p.z+d-1.92)<.23){
           assert.ok(Math.abs(p.x-lane)<.01 && Math.abs(p.y-.834)<.01);
@@ -147,26 +177,36 @@ for(const id of ['a350','a320neo','b737']) {
         }
         previous[i]=p;
       }
-      // At zero heading identify each transverse lifting tray by its
-      // footprint. It and the ram immediately below must clear both tiers.
+      // Every tine, its actuator and its high-visibility end must
+      // clear all cases, even during the empty return below a shelf.
       for(let j=0;j<equipmentBoxes.count;j++){
         equipmentBoxes.getMatrixAt(j,matrix);
-        if(Math.abs(matrix.elements[0]-.48)>.0001 || Math.abs(matrix.elements[5]-.026)>.0001)continue;
+        if(Math.abs(matrix.elements[5]-.02)>.0001 || Math.abs(matrix.elements[10]-.036)>.0001)continue;
         trays++;
-        for(const k of [j,j+1]){
+        for(const k of [j-2,j-1,j,j+1]){
           equipmentBoxes.getMatrixAt(k,matrix);
+          assert.ok(matrix.determinant()>0,'non-degenerate fork');
           tray.copy(equipmentBoxes.geometry.boundingBox).applyMatrix4(matrix);
-          for(let i=0;i<hardware.count;i++)clear(tray,bounds[i],'tray');
+          for(let i=0;i<hardware.count;i++){
+            if(tray.intersectsBox(bounds[i]))clear(tray,bounds[i],'tray '+k+' vs '+i+' step '+step);
+            if(k===j && Math.abs(tray.max.y-bounds[i].min.y)<.0001 &&
+                tray.max.y>.84 && tray.min.z>bounds[i].min.z && tray.max.z<bounds[i].max.z &&
+                tray.max.x>bounds[i].min.x && tray.min.x<bounds[i].max.x)lifted.add(i);
+          }
         }
       }
     }
-    assert.equal(belted.size,16);
-    assert.equal(crossed.size,8);
-    assert.ok(trays>100);
+    assert.equal(belted.size,60);
+    assert.equal(crossed.size,30);
+    assert.equal(lifted.size,60);
+    assert.ok(trays>10000);
+    console.log('PASS',id,phase,steps,'steps, max movement',peakStep.toFixed(5),'m,',trays,'tines');
   }
   loader.dispose();
 }
-assert.ok(peak<18000);
+cart.dispose();
+assert.ok(peak<=60*250 && peak<18000);
+for(const m of [hard,soft])assert.ok((m.geometry.index.count+trim.geometry.index.count)/3<=250);
 gear.dispose();
 assert.equal(scene.children.length,0);
 console.log('PASS three aircraft, paired fittings, stack contact, 3 instanced draws, peak',peak,'triangles');

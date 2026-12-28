@@ -113,7 +113,7 @@ async function exercise(id,mode){
       if(step.tanker===1){
         assert.equal(lamps.count,4);
         assert.ok(scene.getObjectByName('refuelling-hose').visible);
-        assert.equal(scene.getObjectByName('baggage-shell').count+scene.getObjectByName('baggage-fabric').count,16);
+        assert.equal(scene.getObjectByName('baggage-shell').count+scene.getObjectByName('baggage-fabric').count,60);
       }
       const stage=step.phase==='refuel'?'refuel':step.tug!==undefined?'tow':
         ['docking','unload','loaded','disconnect'].includes(step.phase)?'dock':'bags';

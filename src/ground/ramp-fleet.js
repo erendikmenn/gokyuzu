@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { column, shelves, PITCH, RACK, LANE, DECK } from './baggage-transfer.js';
 
 // Stand equipment is built once, in metres (+x right, -z forward). Bake
 // paint and steelwork into a single indexed body. Glazing shares the contact
@@ -525,8 +526,8 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     cell.dispose();
     box(body,.806,1.963,4.539,.873,.055,.143);
   }else if(cart){
-    // The inboard half is a roller lane. Half-width end gates retain the
-    // stacked cases while leaving a straight run through both dollies.
+    // Half-width end gates retain all five tiers. The inboard half stays
+    // open for through traffic, even with a full rack alongside it.
     const navy=0x314b60, rubberEdge=0x29363f, caution=0xffbb37;
     for(const s of sides){
       const z=s*1.405;
@@ -534,13 +535,13 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       // Tubular top rails, corner sockets and striped latch plates. The
       // aircraft-facing bay is kept clear of the moving belt and handles.
       for(const x of [.018,.738]){
-        tube(steel,x,1.033,z,.054,.666,.054);
+        box(steel,x,1.367,z,.048,1.342,.048);
         box(rubberEdge,x,.895,z,.094,.252,.092);
         box(caution,x,1.025,z,.085,.046,.093);
-        tube(rubberEdge,x,1.364,z,.068,.028,.068);
+        box(caution,x,2.042,z,.063,.047,.063);
         for (const y of [.824,.95])tube(bright,x,y,z+s*.049,.024,.015,.024,half);
       }
-      for(const y of [1.102,1.343])tube(bright,.375,y,z,.037,.762,.037,0,0,half);
+      for(const y of [1.22,1.62,2.018])box(bright,.375,y,z,.762,.033,.033);
       for(const x of [.142,.609]){
         box(rubberEdge,x,.853,s*1.445,.226,.093,.026);
         box(amber,x,.853,s*1.461,.196,.059,.015);
@@ -573,24 +574,37 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     eye.dispose();
     tube(seam,0,.45,-2.03,.077,.142,.077);
     tube(gold,0,.528,-2.03,.101,.024,.101);
-    box(seam,0,.706,0,1.433,.036,2.718);
-    for(let i=0;i<11;i++)box(steel,0,.725,-1.2+i*.24,1.407,.009,.029);
-    box(rubber,-.37,.758,0,.71,.065,2.787);
-    // Only the upper arc of each roller projects above the chain bed.
-    // Its six facets catch the light while a case crosses the junction.
+    box(seam,0,.697,0,1.433,.014,2.718);
+    // Cantilevered shelf runners support the broad face. Each slot has an
+    // open centre for the lift tines, including the lowermost shelf.
+    for(let i=0;i<6;i++)for(const s of sides){
+      const z=-column(i)+s*.14;
+      for(const y of shelves)box(steel,RACK+.026,y-.014,z,.69,.028,.031);
+    }
+    // Individual chain housings leave two through-slots in each bay.
+    // The fork can descend below the rollers anywhere along its stroke.
     const roller=new T.CylinderGeometry(.5,.5,1,6,1,true,0,pi);
-    for(let j=-8;j<=8;j++)shape(roller,bright,-.37,.781,j*.163,.104,.667,.104,0,0,half);
+    for(let j=0;j<18;j++){
+      const z=(j-8.5)*PITCH/3;
+      box(rubber,LANE,.743,z,.684,.08,.104);
+      shape(roller,bright,LANE,DECK-.052,z,.104,.661,.104,0,0,half);
+    }
+    for(const s of sides){
+      box(rubber,LANE,.755,s*1.354,.684,.104,.062);
+      shape(roller,steel,LANE,DECK-.026,s*1.36,.052,.661,.052,0,0,half);
+    }
     roller.dispose();
-    for(const x of [-.711,-.03])box(caution,x,.792,0,.035,.051,2.807);
-    // Keep the top tube level with the second tier. The old third rail
-    // projected across the labels from the elevated service viewpoint.
-    box(navy,.741,.789,0,.069,.204,2.733);
-    for(const z of [-.64,.64])box(steel,.741,1.022,z,.043,.674,.046);
-    for(const y of [1.024,1.343])tube(bright,.741,y,0,.037,2.835,.037,half);
-    for(const z of [-.64,.64]){
-      box(navy,.748,.965,z,.076,.201,.117);
+    box(caution,-.716,.792,0,.033,.051,2.807);
+    // The outer ladder frame anchors the runners. Its uprights sit on
+    // bay boundaries so the coloured cases remain legible from the apron.
+    box(navy,.741,.75,0,.069,.128,2.733);
+    for(let i=-2;i<=2;i++)box(steel,.741,1.367,i*PITCH,.043,1.342,.032);
+    for(const y of shelves.slice(1))box(navy,.716,y-.009,0,.035,.026,2.801);
+    tube(bright,.741,2.018,0,.037,2.835,.037,half);
+    for(const z of [-PITCH,PITCH]){
+      box(navy,.748,.965,z,.076,.147,.072);
       tube(steel,.792,.987,z,.042,.023,.042,0,0,half);
-      box(caution,.764,1.283,z,.022,.097,.064);
+      box(caution,.764,1.942,z,.022,.097,.064);
     }
   }else if(name==='stairs_truck'){
     // Offset operator's cab clears the stringer at x=-.63, so the entry and

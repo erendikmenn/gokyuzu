@@ -200,9 +200,9 @@ for (const cancel of [false,true]) {
     moved=t.bags;
     // The first case is still on the apron after five seconds. The time
     // progress bar must not advance the dispatch weight ahead of the belt.
-    if(seconds<=7)assert.equal(moved,0);
-    if(seconds>=7.25 && seconds<7.75)assert.equal(moved,1);
-    if(seconds>=26 && seconds<27)assert.ok(moved===26 || moved===27);
+    if(seconds<=7.35)assert.equal(moved,0);
+    if(seconds>=7.36 && seconds<=8.1)assert.equal(moved,1);
+    if(seconds>=26.15 && seconds<26.88)assert.equal(moved,26);
     if(cancel && moved===31 && !t.aborting)button('cancel').click();
     if(t.aborting) {
       assert.equal(moved,31);
