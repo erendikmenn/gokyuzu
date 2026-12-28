@@ -3,7 +3,8 @@
 // image (src/ui/tools/bake_bay_map.py: desaturated, darkened, cool tint) with canvas blend modes, water left transparent
 // so the base map's navy water and shelf show through. Tile existence comes from world.terrain.nodes (the terrain
 // quadtree); without it the layer stays empty and the base map alone is drawn.
-import { assetData, retryIn } from '../core/assets.js';
+import { terrainPicture } from '../world-sf/terrain-images.js';
+import { retryIn } from '../core/assets.js';
 import { activeMap } from '../maps/index.js';
 import { terrainKey as KEY, imageryUrl } from '../world-sf/terrain-address.js';
 
@@ -65,7 +66,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     const e = { state: 'load', canvas: null, used: frame, L: n.L, x0: n.x0, z0: n.z0, size: n.size };
     cache.set(key, e);
     inflight++;
-    assetData(imageryUrl(new URL(`../../${assets}terrain/`, import.meta.url).href, n), 'blob')
+    terrainPicture(n, imageryUrl(new URL(`../../${assets}terrain/`, import.meta.url).href, n))
       .then((b) => createImageBitmap(b))
       .then((bmp) => {
         if (cache.get(key) !== e) { bmp.close?.(); return; }

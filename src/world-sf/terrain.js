@@ -5,6 +5,7 @@
 //    imagery as WebP, a few uploads per frame
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
+import { terrainPicture } from './terrain-images.js';
 import { Q, NV, perimeter } from './terrain-grid.js';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
@@ -53,8 +54,8 @@ function getSharedIndex() {
   return sharedIndex;
 }
 /** Image file -> THREE.Texture (versioned URL, retried like every asset request). */
-async function loadTexture(url) {
-  const t = new THREE.Texture(await assetImage(url));
+async function loadTexture(url, picture = assetImage) {
+  const t = new THREE.Texture(await picture(url));
   t.needsUpdate = true;
   return t;
 }
@@ -198,13 +199,15 @@ export async function createTerrain(ctx) {
     t.anisotropy = 8;   // as uploaded before (setQuality's later anisotropy change never reached the GPU copy)
     return t;
   };
+  const sharedImage = !other && ctx.surveyImages;
+  const style = file => sharedImage ? loadTexture(file, sharedImage) : loadTexture(BASE + file);
   let lateStarted = false, sinceStart = 0, waterFails = 0;
   let waterAt = ctx.slowLine ? 12 : Infinity;   // (seconds of flight at which update() asks for the full depth map)
   const lateTextures = () => {
     lateStarted = true;
     // (asked for once each: a connection lost in that half minute left the ground flat and the waves coarse for the whole
     // flight, so they are asked for again like the tiles)
-    const late = (file, use, tries = {}) => loadTexture(BASE + file).then(use).catch((e) => {
+    const late = (file, use, tries = {}) => style(file).then(t => { if (disposed) t.dispose(); else use(t); }).catch((e) => {
       const wait = retryIn(tries, e);
       reportLoadFailure('terrain', file, e, wait !== null);
       if (wait !== null) setTimeout(() => { if (!disposed) late(file, use, tries); }, wait);
@@ -251,7 +254,7 @@ export async function createTerrain(ctx) {
   let waveTex;
   try { waveTex = setupWaves(await loadTexture(BASE + 'waves_lo.png')); } catch (e) {
     if (isNetworkError(e)) throw e;
-    waveTex = setupWaves(await loadTexture(BASE + 'waves.png'));   // data built before waves_lo.png existed
+    waveTex = setupWaves(await style('waves.png'));   // data built before waves_lo.png existed
   }
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
@@ -442,7 +445,7 @@ export async function createTerrain(ctx) {
     inflight++;
     try {
       const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
-      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(imageryUrl(BASE, n), 'blob')
+      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : terrainPicture(n, imageryUrl(BASE, n))
         .then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
       // (the quality was raised meanwhile and this tile has its own picture now: asked for again, with it. The heights are

@@ -1,6 +1,6 @@
 import { geoParts } from './precision.js';
 import * as T from 'three';
-import { assetImage } from '../../core/assets.js';
+import { surveyImages } from '../../world-sf/terrain-images.js';
 import { createTerrainShared } from '../../world-sf/terrain-material.js';
 import { seaColours } from '../../world-sf/sea.js';
 import { setAnchor } from '../../world-sf/terrain-far.js';
@@ -44,6 +44,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   const inset=createLagoon(u,globalThis.irtifaInset,renderer,surveyAt);
   const images=createSurveyImagery(renderer,u,quality);
   const abort=new AbortController();
+  const picture=ctx.surveyImages=surveyImages(abort.signal);
   const earth=earthCoverage(renderer,images.stats,abort.signal);
   u.uEarth=earth.uniform;
   const cover=coverLayer(renderer,u,uploads,ctx);
@@ -62,7 +63,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   stats.terrainMaterial='sf-terrain';
   function texture(key,file) {
     if(!globalThis.Image)return;
-    return assetImage('assets/sf/terrain/'+file,{signal:abort.signal}).then(img=>{
+    return picture(file).then(img=>{
       if(closed)return;
       const next=new T.Texture(img);
       next.wrapS=next.wrapT=T.RepeatWrapping;
