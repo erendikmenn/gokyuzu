@@ -23,9 +23,10 @@ export function streetWidth(p) {
 }
 
 function streetClass(p,width) {
+  // Paths and rails on a viaduct must retain the water beneath them.
+  if(p.brunnel==='bridge'||p.class==='bridge')return 6;
   if(p.class==='pier'||p.class==='path'||p.class==='track'||p.class==='rail'||
      p.class==='transit'||p.surface==='unpaved'||p.subclass==='pedestrian')return 5;
-  if(p.brunnel==='bridge'||p.class==='bridge')return 6;
   return width>=11?1:width>=8.5?2:width>=5?3:4;
 }
 

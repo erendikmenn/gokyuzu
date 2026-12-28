@@ -48,6 +48,11 @@ for(let i=0;i<size;i++) {
   assert.equal(p[3],192,'raised deck uses the concrete class');
   assert.ok(Math.abs(distance(p)+4.25)<.07);
 }
+for(const props of [{class:'path',subclass:'footway'},{class:'transit',subclass:'subway'},{class:'rail'}]) {
+  const path=image();
+  streetField(path,size,ppm,[street({...props,brunnel:'bridge'},[[-3,-3],[147,147]])]);
+  assert.equal(pixel(path,32,32)[3],192,'the crossing owns this path above the water');
+}
 const loops=image();
 streetField(loops,size,ppm,[street({class:'tertiary'},[[1,41],[17,41],[17,41]],[[95,41],[127,41]])]);
 assert.equal(distance(pixel(loops,30,20)),6,'disjoint ways, including zero-length segments, stay disjoint');
@@ -72,6 +77,12 @@ assert.equal(streetWidth({class:'motorway',ramp:1}),5);
 assert.equal(streetWidth({class:'primary',brunnel:'tunnel'}),0);
 assert.equal(streetWidth({class:'misc'}),0);
 
+const area=[[300,300],[3800,300],[3800,3300],[300,3300]];
+const fills=[];
+ctx.fill=()=>fills.push(ctx.fillStyle);
+surveyCover(ctx,vectors([[{class:'bridge',brunnel:'bridge'},area,3]],{water:[[{class:'river'},area,3]]}),
+  {lat:42,z:14,size});
+assert.deepEqual(fills,['#0000ff'],'the 3D platform must not fill the river with another road');
 const material=flightMaterial({daylight:true,quality:{deviceClass:'desktop'}},
   createTerrainShared({rootMinX:0,rootMinZ:0}));
 const shader={...T.ShaderLib.standard,uniforms:{}};

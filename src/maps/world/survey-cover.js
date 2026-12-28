@@ -63,8 +63,11 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
       if(p.brunnel==='bridge'||p.class==='pier'||p.class==='bridge')counts.bridges++;
       if(p.class==='rail'||p.class==='transit')counts.rail++;
       else counts.roads++;
-      if(f.type===3)trace(ctx,f,inner,'#eb0000');
-      else lines.push([f,width]);
+      if(f.type===3) {
+        // A man_made=bridge area is the raised platform, not an island.
+        // Retain the underlying water and the roads beneath overpasses.
+        if(p.brunnel!=='bridge' && p.class!=='bridge')trace(ctx,f,inner,'#eb0000');
+      } else lines.push([f,width]);
     }
     const pixels=ctx.getImageData(0,0,size,size).data;
     streetField(pixels,size,ppm,lines,1);
