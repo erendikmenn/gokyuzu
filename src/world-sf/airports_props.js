@@ -5,6 +5,7 @@
 // The aircraft agents' LOD models (model.lodUrl) replace the props LODs for the aircraft closest to the camera; their
 // untextured materials are collapsed into one vertex-coloured part so each agent LOD costs only a few draw calls.
 import * as THREE from 'three';
+import { optionalAirportManifest } from './airport-manifest.js';
 import { nightCoat } from '../aircraft/night-skin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
@@ -153,7 +154,7 @@ function loadLibrary(ctx) {
 }
 
 // ---------------------------------------------------------------- agent LODs (optional)
-const agentCache = new Map();
+const agentLibraries = new WeakMap();
 /** Where the nose wheel of an aircraft model touches the ground: its contact_nose node, or, for a model exported without one, the
  *  place its flight data gives (a helicopter without a nose wheel: under its origin). */
 export function noseContact(scene, spec) {
@@ -232,11 +233,15 @@ export function* partsOf(id, scene, contact) {
   return parts.length ? { parts, tris } : null;
 }
 function loadAgentLod(id, ctx) {
-  if (!agentCache.has(id)) {
-    agentCache.set(id, (async () => {
+  const base = ctx.assets ? ctx.assets + 'airports/' : airportFiles.base;
+  let agentCache = agentLibraries.get(ctx.loader);
+  if (!agentCache) agentLibraries.set(ctx.loader, agentCache = new Map());
+  const key = base + ':' + id + ':' + (ctx.airportLodOverride?.[id] || '');
+  if (!agentCache.has(key)) {
+    agentCache.set(key, (async () => {
       try {
         // <map>/airports/manifest.json lists which agent LOD files existed at build time (no 404 probes)
-        const man = await ctx.loader.loadJSON(airportFiles.base + 'manifest.json').catch(() => ({}));
+        const man = await optionalAirportManifest(ctx.loader, base);
         if (man.lods && man.lods[id] === false && !(ctx.airportLodOverride && ctx.airportLodOverride[id])) return null;
         const mod = await loadCode(() => import(`../aircraft/${id}/model.js`));
         const rel = (ctx.airportLodOverride && ctx.airportLodOverride[id]) || (mod.model && mod.model.lodUrl);
@@ -247,13 +252,13 @@ function loadAgentLod(id, ctx) {
         const scene = gltf.scene, contact = noseContact(scene, (await loadCode(() => import(`../aircraft/${id}/spec.js`))).default);
         return await inSlices(partsOf(id, scene, contact), nextFrame);
       } catch (e) {
+        agentCache.delete(key);
         if (!isNetworkError(e)) return null;
-        agentCache.delete(id);   // connection lost: asked again by whoever wants it next
         throw e;
       }
     })());
   }
-  return agentCache.get(id);
+  return agentCache.get(key);
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color();

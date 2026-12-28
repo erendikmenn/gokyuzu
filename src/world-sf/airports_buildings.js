@@ -3,26 +3,15 @@
 // its footprint anchor at ground level; at runtime each node is dropped on the terrain, then all meshes are merged per
 // material (few draw calls). Night: window materials (userData / name containing "glass" or "win") glow.
 import * as THREE from 'three';
+import { optionalAirportManifest } from './airport-manifest.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
 import { proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices } from '../core/slices.js';
 
-// One World flight can visit several different airport libraries. Capture
-// the root before awaiting the request, even when a previous scene is closing.
-const manifests = new Map();
 export function assetManifest(loader, base = airportFiles.base) {
-  if (!manifests.has(base)) {
-    const pending = loader.loadJSON(base + 'manifest.json').catch((e) => {
-      manifests.delete(base);
-      if (isNetworkError(e)) throw e;
-      return {};
-    });
-    manifests.set(base, pending);
-  }
-  return manifests.get(base);
+  return optionalAirportManifest(loader, base);
 }
 
 /** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). pause: waits for the next frame: in one

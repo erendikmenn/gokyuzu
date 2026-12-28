@@ -2,6 +2,7 @@
 // Data: assets/sf/airports/<icao>.json + .bin (tools/geo/airports_build.py), buildings/props GLBs (blender/airports/*).
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
+import { airportManifest } from './airport-manifest.js';
 import { loadCode } from '../core/load-code.js';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { matched, unpackSteps } from './airport-pack.js';
@@ -30,7 +31,7 @@ export async function createAirports(ctx) {
   let ICAOS = SF_ICAOS;
   Object.assign(airportFiles, { base: BASE, tex: BASE + 'tex/', props: BASE + 'props.glb', propsExtra: undefined });
   if (ctx.map && ctx.map.id !== 'sf') {
-    const man = await ctx.loader.loadJSON(BASE + 'manifest.json');   // (missing: the world skips the layer)
+    const man = await airportManifest(ctx.loader, BASE);   // (missing: the world skips the layer)
     ICAOS = man.airports || ((ctx.runways && ctx.runways.airports) || []).map((a) => a.icao.toLowerCase());
     if (man.tex) airportFiles.tex = man.tex;
     if (man.props) airportFiles.props = man.props;
