@@ -28,7 +28,7 @@ BBOX = {
 if REGION_ID == 'ist':
     BBOX = {   # south, west, north, east (aerodrome polygons + a margin for the terminal / cargo / support areas)
         'ltfm': (41.215, 28.655, 41.315, 28.800),
-        'ltfj': (40.870, 29.275, 40.920, 29.335),
+        'ltfj': (40.870, 29.275, 40.920, 29.345),  # 24L threshold and A10/A11
         'ltba': (40.952, 28.780, 41.000, 28.850),
     }
 

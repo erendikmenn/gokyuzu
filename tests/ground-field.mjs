@@ -1,16 +1,17 @@
 // The same x/z projection and index as buildGround, using the optional local airport files.
 import { readFileSync, existsSync } from 'node:fs';
+import { readArrays } from '../src/world-sf/airports_ground.js';
+import { restoreEast } from '../src/world-sf/ltfj-east.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 
 export function loadField(map, icao, { paint=false }={}) {
   const base = new URL('../assets/' + map + '/airports/' + icao.toLowerCase(), import.meta.url);
   if (!existsSync(new URL(base + '.json')) || !existsSync(new URL(base + '.bin'))) return null;
-  const meta = JSON.parse(readFileSync(new URL(base + '.json')));
+  const raw = JSON.parse(readFileSync(new URL(base + '.json')));
   const buf = readFileSync(new URL(base + '.bin'));
-  function array(k) {
-    const [off, n, type] = meta.arrays[k];
-    return new ({ u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, f32: Float32Array }[type])(buf.buffer, buf.byteOffset + off, n);
-  }
+  const arrays = readArrays(raw, buf.byteOffset ? buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength) : buf.buffer);
+  const meta = restoreEast(raw, arrays);
+  const array = k => arrays[k];
   const children = [];
   for (const key of ['taxiway', 'apron', 'pad']) {
     const k = 'surf.' + key;

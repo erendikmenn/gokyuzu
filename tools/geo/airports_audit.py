@@ -33,7 +33,7 @@ CACHE = os.path.join(DATA_DIR, '_cache', 'audit')
 TOL = {'pos': 5.0, 'len': 10.0, 'hdg': 0.1, 'elev': 0.5}
 BBOX = {   # south, west, north, east (airports_fetch.py)
     'LTFM': (41.215, 28.655, 41.315, 28.800),
-    'LTFJ': (40.870, 29.275, 40.920, 29.335),
+    'LTFJ': (40.870, 29.275, 40.920, 29.345),  # 24L threshold and A10/A11
     'LTBA': (40.952, 28.780, 41.000, 28.850),
 }
 

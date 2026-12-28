@@ -2,6 +2,7 @@
 // Data: assets/sf/airports/<icao>.json + .bin (tools/geo/airports_build.py), buildings/props GLBs (blender/airports/*).
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
+import { loadCode } from '../core/load-code.js';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { matched, unpackSteps } from './airport-pack.js';
 import { drain, inSlices } from '../core/slices.js';
@@ -81,7 +82,13 @@ export async function createAirports(ctx) {
           }
           return { meta, buf: buf || await ctx.loader.loadBinary(base + meta.bin, init) };
         });
-        return { meta: ctx.reserveStand?.(meta) ?? meta, A: readArrays(meta, buf) };
+        const A = readArrays(meta, buf);
+        let layout = meta;
+        if (meta.icao === 'LTFJ' && A['surf.taxiway.p']?.length === 9296) {
+          const { restoreEast } = await loadCode(() => import('./ltfj-east.js'));
+          layout = restoreEast(meta, A);
+        }
+        return { meta: ctx.reserveStand?.(layout) ?? layout, A };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
     }
