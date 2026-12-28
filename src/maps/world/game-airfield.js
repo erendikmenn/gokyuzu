@@ -242,16 +242,25 @@ function standApron(parent,field,paths,resident,night) {
     const a=path[i-1], b=path[i], u=lateral(a), v=lateral(b);
     if (u*v>0 || Math.abs(u-v)<.01) continue;
     const d = THREE.MathUtils.lerp(aft(a),aft(b),u/(u-v));
-    if (d>38) crossing=Math.min(d,crossing);
+    if (d<=38 || d>=crossing || d>107) continue;
+    if (d>94) {
+      // The lane can start before the 94 m limit while its centre lies
+      // just beyond it. Verify the actual segment, including its ends.
+      const dx=v-u, dz=aft(b)-aft(a);
+      const t=((94-aft(a))*dz-u*dx)/(dx*dx+dz*dz);
+      if (path.apronExit || t<0 || t>1 || Math.hypot(u+t*dx,aft(a)+t*dz-94)>13) continue;
+    }
+    crossing=d;
   }
   // The game's pushback reservation ends 94 m behind the centre. Never
   // project a line across an unmapped gap beyond that limit.
-  const link = crossing>65 && crossing<=94;
+  const link = crossing>65 && Number.isFinite(crossing);
   if (!resident && !link) return;
   const pad = batch();
   if (resident) pad.polygon([[at(-39,-39),at(-39,39),at(39,39),at(39,-39)]],-.086);
   if (link) {
-    pad.polygon([[at(65,-13),at(65,13),at(crossing,13),at(crossing,-13)]],-.086);
+    const end=Math.min(94,crossing);
+    pad.polygon([[at(65,-13),at(65,13),at(end,13),at(end,-13)]],-.086);
     pad.path([at(65),at(crossing)],.19,4,-.023);
   }
   parent.add(pad.mesh('gate-apron',5,night));
