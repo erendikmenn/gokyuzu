@@ -19,9 +19,13 @@ export function fieldMargin(position,fields){
   for(const f of fields||[]){
     if(f.regional)continue;
     const d=Math.hypot(position.x-f.x,position.z-f.z);
-    if(!(d<16000+f.radius))continue;
+    if(!(d<5000+f.radius))continue;
     const h=Math.max(0,(position.y??f.elevation??0)-(f.elevation??0));
-    margin=Math.max(margin,Math.min(12000+f.radius-d,15000-25*h));
+    // The survey mixer spans -2.5 .. +10 km. Confine an unsurveyed
+    // strip's transition to the last 4.8 km outside its pavement and
+    // below 583 m AGL. A wider disk covers neighbouring native finals.
+    const beyond=Math.max(0,d-f.radius);
+    margin=Math.max(margin,Math.min(12000-3*beyond,15000-30*h));
   }
   return margin;
 }
