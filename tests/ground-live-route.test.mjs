@@ -50,12 +50,26 @@ for(const granted of [false,true]){
   } else g.press('manual');
   assert.ok(!t.driver && t.phase==='taxi' && !t.atc);
   assert.equal(!!t.manualGuide,granted);
+  if(!granted)assert.match(g.messages.at(-1),/Kontrol sende.*izin yok/i);
   g.world.runways=null;
   g.step();
   assert.ok(!t.manualGuide && !g.button('autoIn') && !g.button('planIn'));
   g.dispose();
 }
 console.log('PASS only a current, approved line can guide manual taxi after takeover');
+
+{
+  const g=atExit(models[0]), t=g.ops.active, turn=t.lane.turn;
+  t.lane.turn=null;
+  for(let i=0;i<8;i++)g.step(.1);
+  assert.ok(!t.atc && !g.button('autoIn') && g.button('manual'));
+  assert.match(g.document.body.textContent,/İzin alınamıyor/);
+  t.lane.turn=turn;
+  g.until('vacate',()=>g.button('atc'));
+  assert.ok(!g.button('autoIn') && g.f.parkingBrake);
+  g.dispose();
+  console.log('PASS no movement button without a valid Tower exchange');
+}
 
 {
   const g=atExit(models[0]),t=g.ops.active;

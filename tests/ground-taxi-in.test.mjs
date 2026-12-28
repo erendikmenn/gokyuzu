@@ -15,6 +15,10 @@ function run(make,id,ident,spec,station,mode='full') {
   const resets=f.resets,initial={...f.position};
   assert.ok(g.request());
   const t=ops.active;
+  const card = g.document.querySelector('article');
+  const hint = () => card.querySelector('p').textContent;
+  assert.doesNotMatch(card.textContent,/geri itme/i,'arrival does not require another flight');
+  assert.match(hint(),/Kontrol sende/);
   assert.ok(distance(initial,f.position)<.01 && !f.parkingBrake);
   assert.equal(t.phase,'taxi');
   assert.ok(!button('next'));
@@ -22,12 +26,15 @@ function run(make,id,ident,spec,station,mode='full') {
   const r=t.lane.end;
   assert.equal(r.ident,ident);
   assert.ok(f.parkingBrake && !button('autoIn'));
+  assert.match(hint(),/Otomatik taksi/);
   for(let i=0;i<25;i++)step();
   assert.ok(distance(f.position,initial)<.25);
   permit('vacate','autoIn');
+  assert.match(hint(),/Otomatik taksi/);
   until('taxiIn',()=>t.driver.travelled>35);
   press('stop');until('taxiStop');
   assert.ok(f.parkingBrake && !t.driver.blocked);
+  assert.match(hint(),/Park freni çekili/);
   const paused={...f.position};
   for(let i=0;i<35;i++)step();
   assert.ok(distance(f.position,paused)<.15);
@@ -44,7 +51,16 @@ function run(make,id,ident,spec,station,mode='full') {
     f.command('flapsDown');
     step(.05);
   }
-  permit('inbound','autoIn');
+  press('atc');until('inbound',()=>button('atc-readback'));
+  assert.ok(!button('autoIn') && f.parkingBrake);
+  assert.match(card.textContent,/YER/);
+  press('atc-readback');
+  assert.ok(!button('autoIn'));
+  until('inbound',()=>button('autoIn'));
+  assert.match(card.textContent,/Teyit edildi/);
+  assert.doesNotMatch(hint(),/izin (al|iste)|teyit et/i);
+  assert.match(hint(),/Otomatik taksi.*park çizgisinde durur/);
+  press('autoIn');
   if(mode!=='full') {
     until('taxiIn',()=>t.driver.travelled>t.lane.hold+45);
     if(mode==='blocked') {

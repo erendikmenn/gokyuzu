@@ -30,10 +30,12 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
     until(leg.phase);
     const {atc}=t;
     const instruction=atc.instruction;
+    const hint=g.document.querySelector('article').querySelector('p').textContent;
     assert.ok(!button('autoIn') && !button('resume') && f.parkingBrake);
     assert.equal(atc.role,leg.phase==='inbound'?'Ground':'Tower');
     if(leg.phase==='vacate' && id==='KSFO'){
       for(const runway of ['01R','19R']){
+        assert.ok(hint.includes(runway));
         assert.match(instruction,new RegExp('cross runway '+runway));
         assert.match(atc.readback,new RegExp('runway '+runway));
       }
@@ -43,6 +45,7 @@ for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-
       assert.match(atc.readback,new RegExp('runway '+leg.strip.ident));
     }
     if(leg.short){
+      assert.match(hint,new RegExp(leg.short.ident+' önünde durur'));
       assert.match(instruction,new RegExp('hold short of runway '+leg.short.ident));
       assert.doesNotMatch(instruction,/taxi to stand/);
     }

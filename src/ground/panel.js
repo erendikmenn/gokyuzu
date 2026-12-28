@@ -97,7 +97,7 @@ function chart(apt, stop, canvas, world) {
     routes.moveTo(line[0].x-stop.x,line[0].z-stop.z);
     for(let i=1;i<line.length;i++)routes.lineTo(line[i].x-stop.x,line[i].z-stop.z);
   }
-  return (g, path, moved, lane, travelled, overview, leg) => {
+  return (g, path, moved, lane, travelled, { overview, leg, cleared, liningUp }) => {
     const dx = stop.x - g.p.x, dz = stop.z - g.p.z;
     let scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
     let x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
@@ -140,8 +140,9 @@ function chart(apt, stop, canvas, world) {
       const hold=sampleLane(lane.points,mark);
       const next=sampleLane(lane.points,mark+3);
       top.lineJoin='round';top.lineCap='round';
-      const limit=leg ? mark : lane.hold;
-      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,limit),'#66ffcc'],[Math.max(travelled,limit),lane.length,'#ffcf70']]){
+      // A route preview is not a clearance. Green stops at the current limit.
+      const limit=leg ? mark : liningUp ? lane.length : lane.hold;
+      for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,limit),cleared?'#66ffcc':'#95c5e4'],[Math.max(travelled,limit),lane.length,'#ffcf70']]){
         if(to<=from)continue;
         const start=sampleLane(lane.points,from),end=sampleLane(lane.points,to);
         top.beginPath();top.moveTo(u(start),v(start));
@@ -233,8 +234,6 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     root.hidden = card.hidden = false; call.hidden = true;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
     write(stand,airport+' · '+(apt.gate?.label || ((bridge?'KAPI ':'PARK ')+stop.ref)));
-    write(itinerary,'Park → motorlar → bagaj ve yakıt → geri itme');
-    itinerary.hidden=false;
     last = '';
   }
   function update(t, f) {
@@ -250,6 +249,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     const automatic=!!t.lane || t.phase==='brakeIn';
     const moving=t.phase==='taxiOut' || t.phase==='lineUp' || t.phase==='taxiIn' || t.phase==='brakeIn';
     const runway=t.departure?.ident;
+    const short=t.leg?.short?.ident;
+    const approved=!!t.atc?.cleared;
+    const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
     write(flag, taxi || moving ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
@@ -260,14 +262,18 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     canvas.hidden = !automatic && !departure && (!taxi || (g.distance < 60 && !toHold));
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
-      draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,
-        ['route','vacate','inbound','cross'].includes(t.phase),t.leg || manual?.leg);
+      draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,{
+        overview:['route','vacate','inbound','cross'].includes(t.phase), leg:t.leg || manual?.leg,
+        cleared:approved || manual || (t.driver && !t.driver.blocked && (moving || t.phase==='taxiStop')),
+        liningUp:t.phase==='holdShort' || t.driver?.lineUp,
+      });
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = t.planned?'Hızlı yükle':'Hizmeti atla';
     if(t.planned && t.phase==='loaded')extra='';
     itinerary.hidden=!taxi;
     switch (t.phase) {
       case 'taxi': {
+        write(itinerary,g.ready ? 'Park freni → motorları durdur' : 'Taksi → park → motorları durdur');
         label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
         line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
         if (g.distance >= 60 || toHold) {
@@ -279,7 +285,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
             if(f.throttle>=.05 || f.groundSpeed>5.5)note='Otomatik taksi için Z ile gazı kes, B ile 10 kt altına yavaşla.';
             else {
               action='Otomatik taksiyi hazırla';op='planIn';
-              note=(t.inboundHint || 'Önce durup yolu ve izinleri kontrol et.')+' Elle taksi için Q / E ve B.';
+              note=t.inboundHint || 'Kontrol sende. Otomatik taksi için önce uçak durur, sonra yol kontrol edilir.';
             }
           }
           if(manual && !f.reverserCmd) {
@@ -287,7 +293,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
             label='Elle taksi';
             line=fmtInt(left)+' m · '+(toHold?'Bekleme noktası':'Kapı '+s.ref);
             note=toHold && left<30 ? 'Z ile gazı kes, B ile dur. Devam için yeni izin iste.' :
-              'Yeşil hattı izle. Q / E ile dön, turuncu çizgide B ile dur.';
+              'Yeşil hattı izle. Kontrol sende. Q / E ile dön, turuncu çizgide B ile dur.';
             if(toHold && left<5 && action)action='Sonraki izni hazırla';
           }
         }
@@ -305,24 +311,22 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         break;
       }
       case 'brakeIn':
-        label='Uçak yavaşlıyor';line='Park freni bekleniyor';
+        label='Otomatik frenleme';line='Park freni bekleniyor';
         note='Durunca taksi yolu kontrol edilecek.';break;
       case 'vacate':
-        label='Pist '+t.lane.end.ident+' · Çıkış';
-        line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?'Sol':'Sağ')+' çıkış';
-        note=t.leg.via.length ? 'Önce '+t.leg.via.map(r=>r.ident).join(' ve ')+' geçişini teyit et. Sonra pisti terk et.' :
-          'Kule izniyle pisti terk et. Uçak pist dışında tekrar durur.';
+        label='Pist '+(t.lane.end?.ident || '—')+' · Çıkış';
+        line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?'Sol çıkış':t.lane.turn==='right'?'Sağ çıkış':'Yön belirsiz');
+        note='Otomatik takside uçak '+(t.leg.via.length ? t.leg.via.map(r=>r?.ident).join(' ve ')+' geçişinden sonra ' : '')+stopAt;
         action='Pisti terk et';op='autoIn';break;
       case 'cross':
-        label='Pist '+t.leg.strip.ident+' · Geçiş';
+        label='Pist '+(t.leg.strip?.ident || '—')+' · Geçiş';
         line=fmtInt(t.remaining)+' m · Park freni çekili';
-        note='Pisti geçmek için kuleden izin al. Çıkışta tekrar duracaksın.';
+        note='Otomatik takside uçak pisti geçer, '+stopAt;
         action='Pisti geç';op='autoIn';break;
       case 'inbound':
         label='Kapıya taksi · '+s.ref;
         line=fmtInt(t.remaining)+' m · Park freni çekili';
-        note=t.leg.short ? 'Pist '+t.leg.short.ident+' önünde durup kuleden geçiş izni iste.' :
-          'Yer kontrolünden izin al. Uçak park çizgisinde durur.';
+        note='Otomatik takside uçak '+(short ? stopAt : 'park çizgisinde durur.');
         action=t.leg.short?'Bekleme noktasına git':'Kapıya otomatik taksi';op='autoIn';break;
       case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; note='Motorlar durunca '+(bridge?'köprüyü':'merdiveni')+' ve bagaj aracını çağırabilirsin.'; break;
       case 'rundown': label = t.planned?'Kapı hazırlanıyor':'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
@@ -366,8 +370,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         if(automatic) {
           label='Pist '+runway+' · Taksi';
           line=fmtInt(t.remaining)+' m · Bekleme noktası';
-          note=t.leg?.short ? 'Pist '+t.leg.short.ident+' önünde durup kuleden geçiş izni iste.' :
-            'Yeşil hat taksi yolu. Uçak turuncu çizgide durur.';
+          note='Otomatik takside uçak '+(short || runway)+' önünde durur. Piste giriş ayrı izin gerektirir.';
           action='Otomatik taksiyi başlat';op='autoTaxi';
           if(route){extra=route.name+' rotasını kur';other='route';}
           break;
@@ -383,27 +386,31 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         label=t.leg ? ({vacate:'Pist terk ediliyor',cross:'Pist geçiliyor',inbound:'Kapıya taksi',route:'Otomatik taksi'}[t.leg.phase]) :
           t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
         line=(t.leg ? (t.leg.phase==='inbound'?s.ref:'Pist '+(t.leg.strip||t.lane.end).ident) : 'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
-        note='Q / E, fren veya gazla kontrolü devralabilirsin.';
-        if(t.driver.reason)note='Fren yapılıyor.';
+        note='Otomatik taksi etkin. Q / E, fren veya gazla kontrolü devralırsın.';
+        if(t.driver.reason)note='Otomatik taksi fren yapıyor.';
         else {action='Dur';op='stop';}
         break;
       case 'taxiStop':
         label='Taksi durdu';line=(t.lane.inbound?s.ref:'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
-        if(!t.driver.blocked){action='Taksiye devam et';op='resume';}
-        else note=t.driver.reason+'. Yolu kontrol et ve elle devam et.';
+        if(!t.driver.blocked){action='Taksiye devam et';op='resume';note='Park freni çekili. Aynı izinle devam edebilirsin.';}
+        else note=t.driver.reason+'. Yolu kontrol et. Otomatik taksi durdu.';
         break;
       case 'holdShort':
         label='Pist '+runway+' · Bekleme';
         line='Park freni çekili';
-        note='Kule izniyle piste gir ve hizalan.';
+        note='Uçak piste girip otomatik hizalanır. Kalkış izni yok.';
         action='Piste gir ve hizalan';op='lineUp';break;
       case 'ready':
         label='Pist '+runway+' · Hizalandın';
         line='Park freni çekili';
-        note='Kalkış için kontrol sana geçecek. Gazı sen vereceksin.';
+        note=approved ? 'Kalkış iznin var. Kontrolü alınca gazı sen ver.' : 'Gaz verme. Kalkış iznini bekle.';
         action='Kalkış kontrolünü al';op='depart';break;
     }
     if(strip.update(t))action='';
+    else if(!approved && (['autoIn','autoTaxi','lineUp','depart'].includes(op) || (t.phase==='push' && t.path?.exit))) {
+      action='';
+      note='İzin alınamıyor. Park frenini çekili tut.';
+    }
     watch.hidden = taxi || automatic;
     if(['refuel','unloading','loading'].includes(t.phase))note='Hızlandırılmış yer hizmeti';
     write(title, label); write(data, line); write(hint, note); hint.hidden = !note;

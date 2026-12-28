@@ -139,7 +139,9 @@ function run(make,region,id,spec,mode='full') {
   const press=op=>{assert.ok(button(op),trip.phase+' / '+op+' / '+document.body.textContent);button(op).click();};
   const permit=(phase,action)=>{
     until(phase);
+    const hint=()=>document.querySelector('article').querySelector('p').textContent;
     assert.equal(trip.atc?.stage,'idle');
+    assert.doesNotMatch(hint(),/iznin var/i);
     assert.ok(!button(action));
     press('atc');
     until(phase,()=>button('atc-readback'));
@@ -151,6 +153,10 @@ function run(make,region,id,spec,mode='full') {
     press('atc-readback');
     until(phase,()=>button(action));
     assert.ok(f.parkingBrake && f.groundSpeed<.12);
+    assert.doesNotMatch(hint(),/izin (al|iste)|teyit et/i);
+    if(phase==='holdShort')assert.match(hint(),/hizalanır.*Kalkış izni yok/);
+    if(phase==='ready')assert.match(hint(),/Kalkış iznin var/);
+    if(phase==='route')assert.match(hint(),/Otomatik taksi.*önünde durur/);
     press(action);
   };
   if(!planned){assert.equal(trip.phase,'parked');press('next');}

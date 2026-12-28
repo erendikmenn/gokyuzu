@@ -60,17 +60,18 @@ export function createATCStrip(card,act) {
     box.hidden=!a;
     if(!a)return false;
     const {stage}=a;
-    write(channel,a.cleared?'Teyit edildi':'ATC · Oyun');
+    write(channel,a.cleared?'Teyit edildi':stage==='reply'?'Teyit bekliyor':stage==='idle'?'Çağrı hazır':'Bekle');
+    const station=a.role==='Tower'?'KULE':'YER';
     const pilot=stage==='calling'||stage==='reading'||a.cleared;
     const caption=stage==='standby'?'Ground crew on interphone.':
       stage==='idle'||stage==='calling'?a.request:pilot?a.readback:a.instruction;
-    write(role,pilot?'PILOT':stage==='idle'?'PILOT → '+a.role.toUpperCase():a.role.toUpperCase());
+    write(role,pilot?'PİLOT':stage==='idle'?'PİLOT → '+station:stage==='standby'?'YER EKİBİ':station);
     role.className=pilot?'':'air';
     write(text,caption);
     send.hidden=a.cleared;
     send.disabled=stage!=='idle' && stage!=='reply';
     send.dataset.op=stage==='reply'?'atc-readback':'atc';
-    write(send,stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
+    write(send,a.cleared?'':stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
       stage==='standby'?'Yer ekibi konuşuyor…':stage==='calling'?'Çağrı iletiliyor…':'İzin dinleniyor…');
     return !a.cleared;
   }

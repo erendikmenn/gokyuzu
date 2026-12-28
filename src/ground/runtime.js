@@ -291,11 +291,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (action === 'throttle' && trip.phase === 'taxi') { input.setThrottle(taxiKey(f) / 10); return; }
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);
-      tell(destination.name + ' rotası hazır. J ile haritayı aç.');
+      tell(destination.name + ' rotası hazır. Taksi kontrolü sende. J ile haritayı aç.');
       action = 'next';
     }
     if (atc.intercept(trip,action)) { panel.update(trip,f);return; }
     const phase = trip.phase;
+    const awaiting = trip.atc && !trip.atc.cleared;
     if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
     // The simulation can run through a whole tow between two render calls.
@@ -304,14 +305,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
-      if(action==='manual') tell('Taksi kontrolü sende. Q / E ile dön, B ile frenle.');
+      if(action==='manual') tell(awaiting ? 'Kontrol sende. İstenen hareket için henüz izin yok.' :
+        'Taksi kontrolü sende. Q / E ile dön, B ile frenle.');
       if(action==='depart') {
         const keys = keySet(input.gamepadConnected ? 'pad' : input.touchMode ? 'touch' : 'kb');
         tell('Kalkış iznin var. Kontrol sende. ' + keys.label('thrUp') + ' ile gaz verince park freni çözülür.');
       }
     }
     else {
-      if(action==='manual')tell('Kapı ayrıldı. Q / E ile dön, B ile frenle.');
+      if(action==='manual') tell(trip.manualGuide ? 'Kapın ayrıldı. Kontrol sende. Yeşil hattı izle.' :
+        'Kontrol sende. Park yerin ayrıldı. Hareket için izin yok.');
       if (phase !== trip.phase) onService?.(trip.phase);
       panel.update(trip, f);
     }
