@@ -13,6 +13,17 @@ for (const edits of [{ v: 2 }, { id: 'NEAR' }, { lines: [] }, { lines: [[0, 0, 7
   assert.throws(() => check({ ...chart, ...edits }));
 }
 
+// A neighbouring apron can have an unpaved island. Both rings keep
+// their z14 closure and use exactly the same projection as the taxiway.
+const outer=[0,0,10000,0,10000,10000,0,10000], hole=[200,200,300,200,300,300,200,300];
+const survey=check({...chart,aprons:[[outer,hole]]});
+assert.equal(survey.length,chart.lines.length);
+assert.deepEqual(survey.aprons[0].map(r=>r[2]),[{x:100,z:-100},{x:3,z:-3}]);
+for (const aprons of [null,{},[[]],[[[0,0,7,0]]],[[outer,hole.slice(1)]],[[outer,[0,0,1,1,NaN,1]]],
+  [[outer,[0,0,1,1,10000000,1]]],[Array(33).fill(outer)],Array(513).fill([outer]),[[Array(48000).fill(0)]]]) {
+  assert.throws(()=>check({...chart,aprons}));
+}
+
 const apron = gate => worldApron({ x: 0, z: 0, gate, radius: 1000, taxiPaths: () => live },
   { icao: 'TEST', runways: [] }, null, spec);
 let calls = 0, live = [];
