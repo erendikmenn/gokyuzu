@@ -5,13 +5,14 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
-const scratch=resolve('.cache/yer51/panel');
+const scratch=resolve(process.env.GK_PANEL_SCRATCH || '.cache/yer51/panel');
 await mkdir(scratch,{recursive:true});
 process.env.TMPDIR=scratch;
 const {chromium}=await import('playwright');
 const browser=await chromium.launch({headless:true,downloadsPath:scratch,
   env:{...process.env,HOME:scratch,XDG_CACHE_HOME:scratch,XDG_CONFIG_HOME:scratch},
-  args:['--mute-audio','--disable-gpu','--disable-background-networking','--disable-breakpad','--disable-crash-reporter']});
+  args:['--mute-audio','--disable-gpu','--disable-webgl','--disable-background-networking','--disable-breakpad','--disable-crash-reporter',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
 try {
   const errors=[];
   const page=await newSilentPage(browser,{offline:true,serviceWorkers:'block',viewport:{width:1280,height:720}});
@@ -53,17 +54,19 @@ try {
     view.reset({x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
     const def={id:spec.id,spec};
     hud.setAircraft(def,{quiet:true});
+    hud.setNavMap({});
     const state={view,world,def,readyAt:1,audio:{muted:true},navMap:{},settings:{}};
     const lever={throttle:0,brake:0,yaw:0,pitch:0,roll:0};
     const ops=createGroundOps({state,scene,hud,input:{setThrottle:v=>lever.throttle=v},
       loader:{loadGLTF:async()=>({scene:new Scene()})},useControls:owner=>state.owner=owner});
-    window.groundPanel={hud,ops,advance(n){
+    window.groundPanel={hud,ops,view,world,state,advance(n){
       for(let i=0;i<n;i++){
         const input=state.owner?.control(lever,.1)||lever;
         host.step(.1,input);
         lever.throttle=input.throttle;
         ops.frame(host.frame(),.1);
       }
+      hud.update(view,{world,view:'exterior',ground:!!ops.active});
     }};
     window.groundPanel.advance(10);
   },{region:await read('region'),runways:await read('runways')});
@@ -81,7 +84,7 @@ try {
   await panel.waitFor({state:'visible'});
   assert.match(await panel.innerText(),/vacate runway 28R/);
   const problems=[];
-  const sizes=[[1366,768],[1180,720],[1024,600],[844,390],[667,375],[390,844],[320,568]];
+  const sizes=[[1920,1080],[1440,900],[1366,768],[1180,720],[1024,600],[844,390],[667,375],[568,320],[390,844],[320,568]];
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     for(const mode of ['full','compact']){
@@ -152,9 +155,38 @@ try {
       await panel.waitFor({state:'visible'});
     }
   }
+  await page.keyboard.press('F8');
+  await panel.waitFor({state:'hidden'});
+
+  // Isolate the instrument layout with the longer, armed approach message.
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    problems.push(...await page.evaluate(()=>{
+      const {hud,view,world}=window.groundPanel;
+      const f={...view,onGround:false,agl:730,altitude:730,ias:98,
+        nav:{valid:true,index:5,count:7,dist:9252,brg:64,rw:{ident:'06R'},kind:'faf',name:'FAF',legSpeed:98},
+        autopilot:{on:true,lnav:true,mode:'LOC ALT APP',speed:98,heading:64,athr:true,altitude:730}};
+      const bad=[];
+      for(const mode of ['full','compact'])for(const camera of ['exterior','cockpit']){
+        hud.setMode(mode);
+        hud.update(f,{world,view:camera});
+        const bar=document.querySelector(camera==='cockpit'?'.gkh-strip':'.gkh-fma');
+        const r=bar.getBoundingClientRect();
+        const overlap=[...document.querySelectorAll('.gkh-tape,.gkh-info,.gkc')].some(el=>{
+          if(el.closest('.gkh-off,.gkc-off'))return false;
+          const b=el.getBoundingClientRect();
+          return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
+        });
+        if(!bar.textContent.includes('süzülüşü bekliyor') || overlap || r.left<0 || r.top<0 ||
+          r.right>innerWidth || r.bottom>innerHeight || bar.scrollWidth>bar.clientWidth+1)
+          bad.push({width:innerWidth,height:innerHeight,mode,camera,overlap});
+      }
+      return bad;
+    }));
+  }
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
-  console.log('PASS silent HUD, 14 layouts, F8, Tower readback, stop, resume, manual chart and 14 manual Ground layouts',ink,'green pixels');
+  console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
 } finally {
   await browser.close();
 }

@@ -97,17 +97,27 @@ html.gk-plain .gkh-pause { background: radial-gradient(ellipse at center, rgba(4
 
 /* FMA (autopilot) */
 .gkh-fma { position: absolute; left: 50%; top: calc(50% - 362px * var(--s)); transform: translateX(-50%); display: none;
+  box-sizing: border-box; max-width: max(300px, calc(100% - 748px * var(--ps)));
   padding: calc(5px * var(--s)) calc(8px * var(--s)); gap: calc(4px * var(--s)); border-radius: calc(10px * var(--s)); }
 .gkh-fma.on { display: flex; }
 .gkh-fma span { font: 700 calc(12.5px * var(--s)) var(--gk-mono); padding: calc(3px * var(--s)) calc(10px * var(--s)); border-radius: calc(6px * var(--s)); color: var(--gk-dim); white-space: nowrap; }
 .gkh-fma span.v { color: #6fd8ff; background: rgba(111, 216, 255, .08); }
-.gkh-fma span.ap { color: #4be37a; border: 1px solid rgba(75, 227, 122, .6); }
+.gkh-fma span.ap { color: #4be37a; border: 1px solid rgba(75, 227, 122, .6); font-family: var(--gk-sans); }
+.gkh-fma span.nav { overflow: hidden; text-overflow: ellipsis; }
+@media(max-width:1100px) {
+  .gkh-fma span { padding-inline: 3px; }
+}
+@media(max-width:760px) {
+  .gkh.gkh-compact:not(.gkh-touch) .gkh-fma { top: calc(120px * var(--ps)); max-width: min(calc(100% - 12px), max(320px, 100% - 174px)); }
+}
+@media(max-width:760px),(max-height:490px) {
+  .gkh:not(.gkh-compact) .gkh-fma { top: max(calc(120px * var(--ps)), 50% - 222px * var(--s)); max-width: min(calc(100% - 12px), 620px * var(--s)); }
+}
 /* In landscape the entire top row belongs to touch controls. Keep the next row between the instrument tapes. */
 .gkh.gkh-touch-fma .gkh-fma { --room: min(var(--fma-right), var(--gkx-top-w, 100vw) / 2);
   top: var(--fma-row); max-width: calc(var(--fma-left) + var(--room)); transform: translateX(min(-50%, calc(var(--room) - 100%)));
   box-sizing: border-box; gap: 2px; padding-inline: 4px; }
 .gkh.gkh-touch-fma .gkh-fma span { padding-inline: min(3px, .35vw); white-space: nowrap; font-size: max(calc(12.5px * var(--s)), min(1.25vw, 10px)); }
-.gkh.gkh-touch-fma .gkh-fma span.nav { overflow: hidden; text-overflow: ellipsis; }
 .gkh.gkh-touch-fma .gkt { --gkx-top: calc(var(--fma-row) + var(--fma-space)); }
 .gkh.gkh-touch-fma .gka-chip-ask { top: calc(100% + var(--fma-space) + 12px); box-sizing: border-box;
   max-width: min(248px, calc(var(--gkx-top-w, 100vw) - 36px)); padding-inline: 7px; }
@@ -135,13 +145,18 @@ html.gk-plain .gkh-pause { background: radial-gradient(ellipse at center, rgba(4
 @keyframes gkh-flash { 0% { opacity: 1; } 50% { opacity: .35; } }
 
 /* cockpit strip */
-.gkh-strip { position: absolute; left: 50%; top: calc(12px * var(--ps)); transform: translateX(-50%); display: flex; gap: calc(3px * var(--ps));
+.gkh-strip { position: absolute; left: 50%; top: calc(12px * var(--ps)); transform: translateX(-50%); display: flex; gap: calc(3px * var(--ps)); width: max-content;
   padding: calc(4px * var(--ps)); border-radius: calc(12px * var(--ps)); }
 .gkh-st { display: flex; flex-direction: column; align-items: center; min-width: calc(62px * var(--ps)); padding: calc(3px * var(--ps)) calc(9px * var(--ps)); border-radius: calc(8px * var(--ps)); }
 .gkh-st i { font-style: normal; font-size: calc(9px * var(--ps)); font-weight: 750; letter-spacing: .14em; color: var(--gk-dim); }
 .gkh-st b { font: 700 calc(15px * var(--ps)) var(--gk-mono); color: var(--gk-fg); letter-spacing: -.02em; }
 .gkh-st.warn b { color: var(--gk-caution); }
 .gkh-st.hot b { color: #ff9a55; }
+@media(max-width:950px) {
+  .gkh:not(.gkh-touch) .gkh-strip { top: 2px; }
+  .gkh:not(.gkh-touch) .gkh-st { min-width: 0; padding-inline: 2px; }
+  .gkh:not(.gkh-touch) .gkh-st i { letter-spacing: .04em; }
+}
 
 /* toast + chip */
 .gkh-toast { position: absolute; left: 50%; top: calc(50% - 400px * var(--s)); transform: translateX(-50%);
@@ -655,6 +670,11 @@ export function createHUD(container) {
     } else {
       toastTop = Math.min(12 * pscale, vh / 2 - 362 * s - 58 * s);
       warnTop = vh / 2 - 236 * s;
+    }
+    if (!ti && fmaActive && view !== 'cockpit' && !cinematic && (vw <= 760 || vh <= 490)) {
+      const below = num(fma.offsetTop) + 38 * s + 4;
+      if (compact()) toastTop = Math.max(toastTop, below);
+      warnTop = Math.max(warnTop, below);
     }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
@@ -1422,7 +1442,7 @@ export function createHUD(container) {
     setCls(fma, 'on', active);
     if (active !== fmaActive) {
       fmaActive = active;
-      if (compactLandscape()) positionTopStack();
+      if (compactLandscape() || vw <= 760 || vh <= 490) positionTopStack();
     }
     if (!on && !nav) return;
     const parts = [];
