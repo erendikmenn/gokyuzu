@@ -117,15 +117,18 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   let {world} = site;
   const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
   const start = spawn?.(site,spec) || {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:id};
-  f.reset(start,world,{parkingBrake});
-  const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
-  for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
-  if(assist)f.setAssist(true);
   const state = {view:f,world,readyAt:1,def:{id:spec.id},navMap:{},spawn:start,settings:{},audio:{muted:true}};
   configure?.(state,site,next=>{
     site.world=state.world=world=next;
     host.setWorld(next);
   });
+  // Bind both airports before the first reset. The WASM host caches the
+  // bound world's runway objects, including the one used by the approach.
+  f.reset(state.spawn,world,state.gateLoad?.initial ?? {parkingBrake});
+  state.gateLoad?.shutDownAtGate(f);
+  const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
+  if(!state.gateLoad)for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
+  if(assist)f.setAssist(true);
   const messages=[],phases=[];
   const scene=new Scene();
   const ops=createGroundOps({state,scene,loader,

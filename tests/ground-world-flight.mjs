@@ -1,7 +1,8 @@
 // Optional long test. Run from the checkout with the offline airport catalogue.
 // node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
-// Real flight host, regional airport colliders, markings, buttons and dispatch.
+// Real flight host, markings, buttons and dispatch. Native airport colliders
+// for Istanbul and San Francisco. No city collisions at other airports.
 // Flat airport elevations instead of a renderer, no en-route terrain or audio.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -38,14 +39,15 @@ if(charts){
   };
 }
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
-assert.ok(['LTFM KSFO','KSFO LTFM','LTFM LTFJ'].includes(from+' '+to));
+const automatic=['LTFM','KSFO','KJFK'],manual=['LTFJ','SBGR'];
+assert.ok(from!==to && automatic.includes(from) && [...automatic,...manual].includes(to));
 const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
 const db=createWorldAirports({baseURL:'.cache/world-airports',...loader});
 const regions=regionCatalog(loader);
 const airport=async id=>regions.align(await db.get(id));
 const data=worldAnchor(await airport(from),await airport(to));
 const {runways,utm,fields,spawns}=data;
-const packs=await Promise.all(fields.map(field=>regions.read(field.regional)));
+const packs=await Promise.all(fields.map(field=>field.regional && regions.read(field.regional)));
 const object=new Scene(),ends=runwayEnds(runways);
 const mounted=[];
 
@@ -57,6 +59,7 @@ function setup(state,origin,bindWorld) {
   bindWorld(world);
   fields.forEach((field,i)=>mounted.push(gameAirfield(object,field,[runways.airports[i]],utm)));
   const hits=mounted.map(({gate},i)=>{
+    if(!packs[i])return ()=>null;
     const {grid}=packs[i];
     const local=i ? groundField(to) : origin;
     const hit=local.world.hitTest;
@@ -95,13 +98,10 @@ function setup(state,origin,bindWorld) {
   plan();
   followDeparture(state,selected,plan);
   const dispatch=state.dispatch=routeLoad(spec,runways,spawn);
-  const load=state.gateLoad=gateLoad(spec,dispatch,false);
-  f.reset(spawn,world,load.initial);
-  load.shutDownAtGate(f);
-  f.setAssist(true);
+  state.gateLoad=gateLoad(spec,dispatch,false);
 }
 
-const g=groundGame(from,{configure:setup,make:models[Number(wasm)]});
+const g=groundGame(from,{record:packs[0]?null:fields[0],configure:setup,assist:true,make:models[Number(wasm)]});
 const {state,world,ops,press,step,permit,until,f,lever,document}=g;
 const {createLandingCard}=await import('../src/ui/landing.js');
 const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
@@ -127,7 +127,9 @@ press('next');permit('push','next');
 until('start');press('next');until('route');
 const runway=ops.active.departure.ident;
 assert.equal(world.departureRunway.ident,runway);
-for (const leg of ops.active.lane.legs ?? [{phase:'route'}])permit(leg.phase,leg.phase==='cross'?'autoIn':'autoTaxi');
+for(const {phase} of ops.active.lane.legs || [{phase:'route'}]){
+  permit(phase,phase==='cross'?'autoIn':'autoTaxi');
+}
 permit('holdShort','lineUp');permit('ready','depart');
 assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
 const km=Math.round(state.navRoute.remaining()/1000);
@@ -163,8 +165,10 @@ const t=ops.active;
 assert.equal(t.icao,to);
 assert.equal(t.stop.ref,mounted[1].gate.id);
 let result='manual taxi';
-if(to==='LTFJ' && !charts){
-  assert.ok(!g.button('planIn') && t.phase==='taxi');
+if(manual.includes(to) && !(to==='LTFJ' && charts)){
+  assert.ok(!g.button('planIn') && !t.atc && t.phase==='taxi');
+  press('cancel');
+  assert.ok(!state.owner && !ops.active);
 } else {
   press('planIn');until('vacate');
   console.log(to,'inbound',Math.round(t.lane.length),'m',t.lane.legs.map(leg=>leg.phase+(leg.strip?.ident||'')).join(' → '));
