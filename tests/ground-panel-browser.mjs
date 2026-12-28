@@ -272,23 +272,25 @@ try {
     const f=window.groundPanel.climb={...view,spec:view.spec,engines:view.engines,fuel:30000,
       onGround:false,agl:16,altitude:16,ias:85,verticalSpeed:5,
       nav:{valid:true,index:0,count:7,dist:12964,brg:359,kind:'dep',name:'TIRMAN',legSpeed:108},
-      assist:{on:false},on(){},setAssist(){}};
+      assist:{on:true,cue:'gearUp',climbout:true},on(){},setAssist(on){this.assist.on=on;}};
+    const {patchSettings}=await import('/src/core/settings.js');
+    patchSettings({assist:true});
     onboarding.assist.attach(f,state.def);
-    Object.assign(f.assist,{on:true,cue:'gearUp',climbout:true});
     document.querySelector('.gkt-f1').classList.add('on');
-    box.querySelector('b').textContent='PILOT';
-    box.querySelector('span').textContent='Istanbul Tower, Turkish 350 Heavy, airborne, runway 36.';
-    box.querySelector('small').textContent='Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
-    box.classList.add('on');
-    box.hidden=false;
+    const {flightCaption}=await import('/src/ground/atc-panel.js');
+    const radio=flightCaption();
+    box.replaceWith(radio.box);
+    window.groundPanel.radio=radio.show;
   });
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     problems.push(...await page.evaluate(()=>{
-      const {climb:f,hud,world,onboarding}=window.groundPanel;
+      const {climb:f,hud,world,onboarding,radio}=window.groundPanel;
       const bad=[];
       for(const mode of ['full','compact'])for(const view of ['exterior','cockpit']){
         hud.setMode(mode);
+        radio({role:'Pilot',line:'Istanbul Tower, Turkish 350 Heavy, airborne, runway 36.',
+          hint:'Kalkış tamamlandı. Yükselişi ve rotanı takip et.'});
         f.gearHandleDown=true; hud.update(f,{world,view});
         f.gearHandleDown=false; hud.update(f,{world,view});
         onboarding.assist.update(.1,f,{view});
@@ -297,16 +299,23 @@ try {
         if(a.left<0 || a.right>innerWidth || (a.right>help.left && a.top<help.bottom && a.bottom>help.top) ||
           !assist.contains(document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)))
           bad.push({width:innerWidth,height:innerHeight,mode,view,assist:a.right});
-        const caption=document.querySelector('.gk-flight-atc:not([hidden])');
-        const r=caption.getBoundingClientRect();
-        const collision=[...document.querySelectorAll('.gka-cue,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{
-          if(el.closest('.gkh-off,.gkc-off'))return false;
-          const b=el.getBoundingClientRect();
-          return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
-        });
-        if(collision || r.left<0 || r.top<0 || r.right>innerWidth || r.bottom>innerHeight || !r.width ||
-          getComputedStyle(caption).visibility!=='visible' || onboarding.assist.debug().button || !document.querySelector('.gka-cue.on'))
-          bad.push({width:innerWidth,height:innerHeight,mode,view,caption:collision?.className});
+        const check=box=>{
+          const r=box.getBoundingClientRect();
+          const collision=[...document.querySelectorAll('.gka-cue,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{
+            if(el===box || el.closest('.gkh-off,.gkc-off'))return false;
+            const b=el.getBoundingClientRect();
+            return b.width && r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top;
+          });
+          if(collision || r.left<0 || r.top<0 || r.right>innerWidth || r.bottom>innerHeight || !r.width ||
+            getComputedStyle(box).visibility!=='visible' || onboarding.assist.debug().button)
+            bad.push({width:innerWidth,height:innerHeight,mode,view,box:box.className,collision:collision?.className});
+        };
+        check(document.querySelector('.gk-flight-atc:not([hidden])'));
+        const cue=document.querySelector('.gka-cue.on');
+        if(!cue)throw Error('Missing departure cue '+JSON.stringify(onboarding.assist.debug()));
+        check(cue);
+        radio(null);
+        check(cue);
       }
       return bad;
     }));
