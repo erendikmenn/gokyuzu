@@ -62,6 +62,7 @@ if (!only || only === 'a350' || only === 'ground') {
   const panel = createGroundPanel(hud, () => {}, world);
   panel.begin({ meta: { icao: 'KSFO', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
   const data = document.querySelector('.gk-ground-data');
+  const info = () => document.querySelector('.gkh-info').textContent;
   const t = { phase: 'refuel', guide: { p: stop }, stop, progress: .4, fuelTarget: 35000, tanker: 1 };
   const paint = (view = 'exterior', ms = 17) => { tick(ms); hud.update(f, { world, view, ground: true }); };
   const systems = () => drawn.get(document.querySelector('.gkh-sys').querySelector('canvas'));
@@ -76,6 +77,7 @@ if (!only || only === 'a350' || only === 'ground') {
   }
   paint('exterior', 150);
   check('service and HUD show the same fuel throughout refuelling', matched && data.textContent.includes(fuel()) && fuel() === '25.012 kg', data.textContent + ' / ' + fuel());
+  check('the stand replaces the city during service', /KSFO.*A7/.test(info()) && !/üzeri|yakını/.test(info()), info());
   const tipKey = 'gokyuzu.qualityHintSeen', toast = document.querySelector('.gkh-toast');
   tick(7100);
   check('a delayed graphics tip waits through ground service', !page.store.has(tipKey) && !toast.classList.contains('show'));
@@ -119,6 +121,7 @@ if (!only || only === 'a350' || only === 'ground') {
     check(mode + ' panel and main tape agree', /4,6 kt/.test(data.textContent));
   }
   t.towSpeed = 1.5;
+  check('tow exit direction is the nose direction', info().includes('Çıkış') && info().includes('000°'), info());
   paint('cockpit', 120);
   check('cockpit labels ground speed during towing', /GS KT2,9/.test(document.querySelector('.gkh-strip').textContent));
   t.towSpeed = 0; paint('cockpit', 120);
@@ -151,12 +154,38 @@ if (!only || only === 'a350' || only === 'ground') {
   f.groundSpeed = 0; f.parkingBrake = true;
   f.nav = { valid: true, index: 0, count: 2, dist: 7408, brg: 282 };
   Object.assign(f.autopilot, { on: true, mode: 'LAND', lnav: true });
-  const info = () => document.querySelector('.gkh-info').textContent;
   const fmaOn = () => document.querySelector('.gkh-fma').classList.contains('on');
   tick(260); hud.update(f, { world: local });
   check('parked off 24L sees its true heading, no city or clearance claim',
     /LTFJ.*24L.*yakını.*244°/.test(info()) && /[İi]zin.*dur/.test(info()) && !/üzeri|06L|iznin var/.test(info()), info());
   check('a waiting aircraft has no approach or route prompt', !fmaOn());
+
+  // A real assignment overrides the nearest end, including with F8 closed.
+  // A crossing can require a different stop before the departure runway.
+  const assigned = MAPS[1].ends.find(e => e.airport === 'LTFJ' && e.ident === '06L');
+  const limit = MAPS[1].ends.find(e => e.airport === 'LTFJ' && e.ident === '24L');
+  const lane = { end: assigned, hold: 950, length: 1000, points: [{ x: 0, z: 0, s: 0 }, { x: 1000, z: 0, s: 1000 }] };
+  const run = { ...t, lane, phase: 'taxiOut', departure: assigned, driver: { travelled: 50 },
+    leg: { phase: 'route', short: limit, goal: 170 }, remaining: 120 };
+  const fieldPanel = createGroundPanel(hud, () => {}, local);
+  fieldPanel.begin({ meta: { icao: 'LTFJ', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
+  const fieldData = [...document.querySelectorAll('.gk-ground-data')].at(-1);
+  const refresh = () => { fieldPanel.update(run, f); tick(1); hud.update(f, { world: local, ground: true }); };
+  refresh();
+  check('taxi distance refers to the next stop before the assigned runway',
+    /06L.*064°.*24L.*120 m/.test(info()) && /24L.*120 m/.test(fieldData.textContent), info());
+  run.leg = null; run.phase = 'holdShort';
+  run.atc = { stage: 'idle', action: 'Piste giriş izni iste', role: 'Tower', request: 'Request entry' };
+  fieldPanel.toggle(); refresh();
+  check('hidden panel still names the assigned hold and entry restriction',
+    /06L.*064°.*DUR.*giriş/i.test(info()) && !/24L|yakını|hizalanır/.test(info()) && !fmaOn(), info());
+  run.atc.cleared = true; run.atc.stage = 'clear'; run.atc.readback = 'Line up and wait'; refresh();
+  check('line-up permission does not imply takeoff', /Kalkış izni yok/.test(info()), info());
+  run.phase = 'ready'; run.atc.cleared = false; run.atc.stage = 'idle'; run.atc.action = 'Kalkış izni iste'; refresh();
+  check('an aligned aircraft waits for separate clearance', /DUR.*Kalkış izni/.test(info()), info());
+  run.atc.cleared = true; run.atc.stage = 'clear'; refresh();
+  check('clearance changes are visible while stationary', /Kalkış iznin var/.test(info()), info());
+  fieldPanel.reset(false);
   hud.showMessage('Park frenini çek.', 2500);
   tick(20); hud.update(f, { world: local });
   check('requested messages remain visible during a hold', toast.classList.contains('show') && toast.textContent === 'Park frenini çek.');

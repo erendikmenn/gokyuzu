@@ -390,7 +390,7 @@ export function createHUD(container) {
   const mapCv = el('canvas', null, mapPanel);
   let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
   let groundFocus = false, groundedAirliner = false, holdEnd = null, holdDue = 0;
-  let groundDisplay, groundSpeed, taxiKt = null;
+  let groundDisplay, groundSpeed, taxiKt = null, groundPlace = '', groundStep = '';
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
   const minimap = createMinimap();
@@ -1392,6 +1392,11 @@ export function createHUD(container) {
   function updateInfo(f, world, shown = true) {
     const p = f.position;
     if (shown) setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    if (groundOps) {
+      setText(iLoc, groundPlace || 'Yer hizmetleri');
+      setText(iApt, groundStep);
+      return;
+    }
     if (holdEnd) {
       const { icao, end } = holdEnd;
       setText(iLoc, `${icao} · Pist ${end.ident} yakını · ${hudHeading(end.headingTrue, headingOffset)}°`);
@@ -1740,6 +1745,10 @@ export function createHUD(container) {
   const hud = {
     get groundGuidance() { return groundFocus; },
     onGroundDisplay(fn, speed) { groundDisplay = fn; groundSpeed = speed; },
+    setGroundInfo(place, step) {
+      if (place !== groundPlace || step !== groundStep) infoTimer = 0;
+      groundPlace = place; groundStep = step;
+    },
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
         setTimeout(() => {
