@@ -183,6 +183,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return nav={data:airport?.runways,strips,assigned,target};
     }
     const lines = () => {
+      if(apt.provisional)return [];
       if(!apt.gate && world.region?.originUTM && world.region.crs && !native) {
         const grid=regionalGrid(world.region);
         native=taxiNetwork(apt.meta.icao,(lon,lat)=>{
@@ -196,7 +197,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       lane,driver:taxiDriver(f,lane,world,()=>navigation().strips===strips && lines()===paths),
     });
     const planDeparture = exit => {
-      if(apt.gate?.mapped===false)return null;
       const {strips,assigned}=navigation(),paths=lines();
       const route=planTaxi(paths,exit,strips,f.spec,assigned?.ident);
       if(!route)return null;
@@ -226,7 +226,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return lane && follow(lane,paths,strips);
     };
     const planTow = p => {
-      if(apt.gate?.mapped===false)return;
       const paths=lines(),{target,strips,assigned}=navigation();
       const options=towOptions(p,f.spec,paths,target);
       const first=options.find(usable);
@@ -254,7 +253,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, planInbound, manifest, load });
     // Query late-streamed paths again when the pilot stops. Synthetic
     // parking pads do not imply a surveyed route to a runway.
-    trip.canPlanIn=()=>!load && !start && apt.gate?.mapped!==false && navigation().strips.length>0 && lines().length>0;
+    trip.canPlanIn=()=>!load && !start && navigation().strips.length>0 && lines().length>0;
     trip.icao=apt.meta.icao;
     atc.update(trip,0);
     if (apt.gate && f.parkingBrake && trip.guide.ready) {

@@ -38,6 +38,9 @@ export function worldApron(field,airport,group,spec) {
   const children=(airport?.runways || []).filter(r=>r.ends?.length===2)
     .map(r=>quad('apt-runway',local(r.ends[0]),local(r.ends[1]),r.width));
   const mapped=group?.getObjectByName('airfield-'+icao);
+  // The fallback station is visible only while its own apron has no
+  // resident survey. Its short paths are scenery, not taxi clearances.
+  const station=field.needsTiles && group?.getObjectByName('world-gate-'+icao)?.parent?.getObjectByName('regional-station');
   for (const [id,name] of [['aprons','apt-apron'],['taxiways','apt-taxiway'],['terminals','apt-building']]) {
     const mesh=mapped?.getObjectByName(id);
     if(mesh?.geometry?.index) children.push({name,geometry:mesh.geometry});
@@ -88,6 +91,7 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,airport,
+    get provisional(){return gate.mapped===false || (field.needsTiles && station?.visible!==false);},
     get cab(){ return contact(); },
     meta:{icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
 }
