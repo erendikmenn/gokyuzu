@@ -2,6 +2,7 @@
 // elevations and budgets independently of Three's renderer.
 import assert from 'node:assert/strict';
 import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
+import { SPAN, STATION } from '../src/maps/world/bridge-format.js';
 import { vectors, road, tile } from './world-bridge-fixtures.mjs';
 
 const bytes=vectors([[road,[[1400,2048],[2696,2048]]]]);
@@ -50,6 +51,17 @@ for(const night of [false,true])for(const [cityProfile,maxVertices] of [
   assert.ok(g.spans[3]===2,'water crossing survives even in a very dense tile');
   assert.ok(g.index.every(i=>i<g.position.length/3));
   assert.ok(g.spans.at(-3)*5===g.stations.length);
+  for(let i=0;i<g.spans.length;i+=SPAN) {
+    let left=false,right=false;
+    for(let k=g.spans[i+5];k<g.spans[i+6];k++) {
+      const v=g.index[k]*3;
+      if(g.position[v+1]<1)continue;
+      const z=g.position[v+2]-g.stations[g.spans[i+8]*STATION+1];
+      if(z<0)left=true;
+      if(z>0)right=true;
+    }
+    assert.ok(left&&right,'both parapets on every admitted deck, even under pressure on '+cityProfile);
+  }
 }
 const dark=bridgeGeometry(bytes,{...tile,night:true});
 assert.ok(dark.color[0]<mesh.color[0]/3 && dark.color.includes(255),'dark deck with lamp highlights');

@@ -78,7 +78,7 @@ function batch(night) {
 
 // Preserve the survey line through bends. Bounded mitres keep a hairpin
 // from sending a vertex across the street.
-function sections(r) {
+function sections(r,detail) {
   const {points,length}=r,stops=[0,length];
   const from=r.start.approach,to=r.end.approach;
   const lead=from?Math.hypot(points[0].x-from.x,points[0].z-from.z):0;
@@ -101,10 +101,10 @@ function sections(r) {
     }
   } else {
     const approach=Math.min(length*.31,46);
-    if(!r.start.seam&&!r.start.joint)stops.push(approach);
-    if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
+    if(detail && !r.start.seam&&!r.start.joint)stops.push(approach);
+    if(detail && !r.end.seam&&!r.end.joint)stops.push(length-approach);
     if(piers)for(const s of piers)stops.push(s);
-    if(!piers?.length && total>16)stops.push(length/2);
+    if(!piers?.length && (!detail||total>16))stops.push(length/2);
   }
   const path=[0];
   for(let i=1;i<points.length;i++) {
@@ -158,7 +158,7 @@ function deck(r,g,detail) {
   const bed=rail?0x6a6158:road?asphalt:0x99948a;
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
   let prev=-1;
-  for(const p of sections(r)) {
+  for(const p of sections(r,detail)) {
     const w=r.width*(p.tip?.4:.5);
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
     const j=vertex(p,-w,0,bed);
@@ -205,6 +205,14 @@ function deck(r,g,detail) {
           if(prev>=0)quad(2,prev+i-j,i,i+1,prev+i-j+1);
         }
       }
+    } else {
+      // The smallest mesh still has raised parapets. Reuse the edge
+      // of the asphalt as their foot, omitting the kerb and top strip.
+      vertex(p,-w,1.1,edge);vertex(p,w,1.1,edge);
+      if(prev>=0) {
+        quad(1,prev,j,j+4,prev+4);
+        quad(1,prev+1,j+1,j+5,prev+5);
+      }
     }
     if((p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach)) {
       const width=r.seine?w+.3:w*.93;
@@ -245,10 +253,10 @@ export function bridgeGeometry(bytes,job) {
   for(const r of paths) {
     r.priority=r.suspension?3:r.start.height!=null||r.end.height!=null?2:r.seine?1:0;
     r.score=r.width*r.length*(r.wet?5:1);
-    r.cost=(r.points.length+3)*4+(r.piers?.length||0)*12;
+    r.cost=(r.points.length+(r.piers?.length?0:1))*6+(r.piers?.length||0)*14;
     if(r.portals)r.cost+=16*r.portals.size;
-    if(r.start.approach)r.cost+=12;
-    if(r.end.approach)r.cost+=12;
+    if(r.start.approach)r.cost+=14;
+    if(r.end.approach)r.cost+=14;
     reserve+=r.cost;
   }
   paths.sort((a,b)=>b.priority-a.priority||b.score-a.score);
@@ -257,9 +265,11 @@ export function bridgeGeometry(bytes,job) {
     const remaining=vertices-g.used;
     if(remaining<8)break;
     reserve-=r.cost;
-    const extra=remaining-Math.min(reserve,vertices*.65);
-    const detail=r.suspension?(vertices>=12000?2:vertices>=5000?1:0):extra>=r.cost*3?2:extra>=r.cost*1.65?1:0;
-    if(!g.add(r,vertices,detail) && detail)g.add(r,vertices,0);
+    const extra=remaining-reserve;
+    let detail=r.suspension?(vertices>=12000?2:vertices>=5000?1:0):extra>=r.cost*2?2:extra>=r.cost*1.3?1:0;
+    if(extra<=0)detail=0;
+    while(detail && !g.add(r,vertices-reserve,detail))detail--;
+    if(!detail)g.add(r,vertices,0);
   }
   return g.finish();
 }

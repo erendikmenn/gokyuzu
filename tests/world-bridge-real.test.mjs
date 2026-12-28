@@ -148,6 +148,7 @@ try {
     }
     assert.equal(fixedEnds(g),10,'retain the ten land connectors on '+profile);
     if(profile==='software')assert.equal(fixedEnds((await read(4824,6160,true,profile)).g),10);
+    else assert.equal(g.spans.length/SPAN,ny.length,'all admitted East River routes on '+profile);
     const view=scene(tile,-73.99637,40.70569);
     const grid=freeGrid(view.point);
     for(const [lon,lat] of [[-73.998335,40.707269],[-73.994355,40.704103],
