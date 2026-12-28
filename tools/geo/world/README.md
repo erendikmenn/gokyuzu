@@ -1,9 +1,10 @@
 # WORLD airport directory
 
-This is a local experiment. The map registry, menu, terrain and existing flight starts do not load it.
-All data comes from the two local [OurAirports](https://ourairports.com/data/) CSVs, public domain,
-contributed by the OurAirports community. Treat the results as game data only. The snapshot can contain
-outdated information and says nothing about real-world permission to fly.
+The World airport reader uses the two [OurAirports](https://ourairports.com/data/) CSVs
+(public domain, OurAirports contributors) for the global index. A versioned
+[Türkiye overlay](TURKIYE.md) supplies reviewed strips, elevations and search names for
+74 of those records. The İstanbul and San Francisco packages keep their own surveys.
+These snapshots are for the game. They cannot establish current restrictions or permission to fly.
 
 ## Build and check
 
@@ -21,9 +22,11 @@ The builder switches `manifest.json` after writing its files. Existing readers c
 original revision. Previous revisions stay in the cache. Keep both the raw and generated data out of git.
 
 The verifier checks the input hashes and the entire revision, accounts for every input row, walks
-every search reference and compares seven nearby queries with full scans.
+every search reference and compares seven nearby queries with full scans. For an existing read-only
+directory use `node tools/geo/world/verify.mjs /path/to/csv-directory`. The separate
+`node tools/geo/world/verify-aip.mjs` checks the records returned by the reader.
 
-### Local conversion on 27 December 2026
+### Raw OurAirports conversion on 27 December 2026
 
 | Measure | Count |
 | --- | ---: |
@@ -80,7 +83,7 @@ Heights and dimensions are metres. Missing values stay `null`. An empty runway l
   source keys and exact same-type, same-name, same-position sites are deduplicated. Repeated runway
   ids, end pairs or geometry prefer the best located record. Pads, balloon and water facilities remain
   searchable as fields but do not supply land strips.
-* `precise` means both coordinates came from the CSV and passed plausibility checks. Each end must be
+* In the raw directory `precise` means both coordinates came from the CSV and passed plausibility checks. Each end must be
   within 10 km of the field, separation must be 10–8,000 m, and disagreement with reported length
   can be at most the larger of 75 m and 20%. These checks cannot certify survey accuracy.
   Missing lengths can be measured between reported ends and tagged `lengthSource: 'endpoints'`.
@@ -94,10 +97,11 @@ Heights and dimensions are metres. Missing values stay `null`. An empty runway l
   mapped lengths against the Türkiye game thresholds (airliner 2,300 m, fighter 1,800 m). Width below
   wingspan is a conservative game warning. Without a spec, the widest aircraft in that class sets the
   width check. Other warnings cover uncertain surface, dimensions, elevation and geometry.
-* Only `ok` returns a fixed-wing `runwayStart`. The other statuses are `short`, `warning`, `unknown` and
+* A fixed-wing `runwayStart` requires `ok` and a usable takeoff direction. The other statuses are `short`, `warning`, `unknown` and
   `not-required` for helicopters. The start is 55 m inside the selected end (`a` or `b`) with true
   `headingDeg`, airport elevation and ids. The caller still needs local projection, ground height and
-  obstacle checks. Wind, slope, displaced thresholds, aircraft loading and clearances are outside these checks.
+  obstacle checks. The Türkiye overlay keeps physical ends and displaced landing marks separate.
+  Wind, slope, aircraft loading, landing performance and clearances are outside these checks.
 
 ## Tests
 

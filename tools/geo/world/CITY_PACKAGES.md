@@ -19,10 +19,18 @@ It writes no game files and performs no deployment.
   database or its reproducible changes available under that licence. The aircraft
   and other game assets are separate.
 * The optional global plan uses the local Turkish town catalogue, the current
-  [OurAirports](https://ourairports.com/data/) world-directory revision and the
+  [OurAirports](https://ourairports.com/data/) world-directory revision, the
+  [reviewed Türkiye strips](TURKIYE.md) and the
   public domain [Natural Earth populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/)
   simple 1:10m ZIP. City names and positions prioritize downloads. They never
   substitute generated shapes for a missing building or airfield.
+
+`city_plan.airport_fields` and `region_packs.airport_sites` share the reader's
+reviewed runway table and check the revision and airport owner. This matters
+when the packed OurAirports tile has no located ends. The plan keeps the original
+airport id and centre. The terrain plan also includes physical ends. Rebuild a
+stale plan from its inputs before generating additional pages. A successful plan
+does not guarantee that the upstream archive contains a usable tile at each site.
 
 ## Build
 
