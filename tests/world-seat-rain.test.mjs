@@ -1,4 +1,4 @@
-// node tests/world-seat-rain.test.mjs [--chrome]
+// node tests/world-seat-rain.test.mjs [--dom | --chrome]
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
@@ -66,7 +66,58 @@ assert.equal(released,3);
 assert.ok(!drops.parent);
 console.log('PASS  game rain on A320 glass, A350 panel exclusion, bank, pause, speed, ice, view switch and disposal');
 
-if (process.argv.includes('--chrome')) {
+if (process.argv.includes('--dom')) {
+  const { withWorldPage } = await import('../tools/qa/world-page.mjs');
+  const result = await withWorldPage(page=>page.evaluate(async ()=>{
+    const T = await import('three');
+    const { deckScene } = await import('/tests/world-deck-scene.mjs');
+    const { createWetGlass } = await import('/src/world-sf/rain-glass.js');
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(48,16/9,.5,118000);
+    // Decode Draco and Basis on the CPU. No compressed GPU formats are available.
+    const formats = {extensions:{has:()=>false}};
+    const { rig,panels,flight,world,dispose } = await deckScene(formats,scene,camera,'a320neo');
+    const sky = new T.Texture(), fine = new T.Data3DTexture();
+    const glass = createWetGlass({sky,fine});
+    const wet = dt=>glass.update({object:rig.object,rate:1,snow:0,speed:120,dt});
+    wet(1);
+    scene.updateMatrixWorld(true);
+    const skin = rig.object.getObjectByName('wet-glass');
+    const glassOnly = glass.panes===1 && skin.parent.material.name==='cockpit_glass' &&
+      skin.geometry===skin.parent.geometry && skin.matrixWorld.equals(skin.parent.matrixWorld);
+    const meshes = [];
+    rig.object.traverseVisible(o=>{ if (o.isMesh) meshes.push(o); });
+    const ray = new T.Raycaster();
+    function first(y) {
+      ray.set(camera.position,new T.Vector3(0,y,-1).normalize().applyQuaternion(rig.object.quaternion));
+      return ray.intersectObjects(meshes,false)[0]?.object.name;
+    }
+    const ahead = [.12,0,-.18].map(first), below = first(-.48);
+    const run = glass.uniforms.uRun;
+    const before = run.value;
+    wet(0);
+    const paused = before===run.value;
+    wet(.05);
+    const moving = run.value>before;
+    await document.fonts.ready;
+    const lit = panels.filter(p=>{
+      p.update(0,flight,world,true);
+      const {width,height} = p.canvas;
+      const pixels = p.canvas.getContext('2d').getImageData(0,0,width,height).data;
+      for (let k=0; k<pixels.length; k+=4) if (pixels[k+1]>100 && pixels[k+3]) return true;
+      return false;
+    }).length;
+    const visible = meshes.includes(skin);
+    glass.dispose();
+    const removed = !skin.parent && !glass.panes;
+    sky.dispose();
+    fine.dispose();
+    dispose();
+    return {glassOnly,visible,ahead,below,paused,moving,lit,removed};
+  }),{domOnly:true});
+  assert.deepEqual(result,{glassOnly:true,visible:true,ahead:Array(3).fill('cockpit_glass'),
+    below:'screen_pfd_capt',paused:true,moving:true,lit:8,removed:true});
+  console.log('PASS  decoded A320 glass, captain sightlines, eight active panels and paused rain');
+} else if (process.argv.includes('--chrome')) {
   const { withWorldPage } = await import('../tools/qa/world-page.mjs');
   const result = await withWorldPage(page => page.evaluate(async () => {
     const T = await import('three');
