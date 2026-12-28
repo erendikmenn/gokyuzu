@@ -19,8 +19,16 @@ for (const map of ['ist', 'sf', 'tr']) {
       return [+lon.toFixed(7), +lat.toFixed(7)];
     };
     const score = s => (s.cls === 'wide' ? 4 : s.cls === 'narrow' ? 2 : 0) + (s.jb ? 1 : 0);
-    const stand = stands.filter(s => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,3})?$/.test(s.ref) &&
+    let stand = stands.filter(s => /^[A-Z0-9]{1,6}(-[A-Z0-9]{1,3})?$/.test(s.ref) &&
       ['wide', 'narrow', 'remote', 'small'].includes(s.cls)).sort((a, b) => score(b) - score(a))[0];
+    // DHMİ AD 2 LTBU PRKG-1 (AIRAC 12/26), apron 1. The regional
+    // extract has no refs. Require a unique wide lead-in at the INS mark.
+    if (!stand && map === 'tr' && icao === 'LTBU') {
+      const [e, n] = converter.fwd(27 + 54 / 60 + 33.94 / 3600, 41 + 7 / 60 + 41.34 / 3600);
+      const x = e - originUTM[0] - origin[0], z = originUTM[1] - n - origin[1];
+      const hits = stands.filter(s => !s.ref && !s.jb && s.cls === 'wide' && Math.hypot(s.x - x, s.z - z) < 3);
+      if (hits.length === 1) stand = { ...hits[0], ref: '6A' };
+    }
     if (!stand) continue;
     const { x, z, h, jb, ref } = stand, a = h * Math.PI / 180;
     result.set(icao, [ref, !!jb, ...geo(x, z), ...geo(x - 90 * Math.sin(a), z + 90 * Math.cos(a))]);

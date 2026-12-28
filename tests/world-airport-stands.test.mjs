@@ -12,6 +12,10 @@ const ins = { lat: 38 + 17 / 60 + 23.46 / 3600, lon: 27 + 9 / 60 + 3.65 / 3600 }
 assert.deepEqual(gatePositions.LTBJ?.slice(0, 2), ['42', true]);
 const [, , lon, lat] = gatePositions.LTBJ;
 assert.ok(distanceM(ins, { lon, lat }) < 2);
+// DHMİ AD 2 LTBU PRKG-1, 26 NOV 26. 6A is a wide stand on apron 1,
+// between the two narrow positions 6 and 7. There is no bridge.
+const corlu = { lat: 41 + 7 / 60 + 41.34 / 3600, lon: 27 + 54 / 60 + 33.94 / 3600 };
+assert.deepEqual(gatePositions.LTBU?.slice(0, 2), ['6A', false]);
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const grid = regionalGrid(read('data/tr/region.json'));
@@ -20,13 +24,18 @@ const utm = { fwd(lon, lat) {
   return [x, -z];
 } };
 const fields = read('data/tr/runways.json').airports;
-for (const icao of ['LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD']) {
+for (const icao of ['LTBJ', 'LTBU', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD']) {
   const gate = worldGate(fields.find(f => f.icao === icao), utm);
   assert.ok(gate?.mapped, icao);
   if (icao === 'LTBJ') {
     assert.equal(gate.label, 'Kapı 42');
     assert.ok(Math.abs(gate.headingDeg - 255.6) < .1);
     assert.ok(distanceM(ins, grid.point(gate.stop.x, gate.stop.z)) < 2);
+  }
+  if (icao === 'LTBU') {
+    assert.equal(gate.label, 'Park 6A');
+    assert.ok(Math.abs(gate.headingDeg - 137.7) < .1);
+    assert.ok(distanceM(corlu, grid.point(gate.stop.x, gate.stop.z)) < 3);
   }
   if (!process.argv.includes('--assets')) continue;
   const { origin, stands, jetbridges } = read('assets/tr/airports/' + icao.toLowerCase() + '.json');
@@ -37,6 +46,7 @@ for (const icao of ['LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD']) {
   if (icao === 'LTBJ') {
     assert.ok(s.jb && s.cls === 'wide');
     assert.ok(jetbridges.some(j => j.sp?.[0] === s.x && j.sp[1] === s.z && !j.fixed && !j.occ));
-  } else assert.equal(s.ref, gate.id, icao);
+  } else if (icao === 'LTBU') assert.ok(!s.jb && s.cls === 'wide');
+  else assert.equal(s.ref, gate.id, icao);
 }
-console.log('PASS  surveyed Türkiye parking positions and İzmir 42 lead-in');
+console.log('PASS  surveyed Türkiye parking positions including İzmir 42 and Çorlu 6A');
