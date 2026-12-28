@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { loadBayMap } from '../../ui/baymap.js';
 import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
@@ -279,6 +280,9 @@ export function streamRegions(ctx,base,registry,factories){
       pack.root.visible=false;
       base.object.add(pack.root);
       stats.regionError=null;
+      // Cache the small city sheet on approach, not at the instant it
+      // replaces the moving chart. The cache is shared with the HUD and J.
+      if(id!=='tr' && ctx.playable && typeof document!=='undefined')loadBayMap(pack.chart.image);
     }).finally(()=>{pending=null;stats.regionLoading=null;});
     return pending;
   }
@@ -362,7 +366,24 @@ export function streamRegions(ctx,base,registry,factories){
   return Object.assign(base,{
     ready,obstacle,
     chartAround:vicinity,
-    chartAt(p){return active?.chart || moving(p);},
+    chartAt(p){
+      if(!active)return moving(p);
+      const bounds=active.local.region?.local;
+      if(!bounds||active.id==='tr')return active.chart;
+      // Native terrain starts *outside* the finite SF / Istanbul artwork.
+      // Keep the moving chart until a whole HUD square fits, even at the
+      // rotated end of a transcontinental route. Reserve more room at cruise.
+      const {x,z}=sample(p.x,p.z),e=active.view.elements;
+      const reach=Math.min(
+        Math.min(x-bounds.minX,bounds.maxX-x)/(Math.abs(e[0])+Math.abs(e[8])),
+        Math.min(z-bounds.minZ,bounds.maxZ-z)/(Math.abs(e[2])+Math.abs(e[10])));
+      const halfSpan=T.MathUtils.clamp(3700+(p.y||0),3700,9000);
+      const gap=reach-halfSpan;
+      active.onSheet=gap>(active.onSheet?0:650);
+      if(!active.onSheet)return moving(p);
+      if(gap<3000 && ctx.playable && typeof document!=='undefined')moving(p).image();
+      return active.chart;
+    },
     update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
     setQuality(q){pack?.setQuality(q);},
     getHeight(x,z){
