@@ -33,7 +33,7 @@ export function stopAssist(f, g, input) {
 
 // Only inspect triangles near the selected strip, from the draped meshes already in the
 // airport. No extra download of the airport binary. Height changes do not change x/z.
-export function pavement(apt, centre, radius) {
+export function pavement(apt, centre, radius, { indexed=false }={}) {
   const [ox, oz] = apt.meta.origin, x0 = centre.x - ox, z0 = centre.z - oz;
   const tris = [];
   for (const mesh of apt.ground.children) {
@@ -47,9 +47,35 @@ export function pavement(apt, centre, radius) {
       if (Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) > 1e-5) tris.push([ax, az, bx, bz, cx, cz]);
     }
   }
+  // A larger regional apron can have thousands of triangles. Use
+  // conservative bounding cells only for the broad phase: the original
+  // triangle predicate remains the sole point-in-pavement test.
+  let bins;
+  const cell=x=>Math.floor(x/48);
+  if (indexed && tris.length>32) {
+    bins=new Map();
+    for (const tri of tris) {
+      const [ax,az,bx,bz,cx,cz]=tri;
+      const left=Math.min(ax,bx,cx),right=Math.max(ax,bx,cx);
+      const top=Math.min(az,bz,cz),bottom=Math.max(az,bz,cz);
+      // Two barycentric weights can be just outside the edge tolerance.
+      const eps=2e-4/Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax));
+      const pad=Math.max(right-left,bottom-top)*eps+.001;
+      const minX=cell(left-pad),maxX=cell(right+pad);
+      const minZ=cell(top-pad),maxZ=cell(bottom+pad);
+      if ((maxX-minX+1)*(maxZ-minZ+1)>1024) { bins=null; break; }
+      for(let i=minX;i<=maxX;i++) for(let k=minZ;k<=maxZ;k++) {
+        const key=i*65536+k;
+        if(!bins.has(key))bins.set(key,[]);
+        bins.get(key).push(tri);
+      }
+    }
+  }
   return (p) => {
     const x = p.x - ox, z = p.z - oz;
-    for (const [ax, az, bx, bz, cx, cz] of tris) {
+    const near=bins ? bins.get(cell(x)*65536+cell(z)) : tris;
+    if (!near) return false;
+    for (const [ax, az, bx, bz, cx, cz] of near) {
       const a = (bx - ax) * (z - az) - (bz - az) * (x - ax);
       const b = (cx - bx) * (z - bz) - (cz - bz) * (x - bx);
       const c = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
