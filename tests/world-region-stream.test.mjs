@@ -28,7 +28,7 @@ const factories={
 function create(focus, opts={}){
   const ctx={...opts,focus,map:{utm,fields:[],regions},loader:{loadJSON:async()=>({}),
     async loadGLTF(k,{cache}){assert.equal(cache,false);loads++;return {scene:new Group()};}}};
-  return streamRegions(ctx,{object:new Group(),stats:{},showGlobe(v){globe=v;},getHeight:()=>1,
+  return streamRegions(ctx,{object:new Group(),stats:{},warmStart:opts.warmStart,showGlobe(v){globe=v;},getHeight:()=>1,
     levelAt:()=>1,isWater:()=>true,update(){moves++;},dispose(){},updateSigns(){}},registry,factories);
 }
 function tick(o,p){camera.position.copy(p);o.update(1/60,camera);}
@@ -105,3 +105,18 @@ for(let n=0;n<60 && ordered.length<4;n++) await new Promise(r=>setTimeout(r,5));
 assert.deepEqual(ordered,['','airports','city','landmarks']);
 tick(retry,b);assert.equal(retry.stats.region,'sf');
 retry.dispose();
+
+// The globe's opening survey does not own either native city. It runs at
+// the global stand or airborne spawn only, never during a midflight switch.
+for(const [spot,regional] of [[a,true],[b,true],[point({lon:2.266,lat:48.841}),false]]) {
+  for(const airborne of [true,false]) {
+    const start={...spot,airborne},seen=[];
+    const page=create(start,{warmStart:async p=>{seen.push(p);}});
+    await page.ready;
+    assert.deepEqual(seen,regional?[]:[start]);
+    tick(page,sea);
+    assert.equal(seen.length,regional?0:1);
+    page.dispose();
+  }
+}
+console.log('PASS original SF and İstanbul startup paths, surveyed worldwide air and stand starts');
