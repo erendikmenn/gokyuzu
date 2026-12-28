@@ -8,6 +8,7 @@ import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
+import { ownStrips } from './world-airfield-ownership.js';
 import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, uniqueStrips, worldRunway } from './world-airfield-runway.js';
@@ -624,7 +625,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     object.add(marker);
     const show=gate&&installGateSign(marker,gate,true,true);
     return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,
-      excludes:()=>false, install(){},dispose(){},
+      excludes:()=>false, install(){},dispose:ownStrips(object,field,runways),
       update(p,height){
         if(!gate)return;
         if(height && Math.hypot(p.x-gate.x,p.z-gate.z)<4000){
@@ -660,8 +661,19 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
-  const lights = runwayLights(strips[0], frames, { x, z, elevation, radius, icao, gate },
+  const lighting = () => runwayLights(strips[0], frames, { x, z, elevation, radius, icao, gate },
     nightK, mapped?.taxiPaths, compact);
+  let lights = lighting();
+  const release = ownStrips(object,field,runways,hidden=>{
+    for (const [i,hide] of hidden.entries()) {
+      frames[i].hidden=hide;
+      const [verge,course]=strips[i].children;
+      verge.visible=course.visible=!hide;
+    }
+    if (field?.streamed) object.visible=!hidden.every(Boolean);
+    lights?.dispose();
+    lights=lighting();
+  });
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (hall && !mapped.blockedContact) bridge?.connect([hall]);
@@ -692,6 +704,6 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.
-    dispose() { bridge?.dispose(); stream?.dispose(); strips.length = 0; },
+    dispose() { release(); bridge?.dispose(); stream?.dispose(); strips.length = 0; },
   };
 }

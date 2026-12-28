@@ -86,7 +86,7 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
   const {x,z,icao,radius,gate} = field;
   const pos = [], types = [], headings = [], params = [], papi = [];
   const budget = compact ? 2400 : 5200;
-  const paved = frames.filter(f => !f.soft && f.lit !== false);
+  const paved = frames.filter(f => !f.hidden && !f.soft && f.lit !== false);
   if (!paved.length) return;
   const sparse = compact || paved.reduce((n,f) => n+f.length,0) > 18000;
   const share = Math.floor(budget/paved.length);
@@ -188,8 +188,19 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
   const units = papi.length && buildStructures(meta,{},ctx);
   if (units) root.add(units);
   photometry(lights,field,night,16000);
-  return d => {
+  function update(d) {
     lights.visible = d < 16000;
     if (units) units.visible = d < 2400;
+  }
+  // Only needed when an overlapping neighbour mounts or leaves. The
+  // ordinary lifetime belongs to game-terrain's final scene traversal.
+  update.dispose = () => {
+    root.removeFromParent();
+    root.traverse(m=>{
+      m.geometry?.dispose();
+      m.material?.dispose();
+      if (m.isInstancedMesh) m.dispose();
+    });
   };
+  return update;
 }
