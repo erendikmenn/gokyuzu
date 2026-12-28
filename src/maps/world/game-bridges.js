@@ -1,0 +1,284 @@
+// The global globe owns one indexed, opaque batch. Slot-local survey
+// metres stay on the CPU so a free-flight chart change needs no tile reads.
+import * as T from 'three';
+import { cityProfile } from './city-profile.js';
+import { surfaceFrame } from './surface-frame.js';
+import { bridgeLimits, FOOT, STATION, SPAN } from './bridge-format.js';
+
+function latitude(y) {
+  return Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI;
+}
+
+function buffer(slots,limits) {
+  const g=new T.BufferGeometry(),n=slots*limits.vertices;
+  const dynamic=(array,size,normalized=false)=>new T.BufferAttribute(array,size,normalized).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',dynamic(new Float32Array(n*3),3));
+  g.setAttribute('color',dynamic(new Uint8Array(n*3),3,true));
+  g.setIndex(dynamic(new Uint32Array(3*limits.triangles),1));
+  g.setDrawRange(0,0);
+  // Per-span culling below. Do not let Three scan every unused slot to
+  // find a sort centre on the first draw.
+  g.boundingSphere=new T.Sphere(new T.Vector3(),24000);
+  return g;
+}
+
+// Three clears the ranges on upload. A hidden batch may accumulate updates
+// over many frames, so reuse and coalesce each slot's dirty interval.
+function mark(attr,range,start,count) {
+  if(attr.updateRanges.indexOf(range)<0) {
+    range.start=start;range.count=count;
+    attr.updateRanges.push(range);
+  } else {
+    const end=Math.max(range.start+range.count,start+count);
+    range.start=Math.min(range.start,start);range.count=end-range.start;
+  }
+  attr.needsUpdate=true;
+}
+
+// Observe uploads and fades, not the camera-relative xy fields that
+// change on every frame. A stable DEM needs no new inverse projections.
+function terrainRevision(u) {
+  const previous=new Float64Array(64);
+  let n,changed,version=0;
+  function track(v) {
+    if(previous[n]!==v) { previous[n]=v;changed=true; }
+    n++;
+  }
+  return ()=>{
+    const tiles=u.uRelief?.value;
+    if(!tiles)return ++version;
+    changed=false;n=0;
+    track(u.uGlobalFade?.value||0);
+    const peak=u.uPeakArea?.value;
+    if(peak) { track(peak.x);track(peak.y);track(peak.z);track(peak.w); }
+    for(let i=0;i<tiles.length;i++) {
+      const p=tiles[i];
+      track(p.x);track(p.y);track(p.z);track(u.uRegional?.value[i]||0);
+    }
+    const field=u.uAirfield?.value;
+    if(field) { track(field.z);track(field.w); }
+    const count=u.uOtherCount?.value||0;
+    track(count);
+    for(let i=0;i<count;i++) {
+      const p=u.uOtherFields.value[i];
+      track(p.z);track(p.w);
+    }
+    if(changed)version++;
+    return version;
+  };
+}
+
+export function gameBridges(group,utm,getHeight,stats,u,ctx) {
+  const side=u.uCoverSide?.value||5,slots=new Array(side*side).fill(null);
+  const ranges=Array.from({length:slots.length},()=>({paint:{},heights:{}}));
+  let limits=bridgeLimits(cityProfile(ctx.quality),side===3);
+  const indexRange={},frustum=new T.Frustum(),view=new T.Matrix4();
+  const one=new T.Vector3(1,1,1),sphere=new T.Sphere();
+  const revision=terrainRevision(u);
+  let epoch=revision(),check=.2,cursor=0;
+  let mesh,clock=0,dirty=false,closed=false;
+
+  function project(e) {
+    const {x,y,plan,base}=e,lat=latitude(y+.5),lon=(x+.5)*360/16384-180;
+    const [east,north]=utm.fwd(lon,lat);
+    const [a,b,k,d]=e.axes=surfaceFrame(utm,lon,lat);
+    e.x0=east;e.z0=-north;
+    const {position,color}=mesh.geometry.attributes,p=position.array;
+    const pos=plan.position,st=plan.stations;
+    const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+    let start=0;
+    for(let i=0;i<st.length;i+=STATION) {
+      // Reproject at each section, including both sides of a date-line
+      // seam. Only small offsets from this anchor are affine.
+      const [X,N]=utm.fwd(lon+st[i]/span*360/16384,latitude(y+.5+st[i+1]/span));
+      e.anchors[i]=X;e.anchors[i+1]=-N;
+      const dx=X-mesh.position.x,dz=-N-mesh.position.z,end=st[i+4]*3;
+      for(let j=start;j<end;j+=3) {
+        const x=pos[j]-st[i],z=pos[j+2]-st[i+1];
+        p[base+j]=dx+a*x+k*z;
+        p[base+j+2]=dz+b*x+d*z;
+      }
+      start=end;
+    }
+    color.array.set(plan.color,base);
+    mark(color,e.paint,base,plan.color.length);
+    e.ready=e.refresh=0;
+    settle(e,96);
+  }
+
+  function settle(e,budget) {
+    const {plan,base,anchors}=e,{stations:st,spans,position:pos}=plan;
+    const attr=mesh.geometry.attributes.position,p=attr.array;
+    if(!e.refresh)e.epoch=epoch;
+    const firstVertex=e.refresh?st[spans[e.refresh+8]*STATION-1]*3:0;
+    let start=firstVertex,changed=false;
+    while(e.refresh<spans.length && budget>0) {
+      const i=e.refresh,force=i>=e.ready;
+      const first=spans[i+8]*STATION,end=spans[i+9]*STATION;
+      budget-=(end-first)/STATION;
+      for(let j=first;j<end;j+=STATION) {
+        const height=getHeight(anchors[j],anchors[j+1]);
+        anchors[j+2]=Number.isFinite(height)?height:0;
+      }
+      const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
+      for(let j=first;j<end;j+=STATION) {
+        const ground=anchors[j+2],last=st[j+4]*3;
+        // Span a valley instead of draping the deck over the river bed.
+        const top=Math.max(ground,h+delta*st[j+2])+st[j+3];
+        if(force||Math.abs(top-anchors[j+3])>.06||Math.abs(ground-anchors[j+4])>.1) {
+          for(let k=start+1;k<last;k+=3)p[base+k]=pos[k]===FOOT?ground-4:top+pos[k];
+          anchors[j+3]=top;anchors[j+4]=ground;changed=true;
+        }
+        start=last;
+      }
+      e.refresh+=SPAN;
+    }
+    if(changed)mark(attr,e.heights,base+firstVertex,start-firstVertex);
+    e.ready=Math.max(e.ready,e.refresh);
+    if(e.refresh===spans.length)e.refresh=0;
+    return budget;
+  }
+
+  function quality() {
+    const next=bridgeLimits(cityProfile(ctx.quality),side===3);
+    if(next===limits)return;
+    limits=next;
+    if(!mesh)return;
+    const old=mesh.geometry;
+    mesh.geometry=buffer(slots.length,limits);
+    old.dispose();
+    for(let i=0;i<slots.length;i++) {
+      const e=slots[i];
+      if(!e)continue;
+      // coverLayer requests smaller replacement plans after a downgrade.
+      if(e.plan.position.length>limits.vertices*3) { slots[i]=null;continue; }
+      e.base=i*limits.vertices*3;
+      project(e);
+    }
+    dirty=true;
+  }
+
+  function install(t,plan) {
+    if(closed||!Number.isInteger(t.slot)||t.slot<0||t.slot>=slots.length)return;
+    quality();
+    slots[t.slot]=null;
+    dirty=true;
+    if(!plan?.spans?.length||plan.position.length>3*limits.vertices)return;
+    if(!mesh) {
+      const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+      mesh=new T.Mesh(buffer(slots.length,limits),material);
+      mesh.name='world-bridges';
+      mesh.frustumCulled=false;
+      mesh.visible=false;
+      const [x,n]=utm.fwd((t.x+.5)*360/16384-180,latitude(t.y+.5));
+      mesh.position.set(x,0,-n);
+      mesh.updateMatrix();
+      group.add(mesh);
+    }
+    const e=slots[t.slot]={x:t.x,y:t.y,plan,base:t.slot*limits.vertices*3,
+      anchors:new Float64Array(plan.stations.length),...ranges[t.slot],
+      wanted:new Uint8Array(plan.spans.length/SPAN)};
+    project(e);
+  }
+
+  function reproject(anchor) {
+    if(!mesh)return;
+    const first=slots.find(Boolean);
+    if(!first)return;
+    if(anchor)mesh.position.set(anchor.x,0,anchor.z);
+    else {
+      const [x,n]=utm.fwd((first.x+.5)*360/16384-180,latitude(first.y+.5));
+      mesh.position.set(x,0,-n);
+    }
+    mesh.updateMatrix();
+    for(const e of slots)if(e)project(e);
+    dirty=true;
+  }
+
+  function draw() {
+    const g=mesh.geometry;
+    let n=0,tiles=0,count=0,near=0;
+    // Fixed bins avoid a sort and an allocation for every pose. Prefer a
+    // complete nearby water crossing to a distant pedestrian overpass.
+    for(let rank=8;rank>=2;rank--)for(let i=0;i<slots.length;i++) {
+      const e=slots[i];
+      if(!e)continue;
+      if(rank===8)e.drawn=false;
+      const {index,spans}=e.plan;
+      for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
+        let lod=e.wanted[k];
+        if(!lod||lod*2+spans[j+3]!==rank)continue;
+        const first=spans[j+4];
+        while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
+        if(!lod)continue;
+        if(!e.drawn) { tiles++;e.drawn=true; }
+        count++;if(lod===3)near++;
+        const end=spans[j+4+lod],base=e.base/3;
+        for(let f=first;f<end;f++)g.index.array[n++]=index[f]+base;
+      }
+    }
+    if(n)mark(g.index,indexRange,0,n);
+    g.setDrawRange(0,n);
+    mesh.visible=!!n;dirty=false;
+    stats.bridgeTiles=tiles;stats.bridgeTriangles=n/3;stats.bridgeDrawCalls=+mesh.visible;
+    stats.bridgeSpans=count;stats.bridgeNear=near;
+  }
+
+  function update(point,dt,camera) {
+    clock+=dt;
+    if(!mesh)return;
+    quality();
+    const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
+    const active=group.visible && agl<4750 && (u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5;
+    if(active&&Math.hypot(mesh.position.x-point.x,mesh.position.z-point.z)>12000)reproject(point);
+    const cull=active&&camera?.isPerspectiveCamera;
+    if(cull) {
+      // Terrain is updated before the renderer has written the inverse
+      // view matrix. Use this frame's pose without mutating the camera.
+      view.compose(camera.position,camera.quaternion,one).invert().premultiply(camera.projectionMatrix);
+      frustum.setFromProjectionMatrix(view);
+    }
+    if(active && clock>=check) { epoch=revision();check=clock+.18; }
+    let budget=144;
+    for(let step=0;step<slots.length;step++) {
+      const i=(cursor+step)%slots.length;
+      const e=slots[i];
+      if(!e)continue;
+      const cell=u.uCoverSlots?.value[i];
+      const shown=active && (!cell || cell.x===e.x && cell.y===e.y) &&
+        Math.hypot(point.x-e.x0,point.z-e.z0)<limits.range+2000;
+      if(shown && budget>0 && (e.refresh||e.epoch!==epoch))budget=settle(e,budget);
+      const spans=e.plan.spans,axes=e.axes;
+      for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
+        let lod=0;
+        if(shown && j<e.ready) {
+          const x=e.x0+axes[0]*spans[j]+axes[2]*spans[j+1];
+          const z=e.z0+axes[1]*spans[j]+axes[3]*spans[j+1];
+          const r=spans[j+2];
+          const range=Math.hypot(agl,Math.max(0,Math.hypot(x-point.x,z-point.z)-r));
+          if(range<limits.range) {
+            sphere.center.set(x,e.anchors[spans[j+8]*STATION+3],z);
+            sphere.radius=r+55;
+            if(!cull||frustum.intersectsSphere(sphere)) {
+              lod=range<limits.near?3:range<limits.mid?2:1;
+            }
+          }
+        }
+        if(lod!==e.wanted[k]) { e.wanted[k]=lod;dirty=true; }
+      }
+    }
+    cursor=(cursor+1)%slots.length;
+    if(dirty)draw();
+  }
+
+  function dispose() {
+    closed=true;
+    slots.fill(null);
+    if(!mesh)return;
+    mesh.removeFromParent();
+    mesh.geometry.dispose();mesh.material.dispose();
+    mesh=null;
+    stats.bridgeTiles=stats.bridgeTriangles=stats.bridgeDrawCalls=stats.bridgeSpans=stats.bridgeNear=0;
+  }
+  return {install,update,reproject,dispose};
+}
