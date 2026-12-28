@@ -249,7 +249,7 @@ export function createGroundPanel(hud, act, world) {
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
     direction.hidden=t.phase!=='push' || !t.alternate;
-    if(!direction.hidden)write(direction,'Burnu '+bearing(t.alternate.exit)+' yönüne çevir');
+    if(!direction.hidden)write(direction,'Alternatif yön seç · '+bearing(t.alternate.exit));
     canvas.hidden = !automatic && !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
