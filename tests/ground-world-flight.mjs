@@ -49,8 +49,12 @@ const packs=await Promise.all(fields.map(field=>regions.read(field.regional)));
 const object=new Scene(),ends=runwayEnds(runways);
 const mounted=[];
 
-function setup(state,origin) {
-  const {view:f,world}=state;
+function setup(state,origin,bindWorld) {
+  // Swapping the runway set in place would keep the old airport's cached
+  // WASM runway IDs. Bind both models to the dispatched world itself.
+  const {view:f}=state;
+  const world={...origin.world};
+  bindWorld(world);
   fields.forEach((field,i)=>mounted.push(gameAirfield(object,field,[runways.airports[i]],utm)));
   const hits=mounted.map(({gate},i)=>{
     const {grid}=packs[i];

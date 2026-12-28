@@ -113,7 +113,8 @@ export function groundField(id,record) {
 export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
-  const site = groundField(id,record), {gate,world} = site;
+  const site = groundField(id,record), {gate} = site;
+  let {world} = site;
   const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
   const start = spawn?.(site,spec) || {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:id};
   f.reset(start,world,{parkingBrake});
@@ -121,7 +122,10 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
   if(assist)f.setAssist(true);
   const state = {view:f,world,readyAt:1,def:{id:spec.id},navMap:{},spawn:start,settings:{},audio:{muted:true}};
-  configure?.(state,site);
+  configure?.(state,site,next=>{
+    site.world=state.world=world=next;
+    host.setWorld(next);
+  });
   const messages=[],phases=[];
   const scene=new Scene();
   const ops=createGroundOps({state,scene,loader,
