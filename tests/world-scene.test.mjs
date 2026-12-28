@@ -3,20 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as T from 'three';
-import { card, net } from './small-world.mjs';
-import { sample } from './world-airfield-fixtures.mjs';
+import { sceneCard, net, worldScene, runwayViews, surveyFlight, sample } from './world-scene-cpu.mjs';
 import { archiveRoute } from '../tools/qa/world-archive.mjs';
 import { stageReader } from '../src/maps/world/stage-reader.js';
 
-globalThis.irtifaStageGame = true;
-globalThis.window = globalThis;
-globalThis.localStorage = { getItem:()=>null };
-globalThis.matchMedia = () => ({matches:false});
-document.baseURI = location.href;
-T.TextureLoader.prototype.load = () => new T.Texture();
-for (const name of ['detail','waves']) net.files.set('assets/sf/terrain/'+name+'.png',new Uint8Array(8));
-const { worldScene,runwayViews,surveyFlight } = await import('../tools/qa/world-scene.mjs');
-const renderer = Object.assign(card(),{ setSize() {}, copyTextureToTexture() {}, dispose() {}, forceContextLoss() {} });
+const renderer = sceneCard();
 const { camera,scene,map,render,dispose,floor } = await worldScene({ renderer,archive:false,field:sample('YSSY') });
 try {
   assert.equal(floor.stats.terrainMaterial,'sf-terrain');

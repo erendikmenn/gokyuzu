@@ -1,123 +1,148 @@
 // node tests/world-route-clouds.test.mjs
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
-import { createRouteClouds } from '../src/maps/world/route-clouds.js';
+import * as T from 'three';
+import { cloudFlight } from './world-cloud-cpu.mjs';
 
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48,16/9,.5,118000);
-const point = { lat:37.6, lon:-122.4, headingDeg:140, altitudeM:1250 };
-const previous = {}, size = new THREE.Vector2(640,360);
-let active = previous, march, small, passes = 0, fail = false;
-const renderer = {
-  getDrawingBufferSize: out => out.copy(size),
-  getRenderTarget: () => active,
-  getActiveCubeFace: () => 2,
-  getActiveMipmapLevel: () => 1,
-  setRenderTarget(t,face,mip) {
-    if (t === previous) assert.deepEqual([face,mip],[2,1]);
-    active = t;
-  },
-  render(o,cam) {
-    assert.equal(cam,camera);
-    assert.ok(o.isMesh && !o.parent);
-    assert.notEqual(active,previous);
-    assert.ok(active.width*active.height <= 864*486);
-    small = active;
-    march = o.material;
-    passes++;
-    if (fail) throw Error('lost context');
-  },
-};
-const clouds = createRouteClouds(renderer,scene);
-const [mesh] = scene.children;
-const u = mesh.material.uniforms, noise = u.uVolume.value;
-function draw(height, frames = 1) {
-  point.altitudeM = height;
-  camera.position.set(39,height+105,105);
-  camera.lookAt(0,height+6,-17);
-  for (let i=0; i<frames; i++) clouds.update(point,1/60,camera);
+const game = await cloudFlight({origin:{lat:37.6,lon:179.99}});
+const {clouds,state,trace,camera,map,renderer,scene,draw} = game;
+const {mesh,march,stage,noise,volume} = clouds;
+const u = march.march.uniforms;
+const passes = name=>trace.passes.filter(p=>p.name===name);
+const weather = [];
+state.quality.id = 'medium';
+clouds.fly({setWeather:({clouds})=>weather.push(clouds)});
+function restored() {
+  assert.equal(renderer.getRenderTarget(),null);
+  assert.equal(renderer.info.autoReset,true);
+  assert.equal(renderer.shadowMap.autoUpdate,true);
+  assert.equal(mesh.visible,false);
+  assert.equal(trace.sort,null);
 }
+try {
+  for (const h of [1250,10668]) draw(h);
+  assert.equal(stage.frames,0);
+  assert.equal(march.now,null);
+  assert.equal(trace.mipmaps,0);
+  assert.equal(weather[0].share,0);
+  state.quality.id = 'high';
+  state.rig.object.position.set(0,10668,0);
+  camera.position.set(39,10773,105);
+  camera.lookAt(0,10674,-17);
+  draw(10773);
+  restored();
+  assert.ok(trace.visible.includes(mesh));
+  assert.equal(mesh.material,march.composite);
+  assert.equal(mesh.material.depthTest,true);
+  assert.equal(mesh.material.depthWrite,false);
+  assert.equal(weather[1].share,1);
+  assert.equal(weather[1].kind,'parcali');
+  assert.equal(weather[1].seed,5);
+  assert.equal(trace.mipmaps,2);
+  const slices = passes('cloud-noise');
+  assert.equal(slices.length,256);
+  for (const tex of [noise.lobes,noise.fine]) {
+    assert.equal(tex.wrapR,T.RepeatWrapping);
+    assert.equal(tex.minFilter,T.LinearMipmapLinearFilter);
+    assert.deepEqual(slices.filter(p=>p.target.texture===tex).map(p=>p.layer),
+      Array.from({length:128},(_,i)=>i));
+  }
+  assert.equal(u.tLobes.value,noise.lobes);
+  assert.equal(u.tFine.value,noise.fine);
+  assert.equal(volume.busy,0);
+  assert.ok(passes('cloud-body').length>0 && passes('cloud-light').length>0);
+  assert.equal(march.history.uniforms.uFresh.value,true);
+  assert.equal(u.uDepth.value,true);
+  assert.equal(u.uOwn.value,camera.position.distanceTo(state.rig.object.position)+67*.7);
+  assert.deepEqual([march.now.width,march.now.height],[214,120]);
+  draw(10773);
+  assert.equal(march.history.uniforms.uFresh.value,false);
+  assert.equal(u.uDepth.value,false);
+  assert.deepEqual(trace.passes.map(p=>p.name),['cloud-march','cloud-history']);
+  camera.position.set(156,11088,420);
+  draw(11088);
+  assert.equal(u.uOwn.value,400);
 
-assert.equal(mesh.visible,false);
-draw(1250,60);
-assert.equal(mesh.visible,false);
-assert.equal(noise.version,0);
-assert.equal(noise.image.data,null);
-draw(10668);
-assert.equal(mesh.visible,false);
-draw(1250);
-await new Promise(resolve=>setTimeout(resolve,10));
-assert.equal(noise.image.data,null);
-draw(10668);
-for (let i=0; !noise.version && i<200; i++) await new Promise(resolve=>setTimeout(resolve,10));
-assert.equal(noise.version,1);
-draw(10668,60);
-assert.equal(mesh.visible,true);
-assert.equal(noise.version,1);
-assert.equal(noise.wrapR,THREE.RepeatWrapping);
-assert.ok(noise.image.data.some(v=>v>230));
-assert.equal(mesh.material.depthTest,true);
-assert.equal(mesh.material.depthWrite,false);
-assert.ok(mesh.renderOrder < 0);
-assert.equal(u.uFade.value,1);
-assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/360);
+  // A continuous local chart keeps both the field and the temporal history
+  // in the same coordinates while longitude flips and the bearing crosses north.
+  function cross(lon,bearing) {
+    const [x,north] = map.utm.fwd(lon,37.6);
+    camera.position.set(x,18000,-north);
+    camera.rotation.set(-.3,-bearing*Math.PI/180,0,'YXZ');
+    draw(18000);
+    assert.ok(Math.abs(u.uCamRot.value.determinant()-1)<1e-12);
+    assert.deepEqual(u.uCam.value,camera.position);
+    return u.uCam.value.clone();
+  }
+  const west = cross(179.999999,359.999);
+  assert.equal(march.history.uniforms.uFresh.value,true);
+  const east = cross(-179.999999,.001);
+  assert.ok(west.distanceTo(east)>.17 && west.distanceTo(east)<.18);
+  assert.deepEqual(march.history.uniforms.uCamWas.value,west);
+  assert.equal(march.history.uniforms.uFresh.value,false);
+  assert.equal(passes('cloud-noise').length,0);
 
-// The route camera backs away from the aircraft as the canvas narrows.
-camera.position.set(156,point.altitudeM+420,420);
-clouds.update(point,0,camera);
-assert.ok(u.uClearance.value > camera.position.distanceTo(new THREE.Vector3(0,point.altitudeM,0))+40);
+  // main.js uses a reduced ray grid at both presets and a full-size history.
+  for (const [w,h,preset,divisor] of [[1920,1080,'high',3],[1280,960,'ultra',2],[640,360,'high',3]]) {
+    renderer.setSize(w,h);
+    state.quality.id = preset;
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+    draw(18000);
+    const [history] = passes('cloud-history');
+    assert.equal(passes('cloud-march')[0].target,march.now);
+    assert.deepEqual([march.now.width,march.now.height],[Math.ceil(w/divisor),Math.ceil(h/divisor)]);
+    assert.deepEqual([history.target.width,history.target.height],[w,h]);
+    assert.equal(mesh.material.uniforms.tLight.value,history.target.textures[0]);
+    assert.equal(mesh.material.uniforms.tFront.value,history.target.textures[1]);
+    assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/h*1.4);
+    assert.equal(march.history.uniforms.uFresh.value,true);
+    restored();
+  }
 
-// Same cloud on either side of the date line, even if the turn crosses north.
-point.lon = 179.999999;
-draw(18000);
-const origin = u.uOrigin.value.clone();
-point.lon = -179.999999;
-point.headingDeg = 0;
-draw(18000);
-const delta = origin.sub(u.uOrigin.value);
-assert.ok(delta.sub(delta.clone().round()).length() < .00001);
-assert.ok(Math.abs(u.uAxes.value.determinant()-1) < 1e-12);
-draw(1000);
-assert.equal(mesh.visible,false);
-assert.equal(noise.version,1);
+  const offscreen = new T.WebGLRenderTarget(24,24);
+  const before = stage.frames;
+  renderer.setRenderTarget(offscreen);
+  renderer.render(scene,camera);
+  assert.equal(renderer.getRenderTarget(),offscreen);
+  assert.equal(stage.frames,before);
+  renderer.setRenderTarget(null);
+  offscreen.dispose();
+  trace.fail = 'cloud-march';
+  assert.throws(()=>draw(18000),/lost context/);
+  restored();
+  assert.equal(stage.frames,before);
+  trace.fail = null;
+  draw(18000);
+  assert.equal(stage.frames,before+1);
 
-// Direct at small sizes. At large sizes just the cloud quad goes through the smaller target.
-assert.equal(passes,0);
-const direct = mesh.material;
-size.set(1920,1080);
-draw(10668);
-assert.equal(passes,1);
-assert.equal(active,previous);
-assert.equal(mesh.material.uniforms.uClouds.value,small.texture);
-assert.equal(u.uPixel.value,2*camera.projectionMatrixInverse.elements[5]/small.height);
-const composite = mesh.material;
-size.set(1280,960);
-draw(10668);
-assert.ok(Math.abs(small.width/small.height-4/3) < .005);
-assert.equal(mesh.material,composite);
-draw(1250);
-assert.equal(passes,2);
-fail = true;
-assert.throws(()=>draw(10668),/lost context/);
-assert.equal(active,previous);
-assert.equal(mesh.visible,false);
-size.set(640,360);
-draw(10668);
-assert.equal(mesh.material,direct);
-const freed = [];
-const resources = [mesh.geometry,direct,noise,small,march,composite];
-for (const item of resources) item.addEventListener('dispose',()=>freed.push(item));
-clouds.dispose();
-clouds.dispose();
-draw(10668);
-assert.equal(scene.children.length,0);
-assert.equal(mesh.visible,false);
-assert.equal(freed.length,resources.length);
-assert.equal(new Set(freed).size,resources.length);
-
-const pending = createRouteClouds(renderer,scene);
-const pendingTexture = scene.children[0].material.uniforms.uVolume.value;
-pending.update(point,1/60,camera);
-pending.dispose();
-await new Promise(resolve=>setTimeout(resolve,10));
-assert.equal(pendingTexture.image.data,null);
-console.log('PASS  route cloud height, incremental volume, wraparound, resolution, target restoration and disposal');
+  // Dropping the preset releases the card's targets once, including partial work.
+  const targets = new Set([march.now,march.sky,...slices.map(s=>s.target),
+    ...volume.levels.flatMap(l=>[l.body,l.light])]);
+  const freed = [];
+  for (const rt of targets) rt.addEventListener('dispose',()=>freed.push(rt));
+  state.quality.id = 'medium';
+  draw(1250);
+  draw(10668);
+  assert.equal(stage.active,false);
+  assert.equal(march.now,null);
+  assert.equal(mesh.material.uniforms.tFront.value,null);
+  assert.equal(clouds.land.size,null);
+  assert.equal(freed.length,targets.size);
+  assert.equal(new Set(freed).size,targets.size);
+  assert.equal(weather.at(-1).share,0);
+  assert.equal(noise.step(8),true);
+  assert.equal(passes('cloud-noise').length,8);
+  assert.equal(trace.mipmaps,2);
+  // Outside the frame the caller of stage.pass owns the render target.
+  assert.equal(renderer.getRenderTarget().texture,noise.lobes);
+  renderer.setRenderTarget(null);
+  noise.release();
+  state.quality.id = 'high';
+  draw(10668);
+  assert.equal(passes('cloud-noise').length,256);
+  assert.equal(trace.mipmaps,4);
+  assert.equal(weather.at(-1).share,1);
+  restored();
+} finally { game.dispose(); }
+console.log('PASS  game clouds, flight weather, date line, depth, targets, failure recovery and restart');
+process.exit(0);
