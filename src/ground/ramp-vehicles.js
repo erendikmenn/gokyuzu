@@ -81,11 +81,13 @@ export function vehicle(library, root, name, height, lamps, aircraft) {
   const wheels = body?.isMesh ? rig(body, name, near, trim) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
   if(o.children.length)far.add(...o.children);
+  // The close model sets its own per-part flags, including transparent
+  // glazing and markings that must not go into the shadow map.
+  far.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
   lod.addLevel(near.group, 0);
   lod.addLevel(far, 185, .12);
   o.add(lod);
   o.visible = true;
-  o.traverse(m => { if (m.isMesh && m.name !== 'tyre-contact') m.castShadow = m.receiveShadow = true; });
   root.add(o);
   let last;
   function move(p, floor = 3.56) {

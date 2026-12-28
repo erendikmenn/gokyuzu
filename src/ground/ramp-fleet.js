@@ -71,24 +71,32 @@ export function rampGeometry(){
 
 function wheel(r,w) {
   const {shape,box,finish}=rampGeometry();
-  // Revolve a section across the tread, rounded shoulder and rolled rim.
-  // There are no hidden caps between the rings or inside the axle.
+  // The detailed face is on -X. Turn the right hand instances around,
+  // instead of duplicating the rim and studs against the suspension.
   function band(color,points){
     const g=new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x*r,y*w)),24);
     shape(g,color,0,0,0,1,1,1,0,0,half);
     g.dispose();
   }
-  band(tyre,[[.954,-.475],[1,-.407],[1,.407],[.954,.475]]);
-  for(const s of sides) {
-    const edge=(c,...points)=>band(c,(s<0?points.reverse():points).map(([x,y])=>[x,s*y]));
-    edge(rubber,[.954,.475],[.83,.525],[.622,.49]);
-    edge(bright,[.622,.49],[.568,.54],[.53,.54],[.49,.42]);
-    edge(seam,[.49,.42],[.256,.42]);
-    edge(steel,[.256,.42],[.224,.56],[.185,.59],[0,.59]);
-    for(let i=0;i<8;i++){
-      const t=i*pi/4;
-      box(bright,s*w*.457,r*.355*Math.cos(t),r*.355*Math.sin(t),w*.085,.084*r,.084*r,t);
-    }
+  const cap=new T.CircleGeometry(1,24);
+  const face=(c,x,radius)=>shape(cap,c,-x*w,0,0,r*radius,r*radius,1,0,-Math.sign(x)*half);
+  face(0x343b41,-.476,.61);
+  band(rubber,[[.61,-.476],[.954,-.475]]);
+  band(tyre,[[.954,-.475],[1,-.403],[1,-.045]]);
+  band(0x11161b,[[1,-.045],[.985,0],[1,.045]]);
+  band(tyre,[[1,.045],[1,.403],[.954,.475]]);
+  band(rubber,[[.954,.475],[.806,.534],[.622,.49]]);
+  band(bright,[[.622,.49],[.559,.548],[.507,.453]]);
+  band(steel,[[.507,.453],[.245,.453]]);
+  band(seam,[[.245,.453],[.204,.578]]);
+  band(bright,[[.204,.578],[.167,.597]]);
+  face(0x778790,.597,.167);
+  cap.dispose();
+  // Recessed vents between the studs, and a turned centre dust cap.
+  for(let i=0;i<8;i++){
+    const t=i*pi/4, a=t+pi/8;
+    box(0x262e36,-w*.455,r*.429*Math.cos(a),r*.429*Math.sin(a),w*.014,.096*r,.145*r,a);
+    box(bright,-w*.502,r*.323*Math.cos(t),r*.323*Math.sin(t),w*.108,.081*r,.081*r,t);
   }
   return finish();
 }
@@ -506,13 +514,27 @@ function lettering(name,group,trim){
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   const mat=new T.MeshStandardMaterial({map,roughness:.61});
-  const geo=new T.PlaneGeometry(fuel?2.01:.92,fuel?.375:.171);
+  // Both placards are fixed to one shell. Share one draw and let the
+  // opaque body immediately behind them cast their shadow.
+  const geo=new T.BufferGeometry(),points=[],uv=[],index=[];
+  const x=fuel?1.227:1.471,y=fuel?2.408:.99,z=fuel?1-trim/2:.626;
+  const w=fuel?2.01:.92,h=fuel?.375:.171;
   for(const s of sides){
-    const plate=new T.Mesh(geo,mat);
-    plate.position.set(s*(fuel?1.227:1.471),fuel?2.408:.99,fuel?1-trim/2:.626);
-    plate.rotation.y=s*half;
-    group.add(plate);
+    const k=points.length/3;
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+      points.push(s*x,y+(v-.5)*h,z+s*(.5-u)*w);
+      uv.push(u,v);
+    }
+    index.push(k,k+1,k+2,k,k+2,k+3);
   }
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  const plate=new T.Mesh(geo,mat);
+  plate.name='service-placards';
+  plate.receiveShadow=true;
+  group.add(plate);
   return ()=>{mat.dispose();map.dispose();geo.dispose();};
 }
 
@@ -520,14 +542,17 @@ function lettering(name,group,trim){
 // A shared pass per chassis fades to transparent at its footprint edge.
 function contact([width,r,w,stations],panes,train){
   const p=[],colors=[],indices=[];
-  const level=.018;
-  function oval(x,z,sx,sz,alpha){
+  const level=.014;
+  function oval(x,z,sx,sz,alpha,chassis=false){
     const start=p.length/3;
-    for(const [rad,a] of [[.29,alpha],[.63,alpha*.68],[1,0]]){
+    // Rounded chassis corners, then a denser, much shorter footprint
+    // under each tyre. The outer ring has zero coverage at every vertex.
+    const curve=v=>chassis?Math.sign(v)*Math.sqrt(Math.abs(v)):v;
+    for(const [rad,a] of [[.32,alpha],[.67,alpha*(chassis?.71:.49)],[1,0]]){
       for(let i=0;i<20;i++){
         const angle=i*pi/10;
-        p.push(x+Math.sin(angle)*rad*sx,level,z+Math.cos(angle)*rad*sz);
-        colors.push(.005,.008,.017,a);
+        p.push(x+curve(Math.sin(angle))*rad*sx,level,z+curve(Math.cos(angle))*rad*sz);
+        colors.push(.002,.004,.009,a);
       }
     }
     for(let i=0;i<20;i++){
@@ -539,10 +564,11 @@ function contact([width,r,w,stations],panes,train){
       }
     }
   }
-  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,train ? .47 : .44);
+  const base=stations[0]-stations.at(-1);
+  oval(0,-(stations[0]+stations.at(-1))*.5,width*.747,base*.5+2.31*r,train?.59:.53,true);
   // Centre the dark core on the actual tread, not on the axle tube.
   for(const d of stations)for(const s of sides)
-    oval(((width-w)*.5+.012)*s,-d,w*(train?1.68:1.43),r*(train?1.48:1.36),.86);
+    oval(((width-w)*.5+.012)*s,-d,w*(train?1.84:1.59),r*(train?1.64:1.43),.94);
   // Only outward-facing glass is visible. A light sky reflection at the
   // roof edge and a darker sill leave the cabin readable without depth writes.
   for(const corners of panes){
@@ -556,7 +582,8 @@ function contact([width,r,w,stations],panes,train){
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,4));
   g.setIndex(indices);
-  const m=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});
+  const m=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   const shadow=new T.Mesh(g,m);
   shadow.name='tyre-contact';
   return shadow;
@@ -582,7 +609,8 @@ export function nearFleet(name,axles,trim=0){
     let i=0;
     for(const d of stations)for(const side of sides){
       wheelPose.position.set(side*((axles[0]-w)*.5+.012),r,-d);
-      wheelPose.rotation.set(angle,d===stations[0]?steer:0,0,'YXZ');
+      // Reversing the axle must not reverse the tread at the pavement.
+      wheelPose.rotation.set(side>0?-angle:angle,(d===stations[0]?steer:0)+(side>0?pi:0),0,'YXZ');
       wheelPose.updateMatrix();wheels.setMatrixAt(i++,wheelPose.matrix);
     }
     wheels.instanceMatrix.needsUpdate=true;
