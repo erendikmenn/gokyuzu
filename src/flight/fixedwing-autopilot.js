@@ -611,6 +611,14 @@ export function createAutopilot(m) {
       // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
       if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
       if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°, on all its engines too: at 30° the autopilot lets go)
+      // A generated arrival gives a crossing altitude at the end of
+      // each leg. Spread the descent over the time to that fix instead
+      // of diving at the rate limit and levelling off early. Keep pilot
+      // target changes, short turn vectors and final capture independent.
+      if (vector && !st.app && spec.category === 'airliner' && A.athr &&
+          A.altitude === nav.alt && vsCmd < 0 && nav.legLength >= 3000 && nav.dist > 1) {
+        vsCmd = Math.max(vsCmd, err * m.groundSpeed / nav.dist);
+      }
       if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion

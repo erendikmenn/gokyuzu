@@ -11,7 +11,7 @@ const ENTRIES = [
   { high: 0, fast: 0 }, { high: 0, fast: 80, nm: 7 }, { high: 300, fast: 30 }, { high: 600, fast: 60 }, { high: 1200, fast: 60 },
   { high: 900, fast: 100, nm: 4 },
 ];
-for (const id of AIRCRAFT) {
+for (const id of new Set([...AIRCRAFT, 'a350'])) {
   const fighter = FIGHTERS.includes(id), said = [];
   for (const e of ENTRIES) {
     const r = await flyApproach(id, { ...e, seconds: 420 }), what = `${id} +${e.high} m +${e.fast} kt ${e.nm ?? 12} NM`;

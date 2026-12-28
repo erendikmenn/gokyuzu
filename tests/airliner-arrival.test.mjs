@@ -50,14 +50,36 @@ for (const [name, along, offset, angle, altitude, speed] of cases) {
   if (name === 'departure') assert.equal(route.activeWaypoint.name, 'TIRMAN');
   assert.ok(f.engageNav(), name);
   let landed = null, cross = 0, bank = 0, movement = 0, previous = f.roll, captured = false;
+  const legs = new Set();
+  let descentFrames = 0, flatFrames = 0, worstDeviation = 0;
   f.on('touchdown', e => { landed ??= e; });
   for (let i = 0; i < 30 * 2300 && !landed && !f.crashed && f.autopilot.on; i++) {
     f.step(1 / 30, input, world);
+    // Sample the middle of the long generated legs, away from turn
+    // anticipation, speed changes and the localizer capture.
+    if (name === 'cruise' && f.nav?.valid) {
+      const n = f.nav, fix = route.waypoints[n.index], prev = route.legFrom();
+      if (fix.kind === 'wpt' && fix.fixedAlt && fix.fixedSpd && prev?.alt - fix.alt > 400 &&
+          n.legLength > 10000 && n.along > 2000 && n.along + 2500 < n.legLength) {
+        const path = fix.alt + (prev.alt - fix.alt) * (1 - n.along / n.legLength);
+        legs.add(n.index);
+        descentFrames++;
+        if (f.verticalSpeed > -1.5) flatFrames++;
+        worstDeviation = Math.max(worstDeviation, Math.abs(f.altitude - path));
+      }
+    }
     if (f.nav?.valid) cross = Math.max(cross, Math.abs(f.nav.xtk));
     if (f.autopilot.mode.includes('G/S')) captured = true;
     bank = Math.max(bank, Math.abs(f.roll));
     movement += Math.abs(f.roll - previous);
     previous = f.roll;
+  }
+  if (name === 'cruise') {
+    assert.ok(legs.size >= 6 && descentFrames > 12000, 'sample the entire descent');
+    assert.equal(flatFrames, 0, 'no intermediate level-off');
+    assert.ok(worstDeviation < 60, 'track the generated crossing altitudes');
+    console.log('PASS', FDM, descentFrames, 'descent frames across', legs.size,
+      'legs, maximum deviation', worstDeviation.toFixed(1), 'm');
   }
   const lateral = approachGeometry(rw, f.position.x, f.position.z).lateral;
   assert.ok(!f.crashed && captured && landed?.onRunway && Math.abs(lateral) < 5, name);

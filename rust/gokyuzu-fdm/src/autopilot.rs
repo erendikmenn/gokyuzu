@@ -667,9 +667,14 @@ impl FixedWing {
                 // (a fighter climbs with the speed it has to spare, see fixedwing-autopilot.js)
                 if vs > 0.0 && fighter { vs = m::min2(vs, m::max2(0.0, (self.ias - crate::js::or(self.v_speeds.vls, 0.0) + 1.0) * 4.0)); }
                 if vs > 0.0 && fighter { vs = m::min2(vs, v * m::sin(m::max2(2.0 * DEG, 24.0 * DEG - ad.alpha))); }   // (the nose under 24°)
+                // Time to reach generated crossing altitudes, as in fixedwing-autopilot.js.
+                let nav = &self.lnav.out;
+                if vector && self.ap.app.is_none() && self.s.airliner && athr &&
+                    self.autopilot.altitude == nav.alt && vs < 0.0 && nav.leg_length >= 3000.0 && nav.dist > 1.0 {
+                    vs = m::max2(vs, err * self.ground_speed / nav.dist);
+                }
                 if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
-                let nav = &self.lnav.out;
                 if nav_ok && self.ap.app.is_none() && nav.kind == Some(WpKind::Wpt) && self.autopilot.altitude == nav.alt {
                     vs = m::min2(vs, v * 0.25);
                 }
