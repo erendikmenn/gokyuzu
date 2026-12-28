@@ -188,8 +188,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const paths=lines();
       // Check the whole stand turn in reverse before letting the driver
       // follow it forward. No tractor movement or position reset on arrival.
-      const approaches=towOptions(stop,f.spec,paths).filter(usable);
-      const lane=planArrival(paths,nose,strips,f.spec,approaches);
+      const approaches=towOptions(stop,f.spec,paths);
+      const choose=options=>planArrival(paths,nose,strips,f.spec,options);
+      let lane=choose(approaches);
+      // A7 alone has more than twenty feasible arcs. Sweep the selected
+      // path first. Search the other clear options only if it is obstructed.
+      if(lane && !usable(lane.leadIn)) {
+        const blocked=lane.leadIn;
+        lane=choose(approaches.filter(p=>p!==blocked && usable(p)));
+      }
       return lane && {lane,driver:taxiDriver(f,lane,world)};
     };
     const planTow = p => {
