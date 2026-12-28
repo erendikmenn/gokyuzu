@@ -4,6 +4,10 @@ export const CRUISE_RATES = Object.freeze([1, 2, 4, 8, 16]);
 export const TICK = 1 / 60;
 export const MAX_TICKS = 60;   // up to 16× at 16 fps, one sim second of work per refresh
 const EPS = 1e-9;
+// Regional scenery can stall a single frame for several hundred ms. The
+// budget for delayed work is measured in real time, independently of rate.
+const BUFFER_SECONDS = .5;
+const RECOVERY_FACTOR = 1.5;
 
 /** Feed only foreground elapsed seconds. stopReason reads the current model after EVERY tick, before another can run.
  *  A short hitch carries over. A sustained overload or a safety stop cancels acceleration and reports the unflown
@@ -20,7 +24,13 @@ export function createCruiseClock() {
     select(next) {
       if (!CRUISE_RATES.includes(next)) return false;
       if (next === 1) clock.stop();
-      else { if (rate !== next) resetMeter(0); rate = next; clock.reason = ''; clock.cancelled = 0; }
+      else if (rate !== next) {
+        credit = 0;
+        resetMeter(0);
+        rate = next;
+        clock.reason = '';
+        clock.cancelled = 0;
+      }
       return true;
     },
     stop(reason = '') {
@@ -32,9 +42,16 @@ export function createCruiseClock() {
     },
     advance(elapsed, step, stopReason) {
       if (!(elapsed >= 0) || !Number.isFinite(elapsed)) { clock.stop('clock'); return 0; }
-      credit += elapsed * rate / TICK;
-      if (credit > 2 * MAX_TICKS + EPS) { clock.stop('overload'); return 0; }
-      const due = Math.min(MAX_TICKS, Math.floor(credit + EPS));
+      const earned = elapsed * rate / TICK;
+      credit += earned;
+      // Retain the existing allowance at lower speeds. At 16× the old
+      // two-sim-second limit stopped the flight for one 125 ms frame.
+      const allowance = Math.max(2 * MAX_TICKS, BUFFER_SECONDS * rate / TICK);
+      if (credit > allowance + EPS) { clock.stop('overload'); return 0; }
+      // Spend at most 50% extra on subsequent frames. Never raise the hard
+      // per-frame cap, even on an explicit drain with zero new time.
+      const budget = earned > 0 ? Math.ceil(earned * RECOVERY_FACTOR) : MAX_TICKS;
+      const due = Math.min(MAX_TICKS, budget, Math.floor(credit + EPS));
       for (let i = 0; i < due; i++) {
         credit = Math.max(0, credit - 1);
         step(TICK);
