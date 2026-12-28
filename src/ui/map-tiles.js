@@ -47,6 +47,10 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       nodes = next;
     }
     root = nodes?.get(KEY(0, 0, 0)) || null;
+    // One 512 px overview of the whole native grid (~58 KB for the Bay).
+    // Start it when the J chart opens, before a runway click changes scale
+    // and queues edge detail. HUDs and the large country tree opt out.
+    if (!compact && world?.axes && root?.img && root.size===131072 && !root.fileL && !cache.has(0)) load(root);
     if (root) changed?.();
   }
   const available = () => !!(nodes && root);
@@ -102,6 +106,13 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     if (!available()) return false;
     if (!onlyLevel && mpp > 15 * (root.size / 131072)) { evict(); return false; }
     const R = root.size, RX = root.x0, RZ = root.z0;
+    if (onlyLevel) {
+      const whole=cache.get(0);
+      if (whole?.state==='ready') {
+        whole.used=frame;
+        ctx.drawImage(whole.canvas, X(RX), Y(RZ), R*s, R*s);
+      }
+    }
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
     const detail = Math.max(4, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
     // The same tile may also appear on top as a parent behind translucent

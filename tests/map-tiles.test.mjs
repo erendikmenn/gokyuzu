@@ -85,3 +85,26 @@ await flush();
 assert.equal(pending.length, 1);
 await deliver(pending.splice(0), 'mid-zoom');
 console.log('PASS opaque chart clipping, late world, stale decodes, failure recovery and stationary queue');
+
+// World chart: use native imagery while the approach edges are in flight.
+const bay=makeWorld();
+bay.axes=[1,0,0,1,0,0];
+bay.terrain.nodes.set(0,{...root,img:true,fileL:0});
+const hud=createDetailTiles({compact:true});
+hud.setWorld(bay);
+await flush();
+assert.equal(pending.length,0);
+tiles.setWorld(bay);
+await flush();
+assert.equal(pending.length,1);
+assert.match(pending[0].url,/img\/0\/0_0\.webp/);
+await deliver(pending.splice(0),'overview');
+await paint();
+assert.deepEqual(drawn,['overview']);
+await deliver(pending.splice(0),'native');
+await paint();
+assert.equal(drawn[0],'overview');
+assert.ok(drawn.includes('native'));
+await deliver(pending.splice(0),'native');
+tiles.setWorld(null);
+console.log('PASS native overview precedes late approach tiles without HUD requests');
