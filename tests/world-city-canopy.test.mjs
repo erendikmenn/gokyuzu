@@ -83,3 +83,24 @@ for(let i=16;i<mix.length;i+=12){
   }
 }
 assert.ok(shrubs>60);
+
+// Dry cell centres can still yield a jittered root beyond a diagonal bank.
+const wood=layer({class:'wood'},[ring(0,0,256,256)]);
+const shore=cityZones({landcover:wood,water:{extent:256,length:3,feature:i=>({
+  type:3,properties:{class:'river'},loadGeometry:()=>[
+    [ring(1,1,254,254),ring(100,100,32,32).reverse()],
+    [ring(120,120,5,5)], [ring(90,90,9,9)]
+  ][i]
+})}},span);
+assert.equal(shore.submerged(110,110),false,'islands stay dry');
+assert.equal(shore.submerged(90,90),true,'overlapping features are a union');
+assert.equal(shore.submerged(122,122),true,'pond within an island');
+assert.equal(shore.submerged(.5,16),false,'edge of clipped geometry');
+const [u,v]=points(full).map(([x,z])=>[x/8+128,z/8+128]).find(([x])=>Math.abs(x%1-.5)>.18);
+const bank=cityZones({landcover:wood,water:layer({class:'river'},[ring(u-.07,v-.07,.14,.14)])},span);
+assert.equal(bank.vegetation[Math.floor(v)*256+Math.floor(u)],2);
+assert.ok(bank.submerged(u,v));
+const trimmed=canopy(bank,job);
+assert.equal(full.length-trimmed.length,12);
+assert.deepEqual(points(trimmed),points(full).filter(([x,z])=>x/8+128!==u||z/8+128!==v));
+console.log('PASS sub-cell bank crossings keep all neighbouring roots and preserve islands');

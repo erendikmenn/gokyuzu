@@ -65,10 +65,12 @@ export function canopy(zones,job) {
     const scrub=type===3;
     const probability=wood?cover*(.25+1.5*stand(gx,gz)):garden;
     if((key&65535)/65536>=probability)continue;
+    const a=u-N/2+.19+.62*((key>>>16)&255)/255,b=v-N/2+.19+.62*(key>>>24)/255;
+    if(zones.submerged?.(a+N/2,b+N/2))continue;
     const rank=featureSeed(key,91271),s=scrub?8:choose(lat,lon,wood,rank%100);
     const j=16+n*12;
-    view.setFloat32(j,(u-N/2+.19+.62*((key>>>16)&255)/255)*step,true);
-    view.setFloat32(j+4,(v-N/2+.19+.62*(key>>>24)/255)*step,true);
+    view.setFloat32(j,a*step,true);
+    view.setFloat32(j+4,b*step,true);
     data[j+8]=s;data[j+9]=Math.round(4*(low[s]+spread[s]*((rank>>>8)&255)/255));
     data[j+10]=(rank>>>16)&255;data[j+11]=rank>>>24;
     n++;

@@ -4,7 +4,7 @@
 const N=256;
 const zones=['','residential','commercial','industrial','school','hospital','university','college','library','parking','railway','retail'];
 const zoneId=new Map(zones.map((name,i)=>[name,i]));
-function polygons(layer,select,draw) {
+function polygons(layer,select,draw,banks) {
   if (!layer) return;
   const ratio=N/layer.extent;
   const rows=Array.from({length:N},()=>[]);
@@ -22,6 +22,13 @@ function polygons(layer,select,draw) {
         const start=Math.max(0,Math.ceil(a.y*ratio-.5)), end=Math.min(N,Math.ceil(b.y*ratio-.5));
         first=Math.min(first,start); last=Math.max(last,end);
         const slope=(b.x-a.x)/(b.y-a.y);
+        if(banks) {
+          // Only jittered tree roots need the actual contour. Keep row
+          // references to each non-horizontal edge in this worker pass.
+          const edge={feature:i,x:a.x*ratio,y:a.y*ratio,end:b.y*ratio,slope};
+          const stop=Math.min(N,Math.ceil(edge.end));
+          for(let y=Math.max(0,Math.floor(edge.y));y<stop;y++)(banks[y]??=[]).push(edge);
+        }
         for(let y=start;y<end;y++)rows[y].push(a.x*ratio+(y+.5-a.y*ratio)*slope);
       }
     }
@@ -51,7 +58,8 @@ export function cityZones(layers,span) {
   polygons(layers.landcover,t=>/^(rock|sand|ice|wetland|water)$/.test(t.class),clear);
   polygons(layers.landuse,t=>/^(pitch|railway|parking|airport)$/.test(t.class),clear);
   polygons(layers.aeroway,()=>1,clear);
-  polygons(layers.water,()=>1,clear);
+  const banks=layers.water?.length&&layers.landcover?.length?[]:null;
+  polygons(layers.water,()=>1,clear,banks);
   const lines=layers.transportation;
   if(lines) {
     const ratio=N/lines.extent;
@@ -87,6 +95,23 @@ export function cityZones(layers,span) {
       if(end<=start)return;
       const first=Math.max(0,Math.floor(z0*N/extent)),last=Math.min(N,Math.ceil(z1*N/extent));
       for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
+    },
+    // The grid already rejects full water cells. A shoreline can pass
+    // between the dry centre and the actual root. Check that final point
+    // per feature, preserving islands and unions of overlapping polygons.
+    submerged(u,v) {
+      const row=banks?.[Math.floor(v)];
+      if(!row)return false;
+      let inside=false,feature=-1;
+      for(let k=0;k<row.length;k++) {
+        const e=row[k];
+        if(feature!==e.feature) {
+          if(inside)return true;
+          feature=e.feature;
+        }
+        if(v>=e.y&&v<e.end&&u<e.x+(v-e.y)*e.slope)inside=!inside;
+      }
+      return inside;
     },
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     road(x,z,nx,nz) {
