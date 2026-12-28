@@ -50,6 +50,15 @@ assert.equal(tr.length, 79);
 const original = new Set(['LTFM', 'LTFJ', 'LTBA', 'LTBK', 'LTBX']);
 const expected = new Map(tr.filter(f => !original.has(f.icao)).map(f => [f.icao === 'LTFL' ? 'TR-0028' : f.icao, f]));
 const owners = new Map(), ids = new Set(), strips = new Set(), omitted = [];
+// All Turkish closed rows in the pinned runways.csv. Check both the
+// original id and the pair in case a local source gave it a new id.
+const closed = new Map([
+  ['239246', 'LTAB 09/27'], ['239290', 'LTAJ 10R/28L'], ['239262', 'LTBA 17L/35R'],
+  ['239261', 'LTBA 17R/35L'], ['346394', 'LTCA 13/31'], ['239244', 'LTCD 13/31'],
+  ['239298', 'LTCE 05/23'], ['239284', 'LTFK 02/20'], ['598714', 'TR-0304 04/32'],
+]);
+const closedPairs = new Set(closed.values());
+const turkishOwners = new Set();
 const stats = { airports: 0, tr: 0, merged: 0, pairs: 0, starts: 0, located: 0, precise: 0, estimated: 0, unknown: 0 };
 const surface = { composite: 'PEM', asphalt: 'ASP', concrete: 'CON' };
 
@@ -123,17 +132,25 @@ for (const key of Object.keys(index.tiles)) {
       assert.deepEqual(near.find(s => s.id === f.id), { ...f, distanceM: 0 });
     }
     const owner = f.icao || f.id;
+    if (f.country === 'TR') turkishOwners.add(owner);
     if (!owners.has(owner)) owners.set(owner, []);
     owners.get(owner).push(f.id);
     if (f.runways.length) stats.located++;
     for (const r of [...f.runways, ...(f.unlocated || [])]) {
       assert.ok(r.id && !strips.has(r.id), f.id + ' ' + r.id);
+      assert.ok(!closed.has(r.id), r.id);
+      if (f.country === 'TR') {
+        const pair = [r.aIdent, r.bIdent].sort().join('/');
+        assert.ok(!closedPairs.has(f.id + ' ' + pair), f.id + ' ' + pair);
+      }
       strips.add(r.id);
       stats[r.geometry]++;
     }
   }
 }
 for (const f of tr) assert.deepEqual(owners.get(f.icao), [f.icao === 'LTFL' ? 'TR-0028' : f.icao], f.icao);
+for (const code of turkishOwners) assert.equal(owners.get(code).length, 1, code);
+assert.equal([...owners.values()].filter(rows => rows.length > 1).length, 46); // existing groups outside TR
 for (const code of ['KSFO', 'KOAK']) assert.deepEqual(owners.get(code), [code]);
 assert.equal(owners.has('KNGZ'), false);
 assert.deepEqual(omitted.sort(), [
