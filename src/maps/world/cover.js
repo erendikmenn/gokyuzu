@@ -62,7 +62,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     if (!bytes && (globalThis.irtifaStage || !globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
     if (!globalThis.OffscreenCanvas) return null;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-    return submit({bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,
+    return submit({bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,bridges:!!game?.onBridges,
       x:t.x,y:t.y,z:14,lat},signal);
   }
   function submit(job,signal) {
@@ -72,12 +72,12 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,city,airport,height,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,city,airport,bridges,height,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         if (height) { done(height); return; }
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,city,airport,close(){this.pixels=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,city,airport,bridges,close(){this.pixels=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -102,6 +102,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     src.dispose();
     cells[t.slot].set(t.x,t.y,0);
     features.set(t.slot,image.counts);
+    game?.onBridges?.(t,image.bridges);
     game?.onCity?.(t,image.city,image.airport);
   },dt=>{
     for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);

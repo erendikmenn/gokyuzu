@@ -7,6 +7,7 @@ import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
+import { gameBridges } from './game-bridges.js';
 import { createSurveyTerrain } from './survey-terrain.js';
 import { gameAirfield } from './game-airfield.js';
 import { runwayPrograms } from './world-airfield-runway.js';
@@ -140,6 +141,8 @@ export function createGameTerrain(ctx) {
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
   let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
+  const bridges=utm.fwd ? gameBridges(globe,utm,getHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
+  uploads.onBridges=bridges?.install;
   const city=gameCity(globe,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
@@ -162,7 +165,7 @@ export function createGameTerrain(ctx) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
   let heading, previous;
-  function move({ x, y, z }, dt) {
+  function move({ x, y, z }, dt, camera) {
     const geo=utm.inv(x,-z);
     windowed?.update({x,z},geo);
     const field=nearest(x,z);
@@ -194,6 +197,7 @@ export function createGameTerrain(ctx) {
     placeSurface(floor.mesh,surfaceFrame(utm,point.lon,point.lat));
     landmarks?.update(point);
     park?.update(point);
+    bridges?.update(point,dt,camera);
     city.update(point,dt);
   }
   if(!map.regions)move(focus, 0);
@@ -212,6 +216,7 @@ export function createGameTerrain(ctx) {
       } while(performance.now()<deadline);
     },
     reproject() {
+      bridges?.reproject();
       city.reproject?.();
       // These two small catalogues cache projected coordinates, even
       // when their actual meshes have not entered the camera yet.
@@ -236,9 +241,10 @@ export function createGameTerrain(ctx) {
       // an unloaded tile, a plateau or a level strip as the ocean.
       return wet ?? (getHeight(x,z)===0 && levelAt(x,z)>=0);
     },
-    update(dt, cam) { move(cam.position, dt); },
+    update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
       windowed?.dispose(); airportTiles.clear();
+      bridges?.dispose();
       floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;

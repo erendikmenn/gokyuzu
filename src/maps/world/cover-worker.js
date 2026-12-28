@@ -1,4 +1,5 @@
 import {airportGeometry} from './airport-geometry.js';
+import {bridgeGeometry} from './bridge-geometry.js';
 import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
 import {surveyCover} from './survey-cover.js';
@@ -46,14 +47,19 @@ self.onmessage=async ({data:job})=>{
     c.reset();
     const counts=(job.night ? paintLamps : surveyCover)(c,bytes,job);
     const rgba=c.getImageData(0,0,size,size).data.buffer;
-    let city,airport;
+    let city,airport,bridges;
     if(job.airport) {
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }
     }
     if (job.city) {
       try { city=cityGeometry(bytes,job); } catch { counts.cityFailed=true; }
     }
-    self.postMessage({id,rgba,counts,city,airport},[rgba,...Object.values(city || {}).map(a=>a.buffer)]);
+    if(job.bridges) {
+      try { bridges=bridgeGeometry(bytes,job); } catch { counts.bridgeFailed=true; }
+    }
+    const transfer=[rgba];
+    for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);
+    self.postMessage({id,rgba,counts,city,airport,bridges},transfer);
   } catch {
     self.postMessage({id,failed:job.height || !job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }
