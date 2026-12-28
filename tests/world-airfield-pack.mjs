@@ -54,29 +54,46 @@ function matchingReference(line, paths, legends) {
   return found.size===1 ? [...found][0] : '';
 }
 
-// The legacy extract dissolved each height separately. An estimated
-// outline may therefore sit on top of the same surveyed pier. Match all
-// edges independently of the first vertex, then require the retained
-// height and all simplified vertices in the current z14 footprint.
-function duplicateRoofs(original, survey) {
-  const points = ring => Array.from({length:ring.length/2},(_,i)=>ring[2*i]+','+ring[2*i+1]);
-  const groups = new Map(), omit = [];
-  for (const [i,[,ring,...holes]] of original.entries()) {
-    if (holes.length) continue;
-    const p=points(ring), key=p.map((v,j)=>[v,p[(j+1)%p.length]].sort().join('/')).sort().join('|');
-    if (!groups.has(key)) groups.set(key,[]);
-    groups.get(key).push(i);
-  }
-  for (const indices of groups.values()) {
-    if (indices.length<2) continue;
-    const verified = indices.filter(i=>survey.some(([h,ring])=>{
-      if (original[i][0]!==h) return false;
-      const vertices=new Set(points(ring));
-      return points(original[i][1]).every(v=>vertices.has(v));
-    }));
-    if (verified.length===1) omit.push(...indices.filter(i=>i!==verified[0]));
-  }
-  return omit;
+// The legacy extract dissolved and simplified each height separately.
+// A pier cut by a tile edge can lose one collinear vertex in the process.
+// Require *all* original points at both the default height and the same
+// recorded height, including the point absent from the shorter ring.
+function legacyRoofs(original) {
+  const heights=new Map();
+  const rings=original.map(([h,ring,...holes])=>{
+    if (holes.length) return null;
+    const points=Array.from({length:ring.length/2},(_,i)=>ring[2*i]+','+ring[2*i+1]);
+    for (const p of points) heights.set(p,new Set());
+    return {h,points};
+  });
+  const edges=a=>a.map((v,i)=>[v,a[(i+1)%a.length]].sort().join('/')).sort().join('|');
+  return {
+    inspect(layer,x,y) {
+      for (let i=0;i<layer?.length;i++) {
+        const f=layer.feature(i), {render_height:h,render_min_height:base}=f.properties;
+        if (f.type!==3 || base>0 || !(h>0)) continue;
+        const k=4096/f.extent;
+        for (const ring of f.loadGeometry()) for (const p of ring) {
+          heights.get((x+p.x*k)+','+(y+p.y*k))?.add(h);
+        }
+      }
+    },
+    duplicates() {
+      const omit=[];
+      for (const [i,r] of rings.entries()) {
+        if (!r || ![7,13,20].includes(r.h) || !r.points.every(v=>heights.get(v).has(5)) ||
+            r.points.every(v=>heights.get(v).has(r.h))) continue;
+        const matches=rings.filter(q=>{
+          if (!q || q.h===r.h || q.h===5 || q.points.length>r.points.length ||
+              q.points.length<r.points.length-1 || !r.points.every(v=>heights.get(v).has(q.h))) return false;
+          const vertices=new Set(q.points);
+          return edges(r.points.filter(v=>vertices.has(v)))===edges(q.points);
+        });
+        if (matches.length===1) omit.push(i);
+      }
+      return omit;
+    },
+  };
 }
 
 // A roof split by the z14 grid shares its larger outline's height
@@ -125,9 +142,10 @@ export async function extract(id) {
   const field = await directory.get(id), tile = tileOf(field).map(Math.floor);
   const taxi=[], taxiRefs=[], omitTaxi=[], apron=[], buildings=[], plain=[], estimated=[], gates=[], centers=[];
   const grid=freeGrid(field), ways=[];
+  const legacy=id==='KJFK' ? legacyRoofs(airfieldPlans.KJFK.buildings) : null;
   for (const t of tiles(field)) {
     const bytes=gunzipSync(t.bytes);
-    const layer=new VectorTile(new PbfReader(bytes)).layers.aeroway;
+    const {aeroway:layer,building}=new VectorTile(new PbfReader(bytes)).layers;
     for (let i=0;i<layer?.length;i++) {
       const f=layer.feature(i), {ref}=f.properties;
       if (f.type!==2 || f.properties.class!=='runway' || !ref) continue;
@@ -140,6 +158,7 @@ export async function extract(id) {
     const plan = airportGeometry(bytes,{...t,size:768});
     if (!plan) continue;
     const x=(t.x-tile[0])*4096, y=(t.y-tile[1])*4096;
+    legacy?.inspect(building,x,y);
     const pack = r => Array.from(r,(v,i)=>round(v+(i%2?y:x)));
     for (const i of plan.omitTaxi || []) omitTaxi.push(taxi.length+i);
     taxi.push(...plan.taxi.map(pack));
@@ -167,7 +186,7 @@ export async function extract(id) {
     const original = airfieldPlans.KJFK;
     if (String(original.tile)!==String(tile)) throw Error('KJFK chart origin changed');
     return {taxiRefs:original.taxi.map(line=>matchingReference(line,taxi,taxiRefs)), gates,
-      omitRoofs:duplicateRoofs(original.buildings,buildings)};
+      omitRoofs:legacy.duplicates()};
   }
   if (!buildings.length || !apron.length || !taxi.length) throw Error('Missing airport '+id);
   stitchRoofs(buildings,estimated);
