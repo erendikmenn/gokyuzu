@@ -3,6 +3,7 @@
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
 // node tests/ground-world-flight.mjs LFPG LFPO [--wasm]
 // node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
+// A pilot-selected approach can be tested with --arrival=17L.
 // Real flight host, markings, buttons and dispatch. Native airport colliders
 // for Istanbul and San Francisco. No city collisions at other airports.
 // Flat airport elevations instead of a renderer, no en-route terrain or audio.
@@ -42,6 +43,7 @@ if(charts){
     return page.subarray(offset,offset+n);
   };
 }
+const selection=args.find(arg=>arg.startsWith('--arrival='))?.slice(10);
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT'];
 const fieldsInTest=[...automatic,'LTFJ'];
@@ -150,10 +152,18 @@ if(gateStart){
 }
 const runway=world.departureRunway.ident;
 assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
+// Compare the active plan to the shipped regional chart. Projection may
+// have retained the thresholds but lost a departure-only restriction.
+const local=packs[1]?runwayEnds(packs[1].runways).filter(r=>r.airport===to):[];
+const route=state.navRoute,automaticEnd=route.approach.rw;
+const target=selection ? ends.find(r=>r.airport===to && r.ident===selection) : automaticEnd;
+assert.ok(target?.landing,'No such arrival runway');
+assert.notEqual(local.find(r=>r.ident===target.ident)?.landing,false,
+  target.name+' is departure-only in the regional data. Select a permitted runway with --arrival=IDENT.');
 const km=Math.round(state.navRoute.remaining()/1000);
 const caption=document.querySelector('.gk-flight-atc'),calls=[];
 lever.throttle=1;
-let engaged=false,seconds=0;
+let engaged=false,selected=false,seconds=0;
 while(seconds<62000 && !landing.ending){
   if(!engaged){
     if(!f.onGround && f.agl>12)lever.pitch=0;
@@ -164,6 +174,17 @@ while(seconds<62000 && !landing.ending){
       engaged=true;
     }
   } else if(!f.onGround && f.agl>20)assert.ok(f.autopilot.on,'Autopilot disconnected');
+  if(engaged && selection && !selected && distance(f.position,target)<410000){
+    // Repeat the map's in-flight "Bu piste yaklaş" once within arrival
+    // range. A ground selection would also discard the cruise plan.
+    const v=f.velocity;
+    route.setPosition(f.position.x,f.position.z,Math.atan2(v.x,-v.z));
+    route.setApproach(target,spec.category,{flight:f,groundAt:world.getGroundHeight,obstacleAt:world.getObstacleHeight});
+    assert.equal(route.approach.rw,target);
+    assert.ok(f.engageNav());
+    selected=true;
+    console.log('PILOT',automaticEnd.name,'→',target.name);
+  }
   if(touchdown){lever.throttle=0;lever.brake=.65;}
   const dt=!engaged || f.agl<600 ? 1/30 : f.agl<3200 ? .08 : .18;
   step(dt);
@@ -172,9 +193,10 @@ while(seconds<62000 && !landing.ending){
   seconds+=dt;
 }
 assert.ok(engaged && takeoffs===1 && touchdown?.onRunway && f.onGround && landing.ending);
+assert.equal(selected,!!selection);
 assert.ok(Math.abs(touchdown.verticalSpeed)<2 && f.fuel>0);
 const arrival=landing.last.runway;
-assert.ok(arrival.startsWith(to+' '));
+assert.equal(arrival,to+' '+target.ident);
 assert.equal(calls.length,4,calls.join(' / '));
 assert.ok(calls[0].includes('airborne, runway '+runway+'.'));
 assert.ok(calls[1].includes('contact Departure'));
