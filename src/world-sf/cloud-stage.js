@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 /** Layers of the world whose see-through parts (lights, wakes, glass) stand on the ground: under the clouds, or in front of them from below. */
-export const GROUND_LAYERS = new Set(['airports', 'landmarks', 'city', 'sf-terrain', 'sf-ships']);
+export const GROUND_LAYERS = new Set(['airports', 'landmarks', 'city', 'sf-terrain', 'world-terrain', 'sf-ships']);
 export const SKY_LAYERS = new Set(['sf-sky-dome', 'sf-fogbank']);
 
 /** One triangle over the screen, for the passes and the composite. */

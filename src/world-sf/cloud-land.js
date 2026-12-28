@@ -31,9 +31,24 @@ export function createLandDepth({ stage, terrain, divide = 2 }) {
       if (t) { scene.remove(t.mesh); t.mesh.material.dispose(); }
       const m = depthOnly(mesh.material); t = { of: mesh.material, mesh: mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, m, 0) : new THREE.Mesh(mesh.geometry, m), turn: 0 };
       if (mesh.isInstancedMesh) t.mesh.instanceMatrix = mesh.instanceMatrix; else t.mesh.onBeforeRender = mesh.onBeforeRender;
-      t.mesh.frustumCulled = !mesh.isInstancedMesh; t.mesh.matrixAutoUpdate = false; twins.set(mesh, t); scene.add(t.mesh);
+      t.mesh.frustumCulled = mesh.frustumCulled && !mesh.isInstancedMesh; t.mesh.matrixAutoUpdate = false; twins.set(mesh, t); scene.add(t.mesh);
     }
     t.turn = turn; t.mesh.geometry = mesh.geometry; t.mesh.matrixWorld.copy(mesh.matrixWorld); if (mesh.isInstancedMesh) t.mesh.count = mesh.count;
+  }
+  // A World flight can show both the worldwide grid and a regional
+  // quadtree during the handover. Only descend into their surface roots.
+  // The other siblings may contain an entire city's buildings and trees.
+  function surfaces(root) {
+    for (const o of root.children) {
+      if (!o.visible) continue;
+      if (o.isMesh) {
+        if (o.material?.name !== 'sf-terrain') continue;
+        o.updateWorldMatrix(true, false);
+        twin(o);
+      } else if (o.name === 'global-surface' || o.name === 'sf-terrain' || o.name.startsWith('native-region-')) {
+        surfaces(o);
+      }
+    }
   }
   return {
     /** The depth of the ground as the camera sees it, in the canvas's logarithmic depth. */
@@ -42,7 +57,7 @@ export function createLandDepth({ stage, terrain, divide = 2 }) {
       if (!target) { target = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) }); target.texture.name = 'cloud-land'; }
       else if (target.width !== w || target.height !== h) target.setSize(w, h);
       turn++;
-      for (const o of terrain.children) if (o.visible && o.isMesh && o.material && o.material.name === 'sf-terrain') { o.updateWorldMatrix(true, false); twin(o); }
+      if (terrain.visible) surfaces(terrain);
       for (const [k, t] of twins) if (t.turn !== turn) { scene.remove(t.mesh); t.mesh.material.dispose(); twins.delete(k); }
       stage.renderer.setRenderTarget(target); stage.renderer.clear(true, true, false); stage.draw(scene, camera);
       return target.depthTexture;
