@@ -96,7 +96,6 @@ export function createATCStrip(card,act) {
   send.type='button';
   const label=el('span','',send),key=el('kbd','',send,ATC_KEY);
   key.setAttribute('aria-hidden','true');
-  send.setAttribute('aria-keyshortcuts',ATC_KEY);
   function transmit(){
     if(box.hidden || send.disabled || send.hidden)return false;
     act(send.dataset.op);
@@ -106,9 +105,13 @@ export function createATCStrip(card,act) {
     e.stopPropagation();send.blur();
     transmit();
   });
-  function update(t){
+  function update(t,keyboard=true){
     const a=t.atc;
     box.hidden=!a;
+    send.disabled=!a || !!a.cleared || (a.stage!=='idle' && a.stage!=='reply');
+    key.hidden=!keyboard || send.disabled;
+    if (key.hidden) send.removeAttribute('aria-keyshortcuts');
+    else send.setAttribute('aria-keyshortcuts',ATC_KEY);
     if(!a)return false;
     const {stage}=a;
     write(channel,a.cleared?'Teyit edildi':stage==='reply'?'Teyit bekliyor':stage==='idle'?'Çağrı hazır':'Bekle');
@@ -120,8 +123,6 @@ export function createATCStrip(card,act) {
     role.className=pilot?'':'air';
     write(text,caption);
     send.hidden=a.cleared;
-    send.disabled=stage!=='idle' && stage!=='reply';
-    key.hidden=send.disabled;
     send.dataset.op=stage==='reply'?'atc-readback':'atc';
     write(label,a.cleared?'':stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
       stage==='standby'?'Yer ekibi konuşuyor…':stage==='calling'?'Çağrı iletiliyor…':'İzin dinleniyor…');

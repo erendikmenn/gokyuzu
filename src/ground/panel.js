@@ -16,7 +16,8 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
 .gk-apron button,.gk-apron article { border:1px solid #c1e4ff40; border-radius:13px; color:inherit; pointer-events:auto;
   background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
 .gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }
-.gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); outline:none }
+.gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); }
+.gk-apron button:focus-visible { outline:2px solid #edf4fc; outline-offset:2px; }
 .gk-apron article { box-sizing:border-box; width:224px; padding:12px; max-height:calc(100dvh - 362px * var(--ps));
   overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
 @media(min-width:951px) and (min-height:571px) {
@@ -33,6 +34,12 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
 .gk-apron .service button.primary { padding-inline:5px; }
 .gk-apron .service :is(p,button) { text-wrap:balance; }
 .gk-apron .gk-ground-data > span { display:block; }
+.gk-apron .status { color:#82ecd1; }
+.gk-apron .status.preview { color:#ffb34e; }
+.gk-apron .shortcuts { display:flex; justify-content:space-between; flex-wrap:wrap; gap:3px;
+  margin-top:7px; font-size:11px; color:#c0d0dd; }
+.gk-apron .shortcuts kbd { font:700 11px var(--gk-mono); color:#dfecf6; border:1px solid #c1e4ff55;
+  border-radius:4px; padding:0 3px; }
 .gk-apron footer button { margin-top:7px; background:#c1e4ff10; padding:6px 8px; border-radius:7px; color:#dfecf6; }
 .gk-apron footer button:last-child { margin-left:auto; }
 .gk-apron .watch { margin-top:7px; width:100%; color:#86f2db; padding:6px 4px; border-radius:7px; }
@@ -92,11 +99,12 @@ html.gk-touch .gkh:not(.gkh-compact) .gk-apron {
   left:max(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2,50% - 310px * var(--s)); }
 html.gk-touch .gk-apron article { max-height:calc(100dvh - var(--panel-top) - var(--gkx-mid-b,12px)); }
 html.gk-touch .gk-apron button { min-height:44px; }
-html.gk-touch .gk-apron > button span { display:none; }
+html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { display:none; }
 /* Keep the next action above the fold. The chart remains in this panel. */
 @media(max-height:650px) {
   .gk-apron article { display:flex; flex-direction:column; padding:7px; }
   .gk-apron article > * { flex:none; }
+  .gk-apron .status.drive { order:1; }
   .gk-apron canvas { order:2; }
   .gk-apron .gk-atc:has(button[hidden]) p { display:none; }
   .gk-apron article > p { line-height:1.25; margin-top:3px; }
@@ -354,7 +362,16 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     return b;
   }
   const call = button(root, 'call', 'Yer hizmetleri');
-  el('span', '', call, ' · F8');
+  const callKey = el('span', '', call, ' · F8');
+  let callKeyboard;
+  function updateCallKey() {
+    const keyboard=controls().kb;
+    if (callKeyboard === keyboard) return;
+    callKeyboard = keyboard;
+    callKey.hidden = !keyboard;
+    if (keyboard) call.setAttribute('aria-keyshortcuts','F8');
+    else call.removeAttribute('aria-keyshortcuts');
+  }
   const card = el('article', '', root), head = el('header', '', card);
   const stand = el('span', '', head), flag = el('span', '', head);
   const canvas = el('canvas', '', card);
@@ -380,12 +397,17 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const strip=createATCStrip(card,act);
   const primary = button(card, 'next', '', 'primary');
   const end = button(card, 'end', 'Uçuşu bitir', 'watch');
-  const itinerary=el('p','',card);
-  itinerary.style.color='#82ecd1';
+  const itinerary=el('p','status',card);
   const watch = button(card,'watch','Hizmet kamerası','watch');
   watch.setAttribute('aria-pressed','false');
   const foot = el('footer', '', card);
   const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
+  const shortcuts = el('div','shortcuts',card);
+  const hide = el('span','',shortcuts), pause = el('span','',shortcuts);
+  el('kbd','',hide,'F8');
+  hide.append(' Paneli gizle');
+  el('kbd','',pause,keySet('kb').label('pause'));
+  pause.append(' Duraklat');
   let draw = null, field, airport, bridge, route, last = '';
   let trip, liveData, liveSpeed, refueled;
   function reset(visible) {
@@ -393,6 +415,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     draw = field = trip = null;
     root.hidden = !visible;
     call.hidden = !visible || !!callBlocked(); card.hidden = true;
+    if (visible) updateCallKey();
     placeCaption();
   }
   // The HUD samples GS and the engine panel at different rates. Use each
@@ -405,6 +428,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       if (!root.hidden) {
         const blocked = !!callBlocked();
         if (call.hidden !== blocked) call.hidden = blocked;
+        if (!blocked) updateCallKey();
       }
       return;
     }
@@ -451,6 +475,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     let label, line, step, note = '', action = '', op = 'next';
     let extra = '', other = 'skip', status = '';
     const automatic=!!t.lane || t.phase==='brakeIn';
+    const freeTaxi=t.phase==='route' && !automatic;
     const moving=t.phase==='taxiOut' || t.phase==='lineUp' || t.phase==='taxiIn' || t.phase==='brakeIn';
     const stripEnd=t.leg?.strip || (t.leg?.phase==='vacate' ? t.lane.end : t.departure);
     const runway=stripEnd?.ident;
@@ -460,8 +485,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
     liveSpeed = taxi || moving;
     if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
-    const departure=!t.aborting && t.path && ['push','towing','unhook','start'].includes(t.phase);
-    const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
+    const departure=!t.aborting && t.path && ['push','towing','unhook','start','starting','route'].includes(t.phase);
+    const exit=departure ? (t.path.kind==='taxi' ? 'Taksi hattı' : t.path.kind==='link' ? 'Apron çıkışı' : 'Düz çıkış')+
+      ' · '+bearing(t.path.exit) : '';
     // The driver measures to the next full stop. That can be a crossing
     // well before the assigned runway or the stand.
     let limit=runway ? runway+' önü' : 'Park '+s.ref;
@@ -469,7 +495,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     else if (t.leg?.phase==='cross' || t.leg?.phase==='vacate') limit='Pist çıkışı';
     else if (t.driver?.lineUp || t.phase==='lineUp') limit='Hizalanma';
     direction.hidden=t.phase!=='push' || !t.alternate;
-    if(!direction.hidden)write(direction,'Yön seç · '+bearing(t.alternate.exit));
+    if(!direction.hidden)write(direction,'Yönü değiştir · '+bearing(t.alternate.exit));
     const manual=t.manualGuide;
     const toHold=manual && manual.leg.goal<manual.lane.length;
     const nearStand = g.distance < 60 && !toHold;
@@ -541,16 +567,17 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
             const left=Math.max(0,manual.leg.goal-manual.travelled);
             label='Elle taksi';
             line=fmtInt(left)+' m · '+(toHold ? manual.leg.short ? manual.leg.short.ident+' önü' : 'Bekleme noktası' : 'Kapı '+s.ref);
+            status=left>=30 && f.groundSpeed<.25 && f.throttle<.05 ? power : 'Kontrol sende';
             note=toHold && left<30 ? idle+', '+brake+' ile dur. Devam için yeni izin iste.' :
               'Yeşil hattı izle. '+steer+' dön, turuncu çizgide '+brake+' ile dur.';
             if(toHold && left<5 && action)action='Sonraki izni hazırla';
-          }
+          } else if (!manual && t.inboundHint!=null) status='Kontrol sende · Hareket izni yok';
         }
         else if (f.reverserCmd) note = stow;
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
         else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
           'Yönün ' + bearing(g.p) + '. '+steer+' hizalan.';
-        else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
+        else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Uçağı sabitlemek için panelden park frenini çek.'; }
         else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · '+brake; note = idle+'. Turuncu çizgide dur.'; }
         else note = power+' '+brake+' ile yavaşla.'+(key===2?' Hizalanınca durma desteği devrede.':'');
         if (!line) line = (g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
@@ -588,7 +615,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         label=t.arrival?'Park tamamlandı':t.planned?'Uçuş hazırlığı':'Yer hizmetleri';
         action=kind+' ve bagaj aracı çağır';
         note=t.planned?'Hedef · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':
-          t.arrival?'İstersen bagajı indirmek için ekibi çağır.':keys.touch?'':'F8 paneli gizler. İşlem devam eder.';
+          t.arrival?'İstersen bagajı indirmek için ekibi çağır.':'';
         status = 'Motorlar kapalı · Ekip çağrılmadı';
         break;
       case 'docking':
@@ -654,7 +681,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         label = approved ? 'Geri itmeye hazır' : t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
         line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
         note=!t.path ? 'Geri itme yolu henüz açık değil.' : approved ?
-          'Çekici bağlı. Başlatınca park freni çözülür.' :
+          (t.alternate ? 'Yön değişirse bu izin geçersiz olur.' : 'Çekici bağlı. Başlatınca park freni çözülür.') :
           'Yer ekibi hazır. Teyitten sonra geri itmeyi sen başlatırsın.';
         action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
       case 'towing':
@@ -676,10 +703,12 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
           if(route){extra=route.name+' rotasını kur';other='route';}
           break;
         }
-        label = 'Elle taksi';
-        line = 'Kesintisiz taksi yolu yok.';
-        note = 'Serbest taksiye geç. '+power+' '+steer+' dön, '+brake+' ile yavaşla.';
-        if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
+        label = 'Elle taksiye geçiş';
+        line = f.parkingBrake ? 'Park freni çekili' : 'Park freni bırakıldı';
+        note = 'Otomatik taksi yolu yok. Kontrolü alınca '+power;
+        action = 'Serbest taksiye geç';
+        status = steer+' dön, '+brake+' ile dur.';
+        if (route) { extra = route.name + ' rotasını kur'; other = 'route'; }
         break;
       case 'taxiOut': case 'lineUp': case 'taxiIn':
         label=t.leg ? ({vacate:runway+' terk ediliyor',cross:runway+' geçiliyor',inbound:'Kapıya taksi',route:'Otomatik taksi'}[t.leg.phase]) :
@@ -690,6 +719,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
           note='Durunca park freni çekilir. Devralınca fren sende.';
         } else {
           note='Otomatik taksi etkin. Durunca park freni çekilir. Devralınca fren sende.';
+          status='Gaz, '+keys.label('yaw')+' veya '+brake+' ile de devralabilirsin.';
           action='Dur';op='stop';
         }
         break;
@@ -722,7 +752,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       note = hold;
       action = extra = status = '';
       direction.hidden = true;
-    } else if(strip.update(t))action='';
+    } else if(strip.update(t,keys.kb))action='';
     else if(!approved && (['autoIn','autoTaxi','lineUp','depart'].includes(op) || (t.phase==='push' && t.path?.exit))) {
       action='';
       step='DUR · İzin alınamıyor';
@@ -737,14 +767,20 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       const {stage,action}=t.atc;
       if (stage==='idle' || stage==='reply') {
         step=stage==='reply' ? 'DUR · İzni tekrar et' : (runway ? 'DUR · ' : '')+action;
-        if (root.hidden) step+=' · Panel F8';
       } else if (stage==='reading') step='DUR · Teyit iletiliyor';
       else step ??= 'DUR · İzin bekleniyor';
     } else if (moving) step=t.driver?.reason ? 'Fren yapılıyor' : line;
     else if (taxi) step=g.ready ? 'DUR · Park çizgisi' : line;
     else if (approved) step ??= action;
+    if (root.hidden && keys.kb && (action || ['idle','reply'].includes(t.atc?.stage)))
+      step=(step || label)+' · Panel F8';
     hud.setGroundInfo?.(place, step || label);
     watch.hidden = taxi || automatic;
+    shortcuts.hidden = !keys.kb || taxi || automatic || freeTaxi || t.phase==='push';
+    const taxiPlan=t.atc && ['route','vacate','inbound','cross'].includes(t.phase);
+    if (taxiPlan) status=approved ? 'Yeşil hat · İzinli bölüm' : 'Turuncu hat · Taksi planı';
+    itinerary.classList.toggle('drive',automatic);
+    itinerary.classList.toggle('preview',!!taxiPlan && !approved);
     write(itinerary,status); itinerary.hidden=!status;
     trip = t;
     liveData = line == null;
@@ -765,11 +801,13 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       end.className = parked ? 'primary' : 'watch';
     }
     alt.hidden = !extra; write(alt, extra);
-    alt.title = t.planned && other==='skip' ? 'Planlanan yakıtı ve bagajı hemen yükle, çekiciye geç.' : '';
-    close.hidden=!!t.aborting || t.phase==='starting' || (t.phase==='ready' && !!t.atc?.cleared);
-    close.dataset.op=automatic?'manual':t.phase==='route'?'next':'cancel';
-    close.title=moving ? 'Dönüş, fren veya gazla da devralabilirsin.' : '';
-    write(close,automatic?'Kontrolü devral':t.phase === 'route' ? 'Serbest taksi' :
+    alt.title = other==='route' ? 'Rotayı kur ve taksi kontrolünü al.' :
+      t.planned && other==='skip' ? 'Planlanan yakıtı ve bagajı hemen yükle, çekiciye geç.' : '';
+    close.hidden=freeTaxi || !!t.aborting || t.phase==='starting' || (t.phase==='ready' && !!t.atc?.cleared);
+    close.dataset.op=automatic?'manual':'cancel';
+    close.title=t.phase==='brakeIn' ? 'Yön veya gazla da devralabilirsin.' :
+      moving ? 'Yön, fren veya gazla da devralabilirsin.' : '';
+    write(close,automatic?'Kontrolü devral':
       t.phase==='loaded' ? 'İptal · Yük kalır, çekici gelmez' : 'İptal');
     if (last !== t.phase || primary.dataset.op !== op || alt.dataset.op!==other) {
       if (last !== t.phase) card.scrollTop = 0;
