@@ -124,6 +124,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (!stop) return false;
     const canTow = (p, back) => stands.clearForTow(stop, f.spec, p, back) && clearStrip(apt, world, f.spec, p, back);
     let native;
+    // A gate start has no assigned departure. Use the nearest suitable
+    // threshold as a tie-breaker only. A runway spawn retains its own end.
+    const dist=r=>Math.hypot(stop.x-r.x,stop.z-r.z);
+    const ends=runwayEnds(world.runways).filter(r=>r.airport===apt.meta.icao &&
+      r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
+    const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident);
+    const target=assigned ? {...assigned,assigned:true} :
+      ends.sort((a,b)=>dist(a)-dist(b))[0];
     const planTow = p => {
       if(!apt.gate && world.region?.originUTM && !native) {
         const grid=regionalGrid(world.region);
@@ -134,7 +142,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       const paths=apt.taxiPaths?.() || native || [];
       const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
-      return towOptions(p,f.spec,paths).find(path=>clearTowPath(apt,world,f.spec,path,free));
+      const options=towOptions(p,f.spec,paths,target);
+      const usable=path=>clearTowPath(apt,world,f.spec,path,free);
+      const first=options.find(usable);
+      if(!first)return;
+      const other=options.find(o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5 &&
+        o.run>=Math.min(180,first.run) && usable(o));
+      return other ? [first,other] : first;
     };
     const cab=cabAt(apt,stop);
     if (start) {

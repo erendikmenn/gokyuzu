@@ -12,7 +12,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
   const t = {
     phase: 'taxi', stop, guide: guidance(f, stop), reason: '', progress: 0,
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
-    path:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
+    path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
   let elapsed = 0, zfw, fuel, stopped = false, arriving;
   const enter = (phase) => { t.phase = phase; elapsed = t.progress = 0; };
@@ -22,7 +22,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
 
   function plan() {
     const p=guidance(f,stop).p;
-    return planTow?.(p) ?? (canTow(p,PUSH) ? straightTow(p,wheelbase(f.spec),PUSH) : null);
+    const result=planTow?.(p);
+    if(Array.isArray(result))return result;
+    if(result)return [result];
+    return canTow(p,PUSH) ? [straightTow(p,wheelbase(f.spec),PUSH)] : [];
   }
 
   function cancel(reason = '') {
@@ -37,6 +40,11 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
 
   function act(action) {
     if (t.phase === 'done') return;
+    if (action === 'direction') {
+      if (t.phase === 'push' && t.alternate && safe())
+        [t.path,t.alternate]=[t.alternate,t.path];
+      return;
+    }
     if (action === 'cancel') {
       if (t.aborting || t.phase === 'starting') return;
       if (stopped && (t.dock || t.carts || t.tanker || t.tug)) {
@@ -85,12 +93,26 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         break;
       case 'load': enter('loading'); break;
       case 'loaded': enter('disconnect'); break;
-      case 'push':
-        t.path=plan();
-        if (!t.path) return cancel('Geri itme yolu kapalı. Park freni çekili.');
+      case 'push': {
+        if (!safe()) return;
+        // If a vehicle blocks a previewed exit, never release the brake
+        // into a different turn or a straight fallback without confirmation.
+        const choices=plan(), prev=t.path?.exit;
+        const selected=choices.find(p=>prev && p.kind===t.path.kind &&
+          Math.hypot(p.exit.x-prev.x,p.exit.z-prev.z)<3 &&
+          Math.cos((p.exit.h-prev.h)*Math.PI/180)>.998);
+        if (!selected) {
+          if (!choices.length) return cancel('Geri itme yolu kapalı. Park freni çekili.');
+          [t.path,t.alternate=null]=choices;
+          t.replanned=true;
+          return;
+        }
+        t.path=selected;
+        t.alternate=null;
         if (cmd('brake', 0) === false) return cancel('Park freni bırakılamadı.');
         enter('towing');
         break;
+      }
       case 'start': enter('starting'); break;
       case 'route': enter('done'); break;
     }
@@ -148,7 +170,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, manifest = {} 
         break;
       case 'hook':
         t.tug = time(8);
-        if (t.progress === 1) { t.path=plan(); enter('push'); }
+        if (t.progress === 1) { [t.path,t.alternate=null]=plan(); enter('push'); }
         break;
       case 'towing': {
         const {length,parts,base}=t.path;

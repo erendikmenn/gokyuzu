@@ -73,15 +73,68 @@ function trace(start,base,parts,kind) {
 
 export const straightTow=(p,base,metres)=>trace(p,base,[{length:metres,k:0}],'apron');
 
+// A short straight centreline is often the closed end of a gate alley.
+// Follow joined sections in the direction the aircraft can actually taxi.
+// A nearby parallel lane or a crossing with no shared vertex is not a join.
+function forwardRun(end, legs) {
+  const dx=Math.sin(end.h*D), dz=-Math.cos(end.h*D);
+  const limit=260, stack=[], visited=new Set();
+  let best=0;
+  for(const l of legs) {
+    if(separation(end,l.a,l.b)>2.7) continue;
+    for(const b of [l.a,l.b]) {
+      const length=distance(end,b);
+      if(length>0 && ((b.x-end.x)*dx+(b.z-end.z)*dz)>.94*length)
+        stack.push({p:b,u:dx,v:dz,d:length});
+    }
+  }
+  // Bounded even for dense terminal maps with circular taxiways.
+  for(let i=0; stack.length && i<128; i++) {
+    const {p,u,v,d}=stack.pop();
+    if(d>=limit)return limit;
+    best=Math.max(best,d);
+    if(visited.has(p))continue;
+    visited.add(p);
+    for(const {a,b} of legs) {
+      const q=distance(a,p)<1.6 ? b : distance(b,p)<1.6 ? a : null;
+      if(!q || visited.has(q))continue;
+      const len=distance(p,q);
+      if(len<1)continue;
+      const x=(q.x-p.x)/len,z=(q.z-p.z)/len;
+      if(x*u+z*v>.42 && x*dx+z*dz>-.1)stack.push({p:q,u:x,v:z,d:d+len});
+    }
+  }
+  return best;
+}
+
+// Prefer an early turn-off over following the lane around a terminal
+// loop. The branch must leave the centreline in the forward direction.
+function turnOff(end,legs) {
+  const dx=Math.sin(end.h*D),dz=-Math.cos(end.h*D);
+  let best=Infinity;
+  for(const {a,b,len} of legs){
+    const along=(b.x-a.x)*dx+(b.z-a.z)*dz;
+    if(Math.abs(along)<.25*len || Math.abs(along)>.98*len)continue;
+    const p=along>0?a:b;
+    const ahead=(p.x-end.x)*dx+(p.z-end.z)*dz;
+    if(ahead>=10 && ahead<best && Math.abs((p.x-end.x)*dz-(p.z-end.z)*dx)<2.75)
+      best=ahead;
+  }
+  return best;
+}
+
 // Solve the length of the first straight section from the lateral residual
 // at the end of the bend. The nose and mains then share the same taxi axis.
 // Test both directions and reject a short spur that only looks aligned at one end.
-export function towOptions(start,spec,paths) {
+export function towOptions(start,spec,paths,target) {
   const base=wheelbase(spec), axle={...atStand(start,-base),h:start.h};
-  const options=[], seen=new Set(), legs=[];
+  const options=[], seen=new Set(), legs=[], nearby=[];
   for (const path of paths) for(let i=1;i<path.length;i++) {
     const a=path[i-1],b=path[i],len=distance(a,b);
-    if (len>1 && separation(axle,a,b)<195) legs.push({a,b,len,link:path.apronExit});
+    if (len<=1)continue;
+    const dist=separation(axle,a,b);
+    if(dist<420) nearby.push({a,b,len});
+    if(dist<195) legs.push({a,b,len,link:path.apronExit});
   }
   const err = p => legs.reduce((best,l)=>Math.min(best,separation(p,l.a,l.b)),Infinity);
   for(const {a,b,len,link} of legs) {
@@ -97,7 +150,7 @@ export function towOptions(start,spec,paths) {
       if(link && sign===1)continue;  // leave facing the mapped exit
       const delta=wrap(Math.atan2(sign*u,-sign*v)/D-start.h);
       if(Math.abs(delta)>122) continue;
-      for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.86)]) {
+      for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.86), Math.max(19,base*.78)]) {
         const turn=bend(delta,radius);
         const aim=turn.reduce((p,s)=>advance(p,s.length,s.k),axle);
         const first=-cross(aim)/change;
@@ -109,14 +162,21 @@ export function towOptions(start,spec,paths) {
         const end=path.exit;
         const error=Math.max(err(end),err(end.axle),err(atStand(end,-base*.5)),err(atStand(end,8)));
         if(error>2.6) continue;
-        // Rank by alignment first, preferring gentler turns and nearby exits.
-        path.score=intercept + error*20 + .28*Math.abs(delta) + (radius<base?12:0);
+        // Prefer the connected exit over the end of a spur. Use only a
+        // departure threshold at this field, never the flight destination.
+        path.run=link ? 260 : forwardRun(end,nearby);
+        path.turnOff=turnOff(end,nearby);
+        const toward=target ? (distance(end,target)-distance(atStand(end,60),target))/60 : 0;
+        path.score=intercept + error*20 + .28*Math.abs(delta) + (radius<base?12:0)
+          + (radius<base*.85?7:0) + .6*Math.max(0,245-path.run) - toward*(target?.assigned?23:8)
+          - (path.turnOff<115 && path.run>=200 ? 51 : 0);
         path.offset=error;
         options.push(path);
       }
     }
   }
-  return options.sort((a,b)=>a.score-b.score);
+  return options.sort((a,b)=>Math.round(a.score*100)-Math.round(b.score*100) ||
+    wrap(a.exit.h-start.h)-wrap(b.exit.h-start.h));
 }
 
 // Some airports map the taxiway as far as the apron, omitting all internal

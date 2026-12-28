@@ -80,6 +80,8 @@ function chart(apt, stop, canvas) {
     let x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
     if (path) {
       const xs=path.points.flatMap(p=>[p.x,p.axle.x]), zs=path.points.flatMap(p=>[p.z,p.axle.z]);
+      const a=path.exit.h*Math.PI/180;
+      xs.push(path.exit.x+34*Math.sin(a)); zs.push(path.exit.z-34*Math.cos(a));
       const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
       scale=Math.min((w-50)/(east-west+62),(h-50)/(south-north+62));
       x=w/2+(stop.x-(west+east)/2)*scale; y=h/2+(stop.z-(north+south)/2)*scale;
@@ -101,8 +103,16 @@ function chart(apt, stop, canvas) {
         top.strokeStyle=done?'#65ffd0':'#ffc862'; top.stroke();
       }
       const end=path.exit;
-      top.beginPath();top.arc(x+(end.x-stop.x)*scale,y+(end.z-stop.z)*scale,8,0,2*Math.PI);
-      top.fillStyle='#65ffd0';top.fill();
+      // The aircraft reverses on the amber trace. This separate arrow
+      // points forward along its nose after release, not along the tow.
+      top.save(); top.translate(x+(end.x-stop.x)*scale,y+(end.z-stop.z)*scale);
+      top.rotate(end.h*Math.PI/180);
+      const tip=Math.max(41,34*scale);
+      top.beginPath(); top.moveTo(0,-4);top.lineTo(0,-tip);
+      top.moveTo(-12,13-tip);top.lineTo(0,-tip);top.lineTo(12,13-tip);
+      top.lineWidth=12;top.strokeStyle='#062338';top.stroke();
+      top.lineWidth=7;top.strokeStyle='#65ffd0';top.stroke();
+      top.restore();
     }
     top.save(); top.translate(x-dx*scale, y-dz*scale); top.rotate(g.p.h * Math.PI / 180);
     top.beginPath(); top.moveTo(0, -19); top.lineTo(13, 15); top.lineTo(0, 9); top.lineTo(-13, 15); top.closePath();
@@ -128,6 +138,7 @@ export function createGroundPanel(hud, act) {
   const canvas = el('canvas', '', card);
   const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
+  const direction = button(card, 'direction', '', 'watch');
   const primary = button(card, 'next', '', 'primary');
   const itinerary=el('p','',card);
   itinerary.style.color='#82ecd1';
@@ -161,6 +172,8 @@ export function createGroundPanel(hud, act) {
     write(flag, taxi ? speed : f.parkingBrake ? 'PARK' : 'ÇEKİCİ');
     const departure=t.path && ['push','towing','unhook','start','route'].includes(t.phase);
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+deg(t.path.exit.h) : t.path?.kind==='link' ? 'Apron çıkışı · '+deg(t.path.exit.h) : 'Apron · düz çıkış';
+    direction.hidden=t.phase!=='push' || !t.alternate;
+    if(!direction.hidden)write(direction,'Burnu '+deg(t.alternate.exit.h)+' yönüne çevir');
     canvas.hidden = !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas);
@@ -207,7 +220,11 @@ export function createGroundPanel(hud, act) {
       case 'loaded': label = 'Yükleme tamam'; action = 'Araçları gönder'; break;
       case 'disconnect': label = t.dock && t.progress<.214 ? 'Kapılar kapanıyor':'Araçlar ayrılıyor'; break;
       case 'hook': label = 'Çekici bağlanıyor'; break;
-      case 'push': label = 'Çekici hazır'; line=t.path ? exit : 'Çıkış kontrol edilecek'; note=t.path ? fmtInt(t.path.length)+' m · Turuncu çizgi çekicinin yolu.' : ''; action = 'Freni bırak ve geri it'; break;
+      case 'push':
+        label = t.replanned ? 'Çıkış değişti' : 'Çekici hazır';
+        line=t.path ? fmtInt(t.path.length)+' m · Burun '+deg(t.path.exit.h) : 'Çıkış kontrol edilecek';
+        note=t.path ? 'Turuncu çizgi geri itme yolunu, yeşil ok taksi yönünü gösterir.' : '';
+        action = 'Freni bırak ve geri it'; break;
       case 'towing':
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
         line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
