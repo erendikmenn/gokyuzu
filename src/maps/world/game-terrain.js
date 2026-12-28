@@ -202,6 +202,11 @@ export function createGameTerrain(ctx) {
       if(park){park.dispose();park=parisPark(object,utm,nightK,getHeight);}
     },
     showGlobe(visible) { globe.visible=visible; },
+    setRegionBlend(weight) {
+      const material=floor.mesh.material;
+      material.uniforms.uSurfaceFade.value=weight;
+      material.depthWrite=weight===0 || weight===1;
+    },
     updateSigns(position) {
       if(windowed) windowed.update(position,utm.inv(position.x,-position.z));
       for(const f of fields) f.update(position,this.getHeight);

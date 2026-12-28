@@ -31,6 +31,9 @@ export const reliefVertex = geoGLSL + `
   uniform float uRegional[9];
   uniform vec4 uWorldAnchor;
   uniform float uHeadroom;
+  #ifdef WORLD_FLIGHT
+    uniform float uSurfaceFade;
+  #endif
   uniform vec4 uAirfield;
   uniform vec4 uOtherFields[4];
   uniform int uOtherCount;
@@ -130,6 +133,18 @@ export const reliefVertex = geoGLSL + `
     vWorld = (modelMatrix * vec4(p,1.)).xyz;
     gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
     #include <logdepthbuf_vertex>
+    #ifdef WORLD_FLIGHT
+      // Let the incoming region show through the distant ground, even
+      // where the two surveys disagree. Never move the aircraft depth.
+      if(uSurfaceFade>0. && isPerspectiveMatrix(projectionMatrix)){
+        float bias=1.-.42*smoothstep(300.,1400.,gl_Position.w);
+        #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+          vFragDepth=1.+gl_Position.w*bias;
+        #else
+          gl_Position.z+=projectionMatrix[3].z*(1./bias-1.);
+        #endif
+      }
+    #endif
   }
 `;
 

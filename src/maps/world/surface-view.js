@@ -46,6 +46,7 @@ vec3 skyRadiance(vec3 ray) {
 export function createWorldFloor(renderer, scene, elevation, origin, game = null) {
   const uniforms = {}, stream = createSurfaceLayer(renderer,uniforms,!!game);
   uniforms.uHighClouds = {value:0};
+  uniforms.uSurfaceFade = {value:0};
   uniforms.uShowers = { value:0 };
   uniforms.uCityBasis = { value:new THREE.Vector4() };
   const inset = createLagoon(uniforms,globalThis.irtifaInset,renderer,surveyAt);
@@ -106,6 +107,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
         varying vec2 vLocalGround;
       #endif
       uniform sampler2D uEarth;
+      uniform float uSurfaceFade;
       ${nightShader}
       #ifdef ROUTE_RELIEF
         #include <logdepthbuf_pars_fragment>
@@ -350,7 +352,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
           // Fade into the very same sky already drawn by the simulator.
           // An axis-aligned tile boundary must never become the horizon.
           float range = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
-          horizon = 1.-smoothstep(.42*range,.92*range,length(vLocalGround));
+          horizon = (1.-uSurfaceFade)*(1.-smoothstep(.42*range,.92*range,length(vLocalGround)));
         #endif
         if(uNight>.5){
           gl_FragColor=vec4(nightGround(rgb,uv,offset,dist),horizon);
@@ -521,7 +523,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
       else runway.w = 0;
       // First translucent draw, before cloud sprites, canopy and guidance.
       mesh.renderOrder = game ? -2000 : field ? -2 : 2;
-      mat.depthWrite = !field || !!game;
+      if(!game)mat.depthWrite=!field;
       mountain.update(point,dt);
       // Native aircraft can actually hit a ridge. Never lower it with the camera.
       if (game) uniforms.uHeadroom.value = 10000;
