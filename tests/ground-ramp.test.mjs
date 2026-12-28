@@ -1,9 +1,35 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRamp, cabPosition } from '../src/ground/ramp.js';
+import { batch } from '../src/ground/ramp-equipment.js';
 import { atStand } from '../src/ground/stands.js';
 
 const source = new THREE.Group(), scene = new THREE.Scene();
+{
+  const hardware=batch(scene,'support',new THREE.BoxGeometry(),12);
+  const mesh=scene.getObjectByName('support');
+  const draw=(x,...colours)=>{
+    hardware.reset();
+    for(const c of colours)hardware.box(c,new THREE.Vector3(x++,0,0),1,1,1);
+    hardware.finish();
+  };
+  draw(0,1,2,3);
+  const matrix=mesh.instanceMatrix, paint=mesh.instanceColor;
+  matrix.clearUpdateRanges();
+  paint.clearUpdateRanges();
+  const version=paint.version;
+  draw(1,1,2,3);
+  assert.equal(paint.version,version,'same paint, moving geometry');
+  assert.deepEqual(matrix.updateRanges,[{start:0,count:3*16}]);
+  draw(2,1,2,4);
+  draw(3,5); // another simulation tick before the renderer consumes either
+  assert.deepEqual(matrix.updateRanges,[{start:0,count:16}]);
+  assert.deepEqual(paint.updateRanges,[{start:0,count:9}],'preserve pending paint');
+  paint.clearUpdateRanges();
+  draw(4,5,8,4);
+  assert.deepEqual(paint.updateRanges,[{start:0,count:6}]);
+  hardware.dispose();
+}
 const geo = new THREE.BoxGeometry(), mat = new THREE.MeshStandardMaterial();
 let disposed = false, loads = 0, samples = 0;
 geo.addEventListener('dispose', () => { disposed = true; });

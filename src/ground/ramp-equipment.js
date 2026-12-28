@@ -7,6 +7,13 @@ import { rad, station, ease } from './ramp-traffic.js';
 
 const bright=0xc3cfd1, yellow = 0xf6b430, steel = 0x79838a, dark = 0x303641, white = 0xe5e8e6;
 
+function upload(attribute,count) {
+  if(!count)return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0,count*attribute.itemSize);
+  attribute.needsUpdate=true;
+}
+
 // One instanced draw per shape and material. No shared resource here belongs
 // to the GLB cache. The batch fills only when a service actually moves.
 export function batch(root, name, geometry, count, lit = true) {
@@ -14,14 +21,22 @@ export function batch(root, name, geometry, count, lit = true) {
   const mesh = new THREE.InstancedMesh(geometry, mat, count);
   mesh.name = name;
   mesh.count = 0;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = mesh.receiveShadow = lit;
   root.add(mesh);
   const obj = new THREE.Object3D(), color = new THREE.Color();
+  const paint=new Int32Array(count).fill(-1);
+  let changed=0;
   function emit(c, w, h, d) {
     obj.scale.set(w, h, d);
     obj.updateMatrix();
-    mesh.setMatrixAt(mesh.count, obj.matrix);
-    mesh.setColorAt(mesh.count++, color.setHex(c));
+    const i=mesh.count++;
+    mesh.setMatrixAt(i, obj.matrix);
+    if(paint[i]!==c){
+      paint[i]=c;
+      mesh.setColorAt(i,color.setHex(c));
+      changed=i+1;
+    }
   }
   return {
     box(c, p, w, h, d, heading = 0) {
@@ -37,8 +52,14 @@ export function batch(root, name, geometry, count, lit = true) {
     finish(show = true) {
       mesh.visible = show && mesh.count > 0;
       mesh.boundingSphere = null;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      upload(mesh.instanceMatrix,mesh.count);
+      // A moving bar or belt usually keeps the same paint. A culled
+      // batch may still have an earlier colour upload waiting to run.
+      if(changed){
+        const attr=mesh.instanceColor, pending=attr.updateRanges[0]?.count||0;
+        upload(attr,Math.max(changed,pending/attr.itemSize));
+        changed=0;
+      }
     },
     reset() { mesh.count = 0; },
     show(flag) { mesh.visible = flag; },
@@ -89,6 +110,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
   }),24);
   shade.name='apron-contact'; shade.count=0;
+  shade.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   root.add(shade);
   const contact = new THREE.Object3D();
   function shadow(p,h,x,z) {
@@ -593,7 +615,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
   return {
     lamps,
     begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
-    finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
+    finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); upload(shade.instanceMatrix,shade.count); shade.boundingSphere=null; },
     dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
     marshal, stairs, bridge, train, tanker, drawbar,
   };
