@@ -8,6 +8,7 @@ import { createInThreadHost } from '../src/sim/host.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { loadWasmFactories } from '../src/flight/wasm-load.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
+import { gateLoad } from '../src/ground/gate-load.js';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 import { reserveArrival } from '../src/ground/stands.js';
@@ -56,19 +57,29 @@ function run(make,region,id,spec,mode='full') {
   });
   world.isOnRunway=(x,z)=>!!strip(x,z);
   const host=createInThreadHost({world}),f=host.attach(make(spec,{failureSeed:123}));
-  f.reset({x:gate.x,z:gate.z,heading:gate.heading},world,{parkingBrake:true});
+  const planned=['cold','fast','unlimited'].includes(mode);
+  const unlimited=mode==='unlimited';
+  const load=planned?gateLoad(spec,spec===jet?{fuel:91300,mass:266300}:null,unlimited):null;
+  const spawn={x:gate.x,z:gate.z,heading:gate.heading,gate};
+  f.setUnlimitedFuel(unlimited);
+  function reset(){
+    f.reset(spawn,world,load?.initial ?? {parkingBrake:true});
+    if(load)load.shutDownAtGate(f);
+  }
+  reset();
   const input={throttle:0,brake:0,yaw:0,roll:0,pitch:0};
   for(let i=0;i<20;i++){host.step(.1,input);host.frame();}
-  const state={view:f,world,def:{id:spec.id},readyAt:1,navMap:{},spawn:{gate},input,settings:{}};
+  const state={view:f,world,def:{id:spec.id},readyAt:1,navMap:{},spawn,input,settings:{},gateLoad:load,fuelUnlimited:unlimited};
   const events=[];
   let assigned,owner,message='';
   state.onDepartureRunway=r=>assigned=r;
   const ops=createGroundOps({state,scene:new Scene(),loader:{loadGLTF:async()=>({scene:new Scene()})},
     hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>message=m},
     input:{setThrottle:v=>input.throttle=v},useControls:o=>owner=o,
-    onService:phase=>events.push(phase),atGate:true});
+    onService:phase=>events.push(phase),atGate:!planned});
+  if(planned)ops.beginGate();
   const trip=ops.active;
-  assert.equal(trip?.phase,'parked',message);
+  assert.ok(trip,message);
   let time=0,samples=0,peak=0,lateral=0;
   const tick=()=>{
     const phase=trip.phase;
@@ -108,7 +119,33 @@ function run(make,region,id,spec,mode='full') {
     assert.ok(f.parkingBrake && f.groundSpeed<.12);
     press(action);
   };
-  press('next');until('connect');press('skip');
+  if(!planned){assert.equal(trip.phase,'parked');press('next');}
+  until('connect');
+  if(planned){
+    assert.ok(f.engines.every(e=>e.out && e.n1<.051));
+    assert.equal(trip.bags,0);
+    assert.equal(f.mass,load.initial.mass);
+    assert.equal(f.fuel,load.initial.fuel);
+    if(mode==='fast')press('skip');
+    else {
+      press('next');until('empty');assert.ok(!events.includes('unload'));
+      press('next');until('load');
+      assert.equal(Math.round(f.fuel),load.fuel);
+      assert.equal(events.includes('refuel'),!unlimited);
+      press('next');until('loaded');press('next');
+    }
+    until('push');
+    assert.equal(Math.round(f.mass),load.zfw+load.fuel);
+    assert.equal(trip.bags,load.count);
+    if(mode!=='cold'){
+      ops.reset();reset();ops.beginGate();
+      assert.equal(ops.active.bags,0);
+      assert.equal(f.mass,load.initial.mass);
+      assert.equal(f.fuel,load.initial.fuel);
+      console.log('PASS planned load, reset and',mode,id);
+      host.model.dispose?.();return;
+    }
+  } else press('skip');
   permit('push','next');
   until('start');press('next');until('route');
   assert.ok(assigned && assigned===world.departureRunway);
@@ -118,7 +155,7 @@ function run(make,region,id,spec,mode='full') {
   permit('route','autoTaxi');
   const taxiStart=time;
   until('taxiOut',()=>trip.driver.travelled>55);
-  if(mode==='full') {
+  if(mode==='full'||mode==='cold') {
     press('stop');until('taxiStop');
     assert.ok(f.parkingBrake && !trip.driver.blocked);
     const p={...f.position};
@@ -160,9 +197,11 @@ function run(make,region,id,spec,mode='full') {
   host.model.dispose?.();
 }
 for(const make of factories) {
-  run(make,'ist','LTFM',jet);
+  run(make,'ist','LTFM',jet,'cold');
   run(make,'sf','KSFO',jet);
 }
-run(createFixedWingModel,'ist','LTFM',narrow);
+run(createFixedWingModel,'ist','LTFM',narrow,'cold');
+run(createFixedWingModel,'ist','LTFM',jet,'fast');
+run(createFixedWingModel,'sf','KSFO',boeing,'unlimited');
 run(createFixedWingModel,'sf','KSFO',boeing);
 for(const mode of ['yaw','brake','throttle','manual','blocked'])run(createFixedWingModel,'ist','LTFM',jet,mode);

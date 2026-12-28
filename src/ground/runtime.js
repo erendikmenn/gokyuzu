@@ -61,7 +61,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
-  let bay, berth, bridge, timer = 0;
+  let bay, berth, bridge, timer = 0, gatePending=false;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -73,6 +73,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   // Independent of the F8 panel. Prepare the assigned stand and its parked
   // vehicles on approach, keep them resident through taxi and disconnection.
   function frame(vis,dt) {
+    if(gatePending && !busy())api.beginGate();
     if(trip)atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
@@ -120,7 +121,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world, f));
   }
 
-  function request(icao, aircraft, start) {
+  function request(icao, aircraft, start, load) {
     if (busy() || trip) return false;
     const id = typeof aircraft === 'string' ? aircraft : aircraft?.id;
     // Both the free-flight id and the landing card's short aircraft name.
@@ -196,10 +197,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, manifest });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, manifest, load });
     trip.icao=apt.meta.icao;
     atc.update(trip,0);
-    if (apt.gate && f.parkingBrake && trip.guide.ready) trip.act('next');
+    if (apt.gate && f.parkingBrake && trip.guide.ready) {
+      trip.act('next');
+      if(load)trip.act('next');
+    }
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power
@@ -256,9 +260,21 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       frame({},0);
       return ramp?.ready;
     },
-    beginGate() { if (!trip) call(); },
+    beginGate() {
+      gatePending=false;
+      if(trip)return;
+      if(!state.gateLoad)return call();
+      if(busy()){gatePending=true;return;}
+      const apt=nearby(world,f);
+      if(!request(apt?.meta.icao,f.spec.id,null,state.gateLoad)) {
+        // No service slot. Keep the original flight plan flyable.
+        state.gateLoad=null;
+        f.reset(state.spawn,world,state.dispatch||{});
+        tell('Park yeri kullanılamıyor. Uçak kalkış yüküyle hazır.');
+      }
+    },
     get active() { return trip; },
-    reset() { finish(); setBay(null,null);timer=0; },
+    reset() { gatePending=false; finish(); setBay(null,null);timer=0; },
     control(inp, dt) {
       if (!trip) return inp;
       if (f.resets !== seen || state.view !== f) { finish(); return inp; }

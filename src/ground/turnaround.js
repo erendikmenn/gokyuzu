@@ -1,16 +1,16 @@
+import { BAG, BAGS } from './gate-load.js';
 import { straightTow, wheelbase } from './tow-path.js';
 import { guidance, PUSH, stopAssist } from './guidance.js';
 
 // Compressed service times, in simulation seconds. Baggage is part of the actual
 // zero-fuel weight. Only bags moved and fuel delivered count, even on cancellation.
-const BAG = 20, BAGS = 60;
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture, manifest = {} }) {
+export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture, manifest = {}, load }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
-    phase: 'taxi', stop, guide: guidance(f, stop), reason: '', progress: 0,
+    phase: 'taxi', stop, guide: guidance(f, stop), reason: '', progress: 0, planned: !!load,
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
     path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
@@ -19,6 +19,12 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
   const atStand = () => guidance(f, stop).ready;
+  if(load) {
+    manifest.resets=f.resets;
+    manifest.offloaded=load.count;
+    t.fuelTarget=load.fuel;
+    t.count=load.count;
+  }
 
   function plan() {
     const p=guidance(f,stop).p;
@@ -77,6 +83,15 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
       return cancel();
     }
     if (action === 'skip' && stopped && ['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) {
+      if(load) {
+        if(!safe())return;
+        // Explicit fast service still has to load the flight's planned fuel
+        // and baggage. A cancellation preserves only completed transfers.
+        if(!unlimited && load.fuel>f.fuel && cmd('fuel',load.fuel)===false)return cancel('Yakıt aktarımı durdu.');
+        if(cmd('zfw',load.zfw)===false)return cancel('Bagaj aktarımı durdu.');
+        t.bags=t.count;
+        manifest.offloaded=0;
+      }
       enter('disconnect');
       return;
     }
@@ -89,20 +104,20 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         break;
       case 'parked':
         if (!atStand() || !f.parkingBrake) return;
-        if (cmd('engines', 0) === false) return cancel('Motorlar durdurulamadı.');
+        if (!load && cmd('engines', 0) === false) return cancel('Motorlar durdurulamadı.');
         stopped = true;
-        enter('rundown');
+        enter(load && safe()?'connect':'rundown');
         break;
       case 'connect':
         if (!safe()) return;
         // Reopening the panel after a cancellation must not unload the same
         // bags twice. A flight reset, unlike a new reservation, restores the load.
         if (manifest.resets !== f.resets) { manifest.resets = f.resets; manifest.offloaded = 0; }
-        zfw = f.mass - f.fuel + BAG * (manifest.offloaded || 0);
+        zfw = load?.zfw ?? (f.mass - f.fuel + BAG * (manifest.offloaded || 0));
         t.count = Math.max(0, Math.min(BAGS, Math.floor((zfw - mass.empty) / BAG)));
         arriving = t.bags = Math.max(0, t.count - (manifest.offloaded || 0));
         fuel = f.fuel;
-        t.fuelTarget = unlimited ? fuel : Math.max(fuel, Math.min(mass.fuelCapacity, mass.mtow - zfw));
+        t.fuelTarget = unlimited ? fuel : load?.fuel ?? Math.max(fuel, Math.min(mass.fuelCapacity, mass.mtow - zfw));
         enter('docking');
         break;
       case 'unload': enter('unloading'); break;

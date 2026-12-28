@@ -499,6 +499,16 @@ async function start() {
   controlOwner = state.mission;
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
+  const groundEnabled = (params.get('groundOps') === '1' || (globalThis.irtifaStageGame === true && params.get('groundOps') !== '0')) &&
+    !state.mission && !state.duel && state.def.spec.category === 'airliner';
+  const gateStart = groundEnabled && !!spawn.gate && !resumed;
+  state.gateLoad=null;
+  if(gateStart && state.onDepartureRunway && !savedCruise) {
+    try {
+      const { gateLoad }=await loadCode(() => import('../ground/gate-load.js'));
+      state.gateLoad=gateLoad(state.def.spec,state.dispatch,state.fuelUnlimited);
+    } catch(e) { console.warn('[ground] gate load',e); }
+  }
   if (savedCruise) { state.paused = true; audio.setPaused(true); }
   resetFlight();
   let resumeNote = null;
@@ -510,9 +520,6 @@ async function start() {
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
-  const groundEnabled = (params.get('groundOps') === '1' || (globalThis.irtifaStageGame === true && params.get('groundOps') !== '0')) &&
-    !state.mission && !state.duel && state.def.spec.category === 'airliner';
-  const gateStart = groundEnabled && !!spawn.gate && !resumed;
   async function prepareGround() {
     try {
       const { createGroundOps } = await loadCode(() => import('../ground/runtime.js'));
@@ -525,7 +532,11 @@ async function start() {
         await ops.prepareBay();
         if (state.readyAt) ops.beginGate();
       }
-    } catch(e) { console.warn('[ground]', e); }
+    } catch(e) {
+      console.warn('[ground]', e);
+      // A failed optional module must not strand a cold jet at the gate.
+      if(state.gateLoad && !state.groundOps) {state.gateLoad=null;resetFlight();}
+    }
   }
   // Decode parked vehicles and compile them with the rest of the opening
   // frame. An unreachable optional asset must not block an entire flight.
@@ -1523,14 +1534,19 @@ function resetFlight() {
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   state.engineSmoke?.clear();
+  const load=s.gate && state.gateLoad;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
-  else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world, state.dispatch || {});
+  else {
+    state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world, load?.initial || state.dispatch || {});
+    if(load)load.shutDownAtGate(state.view);
+  }
   if (landing) landing.reset();
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     state.groundOps?.reset();
     if (!state.mission) legMetrics?.start();
+    if(load) state.groundOps?.beginGate();
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
     if (state.paused) state.longHaul?.refresh();
     syncRig();
