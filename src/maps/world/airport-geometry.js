@@ -151,10 +151,26 @@ function hallFrame(rings,scale,extent,height) {
 // No gate record is required for a plain, rectangular apron building.
 // Keep the actual outline. Require it entirely inside airport land with
 // one long face opening onto the same mapped apron at two depths.
-function facesApron([x,z,yaw,w,d],ring,extent,scale,boundaries,pads) {
+function facesApron([x,z,yaw,w,d],ring,extent,scale,boundaries,pads,taxi) {
   if (w*d<750 || Math.min(w,d)<16 || Math.max(w,d)>6*Math.min(w,d)) return false;
   if (!boundaries.some(b=>ring.every(p=>inPolygon(b.rings,p.x*b.extent/extent,p.y*b.extent/extent)))) return false;
   const a=yaw*Math.PI/180, u=Math.cos(a), v=Math.sin(a);
+  // A mapped line sometimes ends inside a hangar. Keep those shells in
+  // the city layer. Check whole segments against the rotated footprint
+  // plus the 13 m half-strip and a small margin for rounded corner coordinates.
+  const unit=scale*extent/4096, right=w/2+13.2, back=d/2+13.2;
+  for (const line of taxi) {
+    let r,s;
+    for (let j=0;j<line.length;j+=2) {
+      const dx=(line[j]-2048)*unit-x, dz=(line[j+1]-2048)*unit-z;
+      const p=dx*u+dz*v, q=dz*u-dx*v;
+      if (j && Math.min(r,p)<right && Math.max(r,p)>-right &&
+          Math.min(s,q)<back && Math.max(s,q)>-back &&
+          Math.abs(r*q-s*p)<=right*Math.abs(s-q)+back*Math.abs(r-p)) return false;
+      r=p;
+      s=q;
+    }
+  }
   for (const [m,n] of [[0,1],[0,-1],[1,0],[-1,0]]) {
     if ((m?d:w)<22) continue;
     for (const pad of pads) {
@@ -171,7 +187,7 @@ function facesApron([x,z,yaw,w,d],ring,extent,scale,boundaries,pads) {
 
 // In OpenMapTiles a single "building" feature can contain an entire
 // district of equal-height footprints. Evaluate the shells individually.
-function airportHalls(layer, gates, boundaries, pads, lat, compact) {
+function airportHalls(layer, gates, boundaries, pads, taxi, lat, compact) {
   const candidates = new Map(), extent = layer.extent;
   const scale = 40030228.88 * Math.cos(lat*Math.PI/180) / 16384 / extent;
   const k = extent/4096, near = 42/scale, core = 150/scale;
@@ -207,13 +223,13 @@ function airportHalls(layer, gates, boundaries, pads, lat, compact) {
         terminal=count>=3;
       }
       if (!terminal && (hidden || !pads.length || !boundaries.length || area<750 ||
-          w<=0 || n<=0 || e>=extent || s>=extent)) continue;
+          Math.min(w,n,extent-e,extent-s)*scale<13.2)) continue;
       // The provider's one-storey default is common on long concourses.
       // Follow the footprint estimate used by tools/geo/world/airfield-plans.py.
       const measured = +(props.render_height || props.height) || 0;
       const h = measured > 0 && measured !== 5 ? Math.min(measured,105) : area > 18000 ? 20 : area > 2000 ? 13 : 7;
       const row = !hidden && hallFrame(rings,scale,extent,measured || h);
-      if (!terminal && (!row || h<4 || h>30 || !facesApron(row,ring,extent,scale,boundaries,pads))) continue;
+      if (!terminal && (!row || h<4 || h>30 || !facesApron(row,ring,extent,scale,boundaries,pads,taxi))) continue;
       const key = [w,n,e,s,twice].join(','), previous=candidates.get(key);
       if (previous && previous.measured >= measured) continue;
       const clipped = rings.map(r=>clipRing(r,extent));
@@ -307,7 +323,7 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
         boundaries.push({rings,extent:feature.extent});
       }
     }
-    Object.assign(plan,airportHalls(layers.building,gates,boundaries,pads,latitude,size<=512));
+    Object.assign(plan,airportHalls(layers.building,gates,boundaries,pads,taxi,latitude,size<=512));
   }
   return plan;
 }

@@ -8,7 +8,7 @@ import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { PbfWriter } from 'pbf';
 import { airportGeometry } from '../src/maps/world/airport-geometry.js';
 
-function vectorTile(envelope=false,frontage) {
+function vectorTile(envelope=false,frontage,offset) {
   const writer = new PbfWriter();
   function layer(name,features) {
     writer.writeMessage(3,(_,l)=>{
@@ -47,6 +47,7 @@ function vectorTile(envelope=false,frontage) {
     layer('aeroway',[
       ...(envelope ? [[{class:'aerodrome'},3,rect(450,180,2000,1800)]] : []),
       [{class:frontage},3,rect(50,972,845,650)],
+      ...(offset==null ? [] : [[{class:'taxiway'},2,[[285,970+offset],[2170,970+offset]]]]),
     ]);
     layer('building',[
       [{render_height:14},3,rect(540,800,270,170)],
@@ -120,6 +121,11 @@ if (!isMainThread) {
       assert.deepEqual(face.gates,[],'a plain hall cannot generate a gate');
       assert.ok(!airportGeometry(vectorTile(false,'apron'),job).buildings?.length);
       assert.ok(!airportGeometry(vectorTile(true,'taxiway'),job).buildings?.length);
+      for (const offset of [-48,20,26]) {
+        const tile=airportGeometry(vectorTile(true,'apron',offset),job);
+        assert.equal(tile.taxi.length,1,'retain the ground path into a shed');
+        assert.equal(tile.buildings.length,offset===26?1:0,'respect the 26 metre taxi strip including its middle');
+      }
       const pier = airportGeometry(vectorTile(true), job);
       assert.equal(pier.buildings.length,2,'reconstruct terminal core and entire pier once');
       assert.deepEqual(pier.estimated,[true,true]);
