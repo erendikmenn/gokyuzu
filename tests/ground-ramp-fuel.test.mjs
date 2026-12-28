@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { equipment } from '../src/ground/ramp-equipment.js';
 import { serviceRoads } from '../src/ground/ramp-traffic.js';
+import { createRig } from '../src/aircraft/a350/model.js';
 import { airframe } from './ground-airframe.mjs';
 
 // Box separation is a conservative lower bound on the distance between
@@ -11,7 +12,7 @@ import { airframe } from './ground-airframe.mjs';
 function separation(a,b) {
   return Math.hypot(...['x','y','z'].map(k=>Math.max(0,a.min[k]-b.max[k],b.min[k]-a.max[k])));
 }
-function clearance(model,hose) {
+function clearance(model,hose,segments) {
   const min={body:Infinity,engine:Infinity,wing:Infinity};
   const a=new T.Vector3(), b=a.clone(), c=a.clone(), box=new T.Box3();
   for(const part of model.tris){
@@ -26,7 +27,13 @@ function clearance(model,hose) {
         name==='airframe' && box.max.x>model.engine-2.1 && box.min.x<model.engine+2.1 &&
         box.max.z>15 && box.min.z<24 && box.min.y<4.9;
       const key=engine?'engine':name==='fuselage'||box.max.x<3.2?'body':'wing';
-      min[key]=Math.min(min[key],separation(box,hose));
+      const gap=separation(box,hose);
+      if(gap>=min[key])continue;
+      // A dropped flap can approach the large box at the opposite end
+      // from the raised nozzle. Refine with 48 segment boxes per payout interval.
+      if(gap<.4) {
+        for(const segment of segments)min[key]=Math.min(min[key],separation(box,segment));
+      } else min[key]=gap;
     }
   }
   return min;
@@ -36,6 +43,7 @@ for(const id of ['a350','a320neo','b737']){
   const root=new T.Group(), gear=equipment(root,null,id), nose={x:0,y:0,z:0,h:0};
   const roads=serviceRoads(nose,id), path=roads.approach(nose);
   const hose=root.getObjectByName('refuelling-hose'), envelope=new T.Box3();
+  const segments=Array.from({length:48*8},()=>new T.Box3()), v=new T.Vector3();
   const {position,normal}=hose.geometry.attributes;
   for(const y of [-.065,0,.05])for(let i=0;i<=96;i++){
     const k=.76+.24*i/96;
@@ -49,6 +57,13 @@ for(const id of ['a350','a320neo','b737']){
     const box=hose.geometry.boundingBox;
     assert.ok(box.min.y>=y-.001,'no hose below the apron');
     envelope.union(box);
+    const base=48*Math.floor((i-1)/12);
+    for(let j=0;j<position.count;j++){
+      const ring=Math.floor(j/12);
+      v.fromBufferAttribute(position,j);
+      if(ring)segments[base+ring-1].expandByPoint(v);
+      if(ring<48)segments[base+ring].expandByPoint(v);
+    }
     if(k===1){
       const end=new T.Vector3(), start=new T.Vector3();
       const sides=12;
@@ -66,9 +81,21 @@ for(const id of ['a350','a320neo','b737']){
     const file=new URL('../assets/aircraft/'+id+'/'+id+variant+'.glb',import.meta.url);
     if(!existsSync(file)){console.log('SKIP missing exterior',id+variant);continue;}
     const model=airframe(file);
-    const gaps=clearance(model,envelope);
+    const gaps=clearance(model,envelope,segments);
     console.log(id+variant,'hose lower bounds (m)',gaps);
     assert.ok(gaps.body>3 && gaps.engine>1 && gaps.wing>.15);
+    if(id==='a350') {
+      // Exercise the animated GLB too. Ground services can follow an
+      // arrival with surfaces still moving or an uncleaned configuration.
+      const rig=createRig(model.root);
+      for(const travel of [0,.25,.5,.75,1]){
+        rig.update(.1,{onGround:true,gear:1,slats:travel,flaps:travel,spoilers:travel});
+        rig.object.updateMatrixWorld(true);
+        const lower=clearance(model,envelope,segments);
+        console.log('A350 flap',travel,'clearance',lower.wing.toFixed(4));
+        assert.ok(lower.body>3 && lower.engine>1 && lower.wing>.15);
+      }
+    }
     model.dispose();
   }
   gear.begin();
