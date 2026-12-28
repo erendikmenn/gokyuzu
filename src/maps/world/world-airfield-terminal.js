@@ -108,8 +108,14 @@ const finish=/* glsl */`
     float scale=1.+(.22*bay-.11)*(1.-smoothstep(1.,5.,pixel.x));
     float rim=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normalize(vNormal)))),3.);
     diffuseColor.rgb=wall.rgb*shade*scale+vec3(.115,.16,.212)*(rim*glass);
-    totalEmissiveRadiance += mix(vec3(.95,.63,.34),vec3(.61,.76,.85),step(.8,bay))*
-      (wall.a*airportNight*scale*1.1);
+    // Break up the 18 m lighting repeat across levels. At distance
+    // converge to the average instead of flickering between lit bays.
+    float level=floor(clamp(storey,0.,floors-.001));
+    float occupancy=.32+.68*smoothstep(.05,.42,fract(bay*3.42+level*.618));
+    occupancy=mix(occupancy,.82,smoothstep(1.5,6.,max(pixel.x,pixel.y)));
+    vec3 lamps=mix(vec3(.95,.63,.34),vec3(.61,.76,.85),step(.8,bay));
+    vec3 spill=diffuseColor.rgb*vec3(.095,.081,.067)*(1.-smoothstep(base-.5,base+1.,y));
+    totalEmissiveRadiance += airportNight*(lamps*wall.a*occupancy*scale+spill);
     roughSurface=.79-.49*glass;
   }
 `;

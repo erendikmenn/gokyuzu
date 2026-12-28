@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
-import { apronSpill, runwayLights, taxiLights } from './world-airfield-lights.js';
+import { apronSpill, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
@@ -601,6 +601,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       }
     }
     bridge.connect(walls.filter(Boolean));
+    standLighting(strip,night);
     surveyChanged = false;
   }
   if (bridge) connect();
@@ -796,6 +797,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
   }
   const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
+  if (gate && (!stream || !bridge)) standLighting(strips[0],nightK);
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
     get surveyReady() { return !stream || stream.surveyReady; },

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildLights, updateLights } from '../../world-sf/airports_lights.js';
 import { buildStructures } from '../../world-sf/airports_ground.js';
 import { buildFloodPools } from '../../world-sf/airports_extras.js';
+import { nightCoat } from '../../aircraft/night-skin.js';
 import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 
@@ -10,6 +11,24 @@ import { isPavedSurface } from '../world-airports/runways.js';
 const EDGE = 0, AMBER = 1, WHITE = 2, RED = 3, TOUCH = 4, THRESHOLD = 5;
 const END = 6, APPROACH = 7, PAPI = 10, DIRECTIONAL = 21;
 const BLUE = 11, GREEN = 12;
+
+// Match the fill used on grounded SF props. Preserve the stand allocator's
+// original paint and alpha cutout, including all three nose-wheel bars.
+export function standLighting(strip,night) {
+  if (!(night>0)) return;
+  for (const name of ['gate-lead-in','gate-underlay']) {
+    const m=strip.getObjectByName(name)?.material;
+    if (!m?.map || !m.isMeshStandardMaterial) continue;
+    m.emissiveMap=m.map;
+    m.emissive.setScalar(night*(name==='gate-lead-in' ? .15 : .035));
+  }
+  for (const name of ['gate-sign-support','gate-fixed-bridge']) {
+    const m=strip.getObjectByName(name)?.material;
+    if (m?.isMeshStandardMaterial && m.onBeforeCompile===THREE.Material.prototype.onBeforeCompile) {
+      nightCoat(m,{edge:.2});
+    }
+  }
+}
 
 // Borrow the SF falloff for light escaping from a terminal onto the ramp.
 // z14 does not provide surveyed mast locations. Do not install any mast or

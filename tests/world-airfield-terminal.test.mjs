@@ -11,6 +11,16 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
   for (const night of [0,1]) {
     globalThis.matchMedia=()=>({matches:night===1});
     const object=new Group(), site=gameAirfield(object,field,[airport],utm,night);
+    const line=object.getObjectByName('gate-lead-in').material;
+    assert.ok(night ? line.emissiveMap===line.map && line.emissive.r>0 : !line.emissiveMap,
+      'reuse stop marks for night reflectance');
+    for (const name of ['gate-sign-support','gate-fixed-bridge']) {
+      const mesh=object.getObjectByName(name);
+      if (!mesh) continue;
+      const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
+      mesh.material.onBeforeCompile(shader);
+      assert.equal(!!shader.uniforms.uNightSky,!!night,'use SF night fill on parked parts only after dark');
+    }
     const hall=object.getObjectByName('terminals');
     const {map}=hall.material;
     assert.ok(map?.isDataTexture,'resident daylight and window emission in a single tile');
