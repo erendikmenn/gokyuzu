@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { distance, groundGame, land, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
+import { sample } from './world-airfield-fixtures.mjs';
 
 for (const id of ['LTFJ','ZZGR']) {
   const g=groundGame(id,{assist:true});
@@ -93,8 +94,8 @@ for(const id of ['LTFJ','ZZGR']){
 
 // Fly the last, visibly aligned 40 m under pilot power. This is a separate
 // final-stop fixture, not a claimed route across the unmapped apron.
-for(const make of models)for(const id of ['LTFJ','SBGR']){
-  const g=groundGame(id,{make,assist:true,spawn({gate}){
+for(const make of models)for(const id of ['LTFJ','ZZGR','SBGR']){
+  const g=groundGame(id,{make,record:id==='SBGR'?sample(id):null,assist:true,spawn({gate}){
     return {...atStand({...gate,h:gate.headingDeg},-40),heading:gate.heading};
   }});
   const {ops,window,Ev,button,step,press,until,lever,f}=g;
