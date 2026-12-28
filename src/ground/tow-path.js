@@ -176,7 +176,8 @@ export function towOptions(start,spec,paths,target) {
     }
   }
   return options.sort((a,b)=>Math.round(a.score*100)-Math.round(b.score*100) ||
-    wrap(a.exit.h-start.h)-wrap(b.exit.h-start.h));
+    Math.round(wrap(a.exit.h-start.h)*1000)-Math.round(wrap(b.exit.h-start.h)*1000) ||
+    a.length-b.length);
 }
 
 // Some airports map the taxiway as far as the apron, omitting all internal
