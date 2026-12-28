@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { distance, groundGame } from './ground-game.mjs';
+import { distance, groundGame, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
 
 for (const id of ['LTFJ','SBGR']) {
@@ -70,4 +70,32 @@ for(const id of ['LTFJ','SBGR']){
   assert.ok(!g.request() && !g.ops.active && !g.state.owner);
   g.dispose();
   console.log('PASS reject missing native pavement behind Park 14');
+}
+
+// Fly the last, visibly aligned 40 m under pilot power. This is a separate
+// final-stop fixture, not a claimed route across the unmapped apron.
+for(const make of models)for(const id of ['LTFJ','SBGR']){
+  const g=groundGame(id,{make,assist:true,spawn({gate}){
+    return {...atStand({...gate,h:gate.headingDeg},-40),heading:gate.heading};
+  }});
+  const {ops,window,Ev,button,step,press,until,lever,f}=g;
+  const resets=f.resets;
+  window.dispatchEvent(new Ev('keydown',{code:'F8'}));
+  const t=ops.active;
+  assert.ok(t && !button('next') && !button('planIn') && !f.assist.on);
+  press('throttle');
+  assert.equal(lever.throttle,.3);
+  let peak=0;
+  for(let i=0;i<1200 && !button('next');i++){
+    if(f.groundSpeed>1)lever.throttle=Math.min(.2,lever.throttle);
+    step();
+    peak=Math.max(peak,f.groundSpeed);
+  }
+  assert.ok(t.guide.ready && t.guide.distance<2.5 && peak<5.5);
+  press('next');
+  assert.ok(f.parkingBrake && t.phase==='parked');
+  press('next');until('connect');
+  assert.ok(f.engines.every(e=>e.out) && f.resets===resets);
+  console.log('PASS',id,'F8 and manual stop',t.guide.distance.toFixed(2),'m, peak',(peak*1.94384).toFixed(1),'kt');
+  g.dispose();
 }
