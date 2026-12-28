@@ -52,6 +52,9 @@ export function worldApron(field,airport,group,spec) {
   const currentCab=()=>field.regional ? gate.regionalCab : field.cab;
   let native, checked;
   function contact() {
+    // contact() is reached only for the bay near the player. Constructing
+    // adapters for the other resident fields must not fetch their charts.
+    gate.prepareTaxi?.();
     const cab=currentCab();
     if (!cab || cab.active?.()===false) return null;
     // The ramp watches identity to switch between stairs and the terminal.
@@ -65,13 +68,19 @@ export function worldApron(field,airport,group,spec) {
     return checked;
   }
   const empty=[];
-  const taxiPaths=()=>gate.regionalTaxi?.() ?? field.taxiPaths?.() ?? empty;
+  const taxiPaths=()=>{
+    gate.prepareTaxi?.();
+    return gate.regionalTaxi?.() ?? gate.chartPaths?.() ?? field.taxiPaths?.() ?? empty;
+  };
   // Native airports can finish loading after this adapter was cached. A
   // streamed slot replacement also invalidates the old pavement snapshot.
-  let source, snapshot;
+  let source, tiles, snapshot;
   const ground={ get children() {
     const current=taxiPaths();
-    if (current!==source) {
+    // The route can stay stable while a streamed apron gains new pavement.
+    const visible=gate.chartPaths?.() ? field.taxiPaths?.() : null;
+    if (current!==source || tiles!==visible) {
+      tiles=visible;
       snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local),
         (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
       source=current;

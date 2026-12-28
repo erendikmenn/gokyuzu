@@ -1,6 +1,8 @@
 // Pure selection. The menu, touchdown flow and renderer must agree on a bay
 // even if none of the airport's streamed map tiles have loaded yet.
 import { taxiNetwork } from '../../ground/tow-path.js';
+import { attachTaxiChart } from './taxi-chart.js';
+import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { gatePositions } from '../../../data/world/airfield-gates.js';
 
 const nose = 25.91; // A350 reference point to nose wheel, metres
@@ -24,8 +26,12 @@ export function worldGate(airport, utm) {
   const elevation = airport.elevation ?? airport.runways[0].elevation ?? 0;
   function make(id, label, p, dx, dz, mapped, link = null) {
     const heading = (Math.atan2(dx, -dz) + 2 * Math.PI) % (2 * Math.PI);
-    return { icao, id, label, ...p, elevation, heading, headingDeg: heading * 180 / Math.PI,
+    const gate = { icao, id, label, ...p, elevation, heading, headingDeg: heading * 180 / Math.PI,
       radius: 18, mapped, entry: off(p, dx, dz, -65), stop: off(p, dx, dz, nose), link };
+    // The three bundled airport plans already carry complete taxi lines
+    // and can include a checked connection over the apron (e.g. B47).
+    if (!Object.hasOwn(airfieldPlans, icao)) attachTaxiChart(gate, utm);
+    return gate;
   }
   if (Object.hasOwn(gatePositions, icao) && utm?.fwd) {
     const [id, bridge, lon, lat, backLon, backLat] = gatePositions[icao];
