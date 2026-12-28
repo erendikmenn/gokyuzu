@@ -34,6 +34,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const actors={};
   const tow = towVehicle(bays.tug);
   const gear = equipment(root, ground, spec?.id, pavement);
+  gear.lamps.apply(root);
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
@@ -48,7 +49,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const stairs = !active() || (useStairs && stairTravel > 0);
     if (stripes && stairs === useStairs) return;
     useStairs = stairs;
-    if (stairs) fleet.stairs = vehicle(library, root, 'stairs_truck', apronHeight);
+    if (stairs) fleet.stairs = vehicle(library, root, 'stairs_truck', apronHeight, gear.lamps);
     else {
       fleet.stairs?.dispose();
       fleet.stairs = null;
@@ -123,7 +124,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const ready = loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
     if (disposed) return;
     library = scene;
-    const clone = name => vehicle(library, root, name, apronHeight);
+    const clone = name => vehicle(library, root, name, apronHeight, gear.lamps);
     fleet = {
       tug: clone('tug'), tanker: clone('fuel_truck'),
       train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],

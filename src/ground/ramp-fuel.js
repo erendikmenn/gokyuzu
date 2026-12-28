@@ -38,7 +38,7 @@ function hoseLift(root) {
 // pays out. Transport a radial vector along the bend to avoid twisting the
 // weave (or flipping the last ring when the tangent becomes vertical).
 const steps=48, sides=12, radius=.067;
-export function fuelLine(root,aircraft) {
+export function fuelLine(root,aircraft,lamps) {
   const cart=hoseLift(root);
   const geometry=new T.BufferGeometry(), indices=[];
   const attribute=name=>{
@@ -106,6 +106,8 @@ export function fuelLine(root,aircraft) {
     parts.beam(0xffb421,at(-.571,0,.119),at(-.234,0,.119),.095,.076);
     parts.beam(0x596e76,at(-.571,0,-.068),at(-.315,0,.102),.052,.049);
     parts.box(0x424f5b,at(-.234,0,.111),.141,.103,.118,heading);
+    parts.box(0x333e45,at(-.584,.086,.125),.099,.116,.18,heading);
+    lamps.add(at(-.584,.145,.129),heading+90,1.42,.131);
     const span=Math.hypot(neck.x-outlet.x,neck.z-outlet.z);
     const low=mix(outlet,neck,.46);
     const aft=new T.Vector3(-Math.sin(p.h*rad),0,Math.cos(p.h*rad));

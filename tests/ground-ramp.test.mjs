@@ -17,6 +17,7 @@ const cab = cabPosition({ origin: [0, 80], jetbridges: [{ c: [[-30, 0], [0, 0]] 
 assert.ok(Math.abs(cab.x + 11.4) < 1e-6);
 for (const bridge of [null, cab]) {
   const before = loads;
+  const originalShader=mat.onBeforeCompile;
   const ramp = createRamp({ ...options, spec: f.spec }, stop, bridge);
   assert.equal(loads, before + 1);
   await ramp.ready;
@@ -33,6 +34,22 @@ for (const bridge of [null, cab]) {
   await Promise.resolve();
   t.dock = t.carts = 1;
   ramp.update(t, f);
+  const lamps=scene.getObjectByName('apron-work-lights');
+  assert.equal(lamps.count,2,'two lights on the folding belt');
+  const shader={fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+  const paint=scene.getObjectByName('tug-close').children[0].material;
+  paint.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/reflectedLight.indirectDiffuse\+=diffuseColor/);
+  const bulbs=shader.uniforms.apronLamp.value;
+  assert.equal(bulbs.filter(v=>v.w>0).length,2);
+  t.tanker=1;
+  ramp.update(t,f);
+  assert.equal(lamps.count,4,'pump and coupler plus belt');
+  assert.equal(bulbs.filter(v=>v.w>0).length,4);
+  assert.equal(mat.onBeforeCompile,originalShader,'shared airport props unaffected');
+  scene.traverse(o=>assert.ok(!o.isLight,'no global light count changes'));
+  t.tanker=0;
+  ramp.update(t,f);
   const count = samples;
   for (let i = 0; i < 100; i++) ramp.update(t, f);
   assert.equal(samples, count, 'no repeat terrain queries while docked');

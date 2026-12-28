@@ -61,11 +61,12 @@ function rig(body, name, near) {
   return { animate, dispose: () => geometry.dispose() };
 }
 
-export function vehicle(library, root, name, height) {
+export function vehicle(library, root, name, height, lamps) {
   const o = library.getObjectByName(name)?.clone();
   if (!o) return null;
   const body = o.getObjectByName(name + '_body');
   const near = nearFleet(name, axles[name]);
+  lamps?.apply(near.group);
   const wheels = body?.isMesh ? rig(body, name, near) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
   if(o.children.length)far.add(...o.children);

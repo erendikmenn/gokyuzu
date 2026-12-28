@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { workLamps } from './ramp-lights.js';
 import { fuelLine } from './ramp-fuel.js';
 import { baggage } from './ramp-bags.js';
 import { rad, station, ease } from './ramp-traffic.js';
@@ -72,7 +73,8 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground, aircraft, pavement = 0) {
-  const bags = baggage(root), hose = fuelLine(root,aircraft);
+  const lamps=workLamps(root);
+  const bags = baggage(root), hose = fuelLine(root,aircraft,lamps);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   // One instanced, feathered contact shadow for equipment outside the
@@ -401,6 +403,14 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
+    // Lights ride the folding side rails, just outside the case path.
+    if(unfold>.36)for(const t of [.075,.77]){
+      const holder={...lerp(a,b,t),h:nose.h};
+      const tip=local(holder,.57,0,.91*unfold);
+      beam(steel,local(holder,.54,0,.067),tip,.05,.044);
+      box(dark,tip,.362,.106,.144,nose.h+90);
+      lamps.add(raised(tip,-.077),nose.h+90,t<.5?2.95:2.31,.306);
+    }
     beam(dark,throat,a,1,.133);
     beam(dark, a, b, 1, .17);
     for(const roller of [a,b]) {
@@ -497,6 +507,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       box(steel, local(p, -.62, .44 * s, 2.96), .045, .06, 5.4, p.h);
     }
     for (const d of [-2.4, -.62, 1.1]) box(steel, local(p, d, 0, 2.99), .69, .09, .69, p.h);
+    if(k>.02)lamps.add(local(p,-4.622,.806,1.915),p.h,1.998,.565);
     hose.draw(p,nose,fuel,k,aircraft==='a350',parts,tubes,shadow);
   }
 
@@ -506,6 +517,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
     }
     if (!k || !axis) return;
+    for(const s of [-1,1])lamps.add(local(p,3.081,1.226*s,.936),p.h,1.56,.205);
     // The pin pocket is part of the tractor. The opposite end follows the
     // steering axle (not the aircraft heading) even on the tightest bend.
     const a=local(p,3.12,0,.6), eye=ground(station(axis,towOffset),axle);
@@ -568,9 +580,10 @@ export function equipment(root, ground, aircraft, pavement = 0) {
   }
 
   return {
-    begin() { hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
-    finish() { bags.finish(); parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
-    dispose() { hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
+    lamps,
+    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.count=0; },
+    finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
+    dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
     marshal, stairs, bridge, train, tanker, drawbar,
   };
 }
