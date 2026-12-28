@@ -1,10 +1,13 @@
 // Optional long test. Run from the checkout with the offline airport catalogue.
 // node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
+// node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
 // Real flight host, regional airport colliders, markings, buttons and dispatch.
 // Flat airport elevations instead of a renderer, no en-route terrain or audio.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Scene } from 'three';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { distance, groundField, groundGame, models } from './ground-game.mjs';
 import spec from '../src/aircraft/a350/spec.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
@@ -20,6 +23,20 @@ import { createRoute } from '../src/nav/route.js';
 const args=process.argv.slice(2);
 const [from='LTFM',to='KSFO']=args.filter(a=>!a.startsWith('--'));
 const wasm=args.includes('--wasm');
+const charts=args.find(a=>a.startsWith('--chart='))?.slice(8);
+if(charts){
+  const pages=JSON.parse(await readFile(join(charts,'pages.json'),'utf8'));
+  globalThis.irtifaTaxi=async(id,signal)=>{
+    const slot=pages['taxi/'+id];
+    if(!slot)return null;
+    const [hash,offset,n]=slot;
+    assert.match(hash,/^[a-f0-9]{24}$/);
+    const page=await readFile(join(charts,hash+'.bin'),{signal});
+    assert.equal(createHash('sha256').update(page).digest('hex').slice(0,24),hash);
+    assert.ok(Number.isSafeInteger(offset) && Number.isSafeInteger(n) && offset>=0 && n>0 && offset+n<=page.length);
+    return page.subarray(offset,offset+n);
+  };
+}
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 assert.ok(['LTFM KSFO','KSFO LTFM','LTFM LTFJ'].includes(from+' '+to));
 const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
@@ -89,6 +106,12 @@ const resets=f.resets;
 let touchdown,takeoffs=0;
 f.on('touchdown',e=>touchdown=e);
 f.on('takeoff',()=>takeoffs++);
+if(charts){
+  for(const {gate} of mounted)if(gate.prepareTaxi) {
+    await gate.prepareTaxi();
+    assert.ok(gate.chartPaths()?.length,'Missing chart for '+gate.icao);
+  }
+}
 ops.beginGate();
 assert.equal(ops.active.stop.ref,mounted[0].gate.id);
 until('connect');
@@ -100,7 +123,8 @@ press('next');permit('push','next');
 until('start');press('next');until('route');
 const runway=ops.active.departure.ident;
 assert.equal(world.departureRunway.ident,runway);
-permit('route','autoTaxi');permit('holdShort','lineUp');permit('ready','depart');
+for (const leg of ops.active.lane.legs ?? [{phase:'route'}])permit(leg.phase,leg.phase==='cross'?'autoIn':'autoTaxi');
+permit('holdShort','lineUp');permit('ready','depart');
 assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
 const km=Math.round(state.navRoute.remaining()/1000);
 lever.throttle=1;
@@ -135,10 +159,11 @@ const t=ops.active;
 assert.equal(t.icao,to);
 assert.equal(t.stop.ref,mounted[1].gate.id);
 let result='manual taxi';
-if(to==='LTFJ'){
+if(to==='LTFJ' && !charts){
   assert.ok(!g.button('planIn') && t.phase==='taxi');
 } else {
   press('planIn');until('vacate');
+  console.log(to,'inbound',Math.round(t.lane.length),'m',t.lane.legs.map(leg=>leg.phase+(leg.strip?.ident||'')).join(' → '));
   for(const leg of t.lane.legs)permit(leg.phase,'autoIn');
   until('parked');
   assert.ok(t.guide.ready && f.parkingBrake && t.guide.distance<1.2);
