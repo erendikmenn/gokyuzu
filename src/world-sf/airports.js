@@ -137,7 +137,7 @@ export async function createAirports(ctx) {
       for (const f of [fence, buildCables(meta, ctx)]) {
         if (f) { apt.root.add(f); apt.fixtures.push(f); }
       }
-      apt.pools = buildFloodPools(meta, ctx);
+      if (!ground.userData.rampLit) apt.pools = buildFloodPools(meta, ctx);
       if (apt.pools) apt.root.add(apt.pools);
     } catch (e) { console.warn('[airports] extras', e); }
     try {
