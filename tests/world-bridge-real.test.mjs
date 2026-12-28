@@ -73,20 +73,21 @@ async function read(x,y,night=false,cityProfile='high') {
   const [reply]=await once(worker,'message');
   assert.equal(reply.id,id);
   assert.ok(reply.transferred && !reply.counts.bridgeFailed && reply.bridges);
-  return {t,g:reply.bridges,city:reply.city};
+  return {t,g:reply.bridges,city:reply.city,cityProfile};
 }
 
-function scene({t,g},lon,lat) {
+function scene({t,g,cityProfile},lon,lat) {
   const group=new T.Group(),stats={},point={lon,lat,x:0,z:0,altitudeM:250};
   const utm=freeGrid(point),height=relief(lon,lat,utm);
-  const layer=gameBridges(group,utm,height,stats,{},{quality:{id:'high'}});
+  const quality=cityProfile==='software'?{deviceClass:'software'}:{id:cityProfile};
+  const layer=gameBridges(group,utm,height,stats,{},{quality});
   layer.install({...t,slot:0},g);
   for(let j=0;j<16;j++)layer.update(point,.016);
   group.updateMatrixWorld(true);
   const mesh=group.getObjectByName('world-bridges');
   assert.ok(mesh.visible && stats.bridgeDrawCalls===1);
   const at=i=>new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,i).applyMatrix4(mesh.matrixWorld);
-  return {at,layer,height,stats,point};
+  return {at,layer,height,stats,point,mesh};
 }
 
 try {
@@ -157,6 +158,22 @@ try {
     }
     else assert.equal(g.spans.length/SPAN,ny.length,'all admitted East River routes on '+profile);
     const view=scene(tile,-73.99637,40.70569);
+    const limit=bridgeLimits(profile);
+    assert.equal(view.mesh.geometry.attributes.position.count,25*limit.vertices);
+    for(const altitudeM of [80,3100,5200,250]) {
+      view.layer.update({...view.point,altitudeM},.05);
+      const drawn=view.mesh.geometry.drawRange.count;
+      assert.ok(drawn<=limit.triangles*3);
+      if(altitudeM===5200) {
+        assert.equal(drawn,0);
+        continue;
+      }
+      const visible=new Set(view.mesh.geometry.index.array.subarray(0,drawn));
+      for(let i=0;i<g.spans.length;i+=SPAN)if(g.spans[i+3]===3 || g.spans[i+10]>=0 || g.spans[i+11]>=0) {
+        for(let k=g.spans[i+4];k<g.spans[i+5];k++)assert.ok(visible.has(g.index[k]),
+          'complete two suspension spans and their ramps at '+altitudeM+' m on '+profile);
+      }
+    }
     const grid=freeGrid(view.point);
     for(const [lon,lat] of [[-73.998335,40.707269],[-73.994355,40.704103],
       [-73.991490,40.708812],[-73.989436,40.705116]]) {
