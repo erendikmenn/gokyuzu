@@ -6,6 +6,7 @@ import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { runwayLights, taxiLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
+import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
@@ -100,7 +101,7 @@ function uniqueStrips(runways) {
 // are in metres: roof sheets, curtain walls, concrete panels and lane markings
 // keep their scale even on a 400 m concourse.
 function batch() {
-  const vertices = [], faces = [], layers = [];
+  const vertices = [], faces = [], layers = [], uv=[];
   function vertex(p, h, u, v, kind) {
     vertices.push(p.x, h, p.y);
     layers.push(u, v, kind);
@@ -108,22 +109,36 @@ function batch() {
   }
   function polygon(rings, height) {
     const [outer, ...holes] = rings;
+    if (height>0) {
+      if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
+      for (const hole of holes) if (!THREE.ShapeUtils.isClockWise(hole)) hole.reverse();
+    }
     const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
     const start = vertices.length / 3;
-    const phase = Math.abs(outer[0].x * .017 + outer[0].y * .031) % 1;
-    const roof = height > 0 ? 2 + .4 * phase : 0;
-    for (const ring of rings) for (const p of ring) vertex(p, height, p.x, p.y, roof);
+    const roof = height > 0 && roofFrame(outer);
+    for (const ring of rings) for (const p of ring) {
+      if (!roof) vertex(p,height,p.x,p.y,0);
+      else {
+        const x=p.x-roof.x,z=p.y-roof.z;
+        vertex(p,height,roof.c*x+roof.s*z,roof.c*z-roof.s*x,roof.kind);
+        uv.push(0,0);
+      }
+    }
     for (const [a, b, c] of triangles) faces.push(start + a, start + c, start + b);
     if (height <= 0) return;
     for (const ring of rings) {
       let u = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
-        const k = vertex(a, -.4, u, -.4, 3);
+        // Height is constant over the wall. The shader can tile the upper
+        // floors without repeating apron doors or adding any triangles.
+        const k = vertex(a, -.4, u, height, 3);
         vertex(a, height, u, height, 3);
+        uv.push(u/18,0,u/18,1);
         u += a.distanceTo(b);
-        vertex(b, -.4, u, -.4, 3);
+        vertex(b, -.4, u, height, 3);
         vertex(b, height, u, height, 3);
+        uv.push(u/18,0,u/18,1);
         faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
     }
@@ -164,21 +179,14 @@ function batch() {
     bar(-.23, .23, 3, depth, 4);
     for (const stop of [3, 5, 7]) bar(-1.6, 1.6, stop, stop + .36, 4);
   }
-  function mesh(name, order, night) {
+  function mesh(name, order, night, field) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     geometry.setAttribute('detail', new THREE.Float32BufferAttribute(layers, 3));
+    if (uv.length) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
-    const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
-    material.customProgramCacheKey = () => 'world-airport-v2';
-    material.onBeforeCompile = shader => {
-      shader.uniforms.airportNight = { value: night };
-      shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail;');
-      shader.fragmentShader = 'varying vec3 vDetail; uniform float airportNight;\n' +
-        shader.fragmentShader.replace('#include <color_fragment>', surfaceShader);
-    };
+    const material = field ? field.facade ??= terminalMaterial(night) : pavementMaterial(night);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
     m.name = name;
@@ -187,6 +195,19 @@ function batch() {
     return m;
   }
   return { polygon, path, guide, mesh, count: () => faces.length };
+}
+
+function pavementMaterial(night) {
+  const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
+  material.customProgramCacheKey = () => 'world-airport-v3';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.airportNight = { value: night };
+    shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail;');
+    shader.fragmentShader = 'varying vec3 vDetail; uniform float airportNight;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', surfaceShader);
+  };
+  return material;
 }
 
 const surfaceShader = `
@@ -207,24 +228,9 @@ const surfaceShader = `
     float tire = 1.-smoothstep(1.,4.,abs(lateral-3.8));
     vec3 tar = vec3(.144,.149,.15)*(1.-.19*tire-.32*smoothstep(11.6,12.,lateral));
     diffuseColor.rgb = kind>1.25 ? tar : mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
-  } else if (kind < 2.5) {
-    float variation = clamp((kind-2.) * 2.5, 0., 1.);
-    if (variation > .5) { metres = metres.yx; sizeM = sizeM.yx; }
-    float ribs = abs(fract(metres.x/4.)-.5);
-    float sheet = (1.-smoothstep(.01,.06,ribs))*(1.-smoothstep(.25,2.,sizeM.x));
-    vec2 section = abs(fract(metres / vec2(18.+9.*variation,34.))-.5);
-    float skylight = (1.-smoothstep(.056,.067,section.x))*(1.-smoothstep(.34,.36,section.y));
-    skylight *= smoothstep(.28,.58,variation)*(1.-smoothstep(2.,9.,max(sizeM.x,sizeM.y)));
-    diffuseColor.rgb = mix(vec3(.47,.5,.512)*(.8+.28*variation-.24*sheet),vec3(.136,.23,.27),skylight);
-  } else if (kind < 3.5) {
-    vec2 panel = abs(fract(metres / vec2(3.,4.6))-.5);
-    float glazing = (1.-smoothstep(.26,.32,panel.y))*(1.-smoothstep(.42,.49,panel.x));
-    float shade = smoothstep(-.5,6.,metres.y);
-    glazing = mix(glazing,.52,smoothstep(.6,3.,max(sizeM.x,sizeM.y)));
-    diffuseColor.rgb = mix(vec3(.45,.48,.49),vec3(.062,.128,.17),glazing) * (.57+.43*shade);
-    totalEmissiveRadiance += vec3(.72,.5,.24) * (airportNight * glazing * .65);
   } else {
     diffuseColor.rgb = kind < 4.5 ? vec3(.91,.58,.05) : vec3(.62,.065,.045);
+    totalEmissiveRadiance += diffuseColor.rgb*(.065*airportNight);
   }
 `;
 
@@ -363,7 +369,7 @@ function mappedSurfaces(plan, utm, field, night) {
       }
     }
   }
-  if (halls.count()) root.add(halls.mesh('terminals', 6, night));
+  if (halls.count()) root.add(halls.mesh('terminals', 6, night, field));
   if (centerline) {
     centerline.name = 'taxi-centerline';
     root.add(centerline);
@@ -380,7 +386,8 @@ function mappedSurfaces(plan, utm, field, night) {
 // The stand frame points down -Z. Keep the terminal, hangar, roof lights and
 // short parallel taxiway together so a loaded aeroway tile can replace them
 // without leaving props on a surveyed taxiway.
-function stationFallback(strip, gate, inStrip, night, runways) {
+function stationFallback(strip, field, night) {
+  const {gate,inStrip,runways}=field;
   const sign = strip.getObjectByName('world-gate-' + gate.icao);
   const root = new THREE.Group();
   root.name = 'regional-station';
@@ -453,17 +460,18 @@ function stationFallback(strip, gate, inStrip, night, runways) {
     }
   }
   if (ground.count()) root.add(ground.mesh('regional-apron', 4, night));
-  if (buildings.count()) root.add(buildings.mesh('terminals', 6, night));
+  if (buildings.count()) root.add(buildings.mesh('terminals', 6, night, field));
   if (lights.length) root.add(fixtureMesh(lights, types));
   return { root, taxiPaths };
 }
 
-function removeTile(detail) {
+function removeTile(detail,shared) {
   detail.root.removeFromParent();
   const textures = new Set();
   detail.root.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     o.geometry?.dispose();
+    if (o.material===shared) return;
     if (o.material?.map) textures.add(o.material.map);
     if (o.material?.emissiveMap) textures.add(o.material.emissiveMap);
     o.material?.dispose();
@@ -476,7 +484,7 @@ function removeTile(detail) {
 // permanent growth while flying away from a distant destination.
 function airportStream(object, utm, field, strip, night, bridge) {
   const { gate, x, z, radius, inStrip } = field;
-  const { root: fallback, taxiPaths } = stationFallback(strip, gate, inStrip, night, field.runways);
+  const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
   // The provisional station is replaced atomically with its taxiways. City
@@ -504,7 +512,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       if (n > 1) owners.set(key,n-1);
       else owners.delete(key);
     }
-    if (entry.detail) removeTile(entry.detail);
+    if (entry.detail) removeTile(entry.detail,field.facade);
     slots.delete(slot);
     paths = null;
     fallback.visible = surveyed === 0;
@@ -578,7 +586,18 @@ function airportStream(object, utm, field, strip, night, bridge) {
         if (detail.signs) detail.signs.visible = d < 3500;
       }
     },
-    dispose() { stopped = true; paths = null; for (const slot of slots.keys()) clear(slot); },
+    dispose() {
+      if (stopped) return;
+      stopped = true;
+      paths = null;
+      for (const slot of slots.keys()) clear(slot);
+      // Usually the fallback still owns the field-wide material and is
+      // released by game-terrain. A runway can preclude every fallback wall.
+      if (field.facade && !fallback.getObjectByName('terminals')) {
+        field.facade.map.dispose();
+        field.facade.dispose();
+      }
+    },
   };
 }
 
