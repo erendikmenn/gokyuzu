@@ -11,6 +11,7 @@ import { terminalFronts } from './world-airfield-fronts.js';
 import { ownStrips } from './world-airfield-ownership.js';
 import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
+import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
@@ -493,6 +494,26 @@ function airportStream(object, utm, field, strip, night, bridge) {
   const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
+  // warmStart can poll this after each terrain tick. Only wait for the
+  // stand's own cover slots (including a seam), never an arrival field,
+  // the entire 5x5 window or data absent from the offline manifest.
+  const delivered=[];
+  let required;
+  function tileBounds(t) {
+    const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
+    const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
+    const reach = 1.43 * 1224 * Math.cos(lat * Math.PI / 180);
+    return {local:Math.hypot(east - x, -north - z) <= radius + reach,
+      near:Math.hypot(east - gate.x, -north - gate.z) < reach + 290};
+  }
+  function standTiles() {
+    if (!utm?.inv || !utm?.fwd) return [];
+    const point=utm.inv(gate.x,-gate.z);
+    if (!Number.isFinite(point?.lat) || !Number.isFinite(point.lon)) return [];
+    const offline=globalThis.irtifaHasAsset && !globalThis.irtifaWorldLive;
+    return coverPlan(point,3).filter(t=>tileBounds(t).near &&
+      (!offline || globalThis.irtifaHasAsset('osm/'+t.key))).map(t=>t.key);
+  }
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
   function connect() {
@@ -527,6 +548,9 @@ function airportStream(object, utm, field, strip, night, bridge) {
   function install(t, plan) {
     if (stopped || !Number.isInteger(t?.slot) || t.slot < 0 || t.slot >= 25) return;
     if (plan && (plan.tile?.[0] !== t.x || plan.tile?.[1] !== t.y)) return;
+    // null is the worker's explicit negative result. undefined can also
+    // mean the tile was requested without airport extraction.
+    delivered[t.slot]=plan===undefined ? null : t.x+'-'+t.y;
     const previous = slots.get(t.slot);
     if (previous && previous.plan === plan && previous.key === t.key) {
       // The city mesh may have changed even if the survey is unchanged.
@@ -535,11 +559,8 @@ function airportStream(object, utm, field, strip, night, bridge) {
     }
     clear(t.slot);
     if (!plan || !utm?.fwd) return;
-    const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
-    const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
-    const half = 1224 * Math.cos(lat * Math.PI / 180);
-    if (Math.hypot(east - x, -north - z) > radius + 1.43 * half) return;
-    const near = Math.hypot(east - gate.x, -north - gate.z) < 1.43 * half + 290;
+    const {near,local}=tileBounds(t);
+    if (!local) return;
     let detail;
     const owned = [];
     if (plan.taxi.length || plan.apron.length || plan.buildings?.length) {
@@ -563,6 +584,11 @@ function airportStream(object, utm, field, strip, night, bridge) {
   }
   return {
     install,
+    get surveyReady() {
+      if (stopped || (bridge && surveyChanged)) return false;
+      required ??= standTiles();
+      return required.every(key=>delivered.includes(key));
+    },
     // The renderer and tug consume exactly the same resident centre lines.
     taxiPaths() {
       if (!paths) {
@@ -634,7 +660,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     marker.position.set(gate?.x??x,elevation,gate?.z??z);
     object.add(marker);
     const show=gate&&installGateSign(marker,gate,true,true);
-    return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,
+    return { x,z,elevation,radius,gate,regional:field.regional,needsTiles:false,surveyReady:true,
       excludes:()=>false, install(){},dispose:ownStrips(object,field,runways),
       update(p,height){
         if(!gate)return;
@@ -693,6 +719,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const stream = !mapped && gate ? airportStream(object, utm, site, strips[0], nightK, bridge) : null;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
+    get surveyReady() { return !stream || stream.surveyReady; },
     get cab() { return bridge?.cab || null; },
     apronMeshes() {return stream?.apronMeshes() || [];},
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },
