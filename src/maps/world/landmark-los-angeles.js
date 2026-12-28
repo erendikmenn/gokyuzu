@@ -6,15 +6,35 @@ const stone=0xe9e5da, trim=0xbcc4ca, granite=0x858688, steel=0x55616b;
 const glass=[0x597286,0x7290a4,0x87a3b6,0x496377,0x9cafb8,0x678598];
 const point=([x,z],y,s=1)=>[x*s,y,z*s];
 
-// A low projecting concrete toe follows the DEM at both ends of each bay.
-// The wall behind continues below ground. Only the toe moves with the street,
-// leaving the long floor lines and the skyline level on sloping terrain.
-function footing(m,plan,cx=0,cz=0) {
-  const course=(y,d)=>plan.map(([x,z])=>{
-    const r=Math.hypot(x-cx,z-cz);
-    return [x+d*(x-cx)/r,y,z+d*(z-cz)/r];
+// The first and last segments of each street frontage run into the adjoining
+// volume. Trim at their intersection, leaving one exterior curb per site.
+function footing(m,...fronts) {
+  const plan=[];
+  for(let i=0;i<fronts.length;i++) {
+    const prev=fronts.at(i-1),[a,b]=fronts[i],p=prev.at(-2),q=prev.at(-1);
+    const dx=b[0]-a[0],dz=b[1]-a[1],u=q[0]-p[0],v=q[1]-p[1];
+    const t=((p[0]-a[0])*v-(p[1]-a[1])*u)/(dx*v-dz*u);
+    plan.push([a[0]+t*dx,a[1]+t*dz],...fronts[i].slice(1,-1));
+  }
+  const normals=plan.map(([x,z],i)=>{
+    const [u,v]=plan[(i+1)%plan.length],w=Math.hypot(u-x,v-z);
+    return [(z-v)/w,(u-x)/w,w];
   });
-  m.drape(()=>m.skin(course(-1.8,.48),course(1.3,-.08),granite,false));
+  const low=[],high=[];
+  function toe(x,z,nx,nz) {
+    low.push([x+.32*nx,-1.8,z+.32*nz]);
+    high.push([x-.04*nx,1.18,z-.04*nz]);
+  }
+  // Offset along the edge normals even in a re-entrant service drive.
+  // Subdivide the long retaining walls, never the rigid floors above.
+  for(let i=0;i<plan.length;i++) {
+    const [x,z]=plan[i],[nx,nz,w]=normals[i],[u,v]=normals.at(i-1);
+    const scale=1/Math.max(.8,1+nx*u+nz*v);
+    toe(x,z,(nx+u)*scale,(nz+v)*scale);
+    const count=Math.ceil(w/23);
+    for(let j=1;j<count;j++)toe(x+nz*w*j/count,z-nx*w*j/count,nx,nz);
+  }
+  m.drape(()=>m.skin(low,high,granite,false));
 }
 
 // Each step removes an opposing pair of curved flanks or the four square
@@ -105,12 +125,13 @@ export function usBankTower(m) {
   const {detail,night,face,box}=m, base=bankPlan(0,detail);
   const lobby=night?glow(0xd6a972):0x344b5d;
   m.skin(base.map(p=>point(p,-14)),base.map(p=>point(p,8)),lobby,false);
-  footing(m,base);
   // The low, L-shaped terrace wraps the east and uphill sides. Its inside
   // edge runs under the tower, not over the adjacent Bunker Hill steps.
   const deck=[[-17,-38],[-15.5,-30],[-18,-22],[18,-15],[20,21],[30.6,29.4],[30.6,-38]];
   prism(m,deck,-14,8,granite,trim);
-  footing(m,deck,24,-27);
+  const arc=detail?6:4;
+  footing(m,[...base.slice(base.length/2+arc-1),...base.slice(0,arc+1)],
+    [...deck.slice(4),...deck.slice(0,3)]);
   if(detail) {
     for(const [x,z] of base)if(z>0||x< -17)
       m.beam([x,-11,z],[x,8,z],.42,stone);
@@ -188,14 +209,14 @@ function curtain(m,a,b,i,shade) {
   for(const y of [114.54,191.25,246.05])strip(0,1,y,y+.42,.23,aluminium);
 }
 
-function wilshirePodium(m) {
+function wilshirePodium(m,frontage) {
   const {detail,night,face,box}=m;
   // An inset at the end of the service drive keeps its turning head clear.
   const plan=[[-84.5,-16.1],[-85,50.2],[-82.1,50.2],[-82.1,77.7],[-47.7,68.1],
     [-46.4,64.9],[-39.2,64.2],[9.6,52.9],[5.35,44.9],[-1.08,37.18],[-8.15,33.8],
-    [-6.9,15.2],[-26.45,12.45],[-24.1,3.2],[-28.3,.55],[-28.3,-16.1]];
+    [-6.9,15.2],[-26.45,12.45],[-24.1,3.2],[-28.3,.55],[-27.6,-16.1]];
   prism(m,plan,-17,26,ink,granite);
-  footing(m,plan,-54,25);
+  footing(m,frontage,[plan.at(-1),...plan.slice(0,12)]);
   for(let i=0;i<plan.length;i++) {
     if(i>=11&&i<plan.length-1)continue;
     const {p,w}=bay(plan[i],plan[(i+1)%plan.length]);
@@ -301,7 +322,6 @@ export function wilshireGrand(m) {
   const back=[[22.66,-16.85],[-27.8,-16.85]];
   const lower=[...inner,...east.slice(1),...west.slice(0,2)];
   prism(m,lower,-14,245,ink,steel);
-  footing(m,[...front,...east,...back,...west]);
   const side=[inner[0],...front,inner[n]], rear=[east[3],...back,west[0]];
   for(const wall of [side,rear])for(let j=0;j<wall.length-1;j++)
     curtain(m,wall[j],wall[j+1],wall===side?j:j+12,wall===side?(j===2||j===3?2:1):0);
@@ -328,7 +348,7 @@ export function wilshireGrand(m) {
     const col=night?glow(wall===front?blue:violet):aluminium;
     m.beam(point(p,1),point(p,268),.34,col);
   }
-  wilshirePodium(m);
+  wilshirePodium(m,[...front.slice(n/2-1),...east,...back,west[0]]);
   wilshireRoof(m);
 }
 
@@ -395,7 +415,6 @@ function concourse(m,n) {
   const ring=(y,r,d=r)=>Array.from({length:n},(_,i)=>at(i,y,r,d));
   const base=ring(6.4,baseRadius), lintel=ring(24.35,72.6),rim=ring(27.2,73.9);
   m.skin(ring(-18,baseRadius),base,granite,false);
-  footing(m,base.map(([x,,z])=>[x,z]));
   m.skin(lintel,rim,night?glow(0xed2734):cherry,false);
   m.skin(rim,ring(eaves,span/2,halfLength),concrete,false);
   if(detail)m.skin(ring(32.08,76.15,76.87),ring(32.65,76.4,77.2),white,false);
@@ -437,12 +456,13 @@ function concourse(m,n) {
       }
     }
   }
+  return base.map(([x,,z])=>[x,z]);
 }
 
 function arenaAnnex(m,plan,height,end,cx,cz) {
   const {detail,night,face}=m;
-  prism(m,plan,-18,height,concrete);
-  footing(m,plan,cx,cz);
+  // The office tip is 145 m from the central height sample.
+  prism(m,plan,-26,height,concrete);
   const cap=plan.map(([x,z])=>[cx+(x-cx)*1.014,Math.abs(z-end)<1?end:cz+(z-cz)*1.013]);
   prism(m,cap,height,height+.61,trim,0xc9c8c2);
   for(let i=0;i<plan.length;i++) {
@@ -466,11 +486,15 @@ function arenaAnnex(m,plan,height,end,cx,cz) {
 
 export function cryptoArena(m) {
   const n=m.detail?40:24;
-  concourse(m,n);
+  const bowl=concourse(m,n);
   arenaRoof(m,n);
   const nose=[[-4,-145.25],[-11,-133],[-13,-112],[-5.6,-87],[-15,-57],
     [50,-39],[44,-73],[26,-106],[12,-134],[4,-145.25]];
   const rear=[[-47,41],[-34,73],[-6,83.2],[2,86.1],[23,86.1],[32,79],[45,65],[48,41]];
+  // Only the two exposed arcs between the office and the loading dock.
+  const q=n/8;
+  footing(m,bowl.slice(q-1,3*q+1),[...nose.slice(5),...nose.slice(0,5)],
+    bowl.slice(n/2+(m.detail?1:0),7*q+2),rear);
   arenaAnnex(m,nose,20.4,-146,10,-97);
   arenaAnnex(m,rear,14.3,232.8672-146,0,62);
   if(!m.detail)return;
