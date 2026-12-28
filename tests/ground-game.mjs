@@ -80,12 +80,12 @@ function guarulhos() {
   return worldAnchor(record);
 }
 
-export function groundField(id) {
-  const region = id==='KSFO' ? 'sf' : id==='SBGR' ? null : 'ist';
+export function groundField(id,record) {
+  const region = record ? null : id==='KSFO' ? 'sf' : id==='SBGR' ? null : 'ist';
   const grid = region && regionalGrid(read('data/'+region+'/region.json'));
   const {runways,utm} = region ? {runways:read('data/'+region+'/runways.json'),utm:{
     fwd(lon,lat) {const {x,z}=grid.position({lon,lat});return [x,-z];},
-  }} : guarulhos();
+  }} : record ? worldAnchor(record) : guarulhos();
   const airport = runways.airports.find(a=>a.icao===id);
   const object = new Scene(), field = gameAirfield(object,{id,regional:region},[airport],utm);
   const gate = field.gate, stop = {...gate.stop,h:gate.headingDeg};
@@ -110,10 +110,10 @@ export function groundField(id) {
   return {airport,world,gate,ends,field,loaded};
 }
 
-export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBrake=true,assist=false,
+export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
-  const site = groundField(id), {gate,world} = site;
+  const site = groundField(id,record), {gate,world} = site;
   const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
   const start = spawn?.(site,spec) || {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:id};
   f.reset(start,world,{parkingBrake});
