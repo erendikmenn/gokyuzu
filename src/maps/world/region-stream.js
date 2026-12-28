@@ -279,7 +279,8 @@ function frame(pack,utm,position,camera){
 
 export function streamRegions(ctx,base,registry,factories){
   const {map,focus}=ctx,utm=map.utm,stats=base.stats;
-  let pack=null,pending=null,desired=null,active=null,stopped=false,retryAt=0;
+  let pack=null,pending=null,desired=null,active=null,stopped=false;
+  const retryAt=new Map();
   let districts=null;
   const fields=map.fields.filter(f=>f.regional==='tr').map(f=>({...f,radius:30000}));
   const local=new T.Vector3();
@@ -339,6 +340,7 @@ export function streamRegions(ctx,base,registry,factories){
       pack=result;
       pack.root.visible=false;
       base.object.add(pack.root);
+      retryAt.delete(id);
       stats.regionError=null;
     }).finally(()=>{pending=null;stats.regionLoading=null;});
     return pending;
@@ -431,10 +433,15 @@ export function streamRegions(ctx,base,registry,factories){
       toggle(null);
       releasePack(pack);pack=null;
     }
-    if(!pack&&!pending&&desired&&performance.now()>=retryAt){
-      load(desired,point).catch(e=>{
-        stats.regionError=String(e);retryAt=performance.now()+20000;
-        console.warn('[world] regional package unavailable',desired,e);
+    if(!pack&&!pending&&desired&&performance.now()>=(retryAt.get(desired)??0)){
+      // A resumed flight can cross the ocean while a regional request
+      // is outstanding. Its retry window belongs to that region alone.
+      const id=desired;
+      stats.regionError=null;
+      load(id,point).catch(e=>{
+        if(stopped||desired!==id)return;
+        stats.regionError=String(e);retryAt.set(id,performance.now()+20000);
+        console.warn('[world] regional package unavailable',id,e);
       });
     }
     if(pack){

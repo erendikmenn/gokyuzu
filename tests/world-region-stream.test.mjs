@@ -120,3 +120,34 @@ for(const [spot,regional] of [[a,true],[b,true],[point({lon:2.266,lat:48.841}),f
   }
 }
 console.log('PASS original SF and İstanbul startup paths, surveyed worldwide air and stand starts');
+
+// A failed request on the way into the Bay must not block Istanbul for
+// the same 20 seconds, even when it finishes after the route has changed.
+for (const stale of [true, false]) {
+  const flight=create(sea,{playable:true});
+  await flight.ready;
+  let deny,begin;
+  const requested=new Promise(resolve=>{begin=resolve;});
+  wait={then(_resolve,reject){deny=reject;begin();}};
+  tick(flight,b);
+  await requested;
+  if(stale)tick(flight,a);
+  wait=null;
+  deny(new Error('synthetic regional download failure'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(flight.stats.regionLoading,null);
+  if(stale)assert.ok(!flight.stats.regionError,'a cancelled load must not report a failure on the new route');
+  else {
+    assert.match(flight.stats.regionError,/synthetic regional/);
+    tick(flight,b);
+    assert.equal(flight.stats.regionLoading,null,'same failed pack keeps its retry timer');
+  }
+  tick(flight,a);
+  assert.equal(flight.stats.regionLoading,'ist','another destination must not wait for the failed pack');
+  await settle(flight);
+  tick(flight,a);
+  assert.equal(flight.stats.region,'ist');
+  assert.equal(flight.getHeight(a.x,a.z),18);
+  flight.dispose();
+}
+console.log('PASS a slow failed region never blocks a different approach');
