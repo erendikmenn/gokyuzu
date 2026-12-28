@@ -250,10 +250,13 @@ export function createGroundPanel(hud, act, world) {
     const exit=t.path?.kind==='taxi' ? 'Taksi hattı · '+bearing(t.path.exit) : t.path?.kind==='link' ? 'Apron çıkışı · '+bearing(t.path.exit) : 'Apron · düz çıkış';
     direction.hidden=t.phase!=='push' || !t.alternate;
     if(!direction.hidden)write(direction,'Alternatif yön seç · '+bearing(t.alternate.exit));
-    canvas.hidden = !automatic && !departure && (!taxi || g.distance < 60);
+    const manual=t.manualGuide;
+    const toHold=manual && manual.leg.goal<manual.lane.length;
+    canvas.hidden = !automatic && !departure && (!taxi || (g.distance < 60 && !toHold));
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
-      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,['route','vacate','inbound','cross'].includes(t.phase),t.leg);
+      draw(g,departure ? t.path : null,t.moved,t.lane || manual?.lane,t.driver?.travelled ?? manual?.travelled,
+        ['route','vacate','inbound','cross'].includes(t.phase),t.leg || manual?.leg);
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = t.planned?'Hızlı yükle':'Hizmeti atla';
     if(t.planned && t.phase==='loaded')extra='';
@@ -262,7 +265,7 @@ export function createGroundPanel(hud, act, world) {
       case 'taxi': {
         label = g.ready ? 'Durma noktasındasın' : g.distance > 60 ? 'Park yerine taksi' : 'Durma çizgisine yaklaş';
         line = (g.distance < 60 && g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
-        if (g.distance >= 60) {
+        if (g.distance >= 60 || toHold) {
           const diff=((g.bearing-g.p.h+540)%360)-180;
           const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
           note='Otomatik taksi yolu yok. Hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Kaplamada kal. Q / E ile dön, B ile frenle.';
@@ -273,6 +276,14 @@ export function createGroundPanel(hud, act, world) {
               action='Otomatik taksiyi hazırla';op='planIn';
               note=(t.inboundHint || 'Önce durup yolu ve izinleri kontrol et.')+' Elle taksi için Q / E ve B.';
             }
+          }
+          if(manual && !f.reverserCmd) {
+            const left=Math.max(0,manual.leg.goal-manual.travelled);
+            label='Elle taksi';
+            line=fmtInt(left)+' m · '+(toHold?'Bekleme noktası':'Kapı '+s.ref);
+            note=toHold && left<30 ? 'Z ile gazı kes, B ile dur. Devam için yeni izin iste.' :
+              'Yeşil hattı izle. Q / E ile dön, turuncu çizgide B ile dur.';
+            if(toHold && left<5 && action)action='Sonraki izni hazırla';
           }
         }
         else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';

@@ -154,7 +154,12 @@ export function taxiDriver(f,route,world,current=()=>true) {
     if(pedal)previous=0;
     return {...idle,yaw,throttle:previous,brake:pedal};
   }
-  return {start,pause,control,current,
+  // A pilot taking over may still follow the approved segment on the
+  // chart. Give the chart a position tracker, with no access to controls.
+  function guide(leg) {
+    return {lane:route,leg,current,locate,get travelled(){return travel;}};
+  }
+  return {start,pause,control,current,guide,
     get power(){return previous;},
     get lineUp(){return goal===length;},
     get reason(){return stop;},

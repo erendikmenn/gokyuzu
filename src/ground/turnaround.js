@@ -15,11 +15,17 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
   let elapsed = 0, zfw, fuel, stopped = false, arriving, towOpen;
-  const enter = (phase) => { t.phase = phase; elapsed = t.progress = 0; };
+  const enter = (phase) => {
+    if(phase!=='taxi')t.manualGuide=null;
+    t.phase = phase; elapsed = t.progress = 0;
+  };
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
   const atStand = () => guidance(f, stop).ready;
-  function releaseArrival(note='') {
+  function releaseArrival(note='',follow=false) {
+    const d=t.driver;
+    const cleared=t.atc?.cleared || t.phase==='taxiIn' || t.phase==='taxiStop';
+    t.manualGuide=follow && cleared && d && t.leg && !d.blocked && d.current() ? d.guide(t.leg) : null;
     t.leg=t.driver=t.lane=null;
     t.inboundHint=note;
     enter('taxi');
@@ -74,7 +80,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       enter('brakeIn');
       return;
     }
-    if (action==='manual' && (t.phase==='brakeIn' || t.lane?.inbound)) return releaseArrival();
+    if (action==='manual' && (t.phase==='brakeIn' || t.lane?.inbound)) return releaseArrival('',true);
     if (t.driver) {
       const d=t.driver;
       if (action==='manual') { t.manual=true;return enter('done'); }
@@ -194,7 +200,14 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     if (f.crashed || !f.onGround || f.ditched) { cancel(); return input; }
     t.guide = guidance(f, stop);
     routeChanged();
-    if (t.phase === 'taxi') return stopAssist(f, t.guide, input);
+    if (t.phase === 'taxi') {
+      const m=t.manualGuide;
+      if(m && (!m.current() || m.locate(t.guide.p)>12 || m.travelled>m.leg.goal+3)){
+        t.manualGuide=null;
+        t.inboundHint='Hat değişti. Durup yeniden izin iste.';
+      }
+      return stopAssist(f, t.guide, input);
+    }
     if (t.phase==='brakeIn') {
       // The player requested an automatic taxi. Bring the rollout to a
       // standstill before planning, so a slow readback cannot miss an exit.
@@ -227,7 +240,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       // Only a change to that position is a new pilot throttle command.
       const lever=Math.abs((input.throttle??d.power)-d.power)>.0001;
       if (lever || Math.abs(input.yaw)>.10 || input.brake>.05) {
-        if(t.lane.inbound) releaseArrival('Taksi kontrolü sende.');
+        if(t.lane.inbound) releaseArrival('Taksi kontrolü sende.',true);
         else {
           enter('done');
           t.manual=true;
