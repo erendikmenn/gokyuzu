@@ -78,3 +78,39 @@ for(const key of ['ident','headingTrue']){
   g.dispose();
 }
 console.log('PASS incomplete runway leaves manual steering available');
+
+// Fault injection: a progress target alone must never declare a runway
+// vacated. Stop too early and check the actual jet is still on the strip.
+{
+  const g=atExit(models[0]);
+  const t=g.ops.active;
+  t.leg.goal=45;
+  g.permit('vacate','autoIn');
+  g.until('taxiStop');
+  assert.ok(g.world.isOnRunway(g.f.position.x,g.f.position.z));
+  assert.ok(g.f.parkingBrake && !t.atc && t.driver.blocked && !g.button('resume'));
+  g.press('manual');
+  assert.ok(t.phase==='taxi' && g.ops.active===t);
+  g.dispose();
+  console.log('PASS no vacated call while the aircraft is on the runway');
+}
+
+// Shift the very last point off the declared centreline. The tracking
+// error can be small while the real fuselage is not lined up for takeoff.
+{
+  const g=groundGame('LTFM');
+  assert.ok(g.request());
+  const {press,permit,until,ops,f}=g,t=ops.active;
+  press('next');until('connect');press('skip');permit('push','next');
+  until('start');press('next');permit('route','autoTaxi');until('holdShort');
+  const last=t.lane.points.at(-1),r=t.departure;
+  last.x+=r.dz*8;last.z-=r.dx*8;
+  permit('holdShort','lineUp');
+  until('taxiStop');
+  assert.ok(f.parkingBrake && !t.atc && t.driver.blocked && !g.button('depart'));
+  assert.match(t.driver.reason,/hiza/);
+  press('manual');
+  assert.ok(!ops.active && !g.state.owner);
+  g.dispose();
+  console.log('PASS no takeoff clearance with incorrect physical alignment');
+}
