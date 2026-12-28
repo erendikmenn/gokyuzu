@@ -63,7 +63,14 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
       // The local overlays use the same signed distances and surface.
       // Compute derivatives outside branches and never fade the distance
       // itself when an adjacent tile is still being decoded.
-      float sfExpPx=clamp(sqrt(length(gx)*length(gy)),.02,6.);
+      // A 2.4 m path can be narrower than a z14 survey texel. Linear
+      // filtering overestimates its distance at the centre line. Integrate
+      // the footprint on these fine ways without blurring motorway paint.
+      float metresPerTexel=(40030228.88/16384.)*uGeoBasis.x/(float(textureSize(uCoverMap,0).x)-2.);
+      float narrow=smoothstep(3.1,4.4,way)*(1.-smoothstep(5.,5.55,way));
+      float pathPixel=narrow*1.05*metresPerTexel;
+      rd-=narrow*clamp((metresPerTexel-1.4)*.26,0.,.9);
+      float sfExpPx=clamp(max(sqrt(length(gx)*length(gy)),pathPixel),.02,6.);
       float dist=length(vSfWorld-cameraPosition);
       float far=smoothstep(1500.,6000.,dist);
       float gNear=1.-smoothstep(40.,1200.,dist);
