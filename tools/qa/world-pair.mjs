@@ -1,4 +1,4 @@
-// Real-time A350 user journey on a running build. No time jumps, resets or sim control writes.
+// Real-time passenger flight on a running build. No time jumps, resets or sim control writes.
 // node tools/qa/world-pair.mjs LTFM LTFJ [http://localhost:5173/]
 // QA_REV verifies the loaded build. QA_STREAM=1 sends screenshots and results over stdout.
 // QA_TTS=local measures on-device utterance timing at volume zero. Default:
@@ -6,6 +6,8 @@
 // QA_MIX=1 samples the signal after ATC filtering, before the common mix.
 // QA_NOSHOTS=1 repeats the same controls without screenshot capture.
 // QA_AIRFRAMES=N also captures up to N stills spaced by distance along the route.
+// QA_AIRCRAFT=a350 (default), a320neo or b737 selects the actual menu card.
+// QA_GUARDS=1 requires both automatic descent and approach on the chosen route.
 // QA_SERVICE=1 checks boarding and unloading by progress and dry weight.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
@@ -22,6 +24,10 @@ import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
 
 const [from = 'LTFM', to = 'LTFJ', base = 'http://localhost:5173/'] = process.argv.slice(2);
 const { QA_REV, QA_STREAM, QA_OUT, QA_TTS, QA_MIX, QA_NOSHOTS, QA_RATE = '16' } = process.env;
+const aircraft = process.env.QA_AIRCRAFT || 'a350';
+const model = { a350:'A350', a320neo:'A320neo', b737:'737-800' };
+assert.ok(Object.hasOwn(model,aircraft), 'Unsupported passenger aircraft');
+const guards = process.env.QA_GUARDS === '1';
 const service = process.env.QA_SERVICE === '1';
 const rate = Number(QA_RATE);
 const routeShot = airborneShots(Number(process.env.QA_AIRFRAMES || 0));
@@ -29,7 +35,7 @@ assert.ok([1,2,4,8,16].includes(rate));
 assert.ok(from !== to && [from, to].every(id => /^[A-Z0-9]{3,8}$/.test(id)));
 const dir = join(QA_OUT || tmpdir(), ['world', from, to, Date.now()].join('-'));
 if (!QA_STREAM) mkdirSync(dir, { recursive: true });
-const report = { from, to, rate, platform: process.platform, captures: [], screenshots: [], errors: [], responses: {}, steps: [] };
+const report = { from, to, aircraft, rate, platform: process.platform, captures: [], screenshots: [], errors: [], responses: {}, steps: [] };
 const emit = (key, data) => console.log(key, JSON.stringify(data));
 const args = ['--mute-audio', '--disable-background-networking'];
 const browser = await chromium.launch({ headless: true, channel: 'chrome', args });
@@ -108,7 +114,7 @@ async function openFlight() {
     await dismiss.first().click({ timeout: 1200 }).catch(() => {});
     await pause(360);
   }
-  await cards.filter({ hasText: 'A350' }).click();
+  await cards.filter({ hasText: model[aircraft] }).click();
   await page.locator('.gkm-maps button').filter({ hasText: 'Dünya' }).click();
   for (const [selector, results, id] of [
     ['.gkm-world-input input','.gkm-world-results',from],
@@ -406,7 +412,30 @@ async function takeOff() {
   await shot('pilot');
 }
 
+async function verifySpeedLock(f) {
+  // Stay clear of the flare. The pause interface is also where the
+  // player chooses a higher rate, so inspect all four controls there.
+  if (!['descent','approach'].includes(f.level) || f.remaining < 18000 ||
+      f.agl < 600 || report.speedGuards[f.level]) return;
+  await key('p');
+  try {
+    await pause(320);
+    const buttons = await Promise.all([2,4,8,16].map(v =>
+      page.getByRole('button', { name:v+'×', exact:true }).isDisabled({ timeout:1800 })));
+    const actual = await page.evaluate(() => window.__game.longHaul.cruise.limit());
+    const row = report.speedGuards[f.level] = { t:f.t, actual, buttons, rate:f.rate };
+    emit('guard', row);
+    if (!buttons.every(Boolean) || actual !== f.level || f.rate !== 1) {
+      issues.add('Unprotected speed control in ' + f.level);
+    }
+    await shot(f.level + 'Guard');
+  } finally {
+    await key('p'); await pause(330);
+  }
+}
+
 async function navigate() {
+  if (guards) report.speedGuards = {};
   const deadline = Date.now() + 2 * 3600 * 1000;
   let attempts = 0, retry = 0, lastMode, next = 0, final = false;
   while (Date.now() < deadline) {
@@ -424,6 +453,7 @@ async function navigate() {
     }
     if (f.ground) { await shot('touchdown'); return; }
     assert.ok(f.ap, 'Autopilot disconnected in flight');
+    if (guards) await verifySpeedLock(f);
     const label = routeShot(f.remaining);
     if (label) await shot(label);
     if (attempts < 5 && Date.now() > retry && rate > 1 && f.rate === 1 && !f.level) {
@@ -573,6 +603,9 @@ try {
       issues.add('No accurate touchdown at selected destination');
     }
     if (m.resets !== m.endResets || m.events.some(e => ['reset','crash'].includes(e.ev))) issues.add('Reset or crash during the flight');
+    if (guards) for (const phase of ['descent','approach']) {
+      if (!report.speedGuards?.[phase]) issues.add('Missing speed check during ' + phase);
+    }
     if (m.rateSeen < rate || m.maxEffectiveRate < rate * .9) issues.add('Requested speed-up never reached');
     if (m.peakBank > 30 || m.peakErrorM > 1000) issues.add('Unstable route tracking');
     if (m.errors.length) issues.add('Terrain errors recorded');
