@@ -537,7 +537,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       const edge=aircraft==='b737'?.594:.884;
       const at=(d,x,y)=>local(nose,hold[0]-d,hold[1]-x,hold[2]+y);
       for(let i=0;i<7;i++)
-        box(steel,at((edge-.45)/2,.13+i*.118,.077),.087,.06,.45+edge,nose.h);
+        box(steel,at((edge-.45)/2,.13+i*.118,.085),.087,.044,.45+edge,nose.h);
       box(bright,at(-.477,.468,.092),.779,.109,.047,nose.h);
       box(yellow,at(-.477,.468,.153),.768,.015,.046,nose.h);
       const guard=aircraft==='b737'?.23:.35;
