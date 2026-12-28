@@ -30,23 +30,31 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const root = new THREE.Group();
   root.name = 'ground-ops';
   scene.add(root);
+  // A World arrival may be thousands of kilometres from the map origin.
+  // Keep all Float32 instance translations and hose vertices near the stand.
+  // The camera, terrain, roads and whole vehicle poses stay in world space.
+  const bay = new THREE.Group();
+  bay.position.set(stop.x,0,stop.z);
+  root.add(bay);
+  const relative = p => ({x:p.x-stop.x,z:p.z-stop.z,h:p.h});
   const height = p => world.getGroundHeight(p.x, p.z);
   const {pavement,paint=pavement,origin=stop} = apronLevels(world, stop);
+  const stripeOrigin=relative(origin);
   const c=Math.cos(stop.h*rad), s=Math.sin(stop.h*rad);
   function leadIn(p){
     if(paint===pavement)return 0;
-    const x=p.x-origin.x,z=p.z-origin.z,side=Math.abs(x*c+z*s),ahead=x*s-z*c;
+    const x=p.x-stripeOrigin.x,z=p.z-stripeOrigin.z,side=Math.abs(x*c+z*s),ahead=x*s-z*c;
     return (paint-pavement)*ease((1.2-side)/.8)*ease((.9-ahead)/.6);
   }
   const apronHeight = p => height(p) + pavement;
-  const ground = (p, y) => new THREE.Vector3(p.x, height(p) + y, p.z);
-  const here = p => ({ ...p, y: apronHeight(p) });
+  const ground = (p, y) => new THREE.Vector3(p.x, world.getGroundHeight(p.x+stop.x,p.z+stop.z) + y, p.z);
+  const here = p => ({ ...relative(p), y: apronHeight(p) });
   const roads = serviceRoads(stop, spec?.id);
   const { layout, bays } = roads;
   const actors={};
   const tow = towVehicle(bays.tug);
-  const gear = equipment(root, ground, spec?.id, pavement);
-  gear.lamps.apply(root);
+  const gear = equipment(bay, ground, spec?.id, pavement);
+  gear.lamps.apply(bay);
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
@@ -67,7 +75,8 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
       fleet.stairs = null;
     }
     stripes?.dispose();
-    stripes = markings(root, stop, bays, stairs, ground);
+    const localBays=Object.fromEntries(Object.entries(bays).map(([name,p])=>[name,relative(p)]));
+    stripes = markings(bay, relative(stop), localBays, stairs, ground);
     stable = false;
   }
 
@@ -107,7 +116,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const tractor = tow(t || { tug, phase: 'unhook' }, dt);
     const train = path.train(carts), truck = path.tanker(tanker);
     // Door, port and tow-eye heights use the aircraft datum.
-    const origin = { ...nose, y: height(nose) };
+    const origin = { ...relative(nose), y: height(nose) };
     actors.tug=tractor.pose; actors.tanker=truck;
     fleet.tug?.move(tractor.pose);
     fleet.tanker?.move(truck);
@@ -117,16 +126,16 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     if (useStairs && fleet.stairs) {
       // If the terminal went away mid-service, drive in from the bay.
       stairTravel = stairTravel === previousDock ? dock : Math.min(dock, stairTravel + dt / 12);
-      const p = here(path.stairs(stairTravel));
-      const lift = 3.56 + (origin.y + layout.door[2] - p.y - 3.56) * ease(stairTravel / .88);
+      const p = path.stairs(stairTravel), base=here(p);
+      const lift = 3.56 + (origin.y + layout.door[2] - base.y - 3.56) * ease(stairTravel / .88);
       fleet.stairs.move(p, lift);
-      gear.stairs(p, lift, stairTravel);
+      gear.stairs(base, lift, stairTravel);
     } else if (active()) {
-      gear.bridge(cab, origin, layout.door, dock);
+      gear.bridge({...relative(cab),floor:cab.floor}, origin, layout.door, dock);
     }
     if (hasTrain()) gear.train(train.map(here), origin, layout.hold, carts, t);
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
-    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar, leadIn);
+    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis && relative(tractor.axis), layout, tractor.bar, leadIn);
     gear.finish();
     coupled = locked && { ...locked, angle:t.towAngle };
     stable = !loading && (!!locked || (!tug && !tractor.driving)) && (!fleet.stairs || stairTravel === dock);

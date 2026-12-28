@@ -128,6 +128,69 @@ for (const [regional,level] of [['tr',.05],['sf',.05],[null,-.065]]) {
   }
   ramp.dispose();
 }
+// A translated stand must yield the same equipment, down to millimetre
+// hose ribs and case clasps. Use a long-haul arrival far outside the
+// precision range of a world-space Float32 instance translation.
+async function atOffset(id,x,z,useBridge) {
+  const stop={x,z,h:335}, origin=new THREE.Vector3(x,0,z);
+  const world={getGroundHeight(a,b){
+    assert.ok(Math.hypot(a-x,b-z)<180,'terrain lookup in world coordinates');
+    return 265+(a-x)*.001;
+  }};
+  const bridge=useBridge?{...atStand(stop,5,-17),floor:3.8}:null;
+  const ramp=createRamp({...options,world,spec:{id}},stop,bridge);
+  await ramp.ready;
+  const points=[],v=new THREE.Vector3(),m=new THREE.Matrix4();
+  const hose=scene.getObjectByName('refuelling-hose');
+  const lamps=scene.getObjectByName('apron-work-lights');
+  const mount=scene.getObjectByName('tug-close').children[0].material;
+  const shader={fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+  mount.onBeforeCompile(shader);
+  const camera=new THREE.PerspectiveCamera();
+  const capture=p=>points.push(...p.sub(origin).toArray());
+  for(const state of [
+    {phase:'refuel',dock:1,carts:1,tanker:.78},
+    {phase:'refuel',dock:1,carts:1,tanker:1},
+    {phase:'loading',dock:1,carts:1,progress:.57},
+    {phase:'push',tug:1,towAngle:0},
+    {phase:'towing',tug:1,towAngle:.6},
+  ]) {
+    const p=state.phase==='towing'?{...atStand(stop,-38,5),h:315}:stop;
+    ramp.update({guide:{p},count:60,bags:0,...state});
+    scene.updateMatrixWorld();
+    if(hose.visible){
+      const a=hose.geometry.attributes.position;
+      for(let i=0;i<a.count;i++)capture(v.fromBufferAttribute(a,i).applyMatrix4(hose.matrixWorld));
+    }
+    scene.traverse(o=>{
+      if(!o.isInstancedMesh)return;
+      for(let i=0;i<o.count;i++){
+        o.getMatrixAt(i,m);
+        capture(v.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld));
+      }
+    });
+    for(const side of [-8,14]){
+      camera.position.set(x+side,270,z-24);
+      camera.lookAt(x,266,z);
+      camera.updateMatrixWorld();
+      mount.onBeforeRender(null,scene,camera);
+      const lights=shader.uniforms.apronLamp.value;
+      for(let i=0;i<lamps.count;i++){
+        lamps.getMatrixAt(i,m);
+        v.setFromMatrixPosition(m).applyMatrix4(lamps.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        assert.ok(v.distanceTo(lights[i])<.0001,'lamp follows its fixture in view space');
+      }
+    }
+  }
+  ramp.dispose();
+  return points;
+}
+for(const id of ['a350','a320neo','b737']) {
+  const near=await atOffset(id,0,0,id==='a350');
+  const far=await atOffset(id,-9425313.23,6987865.55,id==='a350');
+  assert.equal(near.length,far.length);
+  assert.ok(near.every((n,i)=>Math.abs(n-far[i])<.0001),id+' long-haul stand precision');
+}
 // Resolve a load after the pilot has already left the airport.
 let complete;
 const pending = new Promise(resolve => { complete = resolve; });

@@ -27,6 +27,7 @@ function contact(g,name,tint,end){
   if(!points)return;
   const p=new Vector3().fromArray(points['service_'+name]).applyQuaternion(g.f.quaternion).add(g.f.position);
   const mesh=g.scene.getObjectByName(end==null?'service-equipment':'hoses-and-hitches');
+  mesh.updateWorldMatrix(true,false);
   const m=new Matrix4(),c=new Color(),q=new Vector3();
   const unit=new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5));
   let gap=Infinity;
@@ -34,6 +35,7 @@ function contact(g,name,tint,end){
     mesh.getColorAt(i,c);
     if(c.getHex()!==tint)continue;
     mesh.getMatrixAt(i,m);
+    m.premultiply(mesh.matrixWorld);
     if(end==null)unit.clampPoint(q.copy(p).applyMatrix4(m.clone().invert()),q);
     else q.set(0,0,end);
     gap=Math.min(gap,q.applyMatrix4(m).distanceTo(p));

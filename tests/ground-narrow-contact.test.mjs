@@ -26,11 +26,13 @@ async function equipmentPoints(spec,loader) {
   assert.equal(ops.active.access,'stairs');
   function pick(name,tint,tip){
     const batch=scene.getObjectByName(name),m=new Matrix4(),c=new Color(),points=[];
+    batch.updateWorldMatrix(true,false);
     const inverse=f.quaternion.clone().invert();
     for(let i=0;i<batch.count;i++){
       batch.getColorAt(i,c);
       if(c.getHex()!==tint)continue;
       batch.getMatrixAt(i,m);
+      m.premultiply(batch.matrixWorld);
       points.push(tip.clone().applyMatrix4(m).sub(f.position).applyQuaternion(inverse));
     }
     assert.ok(points.length);
