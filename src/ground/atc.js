@@ -1,4 +1,4 @@
-import { createATCRadio } from '../audio/atc-radio.js';
+import { apronSpeaking, createATCRadio } from '../audio/atc-radio.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { clearance } from './taxi-graph.js';
 
@@ -146,7 +146,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(action==='atc' || action==='atc-readback'){
       if(!atc || state.paused || state.halted || state.leaving)return true;
       if(action==='atc' && atc.stage==='idle'){
-        if(t.phase==='push' && state.audio?.context && !state.audio.muted){
+        if((t.phase==='push' && state.audio?.context && !state.audio.muted) || apronSpeaking(state.audio)){
           atc.stage='standby';elapsed=0;
         } else send('calling','Pilot',atc.request);
       }
@@ -160,12 +160,6 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(t.phase==='push' && !t.path?.exit)return false;
     return action===gates[t.phase] && !atc?.cleared;
   }
-  function rampSpeaking(){
-    const audio=state.audio;
-    if(!audio?.context || audio.muted)return false;
-    const last=audio.trace?.findLast?.(e=>e.kind==='apron-voice');
-    return last?.id==='ready' && audio.context.currentTime-last.t<2.65;
-  }
   function update(t,dt){
     if(!t)return updateFlight(dt);
     if(flight)reset();
@@ -177,7 +171,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       elapsed+=dt;
       // A pin click delays the existing tug operator's clip by 240 ms.
       // A suspended AudioContext must not leave the channel blocked.
-      if(elapsed>=3.4 || (elapsed>=.45 && !rampSpeaking()))send('calling','Pilot',atc.request);
+      if(elapsed>=3.4 || (elapsed>=.45 && !apronSpeaking(state.audio)))send('calling','Pilot',atc.request);
       return;
     }
     if(atc.stage==='idle' || atc.stage==='reply' || atc.cleared)return;

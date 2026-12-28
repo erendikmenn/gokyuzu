@@ -9,10 +9,19 @@ export function speakable(text) {
     .replace(/\b[A-Z0-9]{2,8}\b/g,spell);
 }
 
+// The longest voice in the lazy apron bank is 3.14 s. Keep a short guard
+// for PTT tails without importing the sound bank before the first service.
+export function apronSpeaking(audio) {
+  if(!audio?.context || audio.muted)return false;
+  const last=audio.trace?.findLast?.(e=>e.kind==='apron-voice');
+  return !!last && audio.context.currentTime-last.t<3.4;
+}
+
 function volume(state,env) {
   const audio=state.audio;
   if(!audio || audio.muted || state.userMuted || state.paused || state.halted || state.leaving ||
-    env.document?.hidden || audio.context?.state==='suspended' || audio.alertActive || (audio.alertPrefs?.voice||'all')!=='all')return 0;
+    env.document?.hidden || (audio.context?.state && audio.context.state!=='running') ||
+    audio.alertActive || apronSpeaking(audio) || (audio.alertPrefs?.voice||'all')!=='all')return 0;
   const {master=1,voice=1}=audio.volumes||{};
   return .85 * (master*voice)**2;
 }
