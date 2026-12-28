@@ -206,12 +206,14 @@ export function activate({ BRIDGES, TIPS, TOUCH_TIPS, TOWERS, setNavData }) {
   });
 }
 
+export const IST_AIRPORTS = {
+  LTFM: { code: 'IST', name: 'İstanbul Havalimanı', short: 'İstanbul' },
+  LTFJ: { code: 'SAW', name: 'Sabiha Gökçen Havalimanı', short: 'Sabiha Gökçen' },
+  LTBA: { code: 'ISL', name: 'Atatürk Havalimanı', short: 'Atatürk' },
+};
+
 /** Loaded (menu or flight): the airport labels join src/ui/data.js AIRPORTS (the menu groups the start points by airport). */
 export function register({ AIRPORTS, AIRPORT_ORDER }) {
-  Object.assign(AIRPORTS, {
-    LTFM: { code: 'IST', name: 'İstanbul Havalimanı', short: 'İstanbul' },
-    LTFJ: { code: 'SAW', name: 'Sabiha Gökçen Havalimanı', short: 'Sabiha Gökçen' },
-    LTBA: { code: 'ISL', name: 'Atatürk Havalimanı', short: 'Atatürk' },
-  });
+  Object.assign(AIRPORTS, IST_AIRPORTS);
   for (const k of ['LTFM', 'LTFJ', 'LTBA']) if (!AIRPORT_ORDER.includes(k)) AIRPORT_ORDER.push(k);
 }

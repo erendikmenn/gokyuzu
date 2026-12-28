@@ -6,6 +6,7 @@ import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { createDetailTiles } from './map-tiles.js';
+import { chartAirports } from './chart-symbols.js';
 import { activeMap } from '../maps/index.js';
 
 const N_X = 512;                      // samples across the map (x); z count follows the aspect ratio
@@ -254,7 +255,7 @@ export function createMinimap() {
       ctx.lineWidth = Math.max(2, 27 * sc); ctx.strokeStyle = 'rgba(255,122,74,0.85)'; ctx.stroke();
     }
     // runways
-    const apts = runwaysOf(world);
+    const apts = chartAirports(runwaysOf(world), drawnChart);
     ctx.lineCap = 'butt';
     for (const a of apts) for (const r of a.runways || []) {
       const [e0, e1] = r.ends || [];
@@ -295,13 +296,13 @@ export function createMinimap() {
       if (!c) continue;
       const x = X(c.x), y = Y(c.z);
       if (x < -20 || x > M + 20 || y < -20 || y > M + 20) continue;
-      const code = (AIRPORTS[a.icao] && AIRPORTS[a.icao].code) || a.icao;
+      const code = drawnChart?.airportNames?.[a.icao]?.code || AIRPORTS[a.icao]?.code || a.icao;
       label(code, x, y - 16 * Math.min(1, 9000 / span) - 6, 'center', '#5cf2c8', 'rgba(6,12,22,0.75)');
     }
     ctx.font = `600 9.5px ${SANS}`;
-    for (const l of landmarksOf(world)) {
+    for (const l of drawnChart?.landmarks || landmarksOf(world)) {
       if (!SHOW_LANDMARKS.includes(l.id) && !l.major) continue;
-      const x = X(l.x), y = Y(l.z);
+      const [x,y] = bridgePoint([l.x,l.z]);
       if (x < 2 || x > M - 2 || y < 2 || y > M - 2) continue;
       ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,190,150,0.85)'; ctx.fill();
@@ -312,7 +313,7 @@ export function createMinimap() {
       const [x,y]=bridgePoint([l.x,l.z]);
       if(x>2 && x<M-2 && y>2 && y<M-2)label(l.t,x,y,'center','#dce8f8ba','rgba(6,12,22,.8)');
     }
-    const places = activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
+    const places = drawnChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
     if (places) places(ctx, X, Y, (t, x, y, color, font) => { ctx.font = font; if (x > 2 && x < M - 2 && y > 2 && y < M - 2) label(t, x, y, 'center', color, 'rgba(6,12,22,0.7)'); }, span < 16000 ? 1 : 0);
     // navigation hook: the planned route (src/ui/map.js drawMinimapOverlay)
     if (overlay) overlay(ctx, X, Y, sc);

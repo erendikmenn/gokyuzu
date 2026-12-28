@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { loadBayMap } from '../../ui/baymap.js';
+import { BAY_AIRPORTS } from '../../ui/data.js';
+import { chartPlaces } from '../../ui/chart-symbols.js';
 import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
@@ -147,7 +149,18 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local,
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
+  // The in-flight charts use the original landmarks and typography,
+  // independent of the menu's overview and the current flight's active fields.
+  function citySymbols(chart,fields,info,bounds) {
+    const inBounds = p => !bounds || (p.x>=bounds.minX && p.x<=bounds.maxX && p.z>=bounds.minZ && p.z<=bounds.maxZ);
+    chart.landmarks=(landmarks.landmarks||[]).filter(inBounds);
+    chart.fields=fields.airports;
+    chart.airportNames=id==='sf'?BAY_AIRPORTS:info?.IST_AIRPORTS;
+    chart.drawPlaces=chartPlaces(info?.MAP?.drawPlaces,chart.axes);
+    chart.labels=[];
+  }
   try {
+    if(id==='sf'||id==='ist')citySymbols(pack.chart,runways,mod);
     // The city chart and airport data share the Galata datum with the
     // country. Switch only the sheet, never the live scene or its queries.
     if(def.includesIstanbul){
@@ -158,6 +171,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       // visible on extended approaches, belongs to the TR asset directory.
       pack.cityChart={terrain,inset:map.terrainInset,assets:def.assets,image:info.MAP.mapImage,axes,
         ...legendFor('ist',info.MAP,axes)};
+      citySymbols(pack.cityChart,city.runways,info,pack.cityBounds);
     }
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);

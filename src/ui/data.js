@@ -118,11 +118,12 @@ export const AIRCRAFT_INFO = {
 
 export const CATEGORY_LABEL = { fighter: 'Savaş uçağı', airliner: 'Yolcu uçağı', helicopter: 'Helikopter' };
 
-export const AIRPORTS = {
+export const BAY_AIRPORTS = {
   KSFO: { code: 'SFO', name: 'San Francisco Uluslararası', short: 'SFO' },
   KNGZ: { code: 'NGZ', name: 'Alameda Hava Üssü', short: 'Alameda' },
   KOAK: { code: 'OAK', name: 'Oakland Uluslararası', short: 'Oakland' },
 };
+export const AIRPORTS = { ...BAY_AIRPORTS };
 export const AIRPORT_ORDER = ['KSFO', 'KNGZ', 'KOAK'];
 
 // landmark ids from data/sf/landmarks.json → Turkish display names
