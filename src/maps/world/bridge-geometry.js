@@ -2,7 +2,7 @@
 // is a contiguous run of vertices with a common DEM anchor. Only index ranges
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
-import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION, STONE } from './bridge-format.js';
+import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, SPAN, STATION, STONE } from './bridge-format.js';
 import { drawMouth } from './bridge-mouths.js';
 import { suspension } from './bridge-suspension.js';
 import { seinePier } from './bridge-seine.js';
@@ -359,7 +359,8 @@ function deck(r,g,detail) {
   }
 }
 
-export function bridgeGeometry(bytes,job) {
+export function bridgeGeometry(bytes,job,coverage) {
+  if(coverage)coverage.complete=false;
   const paths=bridgePaths(bytes,job);
   if(!paths.length)return null;
   const {vertices}=bridgeLimits(job.cityProfile,job.size===512);
@@ -393,5 +394,7 @@ export function bridgeGeometry(bytes,job) {
     while(detail && !g.add(r,vertices-reserve,detail))detail--;
     if(!detail)g.add(r,vertices,0);
   }
-  return g.finish();
+  const plan=g.finish();
+  if(coverage&&plan)coverage.complete=plan.spans.length===paths.length*SPAN;
+  return plan;
 }

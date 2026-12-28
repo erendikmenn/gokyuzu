@@ -45,7 +45,13 @@ self.onmessage=async ({data:job})=>{
     // texSubImage3D can synchronously stall the game thread on D3D11.
     const c=canvas.getContext('2d',{willReadFrequently:true});
     c.reset();
-    let counts,rgba;
+    // Generate the elevated deck before committing the street field.
+    // A complete plan and the underlying street share this message.
+    const coverage={};
+    let city,airport,bridges,counts,rgba;
+    if(job.bridges) {
+      try { bridges=bridgeGeometry(bytes,job,coverage); } catch { coverage.failed=true; }
+    }
     if(job.night) {
       // MVT ways extend across each tile. Preserve a one-pixel gutter
       // for the same filtered sample on both sides of the seam.
@@ -53,16 +59,13 @@ self.onmessage=async ({data:job})=>{
       c.translate(1,1);
       counts=paintLamps(c,bytes,{...job,size:size-2});
       rgba=c.getImageData(0,0,size,size).data.buffer;
-    } else ({counts,rgba}=surveyCover(c,bytes,job));
-    let city,airport,bridges;
+    } else ({counts,rgba}=surveyCover(c,bytes,job,coverage.complete));
+    if(coverage.failed)counts.bridgeFailed=true;
     if(job.airport) {
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }
     }
     if (job.city) {
       try { city=cityGeometry(bytes,job); } catch { counts.cityFailed=true; }
-    }
-    if(job.bridges) {
-      try { bridges=bridgeGeometry(bytes,job); } catch { counts.bridgeFailed=true; }
     }
     const transfer=[rgba];
     for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);

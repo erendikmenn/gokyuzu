@@ -26,7 +26,7 @@ function trace(ctx, feature, size, color, width = 0) {
   }
 }
 
-export function surveyCover(ctx, bytes, { lat, z, size }) {
+export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
   const { layers } = new VectorTile(new PbfReader(new Uint8Array(bytes)));
   const inner=size-2;
   const ppm = inner * 2**z / (40030228.88 * Math.cos(lat * Math.PI / 180));
@@ -74,7 +74,11 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
         // A man_made=bridge area is the raised platform, not an island.
         // Retain the underlying water and the roads beneath overpasses.
         if(p.brunnel!=='bridge' && p.class!=='bridge')trace(ctx,f,inner,'#eb0000');
-      } else lines.push([f,width]);
+      } else if(!decksReady || p.brunnel!=='bridge' || p.class==='pier') {
+        // A bridge casts no second asphalt roadway onto the lower
+        // street. If a profile omitted decks, retain the flat fallback.
+        lines.push([f,width]);
+      }
     }
     const pixels=ctx.getImageData(0,0,size,size).data;
     streetField(pixels,size,ppm,lines,1);
