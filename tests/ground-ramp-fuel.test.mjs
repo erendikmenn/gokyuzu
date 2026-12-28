@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { equipment } from '../src/ground/ramp-equipment.js';
-import { serviceRoads } from '../src/ground/ramp-traffic.js';
+import { tankerTrim } from '../src/ground/ramp-fleet.js';
+import { vehicle } from '../src/ground/ramp-vehicles.js';
+import { rad, serviceRoads, station } from '../src/ground/ramp-traffic.js';
 import { serviceShot } from '../src/ground/ramp-view.js';
 import { createRig } from '../src/aircraft/a350/model.js';
 import { airframe } from './ground-airframe.mjs';
@@ -13,7 +15,7 @@ import { airframe } from './ground-airframe.mjs';
 function separation(a,b) {
   return Math.hypot(...['x','y','z'].map(k=>Math.max(0,a.min[k]-b.max[k],b.min[k]-a.max[k])));
 }
-function clearance(model,hose,segments) {
+function clearance(model,hose,segments,nacelle) {
   const min={body:Infinity,engine:Infinity,wing:Infinity};
   const a=new T.Vector3(), b=a.clone(), c=a.clone(), box=new T.Box3();
   for(const part of model.tris){
@@ -28,6 +30,7 @@ function clearance(model,hose,segments) {
         name==='airframe' && box.max.x>model.engine-2.1 && box.min.x<model.engine+2.1 &&
         box.max.z>15 && box.min.z<24 && box.min.y<4.9;
       const key=engine?'engine':name==='fuselage'||box.max.x<3.2?'body':'wing';
+      if(engine)nacelle?.union(box);
       const gap=separation(box,hose);
       if(gap>=min[key])continue;
       // A dropped flap can approach the large box at the opposite end
@@ -38,6 +41,58 @@ function clearance(model,hose,segments) {
     }
   }
   return min;
+}
+
+// The reversed approach has its tightest swing before payout. Bound the
+// stowed components separately in truck space, then rotate each box into the
+// aircraft frame. Combining different stops first would bridge empty space.
+function transit(id,root,gear,nose,fuel,nacelle) {
+  const library=new T.Group();
+  library.name='fuel_truck';
+  const truck=vehicle(library,root,'fuel_truck',()=>0,null,id);
+  truck.move(nose);
+  gear.begin();
+  gear.tanker(nose,nose,fuel,0);
+  gear.finish();
+  root.updateMatrixWorld();
+  const body=root.getObjectByName('fuel_truck-close').children[0];
+  const boxes={
+    truck:new T.Box3().setFromObject(body), lift:new T.Box3().setFromObject(root.getObjectByName('coupler-lift')),
+    tail:new T.Box3(), head:new T.Box3(),
+  };
+  // Include the tyres at full steering lock as well as the mirrors.
+  boxes.truck.expandByPoint(new T.Vector3(-1.56,0,0)).expandByPoint(new T.Vector3(1.56,0,0));
+  const tmp=new T.Box3(), matrix=new T.Matrix4();
+  for(const name of ['hoses-and-hitches','service-equipment']){
+    const batch=root.getObjectByName(name);
+    batch.geometry.computeBoundingBox();
+    for(let i=0;i<batch.count;i++){
+      batch.getMatrixAt(i,matrix);
+      // First tube is the capped line. Truck lights, rails and roof
+      // covers precede the folded supports in the hardware box batch.
+      const key=name==='service-equipment'?(i<9?'truck':'head'):(i===0?'tail':'head');
+      boxes[key].union(tmp.copy(batch.geometry.boundingBox).applyMatrix4(matrix));
+    }
+  }
+  truck.dispose();
+  const gap={truck:Infinity,lift:Infinity,tail:Infinity,head:Infinity};
+  // guidance() measures displacement in the stand frame. Invert it here
+  // to keep the GLB fixed, testing both edges of the parking tolerances.
+  for(const h of [-6,-3,0,3,6])for(const x of [-1.8,0,1.8])for(const d of [-2.5,0,2.5]){
+    const path=serviceRoads(station({...nose,h:-h},-d,-x),id).approach(nose);
+    for(let i=0;i<=240;i++){
+      const p=path.tanker(.76*i/240);
+      matrix.makeRotationY(-p.h*rad).setPosition(p.x,0,p.z);
+      for(const key in boxes){
+        tmp.copy(boxes[key]).applyMatrix4(matrix);
+        tmp.min.y-=.065;
+        tmp.max.y+=.05;
+        gap[key]=Math.min(gap[key],separation(tmp,nacelle));
+      }
+    }
+  }
+  console.log(id,'stowed engine clearance (m)',gap);
+  for(const key in gap)assert.ok(Number.isFinite(gap[key]) && gap[key]>.15,id+' '+key+' intake clearance');
 }
 
 for(const id of ['a350','a320neo','b737']){
@@ -94,7 +149,7 @@ for(const id of ['a350','a320neo','b737']){
         end.add(new T.Vector3().fromBufferAttribute(position,position.count-1-j));
       }
       const [d,x,h]=roads.layout.fuel, truck=path.tanker(1);
-      assert.ok(start.divideScalar(sides).distanceTo(new T.Vector3(truck.x+.806,y+1.38,truck.z+4.738))<.001);
+      assert.ok(start.divideScalar(sides).distanceTo(new T.Vector3(truck.x+.806,y+1.38,truck.z+4.738-tankerTrim(id)))<.001);
       assert.ok(end.divideScalar(sides).distanceTo(new T.Vector3(x,h+(id==='a350'?0:.18)-.42,-d))<.001);
     }
     for(const m of root.children.filter(m=>m.isInstancedMesh))assert.ok(m.count<=m.instanceMatrix.count);
@@ -103,9 +158,10 @@ for(const id of ['a350','a320neo','b737']){
     const file=new URL('../assets/aircraft/'+id+'/'+id+variant+'.glb',import.meta.url);
     if(!existsSync(file)){console.log('SKIP missing exterior',id+variant);continue;}
     const model=airframe(file);
-    const gaps=clearance(model,envelope,segments);
+    const nacelle=new T.Box3(), gaps=clearance(model,envelope,segments,nacelle);
     console.log(id+variant,'hose lower bounds (m)',gaps);
     assert.ok(gaps.body>3 && gaps.engine>1 && gaps.wing>.15);
+    transit(id,root,gear,nose,roads.layout.fuel,nacelle);
     if(id==='a350') {
       // Exercise the animated GLB too. Ground services can follow an
       // arrival with surfaces still moving or an uncleaned configuration.

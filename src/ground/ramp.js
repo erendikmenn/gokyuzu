@@ -137,7 +137,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const ready = loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
     if (disposed) return;
     library = scene;
-    const clone = name => vehicle(library, root, name, apronHeight, gear.lamps);
+    const clone = name => vehicle(library, root, name, apronHeight, gear.lamps, spec?.id);
     fleet = {
       tug: clone('tug'), tanker: clone('fuel_truck'),
       train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],

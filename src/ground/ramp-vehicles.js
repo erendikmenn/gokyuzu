@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nearFleet } from './ramp-fleet.js';
+import { nearFleet, tankerTrim } from './ramp-fleet.js';
 import { rad } from './ramp-traffic.js';
 
 // blender/airports/build_props.py wheels4: track envelope, tyre radius,
@@ -14,7 +14,7 @@ const axles = {
 
 // Keep the original vertices as an immutable bind pose. No extra draw per
 // wheel, and neither the static apron nor the second trailer gets deformed.
-function rig(body, name, near) {
+function rig(body, name, near, trim) {
   const [width, r, w, stations] = axles[name];
   const source = body.geometry.attributes, original = source.position;
   const geometry = body.geometry = body.geometry.clone();
@@ -24,6 +24,9 @@ function rig(body, name, near) {
   const tyres = [], deck = [];
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    // The low-detail truck has no vertices on its straight run from
+    // z=-2.2 to +2.08. Translate the rear section of this private copy.
+    if (trim && z > 0) position.setZ(i, z - trim);
     if (name === 'stairs_truck' && z >= 3.5 && y > 3.2) deck.push(i);
     const hub = Math.sign(x) * (width / 2 - w / 2 + .02);
     if (Math.abs(Math.abs(x - hub) - w / 2) > .008) continue;
@@ -32,6 +35,10 @@ function rig(body, name, near) {
       if (rho < .008 || Math.abs(rho - r) < .008) tyres.push({ i, d, hub });
     }
   }
+  if (trim) {
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   const v = new THREE.Vector3(), front = new THREE.Euler(0, 0, 0, 'YXZ'), rear = front.clone();
   let lift = 0;
   function animate(ds, turn, floor) {
@@ -39,13 +46,13 @@ function rig(body, name, near) {
       // Below half a millimetre a change in the parked pose is not a
       // steering arc. Dividing by that residual can snap to full lock.
       front.y = Math.abs(ds)>.0005
-        ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1]) * turn / ds), -.55, .55) : 0;
+        ? -THREE.MathUtils.clamp(Math.atan((stations[0] - stations[1] - trim) * turn / ds), -.55, .55) : 0;
       front.x = rear.x = (rear.x - ds / r) % (2 * Math.PI);
       near.roll(front.x, front.y);
       for (const { i, d, hub } of tyres) {
         const angles = d === stations[0] ? front : rear;
         v.set(original.getX(i) - hub, original.getY(i) - r, original.getZ(i) + d).applyEuler(angles);
-        position.setXYZ(i, v.x + hub, v.y + r, v.z - d);
+        position.setXYZ(i, v.x + hub, v.y + r, v.z - d - (d < 0 ? trim : 0));
         if (normal) {
           v.fromBufferAttribute(source.normal, i).applyEuler(angles);
           normal.setXYZ(i, v.x, v.y, v.z);
@@ -64,13 +71,14 @@ function rig(body, name, near) {
   return { animate, dispose: () => geometry.dispose() };
 }
 
-export function vehicle(library, root, name, height, lamps) {
+export function vehicle(library, root, name, height, lamps, aircraft) {
   const o = library.getObjectByName(name)?.clone();
   if (!o) return null;
   const body = o.getObjectByName(name + '_body');
-  const near = nearFleet(name, axles[name]);
+  const trim = name === 'fuel_truck' ? tankerTrim(aircraft) : 0;
+  const near = nearFleet(name, axles[name], trim);
   lamps?.apply(near.group);
-  const wheels = body?.isMesh ? rig(body, name, near) : null;
+  const wheels = body?.isMesh ? rig(body, name, near, trim) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
   if(o.children.length)far.add(...o.children);
   lod.addLevel(near.group, 0);

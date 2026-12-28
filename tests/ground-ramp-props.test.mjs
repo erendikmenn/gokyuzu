@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { createRamp } from '../src/ground/ramp.js';
+import { tankerTrim } from '../src/ground/ramp-fleet.js';
 import { airportFiles } from '../src/world-sf/airports_ground.js';
 import { station, serviceLayout } from '../src/ground/ramp-traffic.js';
 import { loadProps } from './ground-vehicles.mjs';
@@ -18,6 +19,24 @@ async function exercise(source, id) {
   const pose = station(stop, .4, .05, -2);
   const t = {phase:'docking',guide:{p:pose},dock:.43,carts:.43,tanker:.43,tug:.43};
   ramp.update(t);
+  // Both LODs must keep the same wheelbase after steering and rolling.
+  // Check the real low-poly rims against the detailed wheel instances.
+  const axle=new THREE.Matrix4(), tanker=scene.getObjectByName('fuel_truck-close');
+  const far=scene.getObjectByName('fuel_truck_body').geometry.attributes.position;
+  const original=source.getObjectByName('fuel_truck_body').geometry.attributes.position;
+  for(const [i,d] of [3.45,-2.6,-3.8].entries()){
+    tanker.children[1].getMatrixAt(i*2,axle);
+    const z=-d-(i?tankerTrim(id):0);
+    assert.ok(Math.abs(axle.elements[14]-z)<.001,'detailed axle station');
+    let rim=0;
+    for(let j=0;j<original.count;j++){
+      if(Math.abs(Math.hypot(original.getY(j)-.52,original.getZ(j)+d)-.52)>.008)continue;
+      // The front axle is steered, so opposite rim faces move in z.
+      if(i)assert.ok(Math.abs(Math.hypot(far.getY(j)-.52,far.getZ(j)-z)-.52)<.008,'distant tyre radius');
+      rim++;
+    }
+    assert.ok(rim>=32,'source axle remains unchanged');
+  }
   let disposed=0;
   assert.equal(source.children.length,5);
   for (const original of source.children) {

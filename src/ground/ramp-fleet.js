@@ -6,12 +6,17 @@ import * as T from 'three';
 const body=0xe4e9e7, steel=0x87959c, bright=0xc3cfd1, rubber=0x1b1e24, tyre=0x25282c;
 const seam=0x4a555c, stripe=0xc93122, amber=0xff920d, gold=0xf1af21;
 const sides=[-1,1], pi=Math.PI, half=pi/2;
+// At the inboard A320 stand the long tank sweeps through the intake
+// during the reversing arc. Shorten only the straight chassis/tank run.
+// Cab, wheels, tank heads, ladder and delivery cabinet keep their sizes.
+export const tankerTrim = aircraft => aircraft === 'a320neo' ? 1.65 : 0;
+
 export function rampGeometry(){
   const positions=[],normals=[],colors=[],indices=[];
   const v=new T.Vector3(),n=new T.Vector3(),rot=new T.Euler(),rgb=new T.Color();
   const block=new T.BoxGeometry(), drum=new T.CylinderGeometry(.5,.5,1,24);
   const pipe=new T.CylinderGeometry(.5,.5,1,12);
-  let fillet,grid;
+  let fillet,grid,originZ=0;
   function shape(g,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     const {position:p,normal:a}=g.attributes, offset=positions.length/3;
     rot.set(rx,ry,rz);rgb.setHex(color);
@@ -19,7 +24,7 @@ export function rampGeometry(){
     for(let i=0;i<p.count;i++){
       v.fromBufferAttribute(p,i).set(v.x*w,v.y*h,v.z*d).applyQuaternion(q);
       n.fromBufferAttribute(a,i).set(n.x/w,n.y/h,n.z/d).normalize().applyQuaternion(q);
-      positions.push(x+v.x,y+v.y,z+v.z);
+      positions.push(x+v.x,y+v.y,z+originZ+v.z);
       normals.push(n.x,n.y,n.z);
       colors.push(rgb.r,rgb.g,rgb.b);
     }
@@ -60,7 +65,7 @@ export function rampGeometry(){
   function tube(c,x,y,z,w,h,d,...angles){
     shape(w<.35?pipe:drum,c,x,y,z,w,h,d,...angles);
   }
-  return {box:(...args)=>shape(block,...args),tube,shape,rounded,finish};
+  return {box:(...args)=>shape(block,...args),tube,shape,rounded,finish,setOriginZ(z){originZ=z;}};
 }
 
 function wheel(r,w) {
@@ -136,13 +141,13 @@ function operator({box,shape},name,x,seat,back,wy,wz){
   ball.dispose();sleeve.dispose();band.dispose();
 }
 
-function model(name,[width,r,w,stations],panes){
+function model(name,[width,r,w,stations],panes,trim){
   const tools=rampGeometry();
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
   const paint=tug?gold:body;
   const z0=tug?-3:fuel?-4.65:cart?-1.48:name==='stairs_truck'?-2.78:-1.43;
-  const z1=tug?3:fuel?4.48:cart?1.48:name==='stairs_truck'?3.07:1.4;
+  const z1=tug?3:fuel?4.48-trim:cart?1.48:name==='stairs_truck'?3.07:1.4;
   const top=2*r+.14;
   const mid=(z0+z1)/2;
   const length=z1-z0;
@@ -286,26 +291,32 @@ function model(name,[width,r,w,stations],panes){
       for(const y of [.56,.8,1.04])box(steel,s*1.126,y,-2.69,.246,.04,.39);
       box(seam,s*.933,1.048,-4.663,.341,.343,.035);
       for(const y of [.986,1.11])box(0xf8ecd3,s*.994,y,-4.694,.193,.079,.04);
-      box(steel,s*.932,.875,-.252,.466,.7,3.67);
-      for(const y of [.626,.937])box(bright,s*1.197,y,-.32,.055,.145,3.56);
-      for(const z of [-1.88,-1.035,-.19,.655,1.5]){
+      box(steel,s*.932,.875,-.252-trim/2,.466,.7,3.67-trim);
+      for(const y of [.626,.937])box(bright,s*1.197,y,-.32-trim/2,.055,.145,3.56-trim);
+      const panels=trim?2:4;
+      for(let i=0;i<=panels;i++){
+        const z=-1.88+i*(3.38-trim)/panels;
         box(seam,s*1.167,.83,z,.02,.623,.022);
         box(rubber,s*1.172,1.109,z-.119,.034,.051,.124);
       }
-      for(const z of [-.62,2.62])box(steel,s*.72,1.373,z,.54,.267,.235);
-      for(let j=0;j<5;j++)box(amber,1.254*s,1.23,-1.992+j*1.47,.037,.074,.163);
+      for(const z of [-.62-trim*.32,2.62-trim*.68])box(steel,s*.72,1.373,z,.54,.267,.235);
+      for(let j=0;j<5;j++)box(amber,1.254*s,1.23,-1.992+j*(5.88-trim)/4,.037,.074,.163);
     }
-    const tank=0xe7e8e2;
-    tube(tank,0,2.088,1,2.404,5.994,1.74,half);
+    const tank=0xe7e8e2, centre=1-trim/2;
+    tube(tank,0,2.088,centre,2.404,5.994-trim,1.74,half);
     const dome=new T.SphereGeometry(1,24,10);
-    for(const s of sides)shape(dome,tank,0,2.088,1+s*2.99,1.198,.865,.39);
+    for(const s of sides)shape(dome,tank,0,2.088,centre+s*(2.99-trim/2),1.198,.865,.39);
     dome.dispose();
-    for(const z of [-1.752,-.62,2.62,3.77])tube(steel,0,2.088,z,2.419,.084,1.758,half);
+    for(const z of [-1.752,-.62-trim*.32,2.62-trim*.68,3.77-trim])
+      tube(steel,0,2.088,z,2.419,.084,1.758,half);
     for(const s of sides){
-      box(stripe,s*1.191,2.06,1,.046,.186,6.02);
-      box(stripe,s*1.137,1.825,1,.042,.067,6.02,0,0,-s*.39);
-      for(const z of [.16,1.84])box(steel,s*1.128,2.404,z,.187,.119,.047);
-      box(tank,s*1.211,2.408,1,.026,.374,2.01);
+      box(stripe,s*1.191,2.06,centre,.046,.186,6.02-trim);
+      box(stripe,s*1.137,1.825,centre,.042,.067,6.02-trim,0,0,-s*.39);
+      for(const z of [centre-.84,centre+.84])box(steel,s*1.128,2.404,z,.187,.119,.047);
+      box(tank,s*1.211,2.408,centre,.026,.374,2.01);
+    }
+    tools.setOriginZ(-trim);
+    for(const s of sides){
       box(steel,s*1.166,2.385,3.17,.171,.069,.223);
       box(amber,s*1.255,2.385,3.17,.042,.44,.44,pi*.25);
       box(seam,s*1.28,2.385,3.17,.014,.37,.37,pi*.25);
@@ -458,7 +469,7 @@ function model(name,[width,r,w,stations],panes){
   return finish();
 }
 
-function lettering(name,group){
+function lettering(name,group,trim){
   if(typeof document==='undefined'||!['fuel_truck','tug'].includes(name))return;
   const fuel=name==='fuel_truck';
   const canvas=document.createElement('canvas');
@@ -473,7 +484,7 @@ function lettering(name,group){
   const geo=new T.PlaneGeometry(fuel?2.01:.92,fuel?.375:.171);
   for(const s of sides){
     const plate=new T.Mesh(geo,mat);
-    plate.position.set(s*(fuel?1.227:1.471),fuel?2.408:.99,fuel?1:.626);
+    plate.position.set(s*(fuel?1.227:1.471),fuel?2.408:.99,fuel?1-trim/2:.626);
     plate.rotation.y=s*half;
     group.add(plate);
   }
@@ -526,12 +537,13 @@ function contact([width,r,w,stations],panes,train){
   return shadow;
 }
 
-export function nearFleet(name,axles){
+export function nearFleet(name,axles,trim=0){
+  if(trim)axles=[...axles.slice(0,3),axles[3].map(d=>d<0?d+trim:d)];
   const group=new T.Group(), [,r,w,stations]=axles;
   group.name=name+'-close';
   const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.115});
   const panes=[];
-  const shell=new T.Mesh(model(name,axles,panes),paint);
+  const shell=new T.Mesh(model(name,axles,panes,trim),paint);
   const wheels=new T.InstancedMesh(wheel(r,w),paint,stations.length*2);
   for(const obj of [shell,wheels]){
     obj.castShadow=obj.receiveShadow=true;
@@ -539,7 +551,7 @@ export function nearFleet(name,axles){
   }
   const shadow=contact(axles,panes,name.startsWith('baggage_'));
   group.add(shadow);
-  const freePlate=lettering(name,group);
+  const freePlate=lettering(name,group,trim);
   const wheelPose=new T.Object3D();
   function roll(angle,steer){
     let i=0;

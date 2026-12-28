@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { ease, rad, station } from './ramp-traffic.js';
-import { rampGeometry } from './ramp-fleet.js';
+import { rampGeometry, tankerTrim } from './ramp-fleet.js';
 
 // The coupler is too high for an operator on the apron. A compact rolling
 // hose lift travels with the outlet, with the mast on the aft handle side.
@@ -39,6 +39,7 @@ function hoseLift(root) {
 // weave (or flipping the last ring when the tangent becomes vertical).
 const steps=48, sides=12, radius=.067;
 export function fuelLine(root,aircraft,lamps) {
+  const trim=tankerTrim(aircraft);
   const cart=hoseLift(root);
   const geometry=new T.BufferGeometry(), indices=[];
   const attribute=name=>{
@@ -75,10 +76,10 @@ export function fuelLine(root,aircraft,lamps) {
     };
     // The working outlet is on the back panel, outside the ladder. Match
     // the aircraft's socket face: A350 already models its projecting boss.
-    const outlet=point(p,-4.738,.806,1.38);
+    const outlet=point(p,-4.738+trim,.806,1.38);
     const port=point(nose,...fuel);
     if(!wide)port.y+=.18;
-    const neck=mix(point(p,-5.158,.806,.95),port,extend);
+    const neck=mix(point(p,-5.158+trim,.806,.95),port,extend);
     neck.y=T.MathUtils.lerp(outlet.y-.43,port.y-.42,lift);
     // The A320 socket is port of the truck. Roll the cradle up beside
     // that short line so the mast cannot cross the rubber as it lifts.
@@ -103,7 +104,7 @@ export function fuelLine(root,aircraft,lamps) {
     if(!reach){
       // A folding A-frame keeps the trolley captive during transit. The
       // capped head stays in its saddle, connected to the short pump tail.
-      const pin=point(p,-4.524,.806,.637);
+      const pin=point(p,-4.524+trim,.806,.637);
       for(const s of [-1,1])
         parts.beam(0xe9a928,at(-.492,s*.218,-.703),pin,.068,.079);
       parts.box(steel,pin,.128,.21,.138,p.h);
