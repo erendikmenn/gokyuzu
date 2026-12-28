@@ -1,6 +1,7 @@
 import { landmarkSites } from './game-landmark-sites.js';
 import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartTile } from '../../ui/map-tiles.js';
+import { chartWater } from '../../ui/chart-water.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
 // spawn buttons and runway strokes are in the flight's grid, not the pack's.
@@ -126,10 +127,12 @@ async function draw(lon, lat, span = 30000) {
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
-          // The alpha channel is the water mask on graded survey pages.
-          if(native && bytes)ctx.fillRect(left,top,right-left,bottom-top);
-          ctx.drawImage(tile, left, top, right-left, bottom-top);
-          painted++; tile.close();
+          try {
+            const source=bytes ? await chartWater(tile,name) : tile;
+            if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
+            ctx.drawImage(source, left, top, right-left, bottom-top);
+            painted++;
+          } finally { tile.close(); }
         })());
       }
     await Promise.allSettled(jobs);
@@ -161,7 +164,11 @@ export function chartDetails(result,missing,span) {
         if(signal.aborted)return;
         const patch=document.createElement('canvas');
         patch.width=tile.r-tile.l;patch.height=tile.b-tile.t;
-        patch.getContext('2d').drawImage(bitmap,0,0,patch.width,patch.height);
+        const source=await chartWater(bitmap,tile.name,signal);
+        if(signal.aborted)return;
+        const g=patch.getContext('2d');
+        g.fillStyle='#193650';g.fillRect(0,0,patch.width,patch.height);
+        g.drawImage(source,0,0,patch.width,patch.height);
         result.img.getContext('2d').drawImage(tone(patch,false),tile.l,tile.t);
         tile.done=true;
         refresh();

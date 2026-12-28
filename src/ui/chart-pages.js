@@ -1,6 +1,7 @@
 // A wide extent in J can reach well past the fixed-size aircraft inset.
 // Page in the visible part of the flight's own imagery pyramid on demand.
 import { chartTile } from './map-tiles.js';
+import { chartWater } from './chart-water.js';
 
 const MAX_PAGES=28;
 export function visiblePages(geo,bounds,mpp,has) {
@@ -44,9 +45,11 @@ export function createChartPages(changed){
       const bmp=await createImageBitmap(new Blob([bytes],{type:'image/webp'}));
       try{
         if(job.signal.aborted || bmp.width!==512 || bmp.height!==512)return;
-        const page=chartTile(bmp);
+        const source=await chartWater(bmp,name,job.signal);
+        if(job.signal.aborted)return;
+        const page=chartTile(source);
         // Transparent pixels in graded S2 pages are the terrain water mask.
-        if(name.startsWith('s2/')){
+        if(source!==bmp || name.startsWith('s2/')){
           const c=page.getContext('2d');
           c.globalCompositeOperation='destination-over';
           c.fillStyle='#0a182a';
