@@ -3,7 +3,7 @@ import { injectCSS } from '../ui/styles.js';
 
 export const ATC_KEY='F9';
 // Keep the gear and route cues in the same space when the call times out.
-const guidance=':has(.gk-flight-atc.on,.gka-cue.on)';
+const guidance=':has(.gk-flight-atc.on,.gka-cue.on,.gka-app.on,.gka-btn.on)';
 const CSS=`
 .gk-apron .gk-atc { margin-top:8px; padding:8px; border-radius:8px; background:#031022b8; border:1px solid #91cbef30; }
 .gk-apron .gk-atc header { font-size:10px; letter-spacing:.04em; }
@@ -38,6 +38,14 @@ html:not(.gk-touch) .gka-col${guidance} { top:max(105px,124px * var(--ps),var(--
   html:not(.gk-touch) .gka-col${guidance} { top:112px; max-width:min(100vw - 164px,420px); }
   .gk-flight-atc { font-size:11px; padding:4px 7px; line-height:1.25; }
   .gk-flight-atc small { font-size:11px; }
+}
+@media(max-width:900px) {
+  .gkh:not(.gkh-touch) .gka-row { flex-direction:column; max-width:100%; }
+  .gkh:not(.gkh-touch) .gka-app.on { display:grid; grid-template-columns:1fr auto 1fr 22px; justify-items:center;
+    box-sizing:border-box; max-width:100%; padding:6px; gap:4px; }
+  .gkh:not(.gkh-touch) .gka-txt { grid-column:1/-1; grid-row:1; text-align:center; }
+  .gkh:not(.gkh-touch) .gka-txt > div { white-space:normal; }
+  .gkh:not(.gkh-touch) .gka-x { grid-column:4; }
 }
 @media(max-width:530px) {
   .gkh:not(.gkh-touch) .gka-cue b { display:none; }

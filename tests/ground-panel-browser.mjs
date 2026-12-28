@@ -269,10 +269,8 @@ try {
   await page.evaluate(async()=>{
     const {view,hud,state,onboarding}=window.groundPanel;
     const box=document.querySelector('.gka-col > .gk-flight-atc');
-    const f=window.groundPanel.climb={...view,spec:view.spec,engines:view.engines,fuel:30000,
-      onGround:false,agl:16,altitude:16,ias:85,verticalSpeed:5,
-      nav:{valid:true,index:0,count:7,dist:12964,brg:359,kind:'dep',name:'TIRMAN',legSpeed:108},
-      assist:{on:true,cue:'gearUp',climbout:true},on(){},setAssist(on){this.assist.on=on;}};
+    const f=window.groundPanel.plane={...view,spec:view.spec,engines:view.engines,fuel:30000,
+      onGround:false,ias:85,assist:{on:true},on(){},setAssist(on){this.assist.on=on;}};
     const {patchSettings}=await import('/src/core/settings.js');
     patchSettings({assist:true});
     onboarding.assist.attach(f,state.def);
@@ -285,10 +283,12 @@ try {
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     problems.push(...await page.evaluate(()=>{
-      const {climb:f,hud,world,onboarding,radio}=window.groundPanel;
+      const {plane:f,hud,world,onboarding,radio}=window.groundPanel;
       const bad=[];
       for(const mode of ['full','compact'])for(const view of ['exterior','cockpit']){
         hud.setMode(mode);
+        Object.assign(f,{agl:16,altitude:16,verticalSpeed:5,assist:{on:true,cue:'gearUp',climbout:true},
+          nav:{valid:true,index:0,count:7,dist:12964,brg:359,kind:'dep',name:'TIRMAN',legSpeed:108}});
         radio({role:'Pilot',line:'Istanbul Tower, Turkish 350 Heavy, airborne, runway 36.',
           hint:'Kalkış tamamlandı. Yükselişi ve rotanı takip et.'});
         f.gearHandleDown=true; hud.update(f,{world,view});
@@ -316,6 +316,19 @@ try {
         check(cue);
         radio(null);
         check(cue);
+        // The approach display needs room for the speed and automatic throttle at the same time.
+        Object.assign(f,{agl:440,altitude:440,verticalSpeed:-4,gearHandleDown:true,
+          nav:{valid:true,index:5,count:7,dist:8300,brg:64,kind:'faf',name:'FAF',legSpeed:81},
+          assist:{on:true,at:{on:true,tgt:81},app:{stage:'final',name:'LTFJ 06R',dir:0,trackCmd:0,glide:0,dist:8300,vert:0}}});
+        hud.update(f,{world,view});
+        onboarding.assist.update(.1,f,{view});
+        const app=document.querySelector('.gka-app.on');
+        check(app);
+        const speed=app.querySelector('.gka-t3'),s=speed.getBoundingClientRect();
+        const tag=app.querySelector('.gka-at').getBoundingClientRect();
+        if(!speed.textContent.includes('kt') || !tag.width || app.scrollWidth>app.clientWidth+1 ||
+          (s.right>tag.left && s.bottom>tag.top && s.top<tag.bottom))
+          bad.push({width:innerWidth,height:innerHeight,mode,view,approach:app.textContent});
       }
       return bad;
     }));
