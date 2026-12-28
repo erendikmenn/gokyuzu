@@ -1,9 +1,12 @@
 // No server or aircraft simulation. --snapshot uses the full local OurAirports release.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createWorldAirports, distanceM, runwayStart, runwaySuitability } from '../src/maps/world-airports/index.js';
+import { createWorldAirports, runwayStart, runwaySuitability } from '../src/maps/world-airports/index.js';
 import { precise, routeEntry, searchAirports } from '../src/maps/world/catalog.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
+import { localFrame } from '../src/maps/world/geo.js';
+import { chooseStrip } from '../src/maps/world/runway.js';
+import airliner from '../src/aircraft/a350/spec.js';
 
 const revision = 'f97cfec47c17f59994b6d01bd597bfda99e2de1461895af9f2face54b0847067';
 const source = { source: 'OurAirports' };
@@ -84,7 +87,13 @@ if (process.argv.includes('--snapshot')) {
     assert.equal(runwaySuitability(field, 'airliner', 45).status, 'ok', id);
     const start = runwayStart(field, 'airliner');
     assert.ok(Math.abs(start.headingDeg - heading) < .02, id + ' true heading');
-    assert.ok(Math.abs(distanceM(strip.a, start) - 55) < .01, id);
+    for (const end of ['a', 'b']) {
+      const pos = runwayStart(field, 'airliner', end);
+      const { x, z } = localFrame(strip[end]).toLocal(pos);
+      assert.ok(Math.abs(Math.hypot(x, z) - 55) < .001, id);
+      assert.equal(pos.headingDeg, strip[end].headingDeg, id);
+      assert.equal(pos.elevationM, msl, id);
+    }
     assert.ok((await searchAirports(field.iata, db)).find(f => f.id === id)?.runways.length, id);
   }
   const [kocaSeyit] = (await db.get('LTFD')).runways;
@@ -140,4 +149,15 @@ if (process.argv.includes('--snapshot')) {
   const { route } = await routeEntry(new URLSearchParams('from=LTFL&to=ADB'), db);
   assert.deepEqual(route.fields.map(f => f.id), ['TR-0028', 'LTBJ']);
   console.log('PASS  local names and Keşan alias resolve to the existing airport id');
+
+  // Both report 2,300 m. The surveyed ends are 2,302.83 and 2,299.70 m apart.
+  for (const [id, status] of [['LTCN', 'ok'], ['LTCU', 'short']]) {
+    const field = await db.get(id);
+    const [result] = await searchAirports(id, db);
+    for (const f of [field, result, await regions.align(field)]) {
+      assert.equal(runwaySuitability(f, airliner, 45).status, status, id);
+      assert.equal(!!chooseStrip(f, airliner).strip, status === 'ok', id);
+    }
+  }
+  console.log('PASS  metre checks at the 2,300 m boundary use both WGS84 space and published length');
 }

@@ -1,5 +1,6 @@
-// Advisory game checks and an optional geographic start for a WORLD consumer. No map or terrain dependencies.
+// Advisory game checks and an optional geographic start. No rendering or terrain dependencies.
 import { RAD, advance, bearing, distanceM, validPoint } from './geo.js';
+import { freeGrid } from '../world/free-grid.js';
 
 // Match tr-fields.js without loading the Türkiye start and sight tables.
 const NEED = { airliner: 2300, fighter: 1800 };
@@ -14,7 +15,12 @@ const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiy
 function assess(r, category, span, pavement) {
   if (!validPoint(r?.a) || !validPoint(r.b) || !['precise', 'estimated'].includes(r.geometry)) return null;
   const warnings = [];
-  const length = Math.min(distanceM(r.a, r.b), r.lengthM);
+  // Strip-specific MSL survives the compact picker record. Surveyed strips
+  // use the same WGS84 metre axes as the local chart. The mean sphere makes
+  // LTCN look shorter than 2,300 m even though the ends are 2,302.83 m apart.
+  const surveyed = r.geometry === 'precise' && r.lengthSource === 'reported' && Number.isFinite(r.elevationM);
+  const space = surveyed ? Math.hypot(...freeGrid(r.a).fwd(r.b.lon, r.b.lat)) : distanceM(r.a, r.b);
+  const length = Math.min(space, r.lengthM);
   if (!positive(r.lengthM) || !positive(length)) return null;
   // Check the actual space between the ends too. A rounded published length can exceed the mapped strip.
   const short = length < NEED[category];
@@ -65,7 +71,11 @@ export function runwayStart(airport, airframe, end = 'a') {
   if (status !== 'ok') return null;
   if (runway.departureIdent && runway.departureIdent !== runway[end + 'Ident']) return null;
   const from = runway[end], to = runway[end === 'a' ? 'b' : 'a'];
-  const pos = advance(from, bearing(from, to), 55);
+  const measured = Number.isFinite(from.headingDeg);
+  const course = measured ? from.headingDeg * RAD : bearing(from, to);
+  const pos = measured
+    ? freeGrid(from).inv(55 * Math.sin(course), 55 * Math.cos(course))
+    : advance(from, course, 55);
   return { ...pos, airportId: airport.id, runwayId: runway.id, endIdent: runway[end + 'Ident'],
-    elevationM: airport.elevationM, headingDeg: from.headingDeg ?? (bearing(pos, to) / RAD + 360) % 360 };
+    elevationM: airport.elevationM, headingDeg: measured ? from.headingDeg : (bearing(pos, to) / RAD + 360) % 360 };
 }
