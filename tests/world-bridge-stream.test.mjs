@@ -187,3 +187,20 @@ dateLine.update({...wrapOrigin,x:0,z:0,altitudeM:75},.1);
 assert.equal(wrapStats.bridgeSpans,1,'the biased cover row crosses longitude 180');
 dateLine.dispose();
 console.log('PASS date-line wrapping of the geographic cover window');
+
+const angular=new T.Group(),lstats={};
+const flight=gameBridges(angular,utm,()=>0,lstats,{uRelief:{value:[]}},ctx);
+flight.install(tile,plan);
+const alt=430,r=plan.spans[2];
+for(const [threshold,inside,outside] of [[1550,7,6],[3350,6,5],[6750,5,-1]]) {
+  const d=r+Math.sqrt(threshold**2-alt**2);
+  for(const delta of [-.1,.1]) {
+    flight.update(point(d+delta,0,alt),.016);
+    const expected=delta<0?inside:outside;
+    assert.equal(lstats.bridgeTriangles,expected<0?0:plan.spans[expected]/3);
+  }
+}
+flight.update(point(0,0,1550),.1);
+assert.equal(lstats.bridgeTriangles,plan.spans[6]/3,'the LOD boundary itself takes the less detailed tier');
+flight.dispose();
+console.log('PASS exact slant-range transitions at every high-profile distance');

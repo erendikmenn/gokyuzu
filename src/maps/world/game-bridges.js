@@ -11,6 +11,11 @@ function latitude(y) {
   return Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI;
 }
 
+// Project the three slant ranges onto the horizontal plane once per
+// camera pose. The hot span loop then needs neither hypot nor its arguments.
+const horizontal=(limit,h)=>h<limit?Math.sqrt(limit*limit-h*h):0;
+const distance2=(x,z)=>x*x+z*z;
+
 function buffer(slots,limits,stats) {
   const g=new T.BufferGeometry(),n=slots*limits.vertices;
   const dynamic=(array,size,normalized=false)=>new T.BufferAttribute(array,size,normalized).setUsage(T.DynamicDrawUsage);
@@ -318,12 +323,14 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     if(!mesh)return;
     quality();
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
-    const active=group.visible && agl<4750 && Math.abs(point.lat??0)<84.95 &&
+    const active=group.visible && agl<4750 && agl<limits.range && Math.abs(point.lat??0)<84.95 &&
       (u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5;
     const anchor=u.uCoverAnchor?.value,lead=u.uCoverLead?.value,radius=(side-1)*.5;
     const cx=anchor?anchor.x+Math.floor(anchor.z+(lead?.x||0)):0;
     const cy=anchor?Math.max(radius,Math.min(16383-radius,anchor.y+Math.floor(anchor.w+(lead?.y||0)))):0;
-    if(active&&Math.hypot(mesh.position.x-point.x,mesh.position.z-point.z)>12000)reproject(point);
+    if(active && distance2(mesh.position.x-point.x,mesh.position.z-point.z)>12000**2)reproject(point);
+    const near=horizontal(limits.near,agl),mid=horizontal(limits.mid,agl),far=horizontal(limits.range,agl);
+    const tileRange=(limits.range+2000)**2;
     const cull=active&&camera?.isPerspectiveCamera;
     if(cull) {
       // Terrain is updated before the renderer has written the inverse
@@ -347,7 +354,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       // At high latitude several old rows still pass a metric range test.
       const dx=Math.abs(e.x-cx);
       const inside=!anchor||Math.min(dx,16384-dx)<=radius&&Math.abs(e.y-cy)<=radius;
-      const shown=active && inside && Math.hypot(point.x-e.x0,point.z-e.z0)<limits.range+2000;
+      const shown=active && inside && distance2(point.x-e.x0,point.z-e.z0)<tileRange;
       if(shown && budget>0 && (e.refresh||e.epoch!==epoch))budget=settle(e,budget);
       const spans=e.plan.spans,axes=e.axes;
       for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
@@ -356,12 +363,12 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
           const x=e.x0+axes[0]*spans[j]+axes[2]*spans[j+1];
           const z=e.z0+axes[1]*spans[j]+axes[3]*spans[j+1];
           const r=spans[j+2];
-          const range=Math.hypot(agl,Math.max(0,Math.hypot(x-point.x,z-point.z)-r));
-          if(range<limits.range) {
+          const d=distance2(x-point.x,z-point.z);
+          if(d<(far+r)**2) {
             sphere.center.set(x,e.anchors[spans[j+8]*STATION+3],z);
             sphere.radius=r+55;
             if(!cull||frustum.intersectsSphere(sphere)) {
-              lod=range<limits.near?3:range<limits.mid?2:1;
+              lod=near&&d<(near+r)**2?3:mid&&d<(mid+r)**2?2:1;
             }
           }
         }
