@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { groundField, groundPage } from './ground-game.mjs';
+import { planArrival } from '../src/ground/arrival-path.js';
+import { arrivalLegs } from '../src/ground/arrival-legs.js';
+import { worldApron } from '../src/ground/world-apron.js';
+import { createStandAllocator } from '../src/ground/stands.js';
+import { clearTowPath } from '../src/ground/guidance.js';
+import { towOptions } from '../src/ground/tow-path.js';
+import { sampleLane } from '../src/ground/taxi-driver.js';
+import jet from '../src/aircraft/a350/spec.js';
+
+groundPage();
+for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L',1150]]) {
+  const {field,world,airport,ends}=groundField(id);
+  const apt=worldApron(field,airport,world.terrain.object,jet),stop=createStandAllocator(apt.meta).reserve(jet);
+  const paths=apt.taxiPaths(),safe=towOptions(stop,jet,paths).filter(p=>clearTowPath(apt,world,jet,p));
+  const r=ends.find(e=>e.ident===ident);
+  const nose={x:r.px+s*r.dx,z:r.pz+s*r.dz,h:r.course*180/Math.PI};
+  const lane=planArrival(paths,nose,ends,jet,safe);
+  assert.ok(lane,id+' '+ident);
+  const {legs}=lane;
+  assert.equal(legs[0].phase,'vacate');
+  assert.equal(legs.at(-1).phase,'inbound');
+  assert.equal(legs.at(-1).goal,lane.length);
+  const via=legs[0].via.map(r=>r.ident),crossings=legs.filter(l=>l.phase==='cross');
+  if(id==='KSFO'){
+    assert.deepEqual(via,['01R','19R']);
+    assert.deepEqual(crossings.map(l=>l.strip.ident),ident==='28R'?['28L']:[]);
+  } else assert.ok(crossings.some(l=>l.strip.ident==='34R'));
+  for(const [i,leg] of legs.entries()) {
+    const start=legs[i-1]?.goal||0;
+    assert.ok(leg.goal>start+5);
+    const next=sampleLane(lane.points,leg.goal);
+    assert.ok(!world.isOnRunway(next.x,next.z));
+    if(leg.phase!=='cross')continue;
+    const strip=leg.strip;
+    const offset=p=>(p.x-strip.px)*strip.dz-(p.z-strip.pz)*strip.dx;
+    const a=offset(sampleLane(lane.points,start)),b=offset(next);
+    assert.ok(a*b<0 && Math.abs(a)>85 && Math.abs(b)>strip.width/2+jet.length);
+    assert.equal(legs[i-1].short,strip);
+  }
+  console.log('PASS',id,ident,'via',via.join(','),'then',legs.map(l=>l.phase+(l.strip?.ident||'')).join(' → '));
+  field.dispose();
+}
+
+// Crossing a mapped runway is not permission to use it as a taxiway.
+const strip={px:0,pz:-1500,dx:0,dz:1,width:60,length:3000,ident:'18'};
+function legs(xz,r=strip) {
+  let length=0;
+  const points=xz.map(([x,z],i)=>{
+    if(i)length+=Math.hypot(x-xz[i-1][0],z-xz[i-1][1]);
+    return {x,z,s:length};
+  });
+  return arrivalLegs({points,length,apron:length-50},[r],jet);
+}
+assert.deepEqual(legs([[-300,0],[300,0]]).map(l=>l.phase),['inbound','cross','inbound']);
+assert.equal(legs([[-300,0],[0,0],[0,400],[300,400]]),null,'taxi along runway');
+assert.equal(legs([[-300,0],[-10,30],[-300,60]]),null,'enter and return on same side');
+assert.equal(legs([[-300,0],[45,0]]),null,'no space to clear and park');
+assert.equal(legs([[-50,0],[300,0]]),null,'no space to stop before entry');
+assert.equal(legs([[-300,0],[300,0]],{...strip,ident:''}),null,'unidentified active runway');
+console.log('PASS no implicit crossing at unsafe, partial or unidentified intersections');
