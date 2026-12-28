@@ -135,7 +135,9 @@ function chart(apt, stop, canvas, world) {
     c.beginPath();
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i] * 3, b = ix[i + 1] * 3, d = ix[i + 2] * 3;
-      c.moveTo(v[a], v[a + 2]); c.lineTo(v[b], v[b + 2]); c.lineTo(v[d], v[d + 2]); c.closePath();
+      // fill() closes every subpath. Closing each triangle explicitly
+      // repeatedly walks the growing path on dense terminal charts.
+      c.moveTo(v[a], v[a + 2]); c.lineTo(v[b], v[b + 2]); c.lineTo(v[d], v[d + 2]);
     }
     c.fill();
   }
