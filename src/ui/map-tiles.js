@@ -27,7 +27,7 @@ export function chartTile(bmp) {
 export function createDetailTiles({ compact = false, changed = null } = {}) {
   const limit = compact ? 9 : MAX_TILES;
   const parallel = compact ? 1 : MAX_INFLIGHT;
-  let nodes = null, root = null, assets, overviewKey;
+  let nodes = null, root = null, assets, overviewKey, insetLevel = 0;
   const cache = new Map();          // key → { state: 'load' | 'ready' | 'fail', canvas, used, L, x0, z0, size }
   let inflight = 0, frame = 0;
   const tries = new Map();          // key → its failures (core/assets.js retryIn)
@@ -41,6 +41,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     const overview=!compact && world?.axes ? inset ? KEY(inset.level,inset.i,inset.j) : 0 : null;
     if (nodes === next && (root || !nodes) && overview===overviewKey) return;
     overviewKey=overview;
+    insetLevel = inset?.level || 0;
     if (nodes !== next) {
       // Different maps reuse numeric tile keys. A late decode must not attach
       // to the next world or consume one of its request slots.
@@ -104,11 +105,13 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
    * which continues the land past the baked map's edges).
    */
   function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, fileLevel = 0, covered = null) {
-    const onlyLevel = fileLevel && fileLevel - (root?.fileL || 0);
+    // An inset is its own city pyramid inside a larger quadtree. The
+    // files, first detail level and zoom threshold belong to that sheet.
+    const onlyLevel = fileLevel && fileLevel + (insetLevel || -(root?.fileL || 0));
     // The two full-map passes share one cache age. The minimap has a single pass.
     if (onlyLevel || compact) frame++;
     if (!available()) return false;
-    if (!onlyLevel && mpp > 15 * (root.size / 131072)) { evict(); return false; }
+    if (!onlyLevel && mpp > 15 * (root.size / (131072 * 2 ** insetLevel))) { evict(); return false; }
     const R = root.size, RX = root.x0, RZ = root.z0;
     if (onlyLevel) {
       const whole=cache.get(overviewKey);
@@ -118,14 +121,14 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       }
     }
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
-    const detail = Math.max(4, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
+    const detail = Math.max(4 + insetLevel, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
     // The same tile may also appear on top as a parent behind translucent
     // detail. Preserve that fallback (and its shoreline pixels) at mid zoom.
     if (covered && mpp <= 15 * (R / 131072) && detail <= onlyLevel + 2) covered = null;
     const Lwant = onlyLevel || detail;
     want.length = 0;
     // coarser loaded levels first (no holes while the wanted level streams), then the wanted level
-    for (let L = onlyLevel || Math.max(4, Lwant - 2); L <= Lwant; L++) {
+    for (let L = onlyLevel || Math.max(4 + insetLevel, Lwant - 2); L <= Lwant; L++) {
       const size = R / (1 << L);
       const i0 = Math.floor((x0 - RX) / size), i1 = Math.floor((x1 - RX) / size);
       const j0 = Math.floor((z0 - RZ) / size), j1 = Math.floor((z1 - RZ) / size);

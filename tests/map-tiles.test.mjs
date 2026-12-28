@@ -127,3 +127,19 @@ const boxes=[];
 tiles.draw({drawImage:(c,...box)=>boxes.push([c.id,...box])},0,0,8000,8000,project,project,.01,100,4,mask);
 assert.deepEqual(boxes[0],['istanbul',project(ist.x0),project(ist.z0),1310.72,1310.72]);
 console.log('PASS warm Istanbul sheet in country coordinates');
+
+// The country's 2,097 km root would otherwise move the 15 m/px overlay
+// threshold all the way out to 240 m/px over the original Istanbul sheet.
+for(let L=4;L<=12;++L){
+  const size=tr.size/(1<<L),i=Math.floor(-tr.x0/size),j=Math.floor(-tr.z0/size);
+  country.terrain.nodes.set(key(L,i,j),{L,i,j,size,img:true,x0:tr.x0+size*i,z0:tr.z0+size*j});
+}
+await flush();
+const count=pending.length;
+tiles.draw(ctx,0,0,1000,1000,project,project,.03,33);
+await flush();
+assert.equal(pending.length,count,'no country photo overlay at the original city zoom');
+tiles.draw(ctx,0,0,1000,1000,project,project,.1,10);
+await flush();
+assert.ok(pending.length>count,'load the original photo detail when zoomed in');
+console.log('PASS Istanbul uses city-scale aerial detail thresholds inside the country terrain');
