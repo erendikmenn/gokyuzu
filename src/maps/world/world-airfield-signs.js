@@ -64,7 +64,9 @@ export function taxiSigns(lanes,space,field,night,boards=[]) {
     }
   }
   if (!signs.length) return;
-  const getHeight=(px,pz)=>boards.find(b=>b.x===px && b.z===pz)?.y ?? -.14;
+  // Outside the runway verge the flattened terrain is 35 cm below
+  // the simulation plane. Seat both SF legs just inside that surface.
+  const getHeight=(px,pz)=>boards.find(b=>b.x===px && b.z===pz)?.y ?? -.36;
   const mesh=buildSigns({icao,origin:[0,0],signs},{terrain:{getHeight}});
   mesh.material.emissiveIntensity=night*.9;
   return mesh;

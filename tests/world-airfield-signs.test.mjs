@@ -60,6 +60,14 @@ for (const compact of [false,true]) for (const id of ['SBGR','EGLL','LFPG','KJFK
       assert.ok(hit.face.normal.dot(ray.ray.direction)<-.99,'the gate faces out of the terminal');
       continue;
     }
+    const [[geo,start,count]]=groups[i].ranges;
+    const support=geo.getAttribute('position');
+    let low=Infinity,high=-Infinity;
+    for (let j=start;j<start+count;j++) {
+      low=Math.min(low,support.getY(j));
+      high=Math.max(high,support.getY(j));
+    }
+    assert.ok(low<=-.35 && high>.92,'freestanding panel reaches the terrain');
     assert.ok(Math.hypot(x-site.gate.x,z-site.gate.z)>155);
     let gap=Infinity;
     for (const path of site.taxiPaths()) for (let i=1;i<path.length;i++) {

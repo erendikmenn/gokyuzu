@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildLights, updateLights } from '../../world-sf/airports_lights.js';
 import { buildStructures } from '../../world-sf/airports_ground.js';
 import { buildFloodPools } from '../../world-sf/airports_extras.js';
@@ -137,6 +138,29 @@ function nearTaxi({x,z}, paths) {
   return false;
 }
 
+function papiStructures(meta,ctx) {
+  // Keep the SF housing, instance matrices and one draw. Its lower
+  // surface is at +.4 m. The outer two lamps can sit beyond the verge
+  // over the -.35 m flat terrain, so both feet must reach that far.
+  const group=buildStructures(meta,{},ctx);
+  const mesh=group.children[0];
+  const parts=[mesh.geometry];
+  for (const x of [-.48,.48]) parts.push(new THREE.BoxGeometry(.1,.82,.2).translate(x,0,0));
+  const geometry=mergeGeometries(parts);
+  // Darken only the optical face, facing the same way as the SF beam.
+  const normals=geometry.attributes.normal;
+  const color=new Uint8Array(normals.count*3).fill(255);
+  for (let i=0;i<mesh.geometry.attributes.position.count;i++) {
+    if (normals.getZ(i)<-.99) color.fill(39,i*3,i*3+3);
+  }
+  geometry.setAttribute('color',new THREE.BufferAttribute(color,3,true));
+  mesh.material.vertexColors=true;
+  mesh.geometry=geometry;
+  mesh.computeBoundingSphere();
+  for (const part of parts) part.dispose();
+  return group;
+}
+
 export function runwayLights(strip, frames, field, night, survey) {
   const {x,z,icao,radius,gate,compact} = field;
   // Only the stand link is absent from the indexed taxi lanes.
@@ -246,7 +270,7 @@ export function runwayLights(strip, frames, field, night, survey) {
   root.rotation.y = frames[0].heading;
   strip.add(root);
   root.add(lights);
-  const units = papi.length && buildStructures(meta,{},ctx);
+  const units = papi.length && papiStructures(meta,ctx);
   if (units) root.add(units);
   photometry(lights,field,night,16000);
   function update(d) {
