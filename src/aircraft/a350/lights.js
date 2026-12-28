@@ -24,7 +24,11 @@ function nightLenses(shader) {
     if (sector == 1.) vColor *= (1. - aft) * smoothstep(-.1, .0, sign(position.x) * bearing.x);
     if (sector == 2.) vColor *= aft;
     if (sector == 3.) vColor *= smoothstep(.5, .98, -bearing.y);
-    gl_PointSize = clamp(gl_PointSize * (sector == 0. ? 1.6 : 1.1), 3., 42.);
+    // The World camera can include the local field transform. Its
+    // projection[2].w is then close to -1, but not exactly -1 as required
+    // by Three's point attenuation. Scale by the actual projected depth.
+    float lensScale = projectionMatrix[2].w < -.5 ? scale / max(1., gl_Position.w) : 1.;
+    gl_PointSize = clamp(size * lensScale * (sector == 0. ? 1.6 : 1.1), 3., 42.);
     #include <logdepthbuf_vertex>`);
 }
 

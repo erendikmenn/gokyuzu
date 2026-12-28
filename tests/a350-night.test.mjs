@@ -46,6 +46,17 @@ const points = { ...THREE.ShaderLib.points, uniforms: {} };
 lamps.material.onBeforeCompile(points);
 assert.match(points.vertexShader, /sector/);
 assert.match(points.vertexShader, /#include <logdepthbuf_vertex>/);
+// At LTFJ in World the local-to-camera correction changes the homogeneous
+// row. A strict perspective comparison collapses every light to one texel.
+assert.match(points.vertexShader, /projectionMatrix\[2\]\.w < -\.5 \? scale \/ max\(1\., gl_Position\.w\)/);
+assert.match(points.vertexShader, /gl_PointSize = clamp\(size \* lensScale/);
+const diameter = (w, z) => THREE.MathUtils.clamp(lamps.material.size * (w < -.5 ? 450 / Math.max(1, w*z) : 1) * 1.1, 3, 42);
+for (const z of [-62, -88, -119, -250]) {
+  assert.ok(Math.abs(diameter(-1.00007688, z) - diameter(-1, z)) < .002);
+  assert.ok(diameter(-1, z) > 4);
+}
+assert.equal(diameter(0, -62), 3, 'orthographic view');
+assert.equal(diameter(-1, -2), 42, 'close-up limit');
 assert.ok(lamps.material.depthTest && !lamps.material.depthWrite);
 const { position, color, sector } = lamps.geometry.attributes;
 assert.equal(position.count, 10);
