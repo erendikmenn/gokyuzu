@@ -16,6 +16,7 @@ import { pavement } from '../src/ground/guidance.js';
 import { createGroundOps } from '../src/ground/runtime.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
 import { planTaxi } from '../src/ground/departure-path.js';
+import { holdPosition } from '../src/ground/hold-position.js';
 import jet from '../src/aircraft/a350/spec.js';
 import narrow from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
@@ -26,6 +27,31 @@ const factories=[createFixedWingModel];
 if(existsSync(wasm))factories.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url)));
+
+// Same pavement in two frames. The first ladder is on a previous lane,
+// and an isolated stripe after the junction is not a hold marking.
+{
+  const pos=[],col=[],ix=[];
+  for(const z of [18,19.5,70,87,87.6]){
+    const n=pos.length/3;
+    for(const [x,d] of [[-10,0],[10,0],[10,.3],[-10,.3]]){
+      pos.push(x,0,z+d);col.push(.92,.55,.035);
+    }
+    ix.push(n,n+1,n+2,n,n+2,n+3);
+  }
+  const geometry={attributes:{position:{array:pos},color:{array:col}},index:{array:ix}};
+  const lane={points:[0,60,140].map(s=>({x:s,z:0,s,junction:s===60})),hold:95};
+  const apt={gate:{regionalPaint:{geometry,origin:[80,-55],position:p=>({x:80-p.z,z:p.x-55})}}};
+  const result=holdPosition(lane,apt,jet);
+  assert.equal(result.mark,87);
+  assert.ok(result.hold<result.mark-17);
+  const native={ground:{getObjectByName:()=>({geometry})},meta:{origin:[0,0]}};
+  const straight={...lane,points:lane.points.map(p=>({...p,x:0,z:p.s}))};
+  assert.equal(holdPosition(straight,native,jet).mark,87);
+  const missing=holdPosition(lane,{meta:{}},jet);
+  assert.equal(missing.mark,undefined);
+  assert.ok(missing.hold<lane.hold-7);
+}
 
 function run(make,region,id,spec,mode='full') {
   const {document}=setupPage({host:'127.0.0.1'});
@@ -41,10 +67,12 @@ function run(make,region,id,spec,mode='full') {
   const airport=runways.airports.find(a=>a.icao===id);
   const gate=worldGate(airport,{fwd(lon,lat){const p=grid.position({lon,lat});return [p.x,-p.z];}});
   const {x,z}=airport.center;
-  const loaded=loadField(region,id);
+  const loaded=loadField(region,id,{paint:true});
   const world=loaded?.world || { getGroundHeight:()=>3,isWater:()=>false,hitTest:()=>null };
   if(loaded){
     gate.paved=pavement(loaded.apt,gate.stop,260);
+    gate.regionalPaint={geometry:loaded.apt.ground.getObjectByName('apt-marks')?.geometry,
+      origin:loaded.apt.meta.origin,position:p=>p};
     const colliders=new Colliders();
     colliders.addAirport(reserveArrival(loaded.apt.meta,{...gate.stop,h:gate.headingDeg}),
       {terrain:{getHeight:world.getGroundHeight}});
@@ -83,7 +111,8 @@ function run(make,region,id,spec,mode='full') {
   let time=0,samples=0,peak=0,lateral=0;
   const tick=()=>{
     const phase=trip.phase;
-    const dt=[.05,.10,.125,.08][samples++%4];
+    const delayed=phase==='taxiOut' && trip.driver.remaining<100;
+    const dt=(delayed?[.22,.05,.13,.17]:[.05,.10,.125,.08])[samples++%4];
     const cmd=ops.control(input,dt);
     const nose=trip.guide.p;
     if (phase==='taxiOut'||phase==='lineUp') {
@@ -114,6 +143,11 @@ function run(make,region,id,spec,mode='full') {
     assert.ok(!button(action));
     press('atc');
     until(phase,()=>button('atc-readback'));
+    if(phase==='holdShort'){
+      const before={...f.position};
+      for(let i=0;i<220;i++)tick();
+      assert.ok(f.parkingBrake && !button(action) && distance(before,f.position)<.15,'waiting for readback');
+    }
     press('atc-readback');
     until(phase,()=>button(action));
     assert.ok(f.parkingBrake && f.groundSpeed<.12);
@@ -168,6 +202,23 @@ function run(make,region,id,spec,mode='full') {
     const buffer=Math.abs((pos.x-r.px)*r.dz-(pos.z-r.pz)*r.dx);
     assert.ok(buffer>78 || distance(pos,{x:r.px,z:r.pz})>85);
     const holdTime=time-taxiStart;
+    if(spec===jet && loaded) {
+      // Leading paint edges measured independently in the two airport
+      // binaries. D16 reaches the ILS ladder before the 18/36 marking.
+      const bar=id==='LTFM'?{x:-18949.735,z:-25891.750}:{x:-450.784,z:1430.101};
+      assert.ok(Number.isFinite(trip.lane.mark),'missing paint '+id);
+      assert.ok(distance(sampleLane(trip.lane.points,trip.lane.mark),bar)<.5,'wrong bar '+id);
+      // Project the actual A350 radome on the paint normal. In San
+      // Francisco the main gear is still turning when the nose stops.
+      const normal=(id==='LTFM'?87.7:297.6)*D;
+      const clearance=()=>(bar.x-f.position.x-33.7*Math.sin(f.heading*D))*Math.sin(normal)-
+        (bar.z-f.position.z+33.7*Math.cos(f.heading*D))*Math.cos(normal);
+      for(let i=0;i<360;i++){
+        tick();
+        assert.ok(f.parkingBrake && trip.phase==='holdShort' && clearance()>8,'nose beyond hold bar');
+      }
+      console.log('PASS delayed reply',gate.id,'nose to bar m',clearance().toFixed(2));
+    }
     permit('holdShort','lineUp');
     until('ready');
     assert.ok(f.parkingBrake && f.groundSpeed<.12 && world.isOnRunway(f.position.x,f.position.z));

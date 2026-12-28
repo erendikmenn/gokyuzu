@@ -99,8 +99,8 @@ function enters(a,b,strips,margin) {
 function trace(exit,last,end,station) {
   const points=[];
   for(let step=last;step;step=step.prev) {
-    const {x,z}=step.edge.b;
-    points.push({x,z});
+    const {x,z,edges}=step.edge.b;
+    points.push({x,z,junction:edges.length>2});
   }
   points.push({x:exit.x,z:exit.z});
   points.reverse();

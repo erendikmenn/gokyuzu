@@ -133,8 +133,9 @@ function chart(apt, stop, canvas, world) {
     } else top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
     if(lane) {
       const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
-      const hold=sampleLane(lane.points,lane.hold);
-      const next=sampleLane(lane.points,lane.hold+3);
+      const mark=lane.mark ?? lane.hold;
+      const hold=sampleLane(lane.points,mark);
+      const next=sampleLane(lane.points,mark+3);
       top.lineJoin='round';top.lineCap='round';
       for(const [from,to,color] of [[0,travelled,'#6d8f95'],[travelled,Math.max(travelled,lane.hold),'#66ffcc'],[Math.max(travelled,lane.hold),lane.length,'#ffcf70']]){
         if(to<=from)continue;

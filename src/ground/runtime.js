@@ -1,5 +1,6 @@
 import { createGroundATC } from './atc.js';
 import { planTaxi } from './departure-path.js';
+import { holdPosition } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
 import { worldApron } from './world-apron.js';
@@ -162,8 +163,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return apt.taxiPaths?.() || native || [];
     };
     const planDeparture = exit => {
-      const lane=planTaxi(lines(),exit,strips,f.spec,assigned?.ident);
-      if(!lane)return null;
+      const route=planTaxi(lines(),exit,strips,f.spec,assigned?.ident);
+      if(!route)return null;
+      const lane=holdPosition(route,apt,f.spec);
+      if(lane.hold<5)return null;
       const r=lane.end;
       if(world.terrain?.fields) {
         world.departureRunway={...r,x:r.px,z:r.pz,heading:r.course,headingTrue:r.course*180/Math.PI};
