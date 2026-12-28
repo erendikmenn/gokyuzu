@@ -1,6 +1,7 @@
 // Runway-to-runway autopilot regression in the real JS or WASM flight model.
-// node tests/world-pair-flight.test.mjs [--snapshot]
+// node tests/world-pair-flight.test.mjs [--snapshot | --geography]
 // --snapshot adds intercontinental routes and requires .cache/world-airports.
+// --geography runs just the equator, antimeridian and near-pole subset.
 // Airport endpoints and gate dispatch are real. This isolates guidance on a
 // smooth height profile. Use tools/qa/world-pair.mjs for the live terrain and UI.
 import assert from 'node:assert/strict';
@@ -9,6 +10,7 @@ import { createFixedWingModel, FDM } from './fdm.mjs';
 import spec from '../src/aircraft/a350/spec.js';
 import { createRoute } from '../src/nav/route.js';
 import { flightLimit } from '../src/flight/long-haul.js';
+import { distanceM, validPoint } from '../src/maps/world-airports/geo.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { primaryRegion, regionCatalog } from '../src/maps/world/region-grid.js';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
@@ -19,7 +21,8 @@ Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null
 const { worldAnchor } = await import('../src/maps/world/game-map.js');
 const loadJSON = async file => JSON.parse(await readFile(new URL('../' + file, import.meta.url), 'utf8'));
 const packs = regionCatalog({ loadJSON });
-const snapshot = process.argv.includes('--snapshot');
+const geography = process.argv.includes('--geography');
+const snapshot = geography || process.argv.includes('--snapshot');
 const db = snapshot && createWorldAirports({ baseURL: '.cache/world-airports', loadJSON });
 
 async function field(id) {
@@ -32,7 +35,8 @@ async function field(id) {
 }
 
 async function fly(from, to, ident) {
-  const { runways, spawns } = worldAnchor(await field(from), await field(to));
+  const a = await field(from), b = await field(to);
+  const { runways, spawns, utm } = worldAnchor(a, b);
   const [origin, target] = runways.airports;
   const departure = ident ? origin.runways.flatMap(r => r.ends).find(e => e.ident === ident) : plannedDeparture(origin, spec.id);
   assert.ok(departure, from + ' departure');
@@ -52,6 +56,23 @@ async function fly(from, to, ident) {
 
   const span = Math.hypot(origin.center.x - target.center.x, origin.center.z - target.center.z);
   assert.ok(span > 14000);
+  assert.ok(Math.abs(distanceM(a,b) - span) < .1, name + ' metric route length');
+  // Measure the actual flown points, including autopilot turns. Longitude
+  // can wrap by 360 degrees, while position must remain continuous.
+  let previous, samples = 0, wraps = 0, equator = 0, maxLat = -90;
+  function sample() {
+    const { x, z } = f.position;
+    const point = utm.inv(x,-z), [east,north] = utm.fwd(point.lon, point.lat);
+    assert.ok(validPoint(point) && Number.isFinite(runways.headingOffset(x,z)), name + ' geographic fix');
+    assert.ok(Math.hypot(x-east,z+north) < .03, name + ' projection round trip');
+    if (previous) {
+      assert.ok(distanceM(previous,point) < 380, name + ' jumped over 380 m in one simulated second');
+      if (Math.abs(previous.lon-point.lon) > 180) wraps++;
+      if ((previous.lat < 0) !== (point.lat < 0)) equator++;
+    }
+    maxLat = Math.max(maxLat,point.lat);
+    previous = point;
+  }
   world.getGroundHeight = (x, z) => {
     const distance = airport => Math.max(0, Math.hypot(x - airport.center.x, z - airport.center.z) - 7000);
     const d = distance(origin), t = d / (d + distance(target));
@@ -88,6 +109,7 @@ async function fly(from, to, ident) {
         if (!f.onGround && f.agl > 120) { f.command('autopilot'); engaged = true; }
       }
       f.step(dt, input, world);
+      if (samples++ % 30 === 0) sample();
       if (f.crashed || (engaged && !f.autopilot.on)) break;
       maxBank = Math.max(maxBank, Math.abs(f.roll));
       maxError = Math.max(maxError, Math.abs(f.nav?.xtk ?? 0));
@@ -97,10 +119,13 @@ async function fly(from, to, ident) {
     assert.ok(touchdown && f.onGround && f.groundSpeed <= 10.1, name + ' touchdown and rollout');
     assert.ok(touchdown.along > 0 && touchdown.along < end.length / 2, name + ' threshold');
     assert.ok(touchdown.lateral < 6 && touchdown.sink < 4, name + ' stabilized touchdown');
+    assert.equal(wraps, Number(Math.abs(a.lon-b.lon)>180), name + ' antimeridian crossing count');
+    assert.equal(equator, Number((a.lat<0)!==(b.lat<0)), name + ' equator crossing count');
+    if (to === 'PANC' && from === 'LTFM') assert.ok(maxLat > 89, name + ' polar transit');
     assert.ok(maxBank < 30 && maxError < 1000, name + ' route tracking');
     if (span > 200000) assert.ok(cruise > 15, name + ' speed-up eligibility');
     console.log('PASS', FDM, name, 'touchdown m', Math.round(touchdown.along), 'bank °', maxBank.toFixed(1),
-      'peak XTK m', Math.round(maxError), 'eligible s', Math.floor(cruise));
+      'peak XTK m', Math.round(maxError), 'eligible s', Math.floor(cruise), 'equator', equator, 'wraps', wraps, 'max latitude', maxLat.toFixed(2));
   } finally { f.dispose?.(); }
 }
 
@@ -114,5 +139,6 @@ const worldwide = [
   'FAOR/FACT FACT/FAOR HECA/OMDB WMKK/WSSS LTFM/LTAN/36',
   'KJFK/KSFO KSFO/KJFK/01R RJTT/KSFO KSFO/RJTT/01R LTFM/KJFK/36 LTFM/KSFO/36',
 ].join(' ');
-const pairs = snapshot ? regional + ' ' + worldwide : regional;
+const transits = 'LTFM/PANC/36 UUEE/PANC SBGR/KJFK EGLL/FAOR YSSY/KLAX/16R PHNL/RJTT';
+const pairs = geography ? transits : snapshot ? [regional,worldwide,transits].join(' ') : regional;
 for (const pair of pairs.split(' ')) await fly(...pair.split('/'));
