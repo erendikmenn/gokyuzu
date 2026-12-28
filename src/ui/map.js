@@ -341,6 +341,26 @@ export function createNavMap({ hud, route }) {
       });
     }
   }
+  // Feather only the J overlay, never the original menu or navigation
+  // assets. Cache one masked image while zooming; no per-frame readbacks.
+  let blended,sourceChart;
+  function edgeBlend(img){
+    if(sourceChart===img)return blended;
+    const layer=document.createElement('canvas');
+    const w=layer.width=img.width, h=layer.height=img.height;
+    const g=layer.getContext('2d');
+    g.drawImage(img,0,0);
+    g.globalCompositeOperation='destination-in';
+    for(const [x,y] of [[w,0],[0,h]]){
+      const gradient=g.createLinearGradient(0,0,x,y);
+      for(const [t,a] of [[0,0],[.01,0],[.07,.67],[.118,1],[.882,1],[.93,.67],[.99,0],[1,0]])
+        gradient.addColorStop(t,'rgba(0,0,0,'+a+')');
+      g.fillStyle=gradient;
+      g.fillRect(0,0,w,h);
+    }
+    sourceChart=img; blended=layer;
+    return layer;
+  }
   function localLayer(c, x0,z0,x1,z1,s,mpp) {
     const [a,b,k,d,x,z]=localChart.axes;
     const det=a*d-b*k;
@@ -352,7 +372,8 @@ export function createNavMap({ hud, route }) {
     c.transform(a,b,k,d,X(x),Y(z));
     const m=localImage.meta;
     tiles.draw(...args,4,m);
-    c.drawImage(localImage.img, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
+    const image=wideSheet && s<.032 ? edgeBlend(localImage.img) : localImage.img;
+    c.drawImage(image, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
     tiles.draw(...args);
     c.restore();
   }
@@ -988,7 +1009,7 @@ export function createNavMap({ hud, route }) {
       c.restore();
     }
     if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
-    if (base) {
+    if (base && !(localImage && wideSheet && s<.032)) {
       const m = base.meta;
       c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }

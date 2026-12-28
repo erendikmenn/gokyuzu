@@ -443,6 +443,8 @@ async function start() {
   // compile): the full model, or on a cold start its LOD stand-in with the full model after the first frame
   // A direct flight-deck link must open on the real panels, even on a cold runway start.
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
+  // Build an intercontinental chart while the aircraft and region stream.
+  const routeBackdrop = map.routeChart?.();
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
@@ -460,6 +462,7 @@ async function start() {
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
+  if(routeBackdrop && map.arrival) await inTime(routeBackdrop, 2600);
   if (spawn.final && map.module?.practiceStart && !resumed && !plan && !choice.duel) {
     state.spawn = spawn = map.module.practiceStart(spawn,state.world.terrain);
   }

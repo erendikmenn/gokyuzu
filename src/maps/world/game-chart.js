@@ -1,3 +1,4 @@
+import { landmarkSites } from './game-landmark-sites.js';
 import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartTile } from '../../ui/map-tiles.js';
 
@@ -55,6 +56,22 @@ export function airportChart(field,regions,utm,spawns) {
   return () => ready ||= load().catch(()=>{ready=null;return null;});
 }
 
+const names={
+  'liberty':'Özgürlük Heykeli','one-wtc':'One World Trade Center',
+  eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
+  khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
+};
+const places=[
+  ...landmarkSites.map(({id,lat,lon})=>({t:names[id],lat,lon,k:'lm'})),
+  {t:'Paris',lon:2.3522,lat:48.8566,k:'city'},{t:'Seine',lon:2.309,lat:48.864,k:'water'},
+  {t:'Manhattan',lon:-73.986,lat:40.749,k:'city'},{t:'Hudson',lon:-74.0195,lat:40.742,k:'water'},
+];
+function labelsAt(lon,lat){
+  return places.filter(l=>Math.abs(l.lon-lon)<.8 && Math.abs(l.lat-lat)<.6).map(l=>({...l,
+    min:l.k==='lm'?.008:0,x:(l.lon-lon)*111320*Math.cos(lat*Math.PI/180),z:(lat-l.lat)*111132
+  }));
+}
+
 // Lateral basis in route metres. The grid can be rotated by more than
 // 90 degrees at the far end of a leg. Keep the previous chart pinned to
 // its old centre while the next one arrives.
@@ -68,7 +85,7 @@ export function movingChart(utm,span=56000) {
     const [u,v]=utm.fwd(lon,lat-100/111132);
     const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
     let ready;
-    current={x,z,axes,image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
+    current={x,z,axes,labels:labelsAt(lon,lat),image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
     return current;
   };
 }
@@ -119,11 +136,12 @@ async function draw(lon, lat, span = 30000) {
     if((b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43){
       pixels[i]=10; pixels[i+1]=24; pixels[i+2]=42;
     }else if(regional){
-      pixels[i]=r*.66+8;pixels[i+1]=g*.68+10;pixels[i+2]=b*.7+12;
+      const grey=(.24*r+.68*g+.08*b);
+      pixels[i]=r*.45+grey*.34+24; pixels[i+1]=g*.47+grey*.37+26; pixels[i+2]=b*.49+grey*.4+29;
     }
   }
   c.putImageData(rgba,0,0);
-  return {img:toned,meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+  return {img:toned,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
 }
 
 // A route can be thousands of kilometres longer than either airport chart.
@@ -143,7 +161,7 @@ export function routeChart({utm,region:{local:r},arrival}){
     src.drawImage(source,0,0,w,h);
     const pixels=src.getImageData(0,0,w,h).data;
     input.width=0;
-    const pad=.66*Math.max(r.maxX-r.minX,r.maxZ-r.minZ);
+    const pad=.84*Math.max(r.maxX-r.minX,r.maxZ-r.minZ);
     const minX=r.minX-pad,maxX=r.maxX+pad,minZ=r.minZ-pad,maxZ=r.maxZ+pad;
     const img=document.createElement('canvas');
     const limit=arrival?1024:288;
