@@ -29,7 +29,7 @@ const files = [];
   }
 })(path.join(ROOT, 'src'));
 
-const rel = (f) => path.relative(ROOT, f);
+const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/');
 const lineOf = (text, i) => text.slice(0, i).split('\n').length;
 const STR = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\x60((?:[^\x60\\$]|\\.)*)\x60)`;
 let patched = 0, own = 0;
@@ -37,7 +37,7 @@ const overwritten = new Set();
 // patches on top of the game's own shader patches: file → the files whose injected GLSL it patches
 const LAYERED = {
   'src/world-sf/mapexp.js': ['src/world-sf/city_material.js'],
-  'src/world-sf/terrain-material.js': ['src/world-sf/terrain-atlas.js'],
+  'src/world-sf/terrain-material.js': ['src/world-sf/terrain-atlas.js', 'src/world-sf/terrain-alpine.js'],
 };
 const codeOf = (f) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
