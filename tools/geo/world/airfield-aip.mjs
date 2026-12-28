@@ -93,6 +93,15 @@ function strip(field, icao, r) {
     lengthM: r.length, widthM: r.width, surface: surface[r.surface],
     elevationM: Math.max(a.elevation, b.elevation),
   };
+  if (label === 'LTAD-11R/29L') {
+    // AD 2.12 leaves both surface cells blank. Require the independent
+    // pavement record instead of relying on the regional asphalt default.
+    assert.equal(match?.id, '239294');
+    assert.ok(distanceM(a, match.a) < 1 && distanceM(b, match.b) < 1);
+    assert.equal(match.surface, 'ASP');
+    row.surface = match.surface;
+    row.surfaceSource = index.provenance.source + ' runways.csv ' + match.id;
+  }
   // Default to the full-length takeoff direction even for consumers
   // that retain only the pair and its geometry.
   if (icao === 'LTFG' || icao === 'LTAO') {

@@ -102,6 +102,10 @@ if (process.argv.includes('--snapshot')) {
   assert.equal(kocaSeyit.b.elevationM, 14.64);
   assert.deepEqual(kocaSeyit.b.threshold, { lat: 39.5587472, lon: 27.021425, elevationM: 14.3 });
   assert.equal((await db.get('LTAL')).elevationM, 1074.12);
+  // LTAD AD 2.12 omits the surface of the short strip.
+  const etimesgut = (await db.get('LTAD')).runways.find(r => r.aIdent === '11R');
+  assert.equal(etimesgut.surface, 'ASP');
+  assert.equal(etimesgut.surfaceSource, 'OurAirports runways.csv 239294');
   const gazipasa = await db.get('LTFG');
   assert.equal(runwayStart(gazipasa, 'airliner').endIdent, '26');
   assert.equal(runwayStart(gazipasa, 'airliner', 'b'), null);
