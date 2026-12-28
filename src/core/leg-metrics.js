@@ -2,6 +2,7 @@
 // Each observation replaces earlier totals for (s, leg). Only the beacon owns s and n.
 import { AIRCRAFT } from '../aircraft/registry.js';
 import { CRUISE_RATES } from '../flight/long-haul-clock.js';
+import { contactStrip } from '../ground/runways.js';
 
 const SERVICES = new Set(['taxi', 'parked', 'rundown', 'connect', 'docking', 'unload', 'unloading', 'empty',
   'refuel', 'load', 'loading', 'loaded', 'disconnect', 'hook', 'push', 'towing', 'unhook', 'start', 'route',
@@ -13,6 +14,15 @@ const codeOf = field => field?.icao || field?.id;
 const validCode = code => typeof code === 'string' && code.length >= 2 && code.length <= 8 &&
   /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(code) && !PLACEHOLDERS.test(code);
 const RUNWAY = /^(?:0[1-9]|[12]\d|3[0-6])[LCR]?$/;
+
+// The final card is already rounded to ft/min, tenths of a metre and metres.
+// Only a complete, in-range measurement fits the existing v1 approach contract.
+function quality(card) {
+  if (![card.fpm, card.cl, card.tdz].every(v => Number.isFinite(v) && v >= 0)) return;
+  const sinkCms = Math.round(card.fpm * .508), offsetDm = Math.round(card.cl * 10);
+  if (sinkCms <= 3000 && offsetDm <= 2000 && Number.isInteger(card.tdz) && card.tdz <= 10000)
+    return { sinkCms, offsetDm, thresholdM: card.tdz };
+}
 
 function airportLookup(map, world) {
   if (map.id !== 'world') {
@@ -56,12 +66,23 @@ export function createLegMetrics({ state, map, send }) {
   const mid = typeof task?.id === 'string' && /^[a-z0-9_-]{1,64}$/.test(task.id) ? task.id : undefined;
   const goal = task?.objectives?.at(-1);
   const target = airport(task?.destination) || airport(runwayCode(goal?.target)) || airport(goal?.airports?.[0]);
-  const approach = () => airport(navRoute.approach?.rw?.airport, true);
+  const requested = () => (globe && view.assist?.app?.rw?.airport) || navRoute.approach?.rw?.airport;
+  const approach = () => airport(requested(), true);
   const metres = map.distance || distance;
   let leg = 0, open = false, src, dst, sp, rate, real, sim, way, lastTick;
-  let resets, finished, contact, landed, lastApproach, lastService;
+  let resets, finished, contact, landed, lastApproach, lastRequest, lastService, hadDestination;
+  let tookOff, depRwy;
   const previous = { x: 0, z: 0 };
   let pending = 0, published = 0;
+  function rememberApproach() {
+    lastApproach = navRoute.approach;
+    lastRequest = requested();
+  }
+  function updateTarget() {
+    if (!open || contact || (lastApproach === navRoute.approach && lastRequest === requested())) return;
+    rememberApproach();
+    dst = approach() || target;
+  }
   function anchor() {
     previous.x = view.position.x;
     previous.z = view.position.z;
@@ -70,9 +91,16 @@ export function createLegMetrics({ state, map, send }) {
     published = view.simTime;
   }
   function emit(st, outcome, step) {
+    // A chart edit can be followed by a save or pagehide before the next frame.
+    updateTarget();
     const data = { lv: 1, st, leg, mp, ac, rate, real: Math.floor(real + 1e-8), sim: Math.floor(sim + 1e-8), km: Math.round(way / 100) / 10 };
     if (src) data.src = src;
-    if (dst) data.dst = dst;
+    const destination = contact?.rated ? contact.airport : dst;
+    if (destination) { data.dst = destination; hadDestination = true; }
+    else if (globe && hadDestination) data.noDst = 1;
+    if (depRwy) data.depRwy = depRwy;
+    if (outcome === 'landed' && contact?.end) data.arrRwy = contact.end;
+    if (outcome === 'landed' && contact?.quality && !step) Object.assign(data, { step: 'approach' }, contact.quality);
     if (sp) data.sp = sp;
     if (mid) data.mid = mid;
     if (outcome) data.outcome = outcome;
@@ -84,7 +112,9 @@ export function createLegMetrics({ state, map, send }) {
     open = true;
     leg++;
     const spawn = state.spawn;
-    src = departure === undefined ? airport(spawn?.airport, true) || airport(runwayCode(task?.start?.runway)) : airport(departure);
+    // A streamed arrival may already have left the active terrain window.
+    src = departure === undefined ? airport(spawn?.airport, true) || airport(runwayCode(task?.start?.runway))
+      : landed && departure === dst ? dst : airport(departure);
     sp = undefined;
     let selection;
     if (globe && departure === undefined && !mission) {
@@ -95,10 +125,14 @@ export function createLegMetrics({ state, map, send }) {
     }
     // A takeoff after a completed landing may still have the old approach on the chart.
     dst = airport(final) || (landed && navRoute.approach === lastApproach ? undefined : approach()) || target || selection;
-    lastApproach = navRoute.approach;
+    rememberApproach();
+    hadDestination = false;
     rate = 1;
     real = sim = way = lastTick = 0;
-    contact = landed = false;
+    tookOff = resumed || !!final || (!landed && !!spawn?.airborne);
+    depRwy = undefined;
+    contact = null;
+    landed = false;
     lastService = null;
     finished = navRoute.finished;
     anchor();
@@ -108,30 +142,56 @@ export function createLegMetrics({ state, map, send }) {
     if (!open) return;
     if (view.crashed) outcome = 'crash';
     else if (view.ditched) outcome = 'ditched';
-    else if (contact && view.onGround && outcome === 'quit') outcome = 'landed';
+    else if (contact && view.onGround && outcome === 'quit' && (!globe || !state.landing?.awaitingResult)) outcome = 'landed';
+    if (outcome === 'landed') dst = contact?.airport;
     emit('end', outcome, result);
     open = false;
     landed = outcome === 'landed';
-    lastApproach = navRoute.approach;
+    rememberApproach();
   }
   function depart() {
     if (!landed || mission) return;
     start(false, dst || null);
   }
-  view.on('takeoff', () => { contact = false; depart(); });
+  view.on('takeoff', info => {
+    const bounce = contact && open;
+    contact = null;
+    depart();
+    if (!globe || !open || tookOff || bounce) return;
+    tookOff = true;
+    const p = Number.isFinite(info?.x) && Number.isFinite(info?.z) ? info : view.position;
+    // A runway number is magnetic. Use the same projected geometry as the tower,
+    // at the actual liftoff sample (the model announces takeoff half a second later).
+    const strip = Number.isFinite(view.heading) && contactStrip(world.runways, p, view.heading);
+    const code = airport(strip?.airport || world.runwayAt?.(p.x, p.z)?.airport, true);
+    if (code) {
+      src = code;
+      if (RUNWAY.test(strip?.ident)) depRwy = strip.ident;
+    }
+  });
   view.on('touchdown', info => {
     if (!open || info?.water || view.ditched || view.crashed) return;
-    contact = true;
-    const p = view.position;
-    dst = airport(world.runwayAt?.(p.x, p.z)?.airport);
+    const p = Number.isFinite(info?.x) && Number.isFinite(info?.z) ? info : view.position;
+    contact = { airport: info?.onRunway === false ? undefined : airport(world.runwayAt?.(p.x, p.z)?.airport, true) };
   });
 
   // Use the landing card's bounce window. An overflight or a touch-and-go is not a completed flight.
   function landing(card) {
     if (!open || view.crashed || view.ditched) return;
-    dst = card.onRunway ? airport(runwayCode(card.runway)) || dst : undefined;
-    contact = !card.touchAndGo;
-    emit('arrival', contact ? undefined : 'continue', 'touchdown');
+    if (card.touchAndGo) {
+      contact = null;
+      if (!globe) emit('arrival', 'continue', 'touchdown');
+      return;
+    }
+    const code = card.onRunway ? airport(runwayCode(card.runway), true) || contact?.airport : undefined;
+    contact = { airport: code, rated: true };
+    if (globe && !code) return;
+    if (globe) {
+      const end = typeof card.runway === 'string' && card.runway.split(' ')[1];
+      if (RUNWAY.test(end)) contact.end = end;
+      contact.quality = quality(card);
+    }
+    emit('arrival', undefined, 'touchdown');
   }
 
   // Called once per simulated presentation frame, after the model and mission update. flown is
@@ -141,10 +201,8 @@ export function createLegMetrics({ state, map, send }) {
       if (landed && !mission && navRoute.hasActive && navRoute.approach !== lastApproach && approach()) depart();
       return;
     }
-    if (!contact && lastApproach !== navRoute.approach) {
-      lastApproach = navRoute.approach;
-      dst = approach() || target;
-    }
+    const cancelled = lastApproach && !navRoute.approach;
+    updateTarget();
     // A worker can coalesce or drop requested steps. Count only the time it published.
     if (state.simHost.kind === 'worker') {
       flown = view.simTime - published;
@@ -155,7 +213,7 @@ export function createLegMetrics({ state, map, send }) {
       anchor();
     } else if (resets !== view.resets) {
       anchor();
-      contact = false;
+      contact = null;
       emit('seek');
     } else {
       real += elapsed;
@@ -177,7 +235,7 @@ export function createLegMetrics({ state, map, send }) {
     } else if (view.crashed || view.ditched) close(view.crashed ? 'crash' : 'ditched');
     else if (!mission && contact && view.onGround && !state.landing?.awaitingResult) close('landed');
     else {
-      if (navRoute.finished && !finished) emit('arrival', 'arrived', 'route');
+      if (navRoute.finished && !finished && !cancelled) emit('arrival', 'arrived', 'route');
       finished = navRoute.finished;
       if (real - lastTick >= 60 - 1e-8) { lastTick = real; emit('tick'); }
     }
@@ -187,8 +245,9 @@ export function createLegMetrics({ state, map, send }) {
     seekFinal(code) {
       // The free-flight challenge resets the view directly, even after a completed landing.
       if (!open) { start(false, null, code); return; }
-      contact = false;
-      lastApproach = navRoute.approach;
+      contact = null;
+      tookOff = true;
+      rememberApproach();
       dst = airport(code);
       anchor();
       emit('seek', undefined, 'final');

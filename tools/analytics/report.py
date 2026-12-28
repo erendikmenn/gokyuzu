@@ -1589,10 +1589,17 @@ def leg_observation(q):
         code = q.get(k, '')
         if leg_airport(code, q['s']):
             event[k] = code
-    if event['mp'] == 'world' and q.get('sp') != q['s']:
+    if event['mp'] == 'world':
         spawn = LEG_WORLD_SPAWN.fullmatch(q.get('sp', ''))
-        if spawn and leg_airport(spawn[1] or spawn[2], q['s']):
+        if spawn and q['sp'] != q['s'] and leg_airport(spawn[1] or spawn[2], q['s']):
             event['sp'] = q['sp']
+        if not q.get('dst') and q.get('noDst') == '1':
+            event['noDst'] = True
+        if 'src' in event and re.fullmatch(LEG_RUNWAY, q.get('depRwy', '')) and q['depRwy'] != q['s']:
+            event['depRwy'] = q['depRwy']
+        if ('dst' in event and event['st'] == 'end' and q.get('outcome') == 'landed'
+                and re.fullmatch(LEG_RUNWAY, q.get('arrRwy', '')) and q['arrRwy'] != q['s']):
+            event['arrRwy'] = q['arrRwy']
     for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
         if re.fullmatch(pattern, q.get(k, '')) and q[k] != q['s']:
             event[k] = q[k]
@@ -1630,7 +1637,11 @@ def flight_legs(pages):
             f['at'] = min(f['at'], at)
             for k in ('real', 'sim', 'km10'):
                 f[k] = max(f[k], e[k])
-            for k in ('src', 'dst', 'sp', 'mid', 'rate'):
+            # Legacy v1 events may omit optional fields. Only an explicit chart
+            # clear or an off-field stop revokes a previously observed target.
+            if e.get('noDst'):
+                f.pop('dst', None)
+            for k in ('src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'rate'):
                 if k in e:
                     f[k] = e[k]
             f['events'][st] += 1
@@ -3565,7 +3576,7 @@ def write_json(payload, path):
 
 def write_legs_jsonl(legs, path):
     """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
-    fields = ('mp', 'ac', 'src', 'dst', 'sp', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
+    fields = ('mp', 'ac', 'src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
               'events', 'rates', 'mission', 'service', 'touch')
     with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         for index, f in enumerate(legs, 1):

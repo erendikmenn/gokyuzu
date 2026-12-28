@@ -41,6 +41,12 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   kimliğidir (ör. `WORLD-GATE-KJFK`, `WORLD-KJFK-31L`). Raporda yalnızca oyun
   kalıplarına uyan seçimler yerel bölüm çıktısına girer. Görevde `mid` kullanılır.
   İkinci kalkışa ilk menü seçimi taşınmaz. Bu alanlar sayfa kimliği içermez.
+- Dünya'da `depRwy` kalkış anında doğrulanan pist yönüdür. `arrRwy` yalnızca
+  tamamlanan inişin kartından gelir. İkisi de 01–36 ve varsa L, C veya R ile
+  sınırlıdır. Havadaki yeni yaklaşma aynı bölümün hedefini değiştirir. Pas geçiş
+  ve dokunup kalkma bölümü bitirmez. İniş başka piste yapıldıysa o meydan
+  geçerlidir. Hedefin kaldırılması veya pist dışında durulması halinde `noDst=1`
+  önceki hedefi siler. Eski kayıtlarda yalnızca alanın eksik olması hedefi silmez.
 
 ## Mevcut v1 panosu
 
@@ -64,6 +70,11 @@ pist eşiğine mesafesi (`thresholdM`, m) birlikte geçerli olmalıdır. Üç or
 bu alt küme üzerinden, m/s ve metre olarak hesaplanır. Cihazdaki en yumuşak temas
 rekoru piste, uçak tipine ve temas sırasındaki kumanda moduna göre ayrı tutulur.
 Kişisel rekor sunucuya gönderilmez.
+
+Ortak Dünya uçuşunda son kartın ft/dk, metre ve eşikten metre ölçüleri
+`end/landed` olayında aynı `step=approach` biçimine çevrilir. Kartta eksik veya
+sınır dışı ölçü varsa ortalamaya girmez. Varış bildirimi ile taksi hızına kadar
+tamamlanan iniş ayrı sayılır.
 
 Saatlik günlük satırı sayıları gerilerse veya güncellenebilir günlerin toplam uçuş
 sayısı ve sürelerinde kayıp olursa son sağlıklı pano korunur. Geç bir başlangıç olayı

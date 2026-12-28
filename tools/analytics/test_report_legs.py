@@ -77,6 +77,26 @@ class LegTests(unittest.TestCase):
         self.assertEqual(row[6], 1)
         self.assertEqual(row[-5:], [3, 2, .9, 1.3, 410])
 
+    def test_clear_divert_and_land_on_another_runway(self):
+        events = [line(0, 'start'), line(1, 'save', dst='LTBJ', depRwy='35R'),
+                  line(2, 'end', dst='', noDst=1, outcome='landed', arrRwy='17L'),
+                  line(3, 'start', leg=2), line(4, 'tick', leg=2, dst='', noDst=1),
+                  line(5, 'end', leg=2, dst='LTFM', outcome='landed', depRwy='17L', arrRwy='35R'),
+                  line(6, 'end', leg=3, depRwy='00', arrRwy='37', outcome='landed'),
+                  line(7, 'end', leg=4, depRwy='private', arrRwy='09L', outcome='ditched')]
+        d = load(events[::-1] + events)
+        cleared, returned, malformed, ditch = d.legs
+        self.assertNotIn('dst', cleared)
+        self.assertNotIn('arrRwy', cleared)
+        self.assertEqual(cleared['depRwy'], '35R')
+        self.assertEqual((returned['src'], returned['dst'], returned['depRwy'], returned['arrRwy']),
+                         ('LTFM', 'LTFM', '17L', '35R'))
+        for f in [malformed, ditch]:
+            self.assertFalse({'depRwy', 'arrRwy'} & f.keys())
+        payload, _ = R.feed_snapshot(d, NOW)
+        self.assertEqual([row[:3] for row in tables(payload)['leg_routes']],
+                         [['LTFM', 'LTAC', 2], ['LTFM', 'LTFM', 1]])
+
     def test_fast_chart_previews_are_world_only(self):
         rows = [line(i, 'end', rate=r, leg=i+1, real=58, sim=1856, km=444.8, outcome='arrived')
                 for i, r in enumerate([32, 128, 512, 1024])]
