@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { column, shelves, PITCH, RACK, LANE, DECK } from './baggage-transfer.js';
+import { driveGear } from './baggage-drive.js';
 
 // Stand equipment is built once, in metres (+x right, -z forward). Bake
 // paint and steelwork into a single indexed body. Glazing shares the contact
@@ -283,7 +284,7 @@ function clevis({shape,box}){
 
 function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
   const tools=rampGeometry();
-  let driver;
+  let driver,drive;
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
   // Keep the same wheelbase and draw pin. The short nose and low
@@ -615,7 +616,7 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       for(const s of sides)shape(plate,rubber,LANE,.743,z+s*.052,.661,.078,1,0,s<0?pi:0);
       shape(plate,rubber,LANE+.3305,.743,z,.104,.078,1,0,half);
       shape(cap,seam,LANE+.3305,DECK-.052,z,.104,.104,1,0,half);
-      shape(roller,bright,LANE,DECK-.052,z,.104,.661,.104,0,0,half);
+      shape(roller,bright,LANE-.071,DECK-.052,z,.104,.519,.104,0,0,half);
     }
     for(const s of sides){
       box(rubber,LANE,.755,s*1.354,.684,.104,.062);
@@ -625,21 +626,17 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     box(caution,-.716,.792,0,.033,.051,2.807);
     // The outer ladder frame anchors the runners. Its uprights sit on
     // bay boundaries so the coloured cases remain legible from the apron.
-    box(navy,.741,.75,0,.069,.128,2.733);
+    box(navy,.733,.75,0,.056,.128,2.733);
     for(let i=-2;i<=2;i++){
-      box(steel,.741,1.422,i*PITCH,.038,1.23,.032);
-      shape(plate,rubberEdge,.761,1.422,i*PITCH,.019,1.22,1,0,half);
+      box(steel,.746,1.422,i*PITCH,.03,1.23,.027);
+      shape(plate,rubberEdge,.7615,1.4,i*PITCH,.018,1.21,1,0,half);
     }
     for(const y of shelves.slice(1)){
       box(navy,.716,y-.013,0,.035,.026,2.801);
       shape(plate,bright,.734,y-.005,0,2.774,.009,1,0,half);
     }
     shape(sleeve,bright,.741,2.018,0,.037,2.81,.037,half);
-    for(const z of [-PITCH,PITCH]){
-      box(navy,.748,.965,z,.076,.147,.072);
-      shape(nut,steel,.787,.987,z,.042,.042,1,0,half);
-      box(caution,.764,1.942,z,.022,.097,.064);
-    }
+    drive=driveGear(tools);
     for(const g of [plate,nut,sleeve,stud])g.dispose();
   }else if(name==='stairs_truck'){
     // Offset operator's cab clears the stringer at x=-.63, so the entry and
@@ -682,6 +679,7 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     box(rubber,0,.49,1.429,.203,.152,.291);
   }
   const geometry=finish(),steer=driver?.(geometry);
+  if(cart)geometry.userData.drive=drive;
   if(tug)for(const key of ['position','normal'])geometry.attributes[key].setUsage(T.DynamicDrawUsage);
   return {geometry,steer:tug?steer:null};
 }

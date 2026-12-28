@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BAG_INTERVAL } from './gate-load.js';
+import { markVertices } from './baggage-drive.js';
 import { rampGeometry } from './ramp-fleet.js';
 import { ease } from './ramp-traffic.js';
 
@@ -191,6 +192,7 @@ export function baggageOperator(mesh){
   // work lamps, shadow pass and disposal as the unoccupied cart.
   const body=mesh.geometry;
   mesh.geometry=mergeGeometries([body,kit]);
+  mesh.geometry.userData=body.userData;
   body.dispose();kit.dispose();
   const {position,normal}=mesh.geometry.attributes;
   for(let i=0;i<fixed;i++){
@@ -216,11 +218,7 @@ export function baggageOperator(mesh){
     gaze.setFromEuler(rot.set(0,look,-.38+.18*look));
     head(neck,gaze);
     for(const arm of arms)arm(shift,bodyTurn,angle);
-    for(const attr of [position,normal]){
-      attr.clearUpdateRanges();
-      attr.addUpdateRange((offset+fixed)*3,(bind.position.count-fixed)*3);
-      attr.needsUpdate=true;
-    }
+    for(const attr of [position,normal])markVertices(attr,offset+fixed,offset+bind.position.count);
   }
   pose(null,false,0);
   mesh.geometry.computeBoundingSphere();

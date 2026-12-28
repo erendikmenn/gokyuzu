@@ -13,8 +13,11 @@ function travel(t,ramp) {
   return (t-ramp/2)/(1-ramp);
 }
 
-function lift(slot, t, cart, local, box) {
-  const {d,high,rise,slide,seat,free,withdraw,stow,shelf}=slot;
+// The outboard slide and the inboard fingers share this one stroke,
+// including the five millimetres of lost motion after seating a case.
+export const forkHome=.728;
+export function liftPose(slot,t) {
+  const {high,rise,slide,seat,free,withdraw,stow,shelf}=slot;
   const stroke=(a,b)=>ease((t-a)/(b-a));
   // The platform rises between the rollers, above the two shelf runners.
   // Seat the case before withdrawing the forks through the gap underneath.
@@ -22,18 +25,26 @@ function lift(slot, t, cart, local, box) {
   const x=lerp(LANE,RACK,reach);
   const hoist=ease(Math.max(0,t/rise)**1.65);
   const y=lerp(lerp(DECK,high,hoist),shelf,stroke(slide,seat));
-  const parked=.728;
-  const top=lerp(lerp(parked,y,stroke(-.12,0))-.005*stroke(seat,free),parked,stroke(withdraw,stow));
+  const top=lerp(lerp(forkHome,y,stroke(-.12,0))-.005*stroke(seat,free),forkHome,stroke(withdraw,stow));
   const centre=lerp(x,LANE,stroke(free,withdraw));
-  const base=LANE+.146, start=Math.min(x-.166,base-.06), end=centre+.211;
+  return {x,y,top,centre};
+}
+
+function lift(slot,t,cart,local,box) {
+  const {d}=slot;
+  const {x,y,top,centre}=liftPose(slot,t);
+  // Reach the outer runner without entering the ladder frame. The
+  // heels travel back with the tips, exposing the slides on the return.
+  const base=LANE+.146, start=Math.min(centre-.3,base-.08), end=centre+.328;
   // A separate yellow tip shares a bearing plane with the tine. Keep
   // the two top faces disjoint to avoid flicker in the close-up.
-  const shoulder=end-.052;
+  const shoulder=end-.115;
   for(const s of [-1,1]){
     const at=(r,y)=>local(cart,d+s*PITCH/6,r,y);
     const length=top-.02-.704;
-    box(0x97a6b2,at(base,.704+length*.5),.092,length,.034,cart.h);
-    box(0xec9724,at(base,.704+length*.22),.117,length*.44,.038,cart.h);
+    const sleeve=length*.48;
+    box(0x97a6b2,at(base,.704+(sleeve+length)*.5),.107,length-sleeve,.034,cart.h);
+    box(0xec9724,at(base,.704+sleeve*.5),.146,sleeve,.038,cart.h);
     box(0x384859,at((start+shoulder)*.5,top-.01),shoulder-start,.02,.036,cart.h);
     box(0xffbf37,at((shoulder+end)*.5,top-.01),end-shoulder,.02,.04,cart.h);
   }

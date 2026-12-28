@@ -198,7 +198,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
       tug: clone('tug'), tanker: clone('fuel_truck'),
       train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],
     };
-    if(hasTrain())gear.bindTrain(root.getObjectByName('baggage_cart-close'));
+    if(hasTrain())gear.bindTrain(root.getObjectsByProperty('name','baggage_cart-close'));
     update(trip, null, 0);
     bay.visible = true;
   }, error => console.warn('[ground] props', error.message));
