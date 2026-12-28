@@ -1,6 +1,6 @@
 // Construction primitives shared by the surveyed buildings. Coordinates are
 // metres. Keep all surfaces in the owning site's indexed vertex-colour buffer.
-import { ShapeUtils, Vector2 } from 'three';
+import { ShapeUtils, Vector2, Vector3 } from 'three';
 
 export const sides=[-1,1];
 export const tau=2*Math.PI;
@@ -15,6 +15,22 @@ export function wall(x,z,nx=0,nz=1) {
 
 export function panel(m,p,x,y,w,h,d,col) {
   m.face(col,p(x-w/2,y,d),p(x+w/2,y,d),p(x+w/2,y+h,d),p(x-w/2,y+h,d));
+}
+
+// Round structural member along an arbitrary axis. Reserve this for large
+// exposed tubes. Cross-bracing can use the cheaper three-sided m.beam.
+export function pipe(m,a,b,r,col,n=8,top=r) {
+  const u=new Vector3().fromArray(b).sub(new Vector3().fromArray(a)).normalize();
+  const v=new Vector3().crossVectors(u,Math.abs(u.y)>.95?new Vector3(1,0,0):new Vector3(0,1,0)).normalize();
+  const w=new Vector3().crossVectors(u,v);
+  const ring=(p,r)=>Array.from({length:n},(_,i)=>{
+    const angle=tau*i/n;
+    return new Vector3().fromArray(p).addScaledVector(v,r*Math.cos(angle))
+      .addScaledVector(w,r*Math.sin(angle)).toArray();
+  });
+  const start=ring(a,r);
+  m.skin(start,ring(b,top),col);
+  for(let i=2;i<n;i++)m.face(col,start[0],start[i],start[i-1]);
 }
 
 // A concave footprint needs an actual roof triangulation. The simple fan

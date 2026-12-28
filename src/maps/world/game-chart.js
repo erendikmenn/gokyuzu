@@ -64,6 +64,7 @@ const names={
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
+  'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali',
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[

@@ -7,6 +7,9 @@ import { louvrePyramid } from './landmark-louvre.js';
 import { catedralDaSe } from './landmark-se.js';
 import { copan, masp } from './landmark-paulista.js';
 import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano.js';
+import { londonEye } from './landmark-london-eye.js';
+import { gherkin, theShard } from './landmark-london-towers.js';
+import { stPauls } from './landmark-st-pauls.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -640,6 +643,7 @@ const build = {
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
+  'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
 };
 
 // Reusable, metre-scale asset. The caller owns the result. A site with
