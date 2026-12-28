@@ -70,8 +70,28 @@ export function markings(root, stop, bays, stairs, ground) {
 }
 
 export function equipment(root, ground) {
-  const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 340);
-  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 46);
+  const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
+  const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 62);
+  // One instanced, feathered contact shadow for equipment outside the
+  // aircraft shadow frustum. The centre and perimeter share one material.
+  const disc = new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
+  const rgba = new Float32Array(disc.attributes.position.count * 4);
+  rgba[3]=1;
+  disc.setAttribute('color',new THREE.BufferAttribute(rgba,4));
+  const shade = new THREE.InstancedMesh(disc,new THREE.MeshBasicMaterial({
+    transparent:true,opacity:.48,depthWrite:false,vertexColors:true,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+  }),12);
+  shade.name='apron-contact'; shade.count=0;
+  root.add(shade);
+  const contact = new THREE.Object3D();
+  function shadow(p,h,x,z) {
+    contact.position.set(p.x,p.y+.026,p.z);
+    contact.scale.set(x,1,z);
+    contact.rotation.y=-h*rad;
+    contact.updateMatrix();
+    shade.setMatrixAt(shade.count++,contact.matrix);
+  }
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
   const lerp = (a, b, k) => new THREE.Vector3().lerpVectors(a, b, k);
@@ -132,6 +152,7 @@ export function equipment(root, ground) {
     }
     const foot = ground(head, 0);
     const base={...foot,h};
+    shadow(foot,h,1.43,2.22);
     for(const s of [-1,1]){
       const a=local(base,.681*s,0,.65),b=local(head,.681*s,0,-.02);
       tubes.beam(0x566775,a,lerp(a,b,.64),.388,.388);
@@ -165,6 +186,7 @@ export function equipment(root, ground) {
     // Hold the marshaller to port of the tug's approach and the lead-in.
     const at = (x, y, d = 0) => local(stop, 8.1 + d, x - 4.5, y);
     const vest = 0xd8ed3a, navy = 0x273545, skin = 0xa67151;
+    shadow(at(0,0),stop.h,.66,.48);
     const ready = signal === 'stop', rest = signal === 'rest';
     box(navy,at(0,.915),.37,.24,.238,stop.h);
     box(vest, at(0, 1.184), .42, .502, .26, stop.h);
@@ -303,6 +325,35 @@ export function equipment(root, ground) {
     beam(steel, raised(a, -.22), a, .12, .12);
     beam(0x465361,mount,lerp(mount,pivot,.41),.161,.164);
     beam(bright,lerp(mount,pivot,.39),pivot,.091,.093);
+    // A wheeled, telescoping support under the belt. The deck rolls out
+    // with the folding beam. Its top stays below the case path.
+    if (unfold > .08) {
+      const deck = (t,x,y) => {
+        const p=lerp(a,b,t);
+        p.y=first.y;
+        return local({...p,h:nose.h},x,0,y);
+      };
+      const w=Math.min(1,span/2.6);
+      const h=nose.h;
+      shadow(deck(.38,0,0),h,span*.48,1.27*w);
+      beam(0x536577,deck(.03,0,.445),deck(.71,0,.445),1.15*w,.194);
+      for (const side of [-1,1]) {
+        const x=side*w;
+        const jack=deck(.16,.45*x,.53), upper=local({...pivot,h},.45*x,0,0);
+        beam(white,deck(.05,.58*x,.46),deck(.70,.58*x,.46),.125,.262);
+        beam(yellow,deck(.05,.65*x,.51),deck(.70,.65*x,.51),.025,.069);
+        beam(steel,deck(.68,.45*x,.54),local({...a,h},.45*x,0,-.115),.116,.15);
+        tubes.beam(0x44505f,jack,lerp(jack,upper,.58),.171,.171);
+        tubes.beam(bright,lerp(jack,upper,.55),upper,.098,.098);
+        for (const t of [.13,.63]) {
+          const rim = r=>deck(t,r*x,.294*w);
+          tubes.beam(0x20242c,rim(.532),rim(.771),.575*w,.575*w);
+          tubes.beam(steel,rim(.759),rim(.787),.32*w,.32*w);
+          tubes.beam(bright,rim(.782),rim(.812),.172*w,.172*w);
+        }
+        box(0x991e15,deck(.05,.49*x,.455),.153*w,.094,.092,h);
+      }
+    }
     const bars = Math.min(27, Math.floor(span / .27));
     for (let i = 1; i <= bars; i++)
       box(steel, raised(lerp(a, b, i * .27 / span), .09), .054, .034, .92, nose.h);
@@ -329,7 +380,6 @@ export function equipment(root, ground) {
   function tanker(p, nose, fuel, k) {
     const socket = local(p, -3.65, -1.18, 1.28);
     box(steel, socket, .21, .56, .75, p.h);
-    box(yellow, local(p, 3.5, .48, 3.25), .22, .21, .22, p.h);
     for (const s of [-1, 1]) {
       box(white, local(p, 4.71, .94 * s, .84), .24, .18, .055, p.h);
       box(0xc63824, local(p, -4.42, .95 * s, .87), .24, .19, .07, p.h);
@@ -386,9 +436,9 @@ export function equipment(root, ground) {
   }
 
   return {
-    begin() { parts.reset(); tubes.reset(); },
-    finish() { parts.finish(); tubes.finish(); },
-    dispose() { parts.dispose(); tubes.dispose(); },
+    begin() { parts.reset(); tubes.reset(); shade.count=0; },
+    finish() { parts.finish(); tubes.finish(); shade.instanceMatrix.needsUpdate=true; shade.boundingSphere=null; },
+    dispose() { parts.dispose(); tubes.dispose(); shade.removeFromParent(); shade.dispose(); disc.dispose(); shade.material.dispose(); },
     marshal, stairs, bridge, train, tanker, drawbar,
   };
 }
