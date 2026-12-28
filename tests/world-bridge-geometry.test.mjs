@@ -54,3 +54,19 @@ for(const night of [false,true])for(const [cityProfile,maxVertices] of [
 const dark=bridgeGeometry(bytes,{...tile,night:true});
 assert.ok(dark.color[0]<mesh.color[0]/3 && dark.color.includes(255),'dark deck with lamp highlights');
 console.log('PASS worker budgets preserve the water crossing and night lights');
+
+const bank=bridgeGeometry(vectors([
+  [{class:'minor'},[[1680,2048],[1920,2048]]],
+  [{...road,class:'minor'},[[1920,2048],[2120,2048]]],
+  [{class:'minor'},[[2120,2048],[2240,2048]]]],
+  {water:[[{class:'river'},[[1930,1900],[2110,1900],[2110,2120],[1930,2120]],3]]}),tile);
+let lines=0;
+for(let i=bank.spans[6];i<bank.spans[7];i+=3) {
+  const y=Array.from(bank.index.subarray(i,i+3),j=>bank.position[3*j+1]);
+  if(y.some(v=>Math.abs(v-.064)<.001)) {
+    assert.ok(y.every(v=>Math.abs(v-.064)<.001),'the stripe stays on the road through both tapers');
+    lines++;
+  }
+}
+assert.equal(lines,2*(bank.stations.length/5-1));
+console.log('PASS tapered road transitions keep a continuous paint strip');

@@ -6,6 +6,7 @@ import { PbfReader } from 'pbf';
 import { corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
 import { eastRiver } from './bridge-east-river.js';
+import { seine } from './bridge-seine.js';
 
 // Fallback widths include the edges of the slab. The transport class
 // alone never indicates a crossing.
@@ -18,6 +19,54 @@ function lengthOf(points) {
   let length=0;
   for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
   return length;
+}
+
+const kindOf=p=>p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'rail':'road';
+
+// A short river span can end right at the quay. Carry its transition
+// a few metres along a confirmed continuation of the same mode only.
+function approaches(routes,layer,step,half) {
+  const candidates=new Map();
+  const cell=(x,z)=>Math.floor(x/4)*2048+Math.floor(z/4);
+  for(const r of routes) {
+    if(!r.wet||r.level!==1||r.length<24||r.length>280)continue;
+    const p=r.points;
+    for(const [edge,a,b] of [[r.start,p[0],p[1]],[r.end,p.at(-1),p.at(-2)]]) {
+      if(edge.seam||edge.joint)continue;
+      const d=Math.hypot(b.x-a.x,b.z-a.z);
+      const q={a,edge,dx:(a.x-b.x)/d,dz:(a.z-b.z)/d,kind:r.kind};
+      for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++) {
+        const key=cell(a.x,a.z)+2048*x+z;
+        if(!candidates.has(key))candidates.set(key,[]);
+        candidates.get(key).push(q);
+      }
+    }
+  }
+  if(!candidates.size)return;
+  function match(p,q,kind) {
+    const x=p.x*step-half,z=p.y*step-half;
+    const targets=candidates.get(cell(x,z));
+    if(!targets)return;
+    const dx=(q.x-p.x)*step,dz=(q.y-p.y)*step,d=Math.hypot(dx,dz);
+    if(d<3)return;
+    for(const target of targets) {
+      const {a,edge}=target;
+      if(target.kind!==kind || Math.hypot(a.x-x,a.z-z)>1.6)continue;
+      const alignment=(dx*target.dx+dz*target.dz)/d;
+      if(alignment<=(edge.alignment||.95))continue;
+      const u=x+dx*Math.min(1,14/d),v=z+dz*Math.min(1,14/d);
+      if(Math.max(Math.abs(u),Math.abs(v))>=half)continue;
+      edge.approach={x:u,z:v};edge.alignment=alignment;
+    }
+  }
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i),p=f.properties;
+    if(f.type!==2||p.brunnel||+p.layer||p.indoor||!widths.has(p.class))continue;
+    for(const line of f.loadGeometry())if(line.length>1) {
+      match(line[0],line[1],kindOf(p));
+      match(line.at(-1),line.at(-2),kindOf(p));
+    }
+  }
 }
 
 function local(line,step,half) {
@@ -133,7 +182,7 @@ export function bridgePaths(bytes,job) {
       }
     }
     if(f.type!==2||!widths.has(p.class)||p.subclass==='platform'||p.subclass==='corridor')continue;
-    const kind=p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'rail':'road';
+    const kind=kindOf(p);
     const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
     for(const line of f.loadGeometry()) {
       const points=local(line,step,half),length=lengthOf(points);
@@ -144,6 +193,8 @@ export function bridgePaths(bytes,job) {
   if(routes.length) {
     const shapes=waters(layers,span);
     for(const r of routes)r.wet=crossesWater(r.points,shapes);
+    approaches(routes,layer,step,half);
   }
+  seine(routes,job,span,layers);
   return eastRiver(unclaimed(routes,job,span),job,span,layers);
 }

@@ -101,3 +101,10 @@ assert.equal(partial.length,1);
 assert.ok(partial[0].wet && partial[0].width>24 && partial[0].length>1000);
 assert.equal(partial[0].suspension,undefined);
 console.log('PASS no invented suspension structure with missing tower data');
+
+const water={water:[[{class:'river'},[[1990,1890],[2100,1890],[2100,2250],[1990,2250]],3]]};
+const withRoad=bridgePaths(vectors([[road,across],[{class:'primary'},[[1948,2048],[1910,2040]]],
+  [{class:'primary'},[[2148,2048],[2148,2160]]]],water),tile)[0];
+assert.ok(withRoad.start.approach.x<withRoad.points[0].x-5);
+assert.equal(withRoad.end.approach,undefined,'do not extend onto a transverse quay');
+console.log('PASS only aligned connecting roads carry bank transitions');

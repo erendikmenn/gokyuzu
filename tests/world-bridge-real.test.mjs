@@ -32,6 +32,16 @@ for(const y of [9830,9831]) {
 }
 console.log('PASS local archive Pont d’Iéna and Sydney Harbour exclusions');
 
+const seine=[...paths(8298,5636),...paths(8299,5636)];
+for(const [name,positions] of [['Pont Louis-Philippe',[32,67]],['Pont Notre-Dame',[23,88]],
+  ['Pont de la Tournelle',[5,86]],['Pont Saint-Louis',[]]]) {
+  const route=seine.find(r=>r.seine?.name===name);
+  assert.ok(route,name);
+  assert.equal(route.seine.piers.length,positions.length);
+  for(const [i,s] of positions.entries())assert.ok(Math.abs(route.seine.piers[i]-s)<2,name+' cutwater');
+}
+console.log('PASS opposing Seine pier outlines, including one unobstructed Saint-Louis span');
+
 const ny=paths(4824,6160);
 for(const [name,expected,tall] of [['Brooklyn Bridge',486,83],['Manhattan Bridge',446,102]]) {
   const sites=ny.filter(r=>r.suspension?.name===name);
@@ -83,6 +93,10 @@ try {
     assert.ok(Math.abs(p.distanceTo(q)-14.2)<.8,'width from the mapped Saint-Louis envelope');
     const y=height(0,0);
     assert.ok(y>24&&y<28 && p.y>y+4 && p.y<y+11);
+    assert.ok((end-from)/STATION>10,'a smooth girder profile across the single span');
+    const a0=at(from?g.stations[from-1]:0);
+    const a1=at(g.stations[end-STATION-1]);
+    assert.ok(a0.distanceTo(a1)>81&&a0.distanceTo(a1)<86,'short transitions follow both surveyed footways');
     for(const k of [from,end-STATION]) {
       const j=k?g.stations[k-1]:0;
       const a=at(j).lerp(at(j+1),.5);

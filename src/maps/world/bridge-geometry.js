@@ -71,12 +71,25 @@ function batch(night) {
 // from sending a vertex across the street.
 function sections(r) {
   const {points,length}=r,stops=[0,length];
+  const from=r.start.approach,to=r.end.approach;
+  const lead=from?Math.hypot(points[0].x-from.x,points[0].z-from.z):0;
+  const tail=to?Math.hypot(points.at(-1).x-to.x,points.at(-1).z-to.z):0;
+  const total=length+lead+tail;
   const bays=Math.max(1,Math.round(length/(r.wet?95:52)));
-  const approach=Math.min(length*.31,46);
-  if(!r.start.seam&&!r.start.joint)stops.push(approach);
-  if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
-  for(let i=1;i<bays;i++)stops.push(length*i/bays);
-  if(bays===1 && length>16)stops.push(length/2);
+  const arch=r.seine?[0,...r.seine.piers,length]:null;
+  if(arch) {
+    for(let i=1;i<arch.length;i++) {
+      const a=arch[i-1],b=arch[i],n=r.seine.steel?12:Math.min(10,Math.max(2,Math.round((b-a)/4)));
+      for(let j=1;j<n;j++)stops.push(a+(b-a)*j/n);
+      if(b<length)stops.push(b);
+    }
+  } else {
+    const approach=Math.min(length*.31,46);
+    if(!r.start.seam&&!r.start.joint)stops.push(approach);
+    if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
+    for(let i=1;i<bays;i++)stops.push(length*i/bays);
+    if(bays===1 && length>16)stops.push(length/2);
+  }
   const path=[0];
   for(let i=1;i<points.length;i++) {
     const a=points[i-1],b=points[i];
@@ -86,14 +99,23 @@ function sections(r) {
   }
   stops.sort((a,b)=>a-b);
   const slices=[];
+  if(lead)slices.push({...from,s:-lead,tip:true});
   let j=1;
   for(const s of stops) {
     if(s>0 && s<length && (s-slices.at(-1).s<.8||length-s<.8))continue;
     while(j<path.length-1 && s>path[j])j++;
     const a=points[j-1],b=points[j],t=(s-path[j-1])/(path[j]-path[j-1]);
-    const pier=s>4 && s<length-4 && Math.abs(s*bays/length-Math.round(s*bays/length))<1e-5;
-    slices.push({s,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,pier});
+    const pier=arch?r.seine.piers.includes(s):
+      s>4 && s<length-4 && Math.abs(s*bays/length-Math.round(s*bays/length))<1e-5;
+    const p={s,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,pier};
+    if(arch&&!r.seine.steel) {
+      const i=arch.findIndex(d=>d>s);
+      const u=i<0?1:(s-arch[i-1])/(arch[i]-arch[i-1]);
+      p.depth=.88+3.3*(2*u-1)**2;
+    }
+    slices.push(p);
   }
+  if(tail)slices.push({...to,s:length+tail,tip:true});
   for(let i=0;i<slices.length;i++) {
     const p=slices[i],a=slices[i-1]||p,b=slices[i+1]||p;
     const d=Math.hypot(p.x-a.x,p.z-a.z)||1,e=Math.hypot(b.x-p.x,b.z-p.z)||1;
@@ -104,22 +126,29 @@ function sections(r) {
     // nominal clearance at both copies of every joint, even when one
     // clipped approach is much shorter than a normal ramp.
     const h=6.2*r.level,lo=r.start.seam?h:6.2*(r.start.joint||0),hi=r.end.seam?h:6.2*(r.end.joint||0);
-    const grade=lo+(hi-lo)*p.s/length;
-    p.rise=.24+Math.max(grade,Math.min(h,lo+p.s*.16,hi+(length-p.s)*.16));
+    const s=lead+p.s;
+    p.t=s/total;
+    const grade=lo+(hi-lo)*p.t;
+    if(r.wet && !lo && !hi && total<180) {
+      p.rise=.24+Math.min(h,total*.044)*4*p.t*(1-p.t);
+    } else p.rise=.24+Math.max(grade,Math.min(h,lo+s*.16,hi+(total-s)*.16));
   }
   return slices;
 }
 
 function deck(r,g,detail) {
   const {vertex,quad,box,station}=g;
-  const w=r.width/2,depth=Math.max(.55,Math.min(2.8,.72+w*.15));
+  const stone=r.seine&&!r.seine.steel,metal=r.seine?.steel;
   const rail=r.kind==='rail',road=r.kind==='road';
-  const bed=rail?0x6a6158:road?asphalt:0xa39c8d;
-  const edge=r.wet?0xb8b4a7:0x9d9d98;
+  const bed=rail?0x6a6158:road?asphalt:0x99948a;
+  const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
   let prev=-1;
   for(const p of sections(r)) {
+    const w=r.width*(p.tip?.4:.5);
+    const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
     const j=vertex(p,-w,0,bed);
-    vertex(p,w,0,bed);vertex(p,-w,-depth,steel);vertex(p,w,-depth,shade);
+    vertex(p,w,0,bed);
+    vertex(p,-w,-depth,stone?0x9f9282:steel);vertex(p,w,-depth,stone?0x827665:shade);
     if(prev>=0) {
       quad(0,prev,prev+1,j+1,j);
       quad(0,prev,j,j+2,prev+2);
@@ -129,10 +158,10 @@ function deck(r,g,detail) {
     if(detail) {
       for(const sign of [-1,1]) {
         const u=sign*w;
-        const i=vertex(p,u,0,edge);
-        vertex(p,u,1.1,concrete);
+        const i=vertex(p,u,metal?.89:0,edge);
+        vertex(p,u,1.1,metal?0x607b95:concrete);
         if(detail===2) {
-          vertex(p,u-sign*Math.min(.18,w*.14),1.1,stripe);
+          vertex(p,u-sign*Math.min(.18,w*.14),1.1,metal?0x8496a5:stripe);
           vertex(p,u,.12,edge);
           vertex(p,u-sign*Math.min(1.5,w*.18),.12,edge);
         }
@@ -144,8 +173,17 @@ function deck(r,g,detail) {
             quad(2,a+3,i+3,i+4,a+4);
           }
         }
+        if(metal) {
+          // Open steel parapet, posts and the lower flange of the girder.
+          const k=vertex(p,u,.08,edge,-.09);
+          vertex(p,u,.08,edge,.09);vertex(p,u,1,edge,.09);vertex(p,u,1,edge,-.09);
+          quad(1,k,k+1,k+2,k+3);
+          vertex(p,u+sign*.06,-depth+.18,edge);
+          vertex(p,u+sign*.06,-.24,0x59748b);
+          if(prev>=0)quad(1,prev+k-j+4,k+4,k+5,prev+k-j+5);
+        }
       }
-      if(detail===2 && (rail||road&&w>3.2)) {
+      if(detail===2 && (rail||road&&r.width>6.4)) {
         for(const s of rail?[-.72,.72]:[0]) {
           const i=vertex(p,s-.094,.064,rail?concrete:stripe);
           vertex(p,s+.094,.064,rail?concrete:stripe);
@@ -153,18 +191,26 @@ function deck(r,g,detail) {
         }
       }
     }
-    if(p.pier) {
-      const foot=Math.max(.65,w*.37);
-      box(0,p,-foot,foot,FOOT,-depth,1.05,0x928f82,0x706e66);
-      if(detail)box(1,p,-w*.86,w*.86,-depth-.74,-depth,1.26,concrete,0x918f86);
+    if(r.seine && ((p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach))) {
+      box(0,p,-w-.3,w+.3,FOOT,-.38,1.18,concrete,0x928573);
     }
-    if(g.night && detail && road && (p.pier||r.length<90))for(const s of [-1,1]) {
+    if(p.pier) {
+      if(stone) {
+        box(0,p,-w-1.8,w+1.8,FOOT,-.35,1.78,0xc0b39e,0x897967);
+        if(detail)box(1,p,-w-2,w+2,-1.3,-.7,1.94,0xd1c7b3,0x9d8d7c);
+      } else {
+        const foot=Math.max(.65,w*.37);
+        box(0,p,-foot,foot,FOOT,-depth,1.05,0x928f82,0x706e66);
+        if(detail)box(1,p,-w*.86,w*.86,-depth-.74,-depth,1.26,concrete,0x918f86);
+      }
+    }
+    if(g.night && detail && (road||metal) && (p.pier||r.length<90))for(const s of [-1,1]) {
       const u=s*(w-.24);
       const i=vertex(p,u-.36,1.16,amber,-.65);
       vertex(p,u-.36,1.16,amber,.65);vertex(p,u+.36,1.59,amber,.65);vertex(p,u+.36,1.59,amber,-.65);
       quad(1,i,i+1,i+2,i+3);
     }
-    station(p,p.s/r.length,p.rise);
+    station(p,p.t,p.rise);
     prev=j;
   }
 }

@@ -1,0 +1,51 @@
+// Paris: distinguish the modern single girder from neighbouring masonry
+// spans. Cross-check the road name and the actual bridge footprint before
+// using its opposing cutwaters. No extra map pages or landmark models.
+const girder='Pont Saint-Louis';
+const names=new Set([girder,'Pont Louis-Philippe','Pont Marie','Pont Neuf',
+  'Pont Notre-Dame','Pont de la Tournelle']);
+
+function cutwaters(r,a,u,v) {
+  const {ring}=r.outline,n=ring.length-1;
+  const sides=[[],[]];
+  const across=p=>(p.z-a.z)*u-(p.x-a.x)*v;
+  for(let i=0;i<n;i++) {
+    const p=ring[i],d=across(p),width=Math.abs(d);
+    if(width<r.width/2+1.1||width<Math.abs(across(ring[(i+n-1)%n]))||
+       width<Math.abs(across(ring[(i+1)%n])))continue;
+    const s=(p.x-a.x)*u+(p.z-a.z)*v;
+    const margin=Math.min(10,r.length*.13);
+    if(s>(r.start.seam?2:margin) && s<r.length-(r.end.seam?2:margin))sides[+(d>0)].push(s);
+  }
+  const piers=[];
+  for(const s of sides[0])for(const t of sides[1]) {
+    const center=(s+t)/2;
+    if(Math.abs(s-t)<5 && !piers.some(p=>Math.abs(p-center)<8))piers.push(center);
+  }
+  return piers.sort((a,b)=>a-b);
+}
+
+export function seine(routes,job,span,layers) {
+  if(job.x<8298||job.x>8299||job.y!==5636)return;
+  const layer=layers.transportation_name;
+  for(let i=0;i<layer?.length;i++) {
+    const f=layer.feature(i),{name}=f.properties;
+    if(f.type!==2||!names.has(name))continue;
+    const scale=span/f.extent;
+    for(const line of f.loadGeometry())for(const r of routes) {
+      if(r.seine||!r.outline||!r.wet||r.length<45||r.points.length!==2)continue;
+      const [a,b]=r.points,u=(b.x-a.x)/r.length,v=(b.z-a.z)/r.length;
+      const cx=(a.x+b.x)/2+span/2,cz=(a.z+b.z)/2+span/2;
+      for(let k=1;k<line.length;k++) {
+        const p=line[k-1],q=line[k];
+        const dx=(q.x-p.x)*scale,dz=(q.y-p.y)*scale,d=Math.hypot(dx,dz);
+        if(!d || Math.abs(dx*u+dz*v)<.97*d)continue;
+        const x=cx-p.x*scale,z=cz-p.y*scale,t=(x*dx+z*dz)/(d*d);
+        if(t<0||t>1||Math.abs(x*dz-z*dx)>d*r.width/2)continue;
+        const steel=name===girder,piers=steel?[]:cutwaters(r,a,u,v);
+        if(steel||piers.length)r.seine={name,steel,piers};
+        break;
+      }
+    }
+  }
+}
