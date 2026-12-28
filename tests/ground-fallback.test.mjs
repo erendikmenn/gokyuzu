@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { distance, groundGame } from './ground-game.mjs';
+import { atStand } from '../src/ground/stands.js';
 
 for (const id of ['LTFJ','SBGR']) {
   const g=groundGame(id,{assist:true});
@@ -33,4 +34,40 @@ for (const id of ['LTFJ','SBGR']) {
   assert.ok(!g.ops.active && !g.state.owner && g.f.parkingBrake);
   g.dispose();
   console.log('PASS no runway catalogue or nav UI, keep parking and manual taxi');
+}
+
+// The visible lead-in at Park 14 ends on the apron. The next parallel
+// taxiway is across a gap in the native ground mesh, not a straight exit.
+for(const id of ['LTFJ','SBGR']){
+  const g=groundGame(id,{assist:true,spawn({ends}){
+    const r=ends.find(e=>e.ident===(id==='LTFJ'?'06R':'10L'));
+    return {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course};
+  }});
+  if(id==='LTFJ'){
+    const stop={...g.gate.stop,h:g.gate.headingDeg};
+    const paved=d=>g.gate.paved(atStand(stop,-d));
+    assert.ok(paved(105) && !paved(150) && paved(192));
+  } else assert.equal(g.gate.mapped,false);
+  assert.ok(g.request() && g.ops.active.phase==='taxi');
+  assert.ok(!g.button('planIn') && !g.button('atc'));
+  assert.match(g.document.body.textContent,/Otomatik taksi yolu yok/);
+  g.lever.throttle=.3;
+  for(let i=0;i<40;i++)g.step(.1);
+  assert.ok(g.f.groundSpeed>.1 && !g.f.assist.on);
+  g.press('cancel');
+  assert.ok(!g.ops.active && !g.state.owner && !g.f.assist.on,'no takeoff assist while taxiing');
+  g.step(.1);
+  assert.ok(g.f.throttle<.4 && !g.f.parkingBrake);
+  g.dispose();
+  console.log('PASS',id,'no false clearance or takeoff thrust on manual release');
+}
+
+// Even the straight push must fit the mounted apron under all wheels.
+{
+  const g=groundGame('LTFJ');
+  const paved=g.gate.paved;
+  g.gate.paved=p=>paved(p) && distance(p,g.gate.stop)<49;
+  assert.ok(!g.request() && !g.ops.active && !g.state.owner);
+  g.dispose();
+  console.log('PASS reject missing native pavement behind Park 14');
 }
