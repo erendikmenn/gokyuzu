@@ -13,7 +13,7 @@ For cruise-only corridors, use --layers 4 dem 1 to omit low-altitude textures.
 --city-plan accepts city_plan.py JSON
 for matching city and OSM priorities. Alternatively --cities reads points, e.g.
 Natural Earth ne_50m_populated_places_simple.geojson (public domain). Airfields
-come straight from the base map. The airport centre and both ends of each precise
+come from the base map with the reviewed Türkiye join. The airport centre and both ends of each precise
 runway enter the plan. --radius-km adds a box at every point, including across
 the date line. No side effects on the original catalog or installed city assets.
 
@@ -40,6 +40,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from airfield_aip import reviewed_runways
 
 GROUP_LIMIT = 5_000_000
 LAYERS = ('20', '4', 'dem', '1')
@@ -161,7 +163,8 @@ def airport_sites(index, blobs, selection):
     groups = defaultdict(list)
     for k, (blob, offset, size) in index.items():
         if '/tiles/' in k:
-            groups[blob].append((offset, size))
+            revision = k.split('/tiles/', 1)[0].rsplit('/', 1)[-1]
+            groups[blob].append((offset, size, revision))
     airports = {}
     for blob, ranges in groups.items():
         if not re.fullmatch('[0-9a-f]{24}', blob):
@@ -169,14 +172,15 @@ def airport_sites(index, blobs, selection):
         content = (blobs / (blob+'.bin')).read_bytes()
         if sha(content)[:24] != blob:
             raise ValueError('Catalog hash mismatch')
-        for offset, size in ranges:
+        for offset, size, revision in ranges:
             if offset < 0 or size <= 0 or offset+size > len(content):
                 raise ValueError('Invalid catalog range')
             for a in json.loads(gzip.decompress(content[offset:offset+size])):
                 if selection == 'large' and a['type'] != 'large_airport':
                     continue
-                if any(r.get('geometry') == 'precise' for r in a.get('runways', [])):
-                    airports[a['id']] = a
+                runways = reviewed_runways(a, revision)
+                if any(r.get('geometry') == 'precise' for r in runways):
+                    airports[a['id']] = dict(a, runways=runways)
     groups = defaultdict(list)
     for a in sorted(airports.values(), key=lambda a: (a['type'], -len(a['runways']), a['id'])):
         groups[(a['type'], a['country'])].append(a)

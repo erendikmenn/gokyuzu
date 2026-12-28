@@ -3,7 +3,24 @@ import argparse
 import json
 from pathlib import Path
 
+from airfield_aip import reviewed_runways
+
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def airport_fields(airports):
+    catalog = json.loads((airports/'manifest.json').read_bytes())
+    fields = []
+    for file in sorted((airports/catalog['revision']/'tiles').glob('*.json')):
+        for a in json.loads(file.read_bytes()):
+            if a['type'] not in ('large_airport', 'medium_airport', 'small_airport'):
+                continue
+            runways = reviewed_runways(a, catalog['revision'])
+            strips = [r['lengthM'] or 0 for r in runways if r['geometry']=='precise']
+            if strips:
+                fields.append({**a, 'runways': runways, 'strip': max(strips), 'strips': len(strips)})
+    fields.sort(key=lambda a: (a['type'], -a['strips'], -a['strip'], a['id']))
+    return fields
 
 
 def locations(places, airports):
@@ -11,16 +28,7 @@ def locations(places, airports):
     with shapefile.Reader(str(places)) as reader:
         cities = [r.as_dict() for r in reader.iterRecords()]
     cities.sort(key=lambda c: (-c['pop_max'], c['ne_id']))
-    catalog = json.loads((airports/'manifest.json').read_bytes())
-    fields = []
-    for file in sorted((airports/catalog['revision']/'tiles').glob('*.json')):
-        for a in json.loads(file.read_bytes()):
-            if a['type'] not in ('large_airport', 'medium_airport', 'small_airport'):
-                continue
-            strips = [r['lengthM'] or 0 for r in a['runways'] if r['geometry']=='precise']
-            if strips:
-                fields.append({**a, 'strip': max(strips), 'strips': len(strips)})
-    fields.sort(key=lambda a: (a['type'], -a['strips'], -a['strip'], a['id']))
+    fields = airport_fields(airports)
     result, seen = [], set()
 
     def add(lat, lon, kind, name, country, radius):

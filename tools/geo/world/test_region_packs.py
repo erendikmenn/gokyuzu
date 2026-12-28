@@ -11,6 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import region_packs as rp
+from test_airfield_aip import REVISION, cukurova
 
 
 def picture(width=512):
@@ -96,6 +97,18 @@ class RegionPacks(unittest.TestCase):
         path.write_bytes(raw+b'!')
         with self.assertRaisesRegex(ValueError, 'hash'):
             list(rp.airport_sites(index, self.root, 'all'))
+
+    def test_airport_sites_read_only_this_revisions_normal_runways(self):
+        payload = gzip.compress(json.dumps([cukurova()]).encode())
+        digest = rp.sha(payload)[:24]
+        (self.root / (digest + '.bin')).write_bytes(payload)
+
+        def sites(revision):
+            index = {f'/.cache/world-airports/{revision}/tiles/2843.json': [digest, 0, len(payload)]}
+            return [s for _, s in rp.airport_sites(index, self.root, 'large')]
+
+        self.assertEqual([], sites('a' * 64))
+        self.assertEqual(['LTDB', 'LTDB-03R', 'LTDB-21L'], [s.name for s in sites(REVISION)])
 
     def test_shared_plan_filters_istanbul_sf_and_deduplicates_tiles(self):
         plan = self.root / 'all.json'
