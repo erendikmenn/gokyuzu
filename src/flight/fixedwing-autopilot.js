@@ -490,7 +490,9 @@ export function createAutopilot(m) {
     if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(); navOk = false; }
     const configured = m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
     if (!configured) st.inhibitSearch = false;
-    const wantApp = st.routeApp || (configured && !st.inhibitSearch);
+    // Do not let a gear-down field overflight shortcut a planned reversal.
+    const vector = navOk && nav.kind === 'wpt' && m.route.waypoints[nav.index].fixedAlt && m.route.waypoints[nav.index].fixedSpd;
+    const wantApp = st.routeApp || (configured && !st.inhibitSearch && !vector);
     if (wantApp && !st.app && world && world.runways) {
       st.searchT -= h;
       if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway, A.approachRunway ? null : world); }   // (a runway selected on the chart stays the pilot's)

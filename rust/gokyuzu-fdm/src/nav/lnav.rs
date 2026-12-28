@@ -3,7 +3,7 @@
 //! `LnavOut` is the persistent `out` object: it is never cleared as a whole, the early returns leave the fields they do
 //! not write as they were (the JS reuses one object). `out.route` is dropped (the model owns the route), `out.name` is
 //! built by the host from `index` / `kind` (wpt → index + 1, base 'GİRİŞ', 'IF', 'FAF', thr / hov → the runway ident).
-use super::route::{course_to, wrap_pi_nav, NavCat, Route, WpKind};
+use super::route::{course_to, wrap_pi_nav, NavCat, Route, Wp, WpKind};
 use super::speed::{clamp_heli, ias_of, leg_speed, SpdOut};
 use crate::autopilot::RunwayEnd;
 use crate::js::{is_finite, or};
@@ -83,6 +83,25 @@ impl Default for Lnav {
     fn default() -> Self { Lnav { out: LnavOut::default(), spd: SpdOut::default(), last_seq: -1, last_version: -1, leg_start_alt: f64::NAN } }
 }
 
+// Generated arrival curves: match vectorCourse in src/nav/lnav.js.
+fn is_vector(w: &Wp) -> bool { w.kind == WpKind::Wpt && w.fixed_alt && w.fixed_spd }
+
+fn vector_course(route: &Route, s: &NavIn, o: &LnavOut, gs: f64) -> f64 {
+    let mut d = m::max2(gs * 10.0, 2.0 * gs * gs / (G * or(s.heading_gain, 2.0))) + m::max2(0.0, o.along);
+    let (mut x, mut z) = route.leg_from_xz();
+    for i in route.active..route.len() {
+        let b = route.wp(i);
+        let len = m::hypot2(b.x - x, b.z - z);
+        if len >= d || !is_vector(b) || i == route.len() - 1 {
+            let t = if len > 0.0 { m::min2(1.0, d / len) } else { 1.0 };
+            return course_to(s.x, s.z, x + (b.x - x) * t, z + (b.z - z) * t);
+        }
+        d -= len;
+        x = b.x; z = b.z;
+    }
+    o.course
+}
+
 impl Lnav {
     pub fn new() -> Lnav { Lnav::default() }
 
@@ -128,7 +147,7 @@ impl Lnav {
             let next = if i + 1 < route.len() { Some(*route.wp(i + 1)) } else { None };
             let to_go = self.out.leg_length - self.out.along;
             let mut d_ta = 0.0;
-            if let Some(nx) = next {   // (B.flyover is never set)
+            if let Some(nx) = next.filter(|_| !is_vector(&b)) {
                 let c2 = course_to(b.x, b.z, nx.x, nx.z);
                 let d = m::abs(wrap_pi_nav(c2 - self.out.course));
                 let mut lead = if d > 8.0 * DEG { gs * or(s.roll_time, 0.0) * 0.5 } else { 0.0 };
@@ -174,6 +193,7 @@ impl Lnav {
         let v_max = gs_ref * m::sin(p.max_intercept * DEG);
         let v_lat = clamp(-o.xtk / p.tau, -v_max, v_max);
         o.track_cmd = o.course + m::asin(clamp(v_lat / gs_ref, -0.95, 0.95));
+        if is_vector(&b) { o.track_cmd = vector_course(route, s, o, gs_ref); }
         // ---- vertical / speed targets and phase
         o.alt = if b.kind == WpKind::Thr { f64::NAN } else { route.alt_for(Some(&b)).unwrap_or(f64::NAN) };
         let alt_m = if is_finite(o.alt) { o.alt } else { s.alt };

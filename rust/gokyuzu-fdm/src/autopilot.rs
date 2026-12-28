@@ -526,7 +526,12 @@ impl FixedWing {
         if self.ap.phase == ApPhase::Gs && !self.ap_stabilised() { self.ap_break_off(); nav_ok = false; }
         let configured = self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
         if !configured { self.ap.inhibit_search = false; }
-        let want_app = self.ap.route_app || (configured && !self.ap.inhibit_search);
+        // Match fixedwing-autopilot.js: do not auto-arm while flying a planned reversal.
+        let vector = nav_ok && self.route.as_ref().is_some_and(|r| {
+            let w = r.wp(self.lnav.out.index);
+            w.kind == crate::nav::WpKind::Wpt && w.fixed_alt && w.fixed_spd
+        });
+        let want_app = self.ap.route_app || (configured && !self.ap.inhibit_search && !vector);
         let has_rw = matches!(w, Some(ww) if ww.caps().runways);
         if want_app && self.ap.app.is_none() && has_rw {
             self.ap.search_t -= h;
