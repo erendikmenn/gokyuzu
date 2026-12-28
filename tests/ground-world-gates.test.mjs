@@ -10,11 +10,11 @@ const db=createWorldAirports({baseURL,loadJSON:async url=>JSON.parse(readFileSyn
 if(!existsSync(new URL('manifest.json',baseURL))){
   console.log('SKIP optional offline airport catalogue');
 } else {
-  for(const id of ['SBGR','LFPG','EGLL','OMDB','RJTT','LTAC']){
+  for(const id of ['SBGR','LFPG','EGLL','OMDB','RJTT','LFPO','LTAC']){
     const g=groundGame(id,{record:await db.get(id),assist:true});
     const {ops,press,until,permit,gate,f}=g;
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
-    const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L'})[id];
+    const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L',OMDB:'12L',RJTT:'34L',LFPO:'07'})[id];
     assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
     press('next');until('connect');press('skip');permit('push','next');
     until('start');press('next');until('route');
