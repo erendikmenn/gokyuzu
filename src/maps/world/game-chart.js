@@ -58,6 +58,7 @@ export function airportChart(field,regions,utm,spawns) {
 }
 
 const names={
+  'sydney-opera':'Sydney Opera Binası',
   'liberty':'Özgürlük Heykeli','one-wtc':'One World Trade Center',
   eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',
@@ -66,7 +67,12 @@ const names={
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[
-  ...landmarkSites.map(({id,lat,lon})=>({t:names[id],lat,lon,k:'lm'})),
+  // An incomplete site must not turn into a literal “undefined” label
+  // on the canvas. All published sites have names checked by the chart test.
+  ...landmarkSites.flatMap(({id,lat,lon})=>{
+    const t=names[id];
+    return typeof t==='string' && t.trim() ? [{t,lat,lon,k:'lm'}] : [];
+  }),
   {t:'Paris',lon:2.3522,lat:48.8566,k:'city'},{t:'Seine',lon:2.309,lat:48.864,k:'water'},
   {t:'Manhattan',lon:-73.986,lat:40.749,k:'city'},{t:'Hudson',lon:-74.0195,lat:40.742,k:'water'},
 ];
