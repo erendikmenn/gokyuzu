@@ -167,7 +167,8 @@ float coverOpacity(vec2 index) {
   vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
   return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
 }
-vec4 vectorDetail(vec2 uv,float dist) {
+vec4 vectorSample(vec2 uv,float dist,out float coverage) {
+  coverage=0.;
   if (dist>=6800. || uGeoBasis.x<.087) return vec4(0.);
   vec2 d=uv-uGeoLocal;
   float rad=d.y*.01745329252;
@@ -192,7 +193,13 @@ vec4 vectorDetail(vec2 uv,float dist) {
   float radius=length(edge);
   float outer=.5*s-.29;
   float fade=1.-smoothstep(outer-.73,outer+.26,radius);
-  layer.a*=opacity*fade*(1.-smoothstep(3300.,6600.,dist));
+  coverage=opacity*fade*(1.-smoothstep(3300.,6600.,dist));
+  return layer;
+}
+vec4 vectorDetail(vec2 uv,float dist) {
+  float coverage;
+  vec4 layer=vectorSample(uv,dist,coverage);
+  layer.a*=coverage;
   return layer;
 }
 `;

@@ -1,13 +1,11 @@
 // Ground coverage, not a second painted aerial photograph. Keep land colour
 // and roof pixels in the imagery. A single mask carries road beds, green
-// space, water and coverage. Bridges and quays take precedence over water.
+// space, water and road class. A raised deck retains the water below it.
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 
-const widths = new Map(Object.entries({
-  motorway:13, trunk:11, primary:10, secondary:8.5, tertiary:7, minor:5.6,
-  service:3.8, track:3, busway:6, rail:4, transit:3.4, pier:5, bridge:8,
-}));
+import { streetField, streetWidth } from './street-field.js';
+
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
 
 function trace(ctx, feature, size, color, width = 0) {
@@ -31,12 +29,15 @@ function trace(ctx, feature, size, color, width = 0) {
 
 export function surveyCover(ctx, bytes, { lat, z, size }) {
   const { layers } = new VectorTile(new PbfReader(new Uint8Array(bytes)));
-  const ppm = size * 2**z / (40075016.686 * Math.cos(lat * Math.PI / 180));
+  const ppm = size * 2**z / (40030228.88 * Math.cos(lat * Math.PI / 180));
   const counts = { buildings:layers.building?.length || 0, roads:0, bridges:0, rail:0,
     aeroways:layers.aeroway?.length || 0, water:0, land:0 };
   ctx.save();
   try {
-    ctx.clearRect(0,0,size,size);
+    // Opaque black leaves all three masks off. Keep grass/water edge
+    // coverage in their own channels, freeing alpha for the road class.
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,size,size);
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const layer of [layers.landuse,layers.landcover]) {
       for (let i = 0; i < layer?.length; i++) {
@@ -54,20 +55,19 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
         counts.water++;
       }
     }
-    const roads = layers.transportation;
-    for (let i = 0; i < roads?.length; i++) {
-      const f = roads.feature(i), p = f.properties;
-      const width = widths.get(p.class);
-      if (!width || f.type < 2 || p.brunnel === 'tunnel' || p.indoor === 1 || +p.layer < 0) continue;
-      const bridge = p.brunnel === 'bridge' || p.class === 'pier' || p.class === 'bridge';
-      if (bridge) counts.bridges++;
-      const rail = p.class === 'rail' || p.class === 'transit';
-      if (rail) counts.rail++;
+    const roads=layers.transportation,lines=[];
+    for(let i=0;i<roads?.length;i++) {
+      const f=roads.feature(i),p=f.properties,width=streetWidth(p);
+      if(!width||f.type<2)continue;
+      if(p.brunnel==='bridge'||p.class==='pier'||p.class==='bridge')counts.bridges++;
+      if(p.class==='rail'||p.class==='transit')counts.rail++;
       else counts.roads++;
-      trace(ctx, f, size, bridge ? '#ff0000' : rail || p.surface === 'unpaved' ? '#b00000' : '#e10000',
-        (p.ramp === 1 ? 5 : width) * ppm);
+      if(f.type===3)trace(ctx,f,size,'#eb0000');
+      else lines.push([f,width]);
     }
-    return counts;
+    const pixels=ctx.getImageData(0,0,size,size).data;
+    streetField(pixels,size,ppm,lines);
+    return {counts,rgba:pixels.buffer};
   } finally {
     ctx.restore();
   }

@@ -45,8 +45,11 @@ self.onmessage=async ({data:job})=>{
     // texSubImage3D can synchronously stall the game thread on D3D11.
     const c=canvas.getContext('2d',{willReadFrequently:true});
     c.reset();
-    const counts=(job.night ? paintLamps : surveyCover)(c,bytes,job);
-    const rgba=c.getImageData(0,0,size,size).data.buffer;
+    let counts,rgba;
+    if(job.night) {
+      counts=paintLamps(c,bytes,job);
+      rgba=c.getImageData(0,0,size,size).data.buffer;
+    } else ({counts,rgba}=surveyCover(c,bytes,job));
     let city,airport,bridges;
     if(job.airport) {
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }

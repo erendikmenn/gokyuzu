@@ -2,6 +2,7 @@
 // visibility, haze and snow. Only its tile coordinates and photo source
 // change outside a prebuilt region.
 import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } from '../../world-sf/terrain-material.js';
+import { streetSurface } from '../../world-sf/street-surface.js';
 import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
@@ -123,20 +124,43 @@ vec4 worldPhoto() {
     vec4 aerial=textureGrad(uLagoon,px,ax,ay);
     image.rgb=mix(image.rgb,aerial.rgb,localWeight*aerial.a*image.a);
   }
-  vec4 features=vectorDetail(geo,range);
+  vec2 gx=dFdx(vGroundOffset),gy=dFdy(vGroundOffset);
+  float coverage;
+  vec4 features=vectorSample(geo,range,coverage);
   if (uNight>.5) {
-    streetLights=features.rgb*features.a;
-  } else if(features.a>.001) {
-    // No roof paint or flat land-use fill. Retain local texture through
-    // subtle road/park coverage, and let the existing waves draw waterways.
-    float water=features.b*features.a;
-    float road=features.r*features.a;
-    float green=features.g*features.a;
-    image.a=mix(image.a,0.,water);
-    image.a=mix(image.a,1.,max(green,road));
+    streetLights=features.rgb*features.a*coverage;
+  } else if(coverage>.001) {
+    float rd=6.-14.*features.r;
+    float way=features.a*(255./32.);
+    float bridge=step(5.5,way)*(1.-step(6.5,way));
+    float landRoad=(1.-smoothstep(-.2,.2,rd))*(1.-bridge);
+    float green=features.g*smoothstep(-.1,1.2,rd);
+    image.a=mix(image.a,0.,features.b*coverage);
+    image.a=mix(image.a,1.,max(green,landRoad)*coverage);
     float light=clamp(.5+dot(image.rgb,vec3(.85,1.45,.7)),.7,1.35);
-    vec3 verges=mix(image.rgb,vec3(.082,.135,.048)*light,.38*green);
-    image.rgb=mix(verges,vec3(.119,.116,.109)*light,road*.61);
+    vec3 land=mix(image.rgb,vec3(.082,.135,.048)*light,.38*green*coverage);
+    if(features.r>0.) {
+      // The local overlays use the same signed distances and surface.
+      // Compute derivatives outside branches and never fade the distance
+      // itself when an adjacent tile is still being decoded.
+      float sfExpPx=clamp(sqrt(length(gx)*length(gy)),.02,6.);
+      float dist=length(vSfWorld-cameraPosition);
+      float far=smoothstep(1500.,6000.,dist);
+      float gNear=1.-smoothstep(40.,1200.,dist);
+      float sfExpWay=way,rcl=way;
+      float sfExpIn=coverage*(1.-bridge*features.b);
+      float n1=textureGrad(uDetailTex,vSfWorld.xz/7.,gx/7.,gy/7.).r-.5;
+${streetSurface}
+      // Align the ground transition to the concrete on elevated spans.
+      land=mix(land,vec3(.175,.171,.168),bridge*onRoad*sfExpIn);
+      if(way<2.5) {
+        float edge=1.-smoothstep(.06,.18+sfExpPx*.5,abs(rd+.66));
+        float paint=features.g*smoothstep(1.2,2.6,-rd);
+        paint+=edge*min(.85,.15/sfExpPx);
+        land=mix(land,vec3(.63,.61,.55),paint*onRoad*gNear*sfExpIn);
+      }
+    }
+    image.rgb=land;
   }
   coastHint=clamp(1.-image.a,0.,1.);
   return image;
@@ -145,7 +169,8 @@ vec4 worldPhoto() {
 
 function fragment(sh) {
   sh.fragmentShader=sh.fragmentShader
-    .replace('uniform sampler2D uImg;',aerial)
+    .replace('uniform sampler2D uImg;','')
+    .replace('float sfLandA;',aerial+'\nfloat sfLandA;')
     .replace('texture2D(uImg, vSfUv)','worldPhoto()')
     .replace(snowRise.glsl('vSfWorld'),'0.')
     .replace('#include <emissivemap_fragment>',
@@ -163,7 +188,7 @@ export function flightMaterial(ctx,shared) {
     ocean:'    float ocean = (1.-smoothstep(.5,4.,abs(vSfWorld.y)))*coastHint;',
     // Reuse the active cloud-ground hook, not the last local map's flags.
     get clouds() { return terrainMaterialState.clouds; },
-    survey:{key:'-survey1',vertex,fragment},
+    survey:{key:'-survey-street-distance',vertex,fragment},
   };
   const material=createTerrainMaterial(shared,{},null,state);
   if(state.snow)material.defines.SF_SNOW='uSnowLine';
