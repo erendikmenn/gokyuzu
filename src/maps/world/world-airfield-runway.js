@@ -221,8 +221,11 @@ function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
   const color=soft ? soilColor(surface) : 0x797c55;
   const material=new THREE.MeshStandardMaterial({color,roughnessMap:grain,roughness:.95});
   material.name='world-strip-verge';
-  // Composite over the floor in the opaque queue, before taxi and stand
-  // pavement. A transparent pass here can obscure distant paint.
+  // The horizon fade puts the survey terrain in the transparent queue
+  // at order -2000. An opaque blend gets covered by it. Test strictly in
+  // front so a distant runway or paint at equal depth always wins.
+  material.transparent=true;
+  material.depthFunc=THREE.LessDepth;
   material.depthWrite=false;
   material.blending=THREE.CustomBlending;
   material.blendSrc=THREE.SrcAlphaFactor;
@@ -258,7 +261,7 @@ function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
   // Below the short exit of an open stand (-.095), above terrain (-.35).
   verge.position.set(0,-.14,-(finish+start)/2);
   verge.receiveShadow=true;
-  verge.renderOrder=3;
+  verge.renderOrder=-4;
   return verge;
 }
 

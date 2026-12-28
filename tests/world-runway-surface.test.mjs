@@ -1,6 +1,6 @@
 // Native pavement, paint and SF materials, with no renderer or network.
 import assert from 'node:assert/strict';
-import { Group, ShaderLib, Vector3 } from 'three';
+import { Group, LessDepth, ShaderLib, Vector3 } from 'three';
 import { worldAnchor } from '../src/maps/world/game-map.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { stripFrame } from '../src/maps/world/world-airfield-runway.js';
@@ -17,7 +17,11 @@ const site = gameAirfield(root,anchor.field,[airport],anchor.utm);
 const surface = root.getObjectByName('TEST 15/33');
 const [verge,course] = surface.children, paint = course.getObjectByName('runway-markings');
 assert.ok(verge.renderOrder < course.renderOrder && course.renderOrder < paint.renderOrder);
-assert.ok(!verge.material.depthWrite && !verge.material.transparent && course.material.depthWrite);
+assert.ok(!verge.material.depthWrite && verge.material.transparent && course.material.depthWrite);
+assert.ok(verge.renderOrder > -2000, 'blend after survey terrain');
+assert.equal(verge.material.depthFunc,LessDepth,'do not overpaint equal-depth runway pixels');
+assert.ok(verge.material.depthTest && !course.material.transparent);
+assert.ok(verge.position.y > -.35 && verge.position.y < -.095, 'between the terrain and stand');
 assert.ok(paint.material.polygonOffset);
 assert.equal(verge.geometry.parameters.height,strip.length+118);
 assert.equal(verge.geometry.parameters.width,strip.width+62);
