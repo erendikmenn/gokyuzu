@@ -230,23 +230,26 @@ export function suspension(r,g,detail) {
     }
     for(let i=0;i<panels;i++) {
       const s=length*i/panels,t=length*(i+1)/panels,p=at(s),q=at(t);
-      const y=deck(s),Y=deck(t),side=sign*(w-.15);
+      const y=deck(s),Y=deck(t);
       const truss=masonry?3:6.35;
       if(detail===2) {
         band(2,p,q,u,u,y+truss,Y+truss,.3,metal);
         band(2,p,q,u,u,y+(i%2?truss:0),Y+(i%2?0:truss),.3,rim);
       }
       if(night && i%2===0) {
-        const h=y+1.3;
-        const j=vertex(p,side-.88,h,amber,-1.4);
-        vertex(p,side-.88,h,amber,1.4);
+        // Seat each reflector on the top edge of the parapet.
+        // Snap its position to the 34 m illumination period on the deck.
+        const light=Math.min(length-.48,(Math.floor(s/34)+.5)*34);
+        const support=at(light),h=deck(light)+1.07;
+        const j=vertex(support,sign*w,h,amber,-.43);
+        vertex(support,sign*w,h,amber,.43);
         if(!detail) {
-          vertex(p,side+.88,h+1.2,amber);
+          vertex(support,sign*(w-.22),h+.17,amber);
           g.triangle(0,j,j+1,j+2);
           continue;
         }
-        vertex(p,side+.88,h+1.2,amber,1.4);
-        vertex(p,side+.88,h+1.2,amber,-1.4);
+        vertex(support,sign*(w-.22),h+.17,amber,.43);
+        vertex(support,sign*(w-.22),h+.17,amber,-.43);
         quad(0,j,j+1,j+2,j+3);
       }
     }

@@ -88,7 +88,7 @@ if(uBridgeNight > .5) {
     // through the lit lanes just before and after the crossing.
     float arterial = smoothstep(3.5,9.,width);
     float centre = exp2(-across*across/48.) * arterial;
-    float road = mix(.012,.046,arterial) + centre*(.006+.018*exp2(-along*along/34.));
+    float road = mix(.012,.058,arterial) + centre*(.006+.018*exp2(-along*along/34.));
     road += paintReturn * (.093 + .15*halo);
     vec3 spill = colour * (road+.63*core+.072*halo+.032*pool);
     vec3 cableGlow = vec3(1.,.82,.63) * (.026 + 1.99*core+.034*halo);
