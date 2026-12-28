@@ -67,7 +67,8 @@ export function rampGeometry(){
   function tube(c,x,y,z,w,h,d,...angles){
     shape(w<.35?pipe:drum,c,x,y,z,w,h,d,...angles);
   }
-  return {box:(...args)=>shape(block,...args),tube,shape,rounded,finish,setOriginZ(z){originZ=z;}};
+  return {box:(...args)=>shape(block,...args),tube,shape,rounded,finish,
+    count:()=>positions.length/3,setOriginZ(z){originZ=z;}};
 }
 
 function wheel(r,w) {
@@ -102,9 +103,115 @@ function wheel(r,w) {
   return finish();
 }
 
-// Bake one seated ramp agent into the chassis. Hand positions follow the
-// pitched steering wheel, including the lower driving position in the tug.
-function operator({box,shape},name,x,seat,back,wy,wz){
+const pitch=-.834,rimRadius=.162,gripAngle=.45;
+
+// Sweep four knuckles around the rim. The fingertips curl under its
+// front face and the heel of the palm thickens towards the wrist.
+function fingers(s){
+  const points=[],indices=[];
+  const knuckles=[.014,.79,.68,.95,.81,1,.79,.92,.014];
+  const section=[[-2.45,.014],[-2.04,.029],[-1.32,.032],[-.56,.036],
+    [.13,.041],[.84,.048],[1.43,.047],[2.05,.033],[2.42,.014]];
+  const n=section.length;
+  for(const [i,k] of knuckles.entries()){
+    const angle=gripAngle+(i-4)*.071;
+    for(const [j,[theta,size]] of section.entries()){
+      const heel=j>=4 && j<=6 ? .016*(1-i/8) : 0;
+      const r=.014+k*(size+heel-.014),radius=rimRadius+r*Math.cos(theta);
+      points.push(s*radius*Math.cos(angle),radius*Math.sin(angle),r*Math.sin(theta));
+      if(!i || !j)continue;
+      const a=i*n+j,b=a-n,c=b-1,d=a-1;
+      if(s>0)indices.push(c,d,a,c,a,b);
+      else indices.push(c,a,d,c,b,a);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Keep wheel, fingers and thumbs rigidly together. Solve shoulder to
+// wrist in cab space so the sleeves stay the same length at either lock.
+// Only the tractor needs moving controls in the close towing view.
+function controls({box,shape,count},hub,skin,uniform,tape){
+  const upper=.258,lower=.233;
+  const rim=new T.TorusGeometry(rimRadius,.016,6,20);
+  shape(rim,rubber,hub.x,hub.y,hub.z,1,1,1,pitch);
+  rim.dispose();
+  const start=box(seam,0,0,0,.321,.035,.029);
+  box(rubber,0,0,0,.105,.082,.058);
+  const thumb=new T.SphereGeometry(.5,6,4);
+  for(const s of sides){
+    const hand=fingers(s);
+    shape(hand,skin,0,0,0,1,1,1);
+    hand.dispose();
+    const a=gripAngle+.14;
+    shape(thumb,skin,s*.139*Math.cos(a),.139*Math.sin(a),.021,.034,.033,.068,-.63,s*.39,s*a);
+  }
+  thumb.dispose();
+  const wheelEnd=count();
+  const sleeve=points=>new T.LatheGeometry(points.map(([y,r])=>new T.Vector2(r,y)),8);
+  const jacket=sleeve([[-upper-.045,0],[-upper-.033,.033],[-upper,.048],
+    [-.115,.054],[-.015,.062],[.026,.051],[.05,0]]);
+  const forearm=sleeve([[-lower-.011,0],[-lower-.009,.027],[-lower+.004,.035],[-.038,.047],[.008,.043]]);
+  const cuff=new T.CylinderGeometry(.5,.5,1,8,1,true);
+  const arms=sides.map(s=>{
+    const shoulder=hub.clone().add(new T.Vector3(s*.193,.058,.385));
+    const a=gripAngle-.19;
+    const hand=new T.Vector3(s*.193*Math.cos(a),.193*Math.sin(a),.05);
+    const from=shape(jacket,uniform,0,0,0,1,1,1);
+    const joint=shape(forearm,uniform,0,0,0,1,1,1);
+    shape(cuff,tape,0,-lower+.032,0,.077,.022,.077);
+    return {s,shoulder,hand,from,joint,end:count()};
+  });
+  jacket.dispose();forearm.dispose();cuff.dispose();
+  const end=count();
+  return geometry=>{
+    const {position,normal}=geometry.attributes;
+    const points=position.array.slice(3*start,3*end),normals=normal.array.slice(3*start,3*end);
+    const v=new T.Vector3(),wrist=new T.Vector3(),axis=new T.Vector3(),elbow=new T.Vector3();
+    const down=new T.Vector3(0,-1,0),dir=new T.Vector3(),q=new T.Quaternion();
+    const wheel=new T.Quaternion(),angles=new T.Euler();
+    function place(first,last,p,rotation){
+      for(let i=first;i<last;i++){
+        const j=3*(i-start);
+        v.fromArray(points,j).applyQuaternion(rotation).add(p);
+        position.setXYZ(i,v.x,v.y,v.z);
+        v.fromArray(normals,j).applyQuaternion(rotation);
+        normal.setXYZ(i,v.x,v.y,v.z);
+      }
+    }
+    let previous;
+    function steer(angle){
+      if(angle===previous)return;
+      wheel.setFromEuler(angles.set(pitch,0,angle));
+      place(start,wheelEnd,hub,wheel);
+      for(const {s,shoulder,hand,from,joint,end} of arms){
+        wrist.copy(hand).applyQuaternion(wheel).add(hub);
+        const reach=axis.subVectors(wrist,shoulder).length();
+        axis.divideScalar(reach);
+        const along=(upper*upper-lower*lower+reach*reach)/(2*reach);
+        elbow.set(.33*s,-1,0).projectOnPlane(axis).setLength(Math.sqrt(Math.max(0,upper*upper-along*along)));
+        elbow.addScaledVector(axis,along).add(shoulder);
+        place(from,joint,shoulder,q.setFromUnitVectors(down,dir.subVectors(elbow,shoulder).normalize()));
+        place(joint,end,elbow,q.setFromUnitVectors(down,dir.subVectors(wrist,elbow).normalize()));
+      }
+      if(previous!==undefined)for(const attr of [position,normal]){
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(3*start,3*(end-start));
+        attr.needsUpdate=true;
+      }
+      previous=angle;
+    }
+    steer(0);
+    return steer;
+  };
+}
+
+function operator(tools,name,x,seat,back,wy,wz){
+  const {box,shape}=tools;
   const [skin,uniform,ear]={
     tug:[0xbd805b,0x23334d,0xe15e16],
     fuel_truck:[0x975b39,0x2b4353,0xf2ad15],
@@ -141,24 +248,15 @@ function operator({box,shape},name,x,seat,back,wy,wz){
   arm(rubber,[x-.12,face-.022,head],[x-.074,face-.064,head-.128],.014);
   box(rubber,x-.068,face-.064,head-.128,.037,.022,.024);
   for(const s of sides){
-    const sx=x+s*.193;
     box(tape,x+s*.092,seat+.418,hip-.141,.048,.246,.017,-.094);
     box(uniform,x+s*.095,seat+.018,hip-.108,.16,.128,.369);
     if(name!=='tug')box(uniform,x+s*.095,seat-.069,hip-.258,.131,.219,.122,.21);
     box(rubber,x+s*.078,face+.012,head-.033,.013,.018,.099);
     shape(ball,rubber,x+s*.098,face-.004,head+.012,.067,.148,.115);
     shape(ball,ear,x+s*.118,face-.004,head+.012,.057,.119,.092);
-    const elbow=[sx+s*.021,wy-.173,hip-.232];
-    const grip=[x+s*.142,wy+.052,wz-.058];
-    arm(uniform,[sx,shoulder-.02,hip-.046],elbow,.107);
-    const wrist=grip.map((p,i)=>p*.83+elbow[i]*.17);
-    arm(uniform,elbow,wrist,.084);
-    arm(tape,wrist,grip.map((p,i)=>p*.78+elbow[i]*.22),.091);
-    shape(ball,uniform,...elbow,.095,.095,.1);
-    shape(ball,skin,...grip,.089,.098,.116,.35);
-    box(skin,grip[0]-s*.035,grip[1]+.024,grip[2]+.019,.034,.032,.052,-.44);
   }
   ball.dispose();sleeve.dispose();band.dispose();
+  return controls(tools,new T.Vector3(x,wy,wz),skin,uniform,tape);
 }
 
 // The tractor carries the telescopic bar in a captive eye. Bore the two
@@ -184,6 +282,7 @@ function clevis({shape,box}){
 
 function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
   const tools=rampGeometry();
+  let driver;
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
   // Keep the same wheelbase and draw pin. The short nose and low
@@ -290,12 +389,7 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     const wz=back-.611,wy=seatTop+.462;
     const drop=wy-level-.192,reach=wz-front-.225;
     tube(seam,-seatX,wy-drop*.5,wz-reach*.5,.046,Math.hypot(drop,reach),.046,Math.atan2(reach,drop));
-    const rim=new T.TorusGeometry(.162,.016,5,16);
-    shape(rim,rubber,cx-seatX,wy,wz,1,1,1,-.834);
-    rim.dispose();
-    box(seam,-seatX,wy,wz,.321,.035,.029,-.834);
-    box(rubber,-seatX,wy,wz,.105,.082,.058,-.834);
-    operator(tools,name,cx-seatX,seatTop,back,wy,wz);
+    driver=operator(tools,name,cx-seatX,seatTop,back,wy,wz);
     const beacon=z+(tug?.398:0);
     tube(rubber,-x*.54,level+h+.08,beacon,.17,.061,.17);
     tube(amber,-x*.54,level+h+.171,beacon,.132,.129,.132);
@@ -538,7 +632,9 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     }
     box(rubber,0,.49,1.429,.203,.152,.291);
   }
-  return finish();
+  const geometry=finish(),steer=driver?.(geometry);
+  if(tug)for(const key of ['position','normal'])geometry.attributes[key].setUsage(T.DynamicDrawUsage);
+  return {geometry,steer:tug?steer:null};
 }
 
 function lettering(name,group,trim){
@@ -646,7 +742,8 @@ export function nearFleet(name,axles,trim=0,aircraft){
   group.name=name+'-close';
   const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.115});
   const panes=[],meter=[];
-  const shell=new T.Mesh(model(name,axles,panes,trim,meter,aircraft),paint);
+  const {geometry,steer}=model(name,axles,panes,trim,meter,aircraft);
+  const shell=new T.Mesh(geometry,paint);
   const wheels=new T.InstancedMesh(wheel(r,w),paint,stations.length*2);
   for(const obj of [shell,wheels]){
     obj.castShadow=obj.receiveShadow=true;
@@ -680,6 +777,7 @@ export function nearFleet(name,axles,trim=0,aircraft){
   })));
   function poseWheels(twist=0){
     flex(twist);
+    steer?.((hubs[0].steer+hubs[1].steer)*.5);
     let i=0;
     for(const hub of hubs){
       hub.lift=hub.x*hub.d<0?twist:-twist;
