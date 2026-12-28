@@ -438,27 +438,27 @@ export function depthInTwo(frag) {
   return out;
 }
 
-export function createTerrainMaterial(shared, tile, batch = null) {
+export function createTerrainMaterial(shared, tile, batch = null, state = terrainMaterialState) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
-  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : terrainMaterialState.ocean;
+  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : state.ocean;
   const m = groundPass(new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff }));
   m.name = 'sf-terrain';
-  m.defines = { SF_WATER: terrainMaterialState.water };
+  m.defines = { SF_WATER: state.water };
   if (shared.uRegionView) m.defines.WORLD_REGION = 1;
   if (shared.uShoreBox) m.defines.SF_SHORE_INSET = 1;
   const local = !!shared.uExpOv0 && !shared.uExpOv1;
   if (local) m.defines.SF_LOCAL_GROUND = 1;
-  const exp = local ? 2 : terrainMaterialState.exp;
+  const exp = local ? 2 : state.exp;
   if (exp) m.defines.MAPEXP = exp;
-  const night = terrainMaterialState.night;
+  const night = state.night;
   if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = night & 4 ? '0.55' : '0.25'; }
   if ((night & 9) === 9) m.defines.SF_NIGHT_STREETS = 1;
   if (night & 2) m.defines.SF_NIGHT_WATER = '0.5';
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
-  const sea = terrainMaterialState.sea;
+  const sea = state.sea;
   if (sea) { m.defines.SF_SEA_ROUGH = sea.rough.toFixed(3); m.defines.SF_SEA_SKY = `vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')})`; }
-  const { snow, alpine } = terrainMaterialState;
-  const ground = alpine?.atlas ? null : terrainMaterialState.ground;
+  const { snow, alpine } = state;
+  const ground = alpine?.atlas ? null : state.ground;
   if (ground) m.defines.SF_GROUND_FAR = 1;
   if (ground) m.defines.SF_GROUND_SUN = `vec2(${ground.map((x) => x.toFixed(4)).join(',')})`;
   if (snow) m.defines.SF_SNOW = snow.toFixed(1);
@@ -470,7 +470,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
-    sh.vertexShader = batch ? sh.vertexShader
+    sh.vertexShader = state.survey ? state.survey.vertex(sh.vertexShader) : batch ? sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS_B)
       .replace('#include <beginnormal_vertex>', NORMAL_B)
       .replace('#include <begin_vertex>', BEGIN_B)
@@ -491,7 +491,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
     if (shared.uDepthB) sh.fragmentShader = depthInTwo(sh.fragmentShader);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     sh.fragmentShader = groundDepth(sh.fragmentShader);
-    if (terrainMaterialState.clouds) terrainMaterialState.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
+    if (state.clouds) state.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
       sh.fragmentShader = sh.fragmentShader
@@ -512,6 +512,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       if (!sh.fragmentShader.includes(LIGHT_B)) throw new Error('terrain batch: no main() in the fragment shader');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
+    if (state.survey) state.survey.fragment(sh);
     if (alpine) alpine.patch(sh, !!batch);
     alpine?.worldSurvey?.patch(sh);
     alpine?.lagoon?.patch(sh);
@@ -531,10 +532,14 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
   const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '') + (shared.uDepthB ? 'd' : '');
-  const sky = () => (terrainMaterialState.clouds ? 'c' : '');
+  const sky = () => (state.clouds ? 'c' : '');
   // The node graph also bakes in the alpine region and the mission's snow line.
   const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region + 'l' + snow : '') + (alpine?.atlas?.key || '') + (alpine?.lagoon ? 'lagoon1' : '') + (alpine?.worldSurvey ? 'world1' : '');
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();
+  if (state.survey) {
+    const key = m.customProgramCacheKey;
+    m.customProgramCacheKey = () => key() + state.survey.key;
+  }
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   if (shared.uSfAnchor) { const near = m.customProgramCacheKey; m.customProgramCacheKey = () => near() + 'f'; }   // (terrain-far.js: programs of their own)

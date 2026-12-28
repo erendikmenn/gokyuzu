@@ -85,6 +85,22 @@ export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
   return { snow, alpine };
 }
 
+export function terrainLighting(ctx, shared) {
+  if (ctx.daylight) {
+    shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
+    shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);
+    shared.uWaterShallow.value.setRGB(0.012, 0.13, 0.122);
+    shared.uWaveScale.value = 0.68;
+    shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
+    shared.uLandSpec.value = 0.18;
+  }
+  // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
+  const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
+  const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
+  const ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
+  return { sea, ground, handheld };
+}
+
 export async function createTerrain(ctx) {
   const { renderer, loader } = ctx;
   const focus = ctx.focus || { x: 0, z: 0 };
@@ -254,19 +270,9 @@ export async function createTerrain(ctx) {
     shared.uShoreSand = { value: 1 };
     nearShore(focus.x, focus.z);
   }
-  if (ctx.daylight) {
-    shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
-    shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);
-    shared.uWaterShallow.value.setRGB(0.012, 0.13, 0.122);
-    shared.uWaveScale.value = 0.68;
-    shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
-    shared.uLandSpec.value = 0.18;
-  }
-  // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
-  const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
+  const { sea, ground: groundLight, handheld } = terrainLighting(ctx, shared);
   terrainMaterialState.sea = sea;
-  const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
-  terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
+  terrainMaterialState.ground = groundLight;
   Object.assign(terrainMaterialState, await terrainSeason(ctx, q));
   const writeShelter = terrainMaterialState.alpine?.writeShelter;
   const worldSurvey = ['1','local'].includes(q.get('worldSurface')) && terrainMaterialState.alpine?.atlas &&
