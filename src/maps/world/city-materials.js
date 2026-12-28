@@ -1,6 +1,7 @@
 import { cityPreview } from './city-preview.js';
 import { ktx2Wanted } from '../../core/ktx2-textures.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
+import { isNetworkError,retryDelay } from '../../core/assets.js';
 import { createCityMaterial } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
@@ -18,7 +19,9 @@ export function cityMaterials(ctx,night,stats) {
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
     gentleUpload:()=>!!ctx.playable};
-  let atlas,preview,pending,closed=false,packed=false;
+  let atlas,preview,retired,pending,closed=false,packed=false;
+  const unavailable=new Set();
+  let retryAt=0,failures=0;
   function lighting(next) {
     next.uniforms.uCityNight.value=night?1:0;
     if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
@@ -29,22 +32,34 @@ export function cityMaterials(ctx,night,stats) {
   }
   function select(near) {
     if(closed)return;
+    // After an upgrade, the last rendered mesh can still refer to the
+    // small atlas while paused. Retire it at the next scene update.
+    if(retired){release(retired);retired=null;}
     const active=atlas||(preview??=lighting(cityPreview(state,packed)));
     return near?active.material:active.materialFar;
   }
   stats.cityAtlas='idle';
   function load() {
-    if(!closed&&renderer)return pending??=prepare();
+    if(closed||!renderer)return;
+    // Only a visible district asks again. No retry timer remains active
+    // over open water, inside a native region or after leaving the game.
+    if(retryAt && performance.now()>=retryAt && globalThis.navigator?.onLine!==false) {
+      pending=null;
+      retryAt=0;
+    }
+    return pending??=prepare();
   }
   async function prepare() {
     const started=performance.now();
-    stats.cityAtlas='loading';
+    if(!atlas)stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
     packed=!!encoder&&!ktx2Wanted();
     const cls=quality?.deviceClass;
     const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
+    let reconnect=false;
     for(const url of new Set([base,tiny])) {
+      if(unavailable.has(url)||atlas&&url===tiny)continue;
       try {
         const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,state);
         if(closed){release(next);return;}
@@ -56,19 +71,25 @@ export function cityMaterials(ctx,night,stats) {
           await new Promise(resolve=>setTimeout(resolve,0));
           if(closed){release(next);return;}
         }
+        retired=atlas;
         atlas=next;
         stats.cityAtlasMs=Math.round(performance.now()-started);
         stats.cityAtlas='sf-'+next.meta.cell;
-        return;
-      } catch {
+        break;
+      } catch(error) {
         if(closed)return;
+        if(isNetworkError(error))reconnect=true;
+        else unavailable.add(url);
       }
     }
-    stats.cityAtlas='offline';
+    if(!atlas)stats.cityAtlas='offline';
+    // assetData already retried each download. Keep a working small
+    // atlas or the local mip while the normal streaming backoff elapses.
+    if(reconnect)retryAt=performance.now()+retryDelay(++failures);
   }
   return {
     load,
     select,
-    dispose(){closed=true;release(preview);release(atlas);preview=atlas=null;},
+    dispose(){closed=true;release(preview);release(retired);release(atlas);preview=retired=atlas=null;},
   };
 }
