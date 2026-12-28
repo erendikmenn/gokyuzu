@@ -41,7 +41,7 @@ export function airframe(file) {
       const g=new T.BufferGeometry(), index=new Uint32Array(mesh.num_faces()*3);
       g.setAttribute('position',new T.BufferAttribute(Float32Array.from({length:points.size()},(_,i)=>points.GetValue(i)),3));
       // Door patches must follow the same livery and lighting as the skin.
-      if(n.name==='fuselage')for(const [key,name] of [['NORMAL','normal'],['TEXCOORD_0','uv'],['COLOR_0','color']]){
+      if(n.name==='fuselage'||n.name==='belly_fairing')for(const [key,name] of [['NORMAL','normal'],['TEXCOORD_0','uv'],['COLOR_0','color']]){
         if(ext.attributes[key]==null)continue;
         const attr=decoder.GetAttributeByUniqueId(mesh,ext.attributes[key]);
         assert.ok(decoder.GetAttributeFloatForAllPoints(mesh,attr,points));

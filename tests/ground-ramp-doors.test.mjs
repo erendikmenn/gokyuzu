@@ -24,7 +24,10 @@ for(const id of ['a350','a320neo','b737'])for(const lod of id==='a350'?['']:['',
   // Transform actual door triangles into the box of each emitted part.
   // The same test encloses the rollers and struts in their tangent boxes.
   function check(door,name,i){
-    const m=door.children[0],{index,attributes:{position:points}}=m.geometry;
+    for(const m of door.children)if(m.geometry)checkMesh(m,name,i,door.name);
+  }
+  function checkMesh(m,name,i,doorName){
+    const {index,attributes:{position:points}}=m.geometry;
     bound.setFromObject(m,true);
     for(const batch of root.children){
       if(!batch.visible||!['service-equipment','hoses-and-hitches'].includes(batch.name))continue;
@@ -32,12 +35,12 @@ for(const id of ['a350','a320neo','b737'])for(const lod of id==='a350'?['']:['',
         batch.getMatrixAt(j,mx);
         if(!bound.intersectsBox(tmp.copy(unit).applyMatrix4(mx)))continue;
         mx.invert().multiply(m.matrixWorld);
-        const read=(p,k)=>p.fromBufferAttribute(points,index.getX(k)).applyMatrix4(mx);
-        for(let f=0;f<index.count;f+=3){
+        const read=(p,k)=>p.fromBufferAttribute(points,index?index.getX(k):k).applyMatrix4(mx);
+        for(let f=0;f<(index||points).count;f+=3){
           read(tri.a,f);read(tri.b,f+1);read(tri.c,f+2);
           if(unit.intersectsTriangle(tri)){
             batch.getColorAt(j,color);
-            assert.fail(name+' #'+color.getHexString()+' intersects '+door.name+' at step '+i);
+            assert.fail(name+' #'+color.getHexString()+' intersects '+doorName+' at step '+i);
           }
         }
       }

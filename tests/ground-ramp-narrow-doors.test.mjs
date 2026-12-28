@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { rampDoors } from '../src/ground/ramp-doors.js';
 import { serviceLayout } from '../src/ground/ramp-traffic.js';
+import { serviceShot } from '../src/ground/ramp-view.js';
 import { airframe } from './ground-airframe.mjs';
 
 for(const id of ['a320neo','b737'])for(const lod of ['','.phone']){
@@ -10,6 +11,8 @@ for(const id of ['a320neo','b737'])for(const lod of ['','.phone']){
   if(!existsSync(file)){console.log('SKIP',id+lod);continue;}
   const model=airframe(file), {root}=model;
   const mesh=root.getObjectByName('fuselage').children[0], source=mesh.geometry;
+  const fairing=id==='a320neo' && root.getObjectByName('belly_fairing').children[0];
+  const cover=fairing?.geometry;
   const other=mesh.clone(), doors=rampDoors(id);
   const {door,hold}=serviceLayout(id);
   const eye=new T.Vector3(), ray=new T.Raycaster();
@@ -45,7 +48,7 @@ for(const id of ['a320neo','b737'])for(const lod of ['','.phone']){
     for(const a of Object.values(o.geometry.attributes))assert.ok(a.array.every(Number.isFinite));
     o.geometry.addEventListener('dispose',()=>disposed++);
   });
-  assert.equal(meshes,7);
+  assert.equal(meshes,fairing?9:7);
   mesh.geometry.addEventListener('dispose',()=>disposed++);
   const glbSize=source.attributes.position.count;
   assert.ok(mesh.geometry.attributes.position.count<glbSize*1.2);
@@ -53,13 +56,22 @@ for(const id of ['a320neo','b737'])for(const lod of ['','.phone']){
   root.updateMatrixWorld(true);
   assert.ok(Math.abs(depth(door)-closed[0])<.0001);
   assert.ok(depth(hold)<.3,'clear line of sight into the hold');
+  const {eye:view}=serviceShot({phase:'loading',guide:{p:{x:0,z:0,h:0}}},id);
+  eye.copy(view);
+  for(const height of [.11,.32,.64,.91]){
+    const target=new T.Vector3(hold[1],hold[2]+height,-hold[0]);
+    ray.set(eye,target.clone().sub(eye).normalize());
+    const [hit]=ray.intersectObject(root,true);
+    assert.ok(hit.distance>eye.distanceTo(target)+.3,'clear F8 view through the whole skin and fairing');
+  }
   for(let i=0;i<30;i++)doors.update(root,both,.1);
   root.updateMatrixWorld(true);
   assert.ok(depth(door)<.3,'clear line of sight into the door');
   assert.ok(depth(hold)<.3);
   for(let i=0;i<31;i++)doors.update(root,0,.1);
   assert.equal(mesh.geometry,source);
-  assert.equal(disposed,8);
+  assert.equal(disposed,meshes+1);
+  assert.equal(fairing?.geometry,cover);
   assert.equal(root.getObjectByName('apron-doors'),undefined);
   doors.update(root,both,1);
   doors.update(null,0,0);

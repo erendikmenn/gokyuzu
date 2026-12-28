@@ -38,7 +38,7 @@ function cut(source,doors) {
   for(let i=0;i<index.length;i+=3){
     const a=index[i], b=index[i+1], c=index[i+2];
     const za=position.getZ(a), zb=position.getZ(b), zc=position.getZ(c);
-    const door=Math.max(za,zb,zc)<doors[1].z-doors[1].w ? doors[0] : doors[1];
+    const door=doors.length===1 || Math.max(za,zb,zc)<doors[1].z-doors[1].w ? doors[0] : doors[1];
     const {side,y,z,w,h}=door;
     if(Math.max(za,zb,zc)<z-w || Math.min(za,zb,zc)>z+w ||
         side*(position.getX(a)+position.getX(b)+position.getX(c))<=0 ||
@@ -83,7 +83,7 @@ function cut(source,doors) {
 
 // Close the cut edges with a dark jamb, a recessed bulkhead and the
 // inside face of the plug. Use the same seam vertices as the exterior.
-function lining(geometry,door,moving) {
+function lining(geometry,door,moving,flange=false) {
   const {position}=geometry.attributes, {side,planes,indices}=door;
   const vertices=[],colors=[], paint=new T.Color();
   function face(tint,a,b,c){
@@ -92,11 +92,11 @@ function lining(geometry,door,moving) {
     for(let i=0;i<3;i++)colors.push(paint.r,paint.g,paint.b);
   }
   const rim=i=>new T.Vector3().fromBufferAttribute(position,i);
-  const inner=p=>p.clone().setX(moving?p.x-side*.065:side*.16);
+  const inner=p=>p.clone().setX(flange?p.x-side*.27:moving?p.x-side*.065:side*.16);
   for(let i=0;i<indices.length;i+=3){
     const points=[rim(indices[i]),rim(indices[i+1]),rim(indices[i+2])];
     const [a,b,c]=points;
-    face(moving?0x8995a1:0x101923,inner(a),inner(c),inner(b));
+    if(!flange)face(moving?0x8995a1:0x101923,inner(a),inner(c),inner(b));
     for(let j=0;j<3;j++){
       const p=points[j],q=points[(j+1)%3];
       if(!planes.some(f=>Math.abs(f(p))<.00001 && Math.abs(f(q))<.00001))continue;
@@ -112,12 +112,15 @@ function lining(geometry,door,moving) {
   return g;
 }
 
+function skinMesh(body){
+  const skin=body?.isMesh?body:body?.children.find(o=>o.isMesh), g=skin?.geometry;
+  if(g?.index && !g.groups.length && !Object.values(g.attributes).some(a=>a.isInterleavedBufferAttribute))return skin;
+}
+
 function install(root,id){
-  const body=root.getObjectByName('fuselage'), marker=root.getObjectByName('contact_nose');
-  const skin=body?.isMesh?body:body?.children.find(o=>o.isMesh);
-  const source=skin?.geometry;
-  if(!marker || !source?.index || source.groups.length ||
-      Object.values(source.attributes).some(a=>a.isInterleavedBufferAttribute))return;
+  const skin=skinMesh(root.getObjectByName('fuselage')), marker=root.getObjectByName('contact_nose');
+  if(!marker || !skin)return;
+  const source=skin.geometry;
   const doors=openings(id,marker.position);
   const exterior=cut(source,doors);
   if(!exterior)return;
@@ -130,7 +133,7 @@ function install(root,id){
     node.add(part);
     return part;
   };
-  for(const door of doors) {
+  function panelGeometry(exterior,door){
     // Only upload the vertices of the cut-out, not another fuselage.
     const patch=new T.BufferGeometry(), unique=Array.from(new Set(door.indices));
     const ids=new Map(unique.map((index,i)=>[index,i]));
@@ -140,6 +143,10 @@ function install(root,id){
       unique.forEach((k,i)=>data.set(a.array.subarray(k*n,k*n+n),i*n));
       patch.setAttribute(name,new T.BufferAttribute(data,n,a.normalized));
     }
+    return patch;
+  }
+  for(const door of doors) {
+    const patch=panelGeometry(exterior,door);
     const node=new T.Group();
     node.name='service-door-'+door.name;
     group.add(node);
@@ -167,12 +174,26 @@ function install(root,id){
     pad.position.copy(panel.position.copy(node.position).negate());
     Object.assign(door,{node,panel,rest:node.position.clone(),amount:0});
   }
+  // The A320 wing-root fairing overlaps the forward part of the hatch.
+  // Carry its original paint and curvature on the same hinge as the plug.
+  const fairing=id==='a320neo' && skinMesh(root.getObjectByName('belly_fairing'));
+  const cover=fairing?.geometry, hatch=doors[1];
+  const lip={...hatch,indices:[]};
+  const shell=cover && cut(cover,[lip]);
+  let overlay;
+  if(shell){
+    fairing.geometry=shell;
+    overlay=mesh(hatch.node,panelGeometry(shell,lip),fairing.material);
+    overlay.position.copy(hatch.panel.position);
+    mesh(group,lining(shell,lip,false,true),trim);
+  }
   skin.geometry=exterior;
   skin.add(group);
   return {
     root,
     move(request,dt){
       let active=false;
+      if(overlay)overlay.material=fairing.material;
       for(const door of doors){
         const {node,rest,name,panel}=door;
         panel.material=skin.material;
@@ -193,6 +214,10 @@ function install(root,id){
       return active;
     },
     dispose(){
+      if(shell){
+        if(fairing.geometry===shell)fairing.geometry=cover;
+        shell.dispose();
+      }
       if(skin.geometry===exterior)skin.geometry=source;
       group.removeFromParent();
       group.traverse(o=>o.geometry?.dispose());
