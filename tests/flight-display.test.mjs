@@ -50,7 +50,9 @@ const only = process.argv[2];
 // instruments between draws, including the last sample after motion stops.
 if (!only || only === 'a350' || only === 'ground') {
   const { createGroundPanel } = await import('../src/ground/panel.js');
+  const { KT: knots } = await import('../src/ui/util.js');
   const { straightTow } = await import('../src/ground/tow-path.js');
+  const { createFlightState, readFlight } = await import('../src/avionics/core.js');
   const { default: spec } = await import('../src/aircraft/a350/spec.js');
   const world = { ...MAPS[0], getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false };
   const f = createFixedWingModel(spec), stop = { x: 0, z: 0, h: 0, ref: 'A7' };
@@ -79,15 +81,58 @@ if (!only || only === 'a350' || only === 'ground') {
   f.engines[1].n1 = .187; paint('exterior', 120);
   check('both N1 values advance independently', /13,7.*18,7/.test(data.textContent) && systems().includes('18.7'), data.textContent);
   t.phase = 'towing'; t.path = straightTow(stop, 28, 52); t.moved = 12; t.towSpeed = 1.5;
-  f.parkingBrake = false; f.velocity.set(0, 0, 0); f.groundSpeed = 0;
+  f.parkingBrake = false; f.velocity.set(0, 0, 0); f.groundSpeed = f.ias = 0;
+  // Inspect the moving scale and the value INSIDE the speed box. A correct
+  // GS footer alone used to pass even when the large figure said zero.
+  const tape = new Map();
+  for (const [canvas] of drawn) if (canvas.classList.contains('gkh-cv')) {
+    const ctx = canvas.getContext('2d'), { fillText, clearRect } = ctx;
+    const values = [];
+    tape.set(canvas, values);
+    ctx.clearRect = function (...a) { values.length = 0; return clearRect.apply(this, a); };
+    ctx.fillText = function (text, x, y, ...a) {
+      if (x < -300) values.push({ text, y });
+      return fillText.call(this, text, x, y, ...a);
+    };
+  }
+  const speedTape = () => [...tape].find(([c, words]) => c.style.display !== 'none' && words.some(w => w.text === 'KT'))?.[1] || [];
+  function checkSpeed(name, label, value, kt, secondary, other) {
+    const words = speedTape(), index = words.findIndex(w => w.text === secondary);
+    const tick = words.find(w => w.text === '40' && w.y < -19);
+    check(name, words.some(w => w.text === label && w.y < -150) && words.some(w => w.text === 'KT' && w.y < -150) &&
+      words.some(w => Math.abs(w.y) < 2 && w.text === value) &&
+      index >= 0 && words[index + 1]?.text === other && Math.abs(tick?.y + (40 - kt) * 2.6) < .001,
+      words.map(w => w.text).join(' '));
+  }
   panel.update(t, f);
   for (const mode of ['full', 'compact']) {
+    t.towSpeed = 1.5;
     hud.setMode(mode); paint('exterior', 120);
     const speed = [...drawn].find(([c,w]) => c.classList.contains('gkh-cv') && c.style.display !== 'none' && w.includes('GS'))?.[1];
     check(mode + ' GS follows the tow, not the idle engines', speed?.[speed.indexOf('GS')+1] === '2,9' && /2,9 kt/.test(data.textContent));
+    checkSpeed(mode + ' LTFJ turn', 'YER HIZI', '2,9', 1.5 * knots, 'IAS', '0');
+    t.towSpeed = 2.35; paint('exterior', 120);
+    checkSpeed(mode + ' LFPG tow changes without a flight velocity change', 'YER HIZI', '4,6', 2.35 * knots, 'IAS', '0');
+    check(mode + ' panel and main tape agree', /4,6 kt/.test(data.textContent));
   }
+  t.towSpeed = 1.5;
   paint('cockpit', 120);
   check('cockpit labels ground speed during towing', /GS KT2,9/.test(document.querySelector('.gkh-strip').textContent));
+  t.towSpeed = 0; paint('cockpit', 120);
+  check('last tow sample reaches both displays', /GS KT0,0/.test(document.querySelector('.gkh-strip').textContent) && /0,0 kt/.test(data.textContent));
+  t.phase = 'taxiOut'; t.driver = {}; t.departure = { ident: '06L' }; t.remaining = 2879;
+  f.groundSpeed = 7.5 / knots; f.ias = 13 / knots;
+  panel.update(t, f);
+  const avionics = createFlightState();
+  for (const mode of ['full', 'compact']) {
+    hud.setMode(mode); paint('exterior', 120);
+    checkSpeed(mode + ' taxi uses actual GS, separate IAS', 'YER HIZI', '7,5', 7.5, 'IAS', '13');
+    readFlight(avionics, f, world, .03);
+    check(mode + ' panel GS and unmodified PFD airspeed', /7,5 kt/.test(document.querySelector('article').textContent) && Math.abs(avionics.ias - 13) < .001);
+    f.onGround = false; paint('exterior', 1);
+    checkSpeed(mode + ' airborne even before service teardown', 'HIZ', '13', 13, 'GS', '0');
+    f.onGround = true;
+  }
   t.phase = 'load'; t.path = null; f.fuel = 1; panel.update(t, f); paint('exterior', 120);
   check('last kg of fuel and gross weight have distinct labels', fuel() === '1 kg' && /Yakıt 1 kg.*Toplam/.test(data.textContent), data.textContent);
   panel.reset(false);

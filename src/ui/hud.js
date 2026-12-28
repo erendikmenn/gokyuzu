@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import '../core/canvas-compat.js';   // roundRect in older browsers
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
+import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDec, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
 import { createMinimap } from './minimap.js';
 import { createTerrainAdvisory } from './terrain-advisory.js';
 import { AIRPORTS, LANDMARK_NAMES, CATEGORY_LABEL, AIRCRAFT_INFO } from './data.js';
@@ -389,7 +389,7 @@ export function createHUD(container) {
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
   const mapCv = el('canvas', null, mapPanel);
   let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
-  let groundDisplay;
+  let groundDisplay, groundSpeed, taxiKt = null;
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
   const minimap = createMinimap();
@@ -526,7 +526,7 @@ export function createHUD(container) {
     q[i++] = e0 ? num(e0.n1) + 2 * num(e0.afterburner) : 0;
     q[i++] = num(f.engines?.[1]?.n1);
     q[i++] = groundOps ? num(f.mass) : 0;
-    q[i++] = groundOps ? num(f.groundSpeed) : 0;
+    q[i++] = taxiKt ?? 0;  // the tug can change speed while the engines and velocity stay at zero
     q[i++] = ap ? (ap.on ? 1 : 0) + 2 * (ap.athr ? 1 : 0) + 4 * (ap.lnav ? 1 : 0) : 0;
     q[i++] = ap ? num(ap.altitude) : 0; q[i++] = ap ? num(ap.heading) : 0; q[i++] = ap ? num(ap.speed) : 0;
     q[i++] = w ? (w.stall ? 1 : 0) + (w.overspeed ? 2 : 0) : 0;
@@ -892,7 +892,15 @@ export function createHUD(container) {
   }
   const NO_VSP = {};
 
-  function drawSpeedTape(f, kt) {
+  // Only the training overlay uses ground speed. Keep the IAS trend, flight
+  // model and aircraft displays independent of the tug and taxi controller.
+  function taxiReading(f) {
+    const text = fmtDec(taxiKt);
+    groundDisplay?.(f, 'speed', text);
+    return text;
+  }
+  function drawSpeedTape(f, ias) {
+    const taxi = taxiKt != null, kt = taxiKt ?? ias;
     const { x1, w, h } = SPD;
     const ppk = category === 'fighter' ? 1.6 : category === 'helicopter' ? 3.6 : 2.6;
     tk = kt; tppk = ppk;
@@ -907,7 +915,7 @@ export function createHUD(container) {
       if (lim.lo) band(0, lim.lo, 'rgba(255,77,79,0.85)');
       if (lim.amber && lim.lo && lim.amber > lim.lo) band(lim.lo, lim.amber, 'rgba(255,176,32,0.75)');
     }
-    if (lim.hi) {
+    if (!taxi && lim.hi) {
       band(lim.hi, lim.hi + 600, 'rgba(255,77,79,0.85)');
       band(lim.hi - 6, lim.hi, 'rgba(255,176,32,0.8)');
     }
@@ -927,7 +935,7 @@ export function createHUD(container) {
     // bugs: VR (ground), VREF (approach), AP speed
     const vsp = f.vSpeeds || NO_VSP;
     if (category !== 'helicopter') {
-      if (f.onGround && num(f.throttle) > 0.2 || f.onGround && kt > 30) {
+      if (!taxi && f.onGround && (num(f.throttle) > 0.2 || kt > 30)) {
         bug(toKt(vsp.vr || spec.vRotate), 'VR', C.cyan);
         if (category === 'airliner') bug(toKt(vsp.v2 || spec.v2), 'V2', C.cyan);
       } else if (!f.onGround && (num(f.flaps) > 0.05 || num(f.gear) > 0.5)) {
@@ -938,7 +946,7 @@ export function createHUD(container) {
       }
     } else if (!f.onGround && toKt(spec.vRef)) bug(toKt(spec.vRef), '', C.cyan);
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.speed) && ap.speed > 0) bug(toKt(ap.speed), '', C.magenta);
+    if (!taxi && ap && ap.on && Number.isFinite(ap.speed) && ap.speed > 0) bug(toKt(ap.speed), '', C.magenta);
     ctx.restore();
 
     // trend vector (10 s)
@@ -956,11 +964,16 @@ export function createHUD(container) {
     ctx.fillStyle = C.boxBg; ctx.fill();
     const bad = !!(f.warnings && (f.warnings.stall || f.warnings.overspeed)) || !!f.stalled;
     ctx.lineWidth = 1.4; ctx.strokeStyle = bad ? C.warn : C.accent; ctx.stroke();
-    ctx.font = F(700, 21, 1); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    const ktShown = category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
-    text(ctx, ktShown, bx1 - 6, 1, bad ? C.warn : C.fg, false);
+    ctx.textBaseline = 'middle';
+    if (taxi) {
+      ctx.font = F(700, 10, 0); ctx.textAlign = 'left';
+      text(ctx, 'GS', bx0 + 3, 1, C.accent, false);
+    }
+    const ktShown = taxi ? taxiReading(f) : category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
+    ctx.font = F(700, taxi && ktShown.length > 3 ? 19 : 21, 1); ctx.textAlign = 'right';
+    text(ctx, ktShown, bx1 - (taxi ? 3 : 6), 1, bad ? C.warn : C.fg, false);
     ctx.font = F(650, 11, 0);
-    ctx.textAlign = 'left'; text(ctx, 'HIZ', x0 + 2, top - 13, C.dim);
+    ctx.textAlign = 'left'; text(ctx, taxi ? 'YER HIZI' : 'HIZ', x0 + 2, top - 13, C.dim);
     ctx.textAlign = 'right'; text(ctx, 'KT', x1 - 2, top - 13, C.dim);
   }
 
@@ -1158,8 +1171,8 @@ export function createHUD(container) {
         text(ctx, ra < 1500 ? String(Math.round(ra)) : '----', ax1 - 7, yy + 1, ra < 50 ? C.caution : C.fg, false);
       }
     } else {
-      const taxi = groundOps && wantL ? groundDisplay?.(f, 'speed') : null;
-      ro('GS', taxi ?? String(Math.round(gs)), sx0, sx1, y);
+      if (taxiKt != null) ro('IAS', String(Math.round(kt)), sx0, sx1, y);
+      else ro('GS', String(Math.round(gs)), sx0, sx1, y);
       ro('M', (Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340).toFixed(2), sx0, sx1, y + 24, C.dim);
       ro('FT/DK', vsStr, ax0, ax1, y);
       if (agl != null && agl * FT < 2500 && !f.onGround) readout('RA', String(Math.round(agl * FT / 10) * 10), ax0, ax1, y + 24, agl < 60 ? C.caution : C.accent);
@@ -1499,7 +1512,7 @@ export function createHUD(container) {
       setText(nc.b, leg || (task && f.autopilot.mode));
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
-    const taxi = groundOps ? groundDisplay?.(f, 'speed') : null;
+    const taxi = taxiKt != null ? taxiReading(f) : null;
     setText(stripCells.get('ias').i, taxi != null ? 'GS KT' : 'HIZ KT');
     set('ias', taxi ?? String(Math.round(kt)));
     set('alt', fmtInt(Math.round(ft / 10) * 10));
@@ -1704,7 +1717,7 @@ export function createHUD(container) {
   }
 
   const hud = {
-    onGroundDisplay(fn) { groundDisplay = fn; },
+    onGroundDisplay(fn, speed) { groundDisplay = fn; groundSpeed = speed; },
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
         setTimeout(() => {
@@ -1736,12 +1749,14 @@ export function createHUD(container) {
       const dt = clamp((now - lastT) / 1000, 0, 0.25);
       lastT = now;
       pulse += dt;
-      if (groundOps !== !!infoArg.ground) { groundOps = !!infoArg.ground; redrawAll = true; }
+      const servicing = !!(f.onGround && infoArg.ground);
+      if (groundOps !== servicing) { groundOps = servicing; redrawAll = true; }
       if (f.onGround && !groundOps) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
       if (!def && f.spec) hud.setAircraft({ spec: f.spec, name: f.spec.name, id: f.spec.id });
+      taxiKt = groundOps && category === 'airliner' ? num(groundSpeed?.(f), num(f.groundSpeed)) * KT : null;
       attitude(f, att);
       headingOffset = infoArg.world?.runways?.headingOffset?.(f.position.x, f.position.z) || 0;
       const iasMs = Number.isFinite(f.ias) ? f.ias : num(f.airspeed);

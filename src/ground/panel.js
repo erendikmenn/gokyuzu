@@ -316,7 +316,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   }
   // The HUD samples GS and the engine panel at different rates. Use each
   // actual reading here too, even when a control tick falls between draws.
-  function instruments(f, part) {
+  // A tow moves the airframe directly, without changing the flight velocity.
+  const groundSpeed = f => trip?.phase === 'towing' ? trip.towSpeed : f.groundSpeed;
+  function instruments(f, part, speed) {
     const t = trip;
     if (!t) {
       if (!root.hidden) {
@@ -335,14 +337,13 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
       }
     }
     if (part !== 'systems') {
-      // The tug moves the airframe directly. Its speed never belongs on the IAS tape.
-      const gs = fmtDec((towing ? t.towSpeed : f.groundSpeed) * KT);
+      const gs = speed ?? fmtDec(groundSpeed(f) * KT);
       if (liveSpeed) write(flag, gs + ' kt');
       if (towing) write(data, fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+gs+' kt');
       return gs;
     }
   }
-  hud.onGroundDisplay?.(instruments);
+  hud.onGroundDisplay?.(instruments, groundSpeed);
   function begin(apt, stop, cab, destination) {
     root.hidden = card.hidden = false; call.hidden = true;
     placeCaption();
