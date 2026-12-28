@@ -155,6 +155,10 @@ function parallel(deck,way) {
     if(!Number.isFinite(d)||d<deck.left-way.width/2-gap||d>deck.right+way.width/2+gap)return false;
     lo=Math.min(lo,d);hi=Math.max(hi,d);
   }
+  // A short feeder may fan out while its centreline is still entirely
+  // inside the carriageway. Keep an exit which actually leaves the slab.
+  if(way.kind==='road' && way.width<deck.width*.65 && lo>=deck.left && hi<=deck.right &&
+     hi-lo<way.length*.16 && Math.abs(way.length-deck.length)<deck.length*.15)return true;
   if(hi-lo>Math.min(4,way.length*.16))return false;
   if(deck.outline && lo>=deck.left-1 && hi<=deck.right+1)return true;
   const shift=(lo+hi)/2;

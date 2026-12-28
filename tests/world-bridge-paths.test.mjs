@@ -153,3 +153,10 @@ assert.ok(linked[0].end.approach && linked[1].start.approach);
 assert.ok(Math.abs(linked[0].end.approach.x-linked[1].start.approach.x)<.01,
   'sharing a short link must not make the ramps overlap');
 console.log('PASS two adjacent bridges share the available road between them');
+
+const exit=[road,[[1960,2048],[2030,2048]]];
+const merging=[{...road,ramp:1},[[1960,2048],[2030,2056]]];
+assert.equal(bridgePaths(vectors([exit,merging]),tile).length,1,'the ramp stays inside the carriageway');
+assert.equal(bridgePaths(vectors([exit,[merging[0],[[1960,2048],[2030,2070]]]]),tile).length,2,
+  'a diverging ramp outside the deck remains a separate structure');
+console.log('PASS merge a narrow feeder only within the mapped road width');
