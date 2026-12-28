@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { groundPage, groundField, distance } from './ground-game.mjs';
 import { planArrival } from '../src/ground/arrival-path.js';
 import { worldApron } from '../src/ground/world-apron.js';
-import { createStandAllocator } from '../src/ground/stands.js';
+import { atStand, createStandAllocator } from '../src/ground/stands.js';
 import { clearTowPath } from '../src/ground/guidance.js';
 import { towOptions } from '../src/ground/tow-path.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
@@ -43,8 +43,14 @@ for(const [id,ident,station] of [['LTFM','36',1350],['KSFO','28L',1850]]) {
   assert.equal(planArrival(paths,start,[],jet,safe),null);
   assert.equal(planArrival(paths,start,ends,jet,[]),null);
   assert.equal(planArrival(paths,{...start,h:start.h+60},ends,jet,safe),null,'no sideways runway start');
-  const a=sampleLane(route.points,route.hold+35),b=sampleLane(route.points,route.hold+38);
-  const later=planArrival(paths,{...a,h:Math.atan2(b.x-a.x,a.z-b.z)*180/Math.PI},ends,jet,safe);
+  const onExit=offset=>{
+    const a=sampleLane(route.points,route.hold+offset),b=sampleLane(route.points,route.hold+offset+3);
+    return {...a,h:Math.atan2(b.x-a.x,a.z-b.z)*180/Math.PI,nose:stop.nose};
+  };
+  const early=onExit(-30),tail=atStand(early,-early.nose-jet.length/2);
+  assert.ok(!world.isOnRunway(early.x,early.z) && world.isOnRunway(tail.x,tail.z));
+  assert.ok(!planArrival(paths,early,ends,jet,safe),'do not offer Ground with the tail still on the runway');
+  const later=planArrival(paths,onExit(35),ends,jet,safe);
   assert.ok(later && !later.end && later.length<route.length,'resume from a mapped taxiway');
   console.log('PASS',id,ident,'→',stop.ref,'clear at',Math.round(route.hold),'m, total',Math.round(route.length),'m');
   field.dispose();
