@@ -127,7 +127,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       trip.access=ramp.access;
       if (f.spec.id==='a350') vis.doors={
         '1L':Number((trip.access==='bridge' || trip.access==='stairs') && trip.phase!=='disconnect'),
-        AFT:Number(trip.carts>.44 && trip.phase!=='disconnect')
+        AFT:Number(ramp.cargoAccess && trip.phase!=='disconnect')
       };
     } else if(f.spec.id==='a350')vis.doors=0;
   }

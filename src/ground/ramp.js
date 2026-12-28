@@ -43,6 +43,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   // A terminal may stream in after the rest of the field. Do not swap a
   // connected staircase out from underneath the passenger door.
   const active = () => !!cab && cab.active?.() !== false;
+  const hasTrain = () => !!fleet && fleet.train.every(Boolean);
   function chooseBridge() {
     const stairs = !active() || (useStairs && stairTravel > 0);
     if (stripes && stairs === useStairs) return;
@@ -100,7 +101,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     } else if (active()) {
       gear.bridge(cab, origin, layout.door, dock);
     }
-    if (fleet.train.every(Boolean)) gear.train(train.map(p=>({...p,y:trainHeight(p)})), origin, layout.hold, carts, t);
+    if (hasTrain()) gear.train(train.map(p=>({...p,y:trainHeight(p)})), origin, layout.hold, carts, t);
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar);
     gear.finish();
@@ -122,6 +123,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
 
   return {
     ready, update, actors,
+    get cargoAccess() { return carts>.44 && hasTrain(); },
     get access() {
       if(!fleet)return 'missing';
       if(!useStairs && active())return dock===1?'bridge':'moving';
