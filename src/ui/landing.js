@@ -36,6 +36,8 @@ const CSS = `
   box-shadow: 0 12px 32px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity .35s ease, transform .35s ease, visibility 0s linear .35s; }
 .gkls-card.on { opacity: 1; visibility: visible; transform: none; transition: opacity .2s ease, transform .3s cubic-bezier(.2, .9, .3, 1.2); }
+/* Retiring the centred dialog must not animate it through the HUD's camera bar. */
+.gkls-card.dismissed:not(.on) { transition: none; }
 .gkls-top { display: flex; align-items: center; gap: calc(8px * var(--ps, 1)); }
 .gkls-tag { font-size: calc(9.5px * var(--ps, 1)); font-weight: 750; letter-spacing: .16em; text-transform: uppercase; color: var(--gk-dim); }
 .gkls-x { margin-left: auto; display: none; width: calc(22px * var(--ps, 1)); height: calc(22px * var(--ps, 1)); border-radius: 6px; border: 0; padding: 0;
@@ -231,7 +233,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       p.then((h) => { if (shareP === p) shareH = h; }, (e) => console.warn('[landing] share', e));
     }
     open = false;
-    card.classList.remove('open');
+    card.classList.remove('open','dismissed');
     card.classList.add('on'); tell();
     hideT = first ? SHOW_S + 5 : SHOW_S;
   }
@@ -248,7 +250,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     }
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', title);
-    card.classList.remove('can-share', 'first');
+    card.classList.remove('can-share', 'first','dismissed');
     card.classList.add('on', 'open', 'end');
     open = true; hideT = 0;
     setResultOpen('landing', true);
@@ -310,6 +312,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   }
   function hide() {
     if (actions) {
+      card.classList.add('dismissed');
       actions.remove(); actions = null;
       card.setAttribute('role', 'status'); card.removeAttribute('aria-label');
       setResultOpen('landing', false);

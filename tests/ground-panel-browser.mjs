@@ -106,6 +106,10 @@ try {
   assert.match(await page.evaluate(()=>document.activeElement.textContent),/Kapıya ilerle.*A7/);
   await page.keyboard.press('Enter');
   await result.waitFor({state:'hidden'});
+  assert.equal(await page.locator('.gkls-card').evaluate(c=>getComputedStyle(c).visibility),'hidden',
+    'no fading landing score under the camera selector');
+  await advance(1);
+  assert.match(await panel.innerText(),/Park freni çekili\. Taksi yolunu/);
   await button('Otomatik taksiyi hazırla').click();
   await advance(10);
   await button('Pisti terk izni iste').click();

@@ -405,7 +405,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
             if(f.throttle>=.05 || f.groundSpeed>5.5)note='Otomatik taksi için Z ile gazı kes, B ile 10 kt altına yavaşla.';
             else {
               action='Otomatik taksiyi hazırla';op='planIn';
-              note=t.inboundHint || 'Kontrol sende. Otomatik taksi için önce uçak durur, sonra yol kontrol edilir.';
+              note=t.inboundHint || (f.parkingBrake && f.groundSpeed<.3
+                ? 'Park freni çekili. Taksi yolunu kontrol et, ardından izin iste.'
+                : 'Kontrol sende. Otomatik taksiyi seçince uçak durur ve yolu kontrol eder.');
             }
           }
           if(manual && !f.reverserCmd) {
@@ -544,7 +546,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
       case 'holdShort':
         label='Pist '+runway+' · Bekleme';
         line='Park freni çekili';
-        note='Uçak piste girip otomatik hizalanır. Kalkış izni yok.';
+        note=approved ? 'Piste giriş iznin var. Hizalanınca kalkış iznini ayrıca iste.'
+          : 'Kulenin piste giriş iznini bekle. Kalkış izni ayrıca alınır.';
         action='Piste gir ve hizalan';op='lineUp';break;
       case 'ready':
         label='Pist '+runway+' · Hizalandın';
