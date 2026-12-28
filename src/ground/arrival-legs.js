@@ -1,4 +1,4 @@
-import { across, along, clearance, stripInterval } from './taxi-graph.js';
+import { across, along, clearance, offset, stripInterval } from './taxi-graph.js';
 import { atStand } from './stands.js';
 import { sampleLane } from './taxi-driver.js';
 
@@ -42,8 +42,33 @@ function clearing(lane,r,spec,nose,first) {
     (!i || along(end,p)>along(end,ahead[i-1])));
 }
 
+// At Schiphol 36R, the corner of the *square* buffer beyond 24
+// projects onto the rollout, although even the nearer threshold is
+// clear of the entire landing axis. Only a measured straight roll can
+// discard this false hit. Taxiways and actual crossings keep full holds.
+function pastThreshold(lane,r,spec,nose,{from,to}) {
+  const {end,points}=lane,until=to+spec.length;
+  if(!end?.ident || !r.ident || !Number.isFinite(nose?.h) || from<=0 || until>lane.hold ||
+      nose.x!==points[0].x || nose.z!==points[0].z)return false;
+  const h=nose.h*Math.PI/180,minDot=Math.cos(2*Math.PI/180);
+  if(Math.sin(h)*end.dx-Math.cos(h)*end.dz<minDot)return false;
+  // Signed distance is linear over the other runway. Both ends must
+  // lie strictly on the same side, including half the pavement width,
+  // the larger airframe radius, the 4 m buffer and 2 m tracking room.
+  const a=across(end,offset(r,0)),b=across(end,offset(r,r.length));
+  const limit=r.width/2+Math.max(spec.span,spec.length)/2+4+2;
+  if(!(a*b>0 && Math.min(Math.abs(a),Math.abs(b))>limit))return false;
+  const roll=[...points.filter(p=>p.s<until),sampleLane(points,until)];
+  return roll.every((p,i)=>{
+    if(clearance(end,p)>2)return false;
+    if(!i)return true;
+    const dx=p.x-roll[i-1].x,dz=p.z-roll[i-1].z;
+    return dx*end.dx+dz*end.dz>minDot*Math.hypot(dx,dz);
+  });
+}
+
 function crossing(lane,r,spec,nose) {
-  const hits=conflicts(lane.points,r,spec.span/2+4);
+  const hits=conflicts(lane.points,r,spec.span/2+4).filter(hit=>!pastThreshold(lane,r,spec,nose,hit));
   if(clearing(lane,r,spec,nose,hits[0])) {
     if(hits[0]?.from===0)hits.shift();
     hits.unshift({strip:r,from:0,via:true});

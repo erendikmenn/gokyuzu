@@ -118,3 +118,23 @@ assert.ok(!entersStrip(75,-1900,75,1900));
 assert.ok(!entersStrip(150,-1450,-15,-1690));
 assert.ok(entersStrip(0,0,0,0));
 console.log('PASS swept protection of runway ends and parallel segments');
+
+// An oblique threshold can miss the entire landing axis, yet the
+// corner of its square end buffer still touches the planned roll.
+const oblique={px:0,pz:-69,dx:Math.SQRT1_2,dz:-Math.SQRT1_2,width:45,length:3000,ident:'04'};
+const roll=[[-300,0],[300,0],[300,400]];
+const measured={x:-300,z:0,h:90};
+const rollout={end,hold:715};
+assert.ok(enters(measured,{x:300,z:0},[oblique],jet.span/2+4));
+assert.deepEqual(legs(roll,oblique,rollout,measured)[0].via,[]);
+const opposite={...oblique,px:3000*oblique.dx,pz:-69+3000*oblique.dz,dx:-oblique.dx,dz:-oblique.dz,ident:'22'};
+assert.deepEqual(legs(roll,opposite,rollout,measured)[0].via,[]);
+assert.equal(legs(roll,oblique),null,'never cut the corner in a taxi');
+assert.equal(legs(roll,oblique,rollout),null,'require actual landing pose');
+assert.equal(legs(roll,oblique,rollout,{...measured,h:84}),null,'require runway heading');
+assert.equal(legs(roll,oblique,rollout,{...measured,x:-301}),null,'reject stale rollout');
+assert.equal(legs(roll,{...oblique,pz:-58},rollout,measured),null,'protect the whole fuselage as well as the wings');
+assert.equal(legs([roll[0],[-65,3],...roll.slice(1)],oblique,rollout,measured),null,'stay on the active centreline');
+assert.equal(legs([roll[0],[-70,0],[-69,1],...roll.slice(1)],oblique,rollout,measured),null,'no sharp turn within the band');
+assert.equal(legs([roll[0],[-70,0],[-75,0],...roll.slice(1)],oblique,rollout,measured),null,'no reversing');
+console.log('PASS straight rollout clear of an oblique threshold, no implicit taxi shortcuts');
