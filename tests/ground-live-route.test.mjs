@@ -38,3 +38,43 @@ for(const make of models)for(const resume of [false,true]){
   g.dispose();
 }
 console.log('PASS recheck before first brake release and on resume,',models.length,'models');
+
+for(const rolling of [false,true]){
+  const g=atExit(models[0]);
+  const {ops,f,world,press,button,until}=g,t=ops.active;
+  if(rolling){
+    g.permit('vacate','autoIn');
+    until('taxiIn',()=>t.driver.travelled>40);
+  } else {
+    press('atc');until('vacate',()=>button('atc-readback'));
+  }
+  const runways=world.runways,before={...f.position};
+  world.runways=null;
+  until('taxiStop');
+  assert.equal(ops.active,t);
+  assert.ok(f.parkingBrake && !t.atc && !button('resume') && distance(before,f.position)<22);
+  press('manual');
+  assert.ok(!button('planIn') && ops.active===t && t.phase==='taxi');
+  world.runways=structuredClone(runways);
+  until('taxi',()=>button('planIn'));
+  press('planIn');until('vacate');
+  assert.ok(t.atc.stage==='idle' && !button('autoIn'),'fresh request after reacquiring the runway');
+  g.dispose();
+}
+console.log('PASS nav loss during readback and taxi, same gate after reacquisition');
+
+// A runway may arrive without an identifier or direction. Its absence
+// must not be interpreted as a clearance, including the other direction.
+for(const key of ['ident','headingTrue']){
+  const g=groundGame('LTFM',{spawn({ends}){
+    const r=ends.find(r=>r.ident==='36');
+    return {x:r.px+r.dx*1200,z:r.pz+r.dz*1200,heading:r.course};
+  },configure(state,{airport}){
+    delete airport.runways.flatMap(r=>r.ends).find(e=>e.ident==='36')[key];
+  }});
+  assert.ok(g.request() && !g.button('planIn') && !g.button('atc'));
+  g.press('cancel');
+  assert.ok(!g.ops.active && !g.state.owner);
+  g.dispose();
+}
+console.log('PASS incomplete runway leaves manual steering available');
