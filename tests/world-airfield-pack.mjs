@@ -184,7 +184,9 @@ export async function extract(id) {
     legacy?.inspect(building,x,y);
     const pack = r => Array.from(r,(v,i)=>round(v+(i%2?y:x)));
     for (const i of plan.omitTaxi || []) omitTaxi.push(taxi.length+i);
-    taxi.push(...plan.taxi.map(pack));
+    // Keep the exact Float32 seam points consumed by ground routes.
+    // Translation by whole tiles is lossless in a JS number.
+    for (const p of plan.taxi) taxi.push(Array.from(p,(v,i)=>v+(i%2?y:x)));
     taxiRefs.push(...plan.taxiRefs);
     apron.push(...plan.apron.map(rings=>rings.map(pack)));
     gates.push(...plan.gates.map(([u,v,ref])=>[x+u,y+v,ref]));

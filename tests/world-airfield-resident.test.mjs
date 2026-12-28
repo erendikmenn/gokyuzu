@@ -1,11 +1,13 @@
 // Hub geometry must exist before the first city tile or service request.
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { Group, Mesh, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { airportGeometry } from '../src/maps/world/airport-geometry.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
-import { available, directory } from './world-airfield-archive.mjs';
+import { available, directory, tiles } from './world-airfield-archive.mjs';
 import { extract } from './world-airfield-pack.mjs';
 import { worldAirfieldPlan } from '../src/maps/world/world-airfield-plans.js';
 import { sample } from './world-airfield-fixtures.mjs';
@@ -35,7 +37,23 @@ for (const [id,bay,n,contact,probes] of [
   ['YSSY','53',350,false,[]],
   ['LFPO','E42',180,false,[[870,129,20],[1127.7,25.7,20]]],
 ]) {
-  if (available) assert.ok(JSON.stringify(worldAirfieldPlan(id))===JSON.stringify(await extract(id)),id+' differs from the archive');
+  if (available) {
+    const plan=worldAirfieldPlan(id);
+    assert.ok(JSON.stringify(plan)===JSON.stringify(await extract(id)),id+' differs from the archive');
+    // KJFK keeps its pre-existing centre lines. All other resident routes
+    // must match the full worker including fractional tile intersections.
+    if (plan.taxi) {
+      let index=0;
+      for (const t of tiles(await directory.get(id))) {
+        const result=airportGeometry(gunzipSync(t.bytes),{...t,size:768});
+        const dx=t.x-plan.tile[0], dy=t.y-plan.tile[1];
+        for (const p of result?.taxi || []) {
+          assert.deepEqual(plan.taxi[index++],Array.from(p,(v,i)=>v+4096*(i%2?dy:dx)),id+' taxi path '+t.key);
+        }
+      }
+      assert.equal(index,plan.taxi.length);
+    }
+  }
   for (const record of available ? [sample(id),await directory.get(id)] : [sample(id)]) {
     const utm = freeGrid(record);
     const {field,airport} = airportRecord(record,utm);
