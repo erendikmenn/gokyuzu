@@ -694,22 +694,23 @@ function contact([width,r,w,stations],panes,train){
   const level=.014;
   function oval(x,z,sx,sz,alpha,chassis=false){
     const start=p.length/3;
-    // Rounded chassis corners, then a denser, much shorter footprint
-    // under each tyre. The outer ring has zero coverage at every vertex.
+    // Retain the broad chassis silhouette. At tread scale only the soft
+    // falloff needs tessellating. Keep all four extrema on every ring.
+    const n=chassis?20:12;
     const curve=v=>chassis?Math.sign(v)*Math.sqrt(Math.abs(v)):v;
     for(const [rad,a] of [[.32,alpha],[.67,alpha*(chassis?.71:.49)],[1,0]]){
-      for(let i=0;i<20;i++){
-        const angle=i*pi/10;
+      for(let i=0;i<n;i++){
+        const angle=i*2*pi/n;
         p.push(x+curve(Math.sin(angle))*rad*sx,level,z+curve(Math.cos(angle))*rad*sz);
         colors.push(.002,.004,.009,a);
       }
     }
-    for(let i=0;i<20;i++){
-      const j=(i+1)%20;
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
       if(i && j)indices.push(start,start+i,start+j);
       for(let k=0;k<2;k++){
-        const q=start+20*k;
-        indices.push(q+i,q+20+i,q+j,q+j,q+20+i,q+20+j);
+        const q=start+n*k;
+        indices.push(q+i,q+n+i,q+j,q+j,q+n+i,q+n+j);
       }
     }
   }
