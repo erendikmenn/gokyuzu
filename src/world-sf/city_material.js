@@ -155,7 +155,7 @@ export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: fal
 /** The global stream can load an atlas beside a regional one. Give each
  * request its own window settings before any asynchronous texture work. */
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null, state = cityMaterialState) {
-  const { nightWin, litSpread, winGain } = state;
+  const { nightWin, litSpread, winGain, streetBounce = false } = state;
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
@@ -177,6 +177,7 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   material.name = far ? 'city_atlas_far' : 'city_atlas';
   const spread = nightWin && litSpread;
   if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  if (nightWin && streetBounce) material.defines.CITY_STREET_BOUNCE = 1;
   if (packed) material.defines = { ...material.defines, CITY_PACKED: 1 };   // (metalness: the material map's fourth channel)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -307,6 +308,21 @@ if (uCityNight > 0.0) {
 #ifdef CITY_LIT_SPREAD
   e *= mix(vec3(1.08, 0.94, 0.78), vec3(0.86, 1.0, 1.16), cityHashU(bs, 2u, 7u));
 #endif
+#ifdef CITY_STREET_BOUNCE
+  // Keep the moonlit silhouette and the warm return on the lower floors.
+  // Up is transformed into view space, as is the physical shading normal.
+  float up = clamp(dot(normal, viewMatrix[1].xyz), 0.0, 1.0);
+  float low = exp2(-0.74 * abs(vFacade.y));
+  float wash = (1.0 - up) * (0.19 + 0.81 * low) * (0.4 + 0.6 * cityHashU(bs, 4u, 13u));
+  vec3 sky = vec3(0.020, 0.032, 0.056) * (0.74 + 0.36 * up);
+  vec3 bounce = vec3(0.157, 0.092, 0.045) * wash;
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.021) * (sky + bounce) * uCityNight;
+  // Retain the SF window masks and per-floor variation. At a distance a
+  // merged office cell should not turn into a single saturated yellow dot.
+  float farWindow = smoothstep(0.5, 3.0, lv);
+  e *= mix(vec3(1.0, 0.93, 0.91), vec3(0.68, 0.98, 1.36), cityHashU(bs, 9u, 21u));
+  e = mix(e, litShare * vec3(0.47, 0.37, 0.26), 0.46 * farWindow);
+#endif
   totalEmissiveRadiance += e * win * uCityNight * CITY_WIN_GAIN;
 }
 #else
@@ -317,7 +333,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
 }
 #endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '') + (nightWin && streetBounce ? '_lamps' : '');
   material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };

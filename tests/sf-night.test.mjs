@@ -51,10 +51,14 @@ test('the Golden Gate towers are lit from below at night, near and far, and only
   assert.ok(!day.children[0].material.userData.towerWash, 'day pages keep the plain material');
 });
 
-test('only San Francisco spreads its lit windows; the other maps compile the shader they had', () => {
+test('native maps preserve their window settings while the streaming atlas opts in independently', () => {
   assert.match(read('src/world-sf/city.js'), /cityMaterialState\.litSpread = \(ctx\.map\?\.id \|\| 'sf'\) === 'sf';/);
   const src = read('src/world-sf/city_material.js');
-  assert.match(src, /const spread = nightWin && cityMaterialState\.litSpread;/);
+  assert.match(src, /state = cityMaterialState/);
+  assert.match(src, /const \{ nightWin, litSpread, winGain, streetBounce = false \} = state;/);
+  assert.match(src, /const spread = nightWin && litSpread;/);
+  assert.match(src, /if \(nightWin && streetBounce\) material\.defines\.CITY_STREET_BOUNCE = 1;/);
+  assert.match(read('src/maps/world/city-materials.js'), /litSpread:true,winGain:[.0-9]+,streetBounce:night/);
   const open = src.split('#ifdef CITY_LIT_SPREAD').length - 1;
   assert.equal(open, 2); assert.equal(src.split('CITY_LIT_SPREAD').length - 1, open + 1, 'the define is set in one place');
 });

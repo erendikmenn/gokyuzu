@@ -26,7 +26,7 @@ export function cityMaterials(ctx,night,stats) {
     for(const url of new Set([base,tiny])) {
       try {
         const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,
-          {nightWin:night,litSpread:true,winGain:1.6});
+          {nightWin:night,litSpread:true,winGain:1.02,streetBounce:night});
         if(closed){release(next);return;}
         next.uniforms.uCityNight.value=night?1:0;
         if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
