@@ -1,6 +1,41 @@
 import * as T from 'three';
 import { rad, station } from './ramp-traffic.js';
 
+// A streamed regional apron is laid at its far elevation. Both pavement
+// shaders lower fitted surfaces in the close view. Read the amount from
+// the apron at this stand, never from a neighbouring or unloaded field.
+// Local maps already supply the near elevation to ramp equipment.
+export function apronSink(bay,pavement){
+  const terrain=bay.parent?.parent?.children.find(o=>o.name==='world-terrain');
+  if(!terrain || pavement<=0)return ()=>0;
+  const p=new T.Vector3();
+  let region,airports,field,apron;
+  return ()=>{
+    if(!terrain.visible || !terrain.parent)return 0;
+    if(!region?.visible || region.parent!==terrain){
+      region=terrain.children.find(o=>o.visible && o.name.startsWith('native-region-'));
+      airports=field=apron=null;
+    }
+    if(!region)return 0;
+    if(airports?.parent!==region)airports=region.children.find(o=>o.name==='airports');
+    if(!airports?.visible)return 0;
+    if(field?.parent!==airports || apron?.parent?.parent!==field){
+      field=apron=null;
+      for(const candidate of airports.children){
+        const base=candidate.children.find(o=>o.name.startsWith('apt-ground-'));
+        const surface=base?.children.find(o=>o.name==='apt-apron');
+        const sphere=surface?.geometry?.boundingSphere;
+        if(!sphere || surface.userData.off!==pavement)continue;
+        surface.worldToLocal(bay.getWorldPosition(p));
+        if(Math.hypot(p.x-sphere.center.x,p.z-sphere.center.z)>sphere.radius)continue;
+        field=candidate;apron=surface;break;
+      }
+    }
+    return field?.visible && apron.parent.visible && apron.visible
+      ? apron.material.userData.uniforms?.uSink?.value??0 : 0;
+  };
+}
+
 // One small, linear coverage mask for all the contact patches at a stand.
 // A quad per patch leaves room for the aircraft bogies and a curved hose
 // with fewer triangles than the old 20-sided discs. No shadow-map pass.

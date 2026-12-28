@@ -15,14 +15,15 @@ const axles = {
 // Fit the rigid tractor to all four contact patches, in its own heading
 // frame. On a twisted slab the remaining diagonal displacement belongs to
 // the suspension. Keep the same frame for both LODs and the draw pin.
-function tugBed(height,{hubs,poseWheels}) {
+function tugBed(height,{hubs,poseWheels},sink) {
   const [,radius,,[front,rear]]=axles.tug,track=hubs[1].x;
   const up=new THREE.Vector3(0,1,0), normal=new THREE.Vector3(), tilt=new THREE.Quaternion();
   const previous=hubs.map(()=>new THREE.Vector3()),mid=new THREE.Quaternion();
   const point=new THREE.Vector3(),step=new THREE.Vector3();
   let base;
   return (o,p,last)=>{
-    const y=height(p),moved=!last || p.x!==last.x || p.z!==last.z || p.h!==last.h;
+    const drop=sink?.()??0;
+    const y=height(p)-drop,moved=!last || p.x!==last.x || p.z!==last.z || p.h!==last.h;
     if(!moved && base===y)return false;
     base=y;
     const fl=height(station(p,front,-track)),fr=height(station(p,front,track));
@@ -32,7 +33,7 @@ function tugBed(height,{hubs,poseWheels}) {
     tilt.setFromUnitVectors(up,normal);
     const twist=(fl-fr-rl+rr)*.25*normal.y;
     mid.copy(o.quaternion);
-    o.position.set(p.x,(fl+fr+rl+rr)/4,p.z);
+    o.position.set(p.x,(fl+fr+rl+rr)/4-drop,p.z);
     o.quaternion.setFromAxisAngle(up,-p.h*rad).multiply(tilt);
     // Resolve each hub's travel in the frame halfway through the bend.
     // This preserves reverse rotation across north, includes road grade
@@ -115,7 +116,7 @@ export function vehicle(library, root, name, height, mounts, aircraft) {
   const trim = name === 'fuel_truck' ? tankerTrim(aircraft) : 0;
   const near = nearFleet(name, axles[name], trim, aircraft);
   mounts?.apply(near.group);
-  const bed=name==='tug' ? tugBed(height,near) : null;
+  const bed=name==='tug' ? tugBed(height,near,mounts?.sink) : null;
   if(bed)mounts?.bindTug?.(o);
   const wheels = body?.isMesh ? rig(body, name, trim, near.hubs) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
@@ -135,7 +136,8 @@ export function vehicle(library, root, name, height, mounts, aircraft) {
     const ds = last ? (p.x - last.x) * Math.sin(h) - (p.z - last.z) * Math.cos(h) : 0;
     const delta = last ? (p.h - last.h) * rad : 0;
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
-    o.position.set(p.x, height(p), p.z);
+    const drop=name==='fuel_truck' ? mounts?.sink?.()??0 : 0;
+    o.position.set(p.x, height(p)-drop, p.z);
     o.rotation.set(0,-h,0);
     const rolling=ds!==0 || turn!==0 || steer!==0;
     if(rolling){

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { workLamps } from './ramp-lights.js';
 import { marshaller } from './ramp-crew.js';
 import { bridgeCanopy } from './ramp-canopy.js';
-import { contactShadows, mainGearShadows } from './ramp-shadows.js';
+import { apronSink, contactShadows, mainGearShadows } from './ramp-shadows.js';
 import { fuelLine } from './ramp-fuel.js';
 import { tankerTrim, towPin } from './ramp-fleet.js';
 import { baggage } from './ramp-bags.js';
@@ -149,13 +149,15 @@ function serviceRig(bay,spec){
 
 export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const lamps=workLamps(root);
-  const bags = baggage(root), hose = fuelLine(root,aircraft,lamps,slab);
+  const sink=apronSink(root,pavement);
+  let settled=0;
+  const bags = baggage(root), hose = fuelLine(root,aircraft,lamps,(i,q,base)=>slab(i,q,base,pavement-settled));
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   const shade=contactShadows(root), {shadow}=shade;
   const mains=mainGearShadows(spec,ground,pavement,shadow);
   const {socket,aircraftRotation}=serviceRig(root,spec);
-  const crew=marshaller(root,ground,pavement,aircraft,shadow);
+  const crew=marshaller(root,(q,y)=>ground(q,y-settled),pavement,aircraft,shadow);
   let collar,tractor;
   const { beam, box } = parts;
   const raised = (v, dy) => new THREE.Vector3(v.x, v.y + dy, v.z);
@@ -167,19 +169,25 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   // The landing outriggers can be several metres from the chassis datum.
   // A moving belt or fuel meter must not resample stationary feet.
   // Two bridge wheels, six stair contacts, four castors, two jacks
-  // and the three reference points of the hose lift.
+  // and the lift plane followed by optional hose contacts.
   const feet=[];
-  function slab(i,q,base){
+  function slab(i,q,base,level=pavement){
     if(!ground)return base;
     let last=feet[i];
-    if(!last || last.base!==base || Math.hypot(last.x-q.x,last.z-q.z)>.002)
-      last=feet[i]={x:q.x,z:q.z,base,y:ground(q,pavement).y};
+    if(!last || last.base!==base || last.level!==level || Math.hypot(last.x-q.x,last.z-q.z)>.002)
+      last=feet[i]={x:q.x,z:q.z,base,level,y:ground(q,level).y};
     return last.y;
   }
 
+  // The gate stripe is draped separately at +16 cm minus its paint
+  // offset. Keep its height and blend only the apron side of the edge.
+  function tugSurface(p,leadIn){
+    const stripe=leadIn?.(p)??0;
+    return pavement+stripe-(settled ? settled*(1-stripe/(.16-.018-pavement)) : 0);
+  }
   function noseShadow(p,{axle,towOffset},leadIn){
     const offset=towOffset ? .375 : axle>.34 ? .25 : .19;
-    const surface=pavement+(leadIn?.(p)??0);
+    const surface=tugSurface(p,leadIn);
     for(const s of [-1,1]){
       const foot=local(p,0,offset*s,surface);
       shadow(foot,p.h,towOffset?.435:.258,axle*1.36,.91);
@@ -677,6 +685,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   }
 
   function tanker(p, nose, fuel, k) {
+    if(settled)p={...p,y:p.y-settled};
     const trim=tankerTrim(aircraft);
     for (const s of [-1, 1]) {
       box(white, local(p, 4.71, .94 * s, .84), .24, .18, .055, p.h);
@@ -773,7 +782,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // As the pin seats, the trailing links fold towards the tractor.
     // Carry the axle under the shaft, with room for a raised stop bar.
     // Sample both treads: a level cross axle buries the uphill tyre.
-    const level=q=>ground(q,pavement+(leadIn?.(q)??0)).y;
+    const level=q=>ground(q,tugSurface(q,leadIn)).y;
     const span=.435-.084*lock, bogie=at(span), centre=at(.51);
     const track=(.226+.339)/2;
     const left=level(at(span,-track)), right=level(at(span,track));
@@ -808,8 +817,11 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   }
 
   return {
-    lamps:{...lamps,bindTug(o){tractor=o;}},
-    begin() { lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); collar?.begin(); },
+    lamps:{...lamps,bindTug(o){tractor=o;},sink},
+    begin() {
+      settled=sink();
+      lamps.begin(); hose.begin(); bags.begin(); parts.reset(); tubes.reset(); shade.begin(); crew.begin(); collar?.begin();
+    },
     finish() { lamps.finish(); bags.finish(); parts.finish(); tubes.finish(); shade.finish(); },
     dispose() { lamps.dispose(); hose.dispose(); bags.dispose(); parts.dispose(); tubes.dispose(); shade.dispose(); crew.dispose(); collar?.dispose(); },
     aircraftContact, marshal:crew.draw, stairs, bridge, train, tanker, drawbar,
