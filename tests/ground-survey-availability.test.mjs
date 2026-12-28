@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {worldApron} from '../src/ground/world-apron.js';
+
+let paths;
+const gate={icao:'EGLL',id:'417',heading:0,headingDeg:0,x:0,z:0,chartPaths:()=>paths};
+const field={gate,x:0,z:0,radius:500,needsTiles:true};
+const station={visible:true};
+const group={getObjectByName:n=>n==='world-gate-EGLL' ? {parent:{getObjectByName:()=>station}} : null};
+const apron=worldApron(field,{},group,{id:'a350',contacts:[{kind:'nose',position:{z:-12}}]});
+assert.ok(apron.provisional);
+paths=[];
+assert.ok(apron.provisional);
+paths=[[{x:0,z:100},{x:110,z:100}]];
+assert.equal(apron.provisional,false);
+assert.equal(apron.taxiPaths(),paths);
+gate.mapped=false;
+assert.ok(apron.provisional,'a chart cannot turn an unmapped gate into a real stand');
+gate.mapped=true;
+paths=undefined;
+assert.ok(apron.provisional);
+station.visible=false;
+assert.equal(apron.provisional,false,'a resident survey remains usable');
+station.visible=true;
+assert.ok(apron.provisional,'an evicted survey cannot authorize taxi on a placeholder');
+console.log('PASS independent taxi data and transient visual station');

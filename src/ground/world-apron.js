@@ -91,7 +91,10 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,airport,
-    get provisional(){return gate.mapped===false || (field.needsTiles && station?.visible!==false);},
+    get provisional(){
+      // A validated centre-line survey stays available while the scene streams.
+      return gate.mapped===false || (!gate.chartPaths?.()?.length && field.needsTiles && station?.visible!==false);
+    },
     get cab(){ return contact(); },
     meta:{icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
 }
