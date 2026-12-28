@@ -30,7 +30,7 @@ function trace(exit,last,end,station) {
 
 export function planTaxi(paths,exit,ends,spec,requested,prepare) {
   if(!exit || !paths?.length || !ends?.length)return null;
-  const targets=ends.filter(r=>r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
+  const targets=ends.filter(r=>r.departure!==false && r.length>=2300 && r.width>=(spec.id==='a350'?45:35.8) && isPavedSurface(r.surface));
   if(!targets.length)return null;
   // Prefer a direct route to the assigned runway. A shorter path to a
   // different threshold must not silently override a reachable assignment.

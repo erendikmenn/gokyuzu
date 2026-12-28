@@ -195,7 +195,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const airport=airportAt(world,apt.meta.icao);
       if(nav && nav.data===airport?.runways)return nav;
       const strips=taxiStrips(airport);
-      const ends=strips.filter(r=>r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
+      const ends=strips.filter(r=>r.departure!==false && r.length>=2300 && r.width>=(f.spec.id==='a350'?45:30) && Number.isFinite(dist(r)));
       const assigned=ends.find(r=>state.spawn?.id==='WORLD-'+r.airport+'-'+r.ident ||
         (!world.departureRunway?.provisional && r.airport===world.departureRunway?.airport &&
           r.ident===world.departureRunway.ident));

@@ -15,17 +15,18 @@ export function startOptions(spawns,airport,aircraft) {
   for(const strip of airport.runways) {
     if(category==='airliner' ? !suitable(strip,id) :
         strip.length<1800 || !isPavedSurface(strip.surface))continue;
-    for(const e of strip.ends)ends.add(e.ident);
+    for(const e of strip.ends)if(e.departure!==false)ends.add(e.ident);
   }
   return spawns.filter(s=>s.runwayEnd ? ends.has(s.runwayEnd) : !s.gate || ends.size>0);
 }
 
 export function plannedDeparture(airport,id) {
-  const r=airport?.runways.find(r=>suitable(r,id));
+  const allowed=e=>e.departure!==false;
+  const r=airport?.runways.find(r=>suitable(r,id) && r.ends.some(allowed));
   if(!r)return null;
   // The ground planner can offer a different threshold when the initial
   // one would require a crossing or cannot be reached via the taxi graph.
-  const end=r.ends[0];
+  const end=r.ends.find(allowed);
   return {...end,provisional:true,airport:airport.icao,width:r.width,length:r.length,heading:end.headingTrue*Math.PI/180};
 }
 

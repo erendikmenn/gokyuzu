@@ -1,3 +1,4 @@
+import { applyRunwayUse } from '../../../data/world/runway-use.js';
 import { freeGrid } from './free-grid.js';
 import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
@@ -21,7 +22,7 @@ const DEFAULT = 'LTFM';
 const degrees = radians => (radians / RAD + 360) % 360;
 const validId = id => typeof id === 'string' && id.length <= 16 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(id);
 
-function nativeRunway(r, utm, airportElevation) {
+function nativeRunway(r, utm, airportElevation, icao) {
   const elevation = Number.isFinite(r.elevationM) ? r.elevationM : airportElevation;
   function end(point, other, ident) {
     const { lat, lon } = point, [x, north] = utm.fwd(lon, lat);
@@ -29,6 +30,7 @@ function nativeRunway(r, utm, airportElevation) {
     return { ident, lat, lon, x, z: -north, elevation: point.elevationM ?? elevation, headingGeo: degrees(Math.atan2(v.x, -v.z)) };
   }
   const a = end(r.a, r.b, r.aIdent), b = end(r.b, r.a, r.bIdent);
+  applyRunwayUse(icao, a, b);
   const dx = b.x - a.x, dz = b.z - a.z;
   a.headingTrue = degrees(Math.atan2(dx, -dz));
   b.headingTrue = (a.headingTrue + 180) % 360;
@@ -45,7 +47,7 @@ function starts(field, data, utm, views) {
 
   const out = [], seen = new Set();
   for (const r of runways) for (const e of r.ends) {
-    if (seen.has(e.ident)) continue;
+    if (e.departure===false || seen.has(e.ident)) continue;
     seen.add(e.ident);
     const heading = e.headingTrue * RAD, inset = Math.min(55, r.length / 2);
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
@@ -102,7 +104,7 @@ export function airportRecord(record,utm) {
   const icao = field.icao || field.id, name = field.name || icao;
   const [x,n]=utm.fwd(lon,lat);
   const airport = { icao, name, lat, lon, elevation, center: {x,z:-n},
-    runways: strips.map(r => nativeRunway(r, utm, elevation)) };
+    runways: strips.map(r => nativeRunway(r, utm, elevation, icao)) };
   return {airport,field};
 }
 
