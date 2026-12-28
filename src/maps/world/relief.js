@@ -109,14 +109,18 @@ export const reliefVertex = geoGLSL + `
     p.y += clamp(ground,-450.,uHeadroom);
     // The local flight model uses one level strip. Feather visual relief out
     // to its surroundings so low-resolution DSM peaks cannot bury a runway.
+    vec2 planar=p.xz;
+    #ifdef WORLD_FLIGHT
+      planar=(mat3(modelMatrix)*p).xz;
+    #endif
     if (uAirfield.w>0.) {
-      float planarMix = 1.-smoothstep(uAirfield.w,uAirfield.w+1800.,distance(p.xz,uAirfield.xy));
+      float planarMix = 1.-smoothstep(uAirfield.w,uAirfield.w+1800.,distance(planar,uAirfield.xy));
       p.y = mix(p.y,uAirfield.z,planarMix);
       vTerrainNormal = mix(vTerrainNormal,vec3(0.,1.,0.),planarMix);
     }
     for(int i=0; i<uOtherCount; ++i) {
       vec4 field=uOtherFields[i];
-      vec2 d=p.xz-field.xy;
+      vec2 d=planar-field.xy;
       if(dot(d,d)<(field.w+1800.)*(field.w+1800.)){
         float fade=1.-smoothstep(field.w,field.w+1800.,length(d));
         p.y=mix(p.y,field.z,fade);

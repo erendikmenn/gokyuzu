@@ -1,3 +1,4 @@
+import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { cityDaylight } from './city-daylight.js';
 import { roofSurvey } from './roof-survey.js';
 import { buildingKit } from './building-kit.js';
@@ -48,10 +49,10 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
   }
   function settle(entry,first) {
     const {mesh,anchors,levels}=entry, attr=mesh.geometry.attributes.position;
-    const {x,z}=mesh.position, c=Math.cos(mesh.rotation.y), s=Math.sin(mesh.rotation.y);
+    const {x,z}=mesh.position, [a,b,k,d]=entry.axes;
     let start=0, changed=false;
     for(let i=0;i<anchors.length;i+=3) {
-      const X=x+c*anchors[i]+s*anchors[i+1], Z=z-s*anchors[i]+c*anchors[i+1], end=anchors[i+2];
+      const X=x+a*anchors[i]+k*anchors[i+1], Z=z+b*anchors[i]+d*anchors[i+1], end=anchors[i+2];
       const j=i/3;
       if (first && excluded(X,Z)) {
         attr.array.fill(0,3*start,3*end); levels[j]=NaN; entry.count--;
@@ -72,7 +73,7 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
       for(let j=0;j<batch.count;j++) {
         const i=j*4;
         if(data[i+1]===-10000)continue;
-        const u=x+c*data[i]+s*data[i+2],v=z-s*data[i]+c*data[i+2];
+        const u=x+a*data[i]+k*data[i+2],v=z+b*data[i]+d*data[i+2];
         const height=first&&excluded(u,v)?-10000:getHeight(u,v);
         if(height===-10000)entry.count--;
         if(Math.abs(height-data[i+1])>.15){data[i+1]=height;moved=true;}
@@ -93,10 +94,11 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
     g.setIndex(new T.BufferAttribute(city.faces,1));
     const mesh=new T.Mesh(g,material);
     mesh.name='world-city-'+t.key;
-    mesh.position.set(x,0,-north); mesh.rotation.y=gridRotation(utm,lon,lat);
+    const axes=surfaceFrame(utm,lon,lat);
+    mesh.position.set(x,0,-north); placeSurface(mesh,axes);
     const count=city.anchors.length/3;
     const blocks=kit.attach(mesh,city.houses || []);
-    const entry={mesh,blocks,anchors:city.anchors,levels:new Float32Array(count),count:count+(blocks?.count||0),age:0};
+    const entry={mesh,axes,blocks,anchors:city.anchors,levels:new Float32Array(count),count:count+(blocks?.count||0),age:0};
     settle(entry,true); tiles.set(t.slot,entry); group.add(mesh);
   }
   let cursor=0;

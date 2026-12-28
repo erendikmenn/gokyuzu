@@ -5,7 +5,8 @@ import { fieldWindow } from './vicinity.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
-import { gameCity, gridRotation } from './game-city.js';
+import { surfaceFrame, placeSurface } from './surface-frame.js';
+import { gameCity } from './game-city.js';
 import { createWorldFloor } from './surface-view.js';
 import { gameAirfield } from './game-airfield.js';
 
@@ -160,9 +161,7 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     for(const f of fields) f.update({x,z});
     const point = { ...geo, x, z, altitudeM: y ?? field?.elevation ?? 0 };
     // Keep the satellite a little below the feathered grass and pavement.
-    const angle=gridRotation(utm,point.lon,point.lat), c=Math.cos(angle), s=Math.sin(angle);
-    floor.mesh.rotation.y=angle;
-    if (field) local.set(c*(field.x-x)-s*(field.z-z),s*(field.x-x)+c*(field.z-z),field.elevation-.35,field.radius);
+    if (field) local.set(field.x-x,field.z-z,field.elevation-.35,field.radius);
     // Flatten every visible airport, not only whichever is closest
     // to the camera. The extra uniforms stay in camera-local metres.
     const extra=floor.mesh.material.uniforms.uOtherFields.value;
@@ -170,10 +169,11 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
     for(const other of fields)if(other!==field && count<extra.length){
       const east=other.x-x,south=other.z-z;
       if(east*east+south*south<46000**2)
-        extra[count++].set(c*east-s*south,s*east+c*south,other.elevation-.35,other.radius);
+        extra[count++].set(east,south,other.elevation-.35,other.radius);
     }
     floor.mesh.material.uniforms.uOtherCount.value=count;
     floor.update(point, dt, field && local);
+    placeSurface(floor.mesh,surfaceFrame(utm,point.lon,point.lat));
     landmarks?.update(point);
     park?.update(point);
     city.update(point,dt);
