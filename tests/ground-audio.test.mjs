@@ -27,16 +27,19 @@ assert.deepEqual(log,['pump','fuel','done','belt','welcome','boarded','seal','li
 log=[];p={};t={count:0,dock:0,progress:0};
 phase('empty');phase('load');t.aborting=true;phase('disconnect');phase('start');phase('unhook');assert.deepEqual(log,[]);
 const nodes=[];
-const param={setTargetAtTime(){}};
+const param={setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
 function node(){return {connect(n){return n;},disconnect(){},Q:{},frequency:{...param},gain:{...param},playbackRate:{...param}};}
-const ctx={currentTime:0,createGain:node,createBiquadFilter:node,decodeAudioData:async()=>({}),
-  createBufferSource(){let n={...node(),start(){nodes.push(n);},stop(){n.stopped=true;}};return n;}};
+const ctx={currentTime:0,sampleRate:48000,createWaveShaper:node,
+  createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)}),createGain:node,createBiquadFilter:node,decodeAudioData:async()=>({}),
+  createBufferSource(){let n={...node(),start(...args){n.args=args;nodes.push(n);},stop(t){n.stopAt=t;n.stopped=true;}};return n;}};
 let reads=0;
 const mix=createApronMix(ctx,node(),(_,id)=>log.push(id),async()=>{reads++;return {mp3,cues};});
 let service={phase:'parked',dock:0,progress:0};
 const frame=(inside=true,alert=false,speak=true)=>mix.update(service,inside,false,{ambient:1,voice:1},speak,alert,{onGround:true});
 frame();await new Promise(r=>setImmediate(r));frame();assert.deepEqual(log,['park']);
-frame(true,true);assert.equal(nodes[0].stopped,true);
+assert.ok(nodes[0].loop && nodes[0].stopAt>2);
+assert.equal(nodes[1].args[1],cues.park[0]-.05);
+frame(true,true);assert.equal(nodes[0].stopAt,.04);assert.equal(nodes[1].stopAt,.04);
 service.phase='docking';ctx.currentTime=2;frame();assert.equal(log.at(-1),'arrival');
 mix.silence();ctx.currentTime=8;frame();assert.equal(log.at(-1),'arrival');
 service.phase='refuel';service.progress=.4;frame(false);

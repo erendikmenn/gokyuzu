@@ -57,6 +57,37 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
     node.type = kind; node.frequency.value = hz; node.Q.value = .56;
     return node;
   };
+  // A single short mono noise bed per context. Only keyed calls use it.
+  // The carrier, open/close bursts and the voice pass through the same
+  // receiving filters and the same interruptible volume envelope.
+  let carrier, curve;
+  function radio(track, hp, lp, duration, ground) {
+    if (!carrier) {
+      carrier=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.41),ctx.sampleRate);
+      const noise=carrier.getChannelData(0);
+      for(let i=0;i<noise.length;i++)noise[i]=Math.random()*2-1;
+      curve=Float32Array.from({length:1025},(_,i)=>.39*Math.tanh((i/512-1)*4.3));
+    }
+    const band=filter('peaking',ground?1580:1670), mic=ctx.createWaveShaper();
+    band.Q.value=1.08;
+    band.gain.value=ground?4.4:2.6;
+    mic.curve=curve;
+    const receive=filter('lowpass',ground?3030:3890);
+    hp.connect(band).connect(mic).connect(receive).connect(lp);
+    const squelch=ctx.createBufferSource(), gain=ctx.createGain(), env=gain.gain;
+    squelch.buffer=carrier; squelch.loop=true;
+    const now=ctx.currentTime, end=now+duration, k=ground?1:.55;
+    env.setValueAtTime(0,now);
+    env.linearRampToValueAtTime(.105*k,now+.011);
+    env.exponentialRampToValueAtTime(.010*k,now+.043);
+    env.setValueAtTime(.010*k,end-.071);
+    env.linearRampToValueAtTime(.13*k,end-.058);
+    env.exponentialRampToValueAtTime(.0001,end-.005);
+    squelch.connect(gain).connect(hp);
+    squelch.start(now,Math.random()*.32);
+    squelch.stop(end);
+    track.radio={squelch,nodes:[squelch,gain,mic,band,receive]};
+  }
   function fetchBank() {
     if (buffer || loading || ctx.currentTime < retry) return;
     loading = true;
@@ -71,7 +102,7 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
     track.ending = true;
     const t = ctx.currentTime;
     track.level.gain.setTargetAtTime(0, t, .009);
-    try { track.source.stop(t + .04); } catch { /* already ended */ }
+    try { track.radio?.squelch.stop(t+.04); track.source.stop(t + .04); } catch { /* already ended */ }
   }
   function silence() {
     stop(current); current = null; queue.length = 0;
@@ -103,16 +134,24 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
     const [offset, length, role] = sheet[key], sound = role === 'fx';
     const source = ctx.createBufferSource(), level = ctx.createGain();
     const pa = role === 'cabin' && key !== 'boarded' && key !== 'secure';
-    const hp = filter('highpass', {cabin:pa?310:180, ground:330, pilot:125, fx:50}[role]);
-    const lp = filter('lowpass', {cabin:pa?4400:6400, ground:3500, pilot:7400, fx:cabin?1150:9700}[role]);
+    const keyed=role==='ground' || role==='pilot' && key!=='starting';
+    const hp = filter('highpass', {cabin:pa?310:250, ground:425, pilot:keyed?280:135, fx:50}[role]);
+    const lp = filter('lowpass', {cabin:pa?4000:5100, ground:3050, pilot:keyed?3970:7400, fx:cabin?1150:9700}[role]);
     const track = { source, level, key, lp, fx:sound };
     level.gain.value = 0;
     source.buffer = buffer;
-    source.connect(hp).connect(lp).connect(level).connect(output);
+    source.connect(hp);
+    // Each clip has 250 ms of guard silence on both sides. Put PTT edges
+    // in the guard, never on the first consonant or last syllable.
+    const lead=keyed ? .05 : 0, span=keyed?length+.13:length;
+    if(keyed)radio(track,hp,lp,span,role==='ground');
+    else hp.connect(lp);
+    lp.connect(level).connect(output);
     adjust(track);
     if (sound) { stop(fx.get(key)); fx.set(key,track); }
     else current = track;
     source.onended = () => {
+      track.radio?.nodes.forEach(n=>n.disconnect());
       source.disconnect(); hp.disconnect(); lp.disconnect(); level.disconnect();
       if (fx.get(key) === track) fx.delete(key);
       if (current === track) { current = null; nextAt = ctx.currentTime + (key === 'welcome' ? 1.75 : key === 'boarded' ? 1.25 : .26); }
@@ -120,7 +159,7 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
     if (loop) {
       source.loopStart = offset; source.loopEnd = offset + length;
       source.loop = true; source.start(0,offset);
-    } else source.start(0,offset,length);
+    } else source.start(0,offset-lead,span);
     trace(sound ? 'apron-fx' : 'apron-voice',key,{ role, view:cabin?'cockpit':monitor?'service':'exterior' });
   }
   function emit(id, ttl) {
