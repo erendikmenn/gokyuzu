@@ -94,6 +94,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
     if(trip){
       trip.guide=guidance(f,trip.stop);
+      if (bay.gate && trip.phase==='towing') bay.gate.departing=true;
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
       if (f.spec.id==='a350') vis.doors={
         '1L':Number(trip.dock===1 && trip.phase!=='disconnect'),
@@ -197,6 +198,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       input.setThrottle(0);
     }
     allocator = stands; field = apt;
+    if (apt.gate) apt.gate.departing=false;
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
@@ -277,7 +279,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
     },
     get active() { return trip; },
-    reset() { gatePending=false; finish(); setBay(null,null);timer=0; },
+    reset() {
+      if (bay?.gate) bay.gate.departing=false;
+      gatePending=false; finish(); setBay(null,null);timer=0;
+    },
     control(inp, dt) {
       if (!trip) return inp;
       if (f.resets !== seen || state.view !== f) { finish(); return inp; }

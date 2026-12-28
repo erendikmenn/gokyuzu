@@ -39,6 +39,12 @@ for (const [icao,regional] of [['LTFM','ist'],['KSFO','sf']]) {
   field.update({x:gate.x+280,z:gate.z},height);
   assert.ok(sign.visible && support.visible && marker.getObjectByName('gate-locator').visible);
   assert.ok(sign.geometry.parameters.width<6);
+  gate.departing=true;
+  field.update({x:gate.x+1460,z:gate.z},height);
+  assert.ok(sign.visible && support.visible && !marker.getObjectByName('gate-locator').visible);
+  field.update({x:gate.x+3400,z:gate.z},height);
+  field.update({x:gate.x+1460,z:gate.z},height);
+  assert.ok(marker.getObjectByName('gate-locator').visible,'returning to the field');
   for (let i=0;i<pos.count;i++) {
     const v=paint.localToWorld(new Vector3().fromBufferAttribute(pos,i));
     assert.ok(Math.abs(v.y-height(v.x,v.z)-.142)<.011);
