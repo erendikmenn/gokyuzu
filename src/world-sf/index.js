@@ -12,7 +12,7 @@ import { createAirports } from './airports.js';
 import { inCache, isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
-import { LOOKFX } from './lookfx.js';
+import { shipTraffic } from './ship-traffic.js';
 import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
 import { beginLinking, compileAll, inTime } from '../core/shadow-programs.js';
@@ -157,7 +157,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       loadCode(() => import('../maps/index.js')),
     ]);
     terrain = streamRegions(ctx, terrain, MAPS, {
-      terrain: createTerrain, layers: [createAirports, c => {
+      terrain: createTerrain, shipTraffic, layers: [createAirports, c => {
         const large = ['desktop', 'integrated'].includes(c.quality?.deviceClass);
         return createCity(c, large && !c.slowLine ? { readyRadius: 1650, maxLoads: 6 } : {});
       }, createLandmarks],
@@ -215,8 +215,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0, sweepIn = 0, shipsIn = 2, ships = null, shipsWanted = !world && LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
-  const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
+  let updateTime = 0, sweepIn = 0;
+  const ships = world ? null : shipTraffic(ctx, scene);
   return {
     slowLine: ctx.slowLine,
     runways, landmarks, region, environment, terrain, layers,
@@ -262,8 +262,6 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       }
       environment.update(dt, cam);
       terrain.update(dt, cam);
-      // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
-      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; loadCode(() => import('./ships.js')).then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => { if (isNetworkError(e)) { shipsWanted = true; shipsIn = 60; } console.warn('[world] no ships', e && e.message); }); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },

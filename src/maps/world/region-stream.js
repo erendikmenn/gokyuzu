@@ -45,6 +45,7 @@ function releasePack(pack){
   if(!pack)return;
   pack.local.closed=true;
   pack.warm?.stop();
+  pack.ships?.dispose();
   pack.root.removeFromParent();
   pack.terrain.dispose();
   // Only release resources created for this scene, not shared loader images
@@ -189,9 +190,11 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       layer.setDaylight?.(1-ctx.nightK);
     }
     pack.queries=composeQueries(terrain,layers,runways);
+    pack.ships=factories.shipTraffic?.(local,root);
     pack.setQuality=q=>{
       if(!q)return;
       local.quality=q;
+      pack.ships?.setQuality(q);
       for(const part of [terrain,...layers])part.setQuality?.(q);
     };
     pack.setQuality(ctx.quality);
@@ -355,6 +358,7 @@ export function streamRegions(ctx,base,registry,factories){
       toggle(!outgoing&&match.d<(active?6500:3500)?pack:null);
       if(camera){
         pack.terrain.update(dt,pack.cam);
+        pack.ships?.update(dt,pack.cam);
         for(const layer of pack.layers)layer.update(dt,pack.cam);
         if(!active&&progress===0)prepareRegion(pack);
       }

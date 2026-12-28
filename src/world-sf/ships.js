@@ -183,9 +183,16 @@ export function fleet(mapId) {
 const LAMPS = [[0.96, 0.86], [0.72, 0.40]];   // green and blue of the masthead light and of the deck's (red 1)
 const RANGE = { box: 34000, tank: 32000, ferry: 13000 };   // m: about two pixels long
 /** { object, update(dt, camera), setQuality(q) } or null where the map has no ships. */
-export function createShips({ map, quality, nightK = 0 }) {
+export function createShips({ map, quality, nightK = 0, regional = false }) {
   const ships = fleet((map && map.id) || 'sf');
   if (!ships.length) return null;
+  // Low water quality keeps every other hull. Preserve the exact Istanbul
+  // ordering before adding Izmir traffic in the shared World country grid.
+  if (regional && map?.id === 'tr') {
+    const anchors = ships.splice(ships.length - FLEETS.tr.anchored.length, ISTANBUL.anchored.length);
+    const crossing = ISTANBUL.routes.reduce((total, route) => total + route.n, 0);
+    ships.splice(crossing, 0, ...anchors);
+  }
   const object = new THREE.Group(); object.name = 'sf-ships';
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }); paint.name = 'sf-ship';
   const kinds = {};
@@ -216,6 +223,14 @@ export function createShips({ map, quality, nightK = 0 }) {
   const m = new THREE.Matrix4(), at = {}, EDGE = 0.12;
   return {
     object, setQuality, ships,
+    dispose() {
+      object.removeFromParent();
+      for (const child of object.children) {
+        if (child.isInstancedMesh) child.dispose();
+        child.geometry.dispose();
+      }
+      paint.dispose(); foam.map.dispose(); foam.dispose(); lamps?.material.dispose();
+    },
     update(dt, camera) {
       time += dt;
       for (const k in kinds) kinds[k].n = 0;
