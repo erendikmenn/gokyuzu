@@ -32,7 +32,7 @@ function ridge(flat,top) {
   return {eave,planes:[[A,p,q],[A,q,B],[B,q,C],[C,q,p],[C,p,D],[D,p,A]]};
 }
 
-export function makeCityMesh(buildings,zones,{lat,x=0,size,cityProfile},span,extent) {
+export function makeCityMesh(buildings,zones,{lat,x=0,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
   const capacity=Math.min(vertexBudget(size<=512,cityProfile),buildings.reduce((n,b)=>n+9*b.corners+14,0));
   // Two signed-byte normal channels would require a different shader.
@@ -85,7 +85,7 @@ export function makeCityMesh(buildings,zones,{lat,x=0,size,cityProfile},span,ext
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
     if(n+corners*5>capacity)continue;
-    const style=styleFor(b,lat,lon);
+    const style=b.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
     const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&ridge(flat,height);
     const top=peak?peak.eave:height;
@@ -141,6 +141,7 @@ export function makeCityMesh(buildings,zones,{lat,x=0,size,cityProfile},span,ext
       begin=end;
     }
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
+    if(ranks)ranks[count]=b.rank;
     ends[count++]=f;
   }
   if(!count)return null;
