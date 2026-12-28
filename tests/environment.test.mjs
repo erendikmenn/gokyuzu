@@ -137,5 +137,31 @@ for (let i = 0; i < 60; i++) {
   assert.equal(ist.env.bank, null);
   ist.env.setFogBank(true); assert.equal(ist.env.fogBankEnabled, false);
 }
+// The World flight crosses the Bay in the rotated arrival frame. The fog
+// footprint and camera-in-cloud test must follow the very same transform.
+{
+  const w = await world('?fogbank=1', { map:{id:'world',regions:{}} });
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(-24000, 10, -22000);
+  const matrix = new THREE.Matrix4().makeRotationY(1.94).setPosition(5800000, 0, -8200000);
+  const frame = { id:'sf', camera, matrix, blend:1 };
+  w.camera.position.copy(camera.position).applyMatrix4(matrix);
+  w.env.update(0, w.camera, {...frame,id:'tr'});
+  assert.equal(w.env.bank,null);
+  w.env.update(0, w.camera, frame);
+  const bank = w.env.bank, inside=w.scene.fog.color.r;
+  assert.ok(inside > .8);
+  assert.ok(bank.mesh.matrix.equals(matrix));
+  assert.ok(bank.uniforms.uCamPos.value.equals(camera.position));
+  w.env.update(0, w.camera, {...frame,blend:.25});
+  assert.equal(bank.uniforms.uCoverage.value,.25);
+  assert.equal(w.scene.fog.color.r,inside*.25);
+  w.env.update(.1, w.camera, {...frame,id:null});
+  assert.equal(w.env.fogBankEnabled,false);
+  assert.equal(w.scene.fog.color.r,0);
+  w.env.update(.1, w.camera, frame);
+  assert.equal(w.env.bank,bank);
+  assert.equal(w.env.fogBankEnabled,true);
+}
 console.log('PASS sky, sun, moon, exposure and shadows at every height of the sun');
 process.exit(0);   // (the small world's clock never stops)

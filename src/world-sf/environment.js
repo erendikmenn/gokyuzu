@@ -296,11 +296,39 @@ ${NIGHT_SKY_DITHER}
   scene.add(hemi);
 
   // ---------------- Golden Gate fog bank ----------------
-  // only where it is wanted (useBank); missions switch it off at runtime (setFogBank). Other maps (src/maps/index.js) have none
-  const bank = ctx.map && !ctx.map.fogBank || !useBank ? null : createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });   // ground map loads after start
-  let bankGroundRequested = !bank;
+  const regionalBank = useBank && ctx.map?.id === 'world' && !!ctx.map.regions;
+  const makeBank = () => createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });
+  let bank = useBank && (!ctx.map || ctx.map.fogBank) ? makeBank() : null;
+  let bankGroundRequested = false, showBank = true;
   let viewer = null;   // the camera of the last update (the shadow cascades' schedule)
   if (bank) scene.add(bank.mesh);
+
+  function updateBank(dt, camera, frame) {
+    if (regionalBank) {
+      const inBay = showBank && frame?.id === 'sf' && frame.blend > 0;
+      if (!inBay) {
+        if (bank) bank.mesh.visible = false;
+        return NO_BANK;
+      }
+      if (!bank) {
+        // Other cities never request the Bay's fog map or allocate its mesh.
+        bank = makeBank();
+        bank.mesh.matrixAutoUpdate = false;
+        if (quality) bank.setQuality(quality.fogDetail || 'high');
+        scene.add(bank.mesh);
+      }
+      bank.mesh.visible = true;
+      bank.mesh.matrix.copy(frame.matrix);
+      bank.mesh.matrixWorldNeedsUpdate = true;
+      bank.uniforms.uCoverage.value = frame.blend;
+      camera = frame.camera;
+    }
+    if (!bank?.mesh.visible) return NO_BANK;
+    if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
+    const result = bank.update(dt, camera);
+    if (regionalBank) result.inside *= frame.blend;
+    return result;
+  }
 
   const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
@@ -310,7 +338,7 @@ ${NIGHT_SKY_DITHER}
     sunDirection,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
-    sun, moon, hemi, dome, bank,
+    sun, moon, hemi, dome, get bank() { return bank; },
     /** Whether the light casts shadows at all here (not at night, not with ?shadows=0), whatever the quality. */
     shadowsOn,
     /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
@@ -345,16 +373,15 @@ ${NIGHT_SKY_DITHER}
     },
     shadowEco,
     /** Show/hide the Golden Gate fog bank (also removes the in-fog visibility effect). */
-    setFogBank(on) { if (bank) bank.mesh.visible = !!on; },
+    setFogBank(on) { showBank = !!on; if (bank && (!regionalBank || !on)) bank.mesh.visible = showBank; },
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
     update(dt, camera, frame) {
       viewer = camera;
-      if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
       if (stars) { stars.material.uniforms.uTime.value = time; if (renderer.getPixelRatio) stars.material.uniforms.uPx.value = renderer.getPixelRatio(); }
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
-      const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
+      const b = updateBank(dt, camera, frame);
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
       if (nightAir && frame) regionalGlow(skyUniforms, frame);
       else if (nightAir) {
