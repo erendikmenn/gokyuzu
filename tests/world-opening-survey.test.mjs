@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {openingSurvey} from '../src/maps/world/opening-survey.js';
+
+const point={lon:2.55,lat:49.01},gate={x:22,z:14},city={...gate,y:670,airborne:true};
+async function run(position,load=()=>{},opts={}) {
+  const stats={cover:false,coverTiles:0},field={gate,needsTiles:true,surveyReady:false};
+  let n=0,ms=0;
+  await openingSurvey(position,[field],point,stats,()=>load(++n,stats,field),
+    ()=>opts.level??1,()=>opts.stop&&n>=opts.stop,
+    {now:()=>ms,wait:t=>{ms+=t;},has:()=>true,...opts});
+  return {n,ms};
+}
+assert.deepEqual(await run(gate,(_,s,f)=>{f.surveyReady=true;}),{n:1,ms:0});
+assert.deepEqual(await run(gate,(i,s,f)=>{if(i===5)f.surveyReady=true;}),{n:5,ms:80});
+assert.deepEqual(await run(gate),{n:23,ms:460});
+assert.deepEqual(await run(gate,undefined,{has:()=>false}),{n:0,ms:0});
+assert.deepEqual(await run({...gate,x:62}),{n:0,ms:0});
+assert.deepEqual(await run(city,(i,s)=>{s.cover=true;s.coverTiles=i;}),{n:5,ms:80});
+assert.deepEqual(await run(city,undefined,{has:()=>false}),{n:1,ms:0});
+assert.deepEqual(await run({...city,y:8000}),{n:1,ms:0});
+assert.deepEqual(await run(city,undefined,{level:0}),{n:80,ms:1600});
+assert.deepEqual(await run({...city,final:true},undefined,{level:0}),{n:210,ms:4200});
+assert.deepEqual(await run(city,undefined,{stop:2}),{n:2,ms:40});
+console.log('PASS airport stand, city, offline and slow relief opening budgets, cancellation and cruise');

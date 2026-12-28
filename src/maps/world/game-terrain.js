@@ -1,6 +1,7 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { openingSurvey } from './opening-survey.js';
 import { fieldWindow } from './vicinity.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
@@ -206,7 +207,7 @@ export function createGameTerrain(ctx) {
   function levelAt(x, z) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
-  let heading, previous;
+  let heading, previous, closed=false;
   function move({ x, y, z }, dt, camera, detailsOnly=false) {
     const geo=utm.inv(x,-z);
     windowed?.update({x,z},geo);
@@ -254,15 +255,10 @@ export function createGameTerrain(ctx) {
   return {
     object, stats: floor.stats, getHeight, levelAt, fields,
     surveyPages:floor.mesh.material.uniforms,
-    async warmStart(position) {
-      // Kick the queue during loading. Waiting for the moving camera's
-      // first frames can temporarily place coarse peaks inside a valley.
-      const deadline=performance.now()+(position.final?4200:1600);
-      do {
-        move(position,.18);
-        if(sample(utm.inv(position.x,-position.z),true)>=1)break;
-        await new Promise(resolve=>setTimeout(resolve,24));
-      } while(performance.now()<deadline);
+    warmStart(position) {
+      const point=utm.inv(position.x,-position.z);
+      return openingSurvey(position,fields,point,floor.stats,()=>move(position,.18),
+        ()=>sample(point,true),()=>closed);
     },
     reproject() {
       bridges?.reproject();
@@ -303,6 +299,7 @@ export function createGameTerrain(ctx) {
     },
     update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
+      closed=true;
       windowed?.dispose(); airportTiles.clear();
       bridges?.dispose();
       floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();

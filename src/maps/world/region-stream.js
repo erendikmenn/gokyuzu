@@ -451,7 +451,7 @@ export function streamRegions(ctx,base,registry,factories){
     if(stopped)return;
     if(!match||match.d>3500){
       original.update(0,{position:focus});
-      if(focus.airborne)await original.warmStart?.(focus);
+      await original.warmStart?.(focus);
       return;
     }
     desired=match.id;
