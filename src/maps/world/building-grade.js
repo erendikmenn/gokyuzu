@@ -33,3 +33,15 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight) {
   out.height=level;
   out.extend=Math.max(0,level+skirt-lowest+.25);
 }
+
+// Corner elevations remain valid between height uploads, airport changes
+// and projection changes. A fading height layer moves under a stationary
+// camera too. The independently streamed Turkish survey has its own
+// height source and opts out by passing no revision.
+export function settledSurface(uniforms,revision) {
+  if(!revision)return 0;
+  const fade=uniforms.uGlobalFade.value,peak=uniforms.uPeakArea.value.w;
+  if((fade!==0&&fade!==1)||(peak!==0&&peak!==1))return 0;
+  for(const c of uniforms.uRelief.value)if(c.x>=0&&c.z!==1)return 0;
+  return revision*4+fade*2+peak;
+}

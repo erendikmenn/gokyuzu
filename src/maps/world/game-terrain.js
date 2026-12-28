@@ -22,6 +22,7 @@ function heightUploads(renderer) {
     initTexture: texture => renderer.initTexture(texture),
     copyTextureToTexture(src, dest, region, offset) {
       renderer.copyTextureToTexture(src, dest, region, offset);
+      uploads.revision++;
       const { data, width } = src.image;
       if (dest.isDataArrayTexture) {
         tiles[offset.z] = data;
@@ -33,7 +34,8 @@ function heightUploads(renderer) {
       }
     },
   };
-  return { heightRenderer, tiles, summits };
+  const uploads={heightRenderer,tiles,summits,revision:1};
+  return uploads;
 }
 
 function bilinear(data, w, h, x, y, decode, repeat = false) {
@@ -167,6 +169,7 @@ export function createGameTerrain(ctx) {
       release(group);
     },
     changed(items) {
+      uploads.revision++; // the airport levelling footprint changed
       fields.splice(fixed,fields.length-fixed,...items.map(i=>i.value));
       nearbyRunways(runways,items.map(i=>i.airport));
     },
@@ -242,7 +245,7 @@ export function createGameTerrain(ctx) {
     landmarks?.update(point);
     park?.update(point);
     bridges?.update(point,dt,camera,supplement);
-    city.update(point,dt);
+    city.update(point,dt,uploads.revision);
   }
   if(!map.regions)move(focus, 0);
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
