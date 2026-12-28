@@ -6,6 +6,7 @@ import { buildFloodPools } from '../../world-sf/airports_extras.js';
 import { nightCoat } from '../../aircraft/night-skin.js';
 import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';
 import { isPavedSurface } from '../world-airports/runways.js';
+import { fixtureMesh } from './airfield-lights.js';
 
 // Type numbers and photometry come from airports_lights.js. Positions are
 // relative to the field, headings in the projected chart (also at arrival).
@@ -35,7 +36,7 @@ function bridgeWindows(m,night) {
 
 // Match the fill used on grounded SF props. Preserve the stand allocator's
 // original paint and alpha cutout, including all three nose-wheel bars.
-export function standLighting(strip,night) {
+export function standLighting(strip,night,stock) {
   if (!(night>0)) return;
   for (const name of ['gate-lead-in','gate-underlay']) {
     const m=strip.getObjectByName(name)?.material;
@@ -46,7 +47,9 @@ export function standLighting(strip,night) {
   for (const name of ['gate-sign-support','gate-fixed-bridge']) {
     const m=strip.getObjectByName(name)?.material;
     if (m?.isMeshStandardMaterial && m.onBeforeCompile===THREE.Material.prototype.onBeforeCompile) {
-      if (name==='gate-fixed-bridge') bridgeWindows(m,night);
+      // The node library ignores onBeforeCompile on built-in materials.
+      if (stock) m.emissive.setRGB(.025,.024,.023).multiplyScalar(night);
+      else if (name==='gate-fixed-bridge') bridgeWindows(m,night);
       else nightCoat(m,{edge:.2});
     }
   }
@@ -88,6 +91,10 @@ export function apronSpill(fronts,space,field,resident,night) {
 function photometry(lights,{elevation,air},night,range) {
   const meshes = [lights], state = {day:1-night, air:Number.isFinite(air?.haze) ? air : null};
   lights.userData.elevation = elevation;
+  // The five-argument host can build the WebGL candela variant before
+  // the renderer is known. Retain its WebGL program key and explicitly
+  // resolve the SF node port on gpu.html and its WebGL2 backend.
+  lights.material.userData.nodeKey='apt-lights';
   lights.material.uniforms.uFarFade.value = range;
   // Obtain the actual viewport and projection only on a visible draw.
   // No renderer dependency at construction, including worker-side tests.
@@ -101,8 +108,33 @@ function photometry(lights,{elevation,air},night,range) {
   };
 }
 
+function omniLights(pos,types,field,night) {
+  const flags=new Uint8Array(types.length);
+  const lights=buildLights({icao:field.icao,radius:field.radius,origin:[0,0]},{
+    'lights.pos':pos,'lights.type':types,'lights.mode':flags,'lights.hdg':flags,'lights.param':flags,
+  },{terrain:{getHeight:()=>0},nightK:night,renderer:field.renderer});
+  lights.count=types.length;
+  photometry(lights,field,night,4500);
+  return lights;
+}
+
+// Old worker replies and the existing provisional pad use x, height, z
+// and a pair of fixture codes. The original billboard has no TSL port.
+export function fieldFixtures(positions,fixtures,field,night) {
+  if (!field.stock) return fixtureMesh(positions,fixtures);
+  const pos=[], types=[];
+  for (let i=0;i<positions.length;i+=3) {
+    const kind=fixtures[types.length*2];
+    pos.push(positions[i],positions[i+2],positions[i+1]);
+    types.push(kind===3 ? BLUE : kind===5 ? GREEN : EDGE);
+  }
+  const lights=omniLights(pos,types,field,night);
+  lights.name='station-lights';
+  return lights;
+}
+
 export function taxiLights(lanes,space,field,resident,night) {
-  const {x,z,compact,icao,radius} = field;
+  const {x,z,compact} = field;
   const budget = resident ? (compact ? 1400 : 2950) : (compact ? 72 : 160);
   const length = lanes.reduce((n,l)=>n+l.at(-1).distance,0);
   const pos=[], types=[];
@@ -138,15 +170,9 @@ export function taxiLights(lanes,space,field,resident,night) {
   }
   trace(false,Math.max(compact?45:30,length/Math.floor(budget*.56)));
   trace(true,Math.max(compact?79:55,length/Math.floor((budget-types.length)/2)));
-  const n=types.length;
-  if (!n) return;
-  const flags = new Uint8Array(n);
-  const lights = buildLights({icao,radius,origin:[0,0]},{
-    'lights.pos':pos,'lights.type':types,'lights.mode':flags,'lights.hdg':flags,'lights.param':flags,
-  },{terrain:{getHeight:()=>0},nightK:night,renderer:field.renderer});
+  if (!types.length) return;
+  const lights=omniLights(pos,types,field,night);
   lights.name='taxi-centerline';
-  lights.count=n;
-  photometry(lights,field,night,4500);
   return lights;
 }
 

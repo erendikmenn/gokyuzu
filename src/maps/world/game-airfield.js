@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
-import { apronSpill, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
+import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
 import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { taxiSigns } from './world-airfield-signs.js';
@@ -19,7 +19,6 @@ import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
 import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
-import { fixtureMesh } from './airfield-lights.js';
 
 // The 128² RG aggregate contains noise only. Keep a deterministic CPU
 // source across nearby mounts. Each field owns a separate texture handle
@@ -545,7 +544,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     return {x:e-x,z:-n-z,ref};
   });
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
-  let ink,signs,pools,offLane,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  let ink,signs,pools,offLane,centerline = lamps.length ? fieldFixtures(lamps,types,field,night) : null;
   // worldApron consumes the complete index, including pavement already
   // drawn by an adjacent field. Limit only the renderer's draw range.
   const visible=apron.count();
@@ -687,7 +686,7 @@ function stationFallback(strip, field, night) {
   }
   if (ground.count()) root.add(ground.mesh('regional-apron', 4, night,field));
   if (buildings.count()) root.add(buildings.mesh('terminals', 6, night, field));
-  if (lights.length) root.add(fixtureMesh(lights, types));
+  if (lights.length) root.add(fieldFixtures(lights,types,field,night));
   return { root, taxiPaths };
 }
 
@@ -747,7 +746,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys) {
       }
     }
     bridge.connect(walls.filter(Boolean));
-    standLighting(strip,night);
+    standLighting(strip,night,field.stock);
     surveyChanged = false;
   }
   if (bridge) connect();
@@ -966,7 +965,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
   }
   const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys) : null;
-  if (gate && (!stream || !bridge)) standLighting(strips[0],nightK);
+  if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,stock);
   const masks=new Map(), blocked=new Set();
   let disposed=false;
   return {
