@@ -1,0 +1,56 @@
+// Worker output before the relief grid settles it. Inspect actual faces,
+// elevations and budgets independently of Three's renderer.
+import assert from 'node:assert/strict';
+import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
+import { vectors, road, tile } from './world-bridge-fixtures.mjs';
+
+const bytes=vectors([[road,[[1400,2048],[2696,2048]]]]);
+const mesh=bridgeGeometry(bytes,tile);
+assert.ok(mesh?.position instanceof Float32Array && mesh.index instanceof Uint16Array);
+assert.ok(mesh.color instanceof Uint8Array && mesh.color.length===mesh.position.length);
+assert.ok(Object.values(mesh).every(a=>ArrayBuffer.isView(a)));
+assert.equal(new Set(Object.values(mesh).map(a=>a.buffer)).size,Object.keys(mesh).length);
+assert.ok(mesh.position.every(Number.isFinite));
+assert.ok(mesh.index.every(i=>3*i<mesh.position.length));
+const [,,radius,,,far,mid,near]=mesh.spans;
+assert.ok(radius>385 && radius<410);
+assert.ok(far>0 && far<mid && mid<near && near===mesh.index.length);
+assert.ok([far,mid,near].every(end=>end%3===0));
+const side=mesh.position.filter((_,i)=>i%3===2);
+assert.ok(Math.min(...side)<-5 && Math.max(...side)>5);
+const heights=mesh.position.filter((_,i)=>i%3===1);
+assert.ok(heights.some(y=>y>=1),'raised guard rails');
+assert.ok(heights.some(y=>y<=-1 && y>-4),'girder sides and soffit');
+assert.ok(heights.some(y=>y<-5),'piers extend below the slab');
+assert.equal(bridgeGeometry(vectors([[{class:'primary'},[[40,80],[125,80]]]]),tile),null);
+console.log('PASS one transferable, indexed deck with girder, rail, pier and three draw ranges');
+
+const cut=bridgeGeometry(vectors([[road,[[4070,2048],[4160,2048]]]]),tile);
+const other=bridgeGeometry(vectors([[road,[[-64,2048],[1100,2048]]]]),{...tile,x:tile.x+1});
+assert.ok(Math.abs(cut.stations.at(-2)-other.stations[3])<.001,'a short shore fragment retains the seam elevation');
+const joint=bridgeGeometry(vectors([[road,[[100,100],[480,100]]],
+  [{...road,layer:2},[[480,100],[960,100]]]]),tile);
+const elevations=[];
+for(let i=0;i<joint.stations.length;i+=5) {
+  if(Math.abs(joint.stations[i]+935.3)<1)elevations.push(joint.stations[i+3]);
+}
+assert.equal(elevations.length,2);
+assert.ok(Math.abs(elevations[0]-elevations[1])<.001 && elevations[0]>5);
+console.log('PASS matched elevations at tile and layer changes');
+
+const interchange=Array.from({length:60},(_,j)=>[
+  {...road,class:'motorway'},[[100,100+40*j],[4050,100+40*j]]]);
+const canal=[[1948,2650],[2148,2650],[2148,4096],[1948,4096]];
+const busy=vectors([...interchange,[road,[[600,3120],[3500,3120]]]],
+  {water:[[{class:'river'},canal,3]]});
+for(const night of [false,true])for(const [cityProfile,maxVertices] of [
+  ['software',3584],['low',5632],['medium',9216],['high',14336]]) {
+  const g=bridgeGeometry(busy,{...tile,cityProfile,night});
+  assert.ok(g.position.length/3<=maxVertices);
+  assert.ok(g.spans[3]===2,'water crossing survives even in a very dense tile');
+  assert.ok(g.index.every(i=>i<g.position.length/3));
+  assert.ok(g.spans.at(-1)*5===g.stations.length);
+}
+const dark=bridgeGeometry(bytes,{...tile,night:true});
+assert.ok(dark.color[0]<mesh.color[0]/3 && dark.color.includes(255),'dark deck with lamp highlights');
+console.log('PASS worker budgets preserve the water crossing and night lights');

@@ -1,0 +1,192 @@
+// Compile the visual bridge layer in the existing cover worker. Each section
+// is a contiguous run of vertices with a common DEM anchor. Only index ranges
+// change with distance. No shapes, materials or PBF objects leave the worker.
+import { bridgePaths } from './bridge-paths.js';
+import { bridgeLimits, FOOT, STATION } from './bridge-format.js';
+
+const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
+const asphalt=0x747372, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
+const stripe=0xdad3bf, amber=0xffca76;
+
+function batch(night) {
+  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]];
+  function vertex(p,side,y,c,along=0) {
+    const k=(c===amber?1:night?.115:1);
+    position.push(p.x+p.nx*side+p.nz*along,y,p.z+p.nz*side-p.nx*along);
+    color.push(Math.round(linear[c>>16]*k),Math.round(linear[(c>>8)&255]*k),Math.round(linear[c&255]*k));
+    return position.length/3-1;
+  }
+  function quad(t,a,b,c,d) {
+    tiers[t].push(a,b,c,a,c,d);
+  }
+  function box(t,p,l,r,bottom,top,depth,c,side) {
+    const j=vertex(p,l,bottom,side,-depth);
+    vertex(p,r,bottom,side,-depth);vertex(p,r,bottom,side,depth);vertex(p,l,bottom,side,depth);
+    vertex(p,l,top,c,-depth);vertex(p,r,top,c,-depth);vertex(p,r,top,c,depth);vertex(p,l,top,c,depth);
+    for(let i=0;i<4;i++) {
+      const a=j+i,b=j+(i+1)%4;
+      quad(t,a,b,b+4,a+4);
+    }
+    quad(t,j+4,j+5,j+6,j+7);
+  }
+  function station(p,t,rise) {
+    stations.push(p.x,p.z,t,rise,position.length/3);
+  }
+  function add(r,limit,detail) {
+    const base=position.length,first=stations.length/STATION;
+    for(const part of tiers)part.length=0;
+    deck(r,api,detail);
+    if(position.length>limit*3) {
+      position.length=color.length=base;
+      stations.length=first*STATION;
+      return false;
+    }
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(let i=base;i<position.length;i+=3) {
+      x0=Math.min(x0,position[i]);x1=Math.max(x1,position[i]);
+      z0=Math.min(z0,position[i+2]);z1=Math.max(z1,position[i+2]);
+    }
+    const radius=Math.hypot(x1-x0,z1-z0)*.5;
+    spans.push((x0+x1)*.5,(z0+z1)*.5,radius,r.wet?2:r.width>=5?1:0,index.length);
+    for(const part of tiers) {
+      for(const j of part)index.push(j);
+      spans.push(index.length);
+    }
+    spans.push(first,stations.length/STATION);
+    return true;
+  }
+  function finish() {
+    if(!index.length)return null;
+    return {position:new Float32Array(position),color:new Uint8Array(color),index:new Uint16Array(index),
+      spans:new Float32Array(spans),stations:new Float32Array(stations)};
+  }
+  const api={vertex,quad,box,station,night};
+  return {add,finish,get used(){return position.length/3;}};
+}
+
+// Preserve the survey line through bends. Bounded mitres keep a hairpin
+// from sending a vertex across the street.
+function sections(r) {
+  const {points,length}=r,stops=[0,length];
+  const bays=Math.max(1,Math.round(length/(r.wet?95:52)));
+  const approach=Math.min(length*.31,46);
+  if(!r.start.seam&&!r.start.joint)stops.push(approach);
+  if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
+  for(let i=1;i<bays;i++)stops.push(length*i/bays);
+  if(bays===1 && length>16)stops.push(length/2);
+  const path=[0];
+  for(let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i];
+    const s=path[i-1]+Math.hypot(b.x-a.x,b.z-a.z);
+    path.push(s);
+    if(i<points.length-1)stops.push(s);
+  }
+  stops.sort((a,b)=>a-b);
+  const slices=[];
+  let j=1;
+  for(const s of stops) {
+    if(s>0 && s<length && (s-slices.at(-1).s<.8||length-s<.8))continue;
+    while(j<path.length-1 && s>path[j])j++;
+    const a=points[j-1],b=points[j],t=(s-path[j-1])/(path[j]-path[j-1]);
+    const pier=s>4 && s<length-4 && Math.abs(s*bays/length-Math.round(s*bays/length))<1e-5;
+    slices.push({s,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,pier});
+  }
+  for(let i=0;i<slices.length;i++) {
+    const p=slices[i],a=slices[i-1]||p,b=slices[i+1]||p;
+    const d=Math.hypot(p.x-a.x,p.z-a.z)||1,e=Math.hypot(b.x-p.x,b.z-p.z)||1;
+    const dx=(p.x-a.x)/d,dz=(p.z-a.z)/d,ex=(b.x-p.x)/e,ez=(b.z-p.z)/e;
+    const k=Math.max(.72,1+dx*ex+dz*ez);
+    p.nx=-(dz+ez)/k;p.nz=(dx+ex)/k;
+    // OSM layer is an ordering, not a measured height. Use the same
+    // nominal clearance at both copies of every joint, even when one
+    // clipped approach is much shorter than a normal ramp.
+    const h=6.2*r.level,lo=r.start.seam?h:6.2*(r.start.joint||0),hi=r.end.seam?h:6.2*(r.end.joint||0);
+    const grade=lo+(hi-lo)*p.s/length;
+    p.rise=.24+Math.max(grade,Math.min(h,lo+p.s*.16,hi+(length-p.s)*.16));
+  }
+  return slices;
+}
+
+function deck(r,g,detail) {
+  const {vertex,quad,box,station}=g;
+  const w=r.width/2,depth=Math.max(.55,Math.min(2.8,.72+w*.15));
+  const rail=r.kind==='rail',road=r.kind==='road';
+  const bed=rail?0x6a6158:road?asphalt:0xa39c8d;
+  const edge=r.wet?0xb8b4a7:0x9d9d98;
+  let prev=-1;
+  for(const p of sections(r)) {
+    const j=vertex(p,-w,0,bed);
+    vertex(p,w,0,bed);vertex(p,-w,-depth,steel);vertex(p,w,-depth,shade);
+    if(prev>=0) {
+      quad(0,prev,prev+1,j+1,j);
+      quad(0,prev,j,j+2,prev+2);
+      quad(0,prev+1,prev+3,j+3,j+1);
+      quad(1,prev+2,j+2,j+3,prev+3);
+    }
+    if(detail) {
+      for(const sign of [-1,1]) {
+        const u=sign*w;
+        const i=vertex(p,u,0,edge);
+        vertex(p,u,1.1,concrete);
+        if(detail===2) {
+          vertex(p,u-sign*Math.min(.18,w*.14),1.1,stripe);
+          vertex(p,u,.12,edge);
+          vertex(p,u-sign*Math.min(1.5,w*.18),.12,edge);
+        }
+        if(prev>=0) {
+          const a=prev+i-j;
+          quad(1,a,i,i+1,a+1);
+          if(detail===2) {
+            quad(2,a+1,i+1,i+2,a+2);
+            quad(2,a+3,i+3,i+4,a+4);
+          }
+        }
+      }
+      if(detail===2 && (rail||road&&w>3.2)) {
+        for(const s of rail?[-.72,.72]:[0]) {
+          const i=vertex(p,s-.094,.064,rail?concrete:stripe);
+          vertex(p,s+.094,.064,rail?concrete:stripe);
+          if(prev>=0)quad(2,prev+i-j,i,i+1,prev+i-j+1);
+        }
+      }
+    }
+    if(p.pier) {
+      const foot=Math.max(.65,w*.37);
+      box(0,p,-foot,foot,FOOT,-depth,1.05,0x928f82,0x706e66);
+      if(detail)box(1,p,-w*.86,w*.86,-depth-.74,-depth,1.26,concrete,0x918f86);
+    }
+    if(g.night && detail && road && (p.pier||r.length<90))for(const s of [-1,1]) {
+      const u=s*(w-.24);
+      const i=vertex(p,u-.36,1.16,amber,-.65);
+      vertex(p,u-.36,1.16,amber,.65);vertex(p,u+.36,1.59,amber,.65);vertex(p,u+.36,1.59,amber,-.65);
+      quad(1,i,i+1,i+2,i+3);
+    }
+    station(p,p.s/r.length,p.rise);
+    prev=j;
+  }
+}
+
+export function bridgeGeometry(bytes,job) {
+  const paths=bridgePaths(bytes,job);
+  if(!paths.length)return null;
+  const {vertices}=bridgeLimits(job.cityProfile,job.size===512);
+  // Reserve basic structures for the remaining ways before spending
+  // the budget on paint and curbs. Drop only complete spans.
+  let reserve=0;
+  for(const r of paths) {
+    r.score=r.width*r.length*(r.wet?5:1);
+    r.cost=(r.points.length+3)*4+Math.floor(r.length/(r.wet?95:52))*12;
+    reserve+=r.cost;
+  }
+  paths.sort((a,b)=>b.score-a.score);
+  const g=batch(job.night);
+  for(const r of paths) {
+    const remaining=vertices-g.used;
+    if(remaining<8)break;
+    reserve-=r.cost;
+    const extra=remaining-Math.min(reserve,vertices*.65);
+    const detail=extra>=r.cost*3?2:extra>=r.cost*1.65?1:0;
+    if(!g.add(r,vertices,detail) && detail)g.add(r,vertices,0);
+  }
+  return g.finish();
+}
