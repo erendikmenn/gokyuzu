@@ -94,30 +94,43 @@ for(const site of surveys) {
   console.log('PASS',site.id,near,'near /',far,'far, day, night, chart and streaming');
 }
 
-// Ground arrives after the first frame. Test independent rigid seats across
-// the actual grid convergence without adding draws or distorting the glass.
+// Ground arrives after the first frame. Test independent satellite seats
+// and the four glazing planes across grid convergence without extra draws.
 const louvre=surveys.find(s=>s.id==='louvre-pyramid');
 const group=new Group(), angle=.71, c=Math.cos(angle),s=Math.sin(angle);
 const grid=freeGrid(louvre);
 const utm={fwd(lon,lat){const [x,n]=grid.fwd(lon,lat);return [c*x-s*n,s*x+c*n];}};
-let slope=0;
+let slope=0,samples=0;
 const h=(x,z)=>50+slope*(.13*x-.056*z);
-const layer=gameLandmarks(group,utm,0,h);
+const sample=(x,z)=>{ if(Math.hypot(x,z)<65)samples++; return h(x,z); };
+const layer=gameLandmarks(group,utm,0,sample);
 layer.update({x:0,z:0});
 const mesh=group.children[0],g=mesh.geometry, pos=g.attributes.position;
 const original=pos.array.slice();
-for(const value of [1,0]) {
+const initialSamples=samples;
+for(const value of [1,-1,0]) {
   slope=value;
   for(let i=0;i<=60;i++)layer.update({x:0,z:0});
   assert.equal(mesh.geometry,g);
-  const peaks=new Set();
+  const peaks=new Set(),corners=new Set();
+  let glazing=0;
   for(let i=0;i<pos.count;i++) {
     const x=pos.getX(i), z=pos.getZ(i);
+    const y=original[3*i+1],r=Math.hypot(x,z);
+    if(r<.001)close(pos.getY(i),21.65,.001,'fixed central apex');
+    if(r<26&&y>=.34) {
+      close(pos.getY(i),y+h(c*x+s*z,-s*x+c*z)-50,.001,'planar glass on sloping terrain');
+      if(Math.abs(r-17.5*Math.SQRT2)<.001)corners.add(x+','+z);
+      glazing++;
+    }
     if(Math.hypot(x,z)<42||Math.abs(original[3*i+1]-5)>.001)continue;
     peaks.add(x+','+z);
     close(pos.getY(i),5+h(c*x+s*z,-s*x+c*z)-50,.001,'rigid satellite on DEM');
   }
   assert.equal(peaks.size,3);
+  assert.equal(corners.size,4);
+  assert.ok(glazing>2000);
 }
+assert.ok(initialSamples<=49,'shared basin corners sampled once');
 layer.dispose();
-console.log('PASS single-draw satellite foundations with late sloping DEM');
+console.log('PASS single-draw satellite foundations and planar Louvre glazing with late sloping DEM');

@@ -110,17 +110,12 @@ function masonry(bearing, night, detail) {
     skin(section(a),section(b),col,false);
   }
   // Some plazas span several DEM samples. An outbuilding moves as one
-  // rigid range. Paving without a fixed centre follows its individual corners.
+  // rigid range.
   // For an entrance against a fixed wall the threshold follows the square.
   // Fade just its jambs back to the measured elevation at the first gallery.
   function footing(draw,x,z,threshold,gallery) {
     const first=vertices.length;
     draw();
-    if(x===undefined) {
-      for(let i=first;i<vertices.length;i+=3)
-        footings.push({x:vertices[i],z:vertices[i+2],first:i,end:i+3});
-      return;
-    }
     const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:vertices.length};
     if(gallery!==undefined) {
       const span=gallery-threshold;
@@ -131,6 +126,28 @@ function masonry(bearing, night, detail) {
     }
     footings.push(range);
   }
+  function drape(draw,corners,maxRise) {
+    const first=vertices.length;
+    draw();
+    if(corners) {
+      // A square roof has four planar sectors meeting at its fixed apex.
+      // In each sector only the two adjacent corners have positive weights.
+      for(const [u,v] of corners) {
+        const x=cs*u-sn*v,z=sn*u+cs*v,d=u*u+v*v;
+        footings.push({x,z,first,end:vertices.length,dx:x/d,dz:z/d,maxRise});
+      }
+      return;
+    }
+    // Paving has independent corners. Sample each shared position just
+    // once, including both ends of a vertical retaining wall.
+    const points=new Map();
+    for(let i=first;i<vertices.length;i+=3) {
+      const x=Math.fround(vertices[i]),z=Math.fround(vertices[i+2]),key=x+','+z;
+      if(!points.has(key))points.set(key,{x,z,indices:[]});
+      points.get(key).indices.push(i+1);
+    }
+    for(const p of points.values())footings.push(p);
+  }
   function finish() {
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
@@ -140,7 +157,7 @@ function masonry(bearing, night, detail) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, arch, beam, footing, finish, detail, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, footing, drape, finish, detail, night: night > .5 };
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {
@@ -750,10 +767,18 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     let changed=false;
     for(const b of bases) {
       const sample=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
-      const h=b.weights ? Math.min(b.maxRise,sample) : sample;
+      const h=b.dx!==undefined ? T.MathUtils.clamp(sample,-b.maxRise,b.maxRise) :
+        b.weights ? Math.min(b.maxRise,sample) : sample;
       const delta=h-(b.offset||0);
       if(!Number.isFinite(delta)||Math.abs(delta)<.03)continue;
-      for(let i=b.first+1,k=0;i<b.end;i+=3,k++)pos.array[i]+=delta*(b.weights?.[k]??1);
+      const p=pos.array;
+      if(b.indices) {
+        for(const i of b.indices)p[i]+=delta;
+      } else if(b.dx!==undefined) {
+        for(let i=b.first;i<b.end;i+=3)p[i+1]+=delta*Math.max(0,p[i]*b.dx+p[i+2]*b.dz);
+      } else {
+        for(let i=b.first+1,k=0;i<b.end;i+=3,k++)p[i]+=delta*(b.weights?.[k]??1);
+      }
       b.offset=h;
       changed=true;
     }

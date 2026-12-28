@@ -98,9 +98,10 @@ function basin(m,a,b,c) {
 }
 
 export function louvrePyramid(m,site) {
-  pyramid(m,0,0,17.5,21.65,false);
+  const r=17.5;
+  m.drape(()=>pyramid(m,0,0,r,21.65,false),[[-r,-r],[r,-r],[r,r],[-r,r]],7);
   for(const [x,z] of site.parts)m.footing(()=>pyramid(m,x,z,4,5,true),x,z);
-  m.footing(()=>{
+  m.drape(()=>{
     basin(m,[18.3,18.3],[36,0],[18.3,-18.3]);
     for(const s of sides) {
       const q=(x,z)=>[x,s*z];
