@@ -31,6 +31,10 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
     vec2 key=wrapCell(tile+stepTile,n);
     vec4 adj=uPhotoPage[surveyIndex(key,first)];
     float ready=all(equal(adj.xy,key))?min(1.,adj.z/max(.001,tag.z)):0.;
+    // Atlas crops and local photographs can both be ready yet have
+    // different detail and exposure. At their common edge let both
+    // converge on the same 5-degree parent. Keep survey neighbours sharp.
+    if(n==1. && (tag.w==1.)!=(adj.w==1.))ready=0.;
     weight*=mix(smoothstep(0.,.105,edge[d]),1.,ready);
   }
   vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
