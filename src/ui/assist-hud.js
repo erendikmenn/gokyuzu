@@ -114,15 +114,24 @@ export function missionStays() {
   return !!r && r.phase === 'run' && !!r.objective?.stay;
 }
 
+/** The ground panel or the landing result has the next instruction. */
+export function groundTask() {
+  const g = globalThis.__game;
+  return !!(g?.groundOps?.active || g?.landing?.awaitingResult || g?.landing?.ending);
+}
+
 /** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
  *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
  *  down anywhere: only a holiday's flight without a landing keeps quiet, and a step that is all in the air (`aloft`: over a fire, at the hoist). */
-function invitesNot(f, heli, dead) {
+function invitesNot(f, heli, trouble, tutorial) {
   const r = globalThis.__game?.mission, m = r && r.mission;
-  if (!m) return false;
+  if (!m) {
+    // A departure can outlast the initial climb, especially with the gear already up.
+    return !trouble && !tutorial && f.spec?.category === 'airliner' &&
+      (f.assist.climbout || f.assist.cue === 'gearUp' || (f.verticalSpeed > 0 && !!f.nav?.route?.activeWaypoint?.departure));
+  }
   if (m.tribute) return true;
   if (heli && m.memory && !(m.objectives || []).some((o) => o.type === 'land')) return true;
-  const trouble = dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || f.spec?.mass?.fuel || 0);
   return !trouble && (heli ? !!r.objective?.aloft : !r.objective?.lands);
 }
 
@@ -454,7 +463,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (f && f.setAssist) f.setAssist(want);
     // On initial touch attach the persistent chip already announces this
     // state. Keep the runway clear and retain feedback for user changes.
-    if (f && was !== want && hud && hud.showMessage && f.assist && !(attaching && input?.touchMode)) {
+    if (f && was !== want && hud && hud.showMessage && f.assist && !groundTask() && !(attaching && input?.touchMode)) {
       const tap = device === 'touch' ? 'dokun' : 'tıkla';
       if (byChip && !want) hud.showMessage(`Destekli uçuş kapatıldı · açmak için tekrar ${tap}`, 3600);
       else if (byChip && want) hud.showMessage(`Destekli uçuş açıldı · kapatmak için tekrar ${tap}`, 3600);
@@ -773,7 +782,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     }
     // ---- "DESTEKLİ UÇUŞ" chip: every flight but a hand-flown mission, while the layer shows; on or off per the setting
     const setOn = settingOn();
-    const showChip = !hide && !manualMission();
+    const ground = f.onGround && groundTask();
+    const showChip = !hide && !ground && !manualMission();
     if (showChip !== chipOn) { chipOn = showChip; toggle(chip, 'show', showChip); placeT = 0; }
     chipState(setOn);
     if (flow.state === 'ask' && (!showChip || !setOn)) flow.cancel(setOn ? 'hide' : 'off');
@@ -820,7 +830,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     }
     const hint = (tipOn || callVis) && showChip;
     if (hint !== chipHint) { chipHint = hint; toggle(chip, 'hint', hint); }
-    if (!on) {
+    if (!on || ground) {
       if (appOn) { appOn = false; app.classList.remove('on'); }
       if (btnOn) { btnOn = false; btn.classList.remove('on'); }
       if (lastCue !== '') { lastCue = ''; cue.classList.remove('on'); }
@@ -833,7 +843,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    const dead = noThrust(f), still = invitesNot(f, heli, dead);
+    const dead = noThrust(f);
+    const trouble = dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || f.spec?.mass?.fuel || 0);
+    const still = invitesNot(f, heli, trouble, info.tutorial);
     const mayLand = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const showBtn = mayLand && !still;
     const route = !heli && !info.tutorial && f.nav?.route;
@@ -849,7 +861,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
     if (cueId === 'approach') { if (!still) appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
-    if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
+    if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !trouble && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';
     }

@@ -21,6 +21,57 @@ function flight(spawn, over = {}) {
     title: () => [...page.document.body.querySelectorAll('.gkt-title')].at(-1).textContent, meter: () => [...page.document.body.querySelectorAll('.gkt-meter')].at(-1).classList.contains('on') };
 }
 
+// A gate departure has route guidance even when the first-flight lesson is over.
+{
+  const route = { hasActive: true, approach: { name: 'LTFJ 06' }, activeWaypoint: { departure: 'TIRMAN' } };
+  const g = flight({ id: 'LTFM' }, { nav: { route }, fuel: 15000, failures: { active: new Map() } });
+  const { f, o } = g;
+  const game = globalThis.__game = {};
+  const read = () => { o.assist.update(.1, f); return o.assist.debug(); };
+  f.assist.cue = 'thr';
+  assert.equal(read().cue, 'thr');
+  for (const state of [{ landing: { awaitingResult: true } }, { landing: { ending: true } },
+    { groundOps: { active: { phase: 'taxi' } } }, { groundOps: { active: { phase: 'ready' } } }]) {
+    Object.assign(game, state);
+    assert.equal(read().cue, '');
+    assert.equal(read().chip, null);
+    delete game.landing; delete game.groundOps;
+  }
+  assert.equal(read().cue, 'thr', 'handover restores the throttle prompt');
+  Object.assign(f, { onGround: false, agl: 16, verticalSpeed: 6 });
+  Object.assign(f.assist, { cue: 'gearUp', climbout: true });
+  assert.equal(read().cue, 'gearUp');
+  assert.equal(read().button, false, 'no landing invitation at 50 ft');
+  f.assist.cue = ''; f.agl = 60;
+  assert.equal(read().cue, 'route');
+  assert.equal(read().button, false);
+  f.failures.active.set('engine', {});
+  assert.equal(read().button, true, 'keep emergency landing available');
+  f.failures.active.clear(); f.fuel = 1;
+  assert.equal(read().button, true);
+  f.fuel = 15000; f.agl = 600; f.assist.climbout = false;
+  assert.equal(read().button, false, 'still climbing along the departure');
+  route.activeWaypoint = {}; f.verticalSpeed = 0;
+  assert.equal(read().button, true);
+  // Manual flight has a separate idle timer. It must not recommend power
+  // with the parking brake set during service, even after a long wait.
+  [...page.document.body.querySelectorAll('.gkt-skip')].at(-1).click();
+  Object.assign(f, { onGround: true, agl: 0, verticalSpeed: 0 });
+  f.assist.on = false;
+  game.groundOps = { active: { phase: 'connect' } };
+  g.go(21);
+  assert.equal(o.debug().hint, null);
+  game.groundOps.active = null;
+  g.go(21);
+  assert.equal(o.debug().hint?.id, 'idle');
+  game.landing = { awaitingResult: true };
+  g.go(.1);
+  assert.equal(o.debug().hint, null, 'remove even an already-visible throttle prompt');
+  g.speed(90); g.input.state.throttle = .9; g.go(7);
+  assert.equal(o.debug().hint, null, 'do not rotate on rollout');
+  delete globalThis.__game;
+}
+
 // take-off, with and without a wheel that touches once more: the same steps
 for (const hop of [false, true]) {
   const g = flight({ id: 'KSFO-28R' });
