@@ -26,7 +26,7 @@ import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged d
 import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
-import { isNetworkError, retryIn } from '../core/assets.js';
+import { isNetworkError, retryIn, withRetry } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
 import { createApronMix } from './apron.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
@@ -308,8 +308,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   const answer = (r) => { const e = refusal(r); if (isNetworkError(e)) throw e; return {}; };
   function loadManifest() {
     if (!manifestP) {
-      // always revalidate the manifest: it carries the per-file content hashes used to bust browser caches
-      manifestP = fetch(ASSET_BASE + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : answer(r)))
+      // Keep retries on the shared file list. A transient gateway response
+      // should not start an independent retry for every waiting audio layer.
+      const url = ASSET_BASE + 'manifest.json';
+      manifestP = withRetry(async () => {
+        const r = await fetch(url, { cache: 'no-cache' });
+        if (r.ok) return r.json();
+        r.body?.cancel?.().catch(() => {});
+        return answer(r);
+      }, url)
         .then((m) => { manifest = m || {}; return manifest; }, (e) => { manifestP = null; throw e; });
     }
     return manifestP;
