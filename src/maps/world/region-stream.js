@@ -162,6 +162,25 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   } catch(error){ releasePack(pack);throw error; }
 }
 
+// In flight these materials missed the initial loading screen. Once the
+// hidden pack has selected tiles, give each layer a turn in the same
+// shader and texture queue as the local maps. Visibility never waits on it.
+function prepareRegion(pack) {
+  if (pack.preparing || !pack.local.precompile || !pack.local.playable) return;
+  pack.preparing = true;
+  const parts = [pack.terrain, ...pack.layers];
+  const next = () => {
+    if (pack.local.closed || pack.root.visible || !parts.length) return;
+    const part = parts.shift();
+    Promise.resolve().then(() => {
+      if (!pack.local.closed && !pack.root.visible) return pack.local.precompile(part.object, true);
+    }).catch(() => {}).then(() => {
+      if (parts.length && !pack.local.closed) setTimeout(next, 24);
+    });
+  };
+  next();
+}
+
 // The local camera culls/streams the original models. The inverse maps their
 // metres back to the route at draw time, without rebasing the simulation.
 function frame(pack,utm,position,camera){
@@ -248,6 +267,7 @@ export function streamRegions(ctx,base,registry,factories){
       if(camera){
         pack.terrain.update(dt,pack.cam);
         for(const layer of pack.layers)layer.update(dt,pack.cam);
+        if(!active)prepareRegion(pack);
       }
     }
     if(!active||match.d>-3500)original.update(dt,camera||{position});

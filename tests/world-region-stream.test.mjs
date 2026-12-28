@@ -25,8 +25,8 @@ const factories={
     return {object,update(){},heightAt:()=>70,hitTest:()=>name};
   }),
 };
-function create(focus){
-  const ctx={focus,map:{utm,fields:[],regions},loader:{loadJSON:async()=>({}),
+function create(focus, opts={}){
+  const ctx={...opts,focus,map:{utm,fields:[],regions},loader:{loadJSON:async()=>({}),
     async loadGLTF(k,{cache}){assert.equal(cache,false);loads++;return {scene:new Group()};}}};
   return streamRegions(ctx,{object:new Group(),stats:{},showGlobe(v){globe=v;},getHeight:()=>1,
     levelAt:()=>1,isWater:()=>true,update(){moves++;},dispose(){},updateSigns(){}},registry,factories);
@@ -73,3 +73,23 @@ tick(remote,a);tick(remote,sea);finish();await settle(remote);
 assert.equal(remote.object.children.length,0);assert.equal(free,4);
 remote.dispose();tick(remote,a);assert.equal(loads,4);
 console.log('PASS native region ownership, delayed activation, disposal, re-entry and stale arrivals');
+
+// A southbound or northbound arrival can spend over a minute between
+// requesting the local assets and reaching the switch to the local map.
+wait=null;
+const edge=point({lon:-122.4,lat:37.45}), warm=[];
+let release;
+const block=new Promise(resolve=>{release=resolve;});
+const flight=create(sea,{playable:true,precompile(object,soon){
+  assert.equal(soon,true); warm.push(object); return block;
+}});
+await flight.ready;
+tick(flight,edge);await settle(flight);tick(flight,edge);tick(flight,edge);
+await Promise.resolve();
+assert.equal(warm.length,1);
+assert.ok(globe);
+tick(flight,b);assert.equal(flight.stats.region,'sf');
+tick(flight,sea);release();
+await new Promise(resolve=>setTimeout(resolve,55));
+assert.equal(warm.length,1,'no scheduled work after the scene was released');
+flight.dispose();
