@@ -30,7 +30,7 @@ assert.equal(full.children.length,6);
 assert.equal(apron.geometry,terminal.geometry);
 assert.equal(apron.material.map,null);
 assert.equal(terminal.material.map.image,null);
-assert.equal(apron.material.customProgramCacheKey(),'world-airport-v3');
+assert.equal(apron.material.customProgramCacheKey(),'world-airport-v4');
 assert.equal(terminal.material.customProgramCacheKey(),'world-terminal-v1');
 for (const mesh of [apron,terminal]){
   assert.equal(mesh.receiveShadow,true);
@@ -40,6 +40,10 @@ for (const mesh of [apron,terminal]){
   mesh.material.onBeforeCompile(shader);
   assert.match(shader.vertexShader,/attribute vec3 detail/);
   assert.equal(shader.uniforms.airportNight.value,0);
+  if (mesh===apron) {
+    assert.ok(shader.uniforms.pavingGrain.value?.isTexture);
+    assert.match(shader.fragmentShader,/uniform sampler2D pavingGrain/);
+  }
   assert.match(shader.fragmentShader,mesh===terminal?/texture2D\(map,coord\)/:/vec3 tar/);
 }
 console.log('PASS streamed apron and terminal retain hidden shader references without building panel textures');
