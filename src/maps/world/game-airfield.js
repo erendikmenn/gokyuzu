@@ -654,7 +654,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     frame.elevation = elevation;
     grain ??= grainMap({ ...frame, field: { ...field, streamed: true } });
     const dominant = frames.filter((f, j) => f.soft === frame.soft ? j < i : !f.soft);
-    const surface = worldRunway(frame, dominant, field, grain, nightK);
+    const surface = worldRunway(frame, dominant, grain, nightK);
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
     object.add(surface);
     strips.push(surface);

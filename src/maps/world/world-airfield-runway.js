@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { depthBias } from '../../world-sf/airports_ground.js';
-import { fieldMaterial } from './airfield-material.js';
-import { groundMap, layoutFor } from './airfield-ground.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 import { runwayPaint } from './world-airfield-paint.js';
 
 const natural = /^(?:GRASS|GRS|TURF|DIRT|EARTH|SAND|SOIL|GRAVEL|GRVL|GVL|GRE|SNOW|ICE|CLAY|SOD|LATERITE)(?:$|[ /-])/i;
+function soilColor(surface) {
+  if (/^(?:ICE|SNOW)/i.test(surface)) return 0xcbd1cf;
+  if (/^(?:GRAVEL|GRVL|GVL|GRE)/i.test(surface)) return 0x8a8378;
+  if (/^(?:GRASS|GRS|TURF|SOD)/i.test(surface)) return 0x767a4f;
+  return 0x998365;
+}
 
 export function stripFrame({ ends, width, surface, lit }) {
   const [a,b] = ends, length = Math.hypot(b.x-a.x, b.z-a.z);
@@ -163,8 +167,7 @@ const wear = /* glsl */`
 
 function courseMaterial(frame, grain, night, paint) {
   const concrete = /^CON/i.test(frame.surface);
-  const grass = /^(?:GRASS|GRS|TURF|SOD)/i.test(frame.surface);
-  const color = paint ? 0xe6e5db : frame.soft ? (grass ? 0x767a4f : 0x998365) : concrete ? 0x928e86 : 0x595b5d;
+  const color = paint ? 0xe6e5db : frame.soft ? soilColor(frame.surface) : concrete ? 0x928e86 : 0x595b5d;
   const mat = new THREE.MeshStandardMaterial({color, roughness:paint ? .68 : .91, roughnessMap:grain});
   if (paint) mat.emissive.setHex(0xfff4da).multiplyScalar(.034*night);
   mat.name = paint ? 'world-strip-paint' : frame.soft ? 'world-strip-soft' : 'world-strip-course';
@@ -196,21 +199,59 @@ export function runwayPrograms() {
   return root;
 }
 
-export function worldRunway(frame, dominant, field, grain, night) {
-  const {width,length,ends,heading,soft} = frame;
+// surface-paint draws a 42 m aeroway stroke even for a narrow turf strip.
+// Cover that stroke and feather into the surrounding terrain. No auxiliary
+// canvas, extra asphalt rectangle or unsurveyed blast pad at either end.
+function vergeMesh({width,finish,start,soft,surface},grain) {
+  const span=finish-start;
+  const w=Math.max(54,width+14)+48, h=span+50+68;
+  const color=soft ? soilColor(surface) : 0x797c55;
+  const material=new THREE.MeshStandardMaterial({color,roughnessMap:grain,roughness:.95});
+  material.name='world-strip-verge';
+  // Composite over the floor in the opaque queue, before taxi and stand
+  // pavement. A transparent pass here can obscure distant paint.
+  material.depthWrite=false;
+  material.blending=THREE.CustomBlending;
+  material.blendSrc=THREE.SrcAlphaFactor;
+  material.blendDst=THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha=THREE.OneFactor;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.vergeSize={value:new THREE.Vector4(w,h,width,span)};
+    shader.uniforms.shoulderWidth={value:soft?0:Math.min(5.8,width*.14)};
+    shader.fragmentShader='uniform vec4 vergeSize; uniform float shoulderWidth;\n'+
+      shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+        vec2 metres=(vRoughnessMapUv-.5)*vergeSize.xy;
+        vec2 edge=vergeSize.xy*.5-abs(metres);
+        vec2 outside=abs(metres)-vergeSize.zw*.5;
+        vec2 gravel=texture2D(roughnessMap,metres/13.).rg-.5;
+        float cloud=texture2D(roughnessMap,metres/193.).g-.5;
+        float row=texture2D(roughnessMap,metres/vec2(41.,751.)).g-.5;
+        float shade=.4*gravel.r+.5*gravel.g+.76*cloud+.36*row;
+        float rim=min(edge.x/24.,edge.y/34.);
+        diffuseColor.a*=smoothstep(0.,1.,rim+clamp(shade,-.4,.4)*min(rim,1.-rim));
+        diffuseColor.rgb*=1.+clamp(shade,-.49,.52);
+        if (shoulderWidth>0.) {
+          float band=1.-smoothstep(-.42,.5,max(outside.y,outside.x-shoulderWidth)+.42*gravel.g);
+          vec3 aggregate=vec3(.088,.086,.083)*(1.+.42*gravel.r+.32*row+.24*cloud);
+          diffuseColor.rgb=mix(diffuseColor.rgb,aggregate,band);
+        }
+        float roughnessFactor=roughness;
+      `);
+  };
+  const verge=new THREE.Mesh(new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),material);
+  // Below the short exit of an open stand (-.095), above terrain (-.35).
+  verge.position.set(0,-.14,-(finish+start)/2);
+  verge.receiveShadow=true;
+  verge.renderOrder=3;
+  return verge;
+}
+
+export function worldRunway(frame, dominant, grain, night) {
+  const {length,ends,heading,soft} = frame;
   const root = new THREE.Group();
   root.rotation.y = -heading;
   root.position.set(ends[0].x, frame.elevation, ends[0].z);
-  const margin = soft ? 3 : 54, extension = soft ? 4 : 300;
-  const strip = {...frame, length:frame.finish-frame.start, field:{...field,streamed:true}, margin, extension, mapped:true};
-  const plan = layoutFor(strip), w = width+2*margin, l = strip.length+2*extension;
-  const verge = new THREE.Mesh(new THREE.PlaneGeometry(w,l).rotateX(-Math.PI/2),
-    soft ? new THREE.MeshStandardMaterial({color:0x767552}) :
-      fieldMaterial(groundMap(strip,plan), grain, w, l, plan));
-  // Below the short exit of an open stand (-.095), above terrain (-.35).
-  verge.position.set(0,-.14,-(frame.finish+frame.start)/2);
-  verge.receiveShadow = true;
-  verge.renderOrder = 3;
+  const verge=vergeMesh(frame,grain);
   const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);
   const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false));
   course.position.z = -length/2;

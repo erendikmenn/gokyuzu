@@ -65,14 +65,22 @@ assert.ok(dashes >= 44 && dashes <= 46);
 for (const lane of lanes) {
   assert.equal(lane.material.roughnessMap, lanes[0].material.roughnessMap);
   assert.equal(lane.material.map, null, 'paint does not need a per-strip texture');
+  const skirt=lane.parent.children[0];
+  assert.ok(!skirt.material.map && skirt.material.roughnessMap===lane.material.roughnessMap,
+    'no separate canvas for the verge');
+  assert.equal(skirt.material.depthWrite,false);
 }
 site.dispose();
 const surface = new Group();
-const grass = { ...first, surface: 'GRASS', ends: [a, { ...b, z: z + 443 }] };
+const grass = { ...first, width:30, surface: 'GRASS', ends: [a, { ...b, z: z + 443 }] };
 const soft = gameAirfield(surface, {id:'TEST'}, [{ ...airport, runways: [grass] }]);
 assert.equal(surface.getObjectByName('runway-markings'), undefined);
 assert.equal(surface.getObjectByName('TEST 18L/36R').children[1].material.map, null);
 assert.ok(!surface.children[0].children.some(m => m.geometry?.getAttribute('fixture')));
+const edge=surface.children[0].children[0];
+assert.ok(edge.geometry.parameters.width>=54 && edge.geometry.parameters.height>=443+50,
+  'hide the 42 m base map stroke around a narrow turf runway');
+assert.ok(!edge.material.map && edge.material.roughnessMap);
 soft.dispose();
 console.log('PASS runway crossing priority and no paved markings or approach array on turf');
 
