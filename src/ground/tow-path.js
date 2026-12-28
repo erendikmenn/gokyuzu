@@ -126,7 +126,7 @@ function turnOff(end,legs) {
 // Solve the length of the first straight section from the lateral residual
 // at the end of the bend. The nose and mains then share the same taxi axis.
 // Test both directions and reject a short spur that only looks aligned at one end.
-export function towOptions(start,spec,paths,target) {
+export function towOptions(start,spec,paths,target,{inbound=false}={}) {
   const base=wheelbase(spec), axle={...atStand(start,-base),h:start.h};
   const options=[], seen=new Set(), legs=[], nearby=[];
   for (const path of paths) for(let i=1;i<path.length;i++) {
@@ -147,7 +147,9 @@ export function towOptions(start,spec,paths,target) {
     const at=atStand(axle,-intercept);
     if(separation(at,a,b)>20) continue;
     for (const sign of [1,-1]) {
-      if(link && sign===1)continue;  // leave facing the mapped exit
+      // The link starts at the surveyed taxiway and ends on the apron.
+      // A reversed tow enters from that taxiway, a push faces back out.
+      if(link && sign!==(inbound ? 1 : -1))continue;
       const delta=wrap(Math.atan2(sign*u,-sign*v)/D-start.h);
       if(Math.abs(delta)>122) continue;
       // A wide arc can cut the inside edge with the mains while a tight one
