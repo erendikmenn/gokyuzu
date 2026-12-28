@@ -6,11 +6,12 @@
 // seams: one tag per end (3 * layer + mode) or 0 at an interior endpoint.
 // band: signed half width in 1/32 m (zero off road, |x| > 32000
 // for a suspension cable followed by the lamp spacing in 1/8 m),
-// station in 1/4 m. One pair per vertex.
+// station in 1/4 m. Brooklyn's stonework instead stores horizontal
+// quarters and vertical half metres relative to each tower. One pair per vertex.
 // footprints: centres of exact OSM buildings replaced by the mesh (x, z).
 // docks (optional): station, landmark lon/lat, model east/south offset.
 export const SPAN=12, STATION=5;
-export const CABLE=32000;
+export const STONE=16000,CABLE=32000;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
 export const CLEARANCE=6.2, RAMP=.16;
 export const layerLift=(level,length)=>Math.min(CLEARANCE*(level-1),length*.12);

@@ -4,7 +4,7 @@ import * as T from 'three';
 import { bridgeMaterial } from './bridge-material.js';
 import { cityProfile } from './city-profile.js';
 import { surfaceFrame } from './surface-frame.js';
-import { bridgeLimits, CABLE, FOOT, STATION, SPAN } from './bridge-format.js';
+import { bridgeLimits, CABLE, FOOT, STATION, SPAN, STONE } from './bridge-format.js';
 import { endpoints, joinSeams, modelEnds } from './bridge-seams.js';
 
 function latitude(y) {
@@ -148,6 +148,8 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         const edge=uv[j];
         if(edge===0) {
           out[k++]=rgb[i];out[k++]=rgb[i+1];out[k++]=rgb[i+2];out[k++]=0;
+        } else if(edge>=STONE && edge<CABLE) {
+          out[k++]=rgb[i];out[k++]=edge-STONE;out[k++]=uv[j+1];out[k++]=4;
         } else {
           const s=uv[j+1]+32768,span=Math.abs(edge);
           out[k++]=span>CABLE?span-CABLE:Math.min(255,Math.round(span*.25));

@@ -2,7 +2,7 @@
 // is a contiguous run of vertices with a common DEM anchor. Only index ranges
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
-import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION } from './bridge-format.js';
+import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION, STONE } from './bridge-format.js';
 import { suspension } from './bridge-suspension.js';
 
 const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
@@ -17,7 +17,11 @@ function batch(night) {
     position.push(p.x+p.nx*side+p.nz*along,y,p.z+p.nz*side-p.nx*along);
     // The worker already knows which face is asphalt. Keep the lane
     // coordinate independent of relief, vertex colour and world position.
-    band.push(Math.round(edge*32),Math.round(stationScale*s));
+    if(tower?.stone) {
+      // The tower sides are aligned with the deck. Adding their local
+      // offsets lets adjacent faces share matching courses at each corner.
+      band.push(STONE+Math.round((side+along+32)*4),Math.round((y+12)*2));
+    } else band.push(Math.round(edge*32),Math.round(stationScale*s));
     if(night && tower && c!==amber) {
       // Illuminate the portals above the traffic without flooding the
       // foundations. The two structures have different stone and steel.

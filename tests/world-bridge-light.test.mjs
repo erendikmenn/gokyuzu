@@ -8,7 +8,7 @@ import { vectors, road, tile, footway } from './world-bridge-fixtures.mjs';
 import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
 import { gameBridges } from '../src/maps/world/game-bridges.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
-import { CABLE, SPAN, STATION } from '../src/maps/world/bridge-format.js';
+import { CABLE, SPAN, STATION, STONE } from '../src/maps/world/bridge-format.js';
 
 const line=[[1400,2048],[2696,2048]];
 const bytes=vectors([[road,line]]);
@@ -64,7 +64,7 @@ if(available) {
   for(const cityProfile of ['software','low','medium','high'])for(const night of [false,true]) {
     const g=bridgeGeometry(data,{...t,night,cityProfile,size:cityProfile==='low'?512:768});
     assert.equal(g.band.length*3,g.position.length*2);
-    let spans=0,necklace=0;
+    let spans=0,necklace=0,stonework=0;
     for(let i=0;i<g.spans.length;i+=SPAN) {
       if(g.spans[i+3]!==3)continue;
       spans++;
@@ -77,12 +77,18 @@ if(available) {
           start=Math.min(start,station);
           end=Math.max(end,station);
           cable++;
+        } else if(tag>=STONE) {
+          assert.ok(tag-STONE<=255);
+          const y=g.band[2*g.index[j]+1];
+          assert.ok(y>=0 && y<=255);
+          stonework++;
         } else if(tag>0)road++;
       }
       if(period<20)necklace+=2*Math.round((end-start)/period);
       assert.ok(cable>0 && road>0,'both deck and cable survive far LOD '+cityProfile);
     }
     assert.equal(spans,2);
+    assert.ok(stonework>80,'tower masonry retained on every budget');
     assert.equal(necklace,166,'Brooklyn Bridge necklace spacing at '+cityProfile);
   }
   console.log('PASS the two East River spans retain deck and cable light bands in all eight budgets');

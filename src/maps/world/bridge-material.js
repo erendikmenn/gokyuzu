@@ -13,7 +13,10 @@ float side = (encoded.a == 1. ? -1. : 1.) * encoded.r / 8.;
 float station = (encoded.g + 256.*encoded.b - 32768.) / 4.;
 vBridge = encoded.a == 0. ? vec4(0.) :
           vec4(side,abs(side),station,cable ? -1. : 1.);
-if (encoded.a > 0.) {
+if (encoded.a == 4.) {
+  vBridge = vec4(.25*encoded.g-32.,0.,.5*encoded.b-12.,2.);
+  vColor.rgb = color.r * vec3(1.,.865,.71);
+} else if (encoded.a > 0.) {
   vec3 albedo = cable ? vec3(.26,.242,.212) : vec3(.058,.056,.054);
   vColor.rgb = albedo * mix(1.,.115,uBridgeNight);
 }
@@ -25,9 +28,25 @@ vec2 spanPx = max(vec2(.03), fwidth(vBridge.xz));
 float width = vBridge.y;
 float across = abs(vBridge.x);
 float margin = width - across;
+// Project the mortar courses in metres in the tower frame, with
+// irregular stone widths and a small amount of individual weathering.
+// Fade the joints smoothly once a single pixel covers a full course.
+if (vBridge.w > 1.995) {
+  vec2 metres = vec2(1.98,.92);
+  vec2 st = vBridge.xz / metres;
+  st.x += fract(.561*floor(st.y));
+  vec2 cell = floor(st);
+  vec2 seam = abs(fract(st+.5)-.5)*metres;
+  vec2 joint = 1.-smoothstep(vec2(.006),vec2(.045)+.45*spanPx,seam);
+  joint *= min(vec2(1.),vec2(.16)/spanPx);
+  float wash = fract(52.982*fract(dot(cell,vec2(.0671,.00584))));
+  float shade = .9+.2*wash-.36*max(joint.x,joint.y);
+  float nearStone = 1.-smoothstep(.35,.95,max(.5*spanPx.x,spanPx.y));
+  diffuseColor.rgb *= mix(1.,shade,nearStone);
+}
 // The side faces share one edge with the road surface. Their other
 // edge has a zero tag. Keep markings on the road.
-float onDeck = smoothstep(.997,1.,vBridge.w);
+float onDeck = 1.-smoothstep(.001,.003,abs(vBridge.w-1.));
 if (uBridgeNight < .5 && onDeck > 0. && width > 2.6) {
   float rim = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(margin-.57));
   float paintOpacity = min(1.,.23/spanPx.x);
