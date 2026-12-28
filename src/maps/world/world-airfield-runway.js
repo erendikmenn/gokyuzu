@@ -3,12 +3,16 @@ import { depthBias } from '../../world-sf/airports_ground.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 import { runwayPaint } from './world-airfield-paint.js';
 
-const natural = /^(?:GRASS|GRS|TURF|DIRT|EARTH|SAND|SOIL|GRAVEL|GRVL|GVL|GRE|SNOW|ICE|CLAY|SOD|LATERITE)(?:$|[ /-])/i;
+// The catalogue mixes three-letter surface codes with full names and
+// condition suffixes. Match the leading material only. Asphalt with a
+// grass extension is still paved, and missing data keeps the old fallback.
 function soilColor(surface) {
-  if (/^(?:ICE|SNOW)/i.test(surface)) return 0xcbd1cf;
-  if (/^(?:GRAVEL|GRVL|GVL|GRE)/i.test(surface)) return 0x8a8378;
-  if (/^(?:GRASS|GRS|TURF|SOD)/i.test(surface)) return 0x767a4f;
-  return 0x998365;
+  if (/^(?:ICE|SNOW|BLUE ICE)(?:$|[ /-])/i.test(surface)) return 0xcbd8de;
+  if (/^(?:GRAVEL|GRVL|GRV|GVL|GRE|CRUSHED ROCK|CORAL|COR)(?:$|[ /-])/i.test(surface)) return 0x8a8378;
+  if (/^(?:GRASS|GRAS|GRS|TURF|SOD|ERBA|TORF)(?:$|[. /-])/i.test(surface)) return 0x767a4f;
+  if (/^(?:SAND|SAN|HARD SAND|SALT|CALICHE)(?:$|[ /-])/i.test(surface)) return 0xb3a181;
+  if (/^(?:GROUND|UNPAVED|DIRT|EARTH|SOIL|CLAY|CLA|LATERITE|LAT|GRADED EARTH|TRTD-DIRT|OILED DIRT|TREATED DIRT)(?:$|[? /-])/i.test(surface)) return 0x998365;
+  return null;
 }
 
 export function stripFrame({ ends, width, surface, lit }) {
@@ -17,7 +21,7 @@ export function stripFrame({ ends, width, surface, lit }) {
   const along = (x,z) => (x-a.x)*dx + (z-a.z)*dz;
   const across = (x,z) => (z-a.z)*dx - (x-a.x)*dz;
   const frame = {
-    ends, width, length, start:0, finish:length, surface, lit, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
+    ends, width, length, start:0, finish:length, surface, lit, soft: soilColor(surface)!==null, heading: Math.atan2(dx,-dz),
     dx, dz, along, across,
     at: (u,s) => ({x:a.x - dz*u + dx*s, z:a.z + dx*u + dz*s}),
     contains(x,z,margin,paved=true) {

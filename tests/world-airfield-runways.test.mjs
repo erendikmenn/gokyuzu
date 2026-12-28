@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Group, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
+import { stripFrame } from '../src/maps/world/world-airfield-runway.js';
 
 globalThis.document = { createElement: () => ({ getContext: () => ({
   translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
@@ -83,6 +84,23 @@ assert.ok(edge.geometry.parameters.width>=54 && edge.geometry.parameters.height>
 assert.ok(!edge.material.map && edge.material.roughnessMap);
 soft.dispose();
 console.log('PASS runway crossing priority and no paved markings or approach array on turf');
+
+for (const surface of ['UNPAVED','GRAS','TURF.','GRADED EARTH','ERBA','GRV','CORAL','SAN','CLA',
+  'LAT','GRVL-P','CRUSHED ROCK','HARD SAND','CALICHE','TREATED DIRT','BLUE ICE']) {
+  const group=new Group(),r={...first,surface};
+  assert.ok(stripFrame(r).soft,surface+' natural surface');
+  const site=gameAirfield(group,{id:'TEST'},[{...airport,runways:[r]}],null,1);
+  assert.equal(group.getObjectByName('runway-markings'),undefined,surface+' no asphalt paint');
+  assert.equal(group.getObjectByName('apt-lights-TEST'),undefined,surface+' no inferred runway fixtures');
+  const material=group.children[0].children[1].material;
+  assert.equal(material.name,'world-strip-soft');
+  if (surface==='BLUE ICE') assert.ok(material.color.b>material.color.r);
+  site.dispose();
+}
+for (const surface of [null,'UNK','PAVED','CONC-TURF-G','PER','BIT','ASPH-GRVL']) {
+  assert.equal(stripFrame({...first,surface}).soft,false,'retain original pavement fallback for '+surface);
+}
+console.log('PASS natural surface names, abbreviated soil types and sealed or unknown fallback');
 
 // Different common names and reported lengths for the same hard surface.
 // A genuinely parallel strip or a neighbouring turf lane stays independent.
