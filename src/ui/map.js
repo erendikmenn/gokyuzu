@@ -1223,14 +1223,19 @@ export function createNavMap({ hud, route }) {
     const landed = activeMap().id === 'tr' ? landedFields() : null, been = landed ? countFields({ airports: apts }, landed) : 0;
     setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
     note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
-    for (const a of apts) {
+    // A nearby alternate can project onto the departure symbol at
+    // whole-route scale. Reserve this zoom for the actual flight pair,
+    // and use spare slots around each endpoint if a fix blocks the top.
+    const planned=worldChart && overview && activeMap().arrival && world?.runways?.airports;
+    for (const a of planned || apts) {
       const c = chartAirportCenter(a,localChart); if (!c) continue;
       const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
       const info = airportInfo(a.icao) || (a.name && {name:a.name,code:a.icao});
       const off = 26 + Math.min(s * 900, 60);
       const done = !!landed?.[a.icao];
-      if (!label((info ? info.code : a.icao) + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, 'center') && done) {
+      const code = planned ? a.icao : info?.code || a.icao;
+      if (!label(code + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, planned ? 'hub' : 'center') && done) {
         ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#5cf2c8'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
       }
