@@ -29,7 +29,7 @@ float width = vBridge.y;
 float across = abs(vBridge.x);
 float margin = width - across;
 // Project the mortar courses in metres in the tower frame, with
-// irregular stone widths and a small amount of individual weathering.
+// staggered joints and a small amount of individual weathering.
 // Fade the joints smoothly once a single pixel covers a full course.
 if (vBridge.w > 1.995) {
   vec2 metres = vec2(1.98,.92);
@@ -47,14 +47,16 @@ if (vBridge.w > 1.995) {
 // The side faces share one edge with the road surface. Their other
 // edge has a zero tag. Keep markings on the road.
 float onDeck = 1.-smoothstep(.001,.003,abs(vBridge.w-1.));
-if (uBridgeNight < .5 && onDeck > 0. && width > 2.6) {
+float paintReturn = 0.;
+if (onDeck > 0. && width > 2.6) {
   float rim = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(margin-.57));
   float paintOpacity = min(1.,.23/spanPx.x);
   float lane = width > 6.5 ? width/2. : width;
   float divider = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(across-lane));
   float dash = 1.-smoothstep(.95,1.35+.5*spanPx.y,abs(mod(vBridge.z,8.)-4.));
   float paint = max(rim, divider*dash*step(6.51,width));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49), .78*onDeck*paint*paintOpacity);
+  paintReturn = .78*onDeck*paint*paintOpacity;
+  if (uBridgeNight < .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49),paintReturn);
 }
 `;
 
@@ -71,7 +73,7 @@ if(uBridgeNight > .5) {
     float period = cable>0. ? max(1.,width) : 34.;
     float along = abs(mod(vBridge.z,period)-.5*period);
     float x = cable>0. ? 0. : margin - .77;
-    vec2 radius = vec2(cable>0. ? .95 : 1.12,1.36);
+    vec2 radius = cable>0. ? vec2(.95,.69) : vec2(1.12,1.36);
     vec2 px = vec2(cable>0. ? .15 : spanPx.x, spanPx.y);
     vec2 area = radius*radius + .17*px*px;
     vec2 delta = vec2(x,along);
@@ -86,9 +88,10 @@ if(uBridgeNight > .5) {
     // through the lit lanes just before and after the crossing.
     float arterial = smoothstep(3.5,9.,width);
     float centre = exp2(-across*across/48.) * arterial;
-    float road = mix(.008,.030,arterial) + centre*(.005+.013*exp2(-along*along/34.));
+    float road = mix(.012,.046,arterial) + centre*(.006+.018*exp2(-along*along/34.));
+    road += paintReturn * (.093 + .15*halo);
     vec3 spill = colour * (road+.63*core+.072*halo+.032*pool);
-    vec3 cableGlow = vec3(1.,.82,.63) * (.029 + 1.65*core+.063*halo);
+    vec3 cableGlow = vec3(1.,.82,.63) * (.026 + 1.99*core+.034*halo);
     totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
   }
 }
