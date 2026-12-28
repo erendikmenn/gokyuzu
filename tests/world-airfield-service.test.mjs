@@ -8,6 +8,7 @@ import { airportRecord } from '../src/maps/world/game-map.js';
 import { worldApron } from '../src/ground/world-apron.js';
 import { atStand } from '../src/ground/stands.js';
 import { serviceRoads } from '../src/ground/ramp-traffic.js';
+import { markings } from '../src/ground/ramp-equipment.js';
 import { clearStrip, clearTowPath } from '../src/ground/guidance.js';
 import { towOptions } from '../src/ground/tow-path.js';
 import a350 from '../src/aircraft/a350/spec.js';
@@ -55,6 +56,17 @@ for (const id of ['EGLL','LFPG','KJFK','SBGR','RJTT','OMDB','LFPO','YSSY']) {
     const stop = {...atStand(origin,nose),h:g.headingDeg,nose};
     const roads = serviceRoads(stop,spec.id), vehicles = roads.approach(stop);
     assert.equal(!!apt.cab,['SBGR','KJFK','EGLL','LFPG','OMDB'].includes(id));
+    const layer=new Group(), matrix=new Matrix4(), p=new Vector3();
+    const paint=markings(layer,stop,roads.bays,!apt.cab,(p,y)=>new Vector3(p.x,y,p.z));
+    const lines=layer.getObjectByName('service-bays');
+    for (let j=0;j<lines.count;j++) {
+      lines.getMatrixAt(j,matrix);
+      for (const x of [-.5,.5]) for (const z of [-.5,.5]) {
+        p.set(x,0,z).applyMatrix4(matrix);
+        assert.ok(over(p,ground),id+' '+spec.id+' service bay edge '+[lateral(p.x,p.z),aft(p.x,p.z)]);
+      }
+    }
+    paint.dispose();
     for (let i=0; i<=8; i++) {
       const k = i/8;
       const traffic = [roads.bays.tug,vehicles.tanker(k),...vehicles.train(k)];

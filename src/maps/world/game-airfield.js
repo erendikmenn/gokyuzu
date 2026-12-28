@@ -296,7 +296,10 @@ function standApron(parent,field,paths,stand,night) {
   if (!stand && !link) return;
   const pad = batch();
   if (stand) {
-    pad.polygon([[at(-39,-39),at(-39,39),at(39,39),at(39,-39)]],-.086);
+    // A350 tug bay: 25.91 m to the nose wheel + 11.6 m to the bay
+    // centre + 1.85 m half-width and paint. The edge reaches 39.44 m.
+    const noseEdge=-40;
+    pad.polygon([[at(noseEdge,-39),at(noseEdge,39),at(39,39),at(39,-39)]],-.086);
     // A surveyed apron can stop under the bridge (CDG A38) or short
     // of the two sign posts. Follow only the actual installed feet,
     // leaving the rest of the terminal frontage and tow graph alone.
@@ -310,11 +313,11 @@ function standApron(parent,field,paths,stand,night) {
       for (let i=0;i<mesh.count;i++) {
         mesh.getMatrixAt(i,matrix);
         part.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.premultiply(mesh.matrix));
-        if (part.min.y<.02 && part.min.z<-39) feet.union(part);
+        if (part.min.y<.02 && part.min.z<noseEdge) feet.union(part);
       }
       if (feet.isEmpty()) continue;
       const front=feet.min.z-.6, left=feet.min.x-.6, right=feet.max.x+.6;
-      pad.polygon([[at(front,left),at(front,right),at(-39,right),at(-39,left)]],-.086);
+      pad.polygon([[at(front,left),at(front,right),at(noseEdge,right),at(noseEdge,left)]],-.086);
     }
   }
   if (link) {
