@@ -102,13 +102,32 @@ for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
     for(let i=0;i<25;i++)step(.1);
   }
   assert.ok(stairs() && door() && /Merdiven bağlandı/.test(caption()));
-  press('next');until('empty');press('next');until('refuel',()=>g.ops.active.tanker===1);
+  // Sample the frame of each transfer, even between scheduled HUD refreshes.
+  const transfer=(phase,end)=>{
+    press('next');
+    until(phase);
+    let changes=0;
+    for(let i=0;i<1600 && g.ops.active.phase===phase;i++){
+      const before=g.ops.active.bags;
+      step(.047);
+      const t=g.ops.active;
+      if(t.bags===before)continue;
+      changes++;
+      if(t.phase!==phase)continue;
+      assert.ok(caption().includes('Uçakta '+t.bags+' / '+t.count+' bagaj'),phase+' '+t.bags);
+      const left=phase==='loading'?t.count-t.bags:t.bags;
+      assert.ok(caption().includes('· '+left+' bagaj kaldı'));
+    }
+    assert.equal(g.ops.active.phase,end);
+    assert.equal(changes,g.ops.active.count);
+  };
+  transfer('unloading','empty');press('next');until('refuel',()=>g.ops.active.tanker===1);
   until('refuel',()=>caption().includes('Hortum bağlı'));
   assert.ok(!g.button('next'));
   contact(g,'fuel_R',0xf6b430,-.5);
   until('load');step(.15);step(.15);
   assert.match(caption(),/Tanker ayrıldı/);
-  press('next');until('loaded');
+  transfer('loading','loaded');
   assert.ok(!g.button('skip'),'only one way to send the vehicles away');
   press('next');step();
   assert.equal(door(),0);

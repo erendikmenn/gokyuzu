@@ -420,7 +420,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
           return inp;
         }
       }
-      const phase = trip.phase;
+      const {phase, bags} = trip;
       const out = trip.control(inp, dt);
       if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);
       else {
@@ -430,7 +430,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
           onService?.(trip.phase);
         }
         redraw -= dt;
-        if (redraw <= 0 || phase !== trip.phase) { panel.update(trip, f); redraw = 0.1; }
+        // A case crossing the sill changes dry weight on this simulation tick.
+        // Show its count in the same frame, keeping routine updates at 10 Hz.
+        if (redraw <= 0 || phase !== trip.phase || bags !== trip.bags) {
+          panel.update(trip, f);
+          redraw = 0.1;
+        }
       }
       return out;
     },
