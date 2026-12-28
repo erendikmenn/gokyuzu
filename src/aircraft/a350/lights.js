@@ -1,5 +1,32 @@
 import * as THREE from 'three';
 
+// Positions in the model frame, estimated from the stabilizer and wing
+// sections in foils.py. The fin and its rudder share the fuselage paint.
+export const NIGHT_SKIN = {
+  type: 'a350', skin: /^a350_paint$/, leave: /^(?!a350_(paint|satin|alloy)$)/,
+  look: { paint: .74, edge: .58, metal: .42 },
+  lamps: [
+    { at: [4.7, 1.95, 29.4], aim: [.25, 7.3, 26], power: 21, front: 16, soft: 4 },
+    { at: [3.05, .18, -15], aim: [8, -1.45, -9.9], power: 9, floor: -4, front: -14.6, soft: 3 },
+  ],
+};
+
+// Lens sectors in aircraft axes. Red/green to 110 degrees on either side
+// of the nose, white aft. The two flashes share the steady aft outlets.
+// Keep the depth test: a far wing behind the fin must stay out of sight.
+function nightLenses(shader) {
+  shader.vertexShader = 'attribute float sector;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+    vec2 bearing = -vec2(dot(modelViewMatrix[3].xyz, modelViewMatrix[0].xyz),
+                         dot(modelViewMatrix[3].xyz, modelViewMatrix[2].xyz));
+    bearing /= max(length(bearing), .001);
+    float aft = smoothstep(.28, .40, bearing.y);
+    if (sector == 1.) vColor *= (1. - aft) * smoothstep(-.1, .0, sign(position.x) * bearing.x);
+    if (sector == 2.) vColor *= aft;
+    if (sector == 3.) vColor *= smoothstep(.5, .98, -bearing.y);
+    gl_PointSize = clamp(gl_PointSize * (sector == 0. ? 1.6 : 1.1), 3., 42.);
+    #include <logdepthbuf_vertex>`);
+}
+
 // The game's loading scene reserves one landing light per player aircraft.
 // Keep it on the rig, outside the body hidden in the cockpit, and dim it to
 // zero instead of changing the scene's light count when the gear comes up.
@@ -26,7 +53,10 @@ export function bindLights(root, find) {
     ['strobe_L', 'strobe', 0xe7f3ff], ['strobe_R', 'strobe', 0xe7f3ff],
     ['beacon_top', 'beacon', 0xff1906], ['beacon_bottom', 'beacon', 0xff1906],
     ['landing_L', 'landing', 0xfff5da], ['landing_R', 'landing', 0xfff5da], ['taxi', 'taxi', 0xfff5da],
-  ].map(([name, type, color]) => ({ node: find('light_' + name), type, color: new THREE.Color(color) }));
+  ].map(([name, type, color]) => {
+    const arc = name === 'tail' ? 2 : type === 'nav' ? 1 : (type === 'landing' || type === 'taxi') ? 3 : 0;
+    return { node: find('light_' + name), type, arc, color: new THREE.Color(color) };
+  });
   const pixels = new Uint8Array(32 * 32 * 4);
   for (let i = 0; i < pixels.length / 4; i++) {
     const r = Math.hypot(i % 32 - 15.5, (i >> 5) - 15.5) / 16;
@@ -49,22 +79,45 @@ export function bindLights(root, find) {
   lamps.visible = false;
   root.add(lamps);
   const p = new THREE.Vector3();
-  return (v) => {
+  let sector;
+  function update(v) {
     const t = (v.time || 0) % 1.08;
-    let n = 0;
-    for (const { node, type, color } of mounts) {
-      if (!v.lights?.[type]) continue;
-      if (type === 'strobe' && !(t < .065 || (t > .14 && t < .205))) continue;
+    const flash = v.lights?.strobe && (t < .065 || (t > .14 && t < .205));
+    let n = 0, moved = false, changed = false, turned = false;
+    for (const { node, type, color, arc } of mounts) {
+      const aft = type === 'strobe' && !flash;
+      if (aft ? !(sector && v.lights?.nav) : !v.lights?.[type]) continue;
       if (type === 'beacon' && t > .15) continue;
       if (type === 'taxi' && v.gear < .98) continue;
+      if (type === 'landing' && v.gear <= .5) continue;
       p.copy(node.position);
       for (let o = node.parent; o && o !== root; o = o.parent) p.applyQuaternion(o.quaternion).add(o.position);
-      const power = type === 'nav' ? 1.15 : 3.5;
-      xyz.setXYZ(n, p.x, p.y, p.z);
-      rgb.setXYZ(n++, color.r * power, color.g * power, color.b * power);
+      if (sector) {
+        const k = aft ? 2 : arc;
+        if (sector.getX(n) !== k) { sector.setX(n, k); turned = true; }
+      }
+      const power = aft || type === 'nav' ? 1.15 : 3.5;
+      moved = write(xyz, n, p.x, p.y, p.z) || moved;
+      changed = write(rgb, n, color.r * power, color.g * power, color.b * power) || changed;
+      n++;
     }
     lamps.visible = n > 0;
     geometry.setDrawRange(0, n);
-    if (n) xyz.needsUpdate = rgb.needsUpdate = true;
+    if (moved) xyz.needsUpdate = true;
+    if (changed) rgb.needsUpdate = true;
+    if (turned) sector.needsUpdate = true;
+  }
+  update.night = () => {
+    sector = new THREE.BufferAttribute(new Int8Array(mounts.length), 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('sector', sector);
+    lamps.material.onBeforeCompile = nightLenses;
+    lamps.material.needsUpdate = true;
   };
+  return update;
+}
+
+function write(a, i, x, y, z) {
+  if (a.getX(i) === Math.fround(x) && a.getY(i) === Math.fround(y) && a.getZ(i) === Math.fround(z)) return false;
+  a.setXYZ(i, x, y, z);
+  return true;
 }

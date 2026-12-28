@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { moveToward } from '../../flight/fixedwing-util.js';
 import { cacheRigidParts } from '../static-parts.js';
+import { webglHost } from '../../core/shadow-proxy.js';
+import { nightSkin } from '../night-skin.js';
 import { bindDoors } from './doors.js';
 import { bindGear } from './gear.js';
-import { bindLandingSpot, bindLights } from './lights.js';
+import { bindLandingSpot, bindLights, NIGHT_SKIN } from './lights.js';
 import spec from './spec.js';
 
 const staged = globalThis.irtifaStageGame === true;
@@ -133,6 +135,12 @@ export function createRig(scene) {
   const doors = bindDoors(scene, panels);
   const lights = bindLights(scene, find);
   const landingSpot = staged ? bindLandingSpot(object, contacts[0].position) : null;
+  let skin;
+  function nightLamps() {
+    if (skin || !webglHost()) return;
+    skin = nightSkin(object, NIGHT_SKIN);
+    lights.night();
+  }
   cacheRigidParts(scene, moving);
   let cockpit, animateDeck, inside = false, speedbrake = 0;
   const screens = {};
@@ -189,11 +197,12 @@ export function createRig(scene) {
     gear(dt, v);
     surfaces(dt, v, speedbrake * speedbrakeTravel);
     landingSpot?.(v);
+    skin?.(v.lights?.nav && (v.onGround || v.gear > .5 || v.slats > .5), 0, dt);
     if (scene.visible) lights(v);
     const parked = v.onGround && (v.gear ?? 1) > .98 && Math.abs(v.wheelSpeed || 0) < .1;
     doors(dt, v, parked);
   }
-  return { object, eye, contacts, bounds, service, screens, update, inspect, setView, attachCockpit,
+  return { object, eye, contacts, bounds, service, screens, update, inspect, setView, attachCockpit, nightLamps,
     resetSpeedbrake() { speedbrake = 0; },
     get cockpitReady() { return !!cockpit; } };
 }
