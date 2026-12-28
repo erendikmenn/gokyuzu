@@ -25,13 +25,26 @@ for(const make of models) {
   assert.ok(captions.some(s=>/yavaşla|frenle/.test(s)));
   assert.equal(spoken.length,silent?0:2);
   const resets=f.resets;
-  press('planIn');permit('vacate','autoIn');permit('inbound','autoIn');
-  until('parked');press('next');until('connect');press('skip');permit('push','next');
+  press('planIn');permit('vacate','autoIn');
+  const landing=f.spec.landingFlapIndex;
+  until('inbound');
+  assert.equal(f.flapsIndex,landing,'do not clean up while still on the runway');
+  assert.ok(!f.autobrake && f.parkingBrake);
+  let setting=landing;
+  for(let i=0;i<320 && setting;i++){
+    step(.05);
+    if(f.flapsIndex===setting)continue;
+    assert.equal(f.flapsIndex,--setting);
+    assert.ok(f.parkingBrake && !f.autobrake && f.flaps>0);
+  }
+  assert.equal(setting,0);
+  permit('inbound','autoIn');
+  until('parked');assert.equal(f.flaps,0);press('next');until('connect');press('skip');permit('push','next');
   until('start');press('next');permit('route','autoTaxi');permit('holdShort','lineUp');
   const departure=ops.active.departure.ident;
   permit('ready','depart');
   assert.ok(f.parkingBrake && !ops.active && !state.owner);
-  for(let i=0;i<f.spec.flapDetents.length && f.flapsIndex>f.spec.takeoffFlapIndex;i++)f.command('flapsUp');
+  assert.equal(f.flapsIndex,f.spec.takeoffFlapIndex,'automatic taxi should prepare the next departure');
   lever.throttle=1;
   let airborne=false;
   f.on('takeoff',()=>airborne=true);

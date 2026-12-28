@@ -22,7 +22,33 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
   const atStand = () => guidance(f, stop).ready;
+  // Begin cleanup only after the driver has verified the whole airframe
+  // clear and set the brake. Send normal lever commands, so the same FDM
+  // travel times, flap sounds and pilot overrides apply in JS and WASM.
+  let flaps, cleaned=false;
+  function selectFlaps(target) {
+    if(Number.isInteger(target) && f.flapsIndex!==target)
+      flaps={target,expected:f.flapsIndex,wait:0};
+  }
+  function moveFlaps(dt) {
+    if(!flaps || (flaps.wait-=dt)>0)return;
+    const {target,expected}=flaps;
+    if(!t.driver || t.driver.blocked || f.flapsIndex!==expected || t.manual || t.aborting){
+      flaps=null;
+      return;
+    }
+    if(expected===target){
+      cleaned=target===0;
+      flaps=null;
+      return;
+    }
+    const down=expected<target;
+    f.command(down?'flapsDown':'flapsUp');
+    flaps.expected+=down?1:-1;
+    flaps.wait=1.2;
+  }
   function releaseArrival(note='',follow=false) {
+    flaps=null;
     const d=t.driver;
     const cleared=t.atc?.cleared || t.phase==='taxiIn' || t.phase==='taxiStop';
     t.manualGuide=follow && cleared && d && t.leg && !d.blocked && d.current() ? d.guide(t.leg) : null;
@@ -38,6 +64,8 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
   }
   function nextLeg() {
     const legs=t.lane.legs;
+    if(t.lane.inbound && t.leg?.phase==='vacate' && f.flapsIndex>0)
+      selectFlaps(0);
     t.leg=legs[legs.indexOf(t.leg)+1];
     if(!t.leg) {
       if(!t.lane.inbound)return enter('holdShort');
@@ -96,6 +124,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
           (action==='resume' && t.phase==='taxiStop')) {
         const final=action==='lineUp' || d.lineUp;
         if (d.start(guidance(f,stop).p,final,t.leg?.goal)) {
+          if(cleaned && !t.lane.inbound){
+            if(f.flapsIndex===0)selectFlaps(f.spec.takeoffFlapIndex);
+            cleaned=false;
+          }
           t.remaining=d.remaining;
           enter(t.lane.inbound?'taxiIn':final?'lineUp':'taxiOut');
         } else if(d.blocked)enter('taxiStop');
@@ -248,6 +280,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         }
         return {...input,throttle:lever && !input.brake ? input.throttle : 0};
       }
+      moveFlaps(dt);
       const cmd=d.control(t.guide.p,dt,t.leg);
       t.remaining=d.remaining;
       t.progress=d.travelled/t.lane.length;
@@ -258,6 +291,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       }
       return cmd;
     }
+    moveFlaps(dt);
     if (f.engines.some((e) => e.fire || e.failed)) { cancel('Motor arızası. Yer hizmetleri durdu.'); return input; }
     if (f.reverserCmd) f.command('reverser');
     dt = Math.min(0.25, Math.max(0, dt));

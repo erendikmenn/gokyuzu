@@ -38,6 +38,12 @@ function run(make,id,ident,spec,station,mode='full') {
   assert.ok(f.parkingBrake && !button('autoIn') && !button('next'));
   assert.match(t.atc.request,new RegExp('clear of runway '+ident));
   assert.match(t.atc.instruction,new RegExp('stand '+t.stop.ref));
+  if(mode==='manual'){
+    step(.05);
+    assert.equal(f.flapsIndex,spec.takeoffFlapIndex-1);
+    f.command('flapsDown');
+    step(.05);
+  }
   permit('inbound','autoIn');
   if(mode!=='full') {
     until('taxiIn',()=>t.driver.travelled>t.lane.hold+45);
@@ -79,6 +85,7 @@ function run(make,id,ident,spec,station,mode='full') {
   assert.ok(f.parkingBrake && t.guide.ready && f.resets===resets && !t.driver && !t.atc);
   assert.ok(t.guide.distance<1.2 && Math.abs(t.guide.turn)<2);
   assert.ok(peak<6 && final<2.5 && error<5,[peak,final,error].join(' / '));
+  assert.equal(f.flapsIndex,mode==='manual'?spec.takeoffFlapIndex:0,'respect a pilot flap override');
   const zfw=f.mass-f.fuel;
   press('next');until('connect');press('next');until('unload');
   assert.ok(t.dock===1 && t.carts===1 && f.engines.every(e=>e.out && e.n1<=.05));
