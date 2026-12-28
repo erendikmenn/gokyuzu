@@ -150,7 +150,10 @@ export function towOptions(start,spec,paths,target) {
       if(link && sign===1)continue;  // leave facing the mapped exit
       const delta=wrap(Math.atan2(sign*u,-sign*v)/D-start.h);
       if(Math.abs(delta)>122) continue;
-      for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.86), Math.max(19,base*.78)]) {
+      // A wide arc can cut the inside edge with the mains while a tight one
+      // puts the nose outside the lead-in. Try the intermediate arc too,
+      // retaining the same swept-body and all-wheel pavement checks.
+      for(const radius of [Math.max(23,base*1.12), Math.max(19,base*.96), Math.max(19,base*.86), Math.max(19,base*.78)]) {
         const turn=bend(delta,radius);
         const aim=turn.reduce((p,s)=>advance(p,s.length,s.k),axle);
         const first=-cross(aim)/change;
