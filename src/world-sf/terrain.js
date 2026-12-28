@@ -19,7 +19,7 @@ import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
 import { textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
-import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
+import { heightPackets, decodeTile, heightFileOf } from './terrain-heights.js';
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldSurfaces, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
@@ -483,20 +483,10 @@ export async function createTerrain(ctx) {
     return assetData(`${base}.${fmt}.ktx2`, 'arrayBuffer').then((buf) => new Promise((res, rej) => loader.ktx2.parse(buf, res, rej)));
   }
 
-  // Height files hold the 4 children of one node, which the selection always requests together: siblings share one
-  // download (in flight or recently inflated; the browser's HTTP cache serves later revisits).
-  const heightFiles = new Map();   // path -> Promise<{ bytes, tiles }>, least recently used first
-  function heightFile(path) {
-    let p = heightFiles.get(path);
-    if (p) heightFiles.delete(path);
-    else {
-      p = loadDeflated(path).then((buf) => ({ bytes: new Uint8Array(buf), tiles: parseHeightFile(buf) }));
-      p.catch(() => { if (heightFiles.get(path) === p) heightFiles.delete(path); });   // failed: the next request tries again
-    }
-    heightFiles.set(path, p);
-    if (heightFiles.size > 48) heightFiles.delete(heightFiles.keys().next().value);
-    return p;
-  }
+  // The desktop approach can revisit packets from the starting airfield
+  // after a dense city pass. Keep the previous 48-packet cap on phones.
+  const smallCache = wcls === 'phone' || wcls === 'tablet' || ctx.quality?.id === 'low';
+  const heightFiles = heightPackets(loadDeflated, smallCache ? 48 * (4 * TILE_BYTES + 12) : 10 * 1024 * 1024);
   /** Promise of the tile's TILE_BYTES record (the h/<L>.bin layout decodeHeights reads). */
   function fetchHeights(n) {
     if (!HF) {
@@ -505,7 +495,7 @@ export async function createTerrain(ctx) {
     }
     const t = n.ownGround ? n : n.inset || n;
     const { path, key } = heightFileOf(HF, fileLevel(t), t.i, t.j);
-    return heightFile((t.base || BASE) + path).then((f) => {
+    return heightFiles.get((t.base || BASE) + path).then((f) => {
       const off = f.tiles.get(key);
       if (off === undefined) throw new Error(`tile ${n.L}/${n.i}_${n.j} missing in ${path}`);
       return decodeTile(f.bytes, off);
@@ -1230,6 +1220,7 @@ export async function createTerrain(ctx) {
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
+      heightFiles.clear();
       surface?.dispose();
       lagoon?.dispose();
       for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
