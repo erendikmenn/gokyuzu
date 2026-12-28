@@ -28,17 +28,25 @@ export function photoPlan(point, height, dx, dy, has, high = true) {
   return list.sort((a,b)=>a.score-b.score);
 }
 
-// The coverage query uses a tiny CPU copy of the survey mask. No GPU
-// readback, network retry or guess based on zero elevation at an airport.
-function maskOf(image, canvas) {
-  if (!canvas) return null;
-  const {width:w,height:h}=canvas.canvas;
-  canvas.clearRect(0,0,w,h);
-  canvas.drawImage(image,0,0,w,h);
-  const rgba=canvas.getImageData(0,0,w,h).data;
-  const pixels=new Uint8Array(w*h);
-  for (let i=0;i<pixels.length;i++)pixels[i]=rgba[4*i+3];
-  return pixels;
+// Match the exact source texel. Averaging a 4x4 block erased narrow
+// banks and piers. Read each arriving page once on a CPU canvas and
+// retain a boolean for uniform pages or one bit per pixel on coasts.
+function maskOf(image,canvas,previous) {
+  if(!canvas)return null;
+  canvas.clearRect(0,0,side,side);
+  canvas.drawImage(image,0,0);
+  const rgba=canvas.getImageData(0,0,side,side).data;
+  const wet=rgba[3]<80;
+  let i=7;
+  while(i<rgba.length&&(rgba[i]<80)===wet)i+=4;
+  if(i>=rgba.length)return wet;
+  const bits=previous instanceof Uint8Array?previous:new Uint8Array(side*side/8);
+  // Overwrite every byte, including any reused slot's old land pixels.
+  for(let j=0,k=3;j<bits.length;j++,k+=32) {
+    bits[j]=(rgba[k]<80) | ((rgba[k+4]<80)<<1) | ((rgba[k+8]<80)<<2) | ((rgba[k+12]<80)<<3)
+           | ((rgba[k+16]<80)<<4) | ((rgba[k+20]<80)<<5) | ((rgba[k+24]<80)<<6) | ((rgba[k+28]<80)<<7);
+  }
+  return bits;
 }
 
 export function createSurveyImagery(renderer, u, quality) {
@@ -51,7 +59,7 @@ export function createSurveyImagery(renderer, u, quality) {
   renderer.initTexture(maps);
   const cells = Array.from({length:40},()=>new T.Vector4(-1,-1,0,0));
   const masks = Array(40).fill(null), offsets=new T.Vector3();
-  const coverage = globalThis.OffscreenCanvas ? new OffscreenCanvas(128,128).getContext('2d',{willReadFrequently:true}) : null;
+  const coverage = globalThis.OffscreenCanvas ? new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true}) : null;
   const parts = ['uGeoWhole','uGeoLocal','uGeoBasis','uGeoPhase'].map(k=>(u[k]={value:new T.Vector2()}).value);
   u.uWorldImages = {value:maps};
   u.uPhotoPage = {value:cells};
@@ -74,13 +82,17 @@ export function createSurveyImagery(renderer, u, quality) {
     try {renderer.copyTextureToTexture(tex,maps,null,offsets.set(0,0,tile.slot));}
     finally {tex.dispose();}
     const kind=survey(tile)?2:isBlueMarble(image)?1:0;
-    masks[tile.slot]=kind===2&&tile.n>=20 ? maskOf(image,coverage) : null;
+    const previous=masks[tile.slot];
+    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous):null;
+    stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
+    masks[tile.slot]=next;
     cells[tile.slot].set(tile.x,tile.y,0,kind);
   },dt=>{
     for (const c of cells) if(c.x>=0 && c.z<1)c.z=Math.min(1,c.z+dt*1.65);
   },has?t=>t.wide||survey(t)||has(tileKey(t.key)):null);
   const stats=stream.stats;
   stats.imageryMiB=maps.image.depth;
+  stats.waterMaskKiB=0;
   let age=1, lastLon, lastLat, live;
   function update(p,dt) {
     if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive;stream.plan([]);age=1; }
@@ -101,15 +113,18 @@ export function createSurveyImagery(renderer, u, quality) {
       break;
     }
   }
-  function water({lon,lat}) {
-    for(const [n,b] of [[50,31],[20,18]]){
-      const a=wrap((lon+180)*n,360*n),d=(90-lat)*n;
-      const x=Math.floor(a),y=Math.floor(d),slot=b+x%3+3*(y%3);
-      const mask=masks[slot],c=cells[slot];
-      if(mask&&c.x===x&&c.y===y&&c.z>.8)
-        return mask[Math.floor(128*(d-y))*128+Math.floor(128*(a-x))]<80;
-    }
-    return null;
+  function covered(lon,lat,n,b) {
+    const a=wrap((lon+180)*n,360*n),d=(90-lat)*n;
+    const x=Math.floor(a),y=Math.floor(d),slot=b+x%3+3*(y%3);
+    const mask=masks[slot],c=cells[slot];
+    if(mask===null||c.x!==x||c.y!==y||c.z<=.8)return null;
+    if(typeof mask==='boolean')return mask;
+    const i=Math.floor(side*(d-y))*side+Math.floor(side*(a-x));
+    return (mask[i>>3]&(1<<(i&7)))!==0;
   }
-  return {stats,update,water,dispose(){stream.dispose();maps.dispose();masks.fill(null);}};
+  function water({lon,lat}) {
+    // A uniform dry page is authoritative over a coarser wet page.
+    return covered(lon,lat,50,31)??covered(lon,lat,20,18);
+  }
+  return {stats,update,water,dispose(){stream.dispose();maps.dispose();masks.fill(null);stats.waterMaskKiB=0;}};
 }
