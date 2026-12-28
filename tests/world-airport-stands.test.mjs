@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gatePositions } from '../data/world/airfield-gates.js';
 import { distanceM } from '../src/maps/world-airports/geo.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 
 // DHMİ AD 2 LTBJ PRKG-A, 24 DEC 26. The INS reference and the end
@@ -25,6 +26,7 @@ for (const [icao, ref, lat, lon, tolerance] of [
   ['LTBH', '1', 40.1385028, 26.4238528, 7],
   ['LTBR', '5', 40.2558528, 29.5439444, 6],
   ['LTCM', '3', 42.0191111, 35.07855, 3],
+  ['LTCU', '2', 38.85935, 40.5906389, 7],
 ]) {
   const [number, bridge, x, y] = gatePositions[icao];
   assert.deepEqual([number, bridge], [ref, false], icao);
@@ -38,7 +40,7 @@ const utm = { fwd(lon, lat) {
   return [x, -z];
 } };
 const fields = read('data/tr/runways.json').airports;
-for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM']) {
+for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM', 'LTCU']) {
   const field = fields.find(f => f.icao === icao);
   const gate = worldGate(field, utm);
   assert.ok(gate?.mapped, icao);
@@ -57,12 +59,18 @@ for (const icao of ['LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTF
     assert.ok(distanceM(siirt, grid.point(gate.stop.x, gate.stop.z)) < .01);
     assert.ok(Math.abs(gate.headingDeg - field.runways[0].ends[0].headingTrue) < .01);
   }
+  if (icao === 'LTCU') {
+    const [, , lon, lat, backLon, backLat] = gatePositions.LTCU;
+    const [x, north] = freeGrid({ lon, lat }).fwd(backLon, backLat);
+    const course = (Math.atan2(-x, -north) * 180 / Math.PI + 360) % 360;
+    assert.ok(Math.abs(course - 254.85) < .05, 'LTCU apron A stand 2 inbound line');
+  }
   if (!process.argv.includes('--assets')) continue;
   const { origin, stands, jetbridges } = read('assets/tr/airports/' + icao.toLowerCase() + '.json');
   const matches = stands.filter(s => Math.hypot(origin[0] + s.x - gate.stop.x, origin[1] + s.z - gate.stop.z) < .02);
   assert.equal(matches.length, 1, icao);
   const [s] = matches;
-  if (icao !== 'LTCL') assert.ok(Math.abs(s.h - gate.headingDeg) < .1, icao);
+  if (!['LTCL', 'LTCU'].includes(icao)) assert.ok(Math.abs(s.h - gate.headingDeg) < .1, icao);
   if (icao === 'LTBJ') {
     assert.ok(s.jb && s.cls === 'wide');
     assert.ok(jetbridges.some(j => j.sp?.[0] === s.x && j.sp[1] === s.z && !j.fixed && !j.occ));

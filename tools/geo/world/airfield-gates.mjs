@@ -4,6 +4,7 @@
 // The native game has no static parked fleet. Ignore occupancy in regional art.
 import fs from 'node:fs';
 import { createUtm } from '../../../src/maps/utm.js';
+import { freeGrid } from '../../../src/maps/world/free-grid.js';
 
 const load = path => JSON.parse(fs.readFileSync(path, 'utf8'));
 // DHMİ PRKG. Require a single stop near the published INS reference
@@ -15,6 +16,8 @@ const preferred = {
   LTBR: ['5', 40 + 15 / 60 + 21.07 / 3600, 29 + 32 / 60 + 38.20 / 3600, 6],
   // LTCM 03/26. The interior B737-800 mark keeps the entry on the apron.
   LTCM: ['3', 42 + 1 / 60 + 8.80 / 3600, 35 + 4 / 60 + 42.78 / 3600, 3],
+  // LTCU 03/26, apron A. There is another 2 on B without ground service.
+  LTCU: ['2', 38 + 51 / 60 + 33.66 / 3600, 40 + 35 / 60 + 26.30 / 3600, 7],
 };
 const result = new Map();
 for (const map of ['ist', 'sf', 'tr']) {
@@ -50,6 +53,16 @@ for (const map of ['ist', 'sf', 'tr']) {
     }
     if (!stand) continue;
     const { x, z, jb, ref } = stand;
+    if (map === 'tr' && icao === 'LTCU') {
+      // PRKG 03/26, yellow line into stand 2. From the regional stop
+      // follow the last straight segment backwards (PDF points, 1:5000).
+      // The generic terminal-facing direction misses the apron.
+      const [lon, lat] = geo(x, z);
+      const metres = 5000 * .0254 / 72;
+      const back = freeGrid({ lon, lat }).inv(22.9 * metres, 6.2 * metres);
+      result.set(icao, [ref, false, lon, lat, +back.lon.toFixed(7), +back.lat.toFixed(7)]);
+      continue;
+    }
     let heading = stand.h;
     if (map === 'tr' && icao === 'LTCL') {
       // DHMİ LTCL PRKG 03/26 requires parking parallel to 06/24,
