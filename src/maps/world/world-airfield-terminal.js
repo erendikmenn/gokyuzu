@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // before mounting a field. Alpha stores the linear window emission mask,
 // not transparency. Use a second bay to break up the repeating doors.
 const W=256, H=256;
-let pixels;
+let pixels, panelSource;
 function terminalPanels() {
   const data=new Uint8Array(4*W*H);
   function rect(x,y,w,h,r,g,b,e=0) {
@@ -179,6 +179,11 @@ function terminalTexture() {
   map.minFilter=THREE.LinearMipmapLinearFilter;
   map.anisotropy=4;
   map.generateMipmaps=map.needsUpdate=true;
+  // Immutable texels, shared even across departure and nearby fields.
+  // Attach the shared source after setting this handle's upload flag so
+  // mounting a field never dirties one which has already been drawn.
+  if (panelSource) map.source=panelSource;
+  else panelSource=map.source;
   return map;
 }
 

@@ -30,6 +30,25 @@ function runwayGrain() {
   return aggregate.clone();
 }
 
+// Unassigned stops with the standard 132 m link use identical pad and
+// lead-in canvases. WebGLTextures counts references per Source. Give each
+// field its own disposable handles, without retaining a departed canvas.
+// Never share the ICAO board or any numbered, mapped stand's markings.
+let parking;
+function shareParkingPaint(strip,gate) {
+  if (gate.mapped || !gate.link || typeof WeakRef!=='function') return;
+  const pad=strip.getObjectByName('gate-underlay')?.material.map;
+  const ink=strip.getObjectByName('gate-lead-in')?.material.map;
+  if (!pad || !ink) return;
+  const base=parking?.pad.deref(), guide=parking?.ink.deref();
+  if (base && guide && parking.label===gate.label) {
+    pad.source=base;
+    ink.source=guide;
+  } else {
+    parking={label:gate.label,pad:new WeakRef(pad.source),ink:new WeakRef(ink.source)};
+  }
+}
+
 function projectTile(utm, tx, ty) {
   const lon = tx*360/16384-180;
   const lat = Math.atan(Math.sinh(Math.PI*(1-ty/8192)))*180/Math.PI;
@@ -902,6 +921,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
+  if (gate) shareParkingPaint(strips[0],gate);
   // The approach arrow starts at the aircraft origin until the first
   // camera update. Initialise the parked state before exposing the group.
   showGate?.(gate);
