@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { skylineUpdates, skylineParent } from '../tools/geo/world/skyline-updates.mjs';
 import { gzipSync } from 'node:zlib';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { skylineRanks,skylinePage,skylineMesh,skylineStart,skylinePlan,readSkyline,pageSpan } from '../src/maps/world/skyline.js';
@@ -62,4 +63,17 @@ assert.equal((await readSkyline(t,ctrl.signal)).cells.length,2);
 ctrl.abort();
 assert.equal(await readSkyline(t,ctrl.signal),null);
 delete globalThis.irtifaSurface;
-console.log('PASS skyline preservation, height grouping, exact coverage handoff, date line, cancellation, gzip and corrupt ranges');
+const near=[String(1).repeat(24),0,140],next=[near[0],140,212];
+const grid={'osm/8192-8192':near,'osm/8199-8199':next,'osm/8200-8199':near,
+  'osm/16383-0':next,'skyline52/1024-1024':near};
+const change={'osm/8192-8192':[next,[...near]]};
+const delta=skylineUpdates(grid,[change,{'osm/16383-0':[near,next]}]);
+assert.deepEqual(delta.groups,['skyline52/1024-1024','skyline52/2047-0']);
+assert.deepEqual(Object.keys(delta.cells),['osm/8192-8192','osm/8199-8199','osm/16383-0']);
+assert.throws(()=>skylineUpdates(grid,[]),/No skyline/);
+assert.throws(()=>skylineUpdates(grid,[{'osm/8192-8192':[near,next]}]),/Stale footprint/);
+assert.throws(()=>skylineUpdates(grid,[{'osm/9-12':[near,next]}]),/Stale footprint/);
+for(const key of ['osm/0-16384','osm/16384-0','osm/00-0','osm/0-0/','osm/-1-0']) {
+  assert.throws(()=>skylineParent(key),/Bad footprint/);
+}
+console.log('PASS skyline preservation, partial replacement, height grouping, exact coverage handoff, date line, cancellation, gzip and corrupt ranges');
