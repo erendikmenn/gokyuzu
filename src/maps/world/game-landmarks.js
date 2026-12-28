@@ -10,6 +10,9 @@ import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano
 import { londonEye } from './landmark-london-eye.js';
 import { gherkin, theShard } from './landmark-london-towers.js';
 import { stPauls } from './landmark-st-pauls.js';
+import { burjKhalifa } from './landmark-burj-khalifa.js';
+import { burjAlArab } from './landmark-burj-al-arab.js';
+import { dubaiFrame } from './landmark-dubai-frame.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -644,6 +647,8 @@ const build = {
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
+  'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
+  'dubai-frame': dubaiFrame,
 };
 
 // Reusable, metre-scale asset. The caller owns the result. A site with

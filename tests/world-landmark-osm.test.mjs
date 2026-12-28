@@ -2,7 +2,7 @@
 // the packed OpenFreeMap extract (© OpenStreetMap contributors, ODbL 1.0)
 // without writing, downloading, or committing any source tiles.
 import assert from 'node:assert/strict';
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Group } from 'three';
 import { PbfReader } from 'pbf';
@@ -38,21 +38,38 @@ const surveyed={
   'gherkin':[1930,2113,2298,2426,2497,2509],
   'st-pauls':[12,12,12,26,30,31,31,37,38,39,41,50,86,87,92,94,96,100,102,134,149,159,166,169,172,
     173,173,174,253,298,319,332,333,575,787,854,1190,1297,1332,1922,2230,5521],
+  'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
+    405,406,408,850,874,968],
+  'burj-al-arab':[1261,4439],
+  'dubai-frame':[45,270,273,845,1387],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
+// This island falls outside the airport test extract. An optional uncompressed
+// reference tile from the same provider can be checked entirely offline.
+const extra={'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf'};
 const cache=new Map();
-function anchors(x,y) {
-  const key='osm/'+x+'-'+y;
-  if(cache.has(key))return cache.get(key);
-  if(!manifest[key])return [];
+function readTile(key) {
+  if(!manifest[key]) {
+    const file=extra[key];
+    if(!file||!existsSync(file))return;
+    assert.ok(statSync(file).size<6000000);
+    return readFileSync(file);
+  }
   const [hash,offset,length]=manifest[key];
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
   const fd=openSync(root+'map/'+hash+'.bin','r'), bytes=Buffer.alloc(length);
   try { assert.equal(readSync(fd,bytes,0,length,offset),length); }
   finally { closeSync(fd); }
-  const layers=new VectorTile(new PbfReader(gunzipSync(bytes))).layers;
+  return gunzipSync(bytes);
+}
+function anchors(x,y) {
+  const key='osm/'+x+'-'+y;
+  if(cache.has(key))return cache.get(key);
+  const bytes=readTile(key);
+  if(!bytes)return [];
+  const layers=new VectorTile(new PbfReader(bytes)).layers;
   const lat=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
   const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
   const result=footprints(layers.building,span,x,y,cityZones(layers,span))
@@ -64,6 +81,12 @@ function anchors(x,y) {
 function audit(site) {
   const grid=freeGrid(site), layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
+  const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
+  if(extra[key]&&!manifest[key]&&!existsSync(extra[key])) {
+    layer.dispose();
+    console.log('SKIP',site.id,'without optional reference tile',key);
+    return;
+  }
   const margin=300*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));
   const masked=[];
   // Close landmarks share a search disc. Charge a replaced footprint only
