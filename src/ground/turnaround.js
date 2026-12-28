@@ -337,13 +337,18 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
           }
           break;
         }
-        const aboard = run.seek(loading, time(run.duration));
+        // The belt moves continuously. The displayed fraction advances
+        // with the same completed crossings as the counter and dry weight.
+        const fraction = elapsed >= run.duration - 1e-9 ? 1 : elapsed / run.duration;
+        const aboard = run.seek(loading, fraction);
         if (aboard !== t.bags) {
           if (cmd('zfw', zfw - BAG * (t.count - aboard)) === false) { cancel('Bagaj aktarımı durdu.'); break; }
           t.bags = aboard;
           manifest.offloaded = t.count - aboard;
         }
-        if (t.progress === 1) {
+        const initial = t.count - run.first;
+        t.progress = (loading ? aboard : initial - aboard) / initial;
+        if (fraction === 1) {
           t.transfer = null;
           enter(loading ? 'loaded' : 'empty');
         }

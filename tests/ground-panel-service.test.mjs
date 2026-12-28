@@ -162,6 +162,7 @@ function gate({planned=true,unlimited=false}={}) {
   until('unloading',()=>t.bags<40);
   assert.equal(note(),'Uçak → araç · '+t.bags+' bagaj kaldı');
   assert.equal(line(),'Uçakta '+t.bags+' / 60 bagaj');
+  assert.equal(t.progress,(60-t.bags)/60);
   until('empty');
   button('noFuel').click();
   assert.match(note(),/ikmali atlandı/);
@@ -182,7 +183,8 @@ assert.equal(transferSeconds(1),8);
 assert.ok(transferSeconds(20)<transferSeconds(60));
 assert.equal(transferSeconds(60),52.25);
 for (const cancel of [false,true]) {
-  const {t,f,until,button,update} = gate({unlimited:true});
+  const {t,f,until,button,update,card} = gate({unlimited:true});
+  const bar=card.querySelector('.track').querySelector('i');
   button('next').click(); until('empty');
   button('next').click(); until('load');
   const base=f.mass, fuel=f.fuel;
@@ -198,8 +200,9 @@ for (const cancel of [false,true]) {
     assert.equal(f.mass,base+BAG*t.bags);
     assert.equal(f.fuel,fuel);
     moved=t.bags;
-    // The first case is still on the apron after five seconds. The time
-    // progress bar must not advance the dispatch weight ahead of the belt.
+    // The first case is still on the apron after five seconds. Neither
+    // the panel bar nor the dispatch weight can run ahead of the belt.
+    if(t.phase==='loading')assert.equal(bar.style.transform,'scaleX('+(moved/60)+')');
     if(seconds<=7.35)assert.equal(moved,0);
     if(seconds>=7.36 && seconds<=8.1)assert.equal(moved,1);
     if(seconds>=26.15 && seconds<26.88)assert.equal(moved,26);

@@ -6,7 +6,9 @@ import { atStand } from '../src/ground/stands.js';
 import { turnaround } from '../src/ground/turnaround.js';
 
 const world={getGroundHeight:()=>3,isWater:()=>false,isOnRunway:()=>false,hitTest:()=>null};
-const steps=[.016,.24,.25,.07,.111,.01];
+// Compare elapsed time in integer milliseconds so the test also catches
+// an extra simulation tick at the exact end of a service interval.
+const steps=[16,240,250,70,111,10];
 assert.equal(BAGS,60);
 assert.equal(BAG,20);
 assert.equal(new Set(slots.map(s=>[s.rear,s.d,s.shelf].join('/'))).size,60);
@@ -34,23 +36,27 @@ for(const id of ['a350','a320neo','b737']){
     trip.act('next');trip.act('next');
     assert.equal(trip.phase,count?'loading':'loaded');
     let elapsed=0, moved=0;
+    const end=1000*transferSeconds(count);
     for(let i=0;trip.phase==='loading';i++){
       const dt=steps[i%steps.length];
-      trip.control({},dt);
+      assert.ok(elapsed<end);
+      trip.control({},dt/1000);
       elapsed+=dt;
-      assert.ok(elapsed<transferSeconds(count)+.25);
+      assert.ok(elapsed<end+dt);
+      assert.equal(trip.phase,elapsed>=end?'loaded':'loading');
       assert.ok(trip.bags===moved || trip.bags===moved+1);
       if(trip.bags!==moved){
-        assert.ok(elapsed>4,'no credit before a case can reach the hold');
+        assert.ok(elapsed>4000,'no credit before a case can reach the hold');
         moved++;
       }
+      if(elapsed<end)assert.equal(trip.progress,moved/count);
       assert.equal(f.mass,base+fuel+20*moved);
       assert.equal(manifest.offloaded,count-moved);
     }
     assert.equal(trip.phase,'loaded');
     assert.equal(moved,count);
     assert.equal(f.mass,dispatch.mass);
-    assert.ok(elapsed>=transferSeconds(count));
+    assert.ok(elapsed>=end);
 
     // Every possible partial return has the same slots and a fresh trip
     // only for the remaining cases. The end must park the final fork too.

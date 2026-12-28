@@ -82,6 +82,10 @@ for(const id of ['a350','a320neo','b737']){
       }
     }
     assert.equal(t.bags,aboard,[id,t.phase,t.progress,'physical count'].join(' '));
+    if(t.transfer){
+      const initial=60-t.transfer.first;
+      assert.equal(t.progress,(loading?aboard:initial-aboard)/initial);
+    }
     assert.equal(f.mass-f.fuel,load.zfw-20*(60-aboard));
     assert.equal(manifest.offloaded,60-aboard);
     previous=next;
@@ -116,7 +120,7 @@ for(const id of ['a350','a320neo','b737']){
     }
     if(!stop){
       assert.equal(t.phase,done);
-      if(done==='loaded')assert.ok(Math.abs(steps*dt-52.25)<=dt+.00001);
+      if(done==='loaded')assert.equal(steps*dt,52.25);
     }
   }
   function cancel(){
