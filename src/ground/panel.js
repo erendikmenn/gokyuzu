@@ -32,6 +32,10 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
 .gk-apron footer button:last-child { margin-left:auto; }
 .gk-apron .watch { margin-top:7px; width:100%; color:#86f2db; padding:6px 4px; border-radius:7px; }
 .gk-apron .watch[aria-pressed=true] { background:#174848; }
+/* The tug can still be cancelled while the player is talking to Ground. */
+.gk-apron article.push { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:5px; }
+.gk-apron .push > * { grid-column:1/-1; }
+.gk-apron .push > :is([data-op="watch"],footer) { grid-column:auto; }
 .gk-apron .track { height:4px; background:#d0e3f126; margin:9px 0 0; border-radius:2px; overflow:hidden; }
 .gk-apron i { display:block; height:100%; background:#63edc7; transform-origin:left; }
 .gk-apron canvas { display:block; width:100%; height:auto; border-radius:7px; background:#07121f; margin:8px 0; }
@@ -87,10 +91,13 @@ html.gk-touch .gk-apron > button span { display:none; }
   html.gk-touch .gk-apron article { padding:5px; }
   html.gk-touch .gk-apron .brief { display:flex; align-items:center; justify-content:space-between; gap:0 5px; flex-wrap:wrap; }
   html.gk-touch .gk-apron strong { margin:1px 0; }
-  html.gk-touch .gk-apron article .gk-atc { margin-top:2px; padding:3px 5px; }
+  .gk-apron article .gk-atc { margin-top:2px; padding:3px 5px; }
 }
-@media(max-height:440px) {
-  html.gk-touch .gk-apron article:has(.gk-atc:not([hidden])) > p { order:1; }
+@media(max-height:440px),(max-width:370px) {
+  .gk-apron article:has(.gk-atc:not([hidden])) > p { order:2; }
+  .gk-apron article canvas { order:3; }
+  .gk-apron .push > :is([data-op="direction"],[data-op="watch"],footer) { grid-column:auto; order:1; }
+  .gk-apron article.push:has([data-op="direction"]:not([hidden])) { grid-template-columns:1fr 1fr auto; }
 }
 `;
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
@@ -406,7 +413,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     else if (t.leg?.phase==='cross' || t.leg?.phase==='vacate') limit='Pist çıkışı';
     else if (t.driver?.lineUp || t.phase==='lineUp') limit='Hizalanma';
     direction.hidden=t.phase!=='push' || !t.alternate;
-    if(!direction.hidden)write(direction,'Alternatif yön seç · '+bearing(t.alternate.exit));
+    if(!direction.hidden)write(direction,'Yön seç · '+bearing(t.alternate.exit));
     const manual=t.manualGuide;
     const toHold=manual && manual.leg.goal<manual.lane.length;
     canvas.hidden = !automatic && !departure && (!taxi || (g.distance < 60 && !toHold));
@@ -540,7 +547,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       case 'push':
         label = t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
         line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
-        note=t.path ? 'Yer ekibi hazır. Turuncu hat geri itme yolunu, yeşil ok taksi yönünü gösterir.' : 'Geri itme yolu henüz açık değil.';
+        note=t.path ? 'Yer ekibi hazır. Turuncu hat geri itme yolu, yeşil ok taksi yönü.' : 'Geri itme yolu henüz açık değil.';
         action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
       case 'towing':
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
@@ -638,6 +645,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     end.hidden = !canEndAtGate(t, f);
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
+      card.classList.toggle('push',t.phase==='push');
       primary.className = parked ? 'watch' : 'primary';
       end.className = parked ? 'primary' : 'watch';
     }

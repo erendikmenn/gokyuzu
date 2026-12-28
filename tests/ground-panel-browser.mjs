@@ -36,7 +36,7 @@ try {
   await page.route('**/*',serve);
   await page.goto(origin);
   const read=async name=>JSON.parse(await readFile('data/sf/'+name+'.json','utf8'));
-  const start=async(target=page,touch=false)=>target.evaluate(async ({region,runways,touch})=>{
+  const start=async(target=page,touch=false,atStand=false)=>target.evaluate(async ({region,runways,touch,atStand})=>{
     for(const id of ['webgl','webgl2']){
       if(document.createElement('canvas').getContext(id))throw Error(id+' must be disabled');
     }
@@ -59,9 +59,11 @@ try {
     const field=gameAirfield(scene,{id:'KSFO',regional:'sf'},runways.airports,utm);
     const r=runwayEnds(runways).find(e=>e.airport==='KSFO' && e.ident==='28R');
     const world={runways,terrain:{object:scene,fields:[field]},layers:[],getGroundHeight:()=>r.elevation,
-      isOnRunway:()=>true,isWater:()=>false,hitTest:()=>null};
+      isOnRunway:()=>!atStand,isWater:()=>false,hitTest:()=>null};
     const host=createInThreadHost({world}),view=host.attach(createFixedWingModel(spec));
-    view.reset({x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
+    const gate=field.gate;
+    view.reset(atStand ? {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:'KSFO'} :
+      {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
     const def={id:spec.id,spec};
     hud.setAircraft(def,{quiet:true});
     hud.setNavMap({});
@@ -81,7 +83,7 @@ try {
       if(controls)controls.update(.1,view,{view:camera});
     }};
     window.groundPanel.advance(10);
-  },{region:await read('region'),runways:await read('runways'),touch});
+  },{region:await read('region'),runways:await read('runways'),touch,atStand});
   await start();
   const button=name=>page.getByRole('button',{name,exact:true});
   const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
@@ -493,10 +495,34 @@ try {
   const manual=await phone.getByRole('article').innerText();
   assert.match(manual,/Yeşil hattı.*Çubukla.*FREN ile dur/);
   assert.doesNotMatch(manual,/Q\s*\/\s*E|\b[BZN] ile|F[89]/);
+  // Pushback has service controls in addition to the clearance exchange.
+  await phone.reload();
+  await start(phone,true,true);
+  await tap('Yer hizmetleri',2);
+  await tap('Motorları durdur',200);
+  await tap('Hizmeti atla',160);
+  await measureTouch('atc');
+  await tap('Geri itme izni iste',50);
+  await measureTouch('atc-readback');
+  await tap('İzni tekrar et',25);
+  await measureTouch('next');
+  await tap('Freni bırak ve geri it',75);
+  await measureTouch('cancel');
+  const tow=await phone.evaluate(()=>{
+    const {ops,view}=window.groundPanel;
+    return {gs:ops.active.towSpeed*3600/1852,ias:view.ias,brake:view.parkingBrake};
+  });
+  assert.ok(tow.gs>0 && tow.ias===0 && !tow.brake);
+  const speed=tow.gs.toFixed(1).replace('.',',');
+  assert.ok((await phone.locator('.gkh-strip').innerText()).includes('GS KT\n'+speed));
+  assert.ok((await phone.locator('.gk-ground-data').innerText()).endsWith(speed+' kt'));
+  await tap('İptal',5);
+  assert.ok(await phone.evaluate(()=>window.groundPanel.view.parkingBrake));
+  assert.match(await phone.getByRole('article').innerText(),/Çekici ayrılıyor[\s\S]*Park freni çekili/);
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
   console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
-  console.log('PASS touch,',touchSizes.length,'sizes × 2 modes × 2 views × 6 steps, 44 px targets and tap handover');
+  console.log('PASS touch,',touchSizes.length,'sizes × 2 modes × 2 views × 10 steps, 44 px targets, takeover and tug release');
 } finally {
   await browser.close();
 }
