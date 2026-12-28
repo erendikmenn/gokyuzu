@@ -104,4 +104,22 @@ for (const [runways,n] of samples) {
   assert.deepEqual(site.gate,worldGate(airport));
   site.dispose();
 }
+
+// The catalogue explicitly marks NZHN's older parallel record for
+// deletion. It has the same heading but is too far for a position match.
+const obsolete=axis('07R','25L',55,55,0,0,60,'DELETE DUPLICATE');
+const live=axis('07','25',0,0,0,0,30,'GRS');
+for (const runways of [[obsolete,live],[live,obsolete],[obsolete]]) {
+  const object=new Group(),airport={icao:'DUP',runways}, before=structuredClone(airport);
+  const view=gameAirfield(object,{icao:'DUP'},[airport]);
+  assert.equal(object.children.length,1,'never overlay a deleted catalogue row');
+  if (runways.length>1) {
+    assert.ok(object.getObjectByName('DUP 07/25'));
+    assert.equal(object.getObjectByName('apt-lights-DUP'),undefined);
+  }
+  assert.deepEqual(airport,before);
+  assert.deepEqual(view.gate,worldGate(before));
+  view.dispose();
+}
+console.log('PASS explicit duplicate status, both input orders and single-record fallback');
 console.log('PASS named variants and shifted thresholds retain distinct parallel, turf and crossing surfaces');

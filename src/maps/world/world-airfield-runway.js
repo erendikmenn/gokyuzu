@@ -56,6 +56,10 @@ function repeats(frame,runway) {
 export function uniqueStrips(runways) {
   const result=[], frames=[];
   for (const r of runways) {
+    // NZHN's obsolete parallel record is 55 m from the retained grass
+    // axis. The source explicitly marks it as deleted in the surface
+    // column. Do not widen the geometric match to catch that one entry.
+    if (r.surface==='DELETE DUPLICATE' && runways.some(p=>p.surface!==r.surface)) continue;
     if (frames.some(f=>repeats(f,r))) continue;
     result.push(r);
     frames.push(stripFrame(r));
