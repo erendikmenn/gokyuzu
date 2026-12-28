@@ -58,3 +58,28 @@ for (const flag of [false, 'true', 1, true]) {
 }
 hooks.deregister();
 console.log('PASS  explicit staging flag, lazy World map, from links, spawns and unchanged map priority');
+
+// The production registry must also be the list players actually see.
+delete globalThis.irtifaStageGame;
+const { readFile } = await import('node:fs/promises');
+const { setupMenuPage, showMenu } = await import('./world-menu-fixture.mjs');
+setupMenuPage(former);
+const requests = [];
+globalThis.fetch = async url=>{
+  requests.push(new URL(url.url || url,document.baseURI).pathname);
+  return new Response(null,{status:404});
+};
+const id = normal.pickMap(params(location.search));
+assert.equal(id,'sf');
+const data = await normal.loadMap(id,{async loadJSON(file) {
+  assert.equal(file,'data/sf/runways.json');
+  return JSON.parse(await readFile(new URL('../'+file,import.meta.url),'utf8'));
+}});
+const {box,choice,labels,selected} = await showMenu(data,Object.values(normal.MAPS),normal.loadMap);
+assert.deepEqual(labels,['San Francisco','İstanbul','Türkiye']);
+assert.deepEqual(selected.map(b=>b.textContent),['San Francisco']);
+for (const side of ['input','dest']) assert.equal(box.querySelector('.gkm-world-'+side).hidden,true);
+box.querySelector('.gkm-fly').click();
+assert.equal((await choice).map,'sf');
+assert.ok(!requests.some(path=>/world|dunya|\/_e/.test(path)));
+console.log('PASS  normal menu has exactly three map buttons and starts SF from the former loopback link');
