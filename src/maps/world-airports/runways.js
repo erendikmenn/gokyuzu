@@ -44,7 +44,7 @@ export function runwaySuitability(airport, airframe, pavement) {
   const warnings = [], result = { status: 'unknown', runway: null, warnings };
   if (!Number.isFinite(airport?.elevationM)) warnings.push('Meydan yüksekliği bilinmiyor.');
   if (category === 'helicopter') return { ...result, status: 'not-required' };
-  if (!Object.hasOwn(NEED, category)) {
+  if (!Object.prototype.hasOwnProperty.call(NEED, category)) {
     warnings.push('Bu uçak için gereken pist uzunluğu bilinmiyor.');
     return result;
   }

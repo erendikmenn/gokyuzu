@@ -74,7 +74,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
   }
 
   function tile(key) {
-    if (!/^\d+$/.test(key) || !Object.hasOwn(index.tiles, key)) throw new Error('Invalid airport tile key');
+    if (!/^\d+$/.test(key) || !Object.prototype.hasOwnProperty.call(index.tiles, key)) throw new Error('Invalid airport tile key');
     return read(`${index.revision}/tiles/${key}.json`, async rows => {
       if (!Array.isArray(rows) || rows.length !== index.tiles[key]) throw new Error('Invalid airport tile');
       const local = index.countries.TR?.includes(+key) ? await import('./turkiye.js') : null;

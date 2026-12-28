@@ -8,7 +8,7 @@ const land = new Set(['small_airport', 'medium_airport', 'large_airport']);
 const copyEnd = e => e.threshold ? { ...e, threshold: { ...e.threshold } } : { ...e };
 
 export function localAirport(id, version) {
-  return version === revision && Object.hasOwn(airfields, id) ? airfields[id] : null;
+  return version === revision && Object.prototype.hasOwnProperty.call(airfields, id) ? airfields[id] : null;
 }
 
 export function localIdent(icao, version) {

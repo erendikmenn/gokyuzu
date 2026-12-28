@@ -4,7 +4,7 @@ import { createUtm } from '../utm.js';
 import { distanceM } from '../world-airports/geo.js';
 
 const hubs={ LTFM:'ist', LTBA:'ist', LTFJ:'ist', KSFO:'sf', KOAK:'sf', KNGZ:'sf' };
-export const primaryRegion=code=>Object.hasOwn(hubs,code)?hubs[code]:null;
+export const primaryRegion=code=>Object.prototype.hasOwnProperty.call(hubs,code)?hubs[code]:null;
 
 export function regionalGrid(region) {
   const grid=createUtm(region.crs), [E,N]=region.originUTM;
