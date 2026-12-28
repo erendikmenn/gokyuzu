@@ -355,6 +355,22 @@ try {
     view.layer.dispose();
     console.log('PASS no folded edge on a shallow rail crossing near a London tile corner');
   }
+  {
+    const routes=paths(13388,7150),water=routes.filter(r=>r.wet);
+    assert.ok(routes.length>=350 && water.length>=20);
+    for(const night of [false,true]) {
+      const {g}=await read(13388,7150,night,'software');
+      let wet=0,long=0;
+      for(let i=0;i<g.spans.length;i+=SPAN) {
+        if(g.spans[i+3]===2)wet++;
+        if(g.spans[i+3]===1&&g.spans[i+2]>110)long++;
+      }
+      assert.equal(wet,water.length,'retain every Hong Kong water crossing in the software plan');
+      assert.ok(g.spans.length/SPAN>=55 && long>=10);
+      assert.ok(g.position.length/3<=bridgeLimits('software').vertices);
+    }
+    console.log('PASS all 20 Hong Kong water crossings plus long land viaducts within the software plan');
+  }
   for(const [x,y] of [[8186,5447],[14553,6453],[10707,7006],[15073,9831],[4824,6160]]) {
     const {g}=await read(x,y,true,'low');
     assert.ok(g.position.length>0 && g.position.length<=3*5632);

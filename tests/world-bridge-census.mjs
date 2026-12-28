@@ -15,9 +15,9 @@ if(!available) {
 
 const runs=[];
 for(const cityProfile of ['software','low','medium','high'])for(const night of [false,true]) {
-  runs.push({cityProfile,night,count:0,sections:0,partial:0,largest:0,slow:[],peak:0});
+  runs.push({cityProfile,night,count:0,water:0,sections:0,partial:0,largest:0,slow:[],peak:0});
 }
-let pages=0,populated=0,corridors=0;
+let pages=0,populated=0,corridors=0,water=0;
 
 function validate(g,limit) {
   assert.ok(g.index instanceof Uint16Array && g.position.length<=3*limit.vertices);
@@ -72,10 +72,11 @@ function validate(g,limit) {
 for(const [x,y] of addresses()) {
   pages++;
   const t=archiveTile(x,y),bytes=gunzipSync(t.bytes);
-  const expected=bridgePaths(bytes,t).length;
+  const paths=bridgePaths(bytes,t),expected=paths.length;
   if(!expected)continue;
   populated++;
   corridors+=expected;
+  for(const p of paths)if(p.wet)water++;
   for(const r of runs) {
     const {night,cityProfile}=r;
     const job={...t,cityProfile,night,size:cityProfile==='low'?512:768};
@@ -87,6 +88,7 @@ for(const [x,y] of addresses()) {
     try { r.sections+=validate(g,bridgeLimits(cityProfile,job.size===512)); }
     catch(e) { throw Error(t.key+' '+cityProfile+' night='+night,{cause:e}); }
     r.count+=n;
+    for(let j=3;j<g.spans.length;j+=SPAN)if(g.spans[j]>=2)r.water++;
     r.partial+=+(n<expected);
     if(expected-n>r.largest) { r.largest=expected-n;r.tile=t.key; }
     const size=Object.values(g).reduce((sum,v)=>sum+v.byteLength,0);
@@ -96,10 +98,10 @@ for(const [x,y] of addresses()) {
 }
 
 assert.ok(populated);
-console.log('PASS',pages,'local z14 tiles,',populated,'populated,',corridors,'clipped corridors');
+console.log('PASS',pages,'local z14 tiles,',populated,'populated,',corridors,'clipped corridors,',water,'over water');
 console.table(runs.map(r=>{
   const v=r.slow.sort((a,b)=>a-b);
-  return {profile:r.cityProfile,night:r.night,corridors:r.count,sections:r.sections,partialTiles:r.partial,
+  return {profile:r.cityProfile,night:r.night,corridors:r.count,water:r.water,sections:r.sections,partialTiles:r.partial,
     peakKiB:Math.ceil(r.peak/1024),p95ms:+v[Math.floor(v.length*.95)].toFixed(3),
     maxOmitted:r.largest,tile:r.tile||'-'};
 }));

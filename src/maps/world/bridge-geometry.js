@@ -338,12 +338,15 @@ export function bridgeGeometry(bytes,job) {
   // the budget on paint and curbs. Drop only complete spans.
   let reserve=0;
   for(const r of paths) {
-    r.priority=r.suspension?3:r.start.height!=null||r.end.height!=null?2:r.seine?1:0;
-    r.score=r.width*r.length*(r.wet?5:1);
+    r.priority=r.suspension?4:r.start.height!=null||r.end.height!=null?3:r.seine?2:r.wet?1:0;
     r.cost=(r.points.length+(r.piers?.length?0:1))*6+(r.piers?.length||0)*14;
     if(r.portals)r.cost+=16*r.portals.size;
     if(r.start.approach)r.cost+=14;
     if(r.end.approach)r.cost+=14;
+    // Keep the water crossings first. Within a class, prefer coverage
+    // per vertex, with two detailed road sections of fixed overhead so
+    // tiny fragments do not push out every substantial land viaduct.
+    r.score=r.width*r.length/(r.cost+32);
     reserve+=r.cost;
   }
   paths.sort((a,b)=>b.priority-a.priority||b.score-a.score);
