@@ -97,7 +97,10 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const i=j*3,u=anchors[i],v=anchors[i+1],end=anchors[i+2];
       const X=x+a*u+k*v,Z=z+b*u+d*v;
       const skip=excluded(X,Z);
-      if(skip)hidden.add(j);else hidden.delete(j);
+      if(!!skip!==hidden.has(j)) {
+        if(skip)hidden.add(j);else hidden.delete(j);
+        entry.exclusionRevision++;
+      }
       const h=skip?-12000:getHeight(X,Z),dh=h-levels[j];
       if(Number.isFinite(h)&&Math.abs(dh)>.12) {
         for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh;
@@ -151,7 +154,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
     const entry={mesh,source:city,key:t.key,groundVersion:0,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
-      levels:new Float32Array(ends.length),hidden:new Set(),lo:Infinity,hi:-Infinity,
+      levels:new Float32Array(ends.length),hidden:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
     // A terminal must be raycastable when the gate bridge next updates.
@@ -219,7 +222,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       units+=roofs.update(e,n,mask,agl,scale,clock);
       culled+=skip;
       let shown=n-first-skip;
-      for(const j of e.hidden)if(j>=first&&j<n&&!mask?.[j])shown--;
+      if(e.distant)for(const j of e.hidden)if(j>=first&&j<n)shown--;
+      if(!shown){e.mesh.visible=false;continue;}
       if(e.distant){distant+=shown;farTriangles+=count/3;}
       else {buildings+=shown;drawn++;triangles+=count/3;}
       if(e.near)near++;

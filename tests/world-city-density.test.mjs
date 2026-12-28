@@ -53,3 +53,25 @@ assert.equal(radialCoverage(entry,n,250,1),0);
 assert.deepEqual(index.array,faces);
 assert.ok(radialCoverage(entry,n,250,.55)>0);
 console.log('PASS per-footprint city coverage through both sides of a cell, immutable indices and quality changes');
+
+// Reserved footprints have priority over the fixed prefix and distant
+// towers, including when the aircraft hasn't moved since the last draw.
+entry.hidden=new Set([0,1,57,159,799]);
+entry.exclusionRevision=1;
+assert.equal(radialCoverage(entry,n,250,1),5);
+checkDraw(n);
+assert.equal(index.array[0],6);
+assert.equal(radialCoverage(entry,80,250,1),3);
+checkDraw(80);
+entry.hidden.clear();entry.exclusionRevision++;
+assert.equal(radialCoverage(entry,80,250,1),0);
+checkDraw(80);
+assert.equal(radialCoverage(entry,n,250,1),0);
+checkDraw(n);
+entry.hidden=new Set(Array.from({length:n},(_,i)=>i));entry.exclusionRevision++;
+assert.equal(radialCoverage(entry,n,250,1),n);
+assert.equal(geometry.drawRange.count,0);
+entry.hidden.delete(1);entry.exclusionRevision++;
+assert.equal(radialCoverage(entry,n,250,1),n-1);
+checkDraw(n);
+assert.deepEqual([...index.array.subarray(0,3)],[3,4,5]);
