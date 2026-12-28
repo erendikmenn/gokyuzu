@@ -497,6 +497,29 @@ async function start() {
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
+  const groundEnabled = (params.get('groundOps') === '1' || (globalThis.irtifaStageGame === true && params.get('groundOps') !== '0')) &&
+    !state.mission && !state.duel && state.def.spec.category === 'airliner';
+  const gateStart = groundEnabled && !!spawn.gate && !resumed;
+  async function prepareGround() {
+    try {
+      const { createGroundOps } = await loadCode(() => import('../ground/runtime.js'));
+      if (state.halted || state.leaving) return;
+      const ops = state.groundOps = createGroundOps({ state, scene, loader, hud, input,
+        useControls: (owner) => { controlOwner = owner; },
+        onService: (step) => legMetrics?.service(step),
+        demo: direct && !gateStart && !resumed && !spawn.altitude && params.get('groundStart') });
+      if (gateStart) {
+        await ops.prepareBay();
+        if (state.readyAt) ops.beginGate();
+      }
+    } catch(e) { console.warn('[ground]', e); }
+  }
+  // Decode parked vehicles and compile them with the rest of the opening
+  // frame. An unreachable optional asset must not block an entire flight.
+  if (gateStart) {
+    loading.setProgress(.93, 'Park yeri hazırlanıyor');
+    await inTime(prepareGround(), 8000);
+  }
   loading.setProgress(0.95, 'Görüntü hazırlanıyor');
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
@@ -532,14 +555,8 @@ async function start() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
   }
   prepareRefuel();
-  if ((params.get('groundOps') === '1' || (globalThis.irtifaStageGame === true && params.get('groundOps') !== '0')) &&
-      !state.mission && !state.duel && state.def.spec.category === 'airliner') {
-    loadCode(() => import('../ground/runtime.js')).then(({ createGroundOps }) => {
-      state.groundOps = createGroundOps({ state, scene, loader, hud, input, useControls: (owner) => { controlOwner = owner; },
-        onService: legMetrics?.service, atGate: !!spawn.gate && !resumed,
-        demo: direct && !resumed && !spawn.altitude && params.get('groundStart') });
-    }).catch((e) => console.warn('[ground]', e));
-  }
+  if (gateStart) state.groundOps?.beginGate();
+  else if (groundEnabled) prepareGround();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
@@ -579,7 +596,8 @@ async function start() {
     return;
   }
   // onboarding hook: tutorial on the first flight of the category, otherwise the key card + start message
-  onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
+  // A gate departure starts with engines off and service instructions.
+  if (!gateStart) onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
   loadChallenges();   // free-flight challenges hook
 }
 

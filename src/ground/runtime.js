@@ -185,6 +185,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+Math.round(Math.hypot(stop.x-f.position.x,stop.z-f.position.z))+' m';
     },
     frame,
+    prepareBay() {
+      frame({},0);
+      return ramp?.ready;
+    },
+    beginGate() { if (!trip) call(); },
     get active() { return trip; },
     reset() { finish(); setBay(null,null);timer=0; },
     control(inp, dt) {
