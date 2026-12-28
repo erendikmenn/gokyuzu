@@ -32,7 +32,8 @@ function trace(nose,end,item,spec) {
   const apron=length;
   if(end && (!hold || hold+25>apron))return null;
   for(let i=final.points.length-2;i>=0;i--)append(final.points[i]);
-  return {points,length,apron,hold:hold||length,end,inbound:true};
+  const turn=end && (across(end,points.find(p=>p.s>=hold))>0?'right':'left');
+  return {points,length,apron,hold:hold||length,end,turn,inbound:true};
 }
 
 // Search backwards from swept, paved gate entries. The aircraft will drive
