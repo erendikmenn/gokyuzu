@@ -38,6 +38,28 @@ function freeSpot(x0, y0, x1, y1, occupied) {
 }
 function reserve(x0, y0, x1, y1) { if (nRects < 96) { const o = nRects * 4; RECTS[o] = x0; RECTS[o + 1] = y0; RECTS[o + 2] = x1; RECTS[o + 3] = y1; nRects++; } }
 
+// SF and Istanbul have imagery all the way to the root. When fitting a
+// procedure use the coarsest parent still finer than a physical pixel.
+// The original overview and country trees retain their own coverage.
+export function chartUnderlay(root, mpp) {
+  if (!root?.img || root.fileL || root.size !== 131072 || !(mpp > 0)) return 4;
+  return Math.max(1, Math.min(4, Math.ceil(Math.log2(root.size / (512 * mpp)))));
+}
+
+// Separating axes for a line segment and the label's padded rectangle.
+// Only sampled turns need this extra check when placing their labels.
+function crossesLabel(route, X, Y, x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 3, ry = h / 2 + 3;
+  for (let i = 0; i < route.waypoints.length; i++) {
+    const a = route.legStart(i), b = route.waypoints[i];
+    if (!a) continue;
+    const ax = X(a.x) - cx, ay = Y(a.z) - cy, bx = X(b.x) - cx, by = Y(b.z) - cy;
+    if (Math.min(ax, bx) > rx || Math.max(ax, bx) < -rx || Math.min(ay, by) > ry || Math.max(ay, by) < -ry) continue;
+    if (Math.abs(ax * by - ay * bx) <= rx * Math.abs(by - ay) + ry * Math.abs(bx - ax)) return true;
+  }
+  return false;
+}
+
 // The chart names a whole manoeuvre, though LNAV can use many samples
 // to trace it. Sum the flown polyline, not its chord or last 400 metres.
 export function chartLeg(route, index, low = []) {
@@ -188,12 +210,16 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     // right, left, below, above
     const gap = opts.occupied ? 20 : 14;
     let bx = x + 15, by = y - bh / 2, found = false;
+    const avoidLine = !opts.occupied && (w.via || w.departure || route.approach?.profile);
     const VW = opts.width || Infinity, VH = opts.height || Infinity;   // keep labels inside the map
     for (let c = 0; c < 4; c++) {
       const cx = c === 0 ? x + 15 : c === 1 ? x - 15 - bw : x - bw / 2;
       const cy = c < 2 ? y - bh / 2 : c === 2 ? y + gap : y - gap - bh;
       if (cx < 4 || cx + bw > VW - 4 || cy < 4 || cy + bh > VH - 4) continue;
-      if (freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) { bx = cx; by = cy; found = true; break; }
+      if (!freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) continue;
+      if (!found) { bx = cx; by = cy; found = true; }
+      if (avoidLine && crossesLabel(route, X, Y, cx, cy, bw, bh)) continue;
+      bx = cx; by = cy; break;
     }
     if (opts.occupied && !found) continue;
     reserve(bx, by, bx + bw, by + bh);

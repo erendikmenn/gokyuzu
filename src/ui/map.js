@@ -22,7 +22,7 @@ import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
-import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg } from './map-draw.js';
+import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
@@ -375,8 +375,12 @@ export function createNavMap({ hud, route }) {
     if(isOpen && s>=.009) localImage.refine?.(Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),()=>{
       sourceChart=null; chartRevision++; dirty=true;
     });
-    tiles.draw(...args,4,m);
-    const image=wideSheet && s<.032 ? edgeBlend(localImage.img) : localImage.img;
+    // The bay artwork fades in the outer 12%. Keep its backing there too.
+    const bleed = wideSheet && s < .032;
+    const dx = .118 * (m.maxX - m.minX), dz = .118 * (m.maxZ - m.minZ);
+    const cover = bleed ? { minX:m.minX+dx, maxX:m.maxX-dx, minZ:m.minZ+dz, maxZ:m.maxZ-dz } : m;
+    tiles.draw(...args, chartUnderlay(localChart.terrain?.nodes?.root, mpp), cover);
+    const image=bleed ? edgeBlend(localImage.img) : localImage.img;
     c.drawImage(image, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
     tiles.draw(...args);
     c.restore();
@@ -391,7 +395,7 @@ export function createNavMap({ hud, route }) {
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
   }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
   //      draw(), which would ask in every frame)
-  const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
+  const tiles = createDetailTiles({ changed: () => { chartRevision++; dirty = true; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }

@@ -1,7 +1,7 @@
 // Compact country views trade dense labels for the route and its endpoints.
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
-import { drawRoute, chartLeg } from '../src/ui/map-draw.js';
+import { drawRoute, chartLeg, chartUnderlay } from '../src/ui/map-draw.js';
 import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
@@ -67,3 +67,14 @@ assert.ok(tip[0] > left[0] && tip[0] > right[0] && tip[0] - near.player.x > 36, 
 assert.equal(chart(bends, { player:{x:70,z:82} }).arrows.length, 0, 'no chevron under aircraft');
 assert.equal(chart(bends, { ...near, big:false }).arrows.length, 0, 'minimap is clean');
 assert.equal(chart(bends, { ...near, occupied:[] }).arrows.length, 0, 'distant overview is clean');
+
+const sfRoot = { img:true, size:131072, fileL:0 };
+assert.equal(chartUnderlay(sfRoot, 41), 3, 'KSFO 28R circuit fits on native 32 m pixels');
+assert.equal(chartUnderlay(sfRoot, 70), 2, 'extended approach stays below the 64-tile cap');
+assert.equal(chartUnderlay(sfRoot, 22), 4);
+assert.equal(chartUnderlay({...sfRoot, fileL:-1}, 41), 4);
+assert.equal(chartUnderlay(undefined, 41), 4);
+const downwind = [{ ...one, x:136, z:130, name:'ARA BACAK', via:'ARA BACAK', fixedAlt:true },
+  { ...one, x:201, z:133, hiddenFix:true }, { ...one, x:271, z:139, hiddenFix:true }];
+const moved = chart(downwind, { width:320, height:190 }).labels.find(l => l.t === 'ARA BACAK');
+assert.ok(moved && (moved.y > 142 || moved.y < 110), 'label moved clear of the downwind leg');
