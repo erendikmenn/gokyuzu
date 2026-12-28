@@ -1,5 +1,6 @@
 import { nativeCities as cities } from './native-areas.js';
 import * as T from 'three';
+import { linkArrivalTerrain } from './arrival-programs.js';
 import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
@@ -63,7 +64,7 @@ function releasePack(pack){
   pack.local.releaseModels(resources);
   for(const x of resources)x.dispose?.();
 }
-async function assemble(ctx,registry,id,point,factories,fields,pages) {
+async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
   const {region,runways,grid}=await ctx.map.regions.read(id);
   const def=registry[id];
   const [mod,packs,landmarks]=await Promise.all([
@@ -159,6 +160,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages) {
     get playable(){return ctx.playable;},get early(){return ctx.early;}};
   if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
   const terrain=local.terrain=await factories.terrain(local);
+  linkArrivalTerrain(terrain,local,wanted);
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local,
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
@@ -330,7 +332,7 @@ export function streamRegions(ctx,base,registry,factories){
         loadBayMap('ist-map');
       else if(registry[id]?.includesIstanbul)loadBayMap('tr-map');
     }
-    pending=assemble(ctx,registry,id,point,factories,base.fields,base.surveyPages).then(result=>{
+    pending=assemble(ctx,registry,id,point,factories,base.fields,base.surveyPages,()=>!stopped&&desired===id).then(result=>{
       if(stopped||desired!==id){releasePack(result);return;}
       pack=result;
       pack.root.visible=false;
