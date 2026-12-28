@@ -26,3 +26,37 @@ export function linkArrivalTerrain(terrain,ctx,wanted) {
   for(const child of root.children)added({child});
   Promise.resolve(terrain.ready).then(link,stop);
 }
+
+// A flight can select a field only a few miles from its threshold, e.g.
+// after resuming on approach. That first airport missed the loading screen.
+// Give pavement and markings the first available turns, as the airport
+// streamer does. A late driver must never keep the runway hidden for 30 s.
+export function arrivalField(ctx,wanted) {
+  if(!ctx.playable||!ctx.precompile||!ctx.renderer?.isWebGLRenderer)return null;
+  return async (objects,frame)=>{
+    const job={stopped:false};
+    const parts=[];
+    let timer;
+    async function issue() {
+      for(const object of objects) {
+        if(job.stopped||ctx.closed||!wanted())break;
+        try {
+          const soon=ctx.quality?.gpuBudgetMB>=1700?job:false;
+          parts.push(Promise.resolve(ctx.precompile(object,soon)).catch(()=>{}));
+        } catch {} // The normal draw remains available for any missed link.
+        await frame();
+      }
+      await Promise.all(parts);
+    }
+    try {
+      await Promise.race([issue(),new Promise(done=>{timer=setTimeout(done,450);})]);
+    } finally {
+      clearTimeout(timer);
+      job.stopped=true;
+      // Only the texture already being written may be incomplete. Its
+      // remaining rows must be present before any draw can sample it.
+      try { job.upload?.finish(); } catch {}
+      job.upload=null;
+    }
+  };
+}

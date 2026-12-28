@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Mesh, InstancedMesh, BoxGeometry, MeshBasicMaterial } from 'three';
-import { linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
+import { arrivalField, linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
 
 function arrival(options={}) {
   const calls=[],ctx={renderer:{isWebGLRenderer:true},playable:true,
@@ -63,4 +63,52 @@ test('No extra links on a native spawn, another renderer, cancelled assembly or 
   rejected.first();
   await flush();
   assert.equal(rejected.calls.length,0);
+});
+
+test('First in-flight airport honours the field order, GPU budget and cancellation',async()=>{
+  for(const gpuBudgetMB of [900,1699,1700,3000]) {
+    const issued=[];
+    const ctx=arrival({quality:{gpuBudgetMB},precompile(object,soon) {
+      issued.push({object,soon});
+      if(object==='paint')throw Error('one failed shader');
+    }}).ctx;
+    let wanted=true,ticks=0;
+    const link=arrivalField(ctx,()=>wanted);
+    await link(['pavement','paint','lights','fence'],async()=>{
+      ticks++;
+      assert.equal(issued.length,ticks);
+      if(ticks===3)wanted=false;
+    });
+    assert.deepEqual(issued.map(k=>k.object),['pavement','paint','lights']);
+    if(gpuBudgetMB>=1700) {
+      assert.ok(issued[0].soon.stopped);
+      for(const e of issued)assert.equal(e.soon,issued[0].soon);
+    } else for(const e of issued)assert.equal(e.soon,false);
+  }
+  for(const opts of [{playable:false},{renderer:{}},{precompile:null}]) {
+    assert.equal(arrivalField(arrival(opts).ctx,()=>true),null);
+  }
+});
+
+test('A stalled driver releases the runway and finishes only the partial texture',async t=>{
+  let done,late,job,finished=0,issued=0;
+  const deadline=new Promise(resolve=>{done=resolve;});
+  t.mock.method(globalThis,'setTimeout',(fn,ms)=>{assert.equal(ms,450);done(fn);});
+  const pending=new Promise(resolve=>{late=resolve;});
+  const ctx=arrival({quality:{gpuBudgetMB:2200},precompile(o,token) {
+    issued++;job=token;
+    job.upload={finish(){finished++;}};
+    return pending;
+  }}).ctx;
+  const link=arrivalField(ctx,()=>true);
+  const running=link(['pavement','lights'],()=>pending);
+  const expire=await deadline;
+  expire();
+  await running;
+  assert.equal(job.stopped,true);
+  assert.equal(job.upload,null);
+  assert.equal(finished,1);
+  late();
+  await flush();
+  assert.equal(issued,1);
 });

@@ -118,7 +118,8 @@ export async function createAirports(ctx) {
     const gridRot = meta.gridRot ?? (meta.icao === 'KSFO' ? -27.42 * Math.PI / 180 : meta.icao === 'KNGZ' ? -75 * Math.PI / 180 : -21.7 * Math.PI / 180);
     // The origin field is on the loading screen. During flight assemble
     // streamed geometry off scene and keep yielding to the active cockpit.
-    const checkpoint = streaming ? airportCheckpoint(frame) : null;
+    const arriving = !streaming && ctx.regionFrame?.primeField;
+    const checkpoint = streaming || arriving ? airportCheckpoint(frame) : null;
     const { group: ground } = await buildGround(meta, A, ctx, { gridRot, checkpoint });
     apt.ground = ground;
     ctx.airportGround?.(meta,ground);
@@ -157,13 +158,17 @@ export async function createAirports(ctx) {
     // draws any of it, 350 ms on an integrated card. The field the flight begins at, if any, had them linked behind the loading screen.
     // Asked for a part a frame (all at once: 12 to 16 programs' texts in one go, 20 ms on a fast Mac), waited for together.
     // At most half a minute: with a card that never says that a program is ready the field comes as it is, and the fields after it too.
-    if (streaming && ctx.precompile) {
+    if ((streaming || arriving) && ctx.precompile) {
       applyQuality(apt);
-      const parts = [];
-      for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
-      let late;
-      await Promise.race([Promise.all(parts), new Promise((go) => { late = setTimeout(go, 30000); })]);
-      clearTimeout(late);
+      const pieces = [...ground.children, ...apt.root.children.filter((c) => c !== ground)];
+      if (arriving) await arriving(pieces, frame);
+      else {
+        const parts = [];
+        for (const o of pieces) { parts.push(ctx.precompile(o, true)); await frame(); }
+        let late;
+        await Promise.race([Promise.all(parts), new Promise((go) => { late = setTimeout(go, 30000); })]);
+        clearTimeout(late);
+      }
     }
     setupDrape(apt);
     applyQuality(apt);
