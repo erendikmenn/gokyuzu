@@ -42,7 +42,8 @@ if(charts){
 }
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 const automatic=['LTFM','KSFO','KJFK'],manual=['LTFJ','SBGR'];
-assert.ok(from!==to && automatic.includes(from) && [...automatic,...manual].includes(to));
+const fieldsInTest=[...automatic,...manual],gateStart=automatic.includes(from);
+assert.ok(from!==to && fieldsInTest.includes(from) && fieldsInTest.includes(to));
 const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
 const db=createWorldAirports({baseURL:'.cache/world-airports',...loader});
 const regions=regionCatalog(loader);
@@ -96,18 +97,20 @@ function setup(state,origin,bindWorld) {
       return s>=0 && s<=r.length && Math.abs((x-r.px)*r.dz-(z-r.pz)*r.dx)<r.width/2;
     }),
   });
-  const spawn=state.spawn=spawns.find(s=>s.gate && s.airport===from);
+  const selected=world.departureRunway=plannedDeparture(runways.airports[0],spec.id);
+  const spawn=state.spawn=spawns.find(s=>gateStart ? s.gate && s.airport===from :
+    s.id==='WORLD-'+from+'-'+selected.ident);
+  assert.ok(spawn && !!spawn.gate===gateStart);
   const route=state.navRoute=createRoute();
   f.setRoute(route);
   const plan=()=>startWorldRoute(route,runways,spawn,to,spec.category,world,spec.id);
-  const selected=world.departureRunway=plannedDeparture(runways.airports[0],spec.id);
   plan();
-  followDeparture(state,selected,plan);
+  if(gateStart)followDeparture(state,selected,plan);
   const dispatch=state.dispatch=routeLoad(spec,runways,spawn);
-  state.gateLoad=gateLoad(spec,dispatch,false);
+  if(gateStart)state.gateLoad=gateLoad(spec,dispatch,false);
 }
 
-const g=groundGame(from,{record:packs[0]?null:fields[0],configure:setup,assist:true,make:models[Number(wasm)]});
+const g=groundGame(from,{record:packs[0]?null:fields[0],configure:setup,assist:gateStart,make:models[Number(wasm)]});
 await Promise.all(parked);
 const {state,world,ops,press,step,permit,until,f,lever,document}=g;
 const {createLandingCard}=await import('../src/ui/landing.js');
@@ -123,21 +126,26 @@ if(charts){
     assert.ok(gate.chartPaths()?.length,'Missing chart for '+gate.icao);
   }
 }
-ops.beginGate();
-assert.equal(ops.active.stop.ref,mounted[0].gate.id);
-until('connect');
-press('next');until('empty');
-press('next');until('load');
-press('next');until('loaded');
-assert.ok(Math.abs(f.fuel-state.dispatch.fuel)<1 && Math.abs(f.mass-state.dispatch.mass)<1);
-press('next');permit('push','next');
-until('start');press('next');until('route');
-const runway=ops.active.departure.ident;
-assert.equal(world.departureRunway.ident,runway);
-for(const {phase} of ops.active.lane.legs || [{phase:'route'}]){
-  permit(phase,phase==='cross'?'autoIn':'autoTaxi');
+if(gateStart){
+  ops.beginGate();
+  assert.equal(ops.active.stop.ref,mounted[0].gate.id);
+  until('connect');
+  press('next');until('empty');
+  press('next');until('load');
+  press('next');until('loaded');
+  assert.ok(Math.abs(f.fuel-state.dispatch.fuel)<1 && Math.abs(f.mass-state.dispatch.mass)<1);
+  press('next');permit('push','next');
+  until('start');press('next');until('route');
+  assert.equal(world.departureRunway.ident,ops.active.departure.ident);
+  for(const {phase} of ops.active.lane.legs || [{phase:'route'}]){
+    permit(phase,phase==='cross'?'autoIn':'autoTaxi');
+  }
+  permit('holdShort','lineUp');permit('ready','depart');
+}else{
+  assert.ok(world.isOnRunway(f.position.x,f.position.z));
+  assert.ok(Math.abs(f.mass-state.dispatch.mass)<5);
 }
-permit('holdShort','lineUp');permit('ready','depart');
+const runway=world.departureRunway.ident;
 assert.ok(!ops.active && !state.owner && f.parkingBrake && state.navRoute.hasActive);
 const km=Math.round(state.navRoute.remaining()/1000);
 const caption=document.querySelector('.gk-flight-atc'),calls=[];
@@ -192,7 +200,7 @@ if(manual.includes(to) && !(to==='LTFJ' && charts)){
   assert.ok(t.guide.ready && f.parkingBrake && t.guide.distance<1.2);
   result=t.guide.distance.toFixed(2)+' m';
   press('next');until('connect');press('next');until('unload');
-  assert.ok(t.dock===1 && t.bags===state.gateLoad.count);
+  assert.ok(t.dock===1 && t.bags===gateLoad(spec,state.dispatch,false).count);
   const dry=f.mass-f.fuel,bags=t.bags;
   press('next');until('empty');
   assert.equal(t.bags,0);
@@ -210,7 +218,7 @@ if(manual.includes(to) && !(to==='LTFJ' && charts)){
   result+=' + '+bags+' bags, fuel, push';
 }
 assert.equal(f.resets,resets);
-console.log('PASS',wasm?'WASM':'JS',from,mounted[0].gate.id,runway,'→',arrival,
+console.log('PASS',wasm?'WASM':'JS',from,gateStart?mounted[0].gate.id:'runway',runway,'→',arrival,
   t.stop.ref,km+' km',touchdown.verticalSpeed.toFixed(2)+' m/s',result,fuelLeft+' kg on arrival');
 g.dispose();
 for(const site of mounted)site.dispose();

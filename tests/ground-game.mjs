@@ -141,7 +141,7 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   });
   // Bind both airports before the first reset. The WASM host caches the
   // bound world's runway objects, including the one used by the approach.
-  f.reset(state.spawn,world,state.gateLoad?.initial ?? {parkingBrake});
+  f.reset(state.spawn,world,state.gateLoad?.initial ?? {parkingBrake,...state.dispatch});
   state.gateLoad?.shutDownAtGate(f);
   const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
   if(!state.gateLoad)for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
