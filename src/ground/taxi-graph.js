@@ -6,6 +6,9 @@ export const along=(r,p)=>(p.x-r.px)*r.dx+(p.z-r.pz)*r.dz;
 export const across=(r,p)=>(p.z-r.pz)*r.dx-(p.x-r.px)*r.dz;
 export const clearance=(r,p)=>Math.hypot(across(r,p),Math.max(0,-along(r,p),along(r,p)-r.length));
 export const offset=(r,s)=>({x:r.px+s*r.dx,z:r.pz+s*r.dz});
+// Centre of the aircraft, not the tracked nose wheel. Leave room for
+// the tail and wing tips even while turning across the edge of the strip.
+export const occupies=(r,center,spec)=>clearance(r,center)<r.width/2+Math.max(spec.length,spec.span)/2+3;
 
 // Deduplicate the two threshold directions of the same physical strip.
 export function otherStrips(ends,end) {

@@ -1,5 +1,6 @@
-import { across, along, clearance, dist, enters, insert, network, otherStrips } from './taxi-graph.js';
+import { across, along, clearance, dist, enters, insert, network, occupies, otherStrips } from './taxi-graph.js';
 import { arrivalLegs } from './arrival-legs.js';
+import { atStand } from './stands.js';
 
 const D=Math.PI/180;
 
@@ -40,7 +41,8 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   const end=ends.find(r=>clearance(r,nose)<r.width*.5 && dx*r.dx+dz*r.dz>.96) || null;
   const margin=spec.span/2+4;
   const other=otherStrips(ends,end);
-  if(enters(nose,nose,other,margin))return null;
+  const center=atStand(nose,spec.contacts.find(c=>c.kind==='nose').position.z);
+  if(enters(nose,nose,other,margin) || other.some(r=>occupies(r,center,spec)))return null;
   const seeds=approaches.map(final=>({...final.exit,h:final.exit.h+180,cost:final.length,final}));
   // Always prefer a route without crossings. A second search can only
   // return a route with independently validated and separated holds.

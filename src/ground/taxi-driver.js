@@ -1,5 +1,5 @@
 import { atStand } from './stands.js';
-import { across, along, clearance } from './taxi-graph.js';
+import { across, along, occupies } from './taxi-graph.js';
 
 const D=Math.PI/180;
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
@@ -72,8 +72,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     }
     // Progress measures the nose wheel. The fuselage, tail and wings
     // must also clear the pavement before announcing the next leg.
-    const margin=Math.max(f.spec.length,f.spec.span)/2+3;
-    const inside=strip=>strip && clearance(strip,p)<strip.width/2+margin;
+    const inside=strip=>strip && occupies(strip,p,f.spec);
     if(((leg?.phase==='vacate' || (!route.inbound && goal===hold)) && inside(r)) ||
       inside(leg?.strip) || inside(leg?.short) || leg?.via?.some(inside))
       pause('Pist emniyet mesafesi yetersiz',true);
