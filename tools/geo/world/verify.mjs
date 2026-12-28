@@ -1,7 +1,9 @@
+// node tools/geo/world/verify.mjs [directory-containing-the-two-source-CSVs]
 // Full local conversion check. Read all files once and compare the lazy reader with a linear scan.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createWorldAirports, distanceM } from '../../../src/maps/world-airports/index.js';
 import { validPoint } from '../../../src/maps/world-airports/geo.js';
 
@@ -11,7 +13,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest();
 const db = createWorldAirports({ baseURL: root, loadJSON: path => JSON.parse(read(path)) });
 const index = await db.manifest(), { airports, runways } = index.stats;
 for (const name of ['airports.csv', 'runways.csv']) {
-  const bytes = read('../world-input/' + name);
+  const bytes = process.argv[2] ? readFileSync(resolve(process.argv[2], name)) : read('../world-input/' + name);
   assert.deepEqual(index.provenance.inputs[name], { bytes: bytes.length, sha256: hash(bytes).toString('hex') });
 }
 const files = new Map();
