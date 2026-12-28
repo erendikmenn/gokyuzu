@@ -33,7 +33,7 @@ function streetClass(p,width) {
 // Iterate a narrow strip around each segment, even on long diagonals.
 // The minimum signed distance joins carriageways at intersections. Never
 // draw shoulders across another street or connect two unconnected ways.
-function segment(pixels,size,ppm,x,y,X,Y,half,kind,start) {
+function segment(pixels,size,ppm,x,y,X,Y,half,kind,start,kerb) {
   const dx=X-x,dy=Y-y,len2=dx*dx+dy*dy;
   if(!len2)return start;
   const len=Math.sqrt(len2),metres=len/ppm;
@@ -54,6 +54,10 @@ function segment(pixels,size,ppm,x,y,X,Y,half,kind,start) {
       const red=encoded[Math.max(0,Math.min(1024,Math.round((6-rd)*(1024/14))))];
       const i=4*(row*size+col);
       if(red<=pixels[i])continue;
+      // The street shader already paints a sidewalk outside its edge.
+      // A second parallel footway in that band must not change the
+      // signed carriageway distance or turn lane paint into paving.
+      if(kerb && pixels[i]>=kerb && pixels[i+3]!==5*32)continue;
       pixels[i]=red;
       pixels[i+3]=kind*32;
       if(rd<0) {
@@ -69,14 +73,20 @@ function segment(pixels,size,ppm,x,y,X,Y,half,kind,start) {
 
 export function streetField(pixels,size,ppm,lines,gutter=0) {
   const offset=gutter-.5;
-  for(const [feature,width] of lines) {
+  // Protect the native 2.6 m kerb and the adjacent bilinear samples.
+  // Limit protection on coarser devices so separate paths survive.
+  const radius=Math.min(4.1,Math.max(2.6,Math.SQRT2/ppm));
+  const edge=encoded[Math.round((6-radius)*(1024/14))];
+  for(const walks of [false,true])for(const [feature,width] of lines) {
+    const p=feature.properties;
+    if((p.class==='path'&&p.brunnel!=='bridge')!==walks)continue;
     const scale=(size-2*gutter)/feature.extent,kind=streetClass(feature.properties,width);
     for(const ring of feature.loadGeometry()) {
       if(ring.length<2)continue;
       let x=ring[0].x*scale+offset,y=ring[0].y*scale+offset,start=0;
       for(let i=1;i<ring.length;i++) {
         const X=ring[i].x*scale+offset,Y=ring[i].y*scale+offset;
-        start=segment(pixels,size,ppm,x,y,X,Y,width*.5,kind,start);
+        start=segment(pixels,size,ppm,x,y,X,Y,width*.5,kind,start,walks?edge:0);
         x=X;y=Y;
       }
     }
