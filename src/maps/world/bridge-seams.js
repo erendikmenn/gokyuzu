@@ -76,3 +76,18 @@ export function joinSeams(slots,mesh,fit) {
     if(e.ready>a.i)fit(e,a.i,true);
   }
 }
+
+// Landmark models use a rigid local frame instead of the tile's varying
+// Mercator scale. Use its convergence and terrain anchor at the cut only.
+export function modelEnds(docks,utm) {
+  if(!docks)return;
+  const ends=[];
+  for(let i=0;i<docks.length;i+=5) {
+    const lon=docks[i+1],lat=docks[i+2],u=docks[i+3],v=docks[i+4];
+    const [x,n]=utm.fwd(lon,lat);
+    const [x0,n0]=utm.fwd(lon-.00001,lat),[x1,n1]=utm.fwd(lon+.00001,lat);
+    const angle=Math.atan2(n1-n0,x1-x0),c=Math.cos(angle),s=Math.sin(angle);
+    ends[docks[i]*STATION]={x,z:-n,anchor:[x+c*u+s*v,n+s*u-c*v],axes:[c,-s,s,c]};
+  }
+  return ends;
+}

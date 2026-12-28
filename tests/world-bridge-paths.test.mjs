@@ -160,3 +160,14 @@ assert.equal(bridgePaths(vectors([exit,merging]),tile).length,1,'the ramp stays 
 assert.equal(bridgePaths(vectors([exit,[merging[0],[[1960,2048],[2030,2070]]]]),tile).length,2,
   'a diverging ramp outside the deck remains a separate structure');
 console.log('PASS merge a narrow feeder only within the mapped road width');
+
+// Two independent ways across the footprint of the existing Pont d'Iéna.
+const besideModel=bridgePaths(vectors([
+  [road,[[1159,1249],[1288,1374],[1417,1499]]],
+  [{...road,layer:2},[[1413,1245],[1288,1374],[1163,1503]]],
+  [footway,[[1300,1362],[1276,1386]]],
+]),{...tile,x:8296,y:5636});
+assert.equal(besideModel.length,1);
+assert.equal(besideModel[0].level,2);
+assert.ok(besideModel[0].length>135);
+console.log('PASS a transverse crossing survives outside the owned span and its service links');

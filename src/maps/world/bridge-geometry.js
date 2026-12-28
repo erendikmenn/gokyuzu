@@ -10,7 +10,7 @@ const asphalt=0x444342, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
 const stripe=0xdad3bf, amber=0xffca76;
 
 function batch(night) {
-  const position=[],color=[],band=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[];
+  const position=[],color=[],band=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[],docks=[];
   let tower=null,stationScale=4;
   function vertex(p,side,y,c,along=0,edge=0,s=0) {
     const k=(c===amber?1:night?.115:1);
@@ -79,13 +79,18 @@ function batch(night) {
     spans.push(first,stations.length/STATION,r.start.height??-1,r.end.height??-1);
     const tag=r.level*3+(r.kind==='walk'?0:r.kind==='road'?1:2);
     seams.push(r.start.seam&&!r.suspension?tag:0,r.end.seam&&!r.suspension?tag:0);
+    if(r.start.dock)attach(first,r.start.dock);
+    if(r.end.dock)attach(stations.length/STATION-1,r.end.dock);
     return true;
+  }
+  function attach(j,p) {
+    docks.push(j,p.lon,p.lat,p.east,p.south);
   }
   function finish() {
     if(!index.length)return null;
     return {position:new Float32Array(position),color:new Uint8Array(color),band:new Int16Array(band),index:new Uint16Array(index),
       spans:new Float32Array(spans),stations:new Float32Array(stations),footprints:new Float32Array(footprints),
-      seams:new Uint8Array(seams)};
+      seams:new Uint8Array(seams),...(docks.length?{docks:new Float64Array(docks)}:{})};
   }
   const api={vertex,triangle,quad,box,station,night,tower(v){tower=v;}};
   return {add,finish,get used(){return position.length/3;}};
@@ -177,6 +182,10 @@ function sections(r,detail) {
     const dx=(p.x-a.x)/d,dz=(p.z-a.z)/d,ex=(b.x-p.x)/e,ez=(b.z-p.z)/e;
     const k=Math.max(.72,1+dx*ex+dz*ez);
     p.nx=-(dz+ez)/k;p.nz=(dx+ex)/k;
+    const dock=!i?r.start.dock:i===slices.length-1?r.end.dock:null;
+    if(dock) {
+      p.nx=dock.nx;p.nz=dock.nz;p.half=dock.w;p.depth=5;
+    }
     const s=lead+p.s;
     p.t=s/total;
     const grade=lo+(hi-lo)*p.t;
@@ -199,7 +208,7 @@ function deck(r,g,detail) {
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
   let prev=-1;
   for(const p of sections(r,detail)) {
-    const w=r.width*(p.tip?.4:.5);
+    const w=p.half??r.width*(p.tip?.4:.5);
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
     const j=vertex(p,-w,0,bed,0,road?-w:0,p.s);
     vertex(p,w,0,bed,0,road?w:0,p.s);

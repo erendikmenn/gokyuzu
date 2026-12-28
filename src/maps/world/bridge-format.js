@@ -7,6 +7,7 @@
 // band: signed half width in 1/32 m (zero off road, |x| > 32000
 // for a suspension cable), station in 1/4 m. One pair per vertex.
 // footprints: centres of exact OSM buildings replaced by the mesh (x, z).
+// docks (optional): station, landmark lon/lat, model east/south offset.
 export const SPAN=12, STATION=5;
 export const CABLE=1023; // band tag before conversion to 1/32 m
 export const FOOT=-32; // seat at the local terrain even in a deep valley

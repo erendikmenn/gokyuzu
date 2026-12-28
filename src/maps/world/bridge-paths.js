@@ -197,12 +197,13 @@ export function bridgePaths(bytes,job) {
     }
   }
   for(const r of corridors(ways,outlines))clip(r,half,routes);
-  if(routes.length) {
+  const open=unclaimed(routes,job,span);
+  if(open.length) {
     const shapes=waters(layers,span);
-    for(const r of routes)r.wet=crossesWater(r.points,shapes);
+    for(const r of open)r.wet=crossesWater(r.points,shapes);
   }
-  seine(routes,job,span,layers);
-  const visible=eastRiver(unclaimed(routes,job,span),job,span,layers);
+  seine(open,job,span,layers);
+  const visible=eastRiver(open,job,span,layers);
   if(visible.length)traffic(visible,surface,step,half);
   return visible;
 }

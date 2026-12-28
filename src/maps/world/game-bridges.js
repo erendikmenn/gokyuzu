@@ -5,7 +5,7 @@ import { bridgeMaterial } from './bridge-material.js';
 import { cityProfile } from './city-profile.js';
 import { surfaceFrame } from './surface-frame.js';
 import { bridgeLimits, FOOT, STATION, SPAN } from './bridge-format.js';
-import { endpoints, joinSeams } from './bridge-seams.js';
+import { endpoints, joinSeams, modelEnds } from './bridge-seams.js';
 
 function latitude(y) {
   return Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI;
@@ -107,6 +107,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     e.x0=east;e.z0=-north;
     const {position,color}=mesh.geometry.attributes,p=position.array;
     const pos=plan.position,st=plan.stations;
+    const docks=e.docks=modelEnds(plan.docks,utm);
     const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
     if(plan.footprints.length) {
       // Match the same affine tile coordinates used by game-city.
@@ -121,13 +122,19 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     for(let i=0;i<st.length;i+=STATION) {
       // Reproject at each section, including both sides of a date-line
       // seam. Only small offsets from this anchor are affine.
-      const [X,N]=utm.fwd(lon+st[i]/span*360/16384,latitude(y+.5+st[i+1]/span));
+      const dock=docks?.[i];
+      const [X,N]=dock?dock.anchor:utm.fwd(lon+st[i]/span*360/16384,latitude(y+.5+st[i+1]/span));
       e.anchors[i]=X;e.anchors[i+1]=-N;
       const dx=X-mesh.position.x,dz=-N-mesh.position.z,end=st[i+4]*3;
       for(let j=start;j<end;j+=3) {
         const x=pos[j]-st[i],z=pos[j+2]-st[i+1];
-        p[base+j]=dx+a*x+k*z;
-        p[base+j+2]=dz+b*x+d*z;
+        if(dock) {
+          p[base+j]=dx+dock.axes[0]*x+dock.axes[2]*z;
+          p[base+j+2]=dz+dock.axes[1]*x+dock.axes[3]*z;
+        } else {
+          p[base+j]=dx+a*x+k*z;
+          p[base+j+2]=dz+b*x+d*z;
+        }
       }
       start=end;
     }
@@ -174,7 +181,12 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       const height=getHeight(anchors[j],anchors[j+1]);
       anchors[j+2]=Number.isFinite(height)?height:0;
     }
-    const lo=spans[i+10],hi=spans[i+11];
+    let lo=spans[i+10],hi=spans[i+11];
+    if(e.docks) {
+      const from=e.docks[first],to=e.docks[end-STATION];
+      if(from)lo+=getHeight(from.x,from.z)||0;
+      if(to)hi+=getHeight(to.x,to.z)||0;
+    }
     const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
     const low=a?.peer?Math.min(a.cap,a.peer.cap):st[first+3];
     const high=b?.peer?Math.min(b.cap,b.peer.cap):st[end-STATION+3];
