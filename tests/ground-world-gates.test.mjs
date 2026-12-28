@@ -14,9 +14,29 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     const g=groundGame(id,{record:await db.get(id),assist:true});
     const {ops,press,until,permit,gate,f}=g;
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
-    assert.equal(ops.active.canPlanIn(),false,'provisional station at '+id+' is not a taxi chart');
+    const runway=({LFPG:'08L',EGLL:'27L'})[id];
+    assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
     press('next');until('connect');press('skip');permit('push','next');
     until('start');press('next');until('route');
+    if (runway) {
+      const t=ops.active;
+      assert.ok(gate.mapped && !g.field.needsTiles);
+      assert.equal(t.departure?.ident,runway);
+      assert.ok(t.lane.points.length>1);
+      for (const leg of t.lane.legs ?? [{phase:'route'}]) {
+        until(leg.phase);
+        const crossing=leg.phase==='cross';
+        assert.equal(t.atc.role,crossing?'Tower':'Ground');
+        permit(leg.phase,crossing?'autoIn':'autoTaxi');
+      }
+      permit('holdShort','lineUp');until('ready');
+      assert.ok(f.parkingBrake && Math.abs(across(t.departure,f.position))<2);
+      permit('ready','depart');
+      assert.ok(!ops.active && !g.state.owner);
+      console.log('PASS',id,gate.id,'resident taxi chart, readbacks and line-up',runway);
+      g.dispose();
+      continue;
+    }
     assert.ok(!g.button('autoTaxi') && !ops.active.atc && f.parkingBrake);
     press('next');
     assert.ok(!ops.active && !g.state.owner && !f.assist.on);
