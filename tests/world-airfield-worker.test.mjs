@@ -55,6 +55,8 @@ function vectorTile(envelope=false) {
     [{class:'taxiway',ref:'!@!!'},2,[[245,1880],[1500,1880]]],
     [{class:'runway',ref:'09/27'},2,[[40,10],[4080,10]]],
     [{class:'apron'},3,[[102,1370],[1840,1370],[1840,1950],[102,1950]]],
+    [{class:'apron',ref:'B'},3,[[102,1370],[1840,1370],[1840,1950],[102,1950]]],
+    [{class:'apron'},3,[[102,1370],[210,1370],[210,1380],[102,1380]]],
   ]);
   layer('building',[
     ...(envelope ? [
@@ -106,7 +108,8 @@ if (!isMainThread) {
       assert.deepEqual(reply.airport,direct,'the cover worker delivers the same local vectors');
       const {taxi,apron,taxiRefs,buildings,gates} = reply.airport;
       assert.equal(taxi.length,2,'a runway never becomes another taxiway');
-      assert.equal(apron.length,1);
+      assert.equal(apron.length,2,'skip only the coincident apron copy, even if the reference differs');
+      assert.equal(Math.max(...apron[1][0]),1380);
       assert.deepEqual(taxiRefs,['B12','']);
       assert.deepEqual(gates,[[1050,1380,'A5']],'no second reference from the tile margin');
       assert.equal(buildings.length,1,'exclude distant blocks, raised parts and the duplicate low outline');

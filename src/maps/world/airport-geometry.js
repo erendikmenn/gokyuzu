@@ -165,7 +165,7 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   const layer = layers.aeroway;
   if (!layer) return null;
   let budget = size <= 512 ? 1450 : 3600;
-  const taxi = [], taxiRefs = [], apron = [], gates = [], areas = [];
+  const taxi = [], taxiRefs = [], apron = [], gates = [], areas = [], surfaces = new Set();
   let mapped = false;
   for (let i = 0; i < Math.min(layer.length, 1200); i++) {
     const feature = layer.feature(i), kind = feature.properties.class;
@@ -198,7 +198,15 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
         if (total > budget || total > 1400) continue;
         const clipped = rings.map(r => clipRing(r, extent));
         if (clipped[0]?.length < 6) continue;
-        apron.push(clipped.filter(p => p.length >= 6).map(pack));
+        // Some tiles contain both named and unnamed copies of an apron.
+        // Compare every ring, including holes. Charge both to the original
+        // budget so downstream taxi paths stay identical on small devices.
+        const polygon = clipped.filter(p => p.length >= 6).map(pack);
+        const key = polygon.join('|');
+        if (!surfaces.has(key)) {
+          surfaces.add(key);
+          apron.push(polygon);
+        }
         budget -= total;
       }
     }
