@@ -71,6 +71,7 @@ for(const detail of [false,true]) {
   assert.equal(italia.roof(-13,10),undefined,'adjacent lot');
   for(const [x,z] of [[4.54,23.67],[-8.05,21.6],[-10.89,10.72]])
     assert.equal(italia.roof(x,z),undefined,'clear return around the podium');
+  assert.ok(italia.hit([6.46,11,40],[0,0,-1]).z<20.08,'podium pier clear of 40 m neighbour at z=20.20');
   italia.dispose();
 
   const mart=survey('martinelli',-46.6352222,-23.5455273,30,105);

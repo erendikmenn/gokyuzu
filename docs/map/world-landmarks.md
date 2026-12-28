@@ -36,7 +36,7 @@ Görsel karşılaştırma için [güney görünüşü](https://commons.wikimedia
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.
 
-Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda. Basamaklar meydan kotunu birlikte izler, kapı çevresindeki düzeltme 16,05 m silmesinde sonlanır. Uzak modelde de iki haç, üç pencere dizisi, kemerler ve kasnak korunur. Korunan OSM parsellerine en yakın yerlerde Copan galerisi ve batı ucu, Farol'un eğik duvarı, Itália'nın güney saçakları ve Martinelli'nin arka çıkmalarını yaklaşık 0,3–0,7 m içeri aldım. Testte bu dört yapıda komşu taraftaki 13 sınır noktasını ayrıca denetledim.
+Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda. Basamaklar meydan kotunu birlikte izler, kapı çevresindeki düzeltme 16,05 m silmesinde sonlanır. Uzak modelde de iki haç, üç pencere dizisi, kemerler ve kasnak korunur. Korunan OSM parsellerine en yakın yerlerde Copan galerisi ve batı ucu, Farol'un eğik duvarı, Itália'nın güney saçakları ve Martinelli'nin arka çıkmalarını yaklaşık 0,3–0,7 m içeri aldım. Testte bu dört yapıda komşu taraftaki 13 sınır noktasını ve Itália'nın podyumunda 11 m kotundaki dikmeyi ayrıca denetledim.
 
 ### Catedral da Sé
 
