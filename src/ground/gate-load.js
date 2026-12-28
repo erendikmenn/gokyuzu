@@ -4,7 +4,8 @@ export const BAG=20, BAGS=60;
 
 // Compressed simulation seconds. Allow the first case to travel the belt
 // even for a small manifest. Following cases share the same moving belt.
-export const transferSeconds=count=>count>0 ? 8+(count-1)*.75 : 0;
+export const BAG_INTERVAL = .75;
+export const transferSeconds=count=>count>0 ? 8+(count-1)*BAG_INTERVAL : 0;
 export function gateLoad(spec,dispatch,unlimited) {
   const m=spec.mass;
   const fuel=dispatch?.fuel??m.fuelTypical;

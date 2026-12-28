@@ -1,4 +1,5 @@
-import { BAG, BAGS, transferSeconds } from './gate-load.js';
+import { BAG, BAGS } from './gate-load.js';
+import { baggageRun } from './baggage-transfer.js';
 import { straightTow, wheelbase } from './tow-path.js';
 import { guidance, PUSH, stopAssist } from './guidance.js';
 
@@ -14,7 +15,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
     path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
-  let elapsed = 0, zfw, fuel, stopped = false, arriving, towOpen;
+  let elapsed = 0, zfw, fuel, stopped = false, towOpen, clearTime;
   const enter = (phase) => {
     if(phase!=='taxi')t.manualGuide=null;
     t.phase = phase; elapsed = t.progress = 0;
@@ -77,10 +78,20 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     enter(t.leg.phase);
   }
   if(load) {
-    manifest.resets=f.resets;
-    manifest.offloaded=load.count;
+    if (manifest.resets !== f.resets || manifest.offloaded == null) {
+      manifest.resets=f.resets;
+      manifest.offloaded=load.count;
+    }
     t.fuelTarget=load.fuel;
     t.count=load.count;
+    t.bags=load.count-manifest.offloaded;
+  }
+
+  function transfer(loading) {
+    if (!t.count) return enter('loaded');
+    t.transfer = baggageRun(f.spec.id, t.count, loading ? 0 : t.count - t.bags);
+    t.transfer.seek(loading, 0);
+    enter(loading ? 'loading' : 'unloading');
   }
 
   function plan() {
@@ -146,6 +157,13 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         cmd('brake',1);
         t.aborting=true;
         t.releaseFrom=t.tug;
+        // Keep the hatch open and the lift deployed until every case in
+        // transit is back on its own side. No further weight commands.
+        if (t.transfer) {
+          clearTime = t.transfer.clear(t.bags);
+          if (clearTime > 0) return;
+          t.transfer = null;
+        }
         enter(t.tug?'unhook':'disconnect');
         return;
       }
@@ -184,17 +202,17 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         if (manifest.resets !== f.resets) { manifest.resets = f.resets; manifest.offloaded = 0; }
         zfw = load?.zfw ?? (f.mass - f.fuel + BAG * (manifest.offloaded || 0));
         t.count = Math.max(0, Math.min(BAGS, Math.floor((zfw - mass.empty) / BAG)));
-        arriving = t.bags = Math.max(0, t.count - (manifest.offloaded || 0));
+        t.bags = Math.max(0, t.count - (manifest.offloaded || 0));
         fuel = f.fuel;
         t.fuelTarget = unlimited ? fuel : load?.fuel ?? Math.max(fuel, Math.min(mass.fuelCapacity, mass.mtow - zfw));
         enter('docking');
         break;
-      case 'unload': enter('unloading'); break;
+      case 'unload': transfer(false); break;
       case 'empty':
         if (!unlimited && fuel < t.fuelTarget && action !== 'noFuel') enter('refuel');
         else enter('load');
         break;
-      case 'load': enter(t.count ? 'loading' : 'loaded'); break;
+      case 'load': transfer(true); break;
       case 'loaded': enter('disconnect'); break;
       case 'push': {
         if (!safe()) return;
@@ -307,18 +325,28 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         break;
       case 'docking':
         t.dock = t.carts = Math.min(1, time(15.25)*15.25/12);
-        if (t.progress === 1) enter(arriving ? 'unload' : 'empty');
+        if (t.progress === 1) enter(t.bags ? 'unload' : 'empty');
         break;
       case 'unloading': case 'loading': {
-        const load = t.phase === 'loading', count = load ? t.count : arriving;
-        const n = Math.floor(time(transferSeconds(count)) * count);
-        const aboard = load ? n : arriving - n;
+        const run = t.transfer, loading = t.phase === 'loading';
+        if (t.aborting) {
+          run.rewind += dt * run.rate;
+          if (run.rewind >= clearTime) {
+            t.transfer = null;
+            enter('disconnect');
+          }
+          break;
+        }
+        const aboard = run.seek(loading, time(run.duration));
         if (aboard !== t.bags) {
           if (cmd('zfw', zfw - BAG * (t.count - aboard)) === false) { cancel('Bagaj aktarımı durdu.'); break; }
           t.bags = aboard;
           manifest.offloaded = t.count - aboard;
         }
-        if (t.progress === 1) enter(load ? 'loaded' : 'empty');
+        if (t.progress === 1) {
+          t.transfer = null;
+          enter(loading ? 'loaded' : 'empty');
+        }
         break;
       }
       case 'refuel': {

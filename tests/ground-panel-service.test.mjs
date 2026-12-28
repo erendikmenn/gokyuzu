@@ -198,9 +198,17 @@ for (const cancel of [false,true]) {
     assert.equal(f.mass,base+BAG*t.bags);
     assert.equal(f.fuel,fuel);
     moved=t.bags;
-    if(seconds>=5 && seconds<6)assert.ok(moved>0 && moved<10);
-    if(seconds>=26 && seconds<27)assert.ok(moved>=29 && moved<=31);
-    if(cancel && moved===31)button('cancel').click();
+    // The first case is still on the apron after five seconds. The time
+    // progress bar must not advance the dispatch weight ahead of the belt.
+    if(seconds<=7)assert.equal(moved,0);
+    if(seconds>=7.25 && seconds<7.75)assert.equal(moved,1);
+    if(seconds>=26 && seconds<27)assert.ok(moved===26 || moved===27);
+    if(cancel && moved===31 && !t.aborting)button('cancel').click();
+    if(t.aborting) {
+      assert.equal(moved,31);
+      assert.ok(!button('cancel') && f.parkingBrake);
+      if(t.phase==='loading')assert.equal(t.carts,1,'return the belt queue before folding');
+    }
   }
   assert.equal(t.phase,cancel?'disconnect':'loaded');
   if(cancel) {

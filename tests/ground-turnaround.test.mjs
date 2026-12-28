@@ -59,7 +59,12 @@ function run(make, spec, ref, mode) {
       until('unloading', () => t.bags < 40);
       const partial = t.bags;
       t.act('cancel');
-      assert.equal(t.phase,'disconnect');
+      assert.ok(t.phase==='unloading' && t.aborting && t.carts===1);
+      const frozen=f.mass-f.fuel;
+      until('disconnect');
+      assert.equal(t.bags,partial);
+      assert.equal(f.mass-f.fuel,frozen);
+      assert.ok(t.carts===1 && t.dock===1 && f.parkingBrake);
       until('start'); next('done');
       assert.ok(partial > 0 && partial < 40 && f.parkingBrake);
       t = turnaround(f, stop, options);
