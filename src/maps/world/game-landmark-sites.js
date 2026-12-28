@@ -1,5 +1,7 @@
 // WGS84. Bearings clockwise from geographic north. Bounds are local half-width,
-// half-length and optional south offset, in metres. Layouts are approximate.
+// half-length and optional south offset, in metres. Separate parts are local
+// [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
+// near-model approach range. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -10,6 +12,9 @@ export const landmarkSites = [
   // https://www.parliament.uk/about/living-heritage/building/palace/big-ben/facts-figures/
   { id: 'eiffel', lon: 2.2945, lat: 48.85837, bearing: 307, bounds: [69, 69] },
   { id: 'arc-de-triomphe', lon: 2.295019, lat: 48.873797, bearing: 116, bounds: [26, 15] },
+  { id: 'notre-dame', lon: 2.349912, lat: 48.853004, bearing: 114.65, bounds: [25, 67], detailM: 1750 },
+  { id: 'louvre-pyramid', lon: 2.3358551, lat: 48.8610129, bearing: 20.55, bounds: [19, 19], detailM: 1100,
+    parts: [[.4,-45.4,6,6],[.1,45.6,6,6],[46,.2,6,6]] },
   { id: 'elizabeth-tower', lon: -.1246, lat: 51.5007, bearing: 350, bounds: [10, 10] },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
   // width, surviving height and a plateau offset. See egymonuments.gov.eg

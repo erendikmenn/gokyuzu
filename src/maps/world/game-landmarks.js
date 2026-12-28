@@ -2,6 +2,8 @@
 // shaders, shadow maps or per-building light objects in the streaming world.
 import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
+import { notreDame } from './landmark-notre-dame.js';
+import { louvrePyramid } from './landmark-louvre.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -9,8 +11,9 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
-function masonry(bearing, night) {
+function masonry(bearing, night, detail) {
   const vertices = [], indices = [], colours = [], palette = new Map();
+  const footings=[];
   const cs = Math.cos(bearing), sn = Math.sin(bearing);
   const colour = code => {
     if (!palette.has(code)) palette.set(code, new T.Color(code));
@@ -21,9 +24,10 @@ function masonry(bearing, night) {
     const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
     const x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
     const sun = ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4) / (Math.hypot(x,y,z) || 1);
-    const lit = code === amber || code === red || code === ice;
+    // A negative colour encodes a self-lit pane or lamp (see glow).
+    const lit = code < 0 || code === amber || code === red || code === ice;
     const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
-    const col = colour(code), start = vertices.length / 3;
+    const col = colour(code < 0 ? ~code : code), start = vertices.length / 3;
     for (const [px,py,pz] of d ? [a,b,c,d] : [a,b,c]) {
       vertices.push(cs*px-sn*pz, py, sn*px+cs*pz);
       colours.push(Math.round(255*k*col.r), Math.round(255*k*col.g), Math.round(255*k*col.b));
@@ -81,15 +85,26 @@ function masonry(bearing, night) {
       p[0]+r*(s*v.x+t*w.x),p[1]+r*(s*v.y+t*w.y),p[2]+r*(s*v.z+t*w.z)]);
     skin(section(a),section(b),col,false);
   }
+  // Some plazas span several DEM samples. An outbuilding moves as one
+  // rigid range. Paving without a fixed centre follows its individual corners.
+  function footing(draw,x,z) {
+    const first=vertices.length;
+    draw();
+    if(x===undefined) {
+      for(let i=first;i<vertices.length;i+=3)
+        footings.push({x:vertices[i],z:vertices[i+2],first:i,end:i+3});
+    } else footings.push({x:cs*x-sn*z,z:sn*x+cs*z,first,end:vertices.length});
+  }
   function finish() {
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geometry.setAttribute('color',new T.Uint8BufferAttribute(colours,3,true));
     geometry.setIndex(indices);
+    if(footings.length)geometry.userData.footings=footings;
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, arch, beam, finish, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, footing, finish, detail, night: night > .5 };
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {
@@ -619,27 +634,48 @@ const build = {
   khufu:giza, khafre:giza, menkaure:giza,
   liberty, 'one-wtc': worldTrade,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
+  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,
 };
 
-export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
+// Reusable, metre-scale asset. The caller owns the result. A site with
+// bearing 0 builds in drawing coordinates, with the principal axis along -Z.
+export function landmarkGeometry(site, nightK=0, detail=true) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
+  const model=masonry(site.bearing*Math.PI/180,night,detail);
+  build[site.id](model,site);
+  return model.finish();
+}
+
+export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   const sites=landmarkSites.map(site=>{
     const {lon,lat,bearing}=site;
     const [x,north]=utm.fwd(lon,lat);
     const [a,n]=utm.fwd(lon-.00001,lat), [b,N]=utm.fwd(lon+.00001,lat);
     const angle=Math.atan2(N-n,b-a), az=bearing*Math.PI/180;
-    return {site,x,z:-north,angle,az,cos:Math.cos(angle-az),sin:Math.sin(angle-az),mesh:null};
-  });
-  // Exclusions are independent of mesh loading. A worker tile can arrive before
-  // the first city frame, and is only cut once by the city geometry installer.
+    return {site,x,z:-north,angle,cos:Math.cos(angle-az),sin:Math.sin(angle-az),mesh:null};
+  }).filter(s=>Number.isFinite(s.x) && Number.isFinite(s.z));
+  // The city tests thousands of anchors, including tiles that arrive before
+  // the first landmark frame. Index the same broad phase independently of LOD.
+  const bands=new Map();
+  for(const s of sites) {
+    for(let i=Math.floor((s.x-1500)/3000);i<=Math.floor((s.x+1500)/3000);i++) {
+      if(!bands.has(i)) bands.set(i,[]);
+      bands.get(i).push(s);
+    }
+  }
   function excludes(x,z) {
-    for(const s of sites) {
+    const band=bands.get(Math.floor(x/3000));
+    if(!band)return false;
+    for(const s of band) {
       const dx=x-s.x, dz=z-s.z;
       if (Math.abs(dx)>1500 || Math.abs(dz)>1500) continue;
       const [w,d,offset=0]=s.site.bounds;
       const u=dx*s.cos-dz*s.sin, v=dx*s.sin+dz*s.cos;
       if(Math.abs(u)<=w && Math.abs(v-offset)<=d) return true;
+      if(s.site.parts) for(const [cx,cz,rx,rz] of s.site.parts) {
+        if(Math.abs(u-cx)<=rx && Math.abs(v-cz)<=rz) return true;
+      }
       if(s.site.queens) for(const [east,south,width] of s.site.queens) {
         if(Math.max(Math.abs(u-east),Math.abs(v-south))<=width/2+2) return true;
       }
@@ -653,25 +689,64 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
   }
   function settle(s) {
     const height=getHeight(s.x,s.z);
-    if(Number.isFinite(height)) s.mesh.position.y=height;
+    if(!Number.isFinite(height))return;
+    s.mesh.position.y=height;
+    const g=s.mesh.geometry, bases=g.userData.footings;
+    if(!bases || (s.sampled===height && --s.refresh>0))return;
+    s.sampled=height;
+    s.refresh=60;
+    const cs=Math.cos(s.angle),sn=Math.sin(s.angle);
+    const pos=g.attributes.position;
+    let changed=false;
+    for(const b of bases) {
+      const h=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
+      const delta=h-(b.offset||0);
+      if(!Number.isFinite(delta)||Math.abs(delta)<.03)continue;
+      for(let i=b.first+1;i<b.end;i+=3)pos.array[i]+=delta;
+      b.offset=h;
+      changed=true;
+    }
+    if(changed) {
+      pos.needsUpdate=true;
+      g.computeBoundingSphere();
+    }
   }
   function update(point) {
-    let next, closest=Infinity;
+    let next, detail, closest=Infinity;
     for(const s of sites) {
       const d=(point.x-s.x)**2+(point.z-s.z)**2;
       if(s.mesh) {
         if(d>24000**2) { remove(s); continue; }
         s.mesh.visible=d<20000**2;
-        if(s.mesh.visible) settle(s);
-      } else if(d<18000**2 && d<closest) {
-        next=s;
-        closest=d;
+        if(!s.mesh.visible) continue;
+        settle(s);
+      } else if(d>=18000**2) continue;
+      if(d>=closest) continue;
+      let near=true;
+      if(s.site.detailM) {
+        const ground=s.mesh?.position.y ?? getHeight(s.x,s.z);
+        const above=Math.max(0,(point.altitudeM-ground)||0);
+        const range=s.site.detailM*(s.mesh && s.detail ? 1.25 : 1);
+        near=d+above*above<range*range;
       }
+      if(s.mesh && s.detail===near) continue;
+      next=s;
+      closest=d;
+      detail=near;
     }
     if(!next) return;
-    const model=masonry(next.az,night);
-    build[next.site.id](model,next.site);
-    const mesh=next.mesh=new T.Mesh(model.finish(),material);
+    // At most one build per frame. Keep the object and shared material when
+    // crossing an LOD boundary, and release the previous buffers immediately.
+    const geometry=landmarkGeometry(next.site,nightK,detail);
+    next.detail=detail;
+    next.sampled=undefined;
+    if(next.mesh) {
+      next.mesh.geometry.dispose();
+      next.mesh.geometry=geometry;
+      settle(next);
+      return;
+    }
+    const mesh=next.mesh=new T.Mesh(geometry,material);
     mesh.name='world-landmark-'+next.site.id;
     mesh.position.set(next.x,0,next.z);
     mesh.rotation.y=next.angle;
@@ -681,6 +756,7 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
   function dispose() {
     for(const s of sites) if(s.mesh) remove(s);
     sites.length=0;
+    bands.clear();
     material.dispose();
   }
   return {update,excludes,dispose};

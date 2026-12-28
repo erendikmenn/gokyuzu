@@ -1,0 +1,288 @@
+// Cathédrale Notre-Dame de Paris. The parvis is at +Z, the chevet at -Z.
+// The crossing is just east of centre, as in the surveyed 96 m OSM part.
+import { gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
+import { lancet, rose } from './landmark-gothic.js';
+
+const stone=0xe0ceb1, trim=0xf7e8ca, weather=0xb7a38a, shade=0x887463;
+const lead=0x697988, seam=0x9eacb3, glass=0x38404a, dark=0x221f21;
+const crossing=-3.1, choir=-41.5;
+
+function belfry(m,x,width) {
+  const {box,detail,night}=m, z=55;
+  box(x,44.6,z,width,23.6,13,stone);
+  box(x,67.6,z,width+.9,detail?.66:1.4,13.9,trim);
+  // Flat lead terrace, low octagonal belfry cover and parapet. The west
+  // towers never received the tall pointed roofs proposed in the Middle Ages.
+  if(detail) {
+    box(x,68.1,z,width-.25,.22,12.75,lead);
+    m.tower(x,68.31,z,5.2,.6,3.8,0x586776,8);
+    for(const s of sides) {
+      box(x+s*width/2,68.2,z,.46,.8,13.45,stone);
+      box(x,68.2,z+s*6.5,width-.46,.8,.46,stone);
+    }
+  }
+  for(let j=0;j<4;j++) {
+    const nx=Math.sin(j*tau/4), nz=Math.cos(j*tau/4);
+    const w=j%2?13:width, r=j%2?width/2:6.5;
+    const p=wall(x+nx*r,z+nz*r,nx,nz);
+    for(const s of sides) {
+      const u=s*w*.182;
+      if(!detail) {
+        panel(m,p,u,46.5,w*.258,18,.1,dark);
+        continue;
+      }
+      lancet(m,p,u,45.9,w*.275,19.6,dark,weather,.48,4);
+      for(let k=0;k<9;k++)panel(m,p,u,46.5+1.64*k,w*.25,.24,.16,night&&k===1?glow(0xcc8439):0x504b45);
+      m.beam(p(u-s*w*.148,46,.26),p(u-s*w*.148,64,.26),.2,trim);
+    }
+    if(!detail)continue;
+    panel(m,p,0,66.1,w,.67,.1,shade);
+    for(let k=-4;k<=4;k++)panel(m,p,k*w*.1,66.1,.55,.76,.15,trim);
+    // Projecting piers and crocket-like caps produce a broken corner profile.
+    const a=p(w/2-.24,44.8,.12);
+    box(...a,1.8,20.7,1.8,trim,1.24,1.24);
+    box(a[0],63.7,a[2],2.2,2,2.2,stone,1.2,1.2);
+    m.beam(p(w/2-.84,45,.74),p(w/2-.84,63,.74),.26,weather);
+    m.beam(p(-w/2,67.2,.6),p(w/2,67.2,.6),.28,trim);
+  }
+}
+
+function west(m) {
+  const {box,night,detail}=m, p=wall(0,61.5);
+  const light=night?glow(0xe5ac68):glass;
+  // The two sides of the facade are slightly unequal. Leave a clear gap
+  // above the gallery, with the nave roof visible from behind.
+  box(0,-13,55,43.5,48,13,stone);
+  for(const s of sides)box(s*14.25,35,55,15,10,13,stone);
+  box(0,43.8,60.3,43.5,1.2,3.2,trim);
+  belfry(m,-14.1,14.2);
+  belfry(m,13.2,13.4);
+  for(const x of [-20.7,-7.34,6.72,20.7]) {
+    box(x,-5,61,2.1,40.5,5,stone,1.8,3.8);
+    if(detail) {
+      box(x,35.4,61,1.85,9.7,3.7,trim,1.64,2.84);
+      for(const y of [13.9,20.5,29.5,35.5,43.3])box(x,y,61.2,2.33,.65,y<21?4.6:3.9,trim);
+    }
+  }
+  for(const [x,w] of [[-14,8.3],[0,10.7],[13.7,8.3]]) {
+    const h=x===0?13.1:11.7;
+    lancet(m,p,x,0,w,h,shade,trim,.65,detail?4:1);
+    if(!detail)continue;
+    // Splayed portal with a carved tympanum, central trumeau and two doors.
+    const inner=wall(x,61.7);
+    lancet(m,inner,0,.1,w*.8,h-1.72,weather,stone,.44,3);
+    for(const s of sides) {
+      panel(m,inner,s*w*.161,0,w*.29,5.7,.15,0x493a31);
+      panel(m,inner,s*w*.161,4.3,w*.28,.28,.2,shade);
+      box(x+s*w*.41,0,62.07,.33,5.1,.68,trim);
+    }
+    box(x,0,62.04,.46,6.3,.72,stone);
+    for(let k=0;k<3;k++)panel(m,inner,0,6+k*.98,w*(.64-k*.12),.32,.26,trim);
+  }
+  rose(m,p,27.64,4.85,trim,detail?24:12);
+  if(!detail)return;
+  for(const y of [14.8,19.95,21.4,34,35.1,44.6])box(0,y,61.9,43.7,.52,1.65,night&&y===21.4?glow(0x95622a):trim);
+  for(const s of sides) {
+    const side=wall(s*21.75,55,s,0);
+    for(const y of [14.8,21.4,34,44.6])box(s*21.48,y,55,1.62,.52,14,trim);
+    for(const u of [-5.7,5.7])box(...side(u,0,.24),1.81,44.6,1.89,stone,1.05,1.24);
+    for(const u of [-3.1,0,3.1]) {
+      lancet(m,side,u,3,2.16,10,shade,weather,.23);
+      lancet(m,side,u,22,2.17,10.8,glass,trim,.26);
+    }
+    for(let j=-2;j<=2;j++)lancet(m,side,j*1.94,35.6,1.49,7.8,shade,trim,.24);
+    const rear=wall(s*13.9,48.5,0,-1);
+    for(const u of [-4.3,0,4.3])lancet(m,rear,u,22.2,2.92,10,glass,trim,.33);
+    for(let j=-3;j<=3;j++)lancet(m,rear,j*1.79,35.6,1.32,7.7,shade,trim,.2);
+  }
+  // Gallery of Kings. Twenty-eight distinct niches with shoulders and heads.
+  panel(m,p,0,15.25,43.4,4.62,1.34,shade);
+  for(let i=0;i<28;i++) {
+    const u=(i-13.5)*1.53;
+    const fig=wall(u,62.92);
+    lancet(m,fig,0,15.28,1.26,4.35,0x635546,stone,.135,1);
+    m.face(stone,fig(-.42,15.45,.22),fig(.42,15.45,.22),fig(.32,18,.32),fig(-.32,18,.32));
+    panel(m,fig,0,18,.48,.61,.31,trim);
+    panel(m,fig,0,15.4,.16,2.36,.4,weather);
+  }
+  for(const x of [-14,13.7]) {
+    for(const s of sides)lancet(m,p,x+s*2.18,22.3,3.22,7.5,light,trim,.37,3);
+    rose(m,wall(x,61.5),31.28,1.55,weather,10);
+  }
+  // Openwork gallery between towers, with slim recessed columns in front
+  // of the blind side bays. The central arcade has real air behind it.
+  for(let k=-9;k<=9;k++) {
+    const x=k*2.19;
+    if(Math.abs(k)>=3)lancet(m,p,x,35.6,1.65,7.8,shade,trim,.23,2);
+    else for(const s of sides)m.beam(p(x+s,41.4,.39),p(x,43.9,.39),.23,trim);
+    m.beam(p(x-1,35.5,.34),p(x-1,43.8,.34),.26,trim);
+  }
+  panel(m,p,0,20.5,42,.83,1.16,shade);
+  for(let i=-23;i<=23;i++)panel(m,p,i*.9,20.4,.34,1,1.22,trim);
+}
+
+// A tapered arch with a drain on top and a curved intrados. One large
+// opening flies over both side aisles, including around the curved chevet.
+function buttress(m,p,apse) {
+  const {face,detail,night}=m;
+  const pier=apse?20.86:22.78;
+  if(!detail) {
+    m.beam(p(0,17,pier),p(0,30.4,7.4),.83,stone);
+    m.beam(p(0,10,pier),p(0,21,pier),.89,stone);
+    return;
+  }
+  const arch=(i,a,b)=>{
+    const t=i/5;
+    return p(a*.52, b ? 30.9-10.25*t : 29.55-4.3*t-9.4*t**3,7.18+(pier-7.18)*t);
+  };
+  for(let i=0;i<5;i++) {
+    const a=(s,b)=>arch(i,s,b), c=(s,b)=>arch(i+1,s,b);
+    face(stone,a(1,0),a(1,1),c(1,1),c(1,0));
+    face(stone,c(-1,0),c(-1,1),a(-1,1),a(-1,0));
+    face(trim,a(-1,1),c(-1,1),c(1,1),a(1,1));
+    face(shade,a(1,0),c(1,0),c(-1,0),a(-1,0));
+  }
+  const ring=(y,w,d)=>[p(-w,y,pier+d),p(w,y,pier+d),p(w,y,pier-d),p(-w,y,pier-d)];
+  m.skin(ring(-4,.9,1.1),ring(20.9,.76,.93),stone);
+  m.skin(ring(20.9,.92,1.03),ring(21.55,.85,1),trim);
+  m.skin(ring(21.55,.66,.74),ring(apse?27.7:24,.06,.06),apse?weather:lead);
+  m.beam(p(0,19.9,pier),p(0,19.7,pier+1.1),.17,night?glow(0xb9864c):shade);
+}
+
+function nave(m) {
+  const {detail,face,night}=m;
+  const pane=night?glow(0xd09a58):glass;
+  // Draw one continuous U-shaped course so there is no end cap through
+  // the curved ambulatory. Its roof follows the same radial divisions.
+  const arcs=8;
+  function at(i,r,y) {
+    const a=i*Math.PI/arcs;
+    return [r*Math.cos(a),y,choir-r*Math.sin(a)];
+  }
+  function course(r,y,R,Y,col) {
+    for(let i=0;i<arcs;i++)face(col,at(i,r,y),at(i+1,r,y),at(i+1,R,Y),at(i,R,Y));
+    for(const s of sides) {
+      const i=s>0?0:arcs;
+      const a=[s*r,y,49], b=[s*R,Y,49], c=at(i,r,y), d=at(i,R,Y);
+      if(s>0)face(col,a,c,d,b);else face(col,c,a,b,d);
+    }
+  }
+  course(22,-13,22,11.5,stone);
+  course(22,11.5,14.4,13.3,lead);
+  course(14.4,13.3,14.4,19.1,weather);
+  course(14.4,19.1,7.45,21.22,lead);
+  course(7.45,21.22,7.45,33,stone);
+  course(7.45,33,7.66,33.42,trim);
+  for(let i=0;i<arcs;i++) {
+    face(lead,at(i,7.66,33.42),at(i+1,7.66,33.42),[0,45,choir]);
+    if(detail)m.beam(at(i,7.66,33.42),[0,45,choir],.11,seam);
+  }
+  gable(m,wall(0,50),15.32,50-choir,33.42,11.58,lead);
+  if(detail) {
+    m.beam([0,45,choir],[0,45,50],.26,seam);
+    for(let j=0;j<36;j++)for(const s of sides) {
+      const z=choir+2.5*j;
+      if(Math.abs(z-crossing)>7.7)face(seam,[s*7.66,33.5,z-s*.07],
+        [s*7.66,33.5,z+s*.07],[0,45.08,z+s*.07],[0,45.08,z-s*.07]);
+    }
+  }
+  function bay(p,w,round=false) {
+    if(!detail)return;
+    const upper=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*7.45+d);
+    const lower=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*22+d);
+    const gallery=(x,y,d)=>p(x,y,(round?Math.cos(Math.PI/(2*arcs)):1)*14.4+d);
+    const width=round?4.62:w*.74;
+    lancet(m,upper,0,21.8,width,9.5,pane,trim,.27);
+    panel(m,upper,0,21.8,.28,6.6,.15,stone);
+    lancet(m,gallery,0,13.5,w*.61,4.85,glass);
+    for(const s of sides)lancet(m,lower,s*w*.19,2.1,w*.31,8.3,pane,trim,.16,1);
+    panel(m,upper,0,32.13,round?2.9:w,.32,.17,weather);
+  }
+  for(const s of sides) {
+    for(const [start,end,n] of [[crossing+8,48,7],[choir,crossing-8,5]]) {
+      const step=(end-start)/n;
+      for(let i=0;i<n;i++) {
+        const z=start+i*step;
+        buttress(m,wall(0,z,s,0),i===0 && start===choir);
+        bay(wall(0,z+step*.5,s,0),step);
+      }
+    }
+  }
+  for(let i=0;i<arcs;i++) {
+    const p=j=>wall(0,choir,Math.cos(j*Math.PI/arcs),-Math.sin(j*Math.PI/arcs));
+    if(i)buttress(m,p(i),true);
+    bay(p(i+.5),8,true);
+  }
+}
+
+function transept(m) {
+  const {box,beam,night,detail}=m;
+  box(0,-7,crossing,46.98,40.2,15.5,stone);
+  gable(m,wall(23.49,crossing,1,0),15.5,46.98,33.2,11.8,lead,stone);
+  for(const s of sides) {
+    const p=wall(s*23.49,crossing,s,0);
+    rose(m,p,25.25,6.55,trim,detail?24:10);
+    for(const a of sides) {
+      const u=a*7.15;
+      m.tower(...p(u,1,-.84),1.27,32.7,.86,trim,detail?8:4);
+      m.tower(...p(u,33.7,-.84),.91,9.1,.08,lead,detail?8:4);
+      if(detail) {
+        beam(p(u,34,.17),p(0,45.2,.17),.24,trim);
+        beam(p(u,34,.16),p(u,40.6,.16),.14,stone);
+      }
+    }
+    if(!detail)continue;
+    const light=night?glow(0xe9ab5c):glass;
+    rose(m,p,37.38,2.36,stone,12);
+    for(let j=-5;j<=5;j++)lancet(m,p,j*1.13,12.45,.78,5.32,light,trim,.14,1);
+    for(const y of [11.6,18,32.66])beam(p(-7.5,y,.15),p(7.5,y,.15),.25,trim);
+    lancet(m,p,0,0,8.8,10.72,shade,trim,.43,3);
+    for(const a of sides) {
+      panel(m,p,a*1.35,0,2.3,5,.24,dark);
+      beam(p(a*5.1,6,.18),p(0,12.1,.18),.24,trim);
+      const side=wall(s*15.5,crossing+a*7.75,0,a);
+      for(const u of [-3.4,0,3.4])lancet(m,side,u,21.6,2.63,9.9,light,trim,.24);
+      beam(side(-7,32.72,.1),side(7,32.72,.1),.27,trim);
+    }
+    for(let j=0;j<7;j++) {
+      const x=s*(8.2+j*2.23);
+      beam([x,33.2,crossing-7.75],[x,45,crossing],.084,seam);
+      beam([x,33.2,crossing+7.75],[x,45,crossing],.084,seam);
+    }
+  }
+}
+
+function fleche(m) {
+  const {tower,beam,night,detail}=m;
+  const z=crossing, patina=0x66a795;
+  const edge=night?glow(0xe5b16c):seam;
+  tower(0,39,z,4.32,7,3.75,lead,8);
+  tower(0,46,z,3.04,11.3,2.6,glass,8);
+  tower(0,57.3,z,2.8,6,2.4,lead,8);
+  tower(0,63.3,z,2.44,29.4,.14,lead,8);
+  tower(0,92.7,z,.19,3.3,.11,night?glow(0xffcb62):0xc79e4c,6);
+  if(!detail)return;
+  beam([-.81,94.4,z],[.81,94.4,z],.088,edge);
+  for(const [y,r] of [[46,4],[52,3.92],[57.25,3.54],[63,2.9],[72,1.99],[84,1.03]])tower(0,y,z,r,.46,r*.93,seam,8);
+  for(let i=0;i<8;i++) {
+    const pt=(r,y)=>[r*Math.sin(tau*i/8),y,z+r*Math.cos(tau*i/8)];
+    beam(pt(3.74,45),pt(2.95,57),.35,edge);
+    tower(...pt(3,56),.54,9,.08,lead,5);
+    beam(pt(2.43,63.3),pt(.14,92.7),.13,seam);
+    if(i%2) {
+      beam(pt(3.6,47.7),pt(11,38.8),.45,lead);
+      for(let k=0;k<3;k++) {
+        const r=5+k*2.12, y=46-k*2.5;
+        tower(...pt(r,y),.62,2.55,.4,patina,5);
+        tower(...pt(r,y+2.55),.38,.65,.23,patina,5);
+      }
+    }
+  }
+}
+
+export function notreDame(m) {
+  west(m);
+  nave(m);
+  transept(m);
+  fleche(m);
+}
