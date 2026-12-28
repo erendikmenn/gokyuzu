@@ -528,10 +528,18 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
   }else if(cart){
     // Half-width end gates retain all five tiers. The inboard half stays
     // open for through traffic, even with a full rack alongside it.
-    const navy=0x314b60, rubberEdge=0x29363f, caution=0xffbb37;
+    const navy=0x284052, rubberEdge=0x29363f, caution=0xffbd38;
+    // Two dollies share the stand's triangle allowance. Use the exposed
+    // faces of the reflectors and fasteners, not boxes behind the paint
+    // or full wheel-size cylinders through the ends of the sockets.
+    const plate=new T.PlaneGeometry(), nut=new T.CircleGeometry(.5,6);
+    const sleeve=new T.CylinderGeometry(.5,.5,1,8,1,true);
+    const stud=new T.CylinderGeometry(.5,.5,1,6);
     for(const s of sides){
       const z=s*1.405;
-      rounded(navy,.374,.856,z,.773,.298,.073,.025);
+      const end=(c,x,y,d,w,h,tilt=0)=>shape(plate,c,x,y,s*d,w,h,1,0,s<0?pi:0,tilt);
+      box(navy,.374,.856,z,.773,.298,.073);
+      end(steel,.374,.986,1.442,.67,.018);
       // Tubular top rails, corner sockets and striped latch plates. The
       // aircraft-facing bay is kept clear of the moving belt and handles.
       for(const x of [.018,.738]){
@@ -539,28 +547,29 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
         box(rubberEdge,x,.895,z,.094,.252,.092);
         box(caution,x,1.025,z,.085,.046,.093);
         box(caution,x,2.042,z,.063,.047,.063);
-        for (const y of [.824,.95])tube(bright,x,y,z+s*.049,.024,.015,.024,half);
+        for(const y of [.824,.95])shape(nut,bright,x,y,z+s*.047,.028,.028,1,0,s<0?pi:0);
       }
       for(const y of [1.22,1.62,2.018])box(bright,.375,y,z,.762,.033,.033);
       for(const x of [.142,.609]){
         box(rubberEdge,x,.853,s*1.445,.226,.093,.026);
-        box(amber,x,.853,s*1.461,.196,.059,.015);
-        box(bright,x,.874,s*1.469,.184,.009,.004);
+        end(amber,x,.853,1.459,.196,.059);
+        end(bright,x,.874,1.46,.184,.009);
       }
       box(steel,0,.463,s*1.53,.189,.12,.277);
       box(navy,.374,.86,s*1.449,.245,.17,.022);
-      box(caution,.374,.86,s*1.465,.235,.106,.012);
-      for(const x of [.304,.377,.45])box(rubber,x,.86,s*1.474,.036,.111,.009,0,0,.5);
+      end(caution,.374,.86,1.461,.235,.106);
+      for(const x of [.304,.377,.45])end(rubber,x,.86,1.462,.035,.11,.5);
       for(const d of [-1.08,-.68,.68,1.08]){
-        box(amber,s*.795,.645,d,.042,.047,.283);
-        box(bright,s*.818,.652,d,.007,.026,.118);
+        shape(plate,amber,s*.801,.645,d,.283,.047,1,0,s*half);
+        shape(plate,bright,s*.802,.652,d,.118,.026,1,0,s*half);
       }
-      rounded(navy,-.751,.819,s*1.041,.056,.254,.652,.024);
+      box(navy,-.751,.819,s*1.041,.056,.254,.652);
+      shape(plate,caution,-.78,.918,s*1.041,.631,.033,1,0,-half);
       box(steel,-.783,.87,s*1.045,.021,.048,.204);
       // Pinned, captive side gates fold short of the transfer station.
       for(const d of [.816,1.23]){
-        tube(rubberEdge,-.777,.716,s*d,.048,.138,.048,half);
-        tube(steel,-.777,.716,s*d,.03,.169,.03,half);
+        shape(sleeve,rubberEdge,-.777,.716,s*d,.048,.138,.048,half);
+        for(const t of sides)shape(nut,steel,-.777,.716,s*d+t*.069,.048,.048,1,0,t<0?pi:0);
       }
     }
     // The moving drawbar in ramp-equipment ends at (0,.45,-2.03).
@@ -569,43 +578,69 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       box(steel,s*.28,.45,-1.725,.071,.085,Math.hypot(.56,.53),0,s*Math.atan2(.56,.53));
       box(seam,s*.56,.45,-1.486,.104,.144,.112);
     }
-    const eye=new T.TorusGeometry(.066,.026,5,12);
+    const eye=new T.TorusGeometry(.066,.026,4,10);
     shape(eye,bright,0,.45,-2.03,1,1,1,half);
     eye.dispose();
-    tube(seam,0,.45,-2.03,.077,.142,.077);
-    tube(gold,0,.528,-2.03,.101,.024,.101);
+    shape(sleeve,seam,0,.45,-2.03,.077,.142,.077);
+    shape(stud,gold,0,.528,-2.03,.101,.024,.101);
     box(seam,0,.697,0,1.433,.014,2.718);
-    // Cantilevered shelf runners support the broad face. Each slot has an
-    // open centre for the lift tines, including the lowermost shelf.
+    // Folded V-section runners. Keep the full flat bearing face and
+    // the slot for both lifting fingers, even on the bottom shelf.
     for(let i=0;i<6;i++)for(const s of sides){
       const z=-column(i)+s*.14;
-      for(const y of shelves)box(steel,RACK+.026,y-.014,z,.69,.028,.031);
+      for(const y of shelves){
+        shape(plate,steel,RACK+.026,y,z,.69,.031,1,-half);
+        for(const t of sides)
+          shape(plate,seam,RACK+.026,y-.013,z+t*.00775,.69,Math.hypot(.026,.0155),1,
+            Math.atan2(.0155,t*.026));
+      }
+    }
+    // Tie neighbouring tips together *between* the slots. The thin
+    // separators sit in the 12 mm gap between two folded side grips.
+    for(let i=-3;i<=3;i++){
+      const edge=Math.abs(i)===3, z=i*PITCH, width=edge?.133:.19;
+      if(!edge)box(steel,.019,1.295,z,.028,1.18,.008);
+      for(const y of shelves){
+        const tip=z-(edge?Math.sign(i)*.029:0);
+        shape(plate,navy,.019,y,tip,.032,width,1,-half);
+        shape(plate,y===shelves.at(-1)?caution:steel,.035,y-.013,tip,width,.026,1,0,half);
+      }
     }
     // Individual chain housings leave two through-slots in each bay.
     // The fork can descend below the rollers anywhere along its stroke.
     const roller=new T.CylinderGeometry(.5,.5,1,6,1,true,0,pi);
+    const cap=new T.CircleGeometry(.5,6,0,pi);
     for(let j=0;j<18;j++){
       const z=(j-8.5)*PITCH/3;
-      box(rubber,LANE,.743,z,.684,.08,.104);
+      for(const s of sides)shape(plate,rubber,LANE,.743,z+s*.052,.661,.078,1,0,s<0?pi:0);
+      shape(plate,rubber,LANE+.3305,.743,z,.104,.078,1,0,half);
+      shape(cap,seam,LANE+.3305,DECK-.052,z,.104,.104,1,0,half);
       shape(roller,bright,LANE,DECK-.052,z,.104,.661,.104,0,0,half);
     }
     for(const s of sides){
       box(rubber,LANE,.755,s*1.354,.684,.104,.062);
       shape(roller,steel,LANE,DECK-.026,s*1.36,.052,.661,.052,0,0,half);
     }
-    roller.dispose();
+    roller.dispose();cap.dispose();
     box(caution,-.716,.792,0,.033,.051,2.807);
     // The outer ladder frame anchors the runners. Its uprights sit on
     // bay boundaries so the coloured cases remain legible from the apron.
     box(navy,.741,.75,0,.069,.128,2.733);
-    for(let i=-2;i<=2;i++)box(steel,.741,1.367,i*PITCH,.043,1.342,.032);
-    for(const y of shelves.slice(1))box(navy,.716,y-.009,0,.035,.026,2.801);
-    tube(bright,.741,2.018,0,.037,2.835,.037,half);
+    for(let i=-2;i<=2;i++){
+      box(steel,.741,1.422,i*PITCH,.038,1.23,.032);
+      shape(plate,rubberEdge,.761,1.422,i*PITCH,.019,1.22,1,0,half);
+    }
+    for(const y of shelves.slice(1)){
+      box(navy,.716,y-.013,0,.035,.026,2.801);
+      shape(plate,bright,.734,y-.005,0,2.774,.009,1,0,half);
+    }
+    shape(sleeve,bright,.741,2.018,0,.037,2.81,.037,half);
     for(const z of [-PITCH,PITCH]){
       box(navy,.748,.965,z,.076,.147,.072);
-      tube(steel,.792,.987,z,.042,.023,.042,0,0,half);
+      shape(nut,steel,.787,.987,z,.042,.042,1,0,half);
       box(caution,.764,1.942,z,.022,.097,.064);
     }
+    for(const g of [plate,nut,sleeve,stud])g.dispose();
   }else if(name==='stairs_truck'){
     // Offset operator's cab clears the stringer at x=-.63, so the entry and
     // telescopic flight can move independently at all supported sill heights.
