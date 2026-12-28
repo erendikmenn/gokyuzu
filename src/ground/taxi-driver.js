@@ -23,6 +23,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
   let goal=hold,stop='',blocked=false,safety=0;
   const at=s=>sampleLane(points,s,index);
   const base=wheelbase(f.spec),wide=base>22;
+  const wheels=f.spec.contacts.filter(c=>c.kind==='nose' || c.kind==='main');
   // On a long wheelbase the inner bogie cuts across the shoulder even
   // when the nose precisely follows the paint. Look two wheelbases each
   // way and steer the nose outwards. The final swept lead-in already
@@ -77,9 +78,18 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const spec=f.spec,half=spec.span/2;
     const span=Math.max(12,speed*speed*.6+6);
     const hit=(p,r,h)=>world.hitTest?.(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
+    const blocked=p=>world.isWater?.(p.x,p.z) || hit(p,spec.fuselageRadius+1,4);
+    for(const {position:v} of wheels){
+      const p=atStand(nose,-nose.nose-v.z,v.x);
+      if(world.isWater?.(p.x,p.z))return false;
+    }
     for(let d=0;d<span;d+=4){
-      const p=at(Math.min(goal,travel+d));
-      if(world.isWater?.(p.x,p.z) || hit(p,spec.fuselageRadius+1,4))return false;
+      const s=Math.min(goal,travel+d),p=at(s);
+      if(blocked(p))return false;
+      if(wide){
+        const q=steerPoint(s);
+        if(Math.hypot(p.x-q.x,p.z-q.z)>.5 && blocked(q))return false;
+      }
       for(let r=-half+1;r<=half;r+=4.5){
         const wing=atStand(nose,d-nose.nose-.43*Math.abs(r),r);
         if(hit(wing,2.8,4.2))return false;

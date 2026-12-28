@@ -105,8 +105,10 @@ export function worldApron(field,airport,group,spec) {
   }};
   return {gate,taxiPaths,ground,airport,
     get provisional(){
-      // A validated centre-line survey stays available while the scene streams.
-      return gate.mapped===false || (!gate.chartPaths?.()?.length && field.needsTiles && station?.visible!==false);
+      // Keep a verified centreline through streaming. A null pavement
+      // probe, in contrast, explicitly retires the regional ground.
+      return gate.mapped===false || gate.paved===null ||
+        (!gate.chartPaths?.()?.length && field.needsTiles && station?.visible!==false);
     },
     get cab(){ return contact(); },
     meta:{icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
