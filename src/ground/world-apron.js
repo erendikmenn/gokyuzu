@@ -38,7 +38,7 @@ export function worldApron(field,airport,group,spec) {
   const mapped=group.getObjectByName('airfield-'+airport.icao);
   for (const [id,name] of [['aprons','apt-apron'],['taxiways','apt-taxiway'],['terminals','apt-building']]) {
     const mesh=mapped?.getObjectByName(id);
-    if(mesh?.geometry.index) children.push({name,geometry:mesh.geometry});
+    if(mesh?.geometry?.index) children.push({name,geometry:mesh.geometry});
   }
   // Mark the assigned lead-in and pushback lane, including unclassified ramp
   // pavement. The live wheel, water and swept-body checks still apply.
@@ -70,9 +70,9 @@ export function worldApron(field,airport,group,spec) {
   const ground={ get children() {
     const current=taxiPaths();
     if (current!==source) {
-      source=current;
       snapshot=mapped ? children : children.concat(nearbyPavement(current,gate,local),
         (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
+      source=current;
     }
     return snapshot;
   }};

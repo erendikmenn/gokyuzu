@@ -401,8 +401,9 @@ function airportStream(object, utm, field, strip, night, bridge) {
     apronMeshes() {
       const result=[];
       for(const {detail,near} of slots.values()) {
-        const mesh=near && detail?.root.getObjectByName('aprons');
-        if(mesh?.geometry.index)result.push(mesh.geometry);
+        if (!near || !detail) continue;
+        const geometry=detail.root.getObjectByName('aprons')?.geometry;
+        if(geometry?.index)result.push(geometry);
       }
       return result;
     },

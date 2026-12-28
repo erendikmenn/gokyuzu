@@ -49,6 +49,14 @@ const plan={tile:[tile.x,tile.y],taxi:[[2300,2000,2170,1890]],apron:[]};
 site.install(tile,plan);
 assert.equal(apt.taxiPaths().length,1);
 assert.notEqual(apt.taxiPaths(),fallback);
+// A diagonal cell can be in the field perimeter but outside the gate's
+// manoeuvring area. Keep its taxi paint without scanning its apron.
+const remote={slot:6,key:'distant',x:8191,y:8191};
+site.install(remote,{...plan,tile:[8191,8191],taxi:[[3980,3980,4040,4020]]});
+assert.equal(apt.taxiPaths().length,2);
+assert.ok(apt.ground.children.length>0);
+assert.equal(apt.ground.children,apt.ground.children);
+site.install(remote,null);
 site.install({...tile,slot:5},plan);
 assert.equal(apt.taxiPaths().length,2);
 site.install(tile,null);
