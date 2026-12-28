@@ -51,6 +51,12 @@ for (const flag of [false, 'true', 1, true]) {
   const staged = flag === true;
   assert.deepEqual(Object.keys(MAPS), staged ? ['sf', 'ist', 'tr', 'world'] : ['sf', 'ist', 'tr']);
   assert.equal(isMapId('world'), staged);
+  if (staged) {
+    const rows=MAPS.world.credits;
+    assert.ok(rows.some(([,text])=>text.includes('OpenStreetMap')));
+    assert.ok(rows.some(([,text])=>text.includes('Microsoft Global ML Building Footprints')));
+    assert.ok(rows.some(([,,link])=>link==='/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'));
+  }
   remembered = null;
   assert.equal(pickMap(params('')), 'sf');
   for (const query of [former, 'map=world', 'from=LTFM&to=KJFK', 'aircraft=f16&spawn=WORLD-KJFK-13R'])

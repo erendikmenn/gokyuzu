@@ -26,6 +26,22 @@ export const MAPS = {
 if (stageGame) MAPS.world = {
   id: 'world', name: 'Dünya', title: 'Dünya', assets: 'assets/world/', data: 'data/world/',
   load: () => loadCode(() => import('./world/game-map.js')),
+  credits: [
+    ['Harita', '© OpenStreetMap katkıcıları (ODbL 1.0)', 'https://www.openstreetmap.org/copyright'],
+    ['Yollar ve kentler', 'OpenFreeMap · © OpenMapTiles', 'https://openfreemap.org/'],
+    ['Bina sınırları', 'Overture Maps Foundation · OpenStreetMap', 'https://overturemaps.org/'],
+    ['Ek bina sınırları', 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
+    ['Veri lisansı', 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],
+    ['Uydu görüntüleri', 'ESA WorldCover · Contains modified Copernicus Sentinel data (2021) · CC BY 4.0', 'https://registry.opendata.aws/esa-worldcover-vito-composites/'],
+    ['İstanbul', 'Contains modified Copernicus Sentinel data 2026'],
+    ['Arazi', 'Copernicus DEM GLO-30 ve GLO-90 · DLR e.V. ve Airbus Defence and Space · Avrupa Birliği ve ESA', 'https://doi.org/10.5270/ESA-c5d3d65'],
+    ['ABD', 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF', 'https://www.usgs.gov/3d-elevation-program'],
+    ['Meydanlar', 'DHMİ · OurAirports · © OpenStreetMap katkıcıları', 'https://ourairports.com/data/'],
+    ['Paris', '© IGN BD ORTHO® (27.12.2026, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0)'],
+    ['Kıyılar ve deniz', 'Natural Earth · EMODnet Bathymetry Consortium (2024), yeniden örneklenmiş DTM 2024 (CC BY 4.0)', 'https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1'],
+    ['Yeryüzü', 'Blue Marble (Temmuz 2004), Reto Stöckli, NASA Earth Observatory'],
+    ['Yükseklik', 'Mapzen Terrain Tiles (27.12.2026) ve veri kaynakları', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
+  ],
 };
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */
