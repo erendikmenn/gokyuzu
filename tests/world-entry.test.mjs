@@ -14,7 +14,9 @@ const hooks = registerHooks({ resolve(name, context, next) {
 async function entry(hostname, pathname, search) {
   globalThis.window = globalThis;
   globalThis.location = { hostname, pathname, search, replace: url => assert.fail('redirect to ' + url) };
-  const registry = await import('../src/maps/index.js?visit=' + ++loads);
+  const url = new URL('../src/maps/index.js', import.meta.url);
+  url.searchParams.set('visit', ++loads);
+  const registry = await import(url.href);
   assert.equal(location.pathname, pathname);
   assert.equal(location.search, search);
   return registry;
