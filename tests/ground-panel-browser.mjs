@@ -275,6 +275,7 @@ try {
       assist:{on:false},on(){},setAssist(){}};
     onboarding.assist.attach(f,state.def);
     Object.assign(f.assist,{on:true,cue:'gearUp',climbout:true});
+    document.querySelector('.gkt-f1').classList.add('on');
     box.querySelector('b').textContent='PILOT';
     box.querySelector('span').textContent='Istanbul Tower, Turkish 350 Heavy, airborne, runway 36.';
     box.querySelector('small').textContent='Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
@@ -291,6 +292,11 @@ try {
         f.gearHandleDown=true; hud.update(f,{world,view});
         f.gearHandleDown=false; hud.update(f,{world,view});
         onboarding.assist.update(.1,f,{view});
+        const assist=document.querySelector('.gka-chip-main'),a=assist.getBoundingClientRect();
+        const help=document.querySelector('.gkt-f1').getBoundingClientRect();
+        if(a.left<0 || a.right>innerWidth || (a.right>help.left && a.top<help.bottom && a.bottom>help.top) ||
+          !assist.contains(document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)))
+          bad.push({width:innerWidth,height:innerHeight,mode,view,assist:a.right});
         const caption=document.querySelector('.gk-flight-atc:not([hidden])');
         const r=caption.getBoundingClientRect();
         const collision=[...document.querySelectorAll('.gka-cue,.gkh-tape,.gkh-strip,.gkh-fma,.gkh-info,.gkc,.gka-chip,.gkh-map,.gkh-sys,.gkh-chip.show')].find(el=>{

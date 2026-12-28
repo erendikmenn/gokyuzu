@@ -241,9 +241,16 @@ html.gk-touch .gka-tip { left: var(--gkx-mid-x, 50%); translate: -50% 0; width: 
 .gka-chip { position: absolute; left: 0; top: 0; display: none; align-items: center; pointer-events: auto; border-radius: 999px;
   border-color: rgba(92, 242, 200, .38); font: 750 calc(11px * var(--as)) var(--gk-sans); letter-spacing: .1em; white-space: nowrap; color: var(--gk-fg); }
 .gka-chip.show { display: flex; }
-html:not(.gk-touch) .gka-chip { left: calc(50% + max(214px * var(--ps, 1), 172px * var(--s, 1), var(--strip-half, 0px)) + 10px); top: calc(10px * var(--ps, 1)); }
-html:not(.gk-touch) .gka-chip.below { left: auto; right: calc(14px * var(--ps, 1)); top: max(72px, calc(104px * var(--ps, 1))); }
-html:not(.gk-touch) .gka-chip.below.ask { top: max(96px, calc(126px * var(--ps, 1))); }
+html:not(.gk-touch) .gka-chip { left: calc(50% + var(--chip-offset, 224px)); top: calc(10px * var(--ps, 1)); }
+html:not(.gk-touch) .gka-chip.below { left: auto; right: calc(14px * var(--ps, 1)); top: max(66px, 98px * var(--ps, 1)); }
+/* No space beside the heading or under the camera bar. Use the gap under the flight modes. */
+@media (max-width: 900px), (max-height: 520px) {
+  .gkh:not(.gkh-touch,.gkh-top) .gka-chip.below { left: 50%; translate: -50%; right: auto; top: calc(max(120px * var(--ps), 50% - 222px * var(--s)) + 26px); }
+}
+@media (max-width: 760px) {
+  .gkh.gkh-compact:not(.gkh-touch):has(.gkh-layer:not(.gkh-off) .gkh-map) .gka-chip.below { left: 50%; translate: -50%; right: auto; top: 102px; }
+  .gkh.gkh-compact:not(.gkh-touch):has(.gkh-layer:not(.gkh-off) .gkh-map) .gka-col { top: 134px; }
+}
 .gka-chip button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-chip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .gka-chip-main { display: flex; align-items: center; gap: calc(7px * var(--as)); background: none; border: 0; border-radius: 999px;
@@ -561,8 +568,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       const half = active ? Math.ceil((stripWidth || strip.offsetWidth) / 2) : 0;
       // Leave room for the F1 control. A wide confirmation can use the row beneath the camera controls.
       const helpRoom = 150 * (parseFloat(root.style.getPropertyValue('--as')) || 1);
-      chip.style.setProperty('--strip-half', `${half}px`);
-      toggle(chip, 'below', !!active && half + 10 + (chipWidth || chip.offsetWidth) + helpRoom > window.innerWidth / 2);
+      const scale = key => parseFloat(hud?.element?.style.getPropertyValue(key)) || 1;
+      const offset = 10 + Math.max(214 * scale('--ps'), 172 * scale('--s'), half);
+      chip.style.setProperty('--chip-offset', `${offset}px`);
+      toggle(chip, 'below', offset + (chipWidth || chip.offsetWidth) + helpRoom > window.innerWidth / 2);
       return;
     }
     const W = window.innerWidth;
