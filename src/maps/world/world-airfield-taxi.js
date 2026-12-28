@@ -6,49 +6,73 @@ import * as THREE from 'three';
 const cell = v => Math.floor(v/64);
 const key = (i,j) => i*65536+j;
 export function taxiSpace(lanes,pads,field) {
-  const grid = new Map();
-  function put(x0,z0,x1,z1,item) {
-    for (let i=cell(x0); i<=cell(x1); i++) for (let j=cell(z0); j<=cell(z1); j++) {
-      const k = key(i,j);
-      let bucket = grid.get(k);
-      if (!bucket) grid.set(k,bucket=[]);
-      bucket.push(item);
-    }
-  }
+  const grid = new Map(), rows=new Map();
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
     const u=b.x-a.x, v=b.z-a.z;
-    put(Math.min(a.x,b.x)-20,Math.min(a.z,b.z)-20,Math.max(a.x,b.x)+20,Math.max(a.z,b.z)+20,
-      {x:a.x,z:a.z,u,v,inv:1/(u*u+v*v||1)});
+    const leg={x:a.x,z:a.z,u,v,inv:1/(u*u+v*v||1)};
+    // A kilometre-long diagonal needs only a thin band of cells.
+    const first=cell(Math.min(a.x,b.x)-20), last=cell(Math.max(a.x,b.x)+20);
+    for (let col=first;col<=last;col++) {
+      let lo=a.z,hi=b.z;
+      if (last-first>1 && Math.abs(v)>64) {
+        const t=(col*64-20-a.x)/u, r=((col+1)*64+20-a.x)/u;
+        lo+=v*Math.max(0,Math.min(t,r));
+        hi=a.z+v*Math.min(1,Math.max(t,r));
+      }
+      const end=cell(Math.max(lo,hi)+20);
+      for (let row=cell(Math.min(lo,hi)-20);row<=end;row++) {
+        const k=key(col,row);
+        let bucket=grid.get(k);
+        if (!bucket) grid.set(k,bucket=[]);
+        bucket.push(leg);
+      }
+    }
   }
   for (const rings of pads) {
     const {min,max}=new THREE.Box2().setFromPoints(rings[0]);
-    put(min.x,min.y,max.x,max.y,{rings,min,max});
+    // Each ray only crosses edges in its own 64 m north/south band.
+    // Include every courtyard in the same even/odd parity test.
+    const first=cell(min.y), bands=[];
+    for (const ring of rings) {
+      let a=ring.at(-1);
+      for (const b of ring) {
+        const end=cell(Math.max(a.y,b.y));
+        for (let row=cell(Math.min(a.y,b.y));row<=end;row++) {
+          let band=bands[row-first];
+          if (!band) {
+            let bucket=rows.get(row);
+            if (!bucket) rows.set(row,bucket=[]);
+            band=bands[row-first]={min,max,edges:[]};
+            bucket.push(band);
+          }
+          band.edges.push(a,b);
+        }
+        a=b;
+      }
+    }
   }
   // Test against *all* centre lines. A normal edge is 11.5 m from its
   // own line, so 11 m detects an overlapping branch or a tight reversal.
   function clear(x,z,radius,margin=0) {
     if (field.clearance.service.contains(x,z,margin)) return false;
-    const bucket = grid.get(key(cell(x),cell(z)));
-    if (!bucket) return true;
-    for (let i=0;i<bucket.length;i++) {
+    const row=cell(z),bucket = grid.get(key(cell(x),row));
+    if (bucket) for (let i=0;i<bucket.length;i++) {
       const p=bucket[i];
-      if (p.rings) {
-        if (x<p.min.x || x>p.max.x || z<p.min.y || z>p.max.y) continue;
-        let inside=false;
-        for (const ring of p.rings) {
-          let a=ring.at(-1);
-          for (const b of ring) {
-            if ((a.y>z)!==(b.y>z) && x<a.x+(z-a.y)*(b.x-a.x)/(b.y-a.y)) inside=!inside;
-            a=b;
-          }
-        }
-        if (inside) return false;
-      } else {
-        const dx=x-p.x, dz=z-p.z;
-        const t=Math.min(1,Math.max(0,(dx*p.u+dz*p.v)*p.inv));
-        if ((dx-t*p.u)**2+(dz-t*p.v)**2 < radius*radius) return false;
+      const dx=x-p.x, dz=z-p.z;
+      const t=Math.min(1,Math.max(0,(dx*p.u+dz*p.v)*p.inv));
+      if ((dx-t*p.u)**2+(dz-t*p.v)**2 < radius*radius) return false;
+    }
+    const bands=rows.get(row);
+    if (bands) for (let i=0;i<bands.length;i++) {
+      const {min,max,edges}=bands[i];
+      if (x<min.x || x>max.x || z<min.y || z>max.y) continue;
+      let inside=false;
+      for (let j=0;j<edges.length;j+=2) {
+        const a=edges[j],b=edges[j+1];
+        if ((a.y>z)!==(b.y>z) && x<a.x+(z-a.y)*(b.x-a.x)/(b.y-a.y)) inside=!inside;
       }
+      if (inside) return false;
     }
     return true;
   }
