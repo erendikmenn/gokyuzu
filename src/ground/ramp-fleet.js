@@ -511,7 +511,10 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       box(stripe,s*1.111,.864,0,.031,.123,3.127);
       for(const z of [-1.25,-.41,.43,1.27])box(seam,s*1.109,.793,z,.041,.422,.018);
       for(const z of [-.83,.01,.85])box(seam,s*1.11,.726,z,.04,.048,.174);
-      for(const z of [-1.39,1.39])tube(steel,.968*s,.608,z,.145,.856,.145);
+      for(const z of [-1.39,1.39]){
+        tube(seam,.968*s,.715,z,.156,.642,.156);
+        tube(gold,.968*s,.426,z,.173,.053,.173);
+      }
       if(s>0){
         tube(rubber,s*1.02,1.004,2.336,.145,.085,.145);
         tube(amber,s*1.02,1.112,2.336,.107,.14,.107);

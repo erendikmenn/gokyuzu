@@ -115,6 +115,16 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const q = station(p, d, r);
     return new THREE.Vector3(q.x, p.y + y, q.z);
   };
+  // The landing outriggers can be several metres from the chassis datum.
+  // A moving belt or fuel meter must not resample stationary feet.
+  const feet=[];
+  function slab(i,q,base){
+    if(!ground)return base;
+    let last=feet[i];
+    if(!last || last.base!==base || Math.hypot(last.x-q.x,last.z-q.z)>.002)
+      last=feet[i]={x:q.x,z:q.z,base,y:ground(q,pavement).y};
+    return last.y;
+  }
 
   function noseShadow(p,{axle,towOffset},leadIn){
     const offset=towOffset ? .375 : axle>.34 ? .25 : .19;
@@ -218,27 +228,43 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       }
     }
     for (const s of [-1, 1]) {
-      const axle = { ...foot, h };
-      const hub = r => local(axle,.87*s,r,.32);
-      shadow(local(axle,.87*s,0,0),h,.63,.47,.89);
+      const axle=station(base,.87*s);
+      axle.y=slab(s<0?0:1,axle,foot.y);
+      const hub = r => local(axle,0,r,.32);
+      shadow(axle,h,.63,.47,.89);
+      beam(dark,hub(0),local(base,.87*s,0,.644),.273,.298);
       tubes.beam(0x202229, hub(-.324), hub(.324), .64, .64);
       tubes.beam(bright, hub(-.341), hub(.341), .397,.397);
       tubes.beam(0x526071, hub(-.379), hub(.379), .25,.25);
+      tubes.beam(steel,hub(-.393),hub(.393),.143,.143);
+      for(const x of [-.378,.378]){
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3;
+          box(bright,local(axle,.096*Math.cos(a),x,.32+.096*Math.sin(a)),.036,.023,.023,h);
+        }
+      }
     }
   }
 
   function stairs(p, floor, k) {
     const rise = (floor - 1.05) / 20;
     const deploy = ease((k - .85) / .15);
+    const settle=ease((k-.916)/.084);
     const foot = 2.94 + deploy * 1.72;
-    const start = 1.055 - .89 * deploy;
+    const left=deploy ? slab(2,station(p,foot,-.63),p.y)-p.y : 0;
+    const right=deploy ? slab(3,station(p,foot,.63),p.y)-p.y : 0;
+    const groundStep=(left+right)*.5;
+    const start = 1.055 - .89 * deploy + groundStep*deploy;
     const step = (d,y,h,depth) => {
       box(steel,local(p,d,0,y-.035),1.25,.07,depth,p.h);
       box(yellow,local(p,d+depth/2,0,y-.023),1.247,.047,.024,p.h);
       box(bright,local(p,d-depth/2,0,y+h/2),1.18,h,.022,p.h);
     };
     box(steel,local(p,2.165,0,1.018),1.26,.071,1.54,p.h);
-    if(deploy>.001) for (let i=0;i<6;i++) step(foot-i*.286*deploy,start+i*.15*deploy,.15*deploy+.001,.284);
+    if(deploy>.001)for(let i=0;i<6;i++){
+      const rise=(1.055-start)/6;
+      step(foot-i*.286*deploy,start+i*rise,rise+.001,.284*deploy);
+    }
     for (let i=1;i<=20;i++) step(1.525-i*.25,1.05+rise*i,i===20?.01:rise,.25);
     box(steel,local(p,-3.933,0,floor-.076),1.31,.11,.751,p.h);
     // The rubber landing lip moves with the sill, clear of the fuselage.
@@ -253,7 +279,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       const end=-4.26+slide, top=Math.max(-3.55,end);
       for(const h of [-.126,.5,1]){
         const w=h<0?.12:.052;
-        if(deploy>.001)beam(h>0?yellow:steel,at(foot,start+h),at(2.94,1.05+h),w,w);
+        if(deploy>.001)beam(h>0?yellow:steel,at(foot,start+(h>0?h:-.079)),at(2.94,1.05+h),w,w);
         beam(h>0?yellow:steel,at(2.94,1.05+h),at(1.4,1.05+h),w,w);
         const limit=h>0?top:-3.55;
         beam(h>0?yellow:steel,at(1.4,1.05+h),at(limit,floor+h),w,w);
@@ -281,16 +307,23 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(steel,at(2.17,.899),.135,.16,1.58,p.h);
       if(deploy>.001) {
         beam(white,at(foot,start-.077),at(2.94,.98),.134,.115);
-        box(0x252d32,at(foot,start-.13),.182,.069,.258,p.h);
-        if(deploy>.8)shadow(at(foot,0),p.h,.21,.28,.83*ease((deploy-.8)/.2));
+        const grade=s<0?left:right;
+        const adjust=(grade-groundStep)*settle;
+        box(0x252d32,at(foot,start-.13+adjust*.5),.182,Math.max(.02,.069-adjust),.258,p.h);
+        if(deploy>.8)shadow(at(foot,grade),p.h,.21,.28,.83*ease((deploy-.8)/.2));
         box(bright,at((foot+2.94)*.5,(start+1.05)*.5+.449),.053,1.13,.053,p.h);
       }
       for(const d of [-1.39,1.39]){
-        const offset=.962*s, bottom=.49*(1-deploy);
-        box(steel,local(p,d,offset,.516+bottom/2),.1,1-bottom,.1,p.h);
-        box(dark,local(p,d,offset,bottom+.044),.264,.086,.251,p.h);
-        box(yellow,local(p,d,offset,bottom+.123),.126,.066,.126,p.h);
-        if(deploy>.65)shadow(local(p,d,offset,0),p.h,.31,.32,.84*ease((deploy-.65)/.35));
+        const offset=.968*s, pad=y=>local(p,d,offset,y);
+        const grade=settle ? slab(4+(s>0?2:0)+(d>0?1:0),pad(0),p.y)-p.y : 0;
+        const bottom=.218*(1-settle)+grade*settle;
+        // The bright piston retreats into its fixed dark sleeve. Only
+        // the rubber sole and its steel shoe move down onto the apron.
+        tubes.beam(bright,pad(bottom+.078),pad(.51),.095,.095);
+        box(0x20252a,pad(bottom+.024),.306,.046,.285,p.h);
+        box(steel,pad(bottom+.067),.286,.044,.267,p.h);
+        box(yellow,pad(bottom+.111),.142,.056,.142,p.h);
+        if(settle>.48)shadow(pad(grade),p.h,.33,.32,.84*ease((settle-.48)/.52));
       }
     }
   }
