@@ -35,7 +35,9 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const compact of [false,tru
   const root=new Group();
   const ctx={renderer:{isWebGPURenderer:true,capabilities:{maxTextureSize:compact?4096:16384}}};
   const site=gameAirfield(root,field,[airport],utm,night,ctx);
+  const initial=budget(root);
   site.update(site.gate);
+  assert.deepEqual(budget(root),initial,'no transient extra draw at the stand');
   const taxi=root.getObjectByName('taxiways'),apron=root.getObjectByName('aprons');
   const ink=root.getObjectByName('taxi-markings');
   const taxiColor=paving(taxi),concrete=paving(apron),paint=paving(ink);

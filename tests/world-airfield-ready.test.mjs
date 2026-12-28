@@ -15,12 +15,33 @@ for (const regional of [undefined,'sf','ist','tr']) {
   assert.ok(site.surveyReady && !site.needsTiles,'no extra wait for a resident or regional field');
   site.dispose();
 }
+function initialBoard(object,site) {
+  const gate=site.gate, before=structuredClone(gate);
+  const marker=object.getObjectByName('world-gate-'+gate.icao);
+  const board=marker.getObjectByName(gate.label), locator=marker.getObjectByName('gate-locator');
+  assert.ok(board.visible && !locator.visible,'no approach clone at the aircraft origin before the first tick');
+  const start=board.position.clone();
+  site.update(gate);
+  assert.ok(board.visible && !locator.visible);
+  site.update({x:gate.x+300,z:gate.z});
+  assert.ok(locator.visible && locator.position.y>14,'activate only at approach distance');
+  site.update(gate);
+  assert.deepEqual(board.position,start);
+  assert.deepEqual(site.gate,before);
+}
+for (const id of ['SBGR','KJFK','EGLL','LFPG']) {
+  const record=sample(id),utm=freeGrid(record),{field,airport}=airportRecord(record,utm);
+  const object=new Group(),site=gameAirfield(object,field,[airport],utm);
+  initialBoard(object,site);
+  site.dispose();
+}
 function fixture(lon) {
   const utm=freeGrid({lon,lat:-.0003});
   const airport={icao:'TEST',runways:[{width:45,surface:'ASP',ends:[
     {x:-154.5,z:1400,ident:'36'},{x:-154.5,z:-1400,ident:'18'},
   ]}]};
   const object=new Group(), site=gameAirfield(object,{id:airport.icao},[airport],utm);
+  initialBoard(object,site);
   const t=coverPlan(utm.inv(site.gate.x,-site.gate.z),3);
   assert.ok(Math.hypot(site.gate.x,site.gate.z)<1e-8);
   return {object,site,t};

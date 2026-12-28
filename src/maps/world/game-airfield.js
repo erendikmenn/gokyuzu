@@ -858,6 +858,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
+  // The approach arrow starts at the aircraft origin until the first
+  // camera update. Initialise the parked state before exposing the group.
+  showGate?.(gate);
   const clearance = protectedAreas(x,z,frames,gate);
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
