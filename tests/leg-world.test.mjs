@@ -100,6 +100,30 @@ function flight(map, spawn, { mission, ac = 'a350', destination } = {}) {
   metrics.seekFinal('LTBJ');
   assert.equal(events.at(-1).dst, 'LTBJ');
 }
+for (const chart of [true, false]) {
+  // The model can publish its directory after the recorder is attached. A
+  // local identifier must wait for a match, even when the chart never changes.
+  const map = { id: 'world', runways: { airports: [] } };
+  const { metrics, events, navRoute, state } = flight(map, { airport: 'US-1234', x: 0, z: 0 });
+  if (chart) navRoute.approach = { rw: { airport: 'GB-0042' } };
+  else state.choice.destination = 'GB-0042';
+  metrics.start();
+  assert.ok(!('src' in events[0] || 'dst' in events[0]));
+  map.runways.airports.push({ icao: 'US-1234' }, { icao: 'GB-0042' });
+  metrics.saved();
+  assert.deepEqual([events.at(-1).src, events.at(-1).dst], ['US-1234', 'GB-0042']);
+  metrics.seekFinal('AU-1000');
+  assert.equal(events.at(-1).dst, undefined);
+  map.runways.nearby = [{ icao: 'AU-1000' }];
+  metrics.saved();
+  assert.equal(events.at(-1).dst, 'AU-1000');
+  navRoute.setApproach(runwayEnds(anchor('KJFK').runways)[0], 'airliner');
+  metrics.frame(.1, .1, false);
+  navRoute.clear();
+  map.runways.nearby = [{ icao: 'KJFK' }];
+  metrics.pagehide(false);
+  assert.equal(events.at(-1).dst, undefined, 'a late directory cannot revive a cancelled approach');
+}
 for (const bad of ['UNKNOWN', 'USER-1', 'AIR-GGB', 'WORLD', 'K--JFK', '-SFO', 'PRIVATE9', 'x@y', '12.34']) {
   const map = { id: 'world', runways: { airports: [] } };
   const { metrics, events, navRoute, state } = flight(map, { airport: bad, id: bad, x: 0, z: 0 });

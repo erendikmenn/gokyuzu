@@ -38,13 +38,13 @@ function airportLookup(map, world) {
   // Catalog ids and ICAO codes may differ. Report the same code as runwayEnds.
   return (code, fromModel = false) => {
     if (typeof code !== 'string' || !code || code.length > 16) return;
-    const fields = map.fields || [map.field, map.arrival];
+    const fields = map.fields?.length ? map.fields : [map.field, map.arrival];
     const field = fields.find(f => f?.id === code || f?.icao === code);
     if (field) return validCode(codeOf(field)) ? codeOf(field) : undefined;
     if (!validCode(code)) return;
     const data = world.runways, fixed = data?.airports;
-    if (fixed?.some(a => a.icao === code) || data?.nearby?.some(a => a.icao === code) ||
-        map.runways?.airports?.some(a => a.icao === code)) return code;
+    if (fixed?.some(a => a?.icao === code) || data?.nearby?.some(a => a?.icao === code) ||
+        map.runways?.airports?.some(a => a?.icao === code)) return code;
     // Cold start without a directory: narrow fallback only for a model-provided
     // airport, never a menu string, arbitrary waypoint, or free-form spawn id.
     if (fromModel && !fixed?.length && !map.runways?.airports?.length && !fields.some(Boolean) &&
@@ -76,17 +76,22 @@ export function createLegMetrics({ state, map, send }) {
   const metres = map.distance || distance;
   let leg = 0, open = false, src, dst, sp, rate, real, sim, way, lastTick;
   let resets, finished, contact, landed, lastApproach, lastRequest, lastService, hadDestination;
-  let tookOff, depRwy, lastClearance;
+  let tookOff, depRwy, lastClearance, pendingSrc, pendingDst;
   const previous = { x: 0, z: 0 };
   let pending = 0, published = 0, suspended = false;
   function rememberApproach() {
     lastApproach = navRoute.approach;
     lastRequest = requested();
   }
+  function selectTarget(code, selection) {
+    dst = airport(code, true) || target || airport(selection);
+    const candidate = code || selection;
+    pendingDst = globe && !dst && validCode(candidate) ? candidate : undefined;
+  }
   function updateTarget() {
     if (!open || contact || (lastApproach === navRoute.approach && lastRequest === requested())) return;
     rememberApproach();
-    dst = approach() || target;
+    selectTarget(lastRequest);
   }
   function anchor() {
     previous.x = view.position.x;
@@ -98,6 +103,10 @@ export function createLegMetrics({ state, map, send }) {
   function emit(st, outcome, step) {
     // A chart edit can be followed by a save or pagehide before the next frame.
     updateTarget();
+    // Local idents must be backed by the directory, which may have arrived
+    // since start or seek. Retry only when publishing, never resurrect an edit.
+    if (open && !src && pendingSrc) src = airport(pendingSrc);
+    if (open && !dst && pendingDst && !contact) dst = airport(pendingDst);
     const data = { lv: 1, st, leg, mp, ac, rate, real: Math.floor(real + 1e-8), sim: Math.floor(sim + 1e-8), km: Math.round(way / 100) / 10 };
     if (src) data.src = src;
     const destination = contact?.rated ? contact.airport : dst;
@@ -121,16 +130,18 @@ export function createLegMetrics({ state, map, send }) {
     // A streamed arrival may already have left the active terrain window.
     src = departure === undefined ? airport(spawn?.airport, true) || airport(runwayCode(task?.start?.runway))
       : landed && departure === dst ? dst : airport(departure);
+    pendingSrc = globe && !src && departure === undefined && validCode(spawn?.airport) ? spawn.airport : undefined;
     sp = undefined;
     let selection;
     if (globe && departure === undefined && !mission) {
       const origin = airport(codeOf(map.field || map.fields?.[0]));
       if (!spawn?.airport && (spawn?.gate || (spawn?.runwayEnd && !spawn.final))) src = origin;
       sp = worldSpawn(map, spawn);
-      selection = spawn?.final ? origin : airport(state.choice?.destination) || airport(codeOf(map.arrival || map.fields?.[1]));
+      selection = spawn?.final ? origin : airport(state.choice?.destination) ||
+        codeOf(map.arrival || map.fields?.[1]) || state.choice?.destination;
     }
     // A takeoff after a completed landing may still have the old approach on the chart.
-    dst = airport(final) || (landed && navRoute.approach === lastApproach ? undefined : approach()) || target || selection;
+    selectTarget(final || (landed && navRoute.approach === lastApproach ? undefined : requested()), selection);
     rememberApproach();
     hadDestination = false;
     rate = 1;
@@ -174,7 +185,7 @@ export function createLegMetrics({ state, map, send }) {
     const code = airport(strip?.airport || world.runwayAt?.(p.x, p.z)?.airport, true);
     if (code) {
       src = code;
-      if (RUNWAY.test(strip?.ident)) depRwy = strip.ident;
+      if (typeof strip?.ident === 'string' && RUNWAY.test(strip.ident)) depRwy = strip.ident;
     }
   });
   view.on('touchdown', info => {
@@ -281,7 +292,7 @@ export function createLegMetrics({ state, map, send }) {
       tookOff = true;
       rememberApproach();
       finished = navRoute.finished;
-      dst = airport(code, true);
+      selectTarget(code);
       anchor();
       emit('seek', undefined, 'final');
     },

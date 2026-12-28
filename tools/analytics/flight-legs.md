@@ -47,7 +47,9 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   `dst` için seçilen yaklaşmayı veya doğrulanmış varış meydanını kullanır. İki
   meydanın katalog kimliği ile ICAO kodu farklıysa pistlerdeki kod geçerlidir.
   Çevrede yüklenen meydanlar kendiliğinden hedef olmaz. Boş dizinde yalnızca
-  uçuş modelinin dört harfli meydan kodu kabul edilir. Havadaki manzara başlangıcı
+  uçuş modelinin dört harfli meydan kodu kabul edilir. Yerel kodlar dizin
+  yüklendikten sonraki ilk bildirimde yeniden doğrulanır. İptal edilen hedefler
+  geri getirilmez. Havadaki manzara başlangıcı
   bir kalkış sayılmaz. Son yaklaşma alıştırmasında ilk meydan hedeftir.
 - İsteğe bağlı `sp`, Dünya haritasının ürettiği başlangıç seçeneklerinden birinin
   kimliğidir (ör. `WORLD-GATE-KJFK`, `WORLD-KJFK-31L`). Raporda yalnızca oyun
