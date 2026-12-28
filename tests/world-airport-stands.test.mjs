@@ -1,0 +1,42 @@
+// Offline. --assets also checks the painted nose-wheel marks in the regional pack.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gatePositions } from '../data/world/airfield-gates.js';
+import { distanceM } from '../src/maps/world-airports/geo.js';
+import { regionalGrid } from '../src/maps/world/region-grid.js';
+import { worldGate } from '../src/maps/world/game-gate.js';
+
+// DHMİ AD 2 LTBJ PRKG-A, 24 DEC 26. The INS reference and the end
+// of the painted lead-in on OSM way 739787824 are 1.78 m apart.
+const ins = { lat: 38 + 17 / 60 + 23.46 / 3600, lon: 27 + 9 / 60 + 3.65 / 3600 };
+assert.deepEqual(gatePositions.LTBJ?.slice(0, 2), ['42', true]);
+const [, , lon, lat] = gatePositions.LTBJ;
+assert.ok(distanceM(ins, { lon, lat }) < 2);
+
+const read = path => JSON.parse(readFileSync(path, 'utf8'));
+const grid = regionalGrid(read('data/tr/region.json'));
+const utm = { fwd(lon, lat) {
+  const { x, z } = grid.position({ lon, lat });
+  return [x, -z];
+} };
+const fields = read('data/tr/runways.json').airports;
+for (const icao of ['LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD']) {
+  const gate = worldGate(fields.find(f => f.icao === icao), utm);
+  assert.ok(gate?.mapped, icao);
+  if (icao === 'LTBJ') {
+    assert.equal(gate.label, 'Kapı 42');
+    assert.ok(Math.abs(gate.headingDeg - 255.6) < .1);
+    assert.ok(distanceM(ins, grid.point(gate.stop.x, gate.stop.z)) < 2);
+  }
+  if (!process.argv.includes('--assets')) continue;
+  const { origin, stands, jetbridges } = read('assets/tr/airports/' + icao.toLowerCase() + '.json');
+  const matches = stands.filter(s => Math.hypot(origin[0] + s.x - gate.stop.x, origin[1] + s.z - gate.stop.z) < .02);
+  assert.equal(matches.length, 1, icao);
+  const [s] = matches;
+  assert.ok(Math.abs(s.h - gate.headingDeg) < .1, icao);
+  if (icao === 'LTBJ') {
+    assert.ok(s.jb && s.cls === 'wide');
+    assert.ok(jetbridges.some(j => j.sp?.[0] === s.x && j.sp[1] === s.z && !j.fixed && !j.occ));
+  } else assert.equal(s.ref, gate.id, icao);
+}
+console.log('PASS  surveyed Türkiye parking positions and İzmir 42 lead-in');

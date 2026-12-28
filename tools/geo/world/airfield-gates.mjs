@@ -29,6 +29,11 @@ for (const map of ['ist', 'sf', 'tr']) {
 // Retain the final straight segment of verified aeroway=parking_position
 // ways or taxilanes ending at named parking positions. © OpenStreetMap contributors.
 result.set('LTFM', ['D16', true, 28.7437026, 41.2679209, 28.7439668, 41.2679968]); // way 1333487844
+// İzmir's OSM stands have no ref. DHMİ AD 2 LTBJ PRKG-A (AIRAC 13/26,
+// 24 DEC 26), apron 1 stand 42: 38°17′23.46″N 027°09′03.65″E.
+// Way 739787824 ends within 2 m at the regional wide stand with a bridge.
+// Follow its straight inbound segment to the model's nose-wheel mark.
+result.set('LTBJ', ['42', true, 27.1509973, 38.2898407, 27.1520996, 38.290062]);
 result.set('KJFK', ['B47', true, -73.7803833, 40.6362086, -73.7789219, 40.6363419]); // way 1009805341
 result.set('KSFO', ['A7', true, -122.388676, 37.6127366, -122.3880984, 37.6124172]); // way 735028755
 result.set('EGLL', ['417', true, -.444432, 51.4617964, -.443169, 51.4614539]); // way 405711675
