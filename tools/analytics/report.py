@@ -1558,6 +1558,14 @@ LEG_STEPS = 32
 LEG_LIMITS = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
 LEG_PLACEHOLDERS = {'AIR', 'AIRBORNE', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN',
                     'HOME', 'ORIGIN', 'START', 'END', 'TARGET', 'DEST', 'MAP', 'WORLD', 'USER', 'VIRTUAL', 'SYNTH'}
+LEG_RUNWAY = r'(?:0[1-9]|[12][0-9]|3[0-6])[LCR]?'
+LEG_WORLD_SPAWN = re.compile(r'WORLD-(?:(?:GATE|AIR|FINAL|CITY|BRIDGE|KIZKULESI)-([A-Z0-9-]{2,8})'
+                             r'|([A-Z0-9-]{2,8})-' + LEG_RUNWAY + ')')
+
+
+def leg_airport(code, page):
+    return (2 <= len(code) <= 8 and re.fullmatch(r'[A-Z0-9]+(?:-[A-Z0-9]+)*', code)
+            and code.split('-')[0] not in LEG_PLACEHOLDERS and code != page)
 
 
 def leg_observation(q):
@@ -1579,9 +1587,12 @@ def leg_observation(q):
     # and filter spawn markers. Never echo a page id as an optional token.
     for k in ('src', 'dst'):
         code = q.get(k, '')
-        if (2 <= len(code) <= 8 and re.fullmatch(r'[A-Z0-9]+(?:-[A-Z0-9]+)*', code)
-                and code.split('-')[0] not in LEG_PLACEHOLDERS and code != q['s']):
+        if leg_airport(code, q['s']):
             event[k] = code
+    if event['mp'] == 'world' and q.get('sp') != q['s']:
+        spawn = LEG_WORLD_SPAWN.fullmatch(q.get('sp', ''))
+        if spawn and leg_airport(spawn[1] or spawn[2], q['s']):
+            event['sp'] = q['sp']
     for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
         if re.fullmatch(pattern, q.get(k, '')) and q[k] != q['s']:
             event[k] = q[k]
@@ -1619,7 +1630,7 @@ def flight_legs(pages):
             f['at'] = min(f['at'], at)
             for k in ('real', 'sim', 'km10'):
                 f[k] = max(f[k], e[k])
-            for k in ('src', 'dst', 'mid', 'rate'):
+            for k in ('src', 'dst', 'sp', 'mid', 'rate'):
                 if k in e:
                     f[k] = e[k]
             f['events'][st] += 1
@@ -3554,7 +3565,7 @@ def write_json(payload, path):
 
 def write_legs_jsonl(legs, path):
     """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
-    fields = ('mp', 'ac', 'src', 'dst', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
+    fields = ('mp', 'ac', 'src', 'dst', 'sp', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
               'events', 'rates', 'mission', 'service', 'touch')
     with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
         for index, f in enumerate(legs, 1):

@@ -53,6 +53,20 @@ def example():
 
 
 class LegTests(unittest.TestCase):
+    def test_world_selection_is_a_game_spawn_only(self):
+        choices = ['WORLD-GATE-KJFK', 'WORLD-LTFM-17L', 'WORLD-FINAL-EGLL', 'WORLD-AIR-US-4321',
+                   'WORLD-BRIDGE-KSFO', 'WORLD-CITY-LTAC', 'WORLD-KIZKULESI-LTBA']
+        rejected = ['WORLD-GATE-USER-1', 'WORLD-GATE-K--JFK', 'WORLD-LTFM-77', 'WORLD-GATE-',
+                    'WORLD-MY-PLACE', 'private-page', 'my text', 'WORLD-AIR-123456789']
+        d = load([line(i, 'start', leg=i + 1, sp=sp) for i, sp in enumerate(choices + rejected)] +
+                 [line(80, 'start', leg=81, mp='sf', sp=choices[0])])
+        self.assertEqual([f['sp'] for f in d.legs if 'sp' in f], choices)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'choices.jsonl'
+            R.write_legs_jsonl(d.legs, out)
+            rows = list(map(json.loads, out.read_text().splitlines()))
+            self.assertEqual([r['sp'] for r in rows if 'sp' in r], choices)
+
     def test_arrival_is_distinct_from_measured_landing(self):
         def result(i, sink, outcome='landed'):
             return line(i, 'end', i, leg=i, outcome=outcome, step='approach',

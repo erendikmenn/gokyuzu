@@ -31,6 +31,16 @@ o gün için ölçüm yapılmış sayılmaz. Yeni veri yoksa yeni tablo da oluş
   dünya kataloğu bulunmadığından kod biçimi (2–8 büyük ASCII harf, rakam veya aradaki
   tire) ve bilinen yapay yer işaretleri denetlenir. `mid` ve `step` için yalnızca küçük
   ASCII harf, rakam, alt çizgi ve tire kabul edilir. Uzunluk sınırları sırasıyla 64 ve 32.
+- Dünya'da oyuncunun kullandığı ortak uçuş kaydedicisi `src` için kalkış meydanını,
+  `dst` için seçilen yaklaşmayı veya doğrulanmış varış meydanını kullanır. İki
+  meydanın katalog kimliği ile ICAO kodu farklıysa pistlerdeki kod geçerlidir.
+  Çevrede yüklenen meydanlar kendiliğinden hedef olmaz. Boş dizinde yalnızca
+  uçuş modelinin dört harfli meydan kodu kabul edilir. Havadaki manzara başlangıcı
+  bir kalkış sayılmaz. Son yaklaşma alıştırmasında ilk meydan hedeftir.
+- İsteğe bağlı `sp`, Dünya haritasının ürettiği başlangıç seçeneklerinden birinin
+  kimliğidir (ör. `WORLD-GATE-KJFK`, `WORLD-KJFK-31L`). Raporda yalnızca oyun
+  kalıplarına uyan seçimler yerel bölüm çıktısına girer. Görevde `mid` kullanılır.
+  İkinci kalkışa ilk menü seçimi taşınmaz. Bu alanlar sayfa kimliği içermez.
 
 ## Mevcut v1 panosu
 
