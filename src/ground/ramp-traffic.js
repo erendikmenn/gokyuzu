@@ -66,7 +66,7 @@ export function serviceRoads(stop, id) {
   const { door, hold } = layout;
   const spacing = 3.85, d = hold[0] + spacing;
   const bays = {
-    tug: station(stop, 6.4, 12, -90),
+    tug: station(stop, 11.6, 12, -90),
     stairs: station(stop, 2.4, -18, -65),
     tanker: station(stop, .4, wide ? 24 : 18, 46),
     train: station(stop, d - 16, wide ? 20.5 : 15.3, -90),

@@ -87,11 +87,11 @@ function guidancePaint(gate, base = false, native = false) {
       }
     }
     c.fillStyle = '#172029';
-    c.fillRect(-7, 46, 14, 6.8);
+    c.fillRect(-3.6, 45, 7.2, 3.5);
     c.fillStyle = '#ffcf27';
-    c.font = 'bold 5px Arial, sans-serif';
+    c.font = 'bold 2.4px Arial, sans-serif';
     c.textAlign = 'center';
-    c.fillText(gate.label, 0, 51, 13);
+    c.fillText(gate.label, 0, 47.55, 6.56);
   });
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: .42, roughness: .87 });
   const paint = new THREE.Mesh(new THREE.PlaneGeometry(88, reach + 48, native ? 10 : 1, native ? 14 : 1).rotateX(-Math.PI / 2), material);

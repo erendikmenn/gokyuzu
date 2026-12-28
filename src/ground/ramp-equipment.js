@@ -99,6 +99,10 @@ export function equipment(root, ground) {
       segment(0x38516b, a, b, 1.52, w + .016, .84);
       segment(steel, a, b, -.1, w + .05, .23);
       segment(0xc1c7cd, a, b, 2.65 - .025 * i, w + .07, .18);
+      segment(0x24354a,a,b,1.94,w+.023,.086);
+      segment(steel,a,b,.998,w+.028,.11);
+      segment(0x44535e,a,b,.182,w+.054,.098);
+      segment(0x8fa0ad,a,b,2.772,w*.54,.112);
       for (let j = 0; j < 4; j++) {
         const v = lerp(a, b, j / 4);
         box(white, raised(v, 1.52), w + .045, .89, .075, Math.atan2(b.x - a.x, a.z - b.z) / rad);
@@ -110,7 +114,16 @@ export function equipment(root, ground) {
       box(i % 2 ? 0x515a63 : dark, local(head, 0, .37 + .082 * i, 1.28), .083, 2.74, 2.72, h);
     box(yellow, local(head, 0, .38, -.035), .76, .07, 2.48, h);
     const foot = ground(head, 0);
-    beam(steel, raised(foot, .4), head, .55, .55);
+    const base={...foot,h};
+    for(const s of [-1,1]){
+      const a=local(base,.681*s,0,.65),b=local(head,.681*s,0,-.02);
+      tubes.beam(0x566775,a,lerp(a,b,.64),.388,.388);
+      tubes.beam(bright,lerp(a,b,.62),b,.257,.257);
+      for(const k of [.08,.147,.214])tubes.beam(k===.147?dark:yellow,lerp(a,b,k),lerp(a,b,k+.065),.403,.403);
+      box(steel,local(head,s*.682,0,-.17),.796,.23,.46,h);
+    }
+    beam(steel,local(base,.68,0,.97),local(base,-.68,0,1.66),.102,.102);
+    beam(steel,local(base,-.68,0,.97),local(base,.68,0,1.66),.102,.102);
     box(steel, raised(foot, .58), .65, .31, 2.2, h);
     for (const s of [-1, 1]) {
       const axle = { ...foot, h };
@@ -143,14 +156,15 @@ export function equipment(root, ground) {
   function stairs(p, floor, k) {
     const rise = (floor - 1.05) / 20;
     const deploy = ease((k - .85) / .15);
-    const foot = 1.4 + deploy * 1.82;
-    const start = 1.05 - .89 * deploy;
+    const foot = 2.94 + deploy * 1.72;
+    const start = 1.055 - .89 * deploy;
     const step = (d,y,h,depth) => {
       box(steel,local(p,d,0,y-.035),1.25,.07,depth,p.h);
       box(yellow,local(p,d+depth/2,0,y-.023),1.247,.047,.024,p.h);
       box(bright,local(p,d-depth/2,0,y+h/2),1.18,h,.022,p.h);
     };
-    for (let i=0;i<6;i++) step(foot-i*.29*deploy,start+i*.15*deploy,.15*deploy+.001,.29);
+    box(steel,local(p,2.165,0,1.018),1.26,.071,1.54,p.h);
+    for (let i=0;i<6;i++) step(foot-i*.286*deploy,start+i*.15*deploy,.15*deploy+.001,.284);
     for (let i=1;i<=20;i++) step(1.525-i*.25,1.05+rise*i,i===20?.01:rise,.25);
     box(steel,local(p,-3.933,0,floor-.055),1.31,.11,.751,p.h);
     for (const s of [-1,1]) {
@@ -158,11 +172,12 @@ export function equipment(root, ground) {
       const at=(d,y)=>local(p,d,r,y);
       for(const h of [-.126,.5,1]){
         const w=h<0?.12:.052;
-        beam(h>0?yellow:steel,at(foot,start+h),at(1.4,1.05+h),w,w);
+        if(deploy>.001)beam(h>0?yellow:steel,at(foot,start+h),at(2.94,1.05+h),w,w);
+        beam(h>0?yellow:steel,at(2.94,1.05+h),at(1.4,1.05+h),w,w);
         beam(h>0?yellow:steel,at(1.4,1.05+h),at(-3.55,floor+h),w,w);
         beam(h>0?yellow:steel,at(-3.55,floor+h),at(-4.26,floor+h),w,w);
       }
-      for(const [d,y] of [[foot,start],[1.4,1.05],[.17,1.05+rise*5],[-1.08,1.05+rise*10],
+      for(const [d,y] of [[foot,start],[2.94,1.05],[1.4,1.05],[.17,1.05+rise*5],[-1.08,1.05+rise*10],
                           [-2.33,1.05+rise*15],[-3.55,floor],[-4.22,floor]])
         box(bright,at(d,y+.464),.054,1.15,.055,p.h);
       beam(steel,at(-2.6,.917),at(-.63,1+rise*8),.13,.14);
@@ -179,9 +194,7 @@ export function equipment(root, ground) {
   function train(vehicles, nose, hold, k, t) {
     const [tractor, first, second] = vehicles;
     const palette=[0x325987,0x454143,0xad4435,0x244348,0xe3a14b,0x656c77];
-    let remaining = t?.phase==='unloading'? Math.floor(t.progress*16)
-      : t?.phase==='loading'? Math.ceil((1-t.progress)*16)
-      : ['empty','refuel','load'].includes(t?.phase)?16:0;
+    let remaining = t?.count ? Math.round(16*(t.count-t.bags)/t.count) : 0;
     for (const [lead, cart] of [[tractor, first], [first, second]]) {
       beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
       // A clear opening on the aircraft side. Cargo leaves with the train.

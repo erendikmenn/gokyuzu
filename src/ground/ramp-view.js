@@ -10,11 +10,11 @@ export function serviceShot(t,id,actors) {
   const wide=id==='a350';
   switch(t.phase){
     case 'unloading': case 'empty': case 'load': case 'loading': case 'loaded':
-      return shot(point(hold[0]-9,wide?13:11,5.3),point(hold[0],wide?5.5:4.6,hold[2]*.63));
+      return shot(point(hold[0]-9.8,wide?11:10,4.6),point(hold[0],wide?5.5:4.6,hold[2]*.63));
     case 'refuel': {
       const vehicle=actors?.tanker;
-      const d=fuel[0]+(wide?7.3:4.9);
-      const eye=point(d+4.1,fuel[1]+(wide?10:8.7),4.1);
+      const d=fuel[0]+(wide?6.7:4.9);
+      const eye=point(fuel[0]-(wide?6:5),fuel[1]+(wide?11.5:10.2),4.76);
       const focus=point(d,fuel[1],2.2);
       if(vehicle) {
         const travel=1-t.tanker;
@@ -27,7 +27,7 @@ export function serviceShot(t,id,actors) {
       const v=actors?.tug;
       return shot(point(9.7,10.8,3.6),v ? {...v,y:1.45} : point(4,0,1.45));
     }
-    case 'towing': case 'start': case 'route':
+    case 'towing': case 'start': case 'starting': case 'route':
       return shot(point(17,18,11),point(-1.5,1,1.89));
     case 'docking': case 'disconnect': case 'unload':
       return shot(point(-8.55,door[1]-10.5,4.33),point(door[0],door[1]-3.5,door[2]*.61));

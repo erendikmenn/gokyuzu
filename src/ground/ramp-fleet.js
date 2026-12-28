@@ -183,7 +183,9 @@ function model(name,[width,r,w,stations]){
     }
     for(const s of sides)box(steel,s*.29,.46,-1.728,.07,.085,.77,0,-s*.82);
     rounded(body,0,1.927,0,1.64,.108,2.935,.047);
-    box(0x364b60,.738,1.239,0,.077,1.1,2.733);
+    // Tie down the far side below the load line and roll up both curtains.
+    box(0x3f596e,.741,.8,0,.069,.22,2.733);
+    for(const z of [-.93,.89])box(bright,.741,1.309,z,.045,1.134,.044);
   }else if(name==='stairs_truck'){
     // Hydraulic platform. The foot of the stairs must stay unobstructed.
     for(const s of sides){
@@ -226,6 +228,40 @@ function lettering(name,group){
   return ()=>{mat.dispose();map.dispose();geo.dispose();};
 }
 
+// Local soft contact shadows stay with each axle on low settings too.
+// A shared pass per chassis fades to transparent at its footprint edge.
+function contact([width,r,w,stations]){
+  const p=[],colors=[],indices=[];
+  function oval(x,z,sx,sz,alpha){
+    const start=p.length/3;
+    for(const [rad,a] of [[.04,alpha],[.68,alpha*.78],[1,0]]){
+      for(let i=0;i<20;i++){
+        const angle=i*pi/10;
+        p.push(x+Math.sin(angle)*rad*sx,.094,z+Math.cos(angle)*rad*sz);
+        colors.push(.005,.008,.017,a);
+      }
+    }
+    for(let i=0;i<20;i++){
+      const j=(i+1)%20;
+      indices.push(start,start+i,start+j);
+      for(let k=0;k<2;k++){
+        const q=start+20*k;
+        indices.push(q+i,q+20+i,q+j,q+j,q+20+i,q+20+j);
+      }
+    }
+  }
+  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,.32);
+  for(const d of stations)for(const s of sides)oval((width-w)*s*.5,-d,w*1.23,r*1.151,.55);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  g.setIndex(indices);
+  const m=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});
+  const shadow=new T.Mesh(g,m);
+  shadow.name='tyre-contact';
+  return shadow;
+}
+
 export function nearFleet(name,axles){
   const group=new T.Group(), [,r,w,stations]=axles;
   group.name=name+'-close';
@@ -236,6 +272,8 @@ export function nearFleet(name,axles){
     obj.castShadow=obj.receiveShadow=true;
     group.add(obj);
   }
+  const shadow=contact(axles);
+  group.add(shadow);
   const freePlate=lettering(name,group);
   const wheelPose=new T.Object3D();
   function roll(angle,steer){
@@ -250,6 +288,7 @@ export function nearFleet(name,axles){
   }
   roll(0,0);
   return {group,roll,dispose(){
+    shadow.geometry.dispose();shadow.material.dispose();
     freePlate?.();shell.geometry.dispose();wheels.geometry.dispose();wheels.dispose();paint.dispose();
   }};
 }
