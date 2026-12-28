@@ -96,18 +96,24 @@ export function network(paths,origins) {
   return queue;
 }
 
-// Return a runway whose protected pavement would be entered by this edge.
-// Account for long edges with both endpoints outside the runway.
-export function enters(a,b,strips,margin) {
-  for(const r of strips) {
-    const limit=margin+r.width*.5;
-    const m=across(r,a),n=across(r,b);
-    if(Math.min(m,n)>limit || Math.max(m,n)<-limit)continue;
-    const x=along(r,a),y=along(r,b);
-    if(Math.min(x,y)>r.length+limit||Math.max(x,y)<-limit)continue;
-    const u=Math.max(0,Math.min(1,-m/(n-m||1)));
-    const s=x+u*(y-x);
-    if(clearance(r,a)<limit || clearance(r,b)<limit || (s>=-limit && s<=r.length+limit))return true;
+// Clip in runway coordinates. Use the same protected rectangle when
+// rejecting a taxi shortcut and when assigning a crossing clearance.
+export function stripInterval(a,b,r,margin) {
+  const limit=r.width/2+margin;
+  let lo=0,hi=1;
+  function clip(x,y,min,max) {
+    if(x===y)return min<=x && x<=max;
+    const u=(min-x)/(y-x),v=(max-x)/(y-x);
+    lo=Math.max(lo,Math.min(u,v));
+    hi=Math.min(hi,Math.max(u,v));
+    return hi>lo;
   }
+  if(clip(across(r,a),across(r,b),-limit,limit) &&
+    clip(along(r,a),along(r,b),-limit,r.length+limit))return {lo,hi};
+  return null;
+}
+
+export function enters(a,b,strips,margin) {
+  for(const r of strips)if(stripInterval(a,b,r,margin))return true;
   return false;
 }

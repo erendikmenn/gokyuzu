@@ -1,23 +1,15 @@
-import { across, along, clearance } from './taxi-graph.js';
+import { across, along, clearance, stripInterval } from './taxi-graph.js';
 import { sampleLane } from './taxi-driver.js';
 
 // Clip the actual segments against the strip with room for the wings.
 // A pair of endpoints on opposite sides can both be far from the runway.
 function conflicts(points,r,margin) {
   const hits=[];
-  const limit=r.width/2+margin;
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i];
-    let lo=0,hi=1;
-    function clip(x,y,min,max) {
-      if(x===y)return min<=x && x<=max;
-      const u=(min-x)/(y-x),v=(max-x)/(y-x);
-      lo=Math.max(lo,Math.min(u,v));
-      hi=Math.min(hi,Math.max(u,v));
-      return hi>lo;
-    }
-    if(!clip(across(r,a),across(r,b),-limit,limit) ||
-       !clip(along(r,a),along(r,b),-limit,r.length+limit))continue;
+    const interval=stripInterval(a,b,r,margin);
+    if(!interval)continue;
+    const {lo,hi}=interval;
     const from=a.s+(b.s-a.s)*lo,to=a.s+(b.s-a.s)*hi;
     if(hits.length && from-hits.at(-1).to<.01)hits.at(-1).to=to;
     else hits.push({from,to});
