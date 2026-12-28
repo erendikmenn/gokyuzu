@@ -90,13 +90,18 @@ node tests/ground-taxi-pavement.test.mjs --all
 node tests/ground-taxi-pavement.test.mjs --all --wasm
 node tests/ground-world-flight.mjs LTFM KSFO
 node tests/ground-world-flight.mjs KSFO LTFM --wasm
+node tests/ground-world-flight.mjs LTFJ LTFM
+node tests/ground-world-flight.mjs SBGR KJFK --wasm
 node tests/ground-panel-browser.mjs
 ```
 
 Node testleri sessizdir. `--wasm` yerel bir WASM derlemesi gerektirir. Uçuş testi
-`.cache/world-airports` kataloğunu kullanır. LTFM, KSFO veya KJFK'den diğer ikisine,
-LTFJ'ye ya da SBGR'ye uçabilir. Meydan yükseklikleri düz kabul edilir. Yol boyunca
-arazi veya kent çizilmez. LTFJ ve SBGR uçuşları elle devri doğrulayarak biter.
+`.cache/world-airports` kataloğunu kullanır. LTFM, KSFO, KJFK, LTFJ ve SBGR arasında
+iki farklı kod seç. İlk üç meydanda uçuş kapıdan başlar, varışta ikinci yükleme
+ve geri itmeye kadar ilerler. LTFJ ve SBGR'de kalkış doğrudan pistten başlar,
+varışta elle devri doğruladıktan sonra test biter. Bu iki meydandaki ayrı park
+ve geri itme denemeleri `ground-fallback.test.mjs` dosyasındadır. Meydan yükseklikleri
+düz kabul edilir. Yol boyunca arazi veya kent çizilmez.
 
 `ground-panel-browser.mjs` sunucusuz, çevrimdışı, sesi ve GPU'su kapalı tek bir
 Playwright tarayıcısında HUD düğmelerini ve krokiyi denetler. Tam sahne için ayrı
