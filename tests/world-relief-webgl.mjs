@@ -22,6 +22,7 @@ const coords=[];
 for(const x of [-190,-5,-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5,480])
   for(const y of [-190,-5,-4,-1.2,-.75,-.5,-.25,0,.5,1.5,5,480])coords.push([x/1200,y/1200]);
 const runs=[];
+const reserve=Uint16Array.from({length:451*451},(_,n)=>DataUtils.toHalfFloat(35+n%451+Math.floor(n/451)));
 // Exercise the same grid, all four orientations of a mixed boundary,
 // diagonal corners and a delayed global overview.
 for(const mask of [0,5,10,3,12,6,9,15])for(const globalFade of [1,0])
@@ -41,9 +42,15 @@ for(const ages of [[1,1,1,1],[1,.4,1,.7],[.6,.13,.51,.83],[1,1,1,-1],[1,-1,-1,1]
     uGlobalHeight:{value:{image:{data:new Uint8Array([17]),width:1,height:1}}},
     uPeakArea:{value:{w:0}},uHeadroom:{value:8000},
   };
-  const sample=reliefSampler(uniforms,{tiles});
-  const expected=coords.map(([x,y])=>sample({lon:180+x,lat:-y}));
-  runs.push({ages,expected,globalFade,kinds,cells:cells.flatMap(({x,y,z})=>[x,y,z])});
+  // Exercise both sides of the date line. A stale 5° sheet on the
+  // opposite side must not influence either probe.
+  for(const [x,y,z] of [[0,0,0],[355,85,1],[0,90,1],[355,90,.64]]) {
+    uniforms.uRegionalGrid={value:{image:{data:reserve}}};
+    uniforms.uRegionalBase={value:{x,y,z}};
+    const sample=reliefSampler(uniforms,{tiles});
+    const expected=coords.map(([x,y])=>sample({lon:180+x,lat:-y}));
+    runs.push({ages,expected,globalFade,kinds,base:[x,y,z],cells:cells.flatMap(({x,y,z})=>[x,y,z])});
+  }
 }
 // Supply known angular offsets in place of the map projection.
 const vertex=[
@@ -58,7 +65,7 @@ const vertex=[
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-networking','--disable-component-update','--host-resolver-rules=MAP * ~NOTFOUND']});
 try {
   const p=await newSilentPage(browser,{serviceWorkers:'block',viewport:{width:1,height:1}});
-  const samples=await p.evaluate(({vertex,coords,runs,slots,heights,regional})=>{
+  const samples=await p.evaluate(({vertex,coords,runs,slots,heights,regional,reserve})=>{
     const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
     const gl=canvas.getContext('webgl2'),program=gl.createProgram();
     function compile(kind,code) {
@@ -87,6 +94,9 @@ try {
     }
     texture(0,gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([17]));
+    gl.uniform1i(uniform('uRegionalGrid'),2);
+    texture(2,gl.TEXTURE_2D);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,451,451,0,gl.RED,gl.HALF_FLOAT,new Uint16Array(reserve));
     texture(1,gl.TEXTURE_2D_ARRAY);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.R16F,1200,1200,9);
     const data=new Uint16Array(1200*1200);
@@ -115,6 +125,7 @@ try {
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,k,n,n,1,gl.RED,gl.HALF_FLOAT,bytes);
       }
       gl.uniform1f(uniform('uGlobalFade'),run.globalFade);
+      gl.uniform3fv(uniform('uRegionalBase'),run.base);
       gl.uniform1fv(uniform('uRegional[0]'),run.kinds);
       gl.uniform3fv(uniform('uRelief[0]'),run.cells);
       gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,coords.length);gl.endTransformFeedback();
@@ -122,7 +133,7 @@ try {
       const e=gl.getError();if(e)throw Error('GL '+e);
       return Array.from(values);
     });
-  },{vertex,coords,runs,slots,heights,regional:regional.map(a=>Array.from(a))});
+  },{vertex,coords,runs,slots,heights,reserve:Array.from(reserve),regional:regional.map(a=>Array.from(a))});
   let worst=0;
   for(const [i,run] of runs.entries())for(const [k,target] of run.expected.entries()){
     const error=Math.abs(samples[i][k]-target);

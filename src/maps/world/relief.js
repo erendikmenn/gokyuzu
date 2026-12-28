@@ -3,13 +3,26 @@ import * as THREE from 'three';
 import { gradeGLSL } from './regional-grade.js';
 import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
-import { regionalHeights } from './relief-pages.js';
+import { regionalHeights, regionalBase } from './relief-pages.js';
 import { surfaceURL } from './surface-layer.js';
 
 export const elevationInputs = `
   uniform highp sampler2DArray uHeights;
   uniform highp sampler2D uGlobalHeight;
   uniform float uGlobalFade;
+  uniform highp sampler2D uRegionalGrid;
+  uniform vec3 uRegionalBase;
+  // The regional 5° block is already in memory. Use its original
+  // endpoint-inclusive nodes as the reference for both sides of a
+  // loading seam, without displacing any finer 1° surveys.
+  float baseRegional(vec2 st) {
+    vec2 p=clamp(st*90.,vec2(0.),vec2(450.));
+    ivec2 a=ivec2(min(p,vec2(449.)));
+    vec2 t=p-vec2(a);
+    float top=mix(texelFetch(uRegionalGrid,a,0).r,texelFetch(uRegionalGrid,a+ivec2(1,0),0).r,t.x);
+    float bottom=mix(texelFetch(uRegionalGrid,a+ivec2(0,1),0).r,texelFetch(uRegionalGrid,a+ivec2(1),0).r,t.x);
+    return mix(top,bottom,t.y);
+  }
   uniform sampler2D uPeak;
   uniform vec4 uPeakArea;
   float horizon(vec3 tc,float h,float lengthM,float cf) {
@@ -95,6 +108,12 @@ export const displaceGround = `
     float gx=baseHeight(worldUV-delta)-baseHeight(worldUV+delta);
     float gz=baseHeight(worldUV-2.*delta.yx)-baseHeight(worldUV+2.*delta.yx);
     vTerrainNormal=normalize(vec3(gx/scale.x,14826.,gz));
+    if(uRegionalBase.z>0.) {
+      vec2 st=cell-uRegionalBase.xy+fract(uv);
+      vec2 edge=min(st,5.-st);
+      float weight=smoothstep(0.,1.,uRegionalBase.z)*smoothstep(0.,.004,min(edge.x,edge.y));
+      if(weight>0.)coarse=mix(coarse,baseRegional(st),weight);
+    }
     float ground=coarse;
     vOcclusion=0.;
     vec3 rec = uRelief[layer];
@@ -269,6 +288,7 @@ export function relief(renderer, uniforms, decodeHeight) {
   uniforms.uRegional={value:regional};
   const secondary=globalThis.irtifaHasAsset?.('relief42/0-1')
     ? regionalHeights(globalThis.irtifaSurface,source.signal) : null;
+  const reserve=regionalBase(uniforms,secondary,renderer);
   uniforms.uHeights = { value:heights };
   uniforms.uOtherFields = {value:Array.from({length:4},()=>new THREE.Vector4())};
   uniforms.uOtherCount = {value:0};
@@ -338,7 +358,8 @@ export function relief(renderer, uniforms, decodeHeight) {
       age = 0;
     }
     stream.tick(dt);
+    reserve.update(p,dt);
     const slot=(Math.floor(p.lon+180)%3)+3*(Math.min(179,Math.floor(90-p.lat))%3);
     stream.stats.heightSource=stream.stats.loaded ? (regional[slot]?'mapzen-z6':'copernicus-90') : ready?'global':'loading';
-  }, dispose() { source.abort(); uniforms.uGlobalHeight.value.dispose(); stream.dispose(); heights.dispose(); } };
+  }, dispose() { source.abort(); reserve.dispose(); uniforms.uGlobalHeight.value.dispose(); stream.dispose(); heights.dispose(); } };
 }

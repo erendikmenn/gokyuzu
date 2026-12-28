@@ -120,6 +120,17 @@ export function reliefSampler(u, { tiles, summits }) {
       const raw = bilinear(data, width, height, x * width / 360 - .5, y * height / 180 - .5, code, true);
       h = 9000 * (raw / 255) ** 2 * u.uGlobalFade.value;
     }
+    const reserve=u.uRegionalBase?.value;
+    let backup=0;
+    if(reserve?.z>0 && f<1) {
+      const px=x-reserve.x,py=y-reserve.y;
+      const edge=Math.min(px,py,5-px,5-py);
+      backup=smoothstep(reserve.z,0,1)*smoothstep(edge,0,.004);
+      if(!levelOnly && backup>0) {
+        const data=u.uRegionalGrid.value.image.data;
+        h=lerp(h,bilinear(data,451,451,px*90,py*90,THREE.DataUtils.fromHalfFloat),backup);
+      }
+    }
     if (!levelOnly && (f > 0 || edgeX || edgeY)) {
       const data = tiles[i % 3 + 3 * (j % 3)];
       let m = kind ? bilinear(data,91,91,s*90,t*90,THREE.DataUtils.fromHalfFloat)
@@ -144,7 +155,13 @@ export function reliefSampler(u, { tiles, summits }) {
       }
     }
     // HUD look-ahead and cruise checks only use fully established coverage.
-    if (levelOnly) return f === 1 ? (kind ? 1 : 2) : joined ? 1 : u.uGlobalFade.value === 1 ? 0 : -1;
+    if (levelOnly) {
+      if(f===1)return kind ? 1 : 2;
+      if(joined)return 1;
+      // Count the temporary base only as an overview. It must never
+      // certify an approach or override the airborne clearance checks.
+      return u.uGlobalFade.value===1 || backup===1 ? 0 : -1;
+    }
     return clamp(h, -450, u.uHeadroom.value);
   };
 }
