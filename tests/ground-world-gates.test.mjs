@@ -19,6 +19,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L',OMDB:'12L',RJTT:'34L',LFPO:'07'})[id];
     assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
     press('next');until('connect');press('skip');permit('push','next');
+    assert.equal(gate.departing,true,id+' must retire its inbound arrow before the first drawn pushback frame');
     until('start');press('next');until('route');
     if (runway) {
       const t=ops.active;
@@ -35,6 +36,9 @@ if(!existsSync(new URL('manifest.json',baseURL))){
       assert.ok(f.parkingBrake && Math.abs(across(t.departure,f.position))<2);
       permit('ready','depart');
       assert.ok(!ops.active && !g.state.owner);
+      g.field.update(f.position);
+      const locator=g.world.terrain.object.getObjectByName('gate-locator');
+      assert.ok(locator && !locator.visible,id+' still displays the gate from the runway');
       console.log('PASS',id,gate.id,'resident taxi chart, readbacks and line-up',runway);
       g.dispose();
       continue;

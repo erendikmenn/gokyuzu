@@ -119,7 +119,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
     if(trip){
       trip.guide=guidance(f,trip.stop);
-      if (bay.gate && trip.phase==='towing') bay.gate.departing=true;
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
     }
     ramp.update(trip,f,dt);
@@ -297,6 +296,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const phase = trip.phase;
     if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
+    // The simulation can run through a whole tow between two render calls.
+    // Retire the inbound aid when the driver actually releases the brake.
+    if(field.gate && trip.phase==='towing') field.gate.departing=true;
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(true, action==='manual' || action==='depart' || (phase==='route' && action==='next'));
