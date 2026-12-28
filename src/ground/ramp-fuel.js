@@ -30,8 +30,36 @@ function hoseLift(root) {
   const lift=new T.Mesh(finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.54}));
   lift.castShadow=lift.receiveShadow=true;
   lift.name='coupler-lift';
-  root.add(lift);
-  return lift;
+  // At stand distances over 140 m the entire trolley spans a few pixels.
+  // Retain the wheels and the load path up to the mast in the same draw.
+  const simple=rampGeometry();
+  simple.box(frame,0,.223,0,.692,.136,.803);
+  simple.box(yellow,0,.33,.118,.638,.164,.501);
+  simple.box(frame,0,.562,-.154,.215,.565,.215);
+  for(const x of [-.301,.301])for(const z of [-.303,.303])
+    simple.box(0x232930,x,.129,z,.102,.258,.232);
+  const far=new T.Mesh(simple.finish(),lift.material), lod=new T.LOD();
+  far.name='coupler-lift-far';
+  far.castShadow=far.receiveShadow=true;
+  far.visible=false;
+  lod.addLevel(lift,0);
+  lod.addLevel(far,140,.12);
+  root.add(lod);
+  return {
+    lift,
+    begin(){lod.visible=lift.visible=far.visible=false;},
+    place(){
+      far.position.copy(lift.position);
+      far.quaternion.copy(lift.quaternion);
+      lift.visible=lod.getCurrentLevel()===0;
+      far.visible=!lift.visible;
+      lod.visible=true;
+    },
+    dispose(){
+      lod.removeFromParent();
+      lift.geometry.dispose();far.geometry.dispose();lift.material.dispose();
+    },
+  };
 }
 
 // One continuous rubber jacket. Reuse the rings, including while the hose
@@ -83,7 +111,7 @@ function hoseContact(path,floor,shadow){
 
 export function fuelLine(root,aircraft,lamps,slab) {
   const trim=tankerTrim(aircraft);
-  const cart=hoseLift(root);
+  const trolley=hoseLift(root), cart=trolley.lift;
   const geometry=new T.BufferGeometry(), indices=[];
   const attribute=name=>{
     const a=new T.Float32BufferAttribute(new Float32Array((steps+1)*sides*3),3);
@@ -154,9 +182,9 @@ export function fuelLine(root,aircraft,lamps,slab) {
     // and the top of the coupling remains tied to the aircraft datum.
     const flange=at(-.571,0,0);
     flange.y=floor(flange)+.846/bed.normal.y;
-    cart.visible=true;
     cart.quaternion.setFromAxisAngle(up,-heading*rad).premultiply(tilt.setFromUnitVectors(up,bed.normal));
     cart.position.set(0,-.846,.154).applyQuaternion(cart.quaternion).add(flange);
+    trolley.place();
     shadow(cart.position,heading,.584,.675,.48);
     for(const s of [-1,1])for(const d of [-.303,.303])
       shadow(new T.Vector3(s*.301,0,-d).applyQuaternion(cart.quaternion).add(cart.position),heading,.154,.204,.83);
@@ -301,13 +329,11 @@ export function fuelLine(root,aircraft,lamps,slab) {
     band(steel,.143-.068*lock,.21-.068*lock,.263);
   }
   return {
-    begin(){mesh.visible=cart.visible=false;},draw,
+    begin(){mesh.visible=false;trolley.begin();},draw,
     dispose(){
-      for(const object of [mesh,cart]){
-        object.removeFromParent();
-        object.geometry.dispose();
-        object.material.dispose();
-      }
+      mesh.removeFromParent();
+      mesh.geometry.dispose();mesh.material.dispose();
+      trolley.dispose();
     },
   };
 }
