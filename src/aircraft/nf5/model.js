@@ -451,9 +451,12 @@ export function createRig(gltfScene) {
   const spot = new THREE.SpotLight(0xfff2dd, 0, 600, 14 * D2R, 0.45, 1.6);
   spot.castShadow = false;
   const spotNode = nodes['light_taxi'] || object;     // (on the nose leg: retracts with it)
+  // Three starts spots at local y=1. Seat this one at the lens and
+  // preserve the original downward aim (1.6 m over 30 m).
+  spot.position.set(0, 0, 0);
   spotNode.add(spot);
   const spotTarget = new THREE.Object3D();
-  spotTarget.position.set(0, -0.6, -30);
+  spotTarget.position.set(0, -1.6, -30);
   spotNode.add(spotTarget);
   spot.target = spotTarget;
 

@@ -426,17 +426,10 @@ export function createRig(gltfScene) {
   const taxiGlow = addGlow('light_taxi', 0xfff4e0, 0.35);
   const spot = new THREE.SpotLight(0xfff2dd, 0, 700, 13 * D2R, 0.45, 1.6);
   spot.castShadow = false;
-  const landNode = nodes['light_landing'];
-  if (landNode) {
-    landNode.add(spot);
-    spot.position.set(0, 0, 0);
-    const target = new THREE.Object3D();
-    target.position.set(0, -0.35, -30);     // forward (-Z) and slightly down
-    landNode.add(target);
-    spot.target = target;
-  } else {
-    object.add(spot);
-  }
+  const landNode = nodes.light_landing || nodes.light_taxi || object;
+  const taxiOffset = new THREE.Vector3(), beamAim = new THREE.Vector3(0, -1.65, -30);
+  spot.position.set(0, 0, 0);
+  landNode.add(spot, spot.target);
 
   // ---- state
   const st = { gear: 1, t: 0, view: 'exterior', nozzleOpen: 0.5, lef: 0 };
@@ -534,6 +527,11 @@ export function createRig(gltfScene) {
     const landOn = !!L.landing && gearDown;
     const taxiOn = !!L.taxi && gearDown;
     spot.intensity = landOn ? 900 : taxiOn ? 300 : 0;
+    if (landOn || taxiOn) {
+      if (landOn) spot.position.set(0, 0, 0);
+      else spot.position.copy(taxiOffset);
+      spot.target.position.copy(spot.position).add(beamAim);
+    }
     if (landGlow) landGlow.visible = landOn;
     if (taxiGlow) taxiGlow.visible = taxiOn || landOn;
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
@@ -629,6 +627,12 @@ export function createRig(gltfScene) {
 
   // initial pose: gear down, everything neutral
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
+  // Both lamps ride the right nose door. Its open pose inverts local Y.
+  // Express the downward aircraft-space aim in this socket once, and
+  // keep the lower taxi lens on the same light budget.
+  beamAim.applyQuaternion(landNode.getWorldQuaternion(tmpQ).invert());
+  if (nodes.light_taxi) landNode.worldToLocal(nodes.light_taxi.getWorldPosition(taxiOffset));
+  spot.target.position.copy(beamAim);
   applyView();
 
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
