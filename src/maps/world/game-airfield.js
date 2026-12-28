@@ -6,6 +6,7 @@ import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
 import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
+import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -267,7 +268,7 @@ function batch(capacity=0) {
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
     const material = name==='terminals' ? field.facade ??= terminalMaterial(night,field.stock) :
-      field.stock ? stockPaving(geometry,night) : pavementMaterial(night,field.grain,field.compact);
+      field.stock ? stockPaving(geometry,night) : pavementMaterial(night,field.grain,field.compact,field.renderer);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
     m.name = name;
@@ -282,13 +283,13 @@ function batch(capacity=0) {
 // draw the regional apron and facade on every incoming field. The hidden
 // meshes need only their attribute layout and an empty sampler, never an
 // actual building, parking plan or set of terminal panel pixels.
-export function airfieldPrograms() {
-  const root=runwayPrograms();
+export function airfieldPrograms(night=0,renderer) {
+  const root=runwayPrograms(night,renderer);
   const geometry=new THREE.PlaneGeometry(1,1);
   geometry.setAttribute('detail',geometry.getAttribute('position'));
   const map=new THREE.Texture();
   map.colorSpace=THREE.SRGBColorSpace;
-  for (const material of [pavementMaterial(0,map,false),terminalMaterial(0,false,map)]) {
+  for (const material of [pavementMaterial(night,map,false,renderer),terminalMaterial(0,false,map)]) {
     const mesh=new THREE.Mesh(geometry,material);
     mesh.receiveShadow=true;
     mesh.castShadow=material.map===map;
@@ -297,12 +298,13 @@ export function airfieldPrograms() {
   return root;
 }
 
-function pavementMaterial(night,grain,compact) {
+function pavementMaterial(night,grain,compact,renderer) {
+  const receive=fieldNight({nightK:night,renderer});
   const material = new THREE.MeshStandardMaterial({ roughness: .84, side: THREE.DoubleSide });
   material.customProgramCacheKey = () => 'world-airport-v4';
   if (compact) material.defines.WORLD_COMPACT=1;
   material.onBeforeCompile = shader => {
-    shader.uniforms.airportNight = { value: night };
+    shader.uniforms.airportNight = { value: receive ? 0 : night };
     shader.uniforms.pavingGrain = { value: grain };
     shader.vertexShader = 'attribute vec3 detail; varying vec3 vDetail; varying vec2 vPaving;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail = detail; vPaving = position.xz;');
@@ -310,7 +312,7 @@ function pavementMaterial(night,grain,compact) {
       shader.fragmentShader.replace('#include <color_fragment>', surfaceShader)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + .15*(stone.r+stone.g),.62,.98);');
   };
-  return material;
+  return receive ? fieldReceiver(material) : material;
 }
 
 // SF's 512 m colour variation, 20 ft slabs and fine aggregate, sampled
@@ -574,12 +576,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   const spill=visible && pads.length>coveredPads.length && fronts?.length && night>.04;
   const space=lanes.length || spill ?
     taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
-  if (spill) {
-    pools=apronSpill(fronts,space,field,resident,night);
-    if (pools) ramp.add(pools);
-  }
+  let pavement;
   if (taxi.count()) {
-    const pavement = taxi.mesh('taxiways',4,night,field);
+    pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
@@ -595,6 +594,11 @@ function mappedSurfaces(plan, utm, field, night, prior) {
         if (signs) pavement.add(signs);
       }
     }
+  }
+  if (spill) {
+    const surfaces=[ramp,pavement,ink].filter(Boolean);
+    pools=apronSpill(fronts,space,field,resident,night,surfaces);
+    if (pools) ramp.add(pools);
   }
   if (halls.count()) {
     const terminal=halls.mesh('terminals',6,night,field);
@@ -770,7 +774,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       }
     }
     bridge.connect(walls.filter(Boolean));
-    standLighting(strip,night,field.stock);
+    standLighting(strip,night,field.renderer);
     surveyChanged = false;
   }
   if (bridge) connect();
@@ -924,15 +928,16 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
       },
     };
   }
+  const renderer=ctx?.renderer ?? ctx?.nightRenderer, air=ctx?.air;
   const strips = [], frames = runways.map(stripFrame), grain=runwayGrain();
-  const renderer=ctx?.renderer, air=ctx?.air, stock=!!renderer?.isWebGPURenderer;
+  const stock=!!renderer?.isWebGPURenderer;
   const plan = residentPlan(icao,utm,frames);
   const inStrip = (u, v, margin, paved) => frames.some(f => f.contains(u, v, margin, paved));
   for (const [i, frame] of frames.entries()) {
     const { ends: [a, b], width } = frame;
     frame.elevation = elevation;
     const dominant = frames.filter((f, j) => f.soft === frame.soft ? j < i : !f.soft);
-    const surface = worldRunway(frame, dominant, grain, nightK, stock);
+    const surface = worldRunway(frame, dominant, grain, nightK,renderer);
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
     object.add(surface);
     strips.push(surface);
@@ -989,7 +994,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
   }
   const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys, ctx?.focus) : null;
-  if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,stock);
+  if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,renderer);
   const masks=new Map(), blocked=new Set();
   let disposed=false;
   return {

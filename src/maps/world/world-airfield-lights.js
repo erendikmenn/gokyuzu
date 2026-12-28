@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildLights, updateLights } from '../../world-sf/airports_lights.js';
 import { buildStructures } from '../../world-sf/airports_ground.js';
 import { buildFloodPools } from '../../world-sf/airports_extras.js';
+import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
+import { lightRamp } from '../../world-sf/airfield-ramp.js';
 import { nightCoat } from '../../aircraft/night-skin.js';
 import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';
 import { isPavedSurface } from '../world-airports/runways.js';
@@ -36,11 +38,17 @@ function bridgeWindows(m,night) {
 
 // Match the fill used on grounded SF props. Preserve the stand allocator's
 // original paint and alpha cutout, including all three nose-wheel bars.
-export function standLighting(strip,night,stock) {
+export function standLighting(strip,night,renderer) {
   if (!(night>0)) return;
   for (const name of ['gate-lead-in','gate-underlay']) {
     const m=strip.getObjectByName(name)?.material;
     if (!m?.map || !m.isMeshStandardMaterial) continue;
+    if (renderer?.isWebGLRenderer && fieldNight({nightK:night,renderer})) {
+      if (m.emissiveMap!==m.map) fieldReceiver(m);
+      m.emissiveMap=m.map;
+      m.emissive.setScalar(0);
+      continue;
+    }
     m.emissiveMap=m.map;
     m.emissive.setScalar(night*(name==='gate-lead-in' ? .15 : .035));
   }
@@ -48,7 +56,7 @@ export function standLighting(strip,night,stock) {
     const m=strip.getObjectByName(name)?.material;
     if (m?.isMeshStandardMaterial && m.onBeforeCompile===THREE.Material.prototype.onBeforeCompile) {
       // The node library ignores onBeforeCompile on built-in materials.
-      if (stock) m.emissive.setRGB(.025,.024,.023).multiplyScalar(night);
+      if (renderer?.isWebGPURenderer) m.emissive.setRGB(.025,.024,.023).multiplyScalar(night);
       else if (name==='gate-fixed-bridge') bridgeWindows(m,night);
       else nightCoat(m,{edge:.2});
     }
@@ -58,7 +66,7 @@ export function standLighting(strip,night,stock) {
 // Borrow the SF falloff for light escaping from a terminal onto the ramp.
 // z14 does not provide surveyed mast locations. Do not install any mast or
 // point source. Only an open, measured apron can receive this illumination.
-export function apronSpill(fronts,space,field,resident,night) {
+export function apronSpill(fronts,space,field,resident,night,surfaces) {
   if (!(night>.04) || !fronts?.length) return;
   const {compact,gate,x,z}=field;
   const limit=resident ? (compact?12:36) : (compact?3:7);
@@ -77,6 +85,10 @@ export function apronSpill(fronts,space,field,resident,night) {
     for (const d of [31,43,20]) if (add(hit.x+d*v,hit.z-d*u)) break;
   }
   if (!floods.length) return;
+  if (surfaces && field.renderer?.isWebGLRenderer && fieldNight({nightK:night,renderer:field.renderer})) {
+    lightRamp(floods,surfaces,()=>0,.62);
+    return;
+  }
   if (!globalThis.CanvasRenderingContext2D?.prototype?.createRadialGradient &&
       !globalThis.document?.createElement('canvas')?.getContext?.('2d')?.createRadialGradient) return;
   const mesh=buildFloodPools({origin:[0,0],floods},{terrain:{getHeight:()=>-.07}});

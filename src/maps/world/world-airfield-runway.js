@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { depthBias } from '../../world-sf/airports_ground.js';
+import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 import { runwayPaint } from './world-airfield-paint.js';
 import { stockVerge } from './world-airfield-stock.js';
@@ -174,11 +175,13 @@ const wear = /* glsl */`
   #endif
 `;
 
-function courseMaterial(frame, grain, night, paint, stock) {
+function courseMaterial(frame, grain, night, paint, renderer) {
+  const stock=!!renderer?.isWebGPURenderer;
+  const receive = fieldNight({nightK:night,renderer});
   const concrete = /^CON/i.test(frame.surface);
   const color = paint ? 0xe6e5db : frame.soft ? soilColor(frame.surface) : concrete ? 0x928e86 : 0x595b5d;
   const mat = new THREE.MeshStandardMaterial({color, roughness:paint ? .68 : .91, roughnessMap:grain});
-  if (paint) mat.emissive.setHex(0xfff4da).multiplyScalar(.034*night);
+  if (paint && !receive) mat.emissive.setHex(0xfff4da).multiplyScalar(.034*night);
   mat.name = paint ? 'world-strip-paint' : frame.soft ? 'world-strip-soft' : 'world-strip-course';
   if (stock) return mat;
   mat.defines = {...mat.defines, ...(paint ? { WORLD_PAINT:1 } : frame.soft ? { WORLD_SOFT:1 } : {})};
@@ -189,20 +192,20 @@ function courseMaterial(frame, grain, night, paint, stock) {
       shader.fragmentShader.replace('#include <roughnessmap_fragment>',wear);
   };
   if (paint) depthBias(mat,5);
-  return mat;
+  return receive ? fieldReceiver(mat) : mat;
 }
 
 // A regional departure can have no World runway in view. Keep all strip
 // programs linked even when the last nearby airport has left the window.
 // No tarmac canvas, mesh data or airport records are needed to compile.
-export function runwayPrograms() {
+export function runwayPrograms(night=0,renderer) {
   const root=new THREE.Group();
   root.visible=false;
   root.name='world-runway-programs';
   const grain=new THREE.Texture(), geometry=new THREE.PlaneGeometry(1,1);
   for (const [soft,paint] of [[false,false],[false,true],[true,false]]) {
     const frame={width:45,length:3000,surface:soft?'GRS':'ASP',soft};
-    const mesh=new THREE.Mesh(geometry,courseMaterial(frame,grain,0,paint));
+    const mesh=new THREE.Mesh(geometry,courseMaterial(frame,grain,night,paint,renderer));
     mesh.receiveShadow=true;
     root.add(mesh);
   }
@@ -259,20 +262,21 @@ function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
   return verge;
 }
 
-export function worldRunway(frame, dominant, grain, night, stock=false) {
+export function worldRunway(frame, dominant, grain, night, renderer) {
+  const stock=!!renderer?.isWebGPURenderer;
   const {length,ends,heading,soft} = frame;
   const root = new THREE.Group();
   root.rotation.y = -heading;
   root.position.set(ends[0].x, frame.elevation, ends[0].z);
   const verge=vergeMesh(frame,grain,stock);
   const crossings = dominant.map(other => crossing(frame,other)).filter(Boolean);
-  const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false,stock));
+  const course = new THREE.Mesh(stripGeometry(frame,crossings,false), courseMaterial(frame,grain,night,false,renderer));
   course.position.z = -length/2;
   course.renderOrder = 5;
   course.receiveShadow = true;
   root.add(verge,course);
   if (!soft) {
-    const paint = new THREE.Mesh(stripGeometry(frame,crossings,true), courseMaterial(frame,grain,night,true,stock));
+    const paint = new THREE.Mesh(stripGeometry(frame,crossings,true), courseMaterial(frame,grain,night,true,renderer));
     paint.name = 'runway-markings';
     paint.position.y = .014;
     paint.receiveShadow = true;

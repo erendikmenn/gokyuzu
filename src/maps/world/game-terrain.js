@@ -111,14 +111,17 @@ export function createGameTerrain(ctx) {
   }
   const floor = createSurveyTerrain(ctx,globe,uploads);
   if (map.findFields && ctx.precompile && renderer.compileAsync) {
-    const programs=airfieldPrograms();
+    const programs=airfieldPrograms(nightK,renderer);
     object.add(programs);
     ctx.precompile(programs);
   }
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
-  const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK)).filter(Boolean);
+  // Pass the lighting backend only after dark. Keep the existing field
+  // density selection for both the resident and streamed surveys.
+  const lighting=nightK>0 ? {nightRenderer:renderer} : undefined;
+  const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK,lighting)).filter(Boolean);
   // A cold departure must not depend on which direction the pilot looked.
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
   const fixed=fields.length, airportTiles=new Map();
@@ -128,7 +131,7 @@ export function createGameTerrain(ctx) {
     mount({airport,field}) {
       const group=new THREE.Group();
       group.name='nearby-'+airport.icao;
-      const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK);
+      const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK,lighting);
       if(!value)return null;
       for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
       object.add(group);

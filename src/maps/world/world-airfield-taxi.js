@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { stockPaving } from './world-airfield-stock.js';
+import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 
 // Inside a bend tighter than the strip width a mitre can reverse a
 // triangle. Test the Float32 positions uploaded for paving and paint.
@@ -186,10 +187,11 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={}) {
 }
 
 function paintMaterial(night,grain) {
+  const receive=fieldNight({nightK:night});
   const m=new THREE.MeshStandardMaterial({roughness:.74});
   m.customProgramCacheKey=()=>'world-taxi-paint-v2';
   m.onBeforeCompile=shader=>{
-    shader.uniforms.taxiNight={value:night};
+    shader.uniforms.taxiNight={value:receive ? 0 : night};
     shader.uniforms.pavingGrain={value:grain};
     shader.vertexShader='attribute vec2 stripe; varying vec2 vStripe; varying vec2 vPaving;\n'+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStripe = stripe; vPaving = position.xz;');
@@ -207,5 +209,5 @@ function paintMaterial(night,grain) {
         totalEmissiveRadiance += yellow * (taxiNight * .085 * line);
       `);
   };
-  return m;
+  return receive ? fieldReceiver(m) : m;
 }
