@@ -9,6 +9,7 @@ import { Q, NV, perimeter } from './terrain-grid.js';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
 import { LOOKFX } from './lookfx.js';
+import { coastInset, waterFile, depthTextures, replaceDepth } from './terrain-depth.js';
 import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
@@ -16,7 +17,7 @@ import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile, streamShare } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
-import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
+import { textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldSurfaces, fieldNeedsFiner, fieldSink } from './terrain-address.js';
@@ -220,15 +221,31 @@ export async function createTerrain(ctx) {
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
   let wsize = wcls === 'phone' ? 'tiny' : wcls === 'tablet' || ctx.quality?.id === 'low' ? 'small' : 'full';
   let waterDone = false, waterFull = wsize === 'full' || wcls === 'phone' || wcls === 'tablet';
-  const waterUrl = (size) => {   // (the lossless WebP copies of tools/assets/depth_webp.py; without them the PNGs)
-    const png = size === 'tiny' ? wp.waterDepthTiny || wp.waterDepthSmall : size === 'small' ? wp.waterDepthSmall : null;
-    const file = ctx.assets && (wp.depthWebp?.[size] || png);
-    return file ? ctx.assets + file : BASE + 'water_depth.png';
+  const coast = ctx.regionView && ctx.map?.includesIstanbul ? coastInset(index, inset) : null;
+  let localWater = false, wantLocal = !!coast?.use(focus), coastPacks, adjusting = false;
+  const attempts = [{}, {}];
+  function waterRetry(local, error) {
+    const record = attempts[+local], wait = retryIn(record, error);
+    record.at = wait === null ? Infinity : performance.now() + wait;
+  }
+  const waterImage = async (size, local) => {
+    if (local && !coastPacks) coastPacks = (await loader.loadJSON(coast.assets+'packs.json'))?.terrain || {};
+    const url = local ? coast.assets + waterFile(coastPacks,size)
+      : ctx.assets ? ctx.assets + waterFile(wp,size) : BASE + 'water_depth.png';
+    const bmp = await decodePicture(await assetData(url,'blob'), {premultiplyAlpha:'none',colorSpaceConversion:'none'});
+    return {bmp,local};
   };
-  const waterImage = (size) => assetData(waterUrl(size), 'blob').then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  // A missing optional city file must not cost the full country coastline.
+  const firstWater = async () => {
+    if (wantLocal) {
+      try { return await waterImage(wsize,true); }
+      catch (error) { waterRetry(true,error); }
+    }
+    return waterImage(wsize,false);
+  };
   // (a slow line starts with the small one where an encoder can take the full one in flight without a hitch)
   const waterP = (ctx.slowLine && wsize === 'full' ? encoderP.then((e) => { if (e) { wsize = 'small'; waterFull = false; } }) : Promise.resolve())
-    .then(() => waterImage(wsize))
+    .then(firstWater)
     .catch((e) => { if (isNetworkError(e)) throw e; console.warn('[terrain] water_depth', e); return null; });
   waterP.catch(() => {});
   let waveTex;
@@ -251,8 +268,9 @@ export async function createTerrain(ctx) {
   const depthInsets = index.depthInsets || (index.depthInset ? [index.depthInset] : []);
   let depthNear = null;
   function nearShore(x, z) {
-    let best = null, d = Infinity;
-    for (const s of depthInsets) {
+    if (localWater && depthNear === coast) return;
+    let best = localWater ? coast : null, d = Infinity;
+    if (!localWater) for (const s of depthInsets) {
       const [bx, bz, w, h] = s.box, r = Math.hypot(Math.max(bx - x, 0, x - bx - w), Math.max(bz - z, 0, z - bz - h));
       if (r < d) { d = r; best = s; }
     }
@@ -324,43 +342,43 @@ export async function createTerrain(ctx) {
       : loadNightGround(BASE, renderer, shared, device, io);
     lights.then((t) => { nightRings = t?.userData.rings || null; }).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }
-  /** The depth map in blocks: depth and shore distance (BC5), the blue channel at half the size in a second texture. */
-  async function compressDepth(t, gentle) {
-    const { width: w, height: h } = t.image, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
-    const write = async (kind, uniform, base) => {
-      const size = { w: w >> base, h: h >> base, levels: levels - base }, job = encoder.start(kind, [t], { ...size, base, gentle });
-      await job.done;
-      const c = compressedTexture(kind, size.w, size.h, size.levels, 0, encoder.family), old = uniform.value;
-      job.copyTo(c); job.free();
-      uniform.value = c;
-      if (old !== depthTex) old.dispose();
-    };
-    try { await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]); } finally { t.dispose(); }
-  }
-  const useWater = async (bmp) => {
-    if (bmp && !disposed) {
-      if (encoder) return compressDepth(await uploadPicture(renderer, bmp, {}, ctx.playable), ctx.playable);
-      const t = new THREE.Texture(bmp), old = shared.uDepthTex.value;
-      t.flipY = false;   // row 0 = north (rootMinZ), like every other terrain texture
-      t.colorSpace = THREE.NoColorSpace;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.needsUpdate = true;
-      try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
-      shared.uDepthTex.value = t;
-      if (old !== depthTex) old.dispose();
+  const useWater = async (source) => {
+    if (!source) return;
+    const { bmp, local } = source;
+    if (disposed) { bmp.close?.(); return; }
+    const staged = await depthTextures(ctx, bmp, encoder, !!shared.uDepthB, !!coast);
+    const keep = !disposed && !ctx.closed && (!waterDone || local === wantLocal || local === localWater);
+    replaceDepth(shared, staged, depthTex, keep);
+    if (!keep) return;
+    attempts[+local] = {};
+    if (local !== localWater) {
+      localWater = local;
+      depthPart(local ? coast : index.depthBase, shared.uDepthXform.value);
+      nearShore(camPos.x, camPos.z);
     }
+    return true;
   };
   waterP.then(useWater).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
-  /** The original after a start with its smaller mip: the player left the low preset, or a slow line's flight is under way. */
+  // Change sheet and/or texture resolution in a single upload. Keep the
+  // current picture on failure and never start a second GPU transfer.
   const moreWater = () => {
-    if (waterFull) return;
-    waterFull = true;
-    waterImage('full').then(useWater).catch((e) => {
-      console.warn('[terrain] water_depth', (e && e.message) || e);
-      if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
-      waterFull = false; waterAt = sinceStart + retryDelay(++waterFails) / 1000;
-    });
+    const upgrade = !waterFull && sinceStart >= waterAt && qual.id !== 'low';
+    const switchSheet = wantLocal !== localWater && performance.now() >= (attempts[+wantLocal].at || 0);
+    if (!waterDone || adjusting || (!upgrade && !switchSheet)) return;
+    const local = switchSheet ? wantLocal : localWater;
+    const size = upgrade ? 'full' : wsize;
+    adjusting = true;
+    waterImage(size,local).then(useWater).then(installed => {
+      if (!installed) return;
+      wsize = size;
+      if (upgrade) waterFull = true;
+    }).catch((e) => {
+      if (switchSheet) waterRetry(local,e);
+      else {
+        console.warn('[terrain] water_depth', (e && e.message) || e);
+        waterAt = isNetworkError(e) ? sinceStart + retryDelay(++waterFails) / 1000 : Infinity;
+      }
+    }).finally(() => { adjusting = false; });
   };
   // baked terrain shadows are valid only for the sun they were computed for
   if (index.bakedSun && ctx.sunDirection) {
@@ -1173,7 +1191,11 @@ export async function createTerrain(ctx) {
     update(dt, camera) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive, dt);
       if (ctx.playable !== false || ctx.early) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame, or while the start waits for the programs (world index.js)
-      if (ctx.playable !== false) { sinceStart += dt; if (!waterFull && sinceStart > waterAt && qual.id !== 'low') moreWater(); }
+      if (coast) wantLocal = coast.use(camera.position,wantLocal);
+      if (ctx.playable !== false) {
+        sinceStart += dt;
+        if (wantLocal !== localWater || (!waterFull && sinceStart >= waterAt)) moreWater();
+      }
       if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
       if (nightRings) nightRings.update(camera.position.x, camera.position.z);
       lastExternal = performance.now();
@@ -1193,7 +1215,7 @@ export async function createTerrain(ctx) {
         for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
         for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); if (n.enc) n.enc.free(); n.bitmap = n.enc = null; n.state = UNLOADED; }
       }
-      if (q.id !== 'low' && !ctx.slowLine) moreWater();   // (a slow line: update())
+      if (q.id !== 'low' && !ctx.slowLine) { waterAt=0; moreWater(); }   // (a slow line: update())
       if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); if (tileMeshes) { for (const m of tileMeshes) applyWaterDefine(m.material); linkTileMeshes(); } }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
       if (batch) { batch.setAniso(Math.min(qual.aniso, maxAniso)); batch.trim(); }
