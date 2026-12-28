@@ -45,6 +45,24 @@ for (const yaw of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
   airframe.position.copy(at(15, 25)); refresh(false);
   assert.equal(sh.uniforms.uNightApron.value, edge);
 }
+// A streamed field can be hidden, or detached with its local mesh tree
+// intact, before the geometry is released. Its lamp must leave the skin.
+const scene = new THREE.Scene(), airport = new THREE.Group();
+scene.add(airframe, airport);
+airport.add(root);
+const sample = () => { refresh(false); return sh.uniforms.uNightApron.value; };
+const live = sample();
+assert.ok(live > .1);
+airport.visible = false;
+assert.equal(sample(), 0, 'hidden airport');
+airport.visible = true;
+assert.equal(sample(), live);
+scene.remove(airport);
+assert.equal(sample(), 0, 'retired field');
+new THREE.Scene().add(airport);
+assert.equal(sample(), 0, 'other scene');
+scene.add(airport);
+assert.equal(sample(), live);
 let disposed = 0;
 map.addEventListener('dispose', () => disposed++);
 apron.geometry.dispose();

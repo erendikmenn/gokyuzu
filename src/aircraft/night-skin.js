@@ -194,6 +194,6 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     for (const [s, size] of marks) s.scale.setScalar(size * (1 + (REAR.halo - 1) * rear));
     for (const s of hot) { s.visible = burn < 0.05 && rear > 0; s.material.opacity = rear * (0.04 + 0.26 * THREE.MathUtils.smoothstep(power, 0.80, 1)); }
     const p = object.position; nightAir(p.x, p.y, p.z, dt);
-    apron.value = apronLightAt(p);
+    apron.value = apronLightAt(p, object.parent?.isScene ? object.parent : null);
   };
 }

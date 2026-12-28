@@ -76,10 +76,15 @@ export function lightRamp(floods, meshes, height, gain = 1) {
 
 // Bilinear sample of the same light for the airframe. Transform to the
 // airport's local frame, including World fields that have moved or rotated.
-export function apronLightAt(position) {
+export function apronLightAt(position, scene) {
   let k = 0;
   for (const { anchor, map, grid, height } of ramps) {
     if (!anchor.visible || !anchor.parent) continue;
+    // Streaming hides the field root or detaches its intact subtree
+    // before disposing the geometry. Neither can illuminate the plane.
+    let root = anchor.parent;
+    while (root.visible && root.parent) root = root.parent;
+    if (!root.visible || (scene && root !== scene)) continue;
     here.copy(position).applyMatrix4(inverse.copy(anchor.matrixWorld).invert());
     const { data, width, height: rows } = map.image;
     const u = (here.x - grid.x) * grid.z * width - .5;
