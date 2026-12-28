@@ -81,6 +81,18 @@ for (const id of fields) {
     assert.ok(lights<=(compact?4200:8300),stamp+' lights');
     assert.ok(draws<=(site.needsTiles?80:30),stamp+' draws');
     const count=tracked.size;
+    const paint=root.getObjectByName('taxi-markings');
+    const runway=root.getObjectByName('runway-markings');
+    const beyond=d=>site.update({x:site.x+site.radius+d,z:site.z});
+    beyond(5000);
+    if (paint) assert.equal(paint.visible,!compact,stamp+' tiny lines on a small display');
+    beyond(7000);
+    if (paint) assert.equal(paint.visible,false,stamp+' no subpixel taxi paint at range');
+    if (runway) assert.ok(runway.visible,stamp+' keep threshold guidance on final');
+    beyond(24000);
+    if (runway) assert.ok(!runway.visible && runway.parent.visible,stamp+' keep distant pavement');
+    site.update(gate);
+    assert.equal(budget(root).triangles,triangles,stamp+' restore the full close-up');
     for (let i=0;i<80;i++) site.update({x:site.x+1000*i,z:gate.z});
     assert.equal(budget(root).draws,0,stamp+' cull at range');
     site.update(gate);

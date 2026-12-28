@@ -427,7 +427,7 @@ function mappedSurfaces(plan, utm, field, night) {
     return {x:e-x,z:-n-z,ref};
   });
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
-  let signs,pools,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  let ink,signs,pools,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   const ramp=apron.count() && apron.mesh('aprons',4,night);
   if (ramp) root.add(ramp);
   if (taxi.count()) {
@@ -436,7 +436,8 @@ function mappedSurfaces(plan, utm, field, night) {
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
       const space = taxiSpace(lanes,pads,field,walls);
-      pavement.add(taxiMarkings(lanes,space,night));
+      ink=taxiMarkings(lanes,space,night);
+      pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
       if (ramp && pads.length) {
         pools=apronSpill(fronts,space,field,resident,night);
@@ -461,12 +462,22 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange,
+    root, centerline, ink, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
     },
   };
+}
+
+// Distance from the field's outside edge, never from its centre. At
+// 4.5 km a 65 cm paint ribbon covers less than .1 px at 600 px/radian.
+function showDetails(detail,d,compact) {
+  if (detail.ink) detail.ink.visible = d < (compact ? 4500 : 6500);
+  if (detail.centerline) detail.centerline.visible = d < 4500;
+  if (detail.pools) detail.pools.visible = d < 4500;
+  if (detail.signs) detail.signs.visible = d < 3500;
+  if (detail.trim) detail.trim.visible = d < 2800;
 }
 
 // The stand frame points down -Z. Keep the terminal, hangar, roof lights and
@@ -695,10 +706,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       if (bridge && surveyChanged && !stopped) connect();
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
-        if (detail.centerline) detail.centerline.visible = d < 4500;
-        if (detail.pools) detail.pools.visible = d < 4500;
-        if (detail.signs) detail.signs.visible = d < 3500;
-        if (detail.trim) detail.trim.visible = d < 2800;
+        showDetails(detail,d,field.compact);
       }
     },
     dispose() {
@@ -776,6 +784,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
   const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
   const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
@@ -830,15 +839,13 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       bridge?.update();
       lights?.(d);
       for (const strip of strips) strip.visible = d < 40000;
+      for (const paint of markings) paint.visible = d < (compact ? 16000 : 22000);
       if (mapped) {
         mapped.root.visible = d < 30000;
-        if (mapped.centerline) mapped.centerline.visible = d < 4500;
-        if (mapped.pools) mapped.pools.visible = d < 4500;
-        if (mapped.signs) mapped.signs.visible = d < 3500;
-        if (mapped.trim) mapped.trim.visible = d < 2800;
+        showDetails(mapped,d,compact);
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.
-    dispose() { release(); bridge?.dispose(); stream?.dispose(); strips.length = 0; },
+    dispose() { release(); bridge?.dispose(); stream?.dispose(); strips.length = markings.length = 0; },
   };
 }

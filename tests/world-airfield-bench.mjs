@@ -39,7 +39,7 @@ for (const icao of fields) {
       return [t,airportGeometry(gunzipSync(bytes),{...t,lat,size:compact?512:768})];
     });
     const setup=[], cpu=[], slots=[], update=[], cleanup=[], matrices=[];
-    let first,scene,far;
+    let first,scene,far,farTriangles;
     for (let i=-3;i<rounds;i++) {
       const root=new Group();
       const usage0=usage(), start=performance.now();
@@ -59,7 +59,7 @@ for (const icao of fields) {
       if (!i) {
         scene=budget(root);
         site.update({x:site.x+site.radius+9000,z:site.z});
-        far=budget(root).draws;
+        ({draws:far,triangles:farTriangles}=budget(root));
       }
       const pos={x:gate.x,z:gate.z};
       let t=performance.now();
@@ -74,6 +74,6 @@ for (const icao of fields) {
     }
     console.log(JSON.stringify({icao,compact,first,setup:summary(setup),cpu:summary(cpu),
       over16ms:setup.filter(t=>t>16.667).length,install:summary(slots),update:summary(update),
-      matrix:summary(matrices),release:summary(cleanup),far,...scene}));
+      matrix:summary(matrices),release:summary(cleanup),far,farTriangles,...scene}));
   }
 }
