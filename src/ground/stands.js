@@ -120,8 +120,9 @@ export function createStandAllocator(meta) {
 export function cabPosition(meta, stop) {
   if (!stop.cab) return null;
   const [ox, oz] = meta.origin;
-  const j = meta.jetbridges.find(({ c }) => c.at(-1)[0] + ox === stop.cab.x && c.at(-1)[1] + oz === stop.cab.z);
-  if (!j || j.fixed || j.c.length < 2) return null;
+  const j = meta.jetbridges?.find(({ c, fixed, occ }) => !fixed && !occ && c?.length >= 2 &&
+    c.at(-1)[0] + ox === stop.cab.x && c.at(-1)[1] + oz === stop.cab.z);
+  if (!j) return null;
   const c = j.c, end = c.at(-1), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let i = c.length - 2, length = dist(c[i], end);
   while (i > 0) {
@@ -129,6 +130,9 @@ export function cabPosition(meta, stop) {
     if (length > 1.06 * dist(c[i - 1], end)) break;
     i--;
   }
+  // structures.jetbridge stops at the rotunda for a short retracted arm.
+  // There is no wheeled head to extend from in that case.
+  if (!(dist(c[i], end) * .62 >= 3)) return null;
   return { x: ox + c[i][0] * 0.38 + end[0] * 0.62, z: oz + c[i][1] * 0.38 + end[1] * 0.62 };
 }
 
