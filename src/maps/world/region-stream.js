@@ -11,6 +11,7 @@ import { bayDistance, fieldMargin } from './sf-survey.js';
 import { regionalSurface } from './regional-surface.js';
 import { outsideInset, trOccupancy, regionalDetails } from './tr-occupancy.js';
 import { surveyDistance } from './tr-survey.js';
+import { parallelTaxi } from './regional-taxi.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
 import { createClearZones } from '../../world-sf/clear-zones.js';
@@ -139,7 +140,10 @@ async function assemble(ctx,registry,id,point,factories,fields,pages) {
         record.cab={x,z:-n};
         if (Number.isFinite(cab.floor)) record.cab.floor=cab.floor;
       }
-      if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,toLocal,span);
+      if(gate.chartPaths || gate.regionalTaxi) {
+        const parallel=selected.regional==='tr' && parallelTaxi(gate.icao,runways,grid,utm);
+        gate.openTaxi=(paths,span,field)=>openTaxiPaths(reserved,parallel?parallel(paths,field):paths,toLocal,span);
+      }
       arrivals.set(reserved,record);
       return reserved;
     },

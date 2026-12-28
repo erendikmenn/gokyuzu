@@ -56,7 +56,12 @@ export function taxiDriver(f,route,world,current=()=>true) {
     // tight bends, returning to the centre on straights and the runway.
     // Allow the inside truck more room when turning off the runway.
     // On departure, keep the narrower lead for lining up on centre.
-    const lead=route.inbound?5.05:4.9;
+    const parallel=route.parallel;
+    // Leaving the 45 m civil taxi strip for a short perpendicular spur,
+    // carry the nose 25 cm further out so the inner bogie clears the
+    // fillet. Fade back to the normal line before the runway hold.
+    const gap=parallel?Math.abs(across(parallel,p)):Infinity;
+    const lead=route.inbound?5.05:4.9+.25*clamp(2-gap/base,0,1);
     const limit=clamp(lead+(.4-cos)*22,lead,8.1);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);

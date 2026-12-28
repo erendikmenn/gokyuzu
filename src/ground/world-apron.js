@@ -138,7 +138,7 @@ export function worldApron(field,airport,group,spec) {
         link=chartExit(gate,paths,pavement,taxiStrips(airport),open);
       }
       const survey=link ? [...paths,link] : paths;
-      connections=openTaxi ? openTaxi(survey,spec.span) : survey;
+      connections=openTaxi ? openTaxi(survey,spec.span,airport) : survey;
     }
     return connections;
   };

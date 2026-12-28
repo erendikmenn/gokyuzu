@@ -4,7 +4,7 @@ import { readArrays } from '../src/world-sf/airports_ground.js';
 import { restoreEast } from '../src/world-sf/ltfj-east.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 
-export function loadField(map, icao, { paint=false }={}) {
+export function loadField(map, icao, { paint=false, runways=false }={}) {
   const base = new URL('../assets/' + map + '/airports/' + icao.toLowerCase(), import.meta.url);
   if (!existsSync(new URL(base + '.json')) || !existsSync(new URL(base + '.bin'))) return null;
   const raw = JSON.parse(readFileSync(new URL(base + '.json')));
@@ -13,7 +13,7 @@ export function loadField(map, icao, { paint=false }={}) {
   const meta = restoreEast(raw, arrays);
   const array = k => arrays[k];
   const children = [];
-  for (const key of ['taxiway', 'apron', 'pad']) {
+  for (const key of ['taxiway', 'apron', 'pad', ...(runways?['runway']:[])]) {
     const k = 'surf.' + key;
     if (!meta.arrays[k + '.p']) continue;
     const src = array(k + '.p'), pos = new Float32Array(src.length / 2 * 3);

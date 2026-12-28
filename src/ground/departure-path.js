@@ -42,6 +42,7 @@ export function planTaxi(paths,exit,ends,spec,requested,prepare) {
 
 function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
   const choices=[];
+  const parallel=paths.find(p=>p.parallel)?.parallel;
   const queue=network(paths,[exit]);
   const margin=spec.span/2+4;
   while(queue.length) {
@@ -59,6 +60,7 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
       if(enters(p,offset(end,station),other,margin))continue;
       const path=trace(exit,item,end,station);
       if(!path)continue;
+      if(parallel)path.parallel=parallel;
       let ok=true;
       for(let i=1;i<path.points.length;i++) {
         const a=path.points[i-1],b=path.points[i];

@@ -131,9 +131,10 @@ export function groundField(id,record) {
 }
 
 export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
+    prepareField=groundField,
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
-  const site = groundField(id,record), {gate} = site;
+  const site = prepareField(id,record), {gate} = site;
   let {world} = site;
   const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
   const start = spawn?.(site,spec) || {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:id};
