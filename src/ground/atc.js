@@ -3,38 +3,47 @@ import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { clearance } from './taxi-graph.js';
 
 // Simplified game exchanges, not operational clearances. No invented
-// frequencies, taxiway names, crossing permissions or real traffic service.
+// frequencies, taxiway names or real traffic service. Crossings refer only
+// to identified strips intersected by a validated taxi route.
 const airports={LTFM:'Istanbul',LTBA:'Ataturk',LTFJ:'Sabiha',KSFO:'San Francisco',
   KOAK:'Oakland',KJFK:'Kennedy',LFPG:'De Gaulle',EGLL:'Heathrow',SBGR:'Guarulhos'};
 const aircraft={a350:'Turkish 350 Heavy',a320neo:'Irtifa 320',b737:'Irtifa 737'};
-const gates={push:'next',route:'autoTaxi',holdShort:'lineUp',ready:'depart',vacate:'autoIn',inbound:'autoIn'};
+const gates={push:'next',route:'autoTaxi',holdShort:'lineUp',ready:'depart',vacate:'autoIn',inbound:'autoIn',cross:'autoIn'};
 const directions=['north','northeast','east','southeast','south','southwest','west','northwest'];
 
 function exchange(trip,state){
   const id=state.def?.id||state.view?.spec?.id;
-  const {phase,stop,path,lane}=trip;
-  const runwayEnd=lane?.inbound ? lane.end : trip.departure;
+  const {phase,stop,path,lane,leg}=trip;
+  const runwayEnd=lane?.inbound ? leg?.strip || leg?.clearOf || lane.end : trip.departure;
   const call=aircraft[id]||'Irtifa 1';
   const code=runwayEnd?.airport||trip.icao;
   const station=airports[code]||code||'';
-  const tower=phase==='holdShort'||phase==='ready'||phase==='vacate';
+  const tower=phase==='holdShort'||phase==='ready'||phase==='vacate'||phase==='cross';
   const role=tower?'Tower':'Ground';
   const address=(station+' '+role).trim()+', '+call;
   const runway='runway '+runwayEnd?.ident;
+  const short=leg?.short && 'hold short of runway '+leg.short.ident;
+  const after=short || 'hold clear and contact Ground';
   const make=(action,request,instruction,readback)=>({
     role,action,request:address+', '+request+'.',
     instruction:call+', '+instruction+'.',readback:readback+', '+call+'.',
     phase,stage:'idle',cleared:false,
   });
   switch(phase){
-    case 'vacate':
+    case 'vacate': {
+      const via=leg?.via?.map(r=>'cross runway '+r.ident+', ').join('') || '';
       return make('Pisti terk izni iste','on '+runway+', request exit',
-        'turn '+lane.turn+', vacate '+runway+', hold clear and contact Ground',
-        'Turning '+lane.turn+', vacating '+runway+', holding clear');
+        via+'turn '+lane.turn+', vacate '+runway+', '+after,
+        via+'turn '+lane.turn+', vacate '+runway+', '+(short||'hold clear'));
+    }
+    case 'cross':
+      return make('Pisti geçme izni iste','holding short of '+runway+', request crossing',
+        'cross '+runway+', '+after,'Cross '+runway+', '+(short||'hold clear'));
     case 'inbound': {
       const stand='stand '+stop.ref;
+      const taxi=short?'taxi toward '+stand+', '+short:'taxi to '+stand;
       return make('Kapıya taksi izni iste',(runwayEnd?'clear of '+runway+', ':'')+'request taxi to '+stand,
-        'taxi to '+stand,'Taxi to '+stand);
+        taxi,taxi[0].toUpperCase()+taxi.slice(1));
     }
     case 'push': {
       const {x,z,h}=path.exit;
@@ -81,7 +90,7 @@ function handoff(state,landing,info) {
 }
 
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
-  let owner,atc,exit,heading,runway,airport,stand,turn,elapsed=0;
+  let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
   let flight;
   function reset(){
     radio.stop();
@@ -119,9 +128,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   }
   function sync(t){
     const arriving=t.lane?.inbound;
-    const strip=arriving ? t.lane.end : t.departure;
+    const strip=arriving ? t.leg?.strip || t.leg?.clearOf || t.lane.end : t.departure;
     const valid=t.phase==='push' ? Number.isFinite(t.path?.exit?.h) :
       t.phase==='inbound' ? arriving && t.stop?.ref :
+      t.phase==='cross' ? arriving && t.leg?.strip?.ident :
       t.phase==='vacate' ? arriving && strip?.ident && ['left','right'].includes(t.lane.turn) : strip?.ident;
     if(!gates[t.phase] || t.aborting || !valid){
       if(owner)reset();
@@ -130,10 +140,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     const end=t.phase==='push'?t.path?.exit:null;
     const ident=strip?.ident,code=strip?.airport||t.icao;
     if(t===owner && atc.phase===t.phase && end===exit && end?.h===heading && ident===runway && code===airport &&
-        stand===t.stop?.ref && turn===t.lane?.turn)return;
+        stand===t.stop?.ref && turn===t.lane?.turn && leg===t.leg)return;
     reset();
     owner=t;exit=end;heading=end?.h;runway=ident;airport=code;
-    stand=t.stop?.ref;turn=t.lane?.turn;
+    stand=t.stop?.ref;turn=t.lane?.turn;leg=t.leg;
     atc=t.atc=exchange(t,state);
   }
   function send(stage,role,line){

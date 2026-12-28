@@ -21,9 +21,9 @@ export function taxiDriver(f,route,world) {
   let goal=hold,stop='',blocked=false,safety=0;
   const at=s=>sampleLane(points,s,index);
   const brake=value=>f.command('ground',{op:'brake',value})!==false;
-  function start(lineUp=false) {
+  function start(lineUp=false,until) {
     if(blocked || !f.parkingBrake || f.groundSpeed>.25 || f.throttle>.05 || !brake(0))return false;
-    goal=lineUp?length:hold;
+    goal=until ?? (lineUp?length:hold);
     previous=yaw=stalled=safety=0;
     integral=.105;
     stop='';

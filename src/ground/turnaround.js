@@ -20,9 +20,20 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
   const atStand = () => guidance(f, stop).ready;
   function releaseArrival(note='') {
-    t.driver=t.lane=null;
+    t.leg=t.driver=t.lane=null;
     t.inboundHint=note;
     enter('taxi');
+  }
+  function nextLeg() {
+    const legs=t.lane.legs;
+    t.leg=legs[legs.indexOf(t.leg)+1];
+    if(!t.leg) {
+      releaseArrival('Duruş çizgisine elle hizalan.');
+      if(t.guide.ready)enter('parked');
+      return;
+    }
+    t.remaining=t.leg.goal-t.driver.travelled;
+    enter(t.leg.phase);
   }
   if(load) {
     manifest.resets=f.resets;
@@ -66,11 +77,11 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         return;
       }
       if ((action==='autoTaxi' && t.phase==='route') ||
-          (action==='autoIn' && (t.phase==='vacate'||t.phase==='inbound')) ||
+          (action==='autoIn' && t.phase===t.leg?.phase) ||
           (action==='lineUp' && t.phase==='holdShort') ||
           (action==='resume' && t.phase==='taxiStop')) {
-        const final=action==='lineUp' || t.phase==='inbound' || d.lineUp;
-        if (d.start(final)) {
+        const final=action==='lineUp' || d.lineUp;
+        if (d.start(final,t.leg?.goal)) {
           t.remaining=d.remaining;
           enter(t.lane.inbound?'taxiIn':final?'lineUp':'taxiOut');
         }
@@ -196,8 +207,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
       else {
         t.lane=plan.lane;
         t.driver=plan.driver;
-        t.remaining=t.driver.remaining;
-        enter(t.lane.end?'vacate':'inbound');
+        nextLeg();
       }
       return {...idle};
     }
@@ -221,13 +231,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
       if (d.parked) {
         if(d.reason)enter('taxiStop');
         else if(!t.lane.inbound)enter(d.lineUp?'ready':'holdShort');
-        else if(!d.lineUp) {
-          t.remaining=t.lane.length-d.travelled;
-          enter('inbound');
-        } else {
-          releaseArrival('Duruş çizgisine elle hizalan.');
-          if(t.guide.ready)enter('parked');
-        }
+        else nextLeg();
       }
       return cmd;
     }

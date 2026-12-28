@@ -1,4 +1,5 @@
 import { across, along, clearance, dist, enters, insert, network } from './taxi-graph.js';
+import { arrivalLegs } from './arrival-legs.js';
 
 const D=Math.PI/180;
 
@@ -10,7 +11,7 @@ function sameStrip(r,end) {
       Math.abs(along(r,{x:end.px,z:end.pz})-r.length)<1);
 }
 
-function trace(nose,end,item,spec) {
+function trace(nose,end,item,spec,others) {
   const points=[];
   let length=0,hold=0;
   function append(p) {
@@ -33,21 +34,31 @@ function trace(nose,end,item,spec) {
   if(end && (!hold || hold+25>apron))return null;
   for(let i=final.points.length-2;i>=0;i--)append(final.points[i]);
   const turn=end && (across(end,points.find(p=>p.s>=hold))>0?'right':'left');
-  return {points,length,apron,hold:hold||length,end,turn,inbound:true};
+  const lane={points,length,apron,hold:hold||length,end,turn,inbound:true};
+  lane.legs=arrivalLegs(lane,others,spec);
+  return lane.legs && lane;
 }
 
 // Search backwards from swept, paved gate entries. The aircraft will drive
 // *forward* along their nose-wheel samples. Never join across a gap, a
-// disconnected apron or a different active runway.
+// disconnected apron or a different runway without an explicit hold.
 export function planArrival(paths,nose,ends,spec,approaches) {
   if(!paths?.length || !ends?.length || !approaches?.length || !Number.isFinite(nose?.h))return null;
   const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const end=ends.find(r=>clearance(r,nose)<r.width*.5 && dx*r.dx+dz*r.dz>.96) || null;
   const margin=spec.span/2+4;
-  const other=end ? ends.filter(r=>!sameStrip(r,end)) : ends;
+  const other=[];
+  for(const r of ends)if(!(end && sameStrip(r,end)) && !other.some(e=>sameStrip(r,e)))other.push(r);
   if(enters(nose,nose,other,margin))return null;
-  const station=end && along(end,nose);
   const seeds=approaches.map(final=>({...final.exit,h:final.exit.h+180,cost:final.length,final}));
+  // Always prefer a route without crossings. A second search can only
+  // return a route with independently validated and separated holds.
+  return search(paths,seeds,nose,end,other,spec,false) || search(paths,seeds,nose,end,other,spec,true);
+}
+
+function search(paths,seeds,nose,end,other,spec,crossings) {
+  const station=end && along(end,nose),margin=spec.span/2+4;
+  const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const queue=network(paths,seeds);
   let best=null,score=Infinity;
   while(queue.length) {
@@ -60,21 +71,24 @@ export function planArrival(paths,nose,ends,spec,approaches) {
       const ahead=(nose.x-prev.x)*edge.u+(nose.z-prev.z)*edge.v;
       const side=(nose.x-prev.x)*edge.v-(nose.z-prev.z)*edge.u;
       if(ahead>=-1 && ahead<=dist(prev,p)+1 && Math.abs(side)<3.5 && -edge.u*dx-edge.v*dz>.93 &&
-          !enters(nose,prev,other,margin)) {
+          (crossings || !enters(nose,prev,other,margin))) {
         const value=cost-dist(nose,p);
-        if(value<score){best=trace(nose,null,item,spec);score=value;}
+        if(value<score){
+          const lane=trace(nose,null,item,spec,other);
+          if(lane){best=lane;score=value;}
+        }
       }
     }
-    if(cost>=score || enters(prev,p,other,margin))continue;
+    if(cost>=score || (!crossings && enters(prev,p,other,margin)))continue;
     if(end) {
       if(enters(prev,p,[end],margin) && (clearance(end,p)>clearance(end,prev)+1 ||
           (across(end,p)*across(end,prev)<0 && clearance(end,p)>6)))continue;
       const s=along(end,p),dot=-edge.u*end.dx-edge.v*end.dz;
       if(Math.abs(across(end,p))<=6 && s>station+15 && s<end.length-10 && dot>=-.02 &&
-          !enters(nose,p,other,margin)) {
+          (crossings || !enters(nose,p,other,margin))) {
         const value=cost+s-station+175*(1-dot);
         if(value<score) {
-          const lane=trace(nose,end,item,spec);
+          const lane=trace(nose,end,item,spec,other);
           if(lane) { best=lane;score=value; }
         }
       }

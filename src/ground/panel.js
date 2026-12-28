@@ -97,7 +97,7 @@ function chart(apt, stop, canvas, world) {
     routes.moveTo(line[0].x-stop.x,line[0].z-stop.z);
     for(let i=1;i<line.length;i++)routes.lineTo(line[i].x-stop.x,line[i].z-stop.z);
   }
-  return (g, path, moved, lane, travelled, overview) => {
+  return (g, path, moved, lane, travelled, overview, leg) => {
     const dx = stop.x - g.p.x, dz = stop.z - g.p.z;
     let scale = Math.min((w - 86) / (Math.abs(dx) + 110), (h - 85) / (Math.abs(dz) + 110));
     let x = w / 2 + dx * scale / 2, y = h / 2 + dz * scale / 2;
@@ -123,8 +123,9 @@ function chart(apt, stop, canvas, world) {
       top.lineCap='round';top.lineJoin='round';
       top.lineWidth=Math.max(3,Math.min(11,scale*12))/scale;
       top.strokeStyle='#4c7087';top.stroke(routes);
-      const r=lane.end;
-      if(r) {
+      for(const r of [lane.end,leg?.strip,leg?.short]) {
+        if(!r)continue;
+        top.setLineDash([]);
         top.lineCap='butt';
         top.beginPath();top.moveTo(r.px-stop.x,r.pz-stop.z);
         top.lineTo(r.px+r.dx*r.length-stop.x,r.pz+r.dz*r.length-stop.z);
@@ -135,7 +136,7 @@ function chart(apt, stop, canvas, world) {
     } else top.drawImage(base, x - (mid / k + stop.x - ox) * scale, y - (mid / k + stop.z - oz) * scale, 1600 * scale / k, 1600 * scale / k);
     if(lane) {
       const u=p=>x+(p.x-stop.x)*scale,v=p=>y+(p.z-stop.z)*scale;
-      const mark=lane.inbound && travelled>=lane.hold-1.1 ? lane.length : lane.mark ?? lane.hold;
+      const mark=leg?.goal ?? lane.mark ?? lane.hold;
       const hold=sampleLane(lane.points,mark);
       const next=sampleLane(lane.points,mark+3);
       top.lineJoin='round';top.lineCap='round';
@@ -252,7 +253,7 @@ export function createGroundPanel(hud, act, world) {
     canvas.hidden = !automatic && !departure && (!taxi || g.distance < 60);
     if (!canvas.hidden) {
       if (!draw) draw = chart(field, s, canvas, world);
-      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,['route','vacate','inbound'].includes(t.phase));
+      draw(g,departure ? t.path : null,t.moved,t.lane,t.driver?.travelled,['route','vacate','inbound','cross'].includes(t.phase),t.leg);
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load', 'loaded'].includes(t.phase)) extra = t.planned?'Hızlı yükle':'Hizmeti atla';
     if(t.planned && t.phase==='loaded')extra='';
@@ -293,13 +294,20 @@ export function createGroundPanel(hud, act, world) {
       case 'vacate':
         label='Pist '+t.lane.end.ident+' · Çıkış';
         line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?'Sol':'Sağ')+' çıkış';
-        note='Kule izniyle pisti terk et. Uçak pist dışında tekrar durur.';
+        note=t.leg.via.length ? 'Önce '+t.leg.via.map(r=>r.ident).join(' ve ')+' geçişini teyit et. Sonra pisti terk et.' :
+          'Kule izniyle pisti terk et. Uçak pist dışında tekrar durur.';
         action='Pisti terk et';op='autoIn';break;
+      case 'cross':
+        label='Pist '+t.leg.strip.ident+' · Geçiş';
+        line=fmtInt(t.remaining)+' m · Park freni çekili';
+        note='Pisti geçmek için kuleden izin al. Çıkışta tekrar duracaksın.';
+        action='Pisti geç';op='autoIn';break;
       case 'inbound':
         label='Kapıya taksi · '+s.ref;
         line=fmtInt(t.remaining)+' m · Park freni çekili';
-        note='Yer kontrolünden izin al. Uçak park çizgisinde durur.';
-        action='Kapıya otomatik taksi';op='autoIn';break;
+        note=t.leg.short ? 'Pist '+t.leg.short.ident+' önünde durup kuleden geçiş izni iste.' :
+          'Yer kontrolünden izin al. Uçak park çizgisinde durur.';
+        action=t.leg.short?'Bekleme noktasına git':'Kapıya otomatik taksi';op='autoIn';break;
       case 'parked': label = 'Park freni çekili'; action = 'Motorları durdur'; note='Motorlar durunca '+(bridge?'köprüyü':'merdiveni')+' ve bagaj aracını çağırabilirsin.'; break;
       case 'rundown': label = t.planned?'Kapı hazırlanıyor':'Motorlar yavaşlıyor'; line = 'N1 · %' + fmtInt(100 * Math.max(...f.engines.map((e) => e.n1))); break;
       case 'connect':
@@ -353,9 +361,9 @@ export function createGroundPanel(hud, act, world) {
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
       case 'taxiOut': case 'lineUp': case 'taxiIn':
-        label=t.lane.inbound ? (t.driver.lineUp?'Kapıya taksi':'Pist terk ediliyor') :
+        label=t.leg ? ({vacate:'Pist terk ediliyor',cross:'Pist geçiliyor',inbound:'Kapıya taksi'}[t.leg.phase]) :
           t.phase==='taxiOut'?'Otomatik taksi':'Piste giriliyor';
-        line=(t.lane.inbound ? (t.driver.lineUp?s.ref:'Pist '+t.lane.end.ident) : 'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
+        line=(t.leg ? (t.leg.phase==='inbound'?s.ref:'Pist '+(t.leg.strip||t.lane.end).ident) : 'Pist '+runway)+' · '+fmtInt(t.remaining)+' m';
         note='Q / E, fren veya gazla kontrolü devralabilirsin.';
         if(t.driver.reason)note='Fren yapılıyor.';
         else {action='Dur';op='stop';}
