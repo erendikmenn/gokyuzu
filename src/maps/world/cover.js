@@ -60,15 +60,22 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const bytes=await globalThis.irtifaVector?.(t.key,signal);
     if (signal.aborted) return null;
     if (!bytes && (globalThis.irtifaStage || !globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
-    if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
+    if (!globalThis.OffscreenCanvas) return null;
+    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
+    return submit({bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,
+      x:t.x,y:t.y,z:14,lat},signal);
+  }
+  function submit(job,signal) {
+    if (signal.aborted || broken || !globalThis.Worker) return Promise.resolve(null);
     if (!worker) {
       const code=globalThis.irtifaCoverCode;
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,city,airport,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,city,airport,height,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
+        if (height) { done(height); return; }
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
         done(failed ? false : pixels ? {pixels,counts,city,airport,close(){this.pixels=null;}} : null);
       };
@@ -83,8 +90,8 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       function done(value) { signal.removeEventListener('abort',cancel);waiting.delete(id);if(value===false)reject(Error('Surface unavailable'));else resolve(value); }
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
-      const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
+      try { worker.postMessage({id,...job},job.bytes?[job.bytes]:[]); }
+      catch { done(false); }
     });
   }
   const offset=new T.Vector3(), features=new Map();
@@ -139,8 +146,11 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     stats.coverTiles=stream.stats.neighbours;
     stats.coverRequests=stream.stats.pending;
     stats.features=stats.cover ? features.get(mod(anchor.x+shift,side)+side*mod(anchor.y,side)) : null;
-  },dispose(){
-    stream.dispose();worker?.terminate();maps.dispose();
+  },decodeHeight:(bytes,signal)=>submit({bytes,height:true},signal),dispose(){
+    broken=true;
+    stream.dispose();
+    for (const done of waiting.values()) done(null);
+    worker?.terminate();maps.dispose();
   }};
 }
 

@@ -2,6 +2,7 @@ import {airportGeometry} from './airport-geometry.js';
 import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
 import {surveyCover} from './survey-cover.js';
+import {decodeHeights} from './survey-heights.js';
 
 let canvas, source, tiles;
 const jobs=new Map();
@@ -31,6 +32,11 @@ self.onmessage=async ({data:job})=>{
   const timer=setTimeout(()=>controller.abort(),11500);
   jobs.set(id,controller);
   try {
+    if (job.height) {
+      const height=await decodeHeights(job.bytes);
+      if(!controller.signal.aborted)self.postMessage({id,height},[height]);
+      return;
+    }
     const bytes=await vectorData(job,controller.signal);
     if (!bytes || controller.signal.aborted) throw Error('No surface');
     if (!canvas || canvas.width!==size) canvas=new OffscreenCanvas(size,size);
@@ -49,6 +55,6 @@ self.onmessage=async ({data:job})=>{
     }
     self.postMessage({id,rgba,counts,city,airport},[rgba,...Object.values(city || {}).map(a=>a.buffer)]);
   } catch {
-    self.postMessage({id,failed:!job.bytes});
+    self.postMessage({id,failed:job.height || !job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }
 };

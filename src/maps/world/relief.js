@@ -157,7 +157,7 @@ export const reliefVertex = geoGLSL + `
   }
 `;
 
-export function relief(renderer, uniforms) {
+export function relief(renderer, uniforms, decodeHeight) {
   const base = new THREE.DataTexture(new Uint8Array(1),1,1,THREE.RedFormat);
   base.wrapS=THREE.RepeatWrapping;
   base.minFilter=base.magFilter=THREE.LinearFilter;
@@ -218,7 +218,21 @@ export function relief(renderer, uniforms) {
   uniforms.uOtherCount = {value:0};
   uniforms.uAirfield = { value:new THREE.Vector4(0,0,0,0) };
   uniforms.uHeadroom = { value:8000 };
+  const heightPage=t=>'h52/'+t.x+'-'+t.y;
+  const known=t=>globalThis.irtifaHasAsset(heightPage(t)) ||
+    globalThis.irtifaHasAsset('v1/dem/'+t.x+'/'+t.y+'.gz');
   const stream = streamTiles(async (tile,signal) => {
+    if (decodeHeight && globalThis.irtifaHasAsset?.(heightPage(tile))) {
+      try {
+        const data=await globalThis.irtifaSurface(heightPage(tile),signal);
+        const block=data && await decodeHeight(data,signal);
+        if (block?.byteLength===1200*1200*2) return {block, close(){}};
+      } catch (e) {
+        if(signal.aborted)throw e;
+        stream.stats.heightRetries=(stream.stats.heightRetries||0)+1;
+      }
+      if(signal.aborted)return null;
+    }
     const id = 'v1/dem/'+tile.x+'/'+tile.y+'.gz';
     let bytes;
     try { bytes=await globalThis.irtifaSurface?.(id,signal); }
@@ -239,7 +253,7 @@ export function relief(renderer, uniforms) {
     cells[tile.slot].set(tile.x,tile.y,0);
   }, dt => {
     for (const c of cells) if (c.x >= 0) c.z = Math.min(1,c.z+dt*.74);
-  }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('v1/dem/'+t.x+'/'+t.y+'.gz') : null);
+  }, globalThis.irtifaHasAsset ? known : null);
   let age = 1;
   let live;
   return { stats:stream.stats, update(p,dt) {
