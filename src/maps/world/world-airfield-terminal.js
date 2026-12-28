@@ -114,7 +114,7 @@ const finish=/* glsl */`
   }
 `;
 
-export function terminalMaterial(night) {
+function terminalTexture() {
   pixels ??= terminalPanels();
   const map=new THREE.DataTexture(pixels,W,H);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -123,6 +123,10 @@ export function terminalMaterial(night) {
   map.minFilter=THREE.LinearMipmapLinearFilter;
   map.anisotropy=4;
   map.generateMipmaps=map.needsUpdate=true;
+  return map;
+}
+
+export function terminalMaterial(night, map=terminalTexture()) {
   const mat=new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide});
   mat.name='world-terminal';
   mat.customProgramCacheKey=()=>'world-terminal-v1';

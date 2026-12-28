@@ -12,7 +12,7 @@ import { ownStrips } from './world-airfield-ownership.js';
 import { clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { coverPlan } from './cover.js';
-import { stripFrame, uniqueStrips, worldRunway } from './world-airfield-runway.js';
+import { stripFrame, uniqueStrips, worldRunway, runwayPrograms } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -206,6 +206,25 @@ function batch() {
     return m;
   }
   return { polygon, path, guide, mesh, count: () => faces.length };
+}
+
+// Keep a shader reference across empty airport windows. The same programs
+// draw the regional apron and facade on every incoming field. The hidden
+// meshes need only their attribute layout and an empty sampler, never an
+// actual building, parking plan or set of terminal panel pixels.
+export function airfieldPrograms() {
+  const root=runwayPrograms();
+  const geometry=new THREE.PlaneGeometry(1,1);
+  geometry.setAttribute('detail',geometry.getAttribute('position'));
+  const map=new THREE.Texture();
+  map.colorSpace=THREE.SRGBColorSpace;
+  for (const material of [pavementMaterial(0),terminalMaterial(0,map)]) {
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.receiveShadow=true;
+    mesh.castShadow=material.map===map;
+    root.add(mesh);
+  }
+  return root;
 }
 
 function pavementMaterial(night) {
