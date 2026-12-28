@@ -1,6 +1,8 @@
 // Optional long test. Run from the checkout with the offline airport catalogue.
 // node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
+// node tests/ground-world-flight.mjs LFPG LFPO [--wasm]
+// node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
 // Real flight host, markings, buttons and dispatch. Native airport colliders
 // for Istanbul and San Francisco. No city collisions at other airports.
 // Flat airport elevations instead of a renderer, no en-route terrain or audio.
@@ -41,8 +43,9 @@ if(charts){
   };
 }
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
-const automatic=['LTFM','KSFO','KJFK'],manual=['LTFJ','SBGR'];
-const fieldsInTest=[...automatic,...manual],gateStart=automatic.includes(from);
+const automatic=['LTFM','KSFO','KJFK','SBGR','LFPG','LFPO','OMDB','EGLL','RJTT'];
+const fieldsInTest=[...automatic,'LTFJ'];
+const gateStart=automatic.includes(from) || (from==='LTFJ' && !!charts);
 assert.ok(from!==to && fieldsInTest.includes(from) && fieldsInTest.includes(to));
 const loader={loadJSON:async file=>JSON.parse(await readFile(file,'utf8'))};
 const db=createWorldAirports({baseURL:'.cache/world-airports',...loader});
@@ -188,7 +191,7 @@ const t=ops.active;
 assert.equal(t.icao,to);
 assert.equal(t.stop.ref,mounted[1].gate.id);
 let result='manual taxi';
-if(manual.includes(to) && !(to==='LTFJ' && charts)){
+if(to==='LTFJ' && !charts){
   assert.ok(!g.button('planIn') && !t.atc && t.phase==='taxi');
   press('cancel');
   assert.ok(!state.owner && !ops.active);
