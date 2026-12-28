@@ -88,31 +88,54 @@ def manifests(paths):
             yield from parts
 
 
-def build(base, sources, out):
+def enhance(base, entries, filenames, remember):
+    """Repoint only exact previous MVT ranges, no runtime fallback or extra fetch."""
+    changed=set()
+    for path in filenames:
+        for key,(before,after) in json.loads(path.read_bytes()).items():
+            rows = base if key in base else entries
+            if not key.startswith('osm/') or key in changed or rows.get(key) != before:
+                raise ValueError('Stale or ambiguous footprint source '+key)
+            code(key)
+            remember(path, key, after)
+            rows[key] = after
+            changed.add(key)
+    return len(changed)
+
+
+def build(base, sources, out, improvements=()):
     index = json.loads(base.read_bytes())
     entries, files, hist = {}, {}, collections.Counter()
     lengths = {}
+    def remember(f, key, row):
+        h, start, size = row
+        if not re.fullmatch('[0-9a-f]{24}', h):
+            raise ValueError('Invalid content id')
+        if h not in files:
+            blob = f.parent/(h+'.bin')
+            if not 0 < blob.stat().st_size <= CHUNK:
+                raise ValueError(f'Bad part size {blob}')
+            data = blob.read_bytes()
+            if hashlib.sha256(data).hexdigest()[:24] != h:
+                raise ValueError(f'Corrupt part {blob}')
+            files[h], lengths[h] = str(blob), len(data)
+        if type(start) is not int or type(size) is not int or not 0<=start<start+size<=lengths[h]:
+            raise ValueError('Missing bytes for ' + key)
+
     for f in manifests(sources):
         for key, row in json.loads(f.read_bytes()).items():
             if key in index or key in entries:
                 if row != index.get(key, entries.get(key)):
                     raise ValueError('Conflicting entry ' + key)
                 continue
-            h, start, size = row
-            if not re.fullmatch('[0-9a-f]{24}', h):
-                raise ValueError('Invalid content id')
-            if h not in files:
-                blob = f.parent/(h+'.bin')
-                if not 0 < blob.stat().st_size <= CHUNK:
-                    raise ValueError(f'Bad part size {blob}')
-                data = blob.read_bytes()
-                if hashlib.sha256(data).hexdigest()[:24] != h:
-                    raise ValueError(f'Corrupt part {blob}')
-                files[h], lengths[h] = str(blob), len(data)
-            if start+size > lengths[h]:
-                raise ValueError('Missing bytes for ' + key)
+            remember(f,key,row)
             hist[KINDS[code(key) >> 29]] += 1
             entries[key] = row
+    improved = enhance(index, entries, improvements, remember)
+    if improved:
+        used = {v[0] for rows in (index,entries) for v in rows.values()}
+        for h in set(files).difference(used):
+            del files[h],lengths[h]
     payload = pack(entries)
     h = hashlib.sha256(payload).hexdigest()[:24]
     out.mkdir(parents=True, exist_ok=True)
@@ -120,7 +143,7 @@ def build(base, sources, out):
     atomic(part, payload)
     files[h] = str(part)
     index['survey52'] = [h,0,len(payload)]
-    info = dict(verified=len(files), rows=len(entries), kinds=dict(hist), digest=h,
+    info = dict(verified=len(files), rows=len(entries), improved=improved, kinds=dict(hist), digest=h,
                 bytes=len(payload), regionBytes=sum(lengths.values()))
     for name, obj in [('files',files),('stats',info),('map',index)]:
         atomic(out/(name+'.json'),json.dumps(obj, separators=(',',':')).encode())
@@ -132,5 +155,6 @@ if __name__ == '__main__':
     ap.add_argument('base', type=Path)
     ap.add_argument('out', type=Path)
     ap.add_argument('sources', type=Path, nargs='+')
+    ap.add_argument('--improve', type=Path, action='append', default=[])
     args = ap.parse_args()
-    print(json.dumps(build(args.base, args.sources, args.out)))
+    print(json.dumps(build(args.base, args.sources, args.out, args.improve)))
