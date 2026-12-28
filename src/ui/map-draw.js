@@ -54,6 +54,39 @@ export function chartLeg(route, index, low = []) {
   return { active, distance, warning, curved: first !== index };
 }
 
+// Near an extended approach the final and the outbound turn can share
+// screen space. Keep directional chevrons on the unflown path, well clear
+// of the aircraft, labels and fixes. At most one per sampled segment.
+function drawVectorArrows(ctx, route, X, Y, opts, act) {
+  const W = route.waypoints, px = X(opts.player.x), py = Y(opts.player.z);
+  reserve(px - 18, py - 18, px + 18, py + 18);
+  let gap = 68;
+  for (let i = act; i < W.length; i++) {
+    const b = W[i];
+    if (!b.via && !b.departure) { gap = 68; continue; }
+    const a = route.legStart(i);
+    if (!a) continue;
+    const ax = X(a.x), ay = Y(a.z), dx = X(b.x) - ax, dy = Y(b.z) - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) continue;
+    const u = dx / len, v = dy / len;
+    if (i === act) gap += Math.max(0, Math.min(len, (px - ax) * u + (py - ay) * v));
+    if (len < gap) { gap -= len; continue; }
+    const x = ax + u * gap, y = ay + v * gap;
+    gap = 22;
+    if (x < 12 || y < 12 || x > opts.width - 12 || y > opts.height - 12 ||
+        Math.hypot(x - px, y - py) < 36 || !freeSpot(x - 10, y - 10, x + 10, y + 10)) continue;
+    ctx.beginPath();
+    ctx.moveTo(x - 5 * u - 5 * v, y - 5 * v + 5 * u);
+    ctx.lineTo(x + 4 * u, y + 4 * v);
+    ctx.lineTo(x - 5 * u + 5 * v, y - 5 * v - 5 * u);
+    ctx.strokeStyle = HALO; ctx.lineWidth = 5.4; ctx.stroke();
+    ctx.strokeStyle = opts.low?.[i] ? LOW_COLOR : '#ffb8f4'; ctx.lineWidth = 2.8; ctx.stroke();
+    reserve(x - 10, y - 10, x + 10, y + 10);
+    gap = 164;
+  }
+}
+
 /**
  * Route overlay. opts: { big (labels, symbols), selectedId, hoverId, low (Uint8Array|array per waypoint index: leg
  * into it is too low), speedText(w) → "250 kt" for the labels }.
@@ -97,6 +130,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   // waypoints (their symbols block label space)
   nRects = 0;
   if (big) for (let i = 0; i < W.length; i++) { if (W[i].hiddenFix) continue; const x = X(W[i].x), y = Y(W[i].z); reserve(x - 11, y - 11, x + 11, y + 11); }
+  if (big && opts.player && !opts.occupied) drawVectorArrows(ctx, route, X, Y, opts, act);
   for (let i = 0; i < W.length; i++) {
     if (W[i].hiddenFix) continue;
     const w = W[i], x = X(w.x), y = Y(w.z);

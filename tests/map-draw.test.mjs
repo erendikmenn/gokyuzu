@@ -8,18 +8,19 @@ const axis = x => x;
 const noop = () => {};
 const one = { id: 1, name: '1', x: 40, z: 80, kind: 'wpt' };
 function chart(points, options) {
-  const labels = [], vertices = [];
+  const labels = [], vertices = [], arrows = [];
   const ctx = {
     save: noop, restore: noop, beginPath: noop, closePath: noop, arc: noop,
-    stroke: noop, fill: noop, setLineDash: noop, lineTo: noop, strokeText: noop,
+    stroke() { if (this.strokeStyle === '#ffb8f4') arrows.push(this.open); },
+    fill: noop, setLineDash: noop, lineTo(x,y) { this.open.push([x,y]); }, strokeText: noop,
     measureText: t => ({ width: t.length * 7 }),
     fillText(t, x, y) { labels.push({ t, x, y }); },
-    moveTo(x, y) { vertices.push([x, y]); },
+    moveTo(x, y) { vertices.push([x, y]); this.open = [[x,y]]; },
   };
   const route = Object.assign(createRoute(), { waypoints: points, active: 0, origin: { x: 5, z: 82 }, altFor: () => 304.8 });
   assert.ok(route.hasActive && route.fromOrigin);
   drawRoute(ctx, route, axis, axis, { big: true, width: 160, height: 120, ...options });
-  return { labels, vertices, text: labels.map(l => l.t) };
+  return { arrows, labels, vertices, text: labels.map(l => l.t) };
 }
 
 const defaultText = ['1', '1.000 ft'];
@@ -56,3 +57,13 @@ assert.deepEqual(chartLeg(sampled, 2, [false, true, false]),
   { active:true, distance:8000, warning:1, curved:true });
 sampled.sequence();
 assert.equal(chartLeg(sampled,2).distance, 5000, 'only unflown chords after sequencing');
+
+const bends = [35, 60, 90, 115, 141].map((x,i)=>({ ...one, x, z:82, via:'DÖNÜŞ', hiddenFix:i<4 }));
+const near = { player: { x:15, z:82 } };
+const direction = chart(bends, near).arrows;
+assert.equal(direction.length, 1, 'one chevron, not one per LNAV sample');
+const [left, tip, right] = direction[0];
+assert.ok(tip[0] > left[0] && tip[0] > right[0] && tip[0] - near.player.x > 36, 'chevron ahead along track');
+assert.equal(chart(bends, { player:{x:70,z:82} }).arrows.length, 0, 'no chevron under aircraft');
+assert.equal(chart(bends, { ...near, big:false }).arrows.length, 0, 'minimap is clean');
+assert.equal(chart(bends, { ...near, occupied:[] }).arrows.length, 0, 'distant overview is clean');
