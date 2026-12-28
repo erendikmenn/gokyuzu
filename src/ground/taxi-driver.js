@@ -1,5 +1,6 @@
 import { atStand } from './stands.js';
 import { across, along, occupies } from './taxi-graph.js';
+import { wheelbase } from './tow-path.js';
 
 const D=Math.PI/180;
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
@@ -21,6 +22,29 @@ export function taxiDriver(f,route,world,current=()=>true) {
   let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
   let goal=hold,stop='',blocked=false,safety=0;
   const at=s=>sampleLane(points,s,index);
+  const base=wheelbase(f.spec),wide=base>22;
+  // On a long wheelbase the inner bogie cuts across the shoulder even
+  // when the nose precisely follows the paint. Look two wheelbases each
+  // way and steer the nose outwards. The final swept lead-in already
+  // describes the nose wheel, so fade the correction before joining it.
+  function steerPoint(s) {
+    const p=at(s);
+    if(!wide || (route.inbound && s>=route.apron))return p;
+    const begin=Math.max(0,s-2*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
+    let i=index;
+    while(i>1 && points[i-1].s>begin)i--;
+    const a=sampleLane(points,begin,i),b=at(end);
+    const x=p.x-a.x,z=p.z-a.z,u=b.x-p.x,v=b.z-p.z;
+    const norm=Math.hypot(x,z)*Math.hypot(u,v);
+    if(!norm)return p;
+    const turn=(x*v-z*u)/norm,cos=(x*u+z*v)/norm;
+    // Metres on the mapped taxiway. Reserve the wider offsets for
+    // tight bends, returning to the centre on straights and the runway.
+    const limit=4.9+clamp((.4-cos)*22,0,3.2);
+    const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
+    const d=fade*clamp(turn*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
+    return {x:p.x+(b.z-a.z)*d,z:p.z-(b.x-a.x)*d};
+  }
   const brake=value=>f.command('ground',{op:'brake',value})!==false;
   const engineUnsafe=()=>f.engines.some(e=>e.out||e.failed||e.fire) || f.reverserCmd;
   function start(nose,lineUp=false,until) {
@@ -79,7 +103,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
   }
   function control(nose,dt,leg) {
     const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
-    const aim=at(travel+10+speed);
+    const aim=steerPoint(travel+(wide?6.5:10)+speed);
     const angle=wrap(Math.atan2(aim.x-nose.x,nose.z-aim.z)-nose.h*D);
     const a=at(travel+5), b=at(travel+36);
     const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
