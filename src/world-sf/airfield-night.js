@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { NIGHTFX } from './night.js';
 
 const view = new THREE.Matrix4(), body = new THREE.Vector4(), gear = new THREE.Vector4();
-const nose = new THREE.Vector4(0, 0, 0, -1), wing = new THREE.Vector4();
+const nose = new THREE.Vector4(), wing = new THREE.Vector4();
+const optics = { value: 0 }; // 0 original spot, 1 nose and wings, 2 single fixed-wing lamp
 const uniforms = {
   uFieldView: { value: view }, uFieldBody: { value: body }, uFieldGear: { value: gear },
-  uFieldNose: { value: nose }, uFieldWing: { value: wing },
+  uFieldNose: { value: nose }, uFieldWing: { value: wing }, uFieldOptics: optics,
 };
 let current, lights, spot;
 
@@ -16,7 +17,7 @@ function bind(rig, spec) {
   current = rig;
   lights = rig?.__lights;
   spot = lights?.find(l => l.isSpotLight && l.userData.forwardLights);
-  nose.w = -1; // conventional spot, including a steerable helicopter searchlight
+  optics.value = 0; // also preserves the helicopter's steerable searchlight
   body.x = 0;
   if (!rig?.contacts || !spec || spec.category === 'helicopter') return;
   const front = rig.contacts.find(c => c.kind === 'nose')?.position;
@@ -26,6 +27,9 @@ function bind(rig, spec) {
   for (const { position: p } of trucks) { z += p.z; x += Math.abs(p.x); }
   gear.set(x / trucks.length, z / trucks.length, front.z, front.y);
   body.set(spec.span / 2, spec.length / 2, spec.fuselageRadius || 1, spec.chord || spec.length * .13);
+  const lamps = spot?.userData.forwardLights;
+  if (lamps?.nose && lamps.wing) optics.value = 1;
+  else if (spec.category === 'fighter') optics.value = 2;
 }
 
 export function updateFieldView(rig, spec, camera) {
@@ -35,7 +39,7 @@ export function updateFieldView(rig, spec, camera) {
   camera.updateWorldMatrix(true, false);
   view.copy(rig.object.matrixWorld).invert().multiply(camera.matrixWorld);
   const lamps = spot?.userData.forwardLights;
-  if (!lamps?.nose || !lamps.wing) return;
+  if (optics.value !== 1) return;
   // Relative to the intensity already carried by Three's one light. In a
   // combined setting the taxi beam still steers beneath the fixed pair.
   const k = spot.intensity > 0 ? 1 / spot.intensity : 0;
@@ -45,6 +49,7 @@ export function updateFieldView(rig, spec, camera) {
 
 const fieldHead = `
 uniform mat4 uFieldView;
+uniform int uFieldOptics;
 uniform vec4 uFieldBody, uFieldGear, uFieldNose, uFieldWing;
 
 // A soft sky occlusion footprint. Each receiver measures its own clearance
@@ -81,10 +86,28 @@ vec3 fieldLanding(vec3 d) {
   return L * (az * el * smoothstep(.85,.96,L.z) * uFieldWing.w / (rr + 3000.));
 }
 void fieldSpot(const in SpotLight lamp, const in vec3 pos, out IncidentLight light) {
-  if (uFieldNose.w < 0.) { getSpotLightInfo(lamp,pos,light); return; }
+  if (uFieldOptics == 0) { getSpotLightInfo(lamp,pos,light); return; }
   light.color = vec3(0.);
   light.direction = lamp.direction;
   light.visible = false;
+  // The smaller jets use their own moving gear lamp. Keep its position,
+  // azimuth, range, power ratio and stow logic. Limit the upward spill as
+  // the nose strut unloads, and spread the lower lobe across the pavement.
+  if (uFieldOptics == 2) {
+    if (lamp.color.r <= 0.) return;
+    vec3 d = lamp.position - pos;
+    float rr = dot(d,d), reach = lamp.distance*lamp.distance;
+    if (rr >= reach) return;
+    light.direction = d * inversesqrt(max(.01, rr));
+    vec3 axis = mat3(uFieldView)*lamp.direction;
+    vec3 L = mat3(uFieldView)*light.direction;
+    float az = smoothstep(.79,.99,dot(L.xz,axis.xz));
+    float el = 1. - smoothstep(.05,.18,abs(L.y - clamp(axis.y,.055,.16)));
+    float falloff = 1. - smoothstep(.36*reach,reach,rr);
+    light.color = lamp.color * (32.*az*el*falloff/(rr + 190.));
+    light.visible = az*el > 0.;
+    return;
+  }
   if (uFieldNose.w + uFieldWing.w == 0.) return;
   vec3 p = (uFieldView * vec4(pos,1.)).xyz;
   if (p.z > 0. || p.z < -560.) return;

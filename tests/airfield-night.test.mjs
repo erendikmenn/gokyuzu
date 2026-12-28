@@ -58,6 +58,7 @@ for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
     tmp.applyMatrix4(u.uFieldView.value);
     assert.ok(tmp.distanceTo(local) < 1e-7);
     assert.equal(u.uFieldNose.value.z, .2);
+    assert.equal(u.uFieldOptics.value, 1);
     assert.ok(u.uFieldNose.value.w > 0 && u.uFieldWing.value.w === 0);
     assert.ok(Math.abs(u.uFieldGear.value.y - 2.75) < 1e-8);
     assert.equal(u.uFieldBody.value.x, spec.span / 2);
@@ -72,8 +73,18 @@ light.intensity = 0;
 updateFieldView(rig, spec, camera);
 assert.equal(u.uFieldNose.value.w + u.uFieldWing.value.w, 0);
 updateFieldView({ object, contacts: spec.contacts, __lights: [new THREE.SpotLight()] }, spec, camera);
-assert.equal(u.uFieldNose.value.w, -1);
+assert.equal(u.uFieldOptics.value, 0);
+for (const id of ['f16', 'f4', 'f22', 'f35', 'nf5', 'kaan']) {
+  const { default: fighter } = await import('../src/aircraft/' + id + '/spec.js');
+  const lamp = new THREE.SpotLight(0xfff4e0, 120, 245);
+  const jet = { object, contacts: fighter.contacts, __lights: [lamp] };
+  updateFieldView(jet, fighter, camera);
+  assert.equal(u.uFieldOptics.value, 2, id);
+  assert.equal(u.uFieldBody.value.x, fighter.span / 2);
+  assert.equal(lamp.intensity, 120);
+  assert.equal(lamp.distance, 245);
+}
 updateFieldView({ object, contacts: [] }, { category: 'helicopter' }, camera);
 assert.equal(u.uFieldBody.value.x, 0);
-assert.equal(u.uFieldNose.value.w, -1);
+assert.equal(u.uFieldOptics.value, 0);
 console.log('PASS receiver geometry, day/stock paths, light budget, A350 datum and 16 approach/ground transforms');
