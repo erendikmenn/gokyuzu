@@ -85,7 +85,7 @@ export function movingChart(utm,span=56000) {
     const [u,v]=utm.fwd(lon,lat-100/111132);
     const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
     let ready;
-    current={x,z,axes,labels:labelsAt(lon,lat),image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
+    current={x,z,axes,geo:{lon,lat},labels:labelsAt(lon,lat),image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
     return current;
   };
 }
@@ -107,22 +107,27 @@ async function draw(lon, lat, span = 30000) {
     const jobs = [];
     for (let j = Math.max(0, Math.floor((v-span/(2*my))*n)); j <= Math.min(180*n-1, Math.floor((v+span/(2*my))*n)); j++)
       for (let i = Math.floor((u-span/(2*mx))*n); i <= Math.floor((u+span/(2*mx))*n); i++) {
-        const x = (i+360*n)%(360*n), name = 'v1/'+n+'/'+x+'/'+j+'.webp';
+        const x = (i+360*n)%(360*n), key = n+'/'+x+'/'+j+'.webp';
+        const native = n>=1 && globalThis.irtifaHasAsset?.('s2/'+key);
+        const name = (native?'s2/':'v1/')+key;
         if(n<1 && (j<0 || j>=36)) continue;
-        if (n > 1 && !globalThis.irtifaHasAsset(name)) {
+        if (n > 1 && !native && !globalThis.irtifaHasAsset(name)) {
           if(globalThis.irtifaWorldLive)missing.push({name,
             l:Math.round(width/2+(i/n-u)*px),t:Math.round(height/2+(j/n-v)*py),
             r:Math.round(width/2+((i+1)/n-u)*px),b:Math.round(height/2+((j+1)/n-v)*py)});
           continue;
         }
         jobs.push((async () => {
-          const bytes = n===1 || n===4 ? await globalThis.irtifaSurface(name) : null;
+          let bytes;
+          if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name);}catch{/* atlas below */}
           const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
           if (!tile) return;
           const left = Math.round(width/2 + (i/n-u)*px);
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
+          // The alpha channel is the water mask on graded survey pages.
+          if(native && bytes)ctx.fillRect(left,top,right-left,bottom-top);
           ctx.drawImage(tile, left, top, right-left, bottom-top);
           painted++; tile.close();
         })());

@@ -24,6 +24,7 @@ import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
 import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
+import { createChartPages } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
 import { chartAirports, chartAirportCenter } from './chart-symbols.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
@@ -337,6 +338,7 @@ export function createNavMap({ hud, route }) {
     const chart = point && world?.terrain?.chartAt?.(point);
     if(chart !== localChart) {
       localImage?.cancel?.();
+      if(!chart?.geo)survey.close();
       localChart=chart;
       localImage=null;
       tiles.setWorld(chart || world);
@@ -397,6 +399,7 @@ export function createNavMap({ hud, route }) {
   }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
   //      draw(), which would ask in every frame)
   const tiles = createDetailTiles({ changed: () => { chartRevision++; dirty = true; } });
+  const survey = createChartPages(() => { chartRevision++; dirty = true; });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }
@@ -1063,6 +1066,17 @@ export function createNavMap({ hud, route }) {
     }
     if(localChart && localImage) localLayer(c,x0,z0,x1,z1,s,mpp);
     else if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+    // Original regional charts retain their own UTM, labels and pyramid.
+    // Elsewhere centre the larger survey on the panned view, even when
+    // the flight's inset ends between two nearby airport approaches.
+    if(isOpen && localChart?.geo) {
+      const at=requestedWide?.geo && s>=.0015 ? requestedWide : localChart;
+      const [a,b,k,d,x,z]=at.axes;
+      c.save();
+      c.transform(a,b,k,d,X(x),Y(z));
+      survey.draw(c,at.geo,frame.bounds(view.cx,view.cz,w,h,at.axes),s,mpp);
+      c.restore();
+    }
     c.restore();
   }
 
@@ -1349,6 +1363,7 @@ export function createNavMap({ hud, route }) {
       if (!isOpen) return;
       isOpen = false;
       localImage?.cancel?.();
+      survey.close();
       shared.mapOpen = false;
       root.classList.remove('open');
       closePop(); sel = null; hover = null; gesture = null; pointers.clear();
