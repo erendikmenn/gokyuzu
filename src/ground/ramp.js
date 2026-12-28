@@ -69,7 +69,10 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     // Avoid rebuilding all service equipment while waiting for pilot input,
     // including during a stationary refuel. The live tow and bags always tick.
     const loading = t?.phase === 'loading' || t?.phase === 'unloading';
-    if (stable && !loading && !t?.tug && signalling === signal &&
+    // During the first part of disconnect the trucks stand still while
+    // the belt folds clear of the moving cargo hatch.
+    const folding = t?.phase === 'disconnect' && t.carts > .78;
+    if (stable && !folding && !loading && !t?.tug && signalling === signal &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     signalling = signal;
     if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {

@@ -107,7 +107,9 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     if (!k) return;
     const [d, r, sill] = door, h = nose.h;
     const from = ground(cab, cab.floor ?? 3.8);
-    const to = local(nose, d, r - .78, sill);
+    // Keep the end of the solid tunnel behind the entire plug-door arc.
+    // The cab between the tunnel and the sill is hollow.
+    const to = local(nose, d, r - 2.53, sill);
     const end = lerp(from, to, ease(k));
     const reach = from.distanceTo(end);
     if (reach < .06) return;
@@ -135,15 +137,22 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     const at = (d,r,y) => local(head,d,r,y);
     box(white, raised(end, 1.28), .68, 2.62, 2.62, h);
     box(0x2a435a, at(0,0,1.52), .69, 1.05, 2.66, h);
-    box(steel, at(0,.302,1.28), .09, 2.77, 2.77, h);
-    // Alternating folds and a padded seal at the sill, all in door axes.
-    box(0x1e232c, at(0,.54,1.28), .41, 2.6, 2.49, h);
+    const surround=(color,x,depth,w)=>{
+      for(const side of [-1,1])box(color,at(.44+side*1.72,x,1.23),depth,2.54,w,h);
+      box(color,at(.44,x,2.5),depth,w,3.45+w,h);
+    };
+    box(steel, at(.44,1.25,-.127), 2.5, .21, 3.52, h);
+    surround(white,.975,1.85,.107);
+    surround(0x2a435a,1.154,1.38,.119);
+    // Bellows around an opening wide enough for the forward jamb and
+    // the open door together. Keep the seal below the lifting lower edge.
+    surround(0x1e232c,2.126,.565,.09);
     for (let i = 0; i < 6; i++) {
-      const taper = i * .026;
-      box(0x444d58, at(0,.358 + .063*i,1.28), .033, 2.77-taper, 2.72-taper, h);
+      surround(0x444d58,1.891+.094*i,.041,.17-.009*i);
     }
-    box(0x181e26, at(0,.738,1.28), .095, 2.69, 2.62, h);
-    box(yellow, at(0,.38,-.035), .76, .07, 2.68, h);
+    surround(0x181e26,2.438,.102,.136);
+    box(0x181e26, at(.44,2.472,-.083), .11, .119, 3.48, h);
+    box(yellow, at(.44,2.292,-.056), .24, .065, 3.44, h);
     box(steel, at(0,.04,-.145), 1.04, .19, 2.79, h);
     for (const s of [-1,1]) {
       box(bright, at(1.329*s,-.232,1.52), .037, 1.06, .052, h);
@@ -236,22 +245,27 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     box(steel,local(p,2.165,0,1.018),1.26,.071,1.54,p.h);
     if(deploy>.001) for (let i=0;i<6;i++) step(foot-i*.286*deploy,start+i*.15*deploy,.15*deploy+.001,.284);
     for (let i=1;i<=20;i++) step(1.525-i*.25,1.05+rise*i,i===20?.01:rise,.25);
-    box(steel,local(p,-3.933,0,floor-.055),1.31,.11,.751,p.h);
+    box(steel,local(p,-3.933,0,floor-.076),1.31,.11,.751,p.h);
     // The rubber landing lip moves with the sill, clear of the fuselage.
-    box(0x212832,local(p,-4.302,0,floor-.074),1.34,.14,.054,p.h);
+    box(0x212832,local(p,-4.302,0,floor-.092),1.34,.14,.054,p.h);
     box(yellow,local(p,-3.623,0,floor+.006),1.23,.015,.092,p.h);
     for (const s of [-1,1]) {
       const r=s*.63;
       const at=(d,y)=>local(p,d,r,y);
+      // The forward handrail slides down the stringer to leave the
+      // door's forward swing clear. The aft rail stays at the landing.
+      const slide=(s>0 ? 1.063 : .178)*deploy;
+      const end=-4.26+slide, top=Math.max(-3.55,end);
       for(const h of [-.126,.5,1]){
         const w=h<0?.12:.052;
         if(deploy>.001)beam(h>0?yellow:steel,at(foot,start+h),at(2.94,1.05+h),w,w);
         beam(h>0?yellow:steel,at(2.94,1.05+h),at(1.4,1.05+h),w,w);
-        beam(h>0?yellow:steel,at(1.4,1.05+h),at(-3.55,floor+h),w,w);
-        beam(h>0?yellow:steel,at(-3.55,floor+h),at(-4.26,floor+h),w,w);
+        const limit=h>0?top:-3.55;
+        beam(h>0?yellow:steel,at(1.4,1.05+h),at(limit,floor+h),w,w);
+        if(h<0 || top>end)beam(h>0?yellow:steel,at(limit,floor+h),at(h>0?end:-4.26,floor+h),w,w);
       }
       for(const [d,y] of [[foot,start],[2.94,1.05],[1.4,1.05],[.17,1.05+rise*5],[-1.08,1.05+rise*10],
-                          [-2.33,1.05+rise*15],[-3.55,floor],[-4.22,floor]])
+                          [-2.33,1.05+rise*15],[top,floor],[end+.04,floor]])
         box(bright,at(d,y+.464),.054,1.15,.055,p.h);
       beam(steel,at(-2.6,.917),at(-.63,1+rise*8),.13,.14);
       beam(steel,at(.1,.93),at(-3.46,floor-.12),.146,.132);
@@ -263,12 +277,12 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       beam(0x4a5762,a,lerp(a,b,1.46/a.distanceTo(b)),.16,.16);
       tubes.beam(bright,a,b,.091,.091);
       box(dark,at(-3.54,floor-.161),.39,.17,.16,p.h);
-      beam(white,at(1.4,1.116),at(-3.55,floor+.068),.068,.183);
-      beam(0xc93728,at(1.4,1.096),at(-3.55,floor+.048),.073,.042);
-      box(white,at(-3.901,floor+.28),.062,.511,.647,p.h);
-      box(0xc93728,at(-3.901,floor+.154),.076,.092,.648,p.h);
-      box(0x282e34,at(-4.231,floor+.504),.094,1.06,.094,p.h);
-      box(yellow,at(-4.231,floor+.799),.103,.081,.103,p.h);
+      beam(white,at(1.4,1.116),at(top,floor+.068),.068,.183);
+      beam(0xc93728,at(1.4,1.096),at(top,floor+.048),.073,.042);
+      box(white,at(-3.901+slide,floor+.28),.062,.511,.647,p.h);
+      box(0xc93728,at(-3.901+slide,floor+.154),.076,.092,.648,p.h);
+      box(0x282e34,at(-4.231+slide,floor+.504),.094,1.06,.094,p.h);
+      box(yellow,at(-4.231+slide,floor+.799),.103,.081,.103,p.h);
       box(steel,at(2.17,.899),.135,.16,1.58,p.h);
       if(deploy>.001) {
         beam(white,at(foot,start-.077),at(2.94,.98),.134,.115);
@@ -293,14 +307,14 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     const panel=(c,x,z,y,w,h,l)=>box(c,at(x,z,y),l,h,w,nose.h);
     // Shadowed recess, two padded returns and a short flush roller bed.
     panel(0x101720,0,.746,.82,2.59,1.56,.032);
-    panel(0x35404c,0,.407,.051,2.43,.069,.636);
+    panel(0x35404c,0,.484,.051,2.43,.069,.482);
     panel(0x283440,0,.43,1.538,2.52,.075,.63);
     for (const side of [-1,1]) {
       panel(0x384559,side*1.246,.44,.819,.087,1.424,.627);
       panel(0x515d67,side*1.189,.221,.8,.046,1.39,.048);
       panel(0x242e39,side*.74,.69,.822,.089,1.379,.098);
-      panel(0x77848c,side*.624,.371,.119,.053,.113,.681);
-      panel(yellow,side*.624,.339,.178,.047,.012,.607);
+      panel(0x77848c,side*.624,.468,.119,.053,.113,.487);
+      panel(yellow,side*.624,.436,.178,.047,.012,.413);
       panel(0xdbdbbc,side*.813,.299,1.49,.493,.026,.099);
       // Two stowed restraint straps hang clear of the centre channel.
       beam(0x50657a,at(side*1.08,.592,.146),at(side*.78,.669,1.43),.046,.031);
@@ -363,7 +377,8 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     }
     const aft = aircraft==='a350';
     if (aft && k>.4) aftBay(nose,hold);
-    const unfold = ease((k - .78) / .22);
+    const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
+    const unfold = ease(Math.min((k - .78) / .22,retract));
     if (!unfold) return;
     // The level feed passes through the open side of the first cart.
     // Its rollers and the main belt pivot together at the inboard edge.
