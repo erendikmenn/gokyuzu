@@ -12,6 +12,12 @@ function checkGeometry(site,detail) {
   const label=site.id+(detail?' near':' far');
   assert.equal(g.groups.length,0,label+' single draw');
   assert.ok(g.index.array instanceof Uint16Array && g.index.count%3===0,label);
+  // Building another asset cannot overwrite the first. No triangle-budget
+  // scratch buffer should remain attached to a completed mesh.
+  for(const attr of [g.index,pos,col])
+    assert.equal(attr.array.buffer.byteLength,attr.array.byteLength,label+' compact buffer');
+  assert.notEqual(pos.array.buffer,dark.attributes.position.array.buffer,label+' position ownership');
+  assert.notEqual(g.index.array.buffer,dark.index.array.buffer,label+' index ownership');
   assert.ok(g.index.array.every(v=>v<pos.count),label+' indices');
   assert.ok(pos.array.every(Number.isFinite),label+' positions');
   assert.equal(col.count,pos.count);

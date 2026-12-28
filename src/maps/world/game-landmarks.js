@@ -35,8 +35,13 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
-function masonry(bearing, night, detail) {
-  const vertices = [], indices = [], colours = [], palette = new Map();
+function masonry(bearing, night, detail, limit) {
+  // At most three distinct vertices per triangle. Preallocate for just
+  // one build, then copy only the used prefixes into the mesh. Retain full
+  // precision until the terrain bindings and positions have been baked.
+  const vertices=new Float64Array(limit*9),colours=new Uint8Array(limit*9);
+  const indices=new Uint16Array(limit*3),palette=new Map();
+  let cursor=0,indexCount=0;
   const footings=[];
   const cs = Math.cos(bearing), sn = Math.sin(bearing);
   const colour = code => {
@@ -59,18 +64,34 @@ function masonry(bearing, night, detail) {
     // A negative colour encodes a self-lit pane or lamp (see glow).
     const lit = code < 0 || code === amber || code === red || code === ice;
     const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
-    const col = colour(code < 0 ? ~code : code), start = vertices.length / 3;
-    for (const [px,py,pz] of d ? [a,b,c,d] : [a,b,c]) {
-      vertices.push(cs*px-sn*pz, py, sn*px+cs*pz);
+    const col=colour(code<0?~code:code),start=cursor/3;
+    const count=d?4:3;
+    for(let j=0;j<count;j++) {
+      const p=j===0?a:j===1?b:j===2?c:d;
+      const px=p[0],py=p[1],pz=p[2];
+      vertices[cursor]=cs*px-sn*pz;
+      vertices[cursor+1]=py;
+      vertices[cursor+2]=sn*px+cs*pz;
       const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
       if(light>0) {
-        colours.push(Math.round(255*col.r*Math.min(1,k+wash.r*light)),
-          Math.round(255*col.g*Math.min(1,k+wash.g*light)),
-          Math.round(255*col.b*Math.min(1,k+wash.b*light)));
-      } else colours.push(Math.round(255*k*col.r), Math.round(255*k*col.g), Math.round(255*k*col.b));
+        colours[cursor]=Math.round(255*col.r*Math.min(1,k+wash.r*light));
+        colours[cursor+1]=Math.round(255*col.g*Math.min(1,k+wash.g*light));
+        colours[cursor+2]=Math.round(255*col.b*Math.min(1,k+wash.b*light));
+      } else {
+        colours[cursor]=Math.round(255*k*col.r);
+        colours[cursor+1]=Math.round(255*k*col.g);
+        colours[cursor+2]=Math.round(255*k*col.b);
+      }
+      cursor+=3;
     }
-    indices.push(start,start+1,start+2);
-    if (d) indices.push(start,start+2,start+3);
+    indices[indexCount++]=start;
+    indices[indexCount++]=start+1;
+    indices[indexCount++]=start+2;
+    if(d) {
+      indices[indexCount++]=start;
+      indices[indexCount++]=start+2;
+      indices[indexCount++]=start+3;
+    }
   }
   function skin(a,b,code,cap=true) {
     for (let i=0; i<a.length; i++) {
@@ -127,34 +148,34 @@ function masonry(bearing, night, detail) {
   // For an entrance against a fixed wall the threshold follows the square.
   // Fade just its jambs back to the measured elevation at the first gallery.
   function footing(draw,x,z,threshold,gallery) {
-    const first=vertices.length;
+    const first=cursor;
     draw();
-    const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:vertices.length};
+    const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:cursor};
     if(gallery!==undefined) {
       const span=gallery-threshold;
       range.maxRise=span*.4;
-      range.weights=new Float32Array((vertices.length-first)/3);
-      for(let i=first+1,k=0;i<vertices.length;i+=3,k++)
+      range.weights=new Float32Array((cursor-first)/3);
+      for(let i=first+1,k=0;i<cursor;i+=3,k++)
         range.weights[k]=T.MathUtils.clamp((gallery-vertices[i])/span,0,1);
     }
     footings.push(range);
   }
   function drape(draw,corners,maxRise) {
-    const first=vertices.length;
+    const first=cursor;
     draw();
     if(corners) {
       // A square roof has four planar sectors meeting at its fixed apex.
       // In each sector only the two adjacent corners have positive weights.
       for(const [u,v] of corners) {
         const x=cs*u-sn*v,z=sn*u+cs*v,d=u*u+v*v;
-        footings.push({x,z,first,end:vertices.length,dx:x/d,dz:z/d,maxRise});
+        footings.push({x,z,first,end:cursor,dx:x/d,dz:z/d,maxRise});
       }
       return;
     }
     // Paving has independent corners. Sample each shared position just
     // once, including both ends of a vertical retaining wall.
     const points=new Map();
-    for(let i=first;i<vertices.length;i+=3) {
+    for(let i=first;i<cursor;i+=3) {
       const x=Math.fround(vertices[i]),z=Math.fround(vertices[i+2]),key=x+','+z;
       if(!points.has(key))points.set(key,{x,z,indices:[]});
       points.get(key).indices.push(i+1);
@@ -162,10 +183,11 @@ function masonry(bearing, night, detail) {
     for(const p of points.values())footings.push(p);
   }
   function finish() {
+    if(indexCount>indices.length)throw new RangeError('Landmark exceeds '+limit+' triangles');
     const geometry=new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.setAttribute('color',new T.Uint8BufferAttribute(colours,3,true));
-    geometry.setIndex(indices);
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.subarray(0,cursor),3));
+    geometry.setAttribute('color',new T.Uint8BufferAttribute(colours.subarray(0,cursor),3,true));
+    geometry.setIndex(new T.Uint16BufferAttribute(indices.subarray(0,indexCount),1));
     if(footings.length)geometry.userData.footings=footings;
     geometry.computeBoundingSphere();
     return geometry;
@@ -721,7 +743,8 @@ const build = {
 // bearing 0 builds in drawing coordinates, with the principal axis along -Z.
 export function landmarkGeometry(site, nightK=0, detail=true) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
-  const model=masonry(site.bearing*Math.PI/180,night,detail);
+  const limit=site.detailM&&!detail?2400:12000;
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit);
   build[site.id](model,site);
   return model.finish();
 }
