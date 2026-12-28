@@ -21,8 +21,8 @@ export function radialCoverage(entry,count,agl,scale) {
     g.setDrawRange(0,ends[count-1]);
     return 0;
   }
-  const old=g.userData.visibility;
-  if(old&&old.n===count&&old.scale===scale&&Math.abs(old.agl-agl)<8&&Math.abs(old.x-x)<12&&Math.abs(old.z-z)<12) {
+  const old=g.userData.visibility,ranks=entry.skylineRanks;
+  if(old&&old.ranks===ranks&&old.n===count&&old.scale===scale&&Math.abs(old.agl-agl)<8&&Math.abs(old.x-x)<12&&Math.abs(old.z-z)<12) {
     g.setDrawRange(0,old.size);
     return old.rejected;
   }
@@ -32,7 +32,8 @@ export function radialCoverage(entry,count,agl,scale) {
   let first=Infinity,write=ends[keep-1],rejected=0,run=-1;
   for(let j=keep;j<count;j++) {
     const dx=anchors[j*3]-x,dz=anchors[j*3+1]-z;
-    const off=dx*dx+dz*dz+h2>cut[(j*step)|0]*s2?1:0;
+    const tower=ranks&&j<4096&&(ranks[j>>>3]&(1<<(j&7)));
+    const off=!tower&&dx*dx+dz*dz+h2>cut[(j*step)|0]*s2?1:0;
     if(j>=stable||mask[j]!==off) {
       if(first===Infinity)first=write;
       mask[j]=off;
@@ -53,7 +54,7 @@ export function radialCoverage(entry,count,agl,scale) {
     dst.set(faces.subarray(run,end),write);
     write+=end-run;
   }
-  g.userData.visibility={mask,n:count,x,z,agl,scale,rejected,size:write};
+  g.userData.visibility={mask,ranks,n:count,x,z,agl,scale,rejected,size:write};
   g.setDrawRange(0,write);
   if(first<write) {
     const r=attr.updateRanges[0];

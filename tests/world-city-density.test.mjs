@@ -29,6 +29,13 @@ assert.equal(index.array[geometry.drawRange.count-1],2399);
 const version=index.version;
 assert.equal(radialCoverage(entry,n,250,1),skipped);
 assert.equal(index.version,version);
+entry.skylineRanks=new Uint8Array(512);
+entry.skylineRanks[798>>>3]|=1<<(798&7);
+assert.equal(radialCoverage(entry,n,250,1),skipped-1,'an arriving skyline restores its members in the close draw');
+assert.deepEqual([...index.array.subarray(geometry.drawRange.count-6,geometry.drawRange.count)],
+  [2394,2395,2396,2397,2398,2399]);
+entry.skylineRanks=null;
+assert.equal(radialCoverage(entry,n,250,1),skipped);
 entry.cameraX=-1050;
 radialCoverage(entry,n,250,1);
 checkDraw(n);

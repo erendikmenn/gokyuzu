@@ -113,6 +113,25 @@ export function skylineMesh({x,y,data,count},length=count) {
   return city;
 }
 
+// A radial near layer may leave gaps in the rank prefix. Keep the exact
+// skyline members in that prefix so a tower is never missing from both
+// representations. Visit each compressed cell once without expanding its
+// polygons or moving any additional bytes through the worker.
+export function skylineRanks(cell) {
+  if(cell.protectedRanks)return cell.protectedRanks;
+  const {data,count}=cell,mask=new Uint8Array(4096/8);
+  let offset=0,last=-1;
+  for(let j=0;j<count;j++) {
+    const n=data.getUint8(offset),rank=data.getUint16(offset+1,true);
+    if(n<3||n>18||rank<=last||rank>=4096)throw Error('Bad skyline rank');
+    mask[rank>>>3]|=1<<(rank&7);last=rank;
+    offset+=18; // header and first absolute vertex
+    for(let k=1;k<n;k++)offset+=data.getInt8(offset)===-128?5:2;
+  }
+  if(offset!==data.byteLength)throw Error('Trailing skyline cell data');
+  return cell.protectedRanks=mask;
+}
+
 // Both meshes use the same source priority. Start this draw immediately
 // after the last whole building already rendered in the detailed layer.
 export function skylineStart(ranks,covered) {

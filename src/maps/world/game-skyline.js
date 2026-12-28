@@ -1,4 +1,4 @@
-import { readSkyline,skylinePlan,skylineMesh,pageSpan } from './skyline.js';
+import { readSkyline,skylinePlan,skylineMesh,pageSpan,skylineRanks } from './skyline.js';
 import { streamTiles } from './surface-stream.js';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
@@ -14,7 +14,7 @@ export function skylineCount(count,range,radius) {
 }
 
 export function gameSkyline(install,remove,stats) {
-  const pages=new Map(),mounted=new Map();
+  const pages=new Map(),mounted=new Map(),nearby=new Map();
   const stream=streamTiles(readSkyline,(t,page)=>pages.set(t.slot,{...page,key:t.key}),()=>{});
   let plan=[],last='',age=1,time=0,frame=0,profile=0;
   function drop(slot) {
@@ -23,6 +23,11 @@ export function gameSkyline(install,remove,stats) {
   function update(point,agl,scale,dt,enabled,covered,visible) {
     age+=dt;time+=dt;frame++;
     const {lat,lon}=point,has=globalThis.irtifaHasAsset;
+    nearby.clear();
+    for(const entry of visible) {
+      entry.skylineRanks=null;
+      nearby.set(entry.key,entry);
+    }
     const supported=enabled&&has&&globalThis.irtifaSurface&&Number.isFinite(lon+lat)&&Math.abs(lat)<=84.95;
     const span=supported?pageSpan(lat):0;
     const radius=Math.min(.97*span,14000*(.45+.55*scale));
@@ -54,6 +59,11 @@ export function gameSkyline(install,remove,stats) {
         const count=skylineCount(limit,range,radius);
         if(!count)continue;
         const close=covered.get(c.key)||0;
+        const near=nearby.get(c.key);
+        if(near) {
+          try {near.skylineRanks=skylineRanks(c);}
+          catch {c.failed=true;stats.skylineErrors=(stats.skylineErrors||0)+1;continue;}
+        }
         if(close>=4096)continue;
         const entry=mounted.get(c.slot);
         if(!entry){jobs.push({c,count,distance,limit});continue;}
@@ -91,6 +101,6 @@ export function gameSkyline(install,remove,stats) {
     stats.skylineQueue=jobs.length;
     stats.skylinePageMiB=+([...pages.values()].reduce((n,p)=>n+p.byteLength,0)/1048576).toFixed(2);
   }
-  function dispose(){stream.dispose();pages.clear();mounted.clear();}
+  function dispose(){stream.dispose();pages.clear();mounted.clear();nearby.clear();}
   return {update,dispose};
 }

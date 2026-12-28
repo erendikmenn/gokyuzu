@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
-import { skylinePage,skylineMesh,skylineStart,skylinePlan,readSkyline,pageSpan } from '../src/maps/world/skyline.js';
+import { skylineRanks,skylinePage,skylineMesh,skylineStart,skylinePlan,readSkyline,pageSpan } from '../src/maps/world/skyline.js';
 
 function plan(x,y,w,h,height,key) {
   const ring=[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]].map(([x,y])=>({x,y}));
@@ -34,6 +34,10 @@ assert.equal(mesh.pos[1],96);
 assert.equal(mesh.layer[1],0x12);
 assert.equal(mesh.layer[0],blocks[0].style.roof.index);
 assert.deepEqual([...mesh.ranks],[0,1,2,4,5]);
+const ranks=skylineRanks(page[0]);
+assert.equal(ranks.byteLength,512);
+assert.equal(ranks[0],55,'the exact primary ranks survive the handoff, including holes');
+assert.equal(ranks,skylineRanks(page[0]),'a cell is scanned only once');
 assert.equal(skylineStart(mesh.ranks,3),3);
 assert.equal(skylineStart(mesh.ranks,4),3);
 assert.equal(skylineStart(mesh.ranks,5),4);
@@ -45,6 +49,7 @@ assert.throws(()=>skylinePage(buffer.slice(0,-1),t));
 const invalid=new DataView(buffer.slice(0));
 invalid.setUint8(14,37);
 assert.throws(()=>skylineMesh(skylinePage(invalid.buffer,t)[0]));
+assert.throws(()=>skylineRanks(skylinePage(invalid.buffer,t)[0]));
 assert.equal(skylinePlan({lat:89,lon:89},5000,()=>true).length,0);
 const path=skylinePlan({lat:0,lon:179.99},13000,()=>true);
 assert.equal(new Set(path.map(t=>t.slot)).size,path.length);
