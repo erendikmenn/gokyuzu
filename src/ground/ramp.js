@@ -36,6 +36,10 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   // Keep all Float32 instance translations and hose vertices near the stand.
   // The camera, terrain, roads and whole vehicle poses stay in world space.
   const bay = new THREE.Group();
+  // While the prop library is in flight a zero-count batch or an
+  // automatically selected LOD could still link shaders at the origin.
+  // Reveal the stand only after the first complete parked pose.
+  bay.visible = false;
   bay.position.set(stop.x,0,stop.z);
   root.add(bay);
   const relative = p => ({x:p.x-stop.x,z:p.z-stop.z,h:p.h});
@@ -195,6 +199,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
       train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],
     };
     update(trip, null, 0);
+    bay.visible = true;
   }, error => console.warn('[ground] props', error.message));
 
   return {

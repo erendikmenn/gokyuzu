@@ -26,6 +26,10 @@ export function batch(root, name, geometry, count, lit = true, cast = lit) {
   const mesh = new THREE.InstancedMesh(geometry, mat, count);
   mesh.name = name;
   mesh.count = 0;
+  mesh.visible = false;
+  // Even a hidden batch can be visited by compileAsync. Keep the same
+  // instancing layout before and after the first real paint arrives.
+  if (count) mesh.setColorAt(0, new THREE.Color());
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.receiveShadow = lit;
   mesh.castShadow = cast;
@@ -69,7 +73,7 @@ export function batch(root, name, geometry, count, lit = true, cast = lit) {
       }
     },
     reset() { mesh.count = 0; },
-    show(flag) { mesh.visible = flag; },
+    show(flag) { mesh.visible = flag && mesh.count > 0; },
     dispose() { mesh.removeFromParent(); mesh.dispose(); geometry.dispose(); mat.dispose(); },
   };
 }

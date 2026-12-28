@@ -8,13 +8,26 @@ const source = new THREE.Group(), scene = new THREE.Scene();
 {
   const hardware=batch(scene,'support',new THREE.BoxGeometry(),12);
   const mesh=scene.getObjectByName('support');
+  assert.equal(mesh.count,0);
+  assert.equal(mesh.visible,false);
+  const initialPaint=mesh.instanceColor;
+  assert.equal(initialPaint.count,12);
+  hardware.show(true);
+  assert.equal(mesh.visible,false);
   const draw=(x,...colours)=>{
     hardware.reset();
     for(const c of colours)hardware.box(c,new THREE.Vector3(x++,0,0),1,1,1);
     hardware.finish();
   };
   draw(0,1,2,3);
+  assert.equal(mesh.visible,true);
   const matrix=mesh.instanceMatrix, paint=mesh.instanceColor;
+  assert.equal(paint,initialPaint);
+  const actual=new THREE.Color();
+  for(let i=0;i<3;i++){
+    mesh.getColorAt(i,actual);
+    assert.equal(actual.getHex(),i+1);
+  }
   matrix.clearUpdateRanges();
   paint.clearUpdateRanges();
   const version=paint.version;
@@ -46,7 +59,10 @@ for (const bridge of [null, cab]) {
   const originalShader=mat.onBeforeCompile;
   const ramp = createRamp({ ...options, spec: f.spec }, stop, bridge);
   assert.equal(loads, before + 1);
+  const bay=scene.getObjectByName('service-equipment').parent;
+  assert.equal(bay.visible,false,'no empty attachments before the fleet');
   await ramp.ready;
+  assert.equal(bay.visible,true,'show after the first pose');
   ramp.update(null, f);
   const tractor = scene.getObjectByName('baggage_tractor');
   const parked = tractor.position.clone();
