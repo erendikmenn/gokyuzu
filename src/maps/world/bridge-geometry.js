@@ -184,6 +184,9 @@ function sections(r,detail) {
   for(const s of stops) {
     const pier=piers?.includes(s);
     if(s>0 && s<length && (s===slices.at(-1).s||!pier&&(s-slices.at(-1).s<.8||length-s<.8)))continue;
+    // A bend and a pier can land centimetres apart. Keep the support's
+    // checked position rather than almost coincident sections.
+    if(pier&&slices.at(-1).s>0&&s-slices.at(-1).s<.4&&!slices.at(-1).pier)slices.pop();
     while(j<path.length-1 && s>path[j])j++;
     const a=points[j-1],b=points[j],t=(s-path[j-1])/(path[j]-path[j-1]);
     const p={s,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,pier};
@@ -204,6 +207,19 @@ function sections(r,detail) {
     const dock=!i?r.start.dock:i===slices.length-1?r.end.dock:null;
     if(dock) {
       p.nx=dock.nx;p.nz=dock.nz;p.half=dock.w;p.depth=5;
+    }
+    p.half??=r.width*(p.tip?.4:.5);
+    if(i) {
+      // Keep each cross section on the forward side of the previous
+      // one, and vice versa. Their supporting lines intersect at signed
+      // distances given by these two cross products. Only constrain the
+      // inside of a tight bend, never displace its surveyed centre.
+      const det=Math.abs(a.nx*p.nz-a.nz*p.nx);
+      if(det>1e-6) {
+        const x=p.x-a.x,z=p.z-a.z;
+        a.half=Math.min(a.half,.97*(x*p.nz-z*p.nx)/det);
+        p.half=Math.min(p.half,.97*(x*a.nz-z*a.nx)/det);
+      }
     }
     const s=lead+p.s;
     p.t=s/total;
@@ -227,7 +243,7 @@ function deck(r,g,detail) {
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
   let prev=-1;
   for(const p of sections(r,detail)) {
-    const w=p.half??r.width*(p.tip?.4:.5);
+    const w=p.half;
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
     const j=vertex(p,-w,0,bed,0,road?-w:0,p.s);
     vertex(p,w,0,bed,0,road?w:0,p.s);
@@ -267,9 +283,10 @@ function deck(r,g,detail) {
         }
       }
       if(detail===2 && (rail||road&&r.width>6.4)) {
-        for(const s of rail?[-.72,.72]:[0]) {
-          const i=vertex(p,s-.094,.064,rail?concrete:stripe);
-          vertex(p,s+.094,.064,rail?concrete:stripe);
+        const track=Math.min(.72,w*.6),stroke=Math.min(.094,w*.18);
+        for(const s of rail?[-track,track]:[0]) {
+          const i=vertex(p,s-stroke,.064,rail?concrete:stripe);
+          vertex(p,s+stroke,.064,rail?concrete:stripe);
           if(prev>=0)quad(2,prev+i-j,i,i+1,prev+i-j+1);
         }
       }
@@ -298,13 +315,14 @@ function deck(r,g,detail) {
         const offset=r.offsets?.get(p.s)||0;
         const foot=offset?1.1:Math.max(.65,w*.37);
         box(0,p,offset-foot,offset+foot,FOOT,-depth,1.05,0x928f82,0x706e66);
-        if(detail)box(1,p,-w*.86,w*.86,-depth-.74,-depth,1.26,concrete,0x918f86);
+        const cap=Math.max(w*.86,Math.abs(offset)+foot);
+        if(detail)box(1,p,-cap,cap,-depth-.74,-depth,1.26,concrete,0x918f86);
       }
     }
     if(g.night && detail && (road||metal) && (p.pier||r.length<90))for(const s of [-1,1]) {
-      const u=s*(w-.24);
-      const i=vertex(p,u-.36,1.16,amber,-.65);
-      vertex(p,u-.36,1.16,amber,.65);vertex(p,u+.36,1.59,amber,.65);vertex(p,u+.36,1.59,amber,-.65);
+      const l=Math.min(.36,w*.3),u=s*(w-l*2/3);
+      const i=vertex(p,u-l,1.16,amber,-.65);
+      vertex(p,u-l,1.16,amber,.65);vertex(p,u+l,1.59,amber,.65);vertex(p,u+l,1.59,amber,-.65);
       quad(1,i,i+1,i+2,i+3);
     }
     station(p,p.t,p.rise);

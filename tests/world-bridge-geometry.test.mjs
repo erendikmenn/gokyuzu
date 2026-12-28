@@ -175,3 +175,24 @@ assert.ok(compact.stations.length/STATION<90);
 assert.ok(compact.stations.some((x,i)=>i%STATION===0 && Math.abs(x-16.1)<.8 &&
   Math.abs(compact.stations[i+1])<.3),'the actual corner survives simplification');
 console.log('PASS compact a collinear survey without losing a turn');
+
+// Closely spaced turns can put the inside of a wide mitre behind the
+// previous section. Keep each surveyed corner but never invert its faces.
+for(const line of [
+  [[1870,2048],[2050,2048],[2050,2054],[1960,2054]],
+  [[1880,1950],[2000,1949],[2004,1950],[2012,1961],[2026,1990]],
+  [[1810,2170],[1910,2170],[1912,2172],[1913,2176],[2010,2250]],
+]) {
+  const g=bridgeGeometry(vectors([[road,line]]),tile);
+  const {position:p,stations:s}=g;
+  for(let i=STATION;i<s.length;i+=STATION) {
+    const a=i===STATION?0:3*s[i-1-STATION],b=3*s[i-1];
+    const ux=p[a+3]-p[a],uz=p[a+5]-p[a+2],vx=p[b+3]-p[b],vz=p[b+5]-p[b+2];
+    const dx=p[b]-p[a],dz=p[b+2]-p[a+2];
+    assert.ok(ux*(dz+vz)-uz*(dx+vx)<0 && vx*dz-vz*dx<0,'both top triangles keep their winding');
+  }
+  const step=40030228.88*Math.cos(tile.lat*Math.PI/180)/16384/4096;
+  for(const [x,z] of line)assert.ok(s.some((v,i)=>i%STATION===0&&
+    Math.hypot(v-(x-2048)*step,s[i+1]-(z-2048)*step)<.005),'the centreline retains the turn');
+}
+console.log('PASS tight mitres preserve their surveyed centres and face winding');
