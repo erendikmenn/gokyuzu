@@ -75,7 +75,8 @@ export function validCheckpoint(s) {
 export function onMap(s, map) {
   if (s.map !== map.id) return false;
   const region = map.region, b = region?.local || REGION.bounds;
-  if (!range(s.x, b.minX, b.maxX) || !range(s.z, b.minZ, b.maxZ)) return false;
+  // World's local rectangle frames the chart, not the streamed terrain.
+  if (map.id !== 'world' && (!range(s.x, b.minX, b.maxX) || !range(s.z, b.minZ, b.maxZ))) return false;
   const geo = map.module ? map.module.utm.inv(s.x + region.originUTM[0], region.originUTM[1] - s.z) : localToLonLat(s.x, s.z);
   return Math.abs(s.lat - geo.lat) < 1e-6 && Math.abs(s.lon - geo.lon) < 1e-6;
 }

@@ -24,11 +24,25 @@ try {
   await page.evaluate(() => {
     const g = window.__game;
     g.view.reset({ x: 0, z: -2500, heading: 0, altitude: 6096, speed: 200 }, g.world, { mass: 62500, fuel: 6500 });
-    g.view.command('autopilot');
   });
-  await pause();
+  await page.keyboard.press('t');
+  await button('Seyir hızını seç').click({timeout:5000});
+  await button('Otopilotu aç').click();
+  assert.equal(await page.evaluate(() => __game.cameraRig.view), 'cockpit');
   await button('16×').waitFor({ state: 'visible', timeout: 5000 });
   assert.equal(await button('16×').isEnabled(), true, await page.locator('.gkl-panel').innerText());
+  await button('16×').click();
+  await pause();
+  const sample = () => page.evaluate(() => ({ sim:__game.view.simTime, wall:performance.now() }));
+  await page.waitForFunction(() => __game.cruise?.clock.effectiveRate > 0, null, {timeout:6000});
+  const before = await sample();
+  await page.waitForTimeout(1800);
+  const after = await sample();
+  const actual = 1000 * (after.sim - before.sim) / (after.wall - before.wall);
+  assert.ok(Math.abs(actual - 16) < 1.2, 'effective rate ' + actual);
+  await button('Normal hıza dön').click();
+  await button('Seyir hızını seç').click();
+  console.log('PASS cockpit speed selector, measured', actual.toFixed(2) + '×');
   await button('4×').click();
   assert.equal(await button('4×').getAttribute('aria-pressed'), 'true');
   await pause();

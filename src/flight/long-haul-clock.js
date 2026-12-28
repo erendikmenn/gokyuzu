@@ -9,15 +9,18 @@ const EPS = 1e-9;
  *  A short hitch carries over. A sustained overload or a safety stop cancels acceleration and reports the unflown
  *  seconds to the caller. Never try to catch up after a stop, pause, hidden tab or restore. */
 export function createCruiseClock() {
-  let rate = 1, credit = 0;
+  let rate = 1, credit = 0, wall = 0, simulated = 0, effective = 1;
+  function resetMeter(initial) { wall = simulated = 0; effective = initial; }
   const clock = {
     get rate() { return rate; },
+    // Count only integrated ticks, excluding paused time and any outstanding credit.
+    get effectiveRate() { return effective; },
     get pending() { return credit * TICK; },
     reason: '', cancelled: 0,
     select(next) {
       if (!CRUISE_RATES.includes(next)) return false;
       if (next === 1) clock.stop();
-      else { rate = next; clock.reason = ''; clock.cancelled = 0; }
+      else { if (rate !== next) resetMeter(0); rate = next; clock.reason = ''; clock.cancelled = 0; }
       return true;
     },
     stop(reason = '') {
@@ -25,6 +28,7 @@ export function createCruiseClock() {
       clock.reason = reason;
       rate = 1;
       credit = 0;
+      resetMeter(1);
     },
     advance(elapsed, step, stopReason) {
       if (!(elapsed >= 0) || !Number.isFinite(elapsed)) { clock.stop('clock'); return 0; }
@@ -36,6 +40,12 @@ export function createCruiseClock() {
         step(TICK);
         const reason = stopReason();
         if (reason) { clock.stop(reason); return (i + 1) * TICK; }
+      }
+      wall += elapsed;
+      simulated += due * TICK;
+      if (wall >= .75) {
+        effective = simulated / wall;
+        wall = simulated = 0;
       }
       return due * TICK;
     },

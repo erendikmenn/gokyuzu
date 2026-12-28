@@ -1,20 +1,24 @@
-// Cruise controls live in the pause overlay. In flight only the illuminated return-to-1× button remains.
+// Both external and cockpit views open the same speed controls. One click always cancels a pending or active rate.
 import { BASE_CSS, injectCSS } from './styles.js';
 import { el, fmtInt, FT } from './util.js';
 import { AIRCRAFT } from '../aircraft/registry.js';
 import { MAPS } from '../maps/index.js';
 import { CRUISE_RATES } from '../flight/long-haul-clock.js';
-import { createCruise } from '../flight/long-haul.js';
+import { canArm, createCruise } from '../flight/long-haul.js';
 
 const reasons = {
   free: 'Görev, eğitim veya ikmal sırasında kullanılamaz.',
   airborne: 'Hızlandırma yalnızca seyir uçuşunda kullanılabilir.',
-  pilot: 'Otopilotu (O) ve otomatik gazı aç.',
+  pilot: 'Otopilot ve otomatik gaz gerekli. O ile açabilirsin.',
+  climb: 'Şimdi hız seçebilirsin. Uçak seyir irtifasına ulaşınca hızlanacak.',
+  capture: 'Hızı seçebilirsin. İrtifa sabitlenince hızlanacak.',
+  height: 'Yerden en az 1.200 m yüksekliğe çık.',
+  warning: 'Uçuş uyarısı etkin. Hızı, yakıtı ve araziyi kontrol et.',
   nav: 'Rota takibi sona erdi.',
   approach: 'Yaklaşmada veya rota sonunda hızlandırma kapalı.',
   descent: 'Alçalma için normal hızda uç.',
-  stable: 'Yerden en az 1.200 m yüksekte düz ve dengeli uç.',
-  level: 'Takımları ve flapları topla, irtifayı sabitle (ALT).',
+  stable: 'Kanatları düzleştir ve irtifanın sabitlenmesini bekle.',
+  level: 'Takımları, flapları ve hava frenini topla. İrtifayı sabitle (ALT).',
   failure: 'Uçakta arıza var.',
   terrain: 'Öndeki arazi için güvenli yükseklik doğrulanamadı.',
   manual: 'Kumanda sende.',
@@ -28,6 +32,7 @@ const css = `
 .gkl-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; }
 .gkl-controls span { color:var(--gk-dim); font:650 13px var(--gk-sans); margin-right:6px; }
 .gkl-controls .gkh-pbtn { min-height:36px; padding:7px 12px; border-radius:9px; font-size:14px; }
+.gkl-controls .gkh-pbtn[hidden] { display:none; }
 .gkl-controls button:disabled { opacity:.42; cursor:default; transform:none; }
 .gkl-panel small { color:var(--gk-dim); font:500 12px var(--gk-sans); text-align:center; }
 .gkl-return { position:absolute; bottom:calc(16px + var(--gk-bottom, 0px)); left:50%; transform:translateX(-50%);
@@ -59,30 +64,70 @@ export function mountCruise(state, recorder, metrics) {
     if (result === 'saved') metrics?.saved();
     return result;
   }
+  let lastReason = '', nextUpdate = 0, announce = false;
   const cruise = createCruise(state, (rate, reason) => {
     metrics?.rate(rate);
-    back.hidden = rate === 1;
-    back.textContent = rate + '× → 1×';
-    if (state.paused) refresh(rate > 1 && !recorder.active ? saveFlight() : '');
-    else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 3000);
+    nextUpdate = 0;
+    announce = state.paused && (rate > 1 || !!cruise.armed);
+    if (state.paused) refresh((rate > 1 || cruise.armed) && !recorder.active ? saveFlight() : '');
+    else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 4000);
+    else hud.showMessage('Seyir ' + rate + '×', 2200);
   });
-  back.addEventListener('click', () => cruise.stop());
+  back.addEventListener('click', () => {
+    if (state.cruise) cruise.stop();
+    else if (!state.paused) state.input.trigger('pause');
+  });
+  // Status reads only the published view. Terrain and control checks are polled
+  // while paused so finishing a terrain download or pressing O unlocks the buttons.
+  function update(now) {
+    if (now < nextUpdate) return;
+    nextUpdate = now + 200;
+    const f = state.view;
+    const offered = f.autopilot.on || (state.def.spec.category === 'airliner' && f.agl >= 500);
+    back.hidden = state.paused || state.helpVisible || state.navMap?.isOpen ||
+      (!state.cruise && (hud.mode === 'off' || !offered || f.onGround || f.crashed || f.ditched));
+    if (state.paused && cruise.limit() !== lastReason) refresh();
+    if (back.hidden) return;
+    const { armed, clock } = cruise;
+    if (announce) {
+      announce = false;
+      hud.showMessage(armed ? 'Seyir irtifasında ' + armed + '× başlayacak.' : 'Seyir ' + clock.rate + '×', 2000);
+    }
+    const actual = clock.effectiveRate;
+    const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
+    const label = armed ? '1× · Seyirde ' + armed + '× · İptal'
+      : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Seyir · 1×';
+    if (back.textContent !== label) {
+      back.textContent = label;
+      back.setAttribute('aria-label', armed ? 'Seyir hızını iptal et' : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
+    }
+  }
   const buttons = CRUISE_RATES.map((rate) => {
     const b = el('button', 'gkh-pbtn', controls, rate + '×');
     b.addEventListener('click', () => { if (state.paused && !cruise.select(rate)) refresh(); });
     return b;
   });
+  const engage = el('button', 'gkh-pbtn', controls, 'Otopilotu aç');
+  engage.hidden = true;
+  engage.addEventListener('click', () => {
+    if (!state.paused || state.view.autopilot.on || cruise.limit() !== 'pilot') return;
+    state.input.trigger('autopilot');
+    refresh();
+  });
   const save = el('button', 'gkh-pbtn', controls, 'Uçuşu kaydet');
   save.addEventListener('click', () => { if (state.paused) refresh(saveFlight()); });
   function refresh(result = '') {
-    const reason = cruise.limit();
+    const reason = lastReason = cruise.limit();
+    engage.hidden = reason !== 'pilot' || state.view.autopilot.on;
     buttons.forEach((b, i) => {
-      const active = cruise.clock.rate === CRUISE_RATES[i];
-      b.disabled = i > 0 && !!reason;
+      const active = (cruise.armed || cruise.clock.rate) === CRUISE_RATES[i];
+      b.disabled = i > 0 && !!reason && !canArm(reason);
       b.classList.toggle('primary', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    note.textContent = reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırmayı seçince otomatik kayıt açılır.');
+    note.textContent = cruise.armed ? 'Şimdi 1× · İrtifa sabitlenince ' + cruise.armed + '× başlayacak.'
+      : cruise.clock.rate > 1 ? 'Devam ettiğinde ' + cruise.clock.rate + '× hızda uçacaksın.'
+      : reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırmayı seçince otomatik kayıt açılır.');
     if (result === 'storage') status.textContent = 'Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.';
     else if (result === 'occupied') status.textContent = 'Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.';
     else if (result === 'unsafe') status.textContent = 'Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç.';
@@ -91,7 +136,7 @@ export function mountCruise(state, recorder, metrics) {
     else if (recorder.active) status.textContent = 'Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.';
     else status.textContent = 'Aynı tarayıcıda 1× hızda devam edebilirsin. Kayıt ve hızlandırma skoru kapatır.';
   }
-  return { cruise, refresh, recorder };
+  return { cruise, refresh, recorder, update };
 }
 
 // Shown before loading the world, only with an actual save. No changes to the map / aircraft menu.
