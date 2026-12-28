@@ -81,7 +81,8 @@ try {
   await panel.waitFor({state:'visible'});
   assert.match(await panel.innerText(),/vacate runway 28R/);
   const problems=[];
-  for(const [width,height] of [[1366,768],[1180,720],[1024,600],[844,390],[667,375],[390,844],[320,568]]){
+  const sizes=[[1366,768],[1180,720],[1024,600],[844,390],[667,375],[390,844],[320,568]];
+  for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     for(const mode of ['full','compact']){
       await page.evaluate(mode=>window.groundPanel.hud.setMode(mode),mode);
@@ -120,9 +121,40 @@ try {
     return count;
   });
   assert.ok(ink>80,'cleared route is painted after manual takeover');
+  // Exercise the longest manual Ground caption on the real HUD. Actual
+  // flight triggers and utterances are covered in ground-manual-radio.
+  const caption=page.locator('.gk-flight-atc');
+  await caption.evaluate(box=>{
+    box.querySelector('b').textContent='GROUND';
+    box.querySelector('span').textContent='Turkish 350 Heavy, parking position 14 assigned. Hold short of all runways.';
+    box.querySelector('small').textContent='14 park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.';
+    box.hidden=false;
+  });
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    for(const mode of ['full','compact']){
+      await page.evaluate(mode=>window.groundPanel.hud.setMode(mode),mode);
+      await panel.evaluate(card=>card.scrollTop=0);
+      const report=await caption.evaluate(box=>{
+        const r=box.getBoundingClientRect(),card=document.querySelector('.gk-apron article');
+        const overlap=[...card.querySelectorAll('canvas,button,strong')].some(e=>{
+          const c=e.getBoundingClientRect();
+          return c.width && c.height && c.left<r.right && c.right>r.left && c.top<r.bottom && c.bottom>r.top;
+        });
+        return {overlap,clipped:box.scrollWidth>box.clientWidth+1 || r.top<0 || r.bottom>innerHeight ||
+          r.left<0 || r.right>innerWidth || (card.contains(box) && r.bottom>card.getBoundingClientRect().bottom)};
+      });
+      if(report.overlap || report.clipped)problems.push({width,height,mode,...report});
+      await page.keyboard.press('F8');
+      await panel.waitFor({state:'hidden'});
+      await caption.waitFor({state:'visible'});
+      await page.keyboard.press('F8');
+      await panel.waitFor({state:'visible'});
+    }
+  }
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
-  console.log('PASS silent HUD, 14 layouts, F8, Tower captions, readback, stop, resume and manual chart',ink,'green pixels');
+  console.log('PASS silent HUD, 14 layouts, F8, Tower readback, stop, resume, manual chart and 14 manual Ground layouts',ink,'green pixels');
 } finally {
   await browser.close();
 }
