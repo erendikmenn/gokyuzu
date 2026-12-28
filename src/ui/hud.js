@@ -975,7 +975,8 @@ export function createHUD(container) {
       text(ctx, 'GS', bx0 + 3, 1, C.accent, false);
     }
     const ktShown = taxi ? taxiReading(f) : category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
-    ctx.font = F(700, taxi && ktShown.length > 3 ? 19 : 21, 1); ctx.textAlign = 'right';
+    const size = taxi && ktShown.length > 3 ? (ktShown.length === 4 ? 19 : 16) : 21;
+    ctx.font = F(700, size, 1); ctx.textAlign = 'right';
     text(ctx, ktShown, bx1 - (taxi ? 3 : 6), 1, bad ? C.warn : C.fg, false);
     ctx.font = F(650, 11, 0);
     ctx.textAlign = 'left'; text(ctx, taxi ? 'YER HIZI' : 'HIZ', x0 + 2, top - 13, C.dim);

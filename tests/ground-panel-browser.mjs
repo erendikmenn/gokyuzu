@@ -350,14 +350,16 @@ try {
   assert.ok(rolling.phase==='taxiIn' && !rolling.brake && rolling.speed>.25,JSON.stringify(rolling));
   // Read actual glyph bounds while the driver accelerates through 10 kt.
   // The panel, tape and cockpit strip should all show the same sample.
-  const readGroundValues=mode=>page.evaluate(mode=>{
-    const {hud,view,ops,advance}=window.groundPanel;
+  const readGroundValues=(mode,roll)=>page.evaluate(([mode,roll])=>{
+    const {hud,view:flight,world,ops}=window.groundPanel;
+    const view=roll==null?flight:{...flight,groundSpeed:roll};
+    const draw=camera=>hud.update(view,{world,view:camera,ground:!!ops.active});
     const t=ops.active,gs=(view.groundSpeed*3600/1852).toFixed(1).replace('.',',');
     const gas=Math.round(view.throttle*100)+'%',paint=[];
     const blocked=[];
     const contexts=[...document.querySelectorAll('.gkh-cv,.gkh-sys canvas')].map(c=>c.getContext('2d'));
     for(const ctx of contexts){
-      const draw=ctx.fillText;
+      const fillText=ctx.fillText;
       ctx.fillText=function(text,x,y,...rest){
         const m=this.measureText(text);
         paint.push({text,y,left:x-m.actualBoundingBoxLeft,right:x+m.actualBoundingBoxRight});
@@ -374,10 +376,10 @@ try {
               blocked.push(text+' under '+e.className);
           }
         }
-        draw.call(this,text,x,y,...rest);
+        fillText.call(this,text,x,y,...rest);
       };
     }
-    try{hud.setMode(mode);advance(0);}
+    try{hud.setMode(mode);draw('exterior');}
     finally{for(const ctx of contexts)delete ctx.fillText;}
     function separate(label,value){
       const a=paint.find(p=>p.text===label);
@@ -387,13 +389,13 @@ try {
     const ratio=bar.getBoundingClientRect().width/bar.parentElement.getBoundingClientRect().width;
     const panel=document.querySelector('.gk-apron header span:last-child').innerText;
     const distance=document.querySelector('.gk-ground-data').innerText;
-    advance(0,'cockpit');
+    draw('cockpit');
     const strip=[...document.querySelectorAll('.gkh-st')].map(s=>s.textContent);
     return {gs,gas,blocked,tape:separate('GS',gs) && separate('YER HIZI','KT'),lever:separate('GAZ',gas),
       panel:panel===gs+' kt' && distance.endsWith(Math.round(t.remaining)+' m'),
       progress:Math.abs(ratio-t.progress)<1e-6,
       strip:strip.includes('GS KT'+gs) && strip.includes('GAZ'+gas)};
-  },mode);
+  },[mode,roll]);
   for(const ticks of [0,50]){
     await advance(ticks);
     for(const [width,height] of sizes){
@@ -425,6 +427,14 @@ try {
   await advance(5);
   assert.equal((await motion()).brake,false);
   assert.match(await page.locator('.gkh-toast.show').innerText(),/Kontrol sende.*B ile dur/);
+  // A retained manual guide can outlive taxi speeds. Exercise the longest
+  // ground reading without changing the actual driver or aircraft velocity.
+  await page.setViewportSize({width:1366,height:768});
+  for(const mode of ['full','compact']){
+    const sample=await readGroundValues(mode,75);
+    assert.equal(sample.gs,'145,8');
+    assert.ok(sample.tape && sample.strip && !sample.blocked.length,JSON.stringify(sample));
+  }
 
   // A short viewport alone does not mount the stick, brake or throttle.
   // Use real touch events and the game's safe area in both flight views.
