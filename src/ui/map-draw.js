@@ -80,8 +80,9 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   }
   // waypoints (their symbols block label space)
   nRects = 0;
-  if (big) for (let i = 0; i < W.length; i++) { const x = X(W[i].x), y = Y(W[i].z); reserve(x - 11, y - 11, x + 11, y + 11); }
+  if (big) for (let i = 0; i < W.length; i++) { if (W[i].hiddenFix) continue; const x = X(W[i].x), y = Y(W[i].z); reserve(x - 11, y - 11, x + 11, y + 11); }
   for (let i = 0; i < W.length; i++) {
+    if (W[i].hiddenFix) continue;
     const w = W[i], x = X(w.x), y = Y(w.z);
     const done = i < act, active = i === act;
     if (!big) {
@@ -98,7 +99,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       if (p && Math.hypot(x - X(p.x), y - Y(p.z)) < 25) continue;
       if (next && Math.hypot(x - X(next.x), y - Y(next.z)) < 22) continue;
     }
-    if (w.kind === 'wpt') {
+    if (w.kind === 'wpt' && !w.fixedAlt) {
       const r = sel || hov ? 11 : 9.5;
       ctx.beginPath(); ctx.arc(x, y, r + 2.2, 0, Math.PI * 2); ctx.fillStyle = HALO; ctx.fill();
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -124,7 +125,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     if (sel) { ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke(); }
     // label: name (approach fixes) + altitude
     const alt = w.kind === 'thr' ? null : route.altFor(w);
-    const name = w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
+    const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
     const spdStr = opts.speedText ? opts.speedText(w) : '';
     const altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
     if (!name && !altStr) continue;

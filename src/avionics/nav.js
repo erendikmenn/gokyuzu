@@ -465,6 +465,7 @@ function line2(g, a, b, c, d) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g
 const ID_PREFIX = { base: 'BS', if: 'IF', faf: 'FF', thr: 'RW', hov: 'HV' };
 export function routeIdent(route, w) {
   if (w._ndIdV === route.version) return w._ndId;            // cached until the route is edited
+  if (w.via || w.departure) return w.departure ? 'DEP' : 'ARR';
   const rw = route.approach ? route.approach.rw.ident : '';
   w._ndId = w.kind === 'wpt' ? `WPT${String(route.user.indexOf(w) + 1).padStart(2, '0')}` : (ID_PREFIX[w.kind] || 'WP') + rw;
   w._ndIdV = route.version;
@@ -492,6 +493,7 @@ export function drawRouteND(g, S, view, c, symbol = 'star') {
   g.font = font(28); g.textAlign = 'left';
   for (let i = W.length - 1; i >= a; i--) {
     const w = W[i];
+    if (w.hiddenFix) continue;
     view.project(w.x, w.z);
     const x = view.px, y = view.py;
     if (x < -40 || x > 1040 || y < -40 || y > 1040) continue;

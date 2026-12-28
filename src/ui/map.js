@@ -404,11 +404,14 @@ export function createNavMap({ hud, route }) {
   const wz = (py) => view.cz + (py - H / 2) / view.s;
   const bounds = REGION.bounds;
 
-  function sMin() { return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82; }
+  function sMin() {
+    if (route.approach?.profile || route.user.some(w => w.via)) return Math.min(W,H) / 41000000;
+    return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82;
+  }
   function clampView() {
     view.s = clamp(view.s, sMin(), S_MAX);
     // On World these bounds describe the launch chart, not the globe.
-    if (activeMap().id === 'world') return;
+    if (activeMap().id === 'world' || route.approach?.profile || route.user.some(w => w.via)) return;
     const mx = 6000, mz = 6000;
     view.cx = clamp(view.cx, bounds.minX - mx, bounds.maxX + mx);
     view.cz = clamp(view.cz, bounds.minZ - mz, bounds.maxZ + mz);
@@ -475,6 +478,7 @@ export function createNavMap({ hud, route }) {
     const Wp = route.waypoints;
     let best = null, bd = 14;
     for (let i = Wp.length - 1; i >= 0; i--) {
+      if (Wp[i].hiddenFix) continue;
       const d = Math.hypot(X(Wp[i].x) - px, Y(Wp[i].z) - py);
       if (d < bd) { bd = d; best = { type: 'wpt', id: Wp[i].id }; }
     }
@@ -493,7 +497,7 @@ export function createNavMap({ hud, route }) {
     // legs into user points and into the first approach point: insert a user waypoint
     const nu = route.user.length;
     for (let i = 0; i < Wp.length && i <= nu; i++) {
-      if (i < route.active && route.hasActive) continue;
+      if (Wp[i].via || Wp[i].departure || (i < route.active && route.hasActive)) continue;
       const a = route.legStart(i);
       if (!a) continue;
       const x0 = X(a.x), y0 = Y(a.z), x1 = X(Wp[i].x), y1 = Y(Wp[i].z);
@@ -533,7 +537,7 @@ export function createNavMap({ hud, route }) {
     if (!ok) { say('Otopilot şu an rotaya bağlanamıyor', 1800); return false; }
     const A = route.approach;
     // anonymous: aircraft, number of user points, approach runway (e.g. KSFO28R), how it was engaged (fly / dir / app)
-    trackEvent('route', { ac: acId(), pt: route.user.length, rw: A ? A.name.replace(/\s+/g, '') : '', k: kind });
+    trackEvent('route', { ac: acId(), pt: route.user.filter(w => !w.via && !w.departure).length, rw: A ? A.name.replace(/\s+/g, '') : '', k: kind });
     if (!was) say(heli() ? 'AFCS rotada: NAV' : 'Otopilot rotada: LNAV', 1600);
     else if (man) say('A/THR: rota hızı yeniden tutuluyor', 1400);
     dirty = true; lastPanelKey = '';
@@ -553,14 +557,22 @@ export function createNavMap({ hud, route }) {
   function approach(rw) {
     const cat = category;
     route.env = envForRoute();
-    route.setApproach(rw, cat, route.env);
+    if (flight && cat === 'airliner') {
+      const v = flight.velocity;
+      const track = v && Math.hypot(v.x,v.z) > 3 ? Math.atan2(v.x, -v.z) : flight.heading * DEG;
+      const departure = flight.onGround && world?.departureRunway;
+      const p = departure || flight.position;
+      route.setPosition(p.x, p.z, departure ? departure.heading : track);
+      route.setApproach(rw, cat, { ...route.env, flight });
+    } else route.setApproach(rw, cat, route.env);
     const code = (AIRPORTS[rw.airport] && AIRPORTS[rw.airport].code) || rw.airport;
     sel = null; closePop();
     const cfg = category === 'airliner' ? ' · flap ve iniş takımı zamanında otomatik iner' : category === 'fighter' ? ' · iniş takımı zamanında otomatik iner' : '';
     if (flyRoute('app')) say(`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? 'piste getirip askıda tutacak' : 'ILS ile indirecek'}${cfg}`, 3400);
     else if (!airborne()) say(`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
     const apt = route.approach;
-    if (apt) {                                        // show the whole procedure
+    if (apt?.profile) fitRoute();
+    else if (apt) {                                   // show the whole procedure
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const w of apt.points) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
       if (flight) { x0 = Math.min(x0, flight.position.x); x1 = Math.max(x1, flight.position.x); z0 = Math.min(z0, flight.position.z); z1 = Math.max(z1, flight.position.z); }
@@ -624,7 +636,7 @@ export function createNavMap({ hud, route }) {
       const w = route.byId(target.id);
       if (!w) { closePop(); return; }
       const h4 = el('h4', null, pop);
-      if (w.kind === 'wpt') {
+      if (w.kind === 'wpt' && !w.fixedAlt) {
         h4.append(`Nokta ${w.name}`);
         const i = route.indexOf(w.id);
         const prev = i > 0 ? route.waypoints[i - 1] : (flight ? { x: flight.position.x, z: flight.position.z } : null);
@@ -649,7 +661,7 @@ export function createNavMap({ hud, route }) {
         if (!w.fixedSpd) { const sr = el('div', 'gkn-altrow', pop); el('span', null, sr, 'Hız'); sr.append(spdStepper(w)); }
         else if (w.kind === 'faf') el('p', null, pop, `Hız ${speedText(w)}, G/S yakalanınca yaklaşma hızına iner.`);
         const row = el('div', 'gkn-row', pop);
-        if (w.kind !== 'thr') btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
+        if (w.kind !== 'thr' && !w.via && !w.departure) btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
         btn(row, 'ghost', `${ICON.del}Yaklaşmayı kaldır`, () => { route.clearApproach(); sel = null; closePop(); });
       }
     } else if (target.type === 'rw') {
@@ -725,7 +737,7 @@ export function createNavMap({ hud, route }) {
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
   let sum = null;   // the heading's distance and time to go: the panel is built rarely, these change all the time (updateStrip)
-  const sumText = () => `${route.waypoints.length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
+  const sumText = () => `${route.waypoints.filter(w => !w.hiddenFix).length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
   function buildPanel() {
     // Altitude edits and automatic leg changes rebuild the panel. Retain
     // the phone's position instead of dropping back to the first waypoint.
@@ -784,21 +796,23 @@ export function createNavMap({ hud, route }) {
         const x = el('button', 'gkn-ic', hdr); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Yaklaşmayı kaldır';
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.clearApproach(); dirty = true; });
       }
+      if (w.hiddenFix) continue;
+      const vector = w.via || w.departure;
       const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${i === act ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
       const nEl = el('span', 'gkn-n', li);
-      el('span', null, nEl, w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
+      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
       const main = el('div', 'gkn-wm', li);
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
-      el('b', null, wl, w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
+      el('b', null, wl, vector ? vector : w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
       const prev = route.legStart(i);
       const small = el('small', low[i] ? 'low' : null, wl, prev ? `${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${navHeading(bearing(prev.x, prev.z, w.x, w.z),prev)}°` : '');
       if (low[i]) { small.textContent += ' · alçak!'; }
-      if (i >= act && w.kind !== 'thr') {
+      if (!vector && i >= act && w.kind !== 'thr') {
         const d = el('button', 'gkn-ic', top); d.type = 'button'; d.innerHTML = ICON.go; d.title = 'Direkt git';
         d.addEventListener('click', (ev) => { ev.stopPropagation(); directTo(w.id); dirty = true; });
       }
-      if (w.kind === 'wpt') {
+      if (w.kind === 'wpt' && !vector) {
         const x = el('button', 'gkn-ic', top); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Sil';
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.remove(w.id); if (sel && sel.id === w.id) { sel = null; closePop(); } dirty = true; });
       }
@@ -809,7 +823,7 @@ export function createNavMap({ hud, route }) {
       else if (w.kind === 'hov') el('span', 'gkn-alt', cr, `${altTxt ? `${altTxt} · ` : ''}yavaşla, askıda kal`);
       else if (i < act) el('span', 'gkn-alt', cr, `${altTxt}${altTxt ? ' · ' : ''}${speedText(w)}`);
       else {
-        if (w.kind === 'wpt') cr.append(altStepper(w)); else if (altTxt) el('span', 'gkn-alt', cr, altTxt);
+        if (w.kind === 'wpt' && !vector) cr.append(altStepper(w)); else if (altTxt) el('span', 'gkn-alt', cr, altTxt);
         if (w.fixedSpd) el('span', 'gkn-alt', cr, `${altTxt ? '· ' : ''}${speedText(w)}`);
         else cr.append(spdStepper(w));
       }
@@ -896,7 +910,7 @@ export function createNavMap({ hud, route }) {
     const moved = Math.hypot(px - gesture.x0, py - gesture.y0);
     if (gesture.mode === 'maybe' && moved > 5) {
       const h = gesture.hit;
-      if (h && h.type === 'wpt' && route.byId(h.id) && route.byId(h.id).kind === 'wpt') gesture.mode = 'drag';
+      if (h && h.type === 'wpt' && route.byId(h.id) && route.byId(h.id).kind === 'wpt' && !route.byId(h.id).fixedAlt) gesture.mode = 'drag';
       else if (h && h.type === 'leg') {
         const w = addPoint(wx(px), wz(py), h.index);
         gesture.hit = { type: 'wpt', id: w.id }; gesture.mode = 'drag';
@@ -957,7 +971,7 @@ export function createNavMap({ hud, route }) {
       if (popFor) { sel = null; closePop(); dirty = true; } else api.close();
     } else if ((e.code === 'Delete' || e.code === 'Backspace') && sel && sel.type === 'wpt') {
       const w = route.byId(sel.id);
-      if (w && w.kind === 'wpt') { e.preventDefault(); route.remove(w.id); sel = null; closePop(); dirty = true; }
+      if (w && w.kind === 'wpt' && !w.fixedAlt) { e.preventDefault(); route.remove(w.id); sel = null; closePop(); dirty = true; }
     }
   }, true);
   let clearT = 0, clearDirty = true;
@@ -1111,6 +1125,7 @@ export function createNavMap({ hud, route }) {
     // At country scale, reserve the symbols first. City names take priority
     // over altitude labels, which are also available in the waypoint list.
     for (const [i, w] of route.waypoints.entries()) {
+      if (w.hiddenFix) continue;
       const prev = route.legStart(i);
       const x = X(w.x), y = Y(w.z);
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));

@@ -42,3 +42,7 @@ assert.ok(compact.vertices.some(([x, y]) => x === 40 && y === 80), 'the route st
 assert.ok(chart(route, { ...overview, selectedId: 1 }).text.includes('1'), 'selection stays visible');
 assert.ok(chart(route, {}).text.includes('FAF'), 'approach labels remain on the normal chart');
 console.log('PASS map overview text placement, symbol priority and normal chart fallback');
+
+const arc = chart([{...one, hiddenFix:true, via:'DÖNÜŞ'}, {...one, id:2, x:90, z:100, hiddenFix:true, via:'DÖNÜŞ'}], {});
+assert.deepEqual(arc.text, [], 'the chart does not label every heading sample');
+assert.ok(arc.vertices.some(([x,y])=>x===40 && y===80), 'curve samples remain in the route stroke');
