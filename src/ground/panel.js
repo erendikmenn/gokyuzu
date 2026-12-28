@@ -306,6 +306,13 @@ function chart(apt, stop, canvas, world) {
 }
 
 const serviceReady = f => f.parkingBrake && f.engines.every(e => e.out && e.n1 <= .05);
+
+function transferHint(target, fuel) {
+  const left = Math.round(target) - Math.round(fuel);
+  if (fuel >= target) return 'Hortum bağlı · İkmal tamam';
+  return 'Hortum bağlı · ' + (left ? fmtInt(left)+' kg' : '1 kg’dan az') + ' kaldı';
+}
+
 // Use the actual service positions. A missing optional model or a change
 // of passenger stairs must not prevent an independent baggage transfer.
 export function serviceHold(t, f) {
@@ -409,7 +416,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   el('kbd','',pause,keySet('kb').label('pause'));
   pause.append(' Duraklat');
   let draw = null, field, airport, bridge, route, last = '';
-  let trip, liveData, liveSpeed, refueled;
+  let trip, liveData, liveSpeed, refueled, sampledFuel;
   function reset(visible) {
     if (trip) hud.setGroundInfo?.('', '');
     draw = field = trip = null;
@@ -439,8 +446,11 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       } else {
         const target = t.phase === 'refuel' ? ' / ' + fmtInt(t.fuelTarget) + ' kg' : '';
         if (fuel.parentNode!==data) data.replaceChildren(fuel,mass);
-        write(fuel, 'Yakıt ' + fmtInt(f.fuel) + ' kg' + target);
+        sampledFuel = f.fuel;
+        write(fuel, 'Yakıt ' + fmtInt(sampledFuel) + ' kg' + target);
         write(mass, ' Toplam ' + fmtInt(f.mass) + ' kg');
+        if (t.phase==='refuel' && t.tanker===1 && serviceReady(f))
+          write(hint, transferHint(t.fuelTarget, sampledFuel));
       }
     }
     if (part !== 'systems') {
@@ -647,7 +657,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         break;
       case 'refuel':
         label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor';
-        note = t.tanker === 1 ? 'Hortum bağlı. İkmal hızlandırıldı.' :
+        note = t.tanker === 1 ? transferHint(t.fuelTarget, sampledFuel ?? f.fuel) :
           t.progress < 1/3 ? 'Hortum bağlanınca ikmal başlar.' : 'İkmal bitti. Tankerin ayrılmasını bekle.';
         break;
       case 'load':
@@ -785,8 +795,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     trip = t;
     liveData = line == null;
     if (!liveData) write(data, line);
-    if (last !== t.phase || !hud.onGroundDisplay || hud.mode === 'off') instruments(f);
     write(title, label); write(hint, note); hint.hidden = !note;
+    if (last !== t.phase || !hud.onGroundDisplay || hud.mode === 'off') instruments(f);
     track.hidden = !t.progress && !['docking','refuel','unloading','loading','disconnect','hook','towing','unhook','starting'].includes(t.phase);
     bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);

@@ -89,6 +89,8 @@ function gate({planned=true,unlimited=false}={}) {
   assert.equal(title(),'Yakıt alınıyor');
   assert.match(note(),/Hortum bağlı/);
   assert.match(line(),/25\.\d{3} kg \/ 30\.000 kg/);
+  const remaining = Number(note().match(/([\d.]+) kg kaldı/)[1].replaceAll('.',''));
+  assert.equal(Math.round(f.fuel)+remaining,t.fuelTarget);
   until('refuel',()=>t.progress>.7);
   assert.equal(f.fuel,30000);
   assert.equal(title(),'Tanker ayrılıyor');

@@ -49,6 +49,28 @@ for(const kind of ['pad','touch']){
   assert.ok(keys.hidden);
 }
 
+// A systems sample can arrive between two panel ticks. The remaining fuel
+// must agree with the displayed amount, even when speed updates more often.
+Object.assign(t,{phase:'refuel',tanker:1,dock:1,carts:1,progress:.49});
+render('kb');
+display({...f,fuel:25950,mass:199750},'systems');
+const hint=card.querySelector('p');
+assert.match(card.querySelector('.gk-ground-data').textContent,/25\.950 kg \/ 30\.000 kg.*199\.750 kg/);
+assert.equal(hint.textContent,'Hortum bağlı · 4.050 kg kaldı');
+display({...f,fuel:25980},'speed');
+render('kb');
+assert.equal(hint.textContent,'Hortum bağlı · 4.050 kg kaldı');
+display({...f,fuel:29999.8},'systems');
+assert.match(hint.textContent,/1 kg’dan az kaldı/);
+display({...f,fuel:30000},'systems');
+assert.equal(hint.textContent,'Hortum bağlı · İkmal tamam');
+f.parkingBrake=false;
+render('kb');
+display(f,'systems');
+assert.equal(hint.textContent,'Park frenini çek.');
+f.parkingBrake=true;
+Object.assign(t,{tanker:0,dock:0,carts:0,progress:0});
+
 Object.assign(t,{phase:'push',path:straightTow(stop,28,52),moved:0,tug:1,
   atc:{stage:'idle',role:'Ground',action:'Geri itme izni iste',request:'Request pushback'}});
 render('kb');
