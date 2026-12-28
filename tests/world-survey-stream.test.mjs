@@ -64,6 +64,22 @@ p.y=120;
 for(let i=0;i<40;i++)tick(p);
 assert.equal(terrain.getHeight(p.x,p.z),1);
 assert.equal(terrain.stats.regionBlend,0);
+// LTFM towards KSFO crosses a concave edge of the detailed Black Sea
+// coastline. Stay on the middle imagery through the gap, then fade once.
+fields.length=0;
+const ist=at(28.75,41.27);
+for(let i=0;i<40;i++)tick(ist);
+let previous=1;
+const mounts=terrain.stats.regionMounts;
+for(let m=0;m<=145000;m+=160){
+  tick({x:ist.x-.392*m,z:ist.z-.92*m,y:ist.y});
+  const weight=terrain.stats.regionBlend;
+  if(m<90000)assert.equal(weight,1,'premature coastal fade at '+m);
+  assert.ok(weight<=previous && previous-weight<.05,'unexpected imagery change at '+m);
+  if(m>120000)assert.equal(weight,0,'outside survey at '+m);
+  previous=weight;
+}
+assert.equal(terrain.stats.regionMounts,mounts);
 tick(at(2,48));
 assert.equal(root.parent,null);
 terrain.dispose();

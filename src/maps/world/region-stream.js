@@ -285,7 +285,10 @@ export function streamRegions(ctx,base,registry,factories){
     if(!continuous)return match;
     const bay=bayDistance(p);
     const id=Number.isFinite(bay)?'sf':'tr';
-    let d=Math.min(bay,surveyDistance(p),match?.d??Infinity);
+    // At cruise the middle imagery covers the gaps between coastal tiles.
+    // Keep the entire fade within that ring. Field protection still wins.
+    const pad=id==='tr'?13500*T.MathUtils.smoothstep(position?.y??0,1200,4500):0;
+    let d=Math.min(bay,surveyDistance(p)-pad,match?.d??Infinity);
     if(d>=(pack?.id===id?release:preload))return null;
     if(position)d=Math.max(d,fieldMargin(position,base.fields));
     return {id,d};
