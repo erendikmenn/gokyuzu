@@ -99,6 +99,7 @@ for(const detail of [false,true]) {
   close(grand.roof(10,11),268,.01,'hotel roof');
   close(grand.roof(5,-8),268,.01,'rear roof');
   close(grand.roof(-10,0),268,.01,'terrace crossing');
+  close(grand.hit([32,255,0],[-1,0,0]).x,-15.8,.02,'lift below the terrace');
   for(const x of [1,27])close(grand.roof(x,0),245,.01,'recessed plant deck');
   close(grand.roof(-72,33),26,.01,'glass podium');
   for(const [x,z] of [[-42.8,66.4],[-83.8,53.9],[0,25],[24.8,5],[27,-10]])
@@ -106,6 +107,12 @@ for(const detail of [false,true]) {
   const crest=x=>Math.max(...grand.points.filter(p=>p.z>8.7&&Math.abs(p.x-x)<2).map(p=>p.y));
   close(crest(-18),268+29.5656,.001,'sail above the hotel');
   assert.ok(crest(-2)>290&&crest(7)>282&&crest(7)<285&&crest(17)<277,'curving LED edge');
+  // Look along the open terrace towards the mast. Both sloping screens
+  // must join its end wall, including below the narrowest part of the cap.
+  for(const z of [-13,-8,0,8,10,11]) {
+    const panel=grand.hit([10,275,z],[-1,0,0]);
+    assert.ok(panel&&panel.x> -14&&panel.x< -11,'mast enclosure at z='+z);
+  }
   const curve=x=>grand.hit([x,130,30],[0,0,-1]).z;
   assert.ok(curve(0)>curve(-18)+1.45&&curve(0)>curve(23)+1.45,'bowed hotel facade');
   const floors=detail?72:9;

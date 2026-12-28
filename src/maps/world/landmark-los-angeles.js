@@ -245,13 +245,22 @@ function sail(m,front) {
     }
   }
   for(const p of [ribs[0],ribs.at(-1)])face(steel,at(p,0),at(p,1),at(p,1,-1.22),at(p,0,-1.22));
-  return ribs.filter(([x])=>x<=-11.5).map(p=>at(p,1,-1.22));
+  const inside=detail?-1.22:0;
+  return ribs.filter(([x])=>x<=-11.5).map(p=>({
+    sill:at(p,0,inside),crest:at(p,1,inside),
+  }));
 }
 
 function wilshireRoof(m) {
   const {tower,box,night,detail}=m;
-  // Walkway across the 245 m slot, a small bar and a roof plant enclosure.
-  box(-10,266.2,1,11,1.8,12,steel);
+  // The lift and the terrace slab carry the mast house across the slot.
+  // Keep both ends of the lower 245 m deck open to the outside.
+  box(-19.4,245,.3,7.2,21.2,7.8,sky[1]);
+  prism(m,[[-27.2,-4.4],[-26.5,6.75],[-4.5,7.2],[-4.5,-4.4]],266.2,268,steel);
+  if(detail)for(const x of [-23.1,-15.7])for(let i=0;i<5;i++) {
+    const y=247.2+i*4.1;
+    m.face(night&&i===3?glow(0xffd596):ink,[x,y,3.7],[x,y,-3.1],[x,y+1.8,-3.1],[x,y+1.8,3.7]);
+  }
   box(-7,268,-9,20,4.48,7,steel);
   box(13,268,8.4,13,1.4,4.6,night?glow(0xd3ab73):sky[2]);
   if(detail) {
@@ -261,12 +270,12 @@ function wilshireRoof(m) {
   // Fold the two leading edges over the mast house. The other end of
   // the sail stays open above the bar so the terrace is visible from above.
   const a=sail(m,true),b=sail(m,false);
-  for(let i=1;i<a.length;i++)m.face(steel,a[i-1],a[i],b[i],b[i-1]);
-  const base=([x,,z])=>[x,268,z];
-  for(const i of [0,a.length-1]) {
-    const u=a[i],v=b[i];
-    m.face(night?glow(0x4357bd):sky[2],base(u),base(v),v,u);
-  }
+  for(let i=1;i<a.length;i++)
+    m.face(steel,a[i-1].crest,a[i].crest,b[i].crest,b[i-1].crest);
+  // Join the actual sloping returns. Projecting the crest straight down
+  // would leave wedge-shaped gaps at terrace level.
+  for(const [u,v] of [[b[0],a[0]],[a.at(-1),b.at(-1)]])
+    m.face(night?glow(0x4357bd):sky[2],u.sill,v.sill,v.crest,u.crest);
   const n=detail?10:6;
   const pole=(y,Y,r,R,col)=>tower(-18.2,y,7.15,r,Y-y,R,col,n);
   pole(268,289,2.05,1.56,steel);
