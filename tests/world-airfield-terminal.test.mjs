@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group, Matrix4, ShaderLib, SRGBColorSpace, Vector3 } from 'three';
+import { Color, Group, Matrix4, ShaderLib, SRGBColorSpace, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
@@ -20,6 +20,23 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
       const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
       mesh.material.onBeforeCompile(shader);
       assert.equal(!!shader.uniforms.uNightSky,!!night,'use SF night fill on parked parts only after dark');
+      const glazed=!!night && name==='gate-fixed-bridge';
+      assert.equal(!!shader.uniforms.bridgeGlass,glazed,'only the parked tunnel and cab have glowing windows');
+      if (glazed) {
+        assert.ok(mesh.material.defines.USE_UV && mesh.geometry.attributes.uv);
+        assert.equal(shader.uniforms.bridgeNight.value,night);
+        assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= bridgeNight/);
+        const glass=shader.uniforms.bridgeGlass.value, rgb=new Color(), matrix=new Matrix4();
+        let windows=0;
+        for (let i=0;i<mesh.count;i++) {
+          mesh.getColorAt(i,rgb);
+          if ((rgb.r-glass.r)**2+(rgb.g-glass.g)**2+(rgb.b-glass.b)**2>=1e-6) continue;
+          mesh.getMatrixAt(i,matrix);
+          assert.ok(Math.abs(matrix.elements[13]-5.35)<.02 && matrix.elements[5]<1.3,'glazing above the cab floor');
+          windows++;
+        }
+        assert.equal(windows,2,'no light from wheels, collars or legs');
+      }
     }
     const hall=object.getObjectByName('terminals');
     const {map}=hall.material;

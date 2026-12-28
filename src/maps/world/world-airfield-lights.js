@@ -13,6 +13,26 @@ const EDGE = 0, AMBER = 1, WHITE = 2, RED = 3, TOUCH = 4, THRESHOLD = 5;
 const END = 6, APPROACH = 7, PAPI = 10, DIRECTIONAL = 21;
 const BLUE = 11, GREEN = 12;
 
+// The fixed head is one instanced mesh. Its tunnel and cab share a glass
+// paint in ground/gate-bridge. Keep the steel posts and moving equipment
+// dark, and light the existing windows without another mesh or texture.
+function bridgeWindows(m,night) {
+  m.defines={...m.defines,USE_UV:1};
+  nightCoat(m,{edge:.2},{
+    key:'world-bridge-night',
+    head:'uniform vec3 bridgeGlass; uniform float bridgeNight;\n',
+    uniforms:{bridgeGlass:{value:new THREE.Color(0x334e60)},bridgeNight:{value:night}},
+    text:`
+      vec3 tintDelta = diffuseColor.rgb - bridgeGlass;
+      if (dot(tintDelta,tintDelta)<1e-6) {
+        float pane = smoothstep(.01,.055,min(vUv.y,1.-vUv.y));
+        float wash = .16 + .22*vUv.y + .14*smoothstep(.78,.9,vUv.y);
+        totalEmissiveRadiance += bridgeNight * vec3(.88,.67,.48) * pane * wash;
+      }
+    `,
+  });
+}
+
 // Match the fill used on grounded SF props. Preserve the stand allocator's
 // original paint and alpha cutout, including all three nose-wheel bars.
 export function standLighting(strip,night) {
@@ -26,7 +46,8 @@ export function standLighting(strip,night) {
   for (const name of ['gate-sign-support','gate-fixed-bridge']) {
     const m=strip.getObjectByName(name)?.material;
     if (m?.isMeshStandardMaterial && m.onBeforeCompile===THREE.Material.prototype.onBeforeCompile) {
-      nightCoat(m,{edge:.2});
+      if (name==='gate-fixed-bridge') bridgeWindows(m,night);
+      else nightCoat(m,{edge:.2});
     }
   }
 }
