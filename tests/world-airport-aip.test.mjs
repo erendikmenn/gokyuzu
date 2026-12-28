@@ -23,6 +23,7 @@ function fixture(row = igdir, version = revision) {
       tiles: { 2935: 1 }, countries: { TR: [2935] }, codes: ['L', 'I'] },
     'codes/L.json': [['LTCT', row.id, row.country, 2935, 0]],
     'codes/I.json': [['IGD', row.id, row.country, 2935, 0]],
+    'names.json': [[row.name, row.id, row.country, 2935]],
     'tiles/2935.json': [row],
   };
   const db = createWorldAirports({ baseURL: 'test', loadJSON: path => {
@@ -56,11 +57,15 @@ function fixture(row = igdir, version = revision) {
   assert.equal(runwayStart(field, 'airliner').endIdent, '12');
   assert.equal(runwayStart(field, 'airliner', 'b').endIdent, '30');
   assert.deepEqual((await searchAirports('LTCT', db))[0].runways.map(r => r.widthM), [45]);
+  assert.deepEqual(await db.search('Iğdır Bülent Aydın', { by: 'name' }), [field]);
+  assert.notEqual((await fixture().db.get('LTCT')).runways[0].a, r.a, 'readers must not share mutable points');
 }
 for (const change of [{ country: 'CY' }, { icao: 'LTCV' }, { sourceId: '12345' },
   { type: 'heliport' }, { type: 'closed' }, { lat: 39.7 }, { lon: 39.976627, lat: 43.876648 }]) {
   const { db } = fixture({ ...igdir, ...change });
   assert.equal((await db.get('LTCT')).runways.length, 0, JSON.stringify(change));
+  assert.deepEqual(await db.search('Iğdır Bülent Aydın', { by: 'name' }), [], JSON.stringify(change));
+  assert.equal((await db.search('Iğdır Airport', { by: 'name' })).length, 1);
 }
 assert.deepEqual((await fixture(igdir, 'a'.repeat(64)).db.get('LTCT')).runways, []);
 console.log('PASS  revision, identity, geographic ownership and lazy Iğdır lookup');
@@ -143,6 +148,9 @@ if (process.argv.includes('--snapshot')) {
   }
   const izmir = await db.get('LTBJ');
   for (const other of [{ ...izmir, country: 'CY' }, { ...izmir, id: 'TR-9999', provenance: source },
+    { ...izmir, id: 'TR-9999' }, { ...izmir, sourceId: '123' },
+    { ...izmir, provenance: { source: izmir.provenance.source } },
+    (await searchAirports('LTBJ', db))[0],
     { ...izmir, runways: [{ ...izmir.runways[0], a: igdir }] }]) {
     assert.equal(await regions.align(other), other);
   }

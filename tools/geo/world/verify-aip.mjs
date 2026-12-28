@@ -59,6 +59,7 @@ async function verifyLocal(f, source) {
   assert.equal(f.country, 'TR', id);
   assert.equal(f.provenance.source, source.source, id);
   assert.equal(f.provenance.catalog, index.provenance, id);
+  assert.deepEqual(f.provenance.aipOwner, { id, icao: source.icao, sourceId: f.sourceId });
   assert.equal(f.elevationM, id === 'LTAL' ? 1074.12 : source.elevation, id);
   assert.ok(f.runways.length && !f.unlocated?.length, id);
   const aligned = await regions.align(f);

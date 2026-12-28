@@ -51,11 +51,15 @@ export function alignThresholds(field, pack) {
   const code=field.icao||field.id;
   const apt=pack.runways.airports.find(a=>a.icao===code);
   if (!apt) return field;
-  if(pack.id==='tr' && code.startsWith('LT') && field.provenance) {
+  if(pack.id==='tr' && code.startsWith('LT') && (field.provenance||field.country)) {
     // An indexed owner must have passed the directory join. Only the two
     // OSM surveys use the legacy alignment without an AD 2 position set.
     if(field.country!=='TR')return field;
-    if(field.provenance.source?.startsWith('AIP Türkiye AD 2 '+code+','))return alignPublished(field,pack,apt);
+    const owner=field.provenance?.aipOwner;
+    if(owner) {
+      if(owner.id!==field.id||owner.sourceId!==field.sourceId||owner.icao!==code)return field;
+      return alignPublished(field,pack,apt);
+    }
     if(field.id!==code||(code!=='LTBK'&&code!=='LTBX'))return field;
   }
   const strips=[];

@@ -5,6 +5,7 @@ import { distanceM } from './geo.js';
 
 const { airfields, revision } = aip;
 const land = new Set(['small_airport', 'medium_airport', 'large_airport']);
+const copyEnd = e => e.threshold ? { ...e, threshold: { ...e.threshold } } : { ...e };
 
 export function localAirport(id, version) {
   return version === revision && Object.hasOwn(airfields, id) ? airfields[id] : null;
@@ -26,7 +27,8 @@ export function applyAip(field, version) {
   const { unlocated, ...airport } = field;
   const { icao, elevationM, source } = local;
   const runways = local.runways.map(r => ({
-    ...r, geometry: 'precise', lengthSource: 'reported', source, widthSource: source,
+    ...r, a: copyEnd(r.a), b: copyEnd(r.b), geometry: 'precise', lengthSource: 'reported', source, widthSource: source,
   }));
-  return { ...airport, icao, elevationM, runways, provenance: { source, catalog: field.provenance } };
+  const aipOwner = { id: field.id, sourceId: field.sourceId, icao };
+  return { ...airport, icao, elevationM, runways, provenance: { source, catalog: field.provenance, aipOwner } };
 }

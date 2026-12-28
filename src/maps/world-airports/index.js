@@ -89,13 +89,14 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
   }
 
   // The compact directories share [label, id, country, tile, localOnly?]. Resolve just the visible results.
-  async function resolve(rows, limit) {
+  async function resolve(rows, limit, accept) {
     const found = [];
-    for (let i = 0; i < Math.min(rows.length, limit); i += 4) {
-      const batch = rows.slice(i, Math.min(i + 4, limit));
+    for (let i = 0; i < rows.length && found.length < limit;) {
+      const batch = rows.slice(i, i + Math.min(4, limit - found.length));
       const fields = await Promise.all(batch.map(async ([, id, , key]) => (await tile(key)).get(id)));
       if (fields.some(f => !f)) throw new Error('Missing airport in indexed tile');
-      found.push(...fields);
+      for (const [j, f] of fields.entries()) if (!accept || accept(f, batch[j])) found.push(f);
+      i += batch.length;
     }
     return found;
   }
@@ -120,7 +121,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       if (includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
         const id = (await import('./turkiye.js')).localIdent(code, data.revision);
         const field = id && await get(id);
-        if (field?.icao === code && field.country === 'TR') return [field];
+        if (field?.provenance?.aipOwner?.icao === code) return [field];
       }
     }
     if (by === 'id' || by === 'code') return [];
@@ -136,7 +137,9 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       if (rank === 4) continue;
       if (buckets[rank].length < limit) buckets[rank].push(row);
     }
-    return resolve(buckets.flat(), limit);
+    // A local-only name must pass the very same tile join as its runway.
+    return resolve(buckets.flat(), limit, (field, row) =>
+      row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
   }
 
   async function get(id) {
