@@ -22,6 +22,7 @@ const job={x:6059,y:9280,lat:-23.5,size:768};
 const dense=canopy(zones,job);
 assert.deepEqual(dense,canopy(zones,{...job,night:true}));
 assert.equal(canopy(cityZones({},span),job),undefined);
+assert.equal(cityZones({},span).submerged(100,100),false);
 assert.equal(canopy(cityZones({landcover:layer({class:'grass',subclass:'grass'},[ring(0,0,256,256)])},span),job),undefined);
 for(const [data,max] of [[dense,23600],[canopy(zones,{...job,size:512}),6500]]) {
   assert.ok(wholeTreeTile(data.buffer));
@@ -104,3 +105,24 @@ const trimmed=canopy(bank,job);
 assert.equal(full.length-trimmed.length,12);
 assert.deepEqual(points(trimmed),points(full).filter(([x,z])=>x/8+128!==u||z/8+128!==v));
 console.log('PASS sub-cell bank crossings keep all neighbouring roots and preserve islands');
+
+const stream=properties=>cityZones({landcover:wood,waterway:layer(properties,[[{x:64,y:64},{x:122,y:64}]],2)},span);
+for(const [kind,radius] of [['river',5.5],['canal',3],['stream',1]]) {
+  const shore=stream({class:kind});
+  assert.equal(shore.submerged(88,64+radius/8-.001),true);
+  assert.equal(shore.submerged(88,64+radius/8+.001),false);
+  assert.equal(shore.submerged(64-radius/8+.001,64),true,'round end cap');
+  assert.equal(shore.submerged(64-radius/8,64+radius/8),false,'outside the round cap');
+}
+for(const props of [{class:'river',brunnel:'tunnel'},{class:'river',intermittent:1}]) {
+  assert.equal(stream(props).submerged(89,64),false);
+  assert.deepEqual(canopy(stream(props),job),full);
+  assert.deepEqual(canopy(cityZones({landcover:wood,water:layer(props,[ring(0,0,256,256)])},span),job),full);
+}
+const mouth=cityZones({landcover:wood,water:layer({class:'lake'},[ring(50,50,50,100)]),
+  waterway:layer({class:'river'},[ring(88,88,100,30)])},span);
+assert.equal(mouth.submerged(91,92),true,'two overlapping water layers');
+assert.equal(mouth.submerged(130,93),true);
+const fromLeft=cityZones({landcover:wood,waterway:layer({class:'river'},[[{x:-5,y:89},{x:.2,y:89}]],2)},span);
+assert.equal(fromLeft.submerged(.7,89),true,'a waterway clipping the tile edge');
+console.log('PASS hidden channels, shared water width, round joins and overlapping layers');

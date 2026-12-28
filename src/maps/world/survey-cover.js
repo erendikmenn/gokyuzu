@@ -4,6 +4,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { streetField, streetWidth } from './street-field.js';
+import { waterWidth } from './city-water.js';
 
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
 
@@ -57,9 +58,9 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
     for(const f of clearings)trace(ctx,f,inner,'#000000');
     for (const layer of [layers.waterway,layers.water]) {
       for (let i = 0; i < layer?.length; i++) {
-        const f = layer.feature(i), p = f.properties;
-        if (f.type < 2 || p.brunnel === 'tunnel' || p.intermittent === 1) continue;
-        trace(ctx, f, inner, '#0000ff', (p.class === 'river' ? 11 : p.class === 'canal' ? 6 : 2)*ppm);
+        const f = layer.feature(i), width = waterWidth(f.properties);
+        if (f.type < 2 || !width) continue;
+        trace(ctx, f, inner, '#0000ff', width*ppm);
         counts.water++;
       }
     }

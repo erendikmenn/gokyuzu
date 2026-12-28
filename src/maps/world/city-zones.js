@@ -1,7 +1,10 @@
 // A small CPU grid over this vector tile, used only by the worker. Scan
 // even/odd spans so courtyards, islands and adjacent polygons keep their
 // identities. No GPU readback or second network request for tree locations.
+import { waterRows, waterWidth } from './city-water.js';
+
 const N=256;
+const dry=()=>false;
 const zones=['','residential','commercial','industrial','school','hospital','university','college','library','parking','railway','retail'];
 const zoneId=new Map(zones.map((name,i)=>[name,i]));
 function polygons(layer,select,draw,banks) {
@@ -10,9 +13,11 @@ function polygons(layer,select,draw,banks) {
   const rows=Array.from({length:N},()=>[]);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i);
-    if(f.type!==3)continue;
+    if(f.type!==3&&(!banks||f.type!==2))continue;
     const value=select(f.properties);
     if(!value)continue;
+    if(f.type===2){banks.stroke(f,ratio,value);continue;}
+    banks?.polygon();
     let first=N,last=0;
     for(const ring of f.loadGeometry()) {
       for(let j=1;j<ring.length;j++) {
@@ -22,13 +27,7 @@ function polygons(layer,select,draw,banks) {
         const start=Math.max(0,Math.ceil(a.y*ratio-.5)), end=Math.min(N,Math.ceil(b.y*ratio-.5));
         first=Math.min(first,start); last=Math.max(last,end);
         const slope=(b.x-a.x)/(b.y-a.y);
-        if(banks) {
-          // Only jittered tree roots need the actual contour. Keep row
-          // references to each non-horizontal edge in this worker pass.
-          const edge={feature:i,x:a.x*ratio,y:a.y*ratio,end:b.y*ratio,slope};
-          const stop=Math.min(N,Math.ceil(edge.end));
-          for(let y=Math.max(0,Math.floor(edge.y));y<stop;y++)(banks[y]??=[]).push(edge);
-        }
+        banks?.edge(a.x*ratio,a.y*ratio,b.y*ratio,slope);
         for(let y=start;y<end;y++)rows[y].push(a.x*ratio+(y+.5-a.y*ratio)*slope);
       }
     }
@@ -58,8 +57,9 @@ export function cityZones(layers,span) {
   polygons(layers.landcover,t=>/^(rock|sand|ice|wetland|water)$/.test(t.class),clear);
   polygons(layers.landuse,t=>/^(pitch|railway|parking|airport)$/.test(t.class),clear);
   polygons(layers.aeroway,()=>1,clear);
-  const banks=layers.water?.length&&layers.landcover?.length?[]:null;
-  polygons(layers.water,()=>1,clear,banks);
+  const banks=(layers.water?.length||layers.waterway?.length)?waterRows(N,span):null;
+  polygons(layers.water,waterWidth,clear,banks);
+  polygons(layers.waterway,waterWidth,clear,banks);
   const lines=layers.transportation;
   if(lines) {
     const ratio=N/lines.extent;
@@ -96,23 +96,7 @@ export function cityZones(layers,span) {
       const first=Math.max(0,Math.floor(z0*N/extent)),last=Math.min(N,Math.ceil(z1*N/extent));
       for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
     },
-    // The grid already rejects full water cells. A shoreline can pass
-    // between the dry centre and the actual root. Check that final point
-    // per feature, preserving islands and unions of overlapping polygons.
-    submerged(u,v) {
-      const row=banks?.[Math.floor(v)];
-      if(!row)return false;
-      let inside=false,feature=-1;
-      for(let k=0;k<row.length;k++) {
-        const e=row[k];
-        if(feature!==e.feature) {
-          if(inside)return true;
-          feature=e.feature;
-        }
-        if(v>=e.y&&v<e.end&&u<e.x+(v-e.y)*e.slope)inside=!inside;
-      }
-      return inside;
-    },
+    submerged:banks?.submerged??dry,
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     road(x,z,nx,nz) {
       for(let d=step*.45;d<=Math.max(15,step*2);d+=step*.65) {
