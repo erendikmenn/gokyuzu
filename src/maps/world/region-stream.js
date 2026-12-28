@@ -3,6 +3,7 @@ import { loadBayMap } from '../../ui/baymap.js';
 import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
+import { bayDistance, fieldMargin } from './sf-survey.js';
 import { surveyDistance } from './tr-survey.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
@@ -281,17 +282,13 @@ export function streamRegions(ctx,base,registry,factories){
   const continuous=registry.tr?.includesIstanbul;
   function select(p,position) {
     const match=selectRegion(p,districts||fields,pack?.id);
-    if(!continuous || match?.id==='sf')return match;
-    let d=surveyDistance(p);
-    if(match)d=Math.min(d,match.d);
-    if(d>=(pack?.id==='tr'?release:preload))return null;
-    // The survey has image padding across borders. Don't bury a runway
-    // that belongs to the global surface under a different elevation model.
-    if(position)for(const f of base.fields||[]){
-      if(f.regional)continue;
-      d=Math.max(d,12000+f.radius-Math.hypot(position.x-f.x,position.z-f.z));
-    }
-    return {id:'tr',d};
+    if(!continuous)return match;
+    const bay=bayDistance(p);
+    const id=Number.isFinite(bay)?'sf':'tr';
+    let d=Math.min(bay,surveyDistance(p),match?.d??Infinity);
+    if(d>=(pack?.id===id?release:preload))return null;
+    if(position)d=Math.max(d,fieldMargin(position,base.fields));
+    return {id,d};
   }
   function country(p){
     if(districts||edgeDistance(p,turkey)>60000)return;
