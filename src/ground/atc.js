@@ -1,4 +1,4 @@
-import { apronSpeaking, createATCRadio } from '../audio/atc-radio.js';
+import { apronSpeaking, createATCRadio, speakable } from '../audio/atc-radio.js';
 import { contactStrip } from './runways.js';
 
 // Simplified game exchanges, not operational clearances. No invented
@@ -91,7 +91,7 @@ function handoff(state,landing,info) {
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
   let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
   let goal,short,via,clearOf;
-  let flight,standbyClock;
+  let flight,standbyClock,voiceLimit;
   function reset(){
     radio.stop();
     if(flight){flight=null;caption(null);}
@@ -160,6 +160,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   function send(stage,role,line){
     atc.stage=stage;
     elapsed=0;
+    // Count the spoken digits and phonetic letters. Multiple crossings
+    // can take longer than ten seconds at 120 words per minute. Never
+    // wait for this limit if the voice ended or only captions are active.
+    voiceLimit=Math.min(18,Math.max(10,1+speakable(line).split(/\s+/).length/2));
     radio.play(role,line);
   }
   function intercept(t,action){
@@ -203,7 +207,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     elapsed+=dt;
     // Give captions minimum reading time even with no local English voice.
     // A stuck platform utterance cannot block a phase indefinitely.
-    if(radio.busy() && elapsed<10)return;
+    if(radio.busy() && elapsed<voiceLimit)return;
     if(elapsed<(atc.stage==='calling'?1.9:1.3))return;
     radio.stop();
     if(atc.stage==='calling')send('receiving',atc.role,atc.instruction);
