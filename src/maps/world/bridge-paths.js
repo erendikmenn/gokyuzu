@@ -7,6 +7,7 @@ import { bounds, corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
 import { eastRiver } from './bridge-east-river.js';
 import { quayLanding, seine } from './bridge-seine.js';
+import { joinMouths } from './bridge-mouths.js';
 import { supports } from './bridge-supports.js';
 
 // Fallback widths include the edges of the slab. The transport class
@@ -237,11 +238,13 @@ export function bridgePaths(bytes,job) {
   const layer=layers.transportation;
   if(!layer?.extent)return [];
   const span=40030228.88/16384/Math.cosh(Math.PI*(1-(job.y+.5)/8192));
-  const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[],surface=[];
+  const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[],surface=[],tunnels=[];
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i),p=f.properties;
     // Keep the lazy feature, not a second set of decoded road coordinates.
     if(f.type===2&&!p.brunnel&&!+p.layer&&!p.indoor&&carriesTraffic(p))surface.push(f);
+    if(f.type===2&&p.brunnel==='tunnel'&&!(+p.layer>0)&&!p.indoor&&kindOf(p)==='road'&&carriesTraffic(p))
+      tunnels.push([f,+p.ramp===1?5.8:widths.get(p.class)]);
     if(p.brunnel!=='bridge'||+p.layer<0||+p.indoor===1||p.indoor==='yes')continue;
     const level=Math.min(8,Math.max(1,Math.round(+p.layer||1)));
     if(f.type===3 && p.class==='bridge') {
@@ -266,5 +269,6 @@ export function bridgePaths(bytes,job) {
   seine(open,job,span,layers);
   const visible=eastRiver(open,job,span,layers);
   if(visible.length)traffic(visible,surface,step,half);
+  if(visible.length)joinMouths(visible,tunnels,step,half);
   return visible;
 }

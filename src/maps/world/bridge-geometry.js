@@ -3,6 +3,7 @@
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
 import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION, STONE } from './bridge-format.js';
+import { drawMouth } from './bridge-mouths.js';
 import { suspension } from './bridge-suspension.js';
 import { seinePier } from './bridge-seine.js';
 
@@ -134,7 +135,7 @@ function sections(r,detail) {
   const tail=to?Math.hypot(points.at(-1).x-to.x,points.at(-1).z-to.z):0;
   const total=length+lead+tail;
   const h=CLEARANCE*r.level;
-  const lift=edge=>edge.seam?h:CLEARANCE*(edge.joint||0);
+  const lift=edge=>edge.seam?h:edge.mouth?.lift??CLEARANCE*(edge.joint||0);
   const lo=lift(r.start),hi=lift(r.end);
   // Layer is an ordering, not a surveyed height. Preserve a storey of
   // separation through short stacked crossings without creating spikes
@@ -230,8 +231,8 @@ function sections(r,detail) {
       const crown=r.seine?.steel?Math.min(2.25,total*.022):Math.min(CLEARANCE,total*.044);
       p.rise=.24+(crown+extra)*4*p.t*(1-p.t);
     } else {
-      const left=lo+s*RAMP+Math.max(0,extra-lo)*Math.min(1,3*p.t);
-      const right=hi+(total-s)*RAMP+Math.max(0,extra-hi)*Math.min(1,3*(1-p.t));
+      const left=lo+s*RAMP+(r.start.mouth?0:Math.max(0,extra-lo))*Math.min(1,3*p.t);
+      const right=hi+(total-s)*RAMP+(r.end.mouth?0:Math.max(0,extra-hi))*Math.min(1,3*(1-p.t));
       p.rise=.24+Math.max(grade,Math.min(h,left,right));
     }
   }
@@ -325,6 +326,8 @@ function deck(r,g,detail) {
       const width=r.seine?w+.3:w*.93;
       box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }
+    if(p.s===0&&r.start.mouth)drawMouth(g,p,w,-1,r.start.mouth,detail);
+    if(p.s===r.length&&r.end.mouth)drawMouth(g,p,w,1,r.end.mouth,detail);
     if(p.pier) {
       const portal=r.portals?.get(p.s);
       if(portal) {
@@ -367,6 +370,8 @@ export function bridgeGeometry(bytes,job) {
     r.priority=r.suspension?4:r.start.height!=null||r.end.height!=null?3:r.seine?2:r.wet?1:0;
     r.cost=(r.points.length+(r.piers?.length?0:1))*6+(r.piers?.length||0)*14;
     if(r.portals)r.cost+=16*r.portals.size;
+    if(r.start.mouth)r.cost+=20;
+    if(r.end.mouth)r.cost+=20;
     if(r.start.approach)r.cost+=14;
     if(r.end.approach)r.cost+=14;
     // Keep the water crossings first. Within a class, prefer coverage
