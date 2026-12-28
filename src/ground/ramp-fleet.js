@@ -460,7 +460,7 @@ function lettering(name,group){
 // A shared pass per chassis fades to transparent at its footprint edge.
 function contact([width,r,w,stations],panes,train){
   const p=[],colors=[],indices=[];
-  const level=train ? .024 : .094;
+  const level=.018;
   function oval(x,z,sx,sz,alpha){
     const start=p.length/3;
     for(const [rad,a] of [[.29,alpha],[.63,alpha*.68],[1,0]]){
@@ -479,10 +479,10 @@ function contact([width,r,w,stations],panes,train){
       }
     }
   }
-  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,train ? .47 : .32);
+  oval(0,-(stations[0]+stations.at(-1))*.5,width*.811,(stations[0]-stations.at(-1))*.934,train ? .47 : .44);
   // Centre the dark core on the actual tread, not on the axle tube.
   for(const d of stations)for(const s of sides)
-    oval(((width-w)*.5+.012)*s,-d,w*(train?1.68:1.23),r*(train?1.48:1.15),train ? .86 : .55);
+    oval(((width-w)*.5+.012)*s,-d,w*(train?1.68:1.43),r*(train?1.48:1.36),.86);
   // Only outward-facing glass is visible. A light sky reflection at the
   // roof edge and a darker sill leave the cabin readable without depth writes.
   for(const corners of panes){

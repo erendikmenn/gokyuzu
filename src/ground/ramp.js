@@ -7,10 +7,10 @@ import { vehicle } from './ramp-vehicles.js';
 const ROOT = new URL('../../', import.meta.url).href;
 export { cabPosition } from './stands.js';
 
-// Flight physics uses the runway datum. Roll the baggage train on the visible
+// Flight physics uses the runway datum. Roll the vehicles on the visible
 // pavement instead. Regional aprons are draped above that datum, World apron
 // polygons sit just below it (mappedSurfaces in game-airfield.js).
-function baggageLevel(world, stop) {
+function apronLevel(world, stop) {
   const field = world.terrain?.fields?.find(({gate}) =>
     gate && gate.id === stop.ref && Math.hypot(gate.x-stop.x,gate.z-stop.z)<80);
   if (field) return field.regional ? LAYERS.apron.off : -.065;
@@ -25,15 +25,15 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   root.name = 'ground-ops';
   scene.add(root);
   const height = p => world.getGroundHeight(p.x, p.z);
-  const pavement = baggageLevel(world, stop);
-  const trainHeight = p => height(p) + pavement;
+  const pavement = apronLevel(world, stop);
+  const apronHeight = p => height(p) + pavement;
   const ground = (p, y) => new THREE.Vector3(p.x, height(p) + y, p.z);
-  const here = p => ({ ...p, y: height(p) });
+  const here = p => ({ ...p, y: apronHeight(p) });
   const roads = serviceRoads(stop, spec?.id);
   const { layout, bays } = roads;
   const actors={};
   const tow = towVehicle(bays.tug);
-  const gear = equipment(root, ground, spec?.id);
+  const gear = equipment(root, ground, spec?.id, pavement);
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
@@ -48,7 +48,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     const stairs = !active() || (useStairs && stairTravel > 0);
     if (stripes && stairs === useStairs) return;
     useStairs = stairs;
-    if (stairs) fleet.stairs = vehicle(library, root, 'stairs_truck', height);
+    if (stairs) fleet.stairs = vehicle(library, root, 'stairs_truck', apronHeight);
     else {
       fleet.stairs?.dispose();
       fleet.stairs = null;
@@ -84,7 +84,8 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     tug = t ? t.tug || 0 : Math.max(0, tug - dt / 9);
     const tractor = tow(t || { tug, phase: 'unhook' }, dt);
     const train = path.train(carts), truck = path.tanker(tanker);
-    const origin = here(nose);
+    // Door, port and tow-eye heights use the aircraft datum.
+    const origin = { ...nose, y: height(nose) };
     actors.tug=tractor.pose; actors.tanker=truck;
     fleet.tug?.move(tractor.pose);
     fleet.tanker?.move(truck);
@@ -101,7 +102,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     } else if (active()) {
       gear.bridge(cab, origin, layout.door, dock);
     }
-    if (hasTrain()) gear.train(train.map(p=>({...p,y:trainHeight(p)})), origin, layout.hold, carts, t);
+    if (hasTrain()) gear.train(train.map(here), origin, layout.hold, carts, t);
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar);
     gear.finish();
@@ -113,10 +114,10 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   const ready = loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
     if (disposed) return;
     library = scene;
-    const clone = (name, level = height) => vehicle(library, root, name, level);
+    const clone = name => vehicle(library, root, name, apronHeight);
     fleet = {
       tug: clone('tug'), tanker: clone('fuel_truck'),
-      train: [clone('baggage_tractor',trainHeight), clone('baggage_cart',trainHeight), clone('baggage_cart',trainHeight)],
+      train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],
     };
     update(trip, null, 0);
   }, error => console.warn('[ground] props', error.message));

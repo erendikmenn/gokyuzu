@@ -70,7 +70,7 @@ export function markings(root, stop, bays, stairs, ground) {
   return { taxi: line.show, dispose() { road.dispose(); line.dispose(); } };
 }
 
-export function equipment(root, ground, aircraft) {
+export function equipment(root, ground, aircraft, pavement = 0) {
   const bags = baggage(root);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 62);
@@ -152,7 +152,7 @@ export function equipment(root, ground, aircraft) {
       box(0xffb21e, at(1.12*s,0,2.653), .16, .17, .16, h);
       box(steel, at(1.12*s,0,2.582), .24, .067, .233, h);
     }
-    const foot = ground(head, 0);
+    const foot = ground(head, pavement);
     const base={...foot,h};
     shadow(foot,h,1.43,2.22);
     for(const s of [-1,1]){

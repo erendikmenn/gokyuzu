@@ -60,9 +60,13 @@ for (const [regional,level] of [['tr',.05],['sf',.05],[null,-.065]]) {
   ramp.update({phase:'empty',guide:{p:stop},carts:1,count:60,bags:0},f);
   const floor=4+level;
   const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
-  for(const cart of scene.getObjectsByProperty('name','baggage_cart')) {
-    const tyres=cart.getObjectByName('baggage_cart-close').children[1];
+  const fleet=['baggage_cart','baggage_tractor','fuel_truck','tug','stairs_truck'];
+  for(const cart of fleet.flatMap(name=>scene.getObjectsByProperty('name',name))) {
+    const {name}=cart;
+    const tyres=cart.getObjectByName(name+'-close').children[1];
     const contact=cart.getObjectByName('tyre-contact');
+    const gap=cart.position.y+contact.geometry.attributes.position.getY(0)-floor;
+    assert.ok(gap>0 && gap<.03,name+' shadow sits on pavement');
     assert.ok(!contact.castShadow && !contact.material.depthWrite);
     assert.ok(Math.max(...contact.geometry.attributes.color.array)>.8);
     const vertices=tyres.geometry.attributes.position;
@@ -71,7 +75,7 @@ for (const [regional,level] of [['tr',.05],['sf',.05],[null,-.065]]) {
       let lowest=Infinity;
       for(let j=0;j<vertices.count;j++)
         lowest=Math.min(lowest,point.fromBufferAttribute(vertices,j).applyMatrix4(matrix).y);
-      assert.ok(Math.abs(cart.position.y+lowest-floor)<.002,'tyre touches pavement');
+      assert.ok(Math.abs(cart.position.y+lowest-floor)<(name==='baggage_cart'?.002:.005),name+' tyre touches pavement');
     }
   }
   const trim=scene.getObjectByName('baggage-fittings');
