@@ -39,9 +39,24 @@ const css = `
 .gkl-controls button:disabled { opacity:.42; cursor:default; transform:none; }
 .gkl-panel small { color:var(--gk-dim); font:500 12px var(--gk-sans); text-align:center; }
 .gkl-return { position:absolute; bottom:calc(16px + var(--gk-bottom, 0px)); left:50%; transform:translateX(-50%);
+  width:max-content; max-width:94%; box-sizing:border-box;
   font:700 14px var(--gk-mono); color:var(--gk-teal); background:rgba(4,15,24,.9); border:1px solid currentColor;
   padding:8px 16px; border-radius:12px; cursor:pointer; pointer-events:auto; }
-@media (max-height: 530px) { .gkh-pause:has(.gkl-panel) { gap:7px; } .gkl-panel { gap:4px; } }
+html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w,94%); }
+@media (max-width:820px) {
+  .gkh-pause:has(.gkl-panel) .gkh-pt { font-size:clamp(23px,6vw,32px); }
+  .gkh-pause:has(.gkl-panel) .gkh-pbtns { max-width:96%; flex-wrap:wrap; justify-content:center; gap:6px; }
+  .gkh-pause:has(.gkl-panel) .gkh-pbtns button { padding:8px 10px; font-size:13px; gap:5px; }
+  /* Centre the rate in the gap between the map and the wider systems panel. */
+  html:not(.gk-touch) .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return {
+    left:calc(50% - 45px * var(--ps)); max-width:calc(100% - 574px * var(--ps)); padding-inline:6px; font-size:12px; }
+}
+@media (max-width:539px) {
+  .gkh-pause:has(.gkl-panel) .gkh-pinfo { grid-template-columns:repeat(2,auto); gap:6px 16px; }
+  html:not(.gk-touch) .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return {
+    left:50%; max-width:94%; bottom:calc(242px * var(--ps)); }
+}
+@media (max-height: 530px) { .gkh .gkh-pause:has(.gkl-panel) { gap:7px; } .gkl-panel { gap:4px; } }
 `;
 
 export function mountCruise(state, recorder, metrics) {
