@@ -43,3 +43,19 @@ for(const sign of [-1,1]) {
   }
 }
 console.log('PASS stable taxi turns, sustained forward bias, teleports, compact grids and both date-line crossings');
+
+// Oscillating over any exact edge must not move the survey centre. The
+// Web Mercator date line represents the same physical location twice.
+for(const x of [0,13388,13388.999,13388.5])for(const z of [7150,7150.001,7150.999]) {
+  const track=coverTrack(5);
+  for(let j=0;j<=240;j++){
+    const angle=j*Math.PI/120;
+    const u=(x+n+76*Math.sin(angle)/2260)%n;
+    const v=z+36*(1-Math.cos(angle))/2260;
+    const lead=track(u,v);
+    assert.equal((Math.floor(u+lead[0])+n)%n,Math.floor(x));
+    assert.equal(Math.floor(v+lead[1]),Math.floor(z));
+    verify(u,v,lead);
+  }
+}
+console.log('PASS no survey strip replacement during a short turn across a tile edge');

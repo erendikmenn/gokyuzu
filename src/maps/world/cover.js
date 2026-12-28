@@ -29,6 +29,7 @@ export function coverTrack(side) {
       x=y=undefined;east=south=0;
       return [0,0];
     }
+    let distance=0;
     if(x!==undefined) {
       const dx=u-x-n*Math.round((u-x)/n),dy=v-y;
       if(dx*dx+dy*dy>4) {
@@ -36,12 +37,17 @@ export function coverTrack(side) {
         east=south=0;
       } else {
         east+=dx;south+=dy;
-        const distance=Math.hypot(east,south);
+        distance=Math.hypot(east,south);
         if(distance>trail) { east*=trail/distance;south*=trail/distance; }
       }
     }
     x=u;y=v;
-    return [maxLead*east/trail,maxLead*south/trail];
+    // Keep the survey centre still during short turns, including directly
+    // over a cell edge. Blend back to normal lead before reaching the
+    // trailing distance. The actual geographic anchor never moves.
+    const ahead=Math.max(0,Math.min(1,(distance-.04)/.11));
+    const bias=(1+maxLead/trail)*ahead-1;
+    return [bias*east||0,bias*south||0];
   };
 }
 export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
