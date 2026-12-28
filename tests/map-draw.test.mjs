@@ -1,7 +1,7 @@
 // Compact country views trade dense labels for the route and its endpoints.
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
-import { drawRoute } from '../src/ui/map-draw.js';
+import { drawRoute, chartLeg } from '../src/ui/map-draw.js';
 import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
@@ -46,3 +46,13 @@ console.log('PASS map overview text placement, symbol priority and normal chart 
 const arc = chart([{...one, hiddenFix:true, via:'DÖNÜŞ'}, {...one, id:2, x:90, z:100, hiddenFix:true, via:'DÖNÜŞ'}], {});
 assert.deepEqual(arc.text, [], 'the chart does not label every heading sample');
 assert.ok(arc.vertices.some(([x,y])=>x===40 && y===80), 'curve samples remain in the route stroke');
+
+const sampled = createRoute();
+sampled.setPosition(0, 0, 0);
+sampled.add(0, -3000).hiddenFix = true;
+sampled.add(4000, -3000).hiddenFix = true;
+sampled.add(4000, -2000);
+assert.deepEqual(chartLeg(sampled, 2, [false, true, false]),
+  { active:true, distance:8000, warning:1, curved:true });
+sampled.sequence();
+assert.equal(chartLeg(sampled,2).distance, 5000, 'only unflown chords after sequencing');

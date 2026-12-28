@@ -38,6 +38,22 @@ function freeSpot(x0, y0, x1, y1, occupied) {
 }
 function reserve(x0, y0, x1, y1) { if (nRects < 96) { const o = nRects * 4; RECTS[o] = x0; RECTS[o + 1] = y0; RECTS[o + 2] = x1; RECTS[o + 3] = y1; nRects++; } }
 
+// The chart names a whole manoeuvre, though LNAV can use many samples
+// to trace it. Sum the flown polyline, not its chord or last 400 metres.
+export function chartLeg(route, index, low = []) {
+  const W = route.waypoints;
+  let first = index;
+  while (first > 0 && W[first - 1].hiddenFix) first--;
+  const active = route.hasActive && route.active >= first && route.active <= index;
+  let distance = 0, warning = -1;
+  for (let i = active ? route.active : first; i <= index; i++) {
+    const a = route.legStart(i), b = W[i];
+    if (a) distance += Math.hypot(b.x - a.x, b.z - a.z);
+    if (low[i] && warning < 0) warning = i;
+  }
+  return { active, distance, warning, curved: first !== index };
+}
+
 /**
  * Route overlay. opts: { big (labels, symbols), selectedId, hoverId, low (Uint8Array|array per waypoint index: leg
  * into it is too low), speedText(w) → "250 kt" for the labels }.

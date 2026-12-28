@@ -22,7 +22,7 @@ import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
-import { drawRoute, drawAircraft, drawTrail, fmtFt } from './map-draw.js';
+import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
@@ -439,6 +439,10 @@ export function createNavMap({ hud, route }) {
     dirty = true;
   }
   function fitRoute() {
+    // Following the aircraft would undo the procedure centre on the very
+    // next frame, cutting off the downwind leg of an asymmetric turn.
+    follow = false;
+    bFollow.classList.remove('on');
     const p = flight && flight.position;
     let x0 = p ? p.x : 0, x1 = x0, z0 = p ? p.z : 0, z1 = z0;
     for (const w of route.waypoints) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
@@ -798,7 +802,8 @@ export function createNavMap({ hud, route }) {
       }
       if (w.hiddenFix) continue;
       const vector = w.via || w.departure;
-      const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${i === act ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
+      const leg = chartLeg(route, i, low);
+      const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${leg.active ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
       const nEl = el('span', 'gkn-n', li);
       el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
       const main = el('div', 'gkn-wm', li);
@@ -806,8 +811,10 @@ export function createNavMap({ hud, route }) {
       const wl = el('span', 'gkn-wl', top);
       el('b', null, wl, vector ? vector : w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
       const prev = route.legStart(i);
-      const small = el('small', low[i] ? 'low' : null, wl, prev ? `${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${navHeading(bearing(prev.x, prev.z, w.x, w.z),prev)}°` : '');
-      if (low[i]) { small.textContent += ' · alçak!'; }
+      const exit = prev && navHeading(bearing(prev.x, prev.z, w.x, w.z), prev);
+      const small = el('small', leg.warning >= 0 ? 'low' : null, wl,
+        prev ? `${nmStr(leg.distance)} · ${leg.curved ? 'çıkış ' : ''}${exit}°` : '');
+      if (leg.warning >= 0) small.textContent += ' · alçak!';
       if (!vector && i >= act && w.kind !== 'thr') {
         const d = el('button', 'gkn-ic', top); d.type = 'button'; d.innerHTML = ICON.go; d.title = 'Direkt git';
         d.addEventListener('click', (ev) => { ev.stopPropagation(); directTo(w.id); dirty = true; });
@@ -828,7 +835,8 @@ export function createNavMap({ hud, route }) {
         else cr.append(spdStepper(w));
       }
       li.addEventListener('click', () => { sel = { type: 'wpt', id: w.id }; follow = false; bFollow.classList.remove('on'); centerOn(w.x, w.z); showPop(sel); dirty = true; lastPanelKey = ''; });
-      if (low[i] && i >= act) warn.push(`${i > 0 ? W0[i - 1].name : 'Uçak'} → ${w.name}: arazi / engel ${fmtFt(lowTop[i])} ft, rota ${fmtFt(route.altFor(w) ?? (flight ? flight.altitude : 0))} ft`);
+      const j = leg.warning;
+      if (j >= 0 && i >= act) warn.push(`${j > 0 ? W0[j - 1].name : 'Uçak'} → ${w.name}: arazi / engel ${fmtFt(lowTop[j])} ft, rota ${fmtFt(route.altFor(W0[j]) ?? (flight ? flight.altitude : 0))} ft`);
     }
     const wEl = el('div', 'gkn-warn', side);
     if (warn.length) wEl.textContent = `Dikkat, alçak bacak: ${warn.slice(0, 2).join(' · ')}`;
