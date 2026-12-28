@@ -442,8 +442,10 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     // copy forces deferred vector rasterization on several browsers.
     if (!draw && canvas.hidden && t.phase==='disconnect' && last!==t.phase &&
         !field.provisional && (!field.gate?.prepareTaxi || field.gate.chartPaths?.()?.length)) {
+      const apt=field;
       globalThis.requestIdleCallback?.(()=>{
-        if (draw || trip!==t || !canvas.hidden || t.stop!==s || field.provisional) return;
+        if (draw || trip!==t || field!==apt || !canvas.hidden || t.stop!==s ||
+            !t.guide?.p || t.phase!=='disconnect' || field.provisional) return;
         draw=chart(field,s,canvas,world);
         draw(t.guide,null,0,null,0,{});
       });
