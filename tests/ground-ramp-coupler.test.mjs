@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 import { createRamp } from '../src/ground/ramp.js';
-import { serviceLayout } from '../src/ground/ramp-traffic.js';
+import { serviceLayout, serviceRoads, station } from '../src/ground/ramp-traffic.js';
+import { equipment } from '../src/ground/ramp-equipment.js';
 import { serviceShot } from '../src/ground/ramp-view.js';
 import { airframe } from './ground-airframe.mjs';
 
@@ -136,3 +137,46 @@ for(const id of ['a350','a320neo','b737']){
   assert.equal(scene.children.length,0);
   console.log('PASS',id,'wing adapter, lock, feet, hose footprint and metered delivery');
 }
+
+// The trolley rolls beyond the truck's terrain sample. Exercise the two
+// apron datums on longitudinal and transverse slopes throughout payout.
+for(const id of ['a350','a320neo','b737'])for(const h of [0,90,147,286])for(const floor of [-.065,.05]){
+  const root=new T.Group(),terrain=p=>2+.02*p.x-.013*p.z;
+  let samples=0;
+  const ground=(p,y)=>{samples++;return new T.Vector3(p.x,terrain(p)+y,p.z);};
+  const gear=equipment(root,ground,id,floor);
+  const origin={x:0,z:0,h,y:2},roads=serviceRoads(origin,id),truck=roads.approach(origin).tanker(1);
+  const [along,right,level]=roads.layout.fuel,q=station(origin,along,right);
+  const port=new T.Vector3(q.x,origin.y+level+(id==='a350'?0:.18),q.z);
+  truck.y=terrain(truck)+floor;
+  const cart=root.getObjectByName('coupler-lift'),shade=root.getObjectByName('apron-contact');
+  const jacket=root.getObjectByName('refuelling-hose').geometry.attributes.position;
+  for(let j=1;j<=96;j++){
+    gear.begin();gear.tanker(truck,origin,roads.layout.fuel,.76+.24*j/96);gear.finish();
+    root.updateMatrixWorld();
+    let low=Infinity;
+    for(let i=0;i<jacket.count;i++){
+      v.fromBufferAttribute(jacket,i);
+      low=Math.min(low,v.y-terrain(v)-floor);
+    }
+    assert.ok(low>.003,'no rubber through sloped pavement');
+    for(const d of [-.303,.303])for(const r of [-.301,.301]){
+      v.set(r,0,d).applyMatrix4(cart.matrixWorld);
+      assert.ok(Math.abs(v.y-terrain(v)-floor)<.0001,'castor on local plane');
+    }
+    for(let i=0;i<shade.count;i++){
+      shade.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+      assert.ok(Math.abs(v.y-terrain(v)-floor-.026)<.0001,'shadow follows grade');
+    }
+    if(j===96){
+      const top=new T.Vector3();
+      for(let i=jacket.count-12;i<jacket.count;i++)top.add(v.fromBufferAttribute(jacket,i));
+      top.multiplyScalar(1/12).addScaledVector(up,.42);
+      assert.ok(top.distanceTo(port)<.0001,'upright mast on tilted trolley');
+      assert.ok(id==='a320neo'?low>.18:low<.005,'slack on the long runs');
+    }
+  }
+  assert.equal(samples,3,'three fixed samples across the entire lift');
+  gear.dispose();
+}
+console.log('PASS hose, castors, shadow and wing datum in 2304 sloping poses');

@@ -71,17 +71,17 @@ function socket(parts,port,h,aircraft,open){
 // resting on the slab. Adjacent footprints overlap at the Bezier join.
 function hoseContact(path,floor,shadow){
   for(let i=6;i<=42;i+=2){
-    const p=path[i],gap=Math.max(0,p.y-floor-radius);
+    const p=path[i],y=floor(p),gap=Math.max(0,p.y-y-radius);
     if(gap>=.85)continue;
     const a=path[i-1],b=path[i+1],dx=b.x-a.x,dz=b.z-a.z;
     const width=.127+gap*.42, length=Math.hypot(dx,dz);
     const density=.55*ease((.85-gap)/.55)/(1+5.2*gap);
-    shadow({x:p.x,y:floor,z:p.z},Math.atan2(dx,-dz)/rad,
+    shadow({x:p.x,y,z:p.z},Math.atan2(dx,-dz)/rad,
       width,length*1.38+width*.59,density*Math.min(1,length/.14));
   }
 }
 
-export function fuelLine(root,aircraft,lamps) {
+export function fuelLine(root,aircraft,lamps,slab) {
   const trim=tankerTrim(aircraft);
   const cart=hoseLift(root);
   const geometry=new T.BufferGeometry(), indices=[];
@@ -112,6 +112,9 @@ export function fuelLine(root,aircraft,lamps) {
   const path=Array.from({length:steps+1},()=>new T.Vector3());
   const first=new T.CubicBezierCurve3(), last=new T.CubicBezierCurve3();
   const mix=(a,b,t)=>a.clone().lerp(b,t);
+  const bed=new T.Plane(),up=new T.Vector3(0,1,0),tilt=new T.Quaternion();
+  const slope=q=>-(bed.normal.x*q.x+bed.normal.z*q.z)/bed.normal.y;
+  const floor=q=>slope(q)-bed.constant/bed.normal.y;
   function draw(p,nose,fuel,k,wide,parts,tubes,shadow) {
     const reach=Math.max(0,(k-.76)/.24), extend=ease(reach/.82);
     // Finish rolling, seat the head, then throw the lock. Reverse that
@@ -127,18 +130,36 @@ export function fuelLine(root,aircraft,lamps) {
     const outlet=point(p,-4.738+trim,.806,1.38);
     const port=point(nose,...fuel);
     if(!wide)port.y+=.18;
-    const neck=mix(point(p,-5.158+trim,.806,.95),port,extend);
-    neck.y=T.MathUtils.lerp(outlet.y-.43,port.y-.42,lift);
+    const saddle=point(p,-5.158+trim,.806,.95);
+    const neck=mix(saddle,port,extend);
     // The A320 socket is port of the truck. Roll the cradle up beside
     // that short line so the mast cannot cross the rubber as it lifts.
     const heading=p.h+(aircraft==='a320neo'?78:0);
     const at=(d,x,y)=>point({...neck,h:heading},d,x,y);
+    // Sample the two ends of the trolley run and the crossfall once,
+    // then project the hose, castors and feet onto that same local plane.
+    const start=point({...saddle,h:heading},-.725,0,0);
+    start.y=slab(14,start,p.y);
+    bed.set(up,-start.y);
+    if(reach){
+      const end=point({...port,h:heading},-.725,0,0);
+      const side=new T.Vector3(end.z-start.z,0,start.x-end.x).setLength(2).add(start);
+      end.y=slab(15,end,p.y);
+      side.y=slab(16,side,p.y);
+      bed.setFromCoplanarPoints(start,end,side);
+      if(bed.normal.y<.98)bed.set(up,-T.MathUtils.lerp(start.y,end.y,extend));
+    }
+    neck.y=T.MathUtils.lerp(floor(at(-.725,0,0))+.95,port.y-.42,lift);
+    // Tilt the chassis about the sleeve flange. The mast stays vertical
+    // and the top of the coupling remains tied to the aircraft datum.
+    const flange=at(-.571,0,0);
+    flange.y=floor(flange)+.846/bed.normal.y;
     cart.visible=true;
-    cart.position.copy(at(-.725,0,0)).setY(p.y);
-    cart.rotation.y=-heading*rad;
+    cart.quaternion.setFromAxisAngle(up,-heading*rad).premultiply(tilt.setFromUnitVectors(up,bed.normal));
+    cart.position.set(0,-.846,.154).applyQuaternion(cart.quaternion).add(flange);
     shadow(cart.position,heading,.584,.675,.48);
     for(const s of [-1,1])for(const d of [-.303,.303])
-      shadow(point({...cart.position,h:heading},d,s*.301,0),heading,.154,.204,.83);
+      shadow(new T.Vector3(s*.301,0,-d).applyQuaternion(cart.quaternion).add(cart.position),heading,.154,.204,.83);
     const steel=0xb8c7cc, brass=0xf6b430, black=0x212833, red=0xee3822;
     const band=(c,lo,hi,d)=>tubes.beam(c,at(0,0,lo),at(0,0,hi),d,d);
     function handles(){
@@ -174,7 +195,7 @@ export function fuelLine(root,aircraft,lamps) {
     }
     // Concentric sleeves have a fixed length and overlap even at the
     // highest A350 socket. The saddle grips the handle, clear of the hose.
-    const travel=neck.y+.124-p.y-.846;
+    const travel=neck.y+.124-flange.y;
     for(let i=1;i<=6;i++){
       const top=at(-.571,0,.124-travel*(1-i/6));
       const diameter=.2-i*.019;
@@ -190,8 +211,10 @@ export function fuelLine(root,aircraft,lamps) {
     // socket. Pad tops follow the piston, soles stop exactly on the slab.
     if(brace>0)for(const s of [-1,1]){
       const side=(.285+.247*brace)*s,bottom=.23*(1-brace);
-      const foot=y=>at(-.725,side,0).setY(p.y+y);
-      parts.beam(brass,at(-.725,.24*s,0).setY(p.y+.33),foot(.33),.109,.097);
+      const anchor=at(-.725,.24*s,0),pad=at(-.725,side,0);
+      anchor.y=floor(anchor)+.33;
+      const foot=y=>at(-.725,side,0).setY(floor(pad)+y);
+      parts.beam(brass,anchor,foot(.33),.109,.097);
       tubes.beam(steel,foot(.047+bottom),foot(.42),.082,.082);
       tubes.beam(black,foot(.006+bottom),foot(.045+bottom),.193,.193);
       parts.box(red,foot(.368),.121,.087,.125,heading);
@@ -203,14 +226,17 @@ export function fuelLine(root,aircraft,lamps) {
     low.addScaledVector(aft,.36*extend);
     // The long line takes its weight on the apron. The short A320 run
     // hangs free. Neither curve continues down through the concrete.
-    low.y=Math.max(p.y+radius+.004,neck.y-.8*span,Math.min(neck.y-.275,outlet.y-.39*span));
+    const free=aircraft==='a320neo'?.18*extend:0;
+    low.y=Math.max(floor(low)+radius+.004+free,neck.y-.8*span,Math.min(neck.y-.275,outlet.y-.39*span));
     const horizontal=neck.clone().sub(outlet).setY(0);
     first.v0.copy(outlet);
     first.v1.copy(outlet).addScaledVector(aft,Math.min(.86,.38*span));
     first.v2.copy(low).addScaledVector(horizontal,-.22);
+    first.v2.y-=.22*slope(horizontal);
     first.v3.copy(low);
     last.v0.copy(low);
     last.v1.copy(low).addScaledVector(horizontal,.38);
+    last.v1.y+=.38*slope(horizontal);
     last.v2.copy(neck);
     last.v2.y-=.84*(neck.y-low.y);
     last.v3.copy(neck);
@@ -253,7 +279,7 @@ export function fuelLine(root,aircraft,lamps) {
         const a=path[i], b=path[i+1];
         tubes.beam(i===2||i===45?steel:0xf4ad1c,a,mix(a,b,.65),.148,.148);
       }
-      hoseContact(path,p.y,shadow);
+      hoseContact(path,floor,shadow);
     }
     band(black,-.04,.122,.174);
     band(steel,.042,.086,.196);

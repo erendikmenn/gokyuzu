@@ -101,7 +101,7 @@ export function markings(root, stop, bays, stairs, ground) {
 
 export function equipment(root, ground, aircraft, pavement = 0, spec) {
   const lamps=workLamps(root);
-  const bags = baggage(root), hose = fuelLine(root,aircraft,lamps);
+  const bags = baggage(root), hose = fuelLine(root,aircraft,lamps,slab);
   const parts = batch(root, 'service-equipment', new THREE.BoxGeometry(), 376);
   const tubes = batch(root, 'hoses-and-hitches', new THREE.CylinderGeometry(.5, .5, 1, 14).rotateX(Math.PI / 2), 92);
   const shade=contactShadows(root), {shadow}=shade;
@@ -117,7 +117,8 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   };
   // The landing outriggers can be several metres from the chassis datum.
   // A moving belt or fuel meter must not resample stationary feet.
-  // Two bridge wheels, six stair contacts, four castors and two jacks.
+  // Two bridge wheels, six stair contacts, four castors, two jacks
+  // and the three reference points of the hose lift.
   const feet=[];
   function slab(i,q,base){
     if(!ground)return base;
