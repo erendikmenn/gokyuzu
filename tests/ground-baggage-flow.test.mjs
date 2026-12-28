@@ -163,6 +163,20 @@ for(const id of ['a350','a320neo','b737']){
   assert.equal(trim.count,0);
   assert.equal(seen.size,60);
   assert.equal(f.mass,load.zfw+load.fuel);
-  console.log('PASS',id,frames,'frames, 60 stable identities, two partial returns, peak step',peak.toFixed(4),'m');
+  // Fast service at reconnect may be requested before either cart is
+  // dispatched again. Do not leave copies of the loaded cases in the yard.
+  t.act('cancel');until('start');t.act('next');until('done');
+  dock(true,'unload');
+  advance('unloading',47);cancel();
+  load.shutDownAtGate(f);
+  t=turnaround(f,stop,{load,manifest,unlimited:true});
+  t.act('next');t.act('next');until('connect');
+  draw();
+  assert.equal(trim.count,13);
+  t.act('skip');draw();
+  assert.equal(t.phase,'disconnect');
+  assert.equal(trim.count,0);
+  assert.equal(f.mass,load.zfw+load.fuel);
+  console.log('PASS',id,frames,'frames, 60 stable identities, three partial returns, fast reconnect, peak step',peak.toFixed(4),'m');
   gear.dispose();f.dispose?.();
 }

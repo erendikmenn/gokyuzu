@@ -514,11 +514,11 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     }
     // Keep the manifest in ID order, even while the two trailers turn
     // independently. A resumed unload starts after the last parked case.
-    const total = k>0 ? Math.min(t?.count || 0,bags.capacity) : yard;
-    const parked = k>0 ? Math.max(0,total-(t?.bags ?? total)) : yard;
-    // An aborted service returns loaded trailers to the marshalling bay.
-    // Keep those cases on the vehicles between reservations at this stand.
-    if(k>0)yard=t?.aborting ? parked : 0;
+    const total = Math.min(t?.count || 0,bags.capacity);
+    const parked = Math.max(0,total-(t?.bags ?? total));
+    // Remember the cargo when the train returns to its bay. Fast service
+    // can empty it on a new reservation without dispatching it again.
+    if(t && (k>0 || (total && !parked)))yard=parked;
     const loading = t?.phase==='loading', unloading = t?.phase==='unloading';
     if(t?.phase==='unload')onArrival=parked;
     let run=t?.transfer;
@@ -548,9 +548,9 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const a = local(first,0,-.772-.59*unfold,.727);
     const b = lerp(a, local(nose, ...hold), unfold);
     const feed = local(first,0,lane,.727);
-    if(total){
+    if(run || yard){
       bags.locate(first);
-      moveBaggage(bags,run?total:parked,run,first,second,nose,a,b,feed,local,box);
+      moveBaggage(bags,run?total:yard,run,first,second,nose,a,b,feed,local,box);
     }
     beltDeck(first,a,b,unfold);
     if (!unfold) return;
