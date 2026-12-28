@@ -444,18 +444,67 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     for (const s of [-1, 1]) {
       box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
-
     }
     if (!k || !axis) return;
-    const a = local(p, 3.12, 0, .6);
-    const b = lerp(a, ground(station(axis, towOffset), axle), k);
-    tubes.beam(yellow, a, b, .16, .16);
-    const fork = { ...b, h: axis.h };
-    for (const s of [-1, 1]) {
-      const tip = local(fork, 0, s * .29 * k, 0);
-      beam(steel, lerp(a, b, .72), tip, .08, .09);
-      box(yellow, tip, .14, .17, .2, axis.h);
+    // The pin pocket is part of the tractor. The opposite end follows the
+    // steering axle (not the aircraft heading) even on the tightest bend.
+    const a=local(p,3.12,0,.6), eye=ground(station(axis,towOffset),axle);
+    const length=ease(k/.86), lock=ease((k-.83)/.17);
+    const b=lerp(a,eye,length), h=axis.h;
+    const at=(t,x=0,y=0)=>local({...lerp(a,b,t),h},0,x,y);
+    const rod=(c,t,u,d)=>tubes.beam(c,at(t),at(u),d,d);
+    const orange=0xe6471b, rubber=0x202529, zinc=0xc8d2d7;
+    // Tractor clevis, captive draw pin, pull handle and keeper.
+    const pin=(x,y,d=0)=>local(p,3.12+d,x,y);
+    const rise=.17*(1-lock);
+    tubes.beam(zinc,pin(0,.403+rise),pin(0,.873+rise),.094,.094);
+    tubes.beam(orange,pin(0,.793+rise),pin(0,.865+rise),.188,.188);
+    beam(orange,pin(0,.861+rise),pin(-.199,.931+rise),.054,.057);
+    box(rubber,pin(-.213,.934+rise),.143,.063,.069,p.h);
+    if(length<.035)return;
+    // The telescoping ram seats before the lock goes down. Keep the
+    // throat narrow enough to reach the axle between the two 737 tyres.
+    rod(yellow,.71,1,.105);
+    rod(zinc,.09,.82,.132);
+    rod(orange,.096,.624,.193);
+    rod(dark,.055,.143,.207);
+    rod(steel,0,.073,.168);
+    for(const i of [.173,.284,.551])rod(white,i,i+.046,.199);
+    for(const i of [.145,.498,.603])rod(rubber,i,i+.025,.212);
+    rod(steel,.622,.68,.188);
+    rod(orange,.776,.81,.158);
+    const fork=towOffset ? .106 : axle>.34 ? .083 : .049;
+    for(const s of [-1,1]){
+      const tip=at(1,s*fork);
+      beam(steel,at(.815,s*fork*.55),tip,.053,.073);
+      box(orange,tip,.046,.118,.119,h);
     }
+    tubes.beam(bright,at(1,-fork-.024),at(1,fork+.024),.062,.062);
+    if(length<.41)return;
+    // Hydraulic transport bogie. Lift both small wheels a few centimetres
+    // when the pin takes the load. Their tyres are separate from the ram.
+    const wheelAxis={...at(.435),h,y:p.y+.153+.064*lock};
+    const axleAt=x=>local(wheelAxis,0,x,0);
+    tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
+    for(const s of [-1,1]){
+      const hub=x=>axleAt(x*s);
+      beam(orange,at(.36,.091*s),hub(.2),.065,.067);
+      beam(steel,at(.48,.096*s),hub(.2),.047,.052);
+      tubes.beam(rubber,hub(.226),hub(.339),.304,.304);
+      tubes.beam(zinc,hub(.337),hub(.359),.181,.181);
+      tubes.beam(orange,hub(.355),hub(.377),.082,.082);
+      const pad=hub(.28);
+      pad.y=p.y;
+      shadow(pad,h,.175,.235);
+      const x=towOffset ? .375 : axle>.34 ? .25 : .19;
+      shadow(ground(station(axis,0,x*s),pavement),h,towOffset ? .414 : .242,axle*1.31);
+    }
+    const pump=at(.536,0,-.087), axleEnd=axleAt(0);
+    tubes.beam(dark,pump,lerp(pump,axleEnd,.56),.095,.095);
+    tubes.beam(zinc,lerp(pump,axleEnd,.55),axleEnd,.058,.058);
+    const centre=at(.51);
+    centre.y=p.y;
+    shadow(centre,h,.296,a.distanceTo(b)*.66);
   }
 
   return {
