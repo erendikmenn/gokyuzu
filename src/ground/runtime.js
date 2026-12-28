@@ -71,11 +71,11 @@ export function planNext(state, end) {
 export function createGroundOps({ state, hud, scene, loader, input, useControls, demo, onService, atGate=false }) {
   const { view: f, world } = state;
   const manifest = {};
-  const panel = createGroundPanel(hud, act, world, callBlocked);
+  const controls = () => keySet(input.gamepadConnected ? 'pad' : input.touchMode ? 'touch' : 'kb');
+  const panel = createGroundPanel(hud, act, world, callBlocked, controls);
   const atc=createGroundATC(state,undefined,panel.caption);
   const director=serviceCamera(world,f.spec.id,panel);
   const tell = (s) => hud.showMessage(s, 3200);
-  const controls = () => keySet(input.gamepadConnected ? 'pad' : input.touchMode ? 'touch' : 'kb');
   function handover(warning = '') {
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
     const status = f.parkingBrake ? 'Park freni çekili.' :
@@ -338,7 +338,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
       if(action==='manual' || freeTaxi) handover(warning);
       if(action==='depart') {
-        tell('Kalkış iznin var. Kontrol sende. ' + controls().label('thrUp') + ' ile gaz verince park freni çözülür.');
+        const keys = controls();
+        tell('Kalkış iznin var. Kontrol sende. ' + (keys.touch ? 'Gazı artırınca' : keys.label('thrUp') + ' ile gaz verince') + ' park freni çözülür.');
       }
     }
     else {

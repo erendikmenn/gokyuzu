@@ -1,6 +1,7 @@
 import { createATCStrip, flightCaption } from './atc-panel.js';
 import { sampleLane } from './taxi-driver.js';
 import { injectCSS } from '../ui/styles.js';
+import { keySet } from '../ui/tutorial-keys.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 
 import { PUSH, taxiKey } from './guidance.js';
@@ -58,7 +59,7 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
   .gk-apron article { max-height:calc(100dvh - var(--panel-top) - 240px * var(--ps)); }
 }
 html.gk-touch .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-strip) { --apron-strip:max(44px,54px * var(--ps)); }
-html.gk-touch .gk-apron, html.gk-touch .gk-apron:has(> article[hidden]) {
+html.gk-touch .gk-apron {
   --panel-top:calc(var(--gkx-top,62px) + var(--apron-strip,0px)); top:var(--panel-top);
   left:calc(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2); transform:none; }
 /* Full HUD tapes sit inboard of the on-screen stick. Use the gap to
@@ -68,6 +69,7 @@ html.gk-touch .gkh:not(.gkh-compact) .gk-apron {
   left:max(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2,50% - 310px * var(--s)); }
 html.gk-touch .gk-apron article { max-height:calc(100dvh - var(--panel-top) - var(--gkx-mid-b,12px)); }
 html.gk-touch .gk-apron button { min-height:44px; }
+html.gk-touch .gk-apron > button span { display:none; }
 /* Keep the next action above the fold. The chart remains in this panel. */
 @media(max-height:650px) {
   .gk-apron article { display:flex; flex-direction:column; padding:7px; }
@@ -282,7 +284,7 @@ function connections(t, f, kind) {
   return access+' · 1L kapısı '+state(attached && doors['1L'])+' · Bagaj kapağı '+state(doors.AFT);
 }
 
-export function createGroundPanel(hud, act, world, callBlocked = () => '') {
+export function createGroundPanel(hud, act, world, callBlocked = () => '', controls = () => keySet('kb')) {
   const bearing=p=>deg(p.h+(world?.runways?.headingOffset?.(p.x,p.z)||0));
   injectCSS('ground-ops', CSS);
   const root = el('div', 'gk-apron');
@@ -297,7 +299,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     });
     return b;
   }
-  const call = button(root, 'call', 'Yer hizmetleri · F8');
+  const call = button(root, 'call', 'Yer hizmetleri');
+  el('span', '', call, ' · F8');
   const card = el('article', '', root), head = el('header', '', card);
   const stand = el('span', '', head), flag = el('span', '', head);
   const canvas = el('canvas', '', card);
@@ -372,7 +375,13 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
   }
   function update(t, f) {
     const g = t.guide, taxi = t.phase === 'taxi', s = t.stop;
-    const key = taxiKey(f);
+    const key = taxiKey(f), keys = controls();
+    const brake = keys.kb ? 'B' : keys.label('brake');
+    const steer = keys.touch ? 'Çubukla' : keys.label('yaw')+' ile';
+    const idle = keys.touch ? 'Gazı IDLE’a çek' : keys.label('thrDown')+' ile gazı kes';
+    const stow = keys.touch ? 'Gazı IDLE’a getir.' : keys.label('reverser')+' ile ters itkiyi kapat.';
+    const power = key === 3 ? (keys.kb ? '3 ile hareket et, sonra 2 ile gazı azalt.' : '%30 gazla başla, sonra %20’ye in.') :
+      (keys.kb ? '2 ile %20 gaz ver.' : '%20 gaz ver.');
     const kind = t.access === 'stairs' ? 'Merdiven' : t.access === 'bridge' || bridge ? 'Köprü' : 'Merdiven';
     const bags = t.bags + ' / ' + t.count + ' bagaj';
     const taking = t.fuelTarget > f.fuel;
@@ -425,10 +434,10 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         if (g.distance >= 60 || toHold) {
           const diff=((g.bearing-g.p.h+540)%360)-180;
           const side=Math.abs(diff)<8 ? 'önünde' : diff>0?'sağında':'solunda';
-          note='Otomatik taksi yolu yok. Hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Kaplamada kal. Q / E ile dön, B ile frenle.';
-          if(f.reverserCmd)note='N ile ters itkiyi kapat. B ile yavaşla.';
+          note='Otomatik taksi yolu yok. Hedef '+side+' · '+bearing({...g.p,h:g.bearing})+'. Kaplamada kal. '+steer+' dön, '+brake+' ile frenle.';
+          if(f.reverserCmd)note=stow+' '+brake+' ile yavaşla.';
           else if(t.canPlanIn?.()) {
-            if(f.throttle>=.05 || f.groundSpeed>5.5)note='Otomatik taksi için Z ile gazı kes, B ile 10 kt altına yavaşla.';
+            if(f.throttle>=.05 || f.groundSpeed>5.5)note=idle+'. Otomatik taksi için '+brake+' ile 10 kt altına yavaşla.';
             else {
               action='Otomatik taksiyi hazırla';op='planIn';
               note=t.inboundHint || (f.parkingBrake && f.groundSpeed<.3
@@ -439,20 +448,19 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
           if(manual && !f.reverserCmd) {
             const left=Math.max(0,manual.leg.goal-manual.travelled);
             label='Elle taksi';
-            line=fmtInt(left)+' m · '+(toHold?'Bekleme noktası':'Kapı '+s.ref);
-            note=toHold && left<30 ? 'Z ile gazı kes, B ile dur. Devam için yeni izin iste.' :
-              'Yeşil hattı izle. Kontrol sende. Q / E ile dön, turuncu çizgide B ile dur.';
+            line=fmtInt(left)+' m · '+(toHold ? manual.leg.short ? manual.leg.short.ident+' önü' : 'Bekleme noktası' : 'Kapı '+s.ref);
+            note=toHold && left<30 ? idle+', '+brake+' ile dur. Devam için yeni izin iste.' :
+              'Yeşil hattı izle. '+steer+' dön, turuncu çizgide '+brake+' ile dur.';
             if(toHold && left<5 && action)action='Sonraki izni hazırla';
           }
         }
-        else if (f.reverserCmd) note = 'N ile ters itkiyi kapat.';
+        else if (f.reverserCmd) note = stow;
         else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
         else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
-          'Yönün ' + bearing(g.p) + '. Q / E ile hizalan.';
+          'Yönün ' + bearing(g.p) + '. '+steer+' hizalan.';
         else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Gaz rölantide. Park frenini çekerek uçağı sabitle.'; }
-        else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · B'; note = 'Z ile gazı kes. Turuncu çizgide dur.'; }
-        else if (key === 3) note = '3 ile hareket et, sonra 2 ile gazı azalt. B ile yavaşla.';
-        else note = '2 ile %20 gaz ver. B ile yavaşla. Hizalanınca durma desteği devrede.';
+        else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · '+brake; note = idle+'. Turuncu çizgide dur.'; }
+        else note = power+' '+brake+' ile yavaşla.'+(key===2?' Hizalanınca durma desteği devrede.':'');
         if (!g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && g.left < 60 && !f.reverserCmd) {
           action = 'Taksi gazı · %' + key * 10; op = 'throttle';
         }
@@ -487,7 +495,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         label=t.arrival?'Park tamamlandı':t.planned?'Uçuş hazırlığı':'Yer hizmetleri';
         action=kind+' ve bagaj aracı çağır';
         note=t.planned?'Planlanan yük · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':
-          t.arrival?'İstersen bagajı indirmek için ekibi çağır.':'F8 paneli gizler. İşlem devam eder.';
+          t.arrival?'İstersen bagajı indirmek için ekibi çağır.':keys.touch?'':'F8 paneli gizler. İşlem devam eder.';
         status = 'Motorlar kapalı · '+kind+' seçildi';
         break;
       case 'docking':
@@ -551,9 +559,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
         }
         label = 'Elle taksi';
         line = 'Kesintisiz taksi yolu yok.';
-        note = key === 3
-          ? 'Serbest taksiye geç. 3 ile hareket et, sonra 2 ile gazı azalt. Q/E ile dön, B ile yavaşla.'
-          : 'Serbest taksiye geç. 2 ile %20 gaz verince fren çözülür. Q/E ile yönel, B ile yavaşla.';
+        note = 'Serbest taksiye geç. '+power+' '+steer+' dön, '+brake+' ile yavaşla.';
         if (route) { action = route.name + ' rotasını kur'; op = 'route'; }
         break;
       case 'taxiOut': case 'lineUp': case 'taxiIn':

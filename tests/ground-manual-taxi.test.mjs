@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { groundGame, models, land } from './ground-game.mjs';
 import { keyboardPilot, parkAtSabiha } from './ground-keyboard.mjs';
 import { atStand } from '../src/ground/stands.js';
+import { createInput } from '../src/flight/input.js';
 import airbus from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
 import wide from '../src/aircraft/a350/spec.js';
@@ -49,6 +50,27 @@ function sabihaApron(make,spec){
   }});
   finish(g,'LTFJ','apron',parkAtSabiha(g));
 }
+
+// Compare the preset that is printed, the actual digit binding and the
+// lever the panel sends at the same stationary approach to stand 14.
+function taxiPower(make,spec){
+  const g=groundGame('LTFJ',{make,spec,spawn({gate}){
+    return {...atStand({...gate.stop,h:gate.headingDeg},-45),heading:gate.heading};
+  }});
+  assert.ok(g.request() && g.f.parkingBrake);
+  const digit=spec===wide ? 3 : 2;
+  assert.equal(g.button('throttle').textContent,'Taksi gazı · %'+digit*10);
+  assert.match(g.document.querySelector('article').querySelector('p').textContent,new RegExp('^'+digit+' ile '));
+  const keys=createInput(g.window);
+  keys.setAircraft(spec);
+  g.window.dispatchEvent(new g.Ev('keydown',{code:'Digit'+digit,key:String(digit)}));
+  assert.equal(keys.state.throttle,digit/10);
+  g.press('throttle');
+  assert.equal(g.lever.throttle,keys.state.throttle);
+  g.step();
+  assert.ok(!g.f.parkingBrake && Math.abs(g.f.throttle-digit/10)<1e-6);
+  g.dispose();
+}
 async function sabihaLanding(make,spec){
   const g=groundGame('LTFJ',{make,spec,assist:true});
   await land(g,'06L');
@@ -59,6 +81,7 @@ for(const make of models){
   manual(make,'LTFM','36',1350,'D16',airbus);
   manual(make,'KSFO','28L',1850,'A7',boeing);
   for(const spec of [airbus,boeing,wide]){
+    taxiPower(make,spec);
     sabihaApron(make,spec);
     await sabihaLanding(make,spec);
   }

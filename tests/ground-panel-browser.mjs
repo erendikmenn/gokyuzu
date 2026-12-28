@@ -401,7 +401,7 @@ try {
       },action));
     }
   }
-  await tap(/^Yer hizmetleri/,3);
+  await tap('Yer hizmetleri',3);
   await measureTouch('planIn');
   await tap('Otomatik taksiyi hazırla',10);
   await measureTouch('atc');
@@ -417,6 +417,9 @@ try {
   await tap('Kontrolü devral',5);
   assert.match(await phone.locator('.gkh-toast.show').innerText(),/Kontrol sende.*FREN ile dur/);
   assert.ok(await phone.evaluate(()=>!window.groundPanel.view.parkingBrake));
+  const manual=await phone.getByRole('article').innerText();
+  assert.match(manual,/Yeşil hattı.*Çubukla.*FREN ile dur/);
+  assert.doesNotMatch(manual,/Q\s*\/\s*E|\b[BZN] ile|F[89]/);
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
   console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
