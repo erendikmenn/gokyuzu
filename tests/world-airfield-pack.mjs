@@ -123,7 +123,7 @@ function stitchRoofs(buildings, estimated) {
 
 export async function extract(id) {
   const field = await directory.get(id), tile = tileOf(field).map(Math.floor);
-  const taxi=[], taxiRefs=[], apron=[], buildings=[], estimated=[], gates=[], centers=[];
+  const taxi=[], taxiRefs=[], omitTaxi=[], apron=[], buildings=[], estimated=[], gates=[], centers=[];
   const grid=freeGrid(field), ways=[];
   for (const t of tiles(field)) {
     const bytes=gunzipSync(t.bytes);
@@ -141,6 +141,7 @@ export async function extract(id) {
     if (!plan) continue;
     const x=(t.x-tile[0])*4096, y=(t.y-tile[1])*4096;
     const pack = r => Array.from(r,(v,i)=>round(v+(i%2?y:x)));
+    for (const i of plan.omitTaxi || []) omitTaxi.push(taxi.length+i);
     taxi.push(...plan.taxi.map(pack));
     taxiRefs.push(...plan.taxiRefs);
     apron.push(...plan.apron.map(rings=>rings.map(pack)));
@@ -167,7 +168,9 @@ export async function extract(id) {
   const threshold = p => tileOf(p).map((v,i)=>round((v-tile[i])*4096));
   const axes = field.runways.filter(r=>r.geometry==='precise' && r.lengthM>=1800)
     .map(r=>[...threshold(r.a),...threshold(r.b),...physicalEnds(r,grid,ways)]);
-  return {tile,axes,taxi,taxiRefs,apron,buildings,centers,gates};
+  const plan={tile,axes,taxi,taxiRefs,apron,buildings,centers,gates};
+  if (omitTaxi.length) plan.omitTaxi=omitTaxi;
+  return plan;
 }
 
 export async function source() {

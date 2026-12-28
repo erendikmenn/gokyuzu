@@ -368,13 +368,14 @@ function mappedSurfaces(plan, utm, field, night) {
   for (const [i,p] of plan.taxi.entries()) {
     const path = project(p);
     if (path.length<2 || (!resident && path.some(v => v.length() > field.radius - 20))) continue;
+    taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
+    if (plan.omitTaxi?.includes(i)) continue;
     if (plan.taxiRefs) {
       const lane = [];
       lane.ref = plan.taxiRefs[i] || '';
       taxi.path(path,13,1.4,-.035,lane);
       lanes.push(lane);
     } else taxi.path(path,13);
-    taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
     if (plan.taxiRefs) continue;
     let next = 24;
     for (let i = 1; i < path.length; i++) {

@@ -61,6 +61,35 @@ function reference(value) {
   return /^[A-Z0-9][A-Z0-9 -]{0,8}$/i.test(ref) ? ref : '';
 }
 
+// An unnamed line can retrace a named taxiway backwards. Keep both
+// records for the ground graph. Match every vertex before suppressing
+// a copy in the paint and light passes; the same endpoints may branch.
+function repeatedTaxi(lines,refs) {
+  function same(a,b) {
+    if (a.length!==b.length) return false;
+    let direct=true, reverse=true;
+    for (let i=0,j=b.length-2;i<a.length;i+=2,j-=2) {
+      if (a[i]!==b[i] || a[i+1]!==b[i+1]) direct=false;
+      if (a[i]!==b[j] || a[i+1]!==b[j+1]) reverse=false;
+      if (!direct && !reverse) return false;
+    }
+    return true;
+  }
+  const midpoints=new Map(), omitted=[];
+  for (const [i,p] of lines.entries()) {
+    const key=(p[0]+p[p.length-2])*16384+p[1]+p[p.length-1];
+    const group=midpoints.get(key);
+    if (!group) { midpoints.set(key,[i]); continue; }
+    const k=group.findIndex(j=>same(lines[j],p));
+    if (k<0) group.push(i);
+    else if (!refs[group[k]] && refs[i]) {
+      omitted.push(group[k]);
+      group[k]=i;
+    } else omitted.push(i);
+  }
+  return omitted;
+}
+
 function touchesGate(ring, x, y, radius) {
   for (let j = 1; j < ring.length; j++) {
     const a = ring[j-1], b = ring[j], u = b.x-a.x, v = b.y-a.y;
@@ -214,6 +243,8 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   }
   if (!mapped && !taxi.length && !apron.length) return null;
   const plan = {tile:[x,y], taxi, taxiRefs, apron, gates};
+  const omitTaxi=repeatedTaxi(taxi,taxiRefs);
+  if (omitTaxi.length) plan.omitTaxi=omitTaxi;
   if (gates.length && layers.building?.extent) {
     const latitude = lat ?? Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
     const boundaries = [];

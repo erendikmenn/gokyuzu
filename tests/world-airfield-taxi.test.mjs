@@ -16,10 +16,11 @@ const airport={icao:'JUNCTION',elevation:80,runways:[{width:46,surface:'ASP',end
   {x:-590,z:-1010,ident:'18'}, {x:-590,z:1010,ident:'36'},
 ]}]};
 const survey={
-  tile:[tile.x,tile.y], taxiRefs:['D','H5','X',''],
+  tile:[tile.x,tile.y], taxiRefs:['D','H5','X','',''], omitTaxi:[4],
   taxi:[
     encode([[-300,0],[360,0]]), encode([[0,-400],[0,400]]),
     encode([[-765,246],[352,246]]), encode([[80,-90],[175,-90],[224,-125],[235,-210]]),
+    encode([[360,0],[-300,0]]),
   ],
   apron:[[encode([[140,210],[310,210],[310,285],[140,285]])]], gates:[],
 };
@@ -43,14 +44,16 @@ for (const p of [[80,11.5],[80,-11.5],[0,90],[175,-90],[224,-125],[235,-210],[17
   assert.ok(ink(...p),'missing ink at '+p);
 }
 assert.ok(!ink(190,257.5),'the apron has no false taxiway edge');
+assert.equal(ink(66,0),1,'one visual centre line for the coincident reversed path');
 ray.ray.origin.set(-590,300,246);
 const course=group.children[0].children[1];
 assert.equal(ray.intersectObjects([course,paint,taxi],false)[0].object,course,'the runway covers taxi paint');
 const ref=field.taxiPaths();
 const signs=group.getObjectByName('apt-signs-JUNCTION');
 assert.ok(signs?.material.map,'one atlas in the tile containing the assigned stand');
-assert.equal(ref.length,4);
-assert.deepEqual(ref.map(line=>line.length),[2,2,2,4]);
+assert.equal(ref.length,5);
+assert.deepEqual(ref.map(line=>line.length),[2,2,2,4,2]);
+assert.deepEqual(ref[0],ref[4].slice().reverse(),'both originals remain available to ground routing');
 field.install(tile,survey);
 assert.equal(field.taxiPaths(),ref);
 let released=0;
