@@ -108,3 +108,39 @@ const withRoad=bridgePaths(vectors([[road,across],[{class:'primary'},[[1948,2048
 assert.ok(withRoad.start.approach.x<withRoad.points[0].x-5);
 assert.equal(withRoad.end.approach,undefined,'do not extend onto a transverse quay');
 console.log('PASS only aligned connecting roads carry bank transitions');
+
+const publicWays=bridgePaths(vectors([
+  [{...road,class:'bus_guideway'},across],
+  [{...road,class:'raceway'},[[1820,1820],[1960,1820]]],
+  [{...footway,subclass:'stop_area'},[[1180,2300],[1310,2300]]],
+  [{...footway,subclass:'corridor'},[[1210,2510],[1320,2510]]],
+]),tile);
+assert.equal(publicWays.length,2);
+assert.ok(publicWays.every(r=>r.kind==='road'));
+assert.deepEqual(bridgePaths(input,{...tile,x:16384}),[],'a valid tile coordinate is required');
+assert.deepEqual(bridgePaths(input,{...tile,y:NaN}),[]);
+console.log('PASS positive guideway and raceway data, no platforms or malformed tile addresses');
+
+const segments=[
+  [road,[[1130,800],[1230,800]]],
+  [road,[[1230,800],[1130,800]]],
+  [road,[[1230,800],[1550,800]]],
+];
+for(const order of [segments,segments.slice().reverse()]) {
+  const single=bridgePaths(vectors(order),tile);
+  assert.equal(single.length,1,'a repeated segment cannot introduce a fork');
+  assert.ok(single[0].length>250 && single[0].length<251);
+  assert.ok(!single[0].start.joint && !single[0].end.joint);
+}
+
+const bypass=bridgePaths(vectors([
+  [road,[[800,2000],[1150,2200],[1500,2000]]],
+  [road,[[800,2000],[1500,2000]]],
+]),tile);
+assert.equal(bypass.length,2,'a straight chord is not a duplicate of a bent crossing');
+const beside=bridgePaths(vectors([
+  [road,[[800,2000],[818,2000],[1360,2000]]],
+  [road,[[738,2018],[1250,2018]]],
+]),tile);
+assert.equal(beside.length,2,'a short second segment cannot hide a longitudinal offset');
+console.log('PASS reversed duplicate at a joint, alternative curved route and offset parallel ends');

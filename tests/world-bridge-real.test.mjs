@@ -21,6 +21,10 @@ function paths(x,y) {
   return bridgePaths(gunzipSync(t.bytes),t);
 }
 
+assert.ok(paths(10757,6903).some(r=>r.kind==='road' && Math.abs(r.length-13)<1));
+assert.ok(paths(8169,5450).some(r=>r.kind==='road' && r.width===5 && r.length>1000));
+console.log('PASS explicit raceway and guided bus overpasses from the local archive');
+
 const iena=paths(8296,5636);
 assert.ok(!iena.some(r=>r.wet && Math.abs(r.length-156)<3),'Pont d’Iéna has its own five arches');
 assert.ok(iena.some(r=>r.wet && r.length>180),'neighbouring Seine bridges remain');

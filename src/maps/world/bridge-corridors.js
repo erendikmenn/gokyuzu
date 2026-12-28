@@ -1,5 +1,16 @@
 // Reconstruct physical decks before cutting the MVT buffer. OSM often
 // represents a single crossing as many same-level ways in both directions.
+function duplicate(edge,way) {
+  const p=way.points,q=edge.way.points;
+  if(p.length!==q.length||way.level!==edge.way.level)return false;
+  for(let i=1;i<p.length;i++) {
+    const a=p[i],b=q[edge.start?i:q.length-1-i];
+    if(a.x!==b.x||a.z!==b.z)return false;
+  }
+  edge.way.width=Math.max(way.width,edge.way.width);
+  return true;
+}
+
 function join(ways) {
   const nodes=new Map();
   for(const way of ways) {
@@ -9,8 +20,11 @@ function join(ways) {
       const d=Math.hypot(b.x-a.x,b.z-a.z);
       const key=way.kind+':'+a.x+','+a.z;
       if(!nodes.has(key))nodes.set(key,[]);
+      const ends=nodes.get(key);
+      // A repeated segment would make an ordinary joint look like a fork.
+      if(start && ends.some(e=>duplicate(e,way))) { way.used=true;break; }
       const edge={way,start,x:(b.x-a.x)/d,z:(b.z-a.z)/d};
-      nodes.get(key).push(edge);
+      ends.push(edge);
       if(start)way.a=edge;else way.b=edge;
     }
   }
@@ -46,17 +60,18 @@ function join(ways) {
   return out;
 }
 
-function offset(points,p,tolerance) {
-  let best=Infinity,side=0;
+function offset(points,px,pz,tolerance) {
+  let best=Infinity,side=0,extra=0;
   for(let j=1;j<points.length;j++) {
     const a=points[j-1],b=points[j],dx=b.x-a.x,dz=b.z-a.z;
-    const x=p.x-a.x,z=p.z-a.z,d2=dx*dx+dz*dz,t=(x*dx+z*dz)/d2;
-    if((t<0&&j===1&&t*t*d2>tolerance*tolerance)||
-      (t>1&&j===points.length-1&&(t-1)**2*d2>tolerance*tolerance))continue;
+    const x=px-a.x,z=pz-a.z,d2=dx*dx+dz*dz,t=(x*dx+z*dz)/d2;
     const k=Math.min(1,Math.max(0,t)),dist=(x-k*dx)**2+(z-k*dz)**2;
-    if(dist<best) { best=dist;side=(z*dx-x*dz)/Math.sqrt(d2); }
+    if(dist<best) {
+      best=dist;side=(z*dx-x*dz)/Math.sqrt(d2);
+      extra=(t<0&&j===1||t>1&&j===points.length-1)?(t-k)**2*d2:0;
+    }
   }
-  return best<60*60?side:Infinity;
+  return best<60*60 && extra<=tolerance*tolerance?side:Infinity;
 }
 
 // Sections across a long way recover the width (and the offset of a
@@ -110,12 +125,19 @@ function parallel(deck,way) {
     if(Math.abs(a.u*b.u+a.v*b.v)>.96 && Math.abs((b.x-a.x)*a.u+(b.z-a.z)*a.v)<deck.length*.5)return true;
   }
   if(deck.kind!==way.kind && way.kind!=='walk')return false;
+  const box=deck.bounds,first=way.points[0];
+  const margin=Math.max(-deck.left,deck.right)+way.width/2+12;
+  if(first.x<box.left-margin||first.x>box.right+margin||
+     first.z<box.top-margin||first.z>box.bottom+margin)return false;
   const p=way.points;
   const gap=way.kind==='walk'?3.5:2.5;
   const tolerance=Math.min(8,way.length*.08);
   let lo=Infinity,hi=-Infinity;
-  for(let i=0;i<p.length;i++) {
-    const d=offset(deck.points,p[i],tolerance);
+  // Endpoint agreement alone also accepts a chord across a curved way.
+  for(let i=0;i<p.length*2-1;i++) {
+    if(i%2 && deck.points.length===2)continue;
+    const a=p[i>>1],b=p[(i+1)>>1];
+    const d=offset(deck.points,(a.x+b.x)*.5,(a.z+b.z)*.5,tolerance);
     if(!Number.isFinite(d)||d<deck.left-way.width/2-gap||d>deck.right+way.width/2+gap)return false;
     lo=Math.min(lo,d);hi=Math.max(hi,d);
   }
@@ -129,12 +151,22 @@ function parallel(deck,way) {
   return true;
 }
 
+export function bounds(points) {
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const p of points) {
+    left=Math.min(left,p.x);right=Math.max(right,p.x);
+    top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);
+  }
+  return {left,right,top,bottom};
+}
+
 export function corridors(ways,outlines) {
   const joined=join(ways),out=[];
   joined.sort((a,b)=>(a.kind==='walk')-(b.kind==='walk')||b.width-a.width||b.length-a.length);
   for(const r of joined) {
     measure(r,outlines);
     if(out.some(d=>parallel(d,r)))continue;
+    r.bounds=bounds(r.points);
     out.push(r);
   }
   for(const r of out) {

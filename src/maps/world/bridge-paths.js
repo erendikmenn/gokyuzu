@@ -3,7 +3,7 @@
 // OpenFreeMap / © OpenMapTiles / © OpenStreetMap contributors, ODbL 1.0.
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { corridors } from './bridge-corridors.js';
+import { bounds, corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
 import { eastRiver } from './bridge-east-river.js';
 import { seine } from './bridge-seine.js';
@@ -12,7 +12,8 @@ import { seine } from './bridge-seine.js';
 // alone never indicates a crossing.
 const widths=new Map(Object.entries({
   motorway:14, trunk:12, primary:11, secondary:9.5, tertiary:8, minor:7,
-  busway:7, service:4.8, track:3.8, rail:4.8, transit:4, path:2.7, bridge:8,
+  busway:7, bus_guideway:5, raceway:9, service:4.8, track:3.8,
+  rail:4.8, transit:4, path:2.7, bridge:8,
 }));
 
 function lengthOf(points) {
@@ -22,6 +23,8 @@ function lengthOf(points) {
 }
 
 const kindOf=p=>p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'rail':'road';
+const carriesTraffic=p=>widths.has(p.class) && p.subclass!=='platform' &&
+  p.subclass!=='corridor' && p.subclass!=='stop_area';
 
 // A short river span can end right at the quay. Carry its transition
 // a few metres along a confirmed continuation of the same mode only.
@@ -61,7 +64,7 @@ function approaches(routes,layer,step,half) {
   }
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i),p=f.properties;
-    if(f.type!==2||p.brunnel||+p.layer||p.indoor||!widths.has(p.class))continue;
+    if(f.type!==2||p.brunnel||+p.layer||p.indoor||!carriesTraffic(p))continue;
     for(const line of f.loadGeometry())if(line.length>1) {
       match(line[0],line[1],kindOf(p));
       match(line.at(-1),line.at(-2),kindOf(p));
@@ -77,15 +80,6 @@ function local(line,step,half) {
     points.push({x,z});
   }
   return points;
-}
-
-function bounds(points) {
-  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
-  for(const p of points) {
-    left=Math.min(left,p.x);right=Math.max(right,p.x);
-    top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);
-  }
-  return {left,right,top,bottom};
 }
 
 function waters(layers,span) {
@@ -165,7 +159,8 @@ function clip(route,half,result) {
 }
 
 export function bridgePaths(bytes,job) {
-  if(job.z!==14)return [];
+  if(job.z!==14||!Number.isInteger(job.x)||!Number.isInteger(job.y)||
+     job.x<0||job.x>=16384||job.y<0||job.y>=16384)return [];
   const {layers}=new VectorTile(new PbfReader(bytes));
   const layer=layers.transportation;
   if(!layer?.extent)return [];
@@ -181,7 +176,7 @@ export function bridgePaths(bytes,job) {
         outlines.push({level,ring,...bounds(ring)});
       }
     }
-    if(f.type!==2||!widths.has(p.class)||p.subclass==='platform'||p.subclass==='corridor')continue;
+    if(f.type!==2||!carriesTraffic(p))continue;
     const kind=kindOf(p);
     const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
     for(const line of f.loadGeometry()) {
