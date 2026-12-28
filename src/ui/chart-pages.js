@@ -23,7 +23,7 @@ export function visiblePages(geo,bounds,mpp,has) {
       if(!native && !has('v1/'+key))continue;
       const l=mx*(i/n-u),t=my*(j/n-v),r=mx*((i+1)/n-u),b=my*((j+1)/n-v);
       const rank=Math.hypot((l+r-x0-x1)/(x1-x0),(t+b-z0-z1)/(z1-z0));
-      next.push({name:(native?'s2/':'v1/')+key,n,l,t,r,b,rank});
+      next.push({name:(native?'s2/':'v1/')+key,n,i,j,l,t,r,b,rank});
     }
   }
   const wanted=next.sort((p,q)=>p.n-q.n||p.rank-q.rank);
@@ -50,9 +50,44 @@ export function visiblePages(geo,bounds,mpp,has) {
   return unique.length<=MAX_PAGES ? unique : wanted.slice(0,MAX_PAGES);
 }
 
+// Do not reveal a rectangular tile at the limit of a partial survey.
+// Use the same unwrapped column as visiblePages: +180 and -180 share
+// one continuous chart. A neighbour still loading does not own the edge.
+export function pageEdges(pages,ready){
+  const key=(n,i,j)=>n+'/'+i+'/'+j;
+  const painted=new Set();
+  for(const p of pages)if(ready.has(p.name))painted.add(key(p.n,p.i,p.j));
+  return ({n,i,j})=>!painted.size?0:
+    (painted.has(key(n,i-1,j))?0:1)|(painted.has(key(n,i+1,j))?0:2)|
+    (painted.has(key(n,i,j-1))?0:4)|(painted.has(key(n,i,j+1))?0:8);
+}
+
+// Reuse one scratch surface for the exposed edges only. No image-data
+// reads and no cached second copy of each 512 px page.
+function feather(g,image,mask,dx,dy) {
+  const w=image.width,h=image.height;
+  g.globalCompositeOperation='copy';
+  g.drawImage(image,0,0);
+  g.globalCompositeOperation='destination-in';
+  const cut=(x,y,u,v)=>{
+    const grad=g.createLinearGradient(x,y,u,v);
+    grad.addColorStop(0,'rgba(0,0,0,0)');
+    grad.addColorStop(.25,'rgba(0,0,0,.14)');
+    grad.addColorStop(.75,'rgba(0,0,0,.86)');
+    grad.addColorStop(1,'#000');
+    g.fillStyle=grad;
+    g.fillRect(0,0,w,h);
+  };
+  if(mask&1)cut(0,0,dx,0);
+  if(mask&2)cut(w,0,w-dx,0);
+  if(mask&4)cut(0,0,0,dy);
+  if(mask&8)cut(0,h,0,h-dy);
+  return g.canvas;
+}
+
 export function createChartPages(changed){
   const cache=new Map(),active=new Map(),failed=new Map();
-  let want=[];
+  let want=[],scratch;
   async function load(tile,job){
     const {name}=tile;
     try{
@@ -111,17 +146,38 @@ export function createChartPages(changed){
     // Subpixel overlap keeps adjoining pages watertight under rotation and at
     // fractional device scales. Shared edges retain the same geographic basis.
     const pad=.55*mpp*s;
-    for(const {name,l,t,r,b} of want){
+    const edges=pageEdges(want,cache);
+    for(const page of want){
+      const {name,l,t,r,b,n}=page;
       const img=cache.get(name);
       if(!img)continue;
       cache.delete(name);
       cache.set(name,img);
-      c.drawImage(img,l*s-pad,t*s-pad,(r-l)*s+2*pad,(b-t)*s+2*pad);
+      const w=(r-l)*s,h=(b-t)*s;
+      const mask=edges(page);
+      let source=img;
+      if(mask){
+        if(!scratch){
+          const canvas=document.createElement('canvas');
+          canvas.width=img.width;canvas.height=img.height;
+          scratch=canvas.getContext('2d');
+        }
+        const d=n===1?43:24;
+        source=feather(scratch,img,mask,img.width*Math.min(.21,d/w),img.height*Math.min(.21,d/h));
+      }
+      const opacity=c.globalAlpha;
+      if(n===1&&mpp>175){
+        const u=Math.max(0,Math.min(1,(320-mpp)/145));
+        c.globalAlpha=opacity*u*u*(3-2*u);
+      }
+      c.drawImage(source,l*s-pad,t*s-pad,w+2*pad,h+2*pad);
+      c.globalAlpha=opacity;
     }
     pump();
   }
   function close(){
     want=[];
+    if(scratch){scratch.canvas.width=scratch.canvas.height=0;scratch=null;}
     for(const job of active.values())job.abort();
     active.clear();
     failed.clear();

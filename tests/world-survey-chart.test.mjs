@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {visiblePages,createChartPages} from '../src/ui/chart-pages.js';
+import {visiblePages,createChartPages,pageEdges} from '../src/ui/chart-pages.js';
 
 const paris={lon:2.55,lat:49.009}, box=[-35000,-19000,26000,44000];
 const all=visiblePages(paris,box,44,()=>true);
@@ -12,6 +12,12 @@ const fallback=visiblePages(paris,box,44,k=>k.startsWith('v1/'));
 assert.deepEqual(fallback.map(p=>p.name.slice(3)),all.map(p=>p.name.slice(3)));
 const seam=visiblePages({lon:179.99,lat:0},[-4000,-4000,4000,4000],8,()=>true);
 assert.ok(seam.every(p=>p.n===20),'no n=1/4 duplicates under a complete n=20 mosaic');
+const first=seam.find(p=>p.i===7199 && seam.some(q=>q.i===7200&&q.j===p.j));
+const next=seam.find(p=>p.i===7200&&p.j===first.j);
+const leftOnly=pageEdges(seam,new Set([first.name]));
+assert.equal(leftOnly(first),15);
+const both=pageEdges(seam,new Set([first.name,next.name]));
+assert.equal(both(first),13);assert.equal(both(next),14);
 const hole=visiblePages({lon:179.99,lat:0},[-4000,-4000,4000,4000],8,k=>!k.includes('/20/0/'));
 assert.ok(hole.some(p=>p.n===4 && p.name.includes('/0/')),'sparse coverage needs a parent');
 assert.ok(hole.every(p=>p.n>1),'the remaining parents cover the whole scene');
