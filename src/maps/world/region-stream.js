@@ -104,6 +104,11 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       if(!record || local.closed)return;
       const test=ground && pavement({meta,ground},record.stop,260);
       record.gate.paved=test ? p=>test(grid.position(utm.inv(p.x,-p.z))) : null;
+      // Keep the existing paint mesh in its native frame. Only a planned
+      // taxi to a runway needs to inspect its final approach to the hold.
+      const paint=ground?.getObjectByName?.('apt-marks');
+      record.gate.regionalPaint=paint ? {geometry:paint.geometry,origin:meta.origin,
+        position:p=>grid.position(utm.inv(p.x,-p.z))} : null;
       if(!ground){record.gate.regionalCab=null;arrivals.delete(meta);}
     },
     airportTerminal(meta,object) {
@@ -129,7 +134,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       return reserved;
     },
     releaseModels(out){
-      for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;}
+      for(const {gate} of arrivals.values()){gate.paved=null;gate.regionalCab=null;gate.regionalPaint=null;}
       arrivals.clear();
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,
