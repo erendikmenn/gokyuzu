@@ -11,7 +11,8 @@ process.env.TMPDIR=scratch;
 const {chromium}=await import('playwright');
 const browser=await chromium.launch({headless:true,downloadsPath:scratch,
   env:{...process.env,HOME:scratch,XDG_CACHE_HOME:scratch,XDG_CONFIG_HOME:scratch},
-  args:['--mute-audio','--disable-gpu','--disable-webgl','--disable-background-networking','--disable-breakpad','--disable-crash-reporter',
+  args:['--mute-audio','--disable-gpu','--disable-accelerated-2d-canvas','--disable-webgl','--disable-webgl2',
+    '--disable-background-networking','--disable-breakpad','--disable-crash-reporter',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
 try {
   const errors=[];
@@ -19,7 +20,7 @@ try {
   page.setDefaultTimeout(4500);
   page.on('pageerror',e=>errors.push(e.message));
   const origin='http://127.0.0.1';
-  await page.route('**/*',async route=>{
+  const serve=async route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin)return route.abort();
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html>
@@ -31,14 +32,19 @@ try {
     }
     if(!/^\/(src|data|node_modules\/three)\/[\w./-]+\.js$/.test(url.pathname))return route.abort();
     await route.fulfill({path:resolve('.'+url.pathname),contentType:'text/javascript'});
-  });
+  };
+  await page.route('**/*',serve);
   await page.goto(origin);
   const read=async name=>JSON.parse(await readFile('data/sf/'+name+'.json','utf8'));
-  const start=async()=>page.evaluate(async ({region,runways})=>{
+  const start=async(target=page,touch=false)=>target.evaluate(async ({region,runways,touch})=>{
+    for(const id of ['webgl','webgl2']){
+      if(document.createElement('canvas').getContext(id))throw Error(id+' must be disabled');
+    }
     const {Scene}=await import('three');
     const {createHUD}=await import('/src/ui/hud.js');
     const {createOnboarding}=await import('/src/ui/tutorial.js');
     const {createGroundOps}=await import('/src/ground/runtime.js');
+    const {createInput}=await import('/src/flight/input.js');
     const {createFixedWingModel}=await import('/src/flight/fixedwing.js');
     const {runwayEnds}=await import('/src/flight/fixedwing-autopilot.js');
     const {createInThreadHost}=await import('/src/sim/host.js');
@@ -46,7 +52,9 @@ try {
     const {regionalGrid}=await import('/src/maps/world/region-grid.js');
     const {default:spec}=await import('/src/aircraft/a350/spec.js');
     const hud=createHUD(document.querySelector('main')),scene=new Scene();
-    const onboarding=createOnboarding(document.querySelector('main'),{hud});
+    const input=createInput();
+    input.setAircraft(spec);
+    const onboarding=createOnboarding(document.querySelector('main'),{hud,input});
     const grid=regionalGrid(region),utm={fwd(lon,lat){const p=grid.position({lon,lat});return [p.x,-p.z];}};
     const field=gameAirfield(scene,{id:'KSFO',regional:'sf'},runways.airports,utm);
     const r=runwayEnds(runways).find(e=>e.airport==='KSFO' && e.ident==='28R');
@@ -58,20 +66,22 @@ try {
     hud.setAircraft(def,{quiet:true});
     hud.setNavMap({});
     const state={view,world,def,readyAt:1,audio:{muted:true},navMap:{},settings:{}};
-    const lever={throttle:0,brake:0,yaw:0,pitch:0,roll:0};
-    const ops=createGroundOps({state,scene,hud,input:{setThrottle:v=>lever.throttle=v},
+    const controls=touch && (await import('/src/ui/touch.js')).createTouchControls(hud.element,{input,hud,
+      getState:()=>({flying:true,paused:!!state.paused,mapOpen:false})});
+    const ops=createGroundOps({state,scene,hud,input,
       loader:{loadGLTF:async()=>({scene:new Scene()})},useControls:owner=>state.owner=owner});
-    window.groundPanel={hud,ops,view,world,state,onboarding,advance(n){
+    window.groundPanel={hud,onboarding,ops,view,world,state,controls,input,advance(n,camera='exterior'){
       for(let i=0;i<n;i++){
-        const input=state.owner?.control(lever,.1)||lever;
-        host.step(.1,input);
-        lever.throttle=input.throttle;
+        const cmd=state.owner?.control(input.state,.1)||input.state;
+        host.step(.1,cmd);
+        input.setThrottle(cmd.throttle);
         ops.frame(host.frame(),.1);
       }
-      hud.update(view,{world,view:'exterior',ground:!!ops.active});
+      hud.update(view,{world,view:camera,ground:!!ops.active});
+      if(controls)controls.update(.1,view,{view:camera});
     }};
     window.groundPanel.advance(10);
-  },{region:await read('region'),runways:await read('runways')});
+  },{region:await read('region'),runways:await read('runways'),touch});
   await start();
   const button=name=>page.getByRole('button',{name,exact:true});
   const advance=n=>page.evaluate(n=>window.groundPanel.advance(n),n);
@@ -340,9 +350,77 @@ try {
   await advance(5);
   assert.equal((await motion()).brake,false);
   assert.match(await page.locator('.gkh-toast.show').innerText(),/Kontrol sende.*B ile dur/);
+
+  // A short viewport alone does not mount the stick, brake or throttle.
+  // Use real touch events and the game's safe area in both flight views.
+  const phone=await newSilentPage(browser,{offline:true,serviceWorkers:'block',hasTouch:true,
+    viewport:{width:844,height:390}});
+  phone.setDefaultTimeout(4500);
+  phone.on('pageerror',e=>errors.push(e.message));
+  await phone.route('**/*',serve);
+  await phone.goto(origin+'/?touch=1');
+  await start(phone,true);
+  const touchSizes=[[1366,768],[1024,600],[844,390],[667,375],[568,320]];
+  const tap=async (name,ticks)=>{
+    await phone.getByRole('button',{name,exact:true}).tap();
+    await phone.evaluate(n=>window.groundPanel.advance(n),ticks);
+  };
+  async function measureTouch(action){
+    for(const [width,height] of touchSizes){
+      await phone.setViewportSize({width,height});
+      problems.push(...await phone.evaluate(async action=>{
+        const {controls,hud,advance}=window.groundPanel;
+        await new Promise(requestAnimationFrame);
+        if(!controls.active || controls.debug().rotate)throw Error('touch controls inactive');
+        const bad=[],card=document.querySelector('.gk-apron article');
+        for(const mode of ['full','compact'])for(const camera of ['exterior','cockpit']){
+          hud.setMode(mode);controls.layout();advance(0,camera);
+          card.scrollTop=0;
+          const r=card.getBoundingClientRect();
+          const issues=[];
+          if(r.top<0 || r.left<0 || r.bottom>innerHeight || r.right>innerWidth ||
+            card.scrollWidth>card.clientWidth+1)issues.push('panel');
+          const obstacles='.gkh-tape,.gkh-strip,.gkx-btn,.gkx-stick,.gkx-thr';
+          for(const el of document.querySelectorAll(obstacles)){
+            if(el.closest('.gkh-off') || !el.offsetWidth)continue;
+            const b=el.getBoundingClientRect();
+            if(r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top)
+              issues.push(el.dataset.id||el.className);
+          }
+          const buttons=[...card.querySelectorAll('button:enabled')].filter(b=>b.offsetWidth);
+          if(!buttons.some(b=>b.dataset.op===action))issues.push('missing '+action);
+          if(card.querySelector('.gk-atc kbd')?.offsetWidth)issues.push('keyboard hint');
+          for(const b of buttons){
+            const box=b.getBoundingClientRect(), hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+            if(box.height<44 || box.width<44 || box.top<r.top || box.bottom>r.bottom || !b.contains(hit))
+              issues.push(b.dataset.op);
+          }
+          if(issues.length)bad.push({action,mode,camera,width:innerWidth,height:innerHeight,issues});
+        }
+        return bad;
+      },action));
+    }
+  }
+  await tap(/^Yer hizmetleri/,3);
+  await measureTouch('planIn');
+  await tap('Otomatik taksiyi hazırla',10);
+  await measureTouch('atc');
+  await tap('Pisti terk izni iste',50);
+  await measureTouch('atc-readback');
+  await tap('İzni tekrar et',25);
+  await measureTouch('autoIn');
+  await tap('Pisti terk et',60);
+  await measureTouch('stop');
+  await tap('Dur',80);
+  await measureTouch('resume');
+  await tap('Taksiye devam et',60);
+  await tap('Kontrolü devral',5);
+  assert.match(await phone.locator('.gkh-toast.show').innerText(),/Kontrol sende.*FREN ile dur/);
+  assert.ok(await phone.evaluate(()=>!window.groundPanel.view.parkingBrake));
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
   console.log('PASS silent HUD,',sizes.length,'window sizes, F8, Tower captions, F9 request and readback, stop, resume, manual chart and autoland strip',ink,'green pixels');
+  console.log('PASS touch,',touchSizes.length,'sizes × 2 modes × 2 views × 6 steps, 44 px targets and tap handover');
 } finally {
   await browser.close();
 }

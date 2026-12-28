@@ -58,22 +58,37 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
   .gk-apron article { max-height:calc(100dvh - var(--panel-top) - 240px * var(--ps)); }
 }
 html.gk-touch .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-strip) { --apron-strip:max(44px,54px * var(--ps)); }
-html.gk-touch .gk-apron:has(> article:not([hidden])) {
+html.gk-touch .gk-apron, html.gk-touch .gk-apron:has(> article[hidden]) {
   --panel-top:calc(var(--gkx-top,62px) + var(--apron-strip,0px)); top:var(--panel-top);
   left:calc(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2); transform:none; }
+/* Full HUD tapes sit inboard of the on-screen stick. Use the gap to
+   the right of the speed tape and below the heading scale. */
+html.gk-touch .gkh:not(.gkh-compact) .gk-apron {
+  --panel-top:max(var(--gkx-top,62px) + var(--apron-strip,0px),50dvh - 245px * var(--s));
+  left:max(var(--gkx-mid-x,50%) - var(--gkx-mid-w,220px) / 2,50% - 310px * var(--s)); }
 html.gk-touch .gk-apron article { max-height:calc(100dvh - var(--panel-top) - var(--gkx-mid-b,12px)); }
+html.gk-touch .gk-apron button { min-height:44px; }
 /* Keep the next action above the fold. The chart remains in this panel. */
 @media(max-height:650px) {
   .gk-apron article { display:flex; flex-direction:column; padding:7px; }
   .gk-apron article > * { flex:none; }
-  .gk-apron canvas { order:1; }
+  .gk-apron canvas { order:2; }
   .gk-apron .gk-atc:has(button[hidden]) p { display:none; }
   .gk-apron article > p { line-height:1.25; margin-top:3px; }
   .gk-apron article .gk-atc { margin-top:4px; padding:5px; }
   .gk-apron article .gk-atc p { font-size:11.5px; line-height:1.25; }
+  html.gk-touch .gk-apron article { width:280px; max-width:var(--gkx-mid-w,220px); }
+  html.gk-touch .gk-apron :is(button,.track) { margin-top:4px; }
 }
 @media(max-height:370px),(max-width:370px) {
-  .gk-apron article > :is(header,strong,small), .gk-apron .gk-atc:not(:has(button[hidden])) { order:-1; }
+  .gk-apron article > :is(header,.brief), .gk-apron .gk-atc:not(:has(button[hidden])) { order:-1; }
+  html.gk-touch .gk-apron article { padding:5px; }
+  html.gk-touch .gk-apron .brief { display:flex; align-items:center; justify-content:space-between; gap:0 5px; flex-wrap:wrap; }
+  html.gk-touch .gk-apron strong { margin:1px 0; }
+  html.gk-touch .gk-apron article .gk-atc { margin-top:2px; padding:3px 5px; }
+}
+@media(max-height:440px) {
+  html.gk-touch .gk-apron article:has(.gk-atc:not([hidden])) > p { order:1; }
 }
 `;
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
@@ -295,7 +310,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
       else hud.mountLayer(box);
     }
   }
-  const title = el('strong', '', card), data = el('small', 'gk-ground-data', card), hint = el('p', '', card);
+  const brief = el('div', 'brief', card);
+  const title = el('strong', '', brief), data = el('small', 'gk-ground-data', brief), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
   const direction = button(card, 'direction', '', 'watch');
   const strip=createATCStrip(card,act);
