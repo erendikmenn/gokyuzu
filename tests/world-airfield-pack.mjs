@@ -228,10 +228,42 @@ export async function extract(id) {
   return plan;
 }
 
+// Store the first coordinate pair and then relative x/y pairs. Taxi
+// intersections retain the worker's binary fractions. All other rings
+// have already been rounded to hundredths of a tile unit.
+function encode(plan) {
+  if (!plan.taxi) return;
+  function path(line,exact=false) {
+    for (let i=line.length-1;i>=2;i--) {
+      const delta=line[i]-line[i-2];
+      line[i]=exact ? delta : round(delta);
+    }
+  }
+  for (const line of plan.taxi) path(line,true);
+  for (const rings of plan.apron) for (const line of rings) path(line);
+  for (const [, ...rings] of plan.buildings) for (const line of rings) path(line);
+}
+
+// Emitted into the game module. JSON.parse creates just the requested
+// field and the reconstruction happens in place before projection.
+function unpack(data) {
+  const plan=JSON.parse(data);
+  if (!plan.taxi) return plan;
+  function path(line,exact=false) {
+    for (let i=2;i<line.length;i++) {
+      const n=line[i]+line[i-2];
+      line[i]=exact ? n : Math.round(n*100)/100;
+    }
+  }
+  for (const line of plan.taxi) path(line,true);
+  for (const rings of plan.apron) for (const line of rings) path(line);
+  for (const b of plan.buildings) for (let i=1;i<b.length;i++) path(b[i]);
+  return plan;
+}
+
 export async function source() {
   if (!available) throw Error('The local z14 archive is required');
   // Recorded World stops outside the SF/TR packages, plus Guarulhos.
-  // Keep literals in individual functions for lazy compilation.
   const fields = ['SBGR','EGLL','LFPG','KJFK','LFPO','OMDB','RJTT','YSSY'];
   const lines = [
     '// OpenFreeMap · OpenMapTiles · © OpenStreetMap contributors · ODbL 1.0. See NOTICE.',
@@ -239,26 +271,32 @@ export async function source() {
     '// Units are 1/4096 tile, Y south. Only allocate a requested field. KJFK adds',
     '// signs, matches apron walls and omits duplicate roofs. Gate points are never aircraft positions.',
     '// Axes optionally append verified pre-threshold pavement lengths in metres.',
+    '// Each taxi path and polygon ring starts at x,y followed by successive dx,dy pairs.',
     'export function worldAirfieldPlan(code) {',
     '  switch (code) {',
     ...fields.map(code=>"    case '"+code+"': return "+code+"();"),
     '    default: return null;',
     '  }',
     '}',
+    '',
+    unpack.toString(),
   ];
   for (const code of fields) {
     const plan = await extract(code);
-    lines.push('',"function "+code+"() {","  return {");
+    const absolute=JSON.stringify(plan), rows=[];
+    encode(plan);
     for (const [k,v] of Object.entries(plan)) {
-      if (k==='tile') lines.push('    tile: '+JSON.stringify(v)+',');
+      if (k==='tile') rows.push('    "tile": '+JSON.stringify(v));
       else {
-        lines.push('    '+k+': [');
+        const items=[];
         const n = k==='taxiRefs' ? 20 : k==='centers' || k==='gates' ? 6 : 1;
-        for (let i=0;i<v.length;i+=n) lines.push('      '+v.slice(i,i+n).map(a=>JSON.stringify(a)).join(',')+',');
-        lines.push('    ],');
+        for (let i=0;i<v.length;i+=n) items.push('      '+v.slice(i,i+n).map(a=>JSON.stringify(a)).join(','));
+        rows.push('    "'+k+'": [\n'+items.join(',\n')+'\n    ]');
       }
     }
-    lines.push('  };','}');
+    const data='{\n'+rows.join(',\n')+'\n  }';
+    if (/[`$\\]/.test(data) || JSON.stringify(unpack(data))!==absolute) throw Error('Invalid survey encoding '+code);
+    lines.push('',"function "+code+"() {",'  return unpack(`'+data+'`);','}');
   }
   lines.push('');
   return lines.join('\n');

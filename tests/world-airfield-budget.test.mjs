@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { Group, ShaderLib } from 'three';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { worldAirfieldPlan } from '../src/maps/world/world-airfield-plans.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
 import { airportGeometry } from '../src/maps/world/airport-geometry.js';
 import { coverPlan } from '../src/maps/world/cover.js';
@@ -34,6 +36,19 @@ assert.equal(departure.disposed(),1);
 console.log('PASS shared runway aggregate with independent eviction and departure lifetime');
 
 const fields=['KJFK','SBGR','EGLL','LFPG','OMDB','YSSY','LFPO','RJTT'];
+{
+  const stored=readFileSync(new URL('../src/maps/world/world-airfield-plans.js',import.meta.url));
+  const original=fields.map(worldAirfieldPlan);
+  const size=data=>gzipSync(data,{level:9}).length;
+  const bytes=size(stored), raw=size(JSON.stringify(original));
+  assert.ok(bytes<.8*raw,'resident download relative to absolute-coordinate JSON '+[bytes,raw]);
+  for (const [i,id] of fields.entries()) {
+    const second=worldAirfieldPlan(id);
+    assert.deepEqual(second,original[i]);
+    assert.notEqual(second.gates[0],original[i].gates[0],id+' independent projections');
+  }
+  console.log('PASS compressed resident plan source',bytes,'bytes for',raw,'bytes of compressed JSON');
+}
 if (available) fields.push('KORD','EDDF','NZWU','SBSP');
 for (const id of fields) {
   const record=available?await directory.get(id):sample(id);
