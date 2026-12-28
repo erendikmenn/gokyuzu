@@ -1,0 +1,136 @@
+// Exercise the HUD buttons and the actual flight host, with no renderer,
+// speech synthesis, network access or writes to the shared scenery.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { Scene } from 'three';
+import { setupPage } from './small-dom.mjs';
+import { loadField } from './ground-field.mjs';
+import { createInThreadHost } from '../src/sim/host.js';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { loadWasmFactories } from '../src/flight/wasm-load.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { worldAnchor } from '../src/maps/world/game-map.js';
+import { regionalGrid } from '../src/maps/world/region-grid.js';
+import { createGroundOps } from '../src/ground/runtime.js';
+import { Colliders } from '../src/world-sf/colliders.js';
+import { arrivalCab, reserveArrival } from '../src/ground/stands.js';
+import { pavement } from '../src/ground/guidance.js';
+import jet from '../src/aircraft/a350/spec.js';
+
+const read = path => JSON.parse(readFileSync(new URL('../'+path,import.meta.url)));
+const wasm = process.env.GK_FDM_WASM || new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm',import.meta.url);
+export const models = [createFixedWingModel];
+if (existsSync(wasm)) models.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
+export const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+export function groundPage() {
+  const dom = setupPage({host:'127.0.0.1'});
+  const make = dom.document.createElement.bind(dom.document);
+  dom.document.createElement = tag => {
+    const elem = make(tag);
+    if (tag==='canvas') elem.getContext = () => new Proxy({},{get:()=>()=>{}});
+    return elem;
+  };
+  return dom;
+}
+
+// Runway endpoints from the offline airport catalogue. This field does
+// not have a packaged gate or taxi network.
+function guarulhos() {
+  const record = {id:'SBGR',icao:'SBGR',type:'large_airport',lat:-23.431274,lon:-46.469954,elevationM:750.113,
+    runways:[
+      ['10L','28R',-23.434059,-46.482548,-23.425043,-46.449203,3699.967],
+      ['10R','28L',-23.438801,-46.487,-23.4312,-46.4589,3000.146],
+    ].map(([aIdent,bIdent,lat,lon,y,x,lengthM])=>({aIdent,bIdent,a:{lat,lon},b:{lat:y,lon:x},
+      lengthM,widthM:45.11,lengthSource:'reported',surface:'ASP',geometry:'precise'}))};
+  return worldAnchor(record);
+}
+
+export function groundField(id) {
+  const region = id==='KSFO' ? 'sf' : id==='SBGR' ? null : 'ist';
+  const grid = region && regionalGrid(read('data/'+region+'/region.json'));
+  const {runways,utm} = region ? {runways:read('data/'+region+'/runways.json'),utm:{
+    fwd(lon,lat) {const {x,z}=grid.position({lon,lat});return [x,-z];},
+  }} : guarulhos();
+  const airport = runways.airports.find(a=>a.icao===id);
+  const object = new Scene(), field = gameAirfield(object,{id,regional:region},[airport],utm);
+  const gate = field.gate, stop = {...gate.stop,h:gate.headingDeg};
+  const loaded = region && loadField(region,id,{paint:true});
+  const ground = () => airport.elevation;
+  const colliders = new Colliders();
+  if (loaded) {
+    const {apt} = loaded;
+    gate.paved = pavement(apt,gate.stop,260);
+    gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
+      origin:apt.meta.origin,position:p=>p};
+    gate.regionalCab = arrivalCab(apt.meta,stop);
+    colliders.addAirport(reserveArrival(apt.meta,stop),{terrain:{getHeight:ground}});
+  }
+  const ends = runwayEnds({airports:[airport]});
+  const world = {layers:[],runways,terrain:{object,fields:[field]},getGroundHeight:ground,
+    isWater:()=>false,hitTest:(...args)=>colliders.hitTest(...args),
+    isOnRunway:(x,z)=>ends.some(r=>{
+      const u=(x-r.px)*r.dx+(z-r.pz)*r.dz;
+      return u>=0 && u<=r.length && Math.abs((x-r.px)*r.dz-(z-r.pz)*r.dx)<r.width/2;
+    })};
+  return {airport,world,gate,ends,field,loaded};
+}
+
+export function groundGame(id,{make=models[0],spec=jet,spawn,configure,parkingBrake=true,assist=false}={}) {
+  const {document,window,Ev} = groundPage();
+  const site = groundField(id), {gate,world} = site;
+  const host = createInThreadHost({world}), f=host.attach(make(spec,{failureSeed:123}));
+  const start = spawn?.(site,spec) || {x:gate.x,z:gate.z,heading:gate.heading,gate:true,airport:id};
+  f.reset(start,world,{parkingBrake});
+  const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
+  for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
+  if(assist)f.setAssist(true);
+  const state = {view:f,world,readyAt:1,def:{id:spec.id},navMap:{},spawn:start,settings:{},audio:{muted:true}};
+  configure?.(state,site);
+  const messages=[],phases=[];
+  const ops=createGroundOps({state,scene:new Scene(),loader:{loadGLTF:async()=>({scene:new Scene()})},
+    hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m)},
+    input:{setThrottle:v=>lever.throttle=v},useControls:o=>state.owner=o,onService:p=>phases.push(p)});
+  const request=()=>{
+    const e=new Ev('irtifa:gate-request',{cancelable:true,detail:{icao:id,aircraft:spec.id}});
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const button=op=>[...document.querySelectorAll('button')].find(b=>b.dataset.op===op && !b.hidden && !b.disabled && !b.parentNode?.hidden);
+  const press=op=>{
+    const b=button(op);
+    assert.ok(b,id+' '+ops.active?.phase+' / '+op+' / '+document.body.textContent);
+    b.click();
+  };
+  let tick=0;
+  const step=(dt=[.05,.1,.125,.08,.18][tick++%5])=>{
+    const cmd=state.owner?.control(lever,dt) || lever;
+    host.step(dt,cmd);
+    lever.throttle=cmd.throttle;
+    ops.frame(host.frame(),dt);
+    assert.ok(!f.crashed && !f.ditched,id+' '+f.crashReason);
+  };
+  const until=(phase,check=()=>true)=>{
+    for(let n=0;n<22000;n++){
+      if(ops.active?.phase===phase && check())return;
+      if(!ops.active || (ops.active.driver?.blocked && phase!=='taxiStop'))break;
+      step();
+    }
+    assert.fail(id+' '+ops.active?.phase+' → '+phase+' '+(ops.active?.driver?.reason || messages.at(-1) || ''));
+  };
+  const permit=(phase,action)=>{
+    until(phase);
+    assert.equal(ops.active.atc?.stage,'idle');
+    assert.ok(!button(action));
+    press('atc');
+    until(phase,()=>button('atc-readback'));
+    assert.ok(!button(action));
+    press('atc-readback');
+    until(phase,()=>button(action));
+    assert.ok(f.parkingBrake && f.groundSpeed<.12);
+    press(action);
+  };
+  const dispose=()=>{ops.reset();site.field.dispose();host.model.dispose?.();};
+  return {...site,ops,f,state,lever,request,button,press,step,until,permit,dispose,phases,messages,document,window,Ev,host};
+}
