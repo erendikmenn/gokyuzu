@@ -1,0 +1,147 @@
+// OSM transportation in the z14 cover worker. Geometry is in metres east
+// and south of the tile centre, like city-geometry and the terrain shader.
+// OpenFreeMap / © OpenMapTiles / © OpenStreetMap contributors, ODbL 1.0.
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { corridors } from './bridge-corridors.js';
+
+// Fallback widths include the edges of the slab. The transport class
+// alone never indicates a crossing.
+const widths=new Map(Object.entries({
+  motorway:14, trunk:12, primary:11, secondary:9.5, tertiary:8, minor:7,
+  busway:7, service:4.8, track:3.8, rail:4.8, transit:4, path:2.7, bridge:8,
+}));
+
+function lengthOf(points) {
+  let length=0;
+  for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+  return length;
+}
+
+function local(line,step,half) {
+  const points=[];
+  for(const p of line) {
+    const x=p.x*step-half,z=p.y*step-half;
+    if(points.length && points.at(-1).x===x && points.at(-1).z===z)continue;
+    points.push({x,z});
+  }
+  return points;
+}
+
+function bounds(points) {
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const p of points) {
+    left=Math.min(left,p.x);right=Math.max(right,p.x);
+    top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);
+  }
+  return {left,right,top,bottom};
+}
+
+function waters(layers,span) {
+  const shapes=[];
+  for(const layer of [layers.water,layers.waterway]) {
+    for(let i=0;i<layer?.length;i++) {
+      const f=layer.feature(i),p=f.properties;
+      if(f.type<2||p.brunnel==='tunnel'||+p.intermittent===1)continue;
+      const rings=f.loadGeometry().map(r=>local(r,span/f.extent,span/2));
+      shapes.push({rings,area:f.type===3,...bounds(rings.flat())});
+    }
+  }
+  return shapes;
+}
+
+// Intersection catches even a single narrow waterway between samples.
+// When a way is wholly inside an area, count all rings (islands too).
+function crossesWater(points,shapes) {
+  const box=bounds(points),{x,z}=points[0];
+  for(const shape of shapes) {
+    if(box.left>shape.right||box.right<shape.left||box.top>shape.bottom||box.bottom<shape.top)continue;
+    let inside=false;
+    for(const ring of shape.rings)for(let i=1;i<ring.length;i++) {
+      const a=ring[i-1],b=ring[i],u=b.x-a.x,v=b.z-a.z;
+      if(shape.area && (a.z>z)!==(b.z>z) && x<a.x+u*(z-a.z)/v)inside=!inside;
+      if(Math.min(a.x,b.x)>box.right||Math.max(a.x,b.x)<box.left||
+        Math.min(a.z,b.z)>box.bottom||Math.max(a.z,b.z)<box.top)continue;
+      for(let j=1;j<points.length;j++) {
+        const p=points[j-1],q=points[j],dx=q.x-p.x,dz=q.z-p.z;
+        const det=dx*v-dz*u;
+        if(!det)continue;
+        const s=((a.x-p.x)*v-(a.z-p.z)*u)/det,t=((a.x-p.x)*dz-(a.z-p.z)*dx)/det;
+        if(s>=0&&s<=1&&t>=0&&t<=1)return true;
+      }
+    }
+    if(inside)return true;
+  }
+  return false;
+}
+
+// MVT has a buffer on all four sides. Keep the intersections but assign
+// lines *on* a boundary to the tile to its east / south. A winding line
+// may enter several times. Never bridge the space between visits.
+function clip(route,half,result) {
+  const edge=p=>Math.max(Math.abs(p.x),Math.abs(p.z))>=half-1e-5;
+  let run=[];
+  function finish() {
+    const length=lengthOf(run);
+    if(length>.01) {
+      const start=edge(run[0])?{seam:true}:route.start;
+      const end=edge(run.at(-1))?{seam:true}:route.end;
+      result.push({...route,points:run,length,start,end});
+    }
+    run=[];
+  }
+  for(let i=1;i<route.points.length;i++) {
+    const a=route.points[i-1], b=route.points[i];
+    const dx=b.x-a.x,dz=b.z-a.z;
+    let lo=0,hi=1;
+    if(dx) {
+      const u=(-half-a.x)/dx,v=(half-a.x)/dx;
+      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+    } else if(a.x< -half||a.x>=half)hi=0;
+    if(dz) {
+      const u=(-half-a.z)/dz,v=(half-a.z)/dz;
+      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+    } else if(a.z< -half||a.z>=half)hi=0;
+    if(lo>=hi) {
+      if(run.length)finish();
+      continue;
+    }
+    if(!run.length)run.push(lo?{x:a.x+dx*lo,z:a.z+dz*lo}:a);
+    run.push(hi<1?{x:a.x+dx*hi,z:a.z+dz*hi}:b);
+    if(hi<1)finish();
+  }
+  if(run.length)finish();
+}
+
+export function bridgePaths(bytes,job) {
+  if(job.z!==14)return [];
+  const {layers}=new VectorTile(new PbfReader(bytes));
+  const layer=layers.transportation;
+  if(!layer?.extent)return [];
+  const span=40030228.88/16384/Math.cosh(Math.PI*(1-(job.y+.5)/8192));
+  const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[];
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i),p=f.properties;
+    if(p.brunnel!=='bridge'||+p.layer<0||+p.indoor===1||p.indoor==='yes')continue;
+    const level=Math.min(8,Math.max(1,Math.round(+p.layer||1)));
+    if(f.type===3 && p.class==='bridge') {
+      for(const line of f.loadGeometry()) {
+        const ring=local(line,step,half);
+        outlines.push({level,ring,...bounds(ring)});
+      }
+    }
+    if(f.type!==2||!widths.has(p.class)||p.subclass==='platform'||p.subclass==='corridor')continue;
+    const kind=p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'rail':'road';
+    const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
+    for(const line of f.loadGeometry()) {
+      const points=local(line,step,half),length=lengthOf(points);
+      if(length>=2)ways.push({points,length,width,level,kind});
+    }
+  }
+  for(const r of corridors(ways,outlines))clip(r,half,routes);
+  if(routes.length) {
+    const shapes=waters(layers,span);
+    for(const r of routes)r.wet=crossesWater(r.points,shapes);
+  }
+  return routes;
+}

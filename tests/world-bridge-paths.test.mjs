@@ -1,0 +1,89 @@
+// Test the z14 transportation boundary with real protobuf geometry.
+import assert from 'node:assert/strict';
+import { bridgePaths } from '../src/maps/world/bridge-paths.js';
+import { vectors, road, footway, tile } from './world-bridge-fixtures.mjs';
+
+const across=[[1948,2048],[2148,2048]];
+const skip=[{class:'primary'},{...road,brunnel:'tunnel'},{...road,brunnel:'ford'},
+  {...road,layer:-1},{...road,indoor:1},{...road,class:'pier'},{...road,class:'motorway_construction'},
+  {...road,class:'ferry'},{class:'bridge'},{...footway,subclass:'platform'}];
+assert.equal(bridgePaths(vectors(skip.map(p=>[p,across])),tile).length,0);
+const input=vectors([[road,[across,[[150,100],[150,260]]]]]);
+assert.equal(bridgePaths(input,{...tile,z:13}).length,0);
+const routes=bridgePaths(input,tile);
+assert.equal(routes.length,2,'grouped ways remain independent');
+const center=routes.find(r=>Math.abs(r.points[0].z)<1);
+assert.ok(center);
+assert.ok(Math.abs(center.length-119.3)<.2,'local metres at the equator');
+assert.ok(center.width>=9 && center.width<=15);
+assert.equal(center.wet,false,'land viaducts need no water');
+console.log('PASS only identified z14 bridge ways, including grouped overpasses');
+
+// Both neighbouring PBFs carry a clipped copy including a 64-unit margin.
+// The road reverses direction in the eastern tile and touches the north edge.
+const west=bridgePaths(vectors([[road,[[3900,0],[4030,130],[4160,260]]],
+  [road,[[4096,500],[4096,750]]],[road,[[4100,2420],[4130,2420]]]]),{...tile,x:16383});
+const east=bridgePaths(vectors([[road,[[196,392],[-64,132]]],
+  [road,[[0,500],[0,750]]]]),{...tile,x:0});
+assert.equal(west.length,1,'no ghost from the buffer or doubled boundary-aligned road');
+assert.equal(east.length,2);
+const a=west[0],b=east.find(r=>r.points.some(p=>p.x>-1200));
+const half=1221.625;
+assert.ok(Math.abs(a.points.at(-1).x-half)<.1 && Math.abs(b.points.at(-1).x+half)<.1);
+assert.ok(Math.abs(a.points.at(-1).z-b.points.at(-1).z)<1e-6);
+assert.ok(a.end.seam && b.end.seam,'the tile cut is not a road abutment');
+const visits=bridgePaths(vectors([[road,[[3900,450],[4130,450],[4130,620],[3900,620]]]]),tile);
+assert.equal(visits.length,2,'do not draw chords across a path outside the tile');
+assert.ok(visits.every(r=>Math.abs(r.length-117)<.3));
+console.log('PASS half-open edges, date line, clipped and re-entering paths');
+
+const river=[[1920,1700],[2176,1700],[2176,2320],[1920,2320]];
+const island=[[1975,1940],[1975,2130],[2110,2130],[2110,1940]];
+const stream=[[1450,2200],[1450,2690]];
+const terrain={water:[[{class:'river'},[river,island],3]],waterway:[
+  [{class:'canal'},stream],[{class:'river',brunnel:'tunnel'},[[1150,2300],[1150,2690]]]]};
+const crossings=bridgePaths(vectors([
+  [road,[[1550,1800],[2500,1800]]],[road,[[2010,2000],[2060,2000]]],
+  [road,[[1300,2430],[1500,2430]]],[road,[[1050,2560],[1250,2560]]],
+],terrain),tile).sort((a,b)=>a.points[0].z-b.points[0].z);
+assert.deepEqual(crossings.map(r=>r.wet),[true,false,true,false]);
+console.log('PASS water polygons, islands, narrow open canals and buried streams');
+
+// One carriageway is split. Another runs the other way, with a duplicate
+// and a sidewalk. The stacked flyover and the distant parallel road survive.
+const lane={...road,oneway:1};
+const ways=[
+  [lane,[[1100,2000],[2050,2000]]],[lane,[[2900,2000],[2050,2000]]],
+  [lane,[[2900,2020],[1100,2020]]],[lane,[[1100,2020],[2900,2020]]],
+  [footway,[[1100,1989],[2900,1989]]],
+  [{...lane,layer:2},[[1100,2000],[2900,2000]]],
+  [lane,[[1100,2130],[2900,2130]]],
+];
+for(const input of [ways,[...ways].reverse()]) {
+  const routes=bridgePaths(vectors(input),tile);
+  assert.equal(routes.length,3);
+  const pair=routes.find(r=>r.width>20);
+  assert.ok(pair && pair.level===1 && pair.width<29);
+  assert.ok(Math.abs(pair.points[0].z+23)<2 && Math.abs(pair.length-1074)<1);
+  assert.ok(routes.some(r=>r.level===2));
+}
+const ramp=bridgePaths(vectors([[lane,[[900,1720],[1900,1720]]],
+  [{...lane,layer:2},[[1900,1720],[2800,1720]]]]),tile);
+assert.equal(ramp.length,2);
+assert.ok(ramp.some(r=>r.start.joint>0)&&ramp.some(r=>r.end.joint>0),'joined levels do not restart at grade');
+console.log('PASS fragments, opposite carriageways, sidewalks, levels and separated corridors');
+
+const shell=[{class:'bridge',layer:1,brunnel:'bridge'},[[1850,2026],[2250,2026],[2250,2070],[1850,2070]],3];
+const deck=bridgePaths(vectors([shell,[road,[[1850,2045],[2250,2045]]],
+  [footway,[[1850,2028],[2250,2028]]],[footway,[[2250,2068],[1850,2068]]]]),tile);
+assert.equal(deck.length,1,'do not build independent decks for a bridge outline and attached footways');
+assert.ok(Math.abs(deck[0].width-26.25)<.5);
+assert.ok(Math.abs(deck[0].points[0].z)<.25);
+assert.equal(bridgePaths(vectors([shell]),tile).length,0,'no invented centreline from an unconnected outline');
+console.log('PASS measured deck envelope and sidewalks');
+
+const approaches=bridgePaths(vectors([shell,[road,[[1850,2048],[2250,2048]]],
+  [footway,[[1828,2018],[1850,2027],[2250,2027],[2265,2018]]],
+  [{...road,class:'transit',subclass:'tram'},[[1850,2054],[2250,2054]]]]),tile);
+assert.equal(approaches.length,1,'flared footways and tracks share the same mapped structure');
+console.log('PASS one physical deck for a shared structure');
