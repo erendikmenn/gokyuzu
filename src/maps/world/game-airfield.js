@@ -354,7 +354,7 @@ const surfaceShader = `
 // Fill only the reserved service box and the existing lead-in. Airport
 // polygons sometimes stop short of the bag train or of the taxi centre.
 // Keep this visual patch out of the ground planner's indexed pavement.
-function standApron(parent,field,paths,stand,night) {
+function standApron(parent,field,paths,stand,night,underlay=false) {
   const {gate,x,z} = field;
   if (!gate?.mapped) return;
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
@@ -385,8 +385,10 @@ function standApron(parent,field,paths,stand,night) {
   if (stand) {
     // A350 tug bay: 25.91 m to the nose wheel + 11.6 m to the bay
     // centre + 1.85 m half-width and paint. The edge reaches 39.44 m.
-    const noseEdge=-40;
-    pad.polygon([[at(noseEdge,-39),at(noseEdge,39),at(39,39),at(39,-39)]],-.086);
+    const noseEdge=-40,side=underlay?40:39,rear=underlay?41:39;
+    const level=underlay?0:-.086;
+    pad.polygon([[at(noseEdge,-side),at(noseEdge,side),at(rear,side),at(rear,-side)]],level);
+    if(underlay)pad.polygon([[at(rear,-13),at(rear,13),at(65,13),at(65,-13)]],level);
     // A surveyed apron can stop under the bridge (CDG A38) or short
     // of the two sign posts. Follow only the actual installed feet,
     // leaving the rest of the terminal frontage and tow graph alone.
@@ -404,7 +406,7 @@ function standApron(parent,field,paths,stand,night) {
       }
       if (feet.isEmpty()) continue;
       const front=feet.min.z-.6, left=feet.min.x-.6, right=feet.max.x+.6;
-      pad.polygon([[at(front,left),at(front,right),at(noseEdge,right),at(noseEdge,left)]],-.086);
+      pad.polygon([[at(front,left),at(front,right),at(noseEdge,right),at(noseEdge,left)]],level);
     }
   }
   if (link) {
@@ -412,7 +414,17 @@ function standApron(parent,field,paths,stand,night) {
     pad.polygon([[at(65,-13),at(65,13),at(end,13),at(end,-13)]],-.086);
     pad.path([at(65),at(crossing)],.19,4,-.023);
   }
-  parent.add(pad.mesh('gate-apron',5,night,field));
+  if(underlay) {
+    // Keep the stand's lifetime and height, but use exactly the apron
+    // vertices' local metre frame for both grain and concrete joints.
+    // The parent is rotated into the aircraft frame, undo that here.
+    const ground=pad.mesh('gate-underlay',3.5,night,field);
+    const dx=x-gate.x,dz=z-gate.z;
+    ground.rotation.y=gate.heading;
+    ground.position.set(c*dx+s*dz,-.095,c*dz-s*dx);
+    parent.add(ground);
+    return ground;
+  } else parent.add(pad.mesh('gate-apron',5,night,field));
 }
 
 function mappedSurfaces(plan, utm, field, night, prior) {
@@ -764,6 +776,23 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       return bounds.near && (!local || live);
     }).map(t=>t.key);
   }
+  // A new terminal can move the bridge feet past the stand boundary.
+  // Follow the actual arm only on replacement, never on a camera tick.
+  const stand=gate.mapped && strip.getObjectByName('world-gate-'+field.icao);
+  let arm, pad;
+  function refreshPad() {
+    if (!stand) return;
+    const current=stand.getObjectByName('gate-fixed-bridge');
+    if (pad && arm===current) return;
+    arm=current;
+    if (pad) {
+      pad.removeFromParent();
+      pad.geometry.dispose();
+      if (field.stock) pad.material.map.dispose();
+      pad.material.dispose();
+    }
+    pad=standApron(stand,field,[],stand,night,true);
+  }
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
   function connect() {
@@ -778,10 +807,12 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       }
     }
     bridge.connect(walls.filter(Boolean));
+    refreshPad();
     standLighting(strip,night,field.renderer);
     surveyChanged = false;
   }
   if (bridge) connect();
+  else refreshPad();
   function clear(slot) {
     const entry = slots.get(slot);
     if (!entry) return;
@@ -952,7 +983,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   }
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
-  const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
+  const showGate = gate && installGateSign(strips[0], gate, gate.mapped);
   if (gate) shareParkingPaint(strips[0],gate);
   // The approach arrow starts at the aircraft origin until the first
   // camera update. Initialise the parked state before exposing the group.

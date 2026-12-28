@@ -36,11 +36,7 @@ function guidancePaint(gate, base = false, native = false) {
   const map = paintMap(width, 2 * width, c => {
     c.scale(width / 88, 2 * width / (reach + 48));
     c.translate(44, 48);
-    if (base && gate.mapped) {
-      c.fillStyle = '#999990';
-      c.fillRect(-40, -39, 80, 80);
-      c.fillRect(-13, 41, 26, 24);
-    } else if (base) {
+    if (base) {
       c.fillStyle = '#827f77';
       c.fillRect(-44, -48, 88, 104);
       for (let x = -44; x < 44; x += 8) for (let z = -48; z < 56; z += 8) {
