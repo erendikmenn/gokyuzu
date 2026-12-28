@@ -347,7 +347,19 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const current=nearby(world,f);
       // Rebuilding the navigation adapter need not evict the mounted gate.
       if (current!==field && !(field.gate && current?.gate===field.gate)) {
-        trip.cancel();finish(false);return inp;
+        const reason='Park yeri artık kullanılamıyor. Taksi kontrolü sende.';
+        // Keep the driver until it has braked, or the ramp until it has
+        // disconnected. Returning the last auto throttle here keeps rolling.
+        if (['taxiIn','taxiOut','lineUp'].includes(trip.phase)) {
+          trip.driver.pause('Park yeri artık kullanılamıyor',true);
+        } else if (trip.tug || trip.dock || trip.carts || trip.tanker) {
+          trip.act('cancel');
+        } else {
+          trip.cancel(reason);
+          finish(false);
+          setBay(null,null);
+          return inp;
+        }
       }
       const phase = trip.phase;
       const out = trip.control(inp, dt);
