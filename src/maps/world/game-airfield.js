@@ -355,7 +355,7 @@ function mappedSurfaces(plan, utm, field, night) {
     const [e,n]=projectTile(utm,tx+u/4096,ty+v/4096);
     return {x:e-x,z:-n-z,ref};
   });
-  const trim=terminalFronts(walls,gates,field,resident);
+  const {trim,boards}=terminalFronts(walls,gates,field,resident);
   let signs, centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
   if (taxi.count()) {
@@ -370,7 +370,7 @@ function mappedSurfaces(plan, utm, field, night) {
       // the assigned gate, not whichever tile reached the client first.
       const g = field.gate;
       if (resident || inside(g.x-x,g.z-z,project([0,0,4096,0,4096,4096,0,4096]))) {
-        signs = taxiSigns(lanes,space,field,night);
+        signs = taxiSigns(lanes,space,field,night,boards);
         if (signs) pavement.add(signs);
       }
     }

@@ -40,15 +40,29 @@ function faces(walls) {
 }
 
 export function terminalFronts(walls,gates,field,resident) {
-  if (!gates.length || !walls.length) return;
-  const nearest=faces(walls), segments=new Set();
+  if (!gates.length || !walls.length) return {};
+  const nearest=faces(walls), segments=new Set(), boards=[], counts=new Map();
   const x=field.gate.x-field.x,z=field.gate.z-field.z;
+  for (const {ref} of gates) counts.set(ref,(counts.get(ref)||0)+1);
   gates.sort((a,b)=>(a.x-x)**2+(a.z-z)**2-(b.x-x)**2-(b.z-z)**2);
   for (const gate of gates) {
     const hit=nearest(gate.x,gate.z);
-    if (hit) segments.add(hit.edge);
+    if (!hit) continue;
+    segments.add(hit.edge);
+    // A single streamed tile cannot disambiguate repeated numbers in
+    // different terminals. Only sign a unique ref on a complete chart.
+    const {ref}=gate;
+    if (!resident || !/^[a-z0-9]{1,5}$/i.test(ref) || counts.get(ref)!==1 ||
+        ref===field.gate.id || hit.gap>5 || hit.edge.h<8 || boards.length>=14) continue;
+    if (field.clearance.service.contains(hit.x,hit.z,4) || field.clearance.tunnel.contains(hit.x,hit.z,4)) continue;
+    if (boards.some(b=>(hit.x-b.x)**2+(hit.z-b.z)**2<12**2)) continue;
+    // The outward normal is the right normal of a CCW outer ring. Inset
+    // the back of the SF sign into the wall, above apron service doors.
+    const {u,v,h}=hit.edge;
+    boards.push({s:'info',t:ref,x:hit.x+.13*v,z:hit.z-.13*u,
+      y:Math.min(.4*h,5.25)+1.15,h:Math.atan2(v,u)*180/Math.PI});
   }
-  if (!segments.size) return;
+  if (!segments.size) return {};
   // Fascia, sunshade, sill and vertical mullions in one instance buffer.
   // Leave the four-corner contact test to the real wall under this mesh.
   const limit=resident ? (field.compact?150:480) : (field.compact?28:76);
@@ -72,7 +86,7 @@ export function terminalFronts(walls,gates,field,resident) {
       member(d*(j+.5)/pier,(base+top)/2,.06,.18,top-base,.33,0xb8c2c7);
     }
   }
-  if (!pieces.length) return;
+  if (!pieces.length) return {boards};
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),
     new THREE.MeshStandardMaterial({roughness:.62,metalness:.18}),pieces.length);
   const matrix=new THREE.Matrix4(), tint=new THREE.Color();
@@ -82,5 +96,5 @@ export function terminalFronts(walls,gates,field,resident) {
   });
   mesh.name='terminal-frame';
   mesh.receiveShadow=true;
-  return mesh;
+  return {trim:mesh,boards};
 }

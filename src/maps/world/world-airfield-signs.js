@@ -1,12 +1,13 @@
 import { buildSigns } from '../../world-sf/airports_signs.js';
 import { uploadContext } from '../../core/canvas-upload.js';
 
-// Location panels only. OpenMapTiles carries a taxiway ref but no charted
-// hold bars, directional instructions or runway guard light positions.
-export function taxiSigns(lanes,space,field,night) {
+// OpenMapTiles carries a taxiway ref but no charted hold bars, directional
+// instructions or runway guard light positions. The small wall panels
+// share this SF atlas, with no extra draw or per-stand texture.
+export function taxiSigns(lanes,space,field,night,boards=[]) {
   const {x,z,gate,compact,icao} = field;
   const eligible = lanes.filter(line=>line.ref && line.at(-1).distance>=46);
-  if (!eligible.length) return;
+  if (!eligible.length && !boards.length) return;
   // Keep the native SF atlas to one row on phones and two on desktop.
   // A headless canvas without font metrics should leave the legend absent.
   const canvas = globalThis.document?.createElement('canvas');
@@ -16,6 +17,12 @@ export function taxiSigns(lanes,space,field,night) {
   if (!(ctx.measureText('A')?.width>0)) return;
   const seen = new Set(), sizes = new Map(), signs=[];
   let column=16, rows=1;
+  for (const b of boards) {
+    const w=Math.ceil(ctx.measureText(b.t).width+96*.7)+6;
+    if (column+w>(compact?708:1500)) continue;
+    signs.push(b);
+    column+=w;
+  }
   function panel(line,a,b,t,side) {
     const u=b.x-a.x, v=b.z-a.z, d=Math.hypot(u,v);
     if (d<10) return false;
@@ -57,7 +64,8 @@ export function taxiSigns(lanes,space,field,night) {
     }
   }
   if (!signs.length) return;
-  const mesh=buildSigns({icao,origin:[0,0],signs},{terrain:{getHeight:()=>-.14}});
+  const getHeight=(px,pz)=>boards.find(b=>b.x===px && b.z===pz)?.y ?? -.14;
+  const mesh=buildSigns({icao,origin:[0,0],signs},{terrain:{getHeight}});
   mesh.material.emissiveIntensity=night*.9;
   return mesh;
 }
