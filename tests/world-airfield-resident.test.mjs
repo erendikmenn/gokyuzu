@@ -50,6 +50,22 @@ for (const [id,bay,n,contact,probes] of [
     const cab = site.cab, paths = site.taxiPaths();
     assert.equal(!!cab,contact);
     assert.ok(paths.length>=n);
+    const lights=object.getObjectByName('apt-lights-'+id);
+    const {iPos,iPar}=lights.geometry.attributes;
+    let units=0;
+    for (let k=0;k<iPos.count;k++) if (iPar.getX(k)===2) {
+      const x=site.x+iPos.getX(k), z=site.z+iPos.getZ(k);
+      for (const path of paths) for (let i=1;i<path.length;i++) {
+        const a=path[i-1], b=path[i], u=b.x-a.x, v=b.z-a.z;
+        const t=Math.max(0,Math.min(1,((x-a.x)*u+(z-a.z)*v)/(u*u+v*v||1)));
+        assert.ok((x-a.x-u*t)**2+(z-a.z-v*t)**2>=16.999**2,id+' PAPI on a taxi lane');
+      }
+      units++;
+    }
+    assert.ok(units>=4 && units%4===0,id+' complete PAPI rows');
+    if (airport.runways.length>1 && ['SBGR','EGLL','KJFK','LFPG'].includes(id)) {
+      assert.equal(units,['SBGR','EGLL'].includes(id)?16:32,id+' both landing directions');
+    }
     const hall = hub.getObjectByName('terminals');
     assert.ok(hall.geometry.index.count>500);
     if (contact) assert.equal(ranges.length,4,id+' four corners of the bridge');

@@ -424,7 +424,7 @@ function mappedSurfaces(plan, utm, field, night) {
     return {x:e-x,z:-n-z,ref};
   });
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
-  let ink,signs,pools,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
+  let ink,signs,pools,offLane,centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   const ramp=apron.count() && apron.mesh('aprons',4,night);
   if (ramp) root.add(ramp);
   if (taxi.count()) {
@@ -433,6 +433,7 @@ function mappedSurfaces(plan, utm, field, night) {
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
       const space = taxiSpace(lanes,pads,field,walls);
+      if (resident) offLane=space.offLane;
       ink=taxiMarkings(lanes,space,night);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
@@ -459,7 +460,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, ink, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange,
+    root, centerline, ink, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -788,8 +789,11 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
-  const lighting = () => runwayLights(strips[0], frames, site, nightK, mapped?.taxiPaths);
+  const lighting = () => runwayLights(strips[0], frames, site, nightK, mapped);
   let lights = lighting();
+  // The spatial index is only needed during construction. An unusual
+  // runway ownership change can still check the retained ground paths.
+  if (mapped) mapped.offLane=null;
   const release = ownStrips(object,field,runways,hidden=>{
     for (const [i,hide] of hidden.entries()) {
       frames[i].hidden=hide;

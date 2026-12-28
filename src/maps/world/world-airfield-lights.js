@@ -137,8 +137,11 @@ function nearTaxi({x,z}, paths) {
   return false;
 }
 
-export function runwayLights(strip, frames, field, night, paths) {
+export function runwayLights(strip, frames, field, night, survey) {
   const {x,z,icao,radius,gate,compact} = field;
+  // Only the stand link is absent from the indexed taxi lanes.
+  const offLane=survey?.offLane, paths=survey?.taxiPaths, last=paths?.at(-1);
+  const check=offLane ? (last?.apronExit ? [last] : null) : paths;
   const pos = [], types = [], headings = [], params = [], papi = [];
   const budget = compact ? 2400 : 5200;
   const paved = frames.filter(f => !f.hidden && !f.soft && f.lit !== false);
@@ -189,7 +192,8 @@ export function runwayLights(strip, frames, field, night, paths) {
       for (const side of [-1,1]) {
         const row = angles.map((_,j)=>at(side*(half+15+9*j),station));
         if (row.some(p=>frames.some(f=>f!==frame && f.contains(p.x,p.z,5)) ||
-          (gate && (p.x-gate.x)**2+(p.z-gate.z)**2 < 140**2) || (paths && nearTaxi(p,paths)))) continue;
+          (gate && (p.x-gate.x)**2+(p.z-gate.z)**2 < 140**2) ||
+          (offLane && !offLane(p.x-x,p.z-z,17)) || (check && nearTaxi(p,check)))) continue;
         for (const [j,p] of row.entries()) {
           lamp(p,.9,PAPI,dir,slope+angles[j]);
           // A streaming tile can still reveal a taxi lane. Do not put
