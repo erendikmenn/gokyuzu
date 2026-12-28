@@ -62,7 +62,13 @@ if(uBridgeNight > .5) {
     float halo = exp2(-dot(delta,delta)/36.);
     float pool = exp2(-x*x/54.) * (.50 + .5*exp2(-along*along/94.));
     vec3 colour = mix(vec3(1.,.56,.24),vec3(1.,.82,.60),smoothstep(4.,8.,width));
-    vec3 spill = colour * (.86*core+.096*halo+.045*pool);
+    // Broad carriageways return light from both sides and the central
+    // reservation. Without this term a span cuts a black rectangle
+    // through the lit lanes just before and after the crossing.
+    float arterial = smoothstep(3.5,9.,width);
+    float centre = exp2(-across*across/48.) * arterial;
+    float road = mix(.008,.030,arterial) + centre*(.005+.013*exp2(-along*along/34.));
+    vec3 spill = colour * (road+.63*core+.072*halo+.032*pool);
     vec3 cableGlow = vec3(1.,.72,.43) * (.049 + 1.92*core+.13*halo);
     totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
   }
