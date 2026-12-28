@@ -64,6 +64,10 @@ for (const id of fields) {
     root.traverse(m=>{
       if (!['aprons','regional-apron','taxiways','gate-apron','terminals','taxi-markings','runway-markings'].includes(m.name)) return;
       const {attributes:{position,normal},index}=m.geometry;
+      for (const a of Object.values(m.geometry.attributes)) {
+        assert.equal(a.count,position.count,id+' '+m.name+' matching vertex streams');
+        assert.ok(a.array.buffer.byteLength<=a.array.byteLength*1.25,id+' '+m.name+' release spare capacity');
+      }
       for (let j=0;j<index.count;j+=3) {
         const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);
         if (position.getY(a)!==position.getY(b) || position.getY(c)!==position.getY(a)) continue;

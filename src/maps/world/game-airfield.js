@@ -86,12 +86,35 @@ function residentOwners(plan,utm) {
 // One mesh for all roofs and walls, two for the ground. Attribute coordinates
 // are in metres: roof sheets, curtain walls, concrete panels and lane markings
 // keep their scale even on a 400 m concourse.
-function batch() {
-  const vertices = [], faces = [], layers = [], uv=[], walls=[];
+function batch(capacity=0) {
+  const faces=[],walls=[];
+  let count=0, vertices=new Float32Array(capacity*3), layers=new Float32Array(capacity*3), uv;
+  // A hub can have thousands of wall and taxi vertices. Fill its final
+  // attributes directly. Only split stands and small ancillary patches
+  // need to grow. Never keep an oversized buffer for a clipped tile.
+  function reserve(n,wall=false) {
+    if (count+n>capacity) {
+      capacity=Math.max(count+n,24,Math.ceil(capacity*1.5));
+      const grow=(a,d)=>{
+        const result=new Float32Array(capacity*d);
+        result.set(a);
+        return result;
+      };
+      vertices=grow(vertices,3);
+      layers=grow(layers,3);
+      if (uv) uv=grow(uv,2);
+    }
+    if (wall && !uv) uv=new Float32Array(capacity*2);
+  }
   function vertex(p, h, u, v, kind) {
-    vertices.push(p.x, h, p.y);
-    layers.push(u, v, kind);
-    return vertices.length / 3 - 1;
+    const i=count*3;
+    vertices[i]=p.x; vertices[i+1]=h; vertices[i+2]=p.y;
+    layers[i]=u; layers[i+1]=v; layers[i+2]=kind;
+    if (kind===3) {
+      uv[count*2]=u/18;
+      uv[count*2+1]=h>0 ? 1 : 0;
+    }
+    return count++;
   }
   function polygon(rings, height) {
     const [outer, ...holes] = rings;
@@ -100,14 +123,14 @@ function batch() {
       for (const hole of holes) if (!THREE.ShapeUtils.isClockWise(hole)) hole.reverse();
     }
     const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
-    const start = vertices.length / 3;
+    const start = count;
+    reserve(rings.reduce((sum,r)=>sum+r.length,0)*(height>0 ? 5 : 1),height>0);
     const roof = height > 0 && roofFrame(outer);
     for (const ring of rings) for (const p of ring) {
       if (!roof) vertex(p,height,p.x,p.y,0);
       else {
         const x=p.x-roof.x,z=p.y-roof.z;
         vertex(p,height,roof.c*x+roof.s*z,roof.c*z-roof.s*x,roof.kind);
-        uv.push(0,0);
       }
     }
     for (const [a, b, c] of triangles) faces.push(start + a, start + c, start + b);
@@ -121,17 +144,17 @@ function batch() {
         const k = vertex(a, -.4, u, height, 3);
         walls.push(k);
         vertex(a, height, u, height, 3);
-        uv.push(u/18,0,u/18,1);
         u += a.distanceTo(b);
         vertex(b, -.4, u, height, 3);
         vertex(b, height, u, height, 3);
-        uv.push(u/18,0,u/18,1);
         faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
     }
   }
   function path(points, width, kind = 1, level = -.035, stations) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
+    reserve(points.length*2);
+    const edge=new THREE.Vector2();
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
     for (let i = 0; i < points.length; i++) {
@@ -143,13 +166,14 @@ function batch() {
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
       if (stations) stations.push({x:p.x,z:p.y,nx:offset.x/width,nz:offset.y/width,distance});
-      const k = vertex(p.clone().add(offset), level, width, distance, kind);
-      vertex(p.clone().sub(offset), level, -width, distance, kind);
+      const k = vertex(edge.addVectors(p,offset), level, width, distance, kind);
+      vertex(edge.subVectors(p,offset), level, -width, distance, kind);
       if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
       previous.copy(next);
     }
   }
   function guide([a, b]) {
+    reserve(7*4);
     const depth = a.distanceTo(b);
     const side = new THREE.Vector2(a.y - b.y, b.x - a.x).normalize();
     function bar(left, right, near, far, kind) {
@@ -168,10 +192,15 @@ function batch() {
   }
   function mesh(name, order, night, field) {
     const geometry = new THREE.BufferGeometry();
-    const position=new THREE.Float32BufferAttribute(vertices,3);
+    function attribute(array,d) {
+      const end=count*d;
+      const data=capacity===count ? array : capacity>count*1.25 ? array.slice(0,end) : array.subarray(0,end);
+      return new THREE.BufferAttribute(data,d);
+    }
+    const position=attribute(vertices,3);
     geometry.setAttribute('position',position);
-    geometry.setAttribute('detail', new THREE.Float32BufferAttribute(layers, 3));
-    if (uv.length) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+    geometry.setAttribute('detail',attribute(layers,3));
+    if (uv) geometry.setAttribute('uv',attribute(uv,2));
     const p=position.array;
     faceUp(p,faces);
     // Planar roofs and paving share an exact up vector. The four
@@ -342,7 +371,9 @@ function mappedSurfaces(plan, utm, field, night) {
   const root = new THREE.Group();
   root.name = 'airfield-' + field.icao;
   root.position.set(x, elevation, z);
-  const apron = batch(), taxi = batch(), halls = batch();
+  let facadeSize=0;
+  for (const b of plan.buildings || []) for (let i=1;i<b.length;i++) facadeSize+=5*b[i].length/2;
+  const apron=batch(), taxi=batch(plan.taxi.reduce((n,p)=>n+p.length,0)), halls=batch(facadeSize);
   const lamps = [], types = [], taxiPaths = [], pads = [];
   // A mapped parking line can cross a narrow unclassified strip between
   // the taxiway and the apron. Pave beneath the assigned lead-in only.
