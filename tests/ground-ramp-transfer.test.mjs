@@ -45,8 +45,8 @@ for(const id of ['a350','a320neo','b737']){
   const shot=serviceShot({...dock,phase:'loading'},id,ramp.actors,camera.aspect);
   camera.position.copy(shot.eye);camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
   camera.updateMatrixWorld();
-  const frame=(phase,progress,bags)=>{
-    ramp.update({...dock,phase,progress,bags});
+  const frame=(phase,progress,bags,transfer)=>{
+    ramp.update({...dock,phase,progress,bags,transfer});
     scene.updateMatrixWorld(true);
   };
   ramp.update({guide,phase:'connect',count:60,bags:0});
@@ -98,6 +98,44 @@ for(const id of ['a350','a320neo','b737']){
   }
   console.log('PASS',id,'60 individually visible cases, at least',least,'of 25 outboard samples');
 
+  // Revisit the four counter readings in the LTAC captures. A case
+  // behind the sill may still be rendered while the cross-bed turns it.
+  // It must never inflate the apron count or its visibility score.
+  const run=baggageRun(id,60), times=[];
+  let tick=0;
+  for(const target of [6,14,29,45]){
+    while(tick<=5225 && run.seek(true,tick/5225)<target)tick++;
+    const remaining=60-target;
+    let leastSeen=remaining;
+    for(const delay of [0,37,74]){
+      const bags=run.seek(true,(tick+delay)/5225);
+      assert.equal(bags,target);
+      frame('loading',bags/60,bags,run);
+      let seen=0,apron=0;
+      for(let i=0;i<trim.count;i++){
+        trim.getMatrixAt(i,m);
+        if(m.elements[12]<=x-.34)continue;
+        apron++;
+        let samples=0;
+        points:for(const u of [0,.139,-.139])for(const w of [0,.185,-.185]){
+          for(const p of [point(u,w),new T.Vector3(u,.105+w*.35,.274).applyMatrix4(m)]){
+            const ndc=p.clone().project(camera);
+            if(ndc.x>-.52 && ndc.x<.822 && ndc.y<.756 && ndc.y>-.90 && visible(p,geometry)
+                && ++samples===2)break points;
+          }
+        }
+        if(samples===2)seen++;
+      }
+      assert.equal(apron,remaining);
+      // The laden racks can temporarily mask a case on the inner lane.
+      assert.ok(seen>=remaining-2,[id,target,delay,seen,'readable cases'].join(' '));
+      if(target===45)assert.equal(seen,15,'last quarter must not show two empty carts');
+      leastSeen=Math.min(leastSeen,seen);
+    }
+    times.push(leastSeen+'/'+remaining);
+  }
+  console.log('PASS',id,'minimum readable/apron at 6, 14, 29 and 45 aboard',times.join(', '));
+
   // Sample the full transfer at each percentage point. Test a point above
   // the lid of each moving case against the open GLB, rails, trailer,
   // other bags and lamp posts. A completed flight must show an empty belt.
@@ -107,7 +145,8 @@ for(const id of ['a350','a320neo','b737']){
     let narrowest=Infinity;
     if(phase==='unloading')frame('unload',0,60);
     for(let k=0;k<=100;k++){
-      frame(phase,k/100,clock.seek(phase==='loading',k/100));
+      const bags=clock.seek(phase==='loading',k/100);
+      frame(phase,phase==='loading'?bags/60:1-bags/60,bags,clock);
       let count=0;
       for(let j=0;j<trim.count;j++){
         trim.getMatrixAt(j,m);
@@ -148,7 +187,8 @@ for(const id of ['a350','a320neo','b737']){
       for(let k=1;k<=125;k++){
         const u=k/125*clock.line.turn/(clock.duration*clock.rate);
         const progress=loading?1-u:u;
-        frame(loading?'loading':'unloading',progress,clock.seek(loading,progress));
+        const bags=clock.seek(loading,progress);
+        frame(loading?'loading':'unloading',loading?bags/60:1-bags/60,bags,clock);
         assert.equal(trim.count,1);
         trim.getMatrixAt(0,m);
         const shift=m.elements[14]+d;

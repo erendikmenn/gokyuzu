@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { existsSync, readFileSync } from 'node:fs';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
+import { baggageRun } from '../src/ground/baggage-transfer.js';
 import { createRamp } from '../src/ground/ramp.js';
 import { station } from '../src/ground/ramp-traffic.js';
 import { airportFiles } from '../src/world-sf/airports_ground.js';
@@ -49,17 +50,24 @@ function cost(scene,eye){
   });
   return [draws,casters,triangles,shadows];
 }
-function* sequence(stop){
+function* sequence(stop,id){
   const dock={dock:1,carts:1};
+  function* moving(phase){
+    const transfer=baggageRun(id,60), loading=phase==='loading';
+    for(let i=0;i<=100;i++){
+      const bags=transfer.seek(loading,i/100);
+      yield {phase,...dock,progress:(loading?bags:60-bags)/60,bags,transfer};
+    }
+  }
   yield {phase:'taxi',guide:{p:stop,left:10}};
   yield {phase:'connect'};
   for(let i=1;i<=32;i++)yield {phase:'docking',dock:i/32,carts:i/32,bags:60};
   yield {phase:'unload',...dock,bags:60};
-  for(let i=0;i<=100;i++)yield {phase:'unloading',...dock,progress:i/100,bags:60-Math.floor(i*.6)};
+  yield* moving('unloading');
   yield {phase:'empty',...dock};
   for(let i=0;i<=192;i++)yield {phase:'refuel',...dock,tanker:1-Math.abs(96-i)/96,fuelTarget:30000};
   yield {phase:'load',...dock};
-  for(let i=0;i<=100;i++)yield {phase:'loading',...dock,progress:i/100,bags:Math.floor(i*.6)};
+  yield* moving('loading');
   yield {phase:'loaded',...dock,bags:60};
   for(let i=0;i<=32;i++)yield {phase:'disconnect',...dock,progress:3.25*i/32/15.25,bags:60};
   for(let i=31;i>=0;i--)yield {phase:'disconnect',dock:i/32,carts:i/32,progress:1-12*i/32/15.25,bags:60};
@@ -105,7 +113,7 @@ async function exercise(id,mode){
     const lamps=scene.getObjectByName('apron-work-lights');
     assert.equal(scene.getObjectsByProperty('name','service-placards').length,2);
     scene.traverse(o=>assert.ok(!o.isLight));
-    for(const step of sequence(stop)){
+    for(const step of sequence(stop,id)){
       ramp.update({guide:{p:stop},count:60,bags:0,...step},{fuel:22500});
       scene.updateMatrixWorld(true);
       assert.ok(near.matrixWorld.equals(low.matrixWorld));
