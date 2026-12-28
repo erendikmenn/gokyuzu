@@ -105,10 +105,24 @@ try {
   await button('Taksiye devam et').click();
   await advance(15);
   await button('Kontrolü devral').click();
-  assert.equal(await page.evaluate(()=>window.groundPanel.ops.active.phase),'taxi');
+  await advance(5);
+  assert.match(await panel.innerText(),/Elle taksi[\s\S]*Yeşil hattı/);
+  const chart=panel.locator('canvas');
+  assert.ok(await chart.isVisible());
+  const ink=await chart.evaluate(c=>{
+    const t=window.groundPanel.ops.active;
+    if(t.phase!=='taxi' || t.driver || !t.manualGuide || t.atc)return 0;
+    const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    let count=0;
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i]===0x66 && pixels[i+1]===0xff && pixels[i+2]===0xcc)count++;
+    }
+    return count;
+  });
+  assert.ok(ink>80,'cleared route is painted after manual takeover');
   assert.deepEqual(errors,[]);
   assert.deepEqual(problems,[]);
-  console.log('PASS silent HUD, 14 layouts, F8, Tower captions, readback, stop, resume and pilot takeover');
+  console.log('PASS silent HUD, 14 layouts, F8, Tower captions, readback, stop, resume and manual chart',ink,'green pixels');
 } finally {
   await browser.close();
 }
