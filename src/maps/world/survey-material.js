@@ -2,6 +2,7 @@
 // visibility, haze and snow. Only its tile coordinates and photo source
 // change outside a prebuilt region.
 import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } from '../../world-sf/terrain-material.js';
+import { NIGHT_GROUND_FRAG } from '../../world-sf/night_ground.js';
 import { streetSurface } from '../../world-sf/street-surface.js';
 import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
@@ -49,6 +50,21 @@ uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
 vec3 streetLights = vec3(0.);
+
+// SF night lighting expects square-root lamp channels. Our sRGB array
+// has already been decoded to linear power. For reflected rays use the
+// open-world offset relative to this fragment, preserving the short
+// displacement even if the coordinate chart spans an entire ocean.
+vec2 sfNightAt(vec2 xz,vec2 gx,vec2 gy,float px) {
+  return sqrt(streetLights.rg);
+}
+vec2 sfNightLod(vec2 xz,float lod) {
+  vec2 delta=vGroundOffset+(xz-vSfWorld.xz);
+  float opacity;
+  vec4 f=vectorSample(relativeUV(delta),length(delta),opacity);
+  vec2 source=mix(f.rg,vec2(.57,.26)*f.b,clamp(lod*.22,0.,1.));
+  return sqrt(source*opacity*f.a);
+}
 
 // Coarse coverage files have the marine mask composited into their RGB.
 // New local images carry an explicit land mask, including on white coasts.
@@ -129,6 +145,7 @@ vec4 worldPhoto() {
   vec4 features=vectorSample(geo,range,coverage);
   if (uNight>.5) {
     streetLights=features.rgb*features.a*coverage;
+    image.a*=1.-coverage*(1.-features.a);
   } else if(coverage>.001) {
     float rd=6.-14.*features.r;
     float way=features.a*(255./32.);
@@ -167,6 +184,26 @@ ${streetSurface}
 }
 `;
 
+// Use the same warm/LED albedo response and reflected street/facade
+// rays as SF. Only the source lookup differs. Keep unlit terrain visible
+// by moonlight, with a weak warmer component near the actual city.
+const surveyNight = /* glsl */`
+if(uNight>.5) {
+#define SF_NIGHT_LAND 1
+#define SF_NIGHT_GAIN .55
+#define SF_NIGHT_WATER .5
+${NIGHT_GROUND_FRAG}
+#undef SF_NIGHT_WATER
+#undef SF_NIGHT_GAIN
+#undef SF_NIGHT_LAND
+  vec3 moon=vec3(.014,.023,.047);
+  vec3 bounce=streetLights.b*vec3(.125,.084,.044);
+  vec3 base=min(diffuseColor.rgb,vec3(.32))+.035;
+  totalEmissiveRadiance+=base*(moon+bounce)*sfLandA;
+  totalEmissiveRadiance+=vec3(.001,.003,.008)*(1.-sfLandA);
+}
+`;
+
 function fragment(sh) {
   sh.fragmentShader=sh.fragmentShader
     .replace('uniform sampler2D uImg;','')
@@ -174,7 +211,7 @@ function fragment(sh) {
     .replace('texture2D(uImg, vSfUv)','worldPhoto()')
     .replace(snowRise.glsl('vSfWorld'),'0.')
     .replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=streetLights*1.10;')
+      '#include <emissivemap_fragment>\n'+surveyNight)
     .replace('#include <opaque_fragment>',`
       float reach = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
       diffuseColor.a*=(1.-uSurfaceFade)*(1.-smoothstep(.48*reach,.94*reach,length(vGroundOffset)));
@@ -188,7 +225,7 @@ export function flightMaterial(ctx,shared) {
     ocean:'    float ocean = (1.-smoothstep(.5,4.,abs(vSfWorld.y)))*coastHint;',
     // Reuse the active cloud-ground hook, not the last local map's flags.
     get clouds() { return terrainMaterialState.clouds; },
-    survey:{key:'-survey-street-distance',vertex,fragment},
+    survey:{key:'-survey-night-spill',vertex,fragment},
   };
   const material=createTerrainMaterial(shared,{},null,state);
   if(state.snow)material.defines.SF_SNOW='uSnowLine';

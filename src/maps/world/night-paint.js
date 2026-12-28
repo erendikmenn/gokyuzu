@@ -1,81 +1,148 @@
-// Sparse emission in the same Web Mercator grid as the daytime surfaces.
-// Lamp intervals and colours are illustrative, never a survey of individual lamps.
-import {VectorTile,classifyRings} from '@mapbox/vector-tile';
-import {PbfReader} from 'pbf';
+// Same lamp channels as tools/geo/night_lights.py, plus local light spill
+// in blue and a land mask in alpha. Decode them in the existing sRGB cover
+// texture. The 3D bridge renderer owns the lamps above the water.
+import { VectorTile,classifyRings } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { streetWidth } from './street-field.js';
 
-const roads=new Map([
-  ['motorway',3],['trunk',3],['primary',2],['secondary',2],
-  ['tertiary',1],['minor',1],['service',0],['pier',1],['bridge',2],
-]);
-function sample(id){
-  let h=Math.imul((id|0)^(id>>>16),0x45d9f3b);
-  h=Math.imul(h^(h>>>15),0x45d9f3b);
-  return ((h^(h>>>16))>>>0)/4294967296;
+const intensity=new Map(Object.entries({
+  motorway:1,trunk:.95,primary:.85,secondary:.8,tertiary:.65,minor:.45,service:.14,
+  busway:.5,pier:.37,bridge:.72,
+}));
+const channels=new Map();
+function colour(warm,led,spill) {
+  const srgb=v=>Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055));
+  const rgb=(srgb(warm)<<16)|(srgb(led)<<8)|srgb(spill);
+  if(!channels.has(rgb))channels.set(rgb,'#'+rgb.toString(16).padStart(6,'0'));
+  return channels.get(rgb);
 }
-export function paintLamps(ctx,bytes,{x,y,size,z,lat}){
+
+function trace(ctx,rings,scale,closed=false) {
+  for(const ring of rings) {
+    if(ring.length<2)continue;
+    ctx.moveTo(ring[0].x*scale,ring[0].y*scale);
+    for(let i=1;i<ring.length;i++)ctx.lineTo(ring[i].x*scale,ring[i].y*scale);
+    if(closed)ctx.closePath();
+  }
+}
+
+// Never illuminate the water underneath a modelled deck. A crossing
+// without a supported ground lamp still contributes to the bridge count.
+export function lampClass(p) {
+  if(!streetWidth(p)||p.covered==='yes'||+p.covered===1)return;
+  if(p.brunnel==='bridge'||p.class==='bridge')return 'deck';
+  if(!intensity.has(p.class))return;
+  return p.class==='motorway'||p.class==='trunk'||p.class==='primary'?'led':'warm';
+}
+
+function streets(ctx,layer,urban,ppm,size,counts) {
+  const batches=new Map();
+  for(let i=0;i<layer?.length;i++) {
+    const f=layer.feature(i),p=f.properties;
+    if(f.type!==2)continue;
+    const channel=lampClass(p);
+    if(!channel)continue;
+    if(channel==='deck'){counts.bridges++;continue;}
+    const rank=intensity.get(p.class);
+    if(!urban&&rank<.7)continue;
+    const width=streetWidth(p),level=+p.ramp===1?rank*.73:rank;
+    const key=channel+'-'+width+'-'+level;
+    if(!batches.has(key))batches.set(key,{led:channel==='led',width,level,lines:[]});
+    batches.get(key).lines.push(f);
+    counts.roads++;
+  }
+  // Limit the compositing operations independently of the number of
+  // individual roads. Lighten keeps neighbourhood intersections from
+  // saturating to white or looking brighter than the airport approach.
+  for(const {led,width,level,lines} of batches.values()) {
+    ctx.beginPath();
+    for(const f of lines)trace(ctx,f.loadGeometry(),size/f.extent);
+    const stroke=(width,energy,spill)=>{
+      ctx.strokeStyle=colour(led?0:energy,led?energy:0,spill);
+      ctx.lineWidth=Math.max(.7,width*ppm);
+      ctx.stroke();
+    };
+    stroke(width+32,.027*level,.23*level);
+    stroke(width+10,.12*level,.43*level);
+    stroke(width,.33*level,.58*level);
+    // Local pools of light are smaller than the road surface. Vary their
+    // spacing by class and keep the uninterrupted lamp band underneath.
+    if(level>.2) {
+      const gap=(led?38:level>.6?33:45)*ppm;
+      ctx.setLineDash([Math.max(.45,.9*ppm),gap]);
+      stroke(Math.min(4.4,width*.64),.73*level,.75*level);
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+function neighbourhoods(ctx,layers,size,ppm,counts) {
+  const uses=layers.landuse;
+  for(let i=0;i<uses?.length;i++) {
+    const f=uses.feature(i);
+    if(f.type!==3||!['residential','commercial','retail','industrial'].includes(f.properties.class))continue;
+    ctx.fillStyle=colour(0,0,f.properties.class==='residential'?.13:.18);
+    ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,true);ctx.fill('evenodd');
+  }
+  const homes=layers.building;
+  if(!homes)return;
+  // One soft neighbourhood patch per footprint. Do not duplicate facade
+  // windows in the terrain, and never span disjoint buildings in one way.
+  const field=new Uint16Array(64*64);
+  for(let i=0;i<homes.length;i++) {
+    const f=homes.feature(i);
+    if(f.type!==3||+f.properties.hide_3d===1||+f.properties.render_min_height>0)continue;
+    for(const [ring] of classifyRings(f.loadGeometry())) {
+      if(ring.length<4)continue;
+      let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+      for(const p of ring) {
+        l=Math.min(l,p.x);r=Math.max(r,p.x);t=Math.min(t,p.y);b=Math.max(b,p.y);
+      }
+      const x=Math.floor((l+r)*32/f.extent),y=Math.floor((t+b)*32/f.extent);
+      if(x<0||x>=64||y<0||y>=64)continue;
+      field[y*64+x]++;
+      counts.buildings++;
+    }
+  }
+  const step=size/64;
+  for(let level=1;level<=3;level++) {
+    ctx.beginPath();
+    for(let i=0;i<field.length;i++) {
+      if(field[i]<(level===1?1:level===2?4:10))continue;
+      const k=Math.min(4,ppm*4);
+      ctx.rect((i%64)*step-k,Math.floor(i/64)*step-k,step+2*k,step+2*k);
+    }
+    ctx.fillStyle=colour(.035*level,0,.13+.095*level);
+    ctx.fill();
+  }
+}
+
+function water(ctx,layers,size,ppm) {
+  ctx.globalCompositeOperation='destination-out';
+  ctx.strokeStyle=ctx.fillStyle='#000';
+  for(const layer of [layers.water,layers.waterway])for(let i=0;i<layer?.length;i++) {
+    const f=layer.feature(i),p=f.properties;
+    if(f.type<2||p.brunnel==='tunnel'||+p.intermittent===1)continue;
+    ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,f.type===3);
+    if(f.type===3)ctx.fill('evenodd');
+    else {
+      ctx.lineWidth=(p.class==='river'?11:p.class==='canal'?6:2)*ppm;
+      ctx.stroke();
+    }
+  }
+}
+
+export function paintLamps(ctx,bytes,{size,z,lat}) {
   const {layers}=new VectorTile(new PbfReader(new Uint8Array(bytes)));
-  const scale=size*2**z/(40075016.686*Math.cos(lat*Math.PI/180));
-  const counts={buildings:0,roads:0,bridges:0,lamps:0};
+  const ppm=size*2**z/(40030228.88*Math.cos(lat*Math.PI/180));
+  const counts={buildings:0,roads:0,bridges:0};
   ctx.save();
-  try{
-    ctx.fillStyle='#000'; ctx.fillRect(0,0,size,size);
+  try {
     ctx.lineCap=ctx.lineJoin='round';
-    ctx.globalCompositeOperation='lighter';
-    const streets=layers.transportation;
-    for(let i=0;i<streets?.length;i++){
-      const f=streets.feature(i),p=f.properties,rank=roads.get(p.class);
-      if (rank===undefined||f.type!==2||p.brunnel==='tunnel'||p.indoor===1)continue;
-      const b=p.brunnel==='bridge'||p.class==='bridge';
-      const factor=size/f.extent;
-      const lit=b||rank>1||!!layers.building?.length;
-      if(!lit)continue;
-      const gap=scale*(b?20:rank>1?33:43);
-      const path=new Path2D();
-      for(const line of f.loadGeometry()){
-        if(line.length<2)continue;
-        path.moveTo(line[0].x*factor,line[0].y*factor);
-        for(let j=1;j<line.length;j++)path.lineTo(line[j].x*factor,line[j].y*factor);
-      }
-      const white=rank===3||b||sample(f.id??i)<.16;
-      const power=rank===0 ? .36 : rank===1 ? .65 : 1;
-      ctx.strokeStyle=white?'#ffe5b4':'#ff983c';
-      ctx.globalAlpha=power*.078;
-      ctx.lineWidth=Math.min(13,(18+4*rank)*scale);ctx.stroke(path);
-      ctx.globalAlpha=power*.19;
-      ctx.lineWidth=Math.max(1.1,(3.8+1.85*rank)*scale);ctx.stroke(path);
-      ctx.globalAlpha=.92*power;
-      ctx.strokeStyle=white?'#cee8ff':'#ffca76';
-      ctx.lineWidth=Math.max(1.25,scale*(3.6+rank));
-      ctx.setLineDash([.75,gap]);ctx.stroke(path);ctx.setLineDash([]);
-      counts.roads++;if(b)counts.bridges++;
-    }
-    const homes=layers.building;
-    const inks=['#ffbe6e','#ffd88e','#ffc575','#fef1ce','#bddfff','#ff9947'];
-    for(let i=0;i<homes?.length;i++){
-      const f=homes.feature(i);
-      if(f.type!==3)continue;
-      // Equal-height buildings share a feature. A single bounding box here
-      // would put thousands of lights over water and in the gaps between blocks.
-      const k=size/f.extent;
-      for(const [ring] of classifyRings(f.loadGeometry())){
-        if(!ring?.length)continue;
-        const id=Math.imul(x*f.extent+ring[0].x,73856093)^Math.imul(y*f.extent+ring[0].y,19349663);
-        const q=sample(id);
-        counts.buildings++;
-        if(q<.28)continue;
-        const dots=Math.min(9,1+Math.floor(ring.length*.14));
-        for(let j=0;j<dots;j++){
-          const r=sample(id+j*371+17),v=sample(id+j*317+51);
-          const index=Math.floor(v*(ring.length-1)),a=ring[index],b=ring[index+1]||a;
-          const u=(a.x+(b.x-a.x)*r)*k,w=(a.y+(b.y-a.y)*r)*k;
-          const width=.83+q*1.26;
-          ctx.fillStyle=inks[Math.floor(sample(id+j+9)*inks.length)];
-          ctx.globalAlpha=.037*q;ctx.fillRect(u-3.2,w-3.2,6.4,6.4);
-          ctx.globalAlpha=.12+.71*r*r;ctx.fillRect(u-width/2,w-width/2,width,width);
-          counts.lamps++;
-        }
-      }
-    }
+    ctx.globalCompositeOperation='lighten';
+    neighbourhoods(ctx,layers,size,ppm,counts);
+    streets(ctx,layers.transportation,counts.buildings>0,ppm,size,counts);
+    water(ctx,layers,size,ppm);
     return counts;
-  }finally{ctx.restore();}
+  } finally {ctx.restore();}
 }
