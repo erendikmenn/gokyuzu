@@ -6,6 +6,7 @@ import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { createDetailTiles } from './map-tiles.js';
+import { createChartFrame } from './chart-frame.js';
 import { chartAirports } from './chart-symbols.js';
 import { activeMap } from '../maps/index.js';
 
@@ -29,6 +30,7 @@ export function createMinimap() {
   let baked = false, bakeName = '';
   const bakeOf = () => activeMap().mapImage || 'bay-map';   // maps hook: the flight's map (src/maps/index.js)
   let drawnChart = null;
+  const frame = createChartFrame();
   function bake(name, chart) {
     bakeName = name;
     loadBayMap(name).then((m) => { if (m && bakeName === name) { drawnChart = chart; img = m.img; bounds = { minX: m.meta.minX, maxX: m.meta.maxX, minZ: m.meta.minZ, maxZ: m.meta.maxZ }; baked = true; version++; } });
@@ -211,7 +213,12 @@ export function createMinimap() {
 
     const px = f.position.x, pz = f.position.z;
     const sc = M / span;
-    const X = (x) => M / 2 + (x - px) * sc, Y = (z) => M / 2 + (z - pz) * sc;
+    // Match J even when the aircraft has arrived on a rotated route.
+    // A chart still loading keeps its predecessor's axes and artwork.
+    frame.set(drawnChart,world?.runways,px,pz);
+    const X = (x,z=pz) => M/2 + frame.dx(x-px,z-pz)*sc;
+    const Y = (z,x=px) => M/2 + frame.dz(x-px,z-pz)*sc;
+    X.heading = frame.heading;
 
     ctx.fillStyle = '#0c1d31';
     ctx.fillRect(0, 0, M, M);
@@ -220,7 +227,8 @@ export function createMinimap() {
       if (drawnChart) {
         const [a,b,c,d,x,z] = drawnChart.axes;
         ctx.save();
-        ctx.transform(a,b,c,d,X(x),Y(z));
+        frame.apply(ctx,M/2,M/2);
+        ctx.transform(a,b,c,d,M/2+(x-px)*sc,M/2+(z-pz)*sc);
         ctx.drawImage(img, bounds.minX*sc, bounds.minZ*sc, (bounds.maxX-bounds.minX)*sc, (bounds.maxZ-bounds.minZ)*sc);
         ctx.restore();
       } else ctx.drawImage(img, X(bounds.minX), Y(bounds.minZ), (bounds.maxX - bounds.minX) * sc, (bounds.maxZ - bounds.minZ) * sc);
@@ -239,8 +247,13 @@ export function createMinimap() {
     // 2 km grid
     const grid = span > 14000 ? 5000 : 2000;
     ctx.beginPath();
-    for (let x = Math.ceil((px - span / 2) / grid) * grid; x < px + span / 2; x += grid) { ctx.moveTo(X(x), 0); ctx.lineTo(X(x), M); }
-    for (let z = Math.ceil((pz - span / 2) / grid) * grid; z < pz + span / 2; z += grid) { ctx.moveTo(0, Y(z)); ctx.lineTo(M, Y(z)); }
+    const gx=frame.gridX(px,pz), gz=frame.gridZ(px,pz);
+    for (let x = Math.ceil((gx-span/2)/grid)*grid; x < gx+span/2; x += grid) {
+      const sx=M/2+(x-gx)*sc; ctx.moveTo(sx,0); ctx.lineTo(sx,M);
+    }
+    for (let z = Math.ceil((gz-span/2)/grid)*grid; z < gz+span/2; z += grid) {
+      const sy=M/2+(z-gz)*sc; ctx.moveTo(0,sy); ctx.lineTo(M,sy);
+    }
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.stroke();
 
     // bridges
@@ -248,7 +261,8 @@ export function createMinimap() {
     const bridgePoint = ([x,z]) => {
       if (!drawnChart) return [X(x),Y(z)];
       const [a,b,c,d,u,v] = drawnChart.axes;
-      return [X(u+a*x+c*z),Y(v+b*x+d*z)];
+      const i=u+a*x+c*z, j=v+b*x+d*z;
+      return [X(i,j),Y(j,i)];
     };
     for (const br of (drawnChart ? drawnChart.bridges || [] : BRIDGES)) {
       ctx.beginPath(); ctx.moveTo(...bridgePoint(br.a)); ctx.lineTo(...bridgePoint(br.b));
@@ -260,7 +274,7 @@ export function createMinimap() {
     for (const a of apts) for (const r of a.runways || []) {
       const [e0, e1] = r.ends || [];
       if (!e0 || !e1) continue;
-      ctx.beginPath(); ctx.moveTo(X(e0.x), Y(e0.z)); ctx.lineTo(X(e1.x), Y(e1.z));
+      ctx.beginPath(); ctx.moveTo(X(e0.x,e0.z), Y(e0.z,e0.x)); ctx.lineTo(X(e1.x,e1.z), Y(e1.z,e1.x));
       const w = Math.max(2.2, r.width * sc);
       ctx.lineWidth = w + 2; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
       ctx.lineWidth = w; ctx.strokeStyle = a.military ? '#cfe3ff' : '#e9eef5'; ctx.stroke();
@@ -294,7 +308,7 @@ export function createMinimap() {
     for (const a of apts) {
       const c = a.center || (a.runways && a.runways[0] && a.runways[0].center);
       if (!c) continue;
-      const x = X(c.x), y = Y(c.z);
+      const x = X(c.x,c.z), y = Y(c.z,c.x);
       if (x < -20 || x > M + 20 || y < -20 || y > M + 20) continue;
       const code = drawnChart?.airportNames?.[a.icao]?.code || AIRPORTS[a.icao]?.code || a.icao;
       label(code, x, y - 16 * Math.min(1, 9000 / span) - 6, 'center', '#5cf2c8', 'rgba(6,12,22,0.75)');
@@ -319,14 +333,14 @@ export function createMinimap() {
     if (overlay) overlay(ctx, X, Y, sc);
     // track line (where the velocity vector points)
     if (f.velocity && gs > 3) {
-      const vx = f.velocity.x / gs, vz = f.velocity.z / gs;
+      const vx = frame.dx(f.velocity.x,f.velocity.z)/gs, vz = frame.dz(f.velocity.x,f.velocity.z)/gs;
       ctx.beginPath(); ctx.moveTo(M / 2, M / 2); ctx.lineTo(M / 2 + vx * M * 0.7, M / 2 + vz * M * 0.7);
       ctx.setLineDash(DASH_TRACK); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(92,242,200,0.55)'; ctx.stroke(); ctx.setLineDash(NO_DASH);
     }
     // aircraft arrow
     ctx.save();
     ctx.translate(M / 2, M / 2);
-    ctx.rotate(hdg * DEG);
+    ctx.rotate(frame.heading(hdg * DEG));
     ctx.beginPath();
     ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath();
     ctx.lineJoin = 'round';
@@ -337,7 +351,7 @@ export function createMinimap() {
     // north + scale bar
     ctx.font = `800 10.5px ${SANS}`;
     ctx.textAlign = 'center';
-    const north = -(world?.runways?.headingOffset?.(px,pz) || 0) * DEG;
+    const north = frame.heading(-(world?.runways?.headingOffset?.(px,pz) || 0) * DEG);
     const nx = M/2+(M/2-10)*Math.sin(north), ny = M/2-(M/2-10)*Math.cos(north);
     ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', nx, ny);
     ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, ny);
