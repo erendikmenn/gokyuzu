@@ -35,10 +35,27 @@ for(const make of models)for(const resume of [false,true]){
     assert.ok(f.parkingBrake && distance(f.position,before)<.05);
   }
   press('manual');
-  assert.ok(ops.active===t && t.phase==='taxi' && !f.assist.on);
+  assert.ok(ops.active===t && t.phase==='taxi' && !f.assist.on && !t.manualGuide);
   g.dispose();
 }
 console.log('PASS recheck before first brake release and on resume,',models.length,'models');
+
+for(const granted of [false,true]){
+  const g=atExit(models[0]),t=g.ops.active;
+  if(granted){
+    g.permit('vacate','autoIn');
+    g.until('taxiIn',()=>t.driver.travelled>35);
+    g.lever.brake=1;
+    g.step();
+  } else g.press('manual');
+  assert.ok(!t.driver && t.phase==='taxi' && !t.atc);
+  assert.equal(!!t.manualGuide,granted);
+  g.world.runways=null;
+  g.step();
+  assert.ok(!t.manualGuide && !g.button('autoIn') && !g.button('planIn'));
+  g.dispose();
+}
+console.log('PASS only a current, approved line can guide manual taxi after takeover');
 
 // The A350 nose swings outside the centreline in a bend. Keep the
 // actual wheel paths and the nominal line protected at the same time.
