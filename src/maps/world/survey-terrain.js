@@ -44,7 +44,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   u.uEarth={value:earth};
   const inset=createLagoon(u,globalThis.irtifaInset,renderer,surveyAt);
   const images=createSurveyImagery(renderer,u,quality);
-  const cover=coverLayer(renderer,u,uploads);
+  const cover=coverLayer(renderer,u,uploads,ctx);
   const heights=relief(uploads.heightRenderer,u);
   const peaks=summitLayer(uploads.heightRenderer,u);
   u.uPeakArea.value.w=0;
