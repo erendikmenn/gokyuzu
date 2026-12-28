@@ -2,6 +2,7 @@
 // vertex buffers stay local even at the far end of an intercontinental leg.
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
+import { runwayLights } from './world-airfield-lights.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
@@ -489,6 +490,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
     radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
+  const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const lights = runwayLights(strips[0], frames, { x, z, elevation, radius, icao, gate },
+    nightK, mapped?.taxiPaths, compact);
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (hall) bridge?.connect([hall]);
@@ -509,10 +513,8 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
       const d = Math.hypot(x - position.x, z - position.z) - radius;
       stream?.update(d);
       bridge?.update();
-      for (const strip of strips) {
-        strip.visible = d < 40000;
-        if (strip.children[2]?.isInstancedMesh) strip.children[2].visible = d < 4500;
-      }
+      lights?.(d);
+      for (const strip of strips) strip.visible = d < 40000;
       if (mapped) {
         mapped.root.visible = d < 30000;
         if (mapped.centerline) mapped.centerline.visible = d < 4500;

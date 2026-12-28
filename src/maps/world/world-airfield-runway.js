@@ -2,18 +2,17 @@ import * as THREE from 'three';
 import { depthBias } from '../../world-sf/airports_ground.js';
 import { fieldMaterial } from './airfield-material.js';
 import { groundMap, layoutFor } from './airfield-ground.js';
-import { airfieldLights } from './airfield-lights.js';
 import { runwayPaint } from './world-airfield-paint.js';
 
 const natural = /^(?:GRASS|GRS|TURF|DIRT|EARTH|SAND|SOIL|GRAVEL|GRVL|GVL|GRE|SNOW|ICE|CLAY|SOD|LATERITE)(?:$|[ /-])/i;
 
-export function stripFrame({ ends, width, surface }) {
+export function stripFrame({ ends, width, surface, lit }) {
   const [a,b] = ends, length = Math.hypot(b.x-a.x, b.z-a.z);
   const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
   const along = (x,z) => (x-a.x)*dx + (z-a.z)*dz;
   const across = (x,z) => (z-a.z)*dx - (x-a.x)*dz;
   return {
-    ends, width, length, surface, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
+    ends, width, length, surface, lit, soft: natural.test(surface), heading: Math.atan2(dx,-dz),
     dx, dz, along, across,
     at: (u,s) => ({x:a.x - dz*u + dx*s, z:a.z + dx*u + dz*s}),
     contains(x,z,margin) {
@@ -170,7 +169,6 @@ export function worldRunway(frame, dominant, field, grain, night) {
     paint.receiveShadow = true;
     paint.renderOrder = 6;
     course.add(paint);
-    root.add(airfieldLights(strip,plan));
   }
   return root;
 }
