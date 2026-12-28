@@ -1,0 +1,51 @@
+// Browser fixtures always start the source game's environment and terrain.
+// World coordinates, image requests and camera movement use the game APIs.
+import * as T from 'three';
+import { createSFWorld } from '../../src/world-sf/index.js';
+import { loadWorldAssets } from '../../src/maps/world/game-data.js';
+import { worldAnchor } from '../../src/maps/world/game-map.js';
+import { freeGrid } from '../../src/maps/world/free-grid.js';
+
+export async function worldScene({ origin, field, width=960, height=540, altitude=1000, fov=45,
+  logDepth=true, night=false, powerPreference='default', renderer, archive=true }) {
+  if (archive) await loadWorldAssets(new URL('/js/dunya-2712-v1/',document.baseURI),new URLSearchParams('live=0'));
+  renderer ??= new T.WebGLRenderer({ preserveDrawingBuffer:true, logarithmicDepthBuffer:logDepth, powerPreference });
+  renderer.setSize(width,height,false);
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(fov,width/height,.5,118000);
+  const map = { id:'world', assets:'assets/sf/', ...(field ? worldAnchor(field) :
+    { utm:freeGrid(origin), region:{ origin, originUTM:[0,0] }, fields:[], runways:{airports:[]} }) };
+  const focus = { x:0, y:altitude, z:0 };
+  camera.position.set(0,altitude,0);
+  const world = await createSFWorld({ scene,renderer,camera,map,runways:map.runways,focus,night });
+  const floor = world.terrain;
+  world.setPlayable();
+  function render(dt=0) {
+    camera.updateMatrixWorld();
+    world.update(dt,camera);
+    renderer.render(scene,camera);
+  }
+  async function settle(ready,timeout=20000) {
+    const start = performance.now();
+    do {
+      render(.05);
+      await new Promise(requestAnimationFrame);
+      if (ready(floor.stats,performance.now()-start)) return;
+    } while (performance.now()-start < timeout);
+    throw Error('World scene did not settle '+JSON.stringify(floor.stats));
+  }
+  function dispose() {
+    floor.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+  return { scene,renderer,camera,map,world,floor,render,settle,dispose };
+}
+
+export function runwayViews(length) {
+  return [
+    ['approach',0,56,275,-180], ['touchdown',-5,14,-246,-318],
+    ['descent',-310,440,350,-380], ['apron',95,225,-length/2+158,-length/2],
+    ['reverse',0,60,-length-285,180-length],
+  ];
+}
