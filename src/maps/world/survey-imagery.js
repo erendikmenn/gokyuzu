@@ -2,7 +2,7 @@
 // colour space. Each slot has a geographic tag, age and coverage convention.
 import * as T from 'three';
 import { geoParts } from './precision.js';
-import { isBlueMarble } from './world-atlas.js';
+import { atlasCrop, isBlueMarble } from './world-atlas.js';
 import { planDistant, planTiles, streamTiles } from './surface-stream.js';
 
 const wrap = (x, m) => ((x % m) + m) % m;
@@ -100,15 +100,19 @@ export function createSurveyImagery(renderer, u, quality) {
   const survey = tile => has?.(geoKey(tile.key));
   // The catalogue can advertise a survey page whose payload failed.
   // Track the delivered image so the fallback keeps its true colour and mask.
-  const surveyed = new WeakSet();
+  const sources = new WeakMap();
+  const installed = Array(cells.length);
   const source = async (tile,signal) => {
     if (tile.wide) return globalThis.irtifaAtlas({n:1,x:tile.x*5+2,y:tile.y*5+2,wholePage:true},signal);
     const native=survey(tile);
-    const bytes=await globalThis.irtifaSurface?.(native?geoKey(tile.key):tileKey(tile.key),signal);
+    const key=native?geoKey(tile.key):tileKey(tile.key);
+    const bytes=await globalThis.irtifaSurface?.(key,signal);
     if(!bytes)return tile.n===1 ? globalThis.irtifaAtlas?.(tile,signal) ?? null : null;
     const image=await createImageBitmap(new Blob([bytes],{type:'image/webp'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
     if(image.width===side && image.height===side){
-      if(native)surveyed.add(image);
+      // A buffered image can be promoted by another tile object. Keep its
+      // exact coordinates and archive name on the decoded image until then.
+      sources.set(image,{kind:native?2:0,page:key,label:(native?'survey-':'s2-')+tile.n});
       return image;
     }
     image.close();
@@ -119,7 +123,14 @@ export function createSurveyImagery(renderer, u, quality) {
     tex.colorSpace=T.SRGBColorSpace;
     try {renderer.copyTextureToTexture(tex,maps,null,offsets.set(0,0,tile.slot));}
     finally {tex.dispose();}
-    const kind=surveyed.has(image)?2:isBlueMarble(image)?1:0;
+    let source=sources.get(image);
+    if (!source && !tile.wide) {
+      const packed=isBlueMarble(image);
+      source=packed ? {kind:1,page:'atlas40/'+atlasCrop(tile).key,label:'bmng'}
+        : {kind:0,page:'atlas/'+atlasCrop(tile,15).key+'.webp',label:'legacy-atlas'};
+    }
+    installed[tile.slot]=source;
+    const kind=source?.kind ?? (isBlueMarble(image)?1:0);
     const previous=masks[tile.slot];
     const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous):null;
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
@@ -151,11 +162,13 @@ export function createSurveyImagery(renderer, u, quality) {
     }
     stream.tick(dt);
     stats.colourSource='overview';
+    stats.colourPage=null;
     for(const [n,b] of [[50,31],[20,18],[4,9],[1,0]]){
       const x=wrap(Math.floor((p.lon+180)*n),360*n),y=Math.min(180*n-1,Math.floor((90-p.lat)*n));
-      const c=cells[b+x%3+3*(y%3)];
+      const slot=b+x%3+3*(y%3),c=cells[slot];
       if(c.x!==x||c.y!==y||c.z<.5)continue;
-      stats.colourSource=c.w===2?'istanbul-s2-'+n:c.w===1?'bmng':'s2-'+n;
+      stats.colourSource=installed[slot].label;
+      stats.colourPage=installed[slot].page;
       break;
     }
   }

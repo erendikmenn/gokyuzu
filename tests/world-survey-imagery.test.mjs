@@ -27,7 +27,8 @@ const layer=createSurveyImagery(renderer,u,{id:'high'});
 for(let i=0;i<36;i++){layer.update(p,.17);await new Promise(resolve=>setImmediate(resolve));}
 assert.equal(layer.water(p),true);
 assert.equal(layer.water({...p,lon:-152}),null,'no stale reuse when slot collides');
-assert.equal(layer.stats.colourSource,'istanbul-s2-50');
+assert.equal(layer.stats.colourSource,'survey-50');
+assert.equal(layer.stats.colourPage,'s2/50/17999/4206.webp');
 assert.ok(issued<=18);
 assert.equal(copies.length,18);
 assert.equal(u.uWorldImages.value.colorSpace,T.SRGBColorSpace);
@@ -105,10 +106,35 @@ const view={}, border=createSurveyImagery(renderer,view,{id:'high'});
 const belgium={lon:3.79,lat:50.9,altitudeM:8488};
 for(let i=0;i<48;i++){border.update(belgium,.17);await new Promise(resolve=>setImmediate(resolve));}
 assert.equal(border.stats.colourSource,'bmng');
+assert.equal(border.stats.colourPage,'atlas40/36-7');
+border.update({...belgium,lon:4.1},.01);
+assert.equal(border.stats.colourSource,'survey-1');
+assert.equal(border.stats.colourPage,'s2/1/184/39.webp');
+border.update({...belgium,lon:7.1},.01);
+assert.equal(border.stats.colourSource,'overview');
+assert.equal(border.stats.colourPage,null,'no stale survey page after crossing the slot boundary');
 const adjacent=view.uPhotoPage.value;
 assert.equal(adjacent[183%3+3*(39%3)].w,1);
 assert.equal(adjacent[184%3+3*(39%3)].w,2);
 border.dispose();
+// A missing survey and an unavailable packed atlas may still yield an
+// older 15-degree sheet. Do not label that sheet as a Sentinel page.
+globalThis.fetch=async()=>new Response(new Uint8Array([4,5,6]));
+globalThis.createImageBitmap=async()=>({width:902,height:902,close(){}});
+globalThis.irtifaAtlas=createAtlas('https://local.invalid/');
+const legacy=createSurveyImagery(renderer,{}, {id:'low'});
+for(let i=0;i<24;i++){legacy.update(belgium,.17);await new Promise(resolve=>setImmediate(resolve));}
+assert.equal(legacy.stats.colourSource,'legacy-atlas');
+assert.equal(legacy.stats.colourPage,'atlas/12-2.webp');
+legacy.dispose();
+globalThis.irtifaHasAsset=id=>id.startsWith('v1/4/');
+globalThis.irtifaSurface=async id=>id.startsWith('v1/4/')?new Uint8Array([2]):null;
+globalThis.createImageBitmap=async bytes=>({width:512,height:512,close(){}});
+const live=createSurveyImagery(renderer,{}, {id:'low'});
+for(let i=0;i<24;i++){live.update(belgium,.17);await new Promise(resolve=>setImmediate(resolve));}
+assert.equal(live.stats.colourSource,'s2-4');
+assert.equal(live.stats.colourPage,'v1/4/735/156.webp');
+live.dispose();
 delete globalThis.irtifaAtlas;
 delete globalThis.OffscreenCanvas;
 console.log('PASS actual atlas fallback and neighbouring survey remain distinguishable');

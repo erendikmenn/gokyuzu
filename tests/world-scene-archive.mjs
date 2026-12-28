@@ -42,7 +42,7 @@ const result = await withWorldPage(page=>page.evaluate(async ()=>{
     const game = await worldScene({...options,renderer,archive:false});
     const stats = game.floor.stats;
     const snapshot = ()=>({uploads,source:stats.terrainMaterial,loaded:stats.loaded,dem:stats.dem,
-      fallback:stats.fallback,colour:stats.colourSource,
+      fallback:stats.fallback,colour:stats.colourSource,page:stats.colourPage,
       image:stats.survey,cover:stats.cover,center:stats.center,slots:stats.resident,capacity:stats.imageryMiB});
     return {...game,snapshot};
   }
