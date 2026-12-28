@@ -300,7 +300,7 @@ export function streamRegions(ctx,base,registry,factories){
   const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0,lens:createSurveyLens()};
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
-  let surveyEdge,edgeX,edgeZ,lastEdge;
+  let surveyEdge,edgeX,edgeZ,lastEdge,returning;
   function select(p,position,dt=0) {
     const match=selectRegion(p,districts||fields,pack?.id);
     if(!continuous)return match;
@@ -312,7 +312,24 @@ export function streamRegions(ctx,base,registry,factories){
     let d=Math.min(bay,surveyDistance(p,cruise),match?.d??Infinity);
     const prior=surveyEdge;
     surveyEdge=d;
-    if(d>=release)return null;
+    if(d>=release){
+      // An arrival reset can place the camera just beyond the release
+      // band of the very chart being flown back into. Keep this one
+      // scene dormant only across such a cut. A normal crossing in the
+      // outbound direction still frees the chart at the original edge.
+      if(pack?.id===id && position?.y>=1500 && d<release+12000){
+        const now=performance.now();
+        if(!returning && prior<release && d-prior>Math.max(2000,6500*dt))
+          returning={since:now,nearest:d};
+        if(returning && now-returning.since<7500 && d<=returning.nearest+10){
+          returning.nearest=Math.min(d,returning.nearest);
+          return {id,d,dormant:true};
+        }
+      }
+      returning=null;
+      return null;
+    }
+    returning=null;
     if(d>=preload && pack?.id!==id && !(pending && desired===id)) {
       // At 16× a 4K facade atlas can take longer than the last 7 km
       // before the first blend. Only use the outer retention band while
@@ -452,7 +469,13 @@ export function streamRegions(ctx,base,registry,factories){
         console.warn('[world] regional package unavailable',id,e);
       });
     }
-    if(pack){
+    stats.retainedRegion=match?.dormant?desired:null;
+    if(pack&&match?.dormant){
+      // Do not advance the previous camera, upload tiles or expose
+      // stale collision, weather or lights on the far side of a cut.
+      toggle(null);
+      progress=0;
+    }else if(pack){
       frame(pack,utm,position,camera);
       toggle(!outgoing&&match.d<(active?6500:3500)?pack:null);
       if(camera){
@@ -464,7 +487,7 @@ export function streamRegions(ctx,base,registry,factories){
     }
     // Start fetching before ownership changes. The original region keeps
     // every runway, building and tree even if the extra stream is offline.
-    const supplement=supplementFor(pack,position);
+    const supplement=match?.dormant?null:supplementFor(pack,position);
     const extra=active&&supplement;
     base.setSupplement?.(extra);
     stats.regionalDetails=extra?'active':pack?.detailPending?'loading':'off';
