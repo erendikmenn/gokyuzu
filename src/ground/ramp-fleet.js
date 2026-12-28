@@ -671,21 +671,35 @@ export function nearFleet(name,axles,trim=0,aircraft){
     color.addUpdateRange(meter[0]*3,meter.length*12);
     color.needsUpdate=true;
   }
-  const wheelPose=new T.Object3D();
-  function roll(angle,steer,twist=0){
+  const wheelPose=new T.Matrix4(),angles=new T.Euler(0,0,0,'YXZ');
+  const reverse=new T.Quaternion(0,1,0,0),outward=new T.Quaternion();
+  // Store the physical rotation before turning the right-hand rim out.
+  // The low-detail GLB has its own left and right wheels already.
+  const hubs=stations.flatMap(d=>sides.map(side=>({
+    d,x:side*((axles[0]-w)*.5+.012),angle:0,steer:0,lift:0,rotation:new T.Quaternion(),
+  })));
+  function poseWheels(twist=0){
     flex(twist);
     let i=0;
-    for(const d of stations)for(const side of sides){
-      wheelPose.position.set(side*((axles[0]-w)*.5+.012),r+(side*d<0?twist:-twist),-d);
-      // Reversing the axle must not reverse the tread at the pavement.
-      wheelPose.rotation.set(side>0?-angle:angle,(d===stations[0]?steer:0)+(side>0?pi:0),0,'YXZ');
-      wheelPose.updateMatrix();wheels.setMatrixAt(i++,wheelPose.matrix);
+    for(const hub of hubs){
+      hub.lift=hub.x*hub.d<0?twist:-twist;
+      hub.rotation.setFromEuler(angles.set(hub.angle,hub.steer,0));
+      const rotation=hub.x>0?outward.multiplyQuaternions(hub.rotation,reverse):hub.rotation;
+      wheelPose.makeRotationFromQuaternion(rotation).setPosition(hub.x,r+hub.lift,-hub.d);
+      wheels.setMatrixAt(i++,wheelPose);
     }
     wheels.instanceMatrix.needsUpdate=true;
     wheels.boundingSphere=null;
   }
+  function roll(angle,steer){
+    for(const hub of hubs){
+      hub.angle=angle;
+      hub.steer=hub.d===stations[0]?steer:0;
+    }
+    poseWheels();
+  }
   roll(0,0);
-  return {group,roll,delivered,dispose(){
+  return {group,hubs,poseWheels,roll,delivered,dispose(){
     shadow.geometry.dispose();shadow.material.dispose();
     freePlate?.();shell.geometry.dispose();wheels.geometry.dispose();wheels.dispose();paint.dispose();
   }};

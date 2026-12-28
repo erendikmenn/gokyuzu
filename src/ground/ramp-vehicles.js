@@ -15,30 +15,49 @@ const axles = {
 // Fit the rigid tractor to all four contact patches, in its own heading
 // frame. On a twisted slab the remaining diagonal displacement belongs to
 // the suspension. Keep the same frame for both LODs and the draw pin.
-function tugBed(height) {
-  const [width,,w,[front,rear]]=axles.tug, track=(width-w)/2+.012;
+function tugBed(height,{hubs,poseWheels}) {
+  const [,radius,,[front,rear]]=axles.tug,track=hubs[1].x;
   const up=new THREE.Vector3(0,1,0), normal=new THREE.Vector3(), tilt=new THREE.Quaternion();
-  let base,centre,twist;
-  return (o,p,y,moved)=>{
-    if(moved || y!==base){
-      base=y;
-      const fl=height(station(p,front,-track)),fr=height(station(p,front,track));
-      const rl=height(station(p,rear,-track)),rr=height(station(p,rear,track));
-      const right=(fr-fl+rr-rl)/(4*track), aft=(rl-fl+rr-fr)/(2*(front-rear));
-      normal.set(-right,1,-aft).normalize();
-      tilt.setFromUnitVectors(up,normal);
-      centre=(fl+fr+rl+rr)/4;
-      twist=(fl-fr-rl+rr)*.25*normal.y;
+  const previous=hubs.map(()=>new THREE.Vector3()),mid=new THREE.Quaternion();
+  const point=new THREE.Vector3(),step=new THREE.Vector3();
+  let base;
+  return (o,p,last)=>{
+    const y=height(p),moved=!last || p.x!==last.x || p.z!==last.z || p.h!==last.h;
+    if(!moved && base===y)return false;
+    base=y;
+    const fl=height(station(p,front,-track)),fr=height(station(p,front,track));
+    const rl=height(station(p,rear,-track)),rr=height(station(p,rear,track));
+    const right=(fr-fl+rr-rl)/(4*track), aft=(rl-fl+rr-fr)/(2*(front-rear));
+    normal.set(-right,1,-aft).normalize();
+    tilt.setFromUnitVectors(up,normal);
+    const twist=(fl-fr-rl+rr)*.25*normal.y;
+    mid.copy(o.quaternion);
+    o.position.set(p.x,(fl+fr+rl+rr)/4,p.z);
+    o.quaternion.setFromAxisAngle(up,-p.h*rad).multiply(tilt);
+    // Resolve each hub's travel in the frame halfway through the bend.
+    // This preserves reverse rotation across north, includes road grade
+    // and excludes suspension travel and sideways scrub at full lock.
+    mid.slerp(o.quaternion,.5).invert();
+    for(let i=0;i<hubs.length;i++){
+      const hub=hubs[i];
+      point.set(hub.x,radius,-hub.d).applyQuaternion(o.quaternion).add(o.position);
+      if(last && moved){
+        step.subVectors(point,previous[i]).applyQuaternion(mid);
+        hub.steer=hub.d===front && Math.abs(step.z)>.0005
+          ? THREE.MathUtils.clamp(Math.atan(step.x/step.z),-.55,.55) : 0;
+        const travel=step.z*Math.cos(hub.steer)+step.x*Math.sin(hub.steer);
+        hub.angle=(hub.angle+travel/radius)%(2*Math.PI);
+      }
+      previous[i].copy(point);
     }
-    o.position.y=centre;
-    o.quaternion.multiply(tilt);
-    return twist;
+    poseWheels(twist);
+    return true;
   };
 }
 
 // Keep the original vertices as an immutable bind pose. No extra draw per
 // wheel, and neither the static apron nor the second trailer gets deformed.
-function rig(body, name, trim) {
+function rig(body, name, trim, hubs) {
   const [width, r, w, stations] = axles[name];
   const source = body.geometry.attributes, original = source.position;
   const geometry = body.geometry = body.geometry.clone();
@@ -54,28 +73,25 @@ function rig(body, name, trim) {
     if (name === 'stairs_truck' && z >= 3.5 && y > 3.2) deck.push(i);
     const hub = Math.sign(x) * (width / 2 - w / 2 + .02);
     if (Math.abs(Math.abs(x - hub) - w / 2) > .008) continue;
-    for (const d of stations) {
+    for (let j=0;j<stations.length;j++) {
+      const d=stations[j];
       const rho = Math.hypot(y - r, z + d);
-      if (rho < .008 || Math.abs(rho - r) < .008) tyres.push({ i, d, hub });
+      if (rho < .008 || Math.abs(rho - r) < .008) tyres.push({ i,d,hub,wheel:hubs[2*j+Number(x>0)] });
     }
   }
   if (trim) {
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }
-  const v = new THREE.Vector3(), front = new THREE.Euler(0, 0, 0, 'YXZ'), rear = front.clone();
+  const v = new THREE.Vector3();
   let lift = 0;
-  function animate(angle, steer, floor, twist, rolling) {
+  function animate(floor, rolling) {
     if (rolling) {
-      front.y=steer;
-      front.x=rear.x=angle;
-      for (const { i, d, hub } of tyres) {
-        const angles = d === stations[0] ? front : rear;
-        v.set(original.getX(i) - hub, original.getY(i) - r, original.getZ(i) + d).applyEuler(angles);
-        const offset=hub*d<0 ? twist : -twist;
-        position.setXYZ(i, v.x + hub, v.y + r + offset, v.z - d - (d < 0 ? trim : 0));
+      for (const { i, d, hub, wheel } of tyres) {
+        v.set(original.getX(i) - hub, original.getY(i) - r, original.getZ(i) + d).applyQuaternion(wheel.rotation);
+        position.setXYZ(i, v.x + hub, v.y + r + wheel.lift, v.z - d - (d < 0 ? trim : 0));
         if (normal) {
-          v.fromBufferAttribute(source.normal, i).applyEuler(angles);
+          v.fromBufferAttribute(source.normal, i).applyQuaternion(wheel.rotation);
           normal.setXYZ(i, v.x, v.y, v.z);
         }
       }
@@ -99,9 +115,9 @@ export function vehicle(library, root, name, height, mounts, aircraft) {
   const trim = name === 'fuel_truck' ? tankerTrim(aircraft) : 0;
   const near = nearFleet(name, axles[name], trim, aircraft);
   mounts?.apply(near.group);
-  const bed=name==='tug' ? tugBed(height) : null;
+  const bed=name==='tug' ? tugBed(height,near) : null;
   if(bed)mounts?.bindTug?.(o);
-  const wheels = body?.isMesh ? rig(body, name, trim) : null;
+  const wheels = body?.isMesh ? rig(body, name, trim, near.hubs) : null;
   const lod = new THREE.LOD(), far = new THREE.Group();
   if(o.children.length)far.add(...o.children);
   // The close model sets its own per-part flags, including transparent
@@ -113,26 +129,28 @@ export function vehicle(library, root, name, height, mounts, aircraft) {
   o.visible = true;
   root.add(o);
   const [,r,,stations]=axles[name];
-  let last,angle=0,steer=0,twist=0;
-  function move(p, floor = 3.56) {
+  let last,angle=0,steer=0;
+  function drive(p) {
     const h = p.h * rad;
     const ds = last ? (p.x - last.x) * Math.sin(h) - (p.z - last.z) * Math.cos(h) : 0;
     const delta = last ? (p.h - last.h) * rad : 0;
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
     o.position.set(p.x, height(p), p.z);
     o.rotation.set(0,-h,0);
-    const offset=bed ? bed(o,p,o.position.y,!last || p.x!==last.x || p.z!==last.z || p.h!==last.h) : 0;
-    const rolling=ds!==0 || turn!==0 || steer!==0 || offset!==twist;
+    const rolling=ds!==0 || turn!==0 || steer!==0;
     if(rolling){
       // Below half a millimetre a change in the parked pose is not a
       // steering arc. Dividing by that residual can snap to full lock.
       steer=Math.abs(ds)>.0005
         ? -THREE.MathUtils.clamp(Math.atan((stations[0]-stations[1]-trim)*turn/ds),-.55,.55) : 0;
       angle=(angle-ds/r)%(2*Math.PI);
-      twist=offset;
-      near.roll(angle,steer,twist);
+      near.roll(angle,steer);
     }
-    wheels?.animate(angle,steer,floor,twist,rolling);
+    return rolling;
+  }
+  function move(p, floor = 3.56) {
+    const rolling=bed ? bed(o,p,last) : drive(p);
+    wheels?.animate(floor,rolling);
     last ??= {};
     last.x=p.x;last.z=p.z;last.h=p.h;
   }
