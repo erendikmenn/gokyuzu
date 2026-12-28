@@ -192,7 +192,7 @@ function courseMaterial(frame, grain, night, paint, renderer) {
       shader.fragmentShader.replace('#include <roughnessmap_fragment>',wear);
   };
   if (paint) depthBias(mat,5);
-  return receive ? fieldReceiver(mat) : mat;
+  return receive ? fieldReceiver(mat, paint) : mat;
 }
 
 // A regional departure can have no World runway in view. Keep all strip

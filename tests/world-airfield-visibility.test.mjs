@@ -32,6 +32,8 @@ for (const code of ['LFPG','KJFK','SBGR','EGLL']) {
       assert.ok(sh.uniforms.uFieldView, name);
       assert.match(sh.fragmentShader,/fieldVisibility\(fieldP\)/);
       assert.match(sh.fragmentShader,/fieldSpot/);
+      assert.equal(sh.fragmentShader.includes('#define FIELD_BEADS'),
+        ['runway-markings','taxi-markings','gate-lead-in'].includes(name), name);
       assert.ok(!compile(d.material).uniforms.uFieldView);
       assert.deepEqual(mesh.geometry.attributes.position.array, d.geometry.attributes.position.array);
       assert.deepEqual(mesh.geometry.index?.array,d.geometry.index?.array);

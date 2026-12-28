@@ -44,7 +44,7 @@ export function standLighting(strip,night,renderer) {
     const m=strip.getObjectByName(name)?.material;
     if (!m?.map || !m.isMeshStandardMaterial) continue;
     if (renderer?.isWebGLRenderer && fieldNight({nightK:night,renderer})) {
-      if (m.emissiveMap!==m.map) fieldReceiver(m);
+      if (m.emissiveMap!==m.map) fieldReceiver(m, name==='gate-lead-in');
       m.emissiveMap=m.map;
       m.emissive.setScalar(0);
       continue;

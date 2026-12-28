@@ -209,5 +209,5 @@ function paintMaterial(night,grain) {
         totalEmissiveRadiance += yellow * (taxiNight * .085 * line);
       `);
   };
-  return receive ? fieldReceiver(m) : m;
+  return receive ? fieldReceiver(m, true) : m;
 }
