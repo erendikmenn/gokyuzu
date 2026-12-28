@@ -11,7 +11,7 @@ export function gateLoad(spec,dispatch,unlimited) {
   const zfw=(dispatch?.mass??m.typical)-fuel;
   const count=Math.max(0,Math.min(BAGS,Math.floor((zfw-m.empty)/BAG)));
   const initialFuel=unlimited?fuel:Math.min(fuel,.75*m.fuelTypical);
-  return {fuel,zfw,count,shutDownAtGate,initial:{parkingBrake:true,fuel:initialFuel,mass:zfw-count*BAG+initialFuel}};
+  return {fuel,zfw,count,shutDownAtGate,initial:{atStand:true,parkingBrake:true,fuel:initialFuel,mass:zfw-count*BAG+initialFuel}};
 }
 
 export function shutDownAtGate(view) {

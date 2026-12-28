@@ -567,6 +567,32 @@ impl FixedWing {
         self.assist_reset();
     }
 
+    // Same loaded-tyre plane as FixedWingModel._fitStand. Only used for a
+    // dispatch at a stand with the brake set, never a touchdown or taxi.
+    fn fit_stand(&mut self, start: &Start, w: W, heading: f64) {
+        let (mut y, mut pitch, mut roll) = (self.pos.y, 0.0, 0.0);
+        let mut q = Quat::IDENTITY;
+        for pass in 0..5 {
+            q.set_from_euler_yxz(pitch, -heading, roll);
+            let (mut dy, mut dp, mut dr, mut pp, mut rr) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for wh in &self.wheels {
+                let mut v = wh.r0;
+                let (p, b) = (-v.z, v.x);
+                v.apply_quaternion(&q);
+                let e = ground_at(w, start.x + v.x, start.z + v.z) - y - v.y;
+                if pass == 4 && m::abs(e) >= self.s0 { return; }
+                dy += wh.share * e;
+                dp += wh.share * e * p; pp += wh.share * p * p;
+                dr += wh.share * e * b; rr += wh.share * b * b;
+            }
+            if !(pp > 0.0 && rr > 0.0) { return; }
+            y += dy; pitch += dp / pp; roll += dr / rr;
+            if !(pitch * pitch + roll * roll < 0.16 * 0.16) { return; }
+        }
+        self.quat.set_from_euler_yxz(pitch, -heading, roll);
+        self.pos.y = y;
+    }
+
     pub(crate) fn reset_ground(&mut self, start: &Start, w: W, heading: f64, opts: &ResetOpts) {
         self.sys.gear_handle_down = true; self.sys.gear = 1.0;
         let to = opts.flap_index.or(self.s.takeoff_flap_index).unwrap_or(0.0);
@@ -587,6 +613,7 @@ impl FixedWing {
             low = m::min2(low, v.y);
         }
         self.pos.set(start.x, g - low, start.z);
+        if opts.at_stand == Some(true) && self.sys.parking_brake { self.fit_stand(start, w, heading); }
         self.velocity.set(0.0, 0.0, 0.0);
         self.contact = true; self.wheel_was = true; self.wow = true;
         self.act.trim = self.s.takeoff_trim;
@@ -1801,12 +1828,12 @@ pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAltern
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Start { pub x: f64, pub z: f64, pub heading: Option<f64>, pub altitude: Option<f64>, pub speed: Option<f64> }
 
-/// `reset` opts: { mass, fuel, flapIndex, gearDown, throttle, verticalSpeed, approach, bank, parkingBrake }.
+/// `reset` opts: { mass, fuel, flapIndex, gearDown, throttle, verticalSpeed, approach, bank, parkingBrake, atStand }.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ResetOpts {
     pub mass: Option<f64>, pub fuel: Option<f64>, pub flap_index: Option<f64>, pub gear_down: Option<bool>,
     pub throttle: Option<f64>, pub vertical_speed: Option<f64>, pub approach: Option<bool>, pub bank: Option<f64>,
-    pub parking_brake: Option<bool>,
+    pub parking_brake: Option<bool>, pub at_stand: Option<bool>,
 }
 
 impl FwSpec {

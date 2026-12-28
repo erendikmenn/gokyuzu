@@ -504,14 +504,14 @@ fn opt_b(x: f64) -> Option<bool> { if x.is_nan() { None } else { Some(x != 0.0) 
 pub unsafe extern "C" fn gk_fw_reset(
     h: *mut FwHandle, x: f64, z: f64, heading: f64, altitude: f64, speed: f64,
     mass: f64, fuel: f64, flap_index: f64, gear_down: f64, throttle: f64, vertical_speed: f64, approach: f64, bank: f64,
-    parking_brake: f64,
+    parking_brake: f64, at_stand: f64,
 ) {
     let hd = fw(h);
     hd.model.events.clear();
     let start = Start { x, z, heading: opt(heading), altitude: opt(altitude), speed: opt(speed) };
     let opts = ResetOpts {
         mass: opt(mass), fuel: opt(fuel), flap_index: opt(flap_index), gear_down: opt_b(gear_down), throttle: opt(throttle),
-        vertical_speed: opt(vertical_speed), approach: opt_b(approach), bank: opt(bank), parking_brake: opt_b(parking_brake),
+        vertical_speed: opt(vertical_speed), approach: opt_b(approach), bank: opt(bank), parking_brake: opt_b(parking_brake), at_stand: opt_b(at_stand),
     };
     let present = hd.world.present;
     let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };

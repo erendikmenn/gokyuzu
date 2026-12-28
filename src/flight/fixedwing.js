@@ -323,6 +323,37 @@ export class FixedWingModel {
     return windAt(this._wx, this._aglCG, out);
   }
 
+  _fitStand(start, world, heading) {
+    // Find the resting plane through the actual loaded tyre contacts.
+    // r0 is at the specified static strut compression. Re-sample after
+    // each tilt because the feet move horizontally about the CG. Symmetric
+    // left/right gear and share = static load fraction put the weighted
+    // wheel centroid on the CG, decoupling height, pitch and roll.
+    let y = this._pos.y, pitch = 0, roll = 0;
+    for (let k = 0; k < 5; k++) {
+      _euler.set(pitch, -heading, roll, 'YXZ');
+      _qInv.setFromEuler(_euler);
+      let dy = 0, dp = 0, dr = 0, pp = 0, rr = 0;
+      for (const w of this._wheels) {
+        const r = w.r0, p = -r.z, b = r.x;
+        _v1.copy(r).applyQuaternion(_qInv);
+        const e = groundAt(world, start.x + _v1.x, start.z + _v1.z) - y - _v1.y;
+        // A discontinuity can leave a wheel out of reach. Fall back to
+        // the original high point instead of stretching a strut to it.
+        if (k === 4 && Math.abs(e) >= this._s0) return;
+        dy += w.share * e;
+        dp += w.share * e * p; pp += w.share * p * p;
+        dr += w.share * e * b; rr += w.share * b * b;
+      }
+      if (!(pp > 0 && rr > 0)) return;
+      y += dy; pitch += dp / pp; roll += dr / rr;
+      // Reject extreme tilts on steep or corrupt terrain (> ~9 degrees).
+      if (!(pitch * pitch + roll * roll < .16 * .16)) return;
+    }
+    this._quat.setFromEuler(_euler.set(pitch, -heading, roll, 'YXZ'));
+    this._pos.y = y;
+  }
+
   _resetGround(start, world, heading, opts) {
     const spec = this.spec, sys = this.sys;
     sys.gearHandleDown = true; sys.gear = 1;
@@ -341,6 +372,7 @@ export class FixedWingModel {
       low = Math.min(low, _v1.y);
     }
     this._pos.set(start.x, g - low, start.z);
+    if (opts.atStand && sys.parkingBrake) this._fitStand(start, world, heading);
     this.velocity.set(0, 0, 0);
     this._contact = true; this._wheelWas = true; this.wow = true;
     this.act.trim = spec.fcs.takeoffTrim ?? 0;
