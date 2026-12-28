@@ -9,6 +9,19 @@ import { eastRiver } from './bridge-east-river.js';
 import { quayLanding, seine } from './bridge-seine.js';
 import { joinMouths } from './bridge-mouths.js';
 import { supports } from './bridge-supports.js';
+import { polygons } from './city-zones.js';
+
+// A restricted upper-floor footway on an airport apron represents the
+// boarding bridge. Its path must not grow a second concrete viaduct
+// through the articulated sleeve, parked aircraft or servicing crew.
+function onApron(air,extent) {
+  const size=256,mask=new Uint8Array(size*size);
+  polygons(air,p=>p.class==='apron',(a,b)=>mask.fill(1,a,b),null,size);
+  return line=>line.some(p=>{
+    const x=Math.floor(p.x*size/extent),z=Math.floor(p.y*size/extent);
+    return x>=0&&x<size&&z>=0&&z<size&&mask[z*size+x];
+  });
+}
 
 // Fallback widths include the edges of the slab. The transport class
 // alone never indicates a crossing.
@@ -239,6 +252,7 @@ export function bridgePaths(bytes,job) {
   if(!layer?.extent)return [];
   const span=40030228.88/16384/Math.cosh(Math.PI*(1-(job.y+.5)/8192));
   const half=span/2, step=span/layer.extent, routes=[],ways=[],outlines=[],surface=[],tunnels=[];
+  let apron;
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i),p=f.properties;
     // Keep the lazy feature, not a second set of decoded road coordinates.
@@ -256,7 +270,10 @@ export function bridgePaths(bytes,job) {
     if(f.type!==2||!carriesTraffic(p))continue;
     const kind=kindOf(p);
     const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
+    const boarding=layers.aeroway&&kind==='walk'&&p.subclass==='footway'&&
+      (p.access==='no'||p.access==='private')&&+p.level>0;
     for(const line of f.loadGeometry()) {
+      if(boarding&&(apron??=onApron(layers.aeroway,layer.extent))(line))continue;
       addWay(ways,local(line,step,half),kind,width,level);
     }
   }

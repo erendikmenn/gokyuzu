@@ -19,6 +19,21 @@ assert.ok(center.width>=9 && center.width<=15);
 assert.equal(center.wet,false,'land viaducts need no water');
 console.log('PASS only identified z14 bridge ways, including grouped overpasses');
 
+// Mixed feature as seen on real aprons at LTAC, LTBJ, KJFK and SBGR.
+// Preserve the second path of that same feature if it misses the apron.
+const air={aeroway:[[{class:'apron'},[[1800,1880],[2310,1880],[2310,2200],[1800,2200]],3]]};
+const sleeve={...footway,level:2,access:'no'};
+const outside=across.map(([x,y])=>[x,y+540]);
+assert.equal(bridgePaths(vectors([[sleeve,across]],air),tile).length,0);
+assert.equal(bridgePaths(vectors([[{...sleeve,access:'private'},across]],air),tile).length,0);
+const mixed=bridgePaths(vectors([[sleeve,[across,outside]]],air),tile);
+assert.equal(mixed.length,1);
+assert.ok(mixed[0].points.every(p=>p.z>250));
+for(const p of [{...sleeve,access:'yes'},{...sleeve,level:0},{...road,access:'no',level:2}])
+  assert.equal(bridgePaths(vectors([[p,across]],air),tile).length,1);
+assert.equal(bridgePaths(vectors([[sleeve,across]]),tile).length,1);
+console.log('PASS no duplicate deck under jetways, preserving public, off-apron and motor traffic');
+
 // Both neighbouring PBFs carry a clipped copy including a 64-unit margin.
 // The road reverses direction in the eastern tile and touches the north edge.
 const west=bridgePaths(vectors([[road,[[3900,0],[4030,130],[4160,260]]],
