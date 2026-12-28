@@ -1,47 +1,52 @@
-// node tests/world-seat-airframe.test.mjs
+// node tests/world-seat-airframe.test.mjs (also GK_FDM=wasm)
 import assert from 'node:assert/strict';
-import { routeAirframe } from '../src/maps/world/route-view.js';
-import { SPEED_MPS } from '../src/maps/world/journey.js';
+import { aircraft } from './world-a350-fixture.mjs';
 
-const update = routeAirframe(), dt = 1 / 60;
-let frame;
-const rig = { update(step, state) { assert.equal(step, dt); frame = state; } };
-const point = Object.freeze({ altitudeM: 1250 });
-update(rig, point, dt, 0, null, false);
-assert.equal(frame.airspeed, SPEED_MPS);
-assert.equal(frame.gForce, 1);
-const route = frame;
-update(rig, point, dt, -.38, null, true);
-assert.equal(frame, route);
-assert.ok(frame.gForce > 1 && frame.gForce < 1.1);
-const lamps = frame.lights;
-assert.ok(lamps.landing && !lamps.taxi);
-update(rig, { ...point, bankRad: 0, speedMps: 0, gear: 1 }, dt, .38, null, true);
-assert.equal(frame.gForce, 1);
+const { body, rig, scene, view, host, world } = await aircraft();
+const dt = 1/60, spot = rig.object.getObjectByName('landing_spot');
+const flex = side => body.getObjectByName('flex_' + side + '_1').rotation.z;
+const frame = host.frame(), lamps = frame.lights, engines = frame.engines;
+function draw(night) {
+  scene.userData.nightK = +night;
+  const vis = host.frame();
+  assert.equal(vis, frame);
+  assert.equal(vis.lights, lamps);
+  assert.equal(vis.engines, engines);
+  const physical = structuredClone(vis);
+  rig.update(dt, vis);
+  assert.deepEqual(vis, physical, 'rendering must not mutate the simulation clock, lights or engine state');
+  return spot.intensity;
+}
 assert.equal(frame.airspeed, 0);
-assert.equal(frame.lights, lamps);
-assert.ok(lamps.taxi);
+assert.ok(frame.onGround && lamps.taxi && !lamps.landing);
+assert.equal(draw(false), 0);
+const taxi = draw(true);
+assert.ok(taxi > 0);
+assert.equal(Math.abs(flex('L')), 0);
 
-// Flight dynamics own their visual state. Entering night must not change
-// the aircraft clock or leave the taxi light override enabled on exit.
-const physical = Object.freeze({ time: 30, gear: 1, airspeed: 78, gForce: 1.2,
-  lights: Object.freeze({ taxi: false }), engines: [{ n1: .67 }, { n1: .66 }] });
-const flight = { getVisualState: () => physical };
-update(rig, point, dt, 0, flight, true);
-const nightFlight = frame;
-assert.notEqual(frame, physical);
-assert.equal(frame.airspeed, physical.airspeed);
-assert.equal(frame.gForce, physical.gForce);
-assert.equal(frame.engines, physical.engines);
-assert.equal(frame.lights, lamps);
-assert.equal(frame.time, dt * 4);
-update(rig, point, dt, 0, flight, true);
-assert.equal(frame, nightFlight);
-update(rig, point, dt, 0, flight, false);
-assert.equal(frame, physical);
-assert.equal(frame.lights.taxi, false);
-update(rig, point, dt, 0, null, false);
-assert.equal(frame, route);
-assert.equal(frame.lights, null);
-assert.equal(frame.airspeed, SPEED_MPS);
-console.log('PASS world A350 wing load, physical handoff and reusable night lighting');
+view.reset(world.spawns.find(s => s.final), world, { approach: true });
+const landing = draw(false);
+assert.ok(frame.airspeed > 65 && frame.airspeed < 90);
+assert.ok(!frame.onGround && !lamps.taxi && lamps.landing);
+assert.ok(landing > 0 && draw(true) > taxi);
+assert.equal(draw(false), landing);
+assert.ok(flex('L') < 0 && flex('R') > 0);
+view.command('lights');
+assert.equal(draw(true), 0);
+assert.ok(!body.getObjectByName('a350_lamps').visible);
+
+view.reset({ x: 0, z: 0, altitude: 10668, heading: 1, speed: 238 }, world);
+assert.equal(draw(true), 0);
+assert.ok(Math.abs(frame.airspeed - 238) < .01 && !lamps.taxi && !lamps.landing);
+assert.ok(Math.abs(view.gForce - 1) < .01);
+const input = { throttle: view.throttle, pitch: .2, roll: .35, brake: 0, yaw: 0 };
+for (let i = 0; i < 60; i++) {
+  host.step(dt, input);
+  draw(i < 30);
+}
+assert.ok(Math.abs(frame.time - 1) < .001);
+assert.ok(Math.abs(flex('L') + flex('R')) > 1e-5, 'differential wing load in a turn');
+assert.ok(view.gForce > 1 && Number.isFinite(view.gForce));
+assert.equal(frame.airspeed, view.airspeed);
+assert.ok(engines.every(e => e.n1 > 0));
+console.log('PASS  World A350 host, physical wing load, taxi/landing lamps, gear and day/night clock');
