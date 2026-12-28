@@ -7,6 +7,7 @@ import { createStandAllocator } from '../src/ground/stands.js';
 import { clearTowPath } from '../src/ground/guidance.js';
 import { towOptions } from '../src/ground/tow-path.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
+import { enters } from '../src/ground/taxi-graph.js';
 import jet from '../src/aircraft/a350/spec.js';
 
 groundPage();
@@ -60,3 +61,15 @@ assert.equal(legs([[-300,0],[45,0]]),null,'no space to clear and park');
 assert.equal(legs([[-50,0],[300,0]]),null,'no space to stop before entry');
 assert.equal(legs([[-300,0],[300,0]],{...strip,ident:''}),null,'unidentified active runway');
 console.log('PASS no implicit crossing at unsafe, partial or unidentified intersections');
+
+// Both endpoints and the crossing of the infinite centreline can lie
+// beyond the thresholds, yet the wing still overlaps the runway.
+const entersStrip=(x,z,u,v)=>enters({x,z},{x:u,z:v},[strip],jet.span/2+4);
+assert.ok(entersStrip(40,-1900,40,1900));
+assert.ok(entersStrip(35,1800,50,-1800));
+assert.ok(entersStrip(-200,-1535,200,-1535));
+assert.ok(!entersStrip(-200,-1580,200,-1580));
+assert.ok(!entersStrip(75,-1900,75,1900));
+assert.ok(!entersStrip(150,-1450,-15,-1690));
+assert.ok(entersStrip(0,0,0,0));
+console.log('PASS swept protection of runway ends and parallel segments');
