@@ -1,25 +1,35 @@
-# Dünya rotasını kaydetme ve sürdürme
+# Dünya uçuşunu kaydetme ve sürdürme
 
-**Kaydet ve duraklat** uçuşu o anda durdurur ve bulunduğunuz noktayı bu tarayıcıya kaydeder. Aynı tarayıcı profili ve aynı site adresiyle Dünya ekranına dönün. Üst bölümde kayıtlı rota ile kalan mesafeyi göreceksiniz. **Kaydı aç** konumu, gerçek başı, irtifayı ve elle uçuş ya da rota takibi seçimini geri getirir. Uçuş 1× hızda duraklatılmış olarak açılır. **Devam et** ile hareket başlar.
+Dünya etkin olan staging sürümünde sabit kanatlı serbest uçuş, oyunun ortak seyir kaydını kullanır.
+Uygun bir seyir durumunda duraklatma ekranından kayıt yapabilirsiniz. İlk hızlandırma seçimi de kaydı başlatabilir.
+Aynı tarayıcıda ve aynı site adresinde oyunu açtığınızda uyumlu bir kayıt varsa devam etme seçeneği sunulur.
+Kabul ederseniz uçuş duraklatılmış olarak 1× hızda açılır.
 
-- Tarayıcıda bir Dünya kaydı tutulur. Farklı bir rota bağlantısını açmak, o rotayı bitirmek veya başa almak bekleyen kaydı silmez. Bekleyen kayıt varken yeni uçuşu saklamak için **Üzerine kaydet** seçilir.
-- Otomatik kayıt uçuşta her 15 etkin saniyede, duraklatınca, ilerleme çubuğunda seçim tamamlanınca, hedefe yönelince ve sekme gizlenir veya sayfa kapanırken yapılır. Sekme gizliyken ve sayfa kapalıyken süre ilerlemez. Tarayıcı zorla kapatılırsa son başarılı kayıttan sonraki adımlar kaybolabilir.
-- Kaydedilmiş uçuşta **Başa dön** veya hedefe varış o uçuşun kaydını kaldırır. Rota değiştirmek önceki kaydı yeniden açma seçeneğini korur.
-- Katalog kapalıysa veya kullanılamıyorsa harita kayıtlı iki meydanla çalışır. Katalog açıksa kod ve konumu aynı kalan meydanların pistleri arka planda yüklenir. 3B pist denemesi, kamera, harita izi ve yerel eksen sayacı saklanmaz.
-- Bozuk ya da tanınmayan kayıt otomatik olarak değiştirilmez. Depolama engeli, dolu kota veya başka bir sekmede değiştirilmiş kayıt için ekranda uyarı gösterilir. Site verilerini silmek kaydı da siler.
+- Oyun kalkış ve varsa varış meydanını yeniden seçer. Konumun haritaya uygunluğunu denetler.
+  Kayıt uçuş durumunu, yakıtı, rotayı, hava durumunu ve otopilot ayarlarını taşır. Pist geometrisi katalogdan gelir.
+- Kayıt başladıktan sonra oyun görünür ve uçuş devam ediyorsa her 30 saniyede bir kaydetmeyi dener.
+  Duraklatma, sayfanın gizlenmesi ve sayfadan ayrılma da kayıt denemesi yapar.
+- Başka bir sekme daha yeni kayıt yaptıysa eski sekme bunu değiştiremez. Son veri bozuksa oyun aynı uçuşun
+  önceki geçerli kaydını deneyebilir. İniş, kaza ve yeniden başlatma etkin kaydı sonlandırır.
+- Uçak, harita veya başlangıç noktası uyuşmayan bağlantılar ile görev ve düello bağlantıları ayrı açılır.
 
-## Teknik kapsam
+## Kaynak ve testler
 
-`localStorage` anahtarı `gokyuzu.world-route`, sürüm 1, üst sınır 1024 karakter. Hazır rotalarda rota anahtarı, katalogda ayrıca iki meydanın kodları ve harita koordinatları kullanılır. Durum, yay üzerinde gidilen metreyi ve irtifayı taşır. Hedefe yeniden yönelindiğinde yeni yayın başlangıcı, elle uçuşta da uçak konumu ve gerçek baş saklanır. Bunlar yalnızca yerel simülasyon verileridir. Saat, kişi bilgisi, arama metni, meydan adı ve oturum kimliği saklanmaz.
+`src/app/main.js` haritayı ve meydanları yükler. `src/flight/long-haul-save.js` uçuşu denetler ve geri yükler.
+`src/flight/long-haul-store.js` yerel `gokyuzu.long-haul` ve `gokyuzu.long-haul.previous` kayıtlarını yönetir.
+Eski sayfanın kayıtları bu akışa taşınmaz veya silinmez.
 
-`src/maps/world/demo.js` içindeki `resume.onclick` işleyicisinde `reset(saved)` tamamlandığında rota, kaynak, uçuş, duraklama ve 1× hız uygulanmış olur. Başarılı devam olayının bağlanacağı nokta bu çağrının hemen sonrasıdır. Normal duraklatma düğmesi ve ilk sayfa açılışı ayrı akışlardır. Bu değişiklik telemetri göndermez. Kayıt nesnesi ve koordinatlar olaylara aktarılmamalıdır.
-
-## Yerel doğrulama
+Eski tarayıcı testi `tests/world-route-resume.mjs` ile kayıt testinin ortak senaryoları artık
+`tests/world-route-save.test.mjs` içinde gerçek uçuş modeliyle çalışır. Kinematik yayın elle uçuş,
+hedefe dönüş ve tarih çizgisi denetimleri `world-journey-resume` testinde korunur.
 
 ```sh
-node tests/world-journey-resume.test.mjs
 node tests/world-route-save.test.mjs
-node tools/serve.mjs 5868 --loopback
+node tests/world-journey-resume.test.mjs
+node tests/long-haul-save.test.mjs
+node tests/long-haul-store.test.mjs
+node tests/long-haul-panel.test.mjs
+GK_FDM=wasm node tests/world-route-save.test.mjs
 ```
 
-Sunucu çalışırken ikinci terminalde `node tests/world-route-resume.mjs` çalıştırın. Test yalıtılmış Chrome profili, sentetik meydanlar ve denetimli saat kullanır. Yerel uygulama kodu dışında istekleri engeller veya sentetik yanıt verir. Test bitince sunucuyu kapatın.
+Son komut için [yerel WASM derlemesi](../arch/rust-core.md) gerekir.

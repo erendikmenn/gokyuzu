@@ -1,69 +1,142 @@
-// node tests/world-route-save.test.mjs
+// Free-flight save and resume through the real World selection, FDM and
+// long-haul store. node tests/world-route-save.test.mjs (also GK_FDM=wasm)
 import assert from 'node:assert/strict';
-import { createJourney } from '../src/maps/world/journey.js';
-import { openRouteSave, ROUTE_KEY } from '../src/maps/world/route-save.js';
+import { setupPage } from './small-dom.mjs';
+import { gameDirectory } from './world-game-directory.mjs';
 
-const pair = [{ id: 'X-01', lat: 2, lon: 3, name: 'Sample', runways: [{}] },
-  { id: 'X-02', lat: 6, lon: 7, name: 'Test', runways: [] }];
-const presets = new Map([['test', pair]]);
-const flight = createJourney(...pair);
-let raw = null, full = false;
-const storage = {
-  getItem(key) { assert.equal(key, ROUTE_KEY); return raw; },
-  setItem(key, value) { assert.equal(key, ROUTE_KEY); if (full) throw Error(); raw = value; },
-  removeItem(key) { assert.equal(key, ROUTE_KEY); raw = null; },
-};
-const open = () => openRouteSave(presets, () => storage);
-const first = open();
-flight.step(45);
-assert.ok(first.save('test', flight));
-const old = raw, next = open();
-assert.equal(next.pending.id, 'test');
-assert.ok(next.protected);
-assert.equal(next.save('catalog', flight, pair), false);
-assert.equal(next.finish(), false);
-assert.equal(raw, old);
-assert.deepEqual(next.resume().flight.point, flight.point);
-assert.equal(next.resume(), null);
-flight.step(10, -45, 3);
-assert.ok(next.save('test', flight));
-assert.equal(first.finish(), false);
-assert.equal(first.save('test', flight), false);
-assert.equal(first.problem, 'changed');
-next.leave();
-assert.equal(next.pending.id, 'test');
-assert.ok(next.save('catalog', flight, pair, true));
-assert.ok(raw.length < 512);
-assert.doesNotMatch(raw, /name|Sample|runways|timestamp|rate|session/);
-const catalog = open();
-assert.deepEqual(catalog.pending.fields.map(f => f.id), ['X-01', 'X-02']);
-assert.deepEqual(catalog.resume().flight.point, flight.point);
-assert.ok(catalog.finish());
-assert.equal(raw, null);
-console.log('PASS  protected initial load, owner-only completion, stale tab, compact custom fields and explicit replacement');
+const oldKey = 'gokyuzu.world-route';
+const { store } = setupPage({ search: '?map=world&from=LTFM&to=KJFK&telemetry=0', store: { [oldKey]: 'untouched' } });
+document.baseURI = location.href;
+globalThis.irtifaStageGame = true;
+const directory = gameDirectory();
+globalThis.fetch = (url, options) => directory.respond(new URL(url).pathname, options.headers?.Range);
+const { loadMap, useMap } = await import('../src/maps/index.js');
+const { map } = await loadMap('world');
+useMap('world');
+const { createFixedWingModel, FDM } = await import('./fdm.mjs');
+const { default: spec } = await import('../src/aircraft/a350/spec.js');
+const { createInThreadHost } = await import('../src/sim/host.js');
+const { createRoute } = await import('../src/nav/route.js');
+const { checkpoint, restoreCheckpoint, onMap, validCheckpoint } = await import('../src/flight/long-haul-save.js');
+const { openCruiseStore, createRecorder, offerCheckpoint, SAVE_KEY } = await import('../src/flight/long-haul-store.js');
+const { createCruise } = await import('../src/flight/long-haul.js');
 
-const record = JSON.parse(old);
-for (const bad of ['{', 'null', 'x'.repeat(1025), ...[
-  { ...record, v: 2 }, { ...record, state: {} }, { ...record, id: 'constructor' },
-  ...[[], pair.slice(1), [pair[0], pair[0]], [{ ...pair[0], id: 'bad text' }, pair[1]],
-    [{ ...pair[0], lat: null }, pair[1]]].map(fields => ({ ...record, id: 'catalog', fields })),
-].map(s => JSON.stringify(s))]) {
-  raw = bad;
-  const store = open();
-  assert.equal(store.problem, 'invalid');
-  assert.equal(store.resume(), null);
-  assert.equal(store.save('test', flight), false);
-  assert.equal(raw, bad);
+function flight() {
+  const world = { region: map.region, runways: map.runways, getGroundHeight: () => 0,
+    getObstacleHeight: () => -Infinity, isWater: () => false, hitTest: () => null };
+  const simHost = createInThreadHost({ world });
+  const view = simHost.attach(createFixedWingModel(spec, { failureSeed: 7 }));
+  const navRoute = createRoute();
+  view.setRoute(navRoute);
+  view.reset({ x: 140000, z: -12000, altitude: 10668, heading: Math.PI / 2, speed: 238 }, world);
+  const input = { state: { throttle: view.throttle }, setThrottle(t) { this.state.throttle = t; } };
+  return { world, simHost, view, navRoute, input, readyAt: 1, paused: true, def: { spec, id: spec.id },
+    choice: { map: map.id, spawnId: map.spawns[0].id } };
 }
-raw = old;
-full = true;
-const quota = open();
-assert.equal(quota.save('catalog', flight, pair, true), false);
-assert.equal(quota.problem, 'storage');
-assert.equal(raw, old);
-assert.ok(quota.resume());
-const blocked = openRouteSave(presets, () => { throw Error(); });
-assert.equal(blocked.problem, 'storage');
-assert.equal(blocked.save('test', flight, null, true), false);
-assert.equal(blocked.resume(), null);
-console.log('PASS  corrupt and future saves, bad catalogue pairs, blocked storage and failed replacement');
+const advance = state => {
+  for (let i = 0; i < 20; i++) state.simHost.step(1 / 60, state.input.state);
+  state.simHost.frame();
+};
+const timers = new Set();
+globalThis.setInterval = (fn, ms) => { assert.equal(ms, 30000); timers.add(fn); return fn; };
+globalThis.clearInterval = fn => timers.delete(fn);
+const tick = () => { for (const fn of timers) fn(); };
+const raw = () => store.get(SAVE_KEY);
+const source = flight();
+source.navRoute.add(160000, -12000, { alt: 10668 });
+source.navRoute.add(210000, -13000);
+Object.assign(source.input.state, { roll: .1, pitch: .06 });
+advance(source);
+const recorder = createRecorder(source, openCruiseStore());
+assert.equal(recorder.flush(), undefined);
+assert.equal(recorder.save(), 'saved');
+const first = raw(), stale = openCruiseStore();
+assert.ok(first.length < 2048);
+assert.doesNotMatch(first, /runways|geometry|John F Kennedy|İstanbul|session|rate/);
+assert.deepEqual(stale.latest.worldFields, ['LTFM', 'KJFK']);
+assert.equal(stale.latest.ap, null);
+assert.ok(offerCheckpoint(new URLSearchParams('map=world'), stale.latest));
+for (const q of ['map=sf', 'mission=abc', 'aircraft=f16', 'sim=worker'])
+  assert.ok(!offerCheckpoint(new URLSearchParams(q), stale.latest));
+assert.equal(createRecorder(flight(), openCruiseStore()).save(), 'occupied');
+assert.equal(raw(), first);
+assert.equal(timers.size, 1);
+
+// A hidden or paused tab must not let the wall clock advance the record.
+advance(source);
+tick();
+assert.equal(raw(), first);
+document.hidden = true;
+source.paused = false;
+tick();
+assert.equal(raw(), first);
+assert.equal(recorder.flush(), 'saved');
+const flushed = raw();
+assert.notEqual(flushed, first);
+tick();
+assert.equal(raw(), flushed);
+document.hidden = false;
+advance(source);
+tick();
+assert.notEqual(raw(), flushed);
+assert.equal(stale.write(stale.latest), false);
+assert.equal(stale.clear(), false);
+const latest = raw(), saved = openCruiseStore().latest;
+assert.deepEqual(openCruiseStore().backup, JSON.parse(flushed));
+console.log('PASS  opt-in recording, compact field ids, protected links, stale tab, pause, hide and flush');
+
+// Replay the selection step from main.js before restoring the paused pose.
+await map.selectAirport('RJTT', 'YSSY');
+assert.ok(!onMap(saved, map));
+await map.selectAirport(...saved.worldFields);
+const resumed = flight();
+assert.ok(onMap(saved, map));
+assert.ok(restoreCheckpoint(resumed, saved, () => assert.fail('rollback')));
+assert.ok(resumed.paused);
+assert.equal(createCruise(resumed, () => {}).clock.rate, 1);
+const { view } = resumed;
+assert.deepEqual(view.position.toArray(), [saved.x, saved.y, saved.z]);
+assert.deepEqual([...view.quaternion.toArray(), ...view.velocity.toArray(), ...view.angularVelocity.toArray()], saved.motion);
+assert.equal(view.autopilot.on, false);
+assert.deepEqual(checkpoint(resumed).route, saved.route);
+assert.ok(view.engageNav());
+advance(resumed);
+const direct = checkpoint(resumed);
+assert.ok(direct.ap.lnav);
+const next = flight();
+assert.ok(restoreCheckpoint(next, direct, () => assert.fail('navigation rollback')));
+assert.ok(next.view.autopilot.lnav);
+assert.deepEqual(checkpoint(next).route, direct.route);
+assert.equal(raw(), latest);
+console.log('PASS ', FDM, 'World field re-selection, paused manual and NAV restore beyond the initial chart');
+
+for (const worldFields of [[], ['X', 'Y', 'Z'], ['bad text'], [null], ['A', 'X--Y']])
+  assert.equal(validCheckpoint({ ...saved, worldFields }), false);
+for (const change of [{ v: 2 }, { route: {} }, { spawn: 'constructor' }, { map: 'sf' }, { motion: [] }])
+  assert.equal(validCheckpoint({ ...saved, ...change }), false);
+store.set(SAVE_KEY, '{');
+assert.ok(openCruiseStore().recovered);
+assert.deepEqual(openCruiseStore().latest, JSON.parse(flushed));
+store.delete(SAVE_KEY + '.previous');
+for (const bad of ['{', 'null', 'x'.repeat(160001), JSON.stringify({ ...saved, v: 2 })]) {
+  store.set(SAVE_KEY, bad);
+  assert.equal(openCruiseStore().latest, null);
+  assert.equal(raw(), bad);
+}
+store.set(SAVE_KEY, latest);
+const { getItem, setItem } = localStorage;
+localStorage.setItem = () => { throw Error('quota'); };
+assert.equal(recorder.save(), 'storage');
+assert.equal(raw(), latest);
+localStorage.setItem = setItem;
+localStorage.getItem = () => { throw Error('denied'); };
+assert.equal(openCruiseStore().latest, null);
+assert.equal(recorder.save(), 'storage');
+localStorage.getItem = getItem;
+assert.equal(recorder.save(), 'saved');
+source.view.reset({ x: 0, z: 0, heading: 0, altitude: 900, speed: 140 }, source.world);
+assert.equal(recorder.flush(), 'ended');
+assert.equal(timers.size, 0);
+assert.equal(openCruiseStore().latest, null);
+assert.equal(store.get(oldKey), 'untouched');
+console.log('PASS  bad fields and saves, backup recovery, quota, denied storage, retry and restart cleanup');
