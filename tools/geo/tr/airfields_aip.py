@@ -13,9 +13,6 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-warnings.filterwarnings('ignore')
-import pymupdf
-
 ROOT = Path(__file__).resolve().parents[3]
 SHARED = Path(os.environ.get('TR_SHARED', ROOT.parents[1] / 'ortak/veri'))
 OUT = Path(os.environ.get('TR_AIRFIELDS', SHARED / 'airfields'))
@@ -51,6 +48,16 @@ def degrees(s):
 def first(pattern, text, flags=re.I):
     m = re.search(pattern, text or '', flags)
     return m and m[1]
+
+
+def elevation_ft(text):
+    """DHMİ AD 2.2 item 3. Item 4 may give the geoid undulation in feet too."""
+    label = re.search(r'^\s*3\s+Elevation\s*/\s*Reference\b', text, re.I | re.M)
+    if not label:
+        return None
+    row = re.split(r'\n\s*4(?=\s)(?!\s*FT\b)|\bGeoid\b|\bAD\s*2\.3\b', text[label.end():], maxsplit=1, flags=re.I)[0]
+    ft = first(r'(-?\d{1,5}(?:[.,]\d+)?)\s*FT\b', row)
+    return num(ft) if ft else None
 
 
 def surface(text):
@@ -110,6 +117,9 @@ def lighting(row, head):
 
 
 def field(path):
+    warnings.filterwarnings('ignore')
+    import pymupdf
+
     doc = pymupdf.open(path)
     pages = [p.get_text() for p in doc]
     text = re.sub(r'[ \t\u00a0]+', ' ', '\n'.join(pages))
@@ -117,8 +127,11 @@ def field(path):
     name = re.search(r'LOCATION INDICATOR AND NAME\s+(.+)', text)
     out = dict(icao=code, name=name[1].split('-', 1)[-1].strip() if name else None, ends={}, taxiways={},
                amendment=max(re.findall(r'AMDT (\d\d/\d\d)', text), key=lambda s: s[3:] + s[:2], default=None))
-    m = re.search(r'\n\s*(-?\d{1,5}(?:\.\d+)?) ?FT ?(?:\(|/|\n)', text)
-    out['elevationFt'] = float(m[1]) if m else None
+    if code.startswith('LT'):
+        out['elevationFt'] = elevation_ft(pages[0])
+    else:  # AIP TRNC has its own layout.
+        m = re.search(r'\n\s*(-?\d{1,5}(?:\.\d+)?) ?FT ?(?:\(|/|\n)', text)
+        out['elevationFt'] = float(m[1]) if m else None
     # 2.8: 'TWY A: Width: 23 M'
     zone = text[text.find('APRONS, TAXIWAYS'):]
     for refs, w in re.findall(r'TWYs? ?([A-Z][A-Z0-9, and]*?) ?: ?\n? ?Width ?: ?\n? ?(\d{1,2}(?:[.,]\d+)?) ?M', zone[:9000]):
