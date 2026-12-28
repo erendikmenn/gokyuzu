@@ -216,6 +216,37 @@ function frame(pack,utm,position,camera){
   cam.updateMatrixWorld(true);
 }
 
+// The transparent globe is already the first translucent pass after native
+// terrain. Fade that one draw over the live region, including at night. Keep
+// the original clip w for UV interpolation and fog. Only during overlap, bias
+// distant ground towards the eye so small DEM differences can't punch holes
+// in the fade. Near cockpit and aircraft depth stays untouched.
+function globeBlend(object){
+  const group=object.getObjectByName('global-surface');
+  const mat=group?.children.find(o=>o.material?.defines?.WORLD_FLIGHT)?.material;
+  const depth='#include <logdepthbuf_vertex>',color='#include <colorspace_fragment>';
+  if(!mat?.transparent || !mat.vertexShader.includes(depth) || !mat.fragmentShader.includes(color))return null;
+  const write=mat.depthWrite;
+  const blend=mat.uniforms.uRegionBlend={value:0};
+  const uniform='uniform float uRegionBlend;\n';
+  mat.vertexShader=uniform+mat.vertexShader.replace(depth,`
+    ${depth}
+    if(uRegionBlend>0. && isPerspectiveMatrix(projectionMatrix)){
+      float bias = 1.-.42*smoothstep(300.,1400.,gl_Position.w);
+      #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+        vFragDepth = 1.+gl_Position.w*bias;
+      #else
+        gl_Position.z += projectionMatrix[3].z*(1./bias-1.);
+      #endif
+    }
+  `);
+  mat.fragmentShader=uniform+mat.fragmentShader.replaceAll(color,color+'\n gl_FragColor.a*=1.-uRegionBlend;');
+  return weight=>{
+    blend.value=weight;
+    mat.depthWrite=write && (weight===0 || weight===1);
+  };
+}
+
 export function streamRegions(ctx,base,registry,factories){
   const {map,focus}=ctx,utm=map.utm,stats=base.stats;
   let pack=null,pending=null,desired=null,active=null,stopped=false,retryAt=0;
@@ -225,6 +256,8 @@ export function streamRegions(ctx,base,registry,factories){
   const sample=(x,z)=>local.set(x,0,z).applyMatrix4(active.view);
   const geo=p=>utm.inv(p.x,-p.z);
   const original={...base};
+  const blend=globeBlend(base.object);
+  let progress=0;
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   function select(p) {
     return selectRegion(p,districts||fields,pack?.id);
@@ -253,16 +286,27 @@ export function streamRegions(ctx,base,registry,factories){
     if(next===active)return;
     next?.warm?.stop();
     active=next;
-    base.showGlobe(!active);
-    if(pack)pack.root.visible=!!next;
     stats.region=next?.id||null;
     stats.regionLayers=next?.layers.map(l=>l.object.name)||[];
+  }
+  function present(dt,camera){
+    // Query ownership still changes at its normal safety thresholds. The
+    // flight camera, route and the two regional grids keep moving throughout.
+    const step=blend && pack && camera ? T.MathUtils.clamp(dt,0,.1)/1.6 : 1;
+    progress=active?Math.min(1,progress+step):Math.max(0,progress-step);
+    if(pack)pack.root.visible=progress>0;
+    base.showGlobe(progress<1);
+    stats.regionBlend=T.MathUtils.smoothstep(progress,0,1);
+    blend?.(stats.regionBlend);
   }
   function tick(position,dt,camera){
     const point=geo(position);
     const match=select(point);
     desired=match?.id||null;
-    if(pack&&desired!==pack.id){
+    // An Istanbul preload can interrupt a Turkish district while it is
+    // still on screen. Finish the outgoing fade before recycling that pack.
+    const outgoing=blend && pack?.id==='tr' && desired==='ist' && progress>0;
+    if(pack&&desired!==pack.id&&!outgoing){
       toggle(null);
       releasePack(pack);pack=null;
     }
@@ -274,15 +318,16 @@ export function streamRegions(ctx,base,registry,factories){
     }
     if(pack){
       frame(pack,utm,position,camera);
-      toggle(match.d<(active?6500:3500)?pack:null);
+      toggle(!outgoing&&match.d<(active?6500:3500)?pack:null);
       if(camera){
         pack.terrain.update(dt,pack.cam);
         for(const layer of pack.layers)layer.update(dt,pack.cam);
-        if(!active)prepareRegion(pack);
+        if(!active&&progress===0)prepareRegion(pack);
       }
     }
-    if(!active||match.d>-3500)original.update(dt,camera||{position});
+    if(!active||(camera&&progress<1)||match.d>-3500)original.update(dt,camera||{position});
     else base.updateSigns(position);
+    present(dt,camera);
     if(!pack)country(point);
   }
   const obstacle={
@@ -332,6 +377,6 @@ export function streamRegions(ctx,base,registry,factories){
       if(!near(x,z))return original.isWater(x,z);
       const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
     },
-    dispose(){stopped=true;toggle(null);releasePack(pack);pack=null;original.dispose();},
+    dispose(){stopped=true;toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
   });
 }
