@@ -6,8 +6,8 @@ import { rampGeometry } from './ramp-fleet.js';
 const black=0x212633, webbing=0x323749, steel=0xaab4be, half=Math.PI/2;
 const capacity=16, height=.312;
 const styles=[
-  [0x3973ab,1,1,1], [0xce522b,.93,.96,1], [0x188985,.98,1,.97],
-  [0xeaae33,1,.95,.94], [0x894b74,.92,1.04,1], [0x426353,.95,.98,.94],
+  [0x338bd0,1,1,1], [0xef5523,.93,.96,1], [0x19b6a5,.98,1,.97],
+  [0xeaae33,1,.95,.94], [0xb04f88,.92,1.04,1], [0x58834e,.95,.98,.94],
   [0x465775,.93,1.02,.96], [0xc4b6a0,1,1,1],
 ];
 
@@ -89,7 +89,7 @@ export function baggage(root) {
       const [colour,w,h,d]=style(id);
       pose.position.copy(p);
       pose.rotation.set(pitch,yaw,0,'YXZ');
-      pose.scale.set(w,h,d);
+      pose.scale.set(w,h,d*.88);
       pose.updateMatrix();
       const solid=parts[id%3===1?1:0];
       solid.setColorAt(solid.count,tint.setHex(colour));

@@ -327,17 +327,39 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     if (!unloading) onArrival = parked;
     const initial = unloading ? Math.min(total,onArrival) : 0;
     const transfers = total - initial;
-    const travel = Math.min(3, transfers);
-    const fraction = loading ? 1-t.progress : t?.progress;
-    // A representative item occupies one position only, on belt OR dolly.
-    // Reach the roller before adding the case to the stack.
-    const cursor = (loading || unloading) ? (fraction || 0)*(transfers+travel-1) : 0;
-    const stowed = travel && (loading || unloading) ? initial+Math.max(0,Math.floor(cursor-travel)+1) : parked;
-    for(let i=0;i<stowed;i++) {
-      const cart = i<8 ? first : second;
-      const slot = (i%4 - 1.5)*.622;
-      const y = .731 + (i%8<4 ? 0 : bags.stackHeight(i-4));
-      bags.place(i,local(cart,slot,.304,y),Math.PI/2-cart.h*rad);
+    // Run the same path backwards to load. Each visible case has its own
+    // slot and leaves it only once. Keep a case on the intermediate rollers
+    // until it reaches the transverse feed instead of swapping carts in air.
+    const slot=i=>(i%4-1.5)*.622;
+    const trainStep=Math.hypot(first.x-second.x,first.z-second.z);
+    const along=i=>slot(i)-(i<8?0:trainStep);
+    const beltTime=3, slideTime=.87, runSpeed=1.52;
+    const finish=i=>beltTime+Math.abs(along(i))/runSpeed+slideTime;
+    const active=loading || unloading;
+    const fraction=loading ? 1-t.progress : t?.progress;
+    const cursor=active ? (fraction||0)*(transfers-1+finish(total-1)) : 0;
+    const lane=-.375, stack=.354;
+    for(let i=0;i<(active?total:parked);i++){
+      const cart=i<8 ? first : second;
+      const y=.731+(i%8<4?0:bags.stackHeight(i-4));
+      const time=cursor-(i-initial);
+      if(!active || i<initial || time>=finish(i)) {
+        bags.place(i,local(cart,slot(i),stack,y),Math.PI/2-cart.h*rad);
+      } else if(time>=beltTime){
+        const dist=along(i), run=Math.min(Math.abs(dist),(time-beltTime)*runSpeed);
+        const u=1+(time-finish(i))/slideTime;
+        const slide=ease((u-.22)/.78), side=lane+slide*(stack-lane);
+        const height=.834+Math.max(0,y-.834)*ease(u/.26)
+          +Math.min(0,y-.834)*ease((u-.64)/.36)+.06*4*slide*(1-slide);
+        const centre=local(first,Math.sign(dist)*run,side,height);
+        bags.place(i,centre,Math.PI/2-first.h*rad);
+        if(u>0){
+          // A short lifting tray clears the lower tier before sliding in.
+          const pad=raised(centre,-.025);
+          box(steel,pad,.52,.044,.43,first.h);
+          beam(yellow,local(first,slot(i)-(i<8?0:trainStep),lane,.788),pad,.081,.054);
+        }
+      }
     }
     const aft = aircraft==='a350';
     if (aft && k>.4) aftBay(nose,hold);
@@ -345,11 +367,21 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     if (!unfold) return;
     // The level feed passes through the open side of the first cart.
     // Its rollers and the main belt pivot together at the inboard edge.
-    const feed = local(first,0,-.484,.748);
+    const feed = local(first,0,lane,.748);
+    const throat = local(first,0,-.756,.748);
+    // Rollers bridge the couplers only after both frames have straightened.
+    const gap=trainStep-2.78;
+    if(unfold>.01){
+      const start=local(first,-1.39,lane,.764), tip=local(first,-1.39-gap*unfold,lane,.764);
+      beam(dark,start,tip,.689,.081);
+      for(let i=0;i<6;i++)
+        box(bright,raised(lerp(start,tip,(i+.5)/6),.052),.659,.031,.061*unfold,nose.h);
+      for(const x of [-.35,.35])box(yellow,local(first,-1.39-gap*unfold/2,lane+x,.793),.038,.048,gap*unfold,nose.h);
+    }
     const a = local(first,0,-.772-.59*unfold,.748);
     const b = lerp(a, local(nose, ...hold), unfold);
     const span = a.distanceTo(b);
-    beam(dark,feed,a,1,.133);
+    beam(dark,throat,a,1,.133);
     beam(dark, a, b, 1, .17);
     for(const roller of [a,b]) {
       const shaft = {...roller,h:first.h};
@@ -358,12 +390,12 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     for (const side of [-.52, .52]) {
       const edge = q => local({ ...q, h: nose.h }, side, 0, .06);
       beam(steel, edge(a), edge(b), .07, .19);
-      beam(steel,edge(feed),edge(a),.074,.166);
+      beam(steel,edge(throat),edge(a),.074,.166);
       beam(yellow,raised(edge(a),.105),raised(edge(b),.105),.048,.033);
       box(yellow,edge(a),.221,.22,.097,nose.h);
       box(0xba3021,raised(edge(a),.145),.11,.086,.095,nose.h);
     }
-    for(let i=1;i<=5;i++) box(bright,raised(lerp(feed,a,i/6),.072),.053,.027,.92,nose.h);
+    for(let i=1;i<=5;i++) box(bright,raised(lerp(throat,a,i/6),.072),.053,.027,.92,nose.h);
     const pivot = raised(lerp(a, b, .67), -.14);
     const mount = local(first,0,-.62,.439);
     beam(steel,mount,raised(a,-.22),.24,.119);
@@ -399,11 +431,17 @@ export function equipment(root, ground, aircraft, pavement = 0) {
         box(0x991e15,deck(.05,.49*x,.455),.153*w,.094,.092,h);
       }
     }
-    const bars = Math.min(27, Math.floor(span / .27));
-    for (let i = 1; i <= bars; i++)
-      box(steel, raised(lerp(a, b, i * .27 / span), .09), .054, .034, .92, nose.h);
-    if (travel && span>.1 && (loading || unloading)) {
-      const level=feed.distanceTo(a);
+    // Belt cleats move with the cases. Wrap at the axles, not in the
+    // middle of the visible deck. Keep the cleats tangent to the incline.
+    const level=feed.distanceTo(a);
+    const runLength=level+span+(aft ? .33 : 0);
+    const pitch=.27;
+    const offset=active ? (runLength*cursor/beltTime)%pitch : 0;
+    for(let d=pitch-offset;d<span && d<7.29;d+=pitch){
+      const from=Math.max(0,d-.027),to=Math.min(span,d+.027);
+      beam(steel,raised(lerp(a,b,from/span),.09),raised(lerp(a,b,to/span),.09),.906,.031);
+    }
+    if(transfers && span>.1 && active) {
       // Follow the two contact patches under each case as it rocks over
       // the hinge. Both endpoints include the height of the metal treads.
       const end=level+span;
@@ -413,8 +451,10 @@ export function equipment(root, ground, aircraft, pavement = 0) {
         p.y+=.086+.021*ease((d-level+.09)/.18);
         return p;
       };
-      for (let i=stowed-initial; i<Math.min(transfers,cursor); i++) {
-        const d=(end+(aft ? .33 : 0))*(1-(cursor-i)/travel);
+      for (let i=0;i<transfers;i++) {
+        const time=cursor-i;
+        if(time<=0 || time>=beltTime)continue;
+        const d=runLength*(1-time/beltTime);
         const lo=point(d-.29), hi=point(d+.29);
         const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
         const pitch=Math.atan2(hi.y-lo.y,run);

@@ -100,6 +100,37 @@ for(const id of ['a350','a320neo','b737']) {
   feeder.dispose();
   assert.equal(bay.children.length,0);
 }
+// Track physical identities all the way across the inter-cart bridge.
+// At 200 samples/s there must be no jump at either end of the feed.
+for(const id of ['a350','a320neo','b737']) {
+  const root=new T.Group(), loader=equipment(root,undefined,id);
+  const nose={x:0,y:0,z:0,h:0}, roads=serviceRoads(nose,id);
+  const train=roads.approach(nose).train(1).map(q=>({...q,y:0}));
+  const hardware=root.getObjectByName('baggage-fittings');
+  const [d,x]=roads.layout.hold, lane=train[1].x-.375;
+  for(const phase of ['unloading','loading']){
+    const previous=[], crossed=new Set(), belted=new Set();
+    for(let step=0;step<=1000;step++){
+      loader.begin();
+      loader.train(train,nose,roads.layout.hold,1,{phase,progress:step/1000,count:60,bags:phase==='loading'?0:60});
+      loader.finish();
+      for(let i=0;i<hardware.count;i++){
+        hardware.getMatrixAt(i,matrix);
+        const p=new T.Vector3().setFromMatrixPosition(matrix);
+        if(previous[i])assert.ok(previous[i].distanceTo(p)<.066,id+' discontinuous case '+i);
+        if(p.x<x+.15 && Math.abs(p.z+d)<.01)belted.add(i);
+        if(Math.abs(p.z+d-1.92)<.23){
+          assert.ok(Math.abs(p.x-lane)<.01 && Math.abs(p.y-.834)<.01);
+          crossed.add(i);
+        }
+        previous[i]=p;
+      }
+    }
+    assert.equal(belted.size,16);
+    assert.equal(crossed.size,8);
+  }
+  loader.dispose();
+}
 assert.ok(peak<18000);
 gear.dispose();
 assert.equal(scene.children.length,0);

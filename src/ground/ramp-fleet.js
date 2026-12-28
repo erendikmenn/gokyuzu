@@ -354,31 +354,31 @@ function model(name,[width,r,w,stations],panes){
     box(stripe,.806,1.87,4.562,.758,.057,.074);
     box(body,.806,1.923,4.539,.873,.055,.143);
   }else if(cart){
-    // A low, open baggage dolly. The belt delivers to x=-.74; keep the
-    // middle clear on that side, including the sightline from above.
+    // The inboard half is a roller lane. Half-width end gates retain the
+    // stacked cases while leaving a straight run through both dollies.
     const navy=0x314b60, rubberEdge=0x29363f, caution=0xffbb37;
     for(const s of sides){
       const z=s*1.405;
-      rounded(navy,0,.856,z,1.525,.298,.073,.025);
+      rounded(navy,.374,.856,z,.773,.298,.073,.025);
       // Tubular top rails, corner sockets and striped latch plates. The
       // aircraft-facing bay is kept clear of the moving belt and handles.
-      for(const x of [-.738,.738]){
+      for(const x of [.018,.738]){
         tube(steel,x,1.1,z,.064,.803,.064);
         box(rubberEdge,x,.895,z,.094,.252,.092);
         box(caution,x,1.025,z,.085,.046,.093);
         tube(rubberEdge,x,1.506,z,.074,.03,.074);
         for (const y of [.824,.95])tube(bright,x,y,z+s*.049,.024,.015,.024,half);
       }
-      for(const y of [1.047,1.266,1.49])tube(bright,0,y,z,.052,1.496,.052,0,0,half);
-      for(const x of [-.494,.494]){
+      for(const y of [1.047,1.266,1.49])tube(bright,.375,y,z,.052,.762,.052,0,0,half);
+      for(const x of [.142,.609]){
         box(rubberEdge,x,.853,s*1.445,.226,.093,.026);
         box(amber,x,.853,s*1.461,.196,.059,.015);
         box(bright,x,.874,s*1.469,.184,.009,.004);
       }
       box(steel,0,.463,s*1.53,.189,.12,.277);
-      box(navy,0,.83,s*1.449,.53,.17,.022);
-      box(caution,0,.83,s*1.465,.48,.106,.012);
-      for(const x of [-.17,-.057,.057,.17])box(rubber,x,.83,s*1.474,.047,.111,.009,0,0,.5);
+      box(navy,.374,.86,s*1.449,.245,.17,.022);
+      box(caution,.374,.86,s*1.465,.235,.106,.012);
+      for(const x of [.304,.377,.45])box(rubber,x,.86,s*1.474,.036,.111,.009,0,0,.5);
       for(const d of [-1.08,-.68,.68,1.08]){
         box(amber,s*.795,.645,d,.042,.047,.283);
         box(bright,s*.818,.652,d,.007,.026,.118);
@@ -404,6 +404,12 @@ function model(name,[width,r,w,stations],panes){
     tube(gold,0,.528,-2.03,.101,.024,.101);
     box(seam,0,.706,0,1.433,.036,2.718);
     for(let i=0;i<11;i++)box(steel,0,.725,-1.2+i*.24,1.407,.009,.029);
+    box(rubber,-.37,.758,0,.71,.065,2.787);
+    for(let j=-8;j<=8;j++){
+      box(steel,-.37,.801,j*.163,.667,.052,.083);
+      box(bright,-.37,.828,j*.163,.667,.01,.029);
+    }
+    for(const x of [-.711,-.03])box(caution,x,.792,0,.035,.051,2.807);
     box(0x314b60,.741,.827,0,.069,.28,2.733);
     for(const z of [-.64,.64])box(steel,.741,1.092,z,.046,.816,.051);
     for(const y of [1.045,1.271,1.493])tube(bright,.741,y,0,.049,2.835,.049,half);
