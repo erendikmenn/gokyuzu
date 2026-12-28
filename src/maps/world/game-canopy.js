@@ -1,5 +1,6 @@
 import { createCityTrees } from '../../world-sf/city_trees.js';
 import { surfaceFrame } from './surface-frame.js';
+import { shapeCrown, canopyShadows } from './tree-crowns.js';
 import { species } from './city-canopy.js';
 
 // Feed the same SF tree loader, two model LODs, projected 250 m bins,
@@ -45,6 +46,8 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
         indexUrl:base+'trees/trees.json',getH:getHeight,treeClear:null});
       if(closed){trees.disposeStream();return;}
       layer=trees;quality=ctx.quality;
+      for(const mesh of layer.object.children)shapeCrown(mesh);
+      canopyShadows(layer.object,quality);
       layer.object.name='world-vegetation';
       group.add(layer.object);
       stats.treePack='sf';
@@ -60,7 +63,11 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
     }
     layer.object.visible=visible;
     if(!visible){stats.cityTrees=0;return;}
-    if(quality!==ctx.quality){quality=ctx.quality;layer.setQuality(quality);}
+    if(quality!==ctx.quality){
+      quality=ctx.quality;
+      layer.setQuality(quality);
+      canopyShadows(layer.object,quality);
+    }
     layer.update(dt,ctx.camera);
     const detail=layer.stats;
     stats.cityTrees=detail.instances;stats.treeInstanceMB=detail.instMB;

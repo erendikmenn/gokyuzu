@@ -1,0 +1,80 @@
+import { BufferAttribute } from 'three';
+
+// The SF pack's distant leaf volume is a 20-face shell. At the side of a
+// valley that shell can fill 30–50 pixels. Keep its UVs, trunk, measured
+// height and materials, with two intersecting boughs in the same draw.
+// All transforms happen once per species on the World's private GLTFs.
+// [centre x,z in radii, width, depth, lower/upper fraction, rotation]
+const broad=[
+  [-.24,-.15,.82,.82,.04,1,.2],
+  [.36,.22,.71,.75,-.035,.85,-.71],
+];
+const spreading=[
+  [-.25,-.11,.82,.88,.08,1,.4],
+  [.34,.18,.78,.69,-.055,.78,-.47],
+];
+const single=[[0,0,1,1,0,1,0]];
+
+function split(geometry,lobes) {
+  if(lobes===1)return;
+  const n=geometry.attributes.position.count,index=geometry.index;
+  for(const [name,attr] of Object.entries(geometry.attributes)) {
+    const src=attr.array,array=new src.constructor(lobes*src.length);
+    for(let i=0;i<lobes;i++)array.set(src,i*src.length);
+    const copy=new BufferAttribute(array,attr.itemSize,attr.normalized);
+    geometry.setAttribute(name,copy);
+  }
+  if(index){
+    const faces=new Uint16Array(index.count*lobes);
+    for(let i=0;i<lobes;i++)for(let j=0;j<index.count;j++)faces[index.count*i+j]=n*i+index.getX(j);
+    geometry.setIndex(new BufferAttribute(faces,1));
+  }
+}
+
+export function shapeCrown(mesh) {
+  const {geometry:g,material:m}=mesh;
+  const type=/^tree_(.+)_lod1$/.exec(mesh.name)?.[1];
+  if(!type||!m?.name?.startsWith('leaves_')||g.userData.worldCrown)return;
+  const attrs=g.attributes;
+  if(!attrs.position||!attrs.normal||!attrs.color||Object.values(attrs).some(a=>a.isInterleavedBufferAttribute))return;
+  const n=attrs.position.count;
+  if(n>120)return;
+  const pine=type==='pine'||type==='cypress',needle=pine||type==='conifer';
+  const lobes=pine?spreading:type==='conifer'||type==='shrub'?single:broad;
+  g.computeBoundingBox();
+  const {min,max}=g.boundingBox;
+  const w=(max.x-min.x)/2,d=(max.z-min.z)/2,h=max.y-min.y;
+  if(Math.min(w,d,h)<.01)return;
+  split(g,lobes.length);
+  const {position,normal,color}=g.attributes;
+  for(let i=0;i<lobes.length;i++) {
+    const [dx,dz,sx,sz,low,high,angle]=lobes[i];
+    const c=Math.cos(angle),s=Math.sin(angle);
+    for(let j=n*i;j<n*(i+1);j++) {
+      const x=position.getX(j),z=position.getZ(j),t=(position.getY(j)-min.y)/h;
+      // Perturb by local position, not index: UV seams have duplicate
+      // vertices and must stay watertight even at extreme camera angles.
+      const variation=Math.sin(x*3.8/w+z*2.3/d+t*5.7);
+      const width=1+.095*variation;
+      const y=low+(high-low)*(t+variation*t*(1-t)*.34);
+      position.setXYZ(j,dx*w+width*(sx*c*x-sz*s*z),min.y+h*y,dz*d+width*(sx*s*x+sz*c*z));
+      // A crown is a canopy of translucent leaves. Favour skylight on
+      // lateral faces and retain the original ambient shading at its core.
+      const a=normal.getX(j)/sx,b=normal.getZ(j)/sz;
+      const ny=normal.getY(j)/(high-low)+.31,inv=1/Math.hypot(a,b,ny);
+      normal.setXYZ(j,(a*c-b*s)*inv,ny*inv,(a*s+b*c)*inv);
+      const light=(.96+.055*variation)*(i ? .94 : 1);
+      color.setXYZ(j,(.2+.8*color.getX(j))*light,(.2+.8*color.getY(j))*light,(.18+.82*color.getZ(j))*light);
+    }
+  }
+  // The darker needle texture needs slightly more diffuse reflection.
+  // No emissive term: trees must still disappear into a moonless night.
+  m.color.multiplyScalar(needle?1.78:1.24);
+  g.computeBoundingBox();g.computeBoundingSphere();
+  g.userData.worldCrown=true;
+}
+
+export function canopyShadows(group,quality) {
+  for(const mesh of group.children)if(mesh.geometry?.userData.worldCrown)
+    mesh.castShadow=!!quality?.cityShadows;
+}
