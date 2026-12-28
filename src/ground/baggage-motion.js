@@ -40,20 +40,21 @@ function lift(slot, t, cart, local, box) {
 // Across the hitch, follow both trolley heights and rock over the higher
 // lip. A straight interpolation over the entire train would pass through
 // the deck of the downhill trolley or hover above the other one.
-function across(d,first,second,gap,local) {
+function across(d,first,second,gap,local,edge) {
   const y=z=>lerp(0,second.y-first.y,Math.min(1,Math.max(0,(-z-bridgeEdge)/gap)));
-  const edge=.163, front=y(d+edge), back=y(d-edge);
+  const front=y(d+edge), back=y(d-edge);
   const slope=(front-back)/(edge*2);
-  let base=(front+back)*.5;
+  const reach=edge/Math.hypot(1,slope);
+  let base=Math.max(y(d+reach)-slope*reach,y(d-reach)+slope*reach);
   for(const lip of [-bridgeEdge,-bridgeEdge-gap])
-    if(Math.abs(lip-d)<edge)base=Math.max(base,y(lip)-slope*(lip-d));
+    if(Math.abs(lip-d)<reach)base=Math.max(base,y(lip)-slope*(lip-d));
   return [local(first,d,LANE,DECK+base),Math.atan(slope)];
 }
 
 // Distance increases from inside the hold towards the carts. At both belt
 // hinges track the two contact patches of the case, including the convex
 // crest where the straight chord would otherwise clip the last roller.
-function incline(age,line,a,b,feed,span,local,nose) {
+function incline(age,line,a,b,feed,span,nose,edge) {
   const {turn,depth,outside,foot,junction}=line;
   const u=Math.max(0,(age-foot)/(junction-foot));
   const level=a.distanceTo(feed);
@@ -61,24 +62,38 @@ function incline(age,line,a,b,feed,span,local,nose) {
     age<=outside ? lerp(-depth,clearance,(age-turn)/(outside-turn)) :
     age<=foot ? lerp(clearance,span,(age-outside)/(foot-outside)) :
     span+level*u*(1+u-u*u);
+  // Attitude can put the live sill several centimetres out of line with
+  // the dolly. Steer on the flat beds, keeping the full base perpendicular
+  // to the shaft while the case balances on either hinge.
+  const reference=half-nose.h*rad, dx=a.x-b.x, dz=a.z-b.z;
+  const x=Math.sin(reference), z=Math.cos(reference);
+  const skew=Math.atan2(dx*z-dz*x,dx*x+dz*z);
+  const yaw=reference+skew*ease((s+depth)/(depth-edge))*ease((span+level-s)/(level-edge));
   function contact(d) {
-    if(d<0)return local({...b,h:nose.h},0,d,.107);
-    if(d<=span){
+    if(d>=0 && d<=span){
       const p=b.clone().lerp(a,d/span);
       p.y+=.107;
       return p;
     }
-    const p=a.clone().lerp(feed,(d-span)/level);
-    p.y+=.086+.021*Math.max(0,1-(d-span)/.12);
+    const p=(d<0?b:a).clone(), offset=d<0?d:d-span;
+    p.x+=offset*Math.sin(yaw);
+    p.z+=offset*Math.cos(yaw);
+    p.y+=.107;
     return p;
   }
-  const edge=.25, lo=contact(s+edge), hi=contact(s-edge);
+  const lo=contact(s+edge), hi=contact(s-edge);
   const run=Math.hypot(hi.x-lo.x,hi.z-lo.z);
-  const pitch=Math.atan2(hi.y-lo.y,run), yaw=Math.atan2(lo.x-hi.x,lo.z-hi.z);
+  const pitch=Math.atan2(hi.y-lo.y,run);
   const p=lo.clone().lerp(hi,.5);
   if(Math.abs(s)<edge){
     const k=Math.hypot(lo.x-b.x,lo.z-b.z)/run;
     p.y+=Math.max(0,b.y+.107-lerp(lo.y,hi.y,k));
+  }else if(Math.abs(s-span)<edge){
+    // The chord over the concave hinge is shorter than the rigid base.
+    // Raise the case by the larger end overhang on the two support planes.
+    const extra=edge-Math.hypot(run,hi.y-lo.y)*.5;
+    const slope=(b.y-a.y)/Math.hypot(b.x-a.x,b.z-a.z);
+    p.y+=extra*Math.max(Math.sin(pitch),slope*Math.cos(pitch)-Math.sin(pitch));
   }
   return {p,yaw,pitch,level:s-span};
 }
@@ -103,16 +118,16 @@ export function moveBaggage(bags, total, run, first, second, nose, a, b, feed, l
     const d=slot.d-(slot.rear?step:0), branch=Math.sign(d);
     if(age>=run.line.junction){
       const along=lerp(branch*PITCH/2,d,travel(1+time/slot.arrive,Math.min(.15,.075/slot.arrive)));
-      const [p,roll]=across(along,first,second,step-bridgeEdge*2,local);
+      const [p,roll]=across(along,first,second,step-bridgeEdge*2,local,bags.halfWidth(id));
       bags.place(id,p,yaw,0,roll);
       continue;
     }
-    const pose=incline(age,run.line,a,b,feed,span,local,nose);
+    const pose=incline(age,run.line,a,b,feed,span,nose,bags.halfBase(id));
     const shift=age<run.line.turn ? -run.line.shift*ease(1-age/run.line.turn) :
       branch*PITCH/2*ease(pose.level/.355);
     // The transverse rollers divert the case onto its own side of the
     // T-junction before an opposing lift can enter the shared throat.
-    const p=shift?local({...pose.p,h:first.h},shift,0,0):pose.p;
+    const p=shift?local({...pose.p,h:(half-pose.yaw)/rad},shift,0,0):pose.p;
     bags.place(id,p,pose.yaw,pose.pitch);
   }
 }

@@ -45,6 +45,8 @@ export function baggage(root) {
       lod.position.copy(cart);
       detail.position.copy(cart).negate();
     },
+    halfBase(id) { return .251*cases[id].d; },
+    halfWidth(id) { return .178*cases[id].w; },
     place(id,p,yaw,pitch=0,roll=0) {
       const {soft,w,h,d}=cases[id];
       pose.position.copy(p);

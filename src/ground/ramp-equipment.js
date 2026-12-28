@@ -534,7 +534,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     else if(aft && k>.75 && t?.phase!=='disconnect'){
       // A smaller cross-bed turns the last case behind the aft jamb.
       // Keep the guard clear of the belt shaft and the 737 inward plug.
-      const edge=aircraft==='b737'?.594:.884;
+      const edge=aircraft==='b737'?.602:.884;
       const at=(d,x,y)=>local(nose,hold[0]-d,hold[1]-x,hold[2]+y);
       for(let i=0;i<7;i++)
         box(steel,at((edge-.45)/2,.13+i*.118,.085),.087,.044,.45+edge,nose.h);
@@ -542,27 +542,35 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(yellow,at(-.477,.468,.153),.768,.015,.046,nose.h);
       const guard=aircraft==='b737'?.23:.35;
       box(0x394d60,at((edge+guard)/2,.111,.389),.022,.564,edge-guard,nose.h);
-      box(0x394d60,at(edge,.506,.389),.812,.564,.014,nose.h);
+      box(0x394d60,at(edge,.506,.389),.812,.564,.009,nose.h);
       box(yellow,at((edge+guard)/2,.111,.67),.03,.027,edge-guard,nose.h);
     }
-    const a = local(first,0,-.772-.59*unfold,.748);
+    const a = local(first,0,-.772-.59*unfold,.727);
     const b = lerp(a, local(nose, ...hold), unfold);
-    const feed = local(first,0,lane,.748);
+    const feed = local(first,0,lane,.727);
     if(total){
       bags.locate(first);
       moveBaggage(bags,run?total:parked,run,first,second,nose,a,b,feed,local,box);
     }
     beltDeck(first,a,b,unfold);
     if (!unfold) return;
-    const throat = local(first,0,-.756,.748);
+    const throat = local(first,0,-.756,.727);
     // Rollers bridge the couplers only after both frames have straightened.
     if(unfold>.01){
       const start=local(first,-bridgeEdge,lane,.764);
       const tip=lerp(start,local(second,bridgeEdge,lane,.764),unfold);
       beam(dark,start,tip,.689,.081);
+      // Keep the top of each drive band flush with both end rollers,
+      // even if the trailers sit on different pavement samples.
+      const axis=tip.clone().sub(start).normalize();
+      const normal=new THREE.Vector3(0,1,0).addScaledVector(axis,-axis.y).normalize();
+      for(const s of [-1,1]){
+        const end=p=>local({...p,h:first.h},0,.145*s,.07).addScaledVector(normal,-.002);
+        beam(0x444d55,end(start),end(tip),.056,.004,0);
+      }
       for(let i=0;i<7;i++){
         const q={...lerp(start,tip,(i+.5)/7),h:first.h};
-        const diameter=.095*unfold, y=.07-diameter*.5;
+        const diameter=.095*unfold, y=.07-(diameter*.5+.004)/normal.y;
         tubes.beam(bright,local(q,0,-.327,y),local(q,0,.327,y),diameter,diameter);
       }
       for(const x of [-.35,.35])
@@ -583,10 +591,17 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(dark,tip,.362,.106,.144,nose.h+90);
       lamps.add(raised(tip,-.077),nose.h+90,t<.5?2.95:2.31,.306);
     }
-    beam(dark,throat,a,1,.133);
-    beam(dark, a, b, 1, .17);
+    beam(dark,throat,a,1,.17);
+    const bearing=Math.atan2(a.z-b.z,a.x-b.x)/rad;
+    const secant=span/Math.max(.000001,Math.hypot(b.x-a.x,b.z-a.z));
+    const top=.105-.085*secant;
+    beam(dark,raised(a,top),raised(b,top),1,.17);
+    // The crest takes the full weight while the case rocks from the
+    // incline onto the inboard rollers. Cover the gap above the shaft.
+    if(unfold>.98)
+      box(steel,local({...b,h:bearing},0,-.036,.1),.072,.014,.905,bearing);
     for(const roller of [a,b]) {
-      const shaft = {...roller,h:first.h};
+      const shaft = {...roller,h:bearing};
       tubes.beam(steel,local(shaft,-.561,0,0),local(shaft,.561,0,0),.187,.187);
     }
     for (const side of [-.52, .52]) {
@@ -597,10 +612,16 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       box(yellow,edge(a),.221,.22,.097,nose.h);
       box(0xba3021,raised(edge(a),.145),.11,.086,.095,nose.h);
     }
+    // Two traction bands carry the corners of short cases across the
+    // spaces between rollers as the inboard end tips onto the main belt.
+    for(const d of [-.116,.116]){
+      const end=p=>local({...p,h:first.h},d,0,.1055);
+      beam(0x444d55,end(throat),end(a),.058,.003,0);
+    }
     for(let i=1;i<=5;i++){
       const q={...lerp(throat,a,i/6),h:first.h};
       const diameter=.084*unfold;
-      const axis=d=>local(q,d,0,.085-diameter*.5);
+      const axis=d=>local(q,d,0,.104-diameter*.5);
       tubes.beam(bright,axis(-.462),axis(.462),diameter,diameter);
     }
     const pivot = raised(lerp(a, b, .67), -.14);
@@ -613,9 +634,10 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const pitch=.27;
     const speed=run ? (span-clearance)/(run.line.foot-run.line.outside) : 0;
     const offset=run ? (speed*(run.clock+run.rewind))%pitch : 0;
+    const height=.107-.0155*secant;
     for(let d=pitch-offset;d<span && d<7.29;d+=pitch){
       const from=Math.max(0,d-.027),to=Math.min(span,d+.027);
-      beam(steel,raised(lerp(a,b,from/span),.09),raised(lerp(a,b,to/span),.09),.906,.031);
+      beam(steel,raised(lerp(a,b,from/span),height),raised(lerp(a,b,to/span),height),.906,.031,0);
     }
   }
 
