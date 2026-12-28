@@ -12,6 +12,7 @@
 // Prototype path: GLSL through onBeforeCompile like the rest of the terrain; the permanent version is meant to be
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
+import { streetSurface } from './street-surface.js';
 import { assetData, reportLoadFailure, retryIn } from '../core/assets.js';
 import { decodePicture } from '../core/bitmap.js';
 
@@ -312,12 +313,7 @@ const LAND = /* glsl */`
       land = mix(land, mix(tgt, land, keep), sfExpIn * sfExpSure * (1.0 - far * 0.5));   // (on a border: the photo, from both sides)
       // roads: asphalt with a sub-pixel edge, lighter kerb / sidewalk band; pedestrian ways = stone paving
       float rd = (sfExpLin.g * 255.0 - 128.0) / 8.0;   // m, < 0 on the carriageway
-      float onRoad = 1.0 - smoothstep(-0.5 * sfExpPx - 0.1, 0.5 * sfExpPx + 0.1, rd);
-      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear * step(sfExpWay, 4.5);   // no kerb along footways
-      vec3 asph = rcl < 1.5 ? vec3(0.050) : rcl < 2.5 ? vec3(0.058) : rcl < 4.5 ? vec3(0.072, 0.070, 0.068) : vec3(0.20, 0.18, 0.15);
-      asph *= 1.0 + n1 * 0.18 * gNear;
-      land = mix(land, vec3(0.17, 0.165, 0.155), kerb * sfExpIn * 0.7);
-      land = mix(land, asph, onRoad * sfExpIn * mix(0.92, 0.75, far));
+${streetSurface}
 #if MAPEXP >= 2
       // quay / sea wall: a light stone coping in the first metre of land, darker wet stone just above the water
       float cd = (sfExpLin.b * 255.0 - 128.0) / 4.0;
