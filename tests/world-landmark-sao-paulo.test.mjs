@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkThresholds, close, measure } from './world-landmark-measure.mjs';
+import { checkThresholds, checkFacade, close, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   function survey(id,x,y,bearing,top) {
@@ -23,6 +23,7 @@ for(const detail of [false,true]) {
   close(se.roof(9,-1.6),56,.5,'curvature of the octagonal dome');
   assert.ok(se.count(p=>Math.abs(p.y-44)<.01&&Math.abs(Math.hypot(p.x,p.z+1.6)-13.5)<.01)>=8,'27 m cupola');
   assert.ok(se.count(p=>p.z>49.35&&Math.abs(Math.hypot(p.x,p.y-24.7)-4.42)<.01)>10,'rose window');
+  if(!detail)assert.equal(se.count(p=>p.z>49.5&&Math.abs(Math.hypot(p.x,p.y-24.7)-.72)<.01),24,'twelve distant rose ribs');
   assert.ok(se.roof(0,-58)>14&&!se.roof(13,-58),'apse narrows');
   for(let j=0;j<10;j++) {
     const z=j<5?-36.85+6.32*j:8.47+(j-5)*6.97;
@@ -34,6 +35,7 @@ for(const detail of [false,true]) {
   }
   close(se.roof(0,52),.26,.01,'first step');
   se.dispose();
+  checkFacade('catedral-da-se',detail,46);
 
   const masp=survey('masp',-46.6559635,-23.5614993,44,25);
   for(const x of [-37,37])for(const z of [-8.3,9.3]) {

@@ -50,6 +50,8 @@ Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda.
 
 [Kuşbakışı](https://commons.wikimedia.org/wiki/File:Vista_aérea_de_la_Catedral_metropolitana_de_São_Paulo_01.jpg), [yan cephe](https://commons.wikimedia.org/wiki/File:Catedral_se_lado.jpg) ve [meydandan görünüş](https://commons.wikimedia.org/wiki/File:Praça_da_se_01.jpg) üzerinden külahların dilimli tabanını, saçak oyuklarını, bakır kabuğu, sivri kemerleri, gülü, basamakları ve apsis kademelerini çizdim.
 
+[Tecnowatt'ın uygulama dosyasında](https://composic.nyc3.cdn.digitaloceanspaces.com/2025/02/11/pn5vS7NSKb.pdf#page=21) 21–22. sayfalarda iki gece görünüşü ve 30° açılı, 3000 K projektörlerin açıklaması bulunuyor. Meydana bakan granit cepheyi daha güçlü, bakır külahları daha az aydınlattım. Bu sabit bir renk yorumudur. Uzak ve yakın modellerde çan açıklıkları karanlık, üstlerindeki küçük gözler aydınlık kalır.
+
 ### MASP, Avenida Paulista
 
 [OSM kesiti](https://www.openstreetmap.org/#map=20/-23.5614993/-46.6559635) 44° eksende 71,5 × 30,2 m galeri, 8–22 m asılı hacim, 22–25 m arası iki kırmızı kiriş veriyor. Küçük kolonlar genel bina alan eşiğinin altında. [Müzenin açıklamasındaki](https://masp.org.br/acervo/obra/peca-de-conversa) 74 m açıklığı taşıyıcı eksenlerine uyguladım. [Müze tarihi](https://www.masp.org.br/index.php/sobre), [ziyaretçi belgesi](https://assets.masp.org.br/pdf/20250613_MBV_SITE_PT.pdf#page=1), [kırmızı çerçeveler](https://commons.wikimedia.org/wiki/File:Masp.jpg) ve [galeri fotoğrafı](https://commons.wikimedia.org/wiki/File:Museu_de_Arte_de_São_Paulo_%28MASP%29,_São_Paulo_%28SP%29.jpg) çift sıra cam panoları, yandaki merdiveni ve altından geçilen boşluğu gösteriyor.

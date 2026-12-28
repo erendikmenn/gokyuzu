@@ -74,9 +74,9 @@ function bellTower(m,x) {
     const peak=p(0,64.3),a=p(-2.197,58.83),b=p(2.197,58.83);
     face(granite,a,b,peak);
     if(!detail) {
-      lancet(m,p,0,38.6,3.05,18.84,pane,undefined,0,1);
+      lancet(m,p,0,38.6,3.05,18.84,slate,undefined,0,1);
       panel(m,p,0,38.7,.22,17,.19,window);
-      face(line,p(-.84,59.45,.13),p(0,58.62,.13),p(.84,59.45,.13),p(0,60.28,.13));
+      face(pane,p(-.84,59.45,.13),p(0,58.62,.13),p(.84,59.45,.13),p(0,60.28,.13));
       face(rib,foot[i],p(-1.78,58.81,-.5),shoulder[i]);
       continue;
     }
@@ -132,6 +132,14 @@ function front(m) {
   gable(m,p,18.2,17.1,31.75,11.5,copper,granite);
   m.footing(()=>portal(m,p),0,52,1.81,16.05);
   rose(m,p,24.7,4.42,pale,detail?24:12);
+  if(!detail) {
+    // Keep the ring and twelve coarse ribs visible through the LOD change.
+    const pt=(i,r,d=.26)=>p(r*Math.sin(tau*i/12),24.7+r*Math.cos(tau*i/12),d);
+    for(let i=0;i<12;i++) {
+      m.face(pale,pt(i,2.09,.2),pt(i+1,2.09,.2),pt(i+1,2.48,.2),pt(i,2.48,.2));
+      m.face(pale,pt(i-.06,4.34),pt(i+.06,4.34),pt(i+.32,.72),pt(i-.32,.72));
+    }
+  }
   for(const s of sides)bellTower(m,s*14.95);
   box(0,16.05,49.66,18,.68,1.3,ash);
   for(const s of sides) {
@@ -269,6 +277,20 @@ function body(m) {
 }
 
 export function catedralDaSe(m) {
+  // The warm projectors in Praça da Sé pick out the granite piers and
+  // octagonal bell chambers. The copper cap falls away into shadow.
+  m.floodlight(0xffdeb0,(code,x,y,z)=>{
+    const front=Math.min(1,Math.max(0,(z-24)/18));
+    if(code===copper||code===bright||code===rib) {
+      const spire=Math.max(0,1-Math.abs(y-57)/25);
+      return .11+front*spire*.43;
+    }
+    if(code!==granite&&code!==pale&&code!==ash&&code!==line)return 0;
+    const focus=Math.min(1,Math.max(0,(y+8)/25));
+    const pier=Math.min(1,Math.abs(Math.abs(x)-14.95)/4.8);
+    const light=.25+front*(.26+.45*focus+.18*pier);
+    return code===line?light*.47:code===ash?light*.81:light;
+  });
   front(m);
   body(m);
   cupola(m);
