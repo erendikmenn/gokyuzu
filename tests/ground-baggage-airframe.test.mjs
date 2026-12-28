@@ -67,12 +67,43 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
     assert.equal(hardware.count,1);
     hardware.getMatrixAt(0,m);
     clear(envelope,m,'case '+k);
-    if(k!==1 || id==='a350')continue;
-    for(let j=0;j<equipmentBoxes.count;j++){
-      equipmentBoxes.getMatrixAt(j,m);
-      if(m.elements[12]>=x-.09 || Math.abs(m.elements[14]+d)>1)continue;
-      equipmentBoxes.getColorAt(j,tint);
-      clear(slab,m,'bed #'+tint.getHexString());
+  }
+  // A narrow-body bed remains visible throughout deployment. Its seven
+  // slats rest on the plate and must fit the clipped corners even when
+  // packed under the 737 plug. ground-ramp-doors checks the moving plug.
+  if(id!=='a350')for(const closing of [false,true]){
+    let previous;
+    for(let k=0;k<=60;k++){
+      const u=k/60, rollers=[];
+      gear.begin();
+      gear.train(train,nose,roads.layout.hold,closing?1:.78+.22*u,
+        {phase:closing?'disconnect':'docking',progress:1.85*u/15.25});
+      gear.finish();
+      let plate;
+      for(let j=0;j<equipmentBoxes.count;j++){
+        equipmentBoxes.getMatrixAt(j,m);
+        const a=m.elements;
+        if(a[12]>=x-.09 || Math.abs(a[14]+d)>1)continue;
+        equipmentBoxes.getColorAt(j,tint);
+        clear(slab,m,'bed #'+tint.getHexString()+' at '+u);
+        if(tint.getHex()===0x334352)plate=new T.Box3().copy(slab).applyMatrix4(m);
+        if(tint.getHex()===0x79838a && Math.abs(a[5]-.044)<.00001)
+          rollers.push(new T.Box3().copy(slab).applyMatrix4(m));
+      }
+      assert.ok(plate);
+      assert.equal(rollers.length,7);
+      for(const [i,b] of rollers.entries()){
+        assert.ok(b.min.x>=plate.min.x && b.max.x<=plate.max.x);
+        assert.ok(Math.abs(b.min.y-plate.max.y)<.00001);
+        if(i)assert.ok(b.max.x<rollers[i-1].min.x,'slats overlap');
+      }
+      const span=rollers[0].max.x-rollers.at(-1).max.x;
+      if(k===0 || k===60){
+        const folded=id==='b737' && k===(closing?60:0);
+        assert.ok(Math.abs(span-(folded?.468:.708))<.00001);
+      }
+      if(k)assert.ok(Math.abs(previous-span)<.0061,'jump on deployment');
+      previous=span;
     }
   }
   gear.dispose();service.reset();model.dispose();

@@ -531,19 +531,24 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     const retract = t?.phase==='disconnect' ? 1-(t.progress||0)*15.25/1.85 : 1;
     const unfold = ease(Math.min((k - .78) / .22,retract));
     if (aircraft==='a350' && k>.4) aftBay(nose,hold,unfold);
-    else if(aft && k>.75 && t?.phase!=='disconnect'){
-      // A smaller cross-bed turns the last case behind the aft jamb.
-      // Keep the guard clear of the belt shaft and the 737 inward plug.
-      const edge=aircraft==='b737'?.602:.884;
+    else if(aft && k>.4){
+      // The 737 plug swings inwards. Close the gaps between the slats
+      // and lower the telescopic guards under its sweep as the belt folds.
+      // The A320 hatch swings out, leaving the bed in place throughout.
+      const inward=aircraft==='b737', edge=inward?.602:.884;
+      const opening=inward?unfold:1, stow=1-opening, retreat=.24*stow;
       const at=(d,x,y)=>local(nose,hold[0]-d,hold[1]-x,hold[2]+y);
+      box(0x334352,at((edge-.55)/2,.488+retreat/2,.032),.824-retreat,.062,.35+edge,nose.h);
       for(let i=0;i<7;i++)
-        box(steel,at((edge-.45)/2,.13+i*.118,.085),.087,.044,.45+edge,nose.h);
-      box(bright,at(-.477,.468,.092),.779,.109,.047,nose.h);
-      box(yellow,at(-.477,.468,.153),.768,.015,.046,nose.h);
-      const guard=aircraft==='b737'?.23:.35;
-      box(0x394d60,at((edge+guard)/2,.111,.389),.022,.564,edge-guard,nose.h);
-      box(0x394d60,at(edge,.506,.389),.812,.564,.009,nose.h);
-      box(yellow,at((edge+guard)/2,.111,.67),.03,.027,edge-guard,nose.h);
+        box(steel,at((edge-.45)/2,.13+i*.118+retreat*(1-i/6),.085),inward?.075:.087,.044,.45+edge,nose.h);
+      box(bright,at(-.4735,.468+retreat/2,.092-.019*stow),.779-retreat,.109-.038*stow,.047,nose.h);
+      box(yellow,at(-.4735,.468+retreat/2,.153-.038*stow),.768-retreat,.015,.046,nose.h);
+      const guard=inward?.23:.35, middle=(edge+guard)/2, height=.564*opening;
+      if(height){
+        box(0x394d60,at(middle,.111+retreat,.107+height/2),.022,height,edge-guard,nose.h);
+        box(0x394d60,at(edge,.506+retreat/2,.107+height/2),.812-retreat,height,.009,nose.h);
+      }
+      box(yellow,at(middle,.111+retreat,.121+.549*opening),.03,.027,edge-guard,nose.h);
     }
     const a = local(first,0,-.772-.59*unfold,.727);
     const b = lerp(a, local(nose, ...hold), unfold);
