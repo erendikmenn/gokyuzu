@@ -25,7 +25,7 @@ import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/spe
 import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { createChartFrame } from './chart-frame.js';
-import { chartAirports } from './chart-symbols.js';
+import { chartAirports, chartAirportCenter } from './chart-symbols.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 import { landedFields, countFields } from '../retention/airfields.js';
@@ -1205,7 +1205,7 @@ export function createNavMap({ hud, route }) {
     setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
     note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
     for (const a of apts) {
-      const c = a.center; if (!c) continue;
+      const c = chartAirportCenter(a,localChart); if (!c) continue;
       const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
       const info = airportInfo(a.icao) || (a.name && {name:a.name,code:a.icao});

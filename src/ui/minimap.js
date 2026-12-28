@@ -7,7 +7,7 @@ import { shared } from './shared.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { createDetailTiles } from './map-tiles.js';
 import { createChartFrame } from './chart-frame.js';
-import { chartAirports } from './chart-symbols.js';
+import { chartAirports, chartAirportCenter } from './chart-symbols.js';
 import { activeMap } from '../maps/index.js';
 
 const N_X = 512;                      // samples across the map (x); z count follows the aspect ratio
@@ -306,7 +306,7 @@ export function createMinimap() {
     // airports first (they win the space)
     ctx.font = `700 10.5px ${SANS}`;
     for (const a of apts) {
-      const c = a.center || (a.runways && a.runways[0] && a.runways[0].center);
+      const c = chartAirportCenter(a,drawnChart) || (a.runways && a.runways[0] && a.runways[0].center);
       if (!c) continue;
       const x = X(c.x,c.z), y = Y(c.z,c.x);
       if (x < -20 || x > M + 20 || y < -20 || y > M + 20) continue;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Group, PerspectiveCamera } from 'three';
 import { createChartFrame } from '../src/ui/chart-frame.js';
-import { chartAirports } from '../src/ui/chart-symbols.js';
+import { chartAirports, chartAirportCenter } from '../src/ui/chart-symbols.js';
 import { streamRegions } from '../src/maps/world/region-stream.js';
 import { regionCatalog } from '../src/maps/world/region-grid.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
@@ -49,6 +49,11 @@ for (const [id,from,to] of [['ist',sf,ist],['sf',ist,sf]]){
   const existing=[first],displayed=chartAirports(existing,chart);
   assert.equal(displayed.length,runways.airports.length);
   assert.equal(existing.length,1);assert.equal(displayed[0],first);
+  assert.equal(chartAirportCenter(first),first.center);
+  const anchor=chartAirportCenter(first,chart);
+  assert.ok(Math.abs(u+a*runways.airports[0].center.x+c*runways.airports[0].center.z-anchor.x)<1e-6);
+  assert.ok(Math.abs(v+b*runways.airports[0].center.x+d*runways.airports[0].center.z-anchor.z)<1e-6);
+  assert.deepEqual(first.center,{x:0,z:0});
   const codes=displayed.map(apt=>chart.airportNames[apt.icao].code).sort();
   assert.deepEqual(codes,id==='sf'?['NGZ','OAK','SFO']:['ISL','IST','SAW']);
   for(const field of runways.airports.slice(1)){
