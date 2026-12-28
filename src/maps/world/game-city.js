@@ -13,21 +13,28 @@ export function gridRotation(utm, lon, lat) {
   return Math.atan2(N-n,X-x);
 }
 
-function geometry(city,device) {
+function geometry(city,device,count) {
+  const end=city.ends[count-1],n=city.anchors[count*3-1];
   const g=new T.BufferGeometry();
-  const attr=(array,n,normalized=false)=>new T.BufferAttribute(array,n,normalized);
+  const attr=(array,size,normalized=false)=>new T.BufferAttribute(array.subarray(0,n*size),size,normalized);
   g.setAttribute('position',attr(city.pos,3).setUsage(T.DynamicDrawUsage));
   g.setAttribute('normal',attr(city.normal,3,true));
-  g.setAttribute('uv',attr(city.uv,2));
+  const facade=attr(city.uv,2);
+  facade.isFloat16BufferAttribute=true;
+  g.setAttribute('uv',facade);
   // The same half-float workaround as native city tiles on ANGLE/D3D11.
-  g.setAttribute('uv2',attr(hardwareD3D11(device)?new Uint16Array(city.layer):city.layer,2));
+  const layer=city.layer.subarray(0,n*2);
+  g.setAttribute('uv2',attr(hardwareD3D11(device)?new Uint16Array(layer):layer,2));
   const tint=attr(city.tint,4,true);
   g.setAttribute('color',tint);
   prepareCityGeometry(g,device);
   g.setAttribute('color',tint); // shared by the offline material
-  g.setIndex(attr(city.faces,1));
+  const indices=city.faces.subarray(0,end);
+  g.setIndex(new T.BufferAttribute(n<=65535&&indices instanceof Uint32Array?new Uint16Array(indices):indices,1));
   g.setDrawRange(0,0);
   g.boundingSphere=new T.Sphere();
+  const arrays=new Set(Object.values(g.attributes).map(attr=>attr.array));
+  g.userData.attributeBytes=[...arrays].reduce((n,array)=>n+array.byteLength,g.index.array.byteLength);
   return g;
 }
 
@@ -102,6 +109,21 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     bounds(entry);
   }
 
+  // The full, reusable plan stays on the CPU. Only upload the prefix
+  // that can actually be drawn, with enough headroom for an approach.
+  // Growth is geometric and shrinkage delayed to avoid churning buffers
+  // when flying a circuit around a distance boundary.
+  function resize(entry) {
+    const {target,capacity,mesh,source}=entry;
+    if(target<=capacity&&(target*3>=capacity||clock<entry.shrinkAfter))return;
+    const next=Math.min(source.ends.length,2**Math.ceil(Math.log2(Math.max(256,target*1.2))));
+    if(next===capacity)return;
+    const old=mesh.geometry;
+    mesh.geometry=geometry(source,device,next);
+    entry.capacity=next;entry.shrinkAfter=clock+8;
+    bounds(entry);old.dispose();
+  }
+
   function install(t,city) {
     if(closed)return;
     remove(t.slot);
@@ -109,11 +131,13 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     if(!city?.ends?.length)return;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/16384)))*180/Math.PI;
     const lon=(t.x+.5)*360/16384-180;
-    const mesh=new T.Mesh(geometry(city,device),materials.select(false));
+    const capacity=Math.min(256,city.ends.length);
+    const mesh=new T.Mesh(geometry(city,device,capacity),materials.select(false));
     mesh.name='world-city-'+t.key;
     mesh.receiveShadow=true;
     const {anchors,ends}=city;
-    const entry={mesh,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
+    const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
+    const entry={mesh,source:city,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),lo:Infinity,hi:-Infinity,
       ready:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
@@ -147,6 +171,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const densityRange=Math.hypot(distance+inset,agl)/scale;
       const share=Math.min(1,Math.pow(1300/Math.max(1,densityRange),2.5));
       entry.target=Math.min(entry.ends.length,Math.max(160,Math.ceil(entry.ends.length*share)));
+      resize(entry);
       visible.push(entry);
     }
     if(visible.length)materials.load();
@@ -180,6 +205,10 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     }
     stats.buildings=buildings;stats.buildingTiles=visible.length;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
+    let bytes=0,planBytes=0;
+    for(const e of tiles.values()) {bytes+=e.mesh.geometry.userData.attributeBytes;planBytes+=e.planBytes;}
+    stats.cityPlanMiB=+(planBytes/1048576).toFixed(1);
+    stats.cityAttributeMiB=+(bytes/1048576).toFixed(1);
   }
   function reproject() {
     canopy.reproject();

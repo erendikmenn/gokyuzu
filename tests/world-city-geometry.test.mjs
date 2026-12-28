@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fromHalfFloat } from 'three/src/extras/DataUtils.js';
 import { PbfWriter } from 'pbf';
 import { cityGeometry } from '../src/maps/world/city-geometry.js';
 import { cells, dimensions, repeats, storeys } from '../src/maps/world/city-styles.js';
@@ -77,7 +78,7 @@ assert.equal(new Set(Object.values(city).map(a=>a.buffer)).size,Object.keys(city
 function validate({pos,normal,layer,uv,tint,faces,ends,anchors}) {
   assert.equal(pos.length,normal.length);assert.equal(layer.length,uv.length);
   assert.equal(tint.length,4*pos.length/3);assert.equal(layer.length,2*pos.length/3);
-  assert.ok(pos.every(Number.isFinite));assert.ok(uv.every(Number.isFinite));
+  assert.ok(pos.every(Number.isFinite));assert.ok(uv instanceof Uint16Array);assert.ok(uv.every(value=>Number.isFinite(fromHalfFloat(value))));
   let first=0,lo=0;
   for(let i=0;i<ends.length;i++) {
     const hi=anchors[i*3+2];

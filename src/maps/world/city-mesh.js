@@ -1,5 +1,6 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
+import { toHalfFloat } from 'three/src/extras/DataUtils.js';
 import { Earcut } from 'three/src/extras/Earcut.js';
 import { styleFor, repeats, storeys } from './city-styles.js';
 import { flatten } from './city-footprints.js';
@@ -37,7 +38,9 @@ export function makeCityMesh(buildings,zones,{lat,x=0,size},span,extent) {
   // Two signed-byte normal channels would require a different shader.
   // Use three, and keep exact unsigned layer and seed values for the atlas.
   const pos=new Float32Array(3*capacity),normal=new Int8Array(3*capacity);
-  const uv=new Float32Array(2*capacity),layer=new Uint8Array(2*capacity),tint=new Uint8Array(4*capacity);
+  // Repeats are relative to each facade or roof, never planet-scale.
+  // Store them as half floats on both sides of the worker transfer.
+  const uv=new Uint16Array(2*capacity),layer=new Uint8Array(2*capacity),tint=new Uint8Array(4*capacity);
   const Index=capacity>65535?Uint32Array:Uint16Array;
   const faces=new Index(3*capacity),anchors=new Float32Array(3*buildings.length),ends=new Uint32Array(buildings.length);
   let n=0,f=0,count=0,seed=0;
@@ -45,7 +48,7 @@ export function makeCityMesh(buildings,zones,{lat,x=0,size},span,extent) {
   function vertex(x,y,z,nx,ny,nz,u,v,cell,col) {
     pos[n*3]=x;pos[n*3+1]=y;pos[n*3+2]=z;
     normal[n*3]=nx;normal[n*3+1]=ny;normal[n*3+2]=nz;
-    uv[n*2]=u;uv[n*2+1]=v;
+    uv[n*2]=toHalfFloat(u);uv[n*2+1]=toHalfFloat(v);
     layer[n*2]=cell.index;layer[n*2+1]=seed;
     tint[n*4]=col[0];tint[n*4+1]=col[1];tint[n*4+2]=col[2];tint[n*4+3]=255;
     n++;

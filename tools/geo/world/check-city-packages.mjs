@@ -52,7 +52,7 @@ for(const [hash,entries] of byBlob) {
       assert.ok(city.faces.every(index=>index<n),key);
       assert.ok(city.anchors.every(Number.isFinite),key);
       assert.ok(city.pos.every(Number.isFinite),key);
-      assert.ok(city.uv.every(Number.isFinite),key);
+      assert.ok(city.uv.every(v=>(v&0x7c00)!==0x7c00),key);
       assert.equal(city.uv.length,n*2,key);
       assert.equal(city.normal.length,n*3,key);
       assert.equal(city.tint.length,n*4,key);

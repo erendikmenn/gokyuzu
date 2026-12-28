@@ -33,6 +33,7 @@ for(const night of [false,true]) {
   const mesh=group.children[0];
   const a=mesh.geometry.attributes;
   assert.equal(a.position.getY(0),26);
+  assert.ok(a.aFacade.isFloat16BufferAttribute);
   assert.equal(a.aFacade.itemSize,2);assert.equal(a.aLayer.itemSize,2);
   assert.equal(a.aTint.itemSize,4);assert.ok(a.aTint.normalized&&a.normal.normalized);
   assert.ok(mesh.material.isMeshStandardMaterial);
@@ -58,6 +59,18 @@ for(const night of [false,true]) {
   city.update(point(shift+6700),.5);
   assert.ok(large.geometry.drawRange.count<many.faces.length);
   assert.ok(many.ends.includes(large.geometry.drawRange.count));
+  const full=large.geometry,bytes=full.userData.attributeBytes;
+  for(let i=0;i<6;i++)city.update(point(shift+6700),.25);
+  assert.equal(large.geometry,full,'short visits to a distant LOD must not churn buffers');
+  for(let i=0;i<48;i++)city.update(point(shift+6700),.25);
+  assert.ok(large.geometry.userData.attributeBytes<bytes/2);
+  assert.ok(large.geometry.drawRange.count<=large.geometry.index.count);
+  height=90;
+  for(let i=0;i<20;i++)city.update(point(shift),.1);
+  assert.equal(large.geometry.userData.attributeBytes,bytes);
+  assert.equal(large.geometry.drawRange.count,many.faces.length);
+  assert.equal(large.geometry.attributes.position.getY(0),106);
+  assert.equal(large.geometry.attributes.position.getY(many.anchors.at(-4)),106);
   group.visible=false;city.update(point(shift),.5);assert.equal(stats.buildingTiles,0);
   city.dispose();assert.equal(group.children.length,0);assert.equal(freed,24);
   city.install({...tile,slot:0},fixture());assert.equal(group.children.length,0);
