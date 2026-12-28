@@ -390,6 +390,37 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             rgb=broadDetail(rgb,uv,dist,rural*max(coarse,.86*sand+.23*rust),vWorld.y,slope);
             // Furrows need local imaging. Never lay rows across a low-LOD desert.
             rgb=fieldDetail(rgb,uv,dist,normal,rural*(1.-coarse)*(1.-dryMatter));
+            // Near vertical slopes are badly undersampled by nadir imagery.
+            // Blend two vertical projections in addition to the overhead one.
+            // Height is measured in metres; integer longitudinal periods keep
+            // both samples in phase through every one-degree rebase.
+            vec2 faceX=vec2(uv.y*354.,-vWorld.y/313.)+uv.x*vec2(0.,41.);
+            vec2 faceZ=vec2(uv.x*263.,-vWorld.y/313.)+uv.y*vec2(0.,-27.);
+            vec2 joints=uv*vec2(674.,939.)-vWorld.y*vec2(.0041,.0054);
+            vec2 fx=dFdx(faceX),fy=dFdy(faceX),zx=dFdx(faceZ),zy=dFdy(faceZ);
+            vec2 jx=dFdx(joints),jy=dFdy(joints);
+            float exposed=smoothstep(.064,.35,slope)*uRockFade*(1.-smoothstep(3700.,13500.,dist));
+            if(exposed>.002){
+              vec2 sides=normal.xz*normal.xz;
+              sides*=sides;
+              float facing=sides.x/max(.00001,sides.x+sides.y);
+              vec3 outcrop=mix(textureGrad(uCliff,faceZ,zx,zy).rgb,
+                               textureGrad(uCliff,faceX,fx,fy).rgb,facing);
+              vec3 fracture=textureGrad(uStone,joints,jx,jy).rgb;
+              float scatter=clamp((outcrop.g-.28)*2.3+(fracture.g-.25)*1.12,-.42,.51);
+              float woods=smoothstep(.005,.051,rgb.g-max(rgb.r,rgb.b));
+              float snow=smoothstep(.29,.64,min(rgb.g,rgb.b))*smoothstep(900.,2550.,vWorld.y);
+              float mineral=clamp(.62+scatter*.71+.36*light+.23*normal.y,.25,1.38);
+              vec3 shale=mix(vec3(.104,.108,.11),vec3(.195,.164,.131),smoothstep(.0,.45,light));
+              vec3 deposit=shale*mineral+vec3(.021,.031,.048)*max(0.,-light);
+              // Preserve rock colour and vegetation on moderate gradients.
+              // Snow remains on sheltered ledges, not the sheer wall below.
+              float foliage=woods*(1.-smoothstep(.19,.46,slope));
+              float shelf=snow*(1.-smoothstep(.13,.44,slope-.16*scatter));
+              float weight=exposed*(.78-.54*foliage)*(1.-.9*shelf);
+              rgb=mix(rgb,deposit,weight);
+              rgb*=1.+scatter*exposed*(.58+.26*foliage);
+            }
             // Subtle multi-scale shadow variation across the tree canopy,
             // with the underlying satellite deciding where vegetation lives.
             float greenStand=smoothstep(.002,.036,rgb.g-max(rgb.r*.995,rgb.b*1.065))*
@@ -408,7 +439,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             float lowland=1.-smoothstep(1400.,2800.,vWorld.y);
             float L=dot(rgb,vec3(.23,.68,.09));
             vec3 daylight=max(vec3(.002),rgb*vec3(1.186,1.122,1.026)-vec3(.004,.003,.005));
-            daylight+=.13*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
+            daylight+=.045*(daylight-vec3(dot(daylight,vec3(.23,.68,.09))));
             daylight*=mix(.93,1.10,smoothstep(.035,.29,L));
             rgb=mix(rgb,max(vec3(.002),daylight),lowland*(1.-.64*near));
             rgb=mix(rgb,vec3(dot(rgb,vec3(.23,.68,.09))),rust*.34);
