@@ -326,6 +326,19 @@ export class Route {
       if (!established) {
         const fix = buildApproach(rw, A.category, { x: rw.x - 30000 * rw.dx, z: rw.z - 30000 * rw.dz, track: rw.course }, this.env)[0];
         const points = arrivalVectors({ ...from, ...f }, rw, fix, this.env);
+        // The arrival samples round to 100 ft and include level legs
+        // before descent. A dispatched cruise may lie between steps.
+        // Keep its actual altitude and speed across these first samples,
+        // without introducing an early level change or opening the brakes.
+        if (last?.dispatch && last.alt === A.profile.cruise && last.spd == null && last.mach == null &&
+            this.defaultSpd == null && this.defaultMach == null && last.alt > fix.alt + 300) {
+          const top = round100ft(last.alt);
+          for (const p of points) {
+            if (round100ft(p.alt) !== top || p.spd < 260 * KT) break;
+            p.alt = last.alt;
+            p.spd = null;  // keep the same automatic IAS or Mach
+          }
+        }
         for (const p of points) this.user.push({ ...p, kind: 'wpt', id: nextId++, fixedSpd: true, fixedAlt: true, mach: null });
         if (points.length) from = { ...points.at(-1), track: rw.course };
       }

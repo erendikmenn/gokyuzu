@@ -78,3 +78,26 @@ for (const [surface,width,ok] of [['PEM',45,true],['PEM',40,false],['PEMM',60,fa
   assert.equal(plan.approach?.rw.airport==='MIXD',ok);
 }
 console.log('PASS mixed-pavement departure and arrival respect width and surface limits');
+
+// A dispatch level can round either up or down in the arrival's 100 ft
+// samples. Stay at the original cruise target through its first level
+// turn and straight until a genuinely lower crossing is requested.
+for (const offset of [3.3, 4.5, 5, 20]) {
+  const leg=worldAnchor(sample('BASE',42,14),sample('DEST',42,14+offset));
+  const route=createRoute();
+  startWorldRoute(route,leg.runways,gate,'DEST','airliner',{
+    departureRunway:{x:0,z:0,heading:Math.PI/2}
+  },'a350');
+  const entry=route.user.findIndex(w=>w.via), cruise=route.user[entry-1];
+  assert.ok(cruise.dispatch && cruise.spd==null);
+  for (const p of route.user.slice(entry,entry+2)) {
+    assert.equal(p.alt,cruise.alt,'continuous altitude into the arrival');
+    assert.equal(p.spd,null,'carry automatic speed through the level portion');
+  }
+  assert.ok(route.user.slice(entry).some(w=>w.alt<cruise.alt && w.spd>0));
+  route.setSpeed(cruise.id,{ias:125});
+  route.move(cruise.id,cruise.x+5,cruise.z);
+  assert.equal(cruise.spd,125);
+  assert.ok(route.user[entry].spd>130,'do not copy a manual speed into the arrival');
+}
+console.log('PASS automatic cruise continues to descent and preserves manual edits');

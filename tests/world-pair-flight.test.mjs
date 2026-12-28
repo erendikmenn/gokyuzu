@@ -90,6 +90,11 @@ async function fly(from, to, ident) {
   };
   const f = createFixedWingModel(spec, { failureSeed: 123 });
   const dt = 1 / 30, input = { pitch: 0, roll: 0, yaw: 0, brake: 1, throttle: 0 };
+  // The first arrival turn after LFPG 08L is level and shallow, before
+  // the 20 km level leg into EHAM. The 100 ft grid used to trigger a
+  // false descent and speed-brake deployment on that short bend.
+  const topTransfer = from === 'LFPG' && to === 'EHAM' && departure.ident === '08L';
+  let windows = 0, unlocked = false, firstLock;
   let engaged = false, touchdown, maxBank = 0, maxError = 0, cruise = 0;
   try {
     f.setRoute(route);
@@ -113,7 +118,12 @@ async function fly(from, to, ident) {
       if (f.crashed || (engaged && !f.autopilot.on)) break;
       maxBank = Math.max(maxBank, Math.abs(f.roll));
       maxError = Math.max(maxError, Math.abs(f.nav?.xtk ?? 0));
-      if (!flightLimit(f)) cruise += dt;
+      const reason = flightLimit(f);
+      if (!reason) {
+        cruise += dt;
+        if (!unlocked) windows++;
+      } else if (unlocked && !firstLock) firstLock = reason;
+      unlocked = !reason;
     }
     assert.ok(!f.crashed && !f.ditched, name + ' ' + f.crashReason);
     assert.ok(touchdown && f.onGround && f.groundSpeed <= 10.1, name + ' touchdown and rollout');
@@ -124,6 +134,11 @@ async function fly(from, to, ident) {
     if (to === 'PANC' && from === 'LTFM') assert.ok(maxLat > 89, name + ' polar transit');
     assert.ok(maxBank < 30 && maxError < 1000, name + ' route tracking');
     if (span > 200000) assert.ok(cruise > 15, name + ' speed-up eligibility');
+    if (topTransfer) {
+      assert.equal(windows, 1, 'continuous cruise acceleration window');
+      assert.equal(firstLock, 'descent', 'only leave cruise for the actual descent');
+      assert.ok(cruise > 380, 'keep the planned level segment');
+    }
     console.log('PASS', FDM, name, 'touchdown m', Math.round(touchdown.along), 'bank °', maxBank.toFixed(1),
       'peak XTK m', Math.round(maxError), 'eligible s', Math.floor(cruise), 'equator', equator, 'wraps', wraps, 'max latitude', maxLat.toFixed(2));
   } finally { f.dispose?.(); }
@@ -135,7 +150,7 @@ const worldwide = [
   'LTFM/LTAC/36 LTAC/LTFM LTFM/LTBA/36 LTFM/LTBS/36 LTBS/LTFM LTFM/LTAI/36 LTAI/LTFM',
   'KSFO/KLAX/01R KLAX/KSFO KOAK/KSFO/12 KJFK/KBOS KBOS/KJFK KJFK/KEWR KEWR/KJFK',
   'RJTT/RJAA RJAA/RJTT YSSY/YMML YMML/YSSY SBGR/SBGL SBGL/SBGR OMDB/OTHH OTHH/OMDB',
-  'VHHH/RCTP RCTP/VHHH KSEA/CYVR CYVR/KSEA LFPG/EHAM EHAM/LFPG LTFM/LFPG/36',
+  'VHHH/RCTP RCTP/VHHH KSEA/CYVR CYVR/KSEA LFPG/EHAM/08L EHAM/LFPG LTFM/LFPG/36',
   'FAOR/FACT FACT/FAOR HECA/OMDB WMKK/WSSS LTFM/LTAN/36',
   'KJFK/KSFO KSFO/KJFK/01R RJTT/KSFO KSFO/RJTT/01R LTFM/KJFK/36 LTFM/KSFO/36',
 ].join(' ');
