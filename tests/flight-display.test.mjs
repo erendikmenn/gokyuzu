@@ -59,7 +59,7 @@ if (!only || only === 'a350' || only === 'ground') {
   hud.setAircraft({ id: spec.id, spec }, { quiet: true });
   const panel = createGroundPanel(hud, () => {}, world);
   panel.begin({ meta: { icao: 'KSFO', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
-  const data = document.querySelector('article').querySelector('small');
+  const data = document.querySelector('.gk-ground-data');
   const t = { phase: 'refuel', guide: { p: stop }, stop, progress: .4, fuelTarget: 35000, tanker: 1 };
   const paint = (view = 'exterior', ms = 17) => { tick(ms); hud.update(f, { world, view, ground: true }); };
   const systems = () => drawn.get(document.querySelector('.gkh-sys').querySelector('canvas'));

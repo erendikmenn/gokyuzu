@@ -219,7 +219,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '') {
     if(!root.hidden && !card.hidden)card.insertBefore(box,canvas);
     else if(!box.parentNode || box.parentNode===card)hud.mountLayer(box);
   }
-  const title = el('strong', '', card), data = el('small', '', card), hint = el('p', '', card);
+  const title = el('strong', '', card), data = el('small', 'gk-ground-data', card), hint = el('p', '', card);
   const track = el('div', 'track', card), bar = el('i', '', track);
   const direction = button(card, 'direction', '', 'watch');
   const strip=createATCStrip(card,act);
