@@ -50,6 +50,8 @@ Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda.
 
 [Kuşbakışı](https://commons.wikimedia.org/wiki/File:Vista_aérea_de_la_Catedral_metropolitana_de_São_Paulo_01.jpg), [yan cephe](https://commons.wikimedia.org/wiki/File:Catedral_se_lado.jpg) ve [meydandan görünüş](https://commons.wikimedia.org/wiki/File:Praça_da_se_01.jpg) üzerinden külahların dilimli tabanını, saçak oyuklarını, bakır kabuğu, sivri kemerleri, gülü, basamakları ve apsis kademelerini çizdim.
 
+[Önden fotoğrafta](https://commons.wikimedia.org/wiki/File:Catedral_da_Sé_em_São_Paulo.jpg) ana gül pencerede on iki dairesel göz, alttaki kemerde beş küçük vitray ve iki sütunun ayırdığı üç kapı açıklığı görülüyor. Halkalar, çift kollar, orta dikmeler ve korkuluk için fotoğraf oranlarını kullandım. 8,84 m'lik gül çapı yaklaşık değerdir.
+
 [Tecnowatt'ın uygulama dosyasında](https://composic.nyc3.cdn.digitaloceanspaces.com/2025/02/11/pn5vS7NSKb.pdf#page=21) 21–22. sayfalarda iki gece görünüşü ve 30° açılı, 3000 K projektörlerin açıklaması bulunuyor. Meydana bakan granit cepheyi daha güçlü, bakır külahları daha az aydınlattım. Bu sabit bir renk yorumudur. Uzak ve yakın modellerde çan açıklıkları karanlık, üstlerindeki küçük gözler aydınlık kalır.
 
 ### MASP, Avenida Paulista

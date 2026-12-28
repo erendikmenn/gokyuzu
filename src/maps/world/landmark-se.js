@@ -44,8 +44,8 @@ function bellTower(m,x) {
       box(...a,1.34,35.8,1.34,granite,1.01,1.01);
       beam(p(s*2.61,16.88,.32),p(s*2.61,27.4,.32),.21,ash);
       beam(p(s*2.61,27.4,.32),p(0,30.9,.32),.23,pale);
-      lancet(m,p,s*4.28,18,1.19,10.5,ash,pale,.16);
-      lancet(m,p,s*4.28,9,1.19,5.9,ash,pale,.16);
+      lancet(m,p,s*4.28,18,1.19,10.5,ash,pale,.16,1);
+      lancet(m,p,s*4.28,9,1.19,5.9,ash,pale,.16,1);
       const statue=p(s*4.28,9.4,.26);
       tower(...statue,.45,3.32,.28,pale,4);
       tower(...p(s*4.28,12.72,.26),.29,.66,.19,granite,4);
@@ -96,6 +96,39 @@ function bellTower(m,x) {
   }
 }
 
+// Unlike the radial lights in Paris, each pair of stems ends in a
+// separate, nearly touching circle. Smaller versions surround the portal.
+function roundel(m,p,x,y,r,d,n,glass,stone) {
+  const pt=(i,k,h)=>p(x+k*r*Math.sin(i*tau/n),y+k*r*Math.cos(i*tau/n),d+h);
+  for(let i=0;i<n;i++) {
+    if(glass)m.face(glass,p(x,y,d),pt(i+1,.77,0),pt(i,.77,0));
+    m.face(stone,pt(i,.77,0),pt(i+1,.77,0),pt(i+1,1,.085),pt(i,1,.085));
+  }
+}
+
+function wheel(m,p) {
+  const {face,night,detail}=m;
+  const base=night?glow(0x5e7ca8):0x252d39;
+  const panes=night?[glow(0xc66b51),glow(0x96b7cd),glow(0xd49b52)]:[0x345262,0x435560,0x3e4b5e];
+  const pt=(i,r,d)=>p(r*Math.sin(tau*i/12),24.7+r*Math.cos(tau*i/12),d);
+  const step=detail?.5:1;
+  for(let i=0;i<12;i+=step) {
+    face(base,p(0,24.7,.08),pt(i+step,4.42,.08),pt(i,4.42,.08));
+    face(ash,pt(i,4.42,.08),pt(i+step,4.42,.08),pt(i+step,4.68,.29),pt(i,4.68,.29));
+    if(detail)face(pale,pt(i,4.68,.29),pt(i+step,4.68,.29),pt(i+step,4.96,.19),pt(i,4.96,.19));
+  }
+  for(let i=0;i<12;i++) {
+    const a=tau*i/12;
+    roundel(m,p,3.09*Math.sin(a),24.7+3.09*Math.cos(a),.78,.16,detail?8:6,
+      detail?panes[i%3]:0,pale);
+    if(detail)for(const s of sides) {
+      const t=i+s*.23;
+      face(pale,pt(t-.14,.83,.21),pt(t+.14,.83,.21),pt(t+.05,2.8,.22),pt(t-.05,2.8,.22));
+    } else face(pale,pt(i-.26,.72,.22),pt(i+.26,.72,.22),pt(i+.1,2.49,.22),pt(i-.1,2.49,.22));
+  }
+  roundel(m,p,0,24.7,.98,.24,12,night?glow(0xf4c378):0x60433c,granite);
+}
+
 function portal(m,p) {
   const {box,face,detail,night,beam}=m;
   const door=night?glow(0xd58639):0x261e20;
@@ -103,12 +136,13 @@ function portal(m,p) {
   const n=detail?8:4;
   for(let i=0;i<n;i++)box(0,-7,52-i*2.936/n,14.3,7.26+i*1.68/n,3.12/n,i%2?ash:line);
   for(const s of sides) {
-    panel(m,p,s*1.78,1.7,3.3,6.55,.59,door);
+    panel(m,p,s*1.75,1.7,3.49,6.55,.59,door);
     if(!detail)continue;
     for(let i=0;i<3;i++)for(let j=0;j<4;j++) {
-      const u=s*(.894+i*.955),v=2.02+j*1.483;
-      panel(m,p,u,v,.839,1.35,.62,bronze);
-      panel(m,p,u,v+.116,.65,1.11,.651,0x3d3430);
+      const u=s*(i===0?.71:2.136+(i-1)*.84),v=2.02+j*1.483;
+      const w=i===0?1.22:.71;
+      panel(m,p,u,v,w,1.35,.62,bronze);
+      panel(m,p,u,v+.116,w-.175,1.11,.651,0x3d3430);
     }
     for(const v of [7.85,11.47]) {
       lancet(m,p,s*7.52,v,1.217,3.11,line,pale,.18);
@@ -120,10 +154,22 @@ function portal(m,p) {
       beam(p(x,1.68,.8-j*.15),p(x,7.2,.8-j*.15),.21,pale);
     }
   }
-  if(!detail)return;
+  if(!detail) {
+    for(const s of sides)panel(m,p,s*1.57,1.64,.44,6.67,.73,pale);
+    return;
+  }
   for(const [x,w,d] of [[0,9.7,.26],[0,8.2,.48]])lancet(m,wall(x,49.35+d),0,1.7,w,w+1.83,ash,granite,.31,3);
-  box(0,1.64,50.1,.64,7.33,.68,pale);
-  face(pale,p(-2,8.2,.68),p(2,8.2,.68),p(0,11.4,.68));
+  for(const s of sides)box(1.57*s,1.64,50.18,.38,6.67,.6,pale);
+  box(0,8.17,50.16,7.21,.27,.59,granite);
+  const glass=night?glow(0x8fadd3):0x395167;
+  for(const [x,y] of [[0,11.02],[-1.47,10.06],[1.47,10.06],[-2.47,8.95],[2.47,8.95]])
+    roundel(m,p,x,y,.52,.82,6,glass,pale);
+  lancet(m,wall(0,50.13),0,8.39,2.48,1.97,line,granite,.16);
+  for(const j of [-1,0,1]) {
+    const h=j===0?1.44:.96;
+    face(pale,p(j*.58-.19,8.38,.93),p(j*.58+.19,8.38,.93),p(j*.58+.17,8.38+h,.98),p(j*.58-.17,8.38+h,.98));
+    panel(m,p,j*.58,h+8.38,.21,.26,.99,pale);
+  }
 }
 
 function front(m) {
@@ -131,17 +177,16 @@ function front(m) {
   box(0,-12,44.6,18.2,43.75,9.5,granite);
   gable(m,p,18.2,17.1,31.75,11.5,copper,granite);
   m.footing(()=>portal(m,p),0,52,1.81,16.05);
-  rose(m,p,24.7,4.42,pale,detail?24:12);
-  if(!detail) {
-    // Keep the ring and twelve coarse ribs visible through the LOD change.
-    const pt=(i,r,d=.26)=>p(r*Math.sin(tau*i/12),24.7+r*Math.cos(tau*i/12),d);
-    for(let i=0;i<12;i++) {
-      m.face(pale,pt(i,2.09,.2),pt(i+1,2.09,.2),pt(i+1,2.48,.2),pt(i,2.48,.2));
-      m.face(pale,pt(i-.06,4.34),pt(i+.06,4.34),pt(i+.32,.72),pt(i-.32,.72));
-    }
-  }
+  wheel(m,p);
   for(const s of sides)bellTower(m,s*14.95);
   box(0,16.05,49.66,18,.68,1.3,ash);
+  if(detail) {
+    for(const y of [16,16.69])panel(m,p,0,y,8.91,.16,1.08,pale);
+    for(let i=-7;i<=7;i++) {
+      const x=i*.56;
+      m.face(line,p(x-.228,16.42,1),p(x,16.19,1),p(x+.228,16.42,1),p(x,16.65,1));
+    }
+  }
   for(const s of sides) {
     beam(p(s*9,31.74,.21),p(0,43.45,.21),.3,ash);
     for(let j=1;j<=5;j++)panel(m,p,s*j*1.19,31.8,.27,10.6-j*1.42,.13,ash);

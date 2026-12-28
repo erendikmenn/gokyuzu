@@ -24,6 +24,16 @@ for(const detail of [false,true]) {
   assert.ok(se.count(p=>Math.abs(p.y-44)<.01&&Math.abs(Math.hypot(p.x,p.z+1.6)-13.5)<.01)>=8,'27 m cupola');
   assert.ok(se.count(p=>p.z>49.35&&Math.abs(Math.hypot(p.x,p.y-24.7)-4.42)<.01)>10,'rose window');
   if(!detail)assert.equal(se.count(p=>p.z>49.5&&Math.abs(Math.hypot(p.x,p.y-24.7)-.72)<.01),24,'twelve distant rose ribs');
+  for(let j=0;j<12;j++) {
+    const a=j*Math.PI/6, x=3.09*Math.sin(a),y=24.7+3.09*Math.cos(a);
+    assert.ok(se.count(p=>p.z>49.5&&Math.abs(Math.hypot(p.x-x,p.y-y)-.78)<.005)>=12,
+      'one of twelve roundels around the hub');
+  }
+  if(detail) {
+    for(const x of [-1.57,1.57])assert.ok(se.hit([x,4,57],[0,0,-1]).z>50.35,'three doorways');
+    for(const [x,y] of [[0,11.02],[-1.47,10.06],[1.47,10.06],[-2.47,8.95],[2.47,8.95]])
+      assert.ok(se.count(p=>p.z>50&&Math.abs(Math.hypot(p.x-x,p.y-y)-.52)<.005)>=12,'portal roundel');
+  }
   assert.ok(se.roof(0,-58)>14&&!se.roof(13,-58),'apse narrows');
   for(let j=0;j<10;j++) {
     const z=j<5?-36.85+6.32*j:8.47+(j-5)*6.97;
