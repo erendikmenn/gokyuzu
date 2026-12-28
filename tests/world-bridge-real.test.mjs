@@ -141,6 +141,13 @@ try {
     const tile=await read(4824,6160,profile==='low',profile);
     const {g}=tile;
     assert.equal(g.footprints?.length,24,'four towers, four anchorage blocks and four flanking walls');
+    function fixedEnds(plan) {
+      let n=0;
+      for(let i=0;i<plan.spans.length;i+=SPAN)if(plan.spans[i+10]>=0||plan.spans[i+11]>=0)n++;
+      return n;
+    }
+    assert.equal(fixedEnds(g),10,'retain the ten land connectors on '+profile);
+    if(profile==='software')assert.equal(fixedEnds((await read(4824,6160,true,profile)).g),10);
     const view=scene(tile,-73.99637,40.70569);
     const grid=freeGrid(view.point);
     for(const [lon,lat] of [[-73.998335,40.707269],[-73.994355,40.704103],

@@ -259,7 +259,9 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       const {index,spans}=e.plan;
       for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
         let lod=e.wanted[k];
-        if(!lod||(spans[j+3]===3?9:lod*2+spans[j+3])!==rank)continue;
+        if(!lod)continue;
+        const priority=spans[j+3]===3?9:spans[j+10]>=0||spans[j+11]>=0?8:lod*2+spans[j+3];
+        if(priority!==rank)continue;
         const first=spans[j+4];
         while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
         if(!lod)continue;

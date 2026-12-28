@@ -243,14 +243,15 @@ export function bridgeGeometry(bytes,job) {
   // the budget on paint and curbs. Drop only complete spans.
   let reserve=0;
   for(const r of paths) {
-    r.score=r.suspension?1e7:r.width*r.length*(r.wet?5:1);
+    r.priority=r.suspension?3:r.start.height!=null||r.end.height!=null?2:r.seine?1:0;
+    r.score=r.width*r.length*(r.wet?5:1);
     r.cost=(r.points.length+3)*4+(r.piers?.length||0)*12;
     if(r.portals)r.cost+=16*r.portals.size;
     if(r.start.approach)r.cost+=12;
     if(r.end.approach)r.cost+=12;
     reserve+=r.cost;
   }
-  paths.sort((a,b)=>b.score-a.score);
+  paths.sort((a,b)=>b.priority-a.priority||b.score-a.score);
   const g=batch(job.night);
   for(const r of paths) {
     const remaining=vertices-g.used;
