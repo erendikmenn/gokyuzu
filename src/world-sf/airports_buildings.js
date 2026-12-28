@@ -61,6 +61,21 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
  *  whose triangles the caller sorts (caster-batch.js recut); without it that is done here. */
 export const groundAndMerge = (scene, meta, ctx, how) => drain(mergeSteps(scene, meta, ctx, how));
 
+// Shorten an occupied arm to its parked length when the parked plane
+// is replaced by the player. The outer 2.5 m on each end are rigid:
+// keep the surveyed pivot, cabin, wheels and bellows at their own size.
+// Only alter the private batch copy, never cached GLB vertices.
+export function retractTunnel(geometry, {rx,rz,dx,dz,length}) {
+  const p=geometry.attributes.position, scale=1/Math.hypot(dx,dz);
+  for (let i=0; i<p.count; i++) {
+    const x=p.getX(i), z=p.getZ(i);
+    const along=((x-rx)*dx+(z-rz)*dz)*scale;
+    const t=Math.min(1,Math.max(0,(along-2.5)/(length-5)));
+    p.setX(i,x-dx*t);
+    p.setZ(i,z-dz*t);
+  }
+}
+
 /** groundAndMerge as a generator (slices.js): stops after every building and every material. */
 export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null, casters = null, proxy = shadowProxyOn() } = {}) {
   const [ox, oz] = meta.origin;
@@ -69,6 +84,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
   const nodeInfo = [];
   for (const node of scene.children.slice()) {
     const ax = node.position.x, az = node.position.z;
+    const arm = node.name.startsWith('jetbridge_') && meta.jetbridges?.[Number(node.name.slice(10))]?.retract;
     const g = ctx.terrain.getHeight(ax + ox, az + oz);
     node.position.y += g;
     node.updateMatrixWorld(true);
@@ -78,6 +94,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      if (arm) retractTunnel(geo,arm);
       if (Array.isArray(o.material)) {
         // split multi-material meshes by group
         for (const grp of geo.groups) {

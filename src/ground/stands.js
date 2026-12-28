@@ -226,6 +226,56 @@ export function createStandAllocator(meta) {
   };
 }
 
+// The fixed passage ends where the last straight section begins.
+// Match the 6% bend tolerance used by blender/airports/structures.py.
+function rotunda(c) {
+  const end = c.at(-1), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let i = c.length - 2, length = dist(c[i], end);
+  while (i > 0) {
+    length += dist(c[i], c[i - 1]);
+    if (length > 1.06 * dist(c[i - 1], end)) break;
+    i--;
+  }
+  return i;
+}
+
+// A surveyed arm describes its full sweep, not the solid in the scene.
+// Reserve only bridges paired with this nose mark. Leave adjacent parking
+// positions, fixed walkways and the underlying airport data untouched.
+export function parkBridges(meta, stop) {
+  const [ox, oz] = meta.origin;
+  if (!meta.jetbridges?.length) return meta;
+  const jetbridges = meta.jetbridges.map(j => {
+    if (j.fixed || j.parked || !j.sp || !(j.c?.length >= 2) ||
+        Math.hypot(j.sp[0]+ox-stop.x,j.sp[1]+oz-stop.z) > 1) return j;
+    const k=rotunda(j.c), [rx,rz]=j.c[k], [ex,ez]=j.c.at(-1);
+    // build_buildings.py docks an occupied cabin at the parked aircraft's
+    // door, which can be several metres away from the OSM line endpoint.
+    let x=ex,z=ez,floor=3.8,fx=ex-rx,fz=ez-rz;
+    if (j.occ) {
+      if (!Number.isFinite(j.sh)) return j;
+      const a=j.sh*Math.PI/180, [sx,sz]=j.sp;
+      fx=Math.cos(a); fz=Math.sin(a);
+      const aft=(ez-sz)*fx-(ex-sx)*fz;
+      const [back,right,height]=j.wide ? (aft<8 ? [1.8,-5.45,4.9] : [14,-5.55,5.1]) : [1.5,-4.4,3.4];
+      ({x,z}=atStand({x:sx,z:sz,h:j.sh},-back,right));
+      floor=height;
+    }
+    const length=Math.hypot(x-rx,z-rz);
+    if (!(length*.62 >= (j.occ ? 5 : 3))) return j;
+    const dx=(x-rx)*.38, dz=(z-rz)*.38;
+    const parked={x:x-dx,z:z-dz,floor};
+    // Keep the bellows solid all the way to the end of the cuff.
+    const s=2.25/Math.hypot(fx,fz);
+    const c=[...j.c.slice(0,k+1),[parked.x,parked.z],[parked.x+s*fx,parked.z+s*fz]];
+    // Empty arms are already retracted in the GLB. For an occupied one
+    // the same displacement shortens the visible tunnel before batching.
+    const retract=j.occ ? {rx,rz,dx,dz,length} : null;
+    return {...j,c,occ:false,parked,retract};
+  });
+  return {...meta,jetbridges};
+}
+
 // The unoccupied bridge model stops 62% along the last straight arm
 // (blender/airports/structures.py). Start the moving section inside that cab.
 export function cabPosition(meta, stop) {
@@ -234,16 +284,11 @@ export function cabPosition(meta, stop) {
   const j = meta.jetbridges?.find(({ c, fixed, occ }) => !fixed && !occ && c?.length >= 2 &&
     c.at(-1)[0] + ox === stop.cab.x && c.at(-1)[1] + oz === stop.cab.z);
   if (!j) return null;
-  const c = j.c, end = c.at(-1), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  let i = c.length - 2, length = dist(c[i], end);
-  while (i > 0) {
-    length += dist(c[i], c[i - 1]);
-    if (length > 1.06 * dist(c[i - 1], end)) break;
-    i--;
-  }
+  if (j.parked) return { x: ox+j.parked.x, z: oz+j.parked.z, floor: j.parked.floor };
+  const c = j.c, end = c.at(-1), i = rotunda(c);
   // structures.jetbridge stops at the rotunda for a short retracted arm.
   // There is no wheeled head to extend from in that case.
-  if (!(dist(c[i], end) * .62 >= 3)) return null;
+  if (!(Math.hypot(c[i][0]-end[0], c[i][1]-end[1]) * .62 >= 3)) return null;
   return { x: ox + c[i][0] * 0.38 + end[0] * 0.62, z: oz + c[i][1] * 0.38 + end[1] * 0.62 };
 }
 

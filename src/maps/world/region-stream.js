@@ -5,7 +5,7 @@ import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
 import { chartPlaces } from '../../ui/chart-symbols.js';
 import { movingChart, legendFor } from './game-chart.js';
-import { reserveArrival, arrivalCab, openTaxiPaths } from '../../ground/stands.js';
+import { reserveArrival, arrivalCab, openTaxiPaths, parkBridges } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
 import { bayDistance, fieldMargin } from './sf-survey.js';
 import { regionalSurface } from './regional-surface.js';
@@ -120,21 +120,25 @@ async function assemble(ctx,registry,id,point,factories,fields,pages) {
       if(record && !local.closed)record.gate.regionalCab=object ? record.cab : null;
     },
     reserveStand(meta){
-      const gate=fields?.find(f=>(f.regional===id || (def.includesIstanbul && f.regional==='ist'))&&f.gate?.icao===meta.icao.toUpperCase())?.gate;
+      const selected=fields?.find(f=>(f.regional===id || (def.includesIstanbul && f.regional==='ist'))&&f.gate?.icao===meta.icao.toUpperCase());
+      const gate=selected?.gate;
       if(!gate)return meta;
       const toLocal=p=>grid.position(utm.inv(p.x,-p.z));
       const stop=toLocal(gate.stop),entry=toLocal(gate.entry);
       const h=Math.atan2(stop.x-entry.x,entry.z-stop.z)*180/Math.PI;
-      const cab=gate.label.startsWith('Kapı') && arrivalCab(meta,{...stop,h});
+      const survey=gate.regionalTaxi && (()=>gate.regionalTaxi().map(line=>line.map(toLocal)));
+      const mark={...stop,h}, contact=gate.label.startsWith('Kapı ');
+      const layout=contact && selected.regional==='tr' ? parkBridges(meta,mark) : meta;
+      const reserved=reserveArrival(layout,mark,survey);
+      const cab=contact && arrivalCab(reserved,mark);
       gate.regionalCab=null;
       const record={gate,stop,cab:null};
       if(cab){
         const {lon,lat}=grid.point(cab.x,cab.z);
         const [x,n]=utm.fwd(lon,lat);
         record.cab={x,z:-n};
+        if (Number.isFinite(cab.floor)) record.cab.floor=cab.floor;
       }
-      const survey=gate.regionalTaxi && (()=>gate.regionalTaxi().map(line=>line.map(toLocal)));
-      const reserved=reserveArrival(meta,{...stop,h},survey);
       if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,toLocal,span);
       arrivals.set(reserved,record);
       return reserved;
