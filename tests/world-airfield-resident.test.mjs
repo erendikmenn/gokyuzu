@@ -1,6 +1,6 @@
 // Hub geometry must exist before the first city tile or service request.
 import assert from 'node:assert/strict';
-import { Group } from 'three';
+import { Group, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -28,8 +28,13 @@ function sample(id) {
     aIdent,bIdent,widthM,lengthM,geometry:'precise',surface:id==='KJFK'?'PEM':'ASP'}]};
 }
 
-for (const [id,bay,n,contact] of [
-  ['SBGR',null,315,false], ['EGLL','417',450,true], ['LFPG','A38',850,true], ['KJFK','B47',207,true],
+// Points inside the two Guarulhos piers, Heathrow satellites and CDG
+// central hall / eastern concourses, in the local frame of each record.
+for (const [id,bay,n,contact,probes] of [
+  ['SBGR',null,315,false,[[-1320,-255],[-1030,-290],[-1764,-603]]],
+  ['EGLL','417',450,true,[[-1484,-52],[-1125,-88]]],
+  ['LFPG','A38',850,true,[[-897,-605],[2254,514],[2666,486]]],
+  ['KJFK','B47',207,true,[]],
 ]) {
   if (available) assert.ok(JSON.stringify(worldAirfieldPlan(id))===JSON.stringify(await extract(id)),id+' differs from the archive');
   for (const record of available ? [sample(id),await directory.get(id)] : [sample(id)]) {
@@ -48,6 +53,11 @@ for (const [id,bay,n,contact] of [
     assert.ok(paths.length>=n);
     const hall = hub.getObjectByName('terminals');
     assert.ok(hall.geometry.index.count>500);
+    object.updateMatrixWorld();
+    for (const [x,z] of probes) {
+      const ray = new Raycaster(new Vector3(x,site.elevation+180,z),new Vector3(0,-1,0));
+      assert.equal(ray.intersectObject(hall,false).length,1,id+' single roof above '+[x,z]);
+    }
     assert.ok(hub.getObjectByName('aprons').geometry.index.count>300);
     const initial = site.gate;
     for (let i=0;i<25;i++) {

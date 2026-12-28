@@ -70,18 +70,40 @@ function touchesGate(ring, x, y, radius) {
   return false;
 }
 
+function inside(ring,x,y) {
+  let hit = false;
+  for (let i=1; i<ring.length; i++) {
+    const a=ring[i-1], b=ring[i];
+    if ((a.y>y)!==(b.y>y) && x<a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y)) hit=!hit;
+  }
+  return hit;
+}
+
+function inPolygon([ring,...holes],x,y) {
+  return inside(ring,x,y) && !holes.some(h=>inside(h,x,y));
+}
+
+// Some terminals are a parent outline (hidden in the generic 3D layer)
+// plus the individual supports and floors. In this layer only take over a
+// part when a selected concourse actually surrounds it, including recesses.
+function encloses(parent,part) {
+  if (parent.w>part.w+1 || parent.e<part.e-1 || parent.n>part.n+1 || parent.s<part.s-1) return false;
+  const [outer] = parent.rings;
+  return part.rings[0].every(({x,y})=>inPolygon(parent.rings,x,y) || touchesGate(outer,x,y,1));
+}
+
 // In OpenMapTiles a single "building" feature can contain an entire
 // district of equal-height footprints. Keep only real ground-level shells
 // close to a mapped gate. Retain the original bounding-box centre in city
 // metres so gameCity can suppress exactly the shell we take ownership of.
-function gateHalls(layer, gates, lat, compact) {
+function gateHalls(layer, gates, boundaries, lat, compact) {
   const candidates = new Map(), extent = layer.extent;
   const scale = 40030228.88 * Math.cos(lat*Math.PI/180) / 16384 / extent;
-  const k = extent/4096, near = 42/scale;
+  const k = extent/4096, near = 42/scale, core = 150/scale;
   let remaining = compact ? 16000 : 36000;
   for (let i = 0; i < layer.length && remaining > 0; i++) {
     const f = layer.feature(i), props = f.properties;
-    if (f.type !== 3 || props.hide_3d === true || +props.render_min_height > 0) continue;
+    if (f.type !== 3 || +props.render_min_height > 0) continue;
     for (const rings of classifyRings(f.loadGeometry(),16)) {
       const ring = rings[0];
       remaining -= ring.length;
@@ -96,30 +118,46 @@ function gateHalls(layer, gates, lat, compact) {
       }
       const area = Math.abs(twice)*.5*scale*scale;
       if (area < 280 || e <= 0 || s <= 0 || w >= extent || n >= extent) continue;
-      if (!gates.some(([x,y]) => x*k >= w-near && x*k <= e+near && y*k >= n-near && y*k <= s+near &&
-        touchesGate(ring,x*k,y*k,near))) continue;
+      const hidden = props.hide_3d === true;
+      const cx = (w+e)/2, cy = (n+s)/2;
+      const beside = (x,y,d) => x>=w-d && x<=e+d && y>=n-d && y<=s+d && touchesGate(ring,x,y,d);
+      // A satellite terminal can have a central check-in hall set well
+      // back from the gate ring (e.g. CDG T1). Require airport land, a
+      // large outline and several gates before extending the search.
+      if (hidden || !gates.some(([x,y])=>beside(x*k,y*k,near))) {
+        if (area<8000 || gates.length<3 || !boundaries.some(({rings,extent:lim})=>
+          inPolygon(rings,cx*lim/extent,cy*lim/extent))) continue;
+        let count=0;
+        for (const [x,y] of gates) if (beside(x*k,y*k,hidden ? near : core) && ++count===3) break;
+        if (count<3) continue;
+      }
       // The provider's one-storey default is common on long concourses.
       // Follow the footprint estimate used by tools/geo/world/airfield-plans.py.
       const measured = +(props.render_height || props.height) || 0;
-      const h = measured > 5 ? Math.min(measured,105) : area > 18000 ? 20 : area > 2000 ? 13 : 7;
+      const h = measured > 0 && measured !== 5 ? Math.min(measured,105) : area > 18000 ? 20 : area > 2000 ? 13 : 7;
       const key = [w,n,e,s,twice].join(',');
       if ((candidates.get(key)?.measured ?? -1) >= measured) continue;
       const clipped = rings.map(r=>clipRing(r,extent));
       if (clipped[0].length < 6) continue;
       const shell = clipped.filter(r=>r.length>=6).map(r=>Float32Array.from(r,v=>v/k));
-      candidates.set(key,{h,measured,area,shell,cx:((w+e)/2-extent/2)*scale,cz:((n+s)/2-extent/2)*scale});
+      candidates.set(key,{h,measured,area,rings,shell,w,e,n,s,cx:(cx-extent/2)*scale,cz:(cy-extent/2)*scale});
     }
   }
-  const buildings = [], anchors = [];
+  const buildings = [], anchors = [], selected = [], covered = [];
   let budget = compact ? 650 : 1500;
   for (const b of [...candidates.values()].sort((a,b)=>b.area-a.area)) {
+    if (selected.some(p=>p.h>=b.h && encloses(p,b))) {
+      covered.push(b.cx,b.cz);
+      continue;
+    }
     const n = b.shell.reduce((sum,r)=>sum+r.length/2,0);
     if (n > budget) continue;
     budget -= n;
+    selected.push(b);
     buildings.push([b.h,...b.shell]);
     anchors.push(b.cx,b.cz);
   }
-  return {buildings, anchors:new Float32Array(anchors)};
+  return {buildings, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
 }
 
 export function airportGeometry(bytes, { x, y, size, lat }) {
@@ -127,13 +165,14 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   const layer = layers.aeroway;
   if (!layer) return null;
   let budget = size <= 512 ? 1450 : 3600;
-  const taxi = [], taxiRefs = [], apron = [], gates = [];
+  const taxi = [], taxiRefs = [], apron = [], gates = [], areas = [];
   let mapped = false;
   for (let i = 0; i < Math.min(layer.length, 1200); i++) {
     const feature = layer.feature(i), kind = feature.properties.class;
     if (kind === 'aerodrome' || kind === 'gate') mapped = true;
     const extent = feature.extent;
     if (!extent) continue;
+    if (kind === 'aerodrome' && feature.type === 3 && areas.length<8) areas.push(feature);
     if (kind === 'gate' && feature.type === 1 && gates.length < 256) {
       for (const [p] of feature.loadGeometry()) {
         if (p && p.x>=0 && p.y>=0 && p.x<extent && p.y<extent && gates.length < 256) {
@@ -168,7 +207,13 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
   const plan = {tile:[x,y], taxi, taxiRefs, apron, gates};
   if (gates.length && layers.building?.extent) {
     const latitude = lat ?? Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
-    Object.assign(plan,gateHalls(layers.building,gates,latitude,size<=512));
+    const boundaries = [];
+    if (gates.length>=3) for (const feature of areas) {
+      for (const rings of classifyRings(feature.loadGeometry(),16)) {
+        boundaries.push({rings,extent:feature.extent});
+      }
+    }
+    Object.assign(plan,gateHalls(layers.building,gates,boundaries,latitude,size<=512));
   }
   return plan;
 }

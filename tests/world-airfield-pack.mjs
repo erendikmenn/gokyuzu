@@ -34,11 +34,13 @@ export async function extract(id) {
     apron.push(...plan.apron.map(rings=>rings.map(pack)));
     gates.push(...plan.gates.map(([u,v,ref])=>[x+u,y+v,ref]));
     const unit=40030228.88*Math.cos(t.lat*Math.PI/180)/16384/4096;
-    for (const [i,[h,...rings]] of (plan.buildings||[]).entries()) {
-      buildings.push([h,...rings.map(pack)]);
-      const u = Math.round(plan.anchors[i*2]/unit*2)/2+2048;
-      const v = Math.round(plan.anchors[i*2+1]/unit*2)/2+2048;
-      centers.push(u>=0 && v>=0 && u<4096 && v<4096 ? [x+u,y+v] : null);
+    for (const [h,...rings] of plan.buildings||[]) buildings.push([h,...rings.map(pack)]);
+    for (const coords of [plan.anchors,plan.covered]) {
+      for (let i=0; i<coords?.length; i+=2) {
+        const u = Math.round(coords[i]/unit*2)/2+2048;
+        const v = Math.round(coords[i+1]/unit*2)/2+2048;
+        if (u>=0 && v>=0 && u<4096 && v<4096) centers.push([x+u,y+v]);
+      }
     }
   }
   if (id === 'KJFK') {

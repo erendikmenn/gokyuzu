@@ -292,7 +292,7 @@ function mappedSurfaces(plan, utm, field, night) {
     apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
     taxiPaths.push(link);
   }
-  const anchors = [];
+  const anchors = Array.from(plan.covered || []);
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
     if (!resident && poly[0].some(p => p.length() > field.radius)) continue;

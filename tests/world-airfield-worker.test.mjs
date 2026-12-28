@@ -7,20 +7,21 @@ import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { PbfWriter } from 'pbf';
 import { airportGeometry } from '../src/maps/world/airport-geometry.js';
 
-function vectorTile() {
+function vectorTile(envelope=false) {
   const writer = new PbfWriter();
   function layer(name,features) {
     writer.writeMessage(3,(_,l)=>{
       l.writeVarintField(15,2);
       l.writeStringField(1,name);
       l.writeVarintField(5,4096);
-      const keys = ['class','ref','render_height','render_min_height'];
+      const keys = ['class','ref','render_height','render_min_height','hide_3d'];
       for (const key of keys) l.writeStringField(3,key);
       let value = 0;
       for (const [props,type,points] of features) {
         const tags = [];
         for (const [key,v] of Object.entries(props)) {
-          l.writeMessage(4,(_,field)=>field.writeStringField(1,String(v)));
+          l.writeMessage(4,(_,field)=>typeof v === 'boolean' ?
+            field.writeBooleanField(7,v) : field.writeStringField(1,String(v)));
           tags.push(keys.indexOf(key),value++);
         }
         l.writeMessage(2,(_,f)=>{
@@ -42,6 +43,11 @@ function vectorTile() {
   }
   const hall = [[820,1200],[1510,1200],[1510,1360],[820,1360]];
   layer('aeroway',[
+    ...(envelope ? [
+      [{class:'aerodrome'},3,[[12,12],[1850,12],[1850,2100],[12,2100]]],
+      [{class:'gate'},1,[[1330,1380]]],
+      [{class:'gate'},1,[[1180,1380]]],
+    ] : []),
     [{class:'gate',ref:'A5'},1,[[1050,1380]]],
     [{class:'gate',ref:'X2'},1,[[4096,3000]]],
     [{class:'taxiway',ref:'B12'},2,[[-22,1680],[1500,1680],[4200,1680]]],
@@ -50,6 +56,13 @@ function vectorTile() {
     [{class:'apron'},3,[[102,1370],[1840,1370],[1840,1950],[102,1950]]],
   ]);
   layer('building',[
+    ...(envelope ? [
+      // Complete pier plus interior 3D part. Another large, inset core
+      // sits 135 m from three gates, a third lies outside the airport.
+      [{hide_3d:true,render_height:5},3,[[780,1180],[1560,1180],[1560,1370],[780,1370]]],
+      [{render_height:5},3,[[800,860],[1580,860],[1580,1154],[800,1154]]],
+      [{render_height:5},3,[[975,1540],[3200,1540],[3200,1860],[975,1860]]],
+    ] : []),
     [{render_height:5},3,hall],
     [{render_height:19},3,hall],
     [{render_height:28,render_min_height:23},3,hall],
@@ -77,6 +90,10 @@ if (!isMainThread) {
     const input = vectorTile();
     for (const size of [512,768]) {
       const job = {x:8192,y:8192,z:14,lat:-.0109863,airport:true,city:true,id:size,size,night:size===512};
+      const pier = airportGeometry(vectorTile(true), job);
+      assert.equal(pier.buildings.length,2,'reconstruct terminal core and entire pier once');
+      assert.equal(pier.covered.length,2,'retain city ownership of the overlapping interior part');
+      assert.ok(pier.buildings.some(([,outline])=>outline.includes(1560)));
       const direct = airportGeometry(input,job);
       const bytes = Uint8Array.from(gzipSync(input)).buffer;
       worker.postMessage({...job,bytes},[bytes]);
