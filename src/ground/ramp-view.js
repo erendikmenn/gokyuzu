@@ -1,38 +1,63 @@
 import { atStand } from './stands.js';
-import { serviceLayout } from './ramp-traffic.js';
+import { ease, rad, serviceLayout } from './ramp-traffic.js';
 
-// Use the same nose-gear origin as the equipment. Fixed shot changes avoid
-// flying through a wing, the terminal or the cabin between service stations.
-export function serviceShot(t,id,actors) {
-  const nose=t.guide.p, {hold,fuel,door}=serviceLayout(id);
-  const point=(d,r,y)=>({...atStand(nose,d,r),y});
-  const shot=(eye,focus)=>({eye,focus});
+// Metres from the live nose contact, in [forward, starboard, height].
+// Frame the rear manifold and underwing fitting against clear pavement.
+// The A320's short hose is best seen from beyond the rear of the truck.
+const fuelShots={
+  a350:    [[-24.35,23.3,2.94],[-22.44,15.1,2.17]],
+  a320neo: [[-16.82,9.25,2.37],[-12.1,9.85,2.05]],
+  b737:    [[-17.77,18.9,2.55],[-15.5,12,1.65]],
+};
+
+export function serviceShot(t,id,actors,aspect=16/9) {
+  const nose=t.guide.p, {hold,door}=serviceLayout(id);
+  const point=(d,r,y,origin=nose)=>({...atStand(origin,d,r),y});
+  const mix=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
+  const shot=(eye,focus)=>{
+    // Back out on narrow screens without changing the pilot's lens.
+    const scale=Math.max(1,1.76/aspect);
+    return {eye:scale===1?eye:mix(focus,eye,scale),focus};
+  };
   const wide=id==='a350';
   switch(t.phase){
-    case 'unloading': case 'empty': case 'load': case 'loading': case 'loaded':
-      return shot(point(hold[0]-11.5,wide?12:10.7,5.05),point(hold[0],wide?5.5:4.6,hold[2]*.63));
+    case 'unload': case 'unloading': case 'empty': case 'load': case 'loading': case 'loaded': {
+      const d=hold[0];
+      return shot(point(d-8.9,wide?14.65:12.85,wide?6.8:5.72),
+        point(d-.61,wide?4.94:3.82,hold[2]*.58));
+    }
     case 'refuel': {
       const vehicle=actors?.tanker;
-      const d=fuel[0]+(wide?6.7:4.9);
-      const eye=point(fuel[0]-(wide?6:5),fuel[1]+(wide?11.5:10.2),4.76);
-      const focus=point(d,fuel[1],2.2);
-      if(vehicle) {
-        const travel=1-t.tanker;
-        focus.x+=travel*(vehicle.x-focus.x)*.84;
-        focus.z+=travel*(vehicle.z-focus.z)*.84;
+      if(vehicle && t.tanker<.76){
+        // Establish the truck on its approach. Cut under the wing only
+        // when it stops, before the line starts to pay out.
+        return shot(point(-10,10,5.8,{...vehicle,h:nose.h}),{...vehicle,y:1.62});
       }
-      return shot(eye,focus);
+      const [eye,target]=fuelShots[id]||fuelShots.a320neo;
+      return shot(point(...eye),point(...target));
     }
-    case 'hook': case 'push': case 'unhook': {
+    case 'hook': case 'push': case 'towing': case 'unhook': {
       const v=actors?.tug;
-      return shot(point(9.7,10.8,3.6),v ? {...v,y:1.45} : point(4,0,1.45));
+      if(v && t.tug<.84){
+        const centre=mix(point(1.4,0,1.06),{...v,y:1.28},.74);
+        return shot(point(10.4,14.6,6.52,{...centre,h:nose.h}),centre);
+      }
+      // Look across the drawbar from slightly behind its pin. Rotate
+      // around the steered axle so that the tractor never hides the fork.
+      const axis={...nose,h:nose.h+(t.towAngle||0)/rad};
+      const moving=t.phase==='towing';
+      return shot(point(moving?1.3:-.25,moving?9.3:7.52,moving?3.46:2.32,axis),
+        point(moving?2.66:2.36,0,moving?1.68:1.36,axis));
     }
-    case 'towing': case 'start': case 'starting': case 'route':
+    case 'start': case 'starting': case 'route':
       return shot(point(17,18,11),point(-1.5,1,1.89));
-    case 'docking': case 'disconnect': case 'unload':
-      return shot(point(-8.55,door[1]-10.5,4.33),point(door[0],door[1]-3.5,door[2]*.61));
+    case 'docking': case 'disconnect': {
+      const close=ease(((t.dock||0)-.3)/.7);
+      return shot(point(door[0]-11.6+2.15*close,door[1]-16.6+6.2*close,door[2]+2.25-close),
+        point(door[0],door[1]-9.2+4.82*close,door[2]*.68));
+    }
     default:
-      return shot(point(16,19,7.65),point(.7,1.2,3.21));
+      return shot(point(21.5,25.8,10.7),point(3.8,3.1,2.19));
   }
 }
 
@@ -56,7 +81,7 @@ export function serviceCamera(world,id,panel){
       if(previous!=='chase')rig.select('chase');
     }
     if(rig.mode!=='chase'||t.phase==='taxi'){end(false);return;}
-    const {eye,focus}=serviceShot(t,id,actors);
+    const {eye,focus}=serviceShot(t,id,actors,camera.aspect);
     const p=t.guide.p,ground=world.getGroundHeight(p.x,p.z);
     camera.position.set(eye.x,Math.max(ground+eye.y,world.getGroundHeight(eye.x,eye.z)+1.5),eye.z);
     camera.up.set(0,1,0);
