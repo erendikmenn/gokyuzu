@@ -121,16 +121,16 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
         const dx=X-x,dz=Z-z,length=Math.hypot(dx,dz);
         if(length<.05)continue;
         const nx=packed(dz/length),nz=packed(-dx/length);
-        const cell=length<.55*style.wall.width?style.side:style.wall;
         let lower=base,bottom=skirt;
-        const band=style.ground;
-        if(!base&&r===0&&band&&space>=4&&top>band.height+2&&length>=.55*band.width) {
-          const street=zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length);
-          if(street===2||street===1&&top<9) {
-            wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,band,style.tint,true);
-            lower=bottom=band.height;
-            space-=4;
-          }
+        const band=style.ground,narrow=length<.55*style.wall.width;
+        const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
+        const street=r===0&&(shop||!narrow&&style.rear)
+          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length):0;
+        const cell=narrow?style.side:!street&&style.rear?style.rear:style.wall;
+        if(shop&&(street===2||street===1&&top<9)) {
+          wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,band,style.tint,true);
+          lower=bottom=band.height;
+          space-=4;
         }
         wall(x,z,X,Z,nx,nz,length,bottom,lower,top,cell,style.tint,false);
       }

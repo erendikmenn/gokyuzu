@@ -54,7 +54,21 @@ const low=choices('apartment_stucco','apartment_stucco','apartment_brick','moder
 const small=choices('house_siding','sunset_house','apartment_stucco','house_siding');
 const masonry=choices('edwardian','victorian','apartment_brick','apartment_stucco');
 const factory=choices('brick_warehouse','industrial_metal','industrial_concrete','pier_shed');
-const deck=choices('roof_gravel','roof_membrane','roof_tar','roof_concrete','roof_concrete');
+// city_prep.py, flat roofs. The concrete layer has painted parking
+// stripes. Reserve its use for garages and the occasional commercial deck.
+const deck=choices('roof_gravel','roof_gravel','roof_gravel','roof_gravel','roof_tar','roof_tar',
+  'roof_tar','roof_membrane','roof_membrane','roof_membrane');
+const officeDeck=choices('roof_membrane','roof_membrane','roof_membrane','roof_gravel','roof_gravel',
+  'roof_gravel','roof_gravel','roof_concrete','roof_concrete');
+const warehouseDeck=choices('roof_metal','roof_metal','roof_metal','roof_membrane','roof_membrane',
+  'roof_membrane','roof_membrane','roof_gravel','roof_gravel');
+const industrialPaint=[[255,255,255],[217,217,217],[191,209,224],[230,217,199],[178,178,184]];
+const roofMaterials=new Map([
+  ['tiles',named.roof_tile],['roof_tiles',named.roof_tile],['metal',named.roof_metal],
+  ['metal_sheet',named.roof_metal],['zinc',named.roof_metal],['shingle',named.roof_shingle],
+  ['shingles',named.roof_shingle],['gravel',named.roof_gravel],['tar_paper',named.roof_tar],
+  ['membrane',named.roof_membrane],['asphalt',named.roof_tar],
+]);
 const white=[255,255,255], plaster=[white,[250,242,224],[242,235,219],[235,235,235],[250,240,204],[245,230,224],[224,219,209]];
 const house=[white,[217,219,219],[237,224,199],[199,217,235],[250,235,179],[194,209,184],[213,183,165]];
 const neutral=[white,[242,242,240],[235,237,242],[247,242,235],[230,230,230]];
@@ -95,22 +109,23 @@ export function dimensions(tags,area,key,zone) {
 // World tiles do not include San Francisco's neighbourhood names or LiDAR
 // labels. Use their own land-use polygons, footprint area and building tags.
 export function styleFor({area,height,base,key,zone,tags},lat,lon) {
-  const kind=tags.building||zone;
+  const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
   const civic=/^(school|hospital|university|college|library|church|public|civic|government)$/.test(kind);
   const brick=lat>44&&lat<61&&lon>-11&&lon<32;
   const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
+  const shape=tags['roof:shape'];
   let wall,ground,roof,paint=plaster;
   if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
-    wall=named.parking; paint=neutral;
+    wall=named.parking;roof=named.roof_concrete;paint=neutral;
   } else if(height>=38) {
     wall=pick(kind==='residential'||kind==='apartments'||(!commercial&&key%4===0)?flats:office,key>>>5);
     ground=named.gf_lobby;paint=neutral;
   } else if(industrial||(!civic&&area>1700&&height<=12)) {
-    wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=named.roof_metal;paint=neutral;
+    wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(civic) {
     wall=named.civic_stone;
   } else if(commercial) {
@@ -119,24 +134,26 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   } else if(area<380&&height<13.5) {
     wall=pick(brick?masonry:small,key>>>4);paint=house;
     ground=wall===named.victorian||wall===named.edwardian ? named.gf_victorian : named.gf_garage;
-    roof=(key>>>8)%10<(clay?8:2) ? named.roof_tile : named.roof_shingle;
+    if(shape!=='flat')roof=(key>>>8)%10<(clay?8:2) ? named.roof_tile : named.roof_shingle;
   } else {
     wall=pick(low,key>>>3);ground=named.gf_storefront;
   }
-  roof??=pick(deck,key>>>11);
-  if (tags['roof:material']==='tiles') roof=named.roof_tile;
-  if (tags['roof:material']==='metal') roof=named.roof_metal;
+  roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
-  const shape=tags['roof:shape'];
   const stated=shape==='gabled'||shape==='hipped'||shape==='pyramidal';
   const pitched=!base && height>=2.8 && height<=16 && area>=25 &&
     (stated?area<=700:!shape&&area<=450&&(roof===named.roof_tile||roof===named.roof_shingle));
   const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
   const rise=pitched?Number(tags['roof:height']):0;
-  const side=wall===named.apartment_brick||wall===named.brick_warehouse ? named.blank_brick : named.blank_stucco;
-  return {wall,side,ground,roof,pitched,gable,pyramid:shape==='pyramidal',rise:rise>0&&rise<=7?rise:0,tint:pick(paint,key>>>13),
-    roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:concrete,key>>>17)};
+  const side=wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
+    ?named.blank_brick:named.blank_stucco;
+  const rear=wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
+    ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
+  return {wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
+    rise:rise>0&&rise<=7?rise:0,tint:pick(paint,key>>>13),
+    roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+      roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
 }
 
 // Port of tools/geo/city_mesh.py wall_u and wall_v. Narrow edges retain
