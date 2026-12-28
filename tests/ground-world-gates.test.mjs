@@ -51,7 +51,7 @@ if(!existsSync(new URL('manifest.json',baseURL))){
   }
   for (const [id,stand,directions] of [
     ['SBGR','511',['10L','10R','28L','28R']],
-    ['YSSY','53',['07','25','34L','34R']],
+    ['YSSY','53',['07','25','34L','34R','16R']],
   ]) {
     const record=await db.get(id);
     for (const [i,ident] of directions.entries()) {
@@ -60,9 +60,21 @@ if(!existsSync(new URL('manifest.json',baseURL))){
       const t=g.ops.active,resets=g.f.resets;
       g.press('planIn');g.until('vacate');
       assert.equal(t.stop.ref,stand);
+      const twice=id==='YSSY' && ident==='16R';
+      if(twice) {
+        assert.deepEqual(t.lane.legs.map(l=>l.phase),['vacate','inbound','cross','inbound']);
+        assert.deepEqual(t.lane.legs[0].via.map(r=>r.ident),['07']);
+        assert.equal(t.lane.legs[1].short.ident,'07');
+        assert.equal(t.lane.legs[2].strip.ident,'07');
+      }
       for(const {phase} of t.lane.legs) {
         g.until(phase);
         assert.equal(t.atc.role,phase==='inbound'?'Ground':'Tower');
+        if(twice && phase!=='inbound') {
+          assert.ok(g.f.parkingBrake && !g.button('autoIn'));
+          assert.match(t.atc.instruction,/cross runway 07/i);
+          assert.match(t.atc.readback,/cross runway 07/i);
+        }
         g.permit(phase,'autoIn');
       }
       g.until('parked');

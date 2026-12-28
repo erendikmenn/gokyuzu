@@ -39,13 +39,22 @@ function pass(lane,r,spec,{from,to}) {
   const a=at(from),b=at(to);
   // Reject a U-turn, a shallow entry down the runway, a shortcut over an
   // end cap, or a turn onto the stand that would itself occupy the strip.
-  if(from<=0 || to>=apron || across(r,a)*across(r,b)>=0 ||
+  if(to>=apron || across(r,a)*across(r,b)>=0 ||
       Math.abs(across(r,a)-across(r,b)) < .55*(to-from) ||
       [a,b].some(p=>along(r,p)<0 || along(r,p)>r.length))return null;
   // While still following the active landing runway, its intersections
   // must be named in the original Tower clearance, before moving at all.
-  if(lane.end && to<=lane.hold && [a,b].every(p=>clearance(lane.end,p)<=lane.end.width/2))
+  if(lane.end && to<=lane.hold && [a,b].every(p=>clearance(lane.end,p)<=lane.end.width/2)) {
+    // From a stop inside the protected area, a turn or reversal while
+    // clearing the intersection is not a valid continuation of the roll.
+    if(from<=0) {
+      const aligned=p=>clearance(lane.end,p)<=2;
+      if(!aligned(b) || points.some((p,i)=>p.s<=to && (!aligned(p) ||
+          (i>0 && along(lane.end,p)<=along(lane.end,points[i-1])))))return null;
+    }
     return {strip:r,from,via:true};
+  }
+  if(from<=0)return null;
   const nose=-spec.contacts.find(c=>c.kind==='nose').position.z;
   const safety=90+Math.max(0,spec.length/2-nose);
   let before=from,after=to;

@@ -42,11 +42,18 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   const margin=spec.span/2+4;
   const other=otherStrips(ends,end);
   const center=atStand(nose,spec.contacts.find(c=>c.kind==='nose').position.z);
-  if(enters(nose,nose,other,margin) || other.some(r=>occupies(r,center,spec)))return null;
+  const occupied=other.filter(r=>enters(nose,nose,[r],margin) || occupies(r,center,spec));
+  // A rollout can stop at a runway intersection. Only continue straight
+  // on a positively identified landing strip, under an explicit Tower
+  // crossing instruction. An aircraft on a taxiway cannot use this path.
+  if(occupied.length && (!end || !end.ident || occupied.length!==1 ||
+      !occupied[0].ident || dx*end.dx+dz*end.dz<Math.cos(2*D) ||
+      [center,nose].some(p=>clearance(end,p)>2)))return null;
   const seeds=approaches.map(final=>({...final.exit,h:final.exit.h+180,cost:final.length,final}));
   // Always prefer a route without crossings. A second search can only
   // return a route with independently validated and separated holds.
-  return search(paths,seeds,nose,end,other,spec,false) || search(paths,seeds,nose,end,other,spec,true);
+  const lane=search(paths,seeds,nose,end,other,spec,false) || search(paths,seeds,nose,end,other,spec,true);
+  return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? lane : null;
 }
 
 function search(paths,seeds,nose,end,other,spec,crossings) {
