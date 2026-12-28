@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCanopy } from './game-canopy.js';
+import { gameSkyline } from './game-skyline.js';
+import { skylineStart } from './skyline.js';
 import { cityMaterials } from './city-materials.js';
 import { prepareCityGeometry } from '../../world-sf/city_material.js';
 import { detectDevice, hardwareD3D11 } from '../../core/gpu-device.js';
@@ -65,6 +67,7 @@ function bounds(entry) {
 export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={}) {
   const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,excluded,stats,ctx);
+  const skyline=gameSkyline(install,remove,stats),covered=new Map();
   let closed=false,clock=0;
   function remove(slot) {
     const entry=tiles.get(slot);
@@ -124,28 +127,31 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     bounds(entry);old.dispose();
   }
 
-  function install(t,city) {
+  function install(t,city,distant=false) {
     if(closed)return;
     remove(t.slot);
-    canopy.install(t,city?.trees);
+    if(!distant)canopy.install(t,city?.trees);
     if(!city?.ends?.length)return;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/16384)))*180/Math.PI;
     const lon=(t.x+.5)*360/16384-180;
     const capacity=Math.min(256,city.ends.length);
     const mesh=new T.Mesh(geometry(city,device,capacity),materials.select(false));
-    mesh.name='world-city-'+t.key;
+    mesh.name=(distant?'world-skyline-':'world-city-')+t.key;
     mesh.receiveShadow=true;
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
-    const entry={mesh,source:city,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
+    const entry={mesh,source:city,key:t.key,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),lo:Infinity,hi:-Infinity,
-      ready:Math.min(64,ends.length),refresh:0,next:clock+.4};
+      ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
     // A terminal must be raycastable when the gate bridge next updates.
-    settle(entry,0,entry.ready);
-    mesh.geometry.setDrawRange(0,ends[entry.ready-1]);
+    if(!distant) {
+      settle(entry,0,entry.ready);
+      mesh.geometry.setDrawRange(0,ends[entry.ready-1]);
+    }
     tiles.set(t.slot,entry);group.add(mesh);
     if(group.visible)materials.load();
+    return entry;
   }
 
   function update(point,dt) {
@@ -154,7 +160,9 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
     canopy.update(agl,dt);
     const visible=[];
+    covered.clear();
     for(const entry of tiles.values()) {
+      if(entry.distant)continue;
       const distance=rangeTo(point,entry);
       entry.mesh.visible=group.visible&&distance<8000&&agl<4750;
       if(!entry.mesh.visible)continue;
@@ -172,10 +180,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const share=Math.min(1,Math.pow(1300/Math.max(1,densityRange),2.5));
       entry.target=Math.min(entry.ends.length,Math.max(160,Math.ceil(entry.ends.length*share)));
       resize(entry);
+      covered.set(entry.key,Math.min(entry.ready,entry.target));
       visible.push(entry);
     }
+    skyline.update(point,agl,scale,dt,group.visible,covered,visible);
     if(visible.length)materials.load();
-    visible.sort((a,b)=>a.distance-b.distance);
+    visible.sort((a,b)=>a.distant-b.distant||a.distance-b.distance);
     const deadline=performance.now()+1.45;
     for(const e of visible) {
       while(e.ready<e.target&&performance.now()<deadline) {
@@ -192,18 +202,24 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       }
       if(e.refresh>=e.target) {e.refresh=0;e.next=clock+(e.near ? .48 : 1.65);}
     }
-    let buildings=0,triangles=0,near=0;
+    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
-      e.mesh.geometry.setDrawRange(0,e.ends[n-1]);
+      if(!e.distant)covered.set(e.key,n);
+      const first=e.distant?skylineStart(e.source.ranks,covered.get(e.key)||0):0;
+      if(n<=first){e.mesh.visible=false;continue;}
+      const start=first?e.ends[first-1]:0,count=e.ends[n-1]-start;
+      e.mesh.geometry.setDrawRange(start,count);
       e.mesh.material=materials.select(e.near);
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
-      buildings+=n;
-      for(const j of e.hidden)if(j<n)buildings--;
-      triangles+=e.ends[n-1]/3;
+      let shown=n-first;
+      for(const j of e.hidden)if(j>=first&&j<n)shown--;
+      if(e.distant){distant+=shown;farTriangles+=count/3;}
+      else {buildings+=shown;drawn++;triangles+=count/3;}
       if(e.near)near++;
     }
-    stats.buildings=buildings;stats.buildingTiles=visible.length;
+    stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
+    stats.buildings=buildings;stats.buildingTiles=drawn;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
     let bytes=0,planBytes=0;
     for(const e of tiles.values()) {bytes+=e.mesh.geometry.userData.attributeBytes;planBytes+=e.planBytes;}
@@ -220,7 +236,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function dispose() {
     closed=true;
     for(const slot of tiles.keys())remove(slot);
-    materials.dispose();canopy.dispose();
+    skyline.dispose();materials.dispose();canopy.dispose();
   }
   return {install,update,reproject,dispose};
 }
