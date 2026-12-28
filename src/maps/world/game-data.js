@@ -1,6 +1,7 @@
 import { loadCode } from '../../core/load-code.js';
 import {createAtlas} from './world-atlas.js';
 import {stageReader} from './stage-reader.js';
+import {surveyBytes} from './survey-bytes.js';
 
 // The flight and the visual regression fixture share assets, never controls or a simulation loop.
 export async function loadWorldAssets(base, query) {
@@ -37,7 +38,7 @@ export async function loadWorldAssets(base, query) {
     (key,signal)=>reader.bytes('water42/'+key,signal));
   g.irtifaHasAsset=reader.has;
   g.irtifaTaxi=(id,signal)=>reader.has('taxi/'+id) ? reader.bytes('taxi/'+id,signal) : null;
-  g.irtifaSurface=terrain;
+  g.irtifaSurface=surveyBytes(terrain,reader.has);
   g.irtifaVector=(id,signal)=>terrain('osm/'+id,signal);
   g.irtifaInset=(id,signal)=>reader.bytes('photo/'+id+(id==='paris'?'.jpg':'.webp'),signal);
   g.irtifaStone=id=>url(id+'.jpg');
