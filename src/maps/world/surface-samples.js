@@ -54,11 +54,26 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
     float way=features.a*(255./32.);
     float bridge=step(5.5,way)*(1.-step(6.5,way));
     float landRoad=(1.-smoothstep(-.2,.2,rd))*(1.-bridge);
-    float green=features.g*smoothstep(-.1,1.2,rd);
+    float green=min(1.,features.g*2.)*smoothstep(-.1,1.2,rd);
     image.a=mix(image.a,0.,features.b*coverage);
     image.a=mix(image.a,1.,max(green,landRoad)*coverage);
     float light=clamp(.5+dot(image.rgb,vec3(.85,1.45,.7)),.7,1.35);
-    vec3 land=mix(image.rgb,vec3(.082,.135,.048)*light,.38*green*coverage);
+    vec3 land=mix(image.rgb,vec3(.082,.135,.048)*light,.32*green*coverage);
+    // An open meadow keeps its photo colour. The understorey of a mapped
+    // forest receives filtered light and the SF detail grain. Integer
+    // repeats per degree keep both texture phases stable at grid changes,
+    // with no dependence on the moving aircraft or on the current z14 tile.
+    float stand=smoothstep(.61,.96,features.g)*smoothstep(.7,2.1,rd)*(1.-features.b);
+    float shade=stand*coverage*(1.-smoothstep(720.,3500.,range));
+    if(shade>.001) {
+      vec3 coarse=textureGrad(uDetailTex,geo*vec2(251.,317.),gx/345.,gy/345.).rgb-.5;
+      float fine=textureGrad(uDetailTex,geo*vec2(857.,1087.),gx/100.,gy/100.).g-.5;
+      float opening=smoothstep(-.28,.33,coarse.b+.42*coarse.r);
+      float luminance=clamp(.45+dot(image.rgb,vec3(.68,1.6,.41)),.53,1.24);
+      vec3 floorColor=mix(vec3(.031,.052,.021),vec3(.091,.103,.042),opening);
+      floorColor*=luminance*(1.+.56*coarse.g+.31*fine);
+      land=mix(land,floorColor,shade*(.72-.16*opening));
+    }
     if(features.r>0.) {
       // The local overlays use the same signed distances and surface.
       // Compute derivatives outside branches and never fade the distance

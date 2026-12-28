@@ -40,14 +40,21 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
     ctx.fillRect(0,0,size,size);
     ctx.translate(1,1);
     ctx.lineCap = ctx.lineJoin = 'round';
+    const clearings=[];
     for (const layer of [layers.landuse,layers.landcover]) {
       for (let i = 0; i < layer?.length; i++) {
         const f = layer.feature(i);
-        if (f.type !== 3 || !trees.has(f.properties.class)) continue;
-        trace(ctx, f, inner, '#00ff00');
+        if (f.type !== 3) continue;
+        const kind=f.properties.class;
+        if(layer===layers.landcover&&/^(rock|sand|ice|wetland)$/.test(kind))clearings.push(f);
+        if (!trees.has(kind)) continue;
+        // The green channel also carries road paint inside the carriageway.
+        // Outside it, half strength is open grass and full strength wood.
+        trace(ctx, f, inner, kind==='wood'||kind==='forest'?'#00ff00':'#008000');
         counts.land++;
       }
     }
+    for(const f of clearings)trace(ctx,f,inner,'#000000');
     for (const layer of [layers.waterway,layers.water]) {
       for (let i = 0; i < layer?.length; i++) {
         const f = layer.feature(i), p = f.properties;
