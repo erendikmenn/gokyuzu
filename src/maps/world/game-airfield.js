@@ -725,7 +725,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
   };
 }
 
-export function gameAirfield(object, field, airports, utm, nightK = 0) {
+export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const code = field?.icao || field?.id;
   const airport = code ? airports.find(a => a.icao === code) : airports[0];
   if (!airport?.runways?.length) return null;
@@ -783,16 +783,17 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
   const showGate = gate && installGateSign(strips[0], gate, !!plan && gate.mapped);
   const clearance = protectedAreas(x,z,frames,gate);
-  const compact = field?.streamed || globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const renderer=ctx?.renderer, air=ctx?.air;
+  const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
+    ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact };
+  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
-    radius = Math.max(radius, mapped.reach + 80);
+    site.radius = radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
-  const lighting = () => runwayLights(strips[0], frames, { x, z, elevation, radius, icao, gate },
-    nightK, mapped?.taxiPaths, compact);
+  const lighting = () => runwayLights(strips[0], frames, site, nightK, mapped?.taxiPaths);
   let lights = lighting();
   const release = ownStrips(object,field,runways,hidden=>{
     for (const [i,hide] of hidden.entries()) {

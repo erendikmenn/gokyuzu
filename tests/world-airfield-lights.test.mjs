@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Vector3 } from 'three';
+import { Group, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { CLEAR_AIR, lightAir } from '../src/world-sf/airports_lights.js';
 
 globalThis.document = { createElement: () => ({ getContext: () => ({
   translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
@@ -79,6 +80,37 @@ const {sample}=await import('./world-airfield-fixtures.mjs');
 const {airportRecord}=await import('../src/maps/world/game-map.js');
 const {freeGrid}=await import('../src/maps/world/free-grid.js');
 const {stripFrame}=await import('../src/maps/world/world-airfield-runway.js');
+globalThis.matchMedia=()=>({matches:false});
+for (const [deviceClass,maxTextureSize,compact,webgpu] of [
+  ['desktop',4096,true,false],['tablet',16384,true,false],['phone',8192,true,true],
+  ['desktop',8192,false,false],
+]) {
+  const record=sample('LFPG'), utm=freeGrid(record);
+  const {field,airport}=airportRecord(record,utm);
+  const air={cover:.47,haze:110}, renderer={capabilities:{maxTextureSize},
+    isWebGPURenderer:webgpu,getDrawingBufferSize:v=>v.set(1600,900)};
+  const root=new Group(),ctx={renderer,air,quality:{deviceClass}};
+  const site=gameAirfield(root,field,[airport],utm,1,ctx);
+  const taxi=root.getObjectByName('taxi-centerline');
+  assert.equal(taxi.count<=1400,compact,'device budget '+deviceClass+' '+maxTextureSize);
+  for (const m of [taxi,root.getObjectByName('apt-lights-LFPG')]) {
+    assert.equal(!!m.geometry.attributes.iCd,!webgpu);
+    const u=m.material.uniforms;
+    const camera=new PerspectiveCamera(65);
+    air.cover=.47;
+    m.onBeforeRender(renderer,null,camera);
+    assert.equal(u.uFogDensity.value,lightAir(air,site.elevation));
+    assert.ok(u.uFogDensity.value>CLEAR_AIR);
+    air.cover=0;
+    m.onBeforeRender(renderer,null,camera);
+    assert.equal(u.uFogDensity.value,CLEAR_AIR);
+    m.onBeforeRender(renderer,null,new OrthographicCamera());
+    assert.ok(Number.isFinite(u.uPxScale.value));
+  }
+  site.dispose();
+}
+console.log('PASS low texture limit, mobile class, SF haze and fallback camera');
+
 for (const id of ['KJFK','EGLL','LFPG','SBGR']) for (const compact of [true,false]) {
   globalThis.matchMedia=()=>({matches:compact});
   const record=sample(id), utm=freeGrid(record);

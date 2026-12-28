@@ -63,17 +63,19 @@ export function apronSpill(fronts,space,field,resident,night) {
   return mesh;
 }
 
-function photometry(lights,field,night,range) {
-  const meshes = [lights], state = {day:1-night};
-  lights.userData.elevation = field.elevation;
+function photometry(lights,{elevation,air},night,range) {
+  const meshes = [lights], state = {day:1-night, air:Number.isFinite(air?.haze) ? air : null};
+  lights.userData.elevation = elevation;
   lights.material.uniforms.uFarFade.value = range;
   // Obtain the actual viewport and projection only on a visible draw.
   // No renderer dependency at construction, including worker-side tests.
   lights.onBeforeRender = (renderer,scene,camera) => {
+    if (!(camera?.fov>0) || !renderer?.getDrawingBufferSize) return;
     state.time = performance.now()*.001;
     state.renderer = renderer;
     state.camera = camera;
     updateLights(meshes,state);
+    state.renderer = state.camera = null;
   };
 }
 
@@ -119,7 +121,7 @@ export function taxiLights(lanes,space,field,resident,night) {
   const flags = new Uint8Array(n);
   const lights = buildLights({icao,radius,origin:[0,0]},{
     'lights.pos':pos,'lights.type':types,'lights.mode':flags,'lights.hdg':flags,'lights.param':flags,
-  },{terrain:{getHeight:()=>0},nightK:night});
+  },{terrain:{getHeight:()=>0},nightK:night,renderer:field.renderer});
   lights.name='taxi-centerline';
   lights.count=n;
   photometry(lights,field,night,4500);
@@ -135,8 +137,8 @@ function nearTaxi({x,z}, paths) {
   return false;
 }
 
-export function runwayLights(strip, frames, field, night, paths, compact) {
-  const {x,z,icao,radius,gate} = field;
+export function runwayLights(strip, frames, field, night, paths) {
+  const {x,z,icao,radius,gate,compact} = field;
   const pos = [], types = [], headings = [], params = [], papi = [];
   const budget = compact ? 2400 : 5200;
   const paved = frames.filter(f => !f.hidden && !f.soft && f.lit !== false);
@@ -231,7 +233,7 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
   const arrays = { 'lights.pos':pos, 'lights.type':types, 'lights.hdg':headings,
     'lights.param':params, 'lights.mode':new Uint8Array(types.length) };
   const meta = {icao,origin:[0,0],radius,papi};
-  const ctx = {terrain:{getHeight:()=>0}, nightK:night};
+  const ctx = {terrain:{getHeight:()=>0}, nightK:night, renderer:field.renderer};
   const lights = buildLights(meta,arrays,ctx);
   // The chart-aligned parent cancels the first strip rotation. All of
   // the airport's directional lenses share one draw and the SF shader.
