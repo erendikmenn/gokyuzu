@@ -9,6 +9,8 @@ import { readFile } from 'node:fs/promises';
 import { Scene } from 'three';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { parkedColliders } from './ground-parked.mjs';
+import { openTaxiPaths } from '../src/ground/stands.js';
 import { distance, groundField, groundGame, models } from './ground-game.mjs';
 import spec from '../src/aircraft/a350/spec.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
@@ -49,7 +51,7 @@ const data=worldAnchor(await airport(from),await airport(to));
 const {runways,utm,fields,spawns}=data;
 const packs=await Promise.all(fields.map(field=>field.regional && regions.read(field.regional)));
 const object=new Scene(),ends=runwayEnds(runways);
-const mounted=[];
+const mounted=[], parked=[];
 
 function setup(state,origin,bindWorld) {
   // Swapping the runway set in place would keep the old airport's cached
@@ -63,8 +65,12 @@ function setup(state,origin,bindWorld) {
     const {grid}=packs[i];
     const local=i ? groundField(to) : origin;
     const hit=local.world.hitTest;
+    const reserved=local.loaded.reserved;
+    let extra;
+    parked.push(parkedColliders(local).then(loaded=>{extra=loaded;}));
     const position=p=>grid.position(utm.inv(p.x,-p.z));
     gate.paved=p=>local.gate.paved(position(p));
+    if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,position,span);
     gate.regionalPaint={...local.gate.regionalPaint,position};
     const cab=local.gate.regionalCab;
     if(cab){
@@ -74,7 +80,7 @@ function setup(state,origin,bindWorld) {
     if(i)local.field.dispose();
     return (x,y,z,r)=>{
       const p=position({x,z});
-      return hit(p.x,y,p.z,r);
+      return hit(p.x,y,p.z,r) || extra?.hitTest(p.x,y,p.z,r);
     };
   });
   const near=p=>distance(p,mounted[0])<distance(p,mounted[1])?0:1;
@@ -102,6 +108,7 @@ function setup(state,origin,bindWorld) {
 }
 
 const g=groundGame(from,{record:packs[0]?null:fields[0],configure:setup,assist:true,make:models[Number(wasm)]});
+await Promise.all(parked);
 const {state,world,ops,press,step,permit,until,f,lever,document}=g;
 const {createLandingCard}=await import('../src/ui/landing.js');
 const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});

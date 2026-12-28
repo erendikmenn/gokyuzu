@@ -4,7 +4,7 @@ import { planArrival } from '../src/ground/arrival-path.js';
 import { arrivalLegs } from '../src/ground/arrival-legs.js';
 import { worldApron } from '../src/ground/world-apron.js';
 import { createStandAllocator } from '../src/ground/stands.js';
-import { clearTowPath } from '../src/ground/guidance.js';
+import { clearTowPath, pavement } from '../src/ground/guidance.js';
 import { towOptions } from '../src/ground/tow-path.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
 import { enters } from '../src/ground/taxi-graph.js';
@@ -12,7 +12,7 @@ import jet from '../src/aircraft/a350/spec.js';
 
 groundPage();
 for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L',1150]]) {
-  const {field,world,airport,ends}=groundField(id);
+  const {field,world,airport,ends,loaded}=groundField(id);
   const apt=worldApron(field,airport,world.terrain.object,jet),stop=createStandAllocator(apt.meta).reserve(jet);
   const paths=apt.taxiPaths(),safe=towOptions(stop,jet,paths).filter(p=>clearTowPath(apt,world,jet,p));
   const r=ends.find(e=>e.ident===ident);
@@ -27,7 +27,20 @@ for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L'
   if(id==='KSFO'){
     assert.deepEqual(via,['01R','19R']);
     assert.deepEqual(crossings.map(l=>l.strip.ident),ident==='28R'?['28L']:[]);
-  } else assert.ok(crossings.some(l=>l.strip.ident==='34R'));
+  } else {
+    assert.ok(crossings.some(l=>l.strip.ident==='34R'));
+    // B9 / B10 join across the old northwest tile cut. Check wheel
+    // corridors against the original regional surface, not the chart.
+    const paved=pavement(loaded.apt,{x:-22300,z:-29500},600);
+    let covered=0;
+    for(let d=0;d<lane.apron;d+=3){
+      const p=sampleLane(lane.points,d);
+      if(p.x < -22600 || p.x > -21950 || p.z > -29350)continue;
+      for (const dz of [-7,0,7])assert.ok(paved({x:p.x,z:p.z+dz}),'unmapped wheel path across the northwest taxiway');
+      covered+=3;
+    }
+    assert.ok(covered>600,'avoid the occupied 500 row along the surveyed northern taxiway');
+  }
   for(const [i,leg] of legs.entries()) {
     const start=legs[i-1]?.goal||0;
     assert.ok(leg.goal>start+5);

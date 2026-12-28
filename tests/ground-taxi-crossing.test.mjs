@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { groundGame, land, models, distance } from './ground-game.mjs';
+import { parkedColliders } from './ground-parked.mjs';
 import { atStand } from '../src/ground/stands.js';
 
 for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-1)],['LTFM','34L',models[0]]]){
   const g=groundGame(id,{make});
   const {ops,f,press,permit,until,step,button,world}=g;
+  const parkedFleet=await parkedColliders(g), hit=world.hitTest;
+  world.hitTest=(...args)=>hit(...args) || parkedFleet.hitTest(...args);
   await land(g,ident);
   const t=ops.active,resets=f.resets;
   press('planIn');until('vacate');
