@@ -155,11 +155,11 @@ export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: fal
 /** The global stream can load an atlas beside a regional one. Give each
  * request its own window settings before any asynchronous texture work. */
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null, state = cityMaterialState) {
-  const { nightWin, litSpread, winGain, streetBounce = false } = state;
+  const { nightWin, litSpread, winGain, streetBounce = false, gentleUpload = false } = state;
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
-  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
+  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso, gentleUpload).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
   const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
     const url = from + m.images[k], srgb = k === 'albedo';
     return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);

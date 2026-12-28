@@ -119,7 +119,10 @@ export async function createCity(ctx, options = {}) {
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
-    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, encoder);
+    // A native package entering World mid-flight misses the loading screen.
+    // Keep its original atlas. Pace the GPU upload just like a quality change.
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, encoder,
+      ctx.regionFrame && ctx.playable ? { ...cityMaterialState, gentleUpload: true } : cityMaterialState);
   materialP.catch(() => {});
   // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
   // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
