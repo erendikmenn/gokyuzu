@@ -70,3 +70,18 @@ for(let i=bank.spans[6];i<bank.spans[7];i+=3) {
 }
 assert.equal(lines,2*(bank.stations.length/5-1));
 console.log('PASS tapered road transitions keep a continuous paint strip');
+
+const overpass=[[2016,2048],[2080,2048]];
+const urban=bridgeGeometry(vectors([
+  [road,overpass],
+  [{class:'primary'},[[1880,2048],[2016,2048]]],
+  [{class:'primary'},[[2080,2048],[2310,2048]]],
+  [{class:'secondary'},[[2048,1940],[2048,2200]]],
+]),tile);
+assert.ok(urban.stations[0]<-39 && urban.stations.at(-5)>39,'include both confirmed land ramps');
+assert.ok(urban.stations[3]<.4 && urban.stations.at(-2)<.4);
+assert.ok(urban.stations.some((n,i)=>i%5===3&&n>5.9),'carry the deck over the crossing');
+const footings=[];
+for(let i=0;i<urban.position.length;i+=3)if(urban.position[i+1]<-20)footings.push(urban.position[i]);
+assert.ok(footings.some(x=>x<-14) && footings.some(x=>x>14),'abutments at the two bridge limits');
+console.log('PASS connected land ramps and abutments on a short overpass');

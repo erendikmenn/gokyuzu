@@ -91,7 +91,7 @@ function sections(r) {
     if(!r.start.seam&&!r.start.joint)stops.push(approach);
     if(!r.end.seam&&!r.end.joint)stops.push(length-approach);
     for(let i=1;i<bays;i++)stops.push(length*i/bays);
-    if(bays===1 && length>16)stops.push(length/2);
+    if(bays===1 && total>16)stops.push(length/2);
   }
   const path=[0];
   for(let i=1;i<points.length;i++) {
@@ -194,8 +194,9 @@ function deck(r,g,detail) {
         }
       }
     }
-    if(r.seine && ((p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach))) {
-      box(0,p,-w-.3,w+.3,FOOT,-.38,1.18,concrete,0x928573);
+    if((p.s===0 && r.start.approach)||(p.s===r.length && r.end.approach)) {
+      const width=r.seine?w+.3:w*.93;
+      box(0,p,-width,width,FOOT,-.38,1.18,concrete,stone?0x928573:0x817e78);
     }
     if(p.pier) {
       if(stone) {
@@ -228,6 +229,8 @@ export function bridgeGeometry(bytes,job) {
   for(const r of paths) {
     r.score=r.suspension?1e7:r.width*r.length*(r.wet?5:1);
     r.cost=(r.points.length+3)*4+Math.floor(r.length/(r.wet?95:52))*12;
+    if(r.start.approach)r.cost+=12;
+    if(r.end.approach)r.cost+=12;
     reserve+=r.cost;
   }
   paths.sort((a,b)=>b.score-a.score);

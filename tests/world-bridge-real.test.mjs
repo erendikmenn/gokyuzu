@@ -120,8 +120,16 @@ try {
   }
   const north=shore(g,1),other=bridgeLimits('high').vertices+shore(south.g,-1);
   for(let i=0;i<4;i++)assert.ok(at(north+i).distanceTo(at(other+i))<.003,'a continuous Tournelle joint');
-  const tip=at(north).lerp(at(north+1),.5);
-  assert.ok(tip.y-height(tip.x,tip.z)<2.6,'the 13 m approach avoids a steep step');
+  const shorePoint=at(north).lerp(at(north+1),.5);
+  const near=paths(8299,5637).find(r=>r.end.seam && Math.abs(r.points.at(-1).x+507)<1);
+  assert.ok(near.start.approach,'the southern road continues another 24 m');
+  const s=south.g.stations;
+  const row=s.findIndex((x,i)=>i%STATION===0&&Math.hypot(x-near.start.approach.x,s[i+1]-near.start.approach.z)<.2);
+  assert.ok(row>=0);
+  const v=bridgeLimits('high').vertices+(row?s[row-1]:0);
+  const tip=at(v).lerp(at(v+1),.5);
+  assert.ok(Math.abs(tip.y-height(tip.x,tip.z))<.5,'the mapped ramp lands at grade');
+  assert.ok(shorePoint.distanceTo(tip)>35 && Math.abs(shorePoint.y-tip.y)<1,'no hump on the short shore fragment');
   console.log('PASS Pont de la Tournelle across two z14 surveys');
   layer.dispose();
   for(const profile of ['software','low','medium','high']) {

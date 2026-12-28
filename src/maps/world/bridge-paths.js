@@ -26,18 +26,18 @@ const kindOf=p=>p.class==='path'?'walk':p.class==='rail'||p.class==='transit'?'r
 const carriesTraffic=p=>widths.has(p.class) && p.subclass!=='platform' &&
   p.subclass!=='corridor' && p.subclass!=='stop_area';
 
-// A short river span can end right at the quay. Carry its transition
-// a few metres along a confirmed continuation of the same mode only.
+// Bridge ways often stop at the quay or at the edge of an underpass.
+// Carry a ramp along a confirmed continuation of the same mode only.
 function approaches(routes,layer,step,half) {
   const candidates=new Map();
   const cell=(x,z)=>Math.floor(x/4)*2048+Math.floor(z/4);
   for(const r of routes) {
-    if(!r.wet||r.level!==1||r.length<24||r.length>280)continue;
+    if(r.level!==1||r.length<9||r.kind==='walk'&&(!r.wet||r.length<24))continue;
     const p=r.points;
     for(const [edge,a,b] of [[r.start,p[0],p[1]],[r.end,p.at(-1),p.at(-2)]]) {
       if(edge.seam||edge.joint)continue;
       const d=Math.hypot(b.x-a.x,b.z-a.z);
-      const q={a,edge,dx:(a.x-b.x)/d,dz:(a.z-b.z)/d,kind:r.kind};
+      const q={a,edge,dx:(a.x-b.x)/d,dz:(a.z-b.z)/d,kind:r.kind,limit:r.wet?14:24};
       for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++) {
         const key=cell(a.x,a.z)+2048*x+z;
         if(!candidates.has(key))candidates.set(key,[]);
@@ -57,7 +57,10 @@ function approaches(routes,layer,step,half) {
       if(target.kind!==kind || Math.hypot(a.x-x,a.z-z)>1.6)continue;
       const alignment=(dx*target.dx+dz*target.dz)/d;
       if(alignment<=(edge.alignment||.95))continue;
-      const u=x+dx*Math.min(1,14/d),v=z+dz*Math.min(1,14/d);
+      const shared=d<48 && candidates.get(cell(x+dx,z+dz))?.some(t=>
+        t!==target && t.kind===kind && Math.hypot(t.a.x-x-dx,t.a.z-z-dz)<1.6);
+      const f=Math.min(shared?.5:1,target.limit/d);
+      const u=x+dx*f,v=z+dz*f;
       if(Math.max(Math.abs(u),Math.abs(v))>=half)continue;
       edge.approach={x:u,z:v};edge.alignment=alignment;
     }

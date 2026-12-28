@@ -144,3 +144,12 @@ const beside=bridgePaths(vectors([
 ]),tile);
 assert.equal(beside.length,2,'a short second segment cannot hide a longitudinal offset');
 console.log('PASS reversed duplicate at a joint, alternative curved route and offset parallel ends');
+
+const linked=bridgePaths(vectors([[road,[[1750,2048],[1900,2048]]],
+  [{class:'primary'},[[1900,2048],[1930,2048]]],
+  [road,[[1930,2048],[2070,2048]]]]),tile).sort((a,b)=>a.points[0].x-b.points[0].x);
+assert.equal(linked.length,2);
+assert.ok(linked[0].end.approach && linked[1].start.approach);
+assert.ok(Math.abs(linked[0].end.approach.x-linked[1].start.approach.x)<.01,
+  'sharing a short link must not make the ramps overlap');
+console.log('PASS two adjacent bridges share the available road between them');
