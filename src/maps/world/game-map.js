@@ -1,3 +1,4 @@
+import { freeGrid } from './free-grid.js';
 import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
@@ -17,24 +18,6 @@ import { localFrame } from './geo.js';
 const DEFAULT = 'LTFM';
 const degrees = radians => (radians / RAD + 360) % 360;
 const validId = id => typeof id === 'string' && id.length <= 16 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(id);
-
-// WGS84 tangent plane at the airport. Only x and z are projected. The game keeps y in metres MSL.
-function projection(origin) {
-  const frame = localFrame(origin);
-  return {
-    fwd(lon, lat) {
-      const { x, z } = frame.toLocal({ lon, lat });
-      return [x, -z];
-    },
-    inv(x, north) {
-      // Intersect the local vertical with the ellipsoid before reading off lon/lat.
-      const p = { x, y: 0, z: -north };
-      for (let i = 0; i < 2; i++) p.y -= frame.toGlobal(p).altitudeM;
-      const { lon, lat } = frame.toGlobal(p);
-      return { lon, lat };
-    },
-  };
-}
 
 function nativeRunway(r, utm, airportElevation) {
   const elevation = Number.isFinite(r.elevationM) ? r.elevationM : airportElevation;
@@ -131,7 +114,7 @@ export function worldAnchor(record,arrival=null) {
     if (!validPoint(r) || !validId(r.id) || !Array.isArray(r.runways)) throw new Error('Geçersiz meydan');
   }
   const { lat, lon } = record, origin = { lat, lon };
-  const utm=arrival?routeProjection(record,arrival):projection(origin);
+  const utm=arrival?routeProjection(record,arrival):freeGrid(origin);
   const {field,airport}=airportRecord(record,utm);
   airport.center={x:0,z:0};
   const fields=[field], runways={ magneticDeclination: 0, airports:[airport] };
