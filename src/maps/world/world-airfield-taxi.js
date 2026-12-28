@@ -1,5 +1,19 @@
 import * as THREE from 'three';
 
+// Inside a bend tighter than the strip width a mitre can reverse a
+// triangle. Test the Float32 positions uploaded for paving and paint.
+// Vertical faces have no signed area in x/z and keep their winding.
+export function faceUp(p,faces) {
+  for (let i=0;i<faces.length;i+=3) {
+    const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
+    if ((p[b+2]-p[a+2])*(p[c]-p[a]) < (p[b]-p[a])*(p[c+2]-p[a+2])) {
+      const j=faces[i+1];
+      faces[i+1]=faces[i+2];
+      faces[i+2]=j;
+    }
+  }
+}
+
 // A local grid keeps edge, fixture and sign queries off the full set of
 // several thousand legs. Insert each leg with a margin so a point query
 // only needs one cell, including at a tile cut.
@@ -153,11 +167,12 @@ export function taxiMarkings(lanes,space,night) {
     }
   }
   const vertices=count*1.25<capacity ? pos.slice(0,count*12) : pos.subarray(0,count*12);
+  faceUp(vertices,indices);
   g.setAttribute('position',new THREE.BufferAttribute(vertices,3));
   g.setAttribute('stripe',new THREE.BufferAttribute(kind,2));
   g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
   g.setIndex(new THREE.BufferAttribute(indices,1));
-  const m=new THREE.MeshStandardMaterial({roughness:.74,side:THREE.DoubleSide});
+  const m=new THREE.MeshStandardMaterial({roughness:.74});
   m.customProgramCacheKey=()=>'world-taxi-paint';
   m.onBeforeCompile=shader=>{
     shader.uniforms.taxiNight={value:night};

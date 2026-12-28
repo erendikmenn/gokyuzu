@@ -62,7 +62,7 @@ for (const id of fields) {
     site.update(gate);
     assert.deepEqual(site.gate,gate,id+' stable initial position');
     root.traverse(m=>{
-      if (!['aprons','regional-apron','taxiways','gate-apron','terminals'].includes(m.name)) return;
+      if (!['aprons','regional-apron','taxiways','gate-apron','terminals','taxi-markings','runway-markings'].includes(m.name)) return;
       const {attributes:{position,normal},index}=m.geometry;
       for (let j=0;j<index.count;j+=3) {
         const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);

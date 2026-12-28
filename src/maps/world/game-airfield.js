@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { apronSpill, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
-import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
+import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -172,18 +172,8 @@ function batch() {
     geometry.setAttribute('position',position);
     geometry.setAttribute('detail', new THREE.Float32BufferAttribute(layers, 3));
     if (uv.length) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
-    // Inside a bend tighter than the taxiway width the inner mitres
-    // can reverse one triangle. Keep the upward winding in the actual
-    // uploaded coordinates so adjacent normals do not cancel to black.
     const p=position.array;
-    for (let i=0;i<faces.length;i+=3) {
-      const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
-      if ((p[b+2]-p[a+2])*(p[c]-p[a]) < (p[b]-p[a])*(p[c+2]-p[a+2])) {
-        const j=faces[i+1];
-        faces[i+1]=faces[i+2];
-        faces[i+2]=j;
-      }
-    }
+    faceUp(p,faces);
     // Planar roofs and paving share an exact up vector. The four
     // vertices of each wall are independent of the roof and next face.
     const normals=new Int16Array(p.length);
