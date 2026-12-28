@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { BufferAttribute, BufferGeometry } from 'three';
+import { cityPrefix, radialCoverage } from '../src/maps/world/city-density.js';
+
+const n=800;
+const anchors=new Float32Array(n*3),ends=new Uint32Array(n),faces=new Uint16Array(n*3);
+for(let i=0;i<n;i++) {
+  anchors[i*3]=i%2?970:-970;anchors[i*3+1]=4;
+  for(let j=0;j<3;j++)faces[3*i+j]=3*i+j;
+  ends[i]=(i+1)*3;
+}
+const geometry=new BufferGeometry().setIndex(new BufferAttribute(faces.slice(),1));
+const entry={mesh:{geometry},source:{faces},anchors,ends,capacity:n,cameraX:1050,cameraZ:4};
+assert.equal(cityPrefix(800,1200),800);
+assert.equal(cityPrefix(800,7000),160);
+const skipped=radialCoverage(entry,n,250,1);
+assert.ok(skipped>0&&skipped<n/2);
+const index=geometry.index;
+assert.deepEqual([...index.array.subarray(-6)],[0,0,0,2397,2398,2399]);
+const version=index.version;
+assert.equal(radialCoverage(entry,n,250,1),skipped);
+assert.equal(index.version,version);
+entry.cameraX=-1050;
+radialCoverage(entry,n,250,1);
+assert.deepEqual([...index.array.subarray(-6)],[2394,2395,2396,0,0,0]);
+assert.equal(index.updateRanges.length,1,'staged ranges merge before the next render');
+assert.equal(index.updateRanges[0].start+index.updateRanges[0].count,index.count);
+entry.cameraX=0;
+assert.equal(radialCoverage(entry,n,250,1),0);
+assert.deepEqual(index.array,faces);
+assert.ok(radialCoverage(entry,n,250,.55)>0);
+console.log('PASS per-footprint city coverage through both sides of a cell, immutable indices and quality changes');

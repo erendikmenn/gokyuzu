@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
+import { cityPrefix,radialCoverage } from './city-density.js';
 import { gameCanopy } from './game-canopy.js';
 import { gameSkyline } from './game-skyline.js';
 import { skylineStart } from './skyline.js';
@@ -32,7 +33,9 @@ function geometry(city,device,count) {
   prepareCityGeometry(g,device);
   g.setAttribute('color',tint); // shared by the offline material
   const indices=city.faces.subarray(0,end);
-  g.setIndex(new T.BufferAttribute(n<=65535&&indices instanceof Uint32Array?new Uint16Array(indices):indices,1));
+  const Index=n<=65535?Uint16Array:Uint32Array;
+  const index=city.ranks?indices:new Index(indices);
+  g.setIndex(new T.BufferAttribute(index,1).setUsage(city.ranks?T.StaticDrawUsage:T.DynamicDrawUsage));
   g.setDrawRange(0,0);
   g.boundingSphere=new T.Sphere();
   const arrays=new Set(Object.values(g.attributes).map(attr=>attr.array));
@@ -51,8 +54,9 @@ function rangeTo(point,entry) {
   const x=point.x-mesh.position.x,z=point.z-mesh.position.z,det=a*d-b*k;
   // Use the closest point of the projected tile, not the centre. A
   // building across an edge is as detailed as one under the aircraft.
-  return Math.hypot(Math.max(0,Math.abs((d*x-k*z)/det)-half),
-                    Math.max(0,Math.abs((a*z-b*x)/det)-half));
+  entry.cameraX=(d*x-k*z)/det;
+  entry.cameraZ=(a*z-b*x)/det;
+  return Math.hypot(Math.max(0,Math.abs(entry.cameraX)-half),Math.max(0,Math.abs(entry.cameraZ)-half));
 }
 function bounds(entry) {
   const sphere=entry.mesh.geometry.boundingSphere;
@@ -169,16 +173,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const range=Math.hypot(distance,agl)/scale;
       entry.distance=distance;
       entry.near=range<1300;
-      // Keep the full nearby plan, then progressively retain larger
-      // silhouettes. One drawRange ends at a whole-building boundary.
-      // A z14 cell is up to 2.44 km across. Its nearest edge sets
-      // shading quality, but using that edge to budget every roof in
-      // the cell overdraws even far streets at full density. Preserve
-      // the immediate neighbourhood across both sides of a tile seam.
-      const inset=Math.min(.65*entry.half,distance);
-      const densityRange=Math.hypot(distance+inset,agl)/scale;
-      const share=Math.min(1,Math.pow(1300/Math.max(1,densityRange),2.5));
-      entry.target=Math.min(entry.ends.length,Math.max(160,Math.ceil(entry.ends.length*share)));
+      entry.target=cityPrefix(entry.ends.length,range);
       resize(entry);
       covered.set(entry.key,Math.min(entry.ready,entry.target));
       visible.push(entry);
@@ -202,7 +197,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       }
       if(e.refresh>=e.target) {e.refresh=0;e.next=clock+(e.near ? .48 : 1.65);}
     }
-    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0;
+    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
       if(!e.distant)covered.set(e.key,n);
@@ -212,13 +207,16 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       e.mesh.geometry.setDrawRange(start,count);
       e.mesh.material=materials.select(e.near);
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
-      let shown=n-first;
-      for(const j of e.hidden)if(j>=first&&j<n)shown--;
+      const skip=e.distant?0:radialCoverage(e,n,agl,scale);
+      const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
+      culled+=skip;
+      let shown=n-first-skip;
+      for(const j of e.hidden)if(j>=first&&j<n&&!mask?.[j])shown--;
       if(e.distant){distant+=shown;farTriangles+=count/3;}
       else {buildings+=shown;drawn++;triangles+=count/3;}
       if(e.near)near++;
     }
-    stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
+    stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
     stats.buildings=buildings;stats.buildingTiles=drawn;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
     let bytes=0,planBytes=0;
