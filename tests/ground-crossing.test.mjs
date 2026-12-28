@@ -59,13 +59,13 @@ for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L'
 
 // Crossing a mapped runway is not permission to use it as a taxiway.
 const strip={px:0,pz:-1500,dx:0,dz:1,width:60,length:3000,ident:'18'};
-function legs(xz,r=strip) {
+function legs(xz,r=strip,arrival={}) {
   let length=0;
   const points=xz.map(([x,z],i)=>{
     if(i)length+=Math.hypot(x-xz[i-1][0],z-xz[i-1][1]);
     return {x,z,s:length};
   });
-  return arrivalLegs({points,length,apron:length-50},[r],jet);
+  return arrivalLegs({points,length,apron:length-50,...arrival},[r],jet);
 }
 assert.deepEqual(legs([[-300,0],[300,0]]).map(l=>l.phase),['inbound','cross','inbound']);
 assert.equal(legs([[-300,0],[0,0],[0,400],[300,400]]),null,'taxi along runway');
@@ -73,6 +73,20 @@ assert.equal(legs([[-300,0],[-10,30],[-300,60]]),null,'enter and return on same 
 assert.equal(legs([[-300,0],[45,0]]),null,'no space to clear and park');
 assert.equal(legs([[-50,0],[300,0]]),null,'no space to stop before entry');
 assert.equal(legs([[-300,0],[300,0]],{...strip,ident:''}),null,'unidentified active runway');
+// Cross on the landing roll, turn off, then wait for a second
+// clearance before crossing the same physical strip on a taxiway.
+const end={px:-500,pz:0,dx:1,dz:0,width:45,length:1800,ident:'09'};
+const loop=[[-300,0],[300,0],[300,400],[-300,400]];
+const twice=legs(loop,strip,{end,hold:715});
+assert.deepEqual(twice.map(l=>l.phase),['vacate','inbound','cross','inbound']);
+assert.deepEqual(twice[0].via,[strip]);
+assert.equal(twice[1].short,strip);
+assert.equal(twice[2].strip,strip);
+assert.ok(twice[1].goal>twice[0].goal+20);
+assert.equal(legs(loop),null,'no two arbitrary taxi crossings');
+assert.equal(legs(loop,strip,{end,hold:1250}),null,'second hold before vacating');
+assert.equal(legs([...loop,[-300,650],[300,650]],strip,{end,hold:715}),null,'third crossing');
+assert.equal(legs([...loop.slice(0,3),[1,400],[300,450]],strip,{end,hold:715}),null,'second entry returns to same side');
 console.log('PASS no implicit crossing at unsafe, partial or unidentified intersections');
 
 // Both endpoints and the crossing of the infinite centreline can lie

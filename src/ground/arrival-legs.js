@@ -18,12 +18,23 @@ function conflicts(points,r,margin) {
 }
 
 function crossing(lane,r,spec) {
-  const {points,length,apron}=lane;
-  const margin=spec.span/2+4;
-  const hits=conflicts(points,r,margin);
+  const hits=conflicts(lane.points,r,spec.span/2+4);
   if(!hits.length)return [];
-  if(!r.ident || hits.length!==1)return null;
-  const [{from,to}]=hits;
+  if(!r.ident || hits.length>2)return null;
+  const first=pass(lane,r,spec,hits[0]);
+  if(!first)return null;
+  if(hits.length===1)return [first];
+  // A crossing on the active landing runway can be followed by a
+  // separate taxi crossing of that same strip (Sydney 16R via 07).
+  // Never combine both permissions or permit a taxi U-turn.
+  if(!first.via)return null;
+  const back=pass(lane,r,spec,hits[1]);
+  if(!back || back.via || back.before<lane.hold)return null;
+  return [first,back];
+}
+
+function pass(lane,r,spec,{from,to}) {
+  const {points,length,apron}=lane;
   const at=s=>sampleLane(points,s);
   const a=at(from),b=at(to);
   // Reject a U-turn, a shallow entry down the runway, a shortcut over an
@@ -34,14 +45,14 @@ function crossing(lane,r,spec) {
   // While still following the active landing runway, its intersections
   // must be named in the original Tower clearance, before moving at all.
   if(lane.end && to<=lane.hold && [a,b].every(p=>clearance(lane.end,p)<=lane.end.width/2))
-    return [{strip:r,from,via:true}];
+    return {strip:r,from,via:true};
   const nose=-spec.contacts.find(c=>c.kind==='nose').position.z;
   const safety=90+Math.max(0,spec.length/2-nose);
   let before=from,after=to;
   while(before>0 && clearance(r,at(before))<safety)before-=2;
   while(after<length && clearance(r,at(after))<r.width/2+spec.length+9)after+=2;
   if(before<=0 || after>=apron)return null;
-  return [{strip:r,from,before,after}];
+  return {strip:r,from,before,after};
 }
 
 // Each leg ends at a full stop. A clearance is valid for that leg only.
