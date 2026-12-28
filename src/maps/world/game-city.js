@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { cityPrefix,radialCoverage } from './city-density.js';
+import { fitToGrade } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
 import { gameCanopy } from './game-canopy.js';
 import { gameSkyline } from './game-skyline.js';
@@ -73,7 +74,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
-  const roofs=gameRoofs(device);
+  const roofs=gameRoofs(device),grade={height:0,extend:0};
   let closed=false,clock=0;
   function remove(slot) {
     const entry=tiles.get(slot);
@@ -101,9 +102,15 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
         if(skip)hidden.add(j);else hidden.delete(j);
         entry.exclusionRevision++;
       }
-      const h=skip?-12000:getHeight(X,Z),dh=h-levels[j];
-      if(Number.isFinite(h)&&Math.abs(dh)>.12) {
-        for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh;
+      let h=skip?-12000:getHeight(X,Z),extend=0;
+      const previous=levels[j];
+      if(!skip&&!entry.distant&&stats.regionalDetails==='active') {
+        fitToGrade(grade,entry,start,end,previous,h,getHeight);
+        h=grade.height;extend=grade.extend;
+      }
+      const dh=h-previous;
+      if(Number.isFinite(h)&&(Math.abs(dh)>.12||extend>.05)) {
+        for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh-(extend&&pos[i]<previous-.1?extend:0);
         levels[j]=h;changed=true;
       }
       if(!skip&&Number.isFinite(h)) {
