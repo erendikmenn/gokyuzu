@@ -235,7 +235,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         }
         return {...input,throttle:lever && !input.brake ? input.throttle : 0};
       }
-      const cmd=d.control(t.guide.p,dt);
+      const cmd=d.control(t.guide.p,dt,t.leg);
       t.remaining=d.remaining;
       t.progress=d.travelled/t.lane.length;
       if (d.parked) {

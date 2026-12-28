@@ -1,4 +1,5 @@
 import { atStand } from './stands.js';
+import { across, along, clearance } from './taxi-graph.js';
 
 const D=Math.PI/180;
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
@@ -62,7 +63,22 @@ export function taxiDriver(f,route,world,current=()=>true) {
     }
     return true;
   }
-  function control(nose,dt) {
+  function checkHold(leg) {
+    const r=route.end,p=f.position;
+    if(!route.inbound && goal===length){
+      if(along(r,p)<0 || along(r,p)>r.length || Math.abs(across(r,p))>3 ||
+        Math.cos(f.heading*D-r.course)<Math.cos(3*D))pause('Pist hizası doğrulanamadı',true);
+      return;
+    }
+    // Progress measures the nose wheel. The fuselage, tail and wings
+    // must also clear the pavement before announcing the next leg.
+    const margin=Math.max(f.spec.length,f.spec.span)/2+3;
+    const inside=strip=>strip && clearance(strip,p)<strip.width/2+margin;
+    if(((leg?.phase==='vacate' || (!route.inbound && goal===hold)) && inside(r)) ||
+      inside(leg?.strip) || inside(leg?.short) || leg?.via?.some(inside))
+      pause('Pist emniyet mesafesi yetersiz',true);
+  }
+  function control(nose,dt,leg) {
     const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
     const aim=at(travel+10+speed);
     const angle=wrap(Math.atan2(aim.x-nose.x,nose.z-aim.z)-nose.h*D);
@@ -81,6 +97,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     if(stop || left<1.1) {
       previous=0;
       if(speed<.09 && f.throttle<.05) {
+        if(!stop)checkHold(leg);
         if(!f.parkingBrake && !brake(1))pause('Park freni uygulanamadı',true);
         return {...idle};
       }
