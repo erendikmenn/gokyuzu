@@ -12,6 +12,7 @@ import { surveyAt, cityBasis, paris } from './surveys.js';
 import { createFlightGrid } from './terrain-grid.js';
 import { createSurveyImagery } from './survey-imagery.js';
 import { flightMaterial } from './survey-material.js';
+import { earthCoverage } from './earth-texture.js';
 
 const { smoothstep, lerp } = T.MathUtils;
 function pixel(r,g,b) {
@@ -40,25 +41,11 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   u.uTile={value:new T.Vector4(27,10,0,0)};
   u.uSunVisOn.value=1;
   let closed=false, previousSea, pending;
-  // The base globe can be invisible for the first hundred kilometres.
-  // Decode and upload its overview while the native region loads so the
-  // first visible frame never performs a synchronous full-image decode.
-  const earth = new T.TextureLoader().load(globalThis.irtifaEarth || '/js/dunya-2712-v1/earth.webp',
-    texture=>{
-      const ready=async()=>{
-        try {await texture.image?.decode?.();} catch { /* the loader already completed */ }
-        if(closed)return;
-        const t=performance.now();
-        renderer.initTexture(texture);
-        images.stats.overviewMs=Math.round(performance.now()-t);
-      };
-      ready().catch(()=>{if(!closed)images.stats.overviewRetry=true;});
-    });
-  earth.colorSpace=T.SRGBColorSpace;
-  earth.wrapS=T.RepeatWrapping;
-  u.uEarth={value:earth};
   const inset=createLagoon(u,globalThis.irtifaInset,renderer,surveyAt);
   const images=createSurveyImagery(renderer,u,quality);
+  const abort=new AbortController();
+  const earth=earthCoverage(renderer,images.stats,abort.signal);
+  u.uEarth=earth.uniform;
   const cover=coverLayer(renderer,u,uploads,ctx);
   const heights=relief(uploads.heightRenderer,u,cover.decodeHeight);
   const peaks=summitLayer(uploads.heightRenderer,u);
@@ -73,7 +60,6 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   parent.add(mesh);
   const stats=images.stats;
   stats.terrainMaterial='sf-terrain';
-  const abort=new AbortController();
   function texture(key,file) {
     if(!globalThis.Image)return;
     return assetImage('assets/sf/terrain/'+file,{signal:abort.signal}).then(img=>{
@@ -101,6 +87,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
       }).catch(()=>{stats.warming=false;});
   }
   function updateHeights(p,dt) {
+    earth.load();
     heights.update(p,dt);
     u.uHeadroom.value=10000;
     stats.globalRelief=heights.stats.globalRelief;
