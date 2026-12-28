@@ -91,16 +91,19 @@ function gate({planned=true,unlimited=false}={}) {
   until('refuel',()=>f.fuel>25000);
   assert.equal(title(),'Yakıt alınıyor');
   assert.match(note(),/Hortum bağlı/);
+  assert.match(note(),/Sırada bagaj yükleme/);
   assert.match(line(),/25\.\d{3} kg \/ 30\.000 kg/);
   const remaining = Number(note().match(/([\d.]+) kg kaldı/)[1].replaceAll('.',''));
   assert.equal(Math.round(f.fuel)+remaining,t.fuelTarget);
   until('refuel',()=>t.progress>.7);
   assert.equal(f.fuel,30000);
   assert.equal(title(),'Tanker ayrılıyor');
+  assert.match(note(),/Tanker ayrılınca bagaj yüklemeyi başlat/);
   assert.ok(!button('next'));
   until('load');
   assert.match(title(),/Yakıt ikmali tamam/);
   assert.match(note(),/Tanker ayrıldı.*60 bagaj/);
+  assert.match(note(),/Yaklaşık 52 sn/);
   button('next').click();
   assert.equal(title(),'Bagaj yükleniyor');
   until('loading',()=>t.bags>=24);
@@ -111,6 +114,7 @@ function gate({planned=true,unlimited=false}={}) {
   assert.equal(f.mass,205000);
   assert.match(line(),/30\.000 kg.*205\.000/);
   assert.match(note(),/60 \/ 60 bagaj uçakta/);
+  assert.match(note(),/kapılar otomatik kapanır/);
   assert.match(button('cancel').textContent,/Yük kalır.*çekici gelmez/);
   const send = button('next');
   send.click();

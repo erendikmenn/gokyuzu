@@ -1,5 +1,5 @@
 import { createATCStrip, flightCaption } from './atc-panel.js';
-import { BAG } from './gate-load.js';
+import { BAG, transferSeconds } from './gate-load.js';
 import { sampleLane } from './taxi-driver.js';
 import { injectCSS } from '../ui/styles.js';
 import { keySet } from '../ui/tutorial-keys.js';
@@ -316,10 +316,10 @@ function chart(apt, stop, canvas, world) {
 
 const serviceReady = f => f.parkingBrake && f.engines.every(e => e.out && e.n1 <= .05);
 
-function transferHint(target, fuel) {
+function transferHint(target, fuel, bags) {
   const left = Math.round(target) - Math.round(fuel);
-  if (fuel >= target) return 'Hortum bağlı · İkmal tamam';
-  return 'Hortum bağlı · ' + (left ? fmtInt(left)+' kg' : '1 kg’dan az') + ' kaldı';
+  const state = fuel >= target ? 'İkmal tamam' : (left ? fmtInt(left)+' kg' : '1 kg’dan az') + ' kaldı';
+  return 'Hortum bağlı · ' + state + (bags ? ' · Sırada bagaj yükleme' : '');
 }
 
 // Use the actual service positions. A missing optional model or a change
@@ -460,7 +460,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         write(fuel, 'Yakıt ' + fmtInt(sampledFuel) + ' kg' + target);
         write(mass, ' Toplam ' + fmtInt(f.mass) + ' kg');
         if (t.phase==='refuel' && t.tanker===1 && serviceReady(f))
-          write(hint, transferHint(t.fuelTarget, sampledFuel));
+          write(hint, transferHint(t.fuelTarget, sampledFuel, t.count));
       }
     }
     if (part !== 'systems') {
@@ -670,18 +670,19 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         break;
       case 'refuel':
         label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor';
-        note = t.tanker === 1 ? transferHint(t.fuelTarget, sampledFuel ?? f.fuel) :
-          t.progress < 1/3 ? 'Hortum bağlanınca ikmal başlar.' : 'İkmal bitti. Tankerin ayrılmasını bekle.';
+        note = t.tanker === 1 ? transferHint(t.fuelTarget, sampledFuel ?? f.fuel, t.count) :
+          t.progress < 1/3 ? 'Hortum bağlanınca ikmal başlar.' :
+          t.count ? 'Tanker ayrılınca bagaj yüklemeyi başlat.' : 'İkmal bitti. Tankerin ayrılmasını bekle.';
         break;
       case 'load':
         if (last === 'refuel') refueled = true;
         label = refueled ? 'Yakıt ikmali tamam' : 'Yüklemeye hazır';
-        action = 'Bagajı yükle';
+        action = t.count ? 'Bagajı yükle' : 'Devam et';
         note = (refueled ? 'Tanker ayrıldı.' : taking ? 'Yakıt ikmali atlandı.' : 'İkmal gerekmiyor.') +
-          (t.count ? ' '+t.count+' bagaj hazır.' : ''); break;
+          (t.count ? ' '+t.count+' bagaj hazır · Yaklaşık '+Math.round(transferSeconds(t.count))+' sn' : ''); break;
       case 'loaded':
         label = 'Yükleme tamam'; action = 'Araçları gönder';
-        note = bags+' uçakta. Kapılar kapanınca araçlar ayrılır.'; break;
+        note = (t.count ? bags+' uçakta. ' : '')+'Araçları gönderince kapılar otomatik kapanır.'; break;
       case 'disconnect':
         if (t.aborting) {
           label = 'Hizmet durduruluyor';
