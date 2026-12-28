@@ -180,7 +180,8 @@ if (!only || only === 'a350' || only === 'ground') {
   check('hidden panel still names the assigned hold and entry restriction',
     /06L.*064°.*DUR.*giriş/i.test(info()) && !/24L|yakını|hizalanır/.test(info()) && !fmaOn(), info());
   run.atc.cleared = true; run.atc.stage = 'clear'; run.atc.readback = 'Line up and wait'; refresh();
-  check('line-up permission does not imply takeoff', /Kalkış izni yok/.test(info()), info());
+  check('line-up permission does not imply takeoff',
+    /Hizalan.*[Kk]alkış izni iste/.test(info()) && !/Kalkış iznin var|Kontrolü al/.test(info()) && !fmaOn(), info());
   run.phase = 'ready'; run.atc.cleared = false; run.atc.stage = 'idle'; run.atc.action = 'Kalkış izni iste'; refresh();
   check('an aligned aircraft waits for separate clearance', /DUR.*Kalkış izni/.test(info()), info());
   run.atc.cleared = true; run.atc.stage = 'clear'; refresh();
