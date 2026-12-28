@@ -5,6 +5,7 @@
 //    imagery as WebP, a few uploads per frame
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
+import { Q, NV, perimeter } from './terrain-grid.js';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
 import { LOOKFX } from './lookfx.js';
@@ -28,7 +29,7 @@ import { loadCode } from '../core/load-code.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
 const DEFAULT_BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
-const Q = 64, NV = 65, NS = 67;          // quads, vertices per edge, samples per edge (1 border)
+const NS = 67;          // quads, vertices per edge, samples per edge (1 border)
 const PERIM = 4 * Q;
 const VERT_COUNT = NV * NV + PERIM;
 const UNLOADED = 0, LOADING = 1, LOADED = 2, READY = 3, FAILED = 4;
@@ -68,18 +69,6 @@ function flatPlaceholder({ region }) {
   mesh.receiveShadow = true;
   return { object: mesh, getHeight: () => 4, isWater: () => false, query: { kind: 'const', height: 4, water: false }, getNormal: (x, z, o = new THREE.Vector3()) => o.set(0, 1, 0), update() {}, ready: Promise.resolve(), stats: {}, dispose() {} };
 }
-let _perim = null;
-function perimeter() {
-  if (_perim) return _perim;
-  const p = [];
-  for (let i = 0; i < Q; i++) p.push(i);                          // north edge, eastward
-  for (let j = 0; j < Q; j++) p.push(j * NV + Q);                 // east edge, southward
-  for (let i = Q; i > 0; i--) p.push(Q * NV + i);                 // south edge, westward
-  for (let j = Q; j > 0; j--) p.push(j * NV);                     // west edge, northward
-  _perim = p;
-  return p;
-}
-
 /** The regional spring line and any winter mission override. The experimental shader is a separate, optional chunk. */
 export async function terrainSeason(ctx, q, snowOn = LOOKFX.snow) {
   const tr = ctx.map?.id === 'tr';
