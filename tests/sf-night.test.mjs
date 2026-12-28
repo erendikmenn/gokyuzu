@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { nightDistError } from '../tools/deploy/night_pair_check.mjs';
 import { prepareMaterials, collapseLod } from '../src/world-sf/landmarks.js';
+import { cityMaterialLayers, cityMaterialState } from '../src/world-sf/city_material.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(root + f, 'utf8');
 
@@ -55,9 +56,22 @@ test('native maps preserve their window settings while the streaming atlas opts 
   assert.match(read('src/world-sf/city.js'), /cityMaterialState\.litSpread = \(ctx\.map\?\.id \|\| 'sf'\) === 'sf';/);
   const src = read('src/world-sf/city_material.js');
   assert.match(src, /state = cityMaterialState/);
-  assert.match(src, /const \{ nightWin, litSpread, winGain, streetBounce = false \} = state;/);
-  assert.match(src, /const spread = nightWin && litSpread;/);
-  assert.match(src, /if \(nightWin && streetBounce\) material\.defines\.CITY_STREET_BOUNCE = 1;/);
+  const initial={...cityMaterialState};
+  for(const nightWin of [true,false])for(const streetBounce of [undefined,true,false])
+    for(const litSpread of [false,true])for(const gentleUpload of [true,false]){
+      const state=Object.freeze({nightWin,streetBounce,litSpread,gentleUpload,winGain:1.02});
+      const layers=cityMaterialLayers([],state);
+      for(const item of [layers.material,layers.materialFar,layers.materialFarBatch]){
+        const flags=item.defines||{};
+        assert.equal(flags.CITY_NIGHT_WIN,nightWin?1:undefined);
+        assert.equal(flags.CITY_WIN_GAIN,nightWin?'1.020':undefined);
+        assert.equal(flags.CITY_LIT_SPREAD,nightWin&&litSpread?1:undefined);
+        assert.equal(flags.CITY_STREET_BOUNCE,nightWin&&streetBounce?1:undefined);
+        assert.equal(item.customProgramCacheKey().includes('_lamps'),!!(nightWin&&streetBounce));
+        item.dispose();
+      }
+    }
+  assert.deepEqual(cityMaterialState,initial);
   assert.match(read('src/maps/world/city-materials.js'), /litSpread:true,winGain:[.0-9]+,streetBounce:night/);
   const open = src.split('#ifdef CITY_LIT_SPREAD').length - 1;
   assert.equal(open, 2); assert.equal(src.split('CITY_LIT_SPREAD').length - 1, open + 1, 'the define is set in one place');
