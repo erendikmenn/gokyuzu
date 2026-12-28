@@ -99,3 +99,16 @@ export function arrivalUpload(ctx,wanted) {
     }
   };
 }
+
+// The Bay has three nearby fields. Its static loader normally finishes
+// the nearest terminal before starting the next runway. Approaching over
+// Oakland at 16×, that can leave the selected strip until after overflight.
+// Preserve the distance order for every other field and issue no extra I/O.
+export function arrivalOrder(order,fields) {
+  for(let i=(fields?.length??0)-1;i>=0;i--){
+    const index=order.findIndex(field=>field.icao===fields[i].icao);
+    if(index===0)return order;
+    if(index>0)return [order[index],...order.slice(0,index),...order.slice(index+1)];
+  }
+  return order;
+}

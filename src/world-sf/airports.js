@@ -374,7 +374,8 @@ export async function createAirports(ctx) {
       return;
     }
     // airports (or their buildings) that failed on a lost connection, or came as two releases, are tried again in later rounds
-    let todo = order;
+    // Never pre-empt an airport at the spawn or a nearby final.
+    let todo = !nearNeeded && ctx.regionFrame?.approachOrder ? ctx.regionFrame.approachOrder(order) : order;
     for (let round = 1; todo.length && !ctx.closed; round++) {
       const again = [];
       for (const a of todo) {

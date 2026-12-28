@@ -1,6 +1,6 @@
 import { nativeCities as cities } from './native-areas.js';
 import * as T from 'three';
-import { arrivalField, arrivalUpload, linkArrivalTerrain } from './arrival-programs.js';
+import { arrivalField, arrivalOrder, arrivalUpload, linkArrivalTerrain } from './arrival-programs.js';
 import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
 import { BAY_AIRPORTS } from '../../ui/data.js';
@@ -161,6 +161,9 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted) {
   if(ctx.precompile)local.precompile=(...args)=>local.closed?Promise.resolve():ctx.precompile(...args);
   const terrain=local.terrain=await factories.terrain(local);
   linkArrivalTerrain(terrain,local,wanted);
+  if(ctx.playable&&id==='sf') {
+    local.regionFrame.approachOrder=order=>arrivalOrder(order,ctx.runways?.airports);
+  }
   local.regionFrame.primeField=arrivalField(local,wanted);
   local.regionFrame.primeUpload=arrivalUpload(local,wanted);
   const layers=[];

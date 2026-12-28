@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Mesh, InstancedMesh, BoxGeometry, MeshBasicMaterial } from 'three';
-import { arrivalField, arrivalUpload, linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
+import { arrivalField, arrivalOrder, arrivalUpload, linkArrivalTerrain } from '../src/maps/world/arrival-programs.js';
 
 function arrival(options={}) {
   const calls=[],ctx={renderer:{isWebGLRenderer:true},playable:true,
@@ -152,4 +152,24 @@ test('City uploads link all shared-material variants only on their 1px target, t
   assert.equal(arrivalUpload({...ctx,playable:false},()=>true),null);
   ctx.renderer.extensions.has=()=>false;
   assert.equal(arrivalUpload(ctx,()=>true),null);
+});
+
+test('The chosen Bay arrival precedes distant terminals without extra fields, also on a return',()=>{
+  const order=Object.freeze(['KOAK','KNGZ','KSFO'].map(icao=>Object.freeze({icao})));
+  for(const [route,expected] of [
+    [[],['KOAK','KNGZ','KSFO']],
+    [['XXXX'],['KOAK','KNGZ','KSFO']],
+    [['LTFM','KSFO'],['KSFO','KOAK','KNGZ']],
+    [['KSFO'],['KSFO','KOAK','KNGZ']],
+    [['KSFO','LTFM'],['KSFO','KOAK','KNGZ']],
+    [['KSFO','KOAK'],['KOAK','KNGZ','KSFO']],
+    [['KSFO','KNGZ'],['KNGZ','KOAK','KSFO']],
+  ]) {
+    const actual=arrivalOrder(order,route.map(icao=>({icao})));
+    assert.deepEqual(actual.map(f=>f.icao),expected);
+    assert.equal(new Set(actual).size,order.length);
+    assert.ok(actual.every(a=>order.includes(a)));
+    if(expected[0]==='KOAK')assert.equal(actual,order);
+  }
+  assert.equal(arrivalOrder(order),order);
 });
