@@ -45,13 +45,29 @@ export async function createCityTrees(ctx) {
     opt.maxPerSpecies = Math.round(opt.maxPerSpecies * Math.min(1, Math.max(0.4, ctx.quality.treeDensity * (ctx.quality.treeDistance || 1) * 1.3)));
     opt.maxNearPerSpecies = Math.round(opt.maxNearPerSpecies * Math.min(1, Math.max(0.5, ctx.quality.treeDensity * 1.5)));
   }
-  const { base, getH } = ctx;
+  const { base, getH, treeTiles } = ctx;
+  let closed = false, streamVersion = -1;
   const meta = await assetData(ctx.indexUrl, 'json');
   const species = meta.species;
   const refH = meta.refHeight;
   const gltf = ctx.loader?.gltf || (await import('../core/assets.js')).createAssetLoader(ctx.renderer).gltf;
   const loadGLB = (url) => (ctx.loader && ctx.loader.loadGLTF ? ctx.loader.loadGLTF(url, { cache: false }) : withRetry(() => gltf.loadAsync(url), url));
   const group = new THREE.Group();
+  // A streamed world owns its own GLTFs (loadGLTF with cache:false).
+  // Release late near models too if a different flight has already begun.
+  function releaseStream(root) {
+    const owned = new Set();
+    root.traverse((o) => {
+      if (o.isInstancedMesh) owned.add(o);
+      if (o.geometry) owned.add(o.geometry);
+      if (o.material) {
+        owned.add(o.material);
+        for (const t of Object.values(o.material)) if (t?.isTexture) owned.add(t);
+      }
+    });
+    root.removeFromParent();
+    for (const value of owned) value.dispose();
+  }
   group.name = 'city_trees';
   // The trees stand relative to the group, and the group near the camera: 1,300 km from the map's origin (Türkiye) a 32-bit
   // matrix has steps of 12 cm, and whole trees would jump against the picture. Within 32 km of the origin it stays there.
@@ -150,11 +166,13 @@ export async function createCityTrees(ctx) {
       species.forEach((sp, s) => { const r = addLod(s, 0, nodes.get(sp), staging); if (r) regs.push(r); });
       return ctx.precompile ? ctx.precompile(staging) : null;   // shaders compiled before the meshes join the scene
     }).then(() => {
+      if (closed) { releaseStream(staging); return; }
       for (const im of [...staging.children]) group.add(im);
       for (const r of regs) r();   // (near trees keep drawing with the far LOD until here)
       nearState = 'loaded';
       dirty = true;
     }).catch((e) => {
+      if (closed) { releaseStream(staging); return; }
       const wait = retryIn(nearTries, e);
       nearState = wait === null ? 'failed' : 'none';   // (asked for again by update, not before nearAt)
       nearAt = performance.now() + (wait || 0);
@@ -221,6 +239,7 @@ export async function createCityTrees(ctx) {
     const n = dv.getUint32(12, true);
     const ti = dv.getInt32(4, true), tj = dv.getInt32(8, true);
     const x0 = ti * size, z0 = tj * size;
+    const src = t.source;
     const nc = Math.ceil(size / CELL);
     const bins = new Map();
     // (the clearing zones of this tile: asked of every zone of the map, 8,000 trees took 12 ms on a laptop; looked up again after every stop)
@@ -228,11 +247,21 @@ export async function createCityTrees(ctx) {
     let zones = zonesHere();
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
-      const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
+      let x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
+      if (src) {
+        // Dynamic TRE1 pages carry local east/south metres. Bin them in
+        // world space after applying the same chart frame as their streets.
+        if ((k & 255) === 255) yield;
+        const u = x, v = z;
+        x = src.x + src.a * u + src.k * v;
+        z = src.z + src.b * u + src.d * v;
+        if (treeTiles.excluded(x, z)) continue;
+      }
       if (zones.length && clr.contains(x, z, zones)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
-      const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
-      const bk = ci * nc + cj;
+      const ci = src ? Math.floor(x / CELL) : Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL)));
+      const cj = src ? Math.floor(z / CELL) : Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
+      const bk = src ? ci + '_' + cj : ci * nc + cj;
       let b = bins.get(bk);
       if (!b) { b = { x: x0 + (ci + 0.5) * CELL, z: z0 + (cj + 0.5) * CELL, list: [] }; bins.set(bk, b); }
       b.list.push(x, z, s, h, r, c);
@@ -418,6 +447,21 @@ export async function createCityTrees(ctx) {
 
   function stream(x, z) {
     const R = opt.tileRadius * Math.max(qual.dist, 0.4);
+    if (treeTiles) {
+      streamVersion = treeTiles.version;
+      const wanted = treeTiles.nearby(x, z, R);
+      for (const [key, t] of tiles) {
+        if (t.source === wanted.get(key)) continue;
+        t.state = 'evicted'; tiles.delete(key); dirty = true;
+      }
+      for (const [key, source] of wanted) {
+        if (tiles.has(key) || !wholeTreeTile(source.buffer)) continue;
+        const t = { state: 'processing', cells: [], key, source };
+        tiles.set(key, t);
+        jobs.push({ t, it: processTile(t, source.buffer) });
+      }
+      return;
+    }
     for (let i = Math.floor((x - R) / size); i <= Math.floor((x + R) / size); i++)
       for (let j = Math.floor((z - R) / size); j <= Math.floor((z + R) / size); j++) {
         const key = `${i}_${j}`;
@@ -473,6 +517,10 @@ export async function createCityTrees(ctx) {
   return {
     object: group,
     ready: Promise.resolve(),
+    disposeStream() {
+      if (!treeTiles || closed) return;
+      closed = true; jobs.length = 0; tiles.clear(); releaseStream(group);
+    },
     get stats() {
       let capMB = 0;
       for (const row of inst) for (const sh of row) if (sh) capMB += sh.cap * 76 / 1048576;
@@ -483,7 +531,7 @@ export async function createCityTrees(ctx) {
       streamTimer += dt;
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
-      if (streamTimer > 0.4) { stream(camPos.x, camPos.z); streamTimer = 0; }
+      if (streamTimer > 0.4 || (treeTiles && treeTiles.version !== streamVersion)) { stream(camPos.x, camPos.z); streamTimer = 0; }
       processJobs(opt.frameBudgetMs * share(dt));   // (per second, not per update: frame caps; by the usual frame, as the city)
       if ((resnapTimer += dt) > 0.5) { resnapTimer = 0; queueResnaps(camPos.x, camPos.z, opt.r1 * qual.dist + CELL); }
       if (nearState === 'none' && (nearWanted || (eagerNear && (nearTimer -= dt) <= 0))) loadNear();

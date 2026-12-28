@@ -65,6 +65,12 @@ export function cityZones(layers,span) {
           const k=v*N+u;
           roads[k]=Math.max(roads[k],rank);
           vegetation[k]=0;
+          if(rank===2) {
+            if(u>0)vegetation[k-1]=0;
+            if(u+1<N)vegetation[k+1]=0;
+            if(v>0)vegetation[k-N]=0;
+            if(v+1<N)vegetation[k+N]=0;
+          }
         }
       }
     }
@@ -72,6 +78,12 @@ export function cityZones(layers,span) {
   const step=span/N;
   const index=(x,z)=>Math.floor(z/step+N/2)*N+Math.floor(x/step+N/2);
   return {
+    clearBuilding(x0,z0,x1,z1,extent) {
+      const start=Math.max(0,Math.floor(x0*N/extent)),end=Math.min(N,Math.ceil(x1*N/extent));
+      if(end<=start)return;
+      const first=Math.max(0,Math.floor(z0*N/extent)),last=Math.min(N,Math.ceil(z1*N/extent));
+      for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
+    },
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     road(x,z,nx,nz) {
       for(let d=step*.45;d<=Math.max(15,step*2);d+=step*.65) {

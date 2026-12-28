@@ -19,7 +19,7 @@ for(const [key,[hash,start,n]] of Object.entries(index)) {
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
   const city=cityGeometry(gunzipSync(raw),{lat,x,y,size:768});
   tiles++;
-  if(!city)continue;
+  if(!city?.ends)continue;
   const csv=layoutCSV(city);
   for(const row of csv.trim().split('\n').slice(1)) {
     const name=row.split(',')[0];

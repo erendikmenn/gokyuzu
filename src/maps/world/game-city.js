@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
+import { gameCanopy } from './game-canopy.js';
 import { cityMaterials } from './city-materials.js';
 import { prepareCityGeometry } from '../../world-sf/city_material.js';
 import { detectDevice, hardwareD3D11 } from '../../core/gpu-device.js';
@@ -56,7 +57,7 @@ function bounds(entry) {
 
 export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={}) {
   const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
-  const device=detectDevice();
+  const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,excluded,stats,ctx);
   let closed=false,clock=0;
   function remove(slot) {
     const entry=tiles.get(slot);
@@ -104,7 +105,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function install(t,city) {
     if(closed)return;
     remove(t.slot);
-    if(!city?.ends.length)return;
+    canopy.install(t,city?.trees);
+    if(!city?.ends?.length)return;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/16384)))*180/Math.PI;
     const lon=(t.x+.5)*360/16384-180;
     const mesh=new T.Mesh(geometry(city,device),materials.select(false));
@@ -126,6 +128,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     clock+=dt;
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
+    canopy.update(agl,dt);
     const visible=[];
     for(const entry of tiles.values()) {
       const distance=rangeTo(point,entry);
@@ -179,6 +182,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
   }
   function reproject() {
+    canopy.reproject();
     for(const entry of tiles.values()) {
       project(entry,utm);
       entry.refresh=0;entry.next=0;
@@ -187,7 +191,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function dispose() {
     closed=true;
     for(const slot of tiles.keys())remove(slot);
-    materials.dispose();
+    materials.dispose();canopy.dispose();
   }
   return {install,update,reproject,dispose};
 }

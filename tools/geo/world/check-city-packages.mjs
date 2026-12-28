@@ -12,7 +12,7 @@ import {vertexBudget} from '../../../src/maps/world/city-mesh.js';
 const [base,dir] = process.argv.slice(2);
 const existing = JSON.parse(readFileSync(base));
 const pages = JSON.parse(readFileSync(join(dir,'pages.json')));
-const report = {pages:0,blocks:0,bytes:0,renderedCityTiles:0,triangles:0,placements:0,
+const report = {pages:0,blocks:0,bytes:0,renderedCityTiles:0,triangles:0,placements:0,trees:0,
                 layers:Object.fromEntries(cells.map(c=>[c.name,0])),
                 mappedFieldTiles:0,taxiPaths:0,aprons:0};
 const byBlob = Map.groupBy(Object.entries(pages), ([, [hash]])=>hash);
@@ -36,9 +36,14 @@ for(const [hash,entries] of byBlob) {
     const tile = gunzipSync(raw.subarray(off,off+n),{maxOutputLength:6e6});
     const city = cityGeometry(tile,job);
     const air = airportGeometry(tile,job);
-    const triangles=city?city.faces.length/3:0;
-    const placed=city?city.ends.length:0;
-    if(city) {
+    const triangles=city?.faces?city.faces.length/3:0;
+    const placed=city?.ends?.length||0;
+    if(city?.trees) {
+      const count=new DataView(city.trees.buffer).getUint32(12,true);
+      assert.equal(city.trees.length,16+12*count,key);
+      report.trees+=count;
+    }
+    if(city?.ends) {
       const n=city.pos.length/3;
       assert.ok(n<=vertexBudget(false),key);
       assert.equal(city.anchors.length,placed*3,key);

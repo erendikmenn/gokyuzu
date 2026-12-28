@@ -24,6 +24,7 @@ export function footprints(layer,span,x,y,zones) {
         x0=Math.min(x0,p.x); x1=Math.max(x1,p.x);
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
+      zones.clearBuilding(x0,z0,x1,z1,extent);
       const u=(x0+x1)/2,v=(z0+z1)/2;
       // MVT has an overlap margin. Exactly one cell owns the centre, even
       // when a building straddles 180 degrees or a north/south cell edge.
