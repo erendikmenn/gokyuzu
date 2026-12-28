@@ -115,7 +115,15 @@ export function leafDetail(group) {
   const normals=new Map();
   for(const mesh of group.children) {
     const m=mesh.material;
-    if(!mesh.name?.endsWith('_lod0')||!m?.name?.startsWith('leaves_')||!m.normalMap)continue;
+    if(!mesh.name?.endsWith('_lod0')||!m?.name)continue;
+    if(m.name.startsWith('cards_')&&m.alphaTest>0&&!m.userData.worldLeafLight) {
+      // Transparent texels in the pack carry black RGB. Reject the dark
+      // low-coverage edge of their mipmaps while keeping the silhouette.
+      m.alphaTest=Math.max(.57,m.alphaTest);
+      m.color.multiplyScalar(/^cards_(pine|cypress|conifer)$/.test(m.name)?1.31:1.12);
+      m.userData.worldLeafLight=true;
+    }
+    if(!m.name.startsWith('leaves_')||!m.normalMap)continue;
     if(!m.userData.worldLeafLight) {
       m.color.multiplyScalar(1.19);
       m.userData.worldLeafLight=true;
@@ -130,5 +138,22 @@ export function leafDetail(group) {
     m.normalMap=near.normalMap;
     m.normalScale.copy(near.normalScale).multiplyScalar(.73);
     m.needsUpdate=true;
+  }
+}
+
+// Distant instances thin into a photograph of the canopy itself. Ease
+// their sunlit yellow-green toward the deeper aerial tone at the same
+// time. Work directly from each unchanged source tint, never the last
+// frame. Per-root range avoids a 250 m grid of visible colour steps.
+export function tintFar(dst,offset,src,points,n,x,y,z,range) {
+  const inv=1/(range*range);
+  for(let i=0,j=0,k=0;i<n;i++,j+=3,k+=4) {
+    const dx=points[k]-x,dy=points[k+1]-y,dz=points[k+2]-z;
+    const d2=(dx*dx+dy*dy+dz*dz)*inv;
+    const a=Math.max(0,Math.min(1,(d2-.25*.25)/(.80*.80-.25*.25)));
+    const p=a*a*(3-2*a);
+    dst[offset+j]=src[j]*(1-.38*p);
+    dst[offset+j+1]=src[j+1]*(1-.46*p);
+    dst[offset+j+2]=src[j+2]*(1-.13*p);
   }
 }

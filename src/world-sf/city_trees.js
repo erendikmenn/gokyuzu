@@ -411,7 +411,9 @@ export async function createCityTrees(ctx) {
             const k = counts1[s];
             if (k + n > opt.maxPerSpecies || !ensure(s, 1, k + n)) continue;
             const sh = inst[s][1];
-            sh.m.array.set(c.mats[s].subarray(0, n * 16), k * 16); sh.c.array.set(c.cols[s].subarray(0, n * 3), k * 3);
+            sh.m.array.set(c.mats[s].subarray(0, n * 16), k * 16);
+            if (treeTiles?.tintFar) treeTiles.tintFar(sh.c.array, k * 3, c.cols[s], c.pts[s], n, cx, cy, cz, R1);
+            else sh.c.array.set(c.cols[s].subarray(0, n * 3), k * 3);
             counts1[s] = k + n;
           } else {
             nearWanted = true;

@@ -1,6 +1,6 @@
 import { createCityTrees } from '../../world-sf/city_trees.js';
 import { surfaceFrame } from './surface-frame.js';
-import { shapeCrown, seatCrown, canopyShadows, leafDetail } from './tree-crowns.js';
+import { shapeCrown, seatCrown, canopyShadows, leafDetail, tintFar } from './tree-crowns.js';
 import { createLeafEdges } from './tree-edges.js';
 import { species } from './city-canopy.js';
 
@@ -11,7 +11,7 @@ export function gameCanopy(group,utm,getHeight,excluded,stats,ctx) {
   const pages=new Map();
   let layer=null,edges=null,closed=false,loading=false,retryAt=0,quality,parts=0;
   const stream={
-    version:0,excluded,
+    version:0,excluded,tintFar,
     nearby(x,z,radius) {
       const selected=new Map();
       for(const [slot,t] of pages) {
