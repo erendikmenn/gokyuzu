@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
-import { runwayLights } from './world-airfield-lights.js';
+import { runwayLights, taxiLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { protectedAreas } from './world-airfield-clearance.js';
@@ -313,6 +313,7 @@ function mappedSurfaces(plan, utm, field, night) {
       lanes.push(lane);
     } else taxi.path(path,13);
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
+    if (plan.taxiRefs) continue;
     let next = 24;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], n = a.distanceTo(b);
@@ -343,7 +344,7 @@ function mappedSurfaces(plan, utm, field, night) {
     walls.push(poly);
     halls.polygon(poly, h);
   }
-  let signs;
+  let signs, centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
   if (taxi.count()) {
     const pavement = taxi.mesh('taxiways',4,night);
@@ -352,6 +353,7 @@ function mappedSurfaces(plan, utm, field, night) {
     if (lanes.length) {
       const space = taxiSpace(lanes,pads.concat(walls),field);
       pavement.add(taxiMarkings(lanes,space,night));
+      centerline = taxiLights(lanes,space,field,resident,night);
       // At most one atlas in the streaming grid. Its owning slot follows
       // the assigned gate, not whichever tile reached the client first.
       const g = field.gate;
@@ -362,7 +364,6 @@ function mappedSurfaces(plan, utm, field, night) {
     }
   }
   if (halls.count()) root.add(halls.mesh('terminals', 6, night));
-  const centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (centerline) {
     centerline.name = 'taxi-centerline';
     root.add(centerline);

@@ -74,3 +74,44 @@ for (let i=0; i<iPar.count; i++) if (iPar.getX(i)===2) units++;
 assert.equal(units,64,'all eight strips retain guidance in a compact view');
 field.dispose();
 console.log('PASS compact budget preserves approach guidance at a dense field');
+
+const {sample}=await import('./world-airfield-fixtures.mjs');
+const {airportRecord}=await import('../src/maps/world/game-map.js');
+const {freeGrid}=await import('../src/maps/world/free-grid.js');
+const {stripFrame}=await import('../src/maps/world/world-airfield-runway.js');
+for (const id of ['KJFK','EGLL','LFPG','SBGR']) for (const compact of [true,false]) {
+  globalThis.matchMedia=()=>({matches:compact});
+  const record=sample(id), utm=freeGrid(record);
+  const {field,airport}=airportRecord(record,utm);
+  const object=new Group(), site=gameAirfield(object,field,[airport],utm,1);
+  const m=object.getObjectByName('taxi-centerline');
+  assert.equal(m.material.name,'apt-lights','use the SF candela and daylight model for taxi lights');
+  const {iPos,iCol,iCd}=m.geometry.attributes;
+  assert.ok(iPos.count==iCd.count && iCd.count==m.count && m.count<=(compact?1400:2950));
+  const strip=stripFrame(airport.runways[0]);
+  const paths=site.taxiPaths();
+  let green=0,blue=0;
+  for (let i=0;i<iPos.count;i++) {
+    const x=iPos.getX(i)+site.x, z=iPos.getZ(i)+site.z;
+    const edge=iCol.getZ(i)>iCol.getY(i);
+    assert.ok(!strip.contains(x,z,4.9));
+    assert.ok(iPos.getY(i)<=.23);
+    const g=site.gate, c=Math.cos(g.heading),s=Math.sin(g.heading);
+    const u=(x-g.x)*c+(z-g.z)*s, v=(z-g.z)*c-(x-g.x)*s;
+    assert.ok(Math.abs(u)>38 || v<-44 || v>100,'no lights in the occupied service lane');
+    if (edge) blue++; else green++;
+    if (i%13) continue;
+    let gap=Infinity;
+    for (const line of paths) for (let j=1;j<line.length;j++) {
+      const a=line[j-1], b=line[j], u=b.x-a.x, v=b.z-a.z;
+      const t=Math.min(1,Math.max(0,((x-a.x)*u+(z-a.z)*v)/(u*u+v*v||1)));
+      gap=Math.min(gap,Math.hypot(x-a.x-t*u,z-a.z-t*v));
+    }
+    assert.ok(edge ? gap>=13 && gap<14.5 : gap<.003,id+' lamp distance '+gap);
+  }
+  assert.ok(blue>24 && green>170);
+  site.update({x:site.x+site.radius+4600,z:site.z});
+  assert.ok(!m.visible);
+  site.dispose();
+  console.log('PASS',id,compact?'compact':'full',blue,'blue and',green,'green SF taxi lights');
+}

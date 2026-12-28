@@ -8,6 +8,70 @@ import { isPavedSurface } from '../world-airports/runways.js';
 // relative to the field, headings in the projected chart (also at arrival).
 const EDGE = 0, AMBER = 1, WHITE = 2, RED = 3, TOUCH = 4, THRESHOLD = 5;
 const END = 6, APPROACH = 7, PAPI = 10, DIRECTIONAL = 21;
+const BLUE = 11, GREEN = 12;
+
+function photometry(lights,field,night,range) {
+  const meshes = [lights], state = {day:1-night};
+  lights.userData.elevation = field.elevation;
+  lights.material.uniforms.uFarFade.value = range;
+  // Obtain the actual viewport and projection only on a visible draw.
+  // No renderer dependency at construction, including worker-side tests.
+  lights.onBeforeRender = (renderer,scene,camera) => {
+    state.time = performance.now()*.001;
+    state.renderer = renderer;
+    state.camera = camera;
+    updateLights(meshes,state);
+  };
+}
+
+export function taxiLights(lanes,space,field,resident,night) {
+  const {x,z,compact,icao,radius} = field;
+  const budget = resident ? (compact ? 1400 : 2950) : (compact ? 72 : 160);
+  const length = lanes.reduce((n,l)=>n+l.at(-1).distance,0);
+  const pos=[], types=[];
+  // Carry spacing through small segments. Allocate a share to each
+  // kilometre, including the far end of the last taxiway in a large hub.
+  function trace(edge,step) {
+    let next=step/2;
+    for (const line of lanes) {
+      for (let i=1;i<line.length;i++) {
+        const a=line[i-1], b=line[i];
+        if (next>=b.distance) continue;
+        const d=b.distance-a.distance;
+        if (d<=0) continue;
+        const u=(b.x-a.x)/d, v=(b.z-a.z)/d;
+        for (; next<b.distance; next+=step) {
+          const px=a.x+u*(next-a.distance), pz=a.z+v*(next-a.distance);
+          if (field.inStrip(x+px,z+pz,edge?20:5)) continue;
+          if (edge) {
+            for (const offset of [-14,14]) {
+              const ex=px-v*offset, ez=pz+u*offset;
+              if (!space.clear(ex,ez,13.1,3)) continue;
+              pos.push(ex,ez,.21);
+              types.push(BLUE);
+            }
+          } else if (!field.clearance.service.contains(px,pz,1)) {
+            pos.push(px,pz,.055);
+            types.push(GREEN);
+          }
+        }
+      }
+      next-=line.at(-1).distance;
+    }
+  }
+  trace(false,Math.max(compact?45:30,length/Math.floor(budget*.56)));
+  trace(true,Math.max(compact?79:55,length/Math.floor((budget-types.length)/2)));
+  const n=types.length;
+  if (!n) return;
+  const flags = new Uint8Array(n);
+  const lights = buildLights({icao,radius,origin:[0,0]},{
+    'lights.pos':pos,'lights.type':types,'lights.mode':flags,'lights.hdg':flags,'lights.param':flags,
+  },{terrain:{getHeight:()=>0},nightK:night});
+  lights.name='taxi-centerline';
+  lights.count=n;
+  photometry(lights,field,night,4500);
+  return lights;
+}
 
 function nearTaxi({x,z}, paths) {
   for (const path of paths) for (let i = 1; i < path.length; i++) {
@@ -123,17 +187,7 @@ export function runwayLights(strip, frames, field, night, paths, compact) {
   root.add(lights);
   const units = papi.length && buildStructures(meta,{},ctx);
   if (units) root.add(units);
-  const meshes = [lights], state = {day:1-night};
-  lights.userData.elevation = field.elevation;
-  lights.material.uniforms.uFarFade.value = 16000;
-  // Obtain the actual viewport and projection only on a visible draw.
-  // No renderer dependency at construction, including worker-side tests.
-  lights.onBeforeRender = (renderer,scene,camera) => {
-    state.time = performance.now()*.001;
-    state.renderer = renderer;
-    state.camera = camera;
-    updateLights(meshes,state);
-  };
+  photometry(lights,field,night,16000);
   return d => {
     lights.visible = d < 16000;
     if (units) units.visible = d < 2400;
