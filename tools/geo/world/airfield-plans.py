@@ -36,10 +36,10 @@ def tile(x, y):
 
 def geometry(cx, cy):
     shapes = {key: [] for key in ('aerodrome', 'taxiway', 'apron', 'gate', 'runway', 'building')}
+    # The northwest corner carries LTFM taxiways A, B9 and B10 across
+    # neighbouring tiles. Dropping corner tiles severs those paths.
     for dx in range(-2, 3):
         for dy in range(-2, 3):
-            if abs(dx) + abs(dy) == 4:
-                continue
             layers = tile(cx + dx, cy + dy)
             for name in ('aeroway', 'building'):
                 if name not in layers:
