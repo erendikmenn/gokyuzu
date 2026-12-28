@@ -28,6 +28,7 @@ import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { isNetworkError, retryIn } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
+import { createApronMix } from './apron.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
@@ -584,6 +585,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     inst = null;
     pending = null;
     if (!I || !ctx) return;
+    I.apron?.reset();
     I.dead = true;
     cancelEffects(I);
     if (I.readImpact) I.flightRef.off?.('touchdown', I.readImpact);
@@ -907,6 +909,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const key of I.shots.keys()) if (!keepCrash || key !== 'crash') cancelEffect(I, key);
   }
   function holdEffects(I) {
+    I?.apron?.silence();
     if (!I || I.held) return;
     I.held = true;
     I.histN = 0;
@@ -1327,8 +1330,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     // A worker reset increments the counter before its new snapshot arrives.
     // Never compare the previous flight's last frame with the new first one.
-    if (opts.resetting) { holdEffects(I); return; }
+    if (opts.resetting) { I.apron?.reset(); holdEffects(I); return; }
     if (I.flightRef !== flight || I.resetCount !== flight.resets) {
+      I.apron?.reset();
       I.resetCount = flight.resets;
       I.teleport = !!I.P;
       I.resumed = false;
@@ -1398,6 +1402,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
     // --- buses
     const cockpit = s.cockpit;
+    if (opts.ground && !I.apron) I.apron = createApronMix(ctx, G.mix, traceAdd);
+    I.apron?.update(opts.ground || null, cockpit, opts.watchingService, vol,
+      alertPrefs.voice === 'all', api.alertActive, flight);
     const ip = I.profile.interior || {};
     const tauView = 0.06;
     setP(I, 'ext', G.ext.gain, cockpit ? 0 : 1, tauView);

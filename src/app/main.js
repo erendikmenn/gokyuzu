@@ -1941,7 +1941,8 @@ function simulate(dt, t0) {
     }
     try {
       touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-      audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+      audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting,
+        ground: state.groundOps?.active, watchingService: !!apronView });
     } catch (e) { partFailed(e); }
     perf.lap(3);
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
