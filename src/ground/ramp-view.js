@@ -10,7 +10,18 @@ const fuelShots={
   b737:    [[-17.77,18.9,2.55],[-15.5,12,1.65]],
 };
 
-export function serviceShot(t,id,actors,aspect=16/9) {
+// An airside view for contact stands, followed by progressively higher
+// views for stands lined by a terminal wing or an adjacent parked plane.
+// Each row is eye and target relative to the current nose wheel.
+const apronViews=[
+  [27.5,35.8,14.1,2.4,10.8,2.68],
+  [13.8,41.5,15.6,2.4,10.8,2.68],
+  [6,42,17,1,12,.9],
+  [5.3,37,26,1,13,.5],
+  [2.5,38,34,1,13,.5],
+];
+
+export function serviceShot(t,id,actors,aspect=16/9,view=0) {
   const nose=t.guide.p, {hold,door,fuel}=serviceLayout(id);
   const point=(d,r,y,origin=nose)=>({...atStand(origin,d,r),y});
   const mix=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
@@ -62,16 +73,36 @@ export function serviceShot(t,id,actors,aspect=16/9) {
       return shot(point(door[0]-11.6+2.15*close,door[1]-16.6+6.2*close,door[2]+2.25-close),
         point(door[0],door[1]-9.2+4.82*close,door[2]*.68));
     }
-    default:
-      return shot(point(27.5,35.8,14.1),point(2.4,10.8,2.68));
+    default: {
+      const [d,r,h,u,v,y]=apronViews[view];
+      return {...shot(point(d,r,h),point(u,v,y)),apron:true};
+    }
   }
 }
 
+// Protect the near field of the lens as well as its centre ray. A roof
+// above the eye can cover half the view while the nose remains visible.
+function clearView(world,ground,nose,{eye,focus}) {
+  if(!world.getObstacleHeight)return true;
+  for(let i=0;i<9;i++) {
+    const a=i*Math.PI/4,r=i===8?0:3;
+    if(world.getObstacleHeight(eye.x+r*Math.cos(a),eye.z+r*Math.sin(a))>ground+eye.y-2)return false;
+  }
+  for(const target of [focus,{...nose,y:2},atStand(nose,.4,24),atStand(nose,11.6,12)]) {
+    for(let i=1;i<=7;i++) {
+      const k=i*.1,x=eye.x+(target.x-eye.x)*k,z=eye.z+(target.z-eye.z)*k;
+      const y=eye.y+((target.y??1)-eye.y)*k;
+      if(world.getObstacleHeight(x,z)>ground+y-.75)return false;
+    }
+  }
+  return true;
+}
+
 export function serviceCamera(world,id,panel){
-  let enabled=false, mode, previous;
+  let enabled=false, mode, previous, view;
   function end(restore=true){
     if(!enabled)return;
-    enabled=false;panel.watching(false);
+    enabled=false;view=null;panel.watching(false);
     if(restore && mode?.mode==='chase' && previous!=='chase')mode.select(previous);
     mode=null;
   }
@@ -87,8 +118,23 @@ export function serviceCamera(world,id,panel){
       if(previous!=='chase')rig.select('chase');
     }
     if(rig.mode!=='chase'||t.phase==='taxi'){end(false);return;}
-    const {eye,focus}=serviceShot(t,id,actors,camera.aspect);
     const p=t.guide.p,ground=world.getGroundHeight(p.x,p.z);
+    let shot=serviceShot(t,id,actors,camera.aspect);
+    if(shot.apron) {
+      // Probe once on entry and after a resize or stand change. Late
+      // regional geometry can move the view outwards but never oscillate.
+      if(!view||view.trip!==t||view.aspect!==camera.aspect||
+         Math.hypot(p.x-view.x,p.z-view.z)>1||Math.abs(p.h-view.h)>1) {
+        view={trip:t,aspect:camera.aspect,x:p.x,z:p.z,h:p.h,frames:0,
+          index:t.stop?.bridge||t.access==='bridge'?1:0};
+      }
+      if(view.index)shot=serviceShot(t,id,actors,camera.aspect,view.index);
+      if(!(view.frames++%40)){
+        while(view.index<apronViews.length-1 && !clearView(world,ground,p,shot))
+          shot=serviceShot(t,id,actors,camera.aspect,++view.index);
+      }
+    } else view=null;
+    const {eye,focus}=shot;
     camera.position.set(eye.x,Math.max(ground+eye.y,world.getGroundHeight(eye.x,eye.z)+1.5),eye.z);
     camera.up.set(0,1,0);
     camera.lookAt(focus.x,ground+focus.y,focus.z);
