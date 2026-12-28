@@ -31,19 +31,32 @@ export function taxiDriver(f,route,world,current=()=>true) {
   function steerPoint(s) {
     const p=at(s);
     if(!wide || (route.inbound && s>=route.apron))return p;
-    const begin=Math.max(0,s-2*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
+    const begin=Math.max(0,s-2.5*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
     let i=index;
     while(i>1 && points[i-1].s>begin)i--;
-    const a=sampleLane(points,begin,i),b=at(end);
+    const a=sampleLane(points,Math.max(0,s-2*base),i),b=at(end);
     const x=p.x-a.x,z=p.z-a.z,u=b.x-p.x,v=b.z-p.z;
     const norm=Math.hypot(x,z)*Math.hypot(u,v);
     if(!norm)return p;
     const turn=(x*v-z*u)/norm,cos=(x*u+z*v)/norm;
+    // In an S-turn the second bend is already in the look-ahead while
+    // the rear bogies are still completing the first. Retain that turn
+    // over half a wheelbase only when the forward arc reverses.
+    const mid=at((s+end)/2);
+    // Signed midpoint displacement as a fraction of the forward chord.
+    // Blend from zero at an inflection to full correction at five per cent.
+    const reverse=-Math.sign(turn)*((mid.x-p.x)*v-(mid.z-p.z)*u)/(u*u+v*v||1);
+    let steer=turn;
+    if(reverse>0){
+      const back=sampleLane(points,begin,i),lx=p.x-back.x,lz=p.z-back.z;
+      const trailing=(lx*v-lz*u)/(Math.hypot(lx,lz)*Math.hypot(u,v)||1);
+      if(turn*(trailing-turn)>0)steer+=Math.min(1,reverse/.05)*(trailing-turn);
+    }
     // Metres on the mapped taxiway. Reserve the wider offsets for
     // tight bends, returning to the centre on straights and the runway.
     const limit=4.9+clamp((.4-cos)*22,0,3.2);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
-    const d=fade*clamp(turn*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
+    const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
     return {x:p.x+(b.z-a.z)*d,z:p.z-(b.x-a.x)*d};
   }
   const brake=value=>f.command('ground',{op:'brake',value})!==false;
