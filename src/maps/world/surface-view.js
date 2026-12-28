@@ -399,7 +399,7 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
             vec2 joints=uv*vec2(674.,939.)-vWorld.y*vec2(.0041,.0054);
             vec2 fx=dFdx(faceX),fy=dFdy(faceX),zx=dFdx(faceZ),zy=dFdy(faceZ);
             vec2 jx=dFdx(joints),jy=dFdy(joints);
-            float exposed=smoothstep(.064,.35,slope)*uRockFade*(1.-smoothstep(3700.,13500.,dist));
+            float exposed=smoothstep(.045,.30,slope)*uRockFade*(1.-smoothstep(1100.,4800.,dist));
             if(exposed>.002){
               vec2 sides=normal.xz*normal.xz;
               sides*=sides;
@@ -408,18 +408,17 @@ export function createWorldFloor(renderer, scene, elevation, origin, game = null
                                textureGrad(uCliff,faceX,fx,fy).rgb,facing);
               vec3 fracture=textureGrad(uStone,joints,jx,jy).rgb;
               float scatter=clamp((outcrop.g-.28)*2.3+(fracture.g-.25)*1.12,-.42,.51);
-              float woods=smoothstep(.005,.051,rgb.g-max(rgb.r,rgb.b));
-              float snow=smoothstep(.29,.64,min(rgb.g,rgb.b))*smoothstep(900.,2550.,vWorld.y);
-              float mineral=clamp(.62+scatter*.71+.36*light+.23*normal.y,.25,1.38);
-              vec3 shale=mix(vec3(.104,.108,.11),vec3(.195,.164,.131),smoothstep(.0,.45,light));
-              vec3 deposit=shale*mineral+vec3(.021,.031,.048)*max(0.,-light);
-              // Preserve rock colour and vegetation on moderate gradients.
-              // Snow remains on sheltered ledges, not the sheer wall below.
-              float foliage=woods*(1.-smoothstep(.19,.46,slope));
-              float shelf=snow*(1.-smoothstep(.13,.44,slope-.16*scatter));
-              float weight=exposed*(.78-.54*foliage)*(1.-.9*shelf);
-              rgb=mix(rgb,deposit,weight);
-              rgb*=1.+scatter*exposed*(.58+.26*foliage);
+              float luminance=dot(rgb,vec3(.23,.68,.09));
+              float canopy=smoothstep(.008,.161,(rgb.g-max(rgb.r,rgb.b))/(luminance+.018));
+              float snow=smoothstep(.123,.38,min(rgb.g,rgb.b));
+              float bare=(1.-canopy)*(1.-snow)*smoothstep(.14,.52,slope);
+              // Modulate reflected light rather than replacing the albedo.
+              // Earth tones are luminance-matched to the source, including
+              // deep valley shadows, and limited to exposed mineral faces.
+              vec3 mineral=luminance*vec3(1.054,.992,.927);
+              rgb=mix(rgb,mineral,.20*bare*exposed);
+              float contrast=mix(.94,.49,snow)*(.94+.3*bare);
+              rgb*=max(.52,1.+scatter*exposed*contrast);
             }
             // Subtle multi-scale shadow variation across the tree canopy,
             // with the underlying satellite deciding where vegetation lives.

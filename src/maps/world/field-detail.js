@@ -22,7 +22,7 @@ vec3 fieldDetail(vec3 rgb, vec2 uv, float dist, vec3 normal, float mask) {
   // Increase separation along existing satellite gradients, without
   // assuming that a particular field shape or size exists.
   float dry = smoothstep(-.012,.035,rgb.r-rgb.g);
-  vec3 colour = rgb + .38*(rgb-luma);
+  vec3 colour = rgb + .19*(rgb-luma);
   colour *= 1.+clamp((luma-.145)*2.1,-.16,.19);
   colour *= mix(vec3(.96,1.10,.76),vec3(1.026,1.042,.87),dry);
 
@@ -32,7 +32,7 @@ vec3 fieldDetail(vec3 rgb, vec2 uv, float dist, vec3 normal, float mask) {
   vec2 rows = 4.*abs(fract(swath+.13*grain)-.5)-1.;
   rows *= 1.-smoothstep(vec2(.16),vec2(.48),footprint);
   float furrow = dot(rows,max(vec2(0.),vec2(dry,1.-dry)*2.-1.));
-  colour *= 1.+.19*grain+(.094+.065*grain)*furrow;
+  colour *= 1.+.19*grain+(.047+.032*grain)*furrow*(1.-smoothstep(390.,1450.,dist));
   return mix(rgb,max(colour,vec3(.0)),amount);
 }
 `;
