@@ -16,14 +16,21 @@ export function apronEvents(t, prev, emit) {
         if (t.count) sound('belt');
         say('welcome'); break;
       case 'loaded': say('boarded'); break;
-      case 'disconnect': if (prev.phase === 'loaded') say('secure'); break;
+      case 'disconnect': prev.boarded = prev.phase === 'loaded'; break;
       case 'hook': say('request'); break;
       case 'push': sound('pin'); if (t.path) say('ready'); break;
       case 'towing': say('release'); say('moving',6); break;
-      case 'unhook': say('end'); say('set',6); sound('pin'); break;
+      case 'unhook': say('end'); say('set',6); break;
       case 'start': say('clear'); say('thanks',5); break;
       case 'starting': say('starting',6); break;
     }
+  }
+  // The tug is stationary for the brake readback. Let the pilot finish
+  // before the crew pulls the pin. Never call a cancelled departure secure.
+  if (t.phase === 'unhook' && t.progress >= .46 && (changed || prev.progress < .46)) sound('pin');
+  if (t.phase === 'disconnect' && !t.aborting && prev.boarded && t.progress >= .27) {
+    prev.boarded = false;
+    say('secure');
   }
   // The tanker is still driving for the first third of the phase.
   if (!t.aborting && t.phase === 'refuel' && t.progress >= 1/3 && t.progress < 2/3 &&
@@ -77,7 +84,8 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
   function levelFor(a) {
     if (!a.fx) return voice * (cabin ? .94 : monitor ? .69 : 0);
     const base = a.key === 'diesel' ? .42 : a.key === 'pin' ? .72 : .64;
-    return base * ambient * (cabin ? .24 : 1);
+    const duck = current && (a.key === 'pin' || a.key === 'pump' || a.key === 'seal') ? .60 : 1;
+    return base * ambient * (cabin ? .24 : 1) * duck;
   }
   function adjust(track) {
     const target = levelFor(track);
@@ -94,8 +102,9 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
   function play(key, loop = false) {
     const [offset, length, role] = sheet[key], sound = role === 'fx';
     const source = ctx.createBufferSource(), level = ctx.createGain();
-    const hp = filter('highpass', {cabin:270, ground:330, pilot:125, fx:50}[role]);
-    const lp = filter('lowpass', {cabin:4900, ground:3500, pilot:7400, fx:cabin?1150:9700}[role]);
+    const pa = role === 'cabin' && key !== 'boarded' && key !== 'secure';
+    const hp = filter('highpass', {cabin:pa?310:180, ground:330, pilot:125, fx:50}[role]);
+    const lp = filter('lowpass', {cabin:pa?4400:6400, ground:3500, pilot:7400, fx:cabin?1150:9700}[role]);
     const track = { source, level, key, lp, fx:sound };
     level.gain.value = 0;
     source.buffer = buffer;
@@ -106,7 +115,7 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
     source.onended = () => {
       source.disconnect(); hp.disconnect(); lp.disconnect(); level.disconnect();
       if (fx.get(key) === track) fx.delete(key);
-      if (current === track) { current = null; nextAt = ctx.currentTime + .26; }
+      if (current === track) { current = null; nextAt = ctx.currentTime + (key === 'welcome' ? 1.75 : key === 'boarded' ? 1.25 : .26); }
     };
     if (loop) {
       source.loopStart = offset; source.loopEnd = offset + length;
@@ -117,7 +126,10 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
   function emit(id, ttl) {
     if (ttl) {
       if (voice && (cabin || monitor)) queue.push({id, until:ctx.currentTime + ttl});
-    } else if (buffer && ambient) play(id);
+    } else if (buffer && ambient) {
+      play(id);
+      if (id === 'pin' || id === 'pump') nextAt = Math.max(nextAt,ctx.currentTime + .24);
+    }
   }
   function update(t, inside, watch, vol, speak, alert, flight) {
     cabin = inside; monitor = watch;
@@ -128,6 +140,7 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
       reset(); trip = t; departing = !t && taxiOut;
       prev = {progress:0,dock:0};
     }
+    if (!trip && !departing && !current && !queue.length && !fx.size) return;
     if (flight.crashed || flight.ditched || !flight.onGround) { reset(); return; }
     if (t) {
       if (voice || ambient) fetchBank();
