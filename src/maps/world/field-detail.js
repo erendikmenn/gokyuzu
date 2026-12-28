@@ -32,7 +32,7 @@ vec3 fieldDetail(vec3 rgb, vec2 uv, float dist, vec3 normal, float mask) {
   vec2 rows = 4.*abs(fract(swath+.13*grain)-.5)-1.;
   rows *= 1.-smoothstep(vec2(.16),vec2(.48),footprint);
   float furrow = dot(rows,max(vec2(0.),vec2(dry,1.-dry)*2.-1.));
-  colour *= 1.+.19*grain+(.047+.032*grain)*furrow*(1.-smoothstep(390.,1450.,dist));
+  colour *= 1.+.19*grain+(.084+.055*grain)*furrow*(1.-smoothstep(1100.,2800.,dist));
   return mix(rgb,max(colour,vec3(.0)),amount);
 }
 `;
