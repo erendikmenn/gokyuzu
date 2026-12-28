@@ -16,6 +16,16 @@ Akış katmanı 18 km içinde kare başına en çok bir üretim yapar. 20 km'de 
 
 Arşiv testi ayrıca kalkış ve hareketli harita izdüşümlerinde, düz zeminde, en az 240 m içindeki komşuların dış duvarlarını ve iç avlularını kontrol eder. Yakın ve uzak modellerin üçgenlerini her komşunun temel eteği ile çatı kotu arasında keser. İki ortak taşıyıcı tabanı alan, yükseklik ve konuma göre ayırır. Tokyo Skytree'nin ayakları 12.515 m² alana sahip Solamachi çatısının içinden yükselir. Kocatepe'nin temel duvarları 22.249 m² kaideye oturur. Her iki durumda da temel dış duvarı geçemez. Bu denetim tüm arazi eğimlerini ve başka tarihli OSM paketlerini kapsamaz.
 
+## Los Angeles
+
+Yerleşim ölçüleri yerel z14 paketinden, mimari ölçüler proje için sağlanan kaynak notlarından gelir. Bağlantılar kaynak künyesidir. `tests/world-landmark-los-angeles.test.mjs` iki ayrıntı düzeyinde yerel kesitleri, ışıkları, etiketleri ve eğimi değişen zemini denetler. Çevre kontrolü için bina alanlarını sıkıştırılmış paketteki halkalardan ölçüp en yakın m²’ye yuvarladım. Yardımcı plan indeksinin tam sayıya kırptığı alanlarda 1 m² fark oluşabilir.
+
+### U.S. Bank Tower, Library Tower
+
+2810-6542 karesindeki silindir merkezi 34,0510683° K, 118,2544246° B. 37,5° eksenine çevrilmiş planda alt gövde yaklaşık 48 × 59 m, dört kare köşenin dış sınırı ±20,8 m, üst çekirdeğin çapı yaklaşık 33,7 m. On iki bina parçası arasında 8 m’lik doğu podyumu da var. İki geniş yay 195 m’de, dört köşe 225 m’de, diğer çıkmalar karşılıklı olarak 250 ve 280 m’de geri çekilir.
+
+[Pei Cobb Freed & Partners](https://www.pcf-p.com/projects/us-bank-tower-formerly-library-tower/) ve [Los Angeles Conservancy](https://www.laconservancy.org/learn/historic-places/u-s-bank-tower/) için sağlanan ölçülere göre 73 kat ve 310,2864 m tepeyi kullandım. Paketteki 310 m değeri yuvarlaktır. Kat dağılımını 8 m’lik girişte iki kat, ofislerde 48 + 8 + 6 + 8 sıra ve cam tacın altında bir kat olarak yorumladım. Taş bantların çıkıntısı, teras ekipmanı, aydınlatılmış cam tamburun bölmeleri, helipad ve dört ikaz lambasının konumları yaklaşıktır.
+
 ## Paris
 
 Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
