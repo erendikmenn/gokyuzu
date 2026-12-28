@@ -35,7 +35,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // files); every layer falls back to the original files when an entry (or the whole file) is missing
   const packsP = world ? null : loader.loadJSON(A + 'packs.json').catch((e) => { if (isNetworkError(e)) throw e; return {}; });
   const [runways, landmarks, region, packs] = world ? [given, { landmarks: [] }, map.region, null] : await Promise.all([
-    given || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }), optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), loader.loadJSON(D + 'region.json'), packsP,
+    given || map?.runways || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }),
+    optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), map?.region || loader.loadJSON(D + 'region.json'), packsP,
   ]);
   // Nothing measured: all of it came from the cache, a second visit. The first one may have ended before what follows in
   // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.

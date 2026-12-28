@@ -79,7 +79,11 @@ export function loadMap(id, loader) {
   if (!loaded[id]) {
     const map = MAPS[id];
     loaded[id] = (async () => {
-      if (!map.load) return { map, runways: await loader.loadJSON('data/sf/runways.json'), spawns: null };
+      if (!map.load) {
+        const runways = await loader.loadJSON('data/sf/runways.json');
+        map.runways = runways;   // the active map also supplies the HUD, audio alerts and avionics
+        return { map, runways, spawns: null };
+      }
       if (id === 'world') {
         const mod = await map.load();
         return mod.loadWorldMap(map, mapHooks, () => { if (active === map) useMap(id); }, loader);
@@ -90,7 +94,7 @@ export function loadMap(id, loader) {
       // (not enumerable: the sim worker gets a structured clone of this object)
       if (mod.MAP.variationAt) Object.defineProperty(runways, 'variationAt', { value: mod.MAP.variationAt });
       mod.register(mapHooks, runways);
-      Object.assign(map, mod.MAP, { region, module: mod, spawns: mod.buildSpawns(runways) });
+      Object.assign(map, mod.MAP, { region, runways, module: mod, spawns: mod.buildSpawns(runways) });
       return { map, runways, spawns: map.spawns };
     })();
     loaded[id].catch(() => { loaded[id] = null; });
