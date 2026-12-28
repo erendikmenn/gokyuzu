@@ -298,7 +298,8 @@ export async function createTerrain(ctx) {
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
   // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
-  const localRoot = new URL('../daylight/', BASE).href;
+  const insetGround = ctx.regionView && ctx.map?.includesIstanbul;
+  const localRoot = new URL(insetGround ? '../../ist/daylight/' : '../daylight/', BASE).href;
   // World streams one local region at a time. Integrated-fast machines
   // can opt into the same road and shoreline pass via the high preset.
   const withLocalGround = quality => localGroundQuality(quality) ||
@@ -306,7 +307,7 @@ export async function createTerrain(ctx) {
       quality.gpuBudgetMB >= 1600 && ['high','ultra'].includes(quality.id));
   let localActive = withLocalGround(ctx.quality);
   // (WebGL only: its patch has no node port)
-  const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
+  const ground = ctx.daylight && !renderer.isWebGPURenderer && (ctx.map?.id === 'ist' || insetGround) && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
     ? setupLocalGround(shared, localRoot, (picture, like) => uploadPicture(renderer, picture, like, ctx.playable)) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start

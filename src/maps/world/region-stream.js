@@ -3,6 +3,7 @@ import { loadBayMap } from '../../ui/baymap.js';
 import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
+import { surveyDistance } from './tr-survey.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
 import { createClearZones } from '../../world-sf/clear-zones.js';
@@ -107,7 +108,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
       if(record && !local.closed)record.gate.regionalCab=object ? record.cab : null;
     },
     reserveStand(meta){
-      const gate=fields?.find(f=>f.regional===id&&f.gate?.icao===meta.icao.toUpperCase())?.gate;
+      const gate=fields?.find(f=>(f.regional===id || (def.includesIstanbul && f.regional==='ist'))&&f.gate?.icao===meta.icao.toUpperCase())?.gate;
       if(!gate)return meta;
       const toLocal=p=>grid.position(utm.inv(p.x,-p.z));
       const stop=toLocal(gate.stop),entry=toLocal(gate.entry);
@@ -138,6 +139,15 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   const pack={root,cam,view,grid,id,terrain,layers,local,
     chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],...legendFor(id,map,[1,0,0,1,0,0])}};
   try {
+    // The city chart and airport data share the Galata datum with the
+    // country. Switch only the sheet, never the live scene or its queries.
+    if(def.includesIstanbul){
+      const [info,city]=await Promise.all([registry.ist.load(),ctx.map.regions.read('ist')]);
+      const axes=pack.chart.axes;
+      pack.cityBounds=city.region.local;
+      pack.cityChart={terrain,assets:registry.ist.assets,image:info.MAP.mapImage,axes,
+        ...legendFor('ist',info.MAP,axes)};
+    }
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);
     const results=await Promise.allSettled(factories.layers.map(factory=>factory(local)));
@@ -260,8 +270,20 @@ export function streamRegions(ctx,base,registry,factories){
   const blend=globeBlend(base.object);
   let progress=0;
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
-  function select(p) {
-    return selectRegion(p,districts||fields,pack?.id);
+  const continuous=registry.tr?.includesIstanbul;
+  function select(p,position) {
+    const match=selectRegion(p,districts||fields,pack?.id);
+    if(!continuous || match?.id==='sf')return match;
+    let d=surveyDistance(p);
+    if(match)d=Math.min(d,match.d);
+    if(d>=(pack?.id==='tr'?release:preload))return null;
+    // The survey has image padding across borders. Don't bury a runway
+    // that belongs to the global surface under a different elevation model.
+    if(position)for(const f of base.fields||[]){
+      if(f.regional)continue;
+      d=Math.max(d,12000+f.radius-Math.hypot(position.x-f.x,position.z-f.z));
+    }
+    return {id:'tr',d};
   }
   function country(p){
     if(districts||edgeDistance(p,turkey)>60000)return;
@@ -274,15 +296,19 @@ export function streamRegions(ctx,base,registry,factories){
   }
   function load(id,point){
     stats.regionLoading=id;
+    // Start both metadata and image before the airborne tile queue fills
+    // the connection. The main HUD must not wait behind city meshes.
+    if(typeof document!=='undefined'){
+      if(id==='sf')loadBayMap('bay-map');
+      if(id==='ist'||(registry[id]?.includesIstanbul&&edgeDistance(point,cities[0][1])<40000))
+        loadBayMap('ist-map');
+    }
     pending=assemble(ctx,registry,id,point,factories,base.fields).then(result=>{
       if(stopped||desired!==id){releasePack(result);return;}
       pack=result;
       pack.root.visible=false;
       base.object.add(pack.root);
       stats.regionError=null;
-      // Cache the small city sheet on approach, not at the instant it
-      // replaces the moving chart. The cache is shared with the HUD and J.
-      if(id!=='tr' && ctx.playable && typeof document!=='undefined')loadBayMap(pack.chart.image);
     }).finally(()=>{pending=null;stats.regionLoading=null;});
     return pending;
   }
@@ -291,13 +317,18 @@ export function streamRegions(ctx,base,registry,factories){
     next?.warm?.stop();
     active=next;
     stats.region=next?.id||null;
+    stats.regionMounts=(stats.regionMounts||0)+(next?1:0);
     stats.regionLayers=next?.layers.map(l=>l.object.name)||[];
   }
-  function present(dt,camera){
+  function present(dt,camera,distance){
     // Query ownership still changes at its normal safety thresholds. The
     // flight camera, route and the two regional grids keep moving throughout.
     const step=blend && pack && camera ? T.MathUtils.clamp(dt,0,.1)/1.6 : 1;
-    progress=active?Math.min(1,progress+step):Math.max(0,progress-step);
+    // At a real survey boundary ease over kilometres, not over a fixed
+    // timer following a trigger. A reversal retraces the same blend.
+    const spatial=blend && pack && camera && continuous && Number.isFinite(distance);
+    const target=spatial?T.MathUtils.clamp((10000-distance)/12500,0,1):active?1:0;
+    progress+=T.MathUtils.clamp(target-progress,-step,step);
     if(pack)pack.root.visible=progress>0;
     base.showGlobe(progress<1);
     stats.regionBlend=T.MathUtils.smoothstep(progress,0,1);
@@ -311,7 +342,7 @@ export function streamRegions(ctx,base,registry,factories){
   function tick(position,dt,camera){
     preparePosition(position);
     const point=geo(position);
-    const match=select(point);
+    const match=select(point,position);
     desired=match?.id||null;
     // An Istanbul preload can interrupt a Turkish district while it is
     // still on screen. Finish the outgoing fade before recycling that pack.
@@ -337,8 +368,8 @@ export function streamRegions(ctx,base,registry,factories){
     }
     if(!active||(camera&&progress<1)||match.d>-3500)original.update(dt,camera||{position});
     else base.updateSigns(position);
-    present(dt,camera);
-    if(!pack)country(point);
+    present(dt,camera,match?.d);
+    if(!pack&&!continuous)country(point);
   }
   const obstacle={
     heightAt(x,z){if(!near(x,z))return -Infinity; const p=sample(x,z);return active.queries.getObstacleHeight(p.x,p.z);},
@@ -353,11 +384,11 @@ export function streamRegions(ctx,base,registry,factories){
   };
   const initial=geo(focus);
   const ready=(async()=>{
-    if(edgeDistance(initial,turkey)<60000&&!select(initial)){
+    if(!continuous&&edgeDistance(initial,turkey)<60000&&!select(initial)){
       const tr=await map.regions.read('tr');
       districts=tr.runways.airports.map(a=>({...tr.grid.point(a.center.x,a.center.z),radius:30000}));
     }
-    const match=select(initial);
+    const match=select(initial,focus);
     if(stopped)return;
     if(!match||match.d>3500){
       original.update(0,{position:focus});
@@ -374,8 +405,8 @@ export function streamRegions(ctx,base,registry,factories){
     chartAround:vicinity,
     chartAt(p){
       if(!active)return moving(p);
-      const bounds=active.local.region?.local;
-      if(!bounds||active.id==='tr')return active.chart;
+      const bounds=active.cityBounds||active.local.region?.local;
+      if(!bounds||(!active.cityChart&&active.id==='tr'))return active.chart;
       // Native terrain starts *outside* the finite SF / Istanbul artwork.
       // Keep the moving chart until a whole HUD square fits, even at the
       // rotated end of a transcontinental route. Reserve more room at cruise.
@@ -386,9 +417,14 @@ export function streamRegions(ctx,base,registry,factories){
       const halfSpan=T.MathUtils.clamp(3700+(p.y||0),3700,9000);
       const gap=reach-halfSpan;
       active.onSheet=gap>(active.onSheet?0:650);
-      if(!active.onSheet)return moving(p);
+      if(!active.onSheet){
+        if(active.cityChart&&gap>-16000&&!active.chartWarmed&&typeof document!=='undefined'){
+          loadBayMap(active.cityChart.image);active.chartWarmed=true;
+        }
+        return moving(p);
+      }
       if(gap<3000 && ctx.playable && typeof document!=='undefined')moving(p).image();
-      return active.chart;
+      return active.cityChart||active.chart;
     },
     update(dt,camera){if(!stopped)tick(camera.position,dt,camera);},
     setQuality(q){pack?.setQuality(q);},

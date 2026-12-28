@@ -28,7 +28,7 @@ export const MAPS = {
   sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
   ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => loadCode(() => import('./ist.js')) },
-  tr: { id: 'tr', name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
+  tr: { id: 'tr', includesIstanbul: true, name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
 };
 if (stageGame) MAPS.world = {
   id: 'world', name: 'Dünya', title: 'Dünya', assets: 'assets/world/', data: 'data/world/',
