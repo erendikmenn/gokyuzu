@@ -61,6 +61,8 @@ const names={
   'liberty':'Özgürlük Heykeli','one-wtc':'One World Trade Center',
   eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',
+  'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
+  'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
   khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
 };
 const places=[

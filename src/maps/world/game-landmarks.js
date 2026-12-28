@@ -4,6 +4,9 @@ import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
 import { notreDame } from './landmark-notre-dame.js';
 import { louvrePyramid } from './landmark-louvre.js';
+import { catedralDaSe } from './landmark-se.js';
+import { copan, masp } from './landmark-paulista.js';
+import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -635,6 +638,8 @@ const build = {
   liberty, 'one-wtc': worldTrade,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,
+  'catedral-da-se': catedralDaSe, copan, masp,
+  'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
 };
 
 // Reusable, metre-scale asset. The caller owns the result. A site with
