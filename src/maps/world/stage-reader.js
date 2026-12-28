@@ -1,12 +1,11 @@
 import {readSurveys} from './survey-index.js';
+import {readPlanet} from './planet-index.js';
 
 // Bounded, immutable byte ranges keep the first flight independent of atlas size.
 export function stageReader(index, base, request=fetch){
-  let surveys,loading;
-  const has=id=>Object.hasOwn(index,id)||!!surveys?.has(id);
-  async function bytes(id,signal){
-    const row=Object.hasOwn(index,id) ? index[id] : surveys?.range(id);
-    if(!row)return null;
+  let surveys,loading,planet,pending;
+  const has=id=>Object.hasOwn(index,id)||!!surveys?.has(id)||!!planet?.has(id);
+  async function range(row,signal){
     const [hash,lo,count]=row;
     if(!/^[0-9a-f]{24}$/.test(hash)||!Number.isSafeInteger(lo)||lo<0||
        !Number.isSafeInteger(count)||count<=0||lo+count>24*1024**2)throw Error('Invalid world index');
@@ -23,6 +22,13 @@ export function stageReader(index, base, request=fetch){
     if(result.byteLength!==count)throw Error('Incomplete map part');
     return result;
   }
+  async function bytes(id,signal){
+    // Hand-authored and augmented surveys always own their cells. A late
+    // archive response must never overwrite them or change catalogue data.
+    const row=Object.hasOwn(index,id) ? index[id] : surveys?.range(id);
+    if(row)return range(row,signal);
+    return planet?.bytes(id,signal)??null;
+  }
   async function catalog(path){
     if(!path.startsWith('/.cache/world-airports/')||!has(path))throw Error('Unknown airport cell');
     const raw=await bytes(path);
@@ -36,5 +42,12 @@ export function stageReader(index, base, request=fetch){
     surveys=await loading;
     return surveys.count;
   }
-  return {bytes,has,catalog,openSurveys};
+  async function openPlanet(signal){
+    if(!Object.hasOwn(index,'planet53'))return 0;
+    if(planet)return planet.count;
+    pending??=bytes('planet53',signal).then(data=>readPlanet(data,range)).finally(()=>{pending=null;});
+    planet=await pending;
+    return planet.count;
+  }
+  return {bytes,has,catalog,openSurveys,openPlanet};
 }

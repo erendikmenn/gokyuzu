@@ -1,3 +1,4 @@
+import {nativeVector} from './native-areas.js';
 import { loadCode } from '../../core/load-code.js';
 import {createAtlas} from './world-atlas.js';
 import {stageReader} from './stage-reader.js';
@@ -11,11 +12,15 @@ export async function loadWorldAssets(base, query) {
   const reader=stageReader(await response.json(),base);
   // An interrupted supplemental download must not disable the regional
   // fields, legacy installations or the complete low-resolution globe.
-  if(reader.has('survey52')) {
+  if(reader.has('survey52') || reader.has('planet53')) {
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),12000);
-    try { await reader.openSurveys(controller.signal); }
-    catch { console.warn('[world] detailed survey index unavailable'); }
+    try {
+      await Promise.all([
+        reader.openSurveys(controller.signal).catch(()=>console.warn('[world] detailed survey index unavailable')),
+        reader.openPlanet(controller.signal).catch(()=>console.warn('[world] global street index unavailable')),
+      ]);
+    }
     finally { clearTimeout(timer); }
   }
   const g=globalThis;
@@ -25,7 +30,7 @@ export async function loadWorldAssets(base, query) {
   g.irtifaWorldLive=streaming && query.get('live')!=='0';
   async function terrain(id,signal){
     if(reader.has(id))return reader.bytes(id,signal);
-    if(!streaming||!g.irtifaWorldLive||navigator.onLine===false||
+    if(nativeVector(id)||!streaming||!g.irtifaWorldLive||navigator.onLine===false||
        !/^(?:osm\/\d+-\d+|v1\/(?:4|20)\/\d+\/\d+\.webp|v1\/dem\/\d+\/\d+\.gz)$/.test(id))return null;
     const res=await fetch(url('stream/'+id),{signal,credentials:'omit',referrerPolicy:'no-referrer'});
     if(res.status===204)return null;

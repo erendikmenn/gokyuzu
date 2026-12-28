@@ -1,3 +1,4 @@
+import { nativeCities as cities } from './native-areas.js';
 import * as T from 'three';
 import { createSurveyLens } from './survey-lens.js';
 import { loadBayMap } from '../../ui/baymap.js';
@@ -16,10 +17,6 @@ import { createClearZones } from '../../world-sf/clear-zones.js';
 
 // Only lightweight footprints are resident worldwide. Never call useMap or
 // register: the World route, HUD, aircraft and navigation must stay alive.
-const cities = [
-  ['ist',[28.62,40.82,29.40,41.37]],
-  ['sf',[-122.56,37.55,-122.14,37.87]],
-];
 const turkey=[25.6,34.5,44.9,42.2];
 const preload=17000, release=24000;
 export function selectRegion(point,catchments=[],current=null) {
