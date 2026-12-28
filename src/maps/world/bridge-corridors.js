@@ -160,6 +160,15 @@ function parallel(deck,way) {
     if(!Number.isFinite(d)||d<deck.left-way.width/2-gap||d>deck.right+way.width/2+gap)return false;
     lo=Math.min(lo,d);hi=Math.max(hi,d);
   }
+  // A short slip lane can share a fork with the trunk and stay wholly
+  // inside its slab. Its *outer parapet* must fit, not just its axis.
+  // A second raised wall here would split the traffic lanes in two.
+  if(way.kind==='road' && way.width<deck.width*.65 && way.length<18 &&
+     way.length<deck.length*.25 && way.points.length===2 &&
+     lo-way.width/2>=deck.left+.25 && hi+way.width/2<=deck.right-.25) {
+    const [a,b]=way.points,p=deck.points[0],q=deck.points.at(-1);
+    if(same(a,p)||same(a,q)||same(b,p)||same(b,q))return true;
+  }
   // A short feeder may fan out while its centreline is still entirely
   // inside the carriageway. Keep an exit which actually leaves the slab.
   if(way.kind==='road' && way.width<deck.width*.65 && lo>=deck.left && hi<=deck.right &&
