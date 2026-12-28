@@ -42,7 +42,7 @@ city.install(tile,lot);
 const mesh=group.getObjectByName('world-city-lot');
 const point={x:0,z:0,altitudeM:150};
 function refresh(version) {
-  queries=0;city.update(point,1,version);
+  queries=0;city.update(point,1,version?{revision:version}:undefined);
   if(hidden){assert.equal(stats.buildings,0);return;}
   const roof=mesh.geometry.attributes.position.getY(0);
   const expected=Math.max(altitude+4,altitude+incline*10*east+1.65);

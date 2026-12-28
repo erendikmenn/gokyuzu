@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { cityPrefix,radialCoverage } from './city-density.js';
+import { gradeBounds } from './grade-bounds.js';
 import { fitToGrade, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
 import { gameCanopy } from './game-canopy.js';
@@ -75,7 +76,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
   const roofs=gameRoofs(device),grade={height:0,extend:0};
-  let closed=false,clock=0,surface=0;
+  let closed=false,clock=0,surface=0,survey;
   function remove(slot) {
     const entry=tiles.get(slot);
     if(!entry)return;
@@ -96,6 +97,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     // Remember the contiguous prefix checked against this survey. No
     // per-house cache. On a slope the adjusted roof level differs from
     // the anchor, so recheck that small subset in every refresh cycle.
+    if(entry.surface!==surface)entry.bounds=surface&&!entry.distant&&entry.ends.length>=64
+      ?gradeBounds(entry,utm,uniforms,survey):null;
     const checked=surface&&surface===entry.surface?entry.fitted:0;
     entry.surface=surface;
     entry.fitted=from<=checked?Math.max(checked,to):checked;
@@ -166,7 +169,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     mesh.receiveShadow=true;
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
-    const entry={mesh,source:city,key:t.key,groundVersion:0,surface:0,fitted:0,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
+    const entry={mesh,source:city,key:t.key,groundVersion:0,surface:0,fitted:0,bounds:null,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
@@ -180,8 +183,9 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     return entry;
   }
 
-  function update(point,dt,revision) {
-    surface=settledSurface(uniforms,revision);
+  function update(point,dt,uploads) {
+    survey=uploads;
+    surface=settledSurface(uniforms,uploads?.revision);
     clock+=dt;
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
@@ -245,16 +249,20 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     stats.roofUnits=units;stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
     stats.buildings=buildings;stats.buildingTiles=drawn;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
-    let bytes=0,planBytes=0;
-    for(const e of tiles.values()) {bytes+=e.mesh.geometry.userData.attributeBytes;planBytes+=e.planBytes;}
-    stats.cityPlanMiB=+(planBytes/1048576).toFixed(1);
+    let bytes=0,planBytes=0,gradeBytes=0;
+    for(const e of tiles.values()) {
+      bytes+=e.mesh.geometry.userData.attributeBytes;planBytes+=e.planBytes;
+      gradeBytes+=e.bounds?.field.byteLength||0;
+    }
+    stats.cityGradeKiB=Math.ceil(gradeBytes/1024);
+    stats.cityPlanMiB=+((planBytes+gradeBytes)/1048576).toFixed(1);
     stats.cityAttributeMiB=+(bytes/1048576).toFixed(1);
   }
   function reproject(resample=false) {
     canopy.reproject();
     for(const entry of tiles.values()) {
       project(entry,utm);
-      entry.surface=0;
+      entry.surface=0;entry.bounds=null;
       entry.refresh=0;entry.next=0;
       // Ground ownership changed. Do not draw a stale, unsampled prefix
       // until the normal per-frame budget has placed it on that surface.

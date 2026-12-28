@@ -1,3 +1,5 @@
+import { clearOfSlope } from './grade-bounds.js';
+
 // A native hillside can rise past a one-storey roof within a single
 // footprint. Keep the roof level, expose the uphill eave and extend only
 // the existing foundation skirt on the downhill side. Elevated decks keep
@@ -15,6 +17,7 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight) {
   // inside a raised band is not a foundation.
   if(wall===stop||wall===first||(stop-wall)%12)return;
   const skirt=pos[wall+1]-previous;
+  if(entry.bounds&&clearOfSlope(entry.bounds,pos,first,wall,previous,height,skirt))return;
   // Pitched roofs repeat the same corner for each face. Sample each
   // geometric point once. Never use a quadratic search on a long outline.
   const pitched=wall-first<=54&&normal[first+1]!==127;

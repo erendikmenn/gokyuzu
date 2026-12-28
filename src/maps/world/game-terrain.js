@@ -151,6 +151,7 @@ export function createGameTerrain(ctx) {
   const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK,lighting)).filter(Boolean);
   // A cold departure must not depend on which direction the pilot looked.
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
+  uploads.fields=fields;
   const fixed=fields.length, airportTiles=new Map();
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
@@ -245,7 +246,7 @@ export function createGameTerrain(ctx) {
     landmarks?.update(point);
     park?.update(point);
     bridges?.update(point,dt,camera,supplement);
-    city.update(point,dt,uploads.revision);
+    city.update(point,dt,uploads);
   }
   if(!map.regions)move(focus, 0);
   // Deliberately no tree/const query: the worker cannot mirror streamed DEMs.
