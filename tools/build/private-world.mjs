@@ -1,6 +1,7 @@
 // Staging-only overlay. Preserve the base game's assets and version map. No
 // gallery, stand-alone world fixture, source maps or local material in public dist.
 import { bundlePage, bundleWorker } from './bundle.mjs';
+import { worldOccupancy } from '../geo/tr/world-occupancy.mjs';
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,8 +24,15 @@ fs.writeFileSync(path.join(js,wasmName),wasm);
 const cover = await build({ entryPoints:['src/maps/world/cover-worker.js'], bundle:true, minify:true,
   format:'iife', entryNames:'city-worker-[hash]', outdir:js, metafile:true });
 const coverURL = '/js/' + path.basename(Object.keys(cover.metafile.outputs)[0]);
-const define = { 'globalThis.__GK_COVER__':JSON.stringify(coverURL), 'globalThis.__GK_WORKER__':JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(wasmName), 'globalThis.irtifaStageGame':'true' };
+// esbuild hoists object defines into a shared startup chunk. A string
+// literal stays in the one module that references it, loaded only near TR.
+const occupancy=JSON.stringify(worldOccupancy());
+const define = { 'globalThis.__GK_TR_COVERAGE__':JSON.stringify(occupancy),
+  'globalThis.__GK_COVER__':JSON.stringify(coverURL), 'globalThis.__GK_WORKER__':JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(wasmName), 'globalThis.irtifaStageGame':'true' };
 const r = await bundlePage({root,dist,page:'index.html',define});
+const district=r.outputs.find(file=>file.startsWith('tr-occupancy-data-')&&file.endsWith('.js'));
+if(!district||r.preload.includes(district)||fs.statSync(path.join(js,district)).size<occupancy.length)
+  throw Error('Türkiye occupancy must stay in a lazy chunk');
 if (Object.keys(r.metafile.inputs).some(f => /maps\/world\/(?:stage|demo|runway-ui)\.js$/.test(f))) throw Error('Standalone test entry reached');
 const stamp = { version:'staging-'+commit, commit, branch:git('branch','--show-current'), builtAt:new Date().toISOString(), target:'staging', versions:prior.versions };
 const file = path.join(dist,'index.html');

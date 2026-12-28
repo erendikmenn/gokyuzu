@@ -71,7 +71,7 @@ function bounds(entry) {
 
 export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={}) {
   const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
-  const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,excluded,stats,ctx);
+  const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
   const roofs=gameRoofs(device);
   let closed=false,clock=0;
@@ -232,11 +232,14 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     stats.cityPlanMiB=+(planBytes/1048576).toFixed(1);
     stats.cityAttributeMiB=+(bytes/1048576).toFixed(1);
   }
-  function reproject() {
+  function reproject(resample=false) {
     canopy.reproject();
     for(const entry of tiles.values()) {
       project(entry,utm);
       entry.refresh=0;entry.next=0;
+      // Ground ownership changed. Do not draw a stale, unsampled prefix
+      // until the normal per-frame budget has placed it on that surface.
+      if(resample){entry.ready=0;entry.mesh.visible=false;}
     }
   }
   function dispose() {

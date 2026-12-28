@@ -84,12 +84,26 @@ try {
   }
   assert.ok(terrain.stats.cover);
   const mesh=terrain.object.getObjectByName('world-bridges');
-  assert.equal(mesh?.parent.name,'global-surface');
+  assert.equal(mesh?.parent.name,'world-details');
   assert.ok(mesh.visible && terrain.stats.bridgeSpans===1);
   assert.equal(terrain.getHeight(0,0),0,'the deck does not register as collision terrain');
   terrain.setRegionBlend(1);
   terrain.update(.1,camera);
   assert.ok(!mesh.visible);
+  const globe=terrain.object.getObjectByName('global-surface');
+  terrain.showGlobe(false);
+  assert.ok(!globe.visible&&!mesh.parent.visible);
+  let owned=false;
+  terrain.setSupplement({height:()=>25,excludes:()=>false,bridge:()=>owned});
+  terrain.updateSupplement(.1,camera);
+  assert.equal(terrain.stats.meanHeight,25);
+  assert.ok(!globe.visible&&mesh.parent.visible&&mesh.visible,'only bridge overlays the district');
+  owned=true;
+  terrain.updateSupplement(.1,camera);
+  assert.ok(!mesh.visible,'authored crossing has priority');
+  terrain.setSupplement(null);
+  assert.ok(!globe.visible&&!mesh.parent.visible);
+  terrain.showGlobe(true);
   terrain.setRegionBlend(0);
   terrain.reproject();
   terrain.update(.1,camera);

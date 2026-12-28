@@ -141,7 +141,12 @@ export function createSurveyTerrain(ctx, parent, uploads) {
     stats.survey=inset.loaded;
     cover.update(p,dt,p,stats);
   }
-  return {mesh,stats,update,warm,water:images.water,dispose(){
+  function updateCover(p,dt,height) {
+    if(!pending)warm();
+    stats.meanHeight=height;
+    cover.update(p,dt,p,stats);
+  }
+  return {mesh,stats,update,updateCover,warm,water:images.water,dispose(){
     closed=true;
     abort.abort();
     peaks.dispose();heights.dispose();cover.dispose();inset.dispose();images.dispose();

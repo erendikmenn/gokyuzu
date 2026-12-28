@@ -7,6 +7,7 @@ import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab, openTaxiPaths } from '../../ground/stands.js';
 import { pavement } from '../../ground/guidance.js';
 import { bayDistance, fieldMargin } from './sf-survey.js';
+import { outsideInset, trOccupancy, regionalDetails } from './tr-occupancy.js';
 import { surveyDistance } from './tr-survey.js';
 import { edgeDistance } from './region-grid.js';
 import { composeQueries } from '../../sim/world-query.js';
@@ -370,6 +371,22 @@ export function streamRegions(ctx,base,registry,factories){
       original.reproject?.();
     }
   }
+  function supplementFor(pack,position) {
+    if(!base.setSupplement||pack?.id!=='tr')return null;
+    const p=local.set(position.x,0,position.z).applyMatrix4(pack.view);
+    if(!outsideInset(p.x,p.z,9000))return null;
+    if(!pack.supplement&&!pack.detailPending&&performance.now()>=(pack.detailRetry||0)){
+      const pending=trOccupancy();
+      pack.detailPending=true;
+      pending.then(mask=>{
+        if(!mask)pack.detailRetry=Infinity;
+        else if(!stopped&&!pack.local.closed)pack.supplement=regionalDetails(pack,mask);
+      }).catch(error=>{
+        stats.regionalDetailError=String(error);pack.detailRetry=performance.now()+30000;
+      }).finally(()=>{pack.detailPending=false;});
+    }
+    return pack.supplement||null;
+  }
   function tick(position,dt,camera){
     preparePosition(position);
     const point=geo(position);
@@ -398,7 +415,14 @@ export function streamRegions(ctx,base,registry,factories){
         if(!active&&progress===0)prepareRegion(pack);
       }
     }
+    // Start fetching before ownership changes. The original region keeps
+    // every runway, building and tree even if the extra stream is offline.
+    const supplement=supplementFor(pack,position);
+    const extra=active&&supplement;
+    base.setSupplement?.(extra);
+    stats.regionalDetails=extra?'active':pack?.detailPending?'loading':'off';
     if(!active||(camera&&progress<1)||match.d>-3500)original.update(dt,camera||{position});
+    else if(extra&&camera)base.updateSupplement(dt,camera);
     else base.updateSigns(position);
     present(dt,camera,match?.d);
     if(!pack&&!continuous)country(point);

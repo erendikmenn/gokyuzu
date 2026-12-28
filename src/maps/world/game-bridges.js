@@ -332,13 +332,13 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     stats.bridgeSpans=count;stats.bridgeNear=near;
   }
 
-  function update(point,dt,camera) {
+  function update(point,dt,camera,supplement) {
     clock+=dt;
     if(!mesh)return;
     quality();
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
     const active=group.visible && agl<4750 && agl<limits.range && Math.abs(point.lat??0)<84.95 &&
-      (u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5;
+      (!!supplement||((u.uLandscape?.value??1)>.5 && (u.uSurfaceFade?.value??0)<.5));
     const anchor=u.uCoverAnchor?.value,lead=u.uCoverLead?.value,radius=(side-1)*.5;
     const cx=anchor?anchor.x+Math.floor(anchor.z+(lead?.x||0)):0;
     const cy=anchor?Math.max(radius,Math.min(16383-radius,anchor.y+Math.floor(anchor.w+(lead?.y||0)))):0;
@@ -352,7 +352,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       view.compose(camera.position,camera.quaternion,one).invert().premultiply(camera.projectionMatrix);
       frustum.setFromProjectionMatrix(view);
     }
-    if(active && clock>=check) { epoch=revision();check=clock+.18; }
+    if(active && clock>=check) { epoch=supplement?clock:revision();check=clock+(supplement ? .65 : .18); }
     let budget=144,evicted=false;
     for(let step=0;step<slots.length;step++) {
       const i=(cursor+step)%slots.length;
@@ -378,7 +378,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
           const z=e.z0+axes[1]*spans[j]+axes[3]*spans[j+1];
           const r=spans[j+2];
           const d=distance2(x-point.x,z-point.z);
-          if(d<(far+r)**2) {
+          if(d<(far+r)**2 && !supplement?.bridge(x,z)) {
             sphere.center.set(x,e.anchors[spans[j+8]*STATION+3],z);
             sphere.radius=r+55;
             if(!cull||frustum.intersectsSphere(sphere)) {

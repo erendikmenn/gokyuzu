@@ -100,7 +100,12 @@ export function createGameTerrain(ctx) {
   object.name = 'world-terrain';
   const uploads = heightUploads(renderer);
   const globe = map.regions ? new THREE.Group() : object;
+  // Keep the survey plane independent from its bounded scenery stream.
+  // A native district can reuse the latter without a second ground plane.
+  const overlay = map.regions ? new THREE.Group() : object;
   if (map.regions) {
+    overlay.name = 'world-details';
+    object.add(overlay);
     globe.name = 'global-surface';
     object.add(globe);
   }
@@ -140,9 +145,11 @@ export function createGameTerrain(ctx) {
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
   let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
-  const bridges=utm.fwd ? gameBridges(globe,utm,getHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
+  let supplement=null;
+  const detailHeight=(x,z)=>supplement?supplement.height(x,z):getHeight(x,z);
+  const bridges=utm.fwd ? gameBridges(overlay,utm,detailHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
   uploads.onBridges=bridges?.install;
-  const city=gameCity(globe,utm,getHeight,(x,z)=>bridges?.excludes(x,z)||landmarks?.excludes(x,z)||
+  const city=gameCity(overlay,utm,detailHeight,(x,z,tree)=>supplement?.excludes(x,z,tree)||bridges?.excludes(x,z)||landmarks?.excludes(x,z)||
     fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
@@ -168,12 +175,12 @@ export function createGameTerrain(ctx) {
     return distance(x, z) <= 0 ? 2 : sample(utm.inv(x, -z), true);
   }
   let heading, previous;
-  function move({ x, y, z }, dt, camera) {
+  function move({ x, y, z }, dt, camera, detailsOnly=false) {
     const geo=utm.inv(x,-z);
     windowed?.update({x,z},geo);
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
-    for(const f of fields) f.update({x,z});
+    for(const f of fields) f.update({x,z},detailsOnly?supplement.height:undefined);
     if (previous) {
       const east=(mod(geo.lon-previous.lon+180,360)-180)*Math.cos(geo.lat*Math.PI/180);
       const north=geo.lat-previous.lat;
@@ -184,6 +191,12 @@ export function createGameTerrain(ctx) {
       }
     } else previous=geo;
     const point = { ...geo, x, z, headingDeg:heading, altitudeM: y ?? field?.elevation ?? 0 };
+    if(detailsOnly) {
+      floor.updateCover(point,dt,detailHeight(x,z));
+      bridges?.update(point,dt,camera,supplement);
+      city.update(point,dt);
+      return;
+    }
     // Keep the satellite a little below the feathered grass and pavement.
     if (field) local.set(field.x-x,field.z-z,field.elevation-.35,field.radius);
     // Flatten every visible airport, not only whichever is closest
@@ -200,7 +213,7 @@ export function createGameTerrain(ctx) {
     placeSurface(floor.mesh,surfaceFrame(utm,point.lon,point.lat));
     landmarks?.update(point);
     park?.update(point);
-    bridges?.update(point,dt,camera);
+    bridges?.update(point,dt,camera,supplement);
     city.update(point,dt);
   }
   if(!map.regions)move(focus, 0);
@@ -226,7 +239,18 @@ export function createGameTerrain(ctx) {
       if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight);}
       if(park){park.dispose();park=parisPark(object,utm,nightK,getHeight);}
     },
-    showGlobe(visible) { globe.visible=visible; },
+    showGlobe(visible) {
+      globe.visible=visible;
+      overlay.visible=visible||!!supplement;
+    },
+    setSupplement(next) {
+      if(next===supplement)return;
+      supplement=next;
+      overlay.visible=globe.visible||!!next;
+      city.reproject(true);
+      bridges?.reproject();
+    },
+    updateSupplement(dt,cam) { move(cam.position,dt,cam,true); },
     setRegionBlend(weight) {
       const material=floor.mesh.material;
       material.uniforms.uSurfaceFade.value=weight;
