@@ -1,21 +1,16 @@
-// Copernicus WorldDEM-90 visual relief. One 1-degree tile spans the whole near flight.
-// Keep height data separate: it is never queried by the flight model.
+// Geographic height sources. The flight CPU samples these exact uploads via reliefSampler.
 import * as THREE from 'three';
 import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
 import { regionalHeights } from './relief-pages.js';
 import { surfaceURL } from './surface-layer.js';
 
-export const reliefVertex = geoGLSL + `
-  #include <common>
-  #include <logdepthbuf_pars_vertex>
-  varying vec3 vWorld, vTerrainNormal;
+export const elevationInputs = `
   uniform highp sampler2DArray uHeights;
   uniform highp sampler2D uGlobalHeight;
   uniform float uGlobalFade;
   uniform sampler2D uPeak;
   uniform vec4 uPeakArea;
-  varying float vOcclusion;
   float horizon(vec3 tc,float h,float lengthM,float cf) {
     vec2 offset=vec2(-.9015/cf,.4327)*lengthM/111195.;
     vec2 uv=tc.xy+offset;
@@ -45,23 +40,8 @@ export const reliefVertex = geoGLSL + `
     vec3 r = uRelief[i];
     return all(equal(r.xy,other)) && uRegional[i]==uRegional[layer] ? smoothstep(0.,1.,r.z) : 0.;
   }
-  void main() {
-    vTerrainNormal = vec3(0.,1.,0.);
-    vec3 p = position;
-    vec2 shift = uGeoPhase;
-    if (uGeoBasis.x < .34) shift.x = 0.;
-    vec2 grid = p.xz*(144./95000.);
-    vec2 q = grid-shift*(1.-smoothstep(vec2(75.),vec2(114.),abs(grid)));
-    vec2 outer = max(vec2(0.),(abs(q)-76.)/68.);
-    vec2 scale = vec2(max(.34,uGeoBasis.x),1.);
-    p.xz = q*46.3312834*scale + sign(q)*outer*outer*outer*88400.;
-    #ifdef WORLD_FLIGHT
-      // Keep the dense central grid and stretch only the distant skirt.
-      // Match the physical horizon used by the simulator camera at FL350.
-      float extent = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
-      float farScale = max(1.,1.18*extent/90000.);
-      p.xz *= mix(1.,farScale,smoothstep(31000.,89000.,length(p.xz)));
-    #endif
+`;
+export const displaceGround = `
     vec2 uv = relativeUV(p.xz);
     vec2 cell = wrapCell(uGeoWhole+floor(uv),1.);
     int layer = int(mod(cell.x,3.))+3*int(mod(cell.y,3.));
@@ -130,9 +110,8 @@ export const reliefVertex = geoGLSL + `
         vTerrainNormal=mix(vTerrainNormal,vec3(0.,1.,0.),fade);
       }
     }
-    vWorld = (modelMatrix * vec4(p,1.)).xyz;
-    gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
-    #include <logdepthbuf_vertex>
+`;
+export const fadeDepth = `
     #ifdef WORLD_FLIGHT
       // Let the incoming region show through the distant ground, even
       // where the two surveys disagree. Never move the aircraft depth.
@@ -145,6 +124,36 @@ export const reliefVertex = geoGLSL + `
         #endif
       }
     #endif
+`;
+
+export const reliefVertex = geoGLSL + `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  varying vec3 vWorld, vTerrainNormal;
+  varying float vOcclusion;
+  ${elevationInputs}
+  void main() {
+    vTerrainNormal = vec3(0.,1.,0.);
+    vec3 p = position;
+    vec2 shift = uGeoPhase;
+    if (uGeoBasis.x < .34) shift.x = 0.;
+    vec2 grid = p.xz*(144./95000.);
+    vec2 q = grid-shift*(1.-smoothstep(vec2(75.),vec2(114.),abs(grid)));
+    vec2 outer = max(vec2(0.),(abs(q)-76.)/68.);
+    vec2 scale = vec2(max(.34,uGeoBasis.x),1.);
+    p.xz = q*46.3312834*scale + sign(q)*outer*outer*outer*88400.;
+    #ifdef WORLD_FLIGHT
+      // Keep the dense central grid and stretch only the distant skirt.
+      // Match the physical horizon used by the simulator camera at FL350.
+      float extent = clamp(1.06*sqrt(3185500.*max(0.,cameraPosition.y)),80000.,320000.);
+      float farScale = max(1.,1.18*extent/90000.);
+      p.xz *= mix(1.,farScale,smoothstep(31000.,89000.,length(p.xz)));
+    #endif
+    ${displaceGround}
+    vWorld = (modelMatrix * vec4(p,1.)).xyz;
+    gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
+    #include <logdepthbuf_vertex>
+    ${fadeDepth}
   }
 `;
 
