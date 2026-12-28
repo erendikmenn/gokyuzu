@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PbfWriter } from 'pbf';
-import { cityGeometry } from '../src/maps/world/city-tile.js';
+import { cityGeometry } from '../src/maps/world/city-geometry.js';
 import { cells, dimensions, repeats, storeys } from '../src/maps/world/city-styles.js';
 import { vertexBudget } from '../src/maps/world/city-mesh.js';
 

@@ -1,5 +1,4 @@
 import {airportGeometry} from './airport-geometry.js';
-import {parseLayout} from './building-layout.js';
 import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
 import {paintSurface} from './surface-paint.js';
@@ -47,13 +46,6 @@ self.onmessage=async ({data:job})=>{
     }
     if (job.city) {
       try { city=cityGeometry(bytes,job); } catch { counts.cityFailed=true; }
-    }
-    if(job.layout && city) {
-      try {
-        const csv=new Blob([job.layout]).stream().pipeThrough(new DecompressionStream('gzip'));
-        const rows=parseLayout(await new Response(csv).text());
-        city.houses=rows.subarray(0,Math.max(0,(size>512?2000:600)-city.anchors.length/3)*8);
-      } catch { counts.layoutFailed=true; }
     }
     self.postMessage({id,rgba,counts,city,airport},[rgba,...Object.values(city || {}).map(a=>a.buffer)]);
   } catch {

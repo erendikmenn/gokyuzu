@@ -55,8 +55,7 @@ export function coverLayer(renderer,shared,game=null) {
   let worker,night=false,serial=0,broken=false;
   const waiting=new Map();
   async function request(t,signal) {
-    const [bytes,layout]=await Promise.all([globalThis.irtifaVector?.(t.key,signal),
-      game?.onCity ? globalThis.irtifaLayout?.(t.key,signal)?.catch(()=>null) : null]);
+    const bytes=await globalThis.irtifaVector?.(t.key,signal);
     if (signal.aborted) return null;
     if (!bytes && (globalThis.irtifaStage || !globalThis.irtifaWorldLive || navigator.onLine===false)) return Promise.resolve(null);
     if (broken || !globalThis.Worker || !globalThis.OffscreenCanvas) return Promise.resolve(null);
@@ -83,7 +82,7 @@ export function coverLayer(renderer,shared,game=null) {
       signal.addEventListener('abort',cancel,{once:true});
       waiting.set(id,done);
       const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
-      worker.postMessage({id,bytes,layout,night,size,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},[bytes,layout].filter(Boolean));
+      worker.postMessage({id,bytes,night,size,airport:!!game?.nearAirport,city:!!game?.onCity,x:t.x,y:t.y,z:14,lat},bytes?[bytes]:[]);
     });
   }
   const offset=new T.Vector3(), features=new Map();

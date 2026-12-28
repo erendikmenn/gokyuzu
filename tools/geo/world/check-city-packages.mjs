@@ -6,16 +6,17 @@ import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {cityGeometry} from '../../../src/maps/world/city-geometry.js';
 import {airportGeometry} from '../../../src/maps/world/airport-geometry.js';
-import {layoutCSV,parseLayout,types} from '../../../src/maps/world/building-layout.js';
+import {cells} from '../../../src/maps/world/city-styles.js';
+import {vertexBudget} from '../../../src/maps/world/city-mesh.js';
 
 const [base,dir] = process.argv.slice(2);
 const existing = JSON.parse(readFileSync(base));
 const pages = JSON.parse(readFileSync(join(dir,'pages.json')));
-const report = {pages:0,blocks:0,bytes:0,renderedCityTiles:0,irregular:0,placements:0,
-                models:Object.fromEntries(types.map(type=>[type,0])),
+const report = {pages:0,blocks:0,bytes:0,renderedCityTiles:0,triangles:0,placements:0,
+                layers:Object.fromEntries(cells.map(c=>[c.name,0])),
                 mappedFieldTiles:0,taxiPaths:0,aprons:0};
 const byBlob = Map.groupBy(Object.entries(pages), ([, [hash]])=>hash);
-const rows = ['tile,lon,lat,irregular,placements,mapped,taxi,apron'];
+const rows = ['tile,lon,lat,triangles,placements,mapped,taxi,apron'];
 for(const [hash,entries] of byBlob) {
   assert.match(hash, /^[0-9a-f]{24}$/);
   const raw = readFileSync(join(dir,hash+'.bin'));
@@ -35,20 +36,25 @@ for(const [hash,entries] of byBlob) {
     const tile = gunzipSync(raw.subarray(off,off+n),{maxOutputLength:6e6});
     const city = cityGeometry(tile,job);
     const air = airportGeometry(tile,job);
-    const irregular = city ? city.anchors.length/3 : 0;
-    const placed = city ? city.houses.length/8 : 0;
-    if (city) {
-      assert.ok(irregular+placed<=2000, key);
-      assert.ok(city.pos.length/3<=65535, key);
-      assert.ok(city.faces.every(index=>index<city.pos.length/3), key);
-      assert.ok(city.anchors.every(Number.isFinite), key);
-      assert.ok(city.pos.every(Number.isFinite), key);
-      const decoded = parseLayout(layoutCSV(city.houses));
-      assert.deepEqual(decoded,city.houses,key);
-      for(let i=0;i<decoded.length;i+=8) report.models[types[decoded[i]]]++;
+    const triangles=city?city.faces.length/3:0;
+    const placed=city?city.ends.length:0;
+    if(city) {
+      const n=city.pos.length/3;
+      assert.ok(n<=vertexBudget(false),key);
+      assert.equal(city.anchors.length,placed*3,key);
+      assert.equal(city.anchors.at(-1),n,key);
+      assert.equal(city.ends.at(-1),city.faces.length,key);
+      assert.ok(city.faces.every(index=>index<n),key);
+      assert.ok(city.anchors.every(Number.isFinite),key);
+      assert.ok(city.pos.every(Number.isFinite),key);
+      assert.ok(city.uv.every(Number.isFinite),key);
+      assert.equal(city.uv.length,n*2,key);
+      assert.equal(city.normal.length,n*3,key);
+      assert.equal(city.tint.length,n*4,key);
+      for(let i=0;i<n;i++)report.layers[cells[city.layer[2*i]].name]++;
       report.renderedCityTiles++;
-      report.irregular += irregular;
-      report.placements += placed;
+      report.triangles+=triangles;
+      report.placements+=placed;
     }
     if (air) {
       assert.ok(air.taxi.every(line=>line.every(Number.isFinite)));
@@ -57,7 +63,7 @@ for(const [hash,entries] of byBlob) {
       report.taxiPaths += air.taxi.length;
       report.aprons += air.apron.length;
     }
-    rows.push([key,lon.toFixed(6),lat.toFixed(6),irregular,placed,+!!air,
+    rows.push([key,lon.toFixed(6),lat.toFixed(6),triangles,placed,+!!air,
                air?.taxi.length??0,air?.apron.length??0].join(','));
     report.pages++;
   }
@@ -65,7 +71,6 @@ for(const [hash,entries] of byBlob) {
   report.blocks++;
   report.bytes += pos;
 }
-assert.equal(report.placements,Object.values(report.models).reduce((a,b)=>a+b,0));
 writeFileSync(join(dir,'geometry.csv'),rows.join('\n')+'\n');
 writeFileSync(join(dir,'geometry.json'),JSON.stringify(report,null,2));
 console.log(report);

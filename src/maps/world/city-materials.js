@@ -1,0 +1,52 @@
+import * as T from 'three';
+import { textureEncoder } from '../../core/gpu-bc.js';
+import { createCityMaterial } from '../../world-sf/city_material.js';
+
+const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
+function release(atlas) {
+  if(!atlas)return;
+  for(const t of atlas.textures)t.dispose();
+  for(const m of [atlas.material,atlas.materialFar,atlas.materialFarBatch])m.dispose();
+}
+
+// The world and a native region can be resident at the same time. Do not
+// mutate cityMaterialState or share ownership of the native scene's textures.
+export function cityMaterials(ctx,night,stats) {
+  const {renderer,quality,loader}=ctx;
+  const placeholder=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,visible:!renderer});
+  let atlas,started=false,closed=false;
+  stats.cityAtlas='idle';
+  async function load() {
+    if(started||closed||!renderer)return;
+    started=true;stats.cityAtlas='loading';
+    const encoder=await textureEncoder(renderer,quality).catch(()=>null);
+    if(closed)return;
+    const cls=quality?.deviceClass;
+    const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
+    for(const url of new Set([base,tiny])) {
+      try {
+        const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,
+          {nightWin:night,litSpread:true,winGain:1.6});
+        if(closed){release(next);return;}
+        next.uniforms.uCityNight.value=night?1:0;
+        if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
+          m.color.setRGB(.83,.9,1.02);
+          m.envMapIntensity=.88;
+        }
+        atlas=next;
+        stats.cityAtlas='sf-'+next.meta.cell;
+        return;
+      } catch {
+        if(closed)return;
+      }
+    }
+    // A disconnected client still gets its measured silhouettes, correct
+    // winding and physical lighting. Never replace footprints with boxes.
+    placeholder.visible=true;stats.cityAtlas='offline';
+  }
+  return {
+    load,
+    select:near=>atlas?(near?atlas.material:atlas.materialFar):placeholder,
+    dispose(){closed=true;placeholder.dispose();release(atlas);atlas=null;},
+  };
+}

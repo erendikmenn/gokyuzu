@@ -78,9 +78,14 @@ delta for total coverage. Empty tiles and pages without useful layers do not
 override a live fallback. Keep the source cache and audit files off the server.
 
 The Node check reads every range with the actual dense worker geometry builders,
-checks hashes, positions, indices, layout round trips and duplicate keys, and
+checks hashes, positions, indices, atlas attributes and duplicate keys, and
 reports per-page counts in `geometry.csv` plus totals in `geometry.json`.
 The values describe clipped, budgeted game geometry before runway/landmark
 exclusions and any device-specific culling. A page containing taxiways is not
 a complete airport. A tile containing building coordinates is not a surveyed
 3D city. Flight rendering and transition timing are separate tests.
+
+The optional building-layout.mjs audit exports per-cell CSV with facade and
+roof identifiers, local coordinates, base, height and lighting seed. Plan
+geometry remains in the source MVT. The player never downloads a second
+layout file or replaces an outline with a template.
