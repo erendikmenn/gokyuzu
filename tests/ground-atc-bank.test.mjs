@@ -3,9 +3,10 @@ import { planSpeech,assembleSpeech } from '../src/audio/atc-bank.js';
 import { speakable,createATCRadio } from '../src/audio/atc-radio.js';
 import { createGroundATC } from '../src/ground/atc.js';
 
-const sets={};
+const sets={},sides={};
 for(const role of ['Pilot','Ground','Tower']){
-  const {cues,mp3}=await import('../src/audio/atc-'+role.toLowerCase()+'-bank.js');
+ for(const side of [false,true]){
+  const {cues,mp3}=await import('../src/audio/atc-'+role.toLowerCase()+(side?'-parallel':'')+'-bank.js');
   let end=3600;
   for(const [pos,duration] of Object.values(cues)){
     assert.ok(pos>end && duration>=3600);
@@ -13,7 +14,9 @@ for(const role of ['Pilot','Ground','Tower']){
   }
   // 56 kbps, excluding the short encoder guard.
   assert.ok(Math.abs(Buffer.from(mp3,'base64').length/7000-end/24000)<.25);
-  sets[role]=cues;
+  (side?sides:sets)[role]=cues;
+ }
+ assert.equal(Object.keys(sides[role]).length,108);
 }
 const state={def:{},view:{spec:{}},world:{}};
 const atc=createGroundATC(state,{stop(){}});
@@ -21,12 +24,16 @@ let calls=0,maximum=0;
 const check=(role,line)=>{
   const plan=planSpeech(speakable(line),sets[role]);
   assert.ok(plan,role+' '+line);
+  const smooth=planSpeech(speakable(line),sets[role],sides[role]);
+  assert.ok(smooth,role+' '+line);
+  assert.equal(smooth.parts.filter(p=>p.extra).length,(line.match(/\brunway \d{2}[LRC]\b/gi)||[]).length,line);
+  maximum=Math.max(maximum,smooth.length/24000);
   maximum=Math.max(maximum,plan.length/24000);
   calls++;
 };
 for(const id of ['a350','a320neo','b737','prop']){
   state.def.id=id;
-  for(const airport of ['LTFM','LTBA','LTFJ','KSFO','KOAK','KJFK','LFPG','EGLL','SBGR','LFPO','RJTT','EGCC','ZBAA']){
+  for(const airport of ['LTFM','LTBA','LTFJ','KSFO','KOAK','KJFK','LFPG','EGLL','SBGR','LFPO','RJTT','EGCC','ZBAA','SBGL','KLAX','FAOR','YSSY']){
     for(const [ident,ref] of [['06R','D16'],['19L','A7'],['28C','14'],['01','E42'],['35R','1'],['07','C']]){
       const r={airport,ident};
       const t={icao:airport,stop:{ref},departure:r,path:{exit:{x:0,z:0,h:315}},lane:{inbound:true,turn:'left',end:r}};
@@ -51,6 +58,7 @@ for(let n=1;n<=36;n++)for(const suffix of ['L','C','R','']){
   check('Tower','Turkish 350 Heavy, '+r+', slow to taxi speed. Report ready to vacate.');
   check('Tower','Irtifa 737, contact Departure. Good day.');
   check('Ground','Irtifa 320, parking position Z9 assigned. Hold short of all runways.');
+  check('Ground','Irtifa 320, taxi to and hold short of '+r+'.');
 }
 assert.equal(planSpeech('runway foobar',sets.Tower),null);
 assert.equal(planSpeech('constructor',sets.Tower),null);
@@ -60,6 +68,10 @@ samples.set([.25,.5],47);
 const ctx={createBuffer(c,n){assert.equal(c,1);const buf=new Float32Array(n);return {getChannelData:()=>buf};}};
 const track=assembleSpeech(ctx,'take, take.',{cues:{take:[40,2]},pcm:samples,offset:7});
 assert.deepEqual([...track.getChannelData(0)].filter(x=>x),[.25,.5,.25,.5]);
+const take=assembleSpeech(ctx,'take, one two right, take.',{
+  cues:{take:[40,2]},pcm:samples,offset:7,
+  extra:{cues:{'one two right':[1,2]},pcm:Float32Array.of(0,0,.75,1),offset:1}});
+assert.deepEqual([...take.getChannelData(0)].filter(x=>x),[.25,.5,.75,1,.25,.5]);
 console.log('PASS',calls,'recorded lines with real game templates, longest',maximum.toFixed(2),'seconds');
 
 let timer=null,resolve,events=0;

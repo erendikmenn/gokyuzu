@@ -3,7 +3,10 @@ import { createAirband } from './airband.js';
 const loaders = {
   Pilot: () => import('./atc-pilot-bank.js'),
   Ground: () => import('./atc-ground-bank.js'),
-  Tower: () => import('./atc-tower-bank.js')
+  Tower: () => import('./atc-tower-bank.js'),
+  PilotSide: () => import('./atc-pilot-parallel-bank.js'),
+  GroundSide: () => import('./atc-ground-parallel-bank.js'),
+  TowerSide: () => import('./atc-tower-parallel-bank.js')
 };
 const rate=24000;
 const banks=new Map();
@@ -30,7 +33,7 @@ async function decode(role,env) {
   return {cues,pcm,offset};
 }
 
-export function loadBank(role,env=globalThis) {
+function read(role,env) {
   if(!banks.has(role))banks.set(role,decode(role,env).catch(()=>{
     banks.delete(role);
     return null;
@@ -38,23 +41,39 @@ export function loadBank(role,env=globalThis) {
   return banks.get(role);
 }
 
+// One natural take per parallel runway. Keep the extra recordings out
+// of startup and unsuffixed calls. The core bank can speak each word if
+// the additional module is unavailable or still loading over a slow link.
+export async function loadBank(role,env=globalThis,spoken='') {
+  const base=read(role,env);
+  if(!/\brunway\s+\w+\s+\w+\s+(left|right|center)\b/i.test(spoken))return base;
+  const side=read(role+'Side',env);
+  const core=await base;
+  if(!core)return null;
+  let timer;
+  const extra=await Promise.race([side,new Promise(ok=>{timer=env.setTimeout(()=>ok(null),420);})]);
+  env.clearTimeout(timer);
+  return extra ? {...core,extra} : core;
+}
+
 // Longest matching phrases keep the pilot's cadence intact. A clearance
 // is atomic — one unknown token discards the whole recorded line.
-export function planSpeech(spoken,cues) {
+export function planSpeech(spoken,cues,parallel) {
   const parts=[];
   let gap=.052;
   for(const clause of spoken.toLowerCase().split(/[,.]/)) {
     const words=clause.trim().split(/\s+/).filter(Boolean);
     for(let i=0;i<words.length;) {
-      let count=Math.min(10,words.length-i),key;
+      let count=Math.min(10,words.length-i),key,extra=false;
       while(count) {
         key=words.slice(i,i+count).join(' ');
+        if(parallel && Object.hasOwn(parallel,key)){extra=true;break;}
         if(Object.hasOwn(cues,key))break;
         count--;
       }
       if(!count)return null;
-      const [p,n]=cues[key];
-      parts.push({p,n,space:Math.round(gap*rate)});
+      const [p,n]=(extra?parallel:cues)[key];
+      parts.push({p,n,extra,space:Math.round(gap*rate)});
       gap=.012;
       i+=count;
     }
@@ -67,14 +86,15 @@ export function planSpeech(spoken,cues) {
 
 export function assembleSpeech(ctx,spoken,bank) {
   if(!bank)return null;
-  const plan=planSpeech(spoken,bank.cues);
+  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues);
   if(!plan)return null;
   const buffer=ctx.createBuffer(1,plan.length,rate),out=buffer.getChannelData(0);
   let cursor=0;
-  for(const {p,n,space} of plan.parts) {
-    const first=p+bank.offset;
+  for(const {p,n,space,extra} of plan.parts) {
+    const source=extra?bank.extra:bank;
+    const first=p+source.offset;
     cursor+=space;
-    out.set(bank.pcm.subarray(first,first+n),cursor);
+    out.set(source.pcm.subarray(first,first+n),cursor);
     cursor+=n;
   }
   return buffer;

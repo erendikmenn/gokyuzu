@@ -75,8 +75,8 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     const a=state.audio;
     return !!(a?.input && a.context?.createBuffer && env.OfflineAudioContext && env.atob && env.setTimeout);
   }
-  function warm(role){
-    if(canRecord() && volume(state,env))void readBank(role,env);
+  function warm(role,text=''){
+    if(canRecord() && volume(state,env))void readBank(role,env,speakable(text));
   }
   function play(role,text) {
     const level=volume(state,env);
@@ -86,7 +86,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
     call.timer=env.setTimeout(()=>local(call),1700);
-    readBank(role,env).then(bank=>{
+    readBank(role,env,call.spoken).then(bank=>{
       if(current!==call || !call.timer)return;
       env.clearTimeout(call.timer);
       call.timer=null;

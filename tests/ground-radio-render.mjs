@@ -14,7 +14,7 @@ const lines=[
   ['Tower','Turkish 350 Heavy, runway 06R, cleared for takeoff.'],
   ['Pilot','Cleared for takeoff, runway 06R, Turkish 350 Heavy.'],
   ['Tower','Turkish 350 Heavy, cross runway 01R, cross runway 19R, turn left, vacate runway 28R, hold clear and contact Ground.'],
-  ['Pilot','LFPO Ground, Irtifa 320, clear of runway 07, request taxi to stand E42.'],
+  ['Pilot','Orly Ground, Irtifa 320, clear of runway 07, request taxi to stand E42.'],
   ['Ground','Irtifa 320, taxi to stand E42.'],
   ['Tower','Irtifa 737, runway 11L, slow to taxi speed. Report ready to vacate.'],
   ['Pilot','San Francisco Tower, Irtifa one, lined up on runway 11R.']
@@ -35,8 +35,9 @@ try {
     const {speakable}=await import('/src/audio/atc-radio.js');
     const rows=[];
     for(const [role,line] of lines){
-      const bank=await loadBank(role);
+      const bank=await loadBank(role,globalThis,speakable(line));
       if(!bank)throw Error(role+' did not decode');
+      if(!!bank.extra!==/\brunway \d{2}[LCR]\b/i.test(line))throw Error('Unexpected side module for '+line);
       const buffer=assembleSpeech(new OfflineAudioContext(1,1,24000),speakable(line),bank);
       if(!buffer)throw Error(line);
       const ctx=new OfflineAudioContext(1,buffer.length+2400,24000);

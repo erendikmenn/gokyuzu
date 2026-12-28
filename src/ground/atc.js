@@ -6,7 +6,8 @@ import { occupies } from './taxi-graph.js';
 // frequencies, taxiway names or real traffic service. Crossings refer only
 // to identified strips intersected by a validated taxi route.
 const airports={LTFM:'Istanbul',LTBA:'Ataturk',LTFJ:'Sabiha',KSFO:'San Francisco',
-  KOAK:'Oakland',KJFK:'Kennedy',LFPG:'De Gaulle',EGLL:'Heathrow',SBGR:'Guarulhos'};
+  KOAK:'Oakland',KJFK:'Kennedy',LFPG:'De Gaulle',EGLL:'Heathrow',SBGR:'Guarulhos',
+  LFPO:'Orly',SBGL:'Galeao',RJTT:'Haneda',KLAX:'Los Angeles',FAOR:'Johannesburg',YSSY:'Sydney'};
 const aircraft={a350:'Turkish 350 Heavy',a320neo:'Irtifa 320',b737:'Irtifa 737'};
 const gates={push:'next',route:'autoTaxi',holdShort:'lineUp',ready:'depart',vacate:'autoIn',inbound:'autoIn',cross:'autoIn'};
 const directions=['north','northeast','east','southeast','south','southwest','west','northwest'];
@@ -102,7 +103,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   function announce(landing,info){
     reset();
     flight=handoff(state,landing,info);
-    if(flight)for(const row of flight.rows)radio.warm?.(row.role);
+    if(flight)for(const row of flight.rows)radio.warm?.(row.role,row.line);
     if(landing && flight)return {strip:flight.strip,resets:flight.resets};
   }
   // Only after an observed landing without a taxi network. This is a
@@ -175,8 +176,8 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     stand=t.stop?.ref;turn=t.lane?.turn;leg=segment;
     goal=segment?.goal;short=segment?.short?.ident;via=crossings;clearOf=segment?.clearOf?.ident;
     atc=t.atc=exchange(t,state);
-    radio.warm?.('Pilot');
-    radio.warm?.(atc.role);
+    radio.warm?.('Pilot',atc.request+' '+atc.readback);
+    radio.warm?.(atc.role,atc.instruction);
   }
   function send(stage,role,line){
     atc.stage=stage;
