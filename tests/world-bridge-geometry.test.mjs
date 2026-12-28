@@ -49,7 +49,7 @@ for(const night of [false,true])for(const [cityProfile,maxVertices] of [
   assert.ok(g.position.length/3<=maxVertices);
   assert.ok(g.spans[3]===2,'water crossing survives even in a very dense tile');
   assert.ok(g.index.every(i=>i<g.position.length/3));
-  assert.ok(g.spans.at(-1)*5===g.stations.length);
+  assert.ok(g.spans.at(-3)*5===g.stations.length);
 }
 const dark=bridgeGeometry(bytes,{...tile,night:true});
 assert.ok(dark.color[0]<mesh.color[0]/3 && dark.color.includes(255),'dark deck with lamp highlights');

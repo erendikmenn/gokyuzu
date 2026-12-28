@@ -76,7 +76,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   const one=new T.Vector3(1,1,1),sphere=new T.Sphere();
   const revision=terrainRevision(u);
   let epoch=revision(),check=.2,cursor=0;
-  let mesh,clock=0,dirty=false,closed=false;
+  let mesh,clock=0,dirty=false,closed=false,towerTile=null;
 
   function project(e) {
     const {x,y,plan,base}=e,lat=latitude(y+.5),lon=(x+.5)*360/16384-180;
@@ -86,6 +86,14 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     const {position,color}=mesh.geometry.attributes,p=position.array;
     const pos=plan.position,st=plan.stations;
     const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+    if(plan.towers.length) {
+      towerTile=e;
+      e.towers??=new Float64Array(plan.towers.length);
+      for(let i=0;i<plan.towers.length;i+=2) {
+        const [x0,n0]=utm.fwd(lon+plan.towers[i]/span*360/16384,latitude(y+.5+plan.towers[i+1]/span));
+        e.towers[i]=x0;e.towers[i+1]=-n0;
+      }
+    }
     let start=0;
     for(let i=0;i<st.length;i+=STATION) {
       // Reproject at each section, including both sides of a date-line
@@ -120,11 +128,14 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         const height=getHeight(anchors[j],anchors[j+1]);
         anchors[j+2]=Number.isFinite(height)?height:0;
       }
+      const lo=spans[i+10],hi=spans[i+11];
       const h=anchors[first+2],delta=anchors[end-STATION+2]-h;
+      const left=lo<0?0:lo-h-st[first+3],right=hi<0?0:hi-h-delta-st[end-STATION+3];
       for(let j=first;j<end;j+=STATION) {
         const ground=anchors[j+2],last=st[j+4]*3;
         // Span a valley instead of draping the deck over the river bed.
-        const top=Math.max(ground,h+delta*st[j+2])+st[j+3];
+        const t=st[j+2],lift=st[j+3]+left*(1-t)+right*t;
+        const top=spans[i+3]===3?0:Math.max(ground+.16,Math.max(ground,h+delta*t)+lift);
         if(force||Math.abs(top-anchors[j+3])>.06||Math.abs(ground-anchors[j+4])>.1) {
           for(let k=start+1;k<last;k+=3)p[base+k]=pos[k]===FOOT?ground-4:top+pos[k];
           anchors[j+3]=top;anchors[j+4]=ground;changed=true;
@@ -151,7 +162,10 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       const e=slots[i];
       if(!e)continue;
       // coverLayer requests smaller replacement plans after a downgrade.
-      if(e.plan.position.length>limits.vertices*3) { slots[i]=null;continue; }
+      if(e.plan.position.length>limits.vertices*3) {
+        if(e===towerTile)towerTile=null;
+        slots[i]=null;continue;
+      }
       e.base=i*limits.vertices*3;
       project(e);
     }
@@ -161,6 +175,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   function install(t,plan) {
     if(closed||!Number.isInteger(t.slot)||t.slot<0||t.slot>=slots.length)return;
     quality();
+    if(slots[t.slot]===towerTile)towerTile=null;
     slots[t.slot]=null;
     dirty=true;
     if(!plan?.spans?.length||plan.position.length>3*limits.vertices)return;
@@ -200,14 +215,14 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     let n=0,tiles=0,count=0,near=0;
     // Fixed bins avoid a sort and an allocation for every pose. Prefer a
     // complete nearby water crossing to a distant pedestrian overpass.
-    for(let rank=8;rank>=2;rank--)for(let i=0;i<slots.length;i++) {
+    for(let rank=9;rank>=2;rank--)for(let i=0;i<slots.length;i++) {
       const e=slots[i];
       if(!e)continue;
-      if(rank===8)e.drawn=false;
+      if(rank===9)e.drawn=false;
       const {index,spans}=e.plan;
       for(let j=0,k=0;j<spans.length;j+=SPAN,k++) {
         let lod=e.wanted[k];
-        if(!lod||lod*2+spans[j+3]!==rank)continue;
+        if(!lod||(spans[j+3]===3?9:lod*2+spans[j+3])!==rank)continue;
         const first=spans[j+4];
         while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
         if(!lod)continue;
@@ -271,8 +286,18 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     if(dirty)draw();
   }
 
+  // Only the four confirmed tower centroids replace city extrusions.
+  // Avoid scanning the entire tile window for every building in the world.
+  function excludes(x,z) {
+    if(!towerTile)return false;
+    const p=towerTile.towers;
+    for(let i=0;i<p.length;i+=2)if((x-p[i])**2+(z-p[i+1])**2<36)return true;
+    return false;
+  }
+
   function dispose() {
     closed=true;
+    towerTile=null;
     slots.fill(null);
     if(!mesh)return;
     mesh.removeFromParent();
@@ -280,5 +305,5 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     mesh=null;
     stats.bridgeTiles=stats.bridgeTriangles=stats.bridgeDrawCalls=stats.bridgeSpans=stats.bridgeNear=0;
   }
-  return {install,update,reproject,dispose};
+  return {install,update,reproject,excludes,dispose};
 }

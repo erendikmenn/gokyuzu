@@ -87,3 +87,17 @@ const approaches=bridgePaths(vectors([shell,[road,[[1850,2048],[2250,2048]]],
   [{...road,class:'transit',subclass:'tram'},[[1850,2054],[2250,2054]]]]),tile);
 assert.equal(approaches.length,1,'flared footways and tracks share the same mapped structure');
 console.log('PASS one physical deck for a shared structure');
+
+// A matching name and plausible footprint cannot by themselves prove the
+// tower pair. Do not invent a landmark in a partial or newer extract.
+const brooklyn=[[608,1190],[2210,2880]];
+const partial=bridgePaths(vectors([
+  [{class:'bridge',layer:3,brunnel:'bridge'},[[587,1210],[629,1170],[2231,2860],[2189,2900]],3],
+  [{...road,layer:3},brooklyn],
+],{transportation_name:[[{name:'Brooklyn Bridge'},brooklyn]],
+  water:[[{class:'river'},[[970,1100],[1800,1100],[1800,3100],[970,3100]],3]]}),
+{...tile,x:4824,y:6160});
+assert.equal(partial.length,1);
+assert.ok(partial[0].wet && partial[0].width>24 && partial[0].length>1000);
+assert.equal(partial[0].suspension,undefined);
+console.log('PASS no invented suspension structure with missing tower data');

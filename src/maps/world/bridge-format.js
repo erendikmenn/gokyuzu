@@ -1,9 +1,9 @@
 // Shared by the cover worker and game-bridges. All offsets count elements
 // (not bytes). One span is an indivisible draw choice, including at a seam.
 // spans: local x, z, radius, importance, first index, far/mid/near ends,
-//        first station, station end.
+//        first station, station end, optional two approach elevations (-1 = automatic).
 // stations: x, z, fraction along span, nominal lift, end vertex.
-export const SPAN=10, STATION=5;
+export const SPAN=12, STATION=5;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
 
 const high={vertices:14336,triangles:28000,near:1550,mid:3350,range:6750};

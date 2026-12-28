@@ -142,7 +142,8 @@ export function createGameTerrain(ctx) {
   let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
   const bridges=utm.fwd ? gameBridges(globe,utm,getHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
   uploads.onBridges=bridges?.install;
-  const city=gameCity(globe,utm,getHeight,(x,z)=>landmarks?.excludes(x,z)||fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
+  const city=gameCity(globe,utm,getHeight,(x,z)=>bridges?.excludes(x,z)||landmarks?.excludes(x,z)||
+    fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
       if(airport)airportTiles.set(t.slot,{t,plan:airport});

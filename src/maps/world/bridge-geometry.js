@@ -3,13 +3,14 @@
 // change with distance. No shapes, materials or PBF objects leave the worker.
 import { bridgePaths } from './bridge-paths.js';
 import { bridgeLimits, FOOT, STATION } from './bridge-format.js';
+import { suspension } from './bridge-suspension.js';
 
 const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
 const asphalt=0x747372, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
 const stripe=0xdad3bf, amber=0xffca76;
 
 function batch(night) {
-  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]];
+  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]],towers=[];
   function vertex(p,side,y,c,along=0) {
     const k=(c===amber?1:night?.115:1);
     position.push(p.x+p.nx*side+p.nz*along,y,p.z+p.nz*side-p.nx*along);
@@ -35,7 +36,8 @@ function batch(night) {
   function add(r,limit,detail) {
     const base=position.length,first=stations.length/STATION;
     for(const part of tiers)part.length=0;
-    deck(r,api,detail);
+    if(r.suspension)suspension(r,api,detail);
+    else deck(r,api,detail);
     if(position.length>limit*3) {
       position.length=color.length=base;
       stations.length=first*STATION;
@@ -47,18 +49,19 @@ function batch(night) {
       z0=Math.min(z0,position[i+2]);z1=Math.max(z1,position[i+2]);
     }
     const radius=Math.hypot(x1-x0,z1-z0)*.5;
-    spans.push((x0+x1)*.5,(z0+z1)*.5,radius,r.wet?2:r.width>=5?1:0,index.length);
+    if(r.suspension)for(const p of [r.suspension.a,r.suspension.b])towers.push(p.x,p.z);
+    spans.push((x0+x1)*.5,(z0+z1)*.5,radius,r.suspension?3:r.wet?2:r.width>=5?1:0,index.length);
     for(const part of tiers) {
       for(const j of part)index.push(j);
       spans.push(index.length);
     }
-    spans.push(first,stations.length/STATION);
+    spans.push(first,stations.length/STATION,r.start.height??-1,r.end.height??-1);
     return true;
   }
   function finish() {
     if(!index.length)return null;
     return {position:new Float32Array(position),color:new Uint8Array(color),index:new Uint16Array(index),
-      spans:new Float32Array(spans),stations:new Float32Array(stations)};
+      spans:new Float32Array(spans),stations:new Float32Array(stations),towers:new Float32Array(towers)};
   }
   const api={vertex,quad,box,station,night};
   return {add,finish,get used(){return position.length/3;}};
@@ -174,7 +177,7 @@ export function bridgeGeometry(bytes,job) {
   // the budget on paint and curbs. Drop only complete spans.
   let reserve=0;
   for(const r of paths) {
-    r.score=r.width*r.length*(r.wet?5:1);
+    r.score=r.suspension?1e7:r.width*r.length*(r.wet?5:1);
     r.cost=(r.points.length+3)*4+Math.floor(r.length/(r.wet?95:52))*12;
     reserve+=r.cost;
   }
@@ -185,7 +188,7 @@ export function bridgeGeometry(bytes,job) {
     if(remaining<8)break;
     reserve-=r.cost;
     const extra=remaining-Math.min(reserve,vertices*.65);
-    const detail=extra>=r.cost*3?2:extra>=r.cost*1.65?1:0;
+    const detail=r.suspension?(vertices>=12000?2:vertices>=5000?1:0):extra>=r.cost*3?2:extra>=r.cost*1.65?1:0;
     if(!g.add(r,vertices,detail) && detail)g.add(r,vertices,0);
   }
   return g.finish();

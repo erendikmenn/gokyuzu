@@ -32,6 +32,17 @@ for(const y of [9830,9831]) {
 }
 console.log('PASS local archive Pont d’Iéna and Sydney Harbour exclusions');
 
+const ny=paths(4824,6160);
+for(const [name,expected,tall] of [['Brooklyn Bridge',486,83],['Manhattan Bridge',446,102]]) {
+  const sites=ny.filter(r=>r.suspension?.name===name);
+  assert.equal(sites.length,1,'one mapped '+name);
+  const {a,b}=sites[0].suspension;
+  assert.ok(Math.abs(b.s-a.s-expected)<3);
+  assert.ok(a.height===tall && b.height===tall);
+}
+assert.equal(ny.filter(r=>r.wet&&r.length>500).length,2,'two crossings, not separate subway and sidewalk decks');
+console.log('PASS two named East River spans and four measured tower footprints');
+
 const worker=new Worker(new URL('world-bridge-worker.mjs',import.meta.url));
 let serial=0;
 async function read(x,y,night=false,cityProfile='high') {
@@ -80,6 +91,52 @@ try {
   }
   assert.equal(matched,1,'exactly one deck crosses Pont Saint-Louis');
   layer.dispose();
+  for(const profile of ['software','low','medium','high']) {
+    const tile=await read(4824,6160,profile==='low',profile);
+    const {g}=tile;
+    assert.equal(g.towers?.length,8,'all four confirmed tower anchors reach the game');
+    const view=scene(tile,-73.99637,40.70569);
+    const grid=freeGrid(view.point);
+    for(const [lon,lat] of [[-73.998335,40.707269],[-73.994355,40.704103],
+      [-73.991490,40.708812],[-73.989436,40.705116]]) {
+      const [x,n]=grid.fwd(lon,lat);
+      assert.ok(view.layer.excludes(x,-n),'supersede the solid city extrusion at the confirmed tower');
+      assert.ok(!view.layer.excludes(x+25,-n),'keep neighbouring buildings');
+    }
+    assert.equal(view.stats.bridgeDrawCalls,1);
+    if(profile==='high') {
+      const ends=[];
+      const west=grid.fwd(-74.000669,40.709121),east=grid.fwd(-73.992048,40.702265);
+      for(let i=0;i<g.spans.length;i+=SPAN) {
+        if(g.spans[i+3]===3)continue;
+        for(const k of [g.spans[i+8],g.spans[i+9]-1]) {
+          const j=k?g.stations[k*STATION-1]:0;
+          const p=view.at(j).lerp(view.at(j+1),.5);
+          for(const [end,y] of [[west,31],[east,30]]) {
+            if(Math.hypot(p.x-end[0],p.z+end[1])<11)ends.push(Math.abs(p.y-y));
+          }
+        }
+      }
+      assert.equal(ends.length,4);
+      assert.ok(Math.max(...ends)<.1,'both carriageways meet both Brooklyn anchorages');
+    }
+    view.layer.dispose();
+    let suspension=0;
+    for(let i=0;i<g.spans.length;i+=SPAN) {
+      if(g.spans[i+3]!==3)continue;
+      suspension++;
+      let top=-Infinity;
+      let nightLights=0;
+      for(let k=g.spans[i+4];k<g.spans[i+5];k++) {
+        top=Math.max(top,g.position[3*g.index[k]+1]);
+        if(g.color[3*g.index[k]]===255)nightLights++;
+      }
+      if(profile==='low')assert.ok(nightLights>=24,'night cues survive high flight on compact displays');
+      assert.ok([83,102].includes(top),'tower height stays in the high-altitude silhouette');
+    }
+    assert.equal(suspension,2);
+  }
+  console.log('PASS both complete East River structures in all four worker profiles');
   for(const [x,y] of [[8186,5447],[14553,6453],[10707,7006],[15073,9831],[4824,6160]]) {
     const {g}=await read(x,y,true,'low');
     assert.ok(g.position.length>0 && g.position.length<=3*5632);

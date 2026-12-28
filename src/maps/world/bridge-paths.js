@@ -5,6 +5,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { corridors } from './bridge-corridors.js';
 import { unclaimed } from './bridge-sites.js';
+import { eastRiver } from './bridge-east-river.js';
 
 // Fallback widths include the edges of the slab. The transport class
 // alone never indicates a crossing.
@@ -144,5 +145,5 @@ export function bridgePaths(bytes,job) {
     const shapes=waters(layers,span);
     for(const r of routes)r.wet=crossesWater(r.points,shapes);
   }
-  return unclaimed(routes,job,span);
+  return eastRiver(unclaimed(routes,job,span),job,span,layers);
 }

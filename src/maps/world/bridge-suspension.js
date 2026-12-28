@@ -1,0 +1,214 @@
+// Original low-poly construction for the two positively identified spans.
+// Tower positions, heights, widths and deck axes come from bridge-east-river.
+// Profiles, cables, truss panels, colours and light spacing are illustrative.
+const stone=0xb2a18b, cap=0xd2c4ac, shade=0x766a60, steel=0x597487, rim=0x8fa4ad;
+const asphalt=0x68696b, dark=0x36444c, amber=0xffca76;
+
+export function suspension(r,g,detail) {
+  const {a,b,axis,stone:masonry,west,east}=r.suspension;
+  const {vertex,quad,box,night}=g,{dx,dz,length}=axis;
+  const w=r.width/2,span=b.s-a.s,center=(a.s+b.s)/2;
+  const at=s=>({x:axis.x+s*dx,z:axis.z+s*dz,nx:-dz,nz:dx});
+  const deck=s=>{
+    const t=s/length;
+    return west+(east-west)*t+(masonry?14:17)*4*t*(1-t);
+  };
+  const metal=masonry?0x6c7472:steel;
+  const cable=masonry?0x9a8873:0x7a94a8;
+  const panels=detail===2?36:detail===1?16:10;
+
+  // Each tier is an indexed continuous box girder. The two upper roads
+  // on Manhattan leave a void down the middle over the lower level.
+  function girder(left,right,dy,depth,c,tier) {
+    let prev=-1;
+    for(let i=0;i<=panels;i++) {
+      const cut=!masonry && !i?-.5*(left+right)*dx/dz:0;
+      const s=length*i/panels,p=at(s+cut),y=deck(s)+dy;
+      const j=vertex(p,left,y,c);
+      vertex(p,right,y,c);
+      vertex(p,left,y-depth,metal);vertex(p,right,y-depth,dark);
+      if(i) {
+        quad(tier,prev,j,j+1,prev+1);
+        quad(tier,prev,j,j+2,prev+2);
+        quad(tier,prev+1,prev+3,j+3,j+1);
+        quad(1,prev+2,prev+3,j+3,j+2);
+      }
+      prev=j;
+    }
+  }
+  girder(-w,w,0,masonry?3.3:3.8,asphalt,0);
+  if(!masonry)for(const d of [-1,1])girder(11*d-4.75,11*d+4.75,7.6,1.4,asphalt,0);
+
+  // The surveyed promenade divides around the centre leg of both
+  // Brooklyn towers. Keep this split even in the medium-distance mesh.
+  function strip(samples,u1,u2,h1,h2,c,lod) {
+    let prev=-1;
+    for(const s of samples) {
+      const p=at(s),y=deck(s);
+      const j=vertex(p,u1(s),y+h1,c);
+      vertex(p,u2(s),y+h2,c);
+      if(prev>=0)quad(lod,prev,j,j+1,prev+1);
+      prev=j;
+    }
+  }
+  const steps=Array.from({length:panels+1},(_,i)=>length*i/panels);
+  if(masonry) {
+    const walk=[...steps];
+    for(const {s} of [a,b])walk.push(s-16,s-8.6,s+8.6,s+16);
+    walk.sort((x,y)=>x-y);
+    const gap=s=>2.55*Math.min(1,Math.max(0,(16-Math.min(Math.abs(s-a.s),Math.abs(s-b.s)))/7.4));
+    for(const sign of [-1,1]) {
+      const outer=s=>sign*(2.45+.72*gap(s));
+      strip(walk,s=>sign*gap(s),outer,3.7,3.7,0xb8a58d,1);
+      strip(walk,outer,outer,2.7,3.7,metal,1);
+      if(detail===2)strip(walk,outer,outer,3.7,4.7,0x827763,2);
+    }
+  }
+  if(detail===2)for(const sign of [-1,1]) {
+    const y=masonry?.07:7.67;
+    for(const offset of (masonry?[4.2,12.5]:[6.8,14])) {
+      const u=sign*offset;
+      strip(steps,()=>u-.115,()=>u+.115,y,y,0xd1cbbc,2);
+    }
+  }
+
+  function band(t,p,q,u,v,y,Y,r,c) {
+    const j=vertex(p,u,y-r,c);
+    vertex(p,u,y+r,c);vertex(q,v,Y+r,c);vertex(q,v,Y-r,c);
+    quad(t,j,j+1,j+2,j+3);
+  }
+  function vertical(t,p,u,y,Y,r,c) {
+    const j=vertex(p,u-r,y,c);
+    vertex(p,u+r,y,c);vertex(p,u+r,Y,c);vertex(p,u-r,Y,c);
+    quad(t,j,j+1,j+2,j+3);
+    if(detail===2) {
+      const k=vertex(p,u,y,c,-r);
+      vertex(p,u,y,c,r);vertex(p,u,Y,c,r);vertex(p,u,Y,c,-r);
+      quad(t,k,k+1,k+2,k+3);
+    }
+  }
+
+  function brooklyn(p,top,h) {
+    // Two pointed openings between three masonry legs. Keep a clear
+    // road through each portal instead of the survey's solid extrusions.
+    box(0,p,-20,20,-6,h-3,8.1,stone,shade);
+    box(0,p,-19,19,h-3.15,h-.1,8.6,cap,stone);
+    for(const u of [-15,0,15])box(0,p,u-2.35,u+2.35,h-.2,top-4,7.5,cap,stone);
+    for(const u of [-7.5,7.5])for(const side of [-1,1]) {
+      const y=top-22;
+      for(let j=-4;j<4;j++) {
+        const arch=k=>y+11*Math.sqrt(1-Math.abs(k/4));
+        const lo=u+j*1.3,hi=lo+1.3,d=side*7.54;
+        const k=vertex(p,lo,arch(j),stone,d);
+        vertex(p,hi,arch(j+1),stone,d);vertex(p,hi,top-4,stone,d);vertex(p,lo,top-4,stone,d);
+        quad(0,k,k+1,k+2,k+3);
+        if(detail && side>0) {
+          vertex(p,hi,arch(j+1),shade,-d);vertex(p,lo,arch(j),shade,-d);
+          quad(1,k,k+1,k+4,k+5);
+        }
+        if(detail===2) {
+          const q={...p,x:p.x+dx*d*1.006,z:p.z+dz*d*1.006};
+          band(2,q,q,lo,hi,arch(j)+.65,arch(j+1)+.65,.65,j%2?0xc4b7a0:cap);
+        }
+      }
+    }
+    box(0,p,-17.8,17.8,top-5,top,8,cap,stone);
+    if(detail) {
+      box(1,p,-17.8,17.8,top-6.1,top-5.1,8.3,cap,shade);
+      for(const u of [-15,15])box(1,p,u-1.5,u+1.5,top-2.8,top,8.25,night?amber:cap,stone);
+    }
+    if(detail===2) {
+      for(const y of [3,h-7])box(2,p,-20.5,20.5,y,y+1.1,8.6,stone,shade);
+      for(const u of [-15,0,15]) {
+        box(2,p,u-2.65,u+2.65,h,h+1.2,7.9,cap,shade);
+        box(2,p,u-2.56,u+2.56,top-23,top-22,7.8,cap,shade);
+        box(2,p,u-2,u+2,top-5,top,8.36,cap,stone);
+      }
+      box(2,p,-18.2,18.2,top-1,top-.2,8.45,cap,shade);
+    }
+  }
+
+  function manhattan(p,top,h) {
+    box(0,p,-20.2,20.2,-6,6.8,6,0x939087,shade);
+    for(const u of [-16,16]) {
+      box(0,p,u-2.35,u+2.35,5.8,top,3.9,rim,steel);
+      if(detail)box(1,p,u-3.1,u+3.1,top-4,top,5,night?amber:rim,steel);
+      if(detail===2) {
+        for(const z of [-4,4]) {
+          const q={...p,x:p.x+dx*z,z:p.z+dz*z};
+          vertical(2,q,u,7,top-4,1.62,0x43576c);
+          q.x+=dx*z*.03;q.z+=dz*z*.03;
+          for(let i=0;i<12;i++) {
+            const y=8+i*7.4,s=i%2?1.55:-1.55;
+            band(2,q,q,u-s,u+s,y,y+7.4,.63,rim);
+          }
+        }
+        for(const y of [8,h-6,h+9,top-29,top-14])box(2,p,u-2.7,u+2.7,y,y+1.4,4.3,steel,dark);
+      }
+    }
+    for(const y of [h-4,top-29,top-14,top-3])box(0,p,-15,15,y,y+2.9,3.6,rim,steel);
+    // Through-bracing at both sides of the tower, above traffic.
+    for(const z of [-3.7,3.7])for(const y of [top-26,top-11]) {
+      const q={...p,x:p.x+dx*z,z:p.z+dz*z};
+      for(const u of [-13,0]) {
+        band(1,q,q,u,u+13,y,y+8,1.04,rim);
+        band(1,q,q,u,u+13,y+8,y,1.04,steel);
+      }
+    }
+  }
+  for(const tower of [a,b]) {
+    (masonry?brooklyn:manhattan)(at(tower.s),tower.height,deck(tower.s));
+  }
+
+  const left=masonry?0:a.s-span*.5,right=masonry?length:b.s+span*.5;
+  if(!masonry)for(const s of [left,right]) {
+    box(0,at(s),-w,w,-6,deck(s)-3.8,15,stone,shade);
+    for(const u of [-15,15])box(1,at(s),u-2,u+2,deck(s)-4,deck(s)+10,15,rim,steel);
+  }
+  for(const sign of [-1,1]) {
+    const u=sign*(masonry?14.2:15.1);
+    const crown=Math.min(a.height,b.height)-2.2,sag=deck(center)+(masonry?5.5:11.5);
+    const cableY=s=>{
+      if(s<a.s)return deck(left)+4+(crown-deck(left)-4)*((s-left)/(a.s-left))**1.6;
+      if(s>b.s)return deck(right)+4+(crown-deck(right)-4)*((right-s)/(right-b.s))**1.6;
+      return sag+(crown-sag)*((s-center)*2/span)**2;
+    };
+    const n=detail===2?16:detail===1?8:6;
+    for(const [s0,s1,steps] of [[left,a.s,n/2],[a.s,b.s,n],[b.s,right,n/2]]) {
+      for(let i=0;i<steps;i++) {
+        const s=s0+(s1-s0)*i/steps,t=s0+(s1-s0)*(i+1)/steps;
+        const p=at(s),q=at(t),y=cableY(s),Y=cableY(t);
+        band(0,p,q,u,u,y,Y,.72,cable);
+        if(i && y>deck(s)+2)vertical(1,p,u,deck(s),y,.22,metal);
+        if(detail===2 && masonry && i%2===0) {
+          const tower=s0===a.s && i>=steps/2 || s0===b.s ? b:a;
+          band(2,at(tower.s),q,u,u,tower.height-5,deck(t)+.3,.22,metal);
+        }
+      }
+    }
+    for(let i=0;i<panels;i++) {
+      const s=length*i/panels,t=length*(i+1)/panels,p=at(s),q=at(t);
+      const y=deck(s),Y=deck(t),side=sign*(w-.15);
+      band(1,p,q,side,side,y+.65,Y+.65,.65,rim);
+      const upper=masonry?3:6.35;
+      if(!masonry)band(1,p,q,u,u,y+8.24,Y+8.24,.65,rim);
+      if(detail===2) {
+        band(2,p,q,u,u,y+upper,Y+upper,.3,metal);
+        band(2,p,q,u,u,y+(i%2?upper:0),Y+(i%2?0:upper),.3,rim);
+      }
+      if(night && i%2===0) {
+        const h=y+(masonry?1.3:8.9);
+        const j=vertex(p,side-.88,h,amber,-1.4);
+        vertex(p,side-.88,h,amber,1.4);
+        vertex(p,side+.88,h+1.2,amber,1.4);
+        vertex(p,side+.88,h+1.2,amber,-1.4);
+        quad(0,j,j+1,j+2,j+3);
+      }
+    }
+  }
+  // Shore trestles stop before the anchorages. No generic river piers.
+  if(!masonry)for(let i=1;i<=4;i++)for(const s of [left*i/5,length-(length-right)*i/5]) {
+    box(1,at(s),-w*.68,w*.68,-5,deck(s)-3.8,1.8,stone,shade);
+  }
+  g.station(at(center),.5,0);
+}
