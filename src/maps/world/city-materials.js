@@ -13,12 +13,19 @@ function release(atlas) {
 // mutate cityMaterialState or share ownership of the native scene's textures.
 export function cityMaterials(ctx,night,stats) {
   const {renderer,quality,loader}=ctx;
-  const placeholder=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,visible:!renderer});
-  let atlas,started=false,closed=false;
+  // Keep the same measured footprints, roofs and colours in the scene
+  // during a slow atlas transfer. The tint mask is close to white, so
+  // use the brightness of concrete rather than a luminous white wall.
+  const placeholder=new T.MeshStandardMaterial({color:0x93908d,vertexColors:true,roughness:.9});
+  placeholder.name='world-city-survey';
+  let atlas,pending,closed=false;
   stats.cityAtlas='idle';
-  async function load() {
-    if(started||closed||!renderer)return;
-    started=true;stats.cityAtlas='loading';
+  function load() {
+    if(!closed&&renderer)return pending??=prepare();
+  }
+  async function prepare() {
+    const started=performance.now();
+    stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
     const cls=quality?.deviceClass;
@@ -33,16 +40,22 @@ export function cityMaterials(ctx,night,stats) {
           m.color.setRGB(.83,.9,1.02);
           m.envMapIntensity=.88;
         }
+        // Follow the native city's startup path. Submit each texture in
+        // its own task while the loading screen is covering the scene.
+        if(!ctx.playable&&renderer.initTexture)for(const texture of next.textures) {
+          try {renderer.initTexture(texture);} catch { /* retried at first use */ }
+          await new Promise(resolve=>setTimeout(resolve,0));
+          if(closed){release(next);return;}
+        }
         atlas=next;
+        stats.cityAtlasMs=Math.round(performance.now()-started);
         stats.cityAtlas='sf-'+next.meta.cell;
         return;
       } catch {
         if(closed)return;
       }
     }
-    // A disconnected client still gets its measured silhouettes, correct
-    // winding and physical lighting. Never replace footprints with boxes.
-    placeholder.visible=true;stats.cityAtlas='offline';
+    stats.cityAtlas='offline';
   }
   return {
     load,

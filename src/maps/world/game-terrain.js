@@ -258,7 +258,7 @@ export function createGameTerrain(ctx) {
     warmStart(position) {
       const point=utm.inv(position.x,-position.z);
       return openingSurvey(position,fields,point,floor.stats,()=>move(position,.18),
-        ()=>sample(point,true),()=>closed);
+        ()=>sample(point,true),()=>closed,{prepare:city.prepare});
     },
     reproject() {
       bridges?.reproject();

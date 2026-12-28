@@ -22,3 +22,14 @@ assert.deepEqual(await run(city,undefined,{level:0}),{n:80,ms:1600});
 assert.deepEqual(await run({...city,final:true},undefined,{level:0}),{n:210,ms:4200});
 assert.deepEqual(await run(city,undefined,{stop:2}),{n:2,ms:40});
 console.log('PASS airport stand, city, offline and slow relief opening budgets, cancellation and cruise');
+
+let loads=0;
+const prepare=()=>loads++;
+await run(city,undefined,{prepare});
+assert.equal(loads,1);
+await run(city,undefined,{prepare,has:key=>key.startsWith('osm/')});
+await run({...city,y:8700},undefined,{prepare});
+await run(gate,undefined,{prepare,has:()=>false});
+await run({...gate,x:81},undefined,{prepare});
+assert.equal(loads,1,'no opening atlas in empty areas, at cruise or away from the gate');
+console.log('PASS early city atlas only for a surveyed grouping of buildings');

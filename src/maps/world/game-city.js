@@ -278,5 +278,5 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     for(const slot of tiles.keys())remove(slot);
     roofs.dispose();skyline.dispose();materials.dispose();canopy.dispose();
   }
-  return {install,update,reproject,dispose};
+  return {install,update,reproject,prepare:materials.load,dispose};
 }
