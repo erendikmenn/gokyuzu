@@ -35,6 +35,9 @@ const thresholds = {
   'LTCN-25': [37.5407583, 36.9627972, 521],
   'LTFD-23': [39.5587472, 27.021425, 14.3],
 };
+// AD 2.13 exceptions to full-length operation. LTBV publishes no
+// declared distances, so do not infer one from its threshold offset.
+const landing = { 'LTAJ-10': 2870, 'LTCN-25': 2000, 'LTFD-23': 2700 };
 const surface = { asphalt: 'ASP', concrete: 'CON', composite: 'PEM' };
 const land = new Set(['small_airport', 'medium_airport', 'large_airport']);
 const airports = new Map();
@@ -63,6 +66,10 @@ function end(field, e, other, length) {
     assert.ok(mark.x * x + mark.z * z > 0 && e.displaced < length, label);
     point.displacedM = e.displaced;
     point.threshold = { lat, lon, elevationM };
+    if (landing[label]) {
+      assert.equal(length - e.displaced, landing[label], label);
+      point.ldaM = landing[label];
+    }
   }
   return point;
 }
@@ -86,9 +93,18 @@ function strip(field, icao, r) {
     lengthM: r.length, widthM: r.width, surface: surface[r.surface],
     elevationM: Math.max(a.elevation, b.elevation),
   };
-  if (icao === 'LTFG') { // AD 2.13. Only 26 has TORA, only 08 has LDA.
-    assert.equal(r.id, '08/26');
-    return { ...row, a: row.b, b: row.a, aIdent: '26', bIdent: '08', departureIdent: '26', arrivalIdent: '08' };
+  // Default to the full-length takeoff direction even for consumers
+  // that retain only the pair and its geometry.
+  if (icao === 'LTFG' || icao === 'LTAO') {
+    const reverse = { ...row, a: row.b, b: row.a, aIdent: b.ident, bIdent: a.ident };
+    if (icao === 'LTFG') { // AD 2.13. Only 26 has TORA, only 08 has LDA.
+      assert.equal(r.id, '08/26');
+      return { ...reverse, departureIdent: '26', arrivalIdent: '08' };
+    }
+    assert.equal(r.id, '04L/22R');
+    assert.equal(r.length, 2318);
+    reverse.b.toraM = 2014; // LTAO AD 2.13, RWY 04L
+    return reverse;
   }
   return row;
 }

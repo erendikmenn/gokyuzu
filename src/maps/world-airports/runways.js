@@ -10,6 +10,7 @@ const MAX_SPAN = { airliner: 35.80, fighter: 13.56 };
 // indicates a mix of asphalt and concrete. KSEA uses it on all three strips.
 export const isPavedSurface = surface => /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE|PEM)(?:$|[ /-])/i.test(surface);
 const positive = n => Number.isFinite(n) && n > 0;
+const categoryOf = spec => typeof spec === 'string' ? spec : spec?.category;
 const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
 
 function assess(r, category, span, pavement) {
@@ -39,7 +40,7 @@ function assess(r, category, span, pavement) {
 /** Accept a category, aircraft spec or registry entry. Check each strip independently before selecting one. */
 export function runwaySuitability(airport, airframe, pavement) {
   const spec = airframe?.spec || airframe;
-  const category = typeof spec === 'string' ? spec : spec?.category;
+  const category = categoryOf(spec);
   const warnings = [], result = { status: 'unknown', runway: null, warnings };
   if (!Number.isFinite(airport?.elevationM)) warnings.push('Meydan yüksekliği bilinmiyor.');
   if (category === 'helicopter') return { ...result, status: 'not-required' };
@@ -71,6 +72,7 @@ export function runwayStart(airport, airframe, end = 'a') {
   if (status !== 'ok') return null;
   if (runway.departureIdent && runway.departureIdent !== runway[end + 'Ident']) return null;
   const from = runway[end], to = runway[end === 'a' ? 'b' : 'a'];
+  if (from.toraM != null && from.toraM < NEED[categoryOf(airframe?.spec || airframe)]) return null;
   const measured = Number.isFinite(from.headingDeg);
   const course = measured ? from.headingDeg * RAD : bearing(from, to);
   const pos = measured

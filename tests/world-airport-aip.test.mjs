@@ -98,6 +98,7 @@ if (process.argv.includes('--snapshot')) {
   }
   const [kocaSeyit] = (await db.get('LTFD')).runways;
   assert.equal(kocaSeyit.b.displacedM, 300);
+  assert.equal(kocaSeyit.b.ldaM, 2700);
   assert.equal(kocaSeyit.b.elevationM, 14.64);
   assert.deepEqual(kocaSeyit.b.threshold, { lat: 39.5587472, lon: 27.021425, elevationM: 14.3 });
   assert.equal((await db.get('LTAL')).elevationM, 1074.12);
@@ -105,17 +106,27 @@ if (process.argv.includes('--snapshot')) {
   assert.equal(runwayStart(gazipasa, 'airliner').endIdent, '26');
   assert.equal(runwayStart(gazipasa, 'airliner', 'b'), null);
   assert.equal(gazipasa.runways[0].arrivalIdent, '08');
+  // Only the 22R direction offers the whole 2,318 m for takeoff.
+  const tulga = await db.get('LTAO');
+  assert.equal(runwayStart(tulga, 'airliner').endIdent, '22R');
+  assert.equal(runwayStart(tulga, { category: 'airliner' }, 'b'), null);
+  assert.equal(runwayStart(tulga, { spec: { category: 'fighter' } }, 'b').endIdent, '04L');
+  assert.equal(tulga.runways[0].b.toraM, 2014);
+  assert.equal((await searchAirports('LTAO', db))[0].runways[0].aIdent, '22R');
+  assert.equal((await db.get('LTAJ')).runways[0].a.ldaM, 2870);
+  assert.equal((await db.get('LTCN')).runways[0].b.ldaM, 2000);
+  assert.equal((await db.get('LTBV')).runways[0].b.ldaM, undefined); // no declared distances
   console.log('PASS  six AIP fields, pavement, threshold heights and WGS84 headings');
 
   const regions = regionCatalog({ loadJSON: path => JSON.parse(readFileSync(path)) });
   const tr = await regions.read('tr');
-  for (const id of ['LTDB', 'LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTFD', 'LTAC', 'LTAL', 'LTFG', 'LTFN', 'LTCN', 'TR-0028']) {
+  for (const id of ['LTDB', 'LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTFD', 'LTAC', 'LTAL', 'LTFG', 'LTFN', 'LTAO', 'LTCN', 'TR-0028']) {
     const field = await db.get(id);
     const aligned = await regions.align(field);
     assert.equal(aligned.regional, 'tr', id);
     assert.equal(aligned.elevationM, field.elevationM, id);
     const published = f => f.runways.map(r => [r.id, r.aIdent, r.bIdent, r.lengthM, r.widthM, r.surface,
-      r.a.displacedM, r.b.displacedM, r.a.threshold, r.b.threshold, r.departureIdent]);
+      r.a.displacedM, r.b.displacedM, r.a.threshold, r.b.threshold, r.departureIdent, r.a.ldaM, r.b.ldaM, r.b.toraM]);
     assert.deepEqual(published(aligned), published(field), id);
     const pack = tr.runways.airports.find(f => f.icao === field.icao);
     for (const r of aligned.runways) for (const end of ['a', 'b']) {
