@@ -14,7 +14,7 @@ const compile = m => {
 };
 const warm = airfieldPrograms(1, renderer);
 const programs = new Set(warm.children.map(m => m.material.customProgramCacheKey()));
-assert.ok(programs.has('world-airport-v3/field-night'));
+assert.ok(programs.has('world-airport-v4/field-night'));
 for (const code of ['LFPG','KJFK','SBGR','EGLL']) {
   const record = sample(code), utm = freeGrid(record);
   const {field,airport} = airportRecord(record,utm);
