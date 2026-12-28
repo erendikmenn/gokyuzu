@@ -44,7 +44,7 @@ try {
     if (!landing.ending || landing.last?.runway !== end.name || f.crashed) throw Error(JSON.stringify(landing.debug()));
     return f.resets;
   });
-  const card = page.getByRole('dialog', { name: 'Uçuş tamamlandı' });
+  const card = page.getByRole('dialog', { name: 'İniş tamamlandı' });
   const action = (name) => card.getByRole('button', { name, exact: true }).click();
   const apron = page.locator('.gk-apron article');
   const checkControls = async (resets, taxi = false) => {

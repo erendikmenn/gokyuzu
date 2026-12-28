@@ -282,8 +282,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     // A generic or unavailable request must not take keyboard focus.
     if (label && buttons.length) buttons.push(resume);
     else buttons.unshift(resume);
-    buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
-    finish('Uçuş tamamlandı', buttons);
+    buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Uçuşu bitir', goToMenu]);
+    finish('İniş tamamlandı', buttons);
   }
 
   /** Both flight models emit ditch followed by a water touchdown. Missions have their own result. */

@@ -113,7 +113,8 @@ assert.ok(!f.crashed && fastRoll > 60 && landing.ending, JSON.stringify([f.crash
 assert.equal(scores, 1);
 assert.equal(landing.last.runway, end.name);
 const result = document.querySelector('.gkls-card.end');
-assert.match(result.textContent, /Uçuş tamamlandı/);
+assert.match(result.textContent, /İniş tamamlandı/);
+assert.doesNotMatch(result.textContent, /Uçuş tamamlandı/);
 assert.match(result.textContent, /Merkez çizgisi/);
 assert.match(result.textContent, /SFO 28R/);
 assert.ok(result.textContent.includes(`${landing.last.points}/100`));
@@ -202,6 +203,29 @@ f._dispatch('touchdown', { verticalSpeed: -1, onRunway: false });
 landing.update(3, f); stop();
 assert.ok(!landing.ending && !landing.rolling && !landing.last.onRunway);
 console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or off-runway landing');
+
+// A real stand is the first choice, not an obligation. Ending here must
+// follow the normal menu exit without reserving it or restarting the jet.
+{
+  const plane = { ...f, position: { x: end.x, y: end.elevation, z: end.z },
+    onGround: true, groundSpeed: 0, heading: end.course / DEG, on(type, cb) { this[type] = cb; } };
+  const card = createLandingCard({ getWorld: () => world, gateLabel: () => 'Kapı B7 · 1400 m' });
+  card.attach(plane, { id: spec.id, spec });
+  plane.touchdown({ onRunway: true, verticalSpeed: -1, pitch: 2, roll: 0 });
+  card.update(3, plane);
+  card.update(1.1, plane);
+  assert.equal(document.activeElement, button('Kapıya ilerle · Kapı B7 · 1400 m'));
+  document.activeElement.dispatchEvent(new Ev('keydown', { code: 'Tab', shiftKey: true }));
+  assert.equal(document.activeElement, button('Uçuşu bitir'));
+  let gates = 0;
+  window.addEventListener('irtifa:gate-request', () => gates++);
+  document.activeElement.click();
+  assert.equal(menus, 2);
+  assert.equal(gates, 0);
+  assert.equal(resets, 1);
+  card.reset();
+  console.log('PASS  End at the runway or continue to the focused stand');
+}
 
 // The other twin, gliding with assistance far from land, then a gear-down water impact on the next attempt.
 {

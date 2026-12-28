@@ -76,7 +76,8 @@ try {
       return [f.resets, f.ditched, f.crashed, f.failures.active.size, !!paused, landing.ending, crashTimer];
     }), [before + 1, false, false, 0, false, false, 0]);
     await fly(false);
-    assert.match(await card.innerText(), /Uçuş tamamlandı/);
+    assert.match(await card.innerText(), /İniş tamamlandı/);
+    assert.equal(await button('Uçuşu bitir').count(), 1);
     await checkButtons();
     await press(button('Yeni rota'));
     await page.locator('.gkn.open').waitFor({ timeout: 4000 });
