@@ -432,7 +432,7 @@ async function start() {
   state.missionResumed = !!(resumed && resumed.mi);   // (a mission resumed after a graphics failure flies on as free flight)
   state.plan = plan;   // (its sun, its flares)
   if (!choice.duel) loadLandingCard();   // missions hook: landing score card (free flight and missions)
-  const spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
+  let spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
   state.spawn = spawn;
 
   loading = createLoadingScreen(uiRoot);
@@ -446,7 +446,7 @@ async function start() {
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
-    const focus = resumed && (!savedCruise || onMap(savedCruise, map)) ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z }, madeFor = quality;
+    const focus = resumed && (!savedCruise || onMap(savedCruise, map)) ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final }, madeFor = quality;
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine(),
       lights: !backend.isNode && (params.get('link') ?? (quality.deviceClass === 'desktop' && !switchedOff('link', detectDevice()) ? '1' : '0')) === '1' ? aircraftP : null,
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
@@ -460,6 +460,9 @@ async function start() {
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
+  if (spawn.final && map.module?.practiceStart && !resumed && !plan && !choice.duel) {
+    state.spawn = spawn = map.module.practiceStart(spawn,state.world.terrain);
+  }
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
     const destination = choice.destination || (direct && params.get('to'));
     const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);

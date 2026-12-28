@@ -1,3 +1,4 @@
+import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
 import { worldGate } from './game-gate.js';
@@ -99,7 +100,7 @@ function starts(field, data, utm) {
     const x = e.x - e.dx * 9000, z = e.z - e.dz * 9000;
     out.push({ id: 'WORLD-FINAL-' + field.id, name: 'Havada · ' + name + ' ' + e.ident + ' son yaklaşma',
       heading: e.course, x, z, altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan,
-      airborne: true, final: true });
+      airborne: true, final: true, finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
   }
   return out;
 }
@@ -182,7 +183,7 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
+  Object.assign(map, anchor, { module: { utm, activate, practiceStart, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }

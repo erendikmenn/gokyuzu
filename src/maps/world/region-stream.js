@@ -273,7 +273,11 @@ export function streamRegions(ctx,base,registry,factories){
     }
     const match=select(initial);
     if(stopped)return;
-    if(!match||match.d>3500){original.update(0,{position:focus});return;}
+    if(!match||match.d>3500){
+      original.update(0,{position:focus});
+      if(focus.airborne)await original.warmStart?.(focus);
+      return;
+    }
     desired=match.id;
     await load(desired,initial);
     if(!stopped&&pack)tick(focus,0,null);

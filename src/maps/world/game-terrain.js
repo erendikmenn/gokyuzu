@@ -143,6 +143,16 @@ export function createGameTerrain({ renderer, map, runways, focus, nightK }) {
   // The normal main-thread host runs composeQueries against this same surface.
   return {
     object, stats: floor.stats, getHeight, levelAt, fields,
+    async warmStart(position) {
+      // Kick the queue during loading. Waiting for the moving camera's
+      // first frames can temporarily place coarse peaks inside a valley.
+      const deadline=performance.now()+(position.final?4200:1600);
+      do {
+        move(position,.18);
+        if(sample(utm.inv(position.x,-position.z),true)>=1)break;
+        await new Promise(resolve=>setTimeout(resolve,24));
+      } while(performance.now()<deadline);
+    },
     showGlobe(visible) { globe.visible=visible; },
     updateSigns(position) { for(const f of fields) f.update(position,this.getHeight); },
     // No separate water mask in the WorldDEM stream. A missing tile or
