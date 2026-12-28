@@ -1,174 +1,91 @@
-// Local directory + node tools/serve.mjs 5822 --loopback, then node tests/world-catalog.mjs
+// Optional layout and keyboard complement to world-game-menu.test.mjs.
+// The real menu runs on the game's page, without starting a renderer or a server.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
+import { gameDirectory } from './world-game-directory.mjs';
 
 const base = 'http://127.0.0.1:5822';
-const url = base + '/src/maps/world/?map=world&experimental=1&telemetry=0';
-const browser = await chromium.launch({ channel: 'chrome', headless: true,
-  args: ['--mute-audio', '--disable-background-networking'] });
+const html = (await readFile('index.html', 'utf8')).replace(/<script type="module"[^>]*><\/script>/, '');
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
+  '--mute-audio', '--disable-background-networking', '--disable-component-update', '--disable-gpu',
+  '--disable-webgl', '--disable-software-rasterizer', '--disable-features=WebGPU',
+] });
 try {
-  const page = await newSilentPage(browser, { serviceWorkers: 'block', viewport: { width: 1200, height: 780 } });
+  const page = await newSilentPage(browser, { serviceWorkers: 'block' });
+  const errors = [], directory = gameDirectory();
   page.setDefaultTimeout(6000);
-  const requests = [], errors = [];
   page.on('pageerror', e => errors.push(String(e)));
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const { origin, pathname } = new URL(route.request().url());
-    if (origin !== base || pathname === '/_e') { errors.push(origin + pathname); return route.abort(); }
-    requests.push(pathname);
-    return route.continue();
+    if (origin === base) {
+      if (pathname === '/') return route.fulfill({ body: html, contentType: 'text/html' });
+      if (pathname.startsWith('/js/dunya-2712-v1/')) {
+        if (pathname.includes('/atlas/')) return route.fulfill({ status: 204 });
+        const r = await directory.respond(pathname, route.request().headers().range);
+        return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
+      }
+      if (/^\/(?:src\/data|data\/(?:sf|ist|tr))\/[\w./-]+\.json$/.test(pathname))
+        return route.fulfill({ path: '.' + pathname, contentType: 'application/json' });
+      if (/^\/(src|node_modules\/three|data\/world)\/[\w./-]+\.js$/.test(pathname))
+        return route.fulfill({ path: '.' + pathname, contentType: 'text/javascript' });
+      if (/^\/(build\.json|manifest\.json|favicon|assets\/|renders\/|apple-touch-icon)/.test(pathname))
+        return route.fulfill({ status: 404 });
+    }
+    errors.push(pathname);
+    return route.abort();
   });
-  const wait = (id, text) => page.locator('#' + id).filter({ hasText: text }).waitFor();
-  const data = () => requests.filter(p => p.includes('/.cache/world-airports/'));
-  const seek = value => page.locator('#progress').evaluate((el, v) => {
-    el.value = v;
-    el.dispatchEvent(new Event('input'));
-  }, value);
-  const open = async () => {
-    await page.click('#catalog');
-    await page.locator('dialog').waitFor();
-  };
-  const query = async (side, text) => {
-    await page.fill('#' + side, text);
-    await page.press('#' + side, 'Enter');
-  };
-  const choose = async (side, text, code) => {
-    await query(side, text);
-    await page.locator('form:has(#' + side + ') .results button').filter({ hasText: code }).click();
-  };
-  const checkWidth = async () => {
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-      [...document.querySelectorAll('dialog')].every(el => el.scrollWidth <= el.clientWidth)));
-  };
-  async function checkEnd(value, code) {
-    await seek(value);
-    await wait('mode', value ? 'Hedef üzeri' : 'Duraklatıldı');
-    const count = (await page.textContent('#catalog-info')).match(new RegExp(code + ' · ([1-9]\\d*) pist'))[1];
-    await wait('source', 'Hücrelerde ' + count + ' pist');
-    // The turquoise runway strokes must actually reach the canvas, beyond the small fallback ring.
-    const pixels = await page.locator('canvas').evaluate(c => {
-      const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      let n = 0;
-      for (let i = 0; i < data.length; i += 4)
-        if (data[i] === 155 && data[i + 1] === 223 && data[i + 2] === 255 && data[i + 3] === 255) n++;
-      return n;
-    });
-    assert.ok(pixels > 30, code + ' runway pixels: ' + pixels);
+  for (const staged of [false, true]) {
+    await page.goto(base + '/?map=world&telemetry=0');
+    await page.evaluate(async staged => {
+      if (staged) globalThis.irtifaStageGame = true;
+      localStorage.setItem('gokyuzu.onboarded', '1');
+      const { MAPS, loadMap, pickMap } = await import('/src/maps/index.js');
+      const { AIRCRAFT } = await import('/src/aircraft/registry.js');
+      const { createMenu } = await import('/src/ui/menu.js');
+      const id = pickMap(new URLSearchParams(location.search));
+      const load = key => loadMap(key, { loadJSON: async path => (await fetch(path)).json() });
+      const { spawns } = await load(id);
+      window.choice = createMenu(document.getElementById('ui'), {
+        aircraft: AIRCRAFT, spawns, maps: { id, list: Object.values(MAPS), load },
+      });
+    }, staged);
+    assert.equal(new URL(page.url()).pathname, '/');
+    const labels = ['San Francisco', 'İstanbul', 'Türkiye'];
+    if (staged) labels.push('Dünya');
+    assert.deepEqual(await page.locator('.gkm-maps button').allTextContents(), labels);
+    if (!staged) {
+      assert.deepEqual(directory.reads, []);
+      assert.ok(await page.locator('.gkm-world-input').isHidden());
+    }
   }
-  await page.goto(base + '/src/maps/world/?map=world&catalog=1&telemetry=0');
-  assert.ok(await page.isHidden('main'));
-  await page.goto(url + '&catalog=true');
-  await wait('leg', 'KSFO → KLAX');
-  assert.ok(await page.isHidden('#catalog'));
-  await page.goto(url + '&catalog=1');
-  await wait('leg', 'KSFO → KLAX');
-  assert.ok(!requests.some(p => p.includes('world-airports') || p.includes('catalog')));
-  await page.selectOption('#rate', '1');
-  await open();
-  assert.deepEqual(data(), []);
-  await choose('departure', 'ist', 'LTFM');
-  await choose('arrival', 'KJFK', 'JFK');
-  assert.equal(data().filter(p => p.includes('/tiles/')).length, 2);
-  assert.ok(!data().some(p => p.endsWith('names.json')));
-  await page.click('.fly');
-  await wait('leg', 'LTFM → KJFK');
-  await wait('mode', 'Rota takibi');
-  await wait('catalog-info', 'İniş simüle edilmez');
-  await wait('range', '10 km');
-  await checkEnd(0, 'LTFM');
-  await checkEnd(10000, 'KJFK');
-  await page.click('#restart');
-  await wait('mode', 'Rota takibi');
-  await wait('source', /[1-9]\d* pist/);
-  await page.selectOption('#route', 'LTFM-KJFK');
-  await seek(10000);
-  await wait('source', 'pist verisi yok');
-  assert.ok(await page.isHidden('#catalog-info'));
-  console.log('PASS  lazy opt-in, IST → KJFK runway strokes, restart and bundled KJFK without strips');
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open();
-  await choose('departure', 'Tokyo Haneda', 'RJTT');
-  await choose('arrival', 'syd', 'YSSY');
-  assert.equal(data().filter(p => p.endsWith('names.json')).length, 1);
-  await checkWidth();
-  await page.click('.fly');
-  await wait('leg', 'RJTT → YSSY');
-  await checkEnd(0, 'RJTT');
-  await checkEnd(10000, 'YSSY');
-  await checkWidth();
-  await page.click('#overview');
-  await wait('source', 'Büyük daire');
-  console.log('PASS  mobile name and IATA selection, RJTT → YSSY runway strokes and overview');
-
-  await page.setViewportSize({ width: 320, height: 665 });
-  await seek(5000);
-  await wait('mode', 'Duraklatıldı');
-  const stillOnRoute = async () => {
-    assert.equal(await page.textContent('#leg'), 'RJTT → YSSY');
-    assert.equal(await page.inputValue('#progress'), '5000');
-    assert.equal(await page.textContent('#mode'), 'Duraklatıldı');
-    assert.equal(await page.getAttribute('#overview', 'aria-pressed'), 'true');
-  };
-  await open();
-  await page.fill('#arrival', '');
-  await page.keyboard.type('rg v');
-  await page.keyboard.press('ArrowLeft');
-  assert.equal(await page.inputValue('#arrival'), 'rg v');
-  await query('arrival', 'Böyle bir meydan yok 12345');
-  await wait('picker', 'Meydan bulunamadı');
-  assert.ok(await page.isDisabled('.fly'));
-  await choose('arrival', 'HND', 'RJTT');
-  await wait('picker', 'İki farklı meydan seçin');
-  assert.ok(await page.isDisabled('.fly'));
-  await checkWidth();
-  await page.getByRole('button', { name: 'Kapat' }).click();
-  await stillOnRoute();
-  console.log('PASS  typing, no matches, duplicate via IATA, narrow layout and cancellation preserve the flight');
-
-  await open();
-  assert.equal(await page.inputValue('#arrival'), 'YSSY');
-  await page.route('**/codes/E.json', r => r.fulfill({ status: 503, body: '' }), { times: 1 });
-  await page.fill('#departure', 'EGLL');
-  await page.locator('form:has(#departure)').getByRole('button', { name: 'Ara' }).click();
-  await wait('picker', 'Yerel katalog okunamadı');
-  assert.ok(await page.isDisabled('.fly'));
-  // Disabling the clicked submit button may move focus outside the text input.
-  await page.keyboard.press('v');
-  await page.keyboard.press('Space');
-  await stillOnRoute();
-  await page.getByRole('button', { name: 'Tekrar dene' }).click();
-  await page.locator('.results button').filter({ hasText: 'EGLL' }).click();
-  assert.ok(await page.isEnabled('.fly'));
-  await page.keyboard.press('Escape');
-  await page.locator('dialog').waitFor({ state: 'detached' });
-  await stillOnRoute();
-  console.log('PASS  failed code request, explicit retry, and Escape with no route replacement');
-
-  // Delay the first code response until a later search on the same side has already won.
-  await open();
-  let release;
-  const hold = new Promise(resolve => { release = resolve; });
-  await page.route('**/codes/L.json', async r => { await hold; await r.fallback(); }, { times: 1 });
-  const pending = page.waitForRequest('**/codes/L.json');
-  await query('departure', 'LTFM');
-  await pending;
-  await choose('departure', 'KJFK', 'KJFK');
-  release();
-  // This query shares the delayed code shard. LTFD has an unlocated runway in the local snapshot.
-  await choose('arrival', 'LTFD', 'LTFD');
-  assert.equal(await page.locator('.results button').count(), 0);
-  assert.equal(await page.inputValue('#departure'), 'KJFK');
-  await wait('picker', 'Pist çizgisi yok');
-  await page.click('.fly');
-  await wait('leg', 'KJFK → LTFD');
-  await wait('catalog-info', 'LTFD · Pist çizgisi yok');
-  await seek(10000);
-  await wait('mode', 'Hedef üzeri');
-  await wait('source', 'pist verisi yok');
-  await checkWidth();
+  const from = page.getByLabel('Kalkış meydanı ara'), to = page.getByLabel('Varış meydanı ara');
+  for (const [width, height] of [[1200, 780], [390, 844], [320, 665]]) {
+    await page.setViewportSize({ width, height });
+    await from.fill('Tokyo Haneda');
+    await page.locator('.gkm-world-input button').filter({ hasText: 'RJTT' }).waitFor();
+    await from.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.gkm-world-input input').value.startsWith('RJTT'));
+    await to.fill('syd');
+    await page.locator('.gkm-world-dest button').filter({ hasText: 'YSSY' }).waitFor();
+    await to.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.gkm-world-dest input').value.startsWith('YSSY'));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll('.gkm-world-input, .gkm-world-dest')].every(el => el.scrollWidth <= el.clientWidth + 1)));
+    await to.fill('rg v');
+    await to.press('ArrowLeft');
+    assert.equal(await to.inputValue(), 'rg v');
+    await to.press('Escape');
+    assert.match(await to.inputValue(), /^YSSY/);
+  }
+  await page.locator('.gkm-fly').click();
+  const choice = await page.evaluate(() => window.choice);
+  assert.equal(choice.map, 'world');
+  assert.equal(choice.destination, 'YSSY');
   assert.deepEqual(errors, []);
-  console.log('PASS  stale results ignored, unlocated LTFD remains a chart point, no telemetry or external requests');
+  console.log('PASS  normal and staged menu, narrow picker, keyboard selection, Escape and no external requests');
 } finally {
   await browser.close();
 }
