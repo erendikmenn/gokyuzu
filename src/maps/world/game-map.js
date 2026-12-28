@@ -88,7 +88,7 @@ function starts(field, data, utm) {
   return out;
 }
 
-function airportRecord(record,utm) {
+export function airportRecord(record,utm) {
   const {lat,lon}=record;
   const strips = record.runways.filter(r => precise(record, r) && r.aIdent && r.bIdent);
   // Break equal-length ties by width. Prefer a strip usable by the A350, then a standard airliner.

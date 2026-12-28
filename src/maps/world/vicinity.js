@@ -2,6 +2,28 @@
 // is immutable. The route, save and menu must never acquire a destination
 // just because the camera has passed another airport.
 const code=f=>f.icao||f.id;
+export function nearbySelection(rows,fixed,live,project,limit=3) {
+  const eligible=[];
+  for(const f of rows) {
+    const id=code(f);
+    if(fixed.has(id) || !f.runways?.length)continue;
+    const r=project(f);
+    if(!r?.airport?.runways.length)continue;
+    const longest=Math.max(...r.airport.runways.map(s=>s.length));
+    const d=f.distanceM;
+    if(!Number.isFinite(d)||d>39000)continue;
+    // Close approaches always win, then favour substantial paved strips.
+    const rank=d-(live.has(id)?3700:0)-(d<8500?16000:0)-Math.min(4200,longest)*3;
+    eligible.push({id,rank,r});
+  }
+  eligible.sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
+  const wanted=new Map();
+  for(const item of eligible){
+    if(!wanted.has(item.id))wanted.set(item.id,item.r);
+    if(wanted.size===limit)break;
+  }
+  return wanted;
+}
 export function fieldWindow({find,project,anchors,mount,remove,changed,stats,limit=3}) {
   const fixed=new Set(anchors.map(code)),live=new Map();
   let centre,sequence=0,queue=[],retry=0,closed=false,lastBuild=-Infinity;
@@ -16,25 +38,7 @@ export function fieldWindow({find,project,anchors,mount,remove,changed,stats,lim
     try {
       const rows=await find(point);
       if(closed||ticket!==sequence)return;
-      const eligible=[];
-      for(const f of rows) {
-        const id=code(f);
-        if(fixed.has(id) || !f.runways?.length)continue;
-        const r=project(f);
-        if(!r?.airport?.runways.length)continue;
-        const longest=Math.max(...r.airport.runways.map(s=>s.length));
-        const d=f.distanceM;
-        if(!Number.isFinite(d)||d>39000)continue;
-        // Close approaches always win, then favour substantial paved strips.
-        const rank=d-(live.has(id)?3700:0)-(d<8500?16000:0)-Math.min(4200,longest)*3;
-        eligible.push({id,rank,r});
-      }
-      eligible.sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
-      const wanted=new Map();
-      for(const item of eligible){
-        if(!wanted.has(item.id))wanted.set(item.id,item.r);
-        if(wanted.size===limit)break;
-      }
+      const wanted=nearbySelection(rows,fixed,live,project,limit);
       let dirty=false;
       for(const id of live.keys())if(!wanted.has(id)){release(id);dirty=true;}
       if(dirty)publish();
