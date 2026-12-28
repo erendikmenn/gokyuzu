@@ -6,7 +6,7 @@ import * as T from 'three';
 const body=0xe4e9e7, steel=0x87959c, bright=0xc3cfd1, rubber=0x1b1e24, tyre=0x25282c;
 const seam=0x4a555c, stripe=0xc93122, amber=0xff920d, gold=0xf1af21;
 const sides=[-1,1], pi=Math.PI, half=pi/2;
-function builder(){
+export function rampGeometry(){
   const positions=[],normals=[],colors=[],indices=[];
   const v=new T.Vector3(),n=new T.Vector3(),rot=new T.Euler(),rgb=new T.Color();
   const block=new T.BoxGeometry(), drum=new T.CylinderGeometry(.5,.5,1,24);
@@ -64,7 +64,7 @@ function builder(){
 }
 
 function wheel(r,w) {
-  const {shape,box,finish}=builder();
+  const {shape,box,finish}=rampGeometry();
   // Revolve a section across the tread, rounded shoulder and rolled rim.
   // There are no hidden caps between the rings or inside the axle.
   function band(color,points){
@@ -137,7 +137,7 @@ function operator({box,shape},name,x,seat,back,wy,wz){
 }
 
 function model(name,[width,r,w,stations],panes){
-  const tools=builder();
+  const tools=rampGeometry();
   const {box,tube,shape,rounded,finish}=tools;
   const tug=name==='tug',fuel=name==='fuel_truck',cart=name==='baggage_cart';
   const paint=tug?gold:body;
@@ -338,14 +338,40 @@ function model(name,[width,r,w,stations],panes){
   }else if(cart){
     // A low, open baggage dolly. The belt delivers to x=-.74; keep the
     // middle clear on that side, including the sightline from above.
+    const navy=0x314b60, rubberEdge=0x29363f, caution=0xffbb37;
     for(const s of sides){
-      box(0x314b60,0,.856,s*1.405,1.525,.298,.073);
-      for(const x of [-.738,.738])box(steel,x,1.092,s*1.41,.066,.82,.077);
-      for(const y of [1.045,1.271,1.493])box(bright,0,y,s*1.411,1.528,.052,.052);
-      for(const x of [-.494,.494])box(amber,x,.851,s*1.447,.206,.064,.026);
-      box(steel,-.036,.463,s*1.53,.189,.12,.277);
-      for(const z of [-1.08,-.68,.68,1.08])box(amber,s*.795,.645,z,.042,.049,.292);
-      box(0x314b60,-.751,.819,s*1.041,.056,.254,.652);
+      const z=s*1.405;
+      rounded(navy,0,.856,z,1.525,.298,.073,.025);
+      // Tubular top rails, corner sockets and striped latch plates. The
+      // aircraft-facing bay is kept clear of the moving belt and handles.
+      for(const x of [-.738,.738]){
+        tube(steel,x,1.1,z,.064,.803,.064);
+        box(rubberEdge,x,.895,z,.094,.252,.092);
+        box(caution,x,1.025,z,.085,.046,.093);
+        tube(rubberEdge,x,1.506,z,.074,.03,.074);
+        for (const y of [.824,.95])tube(bright,x,y,z+s*.049,.024,.015,.024,half);
+      }
+      for(const y of [1.047,1.266,1.49])tube(bright,0,y,z,.052,1.496,.052,0,0,half);
+      for(const x of [-.494,.494]){
+        box(rubberEdge,x,.853,s*1.445,.226,.093,.026);
+        box(amber,x,.853,s*1.461,.196,.059,.015);
+        box(bright,x,.874,s*1.469,.184,.009,.004);
+      }
+      box(steel,0,.463,s*1.53,.189,.12,.277);
+      box(navy,0,.83,s*1.449,.53,.17,.022);
+      box(caution,0,.83,s*1.465,.48,.106,.012);
+      for(const x of [-.17,-.057,.057,.17])box(rubber,x,.83,s*1.474,.047,.111,.009,0,0,.5);
+      for(const d of [-1.08,-.68,.68,1.08]){
+        box(amber,s*.795,.645,d,.042,.047,.283);
+        box(bright,s*.818,.652,d,.007,.026,.118);
+      }
+      rounded(navy,-.751,.819,s*1.041,.056,.254,.652,.024);
+      box(steel,-.783,.87,s*1.045,.021,.048,.204);
+      // Pinned, captive side gates fold short of the transfer station.
+      for(const d of [.816,1.23]){
+        tube(rubberEdge,-.777,.716,s*d,.048,.138,.048,half);
+        tube(steel,-.777,.716,s*d,.03,.169,.03,half);
+      }
     }
     // The moving drawbar in ramp-equipment ends at (0,.45,-2.03).
     // Run each brace from the crossmember towards that single pivot.
@@ -362,7 +388,12 @@ function model(name,[width,r,w,stations],panes){
     for(let i=0;i<11;i++)box(steel,0,.725,-1.2+i*.24,1.407,.009,.029);
     box(0x314b60,.741,.827,0,.069,.28,2.733);
     for(const z of [-.64,.64])box(steel,.741,1.092,z,.046,.816,.051);
-    for(const y of [1.045,1.271,1.493])box(bright,.741,y,0,.051,.052,2.835);
+    for(const y of [1.045,1.271,1.493])tube(bright,.741,y,0,.049,2.835,.049,half);
+    for(const z of [-.64,.64]){
+      box(navy,.748,.965,z,.076,.201,.117);
+      tube(steel,.792,.987,z,.042,.023,.042,0,0,half);
+      box(caution,.764,1.395,z,.022,.097,.064);
+    }
   }else if(name==='stairs_truck'){
     // Offset operator's cab clears the stringer at x=-.63, so the entry and
     // telescopic flight can move independently at all supported sill heights.
