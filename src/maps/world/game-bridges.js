@@ -1,6 +1,7 @@
 // The global globe owns one indexed, opaque batch. Slot-local survey
 // metres stay on the CPU so a free-flight chart change needs no tile reads.
 import * as T from 'three';
+import { bridgeMaterial } from './bridge-material.js';
 import { cityProfile } from './city-profile.js';
 import { surfaceFrame } from './surface-frame.js';
 import { bridgeLimits, FOOT, STATION, SPAN } from './bridge-format.js';
@@ -14,7 +15,10 @@ function buffer(slots,limits,stats) {
   const g=new T.BufferGeometry(),n=slots*limits.vertices;
   const dynamic=(array,size,normalized=false)=>new T.BufferAttribute(array,size,normalized).setUsage(T.DynamicDrawUsage);
   g.setAttribute('position',dynamic(new Float32Array(n*3),3));
-  g.setAttribute('color',dynamic(new Uint8Array(n*3),3,true));
+  // One RGBA8 attribute per vertex. Non-road surfaces carry ordinary
+  // linear RGB with a zero tag. Road/cable vertices use the same bytes
+  // for width and station, avoiding another full-size GPU attribute.
+  g.setAttribute('color',dynamic(new Uint8Array(n*4),4,true));
   g.setIndex(dynamic(new Uint32Array(3*limits.triangles),1));
   stats.bridgeBufferBytes=g.index.array.byteLength+g.attributes.position.array.byteLength+
     g.attributes.color.array.byteLength;
@@ -122,8 +126,25 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       }
       start=end;
     }
-    color.array.set(plan.color,base);
-    mark(color,e.paint,base,plan.color.length);
+    // Only coordinates change on a chart move. Reuse the uploaded
+    // colours and station bands until this slot or buffer is replaced.
+    if(e.painted!==mesh.geometry) {
+      e.painted=mesh.geometry;
+      const rgb=plan.color,uv=plan.band,out=color.array,offset=base/3*4;
+      let k=offset;
+      for(let i=0,j=0;i<rgb.length;i+=3,j+=2) {
+        const edge=uv[j];
+        if(edge===0) {
+          out[k++]=rgb[i];out[k++]=rgb[i+1];out[k++]=rgb[i+2];out[k++]=0;
+        } else {
+          const s=uv[j+1]+32768;
+          out[k++]=Math.min(255,Math.round(Math.abs(edge)*.25));
+          out[k++]=s&255;out[k++]=s>>8;
+          out[k++]=Math.abs(edge)>32000?3:edge<0?1:2;
+        }
+      }
+      mark(color,e.paint,offset,k-offset);
+    }
     e.ends=endpoints(e,span);
     e.ready=e.refresh=0;
     settle(e,96);
@@ -226,7 +247,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       return;
     }
     if(!mesh) {
-      const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+      const material=bridgeMaterial(u);
       mesh=new T.Mesh(buffer(slots.length,limits,stats),material);
       mesh.name='world-bridges';
       mesh.frustumCulled=false;

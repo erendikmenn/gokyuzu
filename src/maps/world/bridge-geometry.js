@@ -6,15 +6,27 @@ import { bridgeLimits, CLEARANCE, FOOT, layerLift, RAMP, STATION } from './bridg
 import { suspension } from './bridge-suspension.js';
 
 const linear=Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)));
-const asphalt=0x747372, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
+const asphalt=0x444342, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
 const stripe=0xdad3bf, amber=0xffca76;
 
 function batch(night) {
-  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[];
-  function vertex(p,side,y,c,along=0) {
+  const position=[],color=[],band=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[];
+  let tower=null,stationScale=4;
+  function vertex(p,side,y,c,along=0,edge=0,s=0) {
     const k=(c===amber?1:night?.115:1);
     position.push(p.x+p.nx*side+p.nz*along,y,p.z+p.nz*side-p.nx*along);
-    color.push(Math.round(linear[c>>16]*k),Math.round(linear[(c>>8)&255]*k),Math.round(linear[c&255]*k));
+    // The worker already knows which face is asphalt. Keep the lane
+    // coordinate independent of relief, vertex colour and world position.
+    band.push(Math.round(edge*32),Math.round(stationScale*s));
+    if(night && tower && c!==amber) {
+      // Illuminate the portals above the traffic without flooding the
+      // foundations. The two structures have different stone and steel.
+      const h=Math.max(0,Math.min(1,(y-tower.deck+9)/20));
+      const gain=.055+h*.49;
+      const r=tower.stone?1:.48,g=tower.stone?.76:.86,b=tower.stone?.51:1.22;
+      color.push(Math.round(linear[c>>16]*gain*r),Math.round(linear[(c>>8)&255]*gain*g),
+        Math.round(linear[c&255]*gain*b));
+    } else color.push(Math.round(linear[c>>16]*k),Math.round(linear[(c>>8)&255]*k),Math.round(linear[c&255]*k));
     return position.length/3-1;
   }
   function triangle(t,a,b,c) {
@@ -38,11 +50,14 @@ function batch(night) {
   }
   function add(r,limit,detail) {
     const base=position.length,first=stations.length/STATION;
+    // Even a winding span longer than 8 km must not wrap a station.
+    stationScale=Math.min(4,32000/(r.length+120));
     for(const part of tiers)part.length=0;
     if(r.suspension)suspension(r,api,detail);
     else deck(r,api,detail);
     if(position.length>limit*3) {
       position.length=color.length=base;
+      band.length=2*(base/3);
       stations.length=first*STATION;
       return false;
     }
@@ -68,11 +83,11 @@ function batch(night) {
   }
   function finish() {
     if(!index.length)return null;
-    return {position:new Float32Array(position),color:new Uint8Array(color),index:new Uint16Array(index),
+    return {position:new Float32Array(position),color:new Uint8Array(color),band:new Int16Array(band),index:new Uint16Array(index),
       spans:new Float32Array(spans),stations:new Float32Array(stations),footprints:new Float32Array(footprints),
       seams:new Uint8Array(seams)};
   }
-  const api={vertex,triangle,quad,box,station,night};
+  const api={vertex,triangle,quad,box,station,night,tower(v){tower=v;}};
   return {add,finish,get used(){return position.length/3;}};
 }
 
@@ -186,8 +201,8 @@ function deck(r,g,detail) {
   for(const p of sections(r,detail)) {
     const w=r.width*(p.tip?.4:.5);
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
-    const j=vertex(p,-w,0,bed);
-    vertex(p,w,0,bed);
+    const j=vertex(p,-w,0,bed,0,road?-w:0,p.s);
+    vertex(p,w,0,bed,0,road?w:0,p.s);
     vertex(p,-w,-depth,stone?0x9f9282:steel);vertex(p,w,-depth,stone?0x827665:shade);
     if(prev>=0) {
       quad(0,prev,prev+1,j+1,j);

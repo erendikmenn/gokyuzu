@@ -169,7 +169,7 @@ vec4 worldPhoto() {
       float n1=textureGrad(uDetailTex,vSfWorld.xz/7.,gx/7.,gy/7.).r-.5;
 ${streetSurface}
       // Align the ground transition to the concrete on elevated spans.
-      land=mix(land,vec3(.175,.171,.168),bridge*onRoad*sfExpIn);
+      land=mix(land,vec3(.058,.056,.054),bridge*onRoad*sfExpIn);
       if(way<2.5) {
         float edge=1.-smoothstep(.06,.18+sfExpPx*.5,abs(rd+.66));
         float paint=features.g*smoothstep(1.2,2.6,-rd);

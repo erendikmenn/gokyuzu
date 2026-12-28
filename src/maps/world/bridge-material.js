@@ -1,0 +1,87 @@
+// The bridge batch uses the terrain's sun, environment and roughness.
+// A section stores the signed half width and its station along the
+// road, in metres. The same coordinates follow a bend or a grade,
+// remain fixed through a chart change and work on the far LOD too.
+import * as T from 'three';
+
+const deckVertex = /* glsl */`
+// Decode the four byte colour attribute before interpolation. The
+// station is biased so a short approach before station zero is valid.
+vec4 encoded = floor(color * 255. + .5);
+bool cable = encoded.a == 3.;
+float side = (encoded.a == 1. ? -1. : 1.) * encoded.r / 8.;
+float station = (encoded.g + 256.*encoded.b - 32768.) / 4.;
+vBridge = encoded.a == 0. ? vec4(0.) :
+          vec4(side,abs(side),station,cable ? -1. : 1.);
+if (encoded.a > 0.) {
+  vec3 albedo = cable ? vec3(.26,.242,.212) : vec3(.058,.056,.054);
+  vColor.rgb = albedo * mix(1.,.115,uBridgeNight);
+}
+vColor.a=1.;
+`;
+
+const dayPaint = /* glsl */`
+vec2 spanPx = max(vec2(.03), fwidth(vBridge.xz));
+float width = vBridge.y;
+float across = abs(vBridge.x);
+float margin = width - across;
+// The side faces share one edge with the road surface. Their other
+// edge has a zero tag. Keep markings on the road.
+float onDeck = smoothstep(.997,1.,vBridge.w);
+if (uBridgeNight < .5 && onDeck > 0. && width > 2.6) {
+  float rim = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(margin-.57));
+  float paintOpacity = min(1.,.23/spanPx.x);
+  float lane = width > 6.5 ? width/2. : width;
+  float divider = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(across-lane));
+  float dash = 1.-smoothstep(.95,1.35+.5*spanPx.y,abs(mod(vBridge.z,8.)-4.));
+  float paint = max(rim, divider*dash*step(6.51,width));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49), .78*onDeck*paint*paintOpacity);
+}
+`;
+
+const nightLights = /* glsl */`
+if(uBridgeNight > .5) {
+  // Preserve the lit stone and steel against the dark sky. A modelled
+  // lamp may be bright, even when there is no direct light on the span.
+  totalEmissiveRadiance += diffuseColor.rgb * (.36 + .58*step(.98,vColor.r));
+  float cable = 1.-smoothstep(-1.,-.997,vBridge.w);
+  if (onDeck > 0. || cable > 0.) {
+    // Keep lamps in metres and integrate the light footprint over
+    // the screen pixel. Thin lamps become a continuous faint line,
+    // without stepping or an extra pass over the water.
+    float period = cable>0. ? 22. : 34.;
+    float along = abs(mod(vBridge.z,period)-.5*period);
+    float x = cable>0. ? 0. : margin - .77;
+    vec2 radius = vec2(cable>0. ? .95 : 1.12,1.36);
+    vec2 px = vec2(cable>0. ? .15 : spanPx.x, spanPx.y);
+    vec2 area = radius*radius + .17*px*px;
+    vec2 delta = vec2(x,along);
+    float core = exp2(-dot(delta,delta/area)) * radius.x*radius.y * inversesqrt(area.x*area.y);
+    float far = smoothstep(.45*period,period,spanPx.y);
+    core = mix(core,(radius.y/period)*1.94*exp2(-x*x/area.x)*radius.x*inversesqrt(area.x),far);
+    float halo = exp2(-dot(delta,delta)/36.);
+    float pool = exp2(-x*x/54.) * (.50 + .5*exp2(-along*along/94.));
+    vec3 colour = mix(vec3(1.,.56,.24),vec3(1.,.82,.60),smoothstep(4.,8.,width));
+    vec3 spill = colour * (.86*core+.096*halo+.045*pool);
+    vec3 cableGlow = vec3(1.,.72,.43) * (.049 + 1.92*core+.13*halo);
+    totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
+  }
+}
+`;
+
+export function bridgeMaterial(u) {
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
+    flatShading:true,roughness:.93,metalness:0});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uBridgeNight=u.uNight||{value:0};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nuniform float uBridgeNight;\nvarying vec4 vBridge;')
+      .replace('#include <color_vertex>','#include <color_vertex>\n'+deckVertex);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform float uBridgeNight;\nvarying vec4 vBridge;')
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+dayPaint)
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+nightLights);
+  };
+  material.customProgramCacheKey=()=> 'world-bridge-street-v1';
+  return material;
+}

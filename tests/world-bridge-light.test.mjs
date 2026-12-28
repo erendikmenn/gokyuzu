@@ -1,0 +1,82 @@
+// Exercise the actual compact worker attributes and streamed material.
+// The optional archive includes both named suspension bridges.
+import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
+import * as T from 'three';
+import { archiveTile, available } from './world-bridge-archive.mjs';
+import { vectors, road, tile, footway } from './world-bridge-fixtures.mjs';
+import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
+import { gameBridges } from '../src/maps/world/game-bridges.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { CABLE, SPAN, STATION } from '../src/maps/world/bridge-format.js';
+
+const line=[[1400,2048],[2696,2048]];
+const bytes=vectors([[road,line]]);
+for(const night of [false,true]) {
+  const mesh=bridgeGeometry(bytes,{...tile,night});
+  const {band,position,color,stations}=mesh;
+  assert.equal(band.length*3,position.length*2);
+  assert.ok(band instanceof Int16Array);
+  let j=0,last=-Infinity;
+  for(let i=0;i<stations.length;i+=STATION) {
+    assert.equal(band[j*2],-5.5*32);
+    assert.equal(band[j*2+2],5.5*32);
+    const centre=band[j*2+1]/4;
+    assert.equal(band[j*2+1],band[j*2+3]);
+    assert.ok(centre>last);
+    last=centre;
+    j=stations[i+4];
+  }
+  assert.ok(Math.abs(last-1296*40030228.88/2**26)<.13);
+  assert.ok(color[0]<=(night?3:16),'road albedo calibrated to shared asphalt');
+}
+const walk=bridgeGeometry(vectors([[footway,line]]),tile);
+assert.ok(walk.band.every((v,i)=>i%2===1||v===0),'footpaths get no motorway paint');
+console.log('PASS metre-aligned street lights on the physical deck only');
+
+const site={lat:tile.lat,lon:.010986328};
+const grid=freeGrid(site),group=new T.Group(),stats={};
+const u={uNight:{value:1}};
+const route=gameBridges(group,grid,()=>0,stats,u,{quality:{id:'high'}});
+const plan=bridgeGeometry(bytes,{...tile,night:true});
+route.install(tile,plan);
+const mesh=group.children[0],band=mesh.geometry.attributes.color;
+assert.deepEqual([...band.array.slice(0,8)],[44,0,128,1,44,0,128,2]);
+assert.equal(band.array.byteLength,mesh.geometry.attributes.position.count*4);
+assert.equal(stats.bridgeBufferBytes,mesh.geometry.index.array.byteLength+
+  Object.values(mesh.geometry.attributes).reduce((bytes,a)=>bytes+a.array.byteLength,0));
+const version=band.version;
+route.reproject({x:530,z:-384});
+assert.equal(band.version,version,'chart movement does not invalidate static lighting');
+assert.deepEqual([...band.array.slice(0,8)],[44,0,128,1,44,0,128,2]);
+assert.ok(mesh.material.isMeshStandardMaterial && mesh.material.flatShading);
+const shader={...T.ShaderLib.standard,uniforms:{}};
+mesh.material.onBeforeCompile(shader);
+assert.equal(shader.uniforms.uBridgeNight,u.uNight);
+assert.ok(shader.vertexShader.includes('vColor.a=1.;'));
+assert.ok(shader.fragmentShader.includes('onDeck*spill + cable*cableGlow'));
+assert.equal(group.children.length,1);
+route.dispose();
+console.log('PASS one bridge draw, shared sun and night uniform, stationary optical data');
+
+if(available) {
+  const t=archiveTile(4824,6160),data=gunzipSync(t.bytes);
+  for(const cityProfile of ['software','low','medium','high'])for(const night of [false,true]) {
+    const g=bridgeGeometry(data,{...t,night,cityProfile,size:cityProfile==='low'?512:768});
+    assert.equal(g.band.length*3,g.position.length*2);
+    let spans=0;
+    for(let i=0;i<g.spans.length;i+=SPAN) {
+      if(g.spans[i+3]!==3)continue;
+      spans++;
+      let cable=0,road=0;
+      for(let j=g.spans[i+4];j<g.spans[i+5];j++) {
+        const tag=Math.abs(g.band[2*g.index[j]]);
+        if(tag===CABLE*32)cable++;
+        else if(tag>0)road++;
+      }
+      assert.ok(cable>0 && road>0,'both deck and cable survive far LOD '+cityProfile);
+    }
+    assert.equal(spans,2);
+  }
+  console.log('PASS the two East River spans retain deck and cable light bands in all eight budgets');
+}
