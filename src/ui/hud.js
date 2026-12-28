@@ -1765,7 +1765,7 @@ export function createHUD(container) {
         setTimeout(() => {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
-          const text = qualityHintText();
+          const text = qualityHintText(true);
           if (!text || groundedAirliner || groundOps || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();

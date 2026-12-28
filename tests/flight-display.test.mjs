@@ -260,6 +260,7 @@ if (!only || only === 'a350' || only === 'ground') {
   next.update(f, { world, view: 'cockpit' });
   tick(7100);
   const tip = holder.querySelector('.gkh-toast');
+  check('first-flight tip names the shortcut without implying low FPS', /Grafik kalitesi · .+.*P → Ayarlar/.test(tip.textContent) && !/yavaş|düşür/i.test(tip.textContent), tip.textContent);
   check('the deferred graphics tip can still appear in flight', tip.classList.contains('show') && tip.classList.contains('gkh-quality-tip'));
   f.onGround = true;
   next.update(f, { world, view: 'cockpit', ground: true });

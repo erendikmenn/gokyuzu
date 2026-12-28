@@ -126,7 +126,7 @@ async function checkChart(openBeforeTip) {
   await page.close();
 }
 
-/** The "game runs slowly" tip: names the preset that is drawn (not the saved one), stays away on the lowest, and never lies on the assist's line. */
+/** The first-flight settings shortcut: names the preset that is drawn (not the saved one), stays away on the lowest, and never lies on the assist's line. */
 async function checkTip(width, height, view, mode, cueFirst) {
   const page = await fixture(width, height);
   await page.clock.install();
@@ -150,7 +150,7 @@ async function checkTip(width, height, view, mode, cueFirst) {
   }, { view, mode, cueFirst });
   await page.clock.fastForward(7100);
   const notice = page.locator('.gkh-toast.show');
-  assert.match(await notice.textContent(), /şu an: Orta/, at);
+  assert.match(await notice.textContent(), /Grafik kalitesi · Orta.*P → Ayarlar/, at);
   await page.evaluate(() => window.cue(true));
   await page.clock.fastForward(300);
   await page.evaluate(() => window.frame());
