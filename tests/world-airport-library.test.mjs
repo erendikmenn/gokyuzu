@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { assetManifest } from '../src/world-sf/airports_buildings.js';
+const requests=[];
+const loader={async loadJSON(url){requests.push(url);return {url};}};
+const roots=['assets/tr/airports/','assets/sf/airports/','assets/ist/airports/'];
+const a=await Promise.all([...roots,roots[0]].map(root=>assetManifest(loader,root)));
+assert.equal(requests.length,3);
+for(const [i,root] of roots.entries())assert.equal(a[i].url,root+'manifest.json');
+assert.equal(a[3],a[0]);
+console.log('PASS cross-region flights load independent terminal manifests and reuse only the same region');

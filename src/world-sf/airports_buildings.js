@@ -10,22 +10,27 @@ import { proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from 
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices } from '../core/slices.js';
 
-let manifestP = null;
-export function assetManifest(loader) {
-  if (!manifestP) {
-    manifestP = loader.loadJSON(airportFiles.base + 'manifest.json').catch((e) => {
-      if (isNetworkError(e)) { manifestP = null; throw e; }   // connection lost: asked again by the next caller
-      return {};                                              // not built: fallback extrusions
+// One World flight can visit several different airport libraries. Capture
+// the root before awaiting the request, even when a previous scene is closing.
+const manifests = new Map();
+export function assetManifest(loader, base = airportFiles.base) {
+  if (!manifests.has(base)) {
+    const pending = loader.loadJSON(base + 'manifest.json').catch((e) => {
+      manifests.delete(base);
+      if (isNetworkError(e)) throw e;
+      return {};
     });
+    manifests.set(base, pending);
   }
-  return manifestP;
+  return manifests.get(base);
 }
 
 /** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). pause: waits for the next frame: in one
  *  go İstanbul's terminals took 46-69 ms, just after the start. */
 export async function loadBuildings(meta, ctx, { again = false, pause = async () => {} } = {}) {
   const icao = meta.icao.toLowerCase();
-  const man = await assetManifest(ctx.loader);
+  const base = ctx.assets ? ctx.assets + 'airports/' : airportFiles.base;
+  const man = await assetManifest(ctx.loader, base);
   const file = man.buildings && man.buildings[icao];
   const root = new THREE.Group();
   root.name = `apt-buildings-${meta.icao}`;
@@ -34,7 +39,7 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
   let emissive = [];
   const drapeGroups = [], textures = new Set();
   if (file) {
-    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again, pause });
+    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || base) + file, { cache: !again, pause });
     const casters = [];
     await pause();
     const merged = await inSlices(mergeSteps(gltf.scene, meta, ctx, { groups: drapeGroups, casters }), pause);

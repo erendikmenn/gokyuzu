@@ -95,7 +95,10 @@ async function assemble(ctx,registry,id,point,factories,fields) {
     return task;
   }};
   const arrivals=new Map();
-  const local={...ctx,loader,closed:false,
+  // Only a stand start waits for a terminal. Do not block en-route
+  // surveying or an airborne approach on building downloads.
+  const gateStart=fields?.find(f=>f.gate && Math.hypot(f.gate.x-ctx.focus.x,f.gate.z-ctx.focus.z)<2);
+  const local={...ctx,loader,closed:false,initialTerminal:!ctx.playable&&gateStart?.gate.icao,
     airportGround(meta,ground) {
       const record=arrivals.get(meta);
       if(!record || local.closed)return;

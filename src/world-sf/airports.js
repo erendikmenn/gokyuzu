@@ -27,7 +27,7 @@ export async function createAirports(ctx) {
   // directory, props?: props GLB, as root-relative paths (e.g. San Francisco's generic ones); no file = no airports yet)
   const BASE = ctx.map ? `${ctx.map.assets}airports/` : 'assets/sf/airports/';
   let ICAOS = SF_ICAOS;
-  Object.assign(airportFiles, { base: BASE, tex: BASE + 'tex/', props: BASE + 'props.glb' });
+  Object.assign(airportFiles, { base: BASE, tex: BASE + 'tex/', props: BASE + 'props.glb', propsExtra: undefined });
   if (ctx.map && ctx.map.id !== 'sf') {
     const man = await ctx.loader.loadJSON(BASE + 'manifest.json');   // (missing: the world skips the layer)
     ICAOS = man.airports || ((ctx.runways && ctx.runways.airports) || []).map((a) => a.icao.toLowerCase());
@@ -209,20 +209,28 @@ export async function createAirports(ctx) {
     } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${apt.meta.icao}`, e); }
   }
 
+  async function terminal(apt, background) {
+    try {
+      const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: background ? frame : undefined });
+      // The loading screen compiles a stand start with the rest of the
+      // scene. During a flight the warm queue schedules this separately.
+      if (b && background && ctx.precompile) await ctx.precompile(b.object, true);
+      apt.buildings = b;
+      if (b) apt.root.add(b.object);
+      ctx.airportTerminal?.(apt.meta,b?.object);
+      return false;
+    } catch (e) {
+      reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e);
+      return isNetworkError(e);
+    }
+  }
+
   /** Heavy optional parts, loaded in the background: buildings GLB and the aircraft agents' LOD models. */
   /** Returns true when a part failed on a lost connection (the background loop tries the airport again later). */
   async function buildHeavy(apt) {
     if (apt.propsLost) await buildLostProps(apt);
     let again = !!apt.propsLost;
-    if (!apt.buildings) {
-      try {
-        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: frame });
-        if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
-        apt.buildings = b;
-        if (b) apt.root.add(b.object);
-        ctx.airportTerminal?.(apt.meta,b?.object);
-      } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
-    }
+    if (!apt.buildings) again = await terminal(apt, true) || again;
     await frame();
     if (!apt.lodsDone && !apt.propsLost) {
       try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `aircraft ${apt.meta.icao}`, e); }
@@ -295,7 +303,15 @@ export async function createAirports(ctx) {
     if (ctx.terrain && ctx.terrain.ready) {
       await Promise.race([Promise.resolve(ctx.terrain.ready).catch(() => {}), new Promise((r) => setTimeout(r, 20000))]);
     }
-    try { await buildCore(near.icao.toLowerCase()); } catch (e) {
+    try {
+      const apt = await buildCore(near.icao.toLowerCase());
+      if (ctx.initialTerminal === near.icao) {
+        await terminal(apt, false);
+        setupDrape(apt);
+        applyQuality(apt);
+        freeze(apt.root);
+      }
+    } catch (e) {
       if (isNetworkError(e)) throw e;   // connection lost before the start (the background loop below retries it too)
       console.warn('[airports]', near.icao, e.message);
     }
