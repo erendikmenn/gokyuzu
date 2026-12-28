@@ -31,6 +31,8 @@ for(const detail of [false,true]) {
   for(const [x,z] of [[19.07,-23.9],[30.73,-3.64],[30.15,-2.54]])
     assert.equal(sh.roof(x,z),undefined,'station roof outside northeast fold');
   close(sh.hit([19.07,6,-29],[0,0,1]).z,-19.8,.1,'recessed lobby glass');
+  assert.ok(sh.hit([16.8,.06,55],[0,0,-1]).z<27.8,'lobby clear of southern block at grade');
+  assert.ok(sh.hit([70,.05,-2.91],[-1,0,0]).x<30.05,'station party wall at grade');
   assert.ok(sh.roof(0,0)<290,'open spire');
   for(const [x,z] of [[.18,3.29],[1.69,-2.42],[-2.31,-1.58]])
     assert.ok(sh.count(p=>p.y>309.5&&Math.hypot(p.x-x,p.z-z)<.35),'three separate tips');

@@ -37,7 +37,9 @@ function shardWall(m,i) {
   for(let k=0;k<n;k++) {
     sheet(k/n,(k+1)/n,0,10,.14,night?glow(0xf1ce92):edge);
     if(detail) {
-      beam(p(k/n,0,.18),p(k/n,10,.18),.15,alloy);
+      // Start above the 1.14 m plinth. At grade the two eastern sheets
+      // share their boundaries with the station and the 70 m block.
+      beam(p(k/n,1.14,.16),p(k/n,10,.16),.086,alloy);
       sheet(k/n,(k+.88)/n,6.7,9.7,.19,shardGlass[i]);
     }
   }
