@@ -100,7 +100,7 @@ for (const id of fields) {
     site.update(gate);
     assert.deepEqual(site.gate,gate,id+' stable initial position');
     root.traverse(m=>{
-      if (!['aprons','regional-apron','taxiways','gate-apron','terminals','taxi-markings','runway-markings'].includes(m.name)) return;
+      if (!['aprons','regional-apron','taxiways','taxi-verge','gate-apron','terminals','taxi-markings','runway-markings'].includes(m.name)) return;
       const {attributes:{position,normal},index}=m.geometry;
       for (const a of Object.values(m.geometry.attributes)) {
         assert.equal(a.count,position.count,id+' '+m.name+' matching vertex streams');

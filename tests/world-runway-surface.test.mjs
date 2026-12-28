@@ -84,6 +84,28 @@ assert.ok(group.getObjectByName('airfield-KJFK'));
 assert.equal(group.getObjectByName('gate-underlay'),undefined);
 const runway = group.getObjectByName('KJFK 13R/31L');
 const other = runway.children[1].material.roughnessMap;
+const margin = group.getObjectByName('taxi-verge');
+assert.ok(margin && margin.receiveShadow && !margin.castShadow);
+assert.ok(margin.material.transparent && !margin.material.depthWrite);
+assert.equal(margin.material.depthFunc,LessDepth);
+assert.ok(margin.renderOrder > -2000 && margin.renderOrder < runway.children[0].renderOrder);
+assert.equal(margin.material.roughnessMap, other, 'shared grain texture');
+assert.equal(margin.material.customProgramCacheKey(),verge.material.customProgramCacheKey(),
+  'use the prewarmed strip verge shader');
+const {position, uv}=margin.geometry.attributes;
+assert.ok(uv.normalized && uv.itemSize===2 && uv.count===position.count);
+assert.ok(!margin.geometry.attributes.detail, 'do not retain paving attributes');
+assert.ok(uv.getY(0)===0 && uv.getY(uv.count-1)===1, 'fade both ends');
+for (let i=0;i<position.count;i++) {
+  assert.ok(position.getY(i)>-.35 && position.getY(i)<-.14,'below the strip and above the terrain');
+}
+const far=x=>jfk.update({x:jfk.x+jfk.radius+x,z:jfk.z});
+far(16500);
+assert.ok(margin.visible && margin.material.opacity>0 && margin.material.opacity<1);
+far(20000);
+assert.equal(margin.visible,false);
+jfk.update(jfk.gate);
+assert.ok(margin.visible && margin.material.opacity===1);
 assert.notEqual(other,tile,'each airport can release its texture independently');
 assert.equal(other.source,tile.source);
 assert.equal(runway.getObjectByName('taxi-centerline'),undefined);

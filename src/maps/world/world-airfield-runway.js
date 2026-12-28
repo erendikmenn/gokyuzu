@@ -214,10 +214,7 @@ export function runwayPrograms(night=0,renderer) {
 }
 
 // Feather the physical strip into the imagery without extending pavement.
-function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
-
-  const span=finish-start;
-  const w=Math.max(54,width+14)+48, h=span+50+68;
+function vergeMaterial({width,span,w,h,soft,surface,taxi},grain,stock) {
   const color=soft ? soilColor(surface) : 0x797c55;
   const material=new THREE.MeshStandardMaterial({color,roughnessMap:grain,roughness:.95});
   material.name='world-strip-verge';
@@ -233,17 +230,30 @@ function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
   material.blendSrcAlpha=THREE.OneFactor;
   if (!stock) material.onBeforeCompile=shader=>{
     shader.uniforms.vergeSize={value:new THREE.Vector4(w,h,width,span)};
-    shader.uniforms.shoulderWidth={value:soft?0:Math.min(5.8,width*.14)};
-    shader.fragmentShader='uniform vec4 vergeSize; uniform float shoulderWidth;\n'+
+    // A negative radius selects the taxi lane on the shared program.
+    shader.uniforms.shoulderWidth={value:taxi ? -width/2 : soft ? 0 : Math.min(5.8,width*.14)};
+    shader.vertexShader='varying vec2 localVerge;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nlocalVerge=position.xz;');
+    shader.fragmentShader='varying vec2 localVerge; uniform vec4 vergeSize; uniform float shoulderWidth;\n'+
       shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
         vec2 metres=(vRoughnessMapUv-.5)*vergeSize.xy;
         vec2 edge=vergeSize.xy*.5-abs(metres);
         vec2 outside=abs(metres)-vergeSize.zw*.5;
+        if (shoulderWidth<0.) metres=localVerge;
+        // Rotate the infield grain off the chart grid and keep it in a
+        // single local metre frame across intersections and tile seams.
+        metres=mat2(.93,.37,-.37,.93)*metres;
         vec2 gravel=texture2D(roughnessMap,metres/13.).rg-.5;
         float cloud=texture2D(roughnessMap,metres/193.).g-.5;
         float row=texture2D(roughnessMap,metres/vec2(41.,751.)).g-.5;
-        float shade=.4*gravel.r+.5*gravel.g+.76*cloud+.36*row;
+        float shade=.4*gravel.r+.25*gravel.g+.66*cloud+.22*row;
         float rim=min(edge.x/24.,edge.y/34.);
+        if (shoulderWidth<0.) {
+          float d=length(2.*vRoughnessMapUv-1.);
+          rim=clamp((1.-d)/.53,0.,1.);
+          float worn=1.-smoothstep(13.,18.,-shoulderWidth*d+.7*gravel.r);
+          diffuseColor.rgb*=mix(vec3(.76,.86,.8),vec3(.77,.71,.57),worn);
+        }
         diffuseColor.a*=smoothstep(0.,1.,rim+clamp(shade,-.4,.4)*min(rim,1.-rim));
         diffuseColor.rgb*=1.+clamp(shade,-.49,.52);
         if (shoulderWidth>0.) {
@@ -254,6 +264,51 @@ function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
         float roughnessFactor=roughness;
       `);
   };
+  return material;
+}
+
+// Keep the opaque inner margin just outside the mapped 26 m lane.
+// The last 30 m blend away, including across the short rounded ends.
+export const taxiBorder=Object.freeze({radius:57,cap:34});
+let stockMask;
+
+// The existing aggregate, lighting and prewarmed verge shader cover
+// all lanes in a chart in a single draw. No extra surveyed pavement.
+export function taxiShoulder(geometry,grain,stock) {
+  const detail=geometry.getAttribute('detail');
+  const uv=new Uint8Array(detail.count*2);
+  for(let i=0;i<detail.count;i++) {
+    uv[i*2]=Math.round(detail.getX(i)*255);
+    uv[i*2+1]=Math.round(detail.getY(i)*255);
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2,true));
+  geometry.deleteAttribute('detail');
+  const width=taxiBorder.radius*2,span=taxiBorder.cap*2;
+  const material=vergeMaterial({width,span,w:width,h:span,taxi:true},grain,stock);
+  material.name='world-taxi-verge';
+  if (stock) {
+    // The stock WebGPU node library ignores custom GLSL.
+    const s=32;
+    if (!stockMask) {
+      stockMask=new Uint8Array(s*s*4);
+      for(let y=0;y<s;y++) for(let x=0;x<s;x++) {
+        const d=Math.hypot(2*x/(s-1)-1,2*y/(s-1)-1);
+        const a=1-THREE.MathUtils.smoothstep(d,.47,1);
+        stockMask.set([192,220,204,Math.round(255*a)],4*(y*s+x));
+      }
+    }
+    const map=new THREE.DataTexture(stockMask,s,s,THREE.RGBAFormat);
+    map.magFilter=map.minFilter=THREE.LinearFilter;
+    map.needsUpdate=true;
+    material.map=map;
+  }
+  return material;
+}
+
+function vergeMesh({width,finish,start,soft,surface},grain,stock=false,warm) {
+  const span=finish-start;
+  const w=Math.max(54,width+14)+48,h=span+50+68;
+  const material=vergeMaterial({width,span,w,h,soft,surface},grain,stock);
   const geometry=warm ?? (stock ? stockVerge(w,h,width,span,soft,material) :
     new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2));
   const verge=new THREE.Mesh(geometry,material);

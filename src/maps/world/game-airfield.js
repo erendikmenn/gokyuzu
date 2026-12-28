@@ -16,7 +16,7 @@ import { ownStrips, surveyOwner } from './world-airfield-ownership.js';
 import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { coverPlan } from './cover.js';
-import { stripFrame, uniqueStrips, worldRunway, runwayPrograms } from './world-airfield-runway.js';
+import { stripFrame, uniqueStrips, worldRunway, runwayPrograms, taxiShoulder, taxiBorder } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -115,9 +115,32 @@ function residentOwners(plan,utm) {
   return owners;
 }
 
-// One mesh for all roofs and walls, two for the ground. Attribute coordinates
-// are in metres: roof sheets, curtain walls, concrete panels and lane markings
-// keep their scale even on a 400 m concourse.
+// Douglas–Peucker at four metres affects only the wide, feathered
+// grass margins. Keep every original point for driving and markings.
+function marginPath(points) {
+  if (points.length<3) return points;
+  const path=[points[0]];
+  let end=points.length-1;
+  const stack=[];
+  for (let start=0;start<points.length-1;) {
+    const a=points[start],b=points[end],dx=b.x-a.x,dy=b.y-a.y;
+    const d2=dx*dx+dy*dy || 1;
+    let error=4*4, cut=0;
+    for(let i=start+1;i<end;i++) {
+      const x=points[i].x-a.x, y=points[i].y-a.y;
+      const t=Math.max(0,Math.min(1,(dx*x+dy*y)/d2));
+      const e=(x-t*dx)**2+(y-t*dy)**2;
+      if(e>error) {error=e;cut=i;}
+    }
+    if(cut) {stack.push(end);end=cut;}
+    else {path.push(b);start=end;end=stack.pop();}
+  }
+  return path;
+}
+
+// One batch for roofs and walls, one each for paving, apron and margins.
+// Metre coordinates keep panels, concrete and lane markings at the same
+// scale even on a 400 m concourse.
 function batch(capacity=0) {
   const faces=[],walls=[];
   let count=0, vertices=new Float32Array(capacity*3), layers=new Float32Array(capacity*3), uv;
@@ -196,7 +219,8 @@ function batch(capacity=0) {
   }
   function path(points, width, kind = 1, level = -.035, stations, cut) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
-    reserve(points.length*2);
+    const margin=kind<0;
+    reserve(points.length*2+(margin ? 4 : 0));
     const edge=new THREE.Vector2();
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
@@ -210,9 +234,21 @@ function batch(capacity=0) {
       offset.set(-offset.y, offset.x);
       if (stations) stations.push({x:p.x,z:p.y,nx:offset.x/width,nz:offset.y/width,distance});
       if (cut && (!i || i===points.length-1)) cut(i,offset,width);
-      const k = vertex(edge.addVectors(p,offset), level, width, distance, kind);
-      vertex(edge.subVectors(p,offset), level, -width, distance, kind);
-      if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
+      // Add short, fading caps at route and tile ends. No hard join
+      // at runway crossings, and no change to the paving index.
+      if (margin && !i) {
+        vertex(edge.addVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,1,0,kind);
+        vertex(edge.subVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,0,0,kind);
+      }
+      const v = margin ? .5 : distance;
+      const k = vertex(edge.addVectors(p,offset), level, margin ? 1 : width, v, kind);
+      vertex(edge.subVectors(p,offset), level, margin ? 0 : -width, v, kind);
+      if (i || margin) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
+      if (margin && i===points.length-1) {
+        vertex(edge.addVectors(p,offset).addScaledVector(previous,taxiBorder.cap),level,1,1,kind);
+        vertex(edge.subVectors(p,offset).addScaledVector(previous,taxiBorder.cap),level,0,1,kind);
+        faces.push(k,k+2,k+1,k+2,k+3,k+1);
+      }
       previous.copy(next);
     }
   }
@@ -270,7 +306,8 @@ function batch(capacity=0) {
     }
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
-    const material = name==='terminals' ? field.facade ??= terminalMaterial(night,field.stock) :
+    const material = name==='taxi-verge' ? taxiShoulder(geometry,field.grain,field.stock) :
+      name==='terminals' ? field.facade ??= terminalMaterial(night,field.stock) :
       field.stock ? stockPaving(geometry,night) : pavementMaterial(night,field.grain,field.compact,field.renderer);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
@@ -495,6 +532,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   }
   const lanes = [];
   const routes=plan.taxi.map(project);
+  const shoulders=batch(routes.reduce((n,r)=>n+Math.min(10,2*r.length),0));
   const join=!resident && plan.taxiRefs && taxiJoins(routes,pads);
   for (const [i,p] of plan.taxi.entries()) {
     const path = routes[i];
@@ -505,6 +543,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
       continue;
     }
+    shoulders.path(marginPath(path),taxiBorder.radius,-1,-.18);
     if (plan.taxiRefs) {
       const lane = [];
       lane.ref = plan.taxiRefs[i] || '';
@@ -609,6 +648,8 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   const space=lanes.length || spill ?
     taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
   let pavement;
+  const verge=shoulders.count() && shoulders.mesh('taxi-verge',-5,night,field);
+  if (verge) root.add(verge);
   if (taxi.count()) {
     pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
@@ -642,7 +683,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     root.add(centerline);
   }
   return {
-    root, centerline, ink, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
+    root, centerline, ink, signs, trim, pools, verge, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -653,6 +694,11 @@ function mappedSurfaces(plan, utm, field, night, prior) {
 // Distance from the field's outside edge, never from its centre. At
 // 4.5 km a 65 cm paint ribbon covers less than .1 px at 600 px/radian.
 function showDetails(detail,d,compact) {
+  if (detail.verge) {
+    const limit = compact ? 12000 : 18000;
+    detail.verge.visible = d < limit;
+    detail.verge.material.opacity = 1 - THREE.MathUtils.smoothstep(d, limit * .75, limit);
+  }
   if (detail.ink) detail.ink.visible = d < (compact ? 4500 : 6500);
   if (detail.centerline) detail.centerline.visible = d < 4500;
   if (detail.pools) detail.pools.visible = d < 4500;

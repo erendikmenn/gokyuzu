@@ -40,6 +40,11 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const compact of [false,tru
   assert.deepEqual(budget(root),initial,'no transient extra draw at the stand');
   const taxi=root.getObjectByName('taxiways'),apron=root.getObjectByName('aprons');
   const ink=root.getObjectByName('taxi-markings');
+  const margin=convert(root.getObjectByName('taxi-verge'));
+  const mask=margin.map.image;
+  assert.ok(mask.data.byteLength<=4096 && mask.data[3]===0);
+  assert.equal(mask.data[(mask.width*16+16)*4+3],255);
+  assert.ok(margin.transparent && !margin.depthWrite);
   const taxiColor=paving(taxi),concrete=paving(apron),paint=paving(ink);
   const a=apron.geometry.attributes.uv.getX(0);
   const p=taxi.geometry.attributes.uv;
