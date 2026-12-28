@@ -45,6 +45,7 @@ for(const id of ['LTFM','KSFO']){
   await Promise.resolve();
   press('next');until('connect');press('next');until('unload');
   assert.equal(door(),1);
+  assert.equal(f.visual.doors.AFT,1);
   assert.ok(f.parkingBrake && f.engines.every(e=>e.out));
   contact(g,'1L',id==='KSFO'?0x181e26:0x212832);
   contact(g,'AFT',0x79838a,0);
@@ -65,9 +66,31 @@ for(const id of ['LTFM','KSFO']){
   until('load');press('next');until('loaded');
   press('next');step();
   assert.equal(door(),0);
+  assert.equal(f.visual.doors.AFT,0);
   until('push');
   contact(g,'tow',0xf6b430,.5);
   assert.ok(!door() && f.parkingBrake);
   g.dispose();
   console.log('PASS',id,'door interlock, real stand contact and stairs');
+}
+
+// A partially loaded prop library must not expose an open hold above
+// an invisible belt. Loss of visuals must not strand the aircraft either.
+{
+  const partial=library.clone();
+  partial.getObjectByName('baggage_cart').removeFromParent();
+  const g=groundGame('LTFM',{loader:{loadGLTF:async()=>({scene:partial})}});
+  assert.ok(g.request());
+  await Promise.resolve();
+  g.press('next');g.until('connect');g.press('next');g.until('unload');
+  assert.equal(g.f.visual.doors['1L'],1);
+  assert.equal(g.f.visual.doors.AFT,0);
+  g.press('next');g.until('empty');
+  assert.equal(g.ops.active.bags,0);
+  g.press('noFuel');g.until('load');g.press('next');g.until('loaded');
+  assert.ok(g.ops.active.bags>0 && !g.f.visual.doors.AFT);
+  g.press('next');g.until('push');
+  assert.ok(g.f.parkingBrake && g.button('atc'));
+  g.dispose();
+  console.log('PASS unavailable baggage belt leaves hold closed and service usable');
 }
