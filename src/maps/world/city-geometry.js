@@ -16,9 +16,10 @@ export function cityGeometry(bytes,job) {
   const zones=cityZones(layers,span);
   const plans=footprints(layers.building,span,job.x||0,job.y||0,zones);
   const extent=layers.building?.extent||4096;
-  addHouses(plans,layers,span,job,extent);
+  const gardens=[];
+  addHouses(plans,layers,span,job,extent,gardens);
   const city=makeCityMesh(plans,zones,job,span,extent);
-  const trees=canopy(zones,job);
+  const trees=canopy(zones,job,gardens);
   if(!trees)return city;
   return city?{...city,trees}:{trees};
 }

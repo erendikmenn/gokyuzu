@@ -5,6 +5,7 @@ import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { footprints } from '../src/maps/world/city-footprints.js';
 import { fitToGrade } from '../src/maps/world/building-grade.js';
 import { styleFor } from '../src/maps/world/city-styles.js';
+import { canopy } from '../src/maps/world/city-canopy.js';
 
 const span=2048;
 const box=(a,b,c,d)=>[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}];
@@ -71,10 +72,31 @@ const gulf=plansAt(55.3,25.2),med=plansAt(27.1,38.4);
 assert.ok(gulf.recessed>.25*gulf.n);
 assert.ok(gulf.roofs.get('roof_gravel')+gulf.roofs.get('roof_membrane')>.9*gulf.n);
 assert.ok(med.roofs.get('roof_tile')>.4*med.n);
+const gardens=[];
+const withGarden=initial();
+addHouses(withGarden,site,span,job,span,gardens);
+assert.deepEqual(withGarden,plans);
+assert.ok(gardens.length>150 && gardens.length<=count*2);
+const occupied=[...boxes,...excluded];
+for(const {x,z} of gardens){
+  const a=x+span/2,b=z+span/2,box=[a-2.5,b-2.5,a+2.5,b+2.5];
+  assert.ok(!occupied.some(p=>near(box,p)),'garden clearance');
+  occupied.push(box);
+}
+const survey=cityZones(site,span);
+const forest=canopy(survey,job),combined=canopy(survey,job,gardens);
+assert.deepEqual(combined.subarray(16,forest.length),forest.subarray(16));
+assert.ok(combined.length>forest.length+100*12);
+assert.deepEqual(canopy({...survey,landUse:()=>''},job,gardens),forest);
+const noWood={...survey,vegetation:new Uint8Array(survey.vegetation.length)};
+assert.ok(canopy(noWood,job,gardens).length>16);
+assert.equal(canopy({...noWood,submerged:()=>true},job,gardens),undefined);
+assert.equal(new DataView(combined.buffer).getUint32(12,true),(combined.length-16)/12);
 for(const profile of ['high','medium','low','software']){
-  const again=initial();
-  addHouses(again,site,span,{...job,cityProfile:profile,night:true},span);
+  const again=initial(),subset=[];
+  addHouses(again,site,span,{...job,cityProfile:profile,night:true},span,subset);
   assert.deepEqual(again,plans.slice(0,again.length));
+  assert.deepEqual(subset,gardens.slice(0,subset.length));
   const zones=cityZones(site,span);
   const city=makeCityMesh(again,zones,{...job,cityProfile:profile},span,span);
   assert.equal(city.inferred[0],1);

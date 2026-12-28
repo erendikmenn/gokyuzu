@@ -97,7 +97,33 @@ function lots(layers,span) {
   };
 }
 
-export function addHouses(plans,layers,span,job,extent) {
+// Reserve garden crowns last. Calling vacant during house placement would
+// displace later footprints and give different street plans on low detail.
+function plant(fill,count,scale,span,dry,vacant,gardens) {
+  const half=span/2;
+  for(let i=0;i<count;i++) {
+    const {cx,cz,key,rings}=fill[i];
+    const h=featureSeed(key,17291);
+    if((h&255)>(dry?132:224))continue;
+    const edge=rings[0],a=edge[0],b=edge[1],c=edge[edge.length-2];
+    const dx=(b.x-a.x)*scale/2,dz=(b.y-a.y)*scale/2;
+    const nx=(c.x-a.x)*scale/2,nz=(c.y-a.y)*scale/2;
+    const w=Math.hypot(dx,dz),d=Math.hypot(nx,nz);
+    let remaining=dry || (h&1536)!==0 ? 1 : 2;
+    for(let j=0;j<4;j++) {
+      const seed=featureSeed(h,109+j);
+      const s=(h&256?1:-1)*(j%2?-1:1);
+      const margin=s*(1+(5.9+((seed>>>8)&31)*.13)/d);
+      const along=(((seed&255)/127.5)-1)*(1+(j<2?2:5)/w);
+      const x=cx+nx*margin+dx*along,z=cz+nz*margin+dz*along;
+      if(!vacant(x+half,z+half,2.5,2.5))continue;
+      gardens.push({x,z,seed,dry});
+      if(!--remaining)break;
+    }
+  }
+}
+
+export function addHouses(plans,layers,span,job,extent,gardens) {
   if(plans.length>180 || layers.aeroway?.length || !layers.transportation ||
      !layers.landuse || !(span>300) || !(extent>0))return 0;
   let homes=false;
@@ -158,5 +184,6 @@ export function addHouses(plans,layers,span,job,extent) {
   fill.sort((a,b)=>a.key-b.key);
   const count=Math.min(limit,fill.length);
   for(let i=0;i<count;i++)plans.push(fill[i]);
+  if(gardens)plant(fill,count,1/ratio,span,dry,vacant,gardens);
   return count;
 }

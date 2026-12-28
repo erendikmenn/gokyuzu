@@ -30,7 +30,7 @@ function stand(x,z) {
   return ((1-b)*h0+b*h1)/4294967296;
 }
 
-export function canopy(zones,job) {
+export function canopy(zones,job,gardens) {
   const {width:N,step,vegetation}=zones;
   const {lat,x=0,y=0,size}=job;
   const lon=(x+.5)*360/16384-180;
@@ -46,9 +46,11 @@ export function canopy(zones,job) {
   const garden=Math.min(cover*.52,step*step/510);
   let expected=0;
   for(let i=0;i<vegetation.length;i++)expected+=vegetation[i]===2?cover:vegetation[i]?garden:0;
-  if(!expected)return;
-  const limit=Math.min(max,Math.ceil(expected*1.3)+16);
-  const data=new Uint8Array(16+12*limit),view=new DataView(data.buffer);
+  const extra=gardens?.length||0;
+  if(!expected&&!extra)return;
+  const limit=expected?Math.min(max,Math.ceil(expected*1.3)+16):0;
+  const capacity=Math.min(max,limit+extra);
+  const data=new Uint8Array(16+12*capacity),view=new DataView(data.buffer);
   data.set([84,82,69,49]); // TRE1 in tools/geo/city_trees.py
   let n=0;
   for(let i=0;i<N*N&&n<limit;i++) {
@@ -74,6 +76,27 @@ export function canopy(zones,job) {
     view.setFloat32(j+4,b,true);
     data[j+8]=s;data[j+9]=Math.round(4*(low[s]+spread[s]*((rank>>>8)&255)/255));
     data[j+10]=(rank>>>16)&255;data[j+11]=rank>>>24;
+    n++;
+  }
+  // The original park and forest records stay byte-for-byte first.
+  // Reject a garden if there is already nearby canopy or a water edge.
+  for(let i=0;i<extra && n<max;i++) {
+    const {x:a,z:b,seed,dry}=gardens[i];
+    const u=a/step+N/2,v=b/step+N/2;
+    if(zones.submerged?.(u,v) || zones.landUse(a,b)!=='residential')continue;
+    if(paris && a+east>-620 && a+east<786 && b+south>-644 && b+south<1023)continue;
+    let occupied=false;
+    for(let y=Math.max(0,Math.floor(v)-1);y<=Math.min(N-1,Math.floor(v)+1);y++)
+      for(let x=Math.max(0,Math.floor(u)-1);x<=Math.min(N-1,Math.floor(u)+1);x++)
+        if(vegetation[y*N+x])occupied=true;
+    if(occupied)continue;
+    const s=dry ? [6,7,8,1][seed&3] : choose(lat,lon,false,seed%100);
+    const j=16+n*12;
+    view.setFloat32(j,a,true);
+    view.setFloat32(j+4,b,true);
+    data[j+8]=s;
+    data[j+9]=Math.round(4*(s===8?1.1:4.2)*(1+((seed>>>8)&255)/255));
+    data[j+10]=(seed>>>16)&255;data[j+11]=seed>>>24;
     n++;
   }
   if(!n)return;
