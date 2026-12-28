@@ -10,12 +10,15 @@ const asphalt=0x747372, concrete=0xb9b4a6, steel=0x566470, shade=0x414447;
 const stripe=0xdad3bf, amber=0xffca76;
 
 function batch(night) {
-  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]],towers=[],seams=[];
+  const position=[],color=[],index=[],stations=[],spans=[],tiers=[[],[],[]],footprints=[],seams=[];
   function vertex(p,side,y,c,along=0) {
     const k=(c===amber?1:night?.115:1);
     position.push(p.x+p.nx*side+p.nz*along,y,p.z+p.nz*side-p.nx*along);
     color.push(Math.round(linear[c>>16]*k),Math.round(linear[(c>>8)&255]*k),Math.round(linear[c&255]*k));
     return position.length/3-1;
+  }
+  function triangle(t,a,b,c) {
+    tiers[t].push(a,b,c);
   }
   function quad(t,a,b,c,d) {
     tiers[t].push(a,b,c,a,c,d);
@@ -49,7 +52,10 @@ function batch(night) {
       z0=Math.min(z0,position[i+2]);z1=Math.max(z1,position[i+2]);
     }
     const radius=Math.hypot(x1-x0,z1-z0)*.5;
-    if(r.suspension)for(const p of [r.suspension.a,r.suspension.b])towers.push(p.x,p.z);
+    if(r.suspension) {
+      const {a,b,blocks}=r.suspension;
+      for(const p of [a,b,...blocks])footprints.push(p.x,p.z);
+    }
     spans.push((x0+x1)*.5,(z0+z1)*.5,radius,r.suspension?3:r.wet?2:r.width>=5?1:0,index.length);
     for(const part of tiers) {
       for(const j of part)index.push(j);
@@ -63,10 +69,10 @@ function batch(night) {
   function finish() {
     if(!index.length)return null;
     return {position:new Float32Array(position),color:new Uint8Array(color),index:new Uint16Array(index),
-      spans:new Float32Array(spans),stations:new Float32Array(stations),towers:new Float32Array(towers),
+      spans:new Float32Array(spans),stations:new Float32Array(stations),footprints:new Float32Array(footprints),
       seams:new Uint8Array(seams)};
   }
-  const api={vertex,quad,box,station,night};
+  const api={vertex,triangle,quad,box,station,night};
   return {add,finish,get used(){return position.length/3;}};
 }
 

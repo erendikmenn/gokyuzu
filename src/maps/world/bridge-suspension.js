@@ -1,6 +1,8 @@
 // Original low-poly construction for the two positively identified spans.
 // Tower positions, heights, widths and deck axes come from bridge-east-river.
 // Profiles, cables, truss panels, colours and light spacing are illustrative.
+import { masonryBlock } from './bridge-anchorages.js';
+
 const stone=0xb2a18b, cap=0xd2c4ac, shade=0x766a60, steel=0x597487, rim=0x8fa4ad;
 const asphalt=0x68696b, dark=0x36444c, amber=0xffca76;
 
@@ -179,10 +181,13 @@ export function suspension(r,g,detail) {
     (masonry?brooklyn:manhattan)(at(tower.s),tower.height,deck(tower.s));
   }
 
-  const left=masonry?0:a.s-span*.5,right=masonry?length:b.s+span*.5;
-  if(!masonry)for(const s of [left,right]) {
-    box(0,at(s),-w,w,-6,deck(s)-3.8,15,stone,shade);
-    for(const u of [-15,15])box(1,at(s),u-2,u+2,deck(s)-4,deck(s)+10,15,rim,steel);
+  let left=masonry?0:a.s-span*.5,right=masonry?length:b.s+span*.5;
+  for(const block of r.suspension.blocks) {
+    masonryBlock(block,r.suspension,g,at,deck,detail);
+    if(!masonry && !block.wing) {
+      if(block.west)left=block.hi;
+      else right=block.lo;
+    }
   }
   for(const sign of [-1,1]) {
     const u=sign*(masonry?14.2:w-.35);

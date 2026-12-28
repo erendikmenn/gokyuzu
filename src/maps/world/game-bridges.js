@@ -77,7 +77,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   const one=new T.Vector3(1,1,1),sphere=new T.Sphere();
   const revision=terrainRevision(u);
   let epoch=revision(),check=.2,cursor=0;
-  let mesh,clock=0,dirty=false,closed=false,towerTile=null;
+  let mesh,clock=0,dirty=false,closed=false,replaced=null;
 
   function project(e) {
     const {x,y,plan,base}=e,lat=latitude(y+.5),lon=(x+.5)*360/16384-180;
@@ -87,12 +87,13 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     const {position,color}=mesh.geometry.attributes,p=position.array;
     const pos=plan.position,st=plan.stations;
     const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
-    if(plan.towers.length) {
-      towerTile=e;
-      e.towers??=new Float64Array(plan.towers.length);
-      for(let i=0;i<plan.towers.length;i+=2) {
-        const [x0,n0]=utm.fwd(lon+plan.towers[i]/span*360/16384,latitude(y+.5+plan.towers[i+1]/span));
-        e.towers[i]=x0;e.towers[i+1]=-n0;
+    if(plan.footprints.length) {
+      // Match the same affine tile coordinates used by game-city.
+      replaced=e;
+      e.centers??=new Float64Array(plan.footprints.length);
+      for(let i=0;i<plan.footprints.length;i+=2) {
+        const u=plan.footprints[i],v=plan.footprints[i+1];
+        e.centers[i]=east+a*u+k*v;e.centers[i+1]=-north+b*u+d*v;
       }
     }
     let start=0;
@@ -193,7 +194,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       if(!e)continue;
       // coverLayer requests smaller replacement plans after a downgrade.
       if(e.plan.position.length>limits.vertices*3) {
-        if(e===towerTile)towerTile=null;
+        if(e===replaced)replaced=null;
         slots[i]=null;continue;
       }
       e.base=i*limits.vertices*3;
@@ -206,7 +207,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   function install(t,plan) {
     if(closed||!Number.isInteger(t.slot)||t.slot<0||t.slot>=slots.length)return;
     quality();
-    if(slots[t.slot]===towerTile)towerTile=null;
+    if(slots[t.slot]===replaced)replaced=null;
     slots[t.slot]=null;
     dirty=true;
     if(!plan?.spans?.length||plan.position.length>3*limits.vertices) {
@@ -322,18 +323,18 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     if(dirty)draw();
   }
 
-  // Only the four confirmed tower centroids replace city extrusions.
+  // Only confirmed tower and anchorage centres replace city extrusions.
   // Avoid scanning the entire tile window for every building in the world.
   function excludes(x,z) {
-    if(!towerTile)return false;
-    const p=towerTile.towers;
-    for(let i=0;i<p.length;i+=2)if((x-p[i])**2+(z-p[i+1])**2<36)return true;
+    if(!replaced)return false;
+    const p=replaced.centers;
+    for(let i=0;i<p.length;i+=2)if((x-p[i])**2+(z-p[i+1])**2<2.25)return true;
     return false;
   }
 
   function dispose() {
     closed=true;
-    towerTile=null;
+    replaced=null;
     slots.fill(null);
     if(!mesh)return;
     mesh.removeFromParent();

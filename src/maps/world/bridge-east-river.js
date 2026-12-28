@@ -2,6 +2,9 @@
 // OpenFreeMap / © OpenMapTiles / © OpenStreetMap contributors, ODbL 1.0.
 // The building layer groups BOTH towers into a single feature per bridge.
 // Treat each outline independently and reject incomplete or ambiguous pairs.
+import { classifyRings } from '@mapbox/vector-tile';
+import { anchorage, anchorages } from './bridge-anchorages.js';
+
 const sites=[
   {name:'Brooklyn Bridge',level:3,span:486,tower:83,stone:true,west:31,east:30},
   {name:'Manhattan Bridge',level:2,span:446,tower:102,stone:false,west:26.5,east:21.3},
@@ -49,26 +52,42 @@ function upperRoads(routes,axis) {
   return lanes.length===2&&lanes[0].u0*lanes[1].u0<0?lanes:null;
 }
 
-function towers(layer,span,axis,site) {
-  const points=[];
+function structures(layer,span) {
+  const buildings=[];
   for(let i=0;i<layer?.length;i++) {
     const f=layer.feature(i),height=+f.properties.render_height;
-    if(f.type!==3 || !(Math.abs(height-site.tower)<2))continue;
-    for(const ring of f.loadGeometry()) {
+    const tower=sites.some(s=>Math.abs(height-s.tower)<2);
+    // All measured anchorages carry explicit masonry colours. Most of the
+    // block's mid-rise buildings can be skipped before decoding any rings.
+    if(f.type!==3 || !(tower||f.properties.colour && height>=10 && height<=34))continue;
+    for(const rings of classifyRings(f.loadGeometry())) {
+      const ring=rings[0];
       let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
       for(const p of ring) {
         left=Math.min(left,p.x);right=Math.max(right,p.x);
         top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
       }
       const x=((left+right)/layer.extent-1)*span/2,z=((top+bottom)/layer.extent-1)*span/2;
-      const s=axis.along(x,z);
-      if(s>0 && s<axis.length && Math.abs(axis.cross(x,z))<4)points.push({s,x,z,height});
+      if(tower||rings.length===1 && ring.length<=40)buildings.push({x,z,height,ring,scale:span/layer.extent});
+    }
+  }
+  return buildings;
+}
+
+function towers(buildings,span,axis,site) {
+  const points=[],blocks=[];
+  for(const {x,z,height,ring,scale} of buildings) {
+    const s=axis.along(x,z),d=Math.abs(axis.cross(x,z));
+    if(Math.abs(height-site.tower)<2 && s>0 && s<axis.length && d<4)points.push({s,x,z,height});
+    else if(height<=34 && d<25 && s>-100 && s<axis.length+100) {
+      blocks.push(anchorage(ring,scale,span/2,axis,x,z,height));
     }
   }
   if(points.length!==2)return null;
   points.sort((a,b)=>a.s-b.s);
   const [a,b]=points;
-  return Math.abs(b.s-a.s-site.span)<4?{a,b}:null;
+  if(Math.abs(b.s-a.s-site.span)>=4)return null;
+  return {a,b,blocks:anchorages(blocks,site,axis,a,b)};
 }
 
 function axisOf(r) {
@@ -93,12 +112,14 @@ export function eastRiver(routes,job,span,layers) {
     }
   }
   if(job.x!==4824||job.y!==6160)return routes;
+  let buildings;
   for(const site of sites) {
     for(const r of routes) {
       if(!r.wet||r.kind!=='road'||r.level!==site.level||r.length<1000||r.width<24||!r.outline)continue;
       const axis=axisOf(r);
       if(!hasName(layers.transportation_name,site.name,axis,span))continue;
-      const pair=towers(layers.building,span,axis,site);
+      buildings??=structures(layers.building,span);
+      const pair=towers(buildings,span,axis,site);
       if(!pair)continue;
       const upper=site.stone?null:upperRoads(routes,axis);
       if(!site.stone&&!upper)continue;

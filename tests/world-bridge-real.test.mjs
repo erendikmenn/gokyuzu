@@ -9,6 +9,7 @@ import { available, archiveTile, relief } from './world-bridge-archive.mjs';
 import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { gameBridges } from '../src/maps/world/game-bridges.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
+import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { bridgeLimits, SPAN, STATION } from '../src/maps/world/bridge-format.js';
 
 if(!available) {
@@ -50,9 +51,12 @@ const ny=paths(4824,6160);
 for(const [name,expected,tall] of [['Brooklyn Bridge',486,83],['Manhattan Bridge',446,102]]) {
   const sites=ny.filter(r=>r.suspension?.name===name);
   assert.equal(sites.length,1,'one mapped '+name);
-  const {a,b}=sites[0].suspension;
+  const {a,b,blocks}=sites[0].suspension;
   assert.ok(Math.abs(b.s-a.s-expected)<3);
   assert.ok(a.height===tall && b.height===tall);
+  const main=blocks.filter(k=>!k.wing);
+  assert.equal(main.length,2);
+  assert.ok(main[0].hi<a.s && main[1].lo>b.s,'the survey places both anchorages outside the water span');
 }
 assert.equal(ny.filter(r=>r.wet&&r.length>500).length,2,'two crossings, not separate subway and sidewalk decks');
 console.log('PASS two named East River spans and four measured tower footprints');
@@ -61,11 +65,12 @@ const worker=new Worker(new URL('world-bridge-worker.mjs',import.meta.url));
 let serial=0;
 async function read(x,y,night=false,cityProfile='high') {
   const t=archiveTile(x,y),id=++serial;
-  worker.postMessage({...t,id,night,cityProfile,size:night?512:768,bridges:true},[t.bytes]);
+  const city=x===4824 && y===6160 && cityProfile==='high';
+  worker.postMessage({...t,id,night,cityProfile,city,size:night?512:768,bridges:true},[t.bytes]);
   const [reply]=await once(worker,'message');
   assert.equal(reply.id,id);
   assert.ok(reply.transferred && !reply.counts.bridgeFailed && reply.bridges);
-  return {t,g:reply.bridges};
+  return {t,g:reply.bridges,city:reply.city};
 }
 
 function scene({t,g},lon,lat) {
@@ -135,7 +140,7 @@ try {
   for(const profile of ['software','low','medium','high']) {
     const tile=await read(4824,6160,profile==='low',profile);
     const {g}=tile;
-    assert.equal(g.towers?.length,8,'all four confirmed tower anchors reach the game');
+    assert.equal(g.footprints?.length,24,'four towers, four anchorage blocks and four flanking walls');
     const view=scene(tile,-73.99637,40.70569);
     const grid=freeGrid(view.point);
     for(const [lon,lat] of [[-73.998335,40.707269],[-73.994355,40.704103],
@@ -146,6 +151,18 @@ try {
     }
     assert.equal(view.stats.bridgeDrawCalls,1);
     if(profile==='high') {
+      const {anchors,pos}=tile.city;
+      const lon=(tile.t.x+.5)*360/16384-180,lat=tile.t.lat;
+      const [x0,n0]=grid.fwd(lon,lat),[a,b,c,d]=surfaceFrame(grid,lon,lat);
+      const replaced=[];
+      for(let i=0;i<anchors.length;i+=3) {
+        const x=x0+a*anchors[i]+c*anchors[i+1],z=-n0+b*anchors[i]+d*anchors[i+1];
+        if(!view.layer.excludes(x,z))continue;
+        replaced.push(pos[3*(i?anchors[i-1]:0)+1]);
+      }
+      assert.deepEqual(replaced.sort((a,b)=>a-b),[12,14,15,20,20,25,32,32,83,83,102,102],
+        'replace exactly the bridge structures returned by the real city worker');
+      console.log('PASS only confirmed bridge blocks replace city extrusions');
       const ends=[];
       const west=grid.fwd(-74.000669,40.709121),east=grid.fwd(-73.992048,40.702265);
       assert.ok(view.height(west[0],-west[1])>5 && view.height(east[0],-east[1])>10,
