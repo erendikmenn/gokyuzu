@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
-const image=await readFile(process.argv[2]||'.cache/global/earth.webp');
+const image=await readFile(process.argv[2]||'.cache/world-stage31/earth.webp');
 const module=await build({stdin:{
   contents:"export * as T from 'three'; export {chartEarth} from './src/maps/world/earth-source.js'; export {earthCoverage} from './src/maps/world/earth-texture.js';",
   resolveDir:process.cwd(),
@@ -18,7 +18,7 @@ try {
   const base='http://127.0.0.1:5984';
   const page=await newSilentPage(browser,{serviceWorkers:'block'});
   const errors=[];
-  let requests=0;
+  let requests=0,recovery=0;
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.route('**/*',route=>{
@@ -27,8 +27,14 @@ try {
       if(pathname==='/')return route.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'});
       if(pathname==='/probe.js')return route.fulfill({contentType:'text/javascript',body:module.outputFiles[0].text});
       if(pathname==='/build.json')return route.fulfill({json:{}});
-      if(pathname==='/earth.webp')requests++;
-      if(pathname==='/earth.webp')return route.fulfill({contentType:'image/webp',body:image});
+      if(pathname==='/earth.webp'){
+        requests++;
+        return route.fulfill({contentType:'image/webp',body:image});
+      }
+      if(pathname==='/recovery.webp'){
+        recovery++;
+        return route.fulfill({contentType:'image/webp',body:recovery===1?image.subarray(0,18):image});
+      }
     }
     errors.push('unexpected request '+pathname);
     return route.abort();
@@ -91,6 +97,16 @@ try {
     }
     const stats={},controller=new AbortController();
     const page=earthCoverage(renderer,stats,controller.signal);
+    const BaseWorker=globalThis.Worker;
+    let offscreenResponses=0;
+    globalThis.Worker=class extends BaseWorker {
+      constructor(url,opts) {
+        super(url,opts);
+        if(opts?.name==='route overview')this.addEventListener('message',e=>{
+          if(e.data?.data?.length===4096*2048*4)offscreenResponses++;
+        });
+      }
+    };
     const chart=chartEarth('/earth.webp');
     const preview=page.uniform.value;
     const initial=poles(preview),first=difference(before,draw(preview,whole));
@@ -108,6 +124,7 @@ try {
     const source=chartContext.getImageData(0,0,width,height).data;
     chartCanvas.width=0;
     const offscreen=difference(source,(await chart).data);
+    globalThis.Worker=BaseWorker;
     const cached=globalThis.OffscreenCanvas;
     let sliced;
     try {
@@ -128,14 +145,28 @@ try {
     const leaked=renderer.info.memory.textures-memory;
     const state=partial.overview;
     staged.uniform.value.dispose();
-    controller.abort();full.dispose();old.dispose();
+    controller.abort();full.dispose();
+    globalThis.irtifaEarth='/recovery.webp';
+    const interrupted=new AbortController(),broken={};
+    const retry=earthCoverage(renderer,broken,interrupted.signal);
+    const saved=retry.uniform.value;
+    await retry.load();
+    const visible=saved===retry.uniform.value&&broken.overview==='preview'&&broken.overviewRetry===true;
+    await new Promise(resolve=>setTimeout(resolve,3050));
+    await retry.load();
+    const restored=difference(before,draw(retry.uniform.value,whole));
+    interrupted.abort();retry.uniform.value.dispose();old.dispose();
     target.dispose();quad.dispose();material.dispose();
     const error=gl.getError();
     renderer.dispose();
-    return {device,initial,final,first,stats,panes,offscreen,sliced,abort:{strips,leaked,state},error};
+    return {device,initial,final,first,stats,panes,offscreen,sliced,abort:{strips,leaked,state},offscreenResponses,visible,restored,error};
   });
-  console.log(JSON.stringify({...verdict,requests},null,2));
+  console.log(JSON.stringify({...verdict,requests,recovery},null,2));
   assert.equal(requests,2,'one old reference and one shared globe + chart');
+  assert.equal(recovery,2,'one broken response, then one fresh response');
+  assert.equal(verdict.visible,true);
+  assert.ok(verdict.restored.max<=1);
+  assert.equal(verdict.offscreenResponses,1);
   assert.equal(verdict.offscreen.max,0);
   assert.equal(verdict.sliced.max,0);
   assert.deepEqual(errors,[]);
