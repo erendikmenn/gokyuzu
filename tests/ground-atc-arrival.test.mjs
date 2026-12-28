@@ -7,7 +7,8 @@ const {document}=setupPage({host:'127.0.0.1'});
 const calls=[];
 const t={phase:'vacate',icao:'KSFO',stop:{ref:'A7'},lane:{inbound:true,turn:'left',end:{airport:'KSFO',ident:'28L'}}};
 const state={def:{id:'b737'}};
-const atc=createGroundATC(state,{play:(role,line)=>calls.push([role,line]),stop(){},busy:()=>false});
+let speaking=false;
+const atc=createGroundATC(state,{play:(role,line)=>calls.push([role,line]),stop(){},busy:()=>speaking});
 const strip=createATCStrip(document.body,op=>atc.intercept(t,op));
 const tick=dt=>{atc.update(t,dt);return strip.update(t);};
 const button=document.querySelector('button');
@@ -81,3 +82,20 @@ assert.equal(t.atc.stage,'reply');
 button.click();tick(2);
 assert.ok(t.atc.cleared);
 console.log('PASS no interphone collision on arrival, bounded silent readback');
+
+// KSFO 28R requires naming both intersecting strips. The local voice can
+// still be speaking after ten seconds once the identifiers are expanded.
+state.audio=null;
+state.def.id='a350';
+t.lane.end.ident='28R';t.phase='vacate';
+t.leg={phase:'vacate',via:[{ident:'01R'},{ident:'19R'}]};
+tick(0);button.click();tick(2);
+assert.match(t.atc.instruction,/01R.*19R.*28R/);
+speaking=true;tick(10.1);
+assert.equal(t.atc.stage,'receiving','do not truncate the crossing instruction');
+assert.ok(button.disabled && atc.intercept(t,'autoIn'));
+tick(8);
+assert.equal(t.atc.stage,'reply','bound a stalled local voice even on the longest instruction');
+speaking=false;button.click();tick(2);
+assert.ok(t.atc.cleared);
+console.log('PASS long KSFO readout has time to finish and a bounded recovery');
