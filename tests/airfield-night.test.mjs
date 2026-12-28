@@ -62,11 +62,19 @@ for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
     assert.ok(u.uFieldNose.value.w > 0 && u.uFieldWing.value.w === 0);
     assert.ok(Math.abs(u.uFieldGear.value.y - 2.75) < 1e-8);
     assert.equal(u.uFieldBody.value.x, spec.span / 2);
+    assert.equal(u.uFieldStructure.value.x, spec.structure.nacelle.x);
+    assert.equal(u.uFieldStructure.value.z, spec.structure.nacelle.clearance);
+    assert.equal(u.uFieldStructure.value.w, spec.structure.wingtip.z);
   }
 }
+updateFieldView(rig, spec, camera, 0);
+assert.equal(u.uFieldWheels.value, 0);
+updateFieldView(rig, spec, camera, .8);
+assert.ok(u.uFieldWheels.value > 0 && u.uFieldWheels.value < 1);
 state.landing = true;
 light.intensity = 30000;
 updateFieldView(rig, spec, camera);
+assert.equal(u.uFieldWheels.value, 1);
 assert.ok(Math.abs(u.uFieldNose.value.w * light.intensity - 11000) < 1e-8);
 assert.ok(Math.abs(u.uFieldWing.value.w * light.intensity - 68000) < 1e-8);
 light.intensity = 0;

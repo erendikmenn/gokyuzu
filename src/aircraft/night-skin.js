@@ -40,7 +40,8 @@ const fill = (grey) => `
     float nightN = ( 1.0 - uNightPaint.z * metalnessFactor ) * clamp( 0.25 * dot( vViewPosition, vViewPosition ) - 0.75, 0.0, 1.0 );
     float nightG = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); nightG *= nightG; vec3 nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN );
     nightC = diffuseColor.rgb / ( diffuseColor.rgb + uNightPaint.x );      // (the eye in the dark: white is held back, dark paint comes up)
-    totalEmissiveRadiance += nightC * vec3(.18,.15,.11) * (uNightApron * nightN);
+    float apronFacing = .7 + .35 * dot(normal, viewMatrix[1].xyz);
+    totalEmissiveRadiance += nightC * vec3(.18,.15,.11) * (uNightApron * nightN * apronFacing);
 ${grey ? '    nightC = mix( nightC, vec3( dot( nightC, vec3( 0.3333 ) ) ), uNightPaint.y );\n' : ''}    totalEmissiveRadiance += nightC * ( mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( normal, ( viewMatrix * vec4( uNightFrom, 0.0 ) ).xyz ) ) * ( uNightView.x * nightN ) + nightR * ( 0.7 * uNightView.y ) ) + nightR * ( 1.0 + 0.4 * uNightView.y );
   }
 `;

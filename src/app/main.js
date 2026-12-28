@@ -1795,7 +1795,7 @@ function frame(ts) {
     if (state.readyAt && mode === 'flight') card.begin();
     try {
       env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
-      if (state.night && NIGHTFX.apt && !backend.isNode) updateFieldView(state.rig, state.def?.spec, camera);
+      if (state.night && NIGHTFX.apt && !backend.isNode) updateFieldView(state.rig, state.def?.spec, camera, state.view?.visual?.gear);
       if (state.deckStrips && cameraRig.view === 'cockpit') { state.deckStrips.finish(); state.deckStrips = null; }   // (an atlas half up: setupCockpit)
       renderer.render(scene, camera);
       gpu.renderOk();

@@ -5,10 +5,12 @@ import * as THREE from 'three';
 import { NIGHTFX } from './night.js';
 
 const view = new THREE.Matrix4(), body = new THREE.Vector4(), gear = new THREE.Vector4();
+const structure = new THREE.Vector4(), wheels = { value: 1 };
 const nose = new THREE.Vector4(), wing = new THREE.Vector4();
 const optics = { value: 0 }; // 0 original spot, 1 nose and wings, 2 single fixed-wing lamp
 const uniforms = {
   uFieldView: { value: view }, uFieldBody: { value: body }, uFieldGear: { value: gear },
+  uFieldStructure: { value: structure }, uFieldWheels: wheels,
   uFieldNose: { value: nose }, uFieldWing: { value: wing }, uFieldOptics: optics,
 };
 let current, lights, spot;
@@ -27,14 +29,17 @@ function bind(rig, spec) {
   for (const { position: p } of trucks) { z += p.z; x += Math.abs(p.x); }
   gear.set(x / trucks.length, z / trucks.length, front.z, front.y);
   body.set(spec.span / 2, spec.length / 2, spec.fuselageRadius || 1, spec.chord || spec.length * .13);
+  const pod = spec.structure?.nacelle;
+  structure.set(pod?.x || 0, pod?.z || 0, pod?.clearance || 0, spec.structure?.wingtip?.z ?? .2*body.x);
   const lamps = spot?.userData.forwardLights;
   if (lamps?.nose && lamps.wing) optics.value = 1;
   else if (spec.category === 'fighter') optics.value = 2;
 }
 
-export function updateFieldView(rig, spec, camera) {
+export function updateFieldView(rig, spec, camera, extension = 1) {
   if (rig !== current || rig?.__lights !== lights) bind(rig, spec);
   if (!rig || !body.x) return;
+  wheels.value = THREE.MathUtils.smoothstep(extension, .65, .98);
   rig.object.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
   view.copy(rig.object.matrixWorld).invert().multiply(camera.matrixWorld);
@@ -50,25 +55,35 @@ export function updateFieldView(rig, spec, camera) {
 const fieldHead = `
 uniform mat4 uFieldView;
 uniform int uFieldOptics;
+uniform vec4 uFieldStructure;
+uniform float uFieldWheels;
 uniform vec4 uFieldBody, uFieldGear, uFieldNose, uFieldWing;
 
 // A soft sky occlusion footprint. Each receiver measures its own clearance
 // in the model frame: the wheels lift first at rotation, not all at once.
 float fieldVisibility(vec3 p) {
   float gap = abs(p.y - uFieldGear.w);
-  if (uFieldBody.x == 0. || gap > 4. || abs(p.z) > uFieldBody.y * 1.2) return 1.;
+  if (uFieldBody.x == 0. || gap > 4. || abs(p.z) > uFieldBody.y * 1.2 || abs(p.x) > uFieldBody.x*1.1) return 1.;
   float x = abs(p.x), r = uFieldBody.z;
   float tube = (1. - smoothstep(.4*r, 2.5*r, x)) *
                (1. - smoothstep(.72, 1.08, abs(p.z) / uFieldBody.y));
   float span = x / uFieldBody.x;
   float chord = uFieldBody.w * (1. - .6*min(1., span));
+  float sweep = mix(-.42*uFieldBody.w, uFieldStructure.w, min(1., span));
   float foil = (1. - smoothstep(.45, 1.1, span)) *
-               (1. - smoothstep(.2*chord, 1.4*chord, abs(p.z - (.55*x - .42*uFieldBody.w))));
+               (1. - smoothstep(.2*chord, 1.4*chord, abs(p.z - sweep)));
+  float shade = max(.51*tube,.32*foil)*(1. - smoothstep(.3,4.,gap));
+  // The underslung engines sit much closer to the ramp than the wing.
+  // Use each model's existing strike stations and nacelle clearance.
+  if (uFieldStructure.x > 0.) {
+    vec2 pod = (vec2(x,p.z) - uFieldStructure.xy) * vec2(1.,.58) / r;
+    shade = max(shade, .58 * (1. - smoothstep(.12,1.55,dot(pod,pod))) *
+                (1. - smoothstep(.5,3.,gap + uFieldStructure.z)));
+  }
   vec2 a = vec2(x, p.z) - uFieldGear.xy;
   vec2 b = vec2(x, p.z - uFieldGear.z);
   float wheel = 1. - smoothstep(.12, 1., min(dot(a,a)/(.6*r*r), dot(b,b)/(.23*r*r)));
-  return (1. - max(.51*tube,.32*foil)*(1. - smoothstep(.3,4.,gap))) *
-         (1. - .62*wheel*(1. - smoothstep(.15,1.1,gap)));
+  return (1. - shade) * (1. - .62*wheel*uFieldWheels*(1. - smoothstep(.15,1.1,gap)));
 }
 `;
 
