@@ -141,6 +141,28 @@ assert.equal(freed, 7, 'release all old slot buffers, materials and instances');
 generic.install(tile, fixture);
 generic.install(tile, fixture);
 assert.equal(testMap.children.length, 2, 'replace the same slot in place');
+// Two independently clipped taxiway fragments can differ by one MVT
+// coordinate at the cut. A perpendicular end cap leaves a thin crack even
+// under a main wheel near the centre of a 26 m lane (LTAI 18L).
+const seamY = tile.y+1;
+for (const [side, line] of [[0,[2420,3800,2450.85,4096]],[1,[2450.23,0,2481,296]]]) {
+  const y=tile.y+side, key=tile.x+'-'+y;
+  generic.install({...tile,key,y,slot:tile.slot+side},
+    {tile:[tile.x,y],taxi:[line],taxiRefs:['A'],apron:[]});
+  const mesh=testMap.getObjectByName('aeroways-'+key).getObjectByName('taxiways');
+  const p=mesh.geometry.attributes.position;
+  const at=i=>({x:p.getX(i),z:p.getZ(i)});
+  const mid=i=>({x:(p.getX(i)+p.getX(i+1))/2,z:(p.getZ(i)+p.getZ(i+1))/2});
+  const a=mid(0), b=mid(2), dx=b.x-a.x, dz=b.z-a.z;
+  const target=utm.fwd((tile.x+2450/4096)*360/16384-180,
+    Math.atan(Math.sinh(Math.PI*(1-seamY/8192)))*180/Math.PI);
+  for(let i=0;i<4;i++){
+    const point=at(i);
+    if ((i<2)===!!side) assert.ok(Math.abs(point.z+target[1])<.002,'caps share the tile edge');
+    const half=Math.abs((point.x-a.x)*dz-(point.z-a.z)*dx)/Math.hypot(dx,dz);
+    assert.ok(Math.abs(half-13)<.001,'keep the surveyed lane width');
+  }
+}
 generic.dispose();
 generic.install(tile, fixture); // late worker completion
 assert.equal(testMap.children.length, 1);

@@ -190,7 +190,7 @@ function batch(capacity=0) {
       }
     }
   }
-  function path(points, width, kind = 1, level = -.035, stations) {
+  function path(points, width, kind = 1, level = -.035, stations, cut) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     reserve(points.length*2);
     const edge=new THREE.Vector2();
@@ -205,6 +205,7 @@ function batch(capacity=0) {
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
       if (stations) stations.push({x:p.x,z:p.y,nx:offset.x/width,nz:offset.y/width,distance});
+      if (cut && (!i || i===points.length-1)) cut(i,offset,width);
       const k = vertex(edge.addVectors(p,offset), level, width, distance, kind);
       vertex(edge.subVectors(p,offset), level, -width, distance, kind);
       if (i) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
@@ -474,7 +475,20 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     if (plan.taxiRefs) {
       const lane = [];
       lane.ref = plan.taxiRefs[i] || '';
-      taxi.path(path,13,1.4,-.035,lane);
+      // The two clipped ends of a straight line can differ by a fraction
+      // of a z14 grid unit. Perpendicular end caps then leave a crack.
+      // Cut only these endpoint cross-sections along the common tile edge.
+      // Keep 13 m measured normal to the lane, with the same miter limit.
+      function seam(index,offset,width) {
+        const u=p[index*2],v=p[index*2+1];
+        const alongX=v===0 || v===4096, alongY=u===0 || u===4096;
+        if (alongX===alongY) return;
+        const [x,n]=projectTile(utm,tx+(u+(alongX ? 1:0))/4096,ty+(v+(alongY ? 1:0))/4096);
+        const edge=new THREE.Vector2(x-field.x-path[index].x,-n-field.z-path[index].y).normalize();
+        const dot=edge.dot(offset)/width;
+        if (Math.abs(dot)>=.66) offset.copy(edge).multiplyScalar(width/dot);
+      }
+      taxi.path(path,13,1.4,-.035,lane,resident ? null:seam);
       lanes.push(lane);
     } else taxi.path(path,13);
     if (plan.taxiRefs) continue;
