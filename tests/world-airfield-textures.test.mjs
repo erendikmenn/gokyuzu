@@ -36,7 +36,9 @@ function mount(record,streamed=false) {
 function bind(row) {
   for (const map of [row.ink,row.pad,row.wall,row.board]) if (map) cache.setTexture2D(map,0);
 }
-const home=mount(sample('SBGR'));
+// SBGR has a measured stand. Exercise generic apron sharing with two
+// unassigned records, then ensure assigned stands keep their own paint.
+const home=mount({...sample('SBGR'),id:'UNASSIGNED'});
 bind(home);
 assert.equal(uploads,4);
 for (let i=0;i<4;i++) {
