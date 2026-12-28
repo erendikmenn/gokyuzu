@@ -6,7 +6,7 @@ import { guidance, PUSH, stopAssist } from './guidance.js';
 // zero-fuel weight. Only bags moved and fuel delivered count, even on cancellation.
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture, planInbound, manifest = {}, load }) {
+export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest = {}, load }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
@@ -14,7 +14,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
     path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
-  let elapsed = 0, zfw, fuel, stopped = false, arriving;
+  let elapsed = 0, zfw, fuel, stopped = false, arriving, towOpen;
   const enter = (phase) => { t.phase = phase; elapsed = t.progress = 0; };
   const time = (seconds) => (t.progress = Math.min(1, elapsed / seconds));
   const safe = () => f.parkingBrake && f.engines.every((e) => e.out && e.n1 <= 0.05);
@@ -174,6 +174,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         }
         t.path=selected;
         t.alternate=null;
+        towOpen=watchTow?.(selected);
         if (cmd('brake', 0) === false) return cancel('Park freni bırakılamadı.');
         enter('towing');
         break;
@@ -304,6 +305,12 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         }
         if (elapsed > 15+length || (elapsed > .6 && f.parkingBrake)) { cancel('Geri itme durdu.'); break; }
         if (f.parkingBrake || !dt) break;
+        if(towOpen && !towOpen(t.moved)){
+          t.towSpeed=t.towAngle=0;
+          t.reason='Geri itme yolu kapandı. Park freni çekili.';
+          act('cancel');
+          break;
+        }
         // Smoothly approach walking speed in the bend and brake before
         // disconnecting. No frame can move the airframe more than 0.7 m.
         const curve=parts.length>1 && t.moved>parts[0].end-6 && t.moved<parts.at(-2).end+1;

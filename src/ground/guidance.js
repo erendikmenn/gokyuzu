@@ -103,13 +103,13 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
 
 // Follow the real wheel tracks, swept wing and tail instead of checking only
 // the straight lead-in. A clear stand can have a blocked exit on just one side.
-export function clearTowPath(apt,world,spec,path,free) {
+function towClearance(apt,world,spec,path,free) {
   const start=path.points[0];
   const paved=pavement(apt,start,path.length+spec.length);
   const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');
   const nose=start.nose, half=spec.span/2, tail=nose+spec.length*.5;
   const hits=(p,r,h=3.5)=>world.hitTest(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
-  for(const p of path.points) {
+  return p=>{
     if(free && !free(p)) return false;
     for(const {position:v} of contacts) {
       const w=atStand(p,-nose-v.z,v.x);
@@ -122,6 +122,28 @@ export function clearTowPath(apt,world,spec,path,free) {
     }
     for(let r=-spec.span*.14;r<spec.span*.15;r+=2.5)if(hits(atStand(p,4-tail,r),2.5,6))return false;
     if(hits(atStand(p,4-tail),3.5,spec.height-3))return false;
-  }
-  return true;
+    return true;
+  };
+}
+
+export function clearTowPath(apt,world,spec,path,free) {
+  return path.points.every(towClearance(apt,world,spec,path,free));
+}
+
+// The preview is a full sweep. While moving, recheck just the next few
+// poses against live wheels and scenery, without rescanning the whole trip.
+export function monitorTow(apt,world,spec,path,free) {
+  const clear=towClearance(apt,world,spec,path,free);
+  const native=apt.gate?.paved;
+  let next=0,checked=-1;
+  return s=>{
+    if(native && !apt.gate.paved)return false;
+    if(s<checked+.5)return true;
+    checked=s;
+    while(next<path.points.length-1 && path.points[next].s<s)next++;
+    for(let i=next;i<path.points.length && path.points[i].s<=s+4;i++){
+      if(!clear(path.points[i]))return false;
+    }
+    return true;
+  };
 }

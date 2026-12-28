@@ -343,7 +343,7 @@ export function createGroundPanel(hud, act, world) {
         label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
         line = fmtInt(t.moved)+' / '+fmtInt(t.path.length)+' m · '+fmtDec(t.towSpeed*KT)+' kt';
         note = exit+' · Güç verme, fren çekici kontrolünde.'; break;
-      case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=exit; break;
+      case 'unhook': label = 'Çekici ayrılıyor'; line='Park freni çekili'; note=t.reason || exit; break;
       case 'starting': label='Motorlar başlatılıyor'; line='N1 · %'+fmtInt(100*Math.max(...f.engines.map(e=>e.n1)));note='Rölanti bekleniyor. Park freni çekili.'; break;
       case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note='Park freni çekili.'; action = 'Motorları çalıştır'; break;
       case 'route':

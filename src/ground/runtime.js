@@ -10,7 +10,7 @@ import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
-import { clearStrip, clearTowPath, guidance, PUSH, taxiKey } from './guidance.js';
+import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
 import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
@@ -213,7 +213,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       return follow(lane,paths,strips);
     };
-    const usable=path=>clearTowPath(apt,world,f.spec,path,pose=>stands.clearForTow(stop,f.spec,pose,0));
+    const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
+    const usable=path=>clearTowPath(apt,world,f.spec,path,free);
+    const watchTow=path=>monitorTow(apt,world,f.spec,path,free);
     const planInbound = nose => {
       const paths=lines(),{strips}=navigation();
       // Check the whole stand turn in reverse before letting the driver
@@ -254,7 +256,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, planInbound, manifest, load });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest, load });
     // Query late-streamed paths again when the pilot stops. Synthetic
     // parking pads do not imply a surveyed route to a runway.
     trip.canPlanIn=()=>!load && !start && navigation().strips.length>0 && lines().length>0;
