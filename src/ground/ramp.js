@@ -37,7 +37,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   let stripes;
   let disposed = false, stable = false, fleet, library, trip, signalling;
   let nose = stop, path = roads.approach(stop);
-  let dock = 0, carts = 0, tanker = 0, tug = 0;
+  let dock = 0, carts = 0, tanker = 0, tug = 0, coupled;
   let useStairs = false, stairTravel = 0;
 
   // A terminal may stream in after the rest of the field. Do not swap a
@@ -72,7 +72,12 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     // During the first part of disconnect the trucks stand still while
     // the belt folds clear of the moving cargo hatch.
     const folding = t?.phase === 'disconnect' && t.carts > .78;
-    if (stable && !folding && !loading && !t?.tug && signalling === signal &&
+    // The pilot can wait for pushback clearance with the pin locked.
+    // Preserve the last pose by value: guidance may reuse its point.
+    const locked = t?.phase === 'push' && t.tug === 1 && t.guide?.p;
+    const sameTug = locked ? coupled && coupled.x===locked.x && coupled.z===locked.z &&
+      coupled.h===locked.h && coupled.angle===t.towAngle : !t?.tug && !tug;
+    if (stable && !folding && !loading && sameTug && signalling === signal &&
         dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
     signalling = signal;
     if (!dock && !carts && !tanker && (t?.dock || t?.carts || t?.tanker)) {
@@ -109,7 +114,8 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
     if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar);
     gear.finish();
-    stable = !loading && !tug && !tractor.driving && (!fleet.stairs || stairTravel === dock);
+    coupled = locked && { ...locked, angle:t.towAngle };
+    stable = !loading && (!!locked || (!tug && !tractor.driving)) && (!fleet.stairs || stairTravel === dock);
   }
 
   // Use the same absolute cache key as airports_props.js. Begin loading on
