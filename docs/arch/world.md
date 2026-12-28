@@ -71,11 +71,9 @@ checks every ident. `node tests/world-catalog.test.mjs --snapshot` checks two in
 pairs. `node tests/world-catalog.mjs` is an optional silent browser check of the real
 menu and keyboard interaction at three viewport sizes.
 
-The former `world-preview.test.mjs` and `world-preview.mjs` entry checks live in
-`world-entry.test.mjs`. The game menu, range retry, route changes and takeoff checks
-are in `world-game-menu.test.mjs`, `world-route-entry.test.mjs` and `world-game-flight.test.mjs`.
-The moving origin, manual control, date line and pole are exercised by the journey,
-chart and pair-flight tests.
+The [World test guide](world-tests.md) maps the former page checks to the game
+entry, menu, aircraft, terrain, weather and archive tests. It separates CPU checks
+from optional pixel and frame measurements.
 
 For the same pose test with the existing Rust toolchain and wasm32 target, build offline or use
 a local host-math binary as described in [rust-core.md](rust-core.md).
