@@ -62,15 +62,19 @@ function streets(ctx,layer,urban,ppm,size,counts) {
       ctx.lineWidth=Math.max(.7,width*ppm);
       ctx.stroke();
     };
-    stroke(width+32,.027*level,.23*level);
-    stroke(width+10,.12*level,.43*level);
-    stroke(width,.33*level,.58*level);
+    // The SF land shader suppresses values below .12. A lit minor
+    // street needs to clear that threshold even at partial coverage,
+    // while the unlit shoulders should have only indirect light.
+    const power=level**.68;
+    stroke(width+32,.045*power,.24*power);
+    stroke(width+10,.16*power,.42*power);
+    stroke(width,(led?.39:.46)*power,.58*power);
     // Local pools of light are smaller than the road surface. Vary their
     // spacing by class and keep the uninterrupted lamp band underneath.
     if(level>.2) {
       const gap=(led?38:level>.6?33:45)*ppm;
       ctx.setLineDash([Math.max(.45,.9*ppm),gap]);
-      stroke(Math.min(4.4,width*.64),.73*level,.75*level);
+      stroke(Math.min(4.4,width*.64),.84*power,.77*power);
       ctx.setLineDash([]);
     }
   }
@@ -78,14 +82,16 @@ function streets(ctx,layer,urban,ppm,size,counts) {
 
 function neighbourhoods(ctx,layers,size,ppm,counts) {
   const uses=layers.landuse;
+  let urban=false;
   for(let i=0;i<uses?.length;i++) {
     const f=uses.feature(i);
     if(f.type!==3||!['residential','commercial','retail','industrial'].includes(f.properties.class))continue;
+    urban=true;
     ctx.fillStyle=colour(0,0,f.properties.class==='residential'?.13:.18);
     ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,true);ctx.fill('evenodd');
   }
   const homes=layers.building;
-  if(!homes)return;
+  if(!homes)return urban;
   // One soft neighbourhood patch per footprint. Do not duplicate facade
   // windows in the terrain, and never span disjoint buildings in one way.
   const field=new Uint16Array(64*64);
@@ -115,6 +121,7 @@ function neighbourhoods(ctx,layers,size,ppm,counts) {
     ctx.fillStyle=colour(.035*level,0,.13+.095*level);
     ctx.fill();
   }
+  return urban || counts.buildings>0;
 }
 
 function water(ctx,layers,size,ppm) {
@@ -140,8 +147,8 @@ export function paintLamps(ctx,bytes,{size,z,lat}) {
   try {
     ctx.lineCap=ctx.lineJoin='round';
     ctx.globalCompositeOperation='lighten';
-    neighbourhoods(ctx,layers,size,ppm,counts);
-    streets(ctx,layers.transportation,counts.buildings>0,ppm,size,counts);
+    const urban=neighbourhoods(ctx,layers,size,ppm,counts);
+    streets(ctx,layers.transportation,urban,ppm,size,counts);
     water(ctx,layers,size,ppm);
     return counts;
   } finally {ctx.restore();}

@@ -190,14 +190,14 @@ ${streetSurface}
 const surveyNight = /* glsl */`
 if(uNight>.5) {
 #define SF_NIGHT_LAND 1
-#define SF_NIGHT_GAIN .55
-#define SF_NIGHT_WATER .5
+#define SF_NIGHT_GAIN .91
+#define SF_NIGHT_WATER .74
 ${NIGHT_GROUND_FRAG}
 #undef SF_NIGHT_WATER
 #undef SF_NIGHT_GAIN
 #undef SF_NIGHT_LAND
-  vec3 moon=vec3(.014,.023,.047);
-  vec3 bounce=streetLights.b*vec3(.125,.084,.044);
+  vec3 moon=vec3(.019,.025,.041);
+  vec3 bounce=streetLights.b*vec3(.213,.144,.071);
   vec3 base=min(diffuseColor.rgb,vec3(.32))+.035;
   totalEmissiveRadiance+=base*(moon+bounce)*sfLandA;
   totalEmissiveRadiance+=vec3(.001,.003,.008)*(1.-sfLandA);

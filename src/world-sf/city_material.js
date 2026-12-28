@@ -314,7 +314,7 @@ if (uCityNight > 0.0) {
   float up = clamp(dot(normal, viewMatrix[1].xyz), 0.0, 1.0);
   float low = exp2(-0.74 * abs(vFacade.y));
   float wash = (1.0 - up) * (0.19 + 0.81 * low) * (0.4 + 0.6 * cityHashU(bs, 4u, 13u));
-  vec3 sky = vec3(0.020, 0.032, 0.056) * (0.74 + 0.36 * up);
+  vec3 sky = vec3(0.024, 0.032, 0.046) * (0.74 + 0.36 * up);
   vec3 bounce = vec3(0.157, 0.092, 0.045) * wash;
   totalEmissiveRadiance += (diffuseColor.rgb + 0.021) * (sky + bounce) * uCityNight;
   // Retain the SF window masks and per-floor variation. At a distance a
