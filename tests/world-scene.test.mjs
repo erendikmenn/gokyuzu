@@ -15,7 +15,7 @@ globalThis.matchMedia = () => ({matches:false});
 document.baseURI = location.href;
 T.TextureLoader.prototype.load = () => new T.Texture();
 for (const name of ['detail','waves']) net.files.set('assets/sf/terrain/'+name+'.png',new Uint8Array(8));
-const { worldScene,runwayViews } = await import('../tools/qa/world-scene.mjs');
+const { worldScene,runwayViews,surveyFlight } = await import('../tools/qa/world-scene.mjs');
 const renderer = Object.assign(card(),{ setSize() {}, copyTextureToTexture() {}, dispose() {}, forceContextLoss() {} });
 const { camera,scene,map,render,dispose,floor } = await worldScene({ renderer,archive:false,field:sample('YSSY') });
 try {
@@ -39,6 +39,28 @@ try {
 } finally { dispose(); }
 assert.equal(floor.object.parent,null);
 console.log('PASS  native SF scene, five runway centre rays, visible markings and disposal');
+
+
+const origin = {lat:36.53,lon:29.105}, target = {lat:36.68,lon:29.12};
+const survey = await worldScene({renderer,archive:false,origin,altitude:1250});
+try {
+  for (const rate of [1,2,4,8,16]) {
+    const fly = surveyFlight(survey,origin,target,1250);
+    fly(0);
+    const { stats } = survey.floor;
+    const start = stats.crossings;
+    for (let i=0; i<65; i++) {
+      const p = fly(.2*rate);
+      const {x,y,z} = survey.camera.position;
+      const q = survey.map.utm.inv(x,-z);
+      assert.ok(Math.abs(q.lon-p.lon)+Math.abs(q.lat-p.lat)<1e-7);
+      assert.equal(y,1250);
+      assert.ok(stats.resident<=stats.imageryMiB && stats.imageryMiB<=40);
+    }
+    assert.ok(stats.crossings>start,rate+'x');
+  }
+} finally { survey.dispose(); }
+console.log('PASS  game survey crossing positions and page allocation at 1, 2, 4, 8 and 16x');
 
 if (process.env.STAGE_DIR) {
   const serve = archiveRoute();

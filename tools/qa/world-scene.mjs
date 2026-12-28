@@ -4,6 +4,7 @@ import * as T from 'three';
 import { createSFWorld } from '../../src/world-sf/index.js';
 import { loadWorldAssets } from '../../src/maps/world/game-data.js';
 import { worldAnchor } from '../../src/maps/world/game-map.js';
+import { createJourney } from '../../src/maps/world/journey.js';
 import { freeGrid } from '../../src/maps/world/free-grid.js';
 
 export async function worldScene({ origin, field, width=960, height=540, altitude=1000, fov=45,
@@ -48,4 +49,19 @@ export function runwayViews(length) {
     ['descent',-310,440,350,-380], ['apron',95,225,-length/2+158,-length/2],
     ['reverse',0,60,-length-285,180-length],
   ];
+}
+
+// Follow a geodesic with the host camera. The terrain stays in the
+// flight's coordinates while the survey grid follows the eye.
+export function surveyFlight({camera,map,render},start,end,altitude) {
+  const flight = createJourney(start,end,altitude);
+  return seconds => {
+    flight.step(seconds);
+    const {lon,lat,altitudeM,headingDeg} = flight.point;
+    const [x,n] = map.utm.fwd(lon,lat);
+    camera.position.set(x,altitudeM,-n);
+    camera.rotation.set(-.42,-headingDeg*Math.PI/180,0,'YXZ');
+    render(seconds);
+    return flight.point;
+  };
 }
