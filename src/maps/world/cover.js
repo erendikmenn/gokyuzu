@@ -185,7 +185,11 @@ vec4 vectorSample(vec2 uv,float dist,out float coverage) {
   vec2 inward=min(pos,1.-pos);
   if (inward.x<.43) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.43,inward.x));
   if (inward.y<.43) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.43,inward.y));
-  vec4 layer=textureLod(uCoverMap,vec3(pos,float(k)),0.);
+  // A texel from the MVT buffer on all four sides continues roads and
+  // waterways through a boundary without bleeding into another slot.
+  vec2 size=vec2(textureSize(uCoverMap,0).xy);
+  vec2 st=(1.+pos*(size-2.))/size;
+  vec4 layer=textureLod(uCoverMap,vec3(st,float(k)),0.);
   // Keep the forward neighbourhood readable through the middle distance.
   // Incoming rows already have neighbour feathering. Only fade in the
   // outer part of the window, with no second distance cut in the land shader.

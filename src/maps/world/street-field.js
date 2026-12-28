@@ -66,14 +66,15 @@ function segment(pixels,size,ppm,x,y,X,Y,half,kind,start) {
   return start+metres;
 }
 
-export function streetField(pixels,size,ppm,lines) {
+export function streetField(pixels,size,ppm,lines,gutter=0) {
+  const offset=gutter-.5;
   for(const [feature,width] of lines) {
-    const scale=size/feature.extent,kind=streetClass(feature.properties,width);
+    const scale=(size-2*gutter)/feature.extent,kind=streetClass(feature.properties,width);
     for(const ring of feature.loadGeometry()) {
       if(ring.length<2)continue;
-      let x=ring[0].x*scale-.5,y=ring[0].y*scale-.5,start=0;
+      let x=ring[0].x*scale+offset,y=ring[0].y*scale+offset,start=0;
       for(let i=1;i<ring.length;i++) {
-        const X=ring[i].x*scale-.5,Y=ring[i].y*scale-.5;
+        const X=ring[i].x*scale+offset,Y=ring[i].y*scale+offset;
         start=segment(pixels,size,ppm,x,y,X,Y,width*.5,kind,start);
         x=X;y=Y;
       }

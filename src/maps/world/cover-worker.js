@@ -47,7 +47,11 @@ self.onmessage=async ({data:job})=>{
     c.reset();
     let counts,rgba;
     if(job.night) {
-      counts=paintLamps(c,bytes,job);
+      // MVT ways extend across each tile. Preserve a one-pixel gutter
+      // for the same filtered sample on both sides of the seam.
+      c.fillStyle='#000';c.fillRect(0,0,size,size);
+      c.translate(1,1);
+      counts=paintLamps(c,bytes,{...job,size:size-2});
       rgba=c.getImageData(0,0,size,size).data.buffer;
     } else ({counts,rgba}=surveyCover(c,bytes,job));
     let city,airport,bridges;

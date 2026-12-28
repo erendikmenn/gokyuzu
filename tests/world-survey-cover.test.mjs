@@ -31,6 +31,14 @@ assert.equal(pixel(first,20,30)[3],64);
 assert.equal(pixel(first,32,8)[3],96);
 const paint=[...Array(size).keys()].filter(x=>pixel(first,x,30)[1]);
 assert.ok(paint.length>=14&&paint.length<30,'dashes leave regular gaps');
+// Opposite gutter texels coincide at a tile boundary. Include an oblique
+// road because an axis-aligned crossing alone can hide a half-texel shift.
+const east=image(),west=image();
+const side=offset=>street({class:'minor'},[[61-offset,13],[195-offset,91]]);
+streetField(west,size,ppm,[side(0)],1);
+streetField(east,size,ppm,[side(extent)],1);
+for(let y=0;y<size;y++)for(let x=0;x<2;x++)
+  assert.deepEqual(pixel(west,x+size-2,y),pixel(east,x,y));
 const elevated=image();
 for(let i=2;i<elevated.length;i+=4)elevated[i]=255;
 streetField(elevated,size,ppm,[street({class:'secondary',brunnel:'bridge'},[[-3,-3],[147,147]])]);

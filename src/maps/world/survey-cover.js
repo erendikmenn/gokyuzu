@@ -3,7 +3,6 @@
 // space, water and road class. A raised deck retains the water below it.
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-
 import { streetField, streetWidth } from './street-field.js';
 
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
@@ -29,7 +28,8 @@ function trace(ctx, feature, size, color, width = 0) {
 
 export function surveyCover(ctx, bytes, { lat, z, size }) {
   const { layers } = new VectorTile(new PbfReader(new Uint8Array(bytes)));
-  const ppm = size * 2**z / (40030228.88 * Math.cos(lat * Math.PI / 180));
+  const inner=size-2;
+  const ppm = inner * 2**z / (40030228.88 * Math.cos(lat * Math.PI / 180));
   const counts = { buildings:layers.building?.length || 0, roads:0, bridges:0, rail:0,
     aeroways:layers.aeroway?.length || 0, water:0, land:0 };
   ctx.save();
@@ -38,12 +38,13 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
     // coverage in their own channels, freeing alpha for the road class.
     ctx.fillStyle='#000';
     ctx.fillRect(0,0,size,size);
+    ctx.translate(1,1);
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const layer of [layers.landuse,layers.landcover]) {
       for (let i = 0; i < layer?.length; i++) {
         const f = layer.feature(i);
         if (f.type !== 3 || !trees.has(f.properties.class)) continue;
-        trace(ctx, f, size, '#00ff00');
+        trace(ctx, f, inner, '#00ff00');
         counts.land++;
       }
     }
@@ -51,7 +52,7 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
       for (let i = 0; i < layer?.length; i++) {
         const f = layer.feature(i), p = f.properties;
         if (f.type < 2 || p.brunnel === 'tunnel' || p.intermittent === 1) continue;
-        trace(ctx, f, size, '#0000ff', (p.class === 'river' ? 11 : p.class === 'canal' ? 6 : 2)*ppm);
+        trace(ctx, f, inner, '#0000ff', (p.class === 'river' ? 11 : p.class === 'canal' ? 6 : 2)*ppm);
         counts.water++;
       }
     }
@@ -62,11 +63,11 @@ export function surveyCover(ctx, bytes, { lat, z, size }) {
       if(p.brunnel==='bridge'||p.class==='pier'||p.class==='bridge')counts.bridges++;
       if(p.class==='rail'||p.class==='transit')counts.rail++;
       else counts.roads++;
-      if(f.type===3)trace(ctx,f,size,'#eb0000');
+      if(f.type===3)trace(ctx,f,inner,'#eb0000');
       else lines.push([f,width]);
     }
     const pixels=ctx.getImageData(0,0,size,size).data;
-    streetField(pixels,size,ppm,lines);
+    streetField(pixels,size,ppm,lines,1);
     return {counts,rgba:pixels.buffer};
   } finally {
     ctx.restore();
