@@ -287,7 +287,8 @@ export function streamRegions(ctx,base,registry,factories){
   const skyFrame={id:null,blend:0,camera:null,matrix:null,city:0,yaw:0,lens:createSurveyLens()};
   const moving=movingChart(utm), vicinity=movingChart(utm,430000);
   const continuous=registry.tr?.includesIstanbul;
-  function select(p,position) {
+  let surveyEdge,edgeX,edgeZ,lastEdge;
+  function select(p,position,dt=0) {
     const match=selectRegion(p,districts||fields,pack?.id);
     if(!continuous)return match;
     const bay=bayDistance(p);
@@ -296,7 +297,17 @@ export function streamRegions(ctx,base,registry,factories){
     // Keep the entire fade within that ring. Field protection still wins.
     const cruise=id==='tr'?T.MathUtils.smoothstep(position?.y??0,1200,4500):0;
     let d=Math.min(bay,surveyDistance(p,cruise),match?.d??Infinity);
-    if(d>=(pack?.id===id?release:preload))return null;
+    const prior=surveyEdge;
+    surveyEdge=d;
+    if(d>=release)return null;
+    if(d>=preload && pack?.id!==id && !(pending && desired===id)) {
+      // At 16× a 4K facade atlas can take longer than the last 7 km
+      // before the first blend. Only use the outer retention band while
+      // converging in cruise. A cut or a grid rebase is not a velocity.
+      const travel=position?Math.hypot(position.x-edgeX,position.z-edgeZ):0;
+      const closing=Math.min(travel,prior-d);
+      if(!(position?.y>=1500 && dt>0 && travel<6500*dt && Number.isFinite(prior) && d-10000<5*closing/dt))return null;
+    }
     if(position)d=Math.max(d,fieldMargin(position,base.fields));
     return {id,d};
   }
@@ -397,7 +408,6 @@ export function streamRegions(ctx,base,registry,factories){
   // Signed distance to the nearest surveyed edge increases only on the
   // outbound leg. Use real metres per wall second, so an accelerated leg
   // has the same time to fetch elevation, decode imagery and fade pages in.
-  let edgeX,edgeZ,lastEdge;
   function approachingExit(position,d,dt) {
     const travel=Math.hypot(position.x-edgeX,position.z-edgeZ);
     const closing=Math.min(travel,d-lastEdge);
@@ -408,7 +418,7 @@ export function streamRegions(ctx,base,registry,factories){
   function tick(position,dt,camera){
     preparePosition(position);
     const point=geo(position);
-    const match=select(point,position);
+    const match=select(point,position,dt);
     desired=match?.id||null;
     // An Istanbul preload can interrupt a Turkish district while it is
     // still on screen. Finish the outgoing fade before recycling that pack.
