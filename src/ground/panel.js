@@ -325,7 +325,10 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const card = el('article', '', root), head = el('header', '', card);
   const stand = el('span', '', head), flag = el('span', '', head);
   const canvas = el('canvas', '', card);
-  const {box,show}=flightCaption();
+  const {box,show}=flightCaption(()=>{
+    const keys=controls();
+    return keys.kb ? 'B' : keys.label('brake');
+  });
   function placeCaption(){
     if(!root.hidden && !card.hidden)card.insertBefore(box,canvas);
     else if(!box.parentNode || box.parentNode===card){

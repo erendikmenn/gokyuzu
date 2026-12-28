@@ -8,6 +8,7 @@ import { createRoute } from '../src/nav/route.js';
 import { createLegMetrics } from '../src/core/leg-metrics.js';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { createGroundOps, nextRunway, planNext } from '../src/ground/runtime.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { loadField } from './ground-field.mjs';
 
 const { window, document, Ev } = setupPage({ host: '127.0.0.1' });
@@ -103,4 +104,18 @@ assert.ok(end.landing && end.airport !== 'KSFO');
 planNext(state, end);
 assert.equal(state.navRoute.approach.name, end.name);
 assert.ok(state.navRoute.hasActive);
+
+// The rollout hint is shown before F8 can open. Use the same brake as the taxi card.
+state.audio={muted:true};
+const r=runwayEnds(world.runways).find(r=>r.airport==='KSFO' && r.ident==='28R');
+view.reset({x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
+const caption=document.querySelector('.gk-flight-atc');
+for(const [device,brake] of [['kb','B'],['touch','FREN'],['pad','A']]){
+  input.touchMode=device==='touch';
+  input.gamepadConnected=device==='pad';
+  host.model._emit('touchdown',{onRunway:true});
+  ops.frame(host.frame(),3);
+  assert.ok(!caption.hidden && caption.textContent.includes('runway 28R'));
+  assert.match(caption.querySelector('small').textContent,new RegExp('^'+brake+' ile '));
+}
 console.log('PASS ground runtime: local start, synchronous acceptance, ineligible requests, F8, reset, route');
