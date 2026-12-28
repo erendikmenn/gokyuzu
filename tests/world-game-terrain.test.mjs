@@ -16,8 +16,8 @@ globalThis.document = { createElement: () => ({ getContext: () => ({
 }) }) };
 THREE.TextureLoader.prototype.load = () => new THREE.Texture();
 globalThis.irtifaStage = {};
-globalThis.irtifaEarth = 'data:,';
-const materials=['assets/sf/terrain/detail.png','assets/sf/terrain/waves.png'];
+globalThis.irtifaEarth = 'earth.webp';
+const materials=['assets/sf/terrain/detail.png','assets/sf/terrain/waves.png',globalThis.irtifaEarth];
 for(const name of materials)net.files.set(name, new Uint8Array(8));
 globalThis.irtifaWorldLive = true;
 // A ridge north of the airport, a 24 m survey error along the runway.
@@ -130,7 +130,10 @@ await seconds(.5);
 assert.ok(asked.includes('v1/dem/209/48.gz'));
 assert.ok(asked.some(id => id.startsWith('v1/20/')));
 const textures=()=>net.log.filter(path=>!path.endsWith('/build.json')).sort();
-assert.deepEqual(textures(), materials, 'reuse only the original wave and detail textures outside surveyed cities');
+assert.deepEqual(textures(), materials, 'one shared globe and only the original wave and detail textures outside surveyed cities');
+assert.equal(u.uEarth.value.name,'earth-overview');
+assert.equal(u.uEarth.value.wrapS,THREE.RepeatWrapping);
+assert.equal(u.uEarth.value.wrapT,THREE.ClampToEdgeWrapping);
 assert.equal(scene.getObjectByName('sf-ships'), undefined);
 console.log('PASS native world tiles, field elevation, orientation, night and main-thread fallback');
 
