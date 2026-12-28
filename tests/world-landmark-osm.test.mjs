@@ -45,6 +45,9 @@ const surveyed={
   'tokyo-tower':[46,48,49,49,117,134,150,160,181,381,577,819,1009,3653],
   'tokyo-skytree':[23,222,532,956,1875],
   'zojo-ji':[476,2803],
+  'anitkabir':[13,18,19,22,24,45,52,126,126,133,174,178,978,1030,2554,3152,3152],
+  'atakule':[76,401,5741],
+  'kocatepe':[26,29,33,34,602,2546],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
@@ -93,12 +96,14 @@ function audit(site) {
     console.log('SKIP',site.id,'without optional reference tile',key);
     return;
   }
-  const margin=300*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));
+  // Include both distant entrance towers at the end of the Road of Lions.
+  const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
+  const margin=(radius+60)*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));
   const masked=[];
   // Close landmarks share a search disc. Charge a replaced footprint only
-  // to its nearest site, retaining the full 240 m check for neighbouring lots.
+  // to its nearest site, retaining at least 240 m for neighbouring lots.
   const nearby=landmarkSites.filter(s=>s!==site).map(s=>grid.fwd(s.lon,s.lat))
-    .filter(([x,n])=>Math.hypot(x,n)<480);
+    .filter(([x,n])=>Math.hypot(x,n)<2*radius);
   let kept=0;
   for(let i=Math.floor(x-margin);i<=x+margin;i++)for(let j=Math.floor(y-margin);j<=y+margin;j++) {
     const lon=(i+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-(j+.5)/8192)))*180/Math.PI;
@@ -106,7 +111,7 @@ function audit(site) {
     for(const [u,v,area] of anchors(i,j)) {
       const east=X+a*u+k*v, south=-N+b*u+d*v;
       const distance=Math.hypot(east,south);
-      if(distance>240)continue;
+      if(distance>radius)continue;
       if(!layer.excludes(east,south))kept++;
       else if(!nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))masked.push(area);
     }

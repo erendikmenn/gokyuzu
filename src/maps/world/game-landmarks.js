@@ -16,6 +16,9 @@ import { dubaiFrame } from './landmark-dubai-frame.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
 import { zojoji } from './landmark-zojoji.js';
+import { anitkabir } from './landmark-anitkabir.js';
+import { atakule } from './landmark-atakule.js';
+import { kocatepe } from './landmark-kocatepe.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -653,6 +656,7 @@ const build = {
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
+  anitkabir, atakule, kocatepe,
 };
 
 // Reusable, metre-scale asset. The caller owns the result. A site with
