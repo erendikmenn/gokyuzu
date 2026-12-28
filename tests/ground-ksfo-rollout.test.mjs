@@ -7,8 +7,11 @@ import {atStand} from '../src/ground/stands.js';
 import {along} from '../src/ground/taxi-graph.js';
 import jet from '../src/aircraft/a350/spec.js';
 
-for (const make of models) {
-  const g=groundGame('KSFO',{make,spec:jet});
+import narrow from '../src/aircraft/a320neo/spec.js';
+import boeing from '../src/aircraft/b737/spec.js';
+
+for (const make of models) for (const spec of [jet,narrow,boeing]) {
+  const g=groundGame('KSFO',{make,spec});
   const {world,f,gate,ops}=g;
   try {
     const extra=await parkedColliders(g), hit=world.hitTest;
@@ -22,7 +25,9 @@ for (const make of models) {
     const {lane,driver}=t;
     assert.equal(lane.end.ident,'01L');
     assert.ok(Math.abs(along(lane.end,lane.points[1])-1777)<1);
-    assert.deepEqual(lane.legs[0].via.map(s=>s.ident),['28L','28R']);
+    // Different rollout distances. The A320 and 737 stop with a part of
+    // the fuselage over 28L and 28R respectively, beyond the centreline.
+    assert.deepEqual(lane.legs[0].via.map(s=>s.ident),spec===boeing ? ['28R'] : ['28L','28R']);
     assert.deepEqual(lane.legs.filter(l=>l.phase==='cross').map(l=>l.strip.ident),['28R','28L']);
     let samples=0;
     for(const leg of lane.legs) {

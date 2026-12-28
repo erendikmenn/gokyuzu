@@ -1,4 +1,5 @@
 import { across, along, clearance, stripInterval } from './taxi-graph.js';
+import { atStand } from './stands.js';
 import { sampleLane } from './taxi-driver.js';
 
 // Clip the actual segments against the strip with room for the wings.
@@ -17,11 +18,39 @@ function conflicts(points,r,margin) {
   return hits;
 }
 
-function crossing(lane,r,spec) {
+// A real rollout can stop with the nose past the intersecting centre
+// line but the fuselage still on the crossing (e.g. KSFO 01L). Require
+// the measured heading and an actual body overlap, then a straight exit
+// under Tower control. A route diagram alone cannot prove this.
+function clearing(lane,r,spec,nose,first) {
+  const {points,end}=lane;
+  if(!end?.ident || !Number.isFinite(nose?.h) || !r.ident)return false;
+  const h=nose.h*Math.PI/180;
+  if(points[0].x!==nose.x || points[0].z!==nose.z ||
+      Math.sin(h)*end.dx-Math.cos(h)*end.dz<Math.cos(2*Math.PI/180))return false;
+  const front=spec.contacts.find(c=>c.kind==='nose');
+  const tail=atStand(nose,front.position.z-spec.length/2);
+  if(!stripInterval(tail,nose,r,0))return false;
+  const until=(first?.from===0 ? first.to : 0)+spec.length+10;
+  if(until>lane.hold)return false;
+  const out=sampleLane(points,until);
+  const delta=across(r,out)-across(r,nose);
+  if(across(r,nose)*delta<0 || Math.abs(delta)<.8*until ||
+      clearance(r,out)<r.width/2+spec.length+9)return false;
+  const ahead=[tail,...points.filter(p=>p.s<until),out];
+  return ahead.every((p,i)=>clearance(end,p)<=2 && along(r,p)>=0 && along(r,p)<=r.length &&
+    (!i || along(end,p)>along(end,ahead[i-1])));
+}
+
+function crossing(lane,r,spec,nose) {
   const hits=conflicts(lane.points,r,spec.span/2+4);
+  if(clearing(lane,r,spec,nose,hits[0])) {
+    if(hits[0]?.from===0)hits.shift();
+    hits.unshift({strip:r,from:0,via:true});
+  }
   if(!hits.length)return [];
   if(!r.ident || hits.length>2)return null;
-  const first=pass(lane,r,spec,hits[0]);
+  const first=hits[0].via ? hits[0] : pass(lane,r,spec,hits[0]);
   if(!first)return null;
   if(hits.length===1)return [first];
   // A crossing on the active landing runway can be followed by a
@@ -67,8 +96,8 @@ function pass(lane,r,spec,{from,to}) {
 // Each leg ends at a full stop. A clearance is valid for that leg only.
 // Parallel strips can leave too little room for a separate Ground segment;
 // the intervening hold then belongs directly to the next Tower exchange.
-export function arrivalLegs(lane,others,spec) {
-  return taxiLegs(lane,others,spec,'inbound');
+export function arrivalLegs(lane,others,spec,nose) {
+  return taxiLegs(lane,others,spec,'inbound',nose);
 }
 
 // Ground may take a departure only as far as the final hold. Entry
@@ -77,10 +106,10 @@ export function departureLegs(lane,others,spec) {
   return taxiLegs({...lane,end:null,apron:lane.hold},others,spec,'route');
 }
 
-function taxiLegs(lane,others,spec,phase) {
+function taxiLegs(lane,others,spec,phase,nose) {
   const events=[];
   for(const strip of others) {
-    const passes=crossing(lane,strip,spec);
+    const passes=crossing(lane,strip,spec,nose);
     if(!passes)return null;
     events.push(...passes);
   }

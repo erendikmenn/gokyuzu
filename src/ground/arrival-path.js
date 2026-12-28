@@ -43,7 +43,7 @@ function trace(nose,end,item,spec,others,join) {
   for(let i=final.points.length-2;i>=0;i--)append(final.points[i]);
   const turn=end && (across(end,points.find(p=>p.s>=hold))>0?'right':'left');
   const lane={points,length,apron,hold:hold||length,end,turn,inbound:true,leadIn:final};
-  lane.legs=arrivalLegs(lane,others,spec);
+  lane.legs=arrivalLegs(lane,others,spec,nose);
   return lane.legs && lane;
 }
 

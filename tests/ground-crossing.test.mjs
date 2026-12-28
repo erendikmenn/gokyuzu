@@ -59,13 +59,13 @@ for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L'
 
 // Crossing a mapped runway is not permission to use it as a taxiway.
 const strip={px:0,pz:-1500,dx:0,dz:1,width:60,length:3000,ident:'18'};
-function legs(xz,r=strip,arrival={}) {
+function legs(xz,r=strip,arrival={},nose) {
   let length=0;
   const points=xz.map(([x,z],i)=>{
     if(i)length+=Math.hypot(x-xz[i-1][0],z-xz[i-1][1]);
     return {x,z,s:length};
   });
-  return arrivalLegs({points,length,apron:length-50,...arrival},[r],jet);
+  return arrivalLegs({points,length,apron:length-50,...arrival},[r],jet,nose);
 }
 assert.deepEqual(legs([[-300,0],[300,0]]).map(l=>l.phase),['inbound','cross','inbound']);
 assert.equal(legs([[-300,0],[0,0],[0,400],[300,400]]),null,'taxi along runway');
@@ -88,6 +88,17 @@ assert.deepEqual(legs(stop,strip,{end,hold:423})[0].via,[strip]);
 assert.equal(legs(stop),null,'no automatic clearance on a taxiway in the protected area');
 assert.equal(legs(stop,{...strip,ident:''},{end,hold:423}),null,'unidentified intersection');
 assert.equal(legs([[8,0],...stop.slice(1)],strip,{end,hold:423}),null,'past the intersection');
+// With the measured pose and a fuselage still across the pavement,
+// Tower may explicitly clear the rest of the roll. The same geometry
+// is insufficient when the player has turned or cleared the crossing.
+const partlyOver=(x,nose,next=[])=>legs([[x,0],...next,...stop.slice(1)],strip,{end,hold:380},nose);
+assert.deepEqual(partlyOver(8,{x:8,z:0,h:90})[0].via,[strip]);
+assert.deepEqual(partlyOver(80,{x:80,z:0,h:90})[0].via,[strip]);
+assert.equal(partlyOver(8,{x:8,z:0,h:85}),null,'unverified heading');
+assert.equal(partlyOver(8,{x:5,z:0,h:90}),null,'stale pose');
+assert.equal(partlyOver(8,{x:8,z:0,h:90},[[32,5]]),null,'premature turn');
+assert.equal(partlyOver(8,{x:8,z:0,h:90},[[5,0]]),null,'backtracking');
+assert.deepEqual(partlyOver(100,{x:100,z:0,h:90})[0].via,[],'fully beyond crossing');
 assert.equal(legs([[-8,0],[0,5],...stop.slice(1)],strip,{end,hold:423}),null,'turn within the intersection');
 assert.equal(legs([[-8,0],[-14,0],...stop.slice(1)],strip,{end,hold:423}),null,'backtrack inside crossing');
 assert.equal(legs(loop),null,'no two arbitrary taxi crossings');
