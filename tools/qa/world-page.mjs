@@ -28,7 +28,7 @@ export async function withWorldPage(test, { serve, ...options } = {}) {
           '<!doctype html><link rel="icon" href="data:,">' + imports + '<div id="app"></div>' });
         if (pathname === '/build.json') return route.fulfill({ json:{} });
         if (serve && await serve(pathname, route)) return;
-        const file = /^\/(?:src|tests|tools\/qa|node_modules\/three|data\/(?:sf|ist|tr|world)|assets\/(?:aircraft\/a350|sf|lagoon))\/[\w./-]+\.(m?js|json|wasm|glb|png|jpg|webp)$/.exec(pathname);
+        const file = /^\/(?:src|tests|tools\/qa|node_modules\/three|data\/(?:sf|ist|tr|world)|assets\/(?:aircraft\/(?:a350|a320neo)|sf|lagoon))\/[\w./-]+\.(m?js|json|wasm|glb|png|jpg|webp)$/.exec(pathname);
         if (file && !pathname.includes('..')) return route.fulfill({ path:'.'+pathname, contentType:mime[file[1]] });
       }
       errors.push(origin + pathname);

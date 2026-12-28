@@ -7,9 +7,9 @@ import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { createDisplay } from '../src/avionics/index.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 
-export async function deckScene(renderer, scene, camera) {
+export async function deckScene(renderer, scene, camera, id = 'a350') {
   const loader = createAssetLoader(renderer);
-  const def = await loadAircraftDefinition('a350');
+  const def = await loadAircraftDefinition(id);
   const body = (await loader.loadGLTF(def.model.url)).scene;
   const rig = def.createRig(body);
   scene.add(rig.object);

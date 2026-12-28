@@ -1,134 +1,130 @@
 // node tests/world-seat-rain.test.mjs [--chrome]
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
-import { createRouteRain } from '../src/maps/world/route-rain.js';
+import { readFileSync } from 'node:fs';
+import * as T from 'three';
+import { aircraft, loadDeck } from './world-a350-fixture.mjs';
+import { parseSkeleton } from '../src/app/aircraft-lod.js';
+import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
+import { model, createRig } from '../src/aircraft/a320neo/model.js';
+import { createWetGlass } from '../src/world-sf/rain-glass.js';
+import { createNearRain } from '../src/world-sf/rain-near.js';
+import { stormUniforms } from '../src/world-sf/cloud-storm.js';
+await import('./small-canvas.mjs');
 
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, 16 / 9, .035, 118000);
-const cloud = { uFade: { value: 1 }, uNight: { value: 0 } };
-const rain = createRouteRain(scene, cloud, 2100, 65536, new THREE.Vector2(1280, 720));
-const point = { headingDeg: 65, speedMps: 0 };
-const deck = new THREE.Group();
-deck.position.y = 1500;
-deck.rotation.set(.07, -1.3, -.25, 'YXZ');
-deck.updateMatrixWorld();
-camera.position.copy(deck.localToWorld(new THREE.Vector3(-.57, 1.45, -29.07)));
-camera.quaternion.copy(deck.quaternion);
-camera.rotateX(-.225);
-camera.updateMatrixWorld();
-const drops = scene.getObjectByName('route-rain-streaks');
-const { uGlass, uFilm, uFlow, uDeckView } = drops.material.uniforms;
-rain.update(point, 0, camera, 0);
-assert.equal(uGlass.value, 0);
-rain.update(point, .1, camera, 0, deck);
-assert.equal(uGlass.value, 1);
-assert.equal(uFlow.value, 0, 'parked runoff');
-assert.ok(uDeckView.value.equals(new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, deck.matrixWorld)));
-const phase = uFilm.value;
-assert.ok(phase > 0);
-rain.update(point, 0, camera, 0, deck);
-assert.equal(uFilm.value, phase);
-point.speedMps = 240;
-for (let i = 0; i < 10000; i++) rain.update(point, 16 / 60, camera, 0, deck);
-assert.ok(uFilm.value >= 0 && uFilm.value < 1);
-assert.equal(uFlow.value, 1);
-assert.equal(scene.children.length, 2);
-assert.equal(drops.geometry.instanceCount, 2048);
-rain.update(point, .1, camera, 0);
-assert.equal(uGlass.value, 0);
+const { scene, rig: wide } = await aircraft();
+wide.attachCockpit(await loadDeck());
+wide.setView('cockpit');
+const glass = createWetGlass({ sky: new T.Texture(), fine: new T.Data3DTexture() });
+const rain = createNearRain({ scene, sky: glass.uniforms.tSky.value,
+  wind: { x: 1, z: 0 }, storm: stormUniforms(false) });
+const drops = rain.mesh, g = glass.uniforms, u = drops.material.uniforms;
+const cam = new T.Vector3(0,1500,0), v = new T.Vector3();
+const tick = (object, dt, speed, inside = true, rate = 1, snow = 0) => {
+  glass.update({ object, dt, speed, rate, snow });
+  rain.update({ dt, rate, snow, cam, v: v.set(speed,0,0), width:1280, height:720, inside });
+};
+tick(wide.object,.1,0);
+assert.equal(glass.panes, 0, 'no overlay on opaque A350 cockpit or screens');
+assert.ok(drops.visible && drops.geometry.instanceCount === 2600);
+assert.ok(u.uNear.value > 3);
+const rig = createRig(await parseSkeleton(glbJson(readFileSync(new URL(model.url))), { preload() {} }));
+scene.add(rig.object);
+rig.setView('cockpit');
+rig.object.rotation.set(.07,-1.3,-.25,'YXZ');
+tick(rig.object,.1,0);
+assert.equal(glass.panes, 1);
+const skin = rig.object.getObjectByName('wet-glass');
+assert.ok(skin.visible && skin.material.depthTest && !skin.material.depthWrite);
+assert.equal(skin.parent.material.name,'cockpit_glass');
+assert.equal(skin.geometry, skin.parent.geometry);
+rig.object.updateMatrixWorld(true);
+assert.ok(skin.matrixWorld.equals(skin.parent.matrixWorld));
+assert.equal(g.uFast.value, 0);
+assert.ok(g.uRun.value > 0);
+const phase = [g.uTime.value,g.uRun.value,glass.wet,...u.uAt.value];
+tick(rig.object,0,0);
+assert.deepEqual([g.uTime.value,g.uRun.value,glass.wet,...u.uAt.value],phase);
+for (let i=0; i<10000; i++) tick(rig.object,16/60,240);
+assert.ok(g.uTime.value >= 0 && g.uTime.value < 1000 && g.uRun.value >= 0 && g.uRun.value < 4096);
+assert.equal(g.uFast.value,1);
+assert.ok(u.uStreak.value.x < 0 && u.uStreak.value.length() < 5);
+assert.equal(drops.geometry.instanceCount,rain.count);
+assert.equal(skin.parent.children.filter(c => c.userData.wetGlass).length,1);
+rig.setView('exterior');
+for (let i=0; i<900; i++) tick(rig.object,1/60,120,false,1,1);
+assert.ok(glass.ice > .4 && glass.wet < .01);
+assert.ok(u.uNear.value < 1 && u.uSnow.value === 1);
+for (let i=0; i<6000; i++) tick(rig.object,1/60,120,false,0);
+assert.ok(!skin.visible && !drops.visible);
+tick(null,.1,0);
+assert.ok(!skin.parent && !glass.panes);
+let released = 0;
+for (const r of [glass.material,drops.geometry,drops.material]) r.addEventListener('dispose',()=>released++);
 rain.dispose();
-assert.equal(scene.children.length, 0);
-console.log('PASS bounded glass animation, bank, zero airframe motion and exterior switch');
+glass.dispose();
+assert.equal(released,3);
+assert.ok(!drops.parent);
+console.log('PASS  game rain on A320 glass, A350 panel exclusion, bank, pause, speed, ice, view switch and disposal');
 
 if (process.argv.includes('--chrome')) {
-  const { chromium } = await import('playwright');
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
-    '--mute-audio', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-  ] });
-  try {
-    const page = await browser.newPage({ serviceWorkers: 'block' }), errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.route('**/*', r => {
-      const { origin, pathname } = new URL(r.request().url());
-      if (origin !== 'http://127.0.0.1') return r.abort();
-      if (pathname === '/') return r.fulfill({ contentType: 'text/html', body:
-        '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>' });
-      const match = /^\/(?:src|node_modules\/three|assets\/aircraft\/a350)\/[\w./-]+\.(js|json|wasm|glb)$/.exec(pathname);
-      if (!match) return r.abort();
-      const types = { js: 'text/javascript', json: 'application/json', wasm: 'application/wasm', glb: 'model/gltf-binary' };
-      return r.fulfill({ path: '.' + pathname, contentType: types[match[1]] });
-    });
-    await page.goto('http://127.0.0.1/?telemetry=0');
-    const result = await page.evaluate(async () => {
-      const T = await import('three');
-      const { pilotSeat } = await import('/src/maps/world/pilot-seat.js');
-      const { createRouteRain } = await import('/src/maps/world/route-rain.js');
-      const w = 1280, h = 720;
-      const renderer = new T.WebGLRenderer({ logarithmicDepthBuffer: true, antialias: true });
-      renderer.setSize(w,h);
-      const gl = renderer.getContext(), scene = new T.Scene(), camera = new T.PerspectiveCamera(48,w/h,.5,118000);
-      scene.background = new T.Color(0x263041);
-      scene.add(new T.HemisphereLight(0x99bfff,0xf2a36d,.21));
-      const seat = pilotSeat(scene,renderer);
-      if (!await seat.preload()) throw Error('A350 panel unavailable');
-      const rig = { object: new T.Group(), eye: { pilot: new T.Vector3(-.57,1.37,-29.07) } };
-      const point = { lat: 38, lon: 12, headingDeg: 60, altitudeM: 900 };
-      rig.object.position.y = point.altitudeM;
-      rig.object.rotation.set(.04,-Math.PI/3,-.1,'YXZ');
-      const cockpit = seat.update(rig,camera,point,0,true,null,true);
-      const rain = createRouteRain(scene,{ uFade:{ value:1 },uNight:{ value:1 } },2100,65536,new T.Vector2(w,h));
-      const drops = scene.getObjectByName('route-rain-streaks');
-      function draw() {
-        renderer.render(scene,camera);
-        const pixels = new Uint8Array(w*h*4);
-        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-        return pixels;
-      }
-      function changed(a,b,first,last) {
-        let count = 0;
-        for (let i = first*w*4; i < last*w*4; i += 4) if (Math.abs(a[i]-b[i])>3) count++;
-        return count;
-      }
-      function wet(dt) {
-        rain.update(point,dt,camera,0,cockpit);
-        scene.getObjectByName('route-rain-shafts').visible = false;
-        return draw();
-      }
-      // Two backgrounds identify every opaque part of the cabin, including
-      // the pillars and wipers. The quarter window extends below the EFIS top.
-      scene.background.set(0xffffff);
-      const mask = draw();
-      scene.background.set(0x263041);
-      const dry = draw(), calls = renderer.info.render.calls;
-      const all = wet(.03), extra = renderer.info.render.calls-calls;
-      let panel = 0;
-      for (let i = 0; i < all.length; i += 4) {
-        if (mask[i] === dry[i] && Math.abs(dry[i]-all[i]) > 3) panel++;
-      }
-      // The first instances live on the panes. Isolate them without changing
-      // depth testing. WebGL reads pixels from the bottom of the frame.
-      drops.geometry.instanceCount = 960;
-      const beads = wet(0), paused = wet(0), later = wet(.05);
-      rain.dispose();
-      seat.update(rig,camera,point,0,true,null,false);
-      const unlit = draw();
-      seat.dispose();
-      const error = gl.getError();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      return { extra, error, pane: changed(dry,beads,h/2,h), panel,
-        pause: changed(beads,paused,0,h), motion: changed(beads,later,0,h),
-        legends: changed(dry,unlit,0,h/3) };
-    });
-    console.log(result);
-    assert.deepEqual(errors, []);
-    assert.equal(result.error, 0);
-    assert.equal(result.extra, 1);
-    assert.equal(result.panel, 0, 'no rain over the controls');
-    assert.ok(result.pane > 500 && result.pane < 18000, 'glass remains transparent');
-    assert.equal(result.pause, 0);
-    assert.ok(result.motion > 500);
-    assert.ok(result.legends > 100, 'backlight reaches the panel lettering');
-    console.log('PASS Chrome A350 glass coverage, depth, motion, legend lighting and draw budget');
-  } finally { await browser.close(); }
+  const { withWorldPage } = await import('../tools/qa/world-page.mjs');
+  const result = await withWorldPage(page => page.evaluate(async () => {
+    const T = await import('three');
+    const { deckScene } = await import('/tests/world-deck-scene.mjs');
+    const { createWetGlass } = await import('/src/world-sf/rain-glass.js');
+    const w = 1280, h = 720;
+    const renderer = new T.WebGLRenderer({ logarithmicDepthBuffer:true, antialias:true });
+    renderer.setSize(w,h);
+    const gl = renderer.getContext(), scene = new T.Scene(), camera = new T.PerspectiveCamera(48,w/h,.5,118000);
+    scene.background = new T.Color(0x263041);
+    scene.add(new T.HemisphereLight(0x99bfff,0xf2a36d,.21));
+    const { rig, panels, dispose } = await deckScene(renderer,scene,camera,'a320neo');
+    const sky = new T.DataTexture(new Uint8Array([130,165,188,255,47,59,70,255]),2,1);
+    const fine = new T.Data3DTexture(Uint8Array.from({length:32**3*4},(_,i)=>Math.sin(i*23.33)*127+128),32,32,32);
+    fine.wrapS = fine.wrapT = fine.wrapR = T.RepeatWrapping;
+    sky.needsUpdate = fine.needsUpdate = true;
+    const glass = createWetGlass({ sky,fine });
+    function draw() {
+      renderer.render(scene,camera);
+      const pixels = new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels;
+    }
+    function changed(a,b,first=0,last=h) {
+      let count = 0;
+      for (let i=first*w*4; i<last*w*4; i+=4) if (Math.abs(a[i]-b[i])>3) count++;
+      return count;
+    }
+    function wet(dt) {
+      glass.update({object:rig.object,rate:1,speed:120,snow:0,dt});
+      return draw();
+    }
+    scene.background.set(0xffffff);
+    const mask = draw();
+    scene.background.set(0x263041);
+    const dry = draw(), calls = renderer.info.render.calls;
+    const beads = wet(1), extra = renderer.info.render.calls-calls;
+    let panel = 0;
+    for (let i=0; i<beads.length; i+=4)
+      if (mask[i] === dry[i] && Math.abs(dry[i]-beads[i])>3) panel++;
+    const paused = wet(0), later = wet(.05);
+    glass.dispose();
+    for (const display of panels) display.texture.image.getContext('2d').clearRect(0,0,display.canvas.width,display.canvas.height);
+    for (const display of panels) display.texture.needsUpdate = true;
+    const unlit = draw(), error = gl.getError();
+    dispose();
+    sky.dispose();
+    fine.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    return {extra,error,pane:changed(dry,beads,h/2,h),panel,pause:changed(beads,paused),
+      motion:changed(beads,later),legends:changed(dry,unlit,0,h/2)};
+  }));
+  assert.equal(result.error,0);
+  assert.equal(result.extra,1);
+  assert.equal(result.panel,0,'no rain over the controls');
+  assert.ok(result.pane > 500 && result.pane < 1280*360,'visible glass and framing');
+  assert.equal(result.pause,0);
+  assert.ok(result.motion > 500 && result.legends > 100);
+  console.log('PASS  Chrome game glass coverage, depth, motion, display lighting and draw budget');
 }
