@@ -17,6 +17,36 @@ const STYLE = {
 // A straight-ahead taxi reference needs all three witnesses: the adjacent
 // surveyed location panel, paired guards, and a continuing green centreline.
 const boundary = { s: 'boundary', t: '' };
+
+function straightExit(green, pos, cx, cz, c, d) {
+  let first = Infinity, last = -Infinity, far = -Infinity, startSide, farSide;
+  for (const j of green) {
+    const x = pos[j] - cx, z = pos[j+1] - cz;
+    const along = x*d - z*c, side = x*c + z*d;
+    if (along <= 1 || along >= 78 || Math.abs(side) >= 4) continue;
+    if (along > far) { far = along; farSide = side; }
+    if (Math.abs(side) >= 1.8) continue;
+    if (along < first) { first = along; startSide = side; }
+    last = Math.max(last, along);
+  }
+  if (first > 35) return false;
+  if (last - first >= 20) return true;
+
+  // A sign can be slightly skewed to a straight exit (LTFJ J, 2.13°).
+  // Require three distinct lights on a line through the guard midpoint.
+  // Simply widening the corridor would also admit a turn or a crossing.
+  if (far - first < 45) return false;
+  const slope = (farSide - startSide) / (far - first);
+  const offset = startSide - slope*first;
+  if (Math.abs(slope) > .05 || Math.abs(offset) > .6) return false;
+  for (const j of green) {
+    const x = pos[j] - cx, z = pos[j+1] - cz;
+    const along = x*d - z*c, side = x*c + z*d;
+    if (along - first > 18 && far - along > 18 && Math.abs(side - offset - slope*along) < .3) return true;
+  }
+  return false;
+}
+
 function reverseFaces(signs, A) {
   const backs = new Map();
   const type = A?.['lights.type'], pos = A?.['lights.pos'];
@@ -42,15 +72,7 @@ function reverseFaces(signs, A) {
     }
     if (left == null || right == null) continue;
     const cx = .5*(pos[left]+pos[right]), cz = .5*(pos[left+1]+pos[right+1]);
-    let first = Infinity, last = -Infinity;
-    for (const j of green) {
-      const x = pos[j] - cx, z = pos[j+1] - cz;
-      const along = x*d - z*c;
-      if (along > 1 && along < 78 && Math.abs(x*c + z*d) < 1.8) {
-        first = Math.min(first, along); last = Math.max(last, along);
-      }
-    }
-    if (last - first < 20 || first > 35) continue;
+    if (!straightExit(green, pos, cx, cz, c, d)) continue;
     backs.set(s, { s: 'dir', t: loc.t + ' ↑' });
     backs.set(loc, boundary);
   }

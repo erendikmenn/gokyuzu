@@ -46,14 +46,19 @@ for (const [region, id] of [['ist','ltfj'], ['ist','ltfm'], ['sf','ksfo'], ['sf'
   const [map] = maps;
   assert.ok(map.image.data.byteLength <= 384 * 384);
   if (id === 'ltfj') {
-    // Same two surveyed hold points as ground-ltfj-east, © OpenStreetMap contributors (ODbL).
+    // Fixed cross-sections through the five entrance signs. Local metres
+    // from the LTFJ pack, including the two surveyed ends in ground-ltfj-east.
+    // © OpenStreetMap contributors (ODbL).
     for (const [ref, x, z, u, v] of [
+      ['J',27179.23,14014.90,27186.92,14028.88],
+      ['E',29823.91,12644.87,29831.25,12659.85],
+      ['A2',27970.42,14812.64,27993.07,14856.71],
       ['A10',30987.39,13249.02,31009.95,13292.55],
       ['A11',31074.11,13204.14,31096.63,13247.77],
     ]) {
       const length = Math.hypot(u-x,v-z);
-      // The ILS ladder begins at the first node. The runway guard pair is
-      // nearly 49 m farther on. Approach each marking from its own segment.
+      // Sample the two markings separately. The J and E bars are much
+      // closer together than those on the south runway.
       for (const [kind, start, end, offset] of [['ILS',-40,0,0], ['runway',6,length,2.1]]) {
         const at = d => ({ x: x + d*(u-x)/length, z: z + d*(v-z)/length, s:d-start });
         const lane = { hold:end-start, points:[at(start),at(end+20)] };

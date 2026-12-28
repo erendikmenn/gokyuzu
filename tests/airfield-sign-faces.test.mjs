@@ -66,6 +66,18 @@ for (const h of [0, 90, 180, 270]) {
     assert.equal(noDirection(0, true), undefined);
     assert.equal(noDirection(1, true), 'A11');
   }
+  // Slightly skewed panel, three aligned centres. Two scattered lamps
+  // or a row that turns at the middle must not imply a straight exit.
+  const skew = middle => {
+    const centres = [[1, -18], [middle, -48], [3.1, -75]].map(([u, v]) => turns(u, v));
+    return inspect(meta, {
+      'lights.type': [13,13,12,12,12],
+      'lights.pos': [...points.slice(0, 6), ...centres.flatMap(p => [p.x, p.z, 0])],
+    })(0, true);
+  };
+  assert.equal(skew(2.1), 'A11 ↑');
+  assert.equal(skew(3.6), undefined);
+  assert.equal(skew(9), undefined);
 }
 console.log('PASS four reciprocal legend pairs, seated supports, outward winding and missing-survey fallback');
 for (const [region, id] of [['ist','ltfj'], ['ist','ltfm'], ['sf','ksfo'], ['sf','koak']]) {
@@ -76,10 +88,19 @@ for (const [region, id] of [['ist','ltfj'], ['ist','ltfm'], ['sf','ksfo'], ['sf'
   const a = readArrays(raw, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   const meta = restoreEast(raw, a);
   const face = inspect(meta, a);
-  if (id === 'ltfj') for (const ref of ['A10', 'A11']) {
+  if (id === 'ltfj') for (const [ref, legend] of [
+    ['J', '24R-06L'], ['E', '24R-06L'],
+    ['A2', '24L-06R'], ['A10', '24L-06R'], ['A11', '24L-06R'],
+  ]) {
     const i = meta.signs.findIndex(s => s.t === ref);
-    assert.equal(face(i-1, false), '24L-06R');
+    assert.equal(face(i-1, false), legend);
     assert.equal(face(i-1, true), ref + ' ↑');
+  }
+  if (id === 'ltfj') {
+    const i = meta.signs.findIndex(s => s.t === 'C11');
+    assert.equal(face(i-1, false), '06L-24R');
+    assert.equal(face(i-1, true), undefined);
+    assert.equal(face(i, true), 'C11');
   }
   console.log('PASS', id, meta.signs.length, 'surveyed panels,', labels.filter(s => s.t.includes('↑')).length, 'unique straight exits');
 }
