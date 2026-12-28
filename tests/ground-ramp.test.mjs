@@ -118,6 +118,14 @@ for (const [regional,level] of [['tr',.05],['sf',.05],[null,-.065]]) {
   shadows.getMatrixAt(shadows.count-1,matrix);
   const dy=matrix.elements[13]-floor;
   assert.ok(dy>0 && dy<.03,'belt wheel shadow stays on the same slab');
+  for(const [side,bar] of [[0,true],[2,false]]){
+    ramp.update({phase:'push',tug:1,guide:{p:{...stop,x:stop.x+side}}},f);
+    shadows.getMatrixAt(shadows.count-2,matrix);
+    const level=bar ? 4+(regional?.16:0)-.018 : floor;
+    assert.ok(Math.abs(matrix.elements[13]-level-.026)<.001,'nose shadow follows raised stop paint');
+    shadows.getMatrixAt(shadows.count-1,matrix);
+    assert.ok(Math.abs(matrix.elements[13]-floor-.026)<.001,'bogie still ahead of stop paint');
+  }
   ramp.dispose();
 }
 // Resolve a load after the pilot has already left the airport.

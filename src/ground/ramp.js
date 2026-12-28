@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { airportFiles, LAYERS } from '../world-sf/airports_ground.js';
 import { equipment, markings } from './ramp-equipment.js';
-import { serviceRoads, towVehicle, ease } from './ramp-traffic.js';
+import { serviceRoads, towVehicle, ease, rad } from './ramp-traffic.js';
 import { vehicle } from './ramp-vehicles.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
@@ -10,13 +10,19 @@ export { cabPosition } from './stands.js';
 // Flight physics uses the runway datum. Roll the vehicles on the visible
 // pavement instead. Regional aprons are draped above that datum, World apron
 // polygons sit just below it (mappedSurfaces in game-airfield.js).
-function apronLevel(world, stop) {
+function apronLevels(world, stop) {
   const field = world.terrain?.fields?.find(({gate}) =>
     gate && gate.id === stop.ref && Math.hypot(gate.x-stop.x,gate.z-stop.z)<80);
-  if (field) return field.regional ? LAYERS.apron.off : -.065;
+  // The opaque stop bar sits on game-gate-sign's separate lead-in plane.
+  // On regional fields its parent follows the terrain at +16 cm.
+  if (field) return {
+    pavement:field.regional ? LAYERS.apron.off : -.065,
+    paint:(field.regional ? .16 : 0)-.018,
+    origin:field.gate.stop,
+  };
   const airport = world.layers?.find(l=>l.airports)?.airports.find(({meta}) =>
     Math.hypot(meta.origin[0]-stop.x,meta.origin[1]-stop.z) <= (meta.radius || 3000));
-  return airport ? (airport.meta.fitted ? LAYERS.apron.near : LAYERS.apron.off) : 0;
+  return {pavement:airport ? (airport.meta.fitted ? LAYERS.apron.near : LAYERS.apron.off) : 0};
 }
 
 /** The stand owns the vehicles, even before taxi-in and after the trip. */
@@ -25,7 +31,13 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
   root.name = 'ground-ops';
   scene.add(root);
   const height = p => world.getGroundHeight(p.x, p.z);
-  const pavement = apronLevel(world, stop);
+  const {pavement,paint=pavement,origin=stop} = apronLevels(world, stop);
+  const c=Math.cos(stop.h*rad), s=Math.sin(stop.h*rad);
+  function leadIn(p){
+    if(paint===pavement)return 0;
+    const x=p.x-origin.x,z=p.z-origin.z,side=Math.abs(x*c+z*s),ahead=x*s-z*c;
+    return (paint-pavement)*ease((1.2-side)/.8)*ease((.9-ahead)/.6);
+  }
   const apronHeight = p => height(p) + pavement;
   const ground = (p, y) => new THREE.Vector3(p.x, height(p) + y, p.z);
   const here = p => ({ ...p, y: apronHeight(p) });
@@ -113,7 +125,7 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     }
     if (hasTrain()) gear.train(train.map(here), origin, layout.hold, carts, t);
     if (fleet.tanker) gear.tanker(here(truck), origin, layout.fuel, tanker);
-    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar);
+    if (fleet.tug) gear.drawbar(here(tractor.pose), tractor.axis, layout, tractor.bar, leadIn);
     gear.finish();
     coupled = locked && { ...locked, angle:t.towAngle };
     stable = !loading && (!!locked || (!tug && !tractor.driving)) && (!fleet.stairs || stairTravel === dock);

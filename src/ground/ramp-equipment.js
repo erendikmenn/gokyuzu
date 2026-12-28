@@ -511,7 +511,7 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     hose.draw(p,nose,fuel,k,aircraft==='a350',parts,tubes,shadow);
   }
 
-  function drawbar(p, axis, {axle, towOffset = 0}, k) {
+  function drawbar(p, axis, {axle, towOffset = 0}, k, leadIn) {
     for (const s of [-1, 1]) {
       box(white, local(p, 3.03, 1.23 * s, .93), .27, .18, .08, p.h);
       box(0xb52616, local(p, -3.03, 1.23 * s, .91), .24, .15, .08, p.h);
@@ -555,7 +555,10 @@ export function equipment(root, ground, aircraft, pavement = 0) {
     if(length<.41)return;
     // Hydraulic transport bogie. Lift both small wheels a few centimetres
     // when the pin takes the load. Their tyres are separate from the ram.
-    const wheelAxis={...at(.435),h,y:p.y+.153+.064*lock};
+    // The nose is on the stop bar before the support wheels reach it.
+    const bogie=at(.435), surface=p.y+(leadIn?.(bogie)??0);
+    const noseLevel=pavement+(leadIn?.(axis)??0);
+    const wheelAxis={...bogie,h,y:surface+.153+.064*lock};
     const axleAt=x=>local(wheelAxis,0,x,0);
     tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
     for(const s of [-1,1]){
@@ -566,16 +569,16 @@ export function equipment(root, ground, aircraft, pavement = 0) {
       tubes.beam(zinc,hub(.337),hub(.359),.181,.181);
       tubes.beam(orange,hub(.355),hub(.377),.082,.082);
       const pad=hub(.28);
-      pad.y=p.y;
+      pad.y=surface;
       shadow(pad,h,.175,.235);
       const x=towOffset ? .375 : axle>.34 ? .25 : .19;
-      shadow(ground(station(axis,0,x*s),pavement),h,towOffset ? .414 : .242,axle*1.31);
+      shadow(ground(station(axis,0,x*s),noseLevel),h,towOffset ? .414 : .242,axle*1.31);
     }
     const pump=at(.536,0,-.087), axleEnd=axleAt(0);
     tubes.beam(dark,pump,lerp(pump,axleEnd,.56),.095,.095);
     tubes.beam(zinc,lerp(pump,axleEnd,.55),axleEnd,.058,.058);
     const centre=at(.51);
-    centre.y=p.y;
+    centre.y=surface;
     shadow(centre,h,.296,a.distanceTo(b)*.66);
   }
 
