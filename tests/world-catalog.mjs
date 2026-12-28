@@ -2,7 +2,7 @@
 // The real menu runs on the game's page, without starting a renderer or a server.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { withWorldDOM } from './world-dom-page.mjs';
+import { withWorldDOM } from '../tools/qa/world-page.mjs';
 import { SEEN_KEY } from '../src/retention/news.js';
 import { gameDirectory } from './world-game-directory.mjs';
 

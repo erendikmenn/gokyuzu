@@ -140,7 +140,7 @@ console.log('PASS  local best per site, next available mission, malformed and un
 // Optional local DOM check. Serve only this component and its dependencies from memory.
 // node tests/world-challenges.test.mjs --chrome
 if (process.argv.includes('--chrome')) {
-  const { withWorldDOM } = await import('./world-dom-page.mjs');
+  const { withWorldDOM } = await import('../tools/qa/world-page.mjs');
   const { readFile } = await import('node:fs/promises');
   await withWorldDOM(async page=>{
     const errors = [];
