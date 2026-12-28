@@ -28,6 +28,8 @@ export function regionalGrid(region) {
   };
 }
 const ident=s=>String(s).replace(/^0(?=\d)/,'');
+// OurAirports owners of the two regional OSM surveys in airfields_table.py.
+const osmSurvey={ LTBK:'4534', LTBX:'4546' };
 
 // LTAC/LTBJ were modelled on a separate survey (up to 14.25 m difference).
 // Snap the published set to the paint, preserving order, dimensions and use.
@@ -54,13 +56,13 @@ export function alignThresholds(field, pack) {
   if(pack.id==='tr' && code.startsWith('LT') && (field.provenance||field.country)) {
     // An indexed owner must have passed the directory join. Only the two
     // OSM surveys use the legacy alignment without an AD 2 position set.
-    if(field.country!=='TR')return field;
+    if(field.country!=='TR'||!['small_airport','medium_airport','large_airport'].includes(field.type))return field;
     const owner=field.provenance?.aipOwner;
     if(owner) {
       if(owner.id!==field.id||owner.sourceId!==field.sourceId||owner.icao!==code)return field;
       return alignPublished(field,pack,apt);
     }
-    if(field.id!==code||(code!=='LTBK'&&code!=='LTBX'))return field;
+    if(field.id!==code||!osmSurvey[code]||osmSurvey[code]!==field.sourceId)return field;
   }
   const strips=[];
   for (const r of apt.runways) {

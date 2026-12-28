@@ -129,6 +129,26 @@ if (process.argv.includes('--snapshot')) {
 
   const regions = regionCatalog({ loadJSON: path => JSON.parse(readFileSync(path)) });
   const tr = await regions.read('tr');
+  for (const [id, pack, preferred] of [
+    ['LTFM', 'ist', '17L'], ['LTBA', 'ist', '05'], ['LTFJ', 'ist', '06R'],
+    ['KSFO', 'sf', '10L'], ['KOAK', 'sf', '12'],
+  ]) {
+    const field = await db.get(id), native = await regions.align(field);
+    assert.equal(field.provenance.aipOwner, undefined, id);
+    assert.equal(native.regional, pack, id);
+    for (const f of [field, native]) assert.equal(chooseStrip(f, airliner).strip.ends[0].ident, preferred, id);
+  }
+  assert.equal(await db.get('KNGZ'), null);
+  for (const id of ['LTBK', 'LTBX']) {
+    const field = await db.get(id);
+    assert.equal(field.provenance.aipOwner, undefined);
+    assert.equal((await regions.align(field)).regional, 'tr');
+    for (const change of [{ type: 'closed' }, { id: 'TR-9999', icao: id }, { sourceId: '123' }]) {
+      const other = { ...field, ...change };
+      assert.equal((await regions.align(other)).regional, undefined, id + JSON.stringify(change));
+    }
+  }
+  console.log('PASS  original İstanbul and SF choices and separate OSM survey ownership');
   for (const id of ['LTDB', 'LTBJ', 'LTCT', 'LTCV', 'LTDA', 'LTFD', 'LTAC', 'LTAL', 'LTFG', 'LTFN', 'LTAO', 'LTCN', 'TR-0028']) {
     const field = await db.get(id);
     const aligned = await regions.align(field);
@@ -148,7 +168,7 @@ if (process.argv.includes('--snapshot')) {
   }
   const izmir = await db.get('LTBJ');
   for (const other of [{ ...izmir, country: 'CY' }, { ...izmir, id: 'TR-9999', provenance: source },
-    { ...izmir, id: 'TR-9999' }, { ...izmir, sourceId: '123' },
+    { ...izmir, id: 'TR-9999' }, { ...izmir, sourceId: '123' }, { ...izmir, type: 'closed' },
     { ...izmir, provenance: { source: izmir.provenance.source } },
     (await searchAirports('LTBJ', db))[0],
     { ...izmir, runways: [{ ...izmir.runways[0], a: igdir }] }]) {
