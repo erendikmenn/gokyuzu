@@ -4,7 +4,7 @@ import * as T from 'three';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
-const n=16384;
+const n=16384,maxLead=.94,trail=.25;
 const mod=(a,b)=>((a%b)+b)%b;
 function grid(p) {
   const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
@@ -16,7 +16,33 @@ function grid(p) {
 export function coverLead(heading,side) {
   if(side<5||!Number.isFinite(heading))return [0,0];
   const yaw=heading*Math.PI/180;
-  return [.94*Math.sin(yaw),-.94*Math.cos(yaw)];
+  return [maxLead*Math.sin(yaw),-maxLead*Math.cos(yaw)];
+}
+// Follow displacement, not the instantaneous direction of a taxi turn or
+// the orbit camera. A point trailing by at most a quarter of a survey cell
+// keeps the forward bias in metres and reaches full lead on a straight leg.
+// The heading remains available to prioritise requests within this window.
+export function coverTrack(side) {
+  let x,y,east=0,south=0;
+  return (u,v,active=true)=>{
+    if(side<5||!active||!Number.isFinite(u+v)) {
+      x=y=undefined;east=south=0;
+      return [0,0];
+    }
+    if(x!==undefined) {
+      const dx=u-x-n*Math.round((u-x)/n),dy=v-y;
+      if(dx*dx+dy*dy>4) {
+        // A new start, not a velocity sample from the old chart.
+        east=south=0;
+      } else {
+        east+=dx;south+=dy;
+        const distance=Math.hypot(east,south);
+        if(distance>trail) { east*=trail/distance;south*=trail/distance; }
+      }
+    }
+    x=u;y=v;
+    return [maxLead*east/trail,maxLead*south/trail];
+  };
 }
 export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
   if (!active || Math.abs(p.lat)>84.95) return [];
@@ -107,6 +133,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   },dt=>{
     for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
+  const track=coverTrack(side);
   let age=1,last,online,previous,shift=0;
   return {update(point,dt,origin,stats){
     const [u,v]=grid(origin);
@@ -133,12 +160,13 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
     const allowed=shared.uLandscape.value>.5 && agl<4750 && Math.abs(point.lat)<84.95;
-    const lead=coverLead(point.headingDeg,side);
-    shared.uCoverLead.value.set(...lead);
+    const lead=origin===point?track(u,v,allowed):track(...grid(point),allowed);
     const cell=allowed ? Math.floor(u)+'/'+Math.floor(v) : 'off';
     age+=dt;
     if (live!==online) { stream.plan([]);online=live;age=1; }
     if(last!==cell || age>=.3) {
+      // Uniforms, bridge culling and the request queue see the same change.
+      shared.uCoverLead.value.set(...lead);
       stream.plan(coverPlan(point,side,allowed,shift,lead));
       last=cell;age=0;
     }
