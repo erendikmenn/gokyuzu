@@ -1,5 +1,6 @@
 import { landmarkSites } from './game-landmark-sites.js';
 import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
+import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
 import { chartWater } from '../../ui/chart-water.js';
 
@@ -259,33 +260,12 @@ export function routeChart({utm,region:{local:r},arrival}){
     const scale=limit/Math.max(maxX-minX,maxZ-minZ);
     const width=img.width=Math.ceil((maxX-minX)*scale),height=img.height=Math.ceil((maxZ-minZ)*scale);
     const ctx=img.getContext('2d'), out=ctx.createImageData(width,height);
-    const delta=(a,b)=>((a-b+540)%360)-180;
-    const ll=(x,y)=>utm.inv(minX+x*(maxX-minX)/width,-minZ-y*(maxZ-minZ)/height);
-    const step=12;
-    for(let j=0;j<height;j+=step){
-      if(j && j%192===0)await new Promise(go=>setTimeout(go,0));
-      for(let i=0;i<width;i+=step){
-        const a=ll(i,j),b=ll(i+step,j),c=ll(i,j+step),d=ll(i+step,j+step);
-        for(let v=0;v<step && j+v<height;v++){
-          const k=(v+.5)/step;
-          const lon=a.lon+k*delta(c.lon,a.lon),lat=a.lat+k*(c.lat-a.lat);
-          const dx=delta(b.lon+k*delta(d.lon,b.lon),lon)/step, dy=(b.lat+k*(d.lat-b.lat)-lat)/step;
-          for(let u=0;u<step && i+u<width;u++){
-            const x=Math.floor(((lon+dx*(u+.5)+540)%360)*w/360);
-            const y=Math.min(h-1,Math.max(0,Math.floor((90-lat-dy*(u+.5))*h/180)));
-            const p=4*(x+y*w), q=4*(i+u+(j+v)*width);
-            const red=pixels[p],green=pixels[p+1],blue=pixels[p+2];
-            const l=.58*(red*.299+green*.587+blue*.114);
-            const sea=blue>red*1.45 && blue>green*1.12 || l<5;
-            out.data[q]=sea?10:Math.max(26,(red*.42+l)*.48);
-            out.data[q+1]=sea?24:Math.max(39,(green*.42+l)*.52);
-            out.data[q+2]=sea?42:Math.max(46,(blue*.42+l)*.57);
-            out.data[q+3]=255;
-          }
-        }
-      }
-    }
+    const meta={minX,maxX,minZ,maxZ,width,height};
+    const blocks=routeBlocks(utm,meta);
+    await paintRoute(blocks,{data:pixels,width:w,height:h},{data:out.data,width,height});
     ctx.putImageData(out,0,0);
-    return {img,meta:{minX,maxX,minZ,maxZ,width,height}};
+    const result={img,meta};
+    if(Math.max(maxX-minX,maxZ-minZ)<3400000)routeDetail(result,blocks);
+    return result;
   }
 }

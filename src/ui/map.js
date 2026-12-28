@@ -392,6 +392,7 @@ export function createNavMap({ hud, route }) {
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
     const atlas=activeMap().routeChart;
+    overview?.cancel?.();
     overview=null;
     if(atlas) atlas().then(m=>{if(baseName===name){overview=m; chartRevision++;dirty=true;}});
     baseName = name; base = null; baseLoading = true; chartRevision++;
@@ -1050,8 +1051,17 @@ export function createNavMap({ hud, route }) {
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     if(overview) {
       const m=overview.meta;
+      if(isOpen && s<.003) overview.refine?.(frame.bounds(view.cx,view.cz,w,h),()=>{
+        chartRevision++;dirty=true;
+      });
+      else overview.cancel?.();
       c.drawImage(overview.img, X(m.minX),Y(m.minZ),(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
     }
+    // At whole-route scale a tiny airport inset is a visible hard square.
+    // Keep the continuous route artwork, then bring in the survey and
+    // the aircraft sheet together as the pilot zooms in.
+    if(overview && s<=.0015){c.restore();return;}
+    if(overview && s<.003)c.globalAlpha=(s-.0015)/.0015;
     if(wideSheet && s>=.0015) {
       const [a,b,k,d,x,z]=wideSheet.axes, m=wideImage.meta;
       c.save();
@@ -1363,6 +1373,7 @@ export function createNavMap({ hud, route }) {
       if (!isOpen) return;
       isOpen = false;
       localImage?.cancel?.();
+      overview?.cancel?.();
       survey.close();
       shared.mapOpen = false;
       root.classList.remove('open');
