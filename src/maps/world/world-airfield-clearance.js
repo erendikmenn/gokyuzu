@@ -2,7 +2,7 @@ import { ShapeUtils, Vector2 } from 'three';
 
 // A thin concourse may span a whole lane without putting a single vertex
 // on it. Test the edges and the enclosed centre as well as the corners.
-function rectangle(x,z,dx,dz,half,depth) {
+export function rectangle(x,z,dx,dz,half,depth) {
   function contains(u,v,margin=0) {
     return Math.abs((u-x)*dx+(v-z)*dz) < half+margin &&
       Math.abs((v-z)*dx-(u-x)*dz) < depth+margin;

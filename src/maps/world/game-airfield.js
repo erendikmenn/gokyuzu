@@ -9,7 +9,7 @@ import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
 import { ownStrips } from './world-airfield-ownership.js';
-import { cityConflicts, clearStand, inside, protectedAreas } from './world-airfield-clearance.js';
+import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms } from './world-airfield-runway.js';
@@ -112,11 +112,11 @@ function batch(capacity=0) {
     layers[i]=u; layers[i+1]=v; layers[i+2]=kind;
     if (uv && kind>=3) {
       uv[count*2]=u/18;
-      uv[count*2+1]=h>0 ? 1 : 0;
+      uv[count*2+1]=h===v ? 1 : (h+.4)/(v+.4);
     }
     return count++;
   }
-  function polygon(rings, height, wallKind=3) {
+  function polygon(rings, height, wallKind=3, base=-.4) {
     const [outer, ...holes] = rings;
     if (height>0) {
       if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
@@ -124,7 +124,7 @@ function batch(capacity=0) {
     }
     const triangles = THREE.ShapeUtils.triangulateShape(outer, holes);
     const start = count;
-    reserve(rings.reduce((sum,r)=>sum+r.length,0)*(height>0 ? 5 : 1),height>0);
+    reserve(rings.reduce((sum,r)=>sum+r.length,0)*(base>0 ? 6 : height>0 ? 5 : 1),height>0);
     const roof = height > 0 && roofFrame(outer);
     for (const ring of rings) for (const p of ring) {
       if (!roof) vertex(p,height,p.x,p.y,0);
@@ -135,17 +135,28 @@ function batch(capacity=0) {
     }
     for (const [a, b, c] of triangles) faces.push(start + a, start + c, start + b);
     if (height <= 0) return;
+    if (base>0) {
+      // The underside of a glazed span has a plain metal soffit. The
+      // double-sided material flips the normal as seen from below.
+      const floor=count;
+      for (const ring of rings) for (const p of ring) vertex(p,base,p.x,p.y,2);
+      for (const [a,b,c] of triangles) faces.push(floor+a,floor+c,floor+b);
+    }
+    sides(rings,height,wallKind,base);
+  }
+  function sides(rings,height,wallKind=3,base=-.4) {
     for (const ring of rings) {
+      reserve(ring.length*4,true);
       let u = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];
         // Height is constant over the wall. The shader can tile the upper
         // floors without repeating apron doors or adding any triangles.
-        const k = vertex(a, -.4, u, height, wallKind);
+        const k = vertex(a, base, u, height, wallKind);
         walls.push(k);
         vertex(a, height, u, height, wallKind);
         u += a.distanceTo(b);
-        vertex(b, -.4, u, height, wallKind);
+        vertex(b, base, u, height, wallKind);
         vertex(b, height, u, height, wallKind);
         faces.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
@@ -227,7 +238,7 @@ function batch(capacity=0) {
     m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, path, guide, mesh, count: () => faces.length };
+  return { polygon, sides, path, guide, mesh, count: () => faces.length };
 }
 
 // Keep a shader reference across empty airport windows. The same programs
@@ -438,6 +449,24 @@ function mappedSurfaces(plan, utm, field, night) {
     const {service,tunnel,onRunway}=field.clearance;
     if (onRunway(poly[0])) continue;
     const cut=service.overlaps(poly[0]), ribbed=plan.ribbed?.includes(i);
+    if (!cut && plan.spans?.[i] && h>=25) {
+      // An elevated pedestrian route crosses the lane inside this
+      // outline. Keep the surveyed roof and model one 4.5 m storey.
+      // Only open it when both ends can stay connected to the ground.
+      const [a,b]=project(plan.spans[i]), dir=b.sub(a).normalize();
+      const gap=rectangle(a.x,a.y,dir.x,dir.y,2*field.radius,50);
+      const ends=clearStand(poly,gap);
+      if (ends.length===2) {
+        const base=h-4.5;
+        halls.polygon(poly,h,3,base);
+        for (const rings of ends) {
+          walls.push({rings,ring:rings[0],h:base,cut:true});
+          halls.sides(rings,base);
+        }
+        if (tunnel.overlaps(poly[0])) blockedContact=true;
+        continue;
+      }
+    }
     const candidate=(cut || ribbed || (resident && field.gate?.mapped)) && tunnel.overlaps(poly[0]);
     // A plain service hall can obstruct a bridge but cannot support one.
     if ((cut || ribbed) && candidate) blockedContact=true;

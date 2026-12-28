@@ -15,7 +15,7 @@ function vectorTile(envelope=false,frontage,offset) {
       l.writeVarintField(15,2);
       l.writeStringField(1,name);
       l.writeVarintField(5,4096);
-      const keys = ['class','ref','render_height','render_min_height','hide_3d'];
+      const keys = ['class','ref','render_height','render_min_height','hide_3d','brunnel','layer','level'];
       for (const key of keys) l.writeStringField(3,key);
       let value = 0;
       for (const [props,type,points] of features) {
@@ -41,6 +41,18 @@ function vectorTile(envelope=false,frontage,offset) {
         });
       }
     });
+  }
+  if (frontage==='bridge') {
+    const {height=26,y=1900,x=1700,brunnel='bridge',level=7,layer:grade=2}=offset;
+    layer('aeroway',[
+      [{class:'gate'},1,[[1700,2180]]],
+      [{class:'taxiway',ref:'B7'},2,[[300,y],[3200,y]]],
+    ]);
+    layer('building',[[{render_height:height},3,[[1680,1680],[1720,1680],[1720,2150],[1680,2150]]]]);
+    if (envelope) layer('transportation',[
+      [{class:'path',brunnel,layer:grade,level},2,[[x,1750],[x,2100]]],
+    ]);
+    return writer.finish();
   }
   if (frontage) {
     const rect=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
@@ -114,6 +126,13 @@ if (!isMainThread) {
     const input = vectorTile();
     for (const size of [512,768]) {
       const job = {x:8192,y:8192,z:14,lat:-.0109863,airport:true,city:true,id:size,size,night:size===512};
+      const overpass=airportGeometry(vectorTile(true,'bridge',{}),job);
+      assert.ok(overpass.spans?.[0],'an elevated walkway crosses the taxiway inside the terminal');
+      for (const options of [null,{height:19},{brunnel:'tunnel'},{layer:0},{level:0},{x:1725},{y:2170}]) {
+        const missing=airportGeometry(vectorTile(!!options,'bridge',options||{}),job);
+        assert.equal(missing.spans,undefined,'no inferred deck '+JSON.stringify(options));
+        assert.equal(missing.buildings.length,1);
+      }
       const face=airportGeometry(vectorTile(true,'apron'),job);
       assert.equal(face.buildings?.length,1,'only a full outline facing an airport apron');
       assert.equal(face.buildings[0][0],14);
@@ -153,7 +172,7 @@ if (!isMainThread) {
     }
     console.log('PASS compact and full cover worker, airport-only footprints, verified refs and clone safety');
     const {available,directory,tiles}=await import('./world-airfield-archive.mjs');
-    if (available) for (const icao of ['SBGR','KJFK','EGLL','LFPG','KORD']) {
+    if (available) for (const icao of ['SBGR','KJFK','EGLL','LFPG','KORD','VHHH']) {
       const source=[...tiles(await directory.get(icao))];
       let completed=0, buildings=0, lines=0;
       for (const size of [768,512]) for (const t of source) {

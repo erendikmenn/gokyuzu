@@ -185,9 +185,39 @@ function facesApron([x,z,yaw,w,d],ring,extent,scale,boundaries,pads,taxi) {
   return false;
 }
 
+// A concourse footprint can be an elevated walkway (VHHH B7). Never
+// infer a tunnel from a lane ending in a hangar. Require a mapped high
+// pedestrian bridge crossing a through lane *inside* the same shell.
+function elevatedCrossing(hall,roads,taxi,unit,k) {
+  if (!roads || !taxi.length || hall.measured<25 || hall.area>15000 ||
+      Math.max(hall.e-hall.w,hall.s-hall.n)*unit<130) return;
+  let budget=64000;
+  for (let i=0;i<Math.min(roads.length,2048);i++) {
+    const f=roads.feature(i), p=f.properties;
+    if (f.type!==2 || p.class!=='path' || p.brunnel!=='bridge' || !(p.layer>0 && p.level>=4)) continue;
+    const scale=4096/f.extent;
+    for (const path of f.loadGeometry()) for (let j=1;j<path.length;j++) {
+      const a=path[j-1], b=path[j], x=a.x*scale, y=a.y*scale;
+      const dx=b.x*scale-x, dy=b.y*scale-y;
+      if (Math.max(x,x+dx)*k<hall.w || Math.min(x,x+dx)*k>hall.e ||
+          Math.max(y,y+dy)*k<hall.n || Math.min(y,y+dy)*k>hall.s) continue;
+      for (const line of taxi) for (let n=2;n<line.length;n+=2) {
+        if (--budget<0) return;
+        const u=line[n-2], v=line[n-1], du=line[n]-u, dv=line[n+1]-v;
+        const cross=dx*dv-dy*du;
+        if (cross*cross<=.75*(dx*dx+dy*dy)*(du*du+dv*dv)) continue;
+        const s=((u-x)*dv-(v-y)*du)/cross, t=((u-x)*dy-(v-y)*dx)/cross;
+        if (s<0 || s>1 || Math.min(t,1-t)*Math.hypot(du,dv)*k*unit<14) continue;
+        const cx=x+s*dx, cy=y+s*dy;
+        if (inPolygon(hall.rings,cx*k,cy*k)) return [cx,cy,line[n],line[n+1]];
+      }
+    }
+  }
+}
+
 // In OpenMapTiles a single "building" feature can contain an entire
 // district of equal-height footprints. Evaluate the shells individually.
-function airportHalls(layer, gates, boundaries, pads, taxi, lat, compact) {
+function airportHalls(layer, gates, boundaries, pads, taxi, lat, compact, roads) {
   const candidates = new Map(), extent = layer.extent;
   const scale = 40030228.88 * Math.cos(lat*Math.PI/180) / 16384 / extent;
   const k = extent/4096, near = 42/scale, core = 150/scale;
@@ -256,7 +286,13 @@ function airportHalls(layer, gates, boundaries, pads, taxi, lat, compact) {
     estimated.push(b.measured<=0 || b.measured===5);
     anchors.push(b.cx,b.cz);
   }
-  return {buildings, estimated, ribbed, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
+  const result={buildings, estimated, ribbed, anchors:new Float32Array(anchors), covered:new Float32Array(covered)};
+  for (const [i,b] of selected.entries()) {
+    if (!b.terminal) continue;
+    const span=elevatedCrossing(b,roads,taxi,scale,k);
+    if (span) (result.spans ??= {})[i]=span;
+  }
+  return result;
 }
 
 export function airportGeometry(bytes, { x, y, size, lat }) {
@@ -323,7 +359,7 @@ export function airportGeometry(bytes, { x, y, size, lat }) {
         boundaries.push({rings,extent:feature.extent});
       }
     }
-    Object.assign(plan,airportHalls(layers.building,gates,boundaries,pads,taxi,latitude,size<=512));
+    Object.assign(plan,airportHalls(layers.building,gates,boundaries,pads,taxi,latitude,size<=512,layers.transportation));
   }
   return plan;
 }
