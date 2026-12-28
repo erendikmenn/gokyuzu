@@ -63,8 +63,9 @@ export function runwayStart(airport, airframe, end = 'a') {
   if (end !== 'a' && end !== 'b') throw new RangeError('Invalid runway end');
   const { runway, status } = runwaySuitability(airport, airframe);
   if (status !== 'ok') return null;
+  if (runway.departureIdent && runway.departureIdent !== runway[end + 'Ident']) return null;
   const from = runway[end], to = runway[end === 'a' ? 'b' : 'a'];
   const pos = advance(from, bearing(from, to), 55);
   return { ...pos, airportId: airport.id, runwayId: runway.id, endIdent: runway[end + 'Ident'],
-    elevationM: airport.elevationM, headingDeg: (bearing(pos, to) / RAD + 360) % 360 };
+    elevationM: airport.elevationM, headingDeg: from.headingDeg ?? (bearing(pos, to) / RAD + 360) % 360 };
 }

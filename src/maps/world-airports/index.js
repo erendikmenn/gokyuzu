@@ -71,12 +71,14 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
 
   function tile(key) {
     if (!/^\d+$/.test(key) || !Object.hasOwn(index.tiles, key)) throw new Error('Invalid airport tile key');
-    return read(`${index.revision}/tiles/${key}.json`, rows => {
+    return read(`${index.revision}/tiles/${key}.json`, async rows => {
       if (!Array.isArray(rows) || rows.length !== index.tiles[key]) throw new Error('Invalid airport tile');
+      const local = index.countries.TR?.includes(+key) ? await import('./turkiye.js') : null;
       const fields = new Map();
       for (const f of rows) {
         if (!validPoint(f) || !f.id || fields.has(f.id) || !Array.isArray(f.runways)) throw new Error('Invalid airport');
-        fields.set(f.id, { ...f, provenance: index.provenance });
+        const airport = { ...f, provenance: index.provenance };
+        fields.set(f.id, local ? local.applyAip(airport, index.revision) : airport);
       }
       return fields;
     });
