@@ -38,9 +38,11 @@ function pixel(source,w,h,x,y,wrap,out,q) {
   const blue=A*source[a+2]+B*source[d+2]+C*source[e+2]+D*source[f+2];
   const luma=.58*(red*.299+green*.587+blue*.114);
   const sea=(blue>red*1.45 && blue>green*1.12)||luma<5;
-  out[q]=sea?10:Math.max(26,(red*.42+luma)*.48);
-  out[q+1]=sea?24:Math.max(39,(green*.42+luma)*.52);
-  out[q+2]=sea?42:Math.max(46,(blue*.42+luma)*.57);
+  // The overview was baked against white, while the chart pages are
+  // naturally dark. Put both in the tonal range of the SF underlay.
+  out[q]=sea?10:Math.max(26,Math.min(129,(red*.42+luma)*(wrap?.30:.56)+(wrap?0:18)));
+  out[q+1]=sea?24:Math.max(39,Math.min(140,(green*.42+luma)*(wrap?.33:.60)+(wrap?0:20)));
+  out[q+2]=sea?42:Math.max(46,Math.min(152,(blue*.42+luma)*(wrap?.36:.65)+(wrap?0:23)));
   out[q+3]=255;
 }
 
@@ -97,6 +99,39 @@ export function routePages(blocks,m,bounds) {
   return pages.length>12?[]:pages.sort((a,b)=>a.rank-b.rank);
 }
 
+// The original SF bake lightens navy water near the shore. At route
+// scale the shelf is only a few pixels wide. Compute it once after all
+// requested pages join, never on every tile edge or animation frame.
+export function coastShelf({data,width:w,height:h}) {
+  const d=new Uint8Array(w*h);
+  for(let i=0;i<d.length;i++) {
+    if(data[i*4]>=26)continue;
+    const left=i%w,up=i>=w;
+    let v=left?d[i-1]+2:12;
+    if(up){
+      v=Math.min(v,d[i-w]+2);
+      if(left)v=Math.min(v,d[i-w-1]+3);
+      if(left+1<w)v=Math.min(v,d[i-w+1]+3);
+    }
+    d[i]=Math.min(12,v);
+  }
+  for(let i=d.length-1;i>=0;i--){
+    if(!d[i])continue;
+    const left=i%w,right=left+1<w;
+    let v=right?Math.min(d[i],d[i+1]+2):d[i];
+    if(i+w<d.length){
+      v=Math.min(v,d[i+w]+2);
+      if(left)v=Math.min(v,d[i+w-1]+3);
+      if(right)v=Math.min(v,d[i+w+1]+3);
+    }
+    d[i]=v;
+    const s=(1-v/12)**1.6;
+    data[i*4]=10+14*s;
+    data[i*4+1]=24+34*s+(v===2?13:0);
+    data[i*4+2]=42+44*s+(v===2?19:0);
+  }
+}
+
 // Only an open chart may request detail. One independently owned atlas
 // bitmap at a time. Reuse the rendered canvas on reopen, release all
 // staging pixels on close, and never keep a failed page as completed.
@@ -136,6 +171,7 @@ export function routeDetail(result,blocks) {
         finally{photo?.close();}
       }
       if(painted.length&&!signal.aborted){
+        coastShelf(frame);
         ctx.putImageData(frame,0,0);
         for(const key of painted)done.add(key);
         changed();

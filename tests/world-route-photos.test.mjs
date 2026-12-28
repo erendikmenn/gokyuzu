@@ -1,6 +1,6 @@
 // node tests/world-route-photos.test.mjs
 import assert from 'node:assert/strict';
-import { routeBlocks, routePages, paintRoute, routeDetail } from '../src/maps/world/route-raster.js';
+import { routeBlocks, routePages, paintRoute, coastShelf, routeDetail } from '../src/maps/world/route-raster.js';
 
 const m={width:112,height:80,minX:-56,maxX:56,minZ:-40,maxZ:40};
 const box=[m.minX,m.minZ,m.maxX,m.maxZ];
@@ -31,6 +31,16 @@ assert.deepEqual(routePages(far,m,box),[]);
 const small=routePages(blocks,m,[22,-30,47,-23]);
 assert.equal(small.length,1);
 assert.equal(small[0].key,72*17);
+
+const shore=image(19,4,10,24,42);
+for(let y=0;y<4;y++)shore.data.set([66,78,84],4*(y*19+9));
+coastShelf(shore);
+const blue=x=>shore.data[x*4+2];
+assert.ok(blue(8)>blue(7)&&blue(7)>blue(6)&&blue(6)>blue(3));
+assert.equal(blue(18),42);assert.equal(blue(9),84);assert.equal(blue(10),blue(8));
+const saved=shore.data.slice();
+coastShelf(shore);
+assert.deepEqual(shore.data,saved);
 
 let released=0,opened=0,writes=0,redraws=0;
 const bmp={width:8,height:8,close(){released++;}};
