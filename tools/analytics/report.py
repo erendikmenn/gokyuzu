@@ -1610,7 +1610,7 @@ def leg_observation(q):
             event[k] = q[k]
     if q.get('outcome') in LEG_OUTCOMES:
         event['outcome'] = q['outcome']
-    if (event['mp'] == 'world' and event['st'] == 'end' and event.get('step') == 'approach'
+    if (event['mp'] == 'world' and event['st'] == 'end' and event.get('step') == 'approach' and not event.get('noDst')
             and event.get('outcome') == 'landed'):
         limits = {'sinkCms': 3000, 'offsetDm': 2000, 'thresholdM': 10000}
         if all(whole(q.get(k, '')) and int(q[k]) <= ceiling for k, ceiling in limits.items()):
@@ -1644,6 +1644,13 @@ def flight_legs(pages):
                 f[k] = max(f[k], e[k])
             # Legacy v1 events may omit optional fields. Only an explicit chart
             # clear or an off-field stop revokes a previously observed target.
+            if 'src' in e and e['src'] != f.get('src'):
+                f.pop('depRwy', None)
+            # A later terminal correction owns its rating. Never attribute
+            # the first landing's measurements to a diversion or a crash.
+            if e.get('noDst') or ('dst' in e and e['dst'] != f.get('dst')) or (st == 'end' and outcome):
+                f.pop('arrRwy', None)
+                f.pop('touch', None)
             if e.get('noDst'):
                 f.pop('dst', None)
             for k in ('src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'rate'):

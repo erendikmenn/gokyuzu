@@ -103,7 +103,9 @@ Kişisel rekor sunucuya gönderilmez.
 Ortak Dünya uçuşunda son kartın ft/dk, metre ve eşikten metre ölçüleri
 `end/landed` olayında aynı `step=approach` biçimine çevrilir. Kartta eksik veya
 sınır dışı ölçü varsa ortalamaya girmez. Varış bildirimi ile taksi hızına kadar
-tamamlanan iniş ayrı sayılır.
+tamamlanan iniş ayrı sayılır. Aynı bölümde daha yeni bir bitiş sonucu gelirse
+yalnızca onun temas ölçüleri geçerlidir. Meydan değişirse önceki meydanın
+pist yönü yeni meydana taşınmaz.
 
 Saatlik günlük satırı sayıları gerilerse veya güncellenebilir günlerin toplam uçuş
 sayısı ve sürelerinde kayıp olursa son sağlıklı pano korunur. Geç bir başlangıç olayı

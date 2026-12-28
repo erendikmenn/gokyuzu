@@ -159,6 +159,26 @@ class LegTests(unittest.TestCase):
         self.assertEqual([row[:3] for row in tables(payload)['leg_routes']],
                          [['LTFM', 'LTAC', 2], ['LTFM', 'LTFM', 1]])
 
+    def test_runway_and_quality_stay_with_their_field_and_final_outcome(self):
+        touch = dict(outcome='landed', step='approach', depRwy='17L', arrRwy='03R',
+                     sinkCms=90, offsetDm=12, thresholdM=410)
+        records = [line(1, 'end', **touch), line(2, 'service', dst='', src='', step='parked'),
+                   line(3, 'end', leg=2, **touch), line(4, 'end', leg=2, src='LTBJ', dst='LTFM', outcome='landed'),
+                   line(5, 'end', leg=3, **touch), line(6, 'end', leg=3, outcome='crash'),
+                   line(7, 'end', leg=4, **touch), line(8, 'end', leg=4, dst='', noDst=1, outcome='landed')]
+        data = load(records[::-1] + records)
+        kept, moved, crashed, cleared = data.legs
+        self.assertEqual((kept['depRwy'], kept['arrRwy'], kept['touch']['sinkCms']), ('17L', '03R', 90))
+        self.assertNotIn('depRwy', moved)
+        self.assertNotIn('dst', cleared)
+        for row in (moved, crashed, cleared):
+            self.assertNotIn('arrRwy', row)
+            self.assertNotIn('touch', row)
+        payload, _ = R.feed_snapshot(data, NOW)
+        dest = {row[0]: row[-5:] for row in tables(payload)['leg_destinations']}
+        self.assertEqual(dest['LTAC'], [1, 1, .9, 1.2, 410])
+        self.assertEqual(dest['LTFM'], [1, 0, None, None, None])
+
     def test_fast_chart_previews_are_world_only(self):
         rows = [line(i, 'end', rate=r, leg=i+1, real=58, sim=1856, km=444.8, outcome='arrived')
                 for i, r in enumerate([32, 128, 512, 1024])]
