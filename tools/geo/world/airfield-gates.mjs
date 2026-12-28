@@ -106,6 +106,11 @@ for (const map of ['ist', 'sf', 'tr']) {
 result.set('LTFM', ['D16', true, 28.7437026, 41.2679209, 28.7439668, 41.2679968]); // way 1333487844
 result.set('KJFK', ['B47', true, -73.7803833, 40.6362086, -73.7789219, 40.6363419]); // way 1009805341
 result.set('KSFO', ['A7', true, -122.388676, 37.6127366, -122.3880984, 37.6124172]); // way 735028755
+// Schiphol E-pier. LVNL EHAM APDC-1 (AIRAC 12/2026, 26 NOV 2026),
+// E20 INS 52°18′46.73″N 004°46′08.10″E. OSM way 1344076939
+// starts at the nose mark (within 1.4 m) and runs towards taxiway A13.
+// https://eaip.lvnl.nl/AIRAC%20AMDT%2012-2026_2026_11_26/documents/Root_WePub/Charts/AD/EHAM/EHAM-APDC-CENTRE.pdf
+result.set('EHAM', ['E20', true, 4.7689086, 52.3129702, 4.7703594, 52.3123987]);
 result.set('EGLL', ['417', true, -.444432, 51.4617964, -.443169, 51.4614539]); // way 405711675
 result.set('LFPG', ['A38', true, 2.5591042, 49.0017582, 2.558743, 49.0008286]); // way 179314456
 result.set('LFPO', ['E42', false, 2.3651404, 48.7239272, 2.3648298, 48.7246933]); // way 964427851, parking ref only

@@ -7,6 +7,12 @@ import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 
+// EHAM APDC-1, 26 NOV 2026. The OSM way runs out of stand E20.
+assert.deepEqual(gatePositions.EHAM.slice(0,2),['E20',true]);
+const [, , sx, sy, tx, ty]=gatePositions.EHAM;
+assert.ok(distanceM({lat:52+18/60+46.73/3600,lon:4+46/60+8.10/3600},{lat:sy,lon:sx})<1.4);
+assert.ok(tx>sx && ty<sy,'push towards A13, not the terminal');
+
 // DHMİ AD 2 LTBJ PRKG-A, 24 DEC 26. The INS reference and the end
 // of the painted lead-in on OSM way 739787824 are 1.78 m apart.
 const ins = { lat: 38 + 17 / 60 + 23.46 / 3600, lon: 27 + 9 / 60 + 3.65 / 3600 };
