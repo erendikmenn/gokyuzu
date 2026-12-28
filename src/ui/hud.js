@@ -490,7 +490,7 @@ export function createHUD(container) {
     (hudMode === 'full' && groundFocus && !touchInsets && (vw < 540 || vh < 390));
   let lastT = performance.now(), pulse = 0;
   let lastKt = 0, ktTrend = 0, maxG = 1, gLoad = 0;
-  let infoTimer = 0;
+  let infoTimer = 0, lastX = 0, lastZ = 0, lastRegion;
   const att = { pitch: 0, roll: 0, hdg: 0, aoa: 0, beta: 0 };
   const prev = { gear: null, flaps: null, ap: null, sb: null, rev: null, crashed: false };
   const cache = new Map();            // node → last text (setText / custom keys)
@@ -1791,6 +1791,14 @@ export function createHUD(container) {
       const dt = clamp((now - lastT) / 1000, 0, 0.25);
       lastT = now;
       pulse += dt;
+      // A reset / restored flight can cross an entire chart in a frame. Also
+      // notice a local survey mounting while paused, with no change of pose.
+      const dx = f.position.x - lastX, dz = f.position.z - lastZ;
+      const region = infoArg.world?.terrain?.stats?.region;
+      if (dx * dx + dz * dz > 1000 * 1000 || (paused && region !== lastRegion)) {
+        holdDue = 0; infoTimer = 0; aptCache = null; redrawAll = true;
+      }
+      lastX = f.position.x; lastZ = f.position.z; lastRegion = region;
       const servicing = !!(f.onGround && infoArg.ground);
       if (f.onGround && !servicing) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
@@ -1855,12 +1863,13 @@ export function createHUD(container) {
       // exterior instruments. Canvases are redrawn at their rates (HZ_TAPES / HZ_PANELS; HZ_COVERED under the open big
       // map, which leaves only a dimmed margin of them visible); panels the touch layout hides are not drawn at all.
       const hzTapes = covered ? HZ_COVERED : hzTapesFlying, hzPanels = covered ? HZ_COVERED : HZ_PANELS;
+      // Resolve the new field before the heading tape reads its bearing.
+      infoTimer -= dt;
+      if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
       const warn = warnBits(f);
       if (warn !== lastWarn) { lastWarn = warn; lastDraw[T_TAPES] = -1e9; }   // a warning came or went: redraw the tapes now
       if (cinematic) {
         if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
-        infoTimer -= dt;
-        if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
         if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
         redrawAll = false;
         return;
@@ -1895,8 +1904,6 @@ export function createHUD(container) {
       }
       if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
       if (textDue) updateFMA(f);
-      infoTimer -= dt;
-      if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
       if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
       redrawAll = false;
     },

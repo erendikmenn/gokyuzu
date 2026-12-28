@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setupPage, SmallNode, Ev } from './small-dom.mjs';
 
-const PARTS = ['picture', 'none', 'hold', 'glide', 'panel', 'tile', 'menu', 'finger'], part = process.argv[2];
+const PARTS = ['picture', 'none', 'jump', 'hold', 'glide', 'panel', 'tile', 'menu', 'finger'], part = process.argv[2];
 if (!part) {
   const codes = await Promise.all(PARTS.map((l) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], l]);
@@ -51,6 +51,52 @@ if (part === 'picture' || part === 'none') {   // ---- the ready picture is ther
   for (let k = 0; k < 80 && (comes || asked <= 1000); k++) { m.draw(g, 200, f, world, 0, 0); await sleep(15); }
   assert.ok(comes ? asked < 5000 : asked > 1000, `${asked} questions to the ground`);
   done(`${asked} questions to the ground`);
+}
+if (part === 'jump') {
+  globalThis.irtifaStageGame = true;
+  page({ store: { 'gokyuzu-sf.hudMode': 'compact' } });
+  let now = 1000, maps = 0, reads = 0;
+  performance.now = () => now;
+  const { useMap } = await use('maps/index.js'), { createHUD } = await use('ui/hud.js');
+  const hud = createHUD(document.body), f = airliner();
+  const field = (icao, name, x, z) => ({ icao, name, center: { x, z }, runways: [] });
+  const stats = { region: null }, world = {
+    ...sea, runways: { airports: [field('A001', 'West', 0, 0), field('A002', 'East', 12000, 0)] },
+    terrain: {
+      stats,
+      chartAt() { maps++; return null; },
+      surveyAt(p) {
+        reads++;
+        return stats.region && p.z < 20000 ? { ...p, airportNames: { A002: { name: 'East bay', code: 'EAS' } } } : null;
+      }
+    }
+  };
+  const draw = (x, z) => {
+    now += 8; said.length = 0;
+    Object.assign(f.position, { x, z });
+    hud.update(f, { world, view: 'exterior' });
+    return hud.element.querySelector('.gkh-i-loc').textContent;
+  };
+  assert.equal(useMap('sf').id, 'sf');
+  assert.equal(draw(0, 0), 'West');
+  assert.equal(draw(12000, 0), 'East');
+  assert.ok(said.some(w => w.s === 'A002'), 'the new airport appears in the moving map on the first frame');
+  assert.deepEqual([maps, reads], [2, 2]);
+  for (let i = 1; i <= 4; i++) draw(12000, 150 * i);
+  assert.deepEqual([maps, reads], [2, 2], 'ordinary motion holds the same refresh budget');
+  assert.equal(useMap('world').id, 'world');
+  hud.setPaused(true);
+  assert.equal(draw(0, 0), 'West');
+  assert.equal(draw(12000, 0), 'East');
+  stats.region = 'sf';
+  assert.equal(draw(12000, 0), 'East bay', 'the local chart arrived while paused');
+  assert.ok(hud.element.querySelector('.gkh-i-apt').textContent.includes('EAS'));
+  assert.deepEqual([maps, reads], [5, 5]);
+  draw(12000, 0);
+  assert.deepEqual([maps, reads], [5, 5], 'stationary survey is not redrawn');
+  hud.setPaused(false);
+  assert.equal(draw(12000, 2500000), 'Dünya', 'no stale airport name after a long jump north or south');
+  done('local and world jumps update the info panel, airport and moving map without a normal-flight redraw');
 }
 if (part === 'hold') {   // ---- a helicopter holds its height above the ground: the tape's target stands in the tape's own measure
   page({ store: { 'gokyuzu-sf.hudMode': 'compact' } });
