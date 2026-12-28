@@ -99,6 +99,7 @@ async function draw(lon, lat, span = 30000) {
   ctx.fillStyle = '#193650';
   ctx.fillRect(0, 0, width, height);
   let painted = 0;
+  const missing=[];
   const mx = 111320 * Math.max(.08, Math.cos(lat*Math.PI/180)), my = 111132;
   const px = width * mx / span, py = height * my / span;
   const u = lon + 180, v = 90 - lat;
@@ -108,7 +109,12 @@ async function draw(lon, lat, span = 30000) {
       for (let i = Math.floor((u-span/(2*mx))*n); i <= Math.floor((u+span/(2*mx))*n); i++) {
         const x = (i+360*n)%(360*n), name = 'v1/'+n+'/'+x+'/'+j+'.webp';
         if(n<1 && (j<0 || j>=36)) continue;
-        if (n > 1 && !globalThis.irtifaHasAsset(name)) continue;
+        if (n > 1 && !globalThis.irtifaHasAsset(name)) {
+          if(globalThis.irtifaWorldLive)missing.push({name,
+            l:Math.round(width/2+(i/n-u)*px),t:Math.round(height/2+(j/n-v)*py),
+            r:Math.round(width/2+((i+1)/n-u)*px),b:Math.round(height/2+((j+1)/n-v)*py)});
+          continue;
+        }
         jobs.push((async () => {
           const bytes = n===1 || n===4 ? await globalThis.irtifaSurface(name) : null;
           const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
@@ -126,6 +132,62 @@ async function draw(lon, lat, span = 30000) {
   if(regional)await layer(.2);
   else {await layer(1);await layer(4);}
   if(!painted)throw new Error('Empty local chart');
+  const result={img:tone(canvas,regional),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
+    meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+  if(missing.length)chartDetails(result,missing,span);
+  return result;
+}
+
+// The compact flight HUD never initiates downloads. Only refine areas of
+// an open J chart that the user can actually see. Keep the atlas beneath
+// failures and cancel queued work on close or when the sheet changes.
+export function chartDetails(result,missing,span) {
+  let control, wanted=[], pending=0, refresh;
+  const {width,height}=result.meta;
+  result.cancel=()=>{control?.abort();control=null;wanted=[];};
+  async function run(tile,signal){
+    tile.busy=true;
+    pending++;
+    try{
+      const bytes=await globalThis.irtifaSurface(tile.name,signal);
+      if(!bytes || signal.aborted)return;
+      const bitmap=await createImageBitmap(new Blob([bytes]));
+      try{
+        if(signal.aborted)return;
+        const patch=document.createElement('canvas');
+        patch.width=tile.r-tile.l;patch.height=tile.b-tile.t;
+        patch.getContext('2d').drawImage(bitmap,0,0,patch.width,patch.height);
+        result.img.getContext('2d').drawImage(tone(patch,false),tile.l,tile.t);
+        tile.done=true;
+        refresh();
+      }finally{bitmap.close();}
+    }catch{/* A missing network tile leaves its atlas fallback intact. */}
+    finally{
+      tile.busy=false;pending--;
+      if(!signal.aborted)tile.retry=performance.now()+30000;
+      pump();
+    }
+  }
+  function pump(){
+    while(control && pending<2 && wanted.length) {
+      const tile=wanted.shift();
+      if(!tile.busy&&!tile.done&&!(tile.retry>performance.now()))run(tile,control.signal);
+    }
+  }
+  result.refine=(x0,z0,x1,z1,changed)=>{
+    if(!globalThis.irtifaWorldLive)return;
+    control??=new AbortController();
+    refresh=changed;
+    const left=width*(.5+x0/span),right=width*(.5+x1/span);
+    const top=height*(.5+z0/span),bottom=height*(.5+z1/span);
+    const score=q=>(q.l+q.r-left-right)**2+(q.t+q.b-top-bottom)**2;
+    wanted=missing.filter(q=>!q.done && !(q.retry>performance.now()) &&
+      q.r>left && q.l<right && q.b>top && q.t<bottom).sort((a,b)=>score(a)-score(b));
+    pump();
+  };
+}
+function tone(canvas,regional){
+  const {width,height}=canvas;
   const toned=chartTile(canvas);
   // The atlas carries the same sea mask as the terrain. Match the original
   // chart's navy fill beyond the region, including at a zoomed-out coast.
@@ -141,7 +203,7 @@ async function draw(lon, lat, span = 30000) {
     }
   }
   c.putImageData(rgba,0,0);
-  return {img:toned,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+  return toned;
 }
 
 // A route can be thousands of kilometres longer than either airport chart.

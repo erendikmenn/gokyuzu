@@ -332,6 +332,7 @@ export function createNavMap({ hud, route }) {
     const point = flight?.position;
     const chart = point && world?.terrain?.chartAt?.(point);
     if(chart !== localChart) {
+      localImage?.cancel?.();
       localChart=chart;
       localImage=null;
       tiles.setWorld(chart || world);
@@ -371,6 +372,9 @@ export function createNavMap({ hud, route }) {
     c.save();
     c.transform(a,b,k,d,X(x),Y(z));
     const m=localImage.meta;
+    if(isOpen && s>=.009) localImage.refine?.(Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),()=>{
+      sourceChart=null; chartRevision++; dirty=true;
+    });
     tiles.draw(...args,4,m);
     const image=wideSheet && s<.032 ? edgeBlend(localImage.img) : localImage.img;
     c.drawImage(image, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
@@ -1291,6 +1295,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      localImage?.cancel?.();
       shared.mapOpen = false;
       root.classList.remove('open');
       closePop(); sel = null; hover = null; gesture = null; pointers.clear();
