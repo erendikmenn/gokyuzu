@@ -36,6 +36,27 @@ check('apt: day → apt-lights', keyOf({ nightK: 0, renderer: {} }) === 'apt-lig
   check('apt day: staging beam expression', /float c = dot\(normalize\(vec3\(toCam\.x, 0\.0, toCam\.z\)\), d\);/.test(legacy));
 }
 
+// Keep light directions on the survey even when the arrival chart is
+// turned more than 90 degrees and the scene has independent xyz origins.
+for (const nightK of [0,1]) {
+  const regionView={ value:new THREE.Matrix4() }, renderer={};
+  const m=buildLights(meta,A,{terrain,nightK,renderer,regionView}).material;
+  const local=buildLights(meta,A,{terrain,nightK,renderer}).material;
+  check('apt beam in survey axes, night '+nightK,
+    m.defines.APT_REGION===1 && m.uniforms.uRegionView===regionView &&
+    m.vertexShader.includes('mat3(uRegionView) * eye') && !local.defines.APT_REGION &&
+    !!m.defines.APT_NIGHT===!!local.defines.APT_NIGHT);
+  const desired=new THREE.Vector3(0,230,3800);
+  for (const angle of [2.3516,-2.3782]) {
+    const chart=new THREE.Matrix4().makeRotationY(angle).scale(new THREE.Vector3(.998,1,1.002));
+    const view=new THREE.Matrix4().makeRotationX(.12).multiply(new THREE.Matrix4().makeRotationY(-angle+.02));
+    regionView.value.copy(view).multiply(chart).invert();
+    const eye=desired.clone().negate().applyMatrix4(chart).applyMatrix4(view);
+    const beam=eye.applyMatrix4(m.uniforms.uRegionView.value).negate();
+    check('apt aim and glide slope '+angle+' night '+nightK, beam.distanceTo(desired)<1e-7);
+  }
+}
+
 // ---- a runway whose field has no lights: battery lamps at night, none by day, none where fixed ones stand
 {
   const ends = [{ x: 1000, z: 0 }, { x: 1000, z: -900 }], field = { origin: [900, 100], icao: 'DARK', radius: 100 }, runways = { airports: [{ icao: 'DARK', runways: [{ ends, width: 40 }] }] };   // (to the north)

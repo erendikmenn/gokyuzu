@@ -58,13 +58,25 @@ uniform float uTime, uDay, uPxScale, uMinPx, uGain, uFogDensity, uFarFade;
 #ifdef APT_NIGHT
 attribute float iCd;      // main-beam candela (night model)
 #endif
+#ifdef APT_REGION
+uniform mat4 uRegionView;
+#endif
 uniform vec2 uViewport;
 varying vec3 vCol; varying vec2 vQ;
 void main() {
   // relative to the camera (the matrix is made in doubles): map coordinates of a far field leave a float 12 cm
   vec3 eye = (modelViewMatrix * vec4(iPos, 1.0)).xyz;
+#ifdef APT_REGION
+  // Beam headings and PAPI slopes belong to the airport survey. At the
+  // opposite end of a route the flight grid can point behind the lights.
+  // Use the local camera basis and keep both ends in camera-relative metres.
+  vec3 toCam = -(mat3(uRegionView) * eye);
+  float dist0 = max(length(toCam), 0.1);
+  toCam /= dist0;
+#else
   float dist0 = max(length(eye), 0.1);
   vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;
+#endif
   // pull the sprite toward the camera by ~its world radius so the quad does not cut into the pavement
   float rw = max(iCol.w, uMinPx * 3.0 * dist0 / uPxScale);
 #ifdef APT_NIGHT
@@ -242,6 +254,10 @@ export function buildLights(meta, A, ctx) {
     transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, toneMapped: true,
   });
   if (night) { mat.defines = { APT_NIGHT: 1 }; mat.customProgramCacheKey = () => 'apt-lights-night'; }
+  if (ctx.regionView && !ctx.renderer?.isWebGPURenderer) {
+    mat.defines.APT_REGION = 1;
+    mat.uniforms.uRegionView = ctx.regionView;
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = `apt-lights-${meta.icao}`;
   const hs = new Float32Array(n), ms = new Uint8Array(n);
