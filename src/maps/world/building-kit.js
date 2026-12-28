@@ -26,12 +26,13 @@ export function buildingKit(night,roof) {
   const shape=template(),material=new T.MeshBasicMaterial({side:T.DoubleSide});
   material.customProgramCacheKey=()=>night?'kit-night':'kit-day';
   material.onBeforeCompile=s=>{
-    const vary='varying vec3 tint; varying vec3 pane;\n';
+    const vary='varying vec3 tint; varying vec3 pane;\n'+(night?'':'flat varying float vBayPhase;\n');
     s.vertexShader=vary+'attribute vec4 place,style; attribute float palette; attribute vec3 faceUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       float kind=style.w;
       vec2 dims=style.xy;
       float height=style.z;
       float phase=fract(place.w*.137+place.x*.017+place.z*.033);
+      ${night?'':'vBayPhase=phase;'}
       bool glass=kind>4.5;
       bool shed=kind>3.5&&!glass;
       bool roof=faceUV.z>3.5;
@@ -69,7 +70,7 @@ export function buildingKit(night,roof) {
       ${night?`float lit=step(.72,fract(sin(dot(floor(pane.xy),vec2(13.8,44.6)))*2132.));
         diffuseColor.rgb=tint*.029+w*lit*vec3(.9,.57,.25);`:`
         vec2 span=fwidth(pane.xy);
-        diffuseColor.rgb=pane.z<0. ? tint*.75 : dayFacade(tint*.91,pane.xy,span,step(4.5,pane.z));`}
+        diffuseColor.rgb=pane.z<0. ? tint*.75 : dayFacade(tint*.91,pane.xy,span,step(4.5,pane.z),vBayPhase);`}
     `);
     roof?.(s,'pane.z<0.');
   };

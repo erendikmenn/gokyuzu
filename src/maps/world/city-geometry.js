@@ -61,6 +61,10 @@ export function cityGeometry(bytes, { lat, size, night, x=0 }) {
       const first=pos.length/3;
       for (let j=0;j<flat.length;j+=2) vertex(flat[j],height,flat[j+1],roof,-1,-1);
       for (const k of triangles) faces.push(first+k);
+      // Wall ends always land on whole window columns. The unused fraction
+      // carries one shared daylight treatment around the footprint, including
+      // courtyard walls. Decode in the vertex shader before interpolation.
+      const seed=key%117+(night?0:((key>>>8)&31)/32);
       let from=0;
       for (const end of [...holes,flat.length/2]) {
         for (let j=from;j<end;j++) {
@@ -71,7 +75,6 @@ export function cityGeometry(bytes, { lat, size, night, x=0 }) {
           const light=shade*(.57+.36*Math.max(-.64,(.88*(Z-z)+.47*(X-x))/length));
           const col=night ? [3,4,7] : paint.map(c=>c*light);
           const a=pos.length/3, bottom=base || -6, w=Math.max(1,Math.round(length/3.15));
-          const seed=key%117;
           vertex(x,bottom,z,col,seed,bottom/3.2); vertex(X,bottom,Z,col,seed+w,bottom/3.2);
           vertex(X,height,Z,col,seed+w,height/3.2); vertex(x,height,z,col,seed,height/3.2);
           faces.push(a,a+1,a+2,a,a+2,a+3);

@@ -16,8 +16,12 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
   const tiles=new Map(),kit=buildingKit(night,roof);
   const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
   material.onBeforeCompile=s=>{
-    s.vertexShader='varying vec2 cityUV;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityUV=uv;');
-    s.fragmentShader=(night?'':cityDaylight)+'varying vec2 cityUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    const vary='varying vec2 cityUV;\n'+(night?'':'flat varying float vBayPhase;\n');
+    s.vertexShader=vary+s.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      cityUV=uv;
+      ${night?'':'vBayPhase=fract(uv.x); cityUV.x=floor(uv.x);'}`);
+    s.fragmentShader=(night?'':cityDaylight)+vary+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 d=fwidth(cityUV);
       if(cityUV.x>=0.) {
@@ -29,7 +33,7 @@ export function gameCity(group, utm, getHeight, excluded, night, stats, uniforms
           `vec3 wall=diffuseColor.rgb;
           float facade=smoothstep(.006,.052,wall.b-wall.r);
           wall*=.26+.58*sqrt(wall);
-          diffuseColor.rgb=dayFacade(wall,cityUV,d,facade);`}
+          diffuseColor.rgb=dayFacade(wall,cityUV,d,facade,vBayPhase);`}
       } ${night?'':'else { diffuseColor.rgb*=.22+.48*diffuseColor.rgb; }'}`);
     roof?.(s,'cityUV.x<0.');
   };
