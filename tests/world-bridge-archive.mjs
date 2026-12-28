@@ -7,6 +7,14 @@ import { DataUtils } from 'three';
 const root='.cache/kopru51/';
 const index=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
 export const available=!!index;
+export function* addresses() {
+  if(!index)return;
+  for(const key in index) {
+    const tile=/^osm\/(\d+)-(\d+)$/.exec(key);
+    if(tile)yield [+tile[1],+tile[2]];
+  }
+}
+
 function block(key) {
   if(!index || !Object.hasOwn(index,key))throw Error('Missing local block '+key);
   const [id,start,size]=index[key];
