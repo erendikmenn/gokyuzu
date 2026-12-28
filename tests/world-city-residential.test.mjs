@@ -135,6 +135,21 @@ const vacantGardens=(job,site=district)=>{
   return trees;
 };
 const planted=vacantGardens(suburban);
+const dryHome={...prior[50],zone:'residential',base:0,height:7.5,tags:{building:'yes'}};
+const roofNames=new Set();
+for(let key=0;key<50000;key+=793) {
+  const style=styleFor({...dryHome,key},30,31);
+  assert.ok(!style.pitched);
+  roofNames.add(style.roof.name);
+  assert.ok(!style.wall.name.includes('siding'));
+}
+assert.deepEqual(roofNames,new Set(['roof_membrane','roof_gravel']));
+const tiled=styleFor({...dryHome,tags:{'roof:material':'tiles','roof:shape':'gabled','roof:height':2}},25,55);
+assert.equal(tiled.roof.name,'roof_tile');
+assert.ok(tiled.pitched && tiled.gable && tiled.rise===2);
+assert.equal(styleFor({...dryHome,tags:{'roof:material':'metal'}},25,55).roof.name,'roof_metal');
+assert.ok(styleFor(dryHome,-33,151).pitched);
+assert.ok(styleFor({...dryHome,zone:'industrial'},25,55).ground.name.includes('warehouse'));
 assert.ok(planted.length>600 && planted.length<=2100,planted.length);
 assert.deepEqual(surveyed,prior);
 assert.deepEqual(planted,vacantGardens({...suburban,night:true}));

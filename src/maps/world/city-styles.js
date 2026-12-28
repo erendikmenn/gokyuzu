@@ -53,6 +53,9 @@ const flats=choices('highrise_res','highrise_res','glass_res','modern_midrise','
 const low=choices('apartment_stucco','apartment_stucco','apartment_brick','modern_midrise','rear_stucco');
 const small=choices('house_siding','sunset_house','apartment_stucco','house_siding');
 const masonry=choices('edwardian','victorian','apartment_brick','apartment_stucco');
+const courtyard=choices('apartment_stucco','rear_stucco','apartment_stucco','modern_midrise');
+const terrace=choices('roof_gravel','roof_membrane','roof_gravel','roof_membrane','roof_gravel');
+const limestone=[[254,248,229],[228,209,173],[239,225,201],[210,191,162],[209,179,147],[252,241,213]];
 const factory=choices('brick_warehouse','industrial_metal','industrial_concrete','pier_shed');
 // city_prep.py, flat roofs. The concrete layer has painted parking
 // stripes. Reserve its use for garages and the occasional commercial deck.
@@ -76,6 +79,10 @@ const asphalt=[[107,107,110],[84,84,89],[133,117,102],[153,153,153],[102,112,107
 const tile=[white,[235,217,204],[255,230,199],[217,184,168]];
 const concrete=[white,[230,230,230],[204,204,204],[255,245,230],[217,222,230],[184,184,184],[242,230,209]];
 const pick=(values,key)=>values[key%values.length];
+
+// A low-rise fallback for the arid belt, shared with plot planting and
+// missing houses. Reported building heights and roof tags take priority.
+export const dryBelt=(lat,lon)=>lat>=16 && lat<=34 && lon>-17 && lon<60;
 
 // Stable across the order of the merged features and across day/night.
 // World coordinates distinguish two different cells with the same local plan.
@@ -131,6 +138,10 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   } else if(commercial) {
     wall=height>23 ? pick(office,key>>>5) : key%3===0 ? named.deco_stone : named.modern_midrise;
     ground=named.gf_storefront;paint=neutral;
+  } else if(area<660&&height<17&&dryBelt(lat,lon)&&(!shape||shape==='flat')&&
+            (kind===''||kind==='residential'||kind==='house'||kind==='apartments')) {
+    wall=pick(courtyard,key>>>4);paint=limestone;
+    roof=pick(terrace,key>>>11);
   } else if(area<380&&height<13.5) {
     wall=pick(brick?masonry:small,key>>>4);paint=house;
     ground=wall===named.victorian||wall===named.edwardian ? named.gf_victorian : named.gf_garage;
@@ -153,6 +164,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   return {wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:pick(paint,key>>>13),
     roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+      paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
 }
 

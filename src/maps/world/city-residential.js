@@ -2,7 +2,7 @@
 // almost no house outlines. This runs inside the cover worker. Generated
 // homes are scenery only and never enter the map, labels or flight model.
 import { polygons } from './city-zones.js';
-import { featureSeed } from './city-styles.js';
+import { dryBelt, featureSeed } from './city-styles.js';
 import { streetWidth } from './street-field.js';
 import { waterWidth } from './city-water.js';
 
@@ -99,7 +99,7 @@ function lots(layers,span,clearance=21) {
 
 function dryRegion(job) {
   const lon=((job.x||0)+.5)*360/16384-180;
-  return job.lat>=16 && job.lat<=34 && lon>-17 && lon<60;
+  return dryBelt(job.lat,lon);
 }
 
 // Surveyed suburbs also have vacant yards. Sample a short distance from
