@@ -425,6 +425,17 @@ export function streamRegions(ctx,base,registry,factories){
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
     ready,obstacle,preparePosition,skyFrame,
+    // A panned J chart has its own centre and may show another city.
+    // Read the aircraft's district from the active survey instead, without
+    // changing chartAt's edge hysteresis or the current navigation target.
+    surveyAt(p){
+      if(!near(p.x,p.z))return null;
+      const {x,z}=sample(p.x,p.z), {map,landmarks,region}=active.local;
+      const bounds=region.local;
+      if(!bounds || x<bounds.minX || x>bounds.maxX || z<bounds.minZ || z>bounds.maxZ)return null;
+      const city=active.cityChart||active.chart;
+      return {x,z,regionName:map.regionName,airportNames:city.airportNames,landmarks:landmarks.landmarks};
+    },
     chartAround:vicinity,
     chartAt(p){
       if(!active)return moving(p);

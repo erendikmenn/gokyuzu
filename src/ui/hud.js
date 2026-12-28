@@ -1339,26 +1339,31 @@ export function createHUD(container) {
     const p = f.position;
     aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
     if (!shown) return;                                 // info panel hidden (touch layout) or under the map
-    const lms = world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : [];
+    const survey = world?.terrain?.surveyAt?.(p);
+    const anchor = survey || p;
+    const airport = icao => survey?.airportNames?.[icao] || AIRPORTS[icao];
+    const lms = survey?.landmarks || (Array.isArray(world?.landmarks?.landmarks) ? world.landmarks.landmarks : []);
     let lm = null, ld = Infinity;
     for (const l of lms) {
       if (l.id === 'sfo_tower') continue;
-      const d = Math.hypot(l.x - p.x, l.z - p.z);
+      const d = Math.hypot(l.x - anchor.x, l.z - anchor.z);
       if (d < ld) { ld = d; lm = l; }
     }
     let loc;
     const water = world && typeof world.isWater === 'function' ? safeBool(() => world.isWater(p.x, p.z)) : false;
     let onRunway = null;
     if (world && typeof world.runwayAt === 'function') onRunway = safeVal(() => world.runwayAt(p.x, p.z));
-    if (onRunway && f.onGround) loc = `${(AIRPORTS[onRunway.airport] && AIRPORTS[onRunway.airport].code) || onRunway.airport} · Pist ${onRunway.id}`;
-    else if (aptCache && aptCache.dist < 2200) loc = (AIRPORTS[aptCache.icao] && AIRPORTS[aptCache.icao].name) || aptCache.name || aptCache.icao;
+    if (onRunway && f.onGround) loc = `${airport(onRunway.airport)?.code || onRunway.airport} · Pist ${onRunway.id}`;
+    else if (aptCache && aptCache.dist < 2200) loc = airport(aptCache.icao)?.name || aptCache.name || aptCache.icao;
     else if (lm && ld < 1800) loc = `${LANDMARK_NAMES[lm.id] || lm.name} yakını`;
+    else if (survey) loc = (survey.regionName || regionName)(survey.x, survey.z, water);
     else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? (aptCache.name || aptCache.icao) + ' yakını' : 'Dünya';
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {
-      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`;
-      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`); }
+      const code = airport(aptCache.icao)?.code || aptCache.code;
+      const s2 = `${code} ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`;
+      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, code); iApt.append(` ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`); }
     }
     setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
   }

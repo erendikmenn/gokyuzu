@@ -26,7 +26,19 @@ for (const [id,from,to] of [['ist',sf,ist],['sf',ist,sf]]){
   assert.deepEqual(chart.landmarks.map(l=>l.id).sort(),original.landmarks.map(l=>l.id).sort());
   assert.deepEqual(chart.labels,[]);
   const [a,b,c,d,u,v]=chart.axes;
+  // HUD tracks the aircraft's survey, independently of a panned J chart.
+  const title=world.surveyAt(focus);
+  assert.deepEqual(title.airportNames,chart.airportNames);
+  assert.ok(title.landmarks.some(l=>l.id===chart.landmarks[0].id));
+  assert.equal(world.surveyAt({x:x+100000,z:-n}),null);
+  assert.equal(world.chartAt(focus),chart);
   const frame=createChartFrame();frame.set(chart);
+  assert.ok(Math.abs(frame.gridX(x,-n)-title.x)<1e-6);
+  assert.ok(Math.abs(frame.gridZ(x,-n)-title.z)<1e-6);
+  if(id==='ist'){
+    assert.equal(title.regionName(1300,1500,false),istanbul.regionName(1300,1500,false));
+    assert.equal(title.regionName(7500,-7600,true),istanbul.regionName(7500,-7600,true));
+  }
   // From each distant departure the route's grid is more than 130° from
   // the sheet. Labels and picks still recover the survey's exact metres.
   assert.ok(Math.abs(Math.atan2(b,a))>2);
