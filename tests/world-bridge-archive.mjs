@@ -26,13 +26,18 @@ export function archiveTile(x,y) {
 }
 
 export function relief(lon,lat,utm) {
-  const x=Math.floor(lon+180),y=Math.floor(90-lat);
-  const dem=gunzipSync(block('v1/dem/'+x+'/'+y+'.gz'));
-  const at=(i,j)=>DataUtils.fromHalfFloat(dem.readUInt16LE(2*(j*1200+i)));
+  const pages=new Map(),x0=Math.floor(lon+180),y0=Math.floor(90-lat);
   return (east,south)=>{
     const {lon,lat}=utm.inv(east,-south);
-    const u=(lon+180-x)*1200,v=(90-lat-y)*1200,i=Math.floor(u),j=Math.floor(v);
-    if(i<0||i>=1199||j<0||j>=1199)return 0;
+    const x=Math.floor(lon+180),y=Math.floor(90-lat);
+    const dx=Math.abs(x-x0);
+    if(Math.min(dx,360-dx)>1||Math.abs(y-y0)>1)throw Error('Outside the local relief window');
+    const key='v1/dem/'+x+'/'+y+'.gz';
+    if(!pages.has(key))pages.set(key,gunzipSync(block(key)));
+    const dem=pages.get(key);
+    const at=(i,j)=>DataUtils.fromHalfFloat(dem.readUInt16LE(2*(j*1200+i)));
+    const u=Math.min((lon+180-x)*1200,1199),v=Math.min((90-lat-y)*1200,1199);
+    const i=Math.min(1198,Math.floor(u)),j=Math.min(1198,Math.floor(v));
     const row=k=>(i+1-u)*at(i,k)+(u-i)*at(i+1,k);
     return row(j)*(j+1-v)+row(j+1)*(v-j);
   };

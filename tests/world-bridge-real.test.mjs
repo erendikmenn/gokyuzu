@@ -148,6 +148,8 @@ try {
     if(profile==='high') {
       const ends=[];
       const west=grid.fwd(-74.000669,40.709121),east=grid.fwd(-73.992048,40.702265);
+      assert.ok(view.height(west[0],-west[1])>5 && view.height(east[0],-east[1])>10,
+        'both DEM pages around longitude -74 reach the Brooklyn anchorages');
       for(let i=0;i<g.spans.length;i+=SPAN) {
         if(g.spans[i+3]===3)continue;
         for(const k of [g.spans[i+8],g.spans[i+9]-1]) {
