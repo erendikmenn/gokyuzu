@@ -148,7 +148,12 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, planDeparture,
         break;
       }
       case 'start': enter('starting'); break;
-      case 'route': enter('done'); break;
+      case 'route':
+        // A free-taxi handover must keep taxi thrust under pilot control,
+        // including at fields without an automatic route.
+        t.manual=true;
+        enter('done');
+        break;
     }
   }
 

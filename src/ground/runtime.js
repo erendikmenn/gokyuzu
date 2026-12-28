@@ -14,20 +14,27 @@ import { createGroundPanel } from './panel.js';
 import { cabPosition, createRamp } from './ramp.js';
 
 const adapters = new WeakMap();
+function airportAt(world, icao) {
+  return world.runways?.airports?.find(a=>a.icao===icao) ||
+    world.runways?.nearby?.find(a=>a.icao===icao);
+}
 function nearby(world, f) {
   let best = null, distance = Infinity;
-  let airports=world.layers.find((l) => l.airports)?.airports;
+  let airports=world.layers?.find((l) => l.airports)?.airports;
   if (world.terrain?.fields) {
+    const {airports:primary,nearby}=world.runways || {};
     let cache=adapters.get(world);
-    if(cache?.spec!==f.spec || cache.nearby!==world.runways.nearby) {
+    if(cache?.spec!==f.spec || cache.nearby!==nearby || cache.primary!==primary || cache.fields!==world.terrain.fields) {
       const list=world.terrain.fields.map(field=>{
-        const previous=cache?.spec===f.spec && cache.list.find(a=>a.gate===field.gate);
+        if(!field.gate)return null;
+        // A mounted gate still has a usable apron when navigation is absent.
+        // Never infer a runway or a clearance from the parking position.
+        const airport=airportAt(world,field.gate.icao);
+        const previous=cache?.spec===f.spec && cache.list.find(a=>a.gate===field.gate && a.airport===airport);
         if(previous)return previous;
-        const airport=world.runways.airports.find(a=>a.icao===field.gate?.icao) ||
-          world.runways.nearby?.find(a=>a.icao===field.gate?.icao);
-        return airport && worldApron(field,airport,world.terrain.object,f.spec);
+        return worldApron(field,airport,world.terrain.object,f.spec);
       }).filter(Boolean);
-      adapters.set(world,cache={spec:f.spec,list,nearby:world.runways.nearby});
+      adapters.set(world,cache={spec:f.spec,list,primary,nearby,fields:world.terrain.fields});
     }
     airports=cache.list;
   }
@@ -103,7 +110,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     } else if(f.spec.id==='a350')vis.doors=0;
     ramp.update(trip,f,dt);
   }
-  const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap.isOpen ||
+  const busy = () => !state.readyAt || state.paused || state.halted || state.leaving || state.helpVisible || state.navMap?.isOpen ||
     state.landing?.ending || state.mission || state.duel || state.view !== f || !f.onGround || f.crashed || f.ditched || f.spec.category !== 'airliner';
 
   function finish(show = true, completed = false) {
@@ -141,9 +148,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // A planned gate can nominate a departure. Preserve a runway spawn's
     // end too, but reject routes needing an unapproved crossing.
     const dist=r=>Math.hypot(stop.x-r.x,stop.z-r.z);
-    const airport=world.runways.airports.find(a=>a.icao===apt.meta.icao) ||
-      world.runways.nearby?.find(a=>a.icao===apt.meta.icao);
-    const strips=airport?.runways.flatMap(strip=>runwayEnds({
+    const airport=airportAt(world,apt.meta.icao);
+    const strips=airport?.runways?.flatMap(strip=>runwayEnds({
       airports:[{icao:airport.icao,elevation:airport.elevation,runways:[strip]}],
     }).map(r=>({...r,surface:strip.surface,strip:strip.id}))) || [];
     const ends=strips.filter(r=>r.airport===apt.meta.icao &&
@@ -201,7 +207,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (apt.gate) apt.gate.departing=false;
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
-    destination = world.terrain?.fields ? null : nextRunway(world, f, apt.meta.icao);
+    destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
     trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, planDeparture, manifest, load });
     trip.icao=apt.meta.icao;
     atc.update(trip,0);

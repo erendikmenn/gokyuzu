@@ -34,8 +34,10 @@ export function worldApron(field,airport,group,spec) {
   const local=p=>({x:p.x-x,z:p.z-z});
   const centre={...local(gate),h}, stop=atStand(centre,nose);
   const stands=[{...stop,h,ref:gate.id,cls:'wide',occ:false}];
-  const children=airport.runways.map(r=>quad('apt-runway',local(r.ends[0]),local(r.ends[1]),r.width));
-  const mapped=group.getObjectByName('airfield-'+airport.icao);
+  const icao=gate.icao || airport?.icao;
+  const children=(airport?.runways || []).filter(r=>r.ends?.length===2)
+    .map(r=>quad('apt-runway',local(r.ends[0]),local(r.ends[1]),r.width));
+  const mapped=group?.getObjectByName('airfield-'+icao);
   for (const [id,name] of [['aprons','apt-apron'],['taxiways','apt-taxiway'],['terminals','apt-building']]) {
     const mesh=mapped?.getObjectByName(id);
     if(mesh?.geometry?.index) children.push({name,geometry:mesh.geometry});
@@ -76,7 +78,7 @@ export function worldApron(field,airport,group,spec) {
     }
     return snapshot;
   }};
-  return {gate,taxiPaths,ground,
+  return {gate,taxiPaths,ground,airport,
     get cab(){ return contact(); },
-    meta:{icao:airport.icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
+    meta:{icao,origin:[x,z],radius:Math.max(field.radius+1400,Math.hypot(centre.x,centre.z)+350),stands}};
 }
