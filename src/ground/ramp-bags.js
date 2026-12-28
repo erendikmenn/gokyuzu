@@ -78,6 +78,9 @@ export function baggage(root) {
     mesh.name=['baggage-shell','baggage-fabric','baggage-fittings'][i];
     mesh.castShadow=mesh.receiveShadow=true;
     mesh.visible=false; mesh.count=0;
+    // setColorAt lazily changes the shader variant. Prepare that attribute
+    // on the two dyed shells before prewarm, never on the uncoloured trim.
+    if (i<2) mesh.setColorAt(0,new T.Color());
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     root.add(mesh);
     return mesh;

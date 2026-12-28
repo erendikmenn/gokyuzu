@@ -7,6 +7,9 @@ const scene = new T.Scene();
 const gear = equipment(scene);
 const batches = ['baggage-shell','baggage-fabric','baggage-fittings'].map(name=>scene.getObjectByName(name));
 const [hard,soft,trim] = batches;
+const shellColors=[hard.instanceColor,soft.instanceColor];
+assert.ok(shellColors.every(c=>c?.isInstancedBufferAttribute));
+assert.ok(!trim.instanceColor && batches.every(m=>!m.visible && !m.count));
 const matrix = new T.Matrix4();
 let peak=0;
 for(const m of batches) {
@@ -22,6 +25,8 @@ for(const id of ['a350','a320neo','b737']) {
     gear.train(vehicles,nose,roads.layout.hold,1,{phase,progress,bags,count});
     gear.finish();
     assert.equal(hard.count+soft.count,trim.count);
+    assert.equal(hard.instanceColor,shellColors[0]);
+    assert.equal(soft.instanceColor,shellColors[1]);
     assert.ok(trim.count<=Math.min(count,16));
     const physical=new Set();
     let triangles=0;
