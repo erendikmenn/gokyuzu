@@ -50,10 +50,12 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
     assert.equal(shader.uniforms.airportNight.value,night);
     assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance +='));
     const {position,normal,detail,uv}=hall.geometry.attributes;
-    if (id==='SBGR') {
+    if (id==='SBGR' || id==='KJFK') {
       let ribbed=0;
       for (let i=0;i<detail.count;i++) if (detail.getZ(i)===4) ribbed++;
-      assert.ok(ribbed>=16,'one existing draw also carries the plain apron walls');
+      // Two four-corner halls and one ten-corner hall match the legacy
+      // KJFK survey. Each wall uses four separate vertices in this batch.
+      assert.ok(ribbed>=(id==='KJFK' ? 72 : 16),id+' plain apron walls in the same draw');
       assert.ok(shader.fragmentShader.includes('corrugated'));
     }
     assert.equal(uv.count,position.count);
