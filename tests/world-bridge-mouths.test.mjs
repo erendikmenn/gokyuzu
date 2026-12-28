@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { vectors,road,tile } from './world-bridge-fixtures.mjs';
 import { bridgePaths } from '../src/maps/world/bridge-paths.js';
 import { bridgeGeometry } from '../src/maps/world/bridge-geometry.js';
-import { CLEARANCE, FOOT, MOUTH, RAMP, STATION } from '../src/maps/world/bridge-format.js';
+import { BORE, CLEARANCE, FOOT, MOUTH, RAMP, STATION } from '../src/maps/world/bridge-format.js';
 import { joinMouths,drawMouth } from '../src/maps/world/bridge-mouths.js';
 
 const begin=[2020,2060],end=[2070,2060],bore=[2140,2060];
@@ -70,7 +70,15 @@ for(const profile of ['high','medium','low','software'])for(const night of [true
   const last=g.stations.length-STATION,start=g.stations[last-1]*2;
   assert.equal(g.band[start],-MOUTH-5.5*32);
   assert.equal(g.band[start+2],MOUTH+5.5*32);
-  assert.equal(g.band.filter((v,i)=>!(i%2)&&Math.abs(v)>=MOUTH).length,2);
+  const tags=[];
+  for(let j=0;j<g.band.length;j+=2)if(Math.abs(g.band[j])>=MOUTH)tags.push(j);
+  const [a,b,left,right,inside,outside]=tags;
+  assert.equal(tags.length,6);
+  assert.deepEqual([...g.band.slice(a,b+2)],[...g.band.slice(left,right+2)]);
+  assert.ok(g.band[inside]<-BORE && g.band[outside]>BORE);
+  assert.equal(g.band[outside+1],g.band[inside+1]);
+  const distance=(g.band[inside+1]-g.band[left+1])/4;
+  assert.ok(distance>8.4&&distance<9,'lane markings continue behind the lintel');
   const ramp=Math.hypot(g.stations[last]-g.stations[last-STATION],g.stations[last+1]-g.stations[last+1-STATION]);
   assert.ok(ramp>7.9&&ramp<=8.01,'bounded gradient before the covered way');
   // The covered approach descends along the surveyed road for 11 m.

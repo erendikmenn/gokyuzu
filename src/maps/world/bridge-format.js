@@ -5,7 +5,7 @@
 // stations: x, z, fraction along span, nominal lift, end vertex.
 // seams: one tag per end (3 * layer + mode) or 0 at an interior endpoint.
 // band: signed half width in 1/32 m (zero off road, add MOUTH to the
-// absolute value at the shaded approach to a tunnel, |x| > 32000
+// absolute value at a shaded entrance, BORE at its recess, |x| > 32000
 // for a suspension cable followed by the lamp spacing in 1/8 m),
 // station in 1/4 m. Brooklyn's stonework instead stores horizontal
 // quarters and vertical half metres relative to each tower. One pair per vertex.
@@ -13,7 +13,7 @@
 // docks (optional): station, landmark lon/lat, model east/south offset.
 // forks (optional): seam number, x/z of each raw same-mode boundary cut.
 export const SPAN=12, STATION=5;
-export const MOUTH=8192,STONE=16000,CABLE=32000;
+export const MOUTH=8192,BORE=12288,STONE=16000,CABLE=32000;
 export const FOOT=-32; // seat at the local terrain even in a deep valley
 export const CLEARANCE=6.2, RAMP=.16;
 export const layerLift=(level,length)=>Math.min(CLEARANCE*(level-1),length*.12);

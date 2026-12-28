@@ -9,7 +9,7 @@ const deckVertex = /* glsl */`
 // station is biased so a short approach before station zero is valid.
 vec4 encoded = floor(color * 255. + .5);
 bool cable = encoded.a == 3.;
-float side = (encoded.a == 1. || encoded.a == 5. ? -1. : 1.) * encoded.r / 8.;
+float side = (encoded.a == 1. || encoded.a == 5. || encoded.a == 7. ? -1. : 1.) * encoded.r / 8.;
 float station = (encoded.g + 256.*encoded.b - 32768.) / 4.;
 vBridge = encoded.a == 0. ? vec4(0.) :
           vec4(side,abs(side),station,cable ? -1. : 1.);
@@ -22,7 +22,7 @@ if (encoded.a == 4.) {
 }
 // The geometry is opaque. Interpolate the sunlight and lamp return
 // in its unused opacity channel, then restore opacity in the fragment.
-vColor.a=encoded.a >= 5. ? .24 : 1.;
+vColor.a=encoded.a >= 7. ? .045 : encoded.a >= 5. ? .24 : 1.;
 `;
 
 const dayPaint = /* glsl */`
@@ -58,7 +58,11 @@ if (onDeck > 0. && width > 2.6) {
   float lane = width > 6.5 ? width/2. : width;
   float divider = 1.-smoothstep(.04,.11+.5*spanPx.x,abs(across-lane));
   float dash = 1.-smoothstep(.95,1.35+.5*spanPx.y,abs(mod(vBridge.z,8.)-4.));
-  float paint = max(rim, divider*dash*step(6.51,width));
+  // The detailed deck's raised centre stripe ends at station zero.
+  // Its flush continuation in the recess shares the same light falloff.
+  float centreMark = (1.-smoothstep(.23,.24,vColor.a))*step(3.21,width)*
+                     (1.-smoothstep(.04,.11+.5*spanPx.x,across));
+  float paint = max(centreMark,max(rim, divider*dash*step(6.51,width)));
   paintReturn = .78*onDeck*paint*paintOpacity;
   if (uBridgeNight < .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55,.54,.49)*vColor.a,paintReturn);
 }
@@ -114,6 +118,6 @@ export function bridgeMaterial(u) {
       .replace('#include <color_fragment>','#include <color_fragment>\n'+dayPaint)
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+nightLights);
   };
-  material.customProgramCacheKey=()=> 'world-bridge-street-v2';
+  material.customProgramCacheKey=()=> 'world-bridge-street-v3';
   return material;
 }

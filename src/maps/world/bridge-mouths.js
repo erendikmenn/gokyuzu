@@ -1,7 +1,7 @@
 // A road can change from an elevated span directly to a covered way.
 // Look for a shared endpoint, never a surface crossing drawn on the map.
 // Coordinates here are relative to the same z14 centre as bridge-paths.
-import { CLEARANCE, FOOT, RAMP } from './bridge-format.js';
+import { BORE, CLEARANCE, FOOT, MOUTH, RAMP } from './bridge-format.js';
 
 export function joinMouths(routes,tunnels,step,half) {
   if(!tunnels.length)return;
@@ -70,24 +70,27 @@ export function drawMouth(g,p,w,dir,mouth,shaded=true) {
   // Eleven pairs, plus two reflective markers at night.
   const {vertex,quad,triangle}=g;
   const {depth,lift,alignment,turn}=mouth;
-  const at=(x,y,color,t)=>vertex(p,x+dir*t*turn,y,color,dir*t*alignment);
-  const lip=.29*depth,inside=.53*depth;
+  const at=(x,y,color,t,side=0)=>vertex(p,x+dir*t*turn,y,color,dir*t*alignment,side,(p.s??0)+dir*t);
+  const lip=.24*depth,inside=.79*depth;
   const floor=-.09-Math.min(.74*lift,.23*depth);
   const brow=floor+Math.min(4.2,Math.max(2.2,depth*.4));
-  const pair=(x,y,color,t)=>{
-    const i=at(-x,y,color,t);
-    at(x,y,color,t);
+  const pair=(x,y,color,t,side=0)=>{
+    const i=at(-x,y,color,t,-side);
+    at(x,y,color,t,side);
     return i;
   };
   const join=(a,b)=>quad(0,a,a+1,b+1,b);
-  const road=pair(w,0,shaded?0x242526:0x444342,0);
-  const recess=pair(w-.09,floor,0x15171a,inside);
-  const bottom=pair(w-.09,-lift-.95,0x121519,depth);
-  const back=pair(w-.09,brow-.26,0x191b1b,inside);
-  const soffit=pair(w,brow,0x696c67,lip);
-  const crown=pair(w+.34,brow+.37,0x73765e,lip);
-  const ridge=pair(w+.44,brow+.14,0x63684e,inside);
-  const slope=pair(w+.57,-lift-.53,0x555c46,depth);
+  // Continue the measured pavement station under the lip. Its markings
+  // lose direct illumination towards the recessed face, in either direction.
+  const road=pair(w,0,shaded?0x242526:0x444342,0,w+(shaded?MOUTH/32:0));
+  const inset=Math.min(.09,w*.1);
+  const recess=pair(w-inset,floor,0x15171a,inside,w-inset+BORE/32);
+  const bottom=pair(w-inset,-lift-.95,0x121519,depth);
+  const back=pair(w-Math.min(.51,.18*w),brow-.26,0x262a2c,inside);
+  const soffit=pair(w,brow,0x777872,lip);
+  const crown=pair(w+.34,brow+.37,0x585954,lip);
+  const ridge=pair(w+.44,brow+.14,0x4b5048,inside);
+  const slope=pair(w+.57,-lift-.53,0x44493d,depth);
   join(road,recess);join(recess,bottom);join(recess,back);
   join(back,soffit);join(soffit,crown);join(crown,ridge);join(ridge,slope);
   const start=pair(w+.34,FOOT,0x616461,0);

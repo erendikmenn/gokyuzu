@@ -70,8 +70,15 @@ for(const reverse of [true,false]) {
   const attr=group.children[0].geometry.attributes.color;
   const tags=[];
   for(let i=3;i<attr.array.length;i+=4)if(attr.array[i]>=5)tags.push(i);
-  assert.equal(tags.length,2);
-  const [a,b]=tags;
+  assert.equal(tags.length,6);
+  const [a,b,c,d,e,f]=tags;
+  assert.deepEqual(tags.map(i=>attr.array[i]),[5,6,5,6,7,8]);
+  const station=i=>((attr.array[i-2]+256*attr.array[i-1])-32768)/4;
+  assert.equal(station(a),station(c));
+  assert.equal(station(b),station(d));
+  assert.equal(station(e),station(f));
+  assert.ok(Math.abs(station(e)-station(c)-(reverse?-8.69:8.69))<.25);
+  assert.equal(attr.array[e-3],43);assert.equal(attr.array[f-3],43);
   assert.deepEqual([attr.array[a-3],attr.array[a],attr.array[b-3],attr.array[b]],[44,5,44,6]);
   const version=attr.version;
   layer.reproject({x:550,z:-252});

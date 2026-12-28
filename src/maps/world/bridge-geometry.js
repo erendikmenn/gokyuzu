@@ -250,8 +250,8 @@ function deck(r,g,detail) {
   const rows=sections(r,detail);
   // A sparse span need not have a nearby station. Do not stretch
   // the shadow across the whole crossing or displace another span.
-  const darkStart=r.start.mouth&&rows[1].s<=9;
-  const darkEnd=r.end.mouth&&r.length-rows.at(-2).s<=9;
+  const darkStart=r.start.mouth&&rows[1].s<=12;
+  const darkEnd=r.end.mouth&&r.length-rows.at(-2).s<=12;
   for(const p of rows) {
     const w=p.half;
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
