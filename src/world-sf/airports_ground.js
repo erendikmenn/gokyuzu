@@ -6,6 +6,7 @@ import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
 import { fieldNight, fieldReceiver } from './airfield-night.js';
 import { lightRamp } from './airfield-ramp.js';
+import { holdInscriptions } from './airfield-inscriptions.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { compressInto, textureEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
@@ -417,8 +418,9 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   // ---- markings
   if (A['marks.p']) {
     if (checkpoint) await checkpoint();
-    const p = A['marks.p'], idx = A['marks.i'], c = A['marks.c'];
-    const n = p.length / 2;
+    const c = A['marks.c'], n = A['marks.p'].length / 2;
+    const indices = n > 65535 ? new Uint32Array(A['marks.i']) : new Uint16Array(A['marks.i']);
+    const { p, idx } = holdInscriptions(meta.signs, A['marks.p'], c, indices);
     // Decode the quantised runway coordinates directly into the final attribute.
     const q = A['marks.e16'], k = meta.e16Scale || [0.01, 0.125, 0.2, 0.2];
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), rw = new Float32Array(n * 4);
@@ -441,7 +443,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aRw', new THREE.BufferAttribute(rw, 4));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
     const m = viewCells(ctx.renderer, g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
