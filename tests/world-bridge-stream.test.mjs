@@ -204,3 +204,23 @@ flight.update(point(0,0,1550),.1);
 assert.equal(lstats.bridgeTriangles,plan.spans[6]/3,'the LOD boundary itself takes the less detailed tier');
 flight.dispose();
 console.log('PASS exact slant-range transitions at every high-profile distance');
+
+const avenues=Array.from({length:40},(_,j)=>[
+  road,[[1792,2048+32*(j-20)],[2304,2048+32*(j-20)]],
+]);
+const district=bridgeGeometry(vectors(avenues),{...tile,cityProfile:'software'});
+const frame={},skyline=new T.Group();
+const crowded=gameBridges(skyline,utm,()=>0,frame,{},{quality:{deviceClass:'software'}});
+crowded.install(tile,district);
+for(let i=0;i<12;i++)crowded.update(point(0,0,870),.03);
+let minimum=0,medium=0;
+for(let i=0;i<district.spans.length;i+=12) {
+  minimum+=(district.spans[i+5]-district.spans[i+4])/3;
+  medium+=(district.spans[i+6]-district.spans[i+4])/3;
+}
+assert.ok(minimum<4800 && medium>4800);
+assert.equal(frame.bridgeSpans,40,'reserve an entire distant structure before upgrading another middle-distance span');
+assert.ok(frame.bridgeTriangles>minimum && frame.bridgeTriangles<=4800);
+assert.equal(frame.bridgeDrawCalls,1);
+crowded.dispose();
+console.log('PASS distance budget retains all forty elevated roads in one draw');

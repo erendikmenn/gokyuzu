@@ -303,7 +303,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     dirty=true;
   }
 
-  function draw() {
+  function draw(reserve) {
     const g=mesh.geometry;
     let n=0,tiles=0,count=0,near=0;
     // Fixed bins avoid a sort and an allocation for every pose. Prefer a
@@ -319,6 +319,10 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
         const priority=spans[j+3]===3?9:spans[j+10]>=0||spans[j+11]>=0?8:lod*2+spans[j+3];
         if(priority!==rank)continue;
         const first=spans[j+4];
+        // Protect near detail and landmark approaches. Spend remaining
+        // triangles on complete silhouettes before mid-distance upgrades.
+        reserve-=spans[j+5]-first;
+        if(lod===2 && priority<8 && n+spans[j+6]-first+reserve>g.index.count)lod=1;
         while(lod && n+spans[j+4+lod]-first>g.index.count)lod--;
         if(!lod)continue;
         if(!e.drawn) { tiles++;e.drawn=true; }
@@ -355,7 +359,7 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       frustum.setFromProjectionMatrix(view);
     }
     if(active && clock>=check) { epoch=supplement?clock:revision();check=clock+(supplement ? .65 : .18); }
-    let budget=144,evicted=false;
+    let reserve=0,budget=144,evicted=false;
     for(let step=0;step<slots.length;step++) {
       const i=(cursor+step)%slots.length;
       const e=slots[i];
@@ -388,12 +392,13 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
             }
           }
         }
+        if(lod)reserve+=spans[j+5]-spans[j+4];
         if(lod!==e.wanted[k]) { e.wanted[k]=lod;dirty=true; }
       }
     }
     if(evicted)joinSeams(slots,mesh,fit);
     cursor=(cursor+1)%slots.length;
-    if(dirty)draw();
+    if(dirty)draw(reserve);
   }
 
   // Only confirmed tower and anchorage centres replace city extrusions.
