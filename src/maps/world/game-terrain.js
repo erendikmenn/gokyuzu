@@ -56,14 +56,38 @@ export function reliefSampler(u, { tiles, summits }) {
     const c = cells[slot];
     return c && c.x === x && c.y === y ? smoothstep(c.z, 0, 1) : 0;
   }
+  // A high-resolution page stores 1200 samples, not 1201. Its final
+  // interval ends on the first sample of the page to the east or south.
+  // Use only resident pages, including the diagonal at a corner. Weight
+  // a loading neighbour just like its own surface at the shared edge.
+  function across(x,y,s,t,h,here,east,south,corner) {
+    const u=Math.max(0,s-1199),v=Math.max(0,t-1199);
+    const w=here*(1-u)*(1-v),a=east*u*(1-v),b=south*(1-u)*v,c=corner*u*v;
+    const total=w+a+b+c;
+    if(!total)return h;
+    const next=(x+1)%3,down=3*((y+1)%3);
+    let value=w*h;
+    if(a)value+=a*bilinear(tiles[next+3*(y%3)],1200,1200,0,t,THREE.DataUtils.fromHalfFloat);
+    if(b)value+=b*bilinear(tiles[x%3+down],1200,1200,s,0,THREE.DataUtils.fromHalfFloat);
+    if(c)value+=c*THREE.DataUtils.fromHalfFloat(tiles[next+down][0]);
+    return value/total;
+  }
   return ({ lon, lat }, levelOnly = false) => {
     const x = mod(lon + 180, 360), y = clamp(90 - lat, 0, 180);
     const i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j;
     const kind=u.uRegional.value[i%3+3*(j%3)];
-    let f = fade(i, j,kind), h = 0;
+    const here=fade(i,j,kind);
+    let f=here,h=0,side=0,end=0,corner=0;
     const ex = Math.min(s, 1 - s), ey = Math.min(t, 1 - t);
-    if (ex < .004) f *= lerp(fade(i + Math.sign(s - .5), j,kind), 1, smoothstep(ex, 0, .004));
-    if (ey < .004) f *= lerp(fade(i, j + Math.sign(t - .5),kind), 1, smoothstep(ey, 0, .004));
+    if(ex<.004 || ey<.004) {
+      const a=1-smoothstep(ex,0,.004),b=1-smoothstep(ey,0,.004);
+      const ix=i+Math.sign(s-.5),jy=j+Math.sign(t-.5);
+      if(ex<.004){side=fade(ix,j,kind);f*=lerp(1,side,a);}
+      if(ey<.004){end=fade(i,jy,kind);f*=lerp(1,end,b);}
+      // Both sides must approach the same overview blend, even when
+      // the fourth page is missing or has another resolution.
+      if(ex<.004&&ey<.004){corner=fade(ix,jy,kind);f*=lerp(1,corner,a*b);}
+    }
     if (!levelOnly && f < 1 && u.uGlobalFade.value) {
       const { data, width, height } = u.uGlobalHeight.value.image;
       const raw = bilinear(data, width, height, x * width / 360 - .5, y * height / 180 - .5, code, true);
@@ -71,8 +95,9 @@ export function reliefSampler(u, { tiles, summits }) {
     }
     if (!levelOnly && f > 0) {
       const data = tiles[i % 3 + 3 * (j % 3)];
-      const m = kind ? bilinear(data,91,91,s*90,t*90,THREE.DataUtils.fromHalfFloat)
+      let m = kind ? bilinear(data,91,91,s*90,t*90,THREE.DataUtils.fromHalfFloat)
         : bilinear(data, 1200, 1200, s * 1200, t * 1200, THREE.DataUtils.fromHalfFloat);
+      if(!kind && (s>1199/1200||t>1199/1200))m=across(i,j,s*1200,t*1200,m,here,side,end,corner);
       if (Number.isFinite(m)) h = lerp(h, m, f);
     }
     const peak = u.uPeakArea.value;

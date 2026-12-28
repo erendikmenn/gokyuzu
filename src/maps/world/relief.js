@@ -34,11 +34,28 @@ export const elevationInputs = `
   uniform int uOtherCount;
   // Keep a loaded mountain continuous across a degree boundary. If a grid is
   // missing, taper only that edge while the neighbour streams in.
+  int reliefSlot(vec2 c) {
+    return int(mod(c.x,3.))+3*int(mod(c.y,3.));
+  }
   float neighbour(vec2 cell, vec2 direction, int layer) {
     vec2 other = wrapCell(cell+direction,1.);
-    int i = int(mod(other.x,3.))+3*int(mod(other.y,3.));
+    int i = reliefSlot(other);
     vec3 r = uRelief[i];
     return all(equal(r.xy,other)) && uRegional[i]==uRegional[layer] ? smoothstep(0.,1.,r.z) : 0.;
+  }
+  // Mirror reliefSampler. The first texel in the adjacent 1200-wide
+  // page closes the last interval. 91-wide pages share their endpoints.
+  float joinedHeight(vec2 cell,vec2 st,vec2 uv,float h,float here,vec2 adjacent,float corner) {
+    vec2 t=max(st*1200.-1199.,vec2(0.));
+    vec4 w=vec4(here,adjacent,corner)*vec4(1.-t.x,t.x,1.-t.x,t.x)*vec4(1.-t.y,1.-t.y,t.y,t.y);
+    float sum=dot(w,vec4(1.));
+    if(sum<=0.)return h;
+    float value=w.x*h;
+    const float first=.5/1200.;
+    if(w.y>0.)value+=w.y*textureLod(uHeights,vec3(first,uv.y,float(reliefSlot(cell+vec2(1.,0.)))),0.).r;
+    if(w.z>0.)value+=w.z*textureLod(uHeights,vec3(uv.x,first,float(reliefSlot(cell+vec2(0.,1.)))),0.).r;
+    if(w.w>0.)value+=w.w*textureLod(uHeights,vec3(first,first,float(reliefSlot(cell+vec2(1.)))),0.).r;
+    return value/sum;
   }
 `;
 export const displaceGround = `
@@ -65,9 +82,16 @@ export const displaceGround = `
       vec3 tc = vec3((st*steps+.5)/1200.,float(layer));
       float h = textureLod(uHeights,tc,0.).r;
       vec2 edge = min(st,1.-st);
-      float fade = smoothstep(0.,1.,rec.z);
-      if (edge.x<.004) fade *= mix(neighbour(cell,vec2(sign(st.x-.5),0.),layer),1.,smoothstep(0.,.004,edge.x));
-      if (edge.y<.004) fade *= mix(neighbour(cell,vec2(0.,sign(st.y-.5)),layer),1.,smoothstep(0.,.004,edge.y));
+      float here=smoothstep(0.,1.,rec.z),fade=here,corner=0.;
+      vec2 adjacent=vec2(0.);
+      if(min(edge.x,edge.y)<.004) {
+        vec2 amount=1.-smoothstep(vec2(0.),vec2(.004),edge);
+        vec2 dir=sign(st-.5);
+        if(edge.x<.004) { adjacent.x=neighbour(cell,vec2(dir.x,0.),layer);fade*=mix(1.,adjacent.x,amount.x); }
+        if(edge.y<.004) { adjacent.y=neighbour(cell,vec2(0.,dir.y),layer);fade*=mix(1.,adjacent.y,amount.y); }
+        if(max(edge.x,edge.y)<.004){corner=neighbour(cell,dir,layer);fade*=mix(1.,corner,amount.x*amount.y);}
+        if(!regional && max(st.x,st.y)>1199./1200.)h=joinedHeight(cell,st,tc.xy,h,here,adjacent,corner);
+      }
       ground = mix(coarse,h,fade);
       // Central differences on the DEM instead of per-triangle face normals.
       vec3 dx = vec3(1./1200.,0.,0.), dz = dx.yxz;
