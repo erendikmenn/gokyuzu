@@ -1,5 +1,5 @@
 // CPU replay of main.js's gate, simulation, landing card and recorder calls.
-// Use --snapshot for the installed offline directory instead of the small runway samples.
+// Use --snapshot for the installed offline directory and --return to continue after parking.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { composeQueries } from '../src/sim/world-query.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createCruise } from '../src/flight/long-haul.js';
 import { createRoute } from '../src/nav/route.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
@@ -131,66 +132,106 @@ metrics.start();
 until('connect');
 assert.deepEqual(events.slice(1).map(e => e.step), ['rundown', 'connect']);
 press('next'); until('empty');
-press('next'); until('load');
-press('next'); until('loaded');
-assert.equal(ops.active.bags, state.gateLoad.count);
-assert.ok(ops.active.bags > 0);
-press('next'); permit('push', 'next');
-until('start'); press('next'); until('route');
-assert.ok(ops.active.lane);
-for (const { phase } of ops.active.lane.legs || [{ phase: 'route' }])
-  permit(phase, phase === 'cross' ? 'autoIn' : 'autoTaxi');
-permit('holdShort', 'lineUp');
-permit('ready', 'depart');
-assert.ok(!ops.active && view.parkingBrake && navRoute.hasActive);
 
-let engaged = false, selected = false;
-lever.throttle = 1;
-for (let i = 0; i < 120000 && !landing.ending; i++) {
-  if (!engaged) {
-    if (!view.onGround && view.agl > 12) lever.pitch = 0;
-    else if (view.ias >= view.vSpeeds.vr) lever.pitch = Math.min(1, lever.pitch + .06);
-    if (!view.onGround && view.agl > 80) {
-      if (view.gearHandleDown) view.command('gear');
-      view.command('autopilot');
-      engaged = true;
-    }
-  } else if (!selected && view.nav.remaining < 260000 && !cruise.limit()) {
-    // Let the jet finish the departure turn before accelerating on the straight.
-    assert.ok(cruise.select(16));
-    selected = true;
+function prepare(leg) {
+  press(leg === 1 ? 'next' : 'noFuel'); until('load');
+  press('next'); until('loaded');
+  assert.equal(ops.active.bags, state.gateLoad.count);
+  assert.ok(ops.active.bags > 0);
+  press('next'); permit('push', 'next');
+  until('start'); press('next'); until('route');
+  assert.ok(ops.active.lane);
+  if (leg === 2) {
+    // Same chart action as ui/map.js, once the airport assigns a departure.
+    const departure = world.departureRunway;
+    assert.equal(departure.airport, to);
+    const rw = runwayEnds(runways).find(r => r.airport === from && r.ident === '08L');
+    navRoute.setPosition(departure.x, departure.z, departure.heading);
+    navRoute.setApproach(rw, spec.category, { flight: view, groundAt: world.getGroundHeight, obstacleAt: world.getObstacleHeight });
+    step();
+    assert.deepEqual(events.at(-1), { type: 'leg', lv: 1, st: 'start', leg: 2, mp: 'world',
+      ac: spec.id, rate: 1, real: 0, sim: 0, km: 0, src: to, dst: from });
+    real = sim = way = 0;
   }
-  if (contact) { lever.throttle = 0; lever.brake = .65; }
-  step(state.cruise || !engaged || view.agl < 600 ? 1 / 30 : .08);
+  for (const { phase } of ops.active.lane.legs || [{ phase: 'route' }])
+    permit(phase, phase === 'cross' ? 'autoIn' : 'autoTaxi');
+  permit('holdShort', 'lineUp');
+  permit('ready', 'depart');
+  assert.ok(!ops.active && view.parkingBrake && navRoute.hasActive);
 }
-assert.equal(takeoffs, 1);
-assert.ok(contact?.onRunway && landing.ending && view.onGround);
-assert.deepEqual(speeds, [[16, ''], [1, 'descent']]);
-const end = events.at(-1);
-assert.deepEqual([end.st, end.outcome, end.src, end.dst, end.depRwy, end.arrRwy],
-  ['end', 'landed', from, to, world.departureRunway.ident, landing.last.runway.split(' ')[1]]);
-assert.deepEqual([end.real, end.sim, end.km], [Math.floor(real + 1e-8), Math.floor(sim + 1e-8), Math.round(way / 100) / 10]);
-assert.ok(end.sim > end.real && end.km > 340 && Number.isFinite(end.sinkCms));
-await Promise.resolve();
-const gate = [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Kapıya ilerle'));
-assert.ok(gate);
-gate.click();
-lever.brake = 0;
-press('planIn'); until('vacate');
-for (const { phase } of ops.active.lane.legs) permit(phase, 'autoIn');
-until('parked');
-assert.ok(ops.active.guide.ready && view.parkingBrake);
-metrics.pagehide(false);
-window.dispatchEvent(new Ev('pagehide'));
-assert.equal(view.resets, resets);
-assert.equal(events.filter(e => e.st === 'end').length, 1);
-assert.equal(events.filter(e => e.step === 'choice' && e.outcome === 'gate').length, 1);
+
+async function fly(leg, origin, target) {
+  contact = undefined;
+  let engaged = false, selected = false;
+  lever.throttle = 1;
+  for (let i = 0; i < 120000 && !landing.ending; i++) {
+    if (!engaged) {
+      if (!view.onGround && view.agl > 12) lever.pitch = 0;
+      else if (view.ias >= view.vSpeeds.vr) lever.pitch = Math.min(1, lever.pitch + .06);
+      if (!view.onGround && view.agl > 80) {
+        if (view.gearHandleDown) view.command('gear');
+        view.command('autopilot');
+        engaged = true;
+      }
+    } else if (leg === 1 && !selected && view.nav.remaining < 260000 && !cruise.limit()) {
+      // Let the jet finish the departure turn before accelerating on the straight.
+      assert.ok(cruise.select(16));
+      selected = true;
+    }
+    if (contact) { lever.throttle = 0; lever.brake = .65; }
+    step(state.cruise || !engaged || view.agl < 600 ? 1 / 30 : .08);
+  }
+  assert.equal(takeoffs, leg);
+  assert.ok(contact?.onRunway && landing.ending && view.onGround);
+  assert.deepEqual(speeds, [[16, ''], [1, 'descent']]);
+  const end = events.at(-1);
+  assert.deepEqual([end.leg, end.st, end.outcome, end.src, end.dst, end.depRwy, end.arrRwy],
+    [leg, 'end', 'landed', origin, target, world.departureRunway.ident, landing.last.runway.split(' ')[1]]);
+  assert.deepEqual([end.real, end.sim, end.km], [Math.floor(real + 1e-8), Math.floor(sim + 1e-8), Math.round(way / 100) / 10]);
+  if (leg === 1) assert.ok(end.sim > end.real);
+  else assert.equal(end.sim, end.real);
+  assert.ok(end.km > 340 && Number.isFinite(end.sinkCms));
+  await Promise.resolve();
+  const gate = [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Kapıya ilerle'));
+  assert.ok(gate);
+  gate.click();
+  lever.brake = 0;
+  press('planIn'); until('vacate');
+  for (const { phase } of ops.active.lane.legs) permit(phase, 'autoIn');
+  until('parked');
+  assert.ok(ops.active.guide.ready && view.parkingBrake);
+  assert.equal(view.resets, resets);
+  assert.equal(events.filter(e => e.st === 'end').length, leg);
+  assert.equal(events.filter(e => e.step === 'choice' && e.outcome === 'gate').length, leg);
+  assert.deepEqual([events.at(-1).real, events.at(-1).sim, events.at(-1).km], [end.real, end.sim, end.km]);
+  return end;
+}
+
+prepare(1);
+const end = await fly(1, from, to);
 assert.ok(events.every(e => e.type === 'leg' && e.leg === 1 && e.mp === 'world' && e.ac === spec.id));
 const service = events.filter(e => e.st === 'service').map(e => e.step);
 assert.deepEqual(service.filter(s => !s.startsWith('cleared_')), phases);
 for (const s of ['loading', 'cleared_push', 'towing', 'taxiOut', 'cleared_lineup', 'cleared_takeoff', 'vacate', 'taxiIn', 'parked'])
   assert.ok(service.includes(s), s);
-assert.deepEqual([events.at(-1).real, events.at(-1).sim, events.at(-1).km], [end.real, end.sim, end.km]);
+const outbound = events.length;
+const roundtrip = process.argv.includes('--return');
+if (roundtrip) {
+  press('next'); until('connect');
+  press('next'); until('unload');
+  assert.ok(ops.active.bags > 0);
+  press('next'); until('empty');
+  assert.equal(ops.active.bags, 0);
+  prepare(2);
+  const back = await fly(2, to, from);
+  const all = events.filter(e => e.st === 'service').map(e => e.step);
+  assert.deepEqual(all.filter(s => !s.startsWith('cleared_')), phases);
+  assert.equal(all.filter(s => s === 'parked').length, 2);
+  assert.ok(all.includes('unloading'));
+  console.log('PASS World A350 return at 1× without reset', back.real, back.sim, back.km);
+}
+metrics.pagehide(false);
+window.dispatchEvent(new Ev('pagehide'));
 const signals = sent.map(({ url, options }, i) => {
   assert.ok(url.startsWith('/_e?') && options.keepalive && options.credentials === 'omit');
   const q = Object.fromEntries(new URLSearchParams(url.split('?')[1]));
@@ -199,13 +240,22 @@ const signals = sent.map(({ url, options }, i) => {
 });
 assert.equal(new Set(signals.map(q => q.s)).size, 1);
 assert.match(signals[0].s, /^[a-z0-9]{12}$/);
-assert.deepEqual(signals.filter(q => q.t !== 'leg').map(q => q.t), ['open', 'fly', 'takeoff', 'land', 'end']);
-assert.equal(signals.filter(q => q.t === 'leg').length, events.length, 'no clipped phases on this route');
+const old = ['open', 'fly', 'takeoff', 'land'];
+if (roundtrip) old.push('takeoff', 'land');
+assert.deepEqual(signals.filter(q => q.t !== 'leg').map(q => q.t), [...old, 'end']);
+const recorded = signals.filter(q => q.t === 'leg');
+assert.deepEqual(recorded.slice(0, outbound).map(q => q.st), events.slice(0, outbound).map(e => e.st), 'no clipped phases on the first trip');
+if (roundtrip) {
+  assert.equal(recorded.filter(q => q.st === 'service').length, 40);
+  assert.deepEqual(recorded.filter(q => q.st !== 'service').map(q => [q.st, +q.leg]),
+    events.filter(e => e.st !== 'service').map(e => [e.st, e.leg]));
+} else assert.equal(recorded.length, events.length, 'no clipped phases on this route');
 if (process.argv.includes('--report')) {
   // Send only gameplay fields through an anonymous pipe. Python creates its
   // own artificial receipt order, duplicate deliveries and synthetic page.
   const result = spawnSync('python3', ['-B', '-c',
-    'import json, sys, test_report_legs as t; t.check_replay(json.load(sys.stdin))'], {
+    'import json, sys, test_report_legs as t; t.check_replay(json.load(sys.stdin), int(sys.argv[1]))',
+    roundtrip ? '2' : '1'], {
     cwd: new URL('../tools/analytics/', import.meta.url), encoding: 'utf8',
     input: JSON.stringify(signals.map(({ s, m, v, ...q }) => q)),
   });

@@ -157,11 +157,15 @@ node tests/leg-world.test.mjs
 node tests/leg-world-clock.test.mjs
 node tests/leg-world-resume.test.mjs
 node tests/leg-world-flight.test.mjs --report
+node tests/leg-world-flight.test.mjs --report --return
 ```
 
-Son komut A350 ile LFPG–EGLL uçuşunu yerel işlemcide canlandırır. Gerçek
+Son iki komut A350 ile LFPG–EGLL uçuşunu yerel işlemcide canlandırır. Gerçek
 uçuş modeli, yer hizmeti, kontrol paneli, hız saati ve iniş kartı kullanılır.
 Arazi basitleştirilir, tarayıcı ve ağ yerine bellek içi test nesneleri kullanılır.
 Python aynı olayları ters sırada ve iki kopya olarak alır. Uçuş toplamları ve
-eski sayaçlar karşılaştırılır. Kurulu yerel meydan diziniyle de denemek için
-aynı komuta `--snapshot` eklenebilir.
+eski sayaçlar karşılaştırılır. `--return` ilk parkın ardından bagajları indirip
+yükler ve aynı uçakla 1× hızda LFPG'ye geri döner. İki bölümün pistleri, süreleri
+ve mesafeleri ayrı ayrı denetlenir. Test, iki parkı da oyun içinde doğrular
+ve göndericinin sayfa başına 40 hizmet olayında durduğunu ayrıca kontrol eder.
+Kurulu yerel meydan diziniyle denemek için `--snapshot` eklenebilir.

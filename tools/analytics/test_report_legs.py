@@ -48,46 +48,59 @@ def tables(payload):
     return {t['id']: t['rows'] for t in payload['tables'] if t['id'].startswith('leg_')}
 
 
-def check_replay(signals):
+def check_replay(signals, expected=1):
     """Called by node tests/leg-world-flight.test.mjs --report. No real page or receipts."""
     case = unittest.TestCase()
     old, legs = [], []
-    seconds = 0
+    seconds = offset = 0
     for q in signals:
         case.assertFalse({'s', 'm', 'v', 'x', 'y', 'z', 'lat', 'lon', 'name'} & q.keys())
-        seconds = int(q.get('real', seconds))
+        if q.get('st') == 'start':
+            offset = seconds
+        if q['t'] == 'leg':
+            seconds = offset + int(q['real'])
         (legs if q['t'] == 'leg' else old).append(receipt(dict(q, s='replay'), seconds))
-    before, baseline = R.feed_snapshot(load(old), NOW)
+    now = START + dt.timedelta(seconds=seconds + 60)
+    before, baseline = R.feed_snapshot(load(old), now)
     data = load(old + legs[::-1] + legs)
-    after, state = R.feed_snapshot(data, NOW)
+    after, state = R.feed_snapshot(data, now)
     case.assertEqual(after['cards'], before['cards'])
     case.assertEqual([t for t in after['tables'] if not t['id'].startswith('leg_')], before['tables'])
-    case.assertEqual(len(data.legs), 1)
-    f = data.legs[0]
-    end, = (q for q in signals if q.get('st') == 'end')
-    case.assertEqual((f['mp'], f['ac'], f['sp'], f['src'], f['dst'], f['outcome']),
-                     ('world', 'a350', 'WORLD-GATE-LFPG', 'LFPG', 'EGLL', 'landed'))
-    case.assertEqual((f['depRwy'], f['arrRwy']), (end['depRwy'], end['arrRwy']))
-    case.assertEqual(f['rates'], {'16': 1, '1': 1})
-    case.assertEqual(sum(f['events'].values()), len(legs))
-    steps = Counter(q['step'] for q in signals if q.get('st') == 'service')
-    case.assertEqual(Counter(f['service']) + Counter(f['clearance']), steps)
-    case.assertEqual(f['service']['parked'], 1)
-    case.assertEqual(f['clearance']['cleared_takeoff'], 1)
-    case.assertEqual(f['events']['service'], sum(steps.values()))
+    case.assertEqual(len(data.legs), expected)
+    case.assertEqual(sum(sum(f['events'].values()) for f in data.legs), len(legs))
     t = tables(after)
-    case.assertEqual(t['leg_summary'][0][:9], [1, 1, int(end['real']), int(end['sim']), float(end['km']), 1, 0, 0, 1])
-    case.assertEqual(t['leg_destinations'][0][-5:], [1, 1, int(end['sinkCms']) / 100,
-                                                     int(end['offsetDm']) / 10, int(end['thresholdM'])])
-    case.assertEqual(t['leg_routes'][0][:3], ['LFPG', 'EGLL', 1])
-    case.assertEqual(t['leg_outcomes'], [['landed', 1]])
+    destinations = {row[0]: row for row in t['leg_destinations']}
+    routes = [('LFPG', 'EGLL'), ('EGLL', 'LFPG')][:expected]
+    real = sim = km10 = 0
+    for i, (f, (src, dst)) in enumerate(zip(data.legs, routes), 1):
+        rows = [q for q in signals if q.get('leg') == str(i)]
+        end, = (q for q in rows if q['st'] == 'end')
+        case.assertEqual((f['mp'], f['ac'], f['src'], f['dst'], f['outcome']), ('world', 'a350', src, dst, 'landed'))
+        case.assertEqual(f.get('sp'), 'WORLD-GATE-LFPG' if i == 1 else None)
+        case.assertEqual((f['depRwy'], f['arrRwy']), (end['depRwy'], end['arrRwy']))
+        case.assertEqual(f['rates'], {'16': 1, '1': 1} if i == 1 else {})
+        case.assertEqual(f['events'], Counter(q['st'] for q in rows))
+        steps = Counter(q['step'] for q in rows if q['st'] == 'service')
+        case.assertEqual(Counter(f['service']) + Counter(f.get('clearance', {})), steps)
+        case.assertEqual(f['events']['service'], sum(steps.values()))
+        case.assertEqual(destinations[dst][-5:], [1, 1, int(end['sinkCms']) / 100,
+                                                 int(end['offsetDm']) / 10, int(end['thresholdM'])])
+        case.assertEqual((f['real'], f['sim'], f['km10'] / 10), (int(end['real']), int(end['sim']), float(end['km'])))
+        real += f['real']
+        sim += f['sim']
+        km10 += f['km10']
+    case.assertEqual(data.legs[0]['service']['parked'], 1)
+    case.assertEqual(data.legs[0]['clearance']['cleared_takeoff'], 1)
+    case.assertEqual(t['leg_summary'][0][:9], [expected, expected, real, sim, km10 / 10, expected, 0, 0, expected])
+    case.assertEqual([r[:3] for r in t['leg_routes']], [[a, b, 1] for a, b in sorted(routes)])
+    case.assertEqual(t['leg_outcomes'], [['landed', expected]])
     # Legacy sessions carry page keys in the overlap window. Mixing in legs
     # must leave that exact list unchanged. Legs alone retain no page keys.
     def page_keys(snapshot):
         return {day: r['sids'] for day, r in snapshot['days'].items() if r.get('sids')}
     case.assertEqual(page_keys(state), page_keys(baseline))
     case.assertNotIn('replay', json.dumps(after))
-    anonymous, leg_state = R.feed_snapshot(load(legs[::-1] + legs), NOW)
+    anonymous, leg_state = R.feed_snapshot(load(legs[::-1] + legs), now)
     case.assertEqual(tables(anonymous), t)
     case.assertNotIn('replay', json.dumps(leg_state))
 
