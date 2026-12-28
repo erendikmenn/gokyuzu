@@ -51,6 +51,23 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const night of [0,1]) {
     for (const d of [0,1]) assert.ok(sample(d)[0]<40,'dark outer stroke');
   }
   assert.equal(ink.material.emissive.r>0,!!night);
+  const hall=root.getObjectByName('terminals'),facade=convert(hall);
+  const attributes=hall.geometry.attributes;
+  assert.ok(facade.map?.isDataTexture);
+  for (let i=0;i<attributes.detail.count;i++) if (attributes.detail.getZ(i)!==3) {
+    assert.ok(attributes.uv.getY(i)>.91,'roof and plain metal do not use a gate window or door');
+  }
+  assert.equal(!!facade.emissiveMap,!!night);
+  if (night) {
+    const {data,width,height}=facade.emissiveMap.image;
+    assert.ok(data.byteLength<=65536 && facade.emissive.r>facade.emissive.b);
+    let lit=0;
+    for (let i=0;i<width*height;i++) if (data[i*4]>0) {
+      lit++;
+      assert.ok(i/width>height*.39 && i/width<height*.91,'light stays in the glazing');
+    }
+    assert.ok(lit>width*height*.1);
+  }
   const released=new Map();
   for (const item of resources(root)) {
     released.set(item,0);

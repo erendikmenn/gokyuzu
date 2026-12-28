@@ -134,6 +134,31 @@ const finish=/* glsl */`
   }
 `;
 
+// Standard node materials read emissiveMap.rgb, not the spare alpha
+// channel in the facade atlas. Average 2×2 cells for the optional 64 KiB
+// night mask. Share the immutable pixels but not the texture lifetime.
+let windows;
+function windowMap() {
+  if (!windows) {
+    windows=new Uint8Array(W*H);
+    let out=0;
+    for (let y=0;y<H;y+=2) for (let x=0;x<W;x+=2) {
+      const i=4*(y*W+x)+3, j=i+4*W;
+      const light=Math.round((pixels[i]+pixels[i+4]+pixels[j]+pixels[j+4])*.25);
+      windows[out++]=light;
+      windows[out++]=light;
+      windows[out++]=light;
+      windows[out++]=255;
+    }
+  }
+  const map=new THREE.DataTexture(windows,W/2,H/2);
+  map.wrapS=THREE.RepeatWrapping;
+  map.magFilter=THREE.LinearFilter;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps=map.needsUpdate=true;
+  return map;
+}
+
 function terminalTexture() {
   pixels ??= terminalPanels();
   const map=new THREE.DataTexture(pixels,W,H);
@@ -146,9 +171,16 @@ function terminalTexture() {
   return map;
 }
 
-export function terminalMaterial(night, map=terminalTexture()) {
+export function terminalMaterial(night, stock=false, map=terminalTexture()) {
   const mat=new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide});
   mat.name='world-terminal';
+  if (stock) {
+    if (night>0) {
+      mat.emissiveMap=windowMap();
+      mat.emissive.setRGB(.71,.50,.29).multiplyScalar(night);
+    }
+    return mat;
+  }
   mat.customProgramCacheKey=()=>'world-terminal-v1';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.airportNight={value:night};

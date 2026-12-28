@@ -221,7 +221,14 @@ function batch(capacity=0) {
     const position=attribute(vertices,3);
     geometry.setAttribute('position',position);
     geometry.setAttribute('detail',attribute(layers,3));
-    if (uv) geometry.setAttribute('uv',attribute(uv,2));
+    if (uv) {
+      // The stock material uses the plain metal band of the SF panel
+      // for roofs and service halls, never the illuminated window mask.
+      if (field.stock) for (let i=0;i<count;i++) {
+        if (layers[i*3+2]!==3) uv[i*2+1]=.94;
+      }
+      geometry.setAttribute('uv',attribute(uv,2));
+    }
     const p=position.array;
     faceUp(p,faces);
     // Planar roofs and paving share an exact up vector. The four
@@ -240,7 +247,7 @@ function batch(capacity=0) {
     }
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
     geometry.setIndex(faces);
-    const material = name==='terminals' ? field.facade ??= terminalMaterial(night) :
+    const material = name==='terminals' ? field.facade ??= terminalMaterial(night,field.stock) :
       field.stock ? stockPaving(geometry,night) : pavementMaterial(night);
     const m = new THREE.Mesh(geometry, material);
     m.renderOrder = order;
@@ -262,7 +269,7 @@ export function airfieldPrograms() {
   geometry.setAttribute('detail',geometry.getAttribute('position'));
   const map=new THREE.Texture();
   map.colorSpace=THREE.SRGBColorSpace;
-  for (const material of [pavementMaterial(0),terminalMaterial(0,map)]) {
+  for (const material of [pavementMaterial(0),terminalMaterial(0,false,map)]) {
     const mesh=new THREE.Mesh(geometry,material);
     mesh.receiveShadow=true;
     mesh.castShadow=material.map===map;
@@ -787,6 +794,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
       // released by game-terrain. A runway can preclude every fallback wall.
       if (field.facade && !fallback.getObjectByName('terminals')) {
         field.facade.map.dispose();
+        field.facade.emissiveMap?.dispose();
         field.facade.dispose();
       }
     },
