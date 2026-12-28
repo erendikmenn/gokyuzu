@@ -27,7 +27,7 @@ export function chartTile(bmp) {
 export function createDetailTiles({ compact = false, changed = null } = {}) {
   const limit = compact ? 9 : MAX_TILES;
   const parallel = compact ? 1 : MAX_INFLIGHT;
-  let nodes = null, root = null;
+  let nodes = null, root = null, assets;
   const cache = new Map();          // key → { state: 'load' | 'ready' | 'fail', canvas, used, L, x0, z0, size }
   let inflight = 0, frame = 0;
   const tries = new Map();          // key → its failures (core/assets.js retryIn)
@@ -35,6 +35,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
 
   function setWorld(world) {
     const t = world && world.terrain;
+    assets = world?.assets || activeMap().assets;
     const next = typeof t?.nodes?.get === 'function' ? t.nodes : null;
     if (nodes === next && (root || !nodes)) return;
     if (nodes !== next) {
@@ -55,7 +56,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     const e = { state: 'load', canvas: null, used: frame, L: n.L, x0: n.x0, z0: n.z0, size: n.size };
     cache.set(key, e);
     inflight++;
-    assetData(imageryUrl(new URL(`../../${activeMap().assets}terrain/`, import.meta.url).href, n), 'blob')
+    assetData(imageryUrl(new URL(`../../${assets}terrain/`, import.meta.url).href, n), 'blob')
       .then((b) => createImageBitmap(b))
       .then((bmp) => {
         if (cache.get(key) !== e) { bmp.close?.(); return; }

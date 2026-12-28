@@ -1,9 +1,39 @@
-// North-up background for the existing runway picker, minimap and J chart.
-// Only the current airport keeps its chart. Always build from the actual field
-// coordinates, even for an airport not included in a regional photo pack.
-export function airportChart({lon, lat}) {
+import { loadBayMap } from '../../ui/baymap.js';
+import { chartTile } from '../../ui/map-tiles.js';
+
+// Preserve the old menu artwork, including its full extent. Both the clickable
+// spawn buttons and runway strokes are in the flight's grid, not the pack's.
+export function regionalAxes(grid,utm,x=0,z=0){
+  const t=grid.transform(utm,x,z);
+  const det=t.a*t.d-t.b*t.c;
+  const a=t.d/det,b=-t.c/det,c=-t.b/det,d=t.a/det;
+  return [a,b,c,d,x-a*t.u-c*t.v,z-b*t.u-d*t.v];
+}
+function nativeCard({img,meta:m},axes) {
+  const [a,b,c,d,x,z]=axes;
+  const points=[m.minX,m.maxX].flatMap(u=>[m.minZ,m.maxZ].map(v=>[a*u+c*v+x,b*u+d*v+z]));
+  const range=(i)=>[Math.min(...points.map(p=>p[i])),Math.max(...points.map(p=>p[i]))];
+  const [minX,maxX]=range(0), [minZ,maxZ]=range(1);
+  const scale=1/m.metersPerPixel;
+  const canvas=document.createElement('canvas');
+  const width=canvas.width=Math.round((maxX-minX)*scale), height=canvas.height=Math.round((maxZ-minZ)*scale);
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(a*scale,b*scale,c*scale,d*scale,(x-minX)*scale,(z-minZ)*scale);
+  ctx.drawImage(img,m.minX,m.minZ,m.maxX-m.minX,m.maxZ-m.minZ);
+  return {img:canvas,meta:{minX,maxX,minZ,maxZ,width,height}};
+}
+export function airportChart(field,regions,utm,spawns) {
   let ready;
-  return () => ready ||= draw(lon, lat).catch(() => null);
+  const {regional:id,lon,lat}=field;
+  async function load(){
+    if(regions && (id==='sf'||id==='ist')) {
+      const [card,pack]=await Promise.all([loadBayMap(id==='sf'?'bay-map':'ist-map'),regions.read(id)]);
+      if(card)return nativeCard(card,regionalAxes(pack.grid,utm));
+    }
+    const span=Math.max(40000,...spawns.map(p=>2.22*Math.max(Math.abs(p.x),Math.abs(p.z))));
+    return draw(lon,lat,Math.min(120000,span));
+  }
+  return () => ready ||= load().catch(()=>{ready=null;return null;});
 }
 
 // Lateral basis in route metres. The grid can be rotated by more than
@@ -31,6 +61,7 @@ async function draw(lon, lat, span = 30000) {
   const ctx = canvas.getContext('2d', {alpha: false});
   ctx.fillStyle = '#193650';
   ctx.fillRect(0, 0, width, height);
+  let painted = 0;
   const mx = 111320 * Math.max(.08, Math.cos(lat*Math.PI/180)), my = 111132;
   const px = width * mx / span, py = height * my / span;
   const u = lon + 180, v = 90 - lat;
@@ -49,16 +80,68 @@ async function draw(lon, lat, span = 30000) {
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
           ctx.drawImage(tile, left, top, right-left, bottom-top);
-          tile.close();
+          painted++; tile.close();
         })());
       }
     await Promise.allSettled(jobs);
   }
   await layer(1);
   await layer(4);
-  if (span !== 30000) return {img:canvas,meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
-  const img = new Image();
-  img.src = canvas.toDataURL('image/jpeg', .89);
-  await img.decode();
-  return {img, meta:{width, height, minX:-span/2, minZ:-span/2, maxX:span/2, maxZ:span/2}};
+  if(!painted)throw new Error('Empty local chart');
+  return {img:chartTile(canvas),meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+}
+
+// A route can be thousands of kilometres longer than either airport chart.
+// Sample the existing equirectangular world once in the route's own frame.
+// Interpolate small blocks across the date line instead of drawing a seam.
+export function routeChart({utm,region:{local:r},arrival}){
+  let ready;
+  return ()=>ready ||= background().catch(()=>{ready=null;return null;});
+  async function background(){
+    if(!globalThis.irtifaEarth)return null;
+    const source=new Image();
+    source.src=globalThis.irtifaEarth;
+    await source.decode();
+    const input=document.createElement('canvas');
+    const w=input.width=Math.min(source.width,4096), h=input.height=Math.round(w*source.height/source.width);
+    const src=input.getContext('2d');
+    src.drawImage(source,0,0,w,h);
+    const pixels=src.getImageData(0,0,w,h).data;
+    input.width=0;
+    const pad=arrival ? .28*Math.max(r.maxX-r.minX,r.maxZ-r.minZ):0;
+    const minX=r.minX-pad,maxX=r.maxX+pad,minZ=r.minZ-pad,maxZ=r.maxZ+pad;
+    const img=document.createElement('canvas');
+    const limit=arrival?1024:288;
+    const scale=limit/Math.max(maxX-minX,maxZ-minZ);
+    const width=img.width=Math.ceil((maxX-minX)*scale),height=img.height=Math.ceil((maxZ-minZ)*scale);
+    const ctx=img.getContext('2d'), out=ctx.createImageData(width,height);
+    const delta=(a,b)=>((a-b+540)%360)-180;
+    const ll=(x,y)=>utm.inv(minX+x*(maxX-minX)/width,-minZ-y*(maxZ-minZ)/height);
+    const step=12;
+    for(let j=0;j<height;j+=step){
+      if(j && j%192===0)await new Promise(go=>setTimeout(go,0));
+      for(let i=0;i<width;i+=step){
+        const a=ll(i,j),b=ll(i+step,j),c=ll(i,j+step),d=ll(i+step,j+step);
+        for(let v=0;v<step && j+v<height;v++){
+          const k=(v+.5)/step;
+          const lon=a.lon+k*delta(c.lon,a.lon),lat=a.lat+k*(c.lat-a.lat);
+          const dx=delta(b.lon+k*delta(d.lon,b.lon),lon)/step, dy=(b.lat+k*(d.lat-b.lat)-lat)/step;
+          for(let u=0;u<step && i+u<width;u++){
+            const x=Math.floor(((lon+dx*(u+.5)+540)%360)*w/360);
+            const y=Math.min(h-1,Math.max(0,Math.floor((90-lat-dy*(u+.5))*h/180)));
+            const p=4*(x+y*w), q=4*(i+u+(j+v)*width);
+            const red=pixels[p],green=pixels[p+1],blue=pixels[p+2];
+            const l=.58*(red*.299+green*.587+blue*.114);
+            const sea=blue>red*1.45 && blue>green*1.12 || l<5;
+            out.data[q]=sea?10:Math.max(26,(red*.42+l)*.48);
+            out.data[q+1]=sea?24:Math.max(39,(green*.42+l)*.52);
+            out.data[q+2]=sea?42:Math.max(46,(blue*.42+l)*.57);
+            out.data[q+3]=255;
+          }
+        }
+      }
+    }
+    ctx.putImageData(out,0,0);
+    return {img,meta:{minX,maxX,minZ,maxZ,width,height}};
+  }
 }

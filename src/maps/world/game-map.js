@@ -3,7 +3,7 @@ import { regionCatalog } from './region-grid.js';
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
 import { gridRotation } from './game-city.js';
-import { airportChart } from './game-chart.js';
+import { airportChart, routeChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
 import { loadCode } from '../../core/load-code.js';
 import { landingEnds } from '../../flight/assist.js';
@@ -182,7 +182,7 @@ function install(map, hooks, anchor) {
     setNavData?.({ origin: icao, landmarks: [], traffic: [], ils: {},
       steerpoints: runways.airports.map((a,i)=>({ n:i+1,name:a.icao,...a.center,elev:a.elevation })) });
   }
-  Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', mapImage: airportChart(field),
+  Object.assign(map, anchor, { module: { utm, activate, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · ESA WorldCover · Copernicus Sentinel-2 (2021) ve DEM · OurAirports · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara ve göller) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }

@@ -8,7 +8,7 @@ import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { hasFlares } from '../aircraft/display-options.js';
 import { shared } from './shared.js';
-import { createSpawnMap, SPAWN_MAP_CSS } from './baymap.js';
+import { createSpawnMap, loadBayMap, SPAWN_MAP_CSS } from './baymap.js';
 import { createRoutePicker, ROUTE_PICKER_CSS } from './route-picker.js';
 import { openSettings, openCredits, showQualityHint, CREDITS_LINE } from './panels.js';
 import { touchMode } from './touch-env.js';             // touch hook: phones / tablets (src/ui/touch*.js)
@@ -350,6 +350,11 @@ const CSS = `
 .gkm-set-i svg { display: block; width: 16px; height: 16px; }
 .gkm-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); min-width: 0; }
 .gkm-seg button { overflow: hidden; text-overflow: ellipsis; }
+.gkm .loading-world .gkm-map, .gkm .loading-world .gkm-pick { display:none; }
+.gkm .loading-world .gkm-list { visibility:hidden; }
+.gkm .gkm-map-ready:not([hidden]) { display:grid; place-items:center; width:100%; aspect-ratio:1.06;
+  border-radius:14px; background:#102137 center/cover; font-weight:600; color:#eff6ff; text-shadow:0 1px 4px #000; }
+.gkm .gkm-fly:disabled { opacity:.55; cursor:wait; }
 .gkm-world-input, .gkm-world-dest { position: relative; margin: 2px 0 8px; }
 .gkm-world-input input, .gkm-world-dest input { width: 100%; min-width: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; font: 600 max(12px,calc(13 * var(--u1))) var(--gk-sans); color: #fff; background: #141b29; padding: 8px; }
 .gkm-world-input input:focus, .gkm-world-dest input:focus { outline: 1px solid #ff8754; }
@@ -1253,7 +1258,25 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     function persist() { storageSet(storeKey(), { aircraftId: currentAircraft() && currentAircraft().id, spawnId, spawnManual, destination: destination || undefined }); }
     // ---------- map choice ----------
+    const preview = el('div','gkm-map-ready',sideMap);
+    sideMap.prepend(preview);
+    preview.hidden = true;
     function refreshMaps() {
+      const switchingWorld = wanted === 'world' && mapId !== wanted;
+      sideBody.inert = switchingWorld;
+      sideBody.setAttribute('aria-busy',String(switchingWorld));
+      sideBody.classList.toggle('loading-world',switchingWorld);
+      flyBtn.disabled = switchingWorld;
+      preview.hidden = !switchingWorld;
+      if (switchingWorld) {
+        preview.style.backgroundImage = '';
+        preview.textContent = 'Harita hazırlanıyor…';
+        const code = maps.list.find(m=>m.id==='world')?.field?.id || new URLSearchParams(location.search).get('from')?.toUpperCase() || 'LTFM';
+        const image = code==='KSFO'?'bay-map':code==='LTFM'?'ist-map':null;
+        if (image) loadBayMap(image).then(card=>{
+          if(!preview.hidden && card?.img?.src)preview.style.backgroundImage = 'url("'+card.img.src+'")';
+        });
+      }
       if (seg) maps.list.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === (wanted || mapId))); b.tabIndex = m.id === (wanted || mapId) ? 0 : -1; });
     }
     let switching = 0;
@@ -1288,6 +1311,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
+      if (flyBtn.disabled) return;
       if (wanted) { flyThen = true; flyText.textContent = 'Harita geliyor'; if (touch) enterFullscreen(); return; }
       closed = true;
       persist();

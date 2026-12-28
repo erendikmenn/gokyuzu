@@ -315,9 +315,41 @@ export function createNavMap({ hud, route }) {
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
+  let localChart, localImage, overview;
+  function currentCharts(){
+    const point = flight?.position;
+    const chart = point && world?.terrain?.chartAt?.(point);
+    if(chart !== localChart) {
+      localChart=chart;
+      localImage=null;
+      tiles.setWorld(chart || world);
+      chartRevision++;
+      if(chart) loadBayMap(chart.image).then(img=>{
+        if(localChart===chart) { localImage=img; chartRevision++; dirty=true; }
+      });
+    }
+  }
+  function localLayer(c, x0,z0,x1,z1,s,mpp) {
+    const [a,b,k,d,x,z]=localChart.axes;
+    const det=a*d-b*k;
+    const uv=[x0,x1].flatMap(i=>[z0,z1].map(j=>[(d*(i-x)-k*(j-z))/det,(a*(j-z)-b*(i-x))/det]));
+    const u=uv.map(p=>p[0]),v=uv.map(p=>p[1]);
+    const px=t=>t*s;
+    const args=[c, Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),px,px,s,mpp];
+    c.save();
+    c.transform(a,b,k,d,X(x),Y(z));
+    const m=localImage.meta;
+    tiles.draw(...args,4,m);
+    c.drawImage(localImage.img, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
+    tiles.draw(...args);
+    c.restore();
+  }
   let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
+    const atlas=activeMap().routeChart;
+    overview=null;
+    if(atlas) atlas().then(m=>{if(baseName===name){overview=m; chartRevision++;dirty=true;}});
     baseName = name; base = null; baseLoading = true; chartRevision++;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
   }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
@@ -932,17 +964,23 @@ export function createNavMap({ hud, route }) {
     x0 -= pad * mpp; x1 += pad * mpp;
     z0 -= pad * mpp; z1 += pad * mpp;
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
+    if(overview) {
+      const m=overview.meta;
+      c.drawImage(overview.img, X(m.minX),Y(m.minZ),(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
+    }
+    if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
     if (base) {
       const m = base.meta;
       c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }
-    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+    if(localChart && localImage) localLayer(c,x0,z0,x1,z1,s,mpp);
+    else if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
   }
 
   function draw() {
     if (baseName !== bakeOf()) loadBase(bakeOf());
-    if (!tiles.available && world) tiles.setWorld(world);
+    currentCharts();
+    if (!localChart && !tiles.available && world) tiles.setWorld(world);
     const s = view.s;
     const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
     const changingScale = lastScale !== s || lastDpr !== dpr;
@@ -1215,7 +1253,7 @@ export function createNavMap({ hud, route }) {
     /** Every frame: trail sampling (always), redraw (open, ≤ 30 Hz or on interaction). */
     update(dt, f, w) {
       if (f && f !== flight) api.setFlight(f);
-      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
+      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); currentCharts(); if (!route.env) route.env = envForRoute(); }
       if (f && f.position && !f.crashed) {
         trailT += dt;
         const p = f.position;

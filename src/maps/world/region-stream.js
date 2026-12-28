@@ -134,7 +134,7 @@ async function assemble(ctx,registry,id,point,factories,fields) {
   const terrain=local.terrain=await factories.terrain(local);
   const layers=[];
   const pack={root,cam,view,grid,id,terrain,layers,local,
-    chart:{image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],bridges:map.bridges||[]}};
+    chart:{terrain,assets:def.assets,image:map.mapImage || 'bay-map',axes:[1,0,0,1,0,0],bridges:map.bridges||[]}};
   try {
     if(!terrain.tree)throw Error('Missing regional terrain '+id);
     root.add(terrain.object);

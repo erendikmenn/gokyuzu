@@ -8,7 +8,7 @@ const CSS = `
   color:var(--gk-fg); font:600 13px/1.4 var(--gk-sans); font-variant-numeric:tabular-nums; }
 .gkh-compact .gk-apron { left:calc(16px * var(--ps) + 72px * var(--s) + 12px); }
 .gk-apron:has(> article[hidden]) { top:calc(128px * var(--ps) + 10px); left:calc(18px * var(--ps)); transform:none; }
-.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkls-card.end) .gk-apron { display:none!important }
+body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkls-card.end) .gk-apron { display:none!important }
 .gk-apron button,.gk-apron article { border:1px solid #c1e4ff40; border-radius:13px; color:inherit; pointer-events:auto;
   background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
 .gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }

@@ -169,10 +169,23 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
     capT.textContent = s ? (s.name || s.id) : '';
   }
 
+  if (map?.id === 'world') {
+    root.classList.add('pending-chart');
+    root.setAttribute('aria-busy','true');
+  }
   Promise.all([loadBayMap(other ? map.mapImage : undefined), other ? runways : loadRunways()]).then(([m, rw]) => {
+    root.removeAttribute('aria-busy');
     if (!m) { root.classList.add('gkm-map-none'); return; }
     meta = m.meta;
-    imgEl.src = m.img.src;
+    if (m.img.src) imgEl.src = m.img.src;
+    else {
+      // The cached chart can be in another live menu or in the J overlay.
+      const layer = document.createElement('canvas');
+      layer.className = imgEl.className;
+      layer.width = meta.width; layer.height = meta.height;
+      layer.getContext('2d').drawImage(m.img, 0, 0);
+      imgEl.replaceWith(layer);
+    }
     inner.style.aspectRatio = `${meta.width} / ${meta.height}`;
     build(rw);
     root.classList.add('ready');
@@ -209,6 +222,11 @@ export const SPAWN_MAP_CSS = `
   -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06); opacity: 0; transition: opacity .5s ease; }
 .gkm-map.ready { opacity: 1; }
+.gkm-map.pending-chart { opacity: 1; transition: none; }
+.gkm-map.pending-chart[aria-busy] .gkm-map-in::after {
+  content:'Harita hazırlanıyor…'; position:absolute; inset:0; display:grid; place-items:center;
+  font-size:13px; color:#c5d4e9; background:#102137;
+}
 .gkm-map.gkm-map-none { display: none; }
 .gkm-map-in { position: relative; width: 100%; aspect-ratio: 1553 / 1490; }
 .gkm-map-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(1.05) brightness(1.08); }
