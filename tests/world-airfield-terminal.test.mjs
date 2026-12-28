@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group, ShaderLib, SRGBColorSpace } from 'three';
+import { Group, Matrix4, ShaderLib, SRGBColorSpace, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
@@ -9,6 +9,7 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
   const record=sample(id), utm=freeGrid(record);
   const {airport,field}=airportRecord(record,utm);
   for (const night of [0,1]) {
+    globalThis.matchMedia=()=>({matches:night===1});
     const object=new Group(), site=gameAirfield(object,field,[airport],utm,night);
     const hall=object.getObjectByName('terminals');
     const {map}=hall.material;
@@ -42,6 +43,25 @@ for (const id of ['SBGR','EGLL','LFPG','KJFK']) {
       }
     }
     assert.ok(roofs>70 && walls>150);
+    const trim=hall.getObjectByName('terminal-frame');
+    assert.ok(trim?.isInstancedMesh && trim.count>24 && trim.count<=(night?150:480));
+    assert.ok(trim.receiveShadow && !trim.castShadow);
+    const m=new Matrix4(), v=new Vector3(), g=site.gate;
+    const c=Math.cos(g.heading), s=Math.sin(g.heading);
+    for (let i=0;i<trim.count;i++) {
+      trim.getMatrixAt(i,m);
+      assert.ok(m.determinant()>0);
+      for (const u of [-.5,.5]) {
+        v.set(u,-.5,0).applyMatrix4(m);
+        assert.ok(v.y>=2,'trim is carried by the building, not the ramp');
+        const x=v.x+site.x-g.x, z=v.z+site.z-g.z;
+        assert.ok(Math.abs(c*x+s*z)>=38 || c*z-s*x<-44 || c*z-s*x>100);
+      }
+    }
+    site.update({x:site.x+site.radius+4000,z:site.z});
+    assert.ok(!trim.visible && hall.visible);
+    site.update(g);
+    assert.ok(trim.visible);
     site.dispose();
   }
   console.log('PASS',id,'oriented roofs, day cladding, bounded emission mask and indexed terminal mesh');

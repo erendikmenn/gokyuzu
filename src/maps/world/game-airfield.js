@@ -7,6 +7,7 @@ import { runwayLights, taxiLights } from './world-airfield-lights.js';
 import { taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
+import { terminalFronts } from './world-airfield-fronts.js';
 import { protectedAreas } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
 import { stripFrame, worldRunway } from './world-airfield-runway.js';
@@ -347,9 +348,14 @@ function mappedSurfaces(plan, utm, field, night) {
     // obstruct the stand and cannot safely be installed.
     if (plan.anchors) anchors.push(plan.anchors[2*i],plan.anchors[2*i+1]);
     if (field.clearance.blocks(poly[0])) continue;
-    walls.push(poly);
+    walls.push({rings:poly,ring:poly[0],h});
     halls.polygon(poly, h);
   }
+  const gates=(plan.gates||[]).map(([u,v,ref])=>{
+    const [e,n]=projectTile(utm,tx+u/4096,ty+v/4096);
+    return {x:e-x,z:-n-z,ref};
+  });
+  const trim=terminalFronts(walls,gates,field,resident);
   let signs, centerline = lamps.length ? fixtureMesh(lamps, types) : null;
   if (apron.count()) root.add(apron.mesh('aprons', 4, night));
   if (taxi.count()) {
@@ -357,7 +363,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(pavement);
     standApron(pavement,field,taxiPaths,resident,night);
     if (lanes.length) {
-      const space = taxiSpace(lanes,pads.concat(walls),field);
+      const space = taxiSpace(lanes,pads.concat(walls.map(w=>w.rings)),field);
       pavement.add(taxiMarkings(lanes,space,night));
       centerline = taxiLights(lanes,space,field,resident,night);
       // At most one atlas in the streaming grid. Its owning slot follows
@@ -369,13 +375,17 @@ function mappedSurfaces(plan, utm, field, night) {
       }
     }
   }
-  if (halls.count()) root.add(halls.mesh('terminals', 6, night, field));
+  if (halls.count()) {
+    const terminal=halls.mesh('terminals',6,night,field);
+    root.add(terminal);
+    if (trim) terminal.add(trim);
+  }
   if (centerline) {
     centerline.name = 'taxi-centerline';
     root.add(centerline);
   }
   return {
-    root, centerline, signs, reach, taxiPaths, anchors,
+    root, centerline, signs, trim, reach, taxiPaths, anchors,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -584,6 +594,7 @@ function airportStream(object, utm, field, strip, night, bridge) {
         detail.root.visible = d < 8000;
         if (detail.centerline) detail.centerline.visible = d < 4500;
         if (detail.signs) detail.signs.visible = d < 3500;
+        if (detail.trim) detail.trim.visible = d < 2800;
       }
     },
     dispose() {
@@ -691,6 +702,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
         mapped.root.visible = d < 30000;
         if (mapped.centerline) mapped.centerline.visible = d < 4500;
         if (mapped.signs) mapped.signs.visible = d < 3500;
+        if (mapped.trim) mapped.trim.visible = d < 2800;
       }
     },
     // All GPU resources belong to game-terrain's single disposal traversal.

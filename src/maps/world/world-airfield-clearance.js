@@ -34,5 +34,7 @@ export function protectedAreas(x,z,frames,gate) {
   });
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
   const service = rectangle(gate.x-x-s*28,gate.z-z+c*28,c,s,38,72);
-  return { service, blocks: ring => service.overlaps(ring) || zones.some(zone=>zone.overlaps(ring)) };
+  // Fixed head (-17,-31) and maximum 58 m reach in ground/gate-bridge.
+  const tunnel = rectangle(gate.x-x-17*c+60*s,gate.z-z-17*s-60*c,c,s,2.5,31);
+  return { service, tunnel, blocks: ring => service.overlaps(ring) || zones.some(zone=>zone.overlaps(ring)) };
 }
