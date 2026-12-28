@@ -782,19 +782,26 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
     // As the pin seats, the trailing links fold towards the tractor.
     // Carry the axle under the shaft, with room for a raised stop bar.
     // Sample both treads: a level cross axle buries the uphill tyre.
-    const level=q=>ground(q,tugSurface(q,leadIn)).y;
     const span=.435-.084*lock, bogie=at(span), centre=at(.51);
     const track=(.226+.339)/2;
-    const left=level(at(span,-track)), right=level(at(span,track));
-    const surface=(left+right)/2, cross=(right-left)/(2*track), scale=1/Math.hypot(1,cross);
-    const down=surface+.153/scale, up=Math.max(bogie.y-.24,surface+.285/scale);
+    const l=at(span,-track),r=at(span,track),deck=pavement-settled;
+    const aL=ground(l,0).y,aR=ground(r,0).y;
+    const left=aL+tugSurface(l,leadIn),right=aR+tugSurface(r,leadIn);
+    const surface=(left+right)/2,camber=(right-left)/(2*track),slope=(aR-aL)/(2*track);
+    // Fold clear of the stop bar before moving. A locked carrier must
+    // not rise or twist as the painted strip passes underneath it.
+    const stripe=Math.max(0,tugSurface({x:0,z:0},leadIn)-deck);
+    const cross=THREE.MathUtils.lerp(camber,slope,lock),scale=1/Math.hypot(1,cross);
+    const down=surface+.153*Math.hypot(1,camber);
+    const carried=Math.max(bogie.y-.24+stripe,deck+(aL+aR)/2+.285*Math.hypot(1,slope));
+    const up=Math.min(bogie.y-.15,carried); // leave room for axle and ram
     const wheelAxis={...bogie,h,y:THREE.MathUtils.lerp(down,up,lock)};
     const axleAt=x=>local(wheelAxis,0,x*scale,x*scale*cross);
-    centre.y=level(centre);
+    centre.y=ground(centre,tugSurface(centre,leadIn)).y;
     // On crossfall the tilted pin also moves sideways. Resolve that
     // component before taking the longitudinal slope of the footprint.
     const dx=centre.x-bogie.x,dz=centre.z-bogie.z, sin=Math.sin(h*rad),cos=Math.cos(h*rad);
-    const grade={right:cross,aft:(centre.y-surface-cross*(dx*cos+dz*sin))/Math.max(.01,dz*cos-dx*sin)};
+    const grade={right:camber,aft:(centre.y-surface-camber*(dx*cos+dz*sin))/Math.max(.01,dz*cos-dx*sin)};
     tubes.beam(steel,axleAt(-.317),axleAt(.317),.073,.073);
     for(const s of [-1,1]){
       const hub=x=>axleAt(x*s);
@@ -806,7 +813,7 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
       tubes.beam(orange,hub(.362),hub(.378),.084,.084);
       tubes.beam(zinc,hub(.376),hub(.389),.044,.044);
       const pad=hub(track);
-      pad.y=surface+s*track*scale*cross;
+      pad.y=surface+s*track*scale*camber;
       shadow(pad,h,.175+.098*lock,.235+.083*lock,.83-.65*lock,grade);
     }
     noseShadow(nose,{axle,towOffset},leadIn);

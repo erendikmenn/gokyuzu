@@ -3,12 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as T from 'three';
 import { createRamp } from '../src/ground/ramp.js';
 import { apronSink } from '../src/ground/ramp-shadows.js';
+import { towPin } from '../src/ground/ramp-fleet.js';
+import { rad, station } from '../src/ground/ramp-traffic.js';
+import { serviceCamera } from '../src/ground/ramp-view.js';
 import { buildGround, LAYERS, SINK } from '../src/world-sf/airports_ground.js';
 import { gatePositions } from '../data/world/airfield-gates.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
 import spec from '../src/aircraft/a350/spec.js';
 import { loadField } from './ground-field.mjs';
 import { loadRegionalTerrain } from './tr-data.mjs';
+import { airframe } from './ground-airframe.mjs';
 
 const child=(parent,name)=>{
   const g=new T.Group();
@@ -67,6 +71,12 @@ async function check(apt){
     assert.ok(hit,'over measured concrete');
     return v.y-hit.point.y+sink;
   }
+  const file=new URL('../assets/aircraft/a350/a350.glb',import.meta.url);
+  const model=existsSync(file)?airframe(file):null;
+  if(model){
+    model.root.position.copy(flight.position);model.root.quaternion.copy(flight.quaternion);
+    scene.add(model.root);
+  }
   draw({phase:'push',tug:1});
   const tug=scene.getObjectByName('tug'),wheels=tug.getObjectByName('tug-close').children[1];
   const rubber=wheels.geometry.attributes.position,v=new T.Vector3(),m=new T.Matrix4(),gaps=[];
@@ -80,6 +90,58 @@ async function check(apt){
     assert.ok(Math.abs(low)<.005,'visible tread gap '+low);
     gaps.push((low*1000).toFixed(2));
   }
+  if(model){
+    // Carry the same load and attitude across the raised stop stripe.
+    // It may change the apparent light gap, never the folding stroke.
+    const director=serviceCamera(world,'a350',{watching(){}});
+    const camera=new T.PerspectiveCamera(57,1360/768,.5,6000),rig={mode:'chase'};
+    const tubes=scene.getObjectByName('hoses-and-hitches'),tint=new T.Color();
+    const marker=model.root.getObjectByName('service_tow'),tyre=tubes.geometry.attributes.position;
+    const centre=new T.Vector3(),joint=new T.Vector3(),eye=new T.Vector3();
+    const s=Math.sin(stop.h*rad),c=Math.cos(stop.h*rad);
+    let low=Infinity,projected=Infinity,maximum=0;
+    director.toggle();
+    for(let frame=0;frame<=80;frame++){
+      const p=station(stop,-frame*.04);
+      const trip={phase:frame?'towing':'push',tug:1,guide:{p}};
+      model.root.position.copy(flight.position);
+      model.root.position.x+=p.x-stop.x;
+      model.root.position.z+=p.z-stop.z;
+      model.root.position.y+=fly(p.x,p.z)-fly(stop.x,stop.z);
+      draw(trip);
+      director.film(rig,camera,trip,ramp.actors);
+      marker.getWorldPosition(eye);
+      joint.set(0,.60,-towPin-.145).applyMatrix4(tug.matrixWorld).lerp(eye,.351);
+      centre.setScalar(0);
+      let count=0;
+      for(let i=0;i<tubes.count;i++){
+        tubes.getColorAt(i,tint);tubes.getMatrixAt(i,m);
+        if(tint.getHex()!==0x202529 || v.setFromMatrixColumn(m,0).length()<.3)continue;
+        m.premultiply(tubes.matrixWorld);
+        centre.add(v.setFromMatrixPosition(m));count++;
+        if(![0,25,35,50,75].includes(frame))continue;
+        let lift=Infinity,pixelGap=0;
+        for(let j=0;j<tyre.count;j++){
+          v.fromBufferAttribute(tyre,j).applyMatrix4(m);
+          const along=(v.x-stop.x)*s-(v.z-stop.z)*c;
+          // Conservatively extend the opaque centreline underneath
+          // the entire tread after crossing the 68 cm stop bar.
+          const clear=along<=.34?v.y-fly(v.x,v.z)-.142:gap(v);
+          if(clear>=lift)continue;
+          lift=clear;
+          pixelGap=(v.clone().project(camera).y-v.setY(v.y-clear).project(camera).y)*384;
+        }
+        low=Math.min(low,lift);projected=Math.min(projected,pixelGap);maximum=Math.max(maximum,pixelGap);
+      }
+      assert.equal(count,2);
+      centre.multiplyScalar(.5);joint.y-=.15;
+      assert.ok(centre.distanceTo(joint)<.00005,'locked support changed stroke over the stripe');
+    }
+    assert.ok(low>.12 && projected>8 && maximum<24,'visible support clearance at 1360 x 768');
+    console.log('PASS LTAC 81 locked poses, minimum sampled clearance',(low*1000).toFixed(1),
+      'mm, projected range',projected.toFixed(1),maximum.toFixed(1),'px');
+    director.end();scene.remove(model.root);model.dispose();
+  }else console.log('SKIP external A350 stop stripe crossing');
   draw({phase:'refuel',tanker:1});
   const hose=scene.getObjectByName('refuelling-hose'),jacket=hose.geometry.attributes.position;
   let high=0;
