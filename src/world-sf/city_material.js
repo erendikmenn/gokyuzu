@@ -107,16 +107,19 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => decodePicture(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
+  // A slow atlas requested under the loading screen can finish decoding
+  // after takeoff. Check each picture when it is actually ready.
+  const paced = typeof gentle === 'function' ? gentle : () => gentle;
   const whole = [], made = [];
   const up = async (p, srgb) => {
     const b = await p;
     if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
-    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
+    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, paced());
     whole.push(t);
     return t;
   };
   const write = async (kind, from) => {
-    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
     await job.done;
     const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
