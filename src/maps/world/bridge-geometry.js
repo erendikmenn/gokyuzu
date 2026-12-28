@@ -154,7 +154,8 @@ function sections(r,detail) {
   const arch=r.seine?[0,...r.seine.piers,length]:null;
   if(arch) {
     for(let i=1;i<arch.length;i++) {
-      const a=arch[i-1],b=arch[i],n=r.seine.steel?12:Math.min(10,Math.max(2,Math.round((b-a)/4)));
+      const a=arch[i-1],b=arch[i];
+      const n=r.seine.steel?(detail===2?24:12):Math.min(10,Math.max(2,Math.round((b-a)/4)));
       for(let j=1;j<n;j++)stops.push(a+(b-a)*j/n);
       if(b<length)stops.push(b);
     }
@@ -243,7 +244,7 @@ function deck(r,g,detail) {
   const rail=r.kind==='rail',road=r.kind==='road';
   const bed=rail?0x6a6158:road?asphalt:0x99948a;
   const edge=metal?0x42566c:r.wet?0xb8b4a7:0x9d9d98;
-  let prev=-1,bank=-1;
+  let prev=-1,bank=-1,nextLight=0;
   for(const p of sections(r,detail)) {
     const w=p.half;
     const depth=p.depth??Math.max(.55,Math.min(2.8,.72+w*.15));
@@ -256,7 +257,10 @@ function deck(r,g,detail) {
       quad(0,prev+1,prev+3,j+3,j+1);
       quad(1,prev+2,j+2,j+3,prev+3);
     }
-    if(detail) {
+    // Stop the steel parapets at the abutments. The paved intersection
+    // behind them belongs to the quay, with no railing across the road.
+    const linked=prev>=0 && (!metal||p.s>0&&!p.tip);
+    if(detail && !(metal&&p.tip)) {
       for(const sign of [-1,1]) {
         const u=sign*w;
         const i=vertex(p,u,metal?.89:0,edge);
@@ -266,7 +270,7 @@ function deck(r,g,detail) {
           vertex(p,u,.12,edge);
           vertex(p,u-sign*Math.min(1.5,w*.18),.12,edge);
         }
-        if(prev>=0) {
+        if(linked) {
           const a=prev+i-j;
           quad(1,a,i,i+1,a+1);
           if(detail===2) {
@@ -281,7 +285,12 @@ function deck(r,g,detail) {
           quad(1,k,k+1,k+2,k+3);
           vertex(p,u+sign*.06,-depth+.18,edge);
           vertex(p,u+sign*.06,-.24,0x59748b);
-          if(prev>=0)quad(1,prev+k-j+4,k+4,k+5,prev+k-j+5);
+          if(linked)quad(1,prev+k-j+4,k+4,k+5,prev+k-j+5);
+          if(detail===2) {
+            vertex(p,u,.45,edge);
+            vertex(p,u,.53,0x637b92);
+            if(linked)quad(2,prev+k-j+6,k+6,k+7,prev+k-j+7);
+          }
         }
       }
       if(detail===2 && (rail||road&&r.width>6.4)) {
@@ -289,14 +298,14 @@ function deck(r,g,detail) {
         for(const s of rail?[-track,track]:[0]) {
           const i=vertex(p,s-stroke,.064,rail?concrete:stripe);
           vertex(p,s+stroke,.064,rail?concrete:stripe);
-          if(prev>=0)quad(2,prev+i-j,i,i+1,prev+i-j+1);
+          if(linked)quad(2,prev+i-j,i,i+1,prev+i-j+1);
         }
       }
-    } else {
+    } else if(!detail) {
       // The smallest mesh still has raised parapets. Reuse the edge
       // of the asphalt as their foot, omitting the kerb and top strip.
       vertex(p,-w,1.1,edge);vertex(p,w,1.1,edge);
-      if(prev>=0) {
+      if(linked) {
         quad(1,prev,j,j+4,prev+4);
         quad(1,prev+1,j+1,j+5,prev+5);
       }
@@ -332,11 +341,15 @@ function deck(r,g,detail) {
         if(detail)box(1,p,-cap,cap,-depth-.74,-depth,1.26,concrete,0x918f86);
       }
     }
-    if(g.night && detail && (road||metal) && (p.pier||r.length<90))for(const s of [-1,1]) {
-      const l=Math.min(.36,w*.3),u=s*(w-l*2/3);
-      const i=vertex(p,u-l,1.16,amber,-.65);
-      vertex(p,u-l,1.16,amber,.65);vertex(p,u+l,1.59,amber,.65);vertex(p,u+l,1.59,amber,-.65);
-      quad(1,i,i+1,i+2,i+3);
+    const lit=metal?!p.tip && p.s>=nextLight:road && (p.pier||r.length<90);
+    if(g.night && detail && lit) {
+      nextLight=p.s+10;
+      for(const s of [-1,1]) {
+        const l=Math.min(metal?.26:.36,w*.3),u=s*(w-l*2/3);
+        const i=vertex(p,u-l,1.16,amber,-.65);
+        vertex(p,u-l,1.16,amber,.65);vertex(p,u+l,1.59,amber,.65);vertex(p,u+l,1.59,amber,-.65);
+        quad(1,i,i+1,i+2,i+3);
+      }
     }
     station(p,p.t,p.rise);
     prev=j;

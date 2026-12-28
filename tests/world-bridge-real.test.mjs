@@ -111,6 +111,7 @@ try {
   }
   console.log('PASS measured opposing cutwater tips on three Seine structures');
   const {at,height,layer}=scene(paris,2.35277,48.85276);
+  const dark=(await read(8299,5636,true,'software')).g;
   let matched=0;
   for(let i=0;i<g.spans.length;i+=SPAN) {
     const from=g.spans[i+8]*STATION,end=g.spans[i+9]*STATION;
@@ -122,7 +123,22 @@ try {
     assert.ok(Math.abs(p.distanceTo(q)-14.2)<.8,'width from the mapped Saint-Louis envelope');
     const y=height(0,0);
     assert.ok(y>24&&y<28 && p.y>y+4 && p.y<y+11);
-    assert.ok((end-from)/STATION>10,'a smooth girder profile across the single span');
+    assert.ok((end-from)/STATION>=27,'space the steel parapet posts at most three metres apart');
+    const n=dark.spans.findIndex((v,j)=>j%SPAN===0&&Math.hypot(v-g.spans[i],dark.spans[j+1]-g.spans[i+1])<.1);
+    assert.ok(n>=0);
+    const low=dark.spans[n+8]*STATION,high=dark.spans[n+9]*STATION;
+    let lit=0;
+    for(let k=low;k<high;k+=STATION) {
+      const a=k?dark.stations[k-1]:0,b=dark.stations[k+4];
+      let lamps=0;
+      for(let v=a;v<b;v++)if(dark.color[3*v]===255)lamps++;
+      if(lamps) {
+        assert.ok(k>low&&k<high-STATION,'no free-standing lights across the quay junction');
+        assert.equal(lamps,8,'two small lights along the steel parapets');
+        lit++;
+      }
+    }
+    assert.equal(lit,7,'six intervals of light on the 70 m span');
     const a0=at(from?g.stations[from-1]:0);
     const a1=at(g.stations[end-STATION-1]);
     assert.ok(a0.distanceTo(a1)>99&&a0.distanceTo(a1)<104,'the island ramp reaches the verified paved continuation');
