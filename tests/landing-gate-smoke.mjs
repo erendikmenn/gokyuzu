@@ -116,10 +116,15 @@ try {
   }
   const resets = await land();
   assert.ok(await page.evaluate(() => !__game.longHaul.recorder.active && !localStorage.getItem('gokyuzu.long-haul')));
-  // A keyboard selection behind the pause controls must survive until the pilot returns.
-  await page.keyboard.press('Tab');
+  // A known stand has first focus. The crew must not cue another take-off.
+  assert.ok(await page.locator('.gka-cue').first().isHidden());
   const gateAction = await page.evaluate(() => document.activeElement.textContent);
   assert.match(gateAction, /^Kapıya ilerle · Kapı B7 · [0-9]+ m$/);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent),'Devam et');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent),gateAction);
+  // A keyboard selection behind the pause controls must survive until the pilot returns.
   await page.keyboard.press('p');
   await page.keyboard.press('Enter');
   assert.ok(await page.evaluate(() => __game.paused && __game.landing.ending && !__game.groundOps.active));

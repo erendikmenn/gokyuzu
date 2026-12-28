@@ -60,6 +60,7 @@ export async function land(g,ident,{pedal=.65,onFrame}={}) {
   await Promise.resolve();
   const b=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Kapıya ilerle'));
   assert.ok(b?.textContent.includes(g.gate.id));
+  assert.equal(document.activeElement,b,'post-flight focus should lead to the allocated stand');
   const before={...f.position},resets=f.resets;
   b.click();
   lever.brake=0;

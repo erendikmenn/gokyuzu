@@ -268,7 +268,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
 
   function completeRollout() {
     const icao = shown.runway?.split(' ')[0], aircraft = def?.id || flightRef.spec?.id;
-    const buttons = [['Devam et', () => { onArrival?.('continue'); hide(); }]];
+    const buttons = [];
+    const resume = ['Devam et', () => { onArrival?.('continue'); hide(); }];
     const label = icao && gateLabel?.(icao);
     if (icao && aircraft && cat !== 'helicopter' && (!gateLabel || label)) buttons.push([label ? 'Kapıya ilerle · '+label : 'Kapıya ilerle', () => {
       onArrival?.('gate');
@@ -277,6 +278,10 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       if (window.dispatchEvent(request)) hud?.showMessage?.('Park yeri ayrılamadı. Taksi kontrolü sende. Durunca F8 ile tekrar dene.', 4500);
       else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
+    // Promote the stand only after the allocator identifies a real stop.
+    // A generic or unavailable request must not take keyboard focus.
+    if (label && buttons.length) buttons.push(resume);
+    else buttons.unshift(resume);
     buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Ana menü', goToMenu]);
     finish('Uçuş tamamlandı', buttons);
   }
