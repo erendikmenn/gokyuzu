@@ -1,27 +1,48 @@
-// Run without a browser, tiles or network. Exercise the same uniforms shared
-// by the route vertex and fragment programs before any tiles have arrived.
+// Test the native World material before the first elevation page arrives.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as THREE from 'three';
-import { createWorldFloor } from '../src/maps/world/surface-view.js';
+import * as T from 'three';
+import { createGameTerrain } from '../src/maps/world/game-terrain.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 
-test('the empty summit layer cannot flatten or shadow the first route', t => {
-  t.mock.method(THREE.TextureLoader.prototype, 'load', () => new THREE.Texture());
-  const previous = globalThis.irtifaEarth;
-  globalThis.irtifaEarth = 'data:,';
-  t.after(() => { globalThis.irtifaEarth = previous; });
-  const renderer = { capabilities:{ maxTextureSize:1024 }, initTexture() {} };
-  const scene = new THREE.Scene();
-  const floor = createWorldFloor(renderer, scene, 0);
+test('empty summit data and a moving survey grid leave the first flight intact', t => {
+  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  const renderer = { capabilities: { maxTextureSize: 1024 }, initTexture() {}, copyTextureToTexture() {} };
+  const origin = { lat: 36.5468, lon: 29.119 }, utm = freeGrid(origin);
+  const map = { id: 'world', utm, fields: [] };
+  const terrain = createGameTerrain({ renderer, map, focus: { x: 0, y: 1280, z: 0 },
+    quality: { id: 'low', deviceClass: 'desktop' }, runways: { airports: [] }, nightK: 0 });
+  const ground = terrain.object.getObjectByName('survey-terrain');
+  let released = 0;
+  for (const item of [ground.material, ground.geometry]) item.addEventListener('dispose', () => released++);
   try {
-    const ground = scene.children.find(m => m.material.defines.ROUTE_RELIEF);
+    assert.equal(ground.material.name, 'sf-terrain');
     const u = ground.material.uniforms;
-    assert.equal(u.uPeak.value,null);
-    assert.equal(u.uPeakArea.value.w,0);
-    assert.equal(u.uRockFade.value,0);
-    assert.equal(u.uLandscape.value,1);
+    assert.equal(u.uPeak.value, null);
+    assert.equal(u.uPeakArea.value.w, 0);
+    assert.equal(u.uLandscape.value, 1);
+    assert.equal(terrain.stats.summit, null);
+    const camera = new T.PerspectiveCamera();
+    for (let i = 0; i <= 40; i++) {
+      camera.position.set(.37 * i, 1280, -1.13 * i);
+      terrain.update(0, camera);
+      const { x, z } = camera.position;
+      assert.deepEqual(ground.position.toArray(), [x, 0, z]);
+      const { lon, lat } = utm.inv(x, -z);
+      assert.deepEqual(u.uWorldAnchor.value.toArray(), [x, z, lon, lat]);
+      // Quantize the two pieces separately, as in the uniform upload.
+      const local = u.uGeoLocal.value.toArray().map(Math.fround);
+      const east = u.uGeoWhole.value.x + local[0] - 180;
+      const north = 90 - u.uGeoWhole.value.y - local[1];
+      const [a, b] = utm.fwd(east, north);
+      assert.ok(Math.hypot(a - x, b + z) < .005);
+      assert.equal(terrain.getHeight(0, 0), 0);
+      assert.equal(terrain.levelAt(0, 0), -1);
+    }
   } finally {
-    floor.dispose();
+    terrain.dispose();
   }
-  assert.equal(scene.children.length,0);
+  assert.equal(ground.parent, null);
+  assert.equal(released, 2);
 });
