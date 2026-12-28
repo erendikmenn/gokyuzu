@@ -1,6 +1,6 @@
 // Hub geometry must exist before the first city tile or service request.
 import assert from 'node:assert/strict';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Group, Mesh, Raycaster, Vector3 } from 'three';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -9,6 +9,19 @@ import { available, directory } from './world-airfield-archive.mjs';
 import { extract } from './world-airfield-pack.mjs';
 import { worldAirfieldPlan } from '../src/maps/world/world-airfield-plans.js';
 import { sample } from './world-airfield-fixtures.mjs';
+
+function startup(object,field,airport,utm) {
+  const trace=Mesh.prototype.raycast, ranges=[];
+  Mesh.prototype.raycast=function(...args) {
+    if (this.name==='terminals') ranges.push({...this.geometry.drawRange});
+    return trace.apply(this,args);
+  };
+  try {
+    return {site:gameAirfield(object,field,[airport],utm,.9),ranges};
+  } finally {
+    Mesh.prototype.raycast=trace;
+  }
+}
 
 // Points inside the two Guarulhos piers, Heathrow satellites and CDG
 // central hall / eastern concourses, in the local frame of each record.
@@ -27,7 +40,7 @@ for (const [id,bay,n,contact,probes] of [
     const utm = freeGrid(record);
     const {field,airport} = airportRecord(record,utm);
     const object = new Group();
-    const site = gameAirfield(object,field,[airport],utm,.9);
+    const {site,ranges}=startup(object,field,airport,utm);
     const hub = object.getObjectByName('airfield-'+id);
     assert.ok(hub && !site.needsTiles && !object.getObjectByName('regional-station'),id+' has a resident survey');
     assert.deepEqual(site.gate,worldGate(airport,utm));
@@ -39,6 +52,12 @@ for (const [id,bay,n,contact,probes] of [
     assert.ok(paths.length>=n);
     const hall = hub.getObjectByName('terminals');
     assert.ok(hall.geometry.index.count>500);
+    if (contact) assert.equal(ranges.length,4,id+' four corners of the bridge');
+    for (const {start,count} of ranges) {
+      assert.ok(start>=0 && count>0 && count<hall.geometry.index.count,id+' only possible contact walls');
+      assert.ok(start%3===0 && count%3===0 && start+count<=hall.geometry.index.count);
+    }
+    assert.deepEqual(hall.geometry.drawRange,{start:0,count:Infinity},id+' restore all concourses');
     object.updateMatrixWorld();
     for (const [x,z] of probes) {
       const ray = new Raycaster(new Vector3(x,site.elevation+180,z),new Vector3(0,-1,0));

@@ -400,7 +400,7 @@ function mappedSurfaces(plan, utm, field, night) {
     taxiPaths.push(link);
   }
   const anchors = Array.from(plan.covered || []), walls=[];
-  let blockedContact=false;
+  let blockedContact=false, contactRange;
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
     if (!resident && poly[0].some(p => p.length() > field.radius)) continue;
@@ -410,10 +410,16 @@ function mappedSurfaces(plan, utm, field, night) {
     const {service,tunnel,onRunway}=field.clearance;
     if (onRunway(poly[0])) continue;
     const cut=service.overlaps(poly[0]);
-    if (cut && tunnel.overlaps(poly[0])) blockedContact=true;
+    const candidate=(cut || (resident && field.gate?.mapped)) && tunnel.overlaps(poly[0]);
+    if (cut && candidate) blockedContact=true;
+    const start=halls.count();
     for (const rings of cut ? clearStand(poly,service) : [poly]) {
       walls.push({rings,ring:rings[0],h,cut});
       halls.polygon(rings, h);
+    }
+    if (candidate && !cut) {
+      contactRange ??= {start};
+      contactRange.count=halls.count()-contactRange.start;
     }
   }
   const gates=(plan.gates||[]).map(([u,v,ref])=>{
@@ -455,7 +461,7 @@ function mappedSurfaces(plan, utm, field, night) {
     root.add(centerline);
   }
   return {
-    root, centerline, signs, trim, pools, reach, taxiPaths, anchors, blockedContact,
+    root, centerline, signs, trim, pools, reach, taxiPaths, anchors, blockedContact, contactRange,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -791,7 +797,14 @@ export function gameAirfield(object, field, airports, utm, nightK = 0) {
   });
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
-  if (hall && !mapped.blockedContact) bridge?.connect([hall]);
+  if (bridge && hall && !mapped.blockedContact && mapped.contactRange) {
+    // The four synchronous contact rays only need footprints within
+    // reach. Keep the actual mesh as the bridge's visibility owner.
+    const {start,count}=mapped.contactRange;
+    hall.geometry.setDrawRange(start,count);
+    try { bridge.connect([hall]); }
+    finally { hall.geometry.setDrawRange(0,Infinity); }
+  }
   if (mapped && gate?.mapped) {
     const stand=strips[0].getObjectByName('world-gate-'+icao);
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
