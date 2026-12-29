@@ -26,8 +26,9 @@ export function resume(g,method) {
   const t=ops.active,{driver,leg}=t;
   const s=driver.travelled,resets=f.resets;
   const old=handover(g,method);
-  const start={...f.position};
+  const start={...f.position},brakePrompt=g.messages.at(-1);
   press('rejoin');
+  assert.ok(brakePrompt.includes('B ile dur') && g.dismissed.at(-1)===brakePrompt);
   old.click();
   assert.ok(ops.active===t && state.owner===ops && t.driver===driver && t.leg===leg);
   assert.equal(t.phase,'route');

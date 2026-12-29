@@ -154,10 +154,10 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
   if(!state.gateLoad)for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
   if(assist)f.setAssist(true);
-  const messages=[],phases=[];
+  const messages=[],dismissed=[],phases=[];
   const scene=new Scene();
   const ops=createGroundOps({state,scene,loader,
-    hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m)},
+    hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m),dismissMessage:m=>dismissed.push(m)},
     input:{setThrottle:v=>lever.throttle=v},useControls:o=>state.owner=o,onService:p=>phases.push(p)});
   const request=()=>{
     const e=new Ev('irtifa:gate-request',{cancelable:true,detail:{icao:id,aircraft:spec.id}});
@@ -199,5 +199,5 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
     press(action);
   };
   const dispose=()=>{ops.reset();site.field.dispose();host.model.dispose?.();};
-  return {...site,ops,f,state,lever,request,button,press,step,until,permit,dispose,phases,messages,document,window,Ev,host,scene};
+  return {...site,ops,f,state,lever,request,button,press,step,until,permit,dispose,phases,messages,dismissed,document,window,Ev,host,scene};
 }

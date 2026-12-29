@@ -80,11 +80,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const director=serviceCamera(world,f.spec.id,panel);
   const doors=rampDoors(f.spec.id);
   const tell = (s) => hud.showMessage(s, 3200);
+  function manualNotice(text) {
+    if(suspended)suspended.notice=text;
+    tell(text);
+  }
   function handover(warning = '') {
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
     const status = f.parkingBrake ? 'Park freni çekili.' :
       f.groundSpeed > .25 ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
-    tell('Kontrol sende. ' + status + (warning ? ' ' + warning : ''));
+    manualNotice('Kontrol sende. ' + status + (warning ? ' ' + warning : ''));
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
@@ -168,6 +172,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
   function forgetReturn() {
     if(!suspended)return;
+    if(suspended.notice)hud.dismissMessage?.(suspended.notice);
     suspended.allocator.release(suspended.trip.stop);
     suspended=null;
     panel.returnToRunway();
@@ -185,15 +190,17 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(!suspended || trip || !checkReturn())return;
     const keys=controls(),brake=keys.kb?'B':keys.label('brake');
     if(f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd)
-      return tell('Gazı kes. '+brake+' ile dur ve yeniden taksi izni iste.');
+      return manualNotice('Gazı kes. '+brake+' ile dur ve yeniden taksi izni iste.');
     if(f.engines.some(e=>e.fire || e.failed || e.out))
-      return tell('Taksiye dönmeden iki motoru da kontrol et.');
+      return manualNotice('Taksiye dönmeden iki motoru da kontrol et.');
     if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
-      return tell('Park freni uygulanamadı. Kontrol sende.');
+      return manualNotice('Park freni uygulanamadı. Kontrol sende.');
     // A deliberate hand-back at rest. Restore only the same taxi driver
     // and its current leg. Never restore a Tower or Ground clearance.
     ({trip,field,allocator}=suspended);
     trip.rejoin(suspended.ticket);
+    // Clear only our own stale brake prompt. Preserve a newer warning.
+    if(suspended.notice)hud.dismissMessage?.(suspended.notice);
     suspended=null;
     manualTaxi=false;
     if(f.assist?.on){restoreAssist=true;f.setAssist(false);}
