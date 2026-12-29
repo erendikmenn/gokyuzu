@@ -45,13 +45,17 @@ function starts(field, data, utm, views) {
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true };
   if (!runways.length) return [orbit];
 
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), regional = views?.(utm) || [];
   for (const r of runways) for (const e of r.ends) {
     if (e.departure===false || seen.has(e.ident)) continue;
     seen.add(e.ident);
     const heading = e.headingTrue * RAD, inset = Math.min(55, r.length / 2);
+    // Keep the published takeoff restrictions, ordering and menu IDs.
+    // Reuse the exact local threshold offset only for a matching runway.
+    const start = regional.find(s => !s.airborne && s.id === icao + '-' + e.ident) ||
+      { heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset };
     out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
-      airport: icao, runwayEnd: e.ident, heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset });
+      airport: icao, runwayEnd: e.ident, heading: start.heading, x: start.x, z: start.z });
   }
   if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
   const gate=worldGate(data.airports[0],utm);
@@ -75,7 +79,7 @@ function starts(field, data, utm, views) {
     out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
       x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
   }
-  if (views) out.push(...views(utm));
+  for (const view of regional) if (view.airborne) out.push(view);
   // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
   const [e] = landingEnds(data);
   if (e) {
