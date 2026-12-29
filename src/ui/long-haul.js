@@ -106,6 +106,15 @@ export function mountCruise(state, recorder, metrics) {
     spoken.textContent = text;
     hud.showMessage(text, ms);
   }
+  function confirmRate(rate, ms) {
+    const text = 'Seyir ' + rate + '×';
+    if (window.innerWidth > 605) return rateNotice(text, ms);
+    // The compact return button already displays this rate. Leave the assist
+    // chip and any unrelated warning visible, including after terrain recovery.
+    if (notice) hud.dismissMessage?.(notice);
+    notice = '';
+    spoken.textContent = text;
+  }
   // Only a successful save requested by the player (including the first speed choice).
   // The recorder's periodic, visibility and unload flushes are not additional actions.
   function saveFlight() {
@@ -128,7 +137,7 @@ export function mountCruise(state, recorder, metrics) {
       notice = '';
       spoken.textContent = 'Seyir 1×';
     } else if (rate === 1) rateNotice('Seyir 1× · ' + reasons[reason], 4000);
-    else rateNotice('Seyir ' + rate + '×', 2200);
+    else confirmRate(rate, 2200);
   });
   back.addEventListener('click', () => {
     if (state.cruise) cruise.stop();
@@ -148,7 +157,8 @@ export function mountCruise(state, recorder, metrics) {
     const { armed, clock } = cruise;
     if (announce) {
       announce = false;
-      rateNotice(armed ? 'Seyir irtifasında ' + armed + '× başlayacak.' : 'Seyir ' + clock.rate + '×', 2000);
+      if (armed) rateNotice('Seyir irtifasında ' + armed + '× başlayacak.', 2000);
+      else confirmRate(clock.rate, 2000);
     }
     const actual = clock.effectiveRate;
     const measured = actual && window.innerWidth > 605 ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
