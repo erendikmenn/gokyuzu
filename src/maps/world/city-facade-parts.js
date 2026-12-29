@@ -1,7 +1,7 @@
 import { styleFor } from './city-styles.js';
 
-// Keep the measured plans independent. Only share the finish and floor
-// datum where a smaller footprint really sits on or inside another one.
+// Keep the measured plans independent. Share a finish and floor datum
+// only for a supported setback or the wings of the same compact tower.
 // A feature, a centre, a colour or a shared party wall alone is ambiguous.
 function contains(rings,x,y) {
   let inside=false;
@@ -28,6 +28,20 @@ function nested(outer,inner,distance2,scale,half) {
   return hits*4>=n*3;
 }
 
+function root(group) {
+  while(group.parent)group=group.parent;
+  return group;
+}
+function join(a,b) {
+  let g=root(a.group),h=root(b.group);
+  if(g===h)return;
+  if(g.area<h.area||g.area===h.area&&g.key>h.key)[g,h]=[h,g];
+  h.parent=g;
+  g.base=Math.min(g.base,h.base);
+  if(h.height>g.height){g.height=h.height;g.tags=h.tags;}
+  if(!g.finish.tower.sourced&&h.finish.tower.sourced)g.finish=h.finish;
+}
+
 function relate(fronts,scale,half) {
   const bins=new Map();
   // Largest plan first, with deterministic ties even in a reordered MVT.
@@ -47,21 +61,52 @@ function relate(fronts,scale,half) {
         if(d<nearest&&nested(p,b,d,scale,half)){parent=q;nearest=d;}
       }
     }
-    if(parent) {
-      const group=front.group=parent.group;
-      group.base=Math.min(group.base,b.base);
-      if(b.height>group.height){group.height=b.height;group.tags=b.tags;}
-      if(!group.finish.tower.sourced&&front.style.tower.sourced)group.finish=front.style;
-    }
+    if(parent)join(parent,front);
     const id=x*1024+z,bin=bins.get(id);
     if(!bin)bins.set(id,[front]);
     else if(bin.length<16)bin.push(front);
   }
-  for(const {style,group} of fronts.values()) {
+  // A survey sometimes cuts a tower into a core and wings all the
+  // way to the ground. Look for long returns wrapping the same core.
+  // A straight partition is only corroboration on a *third* piece.
+  const straight=[];
+  for(const f of ordered)if(f.contacts) {
+    const r=f.plan.rings[0];
+    let perimeter=0;
+    for(let i=1;i<r.length;i++)perimeter+=Math.hypot(r[i].x-r[i-1].x,r[i].y-r[i-1].y);
+    for(const [p,run] of f.contacts) {
+      const other=fronts.get(p);
+      if(!other||run.length<perimeter*.28)continue;
+      if(run.bent&&run.count>=3) {
+        join(f,other);
+        f.wrapped=other.wrapped=true;
+      } else if(run.length>perimeter*.36&&run.length*scale>=24&&run.d2<f.plan.area*.32) {
+        straight.push([f,other]);
+      }
+    }
+  }
+  for(const [a,b] of straight)if(a.wrapped||b.wrapped)join(a,b);
+  for(const f of ordered) {
+    const group=f.group=root(f.group),style=f.style;
     if(style===group.finish||style.tower.sourced)continue;
     const {wall,tower,tint,side}=group.finish;
     Object.assign(style,{wall,tower,tint,side});
   }
+}
+
+function contact(front,other,a,b) {
+  const p=front.plan;
+  if(p.area>other.area||p.area===other.area&&p.key<other.key||p.base!==other.base||
+    p.corners>64||other.corners>64||Math.min(p.height,other.height)<.7*Math.max(p.height,other.height))return;
+  const d2=(p.cx-other.cx)**2+(p.cz-other.cz)**2;
+  if(d2>28*28||p.tags.colour&&other.tags.colour&&p.tags.colour!==other.tags.colour)return;
+  const dx=b.x-a.x,dz=b.y-a.y,length=Math.hypot(dx,dz);
+  const contacts=front.contacts??=new Map();
+  let run=contacts.get(other);
+  if(!run)contacts.set(other,run={dx,dz,first:length,length:0,count:0,bent:false,d2});
+  if(Math.abs(dx*run.dz-dz*run.dx)>.25*length*run.first)run.bent=true;
+  run.count++;
+  run.length+=length;
 }
 
 // Match opposite edges in the integer tile, including a low neighbour's
@@ -90,6 +135,7 @@ function partyWalls(fronts,buildings,corners) {
         if(r[i].x!==a.x||r[i].y!==a.y||r[i+1].x!==b.x||r[i+1].y!==b.y)continue;
         const party=front.party??=[];
         party[i]=Math.max(party[i]||0,other.height);
+        if(p.height>=80&&other.height>=80&&ring===other.rings[0])contact(front,other,a,b);
       }
     }
   }
@@ -102,11 +148,11 @@ export function towerFronts(buildings,lat,lon,scale,half) {
     if(plan.height<38||plan.inferred||plan.style)continue;
     const style=styleFor(plan,lat,lon);
     if(!style.tower)continue;
-    fronts.set(plan,{plan,style,group:{base:plan.base,height:plan.height,
+    fronts.set(plan,{plan,style,group:{area:plan.area,base:plan.base,height:plan.height,
       key:plan.key,tags:plan.tags,finish:style}});
     corners+=plan.rings[0].length-1;
   }
-  if(fronts.size>1)relate(fronts,scale,half);
   if(fronts.size&&buildings.length>1)partyWalls(fronts,buildings,corners);
+  if(fronts.size>1)relate(fronts,scale,half);
   return fronts;
 }
