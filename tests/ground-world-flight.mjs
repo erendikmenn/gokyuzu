@@ -208,6 +208,24 @@ if(charts || map){
     }
   }
 }
+// A taxi chart supplies names and centre lines. A published map also
+// installs the real 5×5 apron around each stand. Keep native regional
+// surfaces and their original wheel/obstacle probes untouched.
+if(source){
+  const {coverPlan}=await import('../src/maps/world/cover.js');
+  for(const field of mounted)if(field.gate && field.needsTiles && !field.regional){
+    const {gate}=field;
+    const tiles=coverPlan(utm.inv(gate.x,-gate.z),5);
+    let count=0;
+    for(const tile of tiles){
+      const plan=source.planAt(tile.x,tile.y);
+      if(plan)count++;
+      field.install(tile,plan);
+    }
+    field.update(gate);
+    console.log('APRON',gate.icao,count,field.apronMeshes().length);
+  }
+}
 if(gateStart){
   ops.beginGate();
   assert.ok(ops.active,'Unavailable stand at '+from+': '+g.messages.at(-1));
