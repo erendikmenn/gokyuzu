@@ -118,15 +118,21 @@ export function spurExit(gate,paths,paved,strips,open) {
     const end=i===path.length-1 && Math.abs(u)<10;
     // A surveyed dead end can fall just short of the centreline. Its
     // extrapolation only locates the turn; the join must lie on the lane.
-    if (Math.abs(x-u)<1 || (x*u>0 && !start && !end)) continue;
+    if (Math.abs(x-u)<1) continue;
+    const crosses=x*u<=0;
+    if (!crosses && !start && !end) continue;
     const depth=z-x*(v-z)/(u-x);
     if (depth<60 || depth>170) continue;
-    // Never replace an existing through line, a junction, or a parallel branch.
-    if (spur) return null;
-    if (!start && !end) return null;
     const side=start ? u : x, back=start ? v : z;
     const slope=(back-depth)/Math.abs(side);
-    if (!(Math.abs(side)>60 && slope>.64 && slope<1.4)) return null;
+    // A line that misses the axis can only be a competing exit when
+    // its real tip and direction qualify. Never let a distant line's
+    // infinite extension veto an exit. Actual crossings still block it.
+    if (!(Math.abs(side)>60 && slope>.64 && slope<1.4)) {
+      if (crosses) return null;
+      continue;
+    }
+    if (spur || (!start && !end)) return null;
     spur={side,slope,depth,tip:start ? first : last,offset:start ? x : u,path,i};
   }
   if (!spur) return null;
