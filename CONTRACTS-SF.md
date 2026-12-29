@@ -247,6 +247,18 @@ Only a true value carries `ap.speedRequest`, the pilot's IAS before temporary li
 fields and follow the route speed, including Mach conversion. The saved altitude and any selected IAS apply
 to the current leg. Sequencing and edits to the active targets retain their normal priority in JS and WASM.
 
+An airliner can also retain `ap.holdSpeed` in m/s when a temporary limit hides the IAS that HDG should hold.
+It is mutually exclusive with `ap.speedRequest`. It is valid in HDG, or on the last managed NAV leg without
+an approach in case the first sample after restore sequences to HDG. Only HDG applies it. The request must
+be finite, at least 20 m/s and below VMO. Records without this optional value remain valid.
+
+World airport lookups try the saved pair and then the previous record of the same flight when available.
+The first lookup has six seconds of the shared eight-second window when there is a backup. A late result
+cannot replace the accepted grid. The subsequent terrain warm-up has its own shared window. During cruise
+a transient coverage gap pauses acceleration for up to eight seconds. The safety check requires a further
+1.5 seconds of uninterrupted clearance before the first step, then 0.5 seconds per step. A manual input,
+a physical warning, an edit to the route or a further coverage gap during acceleration cancels recovery.
+
 Specs (`spec.js`, default export) carry everything the physics needs — real published data where available (masses,
 wing area, span, thrust incl. AB, max speeds, stall speeds per flap setting, gear geometry defaults used when the rig
 provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, `name`, `engines` count, `abDetent`,
