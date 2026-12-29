@@ -83,6 +83,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   const compact=renderer.capabilities.maxTextureSize<8192 || matchMedia('(pointer:coarse)').matches;
   const side=compact?3:5,size=compact?512:768;
   const cells=Array.from({length:25},()=>new T.Vector3(-1,-1,0));
+  const ages=new Float32Array(side*side);
   const maps=new T.DataArrayTexture(null,size,size,side**2);
   maps.colorSpace=T.SRGBColorSpace;
   maps.magFilter=maps.minFilter=T.LinearFilter;
@@ -144,11 +145,19 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
     cells[t.slot].set(t.x,t.y,0);
+    ages[t.slot]=0;
     features.set(t.slot,image.counts);
     game?.onBridges?.(t,image.bridges);
     game?.onCity?.(t,image.city,image.airport);
   },dt=>{
-    for(const a of cells) if (a.x>=0) a.z=Math.min(1,a.z+dt*1.7);
+    // Ease an arriving slot once per frame instead of once per fragment
+    // for each of the up to four entries participating in the join.
+    for(let i=0;i<ages.length;i++) {
+      const cell=cells[i];
+      if(cell.x<0 || cell.z>=1)continue;
+      ages[i]=Math.min(1,ages[i]+dt*1.7);
+      cell.z=T.MathUtils.smoothstep(ages[i],0,1);
+    }
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
   const track=coverTrack(side);
   let age=1,last,online,previous,shift=0;
@@ -207,10 +216,18 @@ uniform vec4 uCoverAnchor;
 uniform int uCoverSide;
 uniform float uSlotShift;
 uniform vec2 uCoverLead;
+// Approach the lesser age along a shared side and the least of all
+// four ages at a corner. The same weights must meet across the seam
+// even when a diagonal is missing or one of the pages is still loading.
+float surveyJoin(float here,float sideX,float sideY,float diagonal,vec2 inward) {
+  float x=min(here,sideX),y=min(here,sideY);
+  float corner=min(min(x,y),diagonal);
+  return mix(mix(corner,y,inward.x),mix(x,here,inward.x),inward.y);
+}
 float coverOpacity(vec2 index) {
   float side=float(uCoverSide);
   vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
-  return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? smoothstep(0.,1.,info.z) : 0.;
+  return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? info.z : 0.;
 }
 vec4 vectorSample(vec2 uv,float dist,out float coverage,out vec3 tap) {
   tap=vec3(0.);
@@ -229,8 +246,15 @@ vec4 vectorSample(vec2 uv,float dist,out float coverage,out vec3 tap) {
   int k=int(mod(idx.x+uSlotShift,s))+uCoverSide*int(mod(idx.y,s));
   vec2 pos=fract(rel);
   vec2 inward=min(pos,1.-pos);
-  if (inward.x<.43) opacity*=mix(coverOpacity(idx+vec2(sign(pos.x-.5),0.)),1.,smoothstep(.0,.43,inward.x));
-  if (inward.y<.43) opacity*=mix(coverOpacity(idx+vec2(0.,sign(pos.y-.5))),1.,smoothstep(.0,.43,inward.y));
+  if (min(inward.x,inward.y)<.43) {
+    vec2 dir=sign(pos-.5);
+    float x=inward.x<.43 ? coverOpacity(idx+vec2(dir.x,0.)) : 1.;
+    float y=inward.y<.43 ? coverOpacity(idx+vec2(0.,dir.y)) : 1.;
+    float diagonal=1.;
+    if(max(inward.x,inward.y)<.43 && min(x,y)>0.)diagonal=coverOpacity(idx+dir);
+    if(min(min(x,y),diagonal)<opacity)
+      opacity=surveyJoin(opacity,x,y,diagonal,smoothstep(vec2(0.),vec2(.43),inward));
+  }
   // A texel from the MVT buffer on all four sides continues roads and
   // waterways through a boundary without bleeding into another slot.
   vec2 size=vec2(textureSize(uCoverMap,0).xy);

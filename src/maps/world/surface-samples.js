@@ -16,6 +16,14 @@ vec4 legacyLand(vec3 c, bool atlas) {
 int surveyIndex(vec2 tile, int first) {
   return first+int(mod(tile.x,3.))+3*int(mod(tile.y,3.));
 }
+float photoOpacity(vec2 neighbour,float n,int first,float kind) {
+  vec2 key=wrapCell(neighbour,n);
+  vec4 adj=uPhotoPage[surveyIndex(key,first)];
+  // Packed atlas, RGB composites and explicit land masks have different
+  // grades. Both sides of a mixed seam must meet on their common parent.
+  if(any(notEqual(adj.xy,key)) || adj.w!=kind)return 0.;
+  return smoothstep(0.,1.,adj.z);
+}
 vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
   if (weight<=.0) return under;
   vec2 uv=geo*n;
@@ -24,22 +32,19 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
   vec4 tag=uPhotoPage[i];
   if (tag.z<=0. || any(notEqual(tag.xy,tile)))return under;
   vec2 f=fract(uv), edge=min(f,1.-f);
-  for(int d=0;d<2;d++) {
-    if(edge[d]>=.105)continue;
-    vec2 stepTile=vec2(0.);
-    stepTile[d]=sign(f[d]-.5);
-    vec2 key=wrapCell(tile+stepTile,n);
-    vec4 adj=uPhotoPage[surveyIndex(key,first)];
-    float ready=all(equal(adj.xy,key))?min(1.,adj.z/max(.001,tag.z)):0.;
-    // Atlas crops and local photographs can both be ready yet have
-    // different detail and exposure. At their common edge let both
-    // converge on the same 5-degree parent. Keep survey neighbours sharp.
-    if(n==1. && (tag.w==1.)!=(adj.w==1.))ready=0.;
-    weight*=mix(smoothstep(0.,.105,edge[d]),1.,ready);
+  float opacity=smoothstep(0.,1.,tag.z);
+  if(min(edge.x,edge.y)<.105) {
+    vec2 dir=sign(f-.5);
+    float x=edge.x<.105 ? photoOpacity(tile+vec2(dir.x,0.),n,first,tag.w) : 1.;
+    float y=edge.y<.105 ? photoOpacity(tile+vec2(0.,dir.y),n,first,tag.w) : 1.;
+    float diagonal=1.;
+    if(max(edge.x,edge.y)<.105 && min(x,y)>0.)diagonal=photoOpacity(tile+dir,n,first,tag.w);
+    if(min(min(x,y),diagonal)<opacity)
+      opacity=surveyJoin(opacity,x,y,diagonal,smoothstep(vec2(0.),vec2(.105),edge));
   }
   vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   if (tag.w<1.5) c=legacyLand(c.rgb,tag.w>.5);
-  return mix(under,c,weight*smoothstep(0.,1.,tag.z));
+  return mix(under,c,weight*opacity);
 }
 vec2 photoUV(vec2 ll) {
   if(uLagoonOrigin.x<=-4.)return (ll-uCityBasis.xy)*uCityBasis.zw+.5;

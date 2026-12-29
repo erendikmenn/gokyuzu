@@ -47,6 +47,12 @@ async function delivered(point,bytes,has,{compact=false,night=false,live=false}=
     if(data.city?.trees)assert.ok(transfer.includes(data.city.trees.buffer));
     await new Promise(done=>setImmediate(done));
     cover.update(p,.1,p,{});
+    const cell=shared.uCoverSlots.value.find(c=>c.x===t.x && c.y===t.y);
+    for(let i=1;i<=7;i++) {
+      const age=Math.min(1,i*.17);
+      assert.ok(Math.abs(cell.z-age*age*(3-2*age))<1e-6,'the shader receives the eased slot age');
+      cover.update(p,.1,p,{});
+    }
     return city;
   } finally {cover.dispose();}
 }
