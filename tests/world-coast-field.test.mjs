@@ -111,6 +111,21 @@ function coastLayer(properties,x0,x1) {
 const ocean=coastLayer({class:'ocean'},64,N);
 const beach=coastLayer({class:'sand',subclass:'beach'},3,64);
 
+test('a lake two samples beyond a beach must not inherit an ocean shelf',()=>{
+  for(const size of [512,768]){
+    const bytes=mask(size,x=>x*N/(size-2)<25 || x*N/(size-2)>=27);
+    const water=coastLayer({class:'ocean'},0,25);
+    const beach=coastLayer({class:'sand',subclass:'beach'},25,27);
+    const f=coastField(bytes,size,beach,water);
+    assert.ok(at(f,24,65)>0);
+    assert.equal(at(f,25,65,1),255);
+    for(let x=27;x<N;x++){
+      assert.equal(at(f,x,65),0);
+      assert.ok(at(f,x,65,1)>0 && at(f,x,65,1)<.26*255);
+    }
+  }
+});
+
 test('only an actual, nearby marine beach carries a dry correction mask',()=>{
   const day=mask(N+2,x=>x>=64), before=day.slice();
   const f=coastField(day,N+2,beach,ocean);

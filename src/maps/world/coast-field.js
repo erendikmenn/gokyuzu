@@ -103,6 +103,16 @@ export function coastField(bytes,size,layer,water,night=false) {
   const payload=new Uint8Array(field.length*2);
   let beach=false;
   for(let i=0;i<field.length;i++){
+    // A thin spit can separate the ocean from a lagoon by less than the
+    // radius of the distance transform. Clip the result as well as its
+    // seeds. Reserve a sub-threshold green value to veto adjacent halos.
+    if(sea && !sea[i] && !night){
+      const x=i%s-r,y=Math.floor(i/s)-r;
+      if(x>=0 && x<n && y>=0 && y<n && rgba[4*(size*coords[y+1]+coords[x+1])+2]>=128){
+        payload[2*i+1]=64;
+        continue;
+      }
+    }
     if(!night)payload[2*i]=field[i];
     if(sea && cover?.[i]===255 && field[i]>=63) {
       payload[2*i+1]=255;

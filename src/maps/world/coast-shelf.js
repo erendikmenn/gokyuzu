@@ -16,9 +16,14 @@ vec2 shelfTile(ivec2 slot,vec2 st,vec2 address,ivec2 offset) {
 }
 vec2 coastProximity(vec3 tap) {
   ivec2 slot=ivec2(int(tap.z)%uCoverSide,int(tap.z)/uCoverSide);
-  vec2 address=uCoverSlots[int(tap.z)].xy;
+  vec4 owner=uCoverSlots[int(tap.z)];
+  // No local ocean polygon, or an inland water pixel next to a beach.
+  // Neither can inherit a neighbouring offshore halo.
+  if(owner.w<.5)return vec2(0.);
+  vec2 address=owner.xy;
   vec2 st=(tap.xy-.5)/vec2(textureSize(uCoverMap,0).xy-2);
   vec2 near=shelfTile(slot,st,address,ivec2(0));
+  if(near.r<.001 && near.g>0. && near.g<.26)return vec2(0.);
   vec2 edge=min(st,1.-st);
   const float span=${coastRim-.5}/${coastCells}.;
   ivec2 dir=ivec2(sign(st-.5));
