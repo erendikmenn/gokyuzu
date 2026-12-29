@@ -564,7 +564,7 @@ async function start() {
   const runwayWarning=map.module?.routeWarning?.(runways,state.def);
   if (runwayWarning && state.choice.destination && !resumed) hud.showMessage(runwayWarning,8500);
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
-    hud.showMessage('Tahmini menzil yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
+    hud.showMessage('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
   }
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)

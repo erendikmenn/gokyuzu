@@ -3,6 +3,7 @@
 // https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2025-07/AC_A350_20250715.pdf
 // EASA.E.111 §6 net take-off thrust https://www.easa.europa.eu/en/downloads/7635/en
 // CG, stations, tandem pitch, inertias, aero/engine tables, speeds and control tuning are game estimates.
+import { AIRLINER_MASS } from '../airliner-mass.js';
 import g from './layout.json' with { type: 'json' };
 
 const KT = 0.514444;
@@ -14,7 +15,7 @@ const main = g.nose + g.wheelbase;
 export default {
   id: 'a350', name: 'Airbus A350-900', category: 'airliner', engines: 2, abDetent: null,
   length: g.length, span: g.span, height: g.height, fuselageRadius: g.width / 2, wingArea: 442, chord: 8.2,
-  mass: { empty: 142400, typical: 205000, mtow: 283000, mlw: 207000, mzfw: 195700, fuelCapacity: 108330, fuelTypical: 30000 },
+  mass: AIRLINER_MASS.a350,
   inertia: { mass: 205000, roll: 1.42e7, pitch: 3.05e7, yaw: 4.28e7 },
   aero: {
     CLalpha: 5.55, alpha0: -2.25,

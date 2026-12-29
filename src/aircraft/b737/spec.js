@@ -1,6 +1,8 @@
 // Boeing 737-800 (CFM56-7B26) flight-model data (P1). SI units: m, kg, N, s, m/s (speeds are IAS unless noted).
 // Sources: Boeing 737 Airplane Characteristics for Airport Planning (D6-58325-6), FAA TCDS A16WE, CFM56-7B data,
 // typical FCTM / QRH figures (Vref table, flap limit speeds, autobrake decelerations).
+import { AIRLINER_MASS } from '../airliner-mass.js';
+
 const KT = 0.514444;
 
 // (from M 0.4 on: the rates of climb of the 737-800W/-7B26 crew manual, maximum climb thrust, 280 kt / M 0.76, 50–80 t, within 4 % up to FL300;
@@ -28,7 +30,7 @@ export default {
 
   length: 39.47, span: 35.79, height: 12.55, wingArea: 124.58, chord: 3.96, fuselageRadius: 1.9,
 
-  mass: { empty: 41413, typical: 65000, mtow: 79016, mlw: 66361, mzfw: 62732, fuelCapacity: 20894, fuelTypical: 9000 },
+  mass: AIRLINER_MASS.b737,
   inertia: { mass: 65000, roll: 1.4e6, pitch: 3.6e6, yaw: 4.8e6 },
 
   aero: {

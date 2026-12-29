@@ -1218,7 +1218,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (mapId==='world') {
         destination=s?.final ? '' : mapInfo?.arrival?.id || '';
         arrivalPicker.warning.textContent=s?.final && mapInfo?.arrival ? 'Son yaklaşma, kalkış meydanında başlar. Varış rotası devre dışı.' :
-          mapInfo.module?.routeWarning?.(mapInfo.runways,a)||'';
+          mapInfo.module?.routeWarning?.(mapInfo.runways,a,s,settingOf('fuel')==='unlimited')||'';
         arrivalPicker.search.disabled=!!s?.final;
         arrivalPicker.search.title=s?.final ? 'Kalkış meydanının son yaklaşmasındasın' :
           mapInfo?.arrival ? (mapInfo.arrival.icao||mapInfo.arrival.id)+' · '+mapInfo.arrival.name : '';

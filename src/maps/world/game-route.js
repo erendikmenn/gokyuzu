@@ -1,3 +1,4 @@
+import { AIRLINER_MASS } from '../../aircraft/airliner-mass.js';
 import { isPavedSurface } from '../world-airports/runways.js';
 import { bearing, distanceM, R, RAD } from '../world-airports/geo.js';
 import { departureVectors } from '../../nav/arrival.js';
@@ -41,9 +42,20 @@ function candidates(runways,category,id) {
   return landingEnds(runways,min).filter(e=>e.airport===target.icao&&usable.has(e.ident));
 }
 
-export function routeWarning(runways,aircraft) {
-  if(!runways?.airports?.[1]||!aircraft||candidates(runways,aircraft.category,aircraft.id).length)return '';
-  return 'Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.';
+export function routeWarning(runways,aircraft,spawn,unlimited=false) {
+  if(!runways?.airports?.[1]||!aircraft)return '';
+  const warnings=[];
+  if(!candidates(runways,aircraft.category,aircraft.id).length)
+    warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
+  const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
+  if(estimate?.rangeWarning) {
+    const {payload,trip,reserve,fuel}=estimate;
+    const kg=n=>n.toLocaleString('tr-TR')+' kg';
+    const reason=trip>fuel?'Yakıt yetmeyebilir.':'Yedek yakıt eksik.';
+    warnings.push(reason+' '+(aircraft.name||aircraft.id)+' · '+kg(payload)+' yükle tahmini uçuş yakıtı '+
+      kg(trip)+', yedek '+kg(reserve)+'. En fazla '+kg(fuel)+' alınabilir.');
+  }
+  return warnings.join(' ');
 }
 
 // A game flight plan, not published procedures. The ground stream is local:
@@ -101,20 +113,26 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
 }
 
 // Game model only. JFK–SFO in the simulator burns about 11.8 / 13.2 t
-// gate to gate at high load. The fixed allowance covers taxi, climb,
-// vectors and a reserve, including departures pointing away from the leg.
+// gate to gate at high load. Fixed fuel covers taxi, climb and vectors.
+// A separate reserve covers variations such as headwinds and longer approaches.
 const fuelPlan = {
-  a320neo: {kgPerKm:2.75, allowance:3100},
-  b737:    {kgPerKm:3.05, allowance:3300},
-  a350:    {kgPerKm:7.8,  allowance:7500},
+  a320neo: {kgPerKm:2.75, fixed:1000, reserve:2100},
+  b737:    {kgPerKm:3.05, fixed:1000, reserve:2300},
+  a350:    {kgPerKm:7.8,  fixed:2500, reserve:5000},
 };
-export function routeLoad(spec,runways,spawn) {
-  const plan=fuelPlan[spec.id];
-  if(!plan||!runways?.airports?.[1]||!spawn||spawn.final)return;
-  const end=runways.airports[1].center, m=spec.mass;
+function fuelEstimate(spec,runways,spawn) {
+  const plan=fuelPlan[spec.id], m=spec.mass || AIRLINER_MASS[spec.id];
+  if(!plan||!m||!runways?.airports?.[1]||!spawn||spawn.final)return;
+  const end=runways.airports[1].center, reserve=plan.reserve;
   const km=Math.hypot(end.x-spawn.x,end.z-spawn.z)/1000;
-  const required=Math.ceil((km*plan.kgPerKm+plan.allowance)/100)*100;
-  const dry=m.typical-m.fuelTypical;
+  const trip=Math.ceil((km*plan.kgPerKm+plan.fixed)/100)*100;
+  const dry=m.typical-m.fuelTypical, required=trip+reserve;
   const fuel=Math.min(Math.max(required,m.fuelTypical),m.mtow-dry,m.fuelCapacity);
-  return {fuel,mass:dry+fuel,rangeWarning:fuel<required};
+  return {fuel,mass:dry+fuel,rangeWarning:fuel<required,trip,reserve,payload:dry-m.empty};
+}
+export function routeLoad(spec,runways,spawn) {
+  const estimate=fuelEstimate(spec,runways,spawn);
+  if(!estimate)return;
+  const {fuel,mass,rangeWarning}=estimate;
+  return {fuel,mass,rangeWarning};
 }

@@ -1,5 +1,7 @@
 // Airbus A320neo (CFM LEAP-1A26) flight-model data (P1). SI units: m, kg, N, s, m/s (speeds are IAS unless noted).
 // Sources: Airbus A320 Aircraft Characteristics (ACAP), EASA TCDS A.064, CFM LEAP-1A data, typical FCOM figures.
+import { AIRLINER_MASS } from '../airliner-mass.js';
+
 const KT = 0.514444;
 
 const AIRLINER_THRUST = {
@@ -30,7 +32,7 @@ export default {
   length: 37.57, span: 35.80, height: 11.76, wingArea: 122.6, chord: 4.29, fuselageRadius: 2.0,
 
   // ---- masses (kg) ----
-  mass: { empty: 44300, typical: 65000, mtow: 79000, mlw: 67400, mzfw: 64300, fuelCapacity: 19000, fuelTypical: 9000 },
+  mass: AIRLINER_MASS.a320neo,
   inertia: { mass: 65000, roll: 1.35e6, pitch: 3.2e6, yaw: 4.4e6 },   // kg m^2
 
   // ---- aerodynamics (per rad; controls per unit deflection) ----

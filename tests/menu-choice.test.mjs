@@ -157,6 +157,39 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   box.querySelector('.gkm-fly').click();
   assert.equal((await result).spawnId,'WORLD-LFPG-08L');
   check('aircraft changes filter stale world starts, retain helicopter options and fall back to flight over short fields',true);
+
+  // The warning is computed from the selected aircraft and actual start.
+  // It never prevents the pilot from departing with the chosen options.
+  const west={...record,id:'KSFO',icao:'KSFO',name:'San Francisco',lat:37.62,lon:-122.38,
+    runways:record.runways.slice(1,2).map(r=>({...r,a:{lat:37.62,lon:-122.4},b:{lat:37.62,lon:-122.36}}))};
+  const leg={...map,...worldAnchor(record,west)};
+  localStorage.setItem('gokyuzu-sf.menu.world',JSON.stringify({aircraftId:'a320neo'}));
+  localStorage.setItem('gokyuzu-sf.menu.fuel','real');
+  const container=document.createElement('div');
+  document.body.replaceChildren(container);
+  Object.assign(shared,{choice:null,modalOpen:0,missionsMenu:null});
+  const select=createMenu(container,{aircraft:[airliner,AIRCRAFT.find(a=>a.id==='a320neo')],
+    spawns:leg.spawns,maps:{id:'world',list:[leg],load:async()=>leg}});
+  const warning=()=>container.querySelector('.gkm-world-dest').querySelector('small').textContent;
+  const [wide,narrow]=container.querySelectorAll('.gkm-card');
+  const [real,unlimited]=container.querySelectorAll('.gkm-set')
+    .find(x=>x.dataset.set==='fuel').querySelectorAll('button');
+  assert.match(warning(),/Yakıt yetmeyebilir.*A320neo.*yükle.*yedek.*19.000 kg/);
+  unlimited.click();
+  assert.equal(warning(),'');
+  real.click();
+  assert.match(warning(),/Yakıt yetmeyebilir/);
+  wide.click();
+  assert.equal(warning(),'');
+  narrow.click();
+  assert.match(warning(),/Yakıt yetmeyebilir/);
+  const go=container.querySelector('.gkm-fly');
+  assert.ok(!go.disabled);
+  go.click();
+  const choice=await select;
+  assert.equal(choice.aircraftId,'a320neo');
+  assert.equal(choice.destination,'KSFO');
+  check('world range warning follows aircraft, payload and fuel choice before launch',true);
 }
 console.log(`\n${count - failed}/${count} passed`);
 process.exit(failed ? 1 : 0);

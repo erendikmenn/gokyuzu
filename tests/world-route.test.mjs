@@ -58,6 +58,13 @@ for(const [jet,burn] of [[a320neo,11800],[b737,13200]]) {
   assert.deepEqual(local,{fuel:m.fuelTypical,mass:m.typical,rangeWarning:false});
   const long=worldAnchor(jfk,ist), limited=routeLoad(jet,long.runways,long.spawns[0]);
   assert.ok(limited.rangeWarning && limited.fuel===m.fuelCapacity && limited.mass<=m.mtow);
+  const card={id:jet.id,name:jet.name,category:jet.category};
+  assert.match(routeWarning(long.runways,card,long.spawns[0]),/Yakıt yetmeyebilir.*yükle.*yedek/);
+  assert.equal(routeWarning(long.runways,card,long.spawns[0],true),'');
+  assert.equal(routeWarning(long.runways,card,long.spawns.at(-1)),'');
+  assert.equal(routeWarning(runways,card,start),'');
+  const lowReserve={...jet,mass:{...m,mtow:plan.mass-1000}};
+  assert.match(routeWarning(runways,lowReserve,start),/Yedek yakıt eksik/);
   const payload={...jet,mass:{...m,mtow:dry+10500}};
   assert.deepEqual(routeLoad(payload,runways,start),{fuel:10500,mass:payload.mass.mtow,rangeWarning:true});
   assert.equal(routeLoad({id:'f16'},runways,start),undefined);
