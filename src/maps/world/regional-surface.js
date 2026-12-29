@@ -1,4 +1,4 @@
-// The Türkiye scene keeps its original land/water coverage, terrain LOD,
+// The Türkiye scene keeps its original shoreline, terrain LOD,
 // airports and shade. Extra detail reads the *same resident* aerial and road
 // tiles as long-haul flight. The İstanbul survey and its perimeter are kept.
 import { Vector3,Vector4 } from 'three';
@@ -39,6 +39,23 @@ float regionalWeight(vec2 xz) {
 }
 `;
 
+// Day tiles carry water in blue. The same polygons are cut out of the
+// night light mask. Sample this once, before the native material chooses
+// the water normal, and keep that sample for indirect lights below.
+const nightWater = /* glsl */`
+float regionalNightWeight=0.;
+float regionalNightCover=0.;
+vec4 regionalRoad=vec4(0.);
+`;
+const nightDetail = /* glsl */`
+  float regionalWater=0.;
+  regionalNightWeight=regionalWeight(vSfWorld.xz);
+  if (regionalNightWeight>0.) {
+    regionalRoad=vectorSample(regionalUV(vSfWorld.xz),length(vSfWorld - cameraPosition),regionalNightCover);
+    regionalWater=(1.-regionalRoad.a)*regionalNightCover*regionalNightWeight;
+  }
+`;
+
 const daylight = /* glsl */`
 uniform highp sampler2DArray uWorldImages;
 uniform vec4 uPhotoPage[40];
@@ -50,9 +67,10 @@ ${photoSamples}
 ${streetSamples}
 `;
 
-// A world-only patch of the base colour. Never use the imagery mask to
-// alter the original water edge or rebuild an airport surface.
+// In World mode only the surveyed polygons can add inland water. The
+// photographic layer never owns the shore or replaces an airport surface.
 const detail = /* glsl */`
+float regionalWater=0.;
 {
   vec2 geo=regionalUV(vSfWorld.xz);
   vec2 px=photoUV(geo);
@@ -77,6 +95,7 @@ const detail = /* glsl */`
     vec3 streetTap;
     vec4 features=vectorSample(geo,range,coverage,streetTap);
     if(coverage>.001) {
+      regionalWater=span*coverage*features.b;
 ${surveyStreets.replace('vSfWorld-cameraPosition','vSfWorld - cameraPosition')}
     }
     img.rgb=mix(img.rgb,image.rgb,span);
@@ -85,11 +104,11 @@ ${surveyStreets.replace('vSfWorld-cameraPosition','vSfWorld - cameraPosition')}
 `;
 const lights = /* glsl */`
 {
-  float blend=regionalWeight(vSfWorld.xz);
+  float blend=regionalNightWeight;
   if(blend>0.) {
-    float w;
+    float w=regionalNightCover;
     float range=length(vSfWorld - cameraPosition);
-    vec4 road=vectorSample(regionalUV(vSfWorld.xz),range,w);
+    vec4 road=regionalRoad;
     nl=mix(nl,road.rg*road.a,blend*w*.96);
     // Keep the native far city and the original İstanbul survey intact.
     // The indirect channel follows the same feathering as the real roads.
@@ -124,10 +143,21 @@ export function regionalSurface(grid,source) {
   }
   function patch(shader) {
     Object.assign(shader.uniforms,uniforms);
-    const marker=night?'nl *= nl;':'float texels = length(fwidth(vSfUv * 512.0));';
-    if(!shader.fragmentShader.includes(marker))return;
-    shader.fragmentShader=declarations+(night?landLight:daylight)+shader.fragmentShader.replace(
-      marker,night?marker+lights:detail+marker);
+    const marker='float texels = length(fwidth(vSfUv * 512.0));';
+    const lamp='nl *= nl;';
+    let fragment=shader.fragmentShader;
+    if(!fragment.includes(night?lamp:marker))return;
+    if(night)fragment=fragment.replace(lamp,lamp+lights);
+    // Only solid land well above sea level can contain a missing inland
+    // water polygon. Retain original shore alpha, bathymetry and collider.
+    // Bound the slope of added water even on coarse terrain cells.
+    shader.fragmentShader=declarations+(night?nightWater+landLight:daylight)+fragment
+      .replace(marker,(night?nightDetail:detail)+marker)
+      .replace('float a = img.a;', `
+        float basin=regionalWater*smoothstep(4.,10.,vSfWorld.y)*smoothstep(.94,1.,img.a);
+        float a = img.a * (1.-basin);`)
+      .replace('float maxSlope = 0.2 + uTile.x * 0.035;',
+        'float maxSlope = basin>.0 ? .12 : 0.2 + uTile.x * 0.035;');
   }
   // The whole degree can change after the regional grid has updated in
   // the same frame. Bind the residual to the actual page table at draw.
