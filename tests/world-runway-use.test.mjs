@@ -46,3 +46,28 @@ const renamed=worldAnchor({...field,runways:[strip('18R','36X',4.72)]});
 assert.equal(landingEnds(renamed.runways).length,2,'do not guess a changed reciprocal');
 assert.equal(field.runways[0].a.departure,undefined);
 console.log('PASS Schiphol active direction in spawn, planned gate, route, approach and taxi');
+
+// Frankfurt publishes only takeoffs on 18, no operations on the
+// reciprocal and only arrivals on its northwest strip. Preserve the
+// entire surface for conflict detection, including the opposing end.
+const frankfurt={...field,id:'EDDF',icao:'EDDF',runways:[
+  strip('18','36',4.70),strip('07L','25R',4.72),
+  strip('07C','25C',4.74),strip('07R','25L',4.76)]};
+for(const reverse of [false,true]){
+  const runways=frankfurt.runways.map(r=>reverse?
+    {...r,a:r.b,b:r.a,aIdent:r.bIdent,bIdent:r.aIdent}:r);
+  const site=worldAnchor({...frankfurt,runways});
+  const airport=site.runways.airports[0],taxi=taxiStrips(airport);
+  const departures=['07C','07R','18','25C','25L'];
+  const arrivals=['07C','07L','07R','25C','25L','25R'];
+  assert.equal(taxi.length,8,'both endpoints of every physical crossing');
+  assert.deepEqual(names(taxi.filter(e=>e.departure)),departures);
+  assert.deepEqual(names(landingEnds(site.runways)),arrivals);
+  assert.ok(departures.includes(plannedDeparture(airport,opts.id).ident));
+  const displayed=startOptions(site.spawns,airport,opts).filter(s=>s.runwayEnd);
+  assert.deepEqual(displayed.map(s=>s.runwayEnd).sort(),departures);
+}
+const changed=worldAnchor({...frankfurt,runways:[strip('18','36R',4.70)]});
+assert.equal(landingEnds(changed.runways).length,2);
+assert.equal(taxiStrips(changed.runways.airports[0]).filter(e=>e.departure).length,2);
+console.log('PASS Frankfurt one-way departure, arrival-only strip and crossing footprint');

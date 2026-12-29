@@ -2,12 +2,19 @@
 // traffic clearance, crossing and emergency handling. Do not extrapolate
 // from a parallel runway, a different reciprocal or a temporary NOTAM.
 const rules = {
+  // Fraport, C2.1 Airport User Regulations, valid 23 APR 2026.
+  // §§1.2 and 2.2. The west strip is published only as RWY 18.
+  // https://www.fraport.com/content/dam/fraport-company/documents/geschaeftsfelder/service/richtlinien-und-zahlungsbedingungen/richtlinien/en/C2.1%20FBO%20v1.5%20EN%20in%20Vorbereitung%20f%C3%BCr%20Ver%C3%B6ffentlichung.pdf/_jcr_content/renditions/original.media_file.download_attachment.file/C2.1%20FBO%20v1.5%20EN%20in%20Vorbereitung%20f%C3%BCr%20Ver%C3%B6ffentlichung.pdf#page=6
+  EDDF: [
+    { '07L': 'arrival', '25R': 'arrival' },
+    { '18': 'departure', '36': 'unused' },
+  ],
   // LVNL AIP Netherlands, AIRAC AMDT 12/2026, 26 NOV 2026.
   // EHAM AD 2.21, 5.1 Runway availability, items 1 and 2.
   // https://eaip.lvnl.nl/AIRAC%20AMDT%2012-2026_2026_11_26/eAIP/EH-AD%202%20EHAM%201-en-GB.html
   EHAM: [
-    { arrivalsOnly: '18R', departuresOnly: '36L' },
-    { arrivalsOnly: '36R', departuresOnly: '18L' },
+    { '18R': 'arrival', '36L': 'departure' },
+    { '36R': 'arrival', '18L': 'departure' },
   ],
 };
 
@@ -38,10 +45,12 @@ export function applyRunwayUse(icao, a, b, grid) {
     }
   }
   if (!Object.hasOwn(rules, icao)) return;
-  for (const { arrivalsOnly, departuresOnly } of rules[icao]) {
-    const [arrivals, departures] = a.ident === arrivalsOnly ? [a, b] : [b, a];
-    if (arrivals.ident !== arrivalsOnly || departures.ident !== departuresOnly) continue;
-    arrivals.departure = false;
-    departures.landing = false;
+  for (const pair of rules[icao]) {
+    if (a.ident === b.ident || !Object.hasOwn(pair, a.ident) || !Object.hasOwn(pair, b.ident)) continue;
+    for (const end of [a, b]) {
+      const use = pair[end.ident];
+      if (use === 'arrival' || use === 'unused') end.departure = false;
+      if (use === 'departure' || use === 'unused') end.landing = false;
+    }
   }
 }
