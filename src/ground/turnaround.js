@@ -241,7 +241,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         // If a vehicle blocks a previewed exit, never release the brake
         // into a different turn or a straight fallback without confirmation.
         const choices=plan(), prev=t.path?.exit;
-        const selected=choices.find(p=>prev && p.kind===t.path.kind && p.apronTurn===t.path.apronTurn &&
+        const selected=choices.find(p=>prev && p.kind===t.path.kind && p.signedTurnRadius===t.path.signedTurnRadius &&
           Math.hypot(p.exit.x-prev.x,p.exit.z-prev.z)<3 &&
           Math.cos((p.exit.h-prev.h)*Math.PI/180)>.998);
         if (!selected) {

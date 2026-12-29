@@ -1,8 +1,8 @@
+// At each unapproved part of a real KSFO arrival, the pilot may take
+// control without receiving a route, releasing the brake or losing A7.
 import assert from 'node:assert/strict';
 import {groundGame,land,models,distance} from './ground-game.mjs';
 
-// At each unapproved part of a real KSFO arrival, the pilot may take
-// control without receiving a route, releasing the brake or losing A7.
 for(const make of models)for(const stage of ['vacate','cross','inbound']){
   const g=groundGame('KSFO',{make});
   const {f,ops,press,until,permit,step,button,lever}=g;
@@ -26,9 +26,9 @@ for(const make of models)for(const stage of ['vacate','cross','inbound']){
   assert.ok(f.parkingBrake && distance(before,f.position)<.18 && !button('autoIn'));
   f.command('ground',{op:'brake',value:0});
   for(let n=0;n<90;n++){
-  lever.throttle=.27;
-  step(.05);
-  if(f.groundSpeed>.75)break;
+    lever.throttle=.27;
+    step(.05);
+    if(f.groundSpeed>.75)break;
   }
   assert.ok(!f.parkingBrake && f.groundSpeed>.5 && f.resets===resets);
   assert.equal(t.phase,'taxi');

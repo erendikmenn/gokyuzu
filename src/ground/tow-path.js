@@ -109,6 +109,14 @@ function fitEntry(stop,base,tip,headingDeg) {
   if(distance(tip,candidate.exit)<.01)return candidate;
 }
 
+// Existing parked-aircraft and equipment checks use the same swept line
+// for the surveyed entry and for the outward apron reversal.
+function openSweep(apt,spec,path) {
+  if(!apt.gate.openTaxi)return true;
+  const sweep=Object.assign(path.points.slice(),{apronExit:true});
+  return apt.gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep);
+}
+
 // Use an open end of one surveyed line, never a branch,
 // an inferred connector or a gap in the chart. The caller additionally
 // sweeps the wheels and the whole aircraft before accepting the path.
@@ -139,10 +147,7 @@ export function alignedEntries(stop,spec,paths,apt) {
       if(line.some((p,i)=>i && i!==(first?1:line.length-1) && separation(tip,line[i-1],p)<1.2))continue;
       const entry=fitEntry(stop,base,tip,headingDeg);
       if(!entry)continue;
-      if(gate.openTaxi){
-        const sweep=Object.assign(entry.points.slice(),{apronExit:true});
-        if(!gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep))continue;
-      }
+      if(!openSweep(apt,spec,entry))continue;
       if(survey)entry.survey=paths;
       options.push(entry);
     }
@@ -150,7 +155,7 @@ export function alignedEntries(stop,spec,paths,apt) {
   return options;
 }
 
-// On an apron with no transverse line, a straight push to the surveyed
+// When no transverse lane reaches the runway, a push to the surveyed
 // tip leaves the nose pointing back into the stand. Two opposite bends
 // allow the tug to turn the aircraft while backing continuously. The
 // intervening and final straights solve the main-axle displacement.
@@ -179,11 +184,8 @@ export function* alignedTows(stop,spec,paths,apt,usable) {
       if(distance(path.exit,tip)>.01)continue;
       // Opposite sweeps finish on the same heading. Clearance must
       // remain tied to the side and radius shown by the preview.
-      path.apronTurn=side*radius;
-      if(apt.gate.openTaxi) {
-        const sweep=Object.assign(path.points.slice(),{apronExit:true});
-        if(!apt.gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep))continue;
-      }
+      path.signedTurnRadius=side*radius;
+      if(!openSweep(apt,spec,path))continue;
       let i=0;
       for(const p of path.points){
         while(i<path.parts.length-1 && path.parts[i].end<p.s)i++;

@@ -128,7 +128,7 @@ for(const spec of [a350,a320neo,b737])for(const reverse of [false,true])for(cons
     clear=first.points.some(p=>side(p)>18) ? empty : p=>clearTowPath(apt,world,spec,p,q=>side(q)>=-18);
     t.act('next');
     assert.ok(f.parkingBrake && t.phase==='push' && t.replanned);
-    assert.notEqual(t.path.apronTurn,first.apronTurn);
+    assert.notEqual(t.path.signedTurnRadius,first.signedTurnRadius);
     t.act('next');until('start');
     clear=usable;
     const end=t.path.exit;
