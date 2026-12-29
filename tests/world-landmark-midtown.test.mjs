@@ -29,6 +29,8 @@ function placement(site,detail,name,inside,outside,corners) {
   assert.equal(mesh.position.y,0,'pending DEM');
   const pos=g.attributes.position,rest=pos.array.slice();
   const curb=new Set(g.userData.footings.flatMap(b=>b.indices||[]));
+  const [entryX,entryZ,lintel]=site.id==='empire-state'?[64.1,-2.9,14.7]:[-31.95,.83,13];
+  const b=site.bearing*Math.PI/180;
   // Reverse the grade while keeping the centre fixed. Both ends of every
   // foundation wall must stay below grade, and the superstructure rigid.
   datum=64;
@@ -38,9 +40,20 @@ function placement(site,detail,name,inside,outside,corners) {
     assert.ok(mesh.geometry===g,'grade cannot rebuild the tower');
     close(mesh.position.y,datum);
     const points=new Set();
+    let sills=0,tops=0;
     for(let i=0;i<pos.count;i++) {
       const y=rest[3*i+1],x=pos.getX(i),z=pos.getZ(i);
       if(y>=17||!slope)close(pos.getY(i),y,.031,'level floors');
+      const u=x*Math.cos(b)+z*Math.sin(b);
+      if(detail&&(u-entryX)*Math.sign(entryX)>.18) {
+        if(y===0) {
+          close(pos.getY(i),terrain(...world(entryX,entryZ))-datum,.031,'doorstep follows street');
+          sills++;
+        } else if(Math.abs(y-lintel)<.001) {
+          close(pos.getY(i),lintel,.001,'fixed lintel');
+          tops++;
+        }
+      }
       if(!curb.has(3*i+1))continue;
       const X=home.x+x*Math.cos(angle)+z*Math.sin(angle);
       const Z=home.z+z*Math.cos(angle)-x*Math.sin(angle);
@@ -49,6 +62,7 @@ function placement(site,detail,name,inside,outside,corners) {
     }
     assert.equal(points.size,corners,'full perimeter on DEM');
     assert.equal(curb.size,4*corners,'both ends of each foundation panel');
+    if(detail)assert.ok(sills>=4&&tops>=2,'entrance and lintel in the facade');
   }
   layer.dispose();
   assert.ok(!root.children.length);
@@ -183,6 +197,8 @@ function chrysler(detail) {
     close(m.hit([s*45,35,0],[-s,0,0]).x*s,14.22,.18,'open side of H');
   }
   if(detail) {
+    const west=z=>m.hit([-45,8,z],[1,0,0])?.x;
+    for(const z of [-30.6,32.3])assert.equal(west(z),undefined,'glazing ends at the corner');
     for(const x of [-8.25,0,8.25]) {
       const edge=h=>m.hit([x,h,35],[0,0,-1]).z;
       assert.ok(edge(88.5)>edge(89.6)+.06&&edge(89.6)>edge(89.94)+.1,'hub, rim and frieze');

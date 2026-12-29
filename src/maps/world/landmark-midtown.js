@@ -104,7 +104,7 @@ function empireBase(m) {
       panel(m,p,0,0,10.2,h-1.1,.45,lamp(m,0x907451,glass));
       for(const x of [-4.95,-1.65,1.65,4.95])panel(m,p,x,0,.39,h-.92,.56,bronze);
       panel(m,p,0,4.7,10.6,.58,.62,lamp(m,0xe7c794,bronze));
-    },p(0,0)[0],p(0,0)[2],h);
+    },p(0,0)[0],p(0,0)[2],0,h);
   });
 }
 
@@ -240,7 +240,8 @@ function chryslerBase(m) {
     });
   }
   if(m.detail) {
-    const p=wall(-31.95,0,-1,0);
+    const z=(podium[0][1]+podium.at(-1)[1])/2;
+    const p=wall(-31.95,z,-1,0);
     for(const s of sides)for(let j=0;j<5;j++)
       panel(m,p,s*(11.8+4.34*j),.45,3.07,12.95,.09,glass);
     m.footing(()=>{
@@ -248,7 +249,7 @@ function chryslerBase(m) {
       for(let j=-3;j<=3;j++) {
         panel(m,p,j*2.1,0,1.76,11.8-.48*Math.abs(j),.28,lamp(m,0xb3946a,steel));
       }
-    },-31.95,0,0,13);
+    },-31.95,z,0,13);
   }
   elevations(collar,(p,w)=>{
     panel(m,p,0,87.02,w,2.93,.19,black);
