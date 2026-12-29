@@ -51,24 +51,26 @@ function paintedBar(paint,points,hold,crossing=false) {
   const dx=(end.x-start.x)/length,dz=(end.z-start.z)/length;
   const scale=length/(b.s-a.s),s=(hold-a.s)*scale;
   const x=start.x+dx*s-origin[0],z=start.z+dz*s-origin[1];
-  // Only the final inbound straight. A crossing on the preceding taxiway
-  // or on an adjacent parallel lane must not stop this aeroplane.
-  let from=a.s;
-  for(let i=k-1;i>0 && !points[i].junction && hold-from<120;i--) {
-    const p=points[i-1],q=points[i];
-    if((q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z)<.996*(q.s-p.s)*(b.s-a.s))break;
-    from=p.s;
+  // Follow the selected straight in either direction. A branch does
+  // not end it, but distant markings behind a junction may belong to a
+  // previous crossing. Use the same local nose window across the split.
+  const near=22;
+  function extent(i,dir,limit) {
+    let d=(points[i].s-hold)*dir*scale;
+    while(d<limit && points[i+dir]) {
+      if(points[i].junction){
+        if(d>=near)break;
+        limit=near;
+      }
+      const p=points[i],q=points[i+dir];
+      const dot=(q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z);
+      if(dir*dot<.996*Math.abs(q.s-p.s)*(b.s-a.s))break;
+      i+=dir;
+      d=(q.s-hold)*dir*scale;
+    }
+    return dir*Math.min(d,limit);
   }
-  // A paint edge just ahead of the nose wheel may lie on the next
-  // segment of the same straight. Follow only the selected exit ahead.
-  // A junction also has unused branches, but none are in this path.
-  let to=b.s;
-  for(let i=k;i+1<points.length && (to-hold)*scale<22;i++){
-    const p=points[i],q=points[i+1];
-    if((q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z)<.996*(q.s-p.s)*(b.s-a.s))break;
-    to=q.s;
-  }
-  const min=Math.max(-120,(from-hold)*scale),max=Math.min(22,(to-hold)*scale);
+  const min=extent(k-1,-1,120),max=extent(k,1,near);
   const rays=[-7,-3.6,3.6,7].map(side=>({side,spans:[]}));
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i]*3;

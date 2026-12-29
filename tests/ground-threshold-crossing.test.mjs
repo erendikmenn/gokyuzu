@@ -132,6 +132,20 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
     const nose=spec.contacts.find(c=>c.kind==='nose');
     assert.ok(run(junction)[0].goal+spec.length/2+nose.position.z<=200.001);
   }
+  // A side branch can also split the approach just after the marking,
+  // before the geometric stop. The chosen incoming path still crosses it.
+  const after=split(199,201,203);
+  after[3].junction=true;
+  const earlier=paint({x:0,z:200},{x:0,z:201});
+  for(const spec of [a350,a320,b737]){
+    const run=points=>crossingHolds({...incoming,points},earlier,spec).legs;
+    assert.deepEqual(run(after),run(points),'scan the chosen inbound straight before the junction');
+    const nose=spec.contacts.find(c=>c.kind==='nose');
+    assert.ok(run(after)[1].goal+spec.length/2+nose.position.z<=190.001);
+  }
+  const bend=[{x:-203,z:203,s:0},{x:0,z:203,s:203,junction:true},{x:0,z:500,s:500}];
+  assert.equal(crossingHolds({...incoming,points:bend},earlier,a350).legs[1].goal,205,
+    'never project through a turn behind the hold');
   const branch=paint({x:5,z:205},{x:6,z:205});
   const adjacent=paint({x:18,z:210},{x:18,z:211});
   for(const other of [branch,adjacent]){
