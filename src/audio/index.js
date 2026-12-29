@@ -51,7 +51,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   let userPaused = false;
   let loadSeq = 0;
   const bufCache = new Map();
-  let alertFiles = new Set();
+  let bank = null;                // active profile's files, including shared ones
   let manifest = null;
   let manifestP = null;
   const warned = new Set();
@@ -348,7 +348,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // Delivery format: AAC/M4A (≈8× smaller; decodeAudioData in Safari/Chrome/Firefox trims the encoder priming) when
   // the browser can play it and the manifest lists it, else the WAV master. Loops are encoded with 0.1 s of
   // wrap-around guard material and played through loopStart/loopEnd, which keeps them gapless.
-  const wavOnly = new Set(); // a refused alert stays on WAV even if that download needs another attempt
+  const wavOnly = new Set(); // a refused AAC stays on WAV even if that download needs another attempt
   let m4aOK = null;
   function canM4A() {
     if (m4aOK === null) {
@@ -357,7 +357,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return m4aOK;
   }
   // Keep the aircraft's preload order without tying up a download slot while
-  // decoding. Leave one extra slot for a warning needed now, even during backoff.
+  // decoding. Leave one extra slot for a sound needed now, even during backoff.
   function preloadQueue(limit) {
     const waiting = new Map();
     let busy = 0;
@@ -414,14 +414,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         return r.arrayBuffer();
       }
       r.body?.cancel?.().catch(() => {});
+      signal.throwIfAborted();
       throw refusal(r);
     };
-    // A one-shot warning has no layer to ask for it again. Keep the retries inside
-    // its cached promise, after the shared manifest and before the single decode.
-    const download = () => job.alert ? withRetry(read, url) : read();
-    const ab = job.later || job.alert ? await downloads.run(job, download) : await read();
+    // A one-shot has no layer to ask for it again. Promotion changes its priority,
+    // never its queue or the promise shared by preload, retries and playback.
+    const download = () => job.retry ? withRetry(read, url) : read();
+    const ab = job.later || job.retry ? await downloads.run(job, download) : await read();
     signal.throwIfAborted();
-    return job.later ? decodes.run(job, () => decode(ab)) : decode(ab);
+    return job.later || job.retry ? decodes.run(job, () => decode(ab)) : decode(ab);
   }
 
   async function loadBuffer(rel, job) {
@@ -436,7 +437,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       } catch (e) {
         // A broken or missing AAC can have a WAV master. A lost connection cannot be fixed by changing formats.
         if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
-        if (job.alert && (e?.response?.status === 403 || e?.response?.status === 404)) wavOnly.add(rel);
+        if (job.retry && (e?.response?.status === 403 || e?.response?.status === 404)) wavOnly.add(rel);
       }
     }
     return fetchDecode(url('wav'), job);
@@ -464,7 +465,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       return cached.promise;
     }
     if (unavailable(rel)) return Promise.resolve(null);
-    const job = { later, alert: alertFiles.has(rel), controller: new AbortController() };
+    const alert = bank?.alerts.has(rel);
+    const job = { later, alert, retry: alert || bank?.shots.has(rel), controller: new AbortController() };
     job.promise = loadBuffer(rel, job).then((buf) => {
       if (bufCache.get(rel) !== job) return null;
       lost.delete(rel);
@@ -475,7 +477,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       warnOnce('f:' + rel, `sound ${rel} unavailable (${e?.message || e})`);
       const r = lost.get(rel) || {}; lost.set(rel, r);
       r.wait = retryIn(r, e);
-      if (job.alert) r.retryAt = r.wait === null ? Infinity : performance.now() + r.wait;
+      // Keep refusals across aircraft changes and throttle repeated events during an outage.
+      if (job.retry && (job.alert || r.wait === null || isNetworkError(e))) {
+        r.retryAt = r.wait === null ? Infinity : performance.now() + r.wait;
+      }
       if (r.wait !== null) bufCache.delete(rel);
       return null;
     });
@@ -501,9 +506,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (const f of sys.files || []) alerts.add(f);
       for (const L of Object.values(sys.loops || {})) loops.add(L.file);
     }
-    const files = new Set([...(p.layers || []).map(l => l.file), ...Object.values(p.shots || {}), ...alerts, ...loops]);
+    const shots = new Set(Object.values(p.shots || {}));
+    const files = new Set([...(p.layers || []).map(l => l.file), ...shots, ...alerts, ...loops]);
     files.delete(undefined); files.delete(null);
-    return { files: [...files], alerts };
+    return { files: [...files], alerts, shots };
   }
 
   async function loadAircraft(id, { slow = false } = {}) {
@@ -517,8 +523,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       warnOnce('p:' + id, `no sound profile for "${id}"`, e);
       if (seq === loadSeq) {
         teardown();
-        for (const rel of alertFiles) forget(rel);
-        alertFiles.clear();
+        for (const rel of bank?.files || []) forget(rel);
+        bank = null;
       }
       return;
     }
@@ -526,15 +532,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     teardown();
     const mf = loadManifest();
     if (profile.alerts?.systems?.length) loadRunways();
-    const { files, alerts } = collectFiles(profile);
-    alertFiles = alerts;
+    bank = collectFiles(profile);
+    const { files, shots } = bank;
     // the previous aircraft's own sounds (15 ... 20 MB decoded) go; the shared ones stay
     const keep = new Set(files);
     for (const rel of bufCache.keys()) if (!keep.has(rel)) forget(rel);
     // mobile hook (docs/errors/audit.md #1): phones / tablets decode the aircraft's own engine / rotor loops first, the
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
-    const layerFiles = new Set((profile.layers || []).map((l) => l.file)), shots = new Set(Object.values(profile.shots || {}));
+    const layerFiles = new Set((profile.layers || []).map((l) => l.file));
     const rest = files.filter((f) => !layerFiles.has(f)).sort((a, b) => shots.has(a) - shots.has(b));   // (warnings and callouts first)
     let loads;
     if (!isMobile()) {
@@ -594,7 +600,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function buildInstance(id, profile) {
     const I = {
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
-      voice: null, queue: [], alertSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      voice: null, queue: [], alertSeq: 0, effectSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
       gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
@@ -1024,6 +1030,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     } catch { /* already ended */ }
   }
   function cancelEffects(I, keepCrash = false) {
+    I.effectSeq++; // retire pending sounds without a mechanism key too (e.g. a sonic boom)
     for (const key of I.shots.keys()) if (!keepCrash || key !== 'crash') cancelEffect(I, key);
   }
   function holdEffects(I) {
@@ -1036,25 +1043,32 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     clearMechanics(I);
     for (const L of I.layers) if (L.def.onDemand) loopGain(L, 0, .02);
   }
-  function playFile(I, rel, { em = null, ext = 1, int = 1, gain = 1, rate = 1, bus = null, delay = 0, maxLate = 0.5, effect = null } = {}) {
-    if (!ctx || !rel || idleSuspended) return;         // (inaudible now: paused / muted; it must not sound late)
-    if (effect && (!gain || wantIdle() || document.hidden || I.held)) return;
-    const tone = bus === G.alert;
-    if (tone && alertsHeld()) return;
-    const alertSeq = I.alertSeq;
+  function requestShot(I, rel, play, { effect, tone, maxLate = .5 } = {}) {
+    const seq = tone ? I.alertSeq : I.effectSeq;
     const cue = effect ? {} : null;
     if (cue) {
       cancelEffect(I, effect);
       I.shots.set(effect, cue);
     }
-    const asked = ctx.currentTime;
+    const asked = ctx.currentTime, wall = performance.now();
     getBuffer(rel).then((buf) => {
       if (cue && I.shots.get(effect) !== cue) return;
-      if (tone && (I.alertSeq !== alertSeq || alertsHeld())) return;
-      if (!buf || (I && inst !== I) || ctx.currentTime - asked > maxLate) {
+      if (tone && (I.alertSeq !== seq || alertsHeld())) return;
+      if (!tone && !cue && I.effectSeq !== seq) return;
+      // The audio clock can stand still while the transport is backing off.
+      if (!buf || inst !== I || ctx.currentTime - asked > maxLate || (!tone && performance.now() - wall > 1000 * maxLate)) {
         if (cue) I.shots.delete(effect);
         return;
       }
+      play(buf, cue);
+    });
+  }
+  function playFile(I, rel, { em = null, ext = 1, int = 1, gain = 1, rate = 1, bus = null, delay = 0, maxLate, effect = null } = {}) {
+    if (!ctx || !rel || idleSuspended) return;         // (inaudible now: paused / muted; it must not sound late)
+    if (effect && (!gain || wantIdle() || document.hidden || I.held)) return;
+    const tone = bus === G.alert;
+    if (tone && alertsHeld()) return;
+    requestShot(I, rel, (buf, cue) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = rate;
@@ -1071,7 +1085,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         try { gn.disconnect(); src.disconnect(); } catch { /* */ }
       };
       src.start(ctx.currentTime + delay);
-    });
+    }, { effect, tone, maxLate });
   }
 
   function shot(I, key, opts = {}) {
@@ -1380,8 +1394,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const d = Math.max(30, em.d);
     const g = clamp(Math.pow(300 / d, 0.75), 0.15, 1.6);
     // the boom arrives with the shock: inject after the delay line so it is not delayed/dopplered again
-    getBuffer(I.profile.shots?.boom || 'common/sonic_boom').then((buf) => {
-      if (!buf || inst !== I) return;
+    requestShot(I, I.profile.shots?.boom || 'common/sonic_boom', buf => {
       const src = ctx.createBufferSource(); src.buffer = buf;
       const gn = gainNode(g * 1.4 * v);
       src.connect(gn).connect(em.pan);
