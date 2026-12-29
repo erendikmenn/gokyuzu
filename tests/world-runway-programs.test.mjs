@@ -85,6 +85,7 @@ assert.equal(attached.geometry,cab.geometry);
 assert.equal(cab.geometry,distant.geometry);
 assert.equal(attached.material.vertexColors,false);
 assert.equal(distant.material.side,DoubleSide,'the far GLB is two-sided');
+assert.equal(shade.geometry.getAttribute('normal').itemSize,3);
 assert.equal(shade.geometry.getAttribute('color').itemSize,4);
 assert.equal(shade.geometry.getAttribute('color').count,0);
 assert.equal(shade.material.vertexColors,true);

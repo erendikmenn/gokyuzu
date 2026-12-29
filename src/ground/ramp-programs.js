@@ -42,6 +42,7 @@ export function rampPrograms(geometry) {
   const contactShape=new T.BufferGeometry();
   contactShape.setAttribute('position',geometry.getAttribute('position'));
   contactShape.setAttribute('uv',geometry.getAttribute('uv'));
+  contactShape.setAttribute('normal',geometry.getAttribute('normal'));
   contactShape.setAttribute('color',new T.InstancedBufferAttribute(new Uint8Array(0),4,true));
   const shade=new T.InstancedMesh(contactShape,new T.MeshBasicMaterial({
     map:new T.Texture(),transparent:true,depthWrite:false,vertexColors:true,
