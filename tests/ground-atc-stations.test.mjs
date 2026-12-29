@@ -1,5 +1,6 @@
+// Verify pilot station matching and the optional bank deadline against the radio planner.
 import assert from 'node:assert/strict';
-import {assembleSpeech,planSpeech} from '../src/audio/atc-bank.js';
+import {assembleSpeech,planSpeech,loadBank} from '../src/audio/atc-bank.js';
 import {speakable,createATCRadio,spokenStations} from '../src/audio/atc-radio.js';
 import {cues as words} from '../src/audio/atc-pilot-bank.js';
 import {cues as sides} from '../src/audio/atc-pilot-parallel-bank.js';
@@ -47,3 +48,27 @@ for(const [role,text] of [['Tower','EDDF Tower, roger.'],['Pilot','TSTT Tower, I
 radio.warm('Pilot','Wilco, EGKK Tower, Irtifa 1.');
 assert.equal(calls.pop().address,'Tower');
 console.log('PASS named pilot addresses, whole clauses, lazy roles, parallel runway, fallback, and cue source');
+
+// A slow optional station bank must not consume another 420 ms after
+// a slow core bank already used most of the 1700 ms speech deadline.
+let expire;
+const env={
+  atob,
+  setTimeout(fn,ms){assert.equal(ms,420);expire=fn;return 1;},
+  clearTimeout(id){assert.equal(id,1);},
+  OfflineAudioContext:class {
+    async decodeAudioData(bytes){
+      if(bytes.byteLength<500000)return new Promise(()=>{});
+      const pcm=new Float32Array(8000000);
+      pcm[1201]=.25;
+      return {sampleRate:24000,numberOfChannels:1,getChannelData:()=>pcm};
+    }
+  }
+};
+const pending=loadBank('Pilot',env,speakable('EGKK Ground, Irtifa 320.'),'Ground');
+assert.equal(typeof expire,'function','start optional clock concurrently with mandatory banks');
+expire();
+const fallback=await pending;
+assert.ok(fallback && !fallback.named);
+assert.ok(planSpeech(speakable('EGKK Ground, Irtifa 320.'),fallback.cues));
+console.log('PASS parallel fallback clock, delayed pilot bank and stalled station bank');

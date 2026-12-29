@@ -17,14 +17,14 @@ export function speakable(text) {
 // address is available, load only the relevant side of the exchange.
 // A missing optional take falls back to spelling the entire identifier.
 export const spokenStations={
-  EDDF:"Frankfurt", EGKK:"Gatwick", EDDH:"Hamburg", EDDM:"Munich",
-  LTBS:"Dalaman", LTAI:"Antalya", LTAC:"Ankara", LTBJ:"Izmir",
-  KEWR:"Newark", KORD:"O'Hare", KSEA:"Seattle", KATL:"Atlanta",
-  KIAD:"Dulles", KMCI:"Kansas City", LEMD:"Madrid", LEBL:"Barcelona",
-  LOWW:"Vienna", LSZH:"Zurich", EHAM:"Schiphol", OMDB:"Dubai",
-  WSSS:"Changi", VHHH:"Hong Kong",
+  EDDF:'Frankfurt', EGKK:'Gatwick', EDDH:'Hamburg', EDDM:'Munich',
+  LTBS:'Dalaman', LTAI:'Antalya', LTAC:'Ankara', LTBJ:'Izmir',
+  KEWR:'Newark', KORD:'O\'Hare', KSEA:'Seattle', KATL:'Atlanta',
+  KIAD:'Dulles', KMCI:'Kansas City', LEMD:'Madrid', LEBL:'Barcelona',
+  LOWW:'Vienna', LSZH:'Zurich', EHAM:'Schiphol', OMDB:'Dubai',
+  WSSS:'Changi', VHHH:'Hong Kong',
 };
-function stationFor(role,text) {
+export function stationFor(role,text) {
   if(role!=='Pilot')return;
   const m=/(?:^|[,.]\s*)([A-Z]{4}) (Ground|Tower)(?=[,.]|$)/.exec(text);
   if(m && Object.hasOwn(spokenStations,m[1]))return m[2];

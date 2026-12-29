@@ -37,10 +37,11 @@ try {
   await page.goto('http://127.0.0.1/');
   const results=await page.evaluate(async([lines,save])=>{
     const {loadBank,assembleSpeech,transmit}=await import('/src/audio/atc-bank.js');
-    const {speakable}=await import('/src/audio/atc-radio.js');
+    const {speakable,stationFor}=await import('/src/audio/atc-radio.js');
     const rows=[],takes=new Map();
     for(const [role,line] of lines){
-      const bank=await loadBank(role,globalThis,speakable(line));
+      const bank=await loadBank(role,globalThis,speakable(line),stationFor(role,line));
+      if(!!bank?.named!==line.startsWith('EDDF Tower,'))throw Error('Unexpected pilot station address');
       if(!bank)throw Error(role+' did not decode');
       if(!!bank.extra!==/\brunway \d{2}[LCR]\b/i.test(line))throw Error('Unexpected side module for '+line);
       if(!!bank.landing!==/on final|cleared to land|going around|roger/i.test(line))throw Error('Unexpected landing module for '+line);

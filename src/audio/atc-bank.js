@@ -57,18 +57,21 @@ export async function loadBank(role,env=globalThis,spoken='',address) {
   const speech=final && read(role+'Landing',env);
   const station=role==='Pilot' && (address==='Tower'||address==='Ground') && read(role+address,env);
   if(!side && !speech && !station)return base;
+  // Optional voices must not extend a slow mandatory decode. Start
+  // their shared budget at request time, alongside the core and landing
+  // tracks. Keep either if it finishes before we have to speak.
+  let extra,named;
+  if(side || station){
+    let timer;
+    const optional=Promise.all([
+      side && side.then(value=>{extra=value;}),
+      station && station.then(value=>{named=value;}),
+    ]);
+    await Promise.race([optional,new Promise(ok=>{timer=env.setTimeout(ok,420);})]);
+    env.clearTimeout(timer);
+  }
   const landing=await speech, core=await base;
   if(!core || (final && !landing))return null;
-  if(!side && !station)return {...core,landing};
-  // Optional voices share a deadline. If either times out, keep the
-  // other and preserve every runway digit in the core recording.
-  let timer,extra,named;
-  const optional=Promise.all([
-    side && side.then(value=>{extra=value;}),
-    station && station.then(value=>{named=value;}),
-  ]);
-  await Promise.race([optional,new Promise(ok=>{timer=env.setTimeout(ok,420);})]);
-  env.clearTimeout(timer);
   return {...core,landing,extra,named};
 }
 
