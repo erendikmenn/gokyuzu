@@ -50,13 +50,12 @@ function checkHead(id, index, arm) {
   assert.ok(head.containsPoint(new Vector3(cab.x,cab.floor,cab.z)),id+' moving sleeve starts in physical GLB');
 }
 
-for (const id of ['LTBJ','LTBS','LTAC','LTDB','LTFE','LTAJ','LCEN']) {
+function checkBay(id, [ref, bridge, lon, lat, bx, by] = gatePositions[id]) {
   if (!existsSync(new URL('../assets/tr/airports/'+id.toLowerCase()+'_buildings.glb',import.meta.url))) {
     console.log('SKIP missing terminal',id);
-    continue;
+    return;
   }
   const {apt,world}=loadField('tr',id), source=apt.meta;
-  const [, ,lon,lat,bx,by]=gatePositions[id];
   const front=grid.position({lon,lat}), back=grid.position({lon:bx,lat:by});
   const mark={...front,h:Math.atan2(front.x-back.x,back.z-front.z)*180/Math.PI};
   const reserved=reserveArrival(parkBridges(source,mark),mark);
@@ -82,24 +81,35 @@ for (const id of ['LTBJ','LTBS','LTAC','LTDB','LTFE','LTAJ','LCEN']) {
     assert.equal(openTaxiPaths(reserved,[blocked],p=>p,wide.span).length,0,'new row remains solid');
   }
   const changed=reserved.jetbridges.filter((j,i)=>j!==source.jetbridges[i]);
-  assert.equal(changed.length,1,id);
-  const [arm]=changed;
-  assert.equal(arm.occ,false);
-  assert.equal(parkBridges(reserved,mark).jetbridges.find(j=>j.parked),arm,'revisit');
-  checkHead(id,reserved.jetbridges.indexOf(arm),arm);
   const cab=arrivalCab(reserved,mark);
-  if (id!=='LCEN') assert.ok(cab && Math.hypot(cab.x-mark.x,cab.z-mark.z)<32,id);
+  const [arm]=changed;
+  if (bridge) {
+    assert.equal(changed.length,1,id);
+    assert.equal(arm.occ,false);
+    assert.equal(parkBridges(reserved,mark).jetbridges.find(j=>j.parked),arm,'revisit');
+    checkHead(id,reserved.jetbridges.indexOf(arm),arm);
+    if (id!=='LCEN') assert.ok(cab && Math.hypot(cab.x-mark.x,cab.z-mark.z)<32,id);
+  } else {
+    assert.equal(id+' '+ref,'LCEN 109');
+    assert.equal(changed.length,0,'remote stop must not retract the neighbouring bridge');
+    assert.ok(!cab,'stairs at LCEN 109');
+  }
   const solids=new Colliders();
   solids.addAirport(reserved,{terrain:{getHeight:world.getGroundHeight}});
   world.hitTest=(...args)=>solids.hitTest(...args);
   const [ox,oz]=reserved.origin;
-  assert.equal(world.hitTest(ox+arm.parked.x,8,oz+arm.parked.z,.2),'yolcu köprüsü',id+' collar must remain solid');
+  if (bridge) assert.equal(world.hitTest(ox+arm.parked.x,8,oz+arm.parked.z,.2),'yolcu köprüsü',id+' collar must remain solid');
   const centre=atStand(mark,-25.91);
   for(const model of [wide,boeing,airbus]) {
     const nose=-model.contacts.find(c=>c.kind==='nose').position.z;
     const stop={...atStand({...centre,h:mark.h},nose),h:mark.h,nose};
     assert.ok(clearStrip({...apt,meta:reserved},world,model,stop,PUSH+3),id+' '+model.id);
   }
-  console.log('PASS',id,gatePositions[id][0],cab?'contact':'stairs','3 aircraft clear');
+  console.log('PASS',id,ref,cab?'contact':'stairs','3 aircraft clear');
 }
+
+for (const id of ['LTBJ','LTBS','LTAC','LTDB','LTFE','LTAJ','LCEN']) checkBay(id);
+// Preserve the former regional stand's animated sleeve and collision
+// coverage separately from the new A350 stop on the open apron.
+checkBay('LCEN',['108',true,33.5016666,35.1501583,33.5006832,35.1501351]);
 draco.destroy(decoder);
