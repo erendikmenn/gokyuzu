@@ -99,3 +99,53 @@ export function chartExit(gate, paths, paved, strips, open) {
   }
   return null;
 }
+
+// An oblique terminal lane may end exactly behind the stop. Facing its
+// closed end leaves no taxi route; facing along it can require towing
+// through more than 122 degrees. Leave the tug on an apron lead-in and
+// make the remaining shallow turn going forward on existing pavement.
+export function spurExit(gate,paths,paved,strips,open) {
+  if (!gate?.mapped || !paved || !paths?.length || !strips?.length) return null;
+  const c=Math.cos(gate.heading), s=Math.sin(gate.heading);
+  const centre={x:gate.x,z:gate.z,h:gate.headingDeg};
+  const local=p=>[(p.x-gate.x)*c+(p.z-gate.z)*s,(p.z-gate.z)*c-(p.x-gate.x)*s];
+  let spur;
+  for (const path of paths) for (let i=1; i<path.length; i++) {
+    if (path.apronExit) return null;
+    const first=path[i-1],last=path[i];
+    const [x,z]=local(first), [u,v]=local(last);
+    if (x*u>0 || Math.abs(x-u)<1) continue;
+    const depth=z-x*(v-z)/(u-x);
+    if (depth<60 || depth>170) continue;
+    // Never replace an existing through line, a junction, or a parallel branch.
+    if (spur) return null;
+    const start=i===1 && Math.abs(x)<10;
+    const end=i===path.length-1 && Math.abs(u)<10;
+    if (!start && !end) return null;
+    const side=start ? u : x, back=start ? v : z;
+    const slope=(back-depth)/Math.abs(side);
+    if (!(Math.abs(side)>60 && slope>.64 && slope<1.4)) return null;
+    spur={side,slope,depth,tip:start ? first : last,path,i};
+  }
+  if (!spur) return null;
+  // The graph also joins a short branch to the interior of a long segment.
+  // Only extend a genuine dead end, never an existing taxi junction.
+  for (const path of paths) for (let i=1; i<path.length; i++) {
+    if (path===spur.path && i===spur.i) continue;
+    const a=path[i-1], b=path[i], dx=b.x-a.x, dz=b.z-a.z;
+    const u=spur.tip.x-a.x, v=spur.tip.z-a.z;
+    const t=Math.max(0,Math.min(1,(u*dx+v*dz)/(dx*dx+dz*dz || 1)));
+    if (Math.hypot(u-dx*t,v-dz*t)<=1.4) return null;
+  }
+  const sign=Math.sign(spur.side), runways=otherStrips(strips);
+  for (const reach of [24,32,16]) {
+    const back=spur.depth+spur.slope*reach;
+    const depth=back-.48*reach;
+    if (depth>165) continue;
+    const line=[atStand(centre,-back,sign*reach),atStand(centre,-depth+56*.48,-sign*56)];
+    line.apronExit=true;
+    if (open && !open(line)) continue;
+    if (clearLane(line,paved,runways)) return line;
+  }
+  return null;
+}

@@ -1,6 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { pavement as pavementProbe } from './guidance.js';
-import { chartExit } from './chart-exit.js';
+import { chartExit, spurExit } from './chart-exit.js';
 import { taxiStrips } from './runways.js';
 import { atStand } from './stands.js';
 import { sideApronLink } from './apron-join.js';
@@ -133,6 +133,10 @@ export function worldApron(field,airport,group,spec) {
       chart=paths;
       pavement=gate.paved;
       let link=!gate.regionalTaxi && sideApronLink(gate,paths,airport.runways);
+      if (!link && !gate.regionalTaxi) {
+        const open=openTaxi && (line=>openTaxi([line],spec.span).length);
+        link=spurExit(gate,paths,pavement,taxiStrips(airport),open);
+      }
       if (!link && field.regional==='tr' && !gate.regionalTaxi && !crossesApron(gate,paths)) {
         const open=openTaxi && (line=>openTaxi([line],spec.span).length);
         link=chartExit(gate,paths,pavement,taxiStrips(airport),open);
