@@ -141,6 +141,25 @@ function restoreRoute(route, r, world, category) {
   if (r.origin) { route.origin.x = r.origin.x; route.origin.z = r.origin.z; }
 }
 
+// The opening terrain pass has already installed the primary's World grid.
+// A valid older slot may predate the first rebase. Never interpret its local
+// coordinates, or a fresh spawn, in the rejected checkpoint's frame.
+export function restoreCruise(state, store, primary, reset) {
+  const restore = (s) => store.current() && restoreCheckpoint(state, s, reset);
+  if (restore(primary)) return store.recovered ? 'rollback' : 'saved';
+  const backup = store.backup;
+  if (primary.worldFrame && backup && !backup.worldFrame) state.world.terrain?.resetOrigin?.();
+  if (backup && restore(backup)) {
+    store.rolledBack();
+    return 'rollback';
+  }
+  if (primary.worldFrame || backup?.worldFrame) {
+    state.world.terrain?.resetOrigin?.();
+    reset();
+  }
+  return 'invalid';  // preserve both slots for a later retry
+}
+
 /** Called only while paused, before the first playable frame. A failed application rolls back to the
  *  ordinary fresh spawn with no leftover failures, route, weather change or autopilot command. */
 export function restoreCheckpoint(state, s, reset) {
@@ -148,7 +167,9 @@ export function restoreCheckpoint(state, s, reset) {
   const m = def.spec.mass, host = state.simHost;
   if (!state.paused || host.kind !== 'thread' || !validCheckpoint(s) || !onMap(s, MAPS[s.map]) || def.id !== s.aircraft ||
       state.choice.map !== s.map || state.choice.spawnId !== s.spawn || state.mission || state.duel || s.fuel > m.fuelCapacity ||
-      s.mass < m.empty + s.fuel || s.mass > m.mtow || !(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
+      s.mass < m.empty + s.fuel || s.mass > m.mtow) return false;
+  if (s.map === 'world') world.terrain?.preparePosition?.(s);
+  if (!(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
       (world.terrain?.levelAt && !(world.terrain.levelAt(s.x, s.z) >= 0))) return false;
   state.cruise?.stop();
   const oldWeather = host.model.weatherConfig || null;

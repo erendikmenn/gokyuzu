@@ -140,3 +140,47 @@ assert.equal(timers.size, 0);
 assert.equal(openCruiseStore().latest, null);
 assert.equal(store.get(oldKey), 'untouched');
 console.log('PASS  bad fields and saves, backup recovery, quota, denied storage, retry and restart cleanup');
+
+// Simulate a free departure on the same host, with a checkpoint just
+// before moving the map origin and a schema-valid but unflyable one after.
+const { freeGrid } = await import('../src/maps/world/free-grid.js');
+const { restoreCruise } = await import('../src/flight/long-haul-save.js');
+const grid = freeGrid({lat:49.00896,lon:2.554117});
+map.module = { ...map.module, utm:grid };
+const early = { ...JSON.parse(first), worldFields:['LFPG'] };
+Object.assign(early,grid.inv(early.x,-early.z));
+grid.follow({x:8000,z:300000});
+const late = { ...early, t:early.t+60000, worldFrame:grid.frame, ...grid.inv(early.x,-early.z) };
+const rejected = { ...late, mass:late.fuel+1000 };
+assert.ok(validCheckpoint(rejected));
+for (const older of [null,early,late]) {
+  store.set(SAVE_KEY, JSON.stringify(rejected));
+  if (older) store.set(SAVE_KEY+'.previous',JSON.stringify(older));
+  else store.delete(SAVE_KEY+'.previous');
+  const slots = openCruiseStore();
+  assert.ok(onMap(slots.latest,map));  // opening terrain pass
+  const state = flight();
+  let resetCount = 0, groundCount = 0;
+  state.world.terrain = { resetOrigin:grid.resetOrigin };
+  state.world.getGroundHeight = () => {
+    groundCount++;
+    assert.deepEqual(grid.frame,older?.worldFrame || null);
+    return 0;
+  };
+  const note = restoreCruise(state,slots,slots.latest,()=>{
+    resetCount++;
+    assert.equal(grid.frame,null);
+  });
+  assert.equal(note,older?'rollback':'invalid');
+  assert.equal(resetCount,older?0:1);
+  assert.ok(!older || groundCount>0);
+  assert.deepEqual(grid.frame,older?.worldFrame || null);
+  assert.equal(raw(),JSON.stringify(rejected));
+  if (older) {
+    assert.equal(state.view.position.x,older.x);
+    assert.equal(state.view.position.z,older.z);
+    assert.ok(slots.write(older));
+    assert.equal(store.get(SAVE_KEY+'.previous'),JSON.stringify(older));
+  }
+}
+console.log('PASS  rejected World frames preserve both save slots and cannot move the fallback spawn or previous grid');

@@ -35,7 +35,7 @@ import { createInput } from '../flight/input.js';
 import { freeCruise } from '../flight/long-haul.js';
 import { askToResume, mountCruise } from '../ui/long-haul.js';
 import { offerCheckpoint, openCruiseStore, createRecorder } from '../flight/long-haul-store.js';
-import { onMap, restoreCheckpoint } from '../flight/long-haul-save.js';
+import { onMap, restoreCruise } from '../flight/long-haul-save.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
@@ -520,10 +520,7 @@ async function start() {
   resetFlight();
   let resumeNote = null;
   if (savedCruise) {
-    const restore = (s) => cruiseStore.current() && restoreCheckpoint(state, s, resetFlight);
-    if (restore(savedCruise)) resumeNote = cruiseStore.recovered ? 'rollback' : 'saved';
-    else if (cruiseStore.backup && restore(cruiseStore.backup)) { resumeNote = 'rollback'; cruiseStore.rolledBack(); }
-    else resumeNote = 'invalid';   // e.g. temporarily missing terrain: leave the save for a later retry or explicit discard
+    resumeNote = restoreCruise(state, cruiseStore, savedCruise, resetFlight);
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
