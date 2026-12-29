@@ -19,13 +19,15 @@ function nested(outer,inner,distance2,scale,half) {
   // A small independent tower on a shared podium can have its own finish.
   if(inner.area<outer.area*.2&&distance2>8*8)return false;
   if(!contains(outer.rings,inner.cx/scale+half,inner.cz/scale+half))return false;
-  const r=inner.rings[0],n=Math.min(8,r.length-1);
+  const r=inner.rings[0],n=Math.min(8,r.length-1),required=Math.ceil(.75*n);
   let hits=0;
   for(let i=0;i<n;i++) {
     const j=Math.floor(i*(r.length-1)/n),a=r[j],b=r[j+1];
     if(contains(outer.rings,(a.x+b.x)*.5,(a.y+b.y)*.5))hits++;
+    if(hits>=required)return true;
+    if(hits+n-i-1<required)return false;
   }
-  return hits*4>=n*3;
+  return false;
 }
 
 function root(group) {
@@ -142,8 +144,10 @@ function partyWalls(fronts,buildings,corners) {
   // lookup rejects an unrelated edge without allocating a string key.
   // Store collision chains as indices, with zero marking the end.
   // Each ring has at most 4096 corners in the decoded building layer.
-  const edges=new Uint32Array(1<<Math.min(17,Math.ceil(Math.log2(corners*2))));
-  const nextEdge=new Uint32Array(corners+1),side=new Uint16Array(corners+1);
+  // Even a tile with just a few towers can have 10,000 low neighbours.
+  const Link=corners>65535?Uint32Array:Uint16Array;
+  const edges=new Link(1<<Math.min(17,Math.max(12,Math.ceil(Math.log2(corners*4)))));
+  const nextEdge=new Link(corners+1),side=new Uint16Array(corners+1);
   const owners=new Array(corners+1);
   let k=0;
   const mask=edges.length-1;
