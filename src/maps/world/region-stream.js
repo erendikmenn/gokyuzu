@@ -365,7 +365,11 @@ export function streamRegions(ctx,base,registry,factories){
       const closing=Math.min(travel,prior-d);
       if(!(position?.y>=1500 && dt>0 && travel<6500*dt && Number.isFinite(prior) && d-10000<5*closing/dt))return null;
     }
-    if(position)d=Math.max(d,fieldMargin(position,base.fields));
+    // A high or panned camera can cross the overflight threshold while
+    // the aircraft is parked. Keep the pavement under the aircraft for
+    // the entire approach, taxi and departure, including camera cuts.
+    const aircraft=ctx.playable ? ctx.player?.() : null;
+    if(position)d=Math.max(d,fieldMargin(aircraft ?? position,base.fields));
     return {id,d};
   }
   function country(p){

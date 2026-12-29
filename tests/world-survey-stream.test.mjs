@@ -31,7 +31,9 @@ const registry=Object.fromEntries(['sf','ist','tr'].map(id=>[id,{id,assets:id+'/
   includesIstanbul:id==='tr',load:async()=>({MAP:{mapImage:id+'-map'}})}]));
 let builds=0;
 const focus=at(28.97,41.02),fields=[];
-const terrain=streamRegions({focus,map:{utm,regions,fields:[]},loader:{loadJSON:async()=>({})}},
+let player;
+const ctx={focus,map:{utm,regions,fields:[]},loader:{loadJSON:async()=>({})},player:()=>player};
+const terrain=streamRegions(ctx,
   {fields,object,stats:{},showGlobe(v){globe.visible=v;},setRegionBlend(w){regionWeight=w;},
     getHeight:()=>1,update(){},updateSigns(){},dispose(){}},
   registry,{async terrain(){builds++;return {object:new Group(),tree:{},update(){},getHeight:()=>43,dispose(){}};},layers:[]});
@@ -64,6 +66,27 @@ p.y=120;
 for(let i=0;i<40;i++)tick(p);
 assert.equal(terrain.getHeight(p.x,p.z),1);
 assert.equal(terrain.stats.regionBlend,0);
+// LCLK 04 hold short is on World pavement inside the Turkish regional
+// imagery. Moving an overhead camera through 400 m briefly swapped the
+// runway beneath a parked A350. One airborne tick cancels taxi clearance.
+const hold=at(33.6113792,34.8648589);
+fields.splice(0,fields.length,{...hold,icao:'LCLK',elevation:4.88,radius:2200});
+ctx.playable=true;
+player={...hold,y:7.98};
+for(let i=0;i<40;i++)tick(player);
+for(const camera of [{...hold,y:408},{...hold,y:171},{...hold,z:hold.z+8000,y:5500},player]){
+  for(let i=0;i<45;i++) {
+    tick(camera);
+    assert.equal(terrain.stats.region,null,'the camera must not substitute a regional runway at LCLK');
+    assert.equal(terrain.getHeight(hold.x,hold.z),1);
+    assert.equal(terrain.stats.regionBlend,0);
+  }
+}
+player=hold;
+for(let i=0;i<45;i++)tick({...hold,y:9});
+assert.equal(terrain.stats.region,'tr','a low camera must not unload the regional survey in cruise');
+player=null;
+ctx.playable=false;
 // LTFM towards KSFO crosses a concave edge of the detailed Black Sea
 // coastline. Stay on the middle imagery through the gap, then fade once.
 fields.length=0;
