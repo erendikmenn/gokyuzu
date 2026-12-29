@@ -59,6 +59,12 @@ uniform vec4 uCityBasis;
 float coastHint = 0.;
 float riverCrest=0.;
 vec4 channel=vec4(0.);
+#if SF_WATER >= 1
+vec4 riverEdge=vec4(0.);
+vec2 bankSample(vec3 tap,vec2 size,vec2 shift) {
+  return textureLod(uCoverMap,vec3((tap.xy+.5+shift)/size,tap.z),0.).rb;
+}
+#endif
 vec2 waterFlow=vec2(0.);
 vec3 streetLights = vec3(0.);
 // Retain local contrast under moonlight without adding ambient light
@@ -192,6 +198,34 @@ vec4 worldPhoto() {
       float dose=SF_WATER>0 ? .50 : .17;
       channel=vec4(waterHue*mineral,channelSupport*wetChannel*dose);
     }
+#if SF_WATER >= 1
+    // Damp sediment on the inside edge of an inland channel.
+    // Where the photograph is wet too, this is not a bank.
+    // Opposing samples cancel across a narrow channel. Reduce their
+    // radius near a tile edge so both sides use the buffered overlap.
+    if(uNight<.5 && shore<.5 && image.a>.15 && features.b>.001 && features.r<.28
+      && explicitCoast>.15 && vSfWorld.y>14. && range<2200.) {
+      vec2 size=vec2(textureSize(uCoverMap,0).xy);
+      float stepM=(40030228.88/16384.)*uGeoBasis.x/(size.x-2.);
+      vec3 grit=textureGrad(uDetailTex,geo*vec2(1517.,1699.),gx/66.,gy/66.).rgb-.5;
+      vec2 outward=min(streetTap.xy,size-1.-streetTap.xy);
+      vec2 d=min(outward,vec2(clamp((3.25+4.2*grit.g)/stepM,.5,3.2)));
+      vec2 west=bankSample(streetTap,size,vec2(-d.x,0.));
+      vec2 east=bankSample(streetTap,size,vec2(d.x,0.));
+      vec2 north=bankSample(streetTap,size,vec2(0.,-d.y));
+      vec2 south=bankSample(streetTap,size,vec2(0.,d.y));
+      float delta=length(vec2(west.y-east.y,north.y-south.y));
+      float shoreEdge=smoothstep(.03,1.,delta);
+      float road=max(features.r,max(max(west.x,east.x),max(north.x,south.x)));
+      float local=(1.-smoothstep(.10,.39,road))*(1.-smoothstep(780.,2200.,range))
+        *coverage*explicitCoast*smoothstep(14.,34.,vSfWorld.y)
+        *smoothstep(0.,.045,uShelfSolar)*(1.-smoothstep(uSnowLine-110.,uSnowLine,vSfWorld.y));
+      float grains=clamp(.84+grit.r*.77+grit.b*.51,.44,1.18);
+      vec3 mud=vec3(.213,.208,.173);
+      vec3 silt=mix(mud,clamp(image.rgb*.74,mud*.56,mud*1.57),.56*image.a);
+      riverEdge=vec4(silt*grains,0.77*shoreEdge*local*smoothstep(.15,.84,image.a)*(1.-.34*smoothstep(.58,1.,features.b)));
+    }
+#endif
     float strength=coverage*(1.-explicitCoast);
     if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
       float filled=(1.-image.a)*land*strength;
@@ -306,6 +340,9 @@ function fragment(sh) {
       // Let the existing whitewater survive at steep drops.
       wcol=mix(wcol,channel.rgb*(1.+ripple),channel.a*(1.-.65*riverCrest));
     }
+#if SF_WATER >= 1
+    wcol=mix(wcol,riverEdge.rgb,riverEdge.a);
+#endif
     if(riverCrest>.001) {
       // Alternate two moving wave phases. Each resets only while the
       // other phase is fully visible, even in rapidly changing flow.

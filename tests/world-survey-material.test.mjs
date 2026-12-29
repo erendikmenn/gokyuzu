@@ -32,7 +32,7 @@ console.log('PASS independent regional and streamed variants of the native mater
 // The water tint and moving foam are installed on the streamed survey.
 // Check the generated program so a renamed insertion point in the common
 // SF shader cannot leave downward flow disconnected from its wave phases.
-assert.doesNotMatch(a.fragmentShader,/riverCrest|waterFlow|waterTint|inlandPhoto/);
+assert.doesNotMatch(a.fragmentShader,/riverCrest|waterFlow|waterTint|inlandPhoto|riverEdge/);
 for(const id of ['low','high']){
   const m=flightMaterial({daylight:true,quality:{id,deviceClass:'desktop'}},
     createTerrainShared({rootMinX:0,rootMinZ:0}));
@@ -41,6 +41,9 @@ for(const id of ['low','high']){
   assert.match(src,/waterFlow=fn\.xz/);
   assert.ok(src.indexOf('inlandPhoto=mix(')>0);
   assert.ok(src.indexOf('wcol=mix(wcol,channel.rgb')>src.indexOf('inlandPhoto=mix('));
+  const edge=src.slice(src.indexOf('// Damp sediment'),src.indexOf('riverEdge=vec4(silt'));
+  assert.ok(edge.includes('image.a>.15') && edge.includes('shore<.5'));
+  assert.equal(edge.match(/bankSample\(streetTap,/g)?.length,4);
   const drop=src.indexOf('riverCrest*=smoothstep');
   const spray=src.indexOf('if(riverCrest>');
   assert.ok(drop>src.indexOf('float faceSlope =') && drop<spray);
