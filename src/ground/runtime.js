@@ -16,6 +16,7 @@ import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from '.
 import { turnaround } from './turnaround.js';
 import { canEndAtGate, createGroundPanel, serviceHold } from './panel.js';
 import { goToMenu } from '../core/leave.js';
+import { nextFrame } from '../core/slices.js';
 import { cabPosition, createRamp } from './ramp.js';
 import { fmtInt, KT } from '../ui/util.js';
 import { keySet } from '../ui/tutorial-keys.js';
@@ -87,12 +88,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
-  function setBay(apt,stop) {
+  function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
     doors.reset();
     ramp?.dispose();
     bay=apt; berth=stop; bridge=apt ? cabAt(apt,stop) : null;
-    ramp=apt ? createRamp({scene,loader,world,spec:f.spec},stop,bridge) : null;
+    ramp=apt ? createRamp({scene,loader,world,spec:f.spec,pause},stop,bridge) : null;
   }
 
   // Independent of the F8 panel. Prepare the assigned stand and its parked
@@ -107,12 +108,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // should not load its fleet. Retain the existing 700 m release
       // margin to keep the same paint and poses on a circling approach.
       const gate=apt?.gate;
-      const close=gate && Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
-        f.position.y-(gate.elevation??f.position.y))<(bay?.gate===gate?3700:3000);
+      const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
+        f.position.y-(gate.elevation??f.position.y)) : Infinity;
+      const close=range<(bay?.gate===gate?3700:3000);
       if(!close) setBay(null,null);
       else if(apt!==bay) {
         const stop=createStandAllocator(apt.meta).reserve(f.spec);
-        if(stop)setBay(apt,stop);
+        // At approach distance the close-ups are not visible yet. Never
+        // defer a gate start, an active service or a nearby stand request.
+        const preparing=state.readyAt && f.onGround===false && range>300;
+        if(stop)setBay(apt,stop,preparing ? nextFrame : null);
       }
     }
     if(!ramp)return;

@@ -28,9 +28,10 @@ function apronLevels(world, stop) {
 }
 
 /** The stand owns the vehicles, even before taxi-in and after the trip. */
-export function createRamp({ scene, loader, world, spec }, stop, cab) {
+export function createRamp({ scene, loader, world, spec, pause = null }, stop, cab) {
   const root = new THREE.Group();
   root.name = 'ground-ops';
+  root.visible = !pause;   // no individual vehicle can appear at the origin between frames
   scene.add(root);
   // A World arrival may be thousands of kilometres from the map origin.
   // Keep all Float32 instance translations and hose vertices near the stand.
@@ -190,17 +191,25 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
 
   // Use the same absolute cache key as airports_props.js. Begin loading on
   // stand allocation, never in response to a service or a panel action.
-  const ready = loader.loadGLTF(ROOT + airportFiles.props).then(({ scene }) => {
+  // Building all five detailed rigs in the final decoder microtask
+  // stalls short final. Keep a single owner for the incomplete fleet,
+  // then publish it with its first pose, including a late bridge change.
+  const forming = [];
+  const ready = loader.loadGLTF(ROOT + airportFiles.props, pause ? {pause} : undefined).then(async ({ scene }) => {
     if (disposed) return;
     library = scene;
-    const clone = name => vehicle(library, root, name, apronHeight, gear.lamps, spec?.id);
-    fleet = {
-      tug: clone('tug'), tanker: clone('fuel_truck'),
-      train: [clone('baggage_tractor'), clone('baggage_cart'), clone('baggage_cart')],
-    };
+    for (const name of ['tug','fuel_truck','baggage_tractor','baggage_cart','baggage_cart']) {
+      if (pause && !trip) await pause();
+      if (disposed) return;
+      forming.push(vehicle(library, root, name, apronHeight, gear.lamps, spec?.id));
+    }
+    if (pause && !trip) await pause();
+    if (disposed) return;
+    fleet = { tug: forming[0], tanker: forming[1], train: forming.slice(2) };
+    forming.length = 0;
     if(hasTrain())gear.bindTrain(root.getObjectsByProperty('name','baggage_cart-close'));
     update(trip, null, 0);
-    bay.visible = true;
+    bay.visible = root.visible = true;
   }, error => console.warn('[ground] props', error.message));
 
   return {
@@ -214,10 +223,13 @@ export function createRamp({ scene, loader, world, spec }, stop, cab) {
     },
     setCab(next) { cab = next; stable = false; },
     dispose() {
+      if (disposed) return;
       disposed = true;
       root.removeFromParent();
       stripes?.dispose();
       gear.dispose();
+      for (const v of forming) v?.dispose();
+      forming.length = 0;
       if (fleet) for (const v of [fleet.tug, fleet.tanker, fleet.stairs, ...fleet.train]) v?.dispose();
     },
   };
