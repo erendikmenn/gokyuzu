@@ -35,17 +35,23 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   assert.equal(beachContacts(shelf('lake'),bytes.buffer,size,night),undefined);
   assert.equal(beachContacts(new Uint8Array(coastSide**2*2),bytes.buffer,size,night),undefined);
   const mask=()=>beachContacts(field,bytes.buffer,size,night);
+  const contact=(bits,u,v)=>beachAt(bits,size,u,v,field);
   const before=mask();
+  // The low resolution shoreline goes from 0 to 1 here. At .432 the
+  // sand channel has reached .80 even if one full-size texel has not.
+  assert.equal(contact(before,.432,.5),true,'dry side of the sand transition');
+  assert.equal(contact(before,.430,.5),false,'wet side of the sand transition');
+  assert.equal(contact(before,.431,.5),true,'the same shoreline at either resolution');
   assert.equal(before.byteLength,size**2/8);
   // Test the changed texel itself and a point between it and its dry
   // neighbour. At .47/.5 the changed texel contributes only 40% or less.
   const x=(p/4)%size,y=Math.floor(p/4/size);
-  const dry=(fraction=1)=>beachAt(mask(),size,(x-1.5+fraction)/(size-2),(y-.5)/(size-2));
+  const dry=(fraction=1)=>contact(mask(),(x-1.5+fraction)/(size-2),(y-.5)/(size-2));
   assert.equal(dry(),true);
-  assert.equal(beachAt(before,size,.21,.5),false,'sand far from a coast');
-  assert.equal(beachAt(before,size,.51,.5),false,'polygon extending into the sea');
-  assert.equal(beachAt(before,size,.4998,.5),false,'water still visible between dry and wet texels');
-  assert.equal(beachAt(before,size,.5-.5/(size-2),.5),true,'last completely dry texel');
+  assert.equal(contact(before,.21,.5),false,'sand far from a coast');
+  assert.equal(contact(before,.51,.5),false,'polygon extending into the sea');
+  assert.equal(contact(before,.4998,.5),false,'water still visible between dry and wet texels');
+  assert.equal(contact(before,.5-.5/(size-2),.5),true,'last completely dry texel');
   if(night)bytes[p+3]=249;
   else bytes[p+2]=46;
   assert.equal(dry(),false,'partially covered water edge');
@@ -55,7 +61,7 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   const threshold=.015/(1-coverage);
   assert.equal(dry(threshold-.001),true);
   assert.equal(dry(threshold+.001),false);
-  assert.equal(beachAt(mask(),size,.47,.5),true,'one partial texel among three dry neighbours');
+  assert.equal(contact(mask(),.47,.5),true,'one partial texel among three dry neighbours');
   // Diagonally opposite equal samples must interpolate along both axes.
   const channel=night?3:2;
   const q=p-4*size-4+channel;
@@ -64,7 +70,7 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   const both=mask();
   for(const fx of [.1,.45,.8,.99])for(const fy of [.05,.4,.95]){
     const mixed=(1-fx)*(1-fy)+fx*fy;
-    assert.equal(beachAt(both,size,(x-1.5+fx)/(size-2),(y-1.5+fy)/(size-2)),
+    assert.equal(contact(both,(x-1.5+fx)/(size-2),(y-1.5+fy)/(size-2)),
       mixed*(1-coverage)<=.015,'diagonal partial texels '+fx+', '+fy);
   }
   bytes[q]=saved;
@@ -172,7 +178,7 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
     globalThis.irtifaSurface=(key,s)=>key.startsWith('s2/')?blank.arrayBuffer():surface(key,s);
     globalThis.irtifaHasAsset=k=>k.startsWith('s2/')||k.startsWith('osm/')||has(k);
     globalThis.irtifaVector=key=>key==='811-8351'?Uint8Array.from(tile).buffer:null;
-    const size=320,altitude=300;
+    const size=480,altitude=480;
     const scene=await worldScene({origin,width:size,height:size,altitude,archive:false});
     const {floor,settle,renderer,camera,dispose}=scene;
     camera.rotation.x=-Math.PI/2;
@@ -185,16 +191,22 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
       function sample(x){
         const width=2*altitude*Math.tan(camera.fov*Math.PI/360);
         const pixels=new Uint8Array(13*13*4);
-        gl.readPixels(Math.floor(size*(.5+x/width))-6,size/2-6,13,13,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        const left=Math.floor(size*(.5+x/width))-6;
+        if(left<0 || left+13>size)throw Error('shoreline sample outside the camera');
+        gl.readPixels(left,size/2-6,13,13,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         const mean=[0,1,2].map(k=>Math.round(pixels.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/169));
         return {height:floor.getHeight(x,0),wet:floor.isWater(x,0),mean};
       }
-      return {dry:sample(-53),sea:sample(53),inland:floor.isWater(-390,0),error:gl.getError()};
+      const tileM=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384;
+      return {dry:sample(-53),rim:sample((.432-.5)*tileM),sea:sample(53),
+        inland:floor.isWater(-390,0),error:gl.getError()};
     } finally {dispose();}
   },{origin,tile:Array.from(gzipSync(sea()))}),{serve:archiveRoute()});
   assert.equal(result.error,0);
   assert.equal(result.dry.wet,false,JSON.stringify(result));
   assert.equal(result.sea.wet,true,JSON.stringify(result));
+  assert.equal(result.rim.wet,false,JSON.stringify(result));
+  assert.ok(result.rim.mean[0]>result.sea.mean[0]+30,JSON.stringify(result));
   assert.equal(result.inland,true,'a distant hole cannot be filled with beach sand');
   assert.ok(result.dry.mean[0]>result.sea.mean[0]+30,JSON.stringify(result));
 });

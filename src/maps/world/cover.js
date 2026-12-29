@@ -185,7 +185,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
     const relief=shelf(t.slot,image.coast);
-    beaches[t.slot]=relief ? image.beach : null;
+    beaches[t.slot]=relief && image.beach ? {mask:image.beach,coast:image.coast} : null;
     if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
     cells[t.slot].set(t.x,t.y,0,relief?2:image.counts?.shore||0);
     ages[t.slot]=0;
@@ -216,7 +216,8 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const x=Math.floor(u)+n*Math.round((anchor.x-u)/n);
     const slot=mod(x+shift,side)+side*mod(y,side);
     const a=u-Math.floor(u),b=v-y,here=opacity(x,y);
-    if(here<.9 || !beachAt(beaches[slot],size,a,b))return false;
+    const strand=beaches[slot];
+    if(here<.9 || !strand)return false;
     // Match the shader's surveyJoin fade at a missing neighbour. A
     // single resident page cannot cover a whole beach at a cold start.
     const i=a<.5 ? -1 : 1,j=b<.5 ? -1 : 1;
@@ -226,7 +227,8 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const northSouth=Math.min(here,opacity(x,y+j));
     const corner=Math.min(westEast,northSouth,opacity(x+i,y+j));
     const mix=T.MathUtils.lerp;
-    return mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy)>.5;
+    const coverage=mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy);
+    return beachAt(strand.mask,size,a,b,strand.coast,coverage,here);
   }
   return {beach,update(point,dt,origin,stats){
     const u=gridX(origin),v=gridY(origin);

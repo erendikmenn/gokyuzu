@@ -10,7 +10,7 @@ import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
 import { shelfGLSL, shelfDepth } from './coast-shelf.js';
-import { landStart, pavementStart, sandFull } from './coast-contact.js';
+import { landStart, pavementStart, sandFull, sandStart } from './coast-contact.js';
 import { slopeSurvey } from './slope-detail.js';
 import { twilightSun, twilightSky } from './twilight.js';
 
@@ -156,8 +156,8 @@ vec4 worldPhoto() {
     // Cloud masks and overexposed white sand can leave rectangular
     // holes even inside an explicit land mask. Only infill a mapped
     // beach near the sea, and require dry, unpaved high-res coverage.
-    if(explicitCoast>.001 && rim.g>.45 && land>${landStart} && image.a<.995 && abs(vSfWorld.y)<14.) {
-      float confidence=coverage*explicitCoast*smoothstep(.45,${sandFull},rim.g)
+    if(explicitCoast>.001 && rim.g>${sandStart} && land>${landStart} && image.a<.995 && abs(vSfWorld.y)<14.) {
+      float confidence=coverage*explicitCoast*smoothstep(${sandStart},${sandFull},rim.g)
         *smoothstep(${landStart},1.,land)*(1.-smoothstep(4.,14.,abs(vSfWorld.y)));
       // Footways are drawn over the sand below. Suppress only paved
       // centres or raised decks, never the antialiased path shoulders.
