@@ -12,6 +12,7 @@ import { gameCity } from './game-city.js';
 import { gameBridges } from './game-bridges.js';
 import { createSurveyTerrain } from './survey-terrain.js';
 import { uploadGrade } from './regional-grade.js';
+import { approachShore } from './world-airfield-lights.js';
 import { gameAirfield, airfieldPrograms } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
@@ -193,13 +194,7 @@ export function createGameTerrain(ctx) {
   const utm = map.utm || map.module.utm;
   // Pass the lighting backend only after dark. Keep the existing field
   // density selection for both the resident and streamed surveys.
-  // The airport pad deliberately overrides isWater for the flight model.
-  // A generated off-pavement light needs support from the visible shore.
-  const shore={time:0,water(x,z,elevation){
-    if(!floor.stats.contactPages)return null;
-    const point=utm.inv(x,-z),wet=floor.water(point);
-    return wet && Math.abs(elevation)<=8 && floor.beach(point) ? false : wet;
-  }};
+  const shore=approachShore(floor,utm);
   const lighting={nightRenderer:nightK>0 ? renderer : undefined,infield:floor.infield,shore};
   const fields=[],airportTiles=new Map();
   const departure=freeDeparture({map,runways,fields,

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { Group } from 'three';
 import { stripFrame } from '../src/maps/world/world-airfield-runway.js';
-import { runwayLights } from '../src/maps/world/world-airfield-lights.js';
+import { createSurveyImagery } from '../src/maps/world/survey-imagery.js';
+import { approachShore, runwayLights } from '../src/maps/world/world-airfield-lights.js';
 
 const x=1620000,z=4520000;
 const frame=stripFrame({width:40,surface:'ASP',ends:[
@@ -67,4 +68,24 @@ assert.deepEqual(surveyed.tick(()=>true),explicit);
 assert.equal(surveyed.geometry.instanceCount,1,'an explicit regional plan is authoritative');
 assert.equal(surveyed.shore.probes,0);
 surveyed.update.dispose();
+
+// A vector landing mask can be ready before the first terrain photograph.
+// Exercise the same probe that gameTerrain supplies to the lamp geometry.
+for(const night of [0,1]){
+  const images=createSurveyImagery({initTexture(){}},{},{id:'low'});
+  const floor={stats:images.stats,water:p=>images.water(p,q=>q.lon< -100 ? 1 : 0),beach:()=>false};
+  const coast=approachShore(floor,{inv:(x,north)=>({lon:x,lat:north})});
+  const airfield=make(night,true);
+  try {
+    assert.ok(!floor.stats.contactPages);
+    const active=airfield.tick((s,u)=>coast.water(s,u,2));
+    assert.equal(active.length,airfield.geometry.instanceCount);
+    assert.ok(active.every(([s])=>s>=-100),'vector-only water must stop a generated approach');
+    assert.ok(active.some(([s])=>s>2100),'the unknown reciprocal end remains as planned');
+    floor.beach=()=>true;
+    assert.equal(coast.water(-200,0,2),false);
+    assert.equal(coast.water(-200,0,21),true);
+    assert.equal(coast.water(200,0,2),null);
+  } finally {airfield.update.dispose();images.dispose();}
+}
 console.log('PASS wet approach bars, displaced thresholds, regional plans, streaming and light budgets');

@@ -340,6 +340,16 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
   return placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi},bars,fixed);
 }
 
+export function approachShore(floor,utm) {
+  // The airport pad deliberately overrides isWater for the flight model.
+  // A generated off-pavement light needs support from the visible shore.
+  return {time:0,water(x,z,elevation){
+    // A mapped channel is authoritative even while the photo ring is empty.
+    const point=utm.inv(x,-z),wet=floor.water(point);
+    return wet && Math.abs(elevation)<=8 && floor.beach(point) ? false : wet;
+  }};
+}
+
 // Only the generated bar suffix can change as detailed water pages arrive.
 // Keep real threshold/edge/PAPI lights and surveyed regional plans untouched.
 // A wet lamp interrupts the whole row and all further rows on that end.
