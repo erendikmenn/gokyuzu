@@ -31,7 +31,8 @@ function load(icao,regional) {
   const gate=site.gate, stand=object.getObjectByName('world-gate-'+icao);
   const tx=Math.floor((lon+180)*16384/360), ty=Math.floor(8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI));
   const tile={ slot:1, key:tx+'-'+ty, x:tx, y:ty };
-  return { site, apt, gate, object, stand, tile, utm, lon, lat, bx, by };
+  const toGlobal = p => frame.toGlobal(new Vector3(p.x-x,0,p.z-z));
+  return { site, apt, gate, object, stand, tile, utm, toGlobal, lon, lat, bx, by };
 }
 
 const jfk=load('KJFK');
@@ -98,6 +99,29 @@ assert.ok(apt.cab.active());
 assert.equal(stand.children.filter(m=>m.name==='gate-fixed-bridge').length,1);
 assert.equal(load('LFPO').apt.cab,null);
 console.log('PASS slot changes, no terminal, inadequate wall, culling, replacement and open parking');
+
+// TBIT-type concourse. A distant side wing crosses the tug envelope.
+// The centre of the facade facing the bridge remains uncut in case one.
+{
+  const {site, apt, gate, stand, tile, toGlobal} = load('KLAX');
+  function install(depth, shed=false) {
+    const wall = [[-35,depth],[2,depth],[2,35],[14,35],[14,80],[-35,80]].flatMap(([u,d]) => {
+      const pos = stand.localToWorld(new Vector3(u,0,-d));
+      const {lon,lat} = toGlobal(pos);
+      return [((lon+180)*16384/360-tile.x)*4096,
+        (8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)-tile.y)*4096];
+    });
+    site.install(tile,{tile:[tile.x,tile.y],taxi:[],apron:[],buildings:[[20,wall]],ribbed:shed?[0]:[]});
+    site.update(gate);
+  }
+  install(45.4);
+  assert.ok(apt.cab?.active(),'a cut away from the bridge preserved the surveyed facade');
+  install(43);
+  assert.equal(apt.cab,null,'a synthetic edge from service clearance must not anchor the bridge');
+  install(45.4,true);
+  assert.equal(apt.cab,null,'an uncut shed wall cannot support a passenger bridge');
+  site.dispose();
+}
 
 for (const [id,icao] of [['ist','LTFM'],['sf','KSFO']]) {
   const {site,apt,gate,object,utm,lon,lat,bx,by}=load(icao,id);

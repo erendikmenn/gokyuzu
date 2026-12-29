@@ -658,8 +658,12 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       }
     }
     const candidate=(cut || ribbed || (resident && field.gate?.mapped)) && tunnel.overlaps(poly[0]);
-    // A plain service hall can obstruct a bridge but cannot support one.
-    if ((cut || ribbed) && candidate) blockedContact=true;
+    // Never attach to a service shed or a wall created by clearStand.
+    // On streamed halls an unrelated cut elsewhere on the building need
+    // not disqualify the original facade hit by all four attachment rays.
+    if (candidate && (ribbed || (cut && (resident || field.clearance.joint.overlaps(poly[0]))))) {
+      blockedContact=true;
+    }
     const start=halls.count();
     for (const rings of cut ? clearStand(poly,service) : [poly]) {
       walls.push({rings,ring:rings[0],h,cut,ribbed});

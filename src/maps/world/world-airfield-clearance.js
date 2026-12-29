@@ -43,7 +43,11 @@ export function protectedAreas(x,z,frames,gate) {
   const service = rectangle(gate.x-x-s*28,gate.z-z+c*28,c,s,38,72);
   // Fixed head (-17,-31) and maximum 58 m reach in ground/gate-bridge.
   const tunnel = rectangle(gate.x-x-17*c+60*s,gate.z-z-17*s-60*c,c,s,2.5,31);
-  return { service, tunnel, onRunway: ring => zones.some(zone=>zone.overlaps(ring)) };
+  // A wing of the hall can enter the service box well to one side of
+  // the fixed bridge. Only a cut in their shared approach corridor could
+  // create an artificial attachment face. Round 44 + .65 m up to 45 m.
+  const joint = rectangle(gate.x-x-17*c+37*s,gate.z-z-17*s-37*c,c,s,2.5,8);
+  return { service, tunnel, joint, onRunway: ring => zones.some(zone=>zone.overlaps(ring)) };
 }
 
 // The city culls by centre, which can leave half a hangar on the wing.
