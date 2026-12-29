@@ -169,7 +169,17 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const maxSteer=(f.spec.gear?.steerMax??70)*D/(1+(speed/6)**2);
     // At a square junction the aim point can move almost abeam. Full
     // tiller scrubs the nose tyres sideways instead of tightening the turn.
-    const demand=clamp(clamp(angle,-58*D,58*D)/maxSteer,-1,1);
+    // A fully fuelled widebody slides farther out through tight corners.
+    // Allow a few more degrees only when steering back towards the line.
+    let limit=58*D;
+    const mass=f.spec.mass;
+    if(wide && err>6 && f.mass>mass?.typical && mass.mtow>mass.typical) {
+      const p=at(travel), h=nose.h*D;
+      const right=(p.x-nose.x)*Math.cos(h)+(p.z-nose.z)*Math.sin(h);
+      const load=clamp((f.mass-mass.typical)/(mass.mtow-mass.typical),0,1);
+      if(angle*right>0)limit+=3*D*load*clamp((err-6)/2,0,1);
+    }
+    const demand=clamp(clamp(angle,-limit,limit)/maxSteer,-1,1);
     yaw+=clamp(demand-yaw,-dt*1.8,dt*1.8);
     integral=clamp(integral+clamp(delta,-1,1)*dt*.012,.01,.19);
     const power=clamp(integral+delta*.115,0,.29);
