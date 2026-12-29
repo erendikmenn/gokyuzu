@@ -120,12 +120,26 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
     assert.ok(run(segmented)[0].goal+spec.length/2+nose.position.z<=200.001);
   }
   const turn=split(205);
+  turn[1].junction=true;
   turn[2]={x:295,z:205,s:500};
   assert.equal(compare(turn).goal,205,'do not project a stop bar past a turn');
   const junction=split(205);
   junction[1].junction=true;
-  assert.equal(compare(junction).goal,205,'do not search a different lane past a junction');
+  assert.deepEqual(compare(junction),whole,'the selected straight continues past a side branch');
+  for(const spec of [a350,a320,b737]){
+    const run=points=>departureHold({...route,points},bar,spec).legs;
+    assert.deepEqual(run(junction),run(points));
+    const nose=spec.contacts.find(c=>c.kind==='nose');
+    assert.ok(run(junction)[0].goal+spec.length/2+nose.position.z<=200.001);
+  }
+  const branch=paint({x:5,z:205},{x:6,z:205});
+  const adjacent=paint({x:18,z:210},{x:18,z:211});
+  for(const other of [branch,adjacent]){
+    const leg=crossingHolds({...incoming,points:junction},other,a350).legs[1];
+    assert.equal(leg.goal,205,'no hold from a lateral branch or an adjacent lane');
+    assert.equal(leg.mark,undefined);
+  }
   const reverse=paint({x:0,z:210},{x:0,z:211},{reverse:true});
-  assert.equal(crossingHolds({...incoming,points:split(205)},reverse,a350).legs[1].goal,205);
+  assert.equal(crossingHolds({...incoming,points:junction},reverse,a350).legs[1].goal,205);
 }
 console.log('PASS true threshold crossings, both strip frames, mirrored turns and 3 aircraft');

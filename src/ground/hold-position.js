@@ -60,9 +60,10 @@ function paintedBar(paint,points,hold,crossing=false) {
     from=p.s;
   }
   // A paint edge just ahead of the nose wheel may lie on the next
-  // segment of the same straight. A survey split is not a lane end.
+  // segment of the same straight. Follow only the selected exit ahead.
+  // A junction also has unused branches, but none are in this path.
   let to=b.s;
-  for(let i=k;i+1<points.length && !points[i].junction && (to-hold)*scale<22;i++){
+  for(let i=k;i+1<points.length && (to-hold)*scale<22;i++){
     const p=points[i],q=points[i+1];
     if((q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z)<.996*(q.s-p.s)*(b.s-a.s))break;
     to=q.s;
