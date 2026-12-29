@@ -1,9 +1,9 @@
 import { Box2, Vector2 } from 'three';
 
 // Independent lines that share a surveyed vertex need the same end cut.
-// Miter only a nearly straight continuation. Never bridge a positional gap
+// At measured bends also join unambiguous turns. Never bridge a gap
 // to another line. At a fork use the most nearly opposing branch.
-export function taxiJoins(paths, pads) {
+export function taxiJoins(paths, pads, measured=false) {
   const ends=new Map();
   const key=p=>p.x+','+p.y;
   function add(a,b) {
@@ -15,13 +15,17 @@ export function taxiJoins(paths, pads) {
     add(path[0],path[1]);
     add(path.at(-1),path.at(-2));
   }
+  if (measured) for (const path of paths) for (let i=1;i+1<path.length;i++) {
+    const rays=ends.get(key(path[i]));
+    if (rays) rays.through=true;
+  }
   const edges=pads.map(([ring])=>({ring,box:new Box2().setFromPoints(ring).expandByScalar(.25)}));
   return (p, offset, width, start)=>{
     const rays=ends.get(key(p));
     if (rays?.length>1) {
       const d=new Vector2(-offset.y,offset.x).normalize();
       if (!start) d.negate();
-      let best=.94, join;
+      let best=measured ? (rays.length===2 ? -.08 : .70) : .94, join;
       for (const v of rays) {
         const dot=d.dot(v);
         if (dot>best) {join=v;best=dot;}
@@ -33,6 +37,9 @@ export function taxiJoins(paths, pads) {
       }
       return;
     }
+    // A T that terminates exactly on an existing centre vertex gets
+    // a short lap inside the crossing. Never extend an isolated tip.
+    if (rays?.through) return .44;
     // A line can stop on the apron border. Align its cap with the
     // measured edge, keeping the original centre and normal width.
     for (const {ring,box} of edges) if (box.containsPoint(p)) {
