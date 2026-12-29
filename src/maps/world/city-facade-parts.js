@@ -32,6 +32,9 @@ function root(group) {
   while(group.parent)group=group.parent;
   return group;
 }
+// A colour recorded on one glass wing may inform another glass wing.
+// Never replace a recorded colour or a different specified material.
+const accepts=(a,b)=>!a.painted&&(!a.material||a.material===b.material);
 function join(a,b) {
   let g=root(a.group),h=root(b.group);
   if(g===h)return;
@@ -40,7 +43,8 @@ function join(a,b) {
   g.sides+=h.sides;
   g.base=Math.min(g.base,h.base);
   if(h.height>g.height){g.height=h.height;g.tags=h.tags;}
-  if(!g.finish.tower.sourced&&h.finish.tower.sourced)g.finish=h.finish;
+  const own=g.finish.tower,cited=h.finish.tower;
+  if((cited.painted||!own.material&&cited.material)&&accepts(own,cited))g.finish=h.finish;
 }
 
 function relate(fronts,scale,half) {
@@ -89,7 +93,7 @@ function relate(fronts,scale,half) {
   for(const [a,b] of straight)if(a.wrapped||b.wrapped)join(a,b);
   for(const f of ordered) {
     const group=f.group=root(f.group),style=f.style;
-    if(style===group.finish||style.tower.sourced)continue;
+    if(style===group.finish||!accepts(style.tower,group.finish.tower))continue;
     const {wall,tower,tint,side}=group.finish;
     Object.assign(style,{wall,tower,tint,side});
   }

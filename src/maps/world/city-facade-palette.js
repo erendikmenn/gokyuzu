@@ -29,7 +29,7 @@ const lattice=['piers_light','grid_precast','ribbon_light'];
 const masonry=['deco_stone','grid_precast','office_stone'];
 
 export function towerFinish(tags,kind,height,key,fallback) {
-  const material=String(tags['building:material']||tags['facade:material']||tags.material||'').toLowerCase();
+  const material=String(tags['building:material']||tags['facade:material']||tags.material||'').trim().toLowerCase();
   const raw=tags['building:colour']||tags['building:color']||tags.colour||tags.color;
   let colour,trim;
   if(typeof raw==='string'&&raw.length<80) {
@@ -61,5 +61,5 @@ export function towerFinish(tags,kind,height,key,fallback) {
       green?'glass_green':r-b>21?masonry[variant%2]:lattice[variant%3];
   } else if(height>68&&fallback==='apartment_stucco')wall='highrise_res';
   return {wall,tint:colour?tint(colour):mineral[(key>>>13)%mineral.length],
-    trim:trim&&tint(trim),sourced:!!(colour||material)};
+    trim:trim&&tint(trim),material,painted:!!colour};
 }

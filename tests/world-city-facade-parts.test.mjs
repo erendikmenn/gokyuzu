@@ -33,6 +33,16 @@ const alternate={...inset,tags:{colour:'#102030'}};
 const cited={...parent,tags:{colour:'white'}};
 const pair=inspect([alternate,cited]);
 assert.notDeepEqual(pair.get(alternate).style.tint,pair.get(cited).style.tint,'preserve an explicit contrasting material');
+const glazed={...parent,tags:{'building:material':'glass'}};
+const grey={...inset,tags:{'building:material':'glass',colour:'#11181e'}};
+const second={...summit,tags:{'building:material':'glass'}};
+const panels=inspect([second,glazed,grey]);
+for(const b of [second,glazed,grey]) {
+  assert.equal(panels.get(b).style.wall,named.glass_dark);
+  assert.deepEqual(panels.get(b).style.tint,panels.get(grey).style.tint);
+}
+const cap={...summit,tags:{'building:material':'granite'}};
+assert.equal(inspect([glazed,grey,cap]).get(cap).style.wall,named.office_granite);
 const hole=block(2,110,110,30,28,105);
 const court={...parent,rings:[...parent.rings,hole.rings[0].toReversed()],corners:8};
 const inCourt=inspect([court,hole]);
