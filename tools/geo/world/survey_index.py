@@ -104,7 +104,7 @@ def enhance(base, entries, filenames, remember, prefix='osm/'):
     return len(changed)
 
 
-def build(base, sources, out, improvements=(), ice=()):
+def build(base, sources, out, improvements=(), ice=(), coast=()):
     index = json.loads(base.read_bytes())
     entries, files, hist = {}, {}, collections.Counter()
     lengths = {}
@@ -134,7 +134,10 @@ def build(base, sources, out, improvements=(), ice=()):
             entries[key] = row
     improved = enhance(index, entries, improvements, remember)
     repaired = enhance(index, entries, ice, remember, 's2/')
-    if improved or repaired:
+    # The water correction must have been computed from the final colour
+    # image, including any glacier repairs. Reject out-of-order overlays.
+    shoreline = enhance(index, entries, coast, remember, 's2/')
+    if improved or repaired or shoreline:
         used = {v[0] for rows in (index,entries) for v in rows.values()}
         for h in set(files).difference(used):
             del files[h],lengths[h]
@@ -147,6 +150,8 @@ def build(base, sources, out, improvements=(), ice=()):
     index['survey52'] = [h,0,len(payload)]
     info = dict(verified=len(files), rows=len(entries), improved=improved, repaired=repaired, kinds=dict(hist), digest=h,
                 bytes=len(payload), regionBytes=sum(lengths.values()))
+    if shoreline:
+        info['coast'] = shoreline
     for name, obj in [('files',files),('stats',info),('map',index)]:
         atomic(out/(name+'.json'),json.dumps(obj, separators=(',',':')).encode())
     return info
@@ -159,5 +164,6 @@ if __name__ == '__main__':
     ap.add_argument('sources', type=Path, nargs='+')
     ap.add_argument('--improve', type=Path, action='append', default=[])
     ap.add_argument('--ice', type=Path, action='append', default=[], help='glacier_pack.py corrections.json')
+    ap.add_argument('--coast', type=Path, action='append', default=[], help='water_pack.py corrections.json')
     args = ap.parse_args()
-    print(json.dumps(build(args.base, args.sources, args.out, args.improve, args.ice)))
+    print(json.dumps(build(args.base, args.sources, args.out, args.improve, args.ice, args.coast)))

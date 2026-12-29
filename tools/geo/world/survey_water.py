@@ -49,30 +49,30 @@ def classified_alpha(pixels, landcover, water):
     return alpha
 
 
-def _frames(blob):
+def _chunks(blob):
     """Only the still WebP layouts written by native_imagery and glacier."""
     if (len(blob) < 20 or blob[:4] != b'RIFF' or blob[8:12] != b'WEBP' or
             struct.unpack_from('<I', blob, 4)[0] != len(blob) - 8):
         raise ValueError('Invalid survey container')
-    frames = {}
+    chunks = {}
     i = 12
     while i < len(blob):
         if i + 8 > len(blob):
             raise ValueError('Incomplete survey chunk')
         tag, length = struct.unpack_from('<4sI', blob, i)
         end = i + 8 + length + (length & 1)
-        if end > len(blob) or tag in frames:
+        if end > len(blob) or tag in chunks:
             raise ValueError('Bad or repeated survey chunk')
-        frames[tag] = blob[i:end]
+        chunks[tag] = blob[i:end]
         i = end
-    if tuple(frames) not in ((b'VP8L',), (b'VP8 ',), (b'VP8X', b'ALPH', b'VP8 ')):
+    if tuple(chunks) not in ((b'VP8L',), (b'VP8 ',), (b'VP8X', b'ALPH', b'VP8 ')):
         raise ValueError('Unexpected survey image layout')
-    return frames
+    return chunks
 
 
 def replace_alpha(source, alpha):
     """Preserve the VP8 colour payload exactly. For a VP8L page stay lossless."""
-    frames = _frames(source)
+    chunks = _chunks(source)
     with Image.open(io.BytesIO(source)) as im:
         if alpha.ndim != 2 or alpha.dtype != np.uint8 or alpha.shape != im.size[::-1]:
             raise ValueError('Mask size or type mismatch')
@@ -80,17 +80,17 @@ def replace_alpha(source, alpha):
     if np.array_equal(np.asarray(rgba.getchannel('A')), alpha):
         return source
     data = io.BytesIO()
-    if b'VP8L' in frames:
+    if b'VP8L' in chunks:
         rgba.putalpha(Image.fromarray(alpha))
         rgba.save(data, 'WEBP', lossless=True, method=4, exact=True)
         return data.getvalue()
     # Let the same WebP encoder write the canvas header and lossless
     # alpha subchunk for this grid. Keep the original lossy colour chunk.
-    payload = frames[b'VP8 ']
+    payload = chunks[b'VP8 ']
     if np.any(alpha != 255):
         plane = Image.new('RGBA', rgba.size)
         plane.putalpha(Image.fromarray(alpha))
         plane.save(data, 'WEBP', quality=75, method=2, exact=True)
-        fresh = _frames(data.getvalue())
+        fresh = _chunks(data.getvalue())
         payload = fresh[b'VP8X'] + fresh[b'ALPH'] + payload
     return b'RIFF' + struct.pack('<I', 4 + len(payload)) + b'WEBP' + payload
