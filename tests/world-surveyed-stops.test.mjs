@@ -9,7 +9,13 @@ import {freeGrid} from '../src/maps/world/free-grid.js';
 
 const lines=JSON.parse(readFileSync(new URL('../data/world/stand-lines.json',import.meta.url)));
 const origins=new Set();
-assert.ok(Object.keys(lines).length>=64);
+// The 28 later stops must not disappear when the two generated files
+// are regenerated together. Verify all their selected references below.
+assert.ok(Object.keys(lines).length>=92);
+for (const id of ('DTTA EDDB EDDF EDDH ENGM ESGG HEAT HEGN HESH KBOI KIAD KMCI KSKA KSLC KSMF '+
+  'LEMG LFLL LIEE MHLM OJAI OJAQ ORBI RPLL SKBO UTAA UUWW ZPPP ZSQD').split(' ')) {
+  assert.ok(Object.hasOwn(lines,id),id+' measured stand missing');
+}
 for(const [icao,row] of Object.entries(lines)){
   const [id,lat,lon,heading,contact,way]=row;
   assert.match(icao,/^[A-Z]{4}$/);
