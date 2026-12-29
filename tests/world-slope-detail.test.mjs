@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { gunzipSync } from 'node:zlib';
 import * as T from 'three';
 import { flightMaterial } from '../src/maps/world/survey-material.js';
@@ -341,14 +342,76 @@ test('geographic phase survives a degree carry, the date line and a new 8 km ori
   t.diagnostic('Maximum phase mismatch on flat and sloping ground '+worst+' texels');
 });
 
-// Optional, read-only Copernicus archive. At the centres of 30 m texels,
-// compare with independent central differences of the packed RG elevations.
-// Isolate the inclination correction at resolved, dry points. No rendered
-// pixel or GPU timing is inferred from this normal or the Lambert cosine.
+// Optional local detail.png, or pass --detail=/path/to/detail.png to this
+// test. Sample the full-resolution bands bilinearly with Three's flipY
+// and repeat wrap. This deliberately makes no assumption about GPU LOD.
+async function localDetail(){
+  const option=process.argv.find(arg=>arg.startsWith('--detail='));
+  const path=option?.slice(9)??'assets/sf/terrain/detail.png';
+  if(!option && !existsSync(path))return null;
+  const require=createRequire(new URL('../tools/assets/package.json',import.meta.url));
+  let sharp;
+  try {sharp=require('sharp');} catch(error){
+    if(option || error.code!=='MODULE_NOT_FOUND')throw error;
+    return null;
+  }
+  const {data,info}=await sharp(path).raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width,info.height,info.channels],[512,512,3]);
+  function tap(u,v,weight=1){
+    const x=512*u-.5,y=512*(1-v)-.5,i=Math.floor(x),j=Math.floor(y);
+    const row=(r,c)=>{
+      const p=512*(r&511);
+      return T.MathUtils.lerp(data[3*(p+(i&511))+c],data[3*(p+((i+1)&511))+c],x-i);
+    };
+    const channel=c=>(T.MathUtils.lerp(row(j,c),row(j+1,c),y-j)/255-.5)*weight;
+    return {r:channel(0),g:channel(1),b:channel(2)};
+  }
+  const [[a,b,c,d],[e,f,g,h]]=maps;
+  const [p,q,r,s]=/vec2 bend=mat2\(([^)]+)\)\*bed\.bg;/.exec(frag)[1].split(',').map(Number);
+  return (east,south,cos,n,amount)=>{
+    const x=east-trace*n.x/cos,y=south-trace*n.z;
+    const bed=tap(a*x+c*y,b*x+d*y);
+    const joint=tap(e*x+g*y+p*bed.b+r*bed.g,f*x+h*y+q*bed.b+s*bed.g,amount);
+    return surface(bed,joint,amount);
+  };
+}
+
+const detail=await localDetail();
+test('local rock and ice vary across ribs without repeating the fine tile',
+  {skip:!detail && 'requires detail.png and the asset decoder'},()=>{
+  const [a,b,c,d]=maps[1],det=a*d-b*c;
+  const n=new T.Vector3(.48,.8,-.36);
+  for(const lat of [30,46,61]){
+    const cos=Math.cos(lat*Math.PI/180);
+    // Invert the fine cut to step exactly one texture turn on each axis.
+    for(const [dx,dy,tx,ty] of [[1/(cos*metres),0,d/det,-b/det],[0,1/metres,-c/det,a/det]]){
+      const shifts=[[dx,dy],[25*dx,25*dy],[tx,ty]];
+      const squaredChange={rock:[0,0,0],ice:[0,0,0]};
+      for(let row=0;row<32;row++)for(let col=0;col<32;col++){
+        const at=(x,y)=>detail(.13+col*.00047+x,.45+row*.00035+y,cos,n,1);
+        const base=at(0,0);
+        shifts.forEach(([x,y],i)=>{
+          const next=at(x,y);
+          for(const k of ['rock','ice'])
+            squaredChange[k][i]+=(next[k].x-base[k].x)**2+(next[k].y-base[k].y)**2;
+        });
+      }
+      for(const [metre,rib,tile] of Object.values(squaredChange)){
+        assert.ok(metre>0 && 9*metre<rib,'metre-scale jitter should be small beside a 25 m rib');
+        assert.ok(tile>rib/4,'a full turn should still change the combined relief');
+      }
+    }
+  }
+});
+
+// At the centres of 30 m texels compare with independent differences of
+// the packed elevations. Check inclination alone and, when available,
+// the combined perturbation at fixed fractions of snow coverage.
 const archive='.cache/simge51/map.json';
 test('surveyed inclination improves normals and directional light on two real DEMs',
   {skip:!existsSync(archive)},async t=>{
   const {index,read}=await surveyFiles([archive]);
+  const vertical=new T.Vector3(0,1,0);
   for(const [name,lon,lat,radius,alt] of [['ice',8.139,46.534,.19,5180],['alps',6.91,45.94,.226,5500]]) {
     const col=Math.floor(lon+180),row=Math.floor(90-lat);
     const peak=index['peaks/'+name+'.gz'],page=index['v1/dem/'+col+'/'+row+'.gz'];
@@ -365,6 +428,7 @@ test('surveyed inclination improves normals and directional light on two real DE
     const light=[new T.Vector3(-.9,.43,.25),new T.Vector3(.32,.55,-.9)].map(v=>v.normalize());
     const loss=(a,b)=>light.reduce((d,l)=>d+Math.abs(Math.max(0,l.dot(a))-Math.max(0,l.dot(b))),0);
     let count=0,normal=0,adjusted=0,sun=0,lit=0;
+    const covers=[0,.5,1].map(snow=>({snow,angle:0,cosine:0,shift:0,bias:0}));
     for(let y=2;y<w-2;y+=4)for(let x=2;x<w-2;x+=4) {
       const dx=x+.5-w/2,dz=y+.5-w/2;
       const horizontal=step*Math.hypot(dx*cos,dz);
@@ -378,15 +442,36 @@ test('surveyed inclination improves normals and directional light on two real DE
       const ref=new T.Vector3((height(k-1)-height(k+1))/cos,2*step,height(k-w)-height(k+w)).normalize();
       const range=Math.hypot(horizontal,alt-height(k));
       const gain=reach(range,3,height(k),1-a.y,snowHeight(lat),0);
-      const change=gain*tilt(a.y,pixels[k+2*n]/255);
+      const correction=tilt(a.y,pixels[k+2*n]/255),change=gain*correction;
       const b=new T.Vector3(a.x*(1+change),a.y,a.z*(1+change)).normalize();
       normal+=a.angleTo(ref);adjusted+=b.angleTo(ref);
       sun+=loss(a,ref);lit+=loss(b,ref);
+      if(detail){
+        const bands=detail(u/1200,v/1200,cos,a,fine(range,3));
+        for(const cover of covers){
+          const shaded=shadedNormal(a,vertical,correction,gain,bands,cover.snow);
+          cover.angle+=shaded.angleTo(ref);
+          cover.cosine+=loss(shaded,ref);
+          cover.shift+=shaded.angleTo(b)**2;
+          cover.bias+=shaded.y-b.y;
+        }
+      }
       count++;
     }
     assert.ok(count>5000 && adjusted<normal*.95 && lit<sun*.95,name);
     const degrees=sum=>(sum/count*180/Math.PI).toFixed(3);
     t.diagnostic(name+' '+count+' samples, mean normal error '+degrees(normal)+' to '+degrees(adjusted)+
       ' degrees, mean absolute cosine error '+(sun/(2*count)).toFixed(4)+' to '+(lit/(2*count)).toFixed(4));
+    if(detail){
+      for(const {snow,angle,cosine,shift,bias} of covers){
+        // Keep at least half of the measured correction's improvement.
+        assert.ok(angle<(normal+adjusted)/2 && cosine<(sun+lit)/2,name+' cover '+snow);
+        assert.ok(Math.abs(bias/count)<.002,'no systematic flattening or steepening');
+        t.diagnostic(name+' cover '+snow+', mean normal error '+degrees(angle)+
+          '°, RMS added tilt '+(Math.sqrt(shift/count)*180/Math.PI).toFixed(3)+'°');
+      }
+      const [rock,mixed,ice]=covers.map(c=>Math.sqrt(c.shift/count));
+      assert.ok(rock>.01 && rock>mixed && mixed>ice && ice>.15*rock && ice<.5*rock);
+    }
   }
 });
