@@ -160,34 +160,34 @@ export function choosePushback(options,usable,{apt,stop,paths,strips,spec,reques
     }
     return alternate;
   }
-  const opposite=o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5;
+  const opposite=(o,ref=first)=>Math.cos((o.exit.h-ref.exit.h)*Math.PI/180)<-.5;
   const limit=Math.min(180,first.run);
   const other=options.find(o=>o.run>=limit && opposite(o) && usable(o));
-  // The nose can take a turn before one fuselage length. A positive
-  // straight run only nominates an exit. The swept tow and a complete
-  // forward route with valid holds remain mandatory.
-  const short=o=>o.run>0 && o.run<limit && opposite(o);
-  if(!other && !options.some(short))return first;
+  // Opposite headings and the length of a straight are only a first
+  // preference. Several parallel exits can have exactly the same
+  // heading, with only the farthest connected to the requested runway.
+  const untested=o=>o!==first && o!==other && o.run>0;
+  if(!other && !options.some(untested))return first;
 
   const rank=o=>{
     const lane=planTaxi(paths,o.exit,strips,spec,requested,prepare);
     if(!lane)return NO_ROUTE;
     return !requested || lane.end.ident===requested ? PREFERRED_RUNWAY : ALTERNATE_RUNWAY;
   };
-  const initial=rank(first);
-  let best=first,score=initial;
-  if(other && score<PREFERRED_RUNWAY) {
-    const value=rank(other);
-    if(value>score){best=other;score=value;}
-  }
-  // Short arms qualify only through a forward route with the normal
+  const initial=rank(first),second=other ? rank(other) : NO_ROUTE;
+  let best=second>initial ? other : first;
+  let score=Math.max(initial,second);
+  // Further exits qualify only through a forward route with the normal
   // surface, crossing and hold checks. Never advertise a new dead end.
   if(score<PREFERRED_RUNWAY)for(const o of options){
-    if(!short(o) || !usable(o))continue;
+    if(!untested(o) || !usable(o))continue;
     const value=rank(o);
     if(value>score){best=o;score=value;}
     if(score===PREFERRED_RUNWAY)break;
   }
-  if(best!==first)return best===other || initial!==NO_ROUTE ? [best,first] : best;
-  return other ? [first,other] : first;
+  // Keep a genuinely different, connected direction. A physically
+  // safe tow may still be used manually if no automatic path exists.
+  if(initial && opposite(first,best))return [best,first];
+  if(second && opposite(other,best))return [best,other];
+  return best;
 }
