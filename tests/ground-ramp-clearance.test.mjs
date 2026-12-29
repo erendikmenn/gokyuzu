@@ -93,6 +93,79 @@ for(const stop of stops) {
   }
 }
 
+// Frontage of HESH 20, also from the local z14 chart data.
+// Replay only this crossing in both directions. The remote runway joins
+// and the actual wait for clearance are not available in these tiles.
+const wideTug=body('tug',a350.id);
+for(const stop of stops)for(const reverse of [false,true]) {
+  const roads=serviceRoads(stop,a350.id), bay=roads.bays.tug, tow=towVehicle(bay);
+  const guide={p:station(stop,-152.96,-28.73,114.26)}, driver={travelled:0};
+  const points=[[144.5,-14.35],[-.04,-17.24],[-64.68,-21.14],[-163.78,-23.02]]
+    .map(([x,z])=>station(stop,-z,x));
+  if(reverse)points.reverse();
+  points[0].s=0;
+  for(let i=1;i<points.length;i++)points[i].s=points[i-1].s+distance(points[i],points[i-1]);
+  const lane={points};
+  const dt=.1;
+  let last=tow({phase:'towing',tug:1,guide},dt);
+  function tick(state) {
+    const next=tow(state,dt);
+    assert.ok(distance(next.pose,last.pose)<.38,'tug skipped part of the return');
+    last=next;
+  }
+  for(let i=1;i<=90;i++)tick({phase:'unhook',tug:1-i/90,guide});
+  // The route is assigned after engine start. Neither a pilot delay nor
+  // waiting for clearance may let the tug settle across that route.
+  for(let i=0;i<900;i++)tick({phase:'start',guide});
+  assert.ok(!last.driving && distance(last.pose,bay)>1,'idle before route assignment');
+  for(let i=0;i<90;i++)tick({phase:'starting',guide});
+  for(let i=0;i<700;i++)tick({phase:'route',guide,lane,driver});
+  assert.ok(!last.driving && distance(last.pose,bay)>1,'idle before taxi clearance');
+  const waiting=last.pose;
+  let paused=false;
+  for(let i=1;i<points.length;i++) {
+    const a=points[i-1], b=points[i], h=Math.atan2(b.x-a.x,a.z-b.z)/rad;
+    for(let s=a.s;s<b.s;s+=.5) {
+      driver.travelled=s;
+      guide.p=station({...a,h},s-a.s);
+      if(!paused && distance(guide.p,bay)<8) {
+        paused=true;
+        for(let pause=0;pause<300;pause++)tick({phase:'taxiStop',guide,lane,driver});
+      }
+      tick({phase:'taxiOut',guide,lane,driver});
+      const box=placed(wideTug,last.pose);
+      assert.ok(!sweep(guide.p,.5).some(zone=>zone.intersectsOBB(box)),
+        'tug in frontage crossing at '+s+' m');
+      if(distance(guide.p,bay)<48)
+        assert.ok(distance(waiting,last.pose)<1e-6,'wait for the tail to pass');
+    }
+  }
+  assert.ok(paused,'stopped in the crossing');
+  for(let i=0;i<200;i++)tick({phase:'taxiOut',guide,lane,driver});
+  assert.ok(!last.driving && distance(last.pose,bay)<1e-6,'resume after crossing');
+}
+
+// A non-conflicting departure can return before taxi clearance. Manual
+// handover and an interrupted hook must still get back without a route.
+{
+  const stop=stops[1], {tug:bay}=serviceRoads(stop,neo.id).bays;
+  const exit=station(stop,-82,0,90), guide={p:exit};
+  const lane={points:[{...exit,s:0},{...station(exit,380),s:380}]};
+  for(const mode of ['route','cancel','hook']) {
+    const tow=towVehicle(bay);
+    if(mode==='hook')tow({phase:'hook',tug:.41,guide:{p:stop}},.1);
+    else {
+      tow({phase:'towing',tug:1,guide},.1);
+      for(let i=1;i<=90;i++)tow({phase:'unhook',tug:1-i/90,guide},.1);
+      for(let i=0;i<90;i++)tow({phase:'starting',guide},.1);
+    }
+    const t=mode==='route'?{phase:'route',guide,lane,driver:{travelled:0}}:null;
+    let next;
+    for(let i=0;i<600;i++)next=tow(t,.1);
+    assert.ok(!next.driving && distance(next.pose,bay)<1e-6,'return after '+mode);
+  }
+}
+
 // Both vehicles now share the equipment lane. While the train rolls in
 // the tanker is parked, and while it refuels the train is at the hold.
 for(const spec of [a350,neo,boeing]) {

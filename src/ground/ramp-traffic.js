@@ -127,10 +127,38 @@ export function serviceRoads(stop, id) {
   return { layout, bays, approach };
 }
 
+// A departure can loop back across the equipment bays. From the bay
+// outwards along the return road, find a waiting pose off the entire
+// taxi route. Check segments since a long taxiway may have no vertex
+// anywhere near the stand. Route station follows the nose wheel.
+function returnHold(home, limit, points) {
+  // Low nacelles, the tug's half diagonal and lateral tracking room.
+  const margin = 22;
+  let until = 0;
+  for (let s = 0; s <= limit; s += 4) {
+    const p = home.at(s);
+    let occupied = false;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const dx = b.x - a.x, dz = b.z - a.z, x = p.x - a.x, z = p.z - a.z;
+      const u = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - u * dx, z - u * dz) > margin) continue;
+      occupied = true;
+      // Allow 60 m behind the nose plus the width of the crossing.
+      until = Math.max(until, a.s + u * (b.s - a.s) + 60 + margin);
+    }
+    if (!occupied) return { s, until };
+  }
+  // No safe holding point on this road. Keep the normal return.
+  return null;
+}
+
+const starting = t => t?.phase === 'start' || t?.phase === 'starting';
+
 // Once the towbar releases, keep the departure path tied to the last coupled
 // pose. Neither subsequent aircraft motion nor ending the trip can move its bay.
 export function towVehicle(bay) {
-  let pose = bay, axis, path, distance = 0, linked = false, approach;
+  let pose = bay, axis, path, distance = 0, linked = false, approach, speed;
   function route() {
     const d = Math.hypot(pose.x - bay.x, pose.z - bay.z);
     return drive(bay, pose, Math.min(8, d * .48), Math.min(17, d * .36));
@@ -144,15 +172,29 @@ export function towVehicle(bay) {
     const clear = station(axis, 16, side * 12, 180 + side * 90);
     const escape = drive(clear, pose, 6.4, 5.9);
     const home = yardRoad(bay, clear);
+    const limit = Math.min(40, home.length / 2);
+    let points, hold;
     return {
       length: escape.length + home.length, clearance: escape.length,
       at: s => s > home.length ? escape.at(s - home.length) : home.at(s),
+      stopAt(t) {
+        if (!t || t.aborting || t.manual || t.phase === 'done') return 0;
+        // The pilot can wait indefinitely before the route is assigned.
+        if (starting(t)) return limit;
+        if (!t.driver || !t.lane?.points) return 0;
+        if (points !== t.lane.points) {
+          points = t.lane.points;
+          hold = returnHold(home, limit, points);
+        }
+        return hold && t.driver.travelled < hold.until ? hold.s : 0;
+      },
     };
   }
   return function update(t, dt) {
     const k = t?.tug || 0;
     if (t?.guide && (k === 1 || (k > 0 && !linked && t.phase !== 'unhook'))) {
       const p = t.guide.p;
+      speed = 3.3;
       linked = k === 1;
       if (linked || !approach) {
         axis = { ...p, h: p.h + (t.towAngle || 0) / rad };
@@ -175,9 +217,14 @@ export function towVehicle(bay) {
       if (!k) linked = false;
     } else if (distance > 0) {
       approach = null;
-      distance = Math.max(0, distance - dt * Math.min(3.3, Math.sqrt(2.1*distance)));
+      const stop = Math.min(distance, path.stopAt?.(t) || 0);
+      speed = Math.min(3.3, speed + 1.05 * dt, Math.sqrt(2.1 * (distance - stop)));
+      distance = Math.max(stop, distance - dt * speed);
       pose = path.at(distance);
     }
-    return { pose, axis, bar: ease((k - .84) / .16), driving: linked || distance > 0 };
+    // The ramp can cache a stationary fleet until taxi starts. Once it
+    // does, keep checking route progress even during a taxi stop.
+    const idle = speed === 0 && (starting(t) || t?.phase === 'route');
+    return { pose, axis, bar: ease((k - .84) / .16), driving: linked || (distance > 0 && !idle) };
   };
 }
