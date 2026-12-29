@@ -59,7 +59,13 @@ for (const [origin,id] of pairs) {
   }
   site.update(gate);
   city.update({...gate,altitudeM:site.elevation},1);
-  assert.equal(!!site.cab,['EGLL','KJFK','OMDB','LFPG','SBGR'].includes(id));
+  if (id==='EDDF') {
+    const [x,north]=utm.fwd(8.5815361,50.0492795);
+    assert.equal(gate.id,'C15B');
+    assert.ok(gate.mapped && Math.hypot(gate.stop.x-x,gate.stop.z+north)<.01,
+      'C15B surveyed nose stop on the arriving chart');
+  }
+  assert.equal(!!site.cab,['EGLL','KJFK','OMDB','LFPG','SBGR','EDDF'].includes(id),id+' bridge');
   assert.equal(site.cab,cab,'no bridge exchange on city arrival');
   assert.deepEqual(gate,initial);
   if (available) assert.ok(checked>0,id+' actual city footprint overlap');
