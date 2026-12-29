@@ -61,7 +61,10 @@ export function taxiDriver(f,route,world,current=()=>true) {
     // carry the nose 25 cm further out so the inner bogie clears the
     // fillet. Fade back to the normal line before the runway hold.
     const gap=parallel?Math.abs(across(parallel,p)):Infinity;
-    const lead=route.inbound?5.05:4.9+.25*clamp(2-gap/base,0,1);
+    // A short S between a runway crossing and the apron can start the
+    // opposite turn while the inside main wheels still trail the first.
+    // Retain up to 85 cm more lead only through that reversal.
+    const lead=route.inbound ? 5.05+.85*clamp(reverse/.10,0,1) : 4.9+.25*clamp(2-gap/base,0,1);
     const limit=clamp(lead+(.4-cos)*22,lead,8.1);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);

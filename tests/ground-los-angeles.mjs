@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createWorldAirports} from '../src/maps/world-airports/index.js';
 import {across,clearance} from '../src/ground/taxi-graph.js';
-import {groundGame,models} from './ground-game.mjs';
+import {atStand} from '../src/ground/stands.js';
+import {groundGame,models,land} from './ground-game.mjs';
 import {loadTaxiCharts} from './ground-charts.mjs';
 
 const chart=process.argv.find(v=>v.startsWith('--chart='))?.slice(8);
@@ -51,4 +52,45 @@ for (const ident of ['6L','24R']) {
     assert.ok(!ops.active && !g.state.owner);
     console.log('PASS KLAX 156 → cross',cross.strip.ident,'→ hold, line up and clear',ident);
   } finally { g.dispose(); }
+}
+
+// On arrival the crossing apron exits via two opposing turns. Check the
+// main bogies against the measured centre lines, independent of the path
+// followed by the nose wheel. The draped lane is 13 m wide on each side.
+{
+  const g=groundGame('KLAX',{record,make});
+  const {gate,ops,press,until,permit,f}=g;
+  try {
+    await gate.prepareTaxi();
+    const legs=gate.chartPaths().flatMap(line=>line.slice(1).map((b,i)=>{
+      const a=line[i],dx=b.x-a.x,dz=b.z-a.z;
+      return {a,dx,dz,d2:dx*dx+dz*dz};
+    }));
+    const paved=q=>legs.some(({a,dx,dz,d2})=>{
+      const x=q.x-a.x,z=q.z-a.z,u=Math.max(0,Math.min(1,(x*dx+z*dz)/d2));
+      return (x-dx*u)**2+(z-dz*u)**2<=13**2;
+    });
+    await land(g,'6L');
+    const t=ops.active, bogies=f.spec.contacts.filter(c=>c.kind==='main');
+    press('planIn');until('vacate');
+    let samples=0;
+    const exit=t.lane.legs.find(l=>l.phase==='cross').goal;
+    for (const leg of t.lane.legs) {
+      until(leg.phase);
+      permit(leg.phase,'autoIn');
+      const driver=t.driver;
+      for (let i=0;i<22000 && t.phase==='taxiIn';i++) {
+        g.step();
+        if (driver.travelled<exit || driver.travelled>exit+2*f.spec.length) continue;
+        const pose={...f.position,h:f.heading};
+        for (const {position:p} of bogies) {
+          assert.ok(paved(atStand(pose,-p.z,p.x)),'inner wheel outside the surveyed taxiway at '+driver.travelled);
+          samples++;
+        }
+      }
+    }
+    assert.equal(t.phase,'parked');
+    assert.ok(samples>500 && t.guide.ready);
+    console.log('PASS KLAX 6L → 156 compound turn',samples,'bogie samples on pavement');
+  } finally {g.dispose();}
 }
