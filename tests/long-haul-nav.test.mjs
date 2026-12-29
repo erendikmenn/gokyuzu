@@ -1,9 +1,10 @@
 // node tests/long-haul-nav.test.mjs (also GK_FDM=wasm)
-// Fly the dispatched A350 through a real leg change on both sides of an overnight NAV save.
+// Fly through leg changes, HDG speed-limit releases and grid changes on both sides of a long-haul save.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setupPage } from './small-dom.mjs';
 import { gameDirectory } from './world-game-directory.mjs';
+import { sample } from './world-airfield-fixtures.mjs';
 
 const { store } = setupPage({ search: '?map=world&from=LTFM&to=KSFO&telemetry=0' });
 document.baseURI = location.href;
@@ -15,6 +16,10 @@ const { map } = await loadMap('world', { loadJSON: async path => JSON.parse(read
 useMap('world');
 const { createFixedWingModel, FDM } = await import('./fdm.mjs');
 const { default: spec } = await import('../src/aircraft/a350/spec.js');
+const { AIRCRAFT } = await import('../src/aircraft/registry.js');
+const { freeGrid } = await import('../src/maps/world/free-grid.js');
+const { carryApproach } = await import('../src/maps/world/approach-grid.js');
+const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { createRoute } = await import('../src/nav/route.js');
 const { createInThreadHost } = await import('../src/sim/host.js');
 const { createCruise } = await import('../src/flight/long-haul.js');
@@ -25,13 +30,19 @@ const { clearPlaces } = await import('../src/world-sf/cloud-field.js');
 const { runways } = map, spawn = map.spawns.find(s => s.id === map.defaultSpawns.a350);
 const world = { region: map.region, runways, playable: true, terrain: { levelAt: () => 2 }, getGroundHeight: () => 0,
   getObstacleHeight: () => -Infinity, isWater: () => false, hitTest: () => null };
-function flight() {
+async function* specsFor(category) {
+  for (const a of AIRCRAFT) {
+    if (a.category === category) yield (await import(`../src/aircraft/${a.id}/spec.js`)).default;
+  }
+}
+
+function flight(aircraft = spec) {
   const simHost = createInThreadHost({ world }), navRoute = createRoute();
-  const view = simHost.attach(createFixedWingModel(spec, { failureSeed: 7 }));
+  const view = simHost.attach(createFixedWingModel(aircraft, { failureSeed: 7 }));
   view.setRoute(navRoute);
   const input = { state: { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: 0 }, setThrottle(t) { this.state.throttle = t; } };
-  const state = { world, simHost, view, navRoute, input, readyAt: 1, def: { id: spec.id, spec },
-    choice: { map: 'world', aircraftId: spec.id, spawnId: spawn.id } };
+  const state = { world, simHost, view, navRoute, input, readyAt: 1, def: { id: aircraft.id, spec: aircraft },
+    choice: { map: 'world', aircraftId: aircraft.id, spawnId: map.defaultSpawns[aircraft.id] } };
   const cruise = createCruise(state, () => {});
   function fly(ticks, pitch = 0) {
     input.state.pitch = pitch;
@@ -42,11 +53,12 @@ function flight() {
   return { state, view, route: navRoute, input, cruise, fly };
 }
 
-async function resume(note = 'saved') {
-  const next = flight(), slots = openCruiseStore();
+async function resume(note = 'saved', aircraft = spec) {
+  const next = flight(aircraft), slots = openCruiseStore();
+  const start = map.spawns.find(s => s.id === next.state.choice.spawnId);
   next.state.paused = true;
-  next.view.reset(spawn, world);
-  assert.equal(await restoreCruise(next.state, slots, slots.latest, () => next.view.reset(spawn, world)), note);
+  next.view.reset(start, world);
+  assert.equal(await restoreCruise(next.state, slots, slots.latest, () => next.view.reset(start, world)), note);
   assert.ok(next.state.paused && !next.state.cruise);
   assert.equal(next.state.simHost.tick, 0);
   assert.equal(next.cruise.clock.rate, 1);
@@ -277,3 +289,160 @@ for (const offset of [0, 1500, -1500]) {
   assert.ok(validCheckpoint(checkpoint(after.state)));
 }
 console.log('PASS', FDM, 'last-fix save resumes in heading hold without another save slot');
+
+// The first tick alone cannot distinguish a remembered request from the displayed,
+// Mach-limited IAS. Fly through the release with and without a save, including
+// another HDG save made immediately on reopening, before the first physics tick.
+async function headingDescent(aircraft, mode, planIAS) {
+  const f = flight(aircraft);
+  f.view.reset({ x: 0, z: 0, altitude: 10668, heading: 0, speed: 230 }, world);
+  f.input.setThrottle(.5);
+  if (mode !== 'HDG') {
+    f.route.setDefaultAlt(10668);
+    f.route.setDefaultSpeed(planIAS === undefined ? { mach: .78 } : { ias: planIAS });
+    f.route.add(0, -240000);
+    f.view.setRoute(f.route);
+  }
+  f.view.command('autopilot');
+  f.fly(600);
+  const raw = planIAS ?? f.view.autopilot.speed + (.92 - .5) * 60;
+  if (planIAS === undefined) f.input.setThrottle(.92);
+  f.fly(60);
+  if (mode === 'end') {
+    // Place the fix halfway through the next step, clear of interpolation
+    // between the last two physics substeps in the published position.
+    const goal = f.view.position.z + f.view.velocity.z / 120;
+    assert.ok(f.route.move(f.route.activeWaypoint.id, 0, goal));
+    f.fly(1);
+    assert.ok(f.view.position.z <= goal && f.route.hasActive && f.view.autopilot.lnav);
+  } else if (mode === 'turn') {
+    f.input.state.roll = .5;
+    f.fly(1);
+    f.input.state.roll = 0;
+    assert.ok(f.route.hasActive && !f.view.autopilot.lnav);
+  }
+  const record = checkpoint(f.state);
+  assert.equal(record.ap.lnav, mode === 'end');
+  assert.ok(record.ap.speed < raw - 3);
+  assert.ok(openCruiseStore().write(record));
+  const once = await resume('saved', aircraft);
+  assert.deepEqual(targets(once), targets(f));
+  const held = checkpoint(once.state);
+  assert.equal(held.ap.holdSpeed, raw);
+  assert.ok(openCruiseStore().write(held));
+  const twice = await resume('saved', aircraft);
+  for (const run of [f, once, twice]) {
+    run.fly(1);
+    assert.ok(run.view.autopilot.on && !run.view.autopilot.lnav);
+    assert.ok(run.view.autopilot.speed < raw - 3);
+    run.view.setAutopilotTargets({ altitude: 8500 });
+    run.fly(240 * 60);
+    assert.ok(run.view.autopilot.on && run.view.altitude < 8600);
+  }
+  assert.equal(f.view.autopilot.speed, raw);
+  assert.deepEqual([targets(once), targets(twice)], [targets(f), targets(f)], aircraft.id + ' ' + mode);
+  return held;
+}
+for await (const aircraft of specsFor('airliner')) {
+  await headingDescent(aircraft, 'end');
+  await headingDescent(aircraft, 'HDG');
+}
+const held = await headingDescent(spec, 'turn');
+await headingDescent(spec, 'end', 165);
+await headingDescent(spec, 'turn', 165);
+console.log('PASS', FDM, 'last-fix and HDG saves recover the uninterrupted IAS after descent');
+
+// Old HDG saves know only the displayed speed. Never interpret malformed NAV
+// fields as a heading hold, or replace a good backup with an impossible request.
+const legacyHdg = structuredClone(held);
+delete legacyHdg.ap.holdSpeed;
+assert.ok(openCruiseStore().write(legacyHdg));
+const oldHdg = await resume();
+assert.deepEqual(targets(oldHdg), [held.ap.altitude, held.ap.speed]);
+oldHdg.fly(1);
+assert.ok(oldHdg.view.autopilot.on && !oldHdg.view.autopilot.lnav);
+store.set(SAVE_KEY + '.previous', JSON.stringify(held));
+for (const bad of [{ holdSpeed: null }, { holdSpeed: '160' }, { holdSpeed: NaN }, { holdSpeed: -1 }, { holdSpeed: 1200 },
+  { selected: false }, { selected: true }, { speedRequest: 160 }, { lnav: true }]) {
+  const corrupt = { ...held, ap: { ...held.ap, ...bad } };
+  assert.equal(validCheckpoint(corrupt), false);
+  store.set(SAVE_KEY, JSON.stringify(corrupt));
+  assert.ok(openCruiseStore().recovered);
+}
+store.set(SAVE_KEY, JSON.stringify({ ...held, ap: { ...held.ap, holdSpeed: spec.limits.vmo } }));
+const hdgFallback = await resume('rollback');
+assert.equal(checkpoint(hdgFallback.state).ap.holdSpeed, held.ap.holdSpeed);
+hdgFallback.input.setThrottle(held.lever - .25);
+hdgFallback.fly(1);
+assert.equal(hdgFallback.view.autopilot.speed, held.ap.speed - 15);
+console.log('PASS', FDM, 'legacy HDG, malformed requests, backup recovery and first-tick lever input');
+
+async function rejectExtraHold(record, aircraft) {
+  assert.equal(record.ap.holdSpeed, undefined);
+  store.set(SAVE_KEY + '.previous', JSON.stringify(record));
+  store.set(SAVE_KEY, JSON.stringify({ ...record, ap: { ...record.ap, holdSpeed: 165 } }));
+  const recovered = await resume('rollback', aircraft);
+  assert.deepEqual(targets(recovered), [record.ap.altitude, record.ap.speed]);
+}
+
+// An unflown final leg can supply an IAS for a future HDG transition. It
+// must still fly the plan when the saved position is short of that fix.
+const planned = atAltitude({ ias: 165 });
+await rejectExtraHold(checkpoint(planned.state), spec);
+planned.route.remove(planned.route.user[1].id);
+const finalLeg = checkpoint(planned.state);
+assert.equal(finalLeg.ap.holdSpeed, 165);
+assert.ok(openCruiseStore().write(finalLeg));
+const stillNav = await resume();
+stillNav.fly(1);
+assert.equal(checkpoint(stillNav.state).ap.selected, false);
+stillNav.route.setDefaultSpeed({ ias: 135 });
+stillNav.fly(1);
+assert.equal(stillNav.view.autopilot.speed, 135);
+console.log('PASS', FDM, 'a pending HDG speed cannot override NAV or enter a non-final leg');
+
+// The diversion moves to a new grid while the fighter is still flying a user leg.
+// Save between the reproject notification and the tick that consumes it.
+for await (const fighter of specsFor('fighter')) {
+  const f = flight(fighter), r = f.route;
+  const grid = freeGrid(sample('EGLL')), before = grid.basis;
+  const { airport } = map.projectField(sample('LFPG'), grid);
+  const end = runwayEnds({ airports: [airport] }).find(e => e.landing);
+  f.view.reset({ x: 0, z: -270000, altitude: 3000, heading: 0, speed: 220 }, world);
+  f.input.setThrottle(.5);
+  const active = r.add(0, -380000, { alt: 3000 });
+  r.add(0, -450000, { alt: 4200 });
+  assert.ok(r.setApproach(end, fighter.category));
+  f.view.setRoute(r);
+  assert.ok(f.view.engageNav());
+  f.fly(60);
+  f.fly(75 * 60, 1);
+  const selected = f.view.autopilot.altitude, { version, editVersion, seq } = r;
+  assert.ok(Math.abs(selected - 6000) < 1e-6);
+  assert.ok(grid.follow(f.view.position));
+  carryApproach(r, before, grid.basis);
+  assert.equal(r.version, version + 1);
+  assert.equal(r.editVersion, editVersion);
+  assert.equal(r.seq, seq);
+  assert.equal(r.activeWaypoint, active);
+  const paused = checkpoint(f.state);
+  f.fly(1);
+  assert.deepEqual([paused.ap.altitude, f.view.autopilot.altitude], [selected, selected], fighter.id);
+  r.setSpeed(active.id, { ias: 180 });
+  f.fly(1);
+  assert.deepEqual(targets(f), [selected, 180]);
+  r.setAlt(active.id, 4200);
+  assert.equal(checkpoint(f.state).ap.altitude, 4200);
+  f.fly(1);
+  assert.equal(f.view.autopilot.altitude, 4200);
+  f.fly(60, 1);
+  assert.ok(f.view.autopilot.altitude > 4239);
+  r.remove(active.id);
+  f.fly(1);
+  assert.equal(f.view.autopilot.altitude, 4200);
+  r.clear();
+  f.fly(1);
+  assert.ok(f.view.autopilot.on && !f.view.autopilot.lnav);
+  await rejectExtraHold(checkpoint(f.state), fighter);
+}
+console.log('PASS', FDM, 'fighter altitude survives a grid change, active altitude and leg replacements still win');

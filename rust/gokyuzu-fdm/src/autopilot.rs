@@ -248,19 +248,20 @@ impl FixedWing {
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
     }
 
-    /// Long-haul restore after NAV engagement. Match the rebuilt leg and its plan just as in
-    /// fixedwing-autopilot.js so subsequent edits and sequencing still replace the pilot's targets.
+    /// Long-haul restore after HDG or NAV engagement. Only NAV tracks the rebuilt leg's plan.
     pub fn restore_nav_targets(&mut self, altitude: f64, speed: f64, request: Option<f64>, lever: f64) -> bool {
-        let Some(route) = self.route.as_ref() else { return false; };
-        let nav = &self.lnav.out;
-        if !self.autopilot.on || !self.autopilot.lnav || !self.nav_present || !nav.valid ||
-            !route.has_active() || nav.index != route.active { return false; }
+        if !self.autopilot.on { return false; }
         let st = &mut self.ap;
-        st.nav_seq = nav.seq as f64; st.nav_ver = route.version as f64;
-        st.nav_id = Some(route.wp(nav.index).id); st.nav_alt = nav.alt;
-        st.nav_speed = if self.fighter { f64::NAN } else { nav.speed };
-        st.nav_mach = if crate::js::is_finite(nav.spd_mach) { nav.spd_mach } else { 0.0 };
-        st.nav_auto = nav.spd_auto;
+        if self.autopilot.lnav {
+            let Some(route) = self.route.as_ref() else { return false; };
+            let nav = &self.lnav.out;
+            if !self.nav_present || !nav.valid || !route.has_active() || nav.index != route.active { return false; }
+            st.nav_seq = nav.seq as f64; st.nav_ver = route.version as f64;
+            st.nav_id = Some(route.wp(nav.index).id); st.nav_alt = nav.alt;
+            st.nav_speed = if self.fighter { f64::NAN } else { nav.speed };
+            st.nav_mach = if crate::js::is_finite(nav.spd_mach) { nav.spd_mach } else { 0.0 };
+            st.nav_auto = nav.spd_auto;
+        }
         st.speed_selected = request.is_some(); st.speed_request = request; st.last_lever = Some(lever);
         self.autopilot.altitude = altitude; self.autopilot.speed = speed;
         self.ap_set_mode();
@@ -510,12 +511,12 @@ impl FixedWing {
         }
         if nav_ok {
             let nav = self.lnav.out;
-            // Route edits can concern a different point or just the speed.
+            // Reprojection, a future edit or a speed edit can bump the version on the same leg.
             let route = self.route.as_ref().unwrap();
             let id = Some(route.wp(nav.index).id);
             let new_leg = nav.seq as f64 != self.ap.nav_seq || id != self.ap.nav_id;
             if new_leg || route.version as f64 != self.ap.nav_ver {
-                let changed = new_leg || nav.alt != self.ap.nav_alt || !self.s.airliner;
+                let changed = new_leg || nav.alt != self.ap.nav_alt;
                 self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = route.version as f64;
                 self.ap.nav_id = id; self.ap.nav_alt = nav.alt;
                 if changed && crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }

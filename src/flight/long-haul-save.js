@@ -18,6 +18,10 @@ const speed = (p) => optional(p.spd, 900) && optional(p.mach, 4) && (p.spd === n
 
 // Earlier v1 records carry only the displayed speed. It cannot tell us whether the pilot moved the lever.
 function validSelection(a) {
+  // HDG can also inherit a limited IAS from a managed final leg. This is
+  // separate from a pilot selection, which belongs exclusively to NAV.
+  if (a.holdSpeed !== undefined) return range(a.holdSpeed, 20, 1100) && a.speedRequest === undefined &&
+    (a.lnav ? a.selected === false : a.selected === undefined);
   if (a.selected === undefined) return a.speedRequest === undefined;
   return a.lnav && flag(a.selected) && (a.selected ? range(a.speedRequest, 20, 1100) : a.speedRequest === undefined);
 }
@@ -105,12 +109,13 @@ export function checkpoint(state) {
       f.gearHandleDown || f.gear > 0.01 || f.flapsIndex || f.assist?.app || f.stalled ||
       (a.on && (!a.athr || !/^(HDG|NAV) (ALT|CLB|DES)$/.test(a.mode) || (a.lnav && r.onApproach)))) return null;
   const ap = a.on ? { lnav: !!a.lnav, altitude: a.altitude, heading: a.heading, speed: a.speed } : null;
-  if (ap?.lnav) {
+  if (ap) {
     const nav = state.simHost.model.navTargets();
     if (!nav) return null;   // a stale core cannot distinguish automatic from selected speed
     ap.altitude = nav.altitude;
-    ap.selected = nav.request !== null;
+    if (ap.lnav) ap.selected = nav.request !== null;
     if (ap.selected) ap.speedRequest = nav.request;
+    else if (nav.holdSpeed !== null) ap.holdSpeed = nav.holdSpeed;
   }
   const { x, y, z } = f.position;
   const s = {
@@ -239,10 +244,17 @@ function applyCheckpoint(state, s, reset) {
         route.origin.x = s.route.origin.x; route.origin.z = s.route.origin.z;
         f.setRoute(route);
       }
-      // setRoute runs LNAV at the saved position. If it already crossed the fix, let the new leg take over.
-      if (s.ap.lnav && route.active === s.route.active) {
-        if (!host.exec('restoreNavTargets', s.ap.altitude, s.ap.speed, s.ap.speedRequest ?? null, s.lever)) throw new Error('NAV targets');
-      } else f.setAutopilotTargets({ altitude: s.ap.altitude, heading: ended ? s.heading : s.ap.heading, speed: s.ap.speed });
+      const { altitude, speed, speedRequest, holdSpeed = null } = s.ap;
+      if (holdSpeed !== null && (def.spec.category !== 'airliner' || holdSpeed >= (def.spec.limits.vmo ?? 180) ||
+          (s.ap.lnav && (s.route.approach || s.route.active !== s.route.user.length - 1)))) throw new Error('HDG speed');
+      // setRoute already sampled the saved position. A new leg takes over both
+      // targets, while HDG keeps the last request through temporary speed limits.
+      const hdg = !f.autopilot.lnav;
+      if (hdg) f.setAutopilotTargets({ heading: ended ? s.heading : s.ap.heading });
+      if (hdg || route.active === s.route.active) {
+        const request = speedRequest ?? (hdg ? holdSpeed : null);
+        if (!host.exec('restoreNavTargets', altitude, speed, request, s.lever)) throw new Error('autopilot targets');
+      } else f.setAutopilotTargets({ altitude, speed });
     }
     f.clearPendingThrottle();
     input.setThrottle(s.lever);

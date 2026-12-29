@@ -185,26 +185,57 @@ export function keepApproach(prev, runways, x, z, headingRad, maxDist = 35000) {
   return findApproach(runways, x, z, headingRad, maxDist);
 }
 
+// A version bump can also mean a new grid or an edit to a later point. Resolve
+// the active plan the same way on the next tick and on a save before that tick.
+function newNavLeg(st, id, seq) {
+  return id !== st.navId || seq !== st.navSeq;
+}
+
+function navAltitude(spec, st, newLeg, alt, current) {
+  return Number.isFinite(alt) && (newLeg || alt !== st.navAlt)
+    ? clamp(alt, 0, spec.serviceCeiling ?? 12500) : current;
+}
+
+function planMach(mach) {
+  return Number.isFinite(mach) ? mach : 0;
+}
+
+// On a Mach leg IAS varies continuously, and automatic speed can change units.
+function speedPlanChanged(st, auto, mach, ias) {
+  return auto !== st.navAuto || (!auto && (mach !== st.navMach || (!mach && ias !== st.navSpeed)));
+}
+
+// An airliner in HDG keeps applying the limits to the same IAS. Only save a
+// separate target if a temporary limit hides it. VMO never lifts in flight.
+function holdSpeedForSave(m, raw) {
+  if (m.spec.category !== 'airliner' || !Number.isFinite(raw)) return null;
+  const speed = clamp(raw, 20, (m.spec.limits.vmo ?? 180) - 5 * KT);
+  return speed === m.autopilot.speed ? null : speed;
+}
+
 // A paused chart edit or NAV engagement can precede the first tick that applies its plan.
 // Resolve the pending targets on save without stepping the model or persisting waypoint ids.
 export function navTargetsForSave(m, st) {
-  const route = m.route, w = route?.activeWaypoint;
-  if (!w || !st) return null;
-  const same = st.navId === w.id && st.navSeq === route.seq;
-  let altitude = m.autopilot.altitude, request = same && st.speedSelected ? st.speedRequest : null;
-  if (!same || st.navVer !== route.version) {
+  if (!st) return null;
+  const { autopilot: A, route } = m;
+  if (!A.lnav) return { altitude: A.altitude, request: null, holdSpeed: holdSpeedForSave(m, st.speedRequest) };
+  const w = route?.activeWaypoint;
+  if (!w) return null;
+  const newLeg = newNavLeg(st, w.id, route.seq);
+  let altitude = A.altitude, request = !newLeg && st.speedSelected ? st.speedRequest : null;
+  if (newLeg || st.navVer !== route.version) {
     const alt = route.altFor(w);
-    if (Number.isFinite(alt) && (!same || alt !== st.navAlt || m.fighter)) {
-      altitude = clamp(alt, 0, m.spec.serviceCeiling ?? 12500);
-    }
+    altitude = navAltitude(m.spec, st, newLeg, alt, altitude);
     if (request !== null) {
       const p = legSpeed(route, w, m.spec.category, alt ?? m.altitude);
-      const mach = Number.isFinite(p.mach) ? p.mach : 0;
-      const changed = mach !== st.navMach || (!mach && iasOf(p, m.altitude) !== st.navSpeed);
-      if (p.auto !== st.navAuto || (!p.auto && changed)) request = null;
+      if (speedPlanChanged(st, p.auto, planMach(p.mach), iasOf(p, m.altitude))) request = null;
     }
   }
-  return { altitude, request };
+  // The next LNAV sample can cross the final fix. HDG then inherits the
+  // last IAS even if it came from the route. A lever selection already carries it.
+  const holdSpeed = request === null && !newLeg && !route.approach && route.active === route.user.length - 1
+    ? holdSpeedForSave(m, st.speedSelected ? st.speedRequest : st.navSpeed) : null;
+  return { altitude, request, holdSpeed };
 }
 
 export function createAutopilot(m) {
@@ -250,14 +281,17 @@ export function createAutopilot(m) {
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
 
-  // The rebuilt route has fresh ids and counters. Remember its plan separately from the pilot's targets
-  // so the first tick continues this leg and the next real sequence or edit still wins.
+  // Both HDG and NAV need the displayed IAS, the underlying request and the lever
+  // reference. Only NAV needs the rebuilt leg's fresh ids and plan for future edits.
   function restoreNavTargets(altitude, speed, request, lever) {
-    const nav = m.nav, route = m.route;
-    if (!A.on || !A.lnav || !nav?.valid || !route?.hasActive || nav.index !== route.active) return false;
-    st.navSeq = nav.seq; st.navVer = route.version; st.navId = route.activeWaypoint.id; st.navAlt = nav.alt;
-    st.navSpeed = fighter ? NaN : nav.speed;   // fighters apply route speed only on a speed change
-    st.navMach = Number.isFinite(nav.spdMach) ? nav.spdMach : 0; st.navAuto = nav.spdAuto;
+    if (!A.on) return false;
+    if (A.lnav) {
+      const nav = m.nav, route = m.route;
+      if (!nav?.valid || !route?.hasActive || nav.index !== route.active) return false;
+      st.navSeq = nav.seq; st.navVer = route.version; st.navId = route.activeWaypoint.id; st.navAlt = nav.alt;
+      st.navSpeed = fighter ? NaN : nav.speed;   // fighters apply route speed only on a speed change
+      st.navMach = planMach(nav.spdMach); st.navAuto = nav.spdAuto;
+    }
     st.speedSelected = request !== null; st.speedRequest = request; st.lastLever = lever;
     A.altitude = altitude; A.speed = speed;
     setMode();
@@ -501,18 +535,14 @@ export function createAutopilot(m) {
       // The chart also increments version for speed changes and edits to future
       // points. Only a new leg or a changed plan for THIS point replaces a trim.
       const id = m.route.waypoints[nav.index].id;
-      const newLeg = nav.seq !== st.navSeq || id !== st.navId;
+      const newLeg = newNavLeg(st, id, nav.seq);
       if (newLeg || m.route.version !== st.navVer) {
-        const changed = newLeg || nav.alt !== st.navAlt || spec.category !== 'airliner';
+        if (!st.phase) A.altitude = navAltitude(spec, st, newLeg, nav.alt, A.altitude);
         st.navSeq = nav.seq; st.navVer = m.route.version; st.navId = id; st.navAlt = nav.alt;
-        if (changed && Number.isFinite(nav.alt) && !st.phase) A.altitude = clamp(nav.alt, 0, spec.serviceCeiling ?? 12500);
       }
       if (Number.isFinite(nav.speed)) {
-        // IAS varies continuously on a Mach leg. Compare the actual selection,
-        // so the conversion does not cancel the pilot's lever movement.
-        const mach = Number.isFinite(nav.spdMach) ? nav.spdMach : 0;
-        const changed = fighter ? nav.speed !== st.navSpeed : newLeg || nav.spdAuto !== st.navAuto ||
-          (!nav.spdAuto && (mach !== st.navMach || (!mach && nav.speed !== st.navSpeed)));
+        const mach = planMach(nav.spdMach);
+        const changed = fighter ? nav.speed !== st.navSpeed : newLeg || speedPlanChanged(st, nav.spdAuto, mach, nav.speed);
         st.navSpeed = nav.speed; st.navMach = mach; st.navAuto = nav.spdAuto;
         if (changed) st.speedSelected = false;
         if (!st.phase && (changed || !fighter)) {
