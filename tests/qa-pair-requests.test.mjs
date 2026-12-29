@@ -1,3 +1,5 @@
+// A successful second request can close a failure only for the same
+// range after its body has actually finished downloading.
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {trackPairRequests} from '../tools/qa/pair-requests.mjs';
@@ -16,6 +18,14 @@ function send(range,status,{path=file,method='GET',headers={},error,finish=true}
 }
 const right={'content-range':'bytes 978366-1053841/2692650','content-length':'75476'};
 const other={'content-range':'bytes 2563046-2632107/2692650','content-length':'69062'};
+const waiting=send(range,206,{headers:right,finish:false});
+assert.deepEqual([...unresolved],[key],'first range has headers only');
+const duplicate=send(range,206,{headers:right,finish:false});
+page.emit('requestfinished',waiting);
+assert.deepEqual([...unresolved],[key],'second copy is still loading');
+page.emit('requestfinished',duplicate);
+assert.equal(unresolved.size,0);
+assert.deepEqual(report.responses,{});
 send(range,502);
 send('bytes=2412776-2492779',200, {headers:{'content-length':'2692650'}});
 send('bytes=2563046-2632107',206,{headers:other});
@@ -36,6 +46,9 @@ page.emit('requestfinished',retry);
 assert.equal(unresolved.size,0);
 assert.deepEqual(report.responses[key].slice(-2),['net::ERR_CONNECTION_RESET',206]);
 send(range,503);
+send(range,204);
+assert.deepEqual([...unresolved],[key],'empty response cannot repair a map');
+assert.deepEqual(report.responses[key].slice(-2),[503,204]);
 send(range,200,{headers:{'content-encoding':'gzip','content-length':'78965'}});
 assert.equal(unresolved.size,0);
 send('',0,{path:'/camera.js',error:'net::ERR_TIMED_OUT'});

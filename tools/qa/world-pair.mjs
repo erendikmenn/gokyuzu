@@ -621,6 +621,10 @@ try {
     if (m.peakBank > 30 || m.peakErrorM > 1000) issues.add('Unstable route tracking');
     if (m.errors.length) issues.add('Terrain errors recorded');
   }
+  // Late survey responses may have headers while their bodies are in flight.
+  // Let them settle before taking the final network snapshot.
+  const settleBy = Date.now() + 1800;
+  while (failed.size && Date.now() < settleBy && !page.isClosed()) await pause(60).catch(() => {});
   report.unresolved = [...failed];
   report.errors = [...issues];
   if (report.errors.length || failed.size) process.exitCode = 1;
