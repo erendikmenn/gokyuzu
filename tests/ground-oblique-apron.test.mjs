@@ -10,11 +10,12 @@ import a320neo from '../src/aircraft/a320neo/spec.js';
 import b737 from '../src/aircraft/b737/spec.js';
 
 // Rotated and mirrored geometry of the oblique stub behind KOAK 25.
-// The surveyed lane stops at the tail; a push facing that end cannot taxi out.
-for (const h of [0,80.44,307]) for (const side of [-1,1]) for (const reverse of [false,true]) {
+// The surveyed lane stops at the tail. The same forward route must work
+// when its tip sits on either side of the push axis or exactly touches it.
+for (const offset of [-3,0,3,9.8]) for (const h of [0,80.44,307]) for (const side of [-1,1]) for (const reverse of [false,true]) {
   const gate={x:458003.7,z:-450631.3,headingDeg:h,heading:h*Math.PI/180,mapped:true,id:'25',icao:'TEST',h};
   const point=(x,z)=>atStand(gate,-z,side*x);
-  const lane=[point(-3,133),point(138,281)];
+  const lane=[point(offset,133),point(138,281)];
   const ends=lane.map(p=>({...p}));
   if (reverse) lane.reverse();
   const paths=[lane];
@@ -37,7 +38,10 @@ for (const h of [0,80.44,307]) for (const side of [-1,1]) for (const reverse of 
   assert.equal(test(paths,paved,strips,()=>false),null);
   assert.equal(test(paths,p=>Math.abs((p.x-gate.x)*Math.cos(gate.heading)+(p.z-gate.z)*Math.sin(gate.heading))>4),null);
   assert.equal(test([...paths,[ends[0],point(-60,135)]]),null,'existing connected junction');
-  assert.equal(test([...paths,[point(-3,49),point(-3,196)]]),null,'interior of a separate taxi lane');
+  assert.equal(test([...paths,[point(offset,49),point(offset,196)]]),null,'interior of a separate taxi lane');
+  assert.equal(test([...paths,[point(offset+1.3,112),point(offset+1.3,183)]]),null,'within graph snapping tolerance');
+  assert.equal(test([[point(10.1,133),point(138,281)]]),null,'outside the stand axis corridor');
+  assert.equal(test([[point(12,114),point(3,133),point(138,281)]]),null,'not the end of the path');
   assert.equal(test([[point(-42,72),point(120,215)]]),null,'existing through lane');
   assert.equal(test([[point(-3,133),point(130,153)]]),null,'ordinary push geometry');
   assert.equal(test([[point(-3,133),point(65,323)]]),null,'excessive turn');
@@ -55,6 +59,9 @@ for (const h of [0,80.44,307]) for (const side of [-1,1]) for (const reverse of 
     const site=worldApron({gate:resident,x:gate.x,z:gate.z,regional:'sf',radius:1200},airport,null,spec);
     const connected=site.taxiPaths();
     assert.equal(connected.at(-1).apronExit,true);
+    const choices=towOptions(stop,spec,connected);
+    assert.equal(choices[0]?.kind,'link','prefer the connected route with the full chart present');
+    assert.ok(side*(choices[0].exit.h-h)>90 && side*(choices[0].exit.h-h)<=122);
     assert.equal(connected,site.taxiPaths());
     assert.equal(paths.length,1);
     assert.equal(site.ground.children.filter(o=>o.name==='apt-taxiway').length,1,'guidance never proves its own pavement');

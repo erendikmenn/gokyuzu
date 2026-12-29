@@ -114,18 +114,20 @@ export function spurExit(gate,paths,paved,strips,open) {
     if (path.apronExit) return null;
     const first=path[i-1],last=path[i];
     const [x,z]=local(first), [u,v]=local(last);
-    if (x*u>0 || Math.abs(x-u)<1) continue;
+    const start=i===1 && Math.abs(x)<10;
+    const end=i===path.length-1 && Math.abs(u)<10;
+    // A surveyed dead end can fall just short of the centreline. Its
+    // extrapolation only locates the turn; the join must lie on the lane.
+    if (Math.abs(x-u)<1 || (x*u>0 && !start && !end)) continue;
     const depth=z-x*(v-z)/(u-x);
     if (depth<60 || depth>170) continue;
     // Never replace an existing through line, a junction, or a parallel branch.
     if (spur) return null;
-    const start=i===1 && Math.abs(x)<10;
-    const end=i===path.length-1 && Math.abs(u)<10;
     if (!start && !end) return null;
     const side=start ? u : x, back=start ? v : z;
     const slope=(back-depth)/Math.abs(side);
     if (!(Math.abs(side)>60 && slope>.64 && slope<1.4)) return null;
-    spur={side,slope,depth,tip:start ? first : last,path,i};
+    spur={side,slope,depth,tip:start ? first : last,offset:start ? x : u,path,i};
   }
   if (!spur) return null;
   // The graph also joins a short branch to the interior of a long segment.
@@ -139,6 +141,7 @@ export function spurExit(gate,paths,paved,strips,open) {
   }
   const sign=Math.sign(spur.side), runways=otherStrips(strips);
   for (const reach of [24,32,16]) {
+    if ((reach-sign*spur.offset)*Math.hypot(1,spur.slope)<=20) continue;
     const back=spur.depth+spur.slope*reach;
     const depth=back-.48*reach;
     if (depth>165) continue;
