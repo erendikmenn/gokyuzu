@@ -36,7 +36,7 @@ function facingAway(signs,x,z,dx,dz) {
   return false;
 }
 
-function paintedBar(paint,points,hold,crossing=false) {
+function paintedBar(paint,points,hold) {
   const {geometry,origin,position}=paint;
   const pos=geometry?.attributes?.position?.array,color=geometry?.attributes?.color?.array;
   const ix=geometry?.index?.array;
@@ -102,7 +102,7 @@ function paintedBar(paint,points,hold,crossing=false) {
       if(Math.abs(p.gap-q.gap)>.08 || Math.abs(p.at-q.at)>2.5)continue;
       const at=(p.at+q.at)*.5;
       if(at<min || at>max || at>=nearest)continue;
-      if(crossing && paint.signs && facingAway(paint.signs,x+at*dx,z+at*dz,dx,dz))continue;
+      if(paint.signs && facingAway(paint.signs,x+at*dx,z+at*dz,dx,dz))continue;
       nearest=at;
     }
   }
@@ -127,7 +127,7 @@ export function crossingHolds(lane,apt,spec) {
   const overhang=Math.max(0,spec.length/2+front.position.z);
   const legs=[];
   for(const leg of lane.legs) {
-    const mark=leg.short && paintedBar(paint,lane.points,leg.goal,true);
+    const mark=leg.short && paintedBar(paint,lane.points,leg.goal);
     if(mark==null || mark>=leg.goal+overhang+3){legs.push(leg);continue;}
     if(leg.phase!=='inbound' && leg.phase!=='route')return null;
     const goal=mark-overhang-10,prev=legs.at(-1);

@@ -155,5 +155,22 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
   }
   const reverse=paint({x:0,z:210},{x:0,z:211},{reverse:true});
   assert.equal(crossingHolds({...incoming,points:junction},reverse,a350).legs[1].goal,205);
+
+  // A reverse hold at the exit of another runway can be only a few metres
+  // from the departure hold. It must not remove the selected pushback path.
+  const final=split(303);
+  final[1].junction=true;
+  const end={ident:'11L'};
+  const departure={points:final,end,hold:305,legs:[
+    {phase:'route',goal:125,short:strip},{phase:'cross',strip,goal:290},{phase:'route',goal:305},
+  ]};
+  const exitBar=reverse=>paint({x:0,z:300},{x:0,z:301},{reverse});
+  const valid=departureHold(departure,exitBar(true),a350);
+  assert.ok(valid,'a sign facing the other way cannot block line-up');
+  assert.equal(valid.mark,undefined);
+  assert.equal(valid.legs.at(-1).short,end,'crossing clearance still ends at the departure hold');
+  assert.equal(valid.legs.at(-1).goal,valid.hold);
+  assert.ok(valid.hold>=292 && valid.hold<=305);
+  assert.equal(departureHold(departure,exitBar(false),a350),null,'protect the unlabelled bar');
 }
 console.log('PASS true threshold crossings, both strip frames, mirrored turns and 3 aircraft');
