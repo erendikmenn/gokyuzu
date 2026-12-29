@@ -5,6 +5,7 @@ import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { terraceFrames,terraceWalls } from './city-terraces.js';
 import { towerFronts } from './city-facade-parts.js';
+import { surveyFronts,surveyPlan,surveyWall } from './city-survey-front.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
 
@@ -92,6 +93,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   }
 
   const axis={};
+  const records=!ranks&&surveyFronts(x,y,extent);
   const fronts=ranks?null:towerFronts(buildings,lat,lon,scale,extent/2);
   for(const b of buildings) {
     if(capacity-n<15)break;
@@ -150,7 +152,8 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
       allowance+=crest;
       grant+=crest;
     }
-    const facade=tower&&height-base>=2.6?
+    const surveyed=records&&surveyPlan(records,b,Math.min(grant,space),style.tower);
+    const facade=!surveyed&&tower&&height-base>=2.6?
       facadePlan(b,front,style,flat,sides,axis,Math.min(grant,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
@@ -161,6 +164,13 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
         const dx=X-x,dz=Z-z,length=Math.hypot(dx,dz);
         if(length<.05)continue;
         const nx=packed(dz/length),nz=packed(-dx/length);
+        if(surveyed) {
+          const before=n;
+          surveyWall(surveyed,panel,i,x,z,X,Z,nx,nz,length,skirt,top);
+          space-=n-before-4;
+          allowance-=n-before-4;
+          continue;
+        }
         let lower=base,bottom=skirt;
         const band=style.ground,narrow=length<.55*style.wall.width;
         const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
