@@ -1,4 +1,5 @@
 import { cityPreview } from './city-preview.js';
+import { applyCityDaylight } from './city-daylight.js';
 import { ktx2Wanted } from '../../core/ktx2-textures.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay } from '../../core/assets.js';
@@ -15,6 +16,8 @@ function release(atlas) {
 // mutate cityMaterialState or share ownership of the native scene's textures.
 export function cityMaterials(ctx,night,stats) {
   const {renderer,quality,loader}=ctx;
+  // ctx.daylight selects the cinema grade. Classic day uses the same sky.
+  const day=!night&&!ctx.nightK&&!ctx.night&&!renderer?.isWebGPURenderer;
   // The full atlas may finish decoding after the loading screen is gone.
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
@@ -24,9 +27,12 @@ export function cityMaterials(ctx,night,stats) {
   let retryAt=0,failures=0;
   function lighting(next) {
     next.uniforms.uCityNight.value=night?1:0;
-    if(ctx.daylight)for(const m of [next.material,next.materialFar]) {
-      m.color.setRGB(.83,.9,1.02);
-      m.envMapIntensity=.88;
+    for(const m of [next.material,next.materialFar]) {
+      if(ctx.daylight) {
+        m.color.setRGB(.83,.9,1.02);
+        m.envMapIntensity=.88;
+      }
+      if(day)applyCityDaylight(m);
     }
     return next;
   }
