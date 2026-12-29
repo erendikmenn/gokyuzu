@@ -10,7 +10,7 @@ from PIL import Image
 
 from survey_index import atomic, code
 from survey_pack import reader, write_pack
-from survey_water import classified_alpha, replace_alpha
+from survey_water import BORDER, CLASSES, WATER, classified_alpha, replace_alpha
 
 
 def sampled_water(tile, n, x, y, size=512):
@@ -36,9 +36,27 @@ def decode(data):
         return np.array(im.convert('RGBA'))
 
 
-def correct(source, classes, water):
+def neighbouring_cover(classes, n, x, y, crop):
+    """Read exactly the support of the widest filter, even across the date line."""
+    # If a neighbour is missing, mirror water only. A wide lake should not
+    # grow a dry seam, and a roof still needs direct evidence on every side.
+    result = np.pad(np.where(classes == WATER, classes, 0), BORDER, mode='reflect')
+    edges = ((-1, slice(0, BORDER), slice(-BORDER, None)),
+             (0, slice(BORDER, -BORDER), slice(None)),
+             (1, slice(-BORDER, None), slice(0, BORDER)))
+    for dy, row, src_y in edges:
+        if not 0 <= y + dy < 180 * n:
+            continue
+        for dx, col, src_x in edges:
+            other = classes if dx == dy == 0 else crop(n, (x + dx) % (360 * n), y + dy)
+            if other is not None:
+                result[row, col] = other[src_y, src_x]
+    return result
+
+
+def correct(source, classes, water, *, surround=None):
     rgba = decode(source)
-    alpha = classified_alpha(rgba, classes, water)
+    alpha = classified_alpha(rgba, classes, water, surround=surround)
     before = rgba[:, :, 3]
     if np.array_equal(alpha, before):
         return None
@@ -63,17 +81,27 @@ def build(pages, files, covers, out):
                 raise ValueError('Invalid coastline page ' + key)
             return np.array(im.convert('RGBA').getchannel('A'))
 
+    @lru_cache(maxsize=16)
+    def crop(n, x, y):
+        name = f's2_{n}_{x}_{y}.npy'
+        path = next((d / name for d in covers if (d / name).is_file()), None)
+        if path is None:
+            return None
+        classes = np.load(path, allow_pickle=False)
+        if classes.shape != (512, 512) or classes.dtype != np.uint8 or not CLASSES[classes].all():
+            raise ValueError('Invalid WorldCover crop ' + name)
+        return classes
+
     def patches():
         for key in sorted(k for k in pages if k.startswith('s2/')):
             code(key)
-            name = key[:-5].replace('/', '_') + '.npy'
-            crop = next((d / name for d in covers if (d / name).is_file()), None)
-            if crop is None:
-                continue
-            classes = np.load(crop, allow_pickle=False)
             n, x, y = map(int, key[:-5].split('/')[1:])
+            classes = crop(n, x, y)
+            if classes is None:
+                continue
             coarse = coast(f'water42/{x // (5*n)}-{y // (5*n)}')
-            change = correct(read(key), classes, sampled_water(coarse, n, x, y))
+            change = correct(read(key), classes, sampled_water(coarse, n, x, y),
+                             surround=neighbouring_cover(classes, n, x, y, crop))
             if change is not None:
                 data, notes[key] = change
                 yield key, data

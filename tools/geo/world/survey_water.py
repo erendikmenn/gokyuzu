@@ -11,26 +11,34 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import uniform_filter, minimum_filter
 
-WATER, BUILDING = 80, 50
+WATER, BUILDING, BORDER = 80, 50, 3
 CLASSES = np.zeros(256, bool)
 CLASSES[[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100]] = True
 
 
-def classified_alpha(pixels, landcover, water):
+def classified_alpha(pixels, landcover, water, *, surround=None):
     """Return a new alpha plane. Water=0 and land=255, like native_imagery."""
     if (pixels.ndim != 3 or pixels.shape[2] != 4 or pixels.dtype != np.uint8 or
             landcover.shape != pixels.shape[:2] or water.shape != landcover.shape or
             landcover.dtype != np.uint8 or water.dtype != np.uint8 or not CLASSES[landcover].all()):
         raise ValueError('Expected matching opaque coverage, WorldCover classes and RGBA')
+    if surround is None:
+        surround, centre = landcover, np.s_[:, :]
+    else:
+        centre = np.s_[BORDER:-BORDER, BORDER:-BORDER]
+        if (surround.shape != tuple(v + 2 * BORDER for v in landcover.shape) or
+                surround.dtype != np.uint8 or not CLASSES[surround].all() or
+                not np.array_equal(surround[centre], landcover)):
+            raise ValueError('Misregistered WorldCover border')
     alpha = pixels[:, :, 3].copy()
     wet = landcover == WATER
     if np.any(wet & (alpha != 0)):
         # Keep the original alpha on mixed land. Feather only into pixels
         # themselves classified as water. In a channel without coarse
         # corroboration ask for a wider, more consistent body of water.
-        support = wet.astype('f4')
-        near = 1 - uniform_filter(support, 3, mode='nearest')
-        wide = 1 - uniform_filter(support, 7, mode='nearest')
+        support = (surround == WATER).astype('f4')
+        near = 1 - uniform_filter(support, 3, mode='nearest')[centre]
+        wide = 1 - uniform_filter(support, 2 * BORDER + 1, mode='nearest')[centre]
         edge = np.where(water >= 128, 2 * near, np.maximum(4 * near, 2 * wide))
         maximum = np.rint(np.clip(edge, 0, 1) * 255).astype('u1')
         np.minimum(alpha, maximum, out=alpha, where=wet)
@@ -41,7 +49,7 @@ def classified_alpha(pixels, landcover, water):
     built = landcover == BUILDING
     suspect = built & (alpha > 0) & (alpha < 255)
     if suspect.any():
-        suspect &= minimum_filter(built, 5, mode='constant')
+        suspect &= minimum_filter(surround == BUILDING, 5, mode='constant')[centre]
         rgb = pixels[suspect, :3]
         high, low = rgb.max(axis=1), rgb.min(axis=1)
         shadow = (low >= 25) & (high <= 130) & (high - low <= 24)
