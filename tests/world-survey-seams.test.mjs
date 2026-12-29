@@ -8,6 +8,7 @@ import { createTerrainShared } from '../src/world-sf/terrain-material.js';
 import { flightMaterial } from '../src/maps/world/survey-material.js';
 import { coverShader } from '../src/maps/world/cover.js';
 import { coverTile } from '../src/maps/world/survey-cover.js';
+import { photoSlot } from '../src/maps/world/photo-window.js';
 import { photoSamples } from '../src/maps/world/surface-samples.js';
 import { surveyFiles } from '../tools/qa/world-survey-files.mjs';
 
@@ -52,12 +53,12 @@ const [,body]=/float photoOpacity\([^)]+\)\s*\{([^}]+)\}/.exec(photoSamples);
 const pages=[];
 const opacity=new Function('uPhotoPage','surveyIndex','wrapCell','notEqual','any','smoothstep',
   'neighbour','n','first','kind',body.replace(/vec[24] /g,'const ')).bind(null,
-  pages,(k,first)=>first+k.x%3+3*(k.y%3),
+  pages,(k,first)=>photoSlot(k.x,k.y,first),
   (p,n)=>({x:(p.x+n*360)%(n*360),y:p.y}),
   (a,b)=>a.x!==b.x||a.y!==b.y,d=>d,(a,b,t)=>smooth(t));
 for(const [n,first] of [[1,0],[4,9],[20,18],[50,31]]) {
   const p={x:-1,y:3};
-  const cell=pages[first+2]={xy:{x:n*360-1,y:3},z:.2,w:2};
+  const cell=pages[photoSlot(360*n-1,3,first)]={xy:{x:n*360-1,y:3},z:.2,w:2};
   close(opacity(p,n,first,2),smooth(.2));
   cell.z=1;
   close(opacity(p,n,first,2),1);
@@ -166,7 +167,7 @@ console.log('PASS coincident survey gaps, peak share change per metre',oldPeak,p
 if(process.argv.includes('--webgl')) {
   const {withWorldPage}=await import('../tools/qa/world-page.mjs');
   const {geoGLSL}=await import('../src/maps/world/precision.js');
-  const result=await withWorldPage(page=>page.evaluate(({src,geo,join})=>{
+  const result=await withWorldPage(page=>page.evaluate(({src,geo,join,slots})=>{
     const gl=document.createElement('canvas').getContext('webgl2');
     const program=gl.createProgram();
     function attach(kind,body) {
@@ -217,7 +218,7 @@ void main() {
       gl.uniform1f(uniform('level'),n);gl.uniform1i(uniform('first'),first);
       const pages=new Float32Array(40*4).fill(-1);
       function set(dx,dy,alpha=255,age=1,kind=2) {
-        const slot=first+2*dx+6*dy, pixels=new Uint8Array(8*8*4);
+        const slot=slots[n][dx+2*dy], pixels=new Uint8Array(8*8*4);
         for(let y=4*dy;y<4*dy+4;y++)for(let x=4*dx;x<4*dx+4;x++)
           pixels.set(dx===dy?[0,255,0,alpha]:[255,0,0,alpha],(y*8+x)*4);
         gl.texSubImage3D(maps,0,0,0,slot,8,8,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -242,9 +243,9 @@ void main() {
       set(1,0,255,.5);r.fading=read(0,q);
       set(1,0,255,1,0);r.mixed=read(0,q);
       set(1,0,255,1,1);set(0,0,255,1,1);r.legacy=read(0,q);
-      set(1,0);set(0,0);pages[(first+2)*4]-=3;r.stale=read(0,q);
+      set(1,0);set(0,0);pages[slots[n][1]*4]-=9;r.stale=read(0,q);
       pages[first*4+1]=0;r.pole=read(q,0,0);
-      pages[(first+6)*4+1]=180*n-1;r.south=read(q,-epsilon,180);
+      pages[slots[n][2]*4+1]=180*n-1;r.south=read(q,-epsilon,180);
       // The data texture retains RGB beneath alpha zero. Colour is a
       // separate signal, never a replacement for measured land coverage.
       gl.uniform1i(uniform('tint'),1);
@@ -304,7 +305,9 @@ void main() {
     pages[27*4+1]=0;pages[29*4+1]=35;
     overview.north=atlas(q,0,0);overview.south=atlas(q,0,180);
     return {rows,overview,error:gl.getError()};
-  },{src:photoSamples,geo:geoGLSL,join:source[0]}));
+  },{src:photoSamples,geo:geoGLSL,join:source[0],
+    slots:Object.fromEntries([[1,0],[4,9],[20,18],[50,31]].map(([n,first])=>[n,
+      [0,1,2,3].map(k=>photoSlot(k%2?360*n-1:0,9*n-(k>>1),first))]))}));
   assert.equal(result.error,0);
   function check(r,expected) {
     for(let i=0;i<4;i++)assert.ok(Math.abs(r[i]-expected[i])<=2,r+' vs '+expected);

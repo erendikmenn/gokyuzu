@@ -35,7 +35,7 @@ export function flightCorridor(point,height,vx,vy,latency) {
         const slack=eta-latency-.6;
         const short=Math.max(0,.8-(exit-eta));
         const priority=n===4 ? eta-10 : Math.max(.55*slack,-1.2*slack)+1.5*short;
-        result.push({x,y:j,n,exit,slot:photoSlot(x,j,n===20?18:9),key:n+'/'+x+'/'+j,priority});
+        result.push({x,y:j,n,eta,exit,slot:photoSlot(x,j,n===20?18:9),key:n+'/'+x+'/'+j,priority});
       }
       if(ex<=ey)i+=sx;
       if(ey<=ex)j+=sy;
@@ -233,7 +233,13 @@ export function createSurveyImagery(renderer, u, quality) {
     if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive;stream.plan([]);age=1; }
     geoParts(p,...parts);
     age+=dt;
-    if(age>.17 || Math.abs(p.lon-lastLon)>.01 || Math.abs(p.lat-lastLat)>.01){
+    // Longitude alone can move by degrees per frame near the poles.
+    // Cap cruise planning at 12 Hz, keeping immediate updates for cuts.
+    const polar=p.altitudeM>7200 && Math.abs(p.lat)>75;
+    const moved=Math.abs(p.lon-lastLon)>.01 || Math.abs(p.lat-lastLat)>.01;
+    const jump=polar && moved && (Math.abs(p.lat-lastLat)>.05 ||
+      Math.abs(wrap(p.lon-lastLon+180,360)-180)*Math.cos(p.lat*Math.PI/180)>.05);
+    if(age>.17 || moved && (!polar || age>=1/12 || jump)){
       const height=p.altitudeM-Math.max(0,(stats.meanHeight||0)-500);
       const east=wrap(p.lon-lastLon+180,360)-180||0,south=lastLat-p.lat||0;
       const list=photoPlan(p,height,east,south,has,high);

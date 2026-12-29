@@ -540,7 +540,7 @@ export function streamRegions(ctx,base,registry,factories){
     stats.regionPreparing=!!(outbound&&camera&&active&&progress===1&&original.prepareOutside);
     if(!active||(camera&&progress<1)||match.d>-3500)original.update(dt,camera||{position});
     else {
-      if(stats.regionPreparing)original.prepareOutside(point,position.y,dt,!!extra);
+      if(stats.regionPreparing)original.prepareOutside(point,position.y,dt,!!extra,camera);
       if(extra&&camera)base.updateSupplement(dt,camera);
       else base.updateSigns(position);
     }

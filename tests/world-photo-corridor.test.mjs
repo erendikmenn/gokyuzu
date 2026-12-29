@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {streamTiles} from '../src/maps/world/surface-stream.js';
 import {flightCorridor,createSurveyImagery,photoPlan} from '../src/maps/world/survey-imagery.js';
 import { PerspectiveCamera } from 'three';
-import { cruiseWindow, photoSlot } from '../src/maps/world/photo-window.js';
+import { cruiseWindow, photoSlot, sightCell } from '../src/maps/world/photo-window.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
 
@@ -137,7 +137,7 @@ console.log('PASS cruise gate, date line, cold and packed traffic, disposal');
 const projection=routeProjection({lon:28.75,lat:41.275},{lon:-122.375,lat:37.619});
 const camera=new PerspectiveCamera(65.55,1360/768,.25,160000);
 const rad=Math.PI/180,cruise=3700/111195;
-for(const [lon,lat,heading,pitch,height,keys] of [
+for(const [lon,lat,headingDeg,pitchDeg,height,keys] of [
   [15.9935,57.3333,327.55,.31,10675,['782/130','783/129','783/130','784/129']],
   [-23.3732,71.8711,291.47,.11,10031,['624/72','623/72','624/71','625/71']],
   [-59.2221,72.7269,257.22,.02,10813,['480/69','481/69','480/68']],
@@ -145,8 +145,8 @@ for(const [lon,lat,heading,pitch,height,keys] of [
   [-107.2114,57.7449,212.86,-.19,10272,['290/129','289/129','291/129']],
 ]) {
   const axes=surfaceFrame(projection,lon,lat);
-  const [a,b,k,d]=axes,ex=Math.sin(heading*rad),ez=-Math.cos(heading*rad);
-  camera.lookAt(a*ex+k*ez,Math.tan(pitch*rad),b*ex+d*ez);
+  const [a,b,k,d]=axes,ex=Math.sin(headingDeg*rad),ez=-Math.cos(headingDeg*rad);
+  camera.lookAt(a*ex+k*ez,Math.tan(pitchDeg*rad),b*ex+d*ez);
   camera.updateMatrixWorld();
   const point={lon,lat,altitudeM:10818,axes,camera};
   for(const rate of [0,1]) {
@@ -166,6 +166,13 @@ for(const [lon,lat,heading,pitch,height,keys] of [
       assert.ok(plan.every(t=>t.n===4 && t.slot===photoSlot(t.x,t.y,9)));
     } else assert.equal(plan,null);
   }
+}
+// The view crosses hundreds of columns even without moving the aircraft.
+for(const sign of [-1,1]) {
+  const lat=sign*89.99*rad;
+  const code=sightCell(720,Math.cos(lat),Math.sin(lat),17000,0);
+  assert.equal(code%1440,1065);
+  assert.equal(Math.floor(code/1440),sign>0?0:719);
 }
 // Simultaneous 3×3 coverage on either side of the date line, and a straight
 // polar corridor longer than three pages without evicting the eye position.

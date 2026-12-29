@@ -17,7 +17,8 @@ for(const [id,lon,lat,hdg] of [['tr',28.75,41.27,345],['sf',-122.38,37.62,70]]) 
   const world=streamRegions({focus,map:{utm,regions,fields:[]},loader:{loadJSON:async()=>({})}},
     {fields:[],object:new Group(),stats:{},showGlobe(v){visible=v;},setRegionBlend(){},
       getHeight:()=>1,update(){},updateSigns(){},dispose(){},
-      prepareOutside(point,y,dt,withCover) {
+      prepareOutside(point,y,dt,withCover,eye) {
+        assert.equal(eye,camera);
         assert.equal(visible,false);
         assert.ok(y>=1500);
         assert.equal(withCover,false);
@@ -38,7 +39,7 @@ for(const [id,lon,lat,hdg] of [['tr',28.75,41.27,345],['sf',-122.38,37.62,70]]) 
   assert.equal(events.length,0);
   assert.equal(world.stats.region,id);
   for(let m=0;m<150000;m+=168) {
-    tick(m);
+    tick(m,id==='sf'?10700:6096);
     if(visible)break;
     assert.equal(world.stats.regionBlend,1);
   }

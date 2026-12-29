@@ -1,3 +1,5 @@
+import { metres } from './precision.js';
+
 // Nine places for the 4/degree survey. Skew each repeat by one row:
 // any 3×3 neighbourhood still fits, and a long east/west view near
 // the poles can see more than three columns in the same row. There
@@ -7,8 +9,20 @@ export function photoSlot(x,y,first) {
   return first===9 ? 9+(x+3*y)%9 : first+x%3+3*(y%3);
 }
 
-const metres=111195;
+const rad=Math.PI/180,radius=6371008.8;
 const wrap=x=>((x%1440)+1440)%1440;
+
+// Same spherical forward step as relativeUV. In particular, a 17 km
+// sightline to the east can move by nearly 90 degrees of longitude.
+export function sightCell(u,c,s,east,south) {
+  const r=Math.hypot(east,south),q=Math.cos(r/radius);
+  const step=r===0?0:Math.sin(r/radius)/r;
+  const x=east*step,z=south*step,t=c*q+s*z;
+  const lon=Math.atan2(x,t);
+  const lat=Math.atan2(s*q-c*z,Math.hypot(x,t));
+  const row=Math.min(719,Math.floor(360-4*lat/rad));
+  return wrap(Math.floor(u+4*lon/rad))+1440*row;
+}
 
 // At cruise the useful ground is often 15–35 km in FRONT of the viewer.
 // Measure that part of the actual camera frustum on the same tangent
@@ -19,12 +33,12 @@ export function cruiseWindow(p,height,vx,vy,latency,list,path) {
   const m=p.camera.matrixWorld.elements,q=p.camera.projectionMatrix.elements;
   const [a,b,k,d]=p.axes,det=a*d-b*k;
   if(!(det>0 && q[0]>0 && q[5]>0))return path;
-  const u=(p.lon+180)*4,v=(90-p.lat)*4;
-  const sy=4/metres, sx=sy/Math.max(.05,Math.cos(p.lat*Math.PI/180));
+  const u=(p.lon+180)*4,c=Math.cos(p.lat*rad),s=Math.sin(p.lat*rad);
+  const eastSpeed=vx*metres*c,southSpeed=vy*metres;
   const delay=Math.max(.5,Math.min(5,latency));
   const pages=new Map(),choice=[];
   for(const t of path||[]) {
-    const eta=t.priority+10; // medium pages only at this altitude
+    const eta=t.eta;
     const soon=eta<Math.max(2.1,delay+.45);
     if(soon && !choice[t.slot]){ t.reserved=true;choice[t.slot]=t; }
     t.now=t.lead=0;
@@ -49,12 +63,10 @@ export function cruiseWindow(p,height,vx,vy,latency,list,path) {
       const weight=t*t*(3-2*t);
       for(let pass=0;pass<3;pass++){
         const dt=pass===0?0:pass===1?delay+.5:1.8*delay+.9;
-        const i=wrap(Math.floor(u+east*sx+4*vx*dt));
-        const j=Math.floor(v+south*sy+4*vy*dt);
-        if(j<0||j>=720)continue;
-        const id=i+1440*j;
+        const id=sightCell(u,c,s,east+eastSpeed*dt,south+southSpeed*dt);
         let tile=pages.get(id);
         if(!tile){
+          const i=id%1440,j=Math.floor(id/1440);
           tile={x:i,y:j,n:4,key:'4/'+i+'/'+j,slot:photoSlot(i,j,9),now:0,lead:0};
           pages.set(id,tile);
         }

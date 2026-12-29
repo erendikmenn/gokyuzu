@@ -295,6 +295,10 @@ export function createGameTerrain(ctx) {
     } else previous=geo;
     const point = { ...geo, x, z, headingDeg:heading, altitudeM: y ?? field?.elevation ?? 0 };
     if(detailsOnly) {
+      if(camera && point.altitudeM>7200) {
+        point.axes=surfaceFrame(utm,point.lon,point.lat);
+        point.camera=camera;
+      }
       floor.updateCover(point,dt,detailHeight(x,z));
       bridges?.update(point,dt,camera,supplement);
       city.update(point,dt);
@@ -364,8 +368,9 @@ export function createGameTerrain(ctx) {
       city.reproject(true);
       bridges?.reproject();
     },
-    prepareOutside(point,altitudeM,dt,withCover) {
-      floor.prepareOutside({...point,altitudeM},dt,withCover);
+    prepareOutside(point,altitudeM,dt,withCover,camera) {
+      const axes=altitudeM>7200 ? surfaceFrame(utm,point.lon,point.lat) : null;
+      floor.prepareOutside({...point,altitudeM,camera,axes},dt,withCover);
     },
     updateSupplement(dt,cam) { move(cam.position,dt,cam,true); },
     setRegionBlend(weight) {
