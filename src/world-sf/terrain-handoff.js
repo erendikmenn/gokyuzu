@@ -1,17 +1,12 @@
-// Two surveys of a hill can disagree by much more than a polygon offset.
-// Keep their depth ratio constant while the regional chart fades in. On the
-// first frame the globe must still be behind its own rooftops and trees, so
-// initially move the regional ground back, then ease the globe forwards.
-// Only the two terrain surfaces use this code. Never move the aircraft.
+// Do not move the global surface through its own rooftops as the charts mix.
+// Let the regional ground start behind it. Bring only that surface back to
+// its surveyed depth when local colours dominate. Keep both grids untouched
+// for the near field, standalone flights and the ends of the transition.
 export const fadeDepth = `
-  #if defined(WORLD_FLIGHT) || defined(WORLD_REGION)
+  #ifdef WORLD_REGION
     if (uSurfaceFade>0. && uSurfaceFade<1. && isPerspectiveMatrix(projectionMatrix)){
       float margin=.42*smoothstep(300.,1400.,gl_Position.w);
-      float handoff=smoothstep(0.,.4,uSurfaceFade);
-      float bias=1.-margin*handoff*handoff;
-      #ifdef WORLD_REGION
-        bias/=1.-margin;
-      #endif
+      float bias=1./(1.-margin*(1.-smoothstep(.5,1.,uSurfaceFade)));
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         vFragDepth=1.+gl_Position.w*bias;
       #else
