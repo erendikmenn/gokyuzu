@@ -7,7 +7,7 @@ import {DataTexture} from 'three';
 import {vectors} from './world-bridge-fixtures.mjs';
 import {coverTile} from '../src/maps/world/survey-cover.js';
 import {coastField,coastSide} from '../src/maps/world/coast-field.js';
-import {beachAt,beachContacts,wetAt,wetContacts,pierAt,pierContacts} from '../src/maps/world/coast-contact.js';
+import {beachAt,beachContacts,wetAt,wetContacts,pierAt,pierContacts,pierFootprint} from '../src/maps/world/coast-contact.js';
 import {coverLayer,coverPlan} from '../src/maps/world/cover.js';
 
 const sea=(kind='ocean')=>vectors([],{
@@ -246,6 +246,14 @@ for(const size of [512,768])test('filtered pier coverage at night and over dayli
   assert.ok(sample(1,0)<.5 && sample(0,1)>.5);
   assert.equal(sample(1,1),1);
   assert.ok(Math.abs(sample(.25,.75)-(3*239+127+9*128+3*255)/(16*255))<1e-10);
+  pixels.set([0,0,255,96],4*i);
+  pixels.set([0,0,255,96],4*(i+size));
+  const support=pierFootprint(pixels);
+  pixels.set([198,0,96,4*32],4*i); // at-grade service road
+  pixels.set([198,0,96,6*32],4*(i+size)); // elevated crossing
+  mask=pierContacts(pixels.buffer,false,support);
+  assert.equal(day(0,0),1,'service road uses the final signed distance');
+  assert.equal(day(0,1),0,'an elevated span does not dry the channel');
   pixels.fill(0);
   pixels.set([16,16,0,255],4*i);
   pixels.set([16,16,1,255],4*(i+1));
@@ -298,7 +306,8 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
   const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
   const origin=location(811.5,8351.5);
   const deck=x=>[[x-48,1536],[x+48,1536],[x+48,2560],[x-48,2560]];
-  const tile=vectors([[{class:'pier'},deck(1968),3],[{class:'pier',brunnel:'bridge'},deck(2208),3]],
+  const tile=vectors([[{class:'pier'},deck(1968),3],
+    [{class:'pier'},deck(1328),3],[{class:'service'},[[1281,1550],[1281,2540]]],[{class:'pier',brunnel:'bridge'},deck(2208),3]],
     {water:[[{class:'ocean'},[[-32,-32],[4160,-32],[4160,4160],[-32,4160]],3]]});
   const result=await withWorldPage(page=>page.evaluate(async({origin,tile})=>{
     const {loadWorldAssets}=await import('/src/maps/world/game-data.js');
@@ -331,10 +340,20 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
         const offset=step*80;
         const sample=(x,n=9)=>{
           const p=new Uint8Array(n*n*4),half=Math.floor(n/2);
-          gl.readPixels(Math.floor(size*(.5+x/width))-half,size/2-half,n,n,gl.RGBA,gl.UNSIGNED_BYTE,p);
+          gl.readPixels(Math.floor(size*(.5+(x-camera.position.x)/width))-half,size/2-half,n,n,gl.RGBA,gl.UNSIGNED_BYTE,p);
           return {wet:floor.isWater(x,0),rgb:[0,1,2].map(k=>p.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/(n*n))};
         };
         const row={night,pier:sample(-offset),edge:sample(-edge,1),sea:sample(0),bridge:sample(2*offset),error:gl.getError()};
+        if(!night) {
+          // This edge covers only 5/8 of the texel. The final service road
+          // raises the signed distance into the dry part of its field.
+          const inner=u.uCoverMap.value.image.width-2;
+          const lane=(1280+.125*4096/inner-2048)*step;
+          camera.position.x=lane;
+          camera.updateMatrixWorld();
+          renderer.render(scene.scene,camera);
+          row.lane=sample(lane,1);
+        }
         const mark=u.uCoverSlots.value.find(p=>p.x===811&&p.y===8351);
         mark.z=0;
         row.hidden=floor.isWater(-offset,0);
@@ -355,6 +374,10 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
     assert.equal(r.pier.wet,false,note);
     assert.ok(r.edge.rgb[0]>r.sea.rgb[0]+1,note);
     assert.equal(r.edge.wet,false,note);
+    if(!r.night) {
+      assert.ok(r.lane.rgb[0]>r.sea.rgb[0]+1,note);
+      assert.equal(r.lane.wet,false,note);
+    }
     assert.equal(r.sea.wet,true,note);
     assert.equal(r.bridge.wet,true,note);
     assert.equal(r.gap,false,note);

@@ -82,6 +82,10 @@ function smooth(lo,hi,value) {
   return t*t*(3-2*t);
 }
 
+function roadCover(red) {
+  return 1-smooth(-.2,.2,6-14*red);
+}
+
 function sandAt(coast,u,v) {
   const x=coastRim+u*coastCells-.5,y=coastRim+v*coastCells-.5;
   const col=Math.floor(x),row=Math.floor(y),fx=x-col,fy=y-row;
@@ -112,7 +116,7 @@ export function beachAt(mask,size,u,v,coast,coverage=1,age=1,includeRoad=false) 
     // A bridge has independent geometry and leaves the water underneath.
     if(includeRoad){
       const raised=deck(p)*w+deck(q)*h+deck(r)*j+deck(s)*k;
-      const roadway=(1-smooth(-.2,.2,6-14*pavement))*(1-raised)*coverage;
+      const roadway=roadCover(pavement)*(1-raised)*coverage;
       confidence*=1-(1-dry)*coverage;
       confidence+=(1-confidence)*roadway;
     }
@@ -179,32 +183,50 @@ float pierArea(vec3 tap) {
 }
 `;
 
-export function pierContacts(rgba,night) {
-  const pixels=new Uint8Array(rgba);
-  let mask,edges;
+// Preserve only the footprint until streetField has written its final
+// road distances. The temporary alpha measures the old pixel under the deck.
+export function pierFootprint(pixels) {
+  let mask;
   for(let i=0;i<pixels.length;i+=4) {
-    let alpha=pixels[i+3];
-    if(night) {
-      if(!alpha || pixels[i]!==nightCode || pixels[i+1]!==nightCode || pixels[i+2]!==0)continue;
-    } else {
-      if(alpha===255)continue;
-      // Restore source-over before painting the roads. The temporary
-      // alpha is the fraction of the old pixel left under the deck.
-      const red=Math.round((pixels[i]*alpha+dayCode*(255-alpha))/255);
-      pixels[i]=red;
-      pixels[i+1]=Math.round(pixels[i+1]*alpha/255);
-      pixels[i+2]=Math.round(pixels[i+2]*alpha/255);
-      pixels[i+3]=255;
-      // Keep the sRGB code, not the alpha. Daylight derives a signed
-      // distance from linear red after bilinear filtering.
-      alpha=red===dayCode?255:red;
-    }
+    const alpha=pixels[i+3];
+    if(alpha===255)continue;
     mask??=new Uint32Array(pixels.length/128);
     const j=i>>>2;
-    if(alpha===255)mask[j>>>5]|=1<<(j&31);
-    // The canvas antialiases a deck over transparent water. Preserve
-    // only those partial texels, sorted by row and packed in one word.
-    else (edges??=[]).push((j<<8)|alpha);
+    mask[j>>>5]|=1<<(j&31);
+    pixels[i]=Math.round((pixels[i]*alpha+dayCode*(255-alpha))/255);
+    pixels[i+1]=Math.round(pixels[i+1]*alpha/255);
+    pixels[i+2]=Math.round(pixels[i+2]*alpha/255);
+    pixels[i+3]=255;
+  }
+  return mask;
+}
+
+export function pierContacts(rgba,night,footprint) {
+  const pixels=new Uint8Array(rgba);
+  let mask,edges;
+  if(night) {
+    for(let i=0;i<pixels.length;i+=4) {
+      const alpha=pixels[i+3];
+      if(!alpha || pixels[i]!==nightCode || pixels[i+1]!==nightCode || pixels[i+2]!==0)continue;
+      mask??=new Uint32Array(pixels.length/128);
+      const j=i>>>2;
+      if(alpha===255)mask[j>>>5]|=1<<(j&31);
+      else (edges??=[]).push((j<<8)|alpha);
+    }
+  } else {
+    mask=footprint??pierFootprint(pixels);
+    if(!mask)return;
+    // Iterate marked texels in row order. Keep ordinary deck centres
+    // as bits and retain only edge or crossing red values for filtering.
+    for(let k=0;k<mask.length;k++)for(let bits=mask[k];bits;bits&=bits-1){
+      const bit=bits&-bits,j=k*32+31-Math.clz32(bit),i=j*4;
+      const red=pixels[i];
+      if(pixels[i+3]===6*32)mask[k]&=~bit;
+      else if(red!==dayCode) {
+        mask[k]&=~bit;
+        (edges??=[]).push((j<<8)|red);
+      }
+    }
   }
   if(!edges)return mask;
   const result=new Uint32Array(mask.length+edges.length);
@@ -233,5 +255,5 @@ export function pierAt(mask,size,u,v,night) {
   const top=pierSample(mask,words,i,night)*(1-r)+pierSample(mask,words,i+1,night)*r;
   const bottom=pierSample(mask,words,i+size,night)*(1-r)+pierSample(mask,words,i+size+1,night)*r;
   const value=top*(1-s)+bottom*s;
-  return night?value:1-smooth(-.2,.2,6-14*value);
+  return night?value:roadCover(value);
 }
