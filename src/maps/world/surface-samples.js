@@ -43,6 +43,40 @@ vec4 edgeTexel(vec2 tile,vec2 f,vec2 stepCell,float n,int first) {
   int slot=surveyIndex(wrapCell(tile+stepCell,n),first);
   return textureLod(uWorldImages,vec3(clamp(f-stepCell,0.,1.),float(slot)),0.);
 }
+
+// The 5° overview is a separate 2×2 ring. Decode each RGB coast first.
+// Filtering across the two source colours would turn the outer land pixel
+// into a second shoreline. Missing slots contribute just the globe below.
+vec4 atlasTexel(vec4 image,vec2 tile,vec2 f,vec2 offset,float reach) {
+  vec2 key=wrapCell(tile+offset,.2);
+  vec2 uv=clamp(f-offset,0.,1.);
+  if(key.y<0.) { key.y=0.;uv.y=0.; }
+  if(key.y>=36.) { key.y=35.;uv.y=1.; }
+  int index=27+int(mod(key.x,2.))+2*int(mod(key.y,2.));
+  vec4 farTile=uPhotoPage[index];
+  if(farTile.z>0. && all(equal(farTile.xy,key))) {
+    vec3 rgb=textureLod(uWorldImages,vec3(uv,float(index)),0.).rgb;
+    image=blendSurvey(image,legacyLand(rgb,true),reach*smoothstep(0.,1.,farTile.z));
+  }
+  return image;
+}
+vec4 atlasLayer(vec4 under,vec2 geo,float reach) {
+  if(reach<=0.)return under;
+  vec2 origin=floor(uGeoWhole*.2);
+  vec2 page=(uGeoWhole-5.*origin+geo)*.2;
+  vec2 tile=origin+floor(page), f=fract(page);
+  vec2 tap=.5-min(f,1.-f)*vec2(textureSize(uWorldImages,0).xy);
+  vec2 dir=sign(f-.5);
+  vec4 c=atlasTexel(under,tile,f,vec2(0.),reach);
+  if(tap.x>0.)
+    c=blendSurvey(c,atlasTexel(under,tile,f,vec2(dir.x,0.),reach),tap.x);
+  if(tap.y>0.) {
+    vec4 row=atlasTexel(under,tile,f,vec2(0.,dir.y),reach);
+    if(tap.x>0.)row=blendSurvey(row,atlasTexel(under,tile,f,dir,reach),tap.x);
+    c=blendSurvey(c,row,tap.y);
+  }
+  return c;
+}
 #endif
 vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout float support) {
   float parent=support;

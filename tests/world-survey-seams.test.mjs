@@ -73,10 +73,14 @@ for(const [shader,name] of [[coverShader,'uCoverMap'],[photoSamples,'uWorldImage
   const taps=source=>source.split('\n').filter(line=>line.includes('textureLod('+name)).length;
   const regional=shader.replace(/#ifdef WORLD_FLIGHT[^]*?#endif/g,'');
   assert.equal(taps(regional),1,'regional and vector lookups stay single-tap');
-  assert.equal(taps(shader),shader===photoSamples?2:1);
+  const atlas=shader.split('vec4 atlasTexel(')[1]?.split('#endif')[0] || '';
+  assert.equal(taps(atlas),shader===photoSamples?1:0,'one overview lookup per valid ring slot');
+  assert.equal(taps(shader)-taps(atlas),shader===photoSamples?2:1);
+  assert.doesNotMatch(regional,/atlasTexel\(/);
   assert.doesNotMatch(regional,/edgeTexel\(/);
   assert.doesNotMatch(shader,/texelFetch\(|textureGrad\(|texture2D\(/);
 }
+assert.equal(photoSamples.match(/atlasTexel\(/g)?.length,5,'one overview helper, home and three neighbours');
 assert.equal(photoSamples.match(/edgeTexel\(/g)?.length,4,'one helper and at most three neighbours');
 assert.match(photoSamples,/if\(tag\.w>1\.5 && opacity>0\.\)/);
 assert.match(photoSamples,/if\(tap\.x>0\. && x>0\. && diagonal>0\.\)/);
@@ -151,6 +155,8 @@ assert.equal(material.defines.WORLD_FLIGHT,1);
 assert.ok(fragment.indexOf('float surveyJoin(')<fragment.indexOf('vec4 photoLayer('));
 assert.deepEqual([...fragment.matchAll(/image=photoLayer\(image,geo,(\d+)\..*,support\);/g)].map(m=>+m[1]),[4,20,50]);
 assert.match(fragment,/image=blendSurvey\(image,legacyLand\(rgb,true\)/);
+assert.match(fragment,/image=atlasLayer\(image,geo,reach\);/);
+assert.ok(fragment.indexOf('image=atlasLayer(')<fragment.indexOf('image=photoLayer('));
 material.dispose();
 console.log('PASS coincident survey gaps, peak share change per metre',oldPeak,peak);
 
@@ -188,7 +194,9 @@ ${geo}
 ${join}
 ${src.replaceAll('textureLod(uWorldImages,','counted(uWorldImages,')}
 void main() {
-  vec4 value=photoLayer(vec4(.8,.2,0.,1.),point/level,level,first,1.);
+  vec4 ground=vec4(.8,.2,0.,1.);
+  vec4 value=first==27 ? atlasLayer(ground,point/level,1.)
+                       : photoLayer(ground,point/level,level,first,1.);
   colour=vec4(value.rg,value.a,reads*.2);
 }`);
     gl.linkProgram(program);
@@ -237,7 +245,45 @@ void main() {
       pages[(first+6)*4+1]=180*n-1;r.south=read(q,-epsilon,180);
       rows.push(r);
     }
-    return {rows,error:gl.getError()};
+    // The overview ring has two rows and wraps across 72 five-degree
+    // columns. Its legacy colours, not alpha, determine land coverage.
+    const pages=new Float32Array(40*4).fill(-1);
+    const east=[0,255,0,255], west=[255,0,0,255], water=[0,0,96,255];
+    gl.uniform1i(uniform('first'),27);
+    gl.uniform1f(uniform('level'),.2);
+    function put(dx,dy,colour,age=1) {
+      const slot=27+dx+2*dy, pixels=new Uint8Array(8*8*4);
+      for(let y=4*dy;y<4*dy+4;y++)for(let x=4*dx;x<4*dx+4;x++)
+        pixels.set(colour,(y*8+x)*4);
+      gl.texSubImage3D(maps,0,0,0,slot,8,8,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      pages.set([dx?71:0,2-dy,age,1],slot*4);
+    }
+    function atlas(x,y,latitude=10) {
+      gl.uniform4fv(uniform('uPhotoPage[0]'),pages);
+      gl.uniform2f(uniform('uGeoWhole'),0,latitude);
+      gl.uniform2f(uniform('point'),x,y);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      const pixel=new Uint8Array(4);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      return Array.from(pixel);
+    }
+    put(0,0,east);put(0,1,west);put(1,0,west);put(1,1,east);
+    const e=.00001,q=.25;
+    const overview={
+      inside:atlas(q,q),west:atlas(-q,q),x:atlas(0,q),y:atlas(q,0),
+      left:atlas(-1/32,q), right:atlas(1/32,q),
+      corners:[-e,e].flatMap(x=>[-e,e].map(y=>atlas(x,y)))
+    };
+    put(1,0,water);
+    overview.wet=atlas(0,q);
+    put(1,0,west,.5);
+    overview.loading=atlas(0,q);
+    put(1,0,west);pages[28*4]=69;
+    overview.stale=atlas(0,q);
+    overview.other=atlas(-e,q);
+    pages[27*4+1]=0;pages[29*4+1]=35;
+    overview.north=atlas(q,0,0);overview.south=atlas(q,0,180);
+    return {rows,overview,error:gl.getError()};
   },{src:photoSamples,geo:geoGLSL,join:source[0]}));
   assert.equal(result.error,0);
   function check(r,expected) {
@@ -254,5 +300,18 @@ void main() {
     assert.equal(row.legacy[3],51);
     for(const p of [row.stale,row.mixed,row.missingCorner,row.pole,row.south])check(p,[204,51,255,51]);
   }
-  console.log('PASS four photo levels, edges, poles, load, eviction and 1/2/4 tap budget');
+  const q=result.overview, a=q.inside, b=q.west;
+  // BMNG colours are graded by legacyLand before interpolation.
+  check(a,[36,213,255,51]);check(b,[189,11,255,51]);
+  assert.equal(a[3],51);
+  const pair=(x,y,t,reads=2)=>[mix(x[0],y[0],t),mix(x[1],y[1],t),255,51*reads];
+  check(q.x,pair(a,b,.5));check(q.y,pair(a,b,.5));
+  for(const corner of q.corners)check(corner,pair(a,b,.5,4));
+  check(q.left,pair(a,b,.75));check(q.right,pair(a,b,.25));
+  check(q.wet,[a[0],a[1],128,102]);
+  const globe=[204,51];
+  check(q.loading,pair(a,pair(globe,b,.5),.5));
+  check(q.stale,pair(a,globe,.5,1));check(q.other,q.stale);
+  check(q.north,[a[0],a[1],255,102]);check(q.south,[b[0],b[1],255,102]);
+  console.log('PASS four photo levels and overview, edges, poles, load, eviction and 1/2/4 tap budget');
 }

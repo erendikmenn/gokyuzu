@@ -115,15 +115,8 @@ vec4 worldPhoto() {
   float range=length(vGroundOffset);
   vec3 pixel=texture2D(uEarth,vec2(absolute.x/360.,1.-absolute.y/180.)).rgb;
   vec4 image=legacyLand(pixel*.72,true);
-  vec2 page=absolute*.2;
-  vec2 key=wrapCell(floor(page),.2);
-  int index=27+int(mod(key.x,2.))+2*int(mod(key.y,2.));
-  vec4 farTile=uPhotoPage[index];
-  if(farTile.z>0. && all(equal(farTile.xy,key))) {
-    vec3 rgb=textureLod(uWorldImages,vec3(fract(page),float(index)),0.).rgb;
-    float reach=1.-smoothstep(1.7,2.43,length(geo-uGeoLocal));
-    image=blendSurvey(image,legacyLand(rgb,true),reach*smoothstep(0.,1.,farTile.z));
-  }
+  float reach=1.-smoothstep(1.7,2.43,length(geo-uGeoLocal));
+  image=atlasLayer(image,geo,reach);
   image=photoLayer(image,geo,1.,0,1.);
   float support=1.;
   image=photoLayer(image,geo,4.,9,1.-smoothstep(17000.,37500.,range),support);
