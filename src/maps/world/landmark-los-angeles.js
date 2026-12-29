@@ -418,57 +418,87 @@ export function wilshireGrand(m) {
 // Crypto.com Arena. The round OSM footprint is the base of the bowl.
 // The office nose follows the wedge between the two oblique pavements.
 const span=153.01, eaves=33.2, halfLength=77.35, baseRadius=67.2;
-const white=0xf4f3ea, concrete=0xa6a39e, smoke=0x3a5160, cherry=0xc52735;
-function arenaRoof({face,detail},n) {
-  // Each chord follows a shallow parabola. Share the two end stations with
-  // the fascia. At the poles there is just one vertex, not a collapsed quad.
-  const intervals=n/2, bays=detail?8:6, rail=detail?2:1;
+const white=0xd9d7d0, concrete=0x989591, smoke=0x354652, cherry=0xb22531;
+// The panel layout and standing seam widths are approximate. Keep the
+// surveyed 153.01 m truss, 45.72 m ridge and both maintenance walks.
+const membrane=[0xcac9c4,0xd1d0cb,0xcdccc5,0xd6d4cd,0xc7c8c4,0xceccc7];
+const moonlit=[0x8997a3,0x96a1ac,0x8b99a6,0x9aa5ae,0x84929e,0x919eaa];
+function arenaRoof({face,detail,night},n) {
+  const intervals=n/2,bays=detail?8:6,rail=detail?2:1;
+  const walkStart=Math.floor(intervals/6);
   const rows=Array.from({length:intervals+1},(_,j)=>{
     const a=Math.PI*j/intervals,s=Math.sin(a),r=s*span/2;
     const stop=Math.min(30.5,.9*r);
+    const shoulder=detail?Math.min(51.25,stop+.75*(r-stop)):(stop+r)/2;
     return Array.from({length:bays+1},(_,i)=>{
       const k=i-bays/2,u=Math.abs(k);
-      const x=Math.sign(k)*(u<=rail?stop*u/rail:stop+(r-stop)*(u-rail)/2);
+      const x=Math.sign(k)*(u<=rail?stop*u/rail:u===rail+1?shoulder:r);
       return [x,eaves+(45.28-eaves)*(s*s-(2*x/span)**2),halfLength*Math.cos(a)];
     });
   });
-  for(let j=0;j<intervals;j++)for(let i=0;i<bays;i++) {
-    const a=rows[j],b=rows[j+1],col=j%2?0xe9e9e5:0xf4f3ed;
-    if(j===0)face(col,a[0],b[i+1],b[i]);
-    else if(j===intervals-1)face(col,a[i],a[i+1],b[0]);
-    else face(col,a[i],a[i+1],b[i+1],b[i]);
-  }
-  // Keep the two parallel maintenance walks at ±30.5 m in both models.
-  for(const side of sides) {
-    const i=bays/2+rail*side;
-    const at=(j,d)=>{
-      const [x,y,z]=rows[j][i],q=rows[j][i-side];
-      return [x-d*side,y+d*(q[1]-y)/Math.abs(q[0]-x)+.065,z];
-    };
-    const end=Math.floor(intervals/6);
-    for(let j=end;j<intervals-end;j++) {
-      const strip=(l,r,col)=>{
-        if(side>0)[l,r]=[r,l];
-        face(col,at(j,l),at(j,r),at(j+1,r),at(j+1,l));
+  // Split the skin at the flashing and walkways. No second sheet behind
+  // the joints. Every piece terminates on the folded truss at either end.
+  const panels=(a,b,j)=>{
+    for(let i=0;i<bays;i++) {
+      const col=(night?moonlit:membrane)[suite(i,j)%6];
+      if(j===0) {face(col,a[0],b[i+1],b[i]);continue;}
+      if(j===intervals-1) {face(col,a[i],a[i+1],b[0]);continue;}
+      const left=i<bays/2,outer=left?i:i+1,inner=left?i+1:i;
+      const station=Math.abs(outer-bays/2),end=Math.min(j,intervals-1-j);
+      const walk=station===rail&&end>=walkStart;
+      const seam=detail&&(station===1&&end>=4||station===3&&end>=6);
+      if(!walk&&!seam) {
+        face(col,a[i],a[i+1],b[i+1],b[i]);
+        continue;
+      }
+      const band=(p,q,r,s,tint)=>left?face(tint,p,q,r,s):face(tint,q,p,s,r);
+      let p=a[outer],q=b[outer];
+      const line=(w,tint,drop=0)=>{
+        const u=mix(a[outer],a[inner],w/Math.abs(a[inner][0]-a[outer][0]));
+        const v=mix(b[outer],b[inner],w/Math.abs(b[inner][0]-b[outer][0]));
+        // Drain channels taper to zero depth at the truss bearings.
+        if(j%2)u[1]-=drop;
+        else v[1]-=drop;
+        band(p,u,v,q,tint);
+        p=u;q=v;
       };
-      strip(0,1.55,0x778890);
-      if(detail)strip(1.55,2.25,0xbac3c8);
+      if(walk) {
+        line(1.47,steel);
+        if(detail)line(2.08,trim);
+      } else {
+        line(.66,night?0x606f7e:0x909390,.13);
+        line(1.08,white);
+      }
+      band(p,a[inner],b[inner],q,col);
     }
-  }
-  // Folded white ribs spring directly from the neighbouring roof panels.
-  // The central truss runs the full 153.01 m, including the two bearings.
-  for(let j=2;j<intervals;j+=2) {
+  };
+  let previous=rows[0];
+  for(let j=1;j<=intervals;j++) {
+    const row=rows[j];
+    if(j%2||j===intervals) {
+      panels(previous,row,j-1);
+      previous=row;
+      continue;
+    }
     const mid=j===intervals/2;
-    const crest=rows[j].map(([x,y,z])=>[x,y+(mid?.44:.33),z]);
-    const toe=k=>rows[j].map((p,i)=>{
-      const q=rows[j+k][i],t=(mid?1.13:.49)/Math.abs(q[2]-p[2]);
-      return p.map((v,d)=>v+t*(q[d]-v));
+    const crest=row.map(([x,y,z])=>[x,y+(mid?.44:.36),z]);
+    const toe=k=>row.map((p,i)=>{
+      const q=rows[j+k][i];
+      return mix(p,q,(mid?1.36:k<0?.83:1.25)/Math.abs(q[2]-p[2]));
     });
     const front=toe(-1),back=toe(1);
+    panels(previous,front,j-1);
     for(let i=0;i<bays;i++) {
-      face(white,front[i],front[i+1],crest[i+1],crest[i]);
-      face(0xa3abb2,crest[i],crest[i+1],back[i+1],back[i]);
+      face(night?0xafb8bd:white,front[i],front[i+1],crest[i+1],crest[i]);
+      face(night?0x606c79:0x858987,crest[i],crest[i+1],back[i+1],back[i]);
     }
+    // Close the raised bearings against the exact rim, including the two
+    // tips of the centre truss. The long chord stays level with the eaves.
+    face(steel,front[0],crest[0],row[0]);
+    face(steel,row[0],crest[0],back[0]);
+    face(steel,row[bays],crest[bays],front[bays]);
+    face(steel,back[bays],crest[bays],row[bays]);
+    previous=back;
   }
 }
 

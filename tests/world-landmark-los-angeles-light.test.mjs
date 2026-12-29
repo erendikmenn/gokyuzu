@@ -16,14 +16,14 @@ function inspect(id,detail,check) {
   const ray=new Raycaster();
   function sample(x,y,z,dx=0,dy=0,dz=-1) {
     ray.set(new Vector3(x,y,z),new Vector3(dx,dy,dz).normalize());
-    const hit=ray.intersectObject(mesh,false)[0];
+    const hits=ray.intersectObject(mesh,false),hit=hits[0];
     assert.ok(hit,id+' missing surface at '+[x,y,z]);
     const {a,b,c}=hit.face,w=hit.barycoord;
     const rgb=({attributes:{color}})=>[0,1,2].map(k=>w.x*color.getComponent(a,k)+
       w.y*color.getComponent(b,k)+w.z*color.getComponent(c,k));
-    return {point:hit.point,day:rgb(day),night:rgb(night)};
+    return {point:hit.point,hits,day:rgb(day),night:rgb(night)};
   }
-  check(sample);
+  check(sample,day);
   mesh.material.dispose();
   day.dispose();
   night.dispose();
@@ -71,6 +71,44 @@ for(const detail of [false,true]) {
     }
     const leading=y=>sample(-39,y,1,1,0,0).night[2];
     assert.ok(leading(278)>leading(270)+.1,'light wraps the leading edge');
+  });
+  inspect('crypto-arena',detail,(sample,geometry)=>{
+    // In plan the roof must cover the polygonal eaves once. Include both
+    // windings, so inverted overlapping strips cannot cancel each other.
+    const p=geometry.attributes.position,idx=geometry.index.array,n=detail?40:24;
+    let area=0;
+    for(let i=0;i<idx.length;i+=3) {
+      const a=idx[i],b=idx[i+1],c=idx[i+2];
+      if(Math.min(p.getY(a),p.getY(b),p.getY(c))<33.199)continue;
+      area+=Math.abs((p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a))-
+        (p.getX(c)-p.getX(a))*(p.getZ(b)-p.getZ(a)))/2;
+    }
+    const expected=n*153.01*77.35/4*Math.sin(2*Math.PI/n);
+    assert.ok(Math.abs(area-expected)<.01,'projected roof area '+area+' m²');
+    const roof=(x,z)=>{
+      const r=sample(x,60,z,0,-1,0);
+      assert.ok(r.point.y>33.2,'continuous roof');
+      assert.ok(r.hits.every(h=>h.point.y<=33.2||r.point.y-h.point.y<.002),
+        'no buried sheet under a rail or truss at '+[x,z]);
+      return r;
+    };
+    const panels=[];
+    for(const x of [-44,-21,-5,8,19,38])for(const z of [-32,-18,-8,5,17,31])
+      panels.push(roof(x,z));
+    const day=panels.map(p=>luminance(p.day));
+    assert.ok(mean(day)>.44&&mean(day)<.65,'off-white roof in sun');
+    assert.ok(Math.max(...day)-Math.min(...day)>.07,'individual panel finishes');
+    assert.ok(mean(panels.map(p=>luminance(p.night)))<.06,'subdued roof after dark');
+    for(const sign of [-1,1]) {
+      for(const z of [-56,-11,9,58])
+        assert.ok(luminance(roof(sign*29.5,z).day)<.2,'continuous maintenance walk');
+      assert.ok(roof(sign*29.5,.34).point.y>roof(sign*29.5,2).point.y+.2,'truss across walk');
+      if(detail)for(const x of [15.25,51.25]) {
+        const y=offset=>roof(sign*(x-offset),12.1).point.y;
+        assert.ok((y(.04)+y(1.06))/2-y(.66)>.08,'recessed standing seam');
+        assert.ok(luminance(roof(sign*(x-.33),12.1).day)<.34,'shadow in the joint');
+      }
+    }
   });
   console.log('PASS Los Angeles',detail?'near':'far','visible day and night finishes');
 }
