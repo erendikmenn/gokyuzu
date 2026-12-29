@@ -6,6 +6,28 @@ const stone=0xd3cec2, trim=0xadb2b4, granite=0x7f7e7c, steel=0x515b62;
 const glass=[0x354550,0x435461,0x536572,0x627682,0x758791,0x8d9ca3];
 const offices=[0xc7ad88,0x9f917d,0xb0b9bd,0xd7b890,0xe6c18d,0x8b99a7,0x967e63,0xf2d9b3];
 const point=([x,z],y,s=1)=>[x*s,y,z*s];
+const length=(x,z)=>Math.sqrt(x*x+z*z);
+function circle(n) {
+  const ring=[];
+  for(let i=0;i<n;i++) {
+    const a=tau*i/n;
+    ring.push([Math.sin(a),Math.cos(a)]);
+  }
+  return ring;
+}
+
+// The site baker copies each face immediately. Keep one set of working
+// corners for the thousands of repeated strips of glass and stone.
+function facade(face) {
+  const a=[0,0,0],b=[0,0,0],c=[0,0,0],d=[0,0,0];
+  return (col,x,z,X,Z,y,Y,lo=1,hi=lo)=>{
+    a[0]=x*lo; a[1]=b[1]=y; a[2]=z*lo;
+    b[0]=X*lo; b[2]=Z*lo;
+    c[0]=X*hi; c[1]=d[1]=Y; c[2]=Z*hi;
+    d[0]=x*hi; d[2]=z*hi;
+    face(col,a,b,c,d);
+  };
+}
 
 // Stable suites and blinds. Share the pattern between the two lighting
 // passes without repeating diagonal stripes across consecutive storeys.
@@ -19,15 +41,18 @@ function suite(bay,floor) {
 function footing(m,...fronts) {
   const plan=[];
   for(let i=0;i<fronts.length;i++) {
-    const prev=fronts.at(i-1),[a,b]=fronts[i],p=prev.at(-2),q=prev.at(-1);
+    const prev=fronts.at(i-1);
+    const front=fronts[i],[a,b]=front,p=prev.at(-2),q=prev.at(-1);
     const dx=b[0]-a[0],dz=b[1]-a[1],u=q[0]-p[0],v=q[1]-p[1];
     const t=((p[0]-a[0])*v-(p[1]-a[1])*u)/(dx*v-dz*u);
-    plan.push([a[0]+t*dx,a[1]+t*dz],...fronts[i].slice(1,-1));
+    plan.push([a[0]+t*dx,a[1]+t*dz]);
+    for(let j=1;j<front.length-1;j++)plan.push(front[j]);
   }
-  const normals=plan.map(([x,z],i)=>{
-    const [u,v]=plan[(i+1)%plan.length],w=Math.hypot(u-x,v-z);
-    return [(z-v)/w,(u-x)/w,w];
-  });
+  const normals=[];
+  for(let i=0;i<plan.length;i++) {
+    const [x,z]=plan[i],[u,v]=plan[(i+1)%plan.length],w=length(u-x,v-z);
+    normals.push([(z-v)/w,(u-x)/w,w]);
+  }
   const low=[],high=[];
   function toe(x,z,nx,nz) {
     low.push([x+.32*nx,-1.8,z+.32*nz]);
@@ -36,7 +61,7 @@ function footing(m,...fronts) {
   // Offset along the edge normals even in a re-entrant service drive.
   // Subdivide the long retaining walls, never the rigid floors above.
   for(let i=0;i<plan.length;i++) {
-    const [x,z]=plan[i],[nx,nz,w]=normals[i],[u,v]=normals.at(i-1);
+    const [x,z]=plan[i],[nx,nz,w]=normals[i],[u,v]=normals[i?i-1:normals.length-1];
     const scale=1/Math.max(.8,1+nx*u+nz*v);
     toe(x,z,(nx+u)*scale,(nz+v)*scale);
     const count=Math.ceil(w/23);
@@ -50,14 +75,14 @@ function footing(m,...fronts) {
 const side=12*Math.sqrt(3), drum=12*Math.SQRT2;
 const bankArc=detail=>detail?5:4;
 function bankPlan(level,detail) {
-  const arc=(r,angle,n)=>Array.from({length:n+1},(_,i)=>{
-    const a=angle*(2*i/n-1);
-    return [r*Math.sin(a),r*Math.cos(a)];
-  });
-  const small=arc(24,Math.PI/6,2);
-  const front=level===0?arc(side*Math.SQRT2,Math.PI/4,bankArc(detail)):
-    level===3?arc(drum,Math.PI/4,detail?6:4):small;
-  const half=[...front];
+  const small=[[-12,side],[0,24],[12,side]],half=[];
+  if(level===0||level===3) {
+    const r=level===0?side*Math.SQRT2:drum,n=level===0?bankArc(detail):detail?6:4;
+    for(let i=0;i<=n;i++) {
+      const a=Math.PI/4*(2*i/n-1);
+      half.push([r*Math.sin(a),r*Math.cos(a)]);
+    }
+  } else half.push(...small);
   if(level===1)half.push([side,side]);
   if(level===2)half.push([12,12]);
   for(const [x,z] of small)half.push([z,-x]);
@@ -69,18 +94,20 @@ function bankPlan(level,detail) {
 const limestone=[0xaaa8a1,0xb7b4ad,0xbcb9b1,0xb0afa9];
 function bankOffices(m,level,y,top,rows,plan=bankPlan(level,m.detail)) {
   const {detail,night,face}=m;
+  const panel=facade(face);
   const count=detail?rows:[6,1,1,1][level], pitch=(top-y)/count;
   for(let i=0;i<plan.length;i++) {
-    const a=plan[i],b=plan[(i+1)%plan.length],w=Math.hypot(b[0]-a[0],b[1]-a[1]);
-    const p=(t,h,s=1)=>[(a[0]+(b[0]-a[0])*t)*s,h,(a[1]+(b[1]-a[1])*t)*s];
-    const sheet=(l,r,h,H,s,col,S=s)=>face(col,p(l,h,s),p(r,h,s),p(r,H,S),p(l,H,S));
+    const a=plan[i],b=plan[(i+1)%plan.length],w=length(b[0]-a[0],b[1]-a[1]);
+    const [x,z]=a,dx=b[0]-x,dz=b[1]-z;
+    const sheet=(l,r,h,H,s,col,S=s)=>panel(col,x+dx*l,z+dz*l,x+dx*r,z+dz*r,h,H,s,S);
     const bays=Math.round(w/(level?2.28:1.73));
     // The curved fronts pick up the sky as they turn past the returns.
     const shade=Math.round(2*Math.abs(b[0]-a[0])/w);
     const split=detail&&!level?y+pitch*25:top;
     sheet(0,1,y,split,1,glass[shade+(split<top?1:2)]);
     if(split<top)sheet(0,1,split,top,1,glass[shade+2]);
-    face(granite,[0,top,0],point(a,top),point(b,top));
+    // Extend the slab to the outer coping in a single face.
+    face(granite,[0,top,0],point(a,top,1.011),point(b,top,1.011));
     for(let j=0;j<count;j++) {
       const h=y+pitch*(j+1),edge=j===count-1;
       const key=suite(i+level*20,j),plant=(j+1)%12===0;
@@ -100,19 +127,19 @@ function bankOffices(m,level,y,top,rows,plan=bankPlan(level,m.detail)) {
     }
     if(!detail)continue;
     for(let k=1;k<bays;k++)sheet(k/bays-.07/w,k/bays+.07/w,y,top,1.006,0x35424c);
-    face(trim,point(a,top,1.011),point(b,top,1.011),point(b,top),point(a,top));
   }
 }
 
 function bankCrown(m) {
   const {face,tower,night,detail,rect}=m, n=detail?24:12;
-  const panel=(a,r,y)=>[Math.sin(a)*r,y,Math.cos(a)*r];
+  const unit=circle(n),strip=facade(face);
+  const panel=(i,r,y)=>[unit[i][0]*r,y,unit[i][1]*r];
   // Approximate backlighting through three tiers of frosted glass. The
   // dimmer service floor beneath picks up light from the lantern above.
   const lantern=[0x8099ab,0x98b4c8,0xadc8dc,0xbad2df,0xa6becc,0x92aabb];
   for(let i=0;i<n;i++) {
-    const a=tau*i/n,b=tau*(i+1)/n;
-    const belt=(y,Y,r,col)=>face(col,panel(a,r,y),panel(b,r,y),panel(b,r,Y),panel(a,r,Y));
+    const [x,z]=unit[i],[X,Z]=unit[(i+1)%n];
+    const belt=(y,Y,r,col)=>strip(col,x,z,X,Z,y,Y,r);
     belt(280,287.6,drum,night?glow(i%3?0x435665:0x566c7c):glass[1]);
     const pane=(y,Y,k)=>belt(y,Y,drum,night?glow(lantern[k]):glass[2+(k>>1)]);
     if(detail) {
@@ -122,8 +149,7 @@ function bankCrown(m) {
     } else pane(287.6,307.8,i%6);
     belt(305.9,307.8,17.15,night?glow(0xcbd6dc):stone);
     if(detail) {
-      const u=.009;
-      face(night?glow(0x354657):trim,panel(a-u,17.1,280),panel(a+u,17.1,280),panel(a+u,17.1,306),panel(a-u,17.1,306));
+      strip(night?glow(0x354657):trim,17.1*x-.154*z,17.1*z+.154*x,17.1*x+.154*z,17.1*z-.154*x,280,306);
       belt(286.65,287.9,17.23,night?glow(0x889eac):stone);
       for(const y of [283.4,294.1,300.6])belt(y,y+.35,17.14,night?glow(0x657580):trim);
     }
@@ -135,14 +161,14 @@ function bankCrown(m) {
   // Painted landing circle and H on the elevated deck. The obstruction
   // lights, outside the pad, set the surveyed high point.
   if(detail)for(let i=0;i<n;i++) {
-    const a=tau*i/n,b=tau*(i+1)/n;
+    const a=i,b=(i+1)%n;
     face(stone,panel(a,10.3,309.82),panel(b,10.3,309.82),panel(b,9.84,309.82),panel(a,9.84,309.82));
   }
   for(const s of sides)face(stone,...rect(2.22*s,309.82,0,1.04,7.2));
   face(stone,...rect(0,309.82,0,3.4,1.06));
   for(const s of sides)for(const t of sides) {
     const col=night?glow(0xff3622):0xb43f31;
-    tower(s*11.1,308.96,t*11.1,.43,310.2864-308.96,.3,col,4);
+    tower(s*11.1,308.96,t*11.1,.43,310.2864-308.96,.3,col,detail?4:3);
   }
 }
 
