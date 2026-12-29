@@ -35,47 +35,49 @@ export function surveyPlan(records,b,spare,finish) {
   for(let i=0;i<edges.length;i++) {
     const [x,y,bays]=edges[i];
     if(x!==ring[i].x||y!==ring[i].y)return;
-    courses+=bays>0?3:bays===-2?7:bays===-1?2:0;
+    courses+=bays>0?3:bays===-2?7:bays===-1?3:0;
     if(bays>0)piers+=2*(bays-1);
   }
   return {edges,storey:(b.height-1.55)/record.levels,bands:spare>=4*courses,piers:spare>=4*(courses+piers)};
 }
 
-const white=[255,255,255],metal=[222,227,231],glass=[216,238,246],display=[34,45,58];
+const white=[255,255,255],metal=[222,227,231],glass=[216,238,246],display=[62,72,83];
 export function surveyWall(plan,panel,i,x,z,X,Z,nx,nz,length,bottom,top) {
   const bays=plan.edges[i][2],dx=(X-x)/length,dz=(Z-z)/length;
-  function face(a,b,cell,paint,l=0,r=length) {
+  function face(a,b,cell,paint,l=0,r=length,start=0) {
     const w=r-l,opaque=cell===M.blank_stucco;
     const u=opaque?w/cell.width:Math.max(1,Math.round(w/cell.width));
     const hi=opaque?b/cell.height:Math.round(b/plan.storey)*.5;
     const lo=opaque?a/cell.height:a<0?a/cell.height:Math.round(a/plan.storey)*.5;
-    panel(x+l*dx,z+l*dz,x+r*dx,z+r*dz,nx,nz,a,b,0,u,lo,hi,cell,paint,paint);
+    panel(x+l*dx,z+l*dz,x+r*dx,z+r*dz,nx,nz,a,b,start,start+u,lo,hi,cell,paint,paint);
   }
   if(!plan.bands||!bays) {
-    face(bottom,top,bays>0?M.piers_light:M.blank_stucco,bays===-2?white:metal);
+    face(bottom,top,bays>0?M.glass_blue:bays?M.industrial_metal:M.blank_stucco,bays>0?glass:bays===-2?white:metal);
     return;
   }
   const band=top-6.2,cap=top-1.55;
+  // A common glazed ground course is continuous around corners.
+  face(bottom,7.5,M.glass_blue,metal);
   if(bays>0) {
-    face(bottom,7.5,M.glass_dark,glass);
     if(!plan.piers)face(7.5,band,M.piers_light,white);
     else {
       const pitch=length/bays;
       for(let j=0;j<bays;j++) {
         const left=j*pitch,right=(j+1)*pitch;
         if(j)face(7.5,band,M.blank_stucco,white,left-.45,left+.45);
-        face(7.5,band,M.glass_blue,glass,j?left+.45:0,j+1<bays?right-.45:length);
+        // Integer atlas repeats preserve the daytime glass while the
+        // night window hash sees a different column at every pier.
+        face(7.5,band,M.glass_blue,glass,j?left+.45:0,j+1<bays?right-.45:length,j);
       }
     }
   } else if(bays===-2) {
-    face(bottom,7.5,M.glass_dark,glass);
-    face(7.5,14,M.blank_stucco,white);
+    face(7.5,14,M.industrial_metal,white);
     const margin=(length-16)/2;
     face(14,28,M.blank_stucco,white,0,margin);
     face(14,28,M.blank_stucco,display,margin,length-margin);
     face(14,28,M.blank_stucco,white,length-margin);
-    face(28,band,M.blank_stucco,white);
-  } else face(bottom,band,M.blank_stucco,metal);
+    face(28,band,M.industrial_metal,white);
+  } else face(7.5,band,M.industrial_metal,metal);
   face(band,cap,M.glass_dark,glass);
   face(cap,top,M.blank_stucco,white);
 }

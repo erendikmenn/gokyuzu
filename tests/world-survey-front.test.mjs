@@ -25,7 +25,8 @@ for(const b of wings) {
   assert.equal(surveyPlan(records,moved,1000),undefined);
   for(const spare of [0,1,23,24,25,63,83,84,85,191,211,212,213,223,224,225,1000]){
     const plan=surveyPlan(records,b,spare);
-    let cost=0,display=0,curtain=0;
+    let cost=0,display=0,veil=0;
+    const curtain=new Set();
     for(let i=0;i<b.corners;i++) {
       const e=b.rings[0][i],next=b.rings[0][i+1];
       const length=Math.hypot(next.x-e.x,next.y-e.y)*scale;
@@ -41,7 +42,8 @@ for(const b of wings) {
         if(cell===M.blank_stucco&&bottom===14&&top===28&&c-a>15) {
           assert.ok(Math.abs(c-a-16)<1e-6);display++;
         }
-        if(cell===M.glass_blue&&length>60)curtain++;
+        if(cell===M.industrial_metal&&bottom===28)veil++;
+        if(cell===M.glass_blue&&length>60&&bottom===7.5&&top>70)curtain.add(u);
       },i,0,0,length,0,0,-127,length,-10,b.height);
       const area=bounds.reduce((sum,[l,r,m,n])=>sum+(r-l)*(n-m),0);
       assert.ok(Math.abs(area-length*(b.height+10))<1e-6);
@@ -49,7 +51,7 @@ for(const b of wings) {
     }
     assert.ok(cost<=spare,'complete wings stay within the shared per-tile budget');
     if(spare===0)assert.equal(cost,0);
-    if(spare===1000&&b.height===88){assert.equal(curtain,11);assert.equal(display,1);}
+    if(spare===1000&&b.height===88){assert.equal(curtain.size,11);assert.equal(veil,1);assert.equal(display,1);}
   }
 }
 const input={lat:-33.9160131,x,y,size:768,cityProfile:'high'};
