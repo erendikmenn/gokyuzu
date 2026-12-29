@@ -1957,7 +1957,8 @@ function simulate(dt, t0) {
     perf.lap(2);
     try {
       state.refuel?.update();
-      hud.update(fv, { world, spawn: state.spawn, view, ground: !!state.groundOps?.active });
+      hud.update(fv, { world, spawn: state.spawn, view, ground: !!state.groundOps?.active,
+        taxiReturn: state.groundOps?.taxiReturn });
       navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     } catch (e) { partFailed(e); }
     try {

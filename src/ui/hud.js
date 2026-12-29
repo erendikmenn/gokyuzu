@@ -1849,7 +1849,9 @@ export function createHUD(container) {
         holdEnd = nearbyThreshold(infoArg.world, f.position);
         holdDue = now + 250;
       }
-      const focus = servicing || !!holdEnd;
+      // A pilot who is still on the reserved taxi route owns the controls.
+      // Keep the climb cue out of the way until that route is released.
+      const focus = servicing || !!holdEnd || !!(groundedAirliner && infoArg.taxiReturn);
       if (groundOps !== servicing || groundFocus !== focus) {
         const wasCompact = compact();
         groundOps = servicing; groundFocus = focus;

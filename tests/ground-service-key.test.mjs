@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { groundGame, models } from './ground-game.mjs';
+import { gateLoad } from '../src/ground/gate-load.js';
+import jet from '../src/aircraft/a350/spec.js';
+
+for(const make of models){
+  const g=groundGame('LTFM',{make,configure(s){s.gateLoad=gateLoad(jet,null,false);}});
+  const {ops,button,press,until,step,f,lever,permit,window,Ev,state}=g;
+  function key(code='F7',args={}) {
+    const e=new Ev('keydown',{code,key:code,cancelable:true,...args});
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  }
+  ops.beginGate();
+  until('connect');
+  const t=ops.active;
+  assert.equal(button('next').getAttribute('aria-keyshortcuts'),'F7');
+  for(const args of [{repeat:true},{altKey:true},{ctrlKey:true},{shiftKey:true},{isComposing:true}]){
+    assert.ok(!key('F7',args));
+  }
+  state.paused=true;
+  assert.ok(!key());
+  state.paused=false;
+  key('F8');
+  assert.ok(!key() && t.phase==='connect','a hidden service cannot be ordered');
+  key('F8');
+  assert.ok(key() && t.phase==='docking');
+  assert.ok(!key(),'cannot skip a service in progress');
+  for(const [ready,running] of [['empty','refuel'],['load','loading'],['loaded','disconnect']]){
+    until(ready);
+    assert.equal(button('next').getAttribute('aria-keyshortcuts'),'F7');
+    assert.ok(key() && t.phase===running,running);
+  }
+  until('push');
+  assert.ok(!key() && t.atc.stage==='idle','F7 cannot request pushback');
+  permit('push','next');
+  until('start');
+  assert.ok(!key() && t.phase==='start','no engine start on the service key');
+  press('next');until('route');permit('route','autoTaxi');
+  until('taxiOut',()=>t.driver.travelled>40);
+  press('manual');
+  assert.ok(!ops.active && ops.taxiReturn);
+  assert.equal(button('rejoin').getAttribute('aria-keyshortcuts'),'F7');
+  assert.ok(key() && !ops.active && !state.owner && !f.parkingBrake);
+  assert.match(g.messages.at(-1),/B ile dur.*F7.*F9/);
+  lever.brake=1;
+  for(let i=0;i<300 && f.groundSpeed>=.025;i++)step(.05);
+  lever.brake=0;
+  assert.ok(key() && ops.active===t && !ops.taxiReturn);
+  assert.ok(t.phase==='route' && t.atc.stage==='idle' && !t.atc.cleared && f.parkingBrake);
+  assert.ok(!key() && !button('autoTaxi'));
+  assert.ok(key('F9') && t.atc.stage!=='idle','request a fresh Ground clearance separately');
+  g.dispose();
+  console.log('PASS service and explicit taxi return keys, no stale clearance or engine command');
+}

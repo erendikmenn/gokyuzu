@@ -7,6 +7,9 @@ import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 
 import { PUSH, taxiKey } from './guidance.js';
 
+export const SERVICE_KEY='F7';
+const jobs=new Set(['connect','unload','empty','load','loaded']);
+
 const CSS = `
 .gk-apron { position:absolute; top:calc(50% - 58px * var(--ps)); transform:translateY(-50%); left:max(14px,env(safe-area-inset-left));
   color:var(--gk-fg); font:600 13px/1.4 var(--gk-sans); font-variant-numeric:tabular-nums; }
@@ -17,6 +20,9 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
   background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
 .gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }
 .gk-apron .rejoin { display:block; margin:6px 0; max-width:184px; color:#75f2cf; }
+html:not(.gk-touch) .gk-apron button[aria-keyshortcuts="${SERVICE_KEY}"]::after {
+  content:attr(aria-keyshortcuts); display:inline-block; margin-left:5px; padding:0 3px;
+  border:1px solid currentColor; border-radius:4px; font:700 11px/1.25 var(--gk-mono); }
 .gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); }
 .gk-apron button:focus-visible { outline:2px solid #edf4fc; outline-offset:2px; }
 .gk-apron article { box-sizing:border-box; width:224px; padding:12px; max-height:calc(100dvh - 362px * var(--ps));
@@ -381,9 +387,15 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const call = button(root, 'call', 'Yer hizmetleri');
   const rejoin=button(root,'rejoin','','rejoin');
   rejoin.hidden=true;
+  function serviceKey(target,show) {
+    if(!!target.getAttribute('aria-keyshortcuts')===show)return;
+    if(show)target.setAttribute('aria-keyshortcuts',SERVICE_KEY);
+    else target.removeAttribute('aria-keyshortcuts');
+  }
   function returnToRunway(id) {
     rejoin.hidden=!id;
     if(id)write(rejoin,'Pist '+id+' · Otomatik taksiye dön');
+    serviceKey(rejoin,!!id && controls().kb);
   }
   const callKey = el('span', '', call, ' · F8');
   let callKeyboard;
@@ -454,6 +466,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         const blocked = !!callBlocked();
         if (call.hidden !== blocked) call.hidden = blocked;
         if (!blocked) updateCallKey();
+        if (!rejoin.hidden) serviceKey(rejoin,controls().kb);
       }
       return;
     }
@@ -752,7 +765,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
           note='Durunca park freni çekilir. Devralınca fren sende.';
         } else {
           note='Otomatik taksi etkin. Durunca park freni çekilir. Devralınca fren sende.';
-          status='Gaz, '+keys.label('yaw')+' veya '+brake+' ile de devralabilirsin.';
+          status=keys.label('yaw')+' ile dönerek, '+brake+' ile frenleyerek veya gaz vererek devral.';
           action='Dur';op='stop';
         }
         break;
@@ -823,6 +836,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     track.hidden = !t.progress && !['docking','refuel','unloading','loading','disconnect','hook','towing','unhook','starting'].includes(t.phase);
     bar.style.transform = 'scaleX(' + t.progress + ')';
     primary.hidden = !action; write(primary, action);
+    serviceKey(primary,keys.kb && !!action && op==='next' && jobs.has(t.phase));
     end.hidden = !canEndAtGate(t, f);
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
@@ -849,6 +863,16 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   }
   reset(false);
   return { reset, begin, update, returnToRunway,caption:show,
+    service(){
+      if(root.hidden || !controls().kb)return false;
+      const b=trip ? primary : rejoin;
+      if(b.hidden || b.disabled || b.parentNode.hidden || !b.getAttribute('aria-keyshortcuts'))return false;
+      // The host can advance between an instrument update and this key.
+      // Never apply a previous label to pushback, engine start or taxi.
+      if(trip && (last!==trip.phase || !jobs.has(last) || b.dataset.op!=='next'))return false;
+      act(b.dataset.op);
+      return true;
+    },
     transmit(){return !root.hidden && !card.hidden && strip.transmit();},
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){

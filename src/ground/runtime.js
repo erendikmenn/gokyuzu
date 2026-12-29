@@ -15,7 +15,7 @@ import { taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
 import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
-import { canEndAtGate, createGroundPanel, serviceHold } from './panel.js';
+import { canEndAtGate, createGroundPanel, serviceHold, SERVICE_KEY } from './panel.js';
 import { goToMenu } from '../core/leave.js';
 import { nextFrame } from '../core/slices.js';
 import { cabPosition, createRamp } from './ramp.js';
@@ -190,7 +190,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(!suspended || trip || !checkReturn())return;
     const keys=controls(),brake=keys.kb?'B':keys.label('brake');
     if(f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd)
-      return manualNotice('Gazı kes. '+brake+' ile dur ve yeniden taksi izni iste.');
+      return manualNotice('Gazı kes. '+brake+' ile dur. '+(keys.kb ?
+        SERVICE_KEY+' ile taksiye dön, '+ATC_KEY+' ile izin iste.' : 'Otomatik taksiye dön ve izin iste.'));
     if(f.engines.some(e=>e.fire || e.failed || e.out))
       return manualNotice('Taksiye dönmeden iki motoru da kontrol et.');
     if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
@@ -460,6 +461,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
     },
     get active() { return trip; },
+    get taxiReturn() { return !!suspended; },
     get manualTaxi() { return manualTaxi && !trip && f.onGround && f.resets===seen; },
     // A late HUD attach or a change in Ayarlar must not give the takeoff
     // assist a taxi driver's throttle. Keep the preference for handover.
@@ -518,11 +520,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (request(e.detail.icao, e.detail.aircraft)) e.preventDefault();
   });
   window.addEventListener('keydown', (e) => {
-    if ((e.code !== 'F8' && e.code !== ATC_KEY) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
-    if (e.code === ATC_KEY) {
+    if ((e.code !== 'F8' && e.code !== ATC_KEY && e.code !== SERVICE_KEY) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
+    if (e.code === ATC_KEY || e.code === SERVICE_KEY) {
       if (e.defaultPrevented || e.shiftKey || e.isComposing || e.target?.isContentEditable ||
           /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
-      if (trip && panel.transmit()) e.preventDefault();
+      if (e.code === SERVICE_KEY ? panel.service() : trip && panel.transmit()) e.preventDefault();
       return;
     }
     e.preventDefault();

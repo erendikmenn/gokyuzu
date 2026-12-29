@@ -32,6 +32,7 @@ assert.ok(call.querySelector('span').hidden && !call.hasAttribute('aria-keyshort
 panel.begin(apt,stop,true,{name:'TEST 01'});
 render('kb');
 assert.ok(!keys.hidden);
+assert.equal(button('next').getAttribute('aria-keyshortcuts'),'F7');
 assert.match(keys.textContent,/F8 Paneli gizle.*P Duraklat/);
 const input=createInput(window);
 let pauses=0;
@@ -47,6 +48,8 @@ panel.toggle();
 for(const kind of ['pad','touch']){
   render(kind);
   assert.ok(keys.hidden);
+  assert.ok(!button('next').hasAttribute('aria-keyshortcuts'));
+  assert.ok(!panel.service());
 }
 
 // A systems sample can arrive between two panel ticks. The remaining fuel
