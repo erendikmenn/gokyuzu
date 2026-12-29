@@ -342,7 +342,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const planTow = p => {
       const paths=lines(),{target,strips,assigned}=navigation();
       const options=towOptions(p,f.spec,paths,target);
-      return choosePushback(options,usable,{paths,strips,spec:f.spec,requested:assigned?.ident,prepare:prepareHold});
+      return choosePushback(options,usable,{apt,stop:p,paths,strips,spec:f.spec,requested:assigned?.ident,prepare:prepareHold});
     };
     const cab=cabAt(apt,stop);
     if (start) {

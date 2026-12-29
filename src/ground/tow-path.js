@@ -109,7 +109,7 @@ function fitEntry(stop,base,tip,headingDeg) {
   if(distance(tip,candidate.exit)<.01)return candidate;
 }
 
-// Arrival only. Use an open end of one surveyed line, never a branch,
+// Use an open end of one surveyed line, never a branch,
 // an inferred connector or a gap in the chart. The caller additionally
 // sweeps the wheels and the whole aircraft before accepting the path.
 export function alignedEntries(stop,spec,paths,apt) {
@@ -148,6 +148,51 @@ export function alignedEntries(stop,spec,paths,apt) {
     }
   }
   return options;
+}
+
+// On an apron with no transverse line, a straight push to the surveyed
+// tip leaves the nose pointing back into the stand. Two opposite bends
+// allow the tug to turn the aircraft while backing continuously. The
+// intervening and final straights solve the main-axle displacement.
+export function* alignedTows(stop,spec,paths,apt,usable) {
+  const base=wheelbase(spec),first=Math.max(11,spec.length*.22);
+  for(const entry of alignedEntries(stop,spec,paths,apt)){
+    if(!usable(entry))continue;
+    const tip=entry.exit,offsetDeg=wrap(tip.h-stop.h);
+    for(const radius of new Set([Math.max(19,base*.96),Math.max(19,base*.86)]))for(const side of [1,-1]){
+      const a=bend(-60*side,radius),b=bend(240*side+offsetDeg,radius);
+      const end={...tip,h:tip.h+180},target=atStand(end,-base);
+      const start={...atStand(stop,-base-first),h:stop.h};
+      const mid=a.reduce((p,s)=>advance(p,s.length,s.k),start);
+      const aim=b.reduce((p,s)=>advance(p,s.length,s.k),mid);
+      const x=target.x-aim.x,z=target.z-aim.z;
+      const t=mid.h*D,u=aim.h*D,det=Math.sin(u-t);
+      // Leave at least 9 m straight for uncoupling. On shorter jets
+      // lengthen the initial push instead of increasing steering lock.
+      const gain=Math.sin(t-stop.h*D)/det;
+      const final=-(x*Math.cos(t)+z*Math.sin(t))/det;
+      const extra=Math.max(0,(9-final)/gain);
+      const middle=(x*Math.cos(u)+z*Math.sin(u)+extra*Math.sin(stop.h*D-u))/det;
+      const last=final+extra*gain;
+      if(middle<0 || middle>100 || last>130 || first+extra>140)continue;
+      const path=trace(stop,base,[{length:first+extra,k:0},...a,{length:middle,k:0},...b,{length:last,k:0}],'apronTurn');
+      if(distance(path.exit,tip)>.01)continue;
+      // Opposite sweeps finish on the same heading. Clearance must
+      // remain tied to the side and radius shown by the preview.
+      path.apronTurn=side*radius;
+      if(apt.gate.openTaxi) {
+        const sweep=Object.assign(path.points.slice(),{apronExit:true});
+        if(!apt.gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep))continue;
+      }
+      let i=0;
+      for(const p of path.points){
+        while(i<path.parts.length-1 && path.parts[i].end<p.s)i++;
+        p.tugHeadingDeg=p.h-Math.atan(path.parts[i].k*base)/D;
+      }
+      if(entry.survey)path.survey=paths;
+      yield path;
+    }
+  }
 }
 
 // A short straight centreline is often the closed end of a gate alley.

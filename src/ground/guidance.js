@@ -134,15 +134,28 @@ function towClearance(apt,world,spec,path,free,meshes) {
   // Do not let a provisional stand pad take over a retired survey.
   if(path.survey && !apt.surveyedLanes?.(path.survey))return ()=>false;
   const start=path.points[0];
+  // Only measured apron triangles support a reversal. A neighbouring
+  // strip of taxiway or a provisional stand pad cannot fill a hole.
+  if(path.kind==='apronTurn')meshes=(meshes||apt.ground.children).filter(m=>m.name==='apt-apron');
   const paved=pavement(apt,start,path.length+spec.length,{meshes});
   const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');
   const nose=start.nose, half=spec.span/2, tail=nose+spec.length*.5;
   const hits=(p,r,h=3.5)=>world.hitTest(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
+  const supported=w=>!world.isWater(w.x,w.z) && (apt.gate?.paved?.(w) ?? paved(w));
   return p=>{
     if(free && !free(p)) return false;
     for(const {position:v} of contacts) {
       const w=atStand(p,-nose-v.z,v.x);
-      if(world.isWater(w.x,w.z) || !(apt.gate?.paved?.(w) ?? paved(w))) return false;
+      if(!supported(w))return false;
+    }
+    if(p.tugHeadingDeg!==undefined){
+      // The tractor trails the nose on the inside of the turn. Its
+      // 5.4 m hitch offset and 4 m axle spacing match the ramp vehicle.
+      const tug={...p,h:p.tugHeadingDeg};
+      for(const d of [3.4,7.4]){
+        if(!supported(atStand(tug,d,-1.45)) || !supported(atStand(tug,d,1.45)))return false;
+        if(hits(atStand(tug,d),2,1.4))return false;
+      }
     }
     for(let d=nose-spec.length*.5+1;d<tail;d+=3) if(hits(atStand(p,-d),spec.fuselageRadius+.7))return false;
     for(let side=-half+1;side<=half;side+=2.7){
