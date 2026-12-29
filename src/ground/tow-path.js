@@ -76,29 +76,29 @@ export const straightTow=(p,base,metres)=>trace(p,base,[{length:metres,k:0}],'ap
 // At the head of a short exit the chart can finish facing the stand.
 // Fit the two opposite changes of heading in main-axle space. Uniform
 // scaling then gives the exact reach without moving the chart endpoint.
-function fitEntry(stop,base,tip,heading) {
-  const a=atStand(stop,-base),b=atStand({...tip,h:heading},-base);
-  const delta=wrap(heading-stop.h);
-  const bearing=wrap(Math.atan2(a.x-b.x,b.z-a.z)/D-stop.h);
-  if(Math.abs(delta)>23 || Math.abs(bearing)>20)return;
+function fitEntry(stop,base,tip,headingDeg) {
+  const a=atStand(stop,-base),b=atStand({...tip,h:headingDeg},-base);
+  const deltaDeg=wrap(headingDeg-stop.h);
+  const bearingDeg=wrap(Math.atan2(a.x-b.x,b.z-a.z)/D-stop.h);
+  if(Math.abs(deltaDeg)>23 || Math.abs(bearingDeg)>20)return;
   const steps=36, smooth=t=>t*t*(3-2*t);
-  function integrate(mid,parts) {
-    const yaw=t=>t<.5 ? mid*smooth(2*t) : mid+(delta-mid)*smooth(2*t-1);
+  function integrate(midDeg,parts) {
+    const yawDeg=t=>t<.5 ? midDeg*smooth(2*t) : midDeg+(deltaDeg-midDeg)*smooth(2*t-1);
     let p={x:0,z:0,h:0};
     for(let i=1;i<=steps;i++){
-      const k=steps*(yaw(i/steps)-yaw((i-1)/steps))*D;
+      const k=steps*(yawDeg(i/steps)-yawDeg((i-1)/steps))*D;
       p=advance(p,1/steps,k);
       if(parts)parts.push({length:1/steps,k});
     }
     return p;
   }
   // Within this cone the displacement angle increases monotonically.
-  let lo=-38,hi=38;
+  let loDeg=-38,hiDeg=38;
   for(let n=0;n<16;n++){
-    const mid=(lo+hi)/2,p=integrate(mid);
-    if(Math.atan2(-p.x,p.z)/D<bearing) lo=mid; else hi=mid;
+    const midDeg=(loDeg+hiDeg)/2,p=integrate(midDeg);
+    if(Math.atan2(-p.x,p.z)/D<bearingDeg) loDeg=midDeg; else hiDeg=midDeg;
   }
-  const parts=[],p=integrate((lo+hi)/2,parts);
+  const parts=[],p=integrate((loDeg+hiDeg)/2,parts);
   const scale=distance(a,b)/Math.hypot(p.x,p.z);
   for(const part of parts) {
     part.k/=scale;
@@ -129,11 +129,11 @@ export function alignedEntries(stop,spec,paths,apt) {
         if(distance(tip,p)>12){previous=p;break;}
       }
       if(!previous)continue;
-      const h=Math.atan2(tip.x-previous.x,previous.z-tip.z)/D;
-      if(Math.abs(wrap(h-stop.h))>23)continue;
+      const headingDeg=Math.atan2(tip.x-previous.x,previous.z-tip.z)/D;
+      if(Math.abs(wrap(headingDeg-stop.h))>23)continue;
       if(paths.some(other=>other!==line && other.some((p,i)=>i && separation(tip,other[i-1],p)<3)))continue;
       if(line.some((p,i)=>i && i!==(first?1:line.length-1) && separation(tip,line[i-1],p)<1.2))continue;
-      const entry=fitEntry(stop,base,tip,h);
+      const entry=fitEntry(stop,base,tip,headingDeg);
       if(!entry)continue;
       if(gate.openTaxi){
         const sweep=Object.assign(entry.points.slice(),{apronExit:true});

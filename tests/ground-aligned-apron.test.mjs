@@ -11,10 +11,10 @@ import b737 from '../src/aircraft/b737/spec.js';
 // Work in metres along/across the strip, including rotated mirrors and
 // chart vertex order. The taxi graph stops at the real final vertex.
 const deg=Math.PI/180;
-for(const spec of [a350,a320neo,b737]) for(const side of [1,-1]) for(const heading of [80.737,0,291]) for(const reverse of [false,true]){
-  const start={x:-350872,z:1452,h:heading};
+for(const spec of [a350,a320neo,b737]) for(const side of [1,-1]) for(const headingDeg of [80.737,0,291]) for(const reverse of [false,true]){
+  const start={x:-350872,z:1452,h:headingDeg};
   const point=(s,d)=>atStand(start,s,side*d);
-  const stop={...point(1755.95,190.23),h:heading+side*89.45,nose:-spec.contacts.find(c=>c.kind==='nose').position.z};
+  const stop={...point(1755.95,190.23),h:headingDeg+side*89.45,nose:-spec.contacts.find(c=>c.kind==='nose').position.z};
   const line=[[1613.53,.29],[1745.81,55.71],[1751.71,58.51],[1757.74,63.78],[1762.2,69.78],
     [1765.03,76.99],[1766.49,83.52],[1766.15,102.43],[1765.45,107.19]].map(p=>point(...p));
   const tip=line.at(-1);
@@ -42,9 +42,9 @@ for(const spec of [a350,a320neo,b737]) for(const side of [1,-1]) for(const headi
   assert.equal(entries([line,[tip,point(1950,107)]]).length,0);
   assert.equal(entries([line,[point(1700,107),point(1888,107)]]).length,0);
   assert.equal(entries([[point(1625,106),tip]]).length,0);
-  const r={px:start.x,pz:start.z,dx:Math.sin(heading*deg),dz:-Math.cos(heading*deg),
-    width:45,length:2344.55,ident:'08',course:heading*deg,surface:'asphalt'};
-  const nose={...point(1536.67,0),h:heading,nose:stop.nose};
+  const r={px:start.x,pz:start.z,dx:Math.sin(headingDeg*deg),dz:-Math.cos(headingDeg*deg),
+    width:45,length:2344.55,ident:'08',course:headingDeg*deg,surface:'asphalt'};
+  const nose={...point(1536.67,0),h:headingDeg,nose:stop.nose};
   const route=planArrival([line],nose,[r],spec,paths);
   assert.ok(route);
   assert.ok(route.hold && route.apron>route.hold);
