@@ -148,3 +148,46 @@ for (const stock of [false,true]) {
   f.dispose();
 }
 console.log('PASS interrupted taxiway edge wear at a branch without widening or redrawing the pavement');
+
+// A final 2.5 m stub at a bend is shorter than one clearance sample.
+// Either survey order should reach the other edge without adding quads.
+for (const reverse of [false,true]) {
+  const root=new Group(), field=gameAirfield(root,{id:airport.icao},[airport],utm,0);
+  const lead=[[-200,0],[-14,0],[8,0],[100,0]];
+  field.install(tile,{tile:[tile.x,tile.y],apron:[],taxiRefs:['K','L'],taxi:[
+    encode(reverse ? lead.reverse() : lead),encode([[0,-180],[0,180]]),
+  ]});
+  field.update(field.gate);
+  root.updateMatrixWorld();
+  const layer=root.getObjectByName('taxi-markings');
+  assert.equal(layer.geometry.index.count/6,12,'four centre and eight existing edge ribbons');
+  for (const k of [-1,1]) for (const side of [-11.5,11.5]) {
+    for (const d of [10.9,11.7]) for (const [x,z] of [[k*d,side],[side,k*d]]) {
+      ray.ray.origin.set(x,300,z);
+      const hits=ray.intersectObject(layer,false);
+      assert.equal(hits.length>0,d>11.5,'paint must meet its corner without crossing it '+[x,z,reverse]);
+    }
+  }
+  field.dispose();
+}
+console.log('PASS taxiway corner clipping in both survey directions, no extra paint geometry');
+
+// A fork on the outside of a curved intersection. The shorter arm
+// disappears beneath the other branch before meeting the cross lane.
+for (const reverse of [false,true]) {
+  const root=new Group(), field=gameAirfield(root,{id:airport.icao},[airport],utm,0);
+  const bend=[[-.3,29.2],[1.6,20.2],[5.9,10.8],[14.6,.6],[25,-11]];
+  field.install(tile,{tile:[tile.x,tile.y],apron:[],taxiRefs:['K','L','M'],taxi:[
+    encode(reverse ? bend.reverse() : bend),
+    encode([[5.9,10.8],[9.9,2.9],[11.8,-3.7]]),
+    encode([[-140,2.43],[140,-20.73]]),
+  ]});
+  field.update(field.gate);
+  root.updateMatrixWorld();
+  const layer=root.getObjectByName('taxi-markings');
+  const hits=(x,z)=>{ray.ray.origin.set(x,300,z);return ray.intersectObject(layer,false).length;};
+  for (const z of [3,3.5,4,4.5]) assert.ok(hits(-3-(z-2.6)*.46,z),'gap at the curved fork');
+  assert.equal(hits(-2.72,2),0,'a tip must not cross the adjoining edge');
+  field.dispose();
+}
+console.log('PASS curved fork tangent meets adjacent edge without projecting into the taxi lane');

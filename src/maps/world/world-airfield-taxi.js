@@ -135,8 +135,48 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
     corner(a,b,offset-.325,t1,i+6);
     corner(a,b,offset+.325,t1,i+9);
   }
+  // A coarse step tells us which spans merge. Refine only those ends
+  // to meet the crossing's 11.5 m edge, with at most 16 cm uncertainty.
+  function exposed(x,z,u,v,open,blocked) {
+    for (let k=0;k<6;k++) {
+      const t=(open+blocked)*.5;
+      if (space.clear(x+t*u,z+t*v,11.43)) open=t; // 7 cm overlap inside the double line
+      else blocked=t;
+    }
+    return open;
+  }
+  // One clear sample at a shared mitre has no ribbon of its own. Extend
+  // the adjoining ribbon into that short tip, only on a gentle bend.
+  function tip(k,a,b,w,n,first) {
+    const other=k+(first?6:-6);
+    const x=a.x+w*a.nx,z=a.z+w*a.nz;
+    const dx=x-(pos[other]+pos[other+3])*.5,dz=z-(pos[other+2]+pos[other+5])*.5;
+    const u=b.x+w*b.nx-x,v=b.z+w*b.nz-z;
+    const d=Math.hypot(dx,dz), length=Math.hypot(u,v);
+    if (dx*u+dz*v<=0 || d<.1) return;
+    const t=exposed(x,z,u,v,0,1/n);
+    const skew=Math.abs(dx*v-dz*u);
+    // Two branches may also share the mitre. If the new leg turns
+    // immediately under the other lane, follow the exposed tangent
+    // within one paint width of the surveyed edge.
+    if (t*length<.65) {
+      const r=exposed(x,z,dx,dz,0,Math.min(3,length/n)/d);
+      if (r*d>t*length && r*skew<=.65*length) {
+        for (let i=k;i<=k+3;i+=3) {
+          pos[i]+=r*dx;
+          pos[i+2]+=r*dz;
+        }
+        return;
+      }
+    }
+    if (t*skew>.65*d) return;
+    corner(a,b,w-.325,t,k);
+    corner(a,b,w+.325,t,k+3);
+  }
   // Adjacent legs share their exact mitre and its clearance result.
-  const open=[false,false];
+  // head stores the sample count of a clipped first section, tail
+  // the buffer offset to extend if the next section ends immediately.
+  const open=[false,false], head=[0,0], tail=[-1,-1];
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
     ribbon(a,b,0,0,1);
@@ -147,20 +187,33 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
       const n=Math.max(1,Math.ceil(Math.sqrt(u*u+v*v)/10));
       const initial=i===1 ? space.clear(x,z,11) : open[side];
       let from=initial ? 0 : -1;
-      for (let j=1; j<=n; j++) {
-        const t=j/n;
-        if (space.clear(x+t*u,z+t*v,11)) {
+      const prior=i>1 ? head[side] : 0, prev=i>1 ? tail[side] : -1;
+      head[side]=0;
+      tail[side]=-1;
+      for (let j=1; j<=n+1; j++) {
+        if (j<=n && space.clear(x+j/n*u,z+j/n*v,11)) {
           if (from<0) from=j;
         } else if (from>=0) {
-          if (j-1>from) ribbon(a,b,edge,from/n,(j-1)/n);
-          from=-1;
+          const end=j-1;
+          if (end>from) {
+            const lo=from>0 ? exposed(x,z,u,v,from/n,(from-1)/n) : 0;
+            const hi=end<n ? exposed(x,z,u,v,end/n,j/n) : 1;
+            ribbon(a,b,edge,lo,hi);
+            const k=(count-1)*12;
+            if (!from && prior) tip(k,a,line[i-2],edge,prior,true);
+            if (end===n) tail[side]=k+6;
+          } else if (from===n) {
+            head[side]=n;
+          } else if (!from && prev>=0) {
+            tip(prev,a,b,edge,n,false);
+          }
+          if (j<=n) from=-1;
         }
       }
       // A clipped span means this side merges with a crossing or apron.
       // Never continue an apparent kerb across that connected asphalt.
       if (from!==0) junction?.(line,i,side);
       open[side]=from>=0;
-      if (from>=0 && n>from) ribbon(a,b,edge,from/n,1);
     }
   }
   const g=new THREE.BufferGeometry(),normal=new Int8Array(count*12),kind=new Int8Array(count*8);
