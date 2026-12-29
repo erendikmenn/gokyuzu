@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { worldApron } from '../src/ground/world-apron.js';
 import { atStand } from '../src/ground/stands.js';
-import { clearStrip, pavement } from '../src/ground/guidance.js';
+import { clearStrip, monitorTow, pavement } from '../src/ground/guidance.js';
 import spec from '../src/aircraft/a350/spec.js';
 
 function station({heading=0, mapped=true, crossing=false, missing=false, measured=false,
@@ -93,6 +93,21 @@ for(const heading of [0,58,191,315]){
   assert.ok(!pavement(apt,gate,300)(point(5.3,45)));
   paths=[];tiles=[open];
   assert.ok(tow(),'actual uninterrupted apron enables the push');
+  const path={length:56,points:Array.from({length:57},(_,s)=>({
+    ...atStand(stop,-s),s,h:heading,nose
+  }))};
+  const moving=monitorTow(apt,world,spec,path);
+  assert.ok(moving(0) && moving(34));
+  // Stream in a new apron inside a normal half-metre probe interval.
+  // The first unsupported rear wheel is less than four metres away.
+  paths=[];tiles=[island];
+  assert.equal(moving(34.1),false,'recheck the live apron under the moving tug');
+  assert.equal(moving(34.1),false,'same position is still blocked');
+  paths=[];tiles=[open];
+  assert.ok(moving(34.1),'same position released on fresh continuous concrete');
+  gate.chartPaths=()=>site.paths;
+  assert.equal(moving(34.2),false,'the full chart arriving during a push also counts');
+  gate.chartPaths=()=>undefined;
   paths=[];tiles=[];
   assert.ok(apt.provisional);
   paths=[];tiles=[island];

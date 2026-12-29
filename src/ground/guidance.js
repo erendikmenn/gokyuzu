@@ -33,10 +33,10 @@ export function stopAssist(f, g, input) {
 
 // Only inspect triangles near the selected strip, from the draped meshes already in the
 // airport. No extra download of the airport binary. Height changes do not change x/z.
-export function pavement(apt, centre, radius, { indexed=false, includeRunway=false }={}) {
+export function pavement(apt, centre, radius, { indexed=false, includeRunway=false, meshes=apt.ground.children }={}) {
   const [ox, oz] = apt.meta.origin, x0 = centre.x - ox, z0 = centre.z - oz;
   const tris = [];
-  for (const mesh of apt.ground.children) {
+  for (const mesh of meshes) {
     if (!['apt-apron', 'apt-taxiway', 'apt-pad'].includes(mesh.name) &&
         !(includeRunway && (mesh.name==='apt-runway' || mesh.name==='apt-runway2'))) continue;
     const pos = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
@@ -130,9 +130,9 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
 
 // Follow the real wheel tracks, swept wing and tail instead of checking only
 // the straight lead-in. A clear stand can have a blocked exit on just one side.
-function towClearance(apt,world,spec,path,free) {
+function towClearance(apt,world,spec,path,free,meshes) {
   const start=path.points[0];
-  const paved=pavement(apt,start,path.length+spec.length);
+  const paved=pavement(apt,start,path.length+spec.length,{meshes});
   const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');
   const nose=start.nose, half=spec.span/2, tail=nose+spec.length*.5;
   const hits=(p,r,h=3.5)=>world.hitTest(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
@@ -160,17 +160,25 @@ export function clearTowPath(apt,world,spec,path,free) {
 // The preview is a full sweep. While moving, recheck just the next few
 // poses against live wheels and scenery, without rescanning the whole trip.
 export function monitorTow(apt,world,spec,path,free) {
-  const clear=towClearance(apt,world,spec,path,free);
-  const native=apt.gate?.paved;
-  let next=0,checked=-1;
+  let meshes=apt.ground.children,native=apt.gate?.paved;
+  let clear=towClearance(apt,world,spec,path,free,meshes);
+  let next=0,checked=-1,open=true;
   return s=>{
-    if(native && !apt.gate.paved)return false;
-    if(s<checked+.5)return true;
+    // The World adapter publishes a new immutable mesh list on a tile or
+    // chart change. Old wheel support is invalid even before the next step.
+    const current=apt.ground.children,probe=apt.gate?.paved;
+    if(native && !probe)return false;
+    if(meshes!==current || native!==probe){
+      meshes=current;
+      native=probe;
+      clear=towClearance(apt,world,spec,path,free,meshes);
+    }else if(s<checked+.5)return open;
     checked=s;
     while(next<path.points.length-1 && path.points[next].s<s)next++;
     for(let i=next;i<path.points.length && path.points[i].s<=s+4;i++){
-      if(!clear(path.points[i]))return false;
+      if(!clear(path.points[i])){open=false;return false;}
     }
+    open=true;
     return true;
   };
 }
