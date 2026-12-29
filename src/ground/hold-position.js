@@ -59,7 +59,15 @@ function paintedBar(paint,points,hold,crossing=false) {
     if((q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z)<.996*(q.s-p.s)*(b.s-a.s))break;
     from=p.s;
   }
-  const min=Math.max(-120,(from-hold)*scale),max=Math.min(22,length-s);
+  // A paint edge just ahead of the nose wheel may lie on the next
+  // segment of the same straight. A survey split is not a lane end.
+  let to=b.s;
+  for(let i=k;i+1<points.length && !points[i].junction && (to-hold)*scale<22;i++){
+    const p=points[i],q=points[i+1];
+    if((q.x-p.x)*(b.x-a.x)+(q.z-p.z)*(b.z-a.z)<.996*(q.s-p.s)*(b.s-a.s))break;
+    to=q.s;
+  }
+  const min=Math.max(-120,(from-hold)*scale),max=Math.min(22,(to-hold)*scale);
   const rays=[-7,-3.6,3.6,7].map(side=>({side,spans:[]}));
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i]*3;

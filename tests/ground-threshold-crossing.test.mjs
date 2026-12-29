@@ -103,5 +103,29 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
   assert.deepEqual(hold(172).legs.map(l=>[l.phase,l.goal]),[['vacate',140],['cross',405]]);
   assert.equal(hold(172).legs[0].short,strip,'short Ground leg still requires a hold and a new clearance');
   assert.equal(hold(224).legs[1].goal,205,'paint cannot move the protected hold closer to a strip');
+  // The nose can reach paint on the next straight segment while the
+  // wheel target is exactly at the split. The geometric lane is unchanged.
+  const bar=paint({x:0,z:210},{x:0,z:211});
+  const compare=points=>crossingHolds({...incoming,points},bar,a350).legs[1];
+  const split=(...xs)=>[0,...xs,500].map(s=>({x:0,z:s,s}));
+  const whole=compare(points);
+  assert.ok(whole.goal<193 && whole.mark===210);
+  assert.deepEqual(compare(split(205)),whole,'the nose must not pass the bar after the split');
+  assert.deepEqual(compare(split(205.2,207,208,209,210.1)),whole);
+  for(const spec of [a350,a320,b737]){
+    const segmented=split(205,206,207);
+    const run=p=>departureHold({...route,points:p},bar,spec).legs;
+    assert.deepEqual(run(segmented),run(points),'preserve the crossing and every clearance');
+    const nose=spec.contacts.find(c=>c.kind==='nose');
+    assert.ok(run(segmented)[0].goal+spec.length/2+nose.position.z<=200.001);
+  }
+  const turn=split(205);
+  turn[2]={x:295,z:205,s:500};
+  assert.equal(compare(turn).goal,205,'do not project a stop bar past a turn');
+  const junction=split(205);
+  junction[1].junction=true;
+  assert.equal(compare(junction).goal,205,'do not search a different lane past a junction');
+  const reverse=paint({x:0,z:210},{x:0,z:211},{reverse:true});
+  assert.equal(crossingHolds({...incoming,points:split(205)},reverse,a350).legs[1].goal,205);
 }
 console.log('PASS true threshold crossings, both strip frames, mirrored turns and 3 aircraft');
