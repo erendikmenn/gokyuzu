@@ -37,7 +37,7 @@ const renderer={info:{programs:{length:40}}};
 let fieldReads=0;
 const airfields=[
   {id:'PORT',x:30,z:40},
-  {x:510,z:0,elevation:100,gate:{icao:'EHAM',ref:'E20',x:0,z:3000}},
+  {x:510,z:0,elevation:100,gate:{icao:'EHAM',id:'E20',x:0,z:3000}},
   {x:0,z:600,elevation:140,gate:{icao:'OTHER',ref:'A',x:0,z:3020}},
 ];
 const terrain={stats:{colourSource:'s2/20',heightSource:'dem',regionBlend:.42},

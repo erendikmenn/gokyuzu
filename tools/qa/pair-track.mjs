@@ -69,7 +69,7 @@ export function installFrameContext(scope=window) {
       ap:f.autopilot?.mode ?? null, ground:f.onGround,
       programs:current, programDelta:delta(current,last), previousProgramDelta:delta(last,prior),
       nearestField:id(field), fieldDistanceM:round(fieldM),
-      nearestGateField:id(gate), gate:gate?.gate.ref ?? null, gateDistanceM:round(gateM),
+      nearestGateField:id(gate), gate:gate?.gate.id ?? gate?.gate.ref ?? null, gateDistanceM:round(gateM),
       gateSlantM:round(Math.hypot(gateM,p.y-gate?.elevation)),
       colourSource:stats.colourSource ?? null, heightSource:stats.heightSource ?? null,
       regionLoading:stats.regionLoading ?? null, regionBlend:round(stats.regionBlend),
