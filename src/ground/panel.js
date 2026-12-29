@@ -16,6 +16,7 @@ body:has(.gkn.open) .gk-apron,.gk-apron [hidden],.gk-apron[hidden],.gkh:has(.gkl
 .gk-apron button,.gk-apron article { border:1px solid #c1e4ff40; border-radius:13px; color:inherit; pointer-events:auto;
   background:linear-gradient(155deg,#14293eef,#06111ff2); box-shadow:0 6px 22px #00102052,inset 0 1px #ffffff0d; }
 .gk-apron button { cursor:pointer; touch-action:manipulation; font:650 12px/1.3 var(--gk-sans); padding:9px 11px; }
+.gk-apron .rejoin { display:block; margin:6px 0; max-width:184px; color:#75f2cf; }
 .gk-apron button:hover,.gk-apron button:focus-visible { border-color:var(--gk-teal); }
 .gk-apron button:focus-visible { outline:2px solid #edf4fc; outline-offset:2px; }
 .gk-apron article { box-sizing:border-box; width:224px; padding:12px; max-height:calc(100dvh - 362px * var(--ps));
@@ -371,13 +372,19 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     b.addEventListener('click', (e) => {
       e.stopPropagation(); b.blur();
       // A second click on the reused primary must not start the next job.
-      if (b.hidden || root.hidden || parent.hidden || (card.hidden && b!==call) ||
+      if (b.hidden || root.hidden || parent.hidden || (card.hidden && b!==call && b!==rejoin) ||
           (b.dataset.op==='next' && e.detail>1)) return;
       act(b.dataset.op);
     });
     return b;
   }
   const call = button(root, 'call', 'Yer hizmetleri');
+  const rejoin=button(root,'rejoin','','rejoin');
+  rejoin.hidden=true;
+  function returnToRunway(id) {
+    rejoin.hidden=!id;
+    if(id)write(rejoin,'Pist '+id+' · Otomatik taksiye dön');
+  }
   const callKey = el('span', '', call, ' · F8');
   let callKeyboard;
   function updateCallKey() {
@@ -428,6 +435,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   let draw = null, field, airport, bridge, route, last = '';
   let trip, liveData, liveSpeed, refueled, sampledFuel;
   function reset(visible) {
+    returnToRunway();
     if (trip) hud.setGroundInfo?.('', '');
     draw = field = trip = null;
     root.hidden = !visible;
@@ -472,6 +480,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   }
   hud.onGroundDisplay?.(instruments, groundSpeed);
   function begin(apt, stop, cab, destination) {
+    returnToRunway();
     root.hidden = card.hidden = false; call.hidden = true;
     placeCaption();
     card.scrollTop=0;
@@ -839,7 +848,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     }
   }
   reset(false);
-  return { reset, begin, update,caption:show,
+  return { reset, begin, update, returnToRunway,caption:show,
     transmit(){return !root.hidden && !card.hidden && strip.transmit();},
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){

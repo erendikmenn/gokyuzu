@@ -2,6 +2,7 @@ import { createGroundATC } from './atc.js';
 import { ATC_KEY } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
+import { departureReturn } from './departure-return.js';
 import { departureHold } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
@@ -85,7 +86,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       f.groundSpeed > .25 ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
     tell('Kontrol sende. ' + status + (warning ? ' ' + warning : ''));
   }
-  let trip = null, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
+  let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
@@ -100,6 +101,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   // vehicles on approach, keep them resident through taxi and disconnection.
   function frame(vis,dt) {
     if(gatePending && !busy())api.beginGate();
+    if(suspended)checkReturn();
     atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
@@ -158,7 +160,55 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     return '';
   }
 
+  function manualHint() {
+    if(trip.leg?.phase==='cross')return trip.phase==='taxiOut' || trip.returnFrom==='taxiOut'
+      ? 'Pist geçişini elle tamamla. Diğer pistler için izin yok.' : 'Bu geçişte otomatik taksiye dönülemez.';
+    if(trip.driver?.lineUp)return 'Pistte otomatik taksiye dönülemez.';
+    return '';
+  }
+  function forgetReturn() {
+    if(!suspended)return;
+    suspended.allocator.release(suspended.trip.stop);
+    suspended=null;
+    panel.returnToRunway();
+  }
+  function checkReturn() {
+    const apt=nearby(world,f);
+    const same=apt===suspended.field || (apt?.gate && apt.gate===suspended.field.gate);
+    const reason=state.view!==f || !same ? 'Meydan değişti. J ile taksi yolunu kontrol et.' : suspended.ticket.inspect();
+    if(!reason)return true;
+    forgetReturn();
+    if(f.onGround && !f.crashed && !f.ditched && f.resets===seen)tell(reason);
+    return false;
+  }
+  function rejoin() {
+    if(!suspended || trip || !checkReturn())return;
+    const keys=controls(),brake=keys.kb?'B':keys.label('brake');
+    if(f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd)
+      return tell('Gazı kes. '+brake+' ile dur ve yeniden taksi izni iste.');
+    if(f.engines.some(e=>e.fire || e.failed || e.out))
+      return tell('Taksiye dönmeden iki motoru da kontrol et.');
+    if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
+      return tell('Park freni uygulanamadı. Kontrol sende.');
+    // A deliberate hand-back at rest. Restore only the same taxi driver
+    // and its current leg. Never restore a Tower or Ground clearance.
+    ({trip,field,allocator}=suspended);
+    trip.rejoin(suspended.ticket);
+    suspended=null;
+    manualTaxi=false;
+    if(f.assist?.on){restoreAssist=true;f.setAssist(false);}
+    input.setThrottle(0);
+    atc.reset();
+    atc.update(trip,0);
+    setBay(field,trip.stop);
+    panel.begin(field,trip.stop,cabAt(field,trip.stop),destination);
+    panel.update(trip,f);
+    useControls(api);
+    onService?.(trip.phase);
+  }
+
   function finish(show = true, completed = false) {
+    forgetReturn();
     atc.reset();
     arrival=null;
     manualTaxi = false;
@@ -166,7 +216,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       onService?.(completed ? 'done' : 'cancel');
       useControls(null);
       director.end();
-      allocator.release(trip.stop);
+      const ticket=show && trip.manual && !trip.aborting && !state.leaving && f.resets===seen &&
+        departureReturn(trip,f,world);
+      if(ticket)suspended={ticket,trip,field,allocator};
+      else allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
       // Assisted flight interprets >12% throttle as takeoff power. Returning
       // a taxiing jet to the pilot must never launch it across the apron.
@@ -174,12 +227,13 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       manualTaxi = !!trip.manual || rolling;
       if (restoreAssist && !manualTaxi && state.settings?.assist !== false) f.setAssist(true);
       if (trip.reason) {
-        if (trip.manual) handover();
+        if (trip.manual) handover(manualHint());
         else tell(trip.reason);
       }
       field = allocator = trip = null;
     }
     panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world, f));
+    if(suspended && checkReturn())panel.returnToRunway(suspended.ticket.id);
   }
 
   function request(icao, aircraft, start, load) {
@@ -282,6 +336,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       f.reset({ ...atStand(stop, -stop.nose - 32), heading: stop.h * Math.PI / 180 }, world);
       input.setThrottle(0);
     }
+    forgetReturn();
     allocator = stands; field = apt;
     if (apt.gate) apt.gate.departing=false;
     // Keep an existing departure plan including its climb and cruise altitude.
@@ -324,6 +379,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function act(action) {
     if (busy()) return;
     if (action === 'call') return call();
+    if (action === 'rejoin') return rejoin();
     if (!trip) return;
     if (action === 'end') {
       if (canEndAtGate(trip, f)) goToMenu();
@@ -344,6 +400,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const warning = trip.driver?.blocked ? 'Yolu kontrol et.' :
       trip.atc && !trip.atc.cleared ? 'Henüz izin yok.' :
       phase==='holdShort' || phase==='lineUp' ? 'Kalkış izni yok.' : '';
+    const hint=action==='manual' ? manualHint() : '';
     if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
     // The simulation can run through a whole tow between two render calls.
@@ -352,7 +409,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
-      if(action==='manual' || freeTaxi) handover(warning);
+      if(action==='manual' || freeTaxi) handover([warning,hint].filter(Boolean).join(' '));
       if(action==='depart') {
         const keys = controls();
         tell('Kalkış iznin var. Kontrol sende. ' + (keys.touch ? 'Gazı artırınca' : keys.label('thrUp') + ' ile gaz verince') + ' park freni çözülür.');

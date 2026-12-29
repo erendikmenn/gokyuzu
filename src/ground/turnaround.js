@@ -58,8 +58,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     enter('taxi');
   }
   function routeChanged() {
-    if(!t.driver || t.driver.blocked || t.driver.current())return false;
-    t.driver.pause('Taksi yolu verisi değişti',true);
+    if(!t.driver || t.driver.blocked)return false;
+    const invalid=t.returnGuard?.();
+    if(!invalid && t.driver.current())return false;
+    t.driver.pause(invalid || 'Taksi yolu verisi değişti',true);
     if(!['taxiOut','lineUp','taxiIn'].includes(t.phase))enter('taxiStop');
     return true;
   }
@@ -112,6 +114,25 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     enter('done');
   }
 
+  function departManually(note='') {
+    t.returnGuard=null;
+    t.manual=true;
+    t.reason=note;
+    t.returnFrom=t.phase;
+    enter('done');
+  }
+  // A rejoin asks Ground for a new route clearance. The previous driver
+  // can only resume the same leg after its new readback and brake check.
+  t.rejoin = ticket => {
+    t.manual=false;
+    t.returnFrom=null;
+    t.remaining=ticket.remaining();
+    t.returnGuard=ticket.inspect;
+    t.reason='';
+    t.guide=guidance(f,stop);
+    enter('route');
+  };
+
   function act(action) {
     if (t.phase === 'done') return;
     if (action==='planIn' && t.phase==='taxi' && planInbound && f.groundSpeed<=5.5 &&
@@ -122,7 +143,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     if (action==='manual' && (t.phase==='brakeIn' || t.lane?.inbound)) return releaseArrival('',true);
     if (t.driver) {
       const d=t.driver;
-      if (action==='manual') { t.manual=true;return enter('done'); }
+      if (action==='manual') return departManually();
       if (routeChanged())return;
       if (action==='depart' && t.phase==='ready') return enter('done');
       if ((action==='stop'||action==='cancel') && ['taxiOut','lineUp','taxiIn'].includes(t.phase)) {
@@ -135,6 +156,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
           (action==='resume' && t.phase==='taxiStop')) {
         const final=action==='lineUp' || d.lineUp;
         if (d.start(guidance(f,stop).p,final,t.leg?.goal)) {
+          t.returnGuard=null;
           if(cleaned && !t.lane.inbound){
             if(f.flapsIndex===0)selectFlaps(f.spec.takeoffFlapIndex);
             cleaned=false;
@@ -239,8 +261,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       case 'route':
         // A free-taxi handover must keep taxi thrust under pilot control,
         // including at fields without an automatic route.
-        t.manual=true;
-        enter('done');
+        departManually();
         break;
     }
   }
@@ -291,11 +312,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       const lever=Math.abs((input.throttle??d.power)-d.power)>.0001;
       if (lever || Math.abs(input.yaw)>.10 || input.brake>.05) {
         if(t.lane.inbound) releaseArrival('Taksi kontrolü sende.',true);
-        else {
-          enter('done');
-          t.manual=true;
-          t.reason='Taksi kontrolü sende.';
-        }
+        else departManually('Taksi kontrolü sende.');
         return {...input,throttle:lever && !input.brake ? input.throttle : 0};
       }
       moveFlaps(dt);
