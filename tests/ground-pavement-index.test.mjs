@@ -20,3 +20,27 @@ for (let i=-220;i<=220;i+=2) for (let k=-225;k<=225;k+=3) {
   }
 }
 console.log('PASS indexed apron matches continuous mesh at',221*151*3,'wheel samples');
+
+// Both pavement batches occur in native airport assets. Their actual
+// outer edge can differ from the centreline projection by centimetres.
+// Neither a shoulder nor a blast pad is a taxi or runway surface.
+const strip=(name,offset)=>({name,geometry:{attributes:{position:{array:[
+  offset,0,0, offset+10,0,0, offset,0,20, offset+10,0,20
+]}},index:{array:[0,1,2,2,1,3]}}});
+const strips={meta:{origin:[x,z]},ground:{children:[
+  strip('apt-runway',0),strip('apt-runway2',10.01),strip('apt-shoulder',20.01),strip('apt-blast',30.01),
+  ...Array.from({length:17},(_,i)=>strip('apt-runway',50+i*11))
+]}};
+for (const indexed of [false,true]) {
+  const p=dx=>({x:x+dx,z:z+10});
+  const gate=pavement(strips,{x,z},300,{indexed});
+  const check=pavement(strips,{x,z},300,{indexed,includeRunway:true});
+  for (const dx of [1,9.999,10.011,20]) {
+    assert.equal(gate(p(dx)),false,'runway treated as apron at '+dx);
+    assert.ok(check(p(dx)),'missing native runway at '+dx);
+  }
+  for (const dx of [-.003,10.005,20.014,25,35]) {
+    assert.equal(check(p(dx)),false,'accepted an unpaved gap, shoulder or blast pad at '+dx);
+  }
+}
+console.log('PASS native runway meshes only in wheel checks, no shoulder or gap expansion');

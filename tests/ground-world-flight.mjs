@@ -119,10 +119,10 @@ function setup(state,origin,bindWorld) {
     parked.push(parkedColliders(local).then(loaded=>{extra=loaded;}));
     const position=p=>grid.position(utm.inv(p.x,-p.z));
     if(gate.icao===wheels){
-      // The regional mesh uses local metres. Its runway test may have
-      // been rebound to the route grid, so test the strip before projection.
-      const onMesh=wheelSurface({world:{isOnRunway:()=>false}},local.loaded.apt);
-      paved=p=>world.isOnRunway(p.x,p.z)||onMesh(position(p));
+      // Test the original triangles in the regional grid. A projected
+      // centre-line rectangle can differ by decimetres at the strip edge.
+      const onMesh=wheelSurface(local,local.loaded.apt,{meshOnly:true});
+      paved=p=>onMesh(position(p));
     }
     gate.paved=p=>local.gate.paved(position(p));
     if(gate.chartPaths || gate.regionalTaxi){

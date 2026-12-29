@@ -14,7 +14,7 @@ export function loadField(map, icao, { paint=false, runways=false }={}) {
   const meta = alignApronMasts(restoreEast(raw, arrays), arrays);
   const array = k => arrays[k];
   const children = [];
-  for (const key of ['taxiway', 'apron', 'pad', ...(runways?['runway']:[])]) {
+  for (const key of ['taxiway', 'apron', 'pad', ...(runways?['runway','runway2']:[])]) {
     const k = 'surf.' + key;
     if (!meta.arrays[k + '.p']) continue;
     const src = array(k + '.p'), pos = new Float32Array(src.length / 2 * 3);

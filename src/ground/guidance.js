@@ -33,11 +33,12 @@ export function stopAssist(f, g, input) {
 
 // Only inspect triangles near the selected strip, from the draped meshes already in the
 // airport. No extra download of the airport binary. Height changes do not change x/z.
-export function pavement(apt, centre, radius, { indexed=false }={}) {
+export function pavement(apt, centre, radius, { indexed=false, includeRunway=false }={}) {
   const [ox, oz] = apt.meta.origin, x0 = centre.x - ox, z0 = centre.z - oz;
   const tris = [];
   for (const mesh of apt.ground.children) {
-    if (!['apt-apron', 'apt-taxiway', 'apt-pad'].includes(mesh.name)) continue;
+    if (!['apt-apron', 'apt-taxiway', 'apt-pad'].includes(mesh.name) &&
+        !(includeRunway && (mesh.name==='apt-runway' || mesh.name==='apt-runway2'))) continue;
     const pos = mesh.geometry.attributes.position.array, ix = mesh.geometry.index.array;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
