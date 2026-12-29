@@ -63,6 +63,19 @@ html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w
   html:not(.gk-touch) .gkh:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return {
     left:50%; max-width:94%; bottom:calc(242px * var(--ps)); }
 }
+/* Keep the measured sample in the full layout. The rate control always
+   retains its current multiplier, action, keyboard and spoken status. */
+@media (max-width:605px) {
+  .gkl-return.gkl-steady { min-height:44px; min-width:126px; white-space:nowrap; }
+}
+@media (max-width:369px) and (max-height:670px) {
+  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return.gkl-steady {
+    bottom:106px; }
+}
+@media (min-width:462px) and (max-width:605px) and (max-height:439px) {
+  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return.gkl-steady {
+    left:calc(50% - 50px); max-width:146px; bottom:calc(12px + var(--gk-bottom,0px)); }
+}
 @media (max-height: 530px) { .gkh .gkh-pause:has(.gkl-panel) { gap:7px; } .gkl-panel { gap:4px; } }
 `;
 
@@ -138,7 +151,7 @@ export function mountCruise(state, recorder, metrics) {
       rateNotice(armed ? 'Seyir irtifasında ' + armed + '× başlayacak.' : 'Seyir ' + clock.rate + '×', 2000);
     }
     const actual = clock.effectiveRate;
-    const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
+    const measured = actual && window.innerWidth > 605 ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
     const target = cruise.waitingRate;
     if (target && clock.rate === 1 && terrainReady !== !!cruise.resumingIn) {
       terrainReady = !!cruise.resumingIn;
@@ -152,6 +165,7 @@ export function mountCruise(state, recorder, metrics) {
     if (back.textContent !== label) {
       back.classList.toggle('gkl-waiting', !!target);
       back.classList.toggle('gkl-active', !!target || !!armed || clock.rate > 1);
+      back.classList.toggle('gkl-steady', !target && !armed && clock.rate > 1);
       back.textContent = label;
       back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
     }

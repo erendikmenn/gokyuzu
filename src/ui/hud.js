@@ -611,12 +611,14 @@ export function createHUD(container) {
     const keyboardJet = cmp && !touchInsets && category === 'airliner';
     const narrow = keyboardJet && vw < 675;
     const short = keyboardJet && vw > vh && vw < 780 && vh < 440;
-    shortPanel = short && vh < 390;
+    const smallPortrait = narrow && vw < 370 && vh <= 670;
+    shortPanel = (short && vh < 390) || smallPortrait;
     const infoWidth = Math.min(349 * pscale + 2, Math.max(96, vw / 2 - 68));
     info.style.boxSizing = narrow ? 'border-box' : '';
     info.style.maxWidth = narrow ? Math.floor(infoWidth) + 'px' : '';
     info.style.minWidth = narrow ? Math.floor(Math.min(infoWidth, 239 * pscale + 2)) + 'px' : '';
-    const mapSide = short ? Math.round(vh * .28) : 0;
+    const mapSide = short ? Math.round(vh * .28)
+      : narrow && vw < 370 ? Math.min(smallPortrait ? 86 : 138, Math.max(64, vw - 232)) : 0;
     mapPanel.style.width = mapPanel.style.height = mapSide ? mapSide + 'px' : '';
     cv.style.display = cmp ? 'none' : '';
     for (const c of [cvL, cvR, cvT]) c.style.display = cmp ? '' : 'none';

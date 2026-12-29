@@ -33,6 +33,11 @@ const size=(w,h,touch=null)=>{
     assert.equal(info.boxSizing,'border-box');
     assert.ok(x(heading)>12+parseInt(info.maxWidth));
     assert.ok(x(heading)+width(heading)<w-116);
+    if(w<370){
+      assert.ok(width(map)+width(sys)+28<w);
+      assert.ok(tall(sys)+14<106);
+      assert.ok(tall(map)+14<106);
+    }
     if(h<390){
       assert.ok(y(speed)+tall(speed)<h-12-tall(map));
       assert.ok(y(height)+tall(height)<h-12-tall(sys));
@@ -45,7 +50,7 @@ const size=(w,h,touch=null)=>{
   return [width(heading),tall(sys)];
 };
 const wide=size(1360,768);
-for(const [w,h] of [[390,844],[500,330],[531,330],[570,320],[640,360],[667,375]])size(w,h);
+for(const [w,h] of [[320,568],[390,844],[500,330],[531,330],[570,320],[640,360],[667,375]])size(w,h);
 size(531,330,{left:20,right:90,top:60,bottom:120,tape:100});
 assert.deepEqual(size(1360,768),wide);
 console.log('PASS heading clear of labels, short systems panel and unmodified touch and desktop layouts');
