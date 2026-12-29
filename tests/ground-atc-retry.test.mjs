@@ -524,6 +524,30 @@ for(const starts of [false,true]){
 }
 console.log('PASS only a never-started readback can time out as a caption');
 
+// No controller should answer a cut pilot request. After a new request,
+// late callbacks from the first one cannot end the second transmission.
+{
+  const trip={phase:'route',departure:{airport:'EDDF',ident:'36'}};
+  const g=game(trip),queue=[];
+  g.audio.input=null;
+  g.localVoice(u=>queue.push(u));
+  g.atc.intercept(trip,'atc');
+  const lateEnd=queue[0].onend;
+  queue[0].onstart();
+  g.tick(18000);
+  assert.equal(trip.atc.stage,'idle','interrupted pilot request');
+  assert.ok(!trip.atc.cleared && g.atc.intercept(trip,'autoTaxi'));
+  assert.equal(queue.length,1);
+  g.atc.intercept(trip,'atc');
+  assert.equal(queue[1].text,queue[0].text);
+  queue[1].onstart();lateEnd();
+  assert.ok(g.radio.speaking());
+  queue[1].onend();g.tick(2050);
+  assert.equal(trip.atc.stage,'receiving');
+  assert.equal(queue[2].text,speakable(trip.atc.instruction));
+}
+console.log('PASS no tower answer before a complete pilot request');
+
 // On the ground a pending decode still blocks both a duplicate readback
 // and automatic motion until the pilot's separate acknowledgement ends.
 {

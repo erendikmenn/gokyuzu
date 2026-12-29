@@ -325,8 +325,9 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     // A stuck platform utterance cannot block a phase indefinitely.
     if(radio.busy()){
       if(elapsed<Math.max(voiceLimit,radio.grace?.()||0))return;
-      // A partial instruction or readback needs the same retry as a speech error.
-      if((atc.stage==='receiving' || atc.stage==='reading') && radio.speaking?.())return radio.stop();
+      // Any interrupted voice, including the pilot's initial request,
+      // needs the same retry as a speech error. Captions can time out.
+      if(radio.speaking?.())return radio.stop();
     }
     if(elapsed<(atc.stage==='calling'?1.9:1.3))return;
     radio.stop(false);
