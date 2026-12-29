@@ -1,15 +1,14 @@
 import {nativeVector} from './native-areas.js';
 import { loadCode } from '../../core/load-code.js';
 import {createAtlas} from './world-atlas.js';
-import {stageReader} from './stage-reader.js';
+import {readWorldIndex,stageReader} from './stage-reader.js';
 import {surveyBytes} from './survey-bytes.js';
 
 // The flight and the visual regression fixture share assets, never controls or a simulation loop.
 export async function loadWorldAssets(base, query) {
   const url=name=>new URL(name,base).href;
-  const response=await fetch(url('map.json'),{credentials:'omit'});
-  if(!response.ok)throw Error('World index unavailable');
-  const reader=stageReader(await response.json(),base);
+  const {index,streaming}=await readWorldIndex(url('map.json'));
+  const reader=stageReader(index,base);
   // An interrupted supplemental download must not disable the regional
   // fields, legacy installations or the complete low-resolution globe.
   if(reader.has('survey52') || reader.has('planet53')) {
@@ -26,7 +25,6 @@ export async function loadWorldAssets(base, query) {
   const g=globalThis;
   g.irtifaStage={catalog:reader.catalog,libs:url('libs/'),wasm:url('flight.wasm')};
   g.irtifaWorkerURL=globalThis.__GK_COVER__ || url('map-worker.js');
-  const streaming=response.headers.get('X-Irtifa-Stream')==='v1';
   g.irtifaWorldLive=streaming && query.get('live')!=='0';
   async function terrain(id,signal){
     if(reader.has(id))return reader.bytes(id,signal);

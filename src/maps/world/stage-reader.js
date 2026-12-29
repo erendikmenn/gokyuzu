@@ -16,6 +16,23 @@ function retryDelay(signal,lo){
   });
 }
 
+// The directory is needed before there is a reader or a menu retry action.
+// A fetch can fail at the response headers or halfway through the body.
+export async function readWorldIndex(url){
+  for(let attempt=0;;attempt++){
+    if(attempt)await retryDelay(null,0);
+    try{
+      const response=await fetch(url,{credentials:'omit'});
+      if(response.ok)return {index:await response.json(),streaming:response.headers.get('X-Irtifa-Stream')==='v1'};
+      response.body?.cancel().catch(()=>{});
+      if(attempt || !transient.has(response.status) || response.headers.has('Retry-After'))
+        throw Error('World index unavailable');
+    }catch(error){
+      if(attempt || !(error instanceof TypeError))throw error;
+    }
+  }
+}
+
 // Bounded, immutable byte ranges keep the first flight independent of atlas size.
 export function stageReader(index, base, request=fetch){
   let surveys,loading,planet,pending;
