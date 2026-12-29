@@ -6,6 +6,7 @@
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
 import { terrainPicture } from './terrain-images.js';
+import { startupTiles } from './terrain-start.js';
 import { Q, NV, perimeter } from './terrain-grid.js';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
@@ -440,13 +441,30 @@ export async function createTerrain(ctx) {
     pending.add(n);
   }
 
+  // Retain the lower cache and startup limits on phones, tablets and low quality.
+  const smallCache = wcls === 'phone' || wcls === 'tablet' || ctx.quality?.id === 'low';
+  const heightBytes = n => n.heights && !n.packed ? null : fetchHeights(n);
+  const pictureBytes = n => terrainPicture(n, imageryUrl(BASE, n));
+  const picture = blob => decodePicture(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  // On a direct World start there are often twelve slots for four siblings.
+  // Fill only the spare ones with files for the next screen-error split.
+  let opening = ctx.regionView && !ctx.playable && HF
+    ? startupTiles(smallCache ? 4 : MAX_INFLIGHT, async n => Promise.all([heightBytes(n), hasImg(n) && pictureBytes(n)]))
+    : null;
+  const nextTiles = [];
+  function endOpening() {
+    opening?.clear();
+    opening = null;
+    nextTiles.length = 0;
+  }
   async function loadNode(n) {
     n.state = LOADING;
     inflight++;
     try {
-      const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
-      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : terrainPicture(n, imageryUrl(BASE, n))
-        .then((b) => decodePicture(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+      const pair = opening?.take(n);
+      const hp = pair ? pair.then(([buf]) => buf) : heightBytes(n);
+      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) :
+        (pair ? pair.then(([, blob]) => blob || pictureBytes(n)) : pictureBytes(n)).then(picture);
       const [buf, bmp] = await Promise.all([hp, ip]);
       // (the quality was raised meanwhile and this tile has its own picture now: asked for again, with it. The heights are
       // in the cache; built without, it kept its parent's blurred picture for as long as it stayed)
@@ -486,9 +504,6 @@ export async function createTerrain(ctx) {
     return assetData(`${base}.${fmt}.ktx2`, 'arrayBuffer').then((buf) => new Promise((res, rej) => loader.ktx2.parse(buf, res, rej)));
   }
 
-  // The desktop approach can revisit packets from the starting airfield
-  // after a dense city pass. Keep the previous 48-packet cap on phones.
-  const smallCache = wcls === 'phone' || wcls === 'tablet' || ctx.quality?.id === 'low';
   const heightFiles = heightPackets(loadDeflated, smallCache ? 48 * (4 * TILE_BYTES + 12) : 10 * 1024 * 1024);
   /** Promise of the tile's TILE_BYTES record (the h/<L>.bin layout decodeHeights reads). */
   function fetchHeights(n) {
@@ -605,6 +620,7 @@ export async function createTerrain(ctx) {
     const arr = [...pending].sort((a, b) => a.prio - b.prio);
     for (const n of arr) {
       if (inflight >= MAX_INFLIGHT) break;
+      if (opening && inflight + opening.active >= MAX_INFLIGHT && !opening.pending(n)) continue;
       pending.delete(n);
       if (n.state === UNLOADED) loadNode(n);
     }
@@ -861,9 +877,7 @@ export async function createTerrain(ctx) {
   const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
   const onPavement = (n) => n.paved ??= n.size < 5000 && paved.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
 
-  function traverse(n, omni) {
-    n.lastUsed = frame;
-    const d = distTo(n);
+  function refineTile(n, d, omni) {
     let refine = false;
     if (n.splits) {
       // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
@@ -875,7 +889,26 @@ export async function createTerrain(ctx) {
         || !omni && fieldNeedsFiner(qual.geo, n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
-    if (refine) {
+    return refine;
+  }
+  function nextSplit(n) {
+    if (n.state === FAILED || !refineTile(n, distTo(n), true)) return;
+    for (const child of n.children) {
+      if (child.state === UNLOADED && !child.slice && !child.retryAt) nextTiles.push(child);
+    }
+  }
+  function fillOpening() {
+    if (opening.full || inflight + opening.active >= MAX_INFLIGHT) return;
+    nextTiles.sort((a, b) => (a.L - b.L) * 500 + distTo(a) - distTo(b));
+    for (const child of nextTiles) {
+      if (opening.full || inflight + opening.active >= MAX_INFLIGHT) break;
+      if (child.state === UNLOADED) opening.stage(child);
+    }
+  }
+  function traverse(n, omni) {
+    n.lastUsed = frame;
+    const d = distTo(n);
+    if (refineTile(n, d, omni)) {
       let ready = true, fresh = 0;
       for (const c of n.children) {
         if (c.state !== READY) {
@@ -892,6 +925,7 @@ export async function createTerrain(ctx) {
         for (const c of n.children) traverse(c, omni);
         return;
       }
+      if (opening && omni) for (const c of n.children) nextSplit(c);
       if (d < 3000) pendingNear++;
     }
     n.selected = frame;
@@ -922,7 +956,12 @@ export async function createTerrain(ctx) {
     visibleNow.length = 0;
     batchNow.length = 0;
     selectedCount = 0; pendingNear = 0;
-    if (root.state !== READY) { request(root, 0); return; }
+    if (opening) nextTiles.length = 0;
+    if (root.state !== READY) {
+      request(root, 0);
+      if (opening && omni) nextSplit(root);
+      return;
+    }
     traverse(root, omni);
     for (const m of prevVisible) m.visible = false;
     for (const m of visibleNow) {
@@ -1033,6 +1072,7 @@ export async function createTerrain(ctx) {
     select(cam, omni);
     t2 = performance.now(); prof.select = Math.max(prof.select, t2 - t); t = t2;
     pump();
+    if (opening && omni) fillOpening();
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
     processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
@@ -1044,7 +1084,7 @@ export async function createTerrain(ctx) {
     shared.uTime.value += dt;
     if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;
-    stats.inflight = inflight; stats.pending = built.length;
+    stats.inflight = inflight + (opening?.active || 0); stats.pending = built.length;
   }
 
   function internalPump() {
@@ -1058,6 +1098,7 @@ export async function createTerrain(ctx) {
       // (selectedCount: the root was there when this step chose its tiles; one that has only just come has asked for none yet)
       if (!isReady && ((selectedCount > 0 && pinsDone && waterDone && pendingNear === 0 && inflight === 0 && built.length === 0) || performance.now() - t0 > 25000)) {
         isReady = true;
+        endOpening();
         readyResolve();
       }
     }
@@ -1115,7 +1156,7 @@ export async function createTerrain(ctx) {
       if (lost) throw lost.error;   // connection lost before the start (a missing cell file only costs its exactness)
     } else pinned = await loadPinPack();
   } catch (e) {
-    if (isNetworkError(e)) { disposed = true; throw e; }   // connection lost before the start: connection error screen
+    if (isNetworkError(e)) { disposed = true; endOpening(); throw e; }   // connection lost before the start: connection error screen
     // fallback (no pack / no DecompressionStream): range-request the airport + landmark tiles
     console.warn('[terrain] pin pack unavailable, fetching tiles', e.message);
     pinned = await pinHeights(pinAreas, ctx.quality && (ctx.quality.imageryMaxLevel ?? 0) < 0 ? 9 + levelOffset : 99);
@@ -1209,6 +1250,7 @@ export async function createTerrain(ctx) {
       const waterChanged = setTerrainWaterQuality(q.water || 'high');
       readQuality(q);
       if (qual.imgCap !== oldCap) {
+        endOpening();
         // tiles finer than the lower cap reference / should reference different imagery: re-stream them
         refreshChildImg();
         const cut = Math.min(oldCap, qual.imgCap);
@@ -1223,6 +1265,7 @@ export async function createTerrain(ctx) {
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
+      endOpening();
       heightFiles.clear();
       surface?.dispose();
       lagoon?.dispose();
