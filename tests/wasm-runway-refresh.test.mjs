@@ -10,8 +10,10 @@ import { freeDeparture, moveGuidance } from '../src/maps/world/free-airfield.js'
 import { fieldWindow } from '../src/maps/world/vicinity.js';
 import { approachGeometry, nearbyRunways, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
-import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createFixedWingModel, FixedWingModel } from '../src/flight/fixedwing.js';
+import { loadWasmFactories } from '../src/flight/wasm-load.js';
 import { apModeName, createWasmFixedWing } from '../src/flight/wasm-model.js';
+import { createSimWorker, routeData } from '../src/sim/worker-core.js';
 import { loadFdmWasm, FW_STATE, NAV_SLOT } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { A350 } from '../src/avionics/a350.js';
 import wide from '../src/aircraft/a350/spec.js';
@@ -22,6 +24,26 @@ if (!existsSync(binary) && !process.env.GK_FDM_WASM && process.env.GK_FDM !== 'w
   process.exit(0);
 }
 const fdm = await loadFdmWasm(readFileSync(binary));
+
+// Rename exports in memory, keeping an otherwise valid, instantiable core.
+const required = ['gk_fw_set_world_ends', 'gk_fw_route_search'];
+function masked(names) {
+  const bytes = readFileSync(binary);
+  for (const name of names) {
+    const at = bytes.indexOf(name);
+    assert.ok(at > 0, name);
+    bytes[at] = 0x78;   // gk_ → xk_
+  }
+  return bytes;
+}
+
+for (const name of required) test(`the loader rejects a core missing only ${name}`, async t => {
+  const bytes = masked([name]), module = await WebAssembly.compile(bytes);
+  const instantiate = t.mock.method(WebAssembly, 'instantiate');
+  await assert.rejects(loadFdmWasm(bytes), new RegExp(name));
+  await assert.rejects(loadWasmFactories(module), new RegExp(name));
+  assert.equal(instantiate.mock.callCount(), 0);
+});
 
 function final(rw, distance = 6800) {
   const x = rw.x - distance * rw.dx, z = rw.z - distance * rw.dz;
@@ -82,6 +104,50 @@ function flights(t) {
   }
   return { ...fields, js, wasm, start, select, run, compare };
 }
+
+for (const old of [true, false]) test(`aircraft change with a selected approach on ${old ? 'JS fallback' : 'current WASM'}`, async t => {
+  const { world, runways, ends, heathrow, target } = airfields();
+  const module = await WebAssembly.compile(masked(old ? required : []));
+  const loadSpec = async id => (await import(`../src/aircraft/${id}/spec.js`)).default;
+  let ready, id = 0;
+  const worker = createSimWorker(msg => {
+    if (msg.t === 'ready') ready = msg;
+    if (msg.t === 'error') assert.fail(msg.message);
+  }, { loadFdm: loadWasmFactories, loadSpec, loadWorld: () => world });
+  const send = msg => worker.onMessage({ id: ++id, ...msg });
+  const cmd = (name, ...args) => send({ t: 'cmd', name, args });
+  t.after(() => worker.model?.dispose?.());
+  await send({ t: 'init', fdm: module, world: {} });
+  assert.equal(ready.fdm, old ? 'js' : 'wasm');
+  if (old) assert.match(ready.fdmError, /gk_fw_(set_world_ends|route_search)/);
+
+  const route = createRoute(), start = final(target);
+  await send({ t: 'create', aircraft: 'a320neo', failureSeed: 7 });
+  await cmd('reset', start);
+  nearbyRunways(runways, [heathrow]);
+  const rw = ends.find(e => e.name === target.name);
+  route.setPosition(start.x, start.z, start.heading);
+  route.setApproach(rw, 'airliner');
+  await send({ t: 'route', data: routeData(route) });
+  await cmd('setRoute', true);
+  // main.js gives the replacement aircraft the same route before reset binds its world.
+  await send({ t: 'create', aircraft: 'b737', failureSeed: 7 });
+  await cmd('setRoute', true);
+  await cmd('reset', start, { approach: true, gearDown: false, flapIndex: 0 });
+  const m = worker.model;
+  assert.equal(m instanceof FixedWingModel, old);
+  const throttle = m.throttle, step = (roll = 0) => send({ t: 'step', dt: 1 / 60, input: { roll, throttle } });
+  await step();
+  if (!old) assert.equal(m._w.state[FW_STATE.AP_APPROACH_RUNWAY], ends.indexOf(rw));
+  await cmd('engageNav');
+  assert.ok(m.autopilot.lnav);
+  await step(.5);
+  assert.match(m.autopilot.mode, /^HDG /);
+  await cmd('command', 'gear');
+  for (let i = 0; i < 35; i++) await step();
+  assert.equal(m.autopilot.approachRunway, 'EGLL 27R');
+  assert.equal(m.autopilot.mode, 'LOC G/S');
+});
 
 test('HDG searches the streamed fields, including arrival, eviction and return without a new model', async t => {
   const { map, runways, ends, london, heathrow, target, js, start, run, compare } = flights(t);
@@ -306,6 +372,29 @@ test('a between-step assist request uses the new slots and keeps the chosen end 
     assert.equal(wasm.assist.app.rw, rw);
     compare();
   }
+});
+
+test('assist reports the selected runway through landing after it leaves the search list', t => {
+  const { world, runways, heathrow, target, js, wasm, compare } = flights(t);
+  const events = [js, wasm].map(m => {
+    const log = [];
+    m.on('assist', e => { if (e.type === 'approach' || e.type === 'landed') log.push(e); });
+    nearbyRunways(runways, [heathrow]);
+    m.reset(final(target), world, { approach: true });
+    m.setAssist(true);
+    assert.ok(m.assist.requestApproach(world, [target.name]));
+    nearbyRunways(runways, []);
+    const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: m.throttle };
+    for (let i = 0; i < 60 * 150 && m.assist.app && !m.crashed; i++) {
+      if (m.pendingThrottle != null) { input.throttle = m.pendingThrottle; m.pendingThrottle = null; }
+      m.step(1 / 60, input, world);
+    }
+    assert.ok(!m.crashed && m.onGround && m.groundSpeed < 1 && !m.assist.app);
+    return log;
+  });
+  assert.deepEqual(events[0], [{ type: 'approach', runway: 'EGLL 27R', via: 'button' }, { type: 'landed', runway: 'EGLL 27R' }]);
+  assert.deepEqual(events[1], events[0]);
+  compare();
 });
 
 test('a captured NAV diversion follows its grid even while absent from the search list', t => {

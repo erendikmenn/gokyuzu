@@ -230,6 +230,11 @@ export async function loadFdmWasm(source) {
     },
   };
   const mod = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  // JSON omits nearby runways. Without both exports a route attached before reset can keep a stale end id.
+  const exports = WebAssembly.Module.exports(mod);
+  for (const name of ['gk_fw_set_world_ends', 'gk_fw_route_search']) {
+    if (!exports.some(e => e.name === name && e.kind === 'function')) throw new Error(`gokyuzu-wasm: missing function ${name}`);
+  }
   ex = (await WebAssembly.instantiate(mod, imports)).exports;
 
   function withBytes(str, fn) {
@@ -275,7 +280,7 @@ export async function loadFdmWasm(source) {
       }
       return this._state;
     }
-    /** Fixed wing supplies live numeric ends. Helicopters and older builds use the JSON ABI. */
+    /** Fixed wing supplies live numeric ends. Helicopters use the JSON ABI. */
     setWorld(w, rows) {
       this._check();
       let caps = 0;
@@ -288,7 +293,7 @@ export async function loadFdmWasm(source) {
         if (w.getObstacleHeight) caps |= CAP.obstacleHeight;
         if (w.runways) caps |= CAP.runways;
       }
-      if (rows && this._f.set_world_ends) {
+      if (rows) {
         const p = rows.length ? ex.gk_alloc(rows.byteLength) : 0;
         try {
           if (p) mem().set(rows, p >> 3);

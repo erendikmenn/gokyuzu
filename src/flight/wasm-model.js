@@ -211,6 +211,7 @@ stub(WasmFailures, 'setRandom', 'failures.setRandom');
 class WasmAssist {
   constructor(m) {
     hidden(this, '_m', m);
+    hidden(this, '_previousRw', null);
     this.kind = 'fixedwing';
     this.cat = m.spec.category === 'fighter' ? 'fighter' : 'airliner';
     this.on = false;
@@ -227,15 +228,20 @@ class WasmAssist {
   }
   cancelApproach(silent = false) { this._m._w.cancelApproach(silent); this._m._after(); }
   setEnabled(on) { this._m.setAssist(on); }
+  _end(id) {
+    const rw = this._previousRw;
+    return this._m._ends[id] ?? (rw && offWorldId(rw) === id ? rw : null);
+  }
   /** (the core's layer → these keys; app: a new object when the runway changes or after none) */
-  _pull(s, ends) {
+  _pull(s) {
     const o = S.ASSIST, o2 = S.ASSIST2;
     this.on = s[o] === 1; this.phase = ASSIST_PHASES[s[o + 1]]; this.cue = ASSIST_CUES[s[o + 2]]; this.prot = ASSIST_PROTS[s[o + 3]];
     this.climbout = s[o2] === 1; this.landedApp = s[o2 + 1] === 1; this.manualApp = s[o2 + 2] === 1;
     this.at.on = s[o + 13] === 1; this.at.tgt = s[o + 14];
+    // The core clears app before 'landed'. Keep its end for this call's events, even after eviction.
+    this._previousRw = this.app?.rw ?? null;
     if (Number.isNaN(s[o + 6])) { this.app = null; return; }
-    const id = s[o + 4];
-    const rw = ends[id] ?? (this.app?.rw && offWorldId(this.app.rw) === id ? this.app.rw : null);
+    const rw = this._end(s[o + 4]);
     let a = this.app;
     if (!a || a.rw !== rw) {
       // (gT / phiT / cfgT / sb / gearSet: shape only, the core's values are not published)
@@ -484,7 +490,7 @@ export class WasmFixedWing extends WasmBase {
       this.crashReason = crashText(s[S.CRASH_REASON], s[S.CRASH_CAUSE], this._w.crashHit);
       this.crashCause = CRASH_CAUSES[s[S.CRASH_CAUSE]] ?? '';
     }
-    if (this.assist) this.assist._pull(s, this._ends);
+    if (this.assist) this.assist._pull(s);
     // ---- state v2
     const f2 = s[S.FLAGS2];
     for (let i = 0; i < FLAG2.length; i++) this[FLAG2[i][0]] = (f2 & FLAG2[i][1]) !== 0;
@@ -616,7 +622,8 @@ export class WasmFixedWing extends WasmBase {
       }
       case 'nav': return Number.isNaN(a0) ? { type: NAV_EVENTS[c] } : { type: NAV_EVENTS[c], on: a0 === 1 };
       case 'assist': {   // assist.js _emit: { type, ...extra } (events.rs AssistEv payloads)
-        const t = ASSIST_EVENTS[c], name = (id) => (Number.isNaN(id) ? '' : this._ends[id] ? this._ends[id].name : '');
+        // Helicopter approaches have no runway (NaN) and share this decoder.
+        const t = ASSIST_EVENTS[c], name = (id) => Number.isNaN(id) ? '' : this.assist._end(id)?.name ?? '';
         switch (t) {
           case 'noRunway': return { type: t, why: ['ground', 'none', 'sea'][a0] };
           case 'approach': return a2 === 1 ? { type: t, off: true } : { type: t, runway: name(a0), via: ASSIST_VIAS[a1] };
