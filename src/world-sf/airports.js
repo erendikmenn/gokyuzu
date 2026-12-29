@@ -111,8 +111,8 @@ export async function createAirports(ctx) {
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
   /** Core of an airport: pavement, paint, lights, light fixtures, signs, fence, props.glb props, collisions. */
-  async function buildCore(icao, streaming = false) {
-    const { meta, A } = await loadMeta(icao);
+  async function buildCore(icao, streaming = false, prepared = null) {
+    const { meta, A } = await (prepared || loadMeta(icao));
     delete metaP[icao];   // (used once: a later rebuild reads fresh arrays)
     const apt = { meta, root: new THREE.Group(), lights: null, fixtures: [], buildings: null, props: null };
     apt.root.name = `airport-${meta.icao}`;
@@ -334,18 +334,18 @@ export async function createAirports(ctx) {
   // A field whose two files are of different releases (airport-pack.js matched) is asked for again for some minutes, not for the whole
   // flight: unlike with a lost connection every try downloads its arrays (megabytes) from the beginning.
   const MIXED_TRIES = 8, mixed = {};
-  async function loadField(a) {
+  async function loadField(a, prepared = null) {
     if (ctx.closed) return false;
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
       if (!apt) {
-        apt = await buildCore(a.icao.toLowerCase(), true);
+        apt = await buildCore(a.icao.toLowerCase(), true, prepared);
         // The spawn field was handled by the loading screen. Queue later
         // arrivals even if the streaming fallback timer started the load.
         apt.cold = !!warmup;
         await frame();
       }
-      if (ctx.closed) return false;
+      if (ctx.closed || prepared) return false;
       const retry = await buildHeavy(apt);
       await frame();
       return retry;
@@ -379,6 +379,31 @@ export async function createAirports(ctx) {
     let todo = !nearNeeded && ctx.regionFrame?.approachOrder ? ctx.regionFrame.approachOrder(order) : order;
     for (let round = 1; todo.length && !ctx.closed; round++) {
       const again = [];
+      if (ctx.regionFrame && ctx.map?.id === 'sf' && todo.length > 1) {
+        // A Bay crossing can reach Oakland before Alameda's terminal has
+        // finished loading. Request the remaining layouts in parallel, then
+        // build one field at a time. Keep retry ownership in loadField.
+        const waiting = new Map();
+        for (const a of todo) if (!airports.some(x => x.meta.icao === a.icao)) {
+          const data = loadMeta(a.icao.toLowerCase());
+          data.catch(() => {}); // later rejection handled by loadField
+          waiting.set(a, data);
+        }
+        const nearest = () => {
+          const p = ctx.player?.();
+          if (!p || (!nearNeeded && ctx.regionFrame.approachOrder)) return;
+          const dist = a => Math.hypot(a.x - p.x, a.z - p.z);
+          todo = todo.slice().sort((a,b) => dist(a) - dist(b));
+        };
+        while (waiting.size && !ctx.closed) {
+          nearest();
+          const a = todo.find(item => waiting.has(item));
+          if (await loadField(a, waiting.get(a))) again.push(a);
+          waiting.delete(a);
+        }
+        nearest();
+        todo = todo.filter(a => !again.includes(a) && airports.some(x => x.meta.icao === a.icao));
+      }
       for (const a of todo) {
         if (await loadField(a)) again.push(a);
       }

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { seconds } from './small-world.mjs';
 import { AssetLoadError } from '../src/core/assets.js';
 
-const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left', 'releases', 'edge', 'edgeleft', 'never'], which = process.argv[2];
+const CASES = ['bay', 'bayretry', 'bayarrival', 'whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left', 'releases', 'edge', 'edgeleft', 'never'], which = process.argv[2];
 if (!which) {
   const codes = await Promise.all(CASES.map((c) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], c]);
@@ -68,6 +68,35 @@ const FULL = { props: 8, near: 'a320neo+b737', boxes: 12, solid: 12, groups: 1, 
 const say = (what) => console.log(`PASS ${what}`), over = async (layer) => { let done = false; layer.allReady.then(() => { done = true; }); await seconds(0.1); return done; };
 place(0, 60, -400);   // (on the runway side: no stand within 150 m)
 
+if (which.startsWith('bay')) {
+  // A cold city start has one nearby layout. The aircraft heads to a
+  // different field while the other two files are being prepared.
+  FIELDS.push(field('KNGZ',11000), field('KOAK',24000));
+  const seq = [];
+  const who = { x: 23900, z: 0 };
+  const regionFrame = {};
+  const arrival = which === 'bayarrival';
+  if (arrival) regionFrame.approachOrder = list => list.slice().sort((a,b) => b.x-a.x);
+  if (which === 'bayretry') bad['koak.bin'] = 1;
+  const w = await fly(75, {
+    player: () => who, regionFrame, map: { id: 'sf', assets: 'assets/sf/' },
+    focus: { x: arrival ? -35000 : 0, z: 0 },
+    airportGround(meta) { seq.push('ground '+meta.icao); },
+    airportTerminal(meta) { seq.push('terminal '+meta.icao); },
+  });
+  assert.equal(await over(w),true);
+  assert.equal(w.airports.length,3);
+  assert.equal(new Set(w.airports.map(a=>a.meta.icao)).size,3);
+  assert.equal(asked['koak.bin'],which === 'bayretry' ? 2 : 1);
+  assert.equal(asked['ksfo.bin'],1);
+  assert.equal(asked['kngz.bin'],1);
+  if (which !== 'bayretry') {
+    assert.equal(seq[arrival ? 0 : 1],'ground KOAK');
+    assert.deepEqual(seq.slice(0,3).map(t=>t.split(' ')[0]),['ground','ground','ground']);
+    assert.equal(seq[3],'terminal KOAK');
+  }
+  say(which+' all Bay layouts and selected airport before distant terminal assets');
+}
 if (which === 'whole') {
   const w = await fly(20);
   assert.deepEqual(seen(w), FULL);
