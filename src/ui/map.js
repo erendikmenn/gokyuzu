@@ -1186,12 +1186,21 @@ export function createNavMap({ hud, route }) {
       const x = PX(flight.position.x,flight.position.z), y = PY(flight.position.z,flight.position.x);
       placed.push(x - 16, y - 16, x + 16, y + 16);
     }
+    const scaleEdge = headerControls ? 16 : 42;
+    const guardScale = worldChart && !headerControls && activeMap().arrival;
+    let scaleDrop = 0;
     // At country scale, reserve the symbols first. City names take priority
     // over altitude labels, which are also available in the waypoint list.
     for (const [i, w] of route.waypoints.entries()) {
       if (w.hiddenFix) continue;
       const prev = route.legStart(i);
       const x = PX(w.x,w.z), y = PY(w.z,w.x);
+      // Ease both rulers into the 8 px gap above the desktop hint
+      // as a waypoint approaches the top ticks. The fix must not move.
+      if (guardScale && x >= 0 && x <= 224) {
+        const gap = H - scaleEdge - 20 - y;
+        scaleDrop = Math.max(scaleDrop, Math.min(8, 18 - gap, gap + 8, 224 - x));
+      }
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
       if (overview && prev) {
         // Protect the route line too, especially on diagonal city pairs.
@@ -1324,7 +1333,7 @@ export function createNavMap({ hud, route }) {
     ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(-4, 12); ctx.lineTo(0, 9); ctx.lineTo(4, 12); ctx.closePath();
     ctx.fill();
     ctx.restore();
-    const edge = headerControls ? 16 : 42;
+    const edge = scaleEdge - scaleDrop;
     scaleBar(16, H - edge - 20, s, 1000, 'km');
     scaleBar(16, H - edge, s, NM, 'NM');
   }
