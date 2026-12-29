@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { Box3, Group, Matrix4, Vector3 } from 'three';
+import { OBB } from 'three/addons/math/OBB.js';
+import a350 from '../src/aircraft/a350/spec.js';
+import layout from '../src/aircraft/a350/layout.json' with { type: 'json' };
+import neo from '../src/aircraft/a320neo/spec.js';
+import boeing from '../src/aircraft/b737/spec.js';
+import { vehicle } from '../src/ground/ramp-vehicles.js';
+import { serviceRoads, towVehicle, station, rad } from '../src/ground/ramp-traffic.js';
+import { towOptions } from '../src/ground/tow-path.js';
+
+// Bound the actual close meshes and wheels. The empty library supplies only
+// the parent of the procedural LOD. Allow 20 cm beyond the solid parts.
+function body(name,aircraft) {
+  const root=new Group(), library=new Group(), box=new Box3();
+  library.name=name;
+  const handle=vehicle(library,root,name,()=>0,null,aircraft);
+  handle.move({x:0,z:0,h:0});
+  root.updateMatrixWorld(true);
+  for(const part of root.getObjectByName(name+'-close').children)
+    if(part.name!=='tyre-contact')box.expandByObject(part,true);
+  handle.dispose();
+  assert.ok(!box.isEmpty());
+  return box.expandByScalar(.2);
+}
+
+const tug=body('tug',neo.id), tractor=body('baggage_tractor'), cart=body('baggage_cart');
+function placed(box,p) {
+  const m=new Matrix4().makeRotationY(-p.h*rad).setPosition(p.x,0,p.z);
+  const obb=new OBB().fromBox3(box);
+  obb.center.applyMatrix4(m);
+  obb.rotation.setFromMatrix4(m);
+  return obb;
+}
+const parked=(roads,stop)=>roads.approach(stop).train(0).map((p,i)=>placed(i?cart:tractor,p));
+
+// Extrude the low components along a straight taxi segment in the nose
+// wheel frame. Include both bogies and the whole cowling and exhaust
+// profile from blender/aircraft/a350/trent.py, even above the cart roof.
+function sweep(nose,length) {
+  const parts=[];
+  function add(x,z,w,l) {
+    parts.push(placed(new Box3(new Vector3(x-w,0,z-l-length),new Vector3(x+w,3,z+l)),nose));
+  }
+  const noseZ=a350.contacts.find(c=>c.kind==='nose').position.z;
+  for(const {kind,position:p} of a350.contacts)
+    add(p.x,p.z-noseZ,kind==='main'?1.3:.7,.75);
+  for(const side of [-1,1])add(side*layout.engineX,layout.engineFront-layout.nose+3.4,2.05,3.5);
+  return parts;
+}
+
+const stops=[{x:0,z:0,h:0},{x:-9425313.23,z:6987865.55,h:119.88},{x:741,z:-327,h:359.5}];
+for(const stop of stops) {
+  // Oblique taxiway behind HESN 23 in stop coordinates, rounded to 10 cm.
+  // Local z14 geometry, © OpenStreetMap contributors / OpenMapTiles, ODbL.
+  const line=[station(stop,-126.8,-57.1),station(stop,199.4,356)];
+  const paths=towOptions(stop,a350,[line]).filter(path=>Math.sin((path.exit.h-stop.h)*rad)>0);
+  assert.ok(paths.length>=2);
+  const train=parked(serviceRoads(stop,a350.id),stop);
+  assert.equal(train.length,3);
+  for(const path of paths) {
+    const zones=path.points.flatMap(p=>sweep(p,0)).concat(sweep(path.exit,110));
+    const hits=train.map(car=>zones.some(zone=>zone.intersectsOBB(car)));
+    assert.deepEqual(hits,[false,false,false],'landing gear or engine across the train');
+  }
+}
+
+// Stress a tight left exit at the planner's 122 degree limit. This is
+// synthetic, not a recording of the LFSB departure. The old path cut
+// through the baggage tractor 3.8 seconds into the return.
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// Generate once at the origin. Rotating the line first can round the
+// exact limit past 122 degrees and the planner correctly rejects it.
+const crossing=station(stops[0],-70,0,-122);
+const line=[station(crossing,-350),station(crossing,350)];
+const turns=towOptions(stops[0],neo,[line]).filter(p=>p.exit.h<0);
+assert.equal(turns.length,2);
+for(const stop of stops) {
+  const roads=serviceRoads(stop,neo.id), train=parked(roads,stop);
+  for(const {exit} of turns) {
+    const tow=towVehicle(roads.bays.tug);
+    const guide={p:station(stop,-exit.z,exit.x,exit.h)}, dt=1/60;
+    let last=tow({phase:'towing',tug:1,guide},dt);
+    for(let frame=1;frame<=60*70;frame++) {
+      const state=frame<=540 ? {phase:'unhook',guide,tug:1-frame/540} : null;
+      const next=tow(state,dt), box=placed(tug,next.pose);
+      assert.ok(!train.some(car=>box.intersectsOBB(car)),'returning tug across baggage at '+frame);
+      assert.ok(distance(next.pose,last.pose)<4*dt,'continuous return');
+      last=next;
+      if(!next.driving)break;
+    }
+    assert.ok(!last.driving && distance(last.pose,roads.bays.tug)<1e-6,'back in the marked bay');
+  }
+}
+
+// Both vehicles now share the equipment lane. While the train rolls in
+// the tanker is parked, and while it refuels the train is at the hold.
+for(const spec of [a350,neo,boeing]) {
+  const stop=stops[0], roads=serviceRoads(stop,spec.id);
+  const truck=body('fuel_truck',spec.id), bay=placed(truck,roads.bays.tanker);
+  for(const d of [-2.5,2.5])for(const r of [-1.79,1.79])for(const h of [-5.99,5.99]) {
+    const run=roads.approach(station(stop,d,r,h));
+    const docked=run.train(1).map((p,i)=>placed(i?cart:tractor,p));
+    for(let frame=0;frame<=240;frame++) {
+      const k=frame/240, fuel=placed(truck,run.tanker(k));
+      for(const [i,q] of run.train(k).entries()) {
+        assert.ok(!bay.intersectsOBB(placed(i?cart:tractor,q)),'train across fuel bay');
+        assert.ok(!fuel.intersectsOBB(docked[i]),'tanker across train at hold');
+      }
+    }
+  }
+}
+
+// Exercise both extremes of the permitted stop error. The following
+// carts must roll along their own tangents all the way to the straight.
+for(const spec of [a350,neo,boeing])for(const stop of stops) {
+  const roads=serviceRoads(stop,spec.id);
+  for(const d of [-2.5,2.5])for(const r of [-1.79,1.79])for(const h of [-5.99,5.99]) {
+    const nose=station(stop,d,r,h), run=roads.approach(nose);
+    let previous=run.train(0);
+    for(let frame=1;frame<=720;frame++) {
+      const train=run.train(frame/720);
+      for(const [i,q] of train.entries()) {
+        const p=previous[i], step=distance(p,q), angle=(q.h-p.h)*rad;
+        const turn=Math.atan2(Math.sin(angle),Math.cos(angle));
+        const mid=p.h*rad+turn/2;
+        const along=(q.x-p.x)*Math.sin(mid)-(q.z-p.z)*Math.cos(mid);
+        assert.ok(step<.105 && along>=.9999*step,'cart jumped or moved sideways');
+        assert.ok(Math.abs(turn)*2.2<=Math.tan(.55)*step+1e-8,'steering lock or pivot');
+        if(i)assert.ok(distance(q,train[i-1])>3.6,'dollies folding together');
+      }
+      previous=train;
+    }
+    for(const [i,q] of previous.entries()) {
+      assert.ok(Math.cos((q.h-nose.h)*rad)>.999999);
+      assert.ok(distance(q,station(previous[1],(1-i)*3.85))<1e-6,'hitches straight at the hold');
+    }
+  }
+}
+console.log('PASS oblique departure, tug return and articulated train at stop limits');

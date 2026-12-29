@@ -82,21 +82,39 @@ export function yardRoad(start,end,radius=6.5) {
   return best || drive(start,end,4,4);
 }
 
+// Stage the whole train lengthwise in the equipment lane. Parking across
+// the back of the stand puts the last dolly in the path of an oblique exit
+// and the tractor in the returning tug's turn. Follow two tangent arcs,
+// leaving both dollies on the straight before the belt can unfold.
+function trainRoad(start, end) {
+  const straight = 8.1, corner = station(end, -straight);
+  // The dollies have a 2.2 m wheelbase and .55 rad steering lock.
+  const turn = yardRoad(start, corner, 3.7);
+  const length = turn.length + straight;
+  function at(s) {
+    if (s <= 0) return station(start, s);
+    if (s >= turn.length) return station(end, s - length);
+    return turn.at(s);
+  }
+  return { at, length };
+}
+
 export function serviceRoads(stop, id) {
   const wide = id === 'a350', layout = serviceLayout(id);
   const { door, hold } = layout;
-  const spacing = 3.85, d = hold[0] + spacing;
+  const spacing = 3.85, d = hold[0] + spacing, lane = wide ? 24 : 18;
   const bays = {
     tug: station(stop, 11.6, 12, -90),
     stairs: station(stop, 2.4, -18, -65),
-    tanker: station(stop, .4, wide ? 24 : 18, 46),
-    train: station(stop, d - 16, wide ? 20.5 : 15.3, -90),
+    tanker: station(stop, .4, lane, 46),
+    // Use the outer half of the lane to fit both arcs at the stop limits.
+    train: station(stop, d - 5, lane + .9, -180),
   };
   function approach(p) {
     const stairs = drive(bays.stairs, station(p, door[0], door[1] - 4.34, -90), -3, -4);
     const tanker = drive(bays.tanker, station(p, wide ? -13.8 : -6.7, wide ? 15.9 : 10.65),
       wide ? -7 : -4.2, wide ? -6 : -4);
-    const train = drive(bays.train, station(p, d, wide ? 8 : 6.6), wide ? 7.4 : 5, 4.4, 8.1);
+    const train = trainRoad(bays.train, station(p, d, wide ? 8 : 6.6));
     return {
       stairs: k => stairs.at(ease(k) * stairs.length),
       tanker: k => tanker.at(ease(k / .76) * tanker.length),
