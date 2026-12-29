@@ -1,0 +1,157 @@
+// An unplanned departure comes back to the original airfield after the
+// free-flight projection has moved. Use the real terrain, runway and flight
+// code. No physical aircraft state is teleported during the landing test.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { card, net, quality } from './small-world.mjs';
+import { sample } from './world-airfield-fixtures.mjs';
+import { worldAnchor, airportRecord } from '../src/maps/world/game-map.js';
+import { freeDeparture } from '../src/maps/world/free-airfield.js';
+import { distanceM } from '../src/maps/world-airports/geo.js';
+import { worldGate } from '../src/maps/world/game-gate.js';
+import { createSFWorld } from '../src/world-sf/index.js';
+import { runwayUnder } from '../src/flight/assist.js';
+import { approachGeometry, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { createRoute } from '../src/nav/route.js';
+import { createFixedWingModel } from './fdm.mjs';
+import wide from '../src/aircraft/a350/spec.js';
+
+globalThis.matchMedia=()=>({matches:false});
+THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+globalThis.irtifaStage={};
+globalThis.irtifaEarth='earth.webp';
+globalThis.irtifaWorldLive=true;
+globalThis.irtifaSurface=()=>null;
+for(const f of ['assets/sf/terrain/detail.png','assets/sf/terrain/waves.png','earth.webp'])
+  net.files.set(f,new Uint8Array(8));
+const source={...sample('LFPG'),elevationM:119};
+const from=(map,p)=>map.utm.inv(p.x,-p.z);
+const start={x:0,z:0,y:10842};
+const position=(x,z)=>({x,z,y:10842});
+function fixture(){
+  return {id:'world',...worldAnchor(source),regions:{},projectField:airportRecord};
+}
+async function create(map,p=start){
+  const renderer=card();
+  renderer.capabilities.maxTextureSize=1024;
+  renderer.copyTextureToTexture=()=>{};
+  return createSFWorld({renderer,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(55,1,.5,100000),
+    map,runways:map.runways,slowLine:null,quality:quality('low',14,{shadows:false}),focus:p,night:false});
+}
+function check(world,map) {
+  const {runways,terrain}=world;
+  const actual=runways.airports[0],end=runwayEnds(runways)[0];
+  const expected=airportRecord(source,map.utm).airport;
+  assert.ok(distanceM(from(map,actual.center),source)<.001);
+  assert.ok(distanceM(from(map,{x:end.px,z:end.pz}),source.runways[0].a)<.001);
+  assert.ok(terrain.object.getObjectByName('LFPG 08L/26R'));
+  assert.equal(terrain.fields.length,1);
+  assert.equal(terrain.object.children.filter(o=>o.name==='departure-LFPG').length,1);
+  const field=terrain.fields[0], gate=worldGate(expected,map.utm);
+  assert.ok(gate && field.gate && gate.id===field.gate.id);
+  for(const p of [field.gate,field.gate.stop]) {
+    const station=p===field.gate?gate:gate.stop;
+    assert.ok(Math.hypot(p.x-station.x,p.z-station.z)<.001);
+  }
+  assert.equal(terrain.levelAt(actual.center.x,actual.center.z),2);
+  for(const offset of [90,200,1300,3500]) {
+    const x=end.px+end.dx*offset, z=end.pz+end.dz*offset;
+    assert.equal(world.getGroundHeight(x,z),source.elevationM);
+    assert.equal(world.isWater(x,z),false);
+    assert.equal(world.isOnRunway(x,z),true);
+    assert.equal(runwayUnder(runways,x,z,end.course),end);
+    assert.ok(Math.abs(approachGeometry(end,x,z).lateral)<.001);
+  }
+}
+function land(world) {
+  const end=runwayEnds(world.runways)[0];
+  const x=end.x-1800*end.dx, z=end.z-1800*end.dz;
+  const flight=createFixedWingModel(wide,{contacts:wide.contacts});
+  let touchdown;
+  flight.on('touchdown',v=>{touchdown=v;});
+  flight.reset({x,z,heading:end.course,altitude:approachGeometry(end,x,z).gsAlt},world,{approach:true});
+  flight.command('autopilot');
+  const input={throttle:0,brake:0,pitch:0,roll:0,yaw:0};
+  try{
+    for(let i=0;i<60*65&&!touchdown;i++){
+      if(flight.pendingThrottle!=null){input.throttle=flight.pendingThrottle;flight.pendingThrottle=null;}
+      flight.step(1/60,input,world);
+      assert.ok(!flight.crashed,flight.crashReason);
+    }
+    assert.equal(touchdown?.onRunway,true);
+    assert.ok(world.isOnRunway(flight.position.x,flight.position.z));
+  } finally { flight.dispose?.(); }
+}
+
+const map=fixture(), world=await create(map);
+const {runways,terrain}=world;
+const list=runwayEnds(runways), end=list[0], apron=terrain.fields[0];
+const route=createRoute();
+route.setPosition(302000,-10000,Math.PI);
+const manual=route.add(70100,-24000);
+route.setApproach(end,'airliner');
+const fixes=[...route.approach.points], dist=fixes.map(f=>approachGeometry(end,f.x,f.z));
+terrain.trackFreeRoute(route);
+check(world,map);
+
+// 300 km out and back. A stale ellipsoid origin places the strip more
+// than 800 m away from its survey here, even without a very long trip.
+for(let i=1;i<=300;i++)terrain.preparePosition(position(i*1000,0));
+assert.equal(terrain.fields.length,0);
+assert.equal(terrain.object.getObjectByName('LFPG 08L/26R'),undefined);
+for(let i=299;i>=0;i--)terrain.preparePosition(position(i*1000,0));
+assert.equal(map.utm.revision,1);
+assert.ok(distanceM(from(map,start),source)>800);
+assert.notEqual(apron,terrain.fields[0]);
+assert.equal(runwayEnds(runways),list);
+assert.equal(list[0],end);
+assert.equal(route.approach.rw,end);
+assert.equal(route.user[0],manual);
+assert.deepEqual([manual.x,manual.z],[70100,-24000]);
+for(const [i,p] of fixes.entries()){
+  const at=approachGeometry(end,p.x,p.z);
+  assert.equal(p,route.approach.points[i]);
+  assert.ok(Math.abs(at.along-dist[i].along)<.001 && Math.abs(at.lateral-dist[i].lateral)<.001);
+}
+check(world,map);
+land(world);
+
+terrain.resetOrigin();
+terrain.preparePosition(start);
+assert.equal(map.utm.frame,null);
+assert.ok(distanceM(from(map,start),source)<.001);
+check(world,map);
+
+const p={...start}, prior={x:end.x+350*end.dx,z:end.z+350*end.dz};
+assert.ok(world.isOnRunway(prior.x,prior.z));
+for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+  for(let i=0;i<12;i++){
+    p.x+=dx*100000;p.z+=dz*100000;
+    terrain.preparePosition(p);
+  }
+}
+const saved={...p,...from(map,p)},frame=JSON.parse(JSON.stringify(map.utm.frame));
+assert.ok(distanceM(saved,source)>27000);
+assert.ok(!world.isOnRunway(prior.x,prior.z));
+assert.equal(runwayUnder(runways,prior.x,prior.z,end.course),null);
+check(world,map);
+land(world);
+terrain.dispose();
+assert.equal(terrain.object.parent,null);
+
+const reload=fixture();
+assert.ok(reload.utm.restore(frame,saved));
+const restored=await create(reload,saved);
+const station=restored.terrain.fields[0], rev=reload.utm.revision;
+assert.ok(reload.utm.restore(frame,saved));
+restored.terrain.preparePosition(saved);
+assert.equal(reload.utm.revision,rev);
+assert.equal(restored.terrain.fields[0],station);
+check(restored,reload);
+land(restored);
+restored.terrain.dispose();
+
+const trip=worldAnchor(source,sample('KJFK'));
+assert.equal(freeDeparture({map:{...trip,projectField:airportRecord},runways:trip.runways}),null);
+console.log('PASS free return, datum reset, checkpoint, A350 wheels, approach references and gate');
+process.exit(0);

@@ -461,6 +461,7 @@ async function start() {
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
     if (sky) try { state.clouds = (await loadCode(() => import('../world-sf/clouds.js'))).installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' }); } catch (e) { console.warn('[clouds] not available', e); }
   }
+  state.world.terrain?.trackFreeRoute?.(navRoute);
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
   if(routeBackdrop && map.arrival) await inTime(routeBackdrop, 2600);
@@ -1531,6 +1532,7 @@ function resetFlight() {
   state.longHaul?.recorder.end();
   state.cruise?.stop();
   const s = state.spawn;
+  if (state.readyAt) state.world?.terrain?.resetOrigin?.();
   state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }

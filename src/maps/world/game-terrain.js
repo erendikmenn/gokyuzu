@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { openingSurvey } from './opening-survey.js';
 import { fieldWindow } from './vicinity.js';
+import { freeDeparture } from './free-airfield.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
@@ -193,11 +194,29 @@ export function createGameTerrain(ctx) {
   // Pass the lighting backend only after dark. Keep the existing field
   // density selection for both the resident and streamed surveys.
   const lighting={nightRenderer:nightK>0 ? renderer : undefined,infield:floor.infield};
-  const fields=(map.fields || [map.field]).map(f=>gameAirfield(object,f,runways.airports,utm,nightK,lighting)).filter(Boolean);
+  const fields=[],airportTiles=new Map();
+  const departure=freeDeparture({map,runways,fields,
+    mount(source) {
+      const group=new THREE.Group();
+      group.name='departure-'+runways.airports[0].icao;
+      object.add(group);
+      const value=gameAirfield(group,{...source,relocatable:true},runways.airports,utm,nightK,lighting);
+      if(!value){release(group);return null;}
+      for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
+      return {group,value};
+    },
+    remove({group,value}){value.dispose();release(group);},
+    changed(){uploads.revision++;},
+  });
+  if(departure)departure.prepare(focus);
+  else for(const f of map.fields || [map.field]){
+    const value=gameAirfield(object,f,runways.airports,utm,nightK,lighting);
+    if(value)fields.push(value);
+  }
   // A cold departure must not depend on which direction the pilot looked.
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
   uploads.fields=fields;
-  const fixed=fields.length, airportTiles=new Map();
+  const initial=fields.length;
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
     project:f=>map.projectField(f,utm),
@@ -216,6 +235,7 @@ export function createGameTerrain(ctx) {
     },
     changed(items) {
       uploads.revision++; // the airport levelling footprint changed
+      const fixed=departure?.count??initial;
       fields.splice(fixed,fields.length-fixed,...items.map(i=>i.value));
       nearbyRunways(runways,items.map(i=>i.airport));
     },
@@ -306,6 +326,8 @@ export function createGameTerrain(ctx) {
       return openingSurvey(position,fields,point,floor.stats,()=>move(position,.18),
         ()=>sample(point,true),()=>closed,{prepare:city.prepare});
     },
+    trackFreeRoute:departure?.track,
+    prepareDeparture:departure?.prepare,
     reproject() {
       bridges?.reproject();
       city.reproject?.();
@@ -351,6 +373,7 @@ export function createGameTerrain(ctx) {
     update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
       closed=true;
+      departure?.dispose();
       windowed?.dispose(); airportTiles.clear();
       bridges?.dispose();
       floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();

@@ -446,8 +446,12 @@ export function streamRegions(ctx,base,registry,factories){
       skyFrame.city=1-T.MathUtils.smoothstep(Math.max(minX-x,x-maxX,minZ-z,z-maxZ),0,15000);
     }
   }
+  let frameRevision=utm.revision;
   function preparePosition(position){
-    if (utm.follow?.(position,base.fields?.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000))) {
+    const moved=utm.follow?.(position,base.fields?.some(f=>Math.hypot(f.x-position.x,f.z-position.z)<46000));
+    original.prepareDeparture?.(position);
+    if(moved || frameRevision!==utm.revision){
+      frameRevision=utm.revision;
       original.reproject?.();
     }
   }
@@ -567,6 +571,7 @@ export function streamRegions(ctx,base,registry,factories){
   const near=(x,z)=>active&&Math.abs(x-active.position.x)<60000&&Math.abs(z-active.position.z)<60000;
   return Object.assign(base,{
     ready,obstacle,preparePosition,skyFrame,
+    resetOrigin:utm.resetOrigin,
     // A panned J chart has its own centre and may show another city.
     // Read the aircraft's district from the active survey instead, without
     // changing chartAt's edge hysteresis or the current navigation target.

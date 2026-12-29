@@ -55,13 +55,20 @@ export function freeGrid(origin) {
     inv:(x,n)=>chart.inv(x,n),
     get revision(){return revision;},
     get frame(){return frame;},
+    resetOrigin(){
+      if(frame)select(null,initial);
+      lastX=lastZ=0;
+    },
     restore(saved,p){
       if(!saved || ![saved.x,saved.z,saved.lon,saved.lat,saved.angle].every(Number.isFinite) ||
         Math.abs(saved.lon)>180 || Math.abs(saved.lat)>90 || Math.abs(saved.angle)>Math.PI ||
         Math.hypot(saved.x-p.x,saved.z-p.z)>700000)return false;
       const next=localChart(saved), test=next.inv(p.x,-p.z);
       if(!(Math.abs(test.lat-p.lat)<1e-6 && Math.abs(test.lon-p.lon)<1e-6))return false;
-      if(frame!==saved)select(Object.freeze({...saved}),next);
+      // The loader validates a checkpoint before creating the terrain
+      // and again before restoring physics. Do not remount on the same pose.
+      if(frame!==saved && (!frame || ['x','z','lon','lat','angle'].some(k=>frame[k]!==saved[k])))
+        select(Object.freeze({...saved}),next);
       return true;
     },
     follow({x,z},nearAirport=false) {

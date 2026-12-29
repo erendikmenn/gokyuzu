@@ -62,7 +62,9 @@ export function ownStrips(object,field,runways,change,surveys) {
   }
   function join() {
     leave();
-    root=nearby ? object.parent : object;
+    // The free-flight departure also owns a detachable child group,
+    // but keeps primary priority over the neighbouring catalogue.
+    root=nearby || field?.relocatable ? object.parent : object;
     if (!root) return;
     let entries=charts.get(root);
     if (!entries) charts.set(root,entries=[]);

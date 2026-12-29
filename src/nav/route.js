@@ -350,6 +350,23 @@ export class Route {
     for (const p of A.points) { const o = old.find((q) => q.kind === p.kind); if (o && !p.fixedSpd) { p.spd = o.spd; p.mach = o.mach; } }
   }
 
+  // A free flight can bring the original airport back in a transported
+  // grid. Carry its approach geometry with the threshold, preserving
+  // sequencing, pilot-entered points and all speed/altitude restrictions.
+  realignApproach(previous) {
+    const approach=this.approach, end=approach?.rw;
+    if(!end || end.name!==previous.name)return;
+    const c=Math.cos(end.course-previous.course), s=Math.sin(end.course-previous.course);
+    const move=p=>{
+      const x=p.x-previous.x, z=p.z-previous.z;
+      p.x=end.x+c*x-s*z;
+      p.z=end.z+s*x+c*z;
+    };
+    for(const p of approach.points)move(p);
+    for(const p of this.user)if(p.via)move(p);
+    this._changed('reproject');
+  }
+
   /** Leg list for drawing: [{ x0, z0, x1, z1, active, done, approach }]. */
   legs(out = []) {
     out.length = 0;
