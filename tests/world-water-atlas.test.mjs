@@ -50,6 +50,27 @@ const chart=await atlas({x:209,y:53,n:1});
 assert.ok(isBlueMarble(chart));
 assert.equal(chart.calls.length,2);
 assert.equal(imageReads,1);assert.equal(coastReads,1);
+
+// Regional J consumes the same cached mask and colour directly. It never
+// borrows the texture returned to the terrain or writes into either cache.
+const paints=[];
+const target={globalCompositeOperation:'source-over',
+  save(){this.old=this.globalCompositeOperation;},restore(){this.globalCompositeOperation=this.old;},
+  drawImage(image,...args){paints.push([this.globalCompositeOperation,image.width,...args]);}
+};
+const full={x:209,y:53,n:1,wholePage:true},box=[-2,55,1044,965];
+assert.equal(await atlas.drawChartPage(target,full,box),true);
+assert.deepEqual(paints,[
+  ['source-over',1202,1,1,1200,1200,...box],
+  ['destination-out',1202,1,1,1200,1200,...box]
+]);
+assert.equal(target.globalCompositeOperation,'source-over');
+assert.equal(await atlas.drawChartPage(target,full,box,a.signal),false);
+assert.equal(await atlas.drawChartPage(target,{...full,wholePage:false},box),false);
+assert.equal(paints.length,2);
+assert.equal(imageReads,1);assert.equal(coastReads,1);
+assert.equal(cacheCloses,0);
+
 const sea=await atlas.waterMask({x:-1,y:0,n:50});
 assert.deepEqual(sea.calls[0].slice(1),[0,0,512,512]);
 assert.equal(cacheCloses,0);
@@ -61,4 +82,11 @@ b.abort();c.abort();assert.ok(signal.aborted);done(new Uint8Array([2]));
 assert.equal(await old,null);assert.equal(await also,null);
 assert.equal(await createAtlas('https://example.test/',colour,async()=>null).waterMask(tile),null);
 assert.equal(await createAtlas('https://example.test/',colour,async()=>new Uint8Array([0])).waterMask(tile),null);
+const bare=createAtlas('https://example.test/',colour,async()=>null);
+assert.equal(await bare.drawChartPage(target,full,box),false);
+globalThis.irtifaHasAsset=()=>true;
+assert.equal(await bare.drawChartPage(target,full,box),false,'listed mask not delivered');
+globalThis.irtifaHasAsset=key=>key==='water42/0-0';
+assert.equal(await bare.drawChartPage(target,full,box),true,'all-land page omitted by design');
+assert.equal(paints.length,3);
 console.log('PASS independent 512² atlas water crops, antimeridian, shared cancellation, gutters, whole pages and mask fallback');

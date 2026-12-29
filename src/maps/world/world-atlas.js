@@ -97,6 +97,31 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
     if (packed) marbleImages.add(result);
     return result;
   }
+  // Keep the real coastline as alpha until the regional chart is graded.
+  // Drawing the native page directly also avoids reducing its 1200 pixels
+  // to a 512 px terrain tile before magnifying the chart for a panned city.
+  if(water)atlas.drawChartPage=async (target,tile,box,signal)=>{
+    const region=tile?.wholePage && atlasCrop(tile);
+    if(!region || signal?.aborted)return false;
+    const key=region.key;
+    const [image,mask]=await Promise.all([colour(key,signal),water(key,signal)]);
+    if(!image?.width || signal?.aborted)return false;
+    // water-pages.py omits all-land pages. A mask listed in the index
+    // but lost in transit must still fall back to the ordinary atlas.
+    if(!mask?.width){
+      const has=globalThis.irtifaHasAsset;
+      if(!has?.('water42/0-0') || has('water42/'+key))return false;
+    }
+    const paint=bmp=>bmp.width===1 ? target.drawImage(bmp,...box) :
+      target.drawImage(bmp,1,1,bmp.width-2,bmp.height-2,...box);
+    paint(image);
+    if(mask?.width){
+      target.save();
+      try { target.globalCompositeOperation='destination-out';paint(mask); }
+      finally { target.restore(); }
+    }
+    return true;
+  };
   // An independently owned 512² crop. Alpha 255 means water. The caller
   // closes this bitmap and can never close the shared decoded atlas page.
   atlas.waterMask=async (tile,signal)=>{

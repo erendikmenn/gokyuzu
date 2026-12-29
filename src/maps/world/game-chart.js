@@ -173,9 +173,11 @@ async function draw(lon, lat, span = 30000, pages) {
   const width = regional?1024:768, height = width;
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
-  const ctx = canvas.getContext('2d', {alpha: false});
+  const drawPage=regional && globalThis.irtifaAtlas?.drawChartPage;
+  const gaps=drawPage ? [] : null;
+  const ctx = canvas.getContext('2d', {alpha: !!drawPage});
   ctx.fillStyle = '#193650';
-  ctx.fillRect(0, 0, width, height);
+  if(!drawPage)ctx.fillRect(0, 0, width, height);
   let painted = 0;
   const missing=[];
   const mx = 111320 * Math.max(.08, Math.cos(lat*Math.PI/180)), my = 111132;
@@ -201,6 +203,14 @@ async function draw(lon, lat, span = 30000, pages) {
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
+          const tileAt=n<1 ? {x:Math.round(x*5),y:j*5,n:1,wholePage:true} : {x,y:j,n};
+          if(drawPage){
+            if(await drawPage(ctx,tileAt,[left,top,right-left,bottom-top],pages?.signal)){
+              painted++;
+              return;
+            }
+            gaps.push([left,top,right,bottom]);
+          }
           const cached=pages?.get(name);
           if(cached){
             ctx.fillRect(left,top,right-left,bottom-top);
@@ -211,7 +221,7 @@ async function draw(lon, lat, span = 30000, pages) {
           let bytes;
           if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name,pages?.signal);}catch{/* atlas below */}
           if(pages?.signal.aborted)return;
-          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
+          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(tileAt);
           if (!tile) return;
           try {
             const source=bytes ? await chartWater(tile,name,pages?.signal) : tile;
@@ -224,17 +234,24 @@ async function draw(lon, lat, span = 30000, pages) {
       }
     // A high-latitude crop can span dozens of pages. Bound the number
     // of decoded photographs and masks waiting for the coastline pass.
-    const pending=jobs.values();
-    await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{
-      for(const paint of pending) {
-        try { await paint(); } catch { /* retain the chart underneath */ }
-      }
-    }));
+    const paint=async job=>{
+      try { await job(); } catch { /* retain the chart underneath */ }
+    };
+    // Both atlas caches hold four pages. Keep a colour/mask pair alive
+    // until the slower half is painted before loading the next batch.
+    if(drawPage){
+      for(let i=0;i<jobs.length;i+=4)await Promise.all(jobs.slice(i,i+4).map(paint));
+    }else{
+      const pending=jobs.values();
+      await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{
+        for(const job of pending)await paint(job);
+      }));
+    }
   }
   if(regional)await layer(.2);
   else {await layer(1);await layer(4);}
   if(!painted)throw new Error('Empty local chart');
-  const result={img:tone(canvas,regional),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
+  const result={img:tone(canvas,regional,gaps),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
     // The alpha:false source remains fully opaque after tinting. The
     // navigation chart can skip underpainting it within these bounds.
     meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2,opaque:true}};
@@ -302,21 +319,39 @@ export function chartDetails(result,missing,span) {
     pump();
   };
 }
-function tone(canvas,regional){
+function marine(p,i){
+  const r=p[i],g=p[i+1],b=p[i+2];
+  return (b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43;
+}
+
+function tone(canvas,regional,gaps){
   const {width,height}=canvas;
   const toned=chartTile(canvas);
-  // The atlas carries the same sea mask as the terrain. Match the original
-  // chart's navy fill beyond the region, including at a zoomed-out coast.
   const c=toned.getContext('2d'),rgba=c.getImageData(0,0,width,height);
-  const pixels=rgba.data;
-  for(let i=0;i<pixels.length;i+=4){
-    const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
-    if((b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43){
-      pixels[i]=10; pixels[i+1]=24; pixels[i+2]=42;
+  const p=rgba.data;
+  // A dark forest is still land. Apply the old photograph-only guess
+  // solely to pages where no coastline mask could be read.
+  if(gaps)for(const [l,t,r,b] of gaps){
+    const end=Math.min(r,width);
+    for(let y=Math.max(0,t);y<Math.min(b,height);y++)
+      for(let x=Math.max(0,l);x<end;x++){
+        const i=(y*width+x)*4;
+        if(marine(p,i))p[i+3]=0;
+      }
+  }
+  for(let i=0;i<p.length;i+=4){
+    // Suppress the faint outer eighth of a filtered mask on both sides,
+    // preserving a smooth, half-covered shoreline through the middle.
+    const a=gaps ? Math.max(0,Math.min(1,(p[i+3]-32)/191)) : marine(p,i)?0:1;
+    if(!a){
+      p[i]=10; p[i+1]=24; p[i+2]=42;
     }else if(regional){
-      const grey=(.24*r+.68*g+.08*b);
-      pixels[i]=r*.45+grey*.34+24; pixels[i+1]=g*.47+grey*.37+26; pixels[i+2]=b*.49+grey*.4+29;
+      const r=p[i],g=p[i+1],b=p[i+2], grey=.24*r+.68*g+.08*b;
+      p[i]=10+a*(r*.45+grey*.34+14);
+      p[i+1]=24+a*(g*.47+grey*.37+2);
+      p[i+2]=42+a*(b*.49+grey*.4-13);
     }
+    if(gaps)p[i+3]=255;
   }
   c.putImageData(rgba,0,0);
   return toned;
