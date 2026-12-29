@@ -49,3 +49,42 @@ export function taxiJoins(paths, pads) {
     }
   };
 }
+
+// Clip each segment to the field's physical extent. Preserve the original
+// endpoints by identity for tile seams. A later field must render only
+// the portion outside the earlier owner's disk, without losing its route.
+export function clipTaxi(points,radius,cx=0,cy=0,exterior=false) {
+  const runs=[], r2=radius*radius;
+  if (!(radius>0)) return runs;
+  let run;
+  function keep(a,b,from,to) {
+    if (to<=from || (to-from)**2*a.distanceToSquared(b)<1e-10) return;
+    const start=from===0 ? a : a.clone().lerp(b,from);
+    if (run?.at(-1)!==start) runs.push(run=[start]);
+    run.push(to===1 ? b : a.clone().lerp(b,to));
+  }
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1], b=points[i];
+    const x=a.x-cx,y=a.y-cy, u=b.x-a.x,v=b.y-a.y,len=u*u+v*v;
+    if(!len)continue;
+    const inside=x*x+y*y<=r2, ends=(b.x-cx)**2+(b.y-cy)**2<=r2;
+    if(inside&&ends){
+      if(!exterior)keep(a,b,0,1);
+      continue;
+    }
+    // Even two exterior points can straddle a visible segment. Never
+    // join two intervals across a gap or extend beyond the original way.
+    const cross=x*v-y*u, det=r2*len-cross*cross;
+    if(det<=0){
+      if(exterior)keep(a,b,0,1);
+      continue;
+    }
+    const mid=-x*u-y*v, half=Math.sqrt(det);
+    const lo=inside ? 0 : Math.max(0,(mid-half)/len);
+    const hi=ends ? 1 : Math.min(1,(mid+half)/len);
+    if(!exterior)keep(a,b,lo,hi);
+    else if(hi<=lo)keep(a,b,0,1);
+    else { keep(a,b,0,lo); keep(a,b,hi,1); }
+  }
+  return runs;
+}

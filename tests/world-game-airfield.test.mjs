@@ -163,6 +163,24 @@ for (const [side, line] of [[0,[2420,3800,2450.85,4096]],[1,[2450.23,1.42e-14,24
     assert.ok(Math.abs(half-13)<.001,'keep the surveyed lane width');
   }
 }
+// EDDF 25C: just the last 18 m of a 1.4 km taxiway crossed the
+// platform limit. Preserve the draped lane and route up to the same cut.
+{
+  const x=tile.x+1, key=x+'-'+tile.y;
+  for(const line of [[0,2100,990,2100,1800,2100],[1800,2100,990,2100,0,2100]]){
+    generic.install({...tile,key,x,slot:tile.slot+2},
+      {tile:[x,tile.y],taxi:[line],taxiRefs:['N'],apron:[]});
+    const mesh=testMap.getObjectByName('aeroways-'+key).getObjectByName('taxiways');
+    assert.ok(mesh,'retain the in-range part of a long line');
+    const pos=mesh.geometry.attributes.position;
+    const i=line[0]===0?pos.count-2:0;
+    const east=(pos.getX(i)+pos.getX(i+1))*.5, south=(pos.getZ(i)+pos.getZ(i+1))*.5;
+    assert.ok(Math.abs(Math.hypot(east,south)-(generic.radius-20))<.002);
+    assert.ok(Math.abs(Math.hypot(pos.getX(i)-east,pos.getZ(i)-south)-13)<.001);
+    assert.ok(generic.taxiPaths().some(run=>run.some(p=>Math.hypot(
+      p.x-generic.x-east,p.z-generic.z-south)<.002)),'path and draped surface agree');
+  }
+}
 generic.dispose();
 generic.install(tile, fixture); // late worker completion
 assert.equal(testMap.children.length, 1);

@@ -8,7 +8,7 @@ import { airportSignMaterial } from '../../world-sf/airports_signs.js';
 import { faceUp, taxiMarkings, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
-import { taxiJoins } from './taxi-joins.js';
+import { clipTaxi, taxiJoins } from './taxi-joins.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -578,13 +578,28 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   const join=!resident && plan.taxiRefs && taxiJoins(routes,pads);
   for (const [i,p] of plan.taxi.entries()) {
     const path = routes[i];
-    if (path.length<2 || (!resident && path.some(v => v.length() > field.radius - 20))) continue;
+    if (path.length<2) continue;
+    // A long OSM way can extend just past the platform while the rest
+    // carries a live route. Keep only the surveyed interior fragments.
+    if (!resident && path.some(v=>v.lengthSq()>(field.radius-20)**2)) {
+      for (const run of clipTaxi(path,field.radius-20)) addTaxi(i,p,run);
+    } else addTaxi(i,p,path);
+  }
+  function addTaxi(i,p,path) {
     taxiPaths.push(path.map(p => ({ x: p.x + x, z: p.y + z })));
-    if (plan.omitTaxi?.includes(i)) continue;
-    if (shared(path,20)) {
-      coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
-      continue;
+    if (plan.omitTaxi?.includes(i)) return;
+    if (!prior?.length) return drawTaxi(i,p,path);
+    let pieces=[path];
+    for (const owner of prior) {
+      pieces=pieces.flatMap(line=>clipTaxi(line,owner.radius-20,owner.x-x,owner.z-z,true));
+      if (!pieces.length) {
+        coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
+        return;
+      }
     }
+    for (const piece of pieces) drawTaxi(i,p,piece);
+  }
+  function drawTaxi(i,p,path) {
     if (plan.taxiRefs) {
       surveyed.push(path);
       const lane = [];
@@ -594,7 +609,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       // Cut only these endpoint cross-sections along the common tile edge.
       // Keep 13 m measured normal to the lane, with the same miter limit.
       function seam(index,offset,width) {
-        const u=p[index*2],v=p[index*2+1];
+        const endpoint=index ? p.length-2 : 0;
+        if (path[index]!==routes[i][endpoint/2]) return;
+        const u=p[endpoint],v=p[endpoint+1];
         // Clipping can leave a ~1e-14 tile-unit residue instead of zero.
         const boundary=v=>Math.min(Math.abs(v),Math.abs(v-4096))<1e-8;
         const alongX=boundary(v), alongY=boundary(u);
@@ -608,7 +625,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       taxi.path(path,13,1.4,-.035,lane,resident ? null:seam);
       lanes.push(lane);
     } else taxi.path(path,13);
-    if (plan.taxiRefs) continue;
+    if (plan.taxiRefs) return;
     let next = 24;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i], n = a.distanceTo(b);
