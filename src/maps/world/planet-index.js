@@ -1,3 +1,4 @@
+import {requestDelay} from './request-delay.js';
 import {nativeCell} from './native-areas.js';
 // tools/geo/world/planet_packages.py. One directory for the planet, a
 // small number of decoded neighbourhoods, never the full z14 feature index.
@@ -70,17 +71,6 @@ async function readLeaf(bytes,first,last) {
 // A single unavailable page may own all 25 visible cells. Between failures
 // throttle requests for that range across all its cells. No work is scheduled
 // until a reader asks again, and dropping its last reader cancels the wait.
-function delayUntil(deadline,signal) {
-  return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{
-      signal.removeEventListener('abort',cancel);
-      resolve();
-    },Math.ceil(deadline-performance.now()));
-    function cancel(){clearTimeout(timer);reject(signal.reason);}
-    signal.addEventListener('abort',cancel,{once:true});
-  });
-}
-
 // The lead row can change while three cells wait for the same directory.
 // A cancelled neighbour should neither evict nor abort an active reader.
 function shared(cache,loading,limit) {
@@ -98,8 +88,8 @@ function shared(cache,loading,limit) {
       loading.set(id,job);
       const {signal:sharedSignal}=job.ctrl;
       const prior=failures.get(id);
-      const ready=prior && prior.until>performance.now()
-        ? delayUntil(prior.until,sharedSignal) : Promise.resolve();
+      const wait=prior ? prior.until-performance.now() : 0;
+      const ready=wait>0 ? requestDelay(wait,sharedSignal) : Promise.resolve();
       job.result=ready.then(()=>{
         sharedSignal.throwIfAborted();
         return read(sharedSignal);
@@ -115,7 +105,8 @@ function shared(cache,loading,limit) {
           const delay=prior?Math.min(4000,prior.delay*2):250;
           failures.delete(id);
           if(failures.size>=limit)failures.delete(failures.keys().next().value);
-          failures.set(id,{delay,until:performance.now()+delay});
+          const until=performance.now()+Math.max(delay,error?.retryAfterMs||0);
+          failures.set(id,{delay,until});
         }
         throw error;
       }).finally(()=>{if(loading.get(id)===job)loading.delete(id);});

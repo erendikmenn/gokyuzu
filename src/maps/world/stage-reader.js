@@ -1,26 +1,16 @@
+import {requestDelay,retryAfter} from './request-delay.js';
 import {readSurveys} from './survey-index.js';
 import {readPlanet} from './planet-index.js';
 
 // Retry a transient transport failure once. Neighbouring pages can share
 // the same file, so keep the original range and stagger the retry by offset.
 const transient=new Set([408,500,502,503,504]);
-function retryDelay(signal,lo){
-  signal?.throwIfAborted();
-  return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{
-      signal?.removeEventListener('abort',cancel);
-      resolve();
-    },160+lo%97);
-    function cancel(){clearTimeout(timer);reject(signal.reason);}
-    signal?.addEventListener('abort',cancel,{once:true});
-  });
-}
 
 // The directory is needed before there is a reader or a menu retry action.
 // A fetch can fail at the response headers or halfway through the body.
 export async function readWorldIndex(url){
   for(let attempt=0;;attempt++){
-    if(attempt)await retryDelay(null,0);
+    if(attempt)await requestDelay(160);
     try{
       const response=await fetch(url,{credentials:'omit'});
       if(response.ok)return {index:await response.json(),streaming:response.headers.get('X-Irtifa-Stream')==='v1'};
@@ -46,7 +36,7 @@ export function stageReader(index, base, request=fetch){
     const options={signal,credentials:'omit',headers:{Range:'bytes='+lo+'-'+hi}};
     for(let attempt=0;attempt<2;attempt++){
       const canRetry=allowRetry && attempt===0;
-      if(attempt)await retryDelay(signal,lo);
+      if(attempt)await requestDelay(160+lo%97,signal);
       signal?.throwIfAborted();
       let r;
       try {
@@ -58,7 +48,9 @@ export function stageReader(index, base, request=fetch){
       if(r.status!==206 && r.status!==200){
         r.body?.cancel().catch(()=>{});
         if(canRetry && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
-        throw Error('Map '+r.status);
+        const error=Error('Map '+r.status);
+        error.retryAfterMs=retryAfter(r);
+        throw error;
       }
       const range=r.headers.get('Content-Range');
       if(r.status===206&&!range?.startsWith('bytes '+lo+'-'+hi+'/'))throw Error('Invalid world range');

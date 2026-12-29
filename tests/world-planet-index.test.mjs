@@ -151,6 +151,49 @@ for(const bad of [leaf(0,4),leaf(0,0),leaf(1,2),leaf(0,3,6000001),Buffer.from('b
     assert.equal(timers.size,0);
     await advance(60000);
     assert.equal(tries,10,'offline pages never retry on their own');
+
+    // The stage reader must communicate a server deadline to both shared
+    // directory pages and the common ocean ranges they resolve.
+    const wall=Date.parse('Tue, 29 Dec 2026 08:00:00 GMT'),clock=Date.now;
+    try{
+      Date.now=()=>wall;
+      for(const [status,header,wait,file] of [
+        [503,'60',60000,8],
+        [429,new Date(wall+32000).toUTCString(),32000,7],
+        [503,'1.5',250,8],
+        [429,'-1',250,7],
+        [503,new Date(wall-60000).toUTCString(),250,7]
+      ]){
+        let reads=0;
+        const dir=root([8,0,6,pages[0].length]);
+        const reader=stageReader({planet53:[id(9).toString('hex'),0,dir.length]},
+          new URL('https://example.test/map/'),async url=>{
+            const k=parseInt(url.pathname.split('/').pop().slice(0,2),16);
+            if(k===file && ++reads===1)
+              return new Response(null,{status,headers:{'Retry-After':header}});
+            return new Response(k===9?dir:k===8?pages[0]:sample);
+          });
+        await reader.openPlanet();
+        await assert.rejects(reader.bytes(keys.get(0)),new RegExp('Map '+status));
+        assert.equal(timers.size,0,'the server delay is passive');
+        const ctrl=new AbortController();
+        const abort=reader.bytes(keys.get(1),ctrl.signal);
+        await turn();
+        assert.deepEqual([...timers.values()],[now+wait],header);
+        ctrl.abort();
+        await assert.rejects(abort,{name:'AbortError'});
+        assert.equal(timers.size,0);
+        await advance(100);
+        const later=reader.bytes(keys.get(2));
+        await turn();
+        await advance(wait-101);
+        assert.equal(reads,1,'reopening must respect the remaining delay');
+        await advance(1);
+        assert.equal(text(await later),'ab');
+        assert.equal(reads,2);
+        assert.equal(timers.size,0);
+      }
+    }finally{Date.now=clock;}
   }finally{
     globalThis.setTimeout=previous.setTimeout;
     globalThis.clearTimeout=previous.clearTimeout;
