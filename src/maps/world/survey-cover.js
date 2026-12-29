@@ -97,23 +97,60 @@ export function featherTrees(records,{lat,openEdges},layer) {
   return records.slice(0,next);
 }
 
-function trace(ctx, feature, size, color, width = 0) {
-  const k = size / feature.extent;
+function append(ctx,feature,size,orient=false) {
+  const k=size/feature.extent;
+  let flip=false,decided=!orient;
+  for(const ring of feature.loadGeometry()) {
+    if(ring.length<2)continue;
+    // MVT holes run opposite to the first exterior. Normalise the whole
+    // feature together so areas from another layer cannot cancel it.
+    if(!decided) {
+      let area=0;
+      for(let i=0,j=ring.length-1;i<ring.length;j=i++)
+        area+=ring[j].x*ring[i].y-ring[i].x*ring[j].y;
+      if(!area)continue;
+      flip=area<0;
+      decided=true;
+    }
+    let i=flip?ring.length-1:0;
+    const step=flip?-1:1;
+    ctx.moveTo(ring[i].x*k,ring[i].y*k);
+    for(i+=step;i>=0&&i<ring.length;i+=step)ctx.lineTo(ring[i].x*k,ring[i].y*k);
+    if(feature.type===3)ctx.closePath();
+  }
+}
+
+function trace(ctx,feature,size,color) {
   ctx.beginPath();
-  for (const ring of feature.loadGeometry()) {
-    if (ring.length < 2) continue;
-    ctx.moveTo(ring[0].x*k, ring[0].y*k);
-    for (let j = 1; j < ring.length; j++) ctx.lineTo(ring[j].x*k, ring[j].y*k);
-    if (feature.type === 3) ctx.closePath();
+  append(ctx,feature,size);
+  ctx.fillStyle=color;
+  ctx.fill('evenodd');
+}
+
+// Two separately antialiased fills leave a translucent seam even when
+// the paths meet exactly. Rasterise contiguous water as one union. Holes
+// keep their winding and overlapping lakes remain water, day and night.
+export function paintWater(ctx,layers,size,ppm,counts,night=false) {
+  const pools=[];
+  ctx.strokeStyle=ctx.fillStyle=night?'#000':'#0000ff';
+  for(const layer of [layers.waterway,layers.water])for(let i=0;i<layer?.length;i++){
+    const f=layer.feature(i),width=waterWidth(f.properties);
+    if(f.type<2||!width||+f.properties.intermittent===1)continue;
+    if(!night)counts.water++;
+    if(f.type===3) {
+      if(f.properties.class==='ocean')counts.shore=1;
+      pools.push(f);
+    } else if(night||width*ppm>.2) {
+      ctx.beginPath();
+      append(ctx,f,size);
+      ctx.lineWidth=width*ppm;
+      ctx.stroke();
+    }
   }
-  if (feature.type === 3) {
-    ctx.fillStyle = color;
-    ctx.fill('evenodd');
-  } else if (width > .2) {
-    ctx.lineWidth = width;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-  }
+  if(!pools.length)return;
+  ctx.beginPath();
+  for(const pool of pools)append(ctx,pool,size,pools.length>1);
+  ctx.fill(pools.length>1?'nonzero':'evenodd');
 }
 
 export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
@@ -145,15 +182,7 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
       }
     }
     for(const f of clearings)trace(ctx,f,inner,'#000000');
-    for (const layer of [layers.waterway,layers.water]) {
-      for (let i = 0; i < layer?.length; i++) {
-        const f = layer.feature(i), width = waterWidth(f.properties);
-        if (f.type < 2 || !width) continue;
-        trace(ctx, f, inner, '#0000ff', width*ppm);
-        counts.water++;
-        if(f.type===3&&f.properties.class==='ocean')counts.shore=1;
-      }
-    }
+    paintWater(ctx,layers,inner,ppm,counts);
     const roads=layers.transportation,lines=[];
     for(let i=0;i<roads?.length;i++) {
       const f=roads.feature(i),p=f.properties,width=streetWidth(p);
