@@ -753,6 +753,101 @@ export function landmarkGeometry(site, nightK=0, detail=true) {
   return model.finish();
 }
 
+// The two Midtown towers share the existing opaque tower pass when Lower
+// Manhattan is in range. Keep each site's own geometry, DEM and LOD lifetime.
+// The draw buffer uses the first tower's local metres, never flight coordinates
+// (which can be millions of metres from the origin).
+function manhattanTowers(sites,group,material) {
+  const base=sites.find(s=>s.site.id==='one-wtc');
+  const island=sites.find(s=>s.site.id==='liberty');
+  const towers=sites.filter(s=>s===base||s.site.id==='empire-state'||s.site.id==='chrysler');
+  const active=[];
+  let slot,draw,parts;
+  function release() {
+    if(!draw)return;
+    draw.removeFromParent();
+    draw.geometry.dispose();
+    draw=parts=null;
+    if(!base?.mesh)slot.removeFromParent();
+  }
+  function mount(object) {
+    slot??=new T.Group();
+    if(!slot.parent)group.add(slot);
+    slot.add(object);
+  }
+  function assemble() {
+    release();
+    const g=new T.BufferGeometry();
+    let vertices=0,indices=0;
+    parts=active.map(({mesh})=>{
+      const source=mesh.geometry;
+      const part={mesh,source,first:vertices,start:indices};
+      vertices+=source.attributes.position.count;
+      indices+=source.index.count;
+      return part;
+    });
+    const colors=new Uint8Array(3*vertices),index=new Uint16Array(indices);
+    for(const {source,first,start} of parts) {
+      colors.set(source.attributes.color.array,3*first);
+      for(let i=0;i<source.index.count;i++)index[start+i]=source.index.array[i]+first;
+    }
+    g.setIndex(new T.BufferAttribute(index,1));
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(vertices*3),3));
+    g.setAttribute('color',new T.BufferAttribute(colors,3,true));
+    draw=new T.Mesh(g,material);
+    draw.name='world-landmark-manhattan';
+    draw.position.copy(parts[0].mesh.position);
+    draw.rotation.copy(parts[0].mesh.rotation);
+    mount(draw);
+  }
+  function update() {
+    active.length=0;
+    for(const s of towers)if(s.mesh?.visible)active.push(s);
+    // At the western edge of the load radius both new towers can overlap
+    // Liberty before the older tower has streamed in. Leave Liberty independent.
+    if(active.length<2||(!base?.mesh?.visible&&!island?.mesh?.visible))return release();
+    if(parts?.length!==active.length||parts.some((p,i)=>p.source!==active[i].mesh.geometry))assemble();
+    const out=draw.geometry.attributes.position;
+    let changed=false;
+    draw.position.y=parts[0].mesh.position.y;
+    for(const part of parts) {
+      const {mesh,source,first}=part,pos=source.attributes.position;
+      // Streaming restores distance visibility at the start of each tick.
+      // Only the joined mesh submits these triangles while the pass is active.
+      mesh.visible=false;
+      const dy=mesh.position.y-draw.position.y;
+      if(part.dy===dy&&part.version===pos.version)continue;
+      part.dy=dy;
+      part.version=pos.version;
+      changed=true;
+      if(first===0) {
+        out.array.set(pos.array);
+        continue;
+      }
+      mesh.updateMatrix();
+      draw.updateMatrix();
+      const matrix=draw.matrix.clone().invert().multiply(mesh.matrix);
+      const point=new T.Vector3();
+      for(let j=0;j<pos.count;j++) {
+        point.fromBufferAttribute(pos,j).applyMatrix4(matrix);
+        out.setXYZ(first+j,point.x,point.y,point.z);
+      }
+    }
+    if(changed) {
+      out.needsUpdate=true;
+      draw.geometry.computeBoundingSphere();
+    }
+  }
+  function add(s) {
+    if(s===base)mount(s.mesh);
+    else group.add(s.mesh);
+  }
+  function remove(s) {
+    if(s===base&&!draw)slot.removeFromParent();
+  }
+  return {add,remove,update,release};
+}
+
 export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   const sites=landmarkSites.map(site=>{
@@ -762,6 +857,7 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     const angle=Math.atan2(N-n,b-a), az=bearing*Math.PI/180;
     return {site,x,z:-north,angle,cos:Math.cos(angle-az),sin:Math.sin(angle-az),mesh:null};
   }).filter(s=>Number.isFinite(s.x) && Number.isFinite(s.z));
+  const towers=manhattanTowers(sites,group,material);
   // The city tests thousands of anchors, including tiles that arrive before
   // the first landmark frame. Index the same broad phase independently of LOD.
   const bands=new Map();
@@ -790,6 +886,7 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     return false;
   }
   function remove(s) {
+    towers.remove(s);
     s.mesh.removeFromParent();
     s.mesh.geometry.dispose();
     s.mesh=null;
@@ -827,7 +924,7 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
       g.computeBoundingSphere();
     }
   }
-  function update(point) {
+  function stream(point) {
     let next, detail, closest=Infinity;
     for(const s of sites) {
       const d=(point.x-s.x)**2+(point.z-s.z)**2;
@@ -867,9 +964,14 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     mesh.position.set(next.x,0,next.z);
     mesh.rotation.y=next.angle;
     settle(next);
-    group.add(mesh);
+    towers.add(next);
+  }
+  function update(point) {
+    stream(point);
+    towers.update();
   }
   function dispose() {
+    towers.release();
     for(const s of sites) if(s.mesh) remove(s);
     sites.length=0;
     bands.clear();

@@ -217,3 +217,134 @@ for(const detail of [false,true]) {
   assert.ok(total<12000,'New York including Lower Manhattan '+total);
   console.log('PASS Manhattan',detail?'near':'far',esb,'Empire State,',ch,'Chrysler,',total,'total triangles');
 }
+
+// Follow the real draw list through arrival, a late sloping DEM, individual
+// LOD swaps, partial visibility, eviction and re-entry. Compare every element
+// with the local meshes, including the original Lower Manhattan geometry.
+function checkFlight(night,angle) {
+  const ids=['one-wtc','empire-state','chrysler','liberty'];
+  const sites=ids.map(id=>landmarkSites.find(s=>s.id===id));
+  const origin=sites[1],grid=freeGrid(origin),root=new Group();
+  const base={...origin,x:370900.3,z:-842500.2,angle};
+  if(angle)assert.ok(grid.restore(base,base));
+  const centers=sites.map(site=>{
+    const [x,n]=grid.fwd(site.lon,site.lat);
+    return new Vector3(x,0,-n);
+  });
+  const heading=centers[2].clone().sub(centers[1]).normalize();
+  let grade=0,revision=0;
+  function height(x,z) {
+    for(const [i,p] of centers.entries()) {
+      if(Math.hypot(x-p.x,z-p.z)<100)
+        return 9+i*4+revision*(i+1)+grade*(.06*(x-p.x)-.03*(z-p.z));
+    }
+    return 0;
+  }
+  const layer=gameLandmarks(root,grid,night,height);
+  const get=id=>root.getObjectByName('world-landmark-'+id);
+  const buffers=new Set(),released=new Set();
+  function step(distance,altitudeM=150,frames=6) {
+    const p=centers[1].clone().addScaledVector(heading,distance);
+    for(let k=0;k<frames;k++) {
+      layer.update({x:p.x,z:p.z,altitudeM});
+      root.traverse(m=>{
+        if(!m.isMesh||buffers.has(m.geometry))return;
+        const g=m.geometry;
+        buffers.add(g);
+        g.addEventListener('dispose',()=>{
+          assert.ok(!released.has(g),'release geometry once');
+          released.add(g);
+        });
+      });
+      let calls=0,tris=0;
+      root.traverseVisible(m=>{
+        if(!m.isMesh)return;
+        assert.ok(!released.has(m.geometry));
+        assert.ok(m.material.visible&&!Array.isArray(m.material)&&!m.geometry.groups.length);
+        calls++;
+        tris+=m.geometry.index.count/3;
+      });
+      assert.ok(calls<=2&&tris<12000,'visible Manhattan calls '+calls+' triangles '+tris);
+    }
+    root.updateMatrixWorld(true);
+  }
+  function compare(count) {
+    const draw=get('manhattan'),g=draw.geometry;
+    const a=new Vector3(),b=new Vector3();
+    let offset=0,start=0;
+    for(let k=0;k<count;k++) {
+      const mesh=get(ids[k]),src=mesh.geometry;
+      assert.ok(!mesh.visible&&draw.visible&&mesh.material===draw.material,'only one tower pass');
+      close(mesh.position.y,height(centers[k].x,centers[k].z),.001,'site datum');
+      for(let i=0;i<src.index.count;i++)assert.equal(g.index.getX(start+i),offset+src.index.getX(i));
+      for(let i=0;i<src.attributes.position.count;i++) {
+        a.fromBufferAttribute(src.attributes.position,i).applyMatrix4(mesh.matrixWorld);
+        b.fromBufferAttribute(g.attributes.position,offset+i).applyMatrix4(draw.matrixWorld);
+        assert.ok(a.distanceTo(b)<.0005,ids[k]+' world-space alignment');
+        for(let ch=0;ch<3;ch++)
+          assert.equal(g.attributes.color.array[3*(offset+i)+ch],src.attributes.color.array[3*i+ch]);
+      }
+      offset+=src.attributes.position.count;
+      start+=src.index.count;
+    }
+    assert.equal(g.index.count,start);
+    assert.equal(g.attributes.position.count,offset);
+    return g;
+  }
+
+  step(0);
+  const full=compare(3),version=full.attributes.position.version;
+  for(const i of [0,3]) {
+    const reference=landmarkGeometry(sites[i],night);
+    const model=get(ids[i]).geometry;
+    assert.deepEqual(model.index.array,reference.index.array);
+    for(const k of ['position','color'])assert.deepEqual(model.attributes[k].array,reference.attributes[k].array);
+    reference.dispose();
+  }
+  step(0);
+  assert.equal(full.attributes.position.version,version,'no upload on steady frames');
+  grade=1;
+  step(0,150,61);
+  assert.ok(compare(3)===full&&full.attributes.position.version>version,'late street samples');
+  revision=3;
+  step(0);
+  assert.ok(compare(3)===full,'change tower datums in place');
+  step(0,6100);
+  const far=compare(3);
+  assert.ok(released.has(full)&&far.index.count<full.index.count,'replace close buffers');
+  step(-19500);
+  compare(2);
+  assert.ok(!get('chrysler').visible&&released.has(far));
+  step(-21500);
+  assert.ok(!get('manhattan')&&get('one-wtc').visible&&get('liberty').visible);
+  step(16500);
+  assert.ok(!get('manhattan')&&get('empire-state').visible&&get('chrysler').visible);
+  step(41000);
+  assert.equal(root.children.length,0);
+  step(0);
+  compare(3);
+  layer.dispose();
+  assert.equal(root.children.length,0);
+  assert.equal(buffers.size,released.size,'all local and shared buffers disposed');
+}
+checkFlight(0,0);
+checkFlight(1,1.36);
+// Approach from the west, keeping Midtown inside the 20 km hold radius
+// while Liberty enters at 18 km. One WTC has never entered its load radius.
+{
+  const grid=freeGrid(landmarkSites.find(s=>s.id==='empire-state'));
+  const root=new Group(),layer=gameLandmarks(root,grid);
+  for(const p of [{x:-14400,z:-9650},{x:-18200,z:-5340}])
+    for(let i=0;i<4;i++)layer.update(p);
+  const draws=[];
+  root.traverseVisible(m=>{if(m.isMesh)draws.push(m);});
+  assert.ok(!root.getObjectByName('world-landmark-one-wtc'));
+  assert.equal(draws.length,2,'cold western arrival');
+  assert.ok(draws.some(m=>m.name==='world-landmark-liberty'));
+  const pair=root.getObjectByName('world-landmark-manhattan');
+  assert.equal(pair.geometry.index.count,['empire-state','chrysler'].reduce((sum,id)=>
+    sum+root.getObjectByName('world-landmark-'+id).geometry.index.count,0));
+  layer.dispose();
+  assert.equal(root.children.length,0);
+}
+console.log('PASS Manhattan tower pass, two visible draws, rotated flight, LOD and disposal');
