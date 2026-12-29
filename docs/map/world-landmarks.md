@@ -16,6 +16,34 @@ Akış katmanı 18 km içinde kare başına en çok bir üretim yapar. 20 km'de 
 
 Arşiv testi ayrıca kalkış ve hareketli harita izdüşümlerinde, düz zeminde, en az 240 m içindeki komşuların dış duvarlarını ve iç avlularını kontrol eder. Yakın ve uzak modellerin üçgenlerini her komşunun temel eteği ile çatı kotu arasında keser. İki ortak taşıyıcı tabanı alan, yükseklik ve konuma göre ayırır. Tokyo Skytree'nin ayakları 12.515 m² alana sahip Solamachi çatısının içinden yükselir. Kocatepe'nin temel duvarları 22.249 m² kaideye oturur. Her iki durumda da temel dış duvarı geçemez. Bu denetim tüm arazi eğimlerini ve başka tarihli OSM paketlerini kapsamaz.
 
+## New York, Midtown Manhattan
+
+Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler ve kat sayıları proje için sağlanan mimari notlardan gelir. Aşağıdaki bağlantılar kaynak künyesidir. Kotları her yapının kendi oyun zemininden ölçtüm. Yerel yükseklik sayfasında özellikle Chrysler’in merkezi yüksek görünüyor. Arazi verisini değiştirmedim.
+
+### Empire State Building
+
+4824-6157 karesinde 40,7484193° K, 73,9856699° B ve 29,1° eksenini kullandım. Yerel plan dizinindeki 0, 6, 16, 23, 29, 32, 53, 730, 1100, 1527 ve 5217 numaralı 11 parça aynı yapıya ait. Yaklaşık 129,25 × 59,47 m’lik dış izi batıdaki 428 ve 1.065 m²’lik yapılardan ayırmak için podyumu 128,25 × 59,2 m’ye çektim. Kule aksı yerel planda anten merkezine göre (−0,43, −0,13) m ötelenmiştir.
+
+[Yapının ölçüleri](https://www.esbnyc.com/visit/faq), [mimari tanıtımı](https://www.esbnyc.com/about/architecture-design) ve [NPS kaydı](https://npgallery.nps.gov/GetAsset/2d35443d-3ac7-4039-b79e-85904ed5fa4c#page=4) için verilen 102 kat, 381 m tepe ve antenle 443,18 m toplam yüksekliği esas aldım. 21, 25, 30, 72 ve 81. kat çekilmelerini 75, 90, 115, 255 ve 290 m kotlarıyla eşleştirdim. 86. katın açık terası 320 m’de. Korkuluk kesik köşeleri de dolaşır. Ana gövdede öne çıkan dört kanadın her birinde 42 kat bandı var. İki yan cephede bantları ikişer katta bir çizdim. Taş pilastr derinlikleri, ince antenin kırmızı ikaz ışıkları ve taç boyunca güçlenen sıcak beyaz ışık yaklaşık.
+
+### Chrysler Building
+
+4825-6157 karesinde 33 numaralı planın merkezi 40,7516013° K, 73,9753327° B. 29° ekseninde 42 parçayı üç dar maske alanıyla ayırdım. 15 m’lik alt yapının üstünde H planının iki avlusu açık. Doğudaki eğik duvarları 330, 435 ve 807 m²’lik komşu yapıların izlerine göre çizdim. Gövde 28,44 × 35,06 m. 16, 23 ve 30. katları 50, 70 ve 90 m kotlarıyla eşleştirdim. Arada 80 m’de bir çekilme daha var.
+
+[Skyscraper Museum](https://www.skyscraper.org/tallest-towers/chrysler-building/), [Ten Tops](https://old.skyscraper.org/EXHIBITIONS/TEN_TOPS/chrysler.php) ve [Smarthistory](https://smarthistory.org/van-alen-the-chrysler-building/) için verilen 77 katı ve iğneyle birlikte 318,9 m yüksekliği kullandım. 31. kat frizindeki jantlar ve dört köşe süsü yakın modelde. 61. kattaki sekiz kartal başı her cepheden ikişer tane uzanır. Çelik tacın dört yüzünde de ayrı üçgen camlar ve geceleri beyaz yanan yedi kavis var. Kavis tepelerini 235, 242, 249, 256, 262, 267 ve 272 m’ye, iğne başlangıcını 282 m’ye yerleştirdim. Eğrilik, pencere sıklığı, süs biçimleri ve ışık şiddetleri görsel yaklaşımdır.
+
+### Manhattan uçuş denetimi
+
+| Geometri | Yakın üçgen | Uzak üçgen | Yakına geçiş |
+| --- | ---: | ---: | ---: |
+| Empire State Building | 1.834 | 820 | 3.600 m |
+| Chrysler Building | 1.921 | 861 | 3.100 m |
+| One WTC ve Özgürlük Heykeli dahil toplam | 11.999 | 9.925 | |
+
+Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Dört simge birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
+
+`node tests/world-landmark-midtown.test.mjs` gündüz ve gece geometrisini, terası, kartalları, dört yönden görünen taç açıklıklarını, giriş kotlarını, harita etiketlerini ve ortak çizimin geçişlerini sınar. `node tests/world-landmark-osm.test.mjs` yerel arşivde başlangıç ve hareketli izdüşümleri, ayrıca 1,21 radyan dönmüş haritayı kontrol eder. 240 m içindeki 231 ve 390 komşu parça korunur. Test, temel eteğinin iki kenarını da en çok birer metre aralıkla `v1/dem/106/49.gz` sayfasına karşı sınar. Bunlar CPU kontrolleridir. Uçuş görüntüsündeki uzak ışık okunurluğu ve GPU süresi ayrıca değerlendirilmelidir.
+
 ## Los Angeles
 
 Yerleşim ölçüleri yerel z14 paketinden, mimari ölçüler proje için sağlanan kaynak notlarından gelir. Bağlantılar kaynak künyesidir. `tests/world-landmark-los-angeles.test.mjs` iki ayrıntı düzeyinde yerel kesitleri, ışıkları, etiketleri ve eğimi değişen zemini denetler. Çevre kontrolü için bina alanlarını sıkıştırılmış paketteki halkalardan ölçüp en yakın m²’ye yuvarladım. Yardımcı plan indeksinin tam sayıya kırptığı alanlarda 1 m² fark oluşabilir.
