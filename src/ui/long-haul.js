@@ -151,6 +151,7 @@ export function mountCruise(state, recorder, metrics) {
       : clock.rate > 1 ? clock.rate + '×' + measured + ' · 1×’e dön' : 'Hız · 1×';
     if (back.textContent !== label) {
       back.classList.toggle('gkl-waiting', !!target);
+      back.classList.toggle('gkl-active', !!target || !!armed || clock.rate > 1);
       back.textContent = label;
       back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
     }

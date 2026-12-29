@@ -1768,6 +1768,10 @@ export function createHUD(container) {
           const text = qualityHintText(true);
           if (!text || groundedAirliner || groundOps || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
+          // A cruise selection already has its own instructions. Keep the
+          // optional quality tip for a later start, especially in compact HUD.
+          if (root.querySelector('.gkl-active:not([hidden])') ||
+              (vw <= 760 && compact() && root.querySelector('.gka-chip.show.below'))) return;
           markQualityHintSeen();
           hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
           toast.classList.add('gkh-quality-tip');
