@@ -34,7 +34,7 @@ if (stageGame) MAPS.world = {
     ['Ek bina sınırları', 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
     ['Veri lisansı', 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],
     ['Uydu görüntüleri', 'ESA WorldCover · Contains modified Copernicus Sentinel data (2020, 2021) · CC BY 4.0', 'https://registry.opendata.aws/esa-worldcover-vito-composites/'],
-    ['Kar ve buz örtüsü', '© ESA WorldCover project 2021 · v200 · CC BY 4.0', 'https://esa-worldcover.org/en/data-access'],
+    ['Kar ve buz örtüsü', '© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0', 'https://esa-worldcover.org/en/data-access'],
     ['İstanbul', 'Contains modified Copernicus Sentinel data 2026'],
     ['Arazi', 'Copernicus DEM GLO-30 ve GLO-90 · DLR e.V. ve Airbus Defence and Space · Avrupa Birliği ve ESA', 'https://doi.org/10.5270/ESA-c5d3d65'],
     ['ABD', 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF', 'https://www.usgs.gov/3d-elevation-program'],

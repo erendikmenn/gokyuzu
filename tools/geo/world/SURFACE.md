@@ -37,7 +37,7 @@ Check the data and game consumers with `node tests/world-surface-stream.test.mjs
 
 ## Data credits
 
-- [WorldCover v200](https://esa-worldcover.org/en/data-access) © ESA WorldCover project 2021, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled snow, ice and bare ground classes.
+- Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled snow, ice and bare ground classes.
 - Modified Copernicus Sentinel-2 data (2020 and 2021) from [ESA WorldCover RGBNIR](https://registry.opendata.aws/esa-worldcover-vito-composites/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled, tone mapped and processed for land and water.
 - Produced using [Copernicus WorldDEM-90](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 - [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) shaded relief with water, public domain.
