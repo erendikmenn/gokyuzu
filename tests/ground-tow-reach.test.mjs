@@ -1,3 +1,5 @@
+// Check tow selection, wheel clearance, departure routing and the
+// spoken heading together. The shorter arm bends towards the runway.
 import assert from 'node:assert/strict';
 import { setupPage } from './small-dom.mjs';
 import { createGroundATC } from '../src/ground/atc.js';
@@ -12,15 +14,15 @@ import b737 from '../src/aircraft/b737/spec.js';
 setupPage({host:'127.0.0.1'});
 const world={isWater:()=>false,hitTest:()=>false,getGroundHeight:()=>0};
 const apt={gate:{paved:()=>true},ground:{children:[]},meta:{origin:[0,0]}};
-for(const spec of [a350,a320neo,b737]) for(const side of [-1,1]) for(const reversed of [true,false]) {
+for(const arm of [110,80,40]) for(const spec of [a350,a320neo,b737]) for(const side of [-1,1]) for(const reversed of [true,false]) {
   const point=(x,z=95)=>({x:x*side,z});
   const stop={x:0,z:0,h:0,nose:-spec.contacts.find(c=>c.kind==='nose').position.z};
   const strips=taxiStrips({icao:'TEST',runways:[{surface:'ASP',width:45,ends:[
-    {...point(110,710),headingTrue:180,ident:'18'},
-    {...point(110,3910),headingTrue:0,ident:'36'}]}]});
+    {...point(arm,710),headingTrue:180,ident:'18'},
+    {...point(arm,3910),headingTrue:0,ident:'36'}]}]});
   // One branch has 300 m of straight pavement but ends there. The
   // shorter one turns 90 degrees on a surveyed vertex and reaches 18.
-  const paths=[[point(-300),point(110)],[point(110),point(110,720)]];
+  const paths=[[point(-300),point(arm)],[point(arm),point(arm,720)]];
   if(reversed)paths.reverse().forEach(line=>line.reverse());
   const options=towOptions(stop,spec,paths,{...strips[0],assigned:true});
   const config={paths,strips,spec,requested:'18'};
@@ -32,6 +34,7 @@ for(const spec of [a350,a320neo,b737]) for(const side of [-1,1]) for(const rever
   const chosen=primary(choose());
   assert.ok(toward(chosen),spec.id+' must face the reachable departure, not a long dead end');
   assert.ok(chosen.run<180 && route(chosen)?.end.ident==='18');
+  if(arm===40 && spec.id==='a350')assert.ok(chosen.run<spec.length);
   const trip={phase:'push',icao:'TEST',stop:{ref:'6'},path:chosen};
   const atc=createGroundATC({def:spec,world:{runways:{headingOffset:()=>0}}},
     {play(){},busy:()=>false,stop(){}});
