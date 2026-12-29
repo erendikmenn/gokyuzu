@@ -634,6 +634,10 @@ export function streamRegions(ctx,base,registry,factories){
       if(!near(x,z))return original.isWater(x,z);
       const p=sample(x,z);return active.terrain.isWater(p.x,p.z);
     },
-    dispose(){stopped=true;opening?.cancel();approach.close();skyFrame.lens.restore();toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();},
+    dispose(){
+      stopped=true;opening?.cancel();approach.close();skyFrame.lens.restore();
+      moving.dispose();vicinity.dispose();
+      toggle(null);present(0,null);releasePack(pack);pack=null;original.dispose();
+    },
   });
 }

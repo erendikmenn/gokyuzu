@@ -99,7 +99,8 @@ function labelsAt(lon,lat){
 // its old centre while the next one arrives.
 export function movingChart(utm,span=56000) {
   let current;
-  return ({x,z}) => {
+  const pages=span>150000?null:rollingPages();
+  const at=({x,z}) => {
     if (current && Math.hypot(x-current.x,z-current.z) < (span>150000?50000:9000)) return current;
     const {lon,lat}=utm.inv(x,-z);
     const mx=111320*Math.max(.08,Math.cos(lat*Math.PI/180));
@@ -115,12 +116,47 @@ export function movingChart(utm,span=56000) {
       const [e,n]=utm.fwd(l.lon,l.lat);
       l.routeX=e;l.routeZ=-n;
     }
-    current={x,z,axes,geo:{lon,lat},labels,image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
+    current={x,z,axes,geo:{lon,lat},labels,image:()=>ready ||= draw(lon,lat,span,pages).catch(()=>null)};
     return current;
+  };
+  at.dispose=()=>{pages?.dispose();current=null;};
+  return at;
+}
+
+// The 56 km HUD sheet advances every 9 km. Reuse its completed masked
+// photographs, never the placement, tint or interpolation of the old sheet.
+// Only this flight owns these canvases. Each page is 1 MiB at most.
+function rollingPages() {
+  const images=new Map(), controller=new AbortController();
+  const signal=controller.signal;
+  function drop(key) {
+    const image=images.get(key);
+    images.delete(key);
+    image.width=image.height=0;
+  }
+  return {
+    signal,
+    get(name){
+      const image=images.get(name);
+      if(image){images.delete(name);images.set(name,image);}
+      return image;
+    },
+    keep(name,image){
+      if(signal.aborted || image.width!==512 || image.height!==512 || images.has(name)){
+        image.width=image.height=0;
+        return;
+      }
+      if(images.size>=16)drop(images.keys().next().value);
+      images.set(name,image);
+    },
+    dispose(){
+      controller.abort();
+      for(const name of images.keys())drop(name);
+    }
   };
 }
 
-async function draw(lon, lat, span = 30000) {
+async function draw(lon, lat, span = 30000, pages) {
   const regional = span>150000;
   const width = regional?1024:768, height = width;
   const canvas = document.createElement('canvas');
@@ -148,18 +184,28 @@ async function draw(lon, lat, span = 30000) {
           continue;
         }
         jobs.push(async () => {
-          let bytes;
-          if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name);}catch{/* atlas below */}
-          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
-          if (!tile) return;
+          if(pages?.signal.aborted)return;
           const left = Math.round(width/2 + (i/n-u)*px);
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
+          const cached=pages?.get(name);
+          if(cached){
+            ctx.fillRect(left,top,right-left,bottom-top);
+            ctx.drawImage(cached,left,top,right-left,bottom-top);
+            painted++;
+            return;
+          }
+          let bytes;
+          if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name,pages?.signal);}catch{/* atlas below */}
+          if(pages?.signal.aborted)return;
+          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
+          if (!tile) return;
           try {
-            const source=bytes ? await chartWater(tile,name) : tile;
+            const source=bytes ? await chartWater(tile,name,pages?.signal) : tile;
             if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(source, left, top, right-left, bottom-top);
+            if(source!==tile)pages?.keep(name,source);
             painted++;
           } finally { tile.close(); }
         });
