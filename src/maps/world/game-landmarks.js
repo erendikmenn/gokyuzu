@@ -2,6 +2,7 @@
 // shaders, shadow maps or per-building light objects in the streaming world.
 import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
+import { empireState } from './landmark-midtown.js';
 import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.js';
 import { notreDame } from './landmark-notre-dame.js';
 import { louvrePyramid } from './landmark-louvre.js';
@@ -722,6 +723,7 @@ const build = {
   'sydney-harbour':harbour,
   khufu:giza, khafre:giza, menkaure:giza,
   liberty, 'one-wtc': worldTrade,
+  'empire-state': empireState,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,

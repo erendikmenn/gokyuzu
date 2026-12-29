@@ -18,6 +18,7 @@ import { checkClearance } from './world-landmark-clearance.mjs';
 // Rounded plan areas in square metres distinguish the surveyed parts even
 // where several neighbours share a single render_height and MVT feature.
 const surveyed={
+  'empire-state':[56,143,768,1154,1294,1734,2070,2646,3267,3433,4253],
   'us-bank-tower':[77,78,81,84,167,172,175,188,201,204,867,1028],
   'wilshire-grand':[528,541,679,6455],
   'crypto-arena':[13952],
@@ -62,6 +63,11 @@ const surveyed={
   'hadrian-gate':[116,123,185],
   'hidirlik':[297],
 };
+// Area, base and roof (metres) of the adjoining lots closest to the
+// setbacks. Check their identity even if a different part has the same area.
+const adjoining={
+  'empire-state':[[428,0,24],[1065,0,23]],
+};
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
 // Optional uncompressed reference tiles from the same provider cover
@@ -103,9 +109,10 @@ function anchors(x,y) {
   return result;
 }
 
-function audit(site,moving) {
+function audit(site,moving,angle=0) {
   const grid=freeGrid(site);
-  if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle:0},{...site,x:0,z:0}));
+  if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
+  const c=Math.cos(angle),s=Math.sin(angle);
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
@@ -133,7 +140,10 @@ function audit(site,moving) {
       if(!layer.excludes(east,south)) {
         const project=p=>{
           const u=(p.x-half)*scale,v=(p.y-half)*scale;
-          return [X+a*u+k*v,0,-N+b*u+d*v];
+          // The mask was tested in the flight grid. Now undo only grid
+          // convergence to clip against the bearing baked into the mesh.
+          const x=X+a*u+k*v,z=-N+b*u+d*v;
+          return [c*x-s*z,0,s*x+c*z];
         };
         kept.push({area,height,base,rings:rings.map(r=>r.map(project))});
       }
@@ -142,6 +152,9 @@ function audit(site,moving) {
   }
   layer.dispose();
   assert.deepEqual(masked.sort((a,b)=>a-b),surveyed[site.id],site.id+' replaced polygons');
+  for(const [area,base,height] of adjoining[site.id]||[])
+    assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
+      site.id+' retained '+area+' m² lot at '+height+' m');
   assert.ok(kept.length>0,site.id+' neighbouring buildings');
   checkClearance(site,kept);
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
@@ -151,5 +164,6 @@ assert.deepEqual(Object.keys(surveyed).sort(),sites.map(s=>s.id).sort());
 if(manifest)for(const site of sites) {
   audit(site,true);
   audit(site,false);
+  if(adjoining[site.id])audit(site,true,1.21);
 }
 else console.log('SKIP no local landmark OSM archive');
