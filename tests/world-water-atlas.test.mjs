@@ -16,10 +16,15 @@ const tile={x:4182,y:1069,n:20};
 assert.deepEqual(atlasCrop(tile),{key:'41-10',x:4.1,y:3.45,width:.05});
 for(const bad of [null,{x:1,y:180,n:1},{x:0,y:-1,n:4},{x:1,y:2,n:0},{x:.5,y:0,n:4}])assert.equal(atlasCrop(bad),null);
 
+const contexts=[];
 let imageReads=0,coastReads=0,cacheCloses=0,done,signal;
 globalThis.OffscreenCanvas=class {
   constructor(w,h){this.width=w;this.height=h;this.calls=[];}
-  getContext(){return {canvas:this,drawImage:(...args)=>this.calls.push(args)};}
+  getContext(type,options){
+    assert.equal(type,'2d');
+    contexts.push(options);
+    return {canvas:this,drawImage:(...args)=>this.calls.push(args)};
+  }
   transferToImageBitmap(){
     return {width:this.width,height:this.height,calls:this.calls.splice(0),close(){this.width=0;}};
   }
@@ -48,6 +53,8 @@ assert.equal(mask.width,512);
 mask.close();
 const chart=await atlas({x:209,y:53,n:1});
 assert.ok(isBlueMarble(chart));
+assert.deepEqual(contexts,[undefined,{alpha:false,willReadFrequently:true}],
+  'CPU-backed upload crop only, preserve the independent transparent chart mask');
 assert.equal(chart.calls.length,2);
 assert.equal(imageReads,1);assert.equal(coastReads,1);
 
@@ -68,6 +75,20 @@ assert.equal(target.globalCompositeOperation,'source-over');
 assert.equal(await atlas.drawChartPage(target,full,box,a.signal),false);
 assert.equal(await atlas.drawChartPage(target,{...full,wholePage:false},box),false);
 assert.equal(paints.length,2);
+const distant=await atlas(full);
+assert.ok(isBlueMarble(distant));
+assert.notEqual(distant,chart);
+assert.deepEqual(contexts,[undefined,{alpha:false,willReadFrequently:true},{alpha:false}],
+  'the full page keeps the native colour and coastline resampler');
+const again=await atlas({x:209,y:53,n:1});
+const secondWide=await atlas(full);
+assert.equal(contexts.length,3,'reuse one canvas per colour filter and one chart mask');
+again.close();
+secondWide.close();
+assert.equal(distant.calls.length,2);
+assert.equal(distant.calls[0][3],1202,'full page includes the filtering gutter');
+distant.close();
+assert.equal(chart.width,512);
 assert.equal(imageReads,1);assert.equal(coastReads,1);
 assert.equal(cacheCloses,0);
 

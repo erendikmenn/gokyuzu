@@ -81,7 +81,7 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
     if(image.width===image.height && (image.width===1 || image.width===1202))return image;
     image.close();
   });
-  let ctx,maskCtx;
+  let staged,wide,maskCtx;
   async function atlas(tile,signal) {
     if(tile?.n!==1 || (tile.wholePage&&!packed) || signal?.aborted || !globalThis.OffscreenCanvas)return null;
     const region=atlasCrop(tile,span);
@@ -89,7 +89,12 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
     const [image,mask]=await Promise.all([colour(region.key,signal),water?.(region.key,signal)]);
     if(signal?.aborted)return null;
     if(!image?.width)return fallback?.(tile,signal)??null;
-    ctx ??= new OffscreenCanvas(side, side).getContext('2d', { alpha:false });
+    // Frequent 1° crops need a CPU-backed canvas to avoid a synchronous
+    // readback in texSubImage3D when the aircraft crosses a degree. Keep
+    // the native downsampling filter for whole 5° pages along the coast.
+    const ctx=tile.wholePage
+      ? (wide ??= new OffscreenCanvas(side,side).getContext('2d',{alpha:false}))
+      : (staged ??= new OffscreenCanvas(side,side).getContext('2d',{alpha:false,willReadFrequently:true}));
     if (!ctx) return null;
     drawPage(ctx,image,region,span);
     if(mask?.width)drawPage(ctx,mask,region,span);
