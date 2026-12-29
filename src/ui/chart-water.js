@@ -64,7 +64,14 @@ function chartWorker(clean,grade) {
       const samples=ctx.getImageData(0,0,w,h);
       if(coast)clean(samples.data,coast.data);
       else grade(samples.data,w,h,true,gaps);
-      self.postMessage(samples,[samples.data.buffer]);
+      // A 1,024px regional sheet is 4 MiB. Return an explicitly closable
+      // snapshot to the chart instead of holding each buffer until GC.
+      if(!coast && ctx.canvas.transferToImageBitmap){
+        ctx.putImageData(samples,0,0);
+        const image=ctx.canvas.transferToImageBitmap();
+        try { self.postMessage(image,[image]); }
+        finally { image.close(); }
+      }else self.postMessage(samples,[samples.data.buffer]);
     } catch { self.postMessage(null); }
     finally { mask?.close();bitmap.close(); }
   };
@@ -118,7 +125,7 @@ function compose(bitmap,mask,signal,gaps) {
       url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
       const instance=worker=new Worker(url,{name:'chart coastline'});
       instance.onmessage=({data})=>{
-        if(instance!==worker)return;
+        if(instance!==worker){data?.close?.();return;}
         if(!data){fail();return;}
         running.resolve(data);
         running=null;
@@ -132,6 +139,7 @@ function compose(bitmap,mask,signal,gaps) {
   return new Promise(resolve=>{
     const task={bitmap,mask,gaps,resolve(data){
       signal?.removeEventListener('abort',abort);
+      if(signal?.aborted)data?.close?.();
       resolve(data);
     }};
     function abort(){
@@ -155,6 +163,13 @@ export async function regionalInk(canvas,gaps,signal){
       if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps);
     }catch{/* fall through to the original pixels */}
     finally{copy?.close();}
+  }
+  if(rgba?.close){
+    try{
+      if(signal?.aborted)return null;
+      canvas.getContext('2d').drawImage(rgba,0,0);
+      return canvas;
+    }finally{rgba.close();}
   }
   if(signal?.aborted)return null;
   const {width,height}=canvas,ctx=canvas.getContext('2d');
