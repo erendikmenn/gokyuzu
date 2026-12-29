@@ -10,6 +10,7 @@
 // QA_GUARDS=1 requires both automatic descent and approach on the chosen route.
 // QA_SERVICE=1 checks boarding and unloading by progress and dry weight.
 // QA_HANDOVER=1 interrupts a rolling automatic taxi and requests a fresh clearance after braking.
+// QA_STATIONS=1 checks named pilot recordings against the local banks for this build.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -587,6 +588,11 @@ try {
     correlateFrames(report);
     report.transmissions = radioTiming(m, { verifyMix: QA_MIX === '1' });
     for (const problem of report.transmissions.issues) issues.add(problem);
+    if (process.env.QA_STATIONS === '1') {
+      const {verifyStations} = await import('./pair-stations.mjs');
+      report.stations = verifyStations(report.transmissions.rows,m.clips,[from,to]);
+      for (const problem of report.stations.issues) issues.add(problem);
+    }
     const starts = m.audio.filter(a => a.kind === 'atc');
     for (const role of ['Pilot','Ground','Tower']) {
       if (!starts.some(a => a.id === role && a.clip >= 0)) issues.add('No recorded radio playback for ' + role);
