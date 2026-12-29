@@ -1,3 +1,6 @@
+// Use the real gate sequence in both flight models. A visible service key
+// must yield to editors, handled events, and the chart. Rejoining manual taxi
+// still requires a new radio clearance before automatic movement can resume.
 import assert from 'node:assert/strict';
 import { groundGame, models } from './ground-game.mjs';
 import { gateLoad } from '../src/ground/gate-load.js';
@@ -5,7 +8,7 @@ import jet from '../src/aircraft/a350/spec.js';
 
 for(const make of models){
   const g=groundGame('LTFM',{make,configure(s){s.gateLoad=gateLoad(jet,null,false);}});
-  const {ops,button,press,until,step,f,lever,permit,window,Ev,state}=g;
+  const {ops,button,press,until,step,f,lever,permit,document,window,Ev,state}=g;
   function key(code='F7',args={}) {
     const e=new Ev('keydown',{code,key:code,cancelable:true,...args});
     window.dispatchEvent(e);
@@ -28,6 +31,19 @@ for(const make of models){
   assert.equal(button('next').getAttribute('aria-keyshortcuts'),'F7');
   for(const args of [{repeat:true},{altKey:true},{ctrlKey:true},{shiftKey:true},{isComposing:true}]){
     assert.ok(!key('F7',args));
+  }
+  const cancelled=new Ev('keydown',{code:'F7',key:'F7',cancelable:true});
+  cancelled.preventDefault();
+  window.dispatchEvent(cancelled);
+  assert.equal(t.phase,'connect','a handled shortcut cannot start docking');
+  for(const tag of ['input','textarea','select','div']){
+    const editor=document.createElement(tag);
+    if(tag==='div')editor.isContentEditable=true;
+    document.body.appendChild(editor);
+    const e=new Ev('keydown',{code:'F7',key:'F7',cancelable:true});
+    editor.dispatchEvent(e);
+    assert.ok(!e.defaultPrevented && t.phase==='connect',tag+' owns its keyboard event');
+    editor.remove();
   }
   state.paused=true;
   assert.ok(!key());
