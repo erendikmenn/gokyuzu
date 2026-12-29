@@ -12,6 +12,7 @@ import { cityZones } from '../src/maps/world/city-zones.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { gameLandmarks } from '../src/maps/world/game-landmarks.js';
+import { reliefSampler } from '../src/maps/world/game-terrain.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { checkClearance } from './world-landmark-clearance.mjs';
 
@@ -112,6 +113,53 @@ function anchors(x,y) {
   return result;
 }
 
+// The same 1° half-float page and interpolation as a fully resident flight
+// tile. A corner-only check misses changes of grade along 33rd/34th Street.
+function midtownRelief() {
+  const bytes=readTile('v1/dem/106/49.gz');
+  assert.equal(bytes?.byteLength,1200*1200*2,'Midtown relief page');
+  const tiles=[],cells=[],slot=106%3+3*(49%3);
+  tiles[slot]=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);
+  cells[slot]={x:106,y:49,z:1};
+  return reliefSampler({uRelief:{value:cells},uRegional:{value:new Uint8Array(9)},
+    uHeadroom:{value:10000},uGlobalFade:{value:0},uPeakArea:{value:{w:0}}},{tiles});
+}
+const relief=manifest&&midtownRelief();
+
+function checkSkirt(site,grid,angle) {
+  const height=(x,z)=>relief(grid.inv(x,-z));
+  const root=new Group(),layer=gameLandmarks(root,grid,0,height);
+  assert.equal(relief(site,true),2,site.id+' fully resident DEM');
+  for(const altitudeM of [150,6100]) {
+    layer.update({x:0,z:0,altitudeM});
+    const mesh=root.getObjectByName('world-landmark-'+site.id),g=mesh.geometry;
+    assert.ok(Math.abs(mesh.position.y-relief(site))<.001);
+    const curb=new Set(g.userData.footings.flatMap(f=>f.indices||[]).map(i=>(i-1)/3));
+    const pos=g.attributes.position,idx=g.index.array,c=Math.cos(angle),s=Math.sin(angle);
+    const at=(i,j,t)=>{
+      const x=pos.getX(i)*(1-t)+pos.getX(j)*t,z=pos.getZ(i)*(1-t)+pos.getZ(j)*t;
+      const y=pos.getY(i)*(1-t)+pos.getY(j)*t+mesh.position.y;
+      return y-height(c*x+s*z,c*z-s*x);
+    };
+    let bottom=0,top=0;
+    for(let i=0;i<idx.length;i+=3) {
+      if(!curb.has(idx[i]))continue;
+      for(let k=0;k<3;k++) {
+        const a=idx[i+k],b=idx[i+(k+1)%3];
+        const side=Math.sign(at(a,b,0));
+        if(side!==Math.sign(at(a,b,1)))continue; // vertical or diagonal
+        if(side<0)bottom++;else top++;
+        const steps=Math.ceil(Math.hypot(pos.getX(a)-pos.getX(b),pos.getZ(a)-pos.getZ(b)));
+        for(let j=0;j<=steps;j++)
+          assert.ok(side*at(a,b,j/steps)>.15,site.id+' curb misses the DEM at edge '+i/3+' sample '+j);
+      }
+    }
+    assert.equal(bottom+top,curb.size/2);
+    assert.equal(bottom,top);
+  }
+  layer.dispose();
+}
+
 function audit(site,moving,angle=0) {
   const grid=freeGrid(site);
   if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
@@ -160,6 +208,7 @@ function audit(site,moving,angle=0) {
       site.id+' retained '+area+' m² lot at '+height+' m');
   assert.ok(kept.length>0,site.id+' neighbouring buildings');
   checkClearance(site,kept);
+  if(adjoining[site.id])checkSkirt(site,grid,angle);
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
 }
 const sites=landmarkSites.filter(s=>s.detailM);

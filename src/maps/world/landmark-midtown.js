@@ -21,10 +21,12 @@ function elevations(outline,draw) {
 }
 
 // The continuous wall extends into the DEM. Only the granite toe follows
-// the street at each corner, even if the survey arrives after the tower.
-function foundation(m,outline,top,col) {
+// the street. Add joints where a long wall crosses a sharp change of grade
+// on the 1200-sample page, keeping the upper courses perfectly horizontal.
+function foundation(m,outline,top,col,joints) {
   prism(m,outline,-16,top,col,roof);
-  const curb=(h,d)=>outline.map(([x,z])=>{
+  const street=outline.flatMap((p,i)=>[p,...(joints[i]||[])]);
+  const curb=(h,d)=>street.map(([x,z])=>{
     const r=Math.hypot(x,z);
     return [x+d*x/r,h,z+d*z/r];
   });
@@ -83,7 +85,7 @@ function flutes(m,p,w,y,top,n,seed) {
 
 function empireBase(m) {
   const base=[[-64.15,26.7],[64.1,26.7],[64.1,-32.5],[-64.15,-32.5]];
-  foundation(m,base,17,ashlar);
+  foundation(m,base,17,ashlar,{1:[[64.1,-.8]],2:[[46.28,-32.5],[-33.9,-32.5]]});
   elevations(base,(p,w,i)=>{
     panel(m,p,0,15.6,w,1.4,.24,limestone);
     if(!m.detail)return;
@@ -214,7 +216,7 @@ const normals=[[0,1],[1,0],[0,-1],[-1,0]];
 function chryslerBase(m) {
   const podium=[[-31.95,32.12],[19.21,32.12],[21.93,13.4],[22.96,6.53],
     [28.05,-12],[30.92,-21.7],[31.1,-30.46],[-31.95,-30.46]];
-  foundation(m,podium,15,granite);
+  foundation(m,podium,15,granite,{6:[[15.06,-30.46]]});
   const hPlan=(west,south,east,north,ne)=>[
     [west,south],[east,south],[21.93,13.4],[14.22,13.4],[14.22,-12],
     [ne,-12],[ne,north],[west,north],[west,-12],[-14.22,-12],[-14.22,13.4],[west,13.4],

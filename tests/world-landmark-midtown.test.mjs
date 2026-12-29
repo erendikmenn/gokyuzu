@@ -107,7 +107,7 @@ function empire(detail) {
     assert.ok(l.vertices((h,r,g,b)=>h>=y&&h<Y&&r>.12&&r>g&&g>b)>8,'warm crown '+y);
   assert.ok(l.vertices((y,r,g,b)=>y>442&&r>.7&&g<.06&&b<.06)>=8,'red warning light');
   placement(site,detail,'Empire State Building',[[0,0],[-.4,-2.9],[60,-30]],
-    [[-74.53,13],[-83,-17.95],[40,34]],4);
+    [[-74.53,13],[-83,-17.95],[40,34]],7);
   m.dispose();
   l.dispose();
   return l.tris;
@@ -197,7 +197,7 @@ function chrysler(detail) {
   assert.ok(m.hit([0,316,40],[0,0,-1]).z<.2,'slender needle');
   checkFans(site,detail);
   placement(site,detail,'Chrysler Building',[[0,0],[-23.15,.7],[20.85,-.73],[-7.5,23.77],[15.2,-19.8]],
-    [[27.95,16.8],[42.24,-19.56],[47.65,15.37],[24,1]],8);
+    [[27.95,16.8],[42.24,-19.56],[47.65,15.37],[24,1]],9);
   const l=lighting(site,detail);
   m.dispose();
   l.dispose();
