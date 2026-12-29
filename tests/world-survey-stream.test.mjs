@@ -70,10 +70,21 @@ assert.equal(terrain.stats.regionBlend,0);
 // imagery. Moving an overhead camera through 400 m briefly swapped the
 // runway beneath a parked A350. One airborne tick cancels taxi clearance.
 const hold=at(33.6113792,34.8648589);
-fields.splice(0,fields.length,{...hold,icao:'LCLK',elevation:4.88,radius:2200});
+fields.splice(0,fields.length,{...hold,icao:'LCLK',elevation:2.438,radius:2200});
+ctx.playable=false;
+player=null;
+const park={...hold,y:7.98};
+for(let i=0;i<40;i++)tick(park);
+assert.equal(terrain.getHeight(park.x,park.z),1,'use focus until the first flight pose');
+// Mobile WebKit defers scenery for three seconds after controls unlock.
+// The very first live pose already belongs to the aircraft.
+player=park;
+for(let i=0;i<60;i++){
+  tick({...hold,y:408});
+  assert.equal(terrain.stats.region,null,'no camera-induced runway change during deferred scenery');
+  assert.equal(terrain.getHeight(hold.x,hold.z),1);
+}
 ctx.playable=true;
-player={...hold,y:7.98};
-for(let i=0;i<40;i++)tick(player);
 for(const camera of [{...hold,y:408},{...hold,y:171},{...hold,z:hold.z+8000,y:5500},player]){
   for(let i=0;i<45;i++) {
     tick(camera);

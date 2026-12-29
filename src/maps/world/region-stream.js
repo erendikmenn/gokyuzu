@@ -368,8 +368,12 @@ export function streamRegions(ctx,base,registry,factories){
     // A high or panned camera can cross the overflight threshold while
     // the aircraft is parked. Keep the pavement under the aircraft for
     // the entire approach, taxi and departure, including camera cuts.
-    const aircraft=ctx.playable ? ctx.player?.() : null;
-    if(position)d=Math.max(d,fieldMargin(aircraft ?? position,base.fields));
+    // Mobile renderers defer scenery for a few seconds after the
+    // controls are live. The first valid flight pose is already usable.
+    const aircraft=ctx.player?.();
+    const contact=Number.isFinite(aircraft?.x) && Number.isFinite(aircraft.y) &&
+      Number.isFinite(aircraft.z) ? aircraft : position;
+    if(contact)d=Math.max(d,fieldMargin(contact,base.fields));
     return {id,d};
   }
   function country(p){
