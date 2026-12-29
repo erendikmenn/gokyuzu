@@ -384,13 +384,14 @@ export function createNavMap({ hud, route }) {
     const point = flight?.position;
     const chart = point && world?.terrain?.chartAt?.(point);
     const changed=chart!==localChart;
-    const repair=!changed && reopened && chart?.reopen?.();
+    // The HUD can already own a partial sheet for a region entered with J closed.
+    const repair=reopened && chart?.reopen?.();
     reopened=false;
     if(changed) {
       localImage?.cancel?.();
       if(!chart?.geo)survey.close();
       localChart=chart;
-      localImage=null;
+      localImage=repair || null;
       tiles.setWorld(chart || world);
       chartRevision++;
     }

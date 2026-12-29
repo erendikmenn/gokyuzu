@@ -222,6 +222,23 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     partial.map.close();partial.frame();partial.map.open();
     await cycle();
     check('J retains complete sheets on subsequent opens',calls.every(m=>total(m)===7));
+    // Fly into another sheet with J closed. The HUD has one quadrant
+    // before connectivity returns. The very first J open must repair it.
+    partial.map.close();
+    const moved={x:-2000,z:9000};
+    Object.assign(partial.f.position,moved);
+    calls[0].clear();retry=false;
+    const incoming=near(moved), hud=await incoming.image();
+    retry=true;
+    await cycle();
+    check('HUD does not retry missing pages while J stays closed',
+      !hud.meta.opaque && total(calls[0])===4);
+    partial.map.open();
+    await cycle();
+    const repaired=await incoming.image();
+    check('first J open after a region change completes the HUD sheet',
+      repaired?.img===hud.img && repaired.meta.opaque &&
+      total(calls[0])===7 && [...calls[0].values()][0]===1,JSON.stringify([...calls[0]]));
     partial.map.close();near.dispose();far.dispose();
     delete globalThis.irtifaAtlas;
   } finally {
