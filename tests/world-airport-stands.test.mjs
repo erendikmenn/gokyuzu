@@ -7,6 +7,13 @@ import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
 
+// International terminal. Departure must back west, away from the pier.
+assert.deepEqual(gatePositions.KLAX?.slice(0, 2), ['156', true]);
+const [, , stopLon, stopLat, leadLon, leadLat] = gatePositions.KLAX;
+assert.ok(distanceM({lon:-118.4103558,lat:33.9394545},{lon:stopLon,lat:stopLat}) < 1);
+assert.ok(leadLon < stopLon && leadLat < stopLat && distanceM(
+  {lon:stopLon,lat:stopLat}, {lon:leadLon,lat:leadLat}) > 100);
+
 // EHAM APDC-1, 26 NOV 2026. The OSM way runs out of stand E20.
 assert.deepEqual(gatePositions.EHAM.slice(0,2),['E20',true]);
 const [, , sx, sy, tx, ty]=gatePositions.EHAM;

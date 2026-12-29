@@ -106,6 +106,11 @@ for (const map of ['ist', 'sf', 'tr']) {
 result.set('LTFM', ['D16', true, 28.7437026, 41.2679209, 28.7439668, 41.2679968]); // way 1333487844
 result.set('KJFK', ['B47', true, -73.7803833, 40.6362086, -73.7789219, 40.6363419]); // way 1009805341
 result.set('KSFO', ['A7', true, -122.388676, 37.6127366, -122.3880984, 37.6124172]); // way 735028755
+// Los Angeles TBIT, OSM parking_position way 1096142985 v1 (19 Sep 2022).
+// Nose stop and centreline behind it. LAWA lists 156 as an ADG VI/V contact
+// gate, unlike the narrow-body-only 137/139/141/151 (Appendix 12, §1.4).
+// https://www.lawa.org/sites/lawa/files/documents/Appendix%2012%20-%20TBIT%20Gate%20Assignment%20Protocols.pdf#page=6
+result.set('KLAX', ['156', true, -118.4103558, 33.9394545, -118.4115676, 33.9393368]);
 // Schiphol E-pier. LVNL EHAM APDC-1 (AIRAC 12/2026, 26 NOV 2026),
 // E20 INS 52°18′46.73″N 004°46′08.10″E. OSM way 1344076939
 // starts at the nose mark (within 1.4 m) and runs towards taxiway A13.
