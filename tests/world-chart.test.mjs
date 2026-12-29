@@ -1,3 +1,4 @@
+import { routeProjection } from '../src/maps/world/game-route.js';
 // node tests/world-chart.test.mjs
 import assert from 'node:assert/strict';
 import { greatCircle } from '../src/maps/world/geo.js';
@@ -90,3 +91,15 @@ for (const [start, end, date] of [
 }
 assert.equal(await routeChart(worldAnchor(sample('KJFK')))(), null);
 console.log('PASS  game route background, midpoint and continuous arc over the Atlantic, dateline and pole');
+
+const transatlantic=routeProjection({lon:28.74,lat:41.26},{lon:-73.78,lat:40.65});
+const overview=movingChart(transatlantic,430000);
+const [jx,jn]=transatlantic.fwd(-73.78,40.65);
+const city=overview({x:jx,z:-jn});
+assert.ok(city.labels.some(l=>l.t==='Manhattan'));
+for(const label of city.labels){
+  const at=transatlantic.inv(label.routeX,-label.routeZ);
+  assert.ok(Math.hypot(at.lat-label.lat,at.lon-label.lon)<1e-9,label.t+' in rotated arrival frame');
+}
+assert.deepEqual(overview({x:0,z:0}).labels,[]);
+console.log('PASS remote labels in the route frame, arrival and return to the origin');

@@ -107,7 +107,15 @@ export function movingChart(utm,span=56000) {
     const [u,v]=utm.fwd(lon,lat-100/111132);
     const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
     let ready;
-    current={x,z,axes,geo:{lon,lat},labels:labelsAt(lon,lat),image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
+    // A route can turn considerably between the flight's position and
+    // the panned city. Project remote labels from their actual coordinates
+    // once per wide sheet, not through the departure sheet's axes.
+    const labels=labelsAt(lon,lat);
+    if(span>150000)for(const l of labels) {
+      const [e,n]=utm.fwd(l.lon,l.lat);
+      l.routeX=e;l.routeZ=-n;
+    }
+    current={x,z,axes,geo:{lon,lat},labels,image:()=>ready ||= draw(lon,lat,span).catch(()=>null)};
     return current;
   };
 }

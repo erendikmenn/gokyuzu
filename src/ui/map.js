@@ -1261,11 +1261,23 @@ export function createNavMap({ hud, route }) {
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
       if (major || s > 0.06) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
     }
-    if(s>.004)for(const l of localChart?.labels||[]){
-      if(s<(l.min||(l.k==='water'?.004:.012)))continue;
-      const [x,y]=localPoint([l.x,l.z]);
-      const water=l.k==='water';
-      label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
+    if(s>.004) {
+      const m=localImage?.meta;
+      // Leave every native label in place while any part of its sheet
+      // is on screen. The visible window rotates on long-haul arrivals.
+      let remote=!!localChart?.geo;
+      if(!remote && m && localChart?.axes && requestedWide?.geo){
+        const [l,t,r,b]=frame.bounds(view.cx,view.cz,W/(2*s),H/(2*s),localChart.axes);
+        remote=r<m.minX || b<m.minZ || l>m.maxX || t>m.maxZ;
+      }
+      remote=remote && !!requestedWide?.geo;
+      const labels=remote?requestedWide.labels:localChart?.labels;
+      for(const l of labels||[]){
+        if(s<(l.min||(l.k==='water'?.004:.012)))continue;
+        const [x,y]=remote?[PX(l.routeX,l.routeZ),PY(l.routeZ,l.routeX)]:localPoint([l.x,l.z]);
+        const water=l.k==='water';
+        label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
+      }
     }
     const places = localChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
     if (places) places(ctx, PX, PY, (t, x, y, color, font) => {
