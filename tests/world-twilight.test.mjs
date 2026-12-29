@@ -34,10 +34,10 @@ test('global terrain, bridges and atlas use the same real sun and the same lamp 
   const baseline={...terrainMaterialState};
   const original=createTerrainMaterial(createTerrainShared({rootMinX:0,rootMinZ:0}),{});
   const originalShader=compile(original);
-  for(const degrees of [9,0,-.1,-1,-3.95,-4.05,-6,-8]) {
+  for(const degrees of [9,2.51,2.49,.5,.01,0,-.01,-.1,-1,-3.95,-4.05,-6,-8]) {
     const nightK=Math.max(0,-degrees/8);
-    const partial=degrees<0&&degrees>-6;
-    const sunDirection=new Vector3(-.65,Math.sin(degrees*Math.PI/180),.76).normalize();
+    const partial=degrees<2.5&&degrees>-6;
+    const sunDirection=new Vector3(-Math.cos(degrees*Math.PI/180),Math.sin(degrees*Math.PI/180),0);
     const position=sunDirection.toArray();
     const ctx={sunDirection,nightK,quality:{deviceClass:'desktop'}};
     const u=createTerrainShared({rootMinX:0,rootMinZ:0});
@@ -64,5 +64,6 @@ test('global terrain, bridges and atlas use the same real sun and the same lamp 
     assert.equal(originalShader.uniforms.uTwilightSun,undefined);
     atlas.dispose();surface.dispose();bridge.dispose();
   }
+  for (const nightK of [0,.75,1,undefined])assert.equal(twilightSun({nightK}),undefined);
   original.dispose();
 });

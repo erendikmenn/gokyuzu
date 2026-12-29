@@ -27,7 +27,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
-  const dusk=night&&twilightSun(ctx);
+  const dusk=twilightSun(ctx);
   function lighting(next) {
     next.uniforms.uCityNight.value=night ? (dusk?.value.w??1) : 0;
     for(const m of [next.material,next.materialFar]) {
@@ -152,7 +152,7 @@ ${twilightSky}
   float glass=smoothstep(.08,.75,cityMat.b)*(1.-upper);
   float rim=pow2(max(0.,dot(ray,lowSun)));
   vec3 glint=glass*(skyDome*.18+sunset*rim*.82);
-  totalEmissiveRadiance+=(scatter+glint)*(1.-dusk);
+  totalEmissiveRadiance+=(scatter+glint)*(1.-dusk)*carry;
 }
 `;
 

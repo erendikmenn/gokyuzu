@@ -224,19 +224,28 @@ ${twilightSky}
   // little asphalt contrast before the lamps become the primary light.
   float road=smoothstep(.09,.56,max(streetLights.r,streetLights.g));
   lastSky*=1.-.22*road*(1.-smoothstep(.01,.32,dusk));
-  landGlow=mix(lastSky,landGlow,dusk);
+  landGlow=mix(lastSky*carry,landGlow,dusk);
   if(sfLandA<1.) {
     vec3 Vw=normalize(cameraPosition-vSfWorld);
     vec3 ray=reflect(-Vw,sfWaterN);
     float grazing=1.-clamp(dot(Vw,sfWaterN),0.,1.);
     float rim=pow2(max(0.,dot(ray,lowSun)));
     vec3 reflected=skyDome*vec3(.75,.88,1.18)+sunset*rim*rim*(1.35+1.2*grazing);
-    waterGlow=mix(reflected*(.204+.37*grazing*grazing+.08*(1.-clamp(ray.y,0.,1.))),waterGlow,dusk);
+    waterGlow=mix(reflected*carry*(.204+.37*grazing*grazing+.08*(1.-clamp(ray.y,0.,1.))),waterGlow,dusk);
   }
 #endif
   totalEmissiveRadiance+=landGlow*sfLandA;
   totalEmissiveRadiance+=waterGlow*(1.-sfLandA);
 }
+#ifdef WORLD_TWILIGHT
+else {
+${twilightSky}
+  vec3 base=sqrt(clamp(diffuseColor.rgb,0.,.70));
+  vec3 land=(base+.11)*skyDome;
+  vec3 water=skyDome*vec3(.25,.30,.36);
+  totalEmissiveRadiance+=mix(water,land,sfLandA)*carry;
+}
+#endif
 `;
 
 function fragment(sh) {
