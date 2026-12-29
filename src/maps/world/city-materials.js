@@ -1,3 +1,4 @@
+import { cityPrograms } from './city-programs.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
 import { ktx2Wanted } from '../../core/ktx2-textures.js';
@@ -14,7 +15,7 @@ function release(atlas) {
 
 // The world and a native region can be resident at the same time. Do not
 // mutate cityMaterialState or share ownership of the native scene's textures.
-export function cityMaterials(ctx,night,stats) {
+export function cityMaterials(ctx,night,stats,holder) {
   const {renderer,quality,loader}=ctx;
   // ctx.daylight selects the cinema grade. Classic day uses the same sky.
   const day=!night&&!ctx.nightK&&!ctx.night&&!renderer?.isWebGPURenderer;
@@ -22,7 +23,7 @@ export function cityMaterials(ctx,night,stats) {
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
     gentleUpload:()=>!!ctx.playable};
-  let atlas,preview,retired,pending,closed=false,packed=false;
+  let atlas,preview,retired,pending,programs,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
   function lighting(next) {
@@ -47,6 +48,7 @@ export function cityMaterials(ctx,night,stats) {
   stats.cityAtlas='idle';
   function load() {
     if(closed||!renderer)return;
+    programs?.update();
     // Only a visible district asks again. No retry timer remains active
     // over open water, inside a native region or after leaving the game.
     if(retryAt && performance.now()>=retryAt && globalThis.navigator?.onLine!==false) {
@@ -61,6 +63,12 @@ export function cityMaterials(ctx,night,stats) {
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
     packed=!!encoder&&!ktx2Wanted();
+    // The same small mip as the disconnected preview keeps the linked
+    // variants alive across atlas upgrades. No full-resolution dependency.
+    if(!programs&&renderer.isWebGLRenderer&&ctx.precompile){
+      preview??=lighting(cityPreview(state,packed));
+      programs=cityPrograms(ctx,holder,preview.material,night);
+    }
     const cls=quality?.deviceClass;
     const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
     let reconnect=false;
@@ -96,6 +104,6 @@ export function cityMaterials(ctx,night,stats) {
   return {
     load,
     select,
-    dispose(){closed=true;release(preview);release(retired);release(atlas);preview=retired=atlas=null;},
+    dispose(){closed=true;programs?.dispose();release(preview);release(retired);release(atlas);preview=retired=atlas=null;},
   };
 }

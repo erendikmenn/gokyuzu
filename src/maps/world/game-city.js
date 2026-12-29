@@ -70,7 +70,7 @@ function bounds(entry) {
 }
 
 export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={}) {
-  const tiles=new Map(),materials=cityMaterials(ctx,night,stats);
+  const tiles=new Map(),materials=cityMaterials(ctx,night,stats,group);
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
   const roofs=gameRoofs(device),grade={height:0,extend:0};
