@@ -4,6 +4,7 @@ import { gradeGLSL } from './regional-grade.js';
 import { geoGLSL } from './precision.js';
 import { planTiles, streamTiles } from './surface-stream.js';
 import { regionalHeights, regionalBase } from './relief-pages.js';
+import { fadeDepth } from '../../world-sf/terrain-handoff.js';
 import { surfaceURL } from './surface-layer.js';
 
 export const elevationInputs = `
@@ -186,20 +187,7 @@ export const displaceGround = `
       }
     }
 `;
-export const fadeDepth = `
-    #ifdef WORLD_FLIGHT
-      // Let the incoming region show through the distant ground, even
-      // where the two surveys disagree. Never move the aircraft depth.
-      if(uSurfaceFade>0. && isPerspectiveMatrix(projectionMatrix)){
-        float bias=1.-.42*smoothstep(300.,1400.,gl_Position.w);
-        #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-          vFragDepth=1.+gl_Position.w*bias;
-        #else
-          gl_Position.z+=projectionMatrix[3].z*(1./bias-1.);
-        #endif
-      }
-    #endif
-`;
+export { fadeDepth };
 
 export const reliefVertex = geoGLSL + `
   #include <common>

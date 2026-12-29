@@ -14,13 +14,17 @@ function point(lat,lon=sf.lon,y=10330){
 }
 function create(focus,fields=[]){
   const object=new Group(),globe=new Group();
+  const surveyPages={uSurfaceFade:{value:0},uNight:{value:0}};
   let weight;
   object.add(globe);
   const ctx={focus,map:{utm,fields,regions},runways:{headingOffset:()=>179},loader:{loadJSON:async()=>({})}};
   const registry=Object.fromEntries(['sf','ist','tr'].map(id=>[id,{id,assets:id+'/',data:id+'/'}]));
-  const world=streamRegions(ctx,{object,stats:{},showGlobe(v){globe.visible=v;},getHeight:()=>1,
-    setRegionBlend(w){weight=w;},update(){},dispose(){},updateSigns(){}},registry,{
-    async terrain(){return {object:new Group(),tree:{},getHeight:()=>45,update(){},dispose(){}};},
+  const world=streamRegions(ctx,{object,surveyPages,stats:{},showGlobe(v){globe.visible=v;},getHeight:()=>1,
+    setRegionBlend(w){weight=surveyPages.uSurfaceFade.value=w;},update(){},dispose(){},updateSigns(){}},registry,{
+    async terrain(local){
+      assert.equal(local.regionBlend,surveyPages.uSurfaceFade,'one fade for both resident surfaces');
+      return {object:new Group(),tree:{},getHeight:()=>45,update(){},dispose(){}};
+    },
     layers:[],
   });
   const tick=(p,dt=.05)=>{

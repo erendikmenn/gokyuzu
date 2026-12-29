@@ -9,6 +9,7 @@ import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { glintGLSL } from './sea.js';
 import { groundDepth, groundPass } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
+import { fadeDepth } from './terrain-handoff.js';
 import { farGround } from './terrain-far.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
@@ -522,8 +523,9 @@ export function createTerrainMaterial(shared, tile, batch = null, state = terrai
     // metres. mvPosition has already cancelled the long-route translation
     // in double precision. Recover the local point before sampling them.
     if (shared.uRegionView) {
-      sh.vertexShader = 'uniform mat4 uRegionView;\n' +
-        sh.vertexShader.replace(/vSfWorld = [^;]+;/, 'vSfWorld = (uRegionView * mvPosition).xyz;');
+      sh.vertexShader = 'uniform mat4 uRegionView;\nuniform float uSurfaceFade;\n' +
+        sh.vertexShader.replace(/vSfWorld = [^;]+;/, 'vSfWorld = (uRegionView * mvPosition).xyz;')
+          .replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n' + fadeDepth);
       sh.fragmentShader = 'uniform mat4 uRegionView;\n' + sh.fragmentShader
         .replaceAll('cameraPosition - vSfWorld', 'uRegionView[3].xyz - vSfWorld')
         .replaceAll('vSfWorld - cameraPosition', 'vSfWorld - uRegionView[3].xyz')

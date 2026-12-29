@@ -185,7 +185,8 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted,star
       models.clear();for(const t of pictures)out.add(t);pictures.clear();},
     assets:def.assets,focus,map,packs,landmarks,runways,region,camera:cam,terrainInputs,
     nativeDetail:id==='tr' && pages ? regionalSurface(grid,pages) : null,
-    regionView:{value:cam.matrixWorld},treeClear:createClearZones(),
+    regionView:{value:cam.matrixWorld},regionBlend:pages?.uSurfaceFade,
+    treeClear:createClearZones(),
     regionFrame:{matrix:view,visible:()=>root.visible&&!local.closed},
     player:()=>{const p=ctx.player?.();return p&&grid.position(utm.inv(p.x,-p.z));},
     get playable(){return ctx.playable;},get early(){return ctx.early;}};

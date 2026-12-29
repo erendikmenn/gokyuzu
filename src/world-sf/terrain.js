@@ -262,7 +262,10 @@ export async function createTerrain(ctx) {
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
   const encoder = await encoderP;
   if (encoder && (index.depthInset || index.depthInsets || /uDepthTex.*\.b\b/.test(terrainMaterialState.ocean || ''))) shared.uDepthB = { value: depthTex };   // (as flat as the depth until it is there)
-  if (ctx.regionView) shared.uRegionView = ctx.regionView;
+  if (ctx.regionView) {
+    shared.uRegionView = ctx.regionView;
+    shared.uSurfaceFade = ctx.regionBlend ?? { value: 1 };
+  }
   const nativeDetail = ctx.regionView && !renderer.isWebGPURenderer && ctx.nativeDetail;
   if (nativeDetail) Object.defineProperty(shared,'nativeDetail',{value:nativeDetail});
   else if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
