@@ -157,6 +157,9 @@ function sheet(lon,lat,span,pages){
       return image;
     });
   }};
+  // A native edge is queried on every HUD update. Attempt its warm-up
+  // once per sheet. A visible HUD or J can still request image() directly.
+  if(pages)result.preload=()=>{if(!ready&&!failed)result.image();};
   if(!pages)result.cancel=()=>{
     if(!loading)return failed && !ready;
     loading.abort();

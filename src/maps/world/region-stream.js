@@ -609,7 +609,7 @@ export function streamRegions(ctx,base,registry,factories){
           const outer=clearance(active.local.region.local)-600;
           active.onCountry=outer>(active.onCountry?0:650);
           if(active.onCountry){
-            if(outer<3000&&ctx.playable&&typeof document!=='undefined')moving(p).image();
+            if(outer<3000&&ctx.playable&&typeof document!=='undefined')moving(p).preload();
             return active.chart;
           }
         }
@@ -617,7 +617,7 @@ export function streamRegions(ctx,base,registry,factories){
       }
       if(gap<3000 && ctx.playable && typeof document!=='undefined'){
         if(active.cityChart)loadBayMap(active.chart.image);
-        else moving(p).image();
+        else moving(p).preload();
       }
       return active.cityChart||active.chart;
     },
