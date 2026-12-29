@@ -108,6 +108,16 @@ for(const heading of [0,58,191,315]){
   gate.chartPaths=()=>site.paths;
   assert.equal(moving(34.2),false,'the full chart arriving during a push also counts');
   gate.chartPaths=()=>undefined;
+  // At 34.1 m the nose is 8.19 m aft of the gate reference. Its next
+  // sampled pose is at 9.09 m, just beyond the far edge of this opening.
+  const behind=geometry(station({heading,wheelGap:true,gapStart:-5}).apt);
+  const live={position:point(0,34.1),heading};
+  const onWheel=monitorTow(apt,world,spec,path,undefined,live);
+  assert.ok(onWheel(34));
+  paths=[];tiles=[behind];
+  assert.equal(onWheel(34.1),false,'current wheel lost support between two samples');
+  paths=[];tiles=[open];
+  assert.ok(onWheel(34.1));
   paths=[];tiles=[];
   assert.ok(apt.provisional);
   paths=[];tiles=[island];

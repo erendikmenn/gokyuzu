@@ -159,7 +159,7 @@ export function clearTowPath(apt,world,spec,path,free) {
 
 // The preview is a full sweep. While moving, recheck just the next few
 // poses against live wheels and scenery, without rescanning the whole trip.
-export function monitorTow(apt,world,spec,path,free) {
+export function monitorTow(apt,world,spec,path,free,aircraft) {
   let meshes=apt.ground.children,native=apt.gate?.paved;
   let clear=towClearance(apt,world,spec,path,free,meshes);
   let next=0,checked=-1,open=true;
@@ -168,13 +168,21 @@ export function monitorTow(apt,world,spec,path,free) {
     // chart change. Old wheel support is invalid even before the next step.
     const current=apt.ground.children,probe=apt.gate?.paved;
     if(native && !probe)return false;
-    if(meshes!==current || native!==probe){
+    const replaced=meshes!==current || native!==probe;
+    if(replaced){
       meshes=current;
       native=probe;
       clear=towClearance(apt,world,spec,path,free,meshes);
     }else if(s<checked+.5)return open;
     checked=s;
     while(next<path.points.length-1 && path.points[next].s<s)next++;
+    // A new opening can end before the next sampled pose. Check where
+    // the wheels actually are, including the turn integrated by the FDM.
+    if(replaced && aircraft){
+      const h=aircraft.heading,nose=path.points[0].nose;
+      const p=atStand({x:aircraft.position.x,z:aircraft.position.z,h},nose);
+      if(!clear({...p,h,nose})){open=false;return false;}
+    }
     for(let i=next;i<path.points.length && path.points[i].s<=s+4;i++){
       if(!clear(path.points[i])){open=false;return false;}
     }

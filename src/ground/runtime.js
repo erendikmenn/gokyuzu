@@ -308,7 +308,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     };
     const free=pose=>stands.clearForTow(stop,f.spec,pose,0);
     const usable=path=>clearTowPath(apt,world,f.spec,path,free);
-    const watchTow=path=>monitorTow(apt,world,f.spec,path,free);
+    const watchTow=path=>monitorTow(apt,world,f.spec,path,free,f);
     const planInbound = nose => {
       const paths=lines(),{strips}=navigation();
       // Check the whole stand turn in reverse before letting the driver
