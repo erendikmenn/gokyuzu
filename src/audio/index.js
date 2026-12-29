@@ -348,6 +348,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // Delivery format: AAC/M4A (≈8× smaller; decodeAudioData in Safari/Chrome/Firefox trims the encoder priming) when
   // the browser can play it and the manifest lists it, else the WAV master. Loops are encoded with 0.1 s of
   // wrap-around guard material and played through loopStart/loopEnd, which keeps them gapless.
+  const wavOnly = new Set(); // a refused alert stays on WAV even if that download needs another attempt
   let m4aOK = null;
   function canM4A() {
     if (m4aOK === null) {
@@ -427,7 +428,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const m = (await loadManifest())[rel];
     // The publish build writes a separate content hash for each format.
     const url = ext => ASSET_BASE + rel + '.' + ext + (m?.h?.[ext] ? `?v=${m.h[ext]}` : '');
-    if (m?.m4a && canM4A()) {
+    if (m?.m4a && !wavOnly.has(rel) && canM4A()) {
       try {
         const buf = await fetchDecode(url('m4a'), job);
         if (typeof m.loopStart === 'number' && typeof m.loopDur === 'number') buf.__loop = { start: m.loopStart, dur: m.loopDur };
@@ -435,6 +436,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       } catch (e) {
         // A broken or missing AAC can have a WAV master. A lost connection cannot be fixed by changing formats.
         if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
+        if (job.alert && (e?.response?.status === 403 || e?.response?.status === 404)) wavOnly.add(rel);
       }
     }
     return fetchDecode(url('wav'), job);
@@ -447,6 +449,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     bufCache.delete(rel);
   }
 
+  // Repeaters run every frame. A warning that cannot play must not take
+  // the voice channel from another one or start a new request during backoff.
+  function unavailable(rel) {
+    const retryAt = lost.get(rel)?.retryAt;
+    return retryAt != null && retryAt > performance.now();
+  }
+
   function getBuffer(rel, { later = false } = {}) {
     if (!rel) return Promise.resolve(null);
     const cached = bufCache.get(rel);
@@ -454,8 +463,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (!later && cached.later) { cached.later = false; downloads.pump(); decodes.pump(); }
       return cached.promise;
     }
-    // Repeaters can ask every frame while a warning persists.
-    if (lost.get(rel)?.retryAt > performance.now()) return Promise.resolve(null);
+    if (unavailable(rel)) return Promise.resolve(null);
     const job = { later, alert: alertFiles.has(rel), controller: new AbortController() };
     job.promise = loadBuffer(rel, job).then((buf) => {
       if (bufCache.get(rel) !== job) return null;
@@ -467,7 +475,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       warnOnce('f:' + rel, `sound ${rel} unavailable (${e?.message || e})`);
       const r = lost.get(rel) || {}; lost.set(rel, r);
       r.wait = retryIn(r, e);
-      if (job.alert && r.wait !== null) r.retryAt = performance.now() + r.wait;
+      if (job.alert) r.retryAt = r.wait === null ? Infinity : performance.now() + r.wait;
       if (r.wait !== null) bufCache.delete(rel);
       return null;
     });
@@ -1086,7 +1094,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // tags 'group#key' (e.g. 'fwc:co#50'): a newer item of the same group replaces older queued ones (callouts)
   const groupOf = (tag) => { const i = tag.indexOf('#'); return i < 0 ? null : tag.slice(0, i); };
   function enqueueVoice(I, rel, prio, tag, maxAge = 3, gainDb = 0, system = '') {
-    if (!rel || alertsHeld() || !voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;      // settings.alerts.voice ('critical' / 'off')
+    if (!rel || alertsHeld() || unavailable(rel)) return;
+    if (!voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;
     const now = ctx.currentTime;
     if (I.voice && I.voice.tag === tag && tag !== 'co') return;
     if (I.queue.some((q) => q.tag === tag && tag !== 'co')) return;
@@ -1233,7 +1242,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         }
       },
       tone(rel, o = {}) {
-        if (!alertPrefs.chimes || !hush.info) return;                // settings.alerts.chimes
+        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return;
         playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0) }); traceAdd('tone', o.tag || rel, { rel });
         I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (manifest?.[rel]?.dur ?? 1.5));
       },
@@ -1321,17 +1330,19 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!involuntary && A.apButton) shot(I, A.apButton, { ext: 0, int: 0.8 });     // the disconnect pushbutton
     if (!alertPrefs.chimes) return;                                 // alert tones off (settings.alerts.chimes): the click only
     const loop = boeing || involuntary;
+    const file = loop ? (A.apDisconnectLoop || A.apDisconnect) : A.apDisconnect;
+    if (unavailable(file)) return;
     // 737: >= 2 s after a disconnect-switch press, until reset after an automatic disengage (safety cap 30 s);
     // A320: 1.5 s (take-over pb), permanent after an automatic disconnect until MASTER WARN / pb (cap 30 s)
-    I.apd = { t0: now, until: now + (boeing ? (involuntary ? 30 : 2.2) : 30), srcs: [], loop,
-      file: loop ? (A.apDisconnectLoop || A.apDisconnect) : A.apDisconnect };
+    I.apd = { t0: now, until: now + (boeing ? (involuntary ? 30 : 2.2) : 30), srcs: [], loop, file };
     traceAdd('apd', involuntary ? 'apDisconnect:involuntary' : 'apDisconnect', { rel: I.apd.file });
     playApd(I);
   }
   function playApd(I) {
     const apd = I.apd;
     getBuffer(apd.file).then((buf) => {
-      if (!buf || I.apd !== apd || inst !== I) return;
+      if (I.apd !== apd || inst !== I) return;
+      if (!buf || alertsHeld() || ctx.currentTime >= apd.until) { stopApDisc(I); return; }
       const src = ctx.createBufferSource(); src.buffer = buf;
       if (apd.loop) {
         src.loop = true;

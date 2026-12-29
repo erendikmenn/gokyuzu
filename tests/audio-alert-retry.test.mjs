@@ -119,6 +119,7 @@ function missOnce(...names) {
     await flush();
   }
   assert.equal(attempts(keys[0]).length, 3, 'no hot retry loop after the last attempt');
+  assert.equal(audio.trace.filter(e => e.kind === 'voice').length, 0, 'failed calls do not occupy the channel every frame');
   assert.deepEqual(started(), []);
   assert.ok(!decoded.includes(files[0]));
   down = false;
@@ -139,7 +140,40 @@ function missOnce(...names) {
     assert.equal(await audio.buffer(keys[0]), null);
     assert.equal(await audio.buffer(keys[1]), null);
   }
+  await audio.loadAircraft('f4');
+  await audio.loadAircraft('a350');
+  await flush();
   for (const i of [0, 1]) assert.deepEqual(attempts(keys[i]), [files[i], keys[i] + '.wav?v=wav' + i]);
+}
+
+{ // If the fallback also fails, only its transient status may be retried later.
+  let offline = true;
+  const wav = keys[1] + '.wav?v=wav1';
+  const audio = await load('a350', manifest, file => {
+    if (file === files[1]) return new Response(null, { status: 403 });
+    if (file === wav && offline) return new Response(null, { status: 502 });
+  });
+  await advance(500);
+  await advance(1500);
+  assert.deepEqual(attempts(keys[1]), [files[1], wav, wav, wav]);
+  offline = false;
+  await advance(3000);
+  audio.play('v_terrain');
+  await flush();
+  assert.deepEqual(attempts(keys[1]), [files[1], wav, wav, wav, wav]);
+  assert.deepEqual(started(), [wav]);
+}
+
+{ // A silent, failed A/P warning must not suppress other radio traffic for the 30 s safety cap.
+  const audio = await load('a350', {}, file => file === 'a350/cavalry.wav' ? new Response(null, { status: 502 }) : null);
+  audio.play('apDisconnect');
+  assert.ok(audio.apdActive);
+  await advance(500);
+  await advance(1500);
+  assert.equal(attempts('a350/cavalry').length, 3);
+  assert.equal(audio.apdActive, false);
+  assert.equal(audio.alertActive, false);
+  assert.deepEqual(started(), []);
 }
 
 { // Leave one GET in backoff and another in flight, then change aircraft.
