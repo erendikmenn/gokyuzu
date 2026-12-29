@@ -130,7 +130,7 @@ export function mountCruise(state, recorder, metrics) {
     const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
     const label = target ? clock.rate + '× → ' + target + '× · ' + waiting + ' · İptal'
       : armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
-      : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Hız · 1×';
+      : clock.rate > 1 ? clock.rate + '×' + measured + ' · 1×’e dön' : 'Hız · 1×';
     if (back.textContent !== label) {
       back.classList.toggle('gkl-waiting', !!target);
       back.textContent = label;
