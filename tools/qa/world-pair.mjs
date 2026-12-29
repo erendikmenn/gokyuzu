@@ -196,7 +196,7 @@ function monitor() {
     const line = !airborne?.hidden && airborne?.querySelector('span')?.textContent;
     if (line && line !== previousLine) {
       const role = airborne.querySelector('b').textContent;
-      add(rec.radio, { phase, t, ...clock(), status: 'flight', line, speaker: role[0] + role.slice(1).toLowerCase() });
+      add(rec.radio, { phase, t, ...clock(), status: 'flight', line, rate: c.clock.rate, agl: round(f.agl), mode: ap.mode, speaker: role[0] + role.slice(1).toLowerCase() });
     }
     previousLine = line;
     radio = status;
@@ -585,6 +585,14 @@ try {
     for (const keyword of ['airborne','contact Departure','ready to vacate','Wilco']) {
       if (!m.radio.some(a => a.status === 'flight' && a.line.includes(keyword))) issues.add('Missing flight caption ' + keyword);
     }
+    const finalCalls = m.radio.filter(a => a.status === 'flight' && /on final|cleared to land/i.test(a.line));
+    const end = td?.runway?.split(' ')[1];
+    const expected = [['Pilot', 'on final, runway ' + end + '.'], ['Tower', 'runway ' + end + ', cleared to land.'],
+      ['Pilot', 'Cleared to land, runway ' + end + ',']];
+    if (finalCalls.length !== expected.length || expected.some(([speaker, line], i) => {
+      const call = finalCalls[i];
+      return call.speaker !== speaker || !call.line.includes(line) || call.rate !== 1 || !(call.agl > 0);
+    })) issues.add('Missing, duplicate, out-of-order or wrong-runway final approach exchange');
     if (QA_TTS === 'local' && m.voices && m.calls.some(c => c.skipped || !c.start || !c.end || c.error)) {
       issues.add('A local utterance was skipped, blocked or cut off');
     }
