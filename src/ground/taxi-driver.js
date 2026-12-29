@@ -24,11 +24,28 @@ export function taxiDriver(f,route,world,current=()=>true) {
   const at=s=>sampleLane(points,s,index);
   const base=wheelbase(f.spec),wide=base>22;
   const wheels=f.spec.contacts.filter(c=>c.kind==='nose' || c.kind==='main');
+  // On a measured bend through the threshold buffer, finish the turn
+  // inside the strip before the inside rear tyres reach the threshold.
+  // Apply only during the specific crossing cleared by Tower.
+  function steerPoint(s,leg) {
+    if(!leg?.corner)return normalPoint(s);
+    const {corner,strip:r}=leg;
+    const p=at(s),y=corner.side*across(r,p),w=r.width/2;
+    const blend=clamp((3.3*w-y)/w,0,1)*clamp((y+1.6*w)/(1.1*w),0,1);
+    if(!blend)return normalPoint(s);
+    const a=sampleLane(points,s-10,Math.max(1,index-2)),b=at(s+10),x=b.x-a.x,z=b.z-a.z;
+    const sign=Math.sign(z*r.dx-x*r.dz)*corner.axis;
+    // Stay below the 9 m tracking limit. Narrow jets still need room
+    // to clear the inner wheel when the taxiway ends at the threshold.
+    const d=sign*clamp(base/3,5,8.65)/(Math.hypot(x,z)||1);
+    const aim=normalPoint(s);
+    return {x:aim.x+(p.x+z*d-aim.x)*blend,z:aim.z+(p.z-x*d-aim.z)*blend};
+  }
   // On a long wheelbase the inner bogie cuts across the shoulder even
   // when the nose precisely follows the paint. Look two wheelbases each
   // way and steer the nose outwards. The final swept lead-in already
   // describes the nose wheel, so fade the correction before joining it.
-  function steerPoint(s) {
+  function normalPoint(s) {
     const p=at(s);
     if(!wide || (route.inbound && s>=route.apron))return p;
     const begin=Math.max(0,s-2.5*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
@@ -98,7 +115,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     }
     return best;
   }
-  function clear(nose,speed) {
+  function clear(nose,speed,leg) {
     const spec=f.spec,half=spec.span/2;
     const span=Math.max(12,speed*speed*.6+6);
     const hit=(p,r,h)=>world.hitTest?.(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
@@ -110,8 +127,8 @@ export function taxiDriver(f,route,world,current=()=>true) {
     for(let d=0;d<span;d+=4){
       const s=Math.min(goal,travel+d),p=at(s);
       if(blocked(p))return false;
-      if(wide){
-        const q=steerPoint(s);
+      if(wide || leg?.corner){
+        const q=steerPoint(s,leg);
         if(Math.hypot(p.x-q.x,p.z-q.z)>.5 && blocked(q))return false;
       }
       for(let r=-half+1;r<=half;r+=4.5){
@@ -137,7 +154,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
   }
   function control(nose,dt,leg) {
     const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
-    const aim=steerPoint(travel+(wide?6.5:10)+speed);
+    const aim=steerPoint(travel+(leg?.corner?4:wide?6.5:10)+speed,leg);
     const angle=wrap(Math.atan2(aim.x-nose.x,nose.z-aim.z)-nose.h*D);
     const a=at(travel+5), b=at(travel+36);
     const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
@@ -146,7 +163,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
       else if(engineUnsafe())pause('Motorları kontrol et',true);
       else if((safety-=dt)<=0) {
         safety=.2;
-        if(!clear(nose,speed))pause('Taksi yolu kapalı',true);
+        if(!clear(nose,speed,leg))pause('Taksi yolu kapalı',true);
       }
       stalled=speed<.08 ? stalled+dt : 0;
       if(stalled>14)pause('Uçak hareket edemiyor',true);

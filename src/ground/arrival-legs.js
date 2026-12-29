@@ -1,4 +1,5 @@
 import { across, along, clearance, dist, offset, stripInterval } from './taxi-graph.js';
+import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { atStand } from './stands.js';
 import { sampleLane } from './taxi-driver.js';
 
@@ -87,18 +88,50 @@ function crossing(lane,r,spec,nose) {
   return [first,back];
 }
 
+// An approach to a threshold crossing can curve through the square
+// protection buffer before reaching the strip (LCEN G to K). Require
+// a surveyed joint normal to the strip and prove both pavement edges
+// are inside the runway. Never shrink either hold or infer a junction.
+function thresholdCrossing(r,points) {
+  if(!(r.width>=45 && isPavedSurface(r.surface)))return false;
+  const sign=Math.sign(across(r,points.at(-1))),half=r.width/2;
+  const slope=Math.tan(Math.PI/8),normal=Math.tan(2*Math.PI/180);
+  let x=along(r,points[0]),y=sign*across(r,points[0]),witness=false,straight=false;
+  for(const p of points.slice(1)) {
+    const u=along(r,p),v=sign*across(r,p),dx=u-x,dy=v-y;
+    if(!(dy>0))return false;
+    // Clip to the two *side* lines, not to the ends: the latter would
+    // mask a segment that only touches the side of the runway partway.
+    if(v>=-half && y<=half) {
+      if(Math.abs(dx)>dy*slope)return false;
+      for(const edge of [Math.max(y,-half),Math.min(v,half)]) {
+        const s=x+dx*(edge-y)/dy;
+        if(!(s>=0 && s<=r.length))return false;
+      }
+    }
+    const perpendicular=Math.abs(dx)<dy*normal,inset=Math.min(x,r.length-x);
+    if(perpendicular && straight && Math.abs(y)<2 && inset>=5 && inset<=42)witness=true;
+    straight=perpendicular;x=u;y=v;
+  }
+  return witness;
+}
+
 // A U-turn, a shallow run down the strip or a shortcut round an end
 // cannot become a crossing by extending the route beyond it.
-function invalidPass(r,a,b,length) {
-  return across(r,a)*across(r,b)>=0 || Math.abs(across(r,a)-across(r,b))<.55*length ||
-    [a,b].some(p=>along(r,p)<0 || along(r,p)>r.length);
+function invalidPass(r,a,b,length,samples) {
+  if(across(r,a)*across(r,b)>=0 || Math.abs(across(r,a)-across(r,b))<.55*length)return true;
+  const outside=p=>along(r,p)<0 || along(r,p)>r.length;
+  if(!outside(a) && !outside(b))return false;
+  return !samples || outside(b) ||
+    Math.min(Math.abs(across(r,a)),Math.abs(across(r,b)))<=r.width/2 ||
+    !thresholdCrossing(r,samples());
 }
 
 // Retry only. Check the whole crossing as the search leaves the strip,
 // before a cheaper illegal branch can claim a shared outgoing edge.
-// This test is symmetric for the backwards arrival search. Stops and
-// clearances still require the full route in actual travel order.
-export function blockedCrossing(item,next,strips,margin) {
+// Arrival searches run backwards. Check the threshold bend in actual
+// travel order. Departure and straight crossing checks are unchanged.
+export function blockedCrossing(item,next,strips,margin,arrival=false) {
   const at=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
   const a=item.edge.b,b=next.b;
   for(const r of strips) {
@@ -106,14 +139,17 @@ export function blockedCrossing(item,next,strips,margin) {
     if(!cut || cut.hi===1)continue;
     const exit=at(a,b,cut.hi);
     let entry=at(a,b,cut.lo),length=(cut.hi-cut.lo)*next.len;
+    const samples=arrival ? [exit] : null;
     for(let step=item;step && cut.lo===0;step=step.prev) {
+      samples?.push(step.edge.b);
       const prev=step.prev?.edge.b || step.origin,p=step.edge.b;
       cut=stripInterval(prev,p,r,margin);
       if(!cut)break;
       entry=at(prev,p,cut.lo);
       length+=(1-cut.lo)*dist(prev,p);
     }
-    if(invalidPass(r,entry,exit,length))return true;
+    if(arrival ? invalidPass(r,exit,entry,length,()=>[...samples,entry])
+               : invalidPass(r,entry,exit,length))return true;
   }
   return false;
 }
@@ -122,7 +158,9 @@ function pass(lane,r,spec,{from,to}) {
   const {points,length,apron}=lane;
   const at=s=>sampleLane(points,s);
   const a=at(from),b=at(to);
-  if(to>=apron || invalidPass(r,a,b,to-from))return null;
+  const samples=()=>[a,...points.filter(p=>p.s>from && p.s<to),b];
+  const afterExit=lane.inbound && lane.end && from>lane.hold;
+  if(to>=apron || invalidPass(r,a,b,to-from,afterExit && samples))return null;
   // While still following the active landing runway, its intersections
   // must be named in the original Tower clearance, before moving at all.
   if(lane.end && to<=lane.hold && [a,b].every(p=>clearance(lane.end,p)<=lane.end.width/2)) {
@@ -142,7 +180,9 @@ function pass(lane,r,spec,{from,to}) {
   while(before>0 && clearance(r,at(before))<safety)before-=2;
   while(after<length && clearance(r,at(after))<r.width/2+spec.length+9)after+=2;
   if(before<=0 || after>=apron)return null;
-  return {strip:r,from,before,after};
+  const entry=along(r,a);
+  const corner=(entry<0 || entry>r.length) && {side:Math.sign(across(r,a)),axis:entry<0?1:-1};
+  return {strip:r,from,before,after,corner};
 }
 
 // Each leg ends at a full stop. A clearance is valid for that leg only.
@@ -168,13 +208,15 @@ function taxiLegs(lane,others,spec,phase,nose) {
   events.sort((a,b)=>a.from-b.from);
   const legs=[];
   if(lane.end) legs.push({phase:'vacate',goal:lane.hold,via:events.filter(e=>e.via).map(e=>e.strip)});
-  for(const {strip,via,before,after} of events){
+  for(const {strip,via,before,after,corner} of events){
     if(via)continue;
     const prev=legs.at(-1);
     if(before<(prev?.goal||0))return null;
     if(!prev || before-prev.goal>20)legs.push({phase,goal:before,clearOf:prev?.strip||lane.end});
     legs.at(-1).short=strip;
-    legs.push({phase:'cross',goal:after,strip});
+    const leg={phase:'cross',goal:after,strip};
+    if(corner)leg.corner=corner;
+    legs.push(leg);
   }
   legs.push({phase,goal:phase==='route'?lane.hold:lane.length,clearOf:legs.at(-1)?.strip||lane.end});
   return legs;

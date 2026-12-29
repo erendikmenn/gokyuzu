@@ -21,14 +21,23 @@ function tangent(end,station,edge,dot,spec) {
 // The backwards search can reach the 7 m stop one sample before the
 // measured exit enters the 6 m join tolerance. Follow just that last
 // segment, without branching, crossing the axis or running along it.
-function finishesExit(end,edge,spec) {
-  const p=edge.b,side=across(end,p);
+function finishesExit(end,item,spec) {
+  const {edge}=item,p=edge.b,side=across(end,p);
   if(Math.abs(side)<=6 || p.edges.length!==2 || !isPavedSurface(end.surface) ||
-      along(end,p)>end.length || -edge.u*end.dx-edge.v*end.dz<=.96)return false;
+      along(end,p)>end.length)return false;
+  const axis=e=>-e.u*end.dx-e.v*end.dz;
   return p.edges.some(next=>{
     const d=across(end,next.b);
-    return side*d>=0 && Math.abs(d)<=6 && next.len<=spec.length &&
-      -next.u*end.dx-next.v*end.dz>.96;
+    if(side*d<0 || Math.abs(d)>6 || next.len>spec.length)return false;
+    if(axis(edge)>.96 && axis(next)>.96)return true;
+    // A sampled arc (LCEN G) can be steeper than the tangent. Keep
+    // three connected samples turning smoothly towards a measured
+    // point on the centre line. No shortcut to the axis or a branch.
+    const last=item.prev?.edge;
+    const smooth=(a,b)=>a.u*b.u+a.v*b.v>Math.cos(12*D) && axis(a)<axis(b);
+    return end.width>=45 && last?.b.edges.length===2 && Math.abs(d)<1 &&
+      side*across(end,last.b)>side*side &&
+      next.len<=15 && axis(next)>Math.cos(30*D) && smooth(last,edge) && smooth(edge,next);
   });
 }
 
@@ -159,14 +168,14 @@ function search(paths,seeds,nose,end,other,spec,crossings,retry=false) {
         }
       }
       // Only approach the occupied strip once, and only on its way out.
-      if(clearance(end,p)<7 && !(retry && finishesExit(end,edge,spec)))continue;
+      if(clearance(end,p)<7 && !(retry && finishesExit(end,item,spec)))continue;
     }
     for(const next of p.edges) {
       const dot=next.u*edge.u+next.v*edge.v;
       if(dot<-.03)continue;
       const value=cost+next.len+220*(1-dot);
       if(value>=next.best)continue;
-      if(retry && crossings && blockedCrossing(item,next,other,margin))continue;
+      if(retry && crossings && blockedCrossing(item,next,other,margin,true))continue;
       next.best=value;
       insert(queue,{edge:next,prev:item,cost:value,origin:item.origin});
     }
