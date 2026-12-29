@@ -44,6 +44,17 @@ for(const [site,from,to] of [['ist',sf,ist],['sf',ist,sf]]) {
           assert.ok(projected.unproject(camera).applyMatrix4(toLocal).distanceTo(origin)<1e-5);
           hits++;
         }
+        // Three detects a perspective lens with an exact mat4[2][3] test.
+        // At the edge of the SF survey the old value rounded to -1 in
+        // float32 only in the final few metres of an otherwise smooth fade.
+        for(const blend of [1,.9,.5,.01,.0005,.0001,.00001,1e-8]){
+          lens.apply(camera,{camera:local,blend});
+          const m=camera.projectionMatrix;
+          assert.equal(Math.fround(m.elements[11]),-1,`${site} perspective depth at ${blend}`);
+          const point=new Vector3(-21,42,-1380).applyMatrix4(pose);
+          const back=point.clone().project(camera).unproject(camera);
+          assert.ok(point.distanceTo(back)<1e-5,'picking rays follow the corrected lens');
+        }
         lens.apply(camera,{camera:null,blend:0});
         assert.ok(camera.projectionMatrix.equals(original));
         assert.ok(camera.projectionMatrixInverse.equals(inv));

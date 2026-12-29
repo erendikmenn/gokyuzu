@@ -48,6 +48,15 @@ export function createSurveyLens() {
     base.copy(camera.projectionMatrix);
     inverse.copy(camera.projectionMatrixInverse);
     applied.multiplyMatrices(base,fix);
+    // Three's isPerspectiveMatrix checks mat4[2][3] for exactly -1.
+    // The survey shear changes that term, toggling log depth and terrain
+    // occlusion when the last metres of the fade round back to -1. Scale
+    // all four clip coordinates equally to preserve every projected ray.
+    const w=applied.elements[11];
+    if(w!==-1 && w<0){
+      applied.multiplyScalar(-1/w);
+      applied.elements[11]=-1;
+    }
     camera.projectionMatrix.copy(applied);
     camera.projectionMatrixInverse.copy(applied).invert();
   }
