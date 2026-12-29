@@ -33,8 +33,52 @@ const charts = {
   },
 };
 
+// A measured width may already be present while the chart omits its
+// material. Patch only this end pair, even on a multi-runway airfield.
+// Keep the existing metre values (round-tripped through whole feet).
+const pavements = {
+  // Indonesian DGCA, WICA 14/32, verified 3000 x 60 m, hot-mix asphalt.
+  // https://hubud.kemenhub.go.id/bandara/460
+  WICA: {
+    country:'ID', type:'medium_airport', sourceId:'333068', strip:'509431', ends:'14/32',
+    previous:[-6.636989,108.15683,-6.657753,108.174294,3000.146,60.046],
+    surface:'ASPHALT', source:'Indonesia DGCA, Kertajati runway facilities, checked 29 DEC 2026',
+  },
+  // AIP China ZGDY AD 2.12, 15 JUN 2022, CONC 2600 x 45 m.
+  // https://www.scribd.com/document/652975977/ZGDY
+  // https://www.universalweather.com/airports/ZGDY-DYG-HEHUA-AIRPORT-ZHANGJIAJIE-HUNAN-CHINA/
+  ZGDY: {
+    country:'CN', type:'large_airport', sourceId:'30958', strip:'348941', ends:'08/26',
+    previous:[29.100069,110.430656,29.105837,110.45652,2599.944,45.11],
+    surface:'CONCRETE', source:'AIP China ZGDY AD 2.12, EFF 15 JUN 2022',
+  },
+  // AIP China ZHCC AD 2.12, 01 OCT 2025. 12L/30R is concrete.
+  // 12R/30L is separately surveyed asphalt and must remain unchanged.
+  // https://yinlei.org/x-plane10/doc/ZHCC.pdf#page=12
+  ZHCC: {
+    country:'CN', type:'large_airport', sourceId:'27199', strip:'347965', ends:'12L/30R',
+    previous:[34.53950119018555,113.84100341796875,34.527198791503906,113.87699890136719,3599.993,60.046],
+    surface:'CONCRETE', source:'AIP China ZHCC AD 2.12, EFF 01 OCT 2025',
+  },
+};
+
+function completePavement(field, chart) {
+  if (field.sourceId!==chart.sourceId || field.icao!==field.id || field.country!==chart.country ||
+      field.type!==chart.type) return field;
+  const r=field.runways.find(s=>s.id===chart.strip);
+  if (!r || r.aIdent+'/'+r.bIdent!==chart.ends || r.geometry!=='precise' ||
+      r.estimatedEnd || r.lengthSource!=='reported' || r.surface!==null) return field;
+  const original=[r.a?.lat,r.a?.lon,r.b?.lat,r.b?.lon,r.lengthM,r.widthM];
+  if (!chart.previous.every((v,i)=>original[i]===v)) return field;
+  const {surface,source}=chart;
+  return {...field,runways:field.runways.map(s=>s===r ? {...s,surface,surfaceSource:source} : s),
+    provenance:{source,catalog:field.provenance}};
+}
+
 export function completeRunway(field, version) {
-  if (version !== revision || !Object.hasOwn(charts,field.id)) return field;
+  if (version !== revision) return field;
+  if (Object.hasOwn(pavements,field.id)) return completePavement(field,pavements[field.id]);
+  if (!Object.hasOwn(charts,field.id)) return field;
   const chart=charts[field.id];
   if (field.sourceId!==chart.sourceId || field.icao!==chart.icao || field.country!==chart.country ||
       field.type!=='large_airport' || field.runways.length!==1) return field;

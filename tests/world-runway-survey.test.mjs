@@ -43,8 +43,34 @@ function check(f,length,ends) {
   assert.match(r.widthSource,/AIP|ERSA/);
 }
 check(repaired,3600,'01/19');
+const south={id:'235171',aIdent:'12R',bIdent:'30L',surface:'ASP'};
+const north={id:'347965',aIdent:'12L',bIdent:'30R',a:{lat:34.53950119018555,lon:113.84100341796875},
+  b:{lat:34.527198791503906,lon:113.87699890136719},widthM:60.046,lengthM:3599.993,
+  geometry:'precise',lengthSource:'reported',surface:null};
+const hub={id:'ZHCC',country:'CN',icao:'ZHCC',type:'large_airport',sourceId:'27199',runways:[south,north]};
+const joined=completeRunway(hub,rev);
+assert.equal(joined.runways[0],south);
+assert.equal(joined.runways[1].surface,'CONCRETE');
+assert.equal(north.surface,null);
+assert.equal(completeRunway(joined,rev),joined);
+for(const changed of [{id:'0'},{geometry:'estimated'},{aIdent:'12R'},{bIdent:'30L'},
+    {a:{lat:34.54,lon:113.84}},{widthM:null},{lengthM:3500},{surface:'ASPHALT'}]) {
+  const f={...hub,runways:[south,{...north,...changed}]};
+  assert.equal(completeRunway(f,rev),f);
+}
+
 if (process.argv.includes('--snapshot')) {
   const db=createWorldAirports({baseURL:'.cache/world-airports',loadJSON:path=>JSON.parse(readFileSync(path))});
+  for(const [id,strip,surface] of [['WICA','14','ASPHALT'],['ZGDY','08','CONCRETE'],['ZHCC','12L','CONCRETE']]){
+    const f=await db.get(id),r=f.runways.find(x=>x.aIdent===strip);
+    assert.ok(precise(f,r));
+    assert.match(r.surfaceSource,/DGCA|AIP/);
+    assert.equal(r.surface,surface);
+    assert.equal(runwaySuitability({...f,runways:[r]},'airliner',45).status,'ok');
+    const entry=await routeEntry(new URLSearchParams({from:id,to:'LFPG'}),db);
+    assert.ok(entry.route.fields[0].runways.some(x=>x.aIdent===strip && x.surface===surface));
+    if(id==='ZHCC')assert.equal(f.runways.find(x=>x.aIdent==='12R').surface,'ASP');
+  }
   const project=f=>airportRecord(f,freeGrid(raw));
   const previous=new Map(['OJAQ','HETB','LLOV'].map(id=>[id,true]));
   for(const [id,code,iata,length,ends] of [['LLER','LLER','ETM',3600,'01/19'],
