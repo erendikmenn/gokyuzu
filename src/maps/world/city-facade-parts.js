@@ -48,17 +48,20 @@ function join(a,b) {
 }
 
 function relate(fronts,scale,half) {
-  const bins=new Map();
+  // Footprint centres belong to this z14 cell. One empty bin around
+  // the edge covers the 3x3 search, even at the antimeridian.
+  const radius=Math.ceil(half*scale/32)+1,stride=2*radius+1;
+  const bins=new Array(stride*stride);
   // Largest plan first, with deterministic ties even in a reordered MVT.
   const ordered=[...fronts.values()].sort(({plan:a},{plan:b})=>
     b.area-a.area||b.height-a.height||a.key-b.key);
   for(const front of ordered) {
     const b=front.plan;
     if(b.corners>64)continue;
-    const x=Math.floor(b.cx/32),z=Math.floor(b.cz/32);
+    const x=Math.floor(b.cx/32)+radius,z=Math.floor(b.cz/32)+radius;
     let parent,nearest=32*32;
     for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++) {
-      const bin=bins.get(i*1024+j);
+      const bin=bins[i*stride+j];
       if(!bin)continue;
       for(const q of bin) {
         const p=q.plan;
@@ -67,8 +70,8 @@ function relate(fronts,scale,half) {
       }
     }
     if(parent)join(parent,front);
-    const id=x*1024+z,bin=bins.get(id);
-    if(!bin)bins.set(id,[front]);
+    const id=x*stride+z,bin=bins[id];
+    if(!bin)bins[id]=[front];
     else if(bin.length<16)bin.push(front);
   }
   // A survey sometimes cuts a tower into a core and wings all the
@@ -137,22 +140,27 @@ function covers(a,end,ring,j,step) {
 function partyWalls(fronts,buildings,corners) {
   // Low buildings outnumber towers by orders of magnitude. One array
   // lookup rejects an unrelated edge without allocating a string key.
-  const edges=new Array(1<<Math.min(17,Math.ceil(Math.log2(corners*2))));
+  // Store collision chains as indices, with zero marking the end.
+  // Each ring has at most 4096 corners in the decoded building layer.
+  const edges=new Uint32Array(1<<Math.min(17,Math.ceil(Math.log2(corners*2))));
+  const nextEdge=new Uint32Array(corners+1),side=new Uint16Array(corners+1);
+  const owners=new Array(corners+1);
+  let k=0;
   const mask=edges.length-1;
   const slot=a=>(Math.imul(a.x,73856093)^Math.imul(a.y,19349663))&mask;
   for(const front of fronts.values()) {
     const ring=front.plan.rings[0];
     for(let i=0;i<ring.length-1;i++) {
       const id=slot(ring[i]);
-      edges[id]={front,i,next:edges[id]};
+      nextEdge[++k]=edges[id];side[k]=i;owners[k]=front;edges[id]=k;
     }
   }
   for(const other of buildings) {
     if(other.inferred)continue;
     for(const ring of other.rings)for(let j=1;j<ring.length;j++) {
       const a=ring[j],b=ring[j-1];
-      for(let e=edges[slot(a)];e;e=e.next) {
-        const {front,i}=e,p=front.plan;
+      for(let e=edges[slot(a)];e;e=nextEdge[e]) {
+        const front=owners[e],i=side[e],p=front.plan;
         if(p===other||other.base>p.base||other.height<=p.base)continue;
         const r=p.rings[0];
         if(r[i].x!==a.x||r[i].y!==a.y)continue;
