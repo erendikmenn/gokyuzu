@@ -1,3 +1,4 @@
+// Track the current final for ATC without changing the guidance or aircraft state.
 import { approachGeometry, findApproach } from '../flight/fixedwing-autopilot.js';
 import { landingEnds } from '../flight/assist.js';
 import { isPavedSurface } from '../maps/world-airports/runways.js';
@@ -20,17 +21,28 @@ const withdraw={kind:'withdraw'};
 // Use the same threshold, displaced aim point and slope as the flight model.
 // A heading bug, a planned destination and a fly-over are not a final.
 export function createFinalWatch(state) {
-  let resets,wait,candidate,steady,active,climbing,missed,departing;
+  let resets,wait,candidate,steady,active,climbing,missed,departing,interrupted;
   const g={};
+  function clearCandidate() {
+    candidate=null;
+    steady=0;
+  }
   function reset() {
     resets=state.view?.resets;
     wait=steady=climbing=0;
-    missed=departing=false;
+    interrupted=missed=departing=false;
     active=candidate=null;
   }
   reset();
   function goAround() {
     if(active && resets===state.view.resets)missed=true;
+  }
+  function interrupt(busy) {
+    // Retain the last tower for a possible missed approach. Only an
+    // unfinished exchange needs another call after a fresh capture.
+    clearCandidate();
+    if(active && busy)interrupted=true;
+    if(active)return withdraw;
   }
   function update(dt,busy) {
     const f=state.view;
@@ -41,10 +53,11 @@ export function createFinalWatch(state) {
       if(active || candidate || missed || departing){reset();return withdraw;}
       return;
     }
-    // Sample at 5 Hz. Cruise costs one cheap guard, no terrain or airport
-    // searches. Events from either guidance controller cancel immediately.
+    // Scan at 5 Hz except during the three spoken final calls. Validate
+    // the addressed runway on the same frame as each readback, including
+    // the first frame after an alert. Cruise does no airport search.
     wait+=dt;
-    if(wait<.2 && !missed)return;
+    if(wait<.2 && !missed && !(active && busy))return;
     const elapsed=Math.min(.3,wait);
     wait=0;
     const p=f.position;
@@ -66,7 +79,9 @@ export function createFinalWatch(state) {
         departing=true;
         return {kind:'missed',strip};
       }
-      if(a.distThreshold<0 || a.distThreshold>14000 || Math.abs(a.lateral)>350){
+      // Guidance can initiate a go-around after the threshold. Preserve
+      // the tower until touchdown or the far end, with no new clearance.
+      if(a.distThreshold<active.displaced-active.length || a.distThreshold>14000 || Math.abs(a.lateral)>350){
         reset();
         return withdraw;
       }
@@ -81,11 +96,14 @@ export function createFinalWatch(state) {
     if(active && ((selected && selected!==active.name) || !capable)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
-      if(selected && selected!==active.name)reset();
-      return withdraw;
+      if(selected && selected!==active.name){
+        reset();
+        return withdraw;
+      }
+      return interrupt(busy);
     }
     if(!capable || (busy && !active)){
-      candidate=null;steady=0;
+      clearCandidate();
       return;
     }
     const h=f.heading*rad;
@@ -93,22 +111,21 @@ export function createFinalWatch(state) {
     if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
         Math.cos(h-r.course)<.97 || Math.abs(approachGeometry(r,p.x,p.z,g).lateral)>110 ||
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
-      candidate=null;steady=0;
-      if(active)return withdraw;
-      return;
+      return interrupt(busy);
     }
-    if(active) {
-      if(active.name===r.name)return;
+    if(active && active.name!==r.name) {
       reset();
       return withdraw;
     }
+    if(active && !interrupted)return;
     // Allow time for all three calls ahead of short-final callouts.
-    if(g.distThreshold<5700 || g.distThreshold>11000){candidate=null;steady=0;return;}
+    if(g.distThreshold<5700 || g.distThreshold>11000){clearCandidate();return;}
     if(candidate!==r.name){candidate=r.name;steady=0;}
     steady+=elapsed;
     if(steady<1.4)return;
     if(!usable(state.world.runways,r,f.spec.id)){steady=0;return;}
     active=r;
+    interrupted=false;
     return {kind:'final',strip:r};
   }
   return {update,goAround,reset};

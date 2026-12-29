@@ -1,3 +1,4 @@
+// Exercise the ground radio against real approach geometry and recorded cue sheets.
 import assert from 'node:assert/strict';
 import { runwayEnds, approachGeometry } from '../src/flight/fixedwing-autopilot.js';
 import { planSpeech } from '../src/audio/atc-bank.js';
@@ -143,5 +144,40 @@ for(const config of [{landing:false},{ident:'08H'},{ident:'35L',icao:'LTFM'},{wi
   assert.equal(g.calls.length,1);
   g.move(2300);g.tick(1);g.state.audio.alertActive=false;g.tick(30);
   assert.equal(g.calls.length,1,'no stale permission on very short final');
+}
+{
+  const g=game();
+  g.tick(5);g.f.roll=16;g.tick(.4);
+  assert.equal(g.cuts.length,1);
+  g.f.roll=0;g.tick(1);
+  assert.equal(g.calls.length,1,'require a fresh stable capture');
+  g.tick(45);
+  assert.deepEqual(g.calls.map(c=>c.role),['Pilot','Pilot','Tower','Pilot']);
+  assert.equal(g.calls[0].line,g.calls[1].line);
+  g.f.roll=16;g.tick(.4);g.f.roll=0;g.tick(30);
+  assert.equal(g.calls.length,4,'a finished readback must not be repeated');
+}
+{
+  const g=game();
+  g.tick(5);g.state.audio.alertActive=true;g.tick(6);
+  g.state.audio.alertActive=false;
+  g.f.autopilot.approachRunway='EDDF 25C';
+  g.tick(.05);
+  assert.equal(g.calls.length,1,'do not issue 07C on the first frame after selecting 25C');
+  assert.equal(g.captions.at(-1),undefined);
+}
+{
+  const g=game();
+  g.tick(40);g.move(-200);g.f.agl=35;g.tick(.4);
+  g.move(-620);g.f.agl=35;g.atc.goAround();g.tick(24);
+  assert.equal(g.calls.length,5);
+  assert.match(g.calls[3].line,/going around/);
+  assert.match(g.calls[4].line,/roger/);
+}
+{
+  const g=game();
+  g.tick(40);g.move(-4100);g.f.agl=35;g.tick(.4);
+  g.atc.goAround();g.tick(24);
+  assert.equal(g.calls.length,3,'forget the last tower beyond the far end');
 }
 console.log('PASS final ATC · 3 jets, L/C/R, 16×, alerts, go-around, fresh capture and stale call cancellation');
