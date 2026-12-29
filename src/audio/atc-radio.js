@@ -42,7 +42,10 @@ function volume(state,env) {
   const audio=state.audio;
   if(!audio || audio.muted || state.userMuted || state.paused || state.halted || state.leaving ||
     env.document?.hidden || (audio.context?.state && audio.context.state!=='running') ||
-    audio.alertActive || apronSpeaking(audio) || (audio.alertPrefs?.voice||'all')!=='all')return 0;
+    audio.alertActive || apronSpeaking(audio))return 0;
+  const gain=audio.radioVoiceGain;
+  if(gain!=null)return .85*gain;
+  if((audio.alertPrefs?.voice||'all')!=='all')return 0;
   const {master=1,voice=1}=audio.volumes||{};
   return .85 * (master*voice)**2;
 }

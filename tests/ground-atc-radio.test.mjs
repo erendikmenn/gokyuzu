@@ -87,6 +87,24 @@ console.log('PASS recorded ramp priority and inactive audio contexts');
 // scheduler starts its recorded voice only *after* the pin cue, when the
 // pilot's button has already been pressed. Both audio APIs remain mocks.
 await import('./small-audio.mjs');
+{
+  const {createAudioSystem}=await import('../src/audio/index.js');
+  const mix=createAudioSystem({settings:false});
+  const hot=createATCRadio({audio:mix},env);
+  const fail=()=>assert.fail('radio must not allocate per-frame settings snapshots');
+  Object.defineProperties(mix,{volumes:{get:fail},alertPrefs:{get:fail}});
+  mix.setVolumes({master:.8,voice:.6});
+  assert.ok(hot.play('Pilot','Test.'));
+  assert.equal(sent.at(-1).volume,.85*(.8*.6)**2);
+  for(let i=0;i<900;i++)assert.ok(hot.busy());
+  mix.setAlertPrefs({voice:'critical'});
+  assert.equal(hot.busy(),false);
+  assert.equal(hot.play('Pilot','Test.'),false);
+  mix.setAlertPrefs({voice:'all'});
+  assert.ok(hot.play('Pilot','Test.'));
+  mix.setVolumes({voice:0});
+  assert.equal(hot.busy(),false);
+}
 const clock=new AudioContext(),trace=[],heard=[];
 const game={def:{id:'a350'},audio:{context:clock,trace}};
 const mix=createApronMix(clock,clock.destination,(kind,id)=>trace.push({kind,id,t:clock.currentTime}),

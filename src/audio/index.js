@@ -1840,6 +1840,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares, refuel,
     get volumes() { return { ...vol }; },
     get alertPrefs() { return { ...alertPrefs }; },
+    // The ground radio checks an active transmission every simulation
+    // frame. Keep the defensive copies above for the settings screen.
+    get radioVoiceGain() { return alertPrefs.voice === 'all' ? (vol.master * vol.voice) ** 2 : 0; },
     get context() { return ctx; },
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
