@@ -201,6 +201,30 @@ export function pierFootprint(pixels) {
   return mask;
 }
 
+// A texture filter can reach a service road across the pier boundary.
+// Keep only its adjacent, at-grade distances. The extra bit marks a
+// neighbour that may contribute to filtering but cannot support a wheel.
+const adjacentRoad=256;
+function roadFringe(mask,pixels) {
+  const size=Math.sqrt(pixels.length/4);
+  let neighbours;
+  for(let k=0;k<mask.length;k++)for(let bits=mask[k];bits;bits&=bits-1) {
+    const j=k*32+31-Math.clz32(bits&-bits);
+    if(pixels[4*j+3]===6*32)continue;
+    const first=j%size===0 ? 0 : -1, last=j%size===size-1 ? 0 : 1;
+    for(let y=j-size;y<=j+size;y+=size) {
+      if(y<0 || y>=pixels.length/4)continue;
+      for(let n=y+first;n<=y+last;n++) {
+        if(bitAt(mask,n))continue;
+        const kind=pixels[n*4+3],red=pixels[n*4];
+        if(red && kind>=32 && kind<=5*32 && !(kind%32))
+          (neighbours??=new Set()).add((n<<9)|adjacentRoad|red);
+      }
+    }
+  }
+  return neighbours;
+}
+
 export function pierContacts(rgba,night,footprint) {
   const pixels=new Uint8Array(rgba);
   let mask,edges;
@@ -211,11 +235,12 @@ export function pierContacts(rgba,night,footprint) {
       mask??=new Uint32Array(pixels.length/128);
       const j=i>>>2;
       if(alpha===255)mask[j>>>5]|=1<<(j&31);
-      else (edges??=[]).push((j<<8)|alpha);
+      else (edges??=[]).push((j<<9)|alpha);
     }
   } else {
     mask=footprint??pierFootprint(pixels);
     if(!mask)return;
+    const fringe=roadFringe(mask,pixels);
     // Iterate marked texels in row order. Keep ordinary deck centres
     // as bits and retain only edge or crossing red values for filtering.
     for(let k=0;k<mask.length;k++)for(let bits=mask[k];bits;bits&=bits-1){
@@ -224,8 +249,13 @@ export function pierContacts(rgba,night,footprint) {
       if(pixels[i+3]===6*32)mask[k]&=~bit;
       else if(red!==dayCode) {
         mask[k]&=~bit;
-        (edges??=[]).push((j<<8)|red);
+        (edges??=[]).push((j<<9)|red);
       }
+    }
+    if(fringe) {
+      edges??=[];
+      for(const code of fringe)edges.push(code);
+      edges.sort((a,b)=>a-b);
     }
   }
   if(!edges)return mask;
@@ -239,8 +269,12 @@ function pierSample(mask,words,i,night) {
   if(bitAt(mask,i))return night?1:1-land[dayCode];
   let lo=words,hi=mask.length;
   while(lo<hi) {
-    const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>8;
-    if(texel===i)return night?(edge&255)/255:1-land[edge&255];
+    const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>9;
+    if(texel===i) {
+      if(night)return (edge&255)/255;
+      const red=1-land[edge&255];
+      return edge&adjacentRoad ? -red : red;
+    }
     if(texel<i)lo=mid+1;
     else hi=mid;
   }
@@ -252,8 +286,12 @@ export function pierAt(mask,size,u,v,night) {
   const x=.5+u*(size-2),y=.5+v*(size-2);
   const a=Math.floor(x),b=Math.floor(y),i=a+b*size,r=x-a,s=y-b;
   const words=size*size/32;
-  const top=pierSample(mask,words,i,night)*(1-r)+pierSample(mask,words,i+1,night)*r;
-  const bottom=pierSample(mask,words,i+size,night)*(1-r)+pierSample(mask,words,i+size+1,night)*r;
+  const tl=pierSample(mask,words,i,night),tr=pierSample(mask,words,i+1,night);
+  const bl=pierSample(mask,words,i+size,night),br=pierSample(mask,words,i+size+1,night);
+  // At least one positively weighted sample must be on the actual pier.
+  if(!night && !(tl>0 || tr>0 && r>0 || bl>0 && s>0 || br>0 && r*s>0))return 0;
+  const top=Math.abs(tl)*(1-r)+Math.abs(tr)*r;
+  const bottom=Math.abs(bl)*(1-r)+Math.abs(br)*r;
   const value=top*(1-s)+bottom*s;
   return night?value:roadCover(value);
 }

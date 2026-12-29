@@ -246,13 +246,21 @@ for(const size of [512,768])test('filtered pier coverage at night and over dayli
   assert.ok(sample(1,0)<.5 && sample(0,1)>.5);
   assert.equal(sample(1,1),1);
   assert.ok(Math.abs(sample(.25,.75)-(3*239+127+9*128+3*255)/(16*255))<1e-10);
+  pixels.fill(0);
+  for(let p=2;p<pixels.length;p+=4)pixels[p]=pixels[p+1]=255;
   pixels.set([0,0,255,96],4*i);
   pixels.set([0,0,255,96],4*(i+size));
   const support=pierFootprint(pixels);
   pixels.set([198,0,96,4*32],4*i); // at-grade service road
+  pixels.set([198,0,255,4*32],4*(i+size+1)); // same road on the diagonal
+  pixels.set([198,0,255,4*32],4*(i+1)); // the same road off deck
   pixels.set([198,0,96,6*32],4*(i+size)); // elevated crossing
   mask=pierContacts(pixels.buffer,false,support);
   assert.equal(day(0,0),1,'service road uses the final signed distance');
+  assert.equal(day(.3,0),1,'a road contributes distance to a 70% deck tap');
+  assert.equal(day(.3,.3),1,'the diagonal also contributes to the filter');
+  assert.equal(day(1,1),0,'a diagonal without a pier stays wet');
+  assert.equal(day(1,0),0,'the service road alone does not extend the pier');
   assert.equal(day(0,1),0,'an elevated span does not dry the channel');
   pixels.fill(0);
   pixels.set([16,16,0,255],4*i);
@@ -353,6 +361,13 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
           camera.updateMatrixWorld();
           renderer.render(scene.scene,camera);
           row.lane=sample(lane,1);
+          // The next tap is on the same road, 40% of a pixel outside
+          // the pier marker. The rendered red distance remains dry.
+          const beside=lane-.4*4096*step/inner;
+          camera.position.x=beside;
+          camera.updateMatrixWorld();
+          renderer.render(scene.scene,camera);
+          row.beside=sample(beside,1);
         }
         const mark=u.uCoverSlots.value.find(p=>p.x===811&&p.y===8351);
         mark.z=0;
@@ -377,6 +392,8 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
     if(!r.night) {
       assert.ok(r.lane.rgb[0]>r.sea.rgb[0]+1,note);
       assert.equal(r.lane.wet,false,note);
+      assert.ok(r.beside.rgb[0]>r.sea.rgb[0]+1,note);
+      assert.equal(r.beside.wet,false,note);
     }
     assert.equal(r.sea.wet,true,note);
     assert.equal(r.bridge.wet,true,note);
