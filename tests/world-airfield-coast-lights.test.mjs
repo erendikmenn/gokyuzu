@@ -1,3 +1,4 @@
+// Check approach light placement as shoreline measurements arrive and expire.
 import assert from 'node:assert/strict';
 import { Group } from 'three';
 import { stripFrame } from '../src/maps/world/world-airfield-runway.js';
