@@ -158,7 +158,8 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   }
   function updateFlight(dt){
     // Completing a radio exchange must not arm another one on the same final.
-    const event=watch.update(dt,!!flight);
+    const finished=flight?.kind==='final' && flight.index===flight.rows.length-1 && !radio.busy();
+    const event=watch.update(dt,!!flight && !finished);
     if(event){
       if(flight?.kind==='final')clearTransmission();
       if(event.strip && !flight){
@@ -188,7 +189,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     flight.time=0;
     radio.stop();
     caption(row);
-    radio.play(row.role,row.line);
+    radio.play(row.role,row.line,flight.kind==='final'?watch.addressed:undefined);
   }
   function sync(t){
     if(!gates[t.phase] || t.aborting){

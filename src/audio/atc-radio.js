@@ -70,7 +70,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     if(current!==call)return false;
     if(call.timer)env.clearTimeout(call.timer);
     call.timer=null;
-    if(volume(state,env)!==call.level){stop();return false;}
+    if(volume(state,env)!==call.level || (call.guard && !call.guard())){stop();return false;}
     const synth=env.speechSynthesis;
     try {
       if(synth && !synth.speaking && !synth.pending && !synth.paused) {
@@ -98,10 +98,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   function warm(role,text=''){
     if(canRecord() && volume(state,env))void readBank(role,env,speakable(text),stationFor(role,text));
   }
-  function play(role,text) {
+  function play(role,text,guard) {
     const level=volume(state,env);
-    if(!level || current)return false;
-    const call=current={role,spoken:speakable(text),level,audio:state.audio};
+    if(!level || current || (guard && !guard()))return false;
+    const call=current={role,guard,spoken:speakable(text),level,audio:state.audio};
     env.document?.addEventListener?.('visibilitychange',stop);
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
@@ -121,7 +121,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     return true;
   }
   function busy(){
-    if(current && (state.audio!==current.audio || volume(state,env)!==current.level))stop();
+    if(current && (state.audio!==current.audio || volume(state,env)!==current.level || (current.guard && !current.guard())))stop();
     return !!current;
   }
   const grace=()=>current?.utterance?18:current?.grace||0;

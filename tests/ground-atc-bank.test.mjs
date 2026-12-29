@@ -107,3 +107,17 @@ resolve(null);await Promise.resolve();
 assert.equal(events,1);
 assert.ok(!radio.busy());
 console.log('PASS stale bank, muted pending decode and single bounded local fallback');
+// A new approach can be selected while the old audio promise resolves.
+// Guard both decoded playback and the local fallback between frames.
+let selected=true;
+const liveRunway=()=>selected;
+assert.ok(radio.play('Pilot','ready to taxi.',liveRunway));
+selected=false;resolve(null);await Promise.resolve();
+assert.equal(events,1);
+assert.ok(!radio.busy());
+selected=true;
+assert.ok(radio.play('Pilot','ready to taxi.',liveRunway));
+selected=false;timer();
+assert.equal(events,1);
+assert.ok(!radio.busy());
+console.log('PASS stale runway silence during decode and fallback');

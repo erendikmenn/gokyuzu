@@ -52,10 +52,10 @@ function game({id='a350',ident='07C',icao='EDDF',landing=true,width=45,surface='
   const calls=[],warm=[],captions=[],cuts=[];
   const atc=createGroundATC(state,{
     warm:(role,line)=>warm.push(line),
-    play(role,line){
+    play(role,line,guard){
       assert.equal(remaining,0,'never talk across the previous voice');
       remaining=role==='Pilot'?7.4:4.5;
-      calls.push({role,line,time});
+      calls.push({role,line,time,guard});
       return true;
     },
     busy:()=>remaining>0,
@@ -179,5 +179,38 @@ for(const config of [{landing:false},{ident:'08H'},{ident:'35L',icao:'LTFM'},{wi
   g.tick(40);g.move(-4100);g.f.agl=35;g.tick(.4);
   g.atc.goAround();g.tick(24);
   assert.equal(g.calls.length,3,'forget the last tower beyond the far end');
+}
+{
+  // The pilot can still finish all three calls after a short bank just
+  // inside the normal initial call distance, while descending at 75 m/s.
+  const g=game();
+  g.f.groundSpeed=75;
+  for(let i=0;i<700;i++){
+    g.move(6100-75*i/20);
+    g.f.roll=i>=100 && i<108?16:0;
+    g.tick(.05);
+  }
+  assert.deepEqual(g.calls.map(c=>c.role),['Pilot','Pilot','Tower','Pilot']);
+  assert.equal(g.cuts.length,1);
+}
+{
+  const g=game();
+  g.tick(22.35);g.f.roll=16;g.tick(.4);g.f.roll=0;g.tick(30);
+  assert.deepEqual(g.cuts,[]);
+  assert.equal(g.calls.length,3,'do not rearm a readback already heard');
+}
+{
+  const g=game();
+  g.tick(40);g.move(-4100);g.f.agl=35;
+  g.atc.goAround();g.tick(24);
+  assert.equal(g.calls.length,3,'reject same-frame go-around after far end');
+}
+{
+  const g=game();
+  g.tick(12);
+  const guard=g.calls.at(-1).guard;
+  assert.equal(guard(),true);
+  g.f.autopilot.approachRunway='EDDF 25C';
+  assert.equal(guard(),false,'delayed audio must recheck selection even before the next frame');
 }
 console.log('PASS final ATC · 3 jets, L/C/R, 16×, alerts, go-around, fresh capture and stale call cancellation');

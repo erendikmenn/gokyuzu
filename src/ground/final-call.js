@@ -44,6 +44,19 @@ export function createFinalWatch(state) {
     if(active && busy)interrupted=true;
     if(active)return withdraw;
   }
+  function selectedEnd(f) {
+    const ap=f.autopilot;
+    return ap?.on && ap.mode==='LOC G/S' ? ap.approachRunway || (f.nav?.appArm && f.nav.rw?.name) :
+      (f.assist?.app?.stage==='final' && f.assist.app.rw?.name) || state.navRoute?.approach?.rw?.name;
+  }
+  // Decoding and synthesis callbacks run between simulation frames.
+  function addressed() {
+    const f=state.view;
+    if(!active || missed || !f || f.resets!==resets || f.onGround || f.crashed || f.ditched ||
+        state.leaving || state.landing?.ending || (state.cruise?.clock?.rate??1)!==1)return false;
+    const selected=selectedEnd(f);
+    return !selected || selected===active.name;
+  }
   function update(dt,busy) {
     const f=state.view;
     if(!f || state.paused || state.halted || !(dt>0))return;
@@ -73,24 +86,23 @@ export function createFinalWatch(state) {
       // A brief balloon during the flare is not a go-around.
       const pullUp=f.verticalSpeed>1 && (!f.gearHandleDown || f.throttle>.9 || f.assist?.climbout);
       climbing=pullUp ? climbing+elapsed : 0;
-      if(missed || climbing>=1.5){
-        const strip=active;
-        reset();
-        departing=true;
-        return {kind:'missed',strip};
-      }
       // Guidance can initiate a go-around after the threshold. Preserve
       // the tower until touchdown or the far end, with no new clearance.
       if(a.distThreshold<active.displaced-active.length || a.distThreshold>14000 || Math.abs(a.lateral)>350){
         reset();
         return withdraw;
       }
+      if(missed || climbing>=1.5){
+        const strip=active;
+        reset();
+        departing=true;
+        return {kind:'missed',strip};
+      }
     }
     const ap=f.autopilot;
     const coupled=ap?.on && ap.mode==='LOC G/S';
     const assisted=f.assist?.app?.stage==='final' ? f.assist.app.rw : null;
-    const selected=coupled ? ap.approachRunway || (f.nav?.appArm && f.nav.rw?.name) :
-      assisted?.name || state.navRoute?.approach?.rw?.name;
+    const selected=selectedEnd(f);
     const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
       f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<15;
     if(active && ((selected && selected!==active.name) || !capable)){
@@ -107,19 +119,19 @@ export function createFinalWatch(state) {
       return;
     }
     const h=f.heading*rad;
-    const r=findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
+    const r=active || findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
     if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
         Math.cos(h-r.course)<.97 || Math.abs(approachGeometry(r,p.x,p.z,g).lateral)>110 ||
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
       return interrupt(busy);
     }
-    if(active && active.name!==r.name) {
-      reset();
-      return withdraw;
-    }
     if(active && !interrupted)return;
     // Allow time for all three calls ahead of short-final callouts.
-    if(g.distThreshold<5700 || g.distThreshold>11000){clearCandidate();return;}
+    // Allow a fresh sequence after a brief interruption only if there
+    // are still 24 seconds to the short-final radio cutoff.
+    const budget=3400+24*Math.max(75,f.groundSpeed || 0);
+    const earliest=interrupted ? budget : Math.max(5700,budget);
+    if(g.distThreshold<earliest || g.distThreshold>11000){clearCandidate();return;}
     if(candidate!==r.name){candidate=r.name;steady=0;}
     steady+=elapsed;
     if(steady<1.4)return;
@@ -128,5 +140,5 @@ export function createFinalWatch(state) {
     interrupted=false;
     return {kind:'final',strip:r};
   }
-  return {update,goAround,reset};
+  return {update,goAround,reset,addressed};
 }
