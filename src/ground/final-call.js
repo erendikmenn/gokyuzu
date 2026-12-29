@@ -16,12 +16,19 @@ function usable(runways,r,id) {
 
 const rad=Math.PI/180;
 const withdraw={kind:'withdraw'};
+// Leave 2.35 s per lazy decode. The longest recorded lines are 8.11,
+// 4.73 and 4.94 s, plus the gap between updates. Recheck at each turn
+// because an alert can consume most of an otherwise valid approach.
+const remainingSeconds=[25.8,15,7.7];
+function fits(distance,speed,turn,initialDelay=0) {
+  return distance>=3400+(initialDelay+remainingSeconds[turn])*Math.max(75,speed || 0);
+}
 
 // Observe approach capture, never arm guidance or grant movement authority.
 // Use the same threshold, displaced aim point and slope as the flight model.
 // A heading bug, a planned destination and a fly-over are not a final.
 export function createFinalWatch(state) {
-  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,interrupted;
+  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,retry,silence;
   const g={};
   function clearCandidate() {
     candidate=null;
@@ -29,8 +36,9 @@ export function createFinalWatch(state) {
   }
   function reset() {
     resets=state.view?.resets;
-    wait=steady=climbing=0;
-    interrupted=missed=departing=false;
+    wait=steady=climbing=silence=0;
+    missed=departing=false;
+    retry=null;
     tower=active=candidate=null;
   }
   reset();
@@ -41,15 +49,18 @@ export function createFinalWatch(state) {
     // A sidestep invalidates every runway-specific line. A report to the
     // last tower names no runway and remains valid inside its corridor.
     clearCandidate();
-    interrupted=false;
+    retry=null;
     active=null;
     return withdraw;
   }
-  function interrupt(busy) {
+  function interrupt(busy,step) {
     // Retain the last tower for a possible missed approach. Only an
     // unfinished exchange needs another call after a fresh capture.
     clearCandidate();
-    if(active && busy)interrupted=true;
+    if(active && busy){
+      retry=step;
+      silence=0;
+    }
     if(active)return withdraw;
   }
   function selectedEnd(f) {
@@ -65,7 +76,12 @@ export function createFinalWatch(state) {
     const selected=selectedEnd(f);
     return !selected || selected===active.name;
   }
-  function update(dt,busy) {
+  function canStart(turn) {
+    const f=state.view;
+    return addressed() && fits(approachGeometry(active,f.position.x,f.position.z,g).distThreshold,
+      f.groundSpeed,turn);
+  }
+  function update(dt,busy,step=0,cancelled=false) {
     const f=state.view;
     if(!f || state.paused || state.halted || !(dt>0))return;
     if(f.resets!==resets)reset();
@@ -80,6 +96,9 @@ export function createFinalWatch(state) {
     wait+=dt;
     if(wait<.2 && !missed && !(active && busy))return;
     const elapsed=Math.min(.3,wait);
+    // A long excursion needs a new request, never a disconnected reply
+    // to an old clearance. A different runway always starts at turn zero.
+    if(retry!==null && (silence+=wait)>12)retry=0;
     wait=0;
     const p=f.position;
     if(!p)return;
@@ -113,11 +132,11 @@ export function createFinalWatch(state) {
     const selected=selectedEnd(f);
     const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
       f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<15;
-    if(active && ((selected && selected!==active.name) || !capable)){
+    if(active && ((selected && selected!==active.name) || !capable || cancelled)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
       if(selected && selected!==active.name)return retarget();
-      return interrupt(busy);
+      return interrupt(busy,step);
     }
     if(!capable || (busy && !active)){
       clearCandidate();
@@ -132,22 +151,23 @@ export function createFinalWatch(state) {
     if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
         Math.cos(h-r.course)<.97 || Math.abs((track?g:approachGeometry(r,p.x,p.z,g)).lateral)>110 ||
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
-      return interrupt(busy);
+      return interrupt(busy,step);
     }
     if(active && r.name!==active.name)return retarget();
-    if(active && !interrupted)return;
-    // Leave enough time for three complete turns, including a slow
-    // decoder and the opening pause, before the short-final cutoff.
-    const budget=3400+28.5*Math.max(75,f.groundSpeed || 0);
-    const minimumDistance=interrupted ? budget : Math.max(5700,budget);
-    if(g.distThreshold<minimumDistance || g.distThreshold>11000){clearCandidate();return;}
+    if(active && retry===null)return;
+    const from=retry??0;
+    if((retry===null && g.distThreshold<5700) || g.distThreshold>11000 ||
+        !fits(g.distThreshold,f.groundSpeed,from,1.7) || (retry!==null && state.audio?.alertActive)){
+      clearCandidate();
+      return;
+    }
     if(candidate!==r.name){candidate=r.name;steady=0;}
     steady+=elapsed;
     if(steady<1.4)return;
     if(!usable(state.world.runways,r,f.spec.id)){steady=0;return;}
     tower=active=r;
-    interrupted=false;
-    return {kind:'final',strip:r};
+    retry=null;
+    return {kind:'final',strip:r,from};
   }
-  return {update,goAround,reset,addressed};
+  return {update,goAround,reset,addressed,canStart};
 }

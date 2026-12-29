@@ -64,6 +64,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     const call=current;
     if(!call)return;
     release(call);
+    call.onCancel?.();
     try { call.cancel?.(); } catch { /* browser may already be closing */ }
   }
   function valid(call){
@@ -97,7 +98,8 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
       call.timer=env.setTimeout(()=>release(call),650);
       return true;
     }
-    stop();
+    // Missing audio is a caption-only turn. It must not re-queue itself.
+    release(call);
     return false;
   }
   function canRecord(){
@@ -107,10 +109,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   function warm(role,text=''){
     if(canRecord() && volume(state,env))void readBank(role,env,speakable(text),stationFor(role,text));
   }
-  function play(role,text,guard) {
+  function play(role,text,guard,onCancel) {
     const level=volume(state,env);
     if(!level || current || (guard && !guard()))return false;
-    const call=current={role,guard,spoken:speakable(text),level,audio:state.audio};
+    const call=current={role,guard,onCancel,spoken:speakable(text),level,audio:state.audio};
     env.document?.addEventListener?.('visibilitychange',stop);
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);

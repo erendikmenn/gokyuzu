@@ -247,13 +247,52 @@ for(const [d,expected] of [[-620,5],[-4100,3]]){
     assert.match(g.calls[4].line,/roger/);
   }
 }
-{
+for(const delay of [0,.05,.55]){
   const g=game({cancelOnAlert:true});
   g.tick(16.5);
-  g.f.roll=16;g.state.audio.alertActive=true;g.tick(.4);
+  g.state.audio.alertActive=true;g.tick(delay);
+  g.f.roll=16;g.tick(.4);
   g.f.roll=0;g.state.audio.alertActive=false;g.tick(45);
   assert.equal(g.cuts.length,1);
-  assert.equal(g.calls.length,6,'an interrupted readback must not count as a completed one');
+  assert.equal(g.calls.length,4,'retry the cancelled readback without issuing a second landing clearance');
+  assert.deepEqual(g.calls.map(c=>c.role),['Pilot','Tower','Pilot','Pilot']);
+  assert.equal(g.cuts[0],g.calls[2].line);
+  assert.equal(g.calls[3].line,g.calls[2].line);
+}
+for(const t of [6,12,16.5]){
+  const g=game({cancelOnAlert:true});
+  g.f.groundSpeed=75;
+  for(let i=0;i<720;i++){
+    g.move(6100-75*i/20);
+    g.state.audio.alertActive=i>=t*20 && i<t*20+8;
+    g.f.roll=i>t*20 && i<t*20+8 ? 16 : 0;
+    g.tick(.05);
+  }
+  assert.equal(g.cuts.length,1);
+  const interrupted=g.calls.findIndex(e=>e.line===g.cuts[0]);
+  assert.equal(interrupted,t===6?0:t===12?1:2);
+  assert.equal(g.calls[interrupted+1].line,g.cuts[0]);
+  assert.deepEqual(g.calls.filter((_,i)=>i!==interrupted).map(e=>e.role),['Pilot','Tower','Pilot']);
+}
+{
+  const g=game({cancelOnAlert:true});
+  g.tick(16.5);g.state.audio.alertActive=true;g.tick(.2);
+  g.move(3800);g.state.audio.alertActive=false;g.tick(30);
+  assert.equal(g.cuts.length,1);
+  assert.equal(g.calls.length,3,'do not replay a readback too close to the threshold');
+}
+{
+  const g=game({cancelOnAlert:true});
+  g.tick(16.5);g.state.audio.alertActive=true;g.tick(14);
+  g.state.audio.alertActive=false;g.tick(45);
+  assert.deepEqual(g.calls.slice(3).map(c=>c.line),g.calls.slice(0,3).map(c=>c.line),
+    'start afresh after a long interruption');
+}
+{
+  const g=game();
+  g.state.audio.alertActive=true;
+  g.tick(10);g.move(4600);g.state.audio.alertActive=false;g.tick(45);
+  assert.deepEqual(g.calls,[],'an alert consumed the time for a full exchange');
 }
 {
   const g=game();

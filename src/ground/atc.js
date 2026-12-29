@@ -92,7 +92,7 @@ function handoff(state,landing,info) {
   return {rows,strip,landing,resets:f.resets,index:-1,time:0};
 }
 
-function approachExchange(f,{kind,strip}) {
+function approachExchange(f,{kind,strip,from=0}) {
   const call=aircraft[f.spec.id]||'Irtifa 1';
   const tower=(airports[strip.airport]||strip.airport)+' Tower';
   const runway='runway '+strip.ident;
@@ -107,7 +107,7 @@ function approachExchange(f,{kind,strip}) {
     {role:'Tower',line:call+', '+runway+', cleared to land.',hint},
     {role:'Pilot',line:'Cleared to land, '+runway+', '+call+'.',hint},
   ];
-  return {kind,rows,strip,landing:false,resets:f.resets,index:-1,time:0};
+  return {kind,from,rows:rows.slice(from),strip,landing:false,resets:f.resets,index:-1,time:0};
 }
 
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
@@ -157,12 +157,15 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     standbyClock=state.audio?.context?.currentTime;
   }
   function updateFlight(dt){
-    // Completing a radio exchange must not arm another one on the same final.
-    // Inspect the pending voice before busy() applies alert/volume
-    // changes. Cancelling a readback is not evidence it was completed.
-    const finished=flight?.kind==='final' && flight.index===flight.rows.length-1 &&
-      !(radio.pending?.() ?? radio.busy());
-    const event=watch.update(dt,!!flight && !finished);
+    // A cancellation can occur between frames, including during a lazy
+    // decode. Resume only the unfinished turn on the same runway.
+    const final=flight?.kind==='final' && flight;
+    const pending=final && radio.pending?.();
+    const speaking=final && radio.busy();
+    const cancelled=final && (final.cancelled || (pending && !speaking));
+    const finished=final && !cancelled && !speaking && final.index===final.rows.length-1;
+    const step=final ? final.from+Math.max(0,final.index+(cancelled || speaking ? 0 : 1)) : 0;
+    const event=watch.update(dt,!!flight && !finished,step,cancelled);
     if(event){
       if(flight?.kind==='final')clearTransmission();
       if(event.strip && !flight){
@@ -189,10 +192,14 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(flight.kind && (state.audio?.alertActive || waitingForCrew(flight.time)))return;
     const row=flight.rows[++flight.index];
     if(!row)return clearTransmission();
+    if(flight.kind==='final' && !watch.canStart(flight.from+flight.index))return clearTransmission();
     flight.time=0;
     radio.stop();
     caption(row);
-    radio.play(row.role,row.line,flight.kind==='final'?watch.addressed:undefined);
+    if(flight.kind==='final'){
+      const exchange=flight;
+      radio.play(row.role,row.line,watch.addressed,()=>{exchange.cancelled=true;});
+    }else radio.play(row.role,row.line);
   }
   function sync(t){
     if(!gates[t.phase] || t.aborting){
