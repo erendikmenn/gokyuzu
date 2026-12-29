@@ -9,6 +9,7 @@
 // QA_AIRCRAFT=a350 (default), a320neo or b737 selects the actual menu card.
 // QA_GUARDS=1 requires both automatic descent and approach on the chosen route.
 // QA_SERVICE=1 checks boarding and unloading by progress and dry weight.
+// QA_SERVICE_KEYS=1 requires visible F7 job prompts and F9 request/readback controls.
 // QA_HANDOVER=1 interrupts a rolling automatic taxi and requests a fresh clearance after braking.
 // QA_STATIONS=1 checks named pilot recordings against the local banks for this build.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
@@ -32,6 +33,7 @@ const model = { a350:'A350', a320neo:'A320neo', b737:'737-800' };
 assert.ok(Object.hasOwn(model,aircraft), 'Unsupported passenger aircraft');
 const guards = process.env.QA_GUARDS === '1';
 const service = process.env.QA_SERVICE === '1';
+const serviceKeys = process.env.QA_SERVICE_KEYS === '1';
 const rate = Number(QA_RATE);
 const routeShot = airborneShots(Number(process.env.QA_AIRFRAMES || 0));
 assert.ok([1,2,4,8,16].includes(rate));
@@ -47,7 +49,17 @@ page.setDefaultTimeout(36000);
 const key = name => page.keyboard.press(name);
 const pause = ms => page.waitForTimeout(ms);
 const action = op => page.locator('.gk-apron [data-op="' + op + '"]:visible').first();
-const press = (op = 'next') => action(op).click({ timeout: 9000 });
+const press = async (op = 'next') => {
+  const job = op === 'service';
+  const button = action(job ? 'next' : op);
+  if (serviceKeys && (job || op === 'rejoin')) {
+    assert.equal(await button.getAttribute('aria-keyshortcuts'), 'F7');
+    assert.equal(await button.evaluate(b => getComputedStyle(b,'::after').content), '"F7"');
+    await key('F7');
+    return;
+  }
+  await button.click({ timeout: 9000 });
+};
 
 async function shot(label) {
   if (QA_NOSHOTS === '1') return;
@@ -259,7 +271,7 @@ async function phase(name, timeout = 180000) {
 }
 
 async function authorize(label, op, role) {
-  await acknowledgeDeparture(page, op);
+  await acknowledgeDeparture(page, op, serviceKeys);
   const at = await record(label);
   assert.equal(at.atc.role, role);
   assert.ok(at.atc.cleared && at.speedKt < .3 && at.parking);
@@ -305,14 +317,14 @@ async function depart() {
   await press('watch');
   await pause(1800);
   await shot('groundview');
-  await press();
+  await press('service');
   if (service) {
     await serviceFrame('docking', .36, 'sleeve');
     await serviceFrame('docking', .85, 'contact');
   }
   await phase('empty');
   await record('equipment');
-  await press();
+  await press('service');
   await phase('refuel|load');
   if (start.fuel < start.goal) {
     await serviceFrame('refuel', .5, 'tanker');
@@ -329,13 +341,13 @@ async function depart() {
     await action('next').focus();
     await shot('loadCommand');
   }
-  await press();
+  await press('service');
   await transfer(true);
   await phase('loaded');
   const loaded = await record('bags');
   assert.ok(loaded.bags > 0 && loaded.bags === start.planned);
   assert.ok(Math.abs(loaded.fuel - start.goal) < 2);
-  await press();
+  await press('service');
   await phase('push');
   await authorize('pushback', 'next', 'Ground');
   await phase('towing');
@@ -509,14 +521,14 @@ async function arrive() {
     if (await action('watch').getAttribute('aria-pressed') !== 'true') await press('watch');
     await shot('returnCrew');
   }
-  await press();
+  await press('service');
   if (service) {
     await serviceFrame('docking', .36, 'returnSleeve');
     await serviceFrame('docking', .85, 'returnContact');
   }
   await phase('unload');
   await record('unload');
-  await press();
+  await press('service');
   await transfer(false);
   await phase('empty');
   assert.equal((await record('empty')).bags, 0);
