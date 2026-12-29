@@ -88,7 +88,8 @@ export function worldApron(field,airport,group,spec) {
   const mapped=group?.getObjectByName('airfield-'+icao);
   // The fallback station is visible only while its own apron has no
   // resident survey. Its short paths are scenery, not taxi clearances.
-  const station=field.needsTiles && group?.getObjectByName('world-gate-'+icao)?.parent?.getObjectByName('regional-station');
+  const bay=field.needsTiles && group?.getObjectByName('world-gate-'+icao);
+  const station=bay?.parent?.getObjectByName('regional-station');
   for (const [id,name] of [['aprons','apt-apron'],['taxiways','apt-taxiway'],['terminals','apt-building']]) {
     const mesh=mapped?.getObjectByName(id);
     if(mesh?.geometry?.index) children.push({name,geometry:mesh.geometry});
@@ -146,7 +147,7 @@ export function worldApron(field,airport,group,spec) {
         connections=openTaxi ? openTaxi(survey,spec.span) : survey;
         // Only a measured transverse lane generates a concrete lead-in.
         // Keep it out of the probe used to discover new centre lines.
-        const slab=streamedLead(gate,paths,strips);
+        const slab=streamedLead(gate,paths,strips,bay?.getObjectByName('gate-underlay')?.geometry);
         if(slab && connections.includes(slab.lane)){
           const {start,end,half}=slab;
           const p={...gate,h};

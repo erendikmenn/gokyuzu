@@ -87,6 +87,23 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
     current=chart(lane,[edge,gap.reverse()]);
     assert.ok(!support(0,86),'a narrow or offset real hole prevents the extension');
   }
+  // E20 and C15B: the original apron can end before the 65 m seam.
+  // Only the already installed underlay can carry the first section.
+  const early=rect(-56,-41,56,44);
+  current=chart(lane,[early]);
+  assert.ok(support(0,53) && support(0,86));
+  assert.ok(!support(14,53),'do not borrow the whole service rectangle');
+  const absent=worldApron({...site,gate:surface.gate},airport,null,a350);
+  assert.ok(!pavement(absent,gate,260)(point(0,53)),'no mounted concrete');
+  current=chart([point(16,62),point(180,72)],[early]);
+  assert.ok(!support(0,53),'a lane that misses the axis cannot justify the underlay');
+  current=chart(Object.assign([...lane],{apronExit:true}),[early]);
+  assert.ok(!support(0,53),'no generated route may open the early lead');
+  const nearLane=[point(-110,56),point(180,57)];
+  current=chart(nearLane,[rect(-56,-41,56,31)]);
+  assert.ok(support(0,37),'the measured lane meets the permanent underlay');
+  current=chart(lane,[early,rect(-4,40,6,43).reverse()]);
+  assert.ok(!support(0,42) && !support(0,53),'a real inner hole prevents the link');
   const notch=[...edge.slice(0,3),point(5,82),point(5,69),point(3,69),point(3,83),edge.at(-1)];
   current=chart(lane,[notch]);
   assert.ok(!support(0,86),'the outer edge folds back');

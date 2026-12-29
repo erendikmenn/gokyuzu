@@ -3,11 +3,15 @@
 // neither the tug nor the wheels.
 import { clearance } from './taxi-graph.js';
 
-export function standLead(gate, paths) {
+// Common dimensions of the concrete spine already mounted below
+// streamed stands. These are not the limits of the painted lead-in.
+export const standSpine = Object.freeze({half:13, seam:65});
+
+export function standLead(gate, paths, start=standSpine.seam) {
   const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
   const lateral=p=>(p.x-gate.x)*c+(p.z-gate.z)*s;
   const aft=p=>(p.z-gate.z)*c-(p.x-gate.x)*s;
-  const start=65,limit=94,half=13;
+  const limit=94,half=standSpine.half;
   let crossing=Infinity, lane;
   for(const path of paths)for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i],u=lateral(a),v=lateral(b);
@@ -60,10 +64,17 @@ export function outerLead(gate, paths, lead) {
 // Derive both the visible connector and its bearing surface from one
 // immutable, airport-wide chart. An individual z14 tile can contain the
 // crossing lane without the neighbouring tile's hole or apron edge.
-export function streamedLead(gate,paths,strips) {
+export function streamedLead(gate,paths,strips,underlay) {
   if(!gate.mapped || !paths?.aprons?.length || !strips.length)return;
-  const link=standLead(gate,paths);
-  if(!link || link.lane.apronExit || !outerLead(gate,paths,link))return;
+  // The permanent stand has a concrete spine through the first 65 m.
+  // Only use it for a measured connection through one exposed edge.
+  let link=standLead(gate,paths);
+  if(!link || !outerLead(gate,paths,link)) {
+    if(!underlay?.getAttribute('position')?.count)return;
+    link=standLead(gate,paths,0);
+    if(!link || !outerLead(gate,paths,link))return;
+  }
+  if(link.lane.apronExit)return;
   const {start,end,half}=link;
   const back=(start+end)/2,radius=Math.hypot(half,(end-start)/2);
   const mid={x:gate.x-back*Math.sin(gate.heading),z:gate.z+back*Math.cos(gate.heading)};

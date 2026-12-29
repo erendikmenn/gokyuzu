@@ -20,7 +20,7 @@ import { surfaceFrame } from './surface-frame.js';
 import { pierSix, pierSixMesh, pierSixKey } from './gatwick-pier.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms, taxiShoulder, taxiBorder } from './world-airfield-runway.js';
-import { standLead, streamedLead } from '../../ground/stand-lead.js';
+import { standLead, standSpine, streamedLead } from '../../ground/stand-lead.js';
 import { taxiStrips } from '../../ground/runways.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
@@ -481,7 +481,10 @@ function standApron(parent,field,link,stand,night,underlay=false) {
     const noseEdge=-40,side=underlay?40:39,rear=underlay?41:39;
     const level=underlay?0:-.086;
     pad.polygon([[at(noseEdge,-side),at(noseEdge,side),at(rear,side),at(rear,-side)]],level);
-    if(underlay)pad.polygon([[at(rear,-13),at(rear,13),at(65,13),at(65,-13)]],level);
+    if(underlay) {
+      const {half,seam}=standSpine;
+      pad.polygon([[at(rear,-half),at(rear,half),at(seam,half),at(seam,-half)]],level);
+    }
     // A surveyed apron can stop under the bridge (CDG A38) or short
     // of the two sign posts. Follow only the actual installed feet,
     // leaving the rest of the terminal frontage and tow graph alone.
@@ -952,8 +955,11 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       chart=current;
       // Deduplication applies to runway meshes only. The tug must
       // respect both recorded limits, even on a renumbered strip.
-      const link=current && streamedLead(gate,current,taxiStrips(field.airport));
-      lead=link && standApron(object,field,link,null,night);
+      const link=current && streamedLead(gate,current,taxiStrips(field.airport),pad?.geometry);
+      // The stable underlay already occupies the near 65 m. Draw only
+      // the part beyond it, without overlapping the same pavement.
+      lead=link?.end>standSpine.seam ?
+        standApron(object,field,{...link,start:standSpine.seam},null,night) : null;
       if(lead)lead.position.set(x,field.elevation,z);
     }
     if(lead)lead.visible=visible;
