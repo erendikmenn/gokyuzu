@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeBuffers } from './radio-probe.mjs';
 import { inspectTransfer } from './pair-service.mjs';
-import { tagPair, airborneShots, installFrameContext, correlateFrames } from './pair-track.mjs';
+import { tagPair, capturePose, airborneShots, installFrameContext, correlateFrames } from './pair-track.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
@@ -46,20 +46,11 @@ const pause = ms => page.waitForTimeout(ms);
 const action = op => page.locator('.gk-apron [data-op="' + op + '"]:visible').first();
 const press = (op = 'next') => action(op).click({ timeout: 9000 });
 
-function exposure() {
-  const s = window.__game, f = s?.view, p = f?.position;
-  const wall = performance.now();
-  if (!p || !s.readyAt) return { wall };
-  const offset = s.world?.runways?.headingOffset?.(p.x,p.z) || 0;
-  return { wall, pose: { t: f.simTime, x: p.x, z: p.z, altitude: f.altitude,
-    trueHeading: (f.heading + offset + 360) % 360, rate: s.longHaul?.cruise?.clock?.rate } };
-}
-
 async function shot(label) {
   if (QA_NOSHOTS === '1') return;
-  const { wall: start, pose: before } = await page.evaluate(exposure);
+  const { wall: start, pose: before } = await page.evaluate(capturePose);
   const data = await page.screenshot({ type: 'jpeg', quality: 92, timeout: 12000 });
-  const { wall: end, pose: after } = await page.evaluate(exposure);
+  const { wall: end, pose: after } = await page.evaluate(capturePose);
   report.screenshots.push({ label, start, end, before, after });
   if (QA_STREAM) emit('shot', { label, data: data.toString('base64') });
   else writeFileSync(join(dir, label + '.jpg'), data);

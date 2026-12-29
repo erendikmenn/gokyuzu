@@ -24,6 +24,38 @@ export function tagPair(report) {
   }
 }
 
+// Only when a still is requested. Read the last rendered camera matrix,
+// not the aircraft heading: the chase rig can lag, bank or look sideways.
+// Keep the raw page tags as [slot, x, y, blend, source kind]. The actual
+// visible layers depend on the fragment, so do not infer a single texture.
+export function capturePose(scope=window) {
+  const s=scope.__game, f=s?.view, p=f?.position;
+  const wall=performance.now();
+  if (!p || !s.readyAt) return {wall};
+  const offset=s.world?.runways?.headingOffset?.(p.x,p.z) || 0;
+  const deg=180/Math.PI;
+  const heading=h=>(h+offset+360)%360;
+  const terrain=s.world?.terrain, stats=terrain?.stats;
+  const pose={t:f.simTime,x:p.x,z:p.z,altitude:f.altitude,
+    trueHeading:heading(f.heading),rate:s.longHaul?.cruise?.clock?.rate};
+  const m=s.camera?.matrixWorld?.elements;
+  if(m && m.length===16) {
+    const yaw=Math.atan2(-m[8],m[10])*deg;
+    pose.camera={mode:s.cameraRig?.mode,fov:s.camera.fov,aspect:s.camera.aspect,
+      trueHeading:Math.hypot(m[8],m[10])<1e-6?null:heading(yaw),
+      pitch:Math.asin(Math.max(-1,Math.min(1,-m[9])))*deg,
+      roll:Math.atan2(m[1],m[5])*deg,matrix:Array.from(m)};
+  }
+  if(stats) {
+    const images=[];
+    const tags=terrain.surveyPages?.uPhotoPage?.value;
+    tags?.forEach(({x,y,z,w},slot)=>{if(x>=0 && z>0)images.push([slot,x,y,z,w]);});
+    pose.surface={source:stats.colourSource,page:stats.colourPage,dem:stats.dem,
+      heightSource:stats.heightSource,region:stats.region,images};
+  }
+  return {wall,pose};
+}
+
 // Optional route stills spread over the whole flight. A shortcut may cross
 // several thresholds at once. Capture the current view just once in that case.
 export function airborneShots(count) {

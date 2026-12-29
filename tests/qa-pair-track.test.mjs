@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {routeProjection} from '../src/maps/world/game-route.js';
-import {airborneShots,tagPair,installFrameContext,correlateFrames} from '../tools/qa/pair-track.mjs';
+import {airborneShots,capturePose,tagPair,installFrameContext,correlateFrames} from '../tools/qa/pair-track.mjs';
 
 // Rendered coordinates are east / south. Exercise the date line and a
 // high-latitude crossing, including a still spanning two geodetic longitudes.
@@ -74,3 +74,26 @@ assert.deepEqual(stall.longFrames,[
   {index:1,durationMs:90,overlapMs:54},{index:2,durationMs:132.25,overlapMs:115},
 ]);
 console.log('PASS slow-frame positions, surface sources, program changes, slant and wall-clock overlap');
+
+// A chase camera looking east while an aircraft flies north must not
+// report its nose direction as the view direction.
+{
+  const plane={heading:355,simTime:3,position:{x:8,y:15,z:-4},altitude:15};
+  const tags=[{x:-1,y:-1,z:0,w:0},{x:240,y:317,z:.75,w:2}];
+  const terrain={stats:{colourSource:'survey-4',colourPage:'s2/4/240/317.webp'},
+    surveyPages:{uPhotoPage:{value:tags}}};
+  const matrix=[0,0,1,0, 0,1,0,0, -1,0,0,0, 0,10,-10,1];
+  const scene={__game:{readyAt:1,view:plane,camera:{matrixWorld:{elements:matrix},fov:63},
+    cameraRig:{mode:'chase'},world:{terrain,runways:{headingOffset:()=>10}}}};
+  const {pose}=capturePose(scene);
+  assert.equal(pose.trueHeading,5);
+  assert.equal(pose.camera.trueHeading,100);
+  assert.equal(pose.camera.mode,'chase');
+  assert.equal(pose.surface.source,'survey-4');
+  matrix[8]=0;matrix[9]=-1;tags[1].x=-1;
+  assert.equal(pose.camera.matrix[8],-1);
+  assert.deepEqual(pose.surface.images,[[1,240,317,.75,2]]);
+  assert.equal(capturePose(scene).pose.camera.trueHeading,null);
+  assert.equal(capturePose({}).pose,undefined);
+}
+console.log('PASS optional camera and page tags in stills');
