@@ -318,8 +318,12 @@ export function createSurveyImagery(renderer, u, quality) {
     // Overrule dry imagery only when the four wet texels can submerge
     // even the driest possible parent. Unmapped and partial shorelines
     // keep the previous survey or measured sea-level fallback.
-    if(lower>=80)return !!coastConfidence && upper*(1-coastConfidence(point))<80;
-    return detail&&upper<80?true:null;
+    if(detail && upper<80)return true;
+    // A wet 4/degree page cannot establish water alone. It must also
+    // never suppress stronger evidence from the resident vector tile.
+    const ceiling=detail?upper:255;
+    if(coastConfidence && ceiling*(1-coastConfidence(point))<80)return true;
+    return lower>=80?false:null;
   }
   function infield({lon,lat}) {
     const x=wrap(Math.floor((lon+180)*20),7200),y=Math.floor((90-lat)*20);

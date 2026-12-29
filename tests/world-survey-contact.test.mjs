@@ -46,7 +46,7 @@ async function join(n,mask,longitude=0,parent,fill,overview) {
   for(let i=0;i<25;i++){layer.update(at(.01,.01),.17);await new Promise(r=>setImmediate(r));}
   assert.equal(layer.stats.waterRimKiB,0,'full masks also supply border alpha');
   const before=reads;
-  return {at:(x,y)=>layer.water(at(x,y)),cells:u.uPhotoPage.value,stats:layer.stats,
+  return {at:(x,y,coast)=>layer.water(at(x,y),coast),cells:u.uPhotoPage.value,stats:layer.stats,
     close(){
       assert.equal(layer.stats.contactPages,ids.size);
       assert.equal(reads,before);
@@ -55,6 +55,23 @@ async function join(n,mask,longitude=0,parent,fill,overview) {
       assert.equal(layer.stats.contactPages,0);
       assert.equal(layer.stats.waterMaskKiB,0);
     }};
+}
+// Above a measured +2 m surface, null would fall back to dry land.
+{
+  const photo=await join(20,[0,0,0,0],0,0,null,255);
+  const wet=()=>photo.at(128,128,()=>1);
+  const coarse=photo.cells.slice(9,18),near=photo.cells.slice(18,27);
+  for(const p of [...coarse,...near])p.z=0;
+  assert.equal(wet(),true,'a dry overview cannot hide a full water polygon');
+  for(const ring of [coarse,near])for(const t of [.1,.5,.9,1]){
+    for(const p of ring)p.z=t;
+    assert.equal(wet(),true,'mapped water throughout separate 4 and 20 fades');
+    if(ring===coarse && t===1){
+      assert.equal(photo.at(128,128,()=>0),null,'a coarse wet image alone is insufficient');
+      assert.equal(photo.at(128,128,()=>.6),null,'a partial vector cannot confirm coarse water');
+    }
+  }
+  photo.close();
 }
 // At a missing northwest corner the shader's surveyJoin has zero
 // support. A partial fine blend would report 255/4 = 63.75 (water)
