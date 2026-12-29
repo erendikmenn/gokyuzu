@@ -57,6 +57,8 @@ uniform vec4 uTwilightSun;
 uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
+float riverCrest=0.;
+vec2 waterFlow=vec2(0.);
 vec3 streetLights = vec3(0.);
 // Retain local contrast under moonlight without adding ambient light
 // over water. The nonlinear response lifts unlit roofs, not urban spill.
@@ -163,6 +165,15 @@ vec4 worldPhoto() {
       vec3 color=localStrand(geo)*(1.+grains.r*.17+grains.g*.12);
       image=blendSurvey(image,vec4(color,1.),confidence*(1.-image.a));
     }
+    // Retain only neutral highlights with inland water and a measured
+    // drop. A dark channel, dry bank, snow cap or low tide gets none.
+    if(uNight<.5 && shore<.5 && features.b>.5 && explicitCoast>.15 && vSfWorld.y>14.) {
+      float white=min(image.r,min(image.g,image.b));
+      float neutral=1.-smoothstep(.12,.42,max(image.r,max(image.g,image.b))-white);
+      riverCrest=coverage*smoothstep(.5,.96,features.b)*explicitCoast*image.a*neutral*smoothstep(.047,.40,white)
+        *smoothstep(14.,34.,vSfWorld.y)*(1.-smoothstep(uSnowLine-110.,uSnowLine,vSfWorld.y))
+        *smoothstep(0.,.045,uShelfSolar)*(1.-smoothstep(8500.,18500.,range));
+    }
     float strength=coverage*(1.-explicitCoast);
     if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
       float filled=(1.-image.a)*land*strength;
@@ -260,6 +271,22 @@ function fragment(sh) {
       wcol=mix(wcol,vec3(.058,.305,.29),clarity*detail);
     }
     float swash =`)
+    .replace('float maxSlope =', `riverCrest*=smoothstep(.038,.15,faceSlope);
+  waterFlow=fn.xz/max(.16,length(fn.xz));
+  float maxSlope =`)
+    .replace('    if (uDebug > 0.5) sfDbg =', `    if(riverCrest>.001) {
+      // Alternate two moving wave phases. Each resets only while the
+      // other phase is fully visible, even in rapidly changing flow.
+      float phase=fract(uTime*.24);
+      vec2 drift=.21*waterFlow;
+      vec2 first=textureGrad(uWaveTex,vSfWorld.xz / 97.0 - drift*phase,sfGx/97.,sfGy/97.).rb;
+      vec2 nextWave=textureGrad(uWaveTex,vSfWorld.xz / 97.0 - drift*fract(phase+.5),sfGx/97.,sfGy/97.).rb;
+      vec2 sheet=mix(nextWave,first,1.-smoothstep(0.,1.,abs(2.*phase-1.)));
+      float lace=smoothstep(.32,.69,.60*sheet.r+.40*sheet.g);
+      float spray=riverCrest*(.08+.92*lace);
+      wcol=mix(wcol,vec3(.50,.645,.64),spray);
+    }
+    if (uDebug > 0.5) sfDbg =`)
     .replace(snowRise.glsl('vSfWorld'),'0.')
     .replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n'+surveyNight)

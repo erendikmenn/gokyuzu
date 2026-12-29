@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { createTerrainShared, createTerrainMaterial, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 import { terrainLighting } from '../src/world-sf/terrain.js';
+import { flightMaterial } from '../src/maps/world/survey-material.js';
 const shared = createTerrainShared({rootMinX:0,rootMinZ:0});
 const style = terrainLighting({daylight:true,quality:{deviceClass:'desktop'}}, shared);
 const initial = {...terrainMaterialState};
@@ -27,3 +28,23 @@ for (const s of [a,b]) assert.ok(s.fragmentShader.includes('sfWaveSlope'));
 native.dispose();
 survey.dispose();
 console.log('PASS independent regional and streamed variants of the native material');
+
+// The water tint and moving foam are installed on the streamed survey.
+// Check the generated program so a renamed insertion point in the common
+// SF shader cannot leave downward flow disconnected from its wave phases.
+assert.doesNotMatch(a.fragmentShader,/riverCrest|waterFlow|waterTint/);
+for(const id of ['low','high']){
+  const m=flightMaterial({daylight:true,quality:{id,deviceClass:'desktop'}},
+    createTerrainShared({rootMinX:0,rootMinZ:0}));
+  const src=shader(m).fragmentShader;
+  assert.match(src,/if\(uNight<\.5 && shore<\.5 && features\.b>\.5/);
+  assert.match(src,/waterFlow=fn\.xz/);
+  const drop=src.indexOf('riverCrest*=smoothstep');
+  const spray=src.indexOf('if(riverCrest>');
+  assert.ok(drop>src.indexOf('float faceSlope =') && drop<spray);
+  assert.ok(spray<src.indexOf('diffuseColor.rgb = mix(wcol, land'));
+  const waves=src.slice(spray,src.indexOf('float spray=',spray));
+  assert.equal(waves.match(/textureGrad\(uWaveTex,/g)?.length,2);
+  assert.ok(waves.includes('- drift*phase') && waves.includes('- drift*fract(phase+.5)'));
+  m.dispose();
+}

@@ -44,7 +44,10 @@ test('native wave phase and time survive an origin change even with an unloaded 
   const code = shader.fragmentShader;
   const samples = code.split('\n').filter(line=>line.includes('textureGrad(uWaveTex'));
   assert.equal(samples.filter(line=>/foamN|float sets/.test(line)).length,2);
-  assert.equal(samples.length,8);
+  const rapids=samples.filter(line=>line.includes('drift*'));
+  assert.equal(samples.length-rapids.length,8,'native ocean and surf samples');
+  assert.equal(rapids.length,2,'two phases only on mapped bright rapids');
+  assert.ok(rapids.every(line=>line.includes('uSfAnchor / 97.0')));
   assert.ok(samples.every(line=>line.includes('fract(') && line.includes('uSfAnchor')));
   assert.ok(code.includes('sfWaveSlope(vSfNear, sfDist, sfGx, sfGy)'));
   const p = {lon:179.999999,lat:10,altitudeM:1400,x:8192*1132+4096-.1,z:-4096-.1};
@@ -56,7 +59,7 @@ test('native wave phase and time survive an origin change even with an unloaded 
   assert.equal(u.uTime.value,.25);
   for (const k of ['x','y']) {
     assert.equal(second[k]-first[k],8192);
-    for (const period of [2900,1100,67,23.3,241,7.9,31,610]) {
+    for (const period of [2900,1100,67,23.3,241,7.9,31,610,97]) {
       const x = k==='x'?p.x:p.z;
       const shift = phase(x,first[k],period)-phase(x,second[k],period);
       assert.ok(Math.abs(shift-Math.round(shift))<1e-9);
