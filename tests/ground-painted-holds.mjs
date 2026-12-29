@@ -1,9 +1,18 @@
 // Recover the actual stop paint facing a jet waiting to cross. A neighbouring
 // parallel runway can put *its* reverse-facing bars under the tail. The sign
 // supplies a search direction and a runway pair, never a substitute for paint.
+import {Vector3} from 'three';
 import {holdPosition} from '../src/ground/hold-position.js';
 
 const normalize=id=>id.replace(/^0(?=\d)/,'');
+
+// The same body axis as the physics host, measured at the radome and
+// projected back to the airport grid for long-haul arrivals.
+export function paintedNoseClearance(paint,ident,view) {
+  const {spec}=view;
+  const point=d=>paint.position(new Vector3(0,0,-spec.length/2-d).applyQuaternion(view.quaternion).add(view.position));
+  return paintedClearance(paint,ident,point(0),point(1),spec);
+}
 
 export function paintedClearance({geometry,origin,signs},ident,nose,front,spec) {
   const {x,z}=nose, len=Math.hypot(front.x-x,front.z-z);

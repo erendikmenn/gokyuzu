@@ -3,6 +3,7 @@
 // --all covers every landing direction and all three airliners, sequentially.
 import assert from 'node:assert/strict';
 import { groundGame, models, wheelContact, wheelSurface } from './ground-game.mjs';
+import { paintedNoseClearance } from './ground-painted-holds.mjs';
 import jet from '../src/aircraft/a350/spec.js';
 import narrow from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
@@ -39,6 +40,14 @@ function taxi(id,ident,spec){
   const wheels=spec.contacts.filter(c=>c.kind==='main' || c.kind==='nose');
   let frames=0;
   for(const leg of ident ? lane.legs : [...(lane.legs||[{phase:'route'}]),{phase:'holdShort'}]){
+    if(leg.phase==='cross'){
+      const id=leg.strip.ident, previous=lane.legs[lane.legs.indexOf(leg)-1];
+      const bar=paintedNoseClearance(g.gate.regionalPaint,id,f);
+      // Some native taxiways carry only reverse-facing markings. If a
+      // painted hold changed the target, verify it independently here.
+      if(previous.mark!=null)assert.ok(bar,label+' '+id+' hold has no matching sign and stripes');
+      if(bar)assert.ok(bar.distance>0,label+' '+id+' nose passed hold bar by '+(-bar.distance).toFixed(2)+' m');
+    }
     permit(leg.phase,leg.phase==='route'?'autoTaxi':leg.phase==='holdShort'?'lineUp':'autoIn');
     while(['taxiIn','taxiOut','lineUp'].includes(t.phase)){
       assert.ok(frames++<50000,label+' stalled');

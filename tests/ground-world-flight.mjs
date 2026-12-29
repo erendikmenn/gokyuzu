@@ -29,9 +29,9 @@ import { resume } from './ground-resume.mjs';
 import { gatePositions } from '../data/world/airfield-gates.js';
 import { airfieldPlans } from '../data/world/airfield-plans.js';
 import { loadTaxiCharts } from './ground-charts.mjs';
-import { paintedClearance } from './ground-painted-holds.mjs';
+import { paintedNoseClearance } from './ground-painted-holds.mjs';
 import { parkedColliders } from './ground-parked.mjs';
-import { atStand, openTaxiPaths } from '../src/ground/stands.js';
+import { openTaxiPaths } from '../src/ground/stands.js';
 import { distance, groundField, groundGame, models, wheelContact, wheelSurface } from './ground-game.mjs';
 import a350 from '../src/aircraft/a350/spec.js';
 import a320neo from '../src/aircraft/a320neo/spec.js';
@@ -320,9 +320,8 @@ if(!gateArrival){
       if(leg.short)assert.ok(t.atc.instruction.includes('hold short of runway '+leg.short.ident));
       if(leg.phase==='cross'){
         if(checkHolds) {
-          const pose={...f.position,h:f.heading},r=leg.strip.ident;
-          const project=d=>holdPaint.position(atStand(pose,spec.length/2+d));
-          const bar=paintedClearance(holdPaint,r,project(0),project(1),spec);
+          const r=leg.strip.ident;
+          const bar=paintedNoseClearance(holdPaint,r,f);
           assert.ok(bar,to+' '+r+' no matching native hold bar');
           assert.ok(bar.distance>0,to+' '+r+' nose passed hold bar by '+(-bar.distance).toFixed(2)+' m');
           console.log(to,r,bar.sign,bar.distance.toFixed(2),'m nose to hold bar');
