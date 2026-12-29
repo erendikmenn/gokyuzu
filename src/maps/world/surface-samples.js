@@ -272,13 +272,26 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
       float wear=smoothstep(90.,560.,dist)*(1.-walk)*(1.-bridge)*sfExpIn;
       float patina=wear*onRoad*mix(.25,.56,residential);
       vec3 exposed=mix(vec3(.108,.111,.112),vec3(.256,.239,.208),smoothstep(.05,.44,groundLight));
+#ifdef WORLD_FLIGHT
+      // Distinguish the shoulder at approach height. Sub-pixel
+      // roads retain the original finish in the distance.
+      float focus=1.-smoothstep(1.15,3.95,sfExpPx);
+      float outside=(1.-smoothstep(.05,.93+.45*sfExpPx,abs(rd+.16)));
+      vec3 shoulder=mix(exposed,land,.37);
+#endif
       land=mix(asphalt.rgb,exposed,patina);
+#ifdef WORLD_FLIGHT
+      land=mix(land,shoulder,0.25*outside*focus*wear*(1.-features.b));
+#endif
       // Align the ground transition to the concrete on elevated spans.
       land=mix(land,vec3(.058,.056,.054),bridge*onRoad*sfExpIn);
       if(types.a>0.) {
         float edge=1.-smoothstep(.06,.18+sfExpPx*.5,abs(rd+.66));
         float paint=features.g*smoothstep(1.2,2.6,-rd);
         paint+=edge*min(.85,.15/sfExpPx);
+#ifdef WORLD_FLIGHT
+        paint=min(1.,paint*(1.+0.24*smoothstep(85.,295.,dist)*focus));
+#endif
         land=mix(land,vec3(.63,.61,.55),paint*types.a*onRoad*gNear*sfExpIn);
       }
     }

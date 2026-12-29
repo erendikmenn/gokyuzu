@@ -40,6 +40,7 @@ for(const id of ['low','high']){
   assert.match(src,/if\(uNight<\.5 && shore<\.5 && features\.b>\.5/);
   assert.match(src,/waterFlow=fn\.xz/);
   assert.ok(src.indexOf('inlandPhoto=mix(')>0);
+  assert.match(src,/shoulder,[^;]+focus[^;]+\(1\.-features\.b\)/);
   assert.ok(src.indexOf('wcol=mix(wcol,channel.rgb')>src.indexOf('inlandPhoto=mix('));
   const edge=src.slice(src.indexOf('// Damp sediment'),src.indexOf('riverEdge=vec4(silt'));
   assert.ok(edge.includes('image.a>.15') && edge.includes('shore<.5'));
