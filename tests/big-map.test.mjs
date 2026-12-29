@@ -103,6 +103,35 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
         local && visibleCalls>0 && quiet && draws>visibleCalls && JSON.stringify(g.route.waypoints)===before,
         [local,visibleCalls,quiet,requests,draws].join(' '));
     }
+    // At this landscape height the four live controls sit on top of
+    // the chart in two columns, with two long rulers below the route.
+    for (const [from,to,x,z] of [['EGLL','EDDF',649000,133000],['LTFM','LFPG',-2100000,-820000]]) {
+      const W=247,H=183;
+      const sample=structuredClone(flight);
+      sample.region.local={minX:-3500000,maxX:3500000,minZ:-3500000,maxZ:3500000};
+      sample.runways.airports[0].icao=from;
+      Object.assign(sample.runways.airports[1],{icao:to,center:{x,z}});
+      registry.world.arrival.icao=to;
+      const g=open('a320neo',sample,{W,H,start:{x:0,z:0,heading:1.5,altitude:880,speed:125}});
+      g.map.close();
+      Object.assign(page.window,{innerWidth:500,innerHeight:263});
+      const controls=g.root.querySelector('.gkn-ctl');
+      Object.assign(controls,{offsetLeft:162,offsetTop:8,offsetWidth:77,offsetHeight:77});
+      const c=g.root.querySelector('canvas').getContext('2d'),fill=c.fillText,labels=new Map();
+      c.fillText=function(s,x,y){
+        if(s===from || s===to)labels.set(s,{x,y,right:x+this.measureText(s).width});
+        fill.call(this,s,x,y);
+      };
+      g.route.add(x*.35,z*.35);
+      g.route.add(x,z);
+      g.map.open();
+      g.press('Tüm harita / rota');
+      const visible=[...labels.values()].every(a=>a.y+7<H-71 && (a.right<controls.offsetLeft || a.y-7>85));
+      const tip=g.at(x,z);
+      check('compact chart clears controls and scale '+from+' '+to,labels.size===2 && visible && tip[0]+14<162,
+        JSON.stringify([tip,...labels]));
+      g.map.close();
+    }
   } finally {
     if (saved) registry.world=saved;
     else delete registry.world;

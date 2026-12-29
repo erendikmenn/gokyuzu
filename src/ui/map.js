@@ -43,6 +43,12 @@ const HUB_SLOTS = [
   ...[0, -26, 26, -44, 44].flatMap(dy => [[0, dy], [-20, dy], [20, dy]]),
   ...[0, -26, 26].flatMap(dy => [[-36, dy], [36, dy]]),
 ];
+// The airport anchor is placed 26px above its field. Try both
+// sides and an equally close spot below before sending a code north.
+const FIELD_SLOTS = [
+  [0, 0], [0, 52], [0, -8], [0, -14], [-20, 26], [20, 26],
+  [-20, 52], [20, 52], ...HUB_SLOTS.slice(1),
+];
 const MAJOR_LANDMARKS = ['golden_gate_bridge', 'alcatraz', 'salesforce_tower', 'sutro_tower', 'coit_tower', 'bay_bridge_west'];
 const ICON = {
   map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>',
@@ -266,12 +272,18 @@ const CSS = `
   /* Keep one continuous title slot next to the controls. */
   .gkn-head .gkn-ctl { margin-left: auto; }
 }
-/* The narrowest touch strip still has a full-size close target and
+@media (max-width: 560px) and (max-height: 560px) {
+  .gkn-head { gap: 8px; padding-inline: 10px; }
+  .gkh .gkn.open:has(.gkn-head.gkn-notice:not(.has-warning)) ~ .gkh-toast { padding-block: 1px; line-height: 1.12; }
+  .gkn-head:has(.gkn-ctl) .gkn-title small:not(.gkn-been) { display: none; }
+}
+/* The narrowest strip still has a full-size close target and
    accessible text, showing just its cross beside the four map buttons. */
-@media (max-width: 480px) and (orientation: landscape) {
-  html.gk-touch .gkn-head .gkn-ctl { gap: 2px; }
-  html.gk-touch .gkn-head .gkn-ctl hr { display: none; }
-  html.gk-touch .gkn-head:has(.gkn-ctl) .gkn-x { font-size: 0; gap: 0; width: 42px; padding: 0; justify-content: center; }
+@media (max-width: 499px) and (orientation: landscape) {
+  .gkn-head .gkn-ctl { gap: 2px; }
+  .gkn-head .gkn-ctl hr { display: none; }
+  .gkn-head:has(.gkn-ctl) .gkn-x kbd { display: none; }
+  .gkn-head:has(.gkn-ctl) .gkn-x { font-size: 0; gap: 0; width: 42px; min-height: 40px; padding: 0; justify-content: center; }
 }
 @media (orientation: landscape) and (max-height: 282px) {
   .gkn-map > .gkn-ctl { display: grid; grid-template-columns: auto auto; }
@@ -348,6 +360,7 @@ export function createNavMap({ hud, route }) {
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false, useSheet = true;
+  let controlRight = 58, controlBottom = 202;
   const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
@@ -490,11 +503,14 @@ export function createNavMap({ hud, route }) {
     // space for the plane, the scale and any controls still over the map.
     const compact = W < 640 || H < 420;
     const margin = compact ? Math.min(pad, Math.max(24, Math.min(W, H) * .16)) : pad;
-    const right = compact && !headerControls ? Math.max(margin, 64) : margin;
+    const onWorld = activeMap().id === 'world';
+    const inset = onWorld ? Math.min(W * .5, controlRight + 16) : 0;
+    const top = onWorld && compact && activeMap().arrival ? Math.max(40, margin) : margin;
+    const right = compact && !headerControls ? Math.max(margin, 64, inset) : margin;
     const bottom = compact && route.waypoints.length ? Math.max(margin, headerControls ? 58 : 80) : margin;
-    view.s = clamp(Math.min((W - margin - right) / w, (H - margin - bottom) / h), sMin(), 0.25);
+    view.s = clamp(Math.min((W - margin - right) / w, (H - top - bottom) / h), sMin(), 0.25);
     view.cx = (x0 + x1) / 2 + (right - margin) / (2 * view.s);
-    view.cz = (z0 + z1) / 2 + (bottom - margin) / (2 * view.s);
+    view.cz = (z0 + z1) / 2 + (bottom - top) / (2 * view.s);
     clampView();
     dirty = true;
   }
@@ -551,10 +567,18 @@ export function createNavMap({ hud, route }) {
     // The narrow layout hides the telemetry row, freeing room for touch
     // controls above the chart. Keep the original buttons and listeners.
     headerControls = window.innerWidth <= 860 && window.innerHeight <= 560 &&
-      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 520);
+      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 384);
     if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
     if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
     W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
+    // Short landscape screens wrap the map buttons into two columns.
+    // Capture their actual footprint once per layout, outside the draw loop.
+    if (!headerControls && activeMap().id === 'world' && ctl.offsetLeft > 0) {
+      controlRight = W - ctl.offsetLeft + 4;
+      controlBottom = ctl.offsetTop + ctl.offsetHeight + 4;
+    } else {
+      controlRight = 58; controlBottom = 202;
+    }
     positionNotice();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(W * dpr), height = Math.round(H * dpr);
@@ -1099,13 +1123,13 @@ export function createNavMap({ hud, route }) {
   function label(str, x, y, color, font, prefer = 'right', halo = 'rgba(4,9,18,0.8)') {
     ctx.font = font;
     const w = ctx.measureText(str).width, h = 13;
-    const hub = prefer === 'hub';
-    if (hub && (x < 0 || y < 0 || x > W || y > H)) return false;
-    const slots = hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
+    const field = prefer === 'field', hub = field || prefer === 'hub';
+    if (hub && (x < 0 || y < (field ? -26 : 0) || x > W || y > H)) return false;
+    const slots = field ? FIELD_SLOTS : hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
     for (const [dx, dy] of slots) {
       const cy = y + dy, y0 = cy - h / 2;
       let x0 = dx < 0 ? x + dx - w : dx > 0 ? x + dx : x - w / 2;
-      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < 210 ? 65 : 5));
+      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < controlBottom + 8 ? controlRight + 7 : 5));
       if (x0 < 4 || x0 + w > W - 4 || y0 < 4 || y0 + h > H - 4) continue;
       if (chartOccupied(placed, x0, y0, x0 + w, y0 + h)) continue;
       placed.push(x0, y0, x0 + w, y0 + h);
@@ -1275,9 +1299,11 @@ export function createNavMap({ hud, route }) {
     const overview = s < .0025 && (activeMap().id==='world' || W < 640 || H < 420);
     const hubs = overview ? activeMap().cities?.filter(c => !c.minor) : null;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
-    placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
-      0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);
     const worldChart = activeMap().id === 'world';
+    // The world scale reaches 5,000 km. A 20 NM allowance puts the
+    // airport code through the ruler when fitting a whole continent.
+    placed.push(W - (headerControls ? 34 : controlRight), 0, W, headerControls ? 44 : controlBottom,
+      0, H - (headerControls ? 46 : 80), overview && !worldChart ? 68 + 20 * NM * s : 240, H);
     // At very short landscape heights the buttons form two columns.
     const twoColumns = worldChart && window.innerHeight <= 282 && window.innerWidth > window.innerHeight;
     const inset = headerControls ? 20 : twoColumns ? 106 : 80;
@@ -1348,7 +1374,7 @@ export function createNavMap({ hud, route }) {
       const off = 26 + Math.min(s * 900, 60);
       const done = !!landed?.[a.icao];
       const code = planned ? a.icao : info?.code || a.icao;
-      if (!label(code + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, planned ? 'hub' : 'center') && done) {
+      if (!label(code + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, planned ? 'field' : 'center') && done) {
         ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#5cf2c8'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
       }
@@ -1456,7 +1482,8 @@ export function createNavMap({ hud, route }) {
   function scaleBar(x, y, s, unit, name, contrast) {
     const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
     let n = nice[0];
-    for (const v of nice) if (v * unit * s <= 150) n = v;
+    const limit = Math.min(150, Math.max(24, W - 84));
+    for (const v of nice) if (v * unit * s <= limit) n = v;
     const w = n * unit * s;
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.moveTo(x + w, y - 4); ctx.lineTo(x + w, y + 4);
