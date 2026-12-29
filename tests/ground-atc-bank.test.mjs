@@ -121,3 +121,23 @@ selected=false;timer();
 assert.equal(events,1);
 assert.ok(!radio.busy());
 console.log('PASS stale runway silence during decode and fallback');
+// A caption-only platform keeps a bounded window for the same decode.
+// A new alert still cancels it before the next voice is started.
+const clock=[];
+const none={...env,speechSynthesis:null,setTimeout(f,ms){clock.push(ms);timer=f;return 1;}};
+const pendingRadio=createATCRadio(active,none,()=>new Promise(ok=>{resolve=ok;}));
+pendingRadio.play('Pilot','ready to taxi.');
+timer();
+assert.deepEqual(clock,[1700,650]);
+assert.ok(pendingRadio.pending());
+active.audio.alertActive=true;
+assert.ok(pendingRadio.pending());
+assert.ok(!pendingRadio.busy());
+assert.ok(!pendingRadio.pending());
+active.audio.alertActive=false;
+resolve(null);await Promise.resolve();
+pendingRadio.play('Pilot','ready to taxi.');
+timer();timer();
+assert.ok(!pendingRadio.pending());
+resolve(null);await Promise.resolve();
+console.log('PASS missing English voice, bounded late decode and urgent interruption');

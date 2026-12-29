@@ -66,11 +66,14 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     release(call);
     try { call.cancel?.(); } catch { /* browser may already be closing */ }
   }
-  function local(call){
+  function valid(call){
+    return state.audio===call.audio && volume(state,env)===call.level && (!call.guard || call.guard());
+  }
+  function local(call,waiting=false){
     if(current!==call)return false;
     if(call.timer)env.clearTimeout(call.timer);
     call.timer=null;
-    if(volume(state,env)!==call.level || (call.guard && !call.guard())){stop();return false;}
+    if(!valid(call)){stop();return false;}
     const synth=env.speechSynthesis;
     try {
       if(synth && !synth.speaking && !synth.pending && !synth.paused) {
@@ -88,6 +91,12 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
         }
       }
     } catch { /* captions still work */ }
+    // If no local English voice can speak, allow an already in-flight
+    // recording a final bounded interval, with the same cancellation guard.
+    if(waiting && current===call && valid(call)){
+      call.timer=env.setTimeout(()=>release(call),650);
+      return true;
+    }
     stop();
     return false;
   }
@@ -105,7 +114,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     env.document?.addEventListener?.('visibilitychange',stop);
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
-    call.timer=env.setTimeout(()=>local(call),1700);
+    call.timer=env.setTimeout(()=>local(call,true),1700);
     readBank(role,env,call.spoken,stationFor(role,text)).then(bank=>{
       if(current!==call || !call.timer)return;
       env.clearTimeout(call.timer);
@@ -121,9 +130,9 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     return true;
   }
   function busy(){
-    if(current && (state.audio!==current.audio || volume(state,env)!==current.level || (current.guard && !current.guard())))stop();
+    if(current && !valid(current))stop();
     return !!current;
   }
   const grace=()=>current?.utterance?18:current?.grace||0;
-  return {play,stop,busy,warm,grace};
+  return {play,stop,busy,warm,grace,pending:()=>!!current};
 }
