@@ -1434,7 +1434,7 @@ export function createNavMap({ hud, route }) {
       isOpen = false;
       localImage?.cancel?.();
       overview?.cancel?.();
-      survey.close();
+      survey.suspend();
       shared.mapOpen = false;
       root.classList.remove('open');
       closePop(); sel = null; hover = null; gesture = null; pointers.clear();

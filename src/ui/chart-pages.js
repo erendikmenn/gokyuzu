@@ -16,7 +16,7 @@ export function surveyFrame(local,wide,meta,bounds,scale) {
 }
 
 const MAX_PAGES=28;
-export function visiblePages(geo,bounds,mpp,has) {
+export function visiblePages(geo,bounds,mpp,has,parents) {
   if (!geo || !has || !Number.isFinite(mpp) || mpp>320) return [];
   const {lon,lat}=geo, mx=111320*Math.max(.08,Math.cos(lat*Math.PI/180)), my=111132;
   const [x0,z0,x1,z1]=bounds;
@@ -53,13 +53,30 @@ export function visiblePages(geo,bounds,mpp,has) {
       if(q.n<=p.n)continue;
       if(q.n!==n){n=q.n;sum=0;}
       sum+=area(q,l,t,r,b);
-      if(sum>=total*(1-1e-8))return false;
+      if(sum>=total*(1-1e-8)){
+        parents?.push(p);
+        return false;
+      }
     }
     return true;
   });
   // At very wide zoom guarantee a low-resolution backdrop under pages
   // dropped to stay inside the chart's memory and request budget.
-  return unique.length<=MAX_PAGES ? unique : wanted.slice(0,MAX_PAGES);
+  if(unique.length<=MAX_PAGES)return unique;
+  if(parents)parents.length=0;
+  return wanted.slice(0,MAX_PAGES);
+}
+
+// A manifest says a sharper tile exists, not when it will be on screen.
+// Carry the pages we already have or are loading under unpainted children.
+// Never request a parent for this pass. A quick zoom can span four levels.
+function paintStack(want,parents,cache,active) {
+  const pending=want.filter(t=>!cache.has(t.name));
+  if(!pending.length || !parents.length)return want;
+  const under=parents.filter(t=>
+    (cache.has(t.name)||active.has(t.name)) &&
+    pending.some(q=>q.n>t.n && q.l<t.r && q.r>t.l && q.t<t.b && q.b>t.t));
+  return under.length ? under.concat(want).sort((a,b)=>a.n-b.n||a.rank-b.rank) : want;
 }
 
 // Do not reveal a rectangular tile at the limit of a partial survey.
@@ -99,7 +116,7 @@ function feather(g,image,mask,dx,dy) {
 
 export function createChartPages(changed){
   const cache=new Map(),active=new Map(),failed=new Map();
-  let want=[],scratch;
+  let want=[],scratch,release;
   async function load(tile,job){
     const {name}=tile;
     try{
@@ -149,17 +166,23 @@ export function createChartPages(changed){
     }
   }
   function draw(c,geo,bounds,s,mpp){
+    if(release){clearTimeout(release);release=null;}
     const now=performance.now();
     for(const [name,until] of failed)if(until<=now)failed.delete(name);
     const has=globalThis.irtifaHasAsset;
-    want=visiblePages(geo,bounds,mpp,has && (key=>!failed.has(key)&&has(key)));
-    const current=new Set(want.map(p=>p.name));
-    for(const [name,job] of active)if(!current.has(name))job.abort();
+    const parents=[];
+    want=visiblePages(geo,bounds,mpp,has && (key=>!failed.has(key)&&has(key)),parents);
+    const stack=paintStack(want,parents,cache,active);
+    const current=new Set(stack.map(p=>p.name));
+    for(const [name,job] of active)if(!current.has(name)){
+      active.delete(name);
+      job.abort();
+    }
     // Subpixel overlap keeps adjoining pages watertight under rotation and at
     // fractional device scales. Shared edges retain the same geographic basis.
     const pad=.55*mpp*s;
-    const edges=pageEdges(want,cache);
-    for(const page of want){
+    const edges=pageEdges(stack,cache);
+    for(const page of stack){
       const {name,l,t,r,b,n}=page;
       const img=cache.get(name);
       if(!img)continue;
@@ -193,12 +216,28 @@ export function createChartPages(changed){
     for(const job of active.values())job.abort();
     active.clear();
   }
-  function close(){
+  function stop(){
     pause();
+    clearTimeout(release);release=null;
     if(scratch){scratch.canvas.width=scratch.canvas.height=0;scratch=null;}
     failed.clear();
+  }
+  // J is often toggled off briefly to check the aircraft. Cancel network
+  // work immediately and keep at most four recent 512² overview tiles.
+  function suspend(){
+    stop();
+    let left=4;
+    for(const [name,page] of [...cache].reverse()){
+      if(/^(?:s2|v1)\/(?:1|4)\//.test(name) && left>0){left--;continue;}
+      cache.delete(name);
+      page.width=page.height=0;
+    }
+    if(cache.size)release=setTimeout(close,3000);
+  }
+  function close(){
+    stop();
     for(const img of cache.values())img.width=img.height=0;
     cache.clear();
   }
-  return {draw,pause,close};
+  return {draw,pause,close,suspend};
 }
