@@ -20,7 +20,8 @@ import { surfaceFrame } from './surface-frame.js';
 import { pierSix, pierSixMesh, pierSixKey } from './gatwick-pier.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms, taxiShoulder, taxiBorder } from './world-airfield-runway.js';
-import { standLead } from '../../ground/stand-lead.js';
+import { standLead, streamedLead } from '../../ground/stand-lead.js';
+import { taxiStrips } from '../../ground/runways.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -466,13 +467,12 @@ const surfaceShader = `
 // polygons sometimes stop short of the bag train or of the taxi centre.
 // A resident stand shares its concrete triangles with the tug. Paint
 // beyond the edge and provisional underlays never extend the tow lane.
-function standApron(parent,field,paths,stand,night,underlay=false) {
+function standApron(parent,field,link,stand,night,underlay=false) {
   const {gate,x,z} = field;
   if (!gate?.mapped) return;
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
   const at = (back,side=0) => new THREE.Vector2(
     gate.x-x-s*back+c*side, gate.z-z+c*back+s*side);
-  const link = standLead(gate,paths);
   if (!stand && !link) return;
   const pad = batch();
   if (stand) {
@@ -517,7 +517,10 @@ function standApron(parent,field,paths,stand,night,underlay=false) {
     ground.position.set(c*dx+s*dz,-.095,c*dz-s*dx);
     parent.add(ground);
     return ground;
-  } else parent.add(pad.mesh('gate-apron',5,night,field));
+  }
+  const slab=pad.mesh('gate-apron',5,night,field);
+  parent.add(slab);
+  return slab;
 }
 
 // One shoulder draw for the visible survey, including every streamed
@@ -744,7 +747,6 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     if (lanes.length) ink=taxiMarkings(lanes,space,night,field,taxi.junction);
     pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
-    if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
       // Reuse the paint clearance grid. Most surveyed polylines stop at
       // another lane: a rounded end there would run beneath continuous
@@ -940,6 +942,20 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
   let marginsChanged=false, verge=null;
+  // A link belongs to the stand, not a tile. Use the same complete
+  // survey as ground guidance, including holes beyond the tile edge.
+  let chart,lead;
+  function refreshLead(d) {
+    const current=gate.chartPaths?.();
+    if(current!==chart) {
+      if(lead)removeTile({root:lead},field);
+      chart=current;
+      const link=current && streamedLead(gate,current,taxiStrips(field));
+      lead=link && standApron(object,field,link,null,night);
+      if(lead)lead.position.set(x,field.elevation,z);
+    }
+    if(lead)lead.visible=d<8000;
+  }
   // Commit all arrivals/evictions for the tick together, including a
   // handoff between overlapping airports. No work on an unchanged frame.
   function updateMargins() {
@@ -996,7 +1012,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       if (field.stock) pad.material.map.dispose();
       pad.material.dispose();
     }
-    pad=standApron(stand,field,[],stand,night,true);
+    pad=standApron(stand,field,null,stand,night,true);
   }
   // The provisional station is replaced atomically with its taxiways. City
   // walls are installed after this slot, so bind them on the next update.
@@ -1116,6 +1132,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       if (surveys.pending) surveys.restore();
       if (bridge && surveyChanged && !stopped) connect();
       if (marginsChanged) updateMargins();
+      refreshLead(d);
       if (verge) {
         // Streamed slots disappear before the 12/18 km resident fade.
         verge.visible=d<8000;
@@ -1133,7 +1150,8 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       paths = null;
       for (const slot of slots.keys()) clear(slot);
       if (verge) removeTile({root:verge},field);
-      verge=null;
+      if (lead) removeTile({root:lead},field);
+      verge=lead=null;
       field.poolMap?.dispose();
       // Usually the fallback still owns the field-wide material and is
       // released by game-terrain. A runway can preclude every fallback wall.
@@ -1254,7 +1272,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   }
   if (mapped && gate?.mapped) {
     const stand=strips[0].getObjectByName('world-gate-'+icao);
-    standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,mapped.taxiPaths,stand,nightK);
+    standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,standLead(gate,mapped.taxiPaths),stand,nightK);
   }
   const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys, ctx?.focus) : null;
   if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,renderer);

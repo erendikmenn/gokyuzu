@@ -1,3 +1,5 @@
+import { clearance } from './taxi-graph.js';
+
 // Same stand concrete for the renderer and the streamed wheel surface.
 // The centre line can extend past the last concrete triangle. Paint carries
 // neither the tug nor the wheels.
@@ -53,4 +55,17 @@ export function outerLead(gate, paths, lead) {
     if(cut)edge=true;
   }
   return edge;
+}
+
+// Derive both the visible connector and its bearing surface from one
+// immutable, airport-wide chart. An individual z14 tile can contain the
+// crossing lane without the neighbouring tile's hole or apron edge.
+export function streamedLead(gate,paths,strips) {
+  if(!gate.mapped || !paths?.aprons?.length || !strips.length)return;
+  const link=standLead(gate,paths);
+  if(!link || link.lane.apronExit || !outerLead(gate,paths,link))return;
+  const {start,end,half}=link;
+  const back=(start+end)/2,radius=Math.hypot(half,(end-start)/2);
+  const mid={x:gate.x-back*Math.sin(gate.heading),z:gate.z+back*Math.cos(gate.heading)};
+  if(strips.every(r=>clearance(r,mid)>r.width/2+46+radius))return link;
 }

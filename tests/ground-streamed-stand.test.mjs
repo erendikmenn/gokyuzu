@@ -2,6 +2,7 @@
 // ends at 83 m. The transverse lane is 102 m behind the centre and the
 // rendered connector is concrete only from 65 m to 94 m.
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
 import { Group, Raycaster, Vector3 } from 'three';
 import a350 from '../src/aircraft/a350/spec.js';
 import { worldApron } from '../src/ground/world-apron.js';
@@ -31,6 +32,17 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
     paths.aprons=[poly];
     return paths;
   };
+  const load=async(g,rings)=>{
+    const degrees=points=>points.flatMap(p=>{
+      const {lon,lat}=grid.inv(p.x,-p.z);
+      return [Math.round(lon*1e7),Math.round(lat*1e7)];
+    });
+    const bytes=gzipSync(JSON.stringify({v:1,id:'KLAX',lines:[degrees(lane)],aprons:[rings.map(degrees)]}));
+    globalThis.irtifaTaxi=async()=>bytes;
+    try{await g.prepareTaxi();}finally{delete globalThis.irtifaTaxi;}
+    assert.equal(g.chartPaths().aprons[0].length,rings.length);
+  };
+  await load(gate,[edge]);
   let current=chart(lane);
   // Use the same projected points in the streamed renderer and chart.
   const surface=worldApron({...site,gate:{...gate,chartPaths:()=>current}},airport,object,a350);
@@ -45,11 +57,15 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
     const [u,v]=tile(p);
     return [Math.round((u-x)*4096),Math.round((v-y)*4096)];
   });
+  site.update(gate);
+  const initial=object.getObjectByName('gate-apron');
+  assert.ok(initial,'the complete chart supports the visible lead before any tile');
   site.install(t,{tile:[x,y],taxi:[coords(lane)],apron:[[coords(edge)]]});
   site.update(gate);
   object.updateMatrixWorld();
   const slab=object.getObjectByName('gate-apron');
   assert.ok(slab);
+  assert.equal(slab,initial);
   const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
   const concrete=(x,z)=>{
     const p=point(x,z);
@@ -62,6 +78,8 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
   assert.ok(!concrete(0,96),'paint beyond the end is not concrete');
   assert.ok(!concrete(14,86) && !support(14,86),'no wider pad beside the link');
   site.install(t,null);
+  site.update(gate);
+  assert.equal(object.getObjectByName('gate-apron'),initial,'tile eviction keeps the physical surface');
   assert.ok(support(0,86),'tile eviction cannot change the taxi chart');
   current=chart([...lane].reverse());
   assert.ok(support(0,86));
@@ -89,5 +107,18 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
   surface.gate.openTaxi=()=>[];
   assert.ok(!support(0,86),'occupancy can remove the measured lane');
   site.dispose();
+  assert.equal(slab.parent,null);
+  // The renderer used to build a solid connector from a centreline
+  // alone, even if the immutable chart explicitly cut through the slab.
+  const root=new Group(),other=gameAirfield(root,field,[airport],grid);
+  const hole=rect(-6,70,6,78).reverse();
+  const rings=[edge,hole];
+  other.install(t,{tile:[x,y],taxi:[coords(lane)],apron:[rings.map(coords)]});
+  await load(other.gate,rings);
+  other.update(other.gate);
+  const blocked=worldApron(other,airport,root,a350);
+  assert.ok(!pavement(blocked,other.gate,260)(point(0,86)));
+  assert.equal(!!root.getObjectByName('gate-apron'),false,'no drawn connector above a chart hole');
+  other.dispose();
 }
 console.log('PASS streamed stand renders the surveyed concrete and excludes holes, paint and blocked lanes');
