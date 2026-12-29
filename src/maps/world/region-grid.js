@@ -84,9 +84,13 @@ export function alignThresholds(field, pack) {
     const [a,b]=ends.map(e=>({...pack.grid.point(e.x,e.z),elevationM:e.elevation??r.elevation??apt.elevation}));
     // No unverified strips at a different airport with a matching code.
     if(distanceM(a,field)>10000||distanceM(b,field)>10000)continue;
+    // The local AD 2 importer calls paved mixed runways 'composite'.
+    // Use the same code as tools/geo/world/airfield-aip.mjs for these
+    // surveyed surfaces only. Do not reinterpret free-text catalog data.
+    const surface=pack.id==='tr' && r.surface==='composite' ? 'PEM' : r.surface || old?.surface || 'asphalt';
     strips.push({...old,a,b,aIdent:ends[0].ident,bIdent:ends[1].ident,
       elevationM:r.elevation??apt.elevation,geometry:'precise',estimatedEnd:false,
-      lengthM:distanceM(a,b),widthM:r.width,surface:r.surface||old?.surface||'asphalt'});
+      lengthM:distanceM(a,b),widthM:r.width,surface});
   }
   if(!strips.length)return field;
   // Keep catalog ordering for matched thresholds so existing links open

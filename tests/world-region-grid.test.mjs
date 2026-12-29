@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { regionCatalog, edgeDistance } from '../src/maps/world/region-grid.js';
 import { routeProjection } from '../src/maps/world/game-route.js';
+import { isPavedSurface } from '../src/maps/world-airports/runways.js';
 import {precise} from '../src/maps/world/catalog.js';
 const json=async p=>JSON.parse(await readFile(p,'utf8'));
 const reg=regionCatalog({loadJSON:json});
@@ -36,6 +37,14 @@ for(const id of ['sf','ist','tr']){
     }
   }
 }
+// LCEN 11L/29R has concrete in the global directory but the airport
+// survey reports composite pavement. Both lead to a usable runway.
+const ercan=await reg.align({id:'LCEN',icao:'LCEN',lon:33.507352,lat:35.153064,
+  runways:[{aIdent:'11L',bIdent:'29R',surface:'CONCRETE'}]});
+assert.equal(ercan.runways[0].surface,'PEM');
+assert.ok(ercan.runways.every(r=>isPavedSurface(r.surface)));
+assert.equal(ercan.runways[1].surface,'concrete');
+assert.ok(!isPavedSurface('composite'), 'no new free-text surface exception');
 assert.ok(edgeDistance(a,[28.62,40.82,29.40,41.37])<0);
 assert.ok(edgeDistance(b,[28.62,40.82,29.40,41.37])>100000);
 assert.equal((await reg.align({...a,id:'KJFK',runways:[]})).regional,undefined);
