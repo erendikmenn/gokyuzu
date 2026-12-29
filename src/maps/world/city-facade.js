@@ -11,7 +11,8 @@ function fit(cell,width) {
   const n=bays(cell);
   return Math.max(1,Math.round(width*n/cell.width))/n;
 }
-const tone=(rgb,k)=>rgb.map(v=>Math.min(255,Math.round(v*k)));
+const scale=(v,k)=>Math.min(255,Math.round(v*k));
+const tone=(rgb,k)=>[scale(rgb[0],k),scale(rgb[1],k),scale(rgb[2],k)];
 const residential=new Set([M.highrise_res,M.glass_res,M.modern_midrise,M.apartment_stucco,M.apartment_brick]);
 const curtain=new Set([M.glass_dark,M.glass_blue,M.glass_sky,M.glass_green]);
 const stone=new Set([M.deco_stone,M.office_stone,M.office_granite,M.apartment_brick]);
@@ -55,11 +56,11 @@ function floorCount(b,datum,top,wall) {
 // One vertical programme per envelope. Every edge sees the same absolute
 // floor breaks. Keep a continuous V for lit floors and the street bounce.
 // A setback clips the programme, it doesn't receive another lobby or cap.
-export function facadePlan(b,front,style,flat,count,spare,distant) {
+export function facadePlan(b,front,style,flat,count,longest,spare,distant) {
   const group=front?.group||b,seed=group.key>>>24;
   const {wall,tint}=style,{home,glass,upper,podium,reveal,trim}=finishes(style,seed);
   const span=b.height-b.base,datum=group.base||5;
-  const detailed=!distant&&span>=48&&b.area>=100&&count<=48;
+  const detailed=!distant&&spare>=4&&span>=48&&b.area>=100&&count<=48;
   const atTop=b.height===group.height;
   // Reserve complete rings, never stop a course part-way around a tower.
   function afford(cost=4*count) {
@@ -94,7 +95,7 @@ export function facadePlan(b,front,style,flat,count,spare,distant) {
   // One service storey near a lift transfer, or two widely spaced ones
   // on the tallest shafts. Keep quiet residential stacks between them.
   const skyLobby=(seed%5===2||stone.has(wall))&&floors>=38;
-  const service=detailed&&floors>=23&&(!home||floors>=36)&&(skyLobby||seed%5!==2);
+  const service=detailed&&spare>=8*count&&floors>=23&&(!home||floors>=36)&&(skyLobby||seed%5!==2);
   const stops=floors>=51&&!skyLobby?2:1;
   if(service)for(let i=1;i<=stops;i++) {
     const floor=Math.round(floors*i/(stops+1))+((seed>>(i*2))%5-2);
@@ -114,20 +115,22 @@ export function facadePlan(b,front,style,flat,count,spare,distant) {
   const split=glass||home?seed%3:seed%2;
   const width=split===0?1.15+(seed%4)*.22:split===1?4.5:3;
   const threshold=split===1?35:25;
-  let broad=0,longest=0;
-  for(let i=0,j=2*count-2;i<count*2;j=i,i+=2) {
-    const d=(flat[i]-flat[j])**2+(flat[i+1]-flat[j+1])**2;
-    if(d>=threshold**2)broad++;
-    longest=Math.max(longest,d);
-  }
   // Piers run past the service grilles. A central glass reveal stops
-  // at each grille, so it needs two more panels per occupied section.
-  const sections=split===1?bands.filter(band=>band.role==='shaft').length:1;
-  const divided=detailed&&span>=65&&broad&&afford(broad*sections*8);
+  // at each grille. Use the roof bearing's longest side to reject the
+  // common case without walking every edge again.
+  let divided=false;
+  if(detailed&&span>=65&&spare>=8&&longest>=threshold) {
+    let broad=0;
+    for(let i=0,j=2*count-2;i<count*2;j=i,i+=2) {
+      if(Math.hypot(flat[i]-flat[j],flat[i+1]-flat[j+1])>=threshold)broad++;
+    }
+    const sections=split===1?bands.filter(band=>band.role==='shaft').length:1;
+    divided=broad>0&&afford(broad*sections*8);
+  }
   const footing=detailed&&!b.base&&afford();
   const party=front?.party&&afford();
-  return {wall,trim,reveal,upper,tint,datum,step,level,bands,shaft,split,width,threshold,flat,count,
-    divided,footing,party,u:0,longest:Math.sqrt(longest)};
+  return {wall,trim,reveal,tint,datum,step,level,bands,shaft,split,width,threshold,flat,count,
+    divided,footing,party,u:0,longest};
 }
 
 // A short return at a sharp corner is solid. A sequence of shallow
@@ -178,7 +181,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     const {role,end,low,high}=band;
     // A party-wall cut and a service floor can coincide after packing.
     if(Math.fround(end)<=Math.fround(start))continue;
-    const lo=start<=base?band.lo:f.level(start);
+    const lo=start<=band.start?band.lo:f.level(start);
     let cell=band.cell;
     if(role==='shaft'&&length<f.longest*.62&&length>=9&&!f.divided)cell=f.reveal;
     let v0=lo/2,v1=Math.max(lo+1,band.hi)/2;

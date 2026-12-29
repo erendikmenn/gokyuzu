@@ -124,7 +124,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     let space=capacity-n-4*corners;
     const tower=front||ranks&&height>=38&&style.wall.floors===2&&style.wall.name!=='parking';
     const facade=tower&&height-base>=6?
-      facadePlan(b,front,style,flat,holes[0]??corners,Math.min(allowance,space),!!ranks):null;
+      facadePlan(b,front,style,flat,holes[0]??corners,axis.length,Math.min(allowance,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
       const end=r<holes.length?holes[r]:flat.length/2;

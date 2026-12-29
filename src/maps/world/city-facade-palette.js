@@ -20,7 +20,8 @@ function rgb(value) {
 // aTint multiplies the *linear* albedo through the atlas paint mask. Keep
 // detail in charcoal, allow for the off-white substrate and leave the
 // glazing alone. A glass colour must select the glass itself (mask zero).
-const channel=v=>Math.min(255,Math.round(38+207*(v/220)**1.8));
+const shade=Uint8Array.from({length:256},(_,v)=>Math.min(255,Math.round(38+207*(v/220)**1.8)));
+const tint=([r,g,b])=>[shade[r],shade[g],shade[b]];
 const mineral=[[232,224,208],[208,215,219],[190,182,167],[246,243,231],
   [166,165,159],[212,193,171],[186,201,211],[233,233,226]];
 const glass=['glass_blue','glass_sky','glass_dark','glass_green'];
@@ -30,7 +31,11 @@ const masonry=['deco_stone','grid_precast','office_stone'];
 export function towerFinish(tags,kind,height,key,fallback) {
   const material=String(tags['building:material']||tags['facade:material']||tags.material||'').toLowerCase();
   const raw=tags['building:colour']||tags['building:color']||tags.colour||tags.color;
-  const [colour,trim]=typeof raw==='string'&&raw.length<80?raw.split(';',2).map(rgb):[];
+  let colour,trim;
+  if(typeof raw==='string'&&raw.length<80) {
+    if(raw.includes(';'))[colour,trim]=raw.split(';',2).map(rgb);
+    else colour=rgb(raw);
+  }
   const home=/^(apartments|residential|dormitory|condominium)$/.test(kind);
   const [r,g,b]=colour||[0,0,0],level=(r+2*g+b)/4;
   const blue=b-r>15&&b>=g,green=g-r>13&&g>b;
@@ -38,14 +43,14 @@ export function towerFinish(tags,kind,height,key,fallback) {
   // even on either side of a tile boundary.
   const variant=colour?r+3*g+7*b:key>>>9;
   let wall=fallback;
-  if(/^(glass|mirrored_glass|glass_panels|curtain_wall)$/.test(material)) {
+  if(material&&/^(glass|mirrored_glass|glass_panels|curtain_wall)$/.test(material)) {
     wall=home?'glass_res':!colour?glass[variant%4]:level<62?'glass_dark':
       green?'glass_green':level>155?'glass_sky':'glass_blue';
-  } else if(/^(brick|bricks|brickwork)$/.test(material)) {
+  } else if(material&&/^(brick|bricks|brickwork)$/.test(material)) {
     wall=home?'apartment_brick':colour?'deco_stone':'office_granite';
-  } else if(/^(stone|limestone|sandstone|granite|marble)$/.test(material)) {
+  } else if(material&&/^(stone|limestone|sandstone|granite|marble)$/.test(material)) {
     wall=colour?masonry[variant%2]:material==='granite'?'office_granite':masonry[variant%3];
-  } else if(/^(concrete|concrete_panels|precast_concrete|metal|aluminium|steel)$/.test(material)) {
+  } else if(material&&/^(concrete|concrete_panels|precast_concrete|metal|aluminium|steel)$/.test(material)) {
     wall=home?'modern_midrise':lattice[variant%3];
   } else if(home) {
     if(blue||green)wall='glass_res';
@@ -55,6 +60,6 @@ export function towerFinish(tags,kind,height,key,fallback) {
     wall=level<45?'glass_dark':blue?(level>153?'glass_sky':'glass_blue'):
       green?'glass_green':r-b>21?masonry[variant%2]:lattice[variant%3];
   } else if(height>68&&fallback==='apartment_stucco')wall='highrise_res';
-  return {wall,tint:colour?colour.map(channel):mineral[(key>>>13)%mineral.length],
-    trim:trim?.map(channel),sourced:!!(colour||material)};
+  return {wall,tint:colour?tint(colour):mineral[(key>>>13)%mineral.length],
+    trim:trim&&tint(trim),sourced:!!(colour||material)};
 }
