@@ -12,6 +12,7 @@ assert.equal(body.material,material);
 assert.ok(material.vertexColors && body.castShadow && body.receiveShadow);
 assert.equal(body.geometry.groups.length,0);
 assert.ok(index.array instanceof Uint16Array);
+assert.equal(new Set(index.array).size,position.count,'all combined vertices referenced');
 const start=position.updateRanges[0].start/3;
 const base=new T.Vector3(-1.445,.36,1.38);
 const v=new T.Vector3(),tint=new T.Color(),at=i=>v.fromBufferAttribute(position,i).sub(base);
@@ -20,9 +21,12 @@ const select=(a,b,fn)=>Array.from({length:b-a},(_,i)=>a+i).filter(i=>fn(hex(i),a
 const moving=(fn)=>select(start,position.count,fn);
 const soles=select(first,start,n=>n===0x121923);
 const helmet=moving(n=>n===0xffb51c), glasses=moving(n=>n===0x1c303d);
+const face=moving(n=>n===0xb57551 || n===0x733f34);
+const collar=moving((n,p)=>n===0x20344d && Math.abs(p.z)<.135 && p.y>1.46);
+const rim=new T.Plane();
 const shaft=moving((n,p)=>n===0xb8c6c9 && p.z>.15);
 const gloves=[-1,1].map(s=>moving((n,p)=>n===0xc7d8d3 && p.z*s>0));
-for(const ids of [soles,helmet,glasses,shaft,...gloves])assert.ok(ids.length>8);
+for(const ids of [soles,helmet,glasses,face,collar,shaft,...gloves])assert.ok(ids.length>8);
 const box=ids=>{
   const b=new T.Box3();
   for(const i of ids)b.expandByPoint(at(i));
@@ -49,6 +53,12 @@ const fixtures=[
 const tri=new T.Triangle(),faces=[];
 for(let i=0;i<index.count;i+=3){
   const j=index.getX(i);
+  if(j>=first){
+    tri.a.copy(at(j));tri.b.copy(at(index.getX(i+1)));tri.c.copy(at(index.getX(i+2)));
+    assert.ok(tri.getArea()>1e-10,'empty operator triangle');
+    const n=tri.getNormal(new T.Vector3());
+    for(let k=i;k<i+3;k++)assert.ok(n.dot(v.fromBufferAttribute(normal,index.getX(k)))>0);
+  }
   if(j>=start && !shaft.includes(j))faces.push(i);
 }
 const pivot=new T.Vector3(.421,1.123,.193),handrail=new T.Vector3(.408,1.239,-.199);
@@ -66,11 +76,15 @@ function checkGrip(ids,origin,axis,radius){
 function checkPose(){
   const bounds=box(helmet);
   assert.ok(bounds.max.y>1.76 && bounds.max.y<1.85);
+  // The collar follows the torso while the jaw turns with the headset.
+  rim.setFromCoplanarPoints(tri.a.copy(at(collar[0])),tri.b.copy(at(collar[2])),tri.c.copy(at(collar[4])));
+  if(rim.normal.y<0)rim.negate();
+  for(const i of face)assert.ok(rim.distanceToPoint(at(i))>.006,'chin inside collar');
   for(const i of faces){
     tri.a.copy(at(index.getX(i)));
     tri.b.copy(at(index.getX(i+1)));
     tri.c.copy(at(index.getX(i+2)));
-    assert.ok(Math.abs(tri.a.z)<.38 && tri.a.x<.61,'inside guard, behind lane');
+    for(const p of [tri.a,tri.b,tri.c])assert.ok(Math.abs(p.z)<.38 && p.x<.61,'inside guard, behind lane');
     if(Math.max(tri.a.x,tri.b.x,tri.c.x)>.31)
       for(const b of fixtures)assert.ok(!b.intersectsTriangle(tri),'operator inside control panel');
   }

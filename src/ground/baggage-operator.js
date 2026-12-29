@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BAG_INTERVAL } from './gate-load.js';
 import { markVertices } from './baggage-drive.js';
 import { rampGeometry } from './ramp-fleet.js';
@@ -71,7 +71,7 @@ function jacket({box,shape,round,ball,plate}){
   shape(round,vest,0,1.192,0,.276,.443,.407);
   shape(ball,vest,0,1.399,0,.273,.157,.436);
   for(const y of [1.05,1.153])shape(round,tape,0,y,0,.281,.047,.414);
-  shape(round,navy,0,1.463,0,.168,.067,.232);
+  shape(round,navy,0,1.457,0,.168,.061,.232,0,0,-.137);
   for(const s of sides){
     for(const face of sides){
       shape(plate,tape,face*.114,1.292,s*.092,.048,.236,1,0,face*(half-s*.274));
@@ -82,14 +82,14 @@ function jacket({box,shape,round,ball,plate}){
   box(grip,.136,1.21,0,.012,.464,.014);
   box(navy,.12,1.294,.091,.048,.121,.079);
   box(grip,.132,1.402,.104,.011,.11,.012);
-  box(zinc,.147,1.316,.091,.01,.031,.061);
-  box(orange,.147,1.273,.091,.01,.014,.038);
+  shape(plate,zinc,.145,1.316,.091,.061,.031,1,0,half);
+  shape(plate,orange,.145,1.273,.091,.038,.014,1,0,half);
 }
 
-function headset({box,shape,round,ball,disc}){
-  shape(round,skin,0,.015,0,.119,.117,.109);
-  shape(ball,skin,.023,.137,0,.221,.25,.186);
-  shape(ball,skin,.055,.085,0,.157,.149,.159);
+function headset({box,shape,round,ball,face,dome,band,brim}){
+  shape(round,0xa4684b,0,-.008,0,.119,.163,.109);
+  shape(face,skin,.023,.137,0,.221,.25,.186);
+  shape(face,skin,.055,.085,0,.157,.149,.159);
   box(skin,.131,.127,0,.036,.052,.032,0,0,.27);
   box(0x733f34,.134,.076,0,.006,.01,.048);
   for(const s of sides){
@@ -101,11 +101,12 @@ function headset({box,shape,round,ball,disc}){
   }
   box(grip,.069,.092,.101,.158,.013,.014,0,.42,-.3);
   box(grip,.144,.071,.051,.028,.021,.058);
-  shape(ball,safety,.019,.229,0,.275,.191,.255);
-  shape(disc,safety,.019,.238,0,.274,.074,.256);
-  shape(round,tape,.019,.248,0,.277,.023,.259);
-  shape(disc,safety,.046,.205,0,.33,.02,.277,0,0,-.065);
-  box(safety,.02,.319,0,.148,.019,.054);
+  // Open lower edge of the crown meets the reflective band exactly.
+  shape(dome,safety,.019,.25,0,.275,.142,.254);
+  shape(band,tape,.019,.239,0,.275,.022,.254);
+  shape(band,safety,.019,.214,0,.275,.028,.254);
+  shape(brim,safety,.046,.204,0,.35,.019,.277,0,0,-.064);
+  box(safety,.02,.317,0,.136,.021,.049);
 }
 
 // Local -Y points along a limb. The grip and glove are a single rigid
@@ -131,14 +132,13 @@ function limbs(tools,joint,s){
     }
     // Curve the glove around the actual handle rather than burying a
     // solid palm in it. The two grips run on perpendicular axes.
-    const wrap=new T.LatheGeometry([[radius,-.046],[.055,-.039],[.064,.026],
-      [.05,.045],[radius,.046]].map(p=>new T.Vector2(...p)),8);
+    const wrap=new T.LatheGeometry([[radius,-.046],[.056,-.034],[.05,-.023],[.061,-.012],
+      [.055,-.002],[.064,.011],[.056,.021],[.06,.033],[radius,.046]].map(p=>new T.Vector2(...p)),8);
     shape(wrap,glove,0,0,0,1,1,1,s>0?0:half);
     wrap.dispose();
-    box(grip,.054,-.007,0,.027,.066,.064);
     box(grip,-.069,0,0,.053,.079,.08);
-    if(s>0)box(glove,-.016,.002,-.05,.078,.046,.032);
-    else box(glove,-.023,.05,.021,.079,.031,.046);
+    if(s>0)shape(ball,glove,-.016,.002,-.05,.078,.046,.032);
+    else shape(ball,glove,-.023,.05,.021,.079,.031,.046);
   });
   const shoulder=new T.Vector3(), elbow=new T.Vector3(), palm=new T.Vector3(),wrist=new T.Vector3();
   const delta=new T.Vector3(), dir=new T.Vector3(), down=new T.Vector3(0,-1,0);
@@ -163,9 +163,21 @@ function limbs(tools,joint,s){
 
 export function baggageOperator(mesh){
   const tools=rampGeometry();
-  tools.ball=new T.SphereGeometry(.5,6,4);
+  // No UVs on the apron paint. Weld duplicate poles and cap centres
+  // once per primitive, before the repeated arms, legs and ear cups.
+  function compact(g){
+    g.deleteAttribute('uv');
+    const indexed=mergeVertices(g);
+    g.dispose();
+    return indexed;
+  }
+  tools.ball=compact(new T.SphereGeometry(.5,6,4));
+  tools.face=compact(new T.SphereGeometry(.5,8,4));
+  tools.dome=compact(new T.SphereGeometry(.5,12,3,0,Math.PI*2,0,half));
+  tools.band=compact(new T.CylinderGeometry(.5,.5,1,12,1,true));
+  tools.brim=compact(new T.CylinderGeometry(.5,.5,1,12));
   tools.round=new T.CylinderGeometry(.5,.5,1,8,1,true);
-  tools.disc=new T.CylinderGeometry(.5,.5,1,8);
+  tools.disc=compact(new T.CylinderGeometry(.5,.5,1,8));
   tools.plate=new T.PlaneGeometry();
   station(tools);
   stance(tools);
@@ -187,7 +199,7 @@ export function baggageOperator(mesh){
   const trunk=joint(()=>jacket(tools)),head=joint(()=>headset(tools));
   const arms=sides.map(s=>limbs(tools,joint,s));
   const kit=tools.finish(),bind=kit.attributes;
-  for(const g of [tools.plate,tools.round,tools.disc,tools.ball])g.dispose();
+  for(const g of [tools.plate,tools.round,tools.disc,tools.ball,tools.face,tools.dome,tools.band,tools.brim])g.dispose();
   // Append once to the private close body. Same painted draw, LOD,
   // work lamps, shadow pass and disposal as the unoccupied cart.
   const body=mesh.geometry;
@@ -214,7 +226,7 @@ export function baggageOperator(mesh){
     bodyTurn.setFromEuler(rot.set(0,.21*look,-.067-.083*angle));
     shift.copy(pelvis).sub(v.copy(pelvis).applyQuaternion(bodyTurn));
     trunk(shift,bodyTurn);
-    neck.set(0,1.478,0).applyQuaternion(bodyTurn).add(shift);
+    neck.set(0,1.508,0).applyQuaternion(bodyTurn).add(shift);
     gaze.setFromEuler(rot.set(0,look,-.38+.18*look));
     head(neck,gaze);
     for(const arm of arms)arm(shift,bodyTurn,angle);
