@@ -289,6 +289,18 @@ for(const t of [6,12,16.5]){
     'start afresh after a long interruption');
 }
 {
+  const g=game({cancelOnAlert:true});
+  g.f.groundSpeed=75;
+  for(let i=0;i<1300;i++){
+    g.move(9600-75*i/20);
+    g.state.audio.alertActive=(i>=330 && i<338) || (i>=370 && i<670);
+    g.tick(.05);
+  }
+  assert.equal(g.cuts.length,1);
+  assert.deepEqual(g.calls.slice(3).map(c=>c.line),g.calls.slice(0,3).map(c=>c.line),
+    'the gap includes the second alert during the opening pause');
+}
+{
   const g=game();
   g.state.audio.alertActive=true;
   g.tick(10);g.move(4600);g.state.audio.alertActive=false;g.tick(45);

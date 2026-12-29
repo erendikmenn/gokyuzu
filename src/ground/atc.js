@@ -165,7 +165,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     const cancelled=final && (final.cancelled || (pending && !speaking));
     const finished=final && !cancelled && !speaking && final.index===final.rows.length-1;
     const step=final ? final.from+Math.max(0,final.index+(cancelled || speaking ? 0 : 1)) : 0;
-    const event=watch.update(dt,!!flight && !finished,step,cancelled);
+    const event=watch.update(dt,!!flight && !finished,step,cancelled,speaking);
     if(event){
       if(flight?.kind==='final')clearTransmission();
       if(event.strip && !flight){
@@ -188,7 +188,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(flight.index<0) {
       if(flight.time<(flight.landing?2.6:1.6))return;
       if(flight.trip && waitingForCrew(flight.time))return;
-    } else if((radio.busy() && flight.time<20) || flight.time<3.4)return;
+    } else if(((flight===final?speaking:radio.busy()) && flight.time<20) || flight.time<3.4)return;
     if(flight.kind && (state.audio?.alertActive || waitingForCrew(flight.time)))return;
     const row=flight.rows[++flight.index];
     if(!row)return clearTransmission();

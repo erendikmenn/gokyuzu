@@ -57,10 +57,7 @@ export function createFinalWatch(state) {
     // Retain the last tower for a possible missed approach. Only an
     // unfinished exchange needs another call after a fresh capture.
     clearCandidate();
-    if(active && busy){
-      retry=step;
-      silence=0;
-    }
+    if(active && busy)retry=step;
     if(active)return withdraw;
   }
   function selectedEnd(f) {
@@ -81,7 +78,7 @@ export function createFinalWatch(state) {
     return addressed() && fits(approachGeometry(active,f.position.x,f.position.z,g).distThreshold,
       f.groundSpeed,turn);
   }
-  function update(dt,busy,step=0,cancelled=false) {
+  function update(dt,busy,step=0,cancelled=false,speaking=false) {
     const f=state.view;
     if(!f || state.paused || state.halted || !(dt>0))return;
     if(f.resets!==resets)reset();
@@ -96,9 +93,10 @@ export function createFinalWatch(state) {
     wait+=dt;
     if(wait<.2 && !missed && !(active && busy))return;
     const elapsed=Math.min(.3,wait);
-    // A long excursion needs a new request, never a disconnected reply
-    // to an old clearance. A different runway always starts at turn zero.
-    if(retry!==null && (silence+=wait)>12)retry=0;
+    // Include the wait for a resumed call. A second alert can arrive
+    // after capture but before a single syllable of the retry is heard.
+    const partial=retry>0 || (busy && step>0);
+    silence=partial && !speaking ? silence+wait : 0;
     wait=0;
     const p=f.position;
     if(!p)return;
@@ -132,10 +130,11 @@ export function createFinalWatch(state) {
     const selected=selectedEnd(f);
     const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
       f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<15;
-    if(active && ((selected && selected!==active.name) || !capable || cancelled)){
+    if(active && selected && selected!==active.name)return retarget();
+    if(active && silence>12)return interrupt(true,0);
+    if(active && (!capable || cancelled)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
-      if(selected && selected!==active.name)return retarget();
       return interrupt(busy,step);
     }
     if(!capable || (busy && !active)){
