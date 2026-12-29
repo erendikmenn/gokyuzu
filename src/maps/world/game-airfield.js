@@ -9,7 +9,7 @@ import { faceUp, taxiMarkings, taxiPaintMaterial, taxiSpace } from './world-airf
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { clipTaxi, taxiJoins } from './taxi-joins.js';
-import { taxiRibbons } from './taxi-ribbons.js';
+import { cutTaxiEdge, taxiRibbons } from './taxi-ribbons.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -220,7 +220,7 @@ function batch(capacity=0) {
       }
     }
   }
-  function path(points, width, kind = 1, level = -.035, stations, cut, caps, widths) {
+  function path(points, width, kind = 1, level = -.035, stations, cut, caps, extraHalfWidths) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const margin=kind<0;
     if (stations) stations.startVertex=count;
@@ -236,7 +236,7 @@ function batch(capacity=0) {
       offset.addVectors(previous, next).normalize();
       offset.multiplyScalar(width / Math.max(.66, offset.dot(next)));
       offset.set(-offset.y, offset.x);
-      if (widths?.[i]) offset.multiplyScalar(1+widths[i]/width);
+      if (extraHalfWidths?.[i]) offset.multiplyScalar(1+extraHalfWidths[i]/width);
       if (stations) stations.push({x:p.x,z:p.y,nx:offset.x/width,nz:offset.y/width,distance});
       const lip=cut && (!i || i===points.length-1) && cut(i,offset,width);
       const center=lip ? p.clone().addScaledVector(next,i ? lip : -lip) : p;
@@ -258,6 +258,21 @@ function batch(capacity=0) {
         faces.push(k,k+2,k+1,k+2,k+3,k+1);
       }
       previous.copy(next);
+    }
+  }
+  // Use the same material, wear coordinates and draw as the adjoining
+  // 26 m strips. This outer arc does not extend the centre line or lights.
+  function sector(p,start,bend,n) {
+    reserve(n+2);
+    const center=vertex(p,-.035,0,1,1.4), q=new THREE.Vector2();
+    for (let i=0; i<=n; i++) {
+      const angle=start+bend*i/n;
+      q.set(p.x+13*Math.cos(angle),p.y+13*Math.sin(angle));
+      const k=vertex(q,-.035,-13*Math.sign(bend),1,1.4);
+      if (i) {
+        if (bend>0) faces.push(center,k,k-1);
+        else faces.push(center,k-1,k);
+      }
     }
   }
   // The two vertices of each mitre are +width then -width. A crossing
@@ -331,7 +346,7 @@ function batch(capacity=0) {
     m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, sides, path, guide, mesh, junction, count: () => faces.length };
+  return { polygon, sides, path, sector, guide, mesh, junction, count: () => faces.length };
 }
 
 // Keep a shader reference across empty airport windows. The same programs
@@ -584,8 +599,8 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     if (path.length<2) continue;
     // A long OSM way can extend just past the platform while the rest
     // carries a live route. Keep only the surveyed interior fragments.
-    if (!resident && path.some(v=>v.lengthSq()>(field.radius-20)**2)) {
-      for (const run of clipTaxi(path,field.radius-20)) addTaxi(i,p,run);
+    if (!resident && path.some(v=>v.lengthSq()>(field.taxiRadius-20)**2)) {
+      for (const run of clipTaxi(path,field.taxiRadius-20)) addTaxi(i,p,run);
     } else addTaxi(i,p,path);
   }
   function addTaxi(i,p,path) {
@@ -594,7 +609,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     if (!prior?.length) return drawTaxi(i,p,path);
     let pieces=[path];
     for (const owner of prior) {
-      pieces=pieces.flatMap(line=>clipTaxi(line,owner.radius-20,owner.x-x,owner.z-z,true));
+      pieces=pieces.flatMap(line=>clipTaxi(line,owner.taxiRadius-20,owner.x-x,owner.z-z,true));
       if (!pieces.length) {
         coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
         return;
@@ -604,12 +619,12 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   }
   function drawTaxi(i,p,path) {
     if (plan.taxiRefs && !resident && field.gate?.mapped) {
-      taxiRibbons(path,(ribbon,widths)=>drawRibbon(i,p,ribbon,widths));
+      taxiRibbons(path,({points,extraHalfWidths})=>drawRibbon(i,p,points,extraHalfWidths),taxi.sector);
       return;
     }
     drawRibbon(i,p,path);
   }
-  function drawRibbon(i,p,path,widths) {
+  function drawRibbon(i,p,path,extraHalfWidths) {
     if (plan.taxiRefs) {
       surveyed.push(path);
       const lane = [];
@@ -629,20 +644,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
         if (alongX && alongY) return;
         const [x,n]=projectTile(utm,tx+(u+(alongX ? 1:0))/4096,ty+(v+(alongY ? 1:0))/4096);
         const edge=new THREE.Vector2(x-field.x-path[index].x,-n-field.z-path[index].y).normalize();
-        const dot=edge.dot(offset)/width;
-        if (Math.abs(dot)>=.66) offset.copy(edge).multiplyScalar(width/dot);
-        else if (field.gate?.mapped) {
-          // Keep the full normal width on an oblique tile cut. Limit how
-          // far the edge runs along the centre line, never its width.
-          if (Math.abs(dot)>=.42) {
-            edge.addScaledVector(offset,-dot/width);
-            edge.setLength(width*Math.sqrt(1/(.66*.66)-1)*Math.sign(dot));
-            offset.add(edge);
-          }
-          return .28;
-        }
+        return cutTaxiEdge(offset,edge,width,field.gate?.mapped);
       }
-      taxi.path(path,13,1.4,-.035,lane,resident ? null:seam,null,widths);
+      taxi.path(path,13,1.4,-.035,lane,resident ? null:seam,null,extraHalfWidths);
       lanes.push(lane);
     } else taxi.path(path,13);
     if (plan.taxiRefs) return;
@@ -925,7 +929,7 @@ function removeTile(detail,field) {
 // streams. No extra requests, redraw loops, per-frame triangulation or
 // permanent growth while flying away from a distant destination.
 function airportStream(object, utm, field, strip, night, bridge, surveys, focus) {
-  const { gate, x, z, radius, inStrip } = field;
+  const { gate, x, z, taxiRadius, inStrip } = field;
   const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
@@ -952,7 +956,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
     const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
     const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
     const reach = 1.43 * 1224 * Math.cos(lat * Math.PI / 180);
-    return {local:Math.hypot(east - x, -north - z) <= radius + reach,
+    return {local:Math.hypot(east - x, -north - z) <= taxiRadius + reach,
       near:Math.hypot(east - gate.x, -north - gate.z) < reach + 290};
   }
   function standTiles() {
@@ -1191,10 +1195,10 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   }
   const gate = worldGate({ ...airport, runways: usable }, utm);
   if (gate) radius = Math.max(radius, Math.hypot(gate.x - x, gate.z - z) + 165);
-  // A surveyed exit can round a runway end outside the default disk
-  // (e.g. Frankfurt). Keep the turn and the adjacent tile in the same
-  // platform. Airports with a resident plan use its measured reach.
-  if (gate?.mapped && !plan) radius += 180;
+  // A surveyed exit can round a runway end outside the default disk.
+  // Allow the taxi line to continue to the adjacent tile. Do not enlarge
+  // the terrain platform or admit distant aprons and terminal buildings.
+  const taxiRadius = gate?.mapped && !plan ? radius + 180 : radius;
   const showGate = gate && installGateSign(strips[0], gate, gate.mapped);
   if (gate) shareParkingPaint(strips[0],gate);
   // The approach arrow starts at the aircraft origin until the first
@@ -1206,7 +1210,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
   const point=ctx?.infield && utm?.inv?.(gate?.x??x,-(gate?.z??z));
   const palette=infieldPalette(ctx?.infield,point,strips,frames);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, runways, clearance, compact, renderer, air, stock, grain, palette };
+  const site = { x, z, elevation, icao, inStrip, gate, radius, taxiRadius, runways, clearance, compact, renderer, air, stock, grain, palette };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);

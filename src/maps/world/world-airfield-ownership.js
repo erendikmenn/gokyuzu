@@ -98,7 +98,7 @@ function settle(list) {
     const prior=[];
     for (let j=0;area.root && j<i;j++) {
       const other=list[j].area;
-      if (other.root===area.root && Math.hypot(area.x-other.x,area.z-other.z)<area.radius+other.radius) {
+      if (other.root===area.root && Math.hypot(area.x-other.x,area.z-other.z)<area.taxiRadius+other.taxiRadius) {
         prior.push(other);
       }
     }
@@ -115,8 +115,8 @@ function settle(list) {
   }
 }
 
-export function surveyOwner({x,z,radius},streamed) {
-  const area={x,z,radius,rank:streamed?1:0,root:null};
+export function surveyOwner({x,z,radius,taxiRadius=radius},streamed) {
+  const area={x,z,radius,taxiRadius,rank:streamed?1:0,root:null};
   const records=new Set();
   return {
     get pending() { return !!area.pending?.size; },
