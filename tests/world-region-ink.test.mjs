@@ -49,4 +49,38 @@ for(const fallback of [false,true]){
   assert.deepEqual(sample(516),navy);
   for(let x=512;x<517;x++)assert.equal(sample(x)[3],255);
 }
+
+
+// A deliberately late first sheet must not pin the four atlas reads or
+// prevent a second request at the exact same position on reopen.
+const jobs=[];
+globalThis.irtifaAtlas.drawChartPage=(_,tile,box,signal)=>new Promise(resolve=>jobs.push({signal,resolve}));
+const vicinity=movingChart(grid,430000), here=vicinity({x:0,z:0});
+const first=here.image();
+assert.equal(jobs.length,4);
+assert.ok(here.cancel());
+assert.ok(jobs.every(j=>j.signal.aborted));
+const again=here.image();
+assert.notEqual(again,first);
+for(const j of jobs.slice(0,4))j.resolve(false);
+assert.equal(await first,null);
+assert.equal(again,here.image());
+for(const j of jobs.slice(4))j.resolve(true);
+assert.ok((await again).img);
+assert.equal(here.cancel(),false);
+assert.equal(here.image(),again);
+const next=vicinity({x:60000,z:0}).image();
+const behind=jobs.slice(8);
+assert.equal(behind.length,4);
+vicinity({x:120000,z:0});
+assert.ok(behind.every(j=>j.signal.aborted));
+behind.forEach(j=>j.resolve(false));
+assert.equal(await next,null);
+const last=vicinity({x:120000,z:0}).image();
+vicinity.dispose();
+for(const j of jobs.slice(12)){
+  assert.ok(j.signal.aborted);
+  j.resolve(false);
+}
+assert.equal(await last,null);
 console.log('PASS  regional J preserves trees, shadows and lakes on both sides of 180°, including one missing coast page');

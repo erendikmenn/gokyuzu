@@ -128,11 +128,35 @@ export function movingChart(utm,span=56000) {
       current.labels=labels;
       return current;
     }
-    current={x,z,axes,geo:{lon,lat},labels,image:()=>ready ||= draw(lon,lat,span,pages).catch(()=>null)};
+    current?.cancel?.();
+    const image=()=>ready ||= draw(lon,lat,span,pages).catch(()=>null);
+    current={x,z,axes,geo:{lon,lat},labels,...(pages ? {image} : regionalSheet(lon,lat,span))};
     return current;
   };
-  at.dispose=()=>{pages?.dispose();current=null;};
+  at.dispose=()=>{current?.cancel?.();pages?.dispose();current=null;};
   return at;
+}
+
+// A pan can supersede a remote sheet before its colours or coastline
+// arrive. Cancel only that reader. An already complete sheet stays hot
+// for reopening J, and a late cancellation cannot clear a newer request.
+function regionalSheet(lon,lat,span){
+  let loading,ready;
+  return {
+    image(){
+      if(ready)return ready;
+      const job=loading=new AbortController();
+      return ready=draw(lon,lat,span,null,job.signal).catch(()=>null).finally(()=>{
+        if(loading===job)loading=null;
+      });
+    },
+    cancel(){
+      if(!loading)return false;
+      loading.abort();
+      ready=loading=null;
+      return true;
+    }
+  };
 }
 
 // The 56 km HUD sheet advances every 9 km. Reuse its completed masked
@@ -168,7 +192,7 @@ function rollingPages() {
   };
 }
 
-async function draw(lon, lat, span = 30000, pages) {
+async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   const regional = span>150000;
   const width = regional?1024:768, height = width;
   const canvas = document.createElement('canvas');
@@ -198,17 +222,18 @@ async function draw(lon, lat, span = 30000, pages) {
           continue;
         }
         jobs.push(async () => {
-          if(pages?.signal.aborted)return;
+          if(signal?.aborted)return;
           const left = Math.round(width/2 + (i/n-u)*px);
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
           const tileAt=n<1 ? {x:Math.round(x*5),y:j*5,n:1,wholePage:true} : {x,y:j,n};
           if(drawPage){
-            if(await drawPage(ctx,tileAt,[left,top,right-left,bottom-top],pages?.signal)){
+            if(await drawPage(ctx,tileAt,[left,top,right-left,bottom-top],signal)){
               painted++;
               return;
             }
+            if(signal?.aborted)return;
             gaps.push([left,top,right,bottom]);
           }
           const cached=pages?.get(name);
@@ -219,12 +244,12 @@ async function draw(lon, lat, span = 30000, pages) {
             return;
           }
           let bytes;
-          if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name,pages?.signal);}catch{/* atlas below */}
-          if(pages?.signal.aborted)return;
-          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(tileAt);
+          if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name,signal);}catch{/* atlas below */}
+          if(signal?.aborted)return;
+          const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(tileAt,signal);
           if (!tile) return;
           try {
-            const source=bytes ? await chartWater(tile,name,pages?.signal) : tile;
+            const source=bytes ? await chartWater(tile,name,signal) : tile;
             if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(source, left, top, right-left, bottom-top);
             if(source!==tile)pages?.keep(name,source);
@@ -250,6 +275,7 @@ async function draw(lon, lat, span = 30000, pages) {
   }
   if(regional)await layer(.2);
   else {await layer(1);await layer(4);}
+  if(signal?.aborted)return null;
   if(!painted)throw new Error('Empty local chart');
   const result={img:tone(canvas,regional,gaps),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
     // The alpha:false source remains fully opaque after tinting. The

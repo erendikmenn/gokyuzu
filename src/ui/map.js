@@ -342,8 +342,11 @@ export function createNavMap({ hud, route }) {
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
   let localChart, localImage, overview, wideSheet, wideImage, requestedWide;
   const airportInfo = code => localChart?.airportNames?.[code] || AIRPORTS[code];
+  function cancelWide(){
+    if (requestedWide?.cancel?.()) requestedWide = null;
+  }
   function wideLayer(){
-    if(!isOpen || !world?.terrain?.chartAround || view.s<.0015)return;
+    if(!isOpen || !world?.terrain?.chartAround || view.s<.0015)return cancelWide();
     const at=world.terrain.chartAround({x:view.cx,z:view.cz});
     if(requestedWide===at)return;
     requestedWide=at;
@@ -1519,6 +1522,7 @@ export function createNavMap({ hud, route }) {
       // A stationary map reuses its backing until the next revision. If
       // closing J interrupted a fetch or batched paint, recreate that work
       // on reopen. Keep a completed sheet without requesting it twice.
+      cancelWide();
       const local = localImage?.cancel?.();
       const wide = overview?.cancel?.();
       const pages = survey.suspend();
