@@ -1,4 +1,4 @@
-// Use the real gate sequence in both flight models. A visible service key
+// Use the real gate sequence in both flight models. All three apron keys
 // must yield to editors, handled events, and the chart. Rejoining manual taxi
 // still requires a new radio clearance before automatic movement can resume.
 import assert from 'node:assert/strict';
@@ -29,27 +29,32 @@ for(const make of models){
   until('connect');
   const t=ops.active;
   assert.equal(button('next').getAttribute('aria-keyshortcuts'),'F7');
-  for(const args of [{repeat:true},{altKey:true},{ctrlKey:true},{shiftKey:true},{isComposing:true}]){
-    assert.ok(!key('F7',args));
-  }
-  const cancelled=new Ev('keydown',{code:'F7',key:'F7',cancelable:true});
-  cancelled.preventDefault();
-  window.dispatchEvent(cancelled);
-  assert.equal(t.phase,'connect','a handled shortcut cannot start docking');
-  for(const tag of ['input','textarea','select','div']){
-    const editor=document.createElement(tag);
-    if(tag==='div')editor.isContentEditable=true;
-    document.body.appendChild(editor);
-    const e=new Ev('keydown',{code:'F7',key:'F7',cancelable:true});
-    editor.dispatchEvent(e);
-    assert.ok(!e.defaultPrevented && t.phase==='connect',tag+' owns its keyboard event');
-    editor.remove();
+  const apron=button('next').closest('.gk-apron');
+  assert.ok(apron && !apron.hidden);
+  for(const code of ['F7','F8','F9']){
+    const cancelled=new Ev('keydown',{code,key:code,cancelable:true});
+    cancelled.preventDefault();
+    window.dispatchEvent(cancelled);
+    assert.ok(!apron.hidden && t.phase==='connect','handled '+code+' cannot change the apron');
+    for(const args of [{repeat:true},{altKey:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{isComposing:true}]){
+      assert.ok(!key(code,args),code+' is plain and deliberate');
+    }
+    for(const tag of ['input','textarea','select','div']){
+      const editor=document.createElement(tag);
+      if(tag==='div')editor.isContentEditable=true;
+      document.body.appendChild(editor);
+      const e=new Ev('keydown',{code,key:code,cancelable:true});
+      editor.dispatchEvent(e);
+      assert.ok(!e.defaultPrevented && !apron.hidden && t.phase==='connect',tag+' owns '+code);
+      editor.remove();
+    }
   }
   state.paused=true;
   assert.ok(!key());
   state.paused=false;
   holdThroughChart('F7');
-  assert.equal(t.phase,'connect');
+  holdThroughChart('F8');
+  assert.ok(!apron.hidden && t.phase==='connect');
   key('F8');
   assert.ok(!key() && t.phase==='connect','a hidden service cannot be ordered');
   key('F8');

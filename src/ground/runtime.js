@@ -520,10 +520,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (request(e.detail.icao, e.detail.aircraft)) e.preventDefault();
   });
   window.addEventListener('keydown', (e) => {
-    if ((e.code !== 'F8' && e.code !== ATC_KEY && e.code !== SERVICE_KEY) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy()) return;
+    if (e.code !== 'F8' && e.code !== ATC_KEY && e.code !== SERVICE_KEY) return;
+    if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing ||
+        e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || busy()) return;
     if (e.code === ATC_KEY || e.code === SERVICE_KEY) {
-      if (e.defaultPrevented || e.shiftKey || e.isComposing || e.target?.isContentEditable ||
-          /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
       if (e.code === SERVICE_KEY ? panel.service() : trip && panel.transmit()) e.preventDefault();
       return;
     }
