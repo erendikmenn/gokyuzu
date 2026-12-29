@@ -32,7 +32,9 @@ float photoOpacity(vec2 neighbour,float n,int first,float kind) {
   if(any(notEqual(adj.xy,key)) || adj.w!=kind)return 0.;
   return smoothstep(0.,1.,adj.z);
 }
-vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
+vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout float support) {
+  float parent=support;
+  support=0.;
   if (weight<=.0) return under;
   vec2 uv=geo*n;
   vec2 tile=wrapCell(uGeoWhole*n+floor(uv),n);
@@ -40,6 +42,10 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
   vec4 tag=uPhotoPage[i];
   if (tag.z<=0. || any(notEqual(tag.xy,tile)))return under;
   vec2 f=fract(uv), edge=min(f,1.-f);
+  // A fine page may end together with its parent. Allow up to twice
+  // the feather distance there, never on an intact join. Parent support
+  // is geographic availability, independent of sea/land alpha.
+  edge*=mix(.5,1.,parent);
   float opacity=smoothstep(0.,1.,tag.z);
   if(min(edge.x,edge.y)<.105) {
     vec2 dir=sign(f-.5);
@@ -50,14 +56,19 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
     if(min(min(x,y),diagonal)<opacity)
       opacity=surveyJoin(opacity,x,y,diagonal,smoothstep(vec2(0.),vec2(.105),edge));
   }
+  support=weight*opacity;
   vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   if (tag.w<1.5) c=legacyLand(c.rgb,tag.w>.5);
 #ifdef WORLD_FLIGHT
-  return blendSurvey(under,c,weight*opacity);
+  return blendSurvey(under,c,support);
 #else
   // Regional detail uses alpha as photo availability over native land.
-  return mix(under,c,weight*opacity);
+  return mix(under,c,support);
 #endif
+}
+vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
+  float support=1.;
+  return photoLayer(under,geo,n,first,weight,support);
 }
 vec2 photoUV(vec2 ll) {
   if(uLagoonOrigin.x<=-4.)return (ll-uCityBasis.xy)*uCityBasis.zw+.5;

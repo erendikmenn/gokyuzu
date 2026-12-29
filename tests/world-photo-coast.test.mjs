@@ -43,5 +43,5 @@ for(const colour of [0,.1,.8,1]) {
   close(verify(vec4(colour,0),base,.5).rgb,base.rgb);
   close(verify(base,vec4(colour,0),.5).rgb,base.rgb);
 }
-assert.match(photoSamples,/blendSurvey\(under,c,weight\*opacity\)/);
+assert.match(photoSamples,/support=weight\*opacity;[\s\S]*blendSurvey\(under,c,support\)/);
 console.log('PASS coastal albedo, unchanged mask, open water, opaque detail and nested photo blends');

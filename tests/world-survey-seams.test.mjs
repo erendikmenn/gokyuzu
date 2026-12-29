@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { ShaderLib } from 'three';
+import { createTerrainShared } from '../src/world-sf/terrain-material.js';
+import { flightMaterial } from '../src/maps/world/survey-material.js';
 import { coverShader } from '../src/maps/world/cover.js';
 import { coverTile } from '../src/maps/world/survey-cover.js';
 import { photoSamples } from '../src/maps/world/surface-samples.js';
@@ -105,3 +108,40 @@ if(existsSync(path)) {
     console.log('PASS Sydney buffered pond, wood and road across the missing south-east corner');
   }
 }
+
+// At 30° N a 4/° boundary and a 20/° boundary coincide. If the two
+// surveys end together their old fades compound over the shorter band.
+// Measure the transfer of weight, not an invented rendered brightness.
+const scale=/edge\s*\*=\s*([^;]+);/.exec(photoSamples);
+assert.ok(scale,'use the coverage of the preceding photo, separate from its water mask');
+const edgeScale=new Function('mix','parent','return '+scale[1]).bind(null,mix);
+assert.equal(edgeScale(1),1);
+const [,radius]=photoSamples.match(/if\(min\(edge.x,edge.y\)<([.\d]+)\)/);
+const falloff=(metres,n,parent)=>smooth(Math.min(1,metres*n/111195*edgeScale(parent)/radius));
+let oldPeak=0,peak=0,lastOld=0,last=0;
+for(let m=0;m<=1600;m++){
+  const medium=falloff(m,4,1),original=falloff(m,20,1),fine=falloff(m,20,medium);
+  const old=mix(medium,1,original),weight=mix(medium,1,fine);
+  assert.ok(weight>=last && weight<=old+1e-12);
+  oldPeak=Math.max(oldPeak,old-lastOld);
+  peak=Math.max(peak,weight-last);
+  lastOld=old;last=weight;
+  // A covered neighbour retains every texel even above an absent parent.
+  close(join(1,1,1,1,{x:fine,y:fine}),1);
+  close(falloff(m,20,1),smooth(Math.min(1,m*20/111195/.105)));
+}
+assert.equal(last,1);
+assert.ok(peak<.75*oldPeak);
+assert.equal(falloff(1200,20,0),1,'bounded exposure of isolated aerial pages');
+assert.match(photoSamples,/float parent=support;\s+support=0\.;\s+if \(weight<=\.0\) return under;/);
+const material=flightMaterial({daylight:true,quality:{deviceClass:'desktop'}},
+  createTerrainShared({rootMinX:0,rootMinZ:0}));
+const shader={...ShaderLib.standard,uniforms:{}};
+material.onBeforeCompile(shader);
+const fragment=shader.fragmentShader;
+assert.equal(material.defines.WORLD_FLIGHT,1);
+assert.ok(fragment.indexOf('float surveyJoin(')<fragment.indexOf('vec4 photoLayer('));
+assert.deepEqual([...fragment.matchAll(/image=photoLayer\(image,geo,(\d+)\..*,support\);/g)].map(m=>+m[1]),[4,20,50]);
+assert.match(fragment,/image=blendSurvey\(image,legacyLand\(rgb,true\)/);
+material.dispose();
+console.log('PASS coincident survey gaps, peak share change per metre',oldPeak,peak);

@@ -86,9 +86,10 @@ vec4 worldPhoto() {
     image=blendSurvey(image,legacyLand(rgb,true),reach*smoothstep(0.,1.,farTile.z));
   }
   image=photoLayer(image,geo,1.,0,1.);
-  image=photoLayer(image,geo,4.,9,1.-smoothstep(17000.,37500.,range));
-  image=photoLayer(image,geo,20.,18,1.-smoothstep(4900.,10500.,range));
-  image=photoLayer(image,geo,50.,31,1.-smoothstep(1500.,3500.,range));
+  float support=1.;
+  image=photoLayer(image,geo,4.,9,1.-smoothstep(17000.,37500.,range),support);
+  image=photoLayer(image,geo,20.,18,1.-smoothstep(4900.,10500.,range),support);
+  image=photoLayer(image,geo,50.,31,1.-smoothstep(1500.,3500.,range),support);
   vec2 px=photoUV(geo);
   vec2 ax=dFdx(px),ay=dFdy(px);
   float edge=max(abs(px.x-.5),abs(px.y-.5));
