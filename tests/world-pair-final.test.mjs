@@ -1,8 +1,9 @@
+// Check the final approach exchange against independent caption and audio clocks.
 import assert from 'node:assert/strict';
 import { radioTiming } from '../tools/qa/radio-timing.mjs';
 
 const approach = { to:'EDDF', aircraft:'a350', runway:'07C' };
-function record({cut = -1, wait = 3.2, retry = true, restart = false,
+function record({cut = -1, wait = 3.2, retry = true, restart = false, repeat = false,
     tower = 'EDDF', callsign = 'Turkish 350 Heavy'} = {}) {
   const log = {radio:[], audio:[], clips:[]};
   const lines = [
@@ -32,6 +33,10 @@ function record({cut = -1, wait = 3.2, retry = true, restart = false,
     }
     transmit(i);
   }
+  if (repeat) {
+    t += 15;
+    for (let i=0; i<lines.length; i++) transmit(i);
+  }
   return log;
 }
 const read = (log, arrival=approach) => radioTiming(log, {verifyMix:true, arrival});
@@ -57,6 +62,28 @@ for (const [to,tower,aircraft,callsign] of [
 assert.ok(read(record({cut:2,retry:false})).issues.length);
 assert.ok(read(record({cut:2,wait:17})).issues.length, 'stale readback after two alerts');
 assert.ok(read(record({cut:1,restart:true})).issues.length, 'duplicate short request');
+assert.ok(read(record({repeat:true})).issues.length, 'never restart a completed exchange');
+{
+  const log = record();
+  log.radio.splice(1,0,{...log.radio[1]});
+  assert.match(read(log).issues.join(', '), /No recorded transmission/, 'each visible caption needs its own source');
+}
+// A caption can precede its buffer by a decode or be sampled a frame late.
+// Keep the actual cut and source times fixed while changing the caption clock.
+for (const cut of [1,2]) {
+  for (const [wait, delay] of [[12.2,.4], [12.0001,.2001], [12,.4], [11.98,-.05]]) {
+    for (const restart of [false,true]) {
+      const log = record({cut,wait,restart});
+      const retry = log.radio[cut+1];
+      retry.context -= delay;
+      retry.t -= delay;
+      retry.wall -= delay*1000;
+      const {issues} = read(log);
+      assert.equal(issues.length === 0, restart === (wait > 12),
+        `turn ${cut}, silence ${wait}s, queue ${delay}s, restart ${restart}`);
+    }
+  }
+}
 assert.ok(read(record({tower:'Heathrow'})).issues.length);
 assert.ok(read(record({callsign:'Irtifa 737'})).issues.length);
 assert.ok(read(record(), {...approach,runway:'07R'}).issues.length);

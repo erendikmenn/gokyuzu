@@ -22,12 +22,13 @@ function finalExchange(rows, {to, runway, aircraft}) {
   let prior;
   for (const row of rows) {
     if (!/on final|cleared to land/i.test(row.line)) continue;
-    if (prior?.cut) {
-      // The game's twelve-second limit uses simulation time. Audio time
-      // supplies the offset from the first caption frame to the cut.
-      const gap = row.t - prior.cutAt;
-      if (!(gap >= 0)) return false;
-      if (gap > 12) complete.length = 0;
+    if (prior && complete.length < expected.length) {
+      // An alert during decode leaves no cut. Time an unfinished exchange
+      // from the last source stop to the next start, including queue time.
+      const gap = row.startAt - prior.endAt;
+      if (prior.cut && !(gap >= 0)) return false;
+      // Subtracting two large simulation timestamps can round 12 s up.
+      if (gap > 12 + 1e-9) complete.length = 0;
     }
     const turn = complete.length;
     if (!expected[turn] || row.status !== 'flight' || row.rate !== 1 || !(row.agl > 0) ||
@@ -40,7 +41,7 @@ function finalExchange(rows, {to, runway, aircraft}) {
   }
   if (complete.length !== expected.length) return false;
   // Mark a real interruption only after the whole clearance, including
-  // readback, was finished. Never forgive a repeated completed call.
+  // readback, was finished. Never forgive a repeated completed exchange.
   for (const {row,turn} of cuts) row.recoveredBy = complete[turn].clip;
   return true;
 }
@@ -68,6 +69,10 @@ export function radioTiming({radio, audio, clips}, {verifyMix = false, arrival} 
     const end = stops.find(a => !claimed.has(a) && a.id === speaker && a.t >= start.t);
     if (end) claimed.add(end);
     row.audio = start.t;
+    if (t != null) {
+      row.startAt = t + (start.t - context);
+      if (end) row.endAt = t + (end.t - context);
+    }
     row.clip = start.clip;
     row.durationMs = Math.round(start.duration * 1000);
     row.queueMs = Math.round(Math.max(0, (start.t - context) * 1000));
@@ -76,7 +81,7 @@ export function radioTiming({radio, audio, clips}, {verifyMix = false, arrival} 
     row.cut = end?.cut;
     if (lastEnd > start.t) issues.push('Overlapping radio sources: ' + line);
     if (!clip || clip.state !== 'running' || !(clip.rms > .001)) issues.push('Missing live audio: ' + line);
-    if (row.cut) row.cutAt = t + (end.t - context);
+    if (row.cut) row.cutAt = row.endAt;
     row.sourceMs = clip && Math.round((clip.end - clip.start) * 1000);
     lastEnd = end?.t ?? start.t + start.duration;
     return row;
