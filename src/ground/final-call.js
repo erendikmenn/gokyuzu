@@ -119,19 +119,26 @@ export function createFinalWatch(state) {
       return;
     }
     const h=f.heading*rad;
-    const r=active || findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
+    // A manual sidestep has no selected runway. Re-evaluate the
+    // geometry after leaving the current localizer, even if both ends
+    // are inside the same missed-approach corridor.
+    const track=active && (selected || Math.abs(g.lateral)<=110);
+    const r=track ? active : findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
     if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
-        Math.cos(h-r.course)<.97 || Math.abs(approachGeometry(r,p.x,p.z,g).lateral)>110 ||
+        Math.cos(h-r.course)<.97 || Math.abs((track?g:approachGeometry(r,p.x,p.z,g)).lateral)>110 ||
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
       return interrupt(busy);
     }
+    if(active && r.name!==active.name){
+      reset();
+      return withdraw;
+    }
     if(active && !interrupted)return;
-    // Allow time for all three calls ahead of short-final callouts.
-    // Allow a fresh sequence after a brief interruption only if there
-    // are still 24 seconds to the short-final radio cutoff.
-    const budget=3400+24*Math.max(75,f.groundSpeed || 0);
-    const earliest=interrupted ? budget : Math.max(5700,budget);
-    if(g.distThreshold<earliest || g.distThreshold>11000){clearCandidate();return;}
+    // Leave enough time for three complete turns, including a slow
+    // decoder and the opening pause, before the short-final cutoff.
+    const budget=3400+28.5*Math.max(75,f.groundSpeed || 0);
+    const minimumDistance=interrupted ? budget : Math.max(5700,budget);
+    if(g.distThreshold<minimumDistance || g.distThreshold>11000){clearCandidate();return;}
     if(candidate!==r.name){candidate=r.name;steady=0;}
     steady+=elapsed;
     if(steady<1.4)return;

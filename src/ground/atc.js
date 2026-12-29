@@ -158,7 +158,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   }
   function updateFlight(dt){
     // Completing a radio exchange must not arm another one on the same final.
-    const finished=flight?.kind==='final' && flight.index===flight.rows.length-1 && !radio.busy();
+    // Inspect the pending voice before busy() applies alert/volume
+    // changes. Cancelling a readback is not evidence it was completed.
+    const finished=flight?.kind==='final' && flight.index===flight.rows.length-1 &&
+      !(radio.pending?.() ?? radio.busy());
     const event=watch.update(dt,!!flight && !finished);
     if(event){
       if(flight?.kind==='final')clearTransmission();

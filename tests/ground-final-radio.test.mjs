@@ -30,7 +30,7 @@ function recording(role,line){
   }
 }
 
-function game({id='a350',ident='07C',icao='EDDF',landing=true,width=45,surface='ASP',length=3700}={}) {
+function game({cancelOnAlert=false,id='a350',ident='07C',icao='EDDF',landing=true,width=45,surface='ASP',length=3700}={}) {
   const runways={airports:[{icao,elevation:111,runways:[{width,surface,ends:[
     {ident,x:100,z:0,headingTrue:70,displaced:74,landing},
     {ident:'25C',x:length,z:-length*.36,headingTrue:250},
@@ -58,7 +58,11 @@ function game({id='a350',ident='07C',icao='EDDF',landing=true,width=45,surface='
       calls.push({role,line,time,guard});
       return true;
     },
-    busy:()=>remaining>0,
+    pending:()=>remaining>0,
+    busy(){
+      if(cancelOnAlert && state.audio.alertActive)this.stop();
+      return remaining>0;
+    },
     stop(){if(remaining>0)cuts.push(calls.at(-1).line);remaining=0;},
   },row=>captions.push(row?.line));
   function tick(seconds){
@@ -212,5 +216,37 @@ for(const config of [{landing:false},{ident:'08H'},{ident:'35L',icao:'LTFM'},{wi
   assert.equal(guard(),true);
   g.f.autopilot.approachRunway='EDDF 25C';
   assert.equal(guard(),false,'delayed audio must recheck selection even before the next frame');
+}
+{
+  const g=game({ident:'07L'});
+  const old=g.state.world.runways.airports[0];
+  const first=old.runways[0],rw=g.state.navRoute.approach.rw;
+  const parallel={...first,ends:first.ends.map((end,i)=>({
+    ...end,ident:i?'25L':'07R',x:end.x-rw.dz*230,z:end.z+rw.dx*230,
+  }))};
+  g.state.world.runways={airports:[{...old,runways:[first,parallel]}]};
+  g.f.autopilot.on=false;g.state.navRoute=null;
+  g.tick(5);g.move(8800,230);g.tick(35);
+  assert.deepEqual(g.calls.map(c=>c.line.match(/runway (\w+)/)[1]),['07L','07R','07R','07R']);
+  assert.equal(g.cuts.length,1,'cancel the old tower on a manual sidestep');
+}
+{
+  const g=game({cancelOnAlert:true});
+  g.tick(16.5);
+  g.f.roll=16;g.state.audio.alertActive=true;g.tick(.4);
+  g.f.roll=0;g.state.audio.alertActive=false;g.tick(45);
+  assert.equal(g.cuts.length,1);
+  assert.equal(g.calls.length,6,'an interrupted readback must not count as a completed one');
+}
+{
+  const g=game();
+  g.f.groundSpeed=75;
+  for(let i=0;i<800;i++){
+    g.move(6100-75*i/20);
+    g.f.roll=i>=200 && i<208?16:0;
+    g.tick(.05);
+  }
+  assert.equal(g.cuts.length,1);
+  assert.equal(g.calls.length,1,'avoid restarting when a delayed readback could exceed the safe speaking interval');
 }
 console.log('PASS final ATC · 3 jets, L/C/R, 16×, alerts, go-around, fresh capture and stale call cancellation');
