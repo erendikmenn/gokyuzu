@@ -18,6 +18,20 @@ function tangent(end,station,edge,dot,spec) {
   return join>station+15 ? offset(end,join) : null;
 }
 
+// The backwards search can reach the 7 m stop one sample before the
+// measured exit enters the 6 m join tolerance. Follow just that last
+// segment, without branching, crossing the axis or running along it.
+function finishesExit(end,edge,spec) {
+  const p=edge.b,side=across(end,p);
+  if(Math.abs(side)<=6 || p.edges.length!==2 || !isPavedSurface(end.surface) ||
+      along(end,p)>end.length || -edge.u*end.dx-edge.v*end.dz<=.96)return false;
+  return p.edges.some(next=>{
+    const d=across(end,next.b);
+    return side*d>=0 && Math.abs(d)<=6 && next.len<=spec.length &&
+      -next.u*end.dx-next.v*end.dz>.96;
+  });
+}
+
 function trace(nose,end,item,spec,others,join) {
   const points=[];
   let length=0,hold=0;
@@ -95,6 +109,7 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   if(!lane) {
     const split=axisExits(paths,nose,end,spec);
     if(split)lane=traceLines(split);
+    if(!lane && end)lane=search(split || paths,seeds,nose,end,other,spec,false,true);
     if(!lane && other.length)lane=search(split || paths,seeds,nose,end,other,spec,true,true);
   }
   return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? lane : null;
@@ -144,14 +159,14 @@ function search(paths,seeds,nose,end,other,spec,crossings,retry=false) {
         }
       }
       // Only approach the occupied strip once, and only on its way out.
-      if(clearance(end,p)<7)continue;
+      if(clearance(end,p)<7 && !(retry && finishesExit(end,edge,spec)))continue;
     }
     for(const next of p.edges) {
       const dot=next.u*edge.u+next.v*edge.v;
       if(dot<-.03)continue;
       const value=cost+next.len+220*(1-dot);
       if(value>=next.best)continue;
-      if(retry && blockedCrossing(item,next,other,margin))continue;
+      if(retry && crossings && blockedCrossing(item,next,other,margin))continue;
       next.best=value;
       insert(queue,{edge:next,prev:item,cost:value,origin:item.origin});
     }

@@ -100,3 +100,33 @@ for(const [id,ident,station] of [['LTFM','36',1350],['KSFO','28L',1850]]) {
   assert.equal(solve(400,-80,{...r,surface:'WATER'}),null,'unverified surface');
   console.log('PASS preserve the exact runway crossing inside a simplified taxi line');
 }
+
+// CYUL 06R, A350 rollout and surveyed exit in runway coordinates (m).
+// The penultimate sample is inside 7 m but the next one is the first
+// eligible point on the axis. Never turn an offset sample into a join.
+{
+  const end={px:0,pz:0,dx:1,dz:0,width:60.96,length:2927.04,ident:'06R',surface:'ASP'};
+  const nose={x:1333.63,z:0,h:90};
+  const p=(x,z)=>({x,z});
+  const tip=p(1507.70,-4.23),near=p(1526.47,-6.70);
+  const exit={x:1859.93,z:-176.14,h:60};
+  const final={exit,length:100,points:[atStand(exit,100),exit]};
+  const curve=[near,p(1546.49,-10.89),p(1566.55,-16.27),p(1585.17,-22.60),
+    p(1606.28,-31.79),p(1623.17,-39.38),exit];
+  const solve=(head,extra=[],strip=end)=>planArrival([[...head,...curve],...extra],nose,[strip],jet,[final]);
+  const lane=solve([tip]);
+  assert.equal(lane?.end,end);
+  assert.deepEqual(lane.points.slice(1,3).map(({x,z})=>({x,z})),[tip,near]);
+  assert.deepEqual(lane.legs.map(l=>l.phase),['vacate','inbound']);
+  assert.ok(lane.hold+25<=lane.apron);
+  assert.equal(solve([]),null,'no extension of a missing tip');
+  assert.equal(solve([p(1507,-6.2)]),null,'the axis tolerance still applies');
+  assert.equal(solve([p(1490,.5)]),null,'no route through the opposite side');
+  assert.equal(solve([p(1560,-4)]),null,'no backtracking');
+  assert.equal(solve([p(1370,-4)]),null,'no taxi along the runway');
+  assert.equal(solve([tip],[[near,p(1510,-60)]]),null,'do not expand a junction inside the strip');
+  assert.equal(solve([tip],[],{...end,surface:'GRASS'}),null,'require a paved strip');
+  const existing=[p(1480,0),p(1480,-30),p(1530,-38),curve.at(-2)];
+  assert.equal(solve([tip],[existing]).points[1].x,1480,'keep an already valid exit');
+  console.log('PASS follow one surveyed exit segment into the existing axis tolerance');
+}
