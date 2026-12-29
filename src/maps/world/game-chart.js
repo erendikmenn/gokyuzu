@@ -269,13 +269,18 @@ export function routeChart({utm,region:{local:r},arrival}){
     const limit=arrival?1024:288;
     const scale=limit/Math.max(maxX-minX,maxZ-minZ);
     const width=img.width=Math.ceil((maxX-minX)*scale),height=img.height=Math.ceil((maxZ-minZ)*scale);
-    const ctx=img.getContext('2d'), out=ctx.createImageData(width,height);
+    // Detail pages are merged into a fresh copy of this overview on each
+    // zoom or pan. Keep its readbacks on the CPU, without changing either
+    // the actual flight canvas or the wide, single-pass ocean chart.
+    const refine=Math.max(maxX-minX,maxZ-minZ)<3400000;
+    const ctx=img.getContext('2d',refine?{willReadFrequently:true}:undefined);
+    const out=ctx.createImageData(width,height);
     const meta={minX,maxX,minZ,maxZ,width,height};
     const blocks=routeBlocks(utm,meta);
     await paintRoute(blocks,planet,{data:out.data,width,height});
     ctx.putImageData(out,0,0);
     const result={img,meta};
-    if(Math.max(maxX-minX,maxZ-minZ)<3400000)routeDetail(result,blocks);
+    if(refine)routeDetail(result,blocks);
     return result;
   }
 }
