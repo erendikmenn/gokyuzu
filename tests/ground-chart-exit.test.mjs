@@ -1,23 +1,24 @@
+// Validate chart and resident apron connectivity against independent wheel paths.
 import assert from 'node:assert/strict';
 import { worldApron } from '../src/ground/world-apron.js';
 import { atStand } from '../src/ground/stands.js';
-import { pavement } from '../src/ground/guidance.js';
+import { clearStrip, pavement } from '../src/ground/guidance.js';
 import spec from '../src/aircraft/a350/spec.js';
 
 function station({heading=0, mapped=true, crossing=false, missing=false, measured=false,
-  hole=false, wheelGap=false, raised=false, oblique=false, isolated=false, reverse=false, occupied=false}={}) {
+  hole=false, wheelGap=false, gapStart=70, raised=false, oblique=false, isolated=false, reverse=false, occupied=false}={}) {
   const h=heading;
   const gate={x:4800,z:-3700,h,mapped,headingDeg:h,heading:h*Math.PI/180,id:'007',icao:'TST1'};
   const point=(x,z)=>atStand(gate,-z,x);
   const rect=(a,b,c,d)=>[point(a,b),point(c,b),point(c,d),point(a,d)];
-  const apron=rect(-82,-20,205,200);
+  const apron=rect(-82,-35,205,200);
   const branch=oblique?[point(3,133),point(138,281)]:
     raised?[point(172,176),point(172,540)]:[point(165,72),point(710,72)];
   if (reverse) branch.reverse();
   const paths=[branch];
   if (measured) paths.push([point(-90,92),point(170,92)]);
   if (!isolated) {
-    const island=wheelGap?rect(-10,70,10,84):oblique?rect(-19,78,-5,168):rect(45,-12,67,191);
+    const island=wheelGap?rect(-10,gapStart,10,gapStart+14):oblique?rect(-19,78,-5,168):rect(45,-12,67,191);
     paths.aprons=[hole||wheelGap?[apron,island.reverse()]:[apron]];
   }
   gate.chartPaths=()=>paths;
@@ -72,6 +73,44 @@ for(const heading of [0,37,190,305]){
     assert.ok(supported(point(x,69)) && supported(point(x,85)));
     assert.ok(!supported(point(x,77)),'a marked lead-in cannot cover a wheel gap');
   }
+}
+// The visible apron can arrive before its separate taxi chart. Check the
+// entire push including removal, replacement and reacquisition of the tile.
+for(const heading of [0,58,191,315]){
+  const site=station({heading,wheelGap:true,gapStart:40});
+  const {apt,field,gate,point}=site;
+  const geometry=a=>a.ground.children.find(m=>m.name==='apt-apron').geometry;
+  const island=geometry(apt), open=geometry(station({heading}).apt);
+  const world={getGroundHeight:()=>0,isWater:()=>false,hitTest:()=>false};
+  const nose=-spec.contacts.find(c=>c.kind==='nose').position.z;
+  const stop={...atStand(gate,nose),h:heading,nose};
+  const tow=()=>clearStrip(apt,world,spec,stop);
+  let paths=[],tiles=[island];
+  gate.chartPaths=()=>undefined;
+  field.taxiPaths=()=>paths;
+  field.apronMeshes=()=>tiles;
+  assert.equal(tow(),false,'no chart yet, resident island under the rear wheels');
+  assert.ok(!pavement(apt,gate,300)(point(5.3,45)));
+  paths=[];tiles=[open];
+  assert.ok(tow(),'actual uninterrupted apron enables the push');
+  paths=[];tiles=[];
+  assert.ok(apt.provisional);
+  paths=[];tiles=[island];
+  assert.equal(tow(),false,'reacquired pavement is authoritative');
+  gate.chartPaths=()=>site.paths;
+  assert.equal(tow(),false,'the full chart also contains the hole');
+  // Permanent stands can bridge an unclassified patch with a concrete
+  // lead-in. The same triangles used only for yellow paint cannot carry gear.
+  field.needsTiles=false;
+  const group={getObjectByName:()=>mounted};
+  const apron={geometry:island};
+  let kind=4;
+  const lead={geometry:{...open,attributes:{...open.attributes,detail:{getZ:()=>kind}}}};
+  const mounted={getObjectByName:name=>name==='aprons'?apron:name==='gate-apron'?lead:null};
+  const resident=()=>clearStrip(worldApron(field,apt.airport,group,spec),world,spec,stop);
+  assert.equal(resident(),false,'painted area over the opening');
+  kind=0;
+  assert.ok(resident(),'physically mounted concrete over the opening');
 }
 console.log('PASS chart exits require a clear surveyed apron, a connecting lane and known runway limits');
 

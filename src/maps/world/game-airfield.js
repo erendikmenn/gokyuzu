@@ -463,7 +463,8 @@ const surfaceShader = `
 
 // Fill only the reserved service box and the existing lead-in. Airport
 // polygons sometimes stop short of the bag train or of the taxi centre.
-// Keep this visual patch out of the ground planner's indexed pavement.
+// A resident stand shares its concrete triangles with the tug. Paint
+// beyond the edge and provisional underlays never extend the tow lane.
 function standApron(parent,field,paths,stand,night,underlay=false) {
   const {gate,x,z} = field;
   if (!gate?.mapped) return;

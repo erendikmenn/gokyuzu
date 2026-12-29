@@ -31,6 +31,18 @@ function surveyMesh(polygons, local) {
   return {name:'apt-apron',geometry:{attributes:{position:{array:vertices}},index:{array:index}}};
 }
 
+// A resident terminal has a physical lead-in, sometimes wider or shorter
+// than the taxi chart. Its last triangles may be paint past the concrete.
+function standSurface(geometry) {
+  const detail=geometry?.attributes?.detail;
+  if(!geometry?.index || !detail)return;
+  const source=geometry.index.array, array=[];
+  for(let i=0;i<source.length;i+=3){
+    if(detail.getZ(source[i])<3.5)array.push(source[i],source[i+1],source[i+2]);
+  }
+  if(array.length)return {name:'apt-apron',geometry:{attributes:geometry.attributes,index:{array}}};
+}
+
 // Only the immediate neighbourhood of the lead-in matters to the tug. Clip
 // long segments too: both ends can be outside while the centre crosses it.
 function nearbyPavement(paths,gate,local,radius=240) {
@@ -80,9 +92,12 @@ export function worldApron(field,airport,group,spec) {
     const mesh=mapped?.getObjectByName(id);
     if(mesh?.geometry?.index) children.push({name,geometry:mesh.geometry});
   }
-  // Mark the assigned lead-in and pushback lane, including unclassified ramp
-  // pavement. The live wheel, water and swept-body checks still apply.
-  children.push(quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26));
+  const lead=standSurface(mapped?.getObjectByName('gate-apron')?.geometry);
+  if(lead)children.push(lead);
+  // Only the provisional station uses an inferred lead-in. Neither a
+  // resident apron nor a later chart may inherit the rectangular pad.
+  const pad=quad('apt-pad',atStand(centre,nose+6),atStand(centre,-94),26);
+  const mounted=children.some(mesh=>mesh.name==='apt-apron');
   const [forward,right]=serviceLayout(spec.id).door;
   const door=atStand({...gate,h},nose+forward,right);
   // A gate number alone is never a physical bridge. Both the mounted GLB
@@ -160,10 +175,14 @@ export function worldApron(field,airport,group,spec) {
     const visible=gate.chartPaths?.() ? field.taxiPaths?.() : null;
     if (current!==source || tiles!==visible) {
       tiles=visible;
-      // The provisional stand pad must not fill holes in the surveyed apron.
-      // Re-evaluate the surface when a real chart replaces that stand.
-      snapshot=footprint ? children.filter(mesh=>mesh.name!=='apt-pad').concat(footprint) : mapped ? children : children.concat(nearbyPavement(current,gate,local),
-        (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
+      if(footprint)snapshot=children.concat(footprint);
+      else {
+        const aprons=mapped ? empty : field.apronMeshes?.() || empty;
+        snapshot=children.slice();
+        if(!mounted && !aprons.length)snapshot.push(pad);
+        if(!mapped)snapshot.push(...nearbyPavement(current,gate,local));
+        for(const geometry of aprons)snapshot.push({name:'apt-apron',geometry});
+      }
       source=current;
     }
     return snapshot;
