@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { flight, sources, tick } from './small-audio.mjs';
+import { SCENARIOS } from './audio-fleet-calls.mjs';
 import { createAudioSystem } from '../src/audio/index.js';
 import a350 from '../src/aircraft/a350/spec.js';
 
@@ -283,3 +284,88 @@ for (const control of ['mute', 'pause', 'master', 'voice']) {
   await flush();
   assert.deepEqual(attempts(keys[0]), [files[0]]);
 }
+
+{ // Real flight inputs and each profile's bank, including the fighters that share a warning system.
+  const fleet = {
+    a320neo: 'a320neo/v_500', a350: 'a350/v_500', b737: 'b737/v_500', uh60: 'uh60/v_lowrotor',
+    f16: 'f16/v_pullup', f4: 'f16/v_pullup', nf5: 'f16/v_pullup', f35: 'f16/v_pullup',
+    f22: 'f22/v_pullup', kaan: 'f22/v_pullup',
+  };
+  const camera = { position: { set() {} }, updateMatrixWorld() {} };
+  for (const [id, key] of Object.entries(fleet)) {
+    const { default: spec } = await import(`../src/aircraft/${id}/spec.js`);
+    for (const aac of [true, false]) {
+      const file = key + (aac ? '.m4a?v=compressed' : '.wav?v=master');
+      const map = { [key]: { m4a: 10, h: { m4a: 'compressed', wav: 'master' } } };
+      const audio = await load(id, map, missOnce(file), { aac });
+      await advance(500);
+      assert.deepEqual(attempts(key), [file, file], id + ' recovers before the flight');
+      assert.deepEqual(warnings, []);
+      const scene = SCENARIOS.calls(spec);
+      for (let i = 0; i < scene.dur * 20; i++) {
+        scene.at(i / 20, .05, camera, audio);
+        tick(audio, scene.flight);
+        await Promise.resolve();
+      }
+      await flush();
+      const calls = audio.trace.filter(e => e.kind === 'voice' && e.rel === key);
+      assert.ok(calls.length, id + ' triggered ' + key);
+      assert.deepEqual(started().filter(f => f.includes('/v_')), calls.map(() => file), id + ' one source per call');
+      assert.equal(decoded.filter(f => f === file).length, 1, id + ' shares the decode across repeated alerts');
+      assert.equal(attempts(key).length, 2, id + ' plays from cache');
+    }
+  }
+}
+
+{ // A live alert joins a preload even when the body, rather than the GET, was interrupted.
+  const audio = await load('a350', manifest, file => {
+    if (file === files[0] && attempts(keys[0]).length === 1) {
+      return { ok: true, status: 200, async arrayBuffer() { throw new TypeError('Error in body stream'); } };
+    }
+  });
+  const pending = audio.buffer(keys[0]);
+  audio.play('v_terrain2');
+  audio.play('v_terrain2');
+  await advance(500);
+  assert.ok(await pending);
+  assert.deepEqual(attempts(keys[0]), [files[0], files[0]]);
+  assert.deepEqual(started(), [files[0]]);
+  assert.equal(decoded.filter(f => f === files[0]).length, 1);
+}
+
+{ // Layers already recover via retryIn, with a longer wait. Do not stack two policies.
+  const loop = 'a350/crc.wav';
+  await load('a350', {}, missOnce(loop));
+  await advance(2500);
+  assert.deepEqual(attempts('a350/crc'), [loop]);
+  await advance(500);
+  assert.deepEqual(attempts('a350/crc'), [loop, loop]);
+  const attached = sources.filter(s => s.loop && s.buffer?.file === base + loop && s.started !== undefined);
+  assert.equal(attached.length, 1);
+}
+
+{ // A dropped connection during preload must not start a retry timer for each of 62 voices.
+  let offline = true, drop;
+  const disconnected = new Promise(resolve => { drop = resolve; });
+  await load('a350', {}, async file => {
+    if (offline && file.startsWith('a350/v_')) {
+      await disconnected;
+      throw new TypeError('Failed to fetch');
+    }
+  });
+  // No successful reply from an earlier request after the connection drops.
+  drop();
+  await flush();
+  const voices = () => requests.filter(file => file.startsWith('a350/v_'));
+  assert.equal(voices().length, 3);
+  await advance(500);
+  assert.equal(voices().length, 6);
+  await advance(1500);
+  assert.equal(voices().length, 6, 'the shared offline backoff holds the next wave');
+  offline = false;
+  await advance(10000);
+  assert.equal(new Set(voices()).size, 62, 'the rest of the queue drains when connectivity returns');
+  assert.equal(decoded.filter(f => f.startsWith('a350/v_')).length, 62);
+  assert.deepEqual(warnings, []);
+}
+console.log('PASS aircraft alert recovery, fleet M4A/WAV calls, cancellation, silence and offline backoff');
