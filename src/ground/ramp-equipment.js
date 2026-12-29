@@ -515,8 +515,21 @@ export function equipment(root, ground, aircraft, pavement = 0, spec) {
   let onArrival=0, yard=0;
   function train(vehicles, nose, hold, k, t) {
     const [tractor, first, second] = vehicles;
-    for (const [lead, cart] of [[tractor, first], [first, second]]) {
-      beam(yellow, local(lead, lead === tractor ? -1.16 : -1.46, 0, .5), local(cart, 2.03, 0, .45), .085, .09);
+    // Each chassis stays level at its own ground sample. Let the rear
+    // clevis slide vertically, keeping the 5 cm drop to the fixed cart eye.
+    const frontPin = local(tractor, -1.16, 0, .5), rearPin = local(first, -1.46, 0, .5);
+    frontPin.y = first.y + .5;
+    rearPin.y = second.y + .5;
+    beam(yellow, frontPin, local(first, 2.03, 0, .45), .085, .09);
+    beam(yellow, rearPin, local(second, 2.03, 0, .45), .085, .09);
+    // Seat the guide 25 mm below the pin centre, inside both fittings.
+    // Up to 20 mm of travel the 90 mm bar still overlaps the socket.
+    for (let i = 1; i <= 2; i++) {
+      const lead = vehicles[i - 1], lift = vehicles[i].y - lead.y;
+      if (Math.abs(lift) <= .02) continue;
+      const pin = i === 1 ? frontPin : rearPin;
+      pin.y = lead.y + .475 + lift / 2;
+      box(steel, pin, .052, Math.abs(lift), .052, lead.h);
     }
     // Keep the manifest in ID order, even while the two trailers turn
     // independently. A resumed unload starts after the last parked case.

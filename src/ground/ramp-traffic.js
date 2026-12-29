@@ -82,21 +82,150 @@ export function yardRoad(start,end,radius=6.5) {
   return best || drive(start,end,4,4);
 }
 
-// Stage the whole train lengthwise in the equipment lane. Parking across
-// the back of the stand puts the last dolly in the path of an oblique exit
-// and the tractor in the returning tug's turn. Follow two tangent arcs,
-// leaving both dollies on the straight before the belt can unfold.
-function trainRoad(start, end) {
-  const straight = 8.1, corner = station(end, -straight);
-  // The dollies have a 2.2 m wheelbase and .55 rad steering lock.
-  const turn = yardRoad(start, corner, 3.7);
-  const length = turn.length + straight;
-  function at(s) {
-    if (s <= 0) return station(start, s);
-    if (s >= turn.length) return station(end, s - length);
-    return turn.at(s);
+// The eyes are 2.03 m ahead of the dolly centres. In a 3.7 m turn
+// equal delays along the road stretch the 36 cm link to over 70 cm.
+// Use a wider U with gradual steering changes so the eye can follow
+// its pin through the exit with the chassis still over 3.6 m apart.
+function trainRoad(start, end, spacing, finish) {
+  const radius = 5.6, ramp = 5, leadIn = 3, steps = 256;
+  const from = start.h * rad, to = end.h * rad;
+  const sweep = Math.PI + Math.atan2(-Math.sin(to - from), -Math.cos(to - from));
+  const sx = Math.sin(from), sz = -Math.cos(from), ex = Math.sin(to), ez = -Math.cos(to);
+  const dx = end.x - start.x, dz = end.z - start.z, alignment = sx * ex + sz * ez;
+  const curve = new Float64Array((steps + 1) * 3);
+  let entry, bend, length;
+
+  // Integrate a linear ramp in curvature. Widen the U with a straight
+  // across the lane, or swing out first if there is less than a diameter
+  // to turn in. Fit this single parameter to the final tangent by secant.
+  const rise = (s, run = ramp) => s <= 0 ? 0 : s < run ? s * s / (2 * run) : s - run / 2;
+  const chord = (s, half) => half ? s * Math.sin(half) / half : s;
+  let width = 0, lastWidth, lastError;
+  for (let pass = 0; pass < 10; pass++) {
+    // Shorten the initial ramp down to 3 m in the tightest lanes.
+    // Shift the next ramp by half the difference to conserve heading.
+    const out = Math.max(0, -width), shift = Math.min(out, ramp - leadIn) / 2;
+    const turn = out + leadIn + shift;
+    const across = turn + out + Math.PI * radius / 2;
+    const resume = across + Math.max(0, width);
+    const exit = resume + (sweep - Math.PI / 2) * radius;
+    bend = exit + ramp;
+    let x = 0, z = 0, h = from;
+    curve[2] = h;
+    for (let i = 1; i <= steps; i++) {
+      const s = i * bend / steps;
+      const swing = rise(s - out + shift) - rise(s, ramp - 2 * shift);
+      const next = from + (swing + rise(s - turn) - rise(s - across) +
+        rise(s - resume) - rise(s - exit)) / radius;
+      const half = (next - h) / 2, ds = chord(bend / steps, half);
+      x += ds * Math.sin(h + half);
+      z -= ds * Math.cos(h + half);
+      h = next;
+      curve[i * 3] = x;
+      curve[i * 3 + 1] = z;
+      curve[i * 3 + 2] = h;
+    }
+    // Fit the straight legs along the bay and hold axes. Leave the
+    // last 8.1 m straight so both carts line up before the belt unfolds.
+    const along = (dx - x) * ex + (dz - z) * ez;
+    entry = Math.max(0, (along - 8.1) / alignment);
+    length = entry + bend + along - entry * alignment;
+    const error = (dz - z - entry * sz) * ex - (dx - x - entry * sx) * ez;
+    if (Math.abs(error) < 1e-9) break;
+    const correction = pass ? error * (width - lastWidth) / (error - lastError) : error;
+    lastError = error;
+    lastWidth = width;
+    width -= correction;
   }
-  return { at, length };
+
+  // Local metres and radians until all three poses are solved. Inside
+  // each interval evaluate the circular arc, including its exact tangent.
+  function at(s, p) {
+    if (s <= entry) {
+      p.x = s * sx; p.z = s * sz; p.h = from;
+      return 0;
+    }
+    if (s >= entry + bend) {
+      p.x = dx + (s - length) * ex; p.z = dz + (s - length) * ez; p.h = to;
+      return 0;
+    }
+    const u = (s - entry) * steps / bend;
+    const i = Math.min(steps - 1, Math.floor(u)), j = i * 3;
+    const angle = curve[j + 5] - curve[j + 2], half = angle * (u - i) / 2;
+    const ds = chord((u - i) * bend / steps, half);
+    p.x = entry * sx + curve[j] + ds * Math.sin(curve[j + 2] + half);
+    p.z = entry * sz + curve[j + 1] - ds * Math.cos(curve[j + 2] + half);
+    p.h = curve[j + 2] + 2 * half;
+    return angle * steps / bend;
+  }
+
+  // Intersect the moving cart eye with the circle about the rear pin.
+  // Newton's derivative includes the eye's motion as the chassis yaws.
+  const tractorPin = 1.16, cartPin = 1.46;
+  function follow(s, lead, rear, cart) {
+    const front = 2.03, span = spacing - rear - front;
+    const x = lead.x - rear * Math.sin(lead.h), z = lead.z + rear * Math.cos(lead.h);
+    let t = s - spacing;
+    for (let i = 0; i < 6; i++) {
+      const turn = at(t, cart), sin = Math.sin(cart.h), cos = Math.cos(cart.h);
+      const a = x - cart.x - front * sin, b = z - cart.z + front * cos;
+      const distance = Math.sqrt(a * a + b * b), error = distance - span;
+      if (Math.abs(error) < 1e-12) return t;
+      t += error * distance / (a * sin - b * cos + front * turn * (a * cos + b * sin));
+    }
+    at(t, cart);
+    return t;
+  }
+
+  // Pace the turn by the fastest moving member. Store the travel once
+  // so reversing and interrupted docking can seek to any pose directly.
+  const travel = new Float64Array(steps + 1), step = length / steps;
+  const frames = [[{}, {}, {}], [{}, {}, {}]];
+  const [tractor, first, last] = frames[0];
+  let previous = -spacing, tail = -2 * spacing;
+  for (let i = 1; i <= steps; i++) {
+    const s = i * step;
+    at(s, tractor);
+    const u = follow(s, tractor, tractorPin, first);
+    const v = follow(u, first, cartPin, last);
+    travel[i] = travel[i - 1] + Math.max(step, u - previous, v - tail);
+    previous = u; tail = v;
+  }
+
+  // Normally accelerate and brake over one car length each. Allow more
+  // time at cruise on long detours to stay below 6.3 m/s (12 s per unit k).
+  const distance = travel[steps], cruise = Math.min(6.2 * 12, (distance + 2 * spacing) / finish);
+  const accel = Math.max(0, finish - distance / cruise), speed = distance / (finish - accel);
+  let frame = 0;
+  return function sample(k) {
+    const t = Math.min(k, finish - k);
+    const run = speed * (t < accel ? t * t / (2 * accel) : t - accel / 2);
+    const d = k <= finish / 2 ? run : distance - run;
+    let i = 0, j = steps;
+    while (j - i > 1) {
+      const mid = (i + j) >> 1;
+      if (travel[mid] < d) i = mid;
+      else j = mid;
+    }
+    // Cubic Hermite interpolation of distance along the road keeps
+    // the speed continuous where the fastest member changes.
+    const span = travel[j] - travel[i], fraction = (d - travel[i]) / span;
+    const a = i ? 2 * span / (travel[j] - travel[i - 1]) : 1;
+    const b = j < steps ? 2 * span / (travel[j + 1] - travel[i]) : 1;
+    const s = step * (i + fraction + fraction * (1 - fraction) *
+      ((1 - fraction) * (a - 1) - fraction * (b - 1)));
+
+    // Keep the preceding frame intact without allocating on every tick.
+    frame = 1 - frame;
+    const cars = frames[frame];
+    at(s, cars[0]);
+    const u = follow(s, cars[0], tractorPin, cars[1]);
+    follow(u, cars[1], cartPin, cars[2]);
+    for (const p of cars) {
+      p.x += start.x; p.z += start.z; p.h /= rad;
+    }
+    return cars;
+  };
 }
 
 function footprint(p, width, length) {
@@ -148,13 +277,18 @@ export function serviceRoads(stop, id) {
     const stairs = drive(bays.stairs, station(p, door[0], door[1] - 4.34, -90), -3, -4);
     const tanker = drive(bays.tanker, station(p, wide ? -13.8 : -6.7, wide ? 15.9 : 10.65),
       wide ? -7 : -4.2, wide ? -6 : -4);
-    const train = trainRoad(bays.train, station(p, d, wide ? 8 : 6.6));
+    const end = station(p, d, wide ? 8 : 6.6), finish = .78;
+    const line = q => [q, station(q, -spacing), station(q, -2 * spacing)];
+    const parked = line(bays.train), docked = line(end);
+    let rolling;
     return {
       stairs: k => stairs.at(ease(k) * stairs.length),
       tanker: k => tanker.at(ease(k / .76) * tanker.length),
       train(k) {
-        const s = ease(k / .78) * train.length;
-        return [train.at(s), train.at(s - spacing), train.at(s - 2 * spacing)];
+        if (k <= 0) return parked;
+        if (k >= finish) return docked;
+        rolling ??= trainRoad(bays.train, end, spacing, finish);
+        return rolling(k);
       },
     };
   }
