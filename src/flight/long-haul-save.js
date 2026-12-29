@@ -150,6 +150,7 @@ export function restoreCheckpoint(state, s, reset) {
       state.choice.map !== s.map || state.choice.spawnId !== s.spawn || state.mission || state.duel || s.fuel > m.fuelCapacity ||
       s.mass < m.empty + s.fuel || s.mass > m.mtow || !(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
       (world.terrain?.levelAt && !(world.terrain.levelAt(s.x, s.z) >= 0))) return false;
+  state.cruise?.stop();
   const oldWeather = host.model.weatherConfig || null;
   try {
     route.clear();

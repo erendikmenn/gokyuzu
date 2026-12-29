@@ -21,6 +21,7 @@ const reasons = {
   level: 'Takımları, flapları ve hava frenini topla. İrtifayı sabitle (ALT).',
   failure: 'Uçakta arıza var.',
   terrain: 'Öndeki arazi için güvenli yükseklik doğrulanamadı.',
+  loading: 'Arazi yükleniyor. En fazla 8 sn beklenir.',
   manual: 'Kumanda sende.',
   clock: 'Zamanlama kesildi.',
   overload: 'Simülasyon yetişemedi.',
@@ -93,6 +94,7 @@ export function mountCruise(state, recorder, metrics) {
     nextUpdate = 0;
     announce = state.paused && (rate > 1 || !!cruise.armed);
     if (state.paused) refresh((rate > 1 || cruise.armed) && !recorder.active ? saveFlight() : '');
+    else if (reason === 'resuming') hud.showMessage('Arazi hazır · ' + rate + '×', 650);
     else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 4000);
     else hud.showMessage('Seyir ' + rate + '×', 2200);
   });
@@ -118,11 +120,14 @@ export function mountCruise(state, recorder, metrics) {
     }
     const actual = clock.effectiveRate;
     const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
-    const label = armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
+    const target = cruise.waitingRate;
+    const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
+    const label = target ? clock.rate + '× · ' + waiting + ' · ' + target + '× · İptal'
+      : armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
       : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Hız · 1×';
     if (back.textContent !== label) {
       back.textContent = label;
-      back.setAttribute('aria-label', armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
+      back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
     }
   }
   const buttons = CRUISE_RATES.map((rate) => {

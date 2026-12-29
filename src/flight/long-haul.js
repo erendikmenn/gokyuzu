@@ -41,47 +41,97 @@ export function flightLimit(f) {
 
 // Query only existing tiles, including the next eight seconds of track. A busy *distant*
 // texture queue is normal. Missing height coverage or a backed-up build queue is not.
-export function terrainBehind(world, f) {
+function terrainGuard(world, f) {
   const t = world.terrain, p = f.position, v = f.velocity;
-  if (!world.playable || !t?.levelAt || t.stats?.pending > 24) return true;
+  if (!world.playable || !t?.levelAt || t.stats?.pending > 24) return 'terrain';
+  let missing = false;
   for (let i = 0; i <= 8; i += 4) {
     const x = p.x + v.x * i, z = p.z + v.z * i;
     const level = t.levelAt(x, z), bounds = world.region?.local;
     // The World chart only encloses the departure (+ destination) with a 125 km pad.
     // Actual coverage still has to pass every streamed height sample, even off chart.
-    if (world.region?.id !== 'world' && bounds && (x < bounds.minX || z < bounds.minZ || x > bounds.maxX || z > bounds.maxZ)) return true;
+    if (world.region?.id !== 'world' && bounds && (x < bounds.minX || z < bounds.minZ || x > bounds.maxX || z > bounds.maxZ)) return 'terrain';
     // All twelve download slots occupied (terrain.js) with only coarse fallback heights under the track.
-    if (level < 2 && t.stats?.inflight >= 12) return true;
-    if (!(level >= 0 && p.y - world.getGroundHeight(x, z) >= 1200)) return true;
+    if (level < 2 && t.stats?.inflight >= 12) return 'terrain';
+    if (!(p.y - world.getGroundHeight(x, z) >= 1200)) return 'terrain';
+    if (level === -1 && world.region?.id === 'world' && t.surveyPages?.uGlobalFade?.value < 1) missing = true;
+    else if (!(level >= 0)) return 'terrain';
   }
-  return false;
+  return missing ? 'loading' : '';
+}
+
+export function terrainBehind(world, f) {
+  return !!terrainGuard(world, f);
 }
 
 export const canArm = reason => reason === 'climb' || reason === 'capture';
 
 export function createCruise(state, changed) {
   const clock = createCruiseClock(), host = state.simHost;
-  let lever, input, nav, armed = 0;
+  let lever, input, nav, recovery, armed = 0;
   const afterStep = () => flightLimit(host.model) || (nav && !host.model.autopilot.lnav ? 'nav' : '');
-  function limit() {
+  function guard() {
     if (busy(state)) return 'free';
     const p = state.input.state;
     if (p.pitch || p.roll || p.yaw || p.brake || p.flare || (state.cruise && p.throttle !== lever)) return 'manual';
-    return afterStep() || (terrainBehind(state.world, host.model) ? 'terrain' : '');
+    return afterStep() || terrainGuard(state.world, host.model);
+  }
+  function limit() {
+    const reason = guard();
+    return reason === 'loading' ? 'terrain' : reason;
   }
   const step = (dt) => host.step(dt, input, state.world);
   function stop(reason = '') {
     if (!state.cruise) return;
-    if (armed || clock.rate !== 1) clock.stop(reason);
+    if (armed || recovery || clock.rate !== 1) clock.stop(reason);
+    recovery = null;
     armed = 0;
     nav = false;
     state.cruise = null;
     changed(1, reason);
   }
+  // Keep only an already active World selection through a short gap
+  // in measured terrain. Never arm on a clearance, overload or AP stop.
+  function waitForGround() {
+    const route = state.navRoute;
+    recovery = { target: clock.rate, elapsed: 0, stable: 0, route, version: route?.version,
+      world: state.world, flight: host.model };
+    clock.stop('terrain');
+    changed(1, 'loading');
+  }
+  function recoveryStep(reason) {
+    const r = recovery;
+    if (state.paused || state.helpVisible || state.navMap?.isOpen || state.world !== r.world ||
+        host.model !== r.flight || host.resetting || state.simHost !== host) return 'free';
+    if (state.navRoute !== r.route || r.route?.version !== r.version ||
+        !!host.model.autopilot.lnav !== !!nav) return 'nav';
+    if (!(api.elapsed >= 0 && api.elapsed <= .5)) return 'clock';
+    if (reason && reason !== 'loading') return reason;
+    r.elapsed += api.elapsed;
+    if (clock.rate === 1 && r.elapsed >= 8) return 'terrain';
+    if (reason === 'loading') {
+      if (clock.rate !== 1) return 'terrain';
+      r.stable = 0;
+      return '';
+    }
+    // A visible countdown before the first increase, then one step at
+    // a time. No elapsed seconds are banked across a hold or a step.
+    r.stable += api.elapsed;
+    if (r.stable >= (clock.rate === 1 ? 1.5 : .5)) {
+      r.stable = 0;
+      clock.select(clock.rate * 2);
+      if (clock.rate === r.target) recovery = null;
+      changed(clock.rate, recovery ? 'resuming' : '');
+    }
+    return '';
+  }
   const api = {
     clock, limit, stop, elapsed: 0,
     get armed() { return armed; },
+    get waitingRate() { return recovery?.target || 0; },
+    get resumingIn() { return recovery?.stable && clock.rate === 1 ? Math.ceil(1.5 - recovery.stable) : 0; },
     select(rate) {
+      if (recovery) stop();
       if (rate === 1) { stop(); return true; }
       if (!CRUISE_RATES.includes(rate)) return false;
       const reason = limit();
@@ -96,8 +146,11 @@ export function createCruise(state, changed) {
       return true;
     },
     advance(dt, inp) {
-      const reason = limit();
-      if (armed && canArm(reason)) {
+      let reason = guard();
+      if (reason === 'loading' && !recovery && clock.rate > 1 && !state.paused) waitForGround();
+      if (recovery) reason = recoveryStep(reason);
+      else if (reason === 'loading') reason = 'terrain';
+      if ((recovery && !reason && clock.rate === 1) || (armed && canArm(reason))) {
         host.step(dt, inp, state.world);
         return dt;
       }
