@@ -43,7 +43,7 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
     assert.equal(g.chartPaths().aprons[0].length,rings.length);
   };
   await load(gate,[edge]);
-  let current=chart(lane);
+  let current=gate.chartPaths();
   // Use the same projected points in the streamed renderer and chart.
   const surface=worldApron({...site,gate:{...gate,chartPaths:()=>current}},airport,object,a350);
   const support=(x,z)=>pavement(surface,gate,260)(point(x,z));
@@ -113,12 +113,32 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
   const root=new Group(),other=gameAirfield(root,field,[airport],grid);
   const hole=rect(-6,70,6,78).reverse();
   const rings=[edge,hole];
-  other.install(t,{tile:[x,y],taxi:[coords(lane)],apron:[rings.map(coords)]});
+  other.install(t,{tile:[x,y],taxi:[coords(lane)],apron:[[coords(edge)]]});
+  other.update(other.gate);
+  assert.equal(!!root.getObjectByName('gate-apron'),false,'a local tile alone cannot prove a lead-in');
   await load(other.gate,rings);
   other.update(other.gate);
   const blocked=worldApron(other,airport,root,a350);
   assert.ok(!pavement(blocked,other.gate,260)(point(0,86)));
   assert.equal(!!root.getObjectByName('gate-apron'),false,'no drawn connector above a chart hole');
   other.dispose();
+
+  // These parallel revisions are close enough to share one runway
+  // mesh. Both still restrict concrete and taxi clearances.
+  const parallel=x=>({...airport.runways[0],width:46,length:2000,
+    ends:[{...point(-1000,79.5+x),ident:'01',headingTrue:gate.headingDeg+90},
+          {...point(1000,79.5+x),ident:'19',headingTrue:gate.headingDeg+270}]});
+  for(const offsets of [[90],[90,85],[85,90]]){
+    const copy={...airport,runways:[...airport.runways,...offsets.map(parallel)]};
+    const scene=new Group(),entry=gameAirfield(scene,field,[copy],grid);
+    assert.equal(entry.gate.id,'156');
+    await load(entry.gate,[edge]);
+    entry.update(entry.gate);
+    const apt=worldApron(entry,copy,scene,a350);
+    const clear=offsets.length===1;
+    assert.equal(pavement(apt,entry.gate,260)(point(0,86)),clear,'protect every surveyed strip');
+    assert.equal(!!scene.getObjectByName('gate-apron'),clear,'draw no slab under the second runway allowance');
+    entry.dispose();
+  }
 }
 console.log('PASS streamed stand renders the surveyed concrete and excludes holes, paint and blocked lanes');

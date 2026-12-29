@@ -945,16 +945,18 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   // A link belongs to the stand, not a tile. Use the same complete
   // survey as ground guidance, including holes beyond the tile edge.
   let chart,lead;
-  function refreshLead(d) {
+  function refreshLead(visible) {
     const current=gate.chartPaths?.();
     if(current!==chart) {
       if(lead)removeTile({root:lead},field);
       chart=current;
-      const link=current && streamedLead(gate,current,taxiStrips(field));
+      // Deduplication applies to runway meshes only. The tug must
+      // respect both recorded limits, even on a renumbered strip.
+      const link=current && streamedLead(gate,current,taxiStrips(field.airport));
       lead=link && standApron(object,field,link,null,night);
       if(lead)lead.position.set(x,field.elevation,z);
     }
-    if(lead)lead.visible=d<8000;
+    if(lead)lead.visible=visible;
   }
   // Commit all arrivals/evictions for the tick together, including a
   // handoff between overlapping airports. No work on an unchanged frame.
@@ -1132,15 +1134,16 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       if (surveys.pending) surveys.restore();
       if (bridge && surveyChanged && !stopped) connect();
       if (marginsChanged) updateMargins();
-      refreshLead(d);
+      const visible=d<8000;
+      refreshLead(visible);
       if (verge) {
         // Streamed slots disappear before the 12/18 km resident fade.
-        verge.visible=d<8000;
+        verge.visible=visible;
         verge.material.color.copy(field.palette.color);
         verge.material.opacity=field.palette.opacity;
       }
       for (const { detail } of slots.values()) if (detail) {
-        detail.root.visible = d < 8000;
+        detail.root.visible=visible;
         showDetails(detail,d,field.compact,field.palette);
       }
     },
@@ -1238,7 +1241,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
   const point=ctx?.infield && utm?.inv?.(gate?.x??x,-(gate?.z??z));
   const palette=infieldPalette(ctx?.infield,point,strips,frames);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, taxiRadius, runways, clearance, compact, renderer, air, stock, grain, palette };
+  const site = { x, z, elevation, icao, inStrip, gate, radius, taxiRadius, runways, airport, clearance, compact, renderer, air, stock, grain, palette };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);

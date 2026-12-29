@@ -1,8 +1,8 @@
-import { clearance } from './taxi-graph.js';
-
 // Same stand concrete for the renderer and the streamed wheel surface.
 // The centre line can extend past the last concrete triangle. Paint carries
 // neither the tug nor the wheels.
+import { clearance } from './taxi-graph.js';
+
 export function standLead(gate, paths) {
   const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
   const lateral=p=>(p.x-gate.x)*c+(p.z-gate.z)*s;
