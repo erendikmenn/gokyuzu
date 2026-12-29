@@ -66,7 +66,8 @@ html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w
 /* Keep the measured sample in the full layout. The rate control always
    retains its current multiplier, action, keyboard and spoken status. */
 @media (max-width:605px) {
-  .gkl-return.gkl-steady { min-height:44px; min-width:126px; white-space:nowrap; }
+  .gkl-return.gkl-active { min-height:44px; }
+  .gkl-return.gkl-steady { min-width:126px; white-space:nowrap; }
 }
 @media (max-width:369px) and (max-height:670px) {
   html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return:is(.gkl-steady,.gkl-waiting) {
@@ -136,6 +137,8 @@ export function mountCruise(state, recorder, metrics) {
       hud.dismissMessage?.(notice);
       notice = '';
       spoken.textContent = 'Seyir 1×';
+    } else if (rate === 1 && reason === 'loading' && window.innerWidth <= 605) {
+      rateNotice('1× · Arazi yükleniyor · En fazla 8 sn', 4000);
     } else if (rate === 1) rateNotice('Seyir 1× · ' + reasons[reason], 4000);
     else confirmRate(rate, 2200);
   });
