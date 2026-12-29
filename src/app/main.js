@@ -449,7 +449,12 @@ async function start() {
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
-    const focus = resumed && (!savedCruise || onMap(savedCruise, map)) ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final }, madeFor = quality;
+    // A cruise save can be hundreds of kilometres from any airport.
+    // Prime its own relief before the restore validates ground clearance.
+    const focus = resumed && (!savedCruise || onMap(savedCruise, map))
+      ? { x: resumed.x, z: resumed.z, ...(savedCruise && map.id === 'world' && { y: savedCruise.y, airborne: true }) }
+      : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final };
+    const madeFor = quality;
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine(),
       lights: !backend.isNode && (params.get('link') ?? (quality.deviceClass === 'desktop' && !switchedOff('link', detectDevice()) ? '1' : '0')) === '1' ? aircraftP : null,
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
