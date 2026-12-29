@@ -85,6 +85,23 @@ function check(site,detail) {
         assert.ok(u===a?clearance< -1.4:clearance>.65,site.id+' grade crossing');
       }
     }
+    if(site.id==='crypto-arena') {
+      let steps=0,jambs=0;
+      for(let i=0;i<p.count;i++) {
+        const y=original[3*i+1],x=p.getX(i),z=p.getZ(i);
+        const ground=height(c*x+s*z,c*z-s*x);
+        if(Math.abs(y-.21)<.001||Math.abs(y-.27)<.001||Math.abs(y+.65)<.001) {
+          close(p.getY(i)-ground,y,.031,'entry paving follows grade');
+          steps++;
+        }
+        if(Math.abs(y+1.12)<.001) {
+          assert.ok(p.getY(i)<ground,'door jamb reaches below the paving');
+          jambs++;
+        }
+        if(Math.abs(y-5.38)<.001)assert.ok(p.getY(i)>ground+1,'door remains visible');
+      }
+      assert.ok(steps>=32&&(!detail||jambs>=48),'entry paving and doorways');
+    }
     if(!slope)for(let i=1;i<p.array.length;i+=3)close(p.array[i],original[i],.031,'grade reset');
   }
   assert.ok(error<.34,site.id+' interpolated grade error '+error);

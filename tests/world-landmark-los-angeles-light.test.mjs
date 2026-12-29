@@ -109,6 +109,19 @@ for(const detail of [false,true]) {
         assert.ok(luminance(roof(sign*(x-.33),12.1).day)<.34,'shadow in the joint');
       }
     }
+    const inner=sample(-69,1.7,-4,0,-1,0),edge=sample(-74,1.7,-4,0,-1,0);
+    assert.ok(inner.point.y<.3&&edge.point.y>.1,'paving under canopy');
+    assert.ok(luminance(inner.night)>1.7*luminance(edge.night)&&inner.night[0]>3*inner.night[2],
+      'warm entry spill fades towards the promenade');
+    const eaves=y=>sample(100,y,10,-1,0,0).night;
+    assert.ok(eaves(28.8)[0]>eaves(31.5)[0]+.015,'reflected light above red fascia');
+    if(detail) {
+      const rooms=[];
+      for(const y of [8.4,12,17.7,21.25])for(const z of [-38,-31,-26,-18,-14,-8,-3,6,15,26,31,36])
+        rooms.push(luminance(sample(90,y,z,-1,0,0).night));
+      assert.ok(rooms.filter(v=>v>.18).length>=6&&rooms.filter(v=>v<.08).length>=18,
+        'occupied suites and dark bays behind the glazing');
+    }
   });
   console.log('PASS Los Angeles',detail?'near':'far','visible day and night finishes');
 }

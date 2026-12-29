@@ -502,85 +502,158 @@ function arenaRoof({face,detail,night},n) {
   }
 }
 
+// Entry aprons and the light under the two canopies are approximate. Keep
+// the paving on the local grade and inside the mapped pedestrian routes.
+const paving=0x928979, soffit=0x897c70, fascia=0x888481;
+function arenaEntry(m,at,start,end,r) {
+  const {detail,night,face}=m;
+  const edge=night?glow(0xe9bb80):cherry;
+  for(let i=start;i<end;i++) {
+    const a=at(i,8.8,r),b=at(i+1,8.8,r);
+    const u=at(i,7.94,r-.2),v=at(i+1,7.94,r-.2);
+    face(white,a,b,at(i+1,9.6,67.9),at(i,9.6,67.9));
+    face(edge,u,v,b,a);
+    if(!detail)continue;
+    face(soffit,v,u,at(i,8.35,67.5),at(i+1,8.35,67.5));
+    m.beam(at(i,2,66.95),a,.35,trim);
+    if(i%2===0)m.beam(a,at(i,15.65,69.87),.15,steel);
+  }
+  if(detail) {
+    face(steel,at(start,7.94,r-.2),at(start,8.8,r),at(start,9.6,67.9),at(start,8.35,67.5));
+    face(steel,at(end,8.35,67.5),at(end,9.6,67.9),at(end,8.8,r),at(end,7.94,r-.2));
+  }
+  if(!detail&&r<75)return;
+  m.drape(()=>{
+    for(let i=start;i<end;i++) {
+      const a=at(i,.21,r-.35),b=at(i+1,.21,r-.35);
+      face(paving,a,b,at(i+1,.27,66.9),at(i,.27,66.9));
+      face(granite,at(i,-.65,r-.35),at(i+1,-.65,r-.35),b,a);
+    }
+    face(granite,at(start,-.65,66.9),at(start,-.65,r-.35),at(start,.21,r-.35),at(start,.27,66.9));
+    face(granite,at(end,-.65,r-.35),at(end,-.65,66.9),at(end,.27,66.9),at(end,.21,r-.35));
+  });
+}
+
+const foyers=[0x293948,0x354855,0x34404c,0x47596a,0x574939,0x705a40];
+const hallLights=[0xb89461,0xd7a96e,0x8a979e,0xb78553,0xe7bf84];
 function concourse(m,n) {
   const {night,detail,face,beam}=m;
-  const at=(i,y,r,d=r)=>[r*Math.sin(tau*i/n),y,d*Math.cos(tau*i/n)];
-  const ring=(y,r,d=r)=>Array.from({length:n},(_,i)=>at(i,y,r,d));
-  const base=ring(6.4,baseRadius), lintel=ring(24.35,72.6),rim=ring(27.2,73.9);
-  m.skin(ring(-18,baseRadius),base,granite,false);
-  m.skin(lintel,rim,night?glow(0xed2734):cherry,false);
-  m.skin(rim,ring(eaves,span/2,halfLength),concrete,false);
-  if(detail)m.skin(ring(32.08,76.15,76.87),ring(32.65,76.4,77.2),white,false);
-  const panes=[0x415b71,0xc39764,0x6a94aa,0xe1b479,0x795b40,0x375166,0x8c765a];
-  const tint=k=>night?glow(panes[k%panes.length]):sky[k%4];
+  const unit=Array.from({length:n},(_,i)=>[Math.sin(tau*i/n),Math.cos(tau*i/n)]);
+  const at=(i,y,r,d=r)=>[r*unit[i%n][0],y,d*unit[i%n][1]];
+  const ring=(y,r,d=r)=>unit.map(([x,z])=>[r*x,y,d*z]);
+  const base=ring(6.4,baseRadius),lintel=ring(24.35,72.6),rim=ring(27.2,73.9);
+  const lip=ring(eaves,span/2,halfLength);
+  const live=Math.ceil(.6*n),last=Math.floor(.76*n)+1,side=Math.round(.175*n);
+  m.skin(lintel,rim,night?glow(0xe52733):cherry,false);
+  if(detail) {
+    const shoulder=ring(32.12,75.83,76.48);
+    m.skin(rim,shoulder,fascia,false);
+    m.skin(shoulder,lip,white,false);
+  } else m.skin(rim,lip,fascia,false);
   for(let i=0;i<n;i++) {
-    const j=(i+1)%n;
+    const j=(i+1)%n,key=suite(i,81);
+    const door=i>=live&&i<last||i>=side&&i<n/4;
+    // Both ends of these bays lie inside an annex up through the first
+    // transom. Keep the flanking bays where the two walls actually cross.
+    const az=(i+.5)/n,behind=az<.09||az>.92||az>.4&&az<.515;
+    if(!behind)face(granite,at(i,-18,baseRadius),at(j,-18,baseRadius),base[j],base[i]);
+    const shade=Math.round(2*Math.abs(unit[i][1]));
+    const p=(t,y,r)=>[r*(unit[i][0]+t*(unit[j][0]-unit[i][0])),y,
+      r*(unit[i][1]+t*(unit[j][1]-unit[i][1]))];
+    const stripe=(lo,hi,r,R,col)=>face(col,at(i,lo,r),at(j,lo,r),at(j,hi,R),at(i,hi,R));
     if(detail) {
-      const a=at(i,14.94,69.78),b=at(i+1,14.94,69.78);
-      face(tint(3*i+1),base[i],base[j],b,a);
-      face(tint(i+2),a,b,lintel[j],lintel[i]);
-    } else {
-      face(tint(i+2),base[i],base[j],lintel[j],lintel[i]);
-      face(trim,at(i,5,67.6),at(i+.068,5,67.6),at(i+.068,26,73.8),at(i,26,73.8));
-    }
-    const stripe=(lo,hi,r,R,col)=>face(col,at(i,lo,r),at(i+1,lo,r),at(i+1,hi,R),at(i,hi,R));
-    stripe(14.3,15.5,69.84,70.21,aluminium);
-    if(detail) {
+      const a=at(i,14.3,69.58),b=at(j,14.3,69.58);
+      const lower=night?glow(foyers[door?5:key%3]):sky[1+shade];
+      const upper=night?glow(foyers[1+(key>>5)%4]):sky[2+shade];
+      if(!behind)face(lower,base[i],base[j],b,a);
+      face(upper,a,b,lintel[j],lintel[i]);
+      // Light a group of panes behind the transoms, leaving dark bays
+      // and the frame visible through both storeys of the concourse.
+      const row=door?1:key%4,lo=[6.65,11.12,15.68,20.12][row],hi=[10.5,14.12,19.41,24.15][row];
+      const l=(key>>4)%2/3+.01,t=door?.98:l+((key>>2)%3?.63:.30);
+      const r=67.32+.301*(lo-6.4),R=67.32+.301*(hi-6.4);
+      if(!behind||row>=2)face(night?glow(hallLights[(key>>8)%5]):sky[shade+1+(row%3)],
+        p(l,lo,r),p(t,lo,r),p(t,hi,R),p(l,hi,R));
       stripe(27.38,28.2,74.17,74.53,smoke);
-      stripe(10.62,10.95,68.72,68.82,steel);
+      if(!behind)stripe(10.62,10.95,68.72,68.82,steel);
       stripe(19.58,19.97,71.45,71.59,steel);
-      const p=(t,y,r)=>{
-        const a=at(i,y,r),b=at(i+1,y,r);
-        return [a[0]+t*(b[0]-a[0]),y,a[2]+t*(b[2]-a[2])];
-      };
       for(const t of [.32,.65])
-        face(steel,p(t,6.4,67.36),p(t+.022,6.4,67.36),p(t+.022,24.35,72.76),p(t,24.35,72.76));
-      if(i%2===0)beam(at(i,3.4,67.35),at(i,27.35,74.23),.55,white);
-      else stripe(1.15,5.46,67.31,67.31,night?glow(0xdeb378):smoke);
+        face(steel,p(t,6.4,67.42),p(t+.022,6.4,67.42),p(t+.022,24.35,72.82),p(t,24.35,72.82));
+      if(i%2===0)beam(at(i,5.85,67.06),at(i,27.35,74.23),.55,white);
+      if(door) {
+        // One local sample per doorway group. Carry the low end below
+        // the paving so the outer jambs still meet it on a cross-slope.
+        const [x,,z]=p(.5,0,67.31),sill=-1.12;
+        m.footing(()=>{
+          for(let k=0;k<3;k++) {
+            const l=(k+.05)/3,r=(k+.95)/3;
+            const tint=night?glow(hallLights[(key+k)%5]):sky[k===1?1:2];
+            face(tint,p(l,sill,67.31),p(r,sill,67.31),p(r,5.38,67.31),p(l,5.38,67.31));
+          }
+        },x,z,sill,7.4);
+      } else if(i%2&&!behind)stripe(1.15,5.46,67.31,67.31,night?glow(0x71604b):smoke);
+    } else {
+      const tint=night?glow(foyers[key%foyers.length]):sky[shade+1];
+      face(tint,base[i],base[j],lintel[j],lintel[i]);
+      if(door||key%5===0)face(night?glow(0xc89a66):sky[shade+2],
+        p(.08,15.66,70.13),p(.86,15.66,70.13),p(.86,22.52,72.20),p(.08,22.52,72.20));
+      face(trim,at(i,5,67.6),p(.068,5,67.6),p(.068,26,73.8),at(i,26,73.8));
     }
-    // Swept entry canopy on the L.A. Live side, clear of the promenade.
-    if(i/n>=.6&&i/n<.76) {
-      const a=at(i,8.8,76.05),b=at(i+1,8.8,76.05);
-      face(white,a,b,at(i+1,9.6,67.9),at(i,9.6,67.9));
-      stripe(7.94,8.8,75.85,76.05,night?glow(0xffd68e):cherry);
-      if(detail) {
-        beam(at(i,2,66.95),a,.35,trim);
-        beam(a,at(i,15.65,69.87),.15,steel);
-      }
-    }
+    stripe(14.3,15.5,69.84,70.21,aluminium);
   }
-  return base.map(([x,,z])=>[x,z]);
+  arenaEntry(m,at,live,last,76.05);
+  arenaEntry(m,at,side,n/4,73.4);
+  return unit.map(([x,z])=>[x*baseRadius,z*baseRadius]);
 }
 
 function arenaAnnex(m,plan,height,end,cx,cz) {
   const {detail,night,face}=m;
   // The office tip is 145 m from the central height sample.
-  prism(m,plan,-26,height,concrete);
+  m.skin(plan.map(p=>point(p,-26)),plan.map(p=>point(p,height)),concrete,false);
   const cap=plan.map(([x,z])=>[cx+(x-cx)*1.014,Math.abs(z-end)<1?end:cz+(z-cz)*1.013]);
-  prism(m,cap,height,height+.61,trim,0xc9c8c2);
+  prism(m,cap,height,height+.61,trim,0xa6a5a0);
   for(let i=0;i<plan.length;i++) {
     const a=plan[i],b=plan[(i+1)%plan.length];
     if(Math.max(Math.hypot(...a),Math.hypot(...b))<baseRadius-1)continue;
     const {p,w}=bay(a,b);
     const strip=(y,Y,d,col)=>face(col,p(0,y,d),p(1,y,d),p(1,Y,d),p(0,Y,d));
-    const rows=detail?3:1;
+    const rows=detail?3:1,bays=Math.max(1,Math.round(w/3.6));
     for(let k=0;k<rows;k++) {
       const y=3+(height-4)*k/rows;
-      const tint=night?glow((i+3*k)%4?0x475e70:0xe8b776):sky[(i+k)%3];
-      strip(y,y+(height-4)/rows-.8,.08,tint);
+      const key=suite(i+rows,k),Y=y+(height-4)/rows-.8;
+      const tint=night?glow(foyers[key%foyers.length]):sky[1+(key>>6)%3];
+      strip(y,Y,.08,tint);
+      if(detail&&bays>=3&&key%3) {
+        const span=Math.min(bays-1,1+(key>>8)%3);
+        const l=((key>>3)%(bays-span+1))/bays,t=l+span/bays;
+        face(night?glow(hallLights[key%5]):sky[3],p(l,y,.12),p(t,y,.12),p(t,Y,.12),p(l,Y,.12));
+      }
     }
     if(detail) {
       strip(height-1.1,height-.47,.16,night?glow(0xd32c35):cherry);
-      for(let u=1.6;u<w;u+=3.6)
-        face(steel,p(u/w,3,.14),p((u+.2)/w,3,.14),p((u+.2)/w,height-1.2,.14),p(u/w,height-1.2,.14));
+      for(let k=1;k<bays;k++) {
+        const l=k/bays-.11/w,r=k/bays+.11/w;
+        face(steel,p(l,3,.17),p(r,3,.17),p(r,height-1.2,.17),p(l,height-1.2,.17));
+      }
     }
   }
 }
 
 export function cryptoArena(m) {
   const n=m.detail?40:24;
-  const bowl=concourse(m,n);
   arenaRoof(m,n);
+  // Bake the entry wash onto its own paving, the soffit and the underside
+  // of the eaves. The roof, surrounding streets and glass stay independent.
+  m.floodlight(0xffbd80,(code,x,y,z)=>{
+    if(code===paving||code===soffit) {
+      const reach=x<0?76.05:73.4;
+      return .07+.92*Math.max(0,(reach-Math.sqrt(x*x+z*z))/(reach-66.9));
+    }
+    if(code===fascia)return y<28?.32:.05;
+    if(code===granite&&y>0)return .16;
+    return code===concrete&&y>0?.15:0;
+  });
+  const bowl=concourse(m,n);
   const nose=[[-4,-145.25],[-11,-133],[-13,-112],[-5.6,-87],[-15,-57],
     [50,-39],[44,-73],[26,-106],[12,-134],[4,-145.25]];
   const rear=[[-47,41],[-34,73],[-6,83.2],[2,86.1],[23,86.1],[32,79],[45,65],[48,41]];
