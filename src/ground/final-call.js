@@ -21,7 +21,7 @@ const withdraw={kind:'withdraw'};
 // Use the same threshold, displaced aim point and slope as the flight model.
 // A heading bug, a planned destination and a fly-over are not a final.
 export function createFinalWatch(state) {
-  let resets,wait,candidate,steady,active,climbing,missed,departing,interrupted;
+  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,interrupted;
   const g={};
   function clearCandidate() {
     candidate=null;
@@ -31,11 +31,19 @@ export function createFinalWatch(state) {
     resets=state.view?.resets;
     wait=steady=climbing=0;
     interrupted=missed=departing=false;
-    active=candidate=null;
+    tower=active=candidate=null;
   }
   reset();
   function goAround() {
-    if(active && resets===state.view.resets)missed=true;
+    if(tower && resets===state.view.resets)missed=true;
+  }
+  function retarget() {
+    // A sidestep invalidates every runway-specific line. A report to the
+    // last tower names no runway and remains valid inside its corridor.
+    clearCandidate();
+    interrupted=false;
+    active=null;
+    return withdraw;
   }
   function interrupt(busy) {
     // Retain the last tower for a possible missed approach. Only an
@@ -63,7 +71,7 @@ export function createFinalWatch(state) {
     if(f.resets!==resets)reset();
     if(state.leaving || f.crashed || f.ditched || f.onGround || state.landing?.ending ||
         (state.cruise?.clock?.rate??1)!==1) {
-      if(active || candidate || missed || departing){reset();return withdraw;}
+      if(tower || candidate || missed || departing){reset();return withdraw;}
       return;
     }
     // Scan at 5 Hz except during the three spoken final calls. Validate
@@ -80,20 +88,20 @@ export function createFinalWatch(state) {
       if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<15)return;
       departing=false;
     }
-    if(active){
-      const a=approachGeometry(active,p.x,p.z,g);
+    if(tower){
+      const a=approachGeometry(tower,p.x,p.z,g);
       // Manually abandoning the final does not always emit an AP event.
       // A brief balloon during the flare is not a go-around.
       const pullUp=f.verticalSpeed>1 && (!f.gearHandleDown || f.throttle>.9 || f.assist?.climbout);
       climbing=pullUp ? climbing+elapsed : 0;
       // Guidance can initiate a go-around after the threshold. Preserve
       // the tower until touchdown or the far end, with no new clearance.
-      if(a.distThreshold<active.displaced-active.length || a.distThreshold>14000 || Math.abs(a.lateral)>350){
+      if(a.distThreshold<tower.displaced-tower.length || a.distThreshold>14000 || Math.abs(a.lateral)>350){
         reset();
         return withdraw;
       }
       if(missed || climbing>=1.5){
-        const strip=active;
+        const strip=tower;
         reset();
         departing=true;
         return {kind:'missed',strip};
@@ -108,10 +116,7 @@ export function createFinalWatch(state) {
     if(active && ((selected && selected!==active.name) || !capable)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
-      if(selected && selected!==active.name){
-        reset();
-        return withdraw;
-      }
+      if(selected && selected!==active.name)return retarget();
       return interrupt(busy);
     }
     if(!capable || (busy && !active)){
@@ -129,10 +134,7 @@ export function createFinalWatch(state) {
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
       return interrupt(busy);
     }
-    if(active && r.name!==active.name){
-      reset();
-      return withdraw;
-    }
+    if(active && r.name!==active.name)return retarget();
     if(active && !interrupted)return;
     // Leave enough time for three complete turns, including a slow
     // decoder and the opening pause, before the short-final cutoff.
@@ -143,7 +145,7 @@ export function createFinalWatch(state) {
     steady+=elapsed;
     if(steady<1.4)return;
     if(!usable(state.world.runways,r,f.spec.id)){steady=0;return;}
-    active=r;
+    tower=active=r;
     interrupted=false;
     return {kind:'final',strip:r};
   }

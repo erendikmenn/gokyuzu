@@ -217,7 +217,7 @@ for(const config of [{landing:false},{ident:'08H'},{ident:'35L',icao:'LTFM'},{wi
   g.f.autopilot.approachRunway='EDDF 25C';
   assert.equal(guard(),false,'delayed audio must recheck selection even before the next frame');
 }
-{
+function manualParallel() {
   const g=game({ident:'07L'});
   const old=g.state.world.runways.airports[0];
   const first=old.runways[0],rw=g.state.navRoute.approach.rw;
@@ -226,9 +226,26 @@ for(const config of [{landing:false},{ident:'08H'},{ident:'35L',icao:'LTFM'},{wi
   }))};
   g.state.world.runways={airports:[{...old,runways:[first,parallel]}]};
   g.f.autopilot.on=false;g.state.navRoute=null;
+  return g;
+}
+{
+  const g=manualParallel();
   g.tick(5);g.move(8800,230);g.tick(35);
   assert.deepEqual(g.calls.map(c=>c.line.match(/runway (\w+)/)[1]),['07L','07R','07R','07R']);
   assert.equal(g.cuts.length,1,'cancel the old tower on a manual sidestep');
+}
+for(const [d,expected] of [[-620,5],[-4100,3]]){
+  const g=manualParallel();
+  g.tick(40);
+  g.move(5000,230);g.tick(6);
+  assert.equal(g.calls.length,3,'late sidestep cannot clear the new runway');
+  g.move(d,230);g.f.agl=35;g.tick(.4);
+  g.atc.goAround();g.tick(22);
+  assert.equal(g.calls.length,expected,'only keep the previous tower until the far end');
+  if(expected===5){
+    assert.match(g.calls[3].line,/EDDF Tower, Turkish 350 Heavy, going around/);
+    assert.match(g.calls[4].line,/roger/);
+  }
 }
 {
   const g=game({cancelOnAlert:true});
