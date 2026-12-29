@@ -5,8 +5,8 @@ import {coastCells,coastRim,coastSide} from './coast-field.js';
 
 // Shared with the material. Reject road centres but keep class 5 paths.
 export const sandStart=.45,sandFull=.67,landStart=.97,pavementStart=.44,pavementFull=.67;
-// Bits 0–8 hold the land lookup, 9–16 the red channel, 17 the path flag.
-const pathBit=1<<17;
+// Bits 0–8 hold the land lookup, 9–16 the red channel, 17–18 path and deck.
+const pathBit=1<<17,deckBit=1<<18;
 // WebGL decodes sRGB before linear filtering. Alpha is already linear.
 const land=new Float64Array(512);
 for(let i=0;i<256;i++){
@@ -48,8 +48,8 @@ export function beachContacts(coast,rgba,size,night) {
       if(!(coast[a] || coast[a+2] || coast[b] || coast[b+2]))continue;
       mask??=new Uint32Array(Math.ceil(size*size/32));
       const value=night ? 256+bytes[p+3] : bytes[p+2];
-      const path=!night && Math.round(bytes[p+3]/32)===5;
-      const road=night ? 0 : (bytes[p]<<9)|(path?pathBit:0);
+      const type=Math.round(bytes[p+3]/32);
+      const road=night ? 0 : (bytes[p]<<9)|(type===5?pathBit:type===6?deckBit:0);
       if(land[value]===1 && !road)mask[i>>5]|=1<<(i&31);
       else (edges??=[]).push(i,value|road);
     }
@@ -76,6 +76,7 @@ function sample(mask,words,i) {
 }
 const red=value=>1-land[(value>>>9)&255];
 const path=value=>(value&pathBit)?1:0;
+const deck=value=>(value&deckBit)?1:0;
 function smooth(lo,hi,value) {
   const t=Math.min(1,Math.max(0,(value-lo)/(hi-lo)));
   return t*t*(3-2*t);
@@ -89,7 +90,7 @@ function sandAt(coast,u,v) {
     (coast[b]*(1-fx)+coast[b+2]*fx)*fy)/255;
 }
 
-export function beachAt(mask,size,u,v,coast,coverage=1,age=1) {
+export function beachAt(mask,size,u,v,coast,coverage=1,age=1,includeRoad=false) {
   if(!mask || !coast)return false;
   const sand=smooth(sandStart,sandFull,sandAt(coast,u,v)*age);
   if(sand*coverage<.5)return false;
@@ -107,6 +108,14 @@ export function beachAt(mask,size,u,v,coast,coverage=1,age=1) {
     const pavement=red(p)*w+red(q)*h+red(r)*j+red(s)*k;
     const footway=path(p)*w+path(q)*h+path(r)*j+path(s)*k;
     confidence*=1-smooth(pavementStart,pavementFull,pavement)*(1-footway);
+    // surveyStreets draws at-grade roads over the repaired beach.
+    // A bridge has independent geometry and leaves the water underneath.
+    if(includeRoad){
+      const raised=deck(p)*w+deck(q)*h+deck(r)*j+deck(s)*k;
+      const roadway=(1-smooth(-.2,.2,6-14*pavement))*(1-raised)*coverage;
+      confidence*=1-(1-dry)*coverage;
+      confidence+=(1-confidence)*roadway;
+    }
   }
   return confidence>=.5;
 }

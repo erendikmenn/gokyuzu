@@ -228,7 +228,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const corner=Math.min(westEast,northSouth,opacity(x+i,y+j));
     const mix=T.MathUtils.lerp;
     const coverage=mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy);
-    return beachAt(strand.mask,size,a,b,strand.coast,coverage,here);
+    return beachAt(strand.mask,size,a,b,strand.coast,coverage,here,true);
   }
   return {beach,update(point,dt,origin,stats){
     const u=gridX(origin),v=gridY(origin);

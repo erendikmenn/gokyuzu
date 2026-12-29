@@ -77,9 +77,12 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   if(night)return;
   bytes[p+2]=0;
   bytes[p]=234;
+  const surface=(weight=1)=>beachAt(mask(),size,(x-1.5+weight)/(size-2),(y-.5)/(size-2),field,1,1,true);
   for(const k of [1,3,4,6,255/32,5]){
     bytes[p+3]=32*k;
     assert.equal(dry(),k===5,'only a track or footpath is allowed over sand');
+    assert.equal(surface(),k!==6,'an at-grade road is solid, a raised bridge retains water');
+    assert.ok(surface(.1),'sand continues through a road shoulder');
     assert.ok(dry(.10),'a road 10% inside the filter footprint cannot erase the beach');
     const red=((234/255+.055)/1.055)**2.4;
     const boundary=(.44+.67)/2/red;
@@ -91,6 +94,11 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   bytes[p-1]=6*32;
   assert.ok(dry(.51));
   assert.equal(dry(.49),false,'bridge dominates the four class weights');
+  assert.equal(surface(0),false,'bridge centre is separate from the ground');
+  assert.equal(surface(1),true,'footway at the visible surface');
+  bytes[p+3]=3*32;
+  assert.equal(surface(.49),false,'most of the covered texel is raised deck');
+  assert.equal(surface(.51),true,'most of the covered texel is the at-grade road');
 });
 
 const location=(x,y)=>({lon:x/16384*360-180,
