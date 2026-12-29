@@ -45,10 +45,24 @@ for(const packed of [false,true]) {
   for(const b of [base,world])for(const m of [...pair(b),b.materialFarBatch])m.dispose();
 }
 
-for(const [ctx,night] of [[{nightK:1},true],[{nightK:.25},false],[{renderer:{isWebGPURenderer:true}},false]]) {
+// The global survey uses the native night shader with a higher gain on
+// illuminated panes. Check both sides of the world night threshold. The
+// rest of the shader, defines and uniforms must remain identical.
+for(const ctx of [{nightK:1},{nightK:.501},{nightK:.5},{nightK:.25},{renderer:{isWebGPURenderer:true}}]) {
+  const night=ctx.nightK>.5;
   const city=cityMaterials(ctx,night,{}),original=cityMaterialLayers([],state(night));
   for(const [i,m] of pair(original).entries()) {
-    assert.deepEqual(compile(city.select(i===0)),compile(m));
+    const actual=compile(city.select(i===0)),reference=compile(m);
+    if(night) {
+      assert.equal(reference.defines.CITY_WIN_GAIN,'1.020');
+      assert.equal(actual.defines.CITY_NIGHT_WIN,1);
+      assert.equal(actual.defines.CITY_WIN_GAIN,'1.380');
+      reference.defines={...reference.defines,CITY_WIN_GAIN:'1.380'};
+    } else {
+      assert.equal(actual.defines?.CITY_WIN_GAIN,undefined);
+      assert.equal(actual.defines?.CITY_NIGHT_WIN,undefined);
+    }
+    assert.deepEqual(actual,reference);
     m.dispose();
   }
   original.materialFarBatch.dispose();
