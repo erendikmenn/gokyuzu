@@ -1,13 +1,16 @@
 """Build the J chart gazetteer from the Natural Earth 1:10m populated places ZIP.
 
-Use the same ne_10m_populated_places_simple.zip and pyshp as city_plan.py.
+Use Natural Earth 5.1.2 with its translated NAME_TR column, not the simple layer.
+Source https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places.zip
+SHA-256 cd149186f03d2603e0410da399b980a4357d0ac32d3a2305a49ed3dffcc41d7b
 For example, run
-  uv run --with pyshp==3.2.0 tools/geo/world/chart-cities.py path/to/ne_10m_populated_places_simple.zip
+  uv run --with pyshp==3.2.0 tools/geo/world/chart-cities.py path/to/ne_10m_populated_places.zip
 """
 import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+import unicodedata
 
 import shapefile
 
@@ -22,8 +25,28 @@ NAMES = {
     1159135157: 'Afyonkarahisar',
     1159135183: 'Samandağ',
     1159149391: 'Maradi',
+    # Current spelling per the Turkish Foreign Ministry's 2026 capital list.
+    1159150965: 'Astana',
+    1159151263: 'Bükreş',
     1159151579: 'İstanbul',
 }
+
+# Some NAME_TR values use a nearby district (Wuzhong for Suzhou), a
+# historical name (Barrow for Utqiaġvik) or a typo (Haumbo for Huambo).
+USE_LOCAL = {1159149145, 1159150549, 1159151131, 1159151381, 1159151473, 1159151543}
+
+
+def chart_name(record, rank):
+    key = record['ne_id']
+    native = record['name']
+    name = native
+    if rank <= 3 and key not in USE_LOCAL:
+        tr = record['name_tr']
+        # Avoid stripping accents when the spelling is otherwise identical.
+        plain = ''.join(c for c in unicodedata.normalize('NFD', native) if not unicodedata.combining(c))
+        if tr and tr != plain:
+            name = tr
+    return ' '.join(NAMES.get(key, name).split())
 
 
 # A review of this edition found the DBF point closer to the actual
@@ -41,7 +64,7 @@ def collect(places):
     cells = defaultdict(list)
     with shapefile.Reader(str(places)) as reader:
         for entry in reader.iterShapeRecords():
-            record = entry.record
+            record = {k.lower(): v for k, v in entry.record.as_dict().items()}
             if record['featurecla'] in ('Scientific station', 'Meteorological Station', 'Historic place'):
                 continue
             # The DBF latitude/longitude can refer to an older survey.
@@ -52,14 +75,14 @@ def collect(places):
                 continue
             if key in ATTRIBUTE_POINT:
                 lon, lat = record['longitude'], record['latitude']
-            name = NAMES.get(key, record['name']).strip()
-            if not name or not (-180 <= lon < 180 and -90 <= lat < 90):
-                raise ValueError(f'Invalid point {key}')
             rank = record['scalerank']
             if record['adm0cap'] or record['pop_max'] >= 1000000:
                 rank = min(3, rank)
             elif record['pop_max'] >= 250000:
                 rank = min(5, rank)
+            name = chart_name(record, rank)
+            if not name or not (-180 <= lon < 180 and -90 <= lat < 90):
+                raise ValueError(f'Invalid point {key}')
             # Pick the cell from the stored values. Rounding can move a point
             # across a 5-degree meridian or parallel at the edge of the view.
             x, y = round(lon * 100000), round(lat * 100000)

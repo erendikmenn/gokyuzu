@@ -12,7 +12,7 @@ for (const [id,rows] of Object.entries(cells)) {
   let last=-1;
   for(const [rank,x,y,name] of rows) {
     assert(rank>=last && rank<=10 && Number.isInteger(rank));
-    assert(name && name===name.trim() && !/[\u0000-\u001f]/.test(name));
+    assert(name && name===name.trim() && !/[\u0000-\u001f]|\s\s/.test(name));
     assert(Math.abs(x)<=18000000 && Math.abs(y)<=9000000);
     assert.equal((Math.floor(x/500000)+36)+(Math.floor(y/500000)+18)*72,+id);
     last=rank;
@@ -22,7 +22,10 @@ assert.equal(all.filter(t=>t[3]==='Niamey').length,1);
 for (const [lon,lat,name] of [
   [7.0964,13.4916,'Maradi'],[28.97428,41.01760,'İstanbul'],
   [8.9048,47.5526,'Frauenfeld'],[105.973,49.462,'Darkhan'],
-  [8.5481,47.382,'Zürich'],[-118.23199,34.04922,'Los Angeles']
+  [8.5481,47.382,'Zürih'],[-118.23199,34.04922,'Los Angeles'],
+  [6.14,46.21,'Cenevre'],[12.481,41.898,'Roma'],[16.365,48.202,'Viyana'],
+  [23.731,37.985,'Atina'],[-.119,51.502,'Londra'],[71.428,51.181,'Astana'],
+  [26.098,44.435,'Bükreş'],[120.618,31.302,'Suzhou'],[15.758,-12.748,'Huambo']
 ]) {
   const here=townsNear(freeGrid({lon,lat}),0,0,300,10);
   assert(here.some(p=>p.name===name),name);
@@ -90,7 +93,7 @@ function render({W=970,H=665,s=.017,cx=0,cz=0,angle=0,route=empty,labels,player,
   assert.deepEqual(placed,base);
   return captured;
 }
-const central='Zürich';
+const central='Zürih';
 assert(render().includes(central));
 const first=projections;
 assert(first>0);
