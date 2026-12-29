@@ -201,10 +201,11 @@ export function pierFootprint(pixels) {
   return mask;
 }
 
-// A texture filter can reach a service road across the pier boundary.
-// Keep only its adjacent, at-grade distances. The extra bit marks a
-// neighbour that may contribute to filtering but cannot support a wheel.
-const adjacentRoad=256;
+// Sparse day samples pack the texel index above red and two flags.
+// Night samples keep the original alpha-only layout.
+// Only a mapped, at-grade pier can supply support. Nearby roads and
+// raised spans still participate in the shader's distance filter.
+const pierBit=1<<8,raisedBit=1<<9,dayShift=10,nightShift=9;
 function roadFringe(mask,pixels) {
   const size=Math.sqrt(pixels.length/4);
   let neighbours;
@@ -215,10 +216,13 @@ function roadFringe(mask,pixels) {
     for(let y=j-size;y<=j+size;y+=size) {
       if(y<0 || y>=pixels.length/4)continue;
       for(let n=y+first;n<=y+last;n++) {
-        if(bitAt(mask,n))continue;
         const kind=pixels[n*4+3],red=pixels[n*4];
-        if(red && kind>=32 && kind<=5*32 && !(kind%32))
-          (neighbours??=new Set()).add((n<<9)|adjacentRoad|red);
+        // A span can cross the polygon or run just outside it. Only
+        // keep the part within one texel of a real support sample.
+        if(kind===6*32)
+          (neighbours??=new Set()).add((n<<dayShift)|raisedBit|red);
+        else if(red && kind>=32 && kind<=5*32 && !(kind%32) && !bitAt(mask,n))
+          (neighbours??=new Set()).add((n<<dayShift)|red);
       }
     }
   }
@@ -235,7 +239,7 @@ export function pierContacts(rgba,night,footprint) {
       mask??=new Uint32Array(pixels.length/128);
       const j=i>>>2;
       if(alpha===255)mask[j>>>5]|=1<<(j&31);
-      else (edges??=[]).push((j<<9)|alpha);
+      else (edges??=[]).push((j<<nightShift)|alpha);
     }
   } else {
     mask=footprint??pierFootprint(pixels);
@@ -249,7 +253,7 @@ export function pierContacts(rgba,night,footprint) {
       if(pixels[i+3]===6*32)mask[k]&=~bit;
       else if(red!==dayCode) {
         mask[k]&=~bit;
-        (edges??=[]).push((j<<9)|red);
+        if(red)(edges??=[]).push((j<<dayShift)|pierBit|red);
       }
     }
     if(fringe) {
@@ -266,19 +270,23 @@ export function pierContacts(rgba,night,footprint) {
 }
 
 function pierSample(mask,words,i,night) {
-  if(bitAt(mask,i))return night?1:1-land[dayCode];
+  if(bitAt(mask,i))return night?1:(pierBit|dayCode);
+  const shift=night?nightShift:dayShift;
   let lo=words,hi=mask.length;
   while(lo<hi) {
-    const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>9;
-    if(texel===i) {
-      if(night)return (edge&255)/255;
-      const red=1-land[edge&255];
-      return edge&adjacentRoad ? -red : red;
-    }
+    const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>shift;
+    if(texel===i)return night?(edge&255)/255:edge&((1<<dayShift)-1);
     if(texel<i)lo=mid+1;
     else hi=mid;
   }
   return 0;
+}
+const pierRed=value=>1-land[value&255];
+
+// As in survey-imagery, allow for lon/lat round-off at a texel centre.
+// Test each axis so a real diagonal sliver still counts.
+function supportsPier(value,x,y) {
+  return (value&pierBit) && x>1e-8 && y>1e-8;
 }
 
 export function pierAt(mask,size,u,v,night) {
@@ -288,10 +296,14 @@ export function pierAt(mask,size,u,v,night) {
   const words=size*size/32;
   const tl=pierSample(mask,words,i,night),tr=pierSample(mask,words,i+1,night);
   const bl=pierSample(mask,words,i+size,night),br=pierSample(mask,words,i+size+1,night);
-  // At least one positively weighted sample must be on the actual pier.
-  if(!night && !(tl>0 || tr>0 && r>0 || bl>0 && s>0 || br>0 && r*s>0))return 0;
-  const top=Math.abs(tl)*(1-r)+Math.abs(tr)*r;
-  const bottom=Math.abs(bl)*(1-r)+Math.abs(br)*r;
-  const value=top*(1-s)+bottom*s;
-  return night?value:roadCover(value);
+  if(night)return (tl*(1-r)+tr*r)*(1-s)+(bl*(1-r)+br*r)*s;
+  // A zero-weight pier at a texel boundary cannot dry the next road.
+  if(!supportsPier(tl,1-r,1-s) && !supportsPier(tr,r,1-s) &&
+     !supportsPier(bl,1-r,s) && !supportsPier(br,r,s))return 0;
+  // surveyStreets filters linear red first, then discounts the share
+  // occupied by elevated geometry, leaving water below the span.
+  const w=(1-r)*(1-s),h=r*(1-s),j=(1-r)*s,k=r*s;
+  const pavement=pierRed(tl)*w+pierRed(tr)*h+pierRed(bl)*j+pierRed(br)*k;
+  const raised=(tl&raisedBit?w:0)+(tr&raisedBit?h:0)+(bl&raisedBit?j:0)+(br&raisedBit?k:0);
+  return roadCover(pavement)*(1-raised);
 }

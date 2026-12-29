@@ -255,13 +255,29 @@ for(const size of [512,768])test('filtered pier coverage at night and over dayli
   pixels.set([198,0,255,4*32],4*(i+size+1)); // same road on the diagonal
   pixels.set([198,0,255,4*32],4*(i+1)); // the same road off deck
   pixels.set([198,0,96,6*32],4*(i+size)); // elevated crossing
-  mask=pierContacts(pixels.buffer,false,support);
+  mask=pierContacts(pixels.buffer,false,support.slice());
   assert.equal(day(0,0),1,'service road uses the final signed distance');
   assert.equal(day(.3,0),1,'a road contributes distance to a 70% deck tap');
-  assert.equal(day(.3,.3),1,'the diagonal also contributes to the filter');
+  // All four red distances are inside the road. Over a fully wet photo
+  // without sand, surveyStreets restores exactly 1 - (1-x)*y of land.
+  assert.ok(Math.abs(day(.2,.375)-.70)<1e-10,'the crossing contributes distance before its weight is removed');
+  assert.ok(Math.abs(day(.3,.3)-.79)<1e-10,'the diagonal also contributes to the filter');
+  assert.equal(day(0,.5),.5,'half of the footprint is at grade');
+  assert.ok(day(0,.49)>.5 && day(0,.51)<.5,'the bridge side remains water');
   assert.equal(day(1,1),0,'a diagonal without a pier stays wet');
   assert.equal(day(1,0),0,'the service road alone does not extend the pier');
+  const east=location(8192+t(1),8192.5);
+  assert.equal(pierAt(mask,size,(east.lon+180)*16384/360-8192,t(0),false),0,
+    'longitude round-off cannot bring the pier back at the next texel centre');
   assert.equal(day(0,1),0,'an elevated span does not dry the channel');
+  assert.equal(day(.8,1),0,'a bridge and an off-pier road cannot supply pier support');
+  // The raised texel can also be just outside the polygon. At rd=0
+  // the shader covers half the road before excluding the raised share.
+  pixels.set([130,0,255,6*32],4*(i+1));
+  mask=pierContacts(pixels.buffer,false,support);
+  const linear=byte=>((byte/255+.055)/1.055)**2.4;
+  const edge=(linear(198)-6/14)/(linear(198)-linear(130));
+  assert.ok(Math.abs(day(edge,0)-.5*(1-edge))<1e-10,'filter unequal sRGB distances at the pier boundary');
   pixels.fill(0);
   pixels.set([16,16,0,255],4*i);
   pixels.set([16,16,1,255],4*(i+1));
