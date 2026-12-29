@@ -223,7 +223,11 @@ if(source){
       field.install(tile,plan);
     }
     field.update(gate);
-    console.log('APRON',gate.icao,count,field.apronMeshes().length);
+    const surfaces=field.apronMeshes();
+    assert.ok(count>0,'No streamed airport tiles at '+gate.icao);
+    assert.ok(surfaces.some(g=>g.index?.count>=3 && g.attributes.position?.count>=3),
+      'No streamed apron triangles at '+gate.icao);
+    console.log('APRON',gate.icao,count,surfaces.length);
   }
 }
 if(gateStart){
