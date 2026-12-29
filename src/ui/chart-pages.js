@@ -251,6 +251,7 @@ export function createChartPages(changed){
   // J is often toggled off briefly to check the aircraft. Cancel network
   // work immediately and keep at most four recent 512² overview tiles.
   function suspend(){
+    const interrupted=active.size>0;
     stop();
     let left=4;
     for(const [name,page] of [...cache].reverse()){
@@ -259,6 +260,7 @@ export function createChartPages(changed){
       page.width=page.height=0;
     }
     if(cache.size)release=setTimeout(close,3000);
+    return interrupted;
   }
   function close(){
     stop();

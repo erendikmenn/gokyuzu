@@ -246,12 +246,16 @@ async function draw(lon, lat, span = 30000, pages) {
 // an open J chart that the user can actually see. Keep the atlas beneath
 // failures and cancel queued work on close or when the sheet changes.
 export function chartDetails(result,missing,span) {
-  let control, wanted=[], pending=0, refresh;
+  let control, wanted=[], refresh;
+  const active=new Set();
   const {width,height}=result.meta;
-  result.cancel=()=>{control?.abort();control=null;wanted=[];};
+  result.cancel=()=>{
+    const interrupted=active.size>0;
+    control?.abort();control=null;wanted=[];active.clear();
+    return interrupted;
+  };
   async function run(tile,signal){
-    tile.busy=true;
-    pending++;
+    active.add(tile);
     try{
       const bytes=await globalThis.irtifaSurface(tile.name,signal);
       if(!bytes || signal.aborted)return;
@@ -271,15 +275,19 @@ export function chartDetails(result,missing,span) {
       }finally{bitmap.close();}
     }catch{/* A missing network tile leaves its atlas fallback intact. */}
     finally{
-      tile.busy=false;pending--;
-      if(!signal.aborted)tile.retry=performance.now()+30000;
-      pump();
+      // An aborted request can settle after J reopens on this tile.
+      // Only the current controller owns the new pair of request slots.
+      if(control?.signal===signal){
+        active.delete(tile);
+        tile.retry=performance.now()+30000;
+        pump();
+      }
     }
   }
   function pump(){
-    while(control && pending<2 && wanted.length) {
+    while(control && active.size<2 && wanted.length) {
       const tile=wanted.shift();
-      if(!tile.busy&&!tile.done&&!(tile.retry>performance.now()))run(tile,control.signal);
+      if(!active.has(tile)&&!tile.done&&!(tile.retry>performance.now()))run(tile,control.signal);
     }
   }
   result.refine=(x0,z0,x1,z1,changed)=>{

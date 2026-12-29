@@ -110,6 +110,42 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   }
 }
 
+
+// Reopening a map at the same coordinates must resume a cancelled fetch
+// even when the cached sheet is exactly aligned to the last frame.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js');
+  const saved = registry.world, jobs=[];
+  registry.world = { id:'world' };
+  useMap('world');
+  try {
+    globalThis.irtifaHasAsset=name=>name.startsWith('s2/');
+    globalThis.irtifaSurface=(name,signal)=>new Promise(resolve=>jobs.push({name,signal,resolve}));
+    const g=open('a320neo',MAPS[0]);
+    const chart={image:'bay-map',axes:[1,0,0,1,2000,-9000],geo:{lon:-118.27,lat:34.06},fields:[]};
+    g.world.terrain={chartAt:()=>chart};
+    g.map.lookAt(2000,-9000,1/13);
+    for(let i=0;i<5;i++)g.frame();
+    const initial=jobs.length;
+    g.map.close();
+    check('J cancels a pending district when closed',initial>0 && jobs.every(r=>r.signal.aborted));
+    g.frame();
+    g.map.open();
+    for(let i=0;i<5;i++)g.frame();
+    const live=jobs.filter(r=>!r.signal.aborted);
+    check('J resumes a stationary district with no wheel or pan',live.length>0 && live.every(r=>jobs.slice(0,initial).some(t=>t.name===r.name)));
+    g.map.close();
+    for(const r of jobs)r.resolve(null);
+    await new Promise(setImmediate);
+  } finally {
+    delete globalThis.irtifaSurface;
+    delete globalThis.irtifaHasAsset;
+    if (saved) registry.world=saved;
+    else delete registry.world;
+    useMap('sf');
+  }
+}
+
 // Picking, panning and zooming must be the exact inverse of the drawn
 // chart at a rotated transcontinental arrival, with both signs of turn.
 for (const yaw of [-2.38,2.35]) {

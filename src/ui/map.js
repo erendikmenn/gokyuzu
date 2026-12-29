@@ -1465,10 +1465,14 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      // A stationary map reuses its backing until the next revision. If
+      // closing J interrupted a fetch or batched paint, recreate that work
+      // on reopen. Keep a completed sheet without requesting it twice.
+      const local = localImage?.cancel?.();
+      const wide = overview?.cancel?.();
+      const pages = survey.suspend();
+      if (local || wide || pages || pendingTiles) chartRevision++;
       pendingTiles = false; nextPaint = 0;
-      localImage?.cancel?.();
-      overview?.cancel?.();
-      survey.suspend();
       shared.mapOpen = false;
       root.classList.remove('open');
       closePop(); sel = null; hover = null; gesture = null; pointers.clear();

@@ -138,7 +138,11 @@ export function coastShelf({data,width:w,height:h}) {
 export function routeDetail(result,blocks) {
   const {img,meta}=result,done=new Set();
   let request,last;
-  result.cancel=()=>{request?.abort();request=null;last=null;};
+  result.cancel=()=>{
+    const interrupted=!!request;
+    request?.abort();request=null;last=null;
+    return interrupted;
+  };
   result.refine=async(bounds,changed)=>{
     if(request||!globalThis.irtifaAtlas)return;
     const stamp=bounds.map(v=>Math.round(v/16000)).join('/');

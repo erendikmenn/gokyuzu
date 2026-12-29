@@ -56,12 +56,12 @@ const target={meta:m,img:{width:m.width,height:m.height,getContext(){
 routeDetail(target,blocks);
 assert.equal(opened,0);
 const first=target.refine(box,()=>redraws++);
-target.cancel();
+assert.equal(target.cancel(),true);
 await first;
 assert.deepEqual([opened,released,writes,redraws],[1,1,0,0]);
 await target.refine(box,()=>redraws++);
 assert.deepEqual([opened,released,writes,redraws],[5,5,1,1]);
-target.cancel();
+assert.equal(target.cancel(),false);
 await target.refine(box,()=>redraws++);
 assert.deepEqual([opened,released,writes,redraws],[5,5,1,1]);
 console.log('PASS  J route atlas, date line and 4-page corner, bounded / lazy / aborted / reused');

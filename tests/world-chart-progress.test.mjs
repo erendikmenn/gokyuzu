@@ -52,7 +52,7 @@ assert.equal(jobs.length,3,'no new requests for a discarded parent');
 // small backdrop while the visible district is requested again.
 draw(5);
 const previous=jobs.length;
-survey.suspend();
+assert.equal(survey.suspend(),true);
 assert(jobs.slice(3).every(t=>t.signal.aborted));
 assert(canvases.filter(c=>c.width).length<=4);
 assert(draw(13).includes(medium));
@@ -99,7 +99,7 @@ try{
   assert(expiry);
   assert.deepEqual(draw(185,{...focus,lon:focus.lon+5}),[bitmap]);
   assert(!expiry);
-  survey.suspend();
+  assert.equal(survey.suspend(),false);
   expiry();
   assert(canvases.every(c=>!c.width&&!c.height));
 }finally{
