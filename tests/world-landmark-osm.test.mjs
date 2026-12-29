@@ -4,14 +4,14 @@
 import assert from 'node:assert/strict';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { Group } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, ShapeUtils, Vector2, Vector3 } from 'three';
 import { PbfReader } from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
 import { footprints } from '../src/maps/world/city-footprints.js';
 import { cityZones } from '../src/maps/world/city-zones.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
-import { gameLandmarks } from '../src/maps/world/game-landmarks.js';
+import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { reliefSampler } from '../src/maps/world/game-terrain.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { checkClearance } from './world-landmark-clearance.mjs';
@@ -160,6 +160,32 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
+function checkReplacement(site,parts) {
+  // A bounding-box centre can lie outside a concave footprint. Probe only
+  // inside actual plan triangles, including the small corner ornaments.
+  const samples=parts.map(({area,base,rings})=>{
+    const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
+    const faces=ShapeUtils.triangulateShape(outer,holes);
+    const vertices=[outer,...holes].flat();
+    const points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
+    return {area,base,points};
+  });
+  const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
+  const material=new MeshBasicMaterial({side:DoubleSide});
+  for(const detail of [false,true]) {
+    const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
+    for(const {area,base,points} of samples) {
+      const overlap=points.some(p=>{
+        ray.ray.origin.set(p.x,500,p.y);
+        return ray.intersectObject(mesh,false)[0]?.point.y>base;
+      });
+      assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+    }
+    mesh.geometry.dispose();
+  }
+  material.dispose();
+}
+
 function audit(site,moving,angle=0) {
   const grid=freeGrid(site);
   if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
@@ -180,7 +206,7 @@ function audit(site,moving,angle=0) {
   // to its nearest site, retaining at least 240 m for neighbouring lots.
   const nearby=landmarkSites.filter(s=>s!==site).map(s=>grid.fwd(s.lon,s.lat))
     .filter(([x,n])=>Math.hypot(x,n)<2*radius);
-  const kept=[];
+  const kept=[],replaced=[];
   for(let i=Math.floor(x-margin);i<=x+margin;i++)for(let j=Math.floor(y-margin);j<=y+margin;j++) {
     const lon=(i+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-(j+.5)/8192)))*180/Math.PI;
     const [X,N]=grid.fwd(lon,lat),[a,b,k,d]=surfaceFrame(grid,lon,lat);
@@ -188,17 +214,20 @@ function audit(site,moving,angle=0) {
       const east=X+a*u+k*v, south=-N+b*u+d*v;
       const distance=Math.hypot(east,south);
       if(distance>radius)continue;
-      if(!layer.excludes(east,south)) {
-        const project=p=>{
-          const u=(p.x-half)*scale,v=(p.y-half)*scale;
-          // The mask was tested in the flight grid. Now undo only grid
-          // convergence to clip against the bearing baked into the mesh.
-          const x=X+a*u+k*v,z=-N+b*u+d*v;
-          return [c*x-s*z,0,s*x+c*z];
-        };
-        kept.push({area,height,base,rings:rings.map(r=>r.map(project))});
+      const covered=layer.excludes(east,south);
+      if(covered) {
+        if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
+        masked.push(area);
+        if(!adjoining[site.id])continue;
       }
-      else if(!nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))masked.push(area);
+      const project=p=>{
+        const u=(p.x-half)*scale,v=(p.y-half)*scale;
+        // The mask was tested in the flight grid. Now undo only grid
+        // convergence to clip against the bearing baked into the mesh.
+        const x=X+a*u+k*v,z=-N+b*u+d*v;
+        return [c*x-s*z,0,s*x+c*z];
+      };
+      (covered?replaced:kept).push({area,height,base,rings:rings.map(r=>r.map(project))});
     }
   }
   layer.dispose();
@@ -208,7 +237,10 @@ function audit(site,moving,angle=0) {
       site.id+' retained '+area+' m² lot at '+height+' m');
   assert.ok(kept.length>0,site.id+' neighbouring buildings');
   checkClearance(site,kept);
-  if(adjoining[site.id])checkSkirt(site,grid,angle);
+  if(adjoining[site.id]) {
+    checkReplacement(site,replaced);
+    checkSkirt(site,grid,angle);
+  }
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
 }
 const sites=landmarkSites.filter(s=>s.detailM);

@@ -261,13 +261,14 @@ function chryslerBase(m) {
       m.face(steel,p(x-.89,88.5,.4),p(x,87.61,.4),p(x+.89,88.5,.4),p(x,89.39,.4));
     }
   });
-  // The four radiator caps extend diagonally from the frieze.
-  if(m.detail)for(const s of sides)for(const t of sides) {
+  // Four separate OSM parts at 89–91 m, projecting beyond the frieze.
+  // Keep their ridged upper faces even in the distant silhouette.
+  for(const s of sides)for(const t of sides) {
     const p=wall(s*14.22,t===1?20.34:-19.1,s*Math.SQRT1_2,t*Math.SQRT1_2);
     const tip=p(0,90.8,4.54);
     for(const u of sides) {
       m.face(chrome,p(0,91.16,-1.96),p(u*1.73,89.36,-1.96),tip);
-      m.face(nickel,p(u*1.73,89.36,-1.96),p(0,88.42,-1.96),tip);
+      if(m.detail)m.face(nickel,p(u*1.73,89.36,-1.96),p(0,88.42,-1.96),tip);
     }
   }
 }
@@ -337,7 +338,7 @@ function chryslerCrown(m) {
       face(j%2?nickel:chrome,foot[j-1],foot[j],sill[j],sill[j-1]);
     }
     // The narrow louvres between the eagles converge at the springing.
-    for(const j of detail?[-3,-2,-1,0,1,2,3]:[-1,0,1]) {
+    for(const j of detail?[-3,-2,-1,0,1,2,3]:sides) {
       const x=j*(detail?1.92:2.85),h=24.6-1.35*Math.abs(j);
       const d=14.25-h*.072;
       face(steel,p(x-.6,200.4,14.25),p(x+.6,200.4,14.25),

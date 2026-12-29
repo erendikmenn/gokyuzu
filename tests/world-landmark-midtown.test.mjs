@@ -191,6 +191,7 @@ function chrysler(detail) {
     assert.equal(m.roof(x,z),undefined,'clear of east party wall');
   for(const s of [-1,1]) {
     for(const t of [-1,1]) {
+      close(m.roof(s*16.22,t>0?22.34:-21.1),90.9,.1,'diagonal radiator cap');
       // Each corner has two distinct projecting heads, one on each face.
       const a=m.hit([s*8.18,198.72,t*40],[0,0,-t]);
       const b=m.hit([s*40,198.72,t*8.18],[-s,0,0]);
