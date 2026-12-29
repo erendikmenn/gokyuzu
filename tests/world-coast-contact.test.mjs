@@ -216,8 +216,12 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
         return {height:floor.getHeight(x,0),wet:floor.isWater(x,0),mean};
       }
       const tileM=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384;
-      return {dry:sample(-53),rim:sample((.432-.5)*tileM),sea:sample(53),
+      const result={dry:sample(-53),rim:sample((.432-.5)*tileM),sea:sample(53),
         inland:floor.isWater(-390,0),error:gl.getError()};
+      // Force an eviction at sea level while the surveyed beach persists.
+      for(const p of u.uPhotoPage.value)p.z=0;
+      return {...result,level:floor.levelAt(-53,0),gap:floor.isWater(-53,0),
+        offshore:floor.isWater(53,0)};
     } finally {dispose();}
   },{origin,tile:Array.from(gzipSync(sea()))}),{serve:archiveRoute()});
   assert.equal(result.error,0);
@@ -226,5 +230,8 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
   assert.equal(result.rim.wet,false,JSON.stringify(result));
   assert.ok(result.rim.mean[0]>result.sea.mean[0]+30,JSON.stringify(result));
   assert.equal(result.inland,true,'a distant hole cannot be filled with beach sand');
+  assert.ok(result.level>=0 && result.dry.height===0,JSON.stringify(result));
+  assert.equal(result.gap,false,'a visible beach stays dry when the photograph disappears');
+  assert.equal(result.offshore,true,'open water stays wet with a valid zero-height map');
   assert.ok(result.dry.mean[0]>result.sea.mean[0]+30,JSON.stringify(result));
 });

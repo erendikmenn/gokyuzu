@@ -376,13 +376,12 @@ export function createGameTerrain(ctx) {
     isWater(x,z) {
       if(distance(x,z)<=0)return false;
       const point=utm.inv(x,-z);
+      // An incomplete photo footprint falls back to a measured sea-level
+      // sample. A resident beach (including its at-grade roads) can still
+      // supply the visible dry surface while the photograph is loading.
       const wet=floor.water(point);
-      // Match the visible dry correction only where a shore polygon,
-      // a mapped beach and the local near-sea-level mask agree.
-      if(wet && floor.beach(point) && Math.abs(getHeight(x,z))<=8)return false;
-      // Explicit lake and coast masks win. Without a survey never treat
-      // an unloaded tile, a plateau or a level strip as the ocean.
-      return wet ?? (getHeight(x,z)===0 && levelAt(x,z)>=0);
+      if(wet==null)return getHeight(x,z)===0 && levelAt(x,z)>=0 && !floor.beach(point);
+      return wet && !(floor.beach(point) && Math.abs(getHeight(x,z))<=8);
     },
     update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
