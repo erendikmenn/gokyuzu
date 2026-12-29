@@ -9,8 +9,10 @@
 // node tests/ground-world-flight.mjs EDDM EHAM --map=path/to/map.json --handover
 // node tests/ground-world-flight.mjs LCLK LCEN --map=path/to/map.json --arrival=29R --wheels=LCEN --cross=11R
 // A heavy arrival at the close-in 28R exit tests the trailing left truck at the inner fillet:
-// node tests/ground-world-flight.mjs KLAX KSFO --map=path/to/map.json --wheels=KSFO --cross=10R,01R,01L --wasm
+// node tests/ground-world-flight.mjs KLAX KSFO --map=path/to/map.json --wheels=KSFO --cross=10R,01R,01L --painted-holds --wasm
+// node tests/ground-world-flight.mjs KLAX KSFO --aircraft=b737 --map=path/to/map.json --wheels=KSFO --cross=10R --painted-holds
 // --wheels checks each moving contact over the named regional airport mesh.
+// --painted-holds verifies the nose stopped before each named crossing's native solid bars.
 // --cross checks the ordered arrival crossings and their separate Tower clearances.
 // --map reads a complete staged catalogue with adjacent local-files.json,
 // or supply --files=... and --dir=... for a separate map range store.
@@ -27,6 +29,7 @@ import { resume } from './ground-resume.mjs';
 import { gatePositions } from '../data/world/airfield-gates.js';
 import { airfieldPlans } from '../data/world/airfield-plans.js';
 import { loadTaxiCharts } from './ground-charts.mjs';
+import { paintedClearance } from './ground-painted-holds.mjs';
 import { parkedColliders } from './ground-parked.mjs';
 import { atStand, openTaxiPaths } from '../src/ground/stands.js';
 import { distance, groundField, groundGame, models, wheelSurface } from './ground-game.mjs';
@@ -56,6 +59,8 @@ assert.ok(spec,'Choose --aircraft=a350|a320neo|b737');
 const charts=option('chart'),map=option('map'),selection=option('arrival');
 const handover=args.includes('--handover');
 const wheels=option('wheels'),crossings=option('cross')?.split(',');
+const checkHolds=args.includes('--painted-holds');
+assert.ok(!checkHolds || crossings?.length,'--painted-holds requires --cross=RUNWAY,...');
 assert.ok(!wheels || wheels===from || wheels===to,'--wheels must be one endpoint');
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 assert.ok(from!==to,'Choose two different fields');
@@ -91,7 +96,7 @@ assert.ok(!gateStart || originID,'No compatible gate departure from '+from);
 const packs=await Promise.all(fields.map(field=>field.regional && regions.read(field.regional)));
 const object=new Scene(),ends=runwayEnds(runways);
 const mounted=[], parked=[];
-let paved,contacts=0;
+let paved,holdPaint,contacts=0;
 function checkWheels(trip,f){
   if(trip.icao!==wheels || !['taxiOut','taxiIn','lineUp','towing'].includes(trip.phase))return;
   const pose={...f.position,h:f.heading};
@@ -132,6 +137,7 @@ function setup(state,origin,bindWorld) {
       gate.openTaxi=(paths,span,field)=>openTaxiPaths(reserved,parallel?parallel(paths,field):paths,position,span);
     }
     gate.regionalPaint={...local.gate.regionalPaint,position};
+    if(i && checkHolds)holdPaint={...gate.regionalPaint,signs:local.loaded.apt.meta.signs};
     const cab=local.gate.regionalCab;
     if(cab){
       const {lon,lat}=grid.point(cab.x,cab.z),[x,n]=utm.fwd(lon,lat);
@@ -173,6 +179,7 @@ const g=groundGame(from,{spec,record:packs[0]?null:fields[0],configure:setup,ass
   observeMotion:wheels && checkWheels,
   prepareField:(id,record)=>groundField(id,record,packs[0]?.id),make:models[Number(wasm)]});
 await Promise.all(parked);
+assert.ok(!checkHolds || holdPaint?.geometry,'No native paint at '+to);
 assert.ok(!wheels || paved,'--wheels needs a native surface at '+wheels);
 assert.ok(!crossings || gateArrival,'--cross requires an arrival gate');
 const {state,world,ops,press,step,permit,until,f,lever,document}=g;
@@ -313,6 +320,14 @@ if(!gateArrival){
       assert.ok(f.parkingBrake && f.groundSpeed<.12 && !g.button('autoIn') && !g.button('resume'));
       if(leg.short)assert.ok(t.atc.instruction.includes('hold short of runway '+leg.short.ident));
       if(leg.phase==='cross'){
+        if(checkHolds) {
+          const pose={...f.position,h:f.heading},r=leg.strip.ident;
+          const project=d=>holdPaint.position(atStand(pose,spec.length/2+d));
+          const bar=paintedClearance(holdPaint,r,project(0),project(1),spec);
+          assert.ok(bar,to+' '+r+' no matching native hold bar');
+          assert.ok(bar.distance>0,to+' '+r+' nose passed hold bar by '+(-bar.distance).toFixed(2)+' m');
+          console.log(to,r,bar.sign,bar.distance.toFixed(2),'m nose to hold bar');
+        }
         assert.equal(t.atc.role,'Tower');
         assert.ok(t.atc.instruction.includes('cross runway '+leg.strip.ident));
         assert.ok(t.atc.readback.includes('runway '+leg.strip.ident));
