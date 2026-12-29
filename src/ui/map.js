@@ -400,8 +400,16 @@ export function createNavMap({ hud, route }) {
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
   }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
   //      draw(), which would ask in every frame)
-  const tiles = createDetailTiles({ changed: () => { chartRevision++; dirty = true; } });
-  const survey = createChartPages(() => { chartRevision++; dirty = true; });
+  // Multiple pages arrive within a few frames. Updating symbols must not
+  // wait for them, nor should every page trigger another full raster pass.
+  let pendingTiles = false, nextPaint = 0;
+  function tilesChanged() {
+    if (activeMap().id !== 'world') { chartRevision++; dirty = true; return; }
+    pendingTiles = true;
+    if (performance.now() >= nextPaint) dirty = true;
+  }
+  const tiles = createDetailTiles({ changed: tilesChanged });
+  const survey = createChartPages(tilesChanged);
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }
@@ -1050,6 +1058,8 @@ export function createNavMap({ hud, route }) {
   const background = sheet.getContext('2d');
   let savedRevision = -1, anchorX = 0, anchorZ = 0, lastScale, lastDpr;
   function chart(c, x0, z0, x1, z1, s, pad) {
+    pendingTiles = false;
+    nextPaint = performance.now() + 100;
     const mpp = 1 / (s * dpr);
     c.setTransform(dpr, 0, 0, dpr, pad, pad);
     c.fillStyle = '#0a1729';
@@ -1114,6 +1124,7 @@ export function createNavMap({ hud, route }) {
     const s = view.s;
     const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
     const changingScale = lastScale !== s || lastDpr !== dpr;
+    if (pendingTiles && performance.now() >= nextPaint) chartRevision++;
     lastScale = s; lastDpr = dpr;
     if (changingScale || !background || gesture?.mode === 'pinch') {
       savedRevision = -1;
@@ -1447,6 +1458,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      pendingTiles = false; nextPaint = 0;
       localImage?.cancel?.();
       overview?.cancel?.();
       survey.suspend();

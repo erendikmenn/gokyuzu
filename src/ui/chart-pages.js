@@ -91,6 +91,30 @@ export function pageEdges(pages,ready){
     (painted.has(key(n,i,j-1))?0:4)|(painted.has(key(n,i,j+1))?0:8);
 }
 
+// pageEdges works on the rectangular range of geographic pages. The
+// screen can be rotated inside that range. Avoid rasterising gradients
+// whose entire strip lies outside the backing canvas (including its pan
+// border). Project the strip centre and half extents conservatively.
+export function screenEdges(matrix,width,height) {
+  const {a,b,c,d,e,f}=matrix;
+  const touches=(x,y,w,h)=>{
+    const u=a*x+c*y+e,v=b*x+d*y+f;
+    const rx=Math.abs(a)*w+Math.abs(c)*h+2,ry=Math.abs(b)*w+Math.abs(d)*h+2;
+    return u+rx>=0 && u-rx<=width && v+ry>=0 && v-ry<=height;
+  };
+  return (mask,x,y,w,h,fade)=>{
+    const u=x+w/2,v=y+h/2;
+    if(!touches(u,v,w/2,h/2))return -1;
+    // Include neighbouring source pixels sampled by the smoothing filter.
+    const dx=(fade+4*w/512)/2,dy=(fade+4*h/512)/2;
+    if((mask&1) && !touches(x+dx,v,dx,h/2))mask&=~1;
+    if((mask&2) && !touches(x+w-dx,v,dx,h/2))mask&=~2;
+    if((mask&4) && !touches(u,y+dy,w/2,dy))mask&=~4;
+    if((mask&8) && !touches(u,y+h-dy,w/2,dy))mask&=~8;
+    return mask;
+  };
+}
+
 // Reuse one scratch surface for the exposed edges only. No image-data
 // reads and no cached second copy of each 512 px page.
 function feather(g,image,mask,dx,dy) {
@@ -182,6 +206,7 @@ export function createChartPages(changed){
     // fractional device scales. Shared edges retain the same geographic basis.
     const pad=.55*mpp*s;
     const edges=pageEdges(stack,cache);
+    const visible=c.getTransform && screenEdges(c.getTransform(),c.canvas.width,c.canvas.height);
     for(const page of stack){
       const {name,l,t,r,b,n}=page;
       const img=cache.get(name);
@@ -189,7 +214,9 @@ export function createChartPages(changed){
       cache.delete(name);
       cache.set(name,img);
       const w=(r-l)*s,h=(b-t)*s;
-      const mask=edges(page);
+      const d=n===1?43:24;
+      const mask=visible?visible(edges(page),l*s-pad,t*s-pad,w+2*pad,h+2*pad,d+2*pad):edges(page);
+      if(mask<0)continue;
       let source=img;
       if(mask){
         if(!scratch){
@@ -197,7 +224,6 @@ export function createChartPages(changed){
           canvas.width=img.width;canvas.height=img.height;
           scratch=canvas.getContext('2d');
         }
-        const d=n===1?43:24;
         source=feather(scratch,img,mask,img.width*Math.min(.21,d/w),img.height*Math.min(.21,d/h));
       }
       const opacity=c.globalAlpha;
