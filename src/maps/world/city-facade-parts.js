@@ -110,6 +110,24 @@ function contact(front,other,a,b) {
   run.length+=length;
 }
 
+// A straight party wall may have different survey vertices on each
+// side. From a shared endpoint, follow only exact collinear edges and
+// stop as soon as the neighbour turns away, falls short or doubles back.
+function covers(a,end,ring,j,step) {
+  const dx=end.x-a.x,dz=end.y-a.y,want=dx*dx+dz*dz;
+  let last=0;
+  for(let k=0;k<16;k++) {
+    j+=step;
+    if(j<0)j=ring.length-2;
+    if(j>=ring.length)j=1;
+    const x=ring[j].x-a.x,z=ring[j].y-a.y,along=x*dx+z*dz;
+    if(x*dz!==z*dx||along<=last)return false;
+    if(along>=want)return true;
+    last=along;
+  }
+  return false;
+}
+
 // Match opposite edges in the integer tile, including a low neighbour's
 // courtyard. Keep the wall itself for ground fitting and independent LOD.
 function partyWalls(fronts,buildings,corners) {
@@ -133,10 +151,18 @@ function partyWalls(fronts,buildings,corners) {
         const {front,i}=e,p=front.plan;
         if(p===other||other.base>p.base||other.height<=p.base)continue;
         const r=p.rings[0];
-        if(r[i].x!==a.x||r[i].y!==a.y||r[i+1].x!==b.x||r[i+1].y!==b.y)continue;
-        const party=front.party??=[];
-        party[i]=Math.max(party[i]||0,other.height);
-        if(p.height>=80&&other.height>=80&&ring===other.rings[0])contact(front,other,a,b);
+        if(r[i].x!==a.x||r[i].y!==a.y)continue;
+        const exact=r[i+1].x===b.x&&r[i+1].y===b.y;
+        if(exact||covers(a,r[i+1],ring,j,-1)) {
+          const party=front.party??=[];
+          party[i]=Math.max(party[i]||0,other.height);
+          if(exact&&p.height>=80&&other.height>=80&&ring===other.rings[0])contact(front,other,a,b);
+        }
+        const prev=i?i-1:r.length-2,next=ring[j+1]||ring[1];
+        if((r[prev].x!==next.x||r[prev].y!==next.y)&&covers(a,r[prev],ring,j,1)) {
+          const party=front.party??=[];
+          party[prev]=Math.max(party[prev]||0,other.height);
+        }
       }
     }
   }

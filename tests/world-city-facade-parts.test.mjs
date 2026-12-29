@@ -39,6 +39,20 @@ const inCourt=inspect([court,hole]);
 assert.notEqual(inCourt.get(court).group,inCourt.get(hole).group);
 assert.equal(inCourt.get(hole).party[1],126);
 
+// A shared side may have a survey vertex on just one polygon. Only
+// close segments covered to their far end, never a partial overlap.
+const split={...parent,corners:5,rings:[[...parent.rings[0].slice(0,2),
+  {x:156,y:121},...parent.rings[0].slice(2)]]};
+const different=inspect([split,next]);
+assert.deepEqual(different.get(split).party.slice(1,3),[150,150]);
+assert.equal(different.get(next).party[3],126);
+const partial=block(0x40,156,100,32,32,96);
+const overlap=inspect([parent,partial]);
+assert.equal(overlap.get(parent).party?.[1],undefined);
+assert.equal(overlap.get(partial).party[3],126);
+const skew={...partial,rings:[partial.rings[0].map((p,i)=>i===3?{x:157,y:p.y}:p)]};
+assert.equal(inspect([parent,skew]).get(skew).party?.[3],undefined);
+
 // The same split as the 268 / 245 / 268 m assembly in central LA:
 // a straight wall on one side, three turning returns on the other.
 function wing(key,points,height,tags={}) {
