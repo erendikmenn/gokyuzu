@@ -98,10 +98,14 @@ function labelsAt(lon,lat){
 // 90 degrees at the far end of a leg. Keep the previous chart pinned to
 // its old centre while the next one arrives.
 export function movingChart(utm,span=56000) {
-  let current;
+  let current,revision;
   const pages=span>150000?null:rollingPages();
   const at=({x,z}) => {
-    if (current && Math.hypot(x-current.x,z-current.z) < (span>150000?50000:9000)) return current;
+    // Restoring the free-flight frame can change location and axes at
+    // identical simulator coordinates. Check it before the distance threshold.
+    if (current && revision===utm.revision &&
+        Math.hypot(x-current.x,z-current.z) < (span>150000?50000:9000)) return current;
+    revision=utm.revision;
     const {lon,lat}=utm.inv(x,-z);
     const mx=111320*Math.max(.08,Math.cos(lat*Math.PI/180));
     const [e,n]=utm.fwd(lon+100/mx,lat);
@@ -115,6 +119,14 @@ export function movingChart(utm,span=56000) {
     if(span>150000)for(const l of labels) {
       const [e,n]=utm.fwd(l.lon,l.lat);
       l.routeX=e;l.routeZ=-n;
+    }
+    // At the exact transport point the terrain is unchanged. Keep the
+    // raster (and its pending decoder), but refresh its local metric basis.
+    if (current && current.x===x && current.z===z &&
+        Math.abs(lon-current.geo.lon)<1e-8 && Math.abs(lat-current.geo.lat)<1e-8) {
+      current.axes=axes;
+      current.labels=labels;
+      return current;
     }
     current={x,z,axes,geo:{lon,lat},labels,image:()=>ready ||= draw(lon,lat,span,pages).catch(()=>null)};
     return current;
