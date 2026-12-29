@@ -281,14 +281,17 @@ function checkFlight(night,angle) {
         tris+=m.geometry.index.count/3;
       });
       assert.ok(calls<=2&&tris<12000,'visible Manhattan calls '+calls+' triangles '+tris);
+      assert.ok(calls-(get('liberty')?.visible?1:0)<=1,'one pass for all visible towers');
+      for(const id of ['liberty','one-wtc'])if(get(id))
+        assert.ok(get(id).parent===root,'original scene placement of '+id);
     }
     root.updateMatrixWorld(true);
   }
-  function compare(count) {
+  function compare(count,first=0) {
     const draw=get('manhattan'),g=draw.geometry;
     const a=new Vector3(),b=new Vector3();
     let offset=0,start=0;
-    for(let k=0;k<count;k++) {
+    for(let k=first;k<first+count;k++) {
       const mesh=get(ids[k]),src=mesh.geometry;
       assert.ok(!mesh.visible&&draw.visible&&mesh.material===draw.material,'only one tower pass');
       close(mesh.position.y,height(centers[k].x,centers[k].z),.001,'site datum');
@@ -334,7 +337,8 @@ function checkFlight(night,angle) {
   step(-21500);
   assert.ok(!get('manhattan')&&get('one-wtc').visible&&get('liberty').visible);
   step(16500);
-  assert.ok(!get('manhattan')&&get('empire-state').visible&&get('chrysler').visible);
+  assert.ok(!get('one-wtc').visible&&!get('liberty')?.visible);
+  compare(2,1);
   step(41000);
   assert.equal(root.children.length,0);
   step(0);
@@ -345,6 +349,14 @@ function checkFlight(night,angle) {
 }
 checkFlight(0,0);
 checkFlight(1,1.36);
+// A flight can be cancelled before the first landmark frame.
+{
+  const root=new Group(),grid=freeGrid(landmarkSites.find(s=>s.id==='chrysler'));
+  const layer=gameLandmarks(root,grid);
+  layer.dispose();
+  layer.update({x:0,z:0});
+  assert.equal(root.children.length,0);
+}
 // Approach from the west, keeping Midtown inside the 20 km hold radius
 // while Liberty enters at 18 km. One WTC has never entered its load radius.
 {

@@ -753,27 +753,30 @@ export function landmarkGeometry(site, nightK=0, detail=true) {
   return model.finish();
 }
 
-// The two Midtown towers share the existing opaque tower pass when Lower
-// Manhattan is in range. Keep each site's own geometry, DEM and LOD lifetime.
+// Submit the visible Manhattan towers in one opaque pass, even at the edge
+// of the stream. Keep each site's own geometry, DEM and LOD lifetime.
 // The draw buffer uses the first tower's local metres, never flight coordinates
 // (which can be millions of metres from the origin).
 function manhattanTowers(sites,group,material) {
-  const base=sites.find(s=>s.site.id==='one-wtc');
-  const island=sites.find(s=>s.site.id==='liberty');
-  const towers=sites.filter(s=>s===base||s.site.id==='empire-state'||s.site.id==='chrysler');
+  const towers=sites.filter(s=>['one-wtc','empire-state','chrysler'].includes(s.site.id));
   const active=[];
-  let slot,draw,parts;
+  let slot,host,draw,parts;
+  // The first visible Midtown mesh and the shared draw occupy the same
+  // scene slot. Leave both original Lower Manhattan objects in place.
+  function setHost(mesh) {
+    if(mesh===host)return;
+    if(host&&host.parent===slot)group.add(host);
+    host=mesh;
+    if(!host)return slot?.removeFromParent();
+    slot??=new T.Group();
+    slot.add(host);
+    if(!slot.parent)group.add(slot);
+  }
   function release() {
     if(!draw)return;
     draw.removeFromParent();
     draw.geometry.dispose();
     draw=parts=null;
-    if(!base?.mesh)slot.removeFromParent();
-  }
-  function mount(object) {
-    slot??=new T.Group();
-    if(!slot.parent)group.add(slot);
-    slot.add(object);
   }
   function assemble() {
     release();
@@ -798,14 +801,14 @@ function manhattanTowers(sites,group,material) {
     draw.name='world-landmark-manhattan';
     draw.position.copy(parts[0].mesh.position);
     draw.rotation.copy(parts[0].mesh.rotation);
-    mount(draw);
+    slot.add(draw);
   }
   function update() {
     active.length=0;
     for(const s of towers)if(s.mesh?.visible)active.push(s);
-    // At the western edge of the load radius both new towers can overlap
-    // Liberty before the older tower has streamed in. Leave Liberty independent.
-    if(active.length<2||(!base?.mesh?.visible&&!island?.mesh?.visible))return release();
+    if(!active.length&&!host)return;
+    if(!host?.visible||host.parent!==slot)setHost(active.find(s=>s.site.id!=='one-wtc')?.mesh);
+    if(active.length<2)return release();
     if(parts?.length!==active.length||parts.some((p,i)=>p.source!==active[i].mesh.geometry))assemble();
     const out=draw.geometry.attributes.position;
     let changed=false;
@@ -838,14 +841,13 @@ function manhattanTowers(sites,group,material) {
       draw.geometry.computeBoundingSphere();
     }
   }
-  function add(s) {
-    if(s===base)mount(s.mesh);
-    else group.add(s.mesh);
+  function dispose() {
+    release();
+    slot?.removeFromParent();
+    host=undefined;
+    active.length=towers.length=0;
   }
-  function remove(s) {
-    if(s===base&&!draw)slot.removeFromParent();
-  }
-  return {add,remove,update,release};
+  return {update,dispose};
 }
 
 export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
@@ -886,7 +888,6 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     return false;
   }
   function remove(s) {
-    towers.remove(s);
     s.mesh.removeFromParent();
     s.mesh.geometry.dispose();
     s.mesh=null;
@@ -964,14 +965,14 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     mesh.position.set(next.x,0,next.z);
     mesh.rotation.y=next.angle;
     settle(next);
-    towers.add(next);
+    group.add(mesh);
   }
   function update(point) {
     stream(point);
     towers.update();
   }
   function dispose() {
-    towers.release();
+    towers.dispose();
     for(const s of sites) if(s.mesh) remove(s);
     sites.length=0;
     bands.clear();
