@@ -3,6 +3,18 @@
 import { chartTile } from './map-tiles.js';
 import { chartWater } from './chart-water.js';
 
+// The flight can still be over a native airport while J is looking
+// hundreds of kilometres down the route. Use the viewport's survey there,
+// and never spend a tile request on a view contained by the local sheet.
+// bounds are already in that sheet's grid (including route rotation).
+export function surveyFrame(local,wide,meta,bounds,scale) {
+  const around=scale>=.0015 && wide?.geo ? wide : null;
+  if(local?.geo)return around || local;
+  if(!local?.axes || !around || !meta)return null;
+  const [x0,z0,x1,z1]=bounds;
+  return x0<meta.minX || z0<meta.minZ || x1>meta.maxX || z1>meta.maxZ ? around : null;
+}
+
 const MAX_PAGES=28;
 export function visiblePages(geo,bounds,mpp,has) {
   if (!geo || !has || !Number.isFinite(mpp) || mpp>320) return [];
@@ -175,14 +187,18 @@ export function createChartPages(changed){
     }
     pump();
   }
-  function close(){
+  function pause(){
+    if(!want.length && !active.size)return;
     want=[];
-    if(scratch){scratch.canvas.width=scratch.canvas.height=0;scratch=null;}
     for(const job of active.values())job.abort();
     active.clear();
+  }
+  function close(){
+    pause();
+    if(scratch){scratch.canvas.width=scratch.canvas.height=0;scratch=null;}
     failed.clear();
     for(const img of cache.values())img.width=img.height=0;
     cache.clear();
   }
-  return {draw,close};
+  return {draw,pause,close};
 }

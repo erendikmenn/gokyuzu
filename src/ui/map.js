@@ -24,7 +24,7 @@ import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
 import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
-import { createChartPages } from './chart-pages.js';
+import { createChartPages, surveyFrame } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
 import { chartAirports, chartAirportCenter, chartOccupied } from './chart-symbols.js';
 import { chartOffset, followCentre, mapBacking } from './map-backing.js';
@@ -1043,7 +1043,8 @@ export function createNavMap({ hud, route }) {
     c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
     // Full extent of the source artwork including the panned border.
     const w=(x1-x0)/2+pad*mpp, h=(z1-z0)/2+pad*mpp;
-    [x0,z0,x1,z1]=frame.bounds(view.cx,view.cz,w,h,localChart?.axes);
+    const bounds=frame.bounds(view.cx,view.cz,w,h,localChart?.axes);
+    [x0,z0,x1,z1]=bounds;
     c.save();
     frame.apply(c,W/2,H/2);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
@@ -1058,7 +1059,7 @@ export function createNavMap({ hud, route }) {
     // At whole-route scale a tiny airport inset is a visible hard square.
     // Keep the continuous route artwork, then bring in the survey and
     // the aircraft sheet together as the pilot zooms in.
-    if(overview && s<=.0015){c.restore();return;}
+    if(overview && s<=.0015){survey.pause();c.restore();return;}
     if(overview && s<.003)c.globalAlpha=(s-.0015)/.0015;
     if(wideSheet && s>=.0015) {
       const [a,b,k,d,x,z]=wideSheet.axes, m=wideImage.meta;
@@ -1072,19 +1073,22 @@ export function createNavMap({ hud, route }) {
       const m = base.meta;
       c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }
+    const at=isOpen && surveyFrame(localChart,requestedWide,localImage?.meta,bounds,s);
+    if(!at)survey.pause();
+    // Keep the original SF and Istanbul ink above all survey tiles, even
+    // when only a small corner of the local sheet remains on screen.
+    if(at && !localChart.geo)drawSurvey(c,at,w,h,s,mpp);
     if(localChart && localImage) localLayer(c,x0,z0,x1,z1,s,mpp);
     else if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
-    // Original regional charts retain their own UTM, labels and pyramid.
-    // Elsewhere centre the larger survey on the panned view, even when
-    // the flight's inset ends between two nearby airport approaches.
-    if(isOpen && localChart?.geo) {
-      const at=requestedWide?.geo && s>=.0015 ? requestedWide : localChart;
-      const [a,b,k,d,x,z]=at.axes;
-      c.save();
-      c.transform(a,b,k,d,X(x),Y(z));
-      survey.draw(c,at.geo,frame.bounds(view.cx,view.cz,w,h,at.axes),s,mpp);
-      c.restore();
-    }
+    if(at && localChart.geo)drawSurvey(c,at,w,h,s,mpp);
+    c.restore();
+  }
+
+  function drawSurvey(c,at,w,h,s,mpp) {
+    const [a,b,k,d,x,z]=at.axes;
+    c.save();
+    c.transform(a,b,k,d,X(x),Y(z));
+    survey.draw(c,at.geo,frame.bounds(view.cx,view.cz,w,h,at.axes),s,mpp);
     c.restore();
   }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {visiblePages,createChartPages,pageEdges} from '../src/ui/chart-pages.js';
+import {createChartFrame} from '../src/ui/chart-frame.js';
+import {visiblePages,createChartPages,pageEdges,surveyFrame} from '../src/ui/chart-pages.js';
 
 const paris={lon:2.55,lat:49.009}, box=[-35000,-19000,26000,44000];
 const all=visiblePages(paris,box,44,()=>true);
@@ -48,3 +49,30 @@ await new Promise(setImmediate);
 assert.equal(draws,1);
 assert.equal(jobs.length,3);
 console.log('PASS Orly beyond CDG inset, wrap, polar clamp, local cache, native imagery, cancellation');
+
+const native={fields:[],axes:[0,1,-1,0,440000,-291000]};
+const wide={geo:{lon:-120.4261,lat:35.7433},axes:[1,0,0,1,0,0]};
+const moving={geo:paris,axes:[1,0,0,1,117,381]};
+const meta={minX:-30000,maxX:30000,minZ:-26000,maxZ:26000};
+const frame=createChartFrame();
+frame.set(native,null,440000,-291000);
+const at=(x,z)=>frame.bounds(frame.routeX(x,z),frame.routeZ(x,z),8000,5000,native.axes);
+assert.equal(surveyFrame(null,wide,meta,at(90000,0),.021),null,'standalone maps keep their own imagery');
+assert.equal(surveyFrame(native,wide,meta,at(22000,-21000),.021),null,'inset fully covers rotated viewport');
+assert.equal(surveyFrame(native,wide,meta,at(26000,-18600),.021),wide,'survey backs the exposed side');
+assert.equal(surveyFrame(native,wide,meta,at(-120000,87000),.021),wide,'far route centre uses the panned projection');
+assert.equal(surveyFrame(native,wide,meta,at(-120000,87000),.0008),null,'broad route overview');
+assert.equal(surveyFrame(moving,wide,null,at(0,0),.021),wide,'moving map retains its projection');
+assert.equal(surveyFrame(moving,null,null,at(0,0),.021),moving);
+const ordered=signals.length;
+refresh.draw(ctx,paris,box,.02,44);
+assert.equal(signals.length,ordered+2);
+refresh.pause();
+assert.ok(signals.slice(ordered).every(s=>s.aborted));
+for(const resolve of jobs.slice(ordered))resolve(new Uint8Array([2]));
+await new Promise(setImmediate);
+assert.equal(signals.length,ordered+2,'panning back into the native sheet stops the queue');
+refresh.draw(ctx,paris,box,.02,44);
+assert.equal(signals.length,ordered+4);
+refresh.close();
+console.log('PASS native chart bounds, distant route survey, pause and resume');
