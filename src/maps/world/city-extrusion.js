@@ -1,10 +1,11 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
-import { styleFor, repeats, storeys } from './city-styles.js';
+import { named,styleFor,repeats,storeys } from './city-styles.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
-import { vertexBudget } from './city-profile.js';
 import { towerFronts } from './city-facade-parts.js';
+import { facadeBudget,crestCost } from './city-facade-budget.js';
+import { facadePlan,facadeWall } from './city-facade.js';
 
 function flatten(rings,scale,half) {
   const flat=[],holes=[];
@@ -20,7 +21,9 @@ const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 
 export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
-  const capacity=Math.min(vertexBudget(size<=512,cityProfile),buildings.reduce((n,b)=>n+9*b.corners+14,0));
+  const scale=span/extent,lon=(x+.5)*360/16384-180;
+  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks);
+  let allowance=extra-held;
   // Two signed-byte normal channels would require a different shader.
   // Use three, and keep exact unsigned layer and seed values for the atlas.
   const pos=new Float32Array(3*capacity),normal=new Int8Array(3*capacity);
@@ -61,27 +64,31 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     triangle(first,first+1,first+2);
   }
 
+  function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high) {
+    const i=n;
+    vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
+    vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
+    vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);
+    vertex(X,top,Z,nx,0,nz,-U,hi,cell,high);
+    quad(i);
+  }
+
   function wall(x,z,X,Z,nx,nz,length,bottom,base,top,cell,paint,ground) {
     const u=repeats(cell,length),height=storeys(cell,top-base);
     const hi=ground?1:cell.floors?height:1;
     const lo=ground?0:hi-height;
     const skirt=lo-(base-bottom)*(hi-lo)/(top-base);
-    const i=n;
-    vertex(X,bottom,Z,nx,0,nz,-u,skirt,cell,paint);
-    vertex(x,bottom,z,nx,0,nz,0,skirt,cell,paint);
-    vertex(x,top,z,nx,0,nz,0,hi,cell,paint);
-    vertex(X,top,Z,nx,0,nz,-u,hi,cell,paint);
-    quad(i);
+    panel(x,z,X,Z,nx,nz,bottom,top,0,u,skirt,hi,cell,paint,paint);
   }
 
   const axis={};
-  const scale=span/extent,lon=(x+.5)*360/16384-180;
   const fronts=ranks?null:towerFronts(buildings,lat,lon,scale,extent/2);
   for(const b of buildings) {
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
     if(n+corners*5>capacity)continue;
-    const front=fronts?.get(b);
+    if(height>=protectedHeight)allowance+=crestCost(b,protectedHeight);
+    const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
     const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&roofPitch(flat,height,style);
@@ -115,6 +122,9 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     // A reserved span for all perimeter walls avoids splitting a building
     // when the remaining buffer holds the structure but not extra bands.
     let space=capacity-n-4*corners;
+    const tower=front||ranks&&height>=38&&style.wall.floors===2&&style.wall.name!=='parking';
+    const facade=tower&&height-base>=6?
+      facadePlan(b,front,style,flat,holes[0]??corners,Math.min(allowance,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
       const end=r<holes.length?holes[r]:flat.length/2;
@@ -130,8 +140,23 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
         const street=r===0&&(shop||!narrow&&style.rear)
           ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length):0;
         const party=front?.party?.[i]||0;
+        const lobby=shop&&(street===2||street===1&&top<9);
+        if(facade&&!r) {
+          const before=n;
+          facadeWall(facade,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby?band:null,party);
+          space-=n-before-4;
+          allowance-=Math.max(0,n-before-(lobby?8:4));
+          continue;
+        }
+        // Thin survey parts at an upper setback are spandrels. There is
+        // no room there for a complete occupied floor.
+        if(tower&&height-base<2.6) {
+          panel(x,z,X,Z,nx,nz,base,height,0,length/8,base/6,height/6,
+            named.blank_stucco,style.tint,style.tint);
+          continue;
+        }
         const cell=narrow||party>=top?style.side:!street&&style.rear?style.rear:style.wall;
-        if(shop&&(street===2||street===1&&top<9)) {
+        if(lobby) {
           wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,party?style.side:band,style.tint,!party);
           lower=bottom=band.height;
           space-=4;
