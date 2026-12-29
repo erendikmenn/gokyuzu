@@ -325,6 +325,24 @@ export function createCameraRig(camera, dom, world) {
   }
 
   // ---------- chase ----------
+  // The passenger deck is above a usable lane. Bend the follow arm
+  // down under it without changing zoom, its spring length or collision
+  // tests. Manual look fades out this correction instead of snapping.
+  function followUnderpass(from, eye, glance) {
+    const fields = world?.terrain?.fields;
+    if (!fields || glance >= .35) return;
+    for (let i = 0; i < fields.length; i++) {
+      const ceiling = fields[i]?.chaseCeiling;
+      if (!ceiling) continue;
+      const cap = ceiling(from, eye);
+      if (!(cap < eye.y)) continue;
+      const y = cap + (eye.y - cap) * smoothstep(0, .35, glance);
+      const dx = eye.x - from.x, dz = eye.z - from.z, r2 = dx * dx + dz * dz;
+      if (r2 < 1) continue;
+      const scale = Math.sqrt(1 + (eye.y - y) * (eye.y + y - 2 * from.y) / r2);
+      eye.set(from.x + dx * scale, y, from.z + dz * scale);
+    }
+  }
   function updateChase(dt, f) {
     const speed = vel.length();
     tFwd.copy(fwd);
@@ -388,6 +406,7 @@ export function createCameraRig(camera, dom, world) {
       off.applyQuaternion(qA);
     }
     pos.copy(P).add(off).add(lag);
+    if (f.onGround && !f.crashed) followUnderpass(P, pos, Math.abs(cPitch) + Math.abs(cYaw));
     armCollide(dt, P, pos);
     clampAboveGround(pos);
     // look-ahead: the view leads into turns (blend of the lagged frame toward the current flight path)

@@ -974,7 +974,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   // across the airport should be present on the first frame. Only remote
   // data right by the stand is worth waiting for. No extra requests.
   const delivered=[];
-  let required;
+  let required,passage;
   function tileBounds(t) {
     const lat = Math.atan(Math.sinh(Math.PI * (1 - (t.y + .5) / 8192))) * 180 / Math.PI;
     const [east, north] = utm.fwd((t.x + .5) * 360 / 16384 - 180, lat);
@@ -1038,6 +1038,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   function clear(slot) {
     const entry = slots.get(slot);
     if (!entry) return;
+    if (passage===entry) passage=null;
     if (entry.near) { surveyed--; surveyChanged = true; }
     for (const key of entry.owned) {
       const n = owners.get(key);
@@ -1079,6 +1080,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
         }
         object.add(detail.root);
         entry.detail=detail;
+        if (detail.pier || passage===entry) passage=detail.pier ? entry : null;
       });
       const {detail}=entry;
       if (detail.anchors.length) {
@@ -1099,6 +1101,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   }
   return {
     install,
+    get pier() { return passage?.detail?.pier; },
     get surveyReady() {
       if (stopped || surveys.pending || (bridge && surveyChanged)) return false;
       required ??= standTiles();
@@ -1280,6 +1283,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     // terminal panels are drawn even where no regional collider is present.
     inServiceArea(px,pz,pad=0){return clearance.service.contains(px-x,pz-z,-pad);},
     get surveyReady() { return !stream || stream.surveyReady; },
+    get chaseCeiling() { return !disposed && (mapped?.pier || stream?.pier)?.chaseCeiling; },
     get cab() { return bridge?.cab || null; },
     apronMeshes() {return stream?.apronMeshes() || [];},
     taxiPaths() { return mapped?.taxiPaths || stream?.taxiPaths() || []; },

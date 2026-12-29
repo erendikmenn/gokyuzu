@@ -46,7 +46,25 @@ export function pierSix(plan,utm,field,paths,project,eligible) {
     sections.set(i,ends);
   }
   if(elevated && sections.size>=2)return {center,axis,sections,
+    chaseCeiling:passageCeiling(field,center,axis),
     spill:spill.map(s=>[center.x+axis.x*s,center.y+axis.y*s,deck])};
+}
+
+// Lower the default follow view only where its sightline can cross
+// the measured span. Ease down before the fin reaches the glazed tunnel
+// and recover after the camera has cleared it, in either taxi direction.
+function passageCeiling(field,center,axis) {
+  const x=field.x+center.x,z=field.z+center.y,limit=field.elevation+deck-2.4;
+  // Separation of a segment from an interval centred at zero.
+  const gap=(a,b,r)=>Math.max(Math.min(a,b),-Math.max(a,b))-r;
+  return (plane,eye)=>{
+    if(!(eye.y>limit && plane.y<limit))return eye.y;
+    const u=plane.x-x,v=plane.z-z,p=eye.x-x,q=eye.z-z;
+    const across=gap(u*axis.x+v*axis.y,p*axis.x+q*axis.y,halfway);
+    const along=gap(v*axis.x-u*axis.y,q*axis.x-p*axis.y,12);
+    const weight=T.MathUtils.smoothstep(Math.max(across,along),0,65);
+    return T.MathUtils.lerp(limit,eye.y,weight);
+  };
 }
 
 // The glazed gallery, tapered waist, arch chords and A/Y-shaped supports
