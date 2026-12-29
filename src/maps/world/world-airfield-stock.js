@@ -60,25 +60,46 @@ export function stockPaving(geometry,night) {
 // Preserve the 24 m side and 34 m end fades without a per-runway alpha
 // texture. Place the interior samples at the measured pavement edge.
 export function stockVerge(w,h,width,span,soft,material,rows=1) {
-  const last=6+rows;
-  const geometry=new THREE.PlaneGeometry(w,h,7,last).rotateX(-Math.PI/2);
-  const {position}=geometry.attributes;
-  const rgba=new Uint8Array(position.count*4);
+  // One loop per fade boundary, four corners on flat approaches.
+  // When draping a crossing, sample all loops at the same interior
+  // stations. Connecting only the corners would bridge the grade.
+  const geometry=new THREE.BufferGeometry();
+  const rings=soft ? 2 : 4, loop=2*(rows+1), count=rings*loop;
+  const position=new Float32Array(count*3), uv=new Float32Array(count*2);
+  const normal=new Int8Array(count*3), rgba=new Uint8Array(count*4);
   const edge=width/2+Math.min(5.8,width*.14), end=span/2;
   const x=[w/2,w/2-24,edge+.45,Math.max(.01,edge-.45)];
   const z=[h/2,h/2-34,end+.45,Math.max(.01,end-.45)];
   const gravel=new THREE.Color(.088,.086,.083);
-  for (let i=0;i<position.count;i++) {
-    const col=i%8,row=Math.floor(i/8);
-    const a=Math.min(col,7-col),b=Math.min(row,last-row,3);
-    const along=b===3 ? z[3]*(2*(row-3)/rows-1) : row<3 ? -z[b] : z[b];
-    position.setXYZ(i,col<4 ? -x[a] : x[a],0,along);
-    const color=!soft && a===3 && b===3 ? gravel : material.color;
+  const faces=[];
+  for (let i=0;i<count;i++) {
+    const ring=Math.floor(i/loop), side=i%loop;
+    const left=side<=rows, row=left ? side : loop-1-side;
+    const u=left ? -x[ring] : x[ring];
+    const v=row===0 ? -z[ring] : row===rows ? z[ring] : z[rings-1]*(2*row/rows-1);
+    position[i*3]=u;
+    position[i*3+2]=v;
+    normal[i*3+1]=127;
+    uv[i*2]=.5+u/w;
+    uv[i*2+1]=.5-v/h;
+    const color=ring===3 ? gravel : material.color;
     rgba[i*4]=Math.round(255*color.r);
     rgba[i*4+1]=Math.round(255*color.g);
     rgba[i*4+2]=Math.round(255*color.b);
-    rgba[i*4+3]=a && b ? 255 : 0;
+    rgba[i*4+3]=ring ? 255 : 0;
+    if (ring) {
+      const j=side===loop-1 ? i-loop+1 : i+1;
+      faces.push(i-loop,j-loop,j, i-loop,j,i);
+    }
   }
+  for(let row=0;row<rows;row++) {
+    const left=count-loop+row, right=count-1-row;
+    faces.push(left,left+1,right-1, left,right-1,right);
+  }
+  geometry.setIndex(faces);
+  geometry.setAttribute('position',new THREE.BufferAttribute(position,3));
+  geometry.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   geometry.setAttribute('color',new THREE.BufferAttribute(rgba,4,true));
   material.color.setScalar(1);
   material.vertexColors=true;

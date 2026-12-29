@@ -1,7 +1,8 @@
 // Exercise the WebGPURenderer conversion without a device, canvas or
 // shader compiler. The stock node library ignores GLSL patch functions.
 import assert from 'node:assert/strict';
-import { Group, Material } from 'three';
+import { Group, Material, MeshStandardMaterial } from 'three';
+import { stockVerge } from '../src/maps/world/world-airfield-stock.js';
 import StandardNodeLibrary from 'three/src/renderers/webgpu/nodes/StandardNodeLibrary.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
 import { gameAirfield } from '../src/maps/world/game-airfield.js';
@@ -97,4 +98,41 @@ for (const id of ['SBGR','EGLL','KJFK','LFPG']) for (const compact of [false,tru
   release(site,root);
   for (const [item,n] of released) assert.equal(n,1,item.name||item.type);
   console.log('PASS',id,night?'night':'day',compact?'compact':'full','stock material conversion and disposal');
+}
+
+// Every inset rectangle has the same two-dimensional extents as the
+// Cartesian mesh. Check winding and covered area, including soft strips.
+for (const rows of [1,804]) for (const soft of [false,true]) {
+  const material=new MeshStandardMaterial({color:0x797c55});
+  const g=stockVerge(122,4018,60,3900,soft,material,rows);
+  const {position:p,color,uv,normal}=g.attributes;
+  const loop=2*(rows+1), rings=soft?2:4;
+  assert.equal(p.count,rings*loop);
+  assert.equal(g.index.count/3,2*loop*(rings-1)+2*rows);
+  for (let row=1;row<rows;row++) {
+    assert.ok(p.getZ(row)>p.getZ(row-1));
+    for (let ring=0;ring<rings;ring++) {
+      assert.equal(p.getZ(ring*loop+row),p.getZ(row));
+      assert.equal(p.getZ((ring+1)*loop-1-row),p.getZ(row));
+    }
+  }
+  for(let i=0;i<p.count;i++) {
+    assert.equal(normal.getY(i),1);
+    assert.equal(color.getW(i),i<loop?0:1);
+    assert.ok(Math.abs(uv.getX(i)*122-61-p.getX(i))<.001);
+    assert.ok(Math.abs(uv.getY(i)*4018-2009+p.getZ(i))<.001);
+  }
+  assert.equal(p.getX(loop)-p.getX(0),24);
+  assert.equal(p.getZ(loop)-p.getZ(0),34);
+  let area=0;
+  for(let i=0;i<g.index.count;i+=3) {
+    const [a,b,c]=g.index.array.subarray(i,i+3);
+    const twice=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-
+      (p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+    assert.ok(twice>0,'the verge faces the pilot');
+    area+=twice/2;
+  }
+  assert.ok(Math.abs(area-122*4018)<.01,'the fade bands cover the full surface once');
+  g.dispose();
+  material.dispose();
 }
