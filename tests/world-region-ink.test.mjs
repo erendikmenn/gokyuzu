@@ -6,7 +6,7 @@ import { movingChart } from '../src/maps/world/game-chart.js';
 const grid={inv:()=>({lon:180,lat:0}),fwd:(lon,lat)=>[(lon-180)*111320,lat*111132]};
 const navy=[10,24,42,255];
 let interrupted=false, canvas, reads=0;
-const pages=[];
+const pages=[],bands=[];
 globalThis.irtifaAtlas=async()=>{reads++;return {width:512,height:512,close(){}};};
 globalThis.irtifaAtlas.drawChartPage=async(ctx,tile,box)=>{
   pages.push([tile,box]);
@@ -17,7 +17,9 @@ globalThis.document={createElement(){
   const ctx={
     drawImage(){},fillRect(){},
     getImageData(x,y,width,height){
-      assert.equal(width,1024);assert.equal(height,1024);
+      // The no-worker path tints a reusable strip, never the entire sheet.
+      assert.equal(width,1024);
+      assert.ok(height>0 && width*height<=32768);
       const data=new Uint8ClampedArray(width*height*4);
       // Dark forest, blue shadow, a lake, a coast, near-transparent
       // resampling fringe, then an equally dark forest on the east page.
@@ -26,15 +28,27 @@ globalThis.document={createElement(){
       }
       return {data};
     },
-    putImageData({data}){canvas=data;}
+    putImageData({data},x,y){
+      assert.equal(x,0);
+      if(!y)canvas=new Uint8ClampedArray(4*el.width*el.height);
+      bands.push([y,data.length/(4*el.width)]);
+      canvas.set(data,y*el.width*4);
+    }
   };
   el.getContext=()=>ctx;
   return el;
 }};
 const sample=x=>Array.from(canvas.slice(4*x,4*x+4));
 for(const fallback of [false,true]){
-  pages.length=0;interrupted=fallback;
+  pages.length=bands.length=0;interrupted=fallback;
   const image=await movingChart(grid,430000)({x:0,z:0}).image();
+  assert.ok(image,'the no-worker fallback produced a chart');
+  let rows=0;
+  for(const [top,height] of bands){
+    assert.equal(top,rows);
+    rows+=height;
+  }
+  assert.equal(rows,1024,'every row arrives once, including the southern pages');
   assert.ok(image.meta.opaque,'graded regional chart still covers the backing');
   assert.deepEqual(pages.map(([{x,y}])=>[x,y]),[[355,85],[0,85],[355,90],[0,90]]);
   assert.ok(pages.every(([tile])=>tile.wholePage && tile.n===1));
