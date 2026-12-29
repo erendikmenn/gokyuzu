@@ -120,7 +120,12 @@ export function worldApron(field,airport,group,spec) {
         chart=paths;
         footprint=[surveyMesh(paths.aprons,local),...nearbyPavement(paths,gate,local,520)];
         const probe=pavementProbe({ground:{children:footprint},meta:{origin:[x,z]}},gate,520);
-        const link=chartExit(gate,paths,probe,taxiStrips(airport));
+        const strips=taxiStrips(airport);
+        const open=openTaxi && (line=>openTaxi([line],spec.span).length);
+        // As on a resident apron, the survey can end at an oblique stub
+        // directly behind the stand. Probe only the original pavement.
+        const link=chartExit(gate,paths,probe,strips,open) ||
+          spurExit(gate,paths,probe,strips,open);
         const survey=link?[...paths,link]:paths;
         connections=openTaxi ? openTaxi(survey,spec.span) : survey;
       }

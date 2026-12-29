@@ -5,17 +5,21 @@ import { pavement } from '../src/ground/guidance.js';
 import spec from '../src/aircraft/a350/spec.js';
 
 function station({heading=0, mapped=true, crossing=false, missing=false, measured=false,
-  hole=false, raised=false, isolated=false, reverse=false, occupied=false}={}) {
+  hole=false, raised=false, oblique=false, isolated=false, reverse=false, occupied=false}={}) {
   const h=heading;
   const gate={x:4800,z:-3700,h,mapped,headingDeg:h,heading:h*Math.PI/180,id:'007',icao:'TST1'};
   const point=(x,z)=>atStand(gate,-z,x);
   const rect=(a,b,c,d)=>[point(a,b),point(c,b),point(c,d),point(a,d)];
   const apron=rect(-82,-20,205,200);
-  const branch=raised?[point(172,176),point(172,540)]:[point(165,72),point(710,72)];
+  const branch=oblique?[point(3,133),point(138,281)]:
+    raised?[point(172,176),point(172,540)]:[point(165,72),point(710,72)];
   if (reverse) branch.reverse();
   const paths=[branch];
   if (measured) paths.push([point(-90,92),point(170,92)]);
-  if (!isolated) paths.aprons=[hole?[apron,rect(45,-12,67,191).reverse()]:[apron]];
+  if (!isolated) {
+    const island=oblique?rect(-19,78,-5,168):rect(45,-12,67,191);
+    paths.aprons=[hole?[apron,island.reverse()]:[apron]];
+  }
   gate.chartPaths=()=>paths;
   if (occupied) gate.openTaxi=(lines,span)=>{ assert.equal(span,spec.span);return lines.filter(l=>!l.apronExit); };
   const z=crossing?70:1200;
@@ -48,6 +52,16 @@ const blocked=station({hole:true});
 assert.equal(blocked.exit,undefined,'no crossing an unpaved island');
 assert.ok(!pavement(blocked.apt,blocked.gate,300)(blocked.point(55,71)));
 assert.ok(station({raised:true}).exit?.length>2,'turn onto an offset surveyed branch');
+for (const heading of [0,37,190,305]) for (const reverse of [false,true]) {
+  const {apt,gate,exit}=station({oblique:true,heading,reverse});
+  assert.ok(exit,'a streamed apron can reach the same dead end as a regional apron');
+  assert.equal(apt.ground.children.filter(o=>o.name==='apt-taxiway').length,1);
+  gate.openTaxi=lines=>lines.filter(path=>!path.apronExit);
+  assert.ok(!apt.taxiPaths().some(path=>path.apronExit),'retire the spur on an occupancy change');
+}
+for(const blocked of [{mapped:false},{missing:true},{hole:true},{occupied:true},{isolated:true},{measured:true}]){
+  assert.equal(station({oblique:true,...blocked}).exit,undefined,JSON.stringify(blocked));
+}
 console.log('PASS chart exits require a clear surveyed apron, a connecting lane and known runway limits');
 
 // An existing regional apron has its own draped triangles and parked
