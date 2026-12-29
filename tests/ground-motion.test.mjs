@@ -1,8 +1,24 @@
 // A host publishes after physics. A wheel audit must see that tick, even
 // when control() changes the ground phase at the end of a taxi leg.
 import assert from 'node:assert/strict';
-import {groundGame,models} from './ground-game.mjs';
+import {Quaternion,Vector3} from 'three';
+import {groundGame,models,wheelContact} from './ground-game.mjs';
 import spec from '../src/aircraft/a350/spec.js';
+
+{
+  const p=spec.contacts.find(c=>c.kind==='nose').position;
+  const position=new Vector3(21,44,-29),quaternion=new Quaternion(),view={spec,position,quaternion};
+  const angle=Math.PI/180, extended=p.y-spec.gear.staticCompression;
+  for(const sign of [1,-1]){
+    const sin=Math.sin(angle*sign),cos=Math.cos(angle);
+    quaternion.setFromAxisAngle(new Vector3(0,0,1),sign*angle);
+    const wheel=wheelContact(view,p);
+    assert.ok(Math.abs(wheel.x-position.x-p.x*cos+extended*sin)<1e-10);
+    assert.ok(sign*(wheel.x-position.x)>.10,'one degree of bank shifts the nose probe >10 cm');
+    quaternion.setFromAxisAngle(new Vector3(1,0,0),sign*angle);
+    assert.ok(Math.abs(wheelContact(view,p).z-position.z-p.z*cos-extended*sin)<1e-10);
+  }
+}
 
 for(const [index,make] of models.entries()){
   let sample;

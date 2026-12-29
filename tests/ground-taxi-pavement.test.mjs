@@ -2,8 +2,7 @@
 // the game, plus its runway footprint. Shoulders and grass are excluded.
 // --all covers every landing direction and all three airliners, sequentially.
 import assert from 'node:assert/strict';
-import { groundGame, models, wheelSurface } from './ground-game.mjs';
-import { atStand } from '../src/ground/stands.js';
+import { groundGame, models, wheelContact, wheelSurface } from './ground-game.mjs';
 import jet from '../src/aircraft/a350/spec.js';
 import narrow from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
@@ -44,9 +43,8 @@ function taxi(id,ident,spec){
     while(['taxiIn','taxiOut','lineUp'].includes(t.phase)){
       assert.ok(frames++<50000,label+' stalled');
       step();
-      const pose={...f.position,h:f.heading};
       for(const {name,position:p} of wheels){
-        const q=atStand(pose,-p.z,p.x);
+        const q=wheelContact(f,p);
         assert.ok(solid(q),label+' '+name+' off pavement at '+driver.travelled.toFixed(1)+' m');
       }
     }

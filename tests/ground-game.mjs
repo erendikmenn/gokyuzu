@@ -2,7 +2,7 @@
 // speech synthesis, network access or writes to the shared scenery.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { Scene } from 'three';
+import { Scene, Vector3 } from 'three';
 import { setupPage } from './small-dom.mjs';
 import { loadField } from './ground-field.mjs';
 import { createInThreadHost } from '../src/sim/host.js';
@@ -23,6 +23,14 @@ const wasm = process.env.GK_FDM_WASM || new URL('../rust/target/wasm32-unknown-u
 export const models = [createFixedWingModel];
 if (existsSync(wasm)) models.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
 export const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+// Match fixedwing._buildGeometry and its ground probe. The contact point is
+// in body space with the strut extended, so both pitch and bank change the
+// pavement sample (about ten centimetres per degree on the A350).
+export function wheelContact(view,offset,out=new Vector3()) {
+  const extended=offset.y-(view.spec.gear.staticCompression??.2);
+  return out.set(offset.x,extended,offset.z).applyQuaternion(view.quaternion).add(view.position);
+}
 
 // Local sections of actual draped mesh, excluding the HUD's synthetic
 // lead-in. The same footprint test works on the regional and World grids.

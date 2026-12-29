@@ -32,7 +32,7 @@ import { loadTaxiCharts } from './ground-charts.mjs';
 import { paintedClearance } from './ground-painted-holds.mjs';
 import { parkedColliders } from './ground-parked.mjs';
 import { atStand, openTaxiPaths } from '../src/ground/stands.js';
-import { distance, groundField, groundGame, models, wheelSurface } from './ground-game.mjs';
+import { distance, groundField, groundGame, models, wheelContact, wheelSurface } from './ground-game.mjs';
 import a350 from '../src/aircraft/a350/spec.js';
 import a320neo from '../src/aircraft/a320neo/spec.js';
 import b737 from '../src/aircraft/b737/spec.js';
@@ -99,10 +99,9 @@ const mounted=[], parked=[];
 let paved,holdPaint,contacts=0;
 function checkWheels(trip,f,phase){
   if(trip.icao!==wheels || !['taxiOut','taxiIn','lineUp','towing'].includes(phase))return;
-  const pose={...f.position,h:f.heading};
   for(const {kind,name,position:v} of spec.contacts){
     if(kind!=='main' && kind!=='nose')continue;
-    const p=atStand(pose,-v.z,v.x);
+    const p=wheelContact(f,v);
     assert.ok(paved(p),wheels+' '+phase+' '+name+' off pavement at '+p.x+', '+p.z);
     contacts++;
   }
