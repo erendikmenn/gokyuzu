@@ -14,7 +14,7 @@ import { createFixedWingModel, FixedWingModel } from '../src/flight/fixedwing.js
 import { loadWasmFactories } from '../src/flight/wasm-load.js';
 import { apModeName, createWasmFixedWing } from '../src/flight/wasm-model.js';
 import { createSimWorker, routeData } from '../src/sim/worker-core.js';
-import { loadFdmWasm, FW_STATE, NAV_SLOT } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+import { loadFdmWasm, offWorldId, OFF_WORLD, FW_STATE, NAV_SLOT } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { A350 } from '../src/avionics/a350.js';
 import wide from '../src/aircraft/a350/spec.js';
 
@@ -473,4 +473,25 @@ test('transfer only the measured ends on changes, without serialising scenery or
   world.runways = { airports: [{ ...next, icao: 'PART' }] };
   run(40);
   assert.equal(binds, 6);
+});
+test('an independent host cannot alias a surveyed runway with an absent approach id', t => {
+  const { world, runways, city, target, ends } = airfields();
+  const m = fdm.createFixedWing(wide, { contacts: wide.contacts, seed: 7 });
+  t.after(() => m.dispose());
+  m.setWorld(world);
+  m.reset(final(target), { approach: true });
+  const route = createRoute();
+  route.setPosition(m.state[FW_STATE.POS], m.state[FW_STATE.POS + 2], target.course);
+  route.setApproach(target, 'airliner');
+  // A host using its own sequence might independently allocate the first
+  // Paris key to an absent Heathrow runway. Both are legal u32 ids.
+  const paris=offWorldId(ends[0]);
+  m.routeLoad(route, () => paris);
+  m.setRoute(true);
+  nearbyRunways(runways, [city]);
+  m.syncWorld();
+  const selected=m.routeMirror().header[8];
+  assert.ok(selected >= OFF_WORLD && selected < 0xffffffff);
+  assert.notEqual(selected,paris);
+  assert.equal(selected,offWorldId(target));
 });

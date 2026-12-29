@@ -163,7 +163,8 @@ are preallocated `f64` blocks inside the handle.
   (the page's Route as it stands, `route::load_slot` buffer: header, then the user and approach waypoints; into the
   attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS; the approach
   end's id is the host's: wasm-model.js gives the bound world's index, or for an end the world lacks a per-object id
-  from 2^31 up, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test; the end itself travels
+  from 2^31 up. Fixed-wing routeLoad resolves independent high IDs with the same offWorldId(rw)
+  allocator as the streamed survey, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test; the end itself travels
   whole, 18 values including the id and ending with `gsTan` and `slope`, so an off-world end keeps its own glide path).
   The NAV block in the state (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
 

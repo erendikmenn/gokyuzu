@@ -453,7 +453,8 @@ export async function loadFdmWasm(source) {
     }
     /** The page's Route (src/nav/route.js object) into the model as it stands: into the attached route, else the
      *  held one (attach it with setRoute(true)). endId(rw): the runway end's index in the bound world's ends, or for an
-     *  end not there an id >= 2^31 (< 2^32 - 1) distinct per end (the autopilot compares ends by id; no world end has it);
+     *  missing end, offWorldId(rw). A fixed-wing host's private high id (2^31 .. 2^32-2) is resolved through
+     *  that same allocator so an independent sequence cannot name a different runway after a survey refresh.
      *  -1 still reads as "not there" (u32::MAX, one id for all such ends). Not per frame: call it when the route changed. */
     routeLoad(route, endId) {
       this._check();
@@ -476,7 +477,8 @@ export async function loadFdmWasm(source) {
         id = endId(r);
         // A resumed plan can hold an independent survey of the same named
         // end. The search addresses the world, NAV follows the plan's object.
-        if (this._f.route_search && this._order[id] && this._order[id] !== r) id = offWorldId(r);
+        if (this._f.route_search && ((id >= OFF_WORLD && id < 0xffffffff) ||
+            (this._order[id] && this._order[id] !== r))) id = offWorldId(r);
         writeEnd(d, L.RW, r, id);
         const f = A.from;
         if (f) d.set([1, f.x, f.z, fnum(f.track)], L.FROM);
