@@ -59,7 +59,7 @@ for(const icao of codes) {
       const level=world.getGroundHeight(stop.x,stop.z);
       const actors={bridge:apt.cab};
       director.toggle();
-      for(const aspect of [1360/768,4/3,16/10,21/9,390/844,844/390]){
+      for(const aspect of [1360/768,4/3,16/10,21/9,390/844,430/840,320/568,844/390]){
         const camera=new PerspectiveCamera(57,aspect,.5,6000);
         const label=[icao,stop.ref,id,aspect.toFixed(3)].join(' ');
         function clear(point,y,frame=false) {
@@ -93,6 +93,19 @@ for(const icao of codes) {
           director.film(rig,camera,t,actors);
           const [d,r,h]=serviceLayout(id).door;
           clear(atStand(stop,d,r),h);
+        }
+        if(aspect<1){
+          for(const [phase,key] of [['refuel','fuel'],['loading','hold']]){
+            t.phase=phase;
+            t.tanker=1;
+            director.film(rig,camera,t,actors);
+            const [d,r,h]=serviceLayout(id)[key];
+            clear(atStand(stop,d,r),h);
+          }
+          t.phase='push';
+          t.tug=1;
+          director.film(rig,camera,t,actors);
+          clear(atStand(stop,1.6,0),.43);
         }
       }
       director.end();

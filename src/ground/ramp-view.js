@@ -21,6 +21,13 @@ const apronViews=[
   [2.5,38,34,1,13,.5],
 ];
 
+// The compact service panel sits above the open part of a tall screen.
+// Fade this framing out as the panel moves alongside the aircraft.
+const portrait=aspect=>ease((1-aspect)/.25);
+// At the same aspect ratio, a short phone loses a much larger fraction
+// of the view to fixed-size controls than a tall phone or tablet.
+const compact=()=>ease((790-(globalThis.innerHeight || 790))/222);
+
 export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
   const nose=t.guide.p, {hold,door,fuel}=serviceLayout(id);
   const point=(d,r,y,origin=nose)=>({...atStand(origin,d,r),y});
@@ -48,7 +55,17 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
       // Keep the horizontal bearing to the socket while backing out.
       // Pivoting about the frame centre lines up the rising head with
       // the 737 main wheels on a 4:3 display.
-      return shot(point(...eye),point(...target),point(fuel[0],fuel[1],target[2]));
+      const arm=point(fuel[0],fuel[1],target[2]);
+      const ratio=portrait(aspect);
+      const normal=shot(point(...eye),point(...target),arm);
+      if(!ratio)return normal;
+      const narrow=id==='a320neo';
+      const extension=(narrow ? .17 : .68)+compact()*(narrow ? 1.15 : .5);
+      const backed=mix(arm,normal.eye,1+ratio*extension);
+      // Keep the port on the tanker’s rear face visible from tall screens.
+      const aft=narrow ? 0 : wide ? 3 : 5;
+      return {eye:point(-aft*ratio,0,backed.y+(id==='b737'?4*ratio:0),{...backed,h:nose.h}),
+        focus:mix(normal.focus,point(fuel[0]+(narrow ? .6 : wide ? 8.6 : 6.8),fuel[1],target[2]),ratio)};
     }
     case 'hook': case 'push': case 'towing': case 'unhook': {
       const v=actors?.tug;
@@ -63,7 +80,10 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
       // A tight right turn on a narrow display can place the eye
       // behind the A320's intake. Stay forward of its leading lip.
       const ahead=id==='a320neo' ? 1.55*ease(((t.towAngle||0)-.48)/.46) : 0;
-      return shot(point(moving?1.3+ahead:.47,moving?9.3:7.89,moving?3.12+ahead*.82:1.81,axis),
+      // A narrow display backs the lens behind the parked tanker. Stay
+      // above its roof when following the nose pin and drawbar.
+      const height=(moving?3.12+ahead*.82:1.81)+(moving?1.1:2.32)*portrait(aspect);
+      return shot(point(moving?1.3+ahead:.47,moving?9.3:7.89,height,axis),
         point(moving?2.66:2.36,0,moving?1.68:1.36,axis));
     }
     case 'start': case 'starting': case 'route':
@@ -96,7 +116,7 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
       // Stay airside even with a long nose and a narrow screen. Raising
       // the lens keeps both parked trucks inside the frame without ever
       // backing through the glass wall or into the adjacent stand.
-      const high=Math.max(22,h)*Math.max(1,1.53/aspect);
+      const high=Math.max(22,h)*Math.max(1,(1.53+(.75+1.7*compact())*portrait(aspect))/aspect);
       return {eye:point(12,32.5,high,t.stop),focus:point(1,14.5,1.5,t.stop),apron:true};
     }
   }
@@ -161,6 +181,14 @@ export function serviceCamera(world,id,panel){
     camera.position.set(eye.x,Math.max(ground+eye.y,world.getGroundHeight(eye.x,eye.z)+1.5),eye.z);
     camera.up.set(0,1,0);
     camera.lookAt(focus.x,ground+focus.y,focus.z);
+    // Keep the 1L door, coupling or cargo bay in the band between the
+    // card and instruments. Leave the pilot's FOV and orbit untouched.
+    const offset=portrait(camera.aspect);
+    if(offset>0){
+      const refuel=t.phase==='refuel'&&t.tanker>=.76;
+      const shift=shot.apron ? .36+.338*compact() : .285+(refuel ? .225 : .324)*compact();
+      camera.rotateX(Math.atan(shift*offset*Math.tan(camera.fov*rad*.5)));
+    }
     camera.updateMatrixWorld();
     return true;
   }

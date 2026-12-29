@@ -4,7 +4,7 @@ import * as T from 'three';
 import { equipment } from '../src/ground/ramp-equipment.js';
 import { vehicle } from '../src/ground/ramp-vehicles.js';
 import { serviceRoads } from '../src/ground/ramp-traffic.js';
-import { serviceShot } from '../src/ground/ramp-view.js';
+import { serviceShot, serviceCamera } from '../src/ground/ramp-view.js';
 import { airframe } from './ground-airframe.mjs';
 
 // The camera, airframe and tanker stay still as the hose pays out. Bin
@@ -85,12 +85,30 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
   const cart=root.getObjectByName('coupler-lift'), tubes=root.getObjectByName('hoses-and-hitches');
   const rings=root.getObjectByName('refuelling-hose').geometry.attributes.position;
   let samples=0;
-  for(const aspect of [1360/768,4/3,16/10,21/9]){
+  const monitors=[[1360,768],[1024,768],[1280,800],[1680,720]];
+  // --portrait also verifies all hose rings against the actual compact
+  // lens, the collapsed flight instruments and the tanker's rear wall.
+  if(process.argv.includes('--portrait'))monitors.push([320,568],[390,844],[430,840],[768,1024]);
+  for(const [width,height] of monitors){
+    const aspect=width/height;
     const {eye,focus}=serviceShot({guide,phase:'refuel',tanker:1},id,{tanker:truck},aspect);
     camera.aspect=aspect;
     camera.updateProjectionMatrix();
     camera.position.copy(eye);
     camera.lookAt(focus.x,focus.y,focus.z);
+    if(aspect<1){
+      const prop=Object.getOwnPropertyDescriptor(globalThis,'innerHeight');
+      try{
+        globalThis.innerHeight=height;
+        const director=serviceCamera({getGroundHeight:()=>0},id,{watching(){}});
+        director.toggle();
+        director.film({mode:'chase'},camera,{guide,phase:'refuel',tanker:1},{tanker:truck});
+        director.end();
+      } finally {
+        if(prop)Object.defineProperty(globalThis,'innerHeight',prop);
+        else delete globalThis.innerHeight;
+      }
+    }
     camera.updateMatrixWorld();
     const hull=sightlines(camera,model.tris);
     for(const y of [-.065,0,.05]){
@@ -110,7 +128,11 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
           ndc.copy(centre).project(camera);
           const x=(ndc.x+1)/2, h=(1-ndc.y)/2;
           const where=[id+suffix,aspect.toFixed(2),y,i,j/12].join(' ');
-          assert.ok(x>.24 && x<.911 && h>.122 && h<.95 && Math.abs(ndc.z)<1,where+' HUD');
+          if(aspect<1){
+            const row=h*height;
+            assert.ok(Math.abs(ndc.z)<1 && x>.105 && x<.94 &&
+              row>(height===568 ? 391 : 376) && row<height-102,where+' portrait controls');
+          }else assert.ok(x>.24 && x<.911 && h>.122 && h<.95 && Math.abs(ndc.z)<1,where+' HUD');
           ray.set(camera.position,tmp.subVectors(centre,camera.position).normalize());
           const length=centre.distanceTo(camera.position);
           const {nearest,distance,point}=hull(ray.ray,ndc);
@@ -144,7 +166,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
       }
     }
   }
-  assert.equal(samples,4*3*96*49);
+  assert.equal(samples,monitors.length*3*96*49);
   console.log('PASS',id+suffix,samples,'hose sightlines during payout and retrieval');
   model.dispose();
   gear.dispose();
