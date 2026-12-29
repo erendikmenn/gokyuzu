@@ -1,3 +1,4 @@
+// Match ATC speech to named stations and keep spelled fallback calls distinct.
 import assert from 'node:assert/strict';
 import { planSpeech } from '../src/audio/atc-bank.js';
 import { speakable, spokenStations } from '../src/audio/atc-radio.js';

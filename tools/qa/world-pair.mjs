@@ -128,6 +128,10 @@ async function openFlight() {
   await page.locator('.gkm-fly').first().click();
   await page.waitForFunction(() => window.__game?.readyAt > 0, null, { timeout: 120000 });
   report.startMs = Date.now() - start;
+  // The loader can still cover the aircraft when the controls first work.
+  // Keep the readiness measurement separate from the first clear frame.
+  await page.locator('.gkl').waitFor({state:'detached',timeout:5000});
+  report.gateVisibleMs = Date.now() - start;
   report.gpu = await gpu();
 }
 
