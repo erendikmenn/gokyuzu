@@ -811,8 +811,12 @@ export async function createCity(ctx, options = {}) {
       if (now - rec.lastUsed > (rec.level < 2 ? opt.unloadAfter : farUnload)) unload(rec);
     }
     // drop queued requests that are no longer wanted, cancel such downloads (at speed: tiles already passed)
+    // On a World handoff, an entire previous view can still be queued.
+    // Give in-flight requests their usual grace period, but never open
+    // a new transfer for a tile that is no longer in the selection.
+    const queueGrace = ctx.regionView && flying ? 0 : 2;
     for (let k = queue.length - 1; k >= 0; k--) {
-      if (now - queue[k].lastUsed > 2) { queue[k].state = 'none'; queue.splice(k, 1); }
+      if (now - queue[k].lastUsed > queueGrace) { queue[k].state = 'none'; queue.splice(k, 1); }
     }
     if (flying) for (const rec of loading) if (now - rec.lastUsed > 1.5 && rec.abort) rec.abort.abort();
   }
