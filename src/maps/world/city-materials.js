@@ -21,7 +21,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   const day=!night&&!ctx.nightK&&!ctx.night&&!renderer?.isWebGPURenderer;
   // The full atlas may finish decoding after the loading screen is gone.
   // Pace those uploads, including on first departure from a native region.
-  const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
+  const state={nightWin:night,litSpread:true,winGain:1.38,streetBounce:night,
     gentleUpload:()=>!!ctx.playable};
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();

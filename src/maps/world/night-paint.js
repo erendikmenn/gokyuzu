@@ -9,9 +9,9 @@ const intensity=new Map(Object.entries({
   motorway:1,trunk:.95,primary:.85,secondary:.8,tertiary:.65,minor:.45,service:.14,
   busway:.5,pier:.37,bridge:.72,
 }));
+const srgb=v=>Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055));
 const channels=new Map();
 function colour(warm,led,spill) {
-  const srgb=v=>Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055));
   const rgb=(srgb(warm)<<16)|(srgb(led)<<8)|srgb(spill);
   if(!channels.has(rgb))channels.set(rgb,'#'+rgb.toString(16).padStart(6,'0'));
   return channels.get(rgb);
@@ -80,6 +80,55 @@ function streets(ctx,layer,urban,ppm,size,counts) {
   }
 }
 
+// Downsampled indirect neighbourhood lighting only. Street lines, windows
+// and the final water cut-out keep their own higher resolution.
+let patch;
+const side=64, span=side+2;
+const weights=Float32Array.from({length:10},(_,i)=>Math.sqrt(i));
+const rows=new Float32Array(span*side);
+export function neighbourhoodPixels(field,rgba) {
+  // Separable 1:2:1 filter. Only duplicate boundary samples and cap the
+  // contribution of dense blocks so they cannot outshine primary roads.
+  for(let y=0;y<side;y++) {
+    const k=y*side,row=y*span;
+    let prev=weights[Math.min(9,field[k])],v=prev;
+    for(let x=0;x<side;x++) {
+      const next=weights[Math.min(9,field[k+Math.min(side-1,x+1)])];
+      rows[row+x+1]=prev+2*v+next;
+      prev=v;v=next;
+    }
+    rows[row]=4*weights[Math.min(9,field[k])];
+    rows[row+span-1]=4*v;
+  }
+  for(let y=0;y<span;y++) {
+    const top=Math.max(0,y-2)*span, bot=Math.min(side-1,y)*span;
+    const mid=Math.min(side-1,Math.max(0,y-1));
+    for(let x=0;x<span;x++) {
+      const halo=rows[top+x]+2*rows[mid*span+x]+rows[bot+x];
+      const present=field[mid*side+Math.min(side-1,Math.max(0,x-1))]>0;
+      const energy=(present?.43:0)+halo*.045;
+      const t=4*(y*span+x);
+      rgba[t]=srgb(.038*energy);
+      rgba[t+1]=0;
+      rgba[t+2]=srgb(Math.min(.25,energy*.25));
+      rgba[t+3]=255;
+    }
+  }
+}
+
+function paintNeighbourhood(ctx,field,size) {
+  if(!patch) {
+    const canvas=new OffscreenCanvas(span,span);
+    const brush=canvas.getContext('2d',{willReadFrequently:true});
+    patch={canvas,brush,pixels:brush.createImageData(span,span)};
+  }
+  neighbourhoodPixels(field,patch.pixels.data);
+  patch.brush.putImageData(patch.pixels,0,0);
+  const step=size/side;
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(patch.canvas,-step,-step,size+2*step,size+2*step);
+}
+
 function neighbourhoods(ctx,layers,size,ppm,counts) {
   const uses=layers.landuse;
   let urban=false;
@@ -87,7 +136,7 @@ function neighbourhoods(ctx,layers,size,ppm,counts) {
     const f=uses.feature(i);
     if(f.type!==3||!['residential','commercial','retail','industrial'].includes(f.properties.class))continue;
     urban=true;
-    ctx.fillStyle=colour(0,0,f.properties.class==='residential'?.13:.18);
+    ctx.fillStyle=colour(0,0,f.properties.class==='residential'?.07:.10);
     ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,true);ctx.fill('evenodd');
   }
   const homes=layers.building;
@@ -110,17 +159,7 @@ function neighbourhoods(ctx,layers,size,ppm,counts) {
       counts.buildings++;
     }
   }
-  const step=size/64;
-  for(let level=1;level<=3;level++) {
-    ctx.beginPath();
-    for(let i=0;i<field.length;i++) {
-      if(field[i]<(level===1?1:level===2?4:10))continue;
-      const k=Math.min(4,ppm*4);
-      ctx.rect((i%64)*step-k,Math.floor(i/64)*step-k,step+2*k,step+2*k);
-    }
-    ctx.fillStyle=colour(.035*level,0,.13+.095*level);
-    ctx.fill();
-  }
+  if(counts.buildings)paintNeighbourhood(ctx,field,size);
   return urban || counts.buildings>0;
 }
 

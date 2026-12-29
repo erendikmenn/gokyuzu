@@ -5,7 +5,6 @@ import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } fro
 import { LOOKFX } from '../../world-sf/lookfx.js';
 import { NIGHT_GROUND_FRAG } from '../../world-sf/night_ground.js';
 import { photoSamples, streetSamples, surveyStreets } from './surface-samples.js';
-import { landLight } from './land-light.js';
 import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
@@ -53,7 +52,14 @@ uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
 vec3 streetLights = vec3(0.);
-${landLight}
+// Retain local contrast under moonlight without adding ambient light
+// over water. The nonlinear response lifts unlit roofs, not urban spill.
+vec3 surveyBounce(vec3 albedo, float spill) {
+  vec3 base=clamp(albedo,0.,.32);
+  vec3 moon=(sqrt(base)+.135)*vec3(.033,.046,.078);
+  vec3 bounce=(base+.108)*spill*vec3(.431,.300,.168);
+  return moon+bounce;
+}
 
 // SF night lighting expects square-root lamp channels. Our sRGB array
 // has already been decoded to linear power. For reflected rays use the
@@ -138,7 +144,7 @@ ${surveyStreets}
 const surveyNight = /* glsl */`
 if(uNight>.5) {
 #define SF_NIGHT_LAND 1
-#define SF_NIGHT_GAIN .91
+#define SF_NIGHT_GAIN 1.32
 #define SF_NIGHT_WATER .74
 ${NIGHT_GROUND_FRAG}
 #undef SF_NIGHT_WATER
