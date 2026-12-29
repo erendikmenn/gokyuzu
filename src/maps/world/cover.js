@@ -6,6 +6,17 @@ import {streamTiles} from './surface-stream.js';
 
 const n=16384,maxLead=.94,trail=.25;
 const mod=(a,b)=>((a%b)+b)%b;
+
+// A slow or evicted neighbour is not a gap in the survey. Only a packaged
+// district with no live source can tell the worker which sides end here.
+function openSides({x,y,key}) {
+  const has=globalThis.irtifaHasAsset;
+  if(globalThis.irtifaWorldLive || !has?.('osm/'+key))return;
+  const gap=(i,j)=>has('osm/'+mod(i,n)+'-'+j)===false;
+  const west=gap(x-1,y),east=gap(x+1,y),north=gap(x,y-1),south=gap(x,y+1);
+  if(west||east||north||south)return {west,east,north,south};
+}
+
 function grid(p) {
   const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
   return [(180+p.lon)*n/360,(1-Math.asinh(Math.tan(a))/Math.PI)*n/2];
@@ -95,7 +106,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     if (!globalThis.OffscreenCanvas) return null;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/n)))*180/Math.PI;
     return submit({bytes,night,size,cityProfile:profile,airport:!!game?.nearAirport,city:!!game?.onCity,bridges:!!game?.onBridges,
-      x:t.x,y:t.y,z:14,lat},signal);
+      x:t.x,y:t.y,z:14,lat,openEdges:game?.onCity && openSides(t)},signal);
   }
   function submit(job,signal) {
     if (signal.aborted || broken || !globalThis.Worker) return Promise.resolve(null);

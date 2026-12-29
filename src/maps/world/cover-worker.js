@@ -2,7 +2,7 @@ import {airportGeometry} from './airport-geometry.js';
 import {bridgeGeometry} from './bridge-geometry.js';
 import {cityGeometry} from './city-geometry.js';
 import {paintLamps} from './night-paint.js';
-import {surveyCover} from './survey-cover.js';
+import {surveyCover,coverTile,featherTrees} from './survey-cover.js';
 import {decodeHeights} from './survey-heights.js';
 
 let canvas, source, tiles;
@@ -48,6 +48,7 @@ self.onmessage=async ({data:job})=>{
     // Generate the elevated deck before committing the street field.
     // A complete plan and the underlying street share this message.
     const coverage={};
+    const tile=coverTile(bytes);
     let city,airport,bridges,counts,rgba;
     if(job.bridges) {
       try { bridges=bridgeGeometry(bytes,job,coverage); } catch { coverage.failed=true; }
@@ -57,15 +58,20 @@ self.onmessage=async ({data:job})=>{
       // for the same filtered sample on both sides of the seam.
       c.fillStyle='#000';c.fillRect(0,0,size,size);
       c.translate(1,1);
-      counts=paintLamps(c,bytes,{...job,size:size-2});
+      counts=paintLamps(c,tile,{...job,size:size-2});
       rgba=c.getImageData(0,0,size,size).data.buffer;
-    } else ({counts,rgba}=surveyCover(c,bytes,job,coverage.complete));
+    } else ({counts,rgba}=surveyCover(c,tile,job,coverage.complete));
     if(coverage.failed)counts.bridgeFailed=true;
     if(job.airport) {
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }
     }
     if (job.city) {
       try { city=cityGeometry(bytes,job,rgba); } catch { counts.cityFailed=true; }
+      if(job.openEdges && city?.trees) {
+        const trees=featherTrees(city.trees,job,tile.layers.landcover);
+        if(trees)city.trees=trees;
+        else delete city.trees;
+      }
     }
     const transfer=[rgba];
     for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);

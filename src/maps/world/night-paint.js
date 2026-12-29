@@ -1,8 +1,8 @@
 // Same lamp channels as tools/geo/night_lights.py, plus local light spill
 // in blue and a land mask in alpha. Decode them in the existing sRGB cover
 // texture. The 3D bridge renderer owns the lamps above the water.
-import { VectorTile,classifyRings } from '@mapbox/vector-tile';
-import { PbfReader } from 'pbf';
+import { classifyRings } from '@mapbox/vector-tile';
+import { coverTile } from './survey-cover.js';
 import { streetWidth } from './street-field.js';
 
 const intensity=new Map(Object.entries({
@@ -140,7 +140,7 @@ function water(ctx,layers,size,ppm) {
 }
 
 export function paintLamps(ctx,bytes,{size,z,lat}) {
-  const {layers}=new VectorTile(new PbfReader(new Uint8Array(bytes)));
+  const {layers}=coverTile(bytes);
   const ppm=size*2**z/(40030228.88*Math.cos(lat*Math.PI/180));
   const counts={buildings:0,roads:0,bridges:0};
   ctx.save();

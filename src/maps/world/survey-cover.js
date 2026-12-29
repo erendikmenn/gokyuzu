@@ -5,8 +5,77 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { streetField, streetWidth } from './street-field.js';
 import { waterWidth } from './city-water.js';
+import { featureSeed } from './city-styles.js';
 
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
+
+// Reuse the painter's MVT directory for the vegetation pass, day and night.
+export function coverTile(source) {
+  return source instanceof VectorTile ? source : new VectorTile(new PbfReader(new Uint8Array(source)));
+}
+
+// Only a buffered closing segment of a wood can expose a cut stand.
+// Mark the affected rows/columns of the worker's 256-cell planting grid.
+function clippedWood(layer,open) {
+  if(!layer)return;
+  const scale=256/layer.extent;
+  let edges;
+  function mark(side,a,b) {
+    const lo=Math.max(0,Math.floor(Math.min(a,b)*scale)),hi=Math.min(256,Math.ceil(Math.max(a,b)*scale));
+    if(lo>=hi)return;
+    edges??=new Uint8Array(4*256);
+    edges.fill(1,side+lo,side+hi);
+  }
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i);
+    if(f.type!==3 || f.properties.class!=='wood')continue;
+    for(const ring of f.loadGeometry())for(let j=1;j<ring.length;j++) {
+      const a=ring[j-1],b=ring[j];
+      if(a.x===b.x) {
+        if(open.west && a.x<=0)mark(0,a.y,b.y);
+        if(open.east && a.x>=layer.extent)mark(256,a.y,b.y);
+      }
+      if(a.y===b.y) {
+        if(open.north && a.y<=0)mark(512,a.x,b.x);
+        if(open.south && a.y>=layer.extent)mark(768,a.x,b.x);
+      }
+    }
+  }
+  return edges;
+}
+
+// Ground paint already fades at an absent neighbour. TRE1 instances do
+// not use that shader. Thin the outermost crowns once, before transfer,
+// without moving roots, resampling terrain or changing the surviving order.
+export function featherTrees(records,{lat,openEdges},layer) {
+  const edges=clippedWood(layer,openEdges);
+  if(!edges)return records;
+  const half=20015114.44*Math.cos(lat*Math.PI/180)/16384;
+  // At most a tenth of a tile, even in high latitudes. Leave the wider
+  // ground fade to the shader so a tree line never ends on a sharp stripe.
+  const width=Math.min(180,half*.2),scale=128/half;
+  const view=new DataView(records.buffer);
+  let next=16;
+  for(let i=16;i<records.length;i+=12) {
+    const x=view.getFloat32(i,true),z=view.getFloat32(i+4,true);
+    if(Math.max(Math.abs(x),Math.abs(z))>half-width) {
+      const u=Math.floor(x*scale+128),v=Math.floor(z*scale+128);
+      const d=half+Math.min(edges[v]?x:half,edges[256+v]?-x:half,edges[512+u]?z:half,edges[768+u]?-z:half);
+      const t=d/width;
+      if(t<1 && featureSeed(x*16,z*16)/4294967296>=t*t*(3-2*t))continue;
+    }
+    if(next<i) {
+      view.setUint32(next,view.getUint32(i));
+      view.setUint32(next+4,view.getUint32(i+4));
+      view.setUint32(next+8,view.getUint32(i+8));
+    }
+    next+=12;
+  }
+  if(next===records.length)return records;
+  if(next===16)return;
+  view.setUint32(12,(next-16)/12,true);
+  return records.slice(0,next);
+}
 
 function trace(ctx, feature, size, color, width = 0) {
   const k = size / feature.extent;
@@ -28,7 +97,7 @@ function trace(ctx, feature, size, color, width = 0) {
 }
 
 export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
-  const { layers } = new VectorTile(new PbfReader(new Uint8Array(bytes)));
+  const { layers } = coverTile(bytes);
   const inner=size-2;
   const ppm = inner * 2**z / (40030228.88 * Math.cos(lat * Math.PI / 180));
   const counts = { buildings:layers.building?.length || 0, roads:0, bridges:0, rail:0,
