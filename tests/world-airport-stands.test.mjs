@@ -42,6 +42,7 @@ assert.ok(distanceM({ lat: 40.1166056, lon: 32.9936694 },
 
 // Check the published apron as well as the number. Çanakkale has two 1s.
 for (const [icao, ref, lat, lon, tolerance] of [
+  ['LCEN', '109', 35 + 9 / 60 + .72 / 3600, 33 + 30 / 60 + 3.36 / 3600, .01],
   ['LTAL', '2', 41.3167889, 33.7995389, .02],
   ['LTAI', '233', 36.8985444, 30.79785, 2],
   ['LTAN', '7', 37.9859833, 32.5758972, 6],
@@ -63,10 +64,17 @@ const utm = { fwd(lon, lat) {
   return [x, -z];
 } };
 const fields = read('data/tr/runways.json').airports;
-for (const icao of ['LTAC', 'LTAL', 'LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM', 'LTCU']) {
+for (const icao of ['LCEN', 'LTAC', 'LTAL', 'LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTDA', 'LTDB', 'LTFD', 'LTBH', 'LTBR', 'LTCM', 'LTCU']) {
   const field = fields.find(f => f.icao === icao);
   const gate = worldGate(field, utm);
   assert.ok(gate?.mapped, icao);
+  if (icao === 'LCEN') {
+    // OSM 1301298736. The tow starts northeast towards the apron line.
+    const [, , lon, lat, backLon, backLat] = gatePositions.LCEN;
+    const [x, north] = freeGrid({ lon, lat }).fwd(backLon, backLat);
+    assert.equal(gate.label, 'Park 109');
+    assert.ok(Math.abs(Math.atan2(x, north) * 180 / Math.PI - 21.76) < .05);
+  }
   if (icao === 'LTBJ') {
     assert.equal(gate.label, 'Kapı 42');
     assert.ok(Math.abs(gate.headingDeg - 255.6) < .1);
@@ -93,7 +101,7 @@ for (const icao of ['LTAC', 'LTAL', 'LTBJ', 'LTBU', 'LTCL', 'LTCT', 'LTCV', 'LTD
   const matches = stands.filter(s => Math.hypot(origin[0] + s.x - gate.stop.x, origin[1] + s.z - gate.stop.z) < .02);
   assert.equal(matches.length, 1, icao);
   const [s] = matches;
-  if (!['LTCL', 'LTCU'].includes(icao)) assert.ok(Math.abs(s.h - gate.headingDeg) < .1, icao);
+  if (!['LCEN', 'LTCL', 'LTCU'].includes(icao)) assert.ok(Math.abs(s.h - gate.headingDeg) < .1, icao);
   if (icao === 'LTBJ') {
     assert.ok(s.jb && s.cls === 'wide');
     assert.ok(jetbridges.some(j => j.sp?.[0] === s.x && j.sp[1] === s.z && !j.fixed && !j.occ));

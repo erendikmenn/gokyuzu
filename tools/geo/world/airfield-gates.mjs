@@ -12,6 +12,11 @@ const assets = process.argv.slice(2).find(arg => arg !== '--check') || 'assets';
 // DHMİ PRKG. Require a single stop near the published INS reference
 // with a paved lead-in. Stand numbers can repeat across aprons.
 const preferred = {
+  // TRNC AD 2 LCEN PRKG, 02 NOV 23. Apron 1 assigns 109 to A35K,
+  // 109A/109B and 108 to B39M. Use 'ga' only to find the mark in
+  // the regional mesh. The chart specifies the actual aircraft type.
+  LCEN: ['109', 35 + 9 / 60 + .72 / 3600, 33 + 30 / 60 + 3.36 / 3600, .1,
+    { ref: '109', cls: 'ga', bridge: false }],
   // LTAC PRKG-2 13/26, apron 1. The local bridge still says 16.
   // PRKG-1 now places 16 on a separate apron 1.6 km away.
   LTAC: ['116', 40 + 6 / 60 + 59.78 / 3600, 32 + 59 / 60 + 37.21 / 3600, 4,
@@ -69,6 +74,16 @@ for (const map of ['ist', 'sf', 'tr']) {
     }
     if (!stand) continue;
     const { x, z, jb, ref } = stand;
+    if (map === 'tr' && icao === 'LCEN') {
+      // OSM way 1301298736. The INS mark is 6.6 m beyond its endpoint.
+      // Translate the final straight to the stop, retaining the inbound
+      // bearing towards the southwest, not the terminal to the east.
+      const [lon, lat] = geo(x, z);
+      result.set(icao, [ref, false, lon, lat,
+        +(lon + 33.5012352 - 33.5009206).toFixed(7),
+        +(lat + 35.1509056 - 35.1502584).toFixed(7)]);
+      continue;
+    }
     if (map === 'tr' && icao === 'LTBJ') {
       // OSM way 739787824. Keep the measured straight segment into the
       // bridge. Its end is 1.78 m from the PRKG-A INS position.
