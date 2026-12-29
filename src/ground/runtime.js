@@ -141,7 +141,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       trip.guide=guidance(f,trip.stop);
       if (trip.phase==='towing') {vis.steer=trip.towAngle;vis.wheelSpeed=-trip.towSpeed;}
     }
-    ramp.update(trip,f,dt);
+    ramp.update(trip,f,dt,suspended?.ticket);
     let openings=0;
     if(trip) {
       trip.access=ramp.access;

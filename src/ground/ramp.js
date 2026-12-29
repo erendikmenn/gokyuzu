@@ -98,7 +98,7 @@ export function createRamp({ scene, loader, world, spec, pause = null }, stop, c
     stable = false;
   }
 
-  function update(t, f, dt = 1 / 60) {
+  function update(t, f, dt = 1 / 60, ticket) {
     if (disposed) return;
     trip = t;
     if (fleet) chooseBridge();
@@ -130,7 +130,8 @@ export function createRamp({ scene, loader, world, spec, pause = null }, stop, c
       1-Math.abs(fittedRotation.dot(f.quaternion))>5e-10);
     const contact=atGate.has(t?.phase) && t.guide?.p;
     if (stable && !moved && !folding && !loading && sameTug && signalling === signal && occupied===!!contact &&
-        dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0)) return;
+        dock === (t?.dock || 0) && carts === (t?.carts || 0) && tanker === (t?.tanker || 0) &&
+        !tow.canResume(t,f,ticket)) return;
     levels.clear();
     occupied=!!contact;
     signalling = signal;
@@ -144,7 +145,7 @@ export function createRamp({ scene, loader, world, spec, pause = null }, stop, c
     carts = t ? t.carts || 0 : Math.max(0, carts - dt / 12);
     tanker = t ? t.tanker || 0 : Math.max(0, tanker - dt / 10);
     tug = t ? t.tug || 0 : Math.max(0, tug - dt / 9);
-    const tractor = tow(t || { tug, phase: 'unhook' }, dt);
+    const tractor = tow(t || (tug ? { tug, phase: 'unhook' } : null), dt, f, ticket);
     const train = path.train(carts), truck = path.tanker(tanker);
     // Door, port and tow-eye heights use the aircraft datum.
     // The aircraft can move independently of the service train once all

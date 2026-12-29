@@ -222,8 +222,17 @@ export function towVehicle(bay) {
     return {
       length: escape.length + home.length, clearance: escape.length,
       at: s => s > home.length ? escape.at(s - home.length) : home.at(s),
-      stopAt(t) {
-        if (!t || t.aborting || t.manual || t.phase === 'done') return 0;
+      stopAt(t,flight,ticket) {
+        if (!t || t.aborting || t.manual || t.phase === 'done') {
+          // Taking the controls does not clear the aircraft. A valid
+          // hand-back ticket tracks the nose along the same pavement.
+          if (ticket && hold && ticket.travelled < hold.until) return hold.s;
+          // The pilot may have left the lane, invalidating the ticket.
+          // The last limit metres of the return fit in a disc about the
+          // bay. Keep a 46 m allowance for the A350 and the tug corners.
+          const p=flight?.position;
+          return p && flight.onGround && Math.hypot(p.x-bay.x,p.z-bay.z)<limit+46 ? limit : 0;
+        }
         // The pilot can wait indefinitely before the route is assigned.
         if (starting(t)) return limit;
         if (!t.driver || !t.lane?.points) return 0;
@@ -235,7 +244,7 @@ export function towVehicle(bay) {
       },
     };
   }
-  return function update(t, dt) {
+  function update(t, dt, flight, ticket) {
     const k = t?.tug || 0;
     if (t?.guide && (k === 1 || (k > 0 && !linked && t.phase !== 'unhook'))) {
       const p = t.guide.p;
@@ -262,14 +271,16 @@ export function towVehicle(bay) {
       if (!k) linked = false;
     } else if (distance > 0) {
       approach = null;
-      const stop = Math.min(distance, path.stopAt?.(t) || 0);
+      const stop = Math.min(distance, path.stopAt?.(t,flight,ticket) || 0);
       speed = Math.min(3.3, speed + 1.05 * dt, Math.sqrt(2.1 * (distance - stop)));
       distance = Math.max(stop, distance - dt * speed);
       pose = path.at(distance);
     }
-    // The ramp can cache a stationary fleet until taxi starts. Once it
-    // does, keep checking route progress even during a taxi stop.
-    const idle = speed === 0 && (starting(t) || t?.phase === 'route');
-    return { pose, axis, bar: ease((k - .84) / .16), driving: linked || (distance > 0 && !idle) };
-  };
+    return { pose, axis, bar: ease((k - .84) / .16), driving: linked || (distance > 0 && speed !== 0) };
+  }
+  // The fleet can sleep through a hold. Check just the clearance, not
+  // the pose, trailer curves, ground heights and hitch transforms.
+  update.canResume = (t,flight,ticket) => distance>0 && !linked && speed===0 &&
+    (path.stopAt?.(t,flight,ticket) || 0)<distance;
+  return update;
 }

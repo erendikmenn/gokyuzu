@@ -1,3 +1,5 @@
+// Sweep close vehicle meshes through real apron bends and interrupted
+// departures, including a manual handover in front of the equipment bay.
 import assert from 'node:assert/strict';
 import { Box3, Group, Matrix4, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
@@ -6,6 +8,7 @@ import layout from '../src/aircraft/a350/layout.json' with { type: 'json' };
 import neo from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
 import { vehicle } from '../src/ground/ramp-vehicles.js';
+import { createRamp } from '../src/ground/ramp.js';
 import { serviceRoads, towVehicle, station, rad } from '../src/ground/ramp-traffic.js';
 import { towOptions } from '../src/ground/tow-path.js';
 
@@ -143,8 +146,8 @@ for(const stop of stops)for(const reverse of [false,true]) {
   const lane={points};
   const dt=.1;
   let last=tow({phase:'towing',tug:1,guide},dt);
-  function tick(state) {
-    const next=tow(state,dt);
+  function tick(state,flight,ticket) {
+    const next=tow(state,dt,flight,ticket);
     assert.ok(distance(next.pose,last.pose)<.38,'tug skipped part of the return');
     last=next;
   }
@@ -166,6 +169,12 @@ for(const stop of stops)for(const reverse of [false,true]) {
       if(!paused && distance(guide.p,bay)<8) {
         paused=true;
         for(let pause=0;pause<300;pause++)tick({phase:'taxiStop',guide,lane,driver});
+        assert.ok(!last.driving && distance(last.pose,waiting)<1e-6,'hold pose while stopped');
+        const flight={position:station(guide.p,-29),onGround:true};
+        for(let pause=0;pause<300;pause++)tick(null,flight,driver);
+        assert.ok(!last.driving && distance(last.pose,waiting)<1e-6,'no automatic return on handover');
+        for(let pause=0;pause<300;pause++)tick(null,flight);
+        assert.ok(!last.driving && distance(last.pose,waiting)<1e-6,'off-route pilot still crossing');
       }
       tick({phase:'taxiOut',guide,lane,driver});
       const box=placed(wideTug,last.pose);
@@ -178,6 +187,49 @@ for(const stop of stops)for(const reverse of [false,true]) {
   assert.ok(paused,'stopped in the crossing');
   for(let i=0;i<200;i++)tick({phase:'taxiOut',guide,lane,driver});
   assert.ok(!last.driving && distance(last.pose,bay)<1e-6,'resume after crossing');
+}
+
+// Exercise the cached fleet, not just the path function. An automatic
+// pause and an indefinite manual stop must not rebuild stationary meshes.
+{
+  const library=new Group(), tractor=new Group();
+  tractor.name='tug';library.add(tractor);
+  const loader={loadGLTF:async()=>({scene:library})};
+  let checks=0;
+  const world={getGroundHeight(){checks++;return 0;}};
+  const stop=stops[0],scene=new Group(),ramp=createRamp({scene,loader,world,spec:a350},stop);
+  await ramp.ready;
+  const bay=serviceRoads(stop,a350.id).bays.tug;
+  const guide={p:station(stop,-152.96,-28.73,114.26)},driver={travelled:0};
+  const lane={points:[{x:144.5,z:-14.35,s:0},{x:-163.78,z:-23.02,s:308.4}]};
+  const t={guide,driver,lane,phase:'towing',tug:1};
+  const step=(trip,frame=1,flight=null,ticket=null)=>{
+    for(let i=0;i<frame;i++)ramp.update(trip,flight,.1,ticket);
+  };
+  step(t);
+  t.phase='unhook';
+  for(let i=1;i<=90;i++){t.tug=1-i/90;step(t);}
+  t.phase='start';step(t,600);
+  t.phase='route';step(t,300);
+  t.phase='taxiOut';step(t,300);
+  t.phase='taxiStop';driver.travelled=160;
+  const waiting=ramp.actors.tug;
+  assert.ok(distance(waiting,bay)>1);
+  const manual={position:{x:13,z:-18},onGround:true};
+  step(t);
+  checks=0;
+  step(t,300);
+  assert.equal(checks,0,'stationary taxi stop');
+  step(null,300,manual,driver);
+  assert.equal(checks,0,'manual stop');
+  assert.equal(ramp.actors.tug,waiting);
+  manual.position.x=-131;
+  step(null,1,manual,driver);
+  assert.equal(ramp.actors.tug,waiting,'do not abandon a valid departure lane');
+  driver.travelled=290;
+  step(null,410,manual,driver);
+  assert.ok(distance(ramp.actors.tug,bay)<1e-6,'return when clear even without a taxi resume');
+  ramp.dispose();
 }
 
 // A non-conflicting departure can return before taxi clearance. Manual

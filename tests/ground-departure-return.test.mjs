@@ -101,6 +101,7 @@ for (const scenario of ['map','assignment','reset','obstacle','takeover','fresh'
   for(let d=10;d<=130;d+=10){
     f.position.z=-d;
     assert.equal(ticket.inspect(),'');
+    assert.equal(ticket.travelled,d);
   }
   f.position.z=-139;
   assert.match(ticket.inspect(),/sınırına/);

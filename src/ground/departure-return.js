@@ -37,5 +37,5 @@ export function departureReturn(t, f, world) {
     last=s;
     return '';
   }
-  return {id,inspect,remaining:()=>Math.max(0,goal-guide.travelled)};
+  return {id,inspect,get travelled(){return guide.travelled;},remaining:()=>Math.max(0,goal-guide.travelled)};
 }
