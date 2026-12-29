@@ -64,6 +64,11 @@ neighbourhoodPixels(field,pixels);
 assert.deepEqual(rgb(32,32),[0,0,0],'no spill from previous tile');
 const mapped=paint([[{class:'minor'},way]],{landuse:[[{class:'residential'},river,3]]});
 assert.equal(mapped.counts.roads,1,'mapped residential area even on a tile without building polygons');
+assert.equal(mapped.fill.length,0,'a residential boundary alone must not illuminate empty ground');
+for(const kind of ['commercial','industrial','retail']) {
+  const site=paint([],{landuse:[[{class:kind},river,3]]});
+  assert.deepEqual(site.fill,[['lighten','evenodd']],kind+' site lighting is independent of housing');
+}
 const srgb=parseInt(mapped.stroke[2][0].slice(1,3),16)/255;
 assert.ok(((srgb+.055)/1.055)**2.4>.2,'the SF contrast curve preserves lit minor streets');
 const shared=createTerrainShared({rootMinX:0,rootMinZ:0});

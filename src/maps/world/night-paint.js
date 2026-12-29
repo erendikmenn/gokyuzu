@@ -140,7 +140,11 @@ function neighbourhoods(ctx,layers,size,ppm,counts) {
     const f=uses.feature(i);
     if(f.type!==3||!['residential','commercial','retail','industrial'].includes(f.properties.class))continue;
     urban=true;
-    ctx.fillStyle=colour(0,0,f.properties.class==='residential'?.07:.10);
+    // A residential boundary is not a collection of lit buildings.
+    // Keep its street treatment, but let the actual footprint field
+    // below and lamp strokes supply the spill inside a housing area.
+    if(f.properties.class==='residential')continue;
+    ctx.fillStyle=colour(0,0,.10);
     ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,true);ctx.fill('evenodd');
   }
   const homes=layers.building;
