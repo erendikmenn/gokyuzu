@@ -83,7 +83,7 @@ vec4 worldPhoto() {
   if(farTile.z>0. && all(equal(farTile.xy,key))) {
     vec3 rgb=textureLod(uWorldImages,vec3(fract(page),float(index)),0.).rgb;
     float reach=1.-smoothstep(1.7,2.43,length(geo-uGeoLocal));
-    image=mix(image,legacyLand(rgb,true),reach*smoothstep(0.,1.,farTile.z));
+    image=blendSurvey(image,legacyLand(rgb,true),reach*smoothstep(0.,1.,farTile.z));
   }
   image=photoLayer(image,geo,1.,0,1.);
   image=photoLayer(image,geo,4.,9,1.-smoothstep(17000.,37500.,range));

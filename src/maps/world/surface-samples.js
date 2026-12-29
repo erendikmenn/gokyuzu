@@ -13,6 +13,14 @@ vec4 legacyLand(vec3 c, bool atlas) {
   }
   return vec4(c,1.-sea);
 }
+// Water has its own colour in the flight material. Interpolate land
+// coverage as before, but only let visible land contribute to its tint.
+// Keep RGB under two wet samples for piers that restore coverage later.
+vec4 blendSurvey(vec4 under,vec4 page,float weight) {
+  float land=mix(under.a,page.a,weight);
+  if(weight<1. && under.a!=page.a && land>0.)weight=weight*page.a/land;
+  return vec4(mix(under.rgb,page.rgb,weight),land);
+}
 int surveyIndex(vec2 tile, int first) {
   return first+int(mod(tile.x,3.))+3*int(mod(tile.y,3.));
 }
@@ -44,7 +52,12 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight) {
   }
   vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   if (tag.w<1.5) c=legacyLand(c.rgb,tag.w>.5);
+#ifdef WORLD_FLIGHT
+  return blendSurvey(under,c,weight*opacity);
+#else
+  // Regional detail uses alpha as photo availability over native land.
   return mix(under,c,weight*opacity);
+#endif
 }
 vec2 photoUV(vec2 ll) {
   if(uLagoonOrigin.x<=-4.)return (ll-uCityBasis.xy)*uCityBasis.zw+.5;
