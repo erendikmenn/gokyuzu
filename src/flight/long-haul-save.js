@@ -144,12 +144,25 @@ function restoreRoute(route, r, world, category) {
 // The opening terrain pass has already installed the primary's World grid.
 // A valid older slot may predate the first rebase. Never interpret its local
 // coordinates, or a fresh spawn, in the rejected checkpoint's frame.
-export function restoreCruise(state, store, primary, reset) {
-  const restore = (s) => store.current() && restoreCheckpoint(state, s, reset);
-  if (restore(primary)) return store.recovered ? 'rollback' : 'saved';
+export async function restoreCruise(state, store, primary, reset) {
+  // A slow cold start can outlast the initial survey. No playable frames
+  // are updating the height textures here. Advance the same queue until
+  // the ordinary clearance check can run. Both slots share one deadline.
+  const terrain = state.world.terrain, resumeUntil = performance.now() + 8000;
+  async function restore(s) {
+    if (!store.current() || !locateCheckpoint(state, s)) return false;
+    const { x, y, z } = s;
+    if (s.map === 'world' && terrain?.warmStart && terrain.levelAt?.(x, z) < 0 && performance.now() < resumeUntil) {
+      await terrain.warmStart({ x, y, z, airborne: true, resumeUntil });
+      // The user may have resumed and saved the flight in another tab.
+      if (!store.current() || state.halted || state.leaving || !state.paused) return false;
+    }
+    return applyCheckpoint(state, s, reset);
+  }
+  if (await restore(primary)) return store.recovered ? 'rollback' : 'saved';
   const backup = store.backup;
   if (primary.worldFrame && backup && !backup.worldFrame) state.world.terrain?.resetOrigin?.();
-  if (backup && restore(backup)) {
+  if (backup && await restore(backup)) {
     store.rolledBack();
     return 'rollback';
   }
@@ -163,12 +176,22 @@ export function restoreCruise(state, store, primary, reset) {
 /** Called only while paused, before the first playable frame. A failed application rolls back to the
  *  ordinary fresh spawn with no leftover failures, route, weather change or autopilot command. */
 export function restoreCheckpoint(state, s, reset) {
-  const { world, view: f, navRoute: route, def, input } = state;
-  const m = def.spec.mass, host = state.simHost;
-  if (!state.paused || host.kind !== 'thread' || !validCheckpoint(s) || !onMap(s, MAPS[s.map]) || def.id !== s.aircraft ||
-      state.choice.map !== s.map || state.choice.spawnId !== s.spawn || state.mission || state.duel || s.fuel > m.fuelCapacity ||
-      s.mass < m.empty + s.fuel || s.mass > m.mtow) return false;
+  return locateCheckpoint(state, s) && applyCheckpoint(state, s, reset);
+}
+
+function locateCheckpoint(state, s) {
+  const { world, def, simHost: host } = state;
+  const m = def.spec.mass;
+  if (!state.paused || state.halted || state.leaving || host.kind !== 'thread' || !validCheckpoint(s) ||
+      def.id !== s.aircraft || state.choice.map !== s.map || state.choice.spawnId !== s.spawn ||
+      state.mission || state.duel || s.fuel > m.fuelCapacity || s.mass < m.empty + s.fuel ||
+      s.mass > m.mtow || !onMap(s, MAPS[s.map])) return false;
   if (s.map === 'world') world.terrain?.preparePosition?.(s);
+  return true;
+}
+
+function applyCheckpoint(state, s, reset) {
+  const { world, view: f, navRoute: route, def, input, simHost: host } = state;
   if (!(s.y - world.getGroundHeight(s.x, s.z) >= 500) ||
       (world.terrain?.levelAt && !(world.terrain.levelAt(s.x, s.z) >= 0))) return false;
   state.cruise?.stop();

@@ -167,7 +167,7 @@ for (const older of [null,early,late]) {
     assert.deepEqual(grid.frame,older?.worldFrame || null);
     return 0;
   };
-  const note = restoreCruise(state,slots,slots.latest,()=>{
+  const note = await restoreCruise(state,slots,slots.latest,()=>{
     resetCount++;
     assert.equal(grid.frame,null);
   });
@@ -184,3 +184,39 @@ for (const older of [null,early,late]) {
   }
 }
 console.log('PASS  rejected World frames preserve both save slots and cannot move the fallback spawn or previous grid');
+
+// Slow World relief is allowed to finish during restore. Never send a
+// position to physics on unknown terrain or use a stale tab's checkpoint.
+for (const scenario of ['warm','slow','backup','missing','stale','tooLow']) {
+  const primary = scenario==='backup' ? rejected : late;
+  const backup = scenario==='backup' ? early : null;
+  store.set(SAVE_KEY,JSON.stringify(primary));
+  if (backup) store.set(SAVE_KEY+'.previous',JSON.stringify(backup));
+  else store.delete(SAVE_KEY+'.previous');
+  const slots=openCruiseStore(),state=flight();
+  assert.ok(onMap(slots.latest,map));
+  let level=scenario==='warm'?2:-1,prepares=0,resets=0;
+  const start=performance.now();
+  state.world.terrain={
+    resetOrigin:grid.resetOrigin,levelAt:()=>level,
+    async warmStart(p) {
+      prepares++;
+      assert.ok(p.airborne && p.resumeUntil>start && p.resumeUntil<=performance.now()+8000);
+      assert.deepEqual([p.x,p.y,p.z],[early.x,early.y,early.z]);
+      assert.deepEqual(grid.frame,backup?null:late.worldFrame);
+      assert.ok(!state.longHaulUsed);
+      await Promise.resolve();
+      if(scenario==='stale')store.set(SAVE_KEY,JSON.stringify(early));
+      if(scenario!=='missing')level=0;
+    },
+  };
+  state.world.getGroundHeight=()=>scenario==='tooLow'?early.y-120:0;
+  const note=await restoreCruise(state,slots,slots.latest,()=>{resets++;});
+  const outcome=scenario==='backup'?'rollback':['warm','slow'].includes(scenario)?'saved':'invalid';
+  assert.equal(note,outcome,scenario);
+  assert.equal(resets,Number(outcome==='invalid'));
+  assert.equal(!!state.longHaulUsed,outcome!=='invalid');
+  assert.equal(prepares,Number(scenario!=='warm'));
+  assert.equal(raw(),JSON.stringify(scenario==='stale'?early:primary));
+}
+console.log('PASS  pending World relief, old-grid backup, missing terrain, stale tab and physical clearance');

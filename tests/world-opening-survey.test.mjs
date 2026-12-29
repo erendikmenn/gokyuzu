@@ -33,3 +33,10 @@ await run(gate,undefined,{prepare,has:()=>false});
 await run({...gate,x:81},undefined,{prepare});
 assert.equal(loads,1,'no opening atlas in empty areas, at cruise or away from the gate');
 console.log('PASS early city atlas only for a surveyed grouping of buildings');
+
+const restore={...city,resumeUntil:8000};
+assert.deepEqual(await run(restore,undefined,{level:0,prepare}),{n:1,ms:0});
+assert.deepEqual(await run(restore,undefined,{level:-1,prepare}),{n:400,ms:8000});
+assert.deepEqual(await run(restore,undefined,{level:-1,stop:3,prepare}),{n:3,ms:60});
+assert.equal(loads,1,'no city atlas solely for a waiting checkpoint');
+console.log('PASS paused recovery has a bounded relief-only wait');

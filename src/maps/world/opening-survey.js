@@ -11,7 +11,10 @@ export async function openingSurvey(position,fields,point,stats,tick,level,close
   const stand=!air && fields.find(f=>f.gate &&
     Math.hypot(f.gate.x-position.x,f.gate.z-position.z)<2);
   if(!stand&&!air)return;
-  const visible=(position.y??0)-(stats.meanHeight||0)<4750;
+  // A pending resume only needs enough relief to validate the saved
+  // altitude. Do not wait for buildings, or weaken the aircraft checks.
+  const resuming=air && Number.isFinite(position.resumeUntil);
+  const visible=!resuming && (position.y??0)-(stats.meanHeight||0)<4750;
   const local=visible && coverPlan(point,3).filter(c=>live||has?.('osm/'+c.key));
   const target=local && Math.min(5,local.length);
   // A packed skyline confirms surveyed buildings in this neighbourhood.
@@ -20,13 +23,13 @@ export async function openingSurvey(position,fields,point,stats,tick,level,close
   if(target&&local.some(t=>has?.('skyline52/'+(t.x>>3)+'-'+(t.y>>3))))prepare?.();
   if(stand&&(!target||!stand.needsTiles||stand.surveyReady))return;
   const start=now(),coverEnd=start+460;
-  const limit=air?start+(position.final?4200:1600):coverEnd;
+  const limit=resuming?position.resumeUntil:air?start+(position.final?4200:1600):coverEnd;
   do {
     if(closed())return;
     tick();
     const time=now();
     const mapped=!target||time>=coverEnd||(stand?stand.surveyReady:stats.cover&&stats.coverTiles>=target);
-    if(mapped&&(!air||level()>=1))return;
+    if(mapped&&(!air||level()>=(resuming?0:1)))return;
     if(time>=limit)return;
     await wait(Math.min(20,limit-time));
   } while(now()<limit);

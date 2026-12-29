@@ -520,7 +520,7 @@ async function start() {
   resetFlight();
   let resumeNote = null;
   if (savedCruise) {
-    resumeNote = restoreCruise(state, cruiseStore, savedCruise, resetFlight);
+    resumeNote = await restoreCruise(state, cruiseStore, savedCruise, resetFlight);
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
