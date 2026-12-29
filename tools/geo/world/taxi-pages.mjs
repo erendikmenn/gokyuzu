@@ -1,6 +1,8 @@
 // Build the independent airport centre-line pages from the same z14 vector
 // tiles as World. No downloaded imagery or runtime navigation API required.
 // node tools/geo/world/taxi-pages.mjs OUT BASE/map.json BASE/map [BATCH/pages.json ...]
+// Stand expansion on a compact snapshot (full polygons live in survey52):
+// node tools/geo/world/taxi-pages.mjs --survey OUT BASE/map.json BASE/local-files.json
 // The output is a derivative database. © OpenStreetMap contributors /
 // OpenMapTiles / OpenFreeMap, ODbL 1.0. See NOTICE.
 import assert from 'node:assert/strict';
@@ -13,7 +15,8 @@ import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { airportGeometry } from '../../../src/maps/world/airport-geometry.js';
 import { taxiChart } from './taxi-geometry.mjs';
 
-const [out, index, base, ...extra] = process.argv.slice(2);
+const survey = process.argv[2] === '--survey';
+const [out, index, base, ...extra] = process.argv.slice(survey ? 3 : 2);
 assert.ok(out && index && base, 'Expected output, World index, map directory, optional page manifests');
 const tiles = new Map(), cache = new Map();
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 24);
@@ -26,8 +29,15 @@ function include(file, dir) {
     tiles.set(name.slice(4), { dir, hash, offset, length });
   }
 }
-include(index, base);
-for (const path of extra) include(path, dirname(path));
+let source;
+if (survey) {
+  assert.equal(extra.length, 0, 'Use one compact snapshot with a single local files manifest');
+  const { standSource } = await import('../../qa/stand-source.mjs');
+  source = await standSource({ map: index, files: base });
+} else {
+  include(index, base);
+  for (const path of extra) include(path, dirname(path));
+}
 
 function vector({ dir, hash, offset, length }) {
   let page = cache.get(hash);
@@ -58,17 +68,22 @@ function flush() {
   count += data.length;
   size = 0; chunks = [];
 }
-for (const [id, [, , lon, lat]] of Object.entries(gatePositions)) {
+const ids = survey ? Object.keys(JSON.parse(readFileSync(new URL('../../../data/world/stand-lines.json', import.meta.url)))).sort() : Object.keys(gatePositions);
+for (const id of ids) {
+  const [, , lon, lat] = gatePositions[id];
   // The Guarulhos resident plan includes the surveyed 511 service alley.
   if (Object.hasOwn(airfieldPlans, id) || id==='SBGR') continue;
-  const data = taxiChart(id, lon, lat, planAt);
+  const data = taxiChart(id, lon, lat, source?.planAt ?? planAt);
+  if (survey) assert.ok(data?.lines?.length, 'Missing taxi path for ' + id);
   if (!data) continue;
   const bytes = gzipSync(JSON.stringify(data), { level: 9 });
+  assert.ok(bytes.length <= 512 * 1024, 'Taxi page too large for ' + id);
   if (size + bytes.length > 4000000) flush();
   chunks.push({ id, offset: size, bytes });
   size += bytes.length;
   console.log(id, data.lines.length, 'lines', bytes.length, 'compressed bytes');
 }
 flush();
+if (survey) assert.equal(Object.keys(pages).length, ids.length);
 writeFileSync(join(out, 'pages.json'), JSON.stringify(pages));
 console.log('Packed', Object.keys(pages).length, 'airport charts in', count, 'bytes');

@@ -126,3 +126,26 @@ For the browser check, run `node tools/serve.mjs 5815 --loopback` and then
 `node tests/world-airports-chrome.mjs` in another terminal. Stop the server with Ctrl+C afterwards.
 The check uses a fresh muted headless Chrome profile, blocks external requests, checks the regular
 menu first and explicitly imports the airport reader for the second part.
+
+## Surveyed stands beyond the regional packs
+
+`data/world/stand-lines.json` is a small derivative database. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. The source was the 2026-12-29 00:59:17 UTC Overpass extract of ways matching `aeroway=parking_position` with a `ref`. Each airport stores the local reference as a string, latitude, longitude, final straight heading in true degrees, simulated bridge contact, and the OSM way ID. The stop is the unshared terminal end of a measured parking line. The approach vector is derived from its straight section. The aircraft origin sits behind the nose wheel.
+
+A contact flag means the model reaches the in-game facade. The simulated clearance and runway checks describe the game's geometry only. They do not certify a real parking assignment or aircraft type. Keep hand-checked AIP, native and resident plans separate. Regional reference vectors for LTFJ, LTBA and KOAK are optional offline input to the verification command. Never add those vectors over the native scenery.
+
+Use a local World snapshot and a separate output folder. `--survey` reads compact ranges too. Include the resulting `taxi/` entries in the map index and store their immutable blobs. Verify against that combined snapshot.
+
+```sh
+node tools/geo/world/airfield-gates.mjs assets --check
+node tools/geo/world/taxi-pages.mjs --survey "$OUT" "$SOURCE/map.json" "$SOURCE/local-files.json"
+node tests/world-taxi-replay.mjs "$BUILT/map.json" "$BUILT/local-files.json" --native="$REGIONAL"
+node tests/world-surveyed-stops.test.mjs
+```
+
+The offline acceptance run uses the aircraft in both JavaScript and WebAssembly. Set `GK_FDM_WASM` to the built flight model. A row for `--selected` has `code`, `candidate` (the first four columns), and `bridge.valid` (the contact flag). One line per candidate, in JSON. Use `--installed` after adding the compact slices to exercise the real stop and chart. Without it the runner can screen a candidate before it is added.
+
+```sh
+node tools/qa/stand-flight.mjs --map="$BUILT/map.json" --selected="$CANDIDATES" --ends=all --installed > "$RESULTS"
+```
+
+Check every row, including failures printed as JSON. Require the requested end, a successful stop without resets and no wheel samples outside the simulated surface. Match the full set of eligible ends, aircraft, engines and both directions. Inspect the live camera and ground controls separately.
