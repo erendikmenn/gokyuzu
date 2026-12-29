@@ -79,8 +79,8 @@ self.onmessage=async ({data:job})=>{
     }
     const transfer=[rgba];
     let coast;
-    if(!job.night && counts.shore) {
-      try { coast=coastField(rgba,size,tile.layers.landcover,tile.layers.water); }
+    if(counts.shore) {
+      try { coast=coastField(rgba,size,tile.layers.landcover,tile.layers.water,job.night); }
       catch { counts.coastFailed=true; }
     }
     if(coast)transfer.push(coast.buffer);

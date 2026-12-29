@@ -10,7 +10,7 @@ function mask(size,wet) {
   }
   return bytes;
 }
-const at=(f,x,y)=>f?.[(R+y)*W+R+x]||0;
+const at=(f,x,y,channel=0)=>f?.[2*((R+y)*W+R+x)+channel]||0;
 
 test('open sea, dry land and absent coverage have no synthetic shore',()=>{
   for(const wet of [true,false])assert.equal(coastField(mask(768,()=>wet),768),undefined);
@@ -21,14 +21,14 @@ test('distance fades on either side without changing the water mask, road, grass
   const bytes=mask(N+2,x=>x>=64),before=bytes.slice();
   const f=coastField(bytes,N+2);
   assert.deepEqual(bytes,before);
-  assert.equal(f.length,W*W);
+  assert.equal(f.length,2*W*W);
   assert.equal(at(f,63,23),at(f,64,23));
   for(let j=0;j<8;j++){
     assert.ok(at(f,64+j,32)>at(f,65+j,32));
     assert.equal(at(f,64+j,32),at(f,63-j,32));
   }
   assert.equal(at(f,76,32),0);
-  assert.equal(Math.max(...f.slice(0,W)),0);
+  assert.equal(Math.max(...f.slice(0,2*W)),0);
 });
 
 test('a beach contributes through the halo into adjacent and diagonal offshore slots',()=>{
@@ -95,9 +95,54 @@ test('the shelf reuses the existing depth sampler, leaving regional bathymetry i
     const quality={id,deviceClass:'desktop',water:id==='low'?'simple':'full'};
     const f=fragment(flightMaterial({quality,night,daylight:!night},shared));
     assert.equal(f.match(/uniform sampler2D uDepthTex;/g)?.length,1);
-    assert.match(f,/uNight<\.5[^{}]+\{\s*shelfNear=coastProximity/);
+    assert.match(f,/if\(uNight<\.5\)shelfNear=rim\.r\*coverage\*smoothstep\(-\.066,\.04,uShelfSolar\)/);
+    assert.match(f,/explicitCoast>\.001 && rim\.g>\.45 && land>\.97 && image\.a<\.995 && abs\(vSfWorld\.y\)<14\./);
     assert.match(f,/textureLod\(uDepthTex,/);
     assert.doesNotMatch(f,/textureGrad\(uDepthTex/);
   }
   assert.equal(fragment(createTerrainMaterial(shared,{})),original);
+});
+
+function coastLayer(properties,x0,x1) {
+  return {extent:N,length:1,feature:()=>({type:3,properties,
+    loadGeometry:()=>[[{x:x0,y:0},{x:x1,y:0},{x:x1,y:N},{x:x0,y:N},{x:x0,y:0}]]})};
+}
+const ocean=coastLayer({class:'ocean'},64,N);
+const beach=coastLayer({class:'sand',subclass:'beach'},3,64);
+
+test('only an actual, nearby marine beach carries a dry correction mask',()=>{
+  const day=mask(N+2,x=>x>=64), before=day.slice();
+  const f=coastField(day,N+2,beach,ocean);
+  assert.equal(at(f,63,43,1),255);
+  assert.equal(at(f,58,43,1),255);
+  assert.equal(at(f,24,43,1),0);
+  assert.equal(at(f,64,43,1),0);
+  assert.equal(at(f,N,43,1),0);
+  assert.deepEqual(day,before);
+  for(const properties of [{class:'sand'},{class:'sand',subclass:'dune'},
+    {class:'glacier'},{class:'ice'},{class:'industrial'},{class:'rock'},{class:'wetland'}]) {
+    const other=coastLayer(properties,3,64);
+    const g=coastField(day,N+2,other,ocean);
+    assert.equal(at(g,62,43,1),0);
+  }
+  for(const properties of [{class:'lake'},{class:'river'},{class:'salt_pond'},
+    {class:'lake',intermittent:1}]) {
+    const other=coastLayer(properties,64,N);
+    assert.equal(coastField(day,N+2,beach,other),undefined);
+  }
+});
+
+test('the dark mask reads only wet alpha, cannot glow, and never enables a daylight shelf',()=>{
+  const night=mask(N+2,()=>true);
+  for(let i=0;i<night.length;i+=4) {
+    night[i+1]=255;
+    night[i+3]=(i/4)%(N+2)<65?255:0;
+  }
+  const before=night.slice();
+  assert.equal(coastField(night,N+2,null,ocean,true),undefined);
+  const field=coastField(night,N+2,beach,ocean,true);
+  assert.equal(at(field,62,43,1),255);
+  assert.equal(at(field,65,43,1),0);
+  for(let i=0;i<field.length;i+=2)if(field[i]!==0)assert.fail('unexpected night glow');
+  assert.deepEqual(night,before);
 });

@@ -13,12 +13,12 @@ function strand(p) {
   if(p.class==='rock'||p.subclass==='scrub')return 154;
   return 0;
 }
-function coastCover(layer,rgba,size,coords) {
+function coastCover(layer,rgba,size,coords,night) {
   let mask;
   const s=coastSide,n=coastCells,r=coastRim;
   // Native green at full strength already identifies woodland. Reuse
   // it instead of decoding thousands of forest rings a second time.
-  for(let y=1;y<=n;y++) {
+  if(!night)for(let y=1;y<=n;y++) {
     const row=4*size*coords[y];
     for(let x=1;x<=n;x++) {
       const i=row+4*coords[x];
@@ -47,7 +47,16 @@ function marineCover(layer) {
   },null,n);
   return sea;
 }
-export function coastField(bytes,size,layer,water) {
+export function coastField(bytes,size,layer,water,night=false) {
+  // The night field encodes lamps rather than land cover. Only beach
+  // repairs apply then, so avoid building a shelf for other night tiles.
+  if(night) {
+    let sand=false;
+    for(let i=0;i<layer?.length;i++) {
+      if(strand(layer.feature(i).properties)===255){sand=true;break;}
+    }
+    if(!sand)return;
+  }
   const rgba=new Uint8Array(bytes);
   const n=coastCells,r=coastRim,s=coastSide;
   if(rgba.length!==size*size*4 || size<n+2)return;
@@ -61,20 +70,20 @@ export function coastField(bytes,size,layer,water) {
     let left;
     for(let x=0;x<=n+1;x++) {
       const sample=start+4*coords[x];
-      const wet=rgba[sample]>=128?1:0;
+      const wet=(night ? rgba[sample+1]<128 : rgba[sample]>=128)?1:0;
       const edgeX=x>0 && left!==wet;
       const edgeY=y>0 && row[x]!==wet;
       const k=(r+y-1)*s+r+x-1;
       if((edgeX||edgeY) && water && !sea)sea=marineCover(water);
       if((edgeX||edgeY) && (!sea || sea[k] || sea[k-1] || sea[k+1] || sea[k-s] || sea[k+s])) {
         if(!field){
-          cover=coastCover(layer,rgba,size,coords);
+          cover=coastCover(layer,rgba,size,coords,night);
           field=new Uint8Array(s*s);
         }
         // Preserve a narrow bank at paved quays and bridge piers.
         // A natural cover follows the shore with a longer falloff.
-        const paved=rgba[sample-2]>96 || (edgeX && rgba[start+4*coords[x-1]-2]>96)
-          || (edgeY && rgba[4*(size*coords[y-1]+coords[x])]>96);
+        const paved=!night && (rgba[sample-2]>96 || (edgeX && rgba[start+4*coords[x-1]-2]>96)
+          || (edgeY && rgba[4*(size*coords[y-1]+coords[x])]>96));
         const weight=cover ? Math.min(1,cover[k]/219) : 0;
         const crest=paved ? 164 : 181+Math.round(63*weight);
         field[k]=Math.max(field[k],crest);
@@ -86,7 +95,19 @@ export function coastField(bytes,size,layer,water) {
   }
   if(!field)return;
   spread(field);
-  return field;
+  // A high confidence beach sample is a polygon interior. No propagated
+  // value can reach 255. Never extrapolate ground from sand alone, an
+  // inland shore, rock or a clipped field in the neighbouring slot.
+  const payload=new Uint8Array(field.length*2);
+  let beach=false;
+  for(let i=0;i<field.length;i++){
+    if(!night)payload[2*i]=field[i];
+    if(sea && cover?.[i]===255 && field[i]>=63) {
+      payload[2*i+1]=255;
+      beach=true;
+    }
+  }
+  if(!night||beach)return payload;
 }
 
 function spread(field) {

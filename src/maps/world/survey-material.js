@@ -48,7 +48,7 @@ varying vec2 vGroundOffset;
 uniform highp sampler2DArray uWorldImages;
 uniform vec4 uPhotoPage[40];
 uniform sampler2D uEarth, uLagoon;
-uniform float uSurfaceFade, uSnowLine, uLagoonBlend, uNight;
+uniform float uSurfaceFade, uSnowLine, uLagoonBlend, uNight, uShelfSolar;
 uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
@@ -80,6 +80,30 @@ vec2 sfNightLod(vec2 xz,float lod) {
 ${shelfGLSL}
 ${photoSamples}
 ${streetSamples}
+// Sample the local sand colour only inside a mapped dry beach gap.
+// Reuse the existing 20-page survey and reject blue water and black
+// voids. Clamping to the resident page avoids fetching unrelated slots.
+vec3 localStrand(vec2 geo) {
+  const vec3 sand=vec3(.76,.718,.605);
+  vec2 at=geo*20.;
+  vec2 key=wrapCell(uGeoWhole*20.+floor(at),20.);
+  int i=surveyIndex(key,18);
+  vec4 tag=uPhotoPage[i];
+  if(tag.z<=0. || tag.w<1.5 || any(notEqual(tag.xy,key)))return sand;
+  vec3 tint=vec3(0.);
+  float weight=0.;
+  for(int j=0;j<8;j++) {
+    float theta=.7853981634*float(j);
+    vec2 offset=vec2(cos(theta)/max(.25,uGeoBasis.x),sin(theta));
+    vec2 f=fract(at)+offset*.019;
+    if(any(lessThan(f,vec2(.001))) || any(greaterThan(f,vec2(.999))))continue;
+    vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
+    float trust=smoothstep(.43,.85,c.r)*smoothstep(-.06,.015,c.r-c.b);
+    tint+=c.rgb*trust;
+    weight+=trust;
+  }
+  return mix(sand,(tint+.36*sand)/(weight+.36),smoothstep(0.,1.,tag.z));
+}
 vec4 worldPhoto() {
   vec2 geo=relativeUV(vGroundOffset);
   vec2 absolute=uGeoWhole+geo;
@@ -115,11 +139,31 @@ vec4 worldPhoto() {
   if(coverage>.001) {
     // A vector ocean polygon defines dry holes and islands as well as
     // the water. Restore those holes only where RGB guessed the shoreline.
-    if(uNight<.5 && (features.b>.001 || image.a<.999) && abs(vSfWorld.y)<42.) {
-      shelfNear=coastProximity(streetTap)*coverage*(1.-smoothstep(7.,42.,abs(vSfWorld.y)));
+    vec2 rim=vec2(0.);
+    if(((uNight<.5 && features.b>.001) || image.a<.999) && abs(vSfWorld.y)<42.) {
+      rim=coastProximity(streetTap);
+      // Fade before the cover switches to night lamp masks at −4°.
+      if(uNight<.5)shelfNear=rim.r*coverage*smoothstep(-.066,.04,uShelfSolar)
+        *(1.-smoothstep(7.,42.,abs(vSfWorld.y)));
     }
     float shore=uCoverSlots[int(streetTap.z)].w;
     float land=uNight>.5 ? features.a : 1.-features.b;
+    // Cloud masks and overexposed white sand can leave rectangular
+    // holes even inside an explicit land mask. Only infill a mapped
+    // beach near the sea, and require dry, unpaved high-res coverage.
+    if(explicitCoast>.001 && rim.g>.45 && land>.97 && image.a<.995 && abs(vSfWorld.y)<14.) {
+      float confidence=coverage*explicitCoast*smoothstep(.45,.67,rim.g)
+        *smoothstep(.97,1.,land)*(1.-smoothstep(4.,14.,abs(vSfWorld.y)));
+      // Footways are drawn over the sand below. Suppress only paved
+      // centres or raised decks, never the antialiased path shoulders.
+      if(uNight<.5 && features.r>.44) {
+        vec4 street=surveyClasses(streetTap);
+        confidence*=1.-smoothstep(.44,.67,features.r)*max(street.y,1.-street.z);
+      }
+      vec3 grains=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
+      vec3 color=localStrand(geo)*(1.+grains.r*.17+grains.g*.12);
+      image=blendSurvey(image,vec4(color,1.),confidence*(1.-image.a));
+    }
     float strength=coverage*(1.-explicitCoast);
     if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
       float filled=(1.-image.a)*land*strength;
@@ -179,7 +223,7 @@ function fragment(sh) {
       #include <opaque_fragment>`);
 }
 
-const plain = {key:'-survey-night-spill-shelf',vertex,fragment};
+const plain = {key:'-survey-night-spill-strand',vertex,fragment};
 const slopes = slopeSurvey(plain);
 
 export function flightMaterial(ctx,shared) {
@@ -197,7 +241,8 @@ export function flightMaterial(ctx,shared) {
     get clouds() { return terrainMaterialState.clouds; },
     survey:survey(),
   };
-  const material=createTerrainMaterial(shared,{},null,state);
+  const solar=ctx.sunDirection?.y ?? (ctx.night ? -1 : 1);
+  const material=createTerrainMaterial(shared,{uShelfSolar:{value:solar}},null,state);
   // The survey mesh survives live preset changes. The SF cache key includes
   // state.survey.key, so the two programs can be switched back and forth.
   if(eligible)material.onBeforeRender=()=>{

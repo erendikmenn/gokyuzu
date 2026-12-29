@@ -93,24 +93,24 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   maps.needsUpdate=true;
   renderer.initTexture(maps);
   // Replace the open-water pixel only when the first coastal page arrives.
-  // A single R8 atlas reuses the existing SF depth sampler and its lifetime.
+  // A single RG8 atlas reuses the existing SF depth sampler and its lifetime.
   const shelfOffset=new T.Vector3();
   function shelf(slot,field) {
     const dim=coastSide*side;
-    if(!field || field.length!==coastSide*coastSide)return false;
+    if(!field || field.length!==2*coastSide*coastSide)return false;
     // Publish only initialized tiles. A failed secondary upload must
     // not discard the primary terrain, city or aeroway for this slot.
     const old=shared.uDepthTex.value;
     let atlas=old,src;
     try {
       if(old.image.width!==dim) {
-        atlas=new T.DataTexture(null,dim,dim,T.RedFormat);
+        atlas=new T.DataTexture(null,dim,dim,T.RGFormat);
         atlas.magFilter=atlas.minFilter=T.LinearFilter;
         atlas.source.dataReady=false;
         atlas.needsUpdate=true;
         renderer.initTexture(atlas);
       }
-      src=new T.DataTexture(field,coastSide,coastSide,T.RedFormat);
+      src=new T.DataTexture(field,coastSide,coastSide,T.RGFormat);
       shelfOffset.set((slot%side)*coastSide,Math.floor(slot/side)*coastSide,0);
       renderer.copyTextureToTexture(src,atlas,null,shelfOffset);
       if(old!==atlas) {

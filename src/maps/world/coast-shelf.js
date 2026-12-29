@@ -5,19 +5,19 @@ import { coastSide, coastRim, coastCells } from './coast-field.js';
 // distance. These values never enter the flight or collision model.
 export const shelfGLSL=/* glsl */`
 float shelfNear=0.;
-float shelfTile(ivec2 slot,vec2 st,vec2 address,ivec2 offset) {
+vec2 shelfTile(ivec2 slot,vec2 st,vec2 address,ivec2 offset) {
   ivec2 tile=(slot+offset+uCoverSide)%uCoverSide;
   vec4 key=uCoverSlots[tile.x+uCoverSide*tile.y];
   vec2 index=address+vec2(offset);
-  if(key.w<1.5 || key.z<=0. || any(notEqual(key.xy,vec2(mod(index.x,16384.),index.y))))return 0.;
+  if(key.w<1.5 || key.z<=0. || any(notEqual(key.xy,vec2(mod(index.x,16384.),index.y))))return vec2(0.);
   vec2 pixel=vec2(tile)*${coastSide}.+${coastRim}.+(st-vec2(offset))*${coastCells}.;
-  return textureLod(uDepthTex,pixel/float(textureSize(uDepthTex,0).x),0.).r*key.z;
+  return textureLod(uDepthTex,pixel/float(textureSize(uDepthTex,0).x),0.).rg*key.z;
 }
-float coastProximity(vec3 tap) {
+vec2 coastProximity(vec3 tap) {
   ivec2 slot=ivec2(int(tap.z)%uCoverSide,int(tap.z)/uCoverSide);
   vec2 address=uCoverSlots[int(tap.z)].xy;
   vec2 st=(tap.xy-.5)/vec2(textureSize(uCoverMap,0).xy-2);
-  float near=shelfTile(slot,st,address,ivec2(0));
+  vec2 near=shelfTile(slot,st,address,ivec2(0));
   vec2 edge=min(st,1.-st);
   const float span=${coastRim-.5}/${coastCells}.;
   ivec2 dir=ivec2(sign(st-.5));
