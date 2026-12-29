@@ -22,10 +22,11 @@ globalThis.document={createElement(){return {
 globalThis.Worker=class {
   constructor(){this.sent=[];workers.push(this);}
   postMessage({bitmap,mask},transfer){
-    assert.deepEqual(transfer,[mask]);
-    assert.equal(mask.width,1);
+    const copy=mask||bitmap;
+    assert.deepEqual(transfer,[copy]);
+    assert.equal(copy.width,1);
     assert.equal(bitmap.width,1);
-    mask.width=0;
+    copy.width=0;
     this.sent.push(bitmap);
   }
   reply(){this.onmessage({data:rgba()});}
@@ -36,7 +37,7 @@ globalThis.irtifaAtlas={async waterMask(){
   crops.push(crop);
   return crop;
 }};
-const {chartWater}=await import('../src/ui/chart-water.js');
+const {chartWater,regionalInk}=await import('../src/ui/chart-water.js');
 const a={width:1,height:1},b={width:1,height:1};
 const tile='s2/4/220/200.webp';
 const first=new AbortController(),second=new AbortController();
@@ -65,6 +66,35 @@ workers[0].reply();
 assert.equal(workers[1].sent.length,1,'old reply cannot complete a later request');
 workers[1].reply();
 assert.notEqual(await fresh,a);
+// The larger panning snapshot can share this worker. An obsolete
+// regional reply must not paint over the next request or transfer
+// the original chart canvas out of the UI thread.
+const snapshots=[];
+globalThis.createImageBitmap=async source=>{
+  const copy={width:source.width,height:source.height,closed:0,close(){this.closed++;}};
+  snapshots.push(copy);
+  return copy;
+};
+const source=document.createElement('canvas');
+source.width=source.height=1;
+const panA=new AbortController(),panB=new AbortController();
+const running=regionalInk(source,[],panA.signal),pending=regionalInk(source,[],panB.signal);
+await yieldTurn();
+assert.equal(workers.length,2);
+assert.equal(workers[1].sent.length,2);
+panB.abort();panA.abort();
+assert.equal(await pending,null);
+assert.equal(await running,null);
+assert.equal(snapshots[0].width,0);
+assert.equal(snapshots[1].width,1);
+const replacement=regionalInk(source,[]);
+await yieldTurn();
+workers[1].reply();
+assert.equal(workers[1].sent.length,3);
+workers[1].reply();
+assert.equal(await replacement,source);
+assert.equal(source.width,1);
+assert.ok(snapshots.every(s=>s.closed===1));
 listeners.get('pagehide')();
 assert.ok(workers[1].closed);
 assert.equal(timers.size,0);
@@ -77,6 +107,7 @@ assert.notEqual(await blocked,a,'reacquire the transferred crop on worker failur
 assert.notEqual(await waiting,b,'pending crop still works without a worker');
 assert.ok(workers[2].closed);
 assert.notEqual(await chartWater(a,tile),a);
+assert.equal(await regionalInk(source,[]),source,'direct fallback after timeout');
 assert.equal(workers.length,3,'avoid a failure loop');
 assert.equal(timers.size,0);
 assert.equal(listeners.size,0);

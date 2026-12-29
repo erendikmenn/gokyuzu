@@ -11,25 +11,62 @@ export function cleanMarineAlpha(samples,coast) {
   }
 }
 
+// Plain pixel arithmetic, used on the chart worker or on the original
+// canvas if the platform cannot transfer an image. Keep it self-contained.
+export function gradeChartPixels(p,width,height,regional,gaps){
+  function marine(p,i){
+    const r=p[i],g=p[i+1],b=p[i+2];
+    return (b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43;
+  }
+  // A dark forest is still land. Apply the old photograph-only guess
+  // solely to pages where no coastline mask could be read.
+  if(gaps)for(const [l,t,r,b] of gaps){
+    const end=Math.min(r,width);
+    for(let y=Math.max(0,t);y<Math.min(b,height);y++)
+      for(let x=Math.max(0,l);x<end;x++){
+        const i=(y*width+x)*4;
+        if(marine(p,i))p[i+3]=0;
+      }
+  }
+  for(let i=0;i<p.length;i+=4){
+    // Suppress the faint outer eighth of a filtered mask on both sides,
+    // preserving a smooth, half-covered shoreline through the middle.
+    const a=gaps ? Math.max(0,Math.min(1,(p[i+3]-32)/191)) : marine(p,i)?0:1;
+    if(!a){
+      p[i]=10; p[i+1]=24; p[i+2]=42;
+    }else if(regional){
+      const r=p[i],g=p[i+1],b=p[i+2], grey=.24*r+.68*g+.08*b;
+      p[i]=10+a*(r*.45+grey*.34+14);
+      p[i+1]=24+a*(g*.47+grey*.37+2);
+      p[i+2]=42+a*(b*.49+grey*.4-13);
+    }
+    if(gaps)p[i+3]=255;
+  }
+}
+
 // All three chart surfaces use the same mask. Keep one worker only while
 // charts are busy. One transferable at a time bounds the number of live
 // readbacks and lets a cancelled change of view leave the queue immediately.
-function chartWorker(clean) {
+function chartWorker(clean,grade) {
   let ctx;
-  self.onmessage = ({data:{bitmap,mask}}) => {
+  self.onmessage = ({data:{bitmap,mask,gaps}}) => {
     try {
       const w=bitmap.width,h=bitmap.height;
       if(!ctx || ctx.canvas.width!==w || ctx.canvas.height!==h)
         ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
       ctx.globalCompositeOperation='copy';
-      ctx.drawImage(mask,0,0,w,h);
-      const coast=ctx.getImageData(0,0,w,h);
+      let coast;
+      if(mask){
+        ctx.drawImage(mask,0,0,w,h);
+        coast=ctx.getImageData(0,0,w,h);
+      }
       ctx.drawImage(bitmap,0,0);
       const samples=ctx.getImageData(0,0,w,h);
-      clean(samples.data,coast.data);
+      if(coast)clean(samples.data,coast.data);
+      else grade(samples.data,w,h,true,gaps);
       self.postMessage(samples,[samples.data.buffer]);
     } catch { self.postMessage(null); }
-    finally { mask.close();bitmap.close(); }
+    finally { mask?.close();bitmap.close(); }
   };
 }
 
@@ -65,18 +102,19 @@ function pump() {
   running=next;
   timeout=setTimeout(fail,2000);
   try {
-    // The original bitmap belongs to the caller. Transfer only the atlas
-    // crop, which was created for this request and can be recreated on error.
-    worker.postMessage({bitmap:next.bitmap,mask:next.mask},[next.mask]);
+    // Only the independent mask crop or the chart snapshot is ours
+    // to transfer. Never detach a caller's high resolution photograph.
+    const {bitmap,mask,gaps}=next;
+    worker.postMessage({bitmap,mask,gaps},[mask||bitmap]);
   } catch { fail(); }
 }
 
-function compose(bitmap,mask,signal) {
+function compose(bitmap,mask,signal,gaps) {
   if(unavailable || !globalThis.Worker || !globalThis.OffscreenCanvas)return null;
   if(!worker){
     let url;
     try {
-      const source='('+chartWorker.toString()+')('+cleanMarineAlpha.toString()+');';
+      const source='('+chartWorker.toString()+')('+cleanMarineAlpha.toString()+','+gradeChartPixels.toString()+');';
       url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
       const instance=worker=new Worker(url,{name:'chart coastline'});
       instance.onmessage=({data})=>{
@@ -92,7 +130,7 @@ function compose(bitmap,mask,signal) {
     finally { if(url)URL.revokeObjectURL(url); }
   }
   return new Promise(resolve=>{
-    const task={bitmap,mask,resolve(data){
+    const task={bitmap,mask,gaps,resolve(data){
       signal?.removeEventListener('abort',abort);
       resolve(data);
     }};
@@ -104,6 +142,28 @@ function compose(bitmap,mask,signal) {
     queued.add(task);
     pump();
   });
+}
+
+// The 1024² atlas read can block the WebGL flight when the pilot pans
+// to a new region. Share the same worker, cancellation and idle deadline.
+export async function regionalInk(canvas,gaps,signal){
+  if(signal?.aborted)return null;
+  let rgba,copy;
+  if(!unavailable && globalThis.Worker && globalThis.OffscreenCanvas && globalThis.createImageBitmap){
+    try{
+      copy=await createImageBitmap(canvas);
+      if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps);
+    }catch{/* fall through to the original pixels */}
+    finally{copy?.close();}
+  }
+  if(signal?.aborted)return null;
+  const {width,height}=canvas,ctx=canvas.getContext('2d');
+  if(!rgba){
+    rgba=ctx.getImageData(0,0,width,height);
+    gradeChartPixels(rgba.data,width,height,true,gaps);
+  }
+  ctx.putImageData(rgba,0,0);
+  return canvas;
 }
 
 // The caller retains ownership of the source bitmap. Decode at most

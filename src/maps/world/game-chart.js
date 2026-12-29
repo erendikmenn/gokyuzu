@@ -3,7 +3,7 @@ import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
-import { chartWater } from '../../ui/chart-water.js';
+import { chartWater, gradeChartPixels, regionalInk } from '../../ui/chart-water.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
 // spawn buttons and runway strokes are in the flight's grid, not the pack's.
@@ -277,8 +277,10 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   else {await layer(1);await layer(4);}
   if(signal?.aborted)return null;
   if(!painted)throw new Error('Empty local chart');
-  const result={img:tone(canvas,regional,gaps),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
-    // The alpha:false source remains fully opaque after tinting. The
+  const img=regional ? await regionalInk(chartTile(canvas),gaps,signal) : tone(canvas);
+  if(!img || signal?.aborted)return null;
+  const result={img,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
+    // The coast and land are fully opaque after tinting. The
     // navigation chart can skip underpainting it within these bounds.
     meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2,opaque:true}};
   if(missing.length)chartDetails(result,missing,span);
@@ -312,7 +314,7 @@ export function chartDetails(result,missing,span) {
         const g=patch.getContext('2d');
         g.fillStyle='#193650';g.fillRect(0,0,patch.width,patch.height);
         g.drawImage(source,0,0,patch.width,patch.height);
-        result.img.getContext('2d').drawImage(tone(patch,false),tile.l,tile.t);
+        result.img.getContext('2d').drawImage(tone(patch),tile.l,tile.t);
         tile.done=true;
         refresh();
       }finally{bitmap.close();}
@@ -345,40 +347,11 @@ export function chartDetails(result,missing,span) {
     pump();
   };
 }
-function marine(p,i){
-  const r=p[i],g=p[i+1],b=p[i+2];
-  return (b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43;
-}
-
-function tone(canvas,regional,gaps){
+function tone(canvas){
   const {width,height}=canvas;
   const toned=chartTile(canvas);
   const c=toned.getContext('2d'),rgba=c.getImageData(0,0,width,height);
-  const p=rgba.data;
-  // A dark forest is still land. Apply the old photograph-only guess
-  // solely to pages where no coastline mask could be read.
-  if(gaps)for(const [l,t,r,b] of gaps){
-    const end=Math.min(r,width);
-    for(let y=Math.max(0,t);y<Math.min(b,height);y++)
-      for(let x=Math.max(0,l);x<end;x++){
-        const i=(y*width+x)*4;
-        if(marine(p,i))p[i+3]=0;
-      }
-  }
-  for(let i=0;i<p.length;i+=4){
-    // Suppress the faint outer eighth of a filtered mask on both sides,
-    // preserving a smooth, half-covered shoreline through the middle.
-    const a=gaps ? Math.max(0,Math.min(1,(p[i+3]-32)/191)) : marine(p,i)?0:1;
-    if(!a){
-      p[i]=10; p[i+1]=24; p[i+2]=42;
-    }else if(regional){
-      const r=p[i],g=p[i+1],b=p[i+2], grey=.24*r+.68*g+.08*b;
-      p[i]=10+a*(r*.45+grey*.34+14);
-      p[i+1]=24+a*(g*.47+grey*.37+2);
-      p[i+2]=42+a*(b*.49+grey*.4-13);
-    }
-    if(gaps)p[i+3]=255;
-  }
+  gradeChartPixels(rgba.data,width,height,false);
   c.putImageData(rgba,0,0);
   return toned;
 }
