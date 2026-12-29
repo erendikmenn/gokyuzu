@@ -11,6 +11,8 @@
 // A heavy arrival at the close-in 28R exit tests the trailing left truck at the inner fillet:
 // node tests/ground-world-flight.mjs KLAX KSFO --map=path/to/map.json --wheels=KSFO --cross=10R,01R,01L --painted-holds --wasm
 // node tests/ground-world-flight.mjs KLAX KSFO --aircraft=b737 --map=path/to/map.json --wheels=KSFO --cross=10R --painted-holds
+// node tests/ground-world-flight.mjs KSFO RJTT --date-line --map=path/to/map.json --wheels=KSFO --wasm
+// node tests/ground-world-flight.mjs RJTT KSFO --date-line --map=path/to/map.json --wheels=KSFO
 // --wheels checks each moving contact over the named regional airport mesh.
 // --painted-holds verifies the nose stopped before each named crossing's native solid bars.
 // --cross checks the ordered arrival crossings and their separate Tower clearances.
@@ -38,6 +40,7 @@ import a320neo from '../src/aircraft/a320neo/spec.js';
 import b737 from '../src/aircraft/b737/spec.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { BAG, gateLoad } from '../src/ground/gate-load.js';
+import { distanceM, validPoint } from '../src/maps/world-airports/geo.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
 import { parallelTaxi } from '../src/maps/world/regional-taxi.js';
 import { worldAirfieldPlan } from '../src/maps/world/world-airfield-plans.js';
@@ -248,6 +251,41 @@ assert.notEqual(local.find(r=>r.ident===target.ident)?.landing,false,
 const km=Math.round(state.navRoute.remaining()/1000);
 const caption=document.querySelector('.gk-flight-atc'),calls=[];
 lever.throttle=1;
+// Watch the actual flight state on both sides of the antimeridian. A
+// wrapped longitude should never insert a discontinuity into the local
+// position, or move the aircraft farther than it flew in that step.
+function dateLineObserver() {
+  const [a,b]=runways.airports;
+  const eastbound=a.lon>b.lon;
+  assert.ok(Math.abs(a.lon-b.lon)>180,'--date-line requires a trans-Pacific route');
+  let last,crossing,maxStep=0;
+  return {
+    step(dt) {
+      const {x,z}=f.position,geo=utm.inv(x,-z);
+      assert.ok(validPoint(geo),'Bad coordinates at '+f.simTime);
+      if(last){
+        const ground=distanceM(last.geo,geo);
+        const local=Math.hypot(x-last.x,z-last.z);
+        const limit=Math.max(f.groundSpeed,last.speed)*dt+2;
+        assert.ok(local<=limit && ground<=limit,'Flight discontinuity at '+f.simTime);
+        maxStep=Math.max(maxStep,ground);
+        if(Math.abs(last.geo.lon-geo.lon)>180){
+          assert.ok(!crossing,'Repeated date line transition');
+          assert.equal(last.geo.lon>0,eastbound,'Date line crossed in the wrong direction');
+          assert.ok(Math.abs(local-ground)<.1,'Projected and geographic steps disagree');
+          crossing={t:f.simTime,dt,from:last.geo.lon,to:geo.lon,lat:geo.lat,
+            bank:f.roll,agl:f.agl,ias:f.ias,fuel:f.fuel,meters:ground};
+        }
+      }
+      last={x,z,geo,speed:f.groundSpeed};
+    },
+    verify() {
+      assert.ok(crossing,'Missing date line transition');
+      console.log('DATE',JSON.stringify({...crossing,maxStep}));
+    },
+  };
+}
+const lineCheck=args.includes('--date-line') && dateLineObserver();
 let engaged=false,selected=false,seconds=0;
 while(seconds<62000 && !landing.ending){
   if(!engaged){
@@ -273,12 +311,14 @@ while(seconds<62000 && !landing.ending){
   if(touchdown){lever.throttle=0;lever.brake=.65;}
   const dt=!engaged || f.agl<600 ? 1/30 : f.agl<3200 ? .08 : .18;
   step(dt);
+  if(lineCheck && engaged && !f.onGround)lineCheck.step(dt);
   if(!caption.hidden && calls.at(-1)!==caption.textContent)calls.push(caption.textContent);
   landing.update(dt,f);
   seconds+=dt;
 }
 assert.ok(engaged && takeoffs===1 && touchdown?.onRunway && f.onGround && landing.ending);
 assert.equal(selected,!!selection);
+if(lineCheck)lineCheck.verify();
 assert.ok(Math.abs(touchdown.verticalSpeed)<2 && f.fuel>0);
 const arrival=landing.last.runway;
 assert.equal(arrival,to+' '+target.ident);
