@@ -76,7 +76,7 @@ function regionStart(ctx,def,id,factories) {
     ()=>ctx.map.regions.read(id),()=>def.load?.(),
     ()=>ctx.loader.loadJSON(def.assets+'packs.json',{signal}),
     ()=>ctx.loader.loadJSON(def.data+'landmarks.json',{signal}),
-    ()=>ctx.playable ? factories.terrainInputs?.(def.assets,signal) : undefined,
+    ()=>factories.terrainInputs?.(def.assets,signal),
   ].map(async read=>read()));
   return {
     async read(){

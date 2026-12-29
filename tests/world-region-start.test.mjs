@@ -20,8 +20,8 @@ function request(name,init={}) {
 }
 const regions={read:id=>request(id)};
 let mounts=0,disposed=0,released=0;
-function start(){
-  const context={map:{fields:[],regions,utm},playable:true,loader:{loadJSON:request},focus:sea};
+function start(initial=false){
+  const context={map:{fields:[],regions,utm},playable:!initial,loader:{loadJSON:request},focus:initial?arrival:sea};
   const original={object:new Group(),stats:{},getHeight:()=>1,levelAt:()=>1,isWater:()=>true,
     update(){},showGlobe(value){this.visible=value;},dispose(){},updateSigns(){}};
   return streamRegions(context,original,registry,{
@@ -103,4 +103,19 @@ assert.equal(bytes.byteLength,0);
 assert.equal(released,2);
 assert.equal(mounts,1);
 assert.equal(quit.object.children.length,0);
+// Starting directly inside the original survey also opens both terrain
+// files before the navigation directory, pack or landmark list resolves.
+const cold=start(true);
+const first=batch();
+first['index.bin'].resolve(new ArrayBuffer(90));
+first['waves_lo.png'].resolve({name:'live',close(){throw Error('released a claimed wave');}});
+first.sf.resolve(metadata);
+first['landmarks.json'].resolve({});
+first['packs.json'].resolve({});
+await cold.ready;
+assert.equal(calls.length,0);
+assert.equal(cold.stats.region,'sf');
+assert.equal(mounts,2);
+cold.dispose();
+assert.equal(disposed,2);
 console.log('PASS simultaneous region start, quick re-entry, single consumer, late abort and disposal');
