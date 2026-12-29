@@ -19,6 +19,8 @@ import { checkClearance } from './world-landmark-clearance.mjs';
 // where several neighbours share a single render_height and MVT feature.
 const surveyed={
   'empire-state':[56,143,768,1154,1294,1734,2070,2646,3267,3433,4253],
+  chrysler:[13,14,14,14,19,21,29,32,32,32,32,34,52,59,59,75,92,92,165,178,186,199,
+    238,272,279,282,283,369,378,379,379,382,383,384,390,459,461,468,488,566,705,872],
   'us-bank-tower':[77,78,81,84,167,172,175,188,201,204,867,1028],
   'wilshire-grand':[528,541,679,6455],
   'crypto-arena':[13952],
@@ -67,6 +69,7 @@ const surveyed={
 // setbacks. Check their identity even if a different part has the same area.
 const adjoining={
   'empire-state':[[428,0,24],[1065,0,23]],
+  chrysler:[[330,0,11],[435,0,20],[807,0,22]],
 };
 const root='.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));

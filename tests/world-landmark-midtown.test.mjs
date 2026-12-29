@@ -1,10 +1,11 @@
 // CPU probes of the actual flight geometry, including the two different
 // bearings (the street grid and a moving chart's transported north).
 import assert from 'node:assert/strict';
-import { Group } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { movingChart } from '../src/maps/world/game-chart.js';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { close, measure } from './world-landmark-measure.mjs';
 
 function placement(site,detail,name,inside,outside,corners) {
@@ -58,7 +59,7 @@ function lighting(site,detail) {
   assert.deepEqual(day.index.array,night.index.array);
   assert.deepEqual(day.attributes.position.array,night.attributes.position.array);
   const {position:p,color:c}=night.attributes,base=day.attributes.color;
-  const pixels=test=>{
+  const vertices=test=>{
     let count=0;
     for(let i=0;i<p.count;i++)
       if(test(p.getY(i),c.getX(i),c.getY(i),c.getZ(i),base.getX(i)))count++;
@@ -67,9 +68,9 @@ function lighting(site,detail) {
   const tris=day.index.count/3;
   assert.equal(day.groups.length,0);
   assert.ok(tris<(detail?12000:2400));
-  assert.ok(pixels((y,r,g,b)=>y>20&&y<185&&r>.38&&r>g&&g>b)>=4,site.id+' occupied offices');
-  assert.ok(pixels((y,r,g,b,d)=>y>20&&y<185&&r<.1&&d>.22)>40,site.id+' unlit masonry');
-  return {pixels,tris,dispose(){day.dispose();night.dispose();}};
+  assert.ok(vertices((y,r,g,b)=>y>20&&y<185&&r>.38&&r>g&&g>b)>=4,site.id+' occupied offices');
+  assert.ok(vertices((y,r,g,b,d)=>y>20&&y<185&&r<.1&&d>.22)>40,site.id+' unlit masonry');
+  return {vertices,tris,dispose(){day.dispose();night.dispose();}};
 }
 
 function empire(detail) {
@@ -103,8 +104,8 @@ function empire(detail) {
   }
   const l=lighting(site,detail);
   for(const [y,Y] of [[255,290],[290,330],[330,378]])
-    assert.ok(l.pixels((h,r,g,b)=>h>=y&&h<Y&&r>.12&&r>g&&g>b)>8,'warm crown '+y);
-  assert.ok(l.pixels((y,r,g,b)=>y>442&&r>.7&&g<.06&&b<.06)>=8,'red warning light');
+    assert.ok(l.vertices((h,r,g,b)=>h>=y&&h<Y&&r>.12&&r>g&&g>b)>8,'warm crown '+y);
+  assert.ok(l.vertices((y,r,g,b)=>y>442&&r>.7&&g<.06&&b<.06)>=8,'red warning light');
   placement(site,detail,'Empire State Building',[[0,0],[-.4,-2.9],[60,-30]],
     [[-74.53,13],[-83,-17.95],[40,34]],4);
   m.dispose();
@@ -112,7 +113,107 @@ function empire(detail) {
   return l.tris;
 }
 
+// Probe the first surface seen by an approaching pilot. A buried light or
+// a single bright spire must not satisfy a crown check. The central dark
+// triangles are individual faces, each between two successive white arcs.
+function checkFans(site,detail) {
+  const g=landmarkGeometry({...site,bearing:0},1,detail);
+  const mesh=new Mesh(g,new MeshBasicMaterial({side:DoubleSide}));
+  const ray=new Raycaster(),colors=g.attributes.color;
+  const tiers=[[235,11.1],[242,10.04],[249,8.62],[256,6.82],[262,4.96],[267,3.86],[272,2.84]];
+  for(const [x,z] of [[1,0],[0,-1],[-1,0],[0,1]]) {
+    function probe(u,y) {
+      ray.set(new Vector3(x*42+z*u,y,z*42-x*u),new Vector3(-x,0,-z));
+      const hit=ray.intersectObject(mesh,false)[0];
+      assert.ok(hit,'enclosed crown at '+y);
+      const {a,b,c}=hit.face;
+      return {id:hit.faceIndex,r:colors.getX(a),g:colors.getY(a),b:colors.getZ(a),
+        depth:hit.point.x*x+hit.point.z*z,vertices:[a,b,c]};
+    }
+    const windows=new Set();
+    let below=227;
+    for(const [h,r] of tiers) {
+      const lip=probe(0,h-.4),pane=probe(0,(h+below)/2);
+      assert.ok(lip.r>.5&&lip.b>lip.r&&lip.b-lip.r<.12&&lip.g>.5,'white lip at '+h);
+      close(lip.depth,r+.3,.2,'receding crown radius');
+      assert.ok(pane.vertices.every(i=>colors.getX(i)<.015&&colors.getZ(i)<.015),'dark fan glass');
+      const ys=pane.vertices.map(i=>g.attributes.position.getY(i)).sort((a,b)=>a-b);
+      close(ys[0],ys[1],.01,'window base');
+      assert.ok(ys[2]-ys[1]>2.5,'triangular light opening');
+      windows.add(pane.id);
+      // Follow the band down both flanks. The far arch uses longer chords.
+      for(const s of [-1,1]) {
+        let seen=false;
+        for(let dy=.16*r;dy<.56*r+.8;dy+=.2) {
+          const point=probe(.74*s*r,h-dy);
+          if(point.r>.5&&Math.abs(point.depth-r)<1)seen=true;
+        }
+        assert.ok(seen,'arched edge at '+h);
+      }
+      below=h;
+    }
+    assert.equal(windows.size,7,'separate apertures on each of the four faces');
+  }
+  g.dispose();
+  mesh.material.dispose();
+}
+
+function chrysler(detail) {
+  const m=measure('chrysler',detail),{site}=m;
+  close(site.lon,-73.9753327,1e-7);
+  close(site.lat,40.7516013,1e-7);
+  close(site.bearing,29,.05);
+  close(m.max.y,318.9,.0001);
+  for(const [x,z,h] of [[-23,0,15],[19,1,15],[-30,-22,50],[25,-28,50],[-24,18,70],
+    [17,-23,70],[21,-18,80],[6,18.5,90],[-12,15,185],[13,-12,185],[5,17,199],[0,0,318.9]])
+    close(m.roof(x,z),h,.001,'Chrysler setback '+x+','+z);
+  for(const [x,z] of [[27,16],[26,1],[31,-15]])
+    assert.equal(m.roof(x,z),undefined,'clear of east party wall');
+  for(const s of [-1,1]) {
+    for(const t of [-1,1]) {
+      // Each corner has two distinct projecting heads, one on each face.
+      const a=m.hit([s*8.18,198.72,t*40],[0,0,-t]);
+      const b=m.hit([s*40,198.72,t*8.18],[-s,0,0]);
+      assert.ok(a.z*t>21.48&&b.x*s>18.2,'projecting eagle beaks');
+      if(detail) {
+        assert.ok(m.hit([s*8.18,199.91,t*40],[0,0,-t]).z*t>21.2,'raised brow');
+        assert.ok(m.hit([s*8.18,197,t*40],[0,0,-t]).z*t<19,'tapered neck');
+      }
+    }
+    close(m.hit([s*45,35,0],[-s,0,0]).x*s,14.22,.18,'open side of H');
+  }
+  if(detail) {
+    for(const x of [-8.25,0,8.25]) {
+      const edge=h=>m.hit([x,h,35],[0,0,-1]).z;
+      assert.ok(edge(88.5)>edge(89.6)+.06&&edge(89.6)>edge(89.94)+.1,'hub, rim and frieze');
+    }
+    const facade=y=>m.hit([2,y,30],[0,0,-1]).z;
+    for(let i=0;i<26;i++) {
+      const y=91.5+i*93/26;
+      assert.ok(facade(y+1)>facade(y+2.75)+.06,'horizontal window band '+i);
+    }
+  }
+  close(m.hit([0,282,40],[0,0,-1]).z,.72,.01,'steel crown to needle');
+  assert.ok(m.hit([0,316,40],[0,0,-1]).z<.2,'slender needle');
+  checkFans(site,detail);
+  placement(site,detail,'Chrysler Building',[[0,0],[-23.15,.7],[20.85,-.73],[-7.5,23.77],[15.2,-19.8]],
+    [[27.95,16.8],[42.24,-19.56],[47.65,15.37],[24,1]],8);
+  const l=lighting(site,detail);
+  m.dispose();
+  l.dispose();
+  return l.tris;
+}
+
 for(const detail of [false,true]) {
-  const esb=empire(detail);
-  console.log('PASS Empire State Building',detail?'near':'far',esb,'triangles, setbacks, lights and grade');
+  const esb=empire(detail),ch=chrysler(detail);
+  const lower=['one-wtc','liberty'].map(id=>{
+    const g=landmarkGeometry(landmarkSites.find(s=>s.id===id));
+    const count=g.index.count/3;
+    g.dispose();
+    return count;
+  });
+  const total=esb+ch+lower[0]+lower[1];
+  assert.ok(esb+ch<(detail?12000:2400),'combined Midtown budget');
+  assert.ok(total<12000,'New York including Lower Manhattan '+total);
+  console.log('PASS Manhattan',detail?'near':'far',esb,'Empire State,',ch,'Chrysler,',total,'total triangles');
 }

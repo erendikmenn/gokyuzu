@@ -36,13 +36,15 @@ function lamp(m,rgb,day) {
 }
 
 function offices(m,p,width,y,top,seed) {
-  // The two end walls and four projecting wings carry the full 42 rows
-  // between the 30th and 72nd floor. Deep piers continue past the spandrels.
-  const bays=Math.round(width/3), pitch=width/bays, h=(top-y)/42;
+  // Between floors 30 and 72 the four projecting wings show each storey.
+  // Pair the spandrels on the two long returns, keeping the floor pitch
+  // for the individual lit panes. Piers continue past the spandrels.
+  const bays=Math.round(width/3),pitch=width/bays,h=(top-y)/42;
+  const step=width>30?2:1;
   panel(m,p,0,y+.21,width-.46,top-y-.61,.06,glass);
   for(let i=0;i<42;i++) {
     const base=y+i*h;
-    panel(m,p,0,base,width-.38,h*.36,.13,i%3?0x837f76:0x958f82);
+    if(i%step===0)panel(m,p,0,base,width-.38,h*.36,.13,i%3?0x837f76:0x958f82);
     const key=(seed*53+i*17+i*i*3)%67;
     if(key<11) {
       const u=((key*5+seed)%bays+.5)*pitch-width/2;
@@ -55,7 +57,7 @@ function offices(m,p,width,y,top,seed) {
     const x=i*pitch-width/2+(i===0?w/2:i===bays?-w/2:0);
     const d=end?.67:i%3?.26:.49;
     panel(m,p,x,y,w,top-y,d,limestone);
-    if(!end&&i!==bays/2)continue;
+    if(!end)continue;
     // Return the edge of each major pilaster into the glass.
     for(const s of sides) {
       const a=x+s*w/2;
@@ -87,7 +89,7 @@ function empireBase(m) {
     if(!m.detail)return;
     for(const y of [1.2,7.25,11.68])
       panel(m,p,0,y,w-.9,y<2?4.5:2.57,.09,y<2?glass:steel);
-    const n=Math.round(w/8.6);
+    const n=Math.round(w/10.4);
     for(let k=0;k<=n;k++) {
       const x=(w-1.8)*(k/n-.5);
       panel(m,p,x,.7,1.74,14.9,.2,limestone);
@@ -124,7 +126,7 @@ function empireSteps(m) {
     elevations(outline,(p,w,i)=>{
       if(w<6.5)return;
       if(y===115&&i%6!==5&&m.detail)offices(m,p,w,y,top,i);
-      else if(y>=115)flutes(m,p,w,y,top,Math.round(w/(m.detail?4.9:7.4)),i);
+      else if(y>=115)flutes(m,p,w,y,top,Math.round(w/(m.detail?5.5:7.4)),i);
     });
     if(top===320) {
       // One unbroken rail, also around the four clipped corners.
@@ -143,14 +145,14 @@ function empireSteps(m) {
     const along=(x,z)=>wall(x-.43,s*z-.13,0,s);
     const end=x=>wall(s*x-.43,-.13,s,0);
     if(m.detail) {
-      flutes(m,end(46.95),41.4,17,75,11,1+s);
-      flutes(m,end(33.9),28.5,90,115,7,4+s);
+      flutes(m,end(46.95),41.4,17,75,10,1+s);
+      flutes(m,end(33.9),28.5,90,115,6,4+s);
       flutes(m,along(0,20.7),28.2,17,115,8,3+s);
       for(const t of sides) {
         flutes(m,along(t*41.2,20.7),11.5,17,75,3,5+s);
         flutes(m,along(t*24.78,25.1),21.35,17,90,6,5+t);
-        flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,4,7+t);
-        flutes(m,along(t*21,20.7),13.7,90,115,4,6+t);
+        flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,3,7+t);
+        flutes(m,along(t*21,20.7),13.7,90,115,3,6+t);
       }
     } else {
       flutes(m,end(46.95),41.4,17,75,5,s+1);
@@ -202,4 +204,174 @@ export function empireState(m) {
   empireBase(m);
   empireSteps(m);
   empireMast(m);
+}
+
+// Chrysler Building, Lexington Avenue. The east side follows two different
+// oblique party walls. The light courts above the low transverse plinth stay open.
+const brick=0xd8d4c9, ivory=0xe5e2d8, black=0x30363a, chrome=0xc8d2d6;
+const normals=[[0,1],[1,0],[0,-1],[-1,0]];
+
+function chryslerBase(m) {
+  const podium=[[-31.95,32.12],[19.21,32.12],[21.93,13.4],[22.96,6.53],
+    [28.05,-12],[30.92,-21.7],[31.1,-30.46],[-31.95,-30.46]];
+  foundation(m,podium,15,granite);
+  const hPlan=(west,south,east,north,ne)=>[
+    [west,south],[east,south],[21.93,13.4],[14.22,13.4],[14.22,-12],
+    [ne,-12],[ne,north],[west,north],[west,-12],[-14.22,-12],[-14.22,13.4],[west,13.4],
+  ];
+  const lower=hPlan(-31.95,32.12,19.21,-30.46,28.05);
+  lower.splice(6,1,[30.92,-21.7],[31.1,-30.46]);
+  const middle=hPlan(-26.23,25.89,20.21,-24.73,25.65);
+  const upper=hPlan(-23.32,23.02,20.79,-22.14,23.07);
+  const collar=[[-14.22,20.34],[14.22,20.34],[14.22,-19.1],[-14.22,-19.1]];
+  for(const [outline,y,Y] of [[lower,15,50],[middle,50,70],[upper,70,80],[collar,80,90]]) {
+    prism(m,outline,y,Y,brick,roof);
+    if(m.detail)elevations(outline,(p,w,i)=>{
+      if(w<12)return;
+      if(y===15) {
+        flutes(m,p,w,y,Y,Math.round(w/4.1),i);
+        if(w>40)for(const h of [26.1,38.2])panel(m,p,0,h,w-.21,.94,.18,ivory);
+      } else {
+        const rows=y===50&&w>30?5:2,h=(Y-y)/rows;
+        for(let j=0;j<rows;j++)panel(m,p,0,y+(j+.21)*h,w-1.2,h*.52,.09,steel);
+      }
+    });
+  }
+  if(m.detail) {
+    const p=wall(-31.95,0,-1,0);
+    for(const s of sides)for(let j=0;j<5;j++)
+      panel(m,p,s*(11.8+4.34*j),.45,3.07,12.95,.09,glass);
+    m.footing(()=>{
+      panel(m,p,0,-1,16.2,14,.2,black);
+      for(let j=-3;j<=3;j++) {
+        panel(m,p,j*2.1,0,1.76,11.8-.48*Math.abs(j),.28,lamp(m,0xb3946a,steel));
+      }
+    },-31.95,0,0,13);
+  }
+  elevations(collar,(p,w)=>{
+    panel(m,p,0,87.02,w,2.93,.19,black);
+    if(!m.detail)return;
+    // Bright hubcaps on the continuous black automobile frieze.
+    for(const x of [-.29*w,0,.29*w]) {
+      const rim=i=>{
+        const a=(i+.5)*Math.PI/4;
+        return p(x+1.36*Math.cos(a),88.5+1.36*Math.sin(a),.32);
+      };
+      for(let j=2;j<8;j++)m.face(chrome,rim(0),rim(j-1),rim(j));
+      m.face(steel,p(x-.89,88.5,.4),p(x,87.61,.4),p(x+.89,88.5,.4),p(x,89.39,.4));
+    }
+  });
+  // The four radiator caps extend diagonally from the frieze.
+  if(m.detail)for(const s of sides)for(const t of sides) {
+    const p=wall(s*14.22,t===1?20.34:-19.1,s*Math.SQRT1_2,t*Math.SQRT1_2);
+    const tip=p(0,90.8,4.54);
+    for(const u of sides) {
+      m.face(chrome,p(0,91.16,-1.96),p(u*1.73,89.36,-1.96),tip);
+      m.face(nickel,p(u*1.73,89.36,-1.96),p(0,88.42,-1.96),tip);
+    }
+  }
+}
+
+// A pair on each elevation. The ridged neck springs from the chamfer
+// beneath the 61st floor and narrows to a separate, hooked beak.
+function eagle({face,detail},p,x) {
+  const crest=p(x,200.45,2.54),chin=p(x,198.71,2.71),hook=p(x,198.46,4.32);
+  const brow=p(x,199.86,4.11);
+  for(const s of sides) {
+    const root=p(x+s*1.25,198.92,-.75),eye=p(x+s*.81,199.8,2.83);
+    const keel=p(x,195.58,-.75);
+    const side=(col,...pts)=>face(col,...(s<0?pts:pts.reverse()));
+    if(!detail) {
+      side(chrome,root,hook,crest);
+      side(nickel,root,keel,hook);
+      continue;
+    }
+    side(nickel,keel,chin,eye,root);
+    side(chrome,root,eye,crest,p(x,199.39,-.76));
+    side(ivory,crest,eye,brow);
+    side(steel,eye,chin,hook);
+    side(chrome,eye,hook,brow);
+    side(black,p(x+s*.82,199.77,2.51),p(x+s*.83,199.45,2.69),p(x+s*.81,199.73,2.98));
+  }
+}
+
+function chryslerShaft(m) {
+  const shaft=plan([[14.22,17.53]]);
+  prism(m,shaft,90,185,brick,roof);
+  const shoulders=plan(m.detail?[[9.58,17.53],[9.58,12.61],[12.86,9.59],[14.22,9.59]]:
+    [[9.58,17.53],[14.22,9.59]]);
+  prism(m,shoulders,185,199,ivory,roof);
+  elevations(shaft,(p,w,i)=>{
+    const rows=m.detail?26:8,h=93/rows;
+    for(let j=0;j<rows;j++) {
+      const y=91.5+j*h, key=(j*13+i*7+j*j)%31;
+      const band=m.detail?(j%4?glass:black):0x85888a;
+      panel(m,p,0,y,w-1.95,h*.58,.08,band);
+      if(key<6)panel(m,p,(key-2.5)*w/8,y+.22,w/12,1.76,.14,
+        lamp(m,key%3?0xcda675:0x94abb3,0x71808c));
+    }
+    if(m.detail)for(let j=-3;j<=3;j++)
+      panel(m,p,j*w/8,90,Math.abs(j)===2?2.08:1.28,95,.27,ivory);
+    panel(m,p,0,185,17.23,13.49,.08,black);
+    if(m.detail)for(let j=-2;j<=2;j++)panel(m,p,j*3.48,185,1.62,14-1.07*Math.abs(j),.17,brick);
+    for(const s of sides)eagle(m,p,s*8.18);
+  });
+}
+
+function chryslerCrown(m) {
+  const {detail,face}=m;
+  // Each band contracts towards the round lip. All four faces start and
+  // finish at the same height along the diagonal seams.
+  const radii=[12.12,11.1,10.04,8.62,6.82,4.96,3.86,2.84];
+  const heights=[227,235,242,249,256,262,267,272];
+  const xs=detail?[-1,-.77,-.26,.26,.77,1]:[-1,-.44,.44,1];
+  const trim=lamp(m,0xc9d0d4,0xe6e9e7),pane=0x1a2733;
+  for(const [nx,nz] of normals) {
+    const p=wall(0,0,nx,nz);
+    const mid=Math.sqrt(1-xs[xs.length/2]**2);
+    const arc=(r,h)=>xs.map(t=>p(t*r,h-r*.83*(1-Math.sqrt(1-t*t)/mid),r));
+    let sill=arc(radii[0],heights[0]);
+    const foot=xs.map(t=>p(10.54*t,199,Math.abs(t)===1?10.54:14.1));
+    for(let j=1;j<foot.length;j++) {
+      face(j%2?nickel:chrome,foot[j-1],foot[j],sill[j],sill[j-1]);
+    }
+    // The narrow louvres between the eagles converge at the springing.
+    for(const j of detail?[-3,-2,-1,0,1,2,3]:[-1,0,1]) {
+      const x=j*(detail?1.92:2.85),h=24.6-1.35*Math.abs(j);
+      const d=14.25-h*.072;
+      face(steel,p(x-.6,200.4,14.25),p(x+.6,200.4,14.25),
+        p(x+.39,200.4+h,d),p(x-.39,200.4+h,d));
+    }
+
+    for(let i=1;i<radii.length;i++) {
+      const r=radii[i],y=heights[i];
+      const crest=arc(.48*radii[i-1]+.52*r,y-1.02),lip=arc(r,y);
+      for(let j=1;j<xs.length;j++) {
+        const a=sill[j-1],b=sill[j],c=crest[j],d=crest[j-1];
+        face(j%2?0xcad1d5:0xa1b1bb,a,b,c,d);
+        face(trim,d,c,lip[j],lip[j-1]);
+        if((j===1||j===xs.length-1)&&i>4)continue;
+        // Project on the sloped steel panel and fan the points outwards.
+        const point=(u,t)=>a.map((v,k)=>
+          ((1-u)*v+u*b[k])*(1-t)+((1-u)*d[k]+u*c[k])*t+(k===0?nx:k===2?nz:0)*.085);
+        const t=(xs[j]+xs[j-1])/2;
+        face(pane,point(.15-.14*t,.11),point(.85-.14*t,.11),point(.5+.48*t,.86));
+      }
+      sill=lip;
+    }
+    for(let j=1;j<xs.length;j++)
+      face(chrome,sill[j-1],sill[j],p(xs[j]*.72,282,.72),p(xs[j-1]*.72,282,.72));
+  }
+  spire(m,4,[[282,.72*Math.SQRT2],[303,.54,lamp(m,0x8999a1,chrome)],
+    [318.9,.13,lamp(m,0x9eadb5,nickel)]]);
+}
+
+export function chrysler(m) {
+  m.floodlight(0xe1ecf6,(code,x,y)=>{
+    if(code!==chrome&&code!==nickel)return 0;
+    return y>=199?.23:y>=185?.12:0;
+  });
+  chryslerBase(m);
+  chryslerShaft(m);
+  chryslerCrown(m);
 }
