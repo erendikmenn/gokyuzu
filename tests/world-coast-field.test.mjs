@@ -96,7 +96,7 @@ test('the shelf reuses the existing depth sampler, leaving regional bathymetry i
     const quality={id,deviceClass:'desktop',water:id==='low'?'simple':'full'};
     const f=fragment(flightMaterial({quality,night,daylight:!night},shared));
     assert.equal(f.match(/uniform sampler2D uDepthTex;/g)?.length,1);
-    assert.match(f,/if\(uNight<\.5\)shelfNear=rim\.r\*coverage\*smoothstep\(-\.066,\.04,uShelfSolar\)/);
+    assert.match(f,/if\(uNight<\.5\)shelfNear=rim\.r\*coverage\*smoothstep\(0\.,\.04,uShelfSolar\)/);
     assert.match(f,/explicitCoast>\.001 && rim\.g>\.45 && land>0\.97 && image\.a<\.995 && abs\(vSfWorld\.y\)<14\./);
     assert.match(f,/textureLod\(uDepthTex,/);
     assert.doesNotMatch(f,/textureGrad\(uDepthTex/);

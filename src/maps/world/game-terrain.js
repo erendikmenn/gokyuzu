@@ -247,7 +247,7 @@ export function createGameTerrain(ctx) {
   const bridges=utm.fwd ? gameBridges(overlay,utm,detailHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
   uploads.onBridges=bridges?.install;
   const city=gameCity(overlay,utm,detailHeight,(x,z,tree)=>supplement?.excludes(x,z,tree)||bridges?.excludes(x,z)||landmarks?.excludes(x,z)||
-    fields.some(f=>f.excludes(x,z)),nightK>.5,floor.stats,floor.mesh.material.uniforms,ctx);
+    fields.some(f=>f.excludes(x,z)),nightK>0,floor.stats,floor.mesh.material.uniforms,ctx);
   uploads.onCity=(t,buildings,airport)=>{
     if(windowed && Number.isInteger(t.slot) && t.slot>=0 && t.slot<25){
       // A neighbouring cell can contribute a long wall to a stand even

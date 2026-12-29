@@ -100,7 +100,12 @@ if(uBridgeNight > .5) {
     road += paintReturn * (.093 + .15*halo);
     vec3 spill = vColor.a * colour * (road+.63*core+.072*halo+.032*pool);
     vec3 cableGlow = vec3(1.,.82,.63) * (.026 + 1.99*core+.034*halo);
-    totalEmissiveRadiance += onDeck*spill + cable*cableGlow;
+    vec3 lamps=onDeck*spill + cable*cableGlow;
+#ifdef WORLD_TWILIGHT
+    lamps*=uTwilightSun.w;
+    lamps+=onDeck*(1.-uTwilightSun.w)*vec3(.021,.023,.027)*vColor.a;
+#endif
+    totalEmissiveRadiance += lamps;
   }
 }
 `;
@@ -108,7 +113,12 @@ if(uBridgeNight > .5) {
 export function bridgeMaterial(u) {
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
     flatShading:true,roughness:.93,metalness:0});
+  if(u.uTwilightSun)material.defines.WORLD_TWILIGHT=1;
   material.onBeforeCompile=shader=>{
+    if(u.uTwilightSun) {
+      shader.uniforms.uTwilightSun=u.uTwilightSun;
+      shader.fragmentShader='uniform vec4 uTwilightSun;\n'+shader.fragmentShader;
+    }
     shader.uniforms.uBridgeNight=u.uNight||{value:0};
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nuniform float uBridgeNight;\nvarying vec4 vBridge;')

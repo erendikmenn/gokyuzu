@@ -1,4 +1,5 @@
 import { cityPrograms } from './city-programs.js';
+import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
 import { ktx2Wanted } from '../../core/ktx2-textures.js';
@@ -26,14 +27,16 @@ export function cityMaterials(ctx,night,stats,holder) {
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
+  const dusk=night&&twilightSun(ctx);
   function lighting(next) {
-    next.uniforms.uCityNight.value=night?1:0;
+    next.uniforms.uCityNight.value=night ? (dusk?.value.w??1) : 0;
     for(const m of [next.material,next.materialFar]) {
       if(ctx.daylight) {
         m.color.setRGB(.83,.9,1.02);
         m.envMapIntensity=.88;
       }
       if(day)applyCityDaylight(m);
+      if(dusk)applyTwilightFill(m,dusk);
     }
     return next;
   }
@@ -128,5 +131,39 @@ export function cityMaterials(ctx,night,stats,holder) {
       release(preview);release(retired);release(atlas);
       programs=layout=preview=retired=atlas=null;
     },
+  };
+}
+
+// The sun has gone below the horizon. Model the remaining sky on the
+// real roof, glass and wall normals. Keep the foot of each wall darker
+// and let lit windows take over as the sky fades.
+const evening = /* glsl */`
+{
+${twilightSky}
+  vec3 Nw=inverseTransformDirection(normal,viewMatrix);
+  float upper=clamp(Nw.y,0.,1.);
+  float street=smoothstep(0.,2.5,vFacade.y);
+  float openness=mix(.53+.32*street,1.09,upper);
+  vec3 albedo=sqrt(clamp(diffuseColor.rgb,0.,.72));
+  albedo=mix(vec3(dot(albedo,vec3(.25,.63,.12))),albedo,.56);
+  float warm=max(dot(Nw,lowSun),0.)*(.32+.68*street);
+  vec3 scatter=(albedo+.11)*(openness*skyDome+sunset*warm);
+  vec3 ray=reflect(normalize(vCityWorld-cameraPosition),Nw);
+  float glass=smoothstep(.08,.75,cityMat.b)*(1.-upper);
+  float rim=pow2(max(0.,dot(ray,lowSun)));
+  vec3 glint=glass*(skyDome*.18+sunset*rim*.82);
+  totalEmissiveRadiance+=(scatter+glint)*(1.-dusk);
+}
+`;
+
+function applyTwilightFill(material,dusk) {
+  const compile=material.onBeforeCompile;
+  const key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-world-twilight';
+  material.onBeforeCompile=function(shader,renderer) {
+    compile.call(this,shader,renderer);
+    shader.uniforms.uTwilightSun=dusk;
+    shader.fragmentShader='uniform vec4 uTwilightSun;\n'+shader.fragmentShader
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>'+evening);
   };
 }

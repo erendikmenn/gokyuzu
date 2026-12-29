@@ -32,7 +32,7 @@ export function createSurveyTerrain(ctx, parent, uploads) {
   const { renderer, quality } = ctx;
   const u=createTerrainShared({depthTex:pixel(159,255,0),waveTex:pixel(128,128,0),
     detailTex:pixel(128,128,128),rootMinX:0,rootMinZ:0});
-  u.uNight={value:ctx.nightK>.5?1:0};
+  u.uNight={value:ctx.nightK>0?1:0};
   u.uCityBasis={value:new T.Vector4()};
   u.uSnowLine={value:3000};
   u.uSurfaceFade={value:0};

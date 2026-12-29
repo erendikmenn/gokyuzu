@@ -12,6 +12,7 @@ import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
 import { shelfGLSL, shelfDepth } from './coast-shelf.js';
 import { landStart, pavementStart, sandFull } from './coast-contact.js';
 import { slopeSurvey } from './slope-detail.js';
+import { twilightSun, twilightSky } from './twilight.js';
 
 const vertexTop = geoGLSL + elevationInputs + `
 attribute vec4 iGroundBox;
@@ -50,6 +51,9 @@ uniform highp sampler2DArray uWorldImages;
 uniform vec4 uPhotoPage[40];
 uniform sampler2D uEarth, uLagoon;
 uniform float uSurfaceFade, uSnowLine, uLagoonBlend, uNight, uShelfSolar;
+#ifdef WORLD_TWILIGHT
+uniform vec4 uTwilightSun;
+#endif
 uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
@@ -143,8 +147,8 @@ vec4 worldPhoto() {
     vec2 rim=vec2(0.);
     if(((uNight<.5 && features.b>.001) || image.a<.999) && abs(vSfWorld.y)<42.) {
       rim=coastProximity(streetTap);
-      // Fade before the cover switches to night lamp masks at −4°.
-      if(uNight<.5)shelfNear=rim.r*coverage*smoothstep(-.066,.04,uShelfSolar)
+      // Fade before the cover switches to night lamp masks at sunset.
+      if(uNight<.5)shelfNear=rim.r*coverage*smoothstep(0.,.04,uShelfSolar)
         *(1.-smoothstep(7.,42.,abs(vSfWorld.y)));
     }
     float shore=uCoverSlots[int(streetTap.z)].w;
@@ -194,14 +198,44 @@ ${surveyStreets}
 const surveyNight = /* glsl */`
 if(uNight>.5) {
 #define SF_NIGHT_LAND 1
+#ifdef WORLD_TWILIGHT
+#define SF_NIGHT_GAIN (1.32*uTwilightSun.w)
+#define SF_NIGHT_WATER (.74*uTwilightSun.w)
+#else
 #define SF_NIGHT_GAIN 1.32
 #define SF_NIGHT_WATER .74
+#endif
 ${NIGHT_GROUND_FRAG}
 #undef SF_NIGHT_WATER
 #undef SF_NIGHT_GAIN
 #undef SF_NIGHT_LAND
-  totalEmissiveRadiance+=surveyBounce(diffuseColor.rgb,streetLights.b)*sfLandA;
-  totalEmissiveRadiance+=vec3(.001,.003,.008)*(1.-sfLandA);
+  vec3 landGlow=surveyBounce(diffuseColor.rgb,streetLights.b);
+  vec3 waterGlow=vec3(.001,.003,.008);
+#ifdef WORLD_TWILIGHT
+${twilightSky}
+  // Light the actual albedo and banks without projecting street light
+  // onto open water. The moving reflected ray follows the existing waves.
+  vec3 base=sqrt(clamp(diffuseColor.rgb,0.,.70));
+  base=mix(vec3(dot(base,vec3(.25,.63,.12))),base,.54);
+  vec3 slopeN=inverseTransformDirection(normal,viewMatrix);
+  float facing=max(0.,dot(slopeN,lowSun));
+  vec3 lastSky=(base+.11)*(skyDome+sunset*facing);
+  // Arterials are stored as lamp footprints after sunset. Retain a
+  // little asphalt contrast before the lamps become the primary light.
+  float road=smoothstep(.09,.56,max(streetLights.r,streetLights.g));
+  lastSky*=1.-.22*road*(1.-smoothstep(.01,.32,dusk));
+  landGlow=mix(lastSky,landGlow,dusk);
+  if(sfLandA<1.) {
+    vec3 Vw=normalize(cameraPosition-vSfWorld);
+    vec3 ray=reflect(-Vw,sfWaterN);
+    float grazing=1.-clamp(dot(Vw,sfWaterN),0.,1.);
+    float rim=pow2(max(0.,dot(ray,lowSun)));
+    vec3 reflected=skyDome*vec3(.75,.88,1.18)+sunset*rim*rim*(1.35+1.2*grazing);
+    waterGlow=mix(reflected*(.204+.37*grazing*grazing+.08*(1.-clamp(ray.y,0.,1.))),waterGlow,dusk);
+  }
+#endif
+  totalEmissiveRadiance+=landGlow*sfLandA;
+  totalEmissiveRadiance+=waterGlow*(1.-sfLandA);
 }
 `;
 
@@ -224,7 +258,7 @@ function fragment(sh) {
       #include <opaque_fragment>`);
 }
 
-const plain = {key:'-survey-night-spill-strand',vertex,fragment};
+const plain = {key:'-survey-night-spill-twilight',vertex,fragment};
 const slopes = slopeSurvey(plain);
 
 export function flightMaterial(ctx,shared) {
@@ -243,7 +277,10 @@ export function flightMaterial(ctx,shared) {
     survey:survey(),
   };
   const solar=ctx.sunDirection?.y ?? (ctx.night ? -1 : 1);
+  const dusk=twilightSun(ctx);
+  if(dusk)shared.uTwilightSun=dusk;
   const material=createTerrainMaterial(shared,{uShelfSolar:{value:solar}},null,state);
+  if(dusk)material.defines.WORLD_TWILIGHT=1;
   // The survey mesh survives live preset changes. The SF cache key includes
   // state.survey.key, so the two programs can be switched back and forth.
   if(eligible)material.onBeforeRender=()=>{

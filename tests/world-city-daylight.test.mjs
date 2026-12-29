@@ -5,6 +5,7 @@ import { ShaderLib, Vector3 } from 'three';
 import { cityMaterialLayers, cityMaterialState } from '../src/world-sf/city_material.js';
 import { cityMaterials } from '../src/maps/world/city-materials.js';
 import { applyCityDaylight } from '../src/maps/world/city-daylight.js';
+import { lampPower, twilightSky } from '../src/maps/world/twilight.js';
 import { named } from '../src/maps/world/city-styles.js';
 
 function compile(m) {
@@ -46,10 +47,10 @@ for(const packed of [false,true]) {
 }
 
 // The global survey uses the native night shader with a higher gain on
-// illuminated panes. Check both sides of the world night threshold. The
-// rest of the shader, defines and uniforms must remain identical.
-for(const ctx of [{nightK:1},{nightK:.501},{nightK:.5},{nightK:.25},{renderer:{isWebGPURenderer:true}}]) {
-  const night=ctx.nightK>.5;
+// illuminated panes. At partial twilight only the reflected sky is added.
+// The rest of the shader, defines and uniforms must remain identical.
+for(const ctx of [{nightK:1},{nightK:.75},{nightK:.501},{nightK:.5},{nightK:.25},{nightK:.001},{renderer:{isWebGPURenderer:true}}]) {
+  const night=ctx.nightK>0;
   const city=cityMaterials(ctx,night,{}),original=cityMaterialLayers([],state(night));
   for(const [i,m] of pair(original).entries()) {
     const actual=compile(city.select(i===0)),reference=compile(m);
@@ -58,6 +59,20 @@ for(const ctx of [{nightK:1},{nightK:.501},{nightK:.5},{nightK:.25},{renderer:{i
       assert.equal(actual.defines.CITY_NIGHT_WIN,1);
       assert.equal(actual.defines.CITY_WIN_GAIN,'1.380');
       reference.defines={...reference.defines,CITY_WIN_GAIN:'1.380'};
+      const power=lampPower(ctx.nightK);
+      assert.equal(city.select(i===0).userData.uniforms.uCityNight.value,power);
+      if(power<1) {
+        const tag='#include <emissivemap_fragment>';
+        const start=actual.fragment.indexOf(tag)+tag.length;
+        const end=actual.fragment.indexOf('\n#ifdef CITY_NIGHT_WIN',start);
+        const fill=actual.fragment.slice(start,end);
+        assert.ok(fill.includes(twilightSky));
+        assert.match(fill,/totalEmissiveRadiance.*1\.-dusk/);
+        assert.doesNotMatch(fill,/\b(?:texture\w*|discard|for|while)\b/);
+        reference.key+='-world-twilight';
+        reference.uniforms.push('uTwilightSun');
+        reference.fragment='uniform vec4 uTwilightSun;\n'+reference.fragment.replace(tag,tag+fill);
+      }
     } else {
       assert.equal(actual.defines?.CITY_WIN_GAIN,undefined);
       assert.equal(actual.defines?.CITY_NIGHT_WIN,undefined);
