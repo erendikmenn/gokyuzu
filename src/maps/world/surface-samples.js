@@ -5,6 +5,9 @@ export const photoSamples = /* glsl */`// Coarse coverage files have the marine 
 // New local images carry an explicit land mask, including on white coasts.
 #ifdef WORLD_FLIGHT
 float explicitCoast=0.;
+// Colour survives transparent S2 pixels. Extract only cyan / turquoise
+// light over a matching water mask, before land-weighted blending.
+float waterTint=0.;
 #endif
 vec4 legacyLand(vec3 c, bool atlas) {
   float sea = smoothstep(.006,.052,c.b-c.r*1.52) *
@@ -124,6 +127,13 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout fl
 #ifdef WORLD_FLIGHT
   // Preserve surveyed alpha even when a legacy parent is still visible.
   explicitCoast=mix(explicitCoast,step(1.5,tag.w),support);
+  float tint=0.;
+  if(tag.w>1.5 && c.a<.9) {
+    float blue=min(c.g,c.b);
+    tint=(1.-smoothstep(.1,.9,c.a))*smoothstep(.018,.106,blue-c.r)
+      *smoothstep(.037,.25,blue)*(1.-smoothstep(.07,.22,abs(c.g-c.b)));
+  }
+  waterTint=mix(waterTint,tint,support);
   return blendSurvey(under,c,support);
 #else
   // Regional detail uses alpha as photo availability over native land.

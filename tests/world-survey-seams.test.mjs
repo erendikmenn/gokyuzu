@@ -184,6 +184,7 @@ uniform vec4 uPhotoPage[40], uCityBasis;
 uniform vec2 uLagoonOrigin, point;
 uniform float level;
 uniform int first;
+uniform bool tint;
 out vec4 colour;
 float reads=0.;
 vec4 counted(highp sampler2DArray images,vec3 at,float lod) {
@@ -197,7 +198,8 @@ void main() {
   vec4 ground=vec4(.8,.2,0.,1.);
   vec4 value=first==27 ? atlasLayer(ground,point/level,1.)
                        : photoLayer(ground,point/level,level,first,1.);
-  colour=vec4(value.rg,value.a,reads*.2);
+  colour=tint ? vec4(waterTint,value.a,explicitCoast,reads*.2)
+              : vec4(value.rg,value.a,reads*.2);
 }`);
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -243,6 +245,24 @@ void main() {
       set(1,0);set(0,0);pages[(first+2)*4]-=3;r.stale=read(0,q);
       pages[first*4+1]=0;r.pole=read(q,0,0);
       pages[(first+6)*4+1]=180*n-1;r.south=read(q,-epsilon,180);
+      // The data texture retains RGB beneath alpha zero. Colour is a
+      // separate signal, never a replacement for measured land coverage.
+      gl.uniform1i(uniform('tint'),1);
+      function colour(pixel,age=1,kind=2){
+        set(0,0,255,age,kind);
+        const data=new Uint8Array(8*8*4);
+        for(let j=0;j<data.length;j+=4)data.set(pixel,j);
+        gl.texSubImage3D(maps,0,0,0,first,8,8,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        return read(q,q);
+      }
+      const cyan=[0,96,102,0];
+      r.reef=colour(cyan);
+      r.partial=colour(cyan,.5);
+      r.dry=colour([0,96,102,255]);
+      r.white=colour([113,113,113,0]);
+      r.deep=colour([2,5,49,0]);
+      r.composite=colour(cyan,1,1);
+      gl.uniform1i(uniform('tint'),0);
       rows.push(r);
     }
     // The overview ring has two rows and wraps across 72 five-degree
@@ -298,6 +318,11 @@ void main() {
     check(row.wet,[0,255,128,102]);
     check(row.fading,[166,89,255,102]);
     assert.equal(row.legacy[3],51);
+    check(row.reef,[255,0,255,51]);
+    check(row.partial,[128,128,128,51]);
+    check(row.dry,[0,255,255,51]);
+    for(const p of [row.white,row.deep])check(p,[0,0,255,51]);
+    assert.equal(row.composite[0],0,'legacy RGB has no verified water mask');
     for(const p of [row.stale,row.mixed,row.missingCorner,row.pole,row.south])check(p,[204,51,255,51]);
   }
   const q=result.overview, a=q.inside, b=q.west;

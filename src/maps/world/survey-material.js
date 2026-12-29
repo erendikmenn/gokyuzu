@@ -252,6 +252,14 @@ function fragment(sh) {
     wcol = mix(shelfColor, deep,`)
     .replace('wcol, uWaterShallow * 1.35','wcol, shelfColor * 1.35')
     .replace('float surfZone = ocean *','float surfZone = ocean * .055 *')
+    .replace('float swash =', `if(waterTint>.001 && seaLvl>.001 && uNight<.5) {
+      float clarity=seaLvl*waterTint*smoothstep(0.,.085,uShelfSolar)*smoothstep(.65,.87,uGeoBasis.x);
+      // At apron height the coarse water pixels can exceed 100 m.
+      // Retain local wave detail instead of enlarging a block of colour.
+      float detail=mix(.26,.86,smoothstep(800.,6300.,sfDist));
+      wcol=mix(wcol,vec3(.058,.305,.29),clarity*detail);
+    }
+    float swash =`)
     .replace(snowRise.glsl('vSfWorld'),'0.')
     .replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n'+surveyNight)
