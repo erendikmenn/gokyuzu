@@ -1284,16 +1284,16 @@ export function createNavMap({ hud, route }) {
       // Preserve ICAO text when the Golden Gate is projected over KSFO.
       markPlace(x,y,LANDMARK_NAMES[l.id] || l.name,major,major || s>.06,planned);
     }
+    // Leave every native label in place while any part of its sheet
+    // is on screen. The visible window rotates on long-haul arrivals.
+    const m=localImage?.meta;
+    let remote=!!localChart?.geo;
+    if(!remote && m && localChart?.axes && requestedWide?.geo && s>=.0015){
+      const [l,t,r,b]=frame.bounds(view.cx,view.cz,W/(2*s),H/(2*s),localChart.axes);
+      remote=r<m.minX || b<m.minZ || l>m.maxX || t>m.maxZ;
+    }
+    remote=remote && !!requestedWide?.geo;
     if(s>.004) {
-      const m=localImage?.meta;
-      // Leave every native label in place while any part of its sheet
-      // is on screen. The visible window rotates on long-haul arrivals.
-      let remote=!!localChart?.geo;
-      if(!remote && m && localChart?.axes && requestedWide?.geo){
-        const [l,t,r,b]=frame.bounds(view.cx,view.cz,W/(2*s),H/(2*s),localChart.axes);
-        remote=r<m.minX || b<m.minZ || l>m.maxX || t>m.maxZ;
-      }
-      remote=remote && !!requestedWide?.geo;
       const labels=remote?requestedWide.labels:localChart?.labels;
       for(const l of labels||[]){
         if(s<(l.min||(l.k==='water'?.004:.012)))continue;
@@ -1306,7 +1306,12 @@ export function createNavMap({ hud, route }) {
         label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
       }
     }
-    const places = localChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
+    // The continental chart does not render the original city sheets.
+    // Otherwise keep their custom typography, zoom cutoffs and names.
+    const continental = planned && s <= .0015;
+    const towns = isOpen && worldChart && s <= .1 && (continental || remote)
+      ? activeMap().chartTowns?.() : null;
+    const places = continental && towns ? null : localChart?.drawPlaces || activeMap().drawPlaces;
     if (places) places(ctx, PX, PY, (t, x, y, color, font) => {
       if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
     }, s / 0.012, true);
@@ -1315,9 +1320,11 @@ export function createNavMap({ hud, route }) {
     drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, PX, PY, 2.6);
     drawRoute(ctx, route, PX, PY, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
       hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
-      occupied: overview ? placed : null, player: f?.position,
+      occupied: overview ? placed : null, textBounds: towns ? placed : null, player: f?.position,
       protectControls: worldChart && !!activeMap().arrival,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
+    towns?.({ctx,view,W,H,PX,PY,route,placed,player:f?.position,scaleEdge,twoColumns:twoColumns&&!headerControls,
+      labels:remote?requestedWide.labels:null,label,sans:SANS});
     if (f && f.position) {
       const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
       if (refuel) refuel(ctx, PX, PY, W, H);

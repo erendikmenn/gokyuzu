@@ -69,7 +69,11 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
 {
   const { MAPS: registry, useMap } = await import('../src/maps/index.js');
   const saved = registry.world;
-  registry.world = { id:'world', arrival:{ icao:'KLAX' } };
+  let requests=0, draws=0;
+  registry.world = { id:'world', arrival:{ icao:'KLAX' }, chartTowns(){
+    requests++;
+    return () => { draws++; };
+  } };
   useMap('world');
   try {
     const flight = structuredClone(MAPS[0]);
@@ -79,7 +83,9 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     }));
     flight.region.local = { minX:-300000,maxX:720000,minZ:-300000,maxZ:720000 };
     for (const [W,H] of [[970,665],[320,478],[500,215]]) {
+      requests=draws=0;
       const g = open('a320neo',flight,{ W,H,start:{ x:264000,z:305000,altitude:8000,speed:220,heading:2.3 } });
+      const local=requests===0;
       g.tap(W*.7,H*.57);
       const before = JSON.stringify(g.route.waypoints), count = g.route.waypoints.length;
       const fit = g.press('Tüm harita / rota');
@@ -87,6 +93,15 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
       const visible = screen.every(([x,y])=>x>=50 && y>=0 && x<50+W && y<H);
       check('whole route still includes the departure '+W+'x'+H,
         fit && visible && count===1 && JSON.stringify(g.route.waypoints)===before,JSON.stringify(screen));
+      const visibleCalls=draws;
+      g.key('Escape');g.frame();
+      if(g.map.isOpen){g.key('Escape');g.frame();}
+      g.map.drawMinimapOverlay(new Canvas().getContext('2d'),x=>x/1000,z=>z/1000);
+      const quiet=!g.map.isOpen && requests===visibleCalls && draws===visibleCalls;
+      g.map.open();g.frame();
+      check('towns only on the open route '+W+'x'+H,
+        local && visibleCalls>0 && quiet && draws>visibleCalls && JSON.stringify(g.route.waypoints)===before,
+        [local,visibleCalls,quiet,requests,draws].join(' '));
     }
   } finally {
     if (saved) registry.world=saved;

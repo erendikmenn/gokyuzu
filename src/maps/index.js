@@ -29,6 +29,7 @@ if (stageGame) MAPS.world = {
   credits: [
     ['Harita', '© OpenStreetMap katkıcıları (ODbL 1.0)', 'https://www.openstreetmap.org/copyright'],
     ['Yollar ve kentler', 'OpenFreeMap · © OpenMapTiles', 'https://openfreemap.org/'],
+    ['Yerleşim adları', 'Natural Earth · Populated Places 1:10m', 'https://www.naturalearthdata.com/'],
     ['Bina sınırları', 'Overture Maps Foundation · OpenStreetMap', 'https://overturemaps.org/'],
     ['Ek bina sınırları', 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
     ['Veri lisansı', 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],

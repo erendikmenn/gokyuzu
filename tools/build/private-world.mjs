@@ -33,6 +33,11 @@ const r = await bundlePage({root,dist,page:'index.html',define});
 const district=r.outputs.find(file=>file.startsWith('tr-occupancy-data-')&&file.endsWith('.js'));
 if(!district||r.preload.includes(district)||fs.statSync(path.join(js,district)).size<occupancy.length)
   throw Error('Türkiye occupancy must stay in a lazy chunk');
+const gazetteer=Object.entries(r.metafile.outputs).filter(([,output])=>
+  output.inputs['src/maps/world/chart-cities-data.js']?.bytesInOutput);
+if (gazetteer.length!==1 || r.preload.includes(path.basename(gazetteer[0][0])) ||
+    gazetteer[0][1].entryPoint!=='src/maps/world/chart-cities.js')
+  throw Error('Town names must stay in the on-demand navigation chart chunk');
 if (Object.keys(r.metafile.inputs).some(f => /maps\/world\/(?:stage|demo|runway-ui)\.js$/.test(f))) throw Error('Standalone test entry reached');
 const stamp = { version:'staging-'+commit, commit, branch:git('branch','--show-current'), builtAt:new Date().toISOString(), target:'staging', versions:prior.versions };
 const file = path.join(dist,'index.html');

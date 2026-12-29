@@ -47,8 +47,8 @@ export function chartUnderlay(root, mpp) {
 }
 
 // Separating axes for a line segment and the label's padded rectangle.
-// Only sampled turns need this extra check when placing their labels.
-function crossesLabel(route, X, Y, x, y, w, h) {
+// Used by sampled turns and the low-priority chart place names.
+export function crossesLabel(route, X, Y, x, y, w, h) {
   const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 3, ry = h / 2 + 3;
   for (let i = 0; i < route.waypoints.length; i++) {
     const a = route.legStart(i), b = route.waypoints[i];
@@ -239,6 +239,9 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       ctx.strokeText(altStr, bx, ty); ctx.fillStyle = done ? 'rgba(236,244,255,0.4)' : (opts.low && opts.low[i]) ? LOW_COLOR : 'rgba(236,244,255,0.86)'; ctx.fillText(altStr, bx, ty);
     }
   }
+  // Optional last pass for place names on the big map. Leave the route's
+  // layout untouched, even when the chart and route share an output array.
+  if (opts.textBounds) for (let i = 0; i < nRects * 4; i++) opts.textBounds.push(RECTS[i]);
   ctx.restore();
 }
 
