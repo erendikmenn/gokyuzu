@@ -139,54 +139,44 @@ const NO_ROUTE=0, ALTERNATE_RUNWAY=1, PREFERRED_RUNWAY=2;
 // turn can lead to a runway before the straight reaches 180 m. Compare
 // actual departure routes before issuing a direction to Ground.
 export function choosePushback(options,usable,{apt,stop,paths,strips,spec,requested,prepare}) {
+  const rank=path=>{
+    if(!path)return NO_ROUTE;
+    const lane=planTaxi(paths,path.exit,strips,spec,requested,prepare);
+    if(!lane)return NO_ROUTE;
+    return !requested || lane.end.ident===requested ? PREFERRED_RUNWAY : ALTERNATE_RUNWAY;
+  };
   const first=options.find(usable);
-  if(!first){
-    if(!stop || !apt || !strips?.length)return;
-    // A longitudinal alley has no transverse tow. Only turn around
-    // inside a measured apron, away from every runway's hold buffer.
+  const opposite=(a,b)=>Math.cos((a.exit.h-b.exit.h)*Math.PI/180)<-.5;
+  const other=first && options.find(o=>o.run>=Math.min(180,first.run) && opposite(o,first) && usable(o));
+  const initial=rank(first),second=rank(other);
+  let best=second>initial ? other : first;
+  let score=Math.max(initial,second);
+  const consider=path=>{
+    const value=rank(path);
+    if(value>score){best=path;score=value;}
+    return score===PREFERRED_RUNWAY;
+  };
+
+  // Several parallel exits can share a heading. Keep the first clear
+  // one only when it is at least as well connected as the others.
+  if(first && score<PREFERRED_RUNWAY)for(const path of options){
+    if(path!==first && path!==other && path.run>0 && usable(path) && consider(path))break;
+  }
+  // An open transverse lane may stop short of the runway. Only after
+  // checking those lanes, try a reversal on a measured apron. Keep the
+  // entire aircraft outside the hold buffer throughout the turn.
+  if(score<PREFERRED_RUNWAY && stop && apt && paths?.length && strips?.length){
     const margin=90+Math.max(spec.length,spec.span)/2+3;
     const inStrip=p=>{
       const center=atStand(p,-stop.nose);
       return strips.some(r=>clearance(r,center)<margin);
     };
-    let alternate;
     for(const path of alignedTows(stop,spec,paths,apt,usable)){
-      if(path.points.some(inStrip))continue;
-      if(!usable(path))continue;
-      const lane=planTaxi(paths,path.exit,strips,spec,requested,prepare);
-      if(!lane)continue;
-      if(!requested || lane.end.ident===requested)return path;
-      alternate??=path;
+      if(!path.points.some(inStrip) && usable(path) && consider(path))break;
     }
-    return alternate;
   }
-  const opposite=(o,ref=first)=>Math.cos((o.exit.h-ref.exit.h)*Math.PI/180)<-.5;
-  const limit=Math.min(180,first.run);
-  const other=options.find(o=>o.run>=limit && opposite(o) && usable(o));
-  // Opposite headings and the length of a straight are only a first
-  // preference. Several parallel exits can have exactly the same
-  // heading, with only the farthest connected to the requested runway.
-  const untested=o=>o!==first && o!==other && o.run>0;
-  if(!other && !options.some(untested))return first;
-
-  const rank=o=>{
-    const lane=planTaxi(paths,o.exit,strips,spec,requested,prepare);
-    if(!lane)return NO_ROUTE;
-    return !requested || lane.end.ident===requested ? PREFERRED_RUNWAY : ALTERNATE_RUNWAY;
-  };
-  const initial=rank(first),second=other ? rank(other) : NO_ROUTE;
-  let best=second>initial ? other : first;
-  let score=Math.max(initial,second);
-  // Further exits qualify only through a forward route with the normal
-  // surface, crossing and hold checks. Never advertise a new dead end.
-  if(score<PREFERRED_RUNWAY)for(const o of options){
-    if(!untested(o) || !usable(o))continue;
-    const value=rank(o);
-    if(value>score){best=o;score=value;}
-    if(score===PREFERRED_RUNWAY)break;
-  }
-  // Keep a genuinely different, connected direction. A physically
-  // safe tow may still be used manually if no automatic path exists.
+  // Only advertise another heading if it has its own taxi route.
+  // Without any route a safe conventional tow still permits manual taxi.
   if(initial && opposite(first,best))return [best,first];
   if(second && opposite(other,best))return [best,other];
   return best;

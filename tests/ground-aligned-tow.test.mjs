@@ -1,3 +1,6 @@
+// A surveyed alley ends 80 m behind the gate. The tractor needs room
+// to turn the nose back toward the threshold before releasing the jet.
+// No drawing or geometry is added to the actual apron.
 import {existsSync,readFileSync} from 'node:fs';
 import {Vector3} from 'three';
 import {createInThreadHost} from '../src/sim/host.js';
@@ -5,7 +8,6 @@ import {createFixedWingModel} from '../src/flight/fixedwing.js';
 import {loadWasmFactories} from '../src/flight/wasm-load.js';
 import {taxiDriver} from '../src/ground/taxi-driver.js';
 import {turnaround} from '../src/ground/turnaround.js';
-
 import assert from 'node:assert/strict';
 import {worldApron} from '../src/ground/world-apron.js';
 import {atStand} from '../src/ground/stands.js';
@@ -21,11 +23,8 @@ const wasm=process.env.GK_FDM_WASM||new URL('../rust/target/wasm32-unknown-unkno
 const factories=[createFixedWingModel];
 if(existsSync(wasm))factories.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
 
-// A surveyed alley ends 80 m behind the gate. The tractor needs room
-// to turn the nose back toward the threshold before releasing the jet.
-// No drawing or geometry is added to the actual apron.
 const deg=Math.PI/180;
-for(const spec of [a350,a320neo,b737])for(const reverse of [false,true]){
+for(const spec of [a350,a320neo,b737])for(const reverse of [false,true])for(const crossing of [false,true]){
   const stop={x:714,z:-823,h:71,nose:-spec.contacts.find(c=>c.kind==='nose').position.z};
   const point=(d,x=0)=>atStand(stop,-d,x);
   const rect=(a,b,half)=>[point(a,-half),point(a,half),point(b,half),point(b,-half)];
@@ -40,6 +39,9 @@ for(const spec of [a350,a320neo,b737])for(const reverse of [false,true]){
   const world={getGroundHeight:()=>0,isWater:()=>false,hitTest:()=>false,isOnRunway:()=>false};
   const full=rect(-9,148,77);
   const lanes=[line,[point(220),point(720)]];
+  // An accessible transverse arm can be a dead end, even if it offers
+  // two distinct release headings. The alley still reaches runway 25.
+  if(crossing)lanes.push([point(70,-65),point(70,65)]);
   lanes.aprons=[[full]];
   gate.chartPaths=()=>lanes;
   const paths=apt.taxiPaths(),strips=taxiStrips(airport);
@@ -53,16 +55,34 @@ for(const spec of [a350,a320neo,b737])for(const reverse of [false,true]){
   const plan=(p,clear=usable,opts=config)=>choosePushback(towOptions(p,spec,paths),clear,{...opts,apt,stop:p});
   let clear=usable;
   const planTow=p=>plan(p,clear);
+  if(crossing && spec.id!=='a350') {
+    const arms=towOptions(stop,spec,paths).filter(usable);
+    assert.ok(arms.length>1 && arms.every(p=>!taxi(p)));
+    for(const options of [arms,arms.slice(0,1),arms.slice(-1)]){
+      const chosen=choosePushback(options,usable,{...config,apt,stop});
+      assert.equal(chosen?.kind,'apronTurn',spec.id+' must pass a disconnected transverse lane');
+      assert.equal(taxi(chosen)?.end.ident,'25');
+    }
+  }
   const turn=planTow(stop);
   assert.equal(turn?.kind,'apronTurn');
   assert.equal(taxi(turn)?.end.ident,'25');
   assert.ok(Math.hypot(turn.exit.x-point(80).x,turn.exit.z-point(80).z)<.01);
   assert.ok(turn.parts.every(section=>Math.abs(section.k)<=1/Math.max(19,.86*turn.base)));
   assert.ok(Math.cos((turn.exit.h-stop.h)*deg)<-.9999);
-  assert.ok(!plan(stop,usable,{...config,prepare:()=>null}),'no permitted holding position');
-  assert.ok(!plan(stop,usable,{...config,strips:strips.map(r=>({...r,departure:false}))}));
+  // A clear conventional tow still allows manual taxi. Do not offer
+  // the apron turn if its eventual taxi or hold is not permitted.
+  const checkDenied=opts=>{
+    const result=plan(stop,usable,{...config,...opts});
+    if(crossing && spec.id!=='a350'){
+      assert.equal(result?.kind,'taxi');
+      assert.equal(taxi(result),null,'existing manual exit stays available');
+    } else assert.ok(!result);
+  };
+  checkDenied({prepare:()=>null});
+  checkDenied({strips:strips.map(r=>({...r,departure:false}))});
   const other={...strips[0],px:point(180).x,pz:point(180).z,departure:false};
-  assert.ok(!plan(stop,usable,{...config,strips:[...strips,other]}),'runway buffer');
+  checkDenied({strips:[...strips,other]});
   const side=p=>(p.x-stop.x)*Math.cos(stop.h*deg)+(p.z-stop.z)*Math.sin(stop.h*deg);
   const empty=p=>clearTowPath(apt,world,spec,p,q=>side(q)<=18);
   const alternate=plan(stop,empty);
