@@ -461,53 +461,53 @@ const white=0xd9d7d0, concrete=0x989591, smoke=0x354652, cherry=0xb22531;
 // surveyed 153.01 m truss, 45.72 m ridge and both maintenance walks.
 const membrane=[0xcac9c4,0xd1d0cb,0xcdccc5,0xd6d4cd,0xc7c8c4,0xceccc7];
 const moonlit=[0x8997a3,0x96a1ac,0x8b99a6,0x9aa5ae,0x84929e,0x919eaa];
-function arenaRoof({face,detail,night},n) {
-  const intervals=n/2,bays=detail?8:6,rail=detail?2:1;
+function arenaRoof({face,detail,night},unit) {
+  const intervals=unit.length/2,bays=detail?8:6,rail=detail?2:1;
   const walkStart=Math.floor(intervals/6);
-  const rows=Array.from({length:intervals+1},(_,j)=>{
-    const a=Math.PI*j/intervals,s=Math.sin(a),r=s*span/2;
+  const rows=[];
+  for(let j=0;j<=intervals;j++) {
+    const s=unit[j][0],r=s*span/2,z=halfLength*unit[j][1];
     const stop=Math.min(30.5,.9*r);
     const shoulder=detail?Math.min(51.25,stop+.75*(r-stop)):(stop+r)/2;
-    return Array.from({length:bays+1},(_,i)=>{
+    const row=[];
+    for(let i=0;i<=bays;i++) {
       const k=i-bays/2,u=Math.abs(k);
       const x=Math.sign(k)*(u<=rail?stop*u/rail:u===rail+1?shoulder:r);
-      return [x,eaves+(45.28-eaves)*(s*s-(2*x/span)**2),halfLength*Math.cos(a)];
-    });
-  });
+      row.push([x,eaves+(45.28-eaves)*(s*s-(2*x/span)**2),z]);
+    }
+    rows.push(row);
+  }
   // Split the skin at the flashing and walkways. No second sheet behind
   // the joints. Every piece terminates on the folded truss at either end.
   const panels=(a,b,j)=>{
+    const end=Math.min(j,intervals-1-j);
     for(let i=0;i<bays;i++) {
       const col=(night?moonlit:membrane)[suite(i,j)%6];
       if(j===0) {face(col,a[0],b[i+1],b[i]);continue;}
       if(j===intervals-1) {face(col,a[i],a[i+1],b[0]);continue;}
       const left=i<bays/2,outer=left?i:i+1,inner=left?i+1:i;
-      const station=Math.abs(outer-bays/2),end=Math.min(j,intervals-1-j);
+      const station=Math.abs(outer-bays/2);
       const walk=station===rail&&end>=walkStart;
       const seam=detail&&(station===1&&end>=4||station===3&&end>=6);
       if(!walk&&!seam) {
         face(col,a[i],a[i+1],b[i+1],b[i]);
         continue;
       }
-      const band=(p,q,r,s,tint)=>left?face(tint,p,q,r,s):face(tint,q,p,s,r);
+      const invA=1/Math.abs(a[inner][0]-a[outer][0]),invB=1/Math.abs(b[inner][0]-b[outer][0]);
       let p=a[outer],q=b[outer];
-      const line=(w,tint,drop=0)=>{
-        const u=mix(a[outer],a[inner],w/Math.abs(a[inner][0]-a[outer][0]));
-        const v=mix(b[outer],b[inner],w/Math.abs(b[inner][0]-b[outer][0]));
+      const cuts=detail?2:1;
+      for(let k=0;k<cuts;k++) {
+        const w=walk?(k?2.08:1.47):(k?1.08:.66);
+        const u=mix(a[outer],a[inner],w*invA),v=mix(b[outer],b[inner],w*invB);
         // Drain channels taper to zero depth at the truss bearings.
-        if(j%2)u[1]-=drop;
-        else v[1]-=drop;
-        band(p,u,v,q,tint);
+        if(seam&&k===0)(j%2?u:v)[1]-=.13;
+        const tint=walk?(k?trim:steel):k?white:night?0x606f7e:0x909390;
+        if(left)face(tint,p,u,v,q);
+        else face(tint,u,p,q,v);
         p=u;q=v;
-      };
-      if(walk) {
-        line(1.47,steel);
-        if(detail)line(2.08,trim);
-      } else {
-        line(.66,night?0x606f7e:0x909390,.13);
-        line(1.08,white);
       }
-      band(p,a[inner],b[inner],q,col);
+      if(left)face(col,p,a[inner],b[inner],q);
+      else face(col,a[inner],p,q,b[inner]);
     }
   };
   let previous=rows[0];
@@ -519,12 +519,16 @@ function arenaRoof({face,detail,night},n) {
       continue;
     }
     const mid=j===intervals/2;
-    const crest=row.map(([x,y,z])=>[x,y+(mid?.44:.36),z]);
-    const toe=k=>row.map((p,i)=>{
-      const q=rows[j+k][i];
-      return mix(p,q,(mid?1.36:k<0?.83:1.25)/Math.abs(q[2]-p[2]));
-    });
-    const front=toe(-1),back=toe(1);
+    const above=rows[j-1],below=rows[j+1];
+    const left=(mid?1.36:.83)/(above[0][2]-row[0][2]);
+    const right=(mid?1.36:1.25)/(row[0][2]-below[0][2]);
+    const front=[],back=[],crest=[];
+    for(let i=0;i<=bays;i++) {
+      const p=row[i];
+      crest.push([p[0],p[1]+(mid?.44:.36),p[2]]);
+      front.push(mix(p,above[i],left));
+      back.push(mix(p,below[i],right));
+    }
     panels(previous,front,j-1);
     for(let i=0;i<bays;i++) {
       face(night?0xafb8bd:white,front[i],front[i+1],crest[i+1],crest[i]);
@@ -574,20 +578,15 @@ function arenaEntry(m,at,start,end,r) {
 
 const foyers=[0x293948,0x354855,0x34404c,0x47596a,0x574939,0x705a40];
 const hallLights=[0xb89461,0xd7a96e,0x8a979e,0xb78553,0xe7bf84];
-function concourse(m,n) {
-  const {night,detail,face,beam}=m;
-  const unit=Array.from({length:n},(_,i)=>[Math.sin(tau*i/n),Math.cos(tau*i/n)]);
+function concourse(m,unit) {
+  const {night,detail,face}=m,n=unit.length;
+  const panel=facade(face);
   const at=(i,y,r,d=r)=>[r*unit[i%n][0],y,d*unit[i%n][1]];
   const ring=(y,r,d=r)=>unit.map(([x,z])=>[r*x,y,d*z]);
   const base=ring(6.4,baseRadius),lintel=ring(24.35,72.6),rim=ring(27.2,73.9);
   const lip=ring(eaves,span/2,halfLength);
   const live=Math.ceil(.6*n),last=Math.floor(.76*n)+1,side=Math.round(.175*n);
   m.skin(lintel,rim,night?glow(0xe52733):cherry,false);
-  if(detail) {
-    const shoulder=ring(32.12,75.83,76.48);
-    m.skin(rim,shoulder,fascia,false);
-    m.skin(shoulder,lip,white,false);
-  } else m.skin(rim,lip,fascia,false);
   for(let i=0;i<n;i++) {
     const j=(i+1)%n,key=suite(i,81);
     const door=i>=live&&i<last||i>=side&&i<n/4;
@@ -595,10 +594,10 @@ function concourse(m,n) {
     // transom. Keep the flanking bays where the two walls actually cross.
     const az=(i+.5)/n,behind=az<.09||az>.92||az>.4&&az<.515;
     if(!behind)face(granite,at(i,-18,baseRadius),at(j,-18,baseRadius),base[j],base[i]);
-    const shade=Math.round(2*Math.abs(unit[i][1]));
-    const p=(t,y,r)=>[r*(unit[i][0]+t*(unit[j][0]-unit[i][0])),y,
-      r*(unit[i][1]+t*(unit[j][1]-unit[i][1]))];
-    const stripe=(lo,hi,r,R,col)=>face(col,at(i,lo,r),at(j,lo,r),at(j,hi,R),at(i,hi,R));
+    const [x,z]=unit[i],[X,Z]=unit[j],dx=X-x,dz=Z-z;
+    const shade=Math.round(2*Math.abs(z));
+    const pane=(l,t,lo,hi,r,R,col)=>panel(col,x+dx*l,z+dz*l,x+dx*t,z+dz*t,lo,hi,r,R);
+    const stripe=(lo,hi,r,R,col)=>panel(col,x,z,X,Z,lo,hi,r,R);
     if(detail) {
       const a=at(i,14.3,69.58),b=at(j,14.3,69.58);
       const lower=night?glow(foyers[door?5:key%3]):sky[1+shade];
@@ -610,38 +609,56 @@ function concourse(m,n) {
       const row=door?1:key%4,lo=[6.65,11.12,15.68,20.12][row],hi=[10.5,14.12,19.41,24.15][row];
       const l=(key>>4)%2/3+.01,t=door?.98:l+((key>>2)%3?.63:.30);
       const r=67.32+.301*(lo-6.4),R=67.32+.301*(hi-6.4);
-      if(!behind||row>=2)face(night?glow(hallLights[(key>>8)%5]):sky[shade+1+(row%3)],
-        p(l,lo,r),p(t,lo,r),p(t,hi,R),p(l,hi,R));
+      if(!behind||row>=2)pane(l,t,lo,hi,r,R,night?glow(hallLights[(key>>8)%5]):sky[shade+1+(row%3)]);
       stripe(27.38,28.2,74.17,74.53,smoke);
       if(!behind)stripe(10.62,10.95,68.72,68.82,steel);
       stripe(19.58,19.97,71.45,71.59,steel);
-      for(const t of [.32,.65])
-        face(steel,p(t,6.4,67.42),p(t+.022,6.4,67.42),p(t+.022,24.35,72.82),p(t,24.35,72.82));
-      if(i%2===0)beam(at(i,5.85,67.06),at(i,27.35,74.23),.55,white);
+      for(const t of [.32,.65])pane(t,t+.022,6.4,24.35,67.42,72.82,steel);
+      if(i%2===0) {
+        // Fluted pier. Both flanks return into the sloping wall, leaving
+        // no hidden rear face under the glazing.
+        const bottom=at(i,5.85,67.73),top=at(i,27.35,74.81);
+        const edge=(d,y,r)=>[x*r+d*z,y,z*r-d*x];
+        face(white,edge(-.6,5.85,67.05),bottom,top,edge(-.6,27.35,73.8));
+        face(white,bottom,edge(.6,5.85,67.05),edge(.6,27.35,73.8),top);
+      }
       if(door) {
         // One local sample per doorway group. Carry the low end below
         // the paving so the outer jambs still meet it on a cross-slope.
-        const [x,,z]=p(.5,0,67.31),sill=-1.12;
+        const sill=-1.12;
         m.footing(()=>{
           for(let k=0;k<3;k++) {
             const l=(k+.05)/3,r=(k+.95)/3;
             const tint=night?glow(hallLights[(key+k)%5]):sky[k===1?1:2];
-            face(tint,p(l,sill,67.31),p(r,sill,67.31),p(r,5.38,67.31),p(l,5.38,67.31));
+            pane(l,r,sill,5.38,67.31,67.31,tint);
           }
-        },x,z,sill,7.4);
+        },(x+X)*.5*67.31,(z+Z)*.5*67.31,sill,7.4);
       } else if(i%2&&!behind)stripe(1.15,5.46,67.31,67.31,night?glow(0x71604b):smoke);
     } else {
       const tint=night?glow(foyers[key%foyers.length]):sky[shade+1];
       face(tint,base[i],base[j],lintel[j],lintel[i]);
-      if(door||key%5===0)face(night?glow(0xc89a66):sky[shade+2],
-        p(.08,15.66,70.13),p(.86,15.66,70.13),p(.86,22.52,72.20),p(.08,22.52,72.20));
-      face(trim,at(i,5,67.6),p(.068,5,67.6),p(.068,26,73.8),at(i,26,73.8));
+      if(door||key%5===0)pane(.08,.86,15.66,22.52,70.13,72.20,night?glow(0xc89a66):sky[shade+2]);
+      pane(0,.068,5,26,67.6,73.8,trim);
     }
     stripe(14.3,15.5,69.84,70.21,aluminium);
   }
+  // Only the last courses need the warm wash. Keep the vertex falloff
+  // out of the roof, glazing and office wings altogether.
+  m.floodlight(0xffbd80,(code,x,y,z)=>{
+    if(code===paving||code===soffit) {
+      const reach=x<0?76.05:73.4;
+      return .07+.92*Math.max(0,(reach-Math.sqrt(x*x+z*z))/(reach-66.9));
+    }
+    if(code===fascia)return y<28?.32:.05;
+    return code===granite&&y>0?.16:0;
+  });
+  if(detail) {
+    const shoulder=ring(32.12,75.83,76.48);
+    m.skin(rim,shoulder,fascia,false);
+    m.skin(shoulder,lip,white,false);
+  } else m.skin(rim,lip,fascia,false);
   arenaEntry(m,at,live,last,76.05);
   arenaEntry(m,at,side,n/4,73.4);
-  return unit.map(([x,z])=>[x*baseRadius,z*baseRadius]);
 }
 
 function arenaAnnex(m,plan,height,end,cx,cz) {
@@ -676,31 +693,7 @@ function arenaAnnex(m,plan,height,end,cx,cz) {
   }
 }
 
-export function cryptoArena(m) {
-  const n=m.detail?40:24;
-  arenaRoof(m,n);
-  // Bake the entry wash onto its own paving, the soffit and the underside
-  // of the eaves. The roof, surrounding streets and glass stay independent.
-  m.floodlight(0xffbd80,(code,x,y,z)=>{
-    if(code===paving||code===soffit) {
-      const reach=x<0?76.05:73.4;
-      return .07+.92*Math.max(0,(reach-Math.sqrt(x*x+z*z))/(reach-66.9));
-    }
-    if(code===fascia)return y<28?.32:.05;
-    if(code===granite&&y>0)return .16;
-    return code===concrete&&y>0?.15:0;
-  });
-  const bowl=concourse(m,n);
-  const nose=[[-4,-145.25],[-11,-133],[-13,-112],[-5.6,-87],[-15,-57],
-    [50,-39],[44,-73],[26,-106],[12,-134],[4,-145.25]];
-  const rear=[[-47,41],[-34,73],[-6,83.2],[2,86.1],[23,86.1],[32,79],[45,65],[48,41]];
-  // Only the two exposed arcs between the office and the loading dock.
-  const q=n/8;
-  footing(m,bowl.slice(q-1,3*q+1),[...nose.slice(5),...nose.slice(0,5)],
-    bowl.slice(n/2+(m.detail?1:0),7*q+2),rear);
-  arenaAnnex(m,nose,20.4,-146,10,-97);
-  arenaAnnex(m,rear,14.3,232.8672-146,0,62);
-  if(!m.detail)return;
+function arenaPlant(m) {
   // Clerestory glazing at the office tip and screened plant on both wings.
   m.box(.4,21.01,-125,13.4,1.22,13.7,trim);
   for(let i=0;i<5;i++)m.face(m.night?glow(0xb98c57):sky[1],...m.rect(.4,22.29,-130+2.5*i,11.9,1.73));
@@ -712,4 +705,20 @@ export function cryptoArena(m) {
       for(let j=-1;j<=1;j++)m.face(steel,...m.rect(x+s*2.37,y+1.33,z+j*1.21,3.1,.67));
     }
   }
+}
+
+export function cryptoArena(m) {
+  const n=m.detail?40:24,unit=circle(n);
+  const nose=[[-4,-145.25],[-11,-133],[-13,-112],[-5.6,-87],[-15,-57],
+    [50,-39],[44,-73],[26,-106],[12,-134],[4,-145.25]];
+  const rear=[[-47,41],[-34,73],[-6,83.2],[2,86.1],[23,86.1],[32,79],[45,65],[48,41]];
+  arenaRoof(m,unit);
+  arenaAnnex(m,nose,20.4,-146,10,-97);
+  arenaAnnex(m,rear,14.3,232.8672-146,0,62);
+  if(m.detail)arenaPlant(m);
+  // Only the two exposed arcs between the office and the loading dock.
+  const bowl=unit.map(([x,z])=>[x*baseRadius,z*baseRadius]),q=n/8;
+  footing(m,bowl.slice(q-1,3*q+1),[...nose.slice(5),...nose.slice(0,5)],
+    bowl.slice(n/2+(m.detail?1:0),7*q+2),rear);
+  concourse(m,unit);
 }
