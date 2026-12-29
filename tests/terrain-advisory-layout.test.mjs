@@ -114,7 +114,7 @@ async function checkChartNotice(mode) {
     window.clearance();
     window.chart(true);
   }, mode);
-  for (const [width, height] of [[1360, 768], [320, 568], [500, 263], [568, 320], [844, 390], [860, 595], [2560, 1440]]) {
+  for (const [width, height] of [[1360, 768], [320, 568], [418, 238], [480, 260], [500, 263], [568, 320], [844, 390], [860, 595], [2560, 1440]]) {
     await page.setViewportSize({ width, height });
     if (width === 568) await page.evaluate(() => window.clearance());
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -125,7 +125,9 @@ async function checkChartNotice(mode) {
       const t = toast.getBoundingClientRect(), m = box('.gkn-map'), b = box('.gkn-ctl');
       const close = box('.gkn-x'), head = box('.gkn-head');
       const slot = document.querySelector('.gkn-head.gkn-notice:not(.has-warning)') ? head : m;
-      if (innerWidth === 320 && slot !== head) return 'short title not used';
+      if (innerWidth <= 568 && slot !== head) return 'short title not used';
+      if (document.querySelector('.gkn-head .gkn-ctl') && (close.left < b.right + 3 || close.width < 40))
+        return 'controls too close to the exit';
       const inside = t.width > 0 && t.left >= slot.left + 2 && t.top >= slot.top &&
         t.right <= slot.right - 2 && t.bottom <= slot.bottom && (slot === m || t.right <= close.left - 4);
       const clear = t.left >= b.right + 4 || b.left >= t.right + 4 || t.top >= b.bottom + 4 || t.bottom <= b.top - 4;
@@ -134,12 +136,22 @@ async function checkChartNotice(mode) {
     assert.equal(issue, null, [engine, mode, width, height, issue].join(' '));
   }
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.evaluate(() => window.advise('Yaklaşma tutmadı, otomatik iniş iptal edildi. Yeni yaklaşma için haritayı kullan, pisti seç ve irtifayı tekrar kontrol et.'));
   await page.waitForFunction(() => {
     const toast = document.querySelector('.gkh-toast').getBoundingClientRect();
     const chart = document.querySelector('.gkn-map').getBoundingClientRect();
     return toast.top > chart.top && toast.bottom < chart.bottom;
   });
+  // No resize or reopening between these messages. The fallback for
+  // the longer one must not move all later confirmations over the map.
+  await page.evaluate(() => window.advise('Rota güncellendi'));
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.ok(await page.evaluate(() => {
+    const t = document.querySelector('.gkh-toast').getBoundingClientRect();
+    const h = document.querySelector('.gkn-head').getBoundingClientRect();
+    return t.top >= h.top && t.bottom <= h.bottom;
+  }), mode + ' short message should regain the title');
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.evaluate(() => window.chart(false));
   const t = await page.locator('.gkh-toast.show').boundingBox();

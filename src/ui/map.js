@@ -75,7 +75,7 @@ const CSS = `
 .gkh .gkn.open:has(.gkn-head.gkn-notice:not(.has-warning)) ~ .gkh-toast {
   top: var(--chart-note-y) !important; left: var(--chart-note-x); translate: 0 -50%;
   max-width: var(--chart-note-w); padding: 3px 6px; border: 0; border-radius: 8px;
-  font-size: clamp(12px, 2.3vw, 15px); line-height: 1.16; box-shadow: none;
+  font-size: clamp(12px, calc(.052 * var(--chart-note-w)), 15px); line-height: 1.16; box-shadow: none;
 }
 .gkn-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(3, 8, 16, .34), rgba(2, 6, 12, .6)); }
 .gkn-win { position: absolute; left: max(16px, 2.2vw); right: max(16px, 2.2vw); top: max(14px, 2.6vh); bottom: max(14px, 2.6vh);
@@ -261,6 +261,17 @@ const CSS = `
     flex: 0 0 clamp(218px, 39vw, 296px); max-height: none;
     border-top: 0; border-left: 1px solid rgba(255, 255, 255, .09); }
   .gkn-ctl { right: 8px; top: 8px; gap: 5px; }
+}
+@media (max-width: 650px) and (max-height: 560px) {
+  /* Keep one continuous title slot next to the controls. */
+  .gkn-head .gkn-ctl { margin-left: auto; }
+}
+/* The narrowest touch strip still has a full-size close target and
+   accessible text, showing just its cross beside the four map buttons. */
+@media (max-width: 480px) and (orientation: landscape) {
+  html.gk-touch .gkn-head .gkn-ctl { gap: 2px; }
+  html.gk-touch .gkn-head .gkn-ctl hr { display: none; }
+  html.gk-touch .gkn-head:has(.gkn-ctl) .gkn-x { font-size: 0; gap: 0; width: 42px; padding: 0; justify-content: center; }
 }
 @media (orientation: landscape) and (max-height: 282px) {
   .gkn-map > .gkn-ctl { display: grid; grid-template-columns: auto auto; }
@@ -513,6 +524,29 @@ export function createNavMap({ hud, route }) {
   }
 
   const notice = hud?.element?.querySelector?.('.gkh-toast');
+  function positionNotice() {
+    // A clearance can still be on the HUD when the pilot opens J. Keep
+    // the message inside the map, clear of the editor and zoom controls.
+    // Offsets here are unaffected by the window's opening animation.
+    if (!notice || !isOpen) return;
+    const titleWidth = (headerControls ? ctl : closeBtn).offsetLeft;
+    const useTitle = window.innerWidth <= 860 && titleWidth >= 154;
+    head.classList.toggle('gkn-notice', useTitle);
+    if (useTitle) {
+      notice.style.setProperty('--chart-note-x', (win.offsetLeft + titleWidth / 2) + 'px');
+      notice.style.setProperty('--chart-note-y', (win.offsetTop + head.offsetHeight / 2 + 1) + 'px');
+      notice.style.setProperty('--chart-note-w', (titleWidth - 12) + 'px');
+    }
+    const end = headerControls ? W : ctl.offsetLeft;
+    notice.style.setProperty('--chart-msg-x', (win.offsetLeft + mapEl.offsetLeft + end / 2) + 'px');
+    notice.style.setProperty('--chart-msg-y', (win.offsetTop + mapEl.offsetTop + 10) + 'px');
+    notice.style.setProperty('--chart-msg-w', Math.max(1, end - 20) + 'px');
+    if (useTitle && !head.classList.contains('has-warning') && notice.offsetHeight > head.offsetHeight)
+      head.classList.remove('gkn-notice');
+  }
+  // The HUD replaces the toast text between clearances. Reconsider its
+  // slot even if a previous message needed the full width below the title.
+  const noticeText = notice && typeof MutationObserver === 'function' ? new MutationObserver(positionNotice) : null;
   function layout() {
     // The narrow layout hides the telemetry row, freeing room for touch
     // controls above the chart. Keep the original buttons and listeners.
@@ -521,23 +555,7 @@ export function createNavMap({ hud, route }) {
     if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
     if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
     W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
-    // A clearance can still be on the HUD when the pilot opens J. Keep
-    // the message inside the map, clear of the editor and zoom controls.
-    // Offsets here are unaffected by the window's opening animation.
-    if (notice) {
-      const titleWidth = (headerControls ? ctl : closeBtn).offsetLeft;
-      const useTitle = window.innerWidth <= 860 && titleWidth >= 154;
-      head.classList.toggle('gkn-notice', useTitle);
-      if (useTitle) {
-        notice.style.setProperty('--chart-note-x', (win.offsetLeft + titleWidth / 2) + 'px');
-        notice.style.setProperty('--chart-note-y', (win.offsetTop + head.offsetHeight / 2 + 1) + 'px');
-        notice.style.setProperty('--chart-note-w', (titleWidth - 12) + 'px');
-      }
-      const end = headerControls ? W : ctl.offsetLeft;
-      notice.style.setProperty('--chart-msg-x', (win.offsetLeft + mapEl.offsetLeft + end / 2) + 'px');
-      notice.style.setProperty('--chart-msg-y', (win.offsetTop + mapEl.offsetTop + 10) + 'px');
-      notice.style.setProperty('--chart-msg-w', Math.max(1, end - 20) + 'px');
-    }
+    positionNotice();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(W * dpr), height = Math.round(H * dpr);
     if (cv.width !== width) cv.width = width;
@@ -553,9 +571,7 @@ export function createNavMap({ hud, route }) {
   const chartBox = typeof ResizeObserver === 'function' && new ResizeObserver(() => {
     if (!isOpen) return;
     if (W !== mapEl.clientWidth || H !== mapEl.clientHeight) layout();
-    // Long alerts go below the header instead of clipping on a phone.
-    if (head.classList.contains('gkn-notice') && notice.offsetHeight > head.offsetHeight)
-      head.classList.remove('gkn-notice');
+    else if (notice && !noticeText) positionNotice();
   });
 
   // ---------------------------------------------------------------- world data
@@ -1486,6 +1502,7 @@ export function createNavMap({ hud, route }) {
       head.classList.toggle('has-warning', !!warning);
       wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
       wCell.textContent = warning;
+      if (notice?.classList.contains('show')) positionNotice();
     }
   }
 
@@ -1500,9 +1517,10 @@ export function createNavMap({ hud, route }) {
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
+      noticeText?.observe(notice, { childList: true });
       if (chartBox) {
         chartBox.observe(mapEl);
-        if (notice) chartBox.observe(notice);
+        if (notice && !noticeText) chartBox.observe(notice);
       }
       if (!viewInit && flight) {
         viewInit = true;
@@ -1518,6 +1536,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      noticeText?.disconnect();
       if (chartBox) chartBox.disconnect();
       // A stationary map reuses its backing until the next revision. If
       // closing J interrupted a fetch or batched paint, recreate that work
