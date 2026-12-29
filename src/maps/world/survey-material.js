@@ -10,6 +10,7 @@ import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
 import { shelfGLSL, shelfDepth } from './coast-shelf.js';
+import { landStart, pavementStart, sandFull } from './coast-contact.js';
 import { slopeSurvey } from './slope-detail.js';
 
 const vertexTop = geoGLSL + elevationInputs + `
@@ -151,14 +152,14 @@ vec4 worldPhoto() {
     // Cloud masks and overexposed white sand can leave rectangular
     // holes even inside an explicit land mask. Only infill a mapped
     // beach near the sea, and require dry, unpaved high-res coverage.
-    if(explicitCoast>.001 && rim.g>.45 && land>.97 && image.a<.995 && abs(vSfWorld.y)<14.) {
-      float confidence=coverage*explicitCoast*smoothstep(.45,.67,rim.g)
-        *smoothstep(.97,1.,land)*(1.-smoothstep(4.,14.,abs(vSfWorld.y)));
+    if(explicitCoast>.001 && rim.g>.45 && land>${landStart} && image.a<.995 && abs(vSfWorld.y)<14.) {
+      float confidence=coverage*explicitCoast*smoothstep(.45,${sandFull},rim.g)
+        *smoothstep(${landStart},1.,land)*(1.-smoothstep(4.,14.,abs(vSfWorld.y)));
       // Footways are drawn over the sand below. Suppress only paved
       // centres or raised decks, never the antialiased path shoulders.
-      if(uNight<.5 && features.r>.44) {
+      if(uNight<.5 && features.r>${pavementStart}) {
         vec4 street=surveyClasses(streetTap);
-        confidence*=1.-smoothstep(.44,.67,features.r)*max(street.y,1.-street.z);
+        confidence*=1.-smoothstep(${pavementStart},.67,features.r)*max(street.y,1.-street.z);
       }
       vec3 grains=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
       vec3 color=localStrand(geo)*(1.+grains.r*.17+grains.g*.12);

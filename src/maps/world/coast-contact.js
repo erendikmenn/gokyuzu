@@ -3,6 +3,13 @@
 // for the one-bit-per-texel copy retained by the flight surface.
 import {coastCells,coastRim,coastSide} from './coast-field.js';
 
+// Shared with the material. Reject road centres but keep class 5 paths.
+export const sandFull=.67,landStart=.97,pavementStart=.44;
+const dryWeight=(1+landStart)/2;
+const toSRGB=x=>255*(1.055*x**(1/2.4)-.055);
+const nightFloor=Math.ceil(255*dryWeight),waterLimit=Math.floor(toSRGB(1-dryWeight));
+const streetLimit=Math.floor(toSRGB(pavementStart)),pathClass=5*32;
+
 export function beachContacts(coast,rgba,size,night) {
   if(!coast)return;
   let first=1;
@@ -30,13 +37,13 @@ export function beachContacts(coast,rgba,size,night) {
       const i=y*size+x,p=i*4;
       // Require the dry half of smoothstep(.97,1.,land). Day water
       // is sRGB blue, night land is linear alpha. Class 5 is a path.
-      if(night ? bytes[p+3]<252 : bytes[p+2]>32 ||
-          (bytes[p]>=177 && bytes[p+3]!==160))continue;
+      if(night ? bytes[p+3]<nightFloor : bytes[p+2]>waterLimit ||
+          (bytes[p]>streetLimit && bytes[p+3]!==pathClass))continue;
       const u=coastRim+(x-.5)*step-.5,col=Math.floor(u),fx=u-col;
       const a=(row*coastSide+col)*2+1,b=a+coastSide*2;
       const sand=(coast[a]*(1-fx)+coast[a+2]*fx)*(1-fy)+
         (coast[b]*(1-fx)+coast[b+2]*fx)*fy;
-      if(sand<.67*255)continue;
+      if(sand<sandFull*255)continue;
       mask??=new Uint8Array(Math.ceil(size*size/8));
       mask[i>>3]|=1<<(i&7);
     }
@@ -44,8 +51,15 @@ export function beachContacts(coast,rgba,size,night) {
   return mask;
 }
 
+const bit=(mask,i)=>(mask[i>>3]>>(i&7))&1;
 export function beachAt(mask,size,u,v) {
   if(!mask)return false;
-  const index=(1+Math.floor(v*(size-2)))*size+1+Math.floor(u*(size-2));
-  return !!(mask[index>>3]&(1<<(index&7)));
+  // Resolve the same four cover texels as textureLod. Near a wet edge a
+  // nearest-neighbour bit can be dry while the visible water is unbroken.
+  const x=.5+u*(size-2),y=.5+v*(size-2);
+  const col=Math.floor(x),row=Math.floor(y),fx=x-col,fy=y-row;
+  const a=row*size+col,b=a+size;
+  const dry=(bit(mask,a)*(1-fx)+bit(mask,a+1)*fx)*(1-fy)+
+    (bit(mask,b)*(1-fx)+bit(mask,b+1)*fx)*fy;
+  return dry>=dryWeight;
 }

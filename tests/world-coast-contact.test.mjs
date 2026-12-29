@@ -41,6 +41,8 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   assert.equal(dry(),true);
   assert.equal(beachAt(before,size,.21,.5),false,'sand far from a coast');
   assert.equal(beachAt(before,size,.51,.5),false,'polygon extending into the sea');
+  assert.equal(beachAt(before,size,.4998,.5),false,'water still visible between dry and wet texels');
+  assert.equal(beachAt(before,size,.5-.5/(size-2),.5),true,'last completely dry texel');
   if(night)bytes[p+3]=249;
   else bytes[p+2]=46;
   assert.equal(dry(),false,'partially covered water edge');
