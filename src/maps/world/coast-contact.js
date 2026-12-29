@@ -119,3 +119,36 @@ export function beachAt(mask,size,u,v,coast,coverage=1,age=1,includeRoad=false) 
   }
   return confidence>=.5;
 }
+
+// Use the worker's final mask, including at-grade pavement, not the
+// coarser distance field. The latter has no sign and no open-sea tiles.
+// Uniform pages need no buffer. Partial pages keep one bit per texel.
+export function wetContacts(rgba,night) {
+  const pixels=new Uint8Array(rgba);
+  const words=pixels.length/128;
+  let mask,first;
+  for(let k=0,p=0;k<words;k++) {
+    let word=0;
+    for(let bit=0;bit<32;bit++,p+=4) {
+      if(night ? pixels[p+3]===0 : pixels[p+2]===255 && !pixels[p] && !pixels[p+1])
+        word|=1<<bit;
+    }
+    if(!k)first=word;
+    if(!mask && (word!==first || (word!==0 && word!==-1))) {
+      mask=new Uint32Array(words);
+      mask.fill(first,0,k);
+    }
+    if(mask)mask[k]=word;
+  }
+  return mask || first===-1;
+}
+
+// Require a complete wet bilinear footprint. A dry sample or an
+// antialiased shoreline must never turn a narrow pier into water.
+export function wetAt(mask,size,u,v) {
+  if(mask===true)return true;
+  if(!mask)return false;
+  const i=Math.floor(.5+u*(size-2))+Math.floor(.5+v*(size-2))*size;
+  const wet=j=>(mask[j>>>5]>>>(j&31))&1;
+  return !!(wet(i)&&wet(i+1)&&wet(i+size)&&wet(i+size+1));
+}

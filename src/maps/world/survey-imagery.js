@@ -305,7 +305,8 @@ export function createSurveyImagery(renderer, u, quality) {
     upper=mix(upper,mask===null?255:land,support);
     return support;
   }
-  function water({lon,lat}) {
+  function water(point,coastConfidence) {
+    const {lon,lat}=point;
     // A real 1/degree survey remains visible through a gap at 4/degree.
     // Like worldPhoto, start both background fades with full support.
     lower=0;upper=255;detail=false;
@@ -313,9 +314,11 @@ export function createSurveyImagery(renderer, u, quality) {
     const base=contact(lon,lat,4,9,1);
     const near=contact(lon,lat,20,18,base);
     if(high)contact(lon,lat,50,31,near);
-    // Confirmed dry land continues across an empty fine slot. A coarse
-    // mask alone must not declare a water collision on a narrow pier.
-    if(lower>=80)return false;
+    // Both day and night draw a vector water polygon after the photos.
+    // Overrule dry imagery only when the four wet texels can submerge
+    // even the driest possible parent. Unmapped and partial shorelines
+    // keep the previous survey or measured sea-level fallback.
+    if(lower>=80)return !!coastConfidence && upper*(1-coastConfidence(point))<80;
     return detail&&upper<80?true:null;
   }
   function infield({lon,lat}) {

@@ -7,7 +7,7 @@ import {DataTexture} from 'three';
 import {vectors} from './world-bridge-fixtures.mjs';
 import {coverTile} from '../src/maps/world/survey-cover.js';
 import {coastField,coastSide} from '../src/maps/world/coast-field.js';
-import {beachAt,beachContacts} from '../src/maps/world/coast-contact.js';
+import {beachAt,beachContacts,wetAt,wetContacts} from '../src/maps/world/coast-contact.js';
 import {coverLayer,coverPlan} from '../src/maps/world/cover.js';
 
 const sea=(kind='ocean')=>vectors([],{
@@ -101,6 +101,29 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   assert.equal(surface(.51),true,'most of the covered texel is the at-grade road');
 });
 
+for(const size of [512,768])for(const night of [false,true])
+test('complete water footprint excludes partial shores and roads '+size+(night?' night':' day'),()=>{
+  const bytes=pixels(size,night),mask=()=>wetContacts(bytes.buffer,night);
+  const mixed=mask();
+  assert.equal(mixed.byteLength,size*size/8);
+  assert.equal(wetAt(mixed,size,.5,.5),false);
+  assert.equal(wetAt(mixed,size,.51,.5),true);
+  assert.equal(wetAt(mixed,size,.49,.5),false);
+  for(let p=0;p<bytes.length;p+=4)bytes[p+(night?3:2)]=night?0:255;
+  assert.equal(mask(),true,'uniform water needs no buffer');
+  const stride=4*size,centre=(size/2-1)*(stride+4);
+  for(const channel of night?[3]:[0,1,2]){
+    for(const corner of [0,4,stride,stride+4]){
+      const i=centre+corner+channel,original=bytes[i];
+      bytes[i]=original?254:1;
+      assert.equal(wetAt(mask(),size,.5,.5),false);
+      bytes[i]=original;
+    }
+  }
+  bytes.fill(night?255:0);
+  assert.equal(mask(),false,'dry page needs no buffer');
+});
+
 const location=(x,y)=>({lon:x/16384*360-180,
   lat:Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI,altitudeM:175});
 test('real worker transfer, slot age, seam, date line, reuse and disposal',async t=>{
@@ -130,7 +153,8 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
       {get:(o,k)=>o[k]??(()=>{})});}
   });
   temporary('self',{postMessage(data,transfer) {
-    received([data.beach?.byteLength,transfer?.includes(data.beach?.buffer)]);
+    received([data.beach?.byteLength,transfer?.includes(data.beach?.buffer),
+      data.wet?.byteLength,transfer?.includes(data.wet?.buffer)]);
     worker.onmessage({data:structuredClone(data,{transfer})});
   }});
   await import('../src/maps/world/cover-worker.js');
@@ -142,17 +166,23 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
   const renderer={capabilities:{maxTextureSize:4096},initTexture(){},
     copyTextureToTexture(src){if(failShelf && src.image.width===coastSide)throw Error('upload stopped');}};
   const cover=coverLayer(renderer,shared);
+  const seaPoint=location(.53,8192.5);
   const frame=(origin=point)=>cover.update(origin,.1,origin,{});
   async function install(dark){
     shared.uNight.value=+dark;
     const reply=new Promise(done=>{received=done;});
     frame();
     assert.equal(cover.beach(point),false);
-    assert.deepEqual(await reply,[32768,true]);
+    assert.deepEqual(await reply,[32768,true,32768,true]);
     await new Promise(done=>setImmediate(done));
     frame();
     assert.equal(cover.beach(point),false,'terrain still fading in');
+    assert.ok(cover.coastConfidence(seaPoint)<.1,'recent slot cannot override a dry survey');
     for(let i=0;i<7;i++)frame();
+    assert.equal(cover.coastConfidence(seaPoint),1);
+    assert.equal(cover.coastConfidence(point),0);
+    assert.ok(cover.coastConfidence(location(.53,8192.07))<.1,'missing neighbour');
+    assert.equal(cover.coastConfidence(location(3.53,8192.5)),0,'stale modulo slot');
   }
   try{
     await install(false);
@@ -161,6 +191,8 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
     assert.equal(cover.beach(location(3.47,8192.5)),false,'stale modulo slot');
     assert.equal(cover.beach(location(.53,8192.5)),false);
     frame(location(16383.94,8192.5));
+    const t=(.59-.48)/.99;
+    assert.ok(Math.abs(cover.coastConfidence(seaPoint)-(1-t*t*(3-2*t)))<1e-9);
     assert.equal(cover.beach(point),true,'the aircraft and the query straddle the date line');
     frame();
     await install(true);
@@ -176,6 +208,7 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
     assert.equal(cover.beach(point),true);
   } finally {cover.dispose();}
   assert.equal(cover.beach(point),false);
+  assert.equal(cover.coastConfidence(seaPoint),0);
   shared.uDepthTex.value.dispose();
 });
 
@@ -192,8 +225,12 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
     const canvas=new OffscreenCanvas(512,512);
     canvas.getContext('2d').clearRect(0,0,512,512);
     const blank=await canvas.convertToBlob({type:'image/webp'});
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#dbb474';
+    ctx.fillRect(0,0,512,512);
+    const dry=await canvas.convertToBlob({type:'image/webp'});
     const surface=globalThis.irtifaSurface,has=globalThis.irtifaHasAsset;
-    globalThis.irtifaSurface=(key,s)=>key.startsWith('s2/')?blank.arrayBuffer():surface(key,s);
+    globalThis.irtifaSurface=(key,s)=>key.startsWith('s2/')?(key.startsWith('s2/1/')?dry:blank).arrayBuffer():surface(key,s);
     globalThis.irtifaHasAsset=k=>k.startsWith('s2/')||k.startsWith('osm/')||has(k);
     globalThis.irtifaVector=key=>key==='811-8351'?Uint8Array.from(tile).buffer:null;
     const size=480,altitude=480;
@@ -218,6 +255,23 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
       const tileM=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384;
       const result={dry:sample(-53),rim:sample((.432-.5)*tileM),sea:sample(53),
         inland:floor.isWater(-390,0),error:gl.getError()};
+      // Keep a dry 1° survey and evict the local 4/20/50 rings.
+      // The visible ocean polygon must remain water before, during and
+      // after a wet photograph arrives over the same position.
+      const pages=u.uPhotoPage.value;
+      const fine=pages.slice(9).filter(p=>p.w===2);
+      const ages=fine.map(p=>p.z);
+      const coarseReady=pages.slice(0,9).some(p=>p.w===2&&p.z===1);
+      for(const p of fine)p.z=0;
+      scene.render(0);
+      result.coarseReady=coarseReady;
+      result.coast=sample(53);
+      result.bank=sample(-53);
+      result.loading=[];
+      for(const z of [.1,.25,.5,.75,.9,1]){
+        fine.forEach((p,i)=>p.z=ages[i]*z);
+        result.loading.push(floor.isWater(53,0));
+      }
       // Force an eviction at sea level while the surveyed beach persists.
       for(const p of u.uPhotoPage.value)p.z=0;
       return {...result,level:floor.levelAt(-53,0),gap:floor.isWater(-53,0),
@@ -225,6 +279,11 @@ if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel co
     } finally {dispose();}
   },{origin,tile:Array.from(gzipSync(sea()))}),{serve:archiveRoute()});
   assert.equal(result.error,0);
+  assert.ok(result.coarseReady,JSON.stringify(result));
+  assert.ok(result.bank.mean[0]>result.coast.mean[0]+30,JSON.stringify(result));
+  assert.equal(result.bank.wet,false,JSON.stringify(result));
+  assert.equal(result.coast.wet,true,JSON.stringify(result));
+  assert.ok(result.loading.every(Boolean),'a late wet page cannot cause a second contact transition');
   assert.equal(result.dry.wet,false,JSON.stringify(result));
   assert.equal(result.sea.wet,true,JSON.stringify(result));
   assert.equal(result.rim.wet,false,JSON.stringify(result));

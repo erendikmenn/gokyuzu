@@ -2,7 +2,7 @@
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
 import {coastSide} from './coast-field.js';
-import {beachAt} from './coast-contact.js';
+import {beachAt,wetAt} from './coast-contact.js';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
@@ -91,7 +91,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   // Store marine polygon coverage in the unused fourth component of each slot.
   const cells=Array.from({length:25},()=>new T.Vector4(-1,-1,0,0));
   const ages=new Float32Array(side*side);
-  const beaches=Array(side*side).fill(null);
+  const beaches=Array(side*side).fill(null),waters=Array(side*side).fill(null);
   const maps=new T.DataArrayTexture(null,size,size,side**2);
   maps.colorSpace=T.SRGBColorSpace;
   maps.magFilter=maps.minFilter=T.LinearFilter;
@@ -155,13 +155,13 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,coast,beach,city,airport,bridges,height,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,coast,beach,wet,city,airport,bridges,height,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         if (height) { done(height); return; }
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,coast,beach,city,airport,bridges,
-          close(){this.pixels=this.coast=this.beach=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,coast,beach,wet,city,airport,bridges,
+          close(){this.pixels=this.coast=this.beach=this.wet=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -185,6 +185,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
     const relief=shelf(t.slot,image.coast);
+    waters[t.slot]=image.wet;
     beaches[t.slot]=relief && image.beach ? {mask:image.beach,coast:image.coast} : null;
     if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
     cells[t.slot].set(t.x,t.y,0,relief?2:image.counts?.shore||0);
@@ -208,8 +209,8 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const c=cells[mod(x+shift,side)+side*mod(y,side)];
     return c.x===mod(x,n) && c.y===y ? c.z : 0;
   }
-  function beach(point){
-    if(Math.abs(point.lat)>=84.95 || shared.uLandscape.value<=.5)return false;
+  function contact(point,marine){
+    if(Math.abs(point.lat)>=84.95 || shared.uLandscape.value<=.5)return marine?0:false;
     const u=gridX(point),v=gridY(point),y=Math.floor(v);
     // Use the same side of the date line as the cover origin, including
     // the instant before a crossing when the contact is across the seam.
@@ -217,7 +218,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const slot=mod(x+shift,side)+side*mod(y,side);
     const a=u-Math.floor(u),b=v-y,here=opacity(x,y);
     const strand=beaches[slot];
-    if(here<.9 || !strand)return false;
+    if(marine) {
+      if(here<=0 || !wetAt(waters[slot],size,a,b))return 0;
+    } else if(here<.9 || !strand)return false;
     // Match the shader's surveyJoin fade at a missing neighbour. A
     // single resident page cannot cover a whole beach at a cold start.
     const i=a<.5 ? -1 : 1,j=b<.5 ? -1 : 1;
@@ -228,9 +231,18 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const corner=Math.min(westEast,northSouth,opacity(x+i,y+j));
     const mix=T.MathUtils.lerp;
     const coverage=mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy);
+    if(marine) {
+      const du=x+a-anchor.x-anchor.z,dv=v-anchor.y-anchor.w;
+      const lead=shared.uCoverLead.value,outer=.5*side-.29;
+      const radius=Math.hypot(du-lead.x,dv-lead.y);
+      const range=Math.hypot(du,dv)*(40030228.88/n)*Math.cos(point.lat*Math.PI/180);
+      return coverage*(1-T.MathUtils.smoothstep(radius,outer-.73,outer+.26))
+        *(1-T.MathUtils.smoothstep(range,3300,6600));
+    }
     return beachAt(strand.mask,size,a,b,strand.coast,coverage,here,true);
   }
-  return {beach,update(point,dt,origin,stats){
+  const beach=point=>contact(point,false),coastConfidence=point=>contact(point,true);
+  return {beach,coastConfidence,update(point,dt,origin,stats){
     const u=gridX(origin),v=gridY(origin);
     if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
     previous=u;
@@ -249,7 +261,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       // Reuse the same bounded texture array. Day colours must never be
       // interpreted as light intensities, including during a fast toggle.
       for(const c of cells)c.set(-1,-1,0,0);
-      beaches.fill(null);
+      beaches.fill(null);waters.fill(null);
       features.clear();
       night=dark;
     }
@@ -274,7 +286,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     stats.features=stats.cover ? features.get(mod(anchor.x+shift,side)+side*mod(anchor.y,side)) : null;
   },decodeHeight:(bytes,signal)=>submit({bytes,height:true},signal),dispose(){
     broken=true;
-    beaches.fill(null);
+    beaches.fill(null);waters.fill(null);
     stream.dispose();
     for (const done of waiting.values()) done(null);
     worker?.terminate();maps.dispose();
