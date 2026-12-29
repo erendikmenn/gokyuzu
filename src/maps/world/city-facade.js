@@ -60,7 +60,7 @@ export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
   const group=front?.group||b,seed=group.key>>>24;
   const {wall,tint}=style,{home,glass,upper,podium,reveal,trim}=finishes(style,seed);
   const span=b.height-b.base,datum=group.base||5;
-  const detailed=!distant&&spare>=4&&span>=48&&b.area>=100&&count<=48;
+  const detailed=!distant&&spare>=4&&span>=48&&b.area>=100&&count<=(span>=160?64:48);
   const atTop=b.height===group.height;
   // Reserve complete rings, never stop a course part-way around a tower.
   function afford(cost=4*count) {
@@ -74,7 +74,8 @@ export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
   const lip=coping&&detailed&&crown&&afford()?coping:0;
   const top=group.height-lip;
   const roof=group.height-coping;
-  const floors=floorCount(group,datum,roof,group.finish?.wall||wall),step=(roof-datum)/floors;
+  const primary=group.finish?.wall||wall;
+  const floors=floorCount(group,datum,roof,primary),step=(roof-datum)/floors;
   const offset=group.base?Math.round(group.base/step):1;
   const level=y=>y===0?0:offset+Math.round((y-datum)/step);
   // A single narrow stripe at the top of a distant skyscraper flickers
@@ -92,13 +93,17 @@ export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
     start=end;
   }
   if(plinth)band(datum+(1+(seed>>1)%3)*step,podium,'podium',tone(tint,.78));
-  // One service storey near a lift transfer, or two widely spaced ones
-  // on the tallest shafts. Keep quiet residential stacks between them.
-  const skyLobby=(seed%5===2||stone.has(wall))&&floors>=38;
-  const service=detailed&&spare>=8*count&&floors>=23&&(!home||floors>=36)&&(skyLobby||seed%5!==2);
-  const stops=floors>=51&&!skyLobby?2:1;
+  // Offices divide into lift zones. Keep residential stacks longer
+  // and use an upper arcade instead of a vent belt on stone towers.
+  // The primary use sets these floors across contrasting wings too.
+  const housing=residential.has(primary),arcade=!housing&&stone.has(primary);
+  const skyLobby=arcade?floors>=28:seed%5===2&&floors>=38;
+  const service=detailed&&spare>=8*count&&floors>=(housing?36:23)&&(skyLobby||!arcade&&seed%5!==2);
+  const stops=!skyLobby&&floors>=(housing?70:51)?2:1;
   if(service)for(let i=1;i<=stops;i++) {
-    const floor=Math.round(floors*i/(stops+1))+((seed>>(i*2))%5-2);
+    const zone=arcade ? .67 : housing ? .59 : seed&8 ? .56 : .39;
+    const floor=stops===1?Math.min(floors-9,Math.round(floors*(zone+.025*((seed>>4)%5)))):
+      Math.round(floors*i/3)+((seed>>(i*2))%5-2);
     const y=datum+floor*step;
     if(y<start+5*step||y+5*step>Math.min(b.height,high)||!afford(8*count))continue;
     band(y,wall,'shaft');

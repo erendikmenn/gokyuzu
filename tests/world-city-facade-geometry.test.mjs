@@ -91,8 +91,8 @@ near(front.at(-1).Y-front.at(-1).y,1.1);
 
 // Hold the site and envelope fixed. Stone has a paired-window transfer
 // storey, glass uses a curtain return and apartments have balcony bays.
-const profile=tags=>{
-  const plan={...block,tags};
+const profile=(tags,height=block.height)=>{
+  const plan={...block,tags,height};
   return inspect(make([plan]),plan)[0].filter(p=>p.cell!==named.blank_stucco);
 };
 const stone=profile({'building:material':'granite'});
@@ -101,10 +101,16 @@ const apartments=profile({building:'apartments','building:material':'glass'});
 assert.ok(stone.some(p=>p.cell===named.office_granite));
 assert.ok(!service(stone).length);
 assert.equal(stone.filter(p=>p.cell===named.piers_light).length,2);
+assert.ok(stone.find(p=>p.cell===named.piers_light).y>block.height*.62);
 assert.ok(curtain.some(p=>p.cell===named.glass_sky));
 assert.equal(curtain.at(-1).cell,named.glass_blue);
 assert.ok(apartments.some(p=>p.cell===named.glass_res));
 assert.equal(apartments.at(-1).cell,named.highrise_res);
+const officeStop=service(profile({'building:material':'glass'},165));
+const homeStop=service(profile({building:'apartments','building:material':'glass'},165));
+assert.equal(officeStop.length,1);
+assert.equal(homeStop.length,1);
+assert.ok(officeStop[0][0]<165*.55&&homeStop[0][0]>165*.58);
 for(const row of [stone,curtain,apartments]) {
   const last=row.at(-1);
   assert.ok(last.Y-last.y>=6&&last.Y-last.y<13);
