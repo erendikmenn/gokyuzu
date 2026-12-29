@@ -151,6 +151,7 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
         if (f.type < 2 || !width) continue;
         trace(ctx, f, inner, '#0000ff', width*ppm);
         counts.water++;
+        if(f.type===3&&f.properties.class==='ocean')counts.shore=1;
       }
     }
     const roads=layers.transportation,lines=[];

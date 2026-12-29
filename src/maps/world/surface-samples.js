@@ -3,6 +3,9 @@ import { streetSurface } from '../../world-sf/street-surface.js';
 // Identical oriented photo lookup and road paint for regional meshes and the globe.
 export const photoSamples = /* glsl */`// Coarse coverage files have the marine mask composited into their RGB.
 // New local images carry an explicit land mask, including on white coasts.
+#ifdef WORLD_FLIGHT
+float explicitCoast=0.;
+#endif
 vec4 legacyLand(vec3 c, bool atlas) {
   float sea = smoothstep(.006,.052,c.b-c.r*1.52) *
               (1.-smoothstep(.017,.071,c.r)) * smoothstep(.001,.021,c.b-c.g*.90);
@@ -60,6 +63,8 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout fl
   vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   if (tag.w<1.5) c=legacyLand(c.rgb,tag.w>.5);
 #ifdef WORLD_FLIGHT
+  // Preserve surveyed alpha even when a legacy parent is still visible.
+  explicitCoast=mix(explicitCoast,step(1.5,tag.w),support);
   return blendSurvey(under,c,support);
 #else
   // Regional detail uses alpha as photo availability over native land.

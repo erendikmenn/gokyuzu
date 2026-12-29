@@ -114,20 +114,20 @@ try {
     gl.viewport(0,0,256,1);
     for(const side of [3,5])for(let shift=0;shift<side;shift++) {
       gl.uniform1i(uniform('uCoverSide'),side);
-      const cells=new Float32Array(25*3).fill(-1);
+      const cells=new Float32Array(25*4).fill(-1);
       const layers=new Uint8Array(side*side*32*32*4);
       const offset=side*(8192%side);
       const left=offset+(16383+shift)%side,right=offset+(16384+shift)%side;
-      cells.set([16383,8192,1],left*3);
-      cells.set([0,8192,1],right*3);
+      cells.set([16383,8192,1,0],left*4);
+      cells.set([0,8192,1,0],right*4);
       for(let i=0;i<32*32;i++) {
         layers[4*(left*1024+i)+3]=32*(i%32===31?6:1);
         layers[4*(right*1024+i)+3]=32*(i%32===0?1:6);
       }
       gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.SRGB8_ALPHA8,32,32,side*side,0,gl.RGBA,gl.UNSIGNED_BYTE,layers);
       for(const crossed of [false,true])for(const stale of [false,true]) {
-        cells[3*right]=stale?3:0;
-        gl.uniform3fv(uniform('uCoverSlots[0]'),cells);
+        cells[4*right]=stale?3:0;
+        gl.uniform4fv(uniform('uCoverSlots[0]'),cells);
         gl.uniform4f(uniform('uCoverAnchor'),crossed?0:16383,8192,.5,.5);
         gl.uniform2f(uniform('uGeoLocal'),crossed?.01:.99,.5);
         gl.uniform1f(uniform('uSlotShift'),(shift+(crossed?16384:0))%side);

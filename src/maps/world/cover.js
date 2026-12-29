@@ -82,7 +82,8 @@ export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
 export function coverLayer(renderer,shared,game=null,ctx=null) {
   const compact=renderer.capabilities.maxTextureSize<8192 || matchMedia('(pointer:coarse)').matches;
   const side=compact?3:5,size=compact?512:768;
-  const cells=Array.from({length:25},()=>new T.Vector3(-1,-1,0));
+  // Store marine polygon coverage in the unused fourth component of each slot.
+  const cells=Array.from({length:25},()=>new T.Vector4(-1,-1,0,0));
   const ages=new Float32Array(side*side);
   const maps=new T.DataArrayTexture(null,size,size,side**2);
   maps.colorSpace=T.SRGBColorSpace;
@@ -144,7 +145,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     src.flipY=false;
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
-    cells[t.slot].set(t.x,t.y,0);
+    cells[t.slot].set(t.x,t.y,0,image.counts?.shore||0);
     ages[t.slot]=0;
     features.set(t.slot,image.counts);
     game?.onBridges?.(t,image.bridges);
@@ -179,7 +180,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     if(night!==dark){
       // Reuse the same bounded texture array. Day colours must never be
       // interpreted as light intensities, including during a fast toggle.
-      for(const c of cells)c.set(-1,-1,0);
+      for(const c of cells)c.set(-1,-1,0,0);
       features.clear();
       night=dark;
     }
@@ -211,7 +212,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
 
 export const coverShader = `
 uniform highp sampler2DArray uCoverMap;
-uniform vec3 uCoverSlots[25];
+uniform vec4 uCoverSlots[25];
 uniform vec4 uCoverAnchor;
 uniform int uCoverSide;
 uniform float uSlotShift;
@@ -226,7 +227,7 @@ float surveyJoin(float here,float sideX,float sideY,float diagonal,vec2 inward) 
 }
 float coverOpacity(vec2 index) {
   float side=float(uCoverSide);
-  vec3 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
+  vec4 info=uCoverSlots[int(mod(index.x+uSlotShift,side))+uCoverSide*int(mod(index.y,side))];
   return all(equal(info.xy,vec2(mod(index.x,16384.),index.y))) ? info.z : 0.;
 }
 vec4 vectorSample(vec2 uv,float dist,out float coverage,out vec3 tap) {

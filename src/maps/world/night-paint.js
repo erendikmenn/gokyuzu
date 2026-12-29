@@ -124,14 +124,17 @@ function neighbourhoods(ctx,layers,size,ppm,counts) {
   return urban || counts.buildings>0;
 }
 
-function water(ctx,layers,size,ppm) {
+function water(ctx,layers,size,ppm,counts) {
   ctx.globalCompositeOperation='destination-out';
   ctx.strokeStyle=ctx.fillStyle='#000';
   for(const layer of [layers.water,layers.waterway])for(let i=0;i<layer?.length;i++) {
     const f=layer.feature(i),p=f.properties;
     if(f.type<2||p.brunnel==='tunnel'||+p.intermittent===1)continue;
     ctx.beginPath();trace(ctx,f.loadGeometry(),size/f.extent,f.type===3);
-    if(f.type===3)ctx.fill('evenodd');
+    if(f.type===3) {
+      ctx.fill('evenodd');
+      if(p.class==='ocean')counts.shore=1;
+    }
     else {
       ctx.lineWidth=(p.class==='river'?11:p.class==='canal'?6:2)*ppm;
       ctx.stroke();
@@ -149,7 +152,7 @@ export function paintLamps(ctx,bytes,{size,z,lat}) {
     ctx.globalCompositeOperation='lighten';
     const urban=neighbourhoods(ctx,layers,size,ppm,counts);
     streets(ctx,layers.transportation,urban,ppm,size,counts);
-    water(ctx,layers,size,ppm);
+    water(ctx,layers,size,ppm,counts);
     return counts;
   } finally {ctx.restore();}
 }

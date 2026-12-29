@@ -104,6 +104,23 @@ vec4 worldPhoto() {
   float coverage;
   vec3 streetTap;
   vec4 features=vectorSample(geo,range,coverage,streetTap);
+  if(coverage>.001) {
+    // A vector ocean polygon defines dry holes and islands as well as
+    // the water. Restore those holes only where RGB guessed the shoreline.
+    float shore=uCoverSlots[int(streetTap.z)].w;
+    float land=uNight>.5 ? features.a : 1.-features.b;
+    float strength=coverage*(1.-explicitCoast);
+    if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
+      float filled=(1.-image.a)*land*strength;
+      vec3 coarse=textureGrad(uDetailTex,geo*vec2(251.,317.),gx/345.,gy/345.).rgb-.5;
+      vec3 fine=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
+      float scrub=smoothstep(-.24,.25,coarse.g+fine.r*.47);
+      vec3 ground=mix(vec3(.047,.063,.029),vec3(.136,.135,.088),scrub);
+      ground*=clamp(1.+.71*coarse.r+.56*fine.g,.65,1.34);
+      image.rgb=mix(image.rgb,ground,filled);
+      image.a=mix(image.a,1.,strength);
+    }
+  }
   if (uNight>.5) {
     streetLights=features.rgb*features.a*coverage;
     image.a*=1.-coverage*(1.-features.a);
