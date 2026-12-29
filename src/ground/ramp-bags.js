@@ -3,10 +3,10 @@ import { BAGS } from './gate-load.js';
 import { hardware, shell } from './baggage-geometry.js';
 
 const palette=[
-  0x292e34,0x384760,0x313239,0x474c52,0x56524e,0x3e5053,
-  0x36383a,0x373c4c,0x45413f,0x544858,0x202735,0x5e6b78,
-  0x4e5544,0x635042,0x38393f,0x343e52,0x98413e,0x537aad,
-  0xb6babf,0xc29654,0x348483,0x814658,0xb96442,0xaca190,
+  0x3c4856,0x4d6084,0x4b4f58,0x717980,0x736f69,0x475658,
+  0x40464c,0x697491,0x635750,0x726176,0x343f52,0x8996a3,
+  0x60684d,0x927361,0x515258,0x445571,0xa44540,0x5682b4,
+  0xb9c0c5,0xc99751,0x388c89,0x8f5066,0xc56f48,0xafa493,
 ];
 // Draw once per manifest ID. Independent bits keep paint, size and handle
 // direction unrelated to the loading sequence or the six columns of a rack.
@@ -16,8 +16,10 @@ const cases=Array.from({length:BAGS},(_,id)=>{
   // Scale the wheel recess with the length. Flattening a large shell
   // independently lets its spinners touch the inclined deck at the hinge.
   const d=1-((bits>>>20)&31)*.0045;
+  // A separate paint seed keeps neighbours distinct in a loaded dolly.
+  const paint=(bits^0x2cc4)>>>0;
   return {
-    soft:id%3===1, color:palette[bits%palette.length], turned:!!(bits&0x200),
+    soft:id%3===1, color:palette[paint%palette.length], turned:!!(bits&0x200),
     // Even the cabin cases must span both runners, without enlarging
     // the swept envelope of the full-size bags.
     w:1-((bits>>>10)&31)*.005, h:Math.round(d*(1030-((bits>>>15)&31)*2.5))/1000, d,

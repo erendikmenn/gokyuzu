@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { baggage } from '../src/ground/ramp-bags.js';
+import { PITCH, slots, shelves } from '../src/ground/baggage-transfer.js';
 
 // Check the drawn instances, including the stowed rollers and routing labels.
 // A change in how a suitcase is turned must not alter its support normal.
@@ -47,6 +48,20 @@ const subdued=colors.filter(c=>{
 }).length;
 assert.ok(subdued>=30 && subdued<=51,'mix muted and easy-to-spot cases');
 assert.ok(new Set(colors).size>=16,'varied material swatches');
+// Below this range a shadowed case disappears into the roller bed.
+const rgb=colors.map(c=>new T.Color(c).convertLinearToSRGB().toArray());
+const luma=rgb.map(([r,g,b])=>.2126*r+.7152*g+.0722*b);
+assert.ok(Math.min(...luma)>.23,'keep the darkest case above the rollers');
+for(const a of slots){
+  const row=slots.filter(b=>a.shelf===b.shelf && a.rear===b.rear);
+  assert.ok(row.some(b=>luma[b.id]>.45),'each shelf has a light case');
+  for(const b of slots){
+    if(b.id<=a.id || a.rear!==b.rear)continue;
+    if(a.shelf===b.shelf ? Math.abs(a.d-b.d)>PITCH+.001 : a.d!==b.d || shelves.indexOf(b.shelf)-shelves.indexOf(a.shelf)!==1)continue;
+    const distance=Math.hypot(...rgb[a.id].map((v,i)=>v-rgb[b.id][i]));
+    assert.ok(distance>.075,'separate adjacent colours on the rack');
+  }
+}
 for(let i=2;i<=4;i++){
   const a=drawn.map(item=>item[i]);
   assert.ok(Math.max(...a)-Math.min(...a)>=1160,'vary the suitcase proportions');
