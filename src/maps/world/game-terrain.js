@@ -193,7 +193,14 @@ export function createGameTerrain(ctx) {
   const utm = map.utm || map.module.utm;
   // Pass the lighting backend only after dark. Keep the existing field
   // density selection for both the resident and streamed surveys.
-  const lighting={nightRenderer:nightK>0 ? renderer : undefined,infield:floor.infield};
+  // The airport pad deliberately overrides isWater for the flight model.
+  // A generated off-pavement light needs support from the visible shore.
+  const shore={time:0,water(x,z,elevation){
+    if(!floor.stats.contactPages)return null;
+    const point=utm.inv(x,-z),wet=floor.water(point);
+    return wet && Math.abs(elevation)<=8 && floor.beach(point) ? false : wet;
+  }};
+  const lighting={nightRenderer:nightK>0 ? renderer : undefined,infield:floor.infield,shore};
   const fields=[],airportTiles=new Map();
   const departure=freeDeparture({map,runways,fields,
     mount(source) {
@@ -274,6 +281,7 @@ export function createGameTerrain(ctx) {
   }
   let heading, previous, closed=false;
   function move({ x, y, z }, dt, camera, detailsOnly=false) {
+    shore.time+=dt;
     const geo=utm.inv(x,-z);
     windowed?.update({x,z},geo);
     const field=nearest(x,z);

@@ -1247,7 +1247,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const markings=strips.map(s=>s.getObjectByName('runway-markings')).filter(Boolean);
   const point=ctx?.infield && utm?.inv?.(gate?.x??x,-(gate?.z??z));
   const palette=infieldPalette(ctx?.infield,point,strips,frames);
-  const site = { x, z, elevation, icao, inStrip, gate, radius, taxiRadius, runways, airport, clearance, compact, renderer, air, stock, grain, palette };
+  const site = { x, z, elevation, icao, shore:ctx?.shore, inStrip, gate, radius, taxiRadius, runways, airport, clearance, compact, renderer, air, stock, grain, palette };
   const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);

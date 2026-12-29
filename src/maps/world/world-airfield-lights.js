@@ -231,6 +231,14 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
   const offLane=survey?.offLane, paths=survey?.taxiPaths, last=paths?.at(-1);
   const check=offLane ? (last?.apronExit ? [last] : null) : paths;
   const pos = [], types = [], headings = [], params = [], papi = [];
+  const bars=[];
+  let used=0;
+  function emit(p,h,kind,dir,param) {
+    pos.push(p.x-x, p.z-z, h);
+    types.push(kind);
+    headings.push(dir);
+    params.push(param);
+  }
   const budget = compact ? 2400 : 5200;
   const paved = frames.filter(f => !f.hidden && !f.soft && f.lit !== false);
   if (!paved.length) return;
@@ -244,12 +252,11 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
     const forward = heading%360, back = (heading+180)%360;
     const dominant = paved.slice(0,index);
     const blocked = p => dominant.some(f => f.contains(p.x,p.z,1));
-    function lamp(p, h, kind, dir = -1, param = 0) {
-      if (blocked(p) || types.length >= limit) return;
-      pos.push(p.x-x, p.z-z, h);
-      types.push(kind);
-      headings.push(dir);
-      params.push(param);
+    function lamp(p, h, kind, dir = -1, param = 0, bar) {
+      if (blocked(p) || used >= limit) return;
+      used++;
+      if (bar) bar.points.push(p);
+      else emit(p,h,kind,dir,param);
     }
     // Preserve threshold and slope guidance before spending the remaining
     // per-runway budget on dense inset lights.
@@ -263,13 +270,18 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
         lamp(at(u,.3),.10,THRESHOLD,dir);
         lamp(at(u,.3-offset),.10,END,reverse);
       }
+      let first=true;
       for (let s=30; s<=270; s+=30) {
         if (Math.abs(s-offset)<2) continue; // Keep clear of the red end bar.
         const count = share < 400 ? (s === 150 ? 2 : 0) : (s === 150 ? 5 : 1);
+        // A displaced threshold leaves real pavement behind it. Only the
+        // generic outer bars depend on the current shore survey.
+        const bar=field.shore && s>offset ? {first,dir,points:[],hidden:false} : null;
         for (let j=-count; j<=count; j++) {
           const p = at(2.1*j,-s);
-          if (!frames.some(f=>f!==frame && f.contains(p.x,p.z,3))) lamp(p,s<=offset ? .05 : .32,APPROACH,dir);
+          if (!frames.some(f=>f!==frame && f.contains(p.x,p.z,3))) lamp(p,s<=offset ? .05 : .32,APPROACH,dir,0,bar);
         }
+        if(bar?.points.length){bars.push(bar);first=false;}
       }
       if (!precision) continue;
       // Simulator aid, not an AIP facility record. Put the optical origin
@@ -292,7 +304,7 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
       }
     }
     const n = Math.max(2, Math.min(Math.ceil(span/(share < 400 ? 90 : 60)),
-      1 + Math.floor((limit-types.length)/3)));
+      1 + Math.floor((limit-used)/3)));
     const amber = Math.min(span/3,610);
     for (let i=1; i<n; i++) for (const side of [-1,1]) {
       const s = span*i/n, p = frame.at(side*(half+1),start+s);
@@ -304,7 +316,7 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
     }
     if (!precision || width < 44) continue;
     const ideal = sparse ? 30.48 : 15.24;
-    const count = Math.min(Math.floor(span/ideal), 1 + Math.floor((limit-types.length)/2));
+    const count = Math.min(Math.floor(span/ideal), 1 + Math.floor((limit-used)/2));
     if (count < span/61) continue;
     const step = span/count;
     for (let i=1; i<count; i++) {
@@ -314,7 +326,7 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
       lamp(p,.05,color(s),forward);
     }
     if (sparse) continue;
-    for (let k=1; k<=30 && k*30.48 < length/2 && types.length+12 <= limit; k++) {
+    for (let k=1; k<=30 && k*30.48 < length/2 && used+12 <= limit; k++) {
       for (const side of [-1,1]) for (let j=0; j<3; j++) {
         const u = side*(10.97+j*1.52);
         lamp(frame.at(u,k*30.48),.05,TOUCH,back);
@@ -322,10 +334,55 @@ export function runwayLights(strip, frames, field, night, survey, plan) {
       }
     }
   }
-  return placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi});
+  // Reserve the exact same budget, but keep the movable part contiguous.
+  const fixed=types.length;
+  for(const bar of bars)for(const p of bar.points)emit(p,.32,APPROACH,bar.dir,0);
+  return placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi},bars,fixed);
 }
 
-function placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi}){
+// Only the generated bar suffix can change as detailed water pages arrive.
+// Keep real threshold/edge/PAPI lights and surveyed regional plans untouched.
+// A wet lamp interrupts the whole row and all further rows on that end.
+function approachSupport(geometry,{shore,elevation},bars,fixed) {
+  let next=0,backup;
+  return () => {
+    if(shore.time<next)return;
+    next=shore.time+.35;
+    let changed=false,hidden=false;
+    for(const bar of bars){
+      if(bar.first)hidden=false;
+      if(!hidden){
+        let known=true;
+        for(const p of bar.points){
+          const wet=shore.water(p.x,p.z,elevation);
+          if(wet){hidden=true;break;}
+          if(wet==null)known=false;
+        }
+        if(!known && bar.hidden)hidden=true;
+      }
+      if(hidden!==bar.hidden){bar.hidden=hidden;changed=true;}
+    }
+    if(!changed)return;
+    // Lazily retain only the original suffix on affected coastal strips.
+    // Reuse the single SF light draw and the same GPU allocations.
+    backup??=Object.values(geometry.attributes).filter(a=>a.isInstancedBufferAttribute)
+      .map(a=>[a,a.array.slice(fixed*a.itemSize)]);
+    for(const [a,source] of backup){
+      const start=fixed*a.itemSize;
+      let read=0,write=start;
+      for(const bar of bars){
+        const end=read+bar.points.length*a.itemSize;
+        if(!bar.hidden){a.array.set(source.subarray(read,end),write);write+=end-read;}
+        read=end;
+      }
+      geometry.instanceCount=write/a.itemSize;
+      a.clearUpdateRanges();
+      if(write>start){a.addUpdateRange(start,write-start);a.needsUpdate=true;}
+    }
+  };
+}
+
+function placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,papi},bars,fixed){
   const {x,z,icao,radius}=field;
   const arrays = { 'lights.pos':pos, 'lights.type':types, 'lights.hdg':headings,
     'lights.param':params, 'lights.mode':new Uint8Array(types.length) };
@@ -343,8 +400,10 @@ function placeRunwayLights(strip,frames,field,night,{pos,types,headings,params,p
   const units = papi.length && papiStructures(meta,ctx);
   if (units) root.add(units);
   photometry(lights,field,night,16000);
+  const support = bars?.length ? approachSupport(lights.geometry,field,bars,fixed) : null;
   function update(d) {
     lights.visible = d < 16000;
+    if (lights.visible) support?.();
     if (units) units.visible = d < 2400;
   }
   // Only needed when an overlapping neighbour mounts or leaves. The
