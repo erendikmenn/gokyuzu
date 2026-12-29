@@ -386,6 +386,9 @@ export function createNavMap({ hud, route }) {
     const changed=chart!==localChart;
     // The HUD can already own a partial sheet for a region entered with J closed.
     const repair=reopened && chart?.reopen?.();
+    // All HUD pages may have failed after opening. There is then no
+    // partial canvas to return, but the same single retry still applies.
+    const retryEmpty=reopened && chart?.geo && !localImage && !chart.imagePending;
     // An already pending HUD read can reveal gaps later. Its completion
     // marks the chart dirty. Keep this opening's repair for that draw,
     // consuming it before J starts any read of its own.
@@ -398,7 +401,7 @@ export function createNavMap({ hud, route }) {
       tiles.setWorld(chart || world);
       chartRevision++;
     }
-    if(chart && (changed || repair)) loadBayMap(chart.image).then(img=>{
+    if(chart && (changed || repair || retryEmpty)) loadBayMap(chart.image).then(img=>{
       if(localChart===chart) { localImage=img; sourceChart=null; chartRevision++; dirty=true; }
     });
   }

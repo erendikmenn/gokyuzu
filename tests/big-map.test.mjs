@@ -241,7 +241,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
       total(calls[0])===7 && [...calls[0].values()][0]===1,JSON.stringify([...calls[0]]));
     // If J opens while the HUD is still fetching pages, keep that single
     // recovery opportunity until the first result is known.
-    const delayed=async ({x,z},close=false,online=true)=>{
+    const delayed=async ({x,z},{close=false,online=true,empty=false}={})=>{
       partial.map.close();
       Object.assign(partial.f.position,{x,z});
       const counts=new Map();
@@ -252,7 +252,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
           const key=tile.x+'/'+tile.y;
           const tries=(counts.get(key)||0)+1;
           counts.set(key,tries);
-          if(tries===1 && counts.size>1){await wait;return null;}
+          if(tries===1 && (empty || counts.size>1)){await wait;return null;}
           if(tries>1 && !online)return null;
         }
         return {width:512,height:512,close(){}};
@@ -266,17 +266,30 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
       const hud=await pending;
       await cycle();
       await cycle();
-      return {initial,hud,requests:[...counts.values()]};
+      return {initial,hud,counts,requests:[...counts.values()]};
     };
     const completedLate=await delayed({x:9000,z:-9000});
     check('J opened during a HUD load repairs the three late gaps once',
       completedLate.initial===4 && completedLate.hud.meta.opaque && completedLate.requests.join()==='1,2,2,2',completedLate.requests.join());
-    const offline=await delayed({x:-9000,z:9000},false,false);
+    const offline=await delayed({x:-9000,z:9000},{online:false});
     check('late gaps do not loop if the J repair also fails',
       !offline.hud.meta.opaque && offline.requests.join()==='1,2,2,2',offline.requests.join());
-    const closed=await delayed({x:9000,z:-9000},true);
+    const closed=await delayed({x:9000,z:-9000},{close:true});
     check('closing J before HUD completion forfeits the queued repair',
       !closed.hud.meta.opaque && closed.requests.join()==='1,1,1,1',closed.requests.join());
+    const lateEmpty=await delayed({x:-9000,z:9000},{empty:true});
+    check('an empty HUD result after J opens can recover without closing',
+      !lateEmpty.hud && lateEmpty.requests.join()==='2,2,2,2' &&
+      (await near(partial.f.position).image())?.meta.opaque,lateEmpty.requests.join());
+    const outage=await delayed({x:9000,z:-9000},{empty:true,online:false});
+    check('an empty late repair is attempted only once',
+      !outage.hud && outage.requests.join()==='2,2,2,2',outage.requests.join());
+    for(let i=0;i<2;i++){
+      partial.map.close();partial.frame();partial.map.open();
+      await cycle();await cycle();
+    }
+    check('each later open in an outage gets just one new request per quadrant',
+      [...outage.counts.values()].join()==='4,4,4,4',[...outage.counts.values()].join());
     partial.map.close();near.dispose();far.dispose();
     delete globalThis.irtifaAtlas;
   } finally {
