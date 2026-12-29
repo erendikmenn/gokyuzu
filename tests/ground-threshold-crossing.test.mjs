@@ -172,5 +172,40 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
   assert.equal(valid.legs.at(-1).goal,valid.hold);
   assert.ok(valid.hold>=292 && valid.hold<=305);
   assert.equal(departureHold(departure,exitBar(false),a350),null,'protect the unlabelled bar');
+  const neighbour=exitBar(true).gate.regionalPaint;
+  for(const distance of [23,46]){
+    neighbour.signs[0].x=-distance;
+    assert.equal(departureHold(departure,{gate:{regionalPaint:neighbour}},a350),null,
+      'a sign on another taxi lane does not cancel the departure hold');
+  }
+  // Even if the adjacent lane has bars on the same axis, the paint is
+  // discontinuous between the two lanes and its sign is not ours.
+  const {attributes:{position,color},index}=neighbour.geometry;
+  position.array.push(...position.array.map((v,i)=>i%3===0 ? v-30 : v));
+  color.array.push(...color.array);
+  index.array.push(...index.array.map(v=>v+8));
+  assert.equal(departureHold(departure,{gate:{regionalPaint:neighbour}},a350),null);
+  // A genuinely wide, continuous bar may have its sign just as far away.
+  position.array.splice(24);color.array.splice(24);index.array.splice(12);
+  position.array=position.array.map((v,i)=>i%3===0 ? v*40/11 : v);
+  assert.equal(departureHold(departure,{gate:{regionalPaint:neighbour}},a350).hold,valid.hold);
+  // A wide taxiway clipped to narrow pavement, as at KSFO. The local
+  // pair of dashed rows tells which side faces the runway.
+  function clipped(rows){
+    const field=exitBar(true), {geometry,signs}=field.gate.regionalPaint;
+    signs[0].x=-28; signs[0].z=-.2;
+    const {position:{array:p},color:{array:c}}=geometry.attributes;
+    for(const z of rows)for(let j=-5;j<=5;j++){
+      const n=p.length/3;
+      for(const [x,d] of [[0,0],[.9,0],[.9,.3],[0,.3]]){
+        p.push(j*1.8+x-.45,0,z+d);c.push(.93,.57,.039);
+      }
+      geometry.index.array.push(n,n+1,n+2,n,n+2,n+3);
+    }
+    return departureHold(departure,field,a350);
+  }
+  assert.equal(clipped([-.6,-1.2]).hold,valid.hold);
+  assert.equal(clipped([1.2,1.8]),null,'the two dashes after the bar face our approach');
+  assert.equal(clipped([-.6]),null,'one row cannot rule out this hold');
 }
 console.log('PASS true threshold crossings, both strip frames, mirrored turns and 3 aircraft');

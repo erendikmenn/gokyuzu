@@ -2,7 +2,7 @@
 // airports_build.py:_hold_marking draws two 30 cm solid bars with centres
 // 60 cm apart (runway) or 150 cm apart (ILS ladder). Intersect the yellow
 // triangles on both sides of the centre line to reject edges and text.
-function bars(spans) {
+function joinPaint(spans) {
   spans.sort((a,b)=>a.lo-b.lo);
   const stripes=[];
   for(const span of spans) {
@@ -10,7 +10,11 @@ function bars(spans) {
     if(last && span.lo<last.hi+.015)last.hi=Math.max(last.hi,span.hi);
     else stripes.push(span);
   }
-  const hits=[];
+  return stripes;
+}
+
+function bars(spans) {
+  const stripes=joinPaint(spans),hits=[];
   for(let i=1;i<stripes.length;i++) {
     const a=stripes[i-1],b=stripes[i];
     if(Math.abs(a.hi-a.lo-.3)>.045 || Math.abs(b.hi-b.lo-.3)>.045)continue;
@@ -20,18 +24,60 @@ function bars(spans) {
   return hits;
 }
 
-// A parallel runway can put its own stop bar just behind the next
-// crossing. The mandatory sign is on the left of approaching traffic,
-// one metre before the marking axis. Only a *matching* sign can rule
-// out a real pair of yellow stripes as facing the opposite way.
-function facingAway(signs,x,z,dx,dz) {
+// Intersect a line across the pavement with the yellow paint. The
+// slope follows a slightly oblique marking, not necessarily the lane.
+function across(triangles,centre,slope) {
+  const spans=[];
+  for(const tri of triangles){
+    let lo=Infinity,hi=-Infinity;
+    for(let i=0;i<3;i++){
+      const a=tri[i],b=tri[(i+1)%3];
+      const d=a.along-centre-a.side*slope, e=b.along-centre-b.side*slope;
+      if((d>0)===(e>0))continue;
+      const side=a.side+(b.side-a.side)*d/(d-e);
+      lo=Math.min(lo,side);hi=Math.max(hi,side);
+    }
+    if(hi>lo)spans.push({lo,hi});
+  }
+  return joinPaint(spans);
+}
+
+// Clipping the paint to pavement can leave a large gap to a sign. Check
+// which way this lane's actual runway marking faces: from the runway the
+// two rows of 90 cm dashes come before the two solid stripes. A ray on a
+// dash can put the apparent start half a stripe pitch early on each side.
+function reversePattern(triangles,at,slope) {
+  const cuts=new Map();
+  function line(step){
+    if(!cuts.has(step))cuts.set(step,across(triangles,at+.15+step*.3,slope));
+    return cuts.get(step);
+  }
+  const solid=i=>line(i).some(s=>s.lo<=-6 && s.hi>=6);
+  const dashed=i=>line(i).filter(s=>s.lo>=-9 && s.hi<=9 && Math.abs(s.hi-s.lo-.9)<.1).length>=5;
+  for(let i=0;i<=4;i++) {
+    if(solid(i) && solid(i+2) && dashed(i-2) && dashed(i-4))return true;
+  }
+  return false;
+}
+
+// A sign beside the next taxiway may have exactly the same heading
+// and longitudinal position. Never discard our mark on that evidence alone.
+function facingAway(signs,triangles,hit) {
+  const {x,z,dx,dz,at,slope,gap}=hit;
   for(const sign of signs) {
     if(sign.s!=='mand')continue;
     const u=sign.x-x,v=sign.z-z;
     if(Math.abs(u)>50 || Math.abs(v)>50)continue;
     const angle=sign.h*Math.PI/180,fx=-Math.sin(angle),fz=Math.cos(angle);
-    const side=u*fz-v*fx;
-    if(side>0 && side<50 && Math.abs(u*fx+v*fz)<1.6 && dx*fx+dz*fz<-.5)return true;
+    const side=u*fz-v*fx,cos=dx*fx+dz*fz;
+    if(!(side>0 && side<50 && Math.abs(u*fx+v*fz)<1.6 && cos<-.5))continue;
+    // The sign is 6 m beyond the surveyed half-width. Allow 2 m for
+    // edge clipping and rounding. Require both stripes to reach it.
+    const lateral=u*dz-v*dx;
+    const reaches=centre=>across(triangles,centre,slope).some(({lo,hi})=>
+      lo<=0 && hi>=0 && lo<=lateral+8 && hi>=lateral-8);
+    if(Math.abs(u*dx+v*dz-lateral*slope)<=1.7 && reaches(at+.15) && reaches(at+gap+.15))return true;
+    if(gap<1 && reversePattern(triangles,at,(dx*fz-dz*fx)/cos))return true;
   }
   return false;
 }
@@ -72,6 +118,7 @@ function paintedBar(paint,points,hold) {
   }
   const min=extent(k-1,-1,120),max=extent(k,1,near);
   const rays=[-7,-3.6,3.6,7].map(side=>({side,spans:[]}));
+  const signed=paint.signs?.length ? [] : null;
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i]*3;
     if(color[j]<.8 || color[j+1]<.4 || color[j+2]>.1)continue;
@@ -82,6 +129,7 @@ function paintedBar(paint,points,hold) {
       const v=ix[n]*3,ex=pos[v]-x,ez=pos[v+2]-z;
       vertices.push({along:ex*dx+ez*dz,side:ex*dz-ez*dx});
     }
+    if(signed)signed.push(vertices);
     for(const {side,spans} of rays) {
       let lo=Infinity,hi=-Infinity;
       for(let n=0;n<3;n++){
@@ -102,7 +150,8 @@ function paintedBar(paint,points,hold) {
       if(Math.abs(p.gap-q.gap)>.08 || Math.abs(p.at-q.at)>2.5)continue;
       const at=(p.at+q.at)*.5;
       if(at<min || at>max || at>=nearest)continue;
-      if(paint.signs && facingAway(paint.signs,x+at*dx,z+at*dz,dx,dz))continue;
+      const slope=(p.at-q.at)/(rays[i].side-rays[3-i].side);
+      if(signed && facingAway(paint.signs,signed,{x:x+at*dx,z:z+at*dz,dx,dz,at,slope,gap:p.gap}))continue;
       nearest=at;
     }
   }
