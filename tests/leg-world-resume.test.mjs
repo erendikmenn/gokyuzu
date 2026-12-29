@@ -14,11 +14,12 @@ const { loadMap, useMap } = await import('../src/maps/index.js');
 const { map } = await loadMap('world');
 useMap('world');
 const { createInThreadHost } = await import('../src/sim/host.js');
-const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
+const { createFixedWingModel } = await import('./fdm.mjs');
+const { clearPlaces } = await import('../src/world-sf/cloud-field.js');
 const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { default: spec } = await import('../src/aircraft/a350/spec.js');
 const { createRoute } = await import('../src/nav/route.js');
-const { restoreCheckpoint } = await import('../src/flight/long-haul-save.js');
+const { restoreCheckpoint,validCheckpoint } = await import('../src/flight/long-haul-save.js');
 const { openCruiseStore, createRecorder, SAVE_KEY } = await import('../src/flight/long-haul-store.js');
 const { createLegMetrics } = await import('../src/core/leg-metrics.js');
 
@@ -60,12 +61,17 @@ function page(saved) {
   return { events, metrics, state, recorder, advance };
 }
 
-for (const pair of [false, true]) {
-  // The first load is the default single field. The second is a menu choice.
-  if (pair) await map.selectAirport('RJTT', 'YSSY');
-  const codes = pair ? ['RJTT', 'YSSY'] : ['LTFM'];
+for (const codes of [['LTFM'], ['LTFM', 'KJFK'], ['RJTT', 'YSSY']]) {
+  // First load the default single field, then choose two long routes.
+  const pair = codes.length === 2;
+  if (pair) await map.selectAirport(...codes);
   assert.deepEqual(map.fields.map(f => f.id), codes);
   const first = page();
+  if(codes[1]==='KJFK'){
+    const keepClear=clearPlaces(map.runways.airports);
+    assert.ok(keepClear.some(p=>Math.max(Math.abs(p.x),Math.abs(p.z))>3e6));
+    first.state.view.setWeather({windFromDeg:280,windKt:12,clouds:{kind:'parcali',seed:52,keepClear}});
+  }
   first.advance(4);
   first.state.paused = true;
   assert.equal(first.recorder.save(), 'saved');
@@ -83,6 +89,15 @@ for (const pair of [false, true]) {
   await map.selectAirport('EGLL', 'KJFK');
   await map.selectAirport(...saved.worldFields);
   const next = page(saved);
+  if(codes[1]==='KJFK'){
+    const cloud=saved.weather.clouds;
+    assert.ok(cloud.keepClear.length>=2);
+    assert.deepEqual(next.state.simHost.model.weatherConfig.clouds,cloud);
+    for(const x of [20.2e6+1,NaN,Infinity]){
+      const weather={...saved.weather,clouds:{...cloud,keepClear:[{...cloud.keepClear[0],x}]}};
+      assert.equal(validCheckpoint({...saved,weather}),false);
+    }
+  }
   assert.equal(next.state.view.position.x, saved.x);
   assert.equal(next.state.navRoute.approach?.name || null, saved.route.approach);
   for (let i = 0; i < 70; i++) next.metrics.frame(1, .1, false); // paused restore prompt

@@ -31,14 +31,16 @@ function validRoute(r,limit) {
     index(r.active, r.user.length + (r.approach ? 8 : 0)) && flag(r.finished);
 }
 
-function validWeather(w) {
+// The cloud exclusion circles use the same map frame as the flight.
+// Its destination can be an ocean away even when the plane is near takeoff.
+function validWeather(w, limit) {
   if (w === null) return true;
   if (!w || !range(w.windFromDeg, -360, 360) || !range(w.windKt, 0, 250) || !range(w.gustKt, 0, 300) ||
       !range(w.turbulence, 0, 1) || !range(w.oatDevC, -40, 40) || !index(w.seed, 0xffffffff)) return false;
   const c = w.clouds;
   return c === undefined || (c && CLOUD_KINDS.includes(c.kind) && Number.isInteger(c.seed) && (c.seed | 0) === c.seed &&
     range(c.share, 0, 1) && Array.isArray(c.keepClear) && c.keepClear.length <= 1000 &&
-    c.keepClear.every((p) => point(p) && range(p.r, 0, 1e6) && range(p.y, -500, 1e4)));
+    c.keepClear.every((p) => point(p, limit) && range(p.r, 0, 1e6) && range(p.y, -500, 1e4)));
 }
 
 function validFailure(entry) {
@@ -73,7 +75,7 @@ export function validCheckpoint(s) {
       Math.abs(m[5]) > 60 || !range(Math.hypot(...m.slice(4, 7)), 20, 1200)) return false;
   return !!(validRoute(s.route,limit) && (a === null || (a && flag(a.lnav) && range(a.altitude, 0, 30000) &&
     range(a.heading, 0, 360) && range(a.speed, 20, 1100) && (!a.lnav || (!s.route.finished && s.route.active < s.route.user.length)))) &&
-    validWeather(s.weather) && Array.isArray(s.failures) && s.failures.length <= 5 && s.failures.every(validFailure) &&
+    validWeather(s.weather, limit) && Array.isArray(s.failures) && s.failures.length <= 5 && s.failures.every(validFailure) &&
     new Set(s.failures.map(([kind]) => kind)).size === s.failures.length);
 }
 

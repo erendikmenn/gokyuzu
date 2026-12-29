@@ -74,6 +74,9 @@ for (const nav of [true, false]) {
 }
 
 const s = saved(true);
+assert.ok(validCheckpoint(s));
+const weather = { ...s.weather, clouds: { ...s.weather.clouds, keepClear: [{ x: 3000001, z: 0, y: 0, r: 14000 }] } };
+assert.equal(validCheckpoint({ ...s, weather }), false, 'the regional cloud keep-out still uses the local bounds');
 for (const bad of [{ v: 4 }, { mi: 1 }, { duel: true }, { map: '__proto__' }, { aircraft: 'uh60' }, { spawn: 'x/y' }, { fuel: -1 },
   { x: Infinity }, { y: null }, { status: 'landed' }, { ended: true }, { crashed: true }, { ditched: true },
   { motion: Array(10).fill(2) }, { weather: { windKt: -1 } }, { failures: [['tailRotor', {}]] },
