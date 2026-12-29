@@ -67,6 +67,7 @@ export class Route {
     this.active = 0;
     this.origin = { x: 0, z: 0 };   // where the active leg starts when it is flown from a place of its own (x NaN: from the point before it)
     this.version = 0;            // edits
+    this.editVersion = 0;        // pilot and plan changes, excluding projection changes
     this.seq = 0;                // LNAV sequencing
     this.finished = false;       // last waypoint passed (fixed wing) / hover reached (helicopter)
     this.px = 0; this.pz = 0; this.ptrack = 0; this.pValid = false;   // last known aircraft position / track (LNAV)
@@ -78,6 +79,7 @@ export class Route {
   on(cb) { this._listeners.push(cb); return () => { this._listeners = this._listeners.filter((c) => c !== cb); }; }
   _changed(kind) {
     this.version++;
+    if (kind !== 'reproject') this.editVersion++;
     for (const cb of this._listeners) { try { cb(kind, this); } catch (e) { console.error(e); } }
   }
 

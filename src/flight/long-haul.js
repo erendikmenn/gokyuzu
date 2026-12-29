@@ -66,6 +66,9 @@ export function terrainBehind(world, f) {
 
 export const canArm = reason => reason === 'climb' || reason === 'capture';
 
+// Edits of the plan. An approach that goes along with the World grid stays the same plan.
+const edits = route => route?.editVersion ?? route?.version;
+
 export function createCruise(state, changed) {
   const clock = createCruiseClock(), host = state.simHost;
   let lever, input, nav, recovery, armed = 0;
@@ -94,7 +97,7 @@ export function createCruise(state, changed) {
   // in measured terrain. Never arm on a clearance, overload or AP stop.
   function waitForGround() {
     const route = state.navRoute;
-    recovery = { target: clock.rate, elapsed: 0, stable: 0, route, version: route?.version,
+    recovery = { target: clock.rate, elapsed: 0, stable: 0, route, edits: edits(route),
       world: state.world, flight: host.model };
     clock.stop('terrain');
     changed(1, 'loading');
@@ -103,7 +106,7 @@ export function createCruise(state, changed) {
     const r = recovery;
     if (state.paused || state.helpVisible || state.navMap?.isOpen || state.world !== r.world ||
         host.model !== r.flight || host.resetting || state.simHost !== host) return 'free';
-    if (state.navRoute !== r.route || r.route?.version !== r.version ||
+    if (state.navRoute !== r.route || edits(r.route) !== r.edits ||
         !!host.model.autopilot.lnav !== !!nav) return 'nav';
     if (!(api.elapsed >= 0 && api.elapsed <= .5)) return 'clock';
     if (reason && reason !== 'loading') return reason;

@@ -1,3 +1,5 @@
+// A terrain wait can resume cruise only while the selected flight plan stays intact.
+import {createRoute} from '../src/nav/route.js';
 import assert from 'node:assert/strict';
 import {createCruise} from '../src/flight/long-haul.js';
 import {mountCruise} from '../src/ui/long-haul.js';
@@ -64,6 +66,23 @@ for(const target of [2,4,8,16]){
   assert.equal(q.c.waitingRate,0);
   assert.deepEqual(q.events.map(e=>e[0]),[target,1,...[2,4,8,16].filter(n=>n<=target)]);
   assert.equal(q.cycle(),target,'no playback of time held');
+}
+// Transport the approach of a diversion with a moving World grid while
+// waiting for relief. Only an actual pilot edit should cancel recovery.
+for(const edit of [false,true]){
+  const q=rig(16),route=q.state.navRoute=createRoute();
+  route.setPosition(0,0,0);
+  const first=route.add(0,-60000,{alt:6096});
+  const end={name:'TEST 18',x:350,z:-70000,course:Math.PI};
+  route.approach={rw:end,points:[{...end}]};
+  q.begin();
+  const before=route.version;
+  route.realignApproach({...end,x:320});
+  assert.equal(route.version,before+1);
+  assert.equal(route.approach.points[0].x,380);
+  if(edit)route.setAlt(first.id,5000);
+  q.cycle(2);q.restore();q.cycle(240);
+  assert.equal(q.c.clock.rate,edit?1:16,'only a pilot edit cancels recovery');
 }
 const cases={
   cancel:q=>q.c.stop(), one:q=>q.c.select(1), invalid:q=>q.c.select(3),
