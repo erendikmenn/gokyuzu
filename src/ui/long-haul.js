@@ -31,14 +31,16 @@ const css = `
 .gkh-pause:has(.gkl-panel) { overflow-y: auto; justify-content: safe center; }
 .gkl-panel { display:flex; flex-direction:column; align-items:center; gap:7px; max-width:94%; }
 .gkl-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; }
-.gkl-controls span { color:var(--gk-dim); font:650 13px var(--gk-sans); margin-right:6px; }
+/* The horizon can sit directly behind the small status and save instructions. */
+.gkl-controls span, .gkl-panel small { color:#fff; text-shadow:0 1px 2px #040b15, 0 0 4px rgba(4,11,21,.7); }
+.gkl-controls span { font:650 13px var(--gk-sans); margin-right:6px; }
 .gkl-controls .gkh-pbtn { min-height:36px; padding:7px 12px; border-radius:9px; font-size:14px; }
 /* A crossfade can leave the old rate lit after the status has changed. */
 .gkl-controls [aria-pressed] { transition-property:transform; }
 .gkl-controls [aria-pressed=true]:not(.primary) { color:#ffce87; border:1px dashed currentColor; background:#302413cc; }
 .gkl-controls .gkh-pbtn[hidden] { display:none; }
 .gkl-controls button:disabled { opacity:.42; cursor:default; transform:none; }
-.gkl-panel small { color:var(--gk-dim); font:500 12px var(--gk-sans); text-align:center; }
+.gkl-panel small { font:500 12px var(--gk-sans); text-align:center; }
 .gkl-spoken { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; pointer-events:none; }
 .gkl-return { position:absolute; bottom:calc(16px + var(--gk-bottom, 0px)); left:50%; transform:translateX(-50%);
   width:max-content; max-width:94%; box-sizing:border-box;
