@@ -118,6 +118,20 @@ const lights = /* glsl */`
 }
 `;
 
+// A missing reservoir has no valid depth in the original offshore survey.
+// Mix in shallow inland colour and soft reed margins only on new polygons.
+// Reuse the parent wave normal and broad wind patches without a new sample.
+const stillWater = /* glsl */`
+  if(basin>0.) {
+    float margin=1.-smoothstep(.5,1.,basin);
+    float ripple=clamp(dot(slope,vec2(1.75,-1.05)),-.24,.24);
+    float rippleGain=1.+.7*(sfWind-.5)+ripple;
+    vec3 shallow=mix(vec3(.022,.112,.123),vec3(.085,.17,.126),margin);
+    wcol=mix(wcol,shallow*rippleGain,basin*.78);
+    slope*=1.+basin*1.08;
+  }
+`;
+
 export function regionalSurface(grid,source) {
   const origin=new Vector4(),east=new Vector4(),south=new Vector4(),cross=new Vector3();
   const uniforms={uRegionalOrigin:{value:origin},uRegionalEast:{value:east},
@@ -157,7 +171,8 @@ export function regionalSurface(grid,source) {
         float basin=regionalWater*smoothstep(4.,10.,vSfWorld.y)*smoothstep(.94,1.,img.a);
         float a = img.a * (1.-basin);`)
       .replace('float maxSlope = 0.2 + uTile.x * 0.035;',
-        'float maxSlope = basin>.0 ? .12 : 0.2 + uTile.x * 0.035;');
+        'float maxSlope = basin>.0 ? .12 : 0.2 + uTile.x * 0.035;')
+      .replace('float fade = 1.0 - smoothstep(800.0, 12000.0, sfDist) * 0.6;',stillWater+'$&');
   }
   // The whole degree can change after the regional grid has updated in
   // the same frame. Bind the residual to the actual page table at draw.

@@ -26,6 +26,11 @@ for(const night of [0,1,3])for(const mode of ['tile','array','batch']){
   assert.match(fragment,/smoothstep\(4\.,10\.,vSfWorld.y\)\*smoothstep\(\.94,1\.,img.a\)/);
   assert.match(fragment,/float maxSlope = basin>.0 \? .12/);
   assert.match(fragment,night?/regionalWater=\(1\.-regionalRoad.a\)/:/regionalWater=span\*coverage\*features.b/);
+  const ripple=fragment.indexOf('float rippleGain=');
+  assert.ok(fragment.indexOf('vec2 slope = sfWaveSlope(')<ripple && ripple<fragment.indexOf('slope *= fade'));
+  assert.doesNotMatch(original.fragmentShader,/rippleGain/);
+  assert.equal((fragment.match(/textureGrad\(uWaveTex/g)||[]).length,
+    (original.fragmentShader.match(/textureGrad\(uWaveTex/g)||[]).length);
   if(night){
     assert.equal((fragment.match(/vectorSample\(regionalUV/g)||[]).length,1);
     assert.ok(fragment.indexOf('regionalRoad=vectorSample(')<fragment.indexOf('vec4 road=regionalRoad;'));
