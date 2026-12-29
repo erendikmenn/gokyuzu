@@ -9,6 +9,7 @@
 // QA_AIRCRAFT=a350 (default), a320neo or b737 selects the actual menu card.
 // QA_GUARDS=1 requires both automatic descent and approach on the chosen route.
 // QA_SERVICE=1 checks boarding and unloading by progress and dry weight.
+// QA_HANDOVER=1 interrupts a rolling automatic taxi and requests a fresh clearance after braking.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { chromium } from 'playwright';
 import { observeBuffers } from './radio-probe.mjs';
 import { inspectTransfer } from './pair-service.mjs';
 import { tagPair, capturePose, airborneShots, installFrameContext, correlateFrames } from './pair-track.mjs';
+import { exerciseTaxiHandover } from './taxi-handover.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
@@ -344,14 +346,21 @@ async function depart() {
   assert.ok(path.remaining > 0, 'Missing taxi route');
   await authorize('taxi', 'autoTaxi', 'Ground');
   await phase('taxiOut');
-  await pause(20000);
-  await record('driving');
-  await press('stop');
-  await phase('taxiStop');
-  const stopped = await record('stopped');
-  assert.ok(stopped.parking && stopped.speedKt < .3 && stopped.remaining < path.remaining);
-  await press('resume');
-  await phase('taxiOut');
+  if (process.env.QA_HANDOVER === '1') {
+    report.handover = await exerciseTaxiHandover(page,{press,record,action,phase,authorize});
+    emit('handover',report.handover);
+    await pause(9000);
+    await record('driving');
+  } else {
+    await pause(20000);
+    await record('driving');
+    await press('stop');
+    await phase('taxiStop');
+    const stopped = await record('stopped');
+    assert.ok(stopped.parking && stopped.speedKt < .3 && stopped.remaining < path.remaining);
+    await press('resume');
+    await phase('taxiOut');
+  }
   let clearance = await phase('holdShort|cross|route', 1800000);
   for (let i = 0; clearance !== 'holdShort' && i < 16; i++) {
     const crossing = clearance === 'cross';
