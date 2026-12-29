@@ -27,7 +27,7 @@ import { createDetailTiles } from './map-tiles.js';
 import { createChartPages, surveyFrame } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
 import { chartAirports, chartAirportCenter, chartOccupied } from './chart-symbols.js';
-import { chartOffset, followCentre, mapBacking } from './map-backing.js';
+import { chartOffset, coversChart, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 import { landedFields, countFields } from '../retention/airfields.js';
 
@@ -1071,20 +1071,27 @@ export function createNavMap({ hud, route }) {
     c.save();
     frame.apply(c,W/2,H/2);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    if(overview) {
+    // Keep every layer when blending at route scale. Otherwise a dense
+    // inset can hide the full 430 km sheet and the continental chart.
+    const full = s >= .003;
+    const inside = full && localChart?.geo && localImage &&
+      coversChart(localImage.meta, frame.bounds(view.cx,view.cz,w+2*mpp,h+2*mpp,localChart.axes), wideSheet && s < .032);
+    const covered = inside || (full && wideSheet?.geo && wideImage &&
+      coversChart(wideImage.meta, frame.bounds(view.cx,view.cz,w+2*mpp,h+2*mpp,wideSheet.axes)));
+    if (overview) {
       const m=overview.meta;
       if(isOpen && s<.003) overview.refine?.(frame.bounds(view.cx,view.cz,w,h),()=>{
         chartRevision++;dirty=true;
       });
       else overview.cancel?.();
-      c.drawImage(overview.img, X(m.minX),Y(m.minZ),(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
+      if (!covered) c.drawImage(overview.img, X(m.minX),Y(m.minZ),(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
     }
     // At whole-route scale a tiny airport inset is a visible hard square.
     // Keep the continuous route artwork, then bring in the survey and
     // the aircraft sheet together as the pilot zooms in.
     if(overview && s<=.0015){survey.pause();c.restore();return;}
     if(overview && s<.003)c.globalAlpha=(s-.0015)/.0015;
-    if(wideSheet && s>=.0015) {
+    if(!inside && wideSheet && s>=.0015) {
       const [a,b,k,d,x,z]=wideSheet.axes, m=wideImage.meta;
       c.save();
       c.transform(a,b,k,d,X(x),Y(z));
@@ -1092,7 +1099,7 @@ export function createNavMap({ hud, route }) {
       c.restore();
     }
     if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
-    if (base && !(localImage && wideSheet && s<.032)) {
+    if (!inside && base && !(localImage && wideSheet && s<.032)) {
       const m = base.meta;
       c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }

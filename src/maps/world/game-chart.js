@@ -235,7 +235,9 @@ async function draw(lon, lat, span = 30000, pages) {
   else {await layer(1);await layer(4);}
   if(!painted)throw new Error('Empty local chart');
   const result={img:tone(canvas,regional),legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
-    meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2}};
+    // The alpha:false source remains fully opaque after tinting. The
+    // navigation chart can skip underpainting it within these bounds.
+    meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2,opaque:true}};
   if(missing.length)chartDetails(result,missing,span);
   return result;
 }
