@@ -7,7 +7,10 @@ globalThis.Path2D=class {moveTo(){} lineTo(){} closePath(){}};
 globalThis.OffscreenCanvas=class {
   constructor(width,height) { this.width=width;this.height=height; }
   getContext() {
-    return new Proxy({getImageData:()=>({data:new Uint8ClampedArray(this.width*this.height*4)})},
+    // Night lighting paints into a second, smaller canvas. Respect
+    // each allocation's dimensions, including the one-pixel gutter.
+    const createImageData=(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)});
+    return new Proxy({createImageData,getImageData:(_x,_y,w,h)=>createImageData(w,h)},
       {get:(o,k)=>o[k]??(()=>{})});
   }
 };
