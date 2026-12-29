@@ -201,6 +201,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const ev of ['pointerdown', 'keydown', 'touchend', 'mousedown']) window.addEventListener(ev, resume, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => {
       if (!ctx) return;
+      syncAlerts();
       if (document.hidden) { holdEffects(inst); ctx.suspend().catch(() => {}); } else resume();
     });
     // start() may have run before the page had a gesture (a direct link) and the context be created later by another
@@ -258,6 +259,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.ended[cur.tag] = ctx.currentTime; traceAdd('voice-', cur.tag, { cut: true }); I.voice = null;
     }
     if (!n.chimes) {
+      I.toneSeq++;
       stopApDisc(I);
       for (const id in I.sysLoops) { const L = I.sysLoops[id]; if (L.on) { L.on = false; traceAdd('loop-', id); } loopGain(L, 0, 0.03); }
       for (const id in I.alertLoops) loopGain(I.alertLoops[id], 0, 0.03);
@@ -272,9 +274,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function setPaused(p, source = 'user') {
     if (p) pausedBy.add(source); else pausedBy.delete(source);
     userPaused = pausedBy.size > 0;
-    if (!G) return;
-    G.duck.gain.setTargetAtTime(userPaused ? 0 : 1, ctx.currentTime, userPaused ? 0.08 : 0.2);
-    if (userPaused && inst) stopVoice();
+    if (G) G.duck.gain.setTargetAtTime(userPaused ? 0 : 1, ctx.currentTime, userPaused ? 0.08 : 0.2);
     syncIdle();
   }
 
@@ -286,7 +286,20 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   const IDLE_MS = 600;
   let idleTimer = 0, idleSuspended = false;
   function wantIdle() { return userPaused || api.muted || vol.master <= 0; }
+  function alertsHeld() { return wantIdle() || !vol.voice || (ctx && document.hidden); }
+  function syncAlerts() {
+    if (alertsHeld()) {
+      stopVoice();
+      if (inst?.apd && !inst.apd.srcs.length) stopApDisc(inst);
+    } else {
+      // Resume the download, never the call that asked for it.
+      for (const job of bufCache.values()) if (job.wake) { job.wake(); job.wake = null; }
+      downloads.pump();
+      decodes.pump();
+    }
+  }
   function syncIdle() {
+    syncAlerts();
     if (!ctx) return;
     clearTimeout(idleTimer);
     if (wantIdle()) {
@@ -349,9 +362,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     let busy = 0;
     function pump() {
       while (waiting.size && busy <= limit) {
-        let next = waiting.keys().next().value;
-        for (const job of waiting.keys()) if (!job.later) { next = job; break; }
-        if (next.later && busy === limit) return;
+        let next;
+        for (const job of waiting.keys()) {
+          if (job.alert && alertsHeld()) continue; // other effects can still preload
+          if (!job.later) { next = job; break; }
+          next ??= job;
+        }
+        if (!next || (next.later && busy === limit)) return;
         const start = waiting.get(next);
         waiting.delete(next);
         busy++;
@@ -386,6 +403,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const { signal } = job.controller;
     const read = async () => {
       signal.throwIfAborted(); // withRetry may be waking from an old aircraft's backoff
+      while (job.alert && alertsHeld()) {
+        await new Promise(resolve => { job.wake = resolve; });
+        signal.throwIfAborted();
+      }
       const r = await fetch(url, { signal });
       if (r.ok) {
         signal.throwIfAborted();
@@ -420,7 +441,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function forget(rel) {
-    bufCache.get(rel)?.controller.abort();
+    const job = bufCache.get(rel);
+    job?.controller.abort();
+    job?.wake?.();
     bufCache.delete(rel);
   }
 
@@ -563,7 +586,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function buildInstance(id, profile) {
     const I = {
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
-      voice: null, queue: [], shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      voice: null, queue: [], toneSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
       gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
@@ -1008,6 +1031,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function playFile(I, rel, { em = null, ext = 1, int = 1, gain = 1, rate = 1, bus = null, delay = 0, maxLate = 0.5, effect = null } = {}) {
     if (!ctx || !rel || idleSuspended) return;         // (inaudible now: paused / muted; it must not sound late)
     if (effect && (!gain || wantIdle() || document.hidden || I.held)) return;
+    const tone = bus === G.alert;
+    if (tone && alertsHeld()) return;
+    const toneSeq = I.toneSeq;
     const cue = effect ? {} : null;
     if (cue) {
       cancelEffect(I, effect);
@@ -1016,6 +1042,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const asked = ctx.currentTime;
     getBuffer(rel).then((buf) => {
       if (cue && I.shots.get(effect) !== cue) return;
+      if (tone && (I.toneSeq !== toneSeq || alertsHeld())) return;
       if (!buf || (I && inst !== I) || ctx.currentTime - asked > maxLate) {
         if (cue) I.shots.delete(effect);
         return;
@@ -1053,12 +1080,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (I.voice && I.voice.src) { try { I.voice.src.stop(); } catch { /* */ } }
     I.voice = null;
     I.queue.length = 0;
+    I.toneSeq++; // pending tones also belong to the flight that requested them
   }
 
   // tags 'group#key' (e.g. 'fwc:co#50'): a newer item of the same group replaces older queued ones (callouts)
   const groupOf = (tag) => { const i = tag.indexOf('#'); return i < 0 ? null : tag.slice(0, i); };
   function enqueueVoice(I, rel, prio, tag, maxAge = 3, gainDb = 0, system = '') {
-    if (!rel || !voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;      // settings.alerts.voice ('critical' / 'off')
+    if (!rel || alertsHeld() || !voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;      // settings.alerts.voice ('critical' / 'off')
     const now = ctx.currentTime;
     if (I.voice && I.voice.tag === tag && tag !== 'co') return;
     if (I.queue.some((q) => q.tag === tag && tag !== 'co')) return;
@@ -1080,7 +1108,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     traceAdd('voice', item.tag, { rel: item.rel });
     getBuffer(item.rel).then((buf) => {
       if (I.voice !== v) return;
-      if (!buf) { I.voice = null; return; }
+      if (!buf || alertsHeld() || ctx.currentTime - item.t > item.maxAge) { I.voice = null; return; }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const gn = gainNode(db(item.gainDb || 0));
@@ -1285,7 +1313,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // Acknowledge = a second autopilot-disconnect press (KeyO / api.acknowledge()) or the autopilot re-engaging.
   function apDisconnect(I, involuntary) {
     const A = I.profile.alerts || {};
-    if (!A.apDisconnect || !ctx) return;
+    if (!A.apDisconnect || !ctx || alertsHeld()) return;
     if (I.flightRef?.crashed || I.s?.dead) { stopApDisc(I); return; }   // a crash disengages the A/P silently
     stopApDisc(I);
     const boeing = A.style === 'boeing';
@@ -1417,7 +1445,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     // A worker reset increments the counter before its new snapshot arrives.
     // Never compare the previous flight's last frame with the new first one.
-    if (opts.resetting) { I.apron?.reset(); holdEffects(I); return; }
+    if (opts.resetting) { I.apron?.reset(); holdEffects(I); stopVoice(I); stopApDisc(I); return; }
     if (I.flightRef !== flight || I.resetCount !== flight.resets) {
       I.apron?.reset();
       I.resetCount = flight.resets;
@@ -1740,7 +1768,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function setVolumes(v = {}) {
     if (!v || typeof v !== 'object') return;
     for (const k of Object.keys(vol)) if (typeof v[k] === 'number' && Number.isFinite(v[k])) vol[k] = clamp(v[k], 0, 1);
-    if (!G) return;
+    if (!G) { syncAlerts(); return; }
     const t = ctx.currentTime;
     G.vol.gain.setTargetAtTime(vol.master * vol.master, t, 0.05);
     if (inst && (!vol.ambient || !vol.engine)) {

@@ -25,9 +25,9 @@ console.warn = (...args) => warnings.push(args.join(' '));
 const started = () => sources.filter(s => s.started !== undefined && s.buffer?.file && !s.loop)
   .map(s => s.buffer.file.slice(base.length));
 
-async function load(id, manifest, respond) {
+async function load(id, manifest, respond, { muted = false, slow = false, aac = true } = {}) {
   requests.length = decoded.length = sources.length = warnings.length = 0;
-  globalThis.Audio = class { canPlayType() { return 'probably'; } };
+  globalThis.Audio = class { canPlayType() { return aac ? 'probably' : ''; } };
   globalThis.fetch = async (url, init) => {
     if (url.endsWith('/runways.json')) return Response.json({ airports: [] });
     if (url === base + 'manifest.json') return Response.json(manifest);
@@ -38,8 +38,9 @@ async function load(id, manifest, respond) {
     return { ok: true, status: 200, arrayBuffer: async () => Object.assign(new ArrayBuffer(4), { file: url }) };
   };
   const audio = createAudioSystem({ settings: false });
+  if (muted) audio.setMuted(true);
   audio.start();
-  await audio.loadAircraft(id);
+  await audio.loadAircraft(id, { slow });
   await flush();
   return audio;
 }
@@ -48,15 +49,14 @@ const keys = ['a350/v_terrain2', 'a350/v_terrain', 'a350/v_toolow_flaps'];
 const manifest = Object.fromEntries(keys.map((key, i) => [key, { m4a: 10, h: { m4a: 'aac' + i, wav: 'wav' + i } }]));
 const files = keys.map((key, i) => key + '.m4a?v=aac' + i);
 const attempts = key => requests.filter(file => file.startsWith(key + '.'));
+function missOnce(...names) {
+  const unavailable = new Set(names);
+  return file => unavailable.delete(file) ? new Response(null, { status: 502 }) : undefined;
+}
+
 {
-  const failed = new Set();
-  const audio = await load('a350', manifest, file => {
-    if (files.includes(file) && !failed.has(file)) {
-      failed.add(file);
-      return new Response(null, { status: 502 });
-    }
-  });
-  assert.equal(failed.size, 3, 'the three EGPWS files are in the preload');
+  const audio = await load('a350', manifest, missOnce(...files));
+  for (const [i, key] of keys.entries()) assert.deepEqual(attempts(key), [files[i]], key + ' is preloaded');
   assert.ok(files.every(file => !decoded.includes(file)));
   await advance(1000);
   for (const [i, key] of keys.entries()) {
@@ -153,7 +153,7 @@ const attempts = key => requests.filter(file => file.startsWith(key + '.'));
   audio.play('v_terrain');
   const old = audio.buffer(keys[1]);
   await audio.loadAircraft('f4');
-  assert.ok(inFlight?.aborted, 'cancel the old aircraft’s request');
+  assert.ok(inFlight?.aborted, 'cancel the request for the old aircraft');
   finish(); // a late response from a transport that ignored abort
   await advance(30000);
   assert.equal(await old, null);
@@ -165,10 +165,7 @@ const attempts = key => requests.filter(file => file.startsWith(key + '.'));
 }
 
 { // An explicit release also retires work in backoff, even if the same name is requested again.
-  let first = true;
-  const audio = await load('a350', manifest, file => {
-    if (file === files[0] && first) { first = false; return new Response(null, { status: 502 }); }
-  });
+  const audio = await load('a350', manifest, missOnce(files[0]));
   const old = audio.buffer(keys[0]);
   audio.forget(keys[0]);
   const fresh = await audio.buffer(keys[0]);
@@ -193,4 +190,96 @@ const attempts = key => requests.filter(file => file.startsWith(key + '.'));
   assert.equal(requests.filter(f => f.startsWith('a350/v_')).length, 3);
   assert.equal(decoded.filter(f => f.startsWith('a350/v_')).length, 0);
   assert.deepEqual(warnings, []);
+}
+
+for (const control of ['mute', 'pause', 'master', 'voice']) {
+  const audio = await load('a350', manifest, missOnce(files[0]));
+  const hold = value => {
+    if (control === 'mute') audio.setMuted(value);
+    else if (control === 'pause') audio.setPaused(value);
+    else audio.setVolumes({ [control]: value ? 0 : 1 });
+  };
+  audio.play('v_terrain2');
+  hold(true);
+  await advance(550);
+  audio.play('v_terrain2');
+  await flush();
+  assert.deepEqual(attempts(keys[0]), [files[0]], control + ' holds the retry');
+  assert.deepEqual(started(), []);
+  hold(false);
+  await flush();
+  assert.deepEqual(attempts(keys[0]), [files[0], files[0]]);
+  assert.deepEqual(started(), [], control + ' does not resurrect a stale warning');
+  audio.play('v_terrain2');
+  await flush();
+  assert.deepEqual(started(), [files[0]]);
+  assert.equal(decoded.filter(file => file === files[0]).length, 1);
+}
+
+{ // Cached audio is useful after a short mute, an obsolete chime or A/P warning is not.
+  const tones = ['a350/single_chime.wav', 'a350/cavalry.wav'];
+  const audio = await load('a350', {}, missOnce(...tones));
+  audio.play('chime');
+  audio.play('apDisconnect');
+  audio.setMuted(true);
+  await advance(550);
+  audio.setMuted(false);
+  await flush();
+  assert.equal(audio.apdActive, false);
+  assert.deepEqual(started(), []);
+  for (const tone of tones) assert.equal(decoded.filter(file => file === tone).length, 1);
+}
+
+{ // The worker can announce a reset before the new flight snapshot arrives.
+  const audio = await load('a350', manifest, missOnce(files[0]));
+  const f = flight(a350);
+  tick(audio, f);
+  audio.play('v_terrain2');
+  audio.update(.05, f, { resetting: true });
+  await advance(500);
+  assert.deepEqual(started(), [], 'no old warning behind the reset');
+}
+
+{ // Muted before the first gesture. Activation must reuse buffers decoded offline.
+  globalThis.OfflineAudioContext = class { decodeAudioData = AudioContext.prototype.decodeAudioData; };
+  navigator.userActivation.hasBeenActive = false;
+  const audio = await load('a350', manifest, missOnce(files[1]), { muted: true });
+  await advance(15000);
+  assert.equal(audio.context, null);
+  assert.deepEqual(attempts(keys[1]), []);
+  audio.setMuted(false);
+  await flush();
+  await advance(500);
+  assert.deepEqual(attempts(keys[1]), [files[1], files[1]]);
+  assert.ok(decoded.includes(files[1]));
+  assert.equal(audio.context, null, 'preloading never opens an output device');
+  navigator.userActivation.hasBeenActive = true;
+  audio.setMuted(false);
+  audio.play('v_terrain');
+  await flush();
+  assert.deepEqual(started(), [files[1]]);
+  assert.equal(decoded.filter(f => f === files[1]).length, 1);
+  delete globalThis.OfflineAudioContext;
+}
+
+{ // A late download can be reused by a new call, never by a stale one.
+  const audio = await load('a350', manifest, missOnce(files[2]));
+  audio.play('v_toolow_flaps');
+  audio.context.currentTime += 2.1;
+  await advance(2100);
+  assert.deepEqual(started(), []);
+  audio.play('v_toolow_flaps');
+  await flush();
+  assert.deepEqual(started(), [files[2]]);
+}
+
+{ // Turning down spoken alerts must not strand unrelated cockpit effects.
+  const audio = await load('a350', manifest, () => null, { slow: true });
+  audio.setVolumes({ voice: 0 });
+  await advance(3000);
+  assert.deepEqual(attempts(keys[0]), []);
+  assert.ok(decoded.includes('a350/gear_lever.wav'), 'the gear lever still preloads');
+  audio.setVolumes({ voice: 1 });
+  await flush();
+  assert.deepEqual(attempts(keys[0]), [files[0]]);
 }
