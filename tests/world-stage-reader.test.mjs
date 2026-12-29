@@ -32,6 +32,19 @@ console.log('PASS staged range, whole-file, invalid, absent and truncated world 
 // EGLL–EDDF saw one HTTP 502 for a survey pack containing many nearby
 // images. Replay just the failed range, never a full pack or its neighbour.
 const survey={'coast':[key,3,raw.length], 'river':[key,0,3]};
+// Airport search has its own retry action. Never stall that action or
+// duplicate a request when the player types a different code.
+{
+  let tries=0;
+  const reader=stageReader({[id]:survey.coast},'https://example.test/',async()=>{
+    if(++tries===1)return new Response(null,{status:502});
+    return new Response(body);
+  });
+  await assert.rejects(reader.catalog(id),/Map 502/);
+  assert.equal(tries,1);
+  assert.deepEqual(await reader.catalog(id),{tiles:[4,8]});
+  assert.equal(tries,2);
+}
 for(const fault of [502,503,504,'disconnect','body']){
   let tries=0;
   const controller=new AbortController();

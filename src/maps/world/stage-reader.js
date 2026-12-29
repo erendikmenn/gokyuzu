@@ -20,7 +20,7 @@ function retryDelay(signal,lo){
 export function stageReader(index, base, request=fetch){
   let surveys,loading,planet,pending;
   const has=id=>Object.hasOwn(index,id)||!!surveys?.has(id)||!!planet?.has(id);
-  async function range(row,signal){
+  async function range(row,signal,allowRetry=true){
     const [hash,lo,count]=row;
     if(!/^[0-9a-f]{24}$/.test(hash)||!Number.isSafeInteger(lo)||lo<0||
        !Number.isSafeInteger(count)||count<=0||lo+count>24*1024**2)throw Error('Invalid world index');
@@ -28,18 +28,19 @@ export function stageReader(index, base, request=fetch){
     const url=new URL('map/'+hash+'.bin',base);
     const options={signal,credentials:'omit',headers:{Range:'bytes='+lo+'-'+hi}};
     for(let attempt=0;attempt<2;attempt++){
+      const canRetry=allowRetry && attempt===0;
       if(attempt)await retryDelay(signal,lo);
       signal?.throwIfAborted();
       let r;
       try {
         r=await request(url,options);
       }catch(error){
-        if(attempt || !(error instanceof TypeError) || signal?.aborted)throw error;
+        if(!canRetry || !(error instanceof TypeError) || signal?.aborted)throw error;
         continue;
       }
       if(r.status!==206 && r.status!==200){
         r.body?.cancel().catch(()=>{});
-        if(!attempt && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
+        if(canRetry && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
         throw Error('Map '+r.status);
       }
       const range=r.headers.get('Content-Range');
@@ -48,7 +49,7 @@ export function stageReader(index, base, request=fetch){
       let block;
       try {block=await r.arrayBuffer();}
       catch(error){
-        if(attempt || !(error instanceof TypeError) || signal?.aborted)throw error;
+        if(!canRetry || !(error instanceof TypeError) || signal?.aborted)throw error;
         continue;
       }
       signal?.throwIfAborted();
@@ -61,7 +62,8 @@ export function stageReader(index, base, request=fetch){
     // Hand-authored and augmented surveys always own their cells. A late
     // archive response must never overwrite them or change catalogue data.
     const row=Object.hasOwn(index,id) ? index[id] : surveys?.range(id);
-    if(row)return range(row,signal);
+    // Airport lookup has a separate retry action and can be superseded by typing.
+    if(row)return range(row,signal,!id.startsWith('/.cache/world-airports/'));
     return planet?.bytes(id,signal)??null;
   }
   async function catalog(path){
