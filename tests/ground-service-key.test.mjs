@@ -11,6 +11,17 @@ for(const make of models){
     window.dispatchEvent(e);
     return e.defaultPrevented;
   }
+  function holdThroughChart(code) {
+    // While J owns the screen the apron is hidden. A held key can keep
+    // repeating after J closes, including just before a new clearance.
+    state.navMap.isOpen=true;
+    assert.ok(!key('F8'), 'the chart cannot toggle the apron');
+    window.dispatchEvent(new Ev('keyup',{code:'F8',key:'F8'}));
+    assert.ok(!key(code), 'the chart cannot activate '+code);
+    state.navMap.isOpen=false;
+    assert.ok(!key(code,{repeat:true}), 'release '+code+' before trying again');
+    window.dispatchEvent(new Ev('keyup',{code,key:code}));
+  }
   ops.beginGate();
   until('connect');
   const t=ops.active;
@@ -21,6 +32,8 @@ for(const make of models){
   state.paused=true;
   assert.ok(!key());
   state.paused=false;
+  holdThroughChart('F7');
+  assert.equal(t.phase,'connect');
   key('F8');
   assert.ok(!key() && t.phase==='connect','a hidden service cannot be ordered');
   key('F8');
@@ -46,9 +59,14 @@ for(const make of models){
   lever.brake=1;
   for(let i=0;i<300 && f.groundSpeed>=.025;i++)step(.05);
   lever.brake=0;
+  assert.ok(f.groundSpeed<.09,'stopped and eligible to rejoin');
+  holdThroughChart('F7');
+  assert.ok(ops.taxiReturn && !ops.active && !state.owner && !f.parkingBrake);
   assert.ok(key() && ops.active===t && !ops.taxiReturn);
   assert.ok(t.phase==='route' && t.atc.stage==='idle' && !t.atc.cleared && f.parkingBrake);
   assert.ok(!key() && !button('autoTaxi'));
+  holdThroughChart('F9');
+  assert.ok(t.atc.stage==='idle' && !t.atc.cleared && !button('autoTaxi'));
   assert.ok(key('F9') && t.atc.stage!=='idle','request a fresh Ground clearance separately');
   g.dispose();
   console.log('PASS service and explicit taxi return keys, no stale clearance or engine command');
