@@ -5,7 +5,7 @@ import { chartOccupied } from '../../ui/chart-symbols.js';
 import { crossesLabel } from '../../ui/map-draw.js';
 
 const scales=[0,.000055,.00016,.00028,.0007,.0014,.0025,.0045,.007,.012,.016];
-const centered=[0], nearby=[0,-20,20];
+const centered=[0], nearby=[0,-20,20], close=[0,-20,20,30,-30];
 function rankFor(scale) {
   let index=scales.length-1;
   while(index>0 && scale<scales[index])index--;
@@ -57,10 +57,8 @@ export function cityLayer(utm) {
     // Reserve the pilot, the cursor readout, lower hint and both scales.
     placed.push(0,0,152,46,0,H-scaleEdge,W,H,0,H-scaleEdge-40,250,H);
     if(twoColumns)placed.push(W-96,0,W,96);
-    if(player) {
-      const x=PX(player.x,player.z), y=PY(player.z,player.x);
-      placed.push(x-21,y-21,x+21,y+21);
-    }
+    const px=player&&PX(player.x,player.z), py=player&&PY(player.z,player.x);
+    if(player)placed.push(px-21,py-21,px+21,py+21);
     let shown=0;
     for(const item of cache.rows){
       const x=PX(item.x,item.z), y=PY(item.z,item.x);
@@ -72,9 +70,10 @@ export function cityLayer(utm) {
       const w=ctx.measureText(item.name).width, left=x-w/2, right=x+w/2;
       if(left<8||right>W-8)continue;
       if(crossesLabel(route,PX,PY,left-3,y-9,w+6,18))continue;
-      // At city scales a landmark can occupy downtown. Try one line
-      // above or below without ever moving its marker or crossing a leg.
-      const slots=!compact && item.rank<=2 && s>=.0045 ? nearby : centered;
+      // At city scales a landmark can occupy downtown. Try a nearby line
+      // without ever moving its marker, covering the pilot or crossing a leg.
+      if(player && Math.abs(px-x)<21 && Math.abs(py-y)<21)continue;
+      const slots=compact || item.rank>2 || s<.0045 ? centered : s<.01 ? nearby : close;
       for(const dy of slots){
         const ty=y+dy;
         if(ty<12||ty>H-12||chartOccupied(placed,left-5,ty-10,right+5,ty+10))continue;

@@ -102,6 +102,7 @@ assert.equal(projections,first,'do not reproject on every frame');
 assert(!render({labels:[{t:central}]}).includes(central));
 assert(!render({placed:[446,304,513,356]}).includes(central));
 assert(render({placed:[464,326,509,339]}).includes(central),'try a nearby label slot above a landmark');
+assert(render({placed:[448,302,507,350]}).includes(central),'clear two lines of landmark names downtown');
 assert(!render({s:.0025,placed:[464,326,509,339]}).includes(central),'do not displace a city at country scale');
 assert(!render({player:{x:150,z:210}}).includes(central));
 const route={waypoints:[{x:12500,z:0,kind:'wpt',name:'1'}],altFor:()=>800,legStart:()=>({x:-12500,z:0})};
