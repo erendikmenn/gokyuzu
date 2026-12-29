@@ -20,6 +20,7 @@ import { surfaceFrame } from './surface-frame.js';
 import { pierSix, pierSixMesh, pierSixKey } from './gatwick-pier.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms, taxiShoulder, taxiBorder } from './world-airfield-runway.js';
+import { standLead } from '../../ground/stand-lead.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
 import { installGateSign } from './game-gate-sign.js';
@@ -471,26 +472,7 @@ function standApron(parent,field,paths,stand,night,underlay=false) {
   const c = Math.cos(gate.heading), s = Math.sin(gate.heading);
   const at = (back,side=0) => new THREE.Vector2(
     gate.x-x-s*back+c*side, gate.z-z+c*back+s*side);
-  const lateral = p => (p.x-gate.x)*c+(p.z-gate.z)*s;
-  const aft = p => (p.z-gate.z)*c-(p.x-gate.x)*s;
-  let crossing = Infinity;
-  for (const path of paths) for (let i=1; i<path.length; i++) {
-    const a=path[i-1], b=path[i], u=lateral(a), v=lateral(b);
-    if (u*v>0 || Math.abs(u-v)<.01) continue;
-    const d = THREE.MathUtils.lerp(aft(a),aft(b),u/(u-v));
-    if (d<=38 || d>=crossing || d>107) continue;
-    if (d>94) {
-      // The lane can start before the 94 m limit while its centre lies
-      // just beyond it. Verify the actual segment, including its ends.
-      const dx=v-u, dz=aft(b)-aft(a);
-      const t=((94-aft(a))*dz-u*dx)/(dx*dx+dz*dz);
-      if (path.apronExit || t<0 || t>1 || Math.hypot(u+t*dx,aft(a)+t*dz-94)>13) continue;
-    }
-    crossing=d;
-  }
-  // The game's pushback reservation ends 94 m behind the centre. Never
-  // project a line across an unmapped gap beyond that limit.
-  const link = crossing>65 && Number.isFinite(crossing);
+  const link = standLead(gate,paths);
   if (!stand && !link) return;
   const pad = batch();
   if (stand) {
@@ -521,9 +503,9 @@ function standApron(parent,field,paths,stand,night,underlay=false) {
     }
   }
   if (link) {
-    const end=Math.min(94,crossing);
-    pad.polygon([[at(65,-13),at(65,13),at(end,13),at(end,-13)]],-.086);
-    pad.path([at(65),at(crossing)],.19,4,-.023);
+    const {start,end,half,crossing}=link;
+    pad.polygon([[at(start,-half),at(start,half),at(end,half),at(end,-half)]],-.086);
+    pad.path([at(start),at(crossing)],.19,4,-.023);
   }
   if(underlay) {
     // Keep the stand's lifetime and height, but use exactly the apron

@@ -3,6 +3,8 @@ import { pavement as pavementProbe } from './guidance.js';
 import { chartExit, spurExit } from './chart-exit.js';
 import { taxiStrips } from './runways.js';
 import { atStand } from './stands.js';
+import { outerLead, standLead } from './stand-lead.js';
+import { clearance } from './taxi-graph.js';
 import { sideApronLink } from './apron-join.js';
 import { serviceLayout } from './ramp-traffic.js';
 
@@ -143,6 +145,19 @@ export function worldApron(field,airport,group,spec) {
           spurExit(gate,paths,probe,strips,open);
         const survey=link?[...paths,link]:paths;
         connections=openTaxi ? openTaxi(survey,spec.span) : survey;
+        // Only a measured transverse lane generates a concrete lead-in.
+        // Keep it out of the probe used to discover new centre lines.
+        const slab=standLead(gate,paths);
+        if(slab && !slab.lane.apronExit && connections.includes(slab.lane) &&
+            strips.length && outerLead(gate,paths,slab)){
+          const {start,end,half}=slab;
+          const p={...gate,h};
+          const mid=atStand(p,-(start+end)/2),radius=Math.hypot(half,(end-start)/2);
+          if(strips.every(r=>clearance(r,mid)>r.width/2+46+radius) &&
+             [-half,0,half].every(side=>probe(atStand(p,-start,side)))){
+            footprint.push(quad('apt-apron',atStand(centre,-start),atStand(centre,-end),2*half));
+          }
+        }
       }
       return connections;
     }

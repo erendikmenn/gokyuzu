@@ -1,0 +1,93 @@
+// A streamed z14 stand with the measured layout of KLAX 156. Its apron
+// ends at 83 m. The transverse lane is 102 m behind the centre and the
+// rendered connector is concrete only from 65 m to 94 m.
+import assert from 'node:assert/strict';
+import { Group, Raycaster, Vector3 } from 'three';
+import a350 from '../src/aircraft/a350/spec.js';
+import { worldApron } from '../src/ground/world-apron.js';
+import { pavement } from '../src/ground/guidance.js';
+import { atStand } from '../src/ground/stands.js';
+import { airportRecord } from '../src/maps/world/game-map.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import './world-airfield-fixtures.mjs';
+
+const sample={id:'KLAX',lat:33.942501,lon:-118.407997,runways:[{
+  aIdent:'6R',a:{lat:33.94682,lon:-118.434693},bIdent:'24L',b:{lat:33.95047,lon:-118.399063},
+  geometry:'precise',lengthM:3309.823,surface:'CON',widthM:45.72}]};
+for(const origin of [sample,{lat:37.62,lon:-122.38}]){
+  const grid=freeGrid(origin);
+  const {field,airport}=airportRecord(sample,grid);
+  const object=new Group(),site=gameAirfield(object,field,[airport],grid);
+  const {gate}=site,centre={...gate,h:gate.headingDeg};
+  assert.equal(gate.id,'156');
+  assert.ok(site.needsTiles);
+  const point=(x,z)=>atStand(centre,-z,x);
+  const rect=(x,z,u,v)=>[point(x,z),point(u,z),point(u,v),point(x,v)];
+  const edge=[point(-55,-41),point(55,-41),point(55,76),point(-55,91)];
+  const lane=[point(-300,103),point(300,101)];
+  const chart=(lane,poly=[edge])=>{
+    const paths=[lane];
+    paths.aprons=[poly];
+    return paths;
+  };
+  let current=chart(lane);
+  // Use the same projected points in the streamed renderer and chart.
+  const surface=worldApron({...site,gate:{...gate,chartPaths:()=>current}},airport,object,a350);
+  const support=(x,z)=>pavement(surface,gate,260)(point(x,z));
+  assert.ok(support(0,86),'the surveyed link exists before the view loads its tile');
+  const tile=({x,z})=>{
+    const {lon,lat}=grid.inv(x,-z);
+    return [(lon+180)*16384/360,8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)];
+  };
+  const [x,y]=tile(gate).map(Math.floor),t={x,y,key:x+'-'+y,slot:0};
+  const coords=path=>path.flatMap(p=>{
+    const [u,v]=tile(p);
+    return [Math.round((u-x)*4096),Math.round((v-y)*4096)];
+  });
+  site.install(t,{tile:[x,y],taxi:[coords(lane)],apron:[[coords(edge)]]});
+  site.update(gate);
+  object.updateMatrixWorld();
+  const slab=object.getObjectByName('gate-apron');
+  assert.ok(slab);
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  const concrete=(x,z)=>{
+    const p=point(x,z);
+    ray.ray.origin.set(p.x,site.elevation+100,p.z);
+    return ray.intersectObject(slab,false).some(h=>slab.geometry.attributes.detail.getZ(h.face.a)<3.5);
+  };
+  for(const x of [-12.9,-5.3,0,5.3,12.9])for(const z of [65.1,85.6,87,93.9]){
+    assert.ok(concrete(x,z) && support(x,z),'the wheel surface must match the rendered strip');
+  }
+  assert.ok(!concrete(0,96),'paint beyond the end is not concrete');
+  assert.ok(!concrete(14,86) && !support(14,86),'no wider pad beside the link');
+  site.install(t,null);
+  assert.ok(support(0,86),'tile eviction cannot change the taxi chart');
+  current=chart([...lane].reverse());
+  assert.ok(support(0,86));
+  for(const gap of [rect(-6,70,6,78),rect(4,76,5,81),rect(-2,72,3,73)]){
+    current=chart(lane,[edge,gap.reverse()]);
+    assert.ok(!support(0,86),'a narrow or offset real hole prevents the extension');
+  }
+  const notch=[...edge.slice(0,3),point(5,82),point(5,69),point(3,69),point(3,83),edge.at(-1)];
+  current=chart(lane,[notch]);
+  assert.ok(!support(0,86),'the outer edge folds back');
+  current=chart([point(-300,108),point(300,108)]);
+  assert.ok(!support(0,86),'a lane beyond the 94 m slab plus its own half-width');
+  current=chart([point(1,102),point(300,102)]);
+  assert.ok(!support(0,86),'the surveyed segment must cross the axis');
+  current=chart(Object.assign([...lane],{apronExit:true}));
+  assert.ok(!support(0,86),'a derived line cannot authorize its own support');
+  current=chart(lane);
+  const strip=airport.runways[0];
+  const width=strip.width;
+  strip.width=4000;
+  assert.ok(!support(0,86),'no slab within runway protection');
+  strip.width=width;
+  current=chart(lane);
+  assert.ok(support(0,86));
+  surface.gate.openTaxi=()=>[];
+  assert.ok(!support(0,86),'occupancy can remove the measured lane');
+  site.dispose();
+}
+console.log('PASS streamed stand renders the surveyed concrete and excludes holes, paint and blocked lanes');

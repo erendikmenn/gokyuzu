@@ -1,0 +1,56 @@
+// Same stand concrete for the renderer and the streamed wheel surface.
+// The centre line can extend past the last concrete triangle. Paint carries
+// neither the tug nor the wheels.
+export function standLead(gate, paths) {
+  const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
+  const lateral=p=>(p.x-gate.x)*c+(p.z-gate.z)*s;
+  const aft=p=>(p.z-gate.z)*c-(p.x-gate.x)*s;
+  const start=65,limit=94,half=13;
+  let crossing=Infinity, lane;
+  for(const path of paths)for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],u=lateral(a),v=lateral(b);
+    if(u*v>0 || Math.abs(u-v)<.01)continue;
+    const k=u/(u-v), d=(1-k)*aft(a)+k*aft(b);
+    if(d<=38 || d>=crossing || d>limit+half)continue;
+    if(d>limit){
+      // The near edge of a lane can reach the concrete even when its
+      // centre does not. Check the actual segment, including its ends.
+      const dx=v-u,dz=aft(b)-aft(a);
+      const t=((limit-aft(a))*dz-u*dx)/(dx*dx+dz*dz);
+      if(path.apronExit || t<0 || t>1 || Math.hypot(u+t*dx,aft(a)+t*dz-limit)>half)continue;
+    }
+    crossing=d;
+    lane=path;
+  }
+  if(lane && crossing>start)return {start,end:Math.min(limit,crossing),half,crossing,lane};
+}
+
+// Admit only one exposed apron edge spanning the entire concrete link.
+// Reject a second edge, an island or a notch even if the centre is clear.
+// This never extends an inferred route across an unmeasured gap.
+export function outerLead(gate, paths, lead) {
+  const {start,end,half}=lead;
+  const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
+  const side=p=>(p.x-gate.x)*c+(p.z-gate.z)*s;
+  const back=p=>(p.z-gate.z)*c-(p.x-gate.x)*s;
+  let edge=false;
+  for(const poly of paths.aprons)for(const ring of poly){
+    let a=ring.at(-1),inside=false,cut=false;
+    for(const b of ring){
+      const u=side(a),v=side(b),p=back(a),q=back(b);
+      a=b;
+      if((u>0)!==(v>0) && p-u*(q-p)/(v-u)>start)inside=!inside;
+      if(Math.min(u,v)>half || Math.max(u,v)<-half ||
+          Math.max(p,q)<start || Math.min(p,q)>end)continue;
+      if(u===v)return false;
+      const z1=p+(q-p)*(-half-u)/(v-u),z2=p+(q-p)*(half-u)/(v-u);
+      if(Math.max(z1,z2)<start || Math.min(z1,z2)>end)continue;
+      if(edge || cut || ring!==poly[0] || Math.min(u,v)>-half || Math.max(u,v)<half ||
+         Math.min(z1,z2)<=start || Math.max(z1,z2)>=end)return false;
+      cut=true;
+    }
+    if(cut && !inside || inside && ring!==poly[0])return false;
+    if(cut)edge=true;
+  }
+  return edge;
+}
