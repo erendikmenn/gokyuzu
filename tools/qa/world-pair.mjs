@@ -22,6 +22,7 @@ import { observeBuffers } from './radio-probe.mjs';
 import { inspectTransfer } from './pair-service.mjs';
 import { tagPair, capturePose, airborneShots, installFrameContext, correlateFrames } from './pair-track.mjs';
 import { exerciseTaxiHandover } from './taxi-handover.mjs';
+import { trackPairRequests } from './pair-requests.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
@@ -558,25 +559,11 @@ function collect() {
 }
 
 const issues = new Set();
-const failed = new Set();
+const failed = trackPairRequests(page, report);
 page.on('pageerror', e => issues.add(e.message.slice(0, 240)));
 page.on('console', m => {
   if (/Shader Error|INVALID_OPERATION|context lost|WebGL.*error|GL_INVALID|failed to load native/i.test(m.text())) {
     issues.add(m.text().slice(0, 240));
-  }
-});
-page.on('response', response => {
-  const path = new URL(response.url()).pathname, status = response.status();
-  if (status >= 400 || report.responses[path]) (report.responses[path] ??= []).push(status);
-  if (status >= 400) failed.add(path);
-  else if (status < 300 || status === 304) failed.delete(path);
-});
-page.on('requestfailed', r => {
-  const code = r.failure()?.errorText || '';
-  if (!/ERR_ABORTED|cancelled/i.test(code)) {
-    const path = new URL(r.url()).pathname;
-    (report.responses[path] ??= []).push(code);
-    failed.add(path);
   }
 });
 try {
