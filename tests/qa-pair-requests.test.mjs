@@ -2,16 +2,25 @@
 // range after its body has actually finished downloading.
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {setImmediate} from 'node:timers/promises';
 import {trackPairRequests} from '../tools/qa/pair-requests.mjs';
 
 const page=new EventEmitter(), report={responses:{}};
 const unresolved=trackPairRequests(page,report);
 const file='/map/3d347630e9d2354ba80e23a5.bin';
 const range='bytes=978366-1053841',key=file+' '+range;
-function send(range,status,{path=file,method='GET',headers={},error,finish=true}={}) {
+const reads=[];
+async function expectReads(...expected) {
+  // Drain the measurement promises without depending on wall-clock time.
+  await setImmediate();
+  assert.deepEqual(reads.splice(0),expected);
+}
+function send(range,status,{path=file,method='GET',headers={},error,finish=true,sizes,body}={}) {
   const req={url:()=> 'https://example.com'+path+'?secret=x',method:()=>method,
-    headers:()=>({range}),failure:()=>({errorText:error})};
-  if(status)page.emit('response',{request:()=>req,status:()=>status,headers:()=>headers});
+    headers:()=>({range}),failure:()=>({errorText:error}),
+    sizes:()=>{reads.push('sizes');return sizes?.();}};
+  if(status)page.emit('response',{request:()=>req,status:()=>status,headers:()=>headers,
+    body:()=>{reads.push('body');return body?.();}});
   if(error)page.emit('requestfailed',req);
   else if(finish)page.emit('requestfinished',req);
   return req;
@@ -49,7 +58,9 @@ send(range,503);
 send(range,204);
 assert.deepEqual([...unresolved],[key],'empty response cannot repair a map');
 assert.deepEqual(report.responses[key].slice(-2),[503,204]);
-send(range,200,{headers:{'content-encoding':'gzip','content-length':'78965'}});
+assert.deepEqual(reads,[],'known lengths, invalid headers, HEAD and ordinary responses need no measurement');
+send(range,200,{headers:{'content-encoding':'gzip','content-length':'78965'},body:async()=>Buffer.alloc(1053842)});
+await expectReads('body');
 assert.equal(unresolved.size,0);
 send('',0,{path:'/camera.js',error:'net::ERR_TIMED_OUT'});
 send('',304,{path:'/camera.js'});
@@ -57,4 +68,68 @@ assert.deepEqual(report.responses['/camera.js'],['net::ERR_TIMED_OUT',304]);
 assert.equal(unresolved.size,0);
 assert.ok(!JSON.stringify(report).includes('secret'));
 assert.equal(report.requestEvents.at(-1).resolved,true);
-console.log('PASS independent byte ranges, full-file fallbacks, body errors, cancellation, retry and timing');
+
+const first='bytes=0-99',firstKey=file+' '+first;
+const partial={'content-range':'bytes 0-99/1000'};
+send(first,206,{headers:partial,error:'net::ERR_ABORTED'});
+assert.equal(unresolved.size,0);
+send(first,502);
+send(first,206,{headers:partial,error:'cancelled'});
+assert.deepEqual(report.responses[firstKey],[502]);
+assert.deepEqual(reads,[],'cancellations and cache revalidation need no reads');
+// Chunk framing can make transfer counters either larger or smaller
+// than the delivered bytes. Only the decoded slice can settle this retry.
+send(first,206,{headers:partial,sizes:async()=>({responseBodySize:100}),body:async()=>Buffer.alloc(9)});
+await expectReads('body');
+assert.deepEqual(report.responses[firstKey],[502,'Incomplete range']);
+assert.deepEqual([...unresolved],[firstKey]);
+assert.equal(report.requestEvents.at(-1).resolved,false);
+send(first,206,{headers:partial,sizes:async()=>({responseBodySize:96}),body:async()=>Buffer.alloc(101)});
+await expectReads('body');
+assert.deepEqual(report.responses[firstKey],[502,'Incomplete range','Incomplete range']);
+send(first,206,{headers:partial,sizes:async()=>({responseBodySize:95}),body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+assert.equal(report.responses[firstKey].at(-1),206);
+
+// A full archive must include the last requested byte, even for a nonzero offset.
+const tail='bytes=50-149',tailKey=file+' '+tail;
+const delayed=Promise.withResolvers();
+const archive=send(tail,200,{finish:false,body:()=>delayed.promise});
+assert.deepEqual(reads,[],'do not measure on headers');
+page.emit('requestfinished',archive);
+send(tail,200,{headers:{'content-length':'150'}});
+await expectReads('body');
+assert.deepEqual([...unresolved],[tailKey],'a second copy cannot retire a pending measurement');
+assert.equal(report.responses[tailKey],undefined);
+delayed.resolve(Buffer.alloc(149));
+await expectReads();
+assert.deepEqual(report.responses[tailKey],['Incomplete archive']);
+send(tail,200,{headers:{'content-length':'unknown'},sizes:async()=>({responseBodySize:145}),body:async()=>Buffer.alloc(150)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+assert.deepEqual(report.responses[tailKey],['Incomplete archive',200]);
+
+// Encoded transfer sizes can look correct even when decoded bytes are missing.
+const compressed={...partial,'content-encoding':'br','content-length':'100'};
+send(first,206,{headers:compressed,body:async()=>Buffer.alloc(9)});
+await expectReads('body');
+assert.equal(report.responses[firstKey].at(-1),'Incomplete range');
+send(first,206,{headers:{...compressed,'content-length':'9'},body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+
+send(first,304);
+assert.deepEqual([...unresolved],[firstKey],'304 cannot prove range coverage');
+assert.equal(report.responses[firstKey].at(-1),304);
+assert.deepEqual(reads,[]);
+const unavailable=async()=>{throw new Error('missing body for ?secret=x');};
+send(first,206,{headers:partial,sizes:unavailable,body:unavailable});
+await expectReads('body');
+assert.deepEqual([...unresolved],[firstKey]);
+assert.equal(report.responses[firstKey].at(-1),'Body size unavailable');
+assert.ok(!JSON.stringify(report).includes('secret'));
+send(first,206,{headers:partial,sizes:async()=>({responseBodySize:-1}),body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+console.log('PASS independent byte ranges, full-file fallbacks, measured sizes, encoding, cancellation and retries');

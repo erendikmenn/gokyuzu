@@ -1,6 +1,28 @@
 // Each map archive contains many independent slices. A good response for
 // a neighbour must not hide an outstanding failure, even with the same URL.
-// Observe Playwright events only. No routing, retries or response body reads.
+// Only ask Playwright for a size after a range finishes without a reliable length.
+
+function validSize(value) {
+  return Number.isSafeInteger(value) && value>=0;
+}
+
+function sizeIssue(status,expected,length) {
+  if(!validSize(length))return 'Body size unavailable';
+  if(status===206 && length!==expected)return 'Incomplete range';
+  if(status===200 && length<expected)return 'Incomplete archive';
+}
+
+// Chromium transfer counters can include HTTP chunk framing. Ask only
+// for the few range bodies without a verifiable decoded Content-Length.
+async function measure(response) {
+  try {
+    return (await response.body()).byteLength;
+  } catch {
+    // A discarded body cannot prove success. Keep Playwright errors (URLs) out of the report.
+    return undefined;
+  }
+}
+
 export function trackPairRequests(page, report, onIssue) {
   const failed=new Set(), received=new WeakMap(), pending=new Map(), unresolved=new Set();
   const history=report.responses??={}, events=report.requestEvents??=[];
@@ -14,15 +36,13 @@ export function trackPairRequests(page, report, onIssue) {
     if(failed.has(key) || pending.has(key))unresolved.add(key);
     else unresolved.delete(key);
   }
-  function finish(request) {
-    const entry=received.get(request);
-    if(!entry)return;
-    received.delete(request);
+  function finish(request,entry=received.get(request)) {
+    if(!entry || !received.delete(request))return;
     const key=entry.row.key, left=pending.get(key)-1;
     if(left)pending.set(key,left);
     else pending.delete(key);
     update(key);
-    return entry;
+    return true;
   }
   function note(row,status,done=false) {
     (history[row.key]??=[]).push(status);
@@ -39,26 +59,40 @@ export function trackPairRequests(page, report, onIssue) {
     if(status>=400)return note(row,status);
     if(status!==304 && (status<200 || status>=300))return;
     const slice=/^bytes=(\d+)-(\d+)$/.exec(row.range);
+    let check;
     if(slice) {
       if(status!==206 && status!==200)return note(row,status);
       const h=response.headers();
       const lo=Number(slice[1]),hi=Number(slice[2]);
+      if(status===206 && !h['content-range']?.startsWith('bytes '+lo+'-'+hi+'/'))return note(row,'Invalid Content-Range');
+      const expected=status===206 ? hi-lo+1 : hi+1;
+      const encoding=h['content-encoding']?.trim().toLowerCase();
+      const encoded=encoding && encoding!=='identity';
       const length=Number(h['content-length']);
-      if(status===206) {
-        if(!h['content-range']?.startsWith('bytes '+lo+'-'+hi+'/'))return note(row,'Invalid Content-Range');
-        if(!h['content-encoding'] && Number.isFinite(length) && length!==hi-lo+1)return note(row,'Incomplete range');
-      } else if(status===200 && !h['content-encoding'] && length<=hi) {
-        return note(row,'Incomplete archive');
+      if(!encoded && validSize(length) && /^\s*\d+\s*$/.test(h['content-length'])) {
+        const issue=sizeIssue(status,expected,length);
+        if(issue)return note(row,issue);
+      } else if(request.method()==='GET') {
+        check={response,expected};
       }
     }
     // Headers can be followed by a cancelled or truncated body.
-    received.set(request,{row,status});
+    received.set(request,{row,status,check});
     pending.set(row.key,(pending.get(row.key)||0)+1);
     update(row.key);
   });
+  function complete(request,entry,issue) {
+    if(!finish(request,entry))return;
+    if(issue)note(entry.row,issue);
+    else if(Object.hasOwn(history,entry.row.key))note(entry.row,entry.status,true);
+  }
   page.on('requestfinished',request=>{
-    const ok=finish(request);
-    if(ok && Object.hasOwn(history,ok.row.key))note(ok.row,ok.status,true);
+    const entry=received.get(request);
+    if(!entry)return;
+    if(!entry.check)return complete(request,entry);
+    // Keep this copy pending until measurement settles, even across a retry.
+    const {check,status}=entry;
+    measure(check.response).then(length=>complete(request,entry,sizeIssue(status,check.expected,length)));
   });
   page.on('requestfailed',request=>{
     finish(request);
