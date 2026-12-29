@@ -88,9 +88,9 @@ function empireBase(m) {
   foundation(m,base,17,ashlar,{1:[[64.1,-.8]],2:[[46.28,-32.5],[-33.9,-32.5]]});
   elevations(base,(p,w,i)=>{
     panel(m,p,0,15.6,w,1.4,.24,limestone);
+    panel(m,p,0,1.2,w-.9,4.5,.09,glass);
     if(!m.detail)return;
-    for(const y of [1.2,7.25,11.68])
-      panel(m,p,0,y,w-.9,y<2?4.5:2.57,.09,y<2?glass:steel);
+    for(const y of [7.25,11.68])panel(m,p,0,y,w-.9,2.57,.09,steel);
     const n=Math.round(w/10.4);
     for(let k=0;k<=n;k++) {
       const x=(w-1.8)*(k/n-.5);
@@ -146,20 +146,14 @@ function empireSteps(m) {
   for(const s of sides) {
     const along=(x,z)=>wall(x-.43,s*z-.13,0,s);
     const end=x=>wall(s*x-.43,-.13,s,0);
-    if(m.detail) {
-      flutes(m,end(46.95),41.4,17,75,10,1+s);
-      flutes(m,end(33.9),28.5,90,115,6,4+s);
-      flutes(m,along(0,20.7),28.2,17,115,8,3+s);
-      for(const t of sides) {
-        flutes(m,along(t*41.2,20.7),11.5,17,75,3,5+s);
-        flutes(m,along(t*24.78,25.1),21.35,17,90,6,5+t);
-        flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,3,7+t);
-        flutes(m,along(t*21,20.7),13.7,90,115,3,6+t);
-      }
-    } else {
-      flutes(m,end(46.95),41.4,17,75,5,s+1);
-      flutes(m,along(0,20.7),28.2,17,115,4,s+3);
-      for(const t of sides)flutes(m,along(t*24.78,25.1),21.35,17,90,3,5+t);
+    flutes(m,end(46.95),41.4,17,75,m.detail?10:5,1+s);
+    flutes(m,end(33.9),28.5,90,115,m.detail?6:3,4+s);
+    flutes(m,along(0,20.7),28.2,17,115,m.detail?8:4,3+s);
+    for(const t of sides) {
+      flutes(m,along(t*41.2,20.7),11.5,17,75,m.detail?3:1,5+s);
+      flutes(m,along(t*24.78,25.1),21.35,17,90,m.detail?6:3,5+t);
+      flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,m.detail?3:2,7+t);
+      flutes(m,along(t*21,20.7),13.7,90,115,m.detail?3:1,6+t);
     }
   }
 }
@@ -228,13 +222,16 @@ function chryslerBase(m) {
   const collar=[[-14.22,20.34],[14.22,20.34],[14.22,-19.1],[-14.22,-19.1]];
   for(const [outline,y,Y] of [[lower,15,50],[middle,50,70],[upper,70,80],[collar,80,90]]) {
     prism(m,outline,y,Y,brick,roof);
-    if(m.detail)elevations(outline,(p,w,i)=>{
+    elevations(outline,(p,w,i)=>{
       if(w<12)return;
       if(y===15) {
-        flutes(m,p,w,y,Y,Math.round(w/4.1),i);
-        if(w>40)for(const h of [26.1,38.2])panel(m,p,0,h,w-.21,.94,.18,ivory);
+        if(!m.detail&&w<18)return;
+        flutes(m,p,w,y,Y,m.detail?Math.round(w/4.1):Math.floor(w/12),i);
+        if(m.detail&&w>40)for(const h of [26.1,38.2])panel(m,p,0,h,w-.21,.94,.18,ivory);
       } else {
-        const rows=y===50&&w>30?5:2,h=(Y-y)/rows;
+        if(!m.detail&&w<40)return;
+        const longWing=y===50&&w>30;
+        const rows=m.detail?(longWing?5:2):(longWing?2:1),h=(Y-y)/rows;
         for(let j=0;j<rows;j++)panel(m,p,0,y+(j+.21)*h,w-1.2,h*.52,.09,steel);
       }
     });
@@ -316,7 +313,8 @@ function chryslerShaft(m) {
     if(m.detail)for(let j=-3;j<=3;j++)
       panel(m,p,j*w/8,90,Math.abs(j)===2?2.08:1.28,95,.27,ivory);
     panel(m,p,0,185,17.23,13.49,.08,black);
-    if(m.detail)for(let j=-2;j<=2;j++)panel(m,p,j*3.48,185,1.62,14-1.07*Math.abs(j),.17,brick);
+    for(const j of m.detail?[-2,-1,0,1,2]:sides)
+      panel(m,p,j*3.48,185,1.62,14-1.07*Math.abs(j),.17,brick);
     for(const s of sides)eagle(m,p,s*8.18);
   });
 }

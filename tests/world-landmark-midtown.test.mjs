@@ -98,6 +98,9 @@ function empire(detail) {
     close(m.roof(x,z),y,.001,'Empire State setback '+x+','+z);
   assert.equal(m.roof(-64.9,12),undefined,'adjoining west lot');
   const front=(x,y)=>m.hit([x,y,55],[0,0,-1]).z;
+  assert.ok(front(0,3)>26.77,'podium glazing continues across the street front');
+  const wingZ=detail?2.25:0;
+  assert.ok(m.hit([55,94,wingZ],[-1,0,0]).x>33.52,'mid-rise window bays');
   for(const s of [-1,1]) {
     close(front(16*s,44),25,.15,'projecting wing');
     close(front(16*s,180),20.7,.8);
@@ -178,6 +181,9 @@ function chrysler(detail) {
   close(site.lat,40.7516013,1e-7);
   close(site.bearing,29,.05);
   close(m.max.y,318.9,.0001);
+  const bay=-31.95+51.16/(detail?24:8);
+  assert.ok(m.hit([bay,32,50],[0,0,-1]).z>32.18,'lower wing window bays');
+  assert.ok(m.hit([3.48,190,45],[0,0,-1]).z>17.67,'stone piers beneath the eagles');
   for(const [x,z,h] of [[-23,0,15],[19,1,15],[-30,-22,50],[25,-28,50],[-24,18,70],
     [17,-23,70],[21,-18,80],[6,18.5,90],[-12,15,185],[13,-12,185],[5,17,199],[0,0,318.9]])
     close(m.roof(x,z),h,.001,'Chrysler setback '+x+','+z);
