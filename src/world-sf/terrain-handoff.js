@@ -6,7 +6,7 @@ export const fadeDepth = `
   #ifdef WORLD_REGION
     if (uSurfaceFade>0. && uSurfaceFade<1. && isPerspectiveMatrix(projectionMatrix)){
       float margin=.42*smoothstep(300.,1400.,gl_Position.w);
-      float bias=1./(1.-margin*(1.-smoothstep(.5,1.,uSurfaceFade)));
+      float bias=1./(1.-margin*(1.-smoothstep(.7,1.,uSurfaceFade)));
       #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
         vFragDepth=1.+gl_Position.w*bias;
       #else

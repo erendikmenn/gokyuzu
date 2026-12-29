@@ -1,6 +1,7 @@
 // The game keeps its east / up / south frame. Only the streamed relief grid
 // follows the camera. The pavement and the flight model stay in map metres.
 import * as THREE from 'three';
+import { surveyDetailsFade } from './region-objects.js';
 import { openingSurvey } from './opening-survey.js';
 import { fieldWindow } from './vicinity.js';
 import { freeDeparture, moveGuidance } from './free-airfield.js';
@@ -183,6 +184,7 @@ export function createGameTerrain(ctx) {
     globe.name = 'global-surface';
     object.add(globe);
   }
+  const fadeDetails = map.regions ? surveyDetailsFade(overlay) : null;
   const floor = createSurveyTerrain(ctx,globe,uploads);
   if (map.findFields && ctx.precompile && renderer.compileAsync) {
     const programs=airfieldPrograms(nightK,renderer);
@@ -365,6 +367,8 @@ export function createGameTerrain(ctx) {
     },
     updateSupplement(dt,cam) { move(cam.position,dt,cam,true); },
     setRegionBlend(weight) {
+      // A partial regional survey keeps the globe’s streets and buildings.
+      fadeDetails?.(supplement ? 0 : weight);
       const material=floor.mesh.material;
       // The regional mesh has already rendered. Keep depth writes on
       // for this transparent pass so a distant skirt cannot paint a
@@ -395,6 +399,7 @@ export function createGameTerrain(ctx) {
     },
     update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
+      fadeDetails?.(0);
       closed=true;
       // The nearby window publishes its last (empty) list while closing.
       // Keep the primary slot alive until after that callback.
