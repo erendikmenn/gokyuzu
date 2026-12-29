@@ -1,4 +1,4 @@
-// Compile both SF terrain shader variants through the Three.js material hooks.
+// Check the shader source and uniform bindings injected by the Three.js material hooks.
 // Only World mode should share the globe's depth adjustment after log depth.
 import assert from 'node:assert/strict';
 import { Matrix4, ShaderLib } from 'three';
