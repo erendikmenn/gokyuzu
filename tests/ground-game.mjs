@@ -14,7 +14,7 @@ import { worldAnchor } from '../src/maps/world/game-map.js';
 import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { createGroundOps } from '../src/ground/runtime.js';
 import { Colliders } from '../src/world-sf/colliders.js';
-import { arrivalCab, reserveArrival, openTaxiPaths } from '../src/ground/stands.js';
+import { arrivalCab, reserveArrival, openTaxiPaths, parkBridges } from '../src/ground/stands.js';
 import { pavement } from '../src/ground/guidance.js';
 import jet from '../src/aircraft/a350/spec.js';
 
@@ -102,8 +102,8 @@ function unmappedField() {
   return worldAnchor(record);
 }
 
-export function groundField(id,record) {
-  const region = record ? null : id==='KSFO' ? 'sf' : id==='ZZGR' ? null : 'ist';
+export function groundField(id,record,regional) {
+  const region = record ? null : regional ?? (id==='KSFO' ? 'sf' : id==='ZZGR' ? null : 'ist');
   const grid = region && regionalGrid(read('data/'+region+'/region.json'));
   const {runways,utm} = region ? {runways:read('data/'+region+'/runways.json'),utm:{
     fwd(lon,lat) {const {x,z}=grid.position({lon,lat});return [x,-z];},
@@ -111,16 +111,19 @@ export function groundField(id,record) {
   const airport = runways.airports.find(a=>a.icao===id);
   const object = new Scene(), field = gameAirfield(object,{id,regional:region},[airport],utm);
   const gate = field.gate, stop = {...gate.stop,h:gate.headingDeg};
-  const loaded = region && loadField(region,id,{paint:true});
+  const loaded = region && loadField(region,id,{paint:true,runways:region==='tr'});
   const ground = () => airport.elevation;
   const colliders = new Colliders();
   if (loaded) {
     const {apt} = loaded;
-    gate.paved = pavement(apt,gate.stop,260);
+    const wide=region==='tr';
+    gate.paved = pavement(apt,gate.stop,wide?520:260,{indexed:wide});
     gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
       origin:apt.meta.origin,position:p=>p};
-    gate.regionalCab = arrivalCab(apt.meta,stop);
-    const reserved = loaded.reserved = reserveArrival(apt.meta,stop,gate.regionalTaxi);
+    const contact=gate.label.startsWith('Kapı ');
+    const layout=wide && contact ? parkBridges(apt.meta,stop) : apt.meta;
+    const reserved = loaded.reserved = reserveArrival(layout,stop,gate.regionalTaxi);
+    gate.regionalCab = contact && arrivalCab(reserved,stop);
     if(gate.chartPaths || gate.regionalTaxi)gate.openTaxi=(paths,span)=>openTaxiPaths(reserved,paths,p=>p,span);
     colliders.addAirport(reserved,{terrain:{getHeight:ground}});
   }
