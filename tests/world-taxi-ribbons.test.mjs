@@ -2,7 +2,7 @@
 // from routing, including the edge plane at shared z14 tile boundaries.
 import assert from 'node:assert/strict';
 import { Vector2 } from 'three';
-import { taxiRibbons, cutTaxiEdge } from '../src/maps/world/taxi-ribbons.js';
+import { taxiRibbons, taxiFillets, cutTaxiEdge } from '../src/maps/world/taxi-ribbons.js';
 import { taxiJoins } from '../src/maps/world/taxi-joins.js';
 
 const v=(x,y)=>new Vector2(x,y);
@@ -126,4 +126,54 @@ check('tile cuts retain normal width',()=>{
     assert.equal(cutTaxiEdge(legacy,init.clone(),13,false),undefined);
     if (u<.66) assert.deepEqual(legacy,v(0,13));
   }
+});
+
+check('mapped corners add tangent pavement without joining bare gaps',()=>{
+  const a=[v(-45,0),v(45,0)],b=[v(0,-40),v(0,40)];
+  function fillets(paths) {
+    const arcs=[];
+    taxiFillets(paths,(cx,cy,dx,dy,start,bend)=>{
+      const at=t=>v(cx+17*dx+4*Math.cos(start+bend*t),cy+17*dy+4*Math.sin(start+bend*t));
+      arcs.push([at(0),at(.5),at(1)]);
+    });
+    return arcs;
+  }
+  const corners=fillets([a,b]);
+  assert.equal(corners.length,4);
+  const quadrants=new Set();
+  for(const [start,mid,end] of corners) {
+    for(const p of [start,end]){
+      assert.ok(Math.abs(Math.min(Math.abs(p.x),Math.abs(p.y))-13)<1e-6);
+      assert.ok(Math.abs(Math.max(Math.abs(p.x),Math.abs(p.y))-17)<1e-6);
+    }
+    assert.ok(Math.abs(mid.x)>14 && Math.abs(mid.x)<14.2 && Math.abs(Math.abs(mid.x)-Math.abs(mid.y))<1e-6);
+    quadrants.add(Math.sign(mid.x)+','+Math.sign(mid.y));
+  }
+  assert.equal(quadrants.size,4);
+  assert.equal(fillets([a,[v(0,.2),b[1]]]).length,2,'quantised T');
+  assert.equal(fillets([a,[v(0,1),b[1]]]).length,0,'disconnected tip');
+  assert.equal(fillets([a,[v(0,0),v(0,15)]]).length,0,'no arc past a short end');
+  assert.equal(fillets([a,[v(-45,8),v(45,8)]]).length,0,'parallel');
+  assert.equal(fillets([a,[v(0,0),v(0,0)]]).length,0,'collapsed tip');
+  assert.equal(fillets([[v(0,8),v(0,50)],[v(4,0),v(50,0)]]).length,0);
+});
+
+check('short, curved Y has no notch on either approach',()=>{
+  const left=[v(9,15),v(4,10),v(2,7),v(0,0)];
+  const right=left.map(p=>v(-p.x,p.y));
+  function endWidths(paths){
+    const {tightFork}=taxiJoins(paths,[],true);
+    return paths.map(path=>{
+      const widths=[];
+      taxiRibbons(path,({extraHalfWidths})=>widths.push(...extraHalfWidths),()=>assert.fail(),tightFork);
+      return widths;
+    });
+  }
+  for(const w of endWidths([left,right])) {
+    assert.ok(w.at(-1)>0 && w.at(-1)===w.at(-2));
+    assert.equal(w[0],0);
+  }
+  const [alone]=endWidths([left]);
+  assert.equal(alone.at(-1),0);
+  assert.deepEqual(endWidths([left.slice().reverse(),right])[0].slice().reverse(),endWidths([left,right])[0]);
 });

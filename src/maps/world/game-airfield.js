@@ -9,7 +9,7 @@ import { faceUp, taxiMarkings, taxiPaintMaterial, taxiSpace } from './world-airf
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { clipTaxi, taxiJoins } from './taxi-joins.js';
-import { cutTaxiEdge, taxiRibbons } from './taxi-ribbons.js';
+import { cutTaxiEdge, taxiRibbons, taxiFillets } from './taxi-ribbons.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
 import { terminalFronts } from './world-airfield-fronts.js';
@@ -276,6 +276,21 @@ function batch(capacity=0) {
       }
     }
   }
+  function fillet(cx,cy,dx,dy,start,bend) {
+    const n=Math.ceil(Math.abs(bend)/(Math.PI/10));
+    const q=new THREE.Vector2(cx+12*dx,cy+12*dy);
+    reserve(n+2);
+    const center=vertex(q,-.036,11,0,1.4);
+    for(let i=0;i<=n;i++){
+      const a=start+bend*i/n;
+      q.set(cx+17*dx+4*Math.cos(a),cy+17*dy+4*Math.sin(a));
+      const k=vertex(q,-.036,13,1,1.4);
+      if(i) {
+        if(bend>0) faces.push(center,k-1,k);
+        else faces.push(center,k,k-1);
+      }
+    }
+  }
   // The two vertices of each mitre are +width then -width. A crossing
   // is not an asphalt edge. Fade the worn border out on that side of
   // both sections, keeping the opposite edge and lane geometry intact.
@@ -347,7 +362,7 @@ function batch(capacity=0) {
     m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, sides, path, sector, guide, mesh, junction, count: () => faces.length };
+  return { polygon, sides, path, sector, fillet, guide, mesh, junction, count: () => faces.length };
 }
 
 // Keep a shader reference across empty airport windows. The same programs
@@ -620,7 +635,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   }
   function drawTaxi(i,p,path) {
     if (plan.taxiRefs && !resident && field.gate?.mapped) {
-      taxiRibbons(path,({points,extraHalfWidths})=>drawRibbon(i,p,points,extraHalfWidths),taxi.sector);
+      taxiRibbons(path,({points,extraHalfWidths})=>drawRibbon(i,p,points,extraHalfWidths),taxi.sector,join.tightFork);
       return;
     }
     drawRibbon(i,p,path);
@@ -664,6 +679,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       next -= n;
     }
   }
+  if(!resident && field.gate?.mapped && surveyed.length>1) taxiFillets(surveyed,taxi.fillet);
   const link = apronLink(field.gate, taxiPaths, p => !inStrip(p.x,p.z,45,false) &&
     pads.some(([outer,...holes])=>inside(p.x-x,p.z-z,outer) && !holes.some(h=>inside(p.x-x,p.z-z,h))));
   if(link) {

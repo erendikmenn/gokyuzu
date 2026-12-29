@@ -20,7 +20,7 @@ export function taxiJoins(paths, pads, measured=false) {
     if (rays) rays.through=true;
   }
   const edges=pads.map(([ring])=>({ring,box:new Box2().setFromPoints(ring).expandByScalar(.25)}));
-  return (p, offset, width, start)=>{
+  const join=(p, offset, width, start)=>{
     const rays=ends.get(key(p));
     if (rays?.length>1) {
       const d=new Vector2(-offset.y,offset.x).normalize();
@@ -55,6 +55,13 @@ export function taxiJoins(paths, pads, measured=false) {
       }
     }
   };
+  // Two nearly parallel legs can end together on a third lane. At that
+  // point neither can supply a miter to the other leg.
+  join.tightFork=p=>{
+    const rays=ends.get(key(p));
+    return rays?.length===2 && rays[0].dot(rays[1])>.80;
+  };
+  return join;
 }
 
 // Clip each segment to the field's physical extent. Preserve the original
