@@ -80,7 +80,17 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   for(const k of [1,3,4,6,255/32,5]){
     bytes[p+3]=32*k;
     assert.equal(dry(),k===5,'only a track or footpath is allowed over sand');
+    assert.ok(dry(.10),'a road 10% inside the filter footprint cannot erase the beach');
+    const red=((234/255+.055)/1.055)**2.4;
+    const boundary=(.44+.67)/2/red;
+    assert.ok(dry(boundary-.001),'visible sand at the shoulder');
+    assert.equal(dry(boundary+.001),k===5,'paving darkens the sand only after filtering');
   }
+  // A footpath and a bridge with the same red level have different classes.
+  bytes[p-4]=234;
+  bytes[p-1]=6*32;
+  assert.ok(dry(.51));
+  assert.equal(dry(.49),false,'bridge dominates the four class weights');
 });
 
 const location=(x,y)=>({lon:x/16384*360-180,

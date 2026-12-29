@@ -118,7 +118,7 @@ vec2 photoUV(vec2 ll) {
 // halfway between a motorway and a viaduct there is no new sidewalk.
 // The one-pixel MVT gutter keeps every neighbour in this array layer.
 export const streetSamples = /* glsl */`
-vec4 surveyClasses(vec3 tap) {
+vec4 surveyClasses(vec3 tap,out float footway) {
   ivec3 p=ivec3(floor(tap));
   vec2 f=fract(tap.xy);
   vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
@@ -136,9 +136,14 @@ vec4 surveyClasses(vec3 tap) {
   // ground. Only pavement has a non-zero red channel. Give that area
   // its own weight before a tiny road sample can claim the whole quad.
   vec4 plaza=step(vec4(7.5),c)*smoothstep(vec4(.01),vec4(.36),vec4(a.x,b.x,d.x,e.x));
-  float walks=dot(w,vec4(equal(c,vec4(5.)))+plaza);
+  footway=dot(w,vec4(equal(c,vec4(5.))));
+  float walks=footway+dot(w,plaza);
   float paint=dot(roads,vec4(lessThan(c,vec4(2.5))));
   return vec4(way,raised,walks,paint);
+}
+vec4 surveyClasses(vec3 tap) {
+  float footway;
+  return surveyClasses(tap,footway);
 }
 vec4 surveyFinish(vec3 land,float rd,float sfExpPx,float sfExpWay,
                   float gNear,float n1,float sfExpIn,float far) {
