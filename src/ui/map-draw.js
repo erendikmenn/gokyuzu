@@ -199,23 +199,28 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     const alt = w.kind === 'thr' ? null : route.altFor(w);
     const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
     const spdStr = opts.speedText ? opts.speedText(w) : '';
-    const altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
+    let altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
     if (!name && !altStr) continue;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = `800 11px ${SANS}`;
     const wN = name ? ctx.measureText(name).width : 0;
     ctx.font = `650 10.5px ${MONO}`;
     const wA = altStr ? ctx.measureText(altStr).width : 0;
-    const bw = Math.max(wN, wA), bh = name && altStr ? 26 : 13;
+    let bw = Math.max(wN, wA), bh = name && altStr ? 26 : 13;
     // right, left, below, above
     const gap = opts.occupied ? 20 : 14;
     let bx = x + 15, by = y - bh / 2, found = false;
     const strict = opts.protectControls && !opts.occupied;
+    const fix = strict && name && altStr && (w.kind === 'if' || w.kind === 'faf');
     const avoidLine = strict || (!opts.occupied && (w.via || w.departure || route.approach?.profile));
     const VW = opts.width || Infinity, VH = opts.height || Infinity;   // keep labels inside the map
     // At a bend, also try the diagonals on the world route chart. A
     // crossed fallback can make an altitude or a speed impossible to read.
-    for (let c = 0; c < (strict ? 8 : 4); c++) {
+    // IF and FAF diamonds look alike. If the full label has no clear
+    // position, try the four closest slots with just the identifier.
+    for (let slot = 0; slot < (fix ? 12 : strict ? 8 : 4); slot++) {
+      if (slot === 8) { bw = wN; bh = 13; altStr = ''; }
+      const c = slot % 8;
       const cx = c === 2 || c === 3 ? x - bw / 2 : c % 2 ? x - 15 - bw : x + 15;
       const cy = c < 2 ? y - bh / 2 : c === 2 || c === 4 || c === 5 ? y + gap : y - gap - bh;
       if (cx < 4 || cx + bw > VW - 4 || cy < 4 || cy + bh > VH - 4) continue;

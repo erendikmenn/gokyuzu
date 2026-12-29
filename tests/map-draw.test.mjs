@@ -100,3 +100,7 @@ assert(procedure.text.includes('IF') && procedure.text.includes('1.000 ft · 210
 const trace={waypoints:turn,legStart:i=>i ? turn[i-1] : {x:5,z:82}};
 for(const p of procedure.labels)
   assert(!crossesLabel(trace,axis,axis,p.x,p.y-6.5,p.t.length*7,13),p.t);
+const cramped=chart([{...nearScale,x:43,z:48}],{
+  width:88,height:100,protectControls:true,speedText:()=>'210 kt'
+});
+assert.deepEqual(cramped.text,['FAF'],'identify the approach fix when the altitude and speed do not fit');
