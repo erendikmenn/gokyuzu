@@ -97,13 +97,13 @@ const packs=await Promise.all(fields.map(field=>field.regional && regions.read(f
 const object=new Scene(),ends=runwayEnds(runways);
 const mounted=[], parked=[];
 let paved,holdPaint,contacts=0;
-function checkWheels(trip,f){
-  if(trip.icao!==wheels || !['taxiOut','taxiIn','lineUp','towing'].includes(trip.phase))return;
+function checkWheels(trip,f,phase){
+  if(trip.icao!==wheels || !['taxiOut','taxiIn','lineUp','towing'].includes(phase))return;
   const pose={...f.position,h:f.heading};
   for(const {kind,name,position:v} of spec.contacts){
     if(kind!=='main' && kind!=='nose')continue;
     const p=atStand(pose,-v.z,v.x);
-    assert.ok(paved(p),wheels+' '+trip.phase+' '+name+' off pavement at '+p.x+', '+p.z);
+    assert.ok(paved(p),wheels+' '+phase+' '+name+' off pavement at '+p.x+', '+p.z);
     contacts++;
   }
 }

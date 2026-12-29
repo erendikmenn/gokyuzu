@@ -175,11 +175,15 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   };
   let tick=0;
   const step=(dt=[.05,.1,.125,.08,.18][tick++%5])=>{
+    // control() can finish a leg before the last physics tick.
+    const trip=observeMotion && ops.active, phase=trip?.phase;
     const cmd=state.owner?.control(lever,dt) || lever;
     host.step(dt,cmd);
-    if(observeMotion && ops.active)observeMotion(ops.active,f);
     lever.throttle=cmd.throttle;
-    ops.frame(host.frame(),dt);
+    // Publish and sync the physics pose before measuring that tick.
+    const visual=host.frame();
+    if(trip)observeMotion(trip,f,phase);
+    ops.frame(visual,dt);
     assert.ok(!f.crashed && !f.ditched,id+' '+f.crashReason);
   };
   const until=(phase,check=()=>true)=>{
