@@ -7,6 +7,7 @@ import { loadCode } from '../core/load-code.js';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { matched, unpackSteps } from './airport-pack.js';
 import { drain, inSlices } from '../core/slices.js';
+import { alignApronMasts } from './apron-masts.js';
 import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
@@ -84,7 +85,7 @@ export async function createAirports(ctx) {
           return { meta, buf: buf || await ctx.loader.loadBinary(base + meta.bin, init) };
         });
         const A = readArrays(meta, buf);
-        let layout = meta;
+        let layout = alignApronMasts(meta, A);
         if (meta.icao === 'LTFJ' && A['surf.taxiway.p']?.length === 9296) {
           const { restoreEast } = await loadCode(() => import('./ltfj-east.js'));
           layout = restoreEast(meta, A);

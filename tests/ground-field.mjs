@@ -1,6 +1,7 @@
 // The same x/z projection and index as buildGround, using the optional local airport files.
 import { readFileSync, existsSync } from 'node:fs';
 import { readArrays } from '../src/world-sf/airports_ground.js';
+import { alignApronMasts } from '../src/world-sf/apron-masts.js';
 import { restoreEast } from '../src/world-sf/ltfj-east.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 
@@ -10,7 +11,7 @@ export function loadField(map, icao, { paint=false, runways=false }={}) {
   const raw = JSON.parse(readFileSync(new URL(base + '.json')));
   const buf = readFileSync(new URL(base + '.bin'));
   const arrays = readArrays(raw, buf.byteOffset ? buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength) : buf.buffer);
-  const meta = restoreEast(raw, arrays);
+  const meta = alignApronMasts(restoreEast(raw, arrays), arrays);
   const array = k => arrays[k];
   const children = [];
   for (const key of ['taxiway', 'apron', 'pad', ...(runways?['runway']:[])]) {
