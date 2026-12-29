@@ -38,6 +38,10 @@ const HDG = { y0: -300, h: 34, w: 480 };
 const ROLL_R = 214;
 const MAP_DU = 214;
 const SYS = { fighter: [280, 118], airliner: [304, 172], helicopter: [304, 172] };
+// Row centres in the airliner systems canvas. A short window has less
+// padding between the same instruments, with the original font sizes.
+const SYSTEM_ROWS = { n1:58, flap:20, value:38, fill:50, spoiler:72, bar:80, thrust:102, fuel:120 };
+const SHORT_ROWS = { n1:44, flap:12, value:28, fill:38, spoiler:52, bar:60, thrust:78, fuel:94 };
 
 const WARNINGS = [
   ['pullUp', 'PULL UP', 'Burnu kaldır!', 'red'],
@@ -566,6 +570,7 @@ export function createHUD(container) {
   let s = 1, pscale = 1, dpr = 1, vw = 0, vh = 0, mapPx = MAP_DU, sysW = 0, sysH = 0;
   let touchInsets = null;                               // touch hook: { left, right, top, bottom } px kept free for the controls
   let fmaActive = false, fmaSpace = 0;
+  let shortPanel = false;
   const compactLandscape = () => !!touchInsets && compact() && vw > vh;
   let hdgW = HDG.w;                                     // heading tape width in design units (narrower between a small phone's buttons)
   const CS = 0.7;                                       // compact instrument scale (relative to s)
@@ -601,6 +606,18 @@ export function createHUD(container) {
     hdgW = HDG.w;
     let du = colDu();
     const cmp = compact();
+    // The touch layout owns its own safe areas. Keep the aircraft clear in
+    // short keyboard windows without shrinking N1, fuel or brake labels.
+    const keyboardJet = cmp && !touchInsets && category === 'airliner';
+    const narrow = keyboardJet && vw < 675;
+    const short = keyboardJet && vw > vh && vw < 780 && vh < 440;
+    shortPanel = short && vh < 390;
+    const infoWidth = Math.min(349 * pscale + 2, Math.max(96, vw / 2 - 68));
+    info.style.boxSizing = narrow ? 'border-box' : '';
+    info.style.maxWidth = narrow ? Math.floor(infoWidth) + 'px' : '';
+    info.style.minWidth = narrow ? Math.floor(Math.min(infoWidth, 239 * pscale + 2)) + 'px' : '';
+    const mapSide = short ? Math.round(vh * .28) : 0;
+    mapPanel.style.width = mapPanel.style.height = mapSide ? mapSide + 'px' : '';
     cv.style.display = cmp ? 'none' : '';
     for (const c of [cvL, cvR, cvT]) c.style.display = cmp ? '' : 'none';
     if (!cmp) {
@@ -617,12 +634,21 @@ export function createHUD(container) {
       const colH = Math.max(du.L.h, du.R.h);
       if (ti && colH * k > vh - ti.top - ti.bottom) k = Math.max(k * 0.72, (vh - ti.top - ti.bottom) / colH);
       if (ti && ti.tape > 0 && ti.tape * 2 < du.T.w * k) { hdgW = Math.max(200, Math.floor(ti.tape * 2 / k) - 8); du = colDu(); }
+      if (short) k = Math.min(k, Math.max(.3, (vh - mapSide - 95) / colH));
+      if (narrow) {
+        // Reserve both the location card and the F1 button. Keep the
+        // heading centred even when an airport name changes in flight.
+        const side = Math.max(122, infoWidth + 18);
+        hdgW = clamp(Math.floor((vw - 2 * side) / k) - 8, 152, HDG.w);
+        du = colDu();
+      }
       const lh = du.L.h * k, rh = du.R.h * k;
       const top = ti ? ti.top + Math.max(0, (vh - ti.top - ti.bottom - Math.max(lh, rh)) * 0.3)
+        : short ? 76
         : vh / 2 - (SPD.h / 2 + 28) * k - 24 * s;                     // both tapes centred at the same height
       const L = { l: ti ? ti.left : m, t: top, w: du.L.w * k, h: lh };
       const Rr = { l: vw - (ti ? ti.right : m) - du.R.w * k, t: top, w: du.R.w * k, h: rh };
-      const T = { l: vw / 2 - (du.T.w * k) / 2, t: 12 * pscale, w: du.T.w * k, h: du.T.h * k };
+      const T = { l: vw / 2 - (du.T.w * k) / 2, t: narrow && vw < 445 ? 3 : 12 * pscale, w: du.T.w * k, h: du.T.h * k };
       colBox.L = { ...du.L, k, ...L }; colBox.R = { ...du.R, k, ...Rr }; colBox.T = { ...du.T, k, ...T };
       px(tapes[0], L.l, L.t, L.w, L.h);
       px(tapes[1], Rr.l, Rr.t, Rr.w, Rr.h);
@@ -709,7 +735,7 @@ export function createHUD(container) {
   }
   function layoutSys() {
     const [w, h] = SYS[category] || SYS.airliner;
-    sysW = Math.round(w * pscale); sysH = Math.round(h * pscale);
+    sysW = Math.round(w * pscale); sysH = Math.round((shortPanel ? 136 : h) * pscale);
     sysPanel.style.width = `${sysW}px`; sysPanel.style.height = `${sysH}px`;
     sysCv.width = Math.round(sysW * dpr); sysCv.height = Math.round(sysH * dpr);
   }
@@ -1336,27 +1362,28 @@ export function createHUD(container) {
       c.font = F(700, 9, 0); c.fillStyle = C.faint; c.fillText('20 kt', hx + hr - 10, hy - hr + 4);
     } else {
       // airliner: N1 per engine (up to 2 shown), flaps, gear, spoilers
+      const row = shortPanel ? SHORT_ROWS : SYSTEM_ROWS;
       const list = eng.length ? eng.slice(0, 2) : [{ n1: thr }];
       const rev = num(f.reverser);
       list.forEach((e, i) => {
         const n1 = num(e.n1) * (num(e.n1) <= 1.5 ? 100 : 1);
-        arcGauge(c, 48 + i * 82, 58, 32, n1, { min: 0, max: 110, red: 104, label: 'N1 %', text: n1.toFixed(1), tag: rev > 0.5 ? 'REV' : rev > 0.02 ? 'REV' : null, tagColor: rev > 0.5 ? C.green : C.caution });
+        arcGauge(c, 48 + i * 82, row.n1, 32, n1, { min: 0, max: 110, red: 104, label: 'N1 %', text: n1.toFixed(1), tag: rev > 0.5 ? 'REV' : rev > 0.02 ? 'REV' : null, tagColor: rev > 0.5 ? C.green : C.caution });
       });
       const x0 = 186;
       c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim;
-      c.fillText('FLAP', x0, 20);
+      c.fillText('FLAP', x0, row.flap);
       c.font = F(750, 15, 1); c.fillStyle = num(f.flaps) > 0.02 ? C.cyan : C.fg;
-      c.fillText(String(f.flapsLabel ?? '—'), x0, 38);
-      hbar(c, x0, 50, W - x0 - 14, 6, num(f.flaps), 'rgba(111,216,255,0.85)');
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('SPOILER', x0, 72);
-      hbar(c, x0, 80, W - x0 - 14, 6, Math.max(num(f.spoilers), num(f.speedbrake)), 'rgba(255,176,32,0.9)');
+      c.fillText(String(f.flapsLabel ?? '—'), x0, row.value);
+      hbar(c, x0, row.fill, W - x0 - 14, 6, num(f.flaps), 'rgba(111,216,255,0.85)');
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('SPOILER', x0, row.spoiler);
+      hbar(c, x0, row.bar, W - x0 - 14, 6, Math.max(num(f.spoilers), num(f.speedbrake)), 'rgba(255,176,32,0.9)');
       gearLights(c, 14, H - 58, f);
       let x = 14;
       const y = H - 30;
-      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', x0, 102);
-      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(`${Math.round(thr * 100)}%`, x0 + 32, 102);
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', x0, 120);
-      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, x0 + 40, 120);
+      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', x0, row.thrust);
+      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(`${Math.round(thr * 100)}%`, x0 + 32, row.thrust);
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', x0, row.fuel);
+      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, x0 + 40, row.fuel);
       const ap = f.autopilot;
       x = pill(c, x, y, 'AP', ap && ap.on ? 2 : 0);
       x = pill(c, x, y, f.parkingBrake ? 'PARK' : 'FREN', brakes || f.parkingBrake ? 1 : 0);
