@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeBuffers } from './radio-probe.mjs';
 import { inspectTransfer } from './pair-service.mjs';
-import { tagPair, airborneShots } from './pair-track.mjs';
+import { tagPair, airborneShots, installFrameContext, correlateFrames } from './pair-track.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
@@ -160,7 +160,8 @@ function monitor() {
   const clock = () => ({ wall: performance.now(), context: s.audio?.context?.currentTime });
   rec.transitions = [];
   rec.longFrames = [];
-  if (window.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
+  rec.longFrameSupported = !!window.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame');
+  if (rec.longFrameSupported) {
     new PerformanceObserver(list => {
       for (const f of list.getEntries()) {
         add(rec.longFrames, { start: round(f.startTime), duration: round(f.duration),
@@ -174,11 +175,12 @@ function monitor() {
   const frame = now => {
     const dt = now - last;
     last = now;
+    const context = window.__pairFrame(dt >= 100 && rec.stalls.length < 200);
     const a = s.groundOps.active, c = s.longHaul.cruise, t = round(f.simTime), ap = f.autopilot;
     const phase = a?.phase || (f.onGround ? 'runway' : c.clock.rate > 1 ? 'fast' : ap.on ? 'navigation' : 'manual');
     if (dt > 0 && !s.paused && !s.navMap?.isOpen) {
       (rec.frames[phase] ??= []).push(dt);
-      if (dt >= 100) add(rec.stalls, { phase, t, start: round(now - dt), end: round(now), dt: round(dt), region: terrain.stats.region, rate: c.clock.rate });
+      if (dt >= 100) add(rec.stalls, { ...context, phase, t, start: round(now - dt), end: round(now), dt: round(dt), region: terrain.stats.region, rate: c.clock.rate });
     }
     if (phase === 'taxiOut' || phase === 'taxiIn') rec.peakTaxiKt = Math.max(rec.peakTaxiKt, f.groundSpeed * 1.94384);
     if (!f.onGround && ap.on) {
@@ -564,6 +566,7 @@ try {
   await openFlight();
   report.anchors = await page.evaluate(() => window.__game.world.runways.airports.slice(0,2)
     .map(({ icao, lon, lat }) => ({ icao, lon, lat })));
+  await page.evaluate(installFrameContext);
   await page.evaluate(monitor);
   await depart();
   await takeOff();
@@ -581,9 +584,7 @@ try {
     const td = m.events.find(e => e.ev === 'touchdown');
     if (m.events.filter(e => e.ev === 'takeoff').length !== 1 ||
         m.events.filter(e => e.ev === 'touchdown').length !== 1) issues.add('Expected one takeoff and one touchdown');
-    for (const gap of m.stalls) {
-      gap.captures = report.screenshots.filter(c => c.start < gap.end && c.end > gap.start).map(c => c.label);
-    }
+    correlateFrames(report);
     report.transmissions = radioTiming(m, { verifyMix: QA_MIX === '1' });
     for (const problem of report.transmissions.issues) issues.add(problem);
     const starts = m.audio.filter(a => a.kind === 'atc');

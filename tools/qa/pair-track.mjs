@@ -15,6 +15,7 @@ export function tagPair(report) {
     p.lat = +lat.toFixed(7);
   };
   for (const p of report.metrics.samples) tag(p);
+  for (const p of report.metrics.stalls || []) tag(p);
   // A 16× aircraft can travel hundreds of metres during a screenshot.
   // Preserve both bounds instead of assigning the nearest 1 Hz sample.
   for (const image of report.screenshots) {
@@ -36,4 +37,56 @@ export function airborneShots(count) {
     highest = slot;
     return 'air' + String(slot).padStart(3,'0');
   };
+}
+
+// Browser callback. Read only JS-side counters. A new program can show
+// up in the callback *before* a late animation timestamp, depending on
+// render order. Record both net deltas, never infer a compile from them.
+export function installFrameContext(scope=window) {
+  const game=scope.__game;
+  const programs=()=>game.renderer?.info?.programs?.length ?? null;
+  const round=v=>Number.isFinite(v) ? Math.round(v*100)/100 : null;
+  let previous=programs(), before=previous;
+  scope.__pairFrame=slow=>{
+    const current=programs(), last=previous, prior=before;
+    before=previous;
+    previous=current;
+    if (!slow) return;
+    const f=game.view, p=f.position, terrain=game.world.terrain;
+    const stats=terrain.stats;
+    let field=null,gate=null,fieldM=Infinity,gateM=Infinity;
+    for (const a of terrain.fields || []) {
+      const d=Math.hypot(p.x-a.x,p.z-a.z);
+      if (d<fieldM) { fieldM=d; field=a; }
+      if (!a.gate) continue;
+      const g=Math.hypot(p.x-a.gate.x,p.z-a.gate.z);
+      if (g<gateM) { gateM=g; gate=a; }
+    }
+    const id=a=>a?.gate?.icao ?? a?.icao ?? a?.id ?? null;
+    const delta=(a,b)=>a===null || b===null ? null : a-b;
+    return {
+      x:round(p.x),z:round(p.z),agl:round(f.agl),altitude:round(f.altitude),
+      ap:f.autopilot?.mode ?? null, ground:f.onGround,
+      programs:current, programDelta:delta(current,last), previousProgramDelta:delta(last,prior),
+      nearestField:id(field), fieldDistanceM:round(fieldM),
+      nearestGateField:id(gate), gate:gate?.gate.ref ?? null, gateDistanceM:round(gateM),
+      gateSlantM:round(Math.hypot(gateM,p.y-gate?.elevation)),
+      colourSource:stats.colourSource ?? null, heightSource:stats.heightSource ?? null,
+      regionLoading:stats.regionLoading ?? null, regionBlend:round(stats.regionBlend),
+    };
+  };
+}
+
+// Join by the actual wall-clock intervals; an overlap is not attribution.
+// Keep the original LoAF index so script timing remains inspectable once.
+export function correlateFrames(report) {
+  const {stalls,longFrames=[]}=report.metrics;
+  for (const gap of stalls) {
+    gap.captures=report.screenshots.filter(c=>c.start<gap.end && c.end>gap.start).map(c=>c.label);
+    gap.longFrames=[];
+    for (const [index,f] of longFrames.entries()) {
+      const durationMs=Math.min(f.start+f.duration,gap.end)-Math.max(f.start,gap.start);
+      if (durationMs>0) gap.longFrames.push({index,durationMs:f.duration,overlapMs:+durationMs.toFixed(2)});
+    }
+  }
 }
