@@ -8,6 +8,8 @@
 // node tests/ground-world-flight.mjs YSSY KSFO --chart=path/to/taxi-pages [--wasm]
 // node tests/ground-world-flight.mjs EDDM EHAM --map=path/to/map.json --handover
 // node tests/ground-world-flight.mjs LCLK LCEN --map=path/to/map.json --arrival=29R --wheels=LCEN --cross=11R
+// A heavy arrival at the close-in 28R exit tests the trailing left truck at the inner fillet:
+// node tests/ground-world-flight.mjs KLAX KSFO --map=path/to/map.json --wheels=KSFO --cross=10R,01R,01L --wasm
 // --wheels checks each moving contact over the named regional airport mesh.
 // --cross checks the ordered arrival crossings and their separate Tower clearances.
 // --map reads a complete staged catalogue with adjacent local-files.json,

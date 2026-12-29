@@ -82,7 +82,13 @@ export function taxiDriver(f,route,world,current=()=>true) {
     // opposite turn while the inside main wheels still trail the first.
     // Retain up to 85 cm more lead only through that reversal.
     const lead=route.inbound ? 5.05+.85*clamp(reverse/.10,0,1) : 4.9+.25*clamp(2-gap/base,0,1);
-    const limit=clamp(lead+(.4-cos)*22,lead,8.1);
+    // The inside trucks of a widebody trail by a wheelbase when
+    // peeling off a broad runway. Carry a little extra lead through
+    // the edge, then taper it out before the first Ground hold.
+    const gapToEdge=route.inbound && route.end?.width>=60 && s<hold
+      ? Math.abs(across(route.end,p))-route.end.width/2 : Infinity;
+    const apronLead=lead+.75*clamp(Math.min(hold-s,base-gapToEdge)/base,0,1);
+    const limit=clamp(apronLead+(.4-cos)*22,apronLead,8.1);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
     return {x:p.x+(b.z-a.z)*d,z:p.z-(b.x-a.x)*d};
