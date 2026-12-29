@@ -68,10 +68,18 @@ for(const [n,first] of [[1,0],[4,9],[20,18],[50,31]]) {
 }
 for(const [shader,name] of [[coverShader,'uCoverMap'],[photoSamples,'uWorldImages']]) {
   assert.match(shader,/=[ ]*surveyJoin\(/);
-  const taps=shader.split('\n').filter(line=>line.includes('textureLod('+name));
-  assert.equal(taps.length,1,'no additional layer reads');
+  // Retain one unconditional lookup. The globe may also sample the far
+  // side of the linear footprint when that footprint actually straddles a page.
+  const taps=source=>source.split('\n').filter(line=>line.includes('textureLod('+name)).length;
+  const regional=shader.replace(/#ifdef WORLD_FLIGHT[^]*?#endif/g,'');
+  assert.equal(taps(regional),1,'regional and vector lookups stay single-tap');
+  assert.equal(taps(shader),shader===photoSamples?2:1);
+  assert.doesNotMatch(regional,/edgeTexel\(/);
   assert.doesNotMatch(shader,/texelFetch\(|textureGrad\(|texture2D\(/);
 }
+assert.equal(photoSamples.match(/edgeTexel\(/g)?.length,4,'one helper and at most three neighbours');
+assert.match(photoSamples,/if\(tag\.w>1\.5 && opacity>0\.\)/);
+assert.match(photoSamples,/if\(tap\.x>0\. && x>0\. && diagonal>0\.\)/);
 console.log('PASS',checks,'four-way survey joins, partial ages, diagonal gaps, complete and isolated pages');
 
 // Optional Sydney extract © OpenStreetMap contributors, OpenFreeMap, ODbL.
@@ -145,3 +153,106 @@ assert.deepEqual([...fragment.matchAll(/image=photoLayer\(image,geo,(\d+)\..*,su
 assert.match(fragment,/image=blendSurvey\(image,legacyLand\(rgb,true\)/);
 material.dispose();
 console.log('PASS coincident survey gaps, peak share change per metre',oldPeak,peak);
+
+// node tests/world-survey-seams.test.mjs --webgl
+// Sample the production shader at the date line. Colour the four touching
+// quadrants, leaving all *opposite* edges black to catch flipped coordinates.
+if(process.argv.includes('--webgl')) {
+  const {withWorldPage}=await import('../tools/qa/world-page.mjs');
+  const {geoGLSL}=await import('../src/maps/world/precision.js');
+  const result=await withWorldPage(page=>page.evaluate(({src,geo,join})=>{
+    const gl=document.createElement('canvas').getContext('webgl2');
+    const program=gl.createProgram();
+    function attach(kind,body) {
+      const sh=gl.createShader(kind);
+      gl.shaderSource(sh,'#version 300 es\nprecision highp float;\n'+body);
+      gl.compileShader(sh);
+      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(program,sh);
+    }
+    attach(gl.VERTEX_SHADER,'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}');
+    attach(gl.FRAGMENT_SHADER,`
+#define WORLD_FLIGHT
+uniform highp sampler2DArray uWorldImages;
+uniform vec4 uPhotoPage[40], uCityBasis;
+uniform vec2 uLagoonOrigin, point;
+uniform float level;
+uniform int first;
+out vec4 colour;
+float reads=0.;
+vec4 counted(highp sampler2DArray images,vec3 at,float lod) {
+  reads+=1.;
+  return textureLod(images,at,lod);
+}
+${geo}
+${join}
+${src.replaceAll('textureLod(uWorldImages,','counted(uWorldImages,')}
+void main() {
+  vec4 value=photoLayer(vec4(.8,.2,0.,1.),point/level,level,first,1.);
+  colour=vec4(value.rg,value.a,reads*.2);
+}`);
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);gl.disable(gl.DITHER);
+    const uniform=name=>gl.getUniformLocation(program,name);
+    const maps=gl.TEXTURE_2D_ARRAY;
+    gl.bindTexture(maps,gl.createTexture());
+    gl.texParameteri(maps,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(maps,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(maps,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(maps,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texStorage3D(maps,1,gl.RGBA8,8,8,40);
+    const rows=[];
+    for(const [n,first] of [[1,0],[4,9],[20,18],[50,31]]) {
+      gl.uniform1f(uniform('level'),n);gl.uniform1i(uniform('first'),first);
+      const pages=new Float32Array(40*4).fill(-1);
+      function set(dx,dy,alpha=255,age=1,kind=2) {
+        const slot=first+2*dx+6*dy, pixels=new Uint8Array(8*8*4);
+        for(let y=4*dy;y<4*dy+4;y++)for(let x=4*dx;x<4*dx+4;x++)
+          pixels.set(dx===dy?[0,255,0,alpha]:[255,0,0,alpha],(y*8+x)*4);
+        gl.texSubImage3D(maps,0,0,0,slot,8,8,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        pages.set([dx?360*n-1:0,9*n-dy,age,kind],slot*4);
+      }
+      function read(x,y,latitude=9) {
+        gl.uniform4fv(uniform('uPhotoPage[0]'),pages);
+        gl.uniform2f(uniform('uGeoWhole'),0,latitude);
+        gl.uniform2f(uniform('point'),x,y);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        const sample=new Uint8Array(4);
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+        return Array.from(sample);
+      }
+      set(0,0);set(1,0);set(0,1);set(1,1);
+      const q=.25,epsilon=.00001;
+      const r={n,inside:read(q,q),limit:read(.063,q),x:read(0,q),y:read(q,0),
+        right:read(1/32,q),left:read(-1/32,q),north:read(q,-1/32),
+        corners:[-epsilon,epsilon].flatMap(a=>[-epsilon,epsilon].map(b=>read(a,b)))};
+      set(1,1,255,0);r.missingCorner=read(0,0);
+      set(1,0,0);r.wet=read(0,q);
+      set(1,0,255,.5);r.fading=read(0,q);
+      set(1,0,255,1,0);r.mixed=read(0,q);
+      set(1,0,255,1,1);set(0,0,255,1,1);r.legacy=read(0,q);
+      set(1,0);set(0,0);pages[(first+2)*4]-=3;r.stale=read(0,q);
+      pages[first*4+1]=0;r.pole=read(q,0,0);
+      pages[(first+6)*4+1]=180*n-1;r.south=read(q,-epsilon,180);
+      rows.push(r);
+    }
+    return {rows,error:gl.getError()};
+  },{src:photoSamples,geo:geoGLSL,join:source[0]}));
+  assert.equal(result.error,0);
+  function check(r,expected) {
+    for(let i=0;i<4;i++)assert.ok(Math.abs(r[i]-expected[i])<=2,r+' vs '+expected);
+  }
+  for(const row of result.rows){
+    for(const p of [row.inside,row.limit])check(p,[0,255,255,51]);
+    for(const p of [row.x,row.y])check(p,[128,128,255,102]);
+    for(const p of row.corners)check(p,[128,128,255,204]);
+    check(row.right,[64,191,255,102]);
+    for(const p of [row.left,row.north])check(p,[191,64,255,102]);
+    check(row.wet,[0,255,128,102]);
+    check(row.fading,[166,89,255,102]);
+    assert.equal(row.legacy[3],51);
+    for(const p of [row.stale,row.mixed,row.missingCorner,row.pole,row.south])check(p,[204,51,255,51]);
+  }
+  console.log('PASS four photo levels, edges, poles, load, eviction and 1/2/4 tap budget');
+}

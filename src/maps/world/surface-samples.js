@@ -35,6 +35,15 @@ float photoOpacity(vec2 neighbour,float n,int first,float kind) {
   if(any(notEqual(adj.xy,key)) || adj.w!=kind)return 0.;
   return smoothstep(0.,1.,adj.z);
 }
+#ifdef WORLD_FLIGHT
+// The physical array clamps its outer half texel. Complete that linear
+// footprint on the adjacent page only after photoOpacity checked its
+// geographic coordinates, age and channel convention.
+vec4 edgeTexel(vec2 tile,vec2 f,vec2 stepCell,float n,int first) {
+  int slot=surveyIndex(wrapCell(tile+stepCell,n),first);
+  return textureLod(uWorldImages,vec3(clamp(f-stepCell,0.,1.),float(slot)),0.);
+}
+#endif
 vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout float support) {
   float parent=support;
   support=0.;
@@ -45,6 +54,7 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout fl
   vec4 tag=uPhotoPage[i];
   if (tag.z<=0. || any(notEqual(tag.xy,tile)))return under;
   vec2 f=fract(uv), edge=min(f,1.-f);
+  vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   // A fine page may end together with its parent. Allow up to twice
   // the feather distance there, never on an intact join. Parent support
   // is geographic availability, independent of sea/land alpha.
@@ -58,9 +68,24 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout fl
     if(max(edge.x,edge.y)<.105 && min(x,y)>0.)diagonal=photoOpacity(tile+dir,n,first,tag.w);
     if(min(min(x,y),diagonal)<opacity)
       opacity=surveyJoin(opacity,x,y,diagonal,smoothstep(vec2(0.),vec2(.105),edge));
+#ifdef WORLD_FLIGHT
+    // S2 uses a land mask. A submerged neighbour can lower coverage but
+    // must not darken the visible bank. Do not widen this footprint when
+    // the parent is missing and the geographic fade above becomes wider.
+    if(tag.w>1.5 && opacity>0.) {
+      vec2 tap=.5-min(f,1.-f)*vec2(textureSize(uWorldImages,0).xy);
+      if(tap.x>0. && x>0.)
+        c=blendSurvey(c,edgeTexel(tile,f,vec2(dir.x,0.),n,first),tap.x);
+      if(tap.y>0. && y>0.) {
+        vec4 row=edgeTexel(tile,f,vec2(0.,dir.y),n,first);
+        if(tap.x>0. && x>0. && diagonal>0.)
+          row=blendSurvey(row,edgeTexel(tile,f,dir,n,first),tap.x);
+        c=blendSurvey(c,row,tap.y);
+      }
+    }
+#endif
   }
   support=weight*opacity;
-  vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
   if (tag.w<1.5) c=legacyLand(c.rgb,tag.w>.5);
 #ifdef WORLD_FLIGHT
   // Preserve surveyed alpha even when a legacy parent is still visible.
