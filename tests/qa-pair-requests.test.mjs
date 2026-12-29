@@ -143,6 +143,7 @@ assert.equal(report.requestEvents.at(-1).resolved,true);
 // Start A, then B for the same range. B fails while A is still waiting
 // for headers. Only a new request C can repair B, even if A is complete.
 const older=send(first,0,{finish:false});
+assert.deepEqual([...unresolved],[firstKey],'wait from request start, even before the first header');
 send(first,502);
 const before=report.requestEvents.length;
 page.emit('response',{request:()=>older,status:()=>206,headers:()=>synthetic,
@@ -155,6 +156,19 @@ send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
 await expectReads('body');
 assert.equal(unresolved.size,0);
 assert.deepEqual(report.responses[firstKey].slice(-2),[502,206]);
+
+// Neither an aborted pre-header request nor a redirect may keep the
+// report open after all other copies have finished.
+send(first,0,{error:'net::ERR_ABORTED',finish:false});
+assert.equal(unresolved.size,0);
+const quiet=send(first,0,{finish:false,error:''});
+send(first,302);
+assert.deepEqual([...unresolved],[firstKey]);
+page.emit('requestfailed',quiet);
+assert.deepEqual([...unresolved],[firstKey],'a late network fault is part of the report');
+send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
 
 // A full archive must include the last requested byte, even for a nonzero offset.
 const tail='bytes=50-149',tailKey=file+' '+tail;

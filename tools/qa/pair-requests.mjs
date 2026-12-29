@@ -24,13 +24,17 @@ async function measure(response) {
 }
 
 export function trackPairRequests(page, report, onIssue) {
-  const failed=new Map(), received=new WeakMap(), pending=new Map(), unresolved=new Set();
+  const failed=new Map(), inflight=new WeakMap(), pending=new Map(), unresolved=new Set();
   const history=report.responses??={}, events=report.requestEvents??=[];
   // Only a request started after a failure can resolve it. A previous
   // response may deliver *both* its headers and its body much later.
-  const started=new WeakMap();
   let generation=0;
-  page.on('request',request=>started.set(request,generation));
+  page.on('request',request=>{
+    const row=describe(request);
+    inflight.set(request,{row,started:generation});
+    pending.set(row.key,(pending.get(row.key)||0)+1);
+    update(row.key);
+  });
   function describe(request) {
     const path=new URL(request.url()).pathname;
     const method=request.method();
@@ -41,8 +45,8 @@ export function trackPairRequests(page, report, onIssue) {
     if(failed.has(key) || pending.has(key))unresolved.add(key);
     else unresolved.delete(key);
   }
-  function finish(request,entry=received.get(request)) {
-    if(!entry || !received.delete(request))return;
+  function finish(request,entry=inflight.get(request)) {
+    if(!entry || !inflight.delete(request))return;
     const key=entry.row.key, left=pending.get(key)-1;
     if(left)pending.set(key,left);
     else pending.delete(key);
@@ -60,7 +64,9 @@ export function trackPairRequests(page, report, onIssue) {
   }
   page.on('response',response=>{
     const request=response.request(), status=response.status();
-    const row=describe(request);
+    const entry=inflight.get(request);
+    if(!entry)return;
+    const {row}=entry;
     if(status>=400)return note(row,status);
     if(status!==304 && (status<200 || status>=300))return;
     const slice=/^bytes=(\d+)-(\d+)$/.exec(row.range);
@@ -84,21 +90,22 @@ export function trackPairRequests(page, report, onIssue) {
       if(request.method()==='GET')check={response,expected,known};
     }
     // Headers can be followed by a cancelled or truncated body.
-    received.set(request,{row,status,check});
-    pending.set(row.key,(pending.get(row.key)||0)+1);
-    update(row.key);
+    entry.status=status;
+    entry.check=check;
   });
   function complete(request,entry,issue) {
     if(!finish(request,entry))return;
     if(issue)note(entry.row,issue);
     else {
       const failure=failed.get(entry.row.key);
-      if(failure && started.get(request)>=failure)note(entry.row,entry.status,true);
+      if(failure && entry.started>=failure)note(entry.row,entry.status,true);
     }
   }
   page.on('requestfinished',request=>{
-    const entry=received.get(request);
+    const entry=inflight.get(request);
     if(!entry)return;
+    // Redirects and invalid responses do not establish a recovery.
+    if(entry.status===undefined)return finish(request,entry);
     // A failure can race with another copy already downloading. Validate
     // that copy at completion, without decoding normal first-time ranges.
     if(!entry.check || (entry.check.known && !failed.has(entry.row.key)))return complete(request,entry);
