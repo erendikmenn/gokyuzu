@@ -1,3 +1,4 @@
+// Exercise wet and dry masks and their use in the World lighting shader.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {coastField,coastCells,coastRim,coastSide} from '../src/maps/world/coast-field.js';

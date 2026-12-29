@@ -1,4 +1,5 @@
-import { coastSide, coastRim, coastCells } from './coast-field.js';
+// Decode the cover worker's shore distance in the World terrain shader.
+import { coastSide, coastRim, coastCells, coastStep } from './coast-field.js';
 
 // The original single depth pixel represented open water everywhere.
 // Near an ocean polygon estimate a visual shelf width from the coast
@@ -31,7 +32,7 @@ vec2 coastProximity(vec3 tap) {
 export const shelfDepth=/* glsl */`
     vec3 dEnc=vec3(159./255.,1.,0.);
     if(shelfNear>.001) {
-      float metres=(1.-shelfNear)*(255./22.)*(40030228.88/16384./${coastCells}.)*uGeoBasis.x;
+      float metres=(1.-shelfNear)*(255./${coastStep}.)*(40030228.88/16384./${coastCells}.)*uGeoBasis.x;
       float grade=smoothstep(.06,.41,shelfNear);
       float clearWater=smoothstep(.07,.127,uWaterShallow.g);
       // Retain the SF estuary palette offshore, at piers and on

@@ -1,3 +1,4 @@
+// Derive a two-channel shore mask from the same polygons as the city cover.
 import { polygons } from './city-zones.js';
 
 // Coast distance for daylight at sea level, independent of land alpha.
@@ -6,7 +7,8 @@ import { polygons } from './city-zones.js';
 // The halo lets a neighbouring tile see a beach just across the boundary.
 export const coastCells=128,coastRim=12;
 export const coastSide=coastCells+coastRim*2;
-const step=22,diagonal=31;
+export const coastStep=22;
+const step=coastStep,diagonal=Math.round(step*Math.SQRT2);
 function strand(p) {
   // A mapped beach is stronger evidence than sand in a stockyard.
   if(p.class==='sand')return p.subclass==='beach' ? 255 : 114;

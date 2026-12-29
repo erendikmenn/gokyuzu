@@ -1,3 +1,4 @@
+// Turn vector tiles into transferable cover, shoreline, city and airport buffers.
 import {coastField} from './coast-field.js';
 import {airportGeometry} from './airport-geometry.js';
 import {bridgeGeometry} from './bridge-geometry.js';

@@ -29,7 +29,8 @@ test('the flight surface uses SF and Turkish sea colours, including through the 
   assert.equal(shader.uniforms.uWaterOcean,u.uWaterOcean);
   const source = shader.fragmentShader;
   assert.ok(source.includes(glintGLSL('sfDist')));
-  assert.ok(source.includes('mix(uWaterShallow, deep'));
+  assert.ok(source.includes('vec3 shelfColor=mix(uWaterShallow,vec3(.015,.128,.125),.82*dEnc.b)'));
+  assert.ok(source.includes('wcol = mix(shelfColor, deep'));
   assert.ok(source.includes('coastHint=clamp(1.-image.a,0.,1.)'));
   assert.ok(source.includes('sfLandA < 1.0'));
   assert.ok(source.includes('smoothstep(maxSlope, maxSlope * 1.8, faceSlope)'));
@@ -82,17 +83,45 @@ if (process.argv.includes('--webgl')) test('day sea pixels on the game material'
     u.uWaveScale.value = 0;
     const flat = read();
     u.uWaveScale.value = scale;
-    u.uDepthTex.value = texture([0,255,0]);
+    // The World depth input carries a coast field. Paint wet cells in
+    // the real slot layout and hold the source photo and waves fixed.
+    const {DataArrayTexture}=await import('three');
+    const side=u.uCoverSide.value,{x,y}=u.uCoverAnchor.value;
+    const bytes=new Uint8Array(4*4*side*side*4);
+    for(let i=2;i<bytes.length;i+=4)bytes[i]=255;
+    const wet=new DataArrayTexture(bytes,4,4,side*side);
+    wet.needsUpdate=true;
+    const slots=u.uCoverSlots.value;
+    let sun;
+    scene.traverse(o=>{if(o.material?.uniforms===u)sun=o.material.userData.uniforms.uShelfSolar;});
+    const cover=u.uCoverMap.value,depth=u.uDepthTex.value,solar=sun.value;
+    u.uCoverMap.value=wet;
+    sun.value=.7;
+    const r=Math.floor(side/2);
+    for(let j=y-r;j<=y+r;j++)for(let i=x-r;i<=x+r;i++){
+      const slot=(i+u.uSlotShift.value)%side+side*(j%side);
+      slots[slot].set(i,j,1,2);
+    }
+    u.uDepthTex.value=texture([0,0,0]);
+    const offshore=read();
+    u.uDepthTex.value=texture([255,0,0]);
     const shoal = read();
-    u.uDepthTex.value = texture([159,255,0]);
+    sun.value=-.09;
+    const dusk=read();
+    sun.value=solar;
+    u.uDepthTex.value=depth;
+    u.uCoverMap.value=cover;
+    for(const s of slots)s.set(-1,-1,0,0);
+    wet.dispose();
     color(1,3,65);
     const bleed = diff(waves,read());
     camera.rotation.x = -.52;
     const rim = read();
-    scene.traverse(o=>{ if (o.isDirectionalLight) o.intensity=0; });
+    scene.traverse(o=>{ if (o.isDirectionalLight || o.isSunLight) o.intensity=0; });
     const shade = read();
     const result = {error:gl.getError(),still,drift,bleed,contrast:diff(waves,flat),motion:diff(deep,waves),
-      deep:mean(waves,1),shoal:mean(shoal,1),rim:mean(rim,2),blue:mean(waves,2),sun:diff(rim,shade)};
+      deep:mean(waves,1),shoal:mean(shoal,1),offshore:mean(offshore,1),dusk:diff(offshore,dusk),
+      rim:mean(rim,2),blue:mean(waves,2),sun:diff(rim,shade)};
     dispose();
     return result;
   }),{serve:archiveRoute()});
@@ -100,5 +129,6 @@ if (process.argv.includes('--webgl')) test('day sea pixels on the game material'
   assert.equal(result.still,0);
   assert.ok(result.bleed<1 && result.drift<3);
   assert.ok(result.contrast>0 && result.contrast<90 && result.motion>0);
-  assert.ok(result.shoal>result.deep && result.rim>result.blue && result.sun>0);
+  assert.ok(result.shoal>result.offshore && result.dusk<1,JSON.stringify(result));
+  assert.ok(result.shoal>result.deep && result.rim>result.blue && result.sun>0,JSON.stringify(result));
 });
