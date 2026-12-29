@@ -131,6 +131,8 @@ export function clearStrip(apt, world, spec, stop, back = PUSH) {
 // Follow the real wheel tracks, swept wing and tail instead of checking only
 // the straight lead-in. A clear stand can have a blocked exit on just one side.
 function towClearance(apt,world,spec,path,free,meshes) {
+  // Do not let a provisional stand pad take over a retired survey.
+  if(path.survey && !apt.surveyedLanes?.(path.survey))return ()=>false;
   const start=path.points[0];
   const paved=pavement(apt,start,path.length+spec.length,{meshes});
   const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');

@@ -200,6 +200,13 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,airport,
+    // Keep the original lines separate from filtered and synthetic
+    // exits. Only the active survey can supply an aligned entry.
+    surveyedLanes(paths) {
+      if(field.regional || taxiPaths()!==paths)return null;
+      if(footprint)return chart;
+      return mounted && gate.chartPaths?.()===paths ? paths : null;
+    },
     get provisional(){
       // Keep a verified centreline through streaming. A null pavement
       // probe, in contrast, explicitly retires the regional ground.

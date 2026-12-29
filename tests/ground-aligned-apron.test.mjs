@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { worldApron } from '../src/ground/world-apron.js';
 import { atStand } from '../src/ground/stands.js';
 import { alignedEntries } from '../src/ground/tow-path.js';
 import { planArrival } from '../src/ground/arrival-path.js';
@@ -53,5 +54,49 @@ for(const spec of [a350,a320neo,b737]) for(const side of [1,-1]) for(const headi
   assert.ok(Math.hypot(tip.x-entry.x,tip.z-entry.z)<.01);
   assert.equal(planArrival([line],{...nose,...point(1913,0)},[r],spec,paths),null,'no backtrack after final exit');
   assert.equal(planArrival([line],nose,[r,{...r,ident:'09',px:r.px+4000}],spec,paths),null,'no unrelated strip');
+}
+// Verify the live world adapter supplies surveyed ground without a
+// native gate.paved callback. A chart with roads only is insufficient.
+for(const spec of [a350,a320neo,b737])for(const reverse of [false,true]){
+  const stop={x:714,z:-823,h:71,nose:-spec.contacts.find(c=>c.kind==='nose').position.z};
+  const point=(d,x=0)=>atStand(stop,-d,x);
+  const rect=(a,b,half)=>[point(a,-half),point(a,half),point(b,half),point(b,-half)];
+  const line=[point(220),point(136),point(80)];
+  if(reverse)line.reverse();
+  const gate={mapped:true,id:'6',icao:'TEST',...point(stop.nose),headingDeg:stop.h,heading:stop.h*deg};
+  const field={x:0,z:0,gate,needsTiles:true,radius:900};
+  const airport={icao:'TEST',runways:[]};
+  const apt=worldApron(field,airport,null,spec);
+  const world={getGroundHeight:()=>0,isWater:()=>false,hitTest:()=>false};
+  const full=rect(-9,148,77);
+  const load=rings=>{
+    const paths=[line];
+    if(rings)paths.aprons=[rings];
+    gate.chartPaths=()=>paths;
+    return alignedEntries(stop,spec,apt.taxiPaths(),apt);
+  };
+  assert.equal(load().length,0,'no unverified pad');
+  const [entry]=load([full]);
+  assert.ok(entry,'a streamed survey supports an 80 m straight entry');
+  assert.ok(clearTowPath(apt,world,spec,entry));
+  assert.ok(Math.abs(entry.length-80)<.01);
+  const slab=apt.ground.children.find(m=>m.name==='apt-apron');
+  const model={getObjectByName:name=>name==='aprons' ? slab : null};
+  const group={getObjectByName:name=>name==='airfield-TEST' ? model : null};
+  const resident=worldApron({...field,needsTiles:false},airport,group,spec);
+  const [mounted]=alignedEntries(stop,spec,resident.taxiPaths(),resident);
+  assert.ok(mounted && clearTowPath(resident,world,spec,mounted),'existing apron mesh');
+  const retired=worldApron({...field,needsTiles:false,regional:'tr'},airport,group,spec);
+  assert.deepEqual(alignedEntries(stop,spec,retired.taxiPaths(),retired),[],'no regional fallback');
+  assert.equal(clearTowPath(apt,{...world,hitTest:()=>true},spec,entry),false);
+  assert.equal(clearTowPath(apt,{...world,isWater:()=>true},spec,entry),false);
+  const [broken]=load([full,rect(39,47,12)]);
+  assert.ok(!broken || !clearTowPath(apt,world,spec,broken),'hole under landing gear');
+  assert.equal(load().length,0,'a removed survey invalidates the plan');
+  assert.equal(clearTowPath(apt,world,spec,entry),false,'no fallback on a retired survey');
+  gate.openTaxi=paths=>paths.map(line=>line.slice());
+  assert.equal(load([full]).length,0,'no substitute endpoints from filtered paths');
+  gate.openTaxi=()=>[];
+  assert.equal(load([full]).length,0,'blocked lane');
 }
 console.log('PASS aligned stand arrivals with a measured open taxiway and a clear swept lead-in');

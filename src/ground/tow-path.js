@@ -114,13 +114,17 @@ function fitEntry(stop,base,tip,headingDeg) {
 // sweeps the wheels and the whole aircraft before accepting the path.
 export function alignedEntries(stop,spec,paths,apt) {
   const gate=apt?.gate;
-  if(!gate?.mapped || !gate.paved || apt.provisional)return [];
+  if(!gate?.mapped || apt.provisional)return [];
+  const survey=!gate.paved && apt.surveyedLanes?.(paths);
+  if(!gate.paved && !survey)return [];
   const options=[],base=wheelbase(spec);
   for(const line of paths) {
     if(line.apronExit || line.length<2)continue;
     for(const first of [true,false]){
       const tip=first?line[0]:line.at(-1),d=distance(stop,tip);
       if(d<55 || d>130)continue;
+      // A line clipped by parked traffic has no surveyed endpoint here.
+      if(survey && !survey.includes(line))continue;
       // Average over the last few surveyed vertices. A 4 m segment
       // alone can point well away from the axis of the incoming wheels.
       let previous;
@@ -139,6 +143,7 @@ export function alignedEntries(stop,spec,paths,apt) {
         const sweep=Object.assign(entry.points.slice(),{apronExit:true});
         if(!gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep))continue;
       }
+      if(survey)entry.survey=paths;
       options.push(entry);
     }
   }
