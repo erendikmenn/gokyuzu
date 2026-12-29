@@ -218,15 +218,17 @@ const sky=[0x293842,0x3a4b59,0x495e6e,0x5e7383,0x758996,0x8ea1ac];
 const violet=0x9175dd, blue=0x5a83d6;
 const bow=x=>16.04-.0043*(x-2.2)**2;
 
-function bay(a,b) {
-  const dx=b[0]-a[0],dz=b[1]-a[1],w=Math.hypot(dx,dz);
-  const p=(t,y,d=0)=>[a[0]+dx*t-d*dz/w,y,a[1]+dz*t+d*dx/w];
-  return {p,w};
+// Wall strip as a fraction of the bay width, offset along its normal.
+function bay(panel,a,b) {
+  const dx=b[0]-a[0],dz=b[1]-a[1],w=length(dx,dz),nx=-dz/w,nz=dx/w;
+  const strip=(l,r,y,Y,d,col)=>{
+    const x=a[0]+nx*d,z=a[1]+nz*d;
+    panel(col,x+l*dx,z+l*dz,x+r*dx,z+r*dz,y,Y);
+  };
+  return {strip,w};
 }
 
-function curtain(m,a,b,i,shade) {
-  const {p,w}=bay(a,b), {night,detail,face}=m;
-  const strip=(l,r,y,Y,d,col)=>face(col,p(l,y,d),p(r,y,d),p(r,Y,d),p(l,Y,d));
+function curtain({night,detail},{strip,w},i,shade) {
   strip(0,1,-14,268,0,ink);
   strip(0,1,1,5,.11,night?glow(i%3?0x8a7359:0xc7a87a):sky[1]);
   // One lobby level followed by the remaining 72 storeys. Shift
@@ -241,8 +243,8 @@ function curtain(m,a,b,i,shade) {
     strip(0,1,y,Y-(plant?1.34:detail?.48:1.65),.095,plant?steel:sky[tint]);
     if(w>40&&!plant) {
       // The straight wing catches a second reflection beyond the lift core.
-      const offset=Math.floor(j*9/rows)/rooms;
-      strip(.06+offset,.38+offset,y,Y-(detail?.48:1.65),.13,sky[Math.min(5,level+1)]);
+      const offset=Math.floor(j*9/rows)/rooms,reflection=Math.min(5,level+1);
+      if(tint!==reflection)strip(.06+offset,.38+offset,y,Y-(detail?.48:1.65),.13,sky[reflection]);
       const t=(code%6+.08)/rooms;
       if(code%4)strip(t,t+1.84/rooms,y+.3,y+(detail?2.56:4.15),.17,
         night?glow(offices[(code>>4)&7]):sky[tint]);
@@ -264,7 +266,7 @@ function curtain(m,a,b,i,shade) {
   for(const y of [114.54,191.25,246.05])strip(0,1,y,y+.42,.23,aluminium);
 }
 
-function wilshirePodium(m,frontage) {
+function wilshirePodium(m,frontage,panel) {
   const {detail,night,face,box}=m;
   // An inset at the end of the service drive keeps its turning head clear.
   const plan=[[-84.5,-16.1],[-85,50.2],[-82.1,50.2],[-82.1,77.7],[-47.7,68.1],
@@ -274,19 +276,18 @@ function wilshirePodium(m,frontage) {
   footing(m,frontage,[plan.at(-1),...plan.slice(0,12)]);
   for(let i=0;i<plan.length;i++) {
     if(i>=11&&i<plan.length-1)continue;
-    const {p,w}=bay(plan[i],plan[(i+1)%plan.length]);
-    const panel=(y,Y,col,d)=>face(col,p(0,y,d),p(1,y,d),p(1,Y,d),p(0,Y,d));
-    panel(1.1,24.8,night?glow(i%3?0x26333e:0x403e39):sky[(i+1)%4],.08);
+    const {strip,w}=bay(panel,plan[i],plan[(i+1)%plan.length]);
+    strip(0,1,1.1,24.8,.08,night?glow(i%3?0x26333e:0x403e39):sky[(i+1)%4]);
     if(!detail)continue;
-    for(const y of [6.3,11.67,17.04,22.41])panel(y,y+.48,aluminium,.21);
+    for(const y of [6.3,11.67,17.04,22.41])strip(0,1,y,y+.48,.21,aluminium);
     const n=Math.max(1,Math.round(w/4.4));
     for(let k=0;k<n;k++) {
       const t=k/n,u=t+.28/w;
-      face(steel,p(t,1,.26),p(u,1,.26),p(u,24.9,.26),p(t,24.9,.26));
+      strip(t,u,1,24.9,.26,steel);
       if(k%3===0) {
         const end=Math.min(1,(k+2)/n),code=suite(i,k);
         const y=code%4?1.1:12.1,Y=y+4.7;
-        face(night?glow(offices[code&7]):sky[3],p(u,y,.15),p(end,y,.15),p(end,Y,.15),p(u,Y,.15));
+        strip(u,end,y,Y,.15,night?glow(offices[code&7]):sky[3]);
       }
     }
   }
@@ -399,7 +400,7 @@ function wilshireRoof(m) {
 }
 
 export function wilshireGrand(m) {
-  const {detail,night,face}=m,n=detail?6:4;
+  const {detail,night,face}=m,n=detail?6:4,panel=facade(face);
   const front=[],inner=[];
   for(let i=0;i<=n;i++) {
     const x=-26.45+51.25*i/n,u=-24.1+46.95*i/n;
@@ -413,7 +414,7 @@ export function wilshireGrand(m) {
   prism(m,lower,-14,245,ink,steel);
   const side=[inner[0],...front,inner[n]], rear=[east[3],...back,west[0]];
   for(const wall of [side,rear])for(let j=0;j<wall.length-1;j++)
-    curtain(m,wall[j],wall[j+1],wall===side?j:j+12,wall===side?(j===2||j===3?2:1):0);
+    curtain(m,bay(panel,wall[j],wall[j+1]),wall===side?j:j+12,wall===side?(j===2||j===3?2:1):0);
   // Close each occupied wing above the open slot, preserving its inset ends.
   const wing=(a,b,c,d)=>{
     face(steel,point(a,268),point(b,268),point(c,268),point(d,268));
@@ -422,22 +423,21 @@ export function wilshireGrand(m) {
   for(let j=0;j<n;j++)wing(front[j],front[j+1],inner[j+1],inner[j]);
   wing(back[0],back[1],west[0],east[3]);
   for(const end of [east,west])for(let j=1;j<end.length;j++) {
-    const {p,w}=bay(end[j-1],end[j]);
+    const {strip,w}=bay(panel,end[j-1],end[j]);
     const line=night?glow(j===1?violet:blue):aluminium;
-    const stripe=(u,r,col,d)=>face(col,p(u,0,d),p(r,0,d),p(r,245,d),p(u,245,d));
-    stripe(.07,.93,sky[1],.12);
-    stripe(.05,.05+.47/w,line,.26);
+    strip(.07,.93,0,245,.12,sky[1]);
+    strip(.05,.05+.47/w,0,245,.26,line);
     const slots=j===2&&end===east?34:9;
     if(detail)for(let k=1;k<slots;k++) {
       const y=k*245/slots;
-      face(ink,p(.1,y,.19),p(.9,y,.19),p(.9,y+.53,.19),p(.1,y+.53,.19));
+      strip(.1,.9,y,y+.53,.19,ink);
     }
   }
   for(const wall of [front,back])for(const p of [wall[0],wall.at(-1)]) {
     const col=night?glow(wall===front?blue:violet):aluminium;
     m.beam(point(p,1),point(p,268),.34,col);
   }
-  wilshirePodium(m,[...front.slice(n/2-1),...east,...back,west[0]]);
+  wilshirePodium(m,[...front.slice(n/2-1),...east,...back,west[0]],panel);
   wilshireRoof(m);
 }
 
@@ -633,33 +633,32 @@ function concourse(m,n) {
 }
 
 function arenaAnnex(m,plan,height,end,cx,cz) {
-  const {detail,night,face}=m;
+  const {detail,night}=m,panel=facade(m.face);
   // The office tip is 145 m from the central height sample.
   m.skin(plan.map(p=>point(p,-26)),plan.map(p=>point(p,height)),concrete,false);
   const cap=plan.map(([x,z])=>[cx+(x-cx)*1.014,Math.abs(z-end)<1?end:cz+(z-cz)*1.013]);
   prism(m,cap,height,height+.61,trim,0xa6a5a0);
   for(let i=0;i<plan.length;i++) {
     const a=plan[i],b=plan[(i+1)%plan.length];
-    if(Math.max(Math.hypot(...a),Math.hypot(...b))<baseRadius-1)continue;
-    const {p,w}=bay(a,b);
-    const strip=(y,Y,d,col)=>face(col,p(0,y,d),p(1,y,d),p(1,Y,d),p(0,Y,d));
+    if(Math.max(length(a[0],a[1]),length(b[0],b[1]))<baseRadius-1)continue;
+    const {strip,w}=bay(panel,a,b);
     const rows=detail?3:1,bays=Math.max(1,Math.round(w/3.6));
     for(let k=0;k<rows;k++) {
       const y=3+(height-4)*k/rows;
       const key=suite(i+rows,k),Y=y+(height-4)/rows-.8;
       const tint=night?glow(foyers[key%foyers.length]):sky[1+(key>>6)%3];
-      strip(y,Y,.08,tint);
+      strip(0,1,y,Y,.08,tint);
       if(detail&&bays>=3&&key%3) {
         const span=Math.min(bays-1,1+(key>>8)%3);
         const l=((key>>3)%(bays-span+1))/bays,t=l+span/bays;
-        face(night?glow(hallLights[key%5]):sky[3],p(l,y,.12),p(t,y,.12),p(t,Y,.12),p(l,Y,.12));
+        strip(l,t,y,Y,.12,night?glow(hallLights[key%5]):sky[3]);
       }
     }
     if(detail) {
-      strip(height-1.1,height-.47,.16,night?glow(0xd32c35):cherry);
+      strip(0,1,height-1.1,height-.47,.16,night?glow(0xd32c35):cherry);
       for(let k=1;k<bays;k++) {
         const l=k/bays-.11/w,r=k/bays+.11/w;
-        face(steel,p(l,3,.17),p(r,3,.17),p(r,height-1.2,.17),p(l,height-1.2,.17));
+        strip(l,r,3,height-1.2,.17,steel);
       }
     }
   }
