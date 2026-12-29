@@ -1243,23 +1243,25 @@ export function createNavMap({ hud, route }) {
       }
       if (s > 0.035 && info) label(info.name, x, y - off + 15, 'rgba(160,250,222,0.75)', `650 11px ${SANS}`, 'center');
     }
-    // landmarks
-    for (const l of localChart?.landmarks || landmarks()) {
-      if (l.id === 'sfo_tower') continue;
-      const major = MAJOR_LANDMARKS.includes(l.id) || !!l.major;
-      if (!major && s < 0.045) continue;
-      const [x,y] = localPoint([l.x,l.z]);
-      if (x < 2 || x > W - 2 || y < 2 || y > H - 2) continue;
-      // At route scale even a tiny point (e.g. Golden Gate) can land
-      // directly on an airport code. Keep that code and its halo clear.
-      if (planned) {
-        if (chartOccupied(placed, x - 7, y - 7, x + 7, y + 7)) continue;
+    // Shared symbol and label style on the original and panned charts.
+    function markPlace(x,y,name,major,named,protect) {
+      if (x < 2 || x > W - 2 || y < 2 || y > H - 2) return;
+      if (protect) {
+        if (chartOccupied(placed, x - 7, y - 7, x + 7, y + 7)) return;
         placed.push(x - 7, y - 7, x + 7, y + 7);
       }
       ctx.beginPath(); ctx.arc(x, y, major ? 3 : 2.4, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,190,150,0.9)'; ctx.fill();
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
-      if (major || s > 0.06) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
+      if (named) label(name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
+    }
+    for (const l of localChart?.landmarks || landmarks()) {
+      if (l.id === 'sfo_tower') continue;
+      const major = MAJOR_LANDMARKS.includes(l.id) || !!l.major;
+      if (!major && s < 0.045) continue;
+      const [x,y] = localPoint([l.x,l.z]);
+      // Preserve ICAO text when the Golden Gate is projected over KSFO.
+      markPlace(x,y,LANDMARK_NAMES[l.id] || l.name,major,major || s>.06,planned);
     }
     if(s>.004) {
       const m=localImage?.meta;
@@ -1275,6 +1277,10 @@ export function createNavMap({ hud, route }) {
       for(const l of labels||[]){
         if(s<(l.min||(l.k==='water'?.004:.012)))continue;
         const [x,y]=remote?[PX(l.routeX,l.routeZ),PY(l.routeZ,l.routeX)]:localPoint([l.x,l.z]);
+        if(remote && l.k==='lm'){
+          markPlace(x,y,l.t,true,true,true);
+          continue;
+        }
         const water=l.k==='water';
         label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
       }
@@ -1289,6 +1295,7 @@ export function createNavMap({ hud, route }) {
     drawRoute(ctx, route, PX, PY, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
       hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
       occupied: overview ? placed : null, player: f?.position,
+      protectControls: worldChart && !!activeMap().arrival,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
       const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);

@@ -221,7 +221,11 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       if (avoidLine && crossesLabel(route, X, Y, cx, cy, bw, bh)) continue;
       bx = cx; by = cy; break;
     }
-    if (opts.occupied && !found) continue;
+    // The scale and bottom toolbar occupy the area below VH. A distant
+    // approach may wander into this strip while panning. If the four slots
+    // fail, keep the symbol and skip the text instead of forcing it onto
+    // the scale. The route panel still lists the altitude and speed.
+    if ((opts.occupied || opts.protectControls) && !found) continue;
     reserve(bx, by, bx + bw, by + bh);
     let ty = by + 6.5;
     ctx.lineWidth = 3.2; ctx.strokeStyle = HALO;

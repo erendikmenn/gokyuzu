@@ -78,3 +78,11 @@ const downwind = [{ ...one, x:136, z:130, name:'ARA BACAK', via:'ARA BACAK', fix
   { ...one, x:201, z:133, hiddenFix:true }, { ...one, x:271, z:139, hiddenFix:true }];
 const moved = chart(downwind, { width:320, height:190 }).labels.find(l => l.t === 'ARA BACAK');
 assert.ok(moved && (moved.y > 142 || moved.y < 110), 'label moved clear of the downwind leg');
+
+const nearScale={id:7,name:'FAF',kind:'faf',x:42,z:122};
+const clipped=chart([nearScale],{width:165,height:85,protectControls:true});
+assert.equal(clipped.text.length,0,'no approach altitude fallback over the scale');
+assert.ok(clipped.vertices.length>1,'approach geometry remains visible');
+const relocated=chart([{...nearScale,x:80,z:95}],{width:165,height:85,protectControls:true});
+assert.ok(relocated.text.includes('FAF'));
+assert.ok(relocated.labels.every(l=>l.y<85),'move the annotation above the scale when possible');
