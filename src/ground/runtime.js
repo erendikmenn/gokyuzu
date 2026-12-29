@@ -80,15 +80,26 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const director=serviceCamera(world,f.spec.id,panel);
   const doors=rampDoors(f.spec.id);
   const tell = (s) => hud.showMessage(s, 3200);
-  function manualNotice(text) {
+  const needsStop = () => f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd;
+  let brakePrompt;
+  function manualNotice(text, untilStopped=false) {
+    brakePrompt=untilStopped ? text : null;
     if(suspended)suspended.notice=text;
     tell(text);
   }
+  function retireNotice() {
+    // dismissMessage compares the text, so a newer warning is untouched.
+    const text=suspended?.notice || brakePrompt;
+    if(text)hud.dismissMessage?.(text);
+    if(suspended)suspended.notice=null;
+    brakePrompt=null;
+  }
   function handover(warning = '') {
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
+    const rolling=!f.parkingBrake && f.groundSpeed>.25;
     const status = f.parkingBrake ? 'Park freni çekili.' :
-      f.groundSpeed > .25 ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
-    manualNotice('Kontrol sende. ' + status + (warning ? ' ' + warning : ''));
+      rolling ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
+    manualNotice('Kontrol sende. ' + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
@@ -105,6 +116,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   // vehicles on approach, keep them resident through taxi and disconnection.
   function frame(vis,dt) {
     if(gatePending && !busy())api.beginGate();
+    if(brakePrompt && !needsStop())retireNotice();
     if(suspended)checkReturn();
     atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
@@ -171,8 +183,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     return '';
   }
   function forgetReturn() {
+    retireNotice();
     if(!suspended)return;
-    if(suspended.notice)hud.dismissMessage?.(suspended.notice);
     suspended.allocator.release(suspended.trip.stop);
     suspended=null;
     panel.returnToRunway();
@@ -189,9 +201,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function rejoin() {
     if(!suspended || trip || !checkReturn())return;
     const keys=controls(),brake=keys.kb?'B':keys.label('brake');
-    if(f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd)
+    if(needsStop())
       return manualNotice('Gazı kes. '+brake+' ile dur. '+(keys.kb ?
-        SERVICE_KEY+' ile taksiye dön, '+ATC_KEY+' ile izin iste.' : 'Otomatik taksiye dön ve izin iste.'));
+        SERVICE_KEY+' ile taksiye dön, '+ATC_KEY+' ile izin iste.' : 'Otomatik taksiye dön ve izin iste.'),true);
     if(f.engines.some(e=>e.fire || e.failed || e.out))
       return manualNotice('Taksiye dönmeden iki motoru da kontrol et.');
     if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
@@ -200,8 +212,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // and its current leg. Never restore a Tower or Ground clearance.
     ({trip,field,allocator}=suspended);
     trip.rejoin(suspended.ticket);
-    // Clear only our own stale brake prompt. Preserve a newer warning.
-    if(suspended.notice)hud.dismissMessage?.(suspended.notice);
+    retireNotice();
     suspended=null;
     manualTaxi=false;
     if(f.assist?.on){restoreAssist=true;f.setAssist(false);}

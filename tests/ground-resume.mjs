@@ -13,11 +13,14 @@ export function handover(g,method='manual') {
   assert.ok(buttonAtSpeed,g.messages.join(' / '));
   assert.ok(buttonAtSpeed.textContent.includes(t.departure.ident));
   press('rejoin');
-  assert.match(g.messages.at(-1),/B ile dur/);
+  const prompt=g.messages.at(-1);
+  assert.match(prompt,/B ile dur/);
+  const already=g.dismissed.length;
   assert.ok(!ops.active && !state.owner && !f.parkingBrake);
   lever.brake=1;
   for(let i=0;i<300 && f.groundSpeed>=.025;i++)step(.05);
   assert.ok(f.groundSpeed<.09);
+  assert.deepEqual(g.dismissed.slice(already),[prompt],'release the stop instruction before F7 is pressed again');
   lever.brake=0;
   return buttonAtSpeed;
 }

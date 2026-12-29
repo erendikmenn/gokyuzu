@@ -488,6 +488,17 @@ try {
     assert.ok(sample.tape && sample.strip && !sample.blocked.length,JSON.stringify(sample));
   }
 
+  // A late brake sample must never hide a newer, unrelated alert.
+  assert.ok(await page.evaluate(()=>{
+    const {hud,advance,view,input}=window.groundPanel;
+    const newer='Motor sıcaklığını kontrol et.';
+    hud.showMessage(newer,6000);
+    input.state.brake=1;
+    advance(65);
+    input.state.brake=0;
+    return view.groundSpeed<.09 && document.querySelector('.gkh-toast.show')?.textContent===newer;
+  }),'braking after takeover preserves a newer warning');
+
   // Outbound manual control collapses the card. F7 can coexist with
   // the F8 service call when stopped, with ground speed still visible.
   await page.evaluate(async()=>{
