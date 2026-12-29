@@ -101,11 +101,13 @@ function shared(cache,loading,limit) {
         }
         return value;
       },error=>{
-        if(!sharedSignal.aborted && error?.name!=='AbortError'){
+        // Stage reader owns explicit server cooldowns. A sleeping job
+        // would occupy one of only three visible cell slots.
+        if(!sharedSignal.aborted && error?.name!=='AbortError' && !error?.retryAfterMs){
           const delay=prior?Math.min(4000,prior.delay*2):250;
           failures.delete(id);
           if(failures.size>=limit)failures.delete(failures.keys().next().value);
-          const until=performance.now()+Math.max(delay,error?.retryAfterMs||0);
+          const until=performance.now()+delay;
           failures.set(id,{delay,until});
         }
         throw error;

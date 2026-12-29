@@ -41,12 +41,16 @@ export function streamTiles(read, install, progress, local=null) {
     return count>=3;
   }
   let queue = [], wanted = [], stopped = false, time = 0;
+  function waiting(key) {
+    const deadline=retry.get(key);
+    return deadline && (deadline.local>time || (deadline.server && deadline.server>performance.now()));
+  }
   function pump() {
     if (stopped) return;
     for (const t of queue) {
       if (jobs.size + ready.length >= 3) break;
       if (loaded.get(t.slot) === t.key || jobs.has(t.key) || ready.some(r => r.tile.key === t.key) ||
-          retry.get(t.key) > time) continue;
+          waiting(t.key)) continue;
       const buffered=ahead.get(t.key);
       if(buffered) {
         if(!future?.has(t.key)) {
@@ -72,9 +76,14 @@ export function streamTiles(read, install, progress, local=null) {
         if (ctrl.signal.aborted) image?.close();
         else if (image && future?.has(t.key))hold(t.key,image);
         else if (image) ready.push({ tile:t, image });
-        else { retry.set(t.key, time + 120); stats.skipped++; }
-      }).catch(() => {
-        if (!ctrl.signal.aborted) { retry.set(t.key, time + 8); stats.skipped++; }
+        else { retry.set(t.key, {local:time + 120}); stats.skipped++; }
+      }).catch(error => {
+        if (!ctrl.signal.aborted) {
+          // Server deadlines use real time even in accelerated flight.
+          retry.set(t.key, error?.retryAfterMs
+            ? {server:performance.now()+error.retryAfterMs} : {local:time+8});
+          stats.skipped++;
+        }
       }).finally(() => {
         if (jobs.get(t.key) === ctrl) jobs.delete(t.key);
         pump();
@@ -121,7 +130,7 @@ export function streamTiles(read, install, progress, local=null) {
       if (!active.has(key))ready.splice(i, 1)[0].image.close();
       else if(future?.has(key))hold(key,ready.splice(i,1)[0].image);
     }
-    for (const [key, until] of retry) if (!active.has(key) || until <= time) retry.delete(key);
+    for (const key of retry.keys()) if (!active.has(key) || !waiting(key)) retry.delete(key);
     pump();
   }
   function tick(dt) {

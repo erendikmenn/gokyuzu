@@ -26,6 +26,10 @@ export async function readWorldIndex(url){
 // Bounded, immutable byte ranges keep the first flight independent of atlas size.
 export function stageReader(index, base, request=fetch){
   let surveys,loading,planet,pending;
+  // Keep server deadlines on the exact range. This also covers large
+  // transferable payloads and catalogue aliases outside the planet caches.
+  // Never keep a download slot or a timer alive for a refused request.
+  const deferred=new Map();
   const has=id=>Object.hasOwn(index,id)||!!surveys?.has(id)||!!planet?.has(id);
   async function range(row,signal,allowRetry=true){
     const [hash,lo,count]=row;
@@ -38,6 +42,14 @@ export function stageReader(index, base, request=fetch){
       const canRetry=allowRetry && attempt===0;
       if(attempt)await requestDelay(160+lo%97,signal);
       signal?.throwIfAborted();
+      if(deferred.size){
+        const key=row.join('/'),prior=deferred.get(key);
+        if(prior){
+          const remaining=prior.until-performance.now();
+          if(remaining>0)throw Object.assign(Error('Map '+prior.status),{retryAfterMs:remaining});
+          deferred.delete(key);
+        }
+      }
       let r;
       try {
         r=await request(url,options);
@@ -50,6 +62,14 @@ export function stageReader(index, base, request=fetch){
         if(canRetry && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
         const error=Error('Map '+r.status);
         error.retryAfterMs=retryAfter(r);
+        if(error.retryAfterMs){
+          const key=row.join('/'),until=performance.now()+error.retryAfterMs;
+          if((deferred.get(key)?.until??0)<until){
+            deferred.delete(key);
+            if(deferred.size>=256)deferred.delete(deferred.keys().next().value);
+            deferred.set(key,{until,status:r.status});
+          }
+        }
         throw error;
       }
       const range=r.headers.get('Content-Range');

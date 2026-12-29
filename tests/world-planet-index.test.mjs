@@ -1,3 +1,5 @@
+// Exercise the staged planet directory, shared ranges and live surface queue together.
+import { streamTiles } from '../src/maps/world/surface-stream.js';
 import { readFileSync } from 'node:fs';
 import { nativeCities,nativeVector } from '../src/maps/world/native-areas.js';
 import assert from 'node:assert/strict';
@@ -157,25 +159,57 @@ for(const bad of [leaf(0,4),leaf(0,0),leaf(1,2),leaf(0,3,6000001),Buffer.from('b
     const wall=Date.parse('Tue, 29 Dec 2026 08:00:00 GMT'),clock=Date.now;
     try{
       Date.now=()=>wall;
-      for(const [status,header,wait,file] of [
+      for(const [status,header,wait,file,size=2] of [
         [503,'60',60000,8],
         [429,new Date(wall+32000).toUTCString(),32000,7],
+        [429,'60',60000,7,9000],
         [503,'1.5',250,8],
         [429,'-1',250,7],
         [503,new Date(wall-60000).toUTCString(),250,7]
       ]){
         let reads=0;
-        const dir=root([8,0,6,pages[0].length]);
-        const reader=stageReader({planet53:[id(9).toString('hex'),0,dir.length]},
+        const page=leaf(0,3,size),dir=root([8,0,6,page.length]);
+        const bytes=size===2?sample:Buffer.alloc(size,1);
+        const reader=stageReader({planet53:[id(9).toString('hex'),0,dir.length],
+            [keys.get(6)]:[id(12).toString('hex'),0,2]},
           new URL('https://example.test/map/'),async url=>{
             const k=parseInt(url.pathname.split('/').pop().slice(0,2),16);
             if(k===file && ++reads===1)
               return new Response(null,{status,headers:{'Retry-After':header}});
-            return new Response(k===9?dir:k===8?pages[0]:sample);
+            return new Response(k===9?dir:k===8?page:k===7?bytes:sample);
           });
         await reader.openPlanet();
         await assert.rejects(reader.bytes(keys.get(0)),new RegExp('Map '+status));
         assert.equal(timers.size,0,'the server delay is passive');
+        if(wait>250){
+          // Fill all download slots with neighbours on cooldown. A healthy
+          // street cell behind them must reach the GPU on the next frame.
+          const plan=[0,1,2,6].map((n,slot)=>({key:keys.get(n),slot,n:1,score:0}));
+          const installed=[];
+          const queue=streamTiles(async(t,signal)=>{
+            const data=await reader.bytes(t.key,signal);
+            return {data,close(){}};
+          },t=>installed.push(t.key),()=>{});
+          queue.plan(plan);
+          await turn();
+          queue.tick(.016);
+          assert.deepEqual(installed,[keys.get(6)],'healthy cell reached the renderer during Retry-After');
+          assert.equal(queue.stats.pending,0);
+          assert.equal(timers.size,0);
+          await advance(wait-1);
+          queue.tick(120);   // a long simulated interval cannot expire a server deadline
+          queue.plan(plan);
+          await turn();
+          assert.equal(reads,1);
+          await assert.rejects(reader.bytes(keys.get(1)),{retryAfterMs:1});
+          await advance(1);
+          queue.plan(plan);
+          for(let i=0;i<60 && installed.length<4;i++){await turn();queue.tick(.016);}
+          assert.equal(installed.length,4);
+          assert.equal(reads,size===2?2:4,'large ranges are transferred separately after expiry');
+          queue.dispose();
+          continue;
+        }
         const ctrl=new AbortController();
         const abort=reader.bytes(keys.get(1),ctrl.signal);
         await turn();
