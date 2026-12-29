@@ -79,11 +79,21 @@ mesh.material.onBeforeCompile(program);
 assert.ok(program.fragmentShader.includes('worldPhoto()') && program.fragmentShader.includes('sfWaveSlope'));
 assert.ok(program.vertexShader.includes('iGroundBox') && program.vertexShader.includes('uHeights'));
 assert.ok(!program.fragmentShader.includes('texture2D(uImg,'));
-assert.ok(mesh.material.depthWrite);
-for (const weight of [0, .15, .75, 1, .5, 0]) {
+// Native opaque terrain renders first. The transparent survey fades by
+// alpha, retaining depth across its own overlapping near/far skirts.
+assert.ok(program.fragmentShader.includes('diffuseColor.a*=(1.-uSurfaceFade)'));
+const programKey=mesh.material.customProgramCacheKey();
+for (const weight of [0, .0000475385297, .15, .75, 1, .5, .0001, 0]) {
+  world.terrain.showGlobe(weight<1);
   world.terrain.setRegionBlend(weight);
   assert.equal(u.uSurfaceFade.value, weight, 'night and day share the same district fade');
-  assert.equal(mesh.material.depthWrite, weight === 0 || weight === 1, 'no occlusion during handoff');
+  assert.equal(mesh.material.transparent,true);
+  assert.equal(mesh.material.depthTest,true,'native opaque terrain must still occlude the survey');
+  assert.equal(mesh.material.depthWrite,true,'no far skirts in front of the near survey');
+  assert.equal(mesh.material.customProgramCacheKey(),programKey,'one program across the blend');
+  const visible=[];
+  object.traverseVisible(node=>visible.push(node));
+  assert.equal(visible.includes(mesh),weight<1,'fully hidden globe contributes no depth');
 }
 assert.equal(u.uHeadroom.value, 10000);
 for (const [k, r] of strips.entries()) {
