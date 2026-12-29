@@ -97,7 +97,7 @@ export function createCruise(state, changed) {
   // in measured terrain. Never arm on a clearance, overload or AP stop.
   function waitForGround() {
     const route = state.navRoute;
-    recovery = { target: clock.rate, elapsed: 0, stable: 0, route, edits: edits(route),
+    recovery = { target: clock.rate, elapsed: null, stable: null, route, edits: edits(route),
       world: state.world, flight: host.model };
     clock.stop('terrain');
     changed(1, 'loading');
@@ -110,12 +110,17 @@ export function createCruise(state, changed) {
         !!host.model.autopilot.lnav !== !!nav) return 'nav';
     if (!(api.elapsed >= 0 && api.elapsed <= .5)) return 'clock';
     if (reason && reason !== 'loading') return reason;
-    r.elapsed += api.elapsed;
+    r.elapsed = r.elapsed === null ? 0 : r.elapsed + api.elapsed;
     // Stop waiting for missing coverage at eight seconds. Coverage that
     // arrived in time still has to pass the separate stability check below.
     if (reason === 'loading') {
       if (clock.rate !== 1 || r.elapsed >= 8) return 'terrain';
-      r.stable = 0;
+      r.stable = null;
+      return '';
+    }
+    if (r.stable === null) {
+      if (r.elapsed >= 8) return 'terrain';
+      r.stable = 0;  // this is the first known clear sample
       return '';
     }
     // A visible countdown before the first increase, then one step at
@@ -133,7 +138,7 @@ export function createCruise(state, changed) {
     clock, limit, stop, elapsed: 0,
     get armed() { return armed; },
     get waitingRate() { return recovery?.target || 0; },
-    get resumingIn() { return recovery?.stable && clock.rate === 1 ? Math.ceil(1.5 - recovery.stable) : 0; },
+    get resumingIn() { return recovery?.stable != null && clock.rate === 1 ? Math.ceil(1.5 - recovery.stable) : 0; },
     select(rate) {
       if (recovery) stop();
       if (rate === 1) { stop(); return true; }

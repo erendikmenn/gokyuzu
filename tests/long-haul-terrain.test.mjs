@@ -89,6 +89,31 @@ for (const target of [2,4,8,16]) {
   q.input.roll=.25;q.cycle();
   assert.equal(q.state.cruise,null,'control input during the final check still wins');
 }
+// Measure from observed samples. A long frame that ends in clear terrain
+// provides no evidence that the missing surface was ready during that frame.
+{
+  const q=rig();q.begin();
+  q.cycle(15,.5);q.cycle(1,.4);
+  q.restore();q.cycle(1,.5);
+  assert.equal(q.state.cruise,null,'first clear sample was after the eight-second deadline');
+  assert.equal(q.c.clock.rate,1);
+}
+{
+  const q=rig(2);q.begin();q.cycle(14,.5);q.cycle(1,.4);
+  q.restore();q.cycle(1,.5);
+  assert.equal(q.c.resumingIn,2,'the clear sample starts its own stability interval');
+  q.cycle(2,.5);q.cycle(1,.45);
+  assert.equal(q.c.clock.rate,1,'less than 1.5 seconds of continuous clearance');
+  q.cycle(1,.06);
+  assert.equal(q.c.clock.rate,2,'the last clear interval completed the check');
+}
+{
+  const q=rig();q.begin();q.cycle(14,.5);
+  q.restore();q.cycle(1,.2);
+  q.miss();q.cycle(1,.5);
+  q.restore();q.cycle(1,.4);
+  assert.equal(q.state.cruise,null,'an interrupted safety check keeps the original deadline');
+}
 // Transport the approach of a diversion with a moving World grid while
 // waiting for relief. Only an actual pilot edit should cancel recovery.
 for(const edit of [false,true]){
