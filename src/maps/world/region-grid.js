@@ -34,10 +34,11 @@ const osmSurvey={ LTBK:'4534', LTBX:'4546' };
 // LTAC/LTBJ were modelled on a separate survey (up to 14.25 m difference).
 // Snap the published set to the paint, preserving order, dimensions and use.
 function alignPublished(field, pack, apt) {
-  const runways=[];
+  const runways=[],matched=new Set();
   for(const r of field.runways) {
     const native=apt.runways.find(s=>s.ends.some(e=>e.ident===r.aIdent)&&s.ends.some(e=>e.ident===r.bIdent));
     if(!native)return field;
+    matched.add(native);
     const snap=(p,id)=>{
       const e=native.ends.find(e=>e.ident===id);
       return {...p,...pack.grid.point(e.x,e.z),headingDeg:e.headingGeo,elevationM:e.endElevation??e.elevation};
@@ -46,7 +47,18 @@ function alignPublished(field, pack, apt) {
     if(!(distanceM(a,r.a)<20&&distanceM(b,r.b)<20&&distanceM(a,field)<10000&&distanceM(b,field)<10000))return field;
     runways.push({...r,a,b,elevationM:native.elevation});
   }
-  return {...field,runways,regional:pack.id};
+  const aligned={...field,runways,regional:pack.id};
+  // A non-operational parallel surface or an old crossing can still shape
+  // the regional height raster. Retain only its grade. It must never reach
+  // runway selection, markings, lighting, approach guidance or the chart.
+  if(matched.size<apt.runways.length && apt.runways.length<=6){
+    aligned.groundProfiles=apt.runways.filter(s=>!matched.has(s)).map(s=>({
+      width:s.width,
+      ends:s.ends.map(e=>({...pack.grid.point(e.x,e.z),elevation:e.endElevation??e.elevation??s.elevation})),
+    })).filter(s=>s.width>0 && s.ends.length===2 &&
+      s.ends.every(e=>Number.isFinite(e.elevation)&&distanceM(e,field)<10000));
+  }
+  return aligned;
 }
 
 export function alignThresholds(field, pack) {

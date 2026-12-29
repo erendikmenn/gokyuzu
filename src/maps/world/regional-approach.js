@@ -11,7 +11,13 @@ import { regionalGrade } from './regional-grade.js';
 export function regionalApproach(object,field,runways,site,grainMap,night) {
   const {icao,elevation}=site;
   const frames=runways.map(stripFrame);
-  const grade=regionalGrade(frames,elevation);
+  // Reproject the remaining ground profiles in the same frame as the
+  // active thresholds. Only the latter own meshes and operational lights.
+  const ground=field.groundProfiles?.map(p=>stripFrame({width:p.width,ends:p.ends.map(e=>{
+    const [x,n]=site.utm.fwd(e.lon,e.lat);
+    return {x,z:-n,elevation:e.elevation};
+  })}));
+  const grade=regionalGrade(ground ? frames.concat(ground) : frames,elevation);
   let root,grain,lights,disposed=false;
   function close(){
     if(!root)return;
