@@ -120,6 +120,25 @@ assert.equal(unresolved.size,0);
 send(first,206,{headers:synthetic});
 await expectReads();
 
+// Body reads and headers can finish in a different order. A delayed
+// success may cover a previous error but never a newer failure, even
+// if both attempts received the same HTTP status.
+send(first,502);
+const old=Promise.withResolvers();
+send(first,206,{headers:partial,body:()=>old.promise});
+await expectReads('body');
+send(first,502);
+const eventCount=report.requestEvents.length;
+old.resolve(Buffer.alloc(100));
+await expectReads();
+assert.deepEqual([...unresolved],[firstKey],'an older body cannot clear a newer 502');
+assert.equal(report.requestEvents.length,eventCount,'no false recovery event');
+assert.deepEqual(report.responses[firstKey].slice(-2),[502,502]);
+send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+assert.equal(report.requestEvents.at(-1).resolved,true);
+
 // A full archive must include the last requested byte, even for a nonzero offset.
 const tail='bytes=50-149',tailKey=file+' '+tail;
 const delayed=Promise.withResolvers();
