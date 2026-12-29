@@ -170,7 +170,7 @@ max), wingtip vortex/condensation optional.
 
 #### 6.2.1 Detailed cockpit as a second GLB (wave 6)
 
-The game starts in the chase view, so the detailed interior is streamed after the exterior instead of delaying the start.
+Chase view can start while the detailed interior streams. The host may overlap the two downloads on the desktop paths below.
 
 ```js
 // model.js (additions; both optional; without cockpitUrl everything behaves as before)
@@ -190,8 +190,11 @@ interface Rig {
   meshes listed in `model.displays`.
 - The rig: `setView('cockpit')` shows `interior` (when attached) and hides `interior_lite`; `setView('exterior')` does the
   reverse. Before attach, the cockpit view shows `interior_lite`.
-- The host (main.js, dev/aircraft.html) loads the cockpit GLB right after the exterior, calls `rig.attachCockpit(scene)`, sets
-  shadows on the new meshes and binds the displays; it waits for it before the first frame only if the start view is cockpit.
+- The host normally requests the cockpit after the exterior. In main.js, full airliners on hardware D3D11 Chromium and
+  the A350 on Apple Silicon desktop Chromium can start both requests together. This applies only to eager desktop
+  loads with Data Saver off. Mobile, stand-in starts and lazy cockpit loads keep their existing policy.
+- The rig receives the detailed cockpit through `rig.attachCockpit(scene)` after the body is ready. The host configures
+  shadows and binds the displays. Only an initial cockpit view may wait for the detailed deck before its first frame.
 - Budgets: exterior GLB ≤ 10 MB, cockpit GLB ≤ 12 MB (Draco on; textures JPEG where no alpha, ≤ 4096², prefer 2048 atlases),
   cockpit ≤ 400k triangles. Bake ambient occlusion / soft interior lighting into the cockpit's color textures (cheap realism).
 
