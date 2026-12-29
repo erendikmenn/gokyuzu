@@ -5,6 +5,7 @@ import { chartOccupied } from '../../ui/chart-symbols.js';
 import { crossesLabel } from '../../ui/map-draw.js';
 
 const scales=[0,.000055,.00016,.00028,.0007,.0014,.0025,.0045,.007,.012,.016];
+const centered=[0], nearby=[0,-20,20];
 function rankFor(scale) {
   let index=scales.length-1;
   while(index>0 && scale<scales[index])index--;
@@ -70,11 +71,20 @@ export function cityLayer(utm) {
       ctx.font=font;
       const w=ctx.measureText(item.name).width, left=x-w/2, right=x+w/2;
       if(left<8||right>W-8)continue;
-      if(chartOccupied(placed,left-5,y-10,right+5,y+10))continue;
       if(crossesLabel(route,PX,PY,left-3,y-9,w+6,18))continue;
-      if(!label(item.name,x,y,major?'#e1edf9e0':'#c9dbefca',font,'center'))continue;
-      placed.push(left-14,y-18,right+14,y+18);
-      if(++shown>=quota)break;
+      // At city scales a landmark can occupy downtown. Try one line
+      // above or below without ever moving its marker or crossing a leg.
+      const slots=!compact && item.rank<=2 && s>=.0045 ? nearby : centered;
+      for(const dy of slots){
+        const ty=y+dy;
+        if(ty<12||ty>H-12||chartOccupied(placed,left-5,ty-10,right+5,ty+10))continue;
+        if(dy && crossesLabel(route,PX,PY,left-3,Math.min(y,ty)-9,w+6,18+Math.abs(dy)))continue;
+        if(!label(item.name,x,ty,major?'#e1edf9e0':'#c9dbefca',font,'center'))continue;
+        placed.push(left-14,ty-18,right+14,ty+18);
+        shown++;
+        break;
+      }
+      if(shown>=quota)break;
     }
     placed.length=count;
   };

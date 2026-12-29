@@ -1293,6 +1293,7 @@ export function createNavMap({ hud, route }) {
       remote=r<m.minX || b<m.minZ || l>m.maxX || t>m.maxZ;
     }
     remote=remote && !!requestedWide?.geo;
+    const named=remote && s>.004 ? [] : null;
     if(s>.004) {
       const labels=remote?requestedWide.labels:localChart?.labels;
       for(const l of labels||[]){
@@ -1303,7 +1304,8 @@ export function createNavMap({ hud, route }) {
           continue;
         }
         const water=l.k==='water';
-        label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center');
+        if(label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center'))
+          named?.push(l);
       }
     }
     // The continental chart does not render the original city sheets.
@@ -1324,7 +1326,7 @@ export function createNavMap({ hud, route }) {
       protectControls: worldChart && !!activeMap().arrival,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     towns?.({ctx,view,W,H,PX,PY,route,placed,player:f?.position,scaleEdge,twoColumns:twoColumns&&!headerControls,
-      labels:remote?requestedWide.labels:null,label,sans:SANS});
+      labels:named,label,sans:SANS});
     if (f && f.position) {
       const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
       if (refuel) refuel(ctx, PX, PY, W, H);
