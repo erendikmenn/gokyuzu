@@ -73,6 +73,78 @@ function trace(start,base,parts,kind) {
 
 export const straightTow=(p,base,metres)=>trace(p,base,[{length:metres,k:0}],'apron');
 
+// At the head of a short exit the chart can finish facing the stand.
+// Fit the two opposite changes of heading in main-axle space. Uniform
+// scaling then gives the exact reach without moving the chart endpoint.
+function fitEntry(stop,base,tip,heading) {
+  const a=atStand(stop,-base),b=atStand({...tip,h:heading},-base);
+  const delta=wrap(heading-stop.h);
+  const bearing=wrap(Math.atan2(a.x-b.x,b.z-a.z)/D-stop.h);
+  if(Math.abs(delta)>23 || Math.abs(bearing)>20)return;
+  const steps=36, smooth=t=>t*t*(3-2*t);
+  function integrate(mid,parts) {
+    const yaw=t=>t<.5 ? mid*smooth(2*t) : mid+(delta-mid)*smooth(2*t-1);
+    let p={x:0,z:0,h:0};
+    for(let i=1;i<=steps;i++){
+      const k=steps*(yaw(i/steps)-yaw((i-1)/steps))*D;
+      p=advance(p,1/steps,k);
+      if(parts)parts.push({length:1/steps,k});
+    }
+    return p;
+  }
+  // Within this cone the displacement angle increases monotonically.
+  let lo=-38,hi=38;
+  for(let n=0;n<16;n++){
+    const mid=(lo+hi)/2,p=integrate(mid);
+    if(Math.atan2(-p.x,p.z)/D<bearing) lo=mid; else hi=mid;
+  }
+  const parts=[],p=integrate((lo+hi)/2,parts);
+  const scale=distance(a,b)/Math.hypot(p.x,p.z);
+  for(const part of parts) {
+    part.k/=scale;
+    part.length*=scale;
+    if(Math.abs(part.k)>1/Math.max(19,base*.96))return;
+  }
+  const candidate=trace(stop,base,parts,'aligned');
+  if(distance(tip,candidate.exit)<.01)return candidate;
+}
+
+// Arrival only. Use an open end of one surveyed line, never a branch,
+// an inferred connector or a gap in the chart. The caller additionally
+// sweeps the wheels and the whole aircraft before accepting the path.
+export function alignedEntries(stop,spec,paths,apt) {
+  const gate=apt?.gate;
+  if(!gate?.mapped || !gate.paved || apt.provisional)return [];
+  const options=[],base=wheelbase(spec);
+  for(const line of paths) {
+    if(line.apronExit || line.length<2)continue;
+    for(const first of [true,false]){
+      const tip=first?line[0]:line.at(-1),d=distance(stop,tip);
+      if(d<55 || d>130)continue;
+      // Average over the last few surveyed vertices. A 4 m segment
+      // alone can point well away from the axis of the incoming wheels.
+      let previous;
+      for(let i=1;i<line.length;i++){
+        const p=first?line[i]:line.at(-1-i);
+        if(distance(tip,p)>12){previous=p;break;}
+      }
+      if(!previous)continue;
+      const h=Math.atan2(tip.x-previous.x,previous.z-tip.z)/D;
+      if(Math.abs(wrap(h-stop.h))>23)continue;
+      if(paths.some(other=>other!==line && other.some((p,i)=>i && separation(tip,other[i-1],p)<3)))continue;
+      if(line.some((p,i)=>i && i!==(first?1:line.length-1) && separation(tip,line[i-1],p)<1.2))continue;
+      const entry=fitEntry(stop,base,tip,h);
+      if(!entry)continue;
+      if(gate.openTaxi){
+        const sweep=Object.assign(entry.points.slice(),{apronExit:true});
+        if(!gate.openTaxi([sweep],spec.span,apt.airport).includes(sweep))continue;
+      }
+      options.push(entry);
+    }
+  }
+  return options;
+}
+
 // A short straight centreline is often the closed end of a gate alley.
 // Follow joined sections in the direction the aircraft can actually taxi.
 // A nearby parallel lane or a crossing with no shared vertex is not a join.

@@ -63,10 +63,26 @@ function trace(nose,end,item,spec,others,join) {
   const final=item.origin.final;
   append(final.exit);
   const apron=length;
-  if(end && (!hold || hold+25>apron))return null;
-  for(let i=final.points.length-2;i>=0;i--)append(final.points[i]);
+  // The aircraft must already be clear before the measured chart ends.
+  // Only a swept, nearly straight entrance on a single strip may provide
+  // the last part of the braking margin. Reserve 45 m for parking and
+  // keep the original apron boundary for speed and crossing decisions.
+  const aligned=final.kind==='aligned';
+  if(end && (!hold || (!aligned && hold+25>apron)))return null;
+  if(aligned && (!end || others.length))return null;
+  let alignedEnd=apron;
+  for(let i=final.points.length-2;i>=0;i--){
+    const point=final.points[i];
+    append(point);
+    if(aligned){
+      if(clearance(end,point)<end.width/2+spec.length+10)return null;
+      if(point.s>=45)alignedEnd=length;
+    }
+  }
+  if(aligned && hold+25>alignedEnd)return null;
   const turn=end && (across(end,points.find(p=>p.s>=hold))>0?'right':'left');
   const lane={points,length,apron,hold:hold||length,end,turn,inbound:true,leadIn:final};
+  if(aligned)lane.alignedEnd=alignedEnd;
   lane.legs=arrivalLegs(lane,others,spec,nose);
   return lane.legs && lane;
 }

@@ -11,7 +11,7 @@ import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { taxiStrips } from './runways.js';
 import { atStand, createStandAllocator } from './stands.js';
-import { taxiNetwork, towOptions } from './tow-path.js';
+import { alignedEntries, taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
 import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
@@ -332,6 +332,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(lane && !usable(lane.leadIn)) {
         const blocked=lane.leadIn;
         lane=choose(approaches.filter(p=>p!==blocked && usable(p)));
+      }
+      if(!lane) {
+        const aligned=alignedEntries(stop,f.spec,paths,apt);
+        if(aligned.length)lane=choose(aligned.filter(usable));
       }
       return lane && follow(lane,paths,strips);
     };

@@ -24,6 +24,7 @@ function readLane(points,s,from,out) {
 // No position resets or towing commands. Flight physics owns the entire roll.
 export function taxiDriver(f,route,world,current=()=>true) {
   const {points,hold,length}=route;
+  const steeringEnd=route.alignedEnd??route.apron;
   let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
   let goal=hold,stop='',blocked=false,safety=0;
   // Samples stay private to this driver. The obstacle check needs its
@@ -59,8 +60,8 @@ export function taxiDriver(f,route,world,current=()=>true) {
   // way and steer the nose outwards. The final swept lead-in already
   // describes the nose wheel, so fade the correction before joining it.
   function normalPoint(s,p) {
-    if(!wide || (route.inbound && s>=route.apron))return p;
-    const begin=Math.max(0,s-2.5*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
+    if(!wide || (route.inbound && s>=steeringEnd))return p;
+    const begin=Math.max(0,s-2.5*base),end=Math.min(route.inbound?steeringEnd:length,s+2*base);
     let i=index;
     while(i>1 && points[i-1].s>begin)i--;
     const a=readLane(points,Math.max(0,s-2*base),i,before),b=at(end,after);
@@ -93,7 +94,11 @@ export function taxiDriver(f,route,world,current=()=>true) {
     // A short S between a runway crossing and the apron can start the
     // opposite turn while the inside main wheels still trail the first.
     // Retain up to 85 cm more lead only through that reversal.
-    const lead=route.inbound ? 5.05+.85*clamp(reverse/.10,0,1) : 4.9+.25*clamp(2-gap/base,0,1);
+    // A direct stand entry follows the exit bend without the usual
+    // parallel taxiway. Leave the trailing truck half a metre more
+    // room as the nose straightens, then fade on the swept approach.
+    const extra=steeringEnd>route.apron ? .5 : 0;
+    const lead=route.inbound ? 5.05+extra+.85*clamp(reverse/.10,0,1) : 4.9+.25*clamp(2-gap/base,0,1);
     // The inside trucks of a widebody trail by a wheelbase when
     // peeling off a broad runway. Carry a little extra lead through
     // the edge, then taper it out before the first Ground hold.
@@ -101,7 +106,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
       ? Math.abs(across(route.end,p))-route.end.width/2 : Infinity;
     const apronLead=lead+.75*clamp(Math.min(hold-s,base-gapToEdge)/base,0,1);
     const limit=clamp(apronLead+(.4-cos)*22,apronLead,8.1);
-    const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
+    const fade=route.inbound?clamp((steeringEnd-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
     p.x+=(b.z-a.z)*d;
     p.z-=(b.x-a.x)*d;
