@@ -464,6 +464,22 @@ export async function loadFdmWasm(source) {
   class FixedWingWasm extends WasmModel {
     constructor(spec, opts) { super(FW, FW_STATE, FW_ACTIONS, spec, opts); }
     reset(start, o, world) { this._resetFw(start, o, world); }
+    /** Long-haul saves only. An older core cannot report the pilot's NAV selection. */
+    navTargetState() {
+      this._check();
+      if (!this._f.nav_target_state) return null;
+      const p = ex.gk_alloc(64);
+      try {
+        this._f.nav_target_state(this.h, p);
+        const s = mem().subarray(p >> 3, (p >> 3) + 8);
+        return { navId: s[0], navSeq: s[1], navVer: s[2], navAlt: s[3], navSpeed: s[4], navMach: s[5],
+          navAuto: s[6] === 1, speedSelected: !Number.isNaN(s[7]), speedRequest: s[7] };
+      } finally { ex.gk_free(p, 64); }
+    }
+    restoreNavTargets(altitude, speed, request, lever) {
+      this._check();
+      return this._f.restore_nav_targets?.(this.h, altitude, speed, optNum(request), lever) === 1;
+    }
     /** getVisualState() → Float64Array view of the visual block (FW_VIS). Valid until the next call
      *  that can grow the memory; the call has the JS model's side effects (wheelSpeed decays per call). */
     visual() {

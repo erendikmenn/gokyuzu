@@ -477,6 +477,30 @@ pub unsafe extern "C" fn gk_fw_ap_set(h: *mut FwHandle, altitude: f64, heading: 
     x.publish();
 }
 
+/// Last plan applied by the autopilot and pilot-selected IAS before limits (NaN for route speed).
+/// Read only when saving. The page may already have edited its route since the last step.
+/// # Safety
+/// Valid handle; `out` writable for 8 f64.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_nav_target_state(h: *mut FwHandle, out: *mut f64) {
+    let st = &fw(h).model.ap;
+    let request = if st.speed_selected { st.speed_request.unwrap_or(f64::NAN) } else { f64::NAN };
+    let v = [st.nav_id.map_or(-1.0, f64::from), st.nav_seq, st.nav_ver, st.nav_alt,
+        st.nav_speed, st.nav_mach, st.nav_auto as u8 as f64, request];
+    core::ptr::copy_nonoverlapping(v.as_ptr(), out, v.len());
+}
+
+/// Restore a checked NAV checkpoint after attaching its route. NaN request means automatic speed.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_restore_nav_targets(h: *mut FwHandle, altitude: f64, speed: f64, request: f64, lever: f64) -> u32 {
+    let x = fw(h);
+    let ok = x.model.restore_nav_targets(altitude, speed, opt(request), lever);
+    x.publish();
+    ok as u32
+}
+
 /// `failures.random.seed(n)` (an 'auto' source becomes 'manual', like the JS).
 /// # Safety
 /// Valid handle.

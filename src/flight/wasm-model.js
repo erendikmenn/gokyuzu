@@ -31,7 +31,7 @@
 // throwing listener propagates (as helicopter.js; the fixed wing logs it), after the call: the rest of its events are dropped.
 import { createFixedWingModel } from './fixedwing.js';
 import { createHelicopterModel } from './helicopter.js';
-import { runwayEnds } from './fixedwing-autopilot.js';
+import { runwayEnds, navTargetsForSave } from './fixedwing-autopilot.js';
 import { turkishDative } from './fixedwing-util.js';
 import { FAILURE_KINDS } from './failures.js';
 import { normalizeWeather } from './weather.js';
@@ -530,6 +530,13 @@ export class WasmFixedWing extends WasmBase {
   reset(start, world, opts) {
     this._bind(world); this._syncRoute();
     this._w.reset(start, opts, world); this._vsGreenDot = true; this._navRan = true; this._after();
+  }
+  /** The active NAV selection belongs to the core. The JS template never flies the route. */
+  navTargets() { return navTargetsForSave(this, this._w.navTargetState()); }
+  restoreNavTargets(altitude, speed, request, lever) {
+    const ok = this._w.restoreNavTargets(altitude, speed, request, lever);
+    this._pull();
+    return ok;
   }
   step(dt, input, world) {
     this._bind(world); this._syncRoute();

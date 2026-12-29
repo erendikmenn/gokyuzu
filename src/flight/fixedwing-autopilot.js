@@ -26,7 +26,7 @@
 // the selected runway end.
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
 import { casFromTas, tasFromMach } from './fixedwing-atmosphere.js';
-import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
+import { clampFixedWing, iasOf, legSpeed } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
 const GS_ANGLE = 3 * DEG;       // default glide path (an end without a usable `glideslope`)
 const GS_TAN = Math.tan(GS_ANGLE);
@@ -180,6 +180,28 @@ export function keepApproach(prev, runways, x, z, headingRad, maxDist = 35000) {
   return findApproach(runways, x, z, headingRad, maxDist);
 }
 
+// A paused chart edit or NAV engagement can precede the first tick that applies its plan.
+// Resolve the pending targets on save without stepping the model or persisting waypoint ids.
+export function navTargetsForSave(m, st) {
+  const route = m.route, w = route?.activeWaypoint;
+  if (!w || !st) return null;
+  const same = st.navId === w.id && st.navSeq === route.seq;
+  let altitude = m.autopilot.altitude, request = same && st.speedSelected ? st.speedRequest : null;
+  if (!same || st.navVer !== route.version) {
+    const alt = route.altFor(w);
+    if (Number.isFinite(alt) && (!same || alt !== st.navAlt || m.fighter)) {
+      altitude = clamp(alt, 0, m.spec.serviceCeiling ?? 12500);
+    }
+    if (request !== null) {
+      const p = legSpeed(route, w, m.spec.category, alt ?? m.altitude);
+      const mach = Number.isFinite(p.mach) ? p.mach : 0;
+      const changed = mach !== st.navMach || (!mach && iasOf(p, m.altitude) !== st.navSpeed);
+      if (p.auto !== st.navAuto || (!p.auto && changed)) request = null;
+    }
+  }
+  return { altitude, request };
+}
+
 export function createAutopilot(m) {
   const spec = m.spec;
   const P = spec.autopilot || {};
@@ -221,6 +243,20 @@ export function createAutopilot(m) {
     st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
     st.liftT = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
+  }
+
+  // The rebuilt route has fresh ids and counters. Remember its plan separately from the pilot's targets
+  // so the first tick continues this leg and the next real sequence or edit still wins.
+  function restoreNavTargets(altitude, speed, request, lever) {
+    const nav = m.nav, route = m.route;
+    if (!A.on || !A.lnav || !nav?.valid || !route?.hasActive || nav.index !== route.active) return false;
+    st.navSeq = nav.seq; st.navVer = route.version; st.navId = route.activeWaypoint.id; st.navAlt = nav.alt;
+    st.navSpeed = fighter ? NaN : nav.speed;   // fighters apply route speed only on a speed change
+    st.navMach = Number.isFinite(nav.spdMach) ? nav.spdMach : 0; st.navAuto = nav.spdAuto;
+    st.speedSelected = request !== null; st.speedRequest = request; st.lastLever = lever;
+    A.altitude = altitude; A.speed = speed;
+    setMode();
+    return true;
   }
 
   // VLS uses the reference lift curve. At altitude the pitch controller can
@@ -785,5 +821,5 @@ export function createAutopilot(m) {
     st.phase = ''; st.app = null; st.retard = false; st.drag = 0; st.brake = false; st.brakeSet = 0; resetNav();
   }
 
-  return { st, engage, engageNav, disengage, toggle, update, frame, reset };
+  return { st, engage, engageNav, restoreNavTargets, disengage, toggle, update, frame, reset };
 }

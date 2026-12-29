@@ -68,7 +68,7 @@ All values are Float64: 13,544 values (106 KB), in a SharedArrayBuffer when one 
 ## Commands and events
 
 - **Commands** (codes are stable; append only): command, reset, setAssist, engageNav, setRoute, failEngine,
-  failInject, failClear, failRandom, apTargets, clearPendingThrottle, assistApproach, setWeather, setMass.
+  failInject, failClear, failRandom, apTargets, clearPendingThrottle, assistApproach, setWeather, setMass, restoreNavTargets.
   - A record is 64 Float64. The codec carries number / bool / string id / reference / Vector3 and one object level
     (reset options: about 14 keys at most; missions use ≤ 3, gpu-resume 5).
   - A full ring throws instead of overwriting.
@@ -77,6 +77,9 @@ All values are Float64: 13,544 values (106 KB), in a SharedArrayBuffer when one 
     `assist.requestApproach` and the `suspended` getter rely on this.
 - **Moved to the sim side**: gpu-resume's autopilot targets (`apTargets`: altitude / speed, heading only outside LNAV,
   only when engaged).
+- The in-thread long-haul recorder reads `model.navTargets()` on save. After reattaching the route and engaging
+  NAV, `restoreNavTargets(altitude, speed, request, lever)` binds the targets to the rebuilt leg before the first
+  tick. A null request follows the plan. The command returns false if the model cannot restore the targets.
 - **Events**: in-thread, every `view.on` handler is its own model subscription (`host.listen`) at its own place in the
   model's listener list.
   - The handler runs after a publish + sync, so it sees the model's state as of its turn.

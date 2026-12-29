@@ -232,6 +232,11 @@ Model-only action `unlimitedFuel` (JS and the Rust core: `Action::UnlimitedFuel`
 no fuel burn until the next `reset` (fuel and mass stay; fuel flow is still reported); returns `true`. main.js sends it
 through `FlightView.setUnlimitedFuel(on)` (src/sim/view.js), which sends it again after every reset.
 
+Fixed-wing long-haul saves (v1) keep `ap.speed` as the effective IAS in m/s. In NAV, `ap.selected` is a boolean.
+Only a true value carries `ap.speedRequest`, the pilot's IAS before temporary limits. Older records omit both
+fields and follow the route speed, including Mach conversion. The saved altitude and any selected IAS apply
+to the current leg. Sequencing and edits to the active targets retain their normal priority in JS and WASM.
+
 Specs (`spec.js`, default export) carry everything the physics needs — real published data where available (masses,
 wing area, span, thrust incl. AB, max speeds, stall speeds per flap setting, gear geometry defaults used when the rig
 provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, `name`, `engines` count, `abDetent`,

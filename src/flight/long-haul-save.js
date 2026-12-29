@@ -16,6 +16,12 @@ const optional = (v, max) => v === null || range(v, 0, max);
 const id = (v) => typeof v === 'string' && /^[a-z0-9_-]{1,80}$/i.test(v) && !Object.hasOwn(Object.prototype, v);
 const speed = (p) => optional(p.spd, 900) && optional(p.mach, 4) && (p.spd === null || p.mach === null);
 
+// Earlier v1 records carry only the displayed speed. It cannot tell us whether the pilot moved the lever.
+function validSelection(a) {
+  if (a.selected === undefined) return a.speedRequest === undefined;
+  return a.lnav && flag(a.selected) && (a.selected ? range(a.speedRequest, 20, 1100) : a.speedRequest === undefined);
+}
+
 // Keep the guidance and chart characteristics of generated samples across a
 // resume. Only known procedure identifiers can appear on the map.
 const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ'];
@@ -74,7 +80,8 @@ export function validCheckpoint(s) {
       Math.abs(Math.hypot(...m.slice(0, 4)) - 1) > 1e-6 || Math.hypot(...m.slice(7)) > 2 ||
       Math.abs(m[5]) > 60 || !range(Math.hypot(...m.slice(4, 7)), 20, 1200)) return false;
   return !!(validRoute(s.route,limit) && (a === null || (a && flag(a.lnav) && range(a.altitude, 0, 30000) &&
-    range(a.heading, 0, 360) && range(a.speed, 20, 1100) && (!a.lnav || (!s.route.finished && s.route.active < s.route.user.length)))) &&
+    range(a.heading, 0, 360) && range(a.speed, 20, 1100) && validSelection(a) &&
+    (!a.lnav || (!s.route.finished && s.route.active < s.route.user.length)))) &&
     validWeather(s.weather, limit) && Array.isArray(s.failures) && s.failures.length <= 5 && s.failures.every(validFailure) &&
     new Set(s.failures.map(([kind]) => kind)).size === s.failures.length);
 }
@@ -97,6 +104,14 @@ export function checkpoint(state) {
   if (busy(state) || state.ended || state.crashTimer || f.crashed || f.ditched || f.onGround || f.agl < 500 ||
       f.gearHandleDown || f.gear > 0.01 || f.flapsIndex || f.assist?.app || f.stalled ||
       (a.on && (!a.athr || !/^(HDG|NAV) (ALT|CLB|DES)$/.test(a.mode) || (a.lnav && r.onApproach)))) return null;
+  const ap = a.on ? { lnav: !!a.lnav, altitude: a.altitude, heading: a.heading, speed: a.speed } : null;
+  if (ap?.lnav) {
+    const nav = state.simHost.model.navTargets();
+    if (!nav) return null;   // a stale core cannot distinguish automatic from selected speed
+    ap.altitude = nav.altitude;
+    ap.selected = nav.request !== null;
+    if (ap.selected) ap.speedRequest = nav.request;
+  }
   const { x, y, z } = f.position;
   const s = {
     v: 1, status: 'airborne', t: Date.now(), aircraft: state.def.id, map: state.choice.map, spawn: state.choice.spawnId,
@@ -107,7 +122,7 @@ export function checkpoint(state) {
     motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],
     fuel: f.fuel, mass: f.mass, throttle: f.throttle, lever: state.input.state.throttle,
     weather: state.simHost.model.weatherConfig || null, failures: [...f.failures.active],
-    ap: a.on ? { lnav: !!a.lnav, altitude: a.altitude, heading: a.heading, speed: a.speed } : null,
+    ap,
     route: {
       user: r.user.map(({ x, z, alt, spd, mach, via, departure, hiddenFix, dispatch }) => ({ x, z, alt, spd, mach,
         ...(via && {via}), ...(departure && {departure}), ...(hiddenFix && {hiddenFix}), ...(dispatch && {dispatch}) })),
@@ -187,7 +202,10 @@ function locateCheckpoint(state, s) {
   if (!state.paused || state.halted || state.leaving || host.kind !== 'thread' || !validCheckpoint(s) ||
       def.id !== s.aircraft || state.choice.map !== s.map || state.choice.spawnId !== s.spawn ||
       state.mission || state.duel || s.fuel > m.fuelCapacity || s.mass < m.empty + s.fuel ||
-      s.mass > m.mtow || !onMap(s, MAPS[s.map])) return false;
+      s.mass > m.mtow ||
+      // The NAV lever selects at most VMO − 3 m/s. On fighters it disconnects autothrust.
+      (s.ap?.selected && (def.spec.category !== 'airliner' || s.ap.speedRequest > (def.spec.limits.vmo ?? 180) - 3)) ||
+      !onMap(s, MAPS[s.map])) return false;
   if (s.map === 'world') world.terrain?.preparePosition?.(s);
   return true;
 }
@@ -211,13 +229,20 @@ function applyCheckpoint(state, s, reset) {
     restoreRoute(route, s.route, world, def.spec.category);
     f.setRoute(route);
     if (s.ap) {
-      if (s.ap.lnav && !f.engageNav()) throw new Error('nav');
-      if (!f.autopilot.on || f.autopilot.lnav !== s.ap.lnav) throw new Error('autopilot');
-      if (s.ap.lnav && s.route.origin) {   // engageNav normally starts the leg at the present position
+      // LNAV samples the start of a tick. Reattaching the route at the integrated
+      // position can cross its final fix. Normal flight holds this heading then.
+      const ended = s.ap.lnav && route.finished && !route.approach && route.active > s.route.active;
+      if (ended) f.command('autopilot');
+      else if (s.ap.lnav && !f.engageNav()) throw new Error('nav');
+      if (!f.autopilot.on || f.autopilot.lnav !== (s.ap.lnav && !ended)) throw new Error('autopilot');
+      if (s.ap.lnav && s.route.origin && route.active === s.route.active) {   // engageNav normally starts the leg at the present position
         route.origin.x = s.route.origin.x; route.origin.z = s.route.origin.z;
         f.setRoute(route);
       }
-      f.setAutopilotTargets({ altitude: s.ap.altitude, heading: s.ap.heading, speed: s.ap.speed });
+      // setRoute runs LNAV at the saved position. If it already crossed the fix, let the new leg take over.
+      if (s.ap.lnav && route.active === s.route.active) {
+        if (!host.exec('restoreNavTargets', s.ap.altitude, s.ap.speed, s.ap.speedRequest ?? null, s.lever)) throw new Error('NAV targets');
+      } else f.setAutopilotTargets({ altitude: s.ap.altitude, heading: ended ? s.heading : s.ap.heading, speed: s.ap.speed });
     }
     f.clearPendingThrottle();
     input.setThrottle(s.lever);

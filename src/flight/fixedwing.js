@@ -29,7 +29,7 @@ import { isa, casFromTas, tasFromCas, RHO0 } from './fixedwing-atmosphere.js';
 import { createAero, flapConfig } from './fixedwing-aero.js';
 import { createPowerplant } from './fixedwing-engine.js';
 import { createFCS } from './fixedwing-fcs.js';
-import { createAutopilot, findApproach, approachGeometry, runwayEnds } from './fixedwing-autopilot.js';
+import { createAutopilot, findApproach, approachGeometry, runwayEnds, navTargetsForSave } from './fixedwing-autopilot.js';
 import { createLnav } from '../nav/lnav.js';
 import { FailureManager } from './failures.js';
 import { createFixedWingFailures, createFx } from './fixedwing-failures.js';
@@ -649,6 +649,10 @@ export class FixedWingModel {
 
   /** Fly the route: engage the autopilot in NAV (or switch HDG → NAV). false when there is nothing to fly / on the ground. */
   engageNav() { return this.crashed ? false : this.ap.engageNav(); }
+
+  /** Long-haul NAV checkpoint. A null request leaves speed with the route. */
+  navTargets() { return navTargetsForSave(this, this.ap.st); }
+  restoreNavTargets(altitude, speed, request, lever) { return this.ap.restoreNavTargets(altitude, speed, request, lever); }
 
   _updateNav(dt) {
     if (!this.route) return;

@@ -7,7 +7,7 @@ import { H, CMD, EV } from './schema.js';
 
 // command codes: the stable numbering is part of the protocol (Rust side: enum Command)
 export const COMMANDS = ['command', 'reset', 'setAssist', 'engageNav', 'setRoute', 'failEngine', 'failInject', 'failClear',
-  'failRandom', 'apTargets', 'clearPendingThrottle', 'assistApproach', 'setWeather', 'setMass'];
+  'failRandom', 'apTargets', 'clearPendingThrottle', 'assistApproach', 'setWeather', 'setMass', 'restoreNavTargets'];
 const CODE = Object.fromEntries(COMMANDS.map((n, i) => [n, i]));
 
 const T_UNDEF = 0, T_NULL = 1, T_NUM = 2, T_BOOL = 3, T_STR = 4, T_REF = 5, T_OBJ = 6, T_VEC = 7;
@@ -112,6 +112,7 @@ export function applyCommand(m, name, args, ctx) {
     case 'setWeather': return m.setWeather ? m.setWeather(args[0] ?? null) : null;
     case 'setMass': return m.setMass ? m.setMass(args[0]) : undefined;
     case 'engageNav': return m.engageNav ? m.engageNav() : false;
+    case 'restoreNavTargets': return m.restoreNavTargets?.(...args) ?? false;
     case 'setRoute': return m.setRoute ? m.setRoute(ctx.refs.ref(args[0])) : undefined;
     case 'failEngine': return m.failEngine ? m.failEngine(args[0], args[1]) : undefined;
     case 'failInject': return m.failures && m.failures.inject ? m.failures.inject(args[0], args[1]) : false;

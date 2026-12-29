@@ -130,6 +130,10 @@ are preallocated `f64` blocks inside the handle.
 - `gk_fw_new(specPtr, specLen, contactsPtr, contactsLen, seed) → handle` (rig contacts JSON, null/0 = spec.contacts; `gk_he_new` the same), `gk_fw_free`, `gk_alloc` / `gk_free` (spec / contacts / runway JSON / strings, not per step)
 - `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 259 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random`, `failures.active` per kind and the rest of the assist readouts (`ASSIST2`), after the route slots; `TD_SNAP` (13) / `CRASH_WARN` hold the readouts at the last touchdown emit and the warnings at the crash emit (the core's `EmitSnap`), so the adapter shows the touchdown / crash handlers the model as the JS ones see it mid-step; `ROUTE_DYN` (11) the attached route's sequencing state (version, seq, active, finished, origin, px / pz / ptrack / pValid)
 - `gk_fw_ap_set(h, altitude, heading, speed)` (NaN = unchanged): autopilot target writes (src/sim/commands.js apTargets)
+- `gk_fw_nav_target_state(h, out8)` reads the last applied waypoint id (−1 if absent), sequence, route version,
+  altitude, IAS, Mach, automatic flag and pilot's IAS request into eight f64 on save. Only the targets go to disk.
+- `gk_fw_restore_nav_targets(h, altitude, speed, request, lever) → 0/1` restores the current leg after NAV engagement.
+  In both calls a NaN request means route speed. The fixed-size per-frame state block stays unchanged.
 - `gk_fw_set_world(h, present, capBits, runwaysPtr, runwaysLen)`
 - `gk_fw_reset(h, x, z, heading, altitude, speed, mass, fuel, flapIndex, gearDown, throttle, vs, approach, bank, parkingBrake)`
 - `gk_fw_step(h, dt, pitch, roll, yaw, throttle, brake)`
