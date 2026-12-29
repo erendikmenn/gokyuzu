@@ -15,6 +15,9 @@ function usable(runways,r,id) {
 }
 
 const rad=Math.PI/180;
+const bankLimit=15;
+const maxSilence=12+1e-9; // Allow for round-off when frame times sum to exactly 12 s.
+const runwayIdent=/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/;
 const withdraw={kind:'withdraw'};
 // Leave 2.35 s per lazy decode. The longest recorded lines are 8.11,
 // 4.73 and 4.94 s, plus the gap between updates. Recheck at each turn
@@ -28,15 +31,21 @@ function fits(distance,speed,turn,initialDelay=0) {
 // Use the same threshold, displaced aim point and slope as the flight model.
 // A heading bug, a planned destination and a fly-over are not a final.
 export function createFinalWatch(state) {
-  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,retry,silence;
+  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,retry,silence,startBy;
   const g={};
   function clearCandidate() {
     candidate=null;
     steady=0;
   }
+  function resetSilence() {
+    // A voice can start and be cut before the next update samples it.
+    silence=0;
+    startBy=Infinity;
+  }
   function reset() {
     resets=state.view?.resets;
-    wait=steady=climbing=silence=0;
+    wait=steady=climbing=0;
+    resetSilence();
     missed=departing=false;
     retry=null;
     tower=active=candidate=null;
@@ -69,12 +78,16 @@ export function createFinalWatch(state) {
   function addressed() {
     const f=state.view;
     if(!active || missed || !f || f.resets!==resets || f.onGround || f.crashed || f.ditched ||
-        state.leaving || state.landing?.ending || (state.cruise?.clock?.rate??1)!==1)return false;
+        Math.abs(f.roll)>=bankLimit || state.leaving || state.landing?.ending || (state.cruise?.clock?.rate??1)!==1 ||
+        (startBy!==Infinity && state.audio?.context?.currentTime>startBy))return false;
     const selected=selectedEnd(f);
     return !selected || selected===active.name;
   }
   function canStart(turn) {
     const f=state.view;
+    // A decode can finish before the next simulation frame. Give it only
+    // the remaining silence budget, never cut a voice that started in time.
+    startBy=turn ? (state.audio?.context?.currentTime??Infinity)+maxSilence-silence : Infinity;
     return addressed() && fits(approachGeometry(active,f.position.x,f.position.z,g).distThreshold,
       f.groundSpeed,turn);
   }
@@ -102,7 +115,7 @@ export function createFinalWatch(state) {
     if(!p)return;
     // A repeated event or one more stale G/S frame cannot renew a clearance.
     if(departing){
-      if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<15)return;
+      if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<bankLimit)return;
       departing=false;
     }
     if(tower){
@@ -129,9 +142,9 @@ export function createFinalWatch(state) {
     const assisted=f.assist?.app?.stage==='final' ? f.assist.app.rw : null;
     const selected=selectedEnd(f);
     const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
-      f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<15;
+      f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<bankLimit;
     if(active && selected && selected!==active.name)return retarget();
-    if(active && silence>12)return interrupt(true,0);
+    if(active && silence>maxSilence)return interrupt(true,0);
     if(active && (!capable || cancelled)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
@@ -147,7 +160,7 @@ export function createFinalWatch(state) {
     // are inside the same missed-approach corridor.
     const track=active && (selected || Math.abs(g.lateral)<=110);
     const r=track ? active : findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
-    if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
+    if(!r || !r.airport || !runwayIdent.test(r.ident) ||
         Math.cos(h-r.course)<.97 || Math.abs((track?g:approachGeometry(r,p.x,p.z,g)).lateral)>110 ||
         Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
       return interrupt(busy,step);
@@ -168,5 +181,5 @@ export function createFinalWatch(state) {
     retry=null;
     return {kind:'final',strip:r,from};
   }
-  return {update,goAround,reset,addressed,canStart};
+  return {update,goAround,reset,addressed,canStart,resetSilence};
 }

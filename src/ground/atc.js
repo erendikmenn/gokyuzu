@@ -1,4 +1,4 @@
-import { apronSpeaking, createATCRadio, speakable } from '../audio/atc-radio.js';
+import { apronSpeaking, createATCRadio, radioStartSeconds, speakable } from '../audio/atc-radio.js';
 import { apronVoicePending } from '../audio/apron.js';
 import { createFinalWatch } from './final-call.js';
 import { contactStrip } from './runways.js';
@@ -13,6 +13,7 @@ const airports={LTFM:'Istanbul',LTBA:'Ataturk',LTFJ:'Sabiha',KSFO:'San Francisco
 const aircraft={a350:'Turkish 350 Heavy',a320neo:'Irtifa 320',b737:'Irtifa 737'};
 const gates={push:'next',route:'autoTaxi',holdShort:'lineUp',ready:'depart',vacate:'autoIn',inbound:'autoIn',cross:'autoIn'};
 const directions=['north','northeast','east','southeast','south','southwest','west','northwest'];
+const captionSeconds=3.4;
 
 function exchange(trip,state){
   const id=state.def?.id||state.view?.spec?.id;
@@ -156,16 +157,29 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     flight={trip,strips,current,ref,rows,landing:true,resets,index:-1,time:0};
     standbyClock=state.audio?.context?.currentTime;
   }
+  function showFinalCaption(){
+    const row=flight?.pendingCaption;
+    if(!row || flight.cancelled)return;
+    flight.readUntil=flight.time+captionSeconds;
+    flight.pendingCaption=null;
+    caption(row);
+  }
+  function startFinalVoice(){
+    watch.resetSilence();
+    showFinalCaption();
+  }
   function updateFlight(dt){
     // A cancellation can occur between frames, including during a lazy
     // decode. Resume only the unfinished turn on the same runway.
     const final=flight?.kind==='final' && flight;
     const pending=final && radio.pending?.();
-    const speaking=final && radio.busy();
-    const cancelled=final && (final.cancelled || (pending && !speaking));
-    const finished=final && !cancelled && !speaking && final.index===final.rows.length-1;
-    const step=final ? final.from+Math.max(0,final.index+(cancelled || speaking ? 0 : 1)) : 0;
-    const event=watch.update(dt,!!flight && !finished,step,cancelled,speaking);
+    // Sample playback before busy() can cut it on this frame's alert.
+    const wasSpeaking=final && radio.speaking?.();
+    const radioBusy=final && radio.busy();
+    const cancelled=final && (final.cancelled || (pending && !radioBusy));
+    const finished=final && !cancelled && !radioBusy && final.index===final.rows.length-1;
+    const step=final ? final.from+Math.max(0,final.index+(cancelled || radioBusy ? 0 : 1)) : 0;
+    const event=watch.update(dt,!!flight && !finished,step,cancelled,wasSpeaking ?? radioBusy);
     if(event){
       if(flight?.kind==='final')clearTransmission();
       if(event.strip && !flight){
@@ -184,22 +198,35 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       return;
     }
     flight.time+=dt;
+    // A silent engine can accept speech without ever firing onstart.
+    // End the wait as a caption-only turn once the startup budget is spent.
+    if(flight===final && final.pendingCaption && (!radioBusy || flight.time>radioStartSeconds)){
+      if(radioBusy)radio.stop(false);
+      showFinalCaption();
+    }
     // Let the bounce window and the existing lift-off message pass.
     if(flight.index<0) {
       if(flight.time<(flight.landing?2.6:1.6))return;
       if(flight.trip && waitingForCrew(flight.time))return;
-    } else if(((flight===final?speaking:radio.busy()) && flight.time<20) || flight.time<3.4)return;
+    } else if(((flight===final?radioBusy:radio.busy()) && flight.time<20) ||
+        flight.time<(flight.readUntil??captionSeconds))return;
     if(flight.kind && (state.audio?.alertActive || waitingForCrew(flight.time)))return;
     const row=flight.rows[++flight.index];
     if(!row)return clearTransmission();
     if(flight.kind==='final' && !watch.canStart(flight.from+flight.index))return clearTransmission();
     flight.time=0;
     radio.stop();
-    caption(row);
     if(flight.kind==='final'){
+      // An interrupted decode never aired. Publish its caption on actual
+      // start, even if an alert cuts the source on the very next frame.
       const exchange=flight;
-      radio.play(row.role,row.line,watch.addressed,()=>{exchange.cancelled=true;});
-    }else radio.play(row.role,row.line);
+      exchange.pendingCaption=row;
+      radio.play(row.role,row.line,watch.addressed,()=>{exchange.cancelled=true;},startFinalVoice);
+      if(!radio.pending?.() || radio.speaking?.()!==false)showFinalCaption();
+    }else{
+      caption(row);
+      radio.play(row.role,row.line);
+    }
   }
   function sync(t){
     if(!gates[t.phase] || t.aborting){

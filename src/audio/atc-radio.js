@@ -1,5 +1,9 @@
 import { assembleSpeech, loadBank, transmit } from './atc-bank.js';
 
+const fallbackMs=1700,lateDecodeMs=650;
+export const radioStartSeconds=(fallbackMs+lateDecodeMs)/1000;
+const defaultVolumes={master:1,voice:1};
+
 // Local voices only. An unavailable, blocked or silent speech engine must
 // never hold the aircraft or send flight information to a remote service.
 const alphabet='Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(' ');
@@ -32,9 +36,10 @@ export function stationFor(role,text) {
 
 // The longest voice in the lazy apron bank is 3.14 s. Keep a short guard
 // for PTT tails without importing the sound bank before the first service.
+const apronVoice=e=>e.kind==='apron-voice';
 export function apronSpeaking(audio) {
   if(!audio?.context || audio.muted)return false;
-  const last=audio.trace?.findLast?.(e=>e.kind==='apron-voice');
+  const last=audio.trace?.findLast?.(apronVoice);
   return !!last && audio.context.currentTime-last.t<3.4;
 }
 
@@ -46,7 +51,7 @@ function volume(state,env) {
   const gain=audio.radioVoiceGain;
   if(gain!=null)return .85*gain;
   if((audio.alertPrefs?.voice||'all')!=='all')return 0;
-  const {master=1,voice=1}=audio.volumes||{};
+  const {master=1,voice=1}=audio.volumes||defaultVolumes;
   return .85 * (master*voice)**2;
 }
 
@@ -55,23 +60,31 @@ function volume(state,env) {
 export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   const takes=new Map();
   let current=null;
-  function release(call){
+  function release(call,cancelled=false){
     if(current!==call)return;
+    // A late timeout or synthesis error can race an alert before the next
+    // update. Only a still-valid silent turn may fall back to a caption.
+    if(!cancelled && !call.started && !valid(call))cancelled=true;
     current=null;
     if(call.timer)env.clearTimeout(call.timer);
-    if(call.utterance)call.utterance.onend=call.utterance.onerror=null;
+    if(call.utterance)call.utterance.onstart=call.utterance.onend=call.utterance.onerror=null;
     env.document?.removeEventListener?.('visibilitychange',stop);
     env.removeEventListener?.('pagehide',stop);
+    if(cancelled)call.onCancel?.();
   }
-  function stop(){
+  function stop(cancelled=true){
     const call=current;
     if(!call)return;
-    release(call);
-    call.onCancel?.();
+    release(call,cancelled);
     try { call.cancel?.(); } catch { /* browser may already be closing */ }
   }
   function valid(call){
     return state.audio===call.audio && volume(state,env)===call.level && (!call.guard || call.guard());
+  }
+  function started(call){
+    if(current!==call || call.started)return;
+    call.started=true;
+    call.onStart?.();
   }
   function local(call,waiting=false){
     if(current!==call)return false;
@@ -88,6 +101,11 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
           const voice=voices[index]||voices[1]||voices[0];
           u.voice=voice;u.lang=voice.lang;u.volume=call.level;
           u.rate=1.03;u.pitch=[.92,1.06,1][index];
+          u.onstart=()=>{
+            if(current!==call)return;
+            if(!valid(call))return stop();
+            started(call);
+          };
           u.onend=u.onerror=()=>release(call);
           call.cancel=()=>synth.cancel();
           synth.speak(u);
@@ -98,7 +116,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     // If no local English voice can speak, allow an already in-flight
     // recording a final bounded interval, with the same cancellation guard.
     if(waiting && current===call && valid(call)){
-      call.timer=env.setTimeout(()=>release(call),650);
+      call.timer=env.setTimeout(()=>release(call),lateDecodeMs);
       return true;
     }
     // Missing audio is a caption-only turn. It must not re-queue itself.
@@ -112,14 +130,14 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   function warm(role,text=''){
     if(canRecord() && volume(state,env))void readBank(role,env,speakable(text),stationFor(role,text));
   }
-  function play(role,text,guard,onCancel) {
+  function play(role,text,guard,onCancel,onStart) {
     const level=volume(state,env);
     if(!level || current || (guard && !guard()))return false;
-    const call=current={role,guard,onCancel,spoken:speakable(text),level,audio:state.audio};
+    const call=current={role,guard,onCancel,onStart,started:false,spoken:speakable(text),level,audio:state.audio};
     env.document?.addEventListener?.('visibilitychange',stop);
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
-    call.timer=env.setTimeout(()=>local(call,true),1700);
+    call.timer=env.setTimeout(()=>local(call,true),fallbackMs);
     readBank(role,env,call.spoken,stationFor(role,text)).then(bank=>{
       if(current!==call || !call.timer)return;
       env.clearTimeout(call.timer);
@@ -128,10 +146,17 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
       const take=takes.get(role)??0;
       const buffer=assembleSpeech(call.audio.context,call.spoken,bank,take);
       if(!buffer)return local(call);
+      // The audio clock keeps advancing while the PCM is assembled.
+      if(current!==call)return;
+      if(call.guard && !call.guard())return stop();
       takes.set(role,(take+1)%3);
       call.grace=buffer.duration+2.2;
       call.cancel=transmit(call.audio,role,buffer,()=>release(call));
-    }).catch(()=>local(call));
+      started(call);
+    }).catch(()=>{
+      // The timeout may already have handed the line to the local engine.
+      if(!call.utterance && !call.started)local(call);
+    });
     return true;
   }
   function busy(){
@@ -139,5 +164,6 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     return !!current;
   }
   const grace=()=>current?.utterance?18:current?.grace||0;
-  return {play,stop,busy,warm,grace,pending:()=>!!current};
+  // A pending decode or queued utterance owns the channel but is still silent.
+  return {play,stop,busy,warm,grace,pending:()=>!!current,speaking:()=>!!current?.started};
 }
