@@ -111,6 +111,7 @@ const CSS = `
 .gkn-hint { position: absolute; left: 0; bottom: 0; right: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; pointer-events: none; padding: 16px 14px 9px;
   background: linear-gradient(180deg, rgba(4, 9, 18, 0), rgba(4, 9, 18, .62));
   font-size: 11.5px; font-weight: 600; color: rgba(220, 232, 248, .62); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.gkn-hint.gkn-overstrip { background: linear-gradient(180deg, rgba(4,9,18,0), rgba(4,9,18,.8) 52%, rgba(4,9,18,.88)); }
 .gkn-hint b { color: rgba(240, 246, 255, .92); font-weight: 750; }
 .gkn-cur { position: absolute; left: 12px; top: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(8, 14, 26, .72); pointer-events: none;
   font: 650 11.5px var(--gk-mono); color: rgba(236, 244, 255, .85); opacity: 0; transition: opacity .15s; }
@@ -1163,11 +1164,17 @@ export function createNavMap({ hud, route }) {
     // runways (real width), then end labels when zoomed in
     ctx.lineCap = 'butt';
     const apts = chartAirports(airports(), localChart);
+    let underScale = false, underHint = false;
     for (const a of apts) for (const r of a.runways || []) {
       const [e0, e1] = r.ends || [];
       if (!e0 || !e1) continue;
-      ctx.beginPath(); ctx.moveTo(PX(e0.x,e0.z), PY(e0.z,e0.x)); ctx.lineTo(PX(e1.x,e1.z), PY(e1.z,e1.x));
+      const x0=PX(e0.x,e0.z), y0=PY(e0.z,e0.x), x1=PX(e1.x,e1.z), y1=PY(e1.z,e1.x);
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1);
       const w = Math.max(2.4, r.width * s);
+      if (!underHint && Math.max(y0,y1)>H-34-w/2 && Math.min(y0,y1)<H+w/2 &&
+          Math.max(x0,x1)>0 && Math.min(x0,x1)<W) underHint=true;
+      if (!underScale && Math.min(x0,x1)<224+w/2 && Math.max(x0,x1)>8-w/2 &&
+          Math.max(y0,y1)>H-74-w/2 && Math.min(y0,y1)<H+w/2) underScale=true;
       if (w < 14 || !tilesOn) {
         ctx.lineWidth = w + 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
         ctx.lineWidth = w; ctx.strokeStyle = a.military ? '#cfe3ff' : '#e9eef5'; ctx.stroke();
@@ -1355,21 +1362,27 @@ export function createNavMap({ hud, route }) {
     ctx.fill();
     ctx.restore();
     const edge = scaleEdge - scaleDrop;
-    scaleBar(16, H - edge - 20, s, 1000, 'km');
-    scaleBar(16, H - edge, s, NM, 'NM');
+    // An intersecting strip may be exactly as bright as the scale.
+    // Keep the position and both spans; increase only the local halo.
+    const rolling = worldChart && !!localChart?.geo;
+    const contrast = underScale && rolling;
+    hint.classList.toggle('gkn-overstrip', underHint && rolling);
+    scaleBar(16, H - edge - 20, s, 1000, 'km', contrast);
+    scaleBar(16, H - edge, s, NM, 'NM', contrast);
   }
-  function scaleBar(x, y, s, unit, name) {
+  function scaleBar(x, y, s, unit, name, contrast) {
     const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
     let n = nice[0];
     for (const v of nice) if (v * unit * s <= 150) n = v;
     const w = n * unit * s;
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.moveTo(x + w, y - 4); ctx.lineTo(x + w, y + 4);
-    ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+    if (contrast) { ctx.fillStyle = 'rgba(4,9,18,0.85)'; ctx.fillRect(x+w, y-4, 9, 8); }
+    ctx.lineWidth = contrast ? 6 : 3.4; ctx.strokeStyle = contrast ? 'rgba(4,9,18,0.85)' : 'rgba(0,0,0,0.5)'; ctx.stroke();
     ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const t = `${String(n).replace('.', ',')} ${name}`;
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
+    ctx.lineJoin = 'round'; ctx.lineWidth = contrast ? 6 : 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
 
