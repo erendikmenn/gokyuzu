@@ -62,7 +62,10 @@ self.onmessage=async ({data:job})=>{
       rgba=c.getImageData(0,0,size,size).data.buffer;
     } else ({counts,rgba}=surveyCover(c,tile,job,coverage.complete));
     if(coverage.failed)counts.bridgeFailed=true;
-    if(job.airport) {
+    // The catalogue and the cover worker race on a cold free flight.
+    // Preserve aeroways in the bounded city slot even if the nearest
+    // airport has not mounted yet. Ordinary tiles pay only a layer lookup.
+    if(job.airport || (job.city && tile.layers.aeroway)) {
       try { airport=airportGeometry(bytes,job); } catch { counts.airportFailed=true; }
     }
     if (job.city) {

@@ -157,6 +157,14 @@ if (!isMainThread) {
       assert.equal(reply.rgba?.byteLength,4*size*size);
       assert.ok(reply.city?.pos.length);
       assert.deepEqual(reply.airport,direct,'the cover worker delivers the same local vectors');
+      // A cold overflight asks for the central city tile before the
+      // airport catalogue has discovered its field. That slot remains
+      // resident while the field catches up, including at night.
+      const early = Uint8Array.from(gzipSync(input)).buffer;
+      worker.postMessage({...job,id:size+1,airport:false,bytes:early},[early]);
+      const [cold] = await once(worker,'message');
+      assert.deepEqual(cold.airport,direct,'keep aeroways for a late field in a loaded city tile');
+      assert.ok(cold.city?.pos.length);
       const {taxi,apron,taxiRefs,buildings,gates} = reply.airport;
       assert.equal(taxi.length,5,'leave every path and omit the runway');
       assert.deepEqual(reply.airport.omitTaxi,[1,3],'only paint the labelled copy of a coincident path');
