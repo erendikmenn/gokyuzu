@@ -20,12 +20,12 @@ function rig(target=16,panel=false){
   const state={view,readyAt:1,world,navRoute:{version:8},input:{state:input},def:{spec:{category:'airliner'}},
     simHost:{kind:'thread',model:view,step(){ticks++;}}};
   let ui,root;
-  const events=[];
+  const events=[],messages=[];
   if(panel){
     const {document}=setupPage({search:'?telemetry=0'});
     root=document.body;
     el('div','gkh-pause',root);
-    state.hud={element:root,mountLayer:b=>root.append(b),showMessage(){}};
+    state.hud={element:root,mountLayer:b=>root.append(b),showMessage:m=>messages.push(m)};
     ui=mountCruise(state,{active:true});
   }
   const c=ui?.cruise??createCruise(state,(rate,why)=>events.push([rate,why]));
@@ -48,7 +48,7 @@ function rig(target=16,panel=false){
     assert.equal(c.clock.rate,1);
     assert.equal(c.waitingRate,target);
   };
-  return {c,cycle,state,view,input,world,events,begin,ui,root,
+  return {c,cycle,state,view,input,world,events,begin,ui,root,messages,
     restore(){gap=false;},miss(){gap=true;},unsafe(){low=true;}};
 }
 for(const target of [2,4,8,16]){
@@ -102,9 +102,14 @@ for(const [why,trigger] of Object.entries(cases)){
   assert.equal(button.textContent,button.getAttribute('aria-label'));
   q.restore();q.cycle(60);q.ui.update(1000);
   assert.match(button.textContent,/1×.*1 sn.*8×/);
-  q.cycle(35);q.ui.update(1300);
+  assert.match(q.messages.at(-1),/Arazi hazır.*8×/);
+  q.miss(); q.cycle(); q.ui.update(1200);
+  assert.match(q.messages.at(-1),/yeniden yükleniyor/);
+  q.restore(); q.cycle(60); q.ui.update(1400);
+  assert.match(q.messages.at(-1),/Arazi hazır.*8×/);
+  q.cycle(35);q.ui.update(1600);
   assert.match(button.textContent,/2×.*Hızlanıyor.*8×/);
-  button.click();q.ui.update(1800);
+  button.click();q.ui.update(2100);
   assert.equal(q.state.cruise,null);
   assert.equal(q.c.clock.rate,1);
   assert.doesNotMatch(button.textContent,/8×/);

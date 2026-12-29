@@ -88,9 +88,10 @@ export function mountCruise(state, recorder, metrics) {
     if (result === 'saved') metrics?.saved();
     return result;
   }
-  let lastReason = '', nextUpdate = 0, announce = false;
+  let lastReason = '', nextUpdate = 0, announce = false, terrainReady = false;
   const cruise = createCruise(state, (rate, reason) => {
     metrics?.rate(rate);
+    terrainReady = false;
     nextUpdate = 0;
     announce = state.paused && (rate > 1 || !!cruise.armed);
     if (state.paused) refresh((rate > 1 || cruise.armed) && !recorder.active ? saveFlight() : '');
@@ -121,6 +122,11 @@ export function mountCruise(state, recorder, metrics) {
     const actual = clock.effectiveRate;
     const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
     const target = cruise.waitingRate;
+    if (target && clock.rate === 1 && terrainReady !== !!cruise.resumingIn) {
+      terrainReady = !!cruise.resumingIn;
+      // Replace the loading toast as soon as the countdown starts, even if a second gap interrupts it.
+      hud.showMessage(terrainReady ? 'Arazi hazır · ' + target + '× hızına dönülecek.' : 'Arazi yeniden yükleniyor.', 1500);
+    }
     const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
     const label = target ? clock.rate + '× · ' + waiting + ' · ' + target + '× · İptal'
       : armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
