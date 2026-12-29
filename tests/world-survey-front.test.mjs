@@ -42,7 +42,8 @@ for(const b of wings) {
         if(cell===M.blank_stucco&&bottom===14&&top===28&&c-a>15) {
           assert.ok(Math.abs(c-a-16)<1e-6);display++;
         }
-        if(cell===M.industrial_metal&&bottom===28)veil++;
+        if(cell===M.blank_stucco&&bottom===28)veil++;
+        if(cell===M.industrial_metal&&bottom===7.5)assert.ok(hi-lo<=3);
         if(cell===M.glass_blue&&length>60&&bottom===7.5&&top>70)curtain.add(u);
       },i,0,0,length,0,0,-127,length,-10,b.height);
       const area=bounds.reduce((sum,[l,r,m,n])=>sum+(r-l)*(n-m),0);

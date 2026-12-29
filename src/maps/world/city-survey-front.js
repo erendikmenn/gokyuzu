@@ -47,8 +47,11 @@ export function surveyWall(plan,panel,i,x,z,X,Z,nx,nz,length,bottom,top) {
   function face(a,b,cell,paint,l=0,r=length,start=0) {
     const w=r-l,opaque=cell===M.blank_stucco;
     const u=opaque?w/cell.width:Math.max(1,Math.round(w/cell.width));
-    const hi=opaque?b/cell.height:Math.round(b/plan.storey)*.5;
-    const lo=opaque?a/cell.height:a<0?a/cell.height:Math.round(a/plan.storey)*.5;
+    // Tall, closed service risers have only a few expansion joints.
+    // Window rows on the neighbouring glazed bays keep the floor pitch.
+    const rows=cell===M.industrial_metal?.125:.5;
+    const hi=opaque?b/cell.height:Math.round(b/plan.storey)*rows;
+    const lo=opaque?a/cell.height:a<0?a/cell.height:Math.round(a/plan.storey)*rows;
     panel(x+l*dx,z+l*dz,x+r*dx,z+r*dz,nx,nz,a,b,start,start+u,lo,hi,cell,paint,paint);
   }
   if(!plan.bands||!bays) {
@@ -71,12 +74,13 @@ export function surveyWall(plan,panel,i,x,z,X,Z,nx,nz,length,bottom,top) {
       }
     }
   } else if(bays===-2) {
-    face(7.5,14,M.industrial_metal,white);
+    face(7.5,14,M.blank_stucco,white);
     const margin=(length-16)/2;
     face(14,28,M.blank_stucco,white,0,margin);
     face(14,28,M.blank_stucco,display,margin,length-margin);
     face(14,28,M.blank_stucco,white,length-margin);
-    face(28,band,M.industrial_metal,white);
+    // Keep the long vertical seams of the pale veil uninterrupted.
+    face(28,band,M.blank_stucco,white);
   } else face(7.5,band,M.industrial_metal,metal);
   face(band,cap,M.glass_dark,glass);
   face(cap,top,M.blank_stucco,white);
