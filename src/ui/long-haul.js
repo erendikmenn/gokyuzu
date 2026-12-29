@@ -69,12 +69,12 @@ html.gk-touch .gkl-return { left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w
   .gkl-return.gkl-steady { min-height:44px; min-width:126px; white-space:nowrap; }
 }
 @media (max-width:369px) and (max-height:670px) {
-  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return.gkl-steady {
+  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return:is(.gkl-steady,.gkl-waiting) {
     bottom:106px; }
 }
 @media (min-width:462px) and (max-width:605px) and (max-height:439px) {
-  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return.gkl-steady {
-    left:calc(50% - 50px); max-width:146px; bottom:calc(12px + var(--gk-bottom,0px)); }
+  html:not(.gk-touch) .gkh.gkh-compact:has(.gkh-layer:not(.gkh-off) > .gkh-sys) .gkl-return:is(.gkl-steady,.gkl-waiting) {
+    left:calc(50% - 50px); max-width:min(166px,100% - 332px); bottom:calc(12px + var(--gk-bottom,0px)); }
 }
 @media (max-height: 530px) { .gkh .gkh-pause:has(.gkl-panel) { gap:7px; } .gkl-panel { gap:4px; } }
 `;
