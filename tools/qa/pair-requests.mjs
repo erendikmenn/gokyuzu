@@ -26,6 +26,11 @@ async function measure(response) {
 export function trackPairRequests(page, report, onIssue) {
   const failed=new Map(), received=new WeakMap(), pending=new Map(), unresolved=new Set();
   const history=report.responses??={}, events=report.requestEvents??=[];
+  // Only a request started after a failure can resolve it. A previous
+  // response may deliver *both* its headers and its body much later.
+  const started=new WeakMap();
+  let generation=0;
+  page.on('request',request=>started.set(request,generation));
   function describe(request) {
     const path=new URL(request.url()).pathname;
     const method=request.method();
@@ -47,7 +52,7 @@ export function trackPairRequests(page, report, onIssue) {
   function note(row,status,done=false) {
     (history[row.key]??=[]).push(status);
     if(done)failed.delete(row.key);
-    else failed.set(row.key,row);
+    else failed.set(row.key,++generation);
     update(row.key);
     const event={time:Date.now(),path:row.path,range:row.range,status,resolved:done};
     events.push(event);
@@ -79,16 +84,17 @@ export function trackPairRequests(page, report, onIssue) {
       if(request.method()==='GET')check={response,expected,known};
     }
     // Headers can be followed by a cancelled or truncated body.
-    // Capture the actual failure observed by this response. A newer error
-    // on the same range can arrive before this body has finished decoding.
-    received.set(request,{row,status,check,retry:failed.get(row.key)});
+    received.set(request,{row,status,check});
     pending.set(row.key,(pending.get(row.key)||0)+1);
     update(row.key);
   });
   function complete(request,entry,issue) {
     if(!finish(request,entry))return;
     if(issue)note(entry.row,issue);
-    else if(entry.retry && entry.retry===failed.get(entry.row.key))note(entry.row,entry.status,true);
+    else {
+      const failure=failed.get(entry.row.key);
+      if(failure && started.get(request)>=failure)note(entry.row,entry.status,true);
+    }
   }
   page.on('requestfinished',request=>{
     const entry=received.get(request);

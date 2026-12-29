@@ -19,6 +19,7 @@ function send(range,status,{path=file,method='GET',headers={},error,finish=true,
   const req={url:()=> 'https://example.com'+path+'?secret=x',method:()=>method,
     headers:()=>({range}),failure:()=>({errorText:error}),
     sizes:()=>{reads.push('sizes');return sizes?.();}};
+  page.emit('request',req);
   if(status)page.emit('response',{request:()=>req,status:()=>status,headers:()=>headers,
     body:()=>{reads.push('body');return body?.();}});
   if(error)page.emit('requestfailed',req);
@@ -138,6 +139,22 @@ send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
 await expectReads('body');
 assert.equal(unresolved.size,0);
 assert.equal(report.requestEvents.at(-1).resolved,true);
+
+// Start A, then B for the same range. B fails while A is still waiting
+// for headers. Only a new request C can repair B, even if A is complete.
+const older=send(first,0,{finish:false});
+send(first,502);
+const before=report.requestEvents.length;
+page.emit('response',{request:()=>older,status:()=>206,headers:()=>synthetic,
+  body:async()=>{reads.push('body');return Buffer.alloc(100);}});
+page.emit('requestfinished',older);
+await expectReads('body');
+assert.deepEqual([...unresolved],[firstKey],'headers cannot reorder range attempts');
+assert.equal(report.requestEvents.length,before);
+send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+assert.deepEqual(report.responses[firstKey].slice(-2),[502,206]);
 
 // A full archive must include the last requested byte, even for a nonzero offset.
 const tail='bytes=50-149',tailKey=file+' '+tail;
