@@ -1,4 +1,5 @@
 // Opt-in reader for tools/geo/world/build.py. No registry hooks, background work or data until the first query.
+import { completeRunway } from './runway-survey.js';
 import { RAD, R, validPoint, deltaLon, distanceM } from './geo.js';
 export { distanceM };
 export { runwaySuitability, runwayStart } from './runways.js';
@@ -81,7 +82,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       const fields = new Map();
       for (const f of rows) {
         if (!validPoint(f) || !f.id || fields.has(f.id) || !Array.isArray(f.runways)) throw new Error('Invalid airport');
-        const airport = { ...f, provenance: index.provenance };
+        const airport = completeRunway({ ...f, provenance: index.provenance }, index.revision);
         fields.set(f.id, local ? local.applyAip(airport, index.revision) : airport);
       }
       return fields;
