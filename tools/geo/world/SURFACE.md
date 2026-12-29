@@ -35,6 +35,36 @@ Check the data and game consumers with `node tests/world-surface-stream.test.mjs
 `node tests/world-survey-stream.test.mjs`, `node tests/world-game-terrain.test.mjs`,
 `node tests/lagoon.test.mjs` and `python tools/geo/world/test_surface.py`.
 
+## Correcting glacial imagery gaps
+
+Some annual RGBNIR composites contain no observations over bright ice. Use
+an independent [2021 WorldCover classification](https://esa-worldcover.org/en/data-access)
+to identify gaps. Prepare the following local inputs in the geo environment.
+
+- `pages.json` maps the original S2 and height keys to their unmodified
+  `[digest, offset, size]` byte ranges. Use the S2 keys selected for this pass.
+  For each degree include its `h52/X-Y` or `v1/dem/X/Y.gz` row.
+- `files.json` maps each digest to a local binary path.
+- `crops/cover/s2_N_X_Y.npy` is the north-up 512 × 512 uint8 class grid from
+  the v200 map. Sample nearest at each image pixel centre. At N pages per
+  degree, longitude goes from X/N − 180 eastward and latitude from
+  90 − Y/N southward, each by 1/N of a degree. Crops without ice can be omitted.
+- Optional `crops/second/s2_N_X_Y.npy` holds 2020 RGBNIR reflectance in
+  1/10000 units with shape 4 × 512 × 512, bilinear resampling, zeros for gaps.
+
+```sh
+python3 -B tools/geo/world/glacier_pack.py pages.json files.json crops ice
+python3 -B tools/geo/world/survey_index.py base.json merged surveys --ice ice/corrections.json
+python3 -B -m unittest discover -s tools/geo/world -p 'test_glacier*.py'
+```
+
+Use a fresh output directory and the original survey packs as the input to
+the second command. The builder rejects stale byte ranges and repeated
+overrides. It only replaces classified high ice and its bare margins.
+`pixels.json` counts prior observations and topographic estimates separately.
+Rock is a subset of these counts. Check lake shores, low coastal ice,
+mixed-resolution joins and opposite flight headings before release.
+
 ## Data credits
 
 - Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled snow, ice and bare ground classes.

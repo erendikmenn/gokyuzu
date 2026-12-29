@@ -88,14 +88,15 @@ def manifests(paths):
             yield from parts
 
 
-def enhance(base, entries, filenames, remember):
-    """Repoint only exact previous MVT ranges, no runtime fallback or extra fetch."""
+def enhance(base, entries, filenames, remember, prefix='osm/'):
+    """Replace only an exact immutable source in the permitted data layer."""
     changed=set()
     for path in filenames:
         for key,(before,after) in json.loads(path.read_bytes()).items():
             rows = base if key in base else entries
-            if not key.startswith('osm/') or key in changed or rows.get(key) != before:
-                raise ValueError('Stale or ambiguous footprint source '+key)
+            if (not key.startswith(prefix) or key in changed or
+                    key not in rows or rows[key] != before):
+                raise ValueError('Stale or ambiguous survey source '+key)
             code(key)
             remember(path, key, after)
             rows[key] = after
@@ -103,7 +104,7 @@ def enhance(base, entries, filenames, remember):
     return len(changed)
 
 
-def build(base, sources, out, improvements=()):
+def build(base, sources, out, improvements=(), ice=()):
     index = json.loads(base.read_bytes())
     entries, files, hist = {}, {}, collections.Counter()
     lengths = {}
@@ -132,7 +133,8 @@ def build(base, sources, out, improvements=()):
             hist[KINDS[code(key) >> 29]] += 1
             entries[key] = row
     improved = enhance(index, entries, improvements, remember)
-    if improved:
+    repaired = enhance(index, entries, ice, remember, 's2/')
+    if improved or repaired:
         used = {v[0] for rows in (index,entries) for v in rows.values()}
         for h in set(files).difference(used):
             del files[h],lengths[h]
@@ -143,7 +145,7 @@ def build(base, sources, out, improvements=()):
     atomic(part, payload)
     files[h] = str(part)
     index['survey52'] = [h,0,len(payload)]
-    info = dict(verified=len(files), rows=len(entries), improved=improved, kinds=dict(hist), digest=h,
+    info = dict(verified=len(files), rows=len(entries), improved=improved, repaired=repaired, kinds=dict(hist), digest=h,
                 bytes=len(payload), regionBytes=sum(lengths.values()))
     for name, obj in [('files',files),('stats',info),('map',index)]:
         atomic(out/(name+'.json'),json.dumps(obj, separators=(',',':')).encode())
@@ -156,5 +158,6 @@ if __name__ == '__main__':
     ap.add_argument('out', type=Path)
     ap.add_argument('sources', type=Path, nargs='+')
     ap.add_argument('--improve', type=Path, action='append', default=[])
+    ap.add_argument('--ice', type=Path, action='append', default=[], help='glacier_pack.py corrections.json')
     args = ap.parse_args()
-    print(json.dumps(build(args.base, args.sources, args.out, args.improve)))
+    print(json.dumps(build(args.base, args.sources, args.out, args.improve, args.ice)))
