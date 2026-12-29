@@ -86,6 +86,10 @@ function groundTone(rgba) {
 // Two common cases need no full alpha image. Uniform pages store a single
 // byte, two-colour pages keep a one-bit index. Antialiased coastlines use
 // 16×16 blocks. Constant blocks only occupy one word in the lookup table.
+function blockStart(block) {
+  return ((block>>5)*side+(block&31))*64+3;
+}
+
 function packedAlpha(rgba,previous) {
   const first=rgba[3];
   let i=7;
@@ -104,7 +108,7 @@ function packedAlpha(rgba,previous) {
   const index=previous?.index??new Uint16Array(32*32);
   let dirty=0;
   for(let block=0;block<index.length;block++){
-    const start=((block>>5)*side+(block&31))*64+3,value=rgba[start];
+    const start=blockStart(block),value=rgba[start];
     index[block]=value;
     search:for(let y=0;y<16;y++){
       const line=start+y*side*4;
@@ -117,7 +121,7 @@ function packedAlpha(rgba,previous) {
   const data=new Uint8Array(256*dirty);
   for(let block=0;block<index.length;block++)if(index[block]>=256){
     let dest=(index[block]-256)*256;
-    const start=((block>>5)*side+(block&31))*64+3;
+    const start=blockStart(block);
     for(let y=0;y<16;y++) {
       const line=start+y*side*4;
       for(let x=line;x<line+64;x+=4)data[dest++]=rgba[x];
@@ -210,7 +214,7 @@ export function createSurveyImagery(renderer, u, quality) {
     const kind=source?.kind ?? (isBlueMarble(image)?1:0);
     const previous=masks[tile.slot];
     if(tile.n===20)tones[tile.slot]=null;
-    const next=kind===2&&tile.n>=4?maskOf(image,coverage,previous,tones,tile):null;
+    const next=kind===2?maskOf(image,coverage,previous,tones,tile):null;
     stats.contactPages+=(next!==null)-(previous!==null);
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
     masks[tile.slot]=next;
@@ -302,14 +306,17 @@ export function createSurveyImagery(renderer, u, quality) {
     return support;
   }
   function water({lon,lat}) {
-    // 4/degree supplies the background at a fading edge, never a new
-    // standalone contact mask in a region with no 20/50 survey.
+    // A real 1/degree survey remains visible through a gap at 4/degree.
+    // Like worldPhoto, start both background fades with full support.
     lower=0;upper=255;detail=false;
+    contact(lon,lat,1,0,1);
     const base=contact(lon,lat,4,9,1);
     const near=contact(lon,lat,20,18,base);
     if(high)contact(lon,lat,50,31,near);
-    if(!detail)return null;
-    return lower>=80?false:upper<80?true:null;
+    // Confirmed dry land continues across an empty fine slot. A coarse
+    // mask alone must not declare a water collision on a narrow pier.
+    if(lower>=80)return false;
+    return detail&&upper<80?true:null;
   }
   function infield({lon,lat}) {
     const x=wrap(Math.floor((lon+180)*20),7200),y=Math.floor((90-lat)*20);

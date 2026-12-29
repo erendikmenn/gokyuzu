@@ -23,13 +23,14 @@ globalThis.OffscreenCanvas=class {
   };}
 };
 const renderer={initTexture(){},copyTextureToTexture(){}};
-async function join(n,mask,longitude=0,parent,fill) {
+async function join(n,mask,longitude=0,parent,fill,overview) {
   const at=(x,y)=>({lon:longitude+x/(512*n),lat:-y/(512*n),altitudeM:500});
   const ids=new Map();
   for(let dy=-1;dy<=0;dy++)for(let dx=-1;dx<=0;dx++) {
     const x=((longitude+180+360)*n+dx)%(360*n),y=90*n+dy;
     const alpha=mask[dx+1+(dy+1)*2];
     if(alpha!=null)ids.set('s2/'+n+'/'+x+'/'+y+'.webp',alpha);
+    if(overview!=null)ids.set('s2/1/'+((longitude+540+dx)%360)+'/'+(90+dy)+'.webp',overview);
     if(parent!=null){
       const p=n===50?20:4;
       const px=((longitude+540)*p+dx)%(360*p),py=90*p+dy;
@@ -43,11 +44,17 @@ async function join(n,mask,longitude=0,parent,fill) {
   globalThis.irtifaSurface=async id=>ids.has(id)?new Uint8Array([ids.get(id)]):null;
   const u={},layer=createSurveyImagery(renderer,u,{id:n===50?'high':'low'});
   for(let i=0;i<25;i++){layer.update(at(.01,.01),.17);await new Promise(r=>setImmediate(r));}
-  assert.equal(layer.stats.contactPages,ids.size);
   assert.equal(layer.stats.waterRimKiB,0,'full masks also supply border alpha');
   const before=reads;
   return {at:(x,y)=>layer.water(at(x,y)),cells:u.uPhotoPage.value,stats:layer.stats,
-    close(){assert.equal(reads,before);layer.dispose();assert.equal(layer.stats.waterRimKiB,0);assert.equal(layer.stats.contactPages,0);assert.equal(layer.stats.waterMaskKiB,0);}};
+    close(){
+      assert.equal(layer.stats.contactPages,ids.size);
+      assert.equal(reads,before);
+      layer.dispose();
+      assert.equal(layer.stats.waterRimKiB,0);
+      assert.equal(layer.stats.contactPages,0);
+      assert.equal(layer.stats.waterMaskKiB,0);
+    }};
 }
 // At a missing northwest corner the shader's surveyJoin has zero
 // support. A partial fine blend would report 255/4 = 63.75 (water)
@@ -57,7 +64,7 @@ for(const longitude of [0,-180])for(const wet of [false,true]) {
   const missing=await join(50,[null,other,other,parentAlpha],longitude,parentAlpha);
   assert.equal(missing.at(0,0),wet,'missing diagonal uses the parent at the corner');
   assert.equal(missing.at(.01,.01),wet,'missing diagonal inside the half-texel');
-  assert.equal(missing.at(.5,.5),wet,'centre still belongs to the fine page');
+  assert.equal(missing.at(.5,.5),wet,'the geographic fade continues past the border texel');
   missing.close();
 
   for(const side of [0,1,2]) {
@@ -189,6 +196,24 @@ for(const n of [50,20]) {
   assert.equal(unsupported.at(108,108),true,'fully supported water');
   unsupported.close();
 }
+// With no 4/degree or 50/degree image, a dry 1/degree survey is
+// still visible behind the fading 20/degree page, including at 0 m.
+for(const longitude of [0,-180]) {
+  const dry=await join(20,[null,null,null,255],longitude,null,null,255);
+  assert.equal(dry.at(20,20),false,'dry overview supports a dry detail corner');
+  assert.equal(dry.at(20,256),false,'dry overview supports a dry detail edge');
+  assert.equal(dry.at(-20,256),false,'dry terrain continues into the missing page');
+  dry.close();
+  const wet=await join(20,[null,null,null,255],longitude,null,null,0);
+  assert.equal(wet.at(20,256),true,'a wet survey may dominate a faint dry edge');
+  assert.equal(wet.at(108,256),false,'dry detail dominates inside');
+  wet.close();
+  const seam=await join(20,[null,null,null,0],longitude,255);
+  assert.equal(seam.at(1,256),false,'4/degree remains visible under the fading tile');
+  assert.equal(seam.at(-1,256),false,'the same dry 4/degree land across the empty slot');
+  assert.equal(seam.at(109,256),true,'fine water in the interior is authoritative');
+  seam.close();
+}
 const coarse=await join(20,[null,null,null,null],0,0);
 assert.equal(coarse.at(.5,.5),null,'4/degree is a background only');
 coarse.close();
@@ -202,4 +227,4 @@ for(let y=0;y<512;y+=7)for(let x=0;x<512;x+=3){
   if(x<511)assert.equal(blocks.at(x+.75,y+.5),(.75*value+.25*((value+3)%256))<80,'linear '+[x,y]);
 }
 blocks.close();
-console.log('PASS contact at 4/20/50 fades, four-way joins, fractional borders, expiry and disposal');
+console.log('PASS contact at 1/4/20/50 fades, four-way joins, fractional borders, expiry and disposal');

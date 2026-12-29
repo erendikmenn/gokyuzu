@@ -101,7 +101,7 @@ globalThis.createImageBitmap=async bytes=>{
   return {width:size,height:size,close(){}};
 };
 globalThis.OffscreenCanvas=class {
-  getContext(){return {canvas:this,drawImage(){}};}
+  getContext(){return {canvas:this,drawImage(){},clearRect(){},getImageData(){return {data:new Uint8Array(512*512*4).fill(255)};}};}
   transferToImageBitmap(){return {width:512,height:512,close(){}};}
 };
 globalThis.irtifaAtlas=createAtlas('https://local.invalid/',async()=>new Uint8Array([2,3]));
@@ -110,9 +110,11 @@ const belgium={lon:3.79,lat:50.9,altitudeM:8488};
 for(let i=0;i<48;i++){border.update(belgium,.17);await new Promise(resolve=>setImmediate(resolve));}
 assert.equal(border.stats.colourSource,'bmng');
 assert.equal(border.stats.colourPage,'atlas40/36-7');
+assert.equal(border.water(belgium),null,'the fallback atlas has no survey alpha');
 border.update({...belgium,lon:4.1},.01);
 assert.equal(border.stats.colourSource,'survey-1');
 assert.equal(border.stats.colourPage,'s2/1/184/39.webp');
+assert.equal(border.water({...belgium,lon:4.25}),false,'a visible 1/degree survey can confirm dry land');
 border.update({...belgium,lon:7.1},.01);
 assert.equal(border.stats.colourSource,'overview');
 assert.equal(border.stats.colourPage,null,'no stale survey page after crossing the slot boundary');
