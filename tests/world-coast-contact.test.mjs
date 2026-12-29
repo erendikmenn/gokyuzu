@@ -37,7 +37,10 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   const mask=()=>beachContacts(field,bytes.buffer,size,night);
   const before=mask();
   assert.equal(before.byteLength,size**2/8);
-  const dry=()=>beachAt(mask(),size,.47,.5);
+  // Test the changed texel itself and a point between it and its dry
+  // neighbour. At .47/.5 the changed texel contributes only 40% or less.
+  const x=(p/4)%size,y=Math.floor(p/4/size);
+  const dry=(fraction=1)=>beachAt(mask(),size,(x-1.5+fraction)/(size-2),(y-.5)/(size-2));
   assert.equal(dry(),true);
   assert.equal(beachAt(before,size,.21,.5),false,'sand far from a coast');
   assert.equal(beachAt(before,size,.51,.5),false,'polygon extending into the sea');
@@ -46,6 +49,25 @@ test('only dry mapped beach beside marine water '+size+(night?' night':' day'),(
   if(night)bytes[p+3]=249;
   else bytes[p+2]=46;
   assert.equal(dry(),false,'partially covered water edge');
+  assert.equal(dry(.9),false,'mostly wet partial edge');
+  assert.equal(dry(.1),true,'filter land coverage before deciding whether a wheel touches water');
+  const coverage=night?249/255:1-((46/255+.055)/1.055)**2.4;
+  const threshold=.015/(1-coverage);
+  assert.equal(dry(threshold-.001),true);
+  assert.equal(dry(threshold+.001),false);
+  assert.equal(beachAt(mask(),size,.47,.5),true,'one partial texel among three dry neighbours');
+  // Diagonally opposite equal samples must interpolate along both axes.
+  const channel=night?3:2;
+  const q=p-4*size-4+channel;
+  const saved=bytes[q];
+  bytes[q]=bytes[p+channel];
+  const both=mask();
+  for(const fx of [.1,.45,.8,.99])for(const fy of [.05,.4,.95]){
+    const mixed=(1-fx)*(1-fy)+fx*fy;
+    assert.equal(beachAt(both,size,(x-1.5+fx)/(size-2),(y-1.5+fy)/(size-2)),
+      mixed*(1-coverage)<=.015,'diagonal partial texels '+fx+', '+fy);
+  }
+  bytes[q]=saved;
   if(night)return;
   bytes[p+2]=0;
   bytes[p]=234;
