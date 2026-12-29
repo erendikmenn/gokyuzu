@@ -452,7 +452,7 @@ export function streamRegions(ctx,base,registry,factories){
     original.prepareDeparture?.(position);
     if(moved || frameRevision!==utm.revision){
       frameRevision=utm.revision;
-      original.reproject?.();
+      original.reproject?.(position);
     }
   }
   function supplementFor(pack,position) {

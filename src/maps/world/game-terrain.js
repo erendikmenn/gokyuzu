@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { openingSurvey } from './opening-survey.js';
 import { fieldWindow } from './vicinity.js';
-import { freeDeparture } from './free-airfield.js';
+import { freeDeparture, moveGuidance } from './free-airfield.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
@@ -227,7 +227,7 @@ export function createGameTerrain(ctx) {
       if(!value)return null;
       for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
       object.add(group);
-      return {airport,group,value};
+      return {airport,field,group,value};
     },
     remove({group,value}) {
       value.dispose();
@@ -328,7 +328,17 @@ export function createGameTerrain(ctx) {
     },
     trackFreeRoute:departure?.track,
     prepareDeparture:departure?.prepare,
-    reproject() {
+    reproject(position) {
+      // During prolonged flight over a dense region even the extended
+      // free-grid radius can be crossed with up to three live aerodromes.
+      // Replace pavement and guidance together, before the next queries.
+      if(position)windowed?.reproject(({field},mount)=>{
+        const next=map.projectField(field,utm), centre=next.airport.center;
+        if(Math.hypot(centre.x-position.x,centre.z-position.z)>50000)return null;
+        const item=mount(next);
+        if(item)moveGuidance(runways,next.airport,departure?.route);
+        return item;
+      });
       bridges?.reproject();
       city.reproject?.();
       // These two small catalogues cache projected coordinates, even

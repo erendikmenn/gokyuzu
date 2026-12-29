@@ -43,3 +43,36 @@ assert.equal(sim.isOnRunway(0,520),true);
 assert.equal(sim.isOnRunway(2100000,450),false);
 assert.equal(sim.isOnRunway(2150000,520),false);
 console.log('PASS airborne approach identity and runway contact follow the loaded fields');
+
+// The position may stay in the same 5.5 km lookup cell after the
+// projection changed. Invalidate both an in-flight request and an already
+// projected queue; old coordinates must not become a new field later.
+{
+  const jobs=[];
+  const loaded=[];
+  let frame=0;
+  const stream=fieldWindow({anchors:[],stats:{},
+    find:()=>new Promise(resolve=>jobs.push(resolve)),
+    project:airport=>({airport,frame}),mount:v=>{loaded.push(v);return v;},
+    remove(){},changed(){}});
+  const p={x:10,z:20};
+  stream.update(p);
+  frame++;
+  stream.reproject(()=>assert.fail());
+  jobs.shift()(rows('LFPG'));
+  await Promise.resolve();
+  stream.update(p);
+  assert.equal(loaded.length,0);
+  jobs.shift()(rows('KSFO'));
+  await Promise.resolve();
+  frame++;
+  stream.reproject(()=>assert.fail());
+  stream.update(p);
+  assert.equal(loaded.length,0);
+  jobs.shift()(rows('KJFK'));
+  await Promise.resolve();
+  stream.update(p);
+  assert.deepEqual(loaded.map(v=>[v.airport.icao,v.frame]),[['KJFK',2]]);
+  stream.dispose();
+}
+console.log('PASS pending and queued nearby replies cannot be reused in another flight grid');

@@ -3,9 +3,10 @@
 // code. No physical aircraft state is teleported during the landing test.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { card, net, quality } from './small-world.mjs';
+import { card, net, quality, seconds } from './small-world.mjs';
 import { sample } from './world-airfield-fixtures.mjs';
 import { worldAnchor, airportRecord } from '../src/maps/world/game-map.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 import { freeDeparture } from '../src/maps/world/free-airfield.js';
 import { distanceM } from '../src/maps/world-airports/geo.js';
 import { worldGate } from '../src/maps/world/game-gate.js';
@@ -158,4 +159,66 @@ assert.equal(disposed,1,'releasing nearby slots must not remove the primary from
 const trip=worldAnchor(source,sample('KJFK'));
 assert.equal(freeDeparture({map:{...trip,projectField:airportRecord},runways:trip.runways}),null);
 console.log('PASS free return, datum reset, checkpoint, A350 wheels, approach references and gate');
+
+// A continuously dense area can keep a nearby airport in view until the
+// second, mandatory (560 km) grid handoff. Place three fixture strips
+// north/south of the crossing. Their lateral errors grow with distance.
+{
+  const map=fixture(), {utm,runways}=map;
+  function offset(id,z) {
+    const field=sample(id), local=freeGrid(field);
+    function transfer(p) {
+      const [x,n]=local.fwd(p.lon,p.lat);
+      return utm.inv(560000+x,n-z);
+    }
+    return {...field,...transfer(field),distanceM:z,elevationM:92,
+      runways:field.runways.map(r=>({...r,a:transfer(r.a),b:transfer(r.b)}))};
+  }
+  const records=[offset('SBGR',4000),offset('EGLL',17000),offset('YSSY',30000)];
+  map.findFields=async()=>records;
+  const world=await create(map), t=world.terrain;
+  const pos=position(556000,0);
+  t.updateSigns(pos);
+  for(let i=0;i<records.length;i++){
+    await seconds(.11);
+    t.updateSigns(pos);
+  }
+  const ends=runwayEnds(runways).filter(e=>e.airport==='YSSY');
+  assert.equal(ends.length,2);
+  const route=createRoute();
+  t.trackFreeRoute(route);
+  route.setPosition(pos.x,pos.z,0);
+  route.setApproach(ends[0],'airliner');
+  const fixes=route.approach.points.map(p=>approachGeometry(ends[0],p.x,p.z));
+  assert.equal(t.fields.length,4);
+  t.preparePosition(pos);
+  assert.equal(utm.revision,0);
+  pos.x=560001;
+  t.preparePosition(pos);
+  assert.equal(utm.revision,1);
+  assert.equal(t.fields.length,3);
+  assert.equal(route.approach.rw,ends[0]);
+  for(const [i,p] of route.approach.points.entries()){
+    const at=approachGeometry(ends[0],p.x,p.z);
+    assert.ok(Math.abs(at.along-fixes[i].along)<.001 && Math.abs(at.lateral-fixes[i].lateral)<.001);
+  }
+  for(const record of records){
+    const ref=runwayEnds(runways).find(e=>e.airport===record.id);
+    const gate=t.fields.find(f=>f.gate?.icao===record.id).gate;
+    const current=airportRecord(record,utm).airport;
+    const stop=worldGate(current,utm).stop;
+    assert.ok(Math.hypot(stop.x-gate.stop.x,stop.z-gate.stop.z)<.001);
+    const a=record.runways[0].a;
+    const [x,n]=utm.fwd(a.lon,a.lat);
+    assert.ok(Math.hypot(ref.px-x,ref.pz+n)<.001);
+    assert.equal(world.runwayAt(x+ref.dx*600,-n+ref.dz*600)?.airport,record.id);
+    assert.equal(t.object.children.filter(o=>o.name==='nearby-'+record.id).length,1);
+  }
+  t.resetOrigin();t.preparePosition(start);
+  assert.equal(t.fields.length,1);
+  assert.equal(runways.nearby.length,0);
+  t.dispose();
+}
+console.log('PASS nearby fields at the mandatory free-flight grid handoff');
+
 process.exit(0);

@@ -4,11 +4,7 @@
 import { runwayEnds, nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 
 function moveRunways(runways, projected, route) {
-  const airport=runways.airports[0], navigation=runwayEnds(runways);
-  // The approach, WASM and landing consumers hold these exact objects.
-  // Preserve their references as well as the array of selectable ends.
-  const active=route?.approach?.rw;
-  const previous=active?.airport===airport.icao ? {...active} : null;
+  const airport=runways.airports[0];
   Object.assign(airport.center,projected.center);
   for(const [i,r] of airport.runways.entries()){
     const next=projected.runways[i];
@@ -16,9 +12,19 @@ function moveRunways(runways, projected, route) {
     r.length=next.length;
     for(const [j,end] of r.ends.entries())Object.assign(end,next.ends[j]);
   }
+  moveGuidance(runways,projected,route);
+}
+
+// The approach, WASM and landing consumers hold these exact objects.
+// Preserve both the stable departure and each neighbouring airport's
+// part of the published list, independently of its current ordering.
+export function moveGuidance(runways, projected, route) {
+  const navigation=runwayEnds(runways).filter(e=>e.airport===projected.icao);
+  const active=route?.approach?.rw;
+  const previous=navigation.includes(active) ? {...active} : null;
   const fresh=runwayEnds({airports:[projected]});
   for(const [i,end] of fresh.entries())Object.assign(navigation[i],end);
-  if(previous && navigation.includes(active))route.realignApproach?.(previous);
+  if(previous)route.realignApproach?.(previous);
 }
 
 // Keep only a single primary scene. After a long departure, wait until
@@ -54,6 +60,7 @@ export function freeDeparture({map,runways,fields,mount,remove,changed}) {
     }
   }
   return {
+    get route(){return route;},
     get count(){return item?1:0;},
     prepare,
     track(value){if(!closed)route=value;},

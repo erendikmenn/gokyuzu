@@ -65,7 +65,20 @@ export function fieldWindow({find,project,anchors,mount,remove,changed,stats,lim
     const item=mount(r);
     if(item){live.set(id,item);publish();}
   }
-  return {update,dispose(){
+  function reproject(move) {
+    if(closed)return;
+    // A lookup may outlive its flight frame; the queued results already
+    // have coordinates in that old frame. Ask again at the next update.
+    sequence++;centre=null;queue=[];retry=0;
+    if(!live.size)return;
+    for(const [id,item] of live){
+      const replacement=move(item,mount);
+      if(replacement){live.set(id,replacement);remove(item);}
+      else release(id);
+    }
+    publish();
+  }
+  return {update,reproject,dispose(){
     closed=true;sequence++;queue=[];
     for(const id of live.keys())release(id);
     publish();
