@@ -55,5 +55,22 @@ for(const detail of [false,true]) {
     assert.ok(mean(lantern)>.28&&Math.max(...lantern)<.72,'translucent drum');
     assert.ok(new Set(lantern.map(v=>Math.round(v*20))).size>=4,'varied lantern panels');
   });
+  inspect('wilshire-grand',detail,sample=>{
+    const panels=[];
+    for(const x of [-15.4,-6.2,2.1,11.2])for(let j=0;j<9;j++)
+      panels.push(sample(x,5+263*(j+.335)/9,30).day);
+    const spread=mean(panels.map(([r,,b])=>(b-r)/b));
+    assert.ok(spread>.32&&spread<.63,'restrained blue-grey glazing');
+    const light=panels.map(luminance);
+    assert.ok(Math.max(...light)-Math.min(...light)>.12,'sky and shaded glass');
+    // Avoid the edge strips. The diffuser itself must change towards the
+    // crest, even on the tapering wall behind the spire.
+    for(const x of [-16.1,-9.4,-4.3]) {
+      const [sill,middle,top]=[270,279,289].map(y=>sample(x,y,30).night[2]);
+      assert.ok(middle>sill+.14&&top>middle+.08,'graded blue diffuser at x='+x);
+    }
+    const leading=y=>sample(-39,y,1,1,0,0).night[2];
+    assert.ok(leading(278)>leading(270)+.1,'light wraps the leading edge');
+  });
   console.log('PASS Los Angeles',detail?'near':'far','visible day and night finishes');
 }
