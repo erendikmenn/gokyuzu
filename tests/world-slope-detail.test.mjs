@@ -85,10 +85,12 @@ test('the flight patch preserves the DEM, mask, native water, shadows and shader
   const base=build({quality:{...desktop,id:'low'}}), next=build({quality:desktop});
   const v=next.vertexShader,f=next.fragmentShader;
   assert.deepEqual(Object.keys(next.uniforms),Object.keys(base.uniforms));
-  assert.equal(v.replace(/varying float vSlopeTilt;\nfloat slopeTilt\([^}]+}\n\n/,'')
-    .replace('\nvSlopeTilt=0.;','').replace(/\n +vSlopeTilt=slopeTilt[^;]+;/,''),base.vertexShader);
-  assert.match(v,/textureLod\(uPeak,st,0\.\);\s+vSlopeTilt=slopeTilt\(vTerrainNormal\.y,code\.b\)/);
-  assert.equal(f.match(/varying float vSlopeTilt;/g)?.length,1);
+  assert.equal(v.replace(/varying vec3 vSlopeTilt;\nfloat slopeTilt\([^}]+}\n\n/,'')
+    .replace('\nvSlopeTilt.y=0.;','').replace(/\n +vSlopeTilt\.y=slopeTilt[^;]+;/,'')
+    .replace('\nvSlopeTilt.xz=vTerrainNormal.xz/scale;',''),base.vertexShader);
+  assert.match(v,/textureLod\(uPeak,st,0\.\);\s+vSlopeTilt\.y=slopeTilt\(vTerrainNormal\.y,code\.b\)/);
+  assert.match(v,/vGroundOffset = p\.xz;\nvSlopeTilt\.xz=vTerrainNormal\.xz\/scale;/);
+  for(const s of [v,f])assert.equal(s.match(/varying vec3 vSlopeTilt;/g)?.length,1);
   const samples=s=>s.match(/(?:texture\w*|texelFetch)\(\w+/g);
   const delta=s=>samples(s).filter(x=>x==='textureGrad(uDetailTex').length;
   assert.equal(delta(f)-delta(base.fragmentShader),2);
@@ -104,7 +106,7 @@ test('the flight patch preserves the DEM, mask, native water, shadows and shader
   assert.match(f,/if\(slopeWeight<1\.\)st=mix\(textureGrad\(uDetailTex, q,/);
   assert.match(f,/if\(slopeWeight<1\.\)rip=mix\(textureGrad/);
   let at=-1;
-  for(const marker of ['vec2 geo=relativeUV(vGroundOffset)','slopeGeo=geo;',
+  for(const marker of ['vec2 geo=relativeUV(vGroundOffset)','slopeGeo=geo-',
       'dFdx(slopeGeo)','dFdy(-vViewPosition)','if(sfDist<7800.',
       'if(slopeWeight>0.)','bed=textureGrad','bendDx=dFdx(bend)','if(fine>0.)','joint=(textureGrad',
       'sfSnow = snow *','dFdx(relief)','if(slopeWeight>0.)','slopeDelta=slopeWeight*',
@@ -195,10 +197,35 @@ test('folded stone, smoother snow and bounded slopes at grazing incidence',()=>{
   }
 });
 
+const maps=[...frag.matchAll(/const mat2 (?:bedding|joints)=mat2\(([^)]+)\)/g)]
+  .map(m=>m[1].split(',').map(Number));
+const trace=Number(/slopeGeo=geo-([.\d]+)\*vSlopeTilt\.xz;/.exec(frag)[1]);
+
+test('both projections trace the DEM uphill without a preferred compass direction',()=>{
+  assert.match(vert,/vec2 scale = vec2\(max\(\.08,uGeoBasis\.x\),1\.\);/);
+  assert.match(frag,/bedding\*slopeGeo,bedding\*rockDx,bedding\*rockDy/);
+  assert.match(frag,/vec2 cut=joints\*slopeGeo\+bend;/);
+  assert.ok(trace*metres>10 && trace*metres<20);
+  for(const lat of [0,32,46,65,-72])for(const angle of [0,.43,1.3,3.5,5.7]){
+    const cos=Math.cos(lat*Math.PI/180);
+    const normal=new T.Vector3(Math.cos(angle),1,Math.sin(angle)).normalize();
+    const dx=-trace*normal.x/cos,dz=-trace*normal.z;
+    const offset=new T.Vector2(dx*cos,dz).multiplyScalar(metres);
+    assert.ok(offset.dot(new T.Vector2(normal.x,normal.z))<0);
+    assert.ok(Math.abs(offset.length()-trace*metres/Math.SQRT2)<1e-9);
+  }
+  // Orthogonal cuts in metres near the two Alpine surveys. A strongly
+  // sheared footprint imprints one diagonal even on unrelated slopes.
+  for(const [a,b,c,d] of maps){
+    const east=new T.Vector2(a,b).divideScalar(Math.cos(46*Math.PI/180));
+    const south=new T.Vector2(c,d);
+    assert.ok(Math.abs(east.length()/south.length()-1)<.15);
+    assert.ok(Math.abs(east.normalize().dot(south.normalize()))<.04);
+  }
+});
+
 test('geographic phase survives a degree carry, the date line and a new 8 km origin',t=>{
   const {terrain,u}=materialFixture(t);
-  const maps=[...frag.matchAll(/const mat2 (?:bedding|joints)=mat2\(([^)]+)\)/g)]
-    .map(m=>m[1].split(',').map(Number));
   assert.equal(maps.length,2);
   const rows=maps.flatMap(([a,b,c,d])=>[[a,c],[b,d]]);
   assert.ok(rows.flat().every(Number.isInteger));
@@ -222,17 +249,22 @@ test('geographic phase survives a degree carry, the date line and a new 8 km ori
       // A fixed geodetic point, expressed as the angular displacement
       // from either camera. Quantize the residual and each multiply.
       const east=f(a+f(.014-direction*.000001)),south=f(b+f(-.009-direction*.000001));
-      return {anchor:u.uSfAnchor.value.x,uv:rows.map(([u,v])=>f(f(u*east)+f(v*south)))};
+      const cos=f(u.uGeoBasis.value.x);
+      const uv=[[0,0],[.56,-.42],[-.31,.82]].flatMap(([nx,nz])=>{
+        const s=f(east-f(trace*f(nx/cos))),t=f(south-f(trace*nz));
+        return rows.map(([x,y])=>f(f(x*s)+f(y*t)));
+      });
+      return {anchor:u.uSfAnchor.value.x,uv};
     };
     const left=phase(-1),right=phase(1);
     assert.equal(right.anchor-left.anchor,8192);
-    for(let k=0;k<4;k++){
+    for(let k=0;k<left.uv.length;k++){
       const delta=left.uv[k]-right.uv[k];
       worst=Math.max(worst,512*Math.abs(delta-Math.round(delta)));
     }
   }
   assert.ok(worst<.05,'512-wide phase error in texels '+worst);
-  t.diagnostic('Maximum phase mismatch on the two unwarped projections '+worst+' texels');
+  t.diagnostic('Maximum phase mismatch on flat and sloping ground '+worst+' texels');
 });
 
 // Optional, read-only Copernicus archive. At the centres of 30 m texels,

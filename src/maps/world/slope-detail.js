@@ -1,8 +1,9 @@
 // Shading only. summits.py packs cos(slope) beside RG elevation. The survey
 // vertex already reads it. Retain the aspect of the continuous DEM, bringing
 // its inclination towards the finer survey without importing a baked sun.
+// Pack the east/south fall line (corrected for longitude) around the tilt.
 const tilt = /* glsl */`
-varying float vSlopeTilt;
+varying vec3 vSlopeTilt;
 float slopeTilt(float up, float measured) {
   // Scaling the horizontal normal by (1+k) changes its normalized
   // vertical component by -k*up*(1-up*up) to first order. Limit the
@@ -13,7 +14,7 @@ float slopeTilt(float up, float measured) {
 `;
 
 const inputs = /* glsl */`
-varying float vSlopeTilt;
+varying vec3 vSlopeTilt;
 vec2 slopeGeo;
 float slopeOpen;
 vec3 slopeDelta = vec3(0.);
@@ -37,7 +38,9 @@ float slopeGround(vec4 features, float coverage, float city) {
 // worldPhoto has already resolved the geodetic position and cover. Roads,
 // parks, woodland, water and building lots have their own surface treatments.
 const site = /* glsl */`
-  slopeGeo=geo;
+  // Trace a short way upstream on the DEM. On a 45° face this offsets
+  // both cuts by ~11 m. The horizontal normal vanishes on level ground.
+  slopeGeo=geo-.00014*vSlopeTilt.xz;
   slopeOpen=slopeGround(features,coverage,uLagoonOrigin.x<=-4.?localWeight:0.);
 `;
 
@@ -63,11 +66,12 @@ const strata = /* glsl */`
       fine=slopeFine(sfDist,span);
     }
   }
-  // Include the bend in the footprint, even across a foreshortened face.
-  vec2 bend=bed.bg*vec2(.13,.024);
+  // Broad channels meander through the finer cut. Include their bend in
+  // the footprint, even across a foreshortened face.
+  vec2 bend=mat2(.15,-.068,.014,.026)*bed.bg;
   vec2 bendDx=dFdx(bend), bendDy=dFdy(bend);
   if(fine>0.) {
-    const mat2 joints=mat2(160.,67.,-223.,103.);
+    const mat2 joints=mat2(128.,96.,-137.,183.);
     vec2 cut=joints*slopeGeo+bend;
     joint=(textureGrad(uDetailTex,cut,joints*rockDx+bendDx,joints*rockDy+bendDy).rgb-.5)*fine;
   }
@@ -103,7 +107,7 @@ const shade = /* glsl */`
     vec3 uphill=vertical-up*n;
     grad-=uphill*(.54*(1.-sfSnow)*dot(grad,uphill)/max(.06,dot(uphill,uphill)));
     grad*=inversesqrt(1.+mix(8.,64.,sfSnow)*dot(grad,grad));
-    slopeDelta=slopeWeight*(vSlopeTilt*(n-up*vertical)-grad);
+    slopeDelta=slopeWeight*(vSlopeTilt.y*(n-up*vertical)-grad);
   }
 `;
 
@@ -113,9 +117,10 @@ export function slopeSurvey(base) {
     vertex(source) {
       return base.vertex(source)
         .replace('varying vec2 vGroundOffset;', '$&'+tilt)
-        .replace('vec3 vTerrainNormal;', '$&\nvSlopeTilt=0.;')
+        .replace('vec3 vTerrainNormal;', '$&\nvSlopeTilt.y=0.;')
+        .replace('vGroundOffset = p.xz;', '$&\nvSlopeTilt.xz=vTerrainNormal.xz/scale;')
         .replace('vec4 code=textureLod(uPeak,st,0.);', `$&
-        vSlopeTilt=slopeTilt(vTerrainNormal.y,code.b)*smoothstep(0.,.13,margin)*uPeakArea.w;`);
+        vSlopeTilt.y=slopeTilt(vTerrainNormal.y,code.b)*smoothstep(0.,.13,margin)*uPeakArea.w;`);
     },
     fragment(sh) {
       base.fragment(sh);
