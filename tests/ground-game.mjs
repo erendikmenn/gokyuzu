@@ -138,7 +138,7 @@ export function groundField(id,record,regional) {
 }
 
 export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
-    prepareField=groundField,
+    prepareField=groundField,observeMotion,
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
   const site = prepareField(id,record), {gate} = site;
@@ -177,6 +177,7 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   const step=(dt=[.05,.1,.125,.08,.18][tick++%5])=>{
     const cmd=state.owner?.control(lever,dt) || lever;
     host.step(dt,cmd);
+    if(observeMotion && ops.active)observeMotion(ops.active,f);
     lever.throttle=cmd.throttle;
     ops.frame(host.frame(),dt);
     assert.ok(!f.crashed && !f.ditched,id+' '+f.crashReason);

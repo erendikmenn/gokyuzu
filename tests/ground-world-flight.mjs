@@ -7,6 +7,9 @@
 // node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
 // node tests/ground-world-flight.mjs YSSY KSFO --chart=path/to/taxi-pages [--wasm]
 // node tests/ground-world-flight.mjs EDDM EHAM --map=path/to/map.json --handover
+// node tests/ground-world-flight.mjs LCLK LCEN --map=path/to/map.json --arrival=29R --wheels=LCEN --cross=11R
+// --wheels checks each moving contact over the named regional airport mesh.
+// --cross checks the ordered arrival crossings and their separate Tower clearances.
 // --map reads a complete staged catalogue with adjacent local-files.json,
 // or supply --files=... and --dir=... for a separate map range store.
 // --aircraft=a350|a320neo|b737 selects the actual airframe and dispatch load.
@@ -23,8 +26,8 @@ import { gatePositions } from '../data/world/airfield-gates.js';
 import { airfieldPlans } from '../data/world/airfield-plans.js';
 import { loadTaxiCharts } from './ground-charts.mjs';
 import { parkedColliders } from './ground-parked.mjs';
-import { openTaxiPaths } from '../src/ground/stands.js';
-import { distance, groundField, groundGame, models } from './ground-game.mjs';
+import { atStand, openTaxiPaths } from '../src/ground/stands.js';
+import { distance, groundField, groundGame, models, wheelSurface } from './ground-game.mjs';
 import a350 from '../src/aircraft/a350/spec.js';
 import a320neo from '../src/aircraft/a320neo/spec.js';
 import b737 from '../src/aircraft/b737/spec.js';
@@ -50,6 +53,8 @@ const spec=[a350,a320neo,b737].find(p=>p.id===aircraft);
 assert.ok(spec,'Choose --aircraft=a350|a320neo|b737');
 const charts=option('chart'),map=option('map'),selection=option('arrival');
 const handover=args.includes('--handover');
+const wheels=option('wheels'),crossings=option('cross')?.split(',');
+assert.ok(!wheels || wheels===from || wheels===to,'--wheels must be one endpoint');
 assert.ok(!wasm || models.length>1,'Build the WASM flight model first');
 assert.ok(from!==to,'Choose two different fields');
 assert.ok(!charts || !map,'Use a staged map or a directory of taxi pages');
@@ -84,6 +89,17 @@ assert.ok(!gateStart || originID,'No compatible gate departure from '+from);
 const packs=await Promise.all(fields.map(field=>field.regional && regions.read(field.regional)));
 const object=new Scene(),ends=runwayEnds(runways);
 const mounted=[], parked=[];
+let paved,contacts=0;
+function checkWheels(trip,f){
+  if(trip.icao!==wheels || !['taxiOut','taxiIn','lineUp','towing'].includes(trip.phase))return;
+  const pose={...f.position,h:f.heading};
+  for(const {kind,name,position:v} of spec.contacts){
+    if(kind!=='main' && kind!=='nose')continue;
+    const p=atStand(pose,-v.z,v.x);
+    assert.ok(paved(p),wheels+' '+trip.phase+' '+name+' off pavement at '+p.x+', '+p.z);
+    contacts++;
+  }
+}
 
 function setup(state,origin,bindWorld) {
   // Swapping the runway set in place would keep the old airport's cached
@@ -102,6 +118,12 @@ function setup(state,origin,bindWorld) {
     let extra;
     parked.push(parkedColliders(local).then(loaded=>{extra=loaded;}));
     const position=p=>grid.position(utm.inv(p.x,-p.z));
+    if(gate.icao===wheels){
+      // The regional mesh uses local metres. Its runway test may have
+      // been rebound to the route grid, so test the strip before projection.
+      const onMesh=wheelSurface({world:{isOnRunway:()=>false}},local.loaded.apt);
+      paved=p=>world.isOnRunway(p.x,p.z)||onMesh(position(p));
+    }
     gate.paved=p=>local.gate.paved(position(p));
     if(gate.chartPaths || gate.regionalTaxi){
       const parallel=packs[i].id==='tr' && parallelTaxi(gate.icao,packs[i].runways,grid,utm);
@@ -146,8 +168,11 @@ function setup(state,origin,bindWorld) {
 }
 
 const g=groundGame(from,{spec,record:packs[0]?null:fields[0],configure:setup,assist:gateStart,
+  observeMotion:wheels && checkWheels,
   prepareField:(id,record)=>groundField(id,record,packs[0]?.id),make:models[Number(wasm)]});
 await Promise.all(parked);
+assert.ok(!wheels || paved,'--wheels needs a native surface at '+wheels);
+assert.ok(!crossings || gateArrival,'--cross requires an arrival gate');
 const {state,world,ops,press,step,permit,until,f,lever,document}=g;
 const {createLandingCard}=await import('../src/ui/landing.js');
 const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
@@ -279,7 +304,20 @@ if(!gateArrival){
 } else {
   press('planIn');until('vacate');
   console.log(to,'inbound',Math.round(t.lane.length),'m',t.lane.legs.map(leg=>leg.phase+(leg.strip?.ident||'')).join(' → '));
-  for(const leg of t.lane.legs)permit(leg.phase,'autoIn');
+  if(crossings)assert.deepEqual(t.lane.legs.filter(l=>l.phase==='cross').map(l=>l.strip.ident),crossings);
+  for(const leg of t.lane.legs){
+    if(leg.short || leg.phase==='cross'){
+      until(leg.phase);
+      assert.ok(f.parkingBrake && f.groundSpeed<.12 && !g.button('autoIn') && !g.button('resume'));
+      if(leg.short)assert.ok(t.atc.instruction.includes('hold short of runway '+leg.short.ident));
+      if(leg.phase==='cross'){
+        assert.equal(t.atc.role,'Tower');
+        assert.ok(t.atc.instruction.includes('cross runway '+leg.strip.ident));
+        assert.ok(t.atc.readback.includes('runway '+leg.strip.ident));
+      }
+    }
+    permit(leg.phase,'autoIn');
+  }
   until('parked');
   assert.ok(t.guide.ready && f.parkingBrake && t.guide.distance<1.2);
   result=t.guide.distance.toFixed(2)+' m';
@@ -304,6 +342,10 @@ if(!gateArrival){
   permit('push','next');until('start');
   assert.ok(f.parkingBrake && !t.tug && t.moved>50 && f.engines.every(e=>e.out));
   result+=' + '+bags+' bags, fuel, push';
+}
+if(wheels){
+  assert.ok(contacts>0,'No wheel measurements for '+wheels);
+  console.log(wheels,contacts,'moving wheel samples on pavement');
 }
 assert.equal(f.resets,resets);
 console.log('PASS',wasm?'WASM':'JS',spec.id,from,gateStart?mounted[0].gate.id:'runway',runway,'→',arrival,
