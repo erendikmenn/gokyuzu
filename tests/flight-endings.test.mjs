@@ -227,6 +227,36 @@ console.log('PASS  No completion after touch-and-go, takeoff, crash, reset or of
   console.log('PASS  End at the runway or continue to the focused stand');
 }
 
+// A live result used to freeze 635 m at low speed and show 636 m in
+// the taxi panel one second later. Keep one allocation and keyboard focus.
+{
+  const plane = { ...f, position: { x: end.x, y: end.elevation, z: end.z },
+    onGround: true, groundSpeed: 1, heading: end.course / DEG, on(type, cb) { this[type] = cb; } };
+  let find = 0, reads = 0;
+  const card = createLandingCard({ getWorld: () => world, gateLabel: () => {
+    find++;
+    return () => {
+      reads++;
+      return 'Kapı 156 · '+Math.round(635.49 + plane.position.x - end.x)+' m';
+    };
+  } });
+  card.attach(plane, { id: spec.id, spec });
+  plane.touchdown({ onRunway: true, verticalSpeed: -1, pitch: 2, roll: 0 });
+  card.update(3, plane); card.update(1.1, plane);
+  const action = button('Kapıya ilerle · Kapı 156 · 635 m');
+  assert.ok(action && document.activeElement === action);
+  plane.position.x += .168; plane.groundSpeed = 0;
+  card.update(1/60, plane);
+  assert.equal(action.textContent,'Kapıya ilerle · Kapı 156 · 636 m');
+  assert.equal(document.activeElement,action);
+  for(let i=0;i<180;i++)card.update(1/60,plane);
+  assert.equal(find,1); assert.equal(reads,2);
+  card.reset();
+  plane.position.x++; card.update(1/60,plane);
+  assert.equal(reads,2);
+  console.log('PASS rolling stand distance keeps focus without allocating on each frame');
+}
+
 // The other twin, gliding with assistance far from land, then a gear-down water impact on the next attempt.
 {
   const { default: boeing } = await import('../src/aircraft/b737/spec.js');

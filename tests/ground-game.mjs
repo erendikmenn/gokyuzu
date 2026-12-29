@@ -55,7 +55,7 @@ export function groundPage() {
 export async function land(g,ident,{pedal=.65,onFrame,expectGate=true}={}) {
   const {createLandingCard}=await import('../src/ui/landing.js');
   const {world,f,ends,state,lever,ops,step,document}=g;
-  const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id),
+  const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id,true),
     hud:{showMessage:m=>g.messages.push(m)}});
   landing.attach(f,{id:f.spec.id,spec:f.spec});
   const r=ends.find(e=>e.ident===ident);

@@ -365,12 +365,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
   }
   const api = {
-    label(icao) {
+    label(icao, live = false) {
       const apt=nearby(world,f);
       if(!apt || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
       const stop=createStandAllocator(apt.meta).reserve(f.spec,{from:f.position,back:PUSH+3,clear:s=>clearStrip(apt,world,f.spec,s,PUSH+3)});
       if (!stop) return null;
-      return (apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · '+fmtInt(guidance(f,stop).distance)+' m';
+      // One stand search per result. The jet can still roll a few metres
+      // behind the card, so update the distance from the current nose wheel.
+      const prefix=(apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · ';
+      const read=()=>prefix+fmtInt(guidance(f,stop).distance)+' m';
+      return live ? read : read();
     },
     frame,
     film(rig,camera){return director.film(rig,camera,trip,ramp?.actors);},

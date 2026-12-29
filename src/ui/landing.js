@@ -130,7 +130,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   let assistUsed = false;
   let pending = null;          // { td, card0, bounces, air, airT, groundT, t }
   let shown = null, hideT = 0, open = false;
-  let actions = null, onEnd = null;
+  let actions = null, onEnd = null, stand = null;
   let last = null;             // immediate (pre-bounce) card of the latest touchdown, for the telemetry event
   let shareP = null, shareH = null;   // share prepared when a good landing shows (the tap then shares at once)
   const listeners = [];
@@ -272,7 +272,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     const icao = shown.runway?.split(' ')[0], aircraft = def?.id || flightRef.spec?.id;
     const buttons = [];
     const resume = ['Devam et', () => { onArrival?.('continue'); hide(); }];
-    const label = icao && gateLabel?.(icao);
+    const preview = icao && gateLabel?.(icao);
+    const label = typeof preview === 'function' ? preview() : preview;
     if (icao && aircraft && cat !== 'helicopter' && (!gateLabel || label)) buttons.push([label ? 'Kapıya ilerle · '+label : 'Kapıya ilerle', () => {
       onArrival?.('gate');
       hide();
@@ -286,6 +287,21 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     else buttons.unshift(resume);
     buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Uçuşu bitir', goToMenu]);
     finish('İniş tamamlandı', buttons);
+    if (label && typeof preview === 'function' && cat !== 'helicopter' && aircraft) {
+      const { x, z } = flightRef.position;
+      stand = { read: preview, button: actions.firstElementChild, x, z, h: flightRef.heading, label };
+    }
+  }
+
+  function updateStand(f) {
+    const { x, z } = f.position;
+    if (x === stand.x && z === stand.z && f.heading === stand.h) return;
+    stand.x = x; stand.z = z; stand.h = f.heading;
+    const label = stand.read();
+    if (label === stand.label) return;
+    stand.label = label;
+    // Preserve the focused button and the click guard on its action group.
+    stand.button.textContent = 'Kapıya ilerle · ' + label;
   }
 
   /** Both flight models emit ditch followed by a water touchdown. Missions have their own result. */
@@ -313,7 +329,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   function hide() {
     if (actions) {
       card.classList.add('dismissed');
-      actions.remove(); actions = null;
+      actions.remove(); actions = stand = null;
       card.setAttribute('role', 'status'); card.removeAttribute('aria-label');
       setResultOpen('landing', false);
       onEnd?.(false);
@@ -358,6 +374,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       assistUsed = assistOn(flight);
     },
     update(dt, f) {
+      if (f && stand) updateStand(f);
       if (f && !assistUsed && !f.onGround && assistOn(f)) assistUsed = true;
       if (hideT > 0 && (hideT -= dt) <= 0) hide();
       const p = pending;
