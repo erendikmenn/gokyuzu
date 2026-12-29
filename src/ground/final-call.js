@@ -14,9 +14,9 @@ function usable(runways,r,id) {
     (!pavement.surface || isPavedSurface(pavement.surface));
 }
 
-const rad=Math.PI/180;
-const bankLimit=15;
-const maxSilence=12+1e-9; // Allow for round-off when frame times sum to exactly 12 s.
+const radPerDeg=Math.PI/180;
+const bankLimitDeg=15;
+const maxSilence=12+1e-9; // Allow for round-off at exactly 12 s on either clock.
 const runwayIdent=/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/;
 const withdraw={kind:'withdraw'};
 // Leave 2.35 s per lazy decode. The longest recorded lines are 8.11,
@@ -31,16 +31,32 @@ function fits(distance,speed,turn,initialDelay=0) {
 // Use the same threshold, displaced aim point and slope as the flight model.
 // A heading bug, a planned destination and a fly-over are not a final.
 export function createFinalWatch(state) {
-  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,retry,silence,startBy;
+  let resets,wait,candidate,steady,active,tower,climbing,missed,departing,retry;
+  let simSilence,audioClock,endedAt;
   const g={};
   function clearCandidate() {
     candidate=null;
     steady=0;
   }
   function resetSilence() {
-    // A voice can start and be cut before the next update samples it.
-    silence=0;
-    startBy=Infinity;
+    simSilence=0;
+    audioClock=null;
+  }
+  function voiceEnded(context,time) {
+    // A voice can start and stop entirely between simulation frames.
+    if(!active)return;
+    audioClock=context;
+    endedAt=time;
+    simSilence=0;
+  }
+  function expired() {
+    // Keep a real stop on its own clock, including across a suspension.
+    // Capped frame deltas only time captions or a lost audio context.
+    if(audioClock && audioClock===state.audio?.context && audioClock.state!=='closed'){
+      const gap=audioClock.currentTime-endedAt;
+      if(gap>=0)return gap>maxSilence;
+    }
+    return simSilence>maxSilence;
   }
   function reset() {
     resets=state.view?.resets;
@@ -78,18 +94,20 @@ export function createFinalWatch(state) {
   function addressed() {
     const f=state.view;
     if(!active || missed || !f || f.resets!==resets || f.onGround || f.crashed || f.ditched ||
-        Math.abs(f.roll)>=bankLimit || state.leaving || state.landing?.ending || (state.cruise?.clock?.rate??1)!==1 ||
-        (startBy!==Infinity && state.audio?.context?.currentTime>startBy))return false;
+        Math.abs(f.roll)>=bankLimitDeg || state.leaving || state.landing?.ending || (state.cruise?.clock?.rate??1)!==1 ||
+        expired())return false;
     const selected=selectedEnd(f);
     return !selected || selected===active.name;
   }
   function canStart(turn) {
     const f=state.view;
-    // A decode can finish before the next simulation frame. Give it only
-    // the remaining silence budget, never cut a voice that started in time.
-    startBy=turn ? (state.audio?.context?.currentTime??Infinity)+maxSilence-silence : Infinity;
-    return addressed() && fits(approachGeometry(active,f.position.x,f.position.z,g).distThreshold,
-      f.groundSpeed,turn);
+    if(!turn)resetSilence();
+    if(!addressed()){
+      // The clock can cross the limit between update and keying up.
+      if(expired())interrupt(true,0);
+      return false;
+    }
+    return fits(approachGeometry(active,f.position.x,f.position.z,g).distThreshold,f.groundSpeed,turn);
   }
   function update(dt,busy,step=0,cancelled=false,speaking=false) {
     const f=state.view;
@@ -109,13 +127,14 @@ export function createFinalWatch(state) {
     // Include the wait for a resumed call. A second alert can arrive
     // after capture but before a single syllable of the retry is heard.
     const partial=retry>0 || (busy && step>0);
-    silence=partial && !speaking ? silence+wait : 0;
+    if(!partial)resetSilence();
+    else simSilence=speaking ? 0 : simSilence+wait;
     wait=0;
     const p=f.position;
     if(!p)return;
     // A repeated event or one more stale G/S frame cannot renew a clearance.
     if(departing){
-      if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<bankLimit)return;
+      if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<bankLimitDeg)return;
       departing=false;
     }
     if(tower){
@@ -142,9 +161,9 @@ export function createFinalWatch(state) {
     const assisted=f.assist?.app?.stage==='final' ? f.assist.app.rw : null;
     const selected=selectedEnd(f);
     const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
-      f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<bankLimit;
+      f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<bankLimitDeg;
     if(active && selected && selected!==active.name)return retarget();
-    if(active && silence>maxSilence)return interrupt(true,0);
+    if(active && expired())return interrupt(true,0);
     if(active && (!capable || cancelled)){
       // Keep the last addressed tower during an incipient climb. The
       // pending clearance must not go out while the aircraft is turning.
@@ -154,7 +173,7 @@ export function createFinalWatch(state) {
       clearCandidate();
       return;
     }
-    const h=f.heading*rad;
+    const h=f.heading*radPerDeg;
     // A manual sidestep has no selected runway. Re-evaluate the
     // geometry after leaving the current localizer, even if both ends
     // are inside the same missed-approach corridor.
@@ -181,5 +200,5 @@ export function createFinalWatch(state) {
     retry=null;
     return {kind:'final',strip:r,from};
   }
-  return {update,goAround,reset,addressed,canStart,resetSilence};
+  return {update,goAround,reset,addressed,canStart,resetSilence,voiceEnded};
 }

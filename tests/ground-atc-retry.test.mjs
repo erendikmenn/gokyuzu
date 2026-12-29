@@ -26,19 +26,23 @@ function game(trip=null){
     const t=context.currentTime;
     if(duration){
       log.audio.push({id,t,kind:'atc',duration,clip:log.clips.length});
-      log.clips.push({start:t,wall:t*1000,state:'running',rms:.03});
+      log.clips.push({start:t,wall:now,state:context.state,rms:.03});
     }else{
       log.audio.push({id,t,kind:'atc-',cut});
       log.clips.at(-1).end=t;
     }
   }};
   const state={view,audio,world:{runways}};
-  let now=0,last=0,timer,visible;
+  let now=0,last=0,sim=0,audioMs=0,timer,visible;
   const env={atob,OfflineAudioContext:class {},
     setTimeout(fn,ms){timer={fn,ms};return 1;},clearTimeout(){timer=null;}};
   function expire(ms){
     assert.equal(timer?.ms,ms);
     timer.fn();
+  }
+  function localVoice(speak){
+    env.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
+    env.speechSynthesis={getVoices:()=>[{lang:'en-US',localService:true}],speak,cancel(){}};
   }
   const requests=[];
   const radio=createATCRadio(state,env,(role,_,spoken)=>new Promise((resolve,reject)=>{
@@ -53,15 +57,19 @@ function game(trip=null){
   const atc=createGroundATC(state,{...radio,warm:undefined},row=>{
     visible=row;
     if(row)log.radio.push({speaker:row.role,line:row.line,status:'flight',rate:1,agl:altitude,
-      wall:now,context:context.currentTime,t:now/1000+1200});
+      wall:now,context:context.currentTime,t:sim/1000+1200});
   });
   function elapse(ms){
     now+=ms;
-    context.currentTime=now/1000;
+    if(context.state==='running')audioMs+=ms;
+    context.currentTime=audioMs/1000;
   }
   function frame(ms){
     elapse(ms);
-    atc.update(trip,(now-last)/1000);
+    // main.js caps a simulation frame at 100 ms, not the audio clock.
+    const dt=state.paused || state.halted ? 0 : Math.min(100,now-last);
+    sim+=dt;
+    atc.update(trip,dt/1000);
     last=now;
   }
   function tick(ms){
@@ -71,6 +79,14 @@ function game(trip=null){
     for(let i=0;i<500 && !requests.length;i++)frame(50);
     assert.equal(requests.length,1,'expected one outstanding decode');
     return requests.shift();
+  }
+  function duringAssembly(fn){
+    const create=context.createBuffer;
+    context.createBuffer=function(...args){
+      context.createBuffer=create;
+      fn();
+      return create.apply(this,args);
+    };
   }
   function finish(){
     assert.ok(radio.speaking(),'a recorded source must have started');
@@ -92,14 +108,13 @@ function game(trip=null){
     assert.equal(requests.length,0);
     assert.ok(!radio.pending() && !timer);
   }
-  return {atc,view,audio,radio,env,log,elapse,frame,tick,expire,next,finish,complete,verify,
+  return {state,atc,view,audio,radio,env,log,elapse,frame,tick,expire,localVoice,next,duringAssembly,finish,complete,verify,
     get visible(){return visible?.line;}};
 }
 
-// Cut the pilot readback, then place the next request 11.8 s after the cut.
-// One longer frame spans the release of the opening pause.
-for(const [delay,stage] of [[400],[200],[100],[400,'between'],[200,'between'],[230,'assemble']]){
-  const g=game();
+// Cut the readback, then span the release of the opening pause with
+// one frame. A 100 ms frame puts the request 11.8 s after the cut.
+async function prepareRetry(g){
   await g.complete(2);
   await g.next().decode();
   g.tick(400);
@@ -110,17 +125,18 @@ for(const [delay,stage] of [[400],[200],[100],[400,'between'],[200,'between'],[2
   g.tick(8850);
   g.audio.alertActive=false;
   g.tick(2850);
+  return cut;
+}
+for(const [delay,stage] of [[400],[200],[100],[400,'between'],[200,'between'],[230,'assemble']]){
+  const g=game();
+  const cut=await prepareRetry(g);
   g.frame(100);
   const retry=g.next();
   assert.equal(Math.round((g.audio.context.currentTime-cut.t)*1000),11800);
+  assert.equal(retry.spoken,speakable(lines[2]));
   if(stage==='assemble'){
     g.tick(150);
-    const ctx=g.audio.context,create=ctx.createBuffer;
-    ctx.createBuffer=function(...args){
-      ctx.createBuffer=create;
-      g.elapse(delay-150);
-      return create.apply(ctx,args);
-    };
+    g.duringAssembly(()=>g.elapse(delay-150));
   }else if(stage==='between')g.elapse(delay);
   else g.tick(delay);
   if(delay>200){
@@ -135,6 +151,154 @@ for(const [delay,stage] of [[400],[200],[100],[400,'between'],[200,'between'],[2
   }
 }
 console.log('PASS delayed pilot readback starts through 12 s, then requires a fresh final');
+
+// A local voice can fail after the pilot heard just part of the clearance.
+// Check the next utterance as well as the caption, including a late onend.
+{
+  const g=game(),queue=[];
+  await g.complete(1);
+  g.audio.input=null;
+  g.localVoice(u=>{queue.push(u);u.onstart();});
+  g.tick(500);
+  assert.equal(g.visible,lines[1]);
+  const stale=queue[0].onend;
+  queue[0].onerror();
+  g.tick(4000);
+  assert.equal(queue[1].text,speakable(lines[1]),'repeat the interrupted Tower clearance before readback');
+  stale();
+  assert.ok(g.radio.speaking());
+  queue[1].onend();
+  g.tick(4000);
+  assert.equal(queue[2].text,speakable(lines[2]));
+  queue[2].onend();
+  g.tick(25000);
+  assert.deepEqual(g.log.radio.map(r=>r.line),[lines[0],lines[1],lines[1],lines[2]]);
+  assert.equal(queue.length,3);
+}
+console.log('PASS a failed local clearance must finish on retry before the pilot reads it back');
+
+// The local engine can queue in time but signal actual start too late.
+for(const delay of [200,200.1]){
+  const g=game();
+  await prepareRetry(g);
+  let voice;
+  g.audio.input=null;
+  g.localVoice(u=>{voice=u;});
+  g.frame(100);
+  assert.ok(g.radio.pending() && !g.visible);
+  g.elapse(delay);
+  voice.onstart();
+  if(delay===200){
+    g.tick(13000);
+    assert.ok(g.radio.speaking() && g.visible===lines[2]);
+    voice.onend();
+    g.tick(25000);
+    assert.deepEqual(g.log.radio.map(r=>r.line),[...lines,lines[2]]);
+  }else{
+    assert.ok(!g.radio.pending() && !g.visible);
+    g.audio.input={};
+    await g.complete(3);
+    g.verify([...lines,...lines]);
+  }
+}
+console.log('PASS local speech can start at 12 s and finish later, but cannot start at 12.0001 s');
+
+// A blocked main thread can deliver onended after the last PCM sample.
+// An alert in the gap before Tower keys up leaves no cut event.
+{
+  const g=game();
+  await g.next().decode();
+  const source=sources.findLast(s=>!s.loop);
+  g.elapse(source.buffer.duration*1000+900);
+  source.onended();
+  g.audio.alertActive=true;
+  g.tick(11700);
+  g.audio.alertActive=false;
+  await g.next().decode();
+  assert.equal(g.visible,lines[0],'time silence from the last sample, not the delayed onended');
+  g.finish();
+  await g.complete(2);
+  g.verify([lines[0],...lines]);
+}
+
+// Lose 800 ms before the update, while checking the apron, or while
+// checking the gain just before play. Never publish a stale caption.
+for(const stall of ['frame','trace','radioVoiceGain']){
+  const g=game();
+  const cut=await prepareRetry(g);
+  if(stall!=='frame')Object.defineProperty(g.audio,stall,{configurable:true,get(){
+    delete g.audio[stall];
+    g.elapse(800);
+  }});
+  g.frame(stall==='frame'?900:100);
+  assert.equal(Math.round((g.audio.context.currentTime-cut.t)*1000),12600);
+  assert.ok(!g.radio.pending() && !g.visible,'expired readback during '+stall);
+  await g.next().decode();
+  assert.equal(g.visible,lines[0],'12.6 s of silence (11.8 s simulated) requires a fresh pilot call');
+  g.finish();
+  await g.complete(2);
+  g.verify([...lines,...lines]);
+}
+console.log('PASS a 900 ms audio frame with 100 ms simulated cannot revive a stale readback');
+
+// A suspended audio clock cannot age a cut. This also covers a running
+// simulation with an alert holding the channel until the device resumes.
+for(const flag of ['paused','halted','alertActive']){
+  const g=game();
+  await g.complete(2);
+  await g.next().decode();
+  g.tick(400);
+  const hold=flag==='alertActive'?g.audio:g.state;
+  g.audio.context.state='suspended';
+  hold[flag]=true;
+  g.tick(20000);
+  assert.equal(g.log.audio.at(-1).cut,true);
+  hold[flag]=false;
+  g.audio.context.state='running';
+  await g.complete(1);
+  g.verify([...lines,lines[2]]);
+}
+for(const silent of ['muted','suspended','absent','startup error']){
+  const g=game();
+  if(silent==='muted')g.audio.muted=true;
+  if(silent==='suspended')g.audio.context.state='suspended';
+  if(silent==='absent')g.state.audio=null;
+  if(silent==='startup error'){g.audio.input=null;g.localVoice(u=>u.onerror());}
+  g.tick(30000);
+  assert.deepEqual(g.log.radio.map(r=>r.line),lines);
+  assert.equal(g.log.clips.length,0);
+  assert.ok(!g.radio.pending() && !g.visible);
+}
+{
+  const g=game();
+  g.audio.alertActive=true;
+  g.tick(15000);
+  assert.deepEqual(g.log.radio,[]);
+  g.audio.alertActive=false;
+  await g.complete(3);
+  g.verify();
+}
+console.log('PASS frozen clocks, silent device captions and a long wait for the first transmission');
+
+// A second cancellation at 11.8 s must not buy another 12 s.
+for(const cause of ['bank','apron','apron during assembly']){
+  const g=game();
+  await prepareRetry(g);
+  g.frame(100);
+  const pending=g.next();
+  const apron=()=>{g.audio.trace=[{kind:'apron-voice',t:g.audio.context.currentTime}];};
+  if(cause==='bank')g.view.roll=15;
+  else if(cause==='apron')apron();
+  else g.duringAssembly(apron);
+  await pending.decode();
+  assert.ok(!g.radio.pending(),cause);
+  g.frame(50);
+  g.view.roll=0;
+  await g.complete(3);
+  assert.equal(g.log.audio.filter(a=>a.cut).length,1);
+  g.verify([...lines,...lines]);
+}
+console.log('PASS bank and apron priority during decode preserve the last actual source stop');
 
 for(const betweenFrames of [false,true]){
   const g=game();
@@ -269,9 +433,7 @@ console.log('PASS cancellation at the late decode deadline and single caption-on
 for(const signal of ['onstart','onerror']){
   const g=game();
   let utterance;
-  g.env.SpeechSynthesisUtterance=class {};
-  g.env.speechSynthesis={getVoices:()=>[{lang:'en-US',localService:true}],
-    speak(u){utterance=u;},cancel(){}};
+  g.localVoice(u=>{utterance=u;});
   const pending=g.next();
   g.tick(1700);g.expire(1700);
   assert.ok(g.radio.busy() && !g.radio.speaking());
@@ -301,9 +463,7 @@ console.log('PASS local start and error priority, stale signals and late recorde
 for(const starts of [false,true]){
   const g=game();
   const queue=[];
-  g.env.SpeechSynthesisUtterance=class {};
-  g.env.speechSynthesis={getVoices:()=>[{lang:'en-US',localService:true}],
-    speak(u){queue.push(u);},cancel(){}};
+  g.localVoice(u=>queue.push(u));
   const bank=g.next();
   g.tick(1700);g.expire(1700);
   g.audio.input=null;

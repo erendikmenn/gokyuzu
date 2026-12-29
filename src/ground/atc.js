@@ -221,7 +221,9 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       // start, even if an alert cuts the source on the very next frame.
       const exchange=flight;
       exchange.pendingCaption=row;
-      radio.play(row.role,row.line,watch.addressed,()=>{exchange.cancelled=true;},startFinalVoice);
+      const accepted=radio.play(row.role,row.line,watch.addressed,()=>{exchange.cancelled=true;},
+        startFinalVoice,watch.voiceEnded);
+      if(!accepted && !watch.addressed())exchange.cancelled=true;
       if(!radio.pending?.() || radio.speaking?.()!==false)showFinalCaption();
     }else{
       caption(row);
@@ -261,6 +263,11 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     radio.warm?.('Pilot',atc.request+' '+atc.readback);
     radio.warm?.(atc.role,atc.instruction);
   }
+  function cancelTurn(started){
+    // Keep silent captions usable. After a cut the pilot must explicitly
+    // request the clearance again or repeat the interrupted readback.
+    if(started && atc)atc.stage=atc.stage==='reading'?'reply':'idle';
+  }
   function send(stage,role,line){
     atc.stage=stage;
     elapsed=0;
@@ -268,7 +275,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     // can take longer than ten seconds at 120 words per minute. Never
     // wait for this limit if the voice ended or only captions are active.
     voiceLimit=Math.min(18,Math.max(10,1+speakable(line).split(/\s+/).length/2));
-    radio.play(role,line);
+    radio.play(role,line,undefined,cancelTurn);
   }
   function intercept(t,action){
     sync(t);
@@ -318,7 +325,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     // A stuck platform utterance cannot block a phase indefinitely.
     if(radio.busy() && elapsed<Math.max(voiceLimit,radio.grace?.()||0))return;
     if(elapsed<(atc.stage==='calling'?1.9:1.3))return;
-    radio.stop();
+    radio.stop(false);
     if(atc.stage==='calling')send('receiving',atc.role,atc.instruction);
     else if(atc.stage==='receiving')atc.stage='reply';
     else if(atc.stage==='reading'){atc.stage='clear';atc.cleared=true;}

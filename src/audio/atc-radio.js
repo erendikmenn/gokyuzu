@@ -70,7 +70,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     if(call.utterance)call.utterance.onstart=call.utterance.onend=call.utterance.onerror=null;
     env.document?.removeEventListener?.('visibilitychange',stop);
     env.removeEventListener?.('pagehide',stop);
-    if(cancelled)call.onCancel?.();
+    // A cut ends the voice now. A late onended cannot extend a buffer
+    // past its last sample. A cancelled decode never occupied airtime.
+    if(call.started && call.clock)call.onStop?.(call.clock,Math.min(call.clock.currentTime,call.endsAt));
+    if(cancelled)call.onCancel?.(call.started);
   }
   function stop(cancelled=true){
     const call=current;
@@ -81,9 +84,11 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   function valid(call){
     return state.audio===call.audio && volume(state,env)===call.level && (!call.guard || call.guard());
   }
-  function started(call){
+  function started(call,duration=Infinity){
     if(current!==call || call.started)return;
     call.started=true;
+    call.clock=call.audio.context;
+    if(call.clock)call.endsAt=call.clock.currentTime+duration;
     call.onStart?.();
   }
   function local(call,waiting=false){
@@ -106,7 +111,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
             if(!valid(call))return stop();
             started(call);
           };
-          u.onend=u.onerror=()=>release(call);
+          u.onend=()=>release(call);
+          // A failed startup can use the caption. A partial clearance
+          // must be heard again before the pilot can acknowledge it.
+          u.onerror=()=>release(call,call.started);
           call.cancel=()=>synth.cancel();
           synth.speak(u);
           return true;
@@ -130,10 +138,10 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
   function warm(role,text=''){
     if(canRecord() && volume(state,env))void readBank(role,env,speakable(text),stationFor(role,text));
   }
-  function play(role,text,guard,onCancel,onStart) {
+  function play(role,text,guard,onCancel,onStart,onStop) {
     const level=volume(state,env);
     if(!level || current || (guard && !guard()))return false;
-    const call=current={role,guard,onCancel,onStart,started:false,spoken:speakable(text),level,audio:state.audio};
+    const call=current={role,guard,onCancel,onStart,onStop,started:false,spoken:speakable(text),level,audio:state.audio};
     env.document?.addEventListener?.('visibilitychange',stop);
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
@@ -146,13 +154,13 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
       const take=takes.get(role)??0;
       const buffer=assembleSpeech(call.audio.context,call.spoken,bank,take);
       if(!buffer)return local(call);
-      // The audio clock keeps advancing while the PCM is assembled.
+      // Recheck both the deadline and channel priority after PCM assembly.
       if(current!==call)return;
-      if(call.guard && !call.guard())return stop();
+      if(!valid(call))return stop();
       takes.set(role,(take+1)%3);
       call.grace=buffer.duration+2.2;
       call.cancel=transmit(call.audio,role,buffer,()=>release(call));
-      started(call);
+      started(call,buffer.duration);
     }).catch(()=>{
       // The timeout may already have handed the line to the local engine.
       if(!call.utterance && !call.started)local(call);

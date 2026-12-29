@@ -83,6 +83,43 @@ assert.ok(call());
 radio.stop();
 console.log('PASS recorded ramp priority and inactive audio contexts');
 
+// A controller error after onstart is not permission to read back an
+// incomplete instruction. The pilot can request it again from the panel.
+for(const [phase,action] of [['route','autoTaxi'],['holdShort','lineUp']]){
+  const trip={phase,departure:{airport:'EDDF',ident:'36'}};
+  const atc=createGroundATC(state,radio);
+  function request(){
+    atc.intercept(trip,'atc');
+    const pilot=sent.at(-1);
+    pilot.onstart();pilot.onend();
+    atc.update(trip,2);
+    assert.equal(trip.atc.stage,'receiving');
+    assert.equal(sent.at(-1).text,speakable(trip.atc.instruction));
+    return sent.at(-1);
+  }
+  const cut=request();
+  cut.onstart();cut.onerror();
+  atc.update(trip,2);
+  assert.equal(trip.atc.stage,'idle','an interrupted '+trip.atc.role+' instruction cannot enable readback');
+  atc.intercept(trip,'atc-readback');
+  assert.ok(atc.intercept(trip,action) && sent.at(-1)===cut);
+  const fresh=request();
+  fresh.onstart();fresh.onend();
+  atc.update(trip,2);
+  assert.equal(trip.atc.stage,'reply');
+  for(const signal of ['onerror','onend']){
+    atc.intercept(trip,'atc-readback');
+    const pilot=sent.at(-1);
+    assert.equal(pilot.text,speakable(trip.atc.readback));
+    pilot.onstart();pilot[signal]();
+    atc.update(trip,2);
+    assert.equal(atc.intercept(trip,action),signal==='onerror');
+    assert.equal(trip.atc.stage,signal==='onerror'?'reply':'clear');
+  }
+  atc.reset();
+}
+console.log('PASS Ground and Tower voice failures require a fresh instruction or pilot acknowledgement');
+
 // Reproduce an immediate click on the pushback request. The real apron
 // scheduler starts its recorded voice only *after* the pin cue, when the
 // pilot's button has already been pressed. Both audio APIs remain mocks.
