@@ -7,6 +7,8 @@ const loaders = {
   PilotSide: () => import('./atc-pilot-parallel-bank.js'),
   GroundSide: () => import('./atc-ground-parallel-bank.js'),
   TowerSide: () => import('./atc-tower-parallel-bank.js'),
+  PilotTower: () => import('./atc-pilot-tower-stations.js'),
+  PilotGround: () => import('./atc-pilot-ground-stations.js'),
   PilotLanding: () => import('./atc-pilot-landing-bank.js'),
   TowerLanding: () => import('./atc-tower-landing-bank.js')
 };
@@ -46,30 +48,44 @@ function read(role,env) {
 // One natural take per parallel runway. Keep the extra recordings out
 // of startup and unsuffixed calls. The core bank can speak each word if
 // the additional module is unavailable or still loading over a slow link.
-export async function loadBank(role,env=globalThis,spoken='') {
+export async function loadBank(role,env=globalThis,spoken='',address) {
   const base=read(role,env);
   const side=/\brunway\s+\w+\s+\w+\s+(left|right|center)\b/i.test(spoken) && read(role+'Side',env);
   // Landing phrases are required for the whole call. Never play a
   // fragment such as a callsign and runway without its clearance.
   const final=/\b(on final|cleared to land|going around|roger)\b/i.test(spoken);
   const speech=final && read(role+'Landing',env);
-  if(!side && !speech)return base;
+  const station=role==='Pilot' && (address==='Tower'||address==='Ground') && read(role+address,env);
+  if(!side && !speech && !station)return base;
   const landing=await speech, core=await base;
   if(!core || (final && !landing))return null;
-  const ready=landing ? {...core,landing} : core;
-  if(!side)return ready;
-  let timer;
-  const extra=await Promise.race([side,new Promise(ok=>{timer=env.setTimeout(()=>ok(null),420);})]);
+  if(!side && !station)return {...core,landing};
+  // Optional voices share a deadline. If either times out, keep the
+  // other and preserve every runway digit in the core recording.
+  let timer,extra,named;
+  const optional=Promise.all([
+    side && side.then(value=>{extra=value;}),
+    station && station.then(value=>{named=value;}),
+  ]);
+  await Promise.race([optional,new Promise(ok=>{timer=env.setTimeout(ok,420);})]);
   env.clearTimeout(timer);
-  return extra ? {...ready,extra} : ready;
+  return {...core,landing,extra,named};
 }
 
 // Longest matching phrases keep the pilot's cadence intact. A clearance
 // is atomic — one unknown token discards the whole recorded line.
-export function planSpeech(spoken,cues,parallel,take=0,approach) {
+export function planSpeech(spoken,cues,parallel,take=0,approach,stations) {
   const parts=[];
   let gap=.052;
   for(const clause of spoken.toLowerCase().split(/[,.]/)) {
+    // Only replace an entire address clause. Never substitute phonetic
+    // letters inside a stand, crossing, callsign or readback.
+    if(stations && Object.hasOwn(stations,clause.trim())){
+      const [p,n]=stations[clause.trim()];
+      parts.push({p,n,named:true,space:Math.round(gap*rate)});
+      gap=.098;
+      continue;
+    }
     const words=clause.trim().split(/\s+/).filter(Boolean);
     for(let i=0;i<words.length;) {
       let count=Math.min(10,words.length-i),key,extra=false,landing=false;
@@ -98,12 +114,12 @@ export function planSpeech(spoken,cues,parallel,take=0,approach) {
 
 export function assembleSpeech(ctx,spoken,bank,take=0) {
   if(!bank)return null;
-  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues,take,bank.landing?.cues);
+  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues,take,bank.landing?.cues,bank.named?.cues);
   if(!plan)return null;
   const buffer=ctx.createBuffer(1,plan.length,rate),out=buffer.getChannelData(0);
   let cursor=0;
-  for(const {p,n,space,extra,landing} of plan.parts) {
-    const source=extra?bank.extra:landing?bank.landing:bank;
+  for(const {p,n,space,extra,landing,named} of plan.parts) {
+    const source=named?bank.named:extra?bank.extra:landing?bank.landing:bank;
     const first=p+source.offset;
     cursor+=space;
     out.set(source.pcm.subarray(first,first+n),cursor);

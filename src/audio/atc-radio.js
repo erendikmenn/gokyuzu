@@ -13,6 +13,23 @@ export function speakable(text) {
     .replace(/\b[A-Z0-9]{1,8}\b/g,spell);
 }
 
+// Keep the ICAO on the caption and chart. Where a full spoken pilot
+// address is available, load only the relevant side of the exchange.
+// A missing optional take falls back to spelling the entire identifier.
+export const spokenStations={
+  EDDF:"Frankfurt", EGKK:"Gatwick", EDDH:"Hamburg", EDDM:"Munich",
+  LTBS:"Dalaman", LTAI:"Antalya", LTAC:"Ankara", LTBJ:"Izmir",
+  KEWR:"Newark", KORD:"O'Hare", KSEA:"Seattle", KATL:"Atlanta",
+  KIAD:"Dulles", KMCI:"Kansas City", LEMD:"Madrid", LEBL:"Barcelona",
+  LOWW:"Vienna", LSZH:"Zurich", EHAM:"Schiphol", OMDB:"Dubai",
+  WSSS:"Changi", VHHH:"Hong Kong",
+};
+function stationFor(role,text) {
+  if(role!=='Pilot')return;
+  const m=/(?:^|[,.]\s*)([A-Z]{4}) (Ground|Tower)(?=[,.]|$)/.exec(text);
+  if(m && Object.hasOwn(spokenStations,m[1]))return m[2];
+}
+
 // The longest voice in the lazy apron bank is 3.14 s. Keep a short guard
 // for PTT tails without importing the sound bank before the first service.
 export function apronSpeaking(audio) {
@@ -79,7 +96,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     return !!(a?.input && a.context?.createBuffer && env.OfflineAudioContext && env.atob && env.setTimeout);
   }
   function warm(role,text=''){
-    if(canRecord() && volume(state,env))void readBank(role,env,speakable(text));
+    if(canRecord() && volume(state,env))void readBank(role,env,speakable(text),stationFor(role,text));
   }
   function play(role,text) {
     const level=volume(state,env);
@@ -89,7 +106,7 @@ export function createATCRadio(state,env=globalThis,readBank=loadBank) {
     env.addEventListener?.('pagehide',stop);
     if(!canRecord())return local(call);
     call.timer=env.setTimeout(()=>local(call),1700);
-    readBank(role,env,call.spoken).then(bank=>{
+    readBank(role,env,call.spoken,stationFor(role,text)).then(bank=>{
       if(current!==call || !call.timer)return;
       env.clearTimeout(call.timer);
       call.timer=null;
