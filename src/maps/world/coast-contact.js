@@ -152,3 +152,30 @@ export function wetAt(mask,size,u,v) {
   const wet=j=>(mask[j>>>5]>>>(j&31))&1;
   return !!(wet(i)&&wet(i+1)&&wet(i+size)&&wet(i+size+1));
 }
+
+// Only flagged transportation polygons get a support mask. A flat,
+// unclassified shore is not evidence of an above-water pier.
+export const pierDay='#ec0000',pierNight='#101000';
+const dayCode=parseInt(pierDay.slice(1,3),16);
+const nightCode=parseInt(pierNight.slice(1,3),16);
+export const pierLampCode=1-land[nightCode];
+export function pierContacts(rgba,night) {
+  const pixels=new Uint8Array(rgba);
+  let mask;
+  const red=night?nightCode:dayCode,green=night?nightCode:0;
+  for(let i=0;i<pixels.length;i+=4) {
+    if(pixels[i]!==red || pixels[i+1]!==green || pixels[i+2]!==0 || pixels[i+3]!==255)continue;
+    mask??=new Uint32Array(pixels.length/128);
+    const j=i>>>2;
+    mask[j>>>5]|=1<<(j&31);
+  }
+  return mask;
+}
+
+export function pierAt(mask,size,u,v) {
+  const x=.5+u*(size-2),y=.5+v*(size-2);
+  const a=Math.floor(x),b=Math.floor(y),i=a+b*size,r=x-a,s=y-b;
+  const covered=j=>(mask[j>>>5]>>>(j&31))&1;
+  return (covered(i)*(1-r)+covered(i+1)*r)*(1-s)
+    +(covered(i+size)*(1-r)+covered(i+size+1)*r)*s;
+}

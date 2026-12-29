@@ -150,7 +150,10 @@ export function createSurveyTerrain(ctx, parent, uploads) {
     else geoParts(p,u.uGeoWhole.value,u.uGeoLocal.value,u.uGeoBasis.value,u.uGeoPhase.value);
     cover.update(p,dt,p,stats);
   }
-  const water=point=>images.water(point,cover.coastConfidence);
+  const water=point=>{
+    const wet=images.water(point,cover.coastConfidence);
+    return wet!==false && cover.pier(point) ? false : wet;
+  };
   return {mesh,stats,update,updateCover,prepareOutside,warm,water,beach:cover.beach,infield:images.infield,dispose(){
     closed=true;
     abort.abort();

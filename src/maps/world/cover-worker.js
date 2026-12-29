@@ -1,6 +1,6 @@
 // Turn vector tiles into transferable cover, shoreline, city and airport buffers.
 import {coastField} from './coast-field.js';
-import {beachContacts,wetContacts} from './coast-contact.js';
+import {beachContacts,wetContacts,pierContacts} from './coast-contact.js';
 import {airportGeometry} from './airport-geometry.js';
 import {bridgeGeometry} from './bridge-geometry.js';
 import {cityGeometry} from './city-geometry.js';
@@ -52,7 +52,7 @@ self.onmessage=async ({data:job})=>{
     // A complete plan and the underlying street share this message.
     const coverage={};
     const tile=coverTile(bytes);
-    let city,airport,bridges,counts,rgba;
+    let city,airport,bridges,counts,rgba,pier;
     if(job.bridges) {
       try { bridges=bridgeGeometry(bytes,job,coverage); } catch { coverage.failed=true; }
     }
@@ -63,7 +63,8 @@ self.onmessage=async ({data:job})=>{
       c.translate(1,1);
       counts=paintLamps(c,tile,{...job,size:size-2});
       rgba=c.getImageData(0,0,size,size).data.buffer;
-    } else ({counts,rgba}=surveyCover(c,tile,job,coverage.complete));
+      if(counts.pier)pier=pierContacts(rgba,true);
+    } else ({counts,rgba,pier}=surveyCover(c,tile,job,coverage.complete));
     if(coverage.failed)counts.bridgeFailed=true;
     // The catalogue and the cover worker race on a cold free flight.
     // Preserve aeroways in the bounded city slot even if the nearest
@@ -88,11 +89,12 @@ self.onmessage=async ({data:job})=>{
       } catch { coast=null;counts.coastFailed=true; }
     }
     const wet=(tile.layers.water?.length || tile.layers.waterway?.length) && wetContacts(rgba,job.night);
+    if(pier)transfer.push(pier.buffer);
     if(wet?.buffer)transfer.push(wet.buffer);
     if(coast)transfer.push(coast.buffer);
     if(beach)transfer.push(beach.buffer);
     for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);
-    self.postMessage({id,rgba,counts,coast,beach,wet,city,airport,bridges},transfer);
+    self.postMessage({id,rgba,counts,coast,beach,wet,pier,city,airport,bridges},transfer);
   } catch {
     self.postMessage({id,failed:job.height || !job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }

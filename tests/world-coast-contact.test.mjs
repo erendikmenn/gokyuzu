@@ -219,22 +219,97 @@ if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridge
     {water:[[{class:'ocean'},[[0,0],[4096,0],[4096,4096],[0,4096]],3]]});
   const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
   const hits=await withWorldPage(page=>page.evaluate(async input=>{
-    const {wetAt}=await import('/src/maps/world/coast-contact.js');
+    const {wetAt,pierAt}=await import('/src/maps/world/coast-contact.js');
     const worker=new Worker('/js/dunya-2712-v1/map-worker.js'),hits=[];
     try {
       for(const size of [512,768])for(const night of [false,true]){
         const bytes=Uint8Array.from(input).buffer;
         const mask=await new Promise((resolve,reject)=>{
-          worker.onmessage=e=>e.data.wet?resolve(e.data.wet):reject(Error('missing water mask'));
+          worker.onmessage=e=>e.data.wet&&e.data.pier?resolve(e.data):reject(Error('missing water mask'));
           worker.onerror=reject;
           worker.postMessage({id:hits.length+1,size,night,bytes,z:14,lat:0},[bytes]);
         });
-        hits.push([.25,.5,.75].map(u=>wetAt(mask,size,u,.5)));
+        hits.push({
+          wet:[.25,.5,.75].map(u=>wetAt(mask.wet,size,u,.5)),
+          pier:[.25,.5,.75].map(u=>pierAt(mask.pier,size,u,.5)),size,bytes:mask.pier.byteLength,
+        });
       }
       return hits;
     } finally {worker.terminate();}
   },Array.from(gzipSync(tile))),{domOnly:true,serve:archiveRoute()});
-  assert.deepEqual(hits,Array(4).fill([false,true,true]));
+  assert.equal(hits.length,4);
+  for(const h of hits){
+    assert.deepEqual(h.wet,[false,true,true]);
+    assert.deepEqual(h.pier,[1,0,0]);
+    assert.equal(h.bytes,h.size*h.size/8);
+  }
+});
+
+// A dry intermediate vector mask is insufficient if an all-water
+// photograph or the final night shader can submerge the pier again.
+if(process.argv.includes('--webgl'))test('a pier remains land over a transparent survey, without a beach',{timeout:35000},async()=>{
+  const {withWorldPage}=await import('../tools/qa/world-page.mjs');
+  const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
+  const origin=location(811.5,8351.5);
+  const deck=x=>[[x-68,1536],[x+68,1536],[x+68,2560],[x-68,2560]];
+  const tile=vectors([[{class:'pier'},deck(1888),3],[{class:'pier',brunnel:'bridge'},deck(2208),3]],
+    {water:[[{class:'ocean'},[[-32,-32],[4160,-32],[4160,4160],[-32,4160]],3]]});
+  const result=await withWorldPage(page=>page.evaluate(async({origin,tile})=>{
+    const {loadWorldAssets}=await import('/src/maps/world/game-data.js');
+    const {worldScene}=await import('/tools/qa/world-scene.mjs');
+    await loadWorldAssets(new URL('/js/dunya-2712-v1/',document.baseURI),new URLSearchParams('live=0'));
+    const canvas=new OffscreenCanvas(512,512);
+    canvas.getContext('2d').clearRect(0,0,512,512);
+    const wet=await canvas.convertToBlob({type:'image/webp'});
+    const surface=globalThis.irtifaSurface,has=globalThis.irtifaHasAsset;
+    globalThis.irtifaSurface=(k,s)=>k.startsWith('s2/')?wet.arrayBuffer():surface(k,s);
+    globalThis.irtifaHasAsset=k=>k.startsWith('s2/')||k.startsWith('osm/')||has(k);
+    globalThis.irtifaVector=key=>key==='811-8351'?Uint8Array.from(tile).buffer:null;
+    const result=[];
+    for(const night of [false,true]){
+      const size=480,altitude=480;
+      const scene=await worldScene({origin,width:size,height:size,altitude,archive:false,night});
+      const {floor,renderer,camera}=scene;
+      camera.rotation.x=-Math.PI/2;
+      const u=floor.surveyPages;
+      try{
+        await scene.settle((s,ms)=>!s.warming && ms>650 && s.cover &&
+          u.uPhotoPage.value.slice(18,27).every(p=>p.z===1&&p.w===2) &&
+          u.uCoverSlots.value.some(p=>p.x===811 && p.y===8351 && p.w>=1 && p.z===1));
+        const gl=renderer.getContext();
+        const width=2*altitude*Math.tan(camera.fov*Math.PI/360);
+        const offset=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384*160/4096;
+        const sample=x=>{
+          const p=new Uint8Array(9*9*4);
+          gl.readPixels(Math.floor(size*(.5+x/width))-4,size/2-4,9,9,gl.RGBA,gl.UNSIGNED_BYTE,p);
+          return {wet:floor.isWater(x,0),rgb:[0,1,2].map(k=>p.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/81)};
+        };
+        const row={night,pier:sample(-offset),sea:sample(0),bridge:sample(offset),error:gl.getError()};
+        const mark=u.uCoverSlots.value.find(p=>p.x===811&&p.y===8351);
+        mark.z=0;
+        row.hidden=floor.isWater(-offset,0);
+        mark.z=1;
+        mark.x+=25;
+        row.evicted=floor.isWater(-offset,0);
+        mark.x-=25;
+        for(const v of u.uPhotoPage.value)v.z=0;
+        row.gap=floor.isWater(-offset,0);
+        result.push(row);
+      }finally{scene.dispose();}
+    }
+    return result;
+  },{origin,tile:Array.from(gzipSync(tile))}),{serve:archiveRoute()});
+  for(const r of result) {
+    const note=JSON.stringify(result);
+    assert.equal(r.error,0,note);
+    assert.equal(r.pier.wet,false,note);
+    assert.equal(r.sea.wet,true,note);
+    assert.equal(r.bridge.wet,true,note);
+    assert.equal(r.gap,false,note);
+    assert.equal(r.hidden,true,note);
+    assert.equal(r.evicted,true,note);
+    assert.ok(r.pier.rgb[0]>r.sea.rgb[0]+1,note);
+  }
 });
 
 // Exercise the actual flight surface, terrain material and worker. Give

@@ -3,6 +3,7 @@
 // texture. The 3D bridge renderer owns the lamps above the water.
 import { classifyRings } from '@mapbox/vector-tile';
 import { coverTile, paintWater } from './survey-cover.js';
+import { pierNight } from './coast-contact.js';
 import { streetWidth } from './street-field.js';
 
 const intensity=new Map(Object.entries({
@@ -185,9 +186,13 @@ export function paintLamps(ctx,bytes,{size,z,lat}) {
     paintWater(ctx,layers,size,ppm,counts,true);
     // Restore land alpha over water, without adding lamps or covering
     // the adjacent road and neighbourhood illumination.
-    ctx.globalCompositeOperation='destination-over';
-    ctx.fillStyle='#000';
     for(const f of pavement) {
+      // Warm and LED lights always have a blue spill component. Two
+      // faint equal channels without spill identify an unlit pier.
+      const pier=f.properties.class==='pier';
+      if(pier)counts.pier=true;
+      ctx.globalCompositeOperation=pier?'source-over':'destination-over';
+      ctx.fillStyle=pier?pierNight:'#000';
       ctx.beginPath();
       trace(ctx,f.loadGeometry(),size/f.extent,true);
       ctx.fill('evenodd');

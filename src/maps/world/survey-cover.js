@@ -6,6 +6,7 @@ import { PbfReader } from 'pbf';
 import { streetField, streetWidth } from './street-field.js';
 import { waterWidth } from './city-water.js';
 import { featureSeed } from './city-styles.js';
+import { pierDay,pierContacts } from './coast-contact.js';
 import { polygons } from './city-zones.js';
 
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
@@ -193,7 +194,10 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
       if(f.type===3) {
         // A man_made=bridge area is the raised platform, not an island.
         // Retain the underlying water and the roads beneath overpasses.
-        if(p.brunnel!=='bridge' && p.class!=='bridge')trace(ctx,f,inner,'#eb0000');
+        if(p.brunnel!=='bridge' && p.class!=='bridge') {
+          if(p.class==='pier')counts.pier=true;
+          trace(ctx,f,inner,p.class==='pier'?pierDay:'#eb0000');
+        }
       } else if(!decksReady || p.brunnel!=='bridge' || p.class==='pier') {
         // A bridge casts no second asphalt roadway onto the lower
         // street. If a profile omitted decks, retain the flat fallback.
@@ -201,8 +205,10 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
       }
     }
     const pixels=ctx.getImageData(0,0,size,size).data;
+    // Read the area before a crossing centreline writes road distances.
+    const pier=counts.pier && pierContacts(pixels.buffer,false);
     streetField(pixels,size,ppm,lines,1);
-    return {counts,rgba:pixels.buffer};
+    return {counts,rgba:pixels.buffer,pier};
   } finally {
     ctx.restore();
   }

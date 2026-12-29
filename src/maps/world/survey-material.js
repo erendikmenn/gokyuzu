@@ -10,7 +10,7 @@ import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
 import { shelfGLSL, shelfDepth } from './coast-shelf.js';
-import { landStart, pavementFull, pavementStart, sandFull, sandStart } from './coast-contact.js';
+import { landStart, pavementFull, pavementStart, pierLampCode, sandFull, sandStart } from './coast-contact.js';
 import { slopeSurvey } from './slope-detail.js';
 import { twilightSun, twilightSky } from './twilight.js';
 
@@ -189,6 +189,13 @@ vec4 worldPhoto() {
   if (uNight>.5) {
     streetLights=features.rgb*features.a*coverage;
     image.a*=1.-coverage*(1.-features.a);
+    // Restore the dry deck over a fully transparent photograph, even
+    // when there is no adjacent beach. Never emit the marker as a lamp.
+    if(features.b<.0001 && min(features.r,features.g)>.001 && max(features.r,features.g)<.0055) {
+      float pier=coverage*features.a*clamp(min(features.r,features.g)/${pierLampCode},0.,1.);
+      image=mix(image,vec4(.14,.13,.11,1.),pier);
+      streetLights=vec3(0.);
+    }
   } else if(coverage>.001) {
 ${surveyStreets}
   }
