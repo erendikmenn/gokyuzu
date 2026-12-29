@@ -313,8 +313,10 @@ export function createGameTerrain(ctx) {
         extra[count++].set(east,south,other.elevation-.35,other.radius);
     }
     floor.mesh.material.uniforms.uOtherCount.value=count;
+    point.axes=surfaceFrame(utm,point.lon,point.lat);
+    point.camera=camera;
     floor.update(point, dt, field && local);
-    placeSurface(floor.mesh,surfaceFrame(utm,point.lon,point.lat));
+    placeSurface(floor.mesh,point.axes);
     landmarks?.update(point);
     park?.update(point);
     bridges?.update(point,dt,camera,supplement);

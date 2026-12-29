@@ -29,6 +29,8 @@ vec4 blendSurvey(vec4 under,vec4 page,float weight) {
   return vec4(mix(under.rgb,page.rgb,weight),land);
 }
 int surveyIndex(vec2 tile, int first) {
+  // Skew only the 4/degree survey ring. See photoSlot in photo-window.js.
+  if(first==9)return 9+int(mod(tile.x+3.*tile.y,9.));
   return first+int(mod(tile.x,3.))+3*int(mod(tile.y,3.));
 }
 float photoOpacity(vec2 neighbour,float n,int first,float kind) {

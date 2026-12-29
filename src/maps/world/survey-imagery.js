@@ -1,6 +1,7 @@
 // World imagery pages are sampled in the original SF material's physical
 // colour space. Each slot has a geographic tag, age and coverage convention.
 import * as T from 'three';
+import { photoSlot, cruiseWindow } from './photo-window.js';
 import { geoParts } from './precision.js';
 import { atlasCrop, isBlueMarble } from './world-atlas.js';
 import { planDistant, planTiles, streamTiles } from './surface-stream.js';
@@ -34,7 +35,7 @@ export function flightCorridor(point,height,vx,vy,latency) {
         const slack=eta-latency-.6;
         const short=Math.max(0,.8-(exit-eta));
         const priority=n===4 ? eta-10 : Math.max(.55*slack,-1.2*slack)+1.5*short;
-        result.push({x,y:j,n,slot:(n===20?18:9)+x%3+3*(j%3),key:n+'/'+x+'/'+j,priority});
+        result.push({x,y:j,n,exit,slot:photoSlot(x,j,n===20?18:9),key:n+'/'+x+'/'+j,priority});
       }
       if(ex<=ey)i+=sx;
       if(ey<=ex)j+=sy;
@@ -46,6 +47,7 @@ export function flightCorridor(point,height,vx,vy,latency) {
 
 export function photoPlan(point, height, dx, dy, has, high = true) {
   const list = planTiles(point,height,dx,dy);
+  for(const t of list)if(t.n===4)t.slot=photoSlot(t.x,t.y,9);
   // 5-degree atlas pages provide a full horizon while passing tile borders.
   if (point.altitudeM > 1200 && has?.('atlas40/0-0')) list.push(...planDistant(point));
   if (high && height < 4100 && has) {
@@ -239,8 +241,10 @@ export function createSurveyImagery(renderer, u, quality) {
       // A teleport or a camera cut carries no useful ground velocity.
       const speed=111195*Math.hypot(east*Math.cos(p.lat*Math.PI/180),south)/age;
       const fast=live && has && speed>500 && speed<6500 && age>.004;
-      const corridor=fast ? flightCorridor(p,height,east/age,south/age,stats.liveSeconds??1) : null;
-      stream.plan(list,corridor);
+      const vx=fast?east/age:0,vy=fast?south/age:0;
+      const latency=stats.liveSeconds??1;
+      const corridor=fast ? flightCorridor(p,height,vx,vy,latency) : null;
+      stream.plan(list,cruiseWindow(p,height,vx,vy,latency,list,corridor));
       stats.corridor=!!corridor;
       lastLon=p.lon;lastLat=p.lat;age=0;
     }
@@ -249,7 +253,7 @@ export function createSurveyImagery(renderer, u, quality) {
     stats.colourPage=null;
     for(const [n,b] of [[50,31],[20,18],[4,9],[1,0]]){
       const x=wrap(Math.floor((p.lon+180)*n),360*n),y=Math.min(180*n-1,Math.floor((90-p.lat)*n));
-      const slot=b+x%3+3*(y%3),c=cells[slot];
+      const slot=photoSlot(x,y,b),c=cells[slot];
       if(c.x!==x||c.y!==y||c.z<.5)continue;
       stats.colourSource=installed[slot].label;
       stats.colourPage=installed[slot].page;
@@ -262,7 +266,7 @@ export function createSurveyImagery(renderer, u, quality) {
   function neighbour(x,y,n,b,kind) {
     if(y<0||y>=180*n)return -1;
     x=wrap(x,360*n);
-    const slot=b+x%3+3*(y%3),c=cells[slot];
+    const slot=photoSlot(x,y,b),c=cells[slot];
     return c.x===x&&c.y===y&&c.w===kind&&c.z>0?slot:-1;
   }
   const opacity=slot=>slot<0?0:smooth(cells[slot].z);
@@ -271,7 +275,7 @@ export function createSurveyImagery(renderer, u, quality) {
   let lower,upper,detail;
   function contact(lon,lat,n,b,parent) {
     const a=wrap((lon+180)*n,360*n),d=(90-lat)*n;
-    const x=Math.floor(a),y=Math.floor(d),slot=b+x%3+3*(y%3);
+    const x=Math.floor(a),y=Math.floor(d),slot=photoSlot(x,y,b);
     const c=cells[slot];
     if(y<0||y>=180*n||c.x!==x||c.y!==y||c.z<=0)return 0;
     const mask=c.w===2?masks[slot]:null;
