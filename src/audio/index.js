@@ -417,12 +417,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       signal.throwIfAborted();
       throw refusal(r);
     };
-    // A one-shot has no layer to ask for it again. Promotion changes its priority,
-    // never its queue or the promise shared by preload, retries and playback.
+    // Promotion changes priority, never the promise shared by preload, retries
+    // and playback. Loops still decode immediately so they can attach together.
     const download = () => job.retry ? withRetry(read, url) : read();
-    const ab = job.later || job.retry ? await downloads.run(job, download) : await read();
+    const queued = job.later || job.loop || job.retry;
+    const ab = queued ? await downloads.run(job, download) : await read();
     signal.throwIfAborted();
-    return job.later || job.retry ? decodes.run(job, () => decode(ab)) : decode(ab);
+    return queued && !job.loop ? decodes.run(job, () => decode(ab)) : decode(ab);
   }
 
   async function loadBuffer(rel, job) {
@@ -437,7 +438,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       } catch (e) {
         // A broken or missing AAC can have a WAV master. A lost connection cannot be fixed by changing formats.
         if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
-        if (job.retry && (e?.response?.status === 403 || e?.response?.status === 404)) wavOnly.add(rel);
+        if (job.retry && e?.response?.status) wavOnly.add(rel); // transient statuses were rethrown above
       }
     }
     return fetchDecode(url('wav'), job);
@@ -457,16 +458,26 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return retryAt != null && retryAt > performance.now();
   }
 
+  function promote(job) {
+    if (!job?.later) return;
+    job.later = false;
+    downloads.pump();
+    decodes.pump();
+  }
+
   function getBuffer(rel, { later = false } = {}) {
     if (!rel) return Promise.resolve(null);
     const cached = bufCache.get(rel);
     if (cached) {
-      if (!later && cached.later) { cached.later = false; downloads.pump(); decodes.pump(); }
+      if (!later) promote(cached);
       return cached.promise;
     }
     if (unavailable(rel)) return Promise.resolve(null);
-    const alert = bank?.alerts.has(rel);
-    const job = { later, alert, retry: alert || bank?.shots.has(rel), controller: new AbortController() };
+    const warningLoop = bank?.warningLoops.has(rel);
+    const job = {
+      later, alert: bank?.alerts.has(rel), loop: warningLoop || bank?.layers.has(rel),
+      retry: bank?.files.has(rel) && !warningLoop, controller: new AbortController(),
+    };
     job.promise = loadBuffer(rel, job).then((buf) => {
       if (bufCache.get(rel) !== job) return null;
       lost.delete(rel);
@@ -477,10 +488,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       warnOnce('f:' + rel, `sound ${rel} unavailable (${e?.message || e})`);
       const r = lost.get(rel) || {}; lost.set(rel, r);
       r.wait = retryIn(r, e);
-      // Keep refusals across aircraft changes and throttle repeated events during an outage.
-      if (job.retry && (job.alert || r.wait === null || isNetworkError(e))) {
+      // Throttle failed downloads across events and aircraft changes. A missing
+      // manifest still has its own shared retry path, before any file is read.
+      const fileFailure = job.retry && manifest && (r.wait === null || isNetworkError(e));
+      if (job.alert || fileFailure) {
         r.retryAt = r.wait === null ? Infinity : performance.now() + r.wait;
-      }
+      } else delete r.retryAt;
       if (r.wait !== null) bufCache.delete(rel);
       return null;
     });
@@ -506,10 +519,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (const f of sys.files || []) alerts.add(f);
       for (const L of Object.values(sys.loops || {})) loops.add(L.file);
     }
-    const shots = new Set(Object.values(p.shots || {}));
-    const files = new Set([...(p.layers || []).map(l => l.file), ...shots, ...alerts, ...loops]);
+    const layers = new Set((p.layers || []).map(l => l.file));
+    // Preserve preload order without consuming the live slot just to attach a loop.
+    const files = new Set([...layers, ...loops, ...alerts, ...Object.values(p.shots || {})]);
     files.delete(undefined); files.delete(null);
-    return { files: [...files], alerts, shots };
+    return { files, alerts, warningLoops: loops, layers };
   }
 
   async function loadAircraft(id, { slow = false } = {}) {
@@ -533,25 +547,24 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const mf = loadManifest();
     if (profile.alerts?.systems?.length) loadRunways();
     bank = collectFiles(profile);
-    const { files, shots } = bank;
+    const { files, layers: layerFiles } = bank;
     // the previous aircraft's own sounds (15 ... 20 MB decoded) go; the shared ones stay
-    const keep = new Set(files);
-    for (const rel of bufCache.keys()) if (!keep.has(rel)) forget(rel);
+    for (const rel of bufCache.keys()) if (!files.has(rel)) forget(rel);
     // mobile hook (docs/errors/audit.md #1): phones / tablets decode the aircraft's own engine / rotor loops first, the
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
-    const layerFiles = new Set((profile.layers || []).map((l) => l.file));
-    const rest = files.filter((f) => !layerFiles.has(f)).sort((a, b) => shots.has(a) - shots.has(b));   // (warnings and callouts first)
+    const rest = [...files].filter(f => !layerFiles.has(f));   // (warnings and callouts first)
+    const preload = f => getBuffer(f, { later: true });
     let loads;
     if (!isMobile()) {
       // first what is heard all the time; alerts, callouts and one-shots in turn (a slow line, main.js: 3 s later, or when played)
-      loads = [...layerFiles].map((f) => getBuffer(f));
-      const others = () => { if (seq === loadSeq) for (const f of rest) getBuffer(f, { later: true }); };
+      loads = [...layerFiles].map(preload);
+      const others = () => { if (seq === loadSeq) for (const f of rest) preload(f); };
       if (slow) setTimeout(others, 3000); else others();
     } else {
       const own = [...layerFiles].filter((f) => !/^common\//.test(f)), shared = [...layerFiles].filter((f) => /^common\//.test(f));
-      loads = own.map((f) => getBuffer(f));
-      const later = (list, ms) => setTimeout(async () => { for (const f of list) { if (seq !== loadSeq) return; await getBuffer(f); } }, ms);
+      loads = own.map(preload);
+      const later = (list, ms) => setTimeout(async () => { for (const f of list) { if (seq !== loadSeq) return; await preload(f); } }, ms);
       later(shared, 5000);
       later(rest, 10000);
     }
@@ -670,16 +683,20 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (wait) { setTimeout(() => { if (inst === I && !I.dead) attachLoopNow(I, L); }, wait); return; }
     attachLoopNow(I, L);
   }
-  function attachLoopNow(I, L) {
+  function attachLoopNow(I, L, live = false) {
     // On mobile an early action and the delayed preload can request the same
     // loop. Claim it before awaiting the buffer so only one source can start.
     if (L.requested || I.dead) return;
     L.requested = true;
-    getBuffer(L.def.file).then((buf) => {
+    getBuffer(L.def.file, { later: !live }).then((buf) => {
       if (inst !== I || I.dead) return;
       if (!buf) {
-        const wait = lost.get(L.def.file)?.wait;
-        if (wait != null) setTimeout(() => { L.requested = false; attachLoopNow(I, L); }, wait);
+        const failure = lost.get(L.def.file);
+        // After three failed downloads, wait for actual use. Keep the original
+        // timer for warning loops, decoder failures and a missing shared manifest.
+        if (failure?.wait == null) return;
+        if (failure.retryAt != null) L.retryAt = failure.retryAt;
+        else setTimeout(() => { L.requested = false; attachLoopNow(I, L); }, failure.wait);
         return;
       }
       const src = ctx.createBufferSource();
@@ -911,6 +928,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // motors, buffet, every alert loop) are silent.
   const LOOP_SILENT = 1e-4, LOOP_SLEEP_S = 1.5;
   function loopGain(L, v, tau) {
+    if (!L.src && v > LOOP_SILENT && (L.def.onDemand || L.id.startsWith('alert:'))) promote(bufCache.get(L.def.file));
     if (v > LOOP_SILENT) { L.quietSince = -1; if (L.asleep) wakeLoop(L); }
     setP(L, 'g', L.g.gain, v, tau);
     if (v <= LOOP_SILENT && L.src && !L.asleep && L.exits) {
@@ -1674,10 +1692,17 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const e = L.ei >= 0 ? s.eng[L.ei] : s.eng[0];
       let g = 0;
       try { g = Math.max(0, num(def.gain(s, e))); } catch { g = 0; }
-      // Retain the phone's staged preload except for the sound needed now.
-      if (def.onDemand && !L.requested && g > 0 && volA) attachLoopNow(I, L);
+      const gain = g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1);
+      // An active mechanism can pass background downloads, including on a phone.
+      if (!L.src && gain > 0) {
+        if (L.retryAt && performance.now() >= L.retryAt) {
+          L.retryAt = 0;
+          L.requested = false;
+          attachLoopNow(I, L, true);
+        } else if (def.onDemand && !L.requested) attachLoopNow(I, L, true);
+      }
       const tau = def.tau ?? 0.07;
-      loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1), tau);
+      loopGain(L, gain, tau);
       if (L.asleep || (g <= 0 && L.last.g === 0)) continue;
       if (L.src && (def.rate || L.ei > 0)) {
         let r = 1;
