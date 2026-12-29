@@ -1,6 +1,21 @@
 import {readSurveys} from './survey-index.js';
 import {readPlanet} from './planet-index.js';
 
+// Retry a transient transport failure once. Neighbouring pages can share
+// the same file, so keep the original range and stagger the retry by offset.
+const transient=new Set([408,500,502,503,504]);
+function retryDelay(signal,lo){
+  signal?.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{
+      signal?.removeEventListener('abort',cancel);
+      resolve();
+    },160+lo%97);
+    function cancel(){clearTimeout(timer);reject(signal.reason);}
+    signal?.addEventListener('abort',cancel,{once:true});
+  });
+}
+
 // Bounded, immutable byte ranges keep the first flight independent of atlas size.
 export function stageReader(index, base, request=fetch){
   let surveys,loading,planet,pending;
@@ -10,17 +25,37 @@ export function stageReader(index, base, request=fetch){
     if(!/^[0-9a-f]{24}$/.test(hash)||!Number.isSafeInteger(lo)||lo<0||
        !Number.isSafeInteger(count)||count<=0||lo+count>24*1024**2)throw Error('Invalid world index');
     const hi=lo+count-1;
-    const r=await request(new URL('map/'+hash+'.bin',base),{
-      signal,credentials:'omit',headers:{Range:'bytes='+lo+'-'+hi}
-    });
-    if(r.status!==206&&r.status!==200)throw Error('Map '+r.status);
-    const range=r.headers.get('Content-Range');
-    if(r.status===206&&!range?.startsWith('bytes '+lo+'-'+hi+'/'))throw Error('Invalid world range');
-    if(Number(r.headers.get('Content-Length'))>24*1024**2)throw Error('Oversize world part');
-    const block=await r.arrayBuffer();
-    const result=r.status===206?block:block.slice(lo,lo+count);
-    if(result.byteLength!==count)throw Error('Incomplete map part');
-    return result;
+    const url=new URL('map/'+hash+'.bin',base);
+    const options={signal,credentials:'omit',headers:{Range:'bytes='+lo+'-'+hi}};
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt)await retryDelay(signal,lo);
+      signal?.throwIfAborted();
+      let r;
+      try {
+        r=await request(url,options);
+      }catch(error){
+        if(attempt || !(error instanceof TypeError) || signal?.aborted)throw error;
+        continue;
+      }
+      if(r.status!==206 && r.status!==200){
+        r.body?.cancel().catch(()=>{});
+        if(!attempt && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
+        throw Error('Map '+r.status);
+      }
+      const range=r.headers.get('Content-Range');
+      if(r.status===206&&!range?.startsWith('bytes '+lo+'-'+hi+'/'))throw Error('Invalid world range');
+      if(Number(r.headers.get('Content-Length'))>24*1024**2)throw Error('Oversize world part');
+      let block;
+      try {block=await r.arrayBuffer();}
+      catch(error){
+        if(attempt || !(error instanceof TypeError) || signal?.aborted)throw error;
+        continue;
+      }
+      signal?.throwIfAborted();
+      const result=r.status===206?block:block.slice(lo,lo+count);
+      if(result.byteLength!==count)throw Error('Incomplete map part');
+      return result;
+    }
   }
   async function bytes(id,signal){
     // Hand-authored and augmented surveys always own their cells. A late
