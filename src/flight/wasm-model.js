@@ -37,21 +37,9 @@ import { FAILURE_KINDS } from './failures.js';
 import { normalizeWeather } from './weather.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
   FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS, ASSIST_EVENTS, ASSIST_PHASES,
-  ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS,
+  ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS, OFF_WORLD, offWorldId,
   NAV_SLOT as NS, WP_KINDS, NAV_PHASES, HE_STATE as HS, HE_VIS as HV, HE_FLAG, HE_WARN_NAMES, HE_ACTIONS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
-/** Runway end ids of route approaches to ends the bound world does not have: one per end object, from 2^31 up (world
- *  ends are indices), so two such ends never compare equal in the core's re-arm test (autopilot.rs `ap.app != rw.id`)
- *  where JS compares the objects (fixedwing-autopilot.js `st.app !== nav.rw`). No world end matches one, as no world
- *  end has the name of an off-world end (fixedwing.js approachRunway). Shared by all models of the page. */
-const OFF_WORLD = 0x80000000;
-const offIds = new WeakMap();
-let offNext = OFF_WORLD;
-function offWorldId(rw) {
-  let id = offIds.get(rw);
-  if (id === undefined) { offIds.set(rw, (id = offNext)); offNext = offNext >= 0xfffffffd ? OFF_WORLD : offNext + 1; }   // (ids 0x80000000..0xfffffffd; u32::MAX stays route.rs's "none")
-  return id;
-}
 // fixedwing.rs Reason → fixedwing.js _crash texts (Obstacle: `${turkishDative(hit)} çarptı`); Cause → crashCause
 const CRASH_TEXTS = ['', 'Sayısal hata', 'Uçak suya düştü', 'Uçak araziye çarptı', 'Uçak yere çakıldı', 'Çok sert iniş: iniş takımı kırıldı',
   'İniş takımı kırıldı', 'İniş takımları açılmadan gövde üzerine inildi', 'Kuyruk yere sert çarptı', 'Çok sert iniş',
@@ -233,6 +221,7 @@ class WasmAssist {
   }
   /** "İnişe geç" (the bound world's runways; want: names of the ends a mission's step asks for, as assist.js). */
   requestApproach(world, want = null) {
+    this._m._syncRoute();
     const ends = this._m._ends, r = this._m._w.requestApproach(want && want.map((n) => ends.findIndex((e) => e.name === n)).filter((i) => i >= 0));
     this._m._after(); return r;
   }
@@ -245,7 +234,8 @@ class WasmAssist {
     this.climbout = s[o2] === 1; this.landedApp = s[o2 + 1] === 1; this.manualApp = s[o2 + 2] === 1;
     this.at.on = s[o + 13] === 1; this.at.tgt = s[o + 14];
     if (Number.isNaN(s[o + 6])) { this.app = null; return; }
-    const rw = ends[s[o + 4]] ?? null;
+    const id = s[o + 4];
+    const rw = ends[id] ?? (this.app?.rw && offWorldId(this.app.rw) === id ? this.app.rw : null);
     let a = this.app;
     if (!a || a.rw !== rw) {
       // (gT / phiT / cfgT / sb / gearSet: shape only, the core's values are not published)
@@ -272,7 +262,6 @@ class WasmBase {
     hidden(this, '_ends', []);
     hidden(this, '_pending', null);
     hidden(this, '_dropWarned', false);
-    hidden(this, '_endWarned', false);
     // route (src/nav/route.js object, as the JS model holds it): the core flies a copy, loaded when the page edited it
     // (version / waypoints / the bound world's ends changed), its sequencing state written back after every call
     hidden(this, '_routeVer', -1);
@@ -321,7 +310,8 @@ class WasmBase {
   }
 
   /** Before a call that may fly / sequence the route: load the page's route when it changed since the last load. */
-  _syncRoute() {
+  _syncRoute(world) {
+    this._bind(world);
     const r = this.route;
     if (r && this._routeStale(r)) this._loadRoute(r);
   }
@@ -331,15 +321,7 @@ class WasmBase {
     const ends = this._ends;
     this._w.routeLoad(r, (rw) => {
       const i = ends.findIndex((e) => e.name === rw.name);
-      if (i < 0) return offWorldId(rw);
-      // (the core compares ends by this index, JS by object: one end object per world keeps them equal. An end of the
-      // same name from another runways object, e.g. the map's shared.runways before the world was bound: when the
-      // gear / flap search already armed the world's end, JS re-arms on the route's object and sets routeApp, the core
-      // sees the same index and keeps route_app false (mode name, auto gear, heading gain then differ; after an
-      // approach restart the search arming the world's end before the FAF is the airliners' normal path). An off-world id
-      // instead would break the by-name approachRunway restriction, hence only the warning)
-      if (ends[i] !== rw && !this._endWarned) { this._endWarned = true; console.warn('[fdm] route approach end is not the bound world\'s object:', rw.name); }
-      return i;
+      return i < 0 ? offWorldId(rw) : i;
     });
     this._routeVer = r.version; this._routeWps = r.waypoints; this._routeEnds = ends;
   }
@@ -347,6 +329,7 @@ class WasmBase {
   /** setRoute(route | null): attach the page's Route (the core flies a copy of it) or detach. */
   setRoute(route) {
     route = route || null;
+    this._bind();
     if (route) this._loadRoute(route);
     this._w.setRoute(!!route);
     this.route = route;
@@ -416,7 +399,7 @@ class WasmBase {
 export class WasmFixedWing extends WasmBase {
   constructor(fdm, spec, { contacts, failureSeed } = {}) {
     const tpl = createFixedWingModel(spec, { contacts, failureSeed });
-    super(fdm.createFixedWing(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts }), tpl, S);
+    super(fdm.createFixedWing(spec, { seed: Number.isFinite(failureSeed) ? failureSeed : undefined, contacts, manualWorld: true }), tpl, S);
     hidden(this, '_vsGreenDot', false);   // vSpeeds.greenDot: the JS model adds it at the first reset / step
     // autobrake codes (fixedwing.rs ab_code): 0 '', 1 'RTO', 2 + i decel key i, 1000 'MED', 1001 the landing key
     const ab = spec.autobrake || {};
@@ -484,8 +467,7 @@ export class WasmFixedWing extends WasmBase {
     this._ap.altitude = s[S.AP_ALTITUDE]; this._ap.heading = s[S.AP_HEADING]; this._ap.speed = s[S.AP_SPEED];
     A.mode = apModeName(s[S.AP_MODE]); A.athr = (fl & FW_FLAG.ATHR) !== 0; A.lnav = (fl & FW_FLAG.LNAV) !== 0;
     this._pullNav(s);
-    // the core's id of the runway end (runway_ends_from_json over the bound world's runways: same order and skips as
-    // runwayEnds). A route approach to an end the world does not have (an OFF_WORLD id): the approach's own name, as
+    // The core's id indexes the current runwayEnds snapshot. For an absent end (an OFF_WORLD id), use its name as
     // _updateNav last wrote it (_pullNav, above, updates _navApName first)
     const ar = s[S.AP_APPROACH_RUNWAY];
     A.approachRunway = ar >= 0 && this._ends[ar] ? this._ends[ar].name
@@ -527,8 +509,14 @@ export class WasmFixedWing extends WasmBase {
     }
   }
 
+  _bind(world = this._world) {
+    this._world = world || null;
+    // nearbyRunways splices the cached list; moveGuidance also mutates its members.
+    // The host remaps the loaded approach too. Don't upload the waypoints again.
+    this._routeEnds = this._ends = this._w.syncWorld(this._world);
+  }
   reset(start, world, opts) {
-    this._bind(world); this._syncRoute();
+    this._syncRoute(world);
     this._w.reset(start, opts, world); this._vsGreenDot = true; this._navRan = true; this._after();
   }
   /** The active NAV selection belongs to the core. The JS template never flies the route. */
@@ -539,7 +527,7 @@ export class WasmFixedWing extends WasmBase {
     return ok;
   }
   step(dt, input, world) {
-    this._bind(world); this._syncRoute();
+    this._syncRoute(world);
     this._navRan = !this.crashed && !this.ditched;   // (fixedwing.js step: no _updateNav when crashed / ditched)
     this.failures.random._pushHost();
     this._w.step(dt, input, world);
@@ -805,11 +793,11 @@ export class WasmHelicopter extends WasmBase {
   }
 
   reset(start, world) {
-    this._bind(world); this._syncRoute();
+    this._syncRoute(world);
     this._w.reset(start || {}, world); this._navRan = true; this._apLnav = true; this._after();
   }
   step(dt, input, world) {
-    this._bind(world); this._syncRoute();
+    this._syncRoute(world);
     this._navRan = !this.crashed;   // (helicopter.js step: returns at once when crashed)
     if (!this.crashed) this._apLnav = true;
     this.failures.random._pushHost();

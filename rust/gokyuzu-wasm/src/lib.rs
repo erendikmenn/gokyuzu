@@ -74,6 +74,17 @@ pub struct HostWorld {
     pub span: [f64; 2],
 }
 
+impl HostWorld {
+    fn bind(&mut self, present: i32, caps: u32) {
+        self.present = present != 0;
+        self.caps = WorldCaps {
+            ground: caps & CAP_GROUND != 0, water: caps & CAP_WATER != 0, on_runway: caps & CAP_ON_RUNWAY != 0,
+            hit_test: caps & CAP_HIT_TEST != 0, obstacle_span: caps & CAP_OBSTACLE_SPAN != 0,
+            obstacle_height: caps & CAP_OBSTACLE_HEIGHT != 0, runways: caps & CAP_RUNWAYS != 0,
+        };
+    }
+}
+
 #[allow(unused_variables)]
 impl World for HostWorld {
     fn caps(&self) -> WorldCaps { self.caps }
@@ -228,6 +239,8 @@ pub mod fw_vis {
 pub struct FwHandle {
     pub model: FixedWing,
     pub world: HostWorld,
+    /// JS object identity of each slot in the last live runway table.
+    end_keys: Vec<u32>,
     pub state: [f64; fw_slot::LEN],
     pub visual: [f64; fw_vis::LEN],
     /// events of the last call: [type, code, a0..a5] × count
@@ -373,6 +386,7 @@ pub unsafe extern "C" fn gk_fw_new(p: *const u8, n: usize, cp: *const u8, cn: us
     let h = Box::new(FwHandle {
         model,
         world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
+        end_keys: Vec::new(),
         state: [0.0; fw_slot::LEN],
         visual: [0.0; fw_vis::LEN],
         events: [0.0; EVENT_CAP * 8],
@@ -397,14 +411,75 @@ pub unsafe extern "C" fn gk_fw_free(h: *mut FwHandle) { if !h.is_null() { drop(B
 /// Valid handle; `p`/`n` readable or null/0.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_set_world(h: *mut FwHandle, present: i32, caps: u32, p: *const u8, n: usize) {
-    let w = &mut fw(h).world;
-    w.present = present != 0;
-    w.caps = WorldCaps {
-        ground: caps & CAP_GROUND != 0, water: caps & CAP_WATER != 0, on_runway: caps & CAP_ON_RUNWAY != 0,
-        hit_test: caps & CAP_HIT_TEST != 0, obstacle_span: caps & CAP_OBSTACLE_SPAN != 0,
-        obstacle_height: caps & CAP_OBSTACLE_HEIGHT != 0, runways: caps & CAP_RUNWAYS != 0,
-    };
+    let hd = fw(h);
+    hd.end_keys.clear();
+    let w = &mut hd.world;
+    w.bind(present, caps);
     w.ends = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => runway_ends_from_json(&j).0, None => Vec::new() };
+}
+
+// JS holds references even after capture. Move the corresponding copies
+// without re-arming the approach or restarting the active leg.
+fn refresh_guidance(m: &mut FixedWing, refresh: impl Fn(&mut RunwayEnd)) {
+    if m.ap.app.is_some() {
+        refresh(&mut m.ap.app_rw);
+        m.ap.app = Some(m.ap.app_rw.id as usize);
+    }
+    if let Some(rw) = &mut m.lnav.out.rw { refresh(rw); }
+    if let Some(a) = &mut m.assist {
+        if let Some(app) = &mut a.app { refresh(&mut app.rw); }
+        if let Some(rw) = &mut a.rw { refresh(rw); }
+    }
+}
+
+impl FwHandle {
+    // A diversion outside the streamed area moves with the grid too. Only
+    // route_load has its new measurement; it stays out of the HDG search.
+    fn refresh_diversion(&mut self) {
+        let Some(rw) = self.model.route.as_ref().and_then(|r| r.approach.as_ref()).map(|a| a.rw) else { return; };
+        if rw.id >= 0x8000_0000 && rw.id != u32::MAX {
+            refresh_guidance(&mut self.model, |r| { if r.id == rw.id { *r = rw; } });
+        }
+    }
+}
+
+/// The page's live runwayEnds, in search order. Each row has the route_load
+/// layout but starts with a stable JS object key (also its id while absent).
+/// # Safety
+/// Valid handle; `p` points to `n` readable f64s, or null/0.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_set_world_ends(h: *mut FwHandle, present: i32, caps: u32, p: *const f64, n: usize) {
+    let hd = fw(h);
+    let data = if p.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(p, n) };
+    let rows = data.chunks_exact(route::END_LEN);
+    let w = &mut hd.world;
+    w.bind(present, caps);
+    w.ends.clear();
+    w.ends.extend(rows.clone().enumerate().map(|(i, row)| route::read_end(row, i as u32)));
+
+    // Match by object, never by a slot reused by another runway. An end
+    // that left the search area keeps its geometry and its out-of-world id.
+    let remap = |id: u32| {
+        let key = hd.end_keys.get(id as usize).copied().unwrap_or(id);
+        rows.clone().position(|e| e[0] == key as f64).map_or(key, |i| i as u32)
+    };
+    let m = &mut hd.model;
+    m.autopilot.approach_runway = m.autopilot.approach_runway.map(remap);
+    let refresh = |r: &mut RunwayEnd| {
+        r.id = remap(r.id);
+        if let Some(end) = w.ends.get(r.id as usize) { *r = *end; }
+    };
+    refresh_guidance(m, refresh);
+    // Both the page and the standalone host can have a loaded approach.
+    // A new survey does not edit the plan, its version or its sequencing.
+    for route in [&mut m.route, &mut hd.route_held].into_iter().flatten() {
+        if let Some(a) = &mut route.approach {
+            refresh(&mut a.rw);
+            a.search_id = a.search_id.map(remap);
+        }
+    }
+    hd.end_keys.clear();
+    hd.end_keys.extend(rows.map(|e| e[0] as u32));
 }
 
 /// # Safety
@@ -930,12 +1005,7 @@ pub unsafe extern "C" fn gk_he_free(h: *mut HeHandle) { if !h.is_null() { drop(B
 #[no_mangle]
 pub unsafe extern "C" fn gk_he_set_world(h: *mut HeHandle, present: i32, caps: u32, p: *const u8, n: usize) {
     let w = &mut he(h).world;
-    w.present = present != 0;
-    w.caps = WorldCaps {
-        ground: caps & CAP_GROUND != 0, water: caps & CAP_WATER != 0, on_runway: caps & CAP_ON_RUNWAY != 0,
-        hit_test: caps & CAP_HIT_TEST != 0, obstacle_span: caps & CAP_OBSTACLE_SPAN != 0,
-        obstacle_height: caps & CAP_OBSTACLE_HEIGHT != 0, runways: caps & CAP_RUNWAYS != 0,
-    };
+    w.bind(present, caps);
     w.ends = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => runway_ends_from_json(&j).0, None => Vec::new() };
 }
 
@@ -1214,5 +1284,24 @@ pub unsafe extern "C" fn gk_fw_clear_pending_throttle(h: *mut FwHandle) { let hd
 // ---------------------------------------------------------------------------------------------------------------------
 // route / LNAV (src/nav: route.js edits, model.setRoute / engageNav), see route.rs
 
-route_exports!(gk_fw_route_new, gk_fw_set_route, gk_fw_route_call, gk_fw_route_mirror_ptr, gk_fw_route_mirror, gk_fw_engage_nav, gk_fw_route_runways, gk_fw_route_load, FwHandle, fw);
+/// Restrict the gear-down search by name even if a separately surveyed object
+/// was loaded for NAV. Return whether either route still uses this object key.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_route_search(h: *mut FwHandle, key: u32, slot: i32) -> i32 {
+    let hd = fw(h);
+    let mut found = false;
+    for route in [&mut hd.model.route, &mut hd.route_held].into_iter().flatten() {
+        if let Some(a) = &mut route.approach {
+            if hd.end_keys.get(a.rw.id as usize).copied().unwrap_or(a.rw.id) == key {
+                a.search_id = (slot >= 0 && slot as u32 != a.rw.id).then_some(slot as u32);
+                found = true;
+            }
+        }
+    }
+    found as i32
+}
+
+route_exports!(gk_fw_route_new, gk_fw_set_route, gk_fw_route_call, gk_fw_route_mirror_ptr, gk_fw_route_mirror, gk_fw_engage_nav, gk_fw_route_runways, gk_fw_route_load, FwHandle, fw, refresh_diversion);
 route_exports!(gk_he_route_new, gk_he_set_route, gk_he_route_call, gk_he_route_mirror_ptr, gk_he_route_mirror, gk_he_engage_nav, gk_he_route_runways, gk_he_route_load, HeHandle, he);

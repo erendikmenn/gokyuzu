@@ -912,7 +912,7 @@ impl FixedWing {
         s.hdg = self.ad.psi; s.on_ground = self.wow;
         self.lnav.update(Some(&mut *route), &self.nav_in, dt);
         self.nav_present = true;
-        self.autopilot.approach_runway = route.approach.as_ref().map(|a| a.rw.id);
+        self.autopilot.approach_runway = route.approach.as_ref().map(|a| a.search_id.unwrap_or(a.rw.id));
     }
 
     // -------------------------------------------------------------------------------------------- step
