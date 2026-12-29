@@ -1,7 +1,8 @@
 // The shared SF/İstanbul material draws land, native waves, lights, sun
-// visibility, haze and snow. Only its tile coordinates and photo source
-// change outside a prebuilt region.
+// visibility, haze and snow. The survey supplies its own grid, imagery
+// and, in daylight, the relief on nearby mountain slopes.
 import { createTerrainMaterial, terrainMaterialState, waterLevel, snowRise } from '../../world-sf/terrain-material.js';
+import { LOOKFX } from '../../world-sf/lookfx.js';
 import { NIGHT_GROUND_FRAG } from '../../world-sf/night_ground.js';
 import { photoSamples, streetSamples, surveyStreets } from './surface-samples.js';
 import { landLight } from './land-light.js';
@@ -9,6 +10,7 @@ import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
+import { slopeSurvey } from './slope-detail.js';
 
 const vertexTop = geoGLSL + elevationInputs + `
 attribute vec4 iGroundBox;
@@ -144,16 +146,33 @@ function fragment(sh) {
       #include <opaque_fragment>`);
 }
 
+const plain = {key:'-survey-night-spill',vertex,fragment};
+const slopes = slopeSurvey(plain);
+
 export function flightMaterial(ctx,shared) {
   const { sea, ground, handheld } = terrainLighting(ctx,shared);
+  // Classic and cinema both have a daytime sun. Keep the original program
+  // on the small presets and allow a like-for-like flight with ?worldSlope=0.
+  const eligible = LOOKFX.ground && !handheld && !ctx.night && !ctx.nightK &&
+    !['tablet','entry','software'].includes(ctx.quality?.deviceClass) &&
+    new URLSearchParams(globalThis.location?.search).get('worldSlope')!=='0';
+  const survey = () => eligible && ctx.quality?.id!=='low' && ctx.quality?.water!=='simple' ? slopes : plain;
   const state = {
     water:waterLevel(ctx.quality?.water), sea, ground, night:0, snow:handheld?0:1, alpine:null, exp:0,
     ocean:'    float ocean = (1.-smoothstep(.5,4.,abs(vSfWorld.y)))*coastHint;',
     // Reuse the active cloud-ground hook, not the last local map's flags.
     get clouds() { return terrainMaterialState.clouds; },
-    survey:{key:'-survey-night-spill',vertex,fragment},
+    survey:survey(),
   };
   const material=createTerrainMaterial(shared,{},null,state);
+  // The survey mesh survives live preset changes. The SF cache key includes
+  // state.survey.key, so the two programs can be switched back and forth.
+  if(eligible)material.onBeforeRender=()=>{
+    const next=survey();
+    if(next===state.survey)return;
+    state.survey=next;
+    material.needsUpdate=true;
+  };
   if(state.snow)material.defines.SF_SNOW='uSnowLine';
   material.defines.WORLD_FLIGHT=1;
   material.transparent=true;
