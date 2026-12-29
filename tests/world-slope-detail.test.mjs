@@ -103,13 +103,14 @@ test('the flight patch preserves the DEM, mask, native water, shadows and shader
   assert.deepEqual(masks(f),masks(base.fragmentShader));
   assert.match(f,/min\(img\.a,sfLandA\)>=1\..*slopeOpen>0\./);
   assert.match(f,/uNight<\.5 && uDebug<\.5 && textureSize\(uDetailTex,0\)\.x>1/);
-  assert.match(f,/if\(slopeWeight<1\.\)st=mix\(textureGrad\(uDetailTex, q,/);
-  assert.match(f,/if\(slopeWeight<1\.\)rip=mix\(textureGrad/);
+  assert.match(f,/if\(slopeWeight<1\.\)st=mix\(textureGrad\(uDetailTex, q,[^;]+,st,slopeMix\);/);
+  assert.match(f,/if\(slopeWeight<1\.\)rip=mix\(textureGrad[^;]+,rip,slopeMix\);/);
   let at=-1;
   for(const marker of ['vec2 geo=relativeUV(vGroundOffset)','slopeGeo=geo-',
       'dFdx(slopeGeo)','dFdy(-vViewPosition)','if(sfDist<7800.',
       'if(slopeWeight>0.)','bed=textureGrad','bendDx=dFdx(bend)','if(fine>0.)','joint=(textureGrad',
-      'sfSnow = snow *','dFdx(relief)','if(slopeWeight>0.)','slopeDelta=slopeWeight*',
+      'float chip=', 'float rip=chip;', 'sfSnow = snow *','if(slopeWeight>0.)',
+      'vec2 relief=mix(rock,ice,sfSnow);','slopeDelta=slopeWeight*(vSlopeTilt.y*',
       '#include <normal_fragment_maps>','normal=normalize(normal+slopeDelta)',
       'normal = normalize(mix(wn','vec3 geometryNormal = normal','sfCloudOpen( vSfWorld )']) {
     at=f.indexOf(marker,at+1);
@@ -125,7 +126,14 @@ test('the flight patch preserves the DEM, mask, native water, shadows and shader
     else if(token==='}')depth--;
     else {assert.equal(depth,0,'uniform derivative flow');derivatives++;}
   }
-  assert.equal(derivatives,8);
+  assert.equal(derivatives,6);
+  assert.deepEqual(body.match(/dFd[xy]\([^)]+\)/g),
+    ['slopeGeo','-vViewPosition','bend'].flatMap(v=>['dFdx('+v+')','dFdy('+v+')']));
+  assert.doesNotMatch(body,/joint\.r/);
+  const shading=body.slice(body.indexOf('float silt='));
+  assert.doesNotMatch(shading,/dFd[xy]|fwidth|abs\(|fract\(|smoothstep|vSfWorld|sfDist/);
+  assert.match(shading,/vec3 uphill=vertical-up\*n;\s+vec3 grad=cross\(n,vertical\)\*relief\.x\+uphill\*relief\.y;/);
+  assert.match(shading,/slopeDelta=slopeWeight\*\(vSlopeTilt\.y\*\(n-up\*vertical\)-grad\);/);
   assert.equal(depth,0);
 });
 
@@ -174,26 +182,92 @@ test('selective dry slopes and softer snow grades taper before the horizon and a
   }
 });
 
-test('folded stone, smoother snow and bounded slopes at grazing incidence',()=>{
-  const height=/fracture=abs\([^;]+;\s+relief\.x=[^;]+;\s+relief\.y=[^;]+;/.exec(frag)[0];
-  const surface=new Function('abs','bed','joint','fine','const relief={}; let '+height+' return relief;')
-    .bind(null,Math.abs);
+// Evaluate the material's signed tangent slopes before normalization.
+// As in the shader, joint has already been attenuated by fine.
+const fields=['chip','ledge','silt','stone','rib','rock','ice'];
+const shading=frag.slice(frag.indexOf('float chip='),frag.indexOf('vec3 wcol ='));
+const expression=name=>new RegExp('(?:float|vec2) '+name+'=([^;]+);').exec(shading)[1];
+const surface=new Function('max','vec2','bed','joint','fine',
+  fields.map(k=>'const '+k+'='+expression(k)+';').join('\n')+'return {'+fields+'};')
+  .bind(null,Math.max,(x,y)=>({x,y}));
+const [,scale]=/grad\*=inversesqrt\(([^;]+)\);/.exec(frag);
+const damp=new Function('mix','dot','grad','sfSnow','uphill','return grad/Math.sqrt('+scale+')')
+  .bind(null,T.MathUtils.lerp,(a,b)=>a*b);
+
+function shadedNormal(n,vertical,tilt,weight,{rock,ice},snow){
+  const up=n.dot(vertical),uphill=vertical.clone().addScaledVector(n,-up);
+  const slope=k=>T.MathUtils.lerp(rock[k],ice[k],snow);
+  const grad=n.clone().cross(vertical).multiplyScalar(slope('x')).addScaledVector(uphill,slope('y'));
+  grad.setLength(damp(grad.length(),snow,uphill.length()));
+  const delta=n.clone().addScaledVector(vertical,-up).multiplyScalar(tilt).sub(grad);
+  return n.clone().addScaledVector(delta,weight).normalize();
+}
+
+test('signed rock flanks turn smoothly through a rib, fine grain stays out of the normals',()=>{
   const zero={r:0,g:0,b:0};
-  for(const v of [.02,.1,.2,.4]){
+  assert.deepEqual(surface(zero,zero,1),{chip:0,ledge:0,silt:0,stone:0,rib:0,rock:{x:0,y:0},ice:{x:0,y:0}});
+  for(const v of [1e-5,.02,.1,.2,.4,.5]){
     const left=surface({...zero,g:-v},zero,1),right=surface({...zero,g:v},zero,1);
-    assert.equal(left.x,right.x,'a fissure has a lit side and a return face');
-    assert.equal(left.y,-right.y,'the drift continues across the cleft');
-    assert.ok(right.x>right.y && right.y>0);
+    for(const axis of ['x','y']){
+      assert.equal(left.rock[axis],-right.rock[axis]);
+      assert.equal(left.ice[axis],-right.ice[axis]);
+      assert.ok(Math.abs(right.rock[axis])>Math.abs(right.ice[axis]) && Math.abs(right.ice[axis])>0);
+    }
+    assert.equal(left.stone,0);
+    assert.equal(right.stone,0);
     const chip=surface({...zero,r:v},zero,1);
-    assert.ok(chip.x>0 && chip.y===0);
-    assert.deepEqual(surface({...zero,r:v},zero,0),{x:0,y:0});
+    assert.ok(chip.chip>0 && chip.stone>0);
+    assert.deepEqual(chip.rock,{x:0,y:0});
+    assert.deepEqual(chip.ice,{x:0,y:0});
+    assert.deepEqual(surface({...zero,r:v},zero,0),surface(zero,zero,1));
+    assert.equal(surface({...zero,b:v},zero,1).silt,0);
+    assert.ok(surface({...zero,b:-v},zero,1).silt>0);
   }
-  const [,scale]=/grad\*=inversesqrt\(([^;]+)\);/.exec(frag);
-  const damp=new Function('mix','dot','grad','sfSnow','return grad/Math.sqrt('+scale+')')
-    .bind(null,T.MathUtils.lerp,(a,b)=>a*b);
+});
+
+test('tangent slopes stay bounded on flats, cliffs and grazing views',()=>{
+  assert.equal(damp(0,0,0),0);
   for(const x of [1e-5,.02,.13,.5,2,100,1e5]){
-    assert.ok(damp(x,1)<damp(x,0) && damp(x,0)<=x);
-    assert.ok(damp(x,0)<.36 && damp(x,1)<=.125);
+    for(const sin of [.01,.2,.75,1]){
+      const rock=damp(x*sin,0,sin),ice=damp(x*sin,1,sin);
+      assert.ok(ice<rock && rock<=x);
+      assert.ok(rock<.29 && ice<.103);
+    }
+  }
+});
+
+test('the relief rotates with the terrain and blends smoothly under snow',()=>{
+  const vertical=new T.Vector3(0,1,0);
+  const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(.6,0,.8),1.37);
+  const rotated=v=>v.clone().applyQuaternion(turn);
+  const sample=surface({r:.41,g:-.26,b:.18},{r:0,g:.31,b:.22},1);
+  for(const grade of [0,.001,.1,.45,.999,1]){
+    const n=new T.Vector3(Math.sqrt(grade*(2-grade)),1-grade,0);
+    let last;
+    for(let i=0;i<=100;i++){
+      const normal=shadedNormal(n,vertical,.31,1,sample,i/100);
+      const other=shadedNormal(rotated(n),rotated(vertical),.31,1,sample,i/100);
+      assert.ok(Math.abs(normal.length()-1)<1e-12);
+      assert.ok(rotated(normal).distanceTo(other)<1e-12);
+      if(!grade)assert.deepEqual(normal,n);
+      if(last)assert.ok(last.distanceTo(normal)<.005);
+      last=normal;
+    }
+  }
+});
+
+test('the native ledges fade continuously through range, height and the snow line',()=>{
+  const ledges=new Function('slopeWeight','return '+expression('slopeMix'));
+  assert.equal(ledges(0),0);
+  assert.equal(ledges(1),1);
+  for(const fn of [u=>reach(400,1,420+830*u,.21,3000,0),
+      u=>reach(200,1,2450+430*u,.04,3000,0),u=>reach(7800-4300*u,2,3200,.23,3000,0)]){
+    let previous=ledges(fn(0));
+    for(let i=1;i<=2000;i++){
+      const w=fn(i/2000),blend=ledges(w);
+      assert.ok(w<=blend && blend<=1 && blend>=previous && blend-previous<.002);
+      previous=blend;
+    }
   }
 });
 

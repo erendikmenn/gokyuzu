@@ -51,8 +51,7 @@ const strata = /* glsl */`
   vec2 rockDx=dFdx(slopeGeo), rockDy=dFdy(slopeGeo);
   vec3 eyeDx=dFdx(-vViewPosition), eyeDy=dFdy(-vViewPosition);
   vec3 bed=vec3(0.), joint=vec3(0.);
-  vec2 relief=vec2(0.);
-  float fine=0., fracture=0.;
+  float fine=0.;
   if(sfDist<7800. && vSfWorld.y>420. && min(img.a,sfLandA)>=1. && slopeOpen>0.
       && uNight<.5 && uDebug<.5 && textureSize(uDetailTex,0).x>1) {
     float grade=1.-dot(normalize(vNormal),viewMatrix[1].xyz);
@@ -75,38 +74,38 @@ const strata = /* glsl */`
     vec2 cut=joints*slopeGeo+bend;
     joint=(textureGrad(uDetailTex,cut,joints*rockDx+bendDx,joints*rockDy+bendDy).rgb-.5)*fine;
   }
-  // Metres of apparent relief. Fractures are minima between rock ribs.
-  // Snow bridges them, retaining much longer, rounder folds.
-  if(slopeWeight>0.) {
-    fracture=abs(.84*bed.g+.57*joint.b);
-    relief.x=5.*bed.b+4.6*fracture+1.2*abs(joint.g+.57*fine*bed.r)+.15*joint.r;
-    relief.y=3.*bed.b+1.55*bed.g+.68*joint.b+.19*joint.g;
-  }
+  // Keep the finest grain in the tint. Fade the native horizontal
+  // ledges out early so they don't stripe the transition to exposed rock.
+  float chip=.16*joint.g+.07*fine*bed.r;
+  float ledge=.55*bed.g+.35*joint.b;
+  float slopeMix=slopeWeight*(2.-slopeWeight);
 `;
 
 const shade = /* glsl */`
-  // Differentiate both surfaces before applying the snow coverage. Otherwise
-  // every edge of the mask becomes a cliff. Derivatives stay in uniform flow.
-  vec2 dhx=dFdx(relief), dhy=dFdy(relief);
   if(slopeWeight>0.) {
-    float fissure=1.-smoothstep(.005,.068,fracture);
-    float stone=clamp(.24*bed.b+.16*joint.b+.14*joint.g+fine*(.035-.20*fissure),-.26,.21);
-    vec3 minerals=stone+vec3(.085,.012,-.09)*(bed.b-joint.b);
-    vec3 drift=vec3(.11*bed.g+.07*joint.b)-vec3(.085,.060,.034)*(.5-bed.b);
+    // Sediment gathers in hollows. Avoid outlining every zero crossing
+    // of the noise with a dark seam.
+    float silt=max(0.,.5*joint.b-bed.b-.2*joint.g);
+    float stone=.16*bed.b+.1*joint.b+.85*chip;
+    vec3 minerals=stone+vec3(.05,.01,-.05)*(bed.b-joint.b);
+    vec3 drift=vec3(.05*bed.g+.025*joint.g)-vec3(.1,.12,.15)*silt;
     land*=1.+slopeWeight*mix(minerals,drift,sfSnow);
 
-    // The view-space surface gradient follows the actual chart rotation and
-    // foreshortening. Reduce the component along the fall line on bare faces
-    // to leave longer downhill ribs. Bound the tilt at grazing angles.
+    // Signed slopes across and along the fall line. The two sides of a
+    // rib turn in opposite directions. Differencing noisy heights instead
+    // would hold the same gradient across each pair of screen pixels.
+    float rib=(joint.b-.65*bed.g)*(1.+.75*bed.b);
+    vec2 rock=vec2(.33*rib+.115*joint.g,.11*bed.b+.17*ledge-.083*joint.g);
+    vec2 ice=vec2(.1*rib+.018*joint.g,.04*bed.b+.05*ledge);
+    vec2 relief=mix(rock,ice,sfSnow);
+
+    // Both tangent axes have length sin(inclination). Normalize them
+    // together, fading out on flats and bounding the steepest perturbation.
     vec3 n=normalize(vNormal), vertical=viewMatrix[1].xyz;
-    vec3 tx=cross(eyeDy,n), ty=cross(n,eyeDx);
-    float det=dot(eyeDx,tx);
-    vec2 dh=mix(vec2(dhx.x,dhy.x),vec2(dhx.y,dhy.y),sfSnow);
-    vec3 grad=(tx*dh.x+ty*dh.y)*(sign(det)/max(abs(det),1.e-6));
     float up=dot(n,vertical);
     vec3 uphill=vertical-up*n;
-    grad-=uphill*(.54*(1.-sfSnow)*dot(grad,uphill)/max(.06,dot(uphill,uphill)));
-    grad*=inversesqrt(1.+mix(8.,64.,sfSnow)*dot(grad,grad));
+    vec3 grad=cross(n,vertical)*relief.x+uphill*relief.y;
+    grad*=inversesqrt(.075+dot(uphill,uphill)+mix(12.,96.,sfSnow)*dot(grad,grad));
     slopeDelta=slopeWeight*(vSlopeTilt.y*(n-up*vertical)-grad);
   }
 `;
@@ -130,10 +129,10 @@ export function slopeSurvey(base) {
         .replace('vec4 worldPhoto() {', inputs+'$&')
         .replace('  coastHint=clamp', site+'$&')
         .replace('#ifdef SF_SNOW', strata+'$&')
-        .replace(/float rip = (textureGrad\(uDetailTex,[^;]+);/, `float rip=.24*joint.g+.12*fine*bed.r;
-        if(slopeWeight<1.)rip=mix($1,rip,slopeWeight);`)
-        .replace(/vec3 st = (textureGrad\(uDetailTex, q, qx, qy\)[^;]+);/, `vec3 st=vec3(0.,.6*bed.g+.4*joint.b,.34*bed.b+.22*joint.g);
-          if(slopeWeight<1.)st=mix($1,st,slopeWeight);`)
+        .replace(/float rip = (textureGrad\(uDetailTex,[^;]+);/, `float rip=chip;
+        if(slopeWeight<1.)rip=mix($1,rip,slopeMix);`)
+        .replace(/vec3 st = (textureGrad\(uDetailTex, q, qx, qy\)[^;]+);/, `vec3 st=vec3(0.,ledge+.1*joint.g,.3*bed.b+.16*joint.g);
+          if(slopeWeight<1.)st=mix($1,st,slopeMix);`)
         .replace('vec3 wcol = vec3(0.0);', shade+'$&')
         .replace('#include <normal_fragment_maps>', `$&
 if(slopeWeight>0.)normal=normalize(normal+slopeDelta);`);
