@@ -280,6 +280,13 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       mesh.position.set(x,0,-n);
       mesh.updateMatrix();
       group.add(mesh);
+      // Plans can arrive behind a native bay many seconds before the
+      // 50% geography blend first exposes a viaduct. Link this actual
+      // RGBA road shader now, without touching its geometry or textures.
+      if(ctx.playable&&ctx.renderer?.isWebGLRenderer&&ctx.precompile){
+        try {Promise.resolve(ctx.precompile(mesh,false)).catch(()=>{});}
+        catch {} // A cancelled link falls back to an ordinary first draw.
+      }
     }
     let bytes=0;
     for(const key in plan)bytes+=plan[key].byteLength;
