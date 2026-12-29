@@ -31,17 +31,18 @@ export function standLead(gate, paths, start=standSpine.seam) {
   if(lane && crossing>start)return {start,end:Math.min(limit,crossing),half,crossing,lane};
 }
 
-// Admit only one exposed apron edge spanning the entire concrete link.
-// Reject a second edge, an island or a notch even if the centre is clear.
-// This never extends an inferred route across an unmeasured gap.
+// An exposed apron edge has to cross the entire concrete spine, without
+// a hole, a notch or a turn back. Two distinct aprons can only share
+// that crossing if even the centre of the lane is on the mounted spine.
 export function outerLead(gate, paths, lead) {
   const {start,end,half}=lead;
   const c=Math.cos(gate.heading),s=Math.sin(gate.heading);
   const side=p=>(p.x-gate.x)*c+(p.z-gate.z)*s;
   const back=p=>(p.z-gate.z)*c-(p.x-gate.x)*s;
-  let edge=false;
+  const within=start===0 && end<=standSpine.seam;
+  let exit=-Infinity,entry=Infinity;
   for(const poly of paths.aprons)for(const ring of poly){
-    let a=ring.at(-1),inside=false,cut=false;
+    let a=ring.at(-1),inside=false,axis=0,width=0,slope=0;
     for(const b of ring){
       const u=side(a),v=side(b),p=back(a),q=back(b);
       a=b;
@@ -49,16 +50,32 @@ export function outerLead(gate, paths, lead) {
       if(Math.min(u,v)>half || Math.max(u,v)<-half ||
           Math.max(p,q)<start || Math.min(p,q)>end)continue;
       if(u===v)return false;
-      const z1=p+(q-p)*(-half-u)/(v-u),z2=p+(q-p)*(half-u)/(v-u);
+      const from=Math.max(-half,Math.min(u,v)),to=Math.min(half,Math.max(u,v));
+      const z1=p+(q-p)*(from-u)/(v-u),z2=p+(q-p)*(to-u)/(v-u);
       if(Math.max(z1,z2)<start || Math.min(z1,z2)>end)continue;
-      if(edge || cut || ring!==poly[0] || Math.min(u,v)>-half || Math.max(u,v)<half ||
-         Math.min(z1,z2)<=start || Math.max(z1,z2)>=end)return false;
-      cut=true;
+      if(ring!==poly[0] || Math.min(z1,z2)<=start || Math.max(z1,z2)>=end)return false;
+      // Follow the actual clipped segments, including intermediate survey
+      // vertices. A partial edge, a fold or an inward kink cannot pass.
+      const span=Math.sign(v-u)*(to-from);
+      if(start!==0 && (width || Math.abs(span)<2*half))return false;
+      const rise=z2-z1;
+      if(start===0 && (width || Math.abs(span)<2*half) &&
+        (Math.max(z1,z2)>standSpine.seam || Math.abs(rise)>to-from ||
+         width*span<0 || slope*rise < -1e-7))return false;
+      if(from<=0 && to>=0)axis=p-u*(q-p)/(v-u);
+      width+=span;
+      slope+=rise;
     }
-    if(cut && !inside || inside && ring!==poly[0])return false;
-    if(cut)edge=true;
+    if(inside && ring!==poly[0])return false;
+    if(!width)continue;
+    if(Math.abs(Math.abs(width)-2*half)>1e-6 || (!within && (!inside || exit>start)))return false;
+    if(inside)exit=Math.max(exit,axis);
+    else entry=Math.min(entry,axis);
   }
-  return edge;
+  // Already touching or overlapping aprons need no new bearing strip.
+  // Sub-millimetre differences occur when the same boundary is
+  // independently projected by adjacent airport survey cells.
+  return exit>start && entry-exit>.001;
 }
 
 // Derive both the visible connector and its bearing surface from one
@@ -67,7 +84,7 @@ export function outerLead(gate, paths, lead) {
 export function streamedLead(gate,paths,strips,underlay) {
   if(!gate.mapped || !paths?.aprons?.length || !strips.length)return;
   // The permanent stand has a concrete spine through the first 65 m.
-  // Only use it for a measured connection through one exposed edge.
+  // Use it only at measured crossings of exposed apron boundaries.
   let link=standLead(gate,paths);
   if(!link || !outerLead(gate,paths,link)) {
     if(!underlay?.getAttribute('position')?.count)return;

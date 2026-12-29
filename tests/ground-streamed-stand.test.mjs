@@ -104,6 +104,36 @@ for(const origin of [sample,{lat:37.62,lon:-122.38}]){
   assert.ok(support(0,37),'the measured lane meets the permanent underlay');
   current=chart(lane,[early,rect(-4,40,6,43).reverse()]);
   assert.ok(!support(0,42) && !support(0,53),'a real inner hole prevents the link');
+  current=chart(lane,[rect(-56,-41,56,58),rect(-6,40,6,54).reverse()]);
+  assert.ok(!support(0,49) && !support(0,86),'keep the full 14 m obstruction in the near apron');
+  // EDDM 302A: a gentle vertex on the surveyed edge is not a gap.
+  const bent=[point(-52,-15),point(20,-15),point(20,47),point(-2,51.4),point(-52,51.5)];
+  current=chart(lane,[bent]);
+  assert.ok(support(0,63) && support(0,86),'one continuous edge across the installed spine');
+  current=chart(lane,[[...bent.slice(0,3),point(1,48),point(0,46),point(-1,48),...bent.slice(-2)]]);
+  assert.ok(!support(0,63),'an inward notch is not a straight exterior');
+  // KPSP and ELLX: two separate aprons meet the same mounted concrete.
+  // An entry into a second polygon is only valid *inside* that concrete.
+  const apron1=rect(-56,-41,56,20),apron2=rect(-40,28,54,90);
+  const relay=(lane,entrance=[apron2])=>{
+    const set=[lane];
+    set.aprons=[[apron1],entrance,[rect(-21,-34,20,20.1)]];
+    return set;
+  };
+  current=relay(nearLane);
+  assert.ok(support(0,24) && support(12,24),'the spine meets both measured aprons');
+  assert.ok(!support(14,24),'only the spine bears wheels on this crossing');
+  current=relay(lane);
+  assert.ok(!support(0,24),'a remote lane cannot borrow both aprons');
+  current=relay(nearLane,[apron2,rect(3,34,5,45).reverse()]);
+  assert.ok(!support(0,24),'never disregard a hole in the far apron');
+  current=relay(nearLane,[rect(-9,28,54,90)]);
+  assert.ok(!support(0,24),'a partial edge proves no full-width crossing');
+  current=relay(nearLane,[rect(-40,20.100002,54,90)]);
+  assert.equal(surface.ground.children.filter(c=>c.name==='apt-apron').length,1,
+    'a shared edge within rounding tolerance needs no bearing strip');
+  current=chart(lane,[bent.map(p=>({...p,z:p.z+31*Math.cos(gate.heading),x:p.x-31*Math.sin(gate.heading)}))]);
+  assert.ok(!support(0,86),'do not straighten upper edges outside the installed spine');
   const notch=[...edge.slice(0,3),point(5,82),point(5,69),point(3,69),point(3,83),edge.at(-1)];
   current=chart(lane,[notch]);
   assert.ok(!support(0,86),'the outer edge folds back');
