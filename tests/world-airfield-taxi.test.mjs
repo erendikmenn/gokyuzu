@@ -2,7 +2,7 @@
 // an apron, using the same local coordinates delivered by the cover worker.
 import assert from 'node:assert/strict';
 import { Group, Raycaster, ShaderLib, Vector3 } from 'three';
-import { gameAirfield } from '../src/maps/world/game-airfield.js';
+import { airfieldPrograms, gameAirfield } from '../src/maps/world/game-airfield.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import './world-airfield-fixtures.mjs';
 
@@ -61,6 +61,30 @@ for (const mesh of [group.getObjectByName('aprons'),taxi,paint]) {
 const ref=field.taxiPaths();
 const signs=group.getObjectByName('apt-signs-JUNCTION');
 assert.ok(signs?.material.map,'one atlas in the tile containing the assigned stand');
+// The approach warmup must match real signs and markings, without
+// generating any airport atlas or duplicating a single strip of taxiway.
+const hidden=airfieldPrograms(.95,{isWebGLRenderer:true});
+for (const live of [paint,signs]) {
+  const shader=mesh=>{
+    const sh={...ShaderLib.standard,uniforms:{}};
+    mesh.material.onBeforeCompile(sh);
+    return [sh.vertexShader,sh.fragmentShader];
+  };
+  const key=live.material.customProgramCacheKey();
+  const proxy=hidden.children.find(mesh=>mesh.material.customProgramCacheKey()===key);
+  assert.ok(proxy,'missing retained shader for '+live.name);
+  assert.equal(proxy.receiveShadow,live.receiveShadow);
+  assert.equal(proxy.castShadow,live.castShadow);
+  assert.equal(proxy.material.side,live.material.side);
+  assert.equal(proxy.geometry,hidden.children[4].geometry);
+  assert.deepEqual(shader(proxy),shader(live));
+  if(live===paint)assert.equal(proxy.geometry.getAttribute('stripe').itemSize,2);
+  else {
+    assert.equal(proxy.material.map,hidden.children[5].material.map);
+    assert.equal(proxy.material.emissiveMap,proxy.material.map);
+    assert.equal(proxy.material.map.image,null);
+  }
+}
 assert.equal(ref.length,5);
 assert.deepEqual(ref.map(line=>line.length),[2,2,2,4,2]);
 assert.deepEqual(ref[0],ref[4].slice().reverse(),'both originals remain available to ground routing');

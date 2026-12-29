@@ -188,9 +188,23 @@ export function buildSigns(meta, ctx, A) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
+  const mat = airportSignMaterial(tex, ctx.renderer);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = `apt-signs-${meta.icao}`;
+  mesh.position.set(ox, 0, oz);
+  mesh.castShadow = true;
+  mesh.userData.nightEmissive = mat;
+  mesh.userData.drapeGroups = anchors.map(([ax, az, g, start], k) => ({
+    ax, az, g, ranges: [[geo, start, (k + 1 < anchors.length ? anchors[k + 1][3] : pos.length / 3) - start]],
+  }));
+  return mesh;
+}
+
+// Reuse the exact panel program during World approach warmup without drawing an atlas.
+export function airportSignMaterial(tex, renderer) {
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.0, roughness: 0.6, side: THREE.FrontSide });
   mat.name = 'apt-signs';
-  if (!ctx.renderer?.isWebGPURenderer) {
+  if (!renderer?.isWebGPURenderer) {
     // One atlas read for both the diffuse and internally lit legend. The
     // grey casing texel and the supports are only lit by the scene.
     mat.onBeforeCompile = sh => {
@@ -201,13 +215,5 @@ export function buildSigns(meta, ctx, A) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= panel.rgb * step(.007, vMapUv.x);');
     };
   }
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = `apt-signs-${meta.icao}`;
-  mesh.position.set(ox, 0, oz);
-  mesh.castShadow = true;
-  mesh.userData.nightEmissive = mat;
-  mesh.userData.drapeGroups = anchors.map(([ax, az, g, start], k) => ({
-    ax, az, g, ranges: [[geo, start, (k + 1 < anchors.length ? anchors[k + 1][3] : pos.length / 3) - start]],
-  }));
-  return mesh;
+  return mat;
 }

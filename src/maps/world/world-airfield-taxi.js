@@ -236,14 +236,14 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
   g.setAttribute('stripe',new THREE.BufferAttribute(kind,2));
   g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
   g.setIndex(new THREE.BufferAttribute(indices,1));
-  const mesh=new THREE.Mesh(g,stock ? stockPaving(g,night) : paintMaterial(night,grain));
+  const mesh=new THREE.Mesh(g,stock ? stockPaving(g,night) : taxiPaintMaterial(night,grain));
   mesh.name='taxi-markings';
   mesh.receiveShadow=true;
   mesh.renderOrder=4.5;
   return mesh;
 }
 
-function paintMaterial(night,grain) {
+export function taxiPaintMaterial(night,grain) {
   const receive=fieldNight({nightK:night});
   const m=new THREE.MeshStandardMaterial({roughness:.74});
   m.customProgramCacheKey=()=>'world-taxi-paint-v2';

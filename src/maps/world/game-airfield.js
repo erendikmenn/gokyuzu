@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
-import { faceUp, taxiMarkings, taxiSpace } from './world-airfield-taxi.js';
+import { airportSignMaterial } from '../../world-sf/airports_signs.js';
+import { faceUp, taxiMarkings, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { taxiJoins } from './taxi-joins.js';
@@ -359,6 +360,15 @@ export function airfieldPrograms(night=0,renderer) {
     // A streamed arrival can be the first time any stand equipment
     // becomes visible. Warm both the parked and close-up fleet here.
     root.add(...rampPrograms(geometry));
+    // Both shaders first appear on short final when the ground detail
+    // threshold is crossed. Reuse the existing empty plane and sampler,
+    // keeping the same shadow variants as the actual meshes.
+    geometry.setAttribute('stripe',geometry.getAttribute('uv'));
+    const paint=new THREE.Mesh(geometry,taxiPaintMaterial(night,map));
+    paint.receiveShadow=true;
+    const signs=new THREE.Mesh(geometry,airportSignMaterial(map,renderer));
+    signs.castShadow=true;
+    root.add(paint,signs);
   }
   return root;
 }
