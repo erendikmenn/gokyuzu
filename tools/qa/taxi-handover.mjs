@@ -9,14 +9,14 @@ export function checkTaxiHandover({moving,manual,denied,stopped,rejoin,resumed})
   assert.ok(!stopped.phase && stopped.speedKt < .2 && !stopped.parking, 'Manual brakes must stop the aircraft');
   assert.ok(rejoin.phase === 'route' && rejoin.parking && !rejoin.atc?.cleared && rejoin.speedKt < .2,
     'Fresh permission required at rest');
-  const shift = Math.hypot(stopped.x-rejoin.x, stopped.z-rejoin.z);
-  const turn = Math.abs((rejoin.heading-stopped.heading+540)%360-180);
-  assert.ok(shift < .5 && turn < 2, 'Handback changed position or heading');
+  const shiftM = Math.hypot(stopped.x-rejoin.x, stopped.z-rejoin.z);
+  const turnDeg = Math.abs((rejoin.heading-stopped.heading+540)%360-180);
+  assert.ok(shiftM < .5 && turnDeg < 2, 'Handback changed position or heading');
   assert.ok(moving.runway && moving.runway === rejoin.runway && resumed.runway === moving.runway &&
     Math.abs(rejoin.remaining-moving.remaining) < 35, 'Departure leg changed');
   assert.ok(resumed.phase === 'taxiOut' && !resumed.parking && resumed.remaining < rejoin.remaining,
     'Taxi did not resume towards the hold point');
-  return {shift,turn,runway:moving.runway,before:moving.remaining,after:rejoin.remaining,resumed:resumed.remaining};
+  return {shiftM,turnDeg,runway:moving.runway,beforeM:moving.remaining,afterM:rejoin.remaining,resumedM:resumed.remaining};
 }
 
 export async function exerciseTaxiHandover(page,{press,record,action,phase,authorize}) {
