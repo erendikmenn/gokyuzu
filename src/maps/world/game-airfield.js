@@ -115,8 +115,9 @@ function residentOwners(plan,utm) {
   return owners;
 }
 
-// Douglas–Peucker at four metres affects only the wide, feathered
-// grass margins. Keep every original point for driving and markings.
+// The 57 m verge is opaque to 26.79 m. Even 11.5 m of Douglas–Peucker
+// error covers the 13 m half-lane plus a 2.29 m margin. Every point
+// stays in the driving, contact, pavement and marking geometry.
 function marginPath(points) {
   if (points.length<3) return points;
   const path=[points[0]];
@@ -125,7 +126,7 @@ function marginPath(points) {
   for (let start=0;start<points.length-1;) {
     const a=points[start],b=points[end],dx=b.x-a.x,dy=b.y-a.y;
     const d2=dx*dx+dy*dy || 1;
-    let error=4*4, cut=0;
+    let error=11.5*11.5, cut=0;
     for(let i=start+1;i<end;i++) {
       const x=points[i].x-a.x, y=points[i].y-a.y;
       const t=Math.max(0,Math.min(1,(dx*x+dy*y)/d2));
@@ -217,10 +218,10 @@ function batch(capacity=0) {
       }
     }
   }
-  function path(points, width, kind = 1, level = -.035, stations, cut) {
+  function path(points, width, kind = 1, level = -.035, stations, cut, caps) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const margin=kind<0;
-    reserve(points.length*2+(margin ? 4 : 0));
+    reserve(points.length*2+(caps?.start?2:0)+(caps?.end?2:0));
     const edge=new THREE.Vector2();
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
     let distance = 0;
@@ -236,15 +237,15 @@ function batch(capacity=0) {
       if (cut && (!i || i===points.length-1)) cut(i,offset,width);
       // Add short, fading caps at route and tile ends. No hard join
       // at runway crossings, and no change to the paving index.
-      if (margin && !i) {
+      if (caps?.start && !i) {
         vertex(edge.addVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,1,0,kind);
         vertex(edge.subVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,0,0,kind);
       }
       const v = margin ? .5 : distance;
       const k = vertex(edge.addVectors(p,offset), level, margin ? 1 : width, v, kind);
       vertex(edge.subVectors(p,offset), level, margin ? 0 : -width, v, kind);
-      if (i || margin) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
-      if (margin && i===points.length-1) {
+      if (i || caps?.start) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
+      if (caps?.end && i===points.length-1) {
         vertex(edge.addVectors(p,offset).addScaledVector(previous,taxiBorder.cap),level,1,1,kind);
         vertex(edge.subVectors(p,offset).addScaledVector(previous,taxiBorder.cap),level,0,1,kind);
         faces.push(k,k+2,k+1,k+2,k+3,k+1);
@@ -480,6 +481,25 @@ function standApron(parent,field,paths,stand,night,underlay=false) {
   } else parent.add(pad.mesh('gate-apron',5,night,field));
 }
 
+// One shoulder draw for the visible survey, including every streamed
+// slot in the field-local frame. Build the open ends around the interior
+// strips so closed junctions never require a separate draw or an end cap.
+function taxiMargins(groups,night,field) {
+  const bands=[[],[],[]];
+  let size=0;
+  for (const group of groups) for (const strip of group) {
+    const {path,start,end}=strip;
+    bands[start===end ? 1 : start ? 0 : 2].push(strip);
+    size+=2*(path.length+Number(start)+Number(end));
+  }
+  if (!size) return null;
+  const shoulders=batch(size);
+  for (const band of bands) for (const strip of band) {
+    shoulders.path(strip.path,taxiBorder.radius,-1,-.18,null,null,strip);
+  }
+  return shoulders.mesh('taxi-verge',-5,night,field);
+}
+
 function mappedSurfaces(plan, utm, field, night, prior) {
   const { x, z, elevation, inStrip } = field;
   const [tx, ty] = plan.tile;
@@ -532,7 +552,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   }
   const lanes = [];
   const routes=plan.taxi.map(project);
-  const shoulders=batch(routes.reduce((n,r)=>n+Math.min(10,2*r.length),0));
+  const surveyed=[];
   const join=!resident && plan.taxiRefs && taxiJoins(routes,pads);
   for (const [i,p] of plan.taxi.entries()) {
     const path = routes[i];
@@ -543,8 +563,8 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       coveredLanes.push(path.map(p=>({x:p.x,z:p.y})));
       continue;
     }
-    shoulders.path(marginPath(path),taxiBorder.radius,-1,-.18);
     if (plan.taxiRefs) {
+      surveyed.push(path);
       const lane = [];
       lane.ref = plan.taxiRefs[i] || '';
       // The two clipped ends of a straight line can differ by a fraction
@@ -647,15 +667,25 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   const spill=visible && pads.length>coveredPads.length && fronts?.length && night>.04;
   const space=lanes.length || spill ?
     taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
-  let pavement;
-  const verge=shoulders.count() && shoulders.mesh('taxi-verge',-5,night,field);
-  if (verge) root.add(verge);
+  let pavement,verge,margins;
   if (taxi.count()) {
     pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
     if (lanes.length) {
-      if (resident) offLane=space.offLane;
+      // Reuse the paint clearance grid. Most surveyed polylines stop at
+      // another lane: a rounded end there would run beneath continuous
+      // grass. Only open tips and actual tile cuts need feathered caps.
+      margins=surveyed.map((path,i)=>{
+        const exposed=p=>space.offLane(p.x,p.y,1,lanes[i]);
+        return {path:marginPath(path),start:exposed(path[0]),end:exposed(path.at(-1))};
+      });
+      if (resident) {
+        offLane=space.offLane;
+        verge=taxiMargins([margins],night,field);
+        pavement.add(verge);
+        margins=null;
+      }
       ink=taxiMarkings(lanes,space,night,field);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
@@ -683,7 +713,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     root.add(centerline);
   }
   return {
-    root, centerline, ink, signs, trim, pools, verge, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
+    root, centerline, ink, signs, trim, pools, verge, margins, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -836,6 +866,20 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   const { root: fallback, taxiPaths } = stationFallback(strip,field,night);
   const slots = new Map(), owners = new Map();
   let surveyed = 0, stopped = false, paths = null, surveyChanged = false;
+  let marginsChanged=false, verge=null;
+  // Commit all arrivals/evictions for the tick together, including a
+  // handoff between overlapping airports. No work on an unchanged frame.
+  function updateMargins() {
+    if (verge) removeTile({root:verge},field);
+    const sections=[];
+    for (const {detail} of slots.values()) if (detail?.margins) sections.push(detail.margins);
+    verge=taxiMargins(sections,night,field);
+    if (verge) {
+      verge.position.set(x,field.elevation,z);
+      object.add(verge);
+    }
+    marginsChanged=false;
+  }
   // Warm start can poll this after each terrain tick. A staged concourse
   // across the airport should be present on the first frame. Only remote
   // data right by the stand is worth waiting for. No extra requests.
@@ -911,6 +955,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       else owners.delete(key);
     }
     entry.drop?.();
+    if (entry.detail?.margins) marginsChanged=true;
     if (entry.detail) removeTile(entry.detail,field);
     slots.delete(slot);
     paths = null;
@@ -936,6 +981,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       entry.drop=surveys.claim(plan,prior=>{
         const detail=mappedSurfaces(plan,utm,field,night,prior);
         detail.root.name='aeroways-'+entry.key;
+        if (entry.detail?.margins || detail.margins) marginsChanged=true;
         if (entry.detail) {
           detail.taxiPaths=entry.detail.taxiPaths;
           if (near) surveyChanged=true;
@@ -992,6 +1038,13 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
     update(d) {
       if (surveys.pending) surveys.restore();
       if (bridge && surveyChanged && !stopped) connect();
+      if (marginsChanged) updateMargins();
+      if (verge) {
+        // Streamed slots disappear before the 12/18 km resident fade.
+        verge.visible=d<8000;
+        verge.material.color.copy(field.palette.color);
+        verge.material.opacity=field.palette.opacity;
+      }
       for (const { detail } of slots.values()) if (detail) {
         detail.root.visible = d < 8000;
         showDetails(detail,d,field.compact,field.palette);
@@ -1002,6 +1055,8 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
       stopped = true;
       paths = null;
       for (const slot of slots.keys()) clear(slot);
+      if (verge) removeTile({root:verge},field);
+      verge=null;
       field.poolMap?.dispose();
       // Usually the fallback still owns the field-wide material and is
       // released by game-terrain. A runway can preclude every fallback wall.

@@ -75,3 +75,46 @@ assert.equal(released,5,'shared map and emissiveMap are released exactly once');
 assert.equal(disposedGrain,0,'the runway still owns the texture after tile eviction');
 field.dispose();
 console.log('PASS taxi centre and edge strokes at junctions, runway priority, bend continuity and slot disposal');
+
+for (const stock of [false,true]) {
+  const root=new Group();
+  const f=gameAirfield(root,{id:airport.icao},[airport],utm,0,{
+    renderer:{isWebGPURenderer:stock,capabilities:{maxTextureSize:16384}},
+  });
+  const fringe=()=>root.getObjectByName('taxi-verge');
+  const connected={
+    tile:[tile.x,tile.y],apron:[],taxiRefs:['C','D'],
+    taxi:[encode([[0,0],[100,0]]),encode([[100,0],[200,0]])],
+  };
+  f.install(tile,connected);
+  f.update(f.gate);
+  const first=fringe();
+  assert.equal(first.geometry.index.count/3,8,'two paved lengths with caps only at the free ends');
+  assert.equal(f.taxiPaths().filter(path=>path.length===2).length,2);
+  let disposed=0;
+  first.geometry.addEventListener('dispose',()=>disposed++);
+  f.install(tile,connected);
+  f.update(f.gate);
+  assert.equal(fringe(),first,'unchanged survey needs no upload');
+  const t={x:8191,y:8192,key:'8191-8192',slot:1};
+  const line=encode([[-1300,-400],[-1300,400]]);
+  for(let i=0;i<line.length;i+=2) line[i]+=4096;
+  f.install(t,{tile:[t.x,t.y],apron:[],taxiRefs:['H'],taxi:[line]});
+  f.update(f.gate);
+  assert.equal(disposed,1);
+  const second=fringe();
+  assert.equal(second.geometry.index.count/3,14);
+  assert.equal(root.getObjectsByProperty('name','taxi-verge').length,1,'one draw across both slots');
+  assert.equal(second.position.x,f.x);
+  assert.equal(second.position.z,f.z);
+  f.update({x:f.x+f.radius+8010,z:f.z});
+  assert.equal(second.visible,false,'match the coverage window');
+  f.install(t,null);
+  f.update(f.gate);
+  assert.equal(fringe().geometry.index.count/3,8);
+  f.install(tile,null);
+  f.update(f.gate);
+  assert.equal(fringe(),undefined,'the last eviction releases the combined shoulder');
+  f.dispose();
+}
+console.log('PASS field-wide verge across adjacent survey slots, open ends, ground paths and eviction');

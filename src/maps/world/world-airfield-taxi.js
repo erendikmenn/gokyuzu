@@ -26,7 +26,7 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
     const u=b.x-a.x, v=b.z-a.z;
-    const leg={x:a.x,z:a.z,u,v,inv:1/(u*u+v*v||1)};
+    const leg={line,x:a.x,z:a.z,u,v,inv:1/(u*u+v*v||1)};
     // A kilometre-long diagonal needs only a thin band of cells.
     const first=cell(Math.min(a.x,b.x)-20), last=cell(Math.max(a.x,b.x)+20);
     for (let col=first;col<=last;col++) {
@@ -72,10 +72,11 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
   }
   // Test against *all* centre lines. A normal edge is 11.5 m from its
   // own line, so 11 m detects an overlapping branch or a tight reversal.
-  function offLane(x,z,radius) {
+  function offLane(x,z,radius,except) {
     const row=cell(z),bucket = grid.get(key(cell(x),row));
     if (bucket) for (let i=0;i<bucket.length;i++) {
       const p=bucket[i];
+      if (p.line===except) continue;
       const dx=x-p.x, dz=z-p.z;
       const t=Math.min(1,Math.max(0,(dx*p.u+dz*p.v)*p.inv));
       if ((dx-t*p.u)**2+(dz-t*p.v)**2 < radius*radius) return false;
