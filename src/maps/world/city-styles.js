@@ -1,3 +1,5 @@
+import { towerFinish } from './city-facade-palette.js';
+
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
 // UVs while the main renderer is still fetching the texture arrays.
@@ -45,7 +47,7 @@ export const cells = [
   ['deco_stone',6,7.4,2],
   ['pier_shed',9,9,0],
 ].map(([name,width,height,floors],index)=>({name,width,height,floors,index}));
-const named=Object.fromEntries(cells.map(c=>[c.name,c]));
+export const named=Object.fromEntries(cells.map(c=>[c.name,c]));
 const choices=(...names)=>names.map(name=>named[name]);
 const office=choices('glass_blue','glass_blue','glass_dark','glass_green','office_stone','office_concrete',
                      'office_granite','glass_sky','piers_light','grid_precast','ribbon_light');
@@ -123,7 +125,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   const brick=lat>44&&lat<61&&lon>-11&&lon<32;
   const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
   const shape=tags['roof:shape'];
-  let wall,ground,roof,paint=plaster;
+  let wall,ground,roof,tower,paint=plaster;
   if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -131,6 +133,10 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   } else if(height>=38) {
     wall=pick(kind==='residential'||kind==='apartments'||(!commercial&&key%4===0)?flats:office,key>>>5);
     ground=named.gf_lobby;paint=neutral;
+    if(!industrial&&!/^(tower|chimney|silo|tank|water_tower|mast|roof|bridge|construction|ruins)$/.test(kind)) {
+      tower=towerFinish(tags,kind,height,key,wall.name);
+      wall=named[tower.wall];
+    }
   } else if(industrial||(!civic&&area>1700&&height<=12)) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(civic) {
@@ -159,10 +165,10 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   const rise=pitched?Number(tags['roof:height']):0;
   const side=wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
-  const rear=wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
+  const rear=tower?null:wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   return {wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
-    rise:rise>0&&rise<=7?rise:0,tint:pick(paint,key>>>13),
+    rise:rise>0&&rise<=7?rise:0,tower,tint:tower?.tint||pick(paint,key>>>13),
     roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
