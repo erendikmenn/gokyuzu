@@ -599,9 +599,9 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     for(let i=0;i<6;i++)for(const s of sides){
       const z=-column(i)+s*.14;
       for(const y of shelves){
-        shape(plate,steel,RACK+.026,y,z,.69,.031,1,-half);
+        shape(plate,steel,RACK+.028,y,z,.694,.031,1,-half);
         for(const t of sides)
-          shape(plate,seam,RACK+.026,y-.013,z+t*.00775,.69,Math.hypot(.026,.0155),1,
+          shape(plate,seam,RACK+.028,y-.013,z+t*.00775,.694,Math.hypot(.026,.0155),1,
             Math.atan2(.0155,t*.026));
       }
     }
@@ -637,14 +637,16 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     box(caution,-.716,.792,0,.033,.051,2.807);
     // The outer ladder frame anchors the runners. Its uprights sit on
     // bay boundaries so the coloured cases remain legible from the apron.
-    box(navy,.733,.75,0,.056,.128,2.733);
+    box(navy,.7435,.75,0,.035,.128,2.733);
     for(let i=-2;i<=2;i++){
       post(.746,i*PITCH,.807,2.018,.03,.027);
       shape(plate,rubberEdge,.7615,1.4,i*PITCH,.018,1.21,1,0,half);
     }
+    // A 15 mm square lip seats the runner ends. Its inner wall clears
+    // the extended tips by 4.5 mm without masking the case below.
     for(const y of shelves.slice(1)){
-      box(navy,.716,y-.013,0,.035,.026,2.801);
-      shape(plate,bright,.734,y-.005,0,2.774,.009,1,0,half);
+      box(navy,.732,y-.0075,0,.015,.015,2.801);
+      shape(plate,bright,.74,y-.0035,0,2.774,.006,1,0,half);
     }
     shape(sleeve,bright,.743,2.018,0,.037,2.81,.037,half);
     drive=driveGear(tools);

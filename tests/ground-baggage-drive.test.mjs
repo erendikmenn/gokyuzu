@@ -72,7 +72,7 @@ for(const id of ['a350','a320neo','b737']){
       close(Math.abs(z-b.base.z-b.z),PITCH/6);
       const top=y-b.base.y+.01;
       close(b.p.getY(b.hub),top+.04);
-      const reach=(x+m.elements[0]/2-b.base.x-.328-LANE)/(RACK-LANE);
+      const reach=(x+m.elements[0]/2-b.base.x-.366-LANE)/(RACK-LANE);
       assert.ok(reach>=-.00001 && reach<=1.00001);
       const edge=b.post-.0735;
       close(b.p.getZ(b.pad),edge+.0235-reach*(edge-b.z+PITCH/6));

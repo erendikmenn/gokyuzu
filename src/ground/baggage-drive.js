@@ -22,14 +22,14 @@ export function driveGear({shape,box,count}){
     // runner. The exposed sheave turns as it travels up the guide.
     const rail=i===5?.786:.762;
     if(i===5)box(graphite,.774,1.521,post,.023,.951,.027);
-    const shoe=box(yellow,rail+.018,forkHome+.029,post,.036,.123,.083);
+    const shoe=box(yellow,rail+.011,forkHome+.029,post,.022,.123,.083);
     // A telescoping keep on the apron side of the frame closes across
     // the two tips as the forks enter the rack, then clears the opening.
     const mouth=post-.0415, end=mouth-.032, travel=end-(z-PITCH/6);
-    const keep=box(yellow,rail+.018,forkHome,(mouth+end)*.5,.028,.046,.032);
-    const pad=shape(mark,graphite,rail+.033,forkHome,end+.012,.023,.046,1,0,half);
-    const hub=shape(rim,graphite,rail+.037,forkHome+.04,post,1,1,1,0,half);
-    shape(mark,0xffecab,rail+.038,forkHome+.04,post,.068,.019,1,0,half);
+    const keep=box(yellow,rail+.011,forkHome,(mouth+end)*.5,.018,.046,.032);
+    const pad=shape(mark,graphite,rail+.021,forkHome,end+.012,.023,.046,1,0,half);
+    const hub=shape(rim,graphite,rail+.023,forkHome+.04,post,1,1,1,0,half);
+    shape(mark,0xffecab,rail+.024,forkHome+.04,post,.068,.019,1,0,half);
     const drums=[];
     for(const s of [-1,0,1]){
       const at=z+s*PITCH/3;

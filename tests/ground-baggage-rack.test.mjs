@@ -28,7 +28,7 @@ for(let i=0;i<6;i++){
   const z=-column(i);
   for(const s of [-1,1]){
     const center=z+s*PITCH/6;
-    clear(LANE-.305,center-.0205,.705,RACK+.329,center+.0205,1.91);
+    clear(LANE-.305,center-.0205,.705,RACK+.367,center+.0205,1.91);
   }
   for(const y of shelves){
     const {high}=slots.find(s=>!s.rear && s.shelf===y && s.d===-z);

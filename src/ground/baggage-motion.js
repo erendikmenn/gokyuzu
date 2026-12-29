@@ -33,9 +33,9 @@ export function liftPose(slot,t) {
 function lift(slot,t,cart,local,box) {
   const {d}=slot;
   const {x,y,top,centre}=liftPose(slot,t);
-  // Reach the outer runner without entering the ladder frame. The
-  // heels travel back with the tips, exposing the slides on the return.
-  const base=LANE+.146, start=Math.min(centre-.3,base-.08), end=centre+.328;
+  // Leave 49 mm of yellow exposed past even the outermost case fitting.
+  // The heels travel back with the tips to expose the returning slides.
+  const base=LANE+.146, start=Math.min(centre-.3,base-.08), end=centre+.366;
   // A separate yellow tip shares a bearing plane with the tine. Keep
   // the two top faces disjoint to avoid flicker in the close-up.
   const shoulder=end-.115;

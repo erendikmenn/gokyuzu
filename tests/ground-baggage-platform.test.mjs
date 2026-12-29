@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as T from 'three';
 import { bindDoors } from '../src/aircraft/a350/doors.js';
-import { baggageRun } from '../src/ground/baggage-transfer.js';
+import { baggageRun, slots } from '../src/ground/baggage-transfer.js';
+import { BAG_INTERVAL } from '../src/ground/gate-load.js';
 import { createRamp } from '../src/ground/ramp.js';
 import { rampDoors } from '../src/ground/ramp-doors.js';
 import { serviceLayout } from '../src/ground/ramp-traffic.js';
@@ -101,6 +102,17 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
     clear();
   }
   const run=baggageRun(id,60);
+  function view(phase,aspect){
+    const shot=serviceShot({phase,guide},id,ramp.actors,aspect);
+    camera.aspect=aspect;camera.updateProjectionMatrix();
+    camera.position.copy(shot.eye);
+    camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
+    camera.updateMatrixWorld(true);
+    scene.traverse(o=>{if(o.isLOD)o.update(camera);});
+    const opaque=[...exterior];
+    scene.traverseVisible(o=>{if(o.isMesh && !o.material.transparent)opaque.push(o);});
+    return opaque;
+  }
   let visible=0;
   for(const phase of ['unload','unloading','empty','load','loading','loaded']){
     const loading=phase==='loading',moving=loading||phase==='unloading';
@@ -109,14 +121,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
       frame({phase,bags,transfer:moving?run:null});
       clear();
       for(const aspect of [4/3,1360/768,21/9]){
-        const shot=serviceShot({phase,guide},id,ramp.actors,aspect);
-        camera.aspect=aspect;camera.updateProjectionMatrix();
-        camera.position.copy(shot.eye);
-        camera.lookAt(shot.focus.x,shot.focus.y,shot.focus.z);
-        camera.updateMatrixWorld(true);
-        scene.traverse(o=>{if(o.isLOD)o.update(camera);});
-        const opaque=[...exterior];
-        scene.traverseVisible(o=>{if(o.isMesh && !o.material.transparent)opaque.push(o);});
+        const opaque=view(phase,aspect);
         for(const [j,ids] of points.entries()){
           bounds.makeEmpty();
           for(const i of ids)bounds.expandByPoint(v.fromBufferAttribute(position,i));
@@ -133,6 +138,38 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
       }
     }
   }
+  // At pickup, both ends of the fork must be readable under the actual
+  // case. Include the rail, other luggage and the aircraft as occluders.
+  const [boxes]=train;
+  let tips=0;
+  for(const slot of slots){
+    const t=(slot.id*BAG_INTERVAL+run.line.junction+slot.arrive+slot.slide)/(run.duration*run.rate);
+    frame({phase:'loading',bags:run.seek(true,1-t),transfer:run});
+    clear();
+    const opaque=view('loading',1360/768);
+    const z=v.set(0,0,-slot.d).applyMatrix4((slot.rear?rear:lead).matrixWorld).z;
+    let pair=0;
+    for(let i=0;i<boxes.count;i++){
+      boxes.getColorAt(i,tint);
+      if(tint.getHex()!==0xffbf37)continue;
+      boxes.getMatrixAt(i,m);
+      m.premultiply(boxes.matrixWorld);
+      if(Math.abs(m.elements[14]-z)>.08)continue;
+      let exposed=0;
+      for(const x of [.45,.27,.09]){
+        const target=new T.Vector3(x,.5,0).applyMatrix4(m);
+        const q=v.copy(target).project(camera);
+        assert.ok(q.x>-.52 && q.x<.822 && q.y<.756 && q.y>-.90);
+        ray.set(camera.position,v.subVectors(target,camera.position).normalize());
+        ray.far=target.distanceTo(camera.position)+.002;
+        const hit=ray.intersectObjects(opaque,false)[0];
+        if(hit?.object===boxes && hit.instanceId===i)exposed++;
+      }
+      assert.ok(exposed>=2,[id+suffix,'fork hidden at pickup',slot.id,i,exposed].join(' '));
+      pair++;tips++;
+    }
+    assert.equal(pair,2);
+  }
   for(let i=0;i<=80;i++){
     frame({phase:'disconnect',progress:1.85*i/80/15.25,bags:60});
     clear();
@@ -146,5 +183,5 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
   ramp.dispose();doors.reset();model?.dispose();
   assert.equal(disposed,1);
   assert.equal(scene.children.length,0);
-  console.log('PASS',id+suffix,checks,'platform clearances and',visible,'crew sightlines');
+  console.log('PASS',id+suffix,checks,'platform clearances,',visible,'crew sightlines,',tips,'visible fork tips');
 }
