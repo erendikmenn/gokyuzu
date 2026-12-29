@@ -8,10 +8,15 @@ const wrap=a=>a-2*Math.PI*Math.round(a/(2*Math.PI));
 const idle={pitch:0,roll:0,yaw:0,throttle:0,brake:0};
 
 export function sampleLane(points,s,from=1) {
+  return readLane(points,s,from,{x:0,z:0});
+}
+function readLane(points,s,from,out) {
   let i=from;
   while(i<points.length-1 && s>points[i].s)i++;
   const a=points[i-1],b=points[i],t=clamp((s-a.s)/(b.s-a.s),0,1);
-  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+  out.x=a.x+(b.x-a.x)*t;
+  out.z=a.z+(b.z-a.z)*t;
+  return out;
 }
 
 // Track the steerable wheel along the mapped line. The fuselage turns more
@@ -21,37 +26,44 @@ export function taxiDriver(f,route,world,current=()=>true) {
   const {points,hold,length}=route;
   let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
   let goal=hold,stop='',blocked=false,safety=0;
-  const at=s=>sampleLane(points,s,index);
+  // Samples stay private to this driver. The obstacle check needs its
+  // uncorrected point while the steering calculation works on the aim.
+  const aimPoint={x:0,z:0},probe={x:0,z:0},before={x:0,z:0},after={x:0,z:0},middle={x:0,z:0};
+  const at=(s,out)=>readLane(points,s,index,out);
   const base=wheelbase(f.spec),wide=base>22;
   const wheels=f.spec.contacts.filter(c=>c.kind==='nose' || c.kind==='main');
   // On a measured bend through the threshold buffer, finish the turn
   // inside the strip before the inside rear tyres reach the threshold.
   // Apply only during the specific crossing cleared by Tower.
   function steerPoint(s,leg) {
-    if(!leg?.corner)return normalPoint(s);
+    const p=at(s,aimPoint);
+    if(!leg?.corner)return normalPoint(s,p);
     const {corner,strip:r}=leg;
-    const p=at(s),y=corner.side*across(r,p),w=r.width/2;
+    const y=corner.side*across(r,p),w=r.width/2;
     const blend=clamp((3.3*w-y)/w,0,1)*clamp((y+1.6*w)/(1.1*w),0,1);
-    if(!blend)return normalPoint(s);
-    const a=sampleLane(points,s-10,Math.max(1,index-2)),b=at(s+10),x=b.x-a.x,z=b.z-a.z;
+    if(!blend)return normalPoint(s,p);
+    const a=readLane(points,s-10,Math.max(1,index-2),before),b=at(s+10,after);
+    const x=b.x-a.x,z=b.z-a.z;
     const sign=Math.sign(z*r.dx-x*r.dz)*corner.axis;
     // Stay below the 9 m tracking limit. Narrow jets still need room
     // to clear the inner wheel when the taxiway ends at the threshold.
     const d=sign*clamp(base/3,5,8.65)/(Math.hypot(x,z)||1);
-    const aim=normalPoint(s);
-    return {x:aim.x+(p.x+z*d-aim.x)*blend,z:aim.z+(p.z-x*d-aim.z)*blend};
+    const tx=p.x+z*d,tz=p.z-x*d;
+    normalPoint(s,p);
+    p.x+=(tx-p.x)*blend;
+    p.z+=(tz-p.z)*blend;
+    return p;
   }
   // On a long wheelbase the inner bogie cuts across the shoulder even
   // when the nose precisely follows the paint. Look two wheelbases each
   // way and steer the nose outwards. The final swept lead-in already
   // describes the nose wheel, so fade the correction before joining it.
-  function normalPoint(s) {
-    const p=at(s);
+  function normalPoint(s,p) {
     if(!wide || (route.inbound && s>=route.apron))return p;
     const begin=Math.max(0,s-2.5*base),end=Math.min(route.inbound?route.apron:length,s+2*base);
     let i=index;
     while(i>1 && points[i-1].s>begin)i--;
-    const a=sampleLane(points,Math.max(0,s-2*base),i),b=at(end);
+    const a=readLane(points,Math.max(0,s-2*base),i,before),b=at(end,after);
     const x=p.x-a.x,z=p.z-a.z,u=b.x-p.x,v=b.z-p.z;
     const norm=Math.hypot(x,z)*Math.hypot(u,v);
     if(!norm)return p;
@@ -59,13 +71,13 @@ export function taxiDriver(f,route,world,current=()=>true) {
     // In an S-turn the second bend is already in the look-ahead while
     // the rear bogies are still completing the first. Retain that turn
     // over half a wheelbase only when the forward arc reverses.
-    const mid=at((s+end)/2);
+    const mid=at((s+end)/2,middle);
     // Signed midpoint displacement as a fraction of the forward chord.
     // Blend from zero at an inflection to full correction at five per cent.
     const reverse=-Math.sign(turn)*((mid.x-p.x)*v-(mid.z-p.z)*u)/(u*u+v*v||1);
     let steer=turn;
     if(reverse>0){
-      const back=sampleLane(points,begin,i),lx=p.x-back.x,lz=p.z-back.z;
+      const back=readLane(points,begin,i,middle),lx=p.x-back.x,lz=p.z-back.z;
       const trailing=(lx*v-lz*u)/(Math.hypot(lx,lz)*Math.hypot(u,v)||1);
       if(turn*(trailing-turn)>0)steer+=Math.min(1,reverse/.05)*(trailing-turn);
     }
@@ -91,7 +103,9 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const limit=clamp(apronLead+(.4-cos)*22,apronLead,8.1);
     const fade=route.inbound?clamp((route.apron-s)/5,0,1):1;
     const d=fade*clamp(steer*13,-limit,limit)/(Math.hypot(b.x-a.x,b.z-a.z)||1);
-    return {x:p.x+(b.z-a.z)*d,z:p.z-(b.x-a.x)*d};
+    p.x+=(b.z-a.z)*d;
+    p.z-=(b.x-a.x)*d;
+    return p;
   }
   const brake=value=>f.command('ground',{op:'brake',value})!==false;
   const engineUnsafe=()=>f.engines.some(e=>e.out||e.failed||e.fire) || f.reverserCmd;
@@ -131,7 +145,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
       if(world.isWater?.(p.x,p.z))return false;
     }
     for(let d=0;d<span;d+=4){
-      const s=Math.min(goal,travel+d),p=at(s);
+      const s=Math.min(goal,travel+d),p=at(s,probe);
       if(blocked(p))return false;
       if(wide || leg?.corner){
         const q=steerPoint(s,leg);
@@ -162,7 +176,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
     const aim=steerPoint(travel+(leg?.corner?4:wide?6.5:10)+speed,leg);
     const angle=wrap(Math.atan2(aim.x-nose.x,nose.z-aim.z)-nose.h*D);
-    const a=at(travel+5), b=at(travel+36);
+    const a=at(travel+5,before), b=at(travel+36,after);
     const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
     if(!stop) {
       if(err>9 || speed>7.1)pause('Taksi sınırı aşıldı',true);
@@ -197,7 +211,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     let limit=58*D;
     const mass=f.spec.mass;
     if(wide && err>6 && f.mass>mass?.typical && mass.mtow>mass.typical) {
-      const p=at(travel), h=nose.h*D;
+      const p=at(travel,probe), h=nose.h*D;
       const right=(p.x-nose.x)*Math.cos(h)+(p.z-nose.z)*Math.sin(h);
       const load=clamp((f.mass-mass.typical)/(mass.mtow-mass.typical),0,1);
       if(angle*right>0)limit+=3*D*load*clamp((err-6)/2,0,1);
