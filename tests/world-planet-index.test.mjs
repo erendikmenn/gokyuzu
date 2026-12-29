@@ -75,6 +75,89 @@ for(const bad of [leaf(0,4),leaf(0,0),leaf(1,2),leaf(0,3,6000001),Buffer.from('b
   await assert.rejects(failed.bytes('osm/0-0'));
 }
 
+// A shared index page can serve dozens of neighbouring cells in one frame.
+// Drive a virtual clock to verify a single, cancellable wait per failed page.
+{
+  const keys=new Map();
+  for(let x=0;x<8;x++)for(let y=0;y<8;y++){
+    const key='osm/'+x+'-'+y;
+    keys.set(planetId(key),key);
+  }
+  const pages=Array.from({length:7},(_,i)=>leaf(i*6));
+  const directory=root(...pages.map((v,i)=>[8+i,6*i,6*i+6,v.length]));
+  const timers=new Map(),previous={setTimeout,clearTimeout,now:performance.now};
+  let now=0,tries=0;
+  const turn=()=>new Promise(resolve=>setImmediate(resolve));
+  const advance=async delay=>{
+    now+=delay;
+    for(const [fn,until] of timers)if(now>=until){timers.delete(fn);fn();}
+    await turn();
+  };
+  const index=await readPlanet(directory,async([hash,start,size],signal)=>{
+    signal.throwIfAborted();
+    const id=parseInt(hash.slice(0,2),16);
+    if(id===8 && ++tries!==3)throw Error('link down');
+    return id===7?sample.subarray(start,start+size):pages[id-8];
+  });
+  try{
+    performance.now=()=>now;
+    globalThis.setTimeout=(fn,ms)=>{timers.set(fn,now+ms);return fn;};
+    globalThis.clearTimeout=fn=>timers.delete(fn);
+    await assert.rejects(index.bytes(keys.get(0)),/link down/);
+    const cancelled=new AbortController();
+    const leaving=index.bytes(keys.get(0),cancelled.signal).catch(e=>e);
+    const kept=assert.rejects(index.bytes(keys.get(1)),/link down/);
+    await turn();
+    cancelled.abort();
+    assert.equal(tries,1,'new cells share the failed directory cooldown');
+    assert.equal((await leaving).name,'AbortError');
+    assert.equal(timers.size,1,'one reader keeps the wait alive');
+    assert.equal(text(await index.bytes(keys.get(6))),'ab','other leaves remain independent');
+    await advance(249);
+    assert.equal(tries,1);
+    await advance(1);
+    await kept;
+    assert.equal(tries,2);
+    const last=new AbortController();
+    const closing=index.bytes(keys.get(0),last.signal);
+    await advance(200);
+    last.abort();
+    await assert.rejects(closing,{name:'AbortError'});
+    assert.equal(timers.size,0,'last reader releases the timer');
+    const reopened=index.bytes(keys.get(1));
+    await turn();
+    await advance(299);
+    assert.equal(tries,2,'elapsed wait survives cancellation and reopening');
+    await advance(1);
+    assert.equal(text(await reopened),'ab');
+    assert.equal(tries,3);
+    for(let i=1;i<=6;i++)await index.bytes(keys.get(6*i));
+    assert.equal(index.resident,6);
+    await assert.rejects(index.bytes(keys.get(0)),/link down/);
+    const fresh=assert.rejects(index.bytes(keys.get(1)),/link down/);
+    await turn();
+    await advance(250);
+    assert.equal(tries,5,'successful retry reset the penalty even after eviction');
+    await fresh;
+    for(const wait of [500,1000,2000,4000,4000]){
+      const before=tries;
+      const retry=assert.rejects(index.bytes(keys.get(0)),/link down/);
+      await advance(wait-1);
+      assert.equal(tries,before);
+      await advance(1);
+      await retry;
+      assert.equal(tries,before+1);
+    }
+    assert.equal(timers.size,0);
+    await advance(60000);
+    assert.equal(tries,10,'offline pages never retry on their own');
+  }finally{
+    globalThis.setTimeout=previous.setTimeout;
+    globalThis.clearTimeout=previous.clearTimeout;
+    performance.now=previous.now;
+  }
+}
+
 const catalog={planet53:[id(9).toString('hex'),0,top.length],'osm/0-0':[id(5).toString('hex'),1,2]};
 const stage=stageReader(catalog,new URL('https://example.test/map/'),async(url,opts)=>{
   const key=url.pathname.split('/').pop().split('.')[0];

@@ -67,9 +67,24 @@ async function readLeaf(bytes,first,last) {
   };
 }
 
+// A single unavailable page may own all 25 visible cells. Between failures
+// throttle requests for that range across all its cells. No work is scheduled
+// until a reader asks again, and dropping its last reader cancels the wait.
+function delayUntil(deadline,signal) {
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{
+      signal.removeEventListener('abort',cancel);
+      resolve();
+    },Math.ceil(deadline-performance.now()));
+    function cancel(){clearTimeout(timer);reject(signal.reason);}
+    signal.addEventListener('abort',cancel,{once:true});
+  });
+}
+
 // The lead row can change while three cells wait for the same directory.
 // A cancelled neighbour should neither evict nor abort an active reader.
 function shared(cache,loading,limit) {
+  const failures=new Map();
   return async function get(id,signal,read){
     signal?.throwIfAborted();
     if(cache.has(id)){
@@ -81,12 +96,28 @@ function shared(cache,loading,limit) {
     if(!job) {
       job={ctrl:new AbortController(),count:0};
       loading.set(id,job);
-      job.result=Promise.resolve().then(()=>read(job.ctrl.signal)).then(value=>{
-        if(!job.ctrl.signal.aborted){
+      const {signal:sharedSignal}=job.ctrl;
+      const prior=failures.get(id);
+      const ready=prior && prior.until>performance.now()
+        ? delayUntil(prior.until,sharedSignal) : Promise.resolve();
+      job.result=ready.then(()=>{
+        sharedSignal.throwIfAborted();
+        return read(sharedSignal);
+      }).then(value=>{
+        if(!sharedSignal.aborted){
+          failures.delete(id);
           if(cache.size>=limit)cache.delete(cache.keys().next().value);
           cache.set(id,value);
         }
         return value;
+      },error=>{
+        if(!sharedSignal.aborted && error?.name!=='AbortError'){
+          const delay=prior?Math.min(4000,prior.delay*2):250;
+          failures.delete(id);
+          if(failures.size>=limit)failures.delete(failures.keys().next().value);
+          failures.set(id,{delay,until:performance.now()+delay});
+        }
+        throw error;
       }).finally(()=>{if(loading.get(id)===job)loading.delete(id);});
     }
     return new Promise((resolve,reject)=>{
