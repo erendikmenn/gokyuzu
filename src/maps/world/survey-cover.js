@@ -1,11 +1,12 @@
 // Ground coverage, not a second painted aerial photograph. Keep land colour
 // and roof pixels in the imagery. A single mask carries road beds, green
 // space, water and road class. A raised deck retains the water below it.
-import { VectorTile } from '@mapbox/vector-tile';
+import { VectorTile, classifyRings } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { streetField, streetWidth } from './street-field.js';
 import { waterWidth } from './city-water.js';
 import { featureSeed } from './city-styles.js';
+import { polygons } from './city-zones.js';
 
 const trees = new Set(['park','forest','wood','garden','cemetery','grass','grassland','meadow']);
 
@@ -19,37 +20,56 @@ export function coverTile(source) {
 function clippedWood(layer,open) {
   if(!layer)return;
   const scale=256/layer.extent;
-  let edges;
+  const cuts=[],clearings=[];
+  let edges,cut;
   function mark(side,a,b) {
     const lo=Math.max(0,Math.floor(Math.min(a,b)*scale)),hi=Math.min(256,Math.ceil(Math.max(a,b)*scale));
     if(lo>=hi)return;
     edges??=new Uint8Array(4*256);
     edges.fill(1,side+lo,side+hi);
+    cut=true;
   }
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i);
-    if(f.type!==3 || f.properties.class!=='wood')continue;
-    for(const ring of f.loadGeometry())for(let j=1;j<ring.length;j++) {
-      const a=ring[j-1],b=ring[j];
-      if(a.x===b.x) {
-        if(open.west && a.x<=0)mark(0,a.y,b.y);
-        if(open.east && a.x>=layer.extent)mark(256,a.y,b.y);
+    if(f.type!==3)continue;
+    if(f.properties.class!=='wood') {
+      if(f.properties.class==='grass' && /^(park|garden|orchard|scrub)$/.test(f.properties.subclass))clearings.push(f);
+      continue;
+    }
+    for(const rings of classifyRings(f.loadGeometry())) {
+      cut=false;
+      const ring=rings[0];
+      for(let j=1;j<ring?.length;j++) {
+        const a=ring[j-1],b=ring[j];
+        if(a.x===b.x) {
+          if(open.west && a.x<=0)mark(0,a.y,b.y);
+          if(open.east && a.x>=layer.extent)mark(256,a.y,b.y);
+        }
+        if(a.y===b.y) {
+          if(open.north && a.y<=0)mark(512,a.x,b.x);
+          if(open.south && a.y>=layer.extent)mark(768,a.x,b.x);
+        }
       }
-      if(a.y===b.y) {
-        if(open.north && a.y<=0)mark(512,a.x,b.x);
-        if(open.south && a.y>=layer.extent)mark(768,a.x,b.x);
-      }
+      if(cut)cuts.push({type:3,properties:f.properties,loadGeometry:()=>rings});
     }
   }
-  return edges;
+  if(!edges)return;
+  // A projected edge alone would thin unrelated trees further inland.
+  // Reuse the planting rasterizer and the rings already decoded above.
+  // Parks and scrub take precedence regardless of their MVT order.
+  const wood=new Uint8Array(256*256),features=cuts.concat(clearings);
+  polygons({extent:layer.extent,length:features.length,feature:i=>features[i]},
+    p=>p.class==='wood'?1:2,(a,b,kind)=>wood.fill(kind===1?1:0,a,b));
+  return {edges,wood};
 }
 
 // Ground paint already fades at an absent neighbour. TRE1 instances do
 // not use that shader. Thin the outermost crowns once, before transfer,
 // without moving roots, resampling terrain or changing the surviving order.
 export function featherTrees(records,{lat,openEdges},layer) {
-  const edges=clippedWood(layer,openEdges);
-  if(!edges)return records;
+  const clipped=clippedWood(layer,openEdges);
+  if(!clipped)return records;
+  const {edges,wood}=clipped;
   const half=20015114.44*Math.cos(lat*Math.PI/180)/16384;
   // At most a tenth of a tile, even in high latitudes. Leave the wider
   // ground fade to the shader so a tree line never ends on a sharp stripe.
@@ -62,7 +82,7 @@ export function featherTrees(records,{lat,openEdges},layer) {
       const u=Math.floor(x*scale+128),v=Math.floor(z*scale+128);
       const d=half+Math.min(edges[v]?x:half,edges[256+v]?-x:half,edges[512+u]?z:half,edges[768+u]?-z:half);
       const t=d/width;
-      if(t<1 && featureSeed(x*16,z*16)/4294967296>=t*t*(3-2*t))continue;
+      if(t<1 && wood[v*256+u] && featureSeed(x*16,z*16)/4294967296>=t*t*(3-2*t))continue;
     }
     if(next<i) {
       view.setUint32(next,view.getUint32(i));

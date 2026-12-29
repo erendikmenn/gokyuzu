@@ -112,6 +112,24 @@ const woods=gzipSync(vectors([],{landcover:[[wood,grove,3],
 const mixed=Buffer.from((await delivered(point,woods,missing)).trees);
 for(let i=16;i<whole.length;i+=12)
   assert.ok(mixed.includes(whole.subarray(i,i+12)),'a separate uncut stand is unchanged');
+// A thin clipped strip and an intact wood can also share exactly the
+// same rows. Parks and scrub can be mapped inside the clipped polygon.
+const strip=[[-64,2600],[16,2600],[16,3900],[-64,3900]];
+for(const landcover of [[[wood,grove,3],[wood,strip,3]],[[wood,[grove,strip],3]]]) {
+  const behind=Buffer.from((await delivered(point,gzipSync(vectors([],{landcover})),missing)).trees);
+  for(let i=16;i<whole.length;i+=12)
+    assert.ok(behind.includes(whole.subarray(i,i+12)),'roots behind a separate clipped strip stay intact');
+}
+for(const subclass of ['park','scrub']) {
+  const inset=[{class:'grass',subclass},grove,3];
+  const single=gzipSync(vectors([],{landcover:[inset]}));
+  const around=gzipSync(vectors([],{landcover:[[wood,[[-64,0],[512,0],[512,4096],[-64,4096]],3],inset]}));
+  const original=(await delivered(point,single,()=>true)).trees;
+  const result=Buffer.from((await delivered(point,around,missing)).trees);
+  assert.ok(original?.length>16);
+  for(let i=16;i<original.length;i+=12)
+    assert.ok(result.includes(original.subarray(i,i+12)),subclass+' inside a cut wood stays intact');
+}
 console.log('PASS intact groves, complete, unknown, live and four open sides at the date line, matching day and night roots');
 
 // Optional local extract © OpenStreetMap contributors, OpenFreeMap, ODbL.
