@@ -1,3 +1,4 @@
+import { cartEye } from './baggage-hitch.js';
 import * as T from 'three';
 import { column, shelves, PITCH, RACK, LANE, DECK } from './baggage-transfer.js';
 import { driveGear } from './baggage-drive.js';
@@ -589,10 +590,10 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       box(seam,s*.56,.45,-1.486,.104,.144,.112);
     }
     const eye=new T.TorusGeometry(.066,.026,4,10);
-    shape(eye,bright,0,.45,-2.03,1,1,1,half);
+    shape(eye,bright,0,.45,-cartEye,1,1,1,half);
     eye.dispose();
-    shape(sleeve,seam,0,.45,-2.03,.077,.142,.077);
-    shape(stud,gold,0,.528,-2.03,.101,.024,.101);
+    shape(sleeve,seam,0,.45,-cartEye,.077,.142,.077);
+    shape(stud,gold,0,.528,-cartEye,.101,.024,.101);
     box(seam,0,.697,0,1.433,.014,2.718);
     // Folded V-section runners. Keep the full flat bearing face and
     // the slot for both lifting fingers, even on the bottom shelf.

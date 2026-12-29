@@ -1,3 +1,4 @@
+import { cartPitch } from './baggage-hitch.js';
 import { BAGS, BAG_INTERVAL as interval, transferSeconds } from './gate-load.js';
 
 // Coordinates on the two dollies, in metres. The forks fit between the
@@ -5,7 +6,6 @@ import { BAGS, BAG_INTERVAL as interval, transferSeconds } from './gate-load.js'
 export const PITCH = .444, LANE = -.375, RACK = .354, DECK = .834;
 export const shelves = [.731, 1.097, 1.36, 1.623, 1.886];
 const runSpeed = 2.4;
-const spacing = 3.85; // nominal hitch centres in serviceRoads
 export const column = i => (2.5 - i) * PITCH;
 
 // Fill from the far ends towards the junction, bottom up. Alternate the
@@ -16,7 +16,7 @@ export const slots = Array.from({ length: BAGS }, (_, id) => {
   const rear = index >= 3 && index < 9;
   const bay = rear ? 8 - index : index < 3 ? index : 14 - index;
   const d = column(bay), shelf = shelves[tier];
-  const run = Math.abs(d - (rear ? spacing : 0)) - PITCH / 2;
+  const run = Math.abs(d - (rear ? cartPitch : 0)) - PITCH / 2;
   const arrive = run / runSpeed;
   const high = Math.max(shelf, DECK) + .012;
   const rise = .09 + (high - DECK);

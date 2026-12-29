@@ -1,3 +1,4 @@
+import { cartEye, cartPitch, cartPin, tractorPin } from './baggage-hitch.js';
 import * as THREE from 'three';
 import { atStand } from './stands.js';
 
@@ -161,9 +162,8 @@ function trainRoad(start, end, spacing, finish) {
 
   // Intersect the moving cart eye with the circle about the rear pin.
   // Newton's derivative includes the eye's motion as the chassis yaws.
-  const tractorPin = 1.16, cartPin = 1.46;
   function follow(s, lead, rear, cart) {
-    const front = 2.03, span = spacing - rear - front;
+    const front = cartEye, span = spacing - rear - front;
     const x = lead.x - rear * Math.sin(lead.h), z = lead.z + rear * Math.cos(lead.h);
     let t = s - spacing;
     for (let i = 0; i < 6; i++) {
@@ -258,7 +258,7 @@ function clearsBays(road, parked) {
 export function serviceRoads(stop, id) {
   const wide = id === 'a350', layout = serviceLayout(id);
   const { door, hold } = layout;
-  const spacing = 3.85, d = hold[0] + spacing, lane = wide ? 24 : 18;
+  const spacing = cartPitch, d = hold[0] + spacing, lane = wide ? 24 : 18;
   const bays = {
     tug: station(stop, 11.6, 12, -90),
     stairs: station(stop, 2.4, -18, -65),

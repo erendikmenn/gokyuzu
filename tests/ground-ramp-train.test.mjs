@@ -1,3 +1,4 @@
+// Check visible drawbar lengths and their physical pivots on turns and grades.
 import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from 'three';
 import { equipment } from '../src/ground/ramp-equipment.js';
