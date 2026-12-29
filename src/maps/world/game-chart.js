@@ -159,7 +159,7 @@ function sheet(lon,lat,span,pages){
       return image;
     });
   }
-  const result={image:load,reopen(){
+  const result={image:load,get imagePending(){return !!loading;},reopen(){
     if(loading || !partial)return null;
     ready=null;
     return partial;

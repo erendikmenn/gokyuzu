@@ -386,7 +386,10 @@ export function createNavMap({ hud, route }) {
     const changed=chart!==localChart;
     // The HUD can already own a partial sheet for a region entered with J closed.
     const repair=reopened && chart?.reopen?.();
-    reopened=false;
+    // An already pending HUD read can reveal gaps later. Its completion
+    // marks the chart dirty. Keep this opening's repair for that draw,
+    // consuming it before J starts any read of its own.
+    reopened=!!(reopened && chart?.imagePending);
     if(changed) {
       localImage?.cancel?.();
       if(!chart?.geo)survey.close();
@@ -1572,6 +1575,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      reopened = false;
       noticeText?.disconnect();
       if (chartBox) chartBox.disconnect();
       // A stationary map reuses its backing until the next revision. If
