@@ -2,18 +2,16 @@
 import argparse
 from functools import lru_cache
 import gzip
-import hashlib
 import io
 import json
 from pathlib import Path
-import re
 
 import numpy as np
 from PIL import Image
 
 from glacier import ICE, encode, grid, recover
-from native_imagery import write_pack
-from survey_index import CHUNK, atomic, code
+from survey_pack import reader, write_pack
+from survey_index import atomic, code
 
 
 def height_page(payload, differential):
@@ -34,24 +32,7 @@ def height_page(payload, differential):
 
 def build(pages, files, crops, out):
     """Crops are class and prior-year arrays in exactly the source pixel grid."""
-    @lru_cache(maxsize=3)
-    def block(digest):
-        if not re.fullmatch('[0-9a-f]{24}', digest):
-            raise ValueError('Invalid block ID')
-        path = Path(files[digest])
-        if not 0 < path.stat().st_size <= CHUNK:
-            raise ValueError('Invalid block length')
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest()[:24] != digest:
-            raise ValueError('Damaged block ' + digest)
-        return data
-
-    def read(key):
-        digest, start, size = pages[key]
-        data = block(digest)
-        if type(start) is not int or type(size) is not int or not 0 <= start < start + size <= len(data):
-            raise ValueError('Bad range for ' + key)
-        return data[start:start+size]
+    read = reader(pages, files)
 
     @lru_cache(maxsize=2)
     def elevation(x, y):

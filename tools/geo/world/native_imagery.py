@@ -22,6 +22,7 @@ import rasterio as rio
 from rasterio.session import DummySession
 from rasterio.windows import Window
 from scipy import ndimage
+from survey_pack import write_pack
 from surface import source
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -139,29 +140,6 @@ def bake(degree, entries):
                 if payload:
                     tiles.append((key, payload))
     return tiles
-
-
-def write_pack(path, tiles):
-    pages, buf, segments = {}, bytearray(), {}
-    def flush():
-        if not segments:
-            return
-        digest = hashlib.sha256(buf).hexdigest()[:24]
-        (path/(digest+'.bin')).write_bytes(buf)
-        for k, (i, length) in segments.items():
-            pages[k] = [digest, i, length]
-        buf.clear()
-        segments.clear()
-    for key, tile in tiles:
-        if len(buf)+len(tile) > 5500000:
-            flush()
-        if key in pages or key in segments or not 0 < len(tile) < 5500000:
-            raise ValueError(f'Duplicate or oversized page {key}')
-        segments[key] = (len(buf), len(tile))
-        buf.extend(tile)
-    flush()
-    (path/'pages.json').write_text(json.dumps(pages, separators=(',', ':')))
-    return pages
 
 
 def main():
