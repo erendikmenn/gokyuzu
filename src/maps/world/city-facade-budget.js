@@ -40,13 +40,14 @@ function reserve(buildings,zones,scale,half,minimum,limit) {
 export function facadeBudget(buildings,zones,scale,half,compact,profile,distant) {
   const limit=vertexBudget(compact,profile);
   const crests=new Uint32Array(heights.length);
-  let minimum=0,original=0,ceiling=0,tall=false;
+  let minimum=0,original=0,ceiling=0,tall=false,raised=0;
   for(const b of buildings) {
     const c=b.corners;
     minimum+=5*c;
     original+=9*c+14;
     ceiling+=(b.base?5:9)*c+(c===4&&b.height<=16?14:0);
     if(b.height>=38)tall=true;
+    if(distant&&b.base>=35)raised++;
     const cost=crestCost(b,heights[0]);
     if(cost)for(let i=0;i<heights.length&&heights[i]<=b.height;i++)crests[i]+=cost;
   }
@@ -55,7 +56,10 @@ export function facadeBudget(buildings,zones,scale,half,compact,profile,distant)
   if(tall&&minimum<stop) {
     const rate=distant?.08:profile==='software'?.02:compact||profile==='low'?.04:profile==='medium'?.075:.12;
     const max=distant?512:profile==='software'?512:compact?1800:profile==='low'?3200:profile==='medium'?7800:14400;
-    const wanted=Math.min(max,Math.max(distant?32:192,Math.floor(minimum*rate)));
+    // Two open storeys must fit even in a sparse, four-piece skyline.
+    // Protect up to 96 vertices within the existing 512 vertex cap.
+    const floor=distant?32+32*Math.min(3,raised):192;
+    const wanted=Math.min(max,Math.max(floor,Math.floor(minimum*rate)));
     const held=distant?minimum:ceiling+wanted<=stop?ceiling:reserve(buildings,zones,scale,half,minimum,stop);
     extra=Math.max(0,Math.min(wanted,stop-held));
   }

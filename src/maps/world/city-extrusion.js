@@ -1,8 +1,9 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
-import { styleFor,repeats,storeys } from './city-styles.js';
+import { styleFor,repeats,storeys,named } from './city-styles.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
+import { terraceFrames,terraceWalls } from './city-terraces.js';
 import { towerFronts } from './city-facade-parts.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
@@ -19,11 +20,12 @@ function flatten(rings,scale,half) {
 
 const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 
-export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,cityProfile},span,extent,ranks=null) {
+export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
   const scale=span/extent,lon=(x+.5)*360/16384-180;
   const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks);
-  let allowance=extra-held;
+  const frames=terraceFrames(buildings,scale,extent/2,extra-held,x,y);
+  let allowance=extra-held-(frames?.cost||0);
   // Two signed-byte normal channels would require a different shader.
   // Use three, and keep exact unsigned layer and seed values for the atlas.
   const pos=new Float32Array(3*capacity),normal=new Int8Array(3*capacity);
@@ -71,6 +73,14 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);
     vertex(X,top,Z,nx,0,nz,-U,hi,cell,high);
     quad(i);
+  }
+
+  function soffit(points,h,paint) {
+    const start=n,a=points[0];
+    for(const p of points) {
+      vertex(p.x,h,p.z,0,-127,0,(p.x-a.x)/8,(p.z-a.z)/8,named.blank_stucco,paint);
+    }
+    quad(start);
   }
 
   function wall(x,z,X,Z,nx,nz,length,bottom,base,top,cell,paint,ground) {
@@ -181,6 +191,8 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
       }
       begin=end;
     }
+    const frame=frames?.items.get(b);
+    if(frame)terraceWalls(frame,base,style.tint,panel,soffit);
     if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit,axis);
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
     if(b.inferred&&inferred<0)inferred=count;

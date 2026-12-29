@@ -10,7 +10,7 @@ import { footprints } from '../src/maps/world/city-footprints.js';
 import { cityZones } from '../src/maps/world/city-zones.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { vertexBudget } from '../src/maps/world/city-profile.js';
-import { cells } from '../src/maps/world/city-styles.js';
+import { cells,named } from '../src/maps/world/city-styles.js';
 
 const root='.cache/simge51/';
 const index=existsSync(root+'map.json')&&JSON.parse(readFileSync(root+'map.json','utf8'));
@@ -46,6 +46,16 @@ function check(mesh,b,rank,scale,key) {
     const j=i*3,y=pos[j+1],Y=pos[j+7],w=Math.hypot(pos[j]-pos[j+3],pos[j+2]-pos[j+5]);
     const u=fromHalfFloat(uv[2*i]),U=fromHalfFloat(uv[2*i+2]);
     const v=fromHalfFloat(uv[2*i+1]),V=fromHalfFloat(uv[2*i+5]);
+    // A restored return may only occupy the open gap below an upper
+    // plate. Check these extra faces separately from the original wall
+    // area and keep the same absolute height assertions on every wall.
+    if(b.base>=35&&Y<=b.base&&y<=b.base&&layer[2*i]===named.blank_stucco.index) {
+      assert.ok(y>=b.base-28&&Y===Math.fround(b.base)&&w>0,key);
+      assert.ok(y<Y||normal[j+1]===-127,key);
+      assert.ok(Number.isFinite(u+U+v+V),key);
+      assert.equal(layer[2*i+1],b.key>>>24,key);
+      continue;
+    }
     assert.ok(Y>y&&w>0&&U>u&&V>v&&Number.isFinite(u+U+v+V),key);
     assert.ok(layer[2*i]<cells.length,key);
     assert.equal(layer[2*i+1],b.key>>>24,key);
@@ -61,7 +71,7 @@ function check(mesh,b,rank,scale,key) {
 
 const sites=[
   [2809,6542],[2810,6542],                     // Downtown LA
-  [4824,6157],[4825,6157],[4823,6160],         // Midtown and lower Manhattan
+  [4824,6157],[4824,6158],[4825,6157],[4823,6160],         // Midtown and lower Manhattan
   [14549,6451],[14552,6452],[12918,8133],      // Tokyo and Singapore
   [8436,6002],[9687,6207],[9427,6295],         // Marseille, Ankara and Izmir
 ];

@@ -107,7 +107,7 @@ export function skylineMesh({x,y,data,count},length=count) {
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area:(x1-x0)*(y1-y0)*(span/1024)**2,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
-  const city=extrudeCity(algorithms,plans,null,{lat,x,size:512},span,1024,ranks);
+  const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
   if(!city)return null;
   city.ranks=ranks.subarray(0,city.ends.length);
   return city;
