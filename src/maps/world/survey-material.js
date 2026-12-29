@@ -10,7 +10,7 @@ import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
 import { shelfGLSL, shelfDepth } from './coast-shelf.js';
-import { landStart, pavementFull, pavementStart, pierLampCode, sandFull, sandStart } from './coast-contact.js';
+import { landStart, pavementFull, pavementStart, pierShader, pierSlot, sandFull, sandStart } from './coast-contact.js';
 import { slopeSurvey } from './slope-detail.js';
 import { twilightSun, twilightSky } from './twilight.js';
 
@@ -45,7 +45,7 @@ function vertex(s) {
     .replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n'+fadeDepth);
 }
 
-const aerial = geoGLSL + coverShader + `
+const aerial = geoGLSL + coverShader + pierShader + `
 varying vec2 vGroundOffset;
 uniform highp sampler2DArray uWorldImages;
 uniform vec4 uPhotoPage[40];
@@ -146,7 +146,7 @@ vec4 worldPhoto() {
       if(uNight<.5)shelfNear=rim.r*coverage*smoothstep(0.,.04,uShelfSolar)
         *(1.-smoothstep(7.,42.,abs(vSfWorld.y)));
     }
-    float shore=uCoverSlots[int(streetTap.z)].w;
+    float shore=floor(uCoverSlots[int(streetTap.z)].w);
     float land=uNight>.5 ? features.a : 1.-features.b;
     // Cloud masks and overexposed white sand can leave rectangular
     // holes even inside an explicit land mask. Only infill a mapped
@@ -191,10 +191,12 @@ vec4 worldPhoto() {
     image.a*=1.-coverage*(1.-features.a);
     // Restore the dry deck over a fully transparent photograph, even
     // when there is no adjacent beach. Never emit the marker as a lamp.
-    if(features.b<.0001 && min(features.r,features.g)>.001 && max(features.r,features.g)<.0055) {
-      float pier=coverage*features.a*clamp(min(features.r,features.g)/${pierLampCode},0.,1.);
+    // Resolve marker coverage before filtering. Multiplying two
+    // interpolated channels would count an edge's transparency twice.
+    if(fract(uCoverSlots[int(streetTap.z)].w)==${pierSlot} && min(features.r,features.g)>0.) {
+      float pier=coverage*pierArea(streetTap);
       image=mix(image,vec4(.14,.13,.11,1.),pier);
-      streetLights=vec3(0.);
+      if(pier>0.)streetLights*=1.-pier;
     }
   } else if(coverage>.001) {
 ${surveyStreets}

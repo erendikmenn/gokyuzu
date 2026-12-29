@@ -2,7 +2,7 @@
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
 import {coastSide} from './coast-field.js';
-import {beachAt,wetAt,pierAt} from './coast-contact.js';
+import {beachAt,wetAt,pierAt,pierSlot} from './coast-contact.js';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
@@ -190,7 +190,8 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     piers[t.slot]=image.pier;
     beaches[t.slot]=relief && image.beach ? {mask:image.beach,coast:image.coast} : null;
     if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
-    cells[t.slot].set(t.x,t.y,0,relief?2:image.counts?.shore||0);
+    const coast=relief?2:image.counts?.shore||0;
+    cells[t.slot].set(t.x,t.y,0,coast+(night&&image.pier?pierSlot:0));
     ages[t.slot]=0;
     features.set(t.slot,image.counts);
     game?.onBridges?.(t,image.bridges);

@@ -143,14 +143,15 @@ export function wetContacts(rgba,night) {
   return mask || first===-1;
 }
 
+function bitAt(mask,i) { return (mask[i>>>5]>>>(i&31))&1; }
+
 // Require a complete wet bilinear footprint. A dry sample or an
 // antialiased shoreline must never turn a narrow pier into water.
 export function wetAt(mask,size,u,v) {
   if(mask===true)return true;
   if(!mask)return false;
   const i=Math.floor(.5+u*(size-2))+Math.floor(.5+v*(size-2))*size;
-  const wet=j=>(mask[j>>>5]>>>(j&31))&1;
-  return !!(wet(i)&&wet(i+1)&&wet(i+size)&&wet(i+size+1));
+  return !!(bitAt(mask,i)&&bitAt(mask,i+1)&&bitAt(mask,i+size)&&bitAt(mask,i+size+1));
 }
 
 // Only flagged transportation polygons get a support mask. A flat,
@@ -158,24 +159,65 @@ export function wetAt(mask,size,u,v) {
 export const pierDay='#ec0000',pierNight='#101000';
 const dayCode=parseInt(pierDay.slice(1,3),16);
 const nightCode=parseInt(pierNight.slice(1,3),16);
-export const pierLampCode=1-land[nightCode];
+
+// Integer slot tags are still 0 (inland), 1 (ocean), 2 (shelf).
+// Only the fractional part flags a loaded night tile with a pier.
+export const pierSlot=.25;
+const lamp=1-land[nightCode];
+const tolerance=.5*Math.min(land[nightCode-1]-land[nightCode],land[nightCode]-land[nightCode+1]);
+export const pierShader=/* glsl */`
+float pierTexel(ivec3 p) {
+  vec4 c=texelFetch(uCoverMap,p,0);
+  return c.b==0. && all(lessThan(abs(c.rg-vec2(${lamp})),vec2(${tolerance}))) ? c.a : 0.;
+}
+float pierArea(vec3 tap) {
+  ivec3 p=ivec3(floor(tap));
+  vec2 f=fract(tap.xy);
+  float top=mix(pierTexel(p),pierTexel(p+ivec3(1,0,0)),f.x);
+  float bottom=mix(pierTexel(p+ivec3(0,1,0)),pierTexel(p+ivec3(1,1,0)),f.x);
+  return mix(top,bottom,f.y);
+}
+`;
+
 export function pierContacts(rgba,night) {
   const pixels=new Uint8Array(rgba);
-  let mask;
+  let mask,edges;
   const red=night?nightCode:dayCode,green=night?nightCode:0;
   for(let i=0;i<pixels.length;i+=4) {
-    if(pixels[i]!==red || pixels[i+1]!==green || pixels[i+2]!==0 || pixels[i+3]!==255)continue;
+    if(pixels[i]!==red || pixels[i+1]!==green || pixels[i+2]!==0)continue;
+    const alpha=pixels[i+3];
+    if(!alpha || (!night && alpha<255))continue;
     mask??=new Uint32Array(pixels.length/128);
     const j=i>>>2;
-    mask[j>>>5]|=1<<(j&31);
+    if(alpha===255)mask[j>>>5]|=1<<(j&31);
+    // The canvas antialiases a deck over transparent water. Preserve
+    // only those partial texels, sorted by row and packed in one word.
+    else (edges??=[]).push((j<<8)|alpha);
   }
-  return mask;
+  if(!edges)return mask;
+  const result=new Uint32Array(mask.length+edges.length);
+  result.set(mask);
+  result.set(edges,mask.length);
+  return result;
+}
+
+function pierSample(mask,words,i) {
+  if(bitAt(mask,i))return 1;
+  let lo=words,hi=mask.length;
+  while(lo<hi) {
+    const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>8;
+    if(texel===i)return (edge&255)/255;
+    if(texel<i)lo=mid+1;
+    else hi=mid;
+  }
+  return 0;
 }
 
 export function pierAt(mask,size,u,v) {
+  if(!mask)return 0;
   const x=.5+u*(size-2),y=.5+v*(size-2);
   const a=Math.floor(x),b=Math.floor(y),i=a+b*size,r=x-a,s=y-b;
-  const covered=j=>(mask[j>>>5]>>>(j&31))&1;
-  return (covered(i)*(1-r)+covered(i+1)*r)*(1-s)
-    +(covered(i+size)*(1-r)+covered(i+size+1)*r)*s;
+  const words=size*size/32;
+  return (pierSample(mask,words,i)*(1-r)+pierSample(mask,words,i+1)*r)*(1-s)
+    +(pierSample(mask,words,i+size)*(1-r)+pierSample(mask,words,i+size+1)*r)*s;
 }

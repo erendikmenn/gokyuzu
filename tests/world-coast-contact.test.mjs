@@ -7,7 +7,7 @@ import {DataTexture} from 'three';
 import {vectors} from './world-bridge-fixtures.mjs';
 import {coverTile} from '../src/maps/world/survey-cover.js';
 import {coastField,coastSide} from '../src/maps/world/coast-field.js';
-import {beachAt,beachContacts,wetAt,wetContacts} from '../src/maps/world/coast-contact.js';
+import {beachAt,beachContacts,wetAt,wetContacts,pierAt,pierContacts} from '../src/maps/world/coast-contact.js';
 import {coverLayer,coverPlan} from '../src/maps/world/cover.js';
 
 const sea=(kind='ocean')=>vectors([],{
@@ -212,6 +212,38 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
   shared.uDepthTex.value.dispose();
 });
 
+for(const size of [512,768])test('filtered night pier coverage and opaque day support '+size,()=>{
+  const pixels=new Uint8Array(size*size*4),i=(size/2-1)*(size+1);
+  const t=x=>(size/2-1.5+x)/(size-2);
+  const sample=(x,y)=>pierAt(mask,size,t(x),t(y));
+  let mask=pierContacts(pixels.buffer,true);
+  assert.equal(sample(.5,.5),0,'open water');
+  pixels.set([236,0,0,255],4*i);
+  mask=pierContacts(pixels.buffer,false);
+  assert.equal(mask.byteLength,size*size/8);
+  assert.equal(sample(0,0),1);
+  assert.ok(Math.abs(sample(.75,.5)-.125)<1e-10);
+  pixels.set([16,16,0,239],4*i);
+  pixels.set([16,16,0,127],4*(i+1));
+  pixels.set([16,16,0,128],4*(i+size));
+  pixels.set([16,16,0,255],4*(i+size+1));
+  mask=pierContacts(pixels.buffer,true);
+  assert.equal(mask.byteLength,size*size/8+12,'only three partial samples');
+  assert.equal(sample(0,0),239/255);
+  assert.ok(sample(1,0)<.5 && sample(0,1)>.5);
+  assert.equal(sample(1,1),1);
+  assert.ok(Math.abs(sample(.25,.75)-(3*239+127+9*128+3*255)/(16*255))<1e-10);
+  pixels.fill(0);
+  pixels.set([16,16,0,255],4*i);
+  pixels.set([16,16,1,255],4*(i+1));
+  pixels.set([16,15,0,255],4*(i+size));
+  pixels.set([16,16,0,0],4*(i+size+1));
+  mask=pierContacts(pixels.buffer,true);
+  assert.equal(mask.byteLength,size*size/8);
+  assert.equal(sample(.5,0),.5,'blend support once, without squaring alpha');
+  assert.equal(sample(.5,.5),.25,'lamps and fully transparent pixels give no support');
+});
+
 if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridges keep the water beneath',{timeout:15000},async()=>{
   const {withWorldPage}=await import('../tools/qa/world-page.mjs');
   const deck=x=>[[x,1000],[x+720,1000],[x+720,3000],[x,3000]];
@@ -231,7 +263,7 @@ if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridge
         });
         hits.push({
           wet:[.25,.5,.75].map(u=>wetAt(mask.wet,size,u,.5)),
-          pier:[.25,.5,.75].map(u=>pierAt(mask.pier,size,u,.5)),size,bytes:mask.pier.byteLength,
+          pier:[.25,.5,.75].map(u=>pierAt(mask.pier,size,u,.5)),size,night,bytes:mask.pier.byteLength,
         });
       }
       return hits;
@@ -241,7 +273,9 @@ if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridge
   for(const h of hits){
     assert.deepEqual(h.wet,[false,true,true]);
     assert.deepEqual(h.pier,[1,0,0]);
-    assert.equal(h.bytes,h.size*h.size/8);
+    const extra=h.bytes-h.size*h.size/8;
+    if(!h.night)assert.equal(extra,0);
+    else assert.ok(extra>=0 && extra<=4*2*h.size,'sparse antialiased perimeter only');
   }
 });
 
@@ -251,8 +285,8 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
   const {withWorldPage}=await import('../tools/qa/world-page.mjs');
   const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
   const origin=location(811.5,8351.5);
-  const deck=x=>[[x-68,1536],[x+68,1536],[x+68,2560],[x-68,2560]];
-  const tile=vectors([[{class:'pier'},deck(1888),3],[{class:'pier',brunnel:'bridge'},deck(2208),3]],
+  const deck=x=>[[x-48,1536],[x+48,1536],[x+48,2560],[x-48,2560]];
+  const tile=vectors([[{class:'pier'},deck(1968),3],[{class:'pier',brunnel:'bridge'},deck(2208),3]],
     {water:[[{class:'ocean'},[[-32,-32],[4160,-32],[4160,4160],[-32,4160]],3]]});
   const result=await withWorldPage(page=>page.evaluate(async({origin,tile})=>{
     const {loadWorldAssets}=await import('/src/maps/world/game-data.js');
@@ -278,13 +312,17 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
           u.uCoverSlots.value.some(p=>p.x===811 && p.y===8351 && p.w>=1 && p.z===1));
         const gl=renderer.getContext();
         const width=2*altitude*Math.tan(camera.fov*Math.PI/360);
-        const offset=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384*160/4096;
-        const sample=x=>{
-          const p=new Uint8Array(9*9*4);
-          gl.readPixels(Math.floor(size*(.5+x/width))-4,size/2-4,9,9,gl.RGBA,gl.UNSIGNED_BYTE,p);
-          return {wet:floor.isWater(x,0),rgb:[0,1,2].map(k=>p.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/81)};
+        const step=40030228.88*Math.cos(origin.lat*Math.PI/180)/16384/4096;
+        // 1920*(size-2)/4096 ends in 1/16 at both supported sizes.
+        // The left edge has 15/16 coverage over transparent water.
+        const edge=(128-.4375*4096/(u.uCoverMap.value.image.width-2))*step;
+        const offset=step*80;
+        const sample=(x,n=9)=>{
+          const p=new Uint8Array(n*n*4),half=Math.floor(n/2);
+          gl.readPixels(Math.floor(size*(.5+x/width))-half,size/2-half,n,n,gl.RGBA,gl.UNSIGNED_BYTE,p);
+          return {wet:floor.isWater(x,0),rgb:[0,1,2].map(k=>p.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/(n*n))};
         };
-        const row={night,pier:sample(-offset),sea:sample(0),bridge:sample(offset),error:gl.getError()};
+        const row={night,pier:sample(-offset),edge:sample(-edge,1),sea:sample(0),bridge:sample(2*offset),error:gl.getError()};
         const mark=u.uCoverSlots.value.find(p=>p.x===811&&p.y===8351);
         mark.z=0;
         row.hidden=floor.isWater(-offset,0);
@@ -303,6 +341,10 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
     const note=JSON.stringify(result);
     assert.equal(r.error,0,note);
     assert.equal(r.pier.wet,false,note);
+    if(r.night){
+      assert.ok(r.edge.rgb[0]>r.sea.rgb[0]+1,note);
+      assert.equal(r.edge.wet,false,note);
+    }
     assert.equal(r.sea.wet,true,note);
     assert.equal(r.bridge.wet,true,note);
     assert.equal(r.gap,false,note);
