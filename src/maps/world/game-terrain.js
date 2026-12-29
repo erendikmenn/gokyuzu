@@ -373,8 +373,10 @@ export function createGameTerrain(ctx) {
     update(dt, cam) { move(cam.position, dt, cam); },
     dispose() {
       closed=true;
-      departure?.dispose();
+      // The nearby window publishes its last (empty) list while closing.
+      // Keep the primary slot alive until after that callback.
       windowed?.dispose(); airportTiles.clear();
+      departure?.dispose();
       bridges?.dispose();
       floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
       for(const f of fields) f.dispose();

@@ -29,7 +29,7 @@ const from=(map,p)=>map.utm.inv(p.x,-p.z);
 const start={x:0,z:0,y:10842};
 const position=(x,z)=>({x,z,y:10842});
 function fixture(){
-  return {id:'world',...worldAnchor(source),regions:{},projectField:airportRecord};
+  return {id:'world',...worldAnchor(source),regions:{},findFields:async()=>[],projectField:airportRecord};
 }
 async function create(map,p=start){
   const renderer=card();
@@ -149,7 +149,11 @@ assert.equal(reload.utm.revision,rev);
 assert.equal(restored.terrain.fields[0],station);
 check(restored,reload);
 land(restored);
+let disposed=0;
+const release=station.dispose;
+station.dispose=()=>{disposed++;release();};
 restored.terrain.dispose();
+assert.equal(disposed,1,'releasing nearby slots must not remove the primary from the disposal pass');
 
 const trip=worldAnchor(source,sample('KJFK'));
 assert.equal(freeDeparture({map:{...trip,projectField:airportRecord},runways:trip.runways}),null);
