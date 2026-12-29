@@ -150,8 +150,16 @@ export const surveyStreets = /* glsl */`    float rd=6.-14.*features.r;
         vec4 paving=surveyFinish(land,rd,sfExpPx,5.,gNear,n1,sfExpIn,far);
         asphalt.rgb=mix(asphalt.rgb,paving.rgb,walk);
       }
-      land=asphalt.rgb;
       float onRoad=asphalt.a;
+      // At approach height a dark strip can fill an entire pixel.
+      // Weather small streets towards the light level of the aerial
+      // image. Keep the native finish up close and paint lines last.
+      float residential=smoothstep(1.6,3.35,way);
+      float groundLight=clamp(dot(land,vec3(.25,.61,.14)),.048,.47);
+      float wear=smoothstep(90.,560.,dist)*(1.-walk)*(1.-bridge)*sfExpIn;
+      float patina=wear*onRoad*mix(.25,.56,residential);
+      vec3 exposed=mix(vec3(.108,.111,.112),vec3(.256,.239,.208),smoothstep(.05,.44,groundLight));
+      land=mix(asphalt.rgb,exposed,patina);
       // Align the ground transition to the concrete on elevated spans.
       land=mix(land,vec3(.058,.056,.054),bridge*onRoad*sfExpIn);
       if(types.a>0.) {

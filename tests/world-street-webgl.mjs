@@ -18,6 +18,7 @@ ${coverShader}
 ${streetSamples}
 uniform sampler2D uDetailTex;
 uniform bool uSeam;
+uniform float uDistance;
 out vec4 result;
 void main() {
   float u=gl_FragCoord.x/256.;
@@ -41,8 +42,8 @@ void main() {
   vec2 st=(streetTap.xy+.5)/vec2(textureSize(uCoverMap,0).xy);
   vec4 features=textureLod(uCoverMap,vec3(st,0.),0.);
   vec2 geo=vec2(0.),gx=vec2(.12,0.),gy=vec2(0.,.12);
-  vec3 vSfWorld=vec3(0.),cameraPosition=vec3(0.,60.,0.);
-  float coverage=1.,range=60.;
+  vec3 vSfWorld=vec3(0.),cameraPosition=vec3(0.,uDistance,0.);
+  float coverage=1.,range=uDistance;
   vec4 image=vec4(.15,.20,.08,1.);
 ${surveyStreets}
   result=image;
@@ -55,7 +56,7 @@ const browser=await chromium.launch({headless:true,args:[
 ]});
 try {
   const page=await browser.newPage({viewport:{width:256,height:14}});
-  const {pixels,device,edges}=await page.evaluate(({vertex,fragment,masks})=>{
+  const {pixels,device,edges,approach}=await page.evaluate(({vertex,fragment,masks})=>{
     const canvas=document.createElement('canvas');
     canvas.width=256;canvas.height=14;
     const gl=canvas.getContext('webgl2',{antialias:false,premultipliedAlpha:false});
@@ -89,10 +90,20 @@ try {
     gl.uniform1i(gl.getUniformLocation(program,'uDetailTex'),1);
     gl.uniform2f(gl.getUniformLocation(program,'uGeoBasis'),.76,.65);
     gl.disable(gl.DITHER);
+    const distance=gl.getUniformLocation(program,'uDistance');
+    gl.uniform1f(distance,60);
     gl.drawArrays(gl.TRIANGLES,0,3);
     const bytesOut=new Uint8Array(256*14*4);
     gl.readPixels(0,0,256,14,gl.RGBA,gl.UNSIGNED_BYTE,bytesOut);
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL sampling failed');
+    const approach=[];
+    for(const metres of [90,210,325,450,560,1000]) {
+      gl.uniform1f(distance,metres);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      const row=new Uint8Array(256*7*4);
+      gl.readPixels(0,7,256,7,gl.RGBA,gl.UNSIGNED_BYTE,row);
+      approach.push(Array.from(row));
+    }
     // A motorway in the last z14 column touches a raised deck in the
     // first. Each has the other one's border texel in its own gutter.
     const edges=[];
@@ -127,7 +138,7 @@ try {
         edges.push({side,shift,crossed,stale,row:Array.from(row)});
       }
     }
-    return {pixels:Array.from(bytesOut),device,edges};
+    return {pixels:Array.from(bytesOut),device,edges,approach};
   },{vertex,fragment,masks});
   const at=(row,x,channel)=>pixels[(row*256+x)*4+channel];
   for(let x=0;x<256;x++) {
@@ -145,6 +156,23 @@ try {
   }
   for(let x=1;x<256;x++)assert.ok(Math.abs(at(12,x,0)-at(12,x-1,0))<3,'continuous paved transition');
   console.log('PASS 3584 WebGL samples, no false sidewalk, intact paint and water',device);
+  const history=(row,x,channel=0)=>approach.map(a=>a[4*((row-7)*256+x)+channel]);
+  const minor=history(9,0),highway=history(11,0);
+  assert.equal(minor[0],at(9,0,0),'preserve the original ground view');
+  assert.equal(highway[0],at(11,0,0));
+  assert.ok(minor.at(-1)-minor[0]>highway.at(-1)-highway[0]);
+  assert.ok(minor.at(-1)>24&&minor.at(-1)<36,'weathered but distinct from the aerial');
+  assert.ok(highway.at(-1)>highway[0]&&highway.at(-1)<23);
+  for (const profile of [minor,highway]) {
+    assert.deepEqual(profile,profile.slice().sort((a,b)=>a-b),'continuous approach to the street');
+    assert.equal(profile[4],profile[5],'settled at 560 m');
+  }
+  for(let x=0;x<256;x++) {
+    assert.ok(history(10,x,3).every(v=>v===0),'preserve the water under the bridge');
+    assert.ok(history(10,x).every(v=>v===at(10,x,0)),'leave the bridge surface intact');
+  }
+  assert.ok(history(8,255).every(v=>v===at(8,255,0)),'footpath keeps its own finish');
+  console.log('PASS graded street exposure across six distances without changing deck or path colours');
   assert.equal(edges.length,32);
   for(const {row,stale,side,shift,crossed} of edges)for(let i=0;i<256;i++) {
     const info=side+'x'+side+' slot '+shift+' after wrap '+crossed+' pixel '+i;
