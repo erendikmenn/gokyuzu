@@ -245,4 +245,39 @@ for (const field of [source,{...source,runways:[]}]) {
 }
 console.log('PASS unplanned approach follows the physical runway after it streams out');
 
+// Let the real field window unload and publish the airport again, just as
+// the pilot sees it in free flight. Neither slot order nor a matching name
+// alone is enough for the autopilot's selected runway.
+{
+  const map=fixture(), airport=sample('EGLL');
+  map.findFields=async p=>[{...airport,distanceM:distanceM(p,airport)}];
+  const world=await create(map), t=world.terrain, ends=runwayEnds(map.runways);
+  async function visit(lon,lat) {
+    const [x,n]=map.utm.fwd(lon,lat), p=position(x,-n);
+    t.preparePosition(p);
+    t.updateSigns(p);await seconds(.11);t.updateSigns(p);
+  }
+  await visit(airport.lon,airport.lat);
+  const selected=ends.find(e=>e.airport==='EGLL');
+  assert.ok(selected,'on the first visit the diversion is resident');
+  const route=createRoute();
+  t.trackFreeRoute(route);
+  route.setPosition(0,0,0);
+  assert.ok(route.setApproach(selected,'airliner'));
+  const {editVersion,seq}=route;
+  await visit(-3.5,56);
+  assert.ok(!ends.some(e=>e.airport==='EGLL'),'outside the resident window');
+  await visit(airport.lon,airport.lat);
+  assert.equal(runwayEnds(map.runways),ends);
+  assert.equal(ends.filter(e=>e.name===selected.name).length,1);
+  assert.equal(ends.find(e=>e.name===selected.name),selected,'the same runway object returns');
+  assert.equal(route.approach.rw,selected);
+  assert.equal(route.editVersion,editVersion);
+  assert.equal(route.seq,seq);
+  const threshold=route.approach.points.at(-1);
+  assert.ok(Math.hypot(threshold.x-selected.x,threshold.z-selected.z)<.01);
+  t.dispose();
+}
+console.log('PASS reloaded airport restores the selected runway to the live approach table');
+
 process.exit(0);
