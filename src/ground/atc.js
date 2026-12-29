@@ -1,4 +1,5 @@
 import { apronSpeaking, createATCRadio, speakable } from '../audio/atc-radio.js';
+import { apronVoicePending } from '../audio/apron.js';
 import { contactStrip } from './runways.js';
 import { occupies } from './taxi-graph.js';
 
@@ -94,6 +95,14 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
   let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
   let goal,short,via,clearOf;
   let flight,standbyClock,voiceLimit;
+  function waitingForCrew(time){
+    const audio=state.audio;
+    if(!audio?.context || audio.muted)return false;
+    // 'remain' and 'ready' can start up to 4 s after being queued.
+    // Allow the 3.4 s voice guard plus two frames of clock skew.
+    const frozen=audio.context.currentTime===standbyClock;
+    return time<(frozen?3.4:7.6) && (apronVoicePending(audio.context) || apronSpeaking(audio));
+  }
   function reset(){
     radio.stop();
     if(flight){flight=null;caption(null);}
@@ -121,6 +130,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       {role:'Ground',line:call+', parking position '+ref+' assigned. Hold short of all runways.',hint},
     ];
     flight={trip,strips,current,ref,rows,landing:true,resets,index:-1,time:0};
+    standbyClock=state.audio?.context?.currentTime;
   }
   function updateFlight(dt){
     if(!flight)return;
@@ -135,9 +145,9 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     }
     flight.time+=dt;
     // Let the bounce window and the existing lift-off message pass.
-    // Caption timing never depends on the availability of a voice.
     if(flight.index<0) {
       if(flight.time<(flight.landing?2.6:1.6))return;
+      if(flight.trip && waitingForCrew(flight.time))return;
     } else if((radio.busy() && flight.time<20) || flight.time<3.4)return;
     const row=flight.rows[++flight.index];
     if(!row)return reset();
@@ -193,7 +203,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(action==='atc' || action==='atc-readback'){
       if(!atc || state.paused || state.halted || state.leaving)return true;
       if(action==='atc' && atc.stage==='idle'){
-        if((t.phase==='push' && state.audio?.context && !state.audio.muted) || apronSpeaking(state.audio)){
+        if((t.phase==='push' && state.audio?.context && !state.audio.muted) || waitingForCrew(0)){
           atc.stage='standby';elapsed=0;
           standbyClock=state.audio.context?.currentTime;
         } else send('calling','Pilot',atc.request);
@@ -226,12 +236,8 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     if(!(dt>0))return;
     if(atc.stage==='standby'){
       elapsed+=dt;
-      // The 240 ms pin delay can put the start of 'ready' *after* the
-      // button press. Give the live clip its whole guard interval. Still
-      // advance captions on a frozen audio clock or an occupied channel.
-      const frozen=state.audio?.context?.currentTime===standbyClock;
-      if(elapsed>=(frozen?3.4:4.2) || (elapsed>=.45 && !apronSpeaking(state.audio)))
-        send('calling','Pilot',atc.request);
+      // Allow for the pin delay even if the button preceded the first audio frame.
+      if(elapsed>=.45 && !waitingForCrew(elapsed))send('calling','Pilot',atc.request);
       return;
     }
     if(atc.stage==='idle' || atc.stage==='reply' || atc.cleared)return;

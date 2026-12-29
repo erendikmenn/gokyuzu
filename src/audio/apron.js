@@ -1,5 +1,12 @@
 import { createAirband } from './airband.js';
 
+// The first cabin announcement may still be waiting for the bank to
+// decode. It won't appear in the playback trace until it actually starts.
+const voiceQueues = new WeakMap();
+export function apronVoicePending(ctx) {
+  return !!voiceQueues.get(ctx)?.some(cue => cue.until >= ctx.currentTime);
+}
+
 // Voice and equipment cues only observe the current service. They never
 // advance the turnaround, apply a brake, or grant pushback clearance.
 export function apronEvents(t, prev, emit) {
@@ -54,6 +61,7 @@ export function createApronMix(ctx, output, trace, read = () => import('./apron-
   let sheet, buffer, loading = false, retry = 0, trip, prev, current, nextAt = 0;
   let cabin, monitor, voice = 0, ambient = 0, departing = false;
   const queue = [], fx = new Map();
+  voiceQueues.set(ctx, queue);
   const {filter,radio}=createAirband(ctx);
   function fetchBank() {
     if (buffer || loading || ctx.currentTime < retry) return;
