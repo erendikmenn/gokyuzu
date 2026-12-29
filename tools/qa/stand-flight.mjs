@@ -2,12 +2,13 @@
 // device output, telemetry, graphics context or external network required.
 // node tools/qa/stand-flight.mjs --map=cache/compact17/map.json --selected=screened.jsonl
 // node tools/qa/stand-flight.mjs --map=... --aircraft=a350 --engine=js --ends=7L KLAX '["156",33.9394545,-118.4103558,83.35]'
+// --installed requires the built gate, matching taxi slice and tested bridge state.
 // --ends=all probes every compatible end. Arrival uses a physical final
 // starting 1800 m out, not a reset on the runway. Departure ends on
 // take-off clearance. These are ground trials, not gate-to-gate flights.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {standSource,standPosition} from './stand-source.mjs';
@@ -28,7 +29,7 @@ import b737 from '../../src/aircraft/b737/spec.js';
 
 const str={type:'string'},flag={type:'boolean'};
 const {values:opt,positionals:[code,input]}=parseArgs({allowPositionals:true,options:{
-  map:str,files:str,dir:str,aircraft:str,engine:str,operation:str,ends:str,selected:str,contact:flag,
+  map:str,files:str,dir:str,aircraft:str,engine:str,operation:str,ends:str,selected:str,contact:flag,installed:flag,
 }});
 const choices=(name,all,expected)=>{
   const arg=opt[name]||all;
@@ -79,14 +80,19 @@ async function run({candidate,departure,bridge}) {
   const [ref,,lon,lat]=pos;
   const data=source.chart(id,lon,lat);
   assert.ok(data?.lines.length,'No source taxi paths');
-  const chart=gzipSync(JSON.stringify(data),{level:9});
+  const bytes=Buffer.from(JSON.stringify(data));
+  const chart=opt.installed ? source.installedChart(id) : gzipSync(bytes,{level:9});
   assert.ok(chart.length<=512*1024,'Oversize chart');
   const old=gatePositions[id], provider=globalThis.irtifaTaxi;
+  if(opt.installed) {
+    assert.deepEqual(old,pos,'Published stop or direction changed');
+    assert.ok(gunzipSync(chart,{maxOutputLength:1_048_576}).equals(bytes),'Published taxi chart diverged');
+  }
   const strips=taxiStrips(airport);
   const same=(a,b)=>a?.replace(/^0/,'')===b?.replace(/^0/,'');
   const requested=opt.ends&&opt.ends!=='all'?opt.ends.toUpperCase().split(','):null;
   try {
-    gatePositions[id]=pos;
+    if(!opt.installed)gatePositions[id]=pos;
     globalThis.irtifaTaxi=async name=>name===id?chart:null;
     for(const aircraft of modelsToTest)for(const operation of operations) {
       const spec=planes[aircraft];
@@ -101,6 +107,7 @@ async function run({candidate,departure,bridge}) {
         try {
           assert.ok(strip,'no-compatible-runway');
           await trial({source,record,id,ref,lon,lat,spec,strip,operation,engine,result});
+          if(opt.installed)assert.equal(result.bridge,pos[1],'Published terminal contact diverged');
           result.pass=true;
         } catch(e) {
           result.error=e.message.replace(/\s+/g,' ').slice(0,235);
@@ -110,7 +117,9 @@ async function run({candidate,departure,bridge}) {
       }
     }
   } finally {
-    if(old)gatePositions[id]=old; else delete gatePositions[id];
+    if(!opt.installed) {
+      if(old)gatePositions[id]=old; else delete gatePositions[id];
+    }
     if(provider)globalThis.irtifaTaxi=provider; else delete globalThis.irtifaTaxi;
   }
 }

@@ -5,20 +5,12 @@ import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {surveyFiles} from './world-survey-files.mjs';
 import {taxiChart} from '../geo/world/taxi-geometry.mjs';
-import {freeGrid} from '../../src/maps/world/free-grid.js';
+export {standPosition} from '../geo/world/stand-position.mjs';
 import {airportGeometry} from '../../src/maps/world/airport-geometry.js';
 import {regionalWidths} from '../../src/maps/world/widths.js';
 import {createWorldAirports} from '../../src/maps/world-airports/index.js';
 
 const widths=regionalWidths(JSON.parse(readFileSync(new URL('../../data/tr/airfields.json',import.meta.url))).airfields);
-const rad=Math.PI/180;
-
-export function standPosition([ref,lat,lon,h],contact=true) {
-  if(!String(ref??'') || ![lat,lon,h].every(Number.isFinite) || Math.abs(lat)>=85 || Math.abs(lon)>180 || h<0 || h>360)
-    throw Error('Expected a stand, WGS84 latitude, longitude, true heading in degrees');
-  const b=freeGrid({lat,lon}).inv(-80*Math.sin(h*rad),-80*Math.cos(h*rad));
-  return [String(ref),contact,lon,lat,b.lon,b.lat];
-}
 
 export async function standSource(opt) {
   const files=opt.files || join(dirname(opt.map),'local-files.json');
@@ -42,6 +34,11 @@ export async function standSource(opt) {
     planAt,
     hasTile:key=>!!(index['osm/'+key]??surveys?.range('osm/'+key)),
     chart:(id,lon,lat)=>taxiChart(id,lon,lat,planAt),
+    installedChart(id) {
+      const slot=index['taxi/'+id];
+      if(!slot)throw Error('Missing installed taxi chart for '+id);
+      return read(slot);
+    },
     async record(code) {
       const record=widths(await db.get(code));
       if(!record)throw Error('Airport not in this catalogue: '+code);
