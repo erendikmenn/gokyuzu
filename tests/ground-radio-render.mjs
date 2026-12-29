@@ -13,6 +13,11 @@ const lines=[
   ['Pilot','Line up and wait, runway 06R, Turkish 350 Heavy.'],
   ['Tower','Turkish 350 Heavy, runway 06R, cleared for takeoff.'],
   ['Pilot','Cleared for takeoff, runway 06R, Turkish 350 Heavy.'],
+  ['Pilot','San Francisco Tower, Turkish 350 Heavy, on final, runway 28R.'],
+  ['Tower','Turkish 350 Heavy, runway 28R, cleared to land.'],
+  ['Pilot','Cleared to land, runway 28R, Turkish 350 Heavy.'],
+  ['Pilot','EDDF Tower, Irtifa 320, going around.'],
+  ['Tower','Irtifa 320, roger.'],
   ['Tower','Turkish 350 Heavy, cross runway 01R, cross runway 19R, turn left, vacate runway 28R, hold clear and contact Ground.'],
   ['Pilot','Orly Ground, Irtifa 320, clear of runway 07, request taxi to stand E42.'],
   ['Ground','Irtifa 320, taxi to stand E42.'],
@@ -38,6 +43,7 @@ try {
       const bank=await loadBank(role,globalThis,speakable(line));
       if(!bank)throw Error(role+' did not decode');
       if(!!bank.extra!==/\brunway \d{2}[LCR]\b/i.test(line))throw Error('Unexpected side module for '+line);
+      if(!!bank.landing!==/on final|cleared to land|going around|roger/i.test(line))throw Error('Unexpected landing module for '+line);
       const take=takes.get(role)??0;
       const buffer=assembleSpeech(new OfflineAudioContext(1,1,24000),speakable(line),bank,take);
       takes.set(role,(take+1)%3);

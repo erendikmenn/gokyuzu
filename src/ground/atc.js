@@ -1,5 +1,6 @@
 import { apronSpeaking, createATCRadio, speakable } from '../audio/atc-radio.js';
 import { apronVoicePending } from '../audio/apron.js';
+import { createFinalWatch } from './final-call.js';
 import { contactStrip } from './runways.js';
 import { occupies } from './taxi-graph.js';
 
@@ -91,10 +92,29 @@ function handoff(state,landing,info) {
   return {rows,strip,landing,resets:f.resets,index:-1,time:0};
 }
 
+function approachExchange(f,{kind,strip}) {
+  const call=aircraft[f.spec.id]||'Irtifa 1';
+  const tower=(airports[strip.airport]||strip.airport)+' Tower';
+  const runway='runway '+strip.ident;
+  const address=tower+', '+call+', ';
+  const hint=kind==='missed' ? 'Pas geçildi. Yeni yaklaşma için tekrar izin alınır.' :
+    strip.name+' · Son yaklaşma. Hızı ve süzülüşü izle.';
+  const rows=kind==='missed' ? [
+    {role:'Pilot',line:address+'going around.',hint},
+    {role:'Tower',line:call+', roger.',hint},
+  ] : [
+    {role:'Pilot',line:address+'on final, '+runway+'.',hint},
+    {role:'Tower',line:call+', '+runway+', cleared to land.',hint},
+    {role:'Pilot',line:'Cleared to land, '+runway+', '+call+'.',hint},
+  ];
+  return {kind,rows,strip,landing:false,resets:f.resets,index:-1,time:0};
+}
+
 export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}) {
   let owner,atc,exit,heading,runway,airport,stand,turn,leg,elapsed=0;
   let goal,short,via,clearOf;
   let flight,standbyClock,voiceLimit;
+  const watch=createFinalWatch(state);
   function waitingForCrew(time){
     const audio=state.audio;
     if(!audio?.context || audio.muted)return false;
@@ -104,6 +124,10 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     return time<(frozen?3.4:7.6) && (apronVoicePending(audio.context) || apronSpeaking(audio));
   }
   function reset(){
+    watch.reset();
+    clearTransmission();
+  }
+  function clearTransmission(){
     radio.stop();
     if(flight){flight=null;caption(null);}
     if(owner)owner.atc=null;
@@ -133,6 +157,15 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     standbyClock=state.audio?.context?.currentTime;
   }
   function updateFlight(dt){
+    // Completing a radio exchange must not arm another one on the same final.
+    const event=watch.update(dt,!!flight);
+    if(event){
+      if(flight?.kind==='final')clearTransmission();
+      if(event.strip && !flight){
+        flight=approachExchange(state.view,event);
+        for(const row of flight.rows)radio.warm?.(row.role,row.line);
+      }
+    }
     if(!flight)return;
     const f=state.view;
     if(state.leaving || f.resets!==flight.resets || f.crashed || f.ditched || state.landing?.ending)return reset();
@@ -149,8 +182,9 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
       if(flight.time<(flight.landing?2.6:1.6))return;
       if(flight.trip && waitingForCrew(flight.time))return;
     } else if((radio.busy() && flight.time<20) || flight.time<3.4)return;
+    if(flight.kind && (state.audio?.alertActive || waitingForCrew(flight.time)))return;
     const row=flight.rows[++flight.index];
-    if(!row)return reset();
+    if(!row)return clearTransmission();
     flight.time=0;
     radio.stop();
     caption(row);
@@ -251,5 +285,5 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
     else if(atc.stage==='receiving')atc.stage='reply';
     else if(atc.stage==='reading'){atc.stage='clear';atc.cleared=true;}
   }
-  return {update,intercept,reset,announce,observeExit};
+  return {update,intercept,reset,announce,observeExit,goAround:watch.goAround};
 }

@@ -1,0 +1,115 @@
+import { approachGeometry, findApproach } from '../flight/fixedwing-autopilot.js';
+import { landingEnds } from '../flight/assist.js';
+import { isPavedSurface } from '../maps/world-airports/runways.js';
+
+function usable(runways,r,id) {
+  // Match World arrival choices, including displaced thresholds and
+  // departure-only or parallel backup strips. Regional surveys may omit
+  // the surface label, but an explicitly unpaved strip is not cleared.
+  if(!landingEnds(runways,2300).includes(r))return false;
+  const airport=runways.airports?.find(a=>a.icao===r.airport) || runways.nearby?.find(a=>a.icao===r.airport);
+  const pavement=airport?.runways?.find(s=>s.ends?.some(e=>e.ident===r.ident));
+  return pavement?.width>=(id==='a350'?45:35.8) &&
+    (!pavement.surface || isPavedSurface(pavement.surface));
+}
+
+const rad=Math.PI/180;
+const withdraw={kind:'withdraw'};
+
+// Observe approach capture, never arm guidance or grant movement authority.
+// Use the same threshold, displaced aim point and slope as the flight model.
+// A heading bug, a planned destination and a fly-over are not a final.
+export function createFinalWatch(state) {
+  let resets,wait,candidate,steady,active,climbing,missed,departing;
+  const g={};
+  function reset() {
+    resets=state.view?.resets;
+    wait=steady=climbing=0;
+    missed=departing=false;
+    active=candidate=null;
+  }
+  reset();
+  function goAround() {
+    if(active && resets===state.view.resets)missed=true;
+  }
+  function update(dt,busy) {
+    const f=state.view;
+    if(!f || state.paused || state.halted || !(dt>0))return;
+    if(f.resets!==resets)reset();
+    if(state.leaving || f.crashed || f.ditched || f.onGround || state.landing?.ending ||
+        (state.cruise?.clock?.rate??1)!==1) {
+      if(active || candidate || missed || departing){reset();return withdraw;}
+      return;
+    }
+    // Sample at 5 Hz. Cruise costs one cheap guard, no terrain or airport
+    // searches. Events from either guidance controller cancel immediately.
+    wait+=dt;
+    if(wait<.2 && !missed)return;
+    const elapsed=Math.min(.3,wait);
+    wait=0;
+    const p=f.position;
+    if(!p)return;
+    // A repeated event or one more stale G/S frame cannot renew a clearance.
+    if(departing){
+      if(f.gearHandleDown && f.verticalSpeed<0 && Math.abs(f.roll)<15)return;
+      departing=false;
+    }
+    if(active){
+      const a=approachGeometry(active,p.x,p.z,g);
+      // Manually abandoning the final does not always emit an AP event.
+      // A brief balloon during the flare is not a go-around.
+      const pullUp=f.verticalSpeed>1 && (!f.gearHandleDown || f.throttle>.9 || f.assist?.climbout);
+      climbing=pullUp ? climbing+elapsed : 0;
+      if(missed || climbing>=1.5){
+        const strip=active;
+        reset();
+        departing=true;
+        return {kind:'missed',strip};
+      }
+      if(a.distThreshold<0 || a.distThreshold>14000 || Math.abs(a.lateral)>350){
+        reset();
+        return withdraw;
+      }
+    }
+    const ap=f.autopilot;
+    const coupled=ap?.on && ap.mode==='LOC G/S';
+    const assisted=f.assist?.app?.stage==='final' ? f.assist.app.rw : null;
+    const selected=coupled ? ap.approachRunway || (f.nav?.appArm && f.nav.rw?.name) :
+      assisted?.name || state.navRoute?.approach?.rw?.name;
+    const capable=(!ap?.on || coupled || assisted) && f.gearHandleDown && Number.isFinite(f.altitude+f.heading) &&
+      f.verticalSpeed<-.4 && f.agl>120 && f.agl<1800 && Math.abs(f.roll)<15;
+    if(active && ((selected && selected!==active.name) || !capable)){
+      // Keep the last addressed tower during an incipient climb. The
+      // pending clearance must not go out while the aircraft is turning.
+      if(selected && selected!==active.name)reset();
+      return withdraw;
+    }
+    if(!capable || (busy && !active)){
+      candidate=null;steady=0;
+      return;
+    }
+    const h=f.heading*rad;
+    const r=findApproach(state.world?.runways,p.x,p.z,h,12000,selected || null);
+    if(!r || !r.airport || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(r.ident) ||
+        Math.cos(h-r.course)<.97 || Math.abs(approachGeometry(r,p.x,p.z,g).lateral)>110 ||
+        Math.abs(f.altitude-g.gsAlt)>85 || g.distThreshold<3400){
+      candidate=null;steady=0;
+      if(active)return withdraw;
+      return;
+    }
+    if(active) {
+      if(active.name===r.name)return;
+      reset();
+      return withdraw;
+    }
+    // Allow time for all three calls ahead of short-final callouts.
+    if(g.distThreshold<5700 || g.distThreshold>11000){candidate=null;steady=0;return;}
+    if(candidate!==r.name){candidate=r.name;steady=0;}
+    steady+=elapsed;
+    if(steady<1.4)return;
+    if(!usable(state.world.runways,r,f.spec.id)){steady=0;return;}
+    active=r;
+    return {kind:'final',strip:r};
+  }
+  return {update,goAround,reset};
+}

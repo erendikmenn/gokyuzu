@@ -6,7 +6,9 @@ const loaders = {
   Tower: () => import('./atc-tower-bank.js'),
   PilotSide: () => import('./atc-pilot-parallel-bank.js'),
   GroundSide: () => import('./atc-ground-parallel-bank.js'),
-  TowerSide: () => import('./atc-tower-parallel-bank.js')
+  TowerSide: () => import('./atc-tower-parallel-bank.js'),
+  PilotLanding: () => import('./atc-pilot-landing-bank.js'),
+  TowerLanding: () => import('./atc-tower-landing-bank.js')
 };
 const rate=24000;
 const banks=new Map();
@@ -46,37 +48,44 @@ function read(role,env) {
 // the additional module is unavailable or still loading over a slow link.
 export async function loadBank(role,env=globalThis,spoken='') {
   const base=read(role,env);
-  if(!/\brunway\s+\w+\s+\w+\s+(left|right|center)\b/i.test(spoken))return base;
-  const side=read(role+'Side',env);
-  const core=await base;
-  if(!core)return null;
+  const side=/\brunway\s+\w+\s+\w+\s+(left|right|center)\b/i.test(spoken) && read(role+'Side',env);
+  // Landing phrases are required for the whole call. Never play a
+  // fragment such as a callsign and runway without its clearance.
+  const final=/\b(on final|cleared to land|going around|roger)\b/i.test(spoken);
+  const speech=final && read(role+'Landing',env);
+  if(!side && !speech)return base;
+  const landing=await speech, core=await base;
+  if(!core || (final && !landing))return null;
+  const ready=landing ? {...core,landing} : core;
+  if(!side)return ready;
   let timer;
   const extra=await Promise.race([side,new Promise(ok=>{timer=env.setTimeout(()=>ok(null),420);})]);
   env.clearTimeout(timer);
-  return extra ? {...core,extra} : core;
+  return extra ? {...ready,extra} : ready;
 }
 
 // Longest matching phrases keep the pilot's cadence intact. A clearance
 // is atomic — one unknown token discards the whole recorded line.
-export function planSpeech(spoken,cues,parallel,take=0) {
+export function planSpeech(spoken,cues,parallel,take=0,approach) {
   const parts=[];
   let gap=.052;
   for(const clause of spoken.toLowerCase().split(/[,.]/)) {
     const words=clause.trim().split(/\s+/).filter(Boolean);
     for(let i=0;i<words.length;) {
-      let count=Math.min(10,words.length-i),key,extra=false;
+      let count=Math.min(10,words.length-i),key,extra=false,landing=false;
       while(count) {
         key=words.slice(i,i+count).join(' ');
         if(parallel && Object.hasOwn(parallel,key)){extra=true;break;}
+        if(approach && Object.hasOwn(approach,key)){landing=true;break;}
         if(Object.hasOwn(cues,key))break;
         count--;
       }
       if(!count)return null;
-      const sheet=extra?parallel:cues;
+      const sheet=extra?parallel:landing?approach:cues;
       // Alternate complete callsigns, never a runway, direction or digit.
       const alt=key+'@'+take;
       const [p,n]=sheet[take && Object.hasOwn(sheet,alt)?alt:key];
-      parts.push({p,n,extra,space:Math.round(gap*rate)});
+      parts.push({p,n,extra,landing,space:Math.round(gap*rate)});
       gap=.012;
       i+=count;
     }
@@ -89,12 +98,12 @@ export function planSpeech(spoken,cues,parallel,take=0) {
 
 export function assembleSpeech(ctx,spoken,bank,take=0) {
   if(!bank)return null;
-  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues,take);
+  const plan=planSpeech(spoken,bank.cues,bank.extra?.cues,take,bank.landing?.cues);
   if(!plan)return null;
   const buffer=ctx.createBuffer(1,plan.length,rate),out=buffer.getChannelData(0);
   let cursor=0;
-  for(const {p,n,space,extra} of plan.parts) {
-    const source=extra?bank.extra:bank;
+  for(const {p,n,space,extra,landing} of plan.parts) {
+    const source=extra?bank.extra:landing?bank.landing:bank;
     const first=p+source.offset;
     cursor+=space;
     out.set(source.pcm.subarray(first,first+n),cursor);
