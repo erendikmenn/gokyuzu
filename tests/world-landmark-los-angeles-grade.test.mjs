@@ -14,6 +14,38 @@ const parts={
   'crypto-arena':[[0,0]],
 };
 
+// A fan that bridges a concave recess can keep the correct signed area.
+// Require upward triangles and pair every free edge with the actual wall
+// below it, at both resolutions of the service deck and terrace.
+function checkDecks(id,{index,attributes:{position:p}}) {
+  const heights={'us-bank-tower':[8],'wilshire-grand':[26,245,268],'crypto-arena':[14.91,21.01]};
+  const point=i=>p.getX(i)+','+p.getZ(i);
+  const edge=(a,b)=>point(a)+'/'+point(b);
+  for(const y of heights[id]) {
+    const here=i=>Math.abs(p.getY(i)-y)<.001;
+    const rim=new Set(),walls=new Set();
+    for(let i=0;i<index.count;i+=3) {
+      const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+      if(!here(a)&&!here(b))continue;
+      const edges=[[a,b],[b,c],[c,a]];
+      if(!here(a)||!here(b)||!here(c)) {
+        if(Math.max(p.getY(a),p.getY(b),p.getY(c))>y+.001)continue;
+        for(const [u,v] of edges)if(here(u)&&here(v))walls.add(edge(v,u));
+        continue;
+      }
+      const area=(p.getX(c)-p.getX(a))*(p.getZ(b)-p.getZ(a))-
+        (p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+      assert.ok(area>0,id+' inverted deck at '+y);
+      for(const [u,v] of edges) {
+        assert.ok(!rim.has(edge(u,v)),id+' repeated deck edge at '+y);
+        if(!rim.delete(edge(v,u)))rim.add(edge(u,v));
+      }
+    }
+    assert.ok(rim.size>=3,id+' missing deck at '+y);
+    for(const e of rim)assert.ok(walls.has(e),id+' unsupported deck at '+y+' along '+e);
+  }
+}
+
 // A central sample or just the vertices of a long edge can miss a dip.
 // Walk the entire street perimeter, including both ends of the arena.
 function check(site,detail) {
@@ -36,6 +68,7 @@ function check(site,detail) {
   const tick=()=>layer.update({x:0,z:0,altitudeM:detail?100:5600});
   tick();
   const mesh=root.getObjectByName('world-landmark-'+site.id);
+  checkDecks(site.id,mesh.geometry);
   const {index,attributes:{position:p}}=mesh.geometry;
   const original=p.array.slice(),edges=[],walls=[];
   for(let i=0;i<index.count;i+=3) {

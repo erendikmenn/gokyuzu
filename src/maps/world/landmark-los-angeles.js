@@ -36,6 +36,24 @@ function suite(bay,floor) {
   return Math.imul(key^(key>>>16),0x27d4eb2d)>>>16;
 }
 
+// Each of these roof plans has a corner that sees the entire perimeter.
+// Check that all opposite edges still face it before using a triangle fan.
+// A changed outline with a hidden recess needs the full triangulator.
+function terrace(m,plan,corner,y,Y,wall,roof=wall) {
+  const [x,z]=plan[corner],low=[],high=[];
+  for(let i=0;i<plan.length;i++) {
+    const [u,v]=plan[(i+corner)%plan.length];
+    if(i>1) {
+      const prev=high[i-1];
+      if((prev[2]-z)*(u-x)<=(prev[0]-x)*(v-z))return prism(m,plan,y,Y,wall,roof);
+    }
+    low.push([u,y,v]);
+    high.push([u,Y,v]);
+  }
+  m.skin(low,high,wall,false);
+  for(let i=2;i<high.length;i++)m.face(roof,high[0],high[i-1],high[i]);
+}
+
 // The first and last segments of each street frontage run into the adjoining
 // volume. Trim at their intersection, leaving one exterior curb per site.
 function footing(m,...fronts) {
@@ -178,7 +196,7 @@ export function usBankTower(m) {
   // The low, L-shaped terrace wraps the east and uphill sides. Its inside
   // edge runs under the tower, not over the adjacent Bunker Hill steps.
   const deck=[[-17,-38],[-15.5,-30],[-18,-22],[18,-15],[20,21],[30.6,29.4],[30.6,-38]];
-  prism(m,deck,-14,8,granite,trim);
+  terrace(m,deck,6,-14,8,granite,trim);
   const arc=bankArc(detail);
   footing(m,[...base.slice(base.length/2+arc-1),...base.slice(0,arc+1)],
     [...deck.slice(4),...deck.slice(0,3)]);
@@ -272,7 +290,7 @@ function wilshirePodium(m,frontage,panel) {
   const plan=[[-84.5,-16.1],[-85,50.2],[-82.1,50.2],[-82.1,77.7],[-47.7,68.1],
     [-46.4,64.9],[-39.2,64.2],[9.6,52.9],[5.35,44.9],[-1.08,37.18],[-8.15,33.8],
     [-6.9,15.2],[-26.45,12.45],[-24.1,3.2],[-28.3,.55],[-27.6,-16.1]];
-  prism(m,plan,-17,26,ink,granite);
+  terrace(m,plan,2,-17,26,ink,granite);
   footing(m,frontage,[plan.at(-1),...plan.slice(0,12)]);
   for(let i=0;i<plan.length;i++) {
     if(i>=11&&i<plan.length-1)continue;
@@ -359,7 +377,7 @@ function wilshireRoof(m) {
   // The lift and the terrace slab carry the mast house across the slot.
   // Keep both ends of the lower 245 m deck open to the outside.
   box(-19.4,245,.3,7.2,21.2,7.8,sky[1]);
-  prism(m,[[-27.2,-4.4],[-26.5,6.75],[-4.5,7.2],[-4.5,-4.4]],266.2,268,steel);
+  terrace(m,[[-27.2,-4.4],[-26.5,6.75],[-4.5,7.2],[-4.5,-4.4]],0,266.2,268,steel);
   if(detail)for(const x of [-23.1,-15.7])for(let i=0;i<5;i++) {
     const y=247.2+i*4.1;
     m.face(night&&i===3?glow(0xffd596):ink,[x,y,3.7],[x,y,-3.1],[x,y+1.8,-3.1],[x,y+1.8,3.7]);
@@ -423,7 +441,7 @@ export function wilshireGrand(m) {
   const west=[[-28.32,-4.04],[-28.3,.55],inner[0]];
   const back=[[22.66,-16.85],[-27.8,-16.85]];
   const lower=[...inner,...east.slice(1),...west.slice(0,2)];
-  prism(m,lower,-14,245,ink,steel);
+  terrace(m,lower,n+3,-14,245,ink,steel);
   const side=[inner[0],...front,inner[n]], rear=[east[3],...back,west[0]];
   for(const wall of [side,rear])for(let j=0;j<wall.length-1;j++)
     curtain(m,bay(panel,wall[j],wall[j+1]),wall===side?j:j+12,wall===side?(j===2||j===3?2:1):0);
@@ -666,7 +684,7 @@ function arenaAnnex(m,plan,height,end,cx,cz) {
   // The office tip is 145 m from the central height sample.
   m.skin(plan.map(p=>point(p,-26)),plan.map(p=>point(p,height)),concrete,false);
   const cap=plan.map(([x,z])=>[cx+(x-cx)*1.014,Math.abs(z-end)<1?end:cz+(z-cz)*1.013]);
-  prism(m,cap,height,height+.61,trim,0xa6a5a0);
+  terrace(m,cap,end<0?5:0,height,height+.61,trim,0xa6a5a0);
   for(let i=0;i<plan.length;i++) {
     const a=plan[i],b=plan[(i+1)%plan.length];
     if(Math.max(length(a[0],a[1]),length(b[0],b[1]))<baseRadius-1)continue;
