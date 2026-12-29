@@ -1,7 +1,7 @@
 import { createGroundATC } from './atc.js';
 import { ATC_KEY } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
-import { planTaxi } from './departure-path.js';
+import { choosePushback, planTaxi } from './departure-path.js';
 import { departureReturn } from './departure-return.js';
 import { departureHold } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
@@ -342,16 +342,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const planTow = p => {
       const paths=lines(),{target,strips,assigned}=navigation();
       const options=towOptions(p,f.spec,paths,target);
-      const first=options.find(usable);
-      if(!first)return;
-      const other=options.find(o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5 &&
-        o.run>=Math.min(180,first.run) && usable(o));
-      if(!other)return first;
-      // The highest-ranked push may lead to a dead end for a large jet.
-      // Offer the connected exit first, retaining the pilot's other option.
-      if(!planTaxi(paths,first.exit,strips,f.spec,assigned?.ident,prepareHold) &&
-          planTaxi(paths,other.exit,strips,f.spec,assigned?.ident,prepareHold))return [other,first];
-      return [first,other];
+      return choosePushback(options,usable,{paths,strips,spec:f.spec,requested:assigned?.ident,prepare:prepareHold});
     };
     const cab=cabAt(apt,stop);
     if (start) {

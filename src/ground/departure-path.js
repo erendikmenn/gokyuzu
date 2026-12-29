@@ -130,3 +130,38 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare,checkSt
   }
   return lane || null;
 }
+
+// A straight run screens independent pushback choices, but a measured
+// turn can lead to a runway before the straight reaches 180 m. Compare
+// actual departure routes before issuing a direction to Ground.
+export function choosePushback(options,usable,{paths,strips,spec,requested,prepare}) {
+  const first=options.find(usable);
+  if(!first)return;
+  const opposite=o=>Math.cos((o.exit.h-first.exit.h)*Math.PI/180)<-.5;
+  const limit=Math.min(180,first.run);
+  const other=options.find(o=>o.run>=limit && opposite(o) && usable(o));
+  const short=o=>o.run>=spec.length && o.run<limit && opposite(o);
+  if(!other && !options.some(short))return first;
+
+  const rank=o=>{
+    const lane=planTaxi(paths,o.exit,strips,spec,requested,prepare);
+    if(!lane)return 0;
+    return !requested || lane.end.ident===requested ? 2 : 1;
+  };
+  const initial=rank(first);
+  let best=first,score=initial;
+  if(other && score<2) {
+    const value=rank(other);
+    if(value>score){best=other;score=value;}
+  }
+  // Short arms qualify only through a forward route with the normal
+  // surface, crossing and hold checks. Never advertise a new dead end.
+  if(score<2)for(const o of options){
+    if(!short(o) || !usable(o))continue;
+    const value=rank(o);
+    if(value>score){best=o;score=value;}
+    if(score===2)break;
+  }
+  if(best!==first)return best===other || initial ? [best,first] : best;
+  return other ? [first,other] : first;
+}
