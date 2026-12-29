@@ -144,7 +144,7 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted,star
       // Keep the existing paint mesh in its native frame. Only a planned
       // taxi to a runway needs to inspect its final approach to the hold.
       const paint=ground?.getObjectByName?.('apt-marks');
-      record.gate.regionalPaint=paint ? {geometry:paint.geometry,origin:meta.origin,
+      record.gate.regionalPaint=paint ? {geometry:paint.geometry,origin:meta.origin,signs:meta.signs,
         position:p=>grid.position(utm.inv(p.x,-p.z))} : null;
       if(!ground){record.gate.regionalCab=null;record.gate.openTaxi=null;arrivals.delete(meta);}
     },

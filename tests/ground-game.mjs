@@ -127,7 +127,7 @@ export function groundField(id,record,regional) {
     const wide=region==='tr';
     gate.paved = pavement(apt,gate.stop,wide?520:260,{indexed:wide});
     gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
-      origin:apt.meta.origin,position:p=>p};
+      origin:apt.meta.origin,signs:apt.meta.signs,position:p=>p};
     const contact=gate.label.startsWith('Kapı ');
     const layout=wide && contact ? parkBridges(apt.meta,stop) : apt.meta;
     const reserved = loaded.reserved = reserveArrival(layout,stop,gate.regionalTaxi);

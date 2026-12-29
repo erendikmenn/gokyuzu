@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { planArrival } from '../src/ground/arrival-path.js';
 import { departureLegs } from '../src/ground/arrival-legs.js';
+import { crossingHolds, departureHold } from '../src/ground/hold-position.js';
 import { sampleLane } from '../src/ground/taxi-driver.js';
 import { across, clearance } from '../src/ground/taxi-graph.js';
 import a350 from '../src/aircraft/a350/spec.js';
@@ -19,6 +20,25 @@ const survey=[
   [1688.5,-163.8],[1676.7,-180],[1671.6,-192.7],[1671.2,-209.4],
   [1670.5,-253.2],[1669,-382.4],
 ];
+// A local paint frame, including the solid 30 cm stripes and a rotated
+// World-to-airport transform. A known reverse-facing sign must not hold
+// a plane as it *leaves* a neighbouring parallel strip.
+function paint(near,beyond,{reverse=false,isolated=false}={}) {
+  const pos=[],color=[],index=[];
+  for(const z of isolated?[0]:[0,.6]){
+    const i=pos.length/3;
+    for(const [x,d] of [[-11,0],[11,0],[11,.3],[-11,.3]]){
+      pos.push(x,0,z+d);color.push(.93,.57,.039);
+    }
+    index.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  const dx=beyond.x-near.x,dz=beyond.z-near.z;
+  const position=p=>({x:73+(p.x-near.x)*dz-(p.z-near.z)*dx,z:-9+(p.x-near.x)*dx+(p.z-near.z)*dz});
+  const geometry={attributes:{position:{array:pos},color:{array:color}},index:{array:index}};
+  const signs=reverse?[{x:-18,z:1,h:180,s:'mand',t:'11L-29R'}]:[];
+  return {gate:{regionalPaint:{position,geometry,origin:[73,-9],signs}}};
+}
+
 for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of [false,true]){
   const point=([x,z])=>({x,z:z*sign});
   const end={px:0,pz:0,dx:1,dz:0,width:45,length:2752,ident:'29R',surface:'PEM'};
@@ -27,10 +47,26 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
   const nose={x:1155,z:0,h:90};
   const exit={x:1668,z:-450*sign,h:sign>0?0:180};
   const final={exit,length:100,points:[point([1668,-550]),exit]};
-  const solve=(lines=survey,r=strip,extra=[])=>planArrival([[...lines.map(point),exit],...extra],nose,[end,r],jet,[final]);
+  const solve=(lines=survey,r=strip,extra=[],apt)=>planArrival([[...lines.map(point),exit],...extra],nose,[end,r],jet,[final],apt);
   const lane=solve();
   assert.deepEqual(lane?.legs.map(l=>l.phase),['vacate','inbound','cross','inbound']);
   const [,hold,cross]=lane.legs;
+  const noseLength=jet.length/2+jet.contacts.find(c=>c.kind==='nose').position.z;
+  const at=s=>sampleLane(lane.points,s);
+  let lo=lane.hold,hi=hold.goal;
+  for(let i=0;i<30;i++){
+    const mid=(lo+hi)/2;
+    if(clearance(strip,at(mid))>115)lo=mid;else hi=mid;
+  }
+  assert.ok(Math.abs(clearance(strip,at(lo))-115)<1e-5 && lo<hold.goal);
+  const marked=extra=>solve(survey,strip,[],paint(at(lo),at(lo+1),extra));
+  const stopped=marked();
+  assert.ok(stopped?.legs[1].goal+noseLength<=lo-9.99,'stop short of the measured 115 m bar');
+  assert.equal(stopped.legs[0].goal,lane.hold);
+  assert.equal(stopped.legs[1].short,strip);
+  assert.deepEqual(stopped.legs[2],cross,'crossing still needs its own Tower clearance');
+  assert.equal(marked({isolated:true}).legs[1].goal,hold.goal);
+  assert.equal(marked({reverse:true}).legs[1].goal,hold.goal);
   assert.equal(hold.short,strip);
   assert.equal(cross.strip,strip);
   assert.equal(cross.corner.axis,reverse?-1:1);
@@ -51,5 +87,21 @@ for(const jet of [a350,a320,b737])for(const sign of [1,-1])for(const reverse of 
   // A ground route which ends at the far hold is not a release to
   // reach the crossing in a new direction or without the arrival roll.
   assert.equal(departureLegs({...lane,hold:lane.apron},[strip],jet),null);
+}
+{
+  const points=[0,500].map(s=>({x:0,z:s,s})),strip={ident:'11R'};
+  const legs=[{phase:'route',goal:205,short:strip},{phase:'cross',goal:405,strip},{phase:'route',goal:500}];
+  const route={points,hold:500,legs};
+  const painted=departureHold(route,paint({x:0,z:172},{x:0,z:173}),a350);
+  assert.ok(painted.legs[0].goal<155);
+  assert.equal(painted.legs[0].short,strip);
+  assert.deepEqual(painted.legs[1],legs[1]);
+  assert.equal(legs[0].goal,205,'one candidate cannot mutate another');
+  const incoming={points,legs:[{phase:'vacate',goal:140},{phase:'inbound',goal:205,short:strip},legs[1]]};
+  const hold=z=>crossingHolds(incoming,paint({x:0,z},{x:0,z:z+1}),a350);
+  assert.equal(hold(145),null,'no hold before clearing a previous runway');
+  assert.deepEqual(hold(172).legs.map(l=>[l.phase,l.goal]),[['vacate',140],['cross',405]]);
+  assert.equal(hold(172).legs[0].short,strip,'short Ground leg still requires a hold and a new clearance');
+  assert.equal(hold(224).legs[1].goal,205,'paint cannot move the protected hold closer to a strip');
 }
 console.log('PASS true threshold crossings, both strip frames, mirrored turns and 3 aircraft');

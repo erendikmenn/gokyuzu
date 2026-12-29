@@ -1,4 +1,4 @@
-// Read the existing airport paint once, after choosing the departure lane.
+// Read the existing airport paint after selecting a candidate lane.
 // airports_build.py:_hold_marking draws two 30 cm solid bars with centres
 // 60 cm apart (runway) or 150 cm apart (ILS ladder). Intersect the yellow
 // triangles on both sides of the centre line to reject edges and text.
@@ -20,7 +20,23 @@ function bars(spans) {
   return hits;
 }
 
-function paintedBar(paint,points,hold) {
+// A parallel runway can put its own stop bar just behind the next
+// crossing. The mandatory sign is on the left of approaching traffic,
+// one metre before the marking axis. Only a *matching* sign can rule
+// out a real pair of yellow stripes as facing the opposite way.
+function facingAway(signs,x,z,dx,dz) {
+  for(const sign of signs) {
+    if(sign.s!=='mand')continue;
+    const u=sign.x-x,v=sign.z-z;
+    if(Math.abs(u)>50 || Math.abs(v)>50)continue;
+    const angle=sign.h*Math.PI/180,fx=-Math.sin(angle),fz=Math.cos(angle);
+    const side=u*fz-v*fx;
+    if(side>0 && side<50 && Math.abs(u*fx+v*fz)<1.6 && dx*fx+dz*fz<-.5)return true;
+  }
+  return false;
+}
+
+function paintedBar(paint,points,hold,crossing=false) {
   const {geometry,origin,position}=paint;
   const pos=geometry?.attributes?.position?.array,color=geometry?.attributes?.color?.array;
   const ix=geometry?.index?.array;
@@ -74,17 +90,47 @@ function paintedBar(paint,points,hold) {
     for(const p of left)for(const q of right) {
       if(Math.abs(p.gap-q.gap)>.08 || Math.abs(p.at-q.at)>2.5)continue;
       const at=(p.at+q.at)*.5;
-      if(at>=min && at<=max)nearest=Math.min(nearest,at);
+      if(at<min || at>max || at>=nearest)continue;
+      if(crossing && paint.signs && facingAway(paint.signs,x+at*dx,z+at*dz,dx,dz))continue;
+      nearest=at;
     }
   }
   if(Number.isFinite(nearest))return hold+nearest/scale;
 }
 
-export function holdPosition(lane,apt,spec) {
-  const paint=apt.gate?.regionalPaint || {
+function airportPaint(apt) {
+  return apt.gate?.regionalPaint || {
     geometry:apt.ground?.getObjectByName?.('apt-marks')?.geometry,
-    origin:apt.meta.origin,position:p=>p,
+    origin:apt.meta?.origin,signs:apt.meta?.signs,position:p=>p,
   };
+}
+
+// A geometric hold already includes the nose overhang. Earlier paint
+// can only move that hold back, never forward. Keep every separate
+// Tower leg and never reduce the clearance needed to vacate a strip.
+export function crossingHolds(lane,apt,spec) {
+  if(!lane?.legs || !apt)return lane;
+  const paint=airportPaint(apt);
+  if(!paint.geometry)return lane;
+  const front=spec.contacts.find(c=>c.kind==='nose');
+  const overhang=Math.max(0,spec.length/2+front.position.z);
+  const legs=[];
+  for(const leg of lane.legs) {
+    const mark=leg.short && paintedBar(paint,lane.points,leg.goal,true);
+    if(mark==null || mark>=leg.goal+overhang+3){legs.push(leg);continue;}
+    if(leg.phase!=='inbound' && leg.phase!=='route')return null;
+    const goal=mark-overhang-10,prev=legs.at(-1);
+    if(goal<5 || (prev && goal<prev.goal))return null;
+    // As in taxiLegs, wait on the previous clearance if a separate
+    // Ground roll would be shorter than 20 m. Do not skip the crossing.
+    if(prev && goal-prev.goal<20)legs[legs.length-1]={...prev,short:leg.short,mark};
+    else legs.push({...leg,goal,mark});
+  }
+  return {...lane,legs};
+}
+
+export function holdPosition(lane,apt,spec) {
+  const paint=airportPaint(apt);
   const mark=paintedBar(paint,lane.points,lane.hold);
   // The controller tracks the nose wheel. Leave the entire radome and
   // a visible gap before the paint. Never erode the protected distance.
@@ -98,8 +144,8 @@ export function holdPosition(lane,apt,spec) {
 // the previous strip. Two close parallel runways can leave less than one
 // taxi leg between that point and the hold for line-up (LAX north pair).
 export function departureHold(route,apt,spec) {
-  const lane=holdPosition(route,apt,spec);
-  if (!(lane.hold>=5)) return null;
+  const lane=crossingHolds(holdPosition(route,apt,spec),apt,spec);
+  if (!(lane?.hold>=5)) return null;
   if (!lane.legs) return lane;
   const crossing=lane.legs.at(-2), last=lane.legs.at(-1);
   const gap=lane.hold-crossing.goal;

@@ -1,6 +1,7 @@
 import { across, along, clearance, dist, enters, insert, network, occupies, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
 import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { arrivalLegs, blockedCrossing } from './arrival-legs.js';
+import { crossingHolds } from './hold-position.js';
 import { atStand } from './stands.js';
 
 const D=Math.PI/180;
@@ -96,7 +97,7 @@ function axisExits(paths,nose,end,spec) {
 // Search backwards from swept, paved gate entries. The aircraft will drive
 // *forward* along their nose-wheel samples. Never join across a gap, a
 // disconnected apron or a different runway without an explicit hold.
-export function planArrival(paths,nose,ends,spec,approaches) {
+export function planArrival(paths,nose,ends,spec,approaches,apt) {
   if(!paths?.length || !ends?.length || !approaches?.length || !Number.isFinite(nose?.h))return null;
   const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const end=ends.find(r=>clearance(r,nose)<r.width*.5 && dx*r.dx+dz*r.dz>.96) || null;
@@ -121,7 +122,7 @@ export function planArrival(paths,nose,ends,spec,approaches) {
     if(!lane && end)lane=search(split || paths,seeds,nose,end,other,spec,false,true);
     if(!lane && other.length)lane=search(split || paths,seeds,nose,end,other,spec,true,true);
   }
-  return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? lane : null;
+  return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? crossingHolds(lane,apt,spec) : null;
 }
 
 function search(paths,seeds,nose,end,other,spec,crossings,retry=false) {

@@ -314,7 +314,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // Check the whole stand turn in reverse before letting the driver
       // follow it forward. No tractor movement or position reset on arrival.
       const approaches=towOptions(stop,f.spec,paths,null,{inbound:true});
-      const choose=options=>planArrival(paths,nose,strips,f.spec,options);
+      const choose=options=>planArrival(paths,nose,strips,f.spec,options,apt);
       let lane=choose(approaches);
       // A7 alone has more than twenty feasible arcs. Sweep the selected
       // path first. Search the other clear options only if it is obstructed.
