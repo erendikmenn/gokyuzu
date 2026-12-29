@@ -199,7 +199,8 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   canvas.width = width; canvas.height = height;
   const drawPage=regional && globalThis.irtifaAtlas?.drawChartPage;
   const gaps=drawPage ? [] : null;
-  const ctx = canvas.getContext('2d', {alpha: !!drawPage});
+  const cpu=regional && (!globalThis.Worker || !globalThis.OffscreenCanvas || !globalThis.createImageBitmap);
+  const ctx = canvas.getContext('2d', {alpha: !!drawPage,willReadFrequently:cpu});
   ctx.fillStyle = '#193650';
   if(!drawPage)ctx.fillRect(0, 0, width, height);
   let painted = 0;
@@ -277,7 +278,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   else {await layer(1);await layer(4);}
   if(signal?.aborted)return null;
   if(!painted)throw new Error('Empty local chart');
-  const img=regional ? await regionalInk(chartTile(canvas),gaps,signal) : tone(canvas);
+  const img=regional ? await regionalInk(canvas,gaps,signal,chartTile) : tone(canvas);
   if(!img || signal?.aborted)return null;
   const result={img,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
     // The coast and land are fully opaque after tinting. The

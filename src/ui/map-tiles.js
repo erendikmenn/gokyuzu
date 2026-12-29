@@ -12,15 +12,17 @@ const MAX_TILES = 72;                                   // processed 512² canva
 const MAX_INFLIGHT = 4;
 
 /** An aerial tile in the chart's colours: a canvas of its size. */
-export function chartTile(bmp) {
-  const c = document.createElement('canvas');
-  c.width = bmp.width; c.height = bmp.height;
+export function chartTile(bmp, band, top=0) {
+  const c = band || document.createElement('canvas');
+  if(!band){ c.width = bmp.width; c.height = bmp.height; }
   const g = c.getContext('2d');
-  g.drawImage(bmp, 0, 0);
+  const y=top ? -top : 0;
+  if(band)g.globalCompositeOperation = 'copy';
+  g.drawImage(bmp, 0, y);
   // desaturate 58 %, darken with the bake's cool tint (0.78 / 0.84 / 0.92 × 0.62), then restore the land mask
   g.globalCompositeOperation = 'saturation'; g.fillStyle = 'rgba(128,128,128,0.58)'; g.fillRect(0, 0, c.width, c.height);
   g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(123,133,146)'; g.fillRect(0, 0, c.width, c.height);
-  g.globalCompositeOperation = 'destination-in'; g.drawImage(bmp, 0, 0);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(bmp, 0, y);
   g.globalCompositeOperation = 'source-over';
   return c;
 }

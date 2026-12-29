@@ -13,7 +13,7 @@ export function cleanMarineAlpha(samples,coast) {
 
 // Plain pixel arithmetic, used on the chart worker or on the original
 // canvas if the platform cannot transfer an image. Keep it self-contained.
-export function gradeChartPixels(p,width,height,regional,gaps){
+export function gradeChartPixels(p,width,height,regional,gaps,top=0){
   function marine(p,i){
     const r=p[i],g=p[i+1],b=p[i+2];
     return (b>r*1.46 && b>g*1.05) || (b>r*1.26 && g>r*1.34) || r+g+b<43;
@@ -22,7 +22,7 @@ export function gradeChartPixels(p,width,height,regional,gaps){
   // solely to pages where no coastline mask could be read.
   if(gaps)for(const [l,t,r,b] of gaps){
     const end=Math.min(r,width);
-    for(let y=Math.max(0,t);y<Math.min(b,height);y++)
+    for(let y=Math.max(0,t-top);y<Math.min(b-top,height);y++)
       for(let x=Math.max(0,l);x<end;x++){
         const i=(y*width+x)*4;
         if(marine(p,i))p[i+3]=0;
@@ -116,7 +116,7 @@ function pump() {
   } catch { fail(); }
 }
 
-function compose(bitmap,mask,signal,gaps) {
+function ensureWorker() {
   if(unavailable || !globalThis.Worker || !globalThis.OffscreenCanvas)return null;
   if(!worker){
     let url;
@@ -133,9 +133,16 @@ function compose(bitmap,mask,signal,gaps) {
       };
       instance.onmessageerror=instance.onerror=e=>{if(instance===worker)fail(e);};
       globalThis.addEventListener?.('pagehide',stop);
+      // The first bitmap copy could be cancelled before compose runs.
+      pump();
     } catch { fail();return null; }
     finally { if(url)URL.revokeObjectURL(url); }
   }
+  return worker;
+}
+
+function compose(bitmap,mask,signal,gaps) {
+  if(!ensureWorker())return null;
   return new Promise(resolve=>{
     const task={bitmap,mask,gaps,resolve(data){
       signal?.removeEventListener('abort',abort);
@@ -152,13 +159,44 @@ function compose(bitmap,mask,signal,gaps) {
   });
 }
 
-// The 1024² atlas read can block the WebGL flight when the pilot pans
-// to a new region. Share the same worker, cancellation and idle deadline.
-export async function regionalInk(canvas,gaps,signal){
+// A browser may expose Worker but reject its script. Grade the private
+// canvas in place before publishing it, with at most 32k pixels per read.
+// A missing coast is described in coordinates of the full sheet.
+async function localInk(canvas,gaps,signal,tint){
+  const {width,height}=canvas;
+  const dy=Math.min(height,Math.max(1,Math.floor(32768/width)));
+  const output=canvas.getContext('2d');
+  let strip;
+  if(tint){
+    strip=document.createElement('canvas');
+    strip.width=width;strip.height=dy;
+    strip.getContext('2d',{willReadFrequently:true});
+  }
+  let deadline=performance.now()+3;
+  for(let top=0;top<height;top+=dy){
+    if(top && performance.now()>=deadline){
+      if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+      else await new Promise(resolve=>setTimeout(resolve,0));
+      deadline=performance.now()+3;
+    }
+    if(signal?.aborted)return null;
+    const rows=Math.min(dy,height-top);
+    const ctx=tint?tint(canvas,strip,top).getContext('2d'):output;
+    const band=ctx.getImageData(0,tint?0:top,width,rows);
+    gradeChartPixels(band.data,width,rows,true,gaps,top);
+    output.putImageData(band,0,top);
+  }
+  return canvas;
+}
+
+// Keep the one-shot GPU tint and transferable snapshot on the worker path.
+// Check constructor access before spending a full-frame copy on it.
+export async function regionalInk(source,gaps,signal,tint){
   if(signal?.aborted)return null;
-  let rgba,copy;
-  if(!unavailable && globalThis.Worker && globalThis.OffscreenCanvas && globalThis.createImageBitmap){
+  let rgba,copy,canvas=source;
+  if(globalThis.createImageBitmap && ensureWorker()){
     try{
+      if(tint){canvas=tint(source);tint=null;}
       copy=await createImageBitmap(canvas);
       if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps);
     }catch{/* fall through to the original pixels */}
@@ -172,12 +210,8 @@ export async function regionalInk(canvas,gaps,signal){
     }finally{rgba.close();}
   }
   if(signal?.aborted)return null;
-  const {width,height}=canvas,ctx=canvas.getContext('2d');
-  if(!rgba){
-    rgba=ctx.getImageData(0,0,width,height);
-    gradeChartPixels(rgba.data,width,height,true,gaps);
-  }
-  ctx.putImageData(rgba,0,0);
+  if(!rgba)return localInk(canvas,gaps,signal,tint);
+  canvas.getContext('2d').putImageData(rgba,0,0);
   return canvas;
 }
 

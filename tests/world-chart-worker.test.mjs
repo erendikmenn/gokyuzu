@@ -120,3 +120,54 @@ assert.equal(listeners.size,0);
 assert.equal(crops.length,8,'one retry only, for the transferred crop');
 assert.ok(crops.every(c=>c.width===0||c.closed===1));
 console.log('PASS shared coastline worker, abort, old replies, idle release, page exit and CPU fallback');
+
+// The constructor may be blocked by policy even on an otherwise capable
+// browser. A closed chart must relinquish the partial canvas and avoid a
+// synchronous full-sheet read. Compare a gap straddling several bands.
+{
+  let attempts=0, now=0, turns=0, stop, reads=0, writes=0;
+  globalThis.Worker=class { constructor(){attempts++;throw new Error('policy');} };
+  Object.defineProperty(globalThis,'performance',{value:{now(){return now+=4;}}});
+  globalThis.scheduler={async yield(){turns++;stop?.abort();}};
+  const {regionalInk: grade,gradeChartPixels: reference}=await import('../src/ui/chart-water.js?policy');
+  const w=1024,h=1023,gaps=[[14,27,111,93],[104,976,1029,1040]];
+  const source=new Uint8ClampedArray(4*w*h);
+  for(let i=0;i<source.length;i+=4)source.set([26,55,89,(i>>5)&255],i);
+  const expect=source.slice();
+  reference(expect,w,h,true,gaps);
+  const out=new Uint8ClampedArray(expect.length);
+  const canvas={width:w,height:h,getContext(){return {
+    putImageData(band,x,y){
+      assert.equal(x,0);assert.equal(y,writes*32);writes++;
+      out.set(band.data,y*w*4);
+    }
+  };}};
+  const tint=(src,band,top)=>{
+    assert.equal(src,canvas);
+    assert.ok(band,'permission denial must be detected before a full-sheet tint');
+    assert.equal(band.height,32);
+    return {getContext(){return {
+      getImageData(x,y,width,height){
+        assert.equal(x,0);assert.equal(y,0);assert.equal(width,w);
+        assert.ok(width*height<=32768);
+        reads++;
+        return {data:source.slice(4*w*top,4*w*(top+height))};
+      }
+    };}};
+  };
+  stop=new AbortController();
+  assert.equal(await grade(canvas,gaps,stop.signal,tint),null);
+  assert.equal(reads,1);
+  assert.equal(writes,1);
+  stop=null;reads=writes=turns=0;
+  assert.equal(await grade(canvas,gaps,null,tint),canvas);
+  assert.equal(attempts,1);
+  assert.equal(turns,31);
+  assert.equal(reads,32);
+  assert.equal(writes,32);
+  assert.deepEqual(out,expect);
+  assert.equal(snapshots.length,3);
+  assert.equal(timers.size,0);
+  assert.equal(listeners.size,0);
+}
+console.log('PASS chart fallback respects frame yields, cancellation, row bounds and coastline gap coordinates');
