@@ -536,6 +536,15 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     const plate=new T.PlaneGeometry(), nut=new T.CircleGeometry(.5,6);
     const sleeve=new T.CylinderGeometry(.5,.5,1,8,1,true);
     const stud=new T.CylinderGeometry(.5,.5,1,6);
+    // Square tubing captured at both ends by the deck and upper rail.
+    // The sockets close the ends, so only sweep the four exposed faces.
+    function post(x,z,low,high,w,d){
+      const y=(low+high)*.5;
+      for(const s of sides){
+        shape(plate,steel,x+s*w*.5,y,z,d,high-low,1,0,s*half);
+        shape(plate,steel,x,y,z+s*d*.5,w,high-low,1,0,s<0?pi:0);
+      }
+    }
     for(const s of sides){
       const z=s*1.405;
       const end=(c,x,y,d,w,h,tilt=0)=>shape(plate,c,x,y,s*d,w,h,1,0,s<0?pi:0,tilt);
@@ -544,7 +553,7 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
       // Tubular top rails, corner sockets and striped latch plates. The
       // aircraft-facing bay is kept clear of the moving belt and handles.
       for(const x of [.018,.738]){
-        box(steel,x,1.367,z,.048,1.342,.048);
+        post(x,z,.685,2.038,.048,.048);
         box(rubberEdge,x,.895,z,.094,.252,.092);
         box(caution,x,1.025,z,.085,.046,.093);
         box(caution,x,2.042,z,.063,.047,.063);
@@ -600,7 +609,7 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     // separators sit in the 12 mm gap between two folded side grips.
     for(let i=-3;i<=3;i++){
       const edge=Math.abs(i)===3, z=i*PITCH, width=edge?.133:.19;
-      if(!edge)box(steel,.019,1.295,z,.028,1.18,.008);
+      if(!edge)post(.019,z,.704,shelves.at(-1),.028,.008);
       for(const y of shelves){
         const tip=z-(edge?Math.sign(i)*.029:0);
         shape(plate,navy,.019,y,tip,.032,width,1,-half);
@@ -609,8 +618,10 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     }
     // Individual chain housings leave two through-slots in each bay.
     // The fork can descend below the rollers anywhere along its stroke.
-    const roller=new T.CylinderGeometry(.5,.5,1,6,1,true,0,pi);
-    const cap=new T.CircleGeometry(.5,6,0,pi);
+    // Match the eight facets of the drive sleeves at rest. The housed
+    // half of the fixed drum is hidden, the crown remains at DECK.
+    const roller=new T.CylinderGeometry(.5,.5,1,4,1,true,0,pi);
+    const cap=new T.CircleGeometry(.5,4,0,pi);
     for(let j=0;j<18;j++){
       const z=(j-8.5)*PITCH/3;
       for(const s of sides)shape(plate,rubber,LANE,.743,z+s*.052,.661,.078,1,0,s<0?pi:0);
@@ -628,14 +639,14 @@ function model(name,[width,r,w,stations],panes,trim,meter,aircraft){
     // bay boundaries so the coloured cases remain legible from the apron.
     box(navy,.733,.75,0,.056,.128,2.733);
     for(let i=-2;i<=2;i++){
-      box(steel,.746,1.422,i*PITCH,.03,1.23,.027);
+      post(.746,i*PITCH,.807,2.018,.03,.027);
       shape(plate,rubberEdge,.7615,1.4,i*PITCH,.018,1.21,1,0,half);
     }
     for(const y of shelves.slice(1)){
       box(navy,.716,y-.013,0,.035,.026,2.801);
       shape(plate,bright,.734,y-.005,0,2.774,.009,1,0,half);
     }
-    shape(sleeve,bright,.741,2.018,0,.037,2.81,.037,half);
+    shape(sleeve,bright,.743,2.018,0,.037,2.81,.037,half);
     drive=driveGear(tools);
     for(const g of [plate,nut,sleeve,stud])g.dispose();
   }else if(name==='stairs_truck'){
