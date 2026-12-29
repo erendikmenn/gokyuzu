@@ -221,6 +221,7 @@ function batch(capacity=0) {
   function path(points, width, kind = 1, level = -.035, stations, cut, caps) {
     // Miter shared bends; clamping protects tight switchbacks and reversals.
     const margin=kind<0;
+    if (stations) stations.startVertex=count;
     reserve(points.length*2+(caps?.start?2:0)+(caps?.end?2:0));
     const edge=new THREE.Vector2();
     const previous = new THREE.Vector2(), next = new THREE.Vector2(), offset = new THREE.Vector2();
@@ -241,7 +242,9 @@ function batch(capacity=0) {
         vertex(edge.addVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,1,0,kind);
         vertex(edge.subVectors(p,offset).addScaledVector(next,-taxiBorder.cap),level,0,0,kind);
       }
-      const v = margin ? .5 : distance;
+      // Surveyed taxiways have a separate paint pass. Keep their second
+      // coordinate for edge exposure, not the longitudinal paint pattern.
+      const v = margin ? .5 : stations ? 1 : distance;
       const k = vertex(edge.addVectors(p,offset), level, margin ? 1 : width, v, kind);
       vertex(edge.subVectors(p,offset), level, margin ? 0 : -width, v, kind);
       if (i || caps?.start) faces.push(k - 2, k, k - 1, k, k + 1, k - 1);
@@ -252,6 +255,13 @@ function batch(capacity=0) {
       }
       previous.copy(next);
     }
+  }
+  // The two vertices of each mitre are +width then -width. A crossing
+  // is not an asphalt edge. Fade the worn border out on that side of
+  // both sections, keeping the opposite edge and lane geometry intact.
+  function junction(line,i,side) {
+    const index=(line.startVertex+2*(i-1)+(side ? 0 : 1))*3+1;
+    layers[index]=layers[index+6]=0;
   }
   function guide([a, b]) {
     reserve(7*4);
@@ -317,7 +327,7 @@ function batch(capacity=0) {
     m.castShadow = name === 'terminals';
     return m;
   }
-  return { polygon, sides, path, guide, mesh, count: () => faces.length };
+  return { polygon, sides, path, guide, mesh, junction, count: () => faces.length };
 }
 
 // Keep a shader reference across empty airport windows. The same programs
@@ -397,7 +407,9 @@ const surfaceShader = `
     float line = min(lateral, abs(lateral-11.5));
     float stripe = 1.-smoothstep(.12,.26+sizeM.x*.38,line);
     float tire = 1.-smoothstep(1.,4.,abs(lateral-3.8));
-    vec3 tar = vec3(.144,.149,.15)*tone*(1.-(.19+.1*stone.g)*tire-.32*smoothstep(11.6,12.,lateral));
+    float exposed = kind>1.25 ? smoothstep(.08,.92,metres.y) : 1.;
+    float wear = (.19+.1*stone.g)*tire+.32*smoothstep(11.6,12.,lateral);
+    vec3 tar = vec3(.144,.149,.15)*tone*(1.-exposed*wear);
     diffuseColor.rgb = kind>1.25 ? tar : mix(tar,vec3(.82,.48,.038),stripe*(1.-smoothstep(.4,3.2,sizeM.x)));
   } else {
     diffuseColor.rgb = kind < 4.5 ? vec3(.91,.58,.05) : vec3(.62,.065,.045);
@@ -669,6 +681,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
   let pavement,verge,margins;
   if (taxi.count()) {
+    if (lanes.length) ink=taxiMarkings(lanes,space,night,field,taxi.junction);
     pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
     if (!resident) standApron(pavement,field,taxiPaths,null,night);
@@ -686,7 +699,6 @@ function mappedSurfaces(plan, utm, field, night, prior) {
         pavement.add(verge);
         margins=null;
       }
-      ink=taxiMarkings(lanes,space,night,field);
       pavement.add(ink);
       centerline = taxiLights(lanes,space,field,resident,night);
       // At most one atlas in the streaming grid. Its owning slot follows

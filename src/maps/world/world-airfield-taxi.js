@@ -106,7 +106,7 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
 // One narrow, opaque paint pass for the entire survey. Paving and ink use
 // identical mitres, but the two intersecting strips cannot erase each
 // other's centre line. Runways and stop bars win the final depth test.
-export function taxiMarkings(lanes,space,night,{stock,grain}={}) {
+export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
   // Most surveyed legs contribute a centre plus one or two exposed edges.
   // Write directly to upload buffers. A long line cut by many branches can
   // still grow, without a second full copy for each attribute on every hub.
@@ -156,6 +156,9 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={}) {
           from=-1;
         }
       }
+      // A clipped span means this side merges with a crossing or apron.
+      // Never continue an apparent kerb across that connected asphalt.
+      if (from!==0) junction?.(line,i,side);
       open[side]=from>=0;
       if (from>=0 && n>from) ribbon(a,b,edge,from/n,1);
     }

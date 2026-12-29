@@ -2,9 +2,10 @@ import * as THREE from 'three';
 
 // WebGPURenderer converts built-ins to node materials without executing
 // onBeforeCompile. Use the same metre coordinates and paint geometry with
-// ordinary UVs. Two kilobytes cover the full set of pavement profiles.
+// ordinary UVs. The second row on mapped lanes blends out edge wear at
+// apron and taxiway crossings, matching the WebGL clearance mask.
 const W=512;
-let samples;
+let samples, lanes;
 function profiles() {
   const data=new Uint8Array(W*4);
   const yellow=[242,153,13], red=[158,17,11], outline=[11,12,11];
@@ -29,6 +30,15 @@ function profiles() {
 export function stockPaving(geometry,night) {
   const {position,detail,stripe}=geometry.attributes;
   const uv=new Uint16Array(position.count*2);
+  const surveyed=detail?.getZ(0)>1.25 && detail.getZ(0)<1.5;
+  samples ??= profiles();
+  if (surveyed && !lanes) {
+    lanes=new Uint8Array(W*8);
+    lanes.set(samples);
+    // Use the centre of the uninterrupted asphalt profile at junctions.
+    const centre=samples.subarray(320*4,321*4);
+    for (let i=0;i<W;i++) lanes.set(centre,(W+i)*4);
+  }
   for (let i=0;i<position.count;i++) {
     let x;
     if (stripe) x=384+32*stripe.getY(i)+15.5*(stripe.getX(i)+1);
@@ -41,11 +51,10 @@ export function stockPaving(geometry,night) {
       } else x=kind<4.5 ? 482 : 502;
     }
     uv[2*i]=Math.round((x+.5)*65535/W);
-    uv[2*i+1]=32768;
+    uv[2*i+1]=surveyed ? (detail.getY(i)>0 ? 16384 : 49151) : 32768;
   }
   geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2,true));
-  samples ??= profiles();
-  const map=new THREE.DataTexture(samples,W,1);
+  const map=surveyed ? new THREE.DataTexture(lanes,W,2) : new THREE.DataTexture(samples,W,1);
   map.magFilter=map.minFilter=THREE.LinearFilter;
   map.needsUpdate=true;
   const material=new THREE.MeshStandardMaterial({map,roughness:stripe ? .74 : .84,

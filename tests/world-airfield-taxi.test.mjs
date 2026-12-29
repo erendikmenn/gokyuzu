@@ -118,3 +118,33 @@ for (const stock of [false,true]) {
   f.dispose();
 }
 console.log('PASS field-wide verge across adjacent survey slots, open ends, ground paths and eviction');
+
+// A T-junction inside a single long leg. Its end stations are clear on
+// both sides, so a check restricted to the original vertices misses it.
+for (const stock of [false,true]) {
+  const root=new Group();
+  const f=gameAirfield(root,{id:airport.icao},[airport],utm,0,{
+    renderer:{isWebGPURenderer:stock,capabilities:{maxTextureSize:16384}},
+  });
+  f.install(tile,{tile:[tile.x,tile.y],apron:[],taxiRefs:['C','D'],taxi:[
+    encode([[-200,0],[200,0]]),encode([[0,0],[0,220]]),
+  ]});
+  f.update(f.gate);
+  const mesh=root.getObjectByName('taxiways');
+  const {detail,position,uv}=mesh.geometry.attributes;
+  assert.equal(mesh.geometry.index.count,12,'no extra asphalt or overlaid patch');
+  assert.ok(Math.abs(position.getZ(0)-position.getZ(1)-26)<.001);
+  for (let i=0;i<4;i++) {
+    const outside=i%2;
+    assert.equal(detail.getY(i),outside,'interrupt only the side meeting the branch');
+    if (stock) {
+      const map=mesh.material.map.image;
+      assert.equal(map.height,2);
+      const x=Math.floor(uv.getX(i)*map.width),y=Math.floor(uv.getY(i)*map.height);
+      assert.equal(y,1-outside);
+      assert.equal(map.data[4*(y*map.width+x)],outside?25:37);
+    }
+  }
+  f.dispose();
+}
+console.log('PASS interrupted taxiway edge wear at a branch without widening or redrawing the pavement');
