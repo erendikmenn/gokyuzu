@@ -19,10 +19,9 @@ import {isPavedSurface} from '../../src/maps/world-airports/runways.js';
 import {airportRecord} from '../../src/maps/world/game-map.js';
 import {freeGrid} from '../../src/maps/world/free-grid.js';
 import {taxiStrips} from '../../src/ground/runways.js';
-import {atStand} from '../../src/ground/stands.js';
 import {across} from '../../src/ground/taxi-graph.js';
 import {worldApron} from '../../src/ground/world-apron.js';
-import {groundGame,models,land,wheelSurface} from '../../tests/ground-game.mjs';
+import {groundGame,models,land,wheelContact,wheelSurface} from '../../tests/ground-game.mjs';
 import a350 from '../../src/aircraft/a350/spec.js';
 import a320neo from '../../src/aircraft/a320neo/spec.js';
 import b737 from '../../src/aircraft/b737/spec.js';
@@ -165,10 +164,9 @@ function mount(g,source,lon,lat,result) {
   result.wheels=0; result.onPad=0; result.off=0;
   return function sample(){
     const t=g.ops.active;
-    const pose={...f.position,h:f.heading};
     for(const {name,position:p} of wheels){
       result.wheels++;
-      const q=atStand(pose,-p.z,p.x);
+      const q=wheelContact(f,p);
       if(base(q))continue;
       if(bay(q)){result.onPad++;continue;}
       result.off++;
