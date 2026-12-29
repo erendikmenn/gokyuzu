@@ -1,6 +1,7 @@
 // One fixed-width window of street, water and land-use coverage. Web Mercator
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
+import {coastSide} from './coast-field.js';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
@@ -91,6 +92,37 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   maps.source.dataReady=false;
   maps.needsUpdate=true;
   renderer.initTexture(maps);
+  // Replace the open-water pixel only when the first coastal page arrives.
+  // A single R8 atlas reuses the existing SF depth sampler and its lifetime.
+  const shelfOffset=new T.Vector3();
+  function shelf(slot,field) {
+    const dim=coastSide*side;
+    if(!field || field.length!==coastSide*coastSide)return false;
+    // Publish only initialized tiles. A failed secondary upload must
+    // not discard the primary terrain, city or aeroway for this slot.
+    const old=shared.uDepthTex.value;
+    let atlas=old,src;
+    try {
+      if(old.image.width!==dim) {
+        atlas=new T.DataTexture(null,dim,dim,T.RedFormat);
+        atlas.magFilter=atlas.minFilter=T.LinearFilter;
+        atlas.source.dataReady=false;
+        atlas.needsUpdate=true;
+        renderer.initTexture(atlas);
+      }
+      src=new T.DataTexture(field,coastSide,coastSide,T.RedFormat);
+      shelfOffset.set((slot%side)*coastSide,Math.floor(slot/side)*coastSide,0);
+      renderer.copyTextureToTexture(src,atlas,null,shelfOffset);
+      if(old!==atlas) {
+        shared.uDepthTex.value=atlas;
+        old.dispose();
+      }
+      return true;
+    } catch {
+      if(old!==atlas)atlas.dispose();
+      return false;
+    } finally { src?.dispose(); }
+  }
   const anchor=new T.Vector4();
   shared.uCoverMap={value:maps};
   shared.uCoverSlots={value:cells};
@@ -117,12 +149,12 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,city,airport,bridges,height,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,coast,city,airport,bridges,height,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         if (height) { done(height); return; }
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,city,airport,bridges,close(){this.pixels=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,coast,city,airport,bridges,close(){this.pixels=this.coast=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -145,7 +177,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     src.flipY=false;
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
-    cells[t.slot].set(t.x,t.y,0,image.counts?.shore||0);
+    const relief=shelf(t.slot,image.coast);
+    if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
+    cells[t.slot].set(t.x,t.y,0,relief?2:image.counts?.shore||0);
     ages[t.slot]=0;
     features.set(t.slot,image.counts);
     game?.onBridges?.(t,image.bridges);

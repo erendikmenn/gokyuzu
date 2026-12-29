@@ -1,3 +1,4 @@
+import {coastField} from './coast-field.js';
 import {airportGeometry} from './airport-geometry.js';
 import {bridgeGeometry} from './bridge-geometry.js';
 import {cityGeometry} from './city-geometry.js';
@@ -77,8 +78,14 @@ self.onmessage=async ({data:job})=>{
       }
     }
     const transfer=[rgba];
+    let coast;
+    if(!job.night && counts.shore) {
+      try { coast=coastField(rgba,size,tile.layers.landcover,tile.layers.water); }
+      catch { counts.coastFailed=true; }
+    }
+    if(coast)transfer.push(coast.buffer);
     for(const plan of [city,bridges])if(plan)for(const a of Object.values(plan))transfer.push(a.buffer);
-    self.postMessage({id,rgba,counts,city,airport,bridges},transfer);
+    self.postMessage({id,rgba,counts,coast,city,airport,bridges},transfer);
   } catch {
     self.postMessage({id,failed:job.height || !job.bytes});
   } finally { clearTimeout(timer);jobs.delete(id); }

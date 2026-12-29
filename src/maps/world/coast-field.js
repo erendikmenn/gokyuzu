@@ -1,0 +1,104 @@
+import { polygons } from './city-zones.js';
+
+// Coast distance for daylight at sea level, independent of land alpha.
+// The day cover already contains the union of all wet polygons. Finding
+// transitions in that union avoids false foam along clipped polygon edges.
+// The halo lets a neighbouring tile see a beach just across the boundary.
+export const coastCells=128,coastRim=12;
+export const coastSide=coastCells+coastRim*2;
+const step=22,diagonal=31;
+function strand(p) {
+  // A mapped beach is stronger evidence than sand in a stockyard.
+  if(p.class==='sand')return p.subclass==='beach' ? 255 : 114;
+  if(p.class==='rock'||p.subclass==='scrub')return 154;
+  return 0;
+}
+function coastCover(layer,rgba,size,coords) {
+  let mask;
+  const s=coastSide,n=coastCells,r=coastRim;
+  // Native green at full strength already identifies woodland. Reuse
+  // it instead of decoding thousands of forest rings a second time.
+  for(let y=1;y<=n;y++) {
+    const row=4*size*coords[y];
+    for(let x=1;x<=n;x++) {
+      const i=row+4*coords[x];
+      if(rgba[i+1]<242||rgba[i]>0)continue;
+      mask??=new Uint8Array(s*s);
+      mask[(y+r-1)*s+x+r-1]=191;
+    }
+  }
+  polygons(layer,strand,(a,b,value)=>{
+    mask??=new Uint8Array(s*s);
+    const k=(Math.floor(a/n)+r)*s+r+a%n;
+    for(let j=k;j<k+b-a;j++)mask[j]=Math.max(value,mask[j]);
+  },null,coastCells);
+  if(mask)spread(mask);
+  return mask;
+}
+function marineCover(layer) {
+  if(!layer)return;
+  // The drawing surface also includes rivers, canals and low-lying lakes.
+  // Limit newly detected banks to an ocean polygon (one sample tolerance
+  // against the differently supersampled, antialiased wet mask).
+  const sea=new Uint8Array(coastSide*coastSide),n=coastCells;
+  polygons(layer,p=>p.class==='ocean',(a,b)=>{
+    const k=(Math.floor(a/n)+coastRim)*coastSide+coastRim+a%n;
+    sea.fill(1,k,k+b-a);
+  },null,n);
+  return sea;
+}
+export function coastField(bytes,size,layer,water) {
+  const rgba=new Uint8Array(bytes);
+  const n=coastCells,r=coastRim,s=coastSide;
+  if(rgba.length!==size*size*4 || size<n+2)return;
+  const coords=new Uint16Array(n+2);
+  for(let i=1;i<=n;i++)coords[i]=1+Math.floor((i-.5)*(size-2)/n);
+  coords[n+1]=size-1;
+  const row=new Uint8Array(n+2);
+  let field,cover,sea;
+  for(let y=0;y<=n+1;y++) {
+    const start=4*size*coords[y]+2;
+    let left;
+    for(let x=0;x<=n+1;x++) {
+      const sample=start+4*coords[x];
+      const wet=rgba[sample]>=128?1:0;
+      const edgeX=x>0 && left!==wet;
+      const edgeY=y>0 && row[x]!==wet;
+      const k=(r+y-1)*s+r+x-1;
+      if((edgeX||edgeY) && water && !sea)sea=marineCover(water);
+      if((edgeX||edgeY) && (!sea || sea[k] || sea[k-1] || sea[k+1] || sea[k-s] || sea[k+s])) {
+        if(!field){
+          cover=coastCover(layer,rgba,size,coords);
+          field=new Uint8Array(s*s);
+        }
+        // Preserve a narrow bank at paved quays and bridge piers.
+        // A natural cover follows the shore with a longer falloff.
+        const paved=rgba[sample-2]>96 || (edgeX && rgba[start+4*coords[x-1]-2]>96)
+          || (edgeY && rgba[4*(size*coords[y-1]+coords[x])]>96);
+        const weight=cover ? Math.min(1,cover[k]/219) : 0;
+        const crest=paved ? 164 : 181+Math.round(63*weight);
+        field[k]=Math.max(field[k],crest);
+        if(edgeX)field[k-1]=Math.max(field[k-1],crest);
+        if(edgeY)field[k-s]=Math.max(field[k-s],crest);
+      }
+      left=row[x]=wet;
+    }
+  }
+  if(!field)return;
+  spread(field);
+  return field;
+}
+
+function spread(field) {
+  const s=coastSide;
+  // The two-pass 8-neighbour transform costs the same in an intricate
+  // harbour as along a straight beach. Keep an empty outer rim.
+  for(let y=1;y<s-1;y++)for(let j=y*s+1;j<(y+1)*s-1;j++) {
+    field[j]=Math.max(field[j],field[j-1]-step,field[j-s]-step,
+      field[j-s-1]-diagonal,field[j-s+1]-diagonal);
+  }
+  for(let y=s-2;y>0;y--)for(let j=(y+1)*s-2;j>y*s;j--) {
+    field[j]=Math.max(field[j],field[j+1]-step,field[j+s]-step,
+      field[j+s-1]-diagonal,field[j+s+1]-diagonal);
+  }
+}

@@ -9,6 +9,7 @@ import { terrainLighting } from '../../world-sf/terrain.js';
 import { geoGLSL } from './precision.js';
 import { coverShader } from './cover.js';
 import { elevationInputs, displaceGround, fadeDepth } from './relief.js';
+import { shelfGLSL, shelfDepth } from './coast-shelf.js';
 import { slopeSurvey } from './slope-detail.js';
 
 const vertexTop = geoGLSL + elevationInputs + `
@@ -76,6 +77,7 @@ vec2 sfNightLod(vec2 xz,float lod) {
   return sqrt(source*opacity*f.a);
 }
 
+${shelfGLSL}
 ${photoSamples}
 ${streetSamples}
 vec4 worldPhoto() {
@@ -113,6 +115,9 @@ vec4 worldPhoto() {
   if(coverage>.001) {
     // A vector ocean polygon defines dry holes and islands as well as
     // the water. Restore those holes only where RGB guessed the shoreline.
+    if(uNight<.5 && (features.b>.001 || image.a<.999) && abs(vSfWorld.y)<42.) {
+      shelfNear=coastProximity(streetTap)*coverage*(1.-smoothstep(7.,42.,abs(vSfWorld.y)));
+    }
     float shore=uCoverSlots[int(streetTap.z)].w;
     float land=uNight>.5 ? features.a : 1.-features.b;
     float strength=coverage*(1.-explicitCoast);
@@ -160,6 +165,11 @@ function fragment(sh) {
     .replace('uniform sampler2D uImg;','')
     .replace('float sfLandA;',aerial+'\nfloat sfLandA;')
     .replace('texture2D(uImg, vSfUv)','worldPhoto()')
+    .replace(/vec3 dEnc = textureGrad\(uDepthTex, [^;]+;/,shelfDepth)
+    .replace('wcol = mix(uWaterShallow, deep,',`vec3 shelfColor=mix(uWaterShallow,vec3(.015,.128,.125),.82*dEnc.b);
+    wcol = mix(shelfColor, deep,`)
+    .replace('wcol, uWaterShallow * 1.35','wcol, shelfColor * 1.35')
+    .replace('float surfZone = ocean *','float surfZone = ocean * .055 *')
     .replace(snowRise.glsl('vSfWorld'),'0.')
     .replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n'+surveyNight)
@@ -169,7 +179,7 @@ function fragment(sh) {
       #include <opaque_fragment>`);
 }
 
-const plain = {key:'-survey-night-spill',vertex,fragment};
+const plain = {key:'-survey-night-spill-shelf',vertex,fragment};
 const slopes = slopeSurvey(plain);
 
 export function flightMaterial(ctx,shared) {
