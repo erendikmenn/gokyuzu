@@ -586,7 +586,8 @@ try {
     if (m.events.filter(e => e.ev === 'takeoff').length !== 1 ||
         m.events.filter(e => e.ev === 'touchdown').length !== 1) issues.add('Expected one takeoff and one touchdown');
     correlateFrames(report);
-    report.transmissions = radioTiming(m, { verifyMix: QA_MIX === '1' });
+    report.transmissions = radioTiming(m, { verifyMix: QA_MIX === '1',
+      arrival: {to, aircraft, runway: td?.runway?.split(' ')[1]} });
     for (const problem of report.transmissions.issues) issues.add(problem);
     if (process.env.QA_STATIONS === '1') {
       const {verifyStations} = await import('./pair-stations.mjs');
@@ -600,14 +601,6 @@ try {
     for (const keyword of ['airborne','contact Departure','ready to vacate','Wilco']) {
       if (!m.radio.some(a => a.status === 'flight' && a.line.includes(keyword))) issues.add('Missing flight caption ' + keyword);
     }
-    const finalCalls = m.radio.filter(a => a.status === 'flight' && /on final|cleared to land/i.test(a.line));
-    const end = td?.runway?.split(' ')[1];
-    const expected = [['Pilot', 'on final, runway ' + end + '.'], ['Tower', 'runway ' + end + ', cleared to land.'],
-      ['Pilot', 'Cleared to land, runway ' + end + ',']];
-    if (finalCalls.length !== expected.length || expected.some(([speaker, line], i) => {
-      const call = finalCalls[i];
-      return call.speaker !== speaker || !call.line.includes(line) || call.rate !== 1 || !(call.agl > 0);
-    })) issues.add('Missing, duplicate, out-of-order or wrong-runway final approach exchange');
     if (QA_TTS === 'local' && m.voices && m.calls.some(c => c.skipped || !c.start || !c.end || c.error)) {
       issues.add('A local utterance was skipped, blocked or cut off');
     }

@@ -21,10 +21,17 @@ for (const airport of Object.keys(spokenStations)) {
         duration:planSpeech(speakable(line),words,extra,take,final,i===2?useGround:useTower).length/24000
       }));
       const voices = recorded(tower,ground);
-      const actual = verifyStations(rows,voices,[airport,'EGLL']);
+      const actual = verifyStations(rows,voices,['EGLL',airport]);
       assert.deepEqual(actual.issues,[],airport+' '+take+' '+JSON.stringify(actual.checks));
       assert.equal(actual.checks.length,3);
       assert.equal(actual.checks[0].address,spokenStations[airport]+' Tower');
+      assert.match(verifyStations(rows.slice(1),voices,[airport]).issues.join(', '), /No completed approach/);
+      const wrong = verifyStations(rows,voices,[airport,'EGLL']);
+      assert.ok(wrong.checks.every(c => c.ok), 'correct recording lengths');
+      assert.match(wrong.issues.join(', '), /Expected approach call to Heathrow Tower/);
+      const repeat = [{...rows[0],clip:3,cut:true,recoveredBy:0}, ...rows];
+      assert.deepEqual(verifyStations(repeat,[...voices,voices[0]],[airport]).issues,[]);
+      assert.ok(verifyStations(repeat.slice(0,1),voices,[airport]).issues.length);
       const spelled = verifyStations(rows,recorded(),[airport]);
       assert.ok(spelled.checks.every(r => !r.ok && r.candidates.includes('spelled')));
       assert.ok(verifyStations(rows.slice(0,2),voices,[airport]).issues.length);

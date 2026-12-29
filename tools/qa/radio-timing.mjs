@@ -1,13 +1,60 @@
+// Keep the expected address independent of the airport picked by the game.
+// Most captions retain the code, including recordings with named audio.
+export function arrivalTower(code) {
+  const names = {
+    LTFM:'Istanbul', LTBA:'Ataturk', LTFJ:'Sabiha', KSFO:'San Francisco',
+    KOAK:'Oakland', KJFK:'Kennedy', LFPG:'De Gaulle', EGLL:'Heathrow',
+    SBGR:'Guarulhos', LFPO:'Orly', SBGL:'Galeao', RJTT:'Haneda',
+    KLAX:'Los Angeles', FAOR:'Johannesburg', YSSY:'Sydney',
+  };
+  return (names[code] || code) + ' Tower';
+}
+
+function finalExchange(rows, {to, runway, aircraft}) {
+  const call = {a350:'Turkish 350 Heavy', a320neo:'Irtifa 320', b737:'Irtifa 737'}[aircraft];
+  if (!call || !to || !/^(?:0?[1-9]|[12]\d|3[0-6])[LRC]?$/.test(runway)) return false;
+  const expected = [
+    ['Pilot', arrivalTower(to) + ', ' + call + ', on final, runway ' + runway + '.'],
+    ['Tower', call + ', runway ' + runway + ', cleared to land.'],
+    ['Pilot', 'Cleared to land, runway ' + runway + ', ' + call + '.'],
+  ];
+  const cuts = [], complete = [];
+  let prior;
+  for (const row of rows) {
+    if (!/on final|cleared to land/i.test(row.line)) continue;
+    if (prior?.cut) {
+      // The game's twelve-second limit uses simulation time. Audio time
+      // supplies the offset from the first caption frame to the cut.
+      const gap = row.t - prior.cutAt;
+      if (!(gap >= 0)) return false;
+      if (gap > 12) complete.length = 0;
+    }
+    const turn = complete.length;
+    if (!expected[turn] || row.status !== 'flight' || row.rate !== 1 || !(row.agl > 0) ||
+        row.speaker !== expected[turn][0] || row.line !== expected[turn][1]) return false;
+    if (row.cut === true) cuts.push({row, turn});
+    else if (row.cut === false && row.renderedMs + 20 >= row.durationMs &&
+      row.sourceMs + 20 >= row.durationMs) complete.push(row);
+    else return false;
+    prior = row;
+  }
+  if (complete.length !== expected.length) return false;
+  // Mark a real interruption only after the whole clearance, including
+  // readback, was finished. Never forgive a repeated completed call.
+  for (const {row,turn} of cuts) row.recoveredBy = complete[turn].clip;
+  return true;
+}
+
 // Relate text shown in a frame to the Web Audio clock. Readbacks and
 // instructions require separate buffer starts, even for repeated speakers.
-export function radioTiming({radio, audio, clips}, {verifyMix = false} = {}) {
+export function radioTiming({radio, audio, clips}, {verifyMix = false, arrival} = {}) {
   const messages = radio.filter(m => m.line && m.speaker);
   const plays = audio.filter(a => a.kind === 'atc');
   const stops = audio.filter(a => a.kind === 'atc-');
   const claimed = new Set(), issues = [];
   let lastEnd = -Infinity;
-  const rows = messages.map(({phase, status, speaker, line, wall, context}) => {
-    const row = {phase, status, speaker, line};
+  const rows = messages.map(({phase, status, speaker, line, wall, context, t, agl, rate}) => {
+    const row = {phase, status, speaker, line, t, agl, rate};
     // The monitor runs once each frame. A role's source can start in the
     // same task as caption display, just before its first sampled frame.
     const start = plays.find(a => !claimed.has(a) && a.id === speaker &&
@@ -29,13 +76,23 @@ export function radioTiming({radio, audio, clips}, {verifyMix = false} = {}) {
     row.cut = end?.cut;
     if (lastEnd > start.t) issues.push('Overlapping radio sources: ' + line);
     if (!clip || clip.state !== 'running' || !(clip.rms > .001)) issues.push('Missing live audio: ' + line);
-    if (verifyMix && !(clip?.mixed?.peakRms > .001 && clip.mixed.nonSilent >= 2)) issues.push('Silent ATC mix: ' + line);
+    if (row.cut) row.cutAt = t + (end.t - context);
     row.sourceMs = clip && Math.round((clip.end - clip.start) * 1000);
-    if (!(row.sourceMs + 20 >= row.durationMs)) issues.push('Incomplete audio buffer: ' + line);
-    if (!end || end.cut || row.renderedMs + 20 < row.durationMs) issues.push('Unfinished transmission: ' + line);
     lastEnd = end?.t ?? start.t + start.duration;
     return row;
   });
+  if (arrival && !finalExchange(rows, arrival)) {
+    issues.push('Missing, duplicate, wrong address or out-of-order final approach exchange');
+  }
+  for (const row of rows) {
+    // The cancelled copy may have been audible for less than a mixer
+    // sample. Its complete replacement still has to pass every check.
+    const clip = clips[row.clip];
+    if (row.recoveredBy != null && row.renderedMs >= 0 && row.sourceMs + 20 >= row.renderedMs) continue;
+    if (verifyMix && !(clip?.mixed?.peakRms > .001 && clip.mixed.nonSilent >= 2)) issues.push('Silent ATC mix: ' + row.line);
+    if (!(row.sourceMs + 20 >= row.durationMs)) issues.push('Incomplete audio buffer: ' + row.line);
+    if (row.cut !== false || !(row.renderedMs + 20 >= row.durationMs)) issues.push('Unfinished transmission: ' + row.line);
+  }
   if (plays.some(a => !claimed.has(a)) || stops.some(a => !claimed.has(a))) issues.push('Unmatched radio trace events');
   const sessions = [];
   for (let i = 0; i < radio.length; i++) {
