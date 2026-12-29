@@ -84,13 +84,18 @@ const SETTLE_H = 200;           // m, height of the glide path where the approac
 const _cache = new WeakMap();
 // The WASM host retains a reference to this array. Update it in place
 // and preserve the objects of an approach still in use by the autopilot.
-export function nearbyRunways(runways,airports) {
+export function nearbyRunways(runways,airports,activeEnd) {
   const ends=runwayEnds(runways);
   const primary=runways.airports;
   const fixed=ends.filter(e=>primary.some(a=>a.icao===e.airport));
   for(const a of airports) {
     const kept=ends.filter(e=>e.airport===a.icao);
-    fixed.push(...(kept.length ? kept : runwayEnds({airports:[a]})));
+    if(kept.length){fixed.push(...kept);continue;}
+    // When a streamed diversion returns, keep the very object targeted by
+    // NAV. JS compares the object, WASM compares its slot in this table.
+    for(const end of runwayEnds({airports:[a]})){
+      fixed.push(end.name===activeEnd?.name ? Object.assign(activeEnd,end) : end);
+    }
   }
   ends.splice(0,ends.length,...fixed);
   Object.defineProperty(runways,'nearby',{value:airports,configurable:true});

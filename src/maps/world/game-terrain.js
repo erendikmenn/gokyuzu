@@ -239,7 +239,7 @@ export function createGameTerrain(ctx) {
       uploads.revision++; // the airport levelling footprint changed
       const fixed=departure?.count??initial;
       fields.splice(fixed,fields.length-fixed,...items.map(i=>i.value));
-      nearbyRunways(runways,items.map(i=>i.airport));
+      nearbyRunways(runways,items.map(i=>i.airport),departure?.route?.approach?.rw);
     },
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight,ctx) : null;

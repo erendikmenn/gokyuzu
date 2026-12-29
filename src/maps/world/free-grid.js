@@ -53,6 +53,8 @@ export function freeGrid(origin) {
   return {
     fwd:(lon,lat)=>chart.fwd(lon,lat),
     inv:(x,n)=>chart.inv(x,n),
+    // Free-flight navigation can retain a previous basis across a grid change.
+    get basis(){return chart;},
     get revision(){return revision;},
     get frame(){return frame;},
     resetOrigin(){

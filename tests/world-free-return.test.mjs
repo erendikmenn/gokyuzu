@@ -221,4 +221,28 @@ console.log('PASS free return, datum reset, checkpoint, A350 wheels, approach re
 }
 console.log('PASS nearby fields at the mandatory free-flight grid handoff');
 
+// Unplanned diversion. The runway leaves the resident airport list while
+// crossing several grids, including with an unsurveyed departure.
+for (const field of [source,{...source,runways:[]}]) {
+  const map={...worldAnchor(field),projectField:airportRecord}, {runways,utm}=map;
+  const departure=freeDeparture({map,runways,fields:[],mount(){},remove(){},changed(){}});
+  const survey=()=>runwayEnds({airports:[airportRecord(sample('EGLL'),utm).airport]})[0];
+  const route=createRoute(), end=survey();
+  route.setPosition(0,0,0);
+  assert.ok(route.setApproach(end,'airliner'));
+  departure?.track(route);
+  const seq=route.seq,version=route.editVersion;
+  for (const [lon,lat] of [[-.9,51.3],[-7,53.3],[-3.5,56],[-.9,51.47]]) {
+    const [x,north]=utm.fwd(lon,lat), p={x,z:-north};
+    assert.ok(utm.follow(p));
+    departure?.prepare(p);
+    const fresh=survey(), threshold=route.approach.points.at(-1);
+    assert.ok(Math.hypot(threshold.x-fresh.x,threshold.z-fresh.z)<.01,'diversion stayed on the surveyed threshold');
+    assert.ok(Math.abs(end.course-fresh.course)<1e-7);
+    assert.equal(route.seq,seq);
+    assert.equal(route.editVersion,version);
+  }
+}
+console.log('PASS unplanned approach follows the physical runway after it streams out');
+
 process.exit(0);
