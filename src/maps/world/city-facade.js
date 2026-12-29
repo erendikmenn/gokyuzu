@@ -129,8 +129,24 @@ export function facadePlan(b,front,style,flat,count,longest,spare,distant) {
   }
   const footing=detailed&&!b.base&&afford();
   const party=front?.party&&afford();
+  const minimum=wall.width*Math.min(.55,.8/bays(wall));
   return {wall,trim,reveal,tint,datum,step,level,bands,shaft,split,width,threshold,flat,count,
-    divided,footing,party,u:0,longest};
+    divided,footing,party,u:0,longest,minimum,circuit:circuit(flat,count,longest)};
+}
+
+// On a fully rounded outline, close each atlas layer at an integer
+// repeat. Individual facets can be wider or narrower than one window.
+function circuit(flat,count,longest) {
+  if(count<9||longest>14)return 0;
+  let dx=flat[0]-flat[2*count-2],dz=flat[1]-flat[2*count-1];
+  let length=Math.hypot(dx,dz),total=0;
+  for(let i=0;i<2*count;i+=2) {
+    const j=i+2===2*count?0:i+2;
+    const x=flat[j]-flat[i],z=flat[j+1]-flat[i+1],d=Math.hypot(x,z);
+    if(d<.6||dx*x+dz*z<=.7*length*d)return 0;
+    dx=x;dz=z;length=d;total+=d;
+  }
+  return total;
 }
 
 // A short return at a sharp corner is solid. A sequence of shallow
@@ -146,16 +162,17 @@ function smooth({flat,count},i,x,z,X,Z,length) {
 export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,party) {
   const {wall,trim,datum,step}=f;
   const narrow=length<.55*wall.width;
-  const arc=narrow&&smooth(f,i,x,z,X,Z,length);
+  const arc=!!f.circuit||narrow&&smooth(f,i,x,z,X,Z,length);
   // Keep half-float resolution on complex outlines. REPEAT is periodic.
-  const phase=f.u,uLength=arc?length/wall.width:fit(wall,length);
-  f.u=(phase+uLength)%64;
+  const phase=arc?f.u:Math.ceil(f.u*bays(wall))/bays(wall);
+  const uLength=arc?length/wall.width:fit(wall,length);
+  f.u=f.circuit?phase+uLength:(phase+uLength)%48;
   let start=bottom;
   function solid(y,paint) {
     panel(x,z,X,Z,nx,nz,start,y,0,length/8,start/6,y/6,M.blank_stucco,paint,paint);
     start=y;
   }
-  if(party>=top||narrow&&!arc) {
+  if(party>=top||length<f.minimum&&!arc) {
     if(lobby)solid(lobby.height,trim);
     solid(top,trim);
     return;
@@ -188,7 +205,8 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     if(role==='service'){v0=Math.floor(v0);v1=v0+1;}
     if(role==='coping'||end-start<2.6){solid(end,trim);continue;}
     v0-=(Math.max(start,base)-start)*(v1-v0)/(end-Math.max(start,base));
-    const u=cell===wall?phase:arc?phase*wall.width/cell.width:Math.floor(phase);
+    const rate=f.circuit?wall.width*Math.max(1,Math.round(f.circuit/cell.width))/f.circuit:0;
+    const u=rate?(phase*rate)%48:cell===wall?phase:arc?phase*wall.width/cell.width:Math.floor(phase);
     if(divided&&centre&&role==='shaft') {
       const du=fit(wall,w),a=Math.ceil(u+du),b=Math.ceil(a+fit(f.reveal,f.width));
       panel(x,z,x+dx,z+dz,nx,nz,start,end,u,u+du,v0,v1,wall,low,high);
@@ -207,7 +225,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
       const a=Math.ceil(u+1);
       panel(x+dx,z+dz,X-dx,Z-dz,nx,nz,start,end,a,a+fit(cell,length-2*w),v0,v1,cell,low,high);
     } else {
-      const du=cell===wall?uLength:arc?length/cell.width:fit(cell,length);
+      const du=rate?uLength*rate:cell===wall?uLength:arc?length/cell.width:fit(cell,length);
       panel(x,z,X,Z,nx,nz,start,end,u,u+du,v0,v1,cell,low,high);
     }
     start=end;

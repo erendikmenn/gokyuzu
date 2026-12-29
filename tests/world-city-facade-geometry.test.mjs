@@ -37,7 +37,8 @@ function inspect(mesh,b,index=0) {
     face+=6;
     assert.deepEqual([p[k+6],p[k+8],p[k+9],p[k+11],p[k+4],p[k+10]],[x,z,X,Z,y,Y]);
     const edge=edges.find(e=>Math.abs((x-e.x)*e.dz-(z-e.z)*e.dx)<.0001&&
-      Math.abs((X-e.x)*e.dz-(Z-e.z)*e.dx)<.0001&&(X-x)*e.dx+(Z-z)*e.dz>0);
+      Math.abs((X-e.x)*e.dz-(Z-e.z)*e.dx)<.0001&&(X-x)*e.dx+(Z-z)*e.dz>0&&
+      (x-e.x)*e.dx+(z-e.z)*e.dz>=-.0001&&(X-e.x)*e.dx+(Z-e.z)*e.dz<=e.w+.0001);
     assert.ok(edge,'no panel protrudes from the measured polygon');
     const {dx,dz}=edge;
     const left=(x-edge.x)*dx+(z-edge.z)*dz,right=(X-edge.x)*dx+(Z-edge.z)*dz;
@@ -127,6 +128,26 @@ const drum={...block,rings:[round],corners:48,tags:{'building:material':'glass',
 const arc=inspect(make([drum]),drum);
 assert.ok(arc.every(row=>row.some(p=>p.cell===named.glass_blue&&p.Y-p.y>100)));
 for(let i=1;i<arc.length;i++)near(arc[i-1][0].u,arc[i][0].U);
+near(arc.at(-1)[0].u,Math.round(arc.at(-1)[0].u));
+// Wider facets on a round plan still form one continuous curtain.
+// Use the same circuit for podium, shaft and the metal grilles, which
+// all have different physical repeat lengths.
+const drum12={...drum,key:0x88002010,corners:12,rings:[ring(Array.from({length:12},(_,i)=>
+  [18*Math.cos(i*Math.PI/6),18*Math.sin(i*Math.PI/6)]))]};
+const drummed=makeCityMesh([drum12],{road:()=>0},{lat:0,size:768},1024,1024);
+const curve=inspect(drummed,drum12);
+for(const cell of [named.glass_blue,named.hvac]) {
+  const row=curve.map(edges=>edges.find(p=>p.cell===cell));
+  for(let i=1;i<row.length;i++)near(row[i-1].u,row[i].U);
+  near(-row.at(-1).u,Math.round(12*36*Math.sin(Math.PI/12)/cell.width));
+}
+// Short faceted bays fit a full mullion. The one metre right-angled
+// returns between them are opaque, with no compressed window texture.
+const teeth=ring([[-30,-21],[-27.5,-21],[-27.5,-22],[-24.5,-22],[-24.5,-21],[30,-21],[30,21],[-30,21]]);
+const stepped={...drum,rings:[teeth],corners:8};
+const saw=inspect(make([stepped]),stepped);
+assert.ok([0,2].every(i=>saw[i].some(p=>p.cell===named.glass_blue)));
+assert.ok([1,3].every(i=>saw[i].every(p=>p.cell===named.blank_stucco)));
 
 // Regression for the 395 m Manhattan wall. The top of the neighbour
 // and a service floor can snap to the same float on the way to the worker.
