@@ -6,6 +6,7 @@ import { localToLonLat, REGION } from '../geo.js';
 import { findRunwayEnd } from '../nav/route.js';
 import { CLOUD_KINDS } from './weather.js';
 import { busy } from './long-haul.js';
+import { resumeWindow } from './long-haul-airports.js';
 
 const range = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const flag = (v) => typeof v === 'boolean';
@@ -170,8 +171,10 @@ export async function restoreCruise(state, store, primary, reset) {
   // A slow cold start can outlast the initial survey. No playable frames
   // are updating the height textures here. Advance the same queue until
   // the ordinary clearance check can run. Both slots share one deadline.
-  const terrain = state.world.terrain, resumeUntil = performance.now() + 8000;
-  async function restore(s) {
+  const usingBackup = primary === store.backup;
+  const backup = usingBackup ? null : store.backup;
+  const terrain = state.world.terrain, window = resumeWindow(backup);
+  async function restore(s, resumeUntil) {
     if (!store.current() || !locateCheckpoint(state, s)) return false;
     const { x, y, z } = s;
     if (s.map === 'world' && terrain?.warmStart && terrain.levelAt?.(x, z) < 0 && performance.now() < resumeUntil) {
@@ -181,10 +184,9 @@ export async function restoreCruise(state, store, primary, reset) {
     }
     return applyCheckpoint(state, s, reset);
   }
-  if (await restore(primary)) return store.recovered ? 'rollback' : 'saved';
-  const backup = store.backup;
+  if (await restore(primary, window.first)) return usingBackup || store.recovered ? 'rollback' : 'saved';
   if (primary.worldFrame && backup && !backup.worldFrame) state.world.terrain?.resetOrigin?.();
-  if (backup && await restore(backup)) {
+  if (backup && await restore(backup, window.end)) {
     store.rolledBack();
     return 'rollback';
   }

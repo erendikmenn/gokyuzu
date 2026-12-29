@@ -174,6 +174,13 @@ assert.equal(cached.runways, second.runways);
 assert.equal(cached.spawns, second.spawns);
 assert.equal(prepared, 1);
 await Promise.all([map.selectAirport('LTFM'), map.selectAirport('XY-1')]);
+// A timed-out resume may finish its lookup after the loading screen.
+const abortSelection = new AbortController();
+const lateChoice = map.selectAirport('LTFM', null, abortSelection.signal);
+abortSelection.abort();
+await lateChoice;
+assert.equal(map.field.id, 'XY-1', 'an abandoned selection cannot overwrite the active airport');
+
 assert.equal(map.field.id, 'XY-1');
 assert.deepEqual(Object.keys(maps.mapHooks.AIRPORTS), ['XXXX']);
 

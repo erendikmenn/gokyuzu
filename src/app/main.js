@@ -35,6 +35,7 @@ import { createInput } from '../flight/input.js';
 import { freeCruise } from '../flight/long-haul.js';
 import { askToResume, mountCruise } from '../ui/long-haul.js';
 import { offerCheckpoint, openCruiseStore, createRecorder } from '../flight/long-haul-store.js';
+import { selectCruiseFields } from '../flight/long-haul-airports.js';
 import { onMap, restoreCruise } from '../flight/long-haul-save.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
@@ -110,15 +111,19 @@ if (resume && resume.crash) {   // the previous page of this tab died without un
 // Choose before renderer setup: the saved weather participates in the same cloud/depth gates as a normal start.
 const cruiseStore = openCruiseStore();
 let savedCruise = null;
+function useSavedFlight(save) {
+  savedCruise = save;
+  const clouds = save.weather?.clouds;
+  params.set('hava', clouds?.kind || 'acik');
+  if (clouds) params.set('tohum', String(clouds.seed));
+  else params.delete('tohum');
+}
 if ((!resume || resume.longHaulUsed) && offerCheckpoint(params, cruiseStore.latest)) {
   const proceed = await askToResume(uiRoot, cruiseStore.latest, cruiseStore.recovered);
   resume = null;
   clearResume();
   if (proceed && cruiseStore.current()) {
-    savedCruise = cruiseStore.latest;
-    const clouds = savedCruise.weather?.clouds;
-    params.set('hava', clouds?.kind || 'acik');
-    if (clouds) params.set('tohum', String(clouds.seed));
+    useSavedFlight(cruiseStore.latest);
   } else if (!proceed) cruiseStore.clear();
 }
 let quality = shared.quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
@@ -387,9 +392,12 @@ function loadLandingCard() {
 async function start() {
   await loadAssetVersions();   // CONTRACTS-SF.md §9: version map before any asset request (menu thumbnails too)
   let { runways, spawns, map } = await loadMap(mapId, loader);
-  if (savedCruise?.worldFields && mapId==='world') {
-    const [from,to]=savedCruise.worldFields;
-    ({runways,spawns}=await map.selectAirport(from,to));
+  let airportUnavailable = false;
+  if (savedCruise?.worldFields && mapId === 'world') {
+    const selected = await selectCruiseFields(map, cruiseStore);
+    if (selected) useSavedFlight(selected);
+    else airportUnavailable = true;
+    ({ runways, spawns } = map);
   }
   let choice, plan = null;
   const direct = AIRCRAFT.find((a) => a.id === params.get('aircraft'));   // ?aircraft=<id>&spawn=<id> skips the menu
@@ -451,7 +459,7 @@ async function start() {
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
     // Prime its own relief before the restore validates ground clearance.
-    const focus = resumed && (!savedCruise || onMap(savedCruise, map))
+    const focus = resumed && !airportUnavailable && (!savedCruise || onMap(savedCruise, map))
       ? { x: resumed.x, z: resumed.z, ...(savedCruise && map.id === 'world' && { y: savedCruise.y, airborne: true }) }
       : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final };
     const madeFor = quality;
@@ -520,7 +528,7 @@ async function start() {
   resetFlight();
   let resumeNote = null;
   if (savedCruise) {
-    resumeNote = await restoreCruise(state, cruiseStore, savedCruise, resetFlight);
+    resumeNote = airportUnavailable ? 'invalid' : await restoreCruise(state, cruiseStore, savedCruise, resetFlight);
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)

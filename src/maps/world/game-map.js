@@ -213,15 +213,16 @@ export async function loadWorldMap(map, hooks, onChange, loader) {
   // loadMap caches this object. Each completed choice swaps both arrays together.
   const result = { map };
   let selection = 0;
-  async function selectAirport(id, to=null) {
+  async function selectAirport(id, to=null, signal) {
     const ticket = ++selection;
+    const stale = () => signal?.aborted || ticket !== selection;
     const [field,arrival]=await Promise.all([lookup(id), to ? lookup(to) : null]);
     if(to && !arrival) throw new Error('Varış meydanı bulunamadı');
-    if (ticket !== selection) return { ...result };
+    if (stale()) return { ...result };
     const pair = map.regions ? await Promise.all([field,arrival].map(map.regions.align)) : [field,arrival];
-    if(ticket !== selection)return {...result};
+    if(stale())return {...result};
     const views = await regionalViews(map.regions,pair[0]);
-    if(ticket !== selection)return {...result};
+    if(stale())return {...result};
     const anchor = worldAnchor(...pair,views);
     install(map, hooks, anchor);
     Object.assign(result, { runways: anchor.runways, spawns: anchor.spawns });

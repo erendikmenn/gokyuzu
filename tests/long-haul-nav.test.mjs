@@ -446,3 +446,56 @@ for await (const fighter of specsFor('fighter')) {
   await rejectExtraHold(checkpoint(f.state), fighter);
 }
 console.log('PASS', FDM, 'fighter altitude survives a grid change, active altitude and leg replacements still win');
+
+// Try the actual World's airport pair before spawning. A valid free-flight
+// payload with an obsolete field id can still pass all schema checks.
+{
+  const { selectCruiseFields } = await import('../src/flight/long-haul-airports.js');
+  const previous = SAVE_KEY + '.previous', good = JSON.stringify(saved);
+  const broken = { ...saved, worldFields: ['LTFM', 'ZZ-404'] };
+  assert.ok(validCheckpoint(broken));
+  store.set(previous, good);
+  for (const worldFields of [broken.worldFields, ['ZZ-404', 'KSFO'], ['KSFO']]) {
+    const primary = JSON.stringify({ ...saved, worldFields });
+    store.set(SAVE_KEY, primary);
+    const slots = openCruiseStore();
+    const recovered = await selectCruiseFields(map, slots);
+    assert.equal(recovered, slots.backup);
+    assert.deepEqual(map.fields.map(f => f.id), saved.worldFields);
+    assert.equal(store.get(SAVE_KEY), primary);
+    assert.equal(store.get(previous), good);
+    const next = flight();
+    next.state.paused = true;
+    next.view.reset(spawn, world);
+    const note = await restoreCruise(next.state, slots, recovered, () => assert.fail('unexpected reset'));
+    assert.equal(note, 'rollback');
+    assert.deepEqual(targets(next), [saved.ap.altitude, saved.ap.speed]);
+    assert.ok(slots.write({ ...saved, t: saved.t + 1000 }));
+    assert.equal(store.get(previous), good);
+  }
+  store.set(SAVE_KEY, JSON.stringify(broken));
+  const slots = openCruiseStore(), current = store.get(SAVE_KEY);
+  const unavailable = { async selectAirport() { throw new TypeError('offline'); } };
+  assert.equal(await selectCruiseFields(unavailable, slots), null);
+  assert.equal(store.get(SAVE_KEY), current);
+  assert.equal(store.get(previous), good);
+  const schedule = globalThis.setTimeout;
+  let abandoned;
+  try {
+    globalThis.setTimeout = (f, ms) => schedule(f, ms > 2000 ? 2 : ms);
+    const silent = { selectAirport(from, to, signal) {
+      if (to === 'ZZ-404') { abandoned = signal; return new Promise(() => {}); }
+      assert.ok(abandoned.aborted);
+      return map.selectAirport(from, to, signal);
+    } };
+    assert.equal(await selectCruiseFields(silent, slots), slots.backup);
+  } finally { globalThis.setTimeout = schedule; }
+  const olderTab = { async selectAirport() {
+    store.set(SAVE_KEY, good);
+    return { spawns: map.spawns };
+  } };
+  assert.equal(await selectCruiseFields(olderTab, slots), null);
+  assert.equal(store.get(SAVE_KEY), good);
+  assert.equal(store.get(previous), good);
+  console.log('PASS', FDM, 'saved World departure or arrival unavailable, backup, silence, offline and competing tab');
+}
