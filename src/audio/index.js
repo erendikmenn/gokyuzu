@@ -51,6 +51,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   let userPaused = false;
   let loadSeq = 0;
   const bufCache = new Map();
+  let alertFiles = new Set();
   let manifest = null;
   let manifestP = null;
   const warned = new Set();
@@ -341,39 +342,114 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     return m4aOK;
   }
-  // An aircraft brings some fifty files, ready to decode in the moment the flight begins: decoded all together they kept every core busy
-  // (and its first frames waiting). The ones nobody has asked to hear yet are decoded two at a time; one that is played goes at once
-  const patient = new Set(), waiting = new Map(); let decoding = 0;   // (names; name -> let it go)
-  const go = (rel) => { const start = waiting.get(rel); waiting.delete(rel); decoding++; start(); };
-  const nextTurns = () => { while (decoding < 2 && waiting.size) go(waiting.keys().next().value); };
-  const inTurn = (rel, ab) => new Promise((start) => { waiting.set(rel, start); nextTurns(); }).then(() => decode(ab)).finally(() => { decoding--; nextTurns(); });
-  const fetchDecode = (url, rel) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(refusal(r)))).then((ab) => (patient.has(rel) ? inTurn(rel, ab) : decode(ab)));
+  // Keep the aircraft's preload order without tying up a download slot while
+  // decoding. Leave one extra slot for a warning needed now, even during backoff.
+  function preloadQueue(limit) {
+    const waiting = new Map();
+    let busy = 0;
+    function pump() {
+      while (waiting.size && busy <= limit) {
+        let next = waiting.keys().next().value;
+        for (const job of waiting.keys()) if (!job.later) { next = job; break; }
+        if (next.later && busy === limit) return;
+        const start = waiting.get(next);
+        waiting.delete(next);
+        busy++;
+        start();
+      }
+    }
+    async function run(job, work) {
+      const { signal } = job.controller;
+      signal.throwIfAborted();
+      let abort;
+      try {
+        return await new Promise((resolve, reject) => {
+          abort = () => reject(signal.reason);
+          signal.addEventListener('abort', abort, { once: true });
+          waiting.set(job, async () => {
+            if (signal.aborted) return;
+            try { resolve(await work()); } catch (e) { reject(e); }
+          });
+          if (!job.later || busy < limit) pump();
+        });
+      } finally {
+        signal.removeEventListener('abort', abort);
+        if (!waiting.delete(job)) busy--; // already started
+        pump();
+      }
+    }
+    return { run, pump };
+  }
+  const downloads = preloadQueue(3), decodes = preloadQueue(2);
+
+  async function fetchDecode(url, job) {
+    const { signal } = job.controller;
+    const read = async () => {
+      signal.throwIfAborted(); // withRetry may be waking from an old aircraft's backoff
+      const r = await fetch(url, { signal });
+      if (r.ok) {
+        signal.throwIfAborted();
+        return r.arrayBuffer();
+      }
+      r.body?.cancel?.().catch(() => {});
+      throw refusal(r);
+    };
+    // A one-shot warning has no layer to ask for it again. Keep the retries inside
+    // its cached promise, after the shared manifest and before the single decode.
+    const download = () => job.alert ? withRetry(read, url) : read();
+    const ab = job.later || job.alert ? await downloads.run(job, download) : await read();
+    signal.throwIfAborted();
+    return job.later ? decodes.run(job, () => decode(ab)) : decode(ab);
+  }
+
+  async function loadBuffer(rel, job) {
+    const m = (await loadManifest())[rel];
+    // The publish build writes a separate content hash for each format.
+    const url = ext => ASSET_BASE + rel + '.' + ext + (m?.h?.[ext] ? `?v=${m.h[ext]}` : '');
+    if (m?.m4a && canM4A()) {
+      try {
+        const buf = await fetchDecode(url('m4a'), job);
+        if (typeof m.loopStart === 'number' && typeof m.loopDur === 'number') buf.__loop = { start: m.loopStart, dur: m.loopDur };
+        return buf;
+      } catch (e) {
+        // A broken or missing AAC can have a WAV master. A lost connection cannot be fixed by changing formats.
+        if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
+      }
+    }
+    return fetchDecode(url('wav'), job);
+  }
+
+  function forget(rel) {
+    bufCache.get(rel)?.controller.abort();
+    bufCache.delete(rel);
+  }
 
   function getBuffer(rel, { later = false } = {}) {
     if (!rel) return Promise.resolve(null);
-    if (!later) { patient.delete(rel); if (waiting.has(rel)) go(rel); } else if (!bufCache.has(rel)) patient.add(rel);
-    if (!bufCache.has(rel)) {
-      const p = loadManifest().then((man) => {
-        const m = man && man[rel];
-        // ?v=<content hash> (added to the manifest by the publish build) makes browsers fetch changed sounds anew
-        const ver = (ext) => (m && m.h && m.h[ext] ? `?v=${m.h[ext]}` : '');
-        const wav = () => fetchDecode(ASSET_BASE + rel + '.wav' + ver('wav'), rel);
-        if (m && m.m4a && canM4A()) {
-          return fetchDecode(ASSET_BASE + rel + '.m4a' + ver('m4a'), rel).then((buf) => {
-            if (typeof m.loopStart === 'number' && typeof m.loopDur === 'number') buf.__loop = { start: m.loopStart, dur: m.loopDur };
-            return buf;
-          }, (e) => { if (isNetworkError(e)) throw e; return wav(); });      // (the published game has no WAV: no connection is no reason to look for it)
-        }
-        return wav();
-      }).then((buf) => { lost.delete(rel); return buf; }, (e) => {
-        warnOnce('f:' + rel, `sound ${rel} unavailable (${e.message || e})`);
-        const r = lost.get(rel) || {}; lost.set(rel, r);
-        if ((r.wait = retryIn(r, e)) !== null && bufCache.get(rel) === p) bufCache.delete(rel);
-        return null;
-      });
-      bufCache.set(rel, p);
+    const cached = bufCache.get(rel);
+    if (cached) {
+      if (!later && cached.later) { cached.later = false; downloads.pump(); decodes.pump(); }
+      return cached.promise;
     }
-    return bufCache.get(rel);
+    // Repeaters can ask every frame while a warning persists.
+    if (lost.get(rel)?.retryAt > performance.now()) return Promise.resolve(null);
+    const job = { later, alert: alertFiles.has(rel), controller: new AbortController() };
+    job.promise = loadBuffer(rel, job).then((buf) => {
+      if (bufCache.get(rel) !== job) return null;
+      lost.delete(rel);
+      return buf;
+    }, (e) => {
+      if (bufCache.get(rel) !== job) return null;
+      if (e?.name === 'AbortError') { forget(rel); return null; }
+      warnOnce('f:' + rel, `sound ${rel} unavailable (${e?.message || e})`);
+      const r = lost.get(rel) || {}; lost.set(rel, r);
+      r.wait = retryIn(r, e);
+      if (job.alert && r.wait !== null) r.retryAt = performance.now() + r.wait;
+      if (r.wait !== null) bufCache.delete(rel);
+      return null;
+    });
+    bufCache.set(rel, job);
+    return job.promise;
   }
 
   function normFor(rel, loop) {
@@ -383,21 +459,20 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function collectFiles(p) {
-    const s = new Set();
-    for (const l of p.layers || []) s.add(l.file);
-    for (const f of Object.values(p.shots || {})) s.add(f);
+    const alerts = new Set(), loops = new Set();
     const a = p.alerts || {};
-    for (const r of a.rules || []) { if (r.voice) s.add(r.voice); if (r.loop) s.add(r.loop); }
-    for (const c of a.callouts || []) s.add(c.voice);
-    for (const k of ['chime', 'apDisconnect', 'apDisconnectLoop', 'apButton', 'altAlert', 'retard']) if (a[k]) s.add(a[k]);
-    if (a.counter) { s.add(a.counter.low); s.add(a.counter.empty); }
+    for (const r of a.rules || []) { if (r.voice) alerts.add(r.voice); if (r.loop) loops.add(r.loop); }
+    for (const c of a.callouts || []) alerts.add(c.voice);
+    for (const k of ['chime', 'apDisconnect', 'apDisconnectLoop', 'apButton', 'altAlert', 'retard']) if (a[k]) alerts.add(a[k]);
+    if (a.counter) { alerts.add(a.counter.low); alerts.add(a.counter.empty); }
     for (const mk of a.systems || []) {
       const sys = mk();
-      for (const f of sys.files || []) s.add(f);
-      for (const L of Object.values(sys.loops || {})) s.add(L.file);
+      for (const f of sys.files || []) alerts.add(f);
+      for (const L of Object.values(sys.loops || {})) loops.add(L.file);
     }
-    s.delete(undefined); s.delete(null);
-    return [...s];
+    const files = new Set([...(p.layers || []).map(l => l.file), ...Object.values(p.shots || {}), ...alerts, ...loops]);
+    files.delete(undefined); files.delete(null);
+    return { files: [...files], alerts };
   }
 
   async function loadAircraft(id, { slow = false } = {}) {
@@ -409,17 +484,22 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       profile = (await loadCode(() => import(`./profiles/${id}.js`))).default;
     } catch (e) {
       warnOnce('p:' + id, `no sound profile for "${id}"`, e);
-      if (seq === loadSeq) teardown();
+      if (seq === loadSeq) {
+        teardown();
+        for (const rel of alertFiles) forget(rel);
+        alertFiles.clear();
+      }
       return;
     }
     if (seq !== loadSeq) return;
     teardown();
     const mf = loadManifest();
     if (profile.alerts?.systems?.length) loadRunways();
-    const files = collectFiles(profile);
+    const { files, alerts } = collectFiles(profile);
+    alertFiles = alerts;
     // the previous aircraft's own sounds (15 ... 20 MB decoded) go; the shared ones stay
     const keep = new Set(files);
-    for (const rel of bufCache.keys()) if (!keep.has(rel)) bufCache.delete(rel);
+    for (const rel of bufCache.keys()) if (!keep.has(rel)) forget(rel);
     // mobile hook (docs/errors/audit.md #1): phones / tablets decode the aircraft's own engine / rotor loops first, the
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
@@ -1693,7 +1773,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     radioEvent(role, detail) { traceAdd('cut' in detail ? 'atc-' : 'atc', role, detail); },
     /** For players made elsewhere: one sound of assets/audio, decoded (loop points in `__loop`), or null; it may be asked for before the first tap. */
     buffer: getBuffer,
-    forget(rel) { bufCache.delete(rel); },              // (one of them is not needed again soon)
+    forget,                                             // (one of them is not needed again soon)
     hush,                                               // (the missions' sounds: src/missions/systems/sound/index.js)
     get output() { return G ? G.out : null; },          // post-limiter master (dev tools tap this for recording)
     /** true while an autopilot-disconnect alert sounds (cheap: the onboarding hints poll it; debug() builds a report) */
