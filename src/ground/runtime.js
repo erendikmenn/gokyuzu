@@ -2,7 +2,7 @@ import { createGroundATC } from './atc.js';
 import { ATC_KEY } from './atc-panel.js';
 import { planArrival } from './arrival-path.js';
 import { planTaxi } from './departure-path.js';
-import { holdPosition } from './hold-position.js';
+import { departureHold } from './hold-position.js';
 import { taxiDriver } from './taxi-driver.js';
 import { serviceCamera } from './ramp-view.js';
 import { rampDoors } from './ramp-doors.js';
@@ -231,13 +231,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // typical load. Keep heavier or unknown loads on a full-length path.
       if(route.intersection && !(f.mass>=f.spec.mass.empty &&
           f.mass<=Math.min(f.spec.mass.typical,f.spec.mass.mtow)))return null;
-      const lane=holdPosition(route,apt,f.spec);
-      if(lane.hold<5)return null;
-      if(lane.legs) {
-        if(lane.hold-lane.legs.at(-2).goal<20)return null;
-        lane.legs.at(-1).goal=lane.hold;
-      }
-      return lane;
+      return departureHold(route,apt,f.spec);
     };
     const planDeparture = exit => {
       const {strips,assigned}=navigation(),paths=lines();

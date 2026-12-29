@@ -93,3 +93,24 @@ export function holdPosition(lane,apt,spec) {
   const hold=(mark===undefined ? lane.hold : Math.min(lane.hold,mark-10))-overhang;
   return {...lane,mark,hold};
 }
+
+// After a crossing the nose must travel far enough for the tail to clear
+// the previous strip. Two close parallel runways can leave less than one
+// taxi leg between that point and the hold for line-up (LAX north pair).
+export function departureHold(route,apt,spec) {
+  const lane=holdPosition(route,apt,spec);
+  if (!(lane.hold>=5)) return null;
+  if (!lane.legs) return lane;
+  const crossing=lane.legs.at(-2), last=lane.legs.at(-1);
+  const gap=lane.hold-crossing.goal;
+  if (gap>=20) {
+    lane.legs=[...lane.legs.slice(0,-1),{...last,goal:lane.hold}];
+    return lane;
+  }
+  // The driver brakes up to 1.1 m early. Preserve the full exit allowance
+  // even before that stop, and never move a surveyed stop bar.
+  if (!(gap>=2) || crossing.phase!=='cross' || last.phase!=='route' ||
+      !lane.end?.ident || !crossing.strip?.ident || lane.mark!=null) return null;
+  lane.legs=[...lane.legs.slice(0,-2),{...crossing,goal:lane.hold,short:lane.end}];
+  return lane;
+}
