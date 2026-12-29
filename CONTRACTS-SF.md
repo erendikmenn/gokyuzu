@@ -124,7 +124,14 @@ interface Layer {
 }
 // ctx passed to every factory:
 // { scene, renderer, camera, loader /* src/core/assets.js */, terrain /* after W1 is created */, runways, landmarks, region, focus: {x,z} }
+// Optional in World mode only, supplied by src/maps/world/region-stream.js:
+// regionView?: { value: THREE.Matrix4 }  // camera-to-region transform for the current frame
+// regionBlend?: { value: number }       // shared uSurfaceFade, 0 = globe, 1 = local survey
 ```
+When `regionView` is present, `createTerrain` shares the globe's `regionBlend` uniform by reference for
+depth alignment. The globe updates its value on each frame. If the uniform is absent, the local weight
+defaults to 1. Standalone maps omit both fields and keep the original projection and depth.
+
 The lead's World exposes: `getGroundHeight(x,z)`, `isWater`, `isOnRunway(x,z)`, `runways`, `getObstacleHeight(x,z)`,
 `hitTest(x,y,z,r)`, `sunDirection`, `update(dt,camera)`, `ready`.
 Runways: terrain flattens each runway rectangle (+ 60 m shoulders, smooth blend) to the runway's `elevation`; W4 draws the

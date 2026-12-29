@@ -1,3 +1,5 @@
+// Compile both SF terrain shader variants through the Three.js material hooks.
+// Only World mode should share the globe's depth adjustment after log depth.
 import assert from 'node:assert/strict';
 import { Matrix4, ShaderLib } from 'three';
 import { createTerrainMaterial } from '../src/world-sf/terrain-material.js';
@@ -15,3 +17,5 @@ for(const batch of [null,{row:10}])for(const regional of [false,true]){
   assert.equal(program.uniforms.uSurfaceFade,fade);
   assert.ok(program.vertexShader.indexOf(fadeDepth)>program.vertexShader.indexOf('#include <logdepthbuf_vertex>'));
 }
+
+console.log('PASS  World and standalone terrain depth in batched and single-tile shaders');
