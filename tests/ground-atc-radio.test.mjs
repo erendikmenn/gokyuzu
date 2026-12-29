@@ -103,6 +103,15 @@ for(const [phase,action] of [['route','autoTaxi'],['holdShort','lineUp']]){
   assert.equal(trip.atc.stage,'idle','an interrupted '+trip.atc.role+' instruction cannot enable readback');
   atc.intercept(trip,'atc-readback');
   assert.ok(atc.intercept(trip,action) && sent.at(-1)===cut);
+  const stuck=request(),before=cancelled;
+  stuck.onstart();
+  atc.update(trip,17.9);
+  assert.ok(radio.speaking() && trip.atc.stage==='receiving');
+  atc.update(trip,.1);
+  assert.equal(cancelled,before+1);
+  assert.equal(trip.atc.stage,'idle','a timed-out '+trip.atc.role+' instruction needs a new request');
+  atc.intercept(trip,'atc-readback');
+  assert.ok(!trip.atc.cleared && atc.intercept(trip,action) && sent.at(-1)===stuck);
   const fresh=request();
   fresh.onstart();fresh.onend();
   atc.update(trip,2);

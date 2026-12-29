@@ -490,6 +490,40 @@ for(const starts of [false,true]){
 }
 console.log('PASS unresponsive synthesis falls back to captions while started speech can finish');
 
+// A silent ground exchange can use captions. Once a readback starts,
+// losing its end event requires the pilot to repeat it explicitly.
+for(const starts of [false,true]){
+  const trip={phase:'route',departure:{airport:'EDDF',ident:'36'}};
+  const g=game(trip);
+  let voice;
+  g.audio.input=null;
+  g.localVoice(u=>{voice=u;});
+  g.atc.intercept(trip,'atc');
+  g.tick(18000);
+  assert.equal(trip.atc.stage,'receiving');
+  g.tick(18000);
+  assert.equal(trip.atc.stage,'reply');
+  g.atc.intercept(trip,'atc-readback');
+  const lateEnd=voice.onend;
+  if(starts)voice.onstart();
+  g.tick(17950);
+  assert.ok(g.radio.pending() && g.atc.intercept(trip,'autoTaxi'));
+  g.tick(50);
+  assert.ok(!g.radio.pending());
+  assert.equal(trip.atc.stage,starts?'reply':'clear');
+  if(starts){
+    g.tick(2000);
+    assert.ok(!trip.atc.cleared && g.atc.intercept(trip,'autoTaxi'));
+    g.atc.intercept(trip,'atc-readback');
+    assert.equal(voice.text,speakable(trip.atc.readback));
+    voice.onstart();lateEnd();
+    assert.ok(g.radio.speaking());
+    voice.onend();g.tick(1500);
+  }
+  assert.ok(trip.atc.cleared && !g.atc.intercept(trip,'autoTaxi'));
+}
+console.log('PASS only a never-started readback can time out as a caption');
+
 // On the ground a pending decode still blocks both a duplicate readback
 // and automatic motion until the pilot's separate acknowledgement ends.
 {
