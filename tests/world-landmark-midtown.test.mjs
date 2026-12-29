@@ -79,11 +79,16 @@ function checkOffices(site,day,night) {
     ray.set(new Vector3(x,y,z),new Vector3(dx,0,dz));
     const hit=ray.intersectObject(mesh,false)[0];
     assert.ok(hit,site.id+' facade at '+[x,y,z]);
-    const i=hit.face.a,c=night.attributes.color;
-    return {r:c.getX(i),g:c.getY(i),b:c.getZ(i),day:day.attributes.color.getX(i)};
+    const i=hit.face.a,c=night.attributes.color,d=day.attributes.color;
+    return {r:c.getX(i),g:c.getY(i),b:c.getZ(i),day:.2126*d.getX(i)+.7152*d.getY(i)+.0722*d.getZ(i)};
   }
   function facade(bays,probe) {
     const sizes=new Set(),thirds=new Set();
+    const section=empire?177:135.5;
+    const piers=Array.from({length:bays-1},(_,i)=>probe((i+1)/bays,section).day);
+    const glass=probe(.5/bays,section).day;
+    assert.ok(Math.min(...piers)>glass&&Math.max(...piers)>1.1*Math.min(...piers),
+      site.id+' daylight contrast between glazing, narrow piers and main ribs');
     let warm=0,neutral=0;
     for(let j=0;j<rows;j++) {
       const y=empire?115+(j+.65)*140/42:91.5+(j+.3)*93/26;
@@ -117,6 +122,9 @@ function checkOffices(site,day,night) {
       facade(8,(u,y)=>read((u-.5)*28.44,y,s*80,0,-s));
     }
   }
+  const lower=empire?read(80,270,18,-1,0):read(0,50.4,80,0,-1);
+  const upper=empire?read(80,299,11.5,-1,0):read(0,70.4,80,0,-1);
+  assert.ok(upper.day>lower.day*1.1,site.id+' distinct stone courses at the setbacks');
   for(const i of [-1,0,1]) {
     const entry=y=>empire?read(80,y,-2.9+i*3.3,-1,0):read(-80,y,.83+i*2.1,1,0);
     const {r,g,b}=entry(2);

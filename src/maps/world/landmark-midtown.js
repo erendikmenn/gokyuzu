@@ -66,14 +66,14 @@ function offices(m,p,width,y,top,seed) {
   const step=width>30?2:1;
   panel(m,p,0,y+.21,width-(m.detail?.46:pitch*.55),top-y-.31,.06,glass);
   if(m.detail)for(let i=0;i<42;i+=step)
-    panel(m,p,0,y+i*h,width-.38,h*.36,.21,i%3?0x837f76:0x958f82);
+    panel(m,p,0,y+i*h,width-.38,h*.36,.21,i%3?0x706e69:0x948d81);
   suites(m,p,width,bays,y+.4*h,h,42,seed);
   for(let i=0;i<=bays;i++) {
     const end=i===0||i===bays,w=pitch*(end?.34:.45);
     if(end&&!m.detail)continue;
     const x=i*pitch-width/2+(i===0?w/2:i===bays?-w/2:0);
     const d=end?.67:i%3?.26:.49;
-    panel(m,p,x,y,w,top-y,d,limestone);
+    panel(m,p,x,y,w,top-y,d,end||i%3===0?limestone:0xbcb4a5);
     if(!end)continue;
     // Return the edge of each major pilaster into the glass.
     for(const s of sides) {
@@ -94,7 +94,7 @@ function flutes(m,p,w,y,top,n,seed) {
   const pitch=w/n;
   for(let j=0;j<n;j++) {
     const x=(j+.5)*pitch-w/2;
-    panel(m,p,x,y+.7,pitch*.46,top-y-1.5,.07,(j+seed)%3?steel:glass);
+    panel(m,p,x,y+.7,pitch*.46,top-y-1.5,.07,(j+seed)%3?glass:0x657682);
   }
   if(y>=290||w<18||n<2)return;
   const groups=m.detail&&top-y>90?2:1,floors=Math.floor((top-y)/(groups*3.45));
@@ -151,7 +151,9 @@ function empireSteps(m) {
   ];
   for(const [y,top,quarter] of courses) {
     const outline=plan(quarter,-.43,-.13);
-    prism(m,outline,y,top,y>=255?crown:limestone,roof);
+    // Separate the receding courses in daylight, preserving the crown wash.
+    const recessed=!m.night&&(y===255||y===310);
+    prism(m,outline,y,top,y<255?limestone:recessed?ashlar:crown,roof);
     elevations(outline,(p,w,i)=>{
       if(w<6.5)return;
       if(y===115&&i%6!==5)offices(m,p,w,y,top,i);
@@ -248,7 +250,7 @@ function chryslerBase(m) {
   const upper=hPlan(-23.32,23.02,20.79,-22.14,23.07);
   const collar=[[-14.22,20.34],[14.22,20.34],[14.22,-19.1],[-14.22,-19.1]];
   for(const [outline,y,Y] of [[lower,15,50],[middle,50,70],[upper,70,80],[collar,80,90]]) {
-    prism(m,outline,y,Y,brick,roof);
+    prism(m,outline,y,Y,y===50||y===80?0xc3bdb0:brick,roof);
     elevations(outline,(p,w,i)=>{
       if(w<12)return;
       if(y===15) {
@@ -335,12 +337,14 @@ function chryslerShaft(m) {
   elevations(shaft,(p,w,i)=>{
     const rows=26,h=93/rows;
     if(m.detail)for(let j=0;j<rows;j++) {
-      const band=j%4?glass:black;
+      const band=j%4===0?black:j%3===0?0x596e7a:glass;
       panel(m,p,0,91.5+j*h,w-1.95,h*.58,.08,band);
     }
     suites(m,p,w,8,91.58,h,rows,i+12);
-    for(let j=-3;j<=3;j++)
-      panel(m,p,j*w/8,90,Math.abs(j)===2?2.08:1.28,95,.27,ivory);
+    for(let j=-3;j<=3;j++) {
+      const major=Math.abs(j)===2;
+      panel(m,p,j*w/8,90,major?2.08:1.28,95,.27,major?ivory:0xc2beb3);
+    }
     panel(m,p,0,185,17.23,13.49,.08,black);
     for(const j of m.detail?[-2,-1,0,1,2]:sides)
       panel(m,p,j*3.48,185,1.62,14-1.07*Math.abs(j),.17,brick);
