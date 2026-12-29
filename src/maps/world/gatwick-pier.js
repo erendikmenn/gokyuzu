@@ -6,6 +6,9 @@ import { clearStand, inside, rectangle } from './world-airfield-clearance.js';
 // replace the crossing if the two footprints AND the through lane agree.
 // https://www.newsteelconstruction.com/wp/gatwick-passenger-bridge/
 const halfway=99, deck=22, pier=64;
+// Three broad pools of reflected gallery light, in the local span frame.
+// These are artistic samples, not a survey of additional apron fixtures.
+const spill=[-36,0,36];
 export function pierSix(plan,utm,field,paths,project,eligible) {
   if(field.icao!=='EGKK'||!plan.taxiRefs?.includes('L'))return;
   const [east,north]=utm.fwd(-.17767,51.15726);
@@ -42,7 +45,8 @@ export function pierSix(plan,utm,field,paths,project,eligible) {
     elevated ||= h>=28;
     sections.set(i,ends);
   }
-  if(elevated && sections.size>=2)return {center,axis,sections};
+  if(elevated && sections.size>=2)return {center,axis,sections,
+    spill:spill.map(s=>[center.x+axis.x*s,center.y+axis.y*s,deck])};
 }
 
 // The glazed gallery, tapered waist, arch chords and A/Y-shaped supports
@@ -63,7 +67,14 @@ export function pierSixMesh({center,axis},night) {
       let level=1;
       if(lit && color===support)level=.36+.9*Math.exp(-p[1]*.19);
       else if(lit && panes.includes(color))level=p[1]>28?.44:1;
-      colors.push(color.r*level,color.g*level,color.b*level);
+      // Let a little of the light reach the folded metal under each
+      // window bay. Use the existing vertices; preserve the clear span.
+      let bounce=0;
+      if(lit && (color===under || color===edge)){
+        for(const x of spill)bounce+=Math.exp(-((p[0]-x)**2)/175);
+        if(p[1]>deck)bounce*=.25;
+      }
+      colors.push(color.r*level+.059*bounce,color.g*level+.034*bounce,color.b*level+.013*bounce);
     }
     indices.push(i,i+1,i+2,i,i+2,i+3);
   }

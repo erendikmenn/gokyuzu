@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { Vector2 } from 'three';
+import { Mesh, MeshStandardMaterial, Scene, Vector2, Vector3 } from 'three';
+import { apronSpill } from '../src/maps/world/world-airfield-lights.js';
+import { apronLightAt } from '../src/world-sf/airfield-ramp.js';
 import { pierSix, pierSixKey, pierSixMesh } from '../src/maps/world/gatwick-pier.js';
 import { inside } from '../src/maps/world/world-airfield-clearance.js';
 
@@ -52,4 +54,30 @@ for(const night of [0,1]){
   mesh.geometry.dispose();
   mesh.material.dispose();
 }
+// Light follows the actual span, even without a lamp-bearing apron on
+// this page. Its geometry, the direction of travel and WebGPU stay intact.
+const scene=new Scene(),surface=new Mesh(undefined,new MeshStandardMaterial());
+scene.add(surface);
+surface.position.set(150,85,-301);
+surface.rotation.y=.72;
+scene.updateMatrixWorld(true);
+const sample=(x,z,y=4)=>apronLightAt(surface.localToWorld(new Vector3(x,y,z)),scene);
+const webgl={...field,renderer:{isWebGLRenderer:true}};
+const illuminate=(host,night,overhead)=>apronSpill(null,null,host,true,night,[surface],overhead);
+const key=surface.material.customProgramCacheKey();
+illuminate(webgl,0,span.spill);
+illuminate({...field,renderer:{isWebGPURenderer:true}},1,span.spill);
+illuminate(webgl,1,null);
+assert.equal(surface.material.customProgramCacheKey(),key);
+assert.equal(sample(0,0),0);
+assert.equal(illuminate(webgl,1,span.spill),undefined,'no added overlay mesh');
+assert.ok(sample(0,0)>.5 && sample(0,0)<1);
+assert.ok(sample(36,0)>.5 && sample(-36,0)>.5);
+assert.ok(sample(0,30)>0 && sample(0,30)<sample(0,0));
+assert.equal(sample(0,75),0);
+assert.equal(sample(0,0,31),0);
+assert.equal(scene.children.length,1);
+surface.geometry.dispose();
+surface.material.dispose();
+assert.equal(sample(0,0),0,'unloaded span cannot light a returning flight');
 console.log('PASS Gatwick span requires two verified supports and taxiway L, 22 m clearance, city overlap and night geometry');

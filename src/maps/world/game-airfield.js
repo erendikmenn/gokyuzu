@@ -787,9 +787,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       }
     }
   }
-  if (spill) {
-    const surfaces=[ramp,pavement,ink].filter(Boolean);
-    pools=apronSpill(fronts,space,field,resident,night,surfaces);
+  if (spill || (pier && night>.5)) {
+    const surfaces=[visible && ramp,pavement,ink].filter(Boolean);
+    pools=apronSpill(spill ? fronts : null,space,field,resident,night,surfaces,pier?.spill);
     if (pools) ramp.add(pools);
   }
   if (halls.count()) {

@@ -65,9 +65,10 @@ export function standLighting(strip,night,renderer) {
 
 // Borrow the SF falloff for light escaping from a terminal onto the ramp.
 // z14 does not provide surveyed mast locations. Do not install any mast or
-// point source. Only an open, measured apron can receive this illumination.
-export function apronSpill(fronts,space,field,resident,night,surfaces) {
-  if (!(night>.04) || !fronts?.length) return;
+// point source. Keep apron estimates on measured pads. Only a verified
+// elevated passage supplies overhead samples for a lane.
+export function apronSpill(fronts,space,field,resident,night,surfaces,overhead) {
+  if (!(night>.04) || !(fronts?.length || overhead?.length)) return;
   const {compact,gate,x,z}=field;
   const limit=resident ? (compact?12:36) : (compact?3:7);
   const floods=[];
@@ -78,17 +79,20 @@ export function apronSpill(fronts,space,field,resident,night,surfaces) {
     floods.push([u,v]);
     return true;
   }
-  if (resident && gate.mapped) add(gate.stop.x-x,gate.stop.z-z);
-  for (const hit of fronts) {
+  if (fronts?.length && resident && gate.mapped) add(gate.stop.x-x,gate.stop.z-z);
+  for (const hit of fronts || []) {
     if (floods.length>=limit) break;
     const {u,v}=hit.edge;
     for (const d of [31,43,20]) if (add(hit.x+d*v,hit.z-d*u)) break;
   }
-  if (!floods.length) return;
   if (surfaces && field.renderer?.isWebGLRenderer && fieldNight({nightK:night,renderer:field.renderer})) {
+    // A fitted elevated passage can spill light over the taxiway below.
+    // Use the same receiver for the ground and the moving aircraft.
+    if (overhead && night>.5) floods.push(...overhead);
     lightRamp(floods,surfaces,()=>0,.62);
     return;
   }
+  if (!floods.length) return;
   if (!globalThis.CanvasRenderingContext2D?.prototype?.createRadialGradient &&
       !globalThis.document?.createElement('canvas')?.getContext?.('2d')?.createRadialGradient) return;
   const mesh=buildFloodPools({origin:[0,0],floods},{terrain:{getHeight:()=>-.07}});
