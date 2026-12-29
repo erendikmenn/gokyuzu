@@ -9,6 +9,7 @@ const wrap = (x, m) => ((x % m) + m) % m;
 const geoKey = key => 's2/' + key + '.webp';
 const tileKey = key => 'v1/' + key + '.webp';
 const side = 512;
+const edgeEpsilon = 1e-8;
 
 // At 16× a 20/° page can pass beneath the aircraft before a live request
 // returns. Walk the actual ground track, including corner crossings and the
@@ -81,14 +82,35 @@ function groundTone(rgba) {
   };
 }
 
+// The shader's linear footprint crosses pages in the outer half texel.
+// Keep the four alpha strips, not four full-resolution 8-bit masks. The
+// fine and detail rings together require at most 18 * 2 KiB extra.
+function captureRim(rgba,rims,slot) {
+  const rim=rims[slot]??=new Uint8Array(4*side);
+  for(let i=0;i<side;i++) {
+    rim[i]=rgba[4*i*side+3];
+    rim[side+i]=rgba[4*(i+1)*side-1];
+    rim[2*side+i]=rgba[4*i+3];
+    rim[3*side+i]=rgba[4*((side-1)*side+i)+3];
+  }
+}
+
+function rimAlpha(rim,edge,t) {
+  const p=Math.min(side-1,Math.max(0,t-.5));
+  const i=Math.floor(p),start=edge*side;
+  const a=rim[start+i];
+  return a+(rim[start+Math.min(i+1,side-1)]-a)*(p-i);
+}
+
 // Match the exact source texel. Averaging a 4x4 block erased narrow
 // banks and piers. Read each arriving page once on a CPU canvas and
 // retain a boolean for uniform pages or one bit per pixel on coasts.
-function maskOf(image,canvas,previous,tones,tile) {
+function maskOf(image,canvas,previous,tones,tile,rims) {
   if(!canvas)return null;
   canvas.clearRect(0,0,side,side);
   canvas.drawImage(image,0,0);
   const rgba=canvas.getImageData(0,0,side,side).data;
+  captureRim(rgba,rims,tile.slot);
   if(tile.n===20)tones[tile.slot]=groundTone(rgba);
   const wet=rgba[3]<80;
   let i=7;
@@ -112,7 +134,7 @@ export function createSurveyImagery(renderer, u, quality) {
   maps.needsUpdate = true;
   renderer.initTexture(maps);
   const cells = Array.from({length:40},()=>new T.Vector4(-1,-1,0,0));
-  const masks = Array(40).fill(null), tones=Array(27).fill(null), offsets=new T.Vector3();
+  const masks = Array(40).fill(null), rims=Array(40).fill(null), tones=Array(27).fill(null), offsets=new T.Vector3();
   const coverage = globalThis.OffscreenCanvas ? new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true}) : null;
   const parts = ['uGeoWhole','uGeoLocal','uGeoBasis','uGeoPhase'].map(k=>(u[k]={value:new T.Vector2()}).value);
   u.uWorldImages = {value:maps};
@@ -155,7 +177,10 @@ export function createSurveyImagery(renderer, u, quality) {
     const kind=source?.kind ?? (isBlueMarble(image)?1:0);
     const previous=masks[tile.slot];
     if(tile.n===20)tones[tile.slot]=null;
-    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous,tones,tile):null;
+    const priorBytes=rims[tile.slot]?.byteLength||0;
+    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous,tones,tile,rims):null;
+    if(next===null)rims[tile.slot]=null;
+    stats.waterRimKiB+=((rims[tile.slot]?.byteLength||0)-priorBytes)/1024;
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
     masks[tile.slot]=next;
     cells[tile.slot].set(tile.x,tile.y,0,kind);
@@ -164,7 +189,7 @@ export function createSurveyImagery(renderer, u, quality) {
   },has?t=>t.wide||t.n===1||survey(t)||has(tileKey(t.key)):null);
   const stats=stream.stats;
   stats.imageryMiB=maps.image.depth;
-  stats.waterMaskKiB=0;
+  stats.waterRimKiB=stats.waterMaskKiB=0;
   let age=1, lastLon, lastLat, live;
   function update(p,dt) {
     if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive;stream.plan([]);age=1; }
@@ -195,13 +220,43 @@ export function createSurveyImagery(renderer, u, quality) {
       break;
     }
   }
+  // Match photoLayer's two horizontal blends followed by the vertical
+  // blend. A stale modulo slot, legacy image or polar neighbour has no
+  // authority. The ordinary interior query still reads just one bit.
+  function adjacentRim(x,y,n,b) {
+    if(y<0||y>=180*n)return null;
+    x=wrap(x,360*n);
+    const slot=b+x%3+3*(y%3),c=cells[slot];
+    return c.x===x&&c.y===y&&c.w===2&&c.z>.8?rims[slot]:null;
+  }
   function covered(lon,lat,n,b) {
     const a=wrap((lon+180)*n,360*n),d=(90-lat)*n;
     const x=Math.floor(a),y=Math.floor(d),slot=b+x%3+3*(y%3);
     const mask=masks[slot],c=cells[slot];
     if(mask===null||c.x!==x||c.y!==y||c.z<=.8)return null;
+    const u=side*(a-x),v=side*(d-y);
+    const tx=.5-Math.min(u,side-u),ty=.5-Math.min(v,side-v);
+    // Avoid a false tap from the lon/lat round trip at a texel centre.
+    if(tx>edgeEpsilon||ty>edgeEpsilon) {
+      const dx=u<side/2?-1:1,dy=v<side/2?-1:1;
+      // Left, right, top and bottom strips. XOR 1 selects the opposite side.
+      const h=dx<0?0:1,k=dy<0?2:3;
+      const eastWest=tx>edgeEpsilon&&adjacentRim(x+dx,y,n,b);
+      const northSouth=ty>edgeEpsilon&&adjacentRim(x,y+dy,n,b);
+      if(eastWest||northSouth) {
+        let land=eastWest?rimAlpha(rims[slot],h,v):rimAlpha(rims[slot],k,u);
+        if(eastWest)land+=(rimAlpha(eastWest,h^1,v)-land)*tx;
+        if(northSouth) {
+          let row=rimAlpha(northSouth,k^1,u);
+          const corner=eastWest&&adjacentRim(x+dx,y+dy,n,b);
+          if(corner)row+=(rimAlpha(corner,h^1,dy<0?side:0)-row)*tx;
+          land+=(row-land)*ty;
+        }
+        return land<80;
+      }
+    }
     if(typeof mask==='boolean')return mask;
-    const i=Math.floor(side*(d-y))*side+Math.floor(side*(a-x));
+    const i=Math.floor(v)*side+Math.floor(u);
     return (mask[i>>3]&(1<<(i&7)))!==0;
   }
   function water({lon,lat}) {
@@ -215,5 +270,5 @@ export function createSurveyImagery(renderer, u, quality) {
     tone.mix=c.z;
     return tone;
   }
-  return {stats,update,water,infield,dispose(){stream.dispose();maps.dispose();masks.fill(null);tones.fill(null);stats.waterMaskKiB=0;}};
+  return {stats,update,water,infield,dispose(){stream.dispose();maps.dispose();masks.fill(null);rims.fill(null);tones.fill(null);stats.waterRimKiB=stats.waterMaskKiB=0;}};
 }
