@@ -5,7 +5,7 @@ import { pavement } from '../src/ground/guidance.js';
 import spec from '../src/aircraft/a350/spec.js';
 
 function station({heading=0, mapped=true, crossing=false, missing=false, measured=false,
-  hole=false, raised=false, oblique=false, isolated=false, reverse=false, occupied=false}={}) {
+  hole=false, wheelGap=false, raised=false, oblique=false, isolated=false, reverse=false, occupied=false}={}) {
   const h=heading;
   const gate={x:4800,z:-3700,h,mapped,headingDeg:h,heading:h*Math.PI/180,id:'007',icao:'TST1'};
   const point=(x,z)=>atStand(gate,-z,x);
@@ -17,8 +17,8 @@ function station({heading=0, mapped=true, crossing=false, missing=false, measure
   const paths=[branch];
   if (measured) paths.push([point(-90,92),point(170,92)]);
   if (!isolated) {
-    const island=oblique?rect(-19,78,-5,168):rect(45,-12,67,191);
-    paths.aprons=[hole?[apron,island.reverse()]:[apron]];
+    const island=wheelGap?rect(-10,70,10,84):oblique?rect(-19,78,-5,168):rect(45,-12,67,191);
+    paths.aprons=[hole||wheelGap?[apron,island.reverse()]:[apron]];
   }
   gate.chartPaths=()=>paths;
   if (occupied) gate.openTaxi=(lines,span)=>{ assert.equal(span,spec.span);return lines.filter(l=>!l.apronExit); };
@@ -61,6 +61,17 @@ for (const heading of [0,37,190,305]) for (const reverse of [false,true]) {
 }
 for(const blocked of [{mapped:false},{missing:true},{hole:true},{occupied:true},{isolated:true},{measured:true}]){
   assert.equal(station({oblique:true,...blocked}).exit,undefined,JSON.stringify(blocked));
+}
+// A connected lane does not prove the preceding tow. The bay's visual
+// lead-in crosses an island between 70 and 84 m behind the stand.
+for(const heading of [0,37,190,305]){
+  const {apt,gate,point,exit}=station({oblique:true,wheelGap:true,heading});
+  assert.ok(exit);
+  const supported=pavement(apt,gate,300);
+  for(const x of [-5.3,0,5.3]){
+    assert.ok(supported(point(x,69)) && supported(point(x,85)));
+    assert.ok(!supported(point(x,77)),'a marked lead-in cannot cover a wheel gap');
+  }
 }
 console.log('PASS chart exits require a clear surveyed apron, a connecting lane and known runway limits');
 

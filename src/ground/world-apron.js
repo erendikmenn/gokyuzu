@@ -160,7 +160,9 @@ export function worldApron(field,airport,group,spec) {
     const visible=gate.chartPaths?.() ? field.taxiPaths?.() : null;
     if (current!==source || tiles!==visible) {
       tiles=visible;
-      snapshot=footprint ? children.concat(footprint) : mapped ? children : children.concat(nearbyPavement(current,gate,local),
+      // The provisional stand pad must not fill holes in the surveyed apron.
+      // Re-evaluate the surface when a real chart replaces that stand.
+      snapshot=footprint ? children.filter(mesh=>mesh.name!=='apt-pad').concat(footprint) : mapped ? children : children.concat(nearbyPavement(current,gate,local),
         (field.apronMeshes?.() || []).map(geometry=>({name:'apt-apron',geometry})));
       source=current;
     }
