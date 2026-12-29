@@ -14,7 +14,7 @@ import { worldAnchor } from '../src/maps/world/game-map.js';
 import { regionalGrid, alignThresholds } from '../src/maps/world/region-grid.js';
 import { parallelTaxi } from '../src/maps/world/regional-taxi.js';
 import { atStand, reserveArrival, parkBridges, arrivalCab, openTaxiPaths } from '../src/ground/stands.js';
-import { pavement } from '../src/ground/guidance.js';
+import { regionalPavement } from '../src/ground/guidance.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 import { across } from '../src/ground/taxi-graph.js';
@@ -49,8 +49,7 @@ function prepareField(id,record) {
   assert.ok(cab,id+' bridge');
   const {lat,lon}=grid.point(cab.x,cab.z),[x,north]=utm.fwd(lon,lat);
   gate.regionalCab={x,z:-north,floor:cab.floor};
-  const test=pavement(apt,mark,520,{indexed:true});
-  gate.paved=p=>test(toLocal(p));
+  gate.paved=regionalPavement(apt,mark,520,{indexed:true,position:toLocal});
   gate.regionalPaint={geometry:apt.ground.getObjectByName('apt-marks').geometry,
     origin:apt.meta.origin,position:toLocal};
   const parallel=parallelTaxi(id,survey,grid,utm);

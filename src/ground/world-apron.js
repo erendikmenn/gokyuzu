@@ -41,7 +41,7 @@ function standSurface(geometry) {
   for(let i=0;i<source.length;i+=3){
     if(detail.getZ(source[i])<3.5)array.push(source[i],source[i+1],source[i+2]);
   }
-  if(array.length)return {name:'apt-apron',geometry:{attributes:geometry.attributes,index:{array}}};
+  if(array.length)return {name:'apt-apron',leadIn:true,geometry:{attributes:geometry.attributes,index:{array}}};
 }
 
 // Only the immediate neighbourhood of the lead-in matters to the tug. Clip
@@ -152,7 +152,7 @@ export function worldApron(field,airport,group,spec) {
           const {start,end,half}=slab;
           const p={...gate,h};
           if([-half,0,half].every(side=>probe(atStand(p,-start,side)))){
-            footprint.push(quad('apt-apron',atStand(centre,-start),atStand(centre,-end),2*half));
+            footprint.push({...quad('apt-apron',atStand(centre,-start),atStand(centre,-end),2*half),leadIn:true});
           }
         }
       }

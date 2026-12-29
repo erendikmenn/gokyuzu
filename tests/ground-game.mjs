@@ -15,7 +15,7 @@ import { regionalGrid } from '../src/maps/world/region-grid.js';
 import { createGroundOps } from '../src/ground/runtime.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 import { arrivalCab, reserveArrival, openTaxiPaths, parkBridges } from '../src/ground/stands.js';
-import { pavement } from '../src/ground/guidance.js';
+import { pavement, regionalPavement } from '../src/ground/guidance.js';
 import jet from '../src/aircraft/a350/spec.js';
 
 const read = path => JSON.parse(readFileSync(new URL('../'+path,import.meta.url)));
@@ -125,7 +125,7 @@ export function groundField(id,record,regional) {
   if (loaded) {
     const {apt} = loaded;
     const wide=region==='tr';
-    gate.paved = pavement(apt,gate.stop,wide?520:260,{indexed:wide});
+    gate.paved = regionalPavement(apt,gate.stop,wide?520:260,{indexed:wide});
     gate.regionalPaint = {geometry:apt.ground.getObjectByName('apt-marks')?.geometry,
       origin:apt.meta.origin,signs:apt.meta.signs,position:p=>p};
     const contact=gate.label.startsWith('Kapı ');

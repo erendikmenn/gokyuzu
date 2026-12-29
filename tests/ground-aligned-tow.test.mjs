@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {worldApron} from '../src/ground/world-apron.js';
 import {atStand} from '../src/ground/stands.js';
 import {alignedEntries,towOptions,straightTow,wheelbase} from '../src/ground/tow-path.js';
-import {clearTowPath,monitorTow,PUSH} from '../src/ground/guidance.js';
+import {clearTowPath,monitorTow,regionalPavement,PUSH} from '../src/ground/guidance.js';
 import {taxiStrips} from '../src/ground/runways.js';
 import {choosePushback,planTaxi} from '../src/ground/departure-path.js';
 import a350 from '../src/aircraft/a350/spec.js';
@@ -141,6 +141,34 @@ for(const spec of [a350,a320neo,b737])for(const reverse of [false,true])for(cons
     assert.ok(f.parkingBrake && t.driver.parked);
     host.model.dispose?.();
     assert.ok(samples>3000 && worst<6,'the forward taxi remains on the measured lane');
+  }
+  // A projected regional surface can contain both a narrow apron and
+  // a wide taxiway. The latter supports taxi but never a reversal.
+  if(!crossing) {
+    const position=p=>({x:p.x+999,z:p.z-333});
+    const mesh=(name,half)=>({name,geometry:{index:{array:[0,1,2,0,2,3]},attributes:{position:{
+      array:rect(-9,148,half).flatMap(p=>[p.x-stop.x,0,p.z-stop.z])
+    }}}});
+    const centre=position(stop);
+    const mount=half=>{
+      const children=[mesh('apt-apron',half),mesh('apt-taxiway',77),mesh('apt-pad',77),{...mesh('apt-apron',77),leadIn:true}];
+      const source={ground:{children},meta:{origin:[centre.x,centre.z]}};
+      gate.paved=regionalPavement(source,centre,260,{indexed:reverse,position});
+    };
+    mount(77);
+    const exit=planTow(stop);
+    assert.equal(exit?.kind,'apronTurn');
+    const open=monitorTow(apt,world,spec,exit);
+    assert.ok(open(0));
+    mount(14);
+    assert.ok(gate.paved(point(82,44)),'projected taxi surface still present');
+    assert.ok(usable(straightTow(stop,wheelbase(spec),PUSH)),'ordinary towing can use taxi pavement');
+    assert.ok(!usable(exit),'a taxiway does not widen a regional apron');
+    assert.ok(!open(exit.points.find(p=>Math.abs(side(p))>28).s),'retire the old turn');
+    assert.ok(!planTow(stop),'decline a turn across taxi pavement');
+    gate.paved=()=>true;
+    assert.ok(!planTow(stop),'generic pavement cannot certify an apron');
+    delete gate.paved;
   }
   // Replacing the chart must also retire a plan which was clear at preview time.
   const cropped=[...lanes];

@@ -86,6 +86,24 @@ export function pavement(apt, centre, radius, { indexed=false, includeRunway=fal
   };
 }
 
+// Regional surfaces use native coordinates. Project both tests through
+// the same transform, building the narrower probe only for a reversal.
+// Replacing the ground replaces both probes together.
+export function regionalPavement(apt,centre,radius,{indexed=false,position=p=>p}={}) {
+  const test=pavement(apt,centre,radius,{indexed});
+  const paved=p=>test(position(p));
+  let apron;
+  paved.apron=p=>{
+    apron??=pavement(apt,centre,radius,{indexed,meshes:apt.ground.children.filter(measuredApron)});
+    return apron(position(p));
+  };
+  return paved;
+}
+
+function measuredApron(mesh) {
+  return mesh.name==='apt-apron' && !mesh.leadIn;
+}
+
 /** Check the entire straight strip, including actual wheel tracks, wings and tail.
  * Repeat at the pilot's actual stopping pose before towing. */
 export function clearStrip(apt, world, spec, stop, back = PUSH) {
@@ -136,12 +154,15 @@ function towClearance(apt,world,spec,path,free,meshes) {
   const start=path.points[0];
   // Only measured apron triangles support a reversal. A neighbouring
   // strip of taxiway or a provisional stand pad cannot fill a hole.
-  if(path.kind==='apronTurn')meshes=(meshes||apt.ground.children).filter(m=>m.name==='apt-apron');
-  const paved=pavement(apt,start,path.length+spec.length,{meshes});
+  const native=apt.gate?.paved;
+  const turn=path.kind==='apronTurn';
+  if(turn && native!==undefined && !native?.apron)return ()=>false;
+  if(turn && !native)meshes=(meshes||apt.ground.children).filter(measuredApron);
+  const paved=native || pavement(apt,start,path.length+spec.length,{meshes});
   const contacts=spec.contacts.filter(c=>c.kind==='main'||c.kind==='nose');
   const nose=start.nose, half=spec.span/2, tail=nose+spec.length*.5;
   const hits=(p,r,h=3.5)=>world.hitTest(p.x,world.getGroundHeight(p.x,p.z)+h,p.z,r);
-  const supported=w=>!world.isWater(w.x,w.z) && (apt.gate?.paved?.(w) ?? paved(w));
+  const supported=w=>!world.isWater(w.x,w.z) && paved(w) && (!turn || !native || native.apron(w));
   return p=>{
     if(free && !free(p)) return false;
     for(const {position:v} of contacts) {

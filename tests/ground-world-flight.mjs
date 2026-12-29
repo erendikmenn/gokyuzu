@@ -134,6 +134,7 @@ function setup(state,origin,bindWorld) {
       paved=p=>onMesh(position(p));
     }
     gate.paved=p=>local.gate.paved(position(p));
+    gate.paved.apron=p=>local.gate.paved.apron(position(p));
     if(gate.chartPaths || gate.regionalTaxi){
       const parallel=packs[i].id==='tr' && parallelTaxi(gate.icao,packs[i].runways,grid,utm);
       gate.openTaxi=(paths,span,field)=>openTaxiPaths(reserved,parallel?parallel(paths,field):paths,position,span);

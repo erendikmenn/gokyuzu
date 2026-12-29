@@ -8,7 +8,7 @@ import { BAY_AIRPORTS } from '../../ui/data.js';
 import { chartPlaces } from '../../ui/chart-symbols.js';
 import { movingChart, legendFor } from './game-chart.js';
 import { reserveArrival, arrivalCab, openTaxiPaths, parkBridges } from '../../ground/stands.js';
-import { pavement } from '../../ground/guidance.js';
+import { regionalPavement } from '../../ground/guidance.js';
 import { bayDistance, fieldMargin } from './sf-survey.js';
 import { regionalSurface } from './regional-surface.js';
 import { outsideInset, trOccupancy, regionalDetails } from './tr-occupancy.js';
@@ -139,8 +139,8 @@ async function assemble(ctx,registry,id,point,factories,fields,pages,wanted,star
       else grounds.delete(code);
       const record=arrivals.get(meta);
       if(!record)return;
-      const test=ground && pavement({meta,ground},record.stop,record.wideApron ? 520 : 260,{indexed:record.wideApron});
-      record.gate.paved=test ? p=>test(grid.position(utm.inv(p.x,-p.z))) : null;
+      record.gate.paved=ground ? regionalPavement({meta,ground},record.stop,record.wideApron ? 520 : 260,
+        {indexed:record.wideApron,position:p=>grid.position(utm.inv(p.x,-p.z))}) : null;
       // Keep the existing paint mesh in its native frame. Only a planned
       // taxi to a runway needs to inspect its final approach to the hold.
       const paint=ground?.getObjectByName?.('apt-marks');
