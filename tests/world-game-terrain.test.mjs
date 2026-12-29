@@ -95,6 +95,30 @@ for (const weight of [0, .0000475385297, .15, .75, 1, .5, .0001, 0]) {
   object.traverseVisible(node=>visible.push(node));
   assert.equal(visible.includes(mesh),weight<1,'fully hidden globe contributes no depth');
 }
+// Preserve the existing edge blend when the global survey takes over.
+// In the interior let the higher-detail regional photo carry the ridges.
+const daylight=u.uNight.value;
+u.uNight.value=0;
+let last=1;
+for(let i=0;i<=1000;i++){
+  const weight=i/1000;
+  world.terrain.setRegionBlend(weight);
+  const alpha=(1-weight)*mesh.material.opacity;
+  assert.ok(alpha>=0 && alpha<=last && last-alpha<.0022,'smooth reversible regional fade');
+  if(weight<=.08)assert.equal(alpha,1-weight);
+  if(weight===.5)assert.ok(alpha>=.18&&alpha<=.22,'about four fifths local colour at midpoint');
+  if(weight===.9)assert.ok(alpha<.01,'the original photo dominates inside the native survey');
+  assert.equal(u.uSurfaceFade.value,weight,'geometric ownership and depth use the physical blend');
+  last=alpha;
+}
+u.uNight.value=1;
+for (const weight of [.09,.5,.9,.995]) {
+  world.terrain.setRegionBlend(weight);
+  assert.equal(mesh.material.opacity,1,'keep the illuminated night transition unchanged');
+}
+u.uNight.value=daylight;
+world.terrain.setRegionBlend(0);
+assert.equal(mesh.material.opacity,1);
 assert.equal(u.uHeadroom.value, 10000);
 for (const [k, r] of strips.entries()) {
   const pavement = surfaces[k].children[1];

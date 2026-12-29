@@ -370,6 +370,13 @@ export function createGameTerrain(ctx) {
       // for this transparent pass so a distant skirt cannot paint a
       // vertical wall through the terrain drawn just in front of it.
       material.uniforms.uSurfaceFade.value=weight;
+      // Slightly different ridge lines lose contrast at a 50/50 mix.
+      // Keep the original colour curve at the outer edge and ease into
+      // the local survey inside. The shared depth ramp stays geometric.
+      const inner=(1-weight)*(1-.5*weight);
+      // At night the globe also provides light around unlit local hills.
+      const daylight=1-material.uniforms.uNight.value;
+      material.opacity=lerp(1,inner,smoothstep(weight,.08,.56)*daylight);
     },
     updateSigns(position) {
       if(ctx.playable)floor.warm();
