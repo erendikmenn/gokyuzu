@@ -8,6 +8,8 @@ const spell=s=>[...s].map(c=>digits[c] || alphabet[c.charCodeAt(0)-65]).join(' '
 export function speakable(text) {
   return text.replace(/\brunway (\d{1,2})([LRC]?)\b/gi,(_,n,side)=>
     'runway '+spell(n)+({L:' left',R:' right',C:' center'}[side.toUpperCase()]||''))
+    // Separate identifier groups (stand K-1) before spelling produces X-ray.
+    .replace(/([A-Z0-9])-(?=[A-Z0-9])/g,'$1 ')
     .replace(/\b[A-Z0-9]{1,8}\b/g,spell);
 }
 
