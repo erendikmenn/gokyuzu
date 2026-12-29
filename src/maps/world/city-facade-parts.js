@@ -37,6 +37,7 @@ function join(a,b) {
   if(g===h)return;
   if(g.area<h.area||g.area===h.area&&g.key>h.key)[g,h]=[h,g];
   h.parent=g;
+  g.sides+=h.sides;
   g.base=Math.min(g.base,h.base);
   if(h.height>g.height){g.height=h.height;g.tags=h.tags;}
   if(!g.finish.tower.sourced&&h.finish.tower.sourced)g.finish=h.finish;
@@ -148,7 +149,7 @@ export function towerFronts(buildings,lat,lon,scale,half) {
     if(plan.height<38||plan.inferred||plan.style)continue;
     const style=styleFor(plan,lat,lon);
     if(!style.tower)continue;
-    fronts.set(plan,{plan,style,group:{area:plan.area,base:plan.base,height:plan.height,
+    fronts.set(plan,{plan,style,group:{area:plan.area,sides:plan.rings[0].length-1,base:plan.base,height:plan.height,
       key:plan.key,tags:plan.tags,finish:style}});
     corners+=plan.rings[0].length-1;
   }

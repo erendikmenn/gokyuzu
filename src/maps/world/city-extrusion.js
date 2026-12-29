@@ -87,7 +87,6 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
     if(n+corners*5>capacity)continue;
-    if(height>=protectedHeight)allowance+=crestCost(b,protectedHeight);
     const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
@@ -123,8 +122,26 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
     // when the remaining buffer holds the structure but not extra bands.
     let space=capacity-n-4*corners;
     const tower=front||ranks&&height>=38&&style.wall.floors===2&&style.wall.name!=='parking';
+    const sides=holes[0]??corners,group=front?.group;
+    let grant=allowance;
+    if(group&&group.sides>sides) {
+      // Commit a common number of complete courses the first time any
+      // wing is visited. Later ranks cannot spend a sibling's share.
+      // At most 15 extra quads per side even with two transfer floors.
+      if(group.perSide===undefined) {
+        group.perSide=4*Math.min(15,Math.floor(allowance/(4*group.sides)));
+        allowance-=group.perSide*group.sides;
+      }
+      grant=group.perSide*sides;
+      allowance+=grant;
+    }
+    if(height>=protectedHeight) {
+      const crest=crestCost(b,protectedHeight);
+      allowance+=crest;
+      grant+=crest;
+    }
     const facade=tower&&height-base>=6?
-      facadePlan(b,front,style,flat,holes[0]??corners,axis.length,Math.min(allowance,space),!!ranks):null;
+      facadePlan(b,front,style,flat,sides,axis.length,Math.min(grant,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
       const end=r<holes.length?holes[r]:flat.length/2;

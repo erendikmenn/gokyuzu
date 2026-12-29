@@ -76,6 +76,15 @@ const grilles=(mesh,i)=>{
 };
 assert.equal(grilles(multi,0).length,4);
 assert.deepEqual(grilles(multi,0),grilles(multi,1),'each exposed wing meets the same mechanical floors');
+// A sparse tile has room for fewer whole rings. Never spend the last
+// one on the first wing and leave unmatched grilles on its neighbour.
+for(const n of [0,64,91,120,154,175,210,250,291,345]) {
+  const small=assemble(houses.slice(0,n));
+  assert.deepEqual(grilles(small,0),grilles(small,1),'paired service floors at '+n);
+  const plain=(slab.corners+curved.corners+core.corners+4*n)*5;
+  assert.ok(small.pos.length/3<=plain+Math.max(192,Math.floor(plain*.12)));
+  assert.equal(small.ends.length,3+n);
+}
 
 // Even if a road probe behind the neighbour returns primary, the common
 // wall must remain solid, grounded and present when the neighbour drops out.
