@@ -52,7 +52,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap, plainPanels as noBlur } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
+import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst, parallelDeck } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
 import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
@@ -675,7 +675,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
     let deck = null;
     if (def.category === 'airliner' && def.model.cockpitUrl && !quality.lazyCockpit &&
         quality.deviceClass === 'desktop' && !backend.isNode && !navigator.connection?.saveData &&
-        hardwareD3D11(detectDevice())) {
+        parallelDeck(detectDevice(), def.id)) {
       deck = loader.loadGLTF(def.model.cockpitUrl);
       deck.catch(() => {});  // setupCockpit owns the error and retry, even if it failed before the body arrived
     }
