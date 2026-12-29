@@ -19,9 +19,10 @@ function openSides({x,y,key}) {
   if(west||east||north||south)return {west,east,north,south};
 }
 
-function grid(p) {
+const gridX=p=>(180+p.lon)*n/360;
+function gridY(p) {
   const a=Math.max(-85,Math.min(85,p.lat))*Math.PI/180;
-  return [(180+p.lon)*n/360,(1-Math.asinh(Math.tan(a))/Math.PI)*n/2];
+  return (1-Math.asinh(Math.tan(a))/Math.PI)*n/2;
 }
 // Bias a 5x5 window by at most one tile in the direction of flight.
 // Preserve the full 3x3 safety neighbourhood at the aircraft. The reduced
@@ -37,10 +38,11 @@ export function coverLead(heading,side) {
 // The heading remains available to prioritise requests within this window.
 export function coverTrack(side) {
   let x,y,east=0,south=0;
-  return (u,v,active=true)=>{
+  return (u,v,active=true,out=[])=>{
     if(side<5||!active||!Number.isFinite(u+v)) {
       x=y=undefined;east=south=0;
-      return [0,0];
+      out[0]=out[1]=0;
+      return out;
     }
     let distance=0;
     if(x!==undefined) {
@@ -60,12 +62,14 @@ export function coverTrack(side) {
     // trailing distance. The actual geographic anchor never moves.
     const ahead=Math.max(0,Math.min(1,(distance-.04)/.11));
     const bias=(1+maxLead/trail)*ahead-1;
-    return [bias*east||0,bias*south||0];
+    out[0]=bias*east||0;
+    out[1]=bias*south||0;
+    return out;
   };
 }
 export function coverPlan(p,side,active=true,shift=0,lead=[0,0]) {
   if (!active || Math.abs(p.lat)>84.95) return [];
-  const [x,y]=grid(p), az=(p.headingDeg||0)*Math.PI/180;
+  const x=gridX(p),y=gridY(p),az=(p.headingDeg||0)*Math.PI/180;
   const r=(side-1)/2;
   const cx=Math.floor(x+lead[0]),cy=Math.max(r,Math.min(n-1-r,Math.floor(y+lead[1])));
   const list=[];
@@ -198,15 +202,15 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       cell.z=T.MathUtils.smoothstep(ages[i],0,1);
     }
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
-  const track=coverTrack(side);
-  let age=1,last,online,previous,shift=0;
+  const track=coverTrack(side),lead=[0,0];
+  let age=1,lastX,lastY,online,previous,shift=0;
   function opacity(x,y) {
     const c=cells[mod(x+shift,side)+side*mod(y,side)];
     return c.x===mod(x,n) && c.y===y ? c.z : 0;
   }
   function beach(point){
     if(Math.abs(point.lat)>=84.95 || shared.uLandscape.value<=.5)return false;
-    const [u,v]=grid(point),y=Math.floor(v);
+    const u=gridX(point),v=gridY(point),y=Math.floor(v);
     // Use the same side of the date line as the cover origin, including
     // the instant before a crossing when the contact is across the seam.
     const x=Math.floor(u)+n*Math.round((anchor.x-u)/n);
@@ -225,7 +229,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     return mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy)>.5;
   }
   return {beach,update(point,dt,origin,stats){
-    const [u,v]=grid(origin);
+    const u=gridX(origin),v=gridY(origin);
     if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
     previous=u;
     shared.uSlotShift.value=shift;
@@ -250,15 +254,16 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const live=!!globalThis.irtifaWorldLive;
     const agl=point.altitudeM-(stats.meanHeight||0);
     const allowed=shared.uLandscape.value>.5 && agl<4750 && Math.abs(point.lat)<84.95;
-    const lead=origin===point?track(u,v,allowed):track(...grid(point),allowed);
-    const cell=allowed ? Math.floor(u)+'/'+Math.floor(v) : 'off';
+    if(origin===point)track(u,v,allowed,lead);
+    else track(gridX(point),gridY(point),allowed,lead);
+    const col=allowed ? anchor.x : -1,row=allowed ? anchor.y : -1;
     age+=dt;
     if (live!==online) { stream.plan([]);online=live;age=1; }
-    if(last!==cell || age>=.3) {
+    if(lastX!==col || lastY!==row || age>=.3) {
       // Uniforms, bridge culling and the request queue see the same change.
-      shared.uCoverLead.value.set(...lead);
+      shared.uCoverLead.value.set(lead[0],lead[1]);
       stream.plan(coverPlan(point,side,allowed,shift,lead));
-      last=cell;age=0;
+      lastX=col;lastY=row;age=0;
     }
     stream.tick(dt);
     stats.cover=stream.stats.loaded===14;

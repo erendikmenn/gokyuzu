@@ -16,6 +16,13 @@ function verify(u,v,lead) {
   assert.ok(coverPlan(p,3).every(t=>plan.some(c=>c.key===t.key)));
 }
 const airport=coverTrack(5),compact=coverTrack(3);
+const out=[NaN,NaN], moving=coverTrack(5);
+for(const active of [true,false,true,false]){
+  assert.equal(moving(3.3,6000,active,out),out);
+  assert.deepEqual(out,[0,0]);
+  assert.equal(moving(4.1,6000,active,out),out);
+  assert.ok(active ? out[0]>.9 : out[0]===0);
+}
 for(let f=0;f<=240;f++) {
   const a=f*Math.PI/120;
   const u=13388.4426695+76*Math.sin(a)/2260;
