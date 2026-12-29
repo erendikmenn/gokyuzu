@@ -3,7 +3,7 @@ import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
-import { chartWater, gradeChartPixels, regionalInk } from '../../ui/chart-water.js';
+import { chartWater, chartWorkerReady, gradeChartPixels, regionalInk } from '../../ui/chart-water.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
 // spawn buttons and runway strokes are in the flight's grid, not the pack's.
@@ -199,7 +199,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   canvas.width = width; canvas.height = height;
   const drawPage=regional && globalThis.irtifaAtlas?.drawChartPage;
   const gaps=drawPage ? [] : null;
-  const cpu=regional && (!globalThis.Worker || !globalThis.OffscreenCanvas || !globalThis.createImageBitmap);
+  const cpu=regional && !chartWorkerReady();
   const ctx = canvas.getContext('2d', {alpha: !!drawPage,willReadFrequently:cpu});
   ctx.fillStyle = '#193650';
   if(!drawPage)ctx.fillRect(0, 0, width, height);

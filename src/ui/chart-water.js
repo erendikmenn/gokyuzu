@@ -189,12 +189,18 @@ async function localInk(canvas,gaps,signal,tint){
   return canvas;
 }
 
+// Select a CPU-backed atlas before drawing the pages if policy forbids
+// the worker. Switching only after the first read stalls the renderer.
+export function chartWorkerReady(){
+  return !!(globalThis.createImageBitmap && ensureWorker());
+}
+
 // Keep the one-shot GPU tint and transferable snapshot on the worker path.
 // Check constructor access before spending a full-frame copy on it.
 export async function regionalInk(source,gaps,signal,tint){
   if(signal?.aborted)return null;
   let rgba,copy,canvas=source;
-  if(globalThis.createImageBitmap && ensureWorker()){
+  if(chartWorkerReady()){
     try{
       if(tint){canvas=tint(source);tint=null;}
       copy=await createImageBitmap(canvas);
