@@ -56,5 +56,5 @@ export function towerFinish(tags,kind,height,key,fallback) {
       green?'glass_green':r-b>21?masonry[variant%2]:lattice[variant%3];
   } else if(height>68&&fallback==='apartment_stucco')wall='highrise_res';
   return {wall,tint:colour?colour.map(channel):mineral[(key>>>13)%mineral.length],
-    trim:trim?.map(channel)};
+    trim:trim?.map(channel),sourced:!!(colour||material)};
 }

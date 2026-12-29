@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { towerFronts } from '../src/maps/world/city-facade-parts.js';
+import { makeCityMesh } from '../src/maps/world/city-mesh.js';
+import { named } from '../src/maps/world/city-styles.js';
+
+function block(key,x,y,w,d,height,base=0,tags={}) {
+  const ring=[[x,y],[x+w,y],[x+w,y+d],[x,y+d],[x,y]].map(([x,y])=>({x,y}));
+  return {key,rings:[ring],corners:4,cx:x+w/2-512,cz:y+d/2-512,area:w*d,
+    zone:'commercial',height,base,tags};
+}
+const inspect=plans=>towerFronts(plans,34,-118,1,512);
+const parent=block(0x11334567,100,100,56,48,126);
+const inset=block(0xa35a12bc,108,104,48,40,154,0,{colour:'#545547'});
+const summit=block(0x60203040,114,110,26,24,198,154);
+const next=block(0xb8201234,156,100,40,48,150);
+const over=block(0xe6010064,110,110,24,20,314,300);
+const plans=[parent,inset,summit,next,over];
+const before=structuredClone(plans);
+for(const order of [plans,plans.toReversed()]) {
+  const f=inspect(order),main=f.get(parent);
+  assert.equal(main.group,f.get(inset).group);
+  assert.equal(main.group,f.get(summit).group);
+  assert.equal(main.group.key,parent.key);
+  assert.equal(main.group.height,198);
+  assert.equal(main.style.wall,f.get(inset).style.wall);
+  assert.deepEqual(main.style.tint,f.get(summit).style.tint);
+  assert.notEqual(main.group,f.get(next).group,'adjoining lots remain independent');
+  assert.notEqual(main.group,f.get(over).group,'a gap in height is not a setback');
+  assert.equal(main.party[1],150);
+  assert.equal(f.get(next).party[3],126);
+}
+const alternate={...inset,tags:{colour:'#102030'}};
+const cited={...parent,tags:{colour:'white'}};
+const pair=inspect([alternate,cited]);
+assert.notDeepEqual(pair.get(alternate).style.tint,pair.get(cited).style.tint,'preserve an explicit contrasting material');
+const hole=block(2,110,110,30,28,105);
+const court={...parent,rings:[...parent.rings,hole.rings[0].toReversed()],corners:8};
+const inCourt=inspect([court,hole]);
+assert.notEqual(inCourt.get(court).group,inCourt.get(hole).group);
+assert.equal(inCourt.get(hole).party[1],126);
+
+// Even if a road probe behind the neighbour returns primary, the common
+// wall must remain solid, grounded and present when the neighbour drops out.
+const city=makeCityMesh([parent,next],{road:()=>2},{lat:0,size:768},1024,1024);
+let joint=0,doors=0;
+for(let i=0;i<city.anchors[2];i++) {
+  const k=3*i;
+  assert.equal(city.layer[2*i+1],parent.key>>>24);
+  if(city.layer[2*i]===named.gf_lobby.index)doors++;
+  if(city.normal[k]!==127)continue;
+  assert.equal(city.pos[k],156-512);
+  assert.equal(city.layer[2*i],named.blank_stucco.index);
+  joint++;
+}
+assert.ok(joint>=4&&doors>0);
+assert.equal(city.ends.length,2);
+assert.equal(city.pos[1],parent.height);
+assert.equal(city.pos[3*city.anchors[2]+1],next.height);
+assert.deepEqual(plans,before);
+console.log('PASS nested, raised and adjoining World towers, surveyed finishes, courtyard and solid party wall');

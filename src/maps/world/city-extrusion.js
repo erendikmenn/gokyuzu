@@ -4,6 +4,7 @@ import { styleFor, repeats, storeys } from './city-styles.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { vertexBudget } from './city-profile.js';
+import { towerFronts } from './city-facade-parts.js';
 
 function flatten(rings,scale,half) {
   const flat=[],holes=[];
@@ -75,11 +76,13 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
 
   const axis={};
   const scale=span/extent,lon=(x+.5)*360/16384-180;
+  const fronts=ranks?null:towerFronts(buildings,lat,lon,scale,extent/2);
   for(const b of buildings) {
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
     if(n+corners*5>capacity)continue;
-    const style=b.style||styleFor(b,lat,lon);
+    const front=fronts?.get(b);
+    const style=b.style||front?.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
     const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&roofPitch(flat,height,style);
     const top=peak?peak.eave:height;
@@ -126,9 +129,10 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
         const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
         const street=r===0&&(shop||!narrow&&style.rear)
           ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length):0;
-        const cell=narrow?style.side:!street&&style.rear?style.rear:style.wall;
+        const party=front?.party?.[i]||0;
+        const cell=narrow||party>=top?style.side:!street&&style.rear?style.rear:style.wall;
         if(shop&&(street===2||street===1&&top<9)) {
-          wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,band,style.tint,true);
+          wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,party?style.side:band,style.tint,!party);
           lower=bottom=band.height;
           space-=4;
         }
