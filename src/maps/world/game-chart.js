@@ -139,29 +139,36 @@ export function movingChart(utm,span=56000) {
 // leave the next explicit request (e.g. reopening J) free to try again.
 // The HUD owns its rolling pages. Only a remote pan has its own signal.
 function sheet(lon,lat,span,pages){
-  let ready,loading,failed=false;
-  const result={image(){
+  let ready,loading,partial,failed=false;
+  function load(){
     if(ready)return ready;
     const job=loading=pages || new AbortController();
-    return ready=draw(lon,lat,span,pages,job.signal).catch(()=>null).then(image=>{
+    return ready=draw(lon,lat,span,pages,job.signal,partial).catch(()=>partial||null).then(image=>{
       if(loading!==job)return null;
       loading=null;
       if(!image){
         failed=true;
         ready=null;
-      }else if(pages && failed){
-        // The HUD keys off this function. Refresh it once after recovery,
+      }else{
+        // The HUD keys off this function. Refresh after a recovery,
         // never on failure (which would retry on every animation frame).
-        result.image=()=>ready;
+        if(pages && (failed||partial))result.image=()=>load();
+        failed=false;
+        partial=image.unread?.size?image:null;
       }
       return image;
     });
+  }
+  const result={image:load,reopen(){
+    if(loading || !partial)return false;
+    ready=null;
+    return true;
   }};
   // A native edge is queried on every HUD update. Attempt its warm-up
   // once per sheet. A visible HUD or J can still request image() directly.
   if(pages)result.preload=()=>{if(!ready&&!failed)result.image();};
   if(!pages)result.cancel=()=>{
-    if(!loading)return failed && !ready;
+    if(!loading)return result.reopen() || (failed && !ready);
     loading.abort();
     ready=loading=null;
     return true;
@@ -202,7 +209,7 @@ function rollingPages() {
   };
 }
 
-async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
+async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previous) {
   const regional = span>150000;
   const width = regional?1024:768, height = width;
   const canvas = document.createElement('canvas');
@@ -213,8 +220,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   const ctx = canvas.getContext('2d', {alpha: !!drawPage,willReadFrequently:cpu});
   ctx.fillStyle = '#193650';
   if(!drawPage)ctx.fillRect(0, 0, width, height);
-  let painted = 0;
-  const missing=[];
+  const painted=[],unread=new Set(),missing=[];
   const mx = 111320 * Math.max(.08, Math.cos(lat*Math.PI/180)), my = 111132;
   const px = width * mx / span, py = height * my / span;
   const u = lon + 180, v = 90 - lat;
@@ -223,6 +229,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
     for (let j = Math.max(0, Math.floor((v-span/(2*my))*n)); j <= Math.min(180*n-1, Math.floor((v+span/(2*my))*n)); j++)
       for (let i = Math.floor((u-span/(2*mx))*n); i <= Math.floor((u+span/(2*mx))*n); i++) {
         const x = (i+360*n)%(360*n), key = n+'/'+x+'/'+j+'.webp';
+        if(previous && !previous.unread.has(key))continue;
         const native = n>=1 && globalThis.irtifaHasAsset?.('s2/'+key);
         const name = (native?'s2/':'v1/')+key;
         if(n<1 && (j<0 || j>=36)) continue;
@@ -232,16 +239,21 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
             r:Math.round(width/2+((i+1)/n-u)*px),b:Math.round(height/2+((j+1)/n-v)*py)});
           continue;
         }
+        unread.add(key);
         jobs.push(async () => {
           if(signal?.aborted)return;
           const left = Math.round(width/2 + (i/n-u)*px);
           const top = Math.round(height/2 + (j/n-v)*py);
           const right = Math.round(width/2 + ((i+1)/n-u)*px);
           const bottom = Math.round(height/2 + ((j+1)/n-v)*py);
+          function done(){
+            unread.delete(key);
+            painted.push({n,left,top,right,bottom});
+          }
           const tileAt=n<1 ? {x:Math.round(x*5),y:j*5,n:1,wholePage:true} : {x,y:j,n};
           if(drawPage){
             if(await drawPage(ctx,tileAt,[left,top,right-left,bottom-top],signal)){
-              painted++;
+              done();
               return;
             }
             if(signal?.aborted)return;
@@ -251,7 +263,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
           if(cached){
             ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(cached,left,top,right-left,bottom-top);
-            painted++;
+            done();
             return;
           }
           let bytes;
@@ -264,7 +276,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
             if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(source, left, top, right-left, bottom-top);
             if(source!==tile)pages?.keep(name,source);
-            painted++;
+            done();
           } finally { tile.close(); }
         });
       }
@@ -287,13 +299,29 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal) {
   if(regional)await layer(.2);
   else {await layer(1);await layer(4);}
   if(signal?.aborted)return null;
-  if(!painted)throw new Error('Empty local chart');
+  if(!painted.length)throw new Error('Empty local chart');
   const img=regional ? await regionalInk(canvas,gaps,signal,chartTile) : tone(canvas);
   if(!img || signal?.aborted)return null;
-  const result={img,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
-    // The coast and land are fully opaque after tinting. The
-    // navigation chart can skip underpainting it within these bounds.
+  const result=previous||{img,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
     meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2,opaque:true}};
+  if(unread.size || previous){
+    // Grading fills missing areas with the sea colour. Copy only successful
+    // rectangles into a transparent sheet so J keeps its backing underneath.
+    // On repair, put coarse pages *behind* already loaded district detail.
+    if(!previous){
+      result.img=document.createElement('canvas');
+      result.img.width=width; result.img.height=height;
+    }
+    const g=result.img.getContext('2d');
+    for(const {n,left,top,right,bottom} of painted){
+      g.globalCompositeOperation=n>1?'source-over':'destination-over';
+      const w=right-left,h=bottom-top;
+      g.drawImage(img,left,top,w,h,left,top,w,h);
+    }
+    g.globalCompositeOperation='source-over';
+    result.unread=unread;
+    result.meta.opaque=!unread.size;
+  }
   if(missing.length)chartDetails(result,missing,span);
   return result;
 }

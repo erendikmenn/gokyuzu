@@ -188,6 +188,41 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     await settle();
     check('J retries both failed charts without panning',local===first.local*2 && wide===first.wide*2,JSON.stringify([first,local,wide]));
     lost.map.close();chartAt.dispose();chartAround.dispose();
+
+    // Four pages straddle this chart centre in both layers. Only the
+    // northwest quadrant arrives. A redraw must not retry, an explicit
+    // reopen must request only the three holes and retain the old image.
+    const calls=[new Map(),new Map()];
+    let retry=false;
+    globalThis.irtifaAtlas=async tile=>{
+      const counts=calls[+!!tile.wholePage];
+      const key=tile.x+'/'+tile.y;
+      counts.set(key,(counts.get(key)||0)+1);
+      if(!retry && counts.size!==1)return null;
+      return {width:512,height:512,close(){}};
+    };
+    const near=movingChart(grid),far=movingChart(grid,430000);
+    const partial=open('a320neo',MAPS[0]);
+    partial.world.terrain={chartAt:near,chartAround:far};
+    partial.map.lookAt(2000,-9000,1/95);
+    const cycle=async()=>{for(let i=0;i<12;i++){partial.frame();await new Promise(setImmediate);}};
+    await cycle();
+    const point={x:2000,z:-9000};
+    const before=await Promise.all([near(point).image(),far(point).image()]);
+    check('partial J keeps the backing under unavailable pages',before.every(m=>m?.img&&!m.meta.opaque));
+    const total=m=>[...m.values()].reduce((a,b)=>a+b,0);
+    check('J partial sheets settle with one fetch per quadrant',calls.every(m=>m.size===4 && total(m)===4));
+    partial.map.close();partial.frame();retry=true;partial.map.open();
+    await cycle();
+    const after=await Promise.all([near(point).image(),far(point).image()]);
+    check('J fills only missing quarters on reopen',calls.every(m=>total(m)===7 && [...m.values()][0]===1),
+      JSON.stringify(calls.map(m=>[...m.values()])));
+    check('J retains the original partial canvas during recovery',
+      after.every((m,i)=>m?.meta.opaque && m.img===before[i]?.img));
+    partial.map.close();partial.frame();partial.map.open();
+    await cycle();
+    check('J retains complete sheets on subsequent opens',calls.every(m=>total(m)===7));
+    partial.map.close();near.dispose();far.dispose();
     delete globalThis.irtifaAtlas;
   } finally {
     delete globalThis.irtifaSurface;

@@ -364,7 +364,7 @@ export function createNavMap({ hud, route }) {
   const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
-  let localChart, localImage, overview, wideSheet, wideImage, requestedWide;
+  let localChart, localImage, overview, wideSheet, wideImage, requestedWide, reopened=false;
   const airportInfo = code => localChart?.airportNames?.[code] || AIRPORTS[code];
   function cancelWide(){
     if (requestedWide?.cancel?.()) requestedWide = null;
@@ -383,17 +383,20 @@ export function createNavMap({ hud, route }) {
   function currentCharts(){
     const point = flight?.position;
     const chart = point && world?.terrain?.chartAt?.(point);
-    if(chart !== localChart) {
+    const changed=chart!==localChart;
+    const repair=!changed && reopened && chart?.reopen?.();
+    reopened=false;
+    if(changed) {
       localImage?.cancel?.();
       if(!chart?.geo)survey.close();
       localChart=chart;
       localImage=null;
       tiles.setWorld(chart || world);
       chartRevision++;
-      if(chart) loadBayMap(chart.image).then(img=>{
-        if(localChart===chart) { localImage=img; chartRevision++; dirty=true; }
-      });
     }
+    if(chart && (changed || repair)) loadBayMap(chart.image).then(img=>{
+      if(localChart===chart) { localImage=img; sourceChart=null; chartRevision++; dirty=true; }
+    });
   }
   // Feather only the J overlay, never the original menu or navigation
   // assets. Cache one masked image while zooming; no per-frame readbacks.
@@ -1544,6 +1547,8 @@ export function createNavMap({ hud, route }) {
       // A failed HUD sheet can recover without moving the aircraft.
       // The terrain still deduplicates reads if one is in progress.
       if (localChart?.geo && !localImage) localChart = null;
+      // A partially loaded sheet stays visible during its one retry per open.
+      reopened=true;
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
