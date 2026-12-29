@@ -17,12 +17,13 @@ globalThis.OffscreenCanvas=class {
         // A single fully dry second texel on the left edge.
         data.fill(0);data[512*4+3]=255;
       }
+      if(this.alpha===117)for(let i=0;i<512*512;i++)data[4*i+3]=(3*(i%512)+41*(i>>9))%256;
       return {data};
     },
   };}
 };
 const renderer={initTexture(){},copyTextureToTexture(){}};
-async function join(n,mask,longitude=0,parent) {
+async function join(n,mask,longitude=0,parent,fill) {
   const at=(x,y)=>({lon:longitude+x/(512*n),lat:-y/(512*n),altitudeM:500});
   const ids=new Map();
   for(let dy=-1;dy<=0;dy++)for(let dx=-1;dx<=0;dx++) {
@@ -30,18 +31,23 @@ async function join(n,mask,longitude=0,parent) {
     const alpha=mask[dx+1+(dy+1)*2];
     if(alpha!=null)ids.set('s2/'+n+'/'+x+'/'+y+'.webp',alpha);
     if(parent!=null){
-      const px=((longitude+540)*20+dx)%7200,py=1800+dy;
-      ids.set('s2/20/'+px+'/'+py+'.webp',parent);
+      const p=n===50?20:4;
+      const px=((longitude+540)*p+dx)%(360*p),py=90*p+dy;
+      ids.set('s2/'+p+'/'+px+'/'+py+'.webp',parent);
     }
+  }
+  if(fill!=null)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    ids.set('s2/'+n+'/'+(180*n+dx)+'/'+(90*n+dy)+'.webp',fill);
   }
   globalThis.irtifaHasAsset=id=>ids.has(id);
   globalThis.irtifaSurface=async id=>ids.has(id)?new Uint8Array([ids.get(id)]):null;
   const u={},layer=createSurveyImagery(renderer,u,{id:n===50?'high':'low'});
   for(let i=0;i<25;i++){layer.update(at(.01,.01),.17);await new Promise(r=>setImmediate(r));}
-  assert.equal(layer.stats.waterRimKiB,2*ids.size);
+  assert.equal(layer.stats.contactPages,ids.size);
+  assert.equal(layer.stats.waterRimKiB,0,'full masks also supply border alpha');
   const before=reads;
-  return {at:(x,y)=>layer.water(at(x,y)),cells:u.uPhotoPage.value,
-    close(){assert.equal(reads,before);layer.dispose();assert.equal(layer.stats.waterRimKiB,0);}};
+  return {at:(x,y)=>layer.water(at(x,y)),cells:u.uPhotoPage.value,stats:layer.stats,
+    close(){assert.equal(reads,before);layer.dispose();assert.equal(layer.stats.waterRimKiB,0);assert.equal(layer.stats.contactPages,0);assert.equal(layer.stats.waterMaskKiB,0);}};
 }
 // At a missing northwest corner the shader's surveyJoin has zero
 // support. A partial fine blend would report 255/4 = 63.75 (water)
@@ -101,10 +107,10 @@ for(const longitude of [0,-180])for(const wet of [false,true]) {
   assert.equal(jobs.length,2);
   jobs[0].resolve(new Uint8Array([255]));
   await tick(8);
-  assert.equal(layer.stats.waterRimKiB,8,'aborted diagonal never installed');
+  assert.equal(layer.stats.contactPages,4,'aborted diagonal never installed');
   jobs[1].resolve(new Uint8Array([0]));
   await tick(8);
-  assert.equal(layer.stats.waterRimKiB,10);
+  assert.equal(layer.stats.contactPages,5);
   assert.equal(layer.water(here),true,'only the fresh diagonal restores fine water');
   layer.dispose();
 }
@@ -144,4 +150,56 @@ for(const n of [20,50]) {
   neighbour.w=2;neighbour.x+=3;assert.equal(pair.at(-.005,2),null,'stale modulo slot');
   pair.close();
 }
-console.log('PASS 20/50 contact at four-way and date line joins, fractional rims, gaps, expiry and disposal');
+
+// Full geographic transitions extend far beyond the half-pixel sample.
+// Reproduce both signs of the contact, with one missing side or corner,
+// then probe the entire fade at 1/4-pixel spacing and on the date line.
+const age=t=>{t=Math.min(1,t);return t*t*(3-2*t);};
+for(const n of [50,20])for(const lon of [0,-180])for(const absent of [0,1,2]){
+  for(const fine of [0,255,35,156]){
+    const parent=fine<80?255:0;
+    const group=[fine,fine,fine,fine];group[absent]=null;
+    const edge=await join(n,group,lon,parent);
+    const passed=[];
+    for(const offset of [.49,.51,...Array.from({length:260},(_,i)=>.25*i)]) {
+      const t=age(offset/(512*.105));
+      const support=absent===0?1-(1-t)**2:t;
+      const expected=parent+(fine-parent)*support<80;
+      assert.equal(edge.at(offset,offset),expected,'full blend '+[n,lon,absent,fine,offset]);
+      if(passed.at(-1)!==expected)passed.push(expected);
+    }
+    assert.equal(passed.length,2,'only one threshold crossing');
+    edge.close();
+  }
+}
+
+// On the exact geographic boundary, the youngest of four pages sets
+// support. A steadily arriving page must change the contact at most once.
+for(const n of [50,20]) {
+  const fade=await join(n,[0,0,0,0],0,255);
+  const youngest=fade.cells.find(c=>c.x===180*n-1&&c.y===90*n-1);
+  for(let i=0;i<=100;i++){
+    youngest.z=i/100;
+    assert.equal(fade.at(.01,.01),(1-age(youngest.z))*255<80,'geographic age '+i);
+  }
+  fade.close();
+  const unsupported=await join(n,[null,0,0,0]);
+  assert.equal(unsupported.at(.51,.51),null,'nearly invisible detail cannot invent coverage');
+  assert.equal(unsupported.at(37,37),null,'missing parent doubles the geographic fade');
+  assert.equal(unsupported.at(108,108),true,'fully supported water');
+  unsupported.close();
+}
+const coarse=await join(20,[null,null,null,null],0,0);
+assert.equal(coarse.at(.5,.5),null,'4/degree is a background only');
+coarse.close();
+// All blocks in this alternating field are nonuniform, exercising the
+// worst-case allocation and exact linear lookup at and between centres.
+const blocks=await join(50,[],0,null,117);
+assert.equal(blocks.stats.waterMaskKiB,9*258);
+for(let y=0;y<512;y+=7)for(let x=0;x<512;x+=3){
+  const value=(3*x+41*y)%256;
+  assert.equal(blocks.at(x+.5,y+.5),value<80,'centre '+[x,y]);
+  if(x<511)assert.equal(blocks.at(x+.75,y+.5),(.75*value+.25*((value+3)%256))<80,'linear '+[x,y]);
+}
+blocks.close();
+console.log('PASS contact at 4/20/50 fades, four-way joins, fractional borders, expiry and disposal');

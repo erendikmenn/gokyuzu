@@ -9,6 +9,7 @@ const wrap = (x, m) => ((x % m) + m) % m;
 const geoKey = key => 's2/' + key + '.webp';
 const tileKey = key => 'v1/' + key + '.webp';
 const side = 512;
+// Absorb only lon/lat round-off at an exact texel centre.
 const edgeEpsilon = 1e-8;
 
 // At 16× a 20/° page can pass beneath the aircraft before a live request
@@ -82,47 +83,79 @@ function groundTone(rgba) {
   };
 }
 
-// The shader's linear footprint crosses pages in the outer half texel.
-// Keep the four alpha strips, not four full-resolution 8-bit masks. The
-// fine and detail rings together require at most 18 * 2 KiB extra.
-function captureRim(rgba,rims,slot) {
-  const rim=rims[slot]??=new Uint8Array(4*side);
-  for(let i=0;i<side;i++) {
-    rim[i]=rgba[4*i*side+3];
-    rim[side+i]=rgba[4*(i+1)*side-1];
-    rim[2*side+i]=rgba[4*i+3];
-    rim[3*side+i]=rgba[4*((side-1)*side+i)+3];
+// Two common cases need no full alpha image. Uniform pages store a single
+// byte, two-colour pages keep a one-bit index. Antialiased coastlines use
+// 16×16 blocks. Constant blocks only occupy one word in the lookup table.
+function packedAlpha(rgba,previous) {
+  const first=rgba[3];
+  let i=7;
+  while(i<rgba.length && rgba[i]===first)i+=4;
+  if(i>=rgba.length)return first;
+  const second=rgba[i];
+  while(i<rgba.length && (rgba[i]===first||rgba[i]===second))i+=4;
+  if(i>=rgba.length) {
+    const bits=previous?.bits??new Uint8Array(side*side/8);
+    for(let j=0,k=3;j<bits.length;j++,k+=32) {
+      bits[j]=(rgba[k]===first) | ((rgba[k+4]===first)<<1) | ((rgba[k+8]===first)<<2) | ((rgba[k+12]===first)<<3)
+             | ((rgba[k+16]===first)<<4) | ((rgba[k+20]===first)<<5) | ((rgba[k+24]===first)<<6) | ((rgba[k+28]===first)<<7);
+    }
+    return {bits,first,second,byteLength:bits.byteLength};
   }
+  const index=previous?.index??new Uint16Array(32*32);
+  let dirty=0;
+  for(let block=0;block<index.length;block++){
+    const start=((block>>5)*side+(block&31))*64+3,value=rgba[start];
+    index[block]=value;
+    search:for(let y=0;y<16;y++){
+      const line=start+y*side*4;
+      for(let x=line;x<line+64;x+=4)if(rgba[x]!==value){
+        index[block]=256+dirty++;
+        break search;
+      }
+    }
+  }
+  const data=new Uint8Array(256*dirty);
+  for(let block=0;block<index.length;block++)if(index[block]>=256){
+    let dest=(index[block]-256)*256;
+    const start=((block>>5)*side+(block&31))*64+3;
+    for(let y=0;y<16;y++) {
+      const line=start+y*side*4;
+      for(let x=line;x<line+64;x+=4)data[dest++]=rgba[x];
+    }
+  }
+  return {index,data,byteLength:index.byteLength+data.byteLength};
 }
 
-function rimAlpha(rim,edge,t) {
-  const p=Math.min(side-1,Math.max(0,t-.5));
-  const i=Math.floor(p),start=edge*side;
-  const a=rim[start+i];
-  return a+(rim[start+Math.min(i+1,side-1)]-a)*(p-i);
+function alphaAt(mask,x,y) {
+  if(mask.bits) {
+    const i=y*side+x;
+    return mask.bits[i>>3]&(1<<(i&7))?mask.first:mask.second;
+  }
+  const entry=mask.index[(y>>4)*32+(x>>4)];
+  return entry<256?entry:mask.data[(entry-256)*256+(y&15)*16+(x&15)];
+}
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t*t*(3-2*t);
+function pixel(value) {
+  const p=Math.max(0,Math.min(side-1,value-.5)),i=Math.round(p);
+  return Math.abs(p-i)<edgeEpsilon?i:p;
+}
+function pageAlpha(mask,u,v) {
+  if(typeof mask==='number')return mask;
+  const x=pixel(u),y=pixel(v);
+  const left=Math.floor(x),top=Math.floor(y);
+  const right=Math.min(side-1,left+1),bottom=Math.min(side-1,top+1);
+  return mix(mix(alphaAt(mask,left,top),alphaAt(mask,right,top),x-left),
+             mix(alphaAt(mask,left,bottom),alphaAt(mask,right,bottom),x-left),y-top);
 }
 
-// Match the exact source texel. Averaging a 4x4 block erased narrow
-// banks and piers. Read each arriving page once on a CPU canvas and
-// retain a boolean for uniform pages or one bit per pixel on coasts.
-function maskOf(image,canvas,previous,tones,tile,rims) {
+function maskOf(image,canvas,previous,tones,tile) {
   if(!canvas)return null;
   canvas.clearRect(0,0,side,side);
   canvas.drawImage(image,0,0);
   const rgba=canvas.getImageData(0,0,side,side).data;
-  captureRim(rgba,rims,tile.slot);
   if(tile.n===20)tones[tile.slot]=groundTone(rgba);
-  const wet=rgba[3]<80;
-  let i=7;
-  while(i<rgba.length&&(rgba[i]<80)===wet)i+=4;
-  if(i>=rgba.length)return wet;
-  const bits=previous instanceof Uint8Array?previous:new Uint8Array(side*side/8);
-  // Overwrite every byte, including any reused slot's old land pixels.
-  for(let j=0,k=3;j<bits.length;j++,k+=32) {
-    bits[j]=(rgba[k]<80) | ((rgba[k+4]<80)<<1) | ((rgba[k+8]<80)<<2) | ((rgba[k+12]<80)<<3)
-           | ((rgba[k+16]<80)<<4) | ((rgba[k+20]<80)<<5) | ((rgba[k+24]<80)<<6) | ((rgba[k+28]<80)<<7);
-  }
-  return bits;
+  return packedAlpha(rgba,previous);
 }
 
 export function createSurveyImagery(renderer, u, quality) {
@@ -134,7 +167,7 @@ export function createSurveyImagery(renderer, u, quality) {
   maps.needsUpdate = true;
   renderer.initTexture(maps);
   const cells = Array.from({length:40},()=>new T.Vector4(-1,-1,0,0));
-  const masks = Array(40).fill(null), rims=Array(40).fill(null), tones=Array(27).fill(null), offsets=new T.Vector3();
+  const masks = Array(40).fill(null), tones=Array(27).fill(null), offsets=new T.Vector3();
   const coverage = globalThis.OffscreenCanvas ? new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true}) : null;
   const parts = ['uGeoWhole','uGeoLocal','uGeoBasis','uGeoPhase'].map(k=>(u[k]={value:new T.Vector2()}).value);
   u.uWorldImages = {value:maps};
@@ -177,10 +210,8 @@ export function createSurveyImagery(renderer, u, quality) {
     const kind=source?.kind ?? (isBlueMarble(image)?1:0);
     const previous=masks[tile.slot];
     if(tile.n===20)tones[tile.slot]=null;
-    const priorBytes=rims[tile.slot]?.byteLength||0;
-    const next=kind===2&&tile.n>=20?maskOf(image,coverage,previous,tones,tile,rims):null;
-    if(next===null)rims[tile.slot]=null;
-    stats.waterRimKiB+=((rims[tile.slot]?.byteLength||0)-priorBytes)/1024;
+    const next=kind===2&&tile.n>=4?maskOf(image,coverage,previous,tones,tile):null;
+    stats.contactPages+=(next!==null)-(previous!==null);
     stats.waterMaskKiB+=((next?.byteLength||0)-(previous?.byteLength||0))/1024;
     masks[tile.slot]=next;
     cells[tile.slot].set(tile.x,tile.y,0,kind);
@@ -189,7 +220,8 @@ export function createSurveyImagery(renderer, u, quality) {
   },has?t=>t.wide||t.n===1||survey(t)||has(tileKey(t.key)):null);
   const stats=stream.stats;
   stats.imageryMiB=maps.image.depth;
-  stats.waterRimKiB=stats.waterMaskKiB=0;
+  // Rim texels are now read from the same packed alpha as the interior.
+  stats.contactPages=stats.waterRimKiB=stats.waterMaskKiB=0;
   let age=1, lastLon, lastLat, live;
   function update(p,dt) {
     if (live!==globalThis.irtifaWorldLive) { live=globalThis.irtifaWorldLive;stream.plan([]);age=1; }
@@ -220,51 +252,64 @@ export function createSurveyImagery(renderer, u, quality) {
       break;
     }
   }
-  // Match photoLayer's two horizontal blends followed by the vertical
-  // blend. A stale modulo slot, legacy image or polar neighbour has no
-  // authority. The ordinary interior query still reads just one bit.
-  function adjacentRim(x,y,n,b) {
-    if(y<0||y>=180*n)return null;
+  // Reproduce photoLayer at wheel range. Age, missing neighbours and the
+  // preceding level control the full 10.5–21% feather. The outer half
+  // texel is a separate, much narrower, linear filtering footprint.
+  function neighbour(x,y,n,b,kind) {
+    if(y<0||y>=180*n)return -1;
     x=wrap(x,360*n);
     const slot=b+x%3+3*(y%3),c=cells[slot];
-    return c.x===x&&c.y===y&&c.w===2&&c.z>.8?rims[slot]:null;
+    return c.x===x&&c.y===y&&c.w===kind&&c.z>0?slot:-1;
   }
-  function covered(lon,lat,n,b) {
+  const opacity=slot=>slot<0?0:smooth(cells[slot].z);
+  // Bound unknown coverage by both possible inputs instead of calling a
+  // legacy RGB estimate, a missing ancestor or a stale modulo slot dry.
+  let lower,upper,detail;
+  function contact(lon,lat,n,b,parent) {
     const a=wrap((lon+180)*n,360*n),d=(90-lat)*n;
     const x=Math.floor(a),y=Math.floor(d),slot=b+x%3+3*(y%3);
-    const mask=masks[slot],c=cells[slot];
-    if(mask===null||c.x!==x||c.y!==y||c.z<=.8)return null;
+    const c=cells[slot];
+    if(y<0||y>=180*n||c.x!==x||c.y!==y||c.z<=0)return 0;
+    const mask=c.w===2?masks[slot]:null;
     const u=side*(a-x),v=side*(d-y);
-    const tx=.5-Math.min(u,side-u),ty=.5-Math.min(v,side-v);
-    // Avoid a false tap from the lon/lat round trip at a texel centre.
-    if(tx>edgeEpsilon||ty>edgeEpsilon) {
+    const ex=Math.min(u,side-u),ey=Math.min(v,side-v);
+    const width=.105*side*2/(1+parent);
+    let support=smooth(c.z);
+    let land=mask===null?0:pageAlpha(mask,u,v);
+    if(Math.min(ex,ey)<width) {
       const dx=u<side/2?-1:1,dy=v<side/2?-1:1;
-      // Left, right, top and bottom strips. XOR 1 selects the opposite side.
-      const h=dx<0?0:1,k=dy<0?2:3;
-      const eastWest=tx>edgeEpsilon&&adjacentRim(x+dx,y,n,b);
-      const northSouth=ty>edgeEpsilon&&adjacentRim(x,y+dy,n,b);
-      const corner=eastWest&&northSouth&&adjacentRim(x+dx,y+dy,n,b);
-      // surveyJoin suppresses a whole fine sample at an incomplete
-      // seam, including a missing diagonal with both sides present.
-      // Let water() try its parent instead of inventing a partial row.
-      if((tx>edgeEpsilon&&!eastWest)||(ty>edgeEpsilon&&!northSouth)||
-         (eastWest&&northSouth&&!corner))return null;
-      let land=eastWest?rimAlpha(rims[slot],h,v):rimAlpha(rims[slot],k,u);
-      if(eastWest)land+=(rimAlpha(eastWest,h^1,v)-land)*tx;
-      if(northSouth) {
-        let row=rimAlpha(northSouth,k^1,u);
-        if(corner)row+=(rimAlpha(corner,h^1,dy<0?side:0)-row)*tx;
-        land+=(row-land)*ty;
+      const ew=ex<width?neighbour(x+dx,y,n,b,c.w):-1;
+      const ns=ey<width?neighbour(x,y+dy,n,b,c.w):-1;
+      const corner=ew>=0&&ns>=0?neighbour(x+dx,y+dy,n,b,c.w):-1;
+      const horizontal=ex<width?Math.min(support,opacity(ew)):support;
+      const vertical=ey<width?Math.min(support,opacity(ns)):support;
+      const diagonal=Math.min(horizontal,vertical,ex<width&&ey<width?opacity(corner):1);
+      const tx=smooth(Math.min(1,ex/width)),ty=smooth(Math.min(1,ey/width));
+      support=mix(mix(diagonal,vertical,tx),mix(horizontal,support,tx),ty);
+      if(mask!==null && support>0) {
+        const fx=.5-ex,fy=.5-ey,h=dx<0?side:0,k=dy<0?side:0;
+        if(fx>edgeEpsilon&&ew>=0)land=mix(land,pageAlpha(masks[ew],h,v),fx);
+        if(fy>edgeEpsilon&&ns>=0) {
+          let row=pageAlpha(masks[ns],u,k);
+          if(fx>edgeEpsilon&&corner>=0)row=mix(row,pageAlpha(masks[corner],h,k),fx);
+          land=mix(land,row,fy);
+        }
       }
-      return land<80;
     }
-    if(typeof mask==='boolean')return mask;
-    const i=Math.floor(v)*side+Math.floor(u);
-    return (mask[i>>3]&(1<<(i&7)))!==0;
+    if(n>=20&&mask!==null)detail=true;
+    lower=mix(lower,land,support);
+    upper=mix(upper,mask===null?255:land,support);
+    return support;
   }
   function water({lon,lat}) {
-    // A uniform dry page is authoritative over a coarser wet page.
-    return covered(lon,lat,50,31)??covered(lon,lat,20,18);
+    // 4/degree supplies the background at a fading edge, never a new
+    // standalone contact mask in a region with no 20/50 survey.
+    lower=0;upper=255;detail=false;
+    const base=contact(lon,lat,4,9,1);
+    const near=contact(lon,lat,20,18,base);
+    if(high)contact(lon,lat,50,31,near);
+    if(!detail)return null;
+    return lower>=80?false:upper<80?true:null;
   }
   function infield({lon,lat}) {
     const x=wrap(Math.floor((lon+180)*20),7200),y=Math.floor((90-lat)*20);
@@ -273,5 +318,8 @@ export function createSurveyImagery(renderer, u, quality) {
     tone.mix=c.z;
     return tone;
   }
-  return {stats,update,water,infield,dispose(){stream.dispose();maps.dispose();masks.fill(null);rims.fill(null);tones.fill(null);stats.waterRimKiB=stats.waterMaskKiB=0;}};
+  return {stats,update,water,infield,dispose(){
+    stream.dispose();maps.dispose();masks.fill(null);tones.fill(null);
+    stats.contactPages=stats.waterRimKiB=stats.waterMaskKiB=0;
+  }};
 }

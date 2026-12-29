@@ -39,8 +39,11 @@ console.log('PASS bounded 40-slot survey array, date line, height, mobile, water
 // The active 50/° page contains a one-texel pier and isolated water
 // texels. The 20/° parent is wet everywhere, including under the pier.
 let reads=0,mode=1;
-globalThis.irtifaHasAsset=id=>id.startsWith('s2/20/')||id==='s2/50/'+(8997+mode*3)+'/4500.webp';
-globalThis.irtifaSurface=async id=>globalThis.irtifaHasAsset(id)?new Uint8Array([id.startsWith('s2/50/')?mode:0]):null;
+// Keep all eight neighbours installed so the protected bits exercise
+// a fully visible fine page, independently of the edge fade fixtures.
+const active=id=>id==='s2/50/'+(8997+mode*3)+'/4500.webp';
+globalThis.irtifaHasAsset=id=>id.startsWith('s2/20/')||id.startsWith('s2/50/');
+globalThis.irtifaSurface=async id=>globalThis.irtifaHasAsset(id)?new Uint8Array([active(id)?mode:0]):null;
 globalThis.createImageBitmap=async blob=>({
   width:512,height:512,mode:new Uint8Array(await blob.arrayBuffer())[0],close(){}
 });
