@@ -21,7 +21,7 @@ const apronViews=[
   [2.5,38,34,1,13,.5],
 ];
 
-export function serviceShot(t,id,actors,aspect=16/9,view=0) {
+export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
   const nose=t.guide.p, {hold,door,fuel}=serviceLayout(id);
   const point=(d,r,y,origin=nose)=>({...atStand(origin,d,r),y});
   const mix=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
@@ -91,7 +91,13 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0) {
     }
     default: {
       const [d,r,h,u,v,y]=apronViews[view];
-      return {...shot(point(d,r,h),point(u,v,y)),apron:true};
+      const far=shot(point(d,r,h),point(u,v,y));
+      if(!apron || apron(far.eye.x,far.eye.z,3))return {...far,apron:true};
+      // Stay airside even with a long nose and a narrow screen. Raising
+      // the lens keeps both parked trucks inside the frame without ever
+      // backing through the glass wall or into the adjacent stand.
+      const high=Math.max(22,h)*Math.max(1,1.53/aspect);
+      return {eye:point(12,32.5,high,t.stop),focus:point(1,14.5,1.5,t.stop),apron:true};
     }
   }
 }
@@ -135,19 +141,20 @@ export function serviceCamera(world,id,panel){
     }
     if(rig.mode!=='chase'||t.phase==='taxi'){end(false);return;}
     const p=t.guide.p,ground=world.getGroundHeight(p.x,p.z);
-    let shot=serviceShot(t,id,actors,camera.aspect);
+    let shot=serviceShot(t,id,actors,camera.aspect,view?.index,view?.apron);
     if(shot.apron) {
       // Probe once on entry and after a resize or stand change. Late
       // regional geometry can move the view outwards but never oscillate.
       if(!view||view.trip!==t||view.aspect!==camera.aspect||
          Math.hypot(p.x-view.x,p.z-view.z)>1||Math.abs(p.h-view.h)>1) {
-        view={trip:t,aspect:camera.aspect,x:p.x,z:p.z,h:p.h,frames:0,
+        const field=world.terrain?.fields?.find(f=>f.gate?.icao===t.icao);
+        view={trip:t,aspect:camera.aspect,x:p.x,z:p.z,h:p.h,frames:0,apron:field?.inServiceArea,
           index:t.stop?.bridge||t.access==='bridge'?1:0};
+        shot=serviceShot(t,id,actors,camera.aspect,view.index,view.apron);
       }
-      if(view.index)shot=serviceShot(t,id,actors,camera.aspect,view.index);
       if(!(view.frames++%40)){
         while(view.index<apronViews.length-1 && !clearView(world,ground,p,shot))
-          shot=serviceShot(t,id,actors,camera.aspect,++view.index);
+          shot=serviceShot(t,id,actors,camera.aspect,++view.index,view.apron);
       }
     } else view=null;
     const {eye,focus}=shot;

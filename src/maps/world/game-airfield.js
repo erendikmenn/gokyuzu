@@ -1224,6 +1224,9 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   let disposed=false;
   return {
     x, z, elevation, radius, gate, needsTiles: !!stream,
+    // The service camera shares the exact cut made for this apron. World
+    // terminal panels are drawn even where no regional collider is present.
+    inServiceArea(px,pz,pad=0){return clearance.service.contains(px-x,pz-z,-pad);},
     get surveyReady() { return !stream || stream.surveyReady; },
     get cab() { return bridge?.cab || null; },
     apronMeshes() {return stream?.apronMeshes() || [];},
