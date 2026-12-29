@@ -23,11 +23,11 @@ function finalExchange(rows, {to, runway, aircraft}) {
   for (const row of rows) {
     if (!/on final|cleared to land/i.test(row.line)) continue;
     if (prior && complete.length < expected.length) {
-      // An alert during decode leaves no cut. Time an unfinished exchange
-      // from the last source stop to the next start, including queue time.
-      const gap = row.startAt - prior.endAt;
-      if (prior.cut && !(gap >= 0)) return false;
-      // Subtracting two large simulation timestamps can round 12 s up.
+      // A frame hitch can advance the audio clock further than the flight.
+      // Include decode time and compare unrounded source times at 12 s.
+      const gap = row.audio - prior.audioEnd;
+      if (!(gap >= 0)) return false;
+      row.silenceMs = Math.round(gap * 1000);
       if (gap > 12 + 1e-9) complete.length = 0;
     }
     const turn = complete.length;
@@ -69,6 +69,8 @@ export function radioTiming({radio, audio, clips}, {verifyMix = false, arrival} 
     const end = stops.find(a => !claimed.has(a) && a.id === speaker && a.t >= start.t);
     if (end) claimed.add(end);
     row.audio = start.t;
+    // The ended event may be dispatched well after the last sample.
+    if (end) row.audioEnd = Math.min(end.t, start.t + start.duration);
     if (t != null) {
       row.startAt = t + (start.t - context);
       if (end) row.endAt = t + (end.t - context);

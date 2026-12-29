@@ -63,6 +63,18 @@ assert.ok(read(record({cut:2,retry:false})).issues.length);
 assert.ok(read(record({cut:2,wait:17})).issues.length, 'stale readback after two alerts');
 assert.ok(read(record({cut:1,restart:true})).issues.length, 'duplicate short request');
 assert.ok(read(record({repeat:true})).issues.length, 'never restart a completed exchange');
+// A frame hitch can consume .9 s of source time but only .1 s of flight
+// time. Conversely a suspended context can trail the simulation.
+for (const [wait,simGap] of [[12.6,11.8],[12,12.8]]) {
+  for (const restart of [false,true]) {
+    const log = record({cut:2,wait,restart});
+    for (const row of log.radio.slice(3)) row.t+=simGap-wait;
+    const {issues,rows} = read(log);
+    assert.equal(issues.length === 0, restart === (wait > 12),
+      `audio gap ${wait}s, simulation gap ${simGap}s, restart ${restart}`);
+    assert.equal(rows[3].silenceMs, wait*1000);
+  }
+}
 {
   const log = record();
   log.radio.splice(1,0,{...log.radio[1]});
