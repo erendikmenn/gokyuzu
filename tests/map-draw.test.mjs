@@ -1,7 +1,7 @@
 // Compact country views trade dense labels for the route and its endpoints.
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
-import { drawRoute, chartLeg, chartUnderlay } from '../src/ui/map-draw.js';
+import { drawRoute, chartLeg, chartUnderlay, crossesLabel } from '../src/ui/map-draw.js';
 import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
@@ -86,3 +86,17 @@ assert.ok(clipped.vertices.length>1,'approach geometry remains visible');
 const relocated=chart([{...nearScale,x:80,z:95}],{width:165,height:85,protectControls:true});
 assert.ok(relocated.text.includes('FAF'));
 assert.ok(relocated.labels.every(l=>l.y<85),'move the annotation above the scale when possible');
+
+// A sampled turn can occupy all four usual slots. Keep the fix and its
+// altitude together in a free diagonal, never across the incoming leg.
+const turn=[
+  {id:8,kind:'if',name:'IF',via:'IF',x:152,z:82},
+  {...one,hiddenFix:true,x:301,z:82},
+  {...one,hiddenFix:true,x:152,z:175},
+  {...one,hiddenFix:true,x:152,z:5},
+];
+const procedure=chart(turn,{width:390,height:220,protectControls:true,speedText:()=>'210 kt'});
+assert(procedure.text.includes('IF') && procedure.text.includes('1.000 ft · 210 kt'));
+const trace={waypoints:turn,legStart:i=>i ? turn[i-1] : {x:5,z:82}};
+for(const p of procedure.labels)
+  assert(!crossesLabel(trace,axis,axis,p.x,p.y-6.5,p.t.length*7,13),p.t);

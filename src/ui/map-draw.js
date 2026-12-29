@@ -210,19 +210,22 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     // right, left, below, above
     const gap = opts.occupied ? 20 : 14;
     let bx = x + 15, by = y - bh / 2, found = false;
-    const avoidLine = !opts.occupied && (w.via || w.departure || route.approach?.profile);
+    const strict = opts.protectControls && !opts.occupied;
+    const avoidLine = strict || (!opts.occupied && (w.via || w.departure || route.approach?.profile));
     const VW = opts.width || Infinity, VH = opts.height || Infinity;   // keep labels inside the map
-    for (let c = 0; c < 4; c++) {
-      const cx = c === 0 ? x + 15 : c === 1 ? x - 15 - bw : x - bw / 2;
-      const cy = c < 2 ? y - bh / 2 : c === 2 ? y + gap : y - gap - bh;
+    // At a bend, also try the diagonals on the world route chart. A
+    // crossed fallback can make an altitude or a speed impossible to read.
+    for (let c = 0; c < (strict ? 8 : 4); c++) {
+      const cx = c === 2 || c === 3 ? x - bw / 2 : c % 2 ? x - 15 - bw : x + 15;
+      const cy = c < 2 ? y - bh / 2 : c === 2 || c === 4 || c === 5 ? y + gap : y - gap - bh;
       if (cx < 4 || cx + bw > VW - 4 || cy < 4 || cy + bh > VH - 4) continue;
       if (!freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) continue;
-      if (!found) { bx = cx; by = cy; found = true; }
+      if (!strict && !found) { bx = cx; by = cy; found = true; }
       if (avoidLine && crossesLabel(route, X, Y, cx, cy, bw, bh)) continue;
-      bx = cx; by = cy; break;
+      bx = cx; by = cy; found = true; break;
     }
     // The scale and bottom toolbar occupy the area below VH. A distant
-    // approach may wander into this strip while panning. If the four slots
+    // approach may wander into this strip while panning. If the slots
     // fail, keep the symbol and skip the text instead of forcing it onto
     // the scale. The route panel still lists the altitude and speed.
     if ((opts.occupied || opts.protectControls) && !found) continue;
