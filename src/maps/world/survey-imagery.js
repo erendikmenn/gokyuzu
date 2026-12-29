@@ -243,17 +243,20 @@ export function createSurveyImagery(renderer, u, quality) {
       const h=dx<0?0:1,k=dy<0?2:3;
       const eastWest=tx>edgeEpsilon&&adjacentRim(x+dx,y,n,b);
       const northSouth=ty>edgeEpsilon&&adjacentRim(x,y+dy,n,b);
-      if(eastWest||northSouth) {
-        let land=eastWest?rimAlpha(rims[slot],h,v):rimAlpha(rims[slot],k,u);
-        if(eastWest)land+=(rimAlpha(eastWest,h^1,v)-land)*tx;
-        if(northSouth) {
-          let row=rimAlpha(northSouth,k^1,u);
-          const corner=eastWest&&adjacentRim(x+dx,y+dy,n,b);
-          if(corner)row+=(rimAlpha(corner,h^1,dy<0?side:0)-row)*tx;
-          land+=(row-land)*ty;
-        }
-        return land<80;
+      const corner=eastWest&&northSouth&&adjacentRim(x+dx,y+dy,n,b);
+      // surveyJoin suppresses a whole fine sample at an incomplete
+      // seam, including a missing diagonal with both sides present.
+      // Let water() try its parent instead of inventing a partial row.
+      if((tx>edgeEpsilon&&!eastWest)||(ty>edgeEpsilon&&!northSouth)||
+         (eastWest&&northSouth&&!corner))return null;
+      let land=eastWest?rimAlpha(rims[slot],h,v):rimAlpha(rims[slot],k,u);
+      if(eastWest)land+=(rimAlpha(eastWest,h^1,v)-land)*tx;
+      if(northSouth) {
+        let row=rimAlpha(northSouth,k^1,u);
+        if(corner)row+=(rimAlpha(corner,h^1,dy<0?side:0)-row)*tx;
+        land+=(row-land)*ty;
       }
+      return land<80;
     }
     if(typeof mask==='boolean')return mask;
     const i=Math.floor(v)*side+Math.floor(u);
