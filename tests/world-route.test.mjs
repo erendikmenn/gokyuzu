@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
 import { createRoute } from '../src/nav/route.js';
 import spec from '../src/aircraft/a350/spec.js';
+import a320neo from '../src/aircraft/a320neo/spec.js';
+import b737 from '../src/aircraft/b737/spec.js';
+import { gateLoad } from '../src/ground/gate-load.js';
 import { routeWarning, routeLoad, routeProjection, startWorldRoute } from '../src/maps/world/game-route.js';
 import { distanceM } from '../src/maps/world-airports/geo.js';
 import { createWorldAirports } from '../src/maps/world-airports/index.js';
@@ -36,6 +39,30 @@ for (const id of ['LTFM','KJFK','RJTT']) {
   for (const r of runways.airports[1].runways) for(const e of r.ends) assert.ok(distanceM(e,utm.inv(e.x,-e.z))<.01);
   console.log('PASS',id,'→ KSFO',Math.round(distance/1000),'km',route.approach.name,route.length,'fixes');
 }
+
+// With a 9 t default both narrow-bodies ran dry before reaching the Bay.
+// At high fuel load the simulator burned 11.8 t and 13.2 t gate to gate.
+for(const [jet,burn] of [[a320neo,11800],[b737,13200]]) {
+  const m=jet.mass, dry=m.typical-m.fuelTypical;
+  const jfk=await get('KJFK'), sfo=await get('KSFO'), ist=await get('LTFM');
+  const {runways,spawns}=worldAnchor(jfk,sfo);
+  const start=spawns[0], plan=routeLoad(jet,runways,start);
+  assert.ok(plan.fuel>=burn+2000 && plan.fuel<m.fuelCapacity && !plan.rangeWarning);
+  assert.equal(plan.mass-plan.fuel,dry);
+  assert.ok(plan.mass<=m.mtow);
+  assert.equal(gateLoad(jet,plan,false).fuel,plan.fuel);
+  assert.equal(gateLoad(jet,plan,true).initial.fuel,plan.fuel);
+  assert.equal(routeLoad(jet,runways,spawns.at(-1)),undefined);
+  assert.equal(routeLoad(jet,worldAnchor(jfk).runways,start),undefined);
+  const local=routeLoad(jet,runways,runways.airports[1].center);
+  assert.deepEqual(local,{fuel:m.fuelTypical,mass:m.typical,rangeWarning:false});
+  const long=worldAnchor(jfk,ist), limited=routeLoad(jet,long.runways,long.spawns[0]);
+  assert.ok(limited.rangeWarning && limited.fuel===m.fuelCapacity && limited.mass<=m.mtow);
+  const payload={...jet,mass:{...m,mtow:dry+10500}};
+  assert.deepEqual(routeLoad(payload,runways,start),{fuel:10500,mass:payload.mass.mtow,rangeWarning:true});
+  assert.equal(routeLoad({id:'f16'},runways,start),undefined);
+}
+console.log('PASS both narrow-body loads include the JFK–SFO reserve and respect payload and tank limits');
 
 const short=sample('TINY',42,30);
 short.runways[0].widthM=18;

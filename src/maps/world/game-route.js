@@ -100,13 +100,20 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   return {id:target.icao,airport:target.icao,name:target.name};
 }
 
-// Sim-only dispatch estimate derived from the in-game cruise model. Preserve
-// dry payload and real aircraft limits. Gates can still take additional fuel.
+// Game model only. JFK–SFO in the simulator burns about 11.8 / 13.2 t
+// gate to gate at high load. The fixed allowance covers taxi, climb,
+// vectors and a reserve, including departures pointing away from the leg.
+const fuelPlan = {
+  a320neo: {kgPerKm:2.75, allowance:3100},
+  b737:    {kgPerKm:3.05, allowance:3300},
+  a350:    {kgPerKm:7.8,  allowance:7500},
+};
 export function routeLoad(spec,runways,spawn) {
-  if(spec.id!=='a350'||!runways?.airports?.[1]||spawn?.final)return;
+  const plan=fuelPlan[spec.id];
+  if(!plan||!runways?.airports?.[1]||!spawn||spawn.final)return;
   const end=runways.airports[1].center, m=spec.mass;
   const km=Math.hypot(end.x-spawn.x,end.z-spawn.z)/1000;
-  const required=Math.ceil((km*7.8+7500)/100)*100;
+  const required=Math.ceil((km*plan.kgPerKm+plan.allowance)/100)*100;
   const dry=m.typical-m.fuelTypical;
   const fuel=Math.min(Math.max(required,m.fuelTypical),m.mtow-dry,m.fuelCapacity);
   return {fuel,mass:dry+fuel,rangeWarning:fuel<required};

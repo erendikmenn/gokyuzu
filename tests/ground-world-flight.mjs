@@ -1,6 +1,7 @@
 // Optional long test. Run from the checkout with the offline airport catalogue.
 // node tests/ground-world-flight.mjs LTFM KSFO [--wasm]
 // node tests/ground-world-flight.mjs LTFM LTFJ --chart=path/to/taxi-pages [--wasm]
+// node tests/ground-world-flight.mjs KJFK KSFO --aircraft=b737 --map=path/to/map.json [--wasm]
 // node tests/ground-world-flight.mjs LFPG LFPO [--wasm]
 // node tests/ground-world-flight.mjs SBGR SBGL [--wasm]
 // node tests/ground-world-flight.mjs SBGR KJFK [--wasm]
@@ -152,9 +153,10 @@ const {createLandingCard}=await import('../src/ui/landing.js');
 const landing=state.landing=createLandingCard({getWorld:()=>world,gateLabel:id=>ops.label(id)});
 landing.attach(f,{spec,id:spec.id});
 const resets=f.resets;
-if(spec.id==='a350')assert.ok(state.dispatch,'Missing long-haul dispatch');
-const fuelPlan=state.dispatch?.fuel ?? spec.mass.fuelTypical;
-const massPlan=state.dispatch?.mass ?? spec.mass.typical;
+assert.ok(state.dispatch,'Missing '+spec.id+' dispatch');
+const {fuel:fuelPlan,mass:massPlan}=state.dispatch;
+assert.ok(fuelPlan<=spec.mass.fuelCapacity && massPlan<=spec.mass.mtow);
+assert.equal(massPlan-fuelPlan,spec.mass.typical-spec.mass.fuelTypical);
 let touchdown,takeoffs=0;
 f.on('touchdown',e=>touchdown=e);
 f.on('takeoff',()=>takeoffs++);
