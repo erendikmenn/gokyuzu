@@ -34,9 +34,11 @@ assert.ok(['piers_light','grid_precast','ribbon_light'].includes(
 assert.equal(style(glass).roof,style().roof);
 assert.deepEqual(style(glass).roofTint,style().roofTint);
 assert.deepEqual(style(glass,123,37),style({},123,37));
-for(const building of ['parking','garage','silo','industrial','warehouse','chimney','roof']) {
+for(const building of ['parking','garage','silo','industrial','warehouse','chimney','roof','stadium','church','tower']) {
   assert.equal(finish({...glass,building}),undefined);
+  assert.equal(Object.hasOwn(style({building}),'tower'),false);
 }
+assert.equal(finish({...glass,'building:part':'spire'}),undefined);
 for(let i=0;i<256;i++) {
   const s=style({colour:'#'+(i*65793).toString(16).padStart(6,'0')},i);
   assert.ok(cells.includes(s.wall)&&s.wall.floors===2);

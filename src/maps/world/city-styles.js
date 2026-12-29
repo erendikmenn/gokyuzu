@@ -59,6 +59,7 @@ const courtyard=choices('apartment_stucco','rear_stucco','apartment_stucco','mod
 const terrace=choices('roof_gravel','roof_membrane','roof_gravel','roof_membrane','roof_gravel');
 const limestone=[[254,248,229],[228,209,173],[239,225,201],[210,191,162],[209,179,147],[252,241,213]];
 const factory=choices('brick_warehouse','industrial_metal','industrial_concrete','pier_shed');
+const special=/^(tower|chimney|silo|tank|water_tower|mast|roof|spire|dome|bridge|construction|ruins|monument|castle|church|cathedral|mosque|temple|synagogue|stadium|arena)$/;
 // city_prep.py, flat roofs. The concrete layer has painted parking
 // stripes. Reserve its use for garages and the occasional commercial deck.
 const deck=choices('roof_gravel','roof_gravel','roof_gravel','roof_gravel','roof_tar','roof_tar',
@@ -133,7 +134,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   } else if(height>=38) {
     wall=pick(kind==='residential'||kind==='apartments'||(!commercial&&key%4===0)?flats:office,key>>>5);
     ground=named.gf_lobby;paint=neutral;
-    if(!industrial&&!/^(tower|chimney|silo|tank|water_tower|mast|roof|bridge|construction|ruins)$/.test(kind)) {
+    if(!industrial&&!special.test(kind)&&!special.test(tags['building:part'])) {
       tower=towerFinish(tags,kind,height,key,wall.name);
       wall=named[tower.wall];
     }
@@ -167,11 +168,13 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
     ?named.blank_brick:named.blank_stucco;
   const rear=tower?null:wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
-  return {wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
-    rise:rise>0&&rise<=7?rise:0,tower,tint:tower?.tint||pick(paint,key>>>13),
+  const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
+    rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||pick(paint,key>>>13),
     roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+  if(tower)style.tower=tower;
+  return style;
 }
 
 // Port of tools/geo/city_mesh.py wall_u and wall_v. Narrow edges retain
