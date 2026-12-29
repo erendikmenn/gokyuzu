@@ -497,6 +497,7 @@ try {
     const panel=createGroundPanel(hud,()=>{},world);
     panel.reset(true);
     panel.returnToRunway('22R');
+    window.groundPanel.rejoinPanel=panel;
   });
   for(const [width,height] of [...sizes,[500,300],[840,320],[920,610]]){
     await page.setViewportSize({width,height});
@@ -516,6 +517,46 @@ try {
           bad.push({mode,width:innerWidth,height:innerHeight,op:'rejoin'});
       }
       return bad;
+    }));
+  }
+
+  // A short keyboard viewport keeps the taxi and tow diagrams below
+  // their actions. The initial flap notice must not hide the camera key.
+  for(const [width,height] of [[568,320],[500,300],[480,270],[667,375],[320,568],[1024,600]]){
+    await page.setViewportSize({width,height});
+    problems.push(...await page.evaluate(()=>{
+      const {hud,world,view,rejoinPanel:panel}=window.groundPanel;
+      const stop={x:0,z:0,h:205,ref:'20'};
+      const field={meta:{icao:'HESH',origin:[0,0],stands:[stop]},ground:{children:[]}};
+      const f={spec:{id:'a350'},parkingBrake:true,engines:[{out:true,n1:0}],
+        mass:205000,fuel:30000,groundSpeed:0,throttle:0,visual:{doors:{'1L':true,AFT:true}}};
+      const lane={length:1700,hold:1670,points:[0,1700].map(s=>({s,x:s,z:0}))};
+      const path={kind:'link',length:167,exit:{x:45,z:122,h:65},
+        points:[{s:0,x:0,z:0},{s:167,x:45,z:122}]};
+      const failures=[];
+      panel.begin(field,stop,true);
+      for(const phase of ['connect','load','loaded','towing','taxiOut']){
+        panel.update({phase,planned:true,stop,guide:{p:stop,distance:0},access:'bridge',
+          count:60,bags:phase==='loaded'?60:0,fuelTarget:30000,dock:1,carts:1,
+          progress:phase==='taxiOut'||phase==='towing'?.5:0,moved:90,towSpeed:2,
+          path:phase==='towing'?path:null,lane:phase==='taxiOut'?lane:null,
+          departure:{ident:'22R'},remaining:1650,driver:{travelled:50}},f);
+        panel.watching(true);
+        hud.update(view,{world,view:'exterior',ground:true});
+        const card=document.querySelector('.gk-apron article');
+        const r=card.getBoundingClientRect();
+        const check=op=>failures.push({width:innerWidth,height:innerHeight,phase,op});
+        if(phase==='connect'){
+          hud.showMessage('Flap: 1+F',1150);
+          const b=document.querySelector('.gkh-chip.show').getBoundingClientRect();
+          if(b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top)check('chip');
+        }
+        for(const el of card.querySelectorAll('button,.shortcuts,canvas')){
+          const b=el.getBoundingClientRect();
+          if(b.width && (b.bottom>r.bottom+1||b.right>r.right+1))check(el.dataset.op||el.className||el.tagName);
+        }
+      }
+      return failures;
     }));
   }
 

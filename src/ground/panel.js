@@ -147,8 +147,9 @@ html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { disp
 @media(max-height:570px) {
   html:not(.gk-touch) .gkh-compact .gk-apron:has(> article[hidden]) {
     left:calc(16px * var(--ps) + 72px * var(--s) + 10px); }
+  html:not(.gk-touch) .gkh-compact .gk-apron .rejoin { max-width:min(184px,100vw - 148px); }
 }
-@media(max-height:570px),(max-width:1320px) and (max-aspect-ratio:8/5) {
+@media(max-height:570px),(max-width:1320px) and (max-aspect-ratio:5/3) {
   html:not(.gk-touch) .gkh:not(.gkh-compact) .gk-apron:has(> article[hidden]) {
     left:max(240px * var(--ps),50% - 310px * var(--s));
     top:max(128px * var(--ps) + 10px,50dvh - 240px * var(--s)); }
@@ -156,29 +157,65 @@ html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { disp
 @media(max-height:350px) and (min-width:780px) {
   html:not(.gk-touch) .gkh-compact .gk-apron:has(> article[hidden]) { left:calc(248px * var(--ps)); }
 }
+@media(max-width:950px),(max-height:480px) {
+  /* Parked service cards can extend to the bottom edge. Put the brief
+     flap/camera notification in the gap below the heading instead. */
+  html:not(.gk-touch) .gkh:has(.gk-apron:not([hidden]) > article.service:not([hidden])) .gkh-chip {
+    top:calc(var(--apron-chip,80px) * var(--ps)); bottom:auto; }
+}
+@media(max-width:429px) {
+  html:not(.gk-touch) .gkh:has(.gk-apron:not([hidden]) > article.service:not([hidden])) .gkh-chip {
+    --apron-chip:96px; padding-block:1px; line-height:1.1; }
+}
+@media(min-height:440px) and (min-width:480px) {
+  .gkh:not(.gkh-compact):not(:has(.gkh-layer:not(.gkh-off) > .gkh-strip)) { --apron-chip:22px; }
+}
+@media(min-width:375px) and (max-width:479px) {
+  html:not(.gk-touch) .gk-apron article.service { width:226px; }
+}
 /* The keyboard HUD already reduces its lower map on a short display. */
 @media(min-width:480px) and (max-width:650px) and (max-height:439px) {
   html:not(.gk-touch) .gkh-compact .gk-apron:has(> article:not([hidden])) {
     left:calc(18px * var(--ps) + 18.2dvh + 10px); }
 }
-@media(max-height:420px) and (min-width:480px) {
+@media(max-height:439px) and (min-width:380px),(min-height:411px) and (max-width:370px),(min-height:571px) and (max-height:650px) and (min-width:951px) {
   html:not(.gk-touch) .gk-apron article { padding:5px; }
   html:not(.gk-touch) .gk-apron strong { margin:0; }
   html:not(.gk-touch) .gk-apron small { line-height:1.23; }
   html:not(.gk-touch) .gk-apron article > p { margin-top:2px; line-height:1.2; }
   html:not(.gk-touch) .gk-apron article :is(button,.track) { margin-top:4px; }
-  html:not(.gk-touch) .gk-apron .service button { padding-block:4px; line-height:1.15; }
+  html:not(.gk-touch) .gk-apron .shortcuts { margin-top:3px; line-height:1.15; }
+  html:not(.gk-touch) .gk-apron :is(.service,.towing) button { padding-block:4px; line-height:1.15; }
   html:not(.gk-touch) .gk-apron .service button:not(.primary) { margin-top:3px; }
   /* Keep both ways to end automatic taxi and the key hints together. */
   html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) {
     display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; }
   html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) > :not([data-op="stop"],footer) { grid-column:1/-1; }
-  html:not(.gk-touch) .gk-apron article.service:has(footer [data-op="skip"][hidden]):has(footer [data-op="cancel"]:not([hidden])) {
-    display:grid; grid-template-columns:minmax(0,.81fr) minmax(0,1.19fr); column-gap:5px; }
-  html:not(.gk-touch) .gk-apron article.service > :not([data-op="watch"],footer) { grid-column:1/-1; }
+  html:not(.gk-touch) .gk-apron article:is(.service,.towing):has(footer [data-op="skip"][hidden]):has(footer [data-op="cancel"]:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,1fr) fit-content(47%); column-gap:5px; }
+  html:not(.gk-touch) .gk-apron article:is(.service,.towing) > :not([data-op="watch"],footer) { grid-column:1/-1; }
 }
-@media(max-height:319px) and (min-width:480px) {
-  html:not(.gk-touch) .gk-apron article.service { width:235px; padding-block:3px; }
+@media(max-height:369px) and (min-width:380px) {
+  html:not(.gk-touch) .gk-apron article.service:not(:has(.track:not([hidden]))) { width:236px; }
+  html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) { width:257px; padding-block:3px; }
+  html:not(.gk-touch) .gk-apron article canvas { width:clamp(103px,(100dvh - var(--panel-top) - 170px) * 1.7,146px); margin:2px auto; }
+}
+@media(max-height:319px) and (min-width:380px) {
+  html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) canvas { width:94px; }
+  html:not(.gk-touch) .gk-apron article.service { width:235px; padding-block:2px; }
+  html:not(.gk-touch) .gk-apron .service button { padding-block:3px; margin-top:2px; }
+  html:not(.gk-touch) .gk-apron article :is(.brief,.gk-ground-data) { line-height:1.1; }
+  html:not(.gk-touch) .gk-apron article > p { font-size:11.5px; line-height:1.12; }
+}
+@media(max-height:294px) and (min-width:380px) {
+  html:not(.gk-touch) .gk-apron article .brief { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+  html:not(.gk-touch) .gk-apron article .brief strong { font-size:13px; }
+  html:not(.gk-touch) .gk-apron .gk-ground-data { flex-shrink:0; }
+  html:not(.gk-touch) .gk-apron article { max-height:calc(100dvh - var(--panel-top) - 3px); }
+  html:not(.gk-touch) .gk-apron .towing canvas { width:86px; }
+  html:not(.gk-touch) .gk-apron article.service:not(:has(.track:not([hidden]))) {
+    width:255px; max-width:min(255px,100vw - 169px); }
+  html:not(.gk-touch) .gk-apron article.service button { padding-block:2px; margin-top:1px; }
 }
 `;
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
@@ -879,6 +916,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     if (last !== t.phase) {
       const parked = t.arrival && t.phase === 'empty';
       card.classList.toggle('push',t.phase==='push');
+      card.classList.toggle('towing',t.phase==='towing');
       card.classList.toggle('service',!taxi && !automatic && !departurePhase);
       // Keep the visual and keyboard order together as the primary action changes.
       card.insertBefore(end, parked ? primary : itinerary);
