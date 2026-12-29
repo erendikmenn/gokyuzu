@@ -1,6 +1,6 @@
 import { isPavedSurface } from '../maps/world-airports/runways.js';
 import { across, along, clearance, dist, enters, insert, network, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
-import { departureLegs } from './arrival-legs.js';
+import { blockedCrossing, departureLegs } from './arrival-legs.js';
 
 // A runway centreline node alone does not identify the entry. Verify a
 // second point on the published curve, in travel order, before using it.
@@ -51,8 +51,9 @@ export function planTaxi(paths,exit,ends,spec,requested,prepare) {
   return permitted?.end.ident===requested && requested ? permitted : direct || permitted;
 }
 
-function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
+function search(paths,exit,ends,spec,requested,targets,crossings,prepare,checkStrips) {
   const choices=[];
+  let retryEnd;
   const parallel=paths.find(p=>p.parallel)?.parallel;
   const queue=network(paths,[exit]);
   const margin=spec.span/2+4;
@@ -91,7 +92,10 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
       if(!ok)continue;
       if(crossings) {
         const legs=departureLegs(path,other,spec);
-        if(!legs)continue;
+        if(!legs) {
+          if(!checkStrips && requested && requested===end.ident)retryEnd=end;
+          continue;
+        }
         if(legs.length>1)path.legs=legs;
       }
       const score=cost+s*1.5+120*(1-dot)+(spec.id==='a350' ? Math.max(0,2800-end.length+station)*3 : 0)
@@ -106,6 +110,7 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
       if(dot<-.03)continue;
       const value=cost+next.len+220*(1-dot);
       if(value>=next.best)continue;
+      if(checkStrips && blockedCrossing(item,next,checkStrips,margin))continue;
       next.best=value;
       insert(queue,{edge:next,prev:item,cost:value});
     }
@@ -113,9 +118,15 @@ function search(paths,exit,ends,spec,requested,targets,crossings,prepare) {
   choices.sort((a,b)=>a.score-b.score);
   // At parallel runways a surveyed stop bar can leave less room than
   // the nominal hold. Test candidates in order before committing to one.
+  let lane=null;
   for(const {path} of choices) {
-    const lane=prepare ? prepare(path) : path;
-    if(lane)return lane;
+    lane=prepare ? prepare(path) : path;
+    if(lane)break;
   }
-  return null;
+  // Only retry a rejected crossing to the requested end. Preserve the
+  // original alternate if no other branch passes the same hold checks.
+  if(retryEnd && lane?.end.ident!==requested) {
+    lane=search(paths,exit,ends,spec,requested,[retryEnd],true,prepare,otherStrips(ends,retryEnd)) || lane;
+  }
+  return lane || null;
 }

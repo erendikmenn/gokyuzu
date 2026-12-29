@@ -1,4 +1,4 @@
-import { across, along, clearance, offset, stripInterval } from './taxi-graph.js';
+import { across, along, clearance, dist, offset, stripInterval } from './taxi-graph.js';
 import { atStand } from './stands.js';
 import { sampleLane } from './taxi-driver.js';
 
@@ -87,15 +87,42 @@ function crossing(lane,r,spec,nose) {
   return [first,back];
 }
 
+// A U-turn, a shallow run down the strip or a shortcut round an end
+// cannot become a crossing by extending the route beyond it.
+function invalidPass(r,a,b,length) {
+  return across(r,a)*across(r,b)>=0 || Math.abs(across(r,a)-across(r,b))<.55*length ||
+    [a,b].some(p=>along(r,p)<0 || along(r,p)>r.length);
+}
+
+// Retry only. Check the whole crossing as the search leaves the strip,
+// before a cheaper illegal branch can claim a shared outgoing edge.
+// This test is symmetric for the backwards arrival search. Stops and
+// clearances still require the full route in actual travel order.
+export function blockedCrossing(item,next,strips,margin) {
+  const at=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
+  const a=item.edge.b,b=next.b;
+  for(const r of strips) {
+    let cut=stripInterval(a,b,r,margin);
+    if(!cut || cut.hi===1)continue;
+    const exit=at(a,b,cut.hi);
+    let entry=at(a,b,cut.lo),length=(cut.hi-cut.lo)*next.len;
+    for(let step=item;step && cut.lo===0;step=step.prev) {
+      const prev=step.prev?.edge.b || step.origin,p=step.edge.b;
+      cut=stripInterval(prev,p,r,margin);
+      if(!cut)break;
+      entry=at(prev,p,cut.lo);
+      length+=(1-cut.lo)*dist(prev,p);
+    }
+    if(invalidPass(r,entry,exit,length))return true;
+  }
+  return false;
+}
+
 function pass(lane,r,spec,{from,to}) {
   const {points,length,apron}=lane;
   const at=s=>sampleLane(points,s);
   const a=at(from),b=at(to);
-  // Reject a U-turn, a shallow entry down the runway, a shortcut over an
-  // end cap, or a turn onto the stand that would itself occupy the strip.
-  if(to>=apron || across(r,a)*across(r,b)>=0 ||
-      Math.abs(across(r,a)-across(r,b)) < .55*(to-from) ||
-      [a,b].some(p=>along(r,p)<0 || along(r,p)>r.length))return null;
+  if(to>=apron || invalidPass(r,a,b,to-from))return null;
   // While still following the active landing runway, its intersections
   // must be named in the original Tower clearance, before moving at all.
   if(lane.end && to<=lane.hold && [a,b].every(p=>clearance(lane.end,p)<=lane.end.width/2)) {

@@ -1,6 +1,6 @@
 import { across, along, clearance, dist, enters, insert, network, occupies, offset, otherStrips, thresholdTurn } from './taxi-graph.js';
 import { isPavedSurface } from '../maps/world-airports/runways.js';
-import { arrivalLegs } from './arrival-legs.js';
+import { arrivalLegs, blockedCrossing } from './arrival-legs.js';
 import { atStand } from './stands.js';
 
 const D=Math.PI/180;
@@ -95,11 +95,12 @@ export function planArrival(paths,nose,ends,spec,approaches) {
   if(!lane) {
     const split=axisExits(paths,nose,end,spec);
     if(split)lane=traceLines(split);
+    if(!lane && other.length)lane=search(split || paths,seeds,nose,end,other,spec,true,true);
   }
   return occupied.every(r=>lane?.legs[0].via?.includes(r)) ? lane : null;
 }
 
-function search(paths,seeds,nose,end,other,spec,crossings) {
+function search(paths,seeds,nose,end,other,spec,crossings,retry=false) {
   const station=end && along(end,nose),margin=spec.span/2+4;
   const dx=Math.sin(nose.h*D),dz=-Math.cos(nose.h*D);
   const queue=network(paths,seeds);
@@ -150,6 +151,7 @@ function search(paths,seeds,nose,end,other,spec,crossings) {
       if(dot<-.03)continue;
       const value=cost+next.len+220*(1-dot);
       if(value>=next.best)continue;
+      if(retry && blockedCrossing(item,next,other,margin))continue;
       next.best=value;
       insert(queue,{edge:next,prev:item,cost:value,origin:item.origin});
     }
