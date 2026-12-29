@@ -4,7 +4,7 @@ import { applyCityDaylight } from './city-daylight.js';
 import { ktx2Wanted } from '../../core/ktx2-textures.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay } from '../../core/assets.js';
-import { createCityMaterial } from '../../world-sf/city_material.js';
+import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
 function release(atlas) {
@@ -23,7 +23,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.02,streetBounce:night,
     gentleUpload:()=>!!ctx.playable};
-  let atlas,preview,retired,pending,programs,closed=false,packed=false;
+  let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
   function lighting(next) {
@@ -44,6 +44,16 @@ export function cityMaterials(ctx,night,stats,holder) {
     if(retired){release(retired);retired=null;}
     const active=atlas||(preview??=lighting(cityPreview(state,packed)));
     return near?active.material:active.materialFar;
+  }
+  // On a departure the vector worker can finish before the camera sees
+  // any globe. Compile the existing uncompressed preview then, but do
+  // not start downloading an atlas for a region the pilot may never leave.
+  function hidden(mesh) {
+    if(early||programs||closed||!ctx.playable||ctx.closed||
+       !renderer?.isWebGLRenderer||!ctx.precompile)return;
+    early=true;
+    try { Promise.resolve(ctx.precompile(mesh,false)).catch(()=>{}); }
+    catch {} // The ordinary first draw still works.
   }
   stats.cityAtlas='idle';
   function load() {
@@ -67,7 +77,12 @@ export function cityMaterials(ctx,night,stats,holder) {
     // variants alive across atlas upgrades. No full-resolution dependency.
     if(!programs&&renderer.isWebGLRenderer&&ctx.precompile){
       preview??=lighting(cityPreview(state,packed));
-      programs=cityPrograms(ctx,holder,preview.material,night);
+      // Tiles installed under a native survey may have already used
+      // the plain layout before the encoder decision. Keep showing that
+      // preview until the upgrade, but link the actual incoming layout.
+      if(!!preview.material.defines?.CITY_PACKED!==packed)
+        layout=lighting(cityMaterialLayers(preview.textures,state,packed));
+      programs=cityPrograms(ctx,holder,layout||preview,night);
     }
     const cls=quality?.deviceClass;
     const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
@@ -104,6 +119,14 @@ export function cityMaterials(ctx,night,stats,holder) {
   return {
     load,
     select,
-    dispose(){closed=true;programs?.dispose();release(preview);release(retired);release(atlas);preview=retired=atlas=null;},
+    hidden,
+    dispose(){
+      closed=true;
+      programs?.dispose();
+      // The temporary layout borrows the preview textures.
+      if(layout)for(const m of [layout.material,layout.materialFar,layout.materialFarBatch])m.dispose();
+      release(preview);release(retired);release(atlas);
+      programs=layout=preview=retired=atlas=null;
+    },
   };
 }

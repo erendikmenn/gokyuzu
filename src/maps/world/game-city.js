@@ -182,6 +182,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     }
     tiles.set(t.slot,entry);group.add(mesh);
     if(group.visible)materials.load();
+    else materials.hidden(mesh);
     return entry;
   }
 

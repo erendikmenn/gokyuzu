@@ -4,7 +4,7 @@
 import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh } from 'three';
 import { cityProfile } from './city-profile.js';
 
-export function cityPrograms(ctx,holder,material,night) {
+export function cityPrograms(ctx,holder,atlas,night) {
   const renderer=ctx.renderer;
   if(!renderer?.isWebGLRenderer||!ctx.precompile||ctx.closed||
      renderer.getContext?.()?.isContextLost?.())return;
@@ -13,8 +13,8 @@ export function cityPrograms(ctx,holder,material,night) {
   group.visible=false;
   geometry.setAttribute('position',new BufferAttribute(new Float32Array(9),3));
   geometry.setAttribute('normal',new BufferAttribute(new Float32Array(9),3));
-  const facade=new Mesh(geometry,material);
-  group.add(facade);
+  const facade=new Mesh(geometry,atlas.material),far=new Mesh(geometry,atlas.materialFar);
+  group.add(facade,far);
   // Match the compact vector window and the worker's roof budget.
   const full=renderer.capabilities.maxTextureSize>=8192&&!globalThis.matchMedia?.('(pointer:coarse)').matches;
   let roof,closed=false;
@@ -23,12 +23,12 @@ export function cityPrograms(ctx,holder,material,night) {
     return full&&profile!=='low'&&profile!=='software';
   }
   function addRoof() {
-    roof=new InstancedMesh(geometry,material,0);
+    roof=new InstancedMesh(geometry,atlas.material,0);
     group.add(roof);
   }
   function link() {
     for(const obj of group.children) {
-      obj.castShadow=!night&&!!ctx.quality?.cityShadows;
+      obj.castShadow=obj!==far&&!night&&!!ctx.quality?.cityShadows;
       obj.receiveShadow=true;
     }
     // Before takeoff let the ordinary scene pass include these in its
