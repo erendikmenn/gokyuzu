@@ -39,6 +39,7 @@ const css = `
 .gkl-controls .gkh-pbtn[hidden] { display:none; }
 .gkl-controls button:disabled { opacity:.42; cursor:default; transform:none; }
 .gkl-panel small { color:var(--gk-dim); font:500 12px var(--gk-sans); text-align:center; }
+.gkl-spoken { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; pointer-events:none; }
 .gkl-return { position:absolute; bottom:calc(16px + var(--gk-bottom, 0px)); left:50%; transform:translateX(-50%);
   width:max-content; max-width:94%; box-sizing:border-box;
   font:700 14px var(--gk-mono); color:var(--gk-teal); background:rgba(4,15,24,.9); border:1px solid currentColor;
@@ -81,6 +82,17 @@ export function mountCruise(state, recorder, metrics) {
   back.hidden = true;
   back.setAttribute('aria-label', 'Normal hıza dön');
   hud.mountLayer(back);
+  // Speak rate changes once, never the continuously sampled effective speed.
+  const spoken = el('span', 'gkl-spoken');
+  spoken.setAttribute('role', 'status');
+  spoken.setAttribute('aria-live', 'polite');
+  hud.mountLayer(spoken);
+  let notice = '';
+  function rateNotice(text, ms) {
+    notice = text;
+    spoken.textContent = text;
+    hud.showMessage(text, ms);
+  }
   // Only a successful save requested by the player (including the first speed choice).
   // The recorder's periodic, visibility and unload flushes are not additional actions.
   function saveFlight() {
@@ -96,8 +108,14 @@ export function mountCruise(state, recorder, metrics) {
     announce = state.paused && (rate > 1 || !!cruise.armed);
     if (state.paused) refresh((rate > 1 || cruise.armed) && !recorder.active ? saveFlight() : '');
     else if (reason === 'resuming') return; // the persistent cancel button shows each intermediate rate
-    else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 4000);
-    else hud.showMessage('Seyir ' + rate + '×', 2200);
+    else if (rate === 1 && !reason) {
+      // The return control already confirms 1×. A second toast covers
+      // the assist control on short screens, even after a quick cancel.
+      hud.dismissMessage?.(notice);
+      notice = '';
+      spoken.textContent = 'Seyir 1×';
+    } else if (rate === 1) rateNotice('Seyir 1× · ' + reasons[reason], 4000);
+    else rateNotice('Seyir ' + rate + '×', 2200);
   });
   back.addEventListener('click', () => {
     if (state.cruise) cruise.stop();
@@ -117,7 +135,7 @@ export function mountCruise(state, recorder, metrics) {
     const { armed, clock } = cruise;
     if (announce) {
       announce = false;
-      hud.showMessage(armed ? 'Seyir irtifasında ' + armed + '× başlayacak.' : 'Seyir ' + clock.rate + '×', 2000);
+      rateNotice(armed ? 'Seyir irtifasında ' + armed + '× başlayacak.' : 'Seyir ' + clock.rate + '×', 2000);
     }
     const actual = clock.effectiveRate;
     const measured = actual ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
@@ -125,7 +143,7 @@ export function mountCruise(state, recorder, metrics) {
     if (target && clock.rate === 1 && terrainReady !== !!cruise.resumingIn) {
       terrainReady = !!cruise.resumingIn;
       // Replace the loading toast as soon as the countdown starts, even if a second gap interrupts it.
-      hud.showMessage(terrainReady ? 'Arazi hazır · ' + target + '× hızına dönülecek.' : 'Arazi yeniden yükleniyor.', 1500);
+      rateNotice(terrainReady ? 'Arazi hazır · ' + target + '× hızına dönülecek.' : 'Arazi yeniden yükleniyor.', 1500);
     }
     const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
     const label = target ? clock.rate + '× → ' + target + '× · ' + waiting + ' · İptal'

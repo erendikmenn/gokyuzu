@@ -1923,6 +1923,15 @@ export function createHUD(container) {
       if (!touchInsets && vw >= (textStr.length * 9 + 100) * pscale) showChip(textStr, '', ms);
       else hud.showMessage(textStr, ms);
     },
+    // Retire only the caller's own pending notice. A newer warning wins.
+    dismissMessage(text) {
+      if (!text || toast.textContent !== text || !toast.classList.contains('show')) return;
+      clearTimeout(toastTimer);
+      toast.classList.remove('show');
+      toast.hidden = true;
+      toastAt = 0;
+      positionTopStack(true);
+    },
     showMessage(textStr, ms = 1500) {
       const str = String(textStr ?? '');
       const km = str.match(/^kaza!?\s*(.*)$/i);

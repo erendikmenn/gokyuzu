@@ -12,10 +12,12 @@ const view = {
   agl: 2000, altitude: 2000, ias: 150, pitch: 5, roll: 0, verticalSpeed: 9,
   position: { x: 0, y: 2000, z: 0 }, velocity: { x: 0, z: -150 },
 };
+let toast = '';
 const state = {
   view, paused: true, readyAt: 1, input: { state: { throttle: .7 } }, def: { spec: { category: 'airliner' } },
   simHost: { kind: 'thread', model: view, step() {} },
-  hud: { element: root, mountLayer: node => root.append(node), showMessage() {} },
+  hud: { element: root, mountLayer: node => root.append(node), showMessage(text) { toast = text; },
+    dismissMessage(text) { if (toast === text) toast = ''; } },
   world: { playable: true, terrain: { levelAt: () => 4 }, getGroundHeight: () => 0 },
 };
 const { cruise, refresh, update } = mountCruise(state, { active: true });
@@ -23,6 +25,8 @@ const controls = root.querySelector('.gkl-controls');
 const button = rate => controls.querySelectorAll('button').find(b => b.textContent === rate + '×');
 const note = () => root.querySelector('.gkl-panel').querySelector('small').textContent;
 const back = root.querySelector('.gkl-return');
+const spoken = root.querySelector('.gkl-spoken');
+assert.equal(spoken.getAttribute('aria-live'), 'polite');
 refresh();
 button(16).click();
 assert.equal(cruise.clock.rate, 1);
@@ -34,7 +38,10 @@ assert.ok(!button(16).classList.contains('primary'));
 state.paused = false;
 update(300);
 assert.match(back.textContent, /1×.*16×.*İptal/);
+assert.match(toast,/16×/);
 back.click();
+assert.equal(toast, '');
+assert.equal(spoken.textContent, 'Seyir 1×');
 assert.equal(cruise.armed, 0);
 assert.equal(state.cruise, null);
 
@@ -54,7 +61,14 @@ assert.equal(back.getAttribute('aria-label'), 'Normal hıza dön');
 for (let i = 0; i < 60; i++) cruise.advance(1 / 60, state.input.state);
 update(1800);
 assert.equal(back.textContent, '4× · Ölçülen 4,0× · 1×’e dön');
+assert.equal(spoken.textContent, 'Seyir 4×');
+assert.equal(toast, 'Seyir 4×');
+state.hud.showMessage('Yakıt az');
 back.click();
+update(2200);
+assert.equal(toast, 'Yakıt az');
+assert.equal(spoken.textContent, 'Seyir 1×');
+assert.equal(back.textContent, 'Hız · 1×');
 assert.equal(cruise.clock.rate, 1);
 assert.equal(state.cruise, null);
 state.paused = true;
