@@ -98,20 +98,22 @@ for(const [why,trigger] of Object.entries(cases)){
 {
   const q=rig(8,true);q.begin();q.ui.update(500);
   const button=q.root.querySelector('.gkl-return');
-  assert.match(button.textContent,/1×.*Arazi yükleniyor.*8×.*İptal/);
+  assert.match(button.textContent,/1× → 8×.*Arazi yükleniyor.*İptal/);
+  assert.ok(button.classList.contains('gkl-waiting'));
   assert.equal(button.textContent,button.getAttribute('aria-label'));
   q.restore();q.cycle(60);q.ui.update(1000);
-  assert.match(button.textContent,/1×.*1 sn.*8×/);
+  assert.match(button.textContent,/1× → 8×.*1 sn/);
   assert.match(q.messages.at(-1),/Arazi hazır.*8×/);
   q.miss(); q.cycle(); q.ui.update(1200);
   assert.match(q.messages.at(-1),/yeniden yükleniyor/);
   q.restore(); q.cycle(60); q.ui.update(1400);
   assert.match(q.messages.at(-1),/Arazi hazır.*8×/);
   q.cycle(35);q.ui.update(1600);
-  assert.match(button.textContent,/2×.*Hızlanıyor.*8×/);
+  assert.match(button.textContent,/2× → 8×.*Hızlanıyor/);
   button.click();q.ui.update(2100);
   assert.equal(q.state.cruise,null);
   assert.equal(q.c.clock.rate,1);
   assert.doesNotMatch(button.textContent,/8×/);
+  assert.equal(button.classList.contains('gkl-waiting'),false);
 }
 console.log('PASS World measured terrain wait, explicit cancel, four stepped rates, HUD, '+Object.keys(cases).length+' interruption guards');

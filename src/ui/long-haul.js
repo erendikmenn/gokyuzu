@@ -95,7 +95,7 @@ export function mountCruise(state, recorder, metrics) {
     nextUpdate = 0;
     announce = state.paused && (rate > 1 || !!cruise.armed);
     if (state.paused) refresh((rate > 1 || cruise.armed) && !recorder.active ? saveFlight() : '');
-    else if (reason === 'resuming') hud.showMessage('Arazi hazır · ' + rate + '×', 650);
+    else if (reason === 'resuming') return; // the persistent cancel button shows each intermediate rate
     else if (rate === 1) hud.showMessage('Seyir 1×' + (reason ? ' · ' + reasons[reason] : ''), 4000);
     else hud.showMessage('Seyir ' + rate + '×', 2200);
   });
@@ -128,10 +128,11 @@ export function mountCruise(state, recorder, metrics) {
       hud.showMessage(terrainReady ? 'Arazi hazır · ' + target + '× hızına dönülecek.' : 'Arazi yeniden yükleniyor.', 1500);
     }
     const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
-    const label = target ? clock.rate + '× · ' + waiting + ' · ' + target + '× · İptal'
+    const label = target ? clock.rate + '× → ' + target + '× · ' + waiting + ' · İptal'
       : armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
       : clock.rate > 1 ? clock.rate + '×' + measured + ' → 1×' : 'Hız · 1×';
     if (back.textContent !== label) {
+      back.classList.toggle('gkl-waiting', !!target);
       back.textContent = label;
       back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
     }

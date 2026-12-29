@@ -610,6 +610,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     + '.gkq-back, .gkls-card, .gkf-panel, .gkf-note, .gkf-tab, .gkx-btn, .gkx-thr, .gkx-ped, .gkx-stick, .gka-col > .on, .gka-row, .gka-tip.on';
   let callBlock = '', tipBlock = '';
   function placeCall() {
+    // Leave the player's terrain and rate countdown unobstructed. Keep the hint eligible afterwards.
+    if (callKind === 'start' && hud?.element?.querySelector('.gkl-waiting:not([hidden])')) return false;
     const cr = chip.getBoundingClientRect();
     if (!cr.width) return false;
     const W = window.innerWidth, H = window.innerHeight;
