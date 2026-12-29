@@ -272,7 +272,9 @@ export function createMenu(container, { aircraft /* registry entries */, spawns 
 //  (Günün inişi, Haftanın görevi); with unlimited fuel src/missions/ff-runtime.js runs no challenge: no personal best,
 //  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
-export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
+export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view, taxiReturn? } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
+// taxiReturn is true while ground ops holds a suspended trip after manual takeover.
+// Keep the ground controls visible during the handover. Only ground ops can grant clearance.
 // (the HUD is created before the world exists: take the world from info.world on update; build the minimap lazily)
 export function createCameraRig(camera, dom, world /* proxy with getGroundHeight until the world is loaded */): {
   setAircraft(rig, def): void; mode; view /* 'cockpit'|'exterior' */; next(): string; prev(): string; toggleView(): string;

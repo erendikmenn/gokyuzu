@@ -1,3 +1,5 @@
+// Check taxi turns across the runway threshold using both runway headings.
+// A missing joint or unverified strip must prevent automatic guidance.
 import assert from 'node:assert/strict';
 import { planArrival } from '../src/ground/arrival-path.js';
 import { departureLegs } from '../src/ground/arrival-legs.js';
