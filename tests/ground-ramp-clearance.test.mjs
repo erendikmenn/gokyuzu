@@ -54,14 +54,19 @@ for(const stop of stops) {
   // Oblique taxiway behind HESN 23 in stop coordinates, rounded to 10 cm.
   // Local z14 geometry, © OpenStreetMap contributors / OpenMapTiles, ODbL.
   const line=[station(stop,-126.8,-57.1),station(stop,199.4,356)];
-  const paths=towOptions(stop,a350,[line]).filter(path=>Math.sin((path.exit.h-stop.h)*rad)>0);
-  assert.ok(paths.length>=2);
   const train=parked(serviceRoads(stop,a350.id),stop);
   assert.equal(train.length,3);
-  for(const path of paths) {
-    const zones=path.points.flatMap(p=>sweep(p,0)).concat(sweep(path.exit,110));
-    const hits=train.map(car=>zones.some(zone=>zone.intersectsOBB(car)));
-    assert.deepEqual(hits,[false,false,false],'landing gear or engine across the train');
+  // The right engine can reach the old tractor during the bend itself
+  // when the pilot has stopped right of centre with a slight left yaw.
+  for(const nose of [stop,station(stop,-2.5,1.79,-5.99)]) {
+    const paths=towOptions(nose,a350,[line]).filter(path=>Math.sin((path.exit.h-stop.h)*rad)>0);
+    assert.ok(paths.length>=2);
+    for(const path of paths) {
+      for(const zones of [path.points.flatMap(p=>sweep(p,0)),sweep(path.exit,110)]) {
+        const hits=train.map(car=>zones.some(zone=>zone.intersectsOBB(car)));
+        assert.deepEqual(hits,[false,false,false],'landing gear or engine across the train');
+      }
+    }
   }
 }
 
@@ -90,6 +95,36 @@ for(const stop of stops) {
       if(!next.driving)break;
     }
     assert.ok(!last.driving && distance(last.pose,roads.bays.tug)<1e-6,'back in the marked bay');
+  }
+}
+
+// Final taxiway vertices behind LFSB 37 from the local z14 chart. Try
+// releasing at every sampled pose, including partway round the bend.
+// This tests possible interruptions, not a reconstructed flight to 15.
+{
+  const stop=stops[1], roads=serviceRoads(stop,neo.id);
+  const line=[[24.13,87.96],[15.96,78.60],[11.15,75.59],[5.30,73.87],[.03,72.86],[-3.40,72.66]]
+    .map(([x,z])=>station(stop,-z,x));
+  const [path]=towOptions(stop,neo,[line]);
+  assert.ok(path && Math.abs(path.exit.h-stop.h+57.96)<.1);
+  const fleet=[...parked(roads,stop),placed(body('fuel_truck',neo.id),roads.bays.tanker),
+    placed(body('stairs_truck',neo.id),roads.bays.stairs)];
+  for(const p of path.points) {
+    // Match the three-metre steering rack footprint in turnaround.
+    const turn=path.parts.reduce((sum,{k,end,length})=>sum+k*Math.max(0,
+      Math.min(end,p.s+1.5)-Math.max(end-length,p.s-1.5)),0);
+    const tow=towVehicle(roads.bays.tug), guide={p};
+    let last=tow({phase:'towing',tug:1,guide,towAngle:-Math.atan(path.base*turn/3)},.1);
+    for(let i=1;i<=800;i++) {
+      const next=tow({phase:i<=90?'unhook':i<=180?'starting':'route',guide,aborting:p!==path.exit,
+        tug:Math.max(0,1-i/90)},.1);
+      const box=placed(tug,next.pose);
+      assert.ok(!fleet.some(car=>box.intersectsOBB(car)),'tug across parked fleet after '+p.s+' m');
+      if(i>90)assert.ok(distance(last.pose,next.pose)<.34,'continuous return from early release');
+      last=next;
+      if(!next.driving)break;
+    }
+    assert.ok(distance(last.pose,roads.bays.tug)<1e-6,'back at bay after early release');
   }
 }
 

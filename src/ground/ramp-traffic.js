@@ -99,6 +99,33 @@ function trainRoad(start, end) {
   return { at, length };
 }
 
+function footprint(p, width, length) {
+  const h = p.h * rad;
+  return { x: p.x, z: p.z, c: Math.cos(h), s: Math.sin(h), w: width / 2, l: length / 2 };
+}
+
+// Separate on the lateral and longitudinal axes of both rectangles.
+function overlap(a, b) {
+  const x = a.x - b.x, z = a.z - b.z;
+  const c = Math.abs(a.c * b.c + a.s * b.s), s = Math.abs(a.c * b.s - a.s * b.c);
+  return Math.abs(x * a.c + z * a.s) <= a.w + b.w * c + b.l * s &&
+    Math.abs(x * a.s - z * a.c) <= a.l + b.w * s + b.l * c &&
+    Math.abs(x * b.c + z * b.s) <= b.w + a.w * c + a.l * s &&
+    Math.abs(x * b.s - z * b.c) <= b.l + a.w * s + a.l * c;
+}
+
+function clearsBays(road, parked) {
+  if (!parked) return true;
+  // Half-metre samples with 45 cm added on each side of the 3.7 x 7.4 m
+  // tug bay, including corner travel on a 6.5 m radius turn.
+  const steps = Math.ceil(road.length * 2);
+  for (let i = 0; i <= steps; i++) {
+    const tug = footprint(road.at(road.length * i / steps), 4.6, 8.3);
+    if (parked.some(bay => overlap(tug, bay))) return false;
+  }
+  return true;
+}
+
 export function serviceRoads(stop, id) {
   const wide = id === 'a350', layout = serviceLayout(id);
   const { door, hold } = layout;
@@ -110,6 +137,13 @@ export function serviceRoads(stop, id) {
     // Use the outer half of the lane to fit both arcs at the stop limits.
     train: station(stop, d - 5, lane + .9, -180),
   };
+  // The other vehicles are stowed before hookup. Reserve their painted
+  // spaces (ramp-equipment.js), including both dollies and the stair deck.
+  bays.tug.parked = [
+    footprint(station(bays.train, -3.8), 2.65, 11.7),
+    footprint(bays.tanker, 3.35, 10.5),
+    footprint(station(bays.stairs, -.5), 3.3, 8.6),
+  ];
   function approach(p) {
     const stairs = drive(bays.stairs, station(p, door[0], door[1] - 4.34, -90), -3, -4);
     const tanker = drive(bays.tanker, station(p, wide ? -13.8 : -6.7, wide ? 15.9 : 10.65),
@@ -169,9 +203,20 @@ export function towVehicle(bay) {
     // First reverse into a side lane, clear of the nose and the taxi axis.
     // Only then follow the service road back, after the crew is free to taxi.
     const side = Math.sign(dx * Math.cos(axis.h * rad) + dz * Math.sin(axis.h * rad)) || 1;
-    const clear = station(axis, 16, side * 12, 180 + side * 90);
-    const escape = drive(clear, pose, 6.4, 5.9);
-    const home = yardRoad(bay, clear);
+    let home, escape;
+    for (const flank of [side, -side]) {
+      const clear = station(axis, 16, flank * 12, 180 + flank * 90);
+      escape = drive(clear, pose, 6.4, 5.9);
+      home = yardRoad(bay, clear);
+      if (clearsBays(escape, bay.parked) && clearsBays(home, bay.parked)) break;
+      home = null;
+    }
+    // A tow interrupted inside the stand can have equipment on both
+    // flanks. Reverse down the vacated centre instead of circling a truck.
+    if (!home) {
+      const direct = yardRoad(bay, pose);
+      return { ...direct, clearance: Math.min(16, direct.length) };
+    }
     const limit = Math.min(40, home.length / 2);
     let points, hold;
     return {
