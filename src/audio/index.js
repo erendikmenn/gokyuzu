@@ -259,7 +259,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.ended[cur.tag] = ctx.currentTime; traceAdd('voice-', cur.tag, { cut: true }); I.voice = null;
     }
     if (!n.chimes) {
-      I.toneSeq++;
+      I.alertSeq++;
       stopApDisc(I);
       for (const id in I.sysLoops) { const L = I.sysLoops[id]; if (L.on) { L.on = false; traceAdd('loop-', id); } loopGain(L, 0, 0.03); }
       for (const id in I.alertLoops) loopGain(I.alertLoops[id], 0, 0.03);
@@ -594,7 +594,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function buildInstance(id, profile) {
     const I = {
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
-      voice: null, queue: [], toneSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      voice: null, queue: [], alertSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
       gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
@@ -1041,7 +1041,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (effect && (!gain || wantIdle() || document.hidden || I.held)) return;
     const tone = bus === G.alert;
     if (tone && alertsHeld()) return;
-    const toneSeq = I.toneSeq;
+    const alertSeq = I.alertSeq;
     const cue = effect ? {} : null;
     if (cue) {
       cancelEffect(I, effect);
@@ -1050,7 +1050,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const asked = ctx.currentTime;
     getBuffer(rel).then((buf) => {
       if (cue && I.shots.get(effect) !== cue) return;
-      if (tone && (I.toneSeq !== toneSeq || alertsHeld())) return;
+      if (tone && (I.alertSeq !== alertSeq || alertsHeld())) return;
       if (!buf || (I && inst !== I) || ctx.currentTime - asked > maxLate) {
         if (cue) I.shots.delete(effect);
         return;
@@ -1088,7 +1088,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (I.voice && I.voice.src) { try { I.voice.src.stop(); } catch { /* */ } }
     I.voice = null;
     I.queue.length = 0;
-    I.toneSeq++; // pending tones also belong to the flight that requested them
+    I.alertSeq++; // pending tones also belong to the flight that requested them
   }
 
   // tags 'group#key' (e.g. 'fwc:co#50'): a newer item of the same group replaces older queued ones (callouts)
@@ -1736,14 +1736,20 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (r.rel === 'boom') { playBoom(I, I.emitters.air); return; }
     if (name === 'flare') { playFlare(I); return; }
     if (r.voice) { enqueueVoice(I, r.rel, 6, 'play:' + name, 2); return; }
-    const tryPlay = (rel) => getBuffer(rel).then((b) => b);
     if (r.fallback) {
-      tryPlay(r.rel).then((b) => {
-        if (b) return playFile(I, r.rel, { em: I.emitters.air, ext: 1, int: 1 });
-        return tryPlay(r.alt).then((b2) => {
-          if (b2) return enqueueVoice(I, r.alt, 6, 'play:' + name, 2);
-          return playFile(I, r.fallback, { em: I.emitters.air, ext: 1, int: 1 });
-        });
+      // A cancelled request also resolves to null. Do not treat it as a missing
+      // name and start the next lookup in a different flight.
+      const seq = I.alertSeq;
+      const current = () => inst === I && seq === I.alertSeq && !wantIdle() && !document.hidden;
+      if (!current()) return;
+      getBuffer(r.rel).then(async (buf) => {
+        if (!current()) return;
+        if (!buf) {
+          const voice = await getBuffer(r.alt);
+          if (!current()) return;
+          if (voice) return enqueueVoice(I, r.alt, 6, 'play:' + name, 2);
+        }
+        playFile(I, buf ? r.rel : r.fallback, { em: I.emitters.air, ext: 1, int: 1 });
       });
       return;
     }

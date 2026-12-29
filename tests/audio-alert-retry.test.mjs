@@ -199,6 +199,30 @@ function missOnce(...names) {
   assert.deepEqual(warnings, []);
 }
 
+// The public name lookup can try aircraft/name, aircraft/v_name, then common/name.
+for (const hold of ['aircraft', 'mute', 'alternate', 'live']) {
+  const waitingForVoice = hold === 'alternate' || hold === 'live';
+  const missVoice = missOnce(files[1]);
+  let finish;
+  const audio = await load('a350', manifest, file => {
+    if (file === 'a350/terrain.wav') {
+      if (waitingForVoice) return new Response(null, { status: 404 });
+      return new Promise(resolve => { finish = () => resolve(new Response(null, { status: 404 })); });
+    }
+    if (waitingForVoice) return missVoice(file);
+  });
+  audio.play('terrain');
+  await flush();
+  if (hold === 'mute') { audio.setMuted(true); audio.setMuted(false); }
+  else if (hold !== 'live') await audio.loadAircraft('f4');
+  finish?.();
+  await advance(500);
+  assert.deepEqual(attempts('a350/terrain'), ['a350/terrain.wav']);
+  assert.deepEqual(attempts(keys[1]), hold === 'live' ? [files[1], files[1]] : [files[1]], hold);
+  assert.deepEqual(attempts('common/terrain'), []);
+  assert.deepEqual(started(), hold === 'live' ? [files[1]] : [], hold);
+}
+
 { // An explicit release also retires work in backoff, even if the same name is requested again.
   const audio = await load('a350', manifest, missOnce(files[0]));
   const old = audio.buffer(keys[0]);
