@@ -88,8 +88,9 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
   const monitors=[[1360,768],[1024,768],[1280,800],[1680,720]];
   // --portrait also verifies all hose rings against the actual compact
   // lens, the collapsed flight instruments and the tanker's rear wall.
-  if(process.argv.includes('--portrait'))monitors.push([320,568],[390,844],[430,840],[768,1024]);
-  for(const [width,height] of monitors){
+  // Optional bounds are the crew card bottom and the instrument top, in px.
+  if(process.argv.includes('--portrait'))monitors.push([320,568,391,466],[390,560,360,438],[390,844],[430,840],[768,1024]);
+  for(const [width,height,card=376,foot=height-102] of monitors){
     const aspect=width/height;
     const {eye,focus}=serviceShot({guide,phase:'refuel',tanker:1},id,{tanker:truck},aspect);
     camera.aspect=aspect;
@@ -131,7 +132,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
           if(aspect<1){
             const row=h*height;
             assert.ok(Math.abs(ndc.z)<1 && x>.105 && x<.94 &&
-              row>(height===568 ? 391 : 376) && row<height-102,where+' portrait controls');
+              row>card && row<foot,where+' portrait controls');
           }else assert.ok(x>.24 && x<.911 && h>.122 && h<.95 && Math.abs(ndc.z)<1,where+' HUD');
           ray.set(camera.position,tmp.subVectors(centre,camera.position).normalize());
           const length=centre.distanceTo(camera.position);

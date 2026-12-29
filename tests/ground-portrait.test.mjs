@@ -11,7 +11,7 @@ const before=Object.getOwnPropertyDescriptor(globalThis,'innerHeight');
 let frames=0;
 try {
   for(const [width,height,card,foot] of [
-    [320,568,404,466],[360,640,387,532],[375,667,387,560],
+    [390,560,374,438],[320,568,404,466],[360,640,387,532],[375,667,387,560],
     [390,844,387,720],[430,840,387,717],[768,1024,387,858],
   ]) {
     globalThis.innerHeight=height;
@@ -42,6 +42,8 @@ try {
       verify('1L',station(stop,...door),door[2],card-32,foot+10);
       take('loading');
       verify('belt',station(stop,...hold),hold[2],card-48);
+      for(const cart of roads.approach(stop).train(1))for(const d of [-1.5,1.5])for(const r of [-.8,.8])
+        verify('bag cart',station(cart,d,r),.2,card-48);
       take('refuel');
       const socket=station(stop,...fuel);
       verify('socket',socket,fuel[2],card-12);

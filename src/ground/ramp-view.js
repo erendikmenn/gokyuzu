@@ -41,8 +41,11 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
   switch(t.phase){
     case 'unload': case 'unloading': case 'empty': case 'load': case 'loading': case 'loaded': {
       const d=hold[0];
-      return shot(point(d-5.35,wide?14.88:12.96,wide?6.67:5.84),
+      const belt=shot(point(d-5.35,wide?14.88:12.96,wide?6.67:5.84),
         point(d-.23,wide?6.38:5.15,hold[2]*.44));
+      const extra=portrait(aspect)*compact();
+      if(extra)belt.eye=mix(belt.focus,belt.eye,1+.75*extra);
+      return {...belt,conveyor:true};
     }
     case 'refuel': {
       const vehicle=actors?.tanker;
@@ -116,7 +119,8 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
       // Stay airside even with a long nose and a narrow screen. Raising
       // the lens keeps both parked trucks inside the frame without ever
       // backing through the glass wall or into the adjacent stand.
-      const high=Math.max(22,h)*Math.max(1,(1.53+(.75+1.7*compact())*portrait(aspect))/aspect);
+      const offset=portrait(aspect), short=compact()*offset;
+      const high=Math.max(22,h)*Math.max(1,(1.53+.75*offset+1.7*short)/aspect,7.1*short);
       return {eye:point(12,32.5,high,t.stop),focus:point(1,14.5,1.5,t.stop),apron:true};
     }
   }
@@ -186,8 +190,11 @@ export function serviceCamera(world,id,panel){
     const offset=portrait(camera.aspect);
     if(offset>0){
       const refuel=t.phase==='refuel'&&t.tanker>=.76;
-      const shift=shot.apron ? .36+.338*compact() : .285+(refuel ? .225 : .324)*compact();
-      camera.rotateX(Math.atan(shift*offset*Math.tan(camera.fov*rad*.5)));
+      const shift=shot.apron ? .36+.338*compact() : .285+(refuel||shot.conveyor ? .225 : .324)*compact();
+      // A wider compact display also brings up a larger lower map.
+      const footer=compact()*ease((camera.aspect-.56)/.125);
+      const lift=shot.conveyor ? .14 : refuel ? .087 : shot.apron ? .069 : 0;
+      camera.rotateX(Math.atan((shift-lift*footer)*offset*Math.tan(camera.fov*rad*.5)));
     }
     camera.updateMatrixWorld();
     return true;
