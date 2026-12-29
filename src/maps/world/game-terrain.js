@@ -220,7 +220,7 @@ export function createGameTerrain(ctx) {
       nearbyRunways(runways,items.map(i=>i.airport));
     },
   });
-  let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight) : null;
+  let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight,ctx) : null;
   let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
   let supplement=null;
   const detailHeight=(x,z)=>supplement?supplement.height(x,z):getHeight(x,z);
@@ -311,7 +311,7 @@ export function createGameTerrain(ctx) {
       city.reproject?.();
       // These two small catalogues cache projected coordinates, even
       // when their actual meshes have not entered the camera yet.
-      if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight);}
+      if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight,ctx);}
       if(park){park.dispose();park=parisPark(object,utm,nightK,getHeight);}
     },
     showGlobe(visible) {

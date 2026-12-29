@@ -1,5 +1,5 @@
-// Each site is a single untextured, vertex-coloured mesh. No model downloads,
-// shaders, shadow maps or per-building light objects in the streaming world.
+// Each site is a single untextured, vertex-coloured mesh. Bake the scene's
+// sun once per LOD, without an additional shader or per-building lights.
 import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
 import { empireState, chrysler } from './landmark-midtown.js';
@@ -37,7 +37,7 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
-function masonry(bearing, night, detail, limit) {
+function masonry(bearing, night, detail, limit, light) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
@@ -46,6 +46,12 @@ function masonry(bearing, night, detail, limit) {
   let cursor=0,indexCount=0;
   const footings=[];
   const cs = Math.cos(bearing), sn = Math.sin(bearing);
+  // Inverse bearing, from geographic north into the architect's drawing.
+  // The regular studio illumination remains available for model inspection.
+  const sx=light ? cs*light.x+sn*light.z : 0;
+  const sz=light ? cs*light.z-sn*light.x : 0;
+  const sy=light?.y ?? 0;
+  const cloud=light?.cloud ?? 0;
   const colour = code => {
     if (!palette.has(code)) palette.set(code, new T.Color(code));
     return palette.get(code);
@@ -62,11 +68,24 @@ function masonry(bearing, night, detail, limit) {
     const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
     const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
     const x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
-    const sun = ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4) / (Math.hypot(x,y,z) || 1);
+    const length=Math.hypot(x,y,z) || 1;
+    const sun=light ? (sx*x+sy*y+sz*z)/length :
+      ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4)/length;
     // A negative colour encodes a self-lit pane or lamp (see glow).
     const lit = code < 0 || code === amber || code === red || code === ice;
     const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
     const col=colour(code<0?~code:code),start=cursor/3;
+    // Linear albedo, before the shared atmosphere and tone mapper. The sky
+    // lights a horizontal terrace more than a vertical wall. The sun adds
+    // a warmer, one-sided term, suppressed under an overcast sky.
+    let redGain=k,greenGain=k,blueGain=k;
+    if(light && !lit) {
+      const sky=.132+.094*y/length+.067*cloud;
+      const direct=(1-.88*cloud)*Math.max(0,sun)*(.58+.17*sy);
+      redGain=Math.min(1,sky*.85+direct*1.09);
+      greenGain=Math.min(1,sky*.97+direct);
+      blueGain=Math.min(1,sky*1.19+direct*.86);
+    }
     const count=d?4:3;
     for(let j=0;j<count;j++) {
       const p=j===0?a:j===1?b:j===2?c:d;
@@ -80,9 +99,9 @@ function masonry(bearing, night, detail, limit) {
         colours[cursor+1]=Math.round(255*col.g*Math.min(1,k+wash.g*light));
         colours[cursor+2]=Math.round(255*col.b*Math.min(1,k+wash.b*light));
       } else {
-        colours[cursor]=Math.round(255*k*col.r);
-        colours[cursor+1]=Math.round(255*k*col.g);
-        colours[cursor+2]=Math.round(255*k*col.b);
+        colours[cursor]=Math.round(255*redGain*col.r);
+        colours[cursor+1]=Math.round(255*greenGain*col.g);
+        colours[cursor+2]=Math.round(255*blueGain*col.b);
       }
       cursor+=3;
     }
@@ -745,10 +764,10 @@ const build = {
 
 // Reusable, metre-scale asset. The caller owns the result. A site with
 // bearing 0 builds in drawing coordinates, with the principal axis along -Z.
-export function landmarkGeometry(site, nightK=0, detail=true) {
+export function landmarkGeometry(site, nightK=0, detail=true, light) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
   const limit=site.detailM&&!detail?2400:12000;
-  const model=masonry(site.bearing*Math.PI/180,night,detail,limit);
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null);
   build[site.id](model,site);
   return model.finish();
 }
@@ -798,6 +817,7 @@ function manhattanTowers(sites,group,material) {
     g.setAttribute('position',new T.BufferAttribute(new Float32Array(vertices*3),3));
     g.setAttribute('color',new T.BufferAttribute(colors,3,true));
     draw=new T.Mesh(g,material);
+    draw.castShadow=parts[0].mesh.castShadow;
     draw.name='world-landmark-manhattan';
     draw.position.copy(parts[0].mesh.position);
     draw.rotation.copy(parts[0].mesh.rotation);
@@ -850,8 +870,11 @@ function manhattanTowers(sites,group,material) {
   return {update,dispose};
 }
 
-export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
+export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const sun=nightK===0 && ctx?.sunDirection;
+  const cloud=T.MathUtils.clamp(ctx?.air?.cover||0,0,1);
+  const shadows=!!(sun && ctx.quality?.cityShadows && !cloud);
   const sites=landmarkSites.map(site=>{
     const {lon,lat,bearing}=site;
     const [x,north]=utm.fwd(lon,lat);
@@ -951,7 +974,14 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
     if(!next) return;
     // At most one build per frame. Keep the object and shared material when
     // crossing an LOD boundary, and release the previous buffers immediately.
-    const geometry=landmarkGeometry(next.site,nightK,detail);
+    // The finished mesh has a grid rotation. Undo it once instead of
+    // rotating the illumination when a long flight changes its origin.
+    let light;
+    if(sun) {
+      const c=Math.cos(next.angle),s=Math.sin(next.angle);
+      light={x:c*sun.x-s*sun.z,y:sun.y,z:s*sun.x+c*sun.z,cloud};
+    }
+    const geometry=landmarkGeometry(next.site,nightK,detail,light);
     next.detail=detail;
     next.sampled=undefined;
     if(next.mesh) {
@@ -961,6 +991,7 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0) {
       return;
     }
     const mesh=next.mesh=new T.Mesh(geometry,material);
+    mesh.castShadow=shadows;
     mesh.name='world-landmark-'+next.site.id;
     mesh.position.set(next.x,0,next.z);
     mesh.rotation.y=next.angle;
