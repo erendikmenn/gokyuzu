@@ -64,6 +64,37 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
+// A pilot fitting the map in cruise must still see both airports after
+// passing the departure fixes. Use the actual button at desktop and phone sizes.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js');
+  const saved = registry.world;
+  registry.world = { id:'world', arrival:{ icao:'KLAX' } };
+  useMap('world');
+  try {
+    const flight = structuredClone(MAPS[0]);
+    const ends = [{ x:0,z:0 }, { x:372000,z:411000 }];
+    flight.runways.airports = ends.map((center,i) => ({
+      ...flight.runways.airports[i], icao:i?'KLAX':'KSFO', center, runways:[]
+    }));
+    flight.region.local = { minX:-300000,maxX:720000,minZ:-300000,maxZ:720000 };
+    for (const [W,H] of [[970,665],[320,478],[500,215]]) {
+      const g = open('a320neo',flight,{ W,H,start:{ x:264000,z:305000,altitude:8000,speed:220,heading:2.3 } });
+      g.tap(W*.7,H*.57);
+      const before = JSON.stringify(g.route.waypoints), count = g.route.waypoints.length;
+      const fit = g.press('Tüm harita / rota');
+      const screen = ends.map(p=>g.at(p.x,p.z));
+      const visible = screen.every(([x,y])=>x>=50 && y>=0 && x<50+W && y<H);
+      check('whole route still includes the departure '+W+'x'+H,
+        fit && visible && count===1 && JSON.stringify(g.route.waypoints)===before,JSON.stringify(screen));
+    }
+  } finally {
+    if (saved) registry.world=saved;
+    else delete registry.world;
+    useMap('sf');
+  }
+}
+
 // Picking, panning and zooming must be the exact inverse of the drawn
 // chart at a rotated transcontinental arrival, with both signs of turn.
 for (const yaw of [-2.38,2.35]) {

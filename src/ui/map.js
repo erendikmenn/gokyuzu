@@ -463,7 +463,19 @@ export function createNavMap({ hud, route }) {
     bFollow.classList.remove('on');
     const p = flight && flight.position;
     let x0 = p ? p.x : 0, x1 = x0, z0 = p ? p.z : 0, z1 = z0;
-    for (const w of route.waypoints) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
+    function include(w) {
+      x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x);
+      z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
+    }
+    for (const w of route.waypoints) include(w);
+    // Departure legs can disappear behind the aircraft in cruise. Keep
+    // the same airport positions that are drawn on the planned chart.
+    if (activeMap().id === 'world' && activeMap().arrival) {
+      for (const field of world?.runways?.airports || []) {
+        const point = chartAirportCenter(field, localChart);
+        if (point) include(point);
+      }
+    }
     if (route.waypoints.length) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
     fitted = { ...view };
