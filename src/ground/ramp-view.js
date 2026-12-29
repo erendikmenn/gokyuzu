@@ -11,7 +11,7 @@ const fuelShots={
 };
 // Fit the A350 tanker from its rear hose fitting to the cab between the
 // service panel and the altitude tape. Keep the tall-screen coupling view.
-const wideFuel=[[-26.5,28.25,3.83],[-21.12,15.51,2.2]];
+const wideFuelEye=[-26.5,28.25,3.83];
 
 // An airside view for contact stands, followed by progressively higher
 // views for stands lined by a terminal wing or an adjacent parked plane.
@@ -62,13 +62,17 @@ export function serviceShot(t,id,actors,aspect=16/9,view=0,apron) {
       // Pivoting about the frame centre lines up the rising head with
       // the 737 main wheels on a 4:3 display.
       const arm=point(fuel[0],fuel[1],target[2]);
-      const k=wide ? ease((aspect-1)/.45) : 0;
-      if(k===1)return shot(point(...wideFuel[0]),point(...wideFuel[1]),arm);
-      const normal=shot(point(...eye),point(...target),arm);
+      const k=wide ? ease((aspect-1)/.11) : 0;
       if(k){
-        const landscape=shot(point(...wideFuel[0]),point(...wideFuel[1]),arm);
+        // At 5:4 and 4:3 the front lights run behind the altitude tape.
+        // Pan toward the cab without moving the eye across the engine.
+        const pan=.52*ease((1.5-aspect)/.36);
+        const landscape=shot(point(...wideFuelEye),point(-21.12+pan,15.51,2.2),arm);
+        if(k===1)return landscape;
+        const normal=shot(point(...eye),point(...target),arm);
         return {eye:mix(normal.eye,landscape.eye,k),focus:mix(normal.focus,landscape.focus,k)};
       }
+      const normal=shot(point(...eye),point(...target),arm);
       const ratio=portrait(aspect);
       if(!ratio)return normal;
       const narrow=id==='a320neo';

@@ -88,7 +88,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
   const monitors=[[1360,768],[1024,768],[1280,800],[1680,720]];
   // Intermediate widths move the eye relative to the far engine. Check
   // the full tanker against the side instruments on laptop views too.
-  if(id==='a350')monitors.push([1440,900],[1340,800],[1376,800],[1440,960]);
+  if(id==='a350')monitors.push([1100,1000],[1280,1024],[1440,900],[1340,800],[1376,800],[1440,960]);
   // --portrait also verifies all hose rings against the actual compact
   // lens, the collapsed flight instruments and the tanker's rear wall.
   // Optional bounds are the crew card bottom and the instrument top, in px.
@@ -119,7 +119,7 @@ for(const id of ['a350','a320neo','b737'])for(const suffix of id==='a350'?['']:[
       truck.y=y;
       tanker.move(truck);
       root.updateMatrixWorld(true);
-      if(id==='a350' && aspect>=1.5){
+      if(id==='a350' && aspect>=1.1){
         for(const mesh of [chassis,wheels]){
           const vertices=mesh.geometry.attributes.position;
           for(let i=0;i<vertices.count;i++){
