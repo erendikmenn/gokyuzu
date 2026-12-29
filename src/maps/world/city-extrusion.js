@@ -1,11 +1,11 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
-import { named,styleFor,repeats,storeys } from './city-styles.js';
+import { styleFor,repeats,storeys } from './city-styles.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { towerFronts } from './city-facade-parts.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
-import { facadePlan,facadeWall } from './city-facade.js';
+import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
 
 function flatten(rings,scale,half) {
   const flat=[],holes=[];
@@ -140,7 +140,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
       allowance+=crest;
       grant+=crest;
     }
-    const facade=tower&&height-base>=6?
+    const facade=tower&&height-base>=2.6?
       facadePlan(b,front,style,flat,sides,axis,Math.min(grant,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
@@ -168,8 +168,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
         // Thin survey parts at an upper setback are spandrels. There is
         // no room there for a complete occupied floor.
         if(tower&&height-base<2.6) {
-          panel(x,z,X,Z,nx,nz,base,height,0,length/8,base/6,height/6,
-            named.blank_stucco,style.tint,style.tint);
+          opaquePanel(panel,x,z,X,Z,nx,nz,length,base,height,style.tint);
           continue;
         }
         const cell=narrow||party>=top?style.side:!street&&style.rear?style.rear:style.wall;

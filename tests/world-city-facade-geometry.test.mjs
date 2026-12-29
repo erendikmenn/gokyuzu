@@ -160,4 +160,10 @@ assert.ok(right.some(p=>p.cell===named.blank_stucco&&p.y<0&&p.Y>=140));
 inspect(joint,neighbour,1);
 const parapet={...tower,base:128,height:129};
 assert.ok(inspect(make([parapet]),parapet).flat().every(p=>p.cell.floors===0));
+for(const [base,height] of [[456.38,456.6],[999.89,1000],[900,903.2]]) {
+  const sill={...tower,base,height};
+  const row=inspect(make([sill]),sill).flat();
+  assert.ok(row.every(p=>p.v>=12&&p.V>p.v));
+  assert.ok(row.every(p=>p.cell.floors===(height-base<2.6?0:2)));
+}
 console.log('PASS World facade partition, bays, floors, supports, night cells, curves, atriums and party cuts');

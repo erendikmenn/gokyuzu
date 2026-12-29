@@ -160,6 +160,15 @@ function smooth({flat,count},i,x,z,X,Z,length) {
   return dx*ax+dz*az>.7*Math.hypot(ax,az)&&dx*bx+dz*bz>.7*Math.hypot(bx,bz);
 }
 
+// An opaque setback may be only a few decimetres tall at 400+ metres.
+// Drop whole repeats to keep its V interval distinct in the half-float
+// buffer. Stay well above street bounce and leave occupied UVs alone.
+export function opaquePanel(panel,x,z,X,Z,nx,nz,length,start,end,paint) {
+  const v=start/6-Math.max(0,Math.floor(start/6)-12);
+  panel(x,z,X,Z,nx,nz,start,end,0,length/8,v,v+Math.max(1/128,(end-start)/6),
+    M.blank_stucco,paint,paint);
+}
+
 export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,party) {
   const {wall,trim,datum,step}=f;
   const narrow=length<.55*wall.width;
@@ -170,7 +179,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
   f.u=f.circuit?phase+uLength:(phase+uLength)%48;
   let start=bottom;
   function solid(y,paint) {
-    panel(x,z,X,Z,nx,nz,start,y,0,length/8,start/6,y/6,M.blank_stucco,paint,paint);
+    opaquePanel(panel,x,z,X,Z,nx,nz,length,start,y,paint);
     start=y;
   }
   if(party>=top||length<f.minimum&&!arc) {
