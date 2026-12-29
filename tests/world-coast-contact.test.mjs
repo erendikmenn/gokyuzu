@@ -1,0 +1,176 @@
+// Keep wheel contact and forced landings consistent with the beach
+// correction, without changing airport surveys or inferring a new coast.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {gzipSync} from 'node:zlib';
+import {DataTexture} from 'three';
+import {vectors} from './world-bridge-fixtures.mjs';
+import {coverTile} from '../src/maps/world/survey-cover.js';
+import {coastField,coastSide} from '../src/maps/world/coast-field.js';
+import {beachAt,beachContacts} from '../src/maps/world/coast-contact.js';
+import {coverLayer,coverPlan} from '../src/maps/world/cover.js';
+
+const sea=(kind='ocean')=>vectors([],{
+  water:[[{class:kind},[[2048,-32],[4160,-32],[4160,4160],[2048,4160]],3]],
+  landcover:[[{class:'sand',subclass:'beach'},[[0,0],[2420,0],[2420,4096],[0,4096]],3]],
+});
+function pixels(size,night) {
+  const out=new Uint8Array(size*size*4);
+  for(let i=0;i<size*size;i++) {
+    const wet=i%size>=size/2;
+    out[i*4+2]=!night && wet ? 255 : 0;
+    out[i*4+3]=night && wet ? 0 : 255;
+  }
+  return out;
+}
+
+for(const size of [512,768])for(const night of [false,true])
+test('only dry mapped beach beside marine water '+size+(night?' night':' day'),()=>{
+  const bytes=pixels(size,night),p=4*(Math.floor(size/2)*size+1+Math.floor((size-2)*.47));
+  const shelf=kind=>{
+    const {layers:l}=coverTile(sea(kind));
+    return coastField(bytes.buffer,size,l.landcover,l.water,night);
+  };
+  const field=shelf('ocean');
+  assert.equal(beachContacts(shelf('lake'),bytes.buffer,size,night),undefined);
+  assert.equal(beachContacts(new Uint8Array(coastSide**2*2),bytes.buffer,size,night),undefined);
+  const mask=()=>beachContacts(field,bytes.buffer,size,night);
+  const before=mask();
+  assert.equal(before.byteLength,size**2/8);
+  const dry=()=>beachAt(mask(),size,.47,.5);
+  assert.equal(dry(),true);
+  assert.equal(beachAt(before,size,.21,.5),false,'sand far from a coast');
+  assert.equal(beachAt(before,size,.51,.5),false,'polygon extending into the sea');
+  if(night)bytes[p+3]=249;
+  else bytes[p+2]=46;
+  assert.equal(dry(),false,'partially covered water edge');
+  if(night)return;
+  bytes[p+2]=0;
+  bytes[p]=234;
+  for(const k of [1,3,4,6,255/32,5]){
+    bytes[p+3]=32*k;
+    assert.equal(dry(),k===5,'only a track or footpath is allowed over sand');
+  }
+});
+
+const location=(x,y)=>({lon:x/16384*360-180,
+  lat:Math.atan(Math.sinh(Math.PI*(1-y/8192)))*180/Math.PI,altitudeM:175});
+test('real worker transfer, slot age, seam, date line, reuse and disposal',async t=>{
+  const original=new Map();
+  function temporary(key,value){
+    original.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+    globalThis[key]=value;
+  }
+  t.after(()=>{
+    for(const [key,prev]of original)if(prev)Object.defineProperty(globalThis,key,prev);
+    else delete globalThis[key];
+  });
+  const point=location(.47,8192.5),edge=location(.47,8192.07);
+  const shared={uNight:{value:0},uLandscape:{value:1},uDepthTex:{value:new DataTexture()}};
+  const tile=coverPlan(point,3)[0];
+  const bytes=gzipSync(sea());
+  let received,worker,failShelf=false;
+  temporary('matchMedia',()=>({matches:false}));
+  temporary('irtifaHasAsset',key=>key==='osm/'+tile.key);
+  temporary('irtifaVector',key=>key===tile.key?Uint8Array.from(bytes).buffer:null);
+  temporary('irtifaStage',{});
+  temporary('irtifaWorldLive',false);
+  temporary('OffscreenCanvas',class {
+    constructor(size){this.size=size;}
+    getContext(){return new Proxy({
+      getImageData:()=>({data:pixels(this.size,!!shared.uNight.value)})},
+      {get:(o,k)=>o[k]??(()=>{})});}
+  });
+  temporary('self',{postMessage(data,transfer) {
+    received([data.beach?.byteLength,transfer?.includes(data.beach?.buffer)]);
+    worker.onmessage({data:structuredClone(data,{transfer})});
+  }});
+  await import('../src/maps/world/cover-worker.js');
+  temporary('Worker',class {
+    constructor(){worker=this;}
+    postMessage(data){self.onmessage({data});}
+    terminate(){worker=null;}
+  });
+  const renderer={capabilities:{maxTextureSize:4096},initTexture(){},
+    copyTextureToTexture(src){if(failShelf && src.image.width===coastSide)throw Error('upload stopped');}};
+  const cover=coverLayer(renderer,shared);
+  const frame=(origin=point)=>cover.update(origin,.1,origin,{});
+  async function install(dark){
+    shared.uNight.value=+dark;
+    const reply=new Promise(done=>{received=done;});
+    frame();
+    assert.equal(cover.beach(point),false);
+    assert.deepEqual(await reply,[32768,true]);
+    await new Promise(done=>setImmediate(done));
+    frame();
+    assert.equal(cover.beach(point),false,'terrain still fading in');
+    for(let i=0;i<7;i++)frame();
+  }
+  try{
+    await install(false);
+    assert.equal(cover.beach(point),true);
+    assert.equal(cover.beach(edge),false,'no dry strip beyond the visible join');
+    assert.equal(cover.beach(location(3.47,8192.5)),false,'stale modulo slot');
+    assert.equal(cover.beach(location(.53,8192.5)),false);
+    frame(location(16383.94,8192.5));
+    assert.equal(cover.beach(point),true,'the aircraft and the query straddle the date line');
+    frame();
+    await install(true);
+    assert.equal(cover.beach(point),true);
+    shared.uLandscape.value=0;
+    assert.equal(cover.beach(point),false);
+    shared.uLandscape.value=1;
+    failShelf=true;
+    await install(false);
+    assert.equal(cover.beach(point),false,'no visual recovery after an upload error');
+    failShelf=false;
+    await install(true);
+    assert.equal(cover.beach(point),true);
+  } finally {cover.dispose();}
+  assert.equal(cover.beach(point),false);
+  shared.uDepthTex.value.dispose();
+});
+
+// Exercise the actual flight surface, terrain material and worker. Give
+// both sides an empty native photograph to reproduce an overexposure gap.
+if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel contact',async()=>{
+  const {withWorldPage}=await import('../tools/qa/world-page.mjs');
+  const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
+  const origin=location(811.5,8351.5);
+  const result=await withWorldPage(page=>page.evaluate(async({origin,tile})=>{
+    const {loadWorldAssets}=await import('/src/maps/world/game-data.js');
+    const {worldScene}=await import('/tools/qa/world-scene.mjs');
+    await loadWorldAssets(new URL('/js/dunya-2712-v1/',document.baseURI),new URLSearchParams('live=0'));
+    const canvas=new OffscreenCanvas(512,512);
+    canvas.getContext('2d').clearRect(0,0,512,512);
+    const blank=await canvas.convertToBlob({type:'image/webp'});
+    const surface=globalThis.irtifaSurface,has=globalThis.irtifaHasAsset;
+    globalThis.irtifaSurface=(key,s)=>key.startsWith('s2/')?blank.arrayBuffer():surface(key,s);
+    globalThis.irtifaHasAsset=k=>k.startsWith('s2/')||k.startsWith('osm/')||has(k);
+    globalThis.irtifaVector=key=>key==='811-8351'?Uint8Array.from(tile).buffer:null;
+    const size=320,altitude=300;
+    const scene=await worldScene({origin,width:size,height:size,altitude,archive:false});
+    const {floor,settle,renderer,camera,dispose}=scene;
+    camera.rotation.x=-Math.PI/2;
+    const u=floor.surveyPages;
+    try{
+      await settle((s,ms)=>!s.warming && ms>700 && s.cover &&
+        u.uPhotoPage.value.slice(18,27).every(p=>p.z===1) &&
+        u.uCoverSlots.value.some(p=>p.x===811 && p.y===8351 && p.w===2 && p.z===1));
+      const gl=renderer.getContext();
+      function sample(x){
+        const width=2*altitude*Math.tan(camera.fov*Math.PI/360);
+        const pixels=new Uint8Array(13*13*4);
+        gl.readPixels(Math.floor(size*(.5+x/width))-6,size/2-6,13,13,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        const mean=[0,1,2].map(k=>Math.round(pixels.filter((_,i)=>i%4===k).reduce((a,b)=>a+b,0)/169));
+        return {height:floor.getHeight(x,0),wet:floor.isWater(x,0),mean};
+      }
+      return {dry:sample(-53),sea:sample(53),inland:floor.isWater(-390,0),error:gl.getError()};
+    } finally {dispose();}
+  },{origin,tile:Array.from(gzipSync(sea()))}),{serve:archiveRoute()});
+  assert.equal(result.error,0);
+  assert.equal(result.dry.wet,false,JSON.stringify(result));
+  assert.equal(result.sea.wet,true,JSON.stringify(result));
+  assert.equal(result.inland,true,'a distant hole cannot be filled with beach sand');
+  assert.ok(result.dry.mean[0]>result.sea.mean[0]+30,JSON.stringify(result));
+});

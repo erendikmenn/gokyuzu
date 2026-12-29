@@ -2,6 +2,7 @@
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
 import {coastSide} from './coast-field.js';
+import {beachAt} from './coast-contact.js';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
@@ -86,6 +87,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   // Store marine polygon coverage in the unused fourth component of each slot.
   const cells=Array.from({length:25},()=>new T.Vector4(-1,-1,0,0));
   const ages=new Float32Array(side*side);
+  const beaches=Array(side*side).fill(null);
   const maps=new T.DataArrayTexture(null,size,size,side**2);
   maps.colorSpace=T.SRGBColorSpace;
   maps.magFilter=maps.minFilter=T.LinearFilter;
@@ -149,12 +151,13 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       const url=code ? URL.createObjectURL(new Blob([code],{type:'text/javascript'})) : globalThis.irtifaWorkerURL || '/.cache/vector/worker.js';
       worker=new Worker(url);
       if (code) URL.revokeObjectURL(url);
-      worker.onmessage=({data:{id,rgba,counts,coast,city,airport,bridges,height,failed}})=>{
+      worker.onmessage=({data:{id,rgba,counts,coast,beach,city,airport,bridges,height,failed}})=>{
         const done=waiting.get(id);
         if (!done) return;
         if (height) { done(height); return; }
         const pixels=rgba?.byteLength===size*size*4 ? new Uint8Array(rgba) : null;
-        done(failed ? false : pixels ? {pixels,counts,coast,city,airport,bridges,close(){this.pixels=this.coast=null;}} : null);
+        done(failed ? false : pixels ? {pixels,counts,coast,beach,city,airport,bridges,
+          close(){this.pixels=this.coast=this.beach=null;}} : null);
       };
       worker.onerror=()=>{
         broken=true;
@@ -178,6 +181,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
     src.dispose();
     const relief=shelf(t.slot,image.coast);
+    beaches[t.slot]=relief ? image.beach : null;
     if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
     cells[t.slot].set(t.x,t.y,0,relief?2:image.counts?.shore||0);
     ages[t.slot]=0;
@@ -196,7 +200,31 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
   const track=coverTrack(side);
   let age=1,last,online,previous,shift=0;
-  return {update(point,dt,origin,stats){
+  function opacity(x,y) {
+    const c=cells[mod(x+shift,side)+side*mod(y,side)];
+    return c.x===mod(x,n) && c.y===y ? c.z : 0;
+  }
+  function beach(point){
+    if(Math.abs(point.lat)>=84.95 || shared.uLandscape.value<=.5)return false;
+    const [u,v]=grid(point),y=Math.floor(v);
+    // Use the same side of the date line as the cover origin, including
+    // the instant before a crossing when the contact is across the seam.
+    const x=Math.floor(u)+n*Math.round((anchor.x-u)/n);
+    const slot=mod(x+shift,side)+side*mod(y,side);
+    const a=u-Math.floor(u),b=v-y,here=opacity(x,y);
+    if(here<.9 || !beachAt(beaches[slot],size,a,b))return false;
+    // Match the shader's surveyJoin fade at a missing neighbour. A
+    // single resident page cannot cover a whole beach at a cold start.
+    const i=a<.5 ? -1 : 1,j=b<.5 ? -1 : 1;
+    const dx=T.MathUtils.smoothstep(Math.min(a,1-a),0,.43);
+    const dy=T.MathUtils.smoothstep(Math.min(b,1-b),0,.43);
+    const westEast=Math.min(here,opacity(x+i,y));
+    const northSouth=Math.min(here,opacity(x,y+j));
+    const corner=Math.min(westEast,northSouth,opacity(x+i,y+j));
+    const mix=T.MathUtils.lerp;
+    return mix(mix(corner,northSouth,dx),mix(westEast,here,dx),dy)>.5;
+  }
+  return {beach,update(point,dt,origin,stats){
     const [u,v]=grid(origin);
     if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
     previous=u;
@@ -215,6 +243,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       // Reuse the same bounded texture array. Day colours must never be
       // interpreted as light intensities, including during a fast toggle.
       for(const c of cells)c.set(-1,-1,0,0);
+      beaches.fill(null);
       features.clear();
       night=dark;
     }
@@ -238,6 +267,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     stats.features=stats.cover ? features.get(mod(anchor.x+shift,side)+side*mod(anchor.y,side)) : null;
   },decodeHeight:(bytes,signal)=>submit({bytes,height:true},signal),dispose(){
     broken=true;
+    beaches.fill(null);
     stream.dispose();
     for (const done of waiting.values()) done(null);
     worker?.terminate();maps.dispose();
